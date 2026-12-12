@@ -14,6 +14,7 @@ import { useChatHeaderExtraActions, withExtraActions } from './ChatHeaderExtraAc
 import type { ClientConversationTurn } from '../../types/dashboard';
 import { CronBadge } from './CronBadge';
 import { ProviderBadge, getTaskProviderBadgeProvider } from './ProviderBadge';
+import { isProjectOrchestratorChat } from '../../utils/chatUtils';
 import { isCronEnabled } from '../../utils/config';
 import { BotManagementBadge } from './BotManagementBadge';
 import { ChatArtifactsMenu } from './ChatArtifactsMenu';
@@ -390,7 +391,8 @@ export function ChatHeader({
     const isWide = tier === 'wide';
     const isNarrow = tier === 'narrow';
     const showFloatPopout = isWide || (!isNarrow);
-    const providerBadgeProvider = getTaskProviderBadgeProvider(task);
+    const orchestrator = isProjectOrchestratorChat(task, metadataProcess);
+    const providerBadgeProvider = orchestrator ? undefined : getTaskProviderBadgeProvider(task);
 
     const extraActions = useChatHeaderExtraActions();
     const overflowItems = useMemo(() => withExtraActions(buildOverflowItems(tier, {
@@ -485,7 +487,7 @@ export function ChatHeader({
                     startingFreshSameContext={startingFreshSameContext}
                     extraRows={metadataExtraRows}
                 />
-                {task && (
+                {task && !orchestrator && (
                     <ChatStatusPill
                         data-testid="badge"
                         status={task.status}

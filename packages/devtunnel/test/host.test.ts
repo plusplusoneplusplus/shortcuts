@@ -647,10 +647,33 @@ describe('DevTunnelHostManager failure UX (AC-04 seam)', () => {
         expect(h.notifications).toHaveLength(1);
     });
 
-    it('a manual Start failure does not schedule a retry', async () => {
+    it('a manual Start failure keeps retrying quietly while enabled', async () => {
         const h = makeManager({ ensureBinding: failBinding('reconcile-failed') });
+        const state = await h.manager.start({ tunnelId: TUNNEL, port: PORT });
+        expect(state.status).toBe('failed');
+        // The caller shows the modal; no notification, but a backoff retry is armed.
+        expect(h.notifications).toEqual([]);
+        expect(h.timers.pending()).toEqual([2_000]);
+        h.timers.fireOnly();
+        await flush();
+        expect(h.timers.pending()).toEqual([4_000]);
+        expect(h.notifications).toEqual([]);
+    });
+
+    it('a manual Start that failed offline comes back once the network returns', async () => {
+        let online = false;
+        const h = makeManager({
+            ensureBinding: async () =>
+                online ? { ok: true, port: PORT } : { ok: false, category: 'reconcile-failed', message: 'offline' },
+        });
         await h.manager.start({ tunnelId: TUNNEL, port: PORT });
-        expect(h.timers.pending()).toEqual([]);
+        online = true;
+        h.timers.fireOnly();
+        await flush();
+        h.last().emit(urlFor(PORT));
+        await flush();
+        expect(h.manager.state.status).toBe('online');
+        expect(h.timers.pending()).toEqual([RESTART_INTERVAL_MS]);
     });
 
     it('Stop cancels a pending launch-failure retry', async () => {
@@ -1027,5 +1050,144 @@ describe('DevTunnelHostManager liveness', () => {
         restarted.timers.fire(RESTART_INTERVAL_MS);
         await flush();
         expect(restarted.timers.pending()).toEqual([URL_TIMEOUT_MS]);
+    });
+});
+
+describe('DevTunnelHostManager hung CLI calls and nudge', () => {
+    const LIVENESS_MS = 10_000;
+    const BINDING_TIMEOUT_MS = 7_000;
+    const PROBE_TIMEOUT_MS = 3_000;
+
+    it('a hung binding times out, fails the attempt, and keeps retrying', async () => {
+        let release: (r: DevTunnelConfigureResult) => void = () => {};
+        const h = makeManager({
+            bindingTimeoutMs: BINDING_TIMEOUT_MS,
+            ensureBinding: () => new Promise<DevTunnelConfigureResult>((resolve) => { release = resolve; }),
+        });
+        const started = h.manager.start({ tunnelId: TUNNEL, port: PORT }, { trigger: 'launch' });
+        await flush();
+        expect(h.manager.state.status).toBe('starting');
+        expect(h.timers.pending()).toEqual([BINDING_TIMEOUT_MS]);
+
+        h.timers.fire(BINDING_TIMEOUT_MS);
+        const state = await started;
+        expect(state.status).toBe('failed');
+        expect(state.error?.category).toBe('reconcile-failed');
+        expect(state.error?.message).toMatch(/timed out/);
+        expect(h.timers.pending()).toEqual([2_000]);
+
+        // The hung call finally answering must not spawn a host.
+        release({ ok: true, port: PORT });
+        await flush();
+        expect(h.procs).toHaveLength(0);
+        expect(h.manager.state.status).toBe('failed');
+    });
+
+    it('Stop then Start while a binding is pending spawns exactly one host', async () => {
+        const releases: Array<(r: DevTunnelConfigureResult) => void> = [];
+        const h = makeManager({
+            ensureBinding: () => new Promise<DevTunnelConfigureResult>((resolve) => { releases.push(resolve); }),
+        });
+        void h.manager.start({ tunnelId: TUNNEL, port: PORT });
+        await flush();
+        await h.manager.stop();
+        void h.manager.start({ tunnelId: TUNNEL, port: PORT });
+        await flush();
+        expect(releases).toHaveLength(2);
+        releases[0]({ ok: true, port: PORT }); // stale
+        releases[1]({ ok: true, port: PORT });
+        await flush();
+        expect(h.procs).toHaveLength(1);
+    });
+
+    it('a hung liveness probe counts as unknown and checks continue', async () => {
+        const h = makeManager({
+            livenessIntervalMs: LIVENESS_MS,
+            probeTimeoutMs: PROBE_TIMEOUT_MS,
+            probeHostConnections: () => new Promise<number>(() => { /* never answers */ }),
+        });
+        const proc = await bringOnline(h);
+        h.timers.fire(LIVENESS_MS);
+        await flush();
+        expect(h.timers.pending()).toContain(PROBE_TIMEOUT_MS);
+        h.timers.fire(PROBE_TIMEOUT_MS);
+        await flush();
+        expect(proc.killed).toBe(false);
+        expect(h.manager.state.status).toBe('online');
+        expect(h.timers.pending()).toContain(LIVENESS_MS);
+    });
+
+    it('nudge while waiting on a backoff reconnects now with a fresh backoff', async () => {
+        const h = makeManager();
+        const proc0 = await bringOnline(h);
+        proc0.exit(1);
+        h.timers.fireOnly(); // 2s attempt…
+        await flush();
+        h.last().exit(1); // …dies before a URL
+        expect(h.timers.pending()).toEqual([4_000]);
+
+        h.manager.nudge('resume');
+        await flush();
+        expect(h.procs).toHaveLength(3);
+        expect(h.manager.state.status).toBe('starting');
+        h.last().exit(1);
+        expect(h.timers.pending()).toEqual([2_000]); // backoff restarted from 2s
+        expect(h.notifications).toHaveLength(1);
+    });
+
+    it('nudge after a failed manual Start attempts now without notifying', async () => {
+        let ok = false;
+        const h = makeManager({
+            ensureBinding: async () => (ok ? { ok: true, port: PORT } : { ok: false, category: 'reconcile-failed', message: 'x' }),
+        });
+        await h.manager.start({ tunnelId: TUNNEL, port: PORT });
+        ok = true;
+        h.manager.nudge('resume');
+        await flush();
+        h.last().emit(urlFor(PORT));
+        await flush();
+        expect(h.manager.state.status).toBe('online');
+        expect(h.notifications).toEqual([]);
+        expect(h.timers.pending()).toEqual([RESTART_INTERVAL_MS]);
+    });
+
+    it('nudge while Online probes liveness immediately', async () => {
+        const calls: number[] = [];
+        const h = makeManager({
+            livenessIntervalMs: LIVENESS_MS,
+            probeHostConnections: async () => { calls.push(1); return 1; },
+        });
+        await bringOnline(h);
+        h.manager.nudge('resume');
+        await flush();
+        expect(calls).toHaveLength(1);
+        expect(h.manager.state.status).toBe('online');
+        // The liveness clock is re-armed exactly once.
+        expect(h.timers.pending().filter((ms) => ms === LIVENESS_MS)).toHaveLength(1);
+    });
+
+    it('nudge does nothing when stopped or while an attempt is in flight', async () => {
+        const h = makeManager();
+        h.manager.nudge('resume');
+        await flush();
+        expect(h.procs).toHaveLength(0);
+        expect(h.manager.state.status).toBe('off');
+
+        void h.manager.start({ tunnelId: TUNNEL, port: PORT });
+        await flush();
+        h.manager.nudge('resume');
+        await flush();
+        expect(h.procs).toHaveLength(1);
+    });
+
+    it('logs state transitions and reconnect delays', async () => {
+        const lines: string[] = [];
+        const h = makeManager({ log: (m) => lines.push(m) });
+        const proc = await bringOnline(h);
+        proc.exit(1);
+        expect(lines.some((l) => l.includes('state: online'))).toBe(true);
+        expect(lines.some((l) => l.includes('host process exited (code=1'))).toBe(true);
+        expect(lines.some((l) => l.includes('state: failed (unexpected-exit'))).toBe(true);
+        expect(lines.some((l) => l.includes('reconnect attempt 1 in 2s'))).toBe(true);
     });
 });

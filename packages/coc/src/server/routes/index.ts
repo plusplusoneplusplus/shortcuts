@@ -31,7 +31,7 @@ import type { ScheduleManager } from '../schedule/schedule-manager';
 import type { RepoEventPoller } from '../schedule/repo-events/repo-event-poller';
 import { registerApiRoutes } from '../core/api-handler';
 import { registerQueueRoutes } from '../queue/queue-handler';
-import { prepareTaskForEnqueue } from './queue-enqueue';
+import { claimProjectOrchestrator, prepareTaskForEnqueue } from './queue-enqueue';
 import { enqueueViaBridge, validateAndParseTask } from './queue-shared';
 import type { QueueGlobalState } from './queue-shared';
 import type { EnqueueChatFn, SendMessageFn, SendToConversationRuntimeOptions } from '../llm-tools/send-to-conversation-tool';
@@ -158,6 +158,7 @@ import { registerWorktreeRoutes } from './worktree-routes';
 import { registerRemoteProjectChatRoutes, registerSandboxRoutes } from '../sandboxes/sandbox-routes';
 import { RemoteProjectChats } from '../sandboxes/remote-project-chats';
 import { readRepoGroup } from '../workspaces/repo-group-workspace';
+import { resolveOwningProject } from '../workspaces/repo-group-chat-context';
 import { SandboxService } from '../sandboxes/sandbox-service';
 import { registerNativeCopilotSessionRoutes } from './native-copilot-session-routes';
 import { NativeCopilotSessionService } from '../native-copilot-sessions/native-copilot-session-service';
@@ -201,6 +202,7 @@ import { incomingImageTaskPayload, type PreparedIncomingImages } from '../messag
 import { WhatsAppCommandRouter } from '../messaging/whatsapp-command-router';
 import type { MessagingChatMode } from '@plusplusoneplusplus/coc-connector';
 import { createMessagingChatModeResolver } from '../messaging/messaging-chat-mode';
+import { createProjectOrchestratorLookup, projectOrchestratorContext } from '../messaging/project-orchestrator';
 import { WhatsAppAnswerRelay, createWhatsAppNoticeTransport, createWhatsAppQuestionTransport } from '../messaging/whatsapp-answer-relay';
 import { hasSentinelMirrorProjections, SentinelMirrorService, type SentinelMirrorEcho } from '../messaging/sentinel-mirror-service';
 import { createTeamsMirrorAdapter, createWhatsAppMirrorAdapter } from '../messaging/sentinel-mirror-adapters';
@@ -476,7 +478,9 @@ export function registerAllRoutes(routes: Route[], opts: RegisterRoutesOptions):
     };
     const enqueueWithResolvedDefaults = async (input: CreateTaskInput, admissionHeld = false): Promise<string> => {
         await prepareEnqueueTask(input);
-        return admissionHeld ? bridge.enqueueAdmitted(input) : bridge.enqueue(input);
+        const taskId = await (admissionHeld ? bridge.enqueueAdmitted(input) : bridge.enqueue(input));
+        await claimProjectOrchestrator(input, taskId, { dataDir, store });
+        return taskId;
     };
     const bridgeWithResolvedDefaults = Object.create(bridge) as MultiRepoQueueRouter;
     Object.defineProperty(bridgeWithResolvedDefaults, 'enqueue', {
@@ -993,6 +997,7 @@ export function registerAllRoutes(routes: Route[], opts: RegisterRoutesOptions):
         getRemoteResultsEnabled: () => false,
         getDashboardDiscovery: () => getWsServer()?.dashboardDiscovery,
         trackMessagingJob: job => jobNotices.track(job),
+        projectThreadModel: projectId => readRepoGroup(dataDir, projectId)?.models?.threads,
     };
     opts.setSendToConversationRuntime?.(sendToConversationRuntime);
     registerProviderRoutes(routes, dataDir);
@@ -1257,7 +1262,8 @@ export function registerAllRoutes(routes: Route[], opts: RegisterRoutesOptions):
         const usageLimitRetry = new UsageLimitRetryService({
             store,
             getWakeups: () => opts.usageLimitRetryWakeups,
-            isEnabled: () => runtimeConfig.config.chat?.usageLimitAutoRetry ?? true,
+            isEnabled: process => resolveOwningProject(store, dataDir, process.metadata?.workspaceId)?.usageLimitAutoRetry
+                ?? runtimeConfig.config.chat?.usageLimitAutoRetry ?? true,
             getProviderQuota: async (provider) =>
                 (await quotaCacheForRetry.get({ force: true })).providers.find(p => p.id === provider),
         });
@@ -1303,7 +1309,9 @@ export function registerAllRoutes(routes: Route[], opts: RegisterRoutesOptions):
     });
 
     const resolveMessagingChatMode = createMessagingChatModeResolver(store, queueFacade);
-    const messagingChatInput = (workspaceId: string, message: string, taskId?: string, mediumEffort = false, mode: ChatMode = 'ask'): CreateTaskInput => {
+    const projectOrchestrator = createProjectOrchestratorLookup(dataDir, store, queueFacade);
+    const messagingChatInput = (workspaceId: string, message: string, taskId?: string, mediumEffort = false, mode: ChatMode = 'ask', requestedMode?: MessagingChatMode): CreateTaskInput => {
+        const context = projectOrchestratorContext(workspaceId, requestedMode);
         const config: CreateTaskInput['config'] & { effortTier?: 'medium' } =
             mediumEffort ? { effortTier: 'medium' } : {};
         return {
@@ -1311,16 +1319,17 @@ export function registerAllRoutes(routes: Route[], opts: RegisterRoutesOptions):
             ...(taskId ? { processId: toQueueProcessId(taskId) } : {}),
             type: 'chat',
             repoId: workspaceId,
-            payload: { kind: 'chat', mode, prompt: message, workspaceId },
+            payload: { kind: 'chat', mode, prompt: message, workspaceId, ...(context ? { context } : {}) },
             config,
             priority: 'normal',
         };
     };
     const enqueueMessagingChat = (workspaceId: string, message: string, taskId?: string) =>
         bridge.enqueue(messagingChatInput(workspaceId, message, taskId));
-    // Teams threads start new chats in Ask unless a mode prefix says otherwise.
+    // Teams threads start new chats in Ask unless a mode prefix says otherwise;
+    // in a project the first one becomes its orchestrator.
     const enqueueTeamsChat = async (workspaceId: string, message: string, taskId?: string, mode?: MessagingChatMode, botControl?: CreateTaskInput['botControl'], images?: PreparedIncomingImages) => {
-        const input = messagingChatInput(workspaceId, message, taskId, true, await resolveMessagingChatMode(undefined, mode));
+        const input = messagingChatInput(workspaceId, message, taskId, true, await resolveMessagingChatMode(undefined, mode), mode);
         return enqueueWithResolvedDefaults({
             ...input, botControl,
             payload: { ...input.payload, ...incomingImageTaskPayload(images) },
@@ -1423,6 +1432,7 @@ export function registerAllRoutes(routes: Route[], opts: RegisterRoutesOptions):
         oauthManager: opts.mcpOauthManager,
         enqueueChat: (workspaceId, message, mode, taskId, botControl, images) =>
             enqueueTeamsChat(workspaceId, message, taskId, mode, botControl, images),
+        projectOrchestrator,
         executeFollowUp: async (processId, message, mode) =>
             bridge.executeFollowUp(processId, message, undefined, await resolveMessagingChatMode(processId, mode)),
         getQuota: getMessagingQuota,
@@ -1577,6 +1587,7 @@ export function registerAllRoutes(routes: Route[], opts: RegisterRoutesOptions):
         getTodos: () => sentinelTodos,
         getTask: taskId => queueFacade.getTask(taskId),
         topicQueue: queueFacade,
+        projectOrchestrator,
         enqueue: async (workspaceId, message, mode, processId, taskId, botControl, images, admissionHeld = false) => {
             const followUp = processId !== toQueueProcessId(taskId);
             return enqueueWithResolvedDefaults({
@@ -1588,6 +1599,7 @@ export function registerAllRoutes(routes: Route[], opts: RegisterRoutesOptions):
                     mode: await resolveMessagingChatMode(followUp ? processId : undefined, mode),
                     prompt: message, workspaceId,
                     ...(followUp ? { processId } : {}),
+                    ...(!followUp && projectOrchestratorContext(workspaceId, mode) ? { context: projectOrchestratorContext(workspaceId, mode) } : {}),
                     relayRequestId: taskId,
                     ...incomingImageTaskPayload(images),
                 },

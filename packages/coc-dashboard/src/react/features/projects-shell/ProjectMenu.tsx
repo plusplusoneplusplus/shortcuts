@@ -3,8 +3,8 @@
  * Claude app's project menu: Pin/Unpin, Rename, Icon and color, Settings,
  * Archive and Delete. While it is open, each item's letter runs it.
  *
- * Also the dialogs it opens: Project settings (name, icon, color, a link to
- * the repos in the Context tab) and the Delete confirmation. Delete removes
+ * Also the dialogs it opens: Icon and color, and the Delete confirmation
+ * (Settings opens ProjectSettingsDialog). Delete removes
  * only the project entry; its chats, threads and files stay.
  */
 
@@ -12,7 +12,7 @@ import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { Button, Dialog, cn } from '../../ui';
 import { getSpaCocClientErrorMessage } from '../../api/cocClient';
 import { ProjectIcon, PROJECT_COLORS, PROJECT_COLOR_KEYS, PROJECT_ICONS, PROJECT_ICON_KEYS } from './projectAppearance';
-import { projectHash, type ShellProject } from './projectsModel';
+import type { ShellProject } from './projectsModel';
 
 export type ProjectMenuAction = 'pin' | 'rename' | 'appearance' | 'settings' | 'archive' | 'unarchive' | 'delete';
 
@@ -160,23 +160,20 @@ export function ProjectRenameInput({ project, onSubmit, onCancel }: { project: S
     );
 }
 
-export interface ProjectSettingsValues { name: string; icon: string | null; color: string | null }
+export interface ProjectAppearanceValues { icon: string | null; color: string | null }
 
-/** Project settings: name, icon and color. `appearanceOnly` hides the name (the menu's "Icon and color"). */
-export function ProjectSettingsDialog({ project, appearanceOnly = false, onClose, onSave }: {
+/** The menu's "Icon and color": the project's icon and color, saved together. */
+export function ProjectAppearanceDialog({ project, onClose, onSave }: {
     project: ShellProject | null;
-    appearanceOnly?: boolean;
     onClose: () => void;
-    onSave: (project: ShellProject, values: ProjectSettingsValues) => Promise<void>;
+    onSave: (project: ShellProject, values: ProjectAppearanceValues) => Promise<void>;
 }) {
-    const [name, setName] = useState('');
     const [icon, setIcon] = useState<string | null>(null);
     const [color, setColor] = useState<string | null>(null);
     const [busy, setBusy] = useState(false);
     const [error, setError] = useState<string | null>(null);
     useEffect(() => {
         if (!project) return;
-        setName(project.name);
         setIcon(project.icon ?? null);
         setColor(project.color ?? null);
         setBusy(false);
@@ -185,11 +182,10 @@ export function ProjectSettingsDialog({ project, appearanceOnly = false, onClose
     if (!project) return null;
 
     const save = async () => {
-        if (!name.trim()) { setError('Enter a project name.'); return; }
         setBusy(true);
         setError(null);
         try {
-            await onSave(project, { name: name.trim(), icon, color });
+            await onSave(project, { icon, color });
         } catch (err) {
             setError(getSpaCocClientErrorMessage(err, 'Could not save the project.'));
             setBusy(false);
@@ -197,7 +193,7 @@ export function ProjectSettingsDialog({ project, appearanceOnly = false, onClose
     };
 
     return (
-        <Dialog open onClose={onClose} title={appearanceOnly ? 'Icon and color' : 'Project settings'} id="projects-settings-dialog" trapFocus
+        <Dialog open onClose={onClose} title="Icon and color" id="projects-settings-dialog" trapFocus
             footer={<>
                 <Button variant="secondary" onClick={onClose}>Cancel</Button>
                 <Button variant="primary" onClick={save} disabled={busy} data-testid="projects-settings-save">{busy ? 'Saving…' : 'Save'}</Button>
@@ -205,53 +201,50 @@ export function ProjectSettingsDialog({ project, appearanceOnly = false, onClose
             <div className="flex flex-col gap-3 text-[13px]" data-testid="projects-settings-dialog">
                 <div className="flex items-center gap-3">
                     <ProjectIcon icon={icon ?? undefined} color={color ?? undefined} size="lg" />
-                    {appearanceOnly
-                        ? <span className="font-semibold">{project.name}</span>
-                        : (
-                            <label className="flex flex-1 flex-col gap-1 text-[12px] font-semibold">
-                                Name
-                                <input value={name} onChange={e => setName(e.target.value)} data-testid="projects-settings-name"
-                                    className="rounded-md border border-[#d4d4d4] bg-white px-2 py-1.5 text-[13px] font-normal dark:border-[#3c3c3c] dark:bg-[#1e1e1e]" />
-                            </label>
-                        )}
+                    <span className="font-semibold">{project.name}</span>
                 </div>
-                <fieldset className="flex flex-col gap-1.5">
-                    <legend className="mb-1 text-[12px] font-semibold">Icon</legend>
-                    <div className="grid grid-cols-8 gap-1.5" role="radiogroup" aria-label="Icon">
-                        {PROJECT_ICON_KEYS.map(key => (
-                            <button key={key} type="button" role="radio" aria-checked={icon === key} aria-label={key} title={key}
-                                onClick={() => setIcon(icon === key ? null : key)} data-testid="projects-icon-option" data-key={key}
-                                className={cn('flex h-9 items-center justify-center rounded-md border hover:bg-[#f0f0f0] dark:hover:bg-[#2a2d2e]',
-                                    icon === key ? 'border-[#0078d4] bg-[#eaf3fc] dark:border-[#3794ff] dark:bg-[#2d3540]' : 'border-transparent bg-[#f7f7f7] dark:bg-[#1e1e1e]')}
-                                style={icon === key && color ? { color: PROJECT_COLORS[color]?.fg } : undefined}>
-                                <svg aria-hidden="true" width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.4" strokeLinecap="round" strokeLinejoin="round">{PROJECT_ICONS[key]}</svg>
-                            </button>
-                        ))}
-                    </div>
-                </fieldset>
-                <fieldset className="flex flex-col gap-1.5">
-                    <legend className="mb-1 text-[12px] font-semibold">Color</legend>
-                    <div className="flex flex-wrap gap-2.5" role="radiogroup" aria-label="Color">
-                        {PROJECT_COLOR_KEYS.map(key => (
-                            <button key={key} type="button" role="radio" aria-checked={color === key} aria-label={PROJECT_COLORS[key].label} title={PROJECT_COLORS[key].label}
-                                onClick={() => setColor(color === key ? null : key)} data-testid="projects-color-option" data-key={key}
-                                className={cn('h-6 w-6 rounded-full', color === key && 'ring-2 ring-[#1e1e1e] ring-offset-2 dark:ring-white dark:ring-offset-[#252526]')}
-                                style={{ background: PROJECT_COLORS[key].fg }} />
-                        ))}
-                    </div>
-                </fieldset>
-                {!appearanceOnly && (
-                    <div className="flex flex-col gap-1">
-                        <div className="text-[12px] font-semibold">Repos and folders</div>
-                        <p className="m-0 text-[12px] text-[#616161] dark:text-[#a0a0a0]">
-                            Attach repos and choose where chats run in the project's Context tab.{' '}
-                            <a href={projectHash(project.selectionId)} onClick={onClose} data-testid="projects-settings-open-context" className="text-[#0078d4] no-underline hover:underline dark:text-[#3794ff]">Open the project</a>
-                        </p>
-                    </div>
-                )}
+                <AppearancePicker icon={icon} color={color} onIcon={setIcon} onColor={setColor} />
                 {error && <div role="alert" className="text-[12px] text-[#dc2626]">{error}</div>}
             </div>
         </Dialog>
+    );
+}
+
+/** The icon grid and color swatches; clicking the picked one again clears it. */
+export function AppearancePicker({ icon, color, onIcon, onColor }: {
+    icon: string | null;
+    color: string | null;
+    onIcon: (icon: string | null) => void;
+    onColor: (color: string | null) => void;
+}) {
+    return (
+        <>
+            <fieldset className="flex flex-col gap-1.5">
+                <legend className="mb-1 text-[12px] font-semibold">Icon</legend>
+                <div className="grid grid-cols-8 gap-1.5" role="radiogroup" aria-label="Icon">
+                    {PROJECT_ICON_KEYS.map(key => (
+                        <button key={key} type="button" role="radio" aria-checked={icon === key} aria-label={key} title={key}
+                            onClick={() => onIcon(icon === key ? null : key)} data-testid="projects-icon-option" data-key={key}
+                            className={cn('flex h-9 items-center justify-center rounded-md border hover:bg-[#f0f0f0] dark:hover:bg-[#2a2d2e]',
+                                icon === key ? 'border-[#0078d4] bg-[#eaf3fc] dark:border-[#3794ff] dark:bg-[#2d3540]' : 'border-transparent bg-[#f7f7f7] dark:bg-[#1e1e1e]')}
+                            style={icon === key && color ? { color: PROJECT_COLORS[color]?.fg } : undefined}>
+                            <svg aria-hidden="true" width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.4" strokeLinecap="round" strokeLinejoin="round">{PROJECT_ICONS[key]}</svg>
+                        </button>
+                    ))}
+                </div>
+            </fieldset>
+            <fieldset className="flex flex-col gap-1.5">
+                <legend className="mb-1 text-[12px] font-semibold">Color</legend>
+                <div className="flex flex-wrap gap-2.5" role="radiogroup" aria-label="Color">
+                    {PROJECT_COLOR_KEYS.map(key => (
+                        <button key={key} type="button" role="radio" aria-checked={color === key} aria-label={PROJECT_COLORS[key].label} title={PROJECT_COLORS[key].label}
+                            onClick={() => onColor(color === key ? null : key)} data-testid="projects-color-option" data-key={key}
+                            className={cn('h-6 w-6 rounded-full', color === key && 'ring-2 ring-[#1e1e1e] ring-offset-2 dark:ring-white dark:ring-offset-[#252526]')}
+                            style={{ background: PROJECT_COLORS[key].fg }} />
+                    ))}
+                </div>
+            </fieldset>
+        </>
     );
 }
 

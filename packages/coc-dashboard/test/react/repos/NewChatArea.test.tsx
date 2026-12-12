@@ -782,15 +782,17 @@ describe('NewChatArea', () => {
         expect(screen.queryByTestId('mode-selector')).toBeNull();
     });
 
-    it('starts a project orchestrator as a Sentinel chat with the orchestrator flag', async () => {
+    it('starts a project orchestrator as an Ask chat with the orchestrator flag and no mode picker', async () => {
         render(<NewChatArea workspaceId="group-p" orchestrator />);
+        expect(screen.queryByTestId('mode-selector')).toBeNull();
+        expect(screen.queryByTestId('compact-ai-settings-mode-control')).toBeNull();
         expect(screen.queryByTestId('new-chat-input')).toBeNull();
         const input = screen.getByTestId('orchestrator-chat-input') as HTMLInputElement;
         expect(input.getAttribute('placeholder') ?? input.getAttribute('data-placeholder') ?? '').toContain('orchestrator');
         fireEvent.change(input, { target: { value: 'Ship the export fix' } });
         await act(async () => { fireEvent.click(screen.getByTestId('orchestrator-chat-send-btn')); });
         const payload = mockEnqueueTask.mock.calls[0][0].payload;
-        expect(payload.mode).toBe('sentinel');
+        expect(payload.mode).toBe('ask');
         expect(payload.context).toMatchObject({ orchestrator: true });
         expect(payload.prompt).toContain('Ship the export fix');
     });

@@ -791,6 +791,15 @@ describe('ChatHeader', () => {
             expect(badge.getAttribute('data-provider')).toBe('codex');
         });
 
+        it('hides the status dot and provider badge for a project orchestrator', () => {
+            render(<ChatHeader {...defaultProps({
+                task: { status: 'completed', duration: 5000, metadata: { provider: 'codex' } },
+                metadataProcess: { metadata: { orchestrator: true } },
+            })} />);
+            expect(screen.queryByTestId('provider-badge')).toBeNull();
+            expect(screen.queryByTestId('badge')).toBeNull();
+        });
+
         it('has no Sentinel check-now action', () => {
             render(<ChatHeader {...defaultProps()} />);
 

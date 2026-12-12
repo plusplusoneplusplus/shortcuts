@@ -38,6 +38,7 @@ import type {
     SandboxRepo,
 } from '@plusplusoneplusplus/coc-client';
 import { DocumentCollection } from '../storage/document-collection';
+import { PROJECT_INSTRUCTIONS_MAX_LENGTH } from '../workspaces/repo-group-workspace';
 import { createPullRequest, type CreatePullRequestInput, type CreatePullRequestResult } from '../git/create-pull-request-service';
 
 export { SandboxError, matchesCopyPattern, parseRepoLimits, repoKey } from '@plusplusoneplusplus/coc-sandboxes';
@@ -344,7 +345,20 @@ function sanitizeOrigin(origin: NonNullable<CreateSandboxRequest['origin']>): Sa
     const server = clean(origin.server);
     const project = clean(origin.project);
     if (!server) {throw new SandboxError(400, 'origin.server is required when origin is given');}
-    return { server, ...(project ? { project } : {}) };
+    const instructions = typeof origin.instructions === 'string' && origin.instructions.trim()
+        ? origin.instructions.slice(0, PROJECT_INSTRUCTIONS_MAX_LENGTH) : '';
+    return { server, ...(project ? { project } : {}), ...(instructions ? { instructions } : {}) };
+}
+
+/** A sandbox's stored record by its hidden workspace id, without its chats. */
+export function readSandboxRecordByWorkspace(store: ProcessStore, workspaceId: string): SandboxInfo | undefined {
+    if (!isSandboxWorkspaceId(workspaceId)) {return undefined;}
+    try {
+        return new DocumentCollection<SandboxInfo>(store.getDatabase(), COLLECTION)
+            .get(RECORDS_KEY, workspaceId.slice(SANDBOX_WORKSPACE_PREFIX.length));
+    } catch {
+        return undefined;
+    }
 }
 
 function originKey(record: SandboxInfo): string | undefined {
