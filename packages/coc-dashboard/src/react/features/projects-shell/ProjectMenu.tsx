@@ -38,7 +38,8 @@ export function projectMenuItems(project: Pick<ShellProject, 'archived'>, pinned
 
 const MENU_WIDTH = 200;
 
-export function ProjectMenuButton({ project, pinned, onAction }: { project: ShellProject; pinned: boolean; onAction: (action: ProjectMenuAction) => void }) {
+/** `header`: an always-visible button beside a project's name (the orchestrator header) instead of a hover button on a sidebar row. */
+export function ProjectMenuButton({ project, pinned, onAction, placement = 'row' }: { project: ShellProject; pinned: boolean; onAction: (action: ProjectMenuAction) => void; placement?: 'row' | 'header' }) {
     const [pos, setPos] = useState<{ top: number; left: number } | null>(null);
     const buttonRef = useRef<HTMLButtonElement>(null);
     const menuRef = useRef<HTMLDivElement>(null);
@@ -99,10 +100,11 @@ export function ProjectMenuButton({ project, pinned, onAction }: { project: Shel
     return (
         <>
             <button ref={buttonRef} type="button" onClick={toggle} aria-label={`More actions for ${project.name}`} aria-haspopup="menu" aria-expanded={open}
-                title="More" data-testid="projects-project-menu-btn"
-                className={cn('absolute right-1 top-1/2 flex h-6 w-6 -translate-y-1/2 items-center justify-center rounded text-[#616161] hover:bg-[#dcdcdc] focus-visible:opacity-100 group-hover:opacity-100 dark:text-[#a0a0a0] dark:hover:bg-[#3a3a3a]',
-                    open ? 'bg-[#dcdcdc] opacity-100 dark:bg-[#3a3a3a]' : 'opacity-0 [@media(pointer:coarse)]:opacity-100')}>
-                <svg aria-hidden="true" width="14" height="14" viewBox="0 0 16 16" fill="currentColor"><circle cx="3.5" cy="8" r="1.3" /><circle cx="8" cy="8" r="1.3" /><circle cx="12.5" cy="8" r="1.3" /></svg>
+                title="More" data-testid={placement === 'header' ? 'projects-header-menu-btn' : 'projects-project-menu-btn'}
+                className={cn('flex items-center justify-center rounded text-[#616161] hover:bg-[#dcdcdc] dark:text-[#a0a0a0] dark:hover:bg-[#3a3a3a]',
+                    placement === 'header' ? 'h-7 w-7 flex-none' : 'absolute right-1 top-1/2 h-6 w-6 -translate-y-1/2 focus-visible:opacity-100 group-hover:opacity-100',
+                    open ? 'bg-[#dcdcdc] opacity-100 dark:bg-[#3a3a3a]' : placement === 'row' && 'opacity-0 [@media(pointer:coarse)]:opacity-100')}>
+                <svg aria-hidden="true" width={placement === 'header' ? 16 : 14} height={placement === 'header' ? 16 : 14} viewBox="0 0 16 16" fill="currentColor"><circle cx="3.5" cy="8" r="1.3" /><circle cx="8" cy="8" r="1.3" /><circle cx="12.5" cy="8" r="1.3" /></svg>
             </button>
             {open && (
                 <div ref={menuRef} role="menu" aria-label={`${project.name} actions`} data-testid="projects-project-menu"

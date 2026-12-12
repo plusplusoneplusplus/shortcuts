@@ -3,6 +3,7 @@ import { Spinner } from '../../ui';
 import { ConversationTurnBubble } from './conversation/ConversationTurnBubble';
 import { projectSteeringSections } from './conversation/steeringSections';
 import { CompactionBubble } from './CompactionBubble';
+import { DateDivider, dateDividerFor } from './conversation/DateDivider';
 import { shouldInjectStreamingPlaceholder } from './streaming-placeholder';
 import { useMessageNavigation } from './hooks/useMessageNavigation';
 import { useConversationSearchHighlight } from './hooks/useConversationSearchHighlight';
@@ -65,6 +66,8 @@ function compareConversationTurns(a: ClientConversationTurn, b: ClientConversati
 }
 
 export interface ConversationAreaProps {
+    /** Project chat look: dated wavy dividers instead of "Start of conversation". */
+    dateDividers?: boolean;
     loading: boolean;
     error: string | null;
     turns: ClientConversationTurn[];
@@ -228,6 +231,7 @@ export interface ConversationAreaProps {
 }
 
 export function ConversationArea({
+    dateDividers = false,
     loading,
     error,
     turns,
@@ -363,7 +367,7 @@ export function ConversationArea({
                         style={{ height: 32, overflowAnchor: 'none' }}>
                         {historyPaging.loading ? <><Spinner size="sm" className="!h-[14px] !w-[14px]" />Loading earlier messages...</>
                             : historyPaging.error ? <>⚠ Couldn't load earlier messages</>
-                                : !historyPaging.history.hasMore ? <><span className="flex-1 border-t border-current opacity-20" />Start of conversation<span className="flex-1 border-t border-current opacity-20" /></> : null}
+                                : !historyPaging.history.hasMore && !dateDividers ? <><span className="flex-1 border-t border-current opacity-20" />Start of conversation<span className="flex-1 border-t border-current opacity-20" /></> : null}
                     </div>
                     {historyPaging.target != null && (
                         <div role="status" aria-live="polite" className="animate-pulse text-xs text-[#848484]"
@@ -567,8 +571,10 @@ export function ConversationArea({
                                     }
                                 }
 
+                                const dividerDate = dateDividers ? dateDividerFor(turn, sortedTurns[i - 1]) : null;
                                 return (
                                     <div key={key} data-conversation-section={key}>
+                                        {dividerDate && <DateDivider date={dividerDate} />}
                                         {providerBoundary}
                                         {modelDivider}
                                         {modeDivider}

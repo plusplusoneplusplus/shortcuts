@@ -173,8 +173,15 @@ export function ProjectsShell({ onAdminOpen }: { onAdminOpen: () => void }) {
             </div>
         );
     } else {
+        const projectKey = project ? pinKey({ kind: 'project', selectionId: project.selectionId }) : null;
         main = <ProjectView scope={scope} chats={chats} taskId={route.kind === 'chat' ? route.taskId : null} choices={choices}
-            remoteChatId={route.kind === 'remote-chat' ? route.linkId : null} />;
+            remoteChatId={route.kind === 'remote-chat' ? route.linkId : null}
+            projectMenu={project && projectKey ? {
+                pinned: pinned.includes(projectKey),
+                // The header has no inline rename field: Rename opens Settings, which edits the name.
+                onAction: action => action === 'pin' ? togglePin(projectKey)
+                    : onProjectAction(action === 'rename' ? 'settings' : action, project),
+            } : undefined} />;
     }
 
     const sidebar = (

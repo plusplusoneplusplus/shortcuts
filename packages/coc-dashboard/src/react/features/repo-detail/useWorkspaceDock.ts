@@ -170,6 +170,12 @@ export function useWorkspaceDock(
     targets?: readonly DockTarget[],
     /** First-use width before the user drags one (the Projects view starts wider). */
     initialWidth: number = DOCK_INITIAL_WIDTH,
+    /**
+     * Measured width of the row the panel shares with the chat, for hosts
+     * whose left column is not the workspace left column (the Projects view).
+     * The panel then leaves the chat at least `DOCK_MIN_CHAT_WIDTH` of it.
+     */
+    layoutWidth?: number,
 ): WorkspaceDockController {
     const { isOpen, mode, toggleOpen, selectMode } = useWorkspaceDockToggle(workspaceId);
     const targetOptions = targets ?? EMPTY_TARGETS;
@@ -180,7 +186,9 @@ export function useWorkspaceDock(
     const leftWidth = useWorkspaceLeftWidth(workspaceId);
     const maxWidth = Math.max(
         DOCK_MIN_WIDTH,
-        viewportWidth - leftWidth - RESIZE_HANDLE_TOTAL - DOCK_MIN_CHAT_WIDTH,
+        layoutWidth
+            ? layoutWidth - RESIZE_HANDLE_TOTAL / 2 - DOCK_MIN_CHAT_WIDTH
+            : viewportWidth - leftWidth - RESIZE_HANDLE_TOTAL - DOCK_MIN_CHAT_WIDTH,
     );
     const { width, isDragging, handleMouseDown, handleTouchStart } = useResizablePanel({
         direction: 'right',
