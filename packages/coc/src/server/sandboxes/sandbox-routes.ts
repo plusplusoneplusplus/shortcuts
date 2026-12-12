@@ -100,6 +100,18 @@ export function registerSandboxRoutes(routes: Route[], service: SandboxService):
     });
 
     routes.push({
+        method: 'POST',
+        pattern: /^\/api\/sandboxes\/([A-Za-z0-9]+)\/restore$/,
+        handler: async (_req, res, match) => {
+            try {
+                sendJSON(res, 200, { sandbox: await service.restore(match![1]) });
+            } catch (error) {
+                fail(res, error);
+            }
+        },
+    });
+
+    routes.push({
         method: 'DELETE',
         pattern: /^\/api\/sandboxes\/([A-Za-z0-9]+)$/,
         handler: async (req, res, match) => {

@@ -60,6 +60,7 @@ describe('remoteChatNote / remoteChatLabel', () => {
         expect(remoteChatNote(chat({ state: 'uncertain' }))).toMatch(/did not confirm/);
         expect(remoteChatNote(chat({ online: false }))).toBe('Build box is offline.');
         expect(remoteChatNote(chat({ sandboxStatus: 'removed' }))).toBe('The sandbox was removed.');
+        expect(remoteChatNote(chat({ sandboxStatus: 'parked', branch: 'coc/fix-1' }))).toBe('The sandbox was put away; its work is kept on coc/fix-1. Restore it to continue.');
         expect(remoteChatNote(chat())).toBeNull();
         expect(remoteChatLabel(chat({ state: 'preparing' }))).toBe('preparing');
         expect(remoteChatLabel(chat({ online: false }))).toBe('offline');

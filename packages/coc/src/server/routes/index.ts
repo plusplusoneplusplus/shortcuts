@@ -1684,12 +1684,14 @@ export function registerAllRoutes(routes: Route[], opts: RegisterRoutesOptions):
             minFreeBytes: () => (sandboxesConfig()?.minFreeGb ?? DEFAULT_CONFIG.sandboxes.minFreeGb) * 1024 ** 3,
         });
         registerSandboxRoutes(routes, sandboxService);
+        void sandboxService.recover().catch(() => undefined);
         const idleDays = () => sandboxesConfig()?.idleDays ?? DEFAULT_CONFIG.sandboxes.idleDays;
         opts.backgroundScheduler?.register({
             id: 'sandboxes:idle-sweep',
             when: { every: 60 * 60 * 1000 },
             // Local sandboxes (this server's own projects) are swept even with hosting off.
-            enabled: () => idleDays() > 0,
+            // Always on: resolved threads and expired parked sandboxes are handled even with idle cleanup off.
+            enabled: () => true,
             run: async () => { await sandboxService.sweepIdle(idleDays()); },
         });
         // Local projects whose chats run in sandboxes (group.json runOn): on a
