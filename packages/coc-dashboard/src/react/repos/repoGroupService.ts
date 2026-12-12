@@ -62,6 +62,8 @@ export interface RepoGroupDetails {
     members: RepoGroupMember[];
     /** Where this project's new chats run; absent = this computer. */
     runOn?: ProjectRunOn;
+    /** The project's orchestrator chat (Projects look), once it has one. */
+    orchestratorProcessId?: string;
 }
 
 /** Sentinel server id for the dashboard's own (local) registry. */
