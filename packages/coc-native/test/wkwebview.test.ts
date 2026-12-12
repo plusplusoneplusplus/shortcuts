@@ -136,7 +136,10 @@ describe('desktop native WKWebView packaging contract', () => {
             '/a': '<title>Page A</title><a id="hash" href="#section">x</a>',
             '/b': '<title>Page B</title><script>setTimeout(() => { document.title = "Page B2"; }, 300)</script>',
         };
+        // `/hang` never answers, so a load of it stays in flight until the test stops it.
+        const hanging: http.ServerResponse[] = [];
         const server = http.createServer((request, response) => {
+            if (request.url === '/hang') { hanging.push(response); return; }
             const page = pages[request.url ?? ''];
             response.writeHead(page ? 200 : 404, { 'content-type': 'text/html' });
             response.end(page ?? 'missing');
@@ -219,10 +222,24 @@ describe('desktop native WKWebView packaging contract', () => {
             expect((await waitFor(event => event.event === 'state' && event.state.errorCode === 'navigation-failed', beforeDead)).state)
                 .toMatchObject({ url: dead, title: '', loading: false });
             expect(events.some(event => event.event === 'visited' && event.url === dead)).toBe(false);
+            // The refused port can fail the retry before a later command runs, so read the
+            // loading state reload publishes before its reply, then wait for the retry to fail.
+            const beforeReload = events.length;
             await send({ op: 'nav', viewId: 'v1', action: 'reload' });
-            expect((await send({ op: 'view-state', viewId: 'v1' })).result.page).toMatchObject({ url: dead, loading: true });
+            expect(events.slice(beforeReload).find(event => event.event === 'state')?.state)
+                .toMatchObject({ url: dead, loading: true });
+            expect((await waitFor(event => event.event === 'state' && event.state.errorCode === 'navigation-failed', beforeReload)).state)
+                .toMatchObject({ url: dead, loading: false });
+
+            // Stop ends a load that is still in flight; the server never answers `/hang`.
+            const hang = `${origin}/hang`;
+            await send({ op: 'navigate', viewId: 'v1', url: hang });
+            expect((await send({ op: 'view-state', viewId: 'v1' })).result.page).toMatchObject({ loading: true });
+            const beforeStop = events.length;
             await send({ op: 'nav', viewId: 'v1', action: 'stop' });
             expect((await send({ op: 'view-state', viewId: 'v1' })).result.page).toMatchObject({ loading: false });
+            // A stopped load is cancelled, not a page error.
+            expect(events.slice(beforeStop).some(event => event.event === 'state' && event.state.error)).toBe(false);
 
             // WebKit loads a blank page for its blocked ports and reports success; the helper
             // fails them like Chromium's ERR_UNSAFE_PORT, without a visit.
@@ -231,15 +248,23 @@ describe('desktop native WKWebView packaging contract', () => {
             await send({ op: 'navigate', viewId: 'v1', url: blocked });
             expect((await waitFor(event => event.event === 'state' && event.state.errorCode === 'navigation-failed', beforeBlocked)).state)
                 .toMatchObject({ url: blocked, title: '', loading: false });
+            // The failed loads never committed, so WebKit still shows Page A and the request
+            // below is first published as loading with that title. Wait for the new load to finish
+            // before evaluating, or the evaluation races the document it replaces.
+            const beforeReturn = events.length;
             await send({ op: 'navigate', viewId: 'v1', url: `${origin}/a` });
-            await waitFor(event => event.event === 'state' && event.state.title === 'Page A' && !event.state.error, beforeBlocked);
+            await waitFor(event => event.event === 'visited' && event.url === `${origin}/a`, beforeReturn);
+            await waitFor(event => event.event === 'state' && event.state.url === `${origin}/a` && event.state.title === 'Page A'
+                && !event.state.loading && !event.state.error, beforeReturn);
             expect(events.some(event => event.event === 'visited' && event.url === blocked)).toBe(false);
             // WebKit would never answer a location request here; it fails like Chromium's denial.
-            expect((await send({ op: 'evaluate', viewId: 'v1', world: 'page', expression: `new Promise(resolve => {
+            const location = await send({ op: 'evaluate', viewId: 'v1', world: 'page', expression: `new Promise(resolve => {
                 setTimeout(() => resolve('unanswered'), 3000);
                 navigator.geolocation.getCurrentPosition(() => resolve('allowed'),
                     error => resolve([error instanceof GeolocationPositionError, error.code, error.PERMISSION_DENIED]));
-            })` })).result.value).toEqual([true, 1, 1]);
+            })` });
+            // Matching the whole reply shows a failed evaluation's reason instead of a TypeError.
+            expect(location).toMatchObject({ ok: true, result: { value: [true, 1, 1] } });
 
             await send({ op: 'close', viewId: 'v1' });
             const count = events.length;
@@ -247,6 +272,7 @@ describe('desktop native WKWebView packaging contract', () => {
             expect(events.slice(count)).toEqual([]);
         } finally {
             child.kill();
+            for (const response of hanging) { response.destroy(); }
             server.close();
         }
     }, 30_000);
