@@ -468,7 +468,7 @@ export function registerRepoGroupRoutes(
                     return handleAPIError(res, notFound('Project'));
                 }
                 const members = await resolveRepoGroupMembers(dataDir, store, id);
-                sendJSON(res, 200, { id, name: file.name, members, ...(file.runOn ? { runOn: file.runOn } : {}) });
+                sendJSON(res, 200, { id, name: file.name, members, ...(file.runOn ? { runOn: file.runOn } : {}), ...(file.sandboxSetup ? { sandboxSetup: file.sandboxSetup } : {}) });
             } catch (err) {
                 handleAPIError(res, err);
             }
@@ -496,6 +496,10 @@ export function registerRepoGroupRoutes(
             if (body.readOnly !== undefined && !isBooleanMap(body.readOnly)) {
                 return handleAPIError(res, badRequest('readOnly must be an object of workspace ID to boolean'));
             }
+            if (body.sandboxSetup !== undefined
+                && (typeof body.sandboxSetup !== 'object' || body.sandboxSetup === null || Array.isArray(body.sandboxSetup))) {
+                return handleAPIError(res, badRequest('sandboxSetup must be an object of workspace ID to { command, copy } or null'));
+            }
             try {
                 const id = decodeURIComponent(match![1]);
                 const updated = await updateRepoGroup(dataDir, store, id, {
@@ -504,13 +508,14 @@ export function registerRepoGroupRoutes(
                     descriptions: body.descriptions,
                     readOnly: body.readOnly,
                     runOn: body.runOn as { serverId: string } | null | undefined,
+                    sandboxSetup: body.sandboxSetup as Record<string, { command?: string; copy?: string[] } | null> | undefined,
                 }, { exclusiveWriter: deps.getExclusiveWriterEnabled?.() === true });
                 if (!updated) {
                     return handleAPIError(res, notFound('Project'));
                 }
                 broadcast(id, 'updated');
                 const members = await resolveRepoGroupMembers(dataDir, store, id);
-                sendJSON(res, 200, { id, name: updated.name, members, ...(updated.runOn ? { runOn: updated.runOn } : {}) });
+                sendJSON(res, 200, { id, name: updated.name, members, ...(updated.runOn ? { runOn: updated.runOn } : {}), ...(updated.sandboxSetup ? { sandboxSetup: updated.sandboxSetup } : {}) });
             } catch (err) {
                 handleAPIError(res, err instanceof RepoGroupValidationError ? badRequest(err.message) : err);
             }

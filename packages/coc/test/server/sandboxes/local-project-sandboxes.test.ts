@@ -16,9 +16,9 @@ import { execFileSync } from 'child_process';
 import { LOCAL_SANDBOX_SERVER_ID } from '@plusplusoneplusplus/coc-client';
 import { createRouter } from '../../../src/server/shared/router';
 import { registerRemoteProjectChatRoutes } from '../../../src/server/sandboxes/sandbox-routes';
-import { SandboxService, type SandboxGitRunner } from '../../../src/server/sandboxes/sandbox-service';
+import { SandboxService, matchesCopyPattern, type SandboxGitRunner } from '../../../src/server/sandboxes/sandbox-service';
 import { LOCAL_SANDBOX_LABEL, RemoteProjectChats } from '../../../src/server/sandboxes/remote-project-chats';
-import { createRepoGroup, readRepoGroup } from '../../../src/server/workspaces/repo-group-workspace';
+import { createRepoGroup, readRepoGroup, updateRepoGroup } from '../../../src/server/workspaces/repo-group-workspace';
 import type { Route } from '../../../src/server/types';
 import { createMockProcessStore, type MockProcessStore } from '../helpers/mock-process-store';
 
@@ -267,5 +267,110 @@ describe('local project sandboxes', () => {
         it('refuses unknown chats', async () => {
             expect((await apply('rcnope')).status).toBe(404);
         });
+    });
+
+    describe('fresh sandbox setup', () => {
+        const appFolder = () => path.join(tmp, 'clones', 'app');
+        const node = (script: string) => `node -e "${script}"`;
+
+        beforeEach(() => {
+            fs.appendFileSync(path.join(appFolder(), '.git', 'info', 'exclude'), '.env*\nlocal-cache/\n');
+            fs.writeFileSync(path.join(appFolder(), '.env.local'), 'TOKEN=dev\n');
+            fs.mkdirSync(path.join(appFolder(), 'local-cache'));
+            fs.writeFileSync(path.join(appFolder(), 'local-cache', 'big.bin'), 'x');
+            fs.writeFileSync(path.join(appFolder(), 'untracked.txt'), 'not ignored\n');
+        });
+
+        it('copies matching ignored files and runs the setup command before the chat starts', async () => {
+            await updateRepoGroup(dataDir, store, groupId, {
+                sandboxSetup: { 'ws-app': { command: node("require('fs').writeFileSync('setup-ran.txt', 'yes')"), copy: ['.env*'] } },
+            });
+            const chat = await startChat('Go');
+            const sandbox = (await service.get(chat.sandboxId))!;
+            const app = sandbox.repos.find(r => r.name === 'app')!;
+
+            expect(sandbox.status).toBe('ready');
+            expect(app.copied).toEqual(['.env.local']);
+            expect(app.setup).toMatchObject({ ok: true });
+            expect(fs.readFileSync(path.join(app.path, '.env.local'), 'utf-8')).toBe('TOKEN=dev\n');
+            expect(fs.readFileSync(path.join(app.path, 'setup-ran.txt'), 'utf-8')).toBe('yes');
+            expect(fs.existsSync(path.join(app.path, 'local-cache'))).toBe(false);
+            expect(fs.existsSync(path.join(app.path, 'untracked.txt'))).toBe(false);
+            expect(sandbox.repos.find(r => r.name === 'docs')!.setup).toBeUndefined();
+            expect(enqueueLocalChat).toHaveBeenCalledTimes(1);
+        });
+
+        it('copies whole ignored folders and never overwrites checked-out files', async () => {
+            fs.writeFileSync(path.join(appFolder(), '.git', 'info', 'exclude'), 'README.md\nlocal-cache/\n');
+            await updateRepoGroup(dataDir, store, groupId, { sandboxSetup: { 'ws-app': { copy: ['local-cache', 'README.md'] } } });
+            const chat = await startChat('Go');
+            const app = (await service.get(chat.sandboxId))!.repos.find(r => r.name === 'app')!;
+            expect(app.copied).toEqual(['local-cache']);
+            expect(fs.readFileSync(path.join(app.path, 'local-cache', 'big.bin'), 'utf-8')).toBe('x');
+            expect(app.setup).toBeUndefined();
+        });
+
+        it('keeps the sandbox usable when the setup command fails, with its output', async () => {
+            await updateRepoGroup(dataDir, store, groupId, {
+                sandboxSetup: { 'ws-app': { command: node("console.error('boom'); process.exit(3)") } },
+            });
+            const chat = await startChat('Go');
+            const sandbox = (await service.get(chat.sandboxId))!;
+            const app = sandbox.repos.find(r => r.name === 'app')!;
+            expect(sandbox.status).toBe('ready');
+            expect(app.setup?.ok).toBe(false);
+            expect(app.setup?.output).toContain('boom');
+            expect(enqueueLocalChat).toHaveBeenCalledTimes(1);
+            const [listed] = (await call(baseUrl, `/api/repo-groups/${groupId}/remote-chats`)).json().chats;
+            expect(listed.setupFailures).toEqual([{ name: 'app', output: expect.stringContaining('boom') }]);
+        });
+
+        it('ignores copy lists for sandboxes made for other servers', async () => {
+            hosting = true;
+            const sandbox = await service.create({ repos: [{ url: URL_APP, setupCommand: '  ' }] }, { copy: [{ from: appFolder(), patterns: ['.env*'] }] });
+            await service.waitForPrepared(sandbox.id);
+            const app = (await service.get(sandbox.id))!.repos[0];
+            expect(app.copied).toBeUndefined();
+            expect(app.setup).toBeUndefined();
+            expect(fs.existsSync(path.join(app.path, '.env.local'))).toBe(false);
+        });
+
+        it('refuses a setup command that is not a string', async () => {
+            hosting = true;
+            await expect(service.create({ repos: [{ url: URL_APP, setupCommand: 42 as unknown as string }] }))
+                .rejects.toMatchObject({ status: 400 });
+        });
+
+        it('patches setup per repo and drops entries for repos that leave', async () => {
+            await updateRepoGroup(dataDir, store, groupId, {
+                sandboxSetup: { 'ws-app': { command: ' npm ci ', copy: ['.env*', '.env*', ' '] }, 'ws-docs': { command: 'make' } },
+            });
+            expect(readRepoGroup(dataDir, groupId)?.sandboxSetup).toEqual({
+                'ws-app': { command: 'npm ci', copy: ['.env*'] }, 'ws-docs': { command: 'make' },
+            });
+            await updateRepoGroup(dataDir, store, groupId, { sandboxSetup: { 'ws-docs': null, 'ws-gone': { command: 'x' } } });
+            expect(readRepoGroup(dataDir, groupId)?.sandboxSetup).toEqual({ 'ws-app': { command: 'npm ci', copy: ['.env*'] } });
+            await updateRepoGroup(dataDir, store, groupId, { members: ['ws-docs'] });
+            expect(readRepoGroup(dataDir, groupId)?.sandboxSetup).toBeUndefined();
+        });
+    });
+});
+
+describe('matchesCopyPattern', () => {
+    it.each([
+        ['.env.local', '.env*', true],
+        ['packages/api/.env', '.env*', true],
+        ['packages/api/.env', 'packages/*/.env', true],
+        ['packages/api/deep/.env', 'packages/*/.env', false],
+        ['packages/api/deep/.env', 'packages/**/.env', true],
+        ['local-cache', 'local-cache/', true],
+        ['local-cache', './local-cache', true],
+        ['a.txt', '?.txt', true],
+        ['ab.txt', '?.txt', false],
+        ['env', '.env', false],
+        ['x.env', '../x.env', false],
+        ['x(1).env', 'x(1).env', true],
+    ])('%s ~ %s = %s', (rel, pattern, expected) => {
+        expect(matchesCopyPattern(rel, pattern)).toBe(expected);
     });
 });
