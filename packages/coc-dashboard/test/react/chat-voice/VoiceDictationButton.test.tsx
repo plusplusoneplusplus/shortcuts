@@ -1,5 +1,7 @@
+import React from 'react';
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { render, screen, fireEvent, waitFor, act } from '@testing-library/react';
+import { ToastContext, type ToastContextValue } from '../../../src/react/contexts/ToastContext';
 import { VoiceDictationButton } from '../../../src/react/features/chat/voice/VoiceDictationButton';
 import { applyRuntimeConfigPatch } from '../../../src/react/utils/config';
 
@@ -93,5 +95,30 @@ describe('VoiceDictationButton', () => {
         await act(async () => { finish(new Response(JSON.stringify({ text: 'ok' }), { status: 200 })); });
         await waitFor(() => expect(btn.getAttribute('data-state')).toBe('idle'));
         expect(screen.queryByTestId('t-voice-download')).toBeNull();
+    });
+
+    it('toasts a failure once even though the toast context changes after each toast', async () => {
+        applyRuntimeConfigPatch({ voiceDictationEnabled: true });
+        vi.stubGlobal('fetch', vi.fn(async (url: string) => (url.endsWith('/status')
+            ? new Response('{}', { status: 200 })
+            : new Response(JSON.stringify({ error: 'whisper.cpp was not found.' }), { status: 503 }))));
+        const added: string[] = [];
+        function Host() {
+            const [toasts, setToasts] = React.useState<ToastContextValue['toasts']>([]);
+            const value: ToastContextValue = {
+                toasts,
+                removeToast: () => {},
+                addToast: (message) => { added.push(message); setToasts(prev => [...prev, { id: String(prev.length), message, type: 'error' }]); },
+            };
+            return <ToastContext.Provider value={value}><VoiceDictationButton testIdPrefix="t" onTranscript={() => {}} /></ToastContext.Provider>;
+        }
+        render(<Host />);
+        const btn = screen.getByTestId('t-voice-btn');
+        await act(async () => { fireEvent.click(btn); });
+        act(() => { processor.onaudioprocess!({ inputBuffer: { getChannelData: () => new Float32Array(4000) } }); });
+        await act(async () => { fireEvent.click(btn); });
+        await waitFor(() => expect(screen.getByTestId('t-voice-error')).toBeDefined());
+        await act(async () => { await new Promise(r => setTimeout(r, 50)); });
+        expect(added).toEqual(['whisper.cpp was not found.']);
     });
 });

@@ -4,7 +4,7 @@
  * `voice.enabled` admin setting is on.
  */
 
-import { useContext, useEffect } from 'react';
+import { useContext, useEffect, useRef } from 'react';
 import { ToastContext } from '../../../contexts/ToastContext';
 import { useVoiceDictationEnabled } from '../../../hooks/feature-flags/useVoiceDictationEnabled';
 import { cn } from '../../../ui';
@@ -21,9 +21,14 @@ export function VoiceDictationButton({ onTranscript, disabled, testIdPrefix, cla
     const enabled = useVoiceDictationEnabled();
     const { state, error, downloadPercent, toggle } = useVoiceDictation(onTranscript);
     const toastCtx = useContext(ToastContext);
+    // The toast context value changes whenever the toast list does, so it must
+    // not be an effect dependency: that re-fired this effect after every toast
+    // and popped the same error forever. Toast once per failed attempt.
+    const addToastRef = useRef(toastCtx?.addToast);
+    addToastRef.current = toastCtx?.addToast;
     useEffect(() => {
-        if (error) toastCtx?.addToast?.(error, 'error');
-    }, [error, toastCtx]);
+        if (error) addToastRef.current?.(error, 'error');
+    }, [error]);
     if (!enabled) return null;
     const recording = state === 'recording';
     const transcribing = state === 'transcribing';

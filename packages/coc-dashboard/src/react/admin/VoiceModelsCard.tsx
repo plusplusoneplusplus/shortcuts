@@ -180,6 +180,14 @@ export function VoiceModelsCard({ addToast }: VoiceModelsCardProps) {
                     <p className="ar-muted">
                         macOS: run <code className="ar-mono">brew install whisper-cpp</code>. Windows: download whisper-bin-x64.zip from the whisper.cpp releases page and set voice.whisperPath in the CoC config.
                     </p>
+                    <button
+                        type="button"
+                        className="ar-btn ar-btn-sm"
+                        onClick={() => { void load(); }}
+                        data-testid="voice-models-check-again"
+                    >
+                        Check again
+                    </button>
                 </div>
             )}
             {data?.binary && (
