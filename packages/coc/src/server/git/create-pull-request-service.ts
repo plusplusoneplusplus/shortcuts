@@ -1,10 +1,11 @@
 /**
- * The one server-side path that opens a pull request, for GitHub (`gh`) and
- * Azure DevOps (`az repos`). The LLM tool, the Work Item PR submission and the
- * other PR flows all call {@link createPullRequest}.
+ * The one server-side path that opens a pull request, for GitHub and Azure
+ * DevOps. The LLM tool, the Work Item PR submission and the other PR flows all
+ * call {@link createPullRequest}.
  *
  * - The provider comes only from the `origin` remote URL.
- * - Auth is the user's existing `gh` / `az` login; no tokens are stored.
+ * - PRs are created through the provider REST APIs (no `gh` / `az` CLI), with
+ *   the connected account the accounts resolver picks for the remote.
  * - **commits mode** cherry-picks the given commits onto a fresh branch in a
  *   temporary linked worktree, so the caller's worktree may be dirty and its
  *   branch/HEAD never changes. Any cherry-pick or rebase conflict aborts the
@@ -15,33 +16,22 @@
  *
  * If the branch already has an open PR, that PR is returned instead.
  *
- * Git uses typed Forge operations; the injected {@link PrCliRunner} runs only
- * `gh`/`az`. Tests can replace either dependency independently.
+ * Git uses typed Forge operations; the provider API comes from
+ * {@link defaultPullRequestsApi}. Tests can replace either dependency.
  */
 
-import * as childProcess from 'child_process';
 import * as fs from 'fs/promises';
 import * as os from 'os';
 import * as path from 'path';
-import { promisify } from 'util';
 import { pullRequestGit, type PullRequestGit } from '@plusplusoneplusplus/forge';
+import { ProviderFactory, type IPullRequestsService } from '@plusplusoneplusplus/coc-git-providers';
+import { readProvidersConfig } from '../providers/providers-config';
+import { AccountNotSignedInError, pullRequestsServiceOptions } from '../accounts/accounts-service';
 
-const COMMAND_MAX_BUFFER = 1024 * 1024 * 10;
 const REMOTE = 'origin';
 
 export type PullRequestProvider = 'github' | 'ado';
 export type PullRequestMergeMethod = 'merge' | 'squash' | 'rebase';
-
-export interface PrCliResult {
-    stdout: string;
-    stderr: string;
-}
-
-/**
- * Runs one CLI command. Must reject on a non-zero exit. A missing executable
- * should reject with `code: 'ENOENT'` (Node's `execFile` does this).
- */
-export type PrCliRunner = (command: 'gh' | 'az', args: string[], options: { cwd: string }) => Promise<PrCliResult>;
 
 export interface CreatePullRequestInput {
     /** The caller's checkout (the chat's workspace/working directory). */
@@ -78,7 +68,6 @@ export interface CreatePullRequestResult {
 export type CreatePullRequestErrorCode =
     | 'invalid-input'
     | 'unknown-remote'
-    | 'cli-missing'
     | 'not-logged-in'
     | 'detached-head'
     | 'on-base-branch'
@@ -99,10 +88,25 @@ export class CreatePullRequestError extends Error {
 }
 
 export interface CreatePullRequestDeps {
-    runCommand?: PrCliRunner;
     git?: PullRequestGit;
-    /** Parent directory for temporary worktrees and argument files. Defaults to `os.tmpdir()`. */
+    /** The provider API for a remote URL. Defaults to {@link defaultPullRequestsApi}. */
+    pullRequestsApi?: (remoteUrl: string) => Promise<IPullRequestsService>;
+    /** Server data directory (accounts, providers.json). Defaults to `~/.coc`. */
+    dataDir?: string;
+    /** Parent directory for temporary worktrees. Defaults to `os.tmpdir()`. */
     tempDir?: string;
+}
+
+interface PullRequestTarget {
+    api: IPullRequestsService;
+    provider: PullRequestProvider;
+    base: string;
+    title: string;
+    mergeMethod: PullRequestMergeMethod;
+}
+
+function defaultDataDir(): string {
+    return path.join(os.homedir(), '.coc');
 }
 
 // ---------------------------------------------------------------------------
@@ -129,96 +133,8 @@ export function detectPullRequestProvider(remoteUrl: string): PullRequestProvide
 }
 
 // ---------------------------------------------------------------------------
-// Argument building and output parsing (pure, exported for tests)
+// Helpers (pure, exported for tests)
 // ---------------------------------------------------------------------------
-
-export function buildGhCreateArgs(opts: { base: string; head: string; title: string; body: string; draft: boolean }): string[] {
-    return [
-        'pr', 'create',
-        '--base', opts.base,
-        '--head', opts.head,
-        '--title', opts.title,
-        '--body', opts.body,
-        ...(opts.draft ? ['--draft'] : []),
-    ];
-}
-
-export function buildGhListArgs(head: string): string[] {
-    return ['pr', 'list', '--head', head, '--state', 'open', '--json', 'number,url', '--limit', '1'];
-}
-
-export function buildGhAutoMergeArgs(url: string, method: PullRequestMergeMethod): string[] {
-    return ['pr', 'merge', url, '--auto', `--${method}`];
-}
-
-/**
- * `az` runs through `cmd.exe` on Windows, which would mangle free text, so the
- * title and description travel as `@file` arguments (az's built-in file expansion).
- */
-export function buildAzCreateArgs(opts: { base: string; head: string; titleFile: string; descriptionFile: string; draft: boolean }): string[] {
-    return [
-        'repos', 'pr', 'create',
-        '--source-branch', opts.head,
-        '--target-branch', opts.base,
-        '--title', `@${opts.titleFile}`,
-        '--description', `@${opts.descriptionFile}`,
-        '--draft', opts.draft ? 'true' : 'false',
-        '--detect', 'true',
-        '--output', 'json',
-    ];
-}
-
-export function buildAzListArgs(head: string, base: string): string[] {
-    return [
-        'repos', 'pr', 'list',
-        '--source-branch', head,
-        '--target-branch', base,
-        '--status', 'active',
-        '--detect', 'true',
-        '--output', 'json',
-    ];
-}
-
-export function buildAzAutoMergeArgs(id: number, method: 'merge' | 'squash'): string[] {
-    return [
-        'repos', 'pr', 'update',
-        '--id', String(id),
-        '--auto-complete', 'true',
-        '--squash', method === 'squash' ? 'true' : 'false',
-        '--detect', 'true',
-        '--output', 'json',
-    ];
-}
-
-/** Parse a GitHub PR URL out of `gh pr create` output. */
-export function parseGhCreateOutput(stdout: string): { url: string; id: number } | undefined {
-    const url = stdout.split(/\s+/).reverse().find(token => /^https?:\/\/\S+\/pull\/\d+\/?$/.test(token));
-    if (!url) return undefined;
-    return { url, id: Number(url.match(/\/pull\/(\d+)\/?$/)![1]) };
-}
-
-/** Parse the first open PR out of `gh pr list --json number,url`. */
-export function parseGhListOutput(stdout: string): { url: string; id: number } | undefined {
-    const parsed = safeJson(stdout);
-    const first = Array.isArray(parsed) ? parsed[0] : undefined;
-    if (!first || typeof first.url !== 'string' || typeof first.number !== 'number') return undefined;
-    return { url: first.url, id: first.number };
-}
-
-/** Parse one `az repos pr` JSON object (create output or a list entry). */
-export function parseAzPullRequest(value: unknown): { url: string; id: number } | undefined {
-    const pr = value as { pullRequestId?: unknown; repository?: { webUrl?: unknown } } | undefined;
-    if (!pr || typeof pr.pullRequestId !== 'number' || typeof pr.repository?.webUrl !== 'string') return undefined;
-    return {
-        url: `${pr.repository.webUrl.replace(/\/+$/, '')}/pullrequest/${pr.pullRequestId}`,
-        id: pr.pullRequestId,
-    };
-}
-
-export function parseAzListOutput(stdout: string): { url: string; id: number } | undefined {
-    const parsed = safeJson(stdout);
-    return Array.isArray(parsed) ? parseAzPullRequest(parsed[0]) : undefined;
-}
 
 /** `pr/<short-sha>-<slug>` from the first commit's subject. */
 export function branchBaseName(shortSha: string, subject: string): string {
@@ -231,46 +147,41 @@ export function branchBaseName(shortSha: string, subject: string): string {
     return `pr/${shortSha}${slug ? `-${slug}` : ''}`;
 }
 
-function safeJson(text: string): any {
-    try {
-        return JSON.parse(text);
-    } catch {
-        return undefined;
-    }
-}
-
 // ---------------------------------------------------------------------------
-// Default runner
+// Default provider API
 // ---------------------------------------------------------------------------
 
 /**
- * `gh`/`az` start a child process. On Windows
- * `az` is a `.cmd` shim, so it goes through `cmd.exe`.
+ * The provider REST client for `remoteUrl`, authenticated with the connected
+ * account the accounts resolver picks for it (or the legacy providers.json
+ * token / active `az` account when none is connected).
  */
-export async function defaultPrCliRunner(command: 'gh' | 'az', args: string[], options: { cwd: string }): Promise<PrCliResult> {
-    const [file, fileArgs] = command === 'az' && process.platform === 'win32'
-        ? [process.env.ComSpec?.trim() || 'cmd.exe', ['/d', '/s', '/c', 'az', ...args]]
-        : [command, args];
-    // Bound per call, not at module load: this module sits on the executor
-    // import chain, and binding eagerly breaks partial `child_process` mocks.
-    const execFileAsync = promisify(childProcess.execFile);
-    const { stdout, stderr } = await execFileAsync(file, fileArgs, {
-        cwd: options.cwd,
-        encoding: 'utf8',
-        maxBuffer: COMMAND_MAX_BUFFER,
-        windowsHide: true,
-    });
-    return { stdout: stdout ?? '', stderr: stderr ?? '' };
+export async function defaultPullRequestsApi(remoteUrl: string, dataDir: string): Promise<IPullRequestsService> {
+    let options;
+    try {
+        options = await pullRequestsServiceOptions(dataDir, { remoteUrl });
+    } catch (err) {
+        if (err instanceof AccountNotSignedInError) throw new CreatePullRequestError('not-logged-in', err.message);
+        throw err;
+    }
+    let service: Awaited<ReturnType<typeof ProviderFactory.createPullRequestsService>>;
+    try {
+        service = await ProviderFactory.createPullRequestsService(remoteUrl, await readProvidersConfig(dataDir), options);
+    } catch (err) {
+        throw new CreatePullRequestError('not-logged-in', `Could not sign in to the pull request provider: ${errorText(err)}`);
+    }
+    if (!service || 'error' in service) {
+        throw new CreatePullRequestError(
+            'not-logged-in',
+            'No account is connected for this remote. Connect one in Settings > Accounts.',
+        );
+    }
+    return service;
 }
 
 // ---------------------------------------------------------------------------
 // Service
 // ---------------------------------------------------------------------------
-
-const CLI_INFO: Record<PullRequestProvider, { cli: 'gh' | 'az'; install: string; login: string }> = {
-    github: { cli: 'gh', install: 'https://cli.github.com', login: 'gh auth login' },
-    ado: { cli: 'az', install: 'https://aka.ms/azure-cli', login: 'az login' },
-};
 
 function errorText(err: unknown): string {
     const e = err as { stderr?: unknown; message?: unknown };
@@ -278,19 +189,10 @@ function errorText(err: unknown): string {
     return stderr || (typeof e?.message === 'string' ? e.message : String(err));
 }
 
-function isMissingExecutable(err: unknown): boolean {
-    const e = err as { code?: unknown; stderr?: unknown };
-    if (e?.code === 'ENOENT') return true;
-    // cmd.exe reports a missing `az` as exit code 1 with this text.
-    return typeof e?.stderr === 'string' && /is not recognized as an internal or external command/i.test(e.stderr);
-}
-
 class PullRequestRun {
-    private readonly run: PrCliRunner;
     private readonly gitOps: PullRequestGit;
 
     constructor(private readonly input: CreatePullRequestInput, private readonly deps: CreatePullRequestDeps) {
-        this.run = deps.runCommand ?? defaultPrCliRunner;
         this.gitOps = deps.git ?? pullRequestGit;
     }
 
@@ -307,42 +209,6 @@ class PullRequestRun {
             await operation();
             return true;
         } catch { return false; }
-    }
-
-    private async cli(provider: PullRequestProvider, cwd: string, args: string[]): Promise<string> {
-        const { cli } = CLI_INFO[provider];
-        try {
-            return (await this.run(cli, args, { cwd })).stdout;
-        } catch (err) {
-            if (isMissingExecutable(err)) throw this.missingCli(provider);
-            throw new CreatePullRequestError('command-failed', `${cli} ${args.slice(0, 3).join(' ')} failed: ${errorText(err)}`);
-        }
-    }
-
-    private missingCli(provider: PullRequestProvider): CreatePullRequestError {
-        const { cli, install, login } = CLI_INFO[provider];
-        return new CreatePullRequestError('cli-missing', `The \`${cli}\` CLI was not found. Install it (${install}) and run \`${login}\`.`);
-    }
-
-    private async ensureCliReady(provider: PullRequestProvider, cwd: string): Promise<void> {
-        const { cli, login } = CLI_INFO[provider];
-        const probes: Array<{ args: string[]; failure: string }> = provider === 'github'
-            ? [{ args: ['auth', 'status'], failure: `The \`${cli}\` CLI is not logged in. Run \`${login}\`.` }]
-            : [
-                { args: ['account', 'show', '--output', 'none'], failure: `The \`${cli}\` CLI is not logged in. Run \`${login}\`.` },
-                {
-                    args: ['extension', 'show', '--name', 'azure-devops', '--output', 'none'],
-                    failure: 'The `az` azure-devops extension is not installed. Run `az extension add --name azure-devops`.',
-                },
-            ];
-        for (const probe of probes) {
-            try {
-                await this.run(cli, probe.args, { cwd });
-            } catch (err) {
-                if (isMissingExecutable(err)) throw this.missingCli(provider);
-                throw new CreatePullRequestError('not-logged-in', probe.failure);
-            }
-        }
     }
 
     private async resolveBase(repoRoot: string): Promise<string> {
@@ -367,14 +233,14 @@ class PullRequestRun {
             throw new CreatePullRequestError('unknown-remote', `The repository at ${repoRoot} has no \`${REMOTE}\` remote.`);
         }
         const provider = detectPullRequestProvider(remoteUrl);
-        await this.ensureCliReady(provider, repoRoot);
+        const api = await (this.deps.pullRequestsApi ?? (url => defaultPullRequestsApi(url, this.deps.dataDir ?? defaultDataDir())))(remoteUrl);
         const base = await this.resolveBase(repoRoot);
 
+        const target: PullRequestTarget = { api, provider, base, title, mergeMethod };
+        if (!hasCommits(this.input.commits)) return this.currentBranchMode(target);
         const tempParent = await fs.mkdtemp(path.join(this.deps.tempDir ?? os.tmpdir(), 'coc-pr-'));
         try {
-            return hasCommits(this.input.commits)
-                ? await this.commitsMode(provider, base, title, mergeMethod, tempParent)
-                : await this.currentBranchMode(provider, base, title, mergeMethod, tempParent);
+            return await this.commitsMode(target, tempParent);
         } finally {
             await fs.rm(tempParent, { recursive: true, force: true }).catch(() => {});
         }
@@ -410,14 +276,9 @@ class PullRequestRun {
             || await this.gitOps.refExists(repoRoot, `refs/remotes/${REMOTE}/${name}`);
     }
 
-    private async commitsMode(
-        provider: PullRequestProvider,
-        base: string,
-        title: string,
-        mergeMethod: PullRequestMergeMethod,
-        tempParent: string,
-    ): Promise<CreatePullRequestResult> {
+    private async commitsMode(target: PullRequestTarget, tempParent: string): Promise<CreatePullRequestResult> {
         const { repoRoot } = this.input;
+        const { base } = target;
         const commits = await this.resolveCommits(repoRoot);
         await this.git(() => this.gitOps.fetchBranch(repoRoot, base));
 
@@ -463,9 +324,7 @@ class PullRequestRun {
 
             await this.git(() => this.gitOps.pushBranch(worktree, branch));
             keepBranch = true;
-            // Provider CLIs only need the shared origin and explicit branch args.
-            // Use the caller's checkout: Windows CLIs cannot read WSL worktree gitdir paths.
-            return await this.openPullRequest(provider, repoRoot, branch, base, title, mergeMethod, tempParent);
+            return await this.openPullRequest(target, branch);
         } finally {
             await this.gitOk(() => this.gitOps.removeWorktree(repoRoot, worktree));
             if (!keepBranch) {
@@ -474,14 +333,9 @@ class PullRequestRun {
         }
     }
 
-    private async currentBranchMode(
-        provider: PullRequestProvider,
-        base: string,
-        title: string,
-        mergeMethod: PullRequestMergeMethod,
-        tempParent: string,
-    ): Promise<CreatePullRequestResult> {
+    private async currentBranchMode(target: PullRequestTarget): Promise<CreatePullRequestResult> {
         const { repoRoot } = this.input;
+        const { base } = target;
         const branch = await this.git(() => this.gitOps.currentBranch(repoRoot));
         if (!branch || branch === 'HEAD') {
             throw new CreatePullRequestError('detached-head', 'HEAD is detached; check out a branch or pass `commits`.');
@@ -498,64 +352,47 @@ class PullRequestRun {
         if (remoteSha !== localSha) {
             await this.git(() => this.gitOps.pushBranch(repoRoot, branch));
         }
-        return this.openPullRequest(provider, repoRoot, branch, base, title, mergeMethod, tempParent);
+        return this.openPullRequest(target, branch);
     }
 
-    private async openPullRequest(
-        provider: PullRequestProvider,
-        cwd: string,
-        branch: string,
-        base: string,
-        title: string,
-        mergeMethod: PullRequestMergeMethod,
-        tempParent: string,
-    ): Promise<CreatePullRequestResult> {
-        const body = this.input.body ?? '';
+    private async openPullRequest(target: PullRequestTarget, branch: string): Promise<CreatePullRequestResult> {
+        const { api, provider, base, title } = target;
         const draft = this.input.draft === true;
 
-        let pr = provider === 'github'
-            ? parseGhListOutput(await this.cli(provider, cwd, buildGhListArgs(branch)))
-            : parseAzListOutput(await this.cli(provider, cwd, buildAzListArgs(branch, base)));
+        const open = await this.providerCall('find the open pull request', () => api.listPullRequests('', {
+            status: 'open', scope: 'all', sourceBranch: branch, targetBranch: base, top: 1,
+        }));
+        let pr = open[0];
         const existing = !!pr;
-
         if (!pr) {
-            if (provider === 'github') {
-                const out = await this.cli(provider, cwd, buildGhCreateArgs({ base, head: branch, title, body, draft }));
-                pr = parseGhCreateOutput(out);
-            } else {
-                const titleFile = path.join(tempParent, 'title.txt');
-                const descriptionFile = path.join(tempParent, 'description.txt');
-                await fs.writeFile(titleFile, title, 'utf8');
-                await fs.writeFile(descriptionFile, body, 'utf8');
-                const out = await this.cli(provider, cwd, buildAzCreateArgs({ base, head: branch, titleFile, descriptionFile, draft }));
-                pr = parseAzPullRequest(safeJson(out));
-            }
-            if (!pr) {
-                throw new CreatePullRequestError('command-failed', `${CLI_INFO[provider].cli} did not return the created pull request.`);
-            }
+            pr = await this.providerCall('create the pull request', () => api.createPullRequest('', {
+                title, description: this.input.body ?? '', sourceBranch: branch, targetBranch: base, isDraft: draft,
+            }));
         }
 
-        const autoMerge = await this.enableAutoMerge(provider, cwd, pr, mergeMethod);
-        return { url: pr.url, id: pr.id, provider, branch, base, existing, autoMerge };
+        const id = Number(pr.number ?? pr.id);
+        const autoMerge = await this.enableAutoMerge(target, id);
+        return { url: pr.url, id, provider, branch, base, existing, autoMerge };
     }
 
-    private async enableAutoMerge(
-        provider: PullRequestProvider,
-        cwd: string,
-        pr: { url: string; id: number },
-        mergeMethod: PullRequestMergeMethod,
-    ): Promise<CreatePullRequestResult['autoMerge']> {
+    private async providerCall<T>(what: string, call: () => Promise<T>): Promise<T> {
+        try {
+            return await call();
+        } catch (err) {
+            throw new CreatePullRequestError('command-failed', `Could not ${what}: ${errorText(err)}`);
+        }
+    }
+
+    private async enableAutoMerge(target: PullRequestTarget, id: number): Promise<CreatePullRequestResult['autoMerge']> {
         if (this.input.autoMerge !== true) return { requested: false, enabled: false };
-        if (provider === 'ado' && mergeMethod === 'rebase') {
-            return { requested: true, enabled: false, warning: 'Azure DevOps auto-complete from the CLI supports only merge or squash; auto-merge was not enabled.' };
+        if (!target.api.setAutoMerge) {
+            return { requested: true, enabled: false, warning: 'This provider does not support auto-merge; it was not enabled.' };
         }
         try {
-            await this.cli(provider, cwd, provider === 'github'
-                ? buildGhAutoMergeArgs(pr.url, mergeMethod)
-                : buildAzAutoMergeArgs(pr.id, mergeMethod as 'merge' | 'squash'));
+            await target.api.setAutoMerge('', id, true, { mergeMethod: target.mergeMethod });
             return { requested: true, enabled: true };
         } catch (err) {
-            return { requested: true, enabled: false, warning: `Pull request created, but auto-merge could not be enabled: ${(err as Error).message}` };
+            return { requested: true, enabled: false, warning: `Pull request created, but auto-merge could not be enabled: ${errorText(err)}` };
         }
     }
 }

@@ -124,7 +124,7 @@ export class AdoPullRequestsService {
      */
     async createPullRequest(
         repositoryId: string,
-        pr: Pick<GitPullRequest, 'title' | 'description' | 'sourceRefName' | 'targetRefName'> & { reviewers?: GitPullRequest['reviewers'] },
+        pr: Pick<GitPullRequest, 'title' | 'description' | 'sourceRefName' | 'targetRefName' | 'isDraft'> & { reviewers?: GitPullRequest['reviewers'] },
         project?: string,
     ): Promise<GitPullRequest> {
         const logger = getLogger();
@@ -136,6 +136,7 @@ export class AdoPullRequestsService {
             sourceRefName: pr.sourceRefName,
             targetRefName: pr.targetRefName,
             reviewers: pr.reviewers,
+            ...(pr.isDraft ? { isDraft: true } : {}),
         };
         try {
             const result = await api.createPullRequest(payload, repositoryId, project);

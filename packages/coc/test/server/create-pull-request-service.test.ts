@@ -7,20 +7,31 @@ import * as path from 'path';
 import {
     CreatePullRequestError,
     branchBaseName,
-    buildAzAutoMergeArgs,
-    buildAzCreateArgs,
-    buildGhAutoMergeArgs,
-    buildGhCreateArgs,
     createPullRequest,
+    defaultPullRequestsApi,
     detectPullRequestProvider,
-    parseAzListOutput,
-    parseAzPullRequest,
-    parseGhCreateOutput,
-    parseGhListOutput,
-    type PrCliRunner,
 } from '../../src/server/git/create-pull-request-service';
 
 import { type PullRequestGit } from '@plusplusoneplusplus/forge';
+import type { IPullRequestsService, ProviderPullRequest } from '@plusplusoneplusplus/coc-git-providers';
+
+type FakeApi = {
+    listPullRequests: ReturnType<typeof vi.fn>;
+    createPullRequest: ReturnType<typeof vi.fn>;
+    setAutoMerge?: ReturnType<typeof vi.fn>;
+};
+
+function fakePr(number: number, url = `https://github.com/example/repo/pull/${number}`): ProviderPullRequest {
+    return { id: number, number, url } as ProviderPullRequest;
+}
+
+function fakeApi(created = fakePr(42)): FakeApi {
+    return {
+        listPullRequests: vi.fn().mockResolvedValue([]),
+        createPullRequest: vi.fn().mockResolvedValue(created),
+        setAutoMerge: vi.fn().mockResolvedValue(undefined),
+    };
+}
 
 const GH_URL = 'https://github.com/example/repo.git';
 const ADO_URL = 'https://dev.azure.com/org/proj/_git/repo';
@@ -55,38 +66,7 @@ describe('detectPullRequestProvider', () => {
     });
 });
 
-describe('argument building and parsing', () => {
-    it('builds gh create/merge args', () => {
-        expect(buildGhCreateArgs({ base: 'main', head: 'pr/x', title: 'T', body: 'B', draft: true })).toEqual([
-            'pr', 'create', '--base', 'main', '--head', 'pr/x', '--title', 'T', '--body', 'B', '--draft',
-        ]);
-        expect(buildGhCreateArgs({ base: 'main', head: 'pr/x', title: 'T', body: '', draft: false })).not.toContain('--draft');
-        expect(buildGhAutoMergeArgs('u', 'squash')).toEqual(['pr', 'merge', 'u', '--auto', '--squash']);
-    });
-
-    it('builds az create/update args with @file text', () => {
-        const titleFile = path.join('tmp', 'title.txt');
-        const args = buildAzCreateArgs({ base: 'main', head: 'pr/x', titleFile, descriptionFile: 'd.txt', draft: false });
-        expect(args.slice(0, 3)).toEqual(['repos', 'pr', 'create']);
-        expect(args).toContain(`@${titleFile}`);
-        expect(args).toContain('@d.txt');
-        expect(args[args.indexOf('--draft') + 1]).toBe('false');
-        expect(args[args.indexOf('--target-branch') + 1]).toBe('main');
-        const update = buildAzAutoMergeArgs(9, 'squash');
-        expect(update[update.indexOf('--id') + 1]).toBe('9');
-        expect(update[update.indexOf('--squash') + 1]).toBe('true');
-    });
-
-    it('parses create and existing-PR outputs', () => {
-        expect(parseGhCreateOutput('Creating...\nhttps://github.com/o/r/pull/12\n')).toEqual({ url: 'https://github.com/o/r/pull/12', id: 12 });
-        expect(parseGhCreateOutput('nothing')).toBeUndefined();
-        expect(parseGhListOutput('[{"number":5,"url":"https://github.com/o/r/pull/5"}]')).toEqual({ url: 'https://github.com/o/r/pull/5', id: 5 });
-        expect(parseGhListOutput('[]')).toBeUndefined();
-        expect(parseAzPullRequest({ pullRequestId: 3, repository: { webUrl: `${ADO_URL}/` } })).toEqual({ url: `${ADO_URL}/pullrequest/3`, id: 3 });
-        expect(parseAzListOutput(JSON.stringify([{ pullRequestId: 4, repository: { webUrl: ADO_URL } }]))).toEqual({ url: `${ADO_URL}/pullrequest/4`, id: 4 });
-        expect(parseAzListOutput('[]')).toBeUndefined();
-    });
-
+describe('branchBaseName', () => {
     it('derives pr/<short-sha>-<slug> branch names', () => {
         expect(branchBaseName('abc1234', 'Fix: the Thing!')).toBe('pr/abc1234-fix-the-thing');
         expect(branchBaseName('abc1234', '!!!')).toBe('pr/abc1234');
@@ -96,9 +76,10 @@ describe('argument building and parsing', () => {
 describe('createPullRequest (typed git operations)', () => {
     let tempDir: string;
     let git: { [K in keyof PullRequestGit]: ReturnType<typeof vi.fn<PullRequestGit[K]>> };
-    let run: ReturnType<typeof vi.fn<PrCliRunner>>;
+    let api: FakeApi;
+    let apiFor: ReturnType<typeof vi.fn>;
     const submit = (input: Partial<Parameters<typeof createPullRequest>[0]> = {}) =>
-        createPullRequest({ repoRoot: '/repo', title: 'T', ...input }, { git, runCommand: run, tempDir });
+        createPullRequest({ repoRoot: '/repo', title: 'T', ...input }, { git, pullRequestsApi: apiFor, tempDir });
 
     beforeEach(async () => {
         tempDir = await fsp.mkdtemp(path.join(os.tmpdir(), 'coc-pr-test-'));
@@ -115,13 +96,8 @@ describe('createPullRequest (typed git operations)', () => {
             pushBranch: vi.fn().mockResolvedValue(''), currentBranch: vi.fn().mockResolvedValue('feature/x'),
             headSha: vi.fn().mockResolvedValue('aaa111'), remoteBranchSha: vi.fn().mockResolvedValue(''),
         };
-        run = vi.fn(async (command, args) => {
-            if (command === 'gh' && args[0] === 'pr' && args[1] === 'list') return { stdout: '[]', stderr: '' };
-            if (command === 'gh' && args[0] === 'pr' && args[1] === 'create') return { stdout: 'https://github.com/example/repo/pull/42', stderr: '' };
-            if (command === 'az' && args[2] === 'list') return { stdout: '[]', stderr: '' };
-            if (command === 'az' && args[2] === 'create') return { stdout: JSON.stringify({ pullRequestId: 7, repository: { webUrl: ADO_URL } }), stderr: '' };
-            return { stdout: '', stderr: '' };
-        });
+        api = fakeApi();
+        apiFor = vi.fn(async () => api as unknown as IPullRequestsService);
     });
     afterEach(async () => { await fsp.rm(tempDir, { recursive: true, force: true }); });
 
@@ -131,8 +107,16 @@ describe('createPullRequest (typed git operations)', () => {
             base: 'main', existing: false, autoMerge: { requested: false, enabled: false },
         });
         expect(git.pushBranch).toHaveBeenCalledWith('/repo', 'feature/x');
-        expect(run).toHaveBeenCalledWith('gh', ['auth', 'status'], { cwd: '/repo' });
-        expect(run.mock.calls.every(([command]) => command === 'gh' || command === 'az')).toBe(true);
+        expect(apiFor).toHaveBeenCalledWith(GH_URL);
+        expect(api.listPullRequests).toHaveBeenCalledWith('', expect.objectContaining({ status: 'open', sourceBranch: 'feature/x', targetBranch: 'main' }));
+        expect(api.createPullRequest).toHaveBeenCalledWith('', {
+            title: 'My PR', description: 'Body', sourceBranch: 'feature/x', targetBranch: 'main', isDraft: false,
+        });
+        expect(api.setAutoMerge).not.toHaveBeenCalled();
+    });
+    it('opens a draft when asked', async () => {
+        await submit({ draft: true });
+        expect(api.createPullRequest).toHaveBeenCalledWith('', expect.objectContaining({ isDraft: true }));
     });
     it('skips push when the remote SHA matches', async () => {
         git.remoteBranchSha.mockResolvedValue('aaa111');
@@ -140,10 +124,9 @@ describe('createPullRequest (typed git operations)', () => {
         expect(git.pushBranch).not.toHaveBeenCalled();
     });
     it('returns an existing PR without creating another', async () => {
-        run.mockImplementation(async (_command, args) => ({ stdout: args[1] === 'list'
-            ? '[{"number":9,"url":"https://github.com/example/repo/pull/9"}]' : '', stderr: '' }));
-        expect(await submit()).toMatchObject({ id: 9, existing: true });
-        expect(run.mock.calls.some(([, args]) => args[1] === 'create')).toBe(false);
+        api.listPullRequests.mockResolvedValue([fakePr(9)]);
+        expect(await submit()).toMatchObject({ id: 9, url: 'https://github.com/example/repo/pull/9', existing: true });
+        expect(api.createPullRequest).not.toHaveBeenCalled();
     });
     it.each([['main', 'on-base-branch'], ['HEAD', 'detached-head'], ['', 'detached-head']])('rejects branch %s with %s', async (branch, code) => {
         git.currentBranch.mockResolvedValue(branch);
@@ -154,42 +137,40 @@ describe('createPullRequest (typed git operations)', () => {
         expect(await submit({ base: 'release' })).toMatchObject({ base: 'release' });
         expect(git.defaultBranch).not.toHaveBeenCalled();
     });
-    it('creates an ADO PR using argument files and enables auto-complete', async () => {
+    it('creates an ADO PR and enables auto-complete with the merge method', async () => {
         git.remoteUrl.mockResolvedValue(ADO_URL);
-        const handler = run.getMockImplementation()!;
-        let title = '';
-        run.mockImplementation(async (command, args, options) => {
-            if (command === 'az' && args[2] === 'create') title = fs.readFileSync(args[args.indexOf('--title') + 1].slice(1), 'utf8');
-            return handler(command, args, options);
-        });
-        expect(await submit({ title: 'A & B "quoted"', autoMerge: true, mergeMethod: 'squash' }))
-            .toMatchObject({ provider: 'ado', id: 7, autoMerge: { enabled: true } });
-        expect(title).toBe('A & B "quoted"');
-        expect(run.mock.calls.some(([cmd, args]) => cmd === 'az' && args[2] === 'update')).toBe(true);
+        api.createPullRequest.mockResolvedValue(fakePr(7, `${ADO_URL}/pullrequest/7`));
+        expect(await submit({ title: 'A & B "quoted"', autoMerge: true, mergeMethod: 'rebase' }))
+            .toMatchObject({ provider: 'ado', id: 7, url: `${ADO_URL}/pullrequest/7`, autoMerge: { requested: true, enabled: true } });
+        expect(apiFor).toHaveBeenCalledWith(ADO_URL);
+        expect(api.createPullRequest).toHaveBeenCalledWith('', expect.objectContaining({ title: 'A & B "quoted"' }));
+        expect(api.setAutoMerge).toHaveBeenCalledWith('', 7, true, { mergeMethod: 'rebase' });
     });
-    it('keeps a created PR when auto-merge fails', async () => {
-        const handler = run.getMockImplementation()!;
-        run.mockImplementation(async (cmd, args, options) => {
-            if (args[1] === 'merge') throw new Error('auto-merge not allowed');
-            return handler(cmd, args, options);
-        });
+    it('keeps a created PR when auto-merge fails or is unsupported', async () => {
+        api.setAutoMerge!.mockRejectedValue(new Error('auto-merge not allowed'));
         expect(await submit({ autoMerge: true })).toMatchObject({ id: 42, autoMerge: {
             requested: true, enabled: false, warning: expect.stringContaining('auto-merge not allowed'),
         } });
+        delete api.setAutoMerge;
+        expect(await submit({ autoMerge: true })).toMatchObject({ id: 42, autoMerge: {
+            requested: true, enabled: false, warning: expect.stringContaining('does not support auto-merge'),
+        } });
     });
-    it('preserves CLI install/login errors', async () => {
-        run.mockRejectedValue(Object.assign(new Error('spawn gh ENOENT'), { code: 'ENOENT' }));
-        await expect(submit()).rejects.toMatchObject({ code: 'cli-missing', message: 'The `gh` CLI was not found. Install it (https://cli.github.com) and run `gh auth login`.' });
-        git.remoteUrl.mockResolvedValue(ADO_URL);
-        run.mockRejectedValue(new Error('Please run az login'));
-        await expect(submit()).rejects.toMatchObject({ code: 'not-logged-in', message: 'The `az` CLI is not logged in. Run `az login`.' });
+    it('reports provider API failures as command-failed', async () => {
+        api.createPullRequest.mockRejectedValue(new Error('422 Validation Failed'));
+        await expect(submit()).rejects.toMatchObject({ code: 'command-failed', message: 'Could not create the pull request: 422 Validation Failed' });
     });
-    it('preserves missing-origin and invalid-remote errors before any provider CLI', async () => {
+    it('propagates sign-in errors from the provider API before any push', async () => {
+        apiFor.mockRejectedValue(new CreatePullRequestError('not-logged-in', 'No account is connected for this remote.'));
+        await expect(submit()).rejects.toMatchObject({ code: 'not-logged-in' });
+        expect(git.pushBranch).not.toHaveBeenCalled();
+    });
+    it('preserves missing-origin and invalid-remote errors before any provider call', async () => {
         git.remoteUrl.mockRejectedValueOnce(new Error('missing'));
         await expect(submit()).rejects.toMatchObject({ code: 'unknown-remote', message: 'The repository at /repo has no `origin` remote.' });
         git.remoteUrl.mockResolvedValue('/srv/git/repo.git');
         await expect(submit()).rejects.toMatchObject({ code: 'unknown-remote' });
-        expect(run).not.toHaveBeenCalled();
+        expect(apiFor).not.toHaveBeenCalled();
     });
     it('preserves Git command diagnostics on failure', async () => {
         git.pushBranch.mockRejectedValue(new Error('git push -u origin feature/x failed: denied'));
@@ -260,7 +241,6 @@ describe('createPullRequest (typed git operations)', () => {
         expect(git.rebase).toHaveBeenCalledWith(alias, 'main');
         expect(git.pushBranch).toHaveBeenCalledWith(alias, 'pr/abcdef0-add-thing');
         expect(git.removeWorktree).toHaveBeenCalledWith('/repo', alias);
-        expect(run.mock.calls.every(([, , options]) => options.cwd === '/repo')).toBe(true);
     });
     it('passes the selected repository on every run', async () => {
         await submit({ repoRoot: '/other/repo' });
@@ -300,14 +280,8 @@ describe('createPullRequest commits mode (real git)', () => {
         await fsp.rm(root, { recursive: true, force: true });
     });
 
-    /** Forge/Rust git; fake provider CLI. */
-    function hybridRunner(): PrCliRunner {
-        return async (command, args, { cwd }) => {
-            if (args[0] === 'pr' && args[1] === 'list') return { stdout: '[]', stderr: '' };
-            if (args[0] === 'pr' && args[1] === 'create') return { stdout: 'https://github.com/example/repo/pull/1\n', stderr: '' };
-            return { stdout: '', stderr: '' };
-        };
-    }
+    /** Forge/Rust git; fake provider API. */
+    const pullRequestsApi = async () => fakeApi(fakePr(1)) as unknown as IPullRequestsService;
 
     it('aborts on a conflict and leaves the caller repo, branch and HEAD unchanged', async () => {
         // Base moves on the remote; the local commit edits the same line.
@@ -325,7 +299,7 @@ describe('createPullRequest commits mode (real git)', () => {
         const tempDir = path.join(root, 'tmp');
         fs.mkdirSync(tempDir);
 
-        const err = await createPullRequest({ repoRoot: repo, title: 'T', commits: localSha }, { runCommand: hybridRunner(), tempDir })
+        const err = await createPullRequest({ repoRoot: repo, title: 'T', commits: localSha }, { pullRequestsApi, tempDir })
             .catch(e => e);
 
         expect(err).toMatchObject({ code: 'conflict', commit: localSha });
@@ -346,7 +320,7 @@ describe('createPullRequest commits mode (real git)', () => {
         const tempDir = path.join(root, 'tmp');
         fs.mkdirSync(tempDir);
 
-        const result = await createPullRequest({ repoRoot: repo, title: 'T', commits: `${sha}~1..${sha}` }, { runCommand: hybridRunner(), tempDir });
+        const result = await createPullRequest({ repoRoot: repo, title: 'T', commits: `${sha}~1..${sha}` }, { pullRequestsApi, tempDir });
 
         expect(result).toMatchObject({ provider: 'github', id: 1, base: 'main', existing: false });
         expect(result.branch).toMatch(/^pr\/[0-9a-f]+-add-new-file$/);
@@ -354,5 +328,34 @@ describe('createPullRequest commits mode (real git)', () => {
         expect(git(repo, 'rev-parse', 'HEAD')).toBe(sha);
         expect(git(repo, 'worktree', 'list', '--porcelain').match(/^worktree /gm)).toHaveLength(1);
         expect(fs.readdirSync(tempDir)).toEqual([]);
+    });
+});
+
+describe('defaultPullRequestsApi', () => {
+    let dataDir: string;
+    beforeEach(async () => { dataDir = await fsp.mkdtemp(path.join(os.tmpdir(), 'coc-pr-api-')); });
+    afterEach(async () => {
+        const { resetAccountsServicesForTests } = await import('../../src/server/accounts/accounts-service');
+        resetAccountsServicesForTests();
+        await fsp.rm(dataDir, { recursive: true, force: true });
+    });
+
+    it('reports not-logged-in when no GitHub account or token exists', async () => {
+        await expect(defaultPullRequestsApi(GH_URL, dataDir)).rejects.toMatchObject({
+            code: 'not-logged-in', message: expect.stringContaining('Settings > Accounts'),
+        });
+    });
+
+    it('falls back to the providers.json GitHub token', async () => {
+        await fsp.writeFile(path.join(dataDir, 'providers.json'), JSON.stringify({ providers: { github: { token: 'ghp_test' } } }));
+        const api = await defaultPullRequestsApi(GH_URL, dataDir);
+        expect(typeof api.createPullRequest).toBe('function');
+    });
+
+    it('maps a bound account that needs sign-in to not-logged-in', async () => {
+        const { getAccountsService } = await import('../../src/server/accounts/accounts-service');
+        const accounts = getAccountsService(dataDir);
+        await accounts.setRules([{ pattern: 'github.com', login: 'octocat' }]);
+        await expect(defaultPullRequestsApi(GH_URL, dataDir)).rejects.toMatchObject({ code: 'not-logged-in' });
     });
 });

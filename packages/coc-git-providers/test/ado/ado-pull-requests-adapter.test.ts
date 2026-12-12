@@ -371,6 +371,29 @@ describe('AdoPullRequestsAdapter', () => {
                 'my-project',
             );
         });
+
+        it('creates a draft when isDraft is set', async () => {
+            await adapter.createPullRequest('repo-id', { title: 'T', sourceBranch: 'a', targetBranch: 'b', isDraft: true });
+            expect(service.createPullRequest).toHaveBeenCalledWith('repo-id', expect.objectContaining({ isDraft: true }), 'my-project');
+        });
+    });
+
+    describe('setAutoMerge', () => {
+        it.each([['merge', 1], ['squash', 2], ['rebase', 3]] as const)('sets auto-complete with the %s strategy', async (mergeMethod, mergeStrategy) => {
+            const svc = makeMockService();
+            const a = new AdoPullRequestsAdapter(svc, 'p', undefined, async () => 'me-id');
+            await a.setAutoMerge('repo', 7, true, { mergeMethod });
+            expect(svc.updatePullRequest).toHaveBeenCalledWith('repo', 7, {
+                autoCompleteSetBy: { id: 'me-id' },
+                completionOptions: { mergeStrategy },
+            }, 'p');
+        });
+
+        it('clears auto-complete when disabled', async () => {
+            const svc = makeMockService();
+            await new AdoPullRequestsAdapter(svc, 'p').setAutoMerge('repo', 7, false);
+            expect(svc.updatePullRequest).toHaveBeenCalledWith('repo', 7, { autoCompleteSetBy: null }, 'p');
+        });
     });
 
     // ── updatePullRequest ────────────────────────────────────

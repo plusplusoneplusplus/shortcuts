@@ -12,7 +12,7 @@
 
 import { getLogger, LogCategory } from '@plusplusoneplusplus/coc-core';
 import { badRequest, notFound } from '../errors';
-import { createPullRequest } from '../git/create-pull-request-service';
+import { createPullRequest, type CreatePullRequestDeps } from '../git/create-pull-request-service';
 import { recordPullRequestBinding } from '../processes/record-pull-request-binding';
 import type { WorkItem, WorkItemChange } from './types';
 import {
@@ -109,6 +109,9 @@ export async function submitWorkItemPullRequest(options: {
     baseBranch?: unknown;
     branchName?: unknown;
     runCommand: WorkItemCommandRunner;
+    /** Server data directory: picks the connected account for the remote. */
+    dataDir?: string;
+    pullRequestsApi?: CreatePullRequestDeps['pullRequestsApi'];
     /** Parent directory for the temporary worktree. Defaults to `os.tmpdir()`. */
     tempDir?: string;
 }): Promise<{ branchName: string; prUrl: string; prNumber: number }> {
@@ -144,9 +147,10 @@ export async function submitWorkItemPullRequest(options: {
         branch: branchName,
         autoMerge: false,
     }, {
-        runCommand: options.runCommand,
-        // The runner executes the PR's git commands too; Forge still chooses them.
+        // The runner executes the PR's git commands; Forge still chooses them.
         git: workItemRunnerPullRequestGit(options.runCommand),
+        dataDir: options.dataDir,
+        pullRequestsApi: options.pullRequestsApi,
         tempDir: options.tempDir,
     });
     return { branchName: created.branch, prUrl: created.url, prNumber: created.id };
@@ -191,6 +195,8 @@ export async function submitWorkItemPrCommand(
         baseBranch: input.baseBranch,
         branchName: input.branchName,
         runCommand,
+        dataDir: ctx.dataDir,
+        pullRequestsApi: ctx.pullRequestsApi,
     });
 
     if (change.taskId) {
