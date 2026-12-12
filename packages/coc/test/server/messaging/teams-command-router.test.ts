@@ -447,6 +447,52 @@ describe('TeamsCommandRouter', () => {
         expect(sendReplySpy.mock.calls[0][0]).toContain('New topic created');
     });
 
+    it('sends plain messages in a selected project to its orchestrator', async () => {
+        vi.mocked(deps.store.getWorkspaces).mockResolvedValue([{ id: 'group-team', name: 'Team', rootPath: '/coc/repos/group-team' }] as any);
+        vi.mocked(deps.store.getProcess).mockImplementation(async (id: string) =>
+            (id === 'orch-1' ? { id: 'orch-1', status: 'completed', metadata: { workspaceId: 'group-team' } } : undefined) as any);
+        deps.projectOrchestrator = vi.fn().mockResolvedValue('orch-1');
+        router = new TeamsCommandRouter(deps);
+        await router.handle(makeMsg('/select repo Team'));
+        await router.handle(makeMsg('What is left?'));
+        expect(deps.executeFollowUp).toHaveBeenLastCalledWith('orch-1', 'What is left?', undefined);
+        expect(deps.projectOrchestrator).toHaveBeenCalledWith('group-team');
+        expect(deps.enqueueChat).not.toHaveBeenCalled();
+    });
+
+    it('binds a new reply thread in a project to its orchestrator', async () => {
+        const orchestrator = { id: 'orch-1', status: 'completed', metadata: { workspaceId: 'group-team' } };
+        vi.mocked(deps.store.getProcess).mockImplementation(async (id: string) => (id === 'orch-1' ? orchestrator : undefined) as any);
+        const selectThreadTarget = vi.fn().mockResolvedValue(undefined);
+        const admitFollowUp = vi.fn().mockResolvedValue({ duplicate: false });
+        const admitThreadNew = vi.fn();
+        router = new TeamsCommandRouter({
+            ...deps, isAnswerRelayEnabled: () => true, selectThreadTarget, admitFollowUp, admitThreadNew,
+            resolveThreadReply: vi.fn().mockResolvedValue({ workspaceId: 'group-team' }),
+            projectOrchestrator: vi.fn().mockResolvedValue('orch-1'),
+        });
+        const msg = makeMsg('What is left?', { replyToMessageId: 'root-1' });
+        await router.handle(msg);
+        expect(selectThreadTarget).toHaveBeenCalledWith(msg, 'group-team', 'orch-1');
+        expect(admitFollowUp).toHaveBeenCalledWith(msg, orchestrator, 'What is left?', undefined);
+        expect(admitThreadNew).not.toHaveBeenCalled();
+    });
+
+    it('starts a new chat in a project with no orchestrator, even after other chats', async () => {
+        vi.mocked(deps.store.getWorkspaces).mockResolvedValue([
+            { id: 'ws-1', name: 'ProjectA', rootPath: '/repo/projectA' },
+            { id: 'group-team', name: 'Team', rootPath: '/coc/repos/group-team' },
+        ] as any);
+        deps.projectOrchestrator = vi.fn().mockResolvedValue(undefined);
+        router = new TeamsCommandRouter(deps);
+        await router.handle(makeMsg('/select repo ProjectA'));
+        await router.handle(makeMsg('/select topic proc-111'));
+        await router.handle(makeMsg('/select repo Team'));
+        await router.handle(makeMsg('Plan the week'));
+        expect(deps.enqueueChat).toHaveBeenLastCalledWith('group-team', 'Plan the week', undefined);
+        expect(deps.executeFollowUp).not.toHaveBeenCalled();
+    });
+
     it('starts new chats in Global when no repo is selected, without persisting a selection', async () => {
         await router.handle(makeMsg('Hello world'));
         expect(deps.enqueueChat).toHaveBeenCalledWith('global-workspace-00', 'Hello world', undefined);
