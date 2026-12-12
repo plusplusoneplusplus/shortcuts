@@ -3,8 +3,6 @@ import { build } from 'esbuild';
 import { readFile } from 'node:fs/promises';
 
 // In-memory bundle and fixture-only clients. No server, served assets or Git writes.
-// Tracked file content fails to load, so those diffs use the Classic fallback;
-// untracked content opens in a stubbed editor.
 let script: string;
 let css: string;
 test.beforeAll(async () => {
@@ -13,7 +11,7 @@ test.beforeAll(async () => {
             import React from 'react';
             import { createRoot } from 'react-dom/client';
             import { WorkingTreeAllFilesDiff } from '../coc-dashboard/src/react/features/git/working-tree/WorkingTreeAllFilesDiff';
-            window.fixtureClient = { git: { getWorkingTreeFileDiff: async (ws, path, options) => ({ diff: '@@ -1 +1 @@\\n-old\\n+' + options.stage }), getWorkingTreeFileContent: async (ws, path, stage) => { if (stage !== 'untracked') throw new Error('content unavailable'); return { path: 'src/a.ts', fileName: 'a.ts', language: 'typescript', base: { content: '', ref: '', exists: false }, head: { content: 'new text', ref: 'WORKTREE', exists: true }, binary: false, tooLarge: false }; }, getWorkingTreeChanges: async () => ({ changes:
+            window.fixtureClient = { git: { getWorkingTreeFileDiff: async (ws, path, options) => ({ diff: '@@ -1 +1 @@\\n-old\\n+' + options.stage }), getWorkingTreeFileContent: async () => ({ head: { content: 'new text' }, binary: false, tooLarge: false }), getWorkingTreeChanges: async () => ({ changes:
                 ['staged', 'unstaged', 'untracked'].map(stage => ({ stage, filePath: '/repo/src/a.ts',
                     repositoryRoot: '/repo', repositoryName: 'repo', status: stage === 'untracked' ? '?' : 'M' }))
             }) } };
@@ -22,7 +20,13 @@ test.beforeAll(async () => {
         bundle: true, write: false, outfile: '/tmp/working-changes-review-fixture.js',
         jsx: 'automatic', format: 'iife', platform: 'browser',
         plugins: [{ name: 'working-review-fixture', setup(builder) {
-            builder.onLoad({ filter: /[/\\]MonacoFileDiffViewer\.tsx$/ }, () => ({ loader: 'tsx', contents: `export const MonacoFileDiffViewer = ({ modified, testId }) => <pre data-testid={testId}>{modified}</pre>;` }));
+            // Layout only: keep every file on the Classic viewer.
+            builder.onLoad({ filter: /[/\\]diffEngineResolution\.ts$/ }, () => ({ loader: 'ts', contents: `
+                export const FALLBACK_REASON_PRECEDENCE = [];
+                export const FALLBACK_REASON_MESSAGE = {};
+                export const isRetryableFallback = () => false;
+                export const resolveDiffEngineSelection = () => ({ engine: 'legacy', fallback: null });
+            ` }));
             builder.onLoad({ filter: /[/\\]QueueContext\.tsx$/ }, () => ({ loader: 'ts', contents: `export const useQueue = () => ({ dispatch() {}, state: {} }); export const useQueueOptional = () => null;` }));
             builder.onLoad({ filter: /[/\\]useDiffComments\.ts$/ }, () => ({ loader: 'ts', contents: `export const useDiffComments = () => ({ comments: [], aiLoadingIds: new Set(), aiErrors: new Map(), resolvingIds: new Set(), deletingIds: new Set(), runRelocation() {} });` }));
             builder.onLoad({ filter: /[/\\]cloneRouting\.ts$/ }, () => ({ loader: 'ts', contents: `
@@ -118,8 +122,7 @@ for (const dark of [false, true]) {
         await expect(trigger).toBeFocused();
         await trigger.click();
         await navigator.getByRole('button', { name: /, Untracked,/ }).click();
-        // Untracked content loads, so the file opens in the editor.
-        await expect(page.getByTestId('working-tree-file-diff')).toContainText('new text');
+        await expect(page.getByTestId('working-tree-file-diff-content')).toContainText('new text');
         await expect(navigator).toBeHidden();
         await expectFullHeight();
         expect(errors).toEqual([]);

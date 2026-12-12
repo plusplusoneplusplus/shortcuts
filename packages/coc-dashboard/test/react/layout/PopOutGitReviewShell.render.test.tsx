@@ -399,7 +399,7 @@ describe('PopOutGitReviewShell selected-file rendering', () => {
         for (const id of ['commit-info-summary', 'commit-summary-copy-hash', 'commit-popout-chat-toggle']) {
             expect(toolbar.contains(screen.getByTestId(id))).toBe(true);
         }
-        const classify = screen.getByTestId('commit-popout-classify-split');
+        const classify = await screen.findByTestId('commit-popout-classify-split');
         expect(screen.getByTestId('git-review-file-menu-trigger').compareDocumentPosition(classify) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
         expect(classify.compareDocumentPosition(screen.getByTestId('commit-popout-chat-toggle')) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
         fireEvent.click(screen.getByTestId('commit-info-summary'));
