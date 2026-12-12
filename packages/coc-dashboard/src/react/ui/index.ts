@@ -89,3 +89,7 @@ export type { RenameDialogProps } from './RenameDialog';
 // ── Adapters ───────────────────────────────────────────────────────────
 export { CommentPanelAdapter } from './CommentPanelAdapter';
 export type { CommentPanelAdapterProps, NotesCommentPanelProps, TaskCommentPanelProps } from './CommentPanelAdapter';
+
+// ── Tooltips ───────────────────────────────────────────────────────────
+export { HoverTip, useHoverTip, HOVER_TIP_DELAY_MS } from './HoverTip';
+export type { HoverTipProps, HoverTipState } from './HoverTip';
