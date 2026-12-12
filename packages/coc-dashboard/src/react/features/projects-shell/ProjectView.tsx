@@ -384,6 +384,11 @@ function scopeRoutingRef(scope: ChatScope): string | null {
     return scope.kind === 'project' && scope.project.baseUrl ? scope.project.selectionId : null;
 }
 
+/** Threads and Context belong to projects; a plain chat or a single repo gets the classic panel alone. */
+export function scopeHasThreads(scope: ChatScope): boolean {
+    return scope.kind === 'project' && scope.project.kind === 'group';
+}
+
 /**
  * The classic right panel, with Threads and Context as its first two tabs
  * (local and remote projects alike: a remote one routes through its server). Its file, tool and web tabs follow the open
@@ -395,17 +400,19 @@ function ResourcePanel({ scope, chats, taskId, choices, onClose, open }: PanelPr
     const { members } = useGroupMembers(project);
     const targets = useMemo(() => (project?.kind === 'group' && members ? repoGroupDockTargets(workspaceId, members) : undefined), [project?.kind, members, workspaceId]);
     const dock = useWorkspaceDock(workspaceId, targets);
-    const hostTabs = useMemo<UnifiedPanelHostTab[]>(() => [
+    const withThreads = scopeHasThreads(scope);
+    const hostTabs = useMemo<UnifiedPanelHostTab[] | undefined>(() => !withThreads ? undefined : [
         { id: 'threads', label: 'Threads', icon: THREADS_ICON, content: <ThreadsPane scope={scope} chats={chats} taskId={taskId} /> },
         { id: 'context', label: 'Context', icon: CONTEXT_ICON, content: <div className="min-h-0 flex-1 overflow-y-auto bg-[#fafafa] dark:bg-[#1b1b1b]"><ContextTab scope={scope} taskId={taskId} choices={choices} /></div> },
-    ], [scope, chats, taskId, choices]);
+    ], [withThreads, scope, chats, taskId, choices]);
+    // Without host tabs the panel shows and hides itself, as in the classic look.
     return (
-        <div className="hidden h-full flex-none lg:flex" data-testid="projects-side-panel" style={open ? undefined : { display: 'none' }}>
+        <div className="hidden h-full flex-none lg:flex" data-testid="projects-side-panel" style={!withThreads || open ? undefined : { display: 'none' }}>
             <UnifiedRightPanel
                 workspaceId={workspaceId}
                 routingRef={scopeRoutingRef(scope)}
                 chatId={taskId}
-                dock={{ ...dock, isOpen: open }}
+                dock={withThreads ? { ...dock, isOpen: open } : dock}
                 workspaceRootPath={project?.kind === 'repo' ? project.rootPath : undefined}
                 targets={targets}
                 repoGroup={project?.kind === 'group' ? {
@@ -416,7 +423,7 @@ function ResourcePanel({ scope, chats, taskId, choices, onClose, open }: PanelPr
                     ...(project.baseUrl ? { baseUrl: project.baseUrl } : {}),
                 } : undefined}
                 hostTabs={hostTabs}
-                onHide={onClose}
+                onHide={withThreads ? onClose : undefined}
             />
         </div>
     );
@@ -516,8 +523,10 @@ export function ProjectView({ scope, chats, taskId, choices, remoteChatId = null
     const selection = scopeSelection(scope);
     const workspaceId = scopeWorkspace(scope);
     const baseUrl = scope.kind === 'project' ? scope.project.baseUrl : undefined;
-    // A global chat's panel only lists what that chat started: skip it on a new global chat.
-    const showPanel = scope.kind === 'project' || taskId !== null;
+    // Projects always show Threads/Context; a plain chat or repo chat shows only
+    // its own resource tabs, so a new chat there has no panel.
+    const hasThreads = scopeHasThreads(scope);
+    const showPanel = hasThreads || taskId !== null;
     // Member repos' chats open against their own workspace.
     const chatWorkspace = taskWorkspaceId(chats, taskId, workspaceId);
     // The classic right panel hosts this chat: file links, diffs and canvases
@@ -526,7 +535,8 @@ export function ProjectView({ scope, chats, taskId, choices, remoteChatId = null
     const unifiedHost = useMemo(() => (showPanel ? { workspaceId, chatId: taskId, routingRef } : null),
         [showPanel, workspaceId, taskId, routingRef]);
     // Anything revealing the panel (a file link, a canvas) shows it again.
-    useEffect(() => subscribeWorkspaceDockReveal(workspaceId, () => setPanelOpen(true)), [workspaceId, setPanelOpen]);
+    useEffect(() => hasThreads ? subscribeWorkspaceDockReveal(workspaceId, () => setPanelOpen(true)) : undefined,
+        [hasThreads, workspaceId, setPanelOpen]);
     return (
         <ChatPreferencesProvider workspaceId={workspaceId}>
             <UnifiedPanelHostProvider host={unifiedHost}>
@@ -539,7 +549,7 @@ export function ProjectView({ scope, chats, taskId, choices, remoteChatId = null
                         : <NewChatPane scope={scope} chats={chats} choices={choices} />}
                 </div>
                 {showPanel && <ResourcePanel scope={scope} chats={chats} taskId={taskId} choices={choices} open={panelOpen} onClose={() => setPanelOpen(false)} />}
-                {showPanel && !panelOpen && (
+                {hasThreads && !panelOpen && (
                     <button type="button" onClick={() => setPanelOpen(true)} data-testid="projects-panel-open"
                         className="absolute right-3 top-14 z-10 hidden rounded-full border border-[#d4d4d4] bg-white px-3 py-1 text-[12px] shadow-sm hover:border-[#a0a0a0] lg:block dark:border-[#3c3c3c] dark:bg-[#252526]">
                         Threads
