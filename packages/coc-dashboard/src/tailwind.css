@@ -3989,9 +3989,9 @@ button.chat-pad-note { cursor: pointer; }
 }
 .chat-pad-sheet .chat-pad-delete { visibility: visible; }
 
-/* Project chat look (a project's orchestrator): replies read as plain text,
-   without the avatar and the provider/time row; the row shows on hover. */
-.chat-look-project .chat-message.assistant > .turn-avatar {
+/* Project chat look (a project's orchestrator): no avatars, and replies read
+   as plain text without the provider/time row, which shows on hover. */
+.chat-look-project .chat-message > .turn-avatar {
     display: none;
 }
 .chat-look-project .chat-message.assistant .turn-body > .turn-header {
