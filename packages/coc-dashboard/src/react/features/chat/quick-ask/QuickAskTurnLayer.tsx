@@ -21,6 +21,7 @@ import { getQuickAskSelection } from './quick-ask-selection';
 import { QuickAskPill } from './QuickAskPill';
 import { QuickAskInput } from './QuickAskInput';
 import { QuickAskSidenotePopover } from './QuickAskSidenotePopover';
+import { QuickReplyPopover } from './QuickReplyPopover';
 import { resolveSidenoteAnchor } from './sidenoteAnchoring';
 import {
     clearSidenoteAnchorIndicators,
@@ -67,6 +68,22 @@ export interface QuickAskTurnLayerProps {
      * unaffected and remains available either way.
      */
     onAttachContext?: (turnIndex: number, role: 'user' | 'assistant', snippet: string) => void;
+    /**
+     * Reply to the selection with a normal chat message. When supplied, the pill
+     * gains "↩ Reply" (and a mic when voice dictation is on), which opens an
+     * inline reply box quoting the selection.
+     */
+    onReply?: (selectedText: string, reply: string) => void;
+    /**
+     * Show "✨ Ask AI" and side-note chips (the admin `features.quickAskSidenotes`
+     * flag). Default true; false leaves only Reply/Attach on the pill.
+     */
+    askEnabled?: boolean;
+}
+
+interface OpenReply {
+    selection: QuickAskSelection;
+    autoDictate: boolean;
 }
 
 interface OpenPopover {
@@ -99,12 +116,18 @@ export function QuickAskTurnLayer({
     onFollowUp,
     onRetryTurn,
     onAttachContext,
+    onReply,
+    askEnabled = true,
 }: QuickAskTurnLayerProps) {
     const [selection, setSelection] = useState<QuickAskSelection | null>(null);
     // Selection whose Ask AI pill has been triggered and expanded into the
     // inline question input (AC-01). Null when no input is open.
     const [input, setInput] = useState<QuickAskSelection | null>(null);
     const [open, setOpen] = useState<OpenPopover | null>(null);
+    // Selection whose inline reply box is open (null when closed).
+    const [reply, setReply] = useState<OpenReply | null>(null);
+    const replyRef = useRef<OpenReply | null>(reply);
+    replyRef.current = reply;
     const selectionRef = useRef<QuickAskSelection | null>(null);
     selectionRef.current = selection;
     const inputRef = useRef<QuickAskSelection | null>(input);
@@ -153,7 +176,7 @@ export function QuickAskTurnLayer({
 
     // Keyboard alternative: Cmd/Ctrl+J on an active selection in this turn.
     useEffect(() => {
-        if (streaming) {return;}
+        if (streaming || !askEnabled) {return;}
         const onKey = (e: KeyboardEvent) => {
             if ((e.metaKey || e.ctrlKey) && (e.key === 'j' || e.key === 'J')) {
                 const container = containerRef.current;
@@ -171,7 +194,37 @@ export function QuickAskTurnLayer({
         };
         document.addEventListener('keydown', onKey);
         return () => document.removeEventListener('keydown', onKey);
-    }, [containerRef, streaming, turnIndex]);
+    }, [containerRef, streaming, turnIndex, askEnabled]);
+
+    // Close the reply box on an outside pointer-down, like the Ask input. A
+    // typed reply is dropped, as Escape does.
+    useEffect(() => {
+        if (!reply) {return;}
+        const onDown = (e: MouseEvent) => {
+            const target = e.target as HTMLElement | null;
+            if (target?.closest('[data-testid="quick-reply-popover"]')) {return;}
+            setReply(null);
+        };
+        document.addEventListener('mousedown', onDown);
+        return () => document.removeEventListener('mousedown', onDown);
+    }, [reply]);
+
+    const openReply = useCallback((autoDictate: boolean) => {
+        const sel = selectionRef.current;
+        if (!sel) {return;}
+        setReply({ selection: sel, autoDictate });
+        window.getSelection()?.removeAllRanges();
+        setSelection(null);
+    }, []);
+    const handleReply = useCallback(() => openReply(false), [openReply]);
+    const handleReplyByVoice = useCallback(() => openReply(true), [openReply]);
+    const sendReply = useCallback((text: string) => {
+        const current = replyRef.current;
+        setReply(null);
+        if (!current || !onReply) {return;}
+        onReply(current.selection.selectedText, text);
+    }, [onReply]);
+    const cancelReply = useCallback(() => setReply(null), []);
 
     // Dismiss the open input when the user points down anywhere outside it
     // (mirrors today's pill dismiss-on-outside-click behavior). Escape is
@@ -348,12 +401,24 @@ export function QuickAskTurnLayer({
 
     return (
         <>
-            {selection && !input && (
+            {selection && !input && !reply && (onReply || askEnabled || onAttachContext) && (
                 <QuickAskPill
                     rect={selection.rect}
-                    onAsk={handleAsk}
+                    onAsk={askEnabled ? handleAsk : undefined}
                     onDismiss={clearSelection}
                     onAttach={onAttachContext ? handleAttach : undefined}
+                    onReply={onReply ? handleReply : undefined}
+                    onReplyByVoice={onReply ? handleReplyByVoice : undefined}
+                />
+            )}
+
+            {reply && (
+                <QuickReplyPopover
+                    rect={reply.selection.rect}
+                    quote={reply.selection.selectedText}
+                    autoDictate={reply.autoDictate}
+                    onSend={sendReply}
+                    onCancel={cancelReply}
                 />
             )}
 
