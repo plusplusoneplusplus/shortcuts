@@ -1,6 +1,6 @@
 /**
  * RailPinnedJobs — collapsed-rail pinned-jobs control. `RepoChatTab` portals it
- * beside the Sentinel shortcut so it reads the list's own pin/archive state and
+ * in the collapsed rail so it reads the list's own pin/archive state and
  * opens rows through the tab's `selectTask` (clone route included). Hover/focus
  * previews and click-to-expand come from `SplitWorkspacePanel`'s rail controls.
  */
@@ -14,7 +14,7 @@ import { parseRemoteCloneKey } from '../../repos/cloneIdentity';
 import { queueJobHash } from '../../queue/queueJobRoute';
 import { RailControlsContext, RailHoverPreview, RailPreviewRow } from '../repo-detail/RailHoverPreview';
 import { RailJobMetadata } from './RailJobMetadata';
-import { getChatRowTitle } from './latestSentinelChat';
+import { getChatRowTitle } from './chatRowHelpers';
 import { loadedPinKeys, pinnedJobKey, selectRailPinnedJobs, type PinnedSnapshot, type RailPinnedTab } from './rail-pinned-jobs';
 import { ToastContext } from '../../contexts/ToastContext';
 

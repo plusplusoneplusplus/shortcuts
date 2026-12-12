@@ -90,7 +90,7 @@ import { getTaskChatProvider } from './ProviderBadge';
 import { CHAT_ROW_LAYOUT_CLASSES, CHAT_ROW_SELECTED_CLASSES, getChatRowDotClasses, getChatRowModeBadgeClasses } from './chat-row-style';
 import { normalizeChatMode } from '../../repos/modeConfig';
 import { getSessionCategory, isChatTask, taskMatchesFilter } from './task-type-filter';
-import { compareChatRecency, getChatRowTitle } from './latestSentinelChat';
+import { compareChatRecency, getChatRowTitle } from './chatRowHelpers';
 import { createRalphSessionContextDragPayload, createSessionContextDragPayload, writeSessionContextDragBundle, writeSessionContextDragData, type SessionContextDragPayload } from './sessionContextDrag';
 import type { PinOrderEntry, ProcessGroupFolderType, ProcessGroupPin, ProcessGroupPinType } from '@plusplusoneplusplus/coc-client';
 import { useAgentProvidersQuota } from '../../shared/useAgentProvidersQuota';

@@ -1,4 +1,3 @@
-import { targetToken } from '@plusplusoneplusplus/coc-client';
 import { publishDashboardTopology } from '../../../src/react/shared/dashboard-discovery/topology';
 /**
  * Tests for NewChatArea — the empty-state chat component on the Activity tab.

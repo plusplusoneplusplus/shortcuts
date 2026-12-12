@@ -3323,8 +3323,6 @@ describe('ChatDetail', () => {
             render(<Wrap><ChatDetail taskId="queue_pending-scope" workspaceId={selection} /></Wrap>);
             await waitFor(() => expect(screen.getByTestId('remove-pending-pm-owner')).toBeTruthy());
             expect((globalThis as any).__useSendMessage_opts.owningWorkspaceId).toBe(owner);
-            // Sentinel is retired: a stored Sentinel chat has no To-do owner.
-            expect((globalThis as any).__useSendMessage_opts.sentinelTodoOwner).toBeUndefined();
             fireEvent.click(screen.getByTestId('remove-pending-pm-owner'));
             await waitFor(() => expect(fetchMock.mock.calls.some(([, init]) => init?.method === 'DELETE')).toBe(true));
             const [url] = fetchMock.mock.calls.find(([, init]) => init?.method === 'DELETE')!;

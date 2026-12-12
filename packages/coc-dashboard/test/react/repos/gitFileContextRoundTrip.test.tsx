@@ -56,7 +56,7 @@ vi.mock('../../../src/react/api/cocClient', () => {
         },
     });
     // The composer resolves a per-clone client (remote clones route through
-    // getCocClientFor) even when Sentinel target autocomplete is inactive.
+    // getCocClientFor).
     return { getSpaCocClient: client, getCocClientFor: client };
 });
 

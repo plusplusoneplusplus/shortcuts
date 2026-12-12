@@ -5,7 +5,7 @@ import { ToastContext } from '../../contexts/ToastContext';
 import { useOptionalChatPrefs } from '../../contexts/chatPrefsConsumer';
 import { queueJobHash } from '../../queue/queueJobRoute';
 import { RailControlsContext, RailHoverPreview } from '../repo-detail/RailHoverPreview';
-import { compareChatRecency, getChatRowTitle } from './latestSentinelChat';
+import { compareChatRecency, getChatRowTitle } from './chatRowHelpers';
 import { markNativeTaskRead, markNativeUnreadRead, unreadRailTaskVisible } from './unreadMarkAllRead';
 import type { RailPinnedTab } from './rail-pinned-jobs';
 

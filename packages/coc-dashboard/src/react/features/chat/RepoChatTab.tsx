@@ -21,7 +21,6 @@ import { ChatListPane } from './ChatListPane';
 import { ChatDetailPane } from './ChatDetailPane';
 import { RefreshSidebarButton } from './RefreshSidebarButton';
 import { parseRemoteCloneKey } from '../../repos/cloneIdentity';
-import { SentinelRailShortcut } from './SentinelRailShortcut';
 import { NativeRailUnreadChats } from './RailUnreadChats';
 import { RailPinnedJobs } from './RailPinnedJobs';
 import { RailJobOpenerContext, type RailJobOpener } from '../repo-detail/RailJobStatuses';
@@ -75,7 +74,7 @@ export interface RepoChatTabProps {
     onActivateDetail?: () => void;
     /**
      * Collapsed-rail host (`SplitWorkspacePanel` `railShortcuts`) for the
-     * latest-Sentinel shortcut. Split layout only; null while the rail is hidden.
+     * refresh button and unread chats. Split layout only; null while the rail is hidden.
      */
     railShortcutContainer?: HTMLElement | null;
     /** Scope shown in the collapsed-rail pinned preview (defaults to the workspace id). */
@@ -791,8 +790,8 @@ export function RepoChatTab({ workspaceId, sourceSelectionId, mode, layout, deta
         hoverPeek.close();
     }, [selectTask, hoverPeek]);
 
-    // The collapsed-rail Sentinel shortcut opens through the same selection path
-    // as a list click, leaving the rail collapsed.
+    // Collapsed-rail shortcuts open through the same selection path as a list
+    // click, leaving the rail collapsed.
     const handleOpenRailShortcut = useCallback((task: any) => {
         onActivateDetail?.();
         selectTask(task.id, task);
@@ -1317,12 +1316,6 @@ export function RepoChatTab({ workspaceId, sourceSelectionId, mode, layout, deta
                     ? createPortal(
                         <>
                             <RefreshSidebarButton busy={isRefreshing} onRefresh={handleRefresh} />
-                            <SentinelRailShortcut
-                                running={mergedRunning}
-                                history={mergedHistory}
-                                selectedTaskId={selectedTaskId}
-                                onOpen={handleOpenRailShortcut}
-                            />
                             {sidebarOwnerAvailable && !unresolvedRemote && (renderUnreadRail
                                 ? renderUnreadRail({ selectedTaskId, selectTask: (id, task) => {
                                     onActivateDetail?.();

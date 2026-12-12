@@ -117,24 +117,6 @@ from the active binding. Compaction labels its display-only result turn with the
 provider and segment. Legacy CLI-resume records retain their metadata/default-provider
 and historical session-id fallbacks.
 
-### Sentinel result cards
-
-The live, default-on `features.sentinelResultCards` page-wide presentation flag selects
-`SentinelResultCard` unless explicitly false, including when configuration/runtime flags
-are absent. `sentinelResult.ts` recognizes receipt-correlated user turns with the exact
-review prefix and validates local, follow-up and remote envelopes against the parent
-workspace/process. Invalid deliveries show fixed warnings; ordinary prompts retain chat
-rendering. The compact view separates reported job outcome from To-do assessment.
-Native disclosures contain inert full-summary Markdown, provenance and exact JSON
-view/copy. Result text cannot activate links, images, embeds or attached-context cards.
-
-The producer's first durable job reference must match the child and remote identity;
-`useSentinelResponseLinks` uses the shared owner-verifying resolver before navigation or
-starting a To-do excursion. Ordinary child routes inherit the source owner, with explicit
-endpoints taking precedence. `SentinelTodoOriginBar` returns to the exact Sentinel.
-Stored/model content, whole-turn raw/copy, review admission, To-do assessment and
-authorization remain unchanged.
-
 ### Conversation compaction
 
 `metadata.compaction` carries queued/running/completed/failed/cancelled state and the durable
@@ -159,8 +141,8 @@ breaks. Escapes, code and other raw HTML remain literal in chat and previews, in
 interactive table upgrades. The raw toggle shows literal source. Local markdown anchors
 (relative, absolute, Windows, `file:`) get `md-local-file-link--html|--source`, which CSS
 renders as a trailing browser/code icon; external and other-scheme links stay plain.
-Markdown CoC did not write (Ask User questions, pull request descriptions, Sentinel
-to-do notes) goes through `shared/markdown/safeMarkdown.ts` instead: raw HTML escaped
+Markdown CoC did not write (Ask User questions, pull request
+descriptions) goes through `shared/markdown/safeMarkdown.ts` instead: raw HTML escaped
 except `<br>`, link and image URLs limited to http(s), mailto, anchors and relative
 paths, math on, `breaks` optional.
 Copying rendered chat resolves those relative hrefs against the dashboard origin, so

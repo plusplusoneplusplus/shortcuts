@@ -23,7 +23,7 @@ import { buildRemoteCloneKey, parseRemoteCloneKey } from './cloneIdentity';
 import { useChatFoldersEnabled } from '../hooks/feature-flags/useChatFoldersEnabled';
 import { formatRelativeTime, statusLabel } from '../utils/format';
 import { getTaskModeKey, getTaskModeLabel } from '../features/chat/ChatListPane';
-import { getChatRowTitle } from '../features/chat/latestSentinelChat';
+import { getChatRowTitle } from '../features/chat/chatRowHelpers';
 import { getTaskTimestamp } from '../features/chat/task-group-grouping';
 import { useTaskGroupExpansion } from '../features/chat/task-group-expansion';
 import { getTaskChatProvider } from '../features/chat/ProviderBadge';
