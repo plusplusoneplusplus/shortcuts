@@ -32,6 +32,7 @@ vi.mock('../../../src/react/api/cocClient', () => ({
 }));
 
 import { useRemoteCloneEvents } from '../../../src/react/features/remote-shell/RemoteCloneEventBridge';
+import { getRemoteSocketState } from '../../../src/react/features/remote-shell/remoteConnectionStatus';
 
 import { publishDashboardTopology } from '../../../src/react/shared/dashboard-discovery/topology';
 import { buildRemoteCloneKey } from '../../../src/react/repos/cloneIdentity';
@@ -191,6 +192,24 @@ describe('useRemoteCloneEvents', () => {
         rerender();
         expect(connectSpy).toHaveBeenCalledTimes(2); // only the new server
         expect(stableClose).not.toHaveBeenCalled(); // existing socket preserved
+    });
+
+    it('reports the live link to the connection dot store: open, dropped, and dropped when the server goes offline', () => {
+        mockUseRepos.mockReturnValue({ repos: [remoteRepo('w1', 'http://127.0.0.1:4000', 'online')] });
+        const { rerender } = renderHook(() => useRemoteCloneEvents(vi.fn()));
+        const opts = sockets.get('http://127.0.0.1:4000')!.opts;
+        // A first connect that fails before opening is not a drop.
+        opts.onStatusChange('closed');
+        expect(getRemoteSocketState('http://127.0.0.1:4000')).toBeUndefined();
+        opts.onOpen();
+        expect(getRemoteSocketState('http://127.0.0.1:4000')).toBe('open');
+        opts.onStatusChange('closed');
+        expect(getRemoteSocketState('http://127.0.0.1:4000')).toBe('dropped');
+        opts.onOpen();
+        expect(getRemoteSocketState('http://127.0.0.1:4000')).toBe('open');
+        mockUseRepos.mockReturnValue({ repos: [remoteRepo('w1', 'http://127.0.0.1:4000', 'offline')] });
+        rerender();
+        expect(getRemoteSocketState('http://127.0.0.1:4000')).toBe('dropped');
     });
 
     it('closes every socket on unmount', () => {

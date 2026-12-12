@@ -14,6 +14,7 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { useApp } from '../../contexts/AppContext';
 import { useRepos } from '../../contexts/ReposContext';
+import { RemoteConnectionPoller } from '../remote-shell/RemoteConnectionPoller';
 import { isRemoteRepo } from '../../repos/repoGrouping';
 import { getSpaCocClient, getSpaCocClientErrorMessage } from '../../api/cocClient';
 import { applyRuntimeConfigPatch } from '../../utils/config';
@@ -64,7 +65,7 @@ export async function switchToClassicLook(): Promise<void> {
 
 export function ProjectsShell({ onAdminOpen }: { onAdminOpen: () => void }) {
     const { state } = useApp();
-    const { repos, remoteGroupWorkspaces } = useRepos();
+    const { repos, remoteGroupWorkspaces, fetchRepos } = useRepos();
     const route = useShellRoute();
     const [newProjectOpen, setNewProjectOpen] = useState(false);
     const [switchError, setSwitchError] = useState<string | null>(null);
@@ -83,6 +84,10 @@ export function ProjectsShell({ onAdminOpen }: { onAdminOpen: () => void }) {
     const remoteWorkspaces = useMemo(
         () => [...repos.filter(isRemoteRepo).map(r => r.workspace), ...remoteGroupWorkspaces],
         [repos, remoteGroupWorkspaces],
+    );
+    const remoteConnectionKey = useMemo(
+        () => remoteWorkspaces.map(ws => `${(ws as any).remote?.serverId}:${(ws as any).remote?.connection}`).sort().join('|'),
+        [remoteWorkspaces],
     );
     const sections = useMemo(() => buildProjectSections(state.workspaces, remoteWorkspaces), [state.workspaces, remoteWorkspaces]);
     const { projectSections, repos: singleRepos } = useMemo(() => splitProjects(sections), [sections]);
@@ -163,6 +168,7 @@ export function ProjectsShell({ onAdminOpen }: { onAdminOpen: () => void }) {
     return (
         <div className={cn('flex h-full min-h-0 bg-white text-[#1e1e1e] dark:bg-[#1e1e1e] dark:text-[#cccccc]', macTitleBar && !isMobile && 'mac-titlebar-shell relative isolate')}
             data-testid="projects-shell">
+            <RemoteConnectionPoller onStatusChanged={() => { void fetchRepos(); }} refreshKey={remoteConnectionKey} />
             {macTitleBar && !isMobile && (
                 // The window's drag area: the top row of the window, behind the
                 // headers that start there (chat header, Threads | Context tabs).

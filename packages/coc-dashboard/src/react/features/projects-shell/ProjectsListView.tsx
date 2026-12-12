@@ -5,6 +5,7 @@
 
 import { useMemo, useState } from 'react';
 import { projectHash, type ProjectSection } from './projectsModel';
+import { RemoteStatusDot } from '../remote-shell/RemoteStatusDot';
 
 export function ProjectsListView({ projectSections, onNewProject }: { projectSections: ProjectSection[]; onNewProject: () => void }) {
     const [query, setQuery] = useState('');
@@ -39,7 +40,13 @@ export function ProjectsListView({ projectSections, onNewProject }: { projectSec
                 )}
                 {sections.map(section => (
                     <section key={section.label} className="flex flex-col gap-2">
-                        {projectSections.length > 1 && <h2 className="m-0 text-[12px] font-medium text-[#616161] dark:text-[#a0a0a0]">{section.remote ? `${section.label} (remote)` : section.label}</h2>}
+                        {projectSections.length > 1 && (
+                            <h2 className="m-0 flex items-center gap-1.5 text-[12px] font-medium text-[#616161] dark:text-[#a0a0a0]">
+                                {section.remote && <RemoteStatusDot serverId={section.serverId} label={section.label}
+                                    fallbackStatus={section.connection} fallbackBaseUrl={section.baseUrl} />}
+                                {section.remote ? `${section.label} (remote)` : section.label}
+                            </h2>
+                        )}
                         <div className="grid gap-3 [grid-template-columns:repeat(auto-fill,minmax(220px,1fr))]">
                             {section.projects.map(project => (
                                 <a key={project.selectionId} href={projectHash(project.selectionId)} data-testid="projects-list-card"

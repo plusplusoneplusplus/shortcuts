@@ -24,6 +24,7 @@ import {
 } from '../../repos/repoGroupService';
 import { ChatDetail } from '../chat/ChatDetail';
 import { remoteChatHash, type ShellProject } from './projectsModel';
+import { RemoteStatusDot } from '../remote-shell/RemoteStatusDot';
 
 export const REMOTE_CHATS_REFRESH_MS = 5000;
 
@@ -203,7 +204,7 @@ export function SandboxSetupEditor({ project, members, runOn, setup, onChanged }
 }
 
 /** Composer for a project that runs its chats remotely: sends the first message to the remote's new sandbox. */
-export function RemoteComposer({ project, serverLabel, onStarted }: { project: ShellProject; serverLabel: string; onStarted?: (chat: RemoteProjectChat) => void }) {
+export function RemoteComposer({ project, serverId, serverLabel, onStarted }: { project: ShellProject; serverId?: string; serverLabel: string; onStarted?: (chat: RemoteProjectChat) => void }) {
     const [content, setContent] = useState('');
     const [mode, setMode] = useState<'ask' | 'autopilot'>('autopilot');
     const [busy, setBusy] = useState(false);
@@ -226,7 +227,11 @@ export function RemoteComposer({ project, serverLabel, onStarted }: { project: S
     };
     return (
         <div className="mx-auto flex w-full max-w-[720px] flex-col gap-2 px-5 pb-6" data-testid="projects-remote-composer">
-            <div className="text-[12px] text-[#616161] dark:text-[#a0a0a0]">Runs on {serverLabel}, in its own new sandbox</div>
+            <div className="flex items-center gap-1.5 text-[12px] text-[#616161] dark:text-[#a0a0a0]">
+                <span>Runs on</span>
+                {serverId && <RemoteStatusDot serverId={serverId} label={serverLabel} testId="projects-run-on-status" />}
+                <span>{serverLabel}, in its own new sandbox</span>
+            </div>
             <textarea value={content} onChange={e => setContent(e.target.value)} rows={4} placeholder="What should we work on?" aria-label="Message"
                 data-testid="projects-remote-input"
                 onKeyDown={e => { if (e.key === 'Enter' && (e.metaKey || e.ctrlKey)) { e.preventDefault(); void send(); } }}

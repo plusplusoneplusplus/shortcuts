@@ -1,0 +1,147 @@
+/**
+ * remoteConnectionStatus — the live "is this remote CoC server connected?"
+ * signal behind the remote status dot (green / yellow / red).
+ *
+ * Two inputs, both already tracked elsewhere:
+ *   - the server registry's runtime status (`idle | connecting | online |
+ *     offline | failed`), polled from `servers.list()` by
+ *     `RemoteConnectionPoller` so the dot never goes stale while the Servers
+ *     page is closed;
+ *   - the browser's own live `/ws` link to each online server, reported by
+ *     `RemoteCloneEventBridge`. A link that opened and then dropped turns the
+ *     dot yellow ("Reconnecting") straight away, before the next poll.
+ *
+ * The store is module-level so every dot reads the same state; components
+ * subscribe through `useRemoteConnection` (useSyncExternalStore).
+ */
+
+import { useSyncExternalStore } from 'react';
+import type { RemoteServerRuntimeStatus } from '@plusplusoneplusplus/coc-client';
+
+export type RemoteConnectionDot = 'connected' | 'connecting' | 'reconnecting' | 'offline';
+
+/** Browser `/ws` link state for one server base URL. `dropped` = was open, now closed. */
+export type RemoteSocketState = 'open' | 'dropped';
+
+export interface RemoteServerConnectionEntry {
+    serverId: string;
+    label: string;
+    status: RemoteServerRuntimeStatus;
+    baseUrl?: string;
+}
+
+export interface RemoteConnectionInfo {
+    dot: RemoteConnectionDot;
+    /** Server display label, when the registry knows the server. */
+    label?: string;
+}
+
+/**
+ * Fold the registry status and the browser link into one dot state.
+ * `offline`/`failed` win; a not-yet-online server is connecting; an online
+ * server whose live link dropped is reconnecting; otherwise connected.
+ */
+export function deriveConnectionDot(
+    status: RemoteServerRuntimeStatus | undefined,
+    socket: RemoteSocketState | undefined,
+): RemoteConnectionDot {
+    if (status === 'offline' || status === 'failed') return 'offline';
+    if (status !== 'online') return 'connecting';
+    return socket === 'dropped' ? 'reconnecting' : 'connected';
+}
+
+export function connectionDotLabel(dot: RemoteConnectionDot): string {
+    switch (dot) {
+        case 'connected': return 'Connected';
+        case 'connecting': return 'Connecting…';
+        case 'reconnecting': return 'Reconnecting…';
+        case 'offline': return 'Offline';
+    }
+}
+
+let servers = new Map<string, RemoteServerConnectionEntry>();
+const sockets = new Map<string, RemoteSocketState>();
+const listeners = new Set<() => void>();
+let version = 0;
+
+function emit(): void {
+    version++;
+    for (const listener of [...listeners]) listener();
+}
+
+function subscribe(listener: () => void): () => void {
+    listeners.add(listener);
+    return () => { listeners.delete(listener); };
+}
+
+function getVersion(): number { return version; }
+
+/** Replace the registry snapshot. Returns true when any server's status changed (or a server came or went). */
+export function setRemoteServerStatuses(entries: readonly RemoteServerConnectionEntry[]): boolean {
+    const next = new Map(entries.map(entry => [entry.serverId, entry]));
+    let changed = next.size !== servers.size;
+    let statusChanged = changed;
+    for (const [id, entry] of next) {
+        const prev = servers.get(id);
+        if (!prev || prev.status !== entry.status) statusChanged = true;
+        if (!prev || prev.status !== entry.status || prev.label !== entry.label || prev.baseUrl !== entry.baseUrl) changed = true;
+    }
+    servers = next;
+    if (changed) emit();
+    return statusChanged;
+}
+
+/** Record the browser's live link to a server. `undefined` forgets it (socket closed on purpose). */
+export function setRemoteSocketState(baseUrl: string, state: RemoteSocketState | undefined): void {
+    if (sockets.get(baseUrl) === state) return;
+    if (state) sockets.set(baseUrl, state); else sockets.delete(baseUrl);
+    emit();
+}
+
+export function getRemoteSocketState(baseUrl: string): RemoteSocketState | undefined {
+    return sockets.get(baseUrl);
+}
+
+function normalizeUrl(url: string | undefined): string | undefined {
+    return url ? url.replace(/\/+$/, '') : undefined;
+}
+
+function socketFor(baseUrl: string | undefined): RemoteSocketState | undefined {
+    const wanted = normalizeUrl(baseUrl);
+    if (!wanted) return undefined;
+    for (const [url, state] of sockets) {
+        if (normalizeUrl(url) === wanted) return state;
+    }
+    return undefined;
+}
+
+/**
+ * Current dot for a server, looked up by registry id. `fallbackStatus` (e.g. a
+ * workspace's `remote.connection` tag) and `fallbackBaseUrl` cover the moment
+ * before the first poll lands.
+ */
+export function getRemoteConnection(
+    serverId: string | undefined,
+    fallback: { status?: RemoteServerRuntimeStatus; baseUrl?: string } = {},
+): RemoteConnectionInfo {
+    const entry = serverId ? servers.get(serverId) : undefined;
+    const status = entry?.status ?? fallback.status;
+    const socket = socketFor(entry?.baseUrl ?? fallback.baseUrl);
+    return { dot: deriveConnectionDot(status, socket), label: entry?.label };
+}
+
+/** React binding for `getRemoteConnection`; re-renders on every store change. */
+export function useRemoteConnection(
+    serverId: string | undefined,
+    fallback: { status?: RemoteServerRuntimeStatus; baseUrl?: string } = {},
+): RemoteConnectionInfo {
+    useSyncExternalStore(subscribe, getVersion, getVersion);
+    return getRemoteConnection(serverId, fallback);
+}
+
+/** Test seam: clear all state. */
+export function resetRemoteConnectionStoreForTests(): void {
+    servers = new Map();
+    sockets.clear();
+    emit();
+}

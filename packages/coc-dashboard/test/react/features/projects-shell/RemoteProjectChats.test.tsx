@@ -125,8 +125,9 @@ describe('RemoteComposer', () => {
 
     it('starts a remote chat and opens it', async () => {
         request.mockResolvedValue({ chat: chat({ state: 'preparing', id: 'rc9' }) });
-        render(<RemoteComposer project={project} serverLabel="Build box" />);
-        expect(screen.getByText('Runs on Build box, in its own new sandbox')).toBeInTheDocument();
+        render(<RemoteComposer project={project} serverId="bb" serverLabel="Build box" />);
+        expect(screen.getByText('Build box, in its own new sandbox')).toBeInTheDocument();
+        expect(screen.getByTestId('projects-run-on-status').getAttribute('title')).toBe('Build box: Connecting…');
         fireEvent.change(screen.getByTestId('projects-remote-input'), { target: { value: '  fix it  ' } });
         fireEvent.change(screen.getByTestId('projects-remote-mode'), { target: { value: 'ask' } });
         fireEvent.click(screen.getByTestId('projects-remote-send'));
