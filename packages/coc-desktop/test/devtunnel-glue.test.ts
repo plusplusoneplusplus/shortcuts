@@ -108,3 +108,30 @@ describe('devtunnel glue — stable public URL', () => {
         glue.dispose();
     });
 });
+
+describe('devtunnel glue — wake nudge', () => {
+    it('nudges the host manager on system wake, registering the listener once', () => {
+        const { store } = memStore({ tunnelId: 'box-coc', enabled: false, version: 1, publicUrl: STABLE });
+        let wake: ((reason: string) => void) | undefined;
+        const onSystemWake = vi.fn((listener: (reason: string) => void) => { wake = listener; });
+        const { glue } = makeGlue(store, {
+            readPublicUrl: async () => undefined,
+            electron: {
+                showMessageBox: vi.fn(async () => ({ response: 0, checkboxChecked: false })),
+                showNotification: vi.fn(),
+                isNotificationSupported: () => false,
+                ipcMainOn: vi.fn(),
+                clipboard: { writeText: vi.fn() },
+                createBrowserWindow: vi.fn() as never,
+                onSystemWake,
+            },
+        });
+        glue.setup(4000);
+        glue.setup(4000);
+        expect(onSystemWake).toHaveBeenCalledTimes(1);
+        const nudge = vi.spyOn(glue.manager!, 'nudge');
+        wake?.('resume');
+        expect(nudge).toHaveBeenCalledWith('resume');
+        glue.dispose();
+    });
+});

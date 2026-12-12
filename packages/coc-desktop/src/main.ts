@@ -910,6 +910,10 @@ function getDevTunnelGlue(): DevTunnelGlue {
                 ipcMainOn: (channel, listener) => ipcMain.on(channel, listener),
                 clipboard: { writeText: (text) => clipboard.writeText(text) },
                 createBrowserWindow: (options) => new BrowserWindow(options),
+                onSystemWake: (listener) => {
+                    powerMonitor.on('resume', () => listener('resume'));
+                    powerMonitor.on('unlock-screen', () => listener('unlock-screen'));
+                },
             },
         });
     }

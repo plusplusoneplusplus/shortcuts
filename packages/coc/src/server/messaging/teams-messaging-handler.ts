@@ -40,6 +40,7 @@ import { cleanupTempDir } from '../core/image-utils';
 import type { InboundTeamsMessage } from '@plusplusoneplusplus/coc-connector/teams';
 import type { ScheduleQueueEventBus } from '../schedule/schedule-queue-await';
 import { TeamsChannelBindingError, TeamsChannelBindings, type TeamsChannelIdentity } from './teams-channel-binding';
+import type { ProjectOrchestratorLookup } from './project-orchestrator';
 
 function attemptSummary(attempt: TeamsAttempt) {
     return {
@@ -63,6 +64,8 @@ function parsePageNumber(value: string | null, fallback: number, maximum: number
 class TeamsChannelBindingConflict extends Error {}
 
 export interface TeamsMessagingRoutesOptions {
+    /** The selected project's orchestrator chat, used when no chat is chosen. */
+    projectOrchestrator?: ProjectOrchestratorLookup;
     dataDir: string;
     getObservabilityEnabled?: () => boolean;
     /** ProcessStore for querying workspaces and processes. */
@@ -265,6 +268,7 @@ export function registerTeamsMessagingRoutes(
                     ? { workspaceId: task.repoId, chatId: normalized } : null;
             },
             store: opts.store,
+            projectOrchestrator: opts.projectOrchestrator,
             topicQueue: opts.relayQueue?.getAll ? { getAll: () => opts.relayQueue!.getAll!() } : undefined,
             enqueueChat: enqueueOrdinaryChat,
             ...(!relay ? { admitNewChat: async (msg: InboundTeamsMessage, workspaceId: string, message: string, mode?: MessagingChatMode) => {

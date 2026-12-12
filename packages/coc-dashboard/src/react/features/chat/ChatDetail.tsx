@@ -45,7 +45,7 @@ import { toQueueProcessId, isQueueProcessId, toTaskId } from '../../utils/queue-
 import type { ClientConversationTurn } from '../../types/dashboard';
 import { getDraft, setDraft, pruneExpired } from './hooks/useDraftStore';
 import { clearAskUserDraftsForProcess } from './hooks/useAskUserDraftStore';
-import { buildMetadataProcess } from '../../utils/chatUtils';
+import { buildMetadataProcess, isProjectOrchestratorChat } from '../../utils/chatUtils';
 import { resolveChatWorkspaceId } from '../../utils/resolveChatWorkspaceId';
 import type { QueuedMessage } from '../../utils/chatUtils';
 import { useChatSSE } from './hooks/useChatSSE';
@@ -449,6 +449,7 @@ export function ChatDetail({ taskId, onBack, workspaceId, sourceSelectionId, sou
         : null);
     const metadataProcess = useMemo(() => buildMetadataProcess(task, processDetails, processId), [task, processId, processDetails]);
     const loadedConversationMode = resolveLoadedTaskMode(task);
+    const isProjectOrchestrator = isProjectOrchestratorChat(task, metadataProcess);
     // Persisted/live conversation identity wins over the original queue payload
     // and the draft mode. Sentinel dispatches implementation through tools.
     // Remote owners resolve from their hydrated process, never a local ID match.
@@ -3059,7 +3060,7 @@ export function ChatDetail({ taskId, onBack, workspaceId, sourceSelectionId, sou
                     slashCommands={slashCommands}
                     modelCommand={modelCommand}
                     sessionModel={composerSessionModel}
-                    hideModeSelector={hideModeSelector}
+                    hideModeSelector={hideModeSelector || isProjectOrchestrator}
                     allowedModes={effectiveAllowedModes}
                     workingDirectory={workingDirectory}
                     sessionTokenLimit={sessionTokenLimit}
