@@ -208,6 +208,25 @@ describe('AcpSDKService.sendMessage', () => {
         expect(result.tokenUsage?.inputTokens).toBe(reads);
     });
 
+    it('reports compactions the spec tracks once each, mid-turn and at turn end', async () => {
+        let compacted = false;
+        const events: unknown[] = [];
+        const result = await service({
+            trackUsage: async () => ({
+                read: async () => undefined,
+                compactions: async () => {
+                    const found = compacted
+                        ? [{ id: 'c1', phase: 'completed' as const, trigger: 'threshold' as const, tokensBefore: 9, tokensAfter: 3 }]
+                        : [];
+                    compacted = true;
+                    return found;
+                },
+            }),
+        }).sendMessage({ prompt: 'SLOW', onTokenUsage: () => {}, onCompaction: event => events.push(event) });
+        expect(result.success).toBe(true);
+        expect(events).toEqual([{ id: 'c1', phase: 'completed', trigger: 'threshold', tokensBefore: 9, tokensAfter: 3 }]);
+    });
+
     it('still answers when usage tracking fails', async () => {
         const failing = await service({ trackUsage: async () => { throw new Error('no journal'); } }).sendMessage({ prompt: 'hi' });
         expect(failing).toMatchObject({ success: true, response: 'Echo: hi' });

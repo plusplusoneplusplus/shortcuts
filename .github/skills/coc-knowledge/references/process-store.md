@@ -556,8 +556,23 @@ history rebuild without a resumable session or provider switch, first turn after
 compaction, directive drift). Executors read the value fresh at that boundary; edits stay pending
 on ordinary turns, and failed/cancelled/queued compactions do not activate them. The block stays
 out of the system message and the `chatModeContext` marker, is not disclosed in the stored turn,
-and grants no permissions. Provider-native background compaction is not surfaced, so it does
-not trigger re-injection.
+and grants no permissions. A provider's own automatic compaction (a completed 'compaction'
+timeline item, see below) counts as a completed compaction for re-injection.
+
+### Provider-run compaction
+
+Providers that compact on their own during a turn report it through
+`SendMessageOptions.onCompaction` (`ProviderCompactionEvent`: `id`, `phase`
+started/completed/failed, `trigger`, `execution` background/blocking, tokens before/after):
+Copilot `session.compaction_start`/`_complete` (infinite sessions, background from 80%,
+blocking at 95%; manual and sub-agent ones ignored), Claude `status: compacting` +
+`compact_boundary` (auto), Codex `compacted` rollout records found on the usage poll and at
+turn end, Freehand journal `compaction`/`compaction_failed` records via
+`AcpUsageReader.compactions`. `BaseExecutor.buildCompactionHandler` keeps one
+`type: 'compaction'` timeline item per id on the streaming assistant turn (updated in place,
+persisted with the timeline) and relays a `compaction` SSE event; the SPA shows
+`ProviderCompactionNotices` under the reply. `hasProviderCompaction` makes the repo-group,
+chat-mode and chat-style blocks re-inject on the next turn.
 
 ### Chat auto-compact
 

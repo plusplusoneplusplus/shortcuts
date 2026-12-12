@@ -179,6 +179,7 @@ export function emitWarmStatus(store: ProcessStore, processId: string, status: W
  *   event: ask-user          → { questionId, question, type, options?, defaultValue?, turnIndex }
  *   event: token-usage       → { turnIndex, tokenUsage, cumulativeTokenUsage?, conversationCostEstimate?, sessionTokenLimit?, sessionCurrentTokens?, sessionSystemTokens?, sessionToolTokens?, sessionConversationTokens? }
  *   event: background-tasks  → { backgroundAgents, backgroundShells, backgroundTotalActive, backgroundWaitingForDrain }
+ *   event: compaction        → ProviderCompactionEvent (id, phase, trigger, execution?, tokensBefore?, tokensAfter?, error?)
  *   event: canvas-updated    → { canvasId, title, revision, editor }
  *   event: pad-updated       → { rows, note, revision, editor, changedRowIds }
  *   event: warm_status       → { status: 'warming' | 'warm' | 'active' | 'cold' }
@@ -400,6 +401,8 @@ export async function handleProcessStream(
                 backgroundTotalActive: event.backgroundTotalActive,
                 backgroundWaitingForDrain: event.backgroundWaitingForDrain,
             });
+        } else if (event.type === 'compaction' && event.compaction) {
+            writeNamedEvent(res, 'compaction', event.compaction);
         } else if (event.type === 'mcp-oauth-required' && event.mcpOAuth) {
             writeNamedEvent(res, 'mcp-oauth-required', event.mcpOAuth);
         } else if (event.type === 'mcp-oauth-completed' && event.mcpOAuth) {

@@ -317,6 +317,7 @@ function serializeTimelineItem(item: TimelineItem): Record<string, unknown> {
         contentOffset: item.contentOffset,
         timelineIndex: item.timelineIndex,
         eventOffset: item.eventOffset,
+        compaction: item.compaction,
         toolCall: item.toolCall ? serializeToolCall(item.toolCall) : undefined,
     };
 }
@@ -331,6 +332,7 @@ function deserializeTimelineItem(raw: Record<string, unknown>): TimelineItem {
         contentOffset: raw.contentOffset as number | undefined,
         timelineIndex: raw.timelineIndex as number | undefined,
         eventOffset: raw.eventOffset as number | undefined,
+        ...(raw.compaction ? { compaction: raw.compaction as TimelineItem['compaction'] } : {}),
         toolCall: raw.toolCall ? deserializeToolCall(raw.toolCall as Record<string, unknown>) : undefined,
     };
 }

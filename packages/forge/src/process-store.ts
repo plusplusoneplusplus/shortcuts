@@ -6,7 +6,7 @@
 import { AIProcess, AIProcessStatus, AIProcessType, ProcessEvent, ConversationTurn, TimelineItem, type SerializedAIProcess } from './ai/process-types';
 import type { ActiveProviderSession, BotControlMetadata, PendingMessage, ProcessCompactionState } from './ai/process-interfaces';
 import type { PipelinePhaseEvent, PipelineProgressEvent, ItemProcessEventData } from './pipeline-types';
-import type { TokenUsage } from '@plusplusoneplusplus/coc-agent-sdk';
+import type { ProviderCompactionEvent, TokenUsage } from '@plusplusoneplusplus/coc-agent-sdk';
 import type { ConversationCostEstimate } from './ai/conversation-cost-estimate';
 import type { ProcessOwnerProjection, RelayRequestProjection } from './relay-request-projection';
 import type { NativeDatabase } from '@plusplusoneplusplus/coc-native';
@@ -106,7 +106,7 @@ export interface HookStepEvent {
 }
 
 export interface ProcessOutputEvent {
-    type: 'chunk' | 'complete' | 'provider-session' | 'tool-start' | 'tool-complete' | 'tool-failed' | 'tool-progress' | 'permission-request' | 'pipeline-phase' | 'pipeline-progress' | 'item-process' | 'suggestions' | 'token-usage' | 'message-queued' | 'message-steering' | 'hook-step' | 'background-tasks' | 'pending-message-added' | 'note-file-edit' | 'ask-user' | 'mcp-oauth-required' | 'mcp-oauth-completed';
+    type: 'chunk' | 'complete' | 'provider-session' | 'tool-start' | 'tool-complete' | 'tool-failed' | 'tool-progress' | 'permission-request' | 'pipeline-phase' | 'pipeline-progress' | 'item-process' | 'suggestions' | 'token-usage' | 'message-queued' | 'message-steering' | 'hook-step' | 'background-tasks' | 'pending-message-added' | 'note-file-edit' | 'ask-user' | 'mcp-oauth-required' | 'mcp-oauth-completed' | 'compaction';
     /** Binding reported by the provider executing the assistant turn at turnIndex. */
     activeProviderSession?: ActiveProviderSession;
     /** Partial output text (for 'chunk' events). */
@@ -176,6 +176,8 @@ export interface ProcessOutputEvent {
     userTurn?: ConversationTurn;
     /** Hook step event data (for 'hook-step' events). */
     hookStep?: HookStepEvent;
+    /** Provider-run compaction state (for 'compaction' events). */
+    compaction?: ProviderCompactionEvent;
     /** Active background agents (for 'background-tasks' events). */
     backgroundAgents?: Array<{ id: string; type?: string; description?: string }>;
     /** Active background shells (for 'background-tasks' events). */

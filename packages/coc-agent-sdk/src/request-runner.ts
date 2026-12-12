@@ -527,7 +527,7 @@ export class RequestRunner {
 
             if ((options.streaming || options.onStreamingChunk || timeoutMs > 120000) && typeof session.on === 'function' && typeof session.send === 'function') {
                 const idleTimeoutMs = options.idleTimeoutMs ?? this.defaultIdleTimeoutMs;
-                const streamingResult = await this.sendWithStreaming(session, options.prompt, timeoutMs, options.onStreamingChunk, toolCallsMap, options.onToolEvent, idleTimeoutMs, preparedAttachments, options.deliveryMode, options.sessionId, options.onBackgroundTasksChanged, options.toolResultInterceptors, options.onTokenUsage);
+                const streamingResult = await this.sendWithStreaming(session, options.prompt, timeoutMs, options.onStreamingChunk, toolCallsMap, options.onToolEvent, idleTimeoutMs, preparedAttachments, options.deliveryMode, options.sessionId, options.onBackgroundTasksChanged, options.toolResultInterceptors, options.onTokenUsage, options.onCompaction);
                 throwIfAborted();
                 response = streamingResult.response;
                 tokenUsage = streamingResult.tokenUsage;
@@ -691,6 +691,7 @@ export class RequestRunner {
         onBackgroundTasksChanged?: SendMessageOptions['onBackgroundTasksChanged'],
         toolResultInterceptors?: SendMessageOptions['toolResultInterceptors'],
         onTokenUsage?: SendMessageOptions['onTokenUsage'],
+        onCompaction?: SendMessageOptions['onCompaction'],
     ): Promise<StreamingResult> {
         // Copilot emits session.usage_info far more often than the meter needs;
         // coalesce here so StreamingSession stays a plain event forwarder. The
@@ -711,6 +712,7 @@ export class RequestRunner {
             deliveryMode,
             callerSessionId,
             toolResultInterceptors,
+            onCompaction,
         });
         const detachSteer = this.sessionManager.attachSteerTarget(session.sessionId, streaming);
         return run.finally(() => {

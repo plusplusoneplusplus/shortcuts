@@ -345,6 +345,24 @@ describe('shouldInjectRepoGroupContext', () => {
         expect(check({ turns })).toBe(true);
     });
 
+    it('re-injects after the provider compacted the context on its own', () => {
+        const turns = injectedHistory();
+        turns.push(turn(3, { role: 'assistant', content: 'done', timeline: [
+            { type: 'compaction', timestamp: new Date(), compaction: { id: 'c1', phase: 'completed', trigger: 'threshold' } },
+        ] }));
+        expect(check({ turns })).toBe(true);
+    });
+
+    it('does not re-inject for a provider compaction that only started or failed', () => {
+        for (const phase of ['started', 'failed'] as const) {
+            const turns = injectedHistory();
+            turns.push(turn(3, { role: 'assistant', content: 'done', timeline: [
+                { type: 'compaction', timestamp: new Date(), compaction: { id: 'c1', phase, trigger: 'threshold' } },
+            ] }));
+            expect(check({ turns })).toBe(false);
+        }
+    });
+
     it('re-injects after a completed compaction recorded in process metadata', () => {
         expect(check({
             compaction: { state: 'completed', completedAt: new Date(Date.UTC(2026, 0, 1, 1)).toISOString() },

@@ -26,6 +26,7 @@
 
 import * as fs from 'fs/promises';
 import * as path from 'path';
+import type { ProviderCompactionEvent } from './types';
 
 /** Bounded tail read: `token_count` fires every request, so the last one always
  * sits within a few KB of EOF. */
@@ -224,4 +225,224 @@ function parseTokenCountLine(line: string): RolloutTokenUsage | undefined {
 
 function isRecord(value: unknown): value is Record<string, unknown> {
     return typeof value === 'object' && value !== null;
+}
+
+/**
+ * One auto-compaction codex recorded in a rollout. Codex core always persists
+ * a `{"type":"compacted",...}` rollout item when it replaces the history
+ * (verified against openai/codex `rollout/src/policy.rs`); the SDK's exec
+ * stream has no event for it. Token counts come from the `token_count`
+ * records around it, when present.
+ */
+export interface CodexRolloutCompaction {
+    /** Byte offset of the `compacted` line: stable, so it doubles as an id. */
+    offset: number;
+    tokensBefore?: number;
+    tokensAfter?: number;
+}
+
+export interface CodexRolloutCompactionScan {
+    compactions: CodexRolloutCompaction[];
+    /** Byte offset just past the last whole line read. */
+    endOffset: number;
+    /** Occupancy of the first `token_count` in the scanned range. */
+    firstTokens?: number;
+    /** Occupancy of the last `token_count` in the scanned range. */
+    lastTokens?: number;
+}
+
+/** Chunk size for the forward scan; `compacted` lines can be megabytes long. */
+const SCAN_CHUNK_BYTES = 256 * 1024;
+/** How much of a line is enough to tell its record type. */
+const LINE_HEAD_CHARS = 200;
+
+/**
+ * Scan a rollout forward from `fromOffset` for `compacted` records. Only whole
+ * lines count, so a record still being written is left for the next scan.
+ * A `compacted` line is identified from its head and never parsed (it carries
+ * the whole replacement history). Never throws: a missing or unreadable file
+ * yields no compactions.
+ */
+export async function scanCodexRolloutCompactions(
+    rolloutPath: string,
+    fromOffset: number,
+): Promise<CodexRolloutCompactionScan> {
+    const compactions: CodexRolloutCompaction[] = [];
+    let handle: fs.FileHandle;
+    try {
+        handle = await fs.open(rolloutPath, 'r');
+    } catch {
+        return { compactions, endOffset: fromOffset };
+    }
+    let position = fromOffset;
+    let firstTokens: number | undefined;
+    let lastTokens: number | undefined;
+    let awaitingAfter: CodexRolloutCompaction | undefined;
+    try {
+        const { size } = await handle.stat();
+        // `pending` holds the head of the line being read (or all of it when short).
+        let pending = Buffer.alloc(0);
+        let lineStart = position;
+        let lineIsLong = false;
+        let readAt = position;
+        const buffer = Buffer.alloc(SCAN_CHUNK_BYTES);
+        while (readAt < size) {
+            const { bytesRead } = await handle.read(buffer, 0, Math.min(buffer.length, size - readAt), readAt);
+            if (bytesRead <= 0) break;
+            let cursor = 0;
+            while (cursor < bytesRead) {
+                const newline = buffer.indexOf(0x0a, cursor);
+                const end = newline === -1 || newline >= bytesRead ? bytesRead : newline;
+                if (!lineIsLong) {
+                    pending = Buffer.concat([pending, buffer.subarray(cursor, end)]);
+                    // Keep whole lines only while they may be token_count
+                    // records; a long line keeps just its head.
+                    if (pending.length > 64 * 1024) {
+                        pending = pending.subarray(0, LINE_HEAD_CHARS);
+                        lineIsLong = true;
+                    }
+                }
+                if (end === bytesRead) {break;}
+                // A whole line ends at `newline`.
+                const text = pending.toString('utf8');
+                const head = text.slice(0, LINE_HEAD_CHARS);
+                if (isCompactedHead(head)) {
+                    const compaction: CodexRolloutCompaction = { offset: lineStart };
+                    if (lastTokens !== undefined) {compaction.tokensBefore = lastTokens;}
+                    compactions.push(compaction);
+                    awaitingAfter = compaction;
+                } else if (!lineIsLong && head.includes('"token_count"')) {
+                    const usage = parseTokenCountLine(text.trim());
+                    if (usage) {
+                        firstTokens ??= usage.currentTokens;
+                        lastTokens = usage.currentTokens;
+                        if (awaitingAfter) {
+                            awaitingAfter.tokensAfter = usage.currentTokens;
+                            awaitingAfter = undefined;
+                        }
+                    }
+                }
+                position = readAt + newline + 1;
+                lineStart = position;
+                pending = Buffer.alloc(0);
+                lineIsLong = false;
+                cursor = newline + 1;
+            }
+            readAt += bytesRead;
+        }
+    } catch {
+        // Best-effort: keep what was found.
+    } finally {
+        await handle.close();
+    }
+    return {
+        compactions,
+        endOffset: position,
+        ...(firstTokens !== undefined ? { firstTokens } : {}),
+        ...(lastTokens !== undefined ? { lastTokens } : {}),
+    };
+}
+
+/** True for the head of a `{"timestamp":...,"type":"compacted",...}` line. */
+function isCompactedHead(head: string): boolean {
+    return /^\s*\{\s*"timestamp"\s*:\s*"[^"]*"\s*,\s*"type"\s*:\s*"compacted"/.test(head)
+        || /^\s*\{\s*"type"\s*:\s*"compacted"/.test(head);
+}
+
+/** Current size of a file, or `undefined` when it cannot be read. */
+export async function codexRolloutSize(rolloutPath: string): Promise<number | undefined> {
+    try {
+        return (await fs.stat(rolloutPath)).size;
+    } catch {
+        return undefined;
+    }
+}
+
+/** Resolve a thread's rollout file, as {@link readCodexRolloutContextUsage} does. */
+export function locateCodexRollout(threadId: string, opts: ReadCodexRolloutOptions): Promise<string | undefined> {
+    if (!threadId || !opts.sessionsRoot) return Promise.resolve(undefined);
+    return locateRolloutFile(threadId, opts.sessionsRoot, opts.cachedPath);
+}
+
+export interface CodexCompactionWatcher {
+    /** Note where the rollout ends before the turn starts. */
+    begin(resumed: boolean): Promise<void>;
+    /** Report compactions written since the last scan. Scans never overlap. */
+    scan(): Promise<void>;
+}
+
+/**
+ * Reports one turn's codex auto-compactions through `onCompaction`, from the
+ * rollout lines written after {@link CodexCompactionWatcher.begin}. A new
+ * thread's rollout only appears during the turn, so it is read from the start;
+ * a resumed thread whose rollout cannot be found up front is not watched, so
+ * older compactions are never reported as new.
+ */
+export function createCodexCompactionWatcher(options: {
+    locate: () => Promise<string | undefined>;
+    emit?: (event: ProviderCompactionEvent) => void;
+}): CodexCompactionWatcher {
+    const { locate, emit } = options;
+    let rolloutPath: string | undefined;
+    let offset: number | undefined;
+    let disabled = !emit;
+    let lastTokens: number | undefined;
+    let awaitingAfter: ProviderCompactionEvent | undefined;
+    let chain: Promise<void> = Promise.resolve();
+
+    const send = (event: ProviderCompactionEvent): void => {
+        try {
+            emit?.(event);
+        } catch {
+            // Observational only.
+        }
+    };
+
+    const runScan = async (): Promise<void> => {
+        if (disabled) return;
+        if (!rolloutPath) {
+            rolloutPath = await locate();
+            if (!rolloutPath) return;
+            offset ??= 0;
+        }
+        const result = await scanCodexRolloutCompactions(rolloutPath, offset ?? 0);
+        offset = result.endOffset;
+        if (awaitingAfter && result.firstTokens !== undefined) {
+            send({ ...awaitingAfter, tokensAfter: result.firstTokens });
+            awaitingAfter = undefined;
+        }
+        for (const compaction of result.compactions) {
+            const event: ProviderCompactionEvent = {
+                id: `codex-compaction-${compaction.offset}`,
+                phase: 'completed',
+                trigger: 'threshold',
+                execution: 'blocking',
+            };
+            const before = compaction.tokensBefore ?? lastTokens;
+            if (before !== undefined) event.tokensBefore = before;
+            if (compaction.tokensAfter !== undefined) event.tokensAfter = compaction.tokensAfter;
+            send(event);
+            awaitingAfter = compaction.tokensAfter === undefined ? event : undefined;
+        }
+        if (result.lastTokens !== undefined) lastTokens = result.lastTokens;
+    };
+
+    return {
+        async begin(resumed) {
+            if (disabled) return;
+            rolloutPath = await locate().catch(() => undefined);
+            if (rolloutPath) {
+                offset = await codexRolloutSize(rolloutPath);
+                if (offset === undefined) disabled = true;
+                // Occupancy before the turn, for a compaction early in it.
+                else lastTokens = (await readTailContextUsage(rolloutPath))?.currentTokens;
+            } else if (resumed) {
+                disabled = true;
+            }
+        },
+        scan() {
+            chain = chain.then(runScan).catch(() => undefined);
+            return chain;
+        },
+    };
 }

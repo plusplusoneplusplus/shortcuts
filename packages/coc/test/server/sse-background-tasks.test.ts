@@ -269,4 +269,15 @@ describe('handleProcessStream background-tasks replay', () => {
         expect(frames).toHaveLength(2);
         expect((frames[1].data as BackgroundTasksInfo).backgroundTotalActive).toBe(0);
     });
+    it('relays provider compaction events as compaction frames', async () => {
+        store.processes.set('p-cmp', createProcessFixture({ id: 'p-cmp', status: 'running' }));
+        const res = createMockRes();
+        await handleProcessStream(createMockReq(), res, 'p-cmp', store, createNoopBridge(), registry);
+
+        const compaction = { id: 'a1', phase: 'completed' as const, trigger: 'threshold' as const, tokensBefore: 9, tokensAfter: 3 };
+        outputCallback!({ type: 'compaction', compaction });
+
+        const frames = parseSSEFrames(res._chunks).filter(f => f.event === 'compaction');
+        expect(frames.map(f => f.data)).toEqual([compaction]);
+    });
 });

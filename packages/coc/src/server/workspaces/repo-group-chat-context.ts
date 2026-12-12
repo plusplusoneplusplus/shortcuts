@@ -37,6 +37,7 @@ import * as os from 'os';
 import * as path from 'path';
 import type { ConversationTurn, ProcessCompactionState, ProcessStore } from '@plusplusoneplusplus/forge';
 import { tagBlock } from '../executors/prompt-tags';
+import { hasProviderCompaction } from '../executors/conversation-context-invalidation';
 import { isRepoGroupWorkspaceId, readRepoGroup, resolveRepoGroupMembers } from './repo-group-workspace';
 import { buildRepoGroupAccessPolicy } from './repo-group-access-policy';
 
@@ -150,16 +151,12 @@ export interface RepoGroupInjectionCheck {
  *  4. **Compaction since the last injection** — the summarizer may have dropped
  *     the block, so the model gets it again.
  *
- * Compaction detection uses the two durable records the `/compact` route
- * writes: the display-only result turn it appends to the transcript (the only
- * kind of `displayOnly` assistant turn CoC produces) and
- * `metadata.compaction`. Both are checked because they can settle
- * independently. NOTE: this only sees explicit `/compact` runs. Provider-side
- * background compaction (`infiniteSessions.backgroundCompactionThreshold`) is
- * not surfaced to the server by any SDK wrapper — the Claude wrapper reads
- * `compact_boundary` only inside its own `compactSession()` drive loop — so it
- * cannot be detected here. If a wrapper ever forwards that boundary, feed it in
- * as a third signal.
+ * Compaction detection uses three durable records: the display-only result
+ * turn the `/compact` route appends to the transcript (the only kind of
+ * `displayOnly` assistant turn CoC produces), `metadata.compaction`, and the
+ * 'compaction' timeline items a provider's own automatic compaction leaves on
+ * the assistant turn it ran in (`onCompaction`). They can settle
+ * independently, so all are checked.
  */
 export function shouldInjectRepoGroupContext(check: RepoGroupInjectionCheck): boolean {
     const { context, canResumeSession } = check;
@@ -179,6 +176,7 @@ export function shouldInjectRepoGroupContext(check: RepoGroupInjectionCheck): bo
 
     for (let i = lastInjectedIndex + 1; i < turns.length; i++) {
         if (turns[i]?.role === 'assistant' && turns[i]?.displayOnly === true) return true;
+        if (hasProviderCompaction(turns[i])) return true;
     }
 
     const compaction = check.compaction;

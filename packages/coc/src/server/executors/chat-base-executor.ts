@@ -1485,6 +1485,7 @@ export abstract class ChatBaseExecutor extends BaseExecutor {
                     onToolEvent: toolEventHandler,
                     onTokenUsage: this.buildMidTurnTokenUsageHandler(processId),
                     onBackgroundTasksChanged: this.buildBackgroundTaskHandler(processId),
+                    onCompaction: this.buildCompactionHandler(processId),
                     onToolInventory: inventoryCapture?.onToolInventory,
                     onMcpOAuthRequired: buildMcpOAuthHandler({
                         store: this.store,

@@ -88,8 +88,21 @@ export interface ClientToolCall {
 export type ToolCallApprovalOutcome = 'approve-once' | 'approve-session' | 'deny' | 'auto-allowed';
 
 /** Timeline event for the SPA client (timestamps are ISO strings) */
+/** A compaction the provider ran on its own during a reply (server `ProviderCompactionEvent`). */
+export interface ClientProviderCompaction {
+    id: string;
+    phase: 'started' | 'completed' | 'failed';
+    trigger: 'threshold' | 'overflow' | 'other';
+    execution?: 'background' | 'blocking';
+    tokensBefore?: number;
+    tokensAfter?: number;
+    error?: string;
+}
+
 export interface ClientTimelineItem {
-    type: 'content' | 'tool-start' | 'tool-complete' | 'tool-failed' | 'steering';
+    type: 'content' | 'tool-start' | 'tool-complete' | 'tool-failed' | 'steering' | 'compaction';
+    /** Provider-run compaction (for 'compaction' items), updated in place by id. */
+    compaction?: ClientProviderCompaction;
     timestamp: string;
     /** Accepted steering user turn correlation; a display boundary within one response. */
     steeringId?: string;

@@ -567,3 +567,48 @@ function readCodexRolloutContextUsageSpyImpl(rolloutPath: string) {
         _opts: { sessionsRoot: string; cachedPath?: string },
     ) => ({ currentTokens: 70_000, tokenLimit: 258_400, rolloutPath });
 }
+
+describe('CodexSDKService auto-compaction', () => {
+    let root: string;
+
+    beforeEach(async () => {
+        root = await fs.mkdtemp(path.join(os.tmpdir(), 'codex-svc-compaction-'));
+        process.env.COC_CODEX_SESSIONS_DIR = root;
+    });
+
+    afterEach(async () => {
+        delete process.env.COC_CODEX_SESSIONS_DIR;
+        await fs.rm(root, { recursive: true, force: true });
+    });
+
+    it('reports a compaction codex records in the rollout during the turn, not older ones', async () => {
+        const compacted = JSON.stringify({ timestamp: '2026-07-25T00:00:01.000Z', type: 'compacted', payload: { message: '', replacement_history: [] } });
+        await writeThreadRollout(root, 'thread-1', [compacted, rolloutTokenCountLine(150_000, 258_400)]);
+        const rolloutPath = path.join(root, '2026', '07', '25', 'rollout-2026-07-25T00-00-00-thread-1.jsonl');
+
+        const svc = new CodexSDKService();
+        const { client, thread } = makeCodexMock([
+            { type: 'thread.started', thread_id: 'thread-1' },
+            { type: 'item.completed', item: { id: 'item-1', type: 'agent_message', text: 'ok' } },
+            { type: 'turn.completed', usage: { input_tokens: 1, output_tokens: 1 } },
+        ]);
+        const original = thread.runStreamed.getMockImplementation()!;
+        thread.runStreamed.mockImplementation(async () => {
+            await fs.appendFile(rolloutPath, [compacted, rolloutTokenCountLine(30_000, 258_400), ''].join('\n'));
+            return original();
+        });
+        (svc as unknown as { sdk: unknown }).sdk = client;
+        (svc as unknown as { availabilityCache: unknown }).availabilityCache = { available: true };
+        const onCompaction = vi.fn();
+        try {
+            const result = await svc.sendMessage({ prompt: 'test', sessionId: 'thread-1', onCompaction });
+            expect(result.success).toBe(true);
+        } finally {
+            svc.dispose();
+        }
+        expect(onCompaction).toHaveBeenCalledTimes(1);
+        expect(onCompaction.mock.calls[0][0]).toMatchObject({
+            phase: 'completed', trigger: 'threshold', execution: 'blocking', tokensBefore: 150_000, tokensAfter: 30_000,
+        });
+    });
+});

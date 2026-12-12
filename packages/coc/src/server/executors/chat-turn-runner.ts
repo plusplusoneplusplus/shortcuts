@@ -183,6 +183,7 @@ export interface ChatTurnSendOptionsInput {
     onToolEvent: SendMessageOptions['onToolEvent'];
     onTokenUsage: SendMessageOptions['onTokenUsage'];
     onBackgroundTasksChanged: SendMessageOptions['onBackgroundTasksChanged'];
+    onCompaction?: SendMessageOptions['onCompaction'];
     onToolInventory?: SendMessageOptions['onToolInventory'];
     /** From `buildMcpOAuthHandler`; `undefined` disables OAuth tracking. */
     onMcpOAuthRequired: SendMessageOptions['onMcpOAuthRequired'];
@@ -248,6 +249,7 @@ export function buildChatTurnSendOptions(input: ChatTurnSendOptionsInput): SendM
         onToolEvent: input.onToolEvent,
         onTokenUsage: input.onTokenUsage,
         onBackgroundTasksChanged: input.onBackgroundTasksChanged,
+        ...(input.onCompaction ? { onCompaction: input.onCompaction } : {}),
         ...(input.onToolInventory ? { onToolInventory: input.onToolInventory } : {}),
         onMcpOAuthRequired: input.onMcpOAuthRequired,
         ...(onMcpAuthRequest ? { onMcpAuthRequest, managedMcpAuthServers } : {}),

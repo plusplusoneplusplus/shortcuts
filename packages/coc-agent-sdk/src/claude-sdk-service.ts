@@ -32,6 +32,7 @@ import type { ToolEvent } from './types';
 import { serializeToolResultWithImages } from './tool-result-images';
 import { denyAllPermissions } from './types';
 import type { ISDKService, IAvailabilityResult, IModelInfo, IInvocationResult, TransformOptions, TransformResult, RewindResult, CompactResult } from './sdk-service-interface';
+import { createClaudeCompactionTracker, type ClaudeStatusFrame } from './claude-compaction';
 import { RewindUnsupportedError, CompactUnsupportedError } from './sdk-service-interface';
 import type { IAccountQuotaResult, IAccountQuotaSnapshot } from './copilot-sdk-service';
 import type { ToolCall } from './tool-call';
@@ -343,6 +344,7 @@ interface ClaudeSystemSubtypeMap {
     session_state_changed: ClaudeSessionStateChangedMessage;
     compact_boundary: ClaudeCompactBoundaryMessage;
     permission_denied: ClaudePermissionDeniedMessage;
+    status: ClaudeSystemMessage & ClaudeStatusFrame & { subtype: 'status' };
 }
 
 /** Terminal task-update statuses that drain a tracked background task. */
@@ -1386,6 +1388,7 @@ export class ClaudeSDKService implements ISDKService {
                 armPostDrainSettle();
             };
 
+            const compactionTracker = createClaudeCompactionTracker(options.onCompaction);
             let inventoryCaptured = false;
             const captureInventory = async (frame?: Record<string, unknown>) => {
                 if (inventoryCaptured || !options.onToolInventory || abortController.signal.aborted) return;
@@ -1521,6 +1524,10 @@ export class ClaudeSDKService implements ISDKService {
                     if (msg.state === 'idle') {
                         await settleNow();
                     }
+                } else if (this.isClaudeSystemSubtype(msg, 'status')) {
+                    compactionTracker.onStatus(msg);
+                } else if (this.isClaudeSystemSubtype(msg, 'compact_boundary')) {
+                    compactionTracker.onBoundary(msg);
                 } else if (this.isClaudeSystemSubtype(msg, 'permission_denied')) {
                     // Purely observational — never fails or short-circuits the
                     // turn. Headless with no canUseTool callback, an `ask`

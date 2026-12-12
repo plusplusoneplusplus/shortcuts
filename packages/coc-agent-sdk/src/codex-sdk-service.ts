@@ -42,7 +42,7 @@ import { cocToolBridgeServer } from './llm-tools/bridge-server';
 import { buildCocLlmToolsHttpMcpConfig, COC_LLM_TOOLS_MCP_SERVER_NAME } from './llm-tools/mcp-config';
 import { isSupportedCodexImagePath } from './image-converter';
 import { getModelContextWindow } from './model-registry';
-import { readCodexRolloutContextUsage } from './codex-rollout-usage';
+import { createCodexCompactionWatcher, locateCodexRollout, readCodexRolloutContextUsage } from './codex-rollout-usage';
 import { createMidTurnUsagePoller, type MidTurnTokenUsage } from './mid-turn-usage';
 import { IdleWatchdog, idleTimeoutErrorMessage } from './idle-watchdog';
 import { resolveCodexExecutablePath } from './codex-exec-path';
@@ -1329,6 +1329,22 @@ export class CodexSDKService implements ISDKService {
             },
         });
 
+        // Codex auto-compaction has no SDK stream event either; it shows up as
+        // a `compacted` record in the same rollout, read on the usage poll and
+        // once more at turn end.
+        const compactionWatcher = createCodexCompactionWatcher({
+            emit: options.onCompaction,
+            locate: async () => {
+                if (!threadId) return undefined;
+                const found = await locateCodexRollout(threadId, {
+                    sessionsRoot: this.codexSessionsRoot,
+                    cachedPath: this.rolloutPathByThread.get(threadId),
+                });
+                if (found) this.rolloutPathByThread.set(threadId, found);
+                return found;
+            },
+        });
+
         // Codex has no mid-turn usage event on the SDK stream, but codex core
         // appends a `token_count` record to the thread's rollout JSONL after
         // every model request. Poll that same file the turn-end enrichment
@@ -1338,8 +1354,10 @@ export class CodexSDKService implements ISDKService {
         const midTurnUsagePoll = createMidTurnUsagePoller({
             callback: options.onTokenUsage,
             isActive: () => !abortController.signal.aborted,
-            read: async (): Promise<MidTurnTokenUsage | undefined> =>
-                threadId ? this.readMidTurnCodexContextUsage(threadId) : undefined,
+            read: async (): Promise<MidTurnTokenUsage | undefined> => {
+                void compactionWatcher.scan();
+                return threadId ? this.readMidTurnCodexContextUsage(threadId) : undefined;
+            },
             onError: err => {
                 getSDKLogger().debug(
                     {
@@ -1383,6 +1401,7 @@ export class CodexSDKService implements ISDKService {
             const chunks: string[] = [];
             let tokenUsage: TokenUsage | undefined;
             await fileChangeDiffTracker.initialize();
+            await compactionWatcher.begin(Boolean(options.sessionId));
             const streamed = await thread.runStreamed(this.buildCodexInput(options), { signal: abortController.signal });
             watchdog.start();
 
@@ -1458,6 +1477,7 @@ export class CodexSDKService implements ISDKService {
             // Stop polling before the authoritative read, so no mid-turn value
             // can be published after the final one.
             midTurnUsagePoll.dispose();
+            await compactionWatcher.scan();
             if (tokenUsage && threadId && !abortController.signal.aborted) {
                 tokenUsage = await this.enrichCodexContextUsage(tokenUsage, threadId);
             }
