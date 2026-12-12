@@ -110,3 +110,22 @@ describe('ProjectSidebar', () => {
         expect(screen.getAllByRole('button', { name: 'Unpin Empty project' })).toHaveLength(2);
     });
 });
+
+describe('ProjectSidebar macOS title bar', () => {
+    beforeEach(() => window.localStorage.clear());
+
+    it('makes the header row a drag strip that clears the traffic lights on macOS desktop', () => {
+        renderSidebar({ macTitleBar: true });
+        const bar = screen.getByTestId('projects-sidebar-titlebar');
+        expect(bar.textContent).toBe('CoC');
+        expect(bar.className).toContain('drag-region');
+        expect(bar.className).toContain('pl-[88px]');
+        expect(bar.className).toContain('h-10');
+    });
+
+    it('keeps the plain header elsewhere', () => {
+        renderSidebar();
+        expect(screen.queryByTestId('projects-sidebar-titlebar')).toBeNull();
+        expect(screen.getByText('CoC')).toBeTruthy();
+    });
+});
