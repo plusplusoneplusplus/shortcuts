@@ -3988,3 +3988,21 @@ button.chat-pad-note { cursor: pointer; }
     font-size: 14px;
 }
 .chat-pad-sheet .chat-pad-delete { visibility: visible; }
+
+/* Project chat look (a project's orchestrator): replies read as plain text,
+   without the avatar and the provider/time row; the row shows on hover. */
+.chat-look-project .chat-message.assistant > .turn-avatar {
+    display: none;
+}
+.chat-look-project .chat-message.assistant .turn-body > .turn-header {
+    position: absolute;
+    top: -1rem;
+    right: 0.5rem;
+    z-index: 10;
+    opacity: 0;
+    transition: opacity 120ms;
+}
+.chat-look-project .chat-message.assistant .turn-body:hover > .turn-header,
+.chat-look-project .chat-message.assistant .turn-body:focus-within > .turn-header {
+    opacity: 1;
+}

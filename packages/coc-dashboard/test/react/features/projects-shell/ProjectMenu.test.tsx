@@ -5,7 +5,7 @@
 
 import { describe, it, expect, vi } from 'vitest';
 import { render, screen, fireEvent } from '@testing-library/react';
-import { DeleteProjectDialog, ProjectSettingsDialog, projectMenuItems } from '../../../../src/react/features/projects-shell/ProjectMenu';
+import { DeleteProjectDialog, ProjectMenuButton, ProjectSettingsDialog, projectMenuItems } from '../../../../src/react/features/projects-shell/ProjectMenu';
 import type { ShellProject } from '../../../../src/react/features/projects-shell/projectsModel';
 
 const project: ShellProject = { selectionId: 'group-p', workspaceId: 'group-p', name: 'Platform', kind: 'group', icon: 'code', color: 'blue' };
@@ -62,5 +62,18 @@ describe('DeleteProjectDialog', () => {
         expect(screen.queryByTestId('projects-delete-archive-instead')).toBeNull();
         fireEvent.click(screen.getByTestId('projects-delete-confirm'));
         await vi.waitFor(() => expect(onDelete).toHaveBeenCalledWith(expect.objectContaining({ selectionId: 'group-p' })));
+    });
+});
+
+describe('ProjectMenuButton header placement', () => {
+    it('is an always-visible inline button that opens the same menu', () => {
+        const onAction = vi.fn();
+        render(<ProjectMenuButton project={project} pinned={false} onAction={onAction} placement="header" />);
+        const button = screen.getByTestId('projects-header-menu-btn');
+        expect(button.className).not.toContain('absolute');
+        expect(button.className).not.toContain('opacity-0');
+        fireEvent.click(button);
+        fireEvent.click(screen.getByTestId('projects-menu-settings'));
+        expect(onAction).toHaveBeenCalledWith('settings');
     });
 });

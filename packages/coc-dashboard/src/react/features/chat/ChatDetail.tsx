@@ -37,6 +37,7 @@ import { useAttachedContext } from './hooks/useAttachedContext';
 import { useSlashCommands } from './hooks/useSlashCommands';
 import { useModelCommand, selectPickableModels } from './hooks/useModelCommand';
 import { useBreakpoint } from '../../hooks/ui/useBreakpoint';
+import { cn } from '../../ui/cn';
 import { getMetaSkillItems, mergeSkillsWithMeta, type SkillItem } from './SlashCommandMenu';
 import { useBrowserToolEnabled } from './hooks/useBrowserMode';
 import { scanTurnsForCreatedFiles } from '../../utils/conversationScan';
@@ -230,9 +231,14 @@ export interface ChatDetailProps {
      * Defaults to false so standalone/queue consumers keep both banners.
      */
     hidePlanBanners?: boolean;
+    /**
+     * `'project'`: the project chat look used by a project's orchestrator:
+     * dated dividers, and replies without the avatar and name row.
+     */
+    look?: 'project';
 }
 
-export function ChatDetail({ taskId, onBack, workspaceId, sourceSelectionId, sourceBaseUrl, isPopOut = false, openNotePath, variant = 'inline', standalone = false, title, hideModeSelector = false, allowedModes, readOnly = false, pendingPrefix, onClearPendingPrefix, onProcessLoaded, onStartFreshSameContext, startingFreshSameContext = false, searchHighlightQuery, targetTurnIndex, hideHeader = false, onHeaderMetadataChange, hidePlanBanners = false }: ChatDetailProps) {
+export function ChatDetail({ taskId, onBack, workspaceId, sourceSelectionId, sourceBaseUrl, isPopOut = false, openNotePath, variant = 'inline', standalone = false, title, hideModeSelector = false, allowedModes, readOnly = false, pendingPrefix, onClearPendingPrefix, onProcessLoaded, onStartFreshSameContext, startingFreshSameContext = false, searchHighlightQuery, targetTurnIndex, hideHeader = false, onHeaderMetadataChange, hidePlanBanners = false, look }: ChatDetailProps) {
     // Per-clone REST client (AC-07): a remote clone's chat reads/writes go to its
     // own server; a local clone keeps the default origin client. All process/
     // queue/notes/canvas/skill calls below are scoped to this chat's workspace.
@@ -2670,7 +2676,7 @@ export function ChatDetail({ taskId, onBack, workspaceId, sourceSelectionId, sou
     const showMiniMap = !loading && effectiveConversationMode !== 'sentinel' && variant !== 'floating' && !isMobile;
 
     return (
-        <div onClickCapture={followSentinelResponseLink} className="flex-1 flex flex-col min-h-0" data-testid="activity-chat-detail" {...(workspaceId ? { 'data-ws-id': workspaceId } : {})}>
+        <div onClickCapture={followSentinelResponseLink} className={cn('flex-1 flex flex-col min-h-0', look === 'project' && 'chat-look-project')} data-testid="activity-chat-detail" {...(workspaceId ? { 'data-ws-id': workspaceId } : {})}>
             {chatChangesScopeId !== null && (
                 <SentinelTodoOriginBar scopeWorkspaceId={chatChangesScopeId} chatId={taskId} title={chatTitle ?? null} />
             )}
@@ -2772,6 +2778,7 @@ export function ChatDetail({ taskId, onBack, workspaceId, sourceSelectionId, sou
                     ) : (
                     <>
                     <ConversationArea
+                        dateDividers={look === 'project'}
                         conversationMode={effectiveConversationMode}
                         conversationOwnerKey={JSON.stringify([historyOwner, historyBaseUrl])}
                         sourceSelectionId={sourceSelectionId}
