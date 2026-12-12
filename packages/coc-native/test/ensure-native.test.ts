@@ -113,7 +113,7 @@ describe('checkStaleness', () => {
         expect(result.stale).toBe(false);
     });
 
-    it.each(['sdks/teams-sdk/src/session.rs', 'sdks/teams-sdk/Cargo.toml', 'Cargo.lock'])(
+    it.each(['sdks/messaging-sdk/crates/teams/src/session.rs', 'sdks/messaging-sdk/crates/teams/Cargo.toml', 'Cargo.lock'])(
         'rebuilds when the native workspace input %s changes',
         (relative) => {
             const source = path.join(RUST, relative);
@@ -418,7 +418,7 @@ describe('ensureNative', () => {
         expect(ensureNative(h.options)).toBe(0);
         expect(root).toBe(RUST_DIR);
         expect(path.basename(root)).toBe('rust');
-        expect(listRustSources(root)).toContain(path.join(root, 'sdks', 'teams-sdk', 'src', 'session.rs'));
+        expect(listRustSources(root)).toContain(path.join(root, 'sdks', 'messaging-sdk', 'crates', 'teams', 'src', 'session.rs'));
     });
 
     it('does not even look for cargo when the addon is fresh', () => {
