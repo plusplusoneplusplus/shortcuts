@@ -98,7 +98,7 @@ export function ChatStageIcon({ stage }: { stage: ThreadStage | null }) {
     return <BubbleIcon />;
 }
 
-const PR_STATE_COLORS: Record<PrChipState, string> = {
+export const PR_STATE_COLORS: Record<PrChipState, string> = {
     open: 'text-[#1a7f37] dark:text-[#3fb950]',
     draft: 'text-[#6e7781] dark:text-[#8b949e]',
     merged: 'text-[#8250df] dark:text-[#a371f7]',
