@@ -18,9 +18,9 @@ import { ChatDetail } from '../chat/ChatDetail';
 import { NewChatArea } from '../chat/NewChatArea';
 import { ChatPreferencesProvider } from '../../contexts/ChatPreferencesContext';
 import { getSpaCocClient, getSpaCocClientErrorMessage } from '../../api/cocClient';
-import { LOCAL_SANDBOX_SERVER_ID, type ProjectRunOn } from '@plusplusoneplusplus/coc-client';
+import { LOCAL_SANDBOX_SERVER_ID, type ProjectRunOn, type ProjectSandboxSetup } from '@plusplusoneplusplus/coc-client';
 import { getRepoGroup, type RepoGroupMember } from '../../repos/repoGroupService';
-import { RemoteChatPane, RemoteChatRows, RemoteComposer, RunOnPicker, useRemoteProjectChats } from './RemoteProjectChats';
+import { RemoteChatPane, RemoteChatRows, RemoteComposer, RunOnPicker, SandboxSetupEditor, useRemoteProjectChats } from './RemoteProjectChats';
 import { cn } from '../../ui';
 import { CanvasPanel } from '../canvas/CanvasPanel';
 import { ArtifactStrip, useArtifacts } from './ArtifactStrip';
@@ -64,6 +64,7 @@ export function timeAgo(iso: string | undefined, now = Date.now()): string {
 function useGroupMembers(project: ShellProject | null) {
     const [members, setMembers] = useState<RepoGroupMember[] | null>(null);
     const [runOn, setRunOn] = useState<ProjectRunOn | undefined>(undefined);
+    const [sandboxSetup, setSandboxSetup] = useState<Record<string, ProjectSandboxSetup> | undefined>(undefined);
     const [error, setError] = useState<string | null>(null);
     const [tick, setTick] = useState(0);
     const groupId = project?.kind === 'group' ? project.workspaceId : null;
@@ -71,14 +72,15 @@ function useGroupMembers(project: ShellProject | null) {
     useEffect(() => {
         setMembers(null);
         setRunOn(undefined);
+        setSandboxSetup(undefined);
         if (!groupId) return;
         let live = true;
         getRepoGroup(groupId, baseUrl)
-            .then(details => { if (live) { setMembers(details.members); setRunOn(details.runOn); setError(null); } })
+            .then(details => { if (live) { setMembers(details.members); setRunOn(details.runOn); setSandboxSetup(details.sandboxSetup); setError(null); } })
             .catch(err => { if (live) setError(getSpaCocClientErrorMessage(err, 'Could not load attached repos.')); });
         return () => { live = false; };
     }, [groupId, baseUrl, tick]);
-    return { members, runOn, error, reload: useCallback(() => setTick(t => t + 1), []) };
+    return { members, runOn, sandboxSetup, error, reload: useCallback(() => setTick(t => t + 1), []) };
 }
 
 // ── Side panel ───────────────────────────────────────────────────────────────
@@ -129,7 +131,7 @@ export function MoveChat({ scope, taskId, choices }: { scope: ChatScope; taskId:
 
 function ContextTab({ scope, taskId, choices }: { scope: ChatScope; taskId: string | null; choices: ProjectChoice[] }) {
     const project = scope.kind === 'project' ? scope.project : null;
-    const { members, runOn, error, reload } = useGroupMembers(project);
+    const { members, runOn, sandboxSetup, error, reload } = useGroupMembers(project);
     const [attachOpen, setAttachOpen] = useState(false);
     const [actionError, setActionError] = useState<string | null>(null);
 
@@ -193,6 +195,9 @@ function ContextTab({ scope, taskId, choices }: { scope: ChatScope; taskId: stri
             ))}
             {(error || actionError) && <div role="alert" className="text-[12px] text-[#dc2626]">{error ?? actionError}</div>}
             {canEdit && project.kind === 'group' && members !== null && <RunOnPicker project={project} runOn={runOn} onChanged={reload} />}
+            {canEdit && project.kind === 'group' && runOn && members && members.length > 0 && (
+                <SandboxSetupEditor project={project} members={members} runOn={runOn} setup={sandboxSetup} onChanged={reload} />
+            )}
             {taskId && canEdit && <MoveChat scope={scope} taskId={taskId} choices={choices} />}
             {canEdit && (
                 <AttachDialog
