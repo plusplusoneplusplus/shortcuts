@@ -7,7 +7,7 @@
  * router keeps Teams threads, relay receipts and per-user state.
  */
 
-import { isQueueProcessId, toQueueProcessId, type ProcessStore, type AIProcess } from '@plusplusoneplusplus/forge';
+import { isQueueProcessId, toQueueProcessId, toTaskId, type ProcessStore, type AIProcess } from '@plusplusoneplusplus/forge';
 import type { InboundTeamsMessage } from '@plusplusoneplusplus/coc-connector/teams';
 import { chunkWhatsAppText } from '@plusplusoneplusplus/coc-connector/whatsapp';
 import type { MessagingGitStatusReader } from './git-status';
@@ -32,6 +32,8 @@ import { PendingImages, PendingImagesError, PENDING_IMAGE_TTL_MS, type PendingIm
 import { listTodosReply, TODOS_NO_TARGET_REPLY, type MessagingTodoReader } from './messaging-todos';
 import { createCache } from '../cache';
 import { TeamsChannelBindingError } from './teams-channel-binding';
+import type { ProjectOrchestratorLookup } from './project-orchestrator';
+import { isRepoGroupWorkspaceId } from '../workspaces/repo-group-workspace';
 
 const EMPTY_CHAT_REPLY = 'Send a message to start a chat.';
 const THREAD_NO_TOPIC_REPLY = '❌ No topic selected in this thread. Use `/list topics`, then `/select topic <n>` here.';
@@ -63,6 +65,8 @@ const TEAMS_FORMAT = {
 // ============================================================================
 
 export interface TeamsCommandRouterDeps {
+    /** The selected project's orchestrator chat, used when no chat is chosen. */
+    projectOrchestrator?: ProjectOrchestratorLookup;
     /** ProcessStore for querying workspaces and processes. */
     store: ProcessStore;
     /** Enqueue a new chat message. Returns the enqueued task ID. */
@@ -387,6 +391,15 @@ export class TeamsCommandRouter {
                         await this.deps.sendReply(`❌ ${EMPTY_CHAT_REPLY}`, msg.replyToMessageId);
                     }
                     return;
+                }
+                if (!binding.process && !binding.taskId && !mode && this.deps.selectThreadTarget) {
+                    const orchestratorId = await this.deps.projectOrchestrator?.(binding.workspaceId);
+                    if (orchestratorId) {
+                        await this.deps.selectThreadTarget(msg, binding.workspaceId, orchestratorId);
+                        const process = await this.deps.store.getProcess(orchestratorId, binding.workspaceId);
+                        if (process) binding.process = process;
+                        else binding.taskId = toTaskId(orchestratorId);
+                    }
                 }
                 const threadTarget = binding.process?.id ?? (binding.taskId ? toQueueProcessId(binding.taskId) : undefined);
                 if (await this.tryHandOff(msg, threadTarget, message, mode, observe, binding.workspaceId)) return;
@@ -772,8 +785,13 @@ export class TeamsCommandRouter {
 
         const state = this.userState.get(userKey);
 
-        // Determine target: selected topic > last active > create new
-        let targetId = state.selectedTopic ?? state.lastActiveTopic;
+        // Determine target: selected topic > selected project's orchestrator > last active > create new
+        // In a project that has no orchestrator yet, the new chat becomes it.
+        const toOrchestrator = !state.selectedTopic && !mode && !!state.selectedRepo
+            && !!this.deps.projectOrchestrator && isRepoGroupWorkspaceId(state.selectedRepo);
+        let targetId = toOrchestrator
+            ? await this.deps.projectOrchestrator!(state.selectedRepo!) ?? null
+            : state.selectedTopic ?? state.lastActiveTopic;
 
         let targetProcess: AIProcess | undefined;
         if (targetId) {

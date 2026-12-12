@@ -13,6 +13,7 @@ import { RemoteRefMemory, type MessagingRemoteDirectory } from './remote-browse'
 import { admitBotControlledFollowUp } from './bot-control-admission';
 import { createBotControlMetadata, validateBotControlMetadata } from './bot-control-metadata';
 import type { MessagingHandOff } from './job-handoff';
+import type { ProjectOrchestratorLookup } from './project-orchestrator';
 import { IncomingImagesError, MAX_MESSAGING_IMAGES, prepareIncomingImages, type PreparedIncomingImages } from './incoming-images';
 import { cleanupTempDir } from '../core/image-utils';
 import { PendingImages, PendingImagesError, type PendingImageScope } from './pending-images';
@@ -37,6 +38,8 @@ interface PendingImageReference {
 }
 
 export interface WhatsAppRouterDeps {
+    /** The selected project's orchestrator chat, used when no topic is chosen. */
+    projectOrchestrator?: ProjectOrchestratorLookup;
     store: Pick<ProcessStore, 'getWorkspaces' | 'getAllProcesses' | 'getProcess' | 'updateProcess'>;
     bindings: WhatsAppBindings;
     /** Enables admitted image preparation for the main server. */
@@ -251,6 +254,10 @@ export class WhatsAppCommandRouter {
             checkConnection();
             let workspaceId = resolveChatWorkspace(workspaces, this.deps.bindings.selectedRepo)?.id;
             let targetId = workspaceId ? this.deps.bindings.topic(workspaceId) : null;
+            if (workspaceId && !targetId && !command.mode && command.type !== 'chat-explicit' && !msg.quotedMessageId) {
+                targetId = await this.deps.projectOrchestrator?.(workspaceId) ?? null;
+                checkConnection();
+            }
             // A reply to a job notice continues that job; the dispatcher stays selected.
             let keepSelection = false;
             if (command.type === 'chat-explicit') {

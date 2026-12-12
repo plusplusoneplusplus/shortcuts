@@ -95,6 +95,24 @@ describe('WhatsApp workspace command routing', () => {
         expect(store.getProcess).toHaveBeenLastCalledWith('queue_race', 'ws-b');
     });
 
+    it('sends plain messages in a project to its orchestrator, and mode-prefixed ones to a new chat', async () => {
+        const project = { id: 'group-team', name: 'Team' };
+        const orchestrator = { id: 'orch-1', status: 'completed', metadata: { workspaceId: project.id }, startTime: createdAt, title: 'Orchestrator' };
+        vi.mocked(store.getWorkspaces).mockResolvedValue([...workspaces, project] as any);
+        vi.mocked(store.getProcess).mockImplementation(async (id: string) => (id === orchestrator.id ? orchestrator : undefined) as any);
+        const queue = new TaskQueueManager();
+        router = new WhatsAppCommandRouter({ store, bindings, groupJid: () => 'group@g.us', enqueue, send, react,
+            getTask: id => queue.getTask(id), projectOrchestrator: async ws => (ws === project.id ? orchestrator.id : undefined) });
+        await router.handle(inbound('select repo Team', 'select-project'));
+        await router.handle(inbound('/autopilot fix it', 'autopilot'));
+        const [, , mode, processId, taskId] = enqueue.mock.lastCall!;
+        expect(mode).toBe('autopilot');
+        expect(processId).toBe(`queue_${taskId}`);
+        await router.handle(inbound('select repo Team', 'reselect-project'));
+        await router.handle(inbound('plan the next step', 'to-orchestrator'));
+        expect(enqueue).toHaveBeenLastCalledWith(project.id, 'plan the next step', undefined, 'orch-1', expect.any(String), undefined);
+    });
+
     it('lists and selects across workspaces, defaulting chat to Global until a repo is selected', async () => {
         await router.handle(inbound('what files?', 'unselected'));
         expect(enqueue).toHaveBeenCalledWith(GLOBAL, 'what files?', undefined, expect.any(String), expect.any(String), undefined);
