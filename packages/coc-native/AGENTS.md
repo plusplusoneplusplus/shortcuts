@@ -8,9 +8,9 @@ Rust/N-API capabilities for the CoC server. One binary. One module per capabilit
 - `rust/napi/` — thin `cdylib`, one `src/<capability>.rs`. Filesystem work returns an `AsyncTask` on libuv. Auth and Teams run on Tokio.
 - `rust/lsp/` — `coc-symbols-lsp`, stdio, no Node. CoC uses the same `/ws/language-server` transport as clangd.
 - `src/browser/` — Node-only helper transport and binary loaders, exported as `@plusplusoneplusplus/coc-native/browser`; host error factories and operation policies keep it independent of Electron and CoC routing.
-- `rust/auth/`, `rust/teams/`.
-- `rust/messaging-connector/` — Node-free common messaging contract and generated DTOs. `src/messaging.ts` supplies host lifecycle/deadline plumbing and lazy image wrappers; normalized inbound fields and failure evidence derive from generated DTOs. Messaging errors expose safe codes, delivery certainty, and explicit retry evidence; unknown delivery discards retry permission and retry delay. Request errors and observer events carry only the neutral failure DTO; host `onError` receives `MessagingError`. Rejected observers are contained without recursive error reporting, and revoked generations suppress late callback failures. Inbound metadata uses typed provider projections; WhatsApp preserves chat, participant, sender, and own-message evidence without passing SDK objects, URLs, or media keys. `coc-connector` consumes these types.
-- `rust/whatsapp/` — standalone provider with a `MessagingConnector` adapter, exposed through `NativeMessagingConnector`. The TypeScript WhatsApp facade provides `listGroups()` and `createGroup(name)` through `listTargets()` and `resolveTarget(name)`; group creation is a write with request-scoped cancellation and unknown-outcome retry suppression. `getMirrorAccountKey()` projects the opaque paired-account hash through the shared contract and facade; missing identity fails closed, and stop/disposal revoke access synchronously.
+- `rust/sdks/` — git submodules, not workspace members: [auth-sdk](https://github.com/plusplusoneplusplus/auth-sdk) (`auth`), [teams-sdk](https://github.com/plusplusoneplusplus/teams-sdk) (`teams`) and [whatsapp-sdk](https://github.com/plusplusoneplusplus/whatsapp-sdk) (`whatsapp`, `messaging-connector`). The addon uses them as path dependencies; the workspace `[patch]` makes teams-sdk's git dependency on auth-sdk resolve to the submodule. Their own CI tests them. Change an SDK with a PR in its repo, then bump the submodule here.
+- `messaging-connector` — Node-free common messaging contract and generated DTOs. `src/messaging.ts` supplies host lifecycle/deadline plumbing and lazy image wrappers; normalized inbound fields and failure evidence derive from generated DTOs. Messaging errors expose safe codes, delivery certainty, and explicit retry evidence; unknown delivery discards retry permission and retry delay. Request errors and observer events carry only the neutral failure DTO; host `onError` receives `MessagingError`. Rejected observers are contained without recursive error reporting, and revoked generations suppress late callback failures. Inbound metadata uses typed provider projections; WhatsApp preserves chat, participant, sender, and own-message evidence without passing SDK objects, URLs, or media keys. `coc-connector` consumes these types.
+- `whatsapp` — standalone provider with a `MessagingConnector` adapter, exposed through `NativeMessagingConnector`. The TypeScript WhatsApp facade provides `listGroups()` and `createGroup(name)` through `listTargets()` and `resolveTarget(name)`; group creation is a write with request-scoped cancellation and unknown-outcome retry suppression. `getMirrorAccountKey()` projects the opaque paired-account hash through the shared contract and facade; missing identity fails closed, and stop/disposal revoke access synchronously.
 - `rust/skiff/` — `skiff` helper; `src/windows/`, `src/macos/`, and `src/linux/` select the backend at compile time. Linux reports unavailable until WebKitGTK is implemented. The library exposes engine-neutral framing, cookie DTOs, history and download lifecycle. Disable default features for library-only use. Build scripts package `skiff.<triple>[.exe]`; CoC environment overrides stay in the Node loaders.
 - `src/loader.ts` checks that the module loaded, not which exports it has. `src/<capability>.ts` is the type guard and `loadNative<X>()`. `src/native-bindings.ts` is generated. Do not edit it.
 - Adding a capability means `rust/core/src/<name>/`, `rust/napi/src/<name>.rs` registered in `lib.rs`, and `src/<name>.ts` re-exported from `src/index.ts`.
@@ -48,7 +48,19 @@ macOS 14+ helper, same stdio JSON-line protocol, 1 MiB frames, 28 MB only for a 
 
 ## Authentication capability
 
-`rust/auth/` is Node-free. Shared secrets, DTOs, clocks, storage, and errors are vendor-neutral. `auth::microsoft` owns Microsoft OAuth and Azure CLI. Scope policy and cache ownership stay with the caller.
+`auth` (auth-sdk submodule) is Node-free. Shared secrets, DTOs, clocks, storage, and errors are vendor-neutral. `auth::microsoft` owns Microsoft OAuth and Azure CLI. Scope policy and cache ownership stay with the caller.
+
+Node exports:
+
+| Export | Notes |
+|--------|-------|
+| `MicrosoftTokenProvider` | Long-lived provider; `source: 'oauth'` or `'azure-cli'`, `refresh: 'auto' \| 'never'` |
+| `MicrosoftOAuthSignIn` | One-shot `beginBrowser()`/`beginDevice()` then `wait()`; never opens a browser |
+| `exchangeMicrosoftRefreshToken` | One-shot refresh exchange; errors expose `status` and allowlisted `rejection` |
+| `readGitHubCredential` | One-shot `{token, host, login}` snapshot |
+| `acquireClaudeCredential` | One-shot Claude access token; refresh secrets stay native |
+
+Nothing instantiates these automatically. Each call or handle owns its cancellation; timeouts range 100..900,000 ms (default 30,000; sign-in 300,000). Errors are sanitized `AuthError` codes; raw provider messages are discarded. JavaScript token strings cannot be zeroized, so callers must never log or persist them.
 
 - Refresh exchange accepts caller-owned secrets and returns secret-wrapped fields. Responses expose access token, type, `expiresIn`, optional scope, and a rotated refresh token. Never ID tokens. Errors keep safe codes, HTTP status, and allowlisted `rejection` values. No provider payload.
 - Each Node request owns cancellation and a 100..900,000 ms deadline (default 30s). Completion rechecks cancellation before publishing tokens.
@@ -67,7 +79,7 @@ macOS 14+ helper, same stdio JSON-line protocol, 1 MiB frames, 28 MB only for a 
 
 `src/teams.ts` exposes one `TeamsIc3Session`: `connect()`, `request()`, and `dispose()`. The caller supplies one `getCredential({purpose, forceRefresh, signal})` provider and owns its disposal. The provider selects the account; Rust pins it at connection and rejects later credential account changes. Connection acquires metadata in TypeScript without a Teams request. Reads and writes request transient credentials through the same provider; read HTTP 401 permits one forced refresh, and writes never replay. Provider failures cross the native boundary as sanitized authentication errors.
 
-The native session provides `connect`, `request`, `cancel(requestId)`, and `dispose`; the wrapper owns request IDs, deadlines, and AbortSignals. Each request returns its promise directly. Cancellation affects one request; disposal cancels all requests and revokes pending results. Cursors remain opaque and session/collection scoped. Rust owns protocol encoding, response projection, and delivery errors. Callers own recipient checks, source authorization, reaction meaning, and retries. History preserves `chatKind` and numeric `rootMessageId`; thread reads include the root on the first page. Protocol contracts: [`teams/AGENTS.md`](rust/teams/AGENTS.md).
+The native session provides `connect`, `request`, `cancel(requestId)`, and `dispose`; the wrapper owns request IDs, deadlines, and AbortSignals. Each request returns its promise directly. Cancellation affects one request; disposal cancels all requests and revokes pending results. Cursors remain opaque and session/collection scoped. Rust owns protocol encoding, response projection, and delivery errors. Callers own recipient checks, source authorization, reaction meaning, and retries. History preserves `chatKind` and numeric `rootMessageId`; thread reads include the root on the first page. Protocol contracts: [teams-sdk AGENTS.md](rust/sdks/teams-sdk/AGENTS.md).
 
 ## Repo files
 

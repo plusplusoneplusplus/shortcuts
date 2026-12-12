@@ -66,7 +66,9 @@ test("release workflow builds the native addon on all six supported targets", ()
     }
 });
 
-test("release runs Rust, Teams and auth SDK/CLI suites once with SDK-scoped features", () => {
+// The auth and Teams SDKs are tested in their own repos (submodules under
+// rust/sdks/); release tests only the crates that live here.
+test("release runs the in-repo Rust suites once before building the addon", () => {
     const job = jobBlock("build-native");
     const commands = [...job.matchAll(/^\s+run: (cargo test [^\n]+)/gm)].map(match => match[1]);
     assert.equal(commands.length, 1);
@@ -74,16 +76,8 @@ test("release runs Rust, Teams and auth SDK/CLI suites once with SDK-scoped feat
     assert.match(command, /--locked\b/);
     assert.match(command, /--manifest-path packages\/coc-native\/rust\/Cargo\.toml\b/);
     assert.deepEqual([...command.matchAll(/-p (\S+)/g)].map(match => match[1]).sort(),
-        ["auth", "coc-native-core", "skiff", "teams"]);
-    assert.doesNotMatch(command, /--all-features|--no-default-features/);
-
-    const sdk = readFileSync(new URL("../packages/coc-native/rust/teams/Cargo.toml", import.meta.url), "utf8");
-    const features = sdk.match(/\[features\]\n([\s\S]*?)(?=\n\[)/)[1];
-    const expected = [...features.matchAll(/^([\w-]+) =/gm)]
-        .map(match => match[1]).filter(name => name !== "default")
-        .map(name => `teams/${name}`).sort();
-    const actual = command.match(/--features (\S+)/)[1].split(",").sort();
-    assert.deepEqual(actual, expected, "enable every SDK feature without enabling the core's N-API feature");
+        ["coc-native-core", "skiff"]);
+    assert.doesNotMatch(command, /--all-features|--no-default-features|--features/);
     assert.ok(job.indexOf(command) < job.indexOf("npm run build:native -w packages/coc-native"));
 });
 

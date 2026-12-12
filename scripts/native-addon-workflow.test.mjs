@@ -353,59 +353,44 @@ test('the coc-native TypeScript build stays free of the Rust toolchain', () => {
     assert.equal(pkg.scripts['ensure:native'], 'node scripts/ensure-native.mjs');
 });
 
-test('Teams SDK feature coverage is required by the aggregate CI gate', () => {
-    assert.ok(gateResults().needs.includes('coc-native'));
-    assert.equal(gateResults().env.NEEDS, '${{ toJSON(needs) }}', 'the gate must check every job it needs');
-    assert.doesNotMatch(ci, /^  teams:|needs\.teams\.result/m);
+// The auth, Teams and WhatsApp SDKs live in their own repos (auth-sdk,
+// teams-sdk, whatsapp-sdk) and arrive as submodules under rust/sdks/. Their own
+// CI tests every feature set; here they only build as the addon's dependencies.
+test('native SDKs are submodules built as addon dependencies, tested in their own repos', () => {
+    const modules = readFileSync(new URL('../.gitmodules', import.meta.url), 'utf8');
+    for (const repo of ['auth-sdk', 'teams-sdk', 'whatsapp-sdk']) {
+        assert.ok(modules.includes(`path = packages/coc-native/rust/sdks/${repo}\n`), `${repo} submodule path`);
+        assert.ok(modules.includes(`url = https://github.com/plusplusoneplusplus/${repo}.git`), `${repo} submodule url`);
+    }
+    const rustRoot = new URL('../packages/coc-native/rust/', import.meta.url);
+    for (const gone of ['auth', 'teams', 'whatsapp', 'messaging-connector']) {
+        assert.equal(existsSync(new URL(`${gone}/Cargo.toml`, rustRoot)), false, `${gone} moved to its own repo`);
+    }
+    const workspace = readFileSync(new URL('Cargo.toml', rustRoot), 'utf8');
+    assert.match(workspace, /^members = \["core", "lsp", "napi", "skiff"\]$/m);
+    assert.match(workspace, /^exclude = \["sdks"\]$/m);
+    // teams-sdk pins auth-sdk by git tag; the patch keeps one copy of `auth`.
+    assert.match(workspace, /^\[patch\."https:\/\/github\.com\/plusplusoneplusplus\/auth-sdk"\]\r?\nauth = \{ path = "sdks\/auth-sdk" \}$/m);
+    const addon = readFileSync(new URL('napi/Cargo.toml', rustRoot), 'utf8');
+    assert.match(addon, /^teams = \{ path = "\.\.\/sdks\/teams-sdk", default-features = false \}$/m);
+    assert.match(addon, /^auth = \{ path = "\.\.\/sdks\/auth-sdk", default-features = false \}$/m);
+    assert.match(addon, /^whatsapp = \{ path = "\.\.\/sdks\/whatsapp-sdk\/crates\/whatsapp" \}$/m);
+    assert.match(addon, /^messaging-connector = \{ path = "\.\.\/sdks\/whatsapp-sdk\/crates\/messaging-connector", features = \["napi"\] \}$/m);
+    const lock = readFileSync(new URL('Cargo.lock', rustRoot), 'utf8');
+    assert.match(lock, /^name = "auth"\r?\nversion = "[^"]+"\r?\ndependencies/m, 'auth resolves to the submodule path, not a git source');
+    assert.equal((lock.match(/^name = "auth"$/gm) ?? []).length, 1);
+
     assert.ok(gateResults().needs.includes('native-rust-checks'));
-    assert.deepEqual(jobOf('native-rust-checks').strategy.matrix.os, ['ubuntu-latest', 'macos-15', 'windows-latest'], 'native CI must test Teams SDK on every platform');
-    const sdk = jobBlock(ci, 'native-rust-checks');
-    assert.match(sdk, /workspaces: packages\/coc-native\/rust/);
-    assert.ok(sdk.includes('cargo clippy --locked --manifest-path "$manifest" -p teams --all-targets --all-features -- -D warnings'));
-    for (const features of ['', '--no-default-features', '--no-default-features --features cli', '--no-default-features --features graph']) {
-        assert.ok(sdk.includes(`cargo test --locked --manifest-path "$manifest" -p teams${features ? ` ${features}` : '\n'}`));
-    }
-});
-
-test('Teams SDK keeps IC3 and MCP unconditional with Graph default', () => {
-    const sdk = readFileSync(new URL('../packages/coc-native/rust/teams/Cargo.toml', import.meta.url), 'utf8');
-    const defaults = sdk.match(/^default = \[([^\]]*)\]$/m);
-    assert.ok(defaults, 'Teams SDK must declare its default features');
-    assert.deepEqual([...defaults[1].matchAll(/"([^"]+)"/g)].map(match => match[1]).sort(),
-        ['cli', 'graph']);
-    assert.doesNotMatch(sdk, /experimental-ic3/);
-    assert.match(sdk, /clap = \{ version = "4", optional = true \}/);
-    assert.doesNotMatch(sdk, /^mcp =/m);
-    const root = new URL('../packages/coc-native/rust/teams/', import.meta.url);
-    const capabilities = readFileSync(new URL('src/capabilities.rs', root), 'utf8');
-    assert.match(capabilities, /Backend::Ic3 => true/);
-    assert.match(capabilities, /Backend::Mcp => true/);
-    const lib = readFileSync(new URL('src/lib.rs', root), 'utf8');
-    assert.match(lib, /^pub mod ic3;$/m);
-    assert.match(lib, /^pub mod notifications;$/m);
-    assert.match(lib, /^pub mod mcp;$/m);
-    assert.doesNotMatch(lib, /experimental-ic3/);
-    assert.doesNotMatch(lib, /cfg\(feature = "mcp"\)/);
-});
-
-test('Teams CLI is an installable native workspace project covered by CI and release', () => {
-    const root = new URL('../packages/coc-native/rust/', import.meta.url);
-    const workspace = readFileSync(new URL('Cargo.toml', root), 'utf8');
-    const cli = readFileSync(new URL('teams/Cargo.toml', root), 'utf8');
-    assert.match(workspace, /^members = \[.*"teams"/m);
-    assert.match(cli, /\[\[bin\]\]\r?\nname = "teams"\r?\npath = "src\/bin\/teams\/main.rs"/);
-    assert.match(cli, /required-features = \["cli"\]/);
-    assert.match(cli, /cli = \["dep:clap", "tokio\/signal"\]/);
-    assert.doesNotMatch(cli, /name = "read_chats"/);
-    assert.equal(existsSync(new URL('teams/examples/read_chats.rs', root)), false);
-    assert.match(readFileSync(new URL('Cargo.lock', root), 'utf8'), /^name = "teams"$/m);
+    const checkout = stepsOf('native-rust-checks').find((step) => String(step.uses).startsWith('actions/checkout'));
+    assert.equal(checkout.with?.submodules, 'recursive', 'native-rust-checks needs the SDK submodules');
     const job = jobBlock(ci, 'native-rust-checks');
-    assert.ok(job.includes('cargo clippy --locked --manifest-path "$manifest" -p teams --all-targets --all-features -- -D warnings'));
-    for (const features of ['', '--no-default-features --features cli']) {
-        assert.ok(job.includes(`cargo test --locked --manifest-path "$manifest" -p teams${features ? ` ${features}` : '\n'}`));
-    }
+    assert.doesNotMatch(job, /-p (auth|teams|whatsapp|messaging-connector)\b/);
     const release = readFileSync(new URL('../.github/workflows/release.yml', import.meta.url), 'utf8');
-    assert.match(jobBlock(release, 'build-native'), /cargo test [^\n]*-p teams\b/);
+    assert.doesNotMatch(jobBlock(release, 'build-native'), /cargo test [^\n]*-p (auth|teams)\b/);
+
+    const security = jobBlock(ci, 'dependency-security');
+    assert.ok(security.includes('cargo audit --file packages/coc-native/rust/Cargo.lock'));
+    assert.equal((security.match(/cargo audit --file /g) ?? []).length, 1);
 });
 
 test('native lockfile excludes serde_json releases with JSON validation vulnerabilities', () => {
@@ -417,27 +402,6 @@ test('native lockfile excludes serde_json releases with JSON validation vulnerab
         assert.ok(major > 1 || (major === 1 && (minor > 0 || patch >= 157)),
             `serde_json ${version}: RUSTSEC-2026-0649, RUSTSEC-2026-0650, RUSTSEC-2026-0659`);
     }
-});
-
-test('Teams SDK shares the native workspace, lockfile, and release validation', () => {
-    const rustRoot = new URL('../packages/coc-native/rust/', import.meta.url);
-    const workspace = readFileSync(new URL('Cargo.toml', rustRoot), 'utf8');
-    const sdk = readFileSync(new URL('teams/Cargo.toml', rustRoot), 'utf8');
-    const addon = readFileSync(new URL('napi/Cargo.toml', rustRoot), 'utf8');
-    const lock = readFileSync(new URL('Cargo.lock', rustRoot), 'utf8');
-    assert.match(workspace, /^members = \[.*"teams"/m);
-    assert.doesNotMatch(sdk, /^\[workspace\]/m);
-    assert.match(addon, /^teams = \{ path = "\.\.\/teams"/m);
-    assert.match(lock, /^name = "teams"$/m);
-    assert.equal(existsSync(new URL('teams/Cargo.lock', rustRoot)), false);
-    assert.equal(existsSync(new URL('../packages/teams', import.meta.url)), false);
-
-    const security = jobBlock(ci, 'dependency-security');
-    assert.ok(security.includes('cargo audit --file packages/coc-native/rust/Cargo.lock'));
-    assert.equal((security.match(/cargo audit --file /g) ?? []).length, 1);
-    const release = readFileSync(new URL('../.github/workflows/release.yml', import.meta.url), 'utf8');
-    assert.match(jobBlock(release, 'build-native'),
-        /cargo test --locked --manifest-path packages\/coc-native\/rust\/Cargo\.toml[^\n]* -p teams\b/);
 });
 
 // Native WhatsApp consumers must be checked on the same target runners as the

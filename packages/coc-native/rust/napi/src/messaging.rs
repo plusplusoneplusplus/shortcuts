@@ -262,8 +262,10 @@ impl NativeMessagingConnector {
             .build()?;
         let observer =
             Arc::new(Observer { callback: Arc::new(callback), lifetime: lifetime.clone() });
-        let mut config = whatsapp::ConnectorOptions::new(options.session_dir);
-        config.device_name = options.device_name.unwrap_or_else(|| "CoC".into());
+        let mut config = whatsapp::ConnectorOptions::new(
+            options.session_dir,
+            options.device_name.unwrap_or_else(|| "CoC".into()),
+        );
         config.receive_images = options.receive_images.unwrap_or(false);
         config.print_qr = options.print_qr.unwrap_or(false);
         Ok(Self {

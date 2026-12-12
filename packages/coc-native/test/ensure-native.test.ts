@@ -113,7 +113,7 @@ describe('checkStaleness', () => {
         expect(result.stale).toBe(false);
     });
 
-    it.each(['teams/src/session.rs', 'teams/Cargo.toml', 'Cargo.lock'])(
+    it.each(['sdks/teams-sdk/src/session.rs', 'sdks/teams-sdk/Cargo.toml', 'Cargo.lock'])(
         'rebuilds when the native workspace input %s changes',
         (relative) => {
             const source = path.join(RUST, relative);
@@ -405,7 +405,7 @@ describe('ensureNative', () => {
         expect(h.builds).toEqual([]);
     });
 
-    it('includes the Teams SDK in the default rebuild inputs', () => {
+    it('includes the Teams SDK submodule in the default rebuild inputs', () => {
         let root = '';
         const h = harness({
             rustDir: undefined,
@@ -418,7 +418,7 @@ describe('ensureNative', () => {
         expect(ensureNative(h.options)).toBe(0);
         expect(root).toBe(RUST_DIR);
         expect(path.basename(root)).toBe('rust');
-        expect(listRustSources(root)).toContain(path.join(root, 'teams', 'src', 'session.rs'));
+        expect(listRustSources(root)).toContain(path.join(root, 'sdks', 'teams-sdk', 'src', 'session.rs'));
     });
 
     it('does not even look for cargo when the addon is fresh', () => {
