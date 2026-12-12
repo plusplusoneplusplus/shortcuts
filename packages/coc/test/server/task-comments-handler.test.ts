@@ -16,6 +16,8 @@ import { createExecutionServer } from '../../src/server/index';
 import type { ExecutionServer } from '@plusplusoneplusplus/coc-server';
 import { TaskCommentsManager } from '../../src/server/tasks/comments/task-comments-handler';
 import type { TaskComment } from '../../src/server/tasks/comments/task-comments-handler';
+import { SqliteProcessStore } from '@plusplusoneplusplus/forge';
+import { sharedTestDatabase } from '../helpers/test-database';
 
 // ============================================================================
 // HTTP Helpers
@@ -104,7 +106,7 @@ describe('TaskCommentsManager', () => {
 
     beforeEach(() => {
         tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'coc-comments-unit-'));
-        manager = new TaskCommentsManager(tmpDir);
+        manager = new TaskCommentsManager(sharedTestDatabase(tmpDir), tmpDir);
     });
 
     afterEach(() => {
@@ -258,29 +260,27 @@ describe('TaskCommentsManager', () => {
     // -- Storage and Persistence --
 
     describe('Storage and Persistence', () => {
-        it('persists comments to disk', async () => {
+        it('persists comments across manager instances', async () => {
             await manager.addComment('ws1', 'task.md', makeCommentData());
             // Verify by creating a new manager pointing to the same dir
-            const manager2 = new TaskCommentsManager(tmpDir);
+            const manager2 = new TaskCommentsManager(sharedTestDatabase(tmpDir), tmpDir);
             const comments = await manager2.getComments('ws1', 'task.md');
             expect(comments).toHaveLength(1);
         });
 
-        it('creates workspace directory if not exists', async () => {
-            await manager.addComment('new-workspace', 'task.md', makeCommentData());
-            const wsDir = path.join(tmpDir, 'repos', 'new-workspace', 'tasks-comments');
-            expect(fs.existsSync(wsDir)).toBe(true);
-        });
+        it('imports legacy comment files once and keeps them as a backup folder', async () => {
+            const wsDir = path.join(tmpDir, 'repos', 'ws1', 'tasks-comments');
+            fs.mkdirSync(wsDir, { recursive: true });
+            const legacy = { ...makeCommentData({ comment: 'From file' }), id: 'legacy-1', createdAt: 't', updatedAt: 't' };
+            fs.writeFileSync(path.join(wsDir, `${manager.hashFilePath('task.md')}.json`), JSON.stringify({ comments: [legacy], settings: {} }), 'utf8');
 
-        it('stores settings alongside comments', async () => {
-            await manager.addComment('ws1', 'task.md', makeCommentData());
-            const hash = manager.hashFilePath('task.md');
-            const file = path.join(tmpDir, 'repos', 'ws1', 'tasks-comments', `${hash}.json`);
-            const content = JSON.parse(fs.readFileSync(file, 'utf8'));
-            expect(content.settings).toEqual({
-                showResolved: true,
-                highlightColor: '#ffeb3b',
-            });
+            expect((await manager.getComments('ws1', 'task.md')).map(c => c.comment)).toEqual(['From file']);
+            expect(fs.existsSync(wsDir)).toBe(false);
+            expect(fs.existsSync(`${wsDir}.imported`)).toBe(true);
+
+            await manager.deleteAllComments('ws1', 'task.md');
+            const fresh = new TaskCommentsManager(sharedTestDatabase(tmpDir), tmpDir);
+            expect(await fresh.getComments('ws1', 'task.md')).toEqual([]);
         });
 
         it('maintains comment order', async () => {
@@ -289,14 +289,6 @@ describe('TaskCommentsManager', () => {
             await manager.addComment('ws1', 'task.md', makeCommentData({ comment: 'C' }));
             const comments = await manager.getComments('ws1', 'task.md');
             expect(comments.map(c => c.comment)).toEqual(['A', 'B', 'C']);
-        });
-
-        it('writes formatted JSON (pretty-printed)', async () => {
-            await manager.addComment('ws1', 'task.md', makeCommentData());
-            const hash = manager.hashFilePath('task.md');
-            const file = path.join(tmpDir, 'repos', 'ws1', 'tasks-comments', `${hash}.json`);
-            const raw = fs.readFileSync(file, 'utf8');
-            expect(raw).toContain('\n'); // pretty-printed
         });
 
         it('isolates workspaces from each other', async () => {
@@ -365,10 +357,11 @@ describe('TaskCommentsManager', () => {
             expect(counts2['task.md']).toBe(2);
         });
 
-        it('skips corrupted JSON files', async () => {
-            await manager.addComment('ws1', 'good.md', makeCommentData({ filePath: 'good.md' }));
+        it('skips corrupted legacy JSON files on import', async () => {
             const wsDir = path.join(tmpDir, 'repos', 'ws1', 'tasks-comments');
+            fs.mkdirSync(wsDir, { recursive: true });
             fs.writeFileSync(path.join(wsDir, 'bad.json'), '{{broken', 'utf8');
+            await manager.addComment('ws1', 'good.md', makeCommentData({ filePath: 'good.md' }));
             const counts = await manager.getCommentCounts('ws1');
             expect(counts['good.md']).toBe(1);
             expect(Object.keys(counts)).toHaveLength(1);
@@ -520,32 +513,10 @@ describe('TaskCommentsManager', () => {
             expect(comments).toHaveLength(1);
             await manager.updateComment('ws1', 'feature/plan.md', comments[0].id, { comment: 'Migrated' });
 
-            // Now the new hash file should exist; verify by checking new path directly
-            const newHash = manager.hashFilePath('feature/plan.md');
-            const newFile = path.join(tmpDir, 'repos', 'ws1', 'tasks-comments', `${newHash}.json`);
-            expect(fs.existsSync(newFile)).toBe(true);
-
-            // Reading should now return from the new hash file
+            // Reading should now return the comment stored under the new key
             const migrated = await manager.getComments('ws1', 'feature/plan.md');
             expect(migrated).toHaveLength(1);
             expect(migrated[0].comment).toBe('Migrated');
-        });
-
-        it('getStorageFileWithFallback returns primary for non-existent files', () => {
-            const result = manager.getStorageFileWithFallback('ws1', 'nonexistent.md');
-            expect(result.usedLegacy).toBe(false);
-            const expectedHash = manager.hashFilePath('nonexistent.md');
-            expect(result.file).toContain(expectedHash);
-        });
-
-        it('getStorageFileWithFallback detects legacy file', async () => {
-            const legacyPath = '.vscode/tasks/docs/spec.md';
-            await manager.addComment('ws1', legacyPath, makeCommentData({ comment: 'Old' }));
-
-            const result = manager.getStorageFileWithFallback('ws1', 'docs/spec.md');
-            expect(result.usedLegacy).toBe(true);
-            const legacyHash = manager.hashFilePath(legacyPath);
-            expect(result.file).toContain(legacyHash);
         });
 
         it('getComment works with legacy fallback', async () => {
@@ -940,28 +911,32 @@ describe('Task Comments REST API', () => {
 
     // -- Persistence --
 
-    describe('File Persistence', () => {
-        it('comments persist to disk after POST', async () => {
-            await postJSON(commentsUrl(), makeCommentData());
-            const commentsDir = path.join(tmpDir, 'repos', WS_ID, 'tasks-comments');
-            expect(fs.existsSync(commentsDir)).toBe(true);
-            const files = fs.readdirSync(commentsDir);
-            expect(files.length).toBe(1);
-            expect(files[0]).toMatch(/\.json$/);
-        });
-
+    describe('Persistence', () => {
         it('comments survive server restart', async () => {
-            await postJSON(commentsUrl(), makeCommentData({ comment: 'Persistent' }));
+            // Comments live in the process database, so restart on the same database file.
+            // Each store is closed before moving on so Windows can delete the temp dir.
+            const dbPath = path.join(tmpDir, 'processes.db');
             await server.close();
+            const firstStore = new SqliteProcessStore({ dbPath });
+            server = await createExecutionServer({ port: 0, dataDir: tmpDir, store: firstStore });
+            await postJSON(`${server.url}/api/comments/${WS_ID}/${TASK_PATH}`, makeCommentData({ comment: 'Persistent' }));
+            await server.close();
+            firstStore.close();
 
-            // Restart with same data dir
-            server = await createExecutionServer({ port: 0, dataDir: tmpDir });
-            baseUrl = server.url;
-
-            const res = await getJSON(`${baseUrl}/api/comments/${WS_ID}/${TASK_PATH}`);
-            const body = JSON.parse(res.body);
-            expect(body.comments).toHaveLength(1);
-            expect(body.comments[0].comment).toBe('Persistent');
+            // Restart with the same data dir and database
+            const secondStore = new SqliteProcessStore({ dbPath });
+            server = await createExecutionServer({ port: 0, dataDir: tmpDir, store: secondStore });
+            try {
+                const res = await getJSON(`${server.url}/api/comments/${WS_ID}/${TASK_PATH}`);
+                const body = JSON.parse(res.body);
+                expect(body.comments).toHaveLength(1);
+                expect(body.comments[0].comment).toBe('Persistent');
+            } finally {
+                await server.close();
+                secondStore.close();
+                // afterEach closes `server` again, so leave it a fresh in-memory server.
+                server = await createExecutionServer({ port: 0, dataDir: tmpDir });
+            }
         });
     });
 
@@ -1060,7 +1035,7 @@ describe('Task Comments Resolve AI Routes', () => {
         } as any;
 
         const { registerTaskCommentsRoutes } = await import('../../src/server/tasks/comments/task-comments-handler');
-        registerTaskCommentsRoutes(routes, tmpDir, mockBridge, undefined, () => undefined);
+        registerTaskCommentsRoutes(routes, tmpDir, mockBridge, { getDatabase: () => sharedTestDatabase(tmpDir), getWorkspaces: async () => [] } as any, () => undefined);
 
         httpServer = http.createServer(async (req, res) => {
             const url = req.url || '';

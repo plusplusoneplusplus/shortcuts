@@ -782,7 +782,7 @@ describe('Work Item Execution Routes', () => {
         it('resolves origin plan comments from the selected workspace and stores execution history on the origin', async () => {
             await addOriginItem({ status: 'aiDone' });
             const { TaskCommentsManager: TCM } = await import('../../../src/server/tasks/comments/task-comments-manager');
-            const tcm = new TCM(tmpDir);
+            const tcm = new TCM(mockProcessStore.getDatabase(), tmpDir);
             await tcm.addComment('clone-b', '__wi-plan__/origin-wi', {
                 filePath: '__wi-plan__/origin-wi',
                 selection: { startLine: 1, startColumn: 0, endLine: 1, endColumn: 6 },
@@ -1429,7 +1429,7 @@ describe('Work Item Execution Routes', () => {
 
             // Add a plan comment using TaskCommentsManager
             const { TaskCommentsManager: TCM } = await import('../../../src/server/tasks/comments/task-comments-manager');
-            const tcm = new TCM(tmpDir);
+            const tcm = new TCM(mockProcessStore.getDatabase(), tmpDir);
             await tcm.addComment(REPO_ID, `__wi-plan__/${id}`, {
                 filePath: `__wi-plan__/${id}`,
                 selection: { startLine: 1, startColumn: 0, endLine: 1, endColumn: 10 },

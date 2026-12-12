@@ -21,6 +21,13 @@ import type { DiffComment } from '@plusplusoneplusplus/forge';
 const invokeOneShotAI = vi.hoisted(() => vi.fn());
 vi.mock('../../src/server/core/one-shot-ai', async (importOriginal) => ({ ...(await importOriginal<object>()), invokeOneShotAI }));
 
+import { sharedTestDatabase } from '../helpers/test-database';
+
+/** Minimal process store for routes registered without a full server. */
+function testStore(dataDir: string): any {
+    return { getDatabase: () => sharedTestDatabase(dataDir), getWorkspaces: async () => [] };
+}
+
 // ============================================================================
 // HTTP Helpers
 // ============================================================================
@@ -128,7 +135,7 @@ describe('DiffCommentsManager', () => {
 
     beforeEach(() => {
         tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'coc-diff-comments-unit-'));
-        manager = new DiffCommentsManager(tmpDir);
+        manager = new DiffCommentsManager(sharedTestDatabase(tmpDir), tmpDir);
     });
 
     afterEach(() => {
@@ -203,10 +210,10 @@ describe('DiffCommentsManager', () => {
             expect(comment.ephemeral).toBe(true);
         });
 
-        it('persists the comment to disk', async () => {
+        it('persists the comment across manager instances', async () => {
             const ctx = makeContext();
             await manager.addComment('ws1', ctx, makeCommentData(ctx));
-            const manager2 = new DiffCommentsManager(tmpDir);
+            const manager2 = new DiffCommentsManager(sharedTestDatabase(tmpDir), tmpDir);
             const storageKey = manager.hashContext(ctx);
             const comments = await manager2.getComments('ws1', storageKey);
             expect(comments).toHaveLength(1);
@@ -500,29 +507,46 @@ describe('DiffCommentsManager', () => {
         });
     });
 
-    // -- Atomic write --
+    // -- Legacy JSON import --
 
-    describe('Atomic write', () => {
-        it('cleans up .tmp file when rename fails', async () => {
+    describe('Legacy JSON import', () => {
+        function writeLegacy(wsId: string, key: string, comments: unknown[]): string {
+            const dir = path.join(tmpDir, 'repos', wsId, 'diff-comments');
+            fs.mkdirSync(dir, { recursive: true });
+            fs.writeFileSync(path.join(dir, `${key}.json`), JSON.stringify({ comments, settings: { showResolved: true } }));
+            return dir;
+        }
+
+        it('imports legacy files once and keeps them as a .imported backup', async () => {
             const ctx = makeContext();
-            // Ensure the workspace dir exists first so the write reaches the rename
-            await manager.addComment('ws1', ctx, makeCommentData(ctx));
             const key = manager.hashContext(ctx);
-            const wsDir = path.join(tmpDir, 'repos', 'ws1', 'diff-comments');
-            const storageFile = path.join(wsDir, `${key}.json`);
-            const tempFile = `${storageFile}.tmp`;
+            const legacy = { ...makeCommentData(ctx), id: 'legacy-1', createdAt: 't', updatedAt: 't' };
+            const dir = writeLegacy('ws1', key, [legacy]);
 
-            const original = fs.promises.rename;
-            vi.spyOn(fs.promises, 'rename').mockRejectedValueOnce(new Error('rename failed'));
+            const comments = await manager.getComments('ws1', key);
+            expect(comments.map(c => c.id)).toEqual(['legacy-1']);
+            expect(fs.existsSync(dir)).toBe(false);
+            expect(fs.existsSync(path.join(`${dir}.imported`, `${key}.json`))).toBe(true);
+        });
 
-            await expect(
-                manager.writeComments('ws1', key, [])
-            ).rejects.toThrow('rename failed');
+        it('does not bring back imported comments after they are deleted', async () => {
+            const ctx = makeContext();
+            const key = manager.hashContext(ctx);
+            writeLegacy('ws1', key, [{ ...makeCommentData(ctx), id: 'legacy-1', createdAt: 't', updatedAt: 't' }]);
+            expect(await manager.deleteComment('ws1', key, 'legacy-1')).toBe(true);
 
-            // .tmp file should have been cleaned up
-            expect(fs.existsSync(tempFile)).toBe(false);
+            const fresh = new DiffCommentsManager(sharedTestDatabase(tmpDir), tmpDir);
+            expect(await fresh.getComments('ws1', key)).toEqual([]);
+        });
 
-            vi.restoreAllMocks();
+        it('skips an unreadable file and imports the rest', async () => {
+            const ctx = makeContext();
+            const key = manager.hashContext(ctx);
+            const dir = writeLegacy('ws1', key, [{ ...makeCommentData(ctx), id: 'ok', createdAt: 't', updatedAt: 't' }]);
+            fs.writeFileSync(path.join(dir, `${'b'.repeat(64)}.json`), '{not json');
+
+            expect((await manager.getComments('ws1', key)).map(c => c.id)).toEqual(['ok']);
+            expect(Object.keys(await manager.getCommentCounts('ws1'))).toEqual([key]);
         });
     });
 });
@@ -617,7 +641,7 @@ describe('Diff Comments REST API', () => {
             // Create one open and one resolved comment for the same file
             const postRes = await postJSON(collectionUrl(), makePostBody({ filePath: 'src/filter.ts' }));
             const createdId = JSON.parse(postRes.body).comment.id as string;
-            const manager = new DiffCommentsManager(tmpDir);
+            const manager = new DiffCommentsManager(server.store.getDatabase(), tmpDir);
             const ctx = makeContext({ filePath: 'src/filter.ts' });
             const key = manager.hashContext(ctx);
             await patchJSON(`${baseUrl}/api/diff-comments/${WS_ID}/${key}/${createdId}`, { status: 'resolved' });
@@ -652,7 +676,7 @@ describe('Diff Comments REST API', () => {
             // Resolved comment for main→feature
             const postRes2 = await postJSON(collectionUrl(), makePostBody({ oldRef: 'main', newRef: 'feature', filePath: 'src/a.ts' }));
             const id2 = JSON.parse(postRes2.body).comment.id as string;
-            const manager = new DiffCommentsManager(tmpDir);
+            const manager = new DiffCommentsManager(server.store.getDatabase(), tmpDir);
             const ctx = makeContext({ oldRef: 'main', newRef: 'feature', filePath: 'src/a.ts' });
             const key = manager.hashContext(ctx);
             await patchJSON(`${baseUrl}/api/diff-comments/${WS_ID}/${key}/${id2}`, { status: 'resolved' });
@@ -708,7 +732,7 @@ describe('Diff Comments REST API', () => {
             await postJSON(collectionUrl(), makePostBody({ newRef: 'commit-open', filePath: 'src/open.ts' }));
             const postRes = await postJSON(collectionUrl(), makePostBody({ newRef: 'commit-open', filePath: 'src/open.ts' }));
             const createdId = JSON.parse(postRes.body).comment.id as string;
-            const manager = new DiffCommentsManager(tmpDir);
+            const manager = new DiffCommentsManager(server.store.getDatabase(), tmpDir);
             const ctx = makeContext({ newRef: 'commit-open', filePath: 'src/open.ts' });
             const key = manager.hashContext(ctx);
             await patchJSON(`${baseUrl}/api/diff-comments/${WS_ID}/${key}/${createdId}`, { status: 'resolved' });
@@ -769,7 +793,7 @@ describe('Diff Comments REST API', () => {
             const created = JSON.parse(res.body).comment;
             expect(created).toMatchObject({ scope: 'file', selectedText: '', comment: 'Needs review', status: 'open' });
             expect(created).not.toHaveProperty('selection');
-            const key = new DiffCommentsManager(tmpDir).hashContext(rest.context);
+            const key = new DiffCommentsManager(server.store.getDatabase(), tmpDir).hashContext(rest.context);
             const listed = JSON.parse((await getJSON(storageKeyUrl(key))).body).comments;
             expect(listed).toEqual([expect.objectContaining({ id: created.id, scope: 'file' })]);
         });
@@ -856,7 +880,7 @@ describe('Diff Comments REST API', () => {
 
     describe('GET /api/diff-comments/:wsId/:key', () => {
         it('returns { comments } for valid storage key', async () => {
-            const manager = new DiffCommentsManager(tmpDir);
+            const manager = new DiffCommentsManager(server.store.getDatabase(), tmpDir);
             const ctx = makeContext();
             const key = manager.hashContext(ctx);
             await postJSON(collectionUrl(), makePostBody());
@@ -882,7 +906,7 @@ describe('Diff Comments REST API', () => {
         it('returns 200 and updated comment on success', async () => {
             const createRes = await postJSON(collectionUrl(), makePostBody());
             const { comment } = JSON.parse(createRes.body);
-            const manager = new DiffCommentsManager(tmpDir);
+            const manager = new DiffCommentsManager(server.store.getDatabase(), tmpDir);
             const key = manager.hashContext(makeContext());
             const res = await patchJSON(itemUrl(key, comment.id), {
                 comment: 'Revised text',
@@ -895,7 +919,7 @@ describe('Diff Comments REST API', () => {
         });
 
         it('returns 404 for unknown ID', async () => {
-            const manager = new DiffCommentsManager(tmpDir);
+            const manager = new DiffCommentsManager(server.store.getDatabase(), tmpDir);
             const key = manager.hashContext(makeContext());
             const fakeId = '00000000-0000-0000-0000-000000000000';
             const res = await patchJSON(itemUrl(key, fakeId), { comment: 'x' });
@@ -909,14 +933,14 @@ describe('Diff Comments REST API', () => {
         it('returns 204 on successful deletion', async () => {
             const createRes = await postJSON(collectionUrl(), makePostBody());
             const { comment } = JSON.parse(createRes.body);
-            const manager = new DiffCommentsManager(tmpDir);
+            const manager = new DiffCommentsManager(server.store.getDatabase(), tmpDir);
             const key = manager.hashContext(makeContext());
             const res = await deleteRequest(itemUrl(key, comment.id));
             expect(res.status).toBe(204);
         });
 
         it('returns 404 for unknown ID', async () => {
-            const manager = new DiffCommentsManager(tmpDir);
+            const manager = new DiffCommentsManager(server.store.getDatabase(), tmpDir);
             const key = manager.hashContext(makeContext());
             const fakeId = '00000000-0000-0000-0000-000000000000';
             const res = await deleteRequest(itemUrl(key, fakeId));
@@ -926,7 +950,7 @@ describe('Diff Comments REST API', () => {
         it('removes comment from storage after delete', async () => {
             const createRes = await postJSON(collectionUrl(), makePostBody());
             const { comment } = JSON.parse(createRes.body);
-            const manager = new DiffCommentsManager(tmpDir);
+            const manager = new DiffCommentsManager(server.store.getDatabase(), tmpDir);
             const key = manager.hashContext(makeContext());
             await deleteRequest(itemUrl(key, comment.id));
             const listRes = await getJSON(storageKeyUrl(key));
@@ -941,7 +965,7 @@ describe('Diff Comments REST API', () => {
         it('returns 201 and the reply on success', async () => {
             const createRes = await postJSON(collectionUrl(), makePostBody());
             const { comment } = JSON.parse(createRes.body);
-            const manager = new DiffCommentsManager(tmpDir);
+            const manager = new DiffCommentsManager(server.store.getDatabase(), tmpDir);
             const key = manager.hashContext(makeContext());
             const res = await postJSON(replyUrl(key, comment.id), {
                 author: 'Bob',
@@ -954,7 +978,7 @@ describe('Diff Comments REST API', () => {
         });
 
         it('returns 404 for unknown comment ID', async () => {
-            const manager = new DiffCommentsManager(tmpDir);
+            const manager = new DiffCommentsManager(server.store.getDatabase(), tmpDir);
             const key = manager.hashContext(makeContext());
             const fakeId = '00000000-0000-0000-0000-000000000000';
             const res = await postJSON(replyUrl(key, fakeId), {
@@ -967,7 +991,7 @@ describe('Diff Comments REST API', () => {
         it('returns 400 when text is missing', async () => {
             const createRes = await postJSON(collectionUrl(), makePostBody());
             const { comment } = JSON.parse(createRes.body);
-            const manager = new DiffCommentsManager(tmpDir);
+            const manager = new DiffCommentsManager(server.store.getDatabase(), tmpDir);
             const key = manager.hashContext(makeContext());
             const res = await postJSON(replyUrl(key, comment.id), { author: 'Bob' });
             expect(res.status).toBe(400);
@@ -985,7 +1009,7 @@ describe('Diff Comments REST API', () => {
             // Create a comment first
             const createRes = await postJSON(collectionUrl(), makePostBody());
             const { comment } = JSON.parse(createRes.body);
-            const manager = new DiffCommentsManager(tmpDir);
+            const manager = new DiffCommentsManager(server.store.getDatabase(), tmpDir);
             const key = manager.hashContext(makeContext());
             invokeOneShotAI.mockResolvedValueOnce({ success: true, response: 'AI suggestion text' });
 
@@ -1003,7 +1027,7 @@ describe('Diff Comments REST API', () => {
         it('maps an unavailable AI service to 503 and a provider failure to 502', async () => {
             const createRes = await postJSON(collectionUrl(), makePostBody());
             const { comment } = JSON.parse(createRes.body);
-            const key = new DiffCommentsManager(tmpDir).hashContext(makeContext());
+            const key = new DiffCommentsManager(server.store.getDatabase(), tmpDir).hashContext(makeContext());
 
             invokeOneShotAI.mockResolvedValueOnce({ success: false, error: 'AI service unavailable', unavailable: true });
             expect((await postJSON(askAiUrl(key, comment.id), { question: 'q' })).status).toBe(503);
@@ -1012,7 +1036,7 @@ describe('Diff Comments REST API', () => {
         });
 
         it('returns 404 when comment does not exist', async () => {
-            const manager = new DiffCommentsManager(tmpDir);
+            const manager = new DiffCommentsManager(server.store.getDatabase(), tmpDir);
             const key = manager.hashContext(makeContext());
             const fakeId = '00000000-0000-0000-0000-000000000000';
             const res = await postJSON(askAiUrl(key, fakeId), {
@@ -1024,7 +1048,7 @@ describe('Diff Comments REST API', () => {
         it('returns 400 on malformed JSON body', async () => {
             const createRes = await postJSON(collectionUrl(), makePostBody());
             const { comment } = JSON.parse(createRes.body);
-            const manager = new DiffCommentsManager(tmpDir);
+            const manager = new DiffCommentsManager(server.store.getDatabase(), tmpDir);
             const key = manager.hashContext(makeContext());
             const res = await request(askAiUrl(key, comment.id), {
                 method: 'POST',
@@ -1037,7 +1061,7 @@ describe('Diff Comments REST API', () => {
         it('persists aiResponse on the comment after successful AI call', async () => {
             const createRes = await postJSON(collectionUrl(), makePostBody());
             const { comment } = JSON.parse(createRes.body);
-            const manager = new DiffCommentsManager(tmpDir);
+            const manager = new DiffCommentsManager(server.store.getDatabase(), tmpDir);
             const key = manager.hashContext(makeContext());
 
             const res = await postJSON(askAiUrl(key, comment.id), {
@@ -1064,7 +1088,7 @@ describe('Diff Comments REST API', () => {
         it('no longer returns 501', async () => {
             const createRes = await postJSON(collectionUrl(), makePostBody());
             const { comment } = JSON.parse(createRes.body);
-            const manager = new DiffCommentsManager(tmpDir);
+            const manager = new DiffCommentsManager(server.store.getDatabase(), tmpDir);
             const key = manager.hashContext(makeContext());
             const res = await postJSON(askAiUrl(key, comment.id), {});
             expect(res.status).not.toBe(501);
@@ -1093,7 +1117,7 @@ describe('Diff Comments WebSocket Broadcasts', () => {
         } as any;
 
         const { registerDiffCommentsRoutes } = await import('../../src/server/tasks/comments/diff-comments-handler');
-        registerDiffCommentsRoutes(routes, tmpDir, {} as any, undefined, () => mockWsServer);
+        registerDiffCommentsRoutes(routes, tmpDir, {} as any, testStore(tmpDir), () => mockWsServer);
 
         httpServer = http.createServer(async (req, res) => {
             const url = req.url || '';
@@ -1164,7 +1188,7 @@ describe('Diff Comments WebSocket Broadcasts', () => {
     it('broadcasts diff-comment-updated with action "updated" on PATCH', async () => {
         const createRes = await postJSON(collectionUrl(), makePostBody());
         const { comment } = JSON.parse(createRes.body);
-        const manager = new DiffCommentsManager(tmpDir);
+        const manager = new DiffCommentsManager(sharedTestDatabase(tmpDir), tmpDir);
         const key = manager.hashContext(makeContext());
         broadcastSpy.mockClear();
 
@@ -1183,7 +1207,7 @@ describe('Diff Comments WebSocket Broadcasts', () => {
     it('broadcasts diff-comment-updated with action "deleted" on DELETE', async () => {
         const createRes = await postJSON(collectionUrl(), makePostBody());
         const { comment } = JSON.parse(createRes.body);
-        const manager = new DiffCommentsManager(tmpDir);
+        const manager = new DiffCommentsManager(sharedTestDatabase(tmpDir), tmpDir);
         const key = manager.hashContext(makeContext());
         broadcastSpy.mockClear();
 
@@ -1202,7 +1226,7 @@ describe('Diff Comments WebSocket Broadcasts', () => {
     it('broadcasts diff-comment-updated with action "updated" on reply', async () => {
         const createRes = await postJSON(collectionUrl(), makePostBody());
         const { comment } = JSON.parse(createRes.body);
-        const manager = new DiffCommentsManager(tmpDir);
+        const manager = new DiffCommentsManager(sharedTestDatabase(tmpDir), tmpDir);
         const key = manager.hashContext(makeContext());
         broadcastSpy.mockClear();
 
@@ -1223,7 +1247,7 @@ describe('Diff Comments WebSocket Broadcasts', () => {
         // Re-register routes with getWsServer returning undefined
         const localRoutes: import('@plusplusoneplusplus/coc-server').Route[] = [];
         const { registerDiffCommentsRoutes } = await import('../../src/server/tasks/comments/diff-comments-handler');
-        registerDiffCommentsRoutes(localRoutes, tmpDir, {} as any, undefined, () => undefined);
+        registerDiffCommentsRoutes(localRoutes, tmpDir, {} as any, testStore(tmpDir), () => undefined);
 
         const localServer = http.createServer(async (req, res) => {
             const url = req.url || '';
@@ -1255,7 +1279,7 @@ describe('Diff Comments WebSocket Broadcasts', () => {
     it('does not broadcast when getWsServer is not provided', async () => {
         const localRoutes: import('@plusplusoneplusplus/coc-server').Route[] = [];
         const { registerDiffCommentsRoutes } = await import('../../src/server/tasks/comments/diff-comments-handler');
-        registerDiffCommentsRoutes(localRoutes, tmpDir, {} as any);
+        registerDiffCommentsRoutes(localRoutes, tmpDir, {} as any, testStore(tmpDir));
 
         const localServer = http.createServer(async (req, res) => {
             const url = req.url || '';
@@ -1315,7 +1339,7 @@ describe('Diff Comments Resolve AI Routes', () => {
         } as any;
 
         const { registerDiffCommentsRoutes } = await import('../../src/server/tasks/comments/diff-comments-handler');
-        registerDiffCommentsRoutes(routes, tmpDir, mockBridge, undefined, () => undefined);
+        registerDiffCommentsRoutes(routes, tmpDir, mockBridge, testStore(tmpDir), () => undefined);
 
         httpServer = http.createServer(async (req, res) => {
             const url = req.url || '';
@@ -1371,7 +1395,7 @@ describe('Diff Comments Resolve AI Routes', () => {
         it('returns 410 Gone', async () => {
             const createRes = await postJSON(collectionUrl(), makePostBody());
             const { comment } = JSON.parse(createRes.body);
-            const manager = new DiffCommentsManager(tmpDir);
+            const manager = new DiffCommentsManager(sharedTestDatabase(tmpDir), tmpDir);
             const key = manager.hashContext(makeContext());
 
             const res = await postJSON(askAiUrl(key, comment.id), {
