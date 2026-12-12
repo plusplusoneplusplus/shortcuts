@@ -24,11 +24,13 @@ export interface VoiceDictationButtonProps {
     disabled?: boolean;
     testIdPrefix: string;
     className?: string;
+    /** Start recording as soon as the button mounts (when dictation is enabled). */
+    autoStart?: boolean;
 }
 
-export function VoiceDictationButton({ onTranscript, onPartial, onActiveChange, controlRef, disabled, testIdPrefix, className }: VoiceDictationButtonProps) {
+export function VoiceDictationButton({ onTranscript, onPartial, onActiveChange, controlRef, disabled, testIdPrefix, className, autoStart }: VoiceDictationButtonProps) {
     const enabled = useVoiceDictationEnabled();
-    const { state, error, downloadPercent, toggle, cancel } = useVoiceDictation({ onTranscript, onPartial });
+    const { state, error, downloadPercent, start, toggle, cancel } = useVoiceDictation({ onTranscript, onPartial });
     useEffect(() => {
         if (!controlRef) return;
         controlRef.current = { cancel };
@@ -38,6 +40,14 @@ export function VoiceDictationButton({ onTranscript, onPartial, onActiveChange, 
     const onActiveChangeRef = useRef(onActiveChange);
     onActiveChangeRef.current = onActiveChange;
     useEffect(() => { onActiveChangeRef.current?.(active); }, [active]);
+    // Only the first mount may auto-start; a later re-render must not restart
+    // a recording the user stopped.
+    const autoStartedRef = useRef(false);
+    useEffect(() => {
+        if (!autoStart || !enabled || autoStartedRef.current) return;
+        autoStartedRef.current = true;
+        void start();
+    }, [autoStart, enabled, start]);
     const toastCtx = useContext(ToastContext);
     // The toast context value changes whenever the toast list does, so it must
     // not be an effect dependency: that re-fired this effect after every toast

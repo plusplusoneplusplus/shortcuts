@@ -8,7 +8,7 @@
   "scripts": {
     "prebuild": "npm run build -w @plusplusoneplusplus/devtunnel",
     "build": "tsc",
-    "start": "electron .",
+    "start": "node scripts/brand-dev-electron.mjs && electron .",
     "icon": "node scripts/generate-icon.mjs",
     "pack": "electron-builder --dir",
     "dist:mac": "electron-builder --mac",

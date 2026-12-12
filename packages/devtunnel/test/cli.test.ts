@@ -19,6 +19,7 @@ import {
     ensureDevTunnelHttpBinding,
     parseDevTunnelHttpPorts,
     readDevTunnelHttpPort,
+    resolveCliTimeoutMs,
     resolveDevTunnelCliPath,
 } from '../src/cli';
 
@@ -429,5 +430,32 @@ describe('defaultDevTunnelCliRunner', () => {
         const result = await defaultDevTunnelCliRunner('___no_such_devtunnel_binary___', ['create', 'x']);
         expect(result.exitCode).toBe(-1);
         expect(result.spawnError?.code).toBe('ENOENT');
+    });
+
+    it('kills a call that hangs past the timeout and says so', async () => {
+        const prev = process.env.COC_DEVTUNNEL_CLI_TIMEOUT_SEC;
+        process.env.COC_DEVTUNNEL_CLI_TIMEOUT_SEC = '1';
+        try {
+            const started = Date.now();
+            const result = await defaultDevTunnelCliRunner(process.execPath, ['-e', 'setTimeout(() => {}, 20000)']);
+            expect(Date.now() - started).toBeLessThan(10_000);
+            expect(result.exitCode).toBe(-1);
+            expect(result.stderr).toMatch(/timed out after 1s/);
+        } finally {
+            if (prev === undefined) {
+                delete process.env.COC_DEVTUNNEL_CLI_TIMEOUT_SEC;
+            } else {
+                process.env.COC_DEVTUNNEL_CLI_TIMEOUT_SEC = prev;
+            }
+        }
+    });
+});
+
+describe('resolveCliTimeoutMs', () => {
+    it('defaults to 30s and honours a positive integer override', () => {
+        expect(resolveCliTimeoutMs({})).toBe(30_000);
+        expect(resolveCliTimeoutMs({ COC_DEVTUNNEL_CLI_TIMEOUT_SEC: '5' })).toBe(5_000);
+        expect(resolveCliTimeoutMs({ COC_DEVTUNNEL_CLI_TIMEOUT_SEC: '0' })).toBe(30_000);
+        expect(resolveCliTimeoutMs({ COC_DEVTUNNEL_CLI_TIMEOUT_SEC: 'abc' })).toBe(30_000);
     });
 });
