@@ -287,6 +287,8 @@ export interface ThreadItem {
     activityAt?: string;
     /** Set for a thread running in a project sandbox: its link id. */
     linkId?: string;
+    /** For another chat in that sandbox (one the linked chat started): its process id. */
+    processId?: string;
     /** Pull requests the thread opened (sandbox threads). */
     pullRequests?: Array<{ name: string; url: string }>;
     /** The thread's last Resolve / Reopen. */
@@ -296,16 +298,45 @@ export interface ThreadItem {
 }
 
 /** A sandbox link's state as a thread state. */
-export function sandboxThreadState(chat: Pick<RemoteProjectChat, 'state' | 'chatStatus'>): ShellChat['state'] {
+export function sandboxThreadState(chat: Pick<RemoteProjectChat, 'state' | 'chatStatus' | 'pendingAskUserCount'>): ShellChat['state'] {
     if (chat.state === 'preparing') return 'queued';
     if (chat.state === 'failed' || chat.state === 'uncertain') return 'failed';
-    switch (chat.chatStatus) {
+    return sandboxChatState(chat.chatStatus, chat.pendingAskUserCount);
+}
+
+/** A chat's state from a sandbox listing: its status, or Needs you while it waits on a question. */
+export function sandboxChatState(status: string | undefined, pendingAskUserCount?: number): ShellChat['state'] {
+    if ((pendingAskUserCount ?? 0) > 0) return 'needs-you';
+    switch (status) {
         case 'queued': return 'queued';
         case 'failed': return 'failed';
         case 'cancelled': return 'cancelled';
         case 'completed': return 'done';
         default: return 'working';
     }
+}
+
+/** The other chats in a link's sandbox (threads its chat started, and theirs) as thread rows. */
+export function sandboxChildThreads(link: RemoteProjectChat): ThreadItem[] {
+    const others = link.sandboxChats ?? [];
+    const titles = new Map<string, string>([[link.processId ?? '', link.title], ...others.map(c => [c.processId, sandboxChatTitle(c)] as [string, string])]);
+    return others.map(c => {
+        const title = sandboxChatTitle(c);
+        const parent = c.parentProcessId ? titles.get(c.parentProcessId) : undefined;
+        return {
+            id: `sandbox:${link.id}:${c.processId}`,
+            linkId: link.id,
+            processId: c.processId,
+            title,
+            subtitle: parent ? `Started by ${parent}` : `In the sandbox of ${link.title}`,
+            state: sandboxChatState(c.status, c.pendingAskUserCount),
+            activityAt: c.activityAt ?? link.updatedAt,
+        };
+    });
+}
+
+function sandboxChatTitle(chat: { title?: string; promptPreview?: string }): string {
+    return (chat.title || chat.promptPreview || '').trim() || 'Untitled chat';
 }
 
 function subtitleFor(summary: ShellChat['summary'], title: string, parentTitle?: string): string {
@@ -353,9 +384,10 @@ export function panelThreads(chats: readonly ShellChat[], scope: ChatScope, task
                 title: link.title,
                 subtitle: remoteChatNote(link) ?? (link.parentProcessId ? 'Started by the orchestrator' : `Sandbox on ${link.serverLabel ?? link.serverId}`),
                 state: sandboxThreadState(link),
-                activityAt: link.updatedAt,
+                activityAt: link.activityAt ?? link.updatedAt,
                 ...(link.pullRequests?.length ? { pullRequests: link.pullRequests } : {}),
             });
+            items.push(...sandboxChildThreads(link));
         }
     }
     const marks = options.threads?.threadMarks ?? {};
@@ -461,7 +493,7 @@ function ThreadsPane({ scope, chats, taskId }: { scope: ChatScope; chats: ShellC
     const project = scope.kind === 'project' ? scope.project : null;
     const group = scopeHasThreads(scope);
     const { orchestratorId, threadsState, markThread } = useGroupMembers(group ? project : null, chats.length);
-    const sandbox = useRemoteProjectChats(group && project && !project.baseUrl ? project.workspaceId : null);
+    const sandbox = useRemoteProjectChats(group && project ? project.workspaceId : null, project?.baseUrl);
     const [resolutions, markChat] = useChatResolutions();
     const items = panelThreads(chats, scope, taskId, { orchestratorId, sandbox: sandbox.chats, threads: threadsState, resolutions });
     const open = openId ? items.find(i => i.id === openId) ?? null : null;
@@ -480,12 +512,12 @@ function ThreadsPane({ scope, chats, taskId }: { scope: ChatScope; chats: ShellC
         <div className="flex min-h-0 flex-1 flex-col outline-none" data-testid="projects-panel-thread" tabIndex={-1}
             onKeyDown={event => backOnEscape(event, back)}>
             <ThreadPanelHeader title={open.title} state={open.state} pullRequests={open.pullRequests} meta={openMeta} onBack={back} prLabel={prLabel}
-                href={open.linkId ? remoteChatHash(selection, open.linkId) : chatHash(selection, open.id)} />
+                href={open.linkId ? remoteChatHash(selection, open.linkId, open.processId) : chatHash(selection, open.id)} />
             <div className="flex min-h-0 flex-1 flex-col">
                 {/* The panel shows the main chat's tabs, so an embedded thread keeps its own surfaces. */}
                 <UnifiedPanelHostProvider host={null}>
                     {open.linkId && project
-                        ? <RemoteChatPane key={open.linkId} project={project} linkId={open.linkId} embedded onHeaderMetadataChange={setOpenMeta} />
+                        ? <RemoteChatPane key={open.id} project={project} linkId={open.linkId} processId={open.processId} embedded onHeaderMetadataChange={setOpenMeta} />
                         : <ChatDetail key={open.id} taskId={open.id} workspaceId={taskWorkspaceId(chats, open.id, scopeWorkspace(scope))}
                             sourceBaseUrl={baseUrl} sourceSelectionId={selection} standalone hideHeader onHeaderMetadataChange={setOpenMeta} />}
                 </UnifiedPanelHostProvider>
@@ -854,11 +886,13 @@ export interface ProjectViewProps {
     choices: ProjectChoice[];
     /** Open remote chat link (local projects that run chats on a remote server). */
     remoteChatId?: string | null;
+    /** Another chat in that link's sandbox, when one is open instead of the linked chat. */
+    remoteChatProcessId?: string | null;
     /** The project ⋯ menu in the orchestrator header. */
     projectMenu?: ProjectHeaderMenu;
 }
 
-export function ProjectView({ scope, chats, taskId, choices, remoteChatId = null, projectMenu }: ProjectViewProps) {
+export function ProjectView({ scope, chats, taskId, choices, remoteChatId = null, remoteChatProcessId = null, projectMenu }: ProjectViewProps) {
     const [panelOpen, setPanelOpen] = usePanelOpen();
     const selection = scopeSelection(scope);
     const workspaceId = scopeWorkspace(scope);
@@ -897,7 +931,7 @@ export function ProjectView({ scope, chats, taskId, choices, remoteChatId = null
             <div ref={rowRef} className="relative flex h-full min-w-0" data-testid="projects-view" data-scope={scope.kind}>
                 <div className="flex min-w-0 flex-1 flex-col">
                     {remoteChatId && scope.kind === 'project'
-                        ? <RemoteChatPane project={scope.project} linkId={remoteChatId} />
+                        ? <RemoteChatPane key={`${remoteChatId}|${remoteChatProcessId ?? ''}`} project={scope.project} linkId={remoteChatId} processId={remoteChatProcessId} />
                         : taskId
                         ? <>
                             {scope.kind === 'project' && scope.project.kind === 'repo' && <RepoBackBar project={scope.project} />}
