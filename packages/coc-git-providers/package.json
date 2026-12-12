@@ -25,7 +25,7 @@
     "@plusplusoneplusplus/coc-core": "^0.1.0",
     "@plusplusoneplusplus/coc-native": "*",
     "@octokit/rest": "^22.0.1",
-    "azure-devops-node-api": "^17.0.0"
+    "azure-devops-node-api": "^17.0.2"
   },
   "devDependencies": {
     "@plusplusoneplusplus/forge": "*",
