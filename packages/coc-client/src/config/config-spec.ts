@@ -653,6 +653,17 @@ export const CONFIG_SPEC = {
             },
         }),
     },
+    /** Claude and Copilot plugins installed from GitHub marketplaces. Disabled by default. */
+    plugins: {
+        enabled: bool({
+            default: false, runtime: 'live',
+            ui: {
+                group: 'review', order: 61.7, label: 'Plugins', badge: 'experimental',
+                hint: 'Install Claude Code and Copilot plugins from GitHub marketplaces, including private repos, with your connected GitHub accounts. Plugins can run hooks and MCP servers on this machine.',
+                testId: 'toggle-plugins-enabled',
+            },
+        }),
+    },
     /** Desktop browser control. Disabled by default. */
     browserControl: {
         enabled: bool({

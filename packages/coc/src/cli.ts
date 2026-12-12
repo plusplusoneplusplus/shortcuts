@@ -12,6 +12,10 @@ import { resolveRunOptions, resolveListOptions, resolveServeOptions, resolveWipe
 import { resolveConfig } from './config';
 import { setColorEnabled } from './logger';
 import { executeSkillList, executeSkillInstallBundled, executeSkillInstall, executeSkillDelete, executeSkillCheckUpdates } from './commands/skills';
+import {
+    executeMarketplaceAdd, executeMarketplaceList, executeMarketplaceRefresh, executeMarketplaceRemove,
+    executePluginBrowse, executePluginEnable, executePluginInstall, executePluginList, executePluginRemove, executePluginUpdate,
+} from './commands/plugins';
 import { readFileSync } from 'fs';
 import { join } from 'path';
 
@@ -319,6 +323,46 @@ export function createProgram(): Command {
             const exitCode = await executeSkillCheckUpdates();
             process.exit(exitCode);
         });
+
+    // ========================================================================
+    // coc plugin
+    // ========================================================================
+
+    const plugin = program
+        .command('plugin')
+        .alias('plugins')
+        .description('Manage Claude and Copilot plugins in ~/.coc/plugins/ (GitHub marketplaces, private repos via connected accounts)');
+    const exit = (code: number) => process.exit(code);
+
+    const marketplace = plugin.command('marketplace').description('Manage plugin marketplaces');
+    marketplace.command('add <source>').description('Add a marketplace: owner/repo[#ref], a GitHub URL, or a local folder')
+        .action(async (source: string) => exit(await executeMarketplaceAdd(source)));
+    marketplace.command('list').description('List added marketplaces')
+        .action(async () => exit(await executeMarketplaceList()));
+    marketplace.command('refresh [name]').description('Re-read one or every marketplace catalog')
+        .action(async (name?: string) => exit(await executeMarketplaceRefresh(name)));
+    marketplace.command('remove <name>').description('Remove a marketplace')
+        .option('--force', 'Also remove plugins installed from it', false)
+        .action(async (name: string, opts: { force?: boolean }) => exit(await executeMarketplaceRemove(name, { force: opts.force })));
+
+    plugin.command('browse [marketplace]').description('List plugins offered by added marketplaces')
+        .action(async (name?: string) => exit(await executePluginBrowse(name)));
+    plugin.command('install <spec>').description('Install plugin@marketplace, owner/repo[:path][#ref], or a local folder')
+        .action(async (spec: string) => exit(await executePluginInstall(spec)));
+    plugin.command('list').description('List installed plugins')
+        .action(async () => exit(await executePluginList()));
+    plugin.command('update [id]').description('Update one plugin, or check every plugin for updates')
+        .option('--all', 'Install every available update', false)
+        .action(async (id: string | undefined, opts: { all?: boolean }) => exit(await executePluginUpdate(id, { all: opts.all })));
+    plugin.command('remove <id>').alias('uninstall').description('Remove an installed plugin')
+        .option('--delete-data', "Also delete the plugin's data folder", false)
+        .action(async (id: string, opts: { deleteData?: boolean }) => exit(await executePluginRemove(id, { deleteData: opts.deleteData })));
+    for (const [name, enabled] of [['enable', true], ['disable', false]] as const) {
+        plugin.command(`${name} <id>`).description(`${enabled ? 'Turn on' : 'Turn off'} a plugin for every chat, a project, or one chat`)
+            .option('--project <id>', 'Only for this project')
+            .option('--chat <id>', 'Only for this chat')
+            .action(async (id: string, opts: { project?: string; chat?: string }) => exit(await executePluginEnable(id, enabled, opts)));
+    }
 
     return program;
 }

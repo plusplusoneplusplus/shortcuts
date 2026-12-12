@@ -50,6 +50,10 @@ Execution routes (`/execute`, `/api/ralph-launch`, `/api/processes/:id/ralph-sta
 | POST | `/api/accounts/github/token`, `/api/accounts/ado` | Add a GitHub token (checked with `GET /user`) / connect an Azure CLI account (`GET /api/accounts/ado/cli-accounts` lists them) |
 | PUT | `/api/accounts/rules`, `/api/accounts/bindings` | Owner/org rules (`host` or `host/owner` -> login); per-repo/project account per host |
 | POST/DELETE | `/api/accounts/:id/default`, `/api/accounts/:id` | Make host default / remove account and its token. `POST /api/accounts/verify` re-checks GitHub tokens |
+| GET | `/api/plugins`, `/api/plugins/catalog?marketplace=` | Installed plugins, marketplaces, enablement overrides, auto-update setting / catalog entries with `installed` and `supported`. All `/api/plugins` routes 404 while `plugins.enabled` is off |
+| POST/DELETE | `/api/plugins/marketplaces`, `/api/plugins/marketplaces/:name[?force=1]` | Add a marketplace (`{ source }`: `owner/repo#ref`, GitHub URL, local folder) / remove it; `POST .../:name/refresh`, `PUT .../:name/auto-update` |
+| POST/DELETE | `/api/plugins/install`, `/api/plugins/:id[?deleteData=1]` | Install (`{ spec }`: `plugin@marketplace`, `owner/repo[:path][#ref]`, folder) / remove. `POST /api/plugins/:id/update`, `POST /api/plugins/check-updates { apply? }`, `PUT /api/plugins/settings { autoUpdate }` |
+| PUT | `/api/plugins/:id/enabled` | `{ scope: global\|project\|chat, key?, enabled: true\|false\|null }` (null = inherit) |
 
 ## Agent Providers
 
