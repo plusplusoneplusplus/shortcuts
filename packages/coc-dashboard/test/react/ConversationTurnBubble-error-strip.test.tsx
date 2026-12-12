@@ -192,13 +192,4 @@ describe('ConversationTurnBubble — error-strip', () => {
         expect(container.querySelector('[data-testid="error-strip"]')).toBeNull();
     });
 
-    it('renders the error avatar in the assistant tile (red palette)', () => {
-        const { container } = render(
-            <ConversationTurnBubble turn={makeTurn({ isError: true })} />,
-        );
-        const avatar = container.querySelector('.turn-avatar');
-        expect(avatar).toBeTruthy();
-        expect(avatar?.className).toContain('bg-[#ffebe9]');
-        expect(avatar?.getAttribute('title')).toBe('Assistant — error');
-    });
 });

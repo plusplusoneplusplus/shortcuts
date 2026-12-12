@@ -127,19 +127,18 @@ describe('ConversationTurnBubble — script output (run-script)', () => {
         expect(exitLabel.className).toContain('text-[#cf222e]');
     });
 
-    it('uses the dark $_ avatar for script turns', () => {
+    it('keeps an inline header (no floating bar) for script turns', () => {
         const { container } = render(
             <ConversationTurnBubble
                 turn={makeTurn({ content: SUCCESS_BODY })}
                 processType="run-script"
             />
         );
-        const avatar = container.querySelector('.turn-avatar') as HTMLElement;
-        expect(avatar).toBeTruthy();
-        expect(avatar.textContent).toBe('$_');
-        expect(avatar.className).toContain('bg-[#1e1e1e]');
-        expect(avatar.title).toBe('Script Output');
+        expect(container.querySelector('.turn-avatar')).toBeNull();
+        const header = container.querySelector('[data-testid="turn-action-bar"]') as HTMLElement;
+        expect(header.className).not.toContain('absolute');
     });
+
 
     it('falls back to standard markdown rendering when content is not the formatScriptResponse shape', () => {
         const { queryByTestId } = render(

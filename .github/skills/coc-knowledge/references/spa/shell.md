@@ -203,9 +203,8 @@ hidden. It is laid out like the Claude app and is UI only:
   (queued with `context.orchestrator`; the server runs it as a read-only Sentinel
   and records it on the group). It uses the project chat look: a header with the
   project icon, name, ⋯ project menu (`ProjectMenuButton placement="header"`,
-  Rename opens Settings) and Settings; `ChatDetail look="project"` (header
-  hidden, dated wavy `DateDivider`s from `dateDividerFor`, replies without the
-  avatar/name row via `.chat-look-project` CSS); before it exists, a greeting with
+  Rename opens Settings) and Settings; `ChatDetail hideHeader` (messages use the
+  Claude-style rendering every chat has, see `chat-conversation.md`); before it exists, a greeting with
   `ORCHESTRATOR_SUGGESTIONS` chips (`InitialChatComposer` `hero`, a chip fills the
   composer). The right panel's max width comes from the measured
   `projects-view` row (`useWorkspaceDock` `layoutWidth`), so dragging it never

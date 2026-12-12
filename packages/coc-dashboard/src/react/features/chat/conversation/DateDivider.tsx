@@ -1,5 +1,5 @@
 /**
- * Dated dividers for the project chat look (the project orchestrator): a wavy
+ * Dated dividers in every chat: a wavy
  * rule with "Today at 9:07 AM" above the first turn and above each user turn
  * that starts a new day or follows a long pause.
  */
@@ -46,16 +46,27 @@ export function dateDividerFor(
     return !sameDay(prev, date) || date.getTime() - prev.getTime() >= DATE_DIVIDER_GAP_MS ? date : null;
 }
 
-const WAVE = "url(\"data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='6'%3E%3Cpath d='M0 3 Q3 0 6 3 T12 3' fill='none' stroke='%23a0a0a0' stroke-opacity='.55'/%3E%3C/svg%3E\")";
+const wave = (stroke: string) => `url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='6'%3E%3Cpath d='M0 3 Q3 0 6 3 T12 3' fill='none' stroke='${stroke}'/%3E%3C/svg%3E")`;
+const WAVES = {
+    date: wave("%23a0a0a0' stroke-opacity='.55"),
+    new: wave('%23e0805a'),
+};
 
-export function DateDivider({ date }: { date: Date }) {
-    const label = dateDividerLabel(date);
+/** A label between two wavy rules: dated dividers and the "New" unread divider. */
+export function WavyDivider({ label, title, tone = 'date', testId }: { label: string; title?: string; tone?: keyof typeof WAVES; testId: string }) {
+    const rule = <span aria-hidden className="h-1.5 flex-1" style={{ backgroundImage: WAVES[tone], backgroundRepeat: 'repeat-x' }} />;
     return (
-        <div role="separator" aria-label={label} data-testid="date-divider"
-            className="my-4 flex items-center gap-3.5 text-[13px] text-[#737373] dark:text-[#9a9a9a]">
-            <span aria-hidden className="h-1.5 flex-1" style={{ backgroundImage: WAVE, backgroundRepeat: 'repeat-x' }} />
-            <span className="whitespace-nowrap" title={date.toLocaleString()}>{label}</span>
-            <span aria-hidden className="h-1.5 flex-1" style={{ backgroundImage: WAVE, backgroundRepeat: 'repeat-x' }} />
+        <div role="separator" aria-label={label} data-testid={testId}
+            className={tone === 'new'
+                ? 'my-4 flex items-center gap-3.5 text-[13px] text-[#c2410c] dark:text-[#f0916a]'
+                : 'my-4 flex items-center gap-3.5 text-[13px] text-[#737373] dark:text-[#9a9a9a]'}>
+            {rule}
+            <span className="whitespace-nowrap" title={title}>{label}</span>
+            {rule}
         </div>
     );
+}
+
+export function DateDivider({ date }: { date: Date }) {
+    return <WavyDivider label={dateDividerLabel(date)} title={date.toLocaleString()} testId="date-divider" />;
 }

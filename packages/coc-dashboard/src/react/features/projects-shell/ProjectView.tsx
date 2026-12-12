@@ -811,7 +811,7 @@ function OrchestratorPane({ project, menu }: { project: ShellProject; menu?: Pro
     } else if (orchestratorId) {
         body = (
             <ChatDetail key={`orchestrator|${project.selectionId}|${orchestratorId}`} taskId={orchestratorId} workspaceId={project.workspaceId}
-                sourceBaseUrl={project.baseUrl} sourceSelectionId={project.selectionId} hideHeader look="project" />
+                sourceBaseUrl={project.baseUrl} sourceSelectionId={project.selectionId} hideHeader />
         );
     } else {
         body = (
