@@ -6,7 +6,7 @@
  * reachable.
  */
 
-import { useState } from 'react';
+import { useState, type ReactNode } from 'react';
 import { cn } from '../../ui';
 import { ThreadStateDot } from './ThreadStateDot';
 import {
@@ -44,8 +44,8 @@ export interface ProjectSidebarProps {
     pinned: string[];
     onTogglePin: (key: string) => void;
     onNewProject: () => void;
-    onOpenSettings: () => void;
-    onClassicLook: () => void;
+    /** Footer below the scrolling list (the Projects shell passes its AccountMenu). */
+    footer?: ReactNode;
     /** Overrides the column width (the phone drawer passes its own). */
     className?: string;
 }
@@ -99,7 +99,7 @@ function readReposOpen(): boolean {
 
 export function ProjectSidebar({
     projectSections, repos, recents, route, activeSelectionId, inboxCount, pinned, onTogglePin,
-    onNewProject, onOpenSettings, onClassicLook, className,
+    onNewProject, footer, className,
 }: ProjectSidebarProps) {
     const [reposOpen, setReposOpen] = useState(readReposOpen);
     const [recentsOpen, setRecentsOpen] = useState(true);
@@ -246,12 +246,7 @@ export function ProjectSidebar({
                     </>
                 )}
             </div>
-            <div className="flex items-center justify-between gap-2 border-t border-[#e0e0e0] px-3 py-2 dark:border-[#2b2b2b]">
-                <button type="button" onClick={onOpenSettings} data-testid="projects-settings"
-                    className="text-[12px] text-[#616161] hover:text-[#1e1e1e] dark:text-[#a0a0a0] dark:hover:text-white">Settings</button>
-                <button type="button" onClick={onClassicLook} data-testid="projects-classic-look"
-                    className="text-[12px] text-[#0078d4] hover:underline dark:text-[#3794ff]">Back to classic look</button>
-            </div>
+            {footer}
         </nav>
     );
 }
