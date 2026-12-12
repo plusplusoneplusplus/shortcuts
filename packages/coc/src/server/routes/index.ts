@@ -1662,6 +1662,9 @@ export function registerAllRoutes(routes: Route[], opts: RegisterRoutesOptions):
             isEnabled: () => sandboxesConfig()?.hostEnabled === true,
             maxSandboxes: () => sandboxesConfig()?.maxSandboxes ?? DEFAULT_CONFIG.sandboxes.maxSandboxes,
             location: () => sandboxesConfig()?.location,
+            maxPerRepo: () => sandboxesConfig()?.maxPerRepo ?? DEFAULT_CONFIG.sandboxes.maxPerRepo,
+            repoLimits: () => sandboxesConfig()?.repoLimits,
+            minFreeBytes: () => (sandboxesConfig()?.minFreeGb ?? DEFAULT_CONFIG.sandboxes.minFreeGb) * 1024 ** 3,
         });
         registerSandboxRoutes(routes, sandboxService);
         const idleDays = () => sandboxesConfig()?.idleDays ?? DEFAULT_CONFIG.sandboxes.idleDays;

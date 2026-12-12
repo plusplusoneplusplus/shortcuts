@@ -103,6 +103,9 @@ describe('TabFeatureSettingsCard', () => {
             'sandboxes.hostEnabled': true,
             'sandboxes.maxSandboxes': 4,
             'sandboxes.idleDays': 7,
+            'sandboxes.maxPerRepo': 5,
+            'sandboxes.repoLimits': '',
+            'sandboxes.minFreeGb': 5,
         });
     });
 

@@ -152,8 +152,8 @@ A server hosts sandboxes for other CoC servers' projects when `sandboxes.hostEna
 
 | Method | Path | Description |
 |---|---|---|
-| GET | `/api/sandboxes/capabilities` | `{enabled, maxSandboxes, activeSandboxes}`; answers even when off |
-| POST | `/api/sandboxes` | `{repos:[{url, baseRef?, readOnly?}], title?, origin?:{server, project?}}` → `202 {sandbox}` with status `preparing`; clone/fetch/worktrees run in the background to `ready` or `failed` (`error`). `400` bad URL/ref, `403` off, `429` at `maxSandboxes` |
+| GET | `/api/sandboxes/capabilities` | `{enabled, maxSandboxes, activeSandboxes, maxPerRepo, location, freeBytes?, minFreeBytes}`; `freeBytes` is measured live on the disk holding `location` (absent when unreadable); answers even when off |
+| POST | `/api/sandboxes` | `{repos:[{url, baseRef?, readOnly?}], title?, origin?:{server, project?}}` → `202 {sandbox}` with status `preparing`; clone/fetch/worktrees run in the background to `ready` or `failed` (`error`). `400` bad URL/ref, `403` off, `429` at `maxSandboxes` or at the repo's limit (`sandboxes.maxPerRepo`, default 5, overridden per repo by `sandboxes.repoLimits` lines `host/owner/repo = N`). While preparing, the checkout size is summed from `git ls-tree -l`; the sandbox fails with "Not enough disk space" when free space minus space held by other sandboxes being prepared minus that size would drop below `sandboxes.minFreeGb` (default 5). Ready sandboxes record `sizeBytes` |
 | GET | `/api/sandboxes?origin=<server>[:<project>]` | Sandboxes not removed, newest first, each with its `chats` |
 | GET | `/api/sandboxes/:id` | One sandbox with `chats` (`processId`, `title`, `status`) |
 | POST | `/api/sandboxes/:id/pr` | `{title?, body?, draft?}` → `{sandbox, results[]}`: per writable repo, push the sandbox branch and open a PR against its `baseRef` or default branch via `createPullRequest` with this server's `gh`/`az` login (`created`/`existing` with `url`, stored as `repos[].pullRequest`), or report `no-changes`, `uncommitted`, `failed` (`error`). `409` unless `ready` |

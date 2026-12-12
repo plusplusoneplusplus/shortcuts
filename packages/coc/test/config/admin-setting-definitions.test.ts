@@ -1136,6 +1136,9 @@ describe('feature toggle settings-tab placement', () => {
         'sandboxes.hostEnabled': 'sandboxes',
         'sandboxes.maxSandboxes': 'sandboxes',
         'sandboxes.idleDays': 'sandboxes',
+        'sandboxes.maxPerRepo': 'sandboxes',
+        'sandboxes.repoLimits': 'sandboxes',
+        'sandboxes.minFreeGb': 'sandboxes',
         // Voice — its own Admin page
         'voice.enabled': 'voice',
         'voice.engine': 'voice',
