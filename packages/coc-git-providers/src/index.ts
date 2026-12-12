@@ -58,6 +58,12 @@ export type {
 export * from './github';
 
 // ============================================================================
+// Connected accounts (multi-account GitHub / Azure DevOps)
+// ============================================================================
+
+export * from './accounts';
+
+// ============================================================================
 // Provider factory (remote URL -> service)
 // ============================================================================
 
@@ -66,4 +72,5 @@ export {
     resetProviderServicesForTests,
     type AdoNoCredentialsSentinel,
     type GitProvidersCredentials,
+    type PullRequestsServiceOptions,
 } from './provider-factory';

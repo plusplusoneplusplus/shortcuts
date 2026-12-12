@@ -92,6 +92,7 @@ Product names: **Overtures** (wire `trigger`). Coda and Refrains are deleted; th
 - Annotation chips, pin identity, and PNG bounds are owner-scoped. Page metadata stays out of command parsing. Over-limit sends retain the composer. Uncertain sends are not replayed. See [browser-demos.md](../../.github/skills/coc-knowledge/references/browser-demos.md) and [coc-desktop](../coc-desktop/AGENTS.md).
 - Kusto auth is native Microsoft, Azure CLI, demand renewal. Empty `kusto.azureCli` selects active-account mode. Partial identity settings fail. Do not fall back or replay a query after `AuthError`.
 - ADO uses the shared Forge native provider. Resolve identity from the current token and organization, not from Microsoft account ids. No bearer-token disk cache.
+- Connected accounts (`src/server/accounts/`): several GitHub and Azure DevOps accounts per host. `accounts.json` holds metadata, defaults, owner/org rules and repo/project bindings; GitHub tokens live in `accounts-secrets.json` (mode 0600) and never leave the server; ADO tokens stay in the Azure CLI cache. GitHub sign-in is CoC's own OAuth device flow over REST (never the gh CLI; client id `COC_GITHUB_CLIENT_ID`). Provider callers get credentials from `AccountsService.credentialsFor({ remoteUrl, repoId, projectId })`: empty when nothing is configured for the host (keep the old providers.json / active-az behavior), `AccountNotSignedInError` when the chosen login is not here (report it, never substitute another account).
 
 ## Filesystem and search
 

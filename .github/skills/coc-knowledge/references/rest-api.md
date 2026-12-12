@@ -45,6 +45,11 @@ Execution routes (`/execute`, `/api/ralph-launch`, `/api/processes/:id/ralph-sta
 | GET | `/api/stats` | Token usage + cost stats |
 | GET | `/api/agent-providers` | Copilot/Codex/Claude enabled + SDK availability. Codex auth is owned by the Codex SDK/CLI |
 | GET | `/api/agent-providers/quota` | Cached provider quota snapshots where supported; `?force=1` refreshes live and updates the cache |
+| GET | `/api/accounts` | Connected GitHub/Azure DevOps accounts (no tokens), owner/org rules, repo/project bindings, `githubSignIn` |
+| POST | `/api/accounts/github/sign-in`, `/api/accounts/ado/sign-in` | Start a device-code sign-in (GitHub OAuth device flow / `az login --use-device-code`); poll `GET /api/accounts/sign-in/:id`, cancel with DELETE |
+| POST | `/api/accounts/github/token`, `/api/accounts/ado` | Add a GitHub token (checked with `GET /user`) / connect an Azure CLI account (`GET /api/accounts/ado/cli-accounts` lists them) |
+| PUT | `/api/accounts/rules`, `/api/accounts/bindings` | Owner/org rules (`host` or `host/owner` -> login); per-repo/project account per host |
+| POST/DELETE | `/api/accounts/:id/default`, `/api/accounts/:id` | Make host default / remove account and its token. `POST /api/accounts/verify` re-checks GitHub tokens |
 
 ## Agent Providers
 

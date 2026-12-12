@@ -69,6 +69,7 @@ import {
     type PullRequestStorageScope,
     type PullRequestStorageScopeInput,
 } from './pr-origin-scope';
+import { AccountNotSignedInError, pullRequestsServiceOptions } from '../accounts/accounts-service';
 import type { RepoInfo } from './types';
 import { loadPullRequestPatch } from './pr-patch';
 import { withPatchRequest } from '../routes/api-shared';
@@ -385,7 +386,16 @@ async function createPullRequestsServiceForRepo(
     cfg?: ProvidersFileConfig,
 ): Promise<IPullRequestsService> {
     cfg ??= await readProvidersConfig(dataDir);
-    const prSvc = await ProviderFactory.createPullRequestsService(repo.remoteUrl ?? '', cfg, { dataDir });
+    let options;
+    try {
+        options = await pullRequestsServiceOptions(dataDir, { remoteUrl: repo.remoteUrl ?? '', repoId: repo.id });
+    } catch (error) {
+        if (error instanceof AccountNotSignedInError) {
+            throw new PullRequestRouteError(401, error.message, { error: 'account-not-signed-in', host: error.host, login: error.login, message: error.message });
+        }
+        throw error;
+    }
+    const prSvc = await ProviderFactory.createPullRequestsService(repo.remoteUrl ?? '', cfg, options);
     if (!prSvc || isNoAdoCredentials(prSvc)) {
         if (isNoAdoCredentials(prSvc)) {
             throw new PullRequestRouteError(401, 'no-ado-credentials', { error: 'no-ado-credentials' });
@@ -1866,7 +1876,8 @@ export function registerPrRoutes(
                 const { workspaceId, repoId, repo, storageScope } = scopeResult.value;
 
                 const cfg = await readProvidersConfig(dataDir);
-                const prSvc = await ProviderFactory.createPullRequestsService(repo.remoteUrl ?? '', cfg, { dataDir });
+                const prSvc = await ProviderFactory.createPullRequestsService(repo.remoteUrl ?? '', cfg,
+                    await pullRequestsServiceOptions(dataDir, { remoteUrl: repo.remoteUrl ?? '', repoId: repo.id }));
                 if (!prSvc || isNoAdoCredentials(prSvc)) {
                     if (isNoAdoCredentials(prSvc)) {
                         return sendJson(res, { error: 'no-ado-credentials' }, 401);
@@ -1928,7 +1939,8 @@ export function registerPrRoutes(
                 }
 
                 const cfg = await readProvidersConfig(dataDir);
-                const prSvc = await ProviderFactory.createPullRequestsService(repo.remoteUrl ?? '', cfg, { dataDir });
+                const prSvc = await ProviderFactory.createPullRequestsService(repo.remoteUrl ?? '', cfg,
+                    await pullRequestsServiceOptions(dataDir, { remoteUrl: repo.remoteUrl ?? '', repoId: repo.id }));
                 if (!prSvc || isNoAdoCredentials(prSvc)) {
                     if (isNoAdoCredentials(prSvc)) {
                         return sendJson(res, { error: 'no-ado-credentials' }, 401);

@@ -23,9 +23,21 @@ const EXPIRY_MARGIN_MS = 300_000;
  */
 const ACCOUNT_RECHECK_MS = 60_000;
 
+/** An explicit Azure CLI account (from the connected-accounts registry). */
+export interface AdoCliAccount {
+    upn: string;
+    tenant: string;
+    subscription: string;
+}
+
 export interface ResolveAdoAccessTokenOptions {
     /** Host data directory identifying the shared authentication lifetime. */
     dataDir?: string;
+    /**
+     * Ask the Azure CLI for this account's token. Omitted: the account
+     * `az account set` points at (the behavior before connected accounts).
+     */
+    account?: AdoCliAccount;
 }
 
 export interface ResolvedAdoAccessToken {
@@ -53,19 +65,31 @@ function resolveScope(dataDir?: string): string {
     return path.resolve(dataDir ?? process.env.COC_DATA_DIR ?? path.join(os.homedir(), '.coc'));
 }
 
-function hostFor(scope: string): HostAuth {
+/** One authentication lifetime per data dir and account (`<dir>` alone = active account). */
+function scopeKey(dataDir: string | undefined, account: AdoCliAccount | undefined): string {
+    const dir = resolveScope(dataDir);
+    return account
+        ? `${dir}\0${account.upn.toLowerCase()}\0${account.tenant.toLowerCase()}\0${account.subscription.toLowerCase()}`
+        : dir;
+}
+
+function hostFor(scope: string, account: AdoCliAccount | undefined): HostAuth {
     let host = hosts.get(scope);
     if (!host) {
+        const namespace = `coc-ado-${randomUUID()}`;
         host = {
             provider: new MicrosoftTokenProvider({
                 source: 'azure-cli',
                 refresh: 'auto',
                 expiryMarginSeconds: EXPIRY_MARGIN_MS / 1000,
-                azureCli: {
-                    selection: 'active-account',
-                    namespace: `coc-ado-${randomUUID()}`,
-                    resource: ADO_RESOURCE_ID,
-                },
+                azureCli: account
+                    ? {
+                        namespace,
+                        account: { id: account.upn, tenant: account.tenant },
+                        subscription: account.subscription,
+                        resource: ADO_RESOURCE_ID,
+                    }
+                    : { selection: 'active-account', namespace, resource: ADO_RESOURCE_ID },
             }),
             confirmedAt: 0,
         };
@@ -114,8 +138,8 @@ function askNative(scope: string, host: HostAuth): Promise<ResolvedAdoAccessToke
 export async function resolveAdoAccessToken(
     options?: ResolveAdoAccessTokenOptions,
 ): Promise<ResolvedAdoAccessToken> {
-    const scope = resolveScope(options?.dataDir);
-    const host = hostFor(scope);
+    const scope = scopeKey(options?.dataDir, options?.account);
+    const host = hostFor(scope, options?.account);
     const cached = host.cached;
     const at = now();
     if (cached && at < cached.expiresAt - EXPIRY_MARGIN_MS) {
@@ -141,8 +165,8 @@ export async function resolveAdoAccessTokenValue(
  * a failure is left for the next real caller to report.
  */
 export function warmAdoAccessToken(options?: ResolveAdoAccessTokenOptions): void {
-    const scope = resolveScope(options?.dataDir);
-    const host = hostFor(scope);
+    const scope = scopeKey(options?.dataDir, options?.account);
+    const host = hostFor(scope, options?.account);
     if (host.cached || host.inflight) return;
     askNative(scope, host).catch(() => { /* reported to the next caller */ });
 }
@@ -151,8 +175,8 @@ export function warmAdoAccessToken(options?: ResolveAdoAccessTokenOptions): void
  * Forget the reused token for a host (e.g. after Azure DevOps answered 401), so
  * the next call goes to native auth.
  */
-export function invalidateAdoAccessToken(dataDir?: string): void {
-    const host = hosts.get(resolveScope(dataDir));
+export function invalidateAdoAccessToken(dataDir?: string, account?: AdoCliAccount): void {
+    const host = hosts.get(scopeKey(dataDir, account));
     if (host) {
         host.cached = undefined;
         host.confirmedAt = 0;
@@ -161,15 +185,19 @@ export function invalidateAdoAccessToken(dataDir?: string): void {
 
 /** End the host authentication lifetime; a subsequent call selects an account afresh. */
 export function disposeAdoTokenResolver(dataDir?: string): void {
-    const scope = resolveScope(dataDir);
-    const host = hosts.get(scope);
-    hosts.delete(scope);
-    host?.provider.dispose();
+    const dir = resolveScope(dataDir);
+    for (const [scope, host] of [...hosts]) {
+        if (scope === dir || scope.startsWith(`${dir}\0`)) {
+            hosts.delete(scope);
+            host.provider.dispose();
+        }
+    }
 }
 
 export function resetAdoTokenResolverForTests(clock?: () => number): void {
-    for (const scope of [...hosts.keys()]) {
-        disposeAdoTokenResolver(scope);
+    for (const [scope, host] of [...hosts]) {
+        hosts.delete(scope);
+        host.provider.dispose();
     }
     now = clock ?? Date.now;
 }

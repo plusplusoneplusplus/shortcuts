@@ -70,6 +70,27 @@ describe('native ADO token resolver', () => {
         });
     });
 
+    it('asks for an explicit connected account and keeps it apart from the active account', async () => {
+        const account = { upn: 'alice@contoso.test', tenant: 'tenant-a', subscription: 'sub-a' };
+        await resolveAdoAccessTokenValue({ account });
+        await resolveAdoAccessTokenValue({ account: { ...account, upn: 'ALICE@contoso.test' } });
+        await resolveAdoAccessTokenValue();
+        expect(MicrosoftTokenProvider).toHaveBeenCalledTimes(2);
+        expect(vi.mocked(MicrosoftTokenProvider).mock.calls[0][0]).toEqual({
+            source: 'azure-cli',
+            refresh: 'auto',
+            expiryMarginSeconds: 300,
+            azureCli: {
+                namespace: expect.stringMatching(/^coc-ado-/),
+                account: { id: 'alice@contoso.test', tenant: 'tenant-a' },
+                subscription: 'sub-a',
+                resource: ADO_RESOURCE_ID,
+            },
+        });
+        disposeAdoTokenResolver();
+        expect(provider.dispose).toHaveBeenCalledTimes(2);
+    });
+
     it('shares a provider across concurrent workspace callers', async () => {
         const results = await Promise.all([
             resolveAdoAccessTokenValue(),

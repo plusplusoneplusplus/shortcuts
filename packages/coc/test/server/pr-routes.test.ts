@@ -2587,7 +2587,8 @@ describe('threads cache (GET /api/origins/:originId/pull-requests/:prId/threads)
             vi.advanceTimersByTime(11 * 60 * 1000); // 11 minutes
 
             await fetch(originPullRequestsUrl(`/42/threads`, REPO_ID));
-            expect(mockSvc.getThreads).toHaveBeenCalledTimes(2);
+            // A stale entry is served while the refresh runs in the background.
+            await vi.waitFor(() => expect(mockSvc.getThreads).toHaveBeenCalledTimes(2));
         } finally {
             vi.useRealTimers();
         }
@@ -2635,7 +2636,8 @@ describe('commits cache (GET /api/origins/:originId/pull-requests/:prId/commits)
             vi.advanceTimersByTime(31 * 60 * 1000); // 31 minutes
 
             await fetch(originPullRequestsUrl(`/42/commits`, REPO_ID));
-            expect(mockSvc.getCommits).toHaveBeenCalledTimes(2);
+            // A stale entry is served while the refresh runs in the background.
+            await vi.waitFor(() => expect(mockSvc.getCommits).toHaveBeenCalledTimes(2));
         } finally {
             vi.useRealTimers();
         }
@@ -2681,7 +2683,8 @@ describe('reviewers cache (GET /api/origins/:originId/pull-requests/:prId/review
             vi.advanceTimersByTime(31 * 60 * 1000); // 31 minutes
 
             await fetch(originPullRequestsUrl(`/42/reviewers`, REPO_ID));
-            expect(mockSvc.getReviewers).toHaveBeenCalledTimes(2);
+            // A stale entry is served while the refresh runs in the background.
+            await vi.waitFor(() => expect(mockSvc.getReviewers).toHaveBeenCalledTimes(2));
         } finally {
             vi.useRealTimers();
         }
@@ -2741,7 +2744,8 @@ describe('checks cache (GET /api/origins/:originId/pull-requests/:prId/checks)',
             vi.advanceTimersByTime(11 * 60 * 1000); // 11 minutes
 
             await fetch(originPullRequestsUrl(`/42/checks`, REPO_ID));
-            expect(mockSvc.getChecks).toHaveBeenCalledTimes(2);
+            // A stale entry is served while the refresh runs in the background.
+            await vi.waitFor(() => expect(mockSvc.getChecks).toHaveBeenCalledTimes(2));
         } finally {
             vi.useRealTimers();
         }
