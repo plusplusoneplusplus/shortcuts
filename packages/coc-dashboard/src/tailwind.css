@@ -3149,280 +3149,50 @@
     background-color: rgba(76, 175, 80, 0.2);
 }
 
-/* ── Conversation Mini Map ──────────────────────────────────────────── */
+/* ── Conversation history rail (ConversationMiniMap) ──────────────── */
 
-:root {
-    --minimap-user: #3b82f6;
-    --minimap-assistant: #22c55e;
-    --minimap-whisper: #f59e0b;
-    --minimap-agent: #6f42c1;
-    --minimap-error: #ef4444;
-    --minimap-script: #1f2328;
-    --minimap-pinned: #d4a72c;
-    --minimap-historical: #6b7280;
-    --minimap-streaming: transparent; /* gradient applied via animation */
-}
-
-.dark {
-    --minimap-user: #60a5fa;
-    --minimap-assistant: #4ade80;
-    --minimap-whisper: #fbbf24;
-    --minimap-agent: #a78bfa;
-    --minimap-error: #f87171;
-    --minimap-script: #cccccc;
-    --minimap-pinned: #facc15;
-    --minimap-historical: #9ca3af;
-}
-
-/* Expanded panel */
-.minimap-panel {
-    position: sticky;
-    top: 0;
-    flex-shrink: 0;
-    height: fit-content;
-    max-height: 100%;
-    display: flex;
-    flex-direction: column;
-    border-inline-start: 1px solid #e0e0e0;
-    background: rgba(255, 255, 255, 0.72);
-    transition: width 0.2s ease;
-    overflow: hidden;
+.minimap-rail {
+    position: absolute;
+    width: 6px;
     z-index: 3;
-}
-
-.dark .minimap-panel {
-    border-inline-start-color: #3c3c3c;
-    background: rgba(30, 30, 30, 0.72);
-}
-
-/* Collapse button */
-.minimap-collapse-btn {
-    display: flex;
-    align-items: center;
-    justify-content: center;
-    width: 100%;
-    height: 24px;
-    border: none;
-    border-bottom: 1px solid #ececec;
-    background: transparent;
-    color: #848484;
-    cursor: pointer;
-    font-size: 14px;
-    transition: background 0.15s, color 0.15s;
-}
-
-.minimap-collapse-btn:hover {
-    background: rgba(0, 0, 0, 0.06);
-    color: #1f2328;
-}
-
-.dark .minimap-collapse-btn {
-    border-bottom-color: #2d2d2d;
-}
-
-.dark .minimap-collapse-btn:hover {
-    background: rgba(255, 255, 255, 0.06);
-    color: #ffffff;
-}
-
-/* Strip area */
-.minimap-strip-area {
-    position: relative;
-    flex: 1;
-    display: flex;
-    flex-direction: column;
-    gap: 2px;
-    padding: 8px 5px;
-    overflow: hidden;
-    min-height: 0;
-}
-
-/* Individual strip */
-.minimap-strip {
-    position: relative;
-    display: block;
-    width: 100%;
-    min-height: 4px;
-    border: 0;
-    padding: 0;
-    border-radius: 2px;
-    cursor: pointer;
-    background: var(--minimap-strip-color, var(--minimap-assistant));
-    opacity: 0.82;
-    transition: opacity 80ms ease, transform 80ms ease;
-}
-
-.minimap-strip:hover,
-.minimap-strip.active {
-    opacity: 1;
-    transform: scaleX(1.12);
-}
-
-/* Per-kind colors (matches design data-kind classes; inline backgroundColor on the
-   element wins when set, but these are the canonical mapping). */
-.minimap-strip.minimap-strip-user        { --minimap-strip-color: var(--minimap-user); }
-.minimap-strip.minimap-strip-assistant   { --minimap-strip-color: var(--minimap-assistant); }
-.minimap-strip.minimap-strip-whisper     { --minimap-strip-color: var(--minimap-whisper); }
-.minimap-strip.minimap-strip-agent       { --minimap-strip-color: var(--minimap-agent); }
-.minimap-strip.minimap-strip-error       { --minimap-strip-color: var(--minimap-error); }
-.minimap-strip.minimap-strip-script      { --minimap-strip-color: var(--minimap-script); }
-.minimap-strip.minimap-strip-pinned      { --minimap-strip-color: var(--minimap-pinned); }
-.minimap-strip.minimap-strip-historical  { --minimap-strip-color: var(--minimap-historical); }
-
-/* Streaming strip animation */
-.minimap-strip-streaming {
-    background: linear-gradient(135deg, #0969da, #22c55e, #0969da) !important;
-    background-size: 200% 200% !important;
-    animation: minimap-pulse 2s ease-in-out infinite;
-}
-
-@keyframes minimap-pulse {
-    0%, 100% { background-position: 0% 50%; }
-    50% { background-position: 100% 50%; }
-}
-
-/* Viewport indicator overlay */
-.minimap-viewport-indicator {
-    position: absolute;
-    inset-inline: 3px;
-    border: 1px solid rgba(9, 105, 218, 0.42);
-    background: rgba(221, 244, 255, 0.28);
-    border-radius: 4px;
-    cursor: ns-resize;
-    z-index: 2;
     pointer-events: auto;
-    transition: top 80ms linear, height 80ms linear;
 }
 
-.dark .minimap-viewport-indicator {
-    background: rgba(55, 148, 255, 0.18);
-    border-color: rgba(55, 148, 255, 0.5);
-}
-
-/* Landmark markers */
-.minimap-landmark {
+.minimap-rail-track {
     position: absolute;
-    inset-inline-start: -8px;
-    top: 50%;
-    transform: translateY(-50%);
-    width: 12px;
-    text-align: center;
-    font-size: 8px;
-    line-height: 1;
-    color: #848484;
-    pointer-events: none;
-    user-select: none;
+    inset-block: 0;
+    inset-inline-end: 2px;
+    width: 2px;
+    border-radius: 1px;
+    background: rgba(31, 35, 40, 0.08);
 }
 
-/* Collapsed strip */
-.minimap-collapsed {
-    position: sticky;
-    top: 0;
-    flex-shrink: 0;
-    width: 12px;
-    height: fit-content;
-    max-height: 100%;
-    border-inline-start: 1px solid #e0e0e0;
-    background: rgba(255, 255, 255, 0.52);
-    cursor: pointer;
-    transition: width 0.2s ease, background 0.15s;
-}
-
-.minimap-collapsed:hover {
-    background: rgba(255, 255, 255, 0.85);
-}
-
-.dark .minimap-collapsed {
-    border-inline-start-color: #3c3c3c;
-    background: rgba(30, 30, 30, 0.52);
-}
-
-.dark .minimap-collapsed:hover {
-    background: rgba(30, 30, 30, 0.85);
-}
-
-.minimap-collapsed-indicator {
+.minimap-rail-tick {
     position: absolute;
-    inset-inline: 2px;
-    background: rgba(9, 105, 218, 0.38);
+    inset-inline-end: 1px;
+    width: 4px;
+    height: 2px;
+    margin-top: -1px;
+    border-radius: 1px;
+    background: rgba(31, 35, 40, 0.32);
+}
+
+.minimap-rail-thumb {
+    position: absolute;
+    inset-inline-end: 1px;
+    width: 4px;
     border-radius: 2px;
-    transition: top 80ms linear, height 80ms linear;
+    background: #3b82f6;
+    opacity: 0.75;
+    transition: top 80ms linear, height 80ms linear, width 120ms ease, opacity 120ms ease;
 }
 
-.dark .minimap-collapsed-indicator {
-    background: rgba(55, 148, 255, 0.4);
-}
+.minimap-rail:hover .minimap-rail-thumb { width: 6px; inset-inline-end: 0; opacity: 0.9; }
+.minimap-rail:hover .minimap-rail-tick { width: 6px; inset-inline-end: 0; }
 
-/* Jump to latest badge */
-.minimap-jump-latest {
-    display: block;
-    width: 100%;
-    padding: 5px 3px;
-    border: none;
-    border-top: 1px solid #ececec;
-    background: #fafafa;
-    color: #0969da;
-    font-family: ui-monospace, SFMono-Regular, "SF Mono", Menlo, Consolas, monospace;
-    font-size: 9.5px;
-    line-height: 1.15;
-    cursor: pointer;
-    text-align: center;
-    white-space: normal;
-    transition: background 0.15s;
-}
-
-.minimap-jump-latest:hover {
-    background: #ddf4ff;
-}
-
-.dark .minimap-jump-latest {
-    border-top-color: #3c3c3c;
-    background: #252526;
-    color: #3794ff;
-}
-
-.dark .minimap-jump-latest:hover {
-    background: #2d2d2d;
-}
-
-/* Tooltip */
-.minimap-tooltip {
-    position: fixed;
-    z-index: 10001;
-    background: #ffffff;
-    border: 1px solid #e0e0e0;
-    border-radius: 6px;
-    box-shadow: 0 8px 24px rgba(31, 35, 40, 0.14);
-    padding: 7px 9px;
-    width: min(220px, calc(100vw - 18px));
-    pointer-events: none;
-}
-
-.dark .minimap-tooltip {
-    background: #2d2d2d;
-    border-color: #3c3c3c;
-    box-shadow: 0 8px 24px rgba(0, 0, 0, 0.4);
-}
-
-.minimap-tooltip-header {
-    font-size: 11px;
-    font-weight: 600;
-    color: #1f2328;
-    margin-bottom: 2px;
-}
-
-.dark .minimap-tooltip-header {
-    color: #cccccc;
-}
-
-.minimap-tooltip-preview {
-    font-size: 10.5px;
-    color: #6b7280;
-    line-height: 1.35;
-    white-space: nowrap;
-    overflow: hidden;
-    text-overflow: ellipsis;
-}
+.dark .minimap-rail-track { background: rgba(255, 255, 255, 0.1); }
+.dark .minimap-rail-tick { background: rgba(255, 255, 255, 0.38); }
+.dark .minimap-rail-thumb { background: #60a5fa; }
 
 /* Highlight pulse on target turn after minimap navigation */
 @keyframes minimap-highlight-flash {
@@ -3433,13 +3203,6 @@
 
 .minimap-highlight-pulse {
     animation: minimap-highlight-flash 1.1s ease-out;
-}
-
-@media (max-width: 900px) {
-    .minimap-panel,
-    .minimap-collapsed {
-        display: none !important;
-    }
 }
 
 /* ── Diff Mini Map ──────────────────────────────────────────────────── */
