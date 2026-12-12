@@ -3988,3 +3988,31 @@ button.chat-pad-note { cursor: pointer; }
     font-size: 14px;
 }
 .chat-pad-sheet .chat-pad-delete { visibility: visible; }
+
+/* Link chips: chat and pull request links in rendered markdown (shared/link-chips). */
+.markdown-body a.coc-link-chip .coc-link-chip-icon {
+    display: inline-flex;
+    vertical-align: -0.15em;
+    margin-right: 0.25em;
+}
+
+.markdown-body a.coc-link-chip-pr,
+.chat-message-content .markdown-body a.coc-link-chip-pr {
+    color: inherit;
+    text-decoration: underline;
+    text-decoration-color: rgba(128, 128, 128, 0.45);
+    text-underline-offset: 0.2em;
+}
+
+.markdown-body a.coc-link-chip-chat {
+    text-decoration: underline;
+    text-decoration-color: rgba(37, 99, 201, 0.35);
+    text-underline-offset: 0.2em;
+}
+
+.markdown-body a.coc-link-chip-resolved,
+.chat-message-content .markdown-body a.coc-link-chip-resolved {
+    color: #8a8a8a;
+    text-decoration-line: line-through;
+    text-decoration-color: currentColor;
+}

@@ -719,6 +719,16 @@ below a 520px table width via `@container`, and tighten further below 240px. Wra
 with a 4rem column floor. Static tables already wrap via `.markdown-body` and get no toggle;
 file viewers leave the prop off. Kusto uses the same `InteractiveTable` control directly.
 
+`MarkdownView` upgrades chat and pull-request links with `useLinkChips`
+(`shared/link-chips/`). A chat link (`#repos/{sel}/chats/{id}`, `#/process/{id}`) gets a
+stage icon from `projectsModel.threadStage` and is struck through when resolved; a GitHub or
+Azure DevOps PR link gets an open/draft/merged/closed icon (closed is struck through), and a
+bare PR URL is shortened to `repo #n`. Hovering shows a card: the chat's stage, open PR count
+(its PR chat bindings) and last activity, or the PR's title, repo, author, age, diff size and
+state. PRs load through `getForOrigin` via a registered workspace whose remote is the PR's
+repo (local first); with none the link stays plain. Results are cached page-wide for 60s with
+in-flight sharing (`linkChipData.ts`).
+
 ### Threads
 
 Once answered the popover is a multi-turn thread: `QuickAskTurnLayer` passes
