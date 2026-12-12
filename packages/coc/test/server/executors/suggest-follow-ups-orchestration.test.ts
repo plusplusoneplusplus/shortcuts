@@ -129,7 +129,7 @@ describe('suggest_follow_ups tool injection', () => {
         expect(suggestTool.name).toBe('suggest_follow_ups');
     });
 
-    it('passes only the default-on run_tool_script when follow-ups and ask_user are disabled', async () => {
+    it('passes only the default-on react and run_tool_script when follow-ups and ask_user are disabled', async () => {
         const executor = new ChatExecutor(store, makeOptions(store, {
             followUpSuggestions: { enabled: false, count: 3 },
             askUser: { enabled: false },
@@ -139,7 +139,7 @@ describe('suggest_follow_ups tool injection', () => {
         await executor.execute(task, 'Hello');
 
         const call = sdkMocks.mockSendMessage.mock.calls[0][0];
-        expect(call.tools.map((t: any) => t.name)).toEqual(['run_tool_script']);
+        expect(call.tools.map((t: any) => t.name)).toEqual(['react', 'run_tool_script']);
     });
 
     it('injects tool for legacy plan payloads through ChatExecutor', async () => {
