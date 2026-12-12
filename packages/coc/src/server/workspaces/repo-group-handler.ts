@@ -38,6 +38,7 @@ import {
     readRepoGroup,
     resolveRepoGroupMembers,
     updateRepoGroup,
+    updateRepoGroupThreads,
     RepoGroupValidationError,
 } from './repo-group-workspace';
 import { getRepoGroupAccess, withRepoGroupMutation } from './repo-group-exclusive-writer';
@@ -472,6 +473,8 @@ export function registerRepoGroupRoutes(
                     id, name: file.name, members,
                     ...(file.runOn ? { runOn: file.runOn } : {}),
                     ...(file.orchestratorProcessId ? { orchestratorProcessId: file.orchestratorProcessId } : {}),
+                    ...(file.adoptedAt ? { adoptedAt: file.adoptedAt } : {}),
+                    ...(file.threadMarks ? { threadMarks: file.threadMarks } : {}),
                 });
             } catch (err) {
                 handleAPIError(res, err);
@@ -518,9 +521,42 @@ export function registerRepoGroupRoutes(
                     id, name: updated.name, members,
                     ...(updated.runOn ? { runOn: updated.runOn } : {}),
                     ...(updated.orchestratorProcessId ? { orchestratorProcessId: updated.orchestratorProcessId } : {}),
+                    ...(updated.adoptedAt ? { adoptedAt: updated.adoptedAt } : {}),
+                    ...(updated.threadMarks ? { threadMarks: updated.threadMarks } : {}),
                 });
             } catch (err) {
                 handleAPIError(res, err instanceof RepoGroupValidationError ? badRequest(err.message) : err);
+            }
+        },
+    });
+
+    // ------------------------------------------------------------------
+    // POST /api/repo-groups/:id/threads — Projects look: adopt the project
+    // (stamp adoptedAt once) or resolve / reopen one thread
+    // ------------------------------------------------------------------
+    routes.push({
+        method: 'POST',
+        pattern: /^\/api\/repo-groups\/([^/]+)\/threads$/,
+        handler: async (req, res, match) => {
+            const body = await parseBodyOrReject(req, res);
+            if (body === null) return;
+            const threadId = body.threadId;
+            if (threadId !== undefined && (typeof threadId !== 'string' || !threadId || typeof body.resolved !== 'boolean')) {
+                return handleAPIError(res, badRequest('threadId must be a non-empty string with a boolean resolved'));
+            }
+            try {
+                const id = decodeURIComponent(match![1]);
+                const result = await updateRepoGroupThreads(dataDir, id, {
+                    adopt: body.adopt === true,
+                    ...(typeof threadId === 'string' ? { mark: { threadId, resolved: body.resolved as boolean } } : {}),
+                });
+                if (!result) {
+                    return handleAPIError(res, notFound('Project'));
+                }
+                if (threadId !== undefined) broadcast(id, 'updated');
+                sendJSON(res, 200, result);
+            } catch (err) {
+                handleAPIError(res, err);
             }
         },
     });

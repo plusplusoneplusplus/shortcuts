@@ -54,6 +54,20 @@ export interface RepoGroupFile {
      * first `context.orchestrator` chat queued in the group.
      */
     orchestratorProcessId?: string;
+    /**
+     * When the project was first shown in the Projects look. Chats that
+     * finished before it count as resolved threads there (view rule only;
+     * no chat is changed). Set once.
+     */
+    adoptedAt?: string;
+    /** Per-thread Resolve / Reopen, keyed by thread id; `at` overrides {@link adoptedAt} as that thread's cutoff. */
+    threadMarks?: Record<string, RepoGroupThreadMark>;
+}
+
+export interface RepoGroupThreadMark {
+    resolved: boolean;
+    /** ISO time of the mark: a resolved thread with later activity shows as open again. */
+    at: string;
 }
 
 export interface RepoGroupRunOn {
@@ -235,6 +249,8 @@ function writeGroupFile(dataDir: string, groupId: string, file: RepoGroupFile): 
         ...(readOnlyMembers.length > 0 ? { readOnlyMembers } : {}),
         ...(file.runOn ? { runOn: { serverId: file.runOn.serverId } } : {}),
         ...(file.orchestratorProcessId ? { orchestratorProcessId: file.orchestratorProcessId } : {}),
+        ...(file.adoptedAt ? { adoptedAt: file.adoptedAt } : {}),
+        ...(file.threadMarks && Object.keys(file.threadMarks).length > 0 ? { threadMarks: file.threadMarks } : {}),
     };
     fs.writeFileSync(groupFilePath(dataDir, groupId), JSON.stringify(payload, null, 2) + '\n', 'utf-8');
 }
@@ -256,6 +272,16 @@ function parseReadOnlyMembers(value: unknown, members: readonly string[]): strin
         members,
     );
     return parsed.length > 0 ? parsed : undefined;
+}
+
+function parseThreadMarks(value: unknown): Record<string, RepoGroupThreadMark> | undefined {
+    if (typeof value !== 'object' || value === null || Array.isArray(value)) return undefined;
+    const parsed: Record<string, RepoGroupThreadMark> = {};
+    for (const [key, entry] of Object.entries(value as Record<string, unknown>)) {
+        const mark = entry as { resolved?: unknown; at?: unknown } | null;
+        if (mark && typeof mark.resolved === 'boolean' && typeof mark.at === 'string') parsed[key] = { resolved: mark.resolved, at: mark.at };
+    }
+    return Object.keys(parsed).length > 0 ? parsed : undefined;
 }
 
 function parseRunOn(value: unknown): RepoGroupRunOn | undefined {
@@ -292,6 +318,8 @@ export function readRepoGroup(
         );
         const runOn = parseRunOn((parsed as { runOn?: unknown }).runOn);
         const orchestrator = (parsed as { orchestratorProcessId?: unknown }).orchestratorProcessId;
+        const adoptedAt = (parsed as { adoptedAt?: unknown }).adoptedAt;
+        const threadMarks = parseThreadMarks((parsed as { threadMarks?: unknown }).threadMarks);
         return {
             name: parsed.name,
             members,
@@ -299,6 +327,8 @@ export function readRepoGroup(
             ...(readOnlyMembers ? { readOnlyMembers } : {}),
             ...(runOn ? { runOn } : {}),
             ...(typeof orchestrator === 'string' && orchestrator ? { orchestratorProcessId: orchestrator } : {}),
+            ...(typeof adoptedAt === 'string' && adoptedAt ? { adoptedAt } : {}),
+            ...(threadMarks ? { threadMarks } : {}),
         };
     } catch {
         return undefined;
@@ -426,6 +456,8 @@ async function updateRepoGroupUnlocked(
         readOnlyMembers: readOnlyMembers.length > 0 ? readOnlyMembers : undefined,
         runOn: updates.runOn === null ? undefined : updates.runOn !== undefined ? parseRunOn(updates.runOn) : current.runOn,
         orchestratorProcessId: current.orchestratorProcessId,
+        adoptedAt: current.adoptedAt,
+        threadMarks: current.threadMarks,
     };
     writeGroupFile(dataDir, groupId, next);
     if (next.name !== current.name) {
@@ -450,8 +482,34 @@ export async function claimRepoGroupOrchestrator(
         if (!current) return undefined;
         const existing = current.orchestratorProcessId;
         if (existing && existing !== processId && await store.getProcess(existing)) return existing;
-        writeGroupFile(dataDir, groupId, { ...current, orchestratorProcessId: processId });
+        writeGroupFile(dataDir, groupId, { ...current, orchestratorProcessId: processId, adoptedAt: current.adoptedAt ?? new Date().toISOString() });
         return processId;
+    });
+}
+
+/**
+ * Projects look thread bookkeeping: `adopt` stamps {@link RepoGroupFile.adoptedAt}
+ * once; `mark` resolves or reopens one thread as of now. Returns the group's
+ * resulting state, or `undefined` when the group does not exist.
+ */
+export async function updateRepoGroupThreads(
+    dataDir: string,
+    groupId: string,
+    input: { adopt?: boolean; mark?: { threadId: string; resolved: boolean } },
+    now: () => Date = () => new Date(),
+): Promise<Pick<RepoGroupFile, 'adoptedAt' | 'threadMarks'> | undefined> {
+    return withRepoGroupMutation(dataDir, async () => {
+        const current = readRepoGroup(dataDir, groupId);
+        if (!current) return undefined;
+        const stamp = now().toISOString();
+        const adoptedAt = current.adoptedAt ?? (input.adopt || input.mark ? stamp : undefined);
+        const threadMarks = input.mark
+            ? { ...current.threadMarks, [input.mark.threadId]: { resolved: input.mark.resolved, at: stamp } }
+            : current.threadMarks;
+        if (adoptedAt !== current.adoptedAt || threadMarks !== current.threadMarks) {
+            writeGroupFile(dataDir, groupId, { ...current, adoptedAt, threadMarks });
+        }
+        return { ...(adoptedAt ? { adoptedAt } : {}), ...(threadMarks ? { threadMarks } : {}) };
     });
 }
 

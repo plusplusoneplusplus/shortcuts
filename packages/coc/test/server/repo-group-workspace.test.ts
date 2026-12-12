@@ -14,6 +14,7 @@ import {
     deleteRepoGroup,
     REPO_GROUP_DESCRIPTION_MAX_LENGTH,
     claimRepoGroupOrchestrator,
+    updateRepoGroupThreads,
 } from '../../src/server/workspaces/repo-group-workspace';
 
 describe('repo-group-workspace', () => {
@@ -489,6 +490,36 @@ describe('repo-group-workspace', () => {
 
         it('returns undefined for an unknown project', async () => {
             expect(await claimRepoGroupOrchestrator(tmpDir, store, 'group-missing', 'queue_x')).toBeUndefined();
+        });
+    });
+
+    describe('updateRepoGroupThreads', () => {
+        const at = (iso: string) => () => new Date(iso);
+
+        it('stamps adoptedAt once and keeps it across updates', async () => {
+            const ws = await createRepoGroup(tmpDir, store, { name: 'Proj', members: ['ws-v2-aaa'] });
+            expect(await updateRepoGroupThreads(tmpDir, ws.id, {})).toEqual({});
+            expect(await updateRepoGroupThreads(tmpDir, ws.id, { adopt: true }, at('2026-12-12T05:00:00Z'))).toEqual({ adoptedAt: '2026-12-12T05:00:00.000Z' });
+            expect(await updateRepoGroupThreads(tmpDir, ws.id, { adopt: true }, at('2026-12-13T05:00:00Z'))).toEqual({ adoptedAt: '2026-12-12T05:00:00.000Z' });
+            await updateRepoGroup(tmpDir, store, ws.id, { name: 'Renamed' });
+            expect(readRepoGroup(tmpDir, ws.id)?.adoptedAt).toBe('2026-12-12T05:00:00.000Z');
+        });
+
+        it('records resolve and reopen marks per thread, newest wins', async () => {
+            const ws = await createRepoGroup(tmpDir, store, { name: 'Proj', members: ['ws-v2-aaa'] });
+            await updateRepoGroupThreads(tmpDir, ws.id, { mark: { threadId: 'a', resolved: true } }, at('2026-12-12T06:00:00Z'));
+            const result = await updateRepoGroupThreads(tmpDir, ws.id, { mark: { threadId: 'b', resolved: false } }, at('2026-12-12T07:00:00Z'));
+            expect(result?.threadMarks).toEqual({ a: { resolved: true, at: '2026-12-12T06:00:00.000Z' }, b: { resolved: false, at: '2026-12-12T07:00:00.000Z' } });
+            expect(result?.adoptedAt).toBe('2026-12-12T06:00:00.000Z');
+            await updateRepoGroupThreads(tmpDir, ws.id, { mark: { threadId: 'a', resolved: false } }, at('2026-12-12T08:00:00Z'));
+            expect(readRepoGroup(tmpDir, ws.id)?.threadMarks?.a).toEqual({ resolved: false, at: '2026-12-12T08:00:00.000Z' });
+        });
+
+        it('is set by claiming an orchestrator, and undefined for an unknown project', async () => {
+            const ws = await createRepoGroup(tmpDir, store, { name: 'Proj', members: ['ws-v2-aaa'] });
+            await claimRepoGroupOrchestrator(tmpDir, store, ws.id, 'queue_one');
+            expect(readRepoGroup(tmpDir, ws.id)?.adoptedAt).toMatch(/^\d{4}-/);
+            expect(await updateRepoGroupThreads(tmpDir, 'group-missing', { adopt: true })).toBeUndefined();
         });
     });
 });
