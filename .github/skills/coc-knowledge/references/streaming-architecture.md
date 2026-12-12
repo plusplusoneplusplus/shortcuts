@@ -192,15 +192,29 @@ The bot-presentation observer uses those owner-scoped events without adding sock
 or joining remote ownership through the page-origin process index; see
 [spa/chat-conversation.md](spa/chat-conversation.md).
 
-### Explorer live-update sockets
+### Shared live-update socket
 
-The File Explorer opens its own `/ws` socket per (owning server, workspace)
-(`explorer/explorerLiveSync.ts`, clone-routed, shared by every mounted Explorer
-for that workspace) and sends `watch-explorer`. Such a socket is Explorer-only:
-`broadcastProcessEvent` skips it, and `broadcastGitChanged` reaches it only for
-the workspaces it watches (the Explorer re-reads its Git decorations). The server answers
-`explorer-watch-status { live }` and pushes `explorer-changed { dirs, rescan }`
-to the sockets watching that workspace only (`sendExplorerChanged`).
+Dashboard listeners that are not the main process connection share one
+reconnecting `/ws` socket per server URL (`coc-dashboard/src/react/api/realtimeSocket.ts`,
+hook `useRealtime`): task and diff comment threads, diff comment counts and commit
+totals, review comment lists and the File Explorer. The socket sends no `subscribe`,
+so it receives every broadcast and each listener matches its own events. A listener
+may hold a subscribe/unsubscribe frame pair (`subscribe-file`/`unsubscribe-file`,
+`watch-explorer`/`unwatch-explorer`); frames are ref-counted per socket, re-sent on
+reconnect, and the socket closes with its last listener. Do not open new `/ws`
+sockets for live updates; add a listener instead.
+
+### Explorer live updates
+
+`explorer/explorerLiveSync.ts` keeps one channel per (owning server, workspace),
+clone-routed and shared by every mounted Explorer for that workspace, holding a
+`watch-explorer` frame on the shared socket. Watching adds `explorer-*` messages
+and the watched workspaces' `git-changed` (the Explorer re-reads its Git
+decorations) to whatever the connection's workspace filter already passes. The
+server answers `explorer-watch-status { live }` and pushes
+`explorer-changed { dirs, rescan }` to the sockets watching that workspace only
+(`sendExplorerChanged`). A dropped socket is `live: false` until the re-sent watch
+reports live again, which the Explorer treats as a rescan.
 `repos/explorer-watcher.ts` reference-counts watches per workspace and holds one
 recursive, gitignore-aware `NativeWatchService` subscription (ignoring
 `node_modules`) while any socket watches; the last unwatch or disconnect ends it.

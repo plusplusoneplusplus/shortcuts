@@ -5,7 +5,7 @@ import { cloneWsUrl } from '../../api/wsUrl';
 import { useRequestScope } from '../../hooks/useRequestScope';
 import { useCommentCollection } from '../../hooks/useCommentCollection';
 import { useCommentMutations } from '../../hooks/useCommentMutations';
-import { useCommentSubscription } from '../../hooks/useCommentSubscription';
+import { useRealtime } from '../../hooks/useRealtime';
 import { isRecord } from '../../utils/typeGuards';
 import { readTaskComment, toTaskCommentCreateRequest, toTaskCommentUpdateRequest } from '../../utils/commentContracts';
 import type {
@@ -193,8 +193,10 @@ export function useTaskComments(wsId: string, taskPath: string): UseTaskComments
             void refresh();
         }
     }, [taskPath, refresh, isCurrent]);
-    useCommentSubscription(cloneWsUrl(getWsPath()), taskPath
-        ? JSON.stringify({ type: 'subscribe-file', filePath: taskPath }) : null, onCommentMessage);
+    useRealtime(taskPath ? cloneWsUrl(getWsPath()) : null, onCommentMessage, {
+        subscribe: JSON.stringify({ type: 'subscribe-file', filePath: taskPath }),
+        unsubscribe: JSON.stringify({ type: 'unsubscribe-file', filePath: taskPath }),
+    });
 
     const resolveWithAI = useCallback(
         async (documentContent: string, filePath: string, userContext?: string, skills?: string[]): Promise<ResolveWithAIResult> => {

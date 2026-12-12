@@ -2,9 +2,9 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import {
     subscribeExplorerLive,
-    setExplorerLiveSocketFactoryForTests,
     type ExplorerLiveEvent,
 } from '../../../../src/react/features/repo-detail/explorer/explorerLiveSync';
+import { setRealtimeSocketFactoryForTests } from '../../../../src/react/api/realtimeSocket';
 import { resetCloneRegistryForTests } from '../../../../src/react/repos/cloneRegistry';
 
 class FakeSocket {
@@ -19,6 +19,8 @@ class FakeSocket {
     send(data: string) { this.sent.push(data); }
     close() { this.closed = true; }
     fire(type: string, data?: unknown) {
+        if (type === 'open') this.readyState = 1;
+        if (type === 'close') this.readyState = 3;
         for (const l of this.listeners[type] ?? []) l({ data: data === undefined ? undefined : JSON.stringify(data) });
     }
 }
@@ -30,7 +32,7 @@ beforeEach(() => {
     vi.useFakeTimers();
     resetCloneRegistryForTests();
     sockets = [];
-    restore = setExplorerLiveSocketFactoryForTests(url => {
+    restore = setRealtimeSocketFactoryForTests(url => {
         const socket = new FakeSocket(url);
         sockets.push(socket);
         return socket;

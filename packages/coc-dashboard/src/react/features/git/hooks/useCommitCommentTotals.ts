@@ -13,6 +13,7 @@
 import { useState, useEffect, useCallback } from 'react';
 import { getWsPath } from '../../../utils/config';
 import { cloneWsUrl } from '../../../api/wsUrl';
+import { useRealtime } from '../../../hooks/useRealtime';
 import { useCocClient } from '../../../repos/cloneRouting';
 
 export interface CommitCommentCounts {
@@ -26,7 +27,7 @@ export function useCommitCommentTotals(
 ): Map<string, CommitCommentCounts> {
     const [totals, setTotals] = useState<Map<string, CommitCommentCounts>>(new Map());
     // Route the totals fetch to the workspace's clone server (AC-07); the WS
-    // subscription below stays on cloneWsUrl(getWsPath()) unchanged (AC-03).
+    // live-update listener below stays on cloneWsUrl(getWsPath()) (AC-03).
     const cloneClient = useCocClient(wsId);
 
     // Stable key for the hash list so the effect only re-runs when the
@@ -73,20 +74,12 @@ export function useCommitCommentTotals(
     // eslint-disable-next-line react-hooks/exhaustive-deps
     }, [fetchTotals]);
 
-    // WebSocket subscription for instant refresh on diff-comment-updated
-    useEffect(() => {
-        if (!wsId) return;
-        const ws = new WebSocket(cloneWsUrl(getWsPath()));
-        ws.addEventListener('message', (event) => {
-            try {
-                const msg = JSON.parse(event.data as string) as { type: string; workspaceId?: string };
-                if (msg.type === 'diff-comment-updated' && msg.workspaceId === wsId) {
-                    fetchTotals();
-                }
-            } catch { /* ignore parse errors */ }
-        });
-        return () => { ws.close(); };
+    // Instant refresh on diff-comment-updated, over the shared live-update socket.
+    const onMessage = useCallback((message: unknown) => {
+        const msg = message as { type?: string; workspaceId?: string } | null;
+        if (msg?.type === 'diff-comment-updated' && msg.workspaceId === wsId) { fetchTotals(); }
     }, [wsId, fetchTotals]);
+    useRealtime(wsId ? cloneWsUrl(getWsPath()) : null, onMessage);
 
     return totals;
 }

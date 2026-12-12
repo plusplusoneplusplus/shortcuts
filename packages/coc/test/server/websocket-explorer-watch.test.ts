@@ -69,18 +69,28 @@ describe('WebSocket explorer watches', () => {
         expect(plain.send).not.toHaveBeenCalled();
     });
 
-    it('keeps Explorer sockets out of the general broadcast stream', () => {
+    it('keeps the general broadcast stream on a watching socket (one shared dashboard socket)', () => {
         server.setExplorerWatcher(handler());
         const a = client('a');
-        const plain = client('plain');
         connect(a);
-        connect(plain);
         message(a, { type: 'watch-explorer', workspaceId: 'ws' });
         (a.send as any).mockClear();
         server.broadcastProcessEvent({ type: 'tasks-changed', workspaceId: 'ws', timestamp: 1 });
         server.broadcastGitChanged('other', 'commit');
-        expect(a.send).not.toHaveBeenCalled();
-        expect(plain.send).toHaveBeenCalledTimes(2);
+        expect(sent(a).map(m => m.type)).toEqual(['tasks-changed', 'git-changed']);
+    });
+
+    it('sends a filtered socket its watched workspace git-changed once, and nothing for other workspaces', () => {
+        server.setExplorerWatcher(handler());
+        const a = client('a');
+        connect(a);
+        message(a, { type: 'subscribe', workspaceId: 'mine' });
+        message(a, { type: 'watch-explorer', workspaceId: 'ws' });
+        (a.send as any).mockClear();
+        server.broadcastProcessEvent({ type: 'tasks-changed', workspaceId: 'ws', timestamp: 1 });
+        server.broadcastGitChanged('ws', 'commit');
+        server.broadcastGitChanged('other', 'commit');
+        expect(sent(a)).toEqual([expect.objectContaining({ type: 'git-changed', workspaceId: 'ws' })]);
     });
 
     it('forwards git-changed for a watched workspace so decorations refresh', () => {

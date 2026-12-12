@@ -1,22 +1,23 @@
 /**
  * explorerLiveSync — the File Explorer's live-update channel.
  *
- * One dedicated `/ws` socket per (owning server, workspace), shared by every
- * mounted Explorer for that workspace and closed with the last one. The socket
- * sends `watch-explorer`; the server answers `explorer-watch-status` (whether
- * its native watcher is running) and then pushes `explorer-changed` events
- * naming the directories whose listings changed, plus that workspace's
- * `git-changed` events. A watching socket receives nothing else from the server.
+ * One channel per (owning server, workspace), shared by every mounted Explorer
+ * for that workspace, on that server's shared live-update socket
+ * (`realtimeSocket`). The channel holds a `watch-explorer` frame; the server
+ * answers `explorer-watch-status` (whether its native watcher is running) and
+ * then pushes `explorer-changed` events naming the directories whose listings
+ * changed. That workspace's `git-changed` events arrive on the same socket.
  *
- * Listeners see `{ kind: 'status', live }` whenever liveness changes — a closed
- * socket is `live: false` — and must then fall back to polling. The socket
- * reconnects with backoff while anyone listens; a reconnect that comes back
- * live is reported as a `rescan`, because changes made while disconnected were
- * never seen.
+ * Listeners see `{ kind: 'status', live }` whenever liveness changes — a
+ * dropped socket is `live: false` — and must then fall back to polling. The
+ * shared socket reconnects with backoff and re-sends the watch; a reconnect
+ * that comes back live is reported as a `rescan`, because changes made while
+ * disconnected were never seen.
  */
 
 import { getWsPath } from '../../../utils/config';
 import { cloneWsUrl } from '../../../api/wsUrl';
+import { subscribeRealtime } from '../../../api/realtimeSocket';
 import { resolveCloneRoute } from '../../../repos/cloneRegistry';
 
 export type ExplorerLiveEvent =
@@ -27,39 +28,24 @@ export type ExplorerLiveEvent =
 
 export type ExplorerLiveListener = (event: ExplorerLiveEvent) => void;
 
-interface SocketLike {
-    readyState: number;
-    send(data: string): void;
-    close(): void;
-    addEventListener(type: 'open' | 'close' | 'message', listener: (event: { data?: unknown }) => void): void;
-}
-
-const RECONNECT_MIN_MS = 1_000;
-const RECONNECT_MAX_MS = 30_000;
-
-let createSocket: (url: string) => SocketLike = url => new WebSocket(url) as unknown as SocketLike;
-
-/** Test seam: replace the socket factory; returns a restore function. */
-export function setExplorerLiveSocketFactoryForTests(factory: (url: string) => SocketLike): () => void {
-    const previous = createSocket;
-    createSocket = factory;
-    return () => { createSocket = previous; };
-}
-
 class Channel {
     readonly listeners = new Set<ExplorerLiveListener>();
     live = false;
-    private socket?: SocketLike;
-    private reconnectTimer?: ReturnType<typeof setTimeout>;
-    private delay = RECONNECT_MIN_MS;
     private everLive = false;
-    private closed = false;
+    private release?: () => void;
 
     constructor(private readonly url: string, private readonly workspaceId: string, private readonly onEmpty: () => void) {}
 
     add(listener: ExplorerLiveListener): () => void {
         this.listeners.add(listener);
-        if (!this.socket && !this.reconnectTimer) this.connect();
+        this.release ??= subscribeRealtime(this.url, {
+            frames: {
+                subscribe: JSON.stringify({ type: 'watch-explorer', workspaceId: this.workspaceId }),
+                unsubscribe: JSON.stringify({ type: 'unwatch-explorer', workspaceId: this.workspaceId }),
+            },
+            onMessage: message => this.onMessage(message),
+            onStatus: connected => { if (!connected) this.setLive(false); },
+        });
         return () => {
             this.listeners.delete(listener);
             if (this.listeners.size === 0) this.close();
@@ -76,64 +62,28 @@ class Channel {
         this.emit({ kind: 'status', live });
     }
 
-    private connect(): void {
-        this.reconnectTimer = undefined;
-        let socket: SocketLike;
-        try {
-            socket = createSocket(this.url);
-        } catch {
-            this.scheduleReconnect();
-            return;
+    private onMessage(raw: unknown): void {
+        if (typeof raw !== 'object' || raw === null) return;
+        const message = raw as { type?: unknown; workspaceId?: unknown; live?: unknown; dirs?: unknown; rescan?: unknown };
+        if (message.workspaceId !== this.workspaceId) return;
+        if (message.type === 'explorer-watch-status') {
+            const live = message.live === true;
+            const missedChanges = live && this.everLive && !this.live;
+            if (live) this.everLive = true;
+            this.setLive(live);
+            if (missedChanges) this.emit({ kind: 'changed', dirs: [], rescan: true });
+        } else if (message.type === 'git-changed') {
+            this.emit({ kind: 'git' });
+        } else if (message.type === 'explorer-changed') {
+            const dirs = Array.isArray(message.dirs) ? message.dirs.filter((d): d is string => typeof d === 'string') : [];
+            this.emit({ kind: 'changed', dirs, rescan: message.rescan === true });
         }
-        this.socket = socket;
-        socket.addEventListener('open', () => {
-            if (this.socket !== socket) return;
-            socket.send(JSON.stringify({ type: 'watch-explorer', workspaceId: this.workspaceId }));
-        });
-        socket.addEventListener('message', event => {
-            if (this.socket !== socket || typeof event.data !== 'string') return;
-            let message: { type?: unknown; workspaceId?: unknown; live?: unknown; dirs?: unknown; rescan?: unknown };
-            try {
-                message = JSON.parse(event.data);
-            } catch {
-                return;
-            }
-            if (message.workspaceId !== this.workspaceId) return;
-            if (message.type === 'explorer-watch-status') {
-                const live = message.live === true;
-                if (live) this.delay = RECONNECT_MIN_MS;
-                const missedChanges = live && this.everLive && !this.live;
-                if (live) this.everLive = true;
-                this.setLive(live);
-                if (missedChanges) this.emit({ kind: 'changed', dirs: [], rescan: true });
-            } else if (message.type === 'git-changed') {
-                this.emit({ kind: 'git' });
-            } else if (message.type === 'explorer-changed') {
-                const dirs = Array.isArray(message.dirs) ? message.dirs.filter((d): d is string => typeof d === 'string') : [];
-                this.emit({ kind: 'changed', dirs, rescan: message.rescan === true });
-            }
-        });
-        socket.addEventListener('close', () => {
-            if (this.socket !== socket) return;
-            this.socket = undefined;
-            this.setLive(false);
-            this.scheduleReconnect();
-        });
-    }
-
-    private scheduleReconnect(): void {
-        if (this.closed || this.listeners.size === 0 || this.reconnectTimer) return;
-        this.reconnectTimer = setTimeout(() => this.connect(), this.delay);
-        this.delay = Math.min(this.delay * 2, RECONNECT_MAX_MS);
     }
 
     private close(): void {
-        this.closed = true;
-        if (this.reconnectTimer) clearTimeout(this.reconnectTimer);
-        this.reconnectTimer = undefined;
-        const socket = this.socket;
-        this.socket = undefined;
-        try { socket?.close(); } catch { /* already closed */ }
+        const release = this.release;
+        this.release = undefined;
+        release?.();
         this.onEmpty();
     }
 }
