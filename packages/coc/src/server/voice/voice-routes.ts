@@ -6,6 +6,7 @@
  *   GET  /api/voice/models      — whisper.cpp model catalog with download state
  *   POST /api/voice/models/download — body: { model }; starts a background download
  *   DELETE /api/voice/models/:model — removes a downloaded model file
+ *   POST /api/voice/install     — one-click whisper.cpp install (Windows zip, macOS brew)
  *
  * Transcription runs on this machine only (whisper.cpp, or Foundry Local on
  * localhost). The dashboard always sends audio to the server that serves it,
@@ -31,6 +32,16 @@ import {
     whisperModelPath,
     type WhisperModel,
 } from './whisper-cpp';
+import {
+    findManagedWhisperBinary,
+    HOMEBREW_INSTALL_COMMAND,
+    startWhisperInstall,
+    whisperInstaller,
+    whisperInstallState,
+    type WhisperInstallDeps,
+    type WhisperInstaller,
+    type WhisperInstallState,
+} from './whisper-install';
 import { discoverFoundryEndpoint, transcribeWithFoundry } from './foundry-local';
 import * as fs from 'fs';
 
@@ -52,6 +63,12 @@ export interface VoiceRouteDeps {
     /** Test seams. */
     transcribe?: (wav: Buffer, config: VoiceConfig) => Promise<string>;
     fetchImpl?: typeof fetch;
+    installDeps?: WhisperInstallDeps;
+}
+
+/** whisper-cli from voice.whisperPath, PATH and common dirs, else a CoC-managed install. */
+function resolveWhisperBinary(dataDir: string, config: VoiceConfig): string | undefined {
+    return findWhisperBinary(config.whisperPath) ?? (config.whisperPath ? undefined : findManagedWhisperBinary(dataDir));
 }
 
 export interface VoiceStatus {
@@ -70,7 +87,7 @@ export interface VoiceStatus {
 /** An error whose message tells the user how to fix their setup. */
 class VoiceUserError extends Error {}
 
-const WHISPER_INSTALL_HINT = 'whisper.cpp was not found. Install it (macOS: brew install whisper-cpp; Windows: download whisper-bin-x64.zip from the whisper.cpp releases) or set voice.whisperPath in the CoC config.';
+const WHISPER_INSTALL_HINT = 'whisper.cpp was not found. Install it with one click in Admin > Voice, or set voice.whisperPath in the CoC config.';
 
 function modelOf(config: VoiceConfig): WhisperModel {
     return isWhisperModel(config.model) ? config.model : 'base.en';
@@ -89,7 +106,7 @@ export async function getVoiceStatus(dataDir: string, config: VoiceConfig): Prom
         };
     }
     const model = modelOf(config);
-    const binary = findWhisperBinary(config.whisperPath);
+    const binary = resolveWhisperBinary(dataDir, config);
     return {
         enabled,
         engine: 'whisper-cpp',
@@ -107,7 +124,7 @@ async function defaultTranscribe(dataDir: string, wav: Buffer, config: VoiceConf
         if (!endpoint) throw new VoiceUserError('Foundry Local is not running on this machine. Start it with: foundry service start');
         return transcribeWithFoundry({ endpoint, model: config.foundryModel ?? 'whisper-tiny', wav });
     }
-    const binary = findWhisperBinary(config.whisperPath);
+    const binary = resolveWhisperBinary(dataDir, config);
     if (!binary) throw new VoiceUserError(WHISPER_INSTALL_HINT);
     const model = modelOf(config);
     const modelPath = await ensureWhisperModel(dataDir, model, fetchImpl);
@@ -136,15 +153,26 @@ export interface VoiceModelsResponse {
     binary?: string;
     /** Install hint when the CLI is missing. */
     problem?: string;
+    /** How the Install button installs whisper.cpp here ('none': manual steps only). */
+    installer: WhisperInstaller;
+    /** Shown on macOS when Homebrew is needed. */
+    homebrewInstallCommand?: string;
+    /** The running or last one-click install. */
+    install?: WhisperInstallState;
     models: VoiceModelEntry[];
 }
 
 export function listVoiceModels(dataDir: string, config: VoiceConfig): VoiceModelsResponse {
-    const binary = findWhisperBinary(config.whisperPath);
+    const binary = resolveWhisperBinary(dataDir, config);
+    const installer = whisperInstaller();
+    const install = whisperInstallState(dataDir);
     return {
         selected: modelOf(config),
         engine: config.engine ?? 'whisper-cpp',
         ...(binary ? { binary } : { problem: WHISPER_INSTALL_HINT }),
+        installer,
+        ...(installer === 'brew' ? { homebrewInstallCommand: HOMEBREW_INSTALL_COMMAND } : {}),
+        ...(install ? { install } : {}),
         models: WHISPER_MODEL_INFO.map(info => {
             let sizeBytes: number | undefined;
             try { sizeBytes = fs.statSync(whisperModelPath(dataDir, info.id)).size; } catch { /* not downloaded */ }
@@ -217,6 +245,19 @@ export function registerVoiceRoutes(routes: Route[], deps: VoiceRouteDeps): void
             }
             if (!isWhisperModel(model)) { sendError(res, 400, 'Unknown model'); return; }
             startWhisperModelDownload(deps.dataDir, model, deps.fetchImpl);
+            sendJson(res, listVoiceModels(deps.dataDir, config()), 202);
+        },
+    });
+
+    routes.push({
+        method: 'POST',
+        pattern: '/api/voice/install',
+        handler: async (req, res) => {
+            req.resume();
+            if (startWhisperInstall(deps.dataDir, deps.installDeps) === false) {
+                sendError(res, 409, 'whisper.cpp is already installing');
+                return;
+            }
             sendJson(res, listVoiceModels(deps.dataDir, config()), 202);
         },
     });

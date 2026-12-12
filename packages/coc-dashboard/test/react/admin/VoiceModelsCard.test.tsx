@@ -81,4 +81,25 @@ describe('VoiceModelsCard', () => {
         expect(await screen.findByTestId('voice-models-binary-missing')).toBeDefined();
         expect(screen.getByText('brew install whisper-cpp')).toBeDefined();
     });
+
+    it('installs whisper.cpp with one click and shows the progress', async () => {
+        fetchMock
+            .mockResolvedValueOnce(json(200, list('base.en', [model('base.en')], { binary: undefined, problem: 'missing', installer: 'zip' })))
+            .mockResolvedValueOnce(json(202, list('base.en', [model('base.en')], { binary: undefined, problem: 'missing', installer: 'zip', install: { status: 'running', step: 'Downloading whisper.cpp', receivedBytes: 50, totalBytes: 100 } })))
+            .mockResolvedValue(json(200, list('base.en', [model('base.en')], { installer: 'zip', install: { status: 'done', step: 'Installed' } })));
+        render(<VoiceModelsCard addToast={addToast} />);
+        fireEvent.click(await screen.findByTestId('voice-install'));
+        expect((await screen.findByTestId('voice-install-status')).textContent).toBe('Downloading whisper.cpp 50%');
+        expect(fetchMock).toHaveBeenCalledWith('/api/voice/install', { method: 'POST' });
+        await vi.waitFor(() => expect(screen.getByTestId('voice-models-binary')).toBeDefined(), { timeout: 3000 });
+        expect(addToast).toHaveBeenCalledWith('whisper.cpp installed', 'success');
+    });
+
+    it('shows a failed install once with a Retry button', async () => {
+        fetchMock.mockResolvedValueOnce(json(200, list('base.en', [model('base.en')], { binary: undefined, problem: 'missing', installer: 'brew', homebrewInstallCommand: 'install-brew', install: { status: 'failed', step: 'Starting', error: 'Homebrew is not installed.' } })));
+        render(<VoiceModelsCard addToast={addToast} />);
+        expect((await screen.findByTestId('voice-install-error')).textContent).toBe('Install failed: Homebrew is not installed.');
+        expect(screen.getByTestId('voice-install').textContent).toBe('Retry install');
+        expect(addToast).not.toHaveBeenCalled();
+    });
 });
