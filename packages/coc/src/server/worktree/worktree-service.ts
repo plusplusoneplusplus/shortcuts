@@ -19,8 +19,8 @@
  */
 
 import * as fs from 'fs';
-import * as crypto from 'crypto';
 import { addWorktree, execGitAsync, removeWorktree, type ExecGitOptions } from '@plusplusoneplusplus/forge';
+import { buildWorktreeBranch } from '@plusplusoneplusplus/coc-sandboxes';
 import type { WorktreeMetadata } from '@plusplusoneplusplus/coc-client';
 import type { NativeDatabase } from '@plusplusoneplusplus/coc-native';
 import { WorktreeMetadataStore } from './worktree-metadata-store';
@@ -72,33 +72,7 @@ export interface RemoveWorktreeResult {
     alreadyCleaned: boolean;
 }
 
-/** Max branch-slug length so branch names stay reasonable. */
-const MAX_SLUG_LENGTH = 40;
-
-/**
- * Turn arbitrary text into a safe Git branch path component: lowercase,
- * non-alphanumerics collapsed to `-`, trimmed, length-capped. Falls back to
- * `run` when nothing usable remains.
- */
-export function slugifyBranchComponent(input: string | undefined): string {
-    const s = (input ?? '')
-        .toLowerCase()
-        .replace(/[^a-z0-9]+/g, '-')
-        .replace(/^-+|-+$/g, '')
-        .slice(0, MAX_SLUG_LENGTH)
-        .replace(/-+$/g, '');
-    return s.length > 0 ? s : 'run';
-}
-
-/** Deterministic short id derived from the run id (stable across retries). */
-function shortId(runId: string): string {
-    return crypto.createHash('sha1').update(runId).digest('hex').slice(0, 8);
-}
-
-/** Build the dedicated branch name `coc/<slug>-<short-id>`. */
-export function buildWorktreeBranch(slug: string | undefined, runId: string): string {
-    return `coc/${slugifyBranchComponent(slug)}-${shortId(runId)}`;
-}
+export { slugifyBranchComponent, buildWorktreeBranch } from '@plusplusoneplusplus/coc-sandboxes';
 
 export class GitWorktreeService {
     private readonly store: WorktreeMetadataStore;
