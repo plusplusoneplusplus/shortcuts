@@ -10,9 +10,6 @@
 [submodule "packages/coc-native/rust/sdks/auth-sdk"]
 	path = packages/coc-native/rust/sdks/auth-sdk
 	url = https://github.com/plusplusoneplusplus/auth-sdk.git
-[submodule "packages/coc-native/rust/sdks/teams-sdk"]
-	path = packages/coc-native/rust/sdks/teams-sdk
-	url = https://github.com/plusplusoneplusplus/teams-sdk.git
-[submodule "packages/coc-native/rust/sdks/whatsapp-sdk"]
-	path = packages/coc-native/rust/sdks/whatsapp-sdk
-	url = https://github.com/plusplusoneplusplus/whatsapp-sdk.git
+[submodule "packages/coc-native/rust/sdks/messaging-sdk"]
+	path = packages/coc-native/rust/sdks/messaging-sdk
+	url = https://github.com/plusplusoneplusplus/messaging-sdk.git

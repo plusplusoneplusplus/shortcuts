@@ -544,7 +544,9 @@ export function UnifiedBrowserTab({
             shown={opened && active && visible && !failed && !cocPage && (embed === 'webview' || !nativeCovered)}
             surfaceHidden={failed || !webUrl || Boolean(cocPage)}
             placeholderTestId="browser-placeholder"
-            toolbar={toolbar}
+            // The Automation tab is a fixed per-chat page with nowhere to
+            // navigate, so it shows without the browser address bar.
+            toolbar={cocPage?.page.kind === 'automation' ? null : toolbar}
         >
             {cookieDialogOpen && bridge && <BrowserCookieImportDialog bridge={bridge} viewId={opened ? viewId : null} relatedEngine={engine ?? relatedEngine}
                 initialDomain={(() => { try { return new URL(currentUrl ?? '').hostname; } catch { return ''; } })()}
