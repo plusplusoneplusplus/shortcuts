@@ -3,7 +3,7 @@ import { describe, it, expect, vi, afterEach } from 'vitest';
 import { render, fireEvent, screen, cleanup } from '@testing-library/react';
 import { CommentsSidebar } from '../../../src/react/features/notes/editor/CommentsSidebar';
 import type { UseCommentsReturn, CommentFilter } from '../../../src/react/features/notes/editor/useComments';
-import type { CommentThread } from '../../../src/react/features/notes/notesApi';
+import type { CommentThread } from '../../../src/react/features/notes/noteCommentsApi';
 
 // ── Mock useBreakpoint ─────────────────────────────────────────────────────
 

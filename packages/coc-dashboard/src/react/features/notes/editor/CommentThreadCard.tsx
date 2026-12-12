@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import { cn } from '../../../ui/cn';
-import type { CommentThread } from '../notesApi';
+import type { CommentThread } from '../noteCommentsApi';
 
 export interface CommentThreadCardProps {
     thread: CommentThread;

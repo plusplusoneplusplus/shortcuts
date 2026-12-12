@@ -178,6 +178,7 @@ export interface TaskCommentReply {
   author: string;
   text: string;
   createdAt: string;
+  updatedAt?: string;
   isAI?: boolean;
   [key: string]: unknown;
 }

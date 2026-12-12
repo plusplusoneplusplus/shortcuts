@@ -1,522 +1,145 @@
 /**
- * Notes Comments REST API Handler.
- *
- * HTTP API routes for CRUD operations on comment threads and individual
- * comments attached to notes for a given workspace.
+ * Note comments: the `note` kind of the shared comment routes
+ * (`server/comments/comment-routes.ts`). The target key is the note path; an
+ * optional `root` query parameter picks a notes root (multi-root notes).
  *
  * Sidecar storage and access control are owned by
  * {@link resolveNoteSidecarPath}: notes under the managed data dir keep a
  * co-located `<path>.md.comments.json`, everything else stores its sidecar in
- * the managed area so the workspace repo stays clean.
+ * the managed area so the workspace repo stays clean. The sidecar format is in
+ * `notes-comments-types.ts` (v1 threads are converted on read, v2 is written).
  */
 
 import * as crypto from 'crypto';
-import * as url from 'url';
 import * as path from 'path';
 import * as fs from 'fs';
 import type { ProcessStore } from '@plusplusoneplusplus/forge';
-import { sendJSON, sendError } from '../core/api-handler';
-import { resolveWorkspaceOrFail, parseBodyOrReject } from '../shared/handler-utils';
-import type { Route } from '../types';
 import type { MultiRepoQueueRouter } from '../queue/multi-repo-queue-router';
 import { readRepoPreferences } from '../preferences-handler';
-import type { NoteSidecar, CommentThread, Comment } from './notes-comments-types';
-import { createEmptySidecar } from './notes-comments-types';
-import { buildDocumentResolvePrompt, enqueueCommentResolution, noteThreadResolveItem } from '../comments/comment-resolution';
+import { noteCommentsFromSidecar, type NoteComment, type NoteCommentsFile } from './notes-comments-types';
+import { buildDocumentResolvePrompt, enqueueCommentResolution, noteCommentResolveItem } from '../comments/comment-resolution';
+import { CommentRequestError, type CommentKindHandler, type CommentTarget } from '../comments/comment-routes';
+import { buildAIPrompt, buildEnrichedPrompt, DEFAULT_AI_COMMANDS } from '../tasks/comments/task-comments-ai';
 import { resolveNotesRoot, isRootResolveError } from './notes-root-resolver';
-import type { ResolvedNotesRoot } from './notes-root-resolver';
-import { resolveNoteSidecarPath, type SidecarResolveError } from './notes-sidecar-resolver';
-
-// ============================================================================
-// Helpers
-// ============================================================================
+import { resolveNoteSidecarPath } from './notes-sidecar-resolver';
 
 const COMMENTS_SUFFIX = '.comments.json';
 
-/**
- * A comment body must carry actual text. Enforced here rather than only in the
- * dialog's disabled-button state, so a stale or scripted client cannot persist
- * an empty thread that later renders as an empty entry in the AI resolve prompt.
- */
+/** A comment body must carry actual text, so a scripted client cannot persist an empty comment. */
 function isNonEmptyContent(value: unknown): value is string {
     return typeof value === 'string' && value.trim().length > 0;
 }
 
-/**
- * Resolve the comments sidecar path for a note and check that this workspace is
- * allowed to comment on it. Returns an error object when access is denied.
- */
-function resolveSidecar(
-    dataDir: string,
-    ws: { id: string; rootPath?: string },
-    root: ResolvedNotesRoot,
-    notePath: string,
-): Promise<string | SidecarResolveError> {
-    return resolveNoteSidecarPath({
-        dataDir,
-        workspace: ws,
-        root,
-        notePath,
-        suffix: COMMENTS_SUFFIX,
-    });
+function isTextAnchor(value: unknown): value is NoteComment['anchor'] {
+    const a = value as NoteComment['anchor'] | undefined;
+    return !!a && typeof a === 'object' && typeof a.quotedText === 'string'
+        && typeof a.prefix === 'string' && typeof a.suffix === 'string';
 }
 
 /**
- * Resolve the root from query/body `root` param, reading preferences to validate.
+ * The `note` comment kind: comments on notes, stored in the note's
+ * `.comments.json` sidecar so they travel with the notes repo.
  */
-function resolveRoot(
-    dataDir: string,
-    ws: { id: string; rootPath?: string },
-    rootParam: string | undefined,
-): ResolvedNotesRoot | { error: string; statusCode: number } {
-    const prefs = readRepoPreferences(dataDir, ws.id);
-    return resolveNotesRoot(dataDir, ws.id, ws.rootPath, rootParam, prefs.additionalNotesRoots);
-}
-
-async function loadSidecar(filePath: string): Promise<NoteSidecar> {
-    try {
-        const raw = await fs.promises.readFile(filePath, 'utf-8');
-        return JSON.parse(raw) as NoteSidecar;
-    } catch (err: any) {
-        if (err.code === 'ENOENT') return createEmptySidecar();
-        throw err;
+export function createNoteCommentKind(dataDir: string, store: ProcessStore, bridge?: MultiRepoQueueRouter): CommentKindHandler<NoteComment> {
+    async function findWorkspace(wsId: string) {
+        const ws = (await store.getWorkspaces()).find(w => w.id === wsId);
+        if (!ws) throw new CommentRequestError(404, 'Workspace not found');
+        return ws;
     }
-}
 
-async function saveSidecar(filePath: string, data: NoteSidecar): Promise<void> {
-    await fs.promises.mkdir(path.dirname(filePath), { recursive: true });
-    await fs.promises.writeFile(filePath, JSON.stringify(data, null, 2), 'utf-8');
-}
+    /** Sidecar path for a target; throws a client error when the root or note is not allowed. */
+    async function sidecarPath({ wsId, key, query }: CommentTarget): Promise<string> {
+        const ws = await findWorkspace(wsId);
+        const prefs = readRepoPreferences(dataDir, ws.id);
+        const root = resolveNotesRoot(dataDir, ws.id, ws.rootPath, query.get('root') ?? undefined, prefs.additionalNotesRoots);
+        if (isRootResolveError(root)) throw new CommentRequestError(root.statusCode, root.error);
+        const resolved = await resolveNoteSidecarPath({ dataDir, workspace: ws, root, notePath: key, suffix: COMMENTS_SUFFIX });
+        if (typeof resolved !== 'string') throw new CommentRequestError(resolved.statusCode, resolved.error);
+        return resolved;
+    }
 
-// ============================================================================
-// Route Registration
-// ============================================================================
+    async function read(target: CommentTarget): Promise<NoteComment[]> {
+        const file = await sidecarPath(target);
+        try {
+            return noteCommentsFromSidecar(JSON.parse(await fs.promises.readFile(file, 'utf-8')));
+        } catch (err: any) {
+            if (err.code === 'ENOENT') return [];
+            throw err;
+        }
+    }
 
-/**
- * Register notes comments API routes on the given route table.
- * Mutates the `routes` array in-place.
- */
-export function registerNotesCommentsRoutes(
-    routes: Route[],
-    store: ProcessStore,
-    dataDir: string,
-    bridge?: MultiRepoQueueRouter,
-): void {
+    async function write(target: CommentTarget, comments: NoteComment[]): Promise<void> {
+        const file = await sidecarPath(target);
+        const data: NoteCommentsFile = { version: 2, comments };
+        await fs.promises.mkdir(path.dirname(file), { recursive: true });
+        await fs.promises.writeFile(file, JSON.stringify(data, null, 2), 'utf-8');
+    }
 
-    // GET /api/workspaces/:id/notes/comments?path=...&root=...
-    routes.push({
-        method: 'GET',
-        pattern: /^\/api\/workspaces\/([^/]+)\/notes\/comments$/,
-        handler: async (req, res, match) => {
-            const ws = await resolveWorkspaceOrFail(store, match!, res);
-            if (!ws) return;
+    return {
+        kind: 'note',
+        isValidKey: key => key.length > 0,
+        read,
+        write,
 
-            const parsed = url.parse(req.url!, true);
-            const notePath = parsed.query.path;
-            if (!notePath || typeof notePath !== 'string') {
-                return sendError(res, 400, 'Missing required field: path');
-            }
-
-            const rootParam = typeof parsed.query.root === 'string' ? parsed.query.root : undefined;
-            const root = resolveRoot(dataDir, ws, rootParam);
-            if (isRootResolveError(root)) {
-                return sendError(res, root.statusCode, root.error);
-            }
-
-            const resolved = await resolveSidecar(dataDir, ws, root, notePath);
-            if (typeof resolved !== 'string') {
-                return sendError(res, resolved.statusCode, resolved.error);
-            }
-
-            const sidecar = await loadSidecar(resolved);
-            sendJSON(res, 200, sidecar);
-        },
-    });
-
-    // PUT /api/workspaces/:id/notes/comments
-    routes.push({
-        method: 'PUT',
-        pattern: /^\/api\/workspaces\/([^/]+)\/notes\/comments$/,
-        handler: async (req, res, match) => {
-            const ws = await resolveWorkspaceOrFail(store, match!, res);
-            if (!ws) return;
-
-            const body = await parseBodyOrReject(req, res);
-            if (body === null) return;
-
-            const { path: notePath, threads, root: rootParam } = body || {};
-            if (!notePath || typeof notePath !== 'string') {
-                return sendError(res, 400, 'Missing required field: path');
-            }
-            if (!threads || typeof threads !== 'object') {
-                return sendError(res, 400, 'Missing required field: threads');
-            }
-
-            const root = resolveRoot(dataDir, ws, rootParam);
-            if (isRootResolveError(root)) {
-                return sendError(res, root.statusCode, root.error);
-            }
-
-            const resolved = await resolveSidecar(dataDir, ws, root, notePath);
-            if (typeof resolved !== 'string') {
-                return sendError(res, resolved.statusCode, resolved.error);
-            }
-
-            const sidecar: NoteSidecar = { version: 1, threads: body.threads };
-            await saveSidecar(resolved, sidecar);
-            sendJSON(res, 200, sidecar);
-        },
-    });
-
-    // POST /api/workspaces/:id/notes/comments/thread
-    routes.push({
-        method: 'POST',
-        pattern: /^\/api\/workspaces\/([^/]+)\/notes\/comments\/thread$/,
-        handler: async (req, res, match) => {
-            const ws = await resolveWorkspaceOrFail(store, match!, res);
-            if (!ws) return;
-
-            const body = await parseBodyOrReject(req, res);
-            if (body === null) return;
-
-            const { path: notePath, thread, root: rootParam } = body || {};
-            if (!notePath || typeof notePath !== 'string') {
-                return sendError(res, 400, 'Missing required field: path');
-            }
-            if (!thread) {
-                return sendError(res, 400, 'Missing required field: thread');
-            }
-            if (!thread.anchor) {
-                return sendError(res, 400, 'Missing required field: thread.anchor');
-            }
-            if (!Array.isArray(thread.comments)) {
-                return sendError(res, 400, 'Missing required field: thread.comments');
-            }
-            if (thread.comments.some((c: unknown) => !isNonEmptyContent((c as { content?: unknown })?.content))) {
-                return sendError(res, 400, 'Invalid field: thread.comments[].content must be a non-empty string');
-            }
-
-            const root = resolveRoot(dataDir, ws, rootParam);
-            if (isRootResolveError(root)) {
-                return sendError(res, root.statusCode, root.error);
-            }
-
-            const resolved = await resolveSidecar(dataDir, ws, root, notePath);
-            if (typeof resolved !== 'string') {
-                return sendError(res, resolved.statusCode, resolved.error);
-            }
-
+        async create(wsId, notePath, query, body) {
+            if (!notePath) return { error: 'Missing required query parameter: key' };
+            if (!isTextAnchor(body.anchor)) return { error: 'Missing or invalid required field: anchor' };
+            if (!isNonEmptyContent(body.comment)) return { error: 'Missing required field: comment' };
+            const target = { wsId, key: notePath, query };
+            const comments = await read(target);
             const now = new Date().toISOString();
-            const builtThread: CommentThread = {
+            const comment: NoteComment = {
                 id: crypto.randomUUID(),
+                selectedText: body.anchor.quotedText,
+                comment: body.comment,
                 status: 'open',
+                anchor: { quotedText: body.anchor.quotedText, prefix: body.anchor.prefix, suffix: body.anchor.suffix },
                 createdAt: now,
-                anchor: thread.anchor,
-                comments: thread.comments.map((c: { content: string }): Comment => ({
-                    id: crypto.randomUUID(),
-                    content: c.content,
-                    createdAt: now,
-                })),
+                updatedAt: now,
             };
-
-            const sidecar = await loadSidecar(resolved);
-            sidecar.threads[builtThread.id] = builtThread;
-            await saveSidecar(resolved, sidecar);
-            sendJSON(res, 201, { thread: builtThread });
+            await write(target, [...comments, comment]);
+            return { comment, key: notePath };
         },
-    });
 
-    // PATCH /api/workspaces/:id/notes/comments/thread/:threadId
-    routes.push({
-        method: 'PATCH',
-        pattern: /^\/api\/workspaces\/([^/]+)\/notes\/comments\/thread\/([^/]+)$/,
-        handler: async (req, res, match) => {
-            const ws = await resolveWorkspaceOrFail(store, match!, res);
-            if (!ws) return;
-
-            const body = await parseBodyOrReject(req, res);
-            if (body === null) return;
-
-            const threadId = decodeURIComponent(match![2]);
-            const { path: notePath, status, root: rootParam } = body || {};
-            if (!notePath || typeof notePath !== 'string') {
-                return sendError(res, 400, 'Missing required field: path');
-            }
-            if (!status || (status !== 'open' && status !== 'resolved')) {
-                return sendError(res, 400, 'Missing or invalid field: status (must be open or resolved)');
-            }
-
-            const root = resolveRoot(dataDir, ws, rootParam);
-            if (isRootResolveError(root)) {
-                return sendError(res, root.statusCode, root.error);
-            }
-
-            const resolved = await resolveSidecar(dataDir, ws, root, notePath);
-            if (typeof resolved !== 'string') {
-                return sendError(res, resolved.statusCode, resolved.error);
-            }
-
-            const sidecar = await loadSidecar(resolved);
-            const thread = sidecar.threads[threadId];
-            if (!thread) {
-                return sendError(res, 404, 'Thread not found');
-            }
-
-            thread.status = status;
-            if (status === 'resolved') {
-                thread.resolvedAt = new Date().toISOString();
-            } else {
-                delete thread.resolvedAt;
-            }
-
-            await saveSidecar(resolved, sidecar);
-            sendJSON(res, 200, { thread });
+        askAIPrompt(comment, body) {
+            const command = body.commandId ? DEFAULT_AI_COMMANDS.find(c => c.id === body.commandId) : undefined;
+            if (command) return buildEnrichedPrompt(command, comment, body.customQuestion, body.documentContext);
+            return buildAIPrompt(comment, body.customQuestion || body.question);
         },
-    });
 
-    // DELETE /api/workspaces/:id/notes/comments/thread/:threadId?path=...&root=...
-    routes.push({
-        method: 'DELETE',
-        pattern: /^\/api\/workspaces\/([^/]+)\/notes\/comments\/thread\/([^/]+)$/,
-        handler: async (req, res, match) => {
-            const ws = await resolveWorkspaceOrFail(store, match!, res);
-            if (!ws) return;
-
-            const threadId = decodeURIComponent(match![2]);
-            const parsed = url.parse(req.url!, true);
-            const notePath = parsed.query.path;
-            if (!notePath || typeof notePath !== 'string') {
-                return sendError(res, 400, 'Missing required field: path');
+        /** One comment (`commentId`) or every open comment on the note. */
+        async resolve(wsId, notePath, query, body) {
+            if (!notePath) return { error: 'Missing required query parameter: key' };
+            const documentContent: unknown = body.documentContent;
+            if (!isNonEmptyContent(documentContent)) return { error: 'Missing required field: documentContent' };
+            const all = await read({ wsId, key: notePath, query });
+            const targets = typeof body.commentId === 'string'
+                ? all.filter(c => c.id === body.commentId)
+                : all.filter(c => c.status === 'open');
+            if (targets.length === 0) {
+                return typeof body.commentId === 'string'
+                    ? { error: 'Comment not found', status: 404 }
+                    : { error: 'No open comments to resolve' };
             }
+            if (!bridge) return { error: 'Queue unavailable: bridge not configured', status: 503 };
 
-            const rootParam = typeof parsed.query.root === 'string' ? parsed.query.root : undefined;
-            const root = resolveRoot(dataDir, ws, rootParam);
-            if (isRootResolveError(root)) {
-                return sendError(res, root.statusCode, root.error);
-            }
-
-            const resolved = await resolveSidecar(dataDir, ws, root, notePath);
-            if (typeof resolved !== 'string') {
-                return sendError(res, resolved.statusCode, resolved.error);
-            }
-
-            const sidecar = await loadSidecar(resolved);
-            if (!sidecar.threads[threadId]) {
-                return sendError(res, 404, 'Thread not found');
-            }
-
-            delete sidecar.threads[threadId];
-            await saveSidecar(resolved, sidecar);
-            res.writeHead(204);
-            res.end();
-        },
-    });
-
-    // POST /api/workspaces/:id/notes/comments/thread/:threadId/comment
-    routes.push({
-        method: 'POST',
-        pattern: /^\/api\/workspaces\/([^/]+)\/notes\/comments\/thread\/([^/]+)\/comment$/,
-        handler: async (req, res, match) => {
-            const ws = await resolveWorkspaceOrFail(store, match!, res);
-            if (!ws) return;
-
-            const body = await parseBodyOrReject(req, res);
-            if (body === null) return;
-
-            const threadId = decodeURIComponent(match![2]);
-            const { path: notePath, content, root: rootParam } = body || {};
-            if (!notePath || typeof notePath !== 'string') {
-                return sendError(res, 400, 'Missing required field: path');
-            }
-            if (!isNonEmptyContent(content)) {
-                return sendError(res, 400, 'Missing or invalid field: content (must be a non-empty string)');
-            }
-
-            const root = resolveRoot(dataDir, ws, rootParam);
-            if (isRootResolveError(root)) {
-                return sendError(res, root.statusCode, root.error);
-            }
-
-            const resolved = await resolveSidecar(dataDir, ws, root, notePath);
-            if (typeof resolved !== 'string') {
-                return sendError(res, resolved.statusCode, resolved.error);
-            }
-
-            const sidecar = await loadSidecar(resolved);
-            const thread = sidecar.threads[threadId];
-            if (!thread) {
-                return sendError(res, 404, 'Thread not found');
-            }
-
-            const comment: Comment = {
-                id: crypto.randomUUID(),
-                content,
-                createdAt: new Date().toISOString(),
-            };
-            thread.comments.push(comment);
-            await saveSidecar(resolved, sidecar);
-            sendJSON(res, 201, { comment });
-        },
-    });
-
-    // PATCH /api/workspaces/:id/notes/comments/thread/:threadId/comment/:commentId
-    routes.push({
-        method: 'PATCH',
-        pattern: /^\/api\/workspaces\/([^/]+)\/notes\/comments\/thread\/([^/]+)\/comment\/([^/]+)$/,
-        handler: async (req, res, match) => {
-            const ws = await resolveWorkspaceOrFail(store, match!, res);
-            if (!ws) return;
-
-            const body = await parseBodyOrReject(req, res);
-            if (body === null) return;
-
-            const threadId = decodeURIComponent(match![2]);
-            const commentId = decodeURIComponent(match![3]);
-            const { path: notePath, content, root: rootParam } = body || {};
-            if (!notePath || typeof notePath !== 'string') {
-                return sendError(res, 400, 'Missing required field: path');
-            }
-            if (!isNonEmptyContent(content)) {
-                return sendError(res, 400, 'Missing or invalid field: content (must be a non-empty string)');
-            }
-
-            const root = resolveRoot(dataDir, ws, rootParam);
-            if (isRootResolveError(root)) {
-                return sendError(res, root.statusCode, root.error);
-            }
-
-            const resolved = await resolveSidecar(dataDir, ws, root, notePath);
-            if (typeof resolved !== 'string') {
-                return sendError(res, resolved.statusCode, resolved.error);
-            }
-
-            const sidecar = await loadSidecar(resolved);
-            const thread = sidecar.threads[threadId];
-            if (!thread) {
-                return sendError(res, 404, 'Thread not found');
-            }
-
-            const comment = thread.comments.find(c => c.id === commentId);
-            if (!comment) {
-                return sendError(res, 404, 'Comment not found');
-            }
-
-            comment.content = content;
-            comment.updatedAt = new Date().toISOString();
-            await saveSidecar(resolved, sidecar);
-            sendJSON(res, 200, { comment });
-        },
-    });
-
-    // DELETE /api/workspaces/:id/notes/comments/thread/:threadId/comment/:commentId?path=...&root=...
-    routes.push({
-        method: 'DELETE',
-        pattern: /^\/api\/workspaces\/([^/]+)\/notes\/comments\/thread\/([^/]+)\/comment\/([^/]+)$/,
-        handler: async (req, res, match) => {
-            const ws = await resolveWorkspaceOrFail(store, match!, res);
-            if (!ws) return;
-
-            const threadId = decodeURIComponent(match![2]);
-            const commentId = decodeURIComponent(match![3]);
-            const parsed = url.parse(req.url!, true);
-            const notePath = parsed.query.path;
-            if (!notePath || typeof notePath !== 'string') {
-                return sendError(res, 400, 'Missing required field: path');
-            }
-
-            const rootParam = typeof parsed.query.root === 'string' ? parsed.query.root : undefined;
-            const root = resolveRoot(dataDir, ws, rootParam);
-            if (isRootResolveError(root)) {
-                return sendError(res, root.statusCode, root.error);
-            }
-
-            const resolved = await resolveSidecar(dataDir, ws, root, notePath);
-            if (typeof resolved !== 'string') {
-                return sendError(res, resolved.statusCode, resolved.error);
-            }
-
-            const sidecar = await loadSidecar(resolved);
-            const thread = sidecar.threads[threadId];
-            if (!thread) {
-                return sendError(res, 404, 'Thread not found');
-            }
-
-            const commentExists = thread.comments.some(c => c.id === commentId);
-            if (!commentExists) {
-                return sendError(res, 404, 'Comment not found');
-            }
-
-            thread.comments = thread.comments.filter(c => c.id !== commentId);
-            await saveSidecar(resolved, sidecar);
-            res.writeHead(204);
-            res.end();
-        },
-    });
-
-    // POST /api/workspaces/:id/notes/batch-resolve?path=...&root=...
-    routes.push({
-        method: 'POST',
-        pattern: /^\/api\/workspaces\/([^/]+)\/notes\/batch-resolve$/,
-        handler: async (req, res, match) => {
-            const ws = await resolveWorkspaceOrFail(store, match!, res);
-            if (!ws) return;
-
-            const parsed = url.parse(req.url!, true);
-            const notePath = parsed.query.path;
-            if (!notePath || typeof notePath !== 'string') {
-                return sendError(res, 400, 'Missing required query parameter: path');
-            }
-
-            const body = await parseBodyOrReject(req, res);
-            if (body === null) return;
-
-            const documentContent: string | undefined = body.documentContent;
-            if (!documentContent || typeof documentContent !== 'string') {
-                return sendError(res, 400, 'Missing required field: documentContent');
-            }
-
-            const userContext: string | undefined = body.userContext;
-
-            const rootParam = typeof parsed.query.root === 'string' ? parsed.query.root : undefined;
-            const root = resolveRoot(dataDir, ws, rootParam);
-            if (isRootResolveError(root)) {
-                return sendError(res, root.statusCode, root.error);
-            }
-
-            const resolved = await resolveSidecar(dataDir, ws, root, notePath);
-            if (typeof resolved !== 'string') {
-                return sendError(res, resolved.statusCode, resolved.error);
-            }
-
-            const sidecar = await loadSidecar(resolved);
-            const openThreads = Object.values(sidecar.threads).filter(t => t.status === 'open');
-            if (openThreads.length === 0) {
-                return sendError(res, 400, 'No open comments to resolve');
-            }
-
-            if (!bridge) {
-                return sendError(res, 503, 'Queue unavailable: bridge not configured');
-            }
-
-            const prompt = buildDocumentResolvePrompt({ displayPath: notePath, documentContent, items: openThreads.map(noteThreadResolveItem), userContext });
-            const threadIds = openThreads.map(t => t.id);
-
+            const ws = await findWorkspace(wsId);
+            const prompt = buildDocumentResolvePrompt({ displayPath: notePath, documentContent, items: targets.map(noteCommentResolveItem), userContext: body.userContext });
+            let taskId: string | undefined;
             try {
-                const taskId = await enqueueCommentResolution(bridge, {
+                taskId = enqueueCommentResolution(bridge, {
                     workspaceId: ws.id,
                     rootPath: ws.rootPath || process.cwd(),
                     prompt,
                     mode: 'ask',
-                    binding: { resolveComments: { documentUri: notePath, commentIds: threadIds, documentContent, wsId: ws.id } },
+                    binding: { resolveComments: { documentUri: notePath, commentIds: targets.map(c => c.id), documentContent, wsId: ws.id } },
+                    skills: Array.isArray(body.skills) ? body.skills : undefined,
                     displayName: `Resolve note comments: ${notePath}`,
                 });
-                if (taskId) {
-                    return sendJSON(res, 202, { taskId });
-                }
             } catch {
-                // Fall through to error response
+                taskId = undefined;
             }
-            return sendError(res, 503, 'Queue unavailable: unable to enqueue resolve task');
+            return taskId ? { taskId, totalCount: targets.length } : { error: 'Queue unavailable: unable to enqueue resolve task', status: 503 };
         },
-    });
+    };
 }

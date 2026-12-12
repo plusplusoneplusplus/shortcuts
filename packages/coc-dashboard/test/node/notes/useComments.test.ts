@@ -1,29 +1,29 @@
 // @vitest-environment jsdom
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { renderHook, act, waitFor } from '@testing-library/react';
-import type { CommentThread, NoteSidecar, Comment } from '../../../src/react/features/notes/notesApi';
+import type { CommentThread, Comment } from '../../../src/react/features/notes/noteCommentsApi';
 
-// ── Mock notesApi ──────────────────────────────────────────────────────────
+// ── Mock noteCommentsApi ───────────────────────────────────────────────────
 
-const mockGetComments = vi.fn<any[], Promise<NoteSidecar>>();
-const mockCreateThread = vi.fn<any[], Promise<{ thread: CommentThread }>>();
-const mockUpdateThread = vi.fn<any[], Promise<{ thread: CommentThread }>>();
-const mockDeleteThread = vi.fn<any[], Promise<void>>();
-const mockAddComment = vi.fn<any[], Promise<{ comment: Comment }>>();
-const mockEditComment = vi.fn<any[], Promise<{ comment: Comment }>>();
-const mockDeleteComment = vi.fn<any[], Promise<void>>();
-const mockBatchResolve = vi.fn<any[], Promise<{ taskId: string }>>();
+const mockList = vi.fn<any[], Promise<CommentThread[]>>();
+const mockCreate = vi.fn<any[], Promise<CommentThread>>();
+const mockSetStatus = vi.fn<any[], Promise<void>>();
+const mockDelete = vi.fn<any[], Promise<void>>();
+const mockAddReply = vi.fn<any[], Promise<Comment>>();
+const mockEditMessage = vi.fn<any[], Promise<void>>();
+const mockDeleteReply = vi.fn<any[], Promise<void>>();
+const mockResolveWithAI = vi.fn<any[], Promise<{ taskId: string }>>();
 
-vi.mock('../../../src/react/features/notes/notesApi', () => ({
-    notesApi: {
-        getComments: (...args: any[]) => mockGetComments(...args),
-        createThread: (...args: any[]) => mockCreateThread(...args),
-        updateThread: (...args: any[]) => mockUpdateThread(...args),
-        deleteThread: (...args: any[]) => mockDeleteThread(...args),
-        addComment: (...args: any[]) => mockAddComment(...args),
-        editComment: (...args: any[]) => mockEditComment(...args),
-        deleteComment: (...args: any[]) => mockDeleteComment(...args),
-        batchResolve: (...args: any[]) => mockBatchResolve(...args),
+vi.mock('../../../src/react/features/notes/noteCommentsApi', () => ({
+    noteCommentsApi: {
+        list: (...args: any[]) => mockList(...args),
+        create: (...args: any[]) => mockCreate(...args),
+        setStatus: (...args: any[]) => mockSetStatus(...args),
+        delete: (...args: any[]) => mockDelete(...args),
+        addReply: (...args: any[]) => mockAddReply(...args),
+        editMessage: (...args: any[]) => mockEditMessage(...args),
+        deleteReply: (...args: any[]) => mockDeleteReply(...args),
+        resolveWithAI: (...args: any[]) => mockResolveWithAI(...args),
     },
 }));
 
@@ -62,37 +62,26 @@ const THREAD_OPEN_OLDER: CommentThread = {
     createdAt: '2024-01-10T08:00:00Z',
 };
 
-const SAMPLE_SIDECAR: NoteSidecar = {
-    noteId: 'Notebook1/Page1',
-    threads: {
-        'thread-1': THREAD_OPEN,
-        'thread-2': THREAD_RESOLVED,
-    },
-};
-
-function makeSidecar(threads: CommentThread[]): NoteSidecar {
-    const map: Record<string, CommentThread> = {};
-    for (const t of threads) map[t.id] = t;
-    return { noteId: 'Notebook1/Page1', threads: map };
-}
+const SAMPLE_THREADS: CommentThread[] = [THREAD_OPEN, THREAD_RESOLVED];
 
 // ── Tests ──────────────────────────────────────────────────────────────────
 
 describe('useComments', () => {
     beforeEach(() => {
         vi.clearAllMocks();
-        mockBatchResolve.mockResolvedValue({ taskId: 'task-1' });
-        mockGetComments.mockResolvedValue(SAMPLE_SIDECAR);
-        mockCreateThread.mockImplementation(async (_wsId, _path, thread) => ({
-            thread: { ...thread, id: 'thread-new' },
+        mockResolveWithAI.mockResolvedValue({ taskId: 'task-1' });
+        mockList.mockResolvedValue(SAMPLE_THREADS);
+        mockCreate.mockImplementation(async (_wsId, _path, anchor, comment) => ({
+            id: 'thread-new', anchor, status: 'open', createdAt: new Date().toISOString(),
+            comments: [{ id: 'thread-new', content: comment, createdAt: new Date().toISOString() }],
         }));
-        mockUpdateThread.mockResolvedValue({ thread: THREAD_OPEN });
-        mockDeleteThread.mockResolvedValue(undefined);
-        mockAddComment.mockImplementation(async (_wsId, _path, _threadId, content) => ({
-            comment: { id: 'c-server', content, createdAt: new Date().toISOString() },
+        mockSetStatus.mockResolvedValue(undefined);
+        mockDelete.mockResolvedValue(undefined);
+        mockAddReply.mockImplementation(async (_wsId, _path, _threadId, content) => ({
+            id: 'c-server', content, createdAt: new Date().toISOString(),
         }));
-        mockEditComment.mockResolvedValue({ comment: { id: 'c1', content: 'edited', createdAt: THREAD_OPEN.comments[0].createdAt } });
-        mockDeleteComment.mockResolvedValue(undefined);
+        mockEditMessage.mockResolvedValue(undefined);
+        mockDeleteReply.mockResolvedValue(undefined);
     });
 
     afterEach(() => {
@@ -103,8 +92,8 @@ describe('useComments', () => {
 
     describe('loading', () => {
         it('sets loading=true while fetching, then false', async () => {
-            let resolveApi!: (val: NoteSidecar) => void;
-            mockGetComments.mockImplementation(() => new Promise(r => { resolveApi = r; }));
+            let resolveApi!: (val: CommentThread[]) => void;
+            mockList.mockImplementation(() => new Promise(r => { resolveApi = r; }));
 
             const { result } = renderHook(() =>
                 useComments({ workspaceId: 'ws1', notePath: 'Notebook1/Page1' }),
@@ -112,7 +101,7 @@ describe('useComments', () => {
 
             expect(result.current.loading).toBe(true);
 
-            await act(async () => { resolveApi(SAMPLE_SIDECAR); });
+            await act(async () => { resolveApi(SAMPLE_THREADS); });
 
             expect(result.current.loading).toBe(false);
         });
@@ -133,7 +122,7 @@ describe('useComments', () => {
 
             expect(result.current.threads).toEqual([]);
             expect(result.current.loading).toBe(false);
-            expect(mockGetComments).not.toHaveBeenCalled();
+            expect(mockList).not.toHaveBeenCalled();
         });
 
         it('reloads threads when notePath changes', async () => {
@@ -143,20 +132,20 @@ describe('useComments', () => {
             );
 
             await waitFor(() => expect(result.current.loading).toBe(false));
-            expect(mockGetComments).toHaveBeenCalledTimes(1);
+            expect(mockList).toHaveBeenCalledTimes(1);
 
             rerender({ path: 'Notebook1/Page2' });
 
-            await waitFor(() => expect(mockGetComments).toHaveBeenCalledTimes(2));
+            await waitFor(() => expect(mockList).toHaveBeenCalledTimes(2));
         });
 
-        it('calls notesApi.getComments with correct workspaceId and notePath', async () => {
+        it('calls noteCommentsApi.list with correct workspaceId and notePath', async () => {
             const { result } = renderHook(() =>
                 useComments({ workspaceId: 'ws-abc', notePath: 'MyNotebook/Note1' }),
             );
 
             await waitFor(() => expect(result.current.loading).toBe(false));
-            expect(mockGetComments).toHaveBeenCalledWith('ws-abc', 'MyNotebook/Note1', undefined);
+            expect(mockList).toHaveBeenCalledWith('ws-abc', 'MyNotebook/Note1', undefined);
         });
     });
 
@@ -250,7 +239,7 @@ describe('useComments', () => {
         });
 
         it('sorts by newest createdAt first within each group', async () => {
-            mockGetComments.mockResolvedValue(makeSidecar([THREAD_OPEN, THREAD_OPEN_OLDER, THREAD_RESOLVED]));
+            mockList.mockResolvedValue([THREAD_OPEN, THREAD_OPEN_OLDER, THREAD_RESOLVED]);
 
             const { result } = renderHook(() =>
                 useComments({ workspaceId: 'ws1', notePath: 'Notebook1/Page1' }),
@@ -310,7 +299,7 @@ describe('useComments', () => {
     // ── createThread ───────────────────────────────────────────────────────
 
     describe('createThread', () => {
-        it('calls notesApi.createThread and adds to local state', async () => {
+        it('calls noteCommentsApi.create and adds to local state', async () => {
             const { result } = renderHook(() =>
                 useComments({ workspaceId: 'ws1', notePath: 'Notebook1/Page1' }),
             );
@@ -322,7 +311,7 @@ describe('useComments', () => {
                 await result.current.createThread(anchor, 'My comment');
             });
 
-            expect(mockCreateThread).toHaveBeenCalledTimes(1);
+            expect(mockCreate).toHaveBeenCalledWith('ws1', 'Notebook1/Page1', anchor, 'My comment', undefined);
             expect(result.current.threads.length).toBe(3);
         });
 
@@ -365,7 +354,7 @@ describe('useComments', () => {
             expect(after?.status).toBe('resolved');
         });
 
-        it('calls notesApi.updateThread', async () => {
+        it('calls noteCommentsApi.setStatus', async () => {
             const { result } = renderHook(() =>
                 useComments({ workspaceId: 'ws1', notePath: 'Notebook1/Page1' }),
             );
@@ -374,11 +363,11 @@ describe('useComments', () => {
 
             await act(async () => { await result.current.resolveThread('thread-1'); });
 
-            expect(mockUpdateThread).toHaveBeenCalledWith('ws1', 'Notebook1/Page1', 'thread-1', 'resolved', undefined);
+            expect(mockSetStatus).toHaveBeenCalledWith('ws1', 'Notebook1/Page1', 'thread-1', 'resolved', undefined);
         });
 
         it('reverts on API failure and sets error', async () => {
-            mockUpdateThread.mockRejectedValueOnce(new Error('Network error'));
+            mockSetStatus.mockRejectedValueOnce(new Error('Network error'));
 
             const { result } = renderHook(() =>
                 useComments({ workspaceId: 'ws1', notePath: 'Notebook1/Page1' }),
@@ -411,7 +400,7 @@ describe('useComments', () => {
             expect(thread?.status).toBe('open');
         });
 
-        it('calls notesApi.updateThread', async () => {
+        it('calls noteCommentsApi.setStatus', async () => {
             const { result } = renderHook(() =>
                 useComments({ workspaceId: 'ws1', notePath: 'Notebook1/Page1' }),
             );
@@ -420,11 +409,11 @@ describe('useComments', () => {
 
             await act(async () => { await result.current.reopenThread('thread-2'); });
 
-            expect(mockUpdateThread).toHaveBeenCalledWith('ws1', 'Notebook1/Page1', 'thread-2', 'open', undefined);
+            expect(mockSetStatus).toHaveBeenCalledWith('ws1', 'Notebook1/Page1', 'thread-2', 'open', undefined);
         });
 
         it('reverts on API failure and sets error', async () => {
-            mockUpdateThread.mockRejectedValueOnce(new Error('Server down'));
+            mockSetStatus.mockRejectedValueOnce(new Error('Server down'));
 
             const { result } = renderHook(() =>
                 useComments({ workspaceId: 'ws1', notePath: 'Notebook1/Page1' }),
@@ -457,7 +446,7 @@ describe('useComments', () => {
             expect(result.current.threads.find(t => t.id === 'thread-1')).toBeUndefined();
         });
 
-        it('calls notesApi.deleteThread', async () => {
+        it('calls noteCommentsApi.delete', async () => {
             const { result } = renderHook(() =>
                 useComments({ workspaceId: 'ws1', notePath: 'Notebook1/Page1' }),
             );
@@ -466,7 +455,7 @@ describe('useComments', () => {
 
             await act(async () => { await result.current.deleteThread('thread-1'); });
 
-            expect(mockDeleteThread).toHaveBeenCalledWith('ws1', 'Notebook1/Page1', 'thread-1', undefined);
+            expect(mockDelete).toHaveBeenCalledWith('ws1', 'Notebook1/Page1', 'thread-1', undefined);
         });
 
         it('clears selectedThreadId if deleted thread was selected', async () => {
@@ -485,7 +474,7 @@ describe('useComments', () => {
         });
 
         it('reverts on API failure and sets error', async () => {
-            mockDeleteThread.mockRejectedValueOnce(new Error('Delete failed'));
+            mockDelete.mockRejectedValueOnce(new Error('Delete failed'));
 
             const { result } = renderHook(() =>
                 useComments({ workspaceId: 'ws1', notePath: 'Notebook1/Page1' }),
@@ -519,7 +508,7 @@ describe('useComments', () => {
             expect(threadAfter.comments.length).toBe(commentCountBefore + 1);
         });
 
-        it('calls notesApi.addComment with threadId and content', async () => {
+        it('calls noteCommentsApi.addReply with threadId and content', async () => {
             const { result } = renderHook(() =>
                 useComments({ workspaceId: 'ws1', notePath: 'Notebook1/Page1' }),
             );
@@ -528,11 +517,11 @@ describe('useComments', () => {
 
             await act(async () => { await result.current.addComment('thread-1', 'New reply'); });
 
-            expect(mockAddComment).toHaveBeenCalledWith('ws1', 'Notebook1/Page1', 'thread-1', 'New reply', undefined);
+            expect(mockAddReply).toHaveBeenCalledWith('ws1', 'Notebook1/Page1', 'thread-1', 'New reply', undefined);
         });
 
         it('reverts on API failure', async () => {
-            mockAddComment.mockRejectedValueOnce(new Error('Add failed'));
+            mockAddReply.mockRejectedValueOnce(new Error('Add failed'));
 
             const { result } = renderHook(() =>
                 useComments({ workspaceId: 'ws1', notePath: 'Notebook1/Page1' }),
@@ -567,7 +556,7 @@ describe('useComments', () => {
             expect(comment.content).toBe('Updated text');
         });
 
-        it('calls notesApi.editComment', async () => {
+        it('calls noteCommentsApi.editMessage', async () => {
             const { result } = renderHook(() =>
                 useComments({ workspaceId: 'ws1', notePath: 'Notebook1/Page1' }),
             );
@@ -576,11 +565,11 @@ describe('useComments', () => {
 
             await act(async () => { await result.current.editComment('thread-1', 'c1', 'Updated'); });
 
-            expect(mockEditComment).toHaveBeenCalledWith('ws1', 'Notebook1/Page1', 'thread-1', 'c1', 'Updated', undefined);
+            expect(mockEditMessage).toHaveBeenCalledWith('ws1', 'Notebook1/Page1', 'thread-1', 'c1', 'Updated', undefined);
         });
 
         it('reverts on API failure', async () => {
-            mockEditComment.mockRejectedValueOnce(new Error('Edit failed'));
+            mockEditMessage.mockRejectedValueOnce(new Error('Edit failed'));
 
             const { result } = renderHook(() =>
                 useComments({ workspaceId: 'ws1', notePath: 'Notebook1/Page1' }),
@@ -600,6 +589,21 @@ describe('useComments', () => {
     // ── deleteComment ──────────────────────────────────────────────────────
 
     describe('deleteComment', () => {
+        it('deletes the whole thread when the first message is deleted', async () => {
+            const firstIsComment = { ...THREAD_OPEN, comments: [{ ...THREAD_OPEN.comments[0], id: 'thread-1' }, THREAD_OPEN.comments[1]] };
+            mockList.mockResolvedValue([firstIsComment, THREAD_RESOLVED]);
+            const { result } = renderHook(() =>
+                useComments({ workspaceId: 'ws1', notePath: 'Notebook1/Page1' }),
+            );
+            await waitFor(() => expect(result.current.loading).toBe(false));
+
+            await act(async () => { await result.current.deleteComment('thread-1', 'thread-1'); });
+
+            expect(mockDelete).toHaveBeenCalledWith('ws1', 'Notebook1/Page1', 'thread-1', undefined);
+            expect(mockDeleteReply).not.toHaveBeenCalled();
+            expect(result.current.threads.find(t => t.id === 'thread-1')).toBeUndefined();
+        });
+
         it('optimistically removes comment from thread', async () => {
             const { result } = renderHook(() =>
                 useComments({ workspaceId: 'ws1', notePath: 'Notebook1/Page1' }),
@@ -613,7 +617,7 @@ describe('useComments', () => {
             expect(thread.comments.find(c => c.id === 'c1')).toBeUndefined();
         });
 
-        it('calls notesApi.deleteComment', async () => {
+        it('calls noteCommentsApi.deleteReply', async () => {
             const { result } = renderHook(() =>
                 useComments({ workspaceId: 'ws1', notePath: 'Notebook1/Page1' }),
             );
@@ -622,11 +626,11 @@ describe('useComments', () => {
 
             await act(async () => { await result.current.deleteComment('thread-1', 'c2'); });
 
-            expect(mockDeleteComment).toHaveBeenCalledWith('ws1', 'Notebook1/Page1', 'thread-1', 'c2', undefined);
+            expect(mockDeleteReply).toHaveBeenCalledWith('ws1', 'Notebook1/Page1', 'thread-1', 'c2', undefined);
         });
 
         it('reverts on API failure', async () => {
-            mockDeleteComment.mockRejectedValueOnce(new Error('Delete comment failed'));
+            mockDeleteReply.mockRejectedValueOnce(new Error('Delete comment failed'));
 
             const { result } = renderHook(() =>
                 useComments({ workspaceId: 'ws1', notePath: 'Notebook1/Page1' }),
@@ -652,17 +656,17 @@ describe('useComments', () => {
             );
 
             await waitFor(() => expect(result.current.loading).toBe(false));
-            expect(mockGetComments).toHaveBeenCalledTimes(1);
+            expect(mockList).toHaveBeenCalledTimes(1);
 
             await act(async () => { await result.current.reload(); });
 
-            expect(mockGetComments).toHaveBeenCalledTimes(2);
+            expect(mockList).toHaveBeenCalledTimes(2);
         });
 
         it('clears error state', async () => {
-            mockGetComments
+            mockList
                 .mockRejectedValueOnce(new Error('First load failed'))
-                .mockResolvedValue(SAMPLE_SIDECAR);
+                .mockResolvedValue(SAMPLE_THREADS);
 
             const { result } = renderHook(() =>
                 useComments({ workspaceId: 'ws1', notePath: 'Notebook1/Page1' }),
@@ -681,7 +685,7 @@ describe('useComments', () => {
 
     describe('error handling', () => {
         it('sets error when initial load fails', async () => {
-            mockGetComments.mockRejectedValueOnce(new Error('Load error'));
+            mockList.mockRejectedValueOnce(new Error('Load error'));
 
             const { result } = renderHook(() =>
                 useComments({ workspaceId: 'ws1', notePath: 'Notebook1/Page1' }),
@@ -693,9 +697,9 @@ describe('useComments', () => {
         });
 
         it('clears error on successful reload', async () => {
-            mockGetComments
+            mockList
                 .mockRejectedValueOnce(new Error('Temp error'))
-                .mockResolvedValue(SAMPLE_SIDECAR);
+                .mockResolvedValue(SAMPLE_THREADS);
 
             const { result } = renderHook(() =>
                 useComments({ workspaceId: 'ws1', notePath: 'Notebook1/Page1' }),
@@ -715,8 +719,8 @@ describe('useComments', () => {
     // the thread IDs and the `resolve_comment` tool.
 
     describe('resolveWithAI', () => {
-        it('enqueues via notesApi.batchResolve and returns the task id', async () => {
-            mockGetComments.mockResolvedValue(makeSidecar([THREAD_OPEN]));
+        it('enqueues via noteCommentsApi.resolveWithAI and returns the task id', async () => {
+            mockList.mockResolvedValue([THREAD_OPEN]);
 
             const { result } = renderHook(() =>
                 useComments({ workspaceId: 'ws1', notePath: 'Notebook1/Page1' }),
@@ -729,13 +733,13 @@ describe('useComments', () => {
                 returned = await result.current.resolveWithAI('document body');
             });
 
-            expect(mockBatchResolve).toHaveBeenCalledOnce();
-            expect(mockBatchResolve).toHaveBeenCalledWith('ws1', 'Notebook1/Page1', 'document body', undefined, undefined);
+            expect(mockResolveWithAI).toHaveBeenCalledOnce();
+            expect(mockResolveWithAI).toHaveBeenCalledWith('ws1', 'Notebook1/Page1', 'document body', undefined, undefined);
             expect(returned).toEqual({ taskId: 'task-1' });
         });
 
         it('forwards userContext and root to the endpoint', async () => {
-            mockGetComments.mockResolvedValue(makeSidecar([THREAD_OPEN]));
+            mockList.mockResolvedValue([THREAD_OPEN]);
 
             const { result } = renderHook(() =>
                 useComments({ workspaceId: 'ws1', notePath: 'Notebook1/Page1', root: 'root-2' }),
@@ -747,13 +751,13 @@ describe('useComments', () => {
                 await result.current.resolveWithAI('document body', 'extra context');
             });
 
-            expect(mockBatchResolve).toHaveBeenCalledWith('ws1', 'Notebook1/Page1', 'document body', 'extra context', 'root-2');
+            expect(mockResolveWithAI).toHaveBeenCalledWith('ws1', 'Notebook1/Page1', 'document body', 'extra context', 'root-2');
         });
 
         it('toggles resolveWithAILoading around the request', async () => {
-            mockGetComments.mockResolvedValue(makeSidecar([THREAD_OPEN]));
+            mockList.mockResolvedValue([THREAD_OPEN]);
             let release!: (val: { taskId: string }) => void;
-            mockBatchResolve.mockImplementation(() => new Promise(r => { release = r; }));
+            mockResolveWithAI.mockImplementation(() => new Promise(r => { release = r; }));
 
             const { result } = renderHook(() =>
                 useComments({ workspaceId: 'ws1', notePath: 'Notebook1/Page1' }),
@@ -770,8 +774,8 @@ describe('useComments', () => {
         });
 
         it('surfaces the error and rethrows when the endpoint fails', async () => {
-            mockGetComments.mockResolvedValue(makeSidecar([THREAD_OPEN]));
-            mockBatchResolve.mockRejectedValueOnce(new Error('No open comments to resolve'));
+            mockList.mockResolvedValue([THREAD_OPEN]);
+            mockResolveWithAI.mockRejectedValueOnce(new Error('No open comments to resolve'));
 
             const { result } = renderHook(() =>
                 useComments({ workspaceId: 'ws1', notePath: 'Notebook1/Page1' }),

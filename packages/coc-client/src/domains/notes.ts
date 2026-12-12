@@ -1,8 +1,4 @@
 import type {
-  BatchResolveNoteCommentsResponse,
-  Comment,
-  CommentThread,
-  CommentThreadStatus,
   CreateNoteChatRequest,
   CreateNoteChatResponse,
   CreateNoteNodeResponse,
@@ -15,7 +11,6 @@ import type {
   NoteFileLogResponse,
   NoteFilePreviewResponse,
   NoteSearchResponse,
-  NoteSidecar,
   NotesGitAutoCommitStatus,
   NotesGitCommitResponse,
   NotesGitDiff,
@@ -150,84 +145,6 @@ export class NotesClient {
   previewFile(workspaceId: string, filePath: string): Promise<NoteFilePreviewResponse> {
     return this.transport.request<NoteFilePreviewResponse>(workspaceNotesPath(workspaceId, '/file-preview'), {
       query: { path: filePath },
-    });
-  }
-
-  getComments(workspaceId: string, notePath: string, root?: string): Promise<NoteSidecar> {
-    return this.transport.request<NoteSidecar>(workspaceNotesPath(workspaceId, '/comments'), {
-      query: compactQuery({ path: notePath, root }),
-    });
-  }
-
-  saveComments(workspaceId: string, notePath: string, threads: Record<string, CommentThread>, root?: string): Promise<void> {
-    return this.transport.request<void>(workspaceNotesPath(workspaceId, '/comments'), {
-      method: 'PUT',
-      body: { path: notePath, threads: { ...threads }, ...(root ? { root } : {}) },
-    });
-  }
-
-  createThread(workspaceId: string, notePath: string, thread: CommentThread, root?: string): Promise<{ thread: CommentThread }> {
-    return this.transport.request<{ thread: CommentThread }>(workspaceNotesPath(workspaceId, '/comments/thread'), {
-      method: 'POST',
-      body: { path: notePath, thread, ...(root ? { root } : {}) },
-    });
-  }
-
-  updateThread(workspaceId: string, notePath: string, threadId: string, status: CommentThreadStatus, root?: string): Promise<{ thread: CommentThread }> {
-    return this.transport.request<{ thread: CommentThread }>(
-      workspaceNotesPath(workspaceId, `/comments/thread/${encodePathSegment(threadId)}`),
-      {
-        method: 'PATCH',
-        body: { path: notePath, status, ...(root ? { root } : {}) },
-      },
-    );
-  }
-
-  deleteThread(workspaceId: string, notePath: string, threadId: string, root?: string): Promise<void> {
-    return this.transport.request<void>(
-      workspaceNotesPath(workspaceId, `/comments/thread/${encodePathSegment(threadId)}`),
-      {
-        method: 'DELETE',
-        query: compactQuery({ path: notePath, root }),
-      },
-    );
-  }
-
-  addComment(workspaceId: string, notePath: string, threadId: string, content: string, root?: string): Promise<{ comment: Comment }> {
-    return this.transport.request<{ comment: Comment }>(
-      workspaceNotesPath(workspaceId, `/comments/thread/${encodePathSegment(threadId)}/comment`),
-      {
-        method: 'POST',
-        body: { path: notePath, content, ...(root ? { root } : {}) },
-      },
-    );
-  }
-
-  editComment(workspaceId: string, notePath: string, threadId: string, commentId: string, content: string, root?: string): Promise<{ comment: Comment }> {
-    return this.transport.request<{ comment: Comment }>(
-      workspaceNotesPath(workspaceId, `/comments/thread/${encodePathSegment(threadId)}/comment/${encodePathSegment(commentId)}`),
-      {
-        method: 'PATCH',
-        body: { path: notePath, content, ...(root ? { root } : {}) },
-      },
-    );
-  }
-
-  deleteComment(workspaceId: string, notePath: string, threadId: string, commentId: string, root?: string): Promise<void> {
-    return this.transport.request<void>(
-      workspaceNotesPath(workspaceId, `/comments/thread/${encodePathSegment(threadId)}/comment/${encodePathSegment(commentId)}`),
-      {
-        method: 'DELETE',
-        query: compactQuery({ path: notePath, root }),
-      },
-    );
-  }
-
-  batchResolve(workspaceId: string, notePath: string, documentContent: string, userContext?: string, root?: string): Promise<BatchResolveNoteCommentsResponse> {
-    return this.transport.request<BatchResolveNoteCommentsResponse>(workspaceNotesPath(workspaceId, '/batch-resolve'), {
-      method: 'POST',
-      query: compactQuery({ path: notePath, root }),
-      body: { documentContent, ...(userContext ? { userContext } : {}) },
     });
   }
 
