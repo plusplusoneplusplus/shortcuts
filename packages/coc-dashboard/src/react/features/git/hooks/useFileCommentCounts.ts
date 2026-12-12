@@ -11,6 +11,7 @@
 import { useState, useEffect, useCallback } from 'react';
 import { getWsPath } from '../../../utils/config';
 import { cloneWsUrl } from '../../../api/wsUrl';
+import { useRealtime } from '../../../hooks/useRealtime';
 import { useCocClient } from '../../../repos/cloneRouting';
 
 export function useFileCommentCounts(
@@ -20,7 +21,7 @@ export function useFileCommentCounts(
 ): Map<string, number> {
     const [counts, setCounts] = useState<Map<string, number>>(new Map());
     // Route the count fetch to the workspace's clone server (AC-07); the WS
-    // subscription below stays on cloneWsUrl(getWsPath()) unchanged (AC-03).
+    // live-update listener below stays on cloneWsUrl(getWsPath()) (AC-03).
     const cloneClient = useCocClient(wsId);
 
     const fetchCounts = useCallback(() => {
@@ -45,20 +46,12 @@ export function useFileCommentCounts(
         fetchCounts();
     }, [fetchCounts]);
 
-    // WebSocket subscription for instant refresh on diff-comment-updated
-    useEffect(() => {
-        if (!wsId) return;
-        const ws = new WebSocket(cloneWsUrl(getWsPath()));
-        ws.addEventListener('message', (event) => {
-            try {
-                const msg = JSON.parse(event.data as string) as { type: string; workspaceId?: string };
-                if (msg.type === 'diff-comment-updated' && msg.workspaceId === wsId) {
-                    fetchCounts();
-                }
-            } catch { /* ignore parse errors */ }
-        });
-        return () => { ws.close(); };
+    // Instant refresh on diff-comment-updated, over the shared live-update socket.
+    const onMessage = useCallback((message: unknown) => {
+        const msg = message as { type?: string; workspaceId?: string } | null;
+        if (msg?.type === 'diff-comment-updated' && msg.workspaceId === wsId) { fetchCounts(); }
     }, [wsId, fetchCounts]);
+    useRealtime(wsId ? cloneWsUrl(getWsPath()) : null, onMessage);
 
     return counts;
 }

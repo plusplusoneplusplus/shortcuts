@@ -61,6 +61,7 @@ class Socket {
     static instances: Socket[] = [];
     readonly sent: string[] = [];
     closed = false;
+    readyState = 0;
     private listeners = new Map<string, Array<(event: MessageEvent) => void>>();
     constructor(readonly url: string) { Socket.instances.push(this); }
     addEventListener(type: string, listener: (event: MessageEvent) => void) {
@@ -69,6 +70,7 @@ class Socket {
     send(value: string) { this.sent.push(value); }
     close() { this.closed = true; }
     emit(type: string, value?: unknown) {
+        if (type === 'open') this.readyState = 1;
         for (const listener of this.listeners.get(type) ?? []) {
             listener(new MessageEvent(type, { data: typeof value === 'string' ? value : JSON.stringify(value) }));
         }
@@ -347,7 +349,7 @@ describe('comment domain contracts and cancellation', () => {
         expect(result.current.comments).toEqual([comment]);
         const socket = Socket.instances[0];
         act(() => socket.emit('open'));
-        expect(JSON.parse(socket.sent[0])).toEqual({ type: 'subscribe-diff', context });
+        expect(socket.sent).toEqual([]); // diff events are broadcast; no subscribe frame
         act(() => {
             socket.emit('message', 'not json');
             socket.emit('message', { type: 'comment-resolved', filePath: context.filePath });

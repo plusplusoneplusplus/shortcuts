@@ -35,7 +35,7 @@ import { useMyLifeEnabled } from '../hooks/feature-flags/useMyLifeEnabled';
 import { RepoManagementPopover } from '../repos/RepoManagementPopover';
 import { findRepoBySelectionId, parseRemoteCloneKey } from '../repos/cloneIdentity';
 import { useBreakpoint } from '../hooks/ui/useBreakpoint';
-import { isDesktopShell } from '../hooks/ui/useDesktopShell';
+import { isMacDesktopShell } from '../hooks/ui/useDesktopShell';
 import { getHostname } from '../utils/config';
 import { useWorkspaceNavigation } from '../hooks/useWorkspaceNavigation';
 import { useLockedWorkspaceId } from '../features/scope-window/useWindowLock';
@@ -67,14 +67,8 @@ export function TopBar({ onAdminOpen }: TopBarProps = {}) {
     const isWindowLocked = !!useLockedWorkspaceId();
     // On macOS desktop the native title bar is replaced by hiddenInset traffic lights
     // that overlay the left edge of this header. Reserve space so they don't cover
-    // the hamburger button. Falls back to navigator.platform for builds where the
-    // preload hasn't yet exposed cocDesktop.platform.
-    const isMacDesktop =
-        isDesktopShell() &&
-        (
-            (window as { cocDesktop?: { platform?: string } }).cocDesktop?.platform === 'darwin' ||
-            /Mac/.test(navigator.platform)
-        );
+    // the hamburger button.
+    const isMacDesktop = isMacDesktopShell();
 
     const goToRepos = useCallback(() => {
         dispatch({ type: 'SET_ACTIVE_TAB', tab: 'repos' });
