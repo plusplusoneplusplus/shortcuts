@@ -52,7 +52,7 @@ import { testMcpConnection } from './mcp-connection-tester';
 import { discoverWorkspaceMcpTools } from './mcp-tools-discovery';
 import { resolveWorkspaceMcp, mcpConnectionFingerprint, type EffectiveMcpServer, type McpDefinitionSource, type McpMemberRef } from '../workspaces/workspace-mcp-resolver';
 import { createCache } from '../cache/in-memory-cache';
-import { isRepoGroupWorkspaceId } from '../workspaces/repo-group-workspace';
+import { isRepoGroupWorkspaceId, projectAppearance, readRepoGroup } from '../workspaces/repo-group-workspace';
 import { readMcpServerAuthInfo, type McpOAuthTokenStore, type McpServerAuthStatus } from '../mcp-oauth';
 import { getServerLogger } from '../logging/server-logger';
 import { isTeamsMcpServer, teamsNativeAuthStatus } from '../messaging/teams-native-auth';
@@ -399,8 +399,11 @@ export function registerApiWorkspaceRoutes(ctx: Omit<ApiRouteContext, 'gitOpsSto
             };
             const enriched = workspaces.map(ws => {
                 const wsl = detectWslWorkspace(ws.rootPath, wslEnv);
+                // Projects (repo groups) carry their icon, color and archive state from group.json.
+                const group = ctx.dataDir && isRepoGroupWorkspaceId(ws.id) ? readRepoGroup(ctx.dataDir, ws.id) : undefined;
                 return {
                     ...ws,
+                    ...(group ? projectAppearance(group) : {}),
                     isGitRepo: hasGitDirectory(ws.rootPath),
                     copyPath: resolveHostCopyPath(ws.rootPath),
                     ...(wsl ? { wsl } : {}),

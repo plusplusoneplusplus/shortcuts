@@ -14,6 +14,8 @@ import { useState, type ReactNode, type KeyboardEvent } from 'react';
 import { cn } from '../../ui';
 import { useResizablePanel } from '../../hooks/ui/useResizablePanel';
 import { ThreadStateDot } from './ThreadStateDot';
+import { ProjectIcon } from './projectAppearance';
+import { ProjectMenuButton, ProjectRenameInput, type ProjectMenuAction } from './ProjectMenu';
 import { RemoteStatusDot } from '../remote-shell/RemoteStatusDot';
 import {
     GLOBAL_WORKSPACE_ID,
@@ -34,6 +36,7 @@ import {
 } from './projectsModel';
 
 export const REPOS_OPEN_KEY = 'coc-projects-shell-repos-open';
+export const ARCHIVED_OPEN_KEY = 'coc-projects-shell-archived-open';
 export const SIDEBAR_WIDTH_KEY = 'coc-projects-shell-sidebar-width';
 export const SIDEBAR_DEFAULT_WIDTH = 264;
 export const SIDEBAR_MIN_WIDTH = 200;
@@ -55,6 +58,16 @@ export interface ProjectSidebarProps {
     pinned: string[];
     onTogglePin: (key: string) => void;
     onNewProject: () => void;
+    /** Archived projects, listed under a collapsed Archived section. */
+    archived?: ShellProject[];
+    /**
+     * A project's ⋯ menu picked something other than Pin and Rename (those the
+     * sidebar handles: Pin through onTogglePin, Rename inline). Without it,
+     * project rows keep the plain pin button and have no menu.
+     */
+    onProjectAction?: (action: Exclude<ProjectMenuAction, 'pin' | 'rename'>, project: ShellProject) => void;
+    /** Save an inline rename; reject to keep the field open with the error. */
+    onRenameProject?: (project: ShellProject, name: string) => Promise<void>;
     /** Footer below the scrolling list (the Projects shell passes its AccountMenu). */
     footer?: ReactNode;
     /** Overrides the column width (the phone drawer passes its own); the column is then not resizable. */
@@ -110,15 +123,17 @@ function PinButton({ pinned, label, onClick }: { pinned: boolean; label: string;
     );
 }
 
-function readReposOpen(): boolean {
-    try { return window.localStorage.getItem(REPOS_OPEN_KEY) === '1'; } catch { return false; }
+function readOpen(key: string): boolean {
+    try { return window.localStorage.getItem(key) === '1'; } catch { return false; }
 }
 
 export function ProjectSidebar({
     projectSections, repos, recents, route, activeSelectionId, inboxCount, pinned, onTogglePin,
-    onNewProject, footer, className, macTitleBar = false,
+    onNewProject, footer, className, macTitleBar = false, archived = [], onProjectAction, onRenameProject,
 }: ProjectSidebarProps) {
-    const [reposOpen, setReposOpen] = useState(readReposOpen);
+    const [reposOpen, setReposOpen] = useState(() => readOpen(REPOS_OPEN_KEY));
+    const [archivedOpen, setArchivedOpen] = useState(() => readOpen(ARCHIVED_OPEN_KEY));
+    const [renamingId, setRenamingId] = useState<string | null>(null);
     const [recentsOpen, setRecentsOpen] = useState(true);
     const resizable = className === undefined;
     const { width, isDragging, handleMouseDown, handleTouchStart, resetWidth, setSize } = useResizablePanel({
@@ -139,11 +154,44 @@ export function ProjectSidebar({
     const isPinned = (key: string) => pinned.includes(key);
     const unpinnedRecents = recents.filter(chat => !isPinned(pinKey({ kind: 'chat', taskId: chat.summary.id })));
 
-    const toggleRepos = () => {
-        setReposOpen(open => {
-            try { window.localStorage.setItem(REPOS_OPEN_KEY, open ? '0' : '1'); } catch { /* private mode */ }
+    const persistToggle = (key: string, set: (fn: (open: boolean) => boolean) => void) => () => {
+        set(open => {
+            try { window.localStorage.setItem(key, open ? '0' : '1'); } catch { /* private mode */ }
             return !open;
         });
+    };
+    const toggleRepos = persistToggle(REPOS_OPEN_KEY, setReposOpen);
+    const toggleArchived = persistToggle(ARCHIVED_OPEN_KEY, setArchivedOpen);
+
+    /** A project row: inline rename field, or the link with its ⋯ menu (or plain pin button when there is no menu). */
+    const projectRow = (project: ShellProject, testId: string, extra?: ReactNode) => {
+        const key = pinKey({ kind: 'project', selectionId: project.selectionId });
+        if (renamingId === project.selectionId && onRenameProject) {
+            return (
+                <ProjectRenameInput project={project} onCancel={() => setRenamingId(null)}
+                    onSubmit={async name => { await onRenameProject(project, name); setRenamingId(null); }} />
+            );
+        }
+        return (
+            <>
+                <a href={projectHash(project.selectionId)}
+                    data-testid={testId} data-project-id={project.selectionId}
+                    className={cn(ROW, 'pr-8', activeSelectionId === project.selectionId && ACTIVE, project.offline && 'opacity-60')}>
+                    <ProjectIcon icon={project.icon} color={project.color} />
+                    <span className="truncate">{project.name}</span>
+                    {extra}
+                </a>
+                {onProjectAction ? (
+                    <ProjectMenuButton project={project} pinned={isPinned(key)} onAction={action => {
+                        if (action === 'pin') onTogglePin(key);
+                        else if (action === 'rename') { if (onRenameProject) setRenamingId(project.selectionId); }
+                        else onProjectAction(action, project);
+                    }} />
+                ) : (
+                    <PinButton pinned={isPinned(key)} label={project.name} onClick={() => onTogglePin(key)} />
+                )}
+            </>
+        );
     };
 
     return (
@@ -184,19 +232,16 @@ export function ProjectSidebar({
                         <div className={HEADING}><span>Pinned</span></div>
                         {pinnedEntries.map(entry => (
                             <div key={entry.key} className="group relative">
-                                {entry.kind === 'project' ? (
-                                    <a href={projectHash(entry.project.selectionId)} data-testid="projects-pinned-row"
-                                        className={cn(ROW, 'pr-8', activeSelectionId === entry.project.selectionId && ACTIVE)}>
-                                        <Icon name="group" /><span className="truncate">{entry.project.name}</span>
-                                    </a>
-                                ) : (
-                                    <a href={chatHash(GLOBAL_WORKSPACE_ID, entry.chat.summary.id)} data-testid="projects-pinned-row"
-                                        className={cn(ROW, 'pr-8', taskId === entry.chat.summary.id && ACTIVE)}>
-                                        <Icon name="chat" /><span className="min-w-0 flex-1 truncate">{entry.chat.title}</span>
-                                        {entry.chat.state !== 'done' && <ThreadStateDot state={entry.chat.state} />}
-                                    </a>
+                                {entry.kind === 'project' ? projectRow(entry.project, 'projects-pinned-row') : (
+                                    <>
+                                        <a href={chatHash(GLOBAL_WORKSPACE_ID, entry.chat.summary.id)} data-testid="projects-pinned-row"
+                                            className={cn(ROW, 'pr-8', taskId === entry.chat.summary.id && ACTIVE)}>
+                                            <Icon name="chat" /><span className="min-w-0 flex-1 truncate">{entry.chat.title}</span>
+                                            {entry.chat.state !== 'done' && <ThreadStateDot state={entry.chat.state} />}
+                                        </a>
+                                        <PinButton pinned label={entry.chat.title} onClick={() => onTogglePin(entry.key)} />
+                                    </>
                                 )}
-                                <PinButton pinned label={entry.kind === 'project' ? entry.project.name : entry.chat.title} onClick={() => onTogglePin(entry.key)} />
                             </div>
                         ))}
                     </div>
@@ -223,21 +268,12 @@ export function ProjectSidebar({
                                     <span className="min-w-0 truncate">{section.remote ? `${section.label} (remote)` : section.label}</span>
                                 </div>
                             )}
-                            {section.projects.map(project => {
-                                const key = pinKey({ kind: 'project', selectionId: project.selectionId });
-                                return (
-                                    <div key={project.selectionId} className="group relative">
-                                        <a href={projectHash(project.selectionId)}
-                                            data-testid="projects-project-row" data-project-id={project.selectionId}
-                                            className={cn(ROW, 'pr-8', activeSelectionId === project.selectionId && ACTIVE, project.offline && 'opacity-60')}>
-                                            <Icon name="group" />
-                                            <span className="truncate">{project.name}</span>
-                                            {project.offline && <span className="ml-auto text-[11px] text-[#616161]">offline</span>}
-                                        </a>
-                                        <PinButton pinned={isPinned(key)} label={project.name} onClick={() => onTogglePin(key)} />
-                                    </div>
-                                );
-                            })}
+                            {section.projects.map(project => (
+                                <div key={project.selectionId} className="group relative">
+                                    {projectRow(project, 'projects-project-row',
+                                        project.offline ? <span className="ml-auto text-[11px] text-[#616161]">offline</span> : undefined)}
+                                </div>
+                            ))}
                         </div>
                     )
                 ))}
@@ -259,6 +295,34 @@ export function ProjectSidebar({
                             </div>
                         ))}
                     </div>
+                )}
+
+                {archived.length > 0 && (
+                    <>
+                        <button type="button" className={HEADING} onClick={toggleArchived} aria-expanded={archivedOpen} data-testid="projects-archived-toggle">
+                            <span>Archived</span><Chevron open={archivedOpen} />
+                            <span className="ml-auto text-[11px] font-normal">{archived.length}</span>
+                        </button>
+                        {archivedOpen && (
+                            <div data-testid="projects-archived">
+                                {archived.map(project => (
+                                    <div key={project.selectionId} className="group relative opacity-75">
+                                        <a href={projectHash(project.selectionId)} data-testid="projects-archived-row" data-project-id={project.selectionId}
+                                            className={cn(ROW, 'py-1 pr-8', activeSelectionId === project.selectionId && ACTIVE)}>
+                                            <ProjectIcon icon={project.icon} color={project.color} />
+                                            <span className="truncate">{project.name}</span>
+                                            {project.serverLabel && <span className="ml-auto truncate text-[11px] text-[#8a8a8a]">{project.serverLabel}</span>}
+                                        </a>
+                                        {onProjectAction && (
+                                            <ProjectMenuButton project={project} pinned={false} onAction={action => {
+                                                if (action !== 'pin' && action !== 'rename') onProjectAction(action, project);
+                                            }} />
+                                        )}
+                                    </div>
+                                ))}
+                            </div>
+                        )}
+                    </>
                 )}
 
                 {repos.length > 0 && (

@@ -190,4 +190,98 @@ describe('ProjectSidebar resizing', () => {
         expect(screen.queryByTestId('projects-sidebar-resize-handle')).toBeNull();
         expect(nav().style.width).toBe('');
     });
+
+    describe('project ⋯ menu', () => {
+        const openMenu = (index = 0) => fireEvent.click(screen.getAllByTestId('projects-project-menu-btn')[index]);
+
+        it('keeps the plain pin button when no menu handler is given', () => {
+            renderSidebar();
+            expect(screen.queryByTestId('projects-project-menu-btn')).toBeNull();
+        });
+
+        it('lists the actions and runs Pin through onTogglePin', () => {
+            const props = renderSidebar({ onProjectAction: vi.fn(), onRenameProject: vi.fn() });
+            openMenu();
+            const items = within(screen.getByTestId('projects-project-menu')).getAllByRole('menuitem').map(i => i.textContent);
+            expect(items).toEqual(['PinP', 'RenameR', 'Icon and colorI', 'SettingsS', 'ArchiveA', 'Delete⌫']);
+            fireEvent.click(screen.getByTestId('projects-menu-pin'));
+            expect(props.onTogglePin).toHaveBeenCalledWith('project:group-p');
+            expect(screen.queryByTestId('projects-project-menu')).toBeNull();
+        });
+
+        it('says Unpin for a pinned project and runs items by their letter', () => {
+            const onProjectAction = vi.fn();
+            renderSidebar({ pinned: ['project:group-p'], onProjectAction, onRenameProject: vi.fn() });
+            openMenu();
+            expect(screen.getByTestId('projects-menu-pin').textContent).toContain('Unpin');
+            fireEvent.keyDown(document, { key: 's' });
+            expect(onProjectAction).toHaveBeenCalledWith('settings', expect.objectContaining({ selectionId: 'group-p' }));
+            openMenu();
+            fireEvent.keyDown(document, { key: 'Backspace' });
+            expect(onProjectAction).toHaveBeenLastCalledWith('delete', expect.objectContaining({ selectionId: 'group-p' }));
+        });
+
+        it('closes on Escape without running anything', () => {
+            const onProjectAction = vi.fn();
+            renderSidebar({ onProjectAction });
+            openMenu();
+            fireEvent.keyDown(document, { key: 'Escape' });
+            expect(screen.queryByTestId('projects-project-menu')).toBeNull();
+            expect(onProjectAction).not.toHaveBeenCalled();
+        });
+
+        it('renames inline: Enter saves the new name, Escape cancels', async () => {
+            const onRenameProject = vi.fn().mockResolvedValue(undefined);
+            renderSidebar({ onProjectAction: vi.fn(), onRenameProject });
+            openMenu();
+            fireEvent.click(screen.getByTestId('projects-menu-rename'));
+            const input = screen.getByTestId('projects-rename-input') as HTMLInputElement;
+            expect(input.value).toBe('Empty project');
+            fireEvent.change(input, { target: { value: 'Renamed' } });
+            fireEvent.keyDown(input, { key: 'Enter' });
+            await vi.waitFor(() => expect(screen.queryByTestId('projects-rename-input')).toBeNull());
+            expect(onRenameProject).toHaveBeenCalledWith(expect.objectContaining({ selectionId: 'group-p' }), 'Renamed');
+
+            openMenu();
+            fireEvent.click(screen.getByTestId('projects-menu-rename'));
+            fireEvent.keyDown(screen.getByTestId('projects-rename-input'), { key: 'Escape' });
+            expect(screen.queryByTestId('projects-rename-input')).toBeNull();
+            expect(onRenameProject).toHaveBeenCalledTimes(1);
+        });
+
+        it('keeps the field open with the error when a rename fails', async () => {
+            const onRenameProject = vi.fn().mockRejectedValue(new Error('Name taken'));
+            renderSidebar({ onProjectAction: vi.fn(), onRenameProject });
+            openMenu();
+            fireEvent.click(screen.getByTestId('projects-menu-rename'));
+            const input = screen.getByTestId('projects-rename-input');
+            fireEvent.change(input, { target: { value: 'Other' } });
+            fireEvent.keyDown(input, { key: 'Enter' });
+            expect(await screen.findByRole('alert')).toBeTruthy();
+            expect(screen.getByTestId('projects-rename-input')).toBeTruthy();
+        });
+
+        it('shows the picked icon and color on the row', () => {
+            const styled = splitProjects(buildProjectSections([{ id: 'group-s', name: 'Styled', virtual: true, projectIcon: 'rocket', projectColor: 'green' }]));
+            renderSidebar({ projectSections: styled.projectSections, repos: [] });
+            const icon = within(screen.getByTestId('projects-project-row')).getByTestId('projects-project-icon');
+            expect(icon.getAttribute('data-icon')).toBe('rocket');
+            expect(icon.getAttribute('data-color')).toBe('green');
+        });
+
+        it('lists archived projects in a collapsed Archived section with Unarchive and Delete', () => {
+            const onProjectAction = vi.fn();
+            const { archived } = splitProjects(buildProjectSections([{ id: 'group-o', name: 'Old', virtual: true, archivedAt: '2026-12-12T05:00:00Z' }]));
+            renderSidebar({ archived, onProjectAction });
+            expect(screen.queryByTestId('projects-archived')).toBeNull();
+            fireEvent.click(screen.getByTestId('projects-archived-toggle'));
+            expect(screen.getByTestId('projects-archived-row').textContent).toContain('Old');
+            const btns = screen.getAllByTestId('projects-project-menu-btn');
+            fireEvent.click(btns[btns.length - 1]);
+            const items = within(screen.getByTestId('projects-project-menu')).getAllByRole('menuitem').map(i => i.textContent);
+            expect(items).toEqual(['UnarchiveA', 'Delete⌫']);
+            fireEvent.click(screen.getByTestId('projects-menu-unarchive'));
+            expect(onProjectAction).toHaveBeenCalledWith('unarchive', expect.objectContaining({ selectionId: 'group-o' }));
+        });
+    });
 });

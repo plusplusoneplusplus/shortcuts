@@ -5,6 +5,7 @@
 
 import { useMemo, useState } from 'react';
 import { projectHash, type ProjectSection } from './projectsModel';
+import { ProjectIcon } from './projectAppearance';
 import { RemoteStatusDot } from '../remote-shell/RemoteStatusDot';
 
 export function ProjectsListView({ projectSections, onNewProject }: { projectSections: ProjectSection[]; onNewProject: () => void }) {
@@ -51,7 +52,7 @@ export function ProjectsListView({ projectSections, onNewProject }: { projectSec
                             {section.projects.map(project => (
                                 <a key={project.selectionId} href={projectHash(project.selectionId)} data-testid="projects-list-card"
                                     className="flex min-h-[96px] flex-col gap-1 rounded-xl border border-[#e0e0e0] p-4 text-[#1e1e1e] no-underline hover:border-[#a0a0a0] hover:shadow-sm dark:border-[#3c3c3c] dark:text-[#e0e0e0]">
-                                    <span className="truncate text-[14px] font-semibold">{project.name}</span>
+                                    <span className="flex items-center gap-2"><ProjectIcon icon={project.icon} color={project.color} /><span className="truncate text-[14px] font-semibold">{project.name}</span></span>
                                     <span className="text-[12px] text-[#616161] dark:text-[#a0a0a0]">{project.offline ? 'Server offline' : project.serverLabel ? `On ${project.serverLabel}` : 'On this machine'}</span>
                                 </a>
                             ))}

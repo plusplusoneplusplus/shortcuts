@@ -212,6 +212,11 @@ export function updateRepoGroup(groupId: string, updates: {
     runOn?: ProjectRunOn | null;
     /** Per member; `null` clears that member's setup, members left out keep theirs. */
     sandboxSetup?: Record<string, ProjectSandboxSetup | null>;
+    /** Projects look icon and color keys; `null` clears. */
+    icon?: string | null;
+    color?: string | null;
+    /** Archive (hide) or unarchive the project; nothing is deleted. */
+    archived?: boolean;
 }, baseUrl?: string, client = getCocClientFor(baseUrl)): Promise<RepoGroupDetails> {
     return client.request(`/repo-groups/${encodeURIComponent(groupId)}`, { method: 'PATCH', body: updates });
 }
