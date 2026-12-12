@@ -125,10 +125,10 @@ describe('ConversationTurnBubble — semantic hooks', () => {
     // --- streaming-indicator ---
 
     it('renders .streaming-indicator on streaming turns', () => {
-        const { container } = render(<ConversationTurnBubble turn={makeTurn({ streaming: true })} />);
+        const { container } = render(<ConversationTurnBubble turn={makeTurn({ role: 'assistant', streaming: true })} />);
         const indicator = container.querySelector('.streaming-indicator');
         expect(indicator).toBeTruthy();
-        expect(indicator!.textContent).toBe('Live');
+        expect(indicator!.textContent).toContain('Responding');
     });
 
     it('does not render .streaming-indicator on non-streaming turns', () => {
@@ -1165,17 +1165,17 @@ describe('ConversationTurnBubble — copy button feedback', () => {
             <ConversationTurnBubble turn={makeTurn({ role: 'user', content: 'Hello' })} />
         );
         const btn = container.querySelector('.bubble-copy-btn') as HTMLButtonElement;
-        expect(btn.textContent).toBe('📋');
+        expect(btn.dataset.copied).toBeUndefined();
 
         await act(async () => { fireEvent.click(btn); });
-        expect(btn.textContent).toBe('✓');
+        expect(btn.dataset.copied).toBe('true');
 
         // After 1.5s, should reset
         await act(async () => { vi.advanceTimersByTime(1500); });
-        expect(btn.textContent).toBe('📋');
+        expect(btn.dataset.copied).toBeUndefined();
     });
 
-    it('keeps 📋 when copy fails', async () => {
+    it('shows no copied feedback when copy fails', async () => {
         vi.spyOn(formatUtils, 'copyToClipboard').mockRejectedValue(new Error('denied'));
         const consoleSpy = vi.spyOn(console, 'error').mockImplementation(() => {});
 
@@ -1185,7 +1185,7 @@ describe('ConversationTurnBubble — copy button feedback', () => {
         const btn = container.querySelector('.bubble-copy-btn') as HTMLButtonElement;
 
         await act(async () => { fireEvent.click(btn); });
-        expect(btn.textContent).toBe('📋');
+        expect(btn.dataset.copied).toBeUndefined();
         expect(consoleSpy).toHaveBeenCalledWith('Copy failed:', expect.any(Error));
     });
 
@@ -1233,7 +1233,7 @@ describe.each([
         const view = render(<ConversationTurnBubble turn={makeTurn()} />, { wrapper: StrictMode });
         const button = screen.getByTitle(title);
         await act(async () => { fireEvent.click(button); });
-        expect(button.textContent).toBe('✓');
+        expect(button.dataset.copied).toBe('true');
         expect(vi.getTimerCount()).toBe(1);
 
         view.unmount();
@@ -1262,8 +1262,9 @@ describe.each([
         expect(vi.getTimerCount()).toBe(1);
 
         await act(async () => { vi.advanceTimersByTime(500); });
-        expect(button.textContent).toBe('✓');
+        expect(button.dataset.copied).toBe('true');
         await act(async () => { vi.advanceTimersByTime(1000); });
+        expect(button.dataset.copied).toBeUndefined();
         expect(button.textContent).toBe(originalLabel);
         expect(vi.getTimerCount()).toBe(0);
     });
