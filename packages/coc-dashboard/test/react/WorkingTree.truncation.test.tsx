@@ -12,14 +12,14 @@ import { render, screen, waitFor } from '@testing-library/react';
 // Hoisted so the mock factory (hoisted above imports) can reference these.
 const h = vi.hoisted(() => {
     const getWorkingTreeChanges = vi.fn();
-    const listDiffComments = vi.fn();
+    const listAllComments = vi.fn();
     // A stable client object: `useCocClient` must return a referentially stable
     // value so WorkingTree's `[workspaceId, fetchChanges]` effect does not re-run
     // on every render (an unstable client causes an infinite fetch/loading loop).
     const client = {
+        comments: { listAll: listAllComments },
         git: {
             getWorkingTreeChanges,
-            listDiffComments,
             stageFiles: vi.fn(),
             unstageFiles: vi.fn(),
             discardAllChanges: vi.fn(),
@@ -29,7 +29,7 @@ const h = vi.hoisted(() => {
             deleteUntrackedFile: vi.fn(),
         },
     };
-    return { getWorkingTreeChanges, listDiffComments, client };
+    return { getWorkingTreeChanges, listAllComments, client };
 });
 
 vi.mock('../../src/react/repos/cloneRouting', () => ({
@@ -56,7 +56,7 @@ function untracked(name: string) {
 describe('WorkingTree untracked truncation footer', () => {
     beforeEach(() => {
         vi.clearAllMocks();
-        h.listDiffComments.mockResolvedValue({ comments: [] });
+        h.listAllComments.mockResolvedValue([]);
     });
 
     it('shows the "+N more" footer when the untracked list is truncated', async () => {

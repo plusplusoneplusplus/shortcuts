@@ -36,6 +36,8 @@
  * before enqueueing. Auto defers compatibility until the target selects a provider.
  */
 
+import { isOrchestratorProcess } from '../executors/orchestrator-profile';
+import type { ProjectThreadsCapability } from './project-threads-tool';
 import { createHash } from 'node:crypto';
 import { z } from 'zod';
 import type { SentinelTodoTrackedAdmission } from '@plusplusoneplusplus/coc-client';
@@ -218,6 +220,12 @@ export interface SendToConversationRuntimeOptions {
     messagingOrigin?: () => MessagingJobOrigin | undefined;
     /** Registers a handed-off local chat for completion notices. */
     trackMessagingJob?: (job: { processId: string; workspaceId: string; origin: MessagingJobOrigin }) => void;
+    /**
+     * Project sandbox threads. A project orchestrator's untracked new chats in
+     * its own project start here, each in a fresh sandbox, when the project
+     * runs its chats in sandboxes.
+     */
+    projectThreads?: ProjectThreadsCapability;
 }
 
 export interface SendToConversationToolOptions {
@@ -276,7 +284,14 @@ export interface SendToConversationError {
     dispatchState?: RemoteChatDispatchState;
 }
 
-export type SendToConversationResult = SendToConversationSuccess | SendToConversationError;
+/** An orchestrator's new thread, started in its own project sandbox. */
+export interface SendToConversationProjectThread {
+    threadId: string;
+    state: string;
+    note: string;
+}
+
+export type SendToConversationResult = SendToConversationSuccess | SendToConversationProjectThread | SendToConversationError;
 
 // ============================================================================
 // Constants
@@ -571,6 +586,30 @@ export function createSendToConversationTool(options: SendToConversationToolOpti
             if (todoTracking) {
                 const untracked = await todoTracking.check(todoItemId);
                 if (untracked) return { error: untracked, code: 'untracked' };
+            }
+            if (!todoItemId && !args.workspaceId && runtime?.projectThreads && callerWorkspaceId && parentProcessId
+                && args.mode !== 'ralph' && await isOrchestratorProcess(store, parentProcessId, callerWorkspaceId)) {
+                try {
+                    const thread = await runtime.projectThreads.start({
+                        projectId: callerWorkspaceId,
+                        parentProcessId,
+                        content,
+                        mode: args.mode === 'ask' ? 'ask' : 'autopilot',
+                        ...(typeof args.provider === 'string' && args.provider !== 'auto' ? { provider: args.provider } : {}),
+                        ...(model ? { model } : {}),
+                        ...(typeof args.title === 'string' && args.title.trim() ? { title: args.title.trim() } : {}),
+                    });
+                    if (thread) {
+                        return {
+                            threadId: thread.id,
+                            state: thread.state,
+                            note: 'Started as a project thread in its own sandbox. Its chat starts once the sandbox is ready; '
+                                + '`project_threads` reports its processId and state.',
+                        };
+                    }
+                } catch (error) {
+                    return { error: `Could not start the project thread: ${error instanceof Error ? error.message : String(error)}` };
+                }
             }
             let preparedTracking: Awaited<ReturnType<NonNullable<SendToConversationTodoTracking['prepare']>>>;
             try { preparedTracking = todoTracking?.prepare && todoItemId ? await todoTracking.prepare(todoItemId, args) : { dependencyBound: false }; }
@@ -941,7 +980,7 @@ async function withTracking(
     track: ((job: SendToConversationAdmittedJob) => Promise<SendToConversationTracking>) | undefined,
     job: Pick<SendToConversationAdmittedJob, 'kind' | 'workspaceId' | 'serverId' | 'title'>,
 ): Promise<SendToConversationResult> {
-    if (!track || 'error' in result || !result.openLink) return result;
+    if (!track || 'error' in result || 'threadId' in result || !result.openLink) return result;
     let tracking: SendToConversationTracking;
     try {
         tracking = await track({

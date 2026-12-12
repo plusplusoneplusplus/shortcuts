@@ -150,7 +150,7 @@ async function mockGitRoutes(page: Page, wsId: string, opts: MockOptions = {}): 
         route => route.fulfill({ status: 200, contentType: 'application/json', body: 'null' }),
     );
     await page.route(
-        url => url.pathname.includes(`/diff-comments/${wsId}`),
+        url => url.pathname.endsWith(`/workspaces/${wsId}/comments`) && url.searchParams.get('kind') === 'diff',
         route => route.fulfill({ json: { comments: opts.comments ?? [] } }),
     );
     // Make the Git tab available for the fixture's non-Git temporary workspace.

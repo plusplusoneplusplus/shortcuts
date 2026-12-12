@@ -6,7 +6,7 @@ import type { DiffSource } from '../../../src/react/features/git/diff/diffSource
 const h = vi.hoisted(() => ({ create: vi.fn(), clientFor: vi.fn() }));
 vi.mock('../../../src/react/features/git/diff/diffSource', async importOriginal => ({
     ...await importOriginal<object>(),
-    getGitReviewClient: (...args: unknown[]) => { h.clientFor(...args); return { git: { createDiffComment: h.create } }; },
+    getGitReviewClient: (...args: unknown[]) => { h.clientFor(...args); return { comments: { create: h.create } }; },
 }));
 vi.mock('../../../src/react/repos/cloneRegistry', async importOriginal => {
     const actual = await importOriginal<typeof import('../../../src/react/repos/cloneRegistry')>();
@@ -62,11 +62,11 @@ describe('changed-file row Comment', () => {
         fireEvent.click(within(composer()).getByRole('button', { name: /Submit/ }));
         await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
         expect(h.create).toHaveBeenCalledTimes(1);
-        expect(h.create).toHaveBeenCalledWith('ws', {
+        expect(h.create).toHaveBeenCalledWith('ws', 'diff', undefined, {
             context: { repositoryId: 'ws', filePath: target, oldRef: 'abc^', newRef: 'abc' },
             scope: 'file', selectedText: '', comment: 'Needs a cleanup test', category: 'general',
         });
-        expect(h.create.mock.calls[0][1]).not.toHaveProperty('selection');
+        expect(h.create.mock.calls[0][3]).not.toHaveProperty('selection');
         expect(screen.getByTestId('focused-diff').textContent).toBe(selected);
         expect(document.activeElement).toBe(row(target));
     });
@@ -100,7 +100,7 @@ describe('changed-file row Comment', () => {
         fireEvent.change(textarea(), { target: { value: 'Keyboard note' } });
         fireEvent.keyDown(document, { key: 'Enter', ctrlKey: true });
         await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
-        expect(h.create).toHaveBeenCalledWith('ws', expect.objectContaining({ scope: 'file', comment: 'Keyboard note' }));
+        expect(h.create).toHaveBeenCalledWith('ws', 'diff', undefined, expect.objectContaining({ scope: 'file', comment: 'Keyboard note' }));
         expect(document.activeElement).toBe(z);
     });
 
@@ -124,7 +124,7 @@ describe('changed-file row Comment', () => {
             fireEvent.change(textarea(), { target: { value: `on ${path}` } });
             fireEvent.click(within(composer()).getByRole('button', { name: /Submit/ }));
             await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
-            expect(h.create).toHaveBeenLastCalledWith('ws', expect.objectContaining({
+            expect(h.create).toHaveBeenLastCalledWith('ws', 'diff', undefined, expect.objectContaining({
                 context: expect.objectContaining({ filePath: path }), comment: `on ${path}`,
             }));
         }

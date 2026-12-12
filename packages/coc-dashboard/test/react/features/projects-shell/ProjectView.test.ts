@@ -4,7 +4,7 @@
  */
 
 import { describe, it, expect } from 'vitest';
-import { groupThreads, panelThreads, scopeHasThreads, timeAgo } from '../../../../src/react/features/projects-shell/ProjectView';
+import { groupThreads, panelThreads, prLabel, sandboxThreadState, scopeHasThreads, timeAgo } from '../../../../src/react/features/projects-shell/ProjectView';
 import { buildChats, buildProjectSections } from '../../../../src/react/features/projects-shell/projectsModel';
 
 const chats = buildChats([
@@ -39,15 +39,76 @@ describe('panelThreads', () => {
     });
 });
 
+describe('panelThreads with an orchestrator', () => {
+    const withOrchestrator = buildChats([
+        { id: 'orch', title: 'Orchestrator', status: 'completed', startTime: '2026-12-10T10:00:00Z' },
+        { id: 'kid', title: 'Fix bug', status: 'running', parentProcessId: 'orch', startTime: '2026-12-10T10:05:00Z' },
+        { id: 'old', title: 'Earlier chat', status: 'completed', startTime: '2026-12-09T10:00:00Z' },
+    ]);
+
+    it('lists the orchestrator\'s threads but not the orchestrator itself', () => {
+        const items = panelThreads(withOrchestrator, { kind: 'project', project }, null, { orchestratorId: 'orch' });
+        expect(items.map(i => i.id)).toEqual(['kid', 'old']);
+        expect(items[0].subtitle).toBe('Started by the orchestrator');
+    });
+
+    it('adds the project\'s sandbox threads with their pull requests', () => {
+        const items = panelThreads(withOrchestrator, { kind: 'project', project }, null, {
+            orchestratorId: 'orch',
+            sandbox: [{
+                id: 'rc1', projectId: 'group-p', serverId: 'local', serverLabel: 'This computer', sandboxId: 's', workspaceId: 'sandbox-s',
+                title: 'Rename tab', state: 'started', chatStatus: 'completed', parentProcessId: 'orch', createdAt: '', updatedAt: '2026-12-10T11:00:00Z',
+                pullRequests: [{ name: 'app', url: 'https://example.invalid/o/r/pull/12' }],
+            }],
+        });
+        expect(items.at(-1)).toMatchObject({ id: 'sandbox:rc1', linkId: 'rc1', state: 'done', pullRequests: [{ name: 'app' }] });
+        expect(groupThreads(items, '')[0]).toMatchObject({ label: 'Ready for review', items: [{ id: 'sandbox:rc1' }] });
+    });
+
+    it('never lists sandbox threads for a global chat', () => {
+        expect(panelThreads(withOrchestrator, { kind: 'global' }, 'orch', { sandbox: [{ id: 'x' } as never] }).map(i => i.id)).toEqual(['kid']);
+    });
+});
+
+describe('sandboxThreadState', () => {
+    it('maps link and chat states', () => {
+        expect(sandboxThreadState({ state: 'preparing' })).toBe('queued');
+        expect(sandboxThreadState({ state: 'failed' })).toBe('failed');
+        expect(sandboxThreadState({ state: 'uncertain' })).toBe('failed');
+        expect(sandboxThreadState({ state: 'started', chatStatus: 'running' })).toBe('working');
+        expect(sandboxThreadState({ state: 'started', chatStatus: 'completed' })).toBe('done');
+        expect(sandboxThreadState({ state: 'started', chatStatus: 'cancelled' })).toBe('cancelled');
+        expect(sandboxThreadState({ state: 'started' })).toBe('working');
+    });
+});
+
+describe('prLabel', () => {
+    it('shortens pull request URLs to their number', () => {
+        expect(prLabel('https://example.invalid/o/r/pull/1226')).toBe('#1226');
+        expect(prLabel('https://example.invalid/org/p/_git/r/pullrequest/42')).toBe('#42');
+        expect(prLabel('https://example.invalid/other/thing')).toBe('thing');
+    });
+});
+
 describe('groupThreads', () => {
     const items = panelThreads(chats, { kind: 'project', project }, null);
 
-    it('groups by state in a fixed order and drops empty groups', () => {
+    it('groups by stage in a fixed order and drops empty groups', () => {
         expect(groupThreads(items, '').map(g => [g.label, g.items.map(i => i.id)])).toEqual([
-            ['Needs you', ['c3']],
+            ['Waiting on you', ['c2', 'c3']],
             ['Working', ['t1']],
-            ['Failed', ['c2']],
-            ['Done', ['c1']],
+            ['Idle', ['c1']],
+        ]);
+    });
+
+    it('puts finished threads with a pull request in Ready for review and cancelled ones in a collapsed Resolved', () => {
+        const groups = groupThreads([
+            { id: 'a', title: 'A', subtitle: '', state: 'done', pullRequests: [{ name: 'app', url: 'https://example.invalid/o/r/pull/7' }] },
+            { id: 'b', title: 'B', subtitle: '', state: 'cancelled' },
+        ], '');
+        expect(groups.map(g => [g.label, g.collapsed, g.items.map(i => i.id)])).toEqual([
+            ['Ready for review', false, ['a']],
+            ['Resolved', true, ['b']],
         ]);
     });
 

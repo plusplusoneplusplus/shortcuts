@@ -141,14 +141,14 @@ interface CreateRequest {
     comment: string;
     category?: DiffComment['category'];
 }
-const createComment = vi.fn(async (_workspace: string, request: CreateRequest) => {
+const createComment = vi.fn(async (_workspace: string, _kind: string, _key: string | undefined, request: CreateRequest) => {
     const created: DiffComment = {
         id: `created-${stored.length}`, ...request, status: 'open',
         anchor: anchorFor(request.selectedText),
         createdAt: '2026-01-01T00:00:00Z', updatedAt: '2026-01-01T00:00:00Z',
     };
     stored.push(created);
-    return { comment: created };
+    return created;
 });
 const askAI = vi.fn(async () => ({ aiResponse: 'AI answer' }));
 const fixWithAI = vi.fn(async () => ({ totalCount: 1 }));
@@ -227,10 +227,12 @@ beforeEach(() => {
             branchRangeFileDiffPath: () => '/branch-patch',
             getCommitFileDiffContent: content,
             getBranchRangeFileDiffContent: content,
-            listDiffComments: vi.fn(async () => ({ comments: [...stored] })),
-            createDiffComment: createComment,
-            askDiffCommentAI: askAI,
-            resolveDiffCommentsWithAI: fixWithAI,
+        },
+        comments: {
+            listAll: vi.fn(async () => [...stored]),
+            create: createComment,
+            askAI,
+            resolve: fixWithAI,
         },
         pullRequests: {
             prFileDiffPathForOrigin: () => '/pr-patch',
@@ -290,7 +292,7 @@ describe.each<SourceKind>(['commit', 'branch-range', 'pull-request'])('%s Monaco
         }));
         fireEvent.click(within(fake().glyph!.domNode).getByTestId('monaco-diff-add-comment'));
         await submit('why removed?');
-        expect(createComment).toHaveBeenCalledWith('ws-a', expect.objectContaining({
+        expect(createComment).toHaveBeenCalledWith('ws-a', 'diff', undefined, expect.objectContaining({
             context: { repositoryId: 'ws-a', filePath: PATH, oldRef: REFS[kind][0], newRef: REFS[kind][1] },
             selection: expect.objectContaining({
                 side: 'removed', oldLineStart: 2, oldLineEnd: 2, startColumn: 0, endColumn: 1,
@@ -421,7 +423,7 @@ describe.each<SourceKind>(['commit', 'branch-range', 'pull-request'])('%s Monaco
         await mount(source);
         fireEvent.click(within(cardOf('c1')).getByTestId('ai-menu-trigger'));
         await act(async () => { fireEvent.click(screen.getByTestId('ai-cmd-clarify')); });
-        expect(askAI).toHaveBeenCalledWith('ws-a', 'storage-key', 'c1', { commandId: 'clarify', customQuestion: undefined });
+        expect(askAI).toHaveBeenCalledWith('ws-a', 'diff', 'storage-key', 'c1', { commandId: 'clarify', customQuestion: undefined });
         expect(within(cardOf('c1')).getByTestId('ai-response').textContent).toContain('AI answer');
         askAI.mockRejectedValueOnce(new Error('AI unavailable'));
         fireEvent.click(within(cardOf('c1')).getByTestId('ai-menu-trigger'));
@@ -448,7 +450,7 @@ describe.each<SourceKind>(['commit', 'branch-range', 'pull-request'])('%s Monaco
         stored = [comment(source, 'c1')];
         await mount(source);
         await act(async () => { fireEvent.click(within(cardOf('c1')).getByTestId('fix-with-ai')); });
-        expect(fixWithAI).toHaveBeenCalledWith('ws-a', {
+        expect(fixWithAI).toHaveBeenCalledWith('ws-a', 'diff', undefined, {
             oldRef: REFS[kind][0], newRef: REFS[kind][1], filePath: PATH, commentId: 'c1',
         });
     });
@@ -697,9 +699,9 @@ it.each([
     const destination = 'remote:owner:ws-a';
     const source = createCommitDiffSource('ws-a', 'abc123', { files: [PATH], routingTarget: destination });
     const ownerCreate = vi.fn(createComment);
-    transport.ownerClient = { ...transport.client, git: { ...(transport.client.git as object), createDiffComment: ownerCreate } };
+    transport.ownerClient = { ...transport.client, comments: { ...(transport.client.comments as object), create: ownerCreate } };
     const wrongCreate = vi.fn(() => { throw new Error('wrong server'); });
-    (transport.client.git as Record<string, unknown>).createDiffComment = wrongCreate;
+    (transport.client.comments as Record<string, unknown>).create = wrongCreate;
     await act(async () => { render(
         <UnifiedPanelHostProvider host={{ workspaceId: 'remote:owner:group', chatId: 'group-chat' }}>
             <GitFileReview workspaceId="ws-a" attachmentDestinationId={destination} comparisonKey="abc123"
@@ -714,7 +716,7 @@ it.each([
     fireEvent.click(screen.getByRole('button', { name: 'Comment', exact: true }));
     expect(screen.getByTestId('comment-textarea')).toBeTruthy();
     await submit('member review note');
-    expect(ownerCreate).toHaveBeenCalledWith('ws-a', expect.objectContaining({
+    expect(ownerCreate).toHaveBeenCalledWith('ws-a', 'diff', undefined, expect.objectContaining({
         context: source.commentContext(PATH), selectedText: side === 'original' ? 'b' : 'B',
         comment: 'member review note', selection: expect.objectContaining({
             side: side === 'original' ? 'removed' : 'added', startColumn: 0, endColumn: 1,

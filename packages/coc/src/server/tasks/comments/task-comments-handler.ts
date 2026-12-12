@@ -1,15 +1,11 @@
 /**
- * HTTP API routes for CRUD operations on task file comments.
+ * Task file comments: the `file` kind of the shared comment routes
+ * (`server/comments/comment-routes.ts`). The target key is the task path.
  * Comments are stored by TaskCommentsManager in the SQLite `documents`
  * table (collection `tasks-comments`, one record per sha256(filePath)).
  */
 
 import * as path from 'path';
-import { sendJSON, sendError } from '../../core/api-handler';
-import { parseBodyOrReject } from '../../shared/handler-utils';
-import { isValidWorkspaceId } from './base-comments-manager';
-import type { Route } from '../../types';
-import type { ProcessWebSocketServer } from '../../streaming/websocket';
 import type { MultiRepoQueueRouter } from '../../queue/multi-repo-queue-router';
 import type { ProcessStore } from '@plusplusoneplusplus/forge';
 import { resolveTaskRoot } from '../task-root-resolver';
@@ -18,15 +14,11 @@ import type { TaskComment, DocumentContext } from './task-comments-manager';
 import { relocateCommentsIfNeeded } from './task-comments-relocation';
 import { buildEnrichedPrompt, buildAIPrompt, DEFAULT_AI_COMMANDS } from './task-comments-ai';
 import { buildDocumentResolvePrompt, enqueueCommentResolution, taskCommentResolveItem } from '../../comments/comment-resolution';
-import { invokeOneShotAI } from '../../core/one-shot-ai';
+import type { CommentKindHandler } from '../../comments/comment-routes';
 
 // Re-export types and classes so existing importers don't break
 export type { TaskComment, TaskCommentReply, CommentAnchor, DocumentContext } from './task-comments-manager';
 export { TaskCommentsManager } from './task-comments-manager';
-
-// ============================================================================
-// Validation Helpers
-// ============================================================================
 
 /** Required fields for creating a comment. */
 const REQUIRED_FIELDS = ['filePath', 'selection', 'selectedText', 'comment'] as const;
@@ -41,427 +33,92 @@ function findMissingField(body: any): string | null {
     return null;
 }
 
-// ============================================================================
-// Route Registration
-// ============================================================================
-
 /**
- * Register task comments API routes on the given route table.
- * Mutates the `routes` array in-place.
- *
- * Endpoints:
- *   GET    /api/workspaces/:wsId/tasks/comment-counts  — comment counts per file
- *   GET    /api/comments/:wsId/:taskPath(*)           — list comments
- *   POST   /api/comments/:wsId/:taskPath(*)           — create comment
- *   GET    /api/comments/:wsId/:taskPath(*)/:id       — get single comment
- *   PATCH  /api/comments/:wsId/:taskPath(*)/:id       — update comment
- *   DELETE /api/comments/:wsId/:taskPath(*)/:id       — delete comment
- *   POST   /api/comments/:wsId/:taskPath(*)/:id/replies   — add reply
- *   POST   /api/comments/:wsId/:taskPath(*)/:id/ask-ai    — AI clarification
- *   POST   /api/comments/:wsId/:taskPath(*)/batch-resolve — batch AI resolve
- *
- * @param routes - Shared route table
- * @param dataDir - Directory for comment storage (e.g. ~/.coc)
- * @param bridge - Multi-repo queue bridge for async AI execution
- * @param store - Process store: comment storage and workspace resolution
+ * The `file` comment kind: comments on task files, keyed by task path.
+ * Comments are relocated when the file changed, and Resolve with AI runs
+ * in ask mode against the task file.
  */
-export function registerTaskCommentsRoutes(routes: Route[], dataDir: string, bridge: MultiRepoQueueRouter, store: ProcessStore, getWsServer?: () => ProcessWebSocketServer | undefined): void {
+export function createTaskCommentKind(dataDir: string, bridge: MultiRepoQueueRouter, store: ProcessStore): CommentKindHandler<TaskComment> {
     const manager = new TaskCommentsManager(store.getDatabase(), dataDir);
 
-    /**
-     * Resolve workspace rootPath from a workspace ID via the process store.
-     */
-    async function resolveWorkspaceRootPath(wsId: string): Promise<string | undefined> {
+    async function findWorkspace(wsId: string) {
         try {
-            const workspaces = await store.getWorkspaces();
-            const ws = workspaces.find((w: any) => w.id === wsId.trim());
-            return ws?.rootPath;
+            return (await store.getWorkspaces()).find((w: any) => w.id === wsId.trim());
         } catch {
             return undefined;
         }
     }
 
-    /**
-     * Resolve the absolute task root path for a workspace.
-     * Returns the task root directory (e.g. ~/.coc/repos/<repoId>/tasks).
-     */
+    /** Absolute task root for a workspace (e.g. ~/.coc/repos/<repoId>/tasks). */
     async function resolveTaskRootPath(wsId: string): Promise<string | undefined> {
-        try {
-            const workspaces = await store.getWorkspaces();
-            const ws = workspaces.find((w: any) => w.id === wsId.trim());
-            if (!ws?.rootPath) return undefined;
-            const { absolutePath } = resolveTaskRoot({ dataDir, rootPath: ws.rootPath, workspaceId: ws.id });
-            return absolutePath;
-        } catch {
-            return undefined;
-        }
+        const ws = await findWorkspace(wsId);
+        if (!ws?.rootPath) return undefined;
+        return resolveTaskRoot({ dataDir, rootPath: ws.rootPath, workspaceId: ws.id }).absolutePath;
     }
 
-    /**
-     * Enqueue a resolve-comments task via the multi-repo bridge.
-     * Returns the task ID, or undefined if enqueueing fails.
-     */
-    async function enqueueResolveTask(
-        wsId: string,
-        taskPath: string,
-        commentIds: string[],
-        prompt: string,
-        documentContent: string,
-        skills?: string[],
-    ): Promise<string | undefined> {
-        const rootPath = await resolveWorkspaceRootPath(wsId) || process.cwd();
-        return enqueueCommentResolution(bridge, {
-            workspaceId: wsId,
-            rootPath,
-            prompt,
-            mode: 'ask',
-            files: [taskPath],
-            binding: { resolveComments: { documentUri: taskPath, commentIds, documentContent, filePath: taskPath, wsId } },
-            skills,
-            displayName: `Resolve comments: ${taskPath}`,
-        });
-    }
+    return {
+        kind: 'file',
+        manager,
+        isValidKey: key => key.length > 0,
 
-    // Pattern for comment counts endpoint: /api/workspaces/{wsId}/tasks/comment-counts
-    const countsPattern = /^\/api\/workspaces\/([a-zA-Z0-9_-]+)\/tasks\/comment-counts$/;
-
-    // Pattern for collection endpoints: /api/comments/{wsId}/{taskPath...}
-    // taskPath is everything after the wsId segment, captured greedily.
-    const collectionPattern = /^\/api\/comments\/([a-zA-Z0-9_-]+)\/(.+)$/;
-
-    // Pattern for item endpoints: /api/comments/{wsId}/{taskPath...}/{uuid}
-    // UUID is a standard v4 UUID at the end of the path.
-    const itemPattern = /^\/api\/comments\/([a-zA-Z0-9_-]+)\/(.+)\/([0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})$/;
-
-    // Pattern for reply endpoints: /api/comments/{wsId}/{taskPath...}/{uuid}/replies
-    const replyPattern = /^\/api\/comments\/([a-zA-Z0-9_-]+)\/(.+)\/([0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})\/replies$/;
-
-    // Pattern for AI ask endpoint: /api/comments/{wsId}/{taskPath...}/{uuid}/ask-ai
-    const askAiPattern = /^\/api\/comments\/([a-zA-Z0-9_-]+)\/(.+)\/([0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})\/ask-ai$/;
-
-    // Pattern for batch resolve endpoint: /api/comments/{wsId}/{taskPath...}/batch-resolve
-    const batchResolvePattern = /^\/api\/comments\/([a-zA-Z0-9_-]+)\/(.+)\/batch-resolve$/;
-
-    // ------------------------------------------------------------------
-    // GET /api/workspaces/:wsId/tasks/comment-counts — comment counts per file
-    // ------------------------------------------------------------------
-    routes.push({
-        method: 'GET',
-        pattern: countsPattern,
-        handler: async (_req, res, match) => {
-            const [, wsId] = match!;
-            if (!isValidWorkspaceId(wsId)) {
-                return sendError(res, 400, 'Invalid workspace ID');
-            }
-            try {
-                const counts = await manager.getCommentCounts(wsId);
-                sendJSON(res, 200, { counts });
-            } catch {
-                sendError(res, 500, 'Failed to retrieve comment counts');
-            }
-        },
-    });
-
-    // ------------------------------------------------------------------
-    // GET /api/comments/:wsId/:taskPath(*)/:id — single comment
-    // (Must be before the collection GET to avoid greedy match)
-    // ------------------------------------------------------------------
-    routes.push({
-        method: 'GET',
-        pattern: itemPattern,
-        handler: async (_req, res, match) => {
-            const [, wsId, rawTaskPath, commentId] = match!;
-            const taskPath = decodeURIComponent(rawTaskPath);
-            if (!isValidWorkspaceId(wsId)) {
-                return sendError(res, 400, 'Invalid workspace ID');
-            }
-            try {
-                const comment = await manager.getComment(wsId, taskPath, commentId);
-                if (!comment) {
-                    return sendError(res, 404, 'Comment not found');
-                }
-                sendJSON(res, 200, { comment });
-            } catch {
-                sendError(res, 500, 'Failed to retrieve comment');
-            }
-        },
-    });
-
-    // ------------------------------------------------------------------
-    // GET /api/comments/:wsId/:taskPath(*) — list all comments
-    // ------------------------------------------------------------------
-    routes.push({
-        method: 'GET',
-        pattern: collectionPattern,
-        handler: async (_req, res, match) => {
-            const [, wsId, rawTaskPath] = match!;
-            const taskPath = decodeURIComponent(rawTaskPath);
-            if (!isValidWorkspaceId(wsId)) {
-                return sendError(res, 400, 'Invalid workspace ID');
-            }
-            try {
-                let comments = await manager.getComments(wsId, taskPath);
-                if (comments.length > 0) {
-                    const taskRoot = await resolveTaskRootPath(wsId);
-                    if (taskRoot) {
-                        comments = await relocateCommentsIfNeeded(
-                            manager, wsId, taskPath, comments, taskRoot
-                        );
-                    }
-                }
-                sendJSON(res, 200, { comments });
-            } catch {
-                sendError(res, 500, 'Failed to retrieve comments');
-            }
-        },
-    });
-
-    // ------------------------------------------------------------------
-    // POST /api/comments/:wsId/:taskPath(*)/:id/replies — add reply
-    // (Must be before the collection POST to avoid greedy match)
-    // ------------------------------------------------------------------
-    routes.push({
-        method: 'POST',
-        pattern: replyPattern,
-        handler: async (req, res, match) => {
-            const [, wsId, rawTaskPath, commentId] = match!;
-            const taskPath = decodeURIComponent(rawTaskPath);
-            if (!isValidWorkspaceId(wsId)) {
-                return sendError(res, 400, 'Invalid workspace ID');
-            }
-            const body = await parseBodyOrReject(req, res);
-            if (body === null) return;
-            if (!body.text || typeof body.text !== 'string') {
-                return sendError(res, 400, 'Missing required field: text');
-            }
-            try {
-                const reply = await manager.addReply(wsId, taskPath, commentId, {
-                    author: body.author || 'Anonymous',
-                    text: body.text,
-                    isAI: body.isAI,
-                });
-                if (!reply) {
-                    return sendError(res, 404, 'Comment not found');
-                }
-                sendJSON(res, 201, { reply });
-            } catch {
-                sendError(res, 500, 'Failed to add reply');
-            }
-        },
-    });
-
-    // ------------------------------------------------------------------
-    // POST /api/comments/:wsId/:taskPath(*)/:id/ask-ai — AI clarification
-    // (Must be before the collection POST to avoid greedy match)
-    // ------------------------------------------------------------------
-    routes.push({
-        method: 'POST',
-        pattern: askAiPattern,
-        handler: async (req, res, match) => {
-            const [, wsId, rawTaskPath, commentId] = match!;
-            const taskPath = decodeURIComponent(rawTaskPath);
-            if (!isValidWorkspaceId(wsId)) {
-                return sendError(res, 400, 'Invalid workspace ID');
-            }
-            const body = await parseBodyOrReject(req, res);
-            if (body === null) return;
-            try {
-                const comment = await manager.getComment(wsId, taskPath, commentId);
-                if (!comment) {
-                    return sendError(res, 404, 'Comment not found');
-                }
-
-                // Extract new optional body fields
-                const commandId: string | undefined = body.commandId;
-                const customQuestion: string | undefined = body.customQuestion;
-                const documentContext: DocumentContext | undefined = body.documentContext;
-
-                // Resolve branch — returns revised document content, not a Q&A reply
-                if (commandId === 'resolve') {
-                    const documentContent: string | undefined = body.documentContent;
-                    if (!documentContent || typeof documentContent !== 'string') {
-                        return sendError(res, 400, 'Missing required field: documentContent');
-                    }
-                    const userContext: string | undefined = body.userContext;
-                    const skills: string[] | undefined = Array.isArray(body.skills) ? body.skills : undefined;
-                    const taskRoot = await resolveTaskRootPath(wsId);
-                    const absoluteTaskPath = taskRoot ? path.join(taskRoot, taskPath) : taskPath;
-                    const resolvePrompt = buildDocumentResolvePrompt({ displayPath: taskPath, absolutePath: absoluteTaskPath, items: [taskCommentResolveItem(comment)], userContext });
-
-                    try {
-                        const taskId = await enqueueResolveTask(wsId, taskPath, [comment.id], resolvePrompt, documentContent, skills);
-                        if (taskId) {
-                            return sendJSON(res, 202, { taskId });
-                        }
-                    } catch {
-                        // Fall through to error response
-                    }
-                    return sendError(res, 503, 'Queue unavailable: unable to enqueue resolve task');
-                }
-
-                let prompt: string;
-                if (commandId) {
-                    const command = DEFAULT_AI_COMMANDS.find(c => c.id === commandId);
-                    if (command) {
-                        prompt = buildEnrichedPrompt(command, comment, customQuestion, documentContext);
-                    } else {
-                        // Unknown commandId: fall back to legacy behavior with question text
-                        const question = customQuestion || body.question || 'Please explain this section and suggest improvements.';
-                        prompt = buildAIPrompt(comment, question);
-                    }
-                } else {
-                    // Legacy path: no commandId supplied
-                    const question = body.question || 'Please explain this section and suggest improvements.';
-                    prompt = buildAIPrompt(comment, question);
-                }
-
-                const aiResult = await invokeOneShotAI(prompt);
-                if (!aiResult.success) {
-                    return sendError(res, aiResult.unavailable ? 503 : 502, aiResult.error);
-                }
-                const aiResponse = aiResult.response;
-
-                await manager.updateComment(wsId, taskPath, commentId, { aiResponse });
-
-                const reply = await manager.addReply(wsId, taskPath, commentId, {
-                    author: 'AI',
-                    text: aiResponse,
-                    isAI: true,
-                });
-
-                sendJSON(res, 200, { aiResponse, reply });
-            } catch {
-                sendError(res, 500, 'Failed to process AI request');
-            }
-        },
-    });
-
-    // ------------------------------------------------------------------
-    // POST /api/comments/:wsId/:taskPath(*)/batch-resolve — batch AI resolve
-    // (Must be before the collection POST to avoid greedy match)
-    // ------------------------------------------------------------------
-    routes.push({
-        method: 'POST',
-        pattern: batchResolvePattern,
-        handler: async (req, res, match) => {
-            const [, wsId, rawTaskPath] = match!;
-            const taskPath = decodeURIComponent(rawTaskPath);
-            if (!isValidWorkspaceId(wsId)) {
-                return sendError(res, 400, 'Invalid workspace ID');
-            }
-            const body = await parseBodyOrReject(req, res);
-            if (body === null) return;
-
-            const documentContent: string | undefined = body.documentContent;
-            if (!documentContent || typeof documentContent !== 'string') {
-                return sendError(res, 400, 'Missing required field: documentContent');
-            }
-
-            const userContext: string | undefined = body.userContext;
-            const skills: string[] | undefined = Array.isArray(body.skills) ? body.skills : undefined;
-
-            const allComments = await manager.getComments(wsId, taskPath);
-            const openComments = allComments.filter(c => c.status === 'open');
-            if (openComments.length === 0) {
-                return sendError(res, 400, 'No open comments to resolve');
-            }
-
-            // Build prompt and invoke AI
+        async list(wsId, taskPath) {
+            const comments = await manager.getComments(wsId, taskPath);
+            if (comments.length === 0) return comments;
             const taskRoot = await resolveTaskRootPath(wsId);
-            const absoluteTaskPath = taskRoot ? path.join(taskRoot, taskPath) : taskPath;
-            const prompt = buildDocumentResolvePrompt({ displayPath: taskPath, absolutePath: absoluteTaskPath, items: openComments.map(taskCommentResolveItem), userContext });
-            const commentIds = openComments.map(c => c.id);
-
-            try {
-                const taskId = await enqueueResolveTask(wsId, taskPath, commentIds, prompt, documentContent, skills);
-                if (taskId) {
-                    return sendJSON(res, 202, { taskId });
-                }
-            } catch {
-                // Fall through to error response
-            }
-            return sendError(res, 503, 'Queue unavailable: unable to enqueue resolve task');
+            return taskRoot ? relocateCommentsIfNeeded(manager, wsId, taskPath, comments, taskRoot) : comments;
         },
-    });
 
-    // ------------------------------------------------------------------
-    // POST /api/comments/:wsId/:taskPath(*) — create comment
-    // ------------------------------------------------------------------
-    routes.push({
-        method: 'POST',
-        pattern: collectionPattern,
-        handler: async (req, res, match) => {
-            const [, wsId, rawTaskPath] = match!;
-            const taskPath = decodeURIComponent(rawTaskPath);
-            if (!isValidWorkspaceId(wsId)) {
-                return sendError(res, 400, 'Invalid workspace ID');
-            }
-            const body = await parseBodyOrReject(req, res);
-            if (body === null) return;
+        async create(wsId, taskPath, body) {
+            if (!taskPath) return { error: 'Missing required query parameter: key' };
             const missing = findMissingField(body);
-            if (missing) {
-                return sendError(res, 400, `Missing required field: ${missing}`);
-            }
-            if (!body.status) {
-                body.status = 'open';
-            }
-            try {
-                const comment = await manager.addComment(wsId, taskPath, body);
-                sendJSON(res, 201, { comment });
-            } catch {
-                sendError(res, 500, 'Failed to create comment');
-            }
+            if (missing) return { error: `Missing required field: ${missing}` };
+            const comment = await manager.addComment(wsId, taskPath, { ...body, status: body.status || 'open' });
+            return { comment, key: taskPath };
         },
-    });
 
-    // ------------------------------------------------------------------
-    // PATCH /api/comments/:wsId/:taskPath(*)/:id — update comment
-    // ------------------------------------------------------------------
-    routes.push({
-        method: 'PATCH',
-        pattern: itemPattern,
-        handler: async (req, res, match) => {
-            const [, wsId, rawTaskPath, commentId] = match!;
-            const taskPath = decodeURIComponent(rawTaskPath);
-            if (!isValidWorkspaceId(wsId)) {
-                return sendError(res, 400, 'Invalid workspace ID');
-            }
-            const body = await parseBodyOrReject(req, res);
-            if (body === null) return;
-            try {
-                const comment = await manager.updateComment(wsId, taskPath, commentId, body);
-                if (!comment) {
-                    return sendError(res, 404, 'Comment not found');
-                }
-                sendJSON(res, 200, { comment });
-            } catch {
-                sendError(res, 500, 'Failed to update comment');
-            }
+        askAIPrompt(comment, body) {
+            const command = body.commandId ? DEFAULT_AI_COMMANDS.find(c => c.id === body.commandId) : undefined;
+            if (command) return buildEnrichedPrompt(command, comment, body.customQuestion, body.documentContext as DocumentContext | undefined);
+            return buildAIPrompt(comment, body.customQuestion || body.question);
         },
-    });
 
-    // ------------------------------------------------------------------
-    // DELETE /api/comments/:wsId/:taskPath(*)/:id — delete comment
-    // ------------------------------------------------------------------
-    routes.push({
-        method: 'DELETE',
-        pattern: itemPattern,
-        handler: async (_req, res, match) => {
-            const [, wsId, rawTaskPath, commentId] = match!;
-            const taskPath = decodeURIComponent(rawTaskPath);
-            if (!isValidWorkspaceId(wsId)) {
-                return sendError(res, 400, 'Invalid workspace ID');
-            }
+        async resolve(wsId, taskPath, body) {
+            if (!taskPath) return { error: 'Missing required query parameter: key' };
+            const documentContent: unknown = body.documentContent;
+            if (!documentContent || typeof documentContent !== 'string') return { error: 'Missing required field: documentContent' };
+            const all = await manager.getComments(wsId, taskPath);
+            const targets = typeof body.commentId === 'string'
+                ? all.filter(c => c.id === body.commentId)
+                : all.filter(c => c.status === 'open');
+            if (targets.length === 0) return { error: typeof body.commentId === 'string' ? 'Comment not found' : 'No open comments to resolve', status: typeof body.commentId === 'string' ? 404 : 400 };
+
+            const taskRoot = await resolveTaskRootPath(wsId);
+            const prompt = buildDocumentResolvePrompt({
+                displayPath: taskPath,
+                absolutePath: taskRoot ? path.join(taskRoot, taskPath) : taskPath,
+                items: targets.map(taskCommentResolveItem),
+                userContext: body.userContext,
+            });
+            const commentIds = targets.map(c => c.id);
+            const rootPath = (await findWorkspace(wsId))?.rootPath || process.cwd();
+            let taskId: string | undefined;
             try {
-                const deleted = await manager.deleteComment(wsId, taskPath, commentId);
-                if (!deleted) {
-                    return sendError(res, 404, 'Comment not found');
-                }
-                res.writeHead(204);
-                res.end();
+                taskId = enqueueCommentResolution(bridge, {
+                    workspaceId: wsId,
+                    rootPath,
+                    prompt,
+                    mode: 'ask',
+                    files: [taskPath],
+                    binding: { resolveComments: { documentUri: taskPath, commentIds, documentContent, filePath: taskPath, wsId } },
+                    skills: Array.isArray(body.skills) ? body.skills : undefined,
+                    displayName: `Resolve comments: ${taskPath}`,
+                });
             } catch {
-                sendError(res, 500, 'Failed to delete comment');
+                taskId = undefined;
             }
+            return taskId ? { taskId } : { error: 'Queue unavailable: unable to enqueue resolve task', status: 503 };
         },
-    });
+
+        counts: wsId => manager.getCommentCounts(wsId),
+    };
 }

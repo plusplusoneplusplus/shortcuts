@@ -158,7 +158,7 @@ vi.mock('../../../src/react/utils/config', () => ({
 vi.mock('../../../src/react/api/cocClient', () => {
     const makeClient = (baseUrl?: string) => ({
         options: { baseUrl: baseUrl ?? '', apiBasePath: '/api' },
-        git: { getWorkingTreeChanges: async () => ({ changes: workingChangesDrag.changes }), listDiffComments: async () => ({ comments: [] }) },
+        git: { getWorkingTreeChanges: async () => ({ changes: workingChangesDrag.changes }), }, comments: { listAll: async () => [] },
         health: { get: async () => (await mockFetch(`${baseUrl ?? ''}/api/health`)).json() },
         request: async (path: string) => (await mockFetch(`${baseUrl ?? ''}/api${path}`)).json(),
         queue: {
@@ -798,6 +798,19 @@ describe('NewChatArea', () => {
         });
         expect(screen.getByTestId('compact-ai-settings-chip')).toBeTruthy();
         expect(screen.queryByTestId('mode-selector')).toBeNull();
+    });
+
+    it('starts a project orchestrator as a Sentinel chat with the orchestrator flag', async () => {
+        render(<NewChatArea workspaceId="group-p" orchestrator />);
+        expect(screen.queryByTestId('new-chat-input')).toBeNull();
+        const input = screen.getByTestId('orchestrator-chat-input') as HTMLInputElement;
+        expect(input.getAttribute('placeholder') ?? input.getAttribute('data-placeholder') ?? '').toContain('orchestrator');
+        fireEvent.change(input, { target: { value: 'Ship the export fix' } });
+        await act(async () => { fireEvent.click(screen.getByTestId('orchestrator-chat-send-btn')); });
+        const payload = mockEnqueueTask.mock.calls[0][0].payload;
+        expect(payload.mode).toBe('sentinel');
+        expect(payload.context).toMatchObject({ orchestrator: true });
+        expect(payload.prompt).toContain('Ship the export fix');
     });
 
     it('send button is enabled after typing', () => {

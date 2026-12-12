@@ -74,7 +74,7 @@ function setupFetch(tree = mockTree) {
         if (url.includes('tasks/settings')) {
             return Promise.resolve({ ok: true, json: () => Promise.resolve({ folderPath: 'tasks' }) });
         }
-        if (url.includes('comment-counts')) {
+        if (url.includes('/comments/counts')) {
             return Promise.resolve({ ok: true, json: () => Promise.resolve({}) });
         }
         if (url.includes('tasks/content')) {

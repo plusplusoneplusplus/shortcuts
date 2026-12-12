@@ -63,6 +63,8 @@ export interface RepoGroupDetails {
     members: RepoGroupMember[];
     /** Where this project's new chats run; absent = this computer. */
     runOn?: ProjectRunOn;
+    /** The project's orchestrator chat (Projects look), once it has one. */
+    orchestratorProcessId?: string;
     /** How each member's fresh sandbox is prepared, keyed by member workspace id. */
     sandboxSetup?: Record<string, ProjectSandboxSetup>;
 }

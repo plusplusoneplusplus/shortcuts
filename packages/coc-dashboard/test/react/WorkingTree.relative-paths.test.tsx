@@ -13,11 +13,11 @@ import { render, screen, fireEvent, within, act } from '@testing-library/react';
 
 const h = vi.hoisted(() => {
     const getWorkingTreeChanges = vi.fn();
-    const listDiffComments = vi.fn();
+    const listAllComments = vi.fn();
     const client = {
+        comments: { listAll: listAllComments },
         git: {
             getWorkingTreeChanges,
-            listDiffComments,
             stageFiles: vi.fn(),
             unstageFiles: vi.fn(),
             discardAllChanges: vi.fn(),
@@ -27,7 +27,7 @@ const h = vi.hoisted(() => {
             deleteUntrackedFile: vi.fn(),
         },
     };
-    return { getWorkingTreeChanges, listDiffComments, client, mode: 'flat' as 'flat' | 'tree' };
+    return { getWorkingTreeChanges, listAllComments, client, mode: 'flat' as 'flat' | 'tree' };
 });
 
 vi.mock('../../src/react/repos/cloneRouting', () => ({
@@ -113,7 +113,7 @@ describe('WorkingTree relative-path rows', () => {
     beforeEach(() => {
         vi.clearAllMocks();
         h.mode = 'flat';
-        h.listDiffComments.mockResolvedValue({ comments: [] });
+        h.listAllComments.mockResolvedValue([]);
     });
 
     it('renders rows with repo-relative names (no absolute prefix) and keeps actions working', async () => {

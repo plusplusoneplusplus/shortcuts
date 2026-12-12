@@ -110,7 +110,7 @@ export function useTaskComments(wsId: string, taskPath: string): UseTaskComments
     const [aiErrors, setAiErrors] = useState<Map<string, string>>(new Map());
     const loadComments = useCallback(async () => {
         if (!wsId || !taskPath) return [];
-        return (await client.tasks.listComments(wsId, taskPath) || []).map(readTaskComment);
+        return (await client.comments.list(wsId, 'file', taskPath) || []).map(readTaskComment);
     }, [client, wsId, taskPath]);
     const { comments, setComments, loading, error, refresh: fetchComments } =
         useCommentCollection(loadComments, isCurrent, commentLoadError);
@@ -118,7 +118,7 @@ export function useTaskComments(wsId: string, taskPath: string): UseTaskComments
     const fetchCounts = useCallback(async () => {
         if (!wsId) return;
         try {
-            const counts = await client.tasks.getCommentCounts(wsId);
+            const counts = await client.comments.counts(wsId, 'file');
             if (isCurrent()) setCommentCounts(counts || {});
         } catch {
             // Silently ignore count fetch failures
@@ -133,7 +133,7 @@ export function useTaskComments(wsId: string, taskPath: string): UseTaskComments
     }, [fetchCounts]);
 
     const addComment = useCallback(async (req: CreateCommentRequest): Promise<TaskComment> => {
-        const comment = readTaskComment(await client.tasks.createComment(wsId, taskPath, toTaskCommentCreateRequest(req)));
+        const comment = readTaskComment(await client.comments.create(wsId, 'file', taskPath, toTaskCommentCreateRequest(req)));
         if (isCurrent()) {
             setComments(prev => [...prev, comment]);
         }
@@ -141,7 +141,7 @@ export function useTaskComments(wsId: string, taskPath: string): UseTaskComments
     }, [client, wsId, taskPath, isCurrent]);
 
     const updateCommentFn = useCallback(async (id: string, req: UpdateCommentRequest): Promise<TaskComment> => {
-        const comment = readTaskComment(await client.tasks.updateComment(wsId, taskPath, id, toTaskCommentUpdateRequest(req)));
+        const comment = readTaskComment(await client.comments.update(wsId, 'file', taskPath, id, toTaskCommentUpdateRequest(req)));
         if (isCurrent()) {
             setComments(prev => prev.map(c => c.id === id ? comment : c));
         }
@@ -149,7 +149,7 @@ export function useTaskComments(wsId: string, taskPath: string): UseTaskComments
     }, [client, wsId, taskPath, isCurrent]);
 
     const removeComment = useCallback(async (id: string): Promise<void> => {
-        await client.tasks.deleteComment(wsId, taskPath, id);
+        await client.comments.delete(wsId, 'file', taskPath, id);
         if (isCurrent()) setComments(prev => prev.filter(c => c.id !== id));
     }, [client, wsId, taskPath, isCurrent]);
     const updateStatus = useCallback((id: string, status: 'open' | 'resolved') =>
@@ -163,7 +163,7 @@ export function useTaskComments(wsId: string, taskPath: string): UseTaskComments
         setAiLoadingIds(prev => new Set(prev).add(id));
         setAiErrors(prev => { const m = new Map(prev); m.delete(id); return m; });
         try {
-            const data = await client.tasks.askCommentAI(wsId, taskPath, id, { commandId, customQuestion, documentContext });
+            const data = await client.comments.askAI(wsId, 'file', taskPath, id, { commandId, customQuestion, documentContext });
             if (isCurrent()) {
                 setComments(prev => prev.map(c => c.id === id ? { ...c, aiResponse: data.aiResponse } : c));
             }
@@ -202,7 +202,7 @@ export function useTaskComments(wsId: string, taskPath: string): UseTaskComments
         async (documentContent: string, filePath: string, userContext?: string, skills?: string[]): Promise<ResolveWithAIResult> => {
             const totalCount = comments.filter(c => c.status === 'open').length;
             try {
-                await getSpaCocClient().tasks.batchResolveComments(wsId, taskPath, { documentContent, ...(userContext ? { userContext } : {}), ...(skills?.length ? { skills } : {}) });
+                await getSpaCocClient().comments.resolve(wsId, 'file', taskPath, { documentContent, ...(userContext ? { userContext } : {}), ...(skills?.length ? { skills } : {}) });
             } catch {
                 throw new Error('Batch resolve failed');
             }
@@ -214,7 +214,7 @@ export function useTaskComments(wsId: string, taskPath: string): UseTaskComments
     const fixWithAI = useCallback(
         async (id: string, documentContent: string, filePath: string, userContext?: string, skills?: string[]): Promise<FixWithAIResult> => {
             try {
-                await getSpaCocClient().tasks.askCommentAI(wsId, taskPath, id, { commandId: 'resolve', documentContent, ...(userContext ? { userContext } : {}), ...(skills?.length ? { skills } : {}) });
+                await getSpaCocClient().comments.resolve(wsId, 'file', taskPath, { commentId: id, documentContent, ...(userContext ? { userContext } : {}), ...(skills?.length ? { skills } : {}) });
             } catch {
                 throw new Error('AI resolve failed');
             }

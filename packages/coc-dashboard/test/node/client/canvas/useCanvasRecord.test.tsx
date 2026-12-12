@@ -9,6 +9,7 @@ import { renderHook, act, waitFor } from '@testing-library/react';
 import { CocApiError } from '@plusplusoneplusplus/coc-client';
 
 import { useCanvasRecord } from '../../../../src/react/features/canvas/hooks/useCanvasRecord';
+import { readCachedCanvas, rememberCanvas } from '../../../../src/react/features/canvas/canvasRecordCache';
 
 function makeCanvas(overrides: Record<string, unknown> = {}) {
     return {
@@ -304,5 +305,73 @@ describe('useCanvasRecord', () => {
         expect(result.current.draft).toBe('# Saved elsewhere');
         expect(result.current.dirty).toBe(false);
         expect(result.current.saveState).toBe('saved');
+    });
+
+    describe('reopening a canvas this page already loaded', () => {
+        function notFound() {
+            return new CocApiError({ status: 404, statusText: 'Not Found', url: '/x', message: 'not found' });
+        }
+
+        it('paints the cached copy at once, then takes the server copy', async () => {
+            rememberCanvas('ws-1', makeCanvas({ content: '# Cached' }));
+            let resolve!: (canvas: unknown) => void;
+            get.mockReturnValue(new Promise(r => { resolve = r; }));
+
+            const { result } = mount();
+
+            expect(result.current.loading).toBe(false);
+            expect(result.current.draft).toBe('# Cached');
+            await act(async () => { resolve(makeCanvas({ revision: 2, content: '# Fresh' })); });
+            expect(result.current.canvas?.revision).toBe(2);
+            expect(result.current.draft).toBe('# Fresh');
+            expect(result.current.loadNonce).toBe(1);
+        });
+
+        it('keeps edits typed before the server copy lands and flags a newer revision', async () => {
+            rememberCanvas('ws-1', makeCanvas({ content: '# Cached' }));
+            let resolve!: (canvas: unknown) => void;
+            get.mockReturnValue(new Promise(r => { resolve = r; }));
+            const { result } = mount();
+
+            act(() => result.current.editDraft('# Typing'));
+            await act(async () => { resolve(makeCanvas({ revision: 2, content: '# Fresh' })); });
+
+            expect(result.current.draft).toBe('# Typing');
+            expect(result.current.dirty).toBe(true);
+            expect(result.current.remoteUpdatePending).toBe(true);
+        });
+
+        it('keeps showing the cached copy when the server cannot be reached', async () => {
+            rememberCanvas('ws-1', makeCanvas({ content: '# Cached' }));
+            get.mockRejectedValue(new Error('offline'));
+            const { result } = mount();
+
+            await waitFor(() => expect(get).toHaveBeenCalled());
+            await act(async () => {});
+            expect(result.current.loadError).toBeNull();
+            expect(result.current.draft).toBe('# Cached');
+        });
+
+        it('says the canvas is gone, and forgets it, when the server no longer has it', async () => {
+            rememberCanvas('ws-1', makeCanvas({ content: '# Cached' }));
+            get.mockRejectedValue(notFound());
+            const { result } = mount();
+
+            await waitFor(() => expect(result.current.loadError).toBe('Canvas not found in this workspace'));
+            expect(readCachedCanvas('ws-1', 'doc-abc123')).toBeNull();
+        });
+
+        it('remembers what it loaded and saved for the next open', async () => {
+            const { result, unmount } = mount();
+            await waitFor(() => expect(result.current.loading).toBe(false));
+            expect(readCachedCanvas('ws-1', 'doc-abc123')?.content).toBe('# Plan body');
+
+            save.mockResolvedValue(makeCanvas({ revision: 2 }));
+            act(() => result.current.editDraft('# Edited'));
+            await act(async () => { await result.current.saveNow(); });
+            unmount();
+
+            expect(readCachedCanvas('ws-1', 'doc-abc123')).toMatchObject({ revision: 2, content: '# Edited' });
+        });
     });
 });

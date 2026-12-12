@@ -11,7 +11,6 @@ import userEvent from '@testing-library/user-event';
 const h = vi.hoisted(() => {
     const git = {
         getWorkingTreeChanges: vi.fn(),
-        listDiffComments: vi.fn(),
         generateCommitMessage: vi.fn(),
         commitWorkingTree: vi.fn(),
         stageFiles: vi.fn(),
@@ -22,7 +21,8 @@ const h = vi.hoisted(() => {
         deleteUntrackedFile: vi.fn(),
     };
     // Stable client so WorkingTree's fetch effect does not loop.
-    return { git, client: { git } };
+    const comments = { listAll: vi.fn() };
+    return { git, comments, client: { git, comments } };
 });
 
 vi.mock('../../src/react/repos/cloneRouting', () => ({
@@ -49,7 +49,7 @@ const commitBtn = () => screen.getByTestId('working-tree-commit-btn') as HTMLBut
 describe('WorkingTree Commit… button', () => {
     beforeEach(() => {
         vi.clearAllMocks();
-        h.git.listDiffComments.mockResolvedValue({ comments: [] });
+        h.comments.listAll.mockResolvedValue([]);
         h.git.generateCommitMessage.mockResolvedValue({ message: 'feat(x): add y\n\nWhy.', mode: 'all', fileCount: 2 });
         h.git.commitWorkingTree.mockResolvedValue({ hash: 'abc1234', mode: 'all', fileCount: 2 });
     });

@@ -1,5 +1,5 @@
 /**
- * Tests for the enriched POST /api/comments/:wsId/:taskPath/:id/ask-ai endpoint.
+ * Tests for POST /api/workspaces/:ws/comments/:id/ask-ai?kind=file.
  * Covers commandId branching, document context, custom questions, and fallback logic.
  *
  * Mocks the shared one-shot AI call (invokeOneShotAI).
@@ -13,6 +13,7 @@ import * as path from 'path';
 import { createExecutionServer } from '../../src/server/index';
 import type { ExecutionServer } from '@plusplusoneplusplus/coc-server';
 import type { TaskComment } from '../../src/server/tasks/comments/task-comments-handler';
+import * as api from '../helpers/comment-urls';
 
 // Mock the shared one-shot AI call used by the ask-ai handler
 let mockAIResponse: { success: boolean; response?: string; error?: string } = { success: true, response: 'AI mock response' };
@@ -111,7 +112,7 @@ describe('POST /ask-ai', () => {
     });
 
     function commentsUrl(taskPath = TASK_PATH) {
-        return `${baseUrl}/api/comments/${WS_ID}/${taskPath}`;
+        return api.commentsUrl(baseUrl, WS_ID, 'file', taskPath);
     }
 
     async function createComment(overrides: Partial<TaskComment> = {}): Promise<string> {
@@ -120,7 +121,7 @@ describe('POST /ask-ai', () => {
     }
 
     function askAiUrl(commentId: string, taskPath = TASK_PATH) {
-        return `${baseUrl}/api/comments/${WS_ID}/${taskPath}/${commentId}/ask-ai`;
+        return api.commentUrl(baseUrl, WS_ID, 'file', taskPath, commentId, '/ask-ai');
     }
 
     // ------------------------------------------------------------------

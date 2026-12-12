@@ -26,8 +26,10 @@ vi.mock('../../../src/react/features/git/hooks/useFileCommentCounts', () => ({
 const mockFetchApi = vi.fn();
 vi.mock('../../../src/react/api/cocClient', () => ({
     getSpaCocClient: () => ({
+        comments: {
+            totals: () => Promise.resolve({}),
+        },
         git: {
-            getDiffCommentTotals: () => Promise.resolve({ totals: {} }),
             listCommitFiles: (workspaceId: string, hash: string) =>
                 mockFetchApi(`/workspaces/${encodeURIComponent(workspaceId)}/git/commits/${hash}/files`),
         },

@@ -130,11 +130,11 @@ describe('useAllCommitComments', () => {
         expect(result.current.comments).toHaveLength(1);
         expect(result.current.comments[0].id).toBe('c1');
 
-        // Verify path used for fetch (via fetchApi → /diff-comments/...)
+        // Verify path used for fetch (via the shared /workspaces/:ws/comments route)
         // fetchApi is not stubbed here — we check via raw fetch since getApiBase() returns ''
         // in test env; we verify URL contains the essential parts
         const url: string = fetchMock.mock.calls[0][0];
-        expect(url).toContain('diff-comments');
+        expect(url).toContain('/comments?kind=diff');
         expect(url).toContain('abc123');
     });
 
@@ -433,11 +433,11 @@ describe('useAllCommitComments', () => {
 
     // ── resolveWithAI — commit-level batch resolve ───────────────────
 
-    it('resolveWithAI calls resolve-with-ai endpoint with oldRef/newRef and refreshes', async () => {
+    it('resolveWithAI calls comments/resolve endpoint with oldRef/newRef and refreshes', async () => {
         const comment = makeComment();
         fetchMock
             .mockResolvedValueOnce(listResponse([comment]))        // initial fetch
-            .mockResolvedValueOnce({ ok: true, json: async () => ({ taskId: 'task-1' }) })  // resolve-with-ai POST
+            .mockResolvedValueOnce({ ok: true, json: async () => ({ taskId: 'task-1' }) })  // comments/resolve POST
             .mockResolvedValueOnce({ ok: true, json: async () => ({ task: { status: 'completed', result: {} } }) }) // poll
             .mockResolvedValueOnce(listResponse([]));              // refresh
 
@@ -448,9 +448,9 @@ describe('useAllCommitComments', () => {
             await result.current.resolveWithAI();
         });
 
-        // Verify resolve-with-ai was called
+        // Verify comments/resolve was called
         const postCalls = fetchMock.mock.calls.filter(
-            (c: any[]) => c[1]?.method === 'POST' && typeof c[0] === 'string' && c[0].includes('resolve-with-ai')
+            (c: any[]) => c[1]?.method === 'POST' && typeof c[0] === 'string' && c[0].includes('/comments/resolve')
         );
         expect(postCalls).toHaveLength(1);
         const body = JSON.parse(postCalls[0][1].body);
@@ -484,11 +484,11 @@ describe('useAllCommitComments', () => {
 
     // ── fixWithAI — single comment resolve ────────────────────────────
 
-    it('fixWithAI calls resolve-with-ai with commentId and filePath from comment context', async () => {
+    it('fixWithAI calls comments/resolve with commentId and filePath from comment context', async () => {
         const comment = makeComment({ id: 'c1' });
         fetchMock
             .mockResolvedValueOnce(listResponse([comment]))        // initial fetch
-            .mockResolvedValueOnce({ ok: true, json: async () => ({ taskId: 'task-2' }) })  // resolve-with-ai POST
+            .mockResolvedValueOnce({ ok: true, json: async () => ({ taskId: 'task-2' }) })  // comments/resolve POST
             .mockResolvedValueOnce({ ok: true, json: async () => ({ task: { status: 'completed', result: {} } }) }) // poll
             .mockResolvedValueOnce(listResponse([]));              // refresh
 
@@ -500,7 +500,7 @@ describe('useAllCommitComments', () => {
         });
 
         const postCalls = fetchMock.mock.calls.filter(
-            (c: any[]) => c[1]?.method === 'POST' && typeof c[0] === 'string' && c[0].includes('resolve-with-ai')
+            (c: any[]) => c[1]?.method === 'POST' && typeof c[0] === 'string' && c[0].includes('/comments/resolve')
         );
         expect(postCalls).toHaveLength(1);
         const body = JSON.parse(postCalls[0][1].body);

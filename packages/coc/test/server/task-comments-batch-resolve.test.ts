@@ -1,6 +1,6 @@
 /**
  * Tests for the per-comment resolve command
- * (commandId: 'resolve'), and the POST .../batch-resolve endpoint.
+ * (commentId), and the POST /api/workspaces/:ws/comments/resolve endpoint.
  */
 
 import { describe, it, expect, beforeEach, afterEach } from 'vitest';
@@ -9,6 +9,7 @@ import * as fs from 'fs';
 import * as os from 'os';
 import * as path from 'path';
 import { createExecutionServer } from '../../src/server/index';
+import * as api from '../helpers/comment-urls';
 import type { ExecutionServer } from '@plusplusoneplusplus/coc-server';
 import type { TaskComment } from '../../src/server/tasks/comments/task-comments-handler';
 
@@ -90,7 +91,7 @@ describe('batch-resolve endpoints', () => {
     });
 
     function commentsUrl(taskPath = TASK_PATH) {
-        return `${baseUrl}/api/comments/${WS_ID}/${taskPath}`;
+        return api.commentsUrl(baseUrl, WS_ID, 'file', taskPath);
     }
 
     async function createComment(overrides: Partial<TaskComment> = {}): Promise<string> {
@@ -98,22 +99,18 @@ describe('batch-resolve endpoints', () => {
         return JSON.parse(res.body).comment.id;
     }
 
-    function askAiUrl(commentId: string, taskPath = TASK_PATH) {
-        return `${baseUrl}/api/comments/${WS_ID}/${taskPath}/${commentId}/ask-ai`;
-    }
-
     function batchResolveUrl(taskPath = TASK_PATH) {
-        return `${baseUrl}/api/comments/${WS_ID}/${taskPath}/batch-resolve`;
+        return api.commentActionUrl(baseUrl, WS_ID, 'resolve', 'file', taskPath);
     }
 
     // ------------------------------------------------------------------
-    // Per-comment resolve (commandId: 'resolve')
+    // Per-comment resolve (commentId in the resolve body)
     // ------------------------------------------------------------------
-    describe('POST /ask-ai with commandId=resolve', () => {
+    describe('POST /comments/resolve with commentId', () => {
         it('returns 202 with taskId when bridge is available (async queue path)', async () => {
             const commentId = await createComment();
-            const res = await postJSON(askAiUrl(commentId), {
-                commandId: 'resolve',
+            const res = await postJSON(batchResolveUrl(), {
+                commentId,
                 documentContent: DOC_CONTENT,
             });
             expect(res.status).toBe(202);
@@ -124,8 +121,8 @@ describe('batch-resolve endpoints', () => {
 
         it('returns 400 when documentContent is missing', async () => {
             const commentId = await createComment();
-            const res = await postJSON(askAiUrl(commentId), {
-                commandId: 'resolve',
+            const res = await postJSON(batchResolveUrl(), {
+                commentId,
             });
             expect(res.status).toBe(400);
             const body = JSON.parse(res.body);
@@ -134,8 +131,8 @@ describe('batch-resolve endpoints', () => {
 
         it('enqueues with correct comment ID in payload', async () => {
             const commentId = await createComment();
-            const res = await postJSON(askAiUrl(commentId), {
-                commandId: 'resolve',
+            const res = await postJSON(batchResolveUrl(), {
+                commentId,
                 documentContent: DOC_CONTENT,
             });
             expect(res.status).toBe(202);
@@ -151,8 +148,8 @@ describe('batch-resolve endpoints', () => {
         });
         it('sets workingDirectory to wsRootPath, not task data dir', async () => {
             const commentId = await createComment();
-            const res = await postJSON(askAiUrl(commentId), {
-                commandId: 'resolve',
+            const res = await postJSON(batchResolveUrl(), {
+                commentId,
                 documentContent: DOC_CONTENT,
             });
             expect(res.status).toBe(202);
@@ -204,7 +201,7 @@ describe('batch-resolve endpoints', () => {
         it('returns 400 when there are no open comments', async () => {
             // Create a resolved comment
             const commentId = await createComment();
-            await request(`${commentsUrl()}/${commentId}`, {
+            await request(api.commentUrl(baseUrl, WS_ID, 'file', TASK_PATH, commentId), {
                 method: 'PATCH',
                 body: JSON.stringify({ status: 'resolved' }),
             });
@@ -227,7 +224,7 @@ describe('batch-resolve endpoints', () => {
             const openId = await createComment({ selectedText: 'open text', comment: 'open comment' });
             const resolvedId = await createComment();
             // Resolve the second comment
-            await request(`${commentsUrl()}/${resolvedId}`, {
+            await request(api.commentUrl(baseUrl, WS_ID, 'file', TASK_PATH, resolvedId), {
                 method: 'PATCH',
                 body: JSON.stringify({ status: 'resolved' }),
             });
@@ -275,11 +272,14 @@ describe('batch-resolve endpoints', () => {
     // URL-encoded taskPath (regression: decodeURIComponent)
     // ------------------------------------------------------------------
     describe('URL-encoded taskPath', () => {
-        const ENCODED_TASK_PATH = 'coc%2Fgit-tab-enhancements.plan.md';
         const DECODED_TASK_PATH = 'coc/git-tab-enhancements.plan.md';
 
         function encodedCommentsUrl() {
-            return `${baseUrl}/api/comments/${WS_ID}/${ENCODED_TASK_PATH}`;
+            return api.commentsUrl(baseUrl, WS_ID, 'file', DECODED_TASK_PATH);
+        }
+
+        function encodedCommentUrl(commentId: string) {
+            return api.commentUrl(baseUrl, WS_ID, 'file', DECODED_TASK_PATH, commentId);
         }
 
         it('creates and retrieves comments when taskPath is URL-encoded', async () => {
@@ -297,7 +297,7 @@ describe('batch-resolve endpoints', () => {
             expect(listed[0].id).toBe(created.id);
 
             // GET single via encoded URL
-            const getRes = await request(`${encodedCommentsUrl()}/${created.id}`);
+            const getRes = await request(encodedCommentUrl(created.id));
             expect(getRes.status).toBe(200);
             expect(JSON.parse(getRes.body).comment.id).toBe(created.id);
         });
@@ -306,7 +306,7 @@ describe('batch-resolve endpoints', () => {
             // Create a comment using encoded URL
             await postJSON(encodedCommentsUrl(), makeCommentData());
 
-            const res = await postJSON(`${encodedCommentsUrl()}/batch-resolve`, {
+            const res = await postJSON(batchResolveUrl(DECODED_TASK_PATH), {
                 documentContent: DOC_CONTENT,
             });
             expect(res.status).toBe(202);
@@ -325,7 +325,7 @@ describe('batch-resolve endpoints', () => {
             const createRes = await postJSON(encodedCommentsUrl(), makeCommentData());
             const commentId = JSON.parse(createRes.body).comment.id;
 
-            const patchRes = await request(`${encodedCommentsUrl()}/${commentId}`, {
+            const patchRes = await request(encodedCommentUrl(commentId), {
                 method: 'PATCH',
                 body: JSON.stringify({ status: 'resolved' }),
             });
@@ -337,13 +337,13 @@ describe('batch-resolve endpoints', () => {
             const createRes = await postJSON(encodedCommentsUrl(), makeCommentData());
             const commentId = JSON.parse(createRes.body).comment.id;
 
-            const delRes = await request(`${encodedCommentsUrl()}/${commentId}`, {
+            const delRes = await request(encodedCommentUrl(commentId), {
                 method: 'DELETE',
             });
             expect(delRes.status).toBe(204);
 
             // Confirm it's gone
-            const getRes = await request(`${encodedCommentsUrl()}/${commentId}`);
+            const getRes = await request(encodedCommentUrl(commentId));
             expect(getRes.status).toBe(404);
         });
     });
