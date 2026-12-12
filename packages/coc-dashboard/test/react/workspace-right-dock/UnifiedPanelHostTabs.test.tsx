@@ -158,6 +158,12 @@ afterEach(() => {
     clearUnifiedTreeState();
 });
 
+/** Whether a host tab's content is on screen (it stays mounted, hidden, once visited). */
+function hostShown(id: string): boolean {
+    const node = screen.queryByTestId(`unified-panel-host-content-${id}`);
+    return !!node && node.style.display !== 'none';
+}
+
 describe('UnifiedRightPanel host tabs (Projects view Threads/Context)', () => {
     it('starts on the first host tab, ahead of the resource tabs', () => {
         openFile('src/a.ts');
@@ -174,25 +180,63 @@ describe('UnifiedRightPanel host tabs (Projects view Threads/Context)', () => {
         const id = openFile('src/a.ts');
         renderPanel();
         fireEvent.click(screen.getByTestId('unified-panel-host-tab-context'));
-        expect(screen.getByTestId('host-context')).toBeTruthy();
-        expect(screen.queryByTestId('host-threads')).toBeNull();
+        expect(hostShown('context')).toBe(true);
+        expect(hostShown('threads')).toBe(false);
+        // Hidden, not unmounted: an open thread and its draft survive the switch.
+        expect(screen.getByTestId('host-threads')).toBeTruthy();
         fireEvent.click(screen.getByTestId(`unified-panel-tab-${id}`));
-        expect(screen.queryByTestId('host-context')).toBeNull();
+        expect(hostShown('context')).toBe(false);
         expect(screen.getByTestId('unified-panel-content').style.display).toBe('');
         expect(screen.getByTestId(`unified-panel-tab-${id}`).getAttribute('aria-selected')).toBe('true');
         fireEvent.click(screen.getByTestId('unified-panel-host-tab-threads'));
-        expect(screen.getByTestId('host-threads')).toBeTruthy();
+        expect(hostShown('threads')).toBe(true);
+    });
+
+    it('renders every tab as a pill beside the host tabs', () => {
+        openFile('src/a.ts');
+        renderPanel();
+        const strip = screen.getByTestId('unified-panel-tab-strip');
+        expect(strip.dataset.variant).toBe('pills');
+        expect(strip.dataset.hasResources).toBe('true');
+        // Names stay reachable when a narrow strip shows the host tabs as icons.
+        expect(screen.getByTestId('unified-panel-host-tab-threads').getAttribute('title')).toBe('Threads');
+    });
+
+    it('shows the host\'s Git list beside the Git tab only while that tab is selected', () => {
+        const fileId = openFile('src/a.ts');
+        const gitId = openUnifiedPanelTab(WS, {
+            kind: 'browser', ownerWorkspaceId: WS, chatId: null, resourceId: 'coc-git', label: 'Git', browserUrl: 'coc://git',
+        });
+        render(<UnifiedRightPanel workspaceId={WS} chatId={CHAT} dock={dockStub()}
+            hostTabs={[{ id: 'threads', label: 'Threads', content: <div /> }]}
+            gitNavigator={<div data-testid="host-git-list" />} />);
+        fireEvent.click(screen.getByTestId(`unified-panel-tab-${gitId}`));
+        expect(screen.getByTestId('host-git-list')).toBeTruthy();
+        expect(screen.getByTestId('unified-panel-git-navigator').style.display).toBe('');
+        fireEvent.click(screen.getByTestId(`unified-panel-tab-${fileId}`));
+        // Hidden, not unmounted, so the list keeps portaling the Git detail.
+        expect(screen.getByTestId('unified-panel-git-navigator').style.display).toBe('none');
+    });
+
+    it('leaves the host tab when the Explorer opens from "+"', () => {
+        renderPanel();
+        expect(hostShown('threads')).toBe(true);
+        fireEvent.click(screen.getByTestId('unified-panel-open-menu'));
+        fireEvent.click(screen.getByTestId('unified-panel-open-explorer'));
+        expect(hostShown('threads')).toBe(false);
+        expect(screen.getByTestId('unified-panel-content').style.display).toBe('');
+        expect(screen.getByTestId('mock-explorer')).toBeTruthy();
     });
 
     it('shows a file opened from a chat link, even one already active', () => {
         renderPanel();
         let id = '';
         act(() => { id = openFile('src/b.ts'); });
-        expect(screen.queryByTestId('host-threads')).toBeNull();
+        expect(hostShown('threads')).toBe(false);
         expect(screen.getByTestId(`unified-panel-tab-${id}`).getAttribute('aria-selected')).toBe('true');
         fireEvent.click(screen.getByTestId('unified-panel-host-tab-threads'));
         act(() => { openFile('src/b.ts'); });
-        expect(screen.queryByTestId('host-threads')).toBeNull();
+        expect(hostShown('threads')).toBe(false);
     });
 
     it('keeps the host tab across a chat switch and never touches the dock open bit', () => {

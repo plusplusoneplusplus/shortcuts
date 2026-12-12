@@ -165,7 +165,12 @@ export interface WorkspaceDockController {
  * (or RepoGroupView) render and pass the returned controller to
  * `UnifiedRightPanel` and the header toggle.
  */
-export function useWorkspaceDock(workspaceId: string, targets?: readonly DockTarget[]): WorkspaceDockController {
+export function useWorkspaceDock(
+    workspaceId: string,
+    targets?: readonly DockTarget[],
+    /** First-use width before the user drags one (the Projects view starts wider). */
+    initialWidth: number = DOCK_INITIAL_WIDTH,
+): WorkspaceDockController {
     const { isOpen, mode, toggleOpen, selectMode } = useWorkspaceDockToggle(workspaceId);
     const targetOptions = targets ?? EMPTY_TARGETS;
     const [target, setTarget] = useDockTarget(workspaceDockTargetStorageKey(workspaceId), targetOptions, workspaceId);
@@ -179,7 +184,7 @@ export function useWorkspaceDock(workspaceId: string, targets?: readonly DockTar
     );
     const { width, isDragging, handleMouseDown, handleTouchStart } = useResizablePanel({
         direction: 'right',
-        initialWidth: DOCK_INITIAL_WIDTH,
+        initialWidth,
         minWidth: DOCK_MIN_WIDTH,
         maxWidth,
         storageKey: workspaceDockWidthStorageKey(workspaceId),

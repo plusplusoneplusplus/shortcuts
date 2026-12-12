@@ -99,12 +99,26 @@ describe('POST /canvases (manual Kusto create, AC-07)', () => {
         expect(res.body.canvas.title).toBe('Kusto Query');
     });
 
-    it('400s for a non-Kusto type', async () => {
+    it('400s for a type other than Markdown or Kusto', async () => {
         ctx = build(true);
         const res = await request(ctx.handler, 'POST', `/api/workspaces/${WS}/canvases`, {
-            type: 'markdown', title: 'md', content: '# hi',
+            type: 'html', title: 'page', content: '<p>hi</p>',
         });
         expect(res.status).toBe(400);
+    });
+
+    it('creates an empty Markdown artifact for the panel\'s New Artifact, with Kusto on or off', async () => {
+        for (const kusto of [false, true]) {
+            ctx = build(kusto);
+            const res = await request(ctx.handler, 'POST', `/api/workspaces/${WS}/canvases`, {
+                type: 'markdown', title: 'Untitled artifact', content: '', processId: 'proc-1',
+            });
+            expect(res.status).toBe(201);
+            expect(res.body.canvas.type).toBe('markdown');
+            expect(res.body.canvas.processId).toBe('proc-1');
+            expect(ctx.store.getCanvas(WS, res.body.canvas.id)?.type).toBe('markdown');
+            fs.rmSync(ctx.dataDir, { recursive: true, force: true });
+        }
     });
 
     it('400s when content is missing', async () => {
