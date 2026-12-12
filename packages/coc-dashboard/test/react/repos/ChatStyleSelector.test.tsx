@@ -38,10 +38,12 @@ describe('ChatStyleSelector', () => {
         expect(screen.getByTestId('chat-style-trigger-btn').textContent).toContain('S');
     });
 
-    it('explains what the control does in the trigger tooltip', () => {
-        render(<ChatStyleSelector selectedStyle="human" onChange={() => {}} />);
-        expect(screen.getByTestId('chat-style-trigger-btn').getAttribute('title'))
-            .toBe('Choose how the response is written.');
+    it('explains the selected style in the hover tip', async () => {
+        render(<ChatStyleSelector selectedStyle="direct" onChange={() => {}} />);
+        expect(screen.getByTestId('chat-style-trigger-btn').hasAttribute('title')).toBe(false);
+        fireEvent.mouseEnter(screen.getByTestId('chat-style-selector'));
+        const tip = await screen.findByTestId('chat-style-hover-tip');
+        expect(tip.textContent).toBe(`Style: Direct${CHAT_STYLE_DESCRIPTIONS.direct}`);
     });
 
     it('lists all five styles, Default first, with their one-line descriptions', () => {

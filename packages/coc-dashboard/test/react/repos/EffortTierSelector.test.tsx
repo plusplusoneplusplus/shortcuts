@@ -6,7 +6,7 @@
 import { describe, it, expect, vi, afterEach } from 'vitest';
 import userEvent from '@testing-library/user-event';
 import { render, screen, fireEvent } from '@testing-library/react';
-import { EffortTierSelector } from '../../../src/react/features/chat/EffortTierSelector';
+import { EffortTierSelector, effortTierTip } from '../../../src/react/features/chat/EffortTierSelector';
 import type { LocalEffortTiersMap } from '../../../src/react/hooks/useProviderEffortTiers';
 import type { ModelInfo } from '../../../src/react/hooks/useModels';
 
@@ -24,20 +24,35 @@ const tiers: LocalEffortTiersMap = {
 };
 
 describe('EffortTierSelector', () => {
-    it('shows the selected tier model and reasoning effort in the trigger tooltip', () => {
+    it('shows the selected tier model and reasoning effort in the hover tip', async () => {
         render(<EffortTierSelector tiers={tiers} selectedTier="high" onChange={() => {}} />);
 
-        expect(screen.getByTestId('effort-tier-trigger-btn').getAttribute('title')).toBe(
-            'Effort tier: High\nModel: gpt-5-pro\nReasoning effort: high',
-        );
+        expect(screen.getByTestId('effort-tier-trigger-btn').hasAttribute('title')).toBe(false);
+        fireEvent.mouseEnter(screen.getByTestId('effort-tier-selector'));
+        const tip = await screen.findByTestId('effort-tier-hover-tip');
+        expect(tip.getAttribute('role')).toBe('tooltip');
+        expect(tip.textContent).toBe('Effort: HighModel: gpt-5-proReasoning effort: high');
+        expect(screen.getByTestId('effort-tier-trigger-btn').getAttribute('aria-describedby')).toBe(tip.id);
+
+        fireEvent.mouseLeave(screen.getByTestId('effort-tier-selector'));
+        expect(screen.queryByTestId('effort-tier-hover-tip')).toBeNull();
     });
 
-    it('shows Auto when the selected tier has no explicit reasoning effort', () => {
+    it('shows Auto when the selected tier has no explicit reasoning effort', async () => {
         render(<EffortTierSelector tiers={tiers} selectedTier="medium" onChange={() => {}} />);
 
-        expect(screen.getByTestId('effort-tier-trigger-btn').getAttribute('title')).toBe(
-            'Effort tier: Medium\nModel: gpt-5\nReasoning effort: Auto',
-        );
+        fireEvent.mouseEnter(screen.getByTestId('effort-tier-selector'));
+        expect((await screen.findByTestId('effort-tier-hover-tip')).textContent)
+            .toBe('Effort: MediumModel: gpt-5Reasoning effort: Auto');
+    });
+
+    it('hides the hover tip while the tier menu is open', async () => {
+        render(<EffortTierSelector tiers={tiers} selectedTier="medium" onChange={() => {}} />);
+
+        fireEvent.mouseEnter(screen.getByTestId('effort-tier-selector'));
+        await screen.findByTestId('effort-tier-hover-tip');
+        fireEvent.click(screen.getByTestId('effort-tier-trigger-btn'));
+        expect(screen.queryByTestId('effort-tier-hover-tip')).toBeNull();
     });
 
     it('shows model and reasoning effort tooltips for configured menu tiers', () => {
@@ -262,7 +277,8 @@ describe('EffortTierSelector custom model & effort', () => {
         const trigger = screen.getByTestId('effort-tier-trigger-btn');
         expect(trigger.getAttribute('data-custom')).toBe('true');
         expect(screen.getByTestId('effort-tier-label').textContent).toBe('✎ GPT-5 · High');
-        expect(trigger.getAttribute('title')).toContain('Model: gpt-5');
+        expect(effortTierTip('medium', tiers, false, { model: 'gpt-5', reasoningEffort: 'high' }).lines)
+            .toEqual(['Model: gpt-5', 'Reasoning effort: high', 'Overrides the effort tier']);
 
         fireEvent.click(trigger);
         // No tier is checked while custom is active.
