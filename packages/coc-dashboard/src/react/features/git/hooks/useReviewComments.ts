@@ -12,6 +12,7 @@
 import { useState, useEffect, useCallback, useRef } from 'react';
 import { getWsPath } from '../../../utils/config';
 import { cloneWsUrl } from '../../../api/wsUrl';
+import { useRealtime } from '../../../hooks/useRealtime';
 import { useCocClient } from '../../../repos/cloneRouting';
 import { lookupCloneBaseUrl } from '../../../repos/cloneRegistry';
 import { getGitReviewClient } from '../diff/diffSource';
@@ -133,23 +134,20 @@ export function useReviewComments(wsId: string, scope: ReviewCommentScope | null
     }, []);
 
     // Owner events carry the comment (with its context) or only its id on delete.
-    useEffect(() => {
-        if (!reviewKey || !refs) return;
-        const ws = new WebSocket(cloneWsUrl(getWsPath(), routingTarget === null ? undefined : lookupCloneBaseUrl(routingTarget ?? wsId)));
-        ws.addEventListener('message', (event) => {
-            try {
-                const msg = JSON.parse(event.data as string) as {
-                    type: string; workspaceId?: string; commentId?: string;
-                    comment?: { id?: string; context?: { oldRef?: string; newRef?: string } };
-                };
-                if (msg.type !== 'diff-comment-updated' || msg.workspaceId !== wsId) return;
-                const id = msg.comment?.id ?? msg.commentId;
-                const known = !!id && commentsRef.current.some(c => c.id === id);
-                if (known || isReviewComment(refs, msg.comment?.context)) void fetchComments();
-            } catch { /* ignore parse errors */ }
-        });
-        return () => { ws.close(); };
+    const onOwnerMessage = useCallback((message: unknown) => {
+        const msg = message as {
+            type?: string; workspaceId?: string; commentId?: string;
+            comment?: { id?: string; context?: { oldRef?: string; newRef?: string } };
+        } | null;
+        if (!refs || !msg || msg.type !== 'diff-comment-updated' || msg.workspaceId !== wsId) return;
+        const id = msg.comment?.id ?? msg.commentId;
+        const known = !!id && commentsRef.current.some(c => c.id === id);
+        if (known || isReviewComment(refs, msg.comment?.context)) void fetchComments();
     }, [fetchComments]); // eslint-disable-line react-hooks/exhaustive-deps
+    useRealtime(
+        reviewKey ? cloneWsUrl(getWsPath(), routingTarget === null ? undefined : lookupCloneBaseUrl(routingTarget ?? wsId)) : null,
+        onOwnerMessage,
+    );
 
     // Pop-out windows announce comment changes over a BroadcastChannel.
     useEffect(() => {
