@@ -19,6 +19,15 @@
         -webkit-app-region: no-drag;
     }
 
+    /* macOS desktop, Projects look: the window's drag area is a strip behind
+       the top row (see ProjectsShell), not a parent of the headers there, so
+       every control in the shell opts out of it explicitly. */
+    .mac-titlebar-shell :is(button, a, input, select, textarea, label, iframe,
+        [role="button"], [role="combobox"], [role="tab"], [role="menuitem"],
+        [role="separator"], [draggable="true"], [contenteditable="true"]) {
+        -webkit-app-region: no-drag;
+    }
+
     .scrollbar-hide {
         -ms-overflow-style: none;
         scrollbar-width: none;
