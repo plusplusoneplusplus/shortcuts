@@ -129,15 +129,34 @@ function defaultFileExists(filePath: string): boolean {
     }
 }
 
+/** Default timeout for one `devtunnel` management call: 30 seconds. */
+export const DEVTUNNEL_CLI_TIMEOUT_DEFAULT_SEC = 30;
+
+/**
+ * Resolve the per-call timeout for `devtunnel` management commands
+ * (`create`, `port list`, `show`, …). `COC_DEVTUNNEL_CLI_TIMEOUT_SEC` overrides
+ * it with a positive integer number of seconds. Never applies to `devtunnel host`.
+ */
+export function resolveCliTimeoutMs(env: NodeJS.ProcessEnv = process.env): number {
+    const raw = env.COC_DEVTUNNEL_CLI_TIMEOUT_SEC?.trim();
+    if (raw && /^[1-9][0-9]*$/.test(raw)) {
+        return Number(raw) * 1_000;
+    }
+    return DEVTUNNEL_CLI_TIMEOUT_DEFAULT_SEC * 1_000;
+}
+
 /**
  * Default runner: run the CLI and resolve with its exit code and output, never
  * rejecting — a non-zero exit or a spawn failure both come back as data so the
  * classifier can treat them uniformly (mirrors PowerShell's `Invoke-DevTunnelCli`).
  */
 export function defaultDevTunnelCliRunner(cliPath: string, args: string[]): Promise<DevTunnelCliResult> {
+    const timeoutMs = resolveCliTimeoutMs();
     return new Promise((resolve) => {
-        execFile(cliPath, args, { windowsHide: true, maxBuffer: MAX_OUTPUT_BYTES }, (error, stdout, stderr) => {
-            const err = error as (NodeJS.ErrnoException & { code?: string | number }) | null;
+        execFile(cliPath, args, { windowsHide: true, maxBuffer: MAX_OUTPUT_BYTES, timeout: timeoutMs }, (error, stdout, stderr) => {
+            const err = error as (NodeJS.ErrnoException & { code?: string | number; killed?: boolean }) | null;
+            // A call that hangs (sleep, network change) is killed so callers always move on.
+            const timedOut = !!err?.killed;
             let exitCode = 0;
             let spawnError: NodeJS.ErrnoException | undefined;
             if (err) {
@@ -152,7 +171,7 @@ export function defaultDevTunnelCliRunner(cliPath: string, args: string[]): Prom
             resolve({
                 exitCode,
                 stdout: stdout?.toString() ?? '',
-                stderr: stderr?.toString() ?? '',
+                stderr: `${stderr?.toString() ?? ''}${timedOut ? `\ndevtunnel ${args[0] ?? ''} timed out after ${timeoutMs / 1_000}s` : ''}`,
                 spawnError,
             });
         });

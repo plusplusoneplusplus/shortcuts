@@ -52,13 +52,23 @@ const runPowerShellFile = (scriptName: string, args: string[], env: NodeJS.Proce
       cwd: repoRoot,
       encoding: 'utf-8',
       env: { ...process.env, ...env },
-      timeout: 20_000,
+      timeout: 40_000,
     }
   );
 };
 
 const createFakeDevTunnel = (
-  mode: 'none' | 'one' | 'multi' | 'host-wrong-first' | 'not-owned' | 'create-not-owned' | 'host-fails' | 'host-hangs'
+  mode:
+    | 'none'
+    | 'one'
+    | 'multi'
+    | 'host-wrong-first'
+    | 'not-owned'
+    | 'create-not-owned'
+    | 'host-fails'
+    | 'host-hangs'
+    | 'host-drops'
+    | 'host-zero'
 ) => {
   const dir = mkdtempSync(join(tmpdir(), 'coc-devtunnel-test-'));
   const logPath = join(dir, 'devtunnel.log');
@@ -84,7 +94,7 @@ if (args[0] === 'create') {
   process.exit(0);
 }
 if (args[0] === 'port' && args[1] === 'list') {
-  if (mode === 'one' || mode === 'host-fails' || mode === 'host-hangs') {
+  if (mode === 'one' || mode === 'host-fails' || mode === 'host-hangs' || mode === 'host-drops' || mode === 'host-zero') {
     console.log('Port Number  Protocol');
     console.log('51234        http');
   } else if (mode === 'host-wrong-first') {
@@ -105,8 +115,30 @@ if (args[0] === 'port' && args[1] === 'list') {
 if (args[0] === 'port' && args[1] === 'create') {
   process.exit(0);
 }
+if (args[0] === 'show') {
+  const hosts = mode === 'host-zero' && !fs.existsSync(logPath + '.rehosted') ? 0 : 1;
+  console.log('Tunnel ID             : ' + (args[1] || '') + '.usw2');
+  console.log('Host connections      : ' + hosts);
+  console.log('Client connections    : 0');
+  process.exit(0);
+}
 if (args[0] === 'host') {
-  if (mode === 'host-fails') {
+  if (logPath) {
+    fs.appendFileSync(logPath + '.pids', process.pid + '\\n');
+  }
+  if (mode === 'host-drops' || mode === 'host-zero') {
+    const first = !fs.existsSync(logPath + '.hosted');
+    if (first) {
+      fs.writeFileSync(logPath + '.hosted', '');
+    } else {
+      fs.writeFileSync(logPath + '.rehosted', '');
+    }
+    console.log('Connect via https://fake.devtunnels.ms');
+    if (first && mode === 'host-drops') {
+      setTimeout(() => process.exit(1), 1500);
+    }
+    setInterval(() => {}, 60000);
+  } else if (mode === 'host-fails') {
     console.error('Tunnel host failed: unauthorized tunnel access');
     process.exit(1);
   } else if (mode === 'host-hangs') {
@@ -143,7 +175,7 @@ const logPath = process.env.FAKE_COC_LOG;
 if (logPath) {
   fs.appendFileSync(logPath, args.join('\\t') + '\\n');
 }
-process.exit(Number(process.env.FAKE_COC_EXIT_CODE || 0));
+setTimeout(() => process.exit(Number(process.env.FAKE_COC_EXIT_CODE || 0)), Number(process.env.FAKE_COC_SLEEP_MS || 0));
 `,
     'utf-8'
   );
@@ -173,6 +205,20 @@ const readDevTunnelLog = (logPath: string) =>
     .trim()
     .split(/\r?\n/)
     .filter(Boolean);
+
+/** True while `pid` runs; a zombie (exited, not yet reaped) counts as gone. */
+const isProcessAlive = (pid: number) => {
+  try {
+    process.kill(pid, 0);
+  } catch {
+    return false;
+  }
+  try {
+    return !/^\d+ \(.*\) Z/.test(readFileSync(`/proc/${pid}/stat`, 'utf-8'));
+  } catch {
+    return true;
+  }
+};
 
 const readLogLines = (logPath: string) =>
   existsSync(logPath)
@@ -582,6 +628,27 @@ if ($errors.Count -gt 0) {
     }
   });
 
+  it('re-hosts the dev tunnel when the host process exits while serving', () => {
+    const fake = createFakeDevTunnel('host-drops');
+    try {
+      const result = runPowerShellFile('coc-serve-loop.ps1', ['-TunnelId', 'existing-coc', '-SkipInitialBuild'], {
+        ...fake.env,
+        COC_DEVTUNNEL_LIVENESS_INTERVAL_SEC: '2',
+        FAKE_COC_SLEEP_MS: '8000',
+      });
+      const output = `${result.stdout}\n${result.stderr}`;
+      expect(result.status, output).toBe(0);
+      expect(output).toContain("Dev tunnel host for 'existing-coc' exited; re-hosting...");
+      const hosts = readDevTunnelLog(fake.logPath).filter((line) => line === 'host\texisting-coc');
+      expect(hosts.length, output).toBeGreaterThanOrEqual(2);
+      for (const pid of readLogLines(`${fake.logPath}.pids`).map(Number)) {
+        expect(isProcessAlive(pid), `host ${pid} still running`).toBe(false);
+      }
+    } finally {
+      fake.cleanup();
+    }
+  });
+
   it('aborts tunnel mode without serving when the dev tunnel host fails', () => {
     const fake = createFakeDevTunnel('host-fails');
     try {
@@ -651,9 +718,9 @@ describe('CoC service bash scripts', () => {
     expect(serveLoopSh).toContain('resolve_configured_devtunnel_port');
     expect(serveLoopSh).toContain('start_devtunnel_host');
     expect(serveLoopSh).toContain('stop_devtunnel_host');
-    expect(serveLoopSh).toContain('trap stop_devtunnel_host EXIT');
-    expect(serveLoopSh).toContain("trap 'stop_devtunnel_host; exit 130' INT");
-    expect(serveLoopSh).toContain("trap 'stop_devtunnel_host; exit 143' TERM");
+    expect(serveLoopSh).toContain("trap 'stop_devtunnel_watchdog; stop_devtunnel_host' EXIT");
+    expect(serveLoopSh).toContain("trap 'stop_devtunnel_watchdog; stop_devtunnel_host; exit 130' INT");
+    expect(serveLoopSh).toContain("trap 'stop_devtunnel_watchdog; stop_devtunnel_host; exit 143' TERM");
   });
 
   it('coc-serve-loop.sh resolves the configured port before building and stops the host after serving', () => {
@@ -816,6 +883,50 @@ describeBash('CoC service bash script behavior', () => {
       expect(output).toContain("Failed to host dev tunnel 'existing-coc'.");
       expect(output).not.toContain('=== Starting coc serve');
       expect(readLogLines(fake.cocLogPath)).toEqual([]);
+    } finally {
+      fake.cleanup();
+    }
+  });
+
+  it('re-hosts the dev tunnel when the host process exits while serving', () => {
+    const fake = createFakeDevTunnel('host-drops');
+    try {
+      const result = runBashFile('coc-serve-loop.sh', ['--tunnel-id', 'existing-coc', '--skip-initial-build'], {
+        ...fake.env,
+        COC_DEVTUNNEL_LIVENESS_INTERVAL_SEC: '1',
+        FAKE_COC_SLEEP_MS: '4000',
+      });
+      const output = `${result.stdout}\n${result.stderr}`;
+      expect(result.status, output).toBe(0);
+      expect(output).toContain("Dev tunnel host for 'existing-coc' exited; re-hosting...");
+      const hosts = readDevTunnelLog(fake.logPath).filter((line) => line === 'host\texisting-coc');
+      expect(hosts.length, output).toBeGreaterThanOrEqual(2);
+      // Every host the loop or the watchdog started is gone once the loop exits.
+      for (const pid of readLogLines(`${fake.logPath}.pids`).map(Number)) {
+        expect(isProcessAlive(pid), `host ${pid} still running`).toBe(false);
+      }
+    } finally {
+      fake.cleanup();
+    }
+  });
+
+  it('re-hosts the dev tunnel after two zero-host-connection checks', () => {
+    const fake = createFakeDevTunnel('host-zero');
+    try {
+      const result = runBashFile('coc-serve-loop.sh', ['--tunnel-id', 'existing-coc', '--skip-initial-build'], {
+        ...fake.env,
+        COC_DEVTUNNEL_LIVENESS_INTERVAL_SEC: '1',
+        FAKE_COC_SLEEP_MS: '5000',
+      });
+      const output = `${result.stdout}\n${result.stderr}`;
+      expect(result.status, output).toBe(0);
+      expect(output).toContain("Dev tunnel 'existing-coc' shows no host connection; re-hosting...");
+      const log = readDevTunnelLog(fake.logPath);
+      expect(log.filter((line) => line === 'show\texisting-coc').length).toBeGreaterThanOrEqual(2);
+      expect(log.filter((line) => line === 'host\texisting-coc').length).toBe(2);
+      for (const pid of readLogLines(`${fake.logPath}.pids`).map(Number)) {
+        expect(isProcessAlive(pid), `host ${pid} still running`).toBe(false);
+      }
     } finally {
       fake.cleanup();
     }

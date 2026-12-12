@@ -198,6 +198,90 @@ describe('RemoteServerRuntimeService', () => {
         }
     });
 
+    it('reconnects a DevTunnel whose live child stops reaching the remote', async () => {
+        const children: FakeChild[] = [];
+        const commandRunner = vi.fn(async () => ({ stdout: '4000 http coc', stderr: '' }));
+        const connector = new DevTunnelConnector({
+            commandRunner,
+            processStarter: () => {
+                const child = new FakeChild();
+                children.push(child);
+                return child;
+            },
+            healthChecker: async () => true,
+        });
+        const { store, service } = createService({ connector });
+        const healthResponses: boolean[] = [];
+        vi.spyOn(globalThis, 'fetch').mockImplementation(async (input) => {
+            const ok = healthResponses.length ? healthResponses.shift()! : true;
+            if (!ok) {
+                throw new Error('connect ECONNREFUSED');
+            }
+            const url = String(input);
+            const body = url.endsWith('/api/admin/version') ? { version: '1.2.3' } : { status: 'ok' };
+            return new Response(JSON.stringify(body), { status: 200, headers: { 'Content-Type': 'application/json' } });
+        });
+        try {
+            const server = store.create({ kind: 'devtunnel', label: 'Remote', tunnelId: 'stale-tunnel' });
+            await service.connect(server.id);
+            expect(children).toHaveLength(1);
+
+            // One failed probe (both fetches) is tolerated: the tunnel may just be busy.
+            healthResponses.push(false, false);
+            expect((await service.healthById(server.id))?.status).toBe('offline');
+            expect(children).toHaveLength(1);
+            expect(children[0].killed).toBe(false);
+
+            // The second failure in a row replaces the stale `devtunnel connect` child.
+            healthResponses.push(false, false);
+            expect((await service.healthById(server.id))?.status).toBe('offline');
+            await eventually(() => expect(children).toHaveLength(2));
+            expect(children[0].killed).toBe(true);
+            await eventually(() => expect(connector.getState('stale-tunnel').status).toBe('online'));
+            expect((await service.healthById(server.id))?.status).toBe('online');
+        } finally {
+            connector.dispose();
+        }
+    });
+
+    it('does not reconnect a healthy DevTunnel or one that is not connected', async () => {
+        const children: FakeChild[] = [];
+        const connector = new DevTunnelConnector({
+            commandRunner: async () => ({ stdout: '4000 http coc', stderr: '' }),
+            processStarter: () => {
+                const child = new FakeChild();
+                children.push(child);
+                return child;
+            },
+            healthChecker: async () => true,
+        });
+        const reconnect = vi.spyOn(connector, 'reconnect');
+        const { store, service } = createService({ connector });
+        const healthResponses: boolean[] = [];
+        vi.spyOn(globalThis, 'fetch').mockImplementation(async (input) => {
+            const ok = healthResponses.length ? healthResponses.shift()! : true;
+            if (!ok) {
+                throw new Error('connect ECONNREFUSED');
+            }
+            const body = String(input).endsWith('/api/admin/version') ? { version: '1.2.3' } : { status: 'ok' };
+            return new Response(JSON.stringify(body), { status: 200, headers: { 'Content-Type': 'application/json' } });
+        });
+        try {
+            const server = store.create({ kind: 'devtunnel', label: 'Remote', tunnelId: 'healthy-tunnel' });
+            await service.connect(server.id);
+            // fail, ok, fail: never two misses in a row.
+            healthResponses.push(false, false);
+            await service.healthById(server.id);
+            await service.healthById(server.id);
+            healthResponses.push(false, false);
+            await service.healthById(server.id);
+            expect(reconnect).not.toHaveBeenCalled();
+            expect(children).toHaveLength(1);
+        } finally {
+            connector.dispose();
+        }
+    });
+
     it('disconnects stale SSH runtime before reconnecting when host settings change', async () => {
         const children: FakeChild[] = [];
         const sshConnector = new SshConnector({

@@ -42,7 +42,7 @@ without access to the installing user's Cargo directory.
 
 ## Tunnel Setup
 
-Configure the tunnel first: `.\scripts\config-devtunnel.ps1 [-TunnelId <id>] [-Port <port>]`. The service loop reads the configured tunnel port and only starts/stops `devtunnel host`.
+Configure the tunnel first: `.\scripts\config-devtunnel.ps1 [-TunnelId <id>] [-Port <port>]`. The service loop reads the configured tunnel port and only starts/stops `devtunnel host`; while `coc serve` runs, a watchdog job re-hosts it if the host exits or the service reports no host connection twice in a row.
 
 Tunnel cleanup uses .NET process-tree termination on PowerShell 7 on all hosts.
 Windows PowerShell 5.1 walks one CIM process snapshot to stop descendants first.

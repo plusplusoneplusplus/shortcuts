@@ -81,6 +81,12 @@ export interface DevTunnelElectronApis {
     ipcMainOn: (channel: string, listener: (event: Electron.IpcMainEvent, ...args: unknown[]) => void) => void;
     clipboard: { writeText: (text: string) => void };
     createBrowserWindow: (options: Electron.BrowserWindowConstructorOptions) => BrowserWindow;
+    /**
+     * Subscribe to "the connection may have changed" OS events (Electron
+     * `powerMonitor` `resume` / `unlock-screen`). Each one nudges the host
+     * manager to check or reconnect right away instead of waiting on a timer.
+     */
+    onSystemWake?: (listener: (reason: string) => void) => void;
 }
 
 // ---------------------------------------------------------------------------
@@ -120,6 +126,7 @@ export function createDevTunnelGlue(opts: DevTunnelGlueOptions): DevTunnelGlue {
     let manager: DevTunnelHostManager | null = null;
     let modalWindow: BrowserWindow | null = null;
     let modalIpcRegistered = false;
+    let wakeRegistered = false;
 
     function readConfigSafe(): DevTunnelConfig {
         try {
@@ -283,6 +290,10 @@ export function createDevTunnelGlue(opts: DevTunnelGlueOptions): DevTunnelGlue {
                 },
                 onFailureNotification: (error) => showNotification(error),
             });
+            if (!wakeRegistered) {
+                wakeRegistered = true;
+                opts.electron.onSystemWake?.((reason) => manager?.nudge(reason));
+            }
             opts.rebuildMenu();
             primePublicUrl(port);
             autoStartDevTunnelOnLaunch({

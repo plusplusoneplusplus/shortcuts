@@ -12,6 +12,7 @@ import type {
     SshRemoteServer,
 } from './remote-server-types';
 import { RemoteServerStore } from './remote-server-store';
+import { getServerLogger } from '../logging/server-logger';
 
 export interface RemoteServerRuntimeServiceOptions {
     store: RemoteServerStore;
@@ -29,6 +30,16 @@ export interface RemoteServerRuntimeServiceOptions {
 }
 
 type HealthCache = Map<string, RemoteServerHealth>;
+
+/**
+ * Consecutive failed health probes through a DevTunnel the connector still
+ * calls online before it is treated as stale and reconnected. `devtunnel
+ * connect` can stay alive after sleep, a network change, or a host re-host
+ * while its forward no longer reaches the remote, and `connect()` short-circuits
+ * on a live child, so without this the server stays unreachable until a manual
+ * Reconnect.
+ */
+export const STALE_TUNNEL_HEALTH_MISSES = 2;
 
 export type RemoteServerDisconnectResult =
     | (RemoteServerRuntime & { kind: 'devtunnel'; tunnelId: string })
@@ -60,6 +71,8 @@ export class RemoteServerRuntimeService {
     private readonly healthCache: HealthCache = new Map();
     private readonly healthProbes = new Map<string, symbol>();
     private readonly healthInFlight = new Set<string>();
+    /** Per tunnel ID: failed probes in a row while the connector reports online. */
+    private readonly staleTunnelMisses = new Map<string, number>();
 
     constructor(private readonly options: RemoteServerRuntimeServiceOptions) {}
 
@@ -254,8 +267,43 @@ export class RemoteServerRuntimeService {
             if (announce && (before.serverIdentity !== after.serverIdentity || before.status !== after.status)) {
                 this.options.onRuntimeObserved?.(server.id);
             }
+            if (server.kind === 'devtunnel') {
+                this.recoverStaleTunnel(server, health);
+            }
         }
         return health;
+    }
+
+    /**
+     * Reconnect a tunnel whose `devtunnel connect` child is alive (so the
+     * connector reports online) but whose forward fails health checks
+     * {@link STALE_TUNNEL_HEALTH_MISSES} times in a row. Runs in the background
+     * so the health answer is not delayed; the connector shares any attempt
+     * already in flight.
+     */
+    private recoverStaleTunnel(server: DevTunnelRemoteServer, health: RemoteServerHealth): void {
+        const { tunnelId } = server;
+        if (health.status === 'online' || this.options.connector.getState(tunnelId).status !== 'online') {
+            this.staleTunnelMisses.delete(tunnelId);
+            return;
+        }
+        const misses = (this.staleTunnelMisses.get(tunnelId) ?? 0) + 1;
+        if (misses < STALE_TUNNEL_HEALTH_MISSES) {
+            this.staleTunnelMisses.set(tunnelId, misses);
+            return;
+        }
+        this.staleTunnelMisses.delete(tunnelId);
+        getServerLogger().child({ component: 'remote-servers' }).warn(
+            { tunnelId, error: health.error },
+            'DevTunnel fails health checks while connected; reconnecting',
+        );
+        void this.options.connector.reconnect(tunnelId)
+            .catch(() => {
+                // The failed state is stored on the connector; the next probe retries.
+            })
+            .finally(() => {
+                this.options.onRuntimeObserved?.(server.id);
+            });
     }
 
     toRuntime(server: RemoteServer): RemoteServerRuntime {

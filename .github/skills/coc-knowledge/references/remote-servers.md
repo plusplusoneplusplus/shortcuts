@@ -31,6 +31,11 @@ fails to start or publishes no public URL within `COC_DEVTUNNEL_URL_TIMEOUT` sec
 30), the loop prints the captured host output, skips `coc serve`, and exits `1` rather than
 serving on localhost with a dead tunnel. On PowerShell 7 for Linux/macOS the host process is
 launched without the Windows-only `-WindowStyle Hidden`, which otherwise throws.
+While `coc serve` runs, a background watchdog (a job in PowerShell, a subshell in bash) checks
+every `COC_DEVTUNNEL_LIVENESS_INTERVAL_SEC` seconds (default 60) and re-hosts the tunnel when
+the `devtunnel host` process has exited or `devtunnel show` reports zero host connections twice
+in a row (`devtunnel show` is time-boxed by `COC_DEVTUNNEL_CLI_TIMEOUT_SEC`, default 30). The
+watchdog and any host it started stop with the serve iteration.
 
 ### Linux/WSL equivalents
 
@@ -160,7 +165,11 @@ forwarded-port resolution and health readiness. Connect/reconnect requests share
 attempt per tunnel ID across registered aliases and workspaces. Every successful connection
 arms an unref'ed six-hour renewal timer automatically, with no configuration. Manual reconnect
 resets that deadline. Renewal failures publish `failed` and `lastError`; subsequent connect or
-health requests can recover, without a background retry loop.
+health requests can recover, without a background retry loop. A `devtunnel connect` child can
+stay alive while its forward no longer reaches the remote (sleep, network change, host
+re-host), and `connect()` short-circuits on a live child, so `RemoteServerRuntimeService`
+reconnects the tunnel in the background after `STALE_TUNNEL_HEALTH_MISSES` (2) failed health
+probes in a row while the connector still reports `online`.
 
 Disconnect, last-alias removal/replacement, child failure and connector disposal cancel renewal.
 Generation checks prevent late discovery/readiness results from spawning a child or publishing

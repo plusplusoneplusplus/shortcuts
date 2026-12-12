@@ -265,9 +265,69 @@ stop_devtunnel_host() {
     DEVTUNNEL_HOST_OUT=""
 }
 
-trap stop_devtunnel_host EXIT
-trap 'stop_devtunnel_host; exit 130' INT
-trap 'stop_devtunnel_host; exit 143' TERM
+# Prints the number of hosts the Dev Tunnels service sees connected to tunnel
+# $2, or nothing when unknown. `devtunnel show` is time-boxed (perl alarm, when
+# perl exists) so a call hung by sleep or a network change cannot stall the watch.
+devtunnel_host_connections() {
+    local cmd="$1" id="$2" out timeout="${COC_DEVTUNNEL_CLI_TIMEOUT_SEC:-30}"
+    [[ "$timeout" =~ ^[1-9][0-9]*$ ]] || timeout=30
+    if command -v perl >/dev/null 2>&1; then
+        out="$(perl -e 'alarm shift; exec @ARGV' "$timeout" "$cmd" show "$id" 2>&1)" || return 0
+    else
+        out="$("$cmd" show "$id" 2>&1)" || return 0
+    fi
+    printf '%s\n' "$out" | grep -oiE 'host connections? *: *[0-9]+' | head -n1 | grep -oE '[0-9]+$' || true
+}
+
+# Background watchdog for one serve iteration: re-hosts the tunnel when the
+# `devtunnel host` process exits or the service reports zero host connections
+# on two checks in a row, retrying with backoff (2s doubling to 2 minutes).
+# Checks every COC_DEVTUNNEL_LIVENESS_INTERVAL_SEC seconds (default 60). Runs in
+# a subshell that owns whichever host it started; TERM stops it and that host.
+devtunnel_watchdog() {
+    local id="$1" port="$2" cmd misses=0 delay=2 hosts
+    local interval="${COC_DEVTUNNEL_LIVENESS_INTERVAL_SEC:-60}"
+    [[ "$interval" =~ ^[1-9][0-9]*$ ]] || interval=60
+    cmd="$(resolve_devtunnel_cmd)" || return 0
+    trap 'stop_devtunnel_host; exit 0' TERM INT
+    while :; do
+        sleep "$interval" & wait $!
+        if kill -0 "$DEVTUNNEL_HOST_PID" 2>/dev/null; then
+            hosts="$(devtunnel_host_connections "$cmd" "$id")"
+            if [[ "$hosts" == "0" ]]; then
+                misses=$((misses + 1))
+            elif [[ -n "$hosts" ]]; then
+                misses=0
+            fi
+            (( misses >= 2 )) || continue
+            echo -e "\033[33mDev tunnel '$id' shows no host connection; re-hosting...\033[0m" >&2
+        else
+            echo -e "\033[33mDev tunnel host for '$id' exited; re-hosting...\033[0m" >&2
+        fi
+        misses=0
+        stop_devtunnel_host
+        until start_devtunnel_host "$id" "$port"; do
+            stop_devtunnel_host
+            echo -e "\033[33mRe-hosting dev tunnel '$id' failed; retrying in ${delay}s.\033[0m" >&2
+            sleep "$delay" & wait $!
+            delay=$(( delay * 2 > 120 ? 120 : delay * 2 ))
+        done
+        delay=2
+    done
+}
+
+DEVTUNNEL_WATCHDOG_PID=""
+stop_devtunnel_watchdog() {
+    if [[ -n "$DEVTUNNEL_WATCHDOG_PID" ]]; then
+        kill -TERM "$DEVTUNNEL_WATCHDOG_PID" 2>/dev/null || true
+        wait "$DEVTUNNEL_WATCHDOG_PID" 2>/dev/null || true
+    fi
+    DEVTUNNEL_WATCHDOG_PID=""
+}
+
+trap 'stop_devtunnel_watchdog; stop_devtunnel_host' EXIT
+trap 'stop_devtunnel_watchdog; stop_devtunnel_host; exit 130' INT
+trap 'stop_devtunnel_watchdog; stop_devtunnel_host; exit 143' TERM
 
 # ── Main loop ────────────────────────────────────────────────────────────────────
 
@@ -312,6 +372,8 @@ while true; do
             stop_devtunnel_host
             exit 1
         fi
+        devtunnel_watchdog "$TUNNEL_ID" "$PORT" &
+        DEVTUNNEL_WATCHDOG_PID=$!
     fi
 
     echo ""
@@ -324,6 +386,7 @@ while true; do
     exit_code=$?
     set -e
 
+    stop_devtunnel_watchdog
     stop_devtunnel_host
 
     if [[ $exit_code -eq $RESTART_EXIT_CODE ]]; then
