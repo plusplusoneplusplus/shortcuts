@@ -75,6 +75,21 @@ describe('CommentsClient', () => {
     ]);
   });
 
+  it('addresses artifact comments by record id', async () => {
+    const adapter = createMockAdapter({ comment: { id: 'c1' }, comments: [] });
+    const client = new CommentsClient(adapter);
+
+    await client.list('repo-a', 'artifact', 'doc-123');
+    await client.create('repo-a', 'artifact', 'doc-123', { selectedText: 'alpha', comment: 'Rename' });
+    await client.update('repo-a', 'artifact', 'doc-123', 'c1', { status: 'sent' });
+
+    expect(adapter.calls).toMatchObject([
+      { path: '/workspaces/repo-a/comments', options: { query: { kind: 'artifact', key: 'doc-123' } } },
+      { path: '/workspaces/repo-a/comments', options: { method: 'POST', query: { kind: 'artifact', key: 'doc-123' }, body: { selectedText: 'alpha', comment: 'Rename' } } },
+      { path: '/workspaces/repo-a/comments/c1', options: { method: 'PATCH', query: { kind: 'artifact', key: 'doc-123' }, body: { status: 'sent' } } },
+    ]);
+  });
+
   it('returns empty collections when the server omits them', async () => {
     const client = new CommentsClient(createMockAdapter({}));
     await expect(client.list('repo-a', 'diff', storageKey)).resolves.toEqual([]);

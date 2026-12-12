@@ -1,6 +1,8 @@
 import type {
   AddTaskCommentReplyRequest,
   AskTaskCommentAIRequest,
+  CanvasComment,
+  CreateCanvasCommentRequest,
   CreateNoteCommentRequest,
   CreateTaskCommentRequest,
   GitDiffComment,
@@ -9,6 +11,7 @@ import type {
   ResolveTaskCommentsRequest,
   TaskComment,
   TaskCommentReply,
+  UpdateCanvasCommentRequest,
   UpdateNoteCommentRequest,
   UpdateTaskCommentRequest,
 } from '../contracts';
@@ -27,7 +30,8 @@ import type {
  * Per-kind shapes for the shared comment route. A comment target is
  * `(kind, key)`: `file` comments are keyed by task file path, `diff` comments
  * by their diff storage key, `note` comments by note path (plus an optional
- * notes `root`, see {@link CommentKey}).
+ * notes `root`, see {@link CommentKey}), `artifact` comments by artifact or
+ * canvas record id.
  */
 export interface CommentKinds {
   file: {
@@ -49,6 +53,14 @@ export interface CommentKinds {
     create: CreateNoteCommentRequest;
     update: UpdateNoteCommentRequest;
     resolve: ResolveNoteCommentsRequest;
+    counts: never;
+  };
+  /** Artifact and canvas records, keyed by record id. Sent to the AI through the owning chat, so no resolve. */
+  artifact: {
+    comment: CanvasComment;
+    create: CreateCanvasCommentRequest;
+    update: UpdateCanvasCommentRequest;
+    resolve: never;
     counts: never;
   };
 }

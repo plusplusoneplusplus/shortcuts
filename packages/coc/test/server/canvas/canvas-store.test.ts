@@ -338,48 +338,40 @@ describe('comments', () => {
         fs.rmSync(dataDir, { recursive: true, force: true });
     });
 
-    it('adds and lists open comments anchored to text', () => {
+    const comment = (id: string, status: 'open' | 'sent' | 'resolved' = 'open') => ({
+        id, selectedText: 'alpha', comment: 'rename this', status,
+        createdAt: '2026-01-01T00:00:00.000Z', updatedAt: '2026-01-01T00:00:00.000Z',
+    });
+
+    it('writes and reads comments on a record', () => {
         const c = store.createCanvas({ workspaceId: WS, title: 'Doc', content: 'alpha beta' });
-        const comment = store.addComment(WS, c.id, { anchorText: 'alpha', body: 'rename this' });
+        expect(store.readComments(WS, c.id)).toEqual([]);
 
-        expect(comment).not.toBeNull();
-        expect(comment!.status).toBe('open');
-
-        const listed = store.listComments(WS, c.id);
-        expect(listed).toHaveLength(1);
-        expect(listed[0]).toEqual(comment);
+        const stored = [comment('11111111-1111-4111-8111-111111111111'), comment('22222222-2222-4222-8222-222222222222', 'sent')];
+        expect(store.updateComments(WS, c.id, () => stored)).toBe(true);
+        expect(store.readComments(WS, c.id)).toEqual(stored);
     });
 
     it('refuses comments on unknown canvases', () => {
-        expect(store.addComment(WS, 'missing-000000', { anchorText: 'a', body: 'b' })).toBeNull();
+        expect(store.readComments(WS, 'missing-000000')).toBeNull();
+        expect(store.updateComments(WS, 'missing-000000', () => [comment('11111111-1111-4111-8111-111111111111')])).toBe(false);
+        expect(store.readComments(WS, '../escape')).toBeNull();
     });
 
-    it('filters by status and transitions open -> sent -> resolved', () => {
+    it('reads comments written before the shared comment model in the shared shape', () => {
         const c = store.createCanvas({ workspaceId: WS, title: 'Doc', content: 'text' });
-        const comment = store.addComment(WS, c.id, { anchorText: 'text', body: 'fix' })!;
+        const file = path.join(dataDir, 'repos', WS, 'artifacts', c.id, 'comments.json');
+        fs.writeFileSync(file, JSON.stringify([
+            { id: 'abcdef012345', anchorText: 'text', body: 'fix', status: 'sent', createdAt: 'a', updatedAt: 'b' },
+        ]));
 
-        expect(store.setCommentStatus(WS, c.id, comment.id, 'sent')?.status).toBe('sent');
-        expect(store.listComments(WS, c.id, { status: 'open' })).toHaveLength(0);
-        expect(store.listComments(WS, c.id, { status: 'sent' })).toHaveLength(1);
-
-        expect(store.setCommentStatus(WS, c.id, comment.id, 'resolved')?.status).toBe('resolved');
-        expect(store.setCommentStatus(WS, c.id, 'missing', 'sent')).toBeNull();
-    });
-
-    it('deletes comments', () => {
-        const c = store.createCanvas({ workspaceId: WS, title: 'Doc', content: 'text' });
-        const comment = store.addComment(WS, c.id, { anchorText: 'text', body: 'fix' })!;
-
-        expect(store.deleteComment(WS, c.id, comment.id)).toBe(true);
-        expect(store.deleteComment(WS, c.id, comment.id)).toBe(false);
-        expect(store.listComments(WS, c.id)).toHaveLength(0);
-    });
-
-    it('truncates oversized anchors and bodies', () => {
-        const c = store.createCanvas({ workspaceId: WS, title: 'Doc', content: 'text' });
-        const comment = store.addComment(WS, c.id, { anchorText: 'x'.repeat(2000), body: 'y'.repeat(10000) })!;
-        expect(comment.anchorText.length).toBe(500);
-        expect(comment.body.length).toBe(4000);
+        const [first] = store.readComments(WS, c.id)!;
+        expect(first).toEqual({
+            id: expect.stringMatching(/^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-8[0-9a-f]{3}-[0-9a-f]{12}$/),
+            selectedText: 'text', comment: 'fix', status: 'sent', createdAt: 'a', updatedAt: 'b',
+        });
+        // The converted id is stable across reads, so the comment can be addressed before it is rewritten.
+        expect(store.readComments(WS, c.id)![0].id).toBe(first.id);
     });
 });
 
@@ -430,12 +422,13 @@ describe('excalidraw canvases inherit canvas features (AC-06)', () => {
 
     it('supports anchored comments on an excalidraw canvas', () => {
         const c = store.createCanvas({ workspaceId: WS, title: 'Arch', content: scene('box1'), type: 'excalidraw' });
-        const comment = store.addComment(WS, c.id, { anchorText: 'box1', body: 'rename this box' });
+        const comment = {
+            id: '11111111-1111-4111-8111-111111111111', selectedText: 'box1', comment: 'rename this box', status: 'open' as const,
+            createdAt: '2026-01-01T00:00:00.000Z', updatedAt: '2026-01-01T00:00:00.000Z',
+        };
 
-        expect(comment).not.toBeNull();
-        expect(comment!.status).toBe('open');
-        expect(store.listComments(WS, c.id)).toHaveLength(1);
-        expect(store.setCommentStatus(WS, c.id, comment!.id, 'resolved')?.status).toBe('resolved');
+        expect(store.updateComments(WS, c.id, () => [comment])).toBe(true);
+        expect(store.readComments(WS, c.id)).toEqual([comment]);
     });
 
     it('lists an excalidraw canvas filtered by processId', () => {
