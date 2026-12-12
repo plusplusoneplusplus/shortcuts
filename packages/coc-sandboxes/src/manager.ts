@@ -522,15 +522,19 @@ export class SandboxManager {
         return Math.max(own, activity);
     }
 
-    /** Bytes a shared clone takes on disk, as Git counts its objects. */
-    private async cloneBytes(clone: string): Promise<number> {
-        const out = await this.git(['count-objects', '-v'], clone).catch(() => '');
-        let kib = 0;
-        for (const line of out.split('\n')) {
-            const match = /^(size|size-pack|size-garbage):\s*(\d+)/.exec(line.trim());
-            if (match) {kib += Number(match[2]);}
+    /** Bytes a shared clone takes on disk: the sum of its file sizes. */
+    private async cloneBytes(dir: string): Promise<number> {
+        const entries = await fs.promises.readdir(dir, { withFileTypes: true }).catch(() => []);
+        let bytes = 0;
+        for (const entry of entries) {
+            const full = path.join(dir, entry.name);
+            if (entry.isDirectory()) {
+                bytes += await this.cloneBytes(full);
+            } else if (entry.isFile()) {
+                bytes += (await fs.promises.stat(full).catch(() => undefined))?.size ?? 0;
+            }
         }
-        return kib * 1024;
+        return bytes;
     }
 
     /** Extra Git config for a clone/fetch: the host's sign-in header, for https URLs only. */
