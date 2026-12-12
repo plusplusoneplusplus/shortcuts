@@ -716,7 +716,7 @@ export function FollowUpInputArea({
         if (promptHistory.handleKeyDown(e)) {
             return;
         }
-        if (e.key === 'Tab' && e.shiftKey) {
+        if (e.key === 'Tab' && e.shiftKey && !hideModeSelector) {
             e.preventDefault();
             setSelectedMode(cycleMode(selectedMode, allowedModes));
             return;

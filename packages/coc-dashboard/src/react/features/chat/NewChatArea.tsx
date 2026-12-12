@@ -138,12 +138,12 @@ export interface NewChatAreaProps {
     onBack?: () => void;
     /**
      * Start the project's orchestrator: the server runs it as a read-only
-     * Sentinel chat (`context.orchestrator`), so the composer offers no mode.
+     * Ask chat (`context.orchestrator`), so the composer offers no mode.
      */
     orchestrator?: boolean;
 }
 
-/** The orchestrator composer shows one fixed mode; the server runs it as Sentinel. */
+/** The orchestrator always runs as read-only Ask; its composer hides the mode picker. */
 const ORCHESTRATOR_COMPOSER_MODES: readonly ChatMode[] = ['ask'];
 
 /**
@@ -213,6 +213,8 @@ export interface InitialChatComposerProps {
      * surface-visible, feature-enabled mode.
      */
     allowedModes?: readonly ChatMode[];
+    /** Hide the mode picker entirely (the chat runs in a fixed mode, e.g. a project orchestrator). */
+    hideModeSelector?: boolean;
     /**
      * Text automatically prepended to the submitted prompt, ahead of any
      * attached-context blocks and the typed input. When non-empty it counts as
@@ -301,7 +303,7 @@ export function NewChatArea({ workspaceId, sourceSelectionId, onBack, orchestrat
             priority: 'normal',
             payload: {
                 kind: 'chat',
-                mode: (orchestrator ? 'sentinel' : submission.mode) as any,
+                mode: (orchestrator ? 'ask' : submission.mode) as any,
                 prompt: submission.prompt,
                 workingDirectory: submission.workingDirectory,
                 workspaceId: submission.workspaceId,
@@ -354,6 +356,7 @@ export function NewChatArea({ workspaceId, sourceSelectionId, onBack, orchestrat
             settingsLayout="responsive"
             {...(orchestrator ? {
                 allowedModes: ORCHESTRATOR_COMPOSER_MODES,
+                hideModeSelector: true,
                 enableRalphDirectGoal: false,
                 placeholder: 'Message the orchestrator. It plans and starts threads; it never changes files itself.',
                 testIdPrefix: 'orchestrator-chat',
@@ -381,6 +384,7 @@ export function InitialChatComposer({
     enableRalphDirectGoal = true,
     settingsLayout = 'full',
     allowedModes,
+    hideModeSelector = false,
     pendingPrefix,
     onClearPendingPrefix,
     accessoryAboveInput,
@@ -1551,6 +1555,7 @@ export function InitialChatComposer({
                             {renderChatStyleControl()}
                         </div>
                     )}
+                    {!hideModeSelector && (
                     <div className="space-y-1" data-testid="compact-ai-settings-mode-control">
                         <div className="text-[10px] font-medium uppercase tracking-wide text-[#6e7781] dark:text-[#9e9e9e]">Mode / workflow</div>
                         <ModePillSelector
@@ -1560,6 +1565,7 @@ export function InitialChatComposer({
                             onChange={setSelectedMode}
                         />
                     </div>
+                    )}
                     {/* In effort-tier mode the tier pick supplies both model and
                          reasoning effort, so the standalone model picker is redundant —
                          hide it here, matching the full-layout logic above. */}
@@ -1932,15 +1938,19 @@ export function InitialChatComposer({
                                     iconOnly
                                 />
                                 <span aria-hidden="true" data-testid="chat-toolbar-divider-provider" className="inline-block w-px h-[14px] bg-[#e0e0e0] dark:bg-[#3c3c3c] mx-1 self-center shrink-0" />
-                                <div data-testid="mode-selector" className="shrink-0 mr-0.5">
-                                    <ModePillSelector
-                                        options={modePillOptions}
-                                        workflowOptions={workflowModeOptions}
-                                        value={selectedMode}
-                                        onChange={setSelectedMode}
-                                    />
-                                </div>
-                                <span aria-hidden="true" data-testid="chat-toolbar-divider-mode" className="inline-block w-px h-[14px] bg-[#e0e0e0] dark:bg-[#3c3c3c] mx-1 self-center shrink-0" />
+                                {!hideModeSelector && (
+                                    <>
+                                        <div data-testid="mode-selector" className="shrink-0 mr-0.5">
+                                            <ModePillSelector
+                                                options={modePillOptions}
+                                                workflowOptions={workflowModeOptions}
+                                                value={selectedMode}
+                                                onChange={setSelectedMode}
+                                            />
+                                        </div>
+                                        <span aria-hidden="true" data-testid="chat-toolbar-divider-mode" className="inline-block w-px h-[14px] bg-[#e0e0e0] dark:bg-[#3c3c3c] mx-1 self-center shrink-0" />
+                                    </>
+                                )}
                                 {/* Model picker + effort pill (legacy) vs Effort Tier selector.
                                      When effortLevels.enabled is true and the active provider has
                                      at least one tier configured, the tier selector replaces both

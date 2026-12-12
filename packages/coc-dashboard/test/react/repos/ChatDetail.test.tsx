@@ -1996,6 +1996,16 @@ describe('ChatDetail', () => {
             expect(screen.queryByTestId('mode-pill-ask')).toBeNull();
         });
 
+        it('hides the mode picker for a project orchestrator chat', async () => {
+            setupStandardFetch(makeTask(), makeProcess({ metadata: { mode: 'ask', orchestrator: true, sessionId: 'sess-default' } }));
+            render(<Wrap><ChatDetail taskId="task-1" /></Wrap>);
+            await waitFor(() => {
+                expect(screen.getByTestId('activity-chat-send-btn')).toBeTruthy();
+            });
+            await waitFor(() => expect(screen.queryByTestId('mode-selector')).toBeNull());
+            expect(screen.queryByTestId('mode-cycle-btn-compact')).toBeNull();
+        });
+
         it('clicking a pill changes the active mode when visible', async () => {
             setupStandardFetch();
             render(<Wrap><ChatDetail taskId="task-1" hideModeSelector={false} /></Wrap>);
