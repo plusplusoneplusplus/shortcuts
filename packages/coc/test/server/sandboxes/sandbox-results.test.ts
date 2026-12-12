@@ -143,7 +143,7 @@ describe('repo sandbox results', () => {
         expect((await request(baseUrl, `/api/sandboxes/${failed.id}/pr`, 'POST', {})).status).toBe(409);
     });
 
-    it('sweeps idle sandboxes but keeps unsaved work and running chats', async () => {
+    it('sweeps idle sandboxes: parks unsaved work, skips running and recent chats', async () => {
         const clean = await createReady([{ url: URL_APP }]);
         const committed = await createReady([{ url: URL_LIB }]);
         commitIn(committed.repos[0].path, 'c.txt');
@@ -157,16 +157,37 @@ describe('repo sandbox results', () => {
         await store.addProcess({ id: 'fresh', status: 'completed', startTime: new Date(now - DAY), metadata: { workspaceId: recent.workspaceId } } as any);
 
         expect(await service.sweepIdle(0)).toEqual([]);
-        expect(await service.sweepIdle(7)).toEqual([clean.id]);
-        expect(fs.existsSync(clean.rootPath)).toBe(false);
+        expect((await service.sweepIdle(7)).sort()).toEqual([clean.id, committed.id, dirty.id].sort());
+        expect((await service.get(clean.id))?.status).toBe('removed');
+        for (const kept of [committed, dirty]) {
+            const record = await service.get(kept.id);
+            expect(record?.status).toBe('parked');
+            expect(fs.existsSync(kept.rootPath)).toBe(false);
+        }
+        const docsClone = path.join(service.sandboxesDir, 'repos', 'git.example.test', 'acme', 'docs.git');
+        expect(git(docsClone, 'log', '-1', '--format=%s', dirty.branch).trim()).toBe('coc: snapshot before cleanup');
 
-        // Commits count as saved once they are in a pull request.
-        await request(baseUrl, `/api/sandboxes/${committed.id}/pr`, 'POST', {});
-        now += 8 * DAY;
+        // A parked sandbox comes back with its work, then idles again.
+        const restored = await service.restore(dirty.id);
+        expect(restored.status).toBe('ready');
+        expect(fs.readFileSync(path.join(dirty.repos[0].path, 'wip.txt'), 'utf-8')).toBe('x');
+
+        // Parked sandboxes are removed for good after 30 days.
+        now += 31 * DAY;
         const second = await service.sweepIdle(7);
         expect(second).toContain(committed.id);
         expect(second).toContain(recent.id);
-        expect(second).not.toContain(dirty.id);
         expect(second).not.toContain(busy.id);
+        expect((await service.get(committed.id))?.status).toBe('removed');
+    });
+
+    it('parks a sandbox once every chat in it is resolved', async () => {
+        const sandbox = await createReady([{ url: URL_APP }]);
+        commitIn(sandbox.repos[0].path, 'r.txt');
+        await store.addProcess({ id: 'done', status: 'completed', startTime: new Date(now - 1000), metadata: { workspaceId: sandbox.workspaceId } } as any);
+        expect(await service.sweepIdle(7)).toEqual([]);
+        await store.updateProcess('done', { metadata: { workspaceId: sandbox.workspaceId, threadResolution: { resolved: true, at: new Date(now).toISOString() } } } as any);
+        expect(await service.sweepIdle(7)).toEqual([sandbox.id]);
+        expect((await service.get(sandbox.id))?.status).toBe('parked');
     });
 });

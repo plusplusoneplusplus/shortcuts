@@ -8,8 +8,13 @@
  * its `workspaceId` run there with the normal queue and process store.
  */
 
-/** Lifecycle of a sandbox on the host. */
-export type SandboxStatus = 'preparing' | 'ready' | 'failed' | 'removed';
+/**
+ * Lifecycle of a sandbox on the host. `parked`: its folder is gone but each
+ * writable repo's branch (with a snapshot commit of any uncommitted work) is
+ * kept in the clone cache, so it can be restored; parked sandboxes are removed
+ * for good after 30 days.
+ */
+export type SandboxStatus = 'preparing' | 'ready' | 'failed' | 'parked' | 'removed';
 
 /** One repo requested for a sandbox. */
 export interface SandboxRepoRequest {
@@ -38,6 +43,8 @@ export interface CreateSandboxRequest {
     /** Chat or task title; used for the branch slug and the workspace name. */
     title?: string;
     origin?: SandboxOrigin;
+    /** Retry key: a request with the same key within 24 hours returns the sandbox the first one made. */
+    requestId?: string;
 }
 
 /** One repo inside a sandbox. */
@@ -154,6 +161,10 @@ export interface SandboxInfo {
     updatedAt: string;
     /** Why preparing failed (status `failed`). */
     error?: string;
+    /** When the sandbox was parked (status `parked`). */
+    parkedAt?: string;
+    /** The create request's retry key, when it had one. */
+    requestId?: string;
     /** Checkout size in bytes, measured from Git while preparing. */
     sizeBytes?: number;
     /** Chats in this sandbox; present on list and get responses. */

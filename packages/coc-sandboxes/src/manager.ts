@@ -10,7 +10,15 @@
  *     `coc/<slug>-<8hex>` (read-only repos are detached).
  *
  * Creating returns at once with status `preparing`; cloning, fetching and
- * worktree creation run in the background and end in `ready` or `failed`.
+ * worktree creation run in the background (at most `maxPreparing` at once) and
+ * end in `ready` or `failed`. A `requestId` makes a retried create return the
+ * first sandbox. Every Git write to one shared clone runs alone.
+ *
+ * Release (thread resolved, idle, discarded) never loses work by default:
+ * uncommitted changes become a snapshot commit, the folder goes, the branch
+ * stays in the cache and the sandbox is `parked` until restored or 30 days
+ * pass. Unused clones leave the cache after 30 days. `recover()` cleans up
+ * after a restart.
  *
  * The manager knows nothing about chats. The host supplies three things: a
  * record store, an activity source (is a chat running, when was the last one)
@@ -22,7 +30,7 @@ import * as fs from 'fs';
 import * as path from 'path';
 import { spawn } from 'child_process';
 import { randomBytes } from 'crypto';
-import { addWorktree, execGitAsync, removeWorktree, type WorktreeGitRunner } from '@plusplusoneplusplus/forge';
+import { addWorktree, execGitAsync, removeWorktree, worktreeExecutionPath, WORKTREE_TIMEOUT, type WorktreeGitRunner } from '@plusplusoneplusplus/forge';
 import type { CreateSandboxRequest, SandboxCapabilities, SandboxInfo, SandboxRepo } from '@plusplusoneplusplus/coc-client';
 import { parseSandboxRepoUrl, type ParsedRepoUrl } from './repo-url';
 import { resolveSandboxLocation } from './location';
@@ -55,6 +63,8 @@ export interface SandboxActivity {
     isBusy(sandbox: SandboxInfo): Promise<boolean>;
     /** Latest activity in the sandbox (ms since epoch); `Infinity` while busy, 0 when none. */
     lastActivity(sandbox: SandboxInfo): Promise<number>;
+    /** Whether the work in the sandbox is finished (every thread resolved), so it can be parked now. */
+    isResolved?(sandbox: SandboxInfo): Promise<boolean>;
 }
 
 export interface SandboxManagerOptions {
@@ -75,6 +85,12 @@ export interface SandboxManagerOptions {
     git?: SandboxGitRunner;
     /** Runs a repo's setup command in its worktree (tests replace it). */
     runSetup?: SandboxSetupRunner;
+    /** Sandboxes prepared (cloned, checked out) at the same time; the rest wait. Default 2. */
+    maxPreparing?: number;
+    /** Days a parked sandbox keeps its branches before it is removed for good. Default 30. */
+    parkDays?: number;
+    /** Days an unused shared clone stays in the cache. Default 30. */
+    cacheDays?: number;
     /** Runs once the worktrees are made and set up, before the sandbox is `ready`; a throw fails it. */
     onPrepared?: (sandbox: SandboxInfo) => Promise<void>;
     /** Runs after a sandbox's folder is deleted, before its record says `removed`. */
@@ -103,6 +119,10 @@ const MAX_SETUP_COMMAND = 2000;
 const SETUP_TIMEOUT_MS = 30 * 60 * 1000;
 const SETUP_OUTPUT_CHARS = 4000;
 const MAX_COPIED = 200;
+const MAX_REQUEST_ID = 200;
+const REQUEST_ID_WINDOW_MS = 24 * 60 * 60 * 1000;
+const DAY_MS = 24 * 60 * 60 * 1000;
+const SNAPSHOT_MESSAGE = 'coc: snapshot before cleanup';
 
 const defaultRunSetup: SandboxSetupRunner = (command, cwd) => new Promise(resolve => {
     let output = '';
@@ -154,12 +174,15 @@ export class SandboxManager {
     private readonly worktreeGit: WorktreeGitRunner = (args, cwd, opts) => this.git(args, cwd, { timeout: opts?.timeout });
     private readonly runSetup: SandboxSetupRunner;
     private readonly now: () => string;
-    /** Serializes clone/fetch per shared clone folder. */
+    /** Serializes every Git write (clone, fetch, worktree add/remove, branch, snapshot) per shared clone folder. */
     private readonly cloneLocks = new Map<string, Promise<unknown>>();
     /** Background preparations, for tests and shutdown. */
     private readonly pending = new Map<string, Promise<void>>();
     /** Bytes held for checkouts being written now. */
     private reservedBytes = 0;
+    /** Preparations running now, and those waiting for a slot. */
+    private preparing = 0;
+    private readonly waiting: Array<() => void> = [];
 
     constructor(private readonly options: SandboxManagerOptions) {
         this.git = options.git ?? defaultGit;
@@ -178,7 +201,7 @@ export class SandboxManager {
         const freeBytes = await this.freeBytes(location);
         return {
             maxSandboxes: this.options.maxSandboxes(),
-            activeSandboxes: this.list().length,
+            activeSandboxes: this.active().length,
             maxPerRepo: this.maxPerRepo(),
             location,
             ...(freeBytes !== undefined ? { freeBytes } : {}),
@@ -188,14 +211,17 @@ export class SandboxManager {
 
     /** Validate, record and start preparing a sandbox. Resolves once the record exists. */
     async acquire(request: CreateSandboxRequest, options: AcquireOptions = {}): Promise<SandboxInfo> {
+        const requestId = parseRequestId(request?.requestId);
+        if (requestId) {
+            const since = Date.parse(this.now()) - REQUEST_ID_WINDOW_MS;
+            const earlier = this.list().find(record => record.requestId === requestId && Date.parse(record.createdAt) >= since);
+            if (earlier) {return earlier;}
+        }
         const planned = this.planRepos(request).map((repo, index) => {
             const copy = options.copy?.[index];
             return copy && copy.patterns.length > 0 ? { ...repo, copy } : repo;
         });
-        if (this.list().length >= this.options.maxSandboxes()) {
-            throw new SandboxError(429, `This server already has ${this.options.maxSandboxes()} sandboxes; discard one first`);
-        }
-        this.assertRepoLimits(planned);
+        this.assertCapacity(planned.map(repo => repo.parsed));
 
         const id = `sb${randomBytes(6).toString('hex')}`;
         const title = (typeof request.title === 'string' && request.title.trim()) ? request.title.trim().slice(0, 120) : planned[0].parsed.name;
@@ -217,6 +243,7 @@ export class SandboxManager {
             })),
             ...(options.origin ? { origin: options.origin } : {}),
             ...(options.local ? { local: true } : {}),
+            ...(requestId ? { requestId } : {}),
             createdAt: now,
             updatedAt: now,
         };
@@ -236,9 +263,14 @@ export class SandboxManager {
         return this.options.records.get(id);
     }
 
-    /** Sandboxes that still exist (not removed), in store order. */
+    /** Sandboxes that still exist (not removed, parked included), in store order. */
     list(): SandboxInfo[] {
         return this.options.records.list().filter(record => record.status !== 'removed');
+    }
+
+    /** Sandboxes that take a slot: not removed and not parked. */
+    private active(): SandboxInfo[] {
+        return this.list().filter(record => record.status !== 'parked');
     }
 
     /** Save a changed record (the host records pull requests this way). */
@@ -247,62 +279,138 @@ export class SandboxManager {
     }
 
     /**
-     * Remove a sandbox: its worktrees, its branch, its folder. Refused while
-     * it is busy, and, without `force`, while a writable worktree has
-     * uncommitted changes.
+     * Remove a sandbox's folder. Refused while it is busy.
+     *
+     * With `park`, a ready sandbox that holds work (uncommitted changes, or
+     * commits in no pull request) keeps it: uncommitted changes become a
+     * snapshot commit, the worktrees and folder go, and each writable repo's
+     * branch stays in the clone cache. The sandbox is then `parked` and can be
+     * restored. Anything else is removed for good, branch included; without
+     * `force`, a writable worktree with uncommitted changes refuses that.
+     * Releasing a parked sandbox removes it for good.
      */
-    async release(id: string, options: { force?: boolean } = {}): Promise<SandboxInfo> {
+    async release(id: string, options: { force?: boolean; park?: boolean } = {}): Promise<SandboxInfo> {
         const record = this.options.records.get(id);
         if (!record || record.status === 'removed') {throw new SandboxError(404, `Sandbox "${id}" not found`);}
         if (this.pending.has(id)) {throw new SandboxError(409, 'The sandbox is still being prepared');}
-        if (await this.options.activity.isBusy(record)) {throw new SandboxError(409, 'A chat in this sandbox is still running');}
+        if (record.status !== 'parked' && await this.options.activity.isBusy(record)) {throw new SandboxError(409, 'A chat in this sandbox is still running');}
 
         const location = path.dirname(record.rootPath);
-        for (const repo of record.repos) {
-            if (!fs.existsSync(repo.path)) {continue;}
-            const clone = clonePath(location, repo.url);
-            if (!options.force && !repo.readOnly && await this.isDirty(repo)) {
-                throw new SandboxError(409, `${repo.name} has uncommitted changes; discard with force to remove anyway`);
+        const park = options.park === true && record.status === 'ready' && await this.hasUnsavedWork(record);
+        if (record.status !== 'parked') {
+            for (const repo of record.repos) {
+                if (!fs.existsSync(repo.path)) {continue;}
+                const clone = clonePath(location, repo.url);
+                if (park && !repo.readOnly) {
+                    await this.withCloneLock(clone, () => this.snapshot(repo));
+                } else if (!options.force && !repo.readOnly && await this.isDirty(repo)) {
+                    throw new SandboxError(409, `${repo.name} has uncommitted changes; discard with force to remove anyway`);
+                }
+                await this.withCloneLock(clone, () => removeWorktree(clone, repo.path, { force: true }, this.worktreeGit));
             }
-            await removeWorktree(clone, repo.path, { force: true }, this.worktreeGit);
+            await fs.promises.rm(record.rootPath, { recursive: true, force: true });
+            await this.options.onRemoved?.(record);
+        }
+        if (park) {
+            const parked: SandboxInfo = { ...record, status: 'parked', parkedAt: this.now(), updatedAt: this.now() };
+            this.save(parked);
+            return parked;
         }
         for (const repo of record.repos) {
             if (repo.readOnly) {continue;}
             const clone = clonePath(location, repo.url);
             if (!fs.existsSync(clone)) {continue;}
-            await this.git(['branch', '-D', record.branch], clone).catch(() => undefined);
+            await this.withCloneLock(clone, () => this.git(['branch', '-D', record.branch], clone)).catch(() => undefined);
         }
-        await fs.promises.rm(record.rootPath, { recursive: true, force: true });
-        await this.options.onRemoved?.(record);
-
         const removed: SandboxInfo = { ...record, status: 'removed', updatedAt: this.now() };
         this.save(removed);
         return removed;
     }
 
     /**
-     * Remove sandboxes with no activity for `idleDays` days. Kept: those still
-     * busy, with uncommitted changes, or with commits that are in no pull
-     * request. `include` narrows which sandboxes are considered. Returns the
-     * removed ids.
+     * Bring a parked sandbox back: its worktrees are made again from the kept
+     * branches (read-only repos from their base commit) and it becomes `ready`.
+     * It needs a free slot like a new sandbox.
+     */
+    async restore(id: string): Promise<SandboxInfo> {
+        const record = this.options.records.get(id);
+        if (!record || record.status === 'removed') {throw new SandboxError(404, `Sandbox "${id}" not found`);}
+        if (record.status !== 'parked') {throw new SandboxError(409, 'Only a parked sandbox can be restored');}
+        const parsed = record.repos.map(repo => {
+            const result = parseSandboxRepoUrl(repo.url);
+            if (!result.ok) {throw new SandboxError(400, result.error);}
+            return result.value;
+        });
+        this.assertCapacity(parsed);
+        const location = path.dirname(record.rootPath);
+        await fs.promises.mkdir(record.rootPath, { recursive: true });
+        try {
+            for (const repo of record.repos) {
+                const clone = clonePath(location, repo.url);
+                const target = worktreeExecutionPath(clone, repo.path);
+                const args = repo.readOnly ? ['worktree', 'add', '--detach', target, repo.baseSha ?? 'HEAD'] : ['worktree', 'add', target, record.branch];
+                await this.withCloneLock(clone, () => this.git(args, clone, { timeout: WORKTREE_TIMEOUT }));
+            }
+            await this.options.onPrepared?.(record);
+        } catch (error) {
+            const message = error instanceof Error ? error.message : String(error);
+            throw new SandboxError(500, `Restoring the sandbox failed: ${message.slice(0, 2000)}`);
+        }
+        const { parkedAt: _parkedAt, ...rest } = record;
+        const restored: SandboxInfo = { ...rest, status: 'ready', updatedAt: this.now() };
+        this.save(restored);
+        return restored;
+    }
+
+    /**
+     * Hourly upkeep. A ready or failed sandbox idle for `idleDays` days, or
+     * whose threads are all resolved, is released: parked when it holds work,
+     * removed otherwise. Busy sandboxes are left alone. A sandbox parked for
+     * longer than `parkDays` is removed for good, and shared clones no sandbox
+     * has used for `cacheDays` leave the cache. `include` narrows which
+     * sandboxes are considered. Returns the ids released.
      */
     async sweepIdle(idleDays: number, include: (sandbox: SandboxInfo) => boolean = () => true): Promise<string[]> {
-        if (!(idleDays > 0)) {return [];}
-        const cutoff = Date.parse(this.now()) - idleDays * 24 * 60 * 60 * 1000;
-        const removed: string[] = [];
+        const now = Date.parse(this.now());
+        const cutoff = idleDays > 0 ? now - idleDays * DAY_MS : Number.NEGATIVE_INFINITY;
+        const parkCutoff = now - (this.options.parkDays ?? 30) * DAY_MS;
+        const released: string[] = [];
         for (const record of this.list()) {
             if (!include(record)) {continue;}
             if (this.pending.has(record.id) || record.status === 'preparing') {continue;}
-            if (await this.lastActivity(record) > cutoff) {continue;}
-            if (record.status === 'ready' && await this.hasUnsavedWork(record)) {continue;}
             try {
-                await this.release(record.id, { force: true });
-                removed.push(record.id);
+                if (record.status === 'parked') {
+                    if (Date.parse(record.parkedAt ?? record.updatedAt) > parkCutoff) {continue;}
+                    await this.release(record.id, { force: true });
+                    released.push(record.id);
+                    continue;
+                }
+                const idle = await this.lastActivity(record) <= cutoff;
+                if (!idle && !(await this.options.activity.isResolved?.(record).catch(() => false))) {continue;}
+                await this.release(record.id, { force: true, park: true });
+                released.push(record.id);
             } catch {
                 // A chat started meanwhile, or Git refused: try again next sweep.
             }
         }
-        return removed;
+        await this.collectCache().catch(() => undefined);
+        return released;
+    }
+
+    /**
+     * After a restart: a sandbox left `preparing` by the previous run can't
+     * finish, so it fails and its half-made folder goes; every shared clone
+     * forgets worktrees whose folders are gone.
+     */
+    async recover(): Promise<void> {
+        for (const record of this.list()) {
+            if (record.status !== 'preparing' || this.pending.has(record.id)) {continue;}
+            await fs.promises.rm(record.rootPath, { recursive: true, force: true }).catch(() => undefined);
+            this.save({ ...record, status: 'failed', error: 'Preparing was interrupted by a server restart', updatedAt: this.now() });
+        }
+        for (const clone of await this.listClones()) {
+            await this.withCloneLock(clone, () => this.git(['worktree', 'prune'], clone)).catch(() => undefined);
+        }
     }
 
     async isDirty(repo: SandboxRepo): Promise<boolean> {
@@ -337,6 +445,82 @@ export class SandboxManager {
         const own = Date.parse(record.updatedAt) || 0;
         const activity = await this.options.activity.lastActivity(record).catch(() => 0);
         return Math.max(own, activity);
+    }
+
+    /** Commit everything in the worktree (untracked files too) on the sandbox branch. */
+    private async snapshot(repo: SandboxRepo): Promise<void> {
+        if (!(await this.isDirty(repo))) {return;}
+        await this.git(['add', '-A'], repo.path);
+        await this.git(['-c', 'user.name=CoC', '-c', 'user.email=coc@localhost', '-c', 'commit.gpgsign=false', 'commit', '-q', '--no-verify', '-m', SNAPSHOT_MESSAGE], repo.path);
+    }
+
+    /** Runs `fn` alone among Git writes to one shared clone. */
+    private async withCloneLock<T>(clone: string, fn: () => Promise<T>): Promise<T> {
+        const previous = this.cloneLocks.get(clone) ?? Promise.resolve();
+        const run = previous.catch(() => undefined).then(fn);
+        this.cloneLocks.set(clone, run);
+        try {
+            return await run;
+        } finally {
+            if (this.cloneLocks.get(clone) === run) {this.cloneLocks.delete(clone);}
+        }
+    }
+
+    /** Waits for one of the `maxPreparing` slots. */
+    private async takePrepareSlot(): Promise<void> {
+        if (this.preparing < Math.max(1, this.options.maxPreparing ?? 2)) {
+            this.preparing++;
+            return;
+        }
+        await new Promise<void>(resolve => this.waiting.push(resolve));
+    }
+
+    /** Hands the slot to the next waiting preparation, or frees it. */
+    private givePrepareSlot(): void {
+        const next = this.waiting.shift();
+        if (next) {next();} else {this.preparing--;}
+    }
+
+    /** Every shared clone folder under the current location. */
+    private async listClones(): Promise<string[]> {
+        const root = path.join(this.sandboxesDir, 'repos');
+        const found: string[] = [];
+        const walk = async (dir: string, depth: number): Promise<void> => {
+            const entries = await fs.promises.readdir(dir, { withFileTypes: true }).catch(() => []);
+            for (const entry of entries) {
+                if (!entry.isDirectory()) {continue;}
+                const full = path.join(dir, entry.name);
+                if (entry.name.endsWith('.git') && fs.existsSync(path.join(full, 'HEAD'))) {found.push(full);} else if (depth < 8) {await walk(full, depth + 1);}
+            }
+        };
+        await walk(root, 0);
+        return found;
+    }
+
+    /**
+     * Remove shared clones that no sandbox (parked ones included) uses and
+     * that were last used more than `cacheDays` ago.
+     */
+    private async collectCache(): Promise<void> {
+        const location = this.sandboxesDir;
+        const cutoff = Date.parse(this.now()) - (this.options.cacheDays ?? 30) * DAY_MS;
+        const inUse = new Set<string>();
+        const lastUsed = new Map<string, number>();
+        for (const record of this.options.records.list()) {
+            if (path.dirname(record.rootPath) !== location) {continue;}
+            for (const repo of record.repos) {
+                const clone = (() => { try { return clonePath(location, repo.url); } catch { return undefined; } })();
+                if (!clone) {continue;}
+                if (record.status !== 'removed') {inUse.add(clone);}
+                lastUsed.set(clone, Math.max(lastUsed.get(clone) ?? 0, Date.parse(record.updatedAt) || 0));
+            }
+        }
+        for (const clone of await this.listClones()) {
+            if (inUse.has(clone) || this.cloneLocks.has(clone)) {continue;}
+            const used = lastUsed.get(clone) ?? (await fs.promises.stat(clone)).mtimeMs;
+            if (used > cutoff) {continue;}
+            await this.withCloneLock(clone, () => fs.promises.rm(clone, { recursive: true, force: true }));
+        }
     }
 
     private planRepos(request: CreateSandboxRequest): PlannedRepo[] {
@@ -381,18 +565,22 @@ export class SandboxManager {
         return (this.options.freeBytes ?? diskFreeBytes)(dir).catch(() => undefined);
     }
 
-    /** Refuse when any requested repo already has its maximum number of sandboxes. */
-    private assertRepoLimits(planned: PlannedRepo[]): void {
+    /** Refuse when the server, or any of the repos, already has its maximum number of sandboxes. */
+    private assertCapacity(repos: ParsedRepoUrl[]): void {
+        const active = this.active();
+        if (active.length >= this.options.maxSandboxes()) {
+            throw new SandboxError(429, `This server already has ${this.options.maxSandboxes()} sandboxes; discard one first`);
+        }
         const overrides = parseRepoLimits(this.options.repoLimits?.() ?? '');
         const counts = new Map<string, number>();
-        for (const record of this.list()) {
+        for (const record of active) {
             const keys = new Set(record.repos.map(repo => {
                 const parsed = parseSandboxRepoUrl(repo.url);
                 return parsed.ok ? repoKey(parsed.value) : '';
             }));
             for (const key of keys) {if (key) {counts.set(key, (counts.get(key) ?? 0) + 1);}}
         }
-        for (const key of new Set(planned.map(repo => repoKey(repo.parsed)))) {
+        for (const key of new Set(repos.map(repo => repoKey(repo)))) {
             const limit = overrides.get(key) ?? this.maxPerRepo();
             if ((counts.get(key) ?? 0) >= limit) {
                 throw new SandboxError(429, `${key} already has ${limit} sandboxes on this server (Admin > Sandboxes); discard one first`);
@@ -426,6 +614,7 @@ export class SandboxManager {
     }
 
     private async prepare(sandbox: SandboxInfo, planned: PlannedRepo[]): Promise<void> {
+        await this.takePrepareSlot();
         try {
             await fs.promises.mkdir(sandbox.rootPath, { recursive: true });
             const resolved: Array<{ clone: string; baseSha: string }> = [];
@@ -442,9 +631,9 @@ export class SandboxManager {
                 for (const [index, repo] of planned.entries()) {
                     const { clone, baseSha } = resolved[index];
                     const target = sandbox.repos[index].path;
-                    await addWorktree(clone, repo.readOnly
+                    await this.withCloneLock(clone, () => addWorktree(clone, repo.readOnly
                         ? { path: target, base: baseSha, detach: true }
-                        : { path: target, base: baseSha, branch: sandbox.branch }, this.worktreeGit);
+                        : { path: target, base: baseSha, branch: sandbox.branch }, this.worktreeGit));
                     repos.push({ ...sandbox.repos[index], baseSha });
                 }
             } finally {
@@ -459,6 +648,8 @@ export class SandboxManager {
         } catch (error) {
             const message = error instanceof Error ? error.message : String(error);
             this.save({ ...sandbox, status: 'failed', error: message.slice(0, 2000), updatedAt: this.now() });
+        } finally {
+            this.givePrepareSlot();
         }
     }
 
@@ -505,8 +696,7 @@ export class SandboxManager {
     /** The shared bare clone for a URL, cloned on first use and fetched otherwise. */
     private async ensureClone(location: string, parsed: ParsedRepoUrl): Promise<string> {
         const clone = clonePath(location, parsed.url);
-        const previous = this.cloneLocks.get(clone) ?? Promise.resolve();
-        const run = previous.catch(() => undefined).then(async () => {
+        await this.withCloneLock(clone, async () => {
             if (fs.existsSync(path.join(clone, 'HEAD'))) {
                 await this.git(['fetch', '--quiet', 'origin'], clone, { network: true });
                 return;
@@ -519,12 +709,6 @@ export class SandboxManager {
             await this.git(['config', 'remote.origin.fetch', '+refs/heads/*:refs/remotes/origin/*'], clone);
             await this.git(['fetch', '--quiet', 'origin'], clone, { network: true });
         });
-        this.cloneLocks.set(clone, run);
-        try {
-            await run;
-        } finally {
-            if (this.cloneLocks.get(clone) === run) {this.cloneLocks.delete(clone);}
-        }
         return clone;
     }
 
@@ -544,6 +728,13 @@ export class SandboxManager {
         }
         throw new Error(baseRef ? `Base ref "${baseRef}" does not resolve to a commit` : 'The repository has no commits');
     }
+}
+
+/** A create request's retry key, trimmed; undefined when absent. */
+function parseRequestId(value: unknown): string | undefined {
+    if (value === undefined || value === null || value === '') {return undefined;}
+    if (typeof value !== 'string' || value.trim().length > MAX_REQUEST_ID) {throw new SandboxError(400, `requestId must be a string of at most ${MAX_REQUEST_ID} characters`);}
+    return value.trim() || undefined;
 }
 
 /** Shared bare clone of a URL under a sandbox location: `<location>/repos/<host>/<path>.git`. */
