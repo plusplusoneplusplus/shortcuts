@@ -3,18 +3,24 @@
  * backed by credentials from ProvidersFileConfig.
  */
 
-import type { IPullRequestsService } from '@plusplusoneplusplus/forge';
-import {
-    ProviderType,
-    createGitHubPullRequestsAdapter,
-    createAdoPullRequestsAdapter,
-    getOrResolveAdoUserId,
-    resolveAdoAccessTokenValue,
-    ADO_RESOURCE_ID,
-} from '@plusplusoneplusplus/forge';
-import type { ProvidersFileConfig } from './providers-config';
+import type { IPullRequestsService } from './providers/interfaces';
+import { ProviderType } from './providers/types';
+import { createGitHubPullRequestsAdapter } from './github/create-github-adapter';
+import { createAdoPullRequestsAdapter } from './ado/create-ado-adapter';
+import { getOrResolveAdoUserId } from './ado/ado-identity-resolver';
+import { resolveAdoAccessTokenValue, ADO_RESOURCE_ID } from './ado/ado-token-resolver';
 
-export { ProviderType, ADO_RESOURCE_ID };
+/**
+ * Provider credentials the factory reads. Structurally the `providers` part of
+ * CoC's `<dataDir>/providers.json`; extra keys (other providers) are ignored.
+ */
+export interface GitProvidersCredentials {
+    providers: {
+        github?: { token: string };
+        ado?: { orgUrl: string };
+    };
+}
+
 
 /** Sentinel returned when an ADO remote is detected but no credentials are available. */
 export interface AdoNoCredentialsSentinel {
@@ -112,7 +118,7 @@ export class ProviderFactory {
      */
     static async createPullRequestsService(
         remoteUrl: string,
-        config: ProvidersFileConfig,
+        config: GitProvidersCredentials,
         options?: { dataDir?: string },
     ): Promise<IPullRequestsService | AdoNoCredentialsSentinel | null> {
         const providerType = ProviderFactory.detectProviderType(remoteUrl);

@@ -14,9 +14,11 @@ import { createRouter } from '../../src/server/shared/router';
 import { registerPrRoutes, clearPrListCache, clearPrDetailCache, clearPrThreadsCache, clearPrCommitsCache, clearPrReviewersCache, clearPrChecksCache, warmPullRequestWorkspaceCache, dedupePrFetch, fetchOriginPullRequestChecksHeadless } from '../../src/server/repos/pr-routes';
 import { legacyPullRequestCoworkerRosterPaths } from '../../src/server/repos/pr-coworker-roster-store';
 import type { Route } from '../../src/server/types';
-import { resolveCanonicalOriginId, SqliteProcessStore, type IPullRequestsService } from '@plusplusoneplusplus/forge';
-import type { ProviderPullRequest, CommentThread, Reviewer } from '@plusplusoneplusplus/forge';
-import type { ProviderPullRequestCheck, ProviderPullRequestCommit } from '@plusplusoneplusplus/forge';
+import { resolveCanonicalOriginId, SqliteProcessStore } from '@plusplusoneplusplus/forge';
+import { type IPullRequestsService } from '@plusplusoneplusplus/coc-git-providers';
+import type { CommentThread } from '@plusplusoneplusplus/forge';
+import type { ProviderPullRequest, Reviewer } from '@plusplusoneplusplus/coc-git-providers';
+import type { ProviderPullRequestCheck, ProviderPullRequestCommit } from '@plusplusoneplusplus/coc-git-providers';
 import { safeRm } from '../helpers/safe-rm';
 import { clearPullRequestFileContentCache, type PullRequestFileCliRunner } from '../../src/server/git/pull-request-file-content';
 
@@ -28,7 +30,8 @@ import { AuthError, loadNativeGit, NativeAddonLoadError } from '@plusplusoneplus
 
 // ── Mock ProviderFactory and RepoTreeService ─────────────────────────────────
 
-vi.mock('../../src/server/providers/provider-factory', function () { return ({
+vi.mock('@plusplusoneplusplus/coc-git-providers', async function (importOriginal) { return ({
+    ...(await importOriginal<typeof import('@plusplusoneplusplus/coc-git-providers')>()),
     ProviderFactory: {
         detectProviderType: vi.fn().mockReturnValue('github'),
         parseGitHubRemote: vi.fn().mockReturnValue({ owner: 'org', repo: 'repo' }),
@@ -47,7 +50,7 @@ vi.mock('../../src/server/providers/providers-config', function () { return ({
     readProvidersConfig: vi.fn().mockResolvedValue({ providers: {} }),
 }); });
 
-import { ProviderFactory } from '../../src/server/providers/provider-factory';
+import { ProviderFactory } from '@plusplusoneplusplus/coc-git-providers';
 import { RepoTreeService } from '../../src/server/repos/tree-service';
 
 // ── Test fixtures ─────────────────────────────────────────────────────────────

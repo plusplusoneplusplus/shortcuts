@@ -19,7 +19,8 @@ import { resolveCanonicalOriginId, SqliteProcessStore } from '@plusplusonepluspl
 // pr-routes pulls in ProviderFactory / RepoTreeService / providers-config at
 // module load; the review-progress endpoints do not exercise any of them so
 // we can mock them out to keep the test self-contained.
-vi.mock('../../src/server/providers/provider-factory', () => ({
+vi.mock('@plusplusoneplusplus/coc-git-providers', async (importOriginal) => ({
+    ...(await importOriginal<typeof import('@plusplusoneplusplus/coc-git-providers')>()),
     ProviderFactory: {
         detectProviderType: vi.fn().mockReturnValue('github'),
         createPullRequestsService: vi.fn(),

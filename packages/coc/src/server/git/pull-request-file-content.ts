@@ -1,9 +1,10 @@
 import * as childProcess from 'child_process';
 import * as path from 'path';
-import { execGitAsync, parseFullDiffAsync, ProviderType } from '@plusplusoneplusplus/forge';
-import type { ProviderPullRequest } from '@plusplusoneplusplus/forge';
+import { execGitAsync, parseFullDiffAsync } from '@plusplusoneplusplus/forge';
+import { ProviderType } from '@plusplusoneplusplus/coc-git-providers';
+import type { ProviderPullRequest } from '@plusplusoneplusplus/coc-git-providers';
 import { badRequest, notFound } from '../errors';
-import { ProviderFactory } from '../providers/provider-factory';
+import { ProviderFactory } from '@plusplusoneplusplus/coc-git-providers';
 import { loadRefFileContent, parseRefFileChanges } from './ref-file-content';
 import {
     isBinaryBuffer,

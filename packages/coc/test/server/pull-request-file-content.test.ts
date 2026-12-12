@@ -4,7 +4,7 @@ import * as os from 'os';
 import * as path from 'path';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { loadNativeGit, NativeAddonLoadError } from '@plusplusoneplusplus/coc-native';
-import type { ProviderPullRequest } from '@plusplusoneplusplus/forge';
+import type { ProviderPullRequest } from '@plusplusoneplusplus/coc-git-providers';
 import {
     clearPullRequestFileContentCache,
     loadPullRequestFileContent,

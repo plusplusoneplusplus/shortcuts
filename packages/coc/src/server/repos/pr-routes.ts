@@ -48,13 +48,14 @@ import {
 } from './pr-coworker-roster-store';
 import { authorMatchesPrTeamRosterEntry, filterPullRequestsByPrTeamRoster, getPrTeamIdentityKey } from '@plusplusoneplusplus/coc-client';
 import { sortPullRequestsByCreatedDesc } from '@plusplusoneplusplus/coc-client';
-import { ProviderFactory } from '../providers/provider-factory';
-import type { AdoNoCredentialsSentinel } from '../providers/provider-factory';
+import { ProviderFactory } from '@plusplusoneplusplus/coc-git-providers';
+import type { AdoNoCredentialsSentinel } from '@plusplusoneplusplus/coc-git-providers';
 import { readProvidersConfig, type ProvidersFileConfig } from '../providers/providers-config';
 import { execGitAsync, loadComparisonPatch } from '@plusplusoneplusplus/forge';
 import { resolveWorkspaceExecutionContext } from '@plusplusoneplusplus/coc-core/platform';
 import { AuthError, loadNativeGit, NativeAddonLoadError } from '@plusplusoneplusplus/coc-native';
-import type { CreateTaskInput, IPullRequestsService, ProcessStore, ProviderPullRequest, ProviderPullRequestAutoMerge, ProviderPullRequestCheck, ProviderPullRequestStatus } from '@plusplusoneplusplus/forge';
+import type { CreateTaskInput, ProcessStore } from '@plusplusoneplusplus/forge';
+import type { IPullRequestsService, ProviderPullRequest, ProviderPullRequestAutoMerge, ProviderPullRequestCheck, ProviderPullRequestStatus } from '@plusplusoneplusplus/coc-git-providers';
 import type { ISDKService } from '@plusplusoneplusplus/coc-agent-sdk';
 import { readReviewHistoryCache, fetchAndCacheReviewHistory, readSuggestionsCache, rankAndCacheSuggestions, toPrMetadata } from './pr-suggestions';
 import {

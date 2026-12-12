@@ -2,7 +2,7 @@ import * as crypto from 'crypto';
 import type { IncomingMessage } from 'http';
 import * as https from 'https';
 import type { WorkItemSyncProviderStatus } from '@plusplusoneplusplus/coc-client';
-import { resolveAdoAccessTokenValue } from '@plusplusoneplusplus/forge';
+import { resolveAdoAccessTokenValue } from '@plusplusoneplusplus/coc-git-providers';
 import { readProvidersConfig } from '../providers/providers-config';
 import type {
     WorkItemSyncProviderAdapter,

@@ -4,8 +4,8 @@ import * as os from 'os';
 import * as path from 'path';
 import { fromJSONSchema } from 'zod';
 
-vi.mock('@plusplusoneplusplus/forge', async (importOriginal) => {
-    const actual = await importOriginal<typeof import('@plusplusoneplusplus/forge')>();
+vi.mock('@plusplusoneplusplus/coc-git-providers', async (importOriginal) => {
+    const actual = await importOriginal<typeof import('@plusplusoneplusplus/coc-git-providers')>();
     return { ...actual, resolveAdoAccessTokenValue: vi.fn(async () => { throw new Error('no az account: secret-detail'); }) };
 });
 

@@ -10,11 +10,6 @@ const transport = vi.hoisted(() => ({
     pulls: { get: vi.fn(), listReviews: vi.fn() },
 }));
 vi.mock('@octokit/rest', () => ({ Octokit: vi.fn(function () { return transport; }) }));
-vi.mock('@plusplusoneplusplus/forge', async (importOriginal) => ({
-    ...await importOriginal<typeof import('@plusplusoneplusplus/forge')>(),
-    // Keep the real factory and adapter; stub only SDK transport calls.
-    ...await import('../../../../forge/src/github/create-github-adapter'),
-}));
 import { createPrProviderClientFactory, parsePrQueryRequest, runPrQuery } from '../../../src/server/git/query-pull-requests-service';
 
 let dataDir: string;

@@ -25,7 +25,7 @@ export {
     createPullRequestIterationDiffProvider,
     createPullRequestIterationDiffProviderFromParams,
 } from './pr-diff-provider';
-export type { RemoteDiffContext, RemoteDiffProvider } from './pr-diff-provider';
+export type { PullRequestDiffService, RemoteDiffContext, RemoteDiffProvider } from './pr-diff-provider';
 
 export { parseFullDiffAsync } from './diff-utils';
 export { loadSuppliedPatch, openRemotePatchStore } from './remote-patch';
