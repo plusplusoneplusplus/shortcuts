@@ -43,6 +43,7 @@ import { buildWorktreeBranch } from '../worktree/worktree-service';
 import { parseWorktreeExecutionRequest } from '../worktree/worktree-request';
 import { parseSandboxRepoUrl, type ParsedRepoUrl } from './sandbox-url';
 import { resolveSandboxLocation } from './sandbox-location';
+import { PROJECT_INSTRUCTIONS_MAX_LENGTH } from '../workspaces/repo-group-workspace';
 import { createPullRequest, type CreatePullRequestInput, type CreatePullRequestResult } from '../git/create-pull-request-service';
 
 /** Runs git with `-C cwd`. `network` marks clone/fetch, which get no timeout and no prompts. */
@@ -723,7 +724,20 @@ function sanitizeOrigin(origin: NonNullable<CreateSandboxRequest['origin']>): Sa
     const server = clean(origin.server);
     const project = clean(origin.project);
     if (!server) {throw new SandboxError(400, 'origin.server is required when origin is given');}
-    return { server, ...(project ? { project } : {}) };
+    const instructions = typeof origin.instructions === 'string' && origin.instructions.trim()
+        ? origin.instructions.slice(0, PROJECT_INSTRUCTIONS_MAX_LENGTH) : '';
+    return { server, ...(project ? { project } : {}), ...(instructions ? { instructions } : {}) };
+}
+
+/** A sandbox's stored record by its hidden workspace id, without its chats. */
+export function readSandboxRecordByWorkspace(store: ProcessStore, workspaceId: string): SandboxInfo | undefined {
+    if (!isSandboxWorkspaceId(workspaceId)) {return undefined;}
+    try {
+        return new DocumentCollection<SandboxInfo>(store.getDatabase(), COLLECTION)
+            .get(RECORDS_KEY, workspaceId.slice(SANDBOX_WORKSPACE_PREFIX.length));
+    } catch {
+        return undefined;
+    }
 }
 
 function originKey(record: SandboxInfo): string | undefined {

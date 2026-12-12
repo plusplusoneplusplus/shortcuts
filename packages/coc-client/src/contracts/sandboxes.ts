@@ -29,6 +29,8 @@ export interface SandboxOrigin {
     server: string;
     /** Requesting project (repo group) id on that server. */
     project?: string;
+    /** The project's instructions, added to every chat in the sandbox. */
+    instructions?: string;
 }
 
 export interface CreateSandboxRequest {
@@ -252,6 +254,8 @@ export interface StartRemoteProjectChatRequest {
     mode?: 'ask' | 'autopilot';
     provider?: string;
     model?: string;
+    reasoningEffort?: string;
+    effortTier?: string;
     title?: string;
     /** Orchestrator chat starting this thread (server-internal callers). */
     parentProcessId?: string;

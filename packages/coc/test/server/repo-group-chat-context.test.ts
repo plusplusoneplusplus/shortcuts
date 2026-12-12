@@ -23,7 +23,9 @@ import {
     resolveRepoGroupChatContext,
     appendRepoGroupContext,
     shouldInjectRepoGroupContext,
+    resolveOwningProject,
 } from '../../src/server/workspaces/repo-group-chat-context';
+import { DocumentCollection } from '../../src/server/storage/document-collection';
 import type { ConversationTurn } from '@plusplusoneplusplus/forge';
 import { repoGroupRootsOverlap } from '../../src/server/workspaces/repo-group-access-policy';
 
@@ -260,6 +262,45 @@ describe('repo-group-chat-context', () => {
         expect(await resolveRepoGroupChatContext(store, tmpDir, 'ws-v2-aaa')).toBeUndefined();
         expect(await resolveRepoGroupChatContext(store, tmpDir, 'group-nope')).toBeUndefined();
         expect(await resolveRepoGroupChatContext(store, tmpDir, undefined)).toBeUndefined();
+    });
+
+    it('adds project instructions after the member listing, and drifts when they change', async () => {
+        const ws = await createRepoGroup(tmpDir, store, { name: 'G', members: ['ws-v2-aaa'] });
+        const before = await resolveRepoGroupChatContext(store, tmpDir, ws.id);
+        await updateRepoGroup(tmpDir, store, ws.id, { instructions: 'Always open a PR.' });
+        const ctx = await resolveRepoGroupChatContext(store, tmpDir, ws.id);
+        expect(ctx!.promptBlock).toContain(`[workspace_id=ws-v2-aaa]\n\nProject instructions`);
+        expect(ctx!.promptBlock).toContain('Always open a PR.\n</');
+        expect(ctx!.promptBlock).not.toBe(before!.promptBlock);
+    });
+
+    it('carries instructions for a project with no live members', async () => {
+        const ws = await createRepoGroup(tmpDir, store, { name: 'G', members: [] });
+        expect(await resolveRepoGroupChatContext(store, tmpDir, ws.id)).toBeUndefined();
+        await updateRepoGroup(tmpDir, store, ws.id, { instructions: 'Be brief.' });
+        const ctx = await resolveRepoGroupChatContext(store, tmpDir, ws.id);
+        expect(ctx!.additionalDirectories).toEqual([]);
+        expect(ctx!.promptBlock).not.toContain('members:');
+        expect(ctx!.promptBlock).toContain('Be brief.');
+    });
+
+    it('gives sandbox threads their project\'s instructions: live for a local sandbox, else the copy sent with the sandbox', async () => {
+        const ws = await createRepoGroup(tmpDir, store, { name: 'G', members: ['ws-v2-aaa'] });
+        await updateRepoGroup(tmpDir, store, ws.id, { instructions: 'Live rules.' });
+        const records = new DocumentCollection<Record<string, unknown>>(store.getDatabase(), 'sandboxes');
+        records.put('_server', 'sbloc', { id: 'sbloc', local: true, origin: { server: 'me', project: ws.id, instructions: 'Stale copy.' } });
+        records.put('_server', 'sbrem', { id: 'sbrem', origin: { server: 'other', project: 'group-x', instructions: 'Sent rules.' } });
+        records.put('_server', 'sbnone', { id: 'sbnone', origin: { server: 'other' } });
+
+        const local = await resolveRepoGroupChatContext(store, tmpDir, 'sandbox-sbloc');
+        expect(local!.promptBlock).toContain('Live rules.');
+        expect(local!.additionalDirectories).toEqual([]);
+        expect((await resolveRepoGroupChatContext(store, tmpDir, 'sandbox-sbrem'))!.promptBlock).toContain('Sent rules.');
+        expect(await resolveRepoGroupChatContext(store, tmpDir, 'sandbox-sbnone')).toBeUndefined();
+        expect(await resolveRepoGroupChatContext(store, tmpDir, 'sandbox-missing')).toBeUndefined();
+        expect(resolveOwningProject(store, tmpDir, 'sandbox-sbloc')?.name).toBe('G');
+        expect(resolveOwningProject(store, tmpDir, 'sandbox-sbrem')).toBeUndefined();
+        expect(resolveOwningProject(store, tmpDir, ws.id)?.instructions).toBe('Live rules.');
     });
 
     it('appendRepoGroupContext appends the block after a blank line, and is identity without context', async () => {

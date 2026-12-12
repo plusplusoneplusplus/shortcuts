@@ -158,6 +158,7 @@ import { registerWorktreeRoutes } from './worktree-routes';
 import { registerRemoteProjectChatRoutes, registerSandboxRoutes } from '../sandboxes/sandbox-routes';
 import { RemoteProjectChats } from '../sandboxes/remote-project-chats';
 import { readRepoGroup } from '../workspaces/repo-group-workspace';
+import { resolveOwningProject } from '../workspaces/repo-group-chat-context';
 import { SandboxService } from '../sandboxes/sandbox-service';
 import { registerNativeCopilotSessionRoutes } from './native-copilot-session-routes';
 import { NativeCopilotSessionService } from '../native-copilot-sessions/native-copilot-session-service';
@@ -995,6 +996,7 @@ export function registerAllRoutes(routes: Route[], opts: RegisterRoutesOptions):
         getRemoteResultsEnabled: () => (opts.runtimeConfigService?.config ?? opts.resolvedConfig)?.features?.sentinelRemoteResults === true,
         getDashboardDiscovery: () => getWsServer()?.dashboardDiscovery,
         trackMessagingJob: job => jobNotices.track(job),
+        projectThreadModel: projectId => readRepoGroup(dataDir, projectId)?.models?.threads,
     };
     opts.setSendToConversationRuntime?.(sendToConversationRuntime);
     registerProviderRoutes(routes, dataDir);
@@ -1259,7 +1261,8 @@ export function registerAllRoutes(routes: Route[], opts: RegisterRoutesOptions):
         const usageLimitRetry = new UsageLimitRetryService({
             store,
             getWakeups: () => opts.usageLimitRetryWakeups,
-            isEnabled: () => runtimeConfig.config.chat?.usageLimitAutoRetry ?? true,
+            isEnabled: process => resolveOwningProject(store, dataDir, process.metadata?.workspaceId)?.usageLimitAutoRetry
+                ?? runtimeConfig.config.chat?.usageLimitAutoRetry ?? true,
             getProviderQuota: async (provider) =>
                 (await quotaCacheForRetry.get({ force: true })).providers.find(p => p.id === provider),
         });

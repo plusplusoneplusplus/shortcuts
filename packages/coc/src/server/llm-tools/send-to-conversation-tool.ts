@@ -53,6 +53,7 @@ import type { MessagingJobOrigin } from '../messaging/job-notices';
 import { APIError } from '../errors';
 import { buildDashboardChatReference } from '@plusplusoneplusplus/coc-client';
 import type { ConversationCancellationResult } from '../processes/cancel-conversation';
+import type { RepoGroupModelChoice } from '../workspaces/repo-group-workspace';
 import {
     createWorkspaceDirectory,
     parseRemoteCloneKey,
@@ -226,6 +227,8 @@ export interface SendToConversationRuntimeOptions {
      * runs its chats in sandboxes.
      */
     projectThreads?: ProjectThreadsCapability;
+    /** A project's default model for threads its orchestrator starts (project settings). */
+    projectThreadModel?: (projectId: string) => RepoGroupModelChoice | undefined;
 }
 
 export interface SendToConversationToolOptions {
@@ -587,16 +590,29 @@ export function createSendToConversationTool(options: SendToConversationToolOpti
                 const untracked = await todoTracking.check(todoItemId);
                 if (untracked) return { error: untracked, code: 'untracked' };
             }
-            if (!todoItemId && !args.workspaceId && runtime?.projectThreads && callerWorkspaceId && parentProcessId
-                && args.mode !== 'ralph' && await isOrchestratorProcess(store, parentProcessId, callerWorkspaceId)) {
+            const orchestratorThread = !todoItemId && !args.workspaceId && !!callerWorkspaceId && !!parentProcessId
+                && args.mode !== 'ralph' && !!(runtime?.projectThreads || runtime?.projectThreadModel) && await isOrchestratorProcess(store, parentProcessId, callerWorkspaceId);
+            // A thread the orchestrator starts without naming a provider, model or
+            // tier uses the project's default thread model (project settings).
+            const projectModel = orchestratorThread && provider === undefined && !model && effortTier === undefined
+                ? runtime?.projectThreadModel?.(callerWorkspaceId!) : undefined;
+            const threadProvider = projectModel
+                ? (projectModel.autoProviderRouting ? 'auto' : projectModel.provider as SendToConversationProvider | undefined)
+                : provider;
+            const threadTier = projectModel ? projectModel.effortTier as SendToConversationEffortTier | undefined : effortTier;
+            const threadModel = projectModel && !threadTier ? projectModel.model : model;
+            const threadEffort = projectModel && !threadTier ? projectModel.reasoningEffort : undefined;
+            if (orchestratorThread && runtime?.projectThreads) {
                 try {
                     const thread = await runtime.projectThreads.start({
-                        projectId: callerWorkspaceId,
-                        parentProcessId,
+                        projectId: callerWorkspaceId!,
+                        parentProcessId: parentProcessId!,
                         content,
                         mode: args.mode === 'ask' ? 'ask' : 'autopilot',
-                        ...(typeof args.provider === 'string' && args.provider !== 'auto' ? { provider: args.provider } : {}),
-                        ...(model ? { model } : {}),
+                        ...(typeof threadProvider === 'string' && threadProvider !== 'auto' ? { provider: threadProvider } : {}),
+                        ...(threadModel ? { model: threadModel } : {}),
+                        ...(threadEffort ? { reasoningEffort: threadEffort } : {}),
+                        ...(!threadModel && threadTier ? { effortTier: threadTier } : {}),
                         ...(typeof args.title === 'string' && args.title.trim() ? { title: args.title.trim() } : {}),
                     });
                     if (thread) {
@@ -629,9 +645,10 @@ export function createSendToConversationTool(options: SendToConversationToolOpti
                     callerWorkspaceId, invocation.toolCallId) } : {}),
                 content,
                 mode: args.mode ?? await resolveDefaultCreateMode(store, parentProcessId),
-                model,
-                explicitProvider: provider,
-                effortTier: model ? undefined : effortTier ?? 'medium',
+                model: threadModel,
+                explicitProvider: threadProvider,
+                reasoningEffort: threadEffort,
+                effortTier: threadModel ? undefined : threadTier ?? 'medium',
                 validateProvider: runtime?.validateProvider,
                 isAutoProviderRoutingAvailable: runtime?.isAutoProviderRoutingAvailable,
                 getEffortTiersForProvider: runtime?.getEffortTiersForProvider,
@@ -765,6 +782,8 @@ async function createNewConversation(params: {
     mode: SendToConversationMode;
     model?: string;
     explicitProvider?: SendToConversationProvider;
+    /** Exact effort for `model` (project default thread model); otherwise inherited from the parent. */
+    reasoningEffort?: string;
     effortTier?: SendToConversationEffortTier;
     validateProvider?: ValidateSendToConversationProviderFn;
     isAutoProviderRoutingAvailable?: () => boolean;
@@ -855,7 +874,7 @@ async function createNewConversation(params: {
     const concreteOverride = explicitProvider !== 'auto' ? explicitProvider : undefined;
     const resolvedProvider = autoRequested ? undefined : concreteOverride ?? parentProvider;
     const resolvedModel = model;
-    const resolvedEffort = autoRequested || concreteOverride || effortTier ? undefined : parentEffort;
+    const resolvedEffort = params.reasoningEffort ?? (autoRequested || concreteOverride || effortTier ? undefined : parentEffort);
 
     // Omitted provider requires parent context; explicit Auto can route without it.
     // Absent inherited model/effort use provider defaults.

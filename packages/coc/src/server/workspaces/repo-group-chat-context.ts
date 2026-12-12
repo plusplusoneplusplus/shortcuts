@@ -38,8 +38,9 @@ import * as path from 'path';
 import type { ConversationTurn, ProcessCompactionState, ProcessStore } from '@plusplusoneplusplus/forge';
 import { tagBlock } from '../executors/prompt-tags';
 import { hasProviderCompaction } from '../executors/conversation-context-invalidation';
-import { isRepoGroupWorkspaceId, readRepoGroup, resolveRepoGroupMembers } from './repo-group-workspace';
+import { isRepoGroupWorkspaceId, readRepoGroup, resolveRepoGroupMembers, type RepoGroupFile } from './repo-group-workspace';
 import { buildRepoGroupAccessPolicy } from './repo-group-access-policy';
+import { isSandboxWorkspaceId, readSandboxRecordByWorkspace } from '../sandboxes/sandbox-service';
 
 /** Tag wrapping the appended member listing in the outgoing prompt. */
 export const REPO_GROUP_CONTEXT_TAG = 'repo_group_context';
@@ -56,15 +57,23 @@ export interface RepoGroupChatContext {
 /**
  * Resolve the chat context for a workspace. Returns `undefined` unless
  * `workspaceId` is a repo-group workspace with a readable membership file and
- * at least one live member — callers can spread/append unconditionally.
+ * at least one live member or project instructions, or a project sandbox whose
+ * project has instructions — callers can spread/append unconditionally.
  */
 export async function resolveRepoGroupChatContext(
     store: ProcessStore,
     dataDir: string | undefined,
     workspaceId: string | undefined,
 ): Promise<RepoGroupChatContext | undefined> {
-    if (!workspaceId || !isRepoGroupWorkspaceId(workspaceId)) return undefined;
+    if (!workspaceId) return undefined;
     const effectiveDataDir = dataDir ?? path.join(os.homedir(), '.coc');
+    if (isSandboxWorkspaceId(workspaceId)) {
+        const instructions = resolveSandboxInstructions(store, effectiveDataDir, workspaceId);
+        return instructions
+            ? { promptBlock: tagBlock(REPO_GROUP_CONTEXT_TAG, instructionsSection(instructions)), additionalDirectories: [], readOnlyDirectories: [] }
+            : undefined;
+    }
+    if (!isRepoGroupWorkspaceId(workspaceId)) return undefined;
     const group = readRepoGroup(effectiveDataDir, workspaceId);
     if (!group) return undefined;
     const policy = buildRepoGroupAccessPolicy(
@@ -72,7 +81,7 @@ export async function resolveRepoGroupChatContext(
     );
     const live = policy.liveMembers
         .filter(m => typeof m.name === 'string');
-    if (live.length === 0) return undefined;
+    if (live.length === 0 && !group.instructions) return undefined;
     const listing = live
         .map(m => {
             const line = `- ${m.name} [${m.readOnly ? 'read-only' : 'read-write'}]: ${m.rootPath} [workspace_id=${m.workspaceId}]`;
@@ -80,11 +89,42 @@ export async function resolveRepoGroupChatContext(
             return description ? `${line} — ${description}` : line;
         })
         .join('\n');
+    const sections = [
+        ...(live.length > 0 ? [`Project "${group.name}" members:\n${listing}`] : []),
+        ...(group.instructions ? [instructionsSection(group.instructions)] : []),
+    ];
     return {
-        promptBlock: tagBlock(REPO_GROUP_CONTEXT_TAG, `Project "${group.name}" members:\n${listing}`),
+        promptBlock: tagBlock(REPO_GROUP_CONTEXT_TAG, sections.join('\n\n')),
         additionalDirectories: policy.writableDirectories,
         readOnlyDirectories: policy.readOnlyDirectories,
     };
+}
+
+function instructionsSection(instructions: string): string {
+    return `Project instructions (the user's standing rules for every chat in this project; follow them):\n${instructions.trim()}`;
+}
+
+/**
+ * A sandbox thread's project instructions: live from the project when this
+ * server made the sandbox for its own project, else the copy the requesting
+ * server sent when it created the sandbox.
+ */
+function resolveSandboxInstructions(store: ProcessStore, dataDir: string, workspaceId: string): string | undefined {
+    const record = readSandboxRecordByWorkspace(store, workspaceId);
+    if (!record?.origin) return undefined;
+    const local = record.local && record.origin.project ? readRepoGroup(dataDir, record.origin.project) : undefined;
+    return local ? local.instructions : record.origin.instructions;
+}
+
+/**
+ * The local project a chat's workspace belongs to: the project itself, or the
+ * project that made a local sandbox. Undefined for anything else.
+ */
+export function resolveOwningProject(store: ProcessStore, dataDir: string, workspaceId: string | undefined): RepoGroupFile | undefined {
+    if (!workspaceId) return undefined;
+    if (isRepoGroupWorkspaceId(workspaceId)) return readRepoGroup(dataDir, workspaceId);
+    const record = isSandboxWorkspaceId(workspaceId) ? readSandboxRecordByWorkspace(store, workspaceId) : undefined;
+    return record?.local && record.origin?.project ? readRepoGroup(dataDir, record.origin.project) : undefined;
 }
 
 /**

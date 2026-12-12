@@ -10,6 +10,7 @@ import {
     createRepoGroup,
     readRepoGroup,
     updateRepoGroup,
+    PROJECT_INSTRUCTIONS_MAX_LENGTH,
     resolveRepoGroupMembers,
     deleteRepoGroup,
     REPO_GROUP_DESCRIPTION_MAX_LENGTH,
@@ -153,6 +154,39 @@ describe('repo-group-workspace', () => {
             const registered = (await store.getWorkspaces()).find(w => w.id === ws.id);
             expect(registered!.name).toBe('New Name');
             expect(registered!.id).toBe(ws.id);
+        });
+
+        it('stores project settings, patches model roles, and clears each with null', async () => {
+            const ws = await createRepoGroup(tmpDir, store, { name: 'G', members: ['ws-v2-aaa'] });
+            await updateRepoGroup(tmpDir, store, ws.id, {
+                instructions: 'Open PRs.',
+                models: { orchestrator: { provider: 'claude', model: 'claude-opus-4-8', reasoningEffort: 'high' }, threads: { autoProviderRouting: true, effortTier: 'medium' } },
+                usageLimitAutoRetry: false,
+            });
+            expect(readRepoGroup(tmpDir, ws.id)).toMatchObject({
+                instructions: 'Open PRs.',
+                models: { orchestrator: { provider: 'claude', model: 'claude-opus-4-8', reasoningEffort: 'high' }, threads: { autoProviderRouting: true, effortTier: 'medium' } },
+                usageLimitAutoRetry: false,
+            });
+
+            await updateRepoGroup(tmpDir, store, ws.id, { models: { threads: null }, name: 'G2' });
+            expect(readRepoGroup(tmpDir, ws.id)!.models).toEqual({ orchestrator: { provider: 'claude', model: 'claude-opus-4-8', reasoningEffort: 'high' } });
+            expect(readRepoGroup(tmpDir, ws.id)!.instructions).toBe('Open PRs.');
+
+            await updateRepoGroup(tmpDir, store, ws.id, { instructions: null, models: { orchestrator: null }, usageLimitAutoRetry: null });
+            const raw = JSON.parse(fs.readFileSync(path.join(ws.rootPath, REPO_GROUP_FILE_NAME), 'utf-8'));
+            expect(raw).not.toHaveProperty('instructions');
+            expect(raw).not.toHaveProperty('models');
+            expect(raw).not.toHaveProperty('usageLimitAutoRetry');
+        });
+
+        it('rejects instructions over the limit and drops a model choice without a provider', async () => {
+            const ws = await createRepoGroup(tmpDir, store, { name: 'G', members: [] });
+            await expect(updateRepoGroup(tmpDir, store, ws.id, { instructions: 'x'.repeat(PROJECT_INSTRUCTIONS_MAX_LENGTH + 1) }))
+                .rejects.toThrow(/at most/);
+            await updateRepoGroup(tmpDir, store, ws.id, { instructions: '   ', models: { threads: { model: 'm' } } });
+            expect(readRepoGroup(tmpDir, ws.id)).not.toHaveProperty('instructions');
+            expect(readRepoGroup(tmpDir, ws.id)).not.toHaveProperty('models');
         });
 
         it('adds and removes members', async () => {

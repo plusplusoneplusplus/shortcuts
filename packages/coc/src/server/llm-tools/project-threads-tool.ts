@@ -25,6 +25,8 @@ export interface ProjectThreadsCapability {
         mode: 'ask' | 'autopilot';
         provider?: string;
         model?: string;
+        reasoningEffort?: string;
+        effortTier?: string;
         title?: string;
     }): Promise<RemoteProjectChat | undefined>;
     /** The project's sandbox chats, newest first. */

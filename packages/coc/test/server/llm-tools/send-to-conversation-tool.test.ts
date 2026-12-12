@@ -2189,6 +2189,45 @@ describe('createSendToConversationTool — project orchestrator threads', () => 
         expect(start).not.toHaveBeenCalled();
     });
 
+    it('starts sandbox threads with the project\'s default thread model', async () => {
+        const start = vi.fn().mockResolvedValue(thread);
+        const projectThreadModel = vi.fn().mockReturnValue({ provider: 'claude', model: 'claude-opus-4-8', reasoningEffort: 'high' });
+        const { tool } = makeTool({
+            workspaceId: 'group-p', storeWorkspaces: ['group-p'],
+            parentMeta: { provider: 'copilot', orchestrator: true } as ParentMeta,
+            runtime: { projectThreads: { start, list: vi.fn() }, projectThreadModel },
+        });
+        await tool.handler({ content: 'Fix the bug' }, invocationStub);
+        expect(projectThreadModel).toHaveBeenCalledWith('group-p');
+        expect(start).toHaveBeenCalledWith(expect.objectContaining({ provider: 'claude', model: 'claude-opus-4-8', reasoningEffort: 'high' }));
+    });
+
+    it('uses the project\'s default thread tier for project-folder threads', async () => {
+        const { tool, captured } = makeTool({
+            workspaceId: 'group-p', storeWorkspaces: ['group-p'],
+            parentMeta: { provider: 'copilot', orchestrator: true } as ParentMeta,
+            runtime: { projectThreadModel: () => ({ provider: 'copilot', effortTier: 'high', model: 'tier-model' }) },
+        });
+        asSuccess(await tool.handler({ content: 'Fix the bug' }, invocationStub));
+        expect(captured.input!.config?.effortTier).toBe('high');
+        expect(captured.input!.config?.model).toBeUndefined();
+    });
+
+    it('lets an explicit model or provider win over the project default, and ignores it for ordinary chats', async () => {
+        const projectThreadModel = vi.fn().mockReturnValue({ provider: 'claude', model: 'claude-opus-4-8' });
+        const explicit = makeTool({
+            workspaceId: 'group-p', storeWorkspaces: ['group-p'],
+            parentMeta: { provider: 'copilot', orchestrator: true } as ParentMeta,
+            runtime: { projectThreadModel },
+        });
+        asSuccess(await explicit.tool.handler({ content: 'x', model: 'gpt-5' }, invocationStub));
+        expect(explicit.captured.input!.config?.model).toBe('gpt-5');
+        const plain = makeTool({ workspaceId: 'group-p', storeWorkspaces: ['group-p'], runtime: { projectThreadModel } });
+        asSuccess(await plain.tool.handler({ content: 'x' }, invocationStub));
+        expect(plain.captured.input!.config?.model).toBeUndefined();
+        expect(projectThreadModel).not.toHaveBeenCalled();
+    });
+
     it('reports a sandbox start failure without enqueueing elsewhere', async () => {
         const start = vi.fn().mockRejectedValue(new Error('These repos have no remote URL'));
         const { tool, enqueueChat } = makeTool({

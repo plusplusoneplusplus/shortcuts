@@ -152,6 +152,21 @@ describe('remote project chats', () => {
         expect(startRemoteChat).toHaveBeenCalledTimes(1);
     });
 
+    it('sends the project instructions with the sandbox and the thread model with its first message', async () => {
+        await updateRepoGroup(localData, localStore, groupId, { instructions: 'Keep PRs small.' });
+        const created = await chats.start(groupId, { content: 'Fix it', provider: 'claude', model: 'claude-opus-4-8', reasoningEffort: 'high' });
+        expect((await host.get(created.sandboxId))!.origin).toEqual({ server: 'local-identity', project: groupId, instructions: 'Keep PRs small.' });
+        await settle(created.sandboxId);
+        expect(startRemoteChat.mock.calls[0][0].body).toMatchObject({
+            payload: { provider: 'claude', model: 'claude-opus-4-8' },
+            config: { model: 'claude-opus-4-8', reasoningEffort: 'high' },
+        });
+
+        const tiered = await chats.start(groupId, { content: 'Fix more', provider: 'claude', effortTier: 'low' });
+        await settle(tiered.sandboxId);
+        expect(startRemoteChat.mock.calls[1][0].body.config).toEqual({ effortTier: 'low' });
+    });
+
     it('sends each repo setup command to the remote but never the local copy list', async () => {
         await updateRepoGroup(localData, localStore, groupId, {
             sandboxSetup: { 'ws-app': { command: `node -e "require('fs').writeFileSync('ran.txt', 'ok')"`, copy: ['.env*'] } },

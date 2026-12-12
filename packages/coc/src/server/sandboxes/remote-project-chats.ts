@@ -37,7 +37,7 @@ import { DocumentCollection } from '../storage/document-collection';
 import type { BackgroundScheduler } from '../schedule/background-scheduler';
 import { readRepoGroup } from '../workspaces/repo-group-workspace';
 import { RemoteChatAdmissionError, type RemoteServerSource, type WorkspaceDirectory } from '../servers/workspace-directory';
-import { buildChatTaskSpec } from '../llm-tools/send-to-conversation-tool';
+import { buildChatTaskSpec, type SendToConversationEffortTier } from '../llm-tools/send-to-conversation-tool';
 import type { ChatProvider } from '../tasks/task-types';
 import { SandboxError, repoKey, type SandboxCopySource, type SandboxService } from './sandbox-service';
 import { parseSandboxRepoUrl } from './sandbox-url';
@@ -55,6 +55,8 @@ interface PendingStart {
     mode: 'ask' | 'autopilot';
     provider?: string;
     model?: string;
+    reasoningEffort?: string;
+    effortTier?: string;
 }
 
 /** Stored link: the public shape plus the first message while it waits. */
@@ -152,7 +154,7 @@ export class RemoteProjectChats {
         const title = (request.title?.trim() || content.split('\n')[0]).slice(0, 80);
         let sandbox: SandboxInfo | undefined;
         try {
-            sandbox = await host.create({ repos, title, origin: { server: this.options.serverIdentity, project: projectId } }, copy);
+            sandbox = await host.create({ repos, title, origin: { server: this.options.serverIdentity, project: projectId, ...(group.instructions ? { instructions: group.instructions } : {}) } }, copy);
         } catch (error) {
             // This server's own limit and validation errors keep their status.
             if (error instanceof SandboxError) throw error;
@@ -174,7 +176,13 @@ export class RemoteProjectChats {
             createdAt: stamp,
             updatedAt: stamp,
             ...(request.parentProcessId ? { parentProcessId: request.parentProcessId } : {}),
-            pending: { content, mode, ...(request.provider ? { provider: request.provider } : {}), ...(request.model ? { model: request.model } : {}) },
+            pending: {
+                content, mode,
+                ...(request.provider ? { provider: request.provider } : {}),
+                ...(request.model ? { model: request.model } : {}),
+                ...(typeof request.reasoningEffort === 'string' && request.reasoningEffort ? { reasoningEffort: request.reasoningEffort } : {}),
+                ...(typeof request.effortTier === 'string' && request.effortTier ? { effortTier: request.effortTier } : {}),
+            },
         };
         this.links.put(projectId, link.id, link);
         void this.advance();
@@ -305,6 +313,8 @@ export class RemoteProjectChats {
                     title: link.title,
                     ...(pending.provider ? { provider: pending.provider as ChatProvider } : {}),
                     ...(pending.model ? { model: pending.model } : {}),
+                    ...(pending.reasoningEffort ? { reasoningEffort: pending.reasoningEffort } : {}),
+                    ...(!pending.model && pending.effortTier ? { effortTier: pending.effortTier as SendToConversationEffortTier } : {}),
                 }));
             await this.finish(link, { state: 'started', processId, sandboxStatus: 'ready', branch: sandbox.branch });
         } catch (error) {
