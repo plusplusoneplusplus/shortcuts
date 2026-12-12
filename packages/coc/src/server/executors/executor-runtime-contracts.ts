@@ -45,9 +45,6 @@ import type { SentinelTodoService } from '../sentinel-todos/sentinel-todo-servic
 import type { ProcessWebSocketServer } from '../streaming/websocket';
 import type { CreateTriggerFn } from '../triggers/create-trigger-service';
 import type { TriggerManager } from '../triggers/trigger-manager';
-import type { SentinelOvertureService } from '../triggers/sentinel-overture-service';
-import type { SentinelPrOutcomeService } from '../triggers/sentinel-pr-outcome-service';
-import type { RegisterSentinelPrOutcome } from '../triggers/sentinel-pr-outcome-service';
 import type { TurnPerformanceRecorder } from './turn-performance-tracker';
 import type { KustoToolsRuntime } from '../kusto/kusto-client-runtime';
 import type { OwnerScriptRunner } from './owner-script-runner';
@@ -81,8 +78,6 @@ export interface CronInfraDeps {
 export interface TriggerInfraDeps {
     manager: TriggerManager;
     createTrigger?: CreateTriggerFn;
-    sentinelOvertures?: SentinelOvertureService;
-    sentinelPrOutcomes?: SentinelPrOutcomeService;
 }
 
 // ============================================================================
@@ -120,7 +115,6 @@ export interface InFlightTurn {
 }
 
 export interface ExecutorRuntimeCapabilities {
-    readonly getRegisterPrOutcome?: () => RegisterSentinelPrOutcome | undefined;
     readonly getBrowserControlRuntime?: () => BrowserControlRuntime | undefined;
     readonly getBrowserToolState?: () => BrowserToolStateStore | undefined;
     /** Server-owned installed-extension hosts, persistence, notifier and live flag. */
@@ -238,7 +232,6 @@ export type ChatExecutorRuntime = Pick<
     | 'getBrowserToolState'
     | 'getCronInfra'
     | 'getTriggerInfra'
-    | 'getRegisterPrOutcome'
     | 'getEnqueueChat'
     | 'getSendMessage'
     | 'getLaunchRalph'

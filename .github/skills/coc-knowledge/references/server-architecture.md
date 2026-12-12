@@ -255,79 +255,11 @@ rechecks at drain/execution. SQLite retains unacknowledged remote review tasks a
 The ledger retains produced-PR receipts. `recordPullRequest` requires a registered job
 and records exact canonical provider/host/repository/number identity with an item ID
 and immutable receipt. Repeated submissions reuse that receipt; each distinct PR
-remains separate. `triggers/sentinel-pr-outcome-service.ts` verifies the original
-Sentinel/item/job relationship and registers native one-shot watches under default-on
-`features.sentinelPrOutcomeWake`, independently of execution-result delivery and repair
-permission. New submission results are authoritative; prose and historical URLs do
+remains separate. New submission results are authoritative; prose and historical URLs do
 not establish ownership. Ralph submissions resolve the original tracked session
 through `ralph/ralph-execution-owner.ts`, including accepted grilling execution
 pointers and later iteration/submit processes; a first-task process ID is not
 the identity of the entire delegated session.
-
-### Sentinel To-do trigger firing
-
-`triggers/sentinel-overture-service.ts` owns authoring for normal eligible items,
-using exact owner checks, optimistic revisions and owner-scoped creation receipts.
-PR rules need no setting; date rules require default-on live
-`features.sentinelTodoDateTimeTriggers`. Rules share the active cap and never expire.
-PR authoring preflights canonical provider URLs. Date authoring validates future
-UTC `firesAt`, IANA `timeZone` and matching `localTime` through coc-client's
-`dateTimeCandidates`; gaps reject and overlaps require an explicit instant.
-Only the absolute instant and display zone persist in the existing JSON event.
-
-Owner-qualified capabilities return `dateTime`, which also selects the Sentinel
-tool's date event schema.
-
-`triggers/sentinel-overture-firer.ts` commits one-shot PR/date decisions using
-the trigger and to-do stores' shared database writer. It checks the rule revision
-and current owner-scoped item after asynchronous Sentinel lookup. Missing, manual,
-Done or archived items stop as Skipped. Eligible fires persist the terminal outcome,
-fixed delivery identity and immutable wake prompt before queue work; delivery errors
-remain pending and visible. Date recovery rechecks item/owner eligibility and
-removal before admission; missing owners fail without retargeting. Clearing retains
-dedupe receipts. Owner lists also omit delivered fired wakes without touching the
-stored receipt; a wake reopened to pending shows again. A date wake grants no new
-authorization.
-
-`QueueActionExecutor` sends bound wakes through `ProcessMessageDeliveryService.deliverOnce`,
-which serializes owner checks and dedupe with human follow-ups and buffer draining.
-The fixed delivery ID survives queue tasks, pending messages and durable turn attribution.
-Trigger infrastructure reconciles pending deliveries after `armAll()`; retry/backoff
-uses the same trigger manager and timer registry, independently of PR watching.
-Date ticks recheck the absolute instant after bounded timers or clock changes.
-Live gating disarms date timers without deleting rules; enabling restores overdue
-catch-up once. Resuming an overdue paused rule requires `confirmed: true`.
-Accepted busy-parent buffers recover through the existing owner-routed drain.
-Trigger firing never writes item status, calls delegation admission or selects a remote target.
-
-### Delegated PR outcome reviews
-
-Outcome watches reuse the trigger store, manager, cadence and provider reader.
-Their delegated-PR binding distinguishes them from ordinary merge rules: both merged
-and closed-unmerged evidence settle once, with a durable delivery identity and immutable
-review prompt. The Sentinel assesses the complete condition and latest user verdict;
-the notification authorizes no job, retry, implementation or deployment. Missing,
-manual, Done and archived items never receive automatic review.
-
-`ProcessMessageDeliveryService.deliverSentinelPrOutcomeOnce` is the isolated
-stopped-Sentinel exception. It queues a read-only, receipt-qualified review and buffers
-busy turns. Stopped reviews restore cancelled status; owner-routed promotion, recovery
-and drain select only PR review buffers, leaving ordinary stopped work parked. Ordinary
-machine reviews and merge-rule wakes retain their stopped-parent rejection.
-
-`sentinel-pr-outcome-controls.ts` persists owner/item notification preferences in the
-shared native database. Pause suppresses delivery, not terminal evidence; Check outcome
-refreshes evidence without bypassing pause, and Resume reconciles retained receipts.
-The existing To-do detail surface reads owner-scoped outcome/delivery state through
-`client.sentinelTodos`; native errors remain visible, without replacement chats or an
-AI polling cron.
-
-Requested receipts retain bounded registration errors when native insertion, arming
-or capacity fails. Check and startup reconstruct only those exact intents; live
-recovery shares the trigger manager's timer kernel and cadence. Dispatch/drain
-rechecks live Pause, enablement and item eligibility before AI execution. Deferred
-queue claims retain the original receipt for Resume, and validation writes use
-revision checks rather than overwriting concurrent delivery state.
 
 ### Temporary chat image lifetime
 
@@ -749,13 +681,7 @@ create rows. Queued rows carry a label and stable owner-qualified process ID.
 Numeric selection retains the displayed refs and revalidates the owner and live
 queue/process transition. Subsequent WhatsApp turns use existing durable receipts
 and queue dependencies. Cancelled or missing queue targets reject selection and
-delivery. Remote directory lists expose saved processes only. WhatsApp's optional
-topic-list supplement (`whatsapp-overtures.ts`) lists up to five saved triggers across
-registered local workspaces, independently of recent topic age/numbering. Owner names
-require exact workspace/process matches; bound item names use the persisted ledger
-store, avoiding the service's dependency refresh. Removed, delivered and delegated
-bound rules are omitted. Read failures and unsupported remote overture reads display
-unavailable states; the supplement never mutates triggers or topic selection.
+delivery. Remote directory lists expose saved processes only.
 
 ### Messaging Git status
 

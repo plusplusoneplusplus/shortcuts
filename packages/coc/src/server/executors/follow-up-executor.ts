@@ -97,9 +97,6 @@ export interface FollowUpTurnOptions {
     browserDemo?: { inputAllowed: false };
     /** Style accepted with this message; omitted programmatic turns retain the recorded selection. */
     chatStyle?: ChatStyle;
-    /** Trusted native admission marker; never derived from prompt text or process metadata. */
-    sentinelPrOutcomeReview?: boolean;
-    sentinelPrOutcomeStopped?: boolean;
     readonly?: boolean;
     /**
      * Concrete provider this message was accepted for. Omitted means "the
@@ -446,7 +443,7 @@ export class FollowUpExecutor extends ChatBaseExecutor {
         let inventoryCapture: Awaited<ReturnType<FollowUpExecutor['beginToolInventoryCapture']>>;
 
         const turnAbort = this.registerTurnAbortController(processId, continuation.provider);
-        const reviewOnly = options?.sentinelPrOutcomeReview === true || options?.readonly === true;
+        const reviewOnly = options?.readonly === true;
         let imagesAccepted = false;
         try {
             inventoryCapture = await this.beginToolInventoryCapture(

@@ -543,8 +543,6 @@ export async function createExecutionServer(options: ExecutionServerOptions = {}
         // lazily through this closure.
         () => triggerInfra ? {
             manager: triggerInfra.triggerManager, createTrigger: triggerInfra.createTrigger,
-            sentinelOvertures: triggerInfra.sentinelOvertures,
-            sentinelPrOutcomes: triggerInfra.sentinelPrOutcomes,
         } : undefined,
         // Late-bound enqueue capability for the `send_to_conversation` tool;
         // bound at the route layer below, read here once routes register.
@@ -573,8 +571,6 @@ export async function createExecutionServer(options: ExecutionServerOptions = {}
         () => getBrowserRuntime?.(),
         () => browserState,
         () => toolInventoryStore,
-        // Sentinel is retired: PR outcome monitoring never registers.
-        () => undefined,
         () => canvasExtensionRuntime,
     );
     const canvasExtensionCallbacks = createCanvasExtensionCallbacks({
@@ -684,14 +680,12 @@ export async function createExecutionServer(options: ExecutionServerOptions = {}
     }
 
     // Trigger infrastructure — generic event → action framework (CI auto-fix
-    // monitors and Sentinel To-do merge wakes). Always wired; individual
+    // monitors). Always wired; individual
     // triggers are armed only by explicit authorization. Mirrors the cron infra
     // wiring; re-arms active triggers on startup.
     triggerInfra = await createTriggerInfrastructure({
         dataDir,
         scheduler: backgroundScheduler,
-        getPrOutcomeEnabled: () => false,
-        getDateTimeEnabled: () => false,
         queueFacade,
         deliveryBridge: bridge,
         recoverPendingMessages: (workspaceId, processId) => bridge.recoverPendingMessages(workspaceId, processId),
@@ -901,8 +895,6 @@ export async function createExecutionServer(options: ExecutionServerOptions = {}
         triggerStore: triggerInfra?.triggerStore,
         triggerManager: triggerInfra?.triggerManager,
         triggerEmit: triggerInfra?.emit,
-        sentinelOvertures: triggerInfra?.sentinelOvertures,
-        sentinelPrOutcomes: triggerInfra?.sentinelPrOutcomes,
         mcpOauthManager: mcpOauthInfra?.manager,
         resolveAiServiceForProvider,
         cronEmit: cronInfra?.emit,

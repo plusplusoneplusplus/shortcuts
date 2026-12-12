@@ -117,7 +117,7 @@ no execution authority. Click handling is covered in [chat-composer.md](spa/chat
 ### react
 
 `{ emoji }` only; the handler rejects empty values, letters, digits or whitespace. Offered
-wherever ask_user is wired (interactive chats, not unattended scripts or PR outcome reviews),
+wherever ask_user is wired (interactive chats, not unattended scripts or read-only review turns),
 on by default, never scriptable or approval-gated. Nothing is stored: the dashboard's
 `conversation/reactions.ts` reads completed `react` calls (bare or MCP-prefixed names) from the
 assistant turns after a user turn, last one wins, renders a pill under that user bubble, and
@@ -220,13 +220,8 @@ Started work exposes durable review warnings without changing fulfillment.
 Operational receipts and transport recovery are described in
 [process-store.md](process-store.md#sentinel-dependency-operations).
 
-The tool exposes `list_triggers`, `create_trigger`, `edit_trigger`, `pause_trigger`,
-`resume_trigger`, `remove_trigger` and confirmed `run_trigger_now`, bound to the
-invoking Sentinel through `getTriggerInfra().sentinelOvertures`. Creation uses
-`idempotencyKey`; mutations use the overture's `expectedRevision`. These actions manage
-overtures (one-shot wake-ups); PR URLs arm PR-merged overtures. A live-gated event schema accepts
-date/time overtures, and shared service admission rechecks the date flag. Overtures never launch
-jobs or change item status; manual items and native verdict-only tools cannot author them.
+Overtures (Sentinel wake rules) were removed; the tool's former `*_trigger`
+actions are gone and stored rules stay inert.
 
 Sentinel prompt rules have one home per delivery context. Every Sentinel turn's system
 message carries `SENTINEL_JOB_REVIEW_INSTRUCTIONS`, the single home of the shared To-do
@@ -297,13 +292,6 @@ The shared `triggers/create-trigger-service.ts` validates ownership and reuses
 active/paused monitors without resetting repair history. Arming happens only for
 explicit `autoFix: true`; failures preserve PR success with a warning. Results include
 `autoFix: { requested, enabled, scope?, triggerId?, warning? }`.
-
-With default-on `features.sentinelPrOutcomeWake`, the exact successful submission
-also registers a native outcome watch for its tracked Sentinel-delegated item.
-Registration resolves the original owner across local workspaces and is independent
-of `autoFix`; failures preserve PR creation and surface a warning. Outcomes request
-review only, never repairs, retries, deployment or new jobs. Untracked/history prose
-does not establish ownership. See [server architecture](server-architecture.md#delegated-pr-outcome-reviews).
 
 The same `ci-failure` monitor polls authoritative merge previews and current-head
 checks. ADO head-pinned checks require successful iteration, PR-status and
@@ -798,7 +786,7 @@ bridge ids) it maps to the newest running `run_tool_script` row, once per script
 card shows `code` as a Script block and pretty-prints the JSON result. Gated live by
 `features.toolScripting` (default on; explicit `false` turns it off), enabled by default per repo, and left out for
 Codex chats (`includeToolScripting: false`; Codex code mode already has `functions.exec`),
-browser-only bundles and PR-outcome-review turns.
+browser-only bundles and read-only review turns.
 
 **MCP access (`mcp-script-tools.ts`).** `McpScriptScope` owns CoC's own MCP clients for one
 turn or one non-chat run: built from resolved `mcpServers` (disabled entries dropped),
