@@ -55,6 +55,9 @@ describe('buildProjectSections', () => {
         expect(group).toMatchObject({ kind: 'group', workspaceId: 'group-g', baseUrl: 'http://devbox', serverLabel: 'devbox' });
         expect(repo.selectionId).toBe('remote:devbox-id:ws-x');
         expect(repo.offline).toBe(true);
+        expect(repo).toMatchObject({ serverId: 'devbox-id', connection: 'offline' });
+        // The section carries its server for the connection dot (from its first project).
+        expect(sections[1]).toMatchObject({ serverId: 'devbox-id', baseUrl: 'http://devbox' });
         expect(findProject(sections, 'remote:devbox-id:ws-x')).toBe(repo);
         expect(findProject(sections, 'missing')).toBeNull();
     });

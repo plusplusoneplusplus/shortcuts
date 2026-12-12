@@ -16,6 +16,7 @@ import { useResizablePanel } from '../../hooks/ui/useResizablePanel';
 import { ThreadStateDot } from './ThreadStateDot';
 import { ProjectIcon } from './projectAppearance';
 import { ProjectMenuButton, ProjectRenameInput, type ProjectMenuAction } from './ProjectMenu';
+import { RemoteStatusDot } from '../remote-shell/RemoteStatusDot';
 import {
     GLOBAL_WORKSPACE_ID,
     ARTIFACTS_HASH,
@@ -261,8 +262,10 @@ export function ProjectSidebar({
                     section.projects.length === 0 ? null : (
                         <div key={section.label} data-testid="projects-section" data-remote={section.remote ? 'true' : undefined}>
                             {showServerLabels && (
-                                <div className="px-2 pb-0.5 pt-1.5 text-[11px] text-[#8a8a8a]">
-                                    {section.remote ? `${section.label} (remote)` : section.label}
+                                <div className="flex items-center gap-1.5 px-2 pb-0.5 pt-1.5 text-[11px] text-[#8a8a8a]">
+                                    {section.remote && <RemoteStatusDot serverId={section.serverId} label={section.label}
+                                        fallbackStatus={section.connection} fallbackBaseUrl={section.baseUrl} />}
+                                    <span className="min-w-0 truncate">{section.remote ? `${section.label} (remote)` : section.label}</span>
                                 </div>
                             )}
                             {section.projects.map(project => (

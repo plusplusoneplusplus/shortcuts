@@ -3,7 +3,7 @@ import { CocClient, NotesClient } from '../../src';
 import { createMockAdapter } from './helpers';
 
 describe('NotesClient', () => {
-  it('calls notes CRUD, search, image, preview, comments, and batch resolve endpoints', async () => {
+  it('calls notes CRUD, search, image and preview endpoints', async () => {
     const adapter = createMockAdapter({
       tree: [],
       notesRoot: 'notes',
@@ -14,19 +14,11 @@ describe('NotesClient', () => {
       results: [],
       truncated: false,
       version: 1,
-      threads: {},
       taskId: 'task-1',
       exists: true,
       type: 'note',
     });
     const client = new NotesClient(adapter);
-    const thread = {
-      id: 'thread/1',
-      anchor: { quotedText: 'x', prefix: '', suffix: '' },
-      status: 'open' as const,
-      comments: [],
-      createdAt: '2026-01-01T00:00:00Z',
-    };
 
     await client.getTree('repo/a');
     await client.getContent('repo/a', 'Notebook/Page.md');
@@ -38,15 +30,6 @@ describe('NotesClient', () => {
     await client.search('repo/a', 'hello world');
     await client.uploadImage('repo/a', 'space image.png', 'data:image/png;base64,AAA=');
     await client.previewFile('repo/a', 'Notebook/Page.md');
-    await client.getComments('repo/a', 'Notebook/Page.md');
-    await client.saveComments('repo/a', 'Notebook/Page.md', { [thread.id]: thread });
-    await client.createThread('repo/a', 'Notebook/Page.md', thread);
-    await client.updateThread('repo/a', 'Notebook/Page.md', 'thread/1', 'resolved');
-    await client.deleteThread('repo/a', 'Notebook/Page.md', 'thread/1');
-    await client.addComment('repo/a', 'Notebook/Page.md', 'thread/1', 'hello');
-    await client.editComment('repo/a', 'Notebook/Page.md', 'thread/1', 'comment/2', 'updated');
-    await client.deleteComment('repo/a', 'Notebook/Page.md', 'thread/1', 'comment/2');
-    await client.batchResolve('repo/a', 'Notebook/Page.md', '# Doc', 'please resolve');
 
     expect(adapter.calls).toMatchObject([
       { path: '/workspaces/repo%2Fa/notes/tree' },
@@ -68,18 +51,6 @@ describe('NotesClient', () => {
         options: { method: 'POST', body: { fileName: 'space image.png', data: 'data:image/png;base64,AAA=' } },
       },
       { path: '/workspaces/repo%2Fa/notes/file-preview', options: { query: { path: 'Notebook/Page.md' } } },
-      { path: '/workspaces/repo%2Fa/notes/comments', options: { query: { path: 'Notebook/Page.md' } } },
-      { path: '/workspaces/repo%2Fa/notes/comments', options: { method: 'PUT' } },
-      { path: '/workspaces/repo%2Fa/notes/comments/thread', options: { method: 'POST' } },
-      { path: '/workspaces/repo%2Fa/notes/comments/thread/thread%2F1', options: { method: 'PATCH', body: { path: 'Notebook/Page.md', status: 'resolved' } } },
-      { path: '/workspaces/repo%2Fa/notes/comments/thread/thread%2F1', options: { method: 'DELETE', query: { path: 'Notebook/Page.md' } } },
-      { path: '/workspaces/repo%2Fa/notes/comments/thread/thread%2F1/comment', options: { method: 'POST' } },
-      { path: '/workspaces/repo%2Fa/notes/comments/thread/thread%2F1/comment/comment%2F2', options: { method: 'PATCH' } },
-      { path: '/workspaces/repo%2Fa/notes/comments/thread/thread%2F1/comment/comment%2F2', options: { method: 'DELETE' } },
-      {
-        path: '/workspaces/repo%2Fa/notes/batch-resolve',
-        options: { method: 'POST', query: { path: 'Notebook/Page.md' }, body: { documentContent: '# Doc', userContext: 'please resolve' } },
-      },
     ]);
   });
 
@@ -404,20 +375,12 @@ describe('NotesClient', () => {
       results: [],
       truncated: false,
       version: 1,
-      threads: {},
       taskId: 'task-1',
       exists: true,
       type: 'note',
     });
     const client = new NotesClient(adapter);
     const root = 'docs/notes';
-    const thread = {
-      id: 'thread/1',
-      anchor: { quotedText: 'x', prefix: '', suffix: '' },
-      status: 'open' as const,
-      comments: [],
-      createdAt: '2026-01-01T00:00:00Z',
-    };
 
     await client.getContent('repo/a', 'Page.md', root);
     await client.saveContent('repo/a', 'Page.md', '# Updated', 42, root);
@@ -427,14 +390,6 @@ describe('NotesClient', () => {
     await client.reorder('repo/a', 'Notebook', ['A.md', 'B.md'], root);
     await client.search('repo/a', 'hello', root);
     await client.uploadImage('repo/a', 'img.png', 'data:image/png;base64,AA==', root);
-    await client.getComments('repo/a', 'Page.md', root);
-    await client.createThread('repo/a', 'Page.md', thread, root);
-    await client.updateThread('repo/a', 'Page.md', 'thread/1', 'resolved', root);
-    await client.deleteThread('repo/a', 'Page.md', 'thread/1', root);
-    await client.addComment('repo/a', 'Page.md', 'thread/1', 'hi', root);
-    await client.editComment('repo/a', 'Page.md', 'thread/1', 'c/2', 'edited', root);
-    await client.deleteComment('repo/a', 'Page.md', 'thread/1', 'c/2', root);
-    await client.batchResolve('repo/a', 'Page.md', '# Doc', 'ctx', root);
 
     expect(adapter.calls).toMatchObject([
       { path: '/workspaces/repo%2Fa/notes/content', options: { query: { path: 'Page.md', root } } },
@@ -445,14 +400,6 @@ describe('NotesClient', () => {
       { path: '/workspaces/repo%2Fa/notes/order', options: { method: 'PUT', body: { parentPath: 'Notebook', order: ['A.md', 'B.md'], root } } },
       { path: '/workspaces/repo%2Fa/notes/search', options: { query: { q: 'hello', root } } },
       { path: '/workspaces/repo%2Fa/notes/image', options: { method: 'POST', body: { fileName: 'img.png', data: 'data:image/png;base64,AA==', root } } },
-      { path: '/workspaces/repo%2Fa/notes/comments', options: { query: { path: 'Page.md', root } } },
-      { path: '/workspaces/repo%2Fa/notes/comments/thread', options: { method: 'POST', body: { path: 'Page.md', thread, root } } },
-      { path: '/workspaces/repo%2Fa/notes/comments/thread/thread%2F1', options: { method: 'PATCH', body: { path: 'Page.md', status: 'resolved', root } } },
-      { path: '/workspaces/repo%2Fa/notes/comments/thread/thread%2F1', options: { method: 'DELETE', query: { path: 'Page.md', root } } },
-      { path: '/workspaces/repo%2Fa/notes/comments/thread/thread%2F1/comment', options: { method: 'POST', body: { path: 'Page.md', content: 'hi', root } } },
-      { path: '/workspaces/repo%2Fa/notes/comments/thread/thread%2F1/comment/c%2F2', options: { method: 'PATCH', body: { path: 'Page.md', content: 'edited', root } } },
-      { path: '/workspaces/repo%2Fa/notes/comments/thread/thread%2F1/comment/c%2F2', options: { method: 'DELETE', query: { path: 'Page.md', root } } },
-      { path: '/workspaces/repo%2Fa/notes/batch-resolve', options: { method: 'POST', query: { path: 'Page.md', root } } },
     ]);
   });
 });

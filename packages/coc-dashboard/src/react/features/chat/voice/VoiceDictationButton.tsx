@@ -1,6 +1,7 @@
 /**
  * VoiceDictationButton — composer mic button. Click to start recording, click
- * again to stop; the transcript is handed to `onTranscript`. Hidden unless the
+ * again to stop. Text arrives while you speak: a live preview of the phrase
+ * (`onPartial`) and each finished phrase (`onTranscript`). Hidden unless the
  * `voice.enabled` admin setting is on.
  */
 
@@ -11,15 +12,18 @@ import { cn } from '../../../ui';
 import { useVoiceDictation } from './useVoiceDictation';
 
 export interface VoiceDictationButtonProps {
+    /** A finished phrase; replaces the live preview. */
     onTranscript: (text: string) => void;
+    /** The phrase being spoken so far (live preview); the next call replaces it. */
+    onPartial?: (text: string) => void;
     disabled?: boolean;
     testIdPrefix: string;
     className?: string;
 }
 
-export function VoiceDictationButton({ onTranscript, disabled, testIdPrefix, className }: VoiceDictationButtonProps) {
+export function VoiceDictationButton({ onTranscript, onPartial, disabled, testIdPrefix, className }: VoiceDictationButtonProps) {
     const enabled = useVoiceDictationEnabled();
-    const { state, error, downloadPercent, toggle } = useVoiceDictation(onTranscript);
+    const { state, error, downloadPercent, toggle } = useVoiceDictation({ onTranscript, onPartial });
     const toastCtx = useContext(ToastContext);
     // The toast context value changes whenever the toast list does, so it must
     // not be an effect dependency: that re-fired this effect after every toast

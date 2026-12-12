@@ -5,9 +5,6 @@
 import {
     CocApiError,
     type CocClient,
-    type Comment,
-    type CommentThread,
-    type CommentThreadStatus,
     type CreateNoteNodeResponse,
     type CreateNoteWithAIResponse,
     type NoteContentResponse,
@@ -16,7 +13,6 @@ import {
     type NoteFilePreviewResponse,
     type NoteNodeType,
     type NoteSearchResponse,
-    type NoteSidecar,
     type NoteTreeNode,
     type NoteTreeResponse,
     type NotesGitAutoCommitStatus,
@@ -45,14 +41,11 @@ const INHERITED_LENS_CHAT_MODE = {
 } as const;
 
 export type {
-    Comment,
-    CommentThread,
     CreateNoteNodeResponse,
     RenameNoteNodeResponse,
     NoteSearchMatch,
     NoteSearchResponse,
     NoteSearchResult,
-    NoteSidecar,
     NotesRootEntry,
     NotesRootsResponse,
     NoteTreeNode,
@@ -137,42 +130,6 @@ export const createNotesApi = (notesClient: (wsId: string) => CocClient['notes']
 
     getFilePreview(wsId: string, filePath: string): Promise<NoteFilePreviewResponse> {
         return withSpaErrors(notesClient(wsId).previewFile(wsId, filePath));
-    },
-
-    getComments(wsId: string, notePath: string, root?: string): Promise<NoteSidecar> {
-        return withSpaErrors(notesClient(wsId).getComments(wsId, notePath, root));
-    },
-
-    saveComments(wsId: string, notePath: string, threads: Record<string, CommentThread>, root?: string): Promise<void> {
-        return withSpaErrors(notesClient(wsId).saveComments(wsId, notePath, threads, root));
-    },
-
-    createThread(wsId: string, notePath: string, thread: CommentThread, root?: string): Promise<{ thread: CommentThread }> {
-        return withSpaErrors(notesClient(wsId).createThread(wsId, notePath, thread, root));
-    },
-
-    updateThread(wsId: string, notePath: string, threadId: string, status: CommentThreadStatus, root?: string): Promise<{ thread: CommentThread }> {
-        return withSpaErrors(notesClient(wsId).updateThread(wsId, notePath, threadId, status, root));
-    },
-
-    deleteThread(wsId: string, notePath: string, threadId: string, root?: string): Promise<void> {
-        return withSpaErrors(notesClient(wsId).deleteThread(wsId, notePath, threadId, root));
-    },
-
-    addComment(wsId: string, notePath: string, threadId: string, content: string, root?: string): Promise<{ comment: Comment }> {
-        return withSpaErrors(notesClient(wsId).addComment(wsId, notePath, threadId, content, root));
-    },
-
-    editComment(wsId: string, notePath: string, threadId: string, commentId: string, content: string, root?: string): Promise<{ comment: Comment }> {
-        return withSpaErrors(notesClient(wsId).editComment(wsId, notePath, threadId, commentId, content, root));
-    },
-
-    deleteComment(wsId: string, notePath: string, threadId: string, commentId: string, root?: string): Promise<void> {
-        return withSpaErrors(notesClient(wsId).deleteComment(wsId, notePath, threadId, commentId, root));
-    },
-
-    batchResolve(wsId: string, notePath: string, documentContent: string, userContext?: string, root?: string): Promise<{ taskId: string }> {
-        return withSpaErrors(notesClient(wsId).batchResolve(wsId, notePath, documentContent, userContext, root));
     },
 
     createWithAI(wsId: string, prompt: string, chatTaskId?: string): Promise<CreateNoteWithAIResponse> {

@@ -12,7 +12,6 @@ const mocks = vi.hoisted(() => ({
     listRoots: vi.fn(),
     getTree: vi.fn(),
     getGitStatus: vi.fn(),
-    getComments: vi.fn(),
     addToast: vi.fn(),
     noteEditorProps: [] as Array<{
         notePath: string | null;
@@ -43,7 +42,13 @@ vi.mock('../../../../src/react/features/notes/notesApi', () => ({
         listRoots: (...args: any[]) => mocks.listRoots(...args),
         getTree: (...args: any[]) => mocks.getTree(...args),
         getGitStatus: (...args: any[]) => mocks.getGitStatus(...args),
-        getComments: (...args: any[]) => mocks.getComments(...args),
+    },
+}));
+
+vi.mock('../../../../src/react/features/notes/noteCommentsApi', () => ({
+    noteCommentsApi: {
+        list: vi.fn(async () => []),
+        updateAnchor: vi.fn(async () => undefined),
     },
 }));
 
@@ -138,7 +143,6 @@ describe('NotesView root selection preservation', () => {
 
         mocks.listRoots.mockResolvedValue({ roots: ROOTS });
         mocks.getGitStatus.mockResolvedValue({ initialized: false });
-        mocks.getComments.mockResolvedValue({ threads: {} });
         mocks.getTree.mockImplementation(async (_workspaceId: string, root?: string) => ({
             tree: root === 'docs' ? DOCS_TREE : root === 'task:primary' ? TASK_TREE : DEFAULT_TREE,
             notesRoot: root === 'docs' ? '/workspace/docs' : root === 'task:primary' ? '/repo-data/tasks' : '/managed/notes',

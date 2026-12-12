@@ -85,7 +85,7 @@ import type { AgentSelectorProvider } from '../../utils/providerSelection';
 import { ProviderSwitchConfirmDialog } from './conversation/ProviderSwitchConfirmDialog';
 import { recordProviderSwitchUiTelemetry } from './providerSwitchTelemetry';
 import { VoiceDictationButton } from './voice/VoiceDictationButton';
-import { appendDictation } from './voice/wav-encoder';
+import { useDictationDraft } from './voice/useDictationDraft';
 
 export interface FollowUpInputAreaProps {
     browserOwner?: { workspaceId: string; routingRef: string };
@@ -353,6 +353,7 @@ export function FollowUpInputArea({
     /** Latest draft, so a transcript that lands after more typing appends to it. */
     const followUpInputRef = useRef(followUpInput);
     followUpInputRef.current = followUpInput;
+    const dictation = useDictationDraft(() => followUpInputRef.current, setFollowUpInput);
     const [pendingContextReads, setPendingContextReads] = useState(0);
     const contextOwnerKey = sentinelTodoOwner ? sentinelTodoOwnerKey(sentinelTodoOwner) : '';
     const contextOwnerRef = useRef(contextOwnerKey);
@@ -1650,7 +1651,8 @@ export function FollowUpInputArea({
                             <VoiceDictationButton
                                 disabled={inputDisabled}
                                 testIdPrefix="follow-up"
-                                onTranscript={(text) => setFollowUpInput(appendDictation(followUpInputRef.current, text))}
+                                onTranscript={dictation.onTranscript}
+                                onPartial={dictation.onPartial}
                             />
                             </>}
                             <span aria-hidden="true" data-testid="chat-toolbar-divider-send" className="inline-block w-px h-[14px] bg-[#e0e0e0] dark:bg-[#3c3c3c] mx-1 self-center shrink-0" />

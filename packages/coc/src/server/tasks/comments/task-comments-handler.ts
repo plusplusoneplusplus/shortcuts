@@ -58,17 +58,18 @@ export function createTaskCommentKind(dataDir: string, bridge: MultiRepoQueueRou
 
     return {
         kind: 'file',
-        manager,
         isValidKey: key => key.length > 0,
+        read: t => manager.getComments(t.wsId, t.key),
+        write: (t, comments) => manager.writeComments(t.wsId, t.key, comments),
 
-        async list(wsId, taskPath) {
+        async list({ wsId, key: taskPath }) {
             const comments = await manager.getComments(wsId, taskPath);
             if (comments.length === 0) return comments;
             const taskRoot = await resolveTaskRootPath(wsId);
             return taskRoot ? relocateCommentsIfNeeded(manager, wsId, taskPath, comments, taskRoot) : comments;
         },
 
-        async create(wsId, taskPath, body) {
+        async create(wsId, taskPath, _query, body) {
             if (!taskPath) return { error: 'Missing required query parameter: key' };
             const missing = findMissingField(body);
             if (missing) return { error: `Missing required field: ${missing}` };
@@ -82,7 +83,7 @@ export function createTaskCommentKind(dataDir: string, bridge: MultiRepoQueueRou
             return buildAIPrompt(comment, body.customQuestion || body.question);
         },
 
-        async resolve(wsId, taskPath, body) {
+        async resolve(wsId, taskPath, _query, body) {
             if (!taskPath) return { error: 'Missing required query parameter: key' };
             const documentContent: unknown = body.documentContent;
             if (!documentContent || typeof documentContent !== 'string') return { error: 'Missing required field: documentContent' };

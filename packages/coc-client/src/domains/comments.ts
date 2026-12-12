@@ -1,11 +1,15 @@
 import type {
   AddTaskCommentReplyRequest,
   AskTaskCommentAIRequest,
+  CreateNoteCommentRequest,
   CreateTaskCommentRequest,
   GitDiffComment,
+  NoteComment,
+  ResolveNoteCommentsRequest,
   ResolveTaskCommentsRequest,
   TaskComment,
   TaskCommentReply,
+  UpdateNoteCommentRequest,
   UpdateTaskCommentRequest,
 } from '../contracts';
 import type { CocRequestOptions, RequestAdapter } from '../types';
@@ -22,7 +26,8 @@ import type {
 /**
  * Per-kind shapes for the shared comment route. A comment target is
  * `(kind, key)`: `file` comments are keyed by task file path, `diff` comments
- * by their diff storage key.
+ * by their diff storage key, `note` comments by note path (plus an optional
+ * notes `root`, see {@link CommentKey}).
  */
 export interface CommentKinds {
   file: {
@@ -39,6 +44,20 @@ export interface CommentKinds {
     resolve: GitResolveDiffCommentsRequest;
     counts: GitDiffCommentCountsQuery | undefined;
   };
+  note: {
+    comment: NoteComment;
+    create: CreateNoteCommentRequest;
+    update: UpdateNoteCommentRequest;
+    resolve: ResolveNoteCommentsRequest;
+    counts: never;
+  };
+}
+
+/** A target key, or a note path with the notes root it lives in. */
+export type CommentKey = string | { key: string; root?: string };
+
+function keyQuery(key: CommentKey | undefined): { key?: string; root?: string } {
+  return typeof key === 'object' ? { key: key.key, root: key.root } : { key };
 }
 
 export type CommentKind = keyof CommentKinds;
@@ -71,8 +90,8 @@ export class CommentsClient {
   }
 
   /** Comments on one target. */
-  async list<K extends CommentKind>(workspaceId: string, kind: K, key: string): Promise<CommentOf<K>[]> {
-    const response = await this.transport.request<{ comments?: CommentOf<K>[] }>(commentsPath(workspaceId), { query: { kind, key } });
+  async list<K extends CommentKind>(workspaceId: string, kind: K, key: CommentKey): Promise<CommentOf<K>[]> {
+    const response = await this.transport.request<{ comments?: CommentOf<K>[] }>(commentsPath(workspaceId), { query: { kind, ...keyQuery(key) } });
     return response.comments ?? [];
   }
 
@@ -84,51 +103,65 @@ export class CommentsClient {
     return response.comments ?? [];
   }
 
-  async get<K extends CommentKind>(workspaceId: string, kind: K, key: string, commentId: string): Promise<CommentOf<K>> {
-    const response = await this.transport.request<{ comment: CommentOf<K> }>(this.item(workspaceId, commentId), { query: { kind, key } });
+  async get<K extends CommentKind>(workspaceId: string, kind: K, key: CommentKey, commentId: string): Promise<CommentOf<K>> {
+    const response = await this.transport.request<{ comment: CommentOf<K> }>(this.item(workspaceId, commentId), { query: { kind, ...keyQuery(key) } });
     return response.comment;
   }
 
-  /** Create a comment. File comments need the task `key`; diff comments pass no key (the target is the body's `context`). */
-  async create<K extends CommentKind>(workspaceId: string, kind: K, key: string | undefined, request: CommentKinds[K]['create']): Promise<CommentOf<K>> {
+  /** Create a comment. File and note comments need a `key`; diff comments pass no key (the target is the body's `context`). */
+  async create<K extends CommentKind>(workspaceId: string, kind: K, key: CommentKey | undefined, request: CommentKinds[K]['create']): Promise<CommentOf<K>> {
     const response = await this.transport.request<{ comment: CommentOf<K> }>(commentsPath(workspaceId), {
-      method: 'POST', query: { kind, key }, body: { ...request },
+      method: 'POST', query: { kind, ...keyQuery(key) }, body: { ...request },
     });
     return response.comment;
   }
 
-  async update<K extends CommentKind>(workspaceId: string, kind: K, key: string, commentId: string, request: CommentKinds[K]['update']): Promise<CommentOf<K>> {
+  async update<K extends CommentKind>(workspaceId: string, kind: K, key: CommentKey, commentId: string, request: CommentKinds[K]['update']): Promise<CommentOf<K>> {
     const response = await this.transport.request<{ comment: CommentOf<K> }>(this.item(workspaceId, commentId), {
-      method: 'PATCH', query: { kind, key }, body: { ...request },
+      method: 'PATCH', query: { kind, ...keyQuery(key) }, body: { ...request },
     });
     return response.comment;
   }
 
-  delete(workspaceId: string, kind: CommentKind, key: string, commentId: string): Promise<void> {
-    return this.transport.request<void>(this.item(workspaceId, commentId), { method: 'DELETE', query: { kind, key } });
+  delete(workspaceId: string, kind: CommentKind, key: CommentKey, commentId: string): Promise<void> {
+    return this.transport.request<void>(this.item(workspaceId, commentId), { method: 'DELETE', query: { kind, ...keyQuery(key) } });
   }
 
-  async addReply(workspaceId: string, kind: CommentKind, key: string, commentId: string, request: AddTaskCommentReplyRequest): Promise<TaskCommentReply> {
+  async addReply(workspaceId: string, kind: CommentKind, key: CommentKey, commentId: string, request: AddTaskCommentReplyRequest): Promise<TaskCommentReply> {
     const response = await this.transport.request<{ reply: TaskCommentReply }>(this.item(workspaceId, commentId, '/replies'), {
-      method: 'POST', query: { kind, key }, body: { ...request },
+      method: 'POST', query: { kind, ...keyQuery(key) }, body: { ...request },
     });
     return response.reply;
   }
 
+  /** Edit a reply's text. */
+  async updateReply(workspaceId: string, kind: CommentKind, key: CommentKey, commentId: string, replyId: string, text: string): Promise<TaskCommentReply> {
+    const response = await this.transport.request<{ reply: TaskCommentReply }>(this.item(workspaceId, commentId, `/replies/${encodePathSegment(replyId)}`), {
+      method: 'PATCH', query: { kind, ...keyQuery(key) }, body: { text },
+    });
+    return response.reply;
+  }
+
+  deleteReply(workspaceId: string, kind: CommentKind, key: CommentKey, commentId: string, replyId: string): Promise<void> {
+    return this.transport.request<void>(this.item(workspaceId, commentId, `/replies/${encodePathSegment(replyId)}`), {
+      method: 'DELETE', query: { kind, ...keyQuery(key) },
+    });
+  }
+
   /** Ask AI about one comment (Clarify, Go Deeper, custom question); the answer is added as a reply. */
-  askAI(workspaceId: string, kind: CommentKind, key: string, commentId: string, request: AskTaskCommentAIRequest = {}): Promise<AskCommentAIResponse> {
+  askAI(workspaceId: string, kind: CommentKind, key: CommentKey, commentId: string, request: AskTaskCommentAIRequest = {}): Promise<AskCommentAIResponse> {
     return this.transport.request<AskCommentAIResponse>(this.item(workspaceId, commentId, '/ask-ai'), {
-      method: 'POST', query: { kind, key }, body: { ...request },
+      method: 'POST', query: { kind, ...keyQuery(key) }, body: { ...request },
     });
   }
 
   /**
-   * Start a Resolve with AI chat. File comments need the task `key`; diff
+   * Start a Resolve with AI chat. File and note comments need a `key`; diff
    * comments name their range in the request body and pass no key.
    */
-  resolve<K extends CommentKind>(workspaceId: string, kind: K, key: string | undefined, request: CommentKinds[K]['resolve']): Promise<ResolveCommentsResponse> {
+  resolve<K extends CommentKind>(workspaceId: string, kind: K, key: CommentKey | undefined, request: CommentKinds[K]['resolve']): Promise<ResolveCommentsResponse> {
     return this.transport.request<ResolveCommentsResponse>(commentsPath(workspaceId, '/resolve'), {
-      method: 'POST', query: { kind, key }, body: { ...request },
+      method: 'POST', query: { kind, ...keyQuery(key) }, body: { ...request },
     });
   }
 

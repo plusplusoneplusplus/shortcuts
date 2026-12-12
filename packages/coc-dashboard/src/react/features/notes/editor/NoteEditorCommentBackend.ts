@@ -6,20 +6,20 @@
  * backend (e.g. MarkdownReviewEditor).
  */
 
-import { notesApi } from '../notesApi';
-import type { CommentThread } from '../notesApi';
+import { noteCommentsApi, type CommentThread } from '../noteCommentsApi';
+import type { TextAnchor } from '@plusplusoneplusplus/tiptap-kit/text-anchor';
 
 // ── Contract ────────────────────────────────────────────────────────────────
 
 export interface NoteEditorCommentBackend {
     /** Load all comment threads for a given note. */
     loadThreads(workspaceId: string, notePath: string, root?: string): Promise<CommentThread[]>;
-    /** Persist updated anchor/status for a single thread after a save. */
+    /** Persist a thread's anchor after a save moved its text. */
     updateThreadAnchor(
         workspaceId: string,
         notePath: string,
         threadId: string,
-        status: 'open' | 'resolved',
+        anchor: TextAnchor,
         root?: string,
     ): Promise<void>;
 }
@@ -27,12 +27,11 @@ export interface NoteEditorCommentBackend {
 // ── Default (notes-backed) implementation ───────────────────────────────────
 
 export const defaultCommentBackend: NoteEditorCommentBackend = {
-    async loadThreads(workspaceId, notePath, root) {
-        const sidecar = await notesApi.getComments(workspaceId, notePath, root);
-        return Object.values(sidecar.threads);
+    loadThreads(workspaceId, notePath, root) {
+        return noteCommentsApi.list(workspaceId, notePath, root);
     },
-    async updateThreadAnchor(workspaceId, notePath, threadId, status, root) {
-        await notesApi.updateThread(workspaceId, notePath, threadId, status, root);
+    updateThreadAnchor(workspaceId, notePath, threadId, anchor, root) {
+        return noteCommentsApi.updateAnchor(workspaceId, notePath, threadId, anchor, root);
     },
 };
 

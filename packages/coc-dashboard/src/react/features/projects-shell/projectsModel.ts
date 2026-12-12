@@ -10,6 +10,7 @@
  * processes it spawned (`parentProcessId`), at any depth.
  */
 
+import type { RemoteServerRuntimeStatus } from '@plusplusoneplusplus/coc-client';
 import { getRemoteCloneKey, getWorkspaceSelectionId } from '../../repos/cloneIdentity';
 import { isRepoGroupWorkspaceId, isVirtualWorkspaceId } from '../../repos/virtualWorkspaceIds';
 import { decodeSegment, encodeSegment, hashSegments } from '../../layout/routePath';
@@ -28,6 +29,10 @@ export interface ShellProject {
     baseUrl?: string;
     /** Owning server's display label; absent for local projects. */
     serverLabel?: string;
+    /** Owning server's registry id; absent for local projects. */
+    serverId?: string;
+    /** Owning server's connection state when the list was built; absent for local projects. */
+    connection?: RemoteServerRuntimeStatus;
     offline?: boolean;
     /** Picked icon and color keys (see projectAppearance); projects only. */
     icon?: string;
@@ -40,6 +45,10 @@ export interface ProjectSection {
     /** Section heading: `Local` or the remote server's label. */
     label: string;
     remote: boolean;
+    /** Remote server's registry id, base URL and last-known connection (remote sections only). */
+    serverId?: string;
+    baseUrl?: string;
+    connection?: RemoteServerRuntimeStatus;
     projects: ShellProject[];
 }
 
@@ -66,6 +75,8 @@ function toProject(ws: any): ShellProject | null {
         ...(remote ? {
             baseUrl: typeof ws.baseUrl === 'string' ? ws.baseUrl : undefined,
             serverLabel: String(remoteInfo?.serverLabel ?? remoteInfo?.serverId ?? 'Remote'),
+            ...(remoteInfo?.serverId ? { serverId: remoteInfo.serverId } : {}),
+            ...(remoteInfo?.connection ? { connection: remoteInfo.connection as RemoteServerRuntimeStatus } : {}),
             offline: remoteInfo?.connection === 'offline' || remoteInfo?.connection === 'failed',
         } : {}),
     };
@@ -97,7 +108,16 @@ export function buildProjectSections(
     }
     const sections: ProjectSection[] = [{ label: 'Local', remote: false, projects: local.sort(compareProjects) }];
     for (const label of [...remote.keys()].sort((a, b) => a.localeCompare(b))) {
-        sections.push({ label, remote: true, projects: remote.get(label)!.sort(compareProjects) });
+        const projects = remote.get(label)!.sort(compareProjects);
+        const first = projects[0];
+        sections.push({
+            label,
+            remote: true,
+            ...(first?.serverId ? { serverId: first.serverId } : {}),
+            ...(first?.baseUrl ? { baseUrl: first.baseUrl } : {}),
+            ...(first?.connection ? { connection: first.connection } : {}),
+            projects,
+        });
     }
     return sections;
 }
