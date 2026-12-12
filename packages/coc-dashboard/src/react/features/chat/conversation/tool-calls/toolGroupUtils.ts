@@ -9,6 +9,7 @@ import { detectPushesInToolGroup, type DetectedPush } from '../pushDetection';
 import { getApplyPatchText, parseApplyPatchFileChanges } from '../../../../utils/applyPatchParser';
 import { isRecord } from '../../../../utils/typeGuards';
 import { getCodexFileChanges, normalizeToolName } from './toolNormalization';
+import { isReactToolName } from '../reactions';
 import { classifyShellCommand, type ShellSemanticFamily } from './shellCommandClassifier';
 
 export type ToolGroupCategory = 'read' | 'write' | 'shell' | 'agent';
@@ -243,7 +244,8 @@ function isNonBreakingTrailingTool(tool: ToolLike | undefined): boolean {
     return name === 'suggest_follow_ups'
         || name === 'report_intent'
         || name === 'task_complete'
-        || name === 'ask_user';
+        || name === 'ask_user'
+        || isReactToolName(tool.toolName);
 }
 
 /**
