@@ -324,30 +324,15 @@ describe('FollowUpInputArea — stacked input card layout', () => {
         expect(btn.className).not.toContain('w-full');
     });
 
-    it('Send button uses ultra-compact 24px height + 11px label', () => {
+    it('Send button is a compact 24px icon-only button', () => {
         render(<FollowUpInputArea {...makeFollowUpProps()} />);
         const btn = screen.getByTestId('activity-chat-send-btn');
         expect(btn.className).toContain('h-[24px]');
-        expect(btn.className).toContain('pl-2');
-        expect(btn.className).toContain('pr-1.5');
-        expect(btn.className).toContain('text-[11px]');
-        // Guard against the previous (taller) sizing tokens.
-        expect(btn.className).not.toContain('h-[28px]');
-        expect(btn.className).not.toContain('text-[12px]');
-        expect(btn.className).not.toContain('text-xs');
+        expect(btn.className).toContain('w-[26px]');
+        expect(btn.textContent).toBe('');
+        expect(btn.getAttribute('aria-label')).toBe('Send');
     });
 
-    it('Send button shortcut hint uses a vertical separator (border-l), not a boxed kbd', () => {
-        render(<FollowUpInputArea {...makeFollowUpProps()} />);
-        const hint = screen.getByTestId('queue-follow-up-shortcut-hint');
-        expect(hint.className).toContain('border-l');
-        expect(hint.className).toContain('pl-1.5');
-        expect(hint.className).toContain('text-[9px]');
-        // Old boxed-kbd style had a full border + rounded corners — guard
-        // against accidentally re-introducing them.
-        expect(hint.className).not.toContain('border border-');
-        expect(hint.className).not.toContain('rounded');
-    });
 
     it('hides the mode selector when hideModeSelector is true', () => {
         render(<FollowUpInputArea {...makeFollowUpProps({ hideModeSelector: true })} />);
@@ -496,12 +481,6 @@ describe('FollowUpInputArea — stacked input card layout', () => {
     // to keep the chip-layout tests focused, so we don't re-test the
     // menu contents here.
 
-    it('Send button keyboard shortcut hint is hidden on small screens (sm:inline-flex)', () => {
-        render(<FollowUpInputArea {...makeFollowUpProps()} />);
-        const hint = screen.getByTestId('queue-follow-up-shortcut-hint');
-        expect(hint.className).toContain('hidden');
-        expect(hint.className).toContain('sm:inline-flex');
-    });
 });
 
 // ── Regression: the legacy compact single-row layout (compactModeSelector)
@@ -544,20 +523,15 @@ describe('NewChatArea — stacked input card layout', () => {
         expect(screen.queryByTestId('chat-toolbar-mention-btn')).toBeNull();
     });
 
-    it('Send button has shrink-0 + ultra-compact 24px height + vertical-separator hint', () => {
+    it('Send button is a shrink-0 24px icon-only button with no shortcut hint', () => {
         render(<NewChatArea workspaceId="ws-1" />);
         const btn = screen.getByTestId('new-chat-send-btn');
         expect(btn.className).toContain('shrink-0');
         expect(btn.className).not.toContain('w-full');
         expect(btn.className).toContain('h-[24px]');
-        expect(btn.className).toContain('text-[11px]');
-        expect(btn.className).not.toContain('h-[28px]');
-        // The shortcut hint nested inside should use a vertical separator
-        // rather than a boxed kbd (matches the OpenDesign reference).
-        const hint = btn.querySelector('span.border-l') as HTMLElement | null;
-        expect(hint).not.toBeNull();
-        expect(hint?.textContent).toMatch(/⌘/);
-        expect(hint?.className).toContain('text-[9px]');
+        expect(btn.textContent).toBe('');
+        expect(btn.getAttribute('aria-label')).toBe('Send');
+        expect(btn.querySelector('span.border-l')).toBeNull();
     });
 
     it('NewChatArea toolbar buttons use the uniform ctool class (h-[22px])', () => {

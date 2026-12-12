@@ -184,4 +184,36 @@ describe('VoiceDictationButton live preview', () => {
             vi.useRealTimers();
         }
     });
+
+    it('cancel via controlRef ends the recording and drops phrases still transcribing', async () => {
+        applyRuntimeConfigPatch({ voiceDictationEnabled: true });
+        let resolveTranscribe!: (r: Response) => void;
+        vi.stubGlobal('fetch', vi.fn((url: string) => url.endsWith('/status')
+            ? Promise.resolve(new Response('{}', { status: 200 }))
+            : new Promise<Response>(r => { resolveTranscribe = r; })));
+        const onTranscript = vi.fn();
+        const onActiveChange = vi.fn();
+        const controlRef: { current: { cancel: () => void } | null } = { current: null };
+        render(<VoiceDictationButton testIdPrefix="t" onTranscript={onTranscript} onActiveChange={onActiveChange} controlRef={controlRef} />);
+        const btn = screen.getByTestId('t-voice-btn');
+        expect(controlRef.current).not.toBeNull();
+
+        await act(async () => { fireEvent.click(btn); });
+        await waitFor(() => expect(btn.getAttribute('data-state')).toBe('recording'));
+        expect(onActiveChange).toHaveBeenLastCalledWith(true);
+        act(() => {
+            processor.onaudioprocess!({ inputBuffer: { getChannelData: () => new Float32Array(4000).fill(0.1) } });
+        });
+        // Stop: the clip goes to the server and the button waits on it.
+        await act(async () => { fireEvent.click(btn); });
+        await waitFor(() => expect(btn.getAttribute('data-state')).toBe('transcribing'));
+
+        // The message is sent: dictation ends now and the late text is dropped.
+        act(() => controlRef.current!.cancel());
+        expect(btn.getAttribute('data-state')).toBe('idle');
+        expect(onActiveChange).toHaveBeenLastCalledWith(false);
+        await act(async () => { resolveTranscribe(new Response(JSON.stringify({ text: 'late' }), { status: 200 })); });
+        await new Promise(r => setTimeout(r, 0));
+        expect(onTranscript).not.toHaveBeenCalled();
+    });
 });

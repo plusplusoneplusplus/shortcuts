@@ -103,6 +103,13 @@ describe('AccountMenuView', () => {
         open();
         expect(screen.queryByTestId('projects-account-providers')).toBeNull();
         expect(screen.getByTestId('projects-account-theme-dark').getAttribute('aria-pressed')).toBe('true');
+        for (const [id, label] of [['light', 'Light'], ['dark', 'Dark'], ['auto', 'System']]) {
+            const btn = screen.getByTestId(`projects-account-theme-${id}`);
+            expect(btn.getAttribute('aria-label')).toBe(label);
+            expect(btn.getAttribute('title')).toBe(label);
+            expect(btn.textContent).toBe('');
+            expect(btn.querySelector('svg')).toBeTruthy();
+        }
         fireEvent.click(screen.getByTestId('projects-account-theme-light'));
         expect(props.onSelectTheme).toHaveBeenCalledWith('light');
         expect(screen.getByTestId('projects-account-menu')).toBeTruthy();

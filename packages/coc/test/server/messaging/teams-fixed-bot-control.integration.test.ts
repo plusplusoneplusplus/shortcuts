@@ -122,7 +122,7 @@ describe('fixed Teams Sentinel bot control', () => {
 
     it('fails closed when the bound Sentinel is removed or changed to another mode', async () => {
         const process = (await store.getProcess('sentinel'))!;
-        await store.updateProcess('sentinel', { metadata: { ...process.metadata, mode: 'ask' } });
+        await store.updateProcess('sentinel', { metadata: { ...process.metadata, mode: 'autopilot' } });
         await handle(message('wrong-mode'));
         expect(queue.createAggregateQueueFacade().getAll()).toHaveLength(0);
         await store.removeProcess('sentinel');

@@ -162,7 +162,7 @@ describe('MultiRepoQueueRouter', () => {
             expect(registry.getAllQueues().size).toBe(0);
             await bridge.recoverPendingMessages('ws-parent', 'parent');
             expect(registry.getQueueForRepo(parentRoot).getTask('receipt')).toMatchObject({ processId: 'parent',
-                payload: { workspaceId: 'ws-parent', prompt: 'Result review', mode: 'sentinel' } });
+                payload: { workspaceId: 'ws-parent', prompt: 'Result review', mode: 'ask' } });
             expect((await store.getProcess('parent'))?.pendingMessages).toEqual([]);
         } finally {
             bridge.dispose();

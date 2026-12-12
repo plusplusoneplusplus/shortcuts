@@ -108,7 +108,7 @@ describe('parseMessagingCommand', () => {
         expect(parseMessagingCommand(input)).toEqual(expected);
     });
 
-    it.each(['ask', 'autopilot', 'ralph', 'sentinel'] as const)('parses the %s prefix without changing its body', mode => {
+    it.each(['ask', 'autopilot', 'ralph'] as const)('parses the %s prefix without changing its body', mode => {
         expect(parseMessagingCommand(` /${mode.toUpperCase()}  first line\nsecond line `)).toEqual({
             type: 'chat', args: 'first line\nsecond line', mode,
         });

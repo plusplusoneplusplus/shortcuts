@@ -37,7 +37,7 @@ function renderWithProviders() {
  * integrations / advanced), so tests interacting with controls outside of
  * the default 'ai' sub-tab must call this first.
  */
-async function gotoSettingsSubTab(sub: 'ai' | 'chat' | 'sentinel' | 'appearance' | 'editors' | 'features' | 'integrations' | 'providers' | 'advanced'): Promise<void> {
+async function gotoSettingsSubTab(sub: 'ai' | 'chat' | 'appearance' | 'editors' | 'features' | 'integrations' | 'providers' | 'advanced'): Promise<void> {
     await waitFor(() => expect(screen.getByTestId(`settings-subtab-${sub}`)).toBeDefined());
     await act(async () => {
         fireEvent.click(screen.getByTestId(`settings-subtab-${sub}`));
@@ -1229,13 +1229,12 @@ describe('AdminPanel', () => {
         const APPEARANCE_ONLY = [
             'toggle-show-report-intent', 'tool-compactness-full', 'pref-theme', 'pref-html-embed-enabled',
             'toggle-explorer-editor-tabs-enabled', 'toggle-diff-file-picker-enabled',
-            'toggle-composer-word-hint-enabled', 'toggle-chat-folders-enabled', 'toggle-sentinel-result-cards-enabled',
+            'toggle-composer-word-hint-enabled', 'toggle-chat-folders-enabled',
             'toggle-commit-chat-lens-enabled', 'toggle-repo-group-aggregated-chats-enabled',
             'toggle-schedules-in-scheduled-slide-enabled', 'toggle-vim-navigation-enabled', 'toggle-explorer-delete-enabled',
         ];
         const FUNCTIONAL_BY_TAB = {
             chat: ['toggle-chat-followup-enabled', 'toggle-chat-askuser-enabled', 'toggle-quick-ask-sidenotes-enabled', 'toggle-chat-style-selector-enabled'],
-            sentinel: ['toggle-sentinel-enabled', 'toggle-sentinel-todo-categories-enabled'],
             editors: ['toggle-arxiv-paper-ingest-enabled'],
             integrations: ['toggle-kusto-enabled'],
             features: ['toggle-focused-diff-enabled', 'toggle-native-cli-sessions-enabled'],
@@ -1252,7 +1251,7 @@ describe('AdminPanel', () => {
                 for (const testId of testIds) expect(screen.queryByTestId(testId), testId).toBeNull();
             }
 
-            for (const sub of ['ai', 'chat', 'sentinel', 'editors', 'features', 'integrations'] as const) {
+            for (const sub of ['ai', 'chat', 'editors', 'features', 'integrations'] as const) {
                 await gotoSettingsSubTab(sub);
                 await waitFor(() => expect(screen.getByTestId(`settings-subtab-${sub}`).getAttribute('aria-selected')).toBe('true'));
                 for (const testId of APPEARANCE_ONLY) expect(screen.queryByTestId(testId), `${testId} on ${sub}`).toBeNull();
@@ -1260,31 +1259,6 @@ describe('AdminPanel', () => {
                     expect(screen.getAllByTestId(testId), `${testId} on ${sub}`).toHaveLength(1);
                 }
             }
-        });
-
-        it.each([false, true])('shows a single read-only Sentinel intro above its controls when enabled is %s', async enabled => {
-            window.location.hash = '#admin/settings/sentinel';
-            mockFullConfig({ sentinel: { enabled } });
-            const writes = recordWrites();
-            await act(async () => { renderWithProviders(); });
-
-            const copy = 'Sentinel is your work coordinator. It tracks tasks, delegates work to the right workspace, and reports results safely.';
-            const intro = await screen.findByText(copy);
-            const card = screen.getByTestId('settings-tab-features-sentinel');
-            expect(screen.getAllByText(copy)).toHaveLength(1);
-            expect(intro.tagName).toBe('P');
-            expect(intro.classList.contains('ar-page-desc')).toBe(true);
-            expect(intro.nextElementSibling).toBe(card);
-            expect(card.contains(intro)).toBe(false);
-            expect(screen.getByTestId('toggle-sentinel-enabled')).toHaveProperty('checked', enabled);
-            expect(screen.getByTestId('settings-tab-features-sentinel-save')).toHaveProperty('disabled', true);
-            expect(writes).toHaveLength(0);
-
-            await gotoSettingsSubTab('chat');
-            expect(screen.queryByText(copy)).toBeNull();
-            await gotoSettingsSubTab('sentinel');
-            expect(screen.getAllByText(copy)).toHaveLength(1);
-            expect(writes).toHaveLength(0);
         });
 
         it('groups Appearance into jump-navigable sections', async () => {
@@ -1374,7 +1348,6 @@ describe('AdminPanel', () => {
         it.each([
             ['explorer editor', 'toggle-explorer-editor-tabs-enabled'],
             ['composer word hint', 'toggle-composer-word-hint-enabled'],
-            ['sentinel result cards', 'toggle-sentinel-result-cards-enabled'],
         ])('settings search for "%s" shows the Appearance toggle in place', async (query, testId) => {
             mockFullConfig();
             await act(async () => { renderWithProviders(); });
@@ -1622,7 +1595,7 @@ describe('AdminPanel', () => {
             await gotoSettingsSubTab('appearance');
             expect(screen.getAllByTestId('toggle-explorer-delete-enabled')).toHaveLength(1);
             expect(screen.getAllByTestId('pref-html-embed-enabled')).toHaveLength(1);
-            for (const sub of ['ai', 'chat', 'sentinel', 'appearance', 'editors', 'features', 'providers', 'integrations', 'advanced'] as const) {
+            for (const sub of ['ai', 'chat', 'appearance', 'editors', 'features', 'providers', 'integrations', 'advanced'] as const) {
                 await gotoSettingsSubTab(sub);
                 for (const id of BROWSER_TOGGLES) expect(screen.queryByTestId(id), `${sub}:${id}`).toBeNull();
                 expect(screen.queryByTestId('desktop-browser-preferences'), sub).toBeNull();

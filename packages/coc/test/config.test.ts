@@ -71,7 +71,7 @@ describe('Config', () => {
             expect(DEFAULT_CONFIG.workflows).toEqual({ enabled: false });
             expect(DEFAULT_CONFIG.pullRequests.autoClassifyTeam).toBe(false);
             expect(DEFAULT_CONFIG.browserControl).toEqual({ enabled: false, framesEnabled: true, richPasteEnabled: true, backgroundEnabled: true, navigationApprovalEnabled: true, humanTakeoverEnabled: false, cursorOverlayEnabled: true, demoRecordingEnabled: false, annotationEnabled: true });
-            expect(DEFAULT_CONFIG.sentinel).toEqual({ enabled: false });
+            expect(DEFAULT_CONFIG).not.toHaveProperty('sentinel');
             expect(DEFAULT_CONFIG.canvasExtensions).toEqual({ enabled: false, singletonPerSession: true });
             expect(DEFAULT_CONFIG.dreams).toEqual({
                 enabled: false,
@@ -1310,9 +1310,7 @@ timeout: 300
         });
 
         describe.each([
-            'sentinelTodoCategories', 'sentinelTodoDateTimeTriggers', 'sentinelTodoScrubber', 'sentinelTodoJobs',
-            'sentinelTodoDependencies', 'sentinelResultCards', 'sentinelPrOutcomeWake', 'sentinelFollowUpResults', 'sentinelRemoteResults',
-            'sentinelTodoExternalReferences', 'railManualRefresh', 'railStatusActions',
+            'railManualRefresh', 'railStatusActions',
             'explorerDelete', 'browserTabShortcuts', 'chatScopedBrowserTabs',
             'fileHistory', 'fileBlame', 'browserFavorites', 'mcpServer',
         ] as const)('%s', feature => {
@@ -1340,15 +1338,15 @@ timeout: 300
             expect(fs.readFileSync(configPath, 'utf-8')).toBe(yaml);
         });
 
-        it.each([undefined, false, true])('resolves the desktop mirror flag and its source (%s)', value => {
-            const configPath = path.join(tmpDir, 'desktop-mirror.yaml');
-            fs.writeFileSync(configPath, value === undefined
-                ? 'features: {}\n'
-                : `features:\n  sentinelDesktopMirror: ${value}\n`);
+        it('ignores retired Sentinel settings in a config file', () => {
+            const configPath = path.join(tmpDir, 'retired-sentinel.yaml');
+            fs.writeFileSync(configPath, 'sentinel:\n  enabled: true\nfeatures:\n  sentinelTodoJobs: true\n  sentinelDesktopMirror: true\n');
 
             const result = getResolvedConfigWithSource(configPath);
-            expect(result.resolved.features.sentinelDesktopMirror).toBe(value ?? false);
-            expect(result.sources['features.sentinelDesktopMirror']).toBe(value === undefined ? 'default' : 'file');
+            expect(result.resolved).not.toHaveProperty('sentinel');
+            expect(result.resolved.features).not.toHaveProperty('sentinelTodoJobs');
+            expect(result.resolved.features).not.toHaveProperty('sentinelDesktopMirror');
+            expect(result.sources).not.toHaveProperty('sentinel.enabled');
         });
 
         it('reads the language-server session limits from the config file', () => {
@@ -1634,17 +1632,6 @@ timeout: 300
                     "schedulesInScheduledSlide": true,
                     "scopeSwitcher": true,
                     "sensitiveInput": false,
-                    "sentinelDesktopMirror": false,
-                    "sentinelFollowUpResults": true,
-                    "sentinelPrOutcomeWake": true,
-                    "sentinelRemoteResults": true,
-                    "sentinelResultCards": true,
-                    "sentinelTodoCategories": true,
-                    "sentinelTodoDateTimeTriggers": true,
-                    "sentinelTodoDependencies": true,
-                    "sentinelTodoExternalReferences": true,
-                    "sentinelTodoJobs": true,
-                    "sentinelTodoScrubber": true,
                     "teamsAiAnswerRelay": true,
                     "teamsBridgeObservability": false,
                     "teamsIc3OwnCommands": false,
@@ -1751,9 +1738,6 @@ timeout: 300
                     "maxSandboxes": 10,
                     "minFreeGb": 5,
                     "repoLimits": "",
-                  },
-                  "sentinel": {
-                    "enabled": true,
                   },
                   "serve": {
                     "dataDir": "\${HOME}/.coc-test",
@@ -1908,17 +1892,6 @@ timeout: 300
                   "features.schedulesInScheduledSlide": "default",
                   "features.scopeSwitcher": "default",
                   "features.sensitiveInput": "default",
-                  "features.sentinelDesktopMirror": "default",
-                  "features.sentinelFollowUpResults": "default",
-                  "features.sentinelPrOutcomeWake": "default",
-                  "features.sentinelRemoteResults": "default",
-                  "features.sentinelResultCards": "default",
-                  "features.sentinelTodoCategories": "default",
-                  "features.sentinelTodoDateTimeTriggers": "default",
-                  "features.sentinelTodoDependencies": "default",
-                  "features.sentinelTodoExternalReferences": "default",
-                  "features.sentinelTodoJobs": "default",
-                  "features.sentinelTodoScrubber": "default",
                   "features.teamsAiAnswerRelay": "file",
                   "features.teamsBridgeObservability": "file",
                   "features.teamsIc3OwnCommands": "default",
@@ -1965,7 +1938,6 @@ timeout: 300
                   "sandboxes.maxSandboxes": "default",
                   "sandboxes.minFreeGb": "default",
                   "sandboxes.repoLimits": "default",
-                  "sentinel.enabled": "file",
                   "serve.dataDir": "file",
                   "serve.host": "file",
                   "serve.port": "file",

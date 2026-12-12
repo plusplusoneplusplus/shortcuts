@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 /**
- * Per-tab registry "Features" sections (AI & Execution, Chat, Sentinel, Appearance,
+ * Per-tab registry "Features" sections (AI & Execution, Chat, Appearance,
  * Editors, Integrations). Each tab lists only the toggles placed on it; Save sends
  * only that tab's keys; Cancel reverts only that tab's edits.
  */
@@ -37,7 +37,7 @@ import type { AdminFeatureSettings } from '../../src/react/admin/useAdminFeature
 import type { FeatureSettingTab } from '@plusplusoneplusplus/coc-client';
 
 type SectionTab = Exclude<FeatureSettingTab, 'features'>;
-const SECTION_TABS: SectionTab[] = ['ai', 'chat', 'sentinel', 'appearance', 'editors', 'integrations', 'teams'];
+const SECTION_TABS: SectionTab[] = ['ai', 'chat', 'appearance', 'editors', 'integrations', 'teams'];
 
 let controller: AdminFeatureSettings;
 
@@ -313,38 +313,6 @@ describe('TabFeatureSettingsCard', () => {
         expect(controller.isTabDirty('appearance')).toBe(false);
     });
 
-    it('omits the ledger toggle and keeps Sentinel Mode default-off independently of default-on Coda', () => {
-        render(<Harness tabs={['sentinel']} />);
-        expect(screen.queryByTestId('toggle-sentinel-todo-ledger-enabled')).toBeNull();
-        expect(controller.featureValues).not.toHaveProperty('features.sentinelTodoLedger');
-        expect(controller.featureValues['features.sentinelTodoScrubber']).toBe(true);
-        expect(screen.getByTestId('toggle-sentinel-todo-scrubber-enabled')).toBeTruthy();
-        expect(controller.featureValues['sentinel.enabled']).toBe(false);
-    });
-
-    it('shows To-do jobs under To-do & PR Outcomes only with Sentinel Mode and saves its live opt-out', async () => {
-        render(<Harness tabs={['sentinel']} />);
-        expect(controller.featureValues['features.sentinelTodoJobs']).toBe(true);
-        expect(screen.queryByTestId('toggle-sentinel-todo-jobs-enabled')).toBeNull();
-        fireEvent.click(screen.getByTestId('toggle-sentinel-enabled'));
-        const toggle = screen.getByTestId('toggle-sentinel-todo-jobs-enabled');
-        expect(toggle).toHaveProperty('checked', true);
-        expect(toggle.closest('#sentinel-group-sentinelTodos')).not.toBeNull();
-        expect(toggle.closest('.ar-row')?.textContent).not.toContain('Experimental');
-        fireEvent.click(toggle);
-        await act(async () => { await controller.handleSaveTab('sentinel'); });
-        expect(updateConfig.mock.calls[0][0]).toMatchObject({
-            'sentinel.enabled': true, 'features.sentinelTodoJobs': false,
-            'features.sentinelTodoScrubber': true,
-        });
-        expect(applyRuntimeConfigPatch.mock.calls[0][0]).toMatchObject({
-            sentinelEnabled: true, sentinelTodoJobsEnabled: false,
-        });
-        expect(controller.isTabDirty('sentinel')).toBe(false);
-        fireEvent.click(screen.getByTestId('toggle-sentinel-enabled'));
-        expect(screen.queryByTestId('toggle-sentinel-todo-jobs-enabled')).toBeNull();
-    });
-
     it('defaults to Direct HTTP and saves an explicit SDK choice without credential fields', async () => {
         render(<Harness tabs={['ai']} />);
         const select = screen.getByTestId('select-copilot-transform-transport') as HTMLSelectElement;
@@ -381,7 +349,7 @@ describe('TabFeatureSettingsCard', () => {
         for (const testId of ['toggle-explorer-editor-tabs-enabled', 'toggle-diff-file-picker-enabled']) {
             expect(editorGroup.querySelector(`[data-testid="${testId}"]`), testId).not.toBeNull();
         }
-        for (const testId of ['toggle-composer-word-hint-enabled', 'toggle-chat-folders-enabled', 'toggle-sentinel-result-cards-enabled']) {
+        for (const testId of ['toggle-composer-word-hint-enabled', 'toggle-chat-folders-enabled']) {
             expect(chatGroup.querySelector(`[data-testid="${testId}"]`), testId).not.toBeNull();
         }
         for (const testId of ['toggle-explorer-editor-tabs-enabled', 'toggle-diff-file-picker-enabled']) {
@@ -454,7 +422,7 @@ describe('TabFeatureSettingsCard', () => {
         expect(controller.isTabDirty(tab)).toBe(false);
     });
 
-    it.each<SectionTab>(['ai', 'sentinel'])('cancel on %s keeps unsaved edits on another tab', tab => {
+    it.each<SectionTab>(['ai', 'chat'])('cancel on %s keeps unsaved edits on another tab', tab => {
         render(<Harness tabs={[tab, 'appearance']} />);
         const aiDef = toggleDef(tab);
         const appDef = toggleDef('appearance');
@@ -471,7 +439,7 @@ describe('TabFeatureSettingsCard', () => {
         expect(controller.isTabDirty('appearance')).toBe(true);
     });
 
-    it.each<SectionTab>(['chat', 'sentinel'])('saving %s leaves another tab\'s edits pending', async tab => {
+    it.each<SectionTab>(['chat', 'ai'])('saving %s leaves another tab\'s edits pending', async tab => {
         render(<Harness tabs={[tab, 'integrations']} />);
         const chatDef = toggleDef(tab);
         const intDef = toggleDef('integrations');
@@ -485,52 +453,6 @@ describe('TabFeatureSettingsCard', () => {
         expect(controller.isTabDirty(tab)).toBe(false);
         expect(controller.isTabDirty('integrations')).toBe(true);
     });
-
-    it('keeps a failed Sentinel save dirty and cancels back to hydrated values only', async () => {
-        render(<Harness tabs={['sentinel', 'chat']} />);
-        act(() => controller.hydrate({
-            sentinel: { enabled: true },
-            features: { sentinelTodoCategories: true, sentinelResultCards: false },
-        }));
-        expect(controller.isTabDirty('sentinel')).toBe(false);
-        fireEvent.click(screen.getByTestId('toggle-sentinel-todo-categories-enabled'));
-        const chatDef = toggleDef('chat');
-        fireEvent.click(screen.getByTestId(chatDef.ui!.testId));
-        updateConfig.mockRejectedValueOnce(new Error('Save failed'));
-        await act(async () => { await controller.handleSaveTab('sentinel'); });
-        expect(controller.isTabDirty('sentinel')).toBe(true);
-        expect(controller.savingTab).toBeNull();
-        expect(applyRuntimeConfigPatch).not.toHaveBeenCalled();
-
-        act(() => controller.handleCancelTab('sentinel'));
-        expect(controller.featureValues['sentinel.enabled']).toBe(true);
-        expect(controller.featureValues['features.sentinelTodoCategories']).toBe(true);
-        expect(controller.featureValues['features.sentinelResultCards']).toBe(false);
-        expect(controller.isTabDirty('sentinel')).toBe(false);
-        expect(controller.isTabDirty('chat')).toBe(true);
-    });
-
-    it.each<FeatureSettingTab>(['ai', 'chat', 'appearance', 'editors', 'integrations', 'teams', 'features'])(
-        'saving or canceling %s cannot consume pending Sentinel edits',
-        async tab => {
-            render(<Harness tabs={['sentinel']} />);
-            const def = getTabFeatureSettings(tab).find(d => d.value.kind === 'boolean' && !d.ui!.dependsOn)!;
-            fireEvent.click(screen.getByTestId('toggle-sentinel-enabled'));
-            act(() => controller.setFeatureValues(prev => ({ ...prev, [def.key]: prev[def.key] !== true })));
-            await act(async () => { await controller.handleSaveTab(tab); });
-            expect(controller.isTabDirty(tab)).toBe(false);
-            expect(controller.isTabDirty('sentinel')).toBe(true);
-            const payload = updateConfig.mock.calls[0][0];
-            const runtimePatch = applyRuntimeConfigPatch.mock.calls[0][0];
-            for (const sentinel of getTabFeatureSettings('sentinel')) {
-                expect(Object.keys(payload)).not.toContain(sentinel.key);
-                expect(runtimePatch).not.toHaveProperty(sentinel.runtimeFlag!);
-            }
-            act(() => controller.handleCancelTab(tab));
-            expect(controller.featureValues['sentinel.enabled']).toBe(true);
-            expect(controller.isTabDirty('sentinel')).toBe(true);
-        },
-    );
 
     it('the section Save button calls updateConfig', async () => {
         render(<Harness tabs={['chat']} />);

@@ -836,7 +836,7 @@ export class ProcessLifecycleRunner extends BaseExecutor {
                 ...(afterCustomModelEffort ? { afterCustomModelEffort } : {}),
                 mode: normalizedPayloadMode,
                 ...(isChatPayload(task.payload) && task.payload.context?.browserMode === true ? { browserMode: true } : {}),
-                ...(isChatPayload(task.payload) && task.payload.context?.orchestrator === true && normalizedPayloadMode === 'sentinel'
+                ...(isChatPayload(task.payload) && task.payload.context?.orchestrator === true && normalizedPayloadMode === 'ask'
                     ? { orchestrator: true } : {}),
                 workspaceId: payload?.workspaceId || task.repoId,
                 // Use per-task provider from payload when available; fall back to

@@ -113,24 +113,6 @@ describe('compactProcess', () => {
         expect(SENTINEL_COMPACTION_INSTRUCTIONS.charCodeAt('Preserve Sentinel'.length)).toBe(0x2019);
     });
 
-    it.each(['copilot', 'claude'] as const)('defaults unfocused Sentinel compaction for %s without enabling automation', async provider => {
-        compactSession.mockResolvedValue({ success: true });
-        for (const customInstructions of [undefined, '', ' \n\t ']) {
-            await compactProcess(store, makeProcess({
-                metadata: { type: 'chat', workspaceId: 'ws-1', provider, mode: 'sentinel' },
-            }), customInstructions);
-            expect(compactSession).toHaveBeenLastCalledWith('sess-1', SENTINEL_COMPACTION_INSTRUCTIONS);
-        }
-        for (const [, update] of store.updateProcess.mock.calls) {
-            expect(update.metadata.autoCompact).toBeUndefined();
-            expect(update.metadata).toMatchObject({
-                workspaceId: 'ws-1', provider, mode: 'sentinel',
-                compaction: { customInstructions: SENTINEL_COMPACTION_INSTRUCTIONS },
-            });
-        }
-        expect(requestedProviders).toEqual([provider, provider, provider]);
-    });
-
     it.each([undefined, 'ask', 'autopilot', 'ralph', 'unknown'])('does not infer Sentinel from autoCompact.enabled (mode=%s)', async mode => {
         compactSession.mockResolvedValue({ success: true });
         await compactProcess(store, makeProcess({

@@ -469,7 +469,7 @@ describe('NewChatArea – queue_ prefix in handleSend', () => {
         mockEnqueueTask.mockResolvedValueOnce({ task: { id: 'queue_123' } });
 
         renderNewChatArea();
-        await waitFor(() => expect(screen.getByTestId('agent-selector-chip-btn').textContent).toContain('Codex'));
+        await waitFor(() => expect(screen.getByTestId('agent-selector-chip-btn').getAttribute('aria-label')).toContain('Codex'));
         typeInInput('Hello');
         await clickSend();
 
@@ -494,7 +494,7 @@ describe('NewChatArea – queue_ prefix in handleSend', () => {
         mockEnqueueTask.mockResolvedValueOnce({ task: { id: 'queue_auto' } });
 
         renderNewChatArea();
-        await waitFor(() => expect(screen.getByTestId('agent-selector-chip-btn').textContent).toContain('Auto'));
+        await waitFor(() => expect(screen.getByTestId('agent-selector-chip-btn').getAttribute('aria-label')).toContain('Auto'));
         expect(screen.getByTestId('effort-tier-selector')).toBeTruthy();
         expect(screen.queryByTestId('model-picker-chip-container')).toBeNull();
 
@@ -519,12 +519,12 @@ describe('NewChatArea – queue_ prefix in handleSend', () => {
         ];
 
         renderNewChatArea();
-        await waitFor(() => expect(screen.getByTestId('agent-selector-chip-btn').textContent).toContain('Auto'));
+        await waitFor(() => expect(screen.getByTestId('agent-selector-chip-btn').getAttribute('aria-label')).toContain('Auto'));
         fireEvent.click(screen.getByTestId('agent-selector-chip-btn'));
         fireEvent.click(screen.getByTestId('agent-option-auto'));
 
         expect(mockPatchRepo).toHaveBeenCalledWith('ws-1', { lastChatProvider: 'auto' });
-        await waitFor(() => expect(screen.getByTestId('agent-selector-chip-btn').textContent).toContain('Auto'));
+        await waitFor(() => expect(screen.getByTestId('agent-selector-chip-btn').getAttribute('aria-label')).toContain('Auto'));
     });
 
     it('ignores a persisted Auto provider when Auto routing is disabled', async () => {
@@ -533,7 +533,7 @@ describe('NewChatArea – queue_ prefix in handleSend', () => {
 
         renderNewChatArea();
 
-        await waitFor(() => expect(screen.getByTestId('agent-selector-chip-btn').textContent).toContain('Copilot'));
+        await waitFor(() => expect(screen.getByTestId('agent-selector-chip-btn').getAttribute('aria-label')).toContain('Copilot'));
         fireEvent.click(screen.getByTestId('agent-selector-chip-btn'));
         expect(screen.queryByTestId('agent-option-auto')).toBeNull();
     });
@@ -549,7 +549,7 @@ describe('NewChatArea – queue_ prefix in handleSend', () => {
         mockEnqueueTask.mockResolvedValueOnce({ task: { id: 'queue_123' } });
 
         renderNewChatArea();
-        await waitFor(() => expect(screen.getByTestId('agent-selector-chip-btn').textContent).toContain('Copilot'));
+        await waitFor(() => expect(screen.getByTestId('agent-selector-chip-btn').getAttribute('aria-label')).toContain('Copilot'));
         typeInInput('Hello');
         await clickSend();
 
@@ -587,7 +587,7 @@ describe('NewChatArea – queue_ prefix in handleSend', () => {
         ];
 
         renderNewChatArea();
-        await waitFor(() => expect(screen.getByTestId('agent-selector-chip-btn').textContent).toContain('Copilot'));
+        await waitFor(() => expect(screen.getByTestId('agent-selector-chip-btn').getAttribute('aria-label')).toContain('Copilot'));
 
         fireEvent.click(screen.getByTestId('agent-selector-chip-btn'));
         fireEvent.click(screen.getByTestId('agent-option-codex'));

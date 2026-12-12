@@ -66,7 +66,8 @@ const CHAT_MODE_NORMALIZATION: Record<LegacyChatMode, ChatMode> = {
     plan: 'ask',
     autopilot: 'autopilot',
     ralph: 'ralph',
-    sentinel: 'sentinel',
+    // Sentinel is retired: existing Sentinel chats continue as read-only Ask chats.
+    sentinel: 'ask',
 };
 
 /** Normalize chat-mode values from persisted legacy data or older clients. */
@@ -81,14 +82,10 @@ export function normalizeChatModeOrDefault(value: unknown, fallback: ChatMode = 
 }
 
 /**
- * Modes a conversation can never leave once set.
- *
- * `sentinel` stores its workflow identity in `metadata.mode` itself (unlike
- * ralph, which keeps identity in a separate context
- * object). A per-turn mode switch would therefore silently turn the
- * dispatcher into an ordinary chat, so it is refused.
+ * Modes a conversation can never leave once set. Empty since Sentinel (the
+ * only terminal mode) was retired; kept so callers keep one check.
  */
-const TERMINAL_CHAT_MODES: ReadonlySet<ChatMode> = new Set(['sentinel']);
+const TERMINAL_CHAT_MODES: ReadonlySet<ChatMode> = new Set();
 
 /** True when the mode, once persisted on a conversation, must never change. */
 export function isTerminalChatMode(value: unknown): boolean {

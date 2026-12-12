@@ -49,6 +49,7 @@ function chat(over: Partial<RemoteProjectChat> = {}): RemoteProjectChat {
 describe('remote chat routes', () => {
     it('round-trips the remote chat hash', () => {
         expect(parseShellRoute(remoteChatHash('group-a', 'rc1'))).toEqual({ kind: 'remote-chat', selectionId: 'group-a', linkId: 'rc1' });
+        expect(parseShellRoute(remoteChatHash('group-a', 'rc1', 'queue_2'))).toEqual({ kind: 'remote-chat', selectionId: 'group-a', linkId: 'rc1', processId: 'queue_2' });
     });
 });
 
@@ -184,6 +185,22 @@ describe('RemoteChatPane', () => {
         expect(detail).not.toHaveAttribute('data-base');
         expect(detail).not.toHaveAttribute('data-sel');
         expect(screen.getByTestId('projects-sandbox-actions')).toBeInTheDocument();
+    });
+
+    it('shows another chat in the sandbox when given its process id', async () => {
+        request.mockResolvedValue({ chats: [chat({ sandboxChats: [{ processId: 'queue_2', status: 'running' }] })] });
+        render(<RemoteChatPane project={project} linkId="rc1" processId="queue_2" />);
+        expect(await screen.findByTestId('chat-detail')).toHaveAttribute('data-task', 'queue_2');
+    });
+
+    it('reads a remote project\'s own sandbox chats through that server, without actions', async () => {
+        const remoteProject = { ...project, baseUrl: 'http://devbox:4000', serverId: 'devbox' };
+        request.mockResolvedValue({ chats: [chat({ serverId: 'local', serverLabel: 'devbox', baseUrl: undefined })] });
+        render(<RemoteChatPane project={remoteProject} linkId="rc1" />);
+        const detail = await screen.findByTestId('chat-detail');
+        expect(detail).toHaveAttribute('data-base', 'http://devbox:4000');
+        expect(detail).toHaveAttribute('data-sel', 'remote:devbox:sandbox-sb1');
+        expect(screen.queryByTestId('projects-sandbox-actions')).toBeNull();
     });
 
     it('applies a local sandbox to the project folders and shows each repo result', async () => {

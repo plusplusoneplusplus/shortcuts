@@ -513,11 +513,14 @@ describe('normalizeChatMode', () => {
         expect(normalizeChatMode('ask')).toBe('ask');
         expect(normalizeChatMode('autopilot')).toBe('autopilot');
         expect(normalizeChatMode('ralph')).toBe('ralph');
-        expect(normalizeChatMode('sentinel')).toBe('sentinel');
     });
 
     it('normalizes legacy plan mode to ask', () => {
         expect(normalizeChatMode('plan')).toBe('ask');
+    });
+
+    it('normalizes the retired sentinel mode to ask', () => {
+        expect(normalizeChatMode('sentinel')).toBe('ask');
     });
 
     it('returns undefined for invalid or missing values', () => {
@@ -532,8 +535,8 @@ describe('normalizeChatMode', () => {
 });
 
 describe('isTerminalChatMode', () => {
-    it('treats sentinel as terminal', () => {
-        expect(isTerminalChatMode('sentinel')).toBe(true);
+    it('no longer treats the retired sentinel mode as terminal', () => {
+        expect(isTerminalChatMode('sentinel')).toBe(false);
     });
 
     it('treats every other mode as switchable', () => {
