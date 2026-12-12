@@ -849,7 +849,7 @@ describe('NewChatArea – Effort Tier selector', () => {
             high: { model: 'deep', reasoningEffort: 'high' },
         };
         render(<NewChatArea workspaceId="ws-1" defaultAiSelection={{ provider: 'codex', effortTier: 'high' }} />);
-        await waitFor(() => expect(screen.getByTestId('agent-selector-chip-btn').textContent).toContain('Codex'));
+        await waitFor(() => expect(screen.getByTestId('agent-selector-chip-btn').getAttribute('aria-label')).toContain('Codex'));
         await waitFor(() => expect(screen.getByTestId('effort-tier-trigger-btn').textContent).toContain('Effort: High'));
     });
 });
