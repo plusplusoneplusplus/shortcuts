@@ -178,7 +178,7 @@ describe('FollowUpInputArea – single send button (new stacked layout)', () => 
         const onStop = vi.fn();
         render(<FollowUpInputArea {...defaultProps({ isActiveGeneration: true, isCancelling: true, onStop })} />);
         const stopButton = screen.getByTestId('activity-chat-stop-btn');
-        expect(stopButton.textContent).toBe('Stopping...');
+        expect(stopButton.getAttribute('aria-label')).toBe('Stopping');
         expect(stopButton.hasAttribute('disabled')).toBe(true);
         stopButton.click();
         expect(onStop).not.toHaveBeenCalled();

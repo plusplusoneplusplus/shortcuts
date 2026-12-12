@@ -44,7 +44,18 @@ export interface RichTextInputProps {
      * `getValue()` is unaffected.
      */
     pillPaths?: boolean;
+    /**
+     * Offset in `value` where voice-dictated text begins. From there to the
+     * end, the text is painted in the grey "phantom" style while dictation
+     * runs. Purely visual, like the pills: the overlay draws the text and the
+     * contenteditable's own glyphs turn transparent (its caret stays). Ignored
+     * with `atomicTargets`, whose displayed text differs from `value`.
+     */
+    phantomFrom?: number;
 }
+
+/** Colour of voice-dictated text while dictation runs (readable on light and dark). */
+export const PHANTOM_TEXT_COLOR = '#8a8a8a';
 
 /**
  * Pill chrome for a backticked path in the overlay. The background is
@@ -64,6 +75,7 @@ const PILL_CLASS = [
 export const RichTextInput = forwardRef<RichTextInputHandle, RichTextInputProps>(
     function RichTextInput(props, ref) {
         const divRef = useRef<HTMLDivElement>(null);
+        const overlayRef = useRef<HTMLDivElement>(null);
         // Last caret/selection inside the editor, so focus() can put it back
         // after the page selection moved elsewhere (e.g. a chat bubble).
         const lastRangeRef = useRef<Range | null>(null);
@@ -236,13 +248,16 @@ export const RichTextInput = forwardRef<RichTextInputHandle, RichTextInputProps>
             ? `${props['data-testid']}-pill`
             : 'rich-input-pill';
         const displayValue = props.atomicTargets ? targetPlainText(props.value ?? '') : props.value ?? '';
-        const segments = props.pillPaths
+        const phantomFrom = !props.atomicTargets && !props.disabled && props.phantomFrom != null
+            && props.phantomFrom < displayValue.length ? Math.max(0, props.phantomFrom) : null;
+        const segments = splitAt(props.pillPaths
             ? splitFilePathPills(displayValue)
-            : [{ text: displayValue, pill: false }];
-        // The overlay is shared by ghost text and path pills; it only mounts
-        // when one of them actually has something to draw.
+            : [{ text: displayValue, pill: false }], phantomFrom);
+        const phantom = phantomFrom != null;
+        // The overlay is shared by ghost text, path pills and dictated text;
+        // it only mounts when one of them actually has something to draw.
         const showOverlay = !props.disabled && props.value !== undefined
-            && (!!props.ghostText || segments.some((s) => s.pill));
+            && (!!props.ghostText || phantom || segments.some((s) => s.pill));
 
         return (
             <div className="relative w-full">
@@ -294,6 +309,10 @@ export const RichTextInput = forwardRef<RichTextInputHandle, RichTextInputProps>
                     }}
                     onPaste={handlePaste}
                     onBlur={rememberRange}
+                    onScroll={e => { if (overlayRef.current) overlayRef.current.scrollTop = e.currentTarget.scrollTop; }}
+                    // While dictated text shows, the overlay draws every glyph;
+                    // the editor's own text goes transparent but keeps its caret.
+                    style={phantom ? { color: 'transparent' } : undefined}
                     className={cn(
                         'w-full min-h-[34px] max-h-28 overflow-y-auto resize-y rounded border',
                         'whitespace-pre-wrap',
@@ -302,7 +321,9 @@ export const RichTextInput = forwardRef<RichTextInputHandle, RichTextInputProps>
                         'relative',
                         props.disabled && 'opacity-60 cursor-not-allowed',
                         props.className,
+                        phantom && 'caret-[#1e1e1e] dark:caret-[#cccccc]',
                     )}
+                    data-phantom={phantom ? '' : undefined}
                     id={props.id}
                     data-testid={props['data-testid']}
                 />
@@ -314,6 +335,7 @@ export const RichTextInput = forwardRef<RichTextInputHandle, RichTextInputProps>
                     // renders the user's actual text in normal color (the
                     // overlay's transparent text passes through to it).
                     <div
+                        ref={overlayRef}
                         aria-hidden="true"
                         data-testid={overlayTestId}
                         className={cn(
@@ -324,7 +346,7 @@ export const RichTextInput = forwardRef<RichTextInputHandle, RichTextInputProps>
                             props.className,
                         )}
                         style={{
-                            color: 'transparent',
+                            color: phantom ? undefined : 'transparent',
                             background: 'transparent',
                         }}
                     >
@@ -332,8 +354,8 @@ export const RichTextInput = forwardRef<RichTextInputHandle, RichTextInputProps>
                             <span
                                 key={i}
                                 className={seg.pill ? PILL_CLASS : undefined}
-                                data-testid={seg.pill ? pillTestId : undefined}
-                                style={{ color: 'transparent' }}
+                                data-testid={seg.phantom ? `${overlayTestId}-phantom` : seg.pill ? pillTestId : undefined}
+                                style={{ color: seg.phantom ? PHANTOM_TEXT_COLOR : phantom ? undefined : 'transparent' }}
                             >
                                 {seg.text}
                             </span>
@@ -353,3 +375,23 @@ export const RichTextInput = forwardRef<RichTextInputHandle, RichTextInputProps>
         );
     }
 );
+
+interface OverlaySegment { text: string; pill: boolean; phantom?: boolean }
+
+/** Split overlay segments at `offset`; everything from there on is phantom. */
+function splitAt(segments: OverlaySegment[], offset: number | null): OverlaySegment[] {
+    if (offset == null) return segments;
+    const out: OverlaySegment[] = [];
+    let pos = 0;
+    for (const seg of segments) {
+        const end = pos + seg.text.length;
+        if (end <= offset) out.push(seg);
+        else if (pos >= offset) out.push({ ...seg, phantom: true });
+        else {
+            out.push({ ...seg, text: seg.text.slice(0, offset - pos) });
+            out.push({ ...seg, text: seg.text.slice(offset - pos), phantom: true });
+        }
+        pos = end;
+    }
+    return out;
+}

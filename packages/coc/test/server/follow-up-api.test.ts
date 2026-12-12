@@ -208,7 +208,7 @@ describe('POST /api/processes/:id/message', () => {
         await store.addProcess({
             id: 'remote-child', type: 'chat', status: 'running', startTime: new Date(),
             promptPreview: '', fullPrompt: '', sdkSessionId: 'destination-session',
-            metadata: { type: 'chat', workspaceId: 'destination', provider: 'copilot', mode: 'sentinel' },
+            metadata: { type: 'chat', workspaceId: 'destination', provider: 'copilot', mode: 'autopilot' },
             activeProviderSession: { provider: 'codex', sessionId: 'destination-session', segmentId: 'codex-segment', firstTurnIndex: 0 },
             conversationTurns: [],
         });
@@ -226,7 +226,7 @@ describe('POST /api/processes/:id/message', () => {
         const proc = await store.getProcess('remote-child', 'destination');
         expect(proc?.pendingMessages?.map(message => message.content)).toEqual(['First requested turn', 'Second requested turn']);
         expect(new Set(proc?.pendingMessages?.map(message => message.id)).size).toBe(2);
-        expect(proc?.pendingMessages?.every(message => message.mode === 'sentinel' && message.provider === 'codex')).toBe(true);
+        expect(proc?.pendingMessages?.every(message => message.mode === 'autopilot' && message.provider === 'codex')).toBe(true);
         expect(proc?.conversationTurns).toHaveLength(0);
         expect(mockBridge.enqueue).not.toHaveBeenCalled();
         expect(fetchImpl.mock.calls.filter(([, init]) => init?.method === 'POST')).toHaveLength(2);

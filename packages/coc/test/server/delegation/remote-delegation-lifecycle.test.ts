@@ -454,97 +454,6 @@ describe('remote Sentinel lifecycle over sender-only fixture HTTP', () => {
         expect(jobs.list(workspaceId)).toHaveLength(1);
     });
 
-    it('returns launch plus two exact follow-up outcomes and queues assessment only in the busy owner', async () => {
-        const launch = await dispatch();
-        await complete(launch.resultDelivery.remote.requestId, 'completed');
-        const followUp: RemoteDelegationIntent = { version: 1, kind: 'follow-up', workspaceId, targetProcessId: parentId,
-            body: { content: 'Follow up on the remote target' } };
-        const first = await dispatch(followUp);
-        await complete(first.resultDelivery.remote.requestId, 'failed');
-        await destination.updateProcess(parentId, { status: 'completed' });
-        const second = await dispatch(followUp);
-        await complete(second.resultDelivery.remote.requestId, 'cancelled');
-        await returns.recover(true); await returns.recover(true);
-        expect(executionPosts).toBe(3);
-        expect(jobs.list(workspaceId).map(job => job.terminal?.result.outcome)).toEqual(['completed', 'failed', 'cancelled']);
-        expect((await origin.getProcess(parentId))?.pendingMessages).toHaveLength(3);
-        expect(originInfra.queueFacade.getQueued()).toEqual([]);
-        expect(relay).not.toHaveBeenCalled();
-        for (const job of jobs.list(workspaceId)) {
-            await origin.updateProcess(parentId, { status: 'completed' });
-            await returns.recover(true);
-            const task = originInfra.queueFacade.getQueued()[0];
-            expect(task).toMatchObject({ id: delegatedReviewReceipt(job), processId: parentId, payload: { workspaceId, processId: parentId } });
-            expect(String(task.payload.prompt)).toContain(admissions.serverIdentity);
-            const manager = originInfra.registry.getQueueForRepo(repo);
-            manager.markStarted(task.id);
-            await origin.appendConversationTurn(parentId, turnIndex => ({ role: 'assistant', content: `Assessed ${job.id}`, timestamp: new Date(), turnIndex }));
-            manager.markCompleted(task.id);
-            await vi.waitFor(() => expect(jobs.list(workspaceId).find(row => row.id === job.id)?.terminal?.delivery.state).toBe('delivered'));
-        }
-        await notices.reconcile();
-        expect(relay).toHaveBeenCalledTimes(3);
-        expect(relay.mock.calls.every(([chatKey, notice]) => chatKey === 'origin-channel'
-            && notice.threadId === 'origin-thread' && notice.body.startsWith('Assessed remote:'))).toBe(true);
-        expect(destinationInfra.queueFacade.getQueued()).toEqual([]);
-    });
-
-    it('recovers both installations after disconnect with the origin flag off, without executing again', async () => {
-        const result = await dispatch();
-        disconnected = true;
-        await complete(result.resultDelivery.remote.requestId, 'completed');
-        await returns.recover(true);
-        expect(jobs.list(workspaceId)[0].remote?.delivery).toMatchObject({ state: 'failed' });
-        const attempts = receiptAttempts;
-        await returns.recover();
-        expect(receiptAttempts).toBe(attempts);
-        expect(requests.list(workspaceId)[0].transfer?.nextAttemptAt).toBeGreaterThan(Date.now());
-        closeOrigin(); closeDestination(); openOrigin(); openDestination();
-        enabled = false; disconnected = false;
-        await capture.restore(); await returns.recover(true); await returns.recover(true);
-        expect(executionPosts).toBe(1);
-        expect(jobs.list(workspaceId)[0]).toMatchObject({ remote: { delivery: { state: 'received' } },
-            terminal: { result: { outcome: 'completed' }, delivery: { state: 'queued' } } });
-        expect((await origin.getProcess(parentId))?.pendingMessages).toHaveLength(1);
-        expect(destinationInfra.queueFacade.getAll()).toEqual([]);
-    });
-
-    it.each(['completed', 'failed', 'cancelled'] as const)('captures persisted %s evidence after destination restart before result observation', async outcome => {
-        const result = await dispatch({ version: 1, kind: 'follow-up', workspaceId, targetProcessId: parentId,
-            body: { content: 'Observe exact persisted follow-up' } });
-        const row = admissions.list(workspaceId)[0];
-        capture.dispose();
-        const manager = destinationInfra.registry.getQueueForRepo(repo);
-        manager.markStarted(row.executionId);
-        if (outcome === 'completed') manager.markCompleted(row.executionId, 'Result before observation');
-        else if (outcome === 'failed') manager.markFailed(row.executionId, 'Failure before observation');
-        else manager.cancelTask(row.executionId);
-        expect(admissions.get(row)?.terminal).toBeUndefined();
-        closeDestination(); openDestination();
-        await capture.restore(); await returns.recover(true);
-        expect(jobs.list(workspaceId)[0]).toMatchObject({ remote: { requestId: result.resultDelivery.remote.requestId },
-            terminal: { result: { outcome } } });
-        expect(executionPosts).toBe(1);
-        expect(destinationInfra.queueFacade.getAll()).toEqual([]);
-        expect((await origin.getProcess(parentId))?.pendingMessages).toHaveLength(1);
-    });
-
-    it('reconciles a lost execution acknowledgement and a changed alias without duplicate work', async () => {
-        const requestId = randomUUID();
-        loseAdmissionReply = true;
-        await expect(dispatch(input, requestId)).rejects.toMatchObject({ dispatchState: 'uncertain' });
-        expect(admissions.list(workspaceId)).toHaveLength(1);
-        await complete(requestId, 'completed');
-        loseAdmissionReply = false;
-        originRemotes = [{ ...originRemotes[0], id: 'replacement-alias' }];
-        await returns.recover(true);
-        expect(executionPosts).toBe(1);
-        expect(jobs.list(workspaceId)[0].terminal?.result.summary).toBe('Exact remote outcome');
-        expect((await origin.getProcess(parentId))?.pendingMessages).toHaveLength(1);
-        await returns.recover(true);
-        expect((await origin.getProcess(parentId))?.pendingMessages).toHaveLength(1);
-    });
-
     it('does not revive an archived origin when remote work completes', async () => {
         const result = await dispatch();
         await origin.updateProcess(parentId, { archived: true });
@@ -554,39 +463,6 @@ describe('remote Sentinel lifecycle over sender-only fixture HTTP', () => {
         expect((await origin.getProcess(parentId))?.archived).toBe(true);
         expect((await origin.getProcess(parentId))?.pendingMessages ?? []).toEqual([]);
         expect(originInfra.queueFacade.getAll()).toEqual([]);
-    });
-
-    it('does not drain an accepted busy-parent assessment after the Sentinel is archived', async () => {
-        const result = await dispatch();
-        await complete(result.resultDelivery.remote.requestId, 'completed');
-        await returns.recover(true);
-        expect((await origin.getProcess(parentId))?.pendingMessages?.[0].context).toMatchObject({ sentinelRemoteResultReview: true });
-        await origin.updateProcess(parentId, { archived: true, status: 'completed' });
-        await originInfra.bridge.recoverPendingMessages(workspaceId, parentId);
-        await returns.recover(true);
-        expect(originInfra.queueFacade.getQueued()).toEqual([]);
-        expect(jobs.list(workspaceId)[0].terminal?.delivery.state).toBe('failed');
-        expect((await origin.getProcess(parentId))?.archived).toBe(true);
-        expect(relay).not.toHaveBeenCalled();
-    });
-
-    it.each(['archived', 'deleted'] as const)('rejects a queued assessment at execution when its parent is %s', async state => {
-        await origin.updateProcess(parentId, { status: 'completed' });
-        const result = await dispatch();
-        await complete(result.resultDelivery.remote.requestId, 'completed');
-        await returns.recover(true);
-        const task = originInfra.queueFacade.getQueued()[0];
-        expect(task.payload.context).toMatchObject({ sentinelRemoteResultReview: true });
-        if (state === 'archived') await origin.updateProcess(parentId, { archived: true });
-        else await origin.removeProcess(parentId);
-        const executor = new CLITaskExecutor(origin, { aiService: createMockSDKService().service });
-        executor.setQueueManager(originInfra.registry.getQueueForRepo(repo));
-        const outcome = await executor.execute(task);
-        expect(outcome).toMatchObject({ success: false, error: expect.any(Error) });
-        const parent = await origin.getProcess(parentId);
-        if (state === 'archived') expect(parent?.archived).toBe(true);
-        else expect(parent).toBeUndefined();
-        expect(relay).not.toHaveBeenCalled();
     });
 
     it.each(['binding', 'links', 'capped'] as const)('rejects a %s result receipt without mistaking delivery failure for execution failure', async corruption => {
@@ -720,25 +596,4 @@ describe('remote Sentinel lifecycle over sender-only fixture HTTP', () => {
         expect(requests.list(workspaceId)).toEqual([]);
     });
 
-    it('returns a capped Ralph session once, with no iteration result or review', async () => {
-        const result = await dispatch({ version: 1, kind: 'ralph', workspaceId,
-            body: { goalSpec: 'Fixture goal', entryPoint: 'execute', provider: 'copilot' } });
-        const row = admissions.list(workspaceId)[0];
-        const manager = destinationInfra.registry.getQueueForRepo(repo);
-        manager.markStarted(row.executionId);
-        manager.markCompleted(row.executionId, 'Intermediate iteration');
-        await capture.restore(); await returns.recover(true);
-        expect(admissions.get(row)?.terminal).toBeUndefined();
-        expect((await origin.getProcess(parentId))?.pendingMessages ?? []).toEqual([]);
-        expect(result.sessionId).toBeTruthy();
-        await new RalphSessionStore({ dataDir: destinationDir }).recordCompletion(workspaceId, result.sessionId!, {
-            reason: 'cap', totalIterations: 3, processId: result.processId, completedAt: new Date().toISOString(),
-        });
-        await capture.restore(); await returns.recover(true); await returns.recover(true);
-        expect(jobs.list(workspaceId)[0]).toMatchObject({ child: { sessionId: result.sessionId },
-            terminal: { result: { outcome: 'capped', summary: expect.stringContaining('goal completion is not confirmed') } } });
-        expect((await origin.getProcess(parentId))?.pendingMessages).toHaveLength(1);
-        expect(executionPosts).toBe(1);
-        expect(relay).not.toHaveBeenCalled();
-    });
 });

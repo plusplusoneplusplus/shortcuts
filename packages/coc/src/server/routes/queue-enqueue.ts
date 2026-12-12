@@ -622,8 +622,9 @@ export async function prepareTaskForEnqueue(
 }
 
 /**
- * A new chat asking to be its project's orchestrator always runs as a Sentinel
- * chat; outside a project (repo group) the request is dropped.
+ * A new chat asking to be its project's orchestrator always runs as a read-only
+ * Ask chat (its orchestrator profile removes write tools); outside a project
+ * (repo group) the request is dropped.
  * @internal exported for tests
  */
 export function normalizeOrchestratorRequest(payload: ChatPayload): void {
@@ -631,7 +632,7 @@ export function normalizeOrchestratorRequest(payload: ChatPayload): void {
     if (context?.orchestrator === undefined) return;
     const { orchestrator, ...rest } = context;
     if (orchestrator === true && typeof payload.workspaceId === 'string' && isRepoGroupWorkspaceId(payload.workspaceId)) {
-        payload.mode = 'sentinel';
+        payload.mode = 'ask';
         payload.context = { ...rest, orchestrator: true } as ChatPayload['context'];
         return;
     }

@@ -4,7 +4,6 @@ import userEvent from '@testing-library/user-event';
 import { act, cleanup, render, screen, within } from '@testing-library/react';
 import { SplitWorkspacePanel } from '../../../src/react/features/repo-detail/SplitWorkspacePanel';
 import { RefreshSidebarButton } from '../../../src/react/features/chat/RefreshSidebarButton';
-import { SentinelRailShortcut } from '../../../src/react/features/chat/SentinelRailShortcut';
 import { splitWorkspaceLeftCollapsedStorageKey } from '../../../src/react/features/repo-detail/WorkspaceLeftCollapse';
 import { _resetRuntimeConfig, applyRuntimeConfigPatch } from '../../../src/react/utils/config';
 
@@ -19,21 +18,17 @@ beforeEach(() => {
 });
 afterEach(() => { cleanup(); _resetRuntimeConfig(); delete (window as any).__DASHBOARD_CONFIG__; });
 
-it('shows refresh by default, keeps expand, plus, refresh, shield ordering and preserves rail state on keyboard activation', async () => {
+it('shows refresh by default, keeps expand, plus, refresh ordering and preserves rail state on keyboard activation', async () => {
     const onRefresh = vi.fn(async () => {});
     const newChat = vi.fn();
-    const openSentinel = vi.fn();
     render(<SplitWorkspacePanel workspaceId="owner" chatList={<div>Chats</div>} gitList={<div>Git</div>}
         detail={<div>Current chat</div>} onNewChat={newChat} railShortcuts={<>
             <RefreshSidebarButton busy={false} onRefresh={onRefresh} />
-            <SentinelRailShortcut running={[]} history={[{ id: 'queue_sn', type: 'chat', mode: 'sentinel' }]}
-                selectedTaskId={null} onOpen={openSentinel} />
         </>} />);
     const rail = screen.getByTestId('split-workspace-left-rail');
     const buttons = within(rail).getAllByRole('button');
-    expect(buttons.slice(0, 4).map(button => button.dataset.testid)).toEqual([
-        'split-workspace-left-expand', 'split-workspace-left-new-chat',
-        'split-workspace-left-refresh', 'split-workspace-left-sentinel',
+    expect(buttons.slice(0, 3).map(button => button.dataset.testid)).toEqual([
+        'split-workspace-left-expand', 'split-workspace-left-new-chat', 'split-workspace-left-refresh',
     ]);
     expect(rail).toHaveClass('w-9');
     const refresh = within(rail).getByRole('button', { name: 'Refresh sidebar' });
@@ -43,7 +38,6 @@ it('shows refresh by default, keeps expand, plus, refresh, shield ordering and p
     await userEvent.setup().keyboard('{Enter}');
     expect(onRefresh).toHaveBeenCalledTimes(1);
     expect(newChat).not.toHaveBeenCalled();
-    expect(openSentinel).not.toHaveBeenCalled();
     expect(localStorage.getItem(splitWorkspaceLeftCollapsedStorageKey('owner'))).toBe('1');
     expect(screen.getByTestId('split-workspace-left-rail')).toBe(rail);
 });

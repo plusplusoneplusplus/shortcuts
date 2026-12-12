@@ -51,7 +51,7 @@ describe('sidebar job execution-mode projection', () => {
         const prepare = vi.spyOn(store.getDatabase(), 'prepare');
         const getProcess = vi.spyOn(store, 'getProcess');
         const modes = projectQueueJobModes(store, jobs);
-        expect([...modes.values()]).toEqual(['ask', 'autopilot', 'sentinel', null, null, 'ask', null]);
+        expect([...modes.values()]).toEqual(['ask', 'autopilot', 'ask', null, null, 'ask', null]);
         expect(prepare).toHaveBeenCalledTimes(1);
         expect(prepare.mock.calls[0][0]).not.toMatch(/conversation|full_prompt|tool_calls/);
         expect(getProcess).not.toHaveBeenCalled();

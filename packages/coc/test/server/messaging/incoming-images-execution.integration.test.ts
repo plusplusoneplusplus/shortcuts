@@ -506,24 +506,6 @@ describe.each(['whatsapp'] as const)('%s native images through execution and rec
         expect(ctx.facade.getAll()[0].payload.images).toEqual([IMAGE_URL]);
     });
 
-    it('hands pending images to a mode-prefixed job without running a sentinel follow-up', { timeout: 20_000 }, async () => {
-        const ctx = await harness(platform);
-        await ctx.deliver('dispatcher', '/sentinel dispatcher');
-        await ctx.settle();
-        const parent = ctx.facade.getAll()[0];
-        await ctx.deliver('image', '', true, 'dispatcher');
-        await ctx.deliver('instructions', '/autopilot fix screenshot', false, 'dispatcher');
-        expect(ctx.facade.getAll()).toHaveLength(2);
-        const job = ctx.facade.getAll().find(task => task.id !== parent.id)!;
-        expect(job).toMatchObject({ repoId: 'ws-a', payload: { mode: 'autopilot', prompt: 'fix screenshot',
-            images: [IMAGE_URL], context: { spawnedFromProcessId: parent.processId,
-                messagingOrigin: { connector: platform } } } });
-        expect(job.processId).not.toBe(parent.processId);
-        await ctx.settle();
-        expect(ctx.received.map(turn => turn.bytes)).toEqual([[], [PNG]]);
-        const parentTurns = (await ctx.store.getProcess(parent.processId!))?.conversationTurns?.filter(turn => turn.role === 'user');
-        expect(parentTurns).toHaveLength(1);
-    });
 });
 
 describe('Teams bound Sentinel native images through execution', () => {

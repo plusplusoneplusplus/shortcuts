@@ -211,14 +211,5 @@ describe('send_to_conversation post-mode delivery binding (real ProcessMessageDe
             expect((bridge.enqueue as any).mock.calls[0][0].payload.mode).toBe('ask');
         });
 
-        it('keeps a sentinel conversation in sentinel even when ask is requested', async () => {
-            const { store, bridge, tool } = setup();
-            await addChat(store, 'sentinel');
-
-            const result = await tool.handler({ processId: 'queue_target', content: 'hi', mode: 'ask' }) as any;
-
-            expect(result.error).toBeUndefined();
-            expect((bridge.enqueue as any).mock.calls[0][0].payload.mode).toBe('sentinel');
-        });
     });
 });
