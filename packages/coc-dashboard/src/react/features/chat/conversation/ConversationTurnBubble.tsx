@@ -1640,6 +1640,8 @@ export function ConversationTurnBubble({ turn, logicalTurn = turn, taskId, onRet
             : (editTurnDisabledReason ?? null);
 
     const [moreOpen, setMoreOpen] = useState(false);
+    // Open the ⋯ menu upward when the bar sits near the bottom of the window.
+    const [moreOpensUp, setMoreOpensUp] = useState(false);
     const actionBarRef = useRef<HTMLDivElement>(null);
     useEffect(() => {
         if (!moreOpen) return;
@@ -1960,7 +1962,11 @@ export function ConversationTurnBubble({ turn, logicalTurn = turn, taskId, onRet
                         aria-haspopup="menu"
                         aria-expanded={moreOpen}
                         data-testid="bubble-more-btn"
-                        onClick={() => setMoreOpen(open => !open)}
+                        onClick={() => {
+                            const rect = actionBarRef.current?.getBoundingClientRect();
+                            setMoreOpensUp(!!rect && window.innerHeight - rect.bottom < 280 && rect.top > 280);
+                            setMoreOpen(open => !open);
+                        }}
                     >
                         <MoreIcon />
                     </button>
@@ -1972,7 +1978,8 @@ export function ConversationTurnBubble({ turn, logicalTurn = turn, taskId, onRet
                         role="menu"
                         aria-label="Message actions"
                         className={cn(
-                            'turn-more-menu absolute right-0 top-full z-30 mt-1 w-64 rounded-lg border border-[#e0e0e0] bg-white py-1 text-left text-[13px] leading-5 text-[#1e1e1e] shadow-lg dark:border-[#3c3c3c] dark:bg-[#252526] dark:text-[#cccccc]',
+                            'turn-more-menu absolute right-0 z-30 w-64 rounded-lg border border-[#e0e0e0] bg-white py-1 text-left text-[13px] leading-5 text-[#1e1e1e] shadow-lg dark:border-[#3c3c3c] dark:bg-[#252526] dark:text-[#cccccc]',
+                            moreOpensUp ? 'bottom-full mb-1' : 'top-full mt-1',
                             !moreOpen && 'hidden'
                         )}
                         data-testid="turn-more-menu"
