@@ -35,7 +35,6 @@ import { createCanvasTools } from '../llm-tools/canvas-tools';
 import { createKustoTools } from '../llm-tools/kusto-tools';
 import type { KustoToolsRuntime } from '../kusto/kusto-client-runtime';
 import { createSystemOneTool, type SystemOneToolDeps } from '../llm-tools/system-one-tool';
-import { createSentinelTodosTool, createSentinelTodoTracking, MANUAL_TRACKING_GUIDANCE, SENTINEL_PR_OUTCOME_REVIEW_RULES, type SentinelTodosToolDeps } from '../llm-tools/sentinel-todos-tool';
 import { createSendToConversationTool, type EnqueueChatFn, type SendMessageFn, type SendToConversationRuntimeOptions } from '../llm-tools/send-to-conversation-tool';
 import { createListWorkspacesTool } from '../llm-tools/list-workspaces-tool';
 import { createWorkspaceDirectory, type WorkspaceDirectory } from '../servers/workspace-directory';
@@ -440,7 +439,6 @@ export function buildSendToConversationAddon(
     sendMessage?: SendMessageFn,
     runtime?: SendToConversationRuntimeOptions,
     launchRalph?: LaunchRalphFn,
-    sentinelTodos?: SentinelTodosToolDeps,
 ): { tools: Tool<any>[]; suffix: string } {
     if (!store || !enqueueChat) {
         return { tools: [], suffix: '' };
@@ -452,7 +450,6 @@ export function buildSendToConversationAddon(
     const toolRuntime = { ...runtime, workspaceDirectory: directory };
     const { tool } = createSendToConversationTool({
         store, workspaceId, enqueueChat, sendMessage, launchRalph, parentProcessId, runtime: toolRuntime,
-        ...(sentinelTodos ? { todoTracking: createSentinelTodoTracking(sentinelTodos) } : {}),
     });
     const { tool: listTool } = createListWorkspacesTool({
         directory, workspaceId, getDashboardDiscovery: runtime?.getDashboardDiscovery,
@@ -754,46 +751,6 @@ export function buildCreatePullRequestAddon(
     // No prose suffix — the tool description carries its own guidance.
     return { tools: [tool], suffix: '' };
 }
-
-// ============================================================================
-// Sentinel To-do Ledger
-// ============================================================================
-
-/**
- * Builds the `sentinel_todos` bookkeeping tool plus its dispatcher guidance.
- * Callers pass deps for Sentinel chats with the server capability. Other modes
- * and standalone executors without that capability receive no ledger addon.
- */
-export function buildSentinelTodosAddon(
-    deps: SentinelTodosToolDeps | undefined,
-): { tools: Tool<any>[]; suffix: string } {
-    if (!deps) {
-        return { tools: [], suffix: '' };
-    }
-    const { tool } = createSentinelTodosTool(deps);
-    const suffix = tagGuidanceSuffix('sentinel_todo_ledger',
-        deps.reviewOnly ? SENTINEL_PR_OUTCOME_REVIEW_RULES : SENTINEL_TODO_LEDGER_GUIDANCE);
-    return { tools: [tool], suffix };
-}
-
-/**
- * Ledger-only rules. Only Sentinel turns receive this guidance, and every
- * Sentinel turn's system message also carries `SENTINEL_JOB_REVIEW_INSTRUCTIONS`
- * with the shared To-do status rules, so they are not repeated here. Rules that
- * apply only while calling a specific action (refrain listing) live in the
- * `sentinel_todos` tool description.
- */
-export const SENTINEL_TODO_LEDGER_GUIDANCE = [
-    'This chat keeps a to-do ledger through `sentinel_todos` (bookkeeping only; it never runs or controls jobs). ' +
-        'The To-do rules in <coc-sentinel-job-review> apply to every ledger update.',
-    '- Track concrete work requests and agreed next actions, not quick questions or uncommitted brainstorm ideas. ' +
-        'Before creating an item, `list` the ledger and update a matching item instead of adding a duplicate.',
-    '- A normal item tracks the intended feature/outcome; its completion condition covers the final deliverable, not just ' +
-        'the next phase. Pass its `todoItemId` to `send_to_conversation` for every new chat or Ralph handoff; one item may link several jobs and retries.',
-    '- Remote jobs show no status here; inspect their owning chat and record the reviewed state explicitly.',
-    '- If a ledger call fails, say the work is not tracked; never relaunch a job to repair tracking.',
-    '- ' + MANUAL_TRACKING_GUIDANCE + ' Create with `type: manual`; Notes and Done when are optional.',
-].join('\n');
 
 // ============================================================================
 // LLM Tool Preferences

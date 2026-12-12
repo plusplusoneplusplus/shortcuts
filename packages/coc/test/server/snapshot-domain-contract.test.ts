@@ -35,8 +35,6 @@ import { createScheduleDomain } from '../../src/server/storage/snapshot/schedule
 import { createGitOpsDomain } from '../../src/server/storage/snapshot/git-ops-domain';
 import { createSentinelMirrorOutboxDomain, createSentinelTodosDomain } from '../../src/server/storage/snapshot/delegated-jobs-domain';
 import { SENTINEL_MIRROR_OUTBOX_FILE, SentinelMirrorOutbox } from '../../src/server/messaging/sentinel-mirror-outbox';
-import { SentinelTodoStore } from '../../src/server/sentinel-todos/sentinel-todo-store';
-import { SentinelDependencyStore, type DependencyAdmissionRecord } from '../../src/server/sentinel-todos/sentinel-dependency-store';
 import { TEAMS_CHANNEL_BINDINGS_FILE } from '../../src/server/messaging/teams-channel-binding';
 import { createDocumentsDomain } from '../../src/server/storage/snapshot/documents-domain';
 import { DocumentCollection } from '../../src/server/storage/document-collection';
@@ -223,35 +221,22 @@ describe('snapshot domain behavior', () => {
         expect(await store.getWorkspaces()).toHaveLength(0);
     });
 
-    it('sentinel-todos: excludes items from import/export and wipes only its SQLite tables', async () => {
+    /** The ledger feature was removed; existing databases keep its tables until wiped. */
+    function createLegacyTodoTables(db: ReturnType<SqliteProcessStore['getDatabase']>, tables: readonly string[]): void {
+        for (const table of tables) {
+            db.exec(`CREATE TABLE ${table} (id TEXT PRIMARY KEY)`);
+            db.prepare(`INSERT INTO ${table} (id) VALUES (?)`).run(`${table}-row`);
+        }
+    }
+    const LEGACY_TODO_TABLES = ['sentinel_todo_ledgers', 'sentinel_todo_items', 'sentinel_todo_jobs',
+        'sentinel_todo_category_sets', 'sentinel_dependency_polls'] as const;
+    const countRows = (db: ReturnType<SqliteProcessStore['getDatabase']>, table: string) =>
+        db.prepare(`SELECT id FROM ${table}`).all().length;
+
+    it('sentinel-todos: excludes legacy rows from import/export and wipes only their SQLite tables', async () => {
         const db = store.getDatabase();
         const version = db.pragma<number>('user_version', { simple: true });
-        const todos = new SentinelTodoStore(db);
-        const owner = { workspaceId: 'ws1', processId: 'p1' };
-        const { item } = todos.create(owner, { title: 'Verify delivery' }, { actor: 'user' });
-        todos.linkJob(owner, item.id, {
-            processId: 'child', workspaceId: 'ws-child', kind: 'local', openLink: '#',
-        });
-        const source = todos.create(owner, { title: 'Prerequisite', status: 'done' }, { actor: 'user' }).item;
-        todos.setDependencies(owner, item.id, todos.get(owner).items.find(candidate => candidate.id === item.id)!.revision,
-            [{ itemId: source.id, condition: { kind: 'done' } }], 'user');
-        const receipts = new SentinelDependencyStore(db, todos);
-        const admission: DependencyAdmissionRecord = {
-            itemRevision: todos.get(owner).items[0].revision, dependencies: '[]',
-            taskId: 'native-task', mode: 'ralph', workspaceId: 'ws-child', sessionId: 'native-session',
-        };
-        receipts.reserveAdmission(owner, item.id, admission);
-        receipts.startRalphStep(admission.taskId, 'iteration:1', admission.taskId);
-        receipts.reserveWake(owner, { itemId: item.id, itemRevision: admission.itemRevision,
-            ledgerRevision: todos.get(owner).revision, evaluatedAt: '2026-01-01T00:00:00.000Z', state: 'ready', edges: [] },
-        'generation', () => 'Read the current readiness');
-        receipts.persistPoll({ id: 'owner-poll', owner, nextTickAt: null });
-        todos.writeCategory(owner.workspaceId, undefined, { expectedRevision: 0, name: 'Backend' });
-        const operationalTables = ['sentinel_todo_category_sets', 'sentinel_dependency_admissions',
-            'sentinel_dependency_ralph_starts', 'sentinel_dependency_wakes', 'sentinel_dependency_polls',
-            'sentinel_todo_dependency_generations'];
-        for (const table of operationalTables) expect(db.prepare(`SELECT * FROM ${table}`).all()).toHaveLength(1);
-        const before = todos.get(owner);
+        createLegacyTodoTables(db, LEGACY_TODO_TABLES);
         const domain = createSentinelTodosDomain();
         const ctx = { dataDir, store };
         expect(await domain.collect(ctx)).toEqual({ data: {}, metadata: {}, warnings: [] });
@@ -259,30 +244,27 @@ describe('snapshot domain behavior', () => {
         await domain.restoreReplace(emptyPayload(), ctx, imported);
         await domain.restoreMerge(emptyPayload(), ctx, imported);
         expect(imported.errors).toEqual([]);
-        expect(todos.get(owner)).toEqual(before);
-        for (const table of operationalTables) expect(db.prepare(`SELECT * FROM ${table}`).all()).toHaveLength(1);
-        const plan = await domain.planWipe(ctx);
-        expect(todos.get(owner)).toEqual(before);
+        for (const table of LEGACY_TODO_TABLES) expect(countRows(db, table)).toBe(1);
         const result = { errors: [] as string[] };
-        await domain.executeWipe(ctx, plan.plan, result);
+        await domain.executeWipe(ctx, (await domain.planWipe(ctx)).plan, result);
         expect(result.errors).toEqual([]);
-        expect(todos.get(owner)).toEqual({ revision: 0, items: [] });
-        for (const table of operationalTables) expect(db.prepare(`SELECT * FROM ${table}`).all()).toHaveLength(0);
+        for (const table of LEGACY_TODO_TABLES) expect(countRows(db, table)).toBe(0);
         expect(await store.getProcess('p1')).toBeDefined();
         expect(db.prepare('SELECT id FROM queue_tasks').all()).toHaveLength(1);
         expect(db.pragma<number>('user_version', { simple: true })).toBe(version);
     });
 
-    it('sentinel-todos: reports SQLite wipe failures and rolls back all item and job deletions', async () => {
+    it('sentinel-todos: wipes nothing and reports no error on databases without the legacy tables', async () => {
+        const domain = createSentinelTodosDomain();
+        const ctx = { dataDir, store };
+        const result = { errors: [] as string[] };
+        await domain.executeWipe(ctx, (await domain.planWipe(ctx)).plan, result);
+        expect(result.errors).toEqual([]);
+    });
+
+    it('sentinel-todos: reports SQLite wipe failures and rolls back every table', async () => {
         const db = store.getDatabase();
-        const todos = new SentinelTodoStore(db);
-        const owner = { workspaceId: 'ws1', processId: 'p1' };
-        const { item } = todos.create(owner, { title: 'Keep evidence' }, { actor: 'user' });
-        const categories = todos.writeCategory(owner.workspaceId, undefined, { expectedRevision: 0, name: 'Backend' });
-        todos.linkJob(owner, item.id, {
-            processId: 'child', workspaceId: 'ws-child', kind: 'local', openLink: '#',
-        });
-        const before = todos.get(owner);
+        createLegacyTodoTables(db, LEGACY_TODO_TABLES);
         db.exec(`CREATE TEMP TRIGGER reject_todo_wipe BEFORE DELETE ON sentinel_todo_items
             BEGIN SELECT RAISE(ABORT, 'wipe failed'); END`);
         const domain = createSentinelTodosDomain();
@@ -290,14 +272,11 @@ describe('snapshot domain behavior', () => {
         const result = { errors: [] as string[] };
         await domain.executeWipe(ctx, (await domain.planWipe(ctx)).plan, result);
         expect(result.errors).toEqual([expect.stringContaining('wipe failed')]);
-        expect(todos.get(owner)).toEqual(before);
-        expect(todos.getCategories(owner.workspaceId)).toEqual(categories);
+        for (const table of LEGACY_TODO_TABLES) expect(countRows(db, table)).toBe(1);
     });
 
     it('sentinel-todos: surfaces an incomplete SQLite schema instead of reporting a successful wipe', async () => {
-        const db = store.getDatabase();
-        new SentinelTodoStore(db);
-        db.exec('DROP TABLE sentinel_todo_jobs');
+        createLegacyTodoTables(store.getDatabase(), ['sentinel_todo_ledgers', 'sentinel_todo_items']);
         const domain = createSentinelTodosDomain();
         const ctx = { dataDir, store };
         const result = { errors: [] as string[] };

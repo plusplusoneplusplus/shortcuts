@@ -54,15 +54,9 @@ Follow [root instructions](../../AGENTS.md). Load [coc-knowledge](../../.github/
 
 Sentinel is retired and its code is being deleted. `normalizeChatMode('sentinel')` returns `ask`, so no chat runs as Sentinel, and every Sentinel background service is off. Don't add Sentinel features.
 
-Coda, Refrains, Overtures (Sentinel wake rules) and PR outcome reviews are deleted; their SQLite tables and stored trigger rows stay untouched and inert. REST, SQL, tools, and flags keep the wire words.
+Coda, Refrains, Overtures (Sentinel wake rules), PR outcome reviews and the To-do ledger (with its dependencies, `sentinel_todos` tool, `/todo` bundled skill and phone `list todos` command) are deleted; their SQLite tables and stored trigger rows stay untouched and inert. REST, SQL, tools, and flags keep the wire words.
 
-- Sentinel chats are dispatchers. Coding tasks stay pending until implementation meets the completion condition. Design-only and interview-only requests finish at an artifact. Ask mode does not redefine that.
-- `send_to_conversation` create from a Sentinel defaults to `autopilot` and prefers `provider: "auto"` unless the user names a provider. Disabled Auto uses the parent's concrete provider after target validation. No silent substitution.
-- The ledger is bookkeeping. Every read and write proves the parent Sentinel owner. Emits happen after the SQLite commit. Tools and REST share `SentinelTodoService`. Ledger edits never start, retry, or cancel jobs.
-- Item type is immutable (`normal` or `manual`). No hard delete. Manual items never authorize execution, delegation, or job links. Completion never marks Done. Only an explicit verdict does.
-- Creates that omit `categoryId` may auto-pick. Explicit `categoryId` or `null` never re-picks. A user move wins the CAS.
-- Dependencies are conjunctive, cycle-free, and same-ledger. Readiness never launches work. Re-check under the writer before dispatch. Artifact acceptance and dependency authoring grant no execution permission.
-- Remote links need verified destination and request identity. Untracked remote links stay `unavailable`.
+- `send_to_conversation` create defaults to `ask` and prefers `provider: "auto"` unless the user names a provider. Disabled Auto uses the parent's concrete provider after target validation. No silent substitution.
 - Delegated jobs belong to the parent workspace. The first terminal result wins. Child output cannot change routing. Record the relationship before queue execution.
 - Result reviews use `ProcessMessageDeliveryService.deliverOnce` with a stable receipt. Never steer. Stopped parents are rejected. Cancellation notices are display-only and do not resume a stopped parent.
 
@@ -106,7 +100,7 @@ Coda, Refrains, Overtures (Sentinel wake rules) and PR outcome reviews are delet
 
 - Separate normal messaging from container relays. Config is global. WhatsApp config/auth use `messaging/whatsapp/native/config.json` and `messaging/whatsapp/native/auth/`; startup defaults off with fresh group setup when native config is absent. Repair clears only native auth. WhatsApp routing uses `messaging/whatsapp/native/state.json` and workspace-scoped `whatsapp-native-bindings.json`; preserve inactive Baileys files without importing them. Job notices use `messaging-job-notices-native.json` per workspace, importing only Teams receipts once from the untouched mixed archive. Suppress own messages and history replay.
 - Teams channel roots and replies bind the one Sentinel for that account, team, and channel. Missing owners fail closed. The fixed Teams grammar rejects repo, topic, and chat-id selection.
-- Command grammar is `coc-connector/src/shared/commands.ts`. Unknown commands return help, never the AI. `git status` and `list todos` are read-only, do not change selection, and do not invoke AI.
+- Command grammar is `coc-connector/src/shared/commands.ts`. Unknown commands return help, never the AI. `git status` is read-only, do not change selection, and do not invoke AI.
 - Plain WhatsApp text with no selected repo uses the Global workspace. `select repo` clears the topic. New chats run as `ask`. In a project (repo group), plain Teams/WhatsApp text with no chosen chat goes to the project's orchestrator (`messaging/project-orchestrator.ts`); the first such chat claims the role. Mode-prefixed text starts an ordinary chat. Do not hard-code a mode at enqueue. When the target is a Sentinel, `/ask`, `/autopilot`, and `/ralph` hand off a separate job and leave selection unchanged.
 - Image batches: five images, 10 MB decoded, 30s, all-or-nothing. Captionless retention: five images, 30 minutes, 256 contexts. Restart requires resend. Failed queue admission deletes prepared files.
 - `ask_user` from a messaging origin relays one question at a time. Approvals stay on the dashboard. Drafts cap at 32 KiB. Only exact `skip` skips.

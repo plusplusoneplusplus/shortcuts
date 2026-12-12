@@ -97,7 +97,6 @@ import { validateBotControlMetadata } from '../messaging/bot-control-metadata';
 import { processOperationAdmission } from '../processes/process-operation-admission';
 import { readAutomationTurnSource } from '../processes/automation-turn-source';
 import { connectorMessagingOrigin, isMessagingJobOrigin } from '../messaging/job-notices';
-import { SentinelDependencyStore } from '../sentinel-todos/sentinel-dependency-store';
 import { dropLegacyPrOutcomeReview } from '../processes/legacy-sentinel-tasks';
 
 // ============================================================================
@@ -497,30 +496,6 @@ export class ProcessLifecycleRunner extends BaseExecutor {
         // Follow-up: reuse the existing process
         if (isLegacyRefrainTask(task)) {
             return { success: false, error: new Error(LEGACY_REFRAIN_ERROR), durationMs: Date.now() - startTime };
-        }
-        let trackedContext = task.payload.context as Record<string, unknown> | undefined;
-        const ralphSession = (trackedContext?.ralph as { sessionId?: string } | undefined)?.sessionId;
-        const nativeTracking = SentinelDependencyStore.jobTracking(this.store.getDatabase(), task.id)
-            ?? SentinelDependencyStore.ralphTracking(this.store.getDatabase(), ralphSession);
-        if (nativeTracking) {
-            trackedContext = { ...trackedContext, sentinelTodoTracking: nativeTracking,
-                spawnedFromProcessId: trackedContext?.spawnedFromProcessId ?? nativeTracking.owner.processId };
-            task.payload.context = trackedContext;
-        }
-        if (!isChatFollowUp(task.payload) && (trackedContext?.sentinelTodoTracking || typeof trackedContext?.spawnedFromProcessId === 'string')) {
-            try {
-                const todos = this.runtime.getSentinelTodos?.();
-                if (trackedContext?.sentinelTodoTracking) {
-                    const admission = this.runtime.getSentinelDependencyAdmission?.() ?? todos?.dependencyActions;
-                    if (!admission) throw new Error('Tracked dependency admission is unavailable');
-                    await admission.guard(task, 'check');
-                } else if (todos?.dependenciesEnabled() && !trackedContext?.sentinelScrub && !task.continuationOfSessionId) {
-                    const parent = await this.store.getProcess(trackedContext!.spawnedFromProcessId as string);
-                    if (parent?.metadata?.mode === 'sentinel') throw new Error('Tracked Sentinel first execution requires dependency admission context');
-                }
-            } catch (error) {
-                return { success: false, error: error instanceof Error ? error : new Error(String(error)), durationMs: Date.now() - startTime };
-            }
         }
         if (isChatFollowUp(task.payload)) {
             const followUpPayload = task.payload as unknown as ChatPayload;
@@ -947,11 +922,6 @@ export class ProcessLifecycleRunner extends BaseExecutor {
 
         try {
             if (opts.cancelledTasks.has(task.id) || task.status === 'cancelled') throw new Error('Task cancelled');
-            if (trackedContext?.sentinelTodoTracking) {
-                const admission = this.runtime.getSentinelDependencyAdmission?.() ?? this.runtime.getSentinelTodos?.()?.dependencyActions;
-                if (!admission) throw new Error('Tracked dependency admission is unavailable');
-                await admission.guard(task, 'start');
-            }
             if (isLegacyRefrainTask(task)) throw new Error(LEGACY_REFRAIN_ERROR);
             const result = await opts.executeByTypeFn(task, prompt);
             if (taskChatStyle !== undefined

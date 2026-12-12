@@ -40,7 +40,7 @@ export function createTeamsChannelBindingsDomain(): StorageSnapshotDomain<string
     };
 }
 
-/** Sentinel to-do ledgers are keyed by local chat IDs, so they follow the same policy. */
+/** Tables left by the removed Sentinel to-do ledger; wipe clears them, import/export skips them. */
 export function createSentinelTodosDomain(): StorageSnapshotDomain<string[]> {
     return {
         id: 'sentinel-todos',

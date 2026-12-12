@@ -25,7 +25,6 @@ import type { LaunchRalphFn } from '../ralph/ralph-launch-service';
 import type { AskUserToolDeps } from '../llm-tools/ask-user-tool';
 import type { WakeupToolDeps, CronToolDeps } from '../llm-tools/cron-tools';
 import type { CreatePullRequestToolDeps } from '../llm-tools/create-pull-request-tool';
-import type { SentinelTodosToolDeps } from '../llm-tools/sentinel-todos-tool';
 import type { SystemOneAddonDeps } from './prompt-builder';
 import { buildChatToolBundle, isToolScriptingMcpEnabled } from './chat-tool-builder';
 import { resolveChatMcpServersForWorkspace } from './mcp-tool-enforcement';
@@ -92,8 +91,6 @@ export interface ChatTurnContextInput {
      * turns and omit it in ask mode so read-only chats never see the tool.
      */
     createPullRequest?: CreatePullRequestToolDeps;
-    /** `sentinel_todos` wiring; Sentinel chats only. */
-    sentinelTodos?: SentinelTodosToolDeps;
     /** Additional tool names to exclude beyond workspace preferences. */
     excludeTools?: string[];
     /** Told how each approval-gated LLM tool call was settled (timeline badge). */
@@ -217,7 +214,6 @@ export async function buildChatTurnContext(input: ChatTurnContextInput): Promise
         browserState: input.browserState,
         browserSignal: input.browserSignal,
         createPullRequest: input.createPullRequest,
-        sentinelTodos: input.sentinelTodos,
         excludeTools: orchestrator ? [...(input.excludeTools ?? []), ...ORCHESTRATOR_EXCLUDED_LLM_TOOLS] : input.excludeTools,
         onLlmToolApprovalDecision: input.onLlmToolApprovalDecision,
         includeToolScripting: orchestrator ? false : input.includeToolScripting,

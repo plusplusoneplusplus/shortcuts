@@ -19,16 +19,7 @@ export function delegatedReviewReceipt(job: DelegatedJob): string {
     return `delegated-review-${createHash('sha256').update(JSON.stringify(identity)).digest('hex')}`;
 }
 
-/** The Sentinel to-do item a delegated job serves, quoted as data in its review. */
-export interface DelegatedReviewTodo {
-    id: string;
-    revision: number;
-    title: string;
-    completionCondition: string;
-    status: string;
-}
-
-function reviewPrompt(job: DelegatedJob, sentinel: boolean, serverIdentity: string, repository?: WorkspaceInfo, todo?: DelegatedReviewTodo): string {
+function reviewPrompt(job: DelegatedJob, sentinel: boolean, serverIdentity: string, repository?: WorkspaceInfo): string {
     return `${sentinel ? '' : `${SENTINEL_JOB_REVIEW_INSTRUCTIONS}\n\n`}${job.boundary === 'grill' ? 'This is the grilling milestone only. A validated goal is spec ready, awaiting explicit user implementation approval. Return pending feature work to Todo; only explicitly design-only work may finish. Do not start execution or mark implementation Done. Failed/cancelled grilling is not execution completion.\n' : ''}${SENTINEL_JOB_REVIEW_PREFIX}
 ${JSON.stringify({
         parent: job.parent, child: job.child, jobId: job.id, title: job.title,
@@ -41,7 +32,6 @@ ${JSON.stringify({
         ...job.terminal!.result,
         links: [...new Set([buildDashboardChatReference(job.remote?.serverIdentity ?? serverIdentity, job.child.workspaceId, job.child.processId),
             ...job.terminal!.result.links.filter(link => !/^(#\/process\/|#repos\/|\/api\/workspaces\/[^/]+\/ralph-sessions\/)/.test(link))])].slice(0, 20),
-        ...(todo ? { todo } : {}),
     })}`;
 }
 
@@ -60,9 +50,6 @@ export class DelegatedJobReviews {
         queueMessagingResult?: MessagingJobNotices['queueResult'];
         reconcileMessagingNotices?: () => Promise<void>;
         recoverPendingMessages?: (workspaceId: string, processId: string) => Promise<void>;
-        /** The linked Sentinel to-do item, when to-do tracking is enabled. */
-        findTodo?: (job: DelegatedJob) => DelegatedReviewTodo | undefined;
-        onDeliveryChange?: (job: DelegatedJob) => void;
     }) {
         this.unsubscribe = onTaskTerminal(deps.queue, task => {
             void this.settleTask({ ...task, payload: { ...task.payload } }).then(() => this.reconcileNotices()).catch(error =>
@@ -119,7 +106,7 @@ export class DelegatedJobReviews {
             if (job.remote && (!sentinel || parent?.id !== job.parent.processId || parent.archived)) {
                 throw new ReviewDeliveryRejectedError('Originating Sentinel is deleted, archived or unavailable.');
             }
-            const content = reviewPrompt(job, sentinel, this.deps.jobs.serverIdentity, repository, this.findTodo(job));
+            const content = reviewPrompt(job, sentinel, this.deps.jobs.serverIdentity, repository);
             const result = await this.deps.delivery.deliverOnce(
                 job.parent.workspaceId, job.parent.processId, receiptId,
                 { content, displayContent: content, ...(job.remote ? { sentinelRemoteResultReview: true } : {}) },
@@ -145,19 +132,8 @@ export class DelegatedJobReviews {
         }
     }
 
-    private findTodo(job: DelegatedJob): DelegatedReviewTodo | undefined {
-        try { return this.deps.findTodo?.(job); }
-        catch (error) {
-            // Bookkeeping must never block result delivery.
-            console.error('[delegated-job-reviews] Could not read the linked to-do item:', error);
-            return undefined;
-        }
-    }
-
     private updateDelivery(job: DelegatedJob, expected: DelegatedJobDelivery['state'], next: DelegatedJobDelivery): void {
-        if (!this.deps.jobs.updateDelivery(job.parent.workspaceId, job.id, expected, next, job.boundary)) return;
-        try { this.deps.onDeliveryChange?.(job); }
-        catch (error) { console.error('[delegated-job-reviews] Could not notify review delivery:', error); }
+        this.deps.jobs.updateDelivery(job.parent.workspaceId, job.id, expected, next, job.boundary);
     }
 
     private async settle(job: DelegatedJob, task: QueuedTask, receiptId: string): Promise<void> {

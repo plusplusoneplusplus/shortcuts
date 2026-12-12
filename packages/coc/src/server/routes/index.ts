@@ -12,7 +12,7 @@ import type { Route } from '../types';
 import type { ProcessStore, TaskQueueManager, AIInvoker, CreateTaskInput } from '@plusplusoneplusplus/forge';
 import type { ISDKService } from '@plusplusoneplusplus/coc-agent-sdk';
 import { sdkServiceRegistry, CopilotSDKService, CodexSDKService, ClaudeSDKService, SDK_PROVIDER_CLAUDE, SDK_PROVIDER_CODEX, SDK_PROVIDER_OPENCODE, SDK_PROVIDER_FREEHAND } from '@plusplusoneplusplus/coc-agent-sdk';
-import { toQueueProcessId, isQueueProcessId, toTaskId } from '@plusplusoneplusplus/forge';
+import { toQueueProcessId } from '@plusplusoneplusplus/forge';
 import type { ProcessWebSocketServer } from '../streaming/websocket';
 import type { MultiRepoQueueRouter } from '../queue/multi-repo-queue-router';
 import type { SqliteQueuePersistence } from '../queue/sqlite-queue-persistence';
@@ -52,14 +52,6 @@ import { createDiffCommentKind } from '../tasks/comments/diff-comments-handler';
 import { registerCommentRoutes } from '../comments/comment-routes';
 import { createArtifactCommentKind } from '../canvas/canvas-comments-handler';
 import { registerChatSidenotesRoutes } from '../processes/chat-sidenotes/chat-sidenotes-handler';
-import { SentinelTodoStore } from '../sentinel-todos/sentinel-todo-store';
-import { SentinelTodoService } from '../sentinel-todos/sentinel-todo-service';
-import { SentinelDependencyStore } from '../sentinel-todos/sentinel-dependency-store';
-import { SentinelDependencyActions } from '../sentinel-todos/sentinel-dependency-actions';
-import { createSentinelDependencyTargetValidator } from '../sentinel-todos/sentinel-dependency-target';
-import { createPrStatusFetcher } from '../triggers/pr-status-fetcher';
-import { registerSentinelTodoRoutes } from '../sentinel-todos/sentinel-todo-routes';
-import { createSentinelTodoDelegationHooks } from '../sentinel-todos/sentinel-todo-delegation';
 import { registerQuickAskAnswerRoutes } from '../processes/chat-sidenotes/quick-ask-answer-handler';
 import { registerCanvasRoutes } from '../canvas/canvas-routes';
 import { registerCanvasExtensionRoutes } from '../canvas-extensions/routes';
@@ -137,7 +129,7 @@ import { registerRalphPromoteRoutes } from './ralph-promote-routes';
 import { registerRalphLaunchRoutes } from './ralph-launch-routes';
 import { registerRalphGrillingApprovalRoutes } from './ralph-grilling-approval-routes';
 import { prepareRalphGrilling } from '../ralph/grilling-state';
-import { launchRalphSession, type LaunchRalphFn, type RalphLaunchDeps } from '../ralph/ralph-launch-service';
+import { launchRalphSession, type LaunchRalphFn } from '../ralph/ralph-launch-service';
 import { createRemoteDelegationLaunch } from '../delegation/remote-delegation-launch';
 import { registerRalphResumeRoutes } from './ralph-resume-routes';
 import { registerRalphInputRoutes } from './ralph-input-routes';
@@ -288,9 +280,6 @@ export interface RegisterRoutesOptions {
      * mode "ralph".
      */
     setLaunchRalph?: (fn: LaunchRalphFn) => void;
-    /** Publish the Sentinel to-do service getter to the executor runtime. */
-    setSentinelTodos?: (get: () => SentinelTodoService | undefined) => void;
-    setSentinelDependencyAdmission?: (get: NonNullable<import('../executors/executor-runtime-contracts').ExecutorRuntimeCapabilities['getSentinelDependencyAdmission']>) => void;
     /** Publish the WhatsApp/Teams ask_user question relay to the executor runtime. */
     setAskUserQuestionRelay?: (relay: AskUserQuestionRelay) => void;
     /** Shared native Notes index lifecycle, validated by the composition root. */
@@ -497,136 +486,12 @@ export function registerAllRoutes(routes: Route[], opts: RegisterRoutesOptions):
     // enqueue via the per-repo queue manager.
     const delegatedJobs = new DelegatedJobStore(store.getDatabase(), dataDir);
     const remoteDelegationRequests = new RemoteDelegationRequestStore(dataDir, delegatedJobs);
-    // Sentinel to-do ledger: always available for Sentinel bookkeeping, never
-    // job control. It borrows the process-store connection.
-    const todoDb = store.getDatabase();
-    const todoStore = new SentinelTodoStore(todoDb);
     const decisionService = opts.decisionService ?? createDecisionService(undefined);
-    const sentinelTodos = new SentinelTodoService({
-        todos: todoStore, store, jobs: delegatedJobs, dataDir,
-        serverIdentity: getOrCreateServerIdentity(dataDir),
-        getDashboardDiscovery: () => getWsServer()?.dashboardDiscovery,
-        fetchPr: createPrStatusFetcher({ dataDir }),
-        resolveWorkspaceRoot: async workspaceId => (await store.getWorkspaces()).find(workspace => workspace.id === workspaceId)?.rootPath,
-        getDependenciesEnabled: () => false,
-        getCategoriesEnabled: () => false,
-        getExternalReferencesEnabled: () => false,
-        decisions: decisionService,
-        onCategoriesChange: ({ workspaceId, revision, affectedLedgers }) => {
-            getWsServer().broadcastProcessEvent({
-                type: 'sentinel-todo-categories-changed', workspaceId, revision, timestamp: Date.now(),
-            });
-            for (const { processId, ledgerRevision } of affectedLedgers) {
-                getWsServer().broadcastProcessEvent({
-                    type: 'sentinel-todos-changed', workspaceId, processId, ledgerRevision, timestamp: Date.now(),
-                });
-            }
-            if (affectedLedgers.length) opts.triggerManager?.refreshDependencyPolling();
-        },
-        getTask: taskId => bridge.getTask(taskId),
-        onChange: ({ owner, ledgerRevision, item }) => {
-            opts.triggerManager?.refreshDependencyPolling();
-            getWsServer().broadcastProcessEvent({
-                type: 'sentinel-todos-changed', workspaceId: owner.workspaceId, processId: owner.processId,
-                ledgerRevision, itemId: item.id, timestamp: Date.now(),
-            });
-        },
-    });
-    const dependencyReceipts = new SentinelDependencyStore(todoDb, todoStore);
-    const dependencyActions = new SentinelDependencyActions({
-        receipts: dependencyReceipts, service: sentinelTodos,
-        hasTask: taskId => !!bridge.getTask(taskId),
-        coexistingTransport: (owner, itemId, evaluation, triggerId) => {
-            const ledger = todoStore.get(owner);
-            const item = ledger.items.find(item => item.id === itemId);
-            const readyAfter = Math.max(Date.parse(item?.updatedAt ?? evaluation.evaluatedAt),
-                ...evaluation.edges.map(edge => Date.parse(edge.mergedAt
-                    ?? ledger.items.find(source => source.id === edge.dependency.itemId)?.updatedAt ?? evaluation.evaluatedAt)));
-            const triggers = opts.triggerStore?.getAll().filter(trigger => trigger.workspaceId === owner.workspaceId
-                && trigger.processId === owner.processId && trigger.binding?.itemId === itemId
-                && trigger.event.monitor === 'pr-merged') ?? [];
-            const rule = triggerId ? triggers.find(trigger => trigger.id === triggerId)
-                : triggers.find(trigger => {
-                    const event = trigger.event;
-                    const ownsTransport = (!trigger.outcome && ['active', 'paused'].includes(trigger.status))
-                        || trigger.delivery?.state === 'pending'
-                        || (trigger.delivery?.state === 'delivered' && Date.parse(trigger.delivery.firedAt) >= readyAfter);
-                    return ownsTransport && event.monitor === 'pr-merged' && evaluation.edges.some(edge => edge.pr
-                            && edge.pr.provider === event.pr.provider && edge.pr.host === event.pr.host
-                            && edge.pr.repoPath.toLowerCase() === event.pr.repoPath.toLowerCase() && edge.pr.number === event.pr.number);
-                });
-            if (!rule || (rule.outcome && !rule.delivery)) return undefined;
-            const event = rule.event;
-            if (event.monitor !== 'pr-merged' || !evaluation.edges.some(edge => edge.pr
-                && edge.pr.provider === event.pr.provider && edge.pr.host === event.pr.host
-                && edge.pr.repoPath.toLowerCase() === event.pr.repoPath.toLowerCase() && edge.pr.number === event.pr.number)) return undefined;
-            return { triggerId: rule.id, state: rule.delivery?.state === 'delivered' ? 'delivered' : 'waiting' };
-        },
-        delivery: new ProcessMessageDeliveryService({ store, bridge: bridgeWithResolvedDefaults }),
-        validateProvider: validateSendToConversationProvider,
-        validateOwner: owner => {
-            if (!todoDb.prepare('SELECT id FROM workspaces WHERE id = ?').get(owner.workspaceId)) {
-                throw new Error('Native dependency owner workspace is unavailable');
-            }
-        },
-        validateTarget: createSentinelDependencyTargetValidator(store, bridge),
-        validateCurrent: (provider, workspaceId, mode, owner) => {
-            const config = opts.runtimeConfigService?.config ?? opts.resolvedConfig;
-            if (!sentinelTodos.dependenciesEnabled()) throw new Error('Sentinel dependency admission is disabled');
-            if (!opts.triggerManager) throw new Error('Existing trigger scheduler is unavailable for dependency wakes');
-            if (provider && provider !== 'copilot' && config?.[provider]?.enabled !== true) throw new Error('Selected provider is disabled');
-            if (provider && !sdkServiceRegistry.get(provider)) throw new Error('Selected provider is unavailable');
-            if (!bridge.getManagerByRepoId(workspaceId)) throw new Error('Selected target workspace is unavailable');
-            if (mode === 'ralph' && !getRalphEnabled()) throw new Error('Ralph mode is disabled');
-            const parent = todoDb.prepare('SELECT metadata FROM processes WHERE id = ?').get<{ metadata: string }>(owner.processId);
-            const metadata = parent?.metadata ? JSON.parse(parent.metadata) : undefined;
-            const queued = !parent && isQueueProcessId(owner.processId) ? bridge.getTask(toTaskId(owner.processId)) : undefined;
-            if (parent ? metadata?.mode !== 'sentinel' || metadata?.workspaceId !== owner.workspaceId
-                : queued?.payload.mode !== 'sentinel' || (queued?.payload.workspaceId ?? queued?.repoId) !== owner.workspaceId
-                    || !['queued', 'running'].includes(queued?.status ?? '')) {
-                throw new Error('Sentinel owner is unavailable');
-            }
-            const workspace = todoDb.prepare('SELECT root_path, virtual FROM workspaces WHERE id = ?')
-                .get<{ root_path: string; virtual: number }>(workspaceId);
-            if (!workspace || workspace.virtual || !todoDb.prepare('SELECT id FROM workspaces WHERE id = ?').get(owner.workspaceId)) {
-                throw new Error('Dependency admission requires registered local owner and concrete target workspaces');
-            }
-            return workspace.root_path;
-        },
-        onChange: (owner, itemId) => {
-            opts.triggerManager?.refreshDependencyPolling();
-            getWsServer().broadcastProcessEvent({ type: 'sentinel-todos-changed', ...owner, itemId,
-                ledgerRevision: todoStore.get(owner).revision, timestamp: Date.now() });
-        },
-    });
-    sentinelTodos.dependencyActions = dependencyActions;
-    const dependencyRalphFailure: NonNullable<RalphLaunchDeps['onTrackedLaunchFailure']> = (input, error) => {
-        const token = input.sentinelTodoTracking;
-        if (token) dependencyActions.block(token.owner, token.itemId, error, input.requestId);
-    };
-    opts.setSentinelDependencyAdmission?.(() => dependencyActions);
-    const disposeDependencyPolling = opts.triggerManager?.setDependencyPolling({
-        entries: () => sentinelTodos.dependenciesEnabled() ? dependencyReceipts.polls() : [],
-        persist: entry => dependencyReceipts.persistPoll(entry),
-        tick: entry => dependencyActions.poll(entry.owner),
-    });
-    registerSentinelTodoRoutes({ routes, service: sentinelTodos });
-    opts.setSentinelTodos?.(() => sentinelTodos);
     const previousRemoveWorkspace = store.removeWorkspace;
     const canvasRemoveWorkspace: ProcessStore['removeWorkspace'] = async id => opts.canvasExtensionRuntime
         ? opts.canvasExtensionRuntime.hosts.removeWorkspace(id, () => previousRemoveWorkspace.call(store, id))
         : previousRemoveWorkspace.call(store, id);
     store.removeWorkspace = canvasRemoveWorkspace;
-    const dependencyReady = (async () => {
-        if (sentinelTodos.dependenciesEnabled()) for (const entry of dependencyReceipts.polls()) {
-            try { await dependencyActions.poll(entry.owner); }
-            catch (error) { console.error('[sentinel-dependencies] Recovery unavailable:', error); }
-        }
-    })();
-    const unsubscribeDependencyConfig = opts.runtimeConfigService?.onChange(() => {
-        opts.triggerManager?.refreshDependencyPolling();
-    });
-    const sentinelTodoHooks = createSentinelTodoDelegationHooks(sentinelTodos);
     // Bound after the WhatsApp connector is wired below.
     let autoCompactionOrigins: ReturnType<typeof createAutoCompactionOrigins> | undefined;
     const jobNotices = new MessagingJobNotices({
@@ -644,15 +509,10 @@ export function registerAllRoutes(routes: Route[], opts: RegisterRoutesOptions):
         reconcileMessagingNotices: () => jobNotices.reconcile(),
         delivery: new ProcessMessageDeliveryService({ store, bridge: bridgeWithResolvedDefaults }),
         recoverPendingMessages: (workspaceId, processId) => bridge.recoverPendingMessages(workspaceId, processId),
-        findTodo: job => sentinelTodoHooks.findTodo(job),
-        onDeliveryChange: job => sentinelTodoHooks.deliveryChanged(job),
     });
     const delegatedJobResults = new DelegatedJobResults({
         jobs: delegatedJobs, store, dataDir, queue: queueFacade, sessions: new RalphSessionStore({ dataDir }),
-        onResult: job => {
-            sentinelTodoHooks.recordResult(job);
-            return delegatedJobReviews.schedule(job);
-        },
+        onResult: job => delegatedJobReviews.schedule(job),
     });
     // Quarantine interrupted outbound sends before recovered results can add new receipts.
     const delegatedResultsRestored = jobNotices.restore().catch(error =>
@@ -662,23 +522,8 @@ export function registerAllRoutes(routes: Route[], opts: RegisterRoutesOptions):
     const sentinelDelegationDeps: Parameters<typeof createSentinelDelegationEnqueue>[0] = {
         store, jobs: delegatedJobs, hasTask: taskId => !!bridge.getTask(taskId),
         getTask: taskId => bridge.getTask(taskId),
-        onTrackedFailure: (input, error) => {
-            const token = (input.payload.context as Record<string, unknown> | undefined)?.sentinelTodoTracking as
-                import('@plusplusoneplusplus/coc-client').SentinelTodoTrackedAdmission | undefined;
-            if (token && !bridge.getTask(input.id!)) dependencyActions.block(token.owner, token.itemId, error, input.id);
-        },
     };
-    const registerSentinelDelegation = createSentinelDelegationEnqueue({
-        ...sentinelDelegationDeps,
-        guardTracked: async input => {
-            const context = input.payload.context as Record<string, unknown> | undefined;
-            if (context?.sentinelTodoTracking) return dependencyActions.guard(input, 'enqueue');
-            if (!sentinelTodos.dependenciesEnabled() || context?.sentinelScrub || typeof context?.spawnedFromProcessId !== 'string') return;
-            const parent = await store.getProcess(context.spawnedFromProcessId);
-            const queued = !parent && isQueueProcessId(context.spawnedFromProcessId) ? bridge.getTask(toTaskId(context.spawnedFromProcessId)) : undefined;
-            if (parent?.metadata?.mode === 'sentinel' || queued?.payload.mode === 'sentinel') throw new Error('Sentinel tracked launches require owner/item admission context');
-        },
-    });
+    const registerSentinelDelegation = createSentinelDelegationEnqueue(sentinelDelegationDeps);
     // Phone hand-offs are explicit user commands, not Sentinel tool launches,
     // so they register as delegations without to-do item admission.
     const registerMessagingHandOff = createSentinelDelegationEnqueue(sentinelDelegationDeps);
@@ -698,8 +543,6 @@ export function registerAllRoutes(routes: Route[], opts: RegisterRoutesOptions):
             enqueueViaBridge(task, bridge, queueGlobalState, globalWorkspaceRootPath, store));
     });
     opts.setLaunchRalph?.((input) => launchRalphSession(input, {
-        guardTrackedLaunch: input => dependencyActions.preflightRalph(input),
-        onTrackedLaunchFailure: dependencyRalphFailure,
         bridge: delegatedRalphBridge,
         getRalphEnabled,
         dataDir,
@@ -828,13 +671,8 @@ export function registerAllRoutes(routes: Route[], opts: RegisterRoutesOptions):
     // name / remote clone-key targets, and messaging `list remotes`.
     const remoteReturn = new RemoteDelegationReturn({
         requests: remoteDelegationRequests, jobs: delegatedJobs, store, remotes: remoteServerRuntime,
-        onRegistered: job => sentinelTodos.linkRemoteFollowUp(job),
         enabled: () => false,
-        onResult: async job => {
-            sentinelTodoHooks.recordResult(job);
-            await delegatedJobReviews.schedule(job);
-        },
-        onDeliveryChange: job => sentinelTodoHooks.deliveryChanged(job),
+        onResult: job => delegatedJobReviews.schedule(job),
     });
     const remoteReturnReady = delegatedResultsRestored.then(() => remoteReturn.recover());
     remoteReturn.start();
@@ -1318,7 +1156,6 @@ export function registerAllRoutes(routes: Route[], opts: RegisterRoutesOptions):
         executeFollowUp: async (processId, message, mode) =>
             bridge.executeFollowUp(processId, message, undefined, await resolveMessagingChatMode(processId, mode)),
         getQuota: getMessagingQuota,
-        getTodos: () => sentinelTodos,
         compact: (proc, instructions, origin) => compactProcess(store, proc, instructions, bridge,
             origin ? taskId => jobNotices.track({ processId: proc.id, workspaceId: proc.metadata!.workspaceId!, origin, taskId }) : undefined),
         remotes: workspaceDirectory,
@@ -1464,7 +1301,6 @@ export function registerAllRoutes(routes: Route[], opts: RegisterRoutesOptions):
         remotes: workspaceDirectory,
         questions: questionRelay,
         handOff: messagingHandOff,
-        getTodos: () => sentinelTodos,
         getTask: taskId => queueFacade.getTask(taskId),
         topicQueue: queueFacade,
         projectOrchestrator,
@@ -1511,8 +1347,6 @@ export function registerAllRoutes(routes: Route[], opts: RegisterRoutesOptions):
         remoteResults.dispose();
         remoteReturn.dispose();
         delegatedJobReviews.dispose();
-        unsubscribeDependencyConfig?.();
-        disposeDependencyPolling?.();
         if (store.removeWorkspace === canvasRemoveWorkspace) store.removeWorkspace = previousRemoveWorkspace;
     });
 
@@ -1535,8 +1369,7 @@ export function registerAllRoutes(routes: Route[], opts: RegisterRoutesOptions):
     registerRalphMaxIterationsRoutes(routes, { dataDir });
     registerRalphNewLoopRoutes(routes, { bridge: bridgeWithResolvedDefaults, store, dataDir });
     registerRalphPromoteRoutes(routes, { bridge: bridgeWithResolvedDefaults, store, dataDir });
-    registerRalphLaunchRoutes(routes, { bridge: delegatedRalphBridge, dataDir, store, getGitWorktreeExecutionEnabled, getRalphEnabled,
-        guardTrackedLaunch: input => dependencyActions.preflightRalph(input), onTrackedLaunchFailure: dependencyRalphFailure });
+    registerRalphLaunchRoutes(routes, { bridge: delegatedRalphBridge, dataDir, store, getGitWorktreeExecutionEnabled, getRalphEnabled });
     registerRalphResumeRoutes(routes, { bridge: bridgeWithResolvedDefaults, store, dataDir });
     registerRalphInputRoutes(routes, { bridge: bridgeWithResolvedDefaults, store, dataDir, getWsServer });
     registerRalphSubmitRoutes(routes, { bridge: bridgeWithResolvedDefaults, store, dataDir });
@@ -1762,6 +1595,6 @@ export function registerAllRoutes(routes: Route[], opts: RegisterRoutesOptions):
     );
 
     return { teamsMessagingManager, whatsappMessagingManager, workItemGitHubPullPoller, workItemAzureBoardsPullPoller, autoPullManager, agentProvidersQuotaCache, quotaPauseWatcher, activeWorkspaceBackgroundRefresher, dreamIdleScheduler, repoTreeService,
-        startupReady: Promise.all([dependencyReady, remoteResultsReady, remoteReturnReady]).then(() => undefined),
+        startupReady: Promise.all([remoteResultsReady, remoteReturnReady]).then(() => undefined),
         teamsIc3OwnCommands, teamsReactions, canvasMutations, remoteServerRuntime };
 }

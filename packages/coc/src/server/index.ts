@@ -349,10 +349,6 @@ export async function createExecutionServer(options: ExecutionServerOptions = {}
     // Forward declaration — the WhatsApp/Teams ask_user question relay, bound at
     // the route layer where the connectors are created.
     let askUserQuestionRelay: import('./messaging/ask-user-relay').AskUserQuestionRelay | undefined;
-    // Forward declaration — the Sentinel to-do service getter, bound
-    // at the route layer where the ledger service is created.
-    let getSentinelTodosCapability: (() => import('./sentinel-todos/sentinel-todo-service').SentinelTodoService | undefined) | undefined;
-    let getSentinelDependencyAdmissionCapability: import('./executors/executor-runtime-contracts').ExecutorRuntimeCapabilities['getSentinelDependencyAdmission'];
 
 
     // Native Teams sign-in always needs pending lifecycle routes.
@@ -565,9 +561,7 @@ export async function createExecutionServer(options: ExecutionServerOptions = {}
         () => decisionService,
         () => askUserQuestionRelay,
         () => launchRalphCapability,
-        () => getSentinelTodosCapability?.(),
         () => kustoRuntime,
-        () => getSentinelDependencyAdmissionCapability?.(),
         () => getBrowserRuntime?.(),
         () => browserState,
         () => toolInventoryStore,
@@ -910,8 +904,6 @@ export async function createExecutionServer(options: ExecutionServerOptions = {}
         setBrowserControl: (getRuntime, state) => { getBrowserRuntime = getRuntime; browserState = state; },
         setLaunchRalph: (fn) => { launchRalphCapability = fn; },
         setAskUserQuestionRelay: (relay) => { askUserQuestionRelay = relay; },
-        setSentinelTodos: (get) => { getSentinelTodosCapability = get; },
-        setSentinelDependencyAdmission: (get) => { getSentinelDependencyAdmissionCapability = get; },
         setSendToConversationRuntime: (runtime) => { sendToConversationRuntime = runtime; },
         notesSearchService,
     });
@@ -1034,10 +1026,7 @@ export async function createExecutionServer(options: ExecutionServerOptions = {}
         terminalInfra?.terminalWsServer,
         languageServerInfra.languageServerWsServer,
         () => runtimeConfigService.config.features.botManagedConversations === true,
-        process => {
-            const workspaceId = process.metadata?.workspaceId;
-            if (typeof workspaceId === 'string') getSentinelTodosCapability?.()?.notifyJobModeChanged(process.id, workspaceId);
-        },
+        undefined,
         process => {
             const workspaceId = process.metadata?.workspaceId;
             if (typeof workspaceId !== 'string') return;
