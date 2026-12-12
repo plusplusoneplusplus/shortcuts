@@ -183,6 +183,8 @@ export interface RemoteProjectChat {
     pullRequests?: Array<{ name: string; url: string }>;
     sandboxStatus?: SandboxStatus;
     chatStatus?: string;
+    /** The project orchestrator chat that started this thread, when one did. */
+    parentProcessId?: string;
 }
 
 export interface StartRemoteProjectChatRequest {
@@ -191,6 +193,8 @@ export interface StartRemoteProjectChatRequest {
     provider?: string;
     model?: string;
     title?: string;
+    /** Orchestrator chat starting this thread (server-internal callers). */
+    parentProcessId?: string;
 }
 
 export interface RemoteProjectChatsResponse {

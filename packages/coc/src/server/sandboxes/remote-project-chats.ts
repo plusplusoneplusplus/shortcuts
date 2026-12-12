@@ -161,6 +161,7 @@ export class RemoteProjectChats {
             sandboxStatus: sandbox.status,
             createdAt: stamp,
             updatedAt: stamp,
+            ...(request.parentProcessId ? { parentProcessId: request.parentProcessId } : {}),
             pending: { content, mode, ...(request.provider ? { provider: request.provider } : {}), ...(request.model ? { model: request.model } : {}) },
         };
         this.links.put(projectId, link.id, link);

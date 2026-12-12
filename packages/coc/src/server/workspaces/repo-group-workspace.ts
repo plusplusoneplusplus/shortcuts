@@ -48,6 +48,12 @@ export interface RepoGroupFile {
      * (`LOCAL_SANDBOX_SERVER_ID`), else on that registered remote CoC server.
      */
     runOn?: RepoGroupRunOn;
+    /**
+     * The project's orchestrator: its one Sentinel chat that plans and starts
+     * threads but cannot change anything itself (Projects look). Set by the
+     * first `context.orchestrator` chat queued in the group.
+     */
+    orchestratorProcessId?: string;
 }
 
 export interface RepoGroupRunOn {
@@ -228,6 +234,7 @@ function writeGroupFile(dataDir: string, groupId: string, file: RepoGroupFile): 
         ...(Object.keys(descriptions).length > 0 ? { descriptions } : {}),
         ...(readOnlyMembers.length > 0 ? { readOnlyMembers } : {}),
         ...(file.runOn ? { runOn: { serverId: file.runOn.serverId } } : {}),
+        ...(file.orchestratorProcessId ? { orchestratorProcessId: file.orchestratorProcessId } : {}),
     };
     fs.writeFileSync(groupFilePath(dataDir, groupId), JSON.stringify(payload, null, 2) + '\n', 'utf-8');
 }
@@ -284,12 +291,14 @@ export function readRepoGroup(
             members,
         );
         const runOn = parseRunOn((parsed as { runOn?: unknown }).runOn);
+        const orchestrator = (parsed as { orchestratorProcessId?: unknown }).orchestratorProcessId;
         return {
             name: parsed.name,
             members,
             ...(descriptions ? { descriptions } : {}),
             ...(readOnlyMembers ? { readOnlyMembers } : {}),
             ...(runOn ? { runOn } : {}),
+            ...(typeof orchestrator === 'string' && orchestrator ? { orchestratorProcessId: orchestrator } : {}),
         };
     } catch {
         return undefined;
@@ -416,12 +425,34 @@ async function updateRepoGroupUnlocked(
         descriptions: Object.keys(descriptions).length > 0 ? descriptions : undefined,
         readOnlyMembers: readOnlyMembers.length > 0 ? readOnlyMembers : undefined,
         runOn: updates.runOn === null ? undefined : updates.runOn !== undefined ? parseRunOn(updates.runOn) : current.runOn,
+        orchestratorProcessId: current.orchestratorProcessId,
     };
     writeGroupFile(dataDir, groupId, next);
     if (next.name !== current.name) {
         await store.updateWorkspace(groupId, { name: next.name });
     }
     return next;
+}
+
+/**
+ * Record `processId` as the group's orchestrator unless it already has one
+ * whose process still exists. Returns the orchestrator id the group ends up
+ * with, or `undefined` when the group does not exist.
+ */
+export async function claimRepoGroupOrchestrator(
+    dataDir: string,
+    store: ProcessStore,
+    groupId: string,
+    processId: string,
+): Promise<string | undefined> {
+    return withRepoGroupMutation(dataDir, async () => {
+        const current = readRepoGroup(dataDir, groupId);
+        if (!current) return undefined;
+        const existing = current.orchestratorProcessId;
+        if (existing && existing !== processId && await store.getProcess(existing)) return existing;
+        writeGroupFile(dataDir, groupId, { ...current, orchestratorProcessId: processId });
+        return processId;
+    });
 }
 
 /**

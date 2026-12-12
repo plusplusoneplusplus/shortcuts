@@ -13,6 +13,7 @@ import {
     resolveRepoGroupMembers,
     deleteRepoGroup,
     REPO_GROUP_DESCRIPTION_MAX_LENGTH,
+    claimRepoGroupOrchestrator,
 } from '../../src/server/workspaces/repo-group-workspace';
 
 describe('repo-group-workspace', () => {
@@ -465,6 +466,29 @@ describe('repo-group-workspace', () => {
             expect(await deleteRepoGroup(store, 'group-missing')).toBe(false);
             expect(await deleteRepoGroup(store, 'ws-v2-aaa')).toBe(false);
             expect((await store.getWorkspaces()).find(w => w.id === 'ws-v2-aaa')).toBeDefined();
+        });
+    });
+    describe('claimRepoGroupOrchestrator', () => {
+        it('records the first orchestrator, keeps it across updates, and refuses a second while it exists', async () => {
+            const ws = await createRepoGroup(tmpDir, store, { name: 'Proj', members: ['ws-v2-aaa'] });
+            expect(await claimRepoGroupOrchestrator(tmpDir, store, ws.id, 'queue_one')).toBe('queue_one');
+            expect(readRepoGroup(tmpDir, ws.id)?.orchestratorProcessId).toBe('queue_one');
+
+            await updateRepoGroup(tmpDir, store, ws.id, { name: 'Renamed' });
+            expect(readRepoGroup(tmpDir, ws.id)?.orchestratorProcessId).toBe('queue_one');
+
+            await store.addProcess({ id: 'queue_one', type: 'chat', promptPreview: 'p', fullPrompt: 'p', status: 'completed', startTime: new Date(), metadata: { type: 'chat', workspaceId: ws.id } } as any);
+            expect(await claimRepoGroupOrchestrator(tmpDir, store, ws.id, 'queue_two')).toBe('queue_one');
+        });
+
+        it('replaces an orchestrator whose chat is gone', async () => {
+            const ws = await createRepoGroup(tmpDir, store, { name: 'Proj', members: ['ws-v2-aaa'] });
+            await claimRepoGroupOrchestrator(tmpDir, store, ws.id, 'queue_gone');
+            expect(await claimRepoGroupOrchestrator(tmpDir, store, ws.id, 'queue_new')).toBe('queue_new');
+        });
+
+        it('returns undefined for an unknown project', async () => {
+            expect(await claimRepoGroupOrchestrator(tmpDir, store, 'group-missing', 'queue_x')).toBeUndefined();
         });
     });
 });

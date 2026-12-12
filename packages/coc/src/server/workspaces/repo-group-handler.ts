@@ -468,7 +468,11 @@ export function registerRepoGroupRoutes(
                     return handleAPIError(res, notFound('Project'));
                 }
                 const members = await resolveRepoGroupMembers(dataDir, store, id);
-                sendJSON(res, 200, { id, name: file.name, members, ...(file.runOn ? { runOn: file.runOn } : {}) });
+                sendJSON(res, 200, {
+                    id, name: file.name, members,
+                    ...(file.runOn ? { runOn: file.runOn } : {}),
+                    ...(file.orchestratorProcessId ? { orchestratorProcessId: file.orchestratorProcessId } : {}),
+                });
             } catch (err) {
                 handleAPIError(res, err);
             }
@@ -510,7 +514,11 @@ export function registerRepoGroupRoutes(
                 }
                 broadcast(id, 'updated');
                 const members = await resolveRepoGroupMembers(dataDir, store, id);
-                sendJSON(res, 200, { id, name: updated.name, members, ...(updated.runOn ? { runOn: updated.runOn } : {}) });
+                sendJSON(res, 200, {
+                    id, name: updated.name, members,
+                    ...(updated.runOn ? { runOn: updated.runOn } : {}),
+                    ...(updated.orchestratorProcessId ? { orchestratorProcessId: updated.orchestratorProcessId } : {}),
+                });
             } catch (err) {
                 handleAPIError(res, err instanceof RepoGroupValidationError ? badRequest(err.message) : err);
             }
