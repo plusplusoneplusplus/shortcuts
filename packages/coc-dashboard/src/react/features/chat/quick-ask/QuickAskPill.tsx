@@ -3,35 +3,50 @@
  * inside an assistant turn. Portals to document.body with a high z-index and a
  * quick fade/scale-in.
  *
- * When `onAttach` is supplied the pill becomes a split pill: "✨ Ask AI", a thin
- * divider, and "📎 Attach" inside the same rounded container.
+ * Actions sit in one rounded container, split by thin dividers, in this order:
+ * "↩ Reply" (`onReply`), "✨ Ask AI" (`onAsk`), "📎 Attach" (`onAttach`) and a
+ * mic (`onReplyByVoice`, only when voice dictation is enabled). Each action
+ * renders only when its handler is supplied.
  */
 
-import { useEffect, useRef, useState } from 'react';
+import { Fragment, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import ReactDOM from 'react-dom';
 import { clampToViewport } from '../../../tasks/comments/viewportUtils';
+import { useVoiceDictationEnabled } from '../../../hooks/feature-flags/useVoiceDictationEnabled';
 
 export interface QuickAskPillProps {
     /** Viewport rect of the selection. */
     rect: { top: number; left: number; bottom: number; right: number };
-    /** Fire the lookup. */
-    onAsk: () => void;
+    /** Fire the lookup. Omit to hide "Ask AI" (side-notes disabled). */
+    onAsk?: () => void;
+    /** Open the inline reply box for the selection. */
+    onReply?: () => void;
+    /** Open the inline reply box and start voice dictation. */
+    onReplyByVoice?: () => void;
     /** Dismiss without asking. */
     onDismiss: () => void;
     /** Attach the selection as chat context. Omit to render the Ask-AI-only pill. */
     onAttach?: () => void;
 }
 
-const PILL_WIDTH_ASK_ONLY = 92;
-/** Split pill: Ask AI + 1px divider + Attach. */
-const PILL_WIDTH_SPLIT = 180;
+/** Rough per-action widths, used for placement until the pill is measured. */
+const ACTION_WIDTH = { reply: 72, ask: 92, attach: 88, mic: 32 };
 const PILL_HEIGHT = 28;
 const GAP = 8;
 
-export function QuickAskPill({ rect, onAsk, onDismiss, onAttach }: QuickAskPillProps) {
+export function QuickAskPill({ rect, onAsk, onDismiss, onAttach, onReply, onReplyByVoice }: QuickAskPillProps) {
     const ref = useRef<HTMLDivElement>(null);
-    const PILL_WIDTH = onAttach ? PILL_WIDTH_SPLIT : PILL_WIDTH_ASK_ONLY;
+    const voiceEnabled = useVoiceDictationEnabled();
+    const showMic = !!onReplyByVoice && voiceEnabled;
+    const estimated = (onReply ? ACTION_WIDTH.reply : 0) + (onAsk ? ACTION_WIDTH.ask : 0)
+        + (onAttach ? ACTION_WIDTH.attach : 0) + (showMic ? ACTION_WIDTH.mic : 0);
+    const [measured, setMeasured] = useState<number | null>(null);
+    const PILL_WIDTH = measured ?? estimated;
     const [mounted, setMounted] = useState(false);
+    useLayoutEffect(() => {
+        const w = ref.current?.offsetWidth;
+        if (w && w !== measured) setMeasured(w);
+    });
 
     // Prefer above the selection; clampToViewport nudges it back on-screen.
     const desired = { top: rect.top - PILL_HEIGHT - GAP, left: rect.left };
@@ -55,6 +70,73 @@ export function QuickAskPill({ rect, onAsk, onDismiss, onAttach }: QuickAskPillP
         return () => document.removeEventListener('keydown', handler);
     }, [onDismiss]);
 
+    // Every action's mousedown is preventDefault-ed: the handlers read the live
+    // selection, which a default mousedown would collapse.
+    const actions: Array<{ key: string; node: React.ReactNode }> = [];
+    if (onReply) {
+        actions.push({ key: 'reply', node: (
+            <button
+                type="button"
+                data-testid="quick-reply-pill"
+                onMouseDown={e => e.preventDefault()}
+                onClick={onReply}
+                className="inline-flex items-center gap-1 px-2.5 h-full text-[#e0e0e0] hover:bg-[#2d2d2e]"
+                title="Reply to the selected text"
+            >
+                <span aria-hidden="true">↩</span>
+                <span>Reply</span>
+            </button>
+        ) });
+    }
+    if (onAsk) {
+        actions.push({ key: 'ask', node: (
+            <button
+                type="button"
+                data-testid="quick-ask-pill"
+                onMouseDown={e => e.preventDefault()}
+                onClick={onAsk}
+                className="inline-flex items-center gap-1 px-2.5 h-full text-[#3794ff] hover:bg-[#2d2d2e]"
+                title="Ask AI about the selected text (Cmd/Ctrl+J)"
+            >
+                <span aria-hidden="true">✨</span>
+                <span>Ask AI</span>
+            </button>
+        ) });
+    }
+    if (onAttach) {
+        actions.push({ key: 'attach', node: (
+            <button
+                type="button"
+                data-testid="quick-ask-attach-pill"
+                onMouseDown={e => e.preventDefault()}
+                onClick={onAttach}
+                className="inline-flex items-center gap-1 px-2.5 h-full text-[#4ec9b0] hover:bg-[#2d2d2e]"
+                title="Attach selection as context"
+            >
+                <span aria-hidden="true">📎</span>
+                <span>Attach</span>
+            </button>
+        ) });
+    }
+    if (showMic) {
+        actions.push({ key: 'mic', node: (
+            <button
+                type="button"
+                data-testid="quick-reply-voice-pill"
+                onMouseDown={e => e.preventDefault()}
+                onClick={onReplyByVoice}
+                className="inline-flex items-center justify-center w-8 h-full text-[#b0b0b0] hover:bg-[#2d2d2e] hover:text-[#e0e0e0]"
+                title="Reply by voice"
+                aria-label="Reply by voice"
+            >
+                <svg width="12" height="12" viewBox="0 0 16 16" fill="none" aria-hidden="true">
+                    <rect x="5.5" y="1.5" width="5" height="8.5" rx="2.5" stroke="currentColor" strokeWidth="1.3" />
+                    <path d="M3 7.5a5 5 0 0 0 10 0M8 12.5v2" stroke="currentColor" strokeWidth="1.3" strokeLinecap="round" />
+                </svg>
+            </button>
+        ) });
+    }
+
     return ReactDOM.createPortal(
         <div
             ref={ref}
@@ -67,36 +149,12 @@ export function QuickAskPill({ rect, onAsk, onDismiss, onAttach }: QuickAskPillP
                 transform: mounted ? 'scale(1)' : 'scale(0.9)',
             }}
         >
-            <button
-                type="button"
-                data-testid="quick-ask-pill"
-                // Prevent the click from collapsing/altering the selection before onAsk.
-                onMouseDown={e => e.preventDefault()}
-                onClick={onAsk}
-                className="inline-flex items-center gap-1 px-2.5 h-full text-[#3794ff] hover:bg-[#2d2d2e]"
-                title="Ask AI about the selected text (Cmd/Ctrl+J)"
-            >
-                <span aria-hidden="true">✨</span>
-                <span>Ask AI</span>
-            </button>
-            {onAttach && (
-                <>
-                    <span className="w-px h-4 bg-[#3c3c3c]" aria-hidden="true" />
-                    <button
-                        type="button"
-                        data-testid="quick-ask-attach-pill"
-                        // Same load-bearing preventDefault: the handler reads the
-                        // live selection, which a default mousedown would collapse.
-                        onMouseDown={e => e.preventDefault()}
-                        onClick={onAttach}
-                        className="inline-flex items-center gap-1 px-2.5 h-full text-[#4ec9b0] hover:bg-[#2d2d2e]"
-                        title="Attach selection as context"
-                    >
-                        <span aria-hidden="true">📎</span>
-                        <span>Attach</span>
-                    </button>
-                </>
-            )}
+            {actions.map((action, i) => (
+                <Fragment key={action.key}>
+                    {i > 0 && <span className="w-px h-4 bg-[#3c3c3c]" aria-hidden="true" />}
+                    {action.node}
+                </Fragment>
+            ))}
         </div>,
         document.body,
     );
