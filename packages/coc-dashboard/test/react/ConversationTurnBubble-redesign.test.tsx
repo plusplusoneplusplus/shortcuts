@@ -38,73 +38,17 @@ function makeTurn(overrides: Partial<ClientConversationTurn> = {}): ClientConver
     };
 }
 
-describe('ConversationTurnBubble redesign — avatar tile', () => {
-    beforeEach(() => {
-        vi.restoreAllMocks();
+describe('ConversationTurnBubble redesign — no avatar tiles', () => {
+    it.each(['user', 'assistant'] as const)('renders no avatar for %s turns', role => {
+        const { container } = render(<ConversationTurnBubble turn={makeTurn({ role })} />);
+        expect(container.querySelector('.turn-avatar')).toBeNull();
     });
 
-    it('renders an avatar for user turns with the letter "Y"', () => {
-        const { container } = render(<ConversationTurnBubble turn={makeTurn({ role: 'user' })} />);
-        const avatar = container.querySelector('.turn-avatar') as HTMLElement;
-        expect(avatar).toBeTruthy();
-        expect(avatar.textContent).toBe('Y');
-        expect(avatar.getAttribute('title')).toBe('You');
-        expect(avatar.getAttribute('aria-hidden')).toBe('true');
-    });
-
-    it('user avatar uses a blue palette to distinguish from the assistant avatar', () => {
-        const { container } = render(<ConversationTurnBubble turn={makeTurn({ role: 'user' })} />);
-        const avatar = container.querySelector('.turn-avatar') as HTMLElement;
-        expect(avatar.className).toContain('bg-[#ddf4ff]');
-        expect(avatar.className).toContain('dark:bg-[#0c2d6b]');
-        expect(avatar.className).toContain('ml-3');
-    });
-
-    it('renders an avatar for assistant turns with the letter "C"', () => {
-        const { container } = render(<ConversationTurnBubble turn={makeTurn({ role: 'assistant' })} />);
-        const avatar = container.querySelector('.turn-avatar');
-        expect(avatar).toBeTruthy();
-        expect(avatar!.textContent).toBe('C');
-    });
-
-    it('renders an avatar for run-script turns with the "$_" glyph', () => {
+    it('renders no avatar for run-script turns', () => {
         const { container } = render(
-            <ConversationTurnBubble turn={makeTurn({ role: 'assistant' })} processType="run-script" />
+            <ConversationTurnBubble turn={makeTurn({ role: 'assistant', content: 'out' })} processType="run-script" />,
         );
-        const avatar = container.querySelector('.turn-avatar');
-        expect(avatar).toBeTruthy();
-        expect(avatar!.textContent).toBe('$_');
-    });
-
-    it('avatar has accessible title that describes the role', () => {
-        const { container } = render(<ConversationTurnBubble turn={makeTurn({ role: 'assistant' })} />);
-        const avatar = container.querySelector('.turn-avatar') as HTMLElement;
-        expect(avatar.getAttribute('title')).toBe('Assistant');
-    });
-
-    it('avatar is hidden from assistive tech via aria-hidden', () => {
-        const { container } = render(<ConversationTurnBubble turn={makeTurn({ role: 'assistant' })} />);
-        const avatar = container.querySelector('.turn-avatar') as HTMLElement;
-        expect(avatar.getAttribute('aria-hidden')).toBe('true');
-    });
-
-    it('error assistant avatar reuses the error palette', () => {
-        const { container } = render(
-            <ConversationTurnBubble turn={makeTurn({ role: 'assistant', isError: true })} />
-        );
-        const avatar = container.querySelector('.turn-avatar') as HTMLElement;
-        expect(avatar).toBeTruthy();
-        expect(avatar.className).toContain('bg-[#ffebe9]');
-        expect(avatar.title).toBe('Assistant — error');
-    });
-
-    it('script avatar uses the dark terminal palette', () => {
-        const { container } = render(
-            <ConversationTurnBubble turn={makeTurn({ role: 'assistant' })} processType="run-script" />
-        );
-        const avatar = container.querySelector('.turn-avatar') as HTMLElement;
-        expect(avatar.className).toContain('bg-[#1e1e1e]');
-        expect(avatar.title).toBe('Script Output');
+        expect(container.querySelector('.turn-avatar')).toBeNull();
     });
 });
 
@@ -185,12 +129,13 @@ describe('ConversationTurnBubble redesign — meta row hover behavior', () => {
         expect(headerRow.className).toContain('group-hover:opacity-100');
     });
 
-    it('assistant meta row stays inline (no absolute positioning)', () => {
+    it('assistant action bar floats over the reply and is hidden until hover', () => {
         const { container } = render(<ConversationTurnBubble turn={makeTurn({ role: 'assistant' })} />);
         const body = container.querySelector('.turn-body') as HTMLElement;
-        const headerRow = body.querySelector('.flex.items-center') as HTMLElement;
-        expect(headerRow).toBeTruthy();
-        expect(headerRow.className).not.toContain('absolute');
+        const bar = body.querySelector('[data-testid="turn-action-bar"]') as HTMLElement;
+        expect(bar.className).toContain('absolute');
+        expect(bar.className).toContain('opacity-0');
+        expect(bar.className).toContain('group-hover:opacity-100');
     });
 });
 
@@ -221,23 +166,14 @@ describe('ConversationTurnBubble redesign — outer wrapper layout', () => {
         vi.restoreAllMocks();
     });
 
-    it('outer wrapper for an assistant turn places avatar before the body', () => {
-        const { container } = render(<ConversationTurnBubble turn={makeTurn({ role: 'assistant' })} />);
+    it.each([
+        ['assistant', 'turn-body'],
+        ['user', 'turn-bubble'],
+    ] as const)('outer wrapper for a %s turn holds only the message body', (role, bodyClass) => {
+        const { container } = render(<ConversationTurnBubble turn={makeTurn({ role })} />);
         const wrapper = container.querySelector('.chat-message') as HTMLElement;
         const children = Array.from(wrapper.children);
-        // avatar + body. ContextMenu is only rendered when a position is set, so absent here.
-        expect(children.length).toBe(2);
-        expect(children[0].classList.contains('turn-avatar')).toBe(true);
-        expect(children[1].classList.contains('turn-body')).toBe(true);
-    });
-
-    it('outer wrapper for a user turn places the bubble before a trailing avatar', () => {
-        const { container } = render(<ConversationTurnBubble turn={makeTurn({ role: 'user' })} />);
-        const wrapper = container.querySelector('.chat-message') as HTMLElement;
-        const children = Array.from(wrapper.children);
-        // bubble + avatar. ContextMenu is only rendered when a position is set, so absent here.
-        expect(children.length).toBe(2);
-        expect(children[0].classList.contains('turn-bubble')).toBe(true);
-        expect(children[1].classList.contains('turn-avatar')).toBe(true);
+        expect(children.length).toBe(1);
+        expect(children[0].classList.contains(bodyClass)).toBe(true);
     });
 });

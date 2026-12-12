@@ -113,4 +113,20 @@ describe('Unified panel width budget', () => {
         expect(result.current.width).toBe(700);
         expect(localStorage.getItem(workspaceDockWidthStorageKey(WORKSPACE_ID))).toBe('700');
     });
+
+    it('budgets against a measured row when the host passes one (Projects view)', () => {
+        setInnerWidth(1600);
+        // A stale classic left width must not matter once the row is measured.
+        setWorkspaceLeftWidth(WORKSPACE_ID, 100);
+        localStorage.setItem(workspaceDockWidthStorageKey(WORKSPACE_ID), '900');
+        const { result, rerender } = renderHook(({ row }) => useWorkspaceDock(WORKSPACE_ID, undefined, undefined, row),
+            { initialProps: { row: 1100 } });
+
+        expect(result.current.maxWidth).toBe(1100 - RESIZE_HANDLE_TOTAL / 2 - DOCK_MIN_CHAT_WIDTH);
+        expect(result.current.width).toBe(result.current.maxWidth);
+
+        rerender({ row: 500 });
+        expect(result.current.maxWidth).toBe(DOCK_MIN_WIDTH);
+        expect(localStorage.getItem(workspaceDockWidthStorageKey(WORKSPACE_ID))).toBe('900');
+    });
 });

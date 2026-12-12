@@ -13,7 +13,8 @@
  * project before the first send.
  */
 
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { useContainerWidth } from '../chat/hooks/useContainerWidth';
 import { ChatDetail } from '../chat/ChatDetail';
 import { NewChatArea } from '../chat/NewChatArea';
 import { ChatPreferencesProvider } from '../../contexts/ChatPreferencesContext';
@@ -41,6 +42,8 @@ import { ThreadStageBadge, ThreadStateBadge, ThreadStateDot } from './ThreadStat
 import { ThreadPanelHeader, backOnEscape } from './ThreadPanelHeader';
 import type { ChatHeaderMetadata } from '../chat/conversation/ChatMetadataButton';
 import { ProjectIcon } from './projectAppearance';
+import { ProjectMenuButton, type ProjectMenuAction } from './ProjectMenu';
+import { DateDivider } from '../chat/conversation/DateDivider';
 import { detachFromProject } from './projectActions';
 import { RemoteStatusDot } from '../remote-shell/RemoteStatusDot';
 import {
@@ -571,13 +574,15 @@ export function scopeHasThreads(scope: ChatScope): boolean {
  * (local and remote projects alike: a remote one routes through its server). Its file, tool and web tabs follow the open
  * chat, "+" is the classic resource menu, and the left edge is its resize handle.
  */
-function ResourcePanel({ scope, chats, taskId, choices, onClose, open, panelChatId = taskId }: PanelProps & { open: boolean; panelChatId?: string | null }) {
+function ResourcePanel({ scope, chats, taskId, choices, onClose, open, panelChatId = taskId, layoutWidth }: PanelProps & { open: boolean; panelChatId?: string | null; layoutWidth?: number }) {
     const workspaceId = scopeWorkspace(scope);
     const project = scope.kind === 'project' ? scope.project : null;
     const { members } = useGroupMembers(project);
     const targets = useMemo(() => (project?.kind === 'group' && members ? repoGroupDockTargets(workspaceId, members) : undefined), [project?.kind, members, workspaceId]);
     // Wide enough for Threads, Context and a few resource tabs side by side.
-    const dock = useWorkspaceDock(workspaceId, targets, PROJECT_PANEL_INITIAL_WIDTH);
+    // Dragging it wider stops where the chat on the left would get narrower
+    // than its minimum, measured against the real row, not the classic layout.
+    const dock = useWorkspaceDock(workspaceId, targets, PROJECT_PANEL_INITIAL_WIDTH, layoutWidth);
     const withThreads = scopeHasThreads(scope);
     // The app dispatcher turns on Git in "+", a Git tab's Open/Switch menus,
     // and the project's remembered Git repo, as in the classic project view.
@@ -789,35 +794,85 @@ function NewChatPane({ scope, chats, choices }: { scope: ChatScope; chats: Shell
     );
 }
 
+/** The project ⋯ menu as the orchestrator header shows it. */
+export interface ProjectHeaderMenu {
+    pinned: boolean;
+    onAction: (action: ProjectMenuAction) => void;
+}
+
+/** Ways to begin, offered on a new project's orchestrator; a click fills the composer. */
+export const ORCHESTRATOR_SUGGESTIONS: readonly string[] = [
+    'Plan a feature and start threads for it',
+    'Summarize what the threads are doing',
+    'Find what needs my review',
+];
+
+/** The project chat header: the project's icon and name, its ⋯ menu, and Settings on the right. */
+function ProjectChatHeader({ project, menu }: { project: ShellProject; menu?: ProjectHeaderMenu }) {
+    return (
+        <div className="flex h-[52px] flex-none items-center gap-2.5 border-b border-[#e5e5e5] px-3.5 dark:border-[#2b2b2b]" data-testid="projects-orchestrator-header">
+            <ProjectIcon icon={project.icon} color={project.color} size="lg" />
+            <h1 className="m-0 min-w-0 truncate text-[15px] font-medium text-[#1e1e1e] dark:text-[#e0e0e0]">{project.name}</h1>
+            {menu && <ProjectMenuButton project={project} pinned={menu.pinned} onAction={menu.onAction} placement="header" />}
+            {project.serverLabel && <span className="truncate text-[12px] text-[#616161] dark:text-[#a0a0a0]">on {project.serverLabel}</span>}
+            <span className="flex-1" />
+            {menu && (
+                <button type="button" onClick={() => menu.onAction('settings')} aria-label="Project settings" title="Project settings"
+                    data-testid="projects-orchestrator-settings"
+                    className="flex h-8 w-8 flex-none items-center justify-center rounded-md text-[#555] hover:bg-[#eaeaea] dark:text-[#b0b0b0] dark:hover:bg-[#2f2f2f]">
+                    <svg aria-hidden="true" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round">
+                        <circle cx="12" cy="12" r="3" />
+                        <path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06A1.65 1.65 0 0 0 4.68 15a1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06A1.65 1.65 0 0 0 9 4.68a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06A1.65 1.65 0 0 0 19.4 9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z" />
+                    </svg>
+                </button>
+            )}
+        </div>
+    );
+}
+
 /**
- * A project's main area: its one orchestrator chat, which plans and starts
- * threads but never changes anything itself, or the composer that starts it.
+ * A project's main area, in the project chat look: the header, then its one
+ * orchestrator chat (which plans and starts threads but never changes anything
+ * itself), or a greeting with ways to begin above the unchanged composer.
  */
-function OrchestratorPane({ project }: { project: ShellProject }) {
+function OrchestratorPane({ project, menu }: { project: ShellProject; menu?: ProjectHeaderMenu }) {
     const { members, orchestratorId, error } = useGroupMembers(project);
+    let body: JSX.Element;
     if (members === null && !error) {
-        return <div className="p-6 text-[13px] text-[#616161] dark:text-[#a0a0a0]" data-testid="projects-orchestrator-loading">Loading…</div>;
-    }
-    if (orchestratorId) {
-        return (
+        body = <div className="p-6 text-[13px] text-[#616161] dark:text-[#a0a0a0]" data-testid="projects-orchestrator-loading">Loading…</div>;
+    } else if (orchestratorId) {
+        body = (
             <ChatDetail key={`orchestrator|${project.selectionId}|${orchestratorId}`} taskId={orchestratorId} workspaceId={project.workspaceId}
-                sourceBaseUrl={project.baseUrl} sourceSelectionId={project.selectionId} />
+                sourceBaseUrl={project.baseUrl} sourceSelectionId={project.selectionId} hideHeader />
+        );
+    } else {
+        body = (
+            <div className="flex min-h-0 flex-1 flex-col" data-testid="projects-orchestrator-start">
+                <NewChatArea key={project.selectionId} workspaceId={project.workspaceId} sourceSelectionId={project.selectionId} orchestrator
+                    hero={fill => (
+                        <div className="mx-auto w-full max-w-[760px] px-6 pt-4">
+                            <DateDivider date={new Date()} />
+                            <p className="m-0 mb-3.5 text-[16px] leading-relaxed text-[#1e1e1e] dark:text-[#e0e0e0]" data-testid="projects-orchestrator-greeting">
+                                Hi, excited to get started on {project.name}. Here are a few ways to begin.
+                            </p>
+                            <div className="flex flex-col items-start gap-2">
+                                {ORCHESTRATOR_SUGGESTIONS.map(text => (
+                                    <button key={text} type="button" onClick={() => fill(text)} data-testid="projects-orchestrator-suggestion"
+                                        className="rounded-[10px] border border-[#e0e0e0] bg-white px-3 py-2 text-left text-[13.5px] text-[#333] hover:border-[#bdbdbd] hover:bg-[#f7f7f7] dark:border-[#3c3c3c] dark:bg-transparent dark:text-[#d0d0d0] dark:hover:bg-[#2a2a2a]">
+                                        {text}
+                                    </button>
+                                ))}
+                            </div>
+                            {error && <div role="alert" className="mt-3 text-[12px] text-[#dc2626]">{error}</div>}
+                        </div>
+                    )} />
+            </div>
         );
     }
     return (
-        <div className="flex h-full min-w-0 flex-1 flex-col" data-testid="projects-orchestrator-start">
-            <div className="flex flex-none flex-col items-center gap-2 px-5 pb-3 pt-8 text-center">
-                <h1 className="m-0 text-[24px] font-semibold text-[#1e1e1e] dark:text-[#e0e0e0]">{project.name}</h1>
-                {project.serverLabel && <div className="text-[12.5px] text-[#616161] dark:text-[#a0a0a0]">Project on {project.serverLabel}</div>}
-                <p className="m-0 max-w-[520px] text-[13px] text-[#616161] dark:text-[#a0a0a0]">
-                    This is the project's orchestrator. Tell it what you want done: it plans, starts a thread for each piece of work,
-                    and keeps track of them on the right. It never changes files itself.
-                </p>
-                {error && <div role="alert" className="text-[12px] text-[#dc2626]">{error}</div>}
-            </div>
-            <div className="flex min-h-0 flex-1 flex-col">
-                <NewChatArea key={project.selectionId} workspaceId={project.workspaceId} sourceSelectionId={project.selectionId} orchestrator />
-            </div>
+        <div className="flex h-full min-h-0 min-w-0 flex-1 flex-col" data-testid="projects-orchestrator">
+            <ProjectChatHeader project={project} menu={menu} />
+            {body}
         </div>
     );
 }
@@ -833,9 +888,11 @@ export interface ProjectViewProps {
     remoteChatId?: string | null;
     /** Another chat in that link's sandbox, when one is open instead of the linked chat. */
     remoteChatProcessId?: string | null;
+    /** The project ⋯ menu in the orchestrator header. */
+    projectMenu?: ProjectHeaderMenu;
 }
 
-export function ProjectView({ scope, chats, taskId, choices, remoteChatId = null, remoteChatProcessId = null }: ProjectViewProps) {
+export function ProjectView({ scope, chats, taskId, choices, remoteChatId = null, remoteChatProcessId = null, projectMenu }: ProjectViewProps) {
     const [panelOpen, setPanelOpen] = usePanelOpen();
     const selection = scopeSelection(scope);
     const workspaceId = scopeWorkspace(scope);
@@ -861,6 +918,8 @@ export function ProjectView({ scope, chats, taskId, choices, remoteChatId = null
     // Without a Context tab, moving the chat lives in the chat header's ⋯ menu.
     const [movingId, setMovingId] = useState<string | null>(null);
     useEffect(() => setMovingId(null), [taskId]);
+    const rowRef = useRef<HTMLDivElement>(null);
+    const { width: rowWidth } = useContainerWidth(rowRef);
     const canMove = scope.kind === 'project' || choices.some(c => !c.remote && c.selectionId !== selection);
     const headerActions = useMemo<ChatHeaderExtraActions | null>(() => (hasThreads || baseUrl || !canMove ? null : id => [
         { key: 'move-to-project', label: 'Move to project…', icon: <MoveIcon />, onClick: () => setMovingId(id) },
@@ -869,7 +928,7 @@ export function ProjectView({ scope, chats, taskId, choices, remoteChatId = null
         <ChatPreferencesProvider workspaceId={workspaceId}>
             <ChatHeaderExtraActionsProvider actions={headerActions}>
             <UnifiedPanelHostProvider host={unifiedHost}>
-            <div className="relative flex h-full min-w-0" data-testid="projects-view" data-scope={scope.kind}>
+            <div ref={rowRef} className="relative flex h-full min-w-0" data-testid="projects-view" data-scope={scope.kind}>
                 <div className="flex min-w-0 flex-1 flex-col">
                     {remoteChatId && scope.kind === 'project'
                         ? <RemoteChatPane key={`${remoteChatId}|${remoteChatProcessId ?? ''}`} project={scope.project} linkId={remoteChatId} processId={remoteChatProcessId} />
@@ -879,10 +938,10 @@ export function ProjectView({ scope, chats, taskId, choices, remoteChatId = null
                             <ChatDetail key={`${selection}|${taskId}|${chatWorkspace}`} taskId={taskId} workspaceId={chatWorkspace} sourceBaseUrl={baseUrl} sourceSelectionId={selection} />
                           </>
                         : scope.kind === 'project' && scope.project.kind === 'group'
-                        ? <OrchestratorPane project={scope.project} />
+                        ? <OrchestratorPane project={scope.project} menu={projectMenu} />
                         : <NewChatPane scope={scope} chats={chats} choices={choices} />}
                 </div>
-                {showPanel && <ResourcePanel scope={scope} chats={chats} taskId={taskId} panelChatId={panelChatId} choices={choices} open={panelOpen} onClose={() => setPanelOpen(false)} />}
+                {showPanel && <ResourcePanel scope={scope} chats={chats} taskId={taskId} panelChatId={panelChatId} choices={choices} open={panelOpen} onClose={() => setPanelOpen(false)} layoutWidth={rowWidth || undefined} />}
                 {hasThreads && !panelOpen && (
                     <button type="button" onClick={() => setPanelOpen(true)} data-testid="projects-panel-open"
                         className="absolute right-3 top-14 z-10 hidden rounded-full border border-[#d4d4d4] bg-white px-3 py-1 text-[12px] shadow-sm hover:border-[#a0a0a0] lg:block dark:border-[#3c3c3c] dark:bg-[#252526]">

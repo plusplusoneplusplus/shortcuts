@@ -5,7 +5,7 @@
  *   - Layout is `label first, then a single horizontal rule on the right`
  *     (was: `rule | label | rule` with dashed lines on both sides).
  *   - Container is left-indented to align with the assistant avatar gutter
- *     (`ml-9`) and uses tight vertical rhythm (`mt-3.5 mb-2`).
+ *     (no avatar gutter now) and uses tight vertical rhythm (`mt-3.5 mb-2`).
  *   - Label is `font-mono`, `uppercase`, `tracking-[0.1em]`, `text-[10.5px]`,
  *     muted color; the model name itself is rendered inside `<strong>` with
  *     foreground text color.
@@ -63,7 +63,7 @@ const baseProps = {
 };
 
 describe('ConversationArea — model-change divider redesign', () => {
-    it('uses the new "model-divider" class and ml-9 avatar-gutter alignment', () => {
+    it('uses the new "model-divider" class, flush with the messages', () => {
         const turns = [
             makeTurn({ turnIndex: 0, role: 'user', model: 'gpt-5.4' }),
             makeTurn({ turnIndex: 1, role: 'assistant' }),
@@ -72,7 +72,7 @@ describe('ConversationArea — model-change divider redesign', () => {
         render(<ConversationArea {...baseProps} turns={turns} />);
         const divider = screen.getByTestId('model-change-divider');
         expect(divider.classList.contains('model-divider')).toBe(true);
-        expect(divider.className).toContain('ml-9');
+        expect(divider.className).not.toContain('ml-9');
         expect(divider.className).toContain('mt-3.5');
         expect(divider.className).toContain('mb-2');
         expect(divider.className).toContain('flex');

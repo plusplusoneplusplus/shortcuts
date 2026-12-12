@@ -111,8 +111,9 @@ describe('ConversationTurnBubble — context menu', () => {
             <ConversationTurnBubble turn={makeTurn()} turnIndex={0} />,
         );
         fireEvent.contextMenu(container.querySelector('.chat-message')!);
-        expect(screen.getByText('Copy')).toBeTruthy();
-        expect(screen.getByText('Copy as HTML')).toBeTruthy();
+        const labels = Array.from(document.querySelectorAll('[data-testid^="context-menu-item-"]')).map(el => el.textContent);
+        expect(labels.some(label => label?.includes('Copy') && !label.includes('HTML'))).toBe(true);
+        expect(labels.some(label => label?.includes('Copy as HTML'))).toBe(true);
     });
 
     it('never offers a per-message Delete action, but keeps Pin and Archive', () => {

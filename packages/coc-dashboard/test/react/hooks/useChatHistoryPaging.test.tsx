@@ -162,7 +162,7 @@ describe('owner-scoped conversation history paging', () => {
         list.mockResolvedValueOnce(page(0, 170));
         const observer = Observer.latest;
         await act(async () => observer.intersect());
-        expect(screen.getByText('Start of conversation')).toBeTruthy();
+        expect(screen.getByTestId('history-status').textContent).toBe('');
         await act(async () => observer.intersect());
         expect(list).toHaveBeenCalledTimes(1);
         expect(observer.disconnect).toHaveBeenCalled();
@@ -372,7 +372,7 @@ describe('owner-scoped conversation history paging', () => {
         list.mockResolvedValueOnce({ ...page(170, 170), turns: [], hasMore: true });
         await act(async () => { void current.navigateToTurn(5); });
         expect(list).toHaveBeenCalledTimes(1);
-        expect(screen.getByText('Start of conversation')).toBeTruthy();
+        expect(screen.getByTestId('history-status').textContent).toBe('');
         expect(screen.queryByTestId('history-jump-placeholder')).toBeNull();
     });
 });

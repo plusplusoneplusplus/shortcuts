@@ -14,6 +14,7 @@ import { JsonResponseView } from '../../../ui/JsonResponseView';
 import { isJsonResponse } from '../../../ui/json-utils';
 import { mergeConsecutiveContentItems } from './timeline-utils';
 import { CronIcon } from '../icons/CronIcon';
+import { CheckIcon, CopyIcon, EditIcon, MoreIcon, ReplyIcon } from './MessageActionIcons';
 import { useDisplaySettings } from '../../../hooks/preferences/useDisplaySettings';
 import { useHtmlEmbedPreference } from '../../../hooks/preferences/useHtmlEmbedPreference';
 import { isExcalidrawEnabled, isCanvasEnabled } from '../../../utils/config';
@@ -51,7 +52,7 @@ import { useSentinelResultCardsEnabled } from '../../../hooks/feature-flags/useS
 import { extractInjectedBlocks, projectChatModeContextForDisplay } from './injectedBlocks';
 import { parseTurnReferenceBlocks, turnReferenceExcerpt, type TurnReference } from './turnReference';
 import { parseScriptOutput, describeScriptExit } from './scriptOutputParser';
-import { getProviderAvatarClasses, getProviderLabel, type ChatProvider } from '../ProviderBadge';
+import { getProviderLabel, type ChatProvider } from '../ProviderBadge';
 import { REWIND_EARLIER_SEGMENT_TOOLTIP, REWIND_NO_ANCHOR_TOOLTIP, resolveRewindCapability } from '../hooks/rewindCapability';
 import { AskUserHistoryCard, hasAskUserHistory } from '../AskUserHistoryCard';
 import { TaskCompleteMessage, getInlineTaskCompleteSummary } from './tool-calls/TaskCompleteBody';
@@ -654,22 +655,25 @@ function TurnReferenceCard({ reference, onGoTo }: { reference: TurnReference; on
         const found = await onGoTo().catch(() => false);
         if (mounted.current) setStatus(found ? 'idle' : 'unavailable');
     };
+    // A small bordered card above the user's bubble, like a reply quote in the
+    // Claude app. The whole card jumps to the quoted message when it can.
     return (
         <div
             role="group"
             aria-label={`Quoted ${source.toLowerCase()}`}
-            className="rounded-md border border-[#d0d7de] dark:border-[#3c3c3c] border-l-[3px] border-l-[#0078d4] dark:border-l-[#3794ff] bg-white/70 dark:bg-[#1e1e1e]/60 px-2.5 py-1.5 text-[12px]"
+            className="group/ref max-w-full rounded-xl border border-[#dcdcdc] dark:border-[#3c3c3c] bg-white dark:bg-[#1e1e1e] px-3 py-1.5 text-[12.5px] leading-[1.45]"
             data-testid="turn-reference-card"
             data-turn-reference-index={reference.turnIndex}
         >
-            <div className="flex items-center gap-2 min-w-0">
-                <span className="flex-1 min-w-0 truncate text-[11px] font-medium text-[#616161] dark:text-[#a6a6a6]" data-testid="turn-reference-source">
-                    <span aria-hidden="true">❝ </span>{source}
+            <div className="flex items-center gap-2 min-w-0 text-[11px] text-[#8a8a8a] dark:text-[#9a9a9a]">
+                <span className="flex-1 min-w-0 truncate" data-testid="turn-reference-source">
+                    <span aria-hidden="true">↩ </span>Replying to {source.toLowerCase()}
+                    <span className="sr-only"> ({source})</span>
                 </span>
                 {onGoTo && (
                     <button
                         type="button"
-                        className="shrink-0 rounded px-1.5 py-0.5 text-[11px] text-[#0078d4] dark:text-[#3794ff] hover:bg-[#0078d4]/10 focus-visible:outline focus-visible:outline-2 focus-visible:outline-[#0078d4] disabled:opacity-60"
+                        className="shrink-0 rounded px-1 text-[11px] text-[#0078d4] dark:text-[#3794ff] opacity-0 group-hover/ref:opacity-100 focus-visible:opacity-100 hover:underline focus-visible:outline focus-visible:outline-2 focus-visible:outline-[#0078d4] disabled:opacity-60"
                         onClick={() => void goTo()}
                         disabled={status === 'pending'}
                         aria-label={`Go to quoted ${source.toLowerCase()}`}
@@ -680,7 +684,7 @@ function TurnReferenceCard({ reference, onGoTo }: { reference: TurnReference; on
                 )}
             </div>
             {excerpt && (
-                <div className="mt-0.5 line-clamp-3 break-words text-[#3c3c3c] dark:text-[#c8c8c8]" title={excerpt} data-testid="turn-reference-excerpt">
+                <div className="line-clamp-3 break-words text-[#555] dark:text-[#bdbdbd]" title={excerpt} data-testid="turn-reference-excerpt">
                     {excerpt}
                 </div>
             )}
@@ -1251,6 +1255,11 @@ export function formatShortTimestamp(date: Date): string {
 }
 
 /** Compact metrics disclose exact values outside the single-row header flow. */
+const BAR_BUTTON = 'inline-flex h-7 w-7 items-center justify-center rounded-md text-[#616161] hover:bg-[#f0f0f0] hover:text-[#1e1e1e] focus-visible:outline focus-visible:outline-2 focus-visible:outline-[#0078d4] dark:text-[#a6a6a6] dark:hover:bg-[#333] dark:hover:text-[#e0e0e0]';
+const MENU_ITEM = 'block w-full px-3 py-1 text-left hover:bg-[#f0f0f0] disabled:cursor-not-allowed disabled:opacity-50 dark:hover:bg-[#333]';
+/** Context-menu actions the ⋯ menu repeats; Copy lives on the bar itself. */
+const BAR_OWNED_MENU_LABELS = new Set(['Open link', 'Copy URL', 'Copy', 'Copy as HTML']);
+
 function AssistantStatsBadge({ tokenUsage, costTimeMs }: { tokenUsage?: ClientTokenUsage; costTimeMs?: number }) {
     const [expanded, setExpanded] = useState(false);
 
@@ -1476,6 +1485,7 @@ export function ConversationTurnBubble({ turn, logicalTurn = turn, taskId, onRet
 
     const [collapsedTaskIds, setCollapsedTaskIds] = useState<Record<string, boolean>>({});
     const [showRaw, setShowRaw] = useState(false);
+    const showTurnReferences = isUser && !showRaw && !isSentinelReview && turnReferences.references.length > 0;
     const [copied, showCopied] = useCopyFeedback();
     const [copiedHtml, showCopiedHtml] = useCopyFeedback();
     const [contextMenu, setContextMenu] = useState<{ x: number; y: number; linkHref?: string } | null>(null);
@@ -1629,6 +1639,36 @@ export function ConversationTurnBubble({ turn, logicalTurn = turn, taskId, onRet
             ? REWIND_EARLIER_SEGMENT_TOOLTIP
             : (editTurnDisabledReason ?? null);
 
+    const [moreOpen, setMoreOpen] = useState(false);
+    // Open the ⋯ menu upward when the bar sits near the bottom of the window.
+    const [moreOpensUp, setMoreOpensUp] = useState(false);
+    const actionBarRef = useRef<HTMLDivElement>(null);
+    useEffect(() => {
+        if (!moreOpen) return;
+        const onPointerDown = (event: MouseEvent) => {
+            if (!actionBarRef.current?.contains(event.target as Node)) setMoreOpen(false);
+        };
+        const onKeyDown = (event: KeyboardEvent) => { if (event.key === 'Escape') setMoreOpen(false); };
+        document.addEventListener('mousedown', onPointerDown);
+        document.addEventListener('keydown', onKeyDown);
+        return () => {
+            document.removeEventListener('mousedown', onPointerDown);
+            document.removeEventListener('keydown', onKeyDown);
+        };
+    }, [moreOpen]);
+    const moreMenuItems = useMemo(
+        () => contextMenuItems.filter(item => !item.separator && !item.children && !BAR_OWNED_MENU_LABELS.has(item.label)),
+        [contextMenuItems],
+    );
+    const turnTimestamp = turn.timestamp ? (() => {
+        const d = new Date(turn.timestamp);
+        return (
+            <span className="timestamp shrink-0 whitespace-nowrap font-mono tabular-nums" title={d.toLocaleString()} aria-label={d.toLocaleString()}>
+                {formatShortTimestamp(d)}
+            </span>
+        );
+    })() : null;
+
     // Detect pure-JSON assistant responses (only when stream is complete).
     const jsonDetected = useMemo(() => {
         if (isUser || turn.streaming || !turn.content) return false;
@@ -1768,7 +1808,7 @@ export function ConversationTurnBubble({ turn, logicalTurn = turn, taskId, onRet
     return (
         <ChatRenderContextProvider value={chatRenderContext}>
         <div className={cn(
-            'flex', isUser ? 'justify-end' : 'justify-start',
+            'flex', isUser ? (showTurnReferences ? 'flex-col items-end' : 'justify-end') : 'justify-start',
             'chat-message', isUser ? 'user' : 'assistant',
             turn.streaming && 'streaming',
             turn.isError && 'error',
@@ -1788,22 +1828,16 @@ export function ConversationTurnBubble({ turn, logicalTurn = turn, taskId, onRet
                     onClose={() => setContextMenu(null)}
                 />
             )}
-            {!isUser && (
-                <span
-                    className={cn(
-                        'turn-avatar flex-shrink-0 mt-0.5 mr-3 inline-flex items-center justify-center w-6 h-6 rounded-full select-none border',
-                        isScript
-                            ? 'bg-[#1e1e1e] text-[#d4d4d4] border-[#000] font-mono text-[10px]'
-                            : turn.isError
-                                ? 'bg-[#ffebe9] text-[#cf222e] border-[#f5c2c2] dark:bg-[#3a1a1a] dark:text-[#f87171] dark:border-[#7a3030] text-[11.5px] font-semibold'
-                                : cn(getProviderAvatarClasses(assistantProvider), 'text-[11.5px] font-semibold')
-                    )}
-                    title={isScript ? 'Script Output' : turn.isError ? 'Assistant — error' : 'Assistant'}
-                    aria-hidden="true"
-                    data-provider={isScript || turn.isError ? undefined : (assistantProvider ?? 'copilot')}
-                >
-                    {isScript ? '$_' : 'C'}
-                </span>
+            {showTurnReferences && (
+                <div className="mb-1.5 flex max-w-[85%] sm:max-w-[70%] flex-col items-end gap-1.5" data-testid="turn-reference-list">
+                    {turnReferences.references.map((reference, index) => (
+                        <TurnReferenceCard
+                            key={`turn-ref:${reference.turnIndex}:${index}`}
+                            reference={reference}
+                            onGoTo={onGoToTurnReference ? () => onGoToTurnReference(reference, turnIndex) : undefined}
+                        />
+                    ))}
+                </div>
             )}
             <div
                 className={cn(
@@ -1818,48 +1852,30 @@ export function ConversationTurnBubble({ turn, logicalTurn = turn, taskId, onRet
                         : 'turn-body flex-1 min-w-0 [container-type:inline-size] [container-name:turn-body]'
                 )}
             >
+                {/* Claude-style hover action bar: Reply, Copy, Edit (user) and a
+                    ⋯ menu holding the reply's details (provider, model, time,
+                    tokens) and the less common actions. Script output keeps an
+                    inline header because its exit status is part of the result. */}
                 <div
+                    ref={actionBarRef}
                     className={cn(
-                        'turn-header flex items-center gap-1.5 text-[11px] leading-4 text-[#848484] mb-1 select-none',
-                        isUser
-                            ? 'flex-nowrap absolute -top-4 right-2 z-10 px-1 bg-transparent opacity-0 group-hover:opacity-100 group-focus-within:opacity-100 transition-opacity pointer-events-none [&>*]:pointer-events-auto'
-                            : isScript ? 'relative flex-wrap min-h-[16px]' : 'relative flex-nowrap min-w-0 h-4 [@container_turn-body_(max-width:300px)]:gap-1'
+                        'turn-header select-none text-[11px] leading-4 text-[#848484]',
+                        isScript
+                            ? 'relative mb-1 flex min-h-[16px] flex-wrap items-center gap-1.5'
+                            : cn(
+                                'turn-action-bar absolute -top-4 right-2 z-20 flex flex-nowrap items-center rounded-lg border border-[#e0e0e0] bg-white p-0.5 shadow-sm dark:border-[#3c3c3c] dark:bg-[#252526]',
+                                'transition-opacity',
+                                moreOpen
+                                    ? 'opacity-100'
+                                    : 'pointer-events-none opacity-0 group-hover:pointer-events-auto group-hover:opacity-100 group-focus-within:pointer-events-auto group-focus-within:opacity-100',
+                            )
                     )}
+                    data-testid="turn-action-bar"
                 >
-                    {!isUser && turn.pinnedAt && (
-                        <span className="text-amber-500 dark:text-amber-400" title="Pinned">📌</span>
-                    )}
-                    <span
-                        className={cn(
-                            'role-label min-w-0 truncate sr-only'
-                        )}
-                    >
+                    <span className="role-label sr-only">
                         {isUser ? 'You' : isScript ? 'Script Output' : 'Assistant'}
                     </span>
-                    {!isUser && !isScript && (
-                        <span
-                            className="assistant-attribution min-w-[1rem] flex-1 truncate"
-                            title={`${assistantProviderLabel}${turn.model ? ` · ${turn.model}` : ''}`}
-                            tabIndex={0}
-                            data-provider={assistantProvider ?? 'copilot'}
-                        >
-                            {assistantProviderLabel}
-                            {turn.model && <span className="assistant-model"> · {turn.model}</span>}
-                        </span>
-                    )}
-                    {turn.timestamp && (() => {
-                        const d = new Date(turn.timestamp);
-                        return (
-                            <span
-                                className={cn('ml-auto timestamp font-mono tabular-nums', isUser || isScript ? 'shrink-0 whitespace-nowrap' : 'min-w-[1.5rem] truncate')}
-                                title={d.toLocaleString()}
-                                aria-label={d.toLocaleString()}
-                                tabIndex={isUser || isScript ? undefined : 0}
-                            >
-                                {formatShortTimestamp(d)}
-                            </span>
-                        );
-                    })()}
+                    {isScript && turnTimestamp}
                     {isScript && scriptExitLabel && (
                         <>
                             <span className="text-[#9aa0a6]" aria-hidden="true">·</span>
@@ -1879,36 +1895,40 @@ export function ConversationTurnBubble({ turn, logicalTurn = turn, taskId, onRet
                             </span>
                         </>
                     )}
-                    {turn.streaming && (
-                        <span className="text-[#f14c4c] streaming-indicator inline-flex items-center gap-1 uppercase tracking-wide font-mono text-[10px]">Live</span>
-                    )}
-                    {!isUser && !turn.streaming && (turn.tokenUsage || turn.costTimeMs != null) && (
-                        <AssistantStatsBadge tokenUsage={turn.tokenUsage} costTimeMs={turn.costTimeMs} />
-                    )}
-                    <span className="turn-header-actions ml-auto inline-flex shrink-0 items-center gap-1.5 whitespace-nowrap [@container_turn-body_(max-width:300px)]:gap-1">
+                    <span className={cn('turn-header-actions inline-flex shrink-0 items-center whitespace-nowrap', isScript ? 'ml-auto gap-1.5' : 'gap-0.5')}>
                     {jsonDetected && !showRaw && (
                         <button
-                            className="bubble-json-toggle-btn text-[#848484] hover:text-[#1e1e1e] dark:hover:text-[#cccccc] opacity-0 group-hover:opacity-100 group-focus-within:opacity-100 transition-opacity text-[10px] font-medium"
+                            type="button"
+                            className={cn(BAR_BUTTON, 'bubble-json-toggle-btn w-auto px-1.5 text-[11px] font-medium')}
                             title={viewMode === 'json' ? 'Switch to rendered markdown' : 'Switch to JSON tree view'}
                             onClick={() => setViewMode(v => v === 'json' ? 'rendered' : 'json')}
-                            style={viewMode === 'json' ? { opacity: 1, color: '#0078d4' } : undefined}
+                            style={viewMode === 'json' ? { color: '#0078d4' } : undefined}
                             data-testid="json-toggle-btn"
                         >
-                            <span className="[@container_turn-body_(max-width:300px)]:sr-only">{viewMode === 'json' ? 'JSON' : 'Rendered'}</span>
-                            <span className="hidden [@container_turn-body_(max-width:300px)]:inline" aria-hidden="true">{'{}'}</span>
+                            {viewMode === 'json' ? 'JSON' : 'Rendered'}
+                        </button>
+                    )}
+                    {onAttachContext && turnIndex != null && (
+                        <button
+                            type="button"
+                            className={cn(BAR_BUTTON, 'bubble-reply-btn')}
+                            title="Reply"
+                            aria-label="Reply"
+                            data-testid="bubble-reply-btn"
+                            onClick={() => {
+                                const snippet = logicalTurn.content || '';
+                                if (snippet) onAttachContext(turnIndex, turn.role as 'user' | 'assistant', snippet);
+                            }}
+                        >
+                            <ReplyIcon />
                         </button>
                     )}
                     <button
-                        className="bubble-raw-btn text-[#848484] hover:text-[#1e1e1e] dark:hover:text-[#cccccc] opacity-0 group-hover:opacity-100 group-focus-within:opacity-100 transition-opacity text-[10px]"
-                        title={showRaw ? 'View rendered content' : 'View raw content'}
-                        onClick={() => setShowRaw((v) => !v)}
-                        style={showRaw ? { opacity: 1, color: '#0078d4' } : undefined}
-                    >
-                        &lt;/&gt;
-                    </button>
-                    <button
-                        className="bubble-copy-btn text-[#848484] hover:text-[#1e1e1e] dark:hover:text-[#cccccc] opacity-0 group-hover:opacity-100 group-focus-within:opacity-100 transition-opacity text-[10px]"
+                        type="button"
+                        className={cn(BAR_BUTTON, 'bubble-copy-btn')}
                         title="Copy to clipboard"
+                        aria-label="Copy"
+                        data-copied={copied || undefined}
                         onClick={async () => {
                             const text = showRaw ? buildRawContent(logicalTurn) : (logicalTurn.content || '');
                             try {
@@ -1919,42 +1939,117 @@ export function ConversationTurnBubble({ turn, logicalTurn = turn, taskId, onRet
                             }
                         }}
                     >
-                        {copied ? '✓' : '📋'}
+                        {copied ? <CheckIcon /> : <CopyIcon />}
                     </button>
-                    {!showRaw && (
-                        <button
-                            className="bubble-copy-html-btn text-[#848484] hover:text-[#1e1e1e] dark:hover:text-[#cccccc] opacity-0 group-hover:opacity-100 group-focus-within:opacity-100 transition-opacity text-[10px]"
-                            title="Copy as HTML"
-                            onClick={async () => {
-                                try {
-                                    const html = chatMarkdownToHtml(logicalTurn.content || '', wsId, { htmlEmbedEnabled, excalidrawEmbedEnabled, canvasEmbedEnabled });
-                                    await copyHtmlToClipboard(embedMathCssForCopy(html), logicalTurn.content || '');
-                                    showCopiedHtml();
-                                } catch (e) {
-                                    console.error('Copy HTML failed:', e);
-                                }
-                            }}
-                        >
-                            {copiedHtml ? '✓' : 'HTML'}
-                        </button>
-                    )}
                     {showEditButton && (
                         <button
                             type="button"
-                            className="bubble-edit-btn text-[#848484] hover:text-[#1e1e1e] dark:hover:text-[#cccccc] opacity-0 group-hover:opacity-100 group-focus-within:opacity-100 transition-opacity text-[10px] disabled:opacity-40 disabled:cursor-not-allowed"
+                            className={cn(BAR_BUTTON, 'bubble-edit-btn disabled:cursor-not-allowed disabled:opacity-40')}
                             title={editDisabledTooltip ?? 'Edit message'}
                             aria-label="Edit message"
                             data-testid="bubble-edit-btn"
                             disabled={editDisabledTooltip !== null}
                             onClick={() => { if (editDisabledTooltip === null) onEditTurn!(turnIndex!); }}
                         >
-                            ✏️
+                            <EditIcon />
                         </button>
                     )}
+                    <button
+                        type="button"
+                        className={cn(BAR_BUTTON, 'bubble-more-btn', moreOpen && 'bg-[#f0f0f0] dark:bg-[#333]')}
+                        title="More actions"
+                        aria-label="More actions"
+                        aria-haspopup="menu"
+                        aria-expanded={moreOpen}
+                        data-testid="bubble-more-btn"
+                        onClick={() => {
+                            const rect = actionBarRef.current?.getBoundingClientRect();
+                            setMoreOpensUp(!!rect && window.innerHeight - rect.bottom < 280 && rect.top > 280);
+                            setMoreOpen(open => !open);
+                        }}
+                    >
+                        <MoreIcon />
+                    </button>
                     </span>
+                    {/* The details and view actions stay mounted (hidden) so the
+                        raw toggle and stats keep their state; the context-menu
+                        actions mount only while open. */}
+                    <div
+                        role="menu"
+                        aria-label="Message actions"
+                        className={cn(
+                            'turn-more-menu absolute right-0 z-30 w-64 rounded-lg border border-[#e0e0e0] bg-white py-1 text-left text-[13px] leading-5 text-[#1e1e1e] shadow-lg dark:border-[#3c3c3c] dark:bg-[#252526] dark:text-[#cccccc]',
+                            moreOpensUp ? 'bottom-full mb-1' : 'top-full mt-1',
+                            !moreOpen && 'hidden'
+                        )}
+                        data-testid="turn-more-menu"
+                    >
+                        {(!isScript || turn.timestamp || turn.tokenUsage || turn.costTimeMs != null) && (
+                            <div className="turn-more-meta mb-1 flex flex-col gap-0.5 border-b border-[#eee] px-3 pb-1.5 pt-0.5 text-[11.5px] leading-4 text-[#848484] dark:border-[#3c3c3c]">
+                                {!isUser && !isScript && (
+                                    <span
+                                        className="assistant-attribution truncate"
+                                        title={`${assistantProviderLabel}${turn.model ? ` · ${turn.model}` : ''}`}
+                                        data-provider={assistantProvider ?? 'copilot'}
+                                    >
+                                        {assistantProviderLabel}
+                                        {turn.model && <span className="assistant-model"> · {turn.model}</span>}
+                                    </span>
+                                )}
+                                <span className="relative flex min-w-0 items-center gap-1.5">
+                                    {!isScript && turnTimestamp}
+                                    {!isUser && !turn.streaming && (turn.tokenUsage || turn.costTimeMs != null) && (
+                                        <AssistantStatsBadge tokenUsage={turn.tokenUsage} costTimeMs={turn.costTimeMs} />
+                                    )}
+                                </span>
+                            </div>
+                        )}
+                        <button
+                            type="button"
+                            role="menuitem"
+                            className={cn(MENU_ITEM, 'bubble-raw-btn')}
+                            title={showRaw ? 'View rendered content' : 'View raw content'}
+                            onClick={() => { setShowRaw(v => !v); setMoreOpen(false); }}
+                        >
+                            {showRaw ? 'View rendered' : 'View raw'}
+                        </button>
+                        {!showRaw && (
+                            <button
+                                type="button"
+                                role="menuitem"
+                                className={cn(MENU_ITEM, 'bubble-copy-html-btn')}
+                                title="Copy as HTML"
+                                data-copied={copiedHtml || undefined}
+                                onClick={async () => {
+                                    try {
+                                        const html = chatMarkdownToHtml(logicalTurn.content || '', wsId, { htmlEmbedEnabled, excalidrawEmbedEnabled, canvasEmbedEnabled });
+                                        await copyHtmlToClipboard(embedMathCssForCopy(html), logicalTurn.content || '');
+                                        showCopiedHtml();
+                                    } catch (e) {
+                                        console.error('Copy HTML failed:', e);
+                                    }
+                                }}
+                            >
+                                {copiedHtml ? 'Copied as HTML' : 'Copy as HTML'}
+                            </button>
+                        )}
+                        {moreOpen && moreMenuItems.map(item => (
+                            <button
+                                key={item.label}
+                                type="button"
+                                role="menuitem"
+                                className={MENU_ITEM}
+                                title={item.title}
+                                disabled={item.disabled}
+                                onClick={() => { setMoreOpen(false); item.onClick(); }}
+                            >
+                                {item.label}
+                            </button>
+                        ))}
+                    </div>
                 </div>
 
-                {isUser && turn.pinnedAt && (
+                {turn.pinnedAt && (
                     <span
                         className="absolute -left-5 top-2 text-amber-500 dark:text-amber-400 text-[11px] select-none"
                         title="Pinned"
@@ -2074,13 +2169,6 @@ export function ConversationTurnBubble({ turn, logicalTurn = turn, taskId, onRet
                             <span>{turn.turnSource.source === 'wakeup' && turn.turnSource.wakeupId?.startsWith(USAGE_LIMIT_RETRY_WAKEUP_PREFIX) ? 'auto-retry' : turn.turnSource.source}</span>
                         </span>
                     )}
-                    {isUser && !showRaw && !isSentinelReview && turnReferences.references.map((reference, index) => (
-                        <TurnReferenceCard
-                            key={`turn-ref:${reference.turnIndex}:${index}`}
-                            reference={reference}
-                            onGoTo={onGoToTurnReference ? () => onGoToTurnReference(reference, turnIndex) : undefined}
-                        />
-                    ))}
                     {isUser && !showRaw && !isSentinelReview && parsedUserContent.attachedContexts.map((context, index) => (
                         <AttachedContextBlockCard
                             key={`${context.kind}:${context.sourceWorkspaceId}:${index}`}
@@ -2313,23 +2401,15 @@ export function ConversationTurnBubble({ turn, logicalTurn = turn, taskId, onRet
                             onAttachContext={onAttachContext}
                         />
                     )}
+                    {!isUser && turn.streaming && (
+                        <div className="streaming-indicator inline-flex select-none items-center gap-1.5 text-[11.5px] text-[#848484]" role="status">
+                            <span aria-hidden="true" className="h-1.5 w-1.5 animate-pulse rounded-full bg-[#d97757]" />
+                            Responding…
+                        </div>
+                    )}
                     </>)}
                 </div>
             </div>
-            {isUser && (
-                <span
-                    className={cn(
-                        'turn-avatar flex-shrink-0 mt-0.5 ml-3 inline-flex items-center justify-center w-6 h-6 rounded-full select-none border',
-                        'bg-[#ddf4ff] text-[#0969da] border-[#b6e3ff]',
-                        'dark:bg-[#0c2d6b] dark:text-[#79c0ff] dark:border-[#1f4988]',
-                        'text-[11.5px] font-semibold'
-                    )}
-                    title="You"
-                    aria-hidden="true"
-                >
-                    Y
-                </span>
-            )}
             {/* Zoomable lightbox for inline images in the user-content path
                 (assistant content renders its own via MarkdownView). Portals to
                 document.body and renders null while closed. */}

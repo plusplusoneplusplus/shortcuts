@@ -141,6 +141,8 @@ export interface NewChatAreaProps {
      * Sentinel chat (`context.orchestrator`), so the composer offers no mode.
      */
     orchestrator?: boolean;
+    /** Replaces the empty-state hero above the composer (see InitialChatComposer). */
+    hero?: InitialChatComposerProps['hero'];
 }
 
 /** The orchestrator composer shows one fixed mode; the server runs it as Sentinel. */
@@ -197,6 +199,11 @@ export interface InitialChatComposerProps {
      * using the shared composer. Omit for the default 💬.
      */
     heroIcon?: React.ReactNode;
+    /**
+     * Replaces the default empty-state hero above the composer. `fill` puts a
+     * prompt in the composer (e.g. a suggestion chip) without sending it.
+     */
+    hero?: (fill: (text: string) => void) => React.ReactNode;
     placeholder?: string;
     testIdPrefix?: string;
     draftKey?: string;
@@ -277,7 +284,7 @@ function getEffortLabel(effort: EffortLevel | null): string {
     return effort ? EFFORT_LEVEL_LABELS[effort] : 'Auto';
 }
 
-export function NewChatArea({ workspaceId, sourceSelectionId, onBack, orchestrator = false }: NewChatAreaProps) {
+export function NewChatArea({ workspaceId, sourceSelectionId, onBack, orchestrator = false, hero }: NewChatAreaProps) {
     const { dispatch: queueDispatch } = useQueue();
     const { state: appState } = useApp();
     const { updateOnboarding } = useOnboardingPreferences();
@@ -352,6 +359,7 @@ export function NewChatArea({ workspaceId, sourceSelectionId, onBack, orchestrat
             onSubmit={handleSubmit}
             onSubmitted={handleSubmitted}
             settingsLayout="responsive"
+            hero={hero}
             {...(orchestrator ? {
                 allowedModes: ORCHESTRATOR_COMPOSER_MODES,
                 enableRalphDirectGoal: false,
@@ -374,6 +382,7 @@ export function InitialChatComposer({
     heroTitle = 'Start a new conversation',
     heroDescription = 'Type a message below to begin',
     heroIcon = '💬',
+    hero,
     placeholder = 'Reply to CoC, or type / for commands...',
     testIdPrefix = 'new-chat',
     draftKey,
@@ -1711,13 +1720,17 @@ export function InitialChatComposer({
                 </div>
             )}
             {/* Hero area */}
-            <div className="flex-1 flex items-center justify-center">
+            {hero ? <div className="min-h-0 flex-1 overflow-y-auto">{hero(text => {
+                setInput(text);
+                richTextRef.current?.setValue(text);
+                richTextRef.current?.focus();
+            })}</div> : <div className="flex-1 flex items-center justify-center">
                 <div className="text-center text-[#848484]">
                     <div className="text-3xl mb-2">{heroIcon}</div>
                     <div className="text-sm font-medium mb-1">{heroTitle}</div>
                     <div className="text-xs">{heroDescription}</div>
                 </div>
-            </div>
+            </div>}
 
             {/* Input area */}
             <div className="border-t border-[#e0e0e0] dark:border-[#3c3c3c] px-3 py-2 space-y-1.5">

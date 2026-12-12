@@ -1,8 +1,10 @@
-import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { Spinner } from '../../ui';
 import { ConversationTurnBubble } from './conversation/ConversationTurnBubble';
 import { projectSteeringSections } from './conversation/steeringSections';
 import { CompactionBubble } from './CompactionBubble';
+import { DateDivider, dateDividerFor } from './conversation/DateDivider';
+import { UnreadDivider, useUnreadDivider } from './conversation/UnreadDivider';
 import { shouldInjectStreamingPlaceholder } from './streaming-placeholder';
 import { useMessageNavigation } from './hooks/useMessageNavigation';
 import { useConversationSearchHighlight } from './hooks/useConversationSearchHighlight';
@@ -294,6 +296,8 @@ export function ConversationArea({
     historyPaging,
 }: ConversationAreaProps) {
     const [showArchived, setShowArchived] = useState(false);
+    const turnsInOrder = useMemo(() => [...turns].sort(compareConversationTurns), [turns]);
+    const unreadTurnIndex = useUnreadDivider(taskId ? `${sourceBaseUrl ?? ''}|${taskId}` : undefined, turnsInOrder, !loading);
     const containerRef = useRef<HTMLDivElement>(null);
     const latestTurns = useRef(turns);
     latestTurns.current = turns;
@@ -363,7 +367,7 @@ export function ConversationArea({
                         style={{ height: 32, overflowAnchor: 'none' }}>
                         {historyPaging.loading ? <><Spinner size="sm" className="!h-[14px] !w-[14px]" />Loading earlier messages...</>
                             : historyPaging.error ? <>⚠ Couldn't load earlier messages</>
-                                : !historyPaging.history.hasMore ? <><span className="flex-1 border-t border-current opacity-20" />Start of conversation<span className="flex-1 border-t border-current opacity-20" /></> : null}
+                                : null}
                     </div>
                     {historyPaging.target != null && (
                         <div role="status" aria-live="polite" className="animate-pulse text-xs text-[#848484]"
@@ -490,7 +494,7 @@ export function ConversationArea({
                                 const turnProvider = turn.provider ?? provider;
                                 const providerBoundary = hasProviderSegmentBoundary(sortedTurns, i) ? (
                                     <div
-                                        className="provider-segment-divider flex items-center gap-3 mt-3.5 mb-2 ml-9"
+                                        className="provider-segment-divider flex items-center gap-3 mt-3.5 mb-2"
                                         data-testid="provider-segment-divider"
                                         role="separator"
                                         aria-label={`Continued with ${getProviderLabel(turn.provider)}`}
@@ -520,7 +524,7 @@ export function ConversationArea({
                                     if (hasPriorTurns && prevModel !== turn.model) {
                                         modelDivider = (
                                             <div
-                                                className="model-divider flex items-center gap-3 mt-3.5 mb-2 ml-9"
+                                                className="model-divider flex items-center gap-3 mt-3.5 mb-2"
                                                 data-testid="model-change-divider"
                                             >
                                                 <span className="model-divider-label font-mono text-[10.5px] uppercase tracking-[0.1em] text-[#6b7280] dark:text-[#9aa0a6] whitespace-nowrap">
@@ -552,7 +556,7 @@ export function ConversationArea({
                                         const accent = MODE_TEXT_COLORS[modeKey] ?? 'text-[#1f2328] dark:text-[#cccccc]';
                                         modeDivider = (
                                             <div
-                                                className="mode-divider flex items-center gap-3 mt-3.5 mb-2 ml-9"
+                                                className="mode-divider flex items-center gap-3 mt-3.5 mb-2"
                                                 data-testid="mode-change-divider"
                                             >
                                                 <span className="mode-divider-label font-mono text-[10.5px] uppercase tracking-[0.1em] text-[#6b7280] dark:text-[#9aa0a6] whitespace-nowrap">
@@ -567,8 +571,12 @@ export function ConversationArea({
                                     }
                                 }
 
+                                const isFirstUnread = unreadTurnIndex != null && turn.turnIndex === unreadTurnIndex;
+                                const dividerDate = isFirstUnread ? null : dateDividerFor(turn, sortedTurns[i - 1]);
                                 return (
                                     <div key={key} data-conversation-section={key}>
+                                        {dividerDate && <DateDivider date={dividerDate} />}
+                                        {isFirstUnread && <UnreadDivider />}
                                         {providerBoundary}
                                         {modelDivider}
                                         {modeDivider}

@@ -59,12 +59,27 @@ commit popovers. Review URLs keep the owner separate from raw workspace metadata
 explicit endpoints take precedence, and explicit local owners stay on the page
 origin.
 
+Messages use a Claude-app style in every chat: no avatars, assistant replies as
+plain text, user turns as a grey bubble. A floating hover bar (`turn-action-bar`) at
+the top right of each message holds Reply (`onAttachContext` with the whole message,
+shown as a "Replying to" `TurnReferenceCard` above the sent user bubble), Copy, Edit
+(user turns) and ⋯. The ⋯ menu (`turn-more-menu`) shows provider · model, time and
+the token/time stats badge, View raw, Copy as HTML, then the right-click context menu's
+remaining actions (Attach, Pin, Archive, Rewind). Script-output turns keep an inline
+header with their exit label. Streaming assistant turns show "Responding…".
+
+`ConversationArea` draws dated wavy `DateDivider`s (`dateDividerFor`: first turn, and
+user turns after a new day or an hour's gap) and an orange "New" `UnreadDivider` above
+the first turn newer than the chat's last-read time (`useUnreadDivider`: newest seen
+turn timestamp in localStorage `coc-chat-last-read:<baseUrl>|<chatId>`, read once on
+open; the position is frozen for the visit and no divider shows on a first visit).
+
 Persisted turn `provider` and `segmentId` attribution flows unchanged through history
 loading and SSE snapshots. `ConversationTurnBubble` prefers the turn provider for its
-assistant avatar, provider label, and model metadata, falling back to the active
-conversation provider only for unattributed records. `ConversationArea` derives a
-non-persisted `Continued with <Provider>` separator before the first assistant response
-of each provable provider segment. Error and script-output turns keep their own palettes.
+provider label and model metadata, falling back to the active conversation provider
+only for unattributed records. `ConversationArea` derives a non-persisted
+`Continued with <Provider>` separator before the first assistant response of each
+provable provider segment.
 
 `steeringSections.ts` projects accepted `steering` timeline markers into chronological
 assistant sections interleaved with their correlated user turns. Sections retain the canonical
