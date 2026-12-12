@@ -27,7 +27,7 @@ import * as fs from 'fs';
 import * as path from 'path';
 import { spawn } from 'child_process';
 import { randomBytes } from 'crypto';
-import { addWorktree, execGitAsync, removeWorktree, type ProcessStore, type WorktreeGitRunner } from '@plusplusoneplusplus/forge';
+import { addWorktree, execGitAsync, removeWorktree, type AIProcess, type ProcessStore, type WorktreeGitRunner } from '@plusplusoneplusplus/forge';
 import type {
     SandboxApplyResult,
     CreateSandboxPullRequestsRequest,
@@ -701,13 +701,24 @@ export class SandboxService {
         if (record.status !== 'ready') {return record;}
         const processes = await this.options.store.getAllProcesses({ workspaceId: record.workspaceId, exclude: ['conversation', 'toolCalls'] })
             .catch(() => []);
-        const chats: SandboxChat[] = processes.map(proc => ({
-            processId: proc.id,
-            ...(proc.title ? { title: proc.title } : {}),
-            status: proc.status,
-        }));
+        const chats: SandboxChat[] = processes.map(proc => toSandboxChat(proc));
         return { ...record, chats };
     }
+}
+
+/** A sandbox chat as listings show it: enough for a thread row and its stage. */
+export function toSandboxChat(proc: AIProcess): SandboxChat {
+    const activity = proc.lastEventAt ?? proc.startTime;
+    const asked = Array.isArray(proc.pendingAskUser) ? proc.pendingAskUser.length : 0;
+    return {
+        processId: proc.id,
+        ...(proc.customTitle || proc.title ? { title: proc.customTitle || proc.title } : {}),
+        status: proc.status,
+        ...(proc.promptPreview ? { promptPreview: proc.promptPreview } : {}),
+        ...(proc.parentProcessId ? { parentProcessId: proc.parentProcessId } : {}),
+        ...(activity ? { activityAt: activity instanceof Date ? activity.toISOString() : String(activity) } : {}),
+        ...(asked > 0 ? { pendingAskUserCount: asked } : {}),
+    };
 }
 
 /** Shared bare clone of a URL under a sandbox location: `<location>/repos/<host>/<path>.git`. */

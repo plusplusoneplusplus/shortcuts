@@ -28,6 +28,20 @@ describe('project_threads', () => {
         ]);
     });
 
+    it('reports questions and the chats a sandbox thread started', async () => {
+        const rows = await listProjectThreads({
+            projectId: 'group-p', orchestratorProcessId: 'orch', store: { getAllProcesses: vi.fn().mockResolvedValue([]) } as unknown as ProcessStore,
+            threads: { list: vi.fn().mockResolvedValue([{
+                id: 'rc1', title: 'Fix export', state: 'started', processId: 'queue_c', chatStatus: 'running', pendingAskUserCount: 1,
+                sandboxChats: [{ processId: 'queue_d', promptPreview: 'Write tests', status: 'completed', parentProcessId: 'queue_c' }],
+            }]) },
+        });
+        expect(rows).toEqual([
+            { title: 'Fix export', threadId: 'rc1', processId: 'queue_c', where: 'sandbox', status: 'waiting for the user' },
+            { title: 'Write tests', threadId: 'rc1', processId: 'queue_d', where: 'sandbox', status: 'completed' },
+        ]);
+    });
+
     it('returns an error result instead of throwing', async () => {
         const tool = createProjectThreadsTool({
             projectId: 'group-p', orchestratorProcessId: 'orch', store,

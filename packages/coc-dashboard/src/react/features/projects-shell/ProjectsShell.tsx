@@ -174,7 +174,8 @@ export function ProjectsShell({ onAdminOpen }: { onAdminOpen: () => void }) {
         );
     } else {
         main = <ProjectView scope={scope} chats={chats} taskId={route.kind === 'chat' ? route.taskId : null} choices={choices}
-            remoteChatId={route.kind === 'remote-chat' ? route.linkId : null} />;
+            remoteChatId={route.kind === 'remote-chat' ? route.linkId : null}
+            remoteChatProcessId={route.kind === 'remote-chat' ? route.processId ?? null : null} />;
     }
 
     const sidebar = (
