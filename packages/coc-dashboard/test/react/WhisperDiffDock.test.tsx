@@ -12,8 +12,10 @@
 import { describe, it, expect, vi } from 'vitest';
 import { render, screen, fireEvent } from '@testing-library/react';
 
-vi.mock('../../src/react/features/git/hooks/useDiffEngine', () => ({
-    useDiffEngine: () => ['legacy', () => {}],
+vi.mock('../../src/react/features/git/diff/MonacoFileDiffViewer', () => ({
+    MonacoFileDiffViewer: ({ modified, 'data-testid': testId }: any) => (
+        <pre data-testid={testId}>{modified}</pre>
+    ),
 }));
 vi.mock('../../src/react/features/git/diff/UnifiedDiffViewer', () => ({
     UnifiedDiffViewer: ({ diff, 'data-testid': testId }: any) => (

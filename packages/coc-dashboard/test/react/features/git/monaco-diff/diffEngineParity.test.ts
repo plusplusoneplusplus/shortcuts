@@ -150,10 +150,6 @@ describe('AC-08 source assertions', () => {
     const SRC = join(ROOT, 'src/react');
     const read = (rel: string) => readFileSync(join(SRC, rel), 'utf8');
 
-    it('defaults the working-tree engine to monaco', () => {
-        expect(read('features/git/hooks/useDiffEngine.ts')).toMatch(/DEFAULT_DIFF_ENGINE: DiffEngine = 'monaco'/);
-    });
-
     it('keeps the classic viewer while Monaco stays inside the shared file surfaces', () => {
         const importsClassic = (rel: string) => /from '[^']*\/UnifiedDiffViewer'|from '\.\/UnifiedDiffViewer'|from '\.\.\/diff\/UnifiedDiffViewer'/.test(read(rel));
         for (const rel of [
@@ -166,9 +162,9 @@ describe('AC-08 source assertions', () => {
         // Commit review renders each file through the shared FileDiffPanel surface.
         expect(read('features/git/commits/CommitDetail.tsx')).toMatch(/from '\.\.\/diff\/GitFileReview'/);
         expect(read('features/git/diff/GitFileReview.tsx')).toMatch(/from '\.\/FileDiffPanel'/);
-        expect(read('features/git/diff/FileDiffPanel.tsx')).toMatch(/useDiffEngine|MonacoFileDiffViewer/);
+        expect(read('features/git/diff/FileDiffPanel.tsx')).toMatch(/MonacoFileDiffViewer/);
         for (const rel of ['features/git/commits/CommitDetail.tsx', 'features/pull-requests/PrFilesPanel.tsx']) {
-            expect(read(rel), rel).not.toMatch(/useDiffEngine|MonacoFileDiffViewer/);
+            expect(read(rel), rel).not.toMatch(/MonacoFileDiffViewer/);
         }
     });
 

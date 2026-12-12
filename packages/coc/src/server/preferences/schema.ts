@@ -437,8 +437,6 @@ export const GlobalPreferencesSchema = z.object({
      * statusFilter and typeFilter have moved to PerRepoPreferences.activityFilters.
      */
     activityFilters: GlobalActivityFiltersSchema.optional().catch(undefined),
-    /** Engine for the working-tree file diff ('legacy' | 'monaco'). Absent means 'monaco'. */
-    diffEngine: z.enum(['legacy', 'monaco']).optional().catch(undefined),
     /** Wrap long lines in Monaco diffs. Absent means false. */
     diffWordWrap: z.boolean().optional().catch(undefined),
     /**

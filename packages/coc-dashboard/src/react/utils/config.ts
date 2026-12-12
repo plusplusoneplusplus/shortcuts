@@ -78,8 +78,6 @@ interface DashboardConfig {
     diffFilePickerEnabled?: boolean;
     /** Full-content search within multi-file reviews (feature flag, default off). */
     diffContentSearchEnabled?: boolean;
-    /** Classic/Editor switch in file diff toolbars (feature flag, default off). */
-    diffEngineToggleEnabled?: boolean;
     /** Chat Pad sticky note in chats (feature flag `features.chatPad`, default off). */
     chatPadEnabled?: boolean;
     /**
@@ -629,11 +627,6 @@ export function isDiffContentSearchEnabled(): boolean {
 /** The Chat Pad card is opt-in (`features.chatPad`). */
 export function isChatPadEnabled(): boolean {
     return getConfig().chatPadEnabled === true;
-}
-
-/** The Classic/Editor diff engine switch is opt-in (`features.diffEngineToggle`). */
-export function isDiffEngineToggleEnabled(): boolean {
-    return getConfig().diffEngineToggleEnabled === true;
 }
 
 /**

@@ -420,18 +420,14 @@ identity. Explicit null selects page origin and unresolved remote owners fail.
 `useFileDiff` aborts superseded reads and rejects delayed generations; patch cache
 keys include owner endpoint, and abandoned requests cannot populate the cache.
 
-`FileDiffPanel`, `WorkingTreeFileDiff` and `WhisperDiffPanel` share the global
-`useDiffEngine` preference and the same Classic/Editor toggle; the preference defaults
-to Monaco and updates all mounted file-diff surfaces immediately. The toggle is opt-in
-(live `features.diffEngineToggle`, default off): while off, `DiffEngineToggle` renders
-nothing and `useDiffEngine` reports Monaco, so a saved Classic choice cannot strand
-users; the saved value is kept for when the toggle returns. `DiffEngineToggle` and
-`DiffViewToggle` are single buttons that show the current choice and flip on click.
+`FileDiffPanel`, `WorkingTreeFileDiff` and `WhisperDiffPanel` always render with
+Monaco when both file versions load; there is no user-selectable Classic engine.
+`DiffViewToggle` is a single button that shows the current layout and flips on click.
 Editor toolbars share `DiffWordWrapToggle` and `useDiffWordWrap`, backed by the
 global `diffWordWrap` preference (default false). `MonacoFileDiffViewer` observes
 the shared state and updates `wordWrap` and `diffWordWrap` on mounted editors;
 both split panes and the visible inline editor follow the choice across workspaces.
-In Editor mode, `FileDiffPanel` loads the
+When the source supplies `fetchFileContent`, `FileDiffPanel` loads the
 paired content and renders `MonacoFileDiffViewer`; its synthetic model identity includes
 the source cache key and the response's resolved base/head refs so the same path at different commits, ranges, or PR heads cannot
 share a model. Branch-range sources opt into working-copy language support only
@@ -446,7 +442,7 @@ Malformed content and synchronous loader exceptions count as content-load failur
 Recoverable failures retry with a fresh content request and editor mount, keyed by
 workspace, source identity, file, and attempt. Classic retains the patch request and
 comment context, including full-context and truncation controls during fallback.
-User-selected Classic and patch-only sources render without a fallback reason.
+Patch-only sources and untracked files render Classic without a fallback reason.
 Monaco supplies find, syntax, markers, layouts and hunk navigation; Classic owns
 full-context and truncation controls. `isEditableTarget` in
 `hooks/useScopedFindShortcut.ts` recognizes `.monaco-editor` descendants, including
@@ -693,11 +689,10 @@ critical marker, and their selected-file unified diff views render test fidelity
 comments, logic summaries, and critical usage/call-stack evidence near each classified
 hunk. Branch-range pop-out diff UI uses the compact classification-free path.
 `FileDiffPanel` reports its resolved engine through `onDiffEngineChange`;
-`useFileDiffEngineState` scopes that report to file/ref identity and the global
-preference. Selected Monaco files hide classification controls, rail badges,
+`useFileDiffEngineState` scopes that report to file/ref identity. Selected Monaco files hide classification controls, rail badges,
 dimming, and priority navigation; Classic fallback restores them. Overview and
 mobile Classic views retain classification, and cached results and filters survive
-engine switches.
+fallback switches.
 
 ## Composer PR chips
 

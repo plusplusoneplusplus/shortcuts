@@ -17,7 +17,7 @@ const mocks = vi.hoisted(() => ({
     useBreakpoint: vi.fn(),
     postMessage: vi.fn(),
     commentCounts: new Map<string, number>(),
-    diffEngine: 'monaco',
+    diffEngine: 'monaco' as 'monaco' | 'legacy',
 }));
 
 vi.mock('../../../src/react/utils/format', async importOriginal => ({
@@ -145,8 +145,10 @@ vi.mock('../../../src/react/features/git/diff/PopOutFilePanel', () => ({
     ),
 }));
 
-vi.mock('../../../src/react/features/git/diff/FileDiffPanel', () => ({
-    FileDiffPanel: ({ workspaceId, attachmentDestinationId, filePath, source, onBack }: {
+vi.mock('../../../src/react/features/git/diff/FileDiffPanel', async () => {
+    const { useEffect } = await import('react');
+    return {
+    FileDiffPanel: ({ workspaceId, attachmentDestinationId, filePath, source, onBack, onDiffEngineChange }: {
         workspaceId: string;
         attachmentDestinationId?: string;
         filePath: string;
@@ -155,7 +157,10 @@ vi.mock('../../../src/react/features/git/diff/FileDiffPanel', () => ({
             commentContext(filePath: string): { oldRef: string; newRef: string };
         };
         onBack?: () => void;
+        onDiffEngineChange?: (engine: 'monaco' | 'legacy') => void;
     }) => {
+        // Reports the engine it rendered with, as the real panel does.
+        useEffect(() => { onDiffEngineChange?.(mocks.diffEngine); }, [onDiffEngineChange]);
         const context = source.commentContext(filePath);
         return (
             <div
@@ -173,7 +178,8 @@ vi.mock('../../../src/react/features/git/diff/FileDiffPanel', () => ({
             </div>
         );
     },
-}));
+    };
+});
 
 vi.mock('../../../src/react/features/git/commits/CommitChatPanel', () => ({
     CommitChatPanel: (props: {
@@ -240,10 +246,6 @@ vi.mock('../../../src/react/hooks/useAgentProviders', () => ({
 
 vi.mock('../../../src/react/hooks/useModels', () => ({
     useModels: () => ({ models: [], loading: false, error: null, reload: vi.fn() }),
-}));
-
-vi.mock('../../../src/react/features/git/hooks/useDiffEngine', () => ({
-    useDiffEngine: () => [mocks.diffEngine, vi.fn()],
 }));
 
 vi.mock('../../../src/react/features/git/diff/useClassification', () => ({
@@ -397,7 +399,7 @@ describe('PopOutGitReviewShell selected-file rendering', () => {
         for (const id of ['commit-info-summary', 'commit-summary-copy-hash', 'commit-popout-chat-toggle']) {
             expect(toolbar.contains(screen.getByTestId(id))).toBe(true);
         }
-        const classify = screen.getByTestId('commit-popout-classify-split');
+        const classify = await screen.findByTestId('commit-popout-classify-split');
         expect(screen.getByTestId('git-review-file-menu-trigger').compareDocumentPosition(classify) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
         expect(classify.compareDocumentPosition(screen.getByTestId('commit-popout-chat-toggle')) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
         fireEvent.click(screen.getByTestId('commit-info-summary'));

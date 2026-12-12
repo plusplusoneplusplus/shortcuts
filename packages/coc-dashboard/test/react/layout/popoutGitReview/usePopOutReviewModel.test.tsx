@@ -14,9 +14,6 @@ import type { FileChange } from '../../../../src/react/features/git/diff/FileTre
 import type { UseClassificationReturn } from '../../../../src/react/features/git/diff/useClassification';
 import type { UsePrReviewProgressReturn } from '../../../../src/react/features/git/diff/usePrReviewProgress';
 import type { HunkCategory } from '@plusplusoneplusplus/coc-client';
-vi.mock('../../../../src/react/features/git/hooks/useDiffEngine', () => ({
-    useDiffEngine: () => ['legacy', vi.fn()],
-}));
 
 const FILES: FileChange[] = [
     { path: 'src/mechanical.ts', status: 'modified', additions: 1, deletions: 1 },
@@ -158,9 +155,12 @@ describe('usePopOutReviewModel: classification-driven controls', () => {
         expect(result.current.selectedFilePath).toBe('src/logic.ts');
         expect(result.current.hunkTarget).toBe('first');
         expect(progress.markVisited).toHaveBeenCalledWith('src/logic.ts');
+        // Priority navigation stays available while the selected file renders in Classic.
+        act(() => result.current.onDiffEngineChange('legacy'));
 
         act(() => result.current.handleNextPriority());
         expect(result.current.selectedFilePath).toBe('src/mechanical.ts');
+        act(() => result.current.onDiffEngineChange('legacy'));
 
         act(() => result.current.handlePrevPriority());
         expect(result.current.selectedFilePath).toBe('src/logic.ts');

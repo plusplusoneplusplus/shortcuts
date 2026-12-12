@@ -6,7 +6,7 @@
  * and renders it in UnifiedDiffViewer. Untracked text renders against an empty
  * base; binary or oversized untracked files show a file preview.
  *
- * When the diff-engine preference is `monaco`, both full-text sides come from
+ * Both full-text sides come from
  * GET .../changes/files/<path>/content?stage=<stage> and render in
  * MonacoFileDiffViewer, with comment threads portalled into editor view zones.
  * Binary, oversized or unloadable content, or an editor
@@ -35,10 +35,9 @@ import type { UnifiedDiffViewerHandle, DiffLine } from '../diff/UnifiedDiffViewe
 import type { DiffSelectionDragSource } from '../diff/diffSelectionContext';
 import { SideBySideDiffViewer } from '../diff/SideBySideDiffViewer';
 import { useDiffViewMode } from '../hooks/useDiffViewMode';
-import { DiffViewToggle, DiffEngineToggle, DiffWordWrapToggle } from '../diff/DiffViewToggle';
+import { DiffViewToggle, DiffWordWrapToggle } from '../diff/DiffViewToggle';
 import { DiffEngineFallbackBanner } from '../diff/DiffEngineFallbackBanner';
 import { resolveDiffEngineSelection, type DiffContentLoadState } from '../diff/diffEngineResolution';
-import { useDiffEngine } from '../hooks/useDiffEngine';
 import { MonacoFileDiffViewer, type MonacoFileDiffViewerHandle } from '../diff/MonacoFileDiffViewer';
 import type { DiffEditorFactory } from '../diff/monacoDiffEditorAdapter';
 import type { DiffEditorPosition } from '../diff/monacoDiffController';
@@ -179,7 +178,6 @@ export function WorkingTreeFileDiff({ workspaceId, attachmentDestinationId, file
     const scrollContainerRef = useRef<HTMLDivElement>(null);
     const [diffLines, setDiffLines] = useState<DiffLine[]>([]);
     const [viewMode, setViewMode] = useDiffViewMode();
-    const [diffEngine, setDiffEngine] = useDiffEngine();
     const monacoViewerRef = useRef<MonacoFileDiffViewerHandle>(null);
     const [editorContent, setEditorContent] = useState<EditorContentState | null>(null);
     // Bumped by the fallback Retry button: re-fetches content and re-mounts the editor.
@@ -202,7 +200,6 @@ export function WorkingTreeFileDiff({ workspaceId, attachmentDestinationId, file
     const cloneClient = useCocClient(workspaceId);
 
     // Monaco engine: load both full-text sides for this file and stage.
-    const wantsEditor = diffEngine === 'monaco';
     const contentKey = `${workspaceId}\u0000${stage}\u0000${filePath}\u0000${editorAttempt}`;
     const loadEditorContent = useCallback(async (): Promise<LoadedEditorContent> => {
         const content = await cloneClient.git.getWorkingTreeFileContent(workspaceId, filePath, stage);
@@ -214,7 +211,6 @@ export function WorkingTreeFileDiff({ workspaceId, attachmentDestinationId, file
     const contentRequestGeneration = useRef(0);
     useEffect(() => () => { contentRequestGeneration.current++; }, []);
     useEffect(() => {
-        if (!wantsEditor) return;
         const generation = ++contentRequestGeneration.current;
         let cancelled = false;
         setEditorContent({ key: contentKey, status: 'loading' });
@@ -222,7 +218,7 @@ export function WorkingTreeFileDiff({ workspaceId, attachmentDestinationId, file
             .then(loaded => { if (!cancelled && generation === contentRequestGeneration.current) setEditorContent({ key: contentKey, status: 'loaded', ...loaded }); })
             .catch(() => { if (!cancelled && generation === contentRequestGeneration.current) setEditorContent({ key: contentKey, status: 'failed' }); });
         return () => { cancelled = true; };
-    }, [wantsEditor, contentKey, loadEditorContent]);
+    }, [contentKey, loadEditorContent]);
 
     const currentContent = editorContent?.key === contentKey ? editorContent : null;
     const contentLoadState: DiffContentLoadState | null = !currentContent ? null
@@ -230,7 +226,7 @@ export function WorkingTreeFileDiff({ workspaceId, attachmentDestinationId, file
             ? { status: 'loaded', binary: currentContent.content.binary, tooLarge: currentContent.content.tooLarge }
             : { status: currentContent.status };
     const engineSelection = resolveDiffEngineSelection({
-        preference: diffEngine,
+        editor: true,
         stage: stage === 'untracked' ? undefined : stage,
         content: contentLoadState,
         editorFailed: editorFailedKey === contentKey,
@@ -240,7 +236,7 @@ export function WorkingTreeFileDiff({ workspaceId, attachmentDestinationId, file
         ? currentContent.content
         : null;
     const showEditor = editorSides !== null;
-    // Classic renders for the legacy engine and when the editor cannot show this file.
+    // Classic renders when the editor cannot show this file.
     const classicActive = engineSelection.engine === 'legacy';
     const fallbackReason = engineSelection.engine === 'legacy' ? engineSelection.fallback : null;
     const [dismissedSearchTarget, setDismissedSearchTarget] = useState<ReviewContentSearchTarget | null>(null);
@@ -525,7 +521,6 @@ export function WorkingTreeFileDiff({ workspaceId, attachmentDestinationId, file
         if (refreshKey === lastRefreshKeyRef.current) return;
         lastRefreshKeyRef.current = refreshKey;
         fetchDiff(fullRequested, true);
-        if (!wantsEditor) return;
         const key = saveStateRef.current.contentKey;
         const generation = ++contentRequestGeneration.current;
         loadEditorContent()
@@ -535,7 +530,7 @@ export function WorkingTreeFileDiff({ workspaceId, attachmentDestinationId, file
                     setEditorContent({ key, status: 'failed' });
                 }
             });
-    }, [refreshKey, stage, fullRequested, fetchDiff, wantsEditor, loadEditorContent, handleRefreshedContent]);
+    }, [refreshKey, stage, fullRequested, fetchDiff, loadEditorContent, handleRefreshedContent]);
 
     const handleAskAI = useCallback(
         (id: string, commandId: string, customQuestion?: string) => {
@@ -608,7 +603,6 @@ export function WorkingTreeFileDiff({ workspaceId, attachmentDestinationId, file
                         </button>
                     )}
                     <HunkNavButtons onPrev={handlePrev} onNext={handleNext} />
-                    <DiffEngineToggle engine={diffEngine} onChange={setDiffEngine} />
                     <DiffViewToggle mode={viewMode} onChange={setViewMode} />
                     {editorSides && <DiffWordWrapToggle />}
                     {stage !== 'unstaged' && (
@@ -671,7 +665,7 @@ export function WorkingTreeFileDiff({ workspaceId, attachmentDestinationId, file
                     {searchOutsidePatch && (
                         <div className="flex items-center gap-2 px-4 py-2 text-xs" role="status" data-testid="search-outside-patch">
                             <span>{searchTarget.side.toUpperCase()} line {searchTarget.line} is outside the displayed diff.</span>
-                            <Button variant="secondary" size="sm" onClick={() => { retryEditor(); setDiffEngine('monaco'); }}>
+                            <Button variant="secondary" size="sm" onClick={retryEditor}>
                                 Open in Editor view
                             </Button>
                         </div>

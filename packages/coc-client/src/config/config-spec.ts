@@ -920,15 +920,6 @@ export const CONFIG_SPEC = {
                 testId: 'toggle-diff-content-search-enabled',
             },
         }),
-        /** Classic/Editor engine switch in file diff toolbars. Disabled by default; off means the Editor engine. */
-        diffEngineToggle: bool({
-            default: false, runtime: 'live', runtimeFlag: 'diffEngineToggleEnabled',
-            ui: {
-                tab: 'appearance', group: 'editorFiles', order: 57, label: 'Diff engine toggle',
-                hint: 'Show the Classic/Editor switch in file diff toolbars. When off, diffs use the Editor and switch to Classic only for content the Editor cannot show.',
-                testId: 'toggle-diff-engine-toggle-enabled',
-            },
-        }),
         /** Chat Pad sticky note and the `pad_set` LLM tool. Disabled by default. */
         chatPad: bool({
             default: false, runtime: 'live', runtimeFlag: 'chatPadEnabled',

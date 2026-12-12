@@ -10,9 +10,6 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { cleanup, fireEvent, render, screen } from '@testing-library/react';
 
-vi.mock('../../../src/react/features/git/hooks/useDiffEngine', () => ({
-    useDiffEngine: () => ['monaco', () => {}],
-}));
 vi.mock('../../../src/react/features/git/diff/MonacoFileDiffViewer', () => ({
     MonacoFileDiffViewer: (props: any) => (
         <div data-testid={props['data-testid']} data-workspace={props.workspaceId} data-model={props.modelIdentity}>

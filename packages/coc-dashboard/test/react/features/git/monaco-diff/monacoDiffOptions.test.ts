@@ -244,7 +244,7 @@ describe('source assertions', () => {
         }
     });
 
-    it('only the shared file-diff surfaces read the diff-engine preference or render the Monaco diff viewer', () => {
+    it('only the shared file-diff surfaces render the Monaco diff viewer', () => {
         const readers: string[] = [];
         const walk = (dir: string) => {
             for (const entry of readdirSync(dir, { withFileTypes: true })) {
@@ -252,26 +252,23 @@ describe('source assertions', () => {
                 if (entry.isDirectory()) walk(full);
                 else if (/\.tsx?$/.test(entry.name)) {
                     const text = readFileSync(full, 'utf8');
-                    if (/\buseDiffEngine\(|<MonacoFileDiffViewer\b/.test(text)) readers.push(relative(SRC, full).replace(/\\/g, '/'));
+                    if (/<MonacoFileDiffViewer\b/.test(text)) readers.push(relative(SRC, full).replace(/\\/g, '/'));
                 }
             }
         };
         walk(SRC);
         // WhisperDiffPanel renders a chat's captured snapshot (no I/O), so it cannot go through FileDiffPanel's DiffSource.
-        expect(readers.filter(f => !f.endsWith('hooks/useDiffEngine.ts')).sort()).toEqual([
+        expect(readers.sort()).toEqual([
             'features/chat/whisper-diff/WhisperDiffPanel.tsx',
             'features/git/diff/FileDiffPanel.tsx',
-            'features/git/hooks/useFileDiffEngineState.ts',
             'features/git/working-tree/WorkingTreeFileDiff.tsx',
         ]);
     });
 
-    it('diffEngine has one preference field, resolves to monaco by default, and adds no TODOs', () => {
-        const hook = readFileSync(join(SRC, 'features/git/hooks/useDiffEngine.ts'), 'utf8');
+    it('has no diff-engine preference field and adds no TODOs', () => {
         const preferencesSchema = readFileSync(join(SRC, '../../../coc/src/server/preferences/schema.ts'), 'utf8');
-        expect(hook).toMatch(/DEFAULT_DIFF_ENGINE: DiffEngine = 'monaco'/);
-        expect(preferencesSchema.match(/^\s*diffEngine:/gm)).toHaveLength(1);
-        for (const file of ['features/git/hooks/useDiffEngine.ts', 'features/git/diff/DiffViewToggle.tsx', 'features/git/diff/FileDiffPanel.tsx', 'features/git/working-tree/WorkingTreeFileDiff.tsx']) {
+        expect(preferencesSchema).not.toMatch(/^\s*diffEngine:/m);
+        for (const file of ['features/git/diff/DiffViewToggle.tsx', 'features/git/diff/FileDiffPanel.tsx', 'features/git/working-tree/WorkingTreeFileDiff.tsx']) {
             expect(readFileSync(join(SRC, file), 'utf8'), file).not.toMatch(/TODO|FIXME/);
         }
     });

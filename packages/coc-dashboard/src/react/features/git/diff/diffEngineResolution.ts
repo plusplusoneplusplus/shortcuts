@@ -1,15 +1,13 @@
 /**
  * Decides which diff engine a file renders with, and why the
- * classic viewer is used when the user asked for the editor.
+ * classic viewer is used instead of the editor (Monaco).
  *
- * Pure: the surface feeds in the preference, the stage, the content-load
+ * Pure: the surface feeds in whether the editor can be used, the stage, the content-load
  * state and whether the editor itself failed; the result drives both the
  * viewer choice and the fallback banner.
  */
 
-import type { DiffEngine } from '../hooks/useDiffEngine';
-
-/** Why the editor was asked for but the classic viewer is shown. */
+/** Why the editor could be used but the classic viewer is shown. */
 export type DiffEngineFallbackReason = 'binary' | 'tooLarge' | 'loadFailed' | 'editorFailed';
 
 /**
@@ -42,7 +40,8 @@ export type DiffContentLoadState =
     | { status: 'failed' };
 
 export interface DiffEngineResolutionInput {
-    preference: DiffEngine;
+    /** The source can load both file versions, so the editor can render it. */
+    editor: boolean;
     /** Working-tree stage; immutable commit, range, and PR sources omit it. */
     stage?: 'staged' | 'unstaged' | 'untracked';
     /** Content for the current file and attempt; `null` before the first request. */
@@ -57,8 +56,8 @@ export type DiffEngineResolution =
     | { engine: 'legacy'; fallback: DiffEngineFallbackReason | null };
 
 export function resolveDiffEngineSelection(input: DiffEngineResolutionInput): DiffEngineResolution {
-    // The user chose Classic, or the stage has no two-sided diff: not a fallback.
-    if (input.preference !== 'monaco' || input.stage === 'untracked') {
+    // The source has no two-sided content, or the stage has no two-sided diff: not a fallback.
+    if (!input.editor || input.stage === 'untracked') {
         return { engine: 'legacy', fallback: null };
     }
     const { content } = input;

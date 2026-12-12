@@ -20,7 +20,13 @@ test.beforeAll(async () => {
         bundle: true, write: false, outfile: '/tmp/working-changes-review-fixture.js',
         jsx: 'automatic', format: 'iife', platform: 'browser',
         plugins: [{ name: 'working-review-fixture', setup(builder) {
-            builder.onLoad({ filter: /[/\\]useDiffEngine\.ts$/ }, () => ({ loader: 'ts', contents: `export const useDiffEngine = () => ['legacy', () => {}];` }));
+            // Layout only: keep every file on the Classic viewer.
+            builder.onLoad({ filter: /[/\\]diffEngineResolution\.ts$/ }, () => ({ loader: 'ts', contents: `
+                export const FALLBACK_REASON_PRECEDENCE = [];
+                export const FALLBACK_REASON_MESSAGE = {};
+                export const isRetryableFallback = () => false;
+                export const resolveDiffEngineSelection = () => ({ engine: 'legacy', fallback: null });
+            ` }));
             builder.onLoad({ filter: /[/\\]QueueContext\.tsx$/ }, () => ({ loader: 'ts', contents: `export const useQueue = () => ({ dispatch() {}, state: {} }); export const useQueueOptional = () => null;` }));
             builder.onLoad({ filter: /[/\\]useDiffComments\.ts$/ }, () => ({ loader: 'ts', contents: `export const useDiffComments = () => ({ comments: [], aiLoadingIds: new Set(), aiErrors: new Map(), resolvingIds: new Set(), deletingIds: new Set(), runRelocation() {} });` }));
             builder.onLoad({ filter: /[/\\]cloneRouting\.ts$/ }, () => ({ loader: 'ts', contents: `

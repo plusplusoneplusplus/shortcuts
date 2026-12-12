@@ -1,12 +1,10 @@
 /**
- * Wiring tests for the diff-engine preference in WorkingTreeFileDiff (AC-04):
- * the Classic/Editor toolbar control, engine selection from the cached
- * preference, both sides loaded from the selected workspace's client, and the
+ * Wiring tests for the diff engine in WorkingTreeFileDiff (AC-04): the editor
+ * by default, both sides loaded from the selected workspace's client, and the
  * classic viewer when the editor cannot show the file. Monaco is not loaded;
  * the editor is the owned test adapter.
  */
 
-import { enableDiffEngineToggleForEachTest, setDiffEngineToggleEnabled } from '../../../../helpers/diffEngineToggle';
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { act, fireEvent, render, screen } from '@testing-library/react';
 import { createFakeDiffEditor, type FakeDiffEditor } from './fakeDiffEditorAdapter';
@@ -97,10 +95,6 @@ vi.mock('../../../../../src/react/features/repo-detail/unified-right-panel/unifi
 }));
 
 import { WorkingTreeFileDiff, untrackedContentAsDiff } from '../../../../../src/react/features/git/working-tree/WorkingTreeFileDiff';
-import {
-    DIFF_ENGINE_STORAGE_KEY,
-    __resetDiffEngineForTesting,
-} from '../../../../../src/react/features/git/hooks/useDiffEngine';
 import type { DiffEditorFactory } from '../../../../../src/react/features/git/diff/monacoDiffEditorAdapter';
 import { __resetDiffWordWrapForTesting } from '../../../../../src/react/features/git/hooks/useDiffWordWrap';
 import { UnifiedPanelHostProvider } from '../../../../../src/react/features/repo-detail/unified-right-panel/unifiedPanelHost';
@@ -133,15 +127,11 @@ async function renderDiff(props: Partial<React.ComponentProps<typeof WorkingTree
     return view;
 }
 
-// Engine switching and saved Classic choices need the opt-in switch.
-enableDiffEngineToggleForEachTest();
-
 beforeEach(() => {
     fakes = [];
     currentCodeMounts.length = 0;
     openUnifiedPanelTab.mockClear();
     localStorage.clear();
-    __resetDiffEngineForTesting();
     __resetDiffWordWrapForTesting();
     getGlobal.mockReset().mockReturnValue(new Promise(() => {}));
     patchGlobal.mockReset().mockResolvedValue({});
@@ -163,9 +153,6 @@ describe('WorkingTreeFileDiff — diff engine', () => {
         expect(fakes[0].models[0].modified.text).toBe('b\n');
         const otherWorkspaceId = workspaceId === 'ws-a' ? 'ws-b' : 'ws-a';
         expect(clients[otherWorkspaceId].git.getWorkingTreeFileContent).not.toHaveBeenCalled();
-        await act(async () => { fireEvent.click(screen.getByTestId('diff-engine-toggle')); });
-        expect(header.textContent).not.toContain('Unstaged diff');
-        expect(screen.getByTestId('classic-viewer').textContent).toContain('+b');
         expect(clients[workspaceId].git.getWorkingTreeFileDiff).toHaveBeenCalledWith(workspaceId, '/repo/src/a.ts', { stage: 'unstaged', full: false });
         expect(clients[otherWorkspaceId].git.getWorkingTreeFileDiff).not.toHaveBeenCalled();
     });
@@ -188,8 +175,6 @@ describe('WorkingTreeFileDiff — diff engine', () => {
         expect(clients['ws-a'].git.getWorkingTreeFileContent).toHaveBeenCalledWith('ws-a', '/repo/src/a.ts', 'untracked');
         expect(clients['ws-a'].git.getWorkingTreeFileDiff).not.toHaveBeenCalled();
         expect(screen.queryByTestId('toggle-comments-btn')).toBeNull();
-        await act(async () => { fireEvent.click(screen.getByTestId('diff-engine-toggle')); });
-        expect(screen.getByTestId('classic-viewer').textContent).toBe('@@ -0,0 +1,2 @@\n+new\n+text');
         expect(untrackedContentAsDiff('')).toBe('');
     });
     it('refreshes a stale untracked entry when its full content read returns 404', async () => {
@@ -225,7 +210,8 @@ describe('WorkingTreeFileDiff — diff engine', () => {
         expect(screen.getByTestId('working-tree-file-diff-retry-btn')).toBeTruthy();
     });
     it('rejects a delayed patch superseded by refresh while the first patch is loading', async () => {
-        localStorage.setItem(DIFF_ENGINE_STORAGE_KEY, 'legacy');
+        // The editor cannot load, so the classic patch viewer shows.
+        clients['ws-a'].git.getWorkingTreeFileContent.mockRejectedValue(new Error('offline'));
         let finishOld!: (value: any) => void;
         clients['ws-a'].git.getWorkingTreeFileDiff.mockReturnValueOnce(new Promise(resolve => { finishOld = resolve; }));
         const view = await renderDiff({ refreshKey: 0 });
@@ -241,32 +227,16 @@ describe('WorkingTreeFileDiff — diff engine', () => {
         expect(fakes).toHaveLength(1);
         expect(fakes[0].options.at(-1)).toMatchObject({ wordWrap: 'on', diffWordWrap: 'on' });
         expect(patchGlobal).toHaveBeenCalledWith({ diffWordWrap: true });
-        await act(async () => { fireEvent.click(screen.getByTestId('diff-engine-toggle')); });
-        expect(screen.queryByRole('button', { name: 'Word wrap' })).toBeNull();
-        await act(async () => { fireEvent.click(screen.getByTestId('diff-engine-toggle')); });
-        expect(fakes.at(-1)?.options.at(-1)).toMatchObject({ wordWrap: 'on', diffWordWrap: 'on' });
     });
-    it('renders the editor by default with no cached or server choice', async () => {
+    it('renders the editor by default', async () => {
         await renderDiff();
-        expect(screen.getByTestId('diff-engine-toggle').getAttribute('data-value')).toBe('monaco');
         expect(clients['ws-a'].git.getWorkingTreeFileContent).toHaveBeenCalledWith('ws-a', '/repo/src/a.ts', 'unstaged');
         expect(screen.getByTestId('working-tree-file-diff-editor')).toBeTruthy();
         expect(screen.queryByTestId('classic-viewer')).toBeNull();
     });
 
-    it('renders the classic viewer for the Classic choice and does not load full sides', async () => {
-        localStorage.setItem(DIFF_ENGINE_STORAGE_KEY, 'legacy');
+    it('feeds both server sides to Monaco', async () => {
         await renderDiff();
-        expect(screen.getByTestId('classic-viewer')).toBeTruthy();
-        expect(screen.queryByTestId('working-tree-file-diff-editor')).toBeNull();
-        expect(clients['ws-a'].git.getWorkingTreeFileContent).not.toHaveBeenCalled();
-        expect(screen.getByTestId('diff-engine-toggle').getAttribute('data-value')).toBe('legacy');
-    });
-
-    it('uses the cached Editor engine on first paint and feeds both server sides to Monaco', async () => {
-        localStorage.setItem(DIFF_ENGINE_STORAGE_KEY, 'monaco');
-        await renderDiff();
-        expect(screen.getByTestId('diff-engine-toggle').getAttribute('data-value')).toBe('monaco');
         expect(clients['ws-a'].git.getWorkingTreeFileContent).toHaveBeenCalledWith('ws-a', '/repo/src/a.ts', 'unstaged');
         expect(screen.getByTestId('working-tree-file-diff-editor')).toBeTruthy();
         expect(screen.queryByTestId('classic-viewer')).toBeNull();
@@ -280,7 +250,6 @@ describe('WorkingTreeFileDiff — diff engine', () => {
     });
 
     it('routes the content request to the selected workspace client', async () => {
-        localStorage.setItem(DIFF_ENGINE_STORAGE_KEY, 'monaco');
         // Disk differs from the index, so the staged index side stays ref-backed.
         clients['ws-b'].git.getWorkingTreeFileContent.mockImplementation(async (_ws: string, _p: string, stage: string) =>
             stage === 'staged' ? content('a\n', 'b\n') : content('b\n', 'c\n'));
@@ -293,23 +262,7 @@ describe('WorkingTreeFileDiff — diff engine', () => {
         expect(models.modified.uri).toMatch(/^coc-diff-ref:/);
     });
 
-    it('switches engine in place from the toolbar and persists the choice', async () => {
-        localStorage.setItem(DIFF_ENGINE_STORAGE_KEY, 'legacy');
-        await renderDiff();
-        await act(async () => { fireEvent.click(screen.getByTestId('diff-engine-toggle')); });
-        await act(async () => {});
-        expect(patchGlobal).toHaveBeenCalledWith({ diffEngine: 'monaco' });
-        expect(localStorage.getItem(DIFF_ENGINE_STORAGE_KEY)).toBe('monaco');
-        expect(screen.getByTestId('working-tree-file-diff-editor')).toBeTruthy();
-
-        await act(async () => { fireEvent.click(screen.getByTestId('diff-engine-toggle')); });
-        expect(screen.getByTestId('classic-viewer')).toBeTruthy();
-        expect(screen.queryByTestId('working-tree-file-diff-editor')).toBeNull();
-        expect(fakes[0].disposals).toBe(1);
-    });
-
     it('keeps the classic viewer for binary or oversized content and failed loads', async () => {
-        localStorage.setItem(DIFF_ENGINE_STORAGE_KEY, 'monaco');
         clients['ws-a'].git.getWorkingTreeFileContent.mockResolvedValueOnce(content('', '', { binary: true }));
         const first = await renderDiff();
         expect(screen.getByTestId('classic-viewer')).toBeTruthy();
@@ -327,58 +280,12 @@ describe('WorkingTreeFileDiff — diff engine', () => {
     });
 
     it('drives hunk navigation through the Monaco viewer when the editor is active', async () => {
-        localStorage.setItem(DIFF_ENGINE_STORAGE_KEY, 'monaco');
         await renderDiff();
         await act(async () => {
             fakes[0].finishDiff([{ originalStartLineNumber: 1, originalEndLineNumber: 1, modifiedStartLineNumber: 1, modifiedEndLineNumber: 1 }]);
         });
         fireEvent.click(screen.getByTestId('hunk-next'));
         expect(fakes[0].adapter.revealModifiedLine).toHaveBeenCalled();
-    });
-});
-
-describe('WorkingTreeFileDiff — engine switch hidden (default)', () => {
-    beforeEach(() => setDiffEngineToggleEnabled(false));
-
-    it('renders the Editor for a saved Classic choice and keeps the other toolbar controls', async () => {
-        localStorage.setItem(DIFF_ENGINE_STORAGE_KEY, 'legacy');
-        getGlobal.mockReset().mockResolvedValue({ diffEngine: 'legacy' });
-        await renderDiff();
-        expect(screen.getByTestId('working-tree-file-diff-editor')).toBeTruthy();
-        expect(screen.queryByTestId('classic-viewer')).toBeNull();
-        expect(clients['ws-a'].git.getWorkingTreeFileContent).toHaveBeenCalledWith('ws-a', '/repo/src/a.ts', 'unstaged');
-        expect(screen.queryByTestId('diff-engine-toggle')).toBeNull();
-        expect(screen.getByTestId('diff-view-toggle')).toBeTruthy();
-        expect(screen.getByTestId('diff-word-wrap-toggle')).toBeTruthy();
-        expect(screen.getByTestId('hunk-next')).toBeTruthy();
-        expect(screen.queryByTestId('diff-engine-fallback-banner')).toBeNull();
-        // The saved choice is kept, never rewritten by viewing.
-        expect(localStorage.getItem(DIFF_ENGINE_STORAGE_KEY)).toBe('legacy');
-        expect(patchGlobal).not.toHaveBeenCalled();
-    });
-
-    it('still falls back to Classic, with its reason, for binary content and failed loads', async () => {
-        clients['ws-a'].git.getWorkingTreeFileContent.mockResolvedValueOnce(content('', '', { binary: true }));
-        const first = await renderDiff();
-        expect(screen.getByTestId('classic-viewer')).toBeTruthy();
-        expect(screen.getByTestId('diff-engine-fallback-banner')).toBeTruthy();
-        expect(screen.queryByTestId('diff-engine-toggle')).toBeNull();
-        first.unmount();
-
-        clients['ws-a'].git.getWorkingTreeFileContent.mockRejectedValueOnce(new Error('boom'));
-        await renderDiff();
-        expect(screen.getByTestId('classic-viewer')).toBeTruthy();
-        expect(screen.getByTestId('diff-engine-fallback-banner')).toBeTruthy();
-        expect(fakes).toHaveLength(0);
-    });
-
-    it('shows the switch and the saved Classic choice live when the setting turns on', async () => {
-        localStorage.setItem(DIFF_ENGINE_STORAGE_KEY, 'legacy');
-        await renderDiff();
-        expect(screen.getByTestId('working-tree-file-diff-editor')).toBeTruthy();
-        await act(async () => setDiffEngineToggleEnabled(true));
-        expect(screen.getByTestId('classic-viewer')).toBeTruthy();
-        expect(screen.getByTestId('diff-engine-toggle').getAttribute('data-value')).toBe('legacy');
     });
 });
 
@@ -434,14 +341,12 @@ it.each(['ws-a', 'remote:one:ws-a', 'remote:two:ws-a'])('forwards working-tree s
 
 describe('WorkingTreeFileDiff — historical definitions', () => {
     it('serves the left (index) side of an unstaged diff, never the disk document', async () => {
-        localStorage.setItem(DIFF_ENGINE_STORAGE_KEY, 'monaco');
         await renderDiff({ stage: 'unstaged' });
         expect(fakes).toHaveLength(1);
         expect(fakes[0].historicalMounts.filter(m => m.live).map(m => m.side)).toEqual(['original']);
     });
 
     it('serves the HEAD side of a staged diff', async () => {
-        localStorage.setItem(DIFF_ENGINE_STORAGE_KEY, 'monaco');
         await renderDiff({ stage: 'staged' });
         expect(fakes).toHaveLength(1);
         const sides = fakes[0].historicalMounts.filter(m => m.live).map(m => m.side);
@@ -455,7 +360,6 @@ describe('WorkingTreeFileDiff — definition routing', () => {
     // The index (left of an unstaged diff) has one more line above the definitions than the disk file.
     beforeEach(() => { clients['ws-a'].git.getWorkingTreeFileContent.mockResolvedValue(content(`header\n${TEXT}`, TEXT)); });
     async function renderHosted(props: Partial<React.ComponentProps<typeof WorkingTreeFileDiff>> = {}) {
-        localStorage.setItem(DIFF_ENGINE_STORAGE_KEY, 'monaco');
         await act(async () => {
             render(
                 <UnifiedPanelHostProvider host={{ workspaceId: 'group-1', chatId: 'chat-1', routingRef: null }}>
@@ -533,7 +437,6 @@ describe('WorkingTreeFileDiff — definition routing', () => {
     });
 
     it.each(['original', 'modified'] as const)('records the exact %s origin of a same-file jump in the host history', async side => {
-        localStorage.setItem(DIFF_ENGINE_STORAGE_KEY, 'monaco');
         clients['ws-a'].git.getWorkingTreeFileContent.mockResolvedValueOnce(content(TEXT, TEXT, {
             base: { content: TEXT, ref: 'HEAD', exists: true },
             head: { content: `${TEXT}\nindex tail`, ref: 'INDEX', exists: true },
@@ -563,7 +466,6 @@ describe('WorkingTreeFileDiff — definition routing', () => {
     });
 
     it('reveals each new host target, restoring exact scroll', async () => {
-        localStorage.setItem(DIFF_ENGINE_STORAGE_KEY, 'monaco');
         const view = await renderDiff();
         const back = { side: 'original' as const, line: 3, column: 4, scrollTop: 183.5 };
         view.rerender(<WorkingTreeFileDiff workspaceId="ws-a" filePath="/repo/src/a.ts" repoRoot="/repo" stage="unstaged"
@@ -574,7 +476,6 @@ describe('WorkingTreeFileDiff — definition routing', () => {
     });
 
     it('drops a pending reveal when the selected file changes', async () => {
-        localStorage.setItem(DIFF_ENGINE_STORAGE_KEY, 'monaco');
         const view = await renderDiff();
         act(() => { currentCodeMounts[0].onNavigate(target('src/a.ts')); });
         await act(async () => {

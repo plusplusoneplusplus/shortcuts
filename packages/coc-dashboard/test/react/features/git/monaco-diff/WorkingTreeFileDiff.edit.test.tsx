@@ -80,10 +80,6 @@ vi.mock('../../../../../src/react/repos/cloneRouting', () => ({
 
 import { registerCloneBaseUrls } from '../../../../../src/react/repos/cloneRegistry';
 import { WorkingTreeFileDiff, stagedDiskMatchesIndex } from '../../../../../src/react/features/git/working-tree/WorkingTreeFileDiff';
-import {
-    DIFF_ENGINE_STORAGE_KEY,
-    __resetDiffEngineForTesting,
-} from '../../../../../src/react/features/git/hooks/useDiffEngine';
 import type { DiffEditorFactory } from '../../../../../src/react/features/git/diff/monacoDiffEditorAdapter';
 
 let fakes: FakeDiffEditor[];
@@ -114,8 +110,6 @@ async function renderDiff(props: Partial<React.ComponentProps<typeof WorkingTree
 beforeEach(() => {
     fakes = [];
     localStorage.clear();
-    __resetDiffEngineForTesting();
-    localStorage.setItem(DIFF_ENGINE_STORAGE_KEY, 'monaco');
     getGlobal.mockReset().mockReturnValue(new Promise(() => {}));
     patchGlobal.mockReset().mockResolvedValue({});
     writeBlob.mockReset().mockResolvedValue({ success: true });

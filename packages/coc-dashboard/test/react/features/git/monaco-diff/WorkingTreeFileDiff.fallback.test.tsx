@@ -5,7 +5,6 @@
  * Monaco is not loaded; the editor is the owned test adapter.
  */
 
-import { enableDiffEngineToggleForEachTest } from '../../../../helpers/diffEngineToggle';
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { act, cleanup, fireEvent, render, screen } from '@testing-library/react';
 import { createFakeDiffEditor, type FakeDiffEditor } from './fakeDiffEditorAdapter';
@@ -88,10 +87,6 @@ vi.mock('../../../../../src/react/repos/cloneRouting', () => ({
 }));
 
 import { WorkingTreeFileDiff } from '../../../../../src/react/features/git/working-tree/WorkingTreeFileDiff';
-import {
-    DIFF_ENGINE_STORAGE_KEY,
-    __resetDiffEngineForTesting,
-} from '../../../../../src/react/features/git/hooks/useDiffEngine';
 import type { DiffEditorFactory } from '../../../../../src/react/features/git/diff/monacoDiffEditorAdapter';
 
 let fakes: FakeDiffEditor[];
@@ -121,15 +116,11 @@ async function renderDiff(props: Partial<React.ComponentProps<typeof WorkingTree
     return view;
 }
 
-// Engine switching and saved Classic choices need the opt-in switch.
-enableDiffEngineToggleForEachTest();
-
 beforeEach(() => {
     fakes = [];
     failEditor = false;
     classicProps.mockClear();
     localStorage.clear();
-    __resetDiffEngineForTesting();
     getGlobal.mockReset().mockReturnValue(new Promise(() => {}));
     patchGlobal.mockReset().mockResolvedValue({});
     clients['ws-a'] = makeClient();
@@ -139,22 +130,13 @@ beforeEach(() => {
 const banner = () => screen.queryByTestId('diff-engine-fallback-banner');
 
 describe('WorkingTreeFileDiff — classic fallback', () => {
-    it('shows no banner when the user chose Classic', async () => {
-        localStorage.setItem(DIFF_ENGINE_STORAGE_KEY, 'legacy');
-        await renderDiff();
-        expect(screen.getByTestId('classic-viewer')).toBeTruthy();
-        expect(banner()).toBeNull();
-    });
-
     it('shows no banner while the editor renders', async () => {
-        localStorage.setItem(DIFF_ENGINE_STORAGE_KEY, 'monaco');
         await renderDiff();
         expect(screen.getByTestId('working-tree-file-diff-editor')).toBeTruthy();
         expect(banner()).toBeNull();
     });
 
     it('states the specific reason for binary and oversized files, without retry', async () => {
-        localStorage.setItem(DIFF_ENGINE_STORAGE_KEY, 'monaco');
         clients['ws-a'].git.getWorkingTreeFileContent.mockResolvedValueOnce(content('', '', { binary: true }));
         const first = await renderDiff();
         expect(banner()?.getAttribute('data-reason')).toBe('binary');
@@ -178,7 +160,6 @@ describe('WorkingTreeFileDiff — classic fallback', () => {
     });
 
     it('shows the generic reason on a failed load and retry issues a fresh content request', async () => {
-        localStorage.setItem(DIFF_ENGINE_STORAGE_KEY, 'monaco');
         const getContent = clients['ws-a'].git.getWorkingTreeFileContent;
         getContent.mockRejectedValueOnce(new Error('boom'));
         await renderDiff();
@@ -195,7 +176,6 @@ describe('WorkingTreeFileDiff — classic fallback', () => {
     });
 
     it('falls back when the editor fails, stays there across re-renders, and retry re-mounts it', async () => {
-        localStorage.setItem(DIFF_ENGINE_STORAGE_KEY, 'monaco');
         failEditor = true;
         const view = await renderDiff();
         await act(async () => {});
@@ -225,7 +205,6 @@ describe('WorkingTreeFileDiff — classic fallback', () => {
     });
 
     it('clears a fallback when moving to another file', async () => {
-        localStorage.setItem(DIFF_ENGINE_STORAGE_KEY, 'monaco');
         clients['ws-a'].git.getWorkingTreeFileContent.mockResolvedValueOnce(content('', '', { binary: true }));
         const view = await renderDiff();
         expect(banner()?.getAttribute('data-reason')).toBe('binary');
@@ -240,12 +219,10 @@ describe('WorkingTreeFileDiff — classic fallback', () => {
     });
 
     it('passes the same comments and patch to the classic viewer on fallback', async () => {
-        localStorage.setItem(DIFF_ENGINE_STORAGE_KEY, 'legacy');
+        clients['ws-a'].git.getWorkingTreeFileContent.mockResolvedValueOnce(content('', '', { binary: true }));
         await renderDiff();
         const classicDefault = classicProps.mock.calls.at(-1)![0];
         classicProps.mockClear();
-        localStorage.setItem(DIFF_ENGINE_STORAGE_KEY, 'monaco');
-        __resetDiffEngineForTesting();
         clients['ws-a'].git.getWorkingTreeFileContent.mockResolvedValueOnce(content('', '', { tooLarge: true }));
         cleanup();
         await renderDiff();

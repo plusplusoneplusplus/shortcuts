@@ -152,9 +152,6 @@ vi.mock('../../../src/react/features/git/diff/DiffViewToggle', async importOrigi
     ...await importOriginal<object>(),
     DiffViewToggle: ({ mode }: { mode: string }) => <button data-testid="diff-view-toggle">{mode}</button>,
 }));
-vi.mock('../../../src/react/features/git/hooks/useDiffEngine', () => ({
-    useDiffEngine: () => ['legacy', vi.fn()],
-}));
 
 vi.mock('../../../src/react/features/git/diff/DiffMiniMap', () => ({
     DiffMiniMap: () => <div data-testid="diff-mini-map" />,

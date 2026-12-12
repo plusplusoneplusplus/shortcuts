@@ -17,7 +17,7 @@ import {
     createRepoWithUnpushedCommits,
     navigateToGitTab,
 } from './fixtures/git-fixtures';
-import { request, seedWorkspace } from './fixtures/seed';
+import { seedWorkspace } from './fixtures/seed';
 import { gotoWorkspace } from './fixtures/remote-shell';
 import { useClassicDiffEngine } from './fixtures/diff-engine';
 
@@ -259,11 +259,6 @@ test.describe('Git advanced — Branch large diff', () => {
         const wsId = 'ws-showall-1';
         await seedWorkspace(serverUrl, wsId, 'showall-repo');
         // This patch-only fixture exercises the Classic renderer.
-        const preferences = await request(`${serverUrl}/api/preferences`, {
-            method: 'PATCH',
-            body: JSON.stringify({ diffEngine: 'legacy' }),
-        });
-        expect(preferences.status).toBe(200);
         await useClassicDiffEngine(page);
 
         // The Git sub-tab is filtered out unless `gitInfo.isGitRepo` is true.
