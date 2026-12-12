@@ -38,6 +38,7 @@ vi.mock('../../../src/react/contexts/QueueContext', () => ({
 
 vi.mock('../../../src/react/contexts/ReposContext', () => ({
     useRepos: () => ({ repos: [], unseenCounts: {}, fetchRepos: vi.fn(), loading: false }),
+    useReposOptional: () => null,
     ReposProvider: ({ children }: { children: React.ReactNode }) => children,
 }));
 
