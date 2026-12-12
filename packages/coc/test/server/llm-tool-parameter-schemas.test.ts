@@ -28,6 +28,7 @@ import { createRunToolScriptTool } from '../../src/server/llm-tools/run-tool-scr
 import { createCanvasExtensionTools, type CanvasExtensionToolsDeps } from '../../src/server/llm-tools/canvas-extension-tools';
 import { createPadSetTool } from '../../src/server/llm-tools/pad-tools';
 import { createQueryPullRequestTool } from '../../src/server/llm-tools/query-pull-request-tool';
+import { createReactTool } from '../../src/server/llm-tools/react-tool';
 
 /**
  * Registry tools that intentionally have no locally-declared schema and so
@@ -129,6 +130,7 @@ describe('schema mirror drift guard', () => {
         ...extensionTools.map(tool => ({ name: tool.name, parameters: tool.parameters })),
         { name: 'create_pull_request', parameters: createCreatePullRequestTool({} as any).tool.parameters },
         { name: 'suggest_follow_ups', parameters: createSuggestFollowUpsTool().parameters },
+        { name: 'react', parameters: createReactTool().parameters },
         { name: 'search_conversations', parameters: createSearchConversationsTool({} as any).tool.parameters },
         { name: 'get_conversation', parameters: createGetConversationTool({} as any).tool.parameters },
         { name: 'send_to_conversation', parameters: createSendToConversationTool({} as any).tool.parameters },
