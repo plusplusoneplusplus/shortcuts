@@ -9,13 +9,13 @@
 import { describe, expect, it, vi, afterEach } from 'vitest';
 import { cleanup, fireEvent, render, screen } from '@testing-library/react';
 import { ThreadPanelHeader, backOnEscape } from '../../../../src/react/features/projects-shell/ThreadPanelHeader';
-import { prLabel } from '../../../../src/react/features/projects-shell/ProjectView';
+import { ThreadOutputsBar } from '../../../../src/react/features/projects-shell/ThreadList';
 
 afterEach(cleanup);
 
-function renderHeader(onBack = vi.fn()) {
-    render(<ThreadPanelHeader title="Build the login form" state="done" href="#repos/p/chats/t1" meta={null} onBack={onBack} prLabel={prLabel}
-        pullRequests={[{ name: 'demo-a', url: 'https://github.com/o/r/pull/12' }]} />);
+function renderHeader(onBack = vi.fn(), onOpenArtifact = vi.fn()) {
+    render(<ThreadPanelHeader title="Build the login form" state="done" href="#repos/p/chats/t1" meta={null} onBack={onBack}
+        outputs={<ThreadOutputsBar item={{ id: 't1', title: 'Build the login form', subtitle: '', state: 'done', pullRequests: [{ name: 'demo-a', url: 'https://github.com/o/r/pull/12' }], artifacts: [{ id: 'a1', title: 'Login mock' }] }} onOpenArtifact={onOpenArtifact} />} />);
     return onBack;
 }
 
@@ -24,8 +24,20 @@ describe('ThreadPanelHeader', () => {
         renderHeader();
         expect(screen.getByTestId('projects-panel-thread-title').textContent).toBe('Build the login form');
         expect(screen.getByText('Done')).toBeTruthy();
-        expect(screen.getByTestId('projects-panel-thread-pr').textContent).toContain('#12');
+        expect(screen.getByTestId('projects-thread-pr').textContent).toContain('#12');
         expect(screen.getByTestId('projects-panel-open-full').getAttribute('href')).toBe('#repos/p/chats/t1');
+    });
+
+    it('opens an artifact from the outputs bar', () => {
+        const onOpenArtifact = vi.fn();
+        renderHeader(vi.fn(), onOpenArtifact);
+        fireEvent.click(screen.getByTestId('projects-thread-outputs-artifact'));
+        expect(onOpenArtifact).toHaveBeenCalledWith('a1', 'Login mock');
+    });
+
+    it('has no outputs bar for a thread without outputs', () => {
+        render(<ThreadOutputsBar item={{ id: 't', title: 'T', subtitle: '', state: 'done' }} onOpenArtifact={vi.fn()} />);
+        expect(screen.queryByTestId('projects-thread-outputs-bar')).toBeNull();
     });
 
     it('goes back from the back button', () => {

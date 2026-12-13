@@ -82,6 +82,13 @@ export const LLM_TOOL_REGISTRY: readonly LlmToolMeta[] = [
         enabledByDefault: true, scriptable: false,
     },
     {
+        name: 'update_checklist',
+        label: 'Progress Checklist',
+        description: 'Lets the AI show a checklist of its steps that it ticks off as it works.',
+        // UI side channel rendered as a checklist card in the chat.
+        enabledByDefault: true, scriptable: false,
+    },
+    {
         name: 'search_conversations',
         label: 'Search Conversations',
         description: 'Full-text search over past conversation history.',
@@ -348,9 +355,10 @@ export function getEffectiveDefaultDisabledTools(): string[] {
 
 /**
  * Tools that can never be gated behind user approval: `ask_user` is the
- * approval prompt itself, and `suggest_follow_ups` and `react` only render chips.
+ * approval prompt itself, `suggest_follow_ups` and `react` only render chips, and
+ * `update_checklist` only renders a card.
  */
-export const NON_GATEABLE_LLM_TOOLS: readonly string[] = ['ask_user', 'suggest_follow_ups', 'react'];
+export const NON_GATEABLE_LLM_TOOLS: readonly string[] = ['ask_user', 'suggest_follow_ups', 'react', 'update_checklist'];
 
 export function isLlmToolApprovalGateable(toolName: string): boolean {
     return !NON_GATEABLE_LLM_TOOLS.includes(toolName) && !isRemovedLlmToolName(toolName);

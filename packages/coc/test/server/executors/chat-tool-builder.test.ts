@@ -127,6 +127,7 @@ describe('buildChatToolBundle', () => {
             'search_conversations',
             'suggest_follow_ups',
             'tavily_web_search',
+            'update_checklist',
             'write_artifact',
         ]);
         expect(result.tools.map(t => t.name)).not.toContain('get_work_item');
