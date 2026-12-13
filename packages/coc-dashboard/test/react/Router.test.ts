@@ -5,7 +5,7 @@
  */
 
 import { describe, it, expect } from 'vitest';
-import { tabFromHash, VALID_REPO_SUB_TABS, parseProcessDeepLink, parseWorkflowsDeepLink, parseWorkflowsRunDeepLink, parseWorkflowDeepLink, parseActivityDeepLink, parseRalphSessionDeepLink, REPO_TAB_SHORTCUTS, VIRTUAL_WORKSPACE_TAB_SHORTCUTS, parseSettingsSection, VALID_SETTINGS_SECTIONS, parseChatTemplateDeepLink, parseAdminSubTab, VALID_ADMIN_SUB_TABS, VALID_PR_DETAIL_TABS, parsePrDetailTab, parseAdminDatabaseDeepLink, buildDbBrowserHash, buildRepoSubTabSuffix } from '../../src/react/layout/Router';
+import { tabFromHash, VALID_REPO_SUB_TABS, parseProcessDeepLink, parseActivityDeepLink, parseRalphSessionDeepLink, REPO_TAB_SHORTCUTS, VIRTUAL_WORKSPACE_TAB_SHORTCUTS, parseSettingsSection, VALID_SETTINGS_SECTIONS, parseAdminSubTab, VALID_ADMIN_SUB_TABS, VALID_PR_DETAIL_TABS, parsePrDetailTab, parseAdminDatabaseDeepLink, buildDbBrowserHash, buildRepoSubTabSuffix } from '../../src/react/layout/Router';
 import type { AppContextState, AppAction } from '../../src/react/contexts/AppContext';
 import { appReducer } from '../../src/react/contexts/AppContext';
 
@@ -109,8 +109,10 @@ describe('VALID_REPO_SUB_TABS', () => {
         expect(VALID_REPO_SUB_TABS.has('tasks')).toBe(true);
     });
 
-    it('includes "templates"', () => {
-        expect(VALID_REPO_SUB_TABS.has('templates')).toBe(true);
+    it('does not include the removed Workflows/Templates tabs', () => {
+        expect(VALID_REPO_SUB_TABS.has('templates')).toBe(false);
+        expect(VALID_REPO_SUB_TABS.has('workflows')).toBe(false);
+        expect(VALID_REPO_SUB_TABS.has('workflow')).toBe(false);
     });
 
     it('includes "schedules"', () => {
@@ -127,10 +129,6 @@ describe('VALID_REPO_SUB_TABS', () => {
 
     it('does not include the retired "wiki" sub-tab', () => {
         expect(VALID_REPO_SUB_TABS.has('wiki')).toBe(false);
-    });
-
-    it('includes "workflow"', () => {
-        expect(VALID_REPO_SUB_TABS.has('workflow')).toBe(true);
     });
 
     it('includes "explorer"', () => {
@@ -154,8 +152,8 @@ describe('VALID_REPO_SUB_TABS', () => {
         expect(VALID_REPO_SUB_TABS.has('today')).toBe(true);
     });
 
-    it('has exactly 16 entries', () => {
-        expect(VALID_REPO_SUB_TABS.size).toBe(16);
+    it('has exactly 13 entries', () => {
+        expect(VALID_REPO_SUB_TABS.size).toBe(13);
     });
 });
 
@@ -189,12 +187,6 @@ describe('repo sub-tab deep-link parsing', () => {
         const result = parseRepoDeepLink('#repos/my-repo/tasks');
         expect(result.repoId).toBe('my-repo');
         expect(result.subTab).toBe('tasks');
-    });
-
-    it('parses #repos/my-repo/templates correctly', () => {
-        const result = parseRepoDeepLink('#repos/my-repo/templates');
-        expect(result.repoId).toBe('my-repo');
-        expect(result.subTab).toBe('templates');
     });
 
     it('parses #repos/my-repo/schedules correctly', () => {
@@ -273,7 +265,7 @@ describe('buildRepoSubTabSuffix', () => {
     });
 
     it('falls back to the plain tab path for tabs without nested state', () => {
-        expect(buildRepoSubTabSuffix('workflows', stateWith(), 'queue_1')).toBe('/workflows');
+        expect(buildRepoSubTabSuffix('schedules', stateWith(), 'queue_1')).toBe('/schedules');
     });
 });
 
@@ -312,173 +304,6 @@ describe('process deep-link parsing', () => {
 
     it('returns null for unrelated hashes', () => {
         expect(parseProcessDeepLink('#repos/my-repo')).toBeNull();
-    });
-});
-
-// ─── parseWorkflowsDeepLink ──────────────────────────────────────
-
-describe('parseWorkflowsDeepLink', () => {
-    it('parses #repos/my-repo/workflows/my-pipe', () => {
-        expect(parseWorkflowsDeepLink('#repos/my-repo/workflows/my-pipe')).toBe('my-pipe');
-    });
-
-    it('URL-decodes the pipeline name', () => {
-        expect(parseWorkflowsDeepLink('#repos/my-repo/workflows/my%20pipe')).toBe('my pipe');
-    });
-
-    it('returns null when pipeline name is missing', () => {
-        expect(parseWorkflowsDeepLink('#repos/my-repo/workflows')).toBeNull();
-    });
-
-    it('returns null for non-workflows sub-tab', () => {
-        expect(parseWorkflowsDeepLink('#repos/my-repo/info')).toBeNull();
-    });
-
-    it('returns null for non-repo hash', () => {
-        expect(parseWorkflowsDeepLink('#wiki/something')).toBeNull();
-    });
-
-    it('returns null for empty hash', () => {
-        expect(parseWorkflowsDeepLink('#')).toBeNull();
-    });
-
-    it('returns null for empty string', () => {
-        expect(parseWorkflowsDeepLink('')).toBeNull();
-    });
-
-    it('handles URL-encoded repo ID', () => {
-        expect(parseWorkflowsDeepLink('#repos/my%20repo/workflows/pipe1')).toBe('pipe1');
-    });
-
-    it('returns null from bare #repos', () => {
-        expect(parseWorkflowsDeepLink('#repos')).toBeNull();
-    });
-
-    it('returns null from #repos/ws-abc with no sub-tab', () => {
-        expect(parseWorkflowsDeepLink('#repos/ws-abc')).toBeNull();
-    });
-
-    it('returns null from #processes/some-id', () => {
-        expect(parseWorkflowsDeepLink('#processes/some-id')).toBeNull();
-    });
-
-    it('returns null for chat-template sub-path', () => {
-        expect(parseWorkflowsDeepLink('#repos/my-repo/workflows/chat-template/st-1')).toBeNull();
-    });
-
-    it('parses #repos/my-repo/templates/my-pipe (new URL form)', () => {
-        expect(parseWorkflowsDeepLink('#repos/my-repo/templates/my-pipe')).toBe('my-pipe');
-    });
-
-    it('returns null for chat-template sub-path under templates', () => {
-        expect(parseWorkflowsDeepLink('#repos/my-repo/templates/chat-template/st-1')).toBeNull();
-    });
-});
-
-// ─── parseChatTemplateDeepLink ───────────────────────────────────
-
-describe('parseChatTemplateDeepLink', () => {
-    it('parses #repos/my-repo/workflows/chat-template/st-1', () => {
-        expect(parseChatTemplateDeepLink('#repos/my-repo/workflows/chat-template/st-1')).toBe('st-1');
-    });
-
-    it('URL-decodes the template ID', () => {
-        expect(parseChatTemplateDeepLink('#repos/my-repo/workflows/chat-template/my%20template')).toBe('my template');
-    });
-
-    it('returns null when template ID is missing', () => {
-        expect(parseChatTemplateDeepLink('#repos/my-repo/workflows/chat-template')).toBeNull();
-    });
-
-    it('returns null for regular workflow deep-link', () => {
-        expect(parseChatTemplateDeepLink('#repos/my-repo/workflows/my-pipe')).toBeNull();
-    });
-
-    it('returns null for non-repo hash', () => {
-        expect(parseChatTemplateDeepLink('#wiki/something')).toBeNull();
-    });
-
-    it('returns null for empty hash', () => {
-        expect(parseChatTemplateDeepLink('#')).toBeNull();
-    });
-
-    it('returns null for empty string', () => {
-        expect(parseChatTemplateDeepLink('')).toBeNull();
-    });
-
-    it('parses #repos/my-repo/templates/chat-template/st-1 (new URL form)', () => {
-        expect(parseChatTemplateDeepLink('#repos/my-repo/templates/chat-template/st-1')).toBe('st-1');
-    });
-});
-
-// ─── workflow deep-link integration ────────────────────────────
-
-describe('workflow deep-link integration', () => {
-    it('tabFromHash returns "repos" for #repos/ws-abc/templates/my-pipeline', () => {
-        expect(tabFromHash('#repos/ws-abc/templates/my-pipeline')).toBe('repos');
-    });
-
-    it('parseWorkflowsDeepLink and tabFromHash compose correctly for a pipeline deep link', () => {
-        const hash = '#repos/ws-abc/templates/my-pipeline';
-        expect(tabFromHash(hash)).toBe('repos');
-        expect(parseWorkflowsDeepLink(hash)).toBe('my-pipeline');
-    });
-
-    it('legacy #repos/ws-abc/workflows/my-pipeline still parses', () => {
-        const hash = '#repos/ws-abc/workflows/my-pipeline';
-        expect(tabFromHash(hash)).toBe('repos');
-        expect(parseWorkflowsDeepLink(hash)).toBe('my-pipeline');
-    });
-});
-
-// ─── handleHash pipeline integration (dispatch simulation) ──────
-
-describe('handleHash workflow dispatch simulation', () => {
-    // Mirrors the repos-branch logic from Router's handleHash effect
-    function simulateHandleHash(rawHash: string): Array<{ type: string; [key: string]: any }> {
-        const dispatches: Array<{ type: string; [key: string]: any }> = [];
-        const hash = rawHash.replace(/^#/, '');
-        const tab = tabFromHash('#' + hash);
-        if (tab === 'repos') {
-            const parts = hash.split('/');
-            if (parts.length >= 2 && parts[0] === 'repos' && parts[1]) {
-                dispatches.push({ type: 'SET_SELECTED_REPO', id: decodeURIComponent(parts[1]) });
-                if (parts.length >= 3 && VALID_REPO_SUB_TABS.has(parts[2])) {
-                    dispatches.push({ type: 'SET_REPO_SUB_TAB', tab: parts[2] });
-                }
-                if (parts[2] === 'templates' && parts[3]) {
-                    dispatches.push({ type: 'SET_SELECTED_WORKFLOW', name: decodeURIComponent(parts[3]) });
-                } else if (parts[2] === 'templates') {
-                    dispatches.push({ type: 'SET_SELECTED_WORKFLOW', name: null });
-                } else if (parts[2] && parts[2] !== 'templates') {
-                    dispatches.push({ type: 'SET_SELECTED_WORKFLOW', name: null });
-                }
-            }
-        }
-        return dispatches;
-    }
-
-    it('dispatches SET_SELECTED_WORKFLOW with name for #repos/r1/templates/pipe1', () => {
-        const dispatches = simulateHandleHash('#repos/r1/templates/pipe1');
-        expect(dispatches).toContainEqual({ type: 'SET_REPO_SUB_TAB', tab: 'templates' });
-        expect(dispatches).toContainEqual({ type: 'SET_SELECTED_WORKFLOW', name: 'pipe1' });
-    });
-
-    it('dispatches SET_SELECTED_WORKFLOW with null for #repos/r1/templates (no name)', () => {
-        const dispatches = simulateHandleHash('#repos/r1/templates');
-        expect(dispatches).toContainEqual({ type: 'SET_REPO_SUB_TAB', tab: 'templates' });
-        expect(dispatches).toContainEqual({ type: 'SET_SELECTED_WORKFLOW', name: null });
-    });
-
-    it('dispatches SET_SELECTED_WORKFLOW with null for #repos/r1/tasks (different sub-tab)', () => {
-        const dispatches = simulateHandleHash('#repos/r1/tasks');
-        expect(dispatches).toContainEqual({ type: 'SET_REPO_SUB_TAB', tab: 'tasks' });
-        expect(dispatches).toContainEqual({ type: 'SET_SELECTED_WORKFLOW', name: null });
-    });
-
-    it('does not dispatch SET_SELECTED_WORKFLOW when no sub-tab', () => {
-        const dispatches = simulateHandleHash('#repos/r1');
-        expect(dispatches.find(d => d.type === 'SET_SELECTED_WORKFLOW')).toBeUndefined();
     });
 });
 
@@ -527,8 +352,6 @@ describe('handleHash repo sub-tab restore (URL precedence + reducer)', () => {
             repoRouteState: {},
             notePathState: {},
             selectedNotePath: null,
-            selectedWorkflowName: null,
-            selectedWorkflowProcessId: null,
             ...overrides,
         } as AppContextState;
     }
@@ -629,7 +452,6 @@ describe('handleHash repo sub-tab restore (URL precedence + reducer)', () => {
         expect(state.activeRepoSubTab).toBe('explorer');
     });
 });
-
 
 // ─── parseActivityDeepLink ───────────────────────────────────────
 
@@ -896,7 +718,6 @@ describe('Bare W key dispatches no navigation', () => {
         expect(dispatches).toHaveLength(0);
     });
 
-
 });
 
 // ─── Alt+<letter> repo sub-tab keyboard shortcuts ─────────────────
@@ -932,8 +753,8 @@ describe('Alt+<letter> repo sub-tab keyboard shortcuts', () => {
 
     const repoState: MockState = { activeTab: 'repos', selectedRepoId: 'my-repo' };
 
-    it('REPO_TAB_SHORTCUTS maps 7 letters to sub-tabs, with no Notes/Settings page shortcut', () => {
-        expect(Object.keys(REPO_TAB_SHORTCUTS)).toHaveLength(7);
+    it('REPO_TAB_SHORTCUTS maps 6 letters to sub-tabs, with no Notes/Settings page shortcut', () => {
+        expect(Object.keys(REPO_TAB_SHORTCUTS)).toHaveLength(6);
         expect(REPO_TAB_SHORTCUTS['i']).toBeUndefined();
         expect(REPO_TAB_SHORTCUTS['d']).toBe('dreams');
         expect(Object.values(REPO_TAB_SHORTCUTS)).not.toContain('notes');
@@ -951,7 +772,6 @@ describe('Alt+<letter> repo sub-tab keyboard shortcuts', () => {
         ['e', 'KeyE', 'explorer'],
         ['t', 'KeyT', 'tasks'],
         ['a', 'KeyA', 'chats'],
-        ['w', 'KeyW', 'workflows'],
         ['s', 'KeyS', 'schedules'],
     ] as [string, string, string][])('Alt+%s dispatches SET_REPO_SUB_TAB %s', (letter, code, tab) => {
         const dispatches = simulateAltKeyHandler({ key: letter, code, altKey: true }, repoState);
@@ -1115,239 +935,6 @@ describe('Alt+Q queue dialog keyboard shortcut', () => {
     });
 });
 
-// ─── parseWorkflowDeepLink ──────────────────────────────────────
-
-describe('parseWorkflowDeepLink', () => {
-    it('parses #repos/my-repo/workflow/proc-1', () => {
-        const result = parseWorkflowDeepLink('#repos/my-repo/workflow/proc-1');
-        expect(result).toEqual({ repoId: 'my-repo', processId: 'proc-1' });
-    });
-
-    it('URL-decodes both repoId and processId', () => {
-        const result = parseWorkflowDeepLink('#repos/my%20repo/workflow/proc%2F1');
-        expect(result).toEqual({ repoId: 'my repo', processId: 'proc/1' });
-    });
-
-    it('returns null when processId is missing', () => {
-        expect(parseWorkflowDeepLink('#repos/my-repo/workflow')).toBeNull();
-    });
-
-    it('returns null for non-workflow sub-tab', () => {
-        expect(parseWorkflowDeepLink('#repos/my-repo/workflows/pipe1')).toBeNull();
-    });
-
-    it('returns null for non-repo hash', () => {
-        expect(parseWorkflowDeepLink('#wiki/something')).toBeNull();
-    });
-
-    it('returns null for empty hash', () => {
-        expect(parseWorkflowDeepLink('#')).toBeNull();
-    });
-
-    it('returns null for empty string', () => {
-        expect(parseWorkflowDeepLink('')).toBeNull();
-    });
-
-    it('handles URL-encoded repo ID', () => {
-        const result = parseWorkflowDeepLink('#repos/my%20repo/workflow/proc-1');
-        expect(result?.repoId).toBe('my repo');
-        expect(result?.processId).toBe('proc-1');
-    });
-
-    it('returns null from bare #repos', () => {
-        expect(parseWorkflowDeepLink('#repos')).toBeNull();
-    });
-
-    it('returns null from #repos/ws-abc with no sub-tab', () => {
-        expect(parseWorkflowDeepLink('#repos/ws-abc')).toBeNull();
-    });
-
-    it('returns null from #processes/some-id', () => {
-        expect(parseWorkflowDeepLink('#processes/some-id')).toBeNull();
-    });
-});
-
-// ─── workflow deep-link integration ─────────────────────────────
-
-describe('workflow deep-link integration', () => {
-    it('tabFromHash returns "repos" for #repos/ws-abc/workflow/proc-1', () => {
-        expect(tabFromHash('#repos/ws-abc/workflow/proc-1')).toBe('repos');
-    });
-
-    it('parseWorkflowDeepLink and tabFromHash compose correctly for a workflow deep link', () => {
-        const hash = '#repos/ws-abc/workflow/proc-1';
-        expect(tabFromHash(hash)).toBe('repos');
-        const result = parseWorkflowDeepLink(hash);
-        expect(result?.repoId).toBe('ws-abc');
-        expect(result?.processId).toBe('proc-1');
-    });
-});
-
-// ─── handleHash workflow dispatch simulation ────────────────────
-
-describe('handleHash workflow dispatch simulation', () => {
-    function simulateWorkflowHash(rawHash: string): Array<{ type: string; [key: string]: any }> {
-        const dispatches: Array<{ type: string; [key: string]: any }> = [];
-        const hash = rawHash.replace(/^#/, '');
-        const tab = tabFromHash('#' + hash);
-        if (tab === 'repos') {
-            const parts = hash.split('/');
-            if (parts.length >= 2 && parts[0] === 'repos' && parts[1]) {
-                dispatches.push({ type: 'SET_SELECTED_REPO', id: decodeURIComponent(parts[1]) });
-                if (parts.length >= 3 && VALID_REPO_SUB_TABS.has(parts[2])) {
-                    dispatches.push({ type: 'SET_REPO_SUB_TAB', tab: parts[2] });
-                }
-                // Workflow deep-link handling (mirrors Router.tsx)
-                if (parts[2] === 'workflow' && parts[3]) {
-                    dispatches.push({ type: 'SET_WORKFLOW_PROCESS', processId: decodeURIComponent(parts[3]) });
-                } else if (parts[2] === 'workflow') {
-                    dispatches.push({ type: 'SET_WORKFLOW_PROCESS', processId: null });
-                }
-            }
-        }
-        return dispatches;
-    }
-
-    it('dispatches SET_WORKFLOW_PROCESS with processId for #repos/r1/workflow/proc-1', () => {
-        const dispatches = simulateWorkflowHash('#repos/r1/workflow/proc-1');
-        expect(dispatches).toContainEqual({ type: 'SET_REPO_SUB_TAB', tab: 'workflow' });
-        expect(dispatches).toContainEqual({ type: 'SET_WORKFLOW_PROCESS', processId: 'proc-1' });
-    });
-
-    it('dispatches SET_WORKFLOW_PROCESS with null for #repos/r1/workflow (no processId)', () => {
-        const dispatches = simulateWorkflowHash('#repos/r1/workflow');
-        expect(dispatches).toContainEqual({ type: 'SET_REPO_SUB_TAB', tab: 'workflow' });
-        expect(dispatches).toContainEqual({ type: 'SET_WORKFLOW_PROCESS', processId: null });
-    });
-
-    it('does not dispatch SET_WORKFLOW_PROCESS for #repos/r1/workflows', () => {
-        const dispatches = simulateWorkflowHash('#repos/r1/workflows');
-        expect(dispatches.find(d => d.type === 'SET_WORKFLOW_PROCESS')).toBeUndefined();
-    });
-
-    it('does not dispatch SET_WORKFLOW_PROCESS for #repos/r1 (no sub-tab)', () => {
-        const dispatches = simulateWorkflowHash('#repos/r1');
-        expect(dispatches.find(d => d.type === 'SET_WORKFLOW_PROCESS')).toBeUndefined();
-    });
-
-    it('URL-decodes the processId in dispatch', () => {
-        const dispatches = simulateWorkflowHash('#repos/r1/workflow/proc%2Fone');
-        expect(dispatches).toContainEqual({ type: 'SET_WORKFLOW_PROCESS', processId: 'proc/one' });
-    });
-
-    it('dispatches SET_SELECTED_REPO alongside workflow process selection', () => {
-        const dispatches = simulateWorkflowHash('#repos/r1/workflow/proc-1');
-        expect(dispatches).toContainEqual({ type: 'SET_SELECTED_REPO', id: 'r1' });
-        expect(dispatches).toContainEqual({ type: 'SET_WORKFLOW_PROCESS', processId: 'proc-1' });
-    });
-});
-
-// ─── parseWorkflowsRunDeepLink ────────────────────────────────────
-
-describe('parseWorkflowsRunDeepLink', () => {
-    it('parses #repos/my-repo/workflows/my-pipe/run/proc-1', () => {
-        const result = parseWorkflowsRunDeepLink('#repos/my-repo/workflows/my-pipe/run/proc-1');
-        expect(result).toEqual({ workflowName: 'my-pipe', processId: 'proc-1' });
-    });
-
-    it('URL-decodes workflowName and processId', () => {
-        const result = parseWorkflowsRunDeepLink('#repos/my-repo/workflows/my%20pipe/run/proc%2F1');
-        expect(result).toEqual({ workflowName: 'my pipe', processId: 'proc/1' });
-    });
-
-    it('handles queue_ prefixed processId', () => {
-        const result = parseWorkflowsRunDeepLink('#repos/ws-1/workflows/pipe1/run/queue_abc123');
-        expect(result).toEqual({ workflowName: 'pipe1', processId: 'queue_abc123' });
-    });
-
-    it('returns null when processId is missing', () => {
-        expect(parseWorkflowsRunDeepLink('#repos/my-repo/workflows/my-pipe/run')).toBeNull();
-    });
-
-    it('returns null when "run" segment is absent', () => {
-        expect(parseWorkflowsRunDeepLink('#repos/my-repo/workflows/my-pipe')).toBeNull();
-    });
-
-    it('returns null for non-workflows sub-tab', () => {
-        expect(parseWorkflowsRunDeepLink('#repos/my-repo/workflow/proc-1')).toBeNull();
-    });
-
-    it('returns null for non-repo hash', () => {
-        expect(parseWorkflowsRunDeepLink('#wiki/something')).toBeNull();
-    });
-
-    it('returns null for empty hash', () => {
-        expect(parseWorkflowsRunDeepLink('#')).toBeNull();
-    });
-
-    it('returns null for empty string', () => {
-        expect(parseWorkflowsRunDeepLink('')).toBeNull();
-    });
-});
-
-// ─── handleHash workflow run dispatch simulation ─────────────────
-
-describe('handleHash workflow run dispatch simulation', () => {
-    function simulateWorkflowRunHash(rawHash: string): Array<{ type: string; [key: string]: any }> {
-        const dispatches: Array<{ type: string; [key: string]: any }> = [];
-        const hash = rawHash.replace(/^#/, '');
-        const tab = tabFromHash('#' + hash);
-        if (tab === 'repos') {
-            const parts = hash.split('/');
-            if (parts.length >= 2 && parts[0] === 'repos' && parts[1]) {
-                dispatches.push({ type: 'SET_SELECTED_REPO', id: decodeURIComponent(parts[1]) });
-                if (parts.length >= 3 && VALID_REPO_SUB_TABS.has(parts[2])) {
-                    dispatches.push({ type: 'SET_REPO_SUB_TAB', tab: parts[2] });
-                }
-                // Workflow deep-link handling (mirrors Router.tsx)
-                if (parts[2] === 'templates' && parts[3]) {
-                    dispatches.push({ type: 'SET_SELECTED_WORKFLOW', name: decodeURIComponent(parts[3]) });
-                    if (parts[4] === 'run' && parts[5]) {
-                        dispatches.push({ type: 'SET_WORKFLOW_RUN_PROCESS', processId: decodeURIComponent(parts[5]) });
-                    } else {
-                        dispatches.push({ type: 'SET_WORKFLOW_RUN_PROCESS', processId: null });
-                    }
-                } else if (parts[2] === 'templates') {
-                    dispatches.push({ type: 'SET_SELECTED_WORKFLOW', name: null });
-                    dispatches.push({ type: 'SET_WORKFLOW_RUN_PROCESS', processId: null });
-                } else if (parts[2] && parts[2] !== 'templates') {
-                    dispatches.push({ type: 'SET_SELECTED_WORKFLOW', name: null });
-                    dispatches.push({ type: 'SET_WORKFLOW_RUN_PROCESS', processId: null });
-                }
-            }
-        }
-        return dispatches;
-    }
-
-    it('dispatches SET_WORKFLOW_RUN_PROCESS for #repos/r1/templates/pipe1/run/proc-1', () => {
-        const dispatches = simulateWorkflowRunHash('#repos/r1/templates/pipe1/run/proc-1');
-        expect(dispatches).toContainEqual({ type: 'SET_SELECTED_WORKFLOW', name: 'pipe1' });
-        expect(dispatches).toContainEqual({ type: 'SET_WORKFLOW_RUN_PROCESS', processId: 'proc-1' });
-    });
-
-    it('dispatches SET_WORKFLOW_RUN_PROCESS null for #repos/r1/templates/pipe1 (no run)', () => {
-        const dispatches = simulateWorkflowRunHash('#repos/r1/templates/pipe1');
-        expect(dispatches).toContainEqual({ type: 'SET_SELECTED_WORKFLOW', name: 'pipe1' });
-        expect(dispatches).toContainEqual({ type: 'SET_WORKFLOW_RUN_PROCESS', processId: null });
-    });
-
-    it('dispatches SET_WORKFLOW_RUN_PROCESS null for #repos/r1/templates (no name)', () => {
-        const dispatches = simulateWorkflowRunHash('#repos/r1/templates');
-        expect(dispatches).toContainEqual({ type: 'SET_SELECTED_WORKFLOW', name: null });
-        expect(dispatches).toContainEqual({ type: 'SET_WORKFLOW_RUN_PROCESS', processId: null });
-    });
-
-    it('dispatches SET_WORKFLOW_RUN_PROCESS null for non-templates sub-tab', () => {
-        const dispatches = simulateWorkflowRunHash('#repos/r1/tasks');
-        expect(dispatches).toContainEqual({ type: 'SET_WORKFLOW_RUN_PROCESS', processId: null });
-    });
-
-    it('URL-decodes processId in dispatch', () => {
-        const dispatches = simulateWorkflowRunHash('#repos/r1/templates/pipe1/run/queue_abc%2F1');
-        expect(dispatches).toContainEqual({ type: 'SET_WORKFLOW_RUN_PROCESS', processId: 'queue_abc/1' });
-    });
-});
-
 // ─── Router source-level smoke: Alt+<letter> shortcuts ───────────
 
 describe('Router source-level: Alt+<letter> keyboard shortcuts', () => {
@@ -1372,8 +959,8 @@ describe('Router source-level: Alt+<letter> keyboard shortcuts', () => {
         expect(ROUTER_SOURCE).toContain("a: 'chats'");
     });
 
-    it('dispatches workflows sub-tab via Alt+W', () => {
-        expect(ROUTER_SOURCE).toContain("w: 'workflows'");
+    it('has no Alt+W shortcut now that the Workflows tab is gone', () => {
+        expect(ROUTER_SOURCE).not.toContain("w: 'workflows'");
     });
 
     it('bare W has no shortcut', () => {

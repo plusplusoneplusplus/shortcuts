@@ -21,7 +21,6 @@ import type { RepoData } from '../../src/react/repos/repoGrouping';
 import { RepoCard } from '../../src/react/repos/RepoCard';
 import { ReposView } from '../../src/react/repos/ReposView';
 import { RepoInfoTab } from '../../src/react/features/repo-detail/RepoInfoTab';
-import { TemplatesTab } from '../../src/react/features/templates/TemplatesTab';
 import { TasksPanel } from '../../src/react/tasks/TasksPanel';
 import { AddRepoDialog } from '../../src/react/repos/AddRepoDialog';
 import { ReposGrid } from '../../src/react/repos/ReposGrid';
@@ -64,9 +63,6 @@ vi.mock('../../src/react/features/chat/RepoChatTab', () => ({
 }));
 
 
-vi.mock('../../src/react/hooks/feature-flags/useWorkflowsEnabled', () => ({
-    useWorkflowsEnabled: () => true,
-}));
 vi.mock('../../src/react/hooks/feature-flags/useShowPlanDepTab', () => ({
     useShowPlanDepTab: () => true,
 }));
@@ -96,7 +92,6 @@ function CollapseReposSidebarOnMount() {
 function makeRepo(overrides: Partial<RepoData> & { workspace: any }): RepoData {
     return {
         gitInfo: { branch: 'main', dirty: false, isGitRepo: true },
-        workflows: [],
         stats: { success: 0, failed: 0, running: 0 },
         taskCount: 0,
         ...overrides,
@@ -297,7 +292,6 @@ describe('RepoCard', () => {
     const repo = makeRepo({
         workspace: { id: 'ws-1', name: 'My Repo', rootPath: '/path/to/repo', color: '#0078d4' },
         gitInfo: { branch: 'main', dirty: false, isGitRepo: true },
-        workflows: [{ name: 'test', path: 'test.yaml' }],
         stats: { success: 5, failed: 1, running: 2 },
         taskCount: 3,
     });
@@ -307,9 +301,9 @@ describe('RepoCard', () => {
         expect(screen.getByText('My Repo')).toBeDefined();
     });
 
-    it('shows pipeline count', () => {
+    it('shows no workflow count', () => {
         render(<Wrap><RepoCard repo={repo} isSelected={false} onClick={() => {}} /></Wrap>);
-        expect(screen.getByText('Workflows: 1')).toBeDefined();
+        expect(screen.queryByText(/Workflows:/)).toBeNull();
     });
 
     it('shows task count in stats', () => {
@@ -694,24 +688,6 @@ describe('RepoInfoTab', () => {
     });
 });
 
-describe('TemplatesTab', () => {
-    it('shows empty state when no pipelines', () => {
-        const repo = makeRepo({ workspace: { id: 'ws-1', name: 'Test', rootPath: '/test' }, workflows: [] });
-        render(<Wrap><TemplatesTab repo={repo} /></Wrap>);
-        expect(screen.getByText('No workflows found')).toBeDefined();
-    });
-
-    it('lists pipelines', () => {
-        const repo = makeRepo({
-            workspace: { id: 'ws-1', name: 'Test', rootPath: '/test' },
-            workflows: [{ name: 'build', path: 'build.yaml' }, { name: 'deploy', path: 'deploy.yaml' }],
-        });
-        render(<Wrap><TemplatesTab repo={repo} /></Wrap>);
-        expect(screen.getByText(/build/)).toBeDefined();
-        expect(screen.getByText(/deploy/)).toBeDefined();
-    });
-});
-
 describe('TasksPanel', () => {
     beforeEach(() => {
         global.fetch = vi.fn().mockResolvedValue({
@@ -774,7 +750,7 @@ describe('RepoDetail', () => {
         const tabLabels = Array.from(buttons).map(b => b.textContent?.trim());
         expect(tabLabels).not.toContain('Settings');
         expect(tabLabels).not.toContain('Notes');
-        expect(tabLabels).toContain('Workflows');
+        expect(tabLabels).not.toContain('Workflows');
         expect(tabLabels).toContain('Workspace');
     });
 

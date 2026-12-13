@@ -247,29 +247,23 @@ describe('resolveDashboardRoute — repo sub-routes', () => {
             ]),
         );
     });
-
-    it('workflows/:name/run/:processId selects the workflow and run process', () => {
-        const r = resolveDashboardRoute('#repos/ws1/workflows/wf/run/proc7', makeCtx());
-        expect(appActions({ effects: r.effects })).toEqual(
-            expect.arrayContaining([
-                { type: 'SET_SELECTED_WORKFLOW', name: 'wf' },
-                { type: 'SET_WORKFLOW_RUN_PROCESS', processId: 'proc7' },
-            ]),
-        );
-    });
 });
 
 // ── Legacy redirects (canonicalization) ───────────────────────────────────────
 
 describe('resolveDashboardRoute — legacy redirects', () => {
-    it('#repos/ws1/templates/foo redirects to /workflows/foo via location.replace', () => {
-        const r = resolveDashboardRoute('#repos/ws1/templates/foo', makeCtx());
-        expect(r.effects).toEqual([
-            { kind: 'app', action: { type: 'SET_ACTIVE_TAB', tab: 'repos' } },
-            { kind: 'app', action: { type: 'SET_SELECTED_REPO', id: 'ws1' } },
-            { kind: 'app', action: { type: 'SET_REPO_SUB_TAB', tab: 'workflows' } },
-            { kind: 'navigate', hash: '#repos/ws1/workflows/foo', mode: 'replace' },
-        ]);
+    it.each([
+        '#repos/ws1/workflows',
+        '#repos/ws1/workflows/foo/run/proc7',
+        '#repos/ws1/templates/foo',
+        '#repos/ws1/workflow/proc7',
+        '#repos/ws1/settings/run-script-template',
+    ])('%s (removed Workflows/Templates tab) redirects to the chat tab', hash => {
+        const r = resolveDashboardRoute(hash, makeCtx());
+        const navs = navigations(r);
+        expect(navs).toHaveLength(1);
+        expect(navs[0]).toMatchObject({ kind: 'navigate', mode: 'replace' });
+        expect(navs[0].hash).toMatch(/^#repos\/ws1\/(activity|chats)$/);
     });
 
     it('#repos/my_work/copilot/mcp redirects to /settings/mcp', () => {

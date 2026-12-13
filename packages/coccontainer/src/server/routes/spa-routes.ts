@@ -31,7 +31,6 @@ export function generateContainerHtml(): string {
         // provide those — but the Pull Requests tab must stay enabled.
         features: {
             terminalEnabled: false,
-            workflowsEnabled: false,
             pullRequestsEnabled: true,
         },
     });

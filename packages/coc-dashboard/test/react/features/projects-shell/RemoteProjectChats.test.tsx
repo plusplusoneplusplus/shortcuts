@@ -71,8 +71,8 @@ describe('remoteChatNote / remoteChatLabel', () => {
         expect(remoteChatNote(chat({ state: 'failed', error: 'clone failed' }))).toBe('Could not start: clone failed');
         expect(remoteChatNote(chat({ state: 'uncertain' }))).toMatch(/did not confirm/);
         expect(remoteChatNote(chat({ online: false }))).toBe('Build box is offline.');
-        expect(remoteChatNote(chat({ sandboxStatus: 'removed' }))).toBe('The sandbox was removed.');
-        expect(remoteChatNote(chat({ sandboxStatus: 'parked', branch: 'coc/fix-1' }))).toBe('The sandbox was put away; its work is kept on coc/fix-1. Restore it to continue.');
+        expect(remoteChatNote(chat({ sandboxStatus: 'removed' }))).toBe('The sandbox was deleted. Sending a message brings it back from its pushed branch, if it was pushed.');
+        expect(remoteChatNote(chat({ sandboxStatus: 'parked', branch: 'coc/fix-1' }))).toBe('The sandbox is closed; its work is kept on coc/fix-1. Send a message to continue and it comes back.');
         expect(remoteChatNote(chat())).toBeNull();
         expect(remoteChatLabel(chat({ state: 'preparing' }))).toBe('preparing');
         expect(remoteChatLabel(chat({ online: false }))).toBe('offline');
@@ -240,7 +240,7 @@ describe('RemoteChatPane', () => {
         render(<RemoteChatPane project={project} linkId="rc1" />);
         await screen.findByTestId('projects-sandbox-actions');
         fireEvent.click(screen.getByTestId('projects-sandbox-more'));
-        expect(screen.getByTestId('projects-sandbox-discard')).toBeInTheDocument();
+        expect(screen.getByTestId('projects-sandbox-close')).toBeInTheDocument();
         expect(screen.queryByTestId('projects-sandbox-apply')).toBeNull();
     });
 
@@ -279,23 +279,19 @@ describe('RemoteChatPane', () => {
         expect(request).toHaveBeenCalledWith('/sandboxes/sb1/pr', { method: 'POST', body: { title: 'Fix login' } });
     });
 
-    it('discards the sandbox, offering force when it has uncommitted changes', async () => {
-        let deletes = 0;
-        request.mockImplementation((path: string, opts?: { method?: string }) => {
-            if (opts?.method === 'DELETE' && path.startsWith('/sandboxes/')) {
-                deletes++;
-                return path.includes('force=true') ? Promise.resolve({}) : Promise.reject(new Error('app has uncommitted changes'));
-            }
-            return Promise.resolve(opts?.method === 'DELETE' ? undefined : { chats: [chat()] });
-        });
+    it('closing resolves the thread and parks the sandbox, keeping the chat in the project', async () => {
+        request.mockImplementation((path: string) => Promise.resolve(path.endsWith('/park')
+            ? { sandbox: { id: 'sb1', status: 'parked' } }
+            : path.endsWith('/threads') ? { threadMarks: {} } : { chats: [chat()] }));
+        window.location.hash = '#repos/group-a/remote/rc1';
         render(<RemoteChatPane project={project} linkId="rc1" />);
         fireEvent.click(await screen.findByTestId('projects-sandbox-more'));
-        fireEvent.click(await screen.findByTestId('projects-sandbox-discard'));
-        fireEvent.click(await screen.findByTestId('projects-sandbox-discard-force'));
-        await waitFor(() => expect(window.location.hash).toBe('#repos/group-a/chats'));
-        expect(deletes).toBe(2);
-        expect(request).toHaveBeenCalledWith('/sandboxes/sb1?force=true', { method: 'DELETE' });
-        expect(request).toHaveBeenCalledWith('/repo-groups/group-a/remote-chats/rc1', { method: 'DELETE' });
+        fireEvent.click(await screen.findByTestId('projects-sandbox-close'));
+        await waitFor(() => expect(request).toHaveBeenCalledWith('/repo-groups/group-a/threads', { method: 'POST', body: { threadId: 'sandbox:rc1', resolved: true } }));
+        expect(request).toHaveBeenCalledWith('/sandboxes/sb1/park', { method: 'POST' });
+        expect(request).not.toHaveBeenCalledWith('/repo-groups/group-a/remote-chats/rc1', { method: 'DELETE' });
+        expect(request).not.toHaveBeenCalledWith(expect.stringMatching(/^\/sandboxes\/sb1/), { method: 'DELETE' });
+        expect(window.location.hash).toBe('#repos/group-a/remote/rc1');
     });
 
     it('adds a repo the sandbox has not checked out from the ⋯ menu', async () => {

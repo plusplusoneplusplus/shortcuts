@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { queueJobHash } from '../../src/react/queue/queueJobRoute';
-import { parseActivityDeepLink, parseWorkflowDeepLink } from '../../src/react/layout/dashboardRoutes';
+import { parseActivityDeepLink } from '../../src/react/layout/dashboardRoutes';
 
 describe('queueJobHash', () => {
     it.each(['chat', 'run-script', 'dream-run', 'pr-classification', 'unknown'])('opens %s on the existing conversation route with the owning clone', type => {
@@ -13,12 +13,8 @@ describe('queueJobHash', () => {
         expect(queueJobHash('group-alpha', { id: 'queue_job' })).toBe('#repos/group-alpha/chats/queue_job');
         expect(queueJobHash('ws-alpha', { id: 'job', processId: 'actual-process' })).toBe('#repos/ws-alpha/chats/actual-process');
     });
-    it('matches workflow selection and the work-item workflow exception', () => {
-        const hash = queueJobHash('ws-alpha', { id: 'workflow-job', type: 'run-workflow' });
-        expect(hash).toBe('#repos/ws-alpha/workflow/workflow-job');
-        expect(parseWorkflowDeepLink(hash)).toMatchObject({ processId: 'workflow-job' });
-        expect(queueJobHash('ws-alpha', { id: 'job', type: 'run-workflow', processId: 'run' })).toBe('#repos/ws-alpha/workflow/run');
+    it('opens run-workflow queue tasks (work items) on the chat route', () => {
+        expect(queueJobHash('ws-alpha', { id: 'job', type: 'run-workflow' })).toBe('#repos/ws-alpha/chats/queue_job');
         expect(queueJobHash('ws-alpha', { id: 'job', type: 'run-workflow', payload: { workItemId: 'item' } })).toBe('#repos/ws-alpha/chats/queue_job');
-        expect(queueJobHash('ws-alpha', { id: 'job', type: 'run-workflow', workItemId: 'item' })).toBe('#repos/ws-alpha/chats/queue_job');
     });
 });

@@ -763,30 +763,10 @@ describe('API Handler', () => {
             }
         });
 
-        it('should discover workflows in a workspace', async () => {
-            const srv = await startServer();
-            // Create a fake workflow directory structure
-            const wsRoot = fs.mkdtempSync(path.join(os.tmpdir(), 'ws-pipeline-'));
-            const pipelinesDir = path.join(wsRoot, '.vscode', 'workflows', 'test-pipeline');
-            fs.mkdirSync(pipelinesDir, { recursive: true });
-            fs.writeFileSync(path.join(pipelinesDir, 'pipeline.yaml'), 'name: test');
-
-            await postJSON(`${srv.url}/api/workspaces`, {
-                id: 'ws-pipe', name: 'pipe-test', rootPath: wsRoot,
-            });
-
-            const res = await request(`${srv.url}/api/workspaces/ws-pipe/summary`);
-            expect(res.status).toBe(200);
-            const body = JSON.parse(res.body);
-            expect(body.workflows).toHaveLength(1);
-            expect(body.workflows[0].name).toBe('test-pipeline');
-
-            safeRmSync(wsRoot);
-        });
-
-        it('should return empty array when no workflows folder exists', async () => {
+        it('workspace summary no longer lists workflows', async () => {
             const srv = await startServer();
             const wsRoot = fs.mkdtempSync(path.join(os.tmpdir(), 'ws-nopipe-'));
+            fs.mkdirSync(path.join(wsRoot, '.vscode', 'workflows', 'old-pipeline'), { recursive: true });
             await postJSON(`${srv.url}/api/workspaces`, {
                 id: 'ws-nopipe', name: 'no-pipe', rootPath: wsRoot,
             });
@@ -794,7 +774,8 @@ describe('API Handler', () => {
             const res = await request(`${srv.url}/api/workspaces/ws-nopipe/summary`);
             expect(res.status).toBe(200);
             const body = JSON.parse(res.body);
-            expect(body.workflows).toEqual([]);
+            expect(body).not.toHaveProperty('workflows');
+            expect(body.tasks).toBeDefined();
 
             safeRmSync(wsRoot);
         });

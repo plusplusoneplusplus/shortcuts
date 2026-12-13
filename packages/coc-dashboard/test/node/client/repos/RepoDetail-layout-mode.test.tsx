@@ -69,9 +69,6 @@ vi.mock('../../../../src/react/hooks/feature-flags/useTerminalEnabled', () => ({
     useTerminalEnabled: () => false,
 }));
 
-vi.mock('../../../../src/react/hooks/feature-flags/useWorkflowsEnabled', () => ({
-    useWorkflowsEnabled: () => false,
-}));
 
 vi.mock('../../../../src/react/hooks/feature-flags/usePullRequestsEnabled', () => ({
     usePullRequestsEnabled: () => false,
@@ -147,7 +144,6 @@ vi.mock('../../../../src/react/utils/config', async (importOriginal) => ({
     isSessionContextAttachmentsEnabled: () => false,
     isMyWorkEnabled: () => false,
     isMyLifeEnabled: () => false,
-    isWorkflowsEnabled: () => false,
     isPullRequestsEnabled: () => false,
     isNativeCliSessionsEnabled: () => false,
     isRailStatusActionsEnabled: () => false,
@@ -187,7 +183,6 @@ vi.mock('../../../../src/react/features/chat/RepoChatTab', () => ({
 
 // Stub all other tab components
 vi.mock('../../../../src/react/features/repo-detail/RepoInfoTab', () => ({ RepoInfoTab: () => null }));
-vi.mock('../../../../src/react/features/templates/TemplatesTab', () => ({ TemplatesTab: () => null }));
 vi.mock('../../../../src/react/features/schedules/RepoSchedulesTab', () => ({ RepoSchedulesTab: () => null }));
 // Stub RepoGitTab — null on every non-split path (as before). In split-workspace
 // layout it becomes seam-aware (mirror of the chat mock): a clickable list item
@@ -230,7 +225,6 @@ vi.mock('../../../../src/react/features/repo-settings/RepoSettingsTab', () => ({
 vi.mock('../../../../src/react/features/repo-detail/explorer/ExplorerPanel', () => ({ ExplorerPanel: () => null }));
 vi.mock('../../../../src/react/features/pull-requests/PullRequestsTab', () => ({ PullRequestsTab: () => null }));
 vi.mock('../../../../src/react/features/work-items/WorkItemsTab', () => ({ WorkItemsTab: () => null }));
-vi.mock('../../../../src/react/processes/dag', () => ({ WorkflowDetailView: () => null }));
 vi.mock('../../../../src/react/features/terminal/TerminalView', () => ({ TerminalView: () => null }));
 vi.mock('../../../../src/react/features/notes/NotesView', () => ({ NotesView: () => null }));
 vi.mock('../../../../src/react/features/dreams/DreamsPanel', () => ({

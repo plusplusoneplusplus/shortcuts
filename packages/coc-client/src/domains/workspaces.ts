@@ -81,7 +81,6 @@ function serializeBrowseOptions(path: string, options?: BrowseWorkspaceFoldersOp
 function serializeSummaryOptions(options?: WorkspaceSummaryOptions): CocRequestOptions['query'] {
   if (!options) return undefined;
   return {
-    folder: options.folder,
     showArchived: options.showArchived,
   };
 }

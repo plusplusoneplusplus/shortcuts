@@ -1,15 +1,15 @@
 /**
  * validateAndParseTask – payload.kind injection regression tests.
  *
- * Regression: run-script and run-workflow tasks submitted without an explicit
- * `payload.kind` were silently no-oped because isRunScriptPayload /
- * isRunWorkflowPayload check `payload.kind` exclusively. validateAndParseTask
+ * Regression: run-script tasks submitted without an explicit `payload.kind`
+ * were silently no-oped because isRunScriptPayload checks `payload.kind`
+ * exclusively. validateAndParseTask
  * must inject the correct `kind` value from `taskSpec.type`.
  */
 
 import { describe, it, expect } from 'vitest';
 import { validateAndParseTask } from '../../src/server/routes/queue-shared';
-import { isRunScriptPayload, isRunWorkflowPayload, isChatPayload, isDreamRunPayload } from '../../src/server/tasks/task-types';
+import { isRunScriptPayload, isChatPayload, isDreamRunPayload } from '../../src/server/tasks/task-types';
 
 // ============================================================================
 // run-script
@@ -60,33 +60,6 @@ describe('validateAndParseTask – run-script kind injection', () => {
             payload: { kind: 'run-script', script: 'ls' },
         });
         expect((result.input!.payload as any).kind).toBe('run-script');
-    });
-});
-
-// ============================================================================
-// run-workflow
-// ============================================================================
-
-describe('validateAndParseTask – run-workflow kind injection', () => {
-    it('injects kind: run-workflow when payload has no kind', () => {
-        const result = validateAndParseTask({
-            type: 'run-workflow',
-            payload: { workflowPath: '/ws/.vscode/workflows/my-pipeline', workingDirectory: '/ws' },
-        });
-
-        expect(result.valid).toBe(true);
-        expect(isRunWorkflowPayload(result.input!.payload as Record<string, unknown>)).toBe(true);
-        expect((result.input!.payload as any).kind).toBe('run-workflow');
-    });
-
-    it('preserves kind: run-workflow when already present', () => {
-        const result = validateAndParseTask({
-            type: 'run-workflow',
-            payload: { kind: 'run-workflow', workflowPath: '/ws/.vscode/workflows/p', workingDirectory: '/ws' },
-        });
-
-        expect(result.valid).toBe(true);
-        expect((result.input!.payload as any).kind).toBe('run-workflow');
     });
 });
 
@@ -452,27 +425,6 @@ describe('validateAndParseTask – kind injection enables correct type guard dis
         const payload = result.input!.payload as Record<string, unknown>;
         // Without the fix, this was false → triggered the no-op branch
         expect(isRunScriptPayload(payload)).toBe(true);
-        expect(isRunWorkflowPayload(payload)).toBe(false);
-        expect(isChatPayload(payload)).toBe(false);
-    });
-
-    it('run-workflow without explicit kind passes isRunWorkflowPayload after validation', () => {
-        const taskSpec = {
-            type: 'run-workflow',
-            priority: 'normal',
-            payload: {
-                workflowPath: '/ws/.vscode/workflows/my-pipeline',
-                workingDirectory: '/ws',
-            },
-            config: { retryOnFailure: false },
-        };
-
-        const result = validateAndParseTask(taskSpec);
-        expect(result.valid).toBe(true);
-
-        const payload = result.input!.payload as Record<string, unknown>;
-        expect(isRunWorkflowPayload(payload)).toBe(true);
-        expect(isRunScriptPayload(payload)).toBe(false);
         expect(isChatPayload(payload)).toBe(false);
     });
 });
