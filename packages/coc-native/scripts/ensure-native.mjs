@@ -363,7 +363,7 @@ export function ensureNative(options = {}) {
                 return 0;
             }
             logger.error(
-                `[ensure-native] ${installHint} ${path.basename(binaryPath)} has never been built, ` +
+                `[ensure-native] ${installHint} ${binaryNames} has never been built, ` +
                     `so the server cannot start. Install Rust from https://rustup.rs and re-run the build.`,
             );
             return 1;
@@ -379,7 +379,7 @@ export function ensureNative(options = {}) {
     if (haveBinary) {
         logger.warn(
             `[ensure-native] WARNING: the Rust addon failed to build (exit ${status}). ` +
-                `Continuing with the existing, out-of-date ${path.basename(binaryPath)} — ` +
+                `Continuing with the existing, out-of-date ${binaryNames} — ` +
                 `native behaviour may not match the current sources. Fix the build and restart.`,
         );
         return 0;
