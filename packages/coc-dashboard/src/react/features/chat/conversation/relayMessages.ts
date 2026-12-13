@@ -1,0 +1,202 @@
+/**
+ * Cross-chat messages ("relays") between a project's orchestrator and its
+ * threads, or between any two chats via `send_message`. Each one is a
+ * {@link RelayItem}:
+ *
+ * - `sent`   — this chat's `send_message` / `cancel_thread` tool call
+ * - `from`   — a user turn another chat posted here (`turnSource.source === 'chat'`)
+ * - `result` — a thread's result handed back automatically (delegated result turn)
+ *
+ * The transcript shows them Claude-style: a quiet collapsible row such as
+ * "Sent to orchestrator, sent to ‹thread›", never a user bubble.
+ */
+
+import { SENTINEL_JOB_REVIEW_PREFIX } from '@plusplusoneplusplus/coc-client';
+import { bareCocToolName } from '../../../utils/conversationScan';
+
+export type RelayKind = 'sent' | 'stopped' | 'from' | 'result';
+
+export interface RelayTarget {
+    /** True for a project's orchestrator chat (shown as the word "orchestrator"). */
+    orchestrator: boolean;
+    /** The other chat's title, when known. */
+    title?: string;
+    /** Where "View thread" goes, when known. */
+    href?: string;
+}
+
+export interface RelayItem {
+    key: string;
+    kind: RelayKind;
+    target: RelayTarget;
+    /** The message text (markdown), when there is one. */
+    content?: string;
+    /** True while a `send_message` call has not finished. */
+    running?: boolean;
+    /** Failure text for a call that did not go through. */
+    error?: string;
+}
+
+const SEND_TOOLS = new Set(['send_message', 'send_to_conversation']);
+const CANCEL_TOOL = 'cancel_thread';
+
+/** True for the tools that message or stop another chat, including MCP-qualified names. */
+export function isRelayToolName(rawName: string | undefined): boolean {
+    const name = bareCocToolName(rawName ?? '');
+    return SEND_TOOLS.has(name) || name === CANCEL_TOOL;
+}
+
+function parseObject(value: unknown): Record<string, unknown> | null {
+    if (value && typeof value === 'object' && !Array.isArray(value)) return value as Record<string, unknown>;
+    if (typeof value !== 'string' || !value.trim()) return null;
+    try {
+        const parsed = JSON.parse(value);
+        return parsed && typeof parsed === 'object' && !Array.isArray(parsed) ? parsed as Record<string, unknown> : null;
+    } catch {
+        return null;
+    }
+}
+
+function str(value: unknown): string | undefined {
+    return typeof value === 'string' && value.trim() ? value.trim() : undefined;
+}
+
+/** `#repos/{workspace}/chats/{id}` for a chat we know the workspace of. */
+export function chatHref(workspaceId: string | undefined, chatId: string | undefined): string | undefined {
+    if (!workspaceId || !chatId) return undefined;
+    return `#repos/${encodeURIComponent(workspaceId)}/chats/${encodeURIComponent(chatId)}`;
+}
+
+interface RelayToolCallLike {
+    id?: string;
+    toolName?: string;
+    args?: unknown;
+    result?: unknown;
+    status?: string;
+    error?: string;
+}
+
+/** A `send_message` / `cancel_thread` call as a relay item, or null for any other tool. */
+export function relayItemFromToolCall(call: RelayToolCallLike): RelayItem | null {
+    if (!isRelayToolName(call.toolName)) return null;
+    const name = bareCocToolName(call.toolName ?? '');
+    const args = parseObject(call.args) ?? {};
+    const result = parseObject(call.result) ?? {};
+    const resultError = str(result.error);
+    const legacyCancel = name === 'send_to_conversation' && args.action === 'cancel';
+    const kind: RelayKind = name === CANCEL_TOOL || legacyCancel ? 'stopped' : 'sent';
+    const title = str(result.title) ?? str(args.title);
+    const href = str(result.openLink);
+    const target: RelayTarget = {
+        orchestrator: result.orchestrator === true,
+        ...(title ? { title } : {}),
+        ...(href ? { href } : {}),
+    };
+    const content = kind === 'sent' ? str(args.content) ?? str(args.message) : undefined;
+    const running = call.status === 'running' || call.status === 'pending';
+    const error = call.error ?? resultError ?? (call.status === 'failed' ? 'Not sent' : undefined);
+    return {
+        key: call.id ?? `${name}-${content ?? ''}`,
+        kind,
+        target,
+        ...(content ? { content } : {}),
+        ...(running ? { running: true } : {}),
+        ...(error ? { error } : {}),
+    };
+}
+
+interface RelayTurnLike {
+    role?: string;
+    content?: string;
+    turnIndex?: number;
+    turnSource?: { source?: string; chatId?: string; workspaceId?: string; title?: string; role?: string };
+}
+
+/** A user turn another chat posted, or a delegated result, as a relay item; null for a typed message. */
+export function relayItemFromTurn(turn: RelayTurnLike): RelayItem | null {
+    if (turn.role !== 'user') return null;
+    const source = turn.turnSource;
+    if (source?.source === 'chat') {
+        const href = chatHref(source.workspaceId, source.chatId);
+        return {
+            key: `turn-${turn.turnIndex ?? ''}`,
+            kind: 'from',
+            target: {
+                orchestrator: source.role === 'orchestrator',
+                ...(source.title ? { title: source.title } : {}),
+                ...(href ? { href } : {}),
+            },
+            ...(turn.content?.trim() ? { content: turn.content } : {}),
+        };
+    }
+    const delegated = parseDelegatedResultJson(turn.content);
+    if (!delegated) return null;
+    return {
+        key: `turn-${turn.turnIndex ?? ''}`,
+        kind: 'result',
+        target: {
+            orchestrator: false,
+            ...(delegated.title ? { title: delegated.title } : {}),
+            ...(delegated.href ? { href: delegated.href } : {}),
+        },
+        ...(delegated.summary ? { content: delegated.summary } : {}),
+        ...(delegated.outcome && delegated.outcome !== 'completed' ? { error: OUTCOME_LABELS[delegated.outcome] ?? delegated.outcome } : {}),
+    };
+}
+
+const OUTCOME_LABELS: Record<string, string> = {
+    failed: 'Failed',
+    cancelled: 'Cancelled',
+    capped: 'Stopped at its limit',
+};
+
+interface DelegatedResultJson {
+    title: string | null;
+    summary?: string;
+    outcome?: string;
+    href?: string;
+}
+
+/** The JSON a delegated result turn carries after its review rules, or null for an ordinary message. */
+export function parseDelegatedResultJson(content: string | undefined): DelegatedResultJson | null {
+    if (!content) return null;
+    const at = content.indexOf(SENTINEL_JOB_REVIEW_PREFIX);
+    if (at < 0) return null;
+    const parsed = parseObject(content.slice(at + SENTINEL_JOB_REVIEW_PREFIX.length).trim());
+    if (!parsed) return { title: null };
+    const child = parseObject(parsed.child);
+    const href = chatHref(str(child?.workspaceId), str(child?.processId))
+        ?? (Array.isArray(parsed.links) ? parsed.links.map(str).find(link => link?.startsWith('#')) : undefined);
+    const summary = str(parsed.summary) ?? str(parsed.reason);
+    const outcome = str(parsed.outcome);
+    return {
+        title: str(parsed.title) ?? null,
+        ...(summary ? { summary } : {}),
+        ...(outcome ? { outcome } : {}),
+        ...(href ? { href } : {}),
+    };
+}
+
+const VERBS: Record<RelayKind, string> = {
+    sent: 'Sent to',
+    stopped: 'Stopped',
+    from: 'From',
+    result: 'Result from',
+};
+
+/** "Sent to", "From", ... for an item label; lower-cased after the first entry of a summary. */
+export function relayVerb(kind: RelayKind, first: boolean): string {
+    const verb = VERBS[kind];
+    return first ? verb : verb.charAt(0).toLowerCase() + verb.slice(1);
+}
+
+/** The words for a target that is not shown as a chip: "orchestrator", or "a thread" when untitled. */
+export function relayTargetText(target: RelayTarget): string {
+    if (target.orchestrator) return 'orchestrator';
+    return target.title ?? 'a thread';
+}
+
+/** "View thread" / "View orchestrator" link text. */
+export function relayViewLabel(target: RelayTarget): string {
+    return target.orchestrator ? 'View orchestrator' : 'View thread';
+}

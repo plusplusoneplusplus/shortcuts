@@ -19,6 +19,7 @@ import type {
     PendingMessage,
     GenericProcessMetadata,
     TurnSource,
+    ChatRelaySource,
     ConversationTurn,
 } from '@plusplusoneplusplus/forge';
 import type { Attachment } from '@plusplusoneplusplus/coc-agent-sdk';
@@ -279,6 +280,12 @@ export interface FollowUpMessageInput {
     provider?: ChatProvider;
     /** Trusted automation attribution, never accepted from an HTTP body. */
     turnSource?: TurnSource;
+    /**
+     * The chat that sent this message with `send_message`. Display-only: it is
+     * stored as the user turn's `turnSource` and never changes delivery or
+     * automation behavior. Never accepted from an HTTP body.
+     */
+    relayFrom?: ChatRelaySource;
 }
 
 /** Which delivery branch handled the message. */
@@ -675,6 +682,7 @@ export class ProcessMessageDeliveryService {
                 ...(input.fileAttachmentMeta ? { fileAttachmentMeta: input.fileAttachmentMeta } : {}),
                 ...(input.selectedSkillNames && input.selectedSkillNames.length > 0 ? { skillNames: input.selectedSkillNames } : {}),
                 ...(input.turnSource || Object.keys(reviewContext).length ? { context: { ...input.turnSource, ...reviewContext } } : {}),
+                ...(input.relayFrom ? { relayFrom: input.relayFrom } : {}),
                 createdAt: this.now().toISOString(),
             };
             await this.store.appendPendingMessage(id, pendingMessage);
@@ -793,7 +801,7 @@ export class ProcessMessageDeliveryService {
                     timestamp: this.now(),
                     turnIndex: idx,
                     ...requestCorrelation,
-                    ...(input.turnSource ? { turnSource: input.turnSource } : {}),
+                    ...(input.turnSource ?? input.relayFrom ? { turnSource: input.turnSource ?? input.relayFrom } : {}),
                     timeline: steerSucceeded ? [{
                         type: 'steering' as const,
                         steeringId,
