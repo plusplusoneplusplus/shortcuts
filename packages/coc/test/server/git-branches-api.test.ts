@@ -1,20 +1,10 @@
 /**
- * Tests for the branch management API routes:
- * - GET /api/workspaces/:id/git/branches
- * - GET /api/workspaces/:id/git/branch-status
- * - POST /api/workspaces/:id/git/branches (create)
- * - POST /api/workspaces/:id/git/branches/switch
- * - POST /api/workspaces/:id/git/branches/rename
- * - DELETE /api/workspaces/:id/git/branches/:name
- * - POST /api/workspaces/:id/git/push
- * - POST /api/workspaces/:id/git/push-to
- * - POST /api/workspaces/:id/git/pull
- * - POST /api/workspaces/:id/git/fetch
- * - POST /api/workspaces/:id/git/merge
- * - POST /api/workspaces/:id/git/stash
- * - POST /api/workspaces/:id/git/stash/pop
- * - POST /api/workspaces/:id/git/reset
- * - POST /api/workspaces/:id/git/reword
+ * Tests for branch management:
+ * - GET /api/workspaces/:id/git/branches, /branch-status, /repo-state, /ops/*
+ * - POST /api/workspaces/:id/git/rebase-reorder
+ * - GitService.Run: branchCreate, branchSwitch, branchRename, branchDelete,
+ *   push (whole branch or up to a sha), pull, fetch, merge, stash, stashPop,
+ *   reset, rebaseAutosquash, continueOperation, abortOperation, reword
  *
  * Uses mocked BranchService via vi.mock to avoid actual git calls.
  */
@@ -30,6 +20,8 @@ import { registerApiRoutes } from '../../src/server/core/api-handler';
 import type { Route } from '../../src/server/types';
 import { createMockProcessStore } from './helpers/mock-process-store';
 import type { MockProcessStore } from './helpers/mock-process-store';
+import { gitRun, withGitRpc } from './helpers/git-rpc';
+import type { JsonObject } from '@bufbuild/protobuf';
 
 // ============================================================================
 // Mock BranchService
@@ -168,6 +160,11 @@ describe('Git Branches API endpoints', () => {
     const WORKSPACE_ROOT = '/test/repo';
 
     const base = () => `http://127.0.0.1:${port}`;
+    /** One GitService.Run call; `json()` is its answer. */
+    const call = async (workspaceId: string, op: JsonObject) => {
+        const reply = await gitRun(base(), workspaceId, op);
+        return { ...reply, json: () => reply.run as any };
+    };
 
     /**
      * Wait for a background git op to reach a terminal state.
@@ -232,7 +229,7 @@ describe('Git Branches API endpoints', () => {
 
         const routes: Route[] = [];
         registerApiRoutes(routes, store, mockBridge as any, tmpDir);
-        const handleRequest = createRouter({ routes, spaHtml: '<html></html>' });
+        const handleRequest = withGitRpc(createRouter({ routes, spaHtml: '<html></html>' }), { store, dataDir: tmpDir });
         server = http.createServer(handleRequest);
         await new Promise<void>((resolve) => server.listen(0, '127.0.0.1', resolve));
         port = (server.address() as any).port;
@@ -365,37 +362,28 @@ describe('Git Branches API endpoints', () => {
     });
 
     // -----------------------------------------------------------------------
-    // POST /api/workspaces/:id/git/branches — createBranch
+    // GitService.Run branchCreate
     // -----------------------------------------------------------------------
 
-    describe('POST /api/workspaces/:id/git/branches (create)', () => {
+    describe('GitService.Run branchCreate', () => {
         it('should create a branch with valid name (no checkout)', async () => {
             mockCreateBranch.mockResolvedValue({ success: true });
 
-            const res = await request(`${base()}/api/workspaces/${WORKSPACE_ID}/git/branches`, {
-                method: 'POST',
-                body: JSON.stringify({ name: 'new-branch' }),
-            });
+            const res = await call(WORKSPACE_ID, { branchCreate: { name: 'new-branch' } });
 
             expect(res.status).toBe(200);
-            expect(res.json()).toEqual({ success: true });
+            expect(res.json()).toMatchObject({ success: true });
             expect(mockCreateBranch).toHaveBeenCalledWith(WORKSPACE_ROOT, 'new-branch', false);
         });
 
         it('should return 400 when name is missing', async () => {
-            const res = await request(`${base()}/api/workspaces/${WORKSPACE_ID}/git/branches`, {
-                method: 'POST',
-                body: JSON.stringify({}),
-            });
+            const res = await call(WORKSPACE_ID, { branchCreate: {} });
 
             expect(res.status).toBe(400);
         });
 
         it('should return 400 when name is empty string', async () => {
-            const res = await request(`${base()}/api/workspaces/${WORKSPACE_ID}/git/branches`, {
-                method: 'POST',
-                body: JSON.stringify({ name: '' }),
-            });
+            const res = await call(WORKSPACE_ID, { branchCreate: { name: '' } });
 
             expect(res.status).toBe(400);
         });
@@ -403,10 +391,7 @@ describe('Git Branches API endpoints', () => {
         it('should pass checkout=true when specified', async () => {
             mockCreateBranch.mockResolvedValue({ success: true });
 
-            const res = await request(`${base()}/api/workspaces/${WORKSPACE_ID}/git/branches`, {
-                method: 'POST',
-                body: JSON.stringify({ name: 'feat', checkout: true }),
-            });
+            const res = await call(WORKSPACE_ID, { branchCreate: { name: 'feat', checkout: true } });
 
             expect(res.status).toBe(200);
             expect(mockCreateBranch).toHaveBeenCalledWith(WORKSPACE_ROOT, 'feat', true);
@@ -415,10 +400,7 @@ describe('Git Branches API endpoints', () => {
         it('should default checkout to false', async () => {
             mockCreateBranch.mockResolvedValue({ success: true });
 
-            await request(`${base()}/api/workspaces/${WORKSPACE_ID}/git/branches`, {
-                method: 'POST',
-                body: JSON.stringify({ name: 'feat' }),
-            });
+            await call(WORKSPACE_ID, { branchCreate: { name: 'feat' } });
 
             expect(mockCreateBranch).toHaveBeenCalledWith(WORKSPACE_ROOT, 'feat', false);
         });
@@ -426,21 +408,18 @@ describe('Git Branches API endpoints', () => {
         it('should return git failure result on error', async () => {
             mockCreateBranch.mockResolvedValue({ success: false, error: 'branch already exists' });
 
-            const res = await request(`${base()}/api/workspaces/${WORKSPACE_ID}/git/branches`, {
-                method: 'POST',
-                body: JSON.stringify({ name: 'existing' }),
-            });
+            const res = await call(WORKSPACE_ID, { branchCreate: { name: 'existing' } });
 
             expect(res.status).toBe(200);
-            expect(res.json()).toEqual({ success: false, error: 'branch already exists' });
+            expect(res.json()).toMatchObject({ success: false, message: 'branch already exists' });
         });
     });
 
     // -----------------------------------------------------------------------
-    // POST /api/workspaces/:id/git/branches/switch — switchBranch
+    // GitService.Run branchSwitch — switchBranch
     // -----------------------------------------------------------------------
 
-    describe('POST /api/workspaces/:id/git/branches/switch', () => {
+    describe('GitService.Run branchSwitch', () => {
         beforeEach(() => {
             mockGetRepositoryStatus.mockResolvedValue({ dirty: false });
             mockGetRepoState.mockResolvedValue({ operation: 'none', conflictFiles: [] });
@@ -448,45 +427,33 @@ describe('Git Branches API endpoints', () => {
         it('should switch to a branch', async () => {
             mockSwitchBranch.mockResolvedValue({ success: true });
 
-            const res = await request(`${base()}/api/workspaces/${WORKSPACE_ID}/git/branches/switch`, {
-                method: 'POST',
-                body: JSON.stringify({ name: 'main' }),
-            });
+            const res = await call(WORKSPACE_ID, { branchSwitch: 'main' });
 
             expect(res.status).toBe(200);
-            expect(res.json()).toEqual({ success: true });
+            expect(res.json()).toMatchObject({ success: true });
             expect(mockSwitchBranch).toHaveBeenCalledWith(WORKSPACE_ROOT, 'main', { force: false });
             expect(store.getAllProcesses).toHaveBeenCalledWith(expect.objectContaining({ workspaceId: WORKSPACE_ID, status: ['queued', 'running', 'cancelling'] }));
         });
 
         it('should return 400 when name is missing', async () => {
-            const res = await request(`${base()}/api/workspaces/${WORKSPACE_ID}/git/branches/switch`, {
-                method: 'POST',
-                body: JSON.stringify({}),
-            });
+            const res = await call(WORKSPACE_ID, { branchSwitch: '' });
 
             expect(res.status).toBe(400);
         });
 
-        it('rejects force switching', async () => {
+        it('never forces a switch', async () => {
             mockSwitchBranch.mockResolvedValue({ success: true });
 
-            const res = await request(`${base()}/api/workspaces/${WORKSPACE_ID}/git/branches/switch`, {
-                method: 'POST',
-                body: JSON.stringify({ name: 'main', force: true }),
-            });
+            await call(WORKSPACE_ID, { branchSwitch: 'main' });
 
-            expect(res.status).toBe(400);
-            expect(mockSwitchBranch).not.toHaveBeenCalled();
+            expect(mockSwitchBranch).toHaveBeenCalledWith(WORKSPACE_ROOT, 'main', { force: false });
         });
 
         it('refuses active Git jobs in the selected workspace', async () => {
             const getRunning = vi.spyOn(GitOpsStore.prototype, 'getRunning').mockResolvedValueOnce([{ status: 'running' }] as any);
             try {
-                const res = await request(`${base()}/api/workspaces/${WORKSPACE_ID}/git/branches/switch`, {
-                    method: 'POST', body: JSON.stringify({ name: 'main' }),
-                });
-                expect(res.status).toBe(409);
+                const res = await call(WORKSPACE_ID, { branchSwitch: 'main' });
+                expect(res.code).toBe('failed_precondition');
                 expect(getRunning).toHaveBeenCalledWith(WORKSPACE_ID);
                 expect(mockSwitchBranch).not.toHaveBeenCalled();
             } finally {
@@ -500,10 +467,8 @@ describe('Git Branches API endpoints', () => {
             if (reason === 'conflict') mockGetRepoState.mockResolvedValue({ operation: 'none', conflictFiles: ['a.ts'] });
             if (reason === 'operation') mockGetRepoState.mockResolvedValue({ operation: 'rebase', conflictFiles: [] });
             if (reason === 'active') vi.mocked(store.getAllProcesses).mockResolvedValueOnce([{ status: 'running' }] as any);
-            const res = await request(`${base()}/api/workspaces/${WORKSPACE_ID}/git/branches/switch`, {
-                method: 'POST', body: JSON.stringify({ name: 'main' }),
-            });
-            expect(res.status).toBe(409);
+            const res = await call(WORKSPACE_ID, { branchSwitch: 'main' });
+            expect(res.code).toBe('failed_precondition');
             expect(mockSwitchBranch).not.toHaveBeenCalled();
             expect(mockStashChanges).not.toHaveBeenCalled();
         });
@@ -511,39 +476,32 @@ describe('Git Branches API endpoints', () => {
         it('should return git failure result on error', async () => {
             mockSwitchBranch.mockResolvedValue({ success: false, error: 'checkout failed' });
 
-            const res = await request(`${base()}/api/workspaces/${WORKSPACE_ID}/git/branches/switch`, {
-                method: 'POST',
-                body: JSON.stringify({ name: 'nonexistent' }),
-            });
+            const res = await call(WORKSPACE_ID, { branchSwitch: 'nonexistent' });
 
             expect(res.status).toBe(200);
-            expect(res.json()).toEqual({ success: false, error: 'checkout failed' });
+            expect(res.json()).toMatchObject({ success: false, message: 'checkout failed' });
         });
     });
 
     // -----------------------------------------------------------------------
-    // DELETE /api/workspaces/:id/git/branches/:name — deleteBranch
+    // GitService.Run branchDelete — deleteBranch
     // -----------------------------------------------------------------------
 
-    describe('DELETE /api/workspaces/:id/git/branches/:name', () => {
+    describe('GitService.Run branchDelete', () => {
         it('should delete a branch', async () => {
             mockDeleteBranch.mockResolvedValue({ success: true });
 
-            const res = await request(`${base()}/api/workspaces/${WORKSPACE_ID}/git/branches/old-branch`, {
-                method: 'DELETE',
-            });
+            const res = await call(WORKSPACE_ID, { branchDelete: { name: 'old-branch' } });
 
             expect(res.status).toBe(200);
-            expect(res.json()).toEqual({ success: true });
+            expect(res.json()).toMatchObject({ success: true });
             expect(mockDeleteBranch).toHaveBeenCalledWith(WORKSPACE_ROOT, 'old-branch', false);
         });
 
         it('should pass force=true from query param', async () => {
             mockDeleteBranch.mockResolvedValue({ success: true });
 
-            await request(`${base()}/api/workspaces/${WORKSPACE_ID}/git/branches/old-branch?force=true`, {
-                method: 'DELETE',
-            });
+            await call(WORKSPACE_ID, { branchDelete: { name: 'old-branch', force: true } });
 
             expect(mockDeleteBranch).toHaveBeenCalledWith(WORKSPACE_ROOT, 'old-branch', true);
         });
@@ -551,9 +509,7 @@ describe('Git Branches API endpoints', () => {
         it('should use force=false when query param absent', async () => {
             mockDeleteBranch.mockResolvedValue({ success: true });
 
-            await request(`${base()}/api/workspaces/${WORKSPACE_ID}/git/branches/old-branch`, {
-                method: 'DELETE',
-            });
+            await call(WORKSPACE_ID, { branchDelete: { name: 'old-branch' } });
 
             expect(mockDeleteBranch).toHaveBeenCalledWith(WORKSPACE_ROOT, 'old-branch', false);
         });
@@ -561,66 +517,51 @@ describe('Git Branches API endpoints', () => {
         it('should handle slash-containing branch names', async () => {
             mockDeleteBranch.mockResolvedValue({ success: true });
 
-            await request(`${base()}/api/workspaces/${WORKSPACE_ID}/git/branches/feature%2Ffoo`, {
-                method: 'DELETE',
-            });
+            await call(WORKSPACE_ID, { branchDelete: { name: 'feature/foo' } });
 
             expect(mockDeleteBranch).toHaveBeenCalledWith(WORKSPACE_ROOT, 'feature/foo', false);
         });
 
         it('should return 404 for unknown workspace', async () => {
-            const res = await request(`${base()}/api/workspaces/nonexistent/git/branches/any`, {
-                method: 'DELETE',
-            });
+            const res = await call('nonexistent', { branchDelete: { name: 'any' } });
 
             expect(res.status).toBe(404);
-            expect(res.json().error).toMatch(/not found/i);
+            expect(res.message).toMatch(/not found/i);
         });
 
         it('should return git failure result on error', async () => {
             mockDeleteBranch.mockResolvedValue({ success: false, error: 'branch not fully merged' });
 
-            const res = await request(`${base()}/api/workspaces/${WORKSPACE_ID}/git/branches/unmerged`, {
-                method: 'DELETE',
-            });
+            const res = await call(WORKSPACE_ID, { branchDelete: { name: 'unmerged' } });
 
             expect(res.status).toBe(200);
-            expect(res.json()).toEqual({ success: false, error: 'branch not fully merged' });
+            expect(res.json()).toMatchObject({ success: false, message: 'branch not fully merged' });
         });
     });
 
     // -----------------------------------------------------------------------
-    // POST /api/workspaces/:id/git/branches/rename — renameBranch
+    // GitService.Run branchRename — renameBranch
     // -----------------------------------------------------------------------
 
-    describe('POST /api/workspaces/:id/git/branches/rename', () => {
+    describe('GitService.Run branchRename', () => {
         it('should rename a branch', async () => {
             mockRenameBranch.mockResolvedValue({ success: true });
 
-            const res = await request(`${base()}/api/workspaces/${WORKSPACE_ID}/git/branches/rename`, {
-                method: 'POST',
-                body: JSON.stringify({ oldName: 'old', newName: 'new' }),
-            });
+            const res = await call(WORKSPACE_ID, { branchRename: { oldName: 'old', newName: 'new' } });
 
             expect(res.status).toBe(200);
-            expect(res.json()).toEqual({ success: true });
+            expect(res.json()).toMatchObject({ success: true });
             expect(mockRenameBranch).toHaveBeenCalledWith(WORKSPACE_ROOT, 'old', 'new');
         });
 
         it('should return 400 when oldName is missing', async () => {
-            const res = await request(`${base()}/api/workspaces/${WORKSPACE_ID}/git/branches/rename`, {
-                method: 'POST',
-                body: JSON.stringify({ newName: 'new' }),
-            });
+            const res = await call(WORKSPACE_ID, { branchRename: { newName: 'new' } });
 
             expect(res.status).toBe(400);
         });
 
         it('should return 400 when newName is missing', async () => {
-            const res = await request(`${base()}/api/workspaces/${WORKSPACE_ID}/git/branches/rename`, {
-                method: 'POST',
-                body: JSON.stringify({ oldName: 'old' }),
-            });
+            const res = await call(WORKSPACE_ID, { branchRename: { oldName: 'old' } });
 
             expect(res.status).toBe(400);
         });
@@ -628,13 +569,10 @@ describe('Git Branches API endpoints', () => {
         it('should return git failure result on error', async () => {
             mockRenameBranch.mockResolvedValue({ success: false, error: 'rename failed' });
 
-            const res = await request(`${base()}/api/workspaces/${WORKSPACE_ID}/git/branches/rename`, {
-                method: 'POST',
-                body: JSON.stringify({ oldName: 'old', newName: 'new' }),
-            });
+            const res = await call(WORKSPACE_ID, { branchRename: { oldName: 'old', newName: 'new' } });
 
             expect(res.status).toBe(200);
-            expect(res.json()).toEqual({ success: false, error: 'rename failed' });
+            expect(res.json()).toMatchObject({ success: false, message: 'rename failed' });
         });
     });
 
@@ -679,30 +617,24 @@ describe('Git Branches API endpoints', () => {
     });
 
     // -----------------------------------------------------------------------
-    // POST /api/workspaces/:id/git/push — Push
+    // GitService.Run push — Push
     // -----------------------------------------------------------------------
 
-    describe('POST /api/workspaces/:id/git/push', () => {
+    describe('GitService.Run push', () => {
         it('should push with default options (no body)', async () => {
             mockPush.mockResolvedValue({ success: true });
 
-            const res = await request(`${base()}/api/workspaces/${WORKSPACE_ID}/git/push`, {
-                method: 'POST',
-                body: JSON.stringify({}),
-            });
+            const res = await call(WORKSPACE_ID, { push: {} });
 
             expect(res.status).toBe(200);
-            expect(res.json()).toEqual({ success: true });
+            expect(res.json()).toMatchObject({ success: true });
             expect(mockPush).toHaveBeenCalledWith(WORKSPACE_ROOT, false);
         });
 
         it('should pass setUpstream=true when specified', async () => {
             mockPush.mockResolvedValue({ success: true });
 
-            await request(`${base()}/api/workspaces/${WORKSPACE_ID}/git/push`, {
-                method: 'POST',
-                body: JSON.stringify({ setUpstream: true }),
-            });
+            await call(WORKSPACE_ID, { push: { setUpstream: true } });
 
             expect(mockPush).toHaveBeenCalledWith(WORKSPACE_ROOT, true);
         });
@@ -710,102 +642,79 @@ describe('Git Branches API endpoints', () => {
         it('should return failure result when push fails', async () => {
             mockPush.mockResolvedValue({ success: false, error: 'no remote' });
 
-            const res = await request(`${base()}/api/workspaces/${WORKSPACE_ID}/git/push`, {
-                method: 'POST',
-                body: JSON.stringify({}),
-            });
+            const res = await call(WORKSPACE_ID, { push: {} });
 
             expect(res.status).toBe(200);
-            expect(res.json()).toEqual({ success: false, error: 'no remote' });
+            expect(res.json()).toMatchObject({ success: false, message: 'no remote' });
         });
 
         it('should succeed with empty body (no Content-Type, no body)', async () => {
             mockPush.mockResolvedValue({ success: true });
 
-            const res = await request(`${base()}/api/workspaces/${WORKSPACE_ID}/git/push`, {
-                method: 'POST',
-                // no body, no headers — regression test for 400 Bad Request bug
-            });
+            const res = await call(WORKSPACE_ID, { push: {} });
 
             expect(res.status).toBe(200);
-            expect(res.json()).toEqual({ success: true });
+            expect(res.json()).toMatchObject({ success: true });
             expect(mockPush).toHaveBeenCalledWith(WORKSPACE_ROOT, false);
         });
     });
 
     // -----------------------------------------------------------------------
-    // POST /api/workspaces/:id/git/push-to — Push up to a specific commit
+    // GitService.Run push (up to a sha) — Push up to a specific commit
     // -----------------------------------------------------------------------
 
-    describe('POST /api/workspaces/:id/git/push-to', () => {
+    describe('GitService.Run push (up to a sha)', () => {
         it('should push up to the specified commit hash', async () => {
             mockPushUpTo.mockResolvedValue({ success: true });
 
-            const res = await request(`${base()}/api/workspaces/${WORKSPACE_ID}/git/push-to`, {
-                method: 'POST',
-                body: JSON.stringify({ commitHash: 'abc123' }),
-            });
+            const res = await call(WORKSPACE_ID, { push: { upToSha: 'abc123' } });
 
             expect(res.status).toBe(200);
-            expect(res.json()).toEqual({ success: true });
+            expect(res.json()).toMatchObject({ success: true });
             expect(mockPushUpTo).toHaveBeenCalledWith(WORKSPACE_ROOT, 'abc123');
         });
 
-        it('should return 400 when commitHash is missing', async () => {
-            const res = await request(`${base()}/api/workspaces/${WORKSPACE_ID}/git/push-to`, {
-                method: 'POST',
-                body: JSON.stringify({}),
-            });
+        it('pushes the whole branch when no sha is given', async () => {
+            mockPushUpTo.mockClear();
+            mockPush.mockResolvedValue({ success: true });
 
-            expect(res.status).toBe(400);
-            expect(res.json()).toEqual({ error: 'Missing or invalid commitHash', code: 'BAD_REQUEST' });
+            const res = await call(WORKSPACE_ID, { push: { upToSha: '' } });
+
+            expect(res.json()).toMatchObject({ success: true });
+            expect(mockPushUpTo).not.toHaveBeenCalled();
+            expect(mockPush).toHaveBeenCalledWith(WORKSPACE_ROOT, false);
         });
 
-        it('should return 400 when commitHash is not a string', async () => {
-            const res = await request(`${base()}/api/workspaces/${WORKSPACE_ID}/git/push-to`, {
-                method: 'POST',
-                body: JSON.stringify({ commitHash: 123 }),
-            });
+        it('rejects a sha that is not a string', async () => {
+            mockPushUpTo.mockClear();
+            const res = await call(WORKSPACE_ID, { push: { upToSha: 123 } });
 
             expect(res.status).toBe(400);
-            expect(res.json()).toEqual({ error: 'Missing or invalid commitHash', code: 'BAD_REQUEST' });
+            expect(res.code).toBe('invalid_argument');
+            expect(mockPushUpTo).not.toHaveBeenCalled();
         });
 
         it('should return failure result when pushUpTo fails', async () => {
             mockPushUpTo.mockResolvedValue({ success: false, error: 'no remote' });
 
-            const res = await request(`${base()}/api/workspaces/${WORKSPACE_ID}/git/push-to`, {
-                method: 'POST',
-                body: JSON.stringify({ commitHash: 'abc123' }),
-            });
+            const res = await call(WORKSPACE_ID, { push: { upToSha: 'abc123' } });
 
             expect(res.status).toBe(200);
-            expect(res.json()).toEqual({ success: false, error: 'no remote' });
-        });
-
-        it('should return 400 with empty body', async () => {
-            const res = await request(`${base()}/api/workspaces/${WORKSPACE_ID}/git/push-to`, {
-                method: 'POST',
-            });
-
-            expect(res.status).toBe(400);
+            expect(res.json()).toMatchObject({ success: false, message: 'no remote' });
         });
     });
 
     // -----------------------------------------------------------------------
-    // POST /api/workspaces/:id/git/pull — Pull
+    // GitService.Run pull — Pull
     // -----------------------------------------------------------------------
 
-    describe('POST /api/workspaces/:id/git/pull', () => {
-        it('should return 202 with jobId for async pull', async () => {
+    describe('GitService.Run pull', () => {
+        it('should answer a jobId for async pull', async () => {
             mockPull.mockResolvedValue({ success: true });
 
-            const res = await request(`${base()}/api/workspaces/${WORKSPACE_ID}/git/pull`, {
-                method: 'POST',
-                body: JSON.stringify({}),
-            });
+            const res = await call(WORKSPACE_ID, { pull: {} });
 
-            expect(res.status).toBe(202);
+            expect(res.status).toBe(200);
             const data = res.json();
             expect(data.jobId).toBeDefined();
             expect(typeof data.jobId).toBe('string');
@@ -816,10 +725,7 @@ describe('Git Branches API endpoints', () => {
         it('should pass rebase=true when specified', async () => {
             mockPull.mockResolvedValue({ success: true });
 
-            const res = await request(`${base()}/api/workspaces/${WORKSPACE_ID}/git/pull`, {
-                method: 'POST',
-                body: JSON.stringify({ rebase: true }),
-            });
+            const res = await call(WORKSPACE_ID, { pull: { rebase: true } });
 
             await waitForGitOp(WORKSPACE_ID, res.json().jobId);
             expect(mockPull).toHaveBeenCalledWith(WORKSPACE_ROOT, true);
@@ -828,10 +734,7 @@ describe('Git Branches API endpoints', () => {
         it('should delegate current-branch-only pulls to the scoped service method', async () => {
             mockPullCurrentBranch.mockResolvedValue({ success: true });
 
-            const res = await request(`${base()}/api/workspaces/${WORKSPACE_ID}/git/pull`, {
-                method: 'POST',
-                body: JSON.stringify({ rebase: true, currentBranchOnly: true }),
-            });
+            const res = await call(WORKSPACE_ID, { pull: { rebase: true, currentBranchOnly: true } });
 
             await waitForGitOp(WORKSPACE_ID, res.json().jobId);
             expect(mockPullCurrentBranch).toHaveBeenCalledWith(WORKSPACE_ROOT, true);
@@ -841,35 +744,26 @@ describe('Git Branches API endpoints', () => {
         it('should succeed with empty body (no Content-Type, no body)', async () => {
             mockPull.mockResolvedValue({ success: true });
 
-            const res = await request(`${base()}/api/workspaces/${WORKSPACE_ID}/git/pull`, {
-                method: 'POST',
-                // no body, no headers — regression test for 400 Bad Request bug
-            });
+            const res = await call(WORKSPACE_ID, { pull: {} });
 
-            expect(res.status).toBe(202);
+            expect(res.status).toBe(200);
             const data = res.json();
             expect(data.jobId).toBeDefined();
             // Let the pull settle so the next test's pull isn't rejected as already running.
             await waitForGitOp(WORKSPACE_ID, data.jobId);
         });
 
-        it('should return 409 when a pull is already running', async () => {
+        it('should answer Aborted when a pull is already running', async () => {
             // Use ws-ops-test for isolation (no leftover running jobs)
             mockPull.mockReturnValue(new Promise(() => {})); // never resolves
 
-            const res1 = await request(`${base()}/api/workspaces/ws-ops-test/git/pull`, {
-                method: 'POST',
-                body: JSON.stringify({}),
-            });
-            expect(res1.status).toBe(202);
+            const res1 = await call('ws-ops-test', { pull: {} });
+            expect(res1.status).toBe(200);
 
             // Second pull on same workspace: should be rejected
-            const res2 = await request(`${base()}/api/workspaces/ws-ops-test/git/pull`, {
-                method: 'POST',
-                body: JSON.stringify({}),
-            });
+            const res2 = await call('ws-ops-test', { pull: {} });
             expect(res2.status).toBe(409);
-            expect(res2.json().code).toBe('CONFLICT');
+            expect(res2.code).toBe('aborted');
         });
     });
 
@@ -888,10 +782,7 @@ describe('Git Branches API endpoints', () => {
         it('should return latest pull job after pull is triggered', async () => {
             mockPull.mockResolvedValue({ success: true });
 
-            const pullRes = await request(`${base()}/api/workspaces/${WORKSPACE_ID}/git/pull`, {
-                method: 'POST',
-                body: JSON.stringify({}),
-            });
+            const pullRes = await call(WORKSPACE_ID, { pull: {} });
             const { jobId } = pullRes.json();
 
             await waitForGitOp(WORKSPACE_ID, jobId);
@@ -918,10 +809,7 @@ describe('Git Branches API endpoints', () => {
         it('should return job details by ID', async () => {
             mockPull.mockResolvedValue({ success: true });
 
-            const pullRes = await request(`${base()}/api/workspaces/${WORKSPACE_ID}/git/pull`, {
-                method: 'POST',
-                body: JSON.stringify({}),
-            });
+            const pullRes = await call(WORKSPACE_ID, { pull: {} });
             const { jobId } = pullRes.json();
 
             await waitForGitOp(WORKSPACE_ID, jobId);
@@ -937,10 +825,7 @@ describe('Git Branches API endpoints', () => {
         it('should show failed status when pull fails', async () => {
             mockPull.mockResolvedValue({ success: false, error: 'merge conflict' });
 
-            const pullRes = await request(`${base()}/api/workspaces/${WORKSPACE_ID}/git/pull`, {
-                method: 'POST',
-                body: JSON.stringify({}),
-            });
+            const pullRes = await call(WORKSPACE_ID, { pull: {} });
             const { jobId } = pullRes.json();
 
             await waitForGitOp(WORKSPACE_ID, jobId);
@@ -954,30 +839,24 @@ describe('Git Branches API endpoints', () => {
     });
 
     // -----------------------------------------------------------------------
-    // POST /api/workspaces/:id/git/fetch — Fetch
+    // GitService.Run fetch — Fetch
     // -----------------------------------------------------------------------
 
-    describe('POST /api/workspaces/:id/git/fetch', () => {
+    describe('GitService.Run fetch', () => {
         it('should fetch all when no remote specified', async () => {
             mockFetch.mockResolvedValue({ success: true });
 
-            const res = await request(`${base()}/api/workspaces/${WORKSPACE_ID}/git/fetch`, {
-                method: 'POST',
-                body: JSON.stringify({}),
-            });
+            const res = await call(WORKSPACE_ID, { fetch: {} });
 
             expect(res.status).toBe(200);
-            expect(res.json()).toEqual({ success: true });
+            expect(res.json()).toMatchObject({ success: true });
             expect(mockFetch).toHaveBeenCalledWith(WORKSPACE_ROOT, undefined);
         });
 
         it('should pass remote name when specified', async () => {
             mockFetch.mockResolvedValue({ success: true });
 
-            await request(`${base()}/api/workspaces/${WORKSPACE_ID}/git/fetch`, {
-                method: 'POST',
-                body: JSON.stringify({ remote: 'upstream' }),
-            });
+            await call(WORKSPACE_ID, { fetch: { remote: 'upstream' } });
 
             expect(mockFetch).toHaveBeenCalledWith(WORKSPACE_ROOT, 'upstream');
         });
@@ -985,13 +864,10 @@ describe('Git Branches API endpoints', () => {
         it('should delegate current-branch-only fetches to the scoped service method', async () => {
             mockFetchCurrentBranch.mockResolvedValue({ success: true });
 
-            const res = await request(`${base()}/api/workspaces/${WORKSPACE_ID}/git/fetch`, {
-                method: 'POST',
-                body: JSON.stringify({ currentBranchOnly: true }),
-            });
+            const res = await call(WORKSPACE_ID, { fetch: { currentBranchOnly: true } });
 
             expect(res.status).toBe(200);
-            expect(res.json()).toEqual({ success: true });
+            expect(res.json()).toMatchObject({ success: true });
             expect(mockFetchCurrentBranch).toHaveBeenCalledWith(WORKSPACE_ROOT);
             expect(mockFetch).not.toHaveBeenCalled();
         });
@@ -999,40 +875,31 @@ describe('Git Branches API endpoints', () => {
         it('should succeed with empty body (no Content-Type, no body)', async () => {
             mockFetch.mockResolvedValue({ success: true });
 
-            const res = await request(`${base()}/api/workspaces/${WORKSPACE_ID}/git/fetch`, {
-                method: 'POST',
-                // no body, no headers — matches what the SPA client sends
-            });
+            const res = await call(WORKSPACE_ID, { fetch: {} });
 
             expect(res.status).toBe(200);
-            expect(res.json()).toEqual({ success: true });
+            expect(res.json()).toMatchObject({ success: true });
             expect(mockFetch).toHaveBeenCalledWith(WORKSPACE_ROOT, undefined);
         });
     });
 
     // -----------------------------------------------------------------------
-    // POST /api/workspaces/:id/git/merge — Merge
+    // GitService.Run merge — Merge
     // -----------------------------------------------------------------------
 
-    describe('POST /api/workspaces/:id/git/merge', () => {
+    describe('GitService.Run merge', () => {
         it('should merge a valid branch', async () => {
             mockMergeBranch.mockResolvedValue({ success: true });
 
-            const res = await request(`${base()}/api/workspaces/${WORKSPACE_ID}/git/merge`, {
-                method: 'POST',
-                body: JSON.stringify({ branch: 'feature-x' }),
-            });
+            const res = await call(WORKSPACE_ID, { merge: 'feature-x' });
 
             expect(res.status).toBe(200);
-            expect(res.json()).toEqual({ success: true });
+            expect(res.json()).toMatchObject({ success: true });
             expect(mockMergeBranch).toHaveBeenCalledWith(WORKSPACE_ROOT, 'feature-x');
         });
 
         it('should return 400 when branch is missing', async () => {
-            const res = await request(`${base()}/api/workspaces/${WORKSPACE_ID}/git/merge`, {
-                method: 'POST',
-                body: JSON.stringify({}),
-            });
+            const res = await call(WORKSPACE_ID, { merge: '' });
 
             expect(res.status).toBe(400);
         });
@@ -1040,95 +907,77 @@ describe('Git Branches API endpoints', () => {
         it('should return conflict result with HTTP 200', async () => {
             mockMergeBranch.mockResolvedValue({ success: false, error: 'CONFLICT' });
 
-            const res = await request(`${base()}/api/workspaces/${WORKSPACE_ID}/git/merge`, {
-                method: 'POST',
-                body: JSON.stringify({ branch: 'conflicting' }),
-            });
+            const res = await call(WORKSPACE_ID, { merge: 'conflicting' });
 
             expect(res.status).toBe(200);
-            expect(res.json()).toEqual({ success: false, error: 'CONFLICT' });
+            expect(res.json()).toMatchObject({ success: false, message: 'CONFLICT' });
         });
     });
 
     // -----------------------------------------------------------------------
-    // POST /api/workspaces/:id/git/stash — Stash
+    // GitService.Run stash — Stash
     // -----------------------------------------------------------------------
 
-    describe('POST /api/workspaces/:id/git/stash', () => {
+    describe('GitService.Run stash', () => {
         it('should stash with message', async () => {
             mockStashChanges.mockResolvedValue({ success: true });
 
-            const res = await request(`${base()}/api/workspaces/${WORKSPACE_ID}/git/stash`, {
-                method: 'POST',
-                body: JSON.stringify({ message: 'WIP: my message' }),
-            });
+            const res = await call(WORKSPACE_ID, { stash: { message: 'WIP: my message' } });
 
             expect(res.status).toBe(200);
-            expect(res.json()).toEqual({ success: true });
+            expect(res.json()).toMatchObject({ success: true });
             expect(mockStashChanges).toHaveBeenCalledWith(WORKSPACE_ROOT, 'WIP: my message');
         });
 
         it('should stash without message', async () => {
             mockStashChanges.mockResolvedValue({ success: true });
 
-            await request(`${base()}/api/workspaces/${WORKSPACE_ID}/git/stash`, {
-                method: 'POST',
-                body: JSON.stringify({}),
-            });
+            await call(WORKSPACE_ID, { stash: {} });
 
             expect(mockStashChanges).toHaveBeenCalledWith(WORKSPACE_ROOT, undefined);
         });
     });
 
     // -----------------------------------------------------------------------
-    // POST /api/workspaces/:id/git/stash/pop — Pop stash
+    // GitService.Run stashPop — Pop stash
     // -----------------------------------------------------------------------
 
-    describe('POST /api/workspaces/:id/git/stash/pop', () => {
+    describe('GitService.Run stashPop', () => {
         it('should pop stash successfully', async () => {
             mockPopStash.mockResolvedValue({ success: true });
 
-            const res = await request(`${base()}/api/workspaces/${WORKSPACE_ID}/git/stash/pop`, {
-                method: 'POST',
-                body: JSON.stringify({}),
-            });
+            const res = await call(WORKSPACE_ID, { stashPop: {} });
 
             expect(res.status).toBe(200);
-            expect(res.json()).toEqual({ success: true });
+            expect(res.json()).toMatchObject({ success: true });
             expect(mockPopStash).toHaveBeenCalledWith(WORKSPACE_ROOT);
         });
 
         it('should return failure when no stash entries', async () => {
             mockPopStash.mockResolvedValue({ success: false, error: 'No stash entries found.' });
 
-            const res = await request(`${base()}/api/workspaces/${WORKSPACE_ID}/git/stash/pop`, {
-                method: 'POST',
-                body: JSON.stringify({}),
-            });
+            const res = await call(WORKSPACE_ID, { stashPop: {} });
 
             expect(res.status).toBe(200);
-            expect(res.json()).toEqual({ success: false, error: 'No stash entries found.' });
+            expect(res.json()).toMatchObject({ success: false, message: 'No stash entries found.' });
         });
     });
 
     // -----------------------------------------------------------------------
-    // POST /api/workspaces/:id/git/reset — Hard reset
+    // GitService.Run reset — Hard reset
     // -----------------------------------------------------------------------
 
-    describe('POST /api/workspaces/:id/git/reset', () => {
+    describe('GitService.Run reset', () => {
         beforeEach(() => {
             mockForgeExecGit.mockReset();
             mockForgeExecGit.mockReturnValue('');
         });
 
         it('should hard-reset to a commit hash by default', async () => {
-            const res = await request(`${base()}/api/workspaces/${WORKSPACE_ID}/git/reset`, {
-                method: 'POST',
-                body: JSON.stringify({ hash: 'abc1234' }),
-            });
+            const res = await call(WORKSPACE_ID, { reset: { sha: 'abc1234' } });
 
             expect(res.status).toBe(200);
-            expect(res.json()).toEqual({ success: true });
+            expect(res.json()).toMatchObject({ success: true });
             expect(mockForgeExecGit).toHaveBeenCalledWith(
                 ['reset', '--hard', 'abc1234'],
                 WORKSPACE_ROOT,
@@ -1137,10 +986,7 @@ describe('Git Branches API endpoints', () => {
         });
 
         it('should respect explicit mode=hard', async () => {
-            await request(`${base()}/api/workspaces/${WORKSPACE_ID}/git/reset`, {
-                method: 'POST',
-                body: JSON.stringify({ hash: 'abc1234', mode: 'hard' }),
-            });
+            await call(WORKSPACE_ID, { reset: { sha: 'abc1234', mode: 'RESET_MODE_HARD' } });
 
             expect(mockForgeExecGit).toHaveBeenCalledWith(
                 ['reset', '--hard', 'abc1234'],
@@ -1150,10 +996,7 @@ describe('Git Branches API endpoints', () => {
         });
 
         it('should support mode=soft', async () => {
-            await request(`${base()}/api/workspaces/${WORKSPACE_ID}/git/reset`, {
-                method: 'POST',
-                body: JSON.stringify({ hash: 'abc1234', mode: 'soft' }),
-            });
+            await call(WORKSPACE_ID, { reset: { sha: 'abc1234', mode: 'RESET_MODE_SOFT' } });
 
             expect(mockForgeExecGit).toHaveBeenCalledWith(
                 ['reset', '--soft', 'abc1234'],
@@ -1163,10 +1006,7 @@ describe('Git Branches API endpoints', () => {
         });
 
         it('should support mode=mixed', async () => {
-            await request(`${base()}/api/workspaces/${WORKSPACE_ID}/git/reset`, {
-                method: 'POST',
-                body: JSON.stringify({ hash: 'abc1234', mode: 'mixed' }),
-            });
+            await call(WORKSPACE_ID, { reset: { sha: 'abc1234', mode: 'RESET_MODE_MIXED' } });
 
             expect(mockForgeExecGit).toHaveBeenCalledWith(
                 ['reset', '--mixed', 'abc1234'],
@@ -1176,10 +1016,7 @@ describe('Git Branches API endpoints', () => {
         });
 
         it('should default to hard when mode is an invalid value', async () => {
-            await request(`${base()}/api/workspaces/${WORKSPACE_ID}/git/reset`, {
-                method: 'POST',
-                body: JSON.stringify({ hash: 'abc1234', mode: 'rebase' }),
-            });
+            await call(WORKSPACE_ID, { reset: { sha: 'abc1234', mode: 'RESET_MODE_REBASE' } });
 
             expect(mockForgeExecGit).toHaveBeenCalledWith(
                 ['reset', '--hard', 'abc1234'],
@@ -1188,51 +1025,40 @@ describe('Git Branches API endpoints', () => {
             );
         });
 
-        it('should return 400 when hash is missing', async () => {
-            const res = await request(`${base()}/api/workspaces/${WORKSPACE_ID}/git/reset`, {
-                method: 'POST',
-                body: JSON.stringify({}),
-            });
+        it('should return 400 when sha is missing', async () => {
+            const res = await call(WORKSPACE_ID, { reset: {} });
 
             expect(res.status).toBe(400);
         });
 
         it('should return 404 for unknown workspace', async () => {
-            const res = await request(`${base()}/api/workspaces/nonexistent/git/reset`, {
-                method: 'POST',
-                body: JSON.stringify({ hash: 'abc1234' }),
-            });
+            const res = await call('nonexistent', { reset: { sha: 'abc1234' } });
 
             expect(res.status).toBe(404);
-            expect(res.json().error).toMatch(/not found/i);
+            expect(res.message).toMatch(/not found/i);
         });
 
-        it('should return 400 when git reset fails', async () => {
+        it('answers a failure when git reset fails', async () => {
             mockForgeExecGit.mockImplementation(() => { throw new Error('fatal: Could not reset HEAD'); });
 
-            const res = await request(`${base()}/api/workspaces/${WORKSPACE_ID}/git/reset`, {
-                method: 'POST',
-                body: JSON.stringify({ hash: 'badHash' }),
-            });
+            const res = await call(WORKSPACE_ID, { reset: { sha: 'badHash' } });
 
-            expect(res.status).toBe(400);
-            expect(res.json().error).toMatch(/fatal: Could not reset HEAD/);
+            expect(res.json().success).toBe(false);
+            expect(res.json().message).toMatch(/fatal: Could not reset HEAD/);
         });
     });
 
     // -----------------------------------------------------------------------
-    // POST /api/workspaces/:id/git/rebase-autosquash — Rebase autosquash
+    // GitService.Run rebaseAutosquash — Rebase autosquash
     // -----------------------------------------------------------------------
 
-    describe('POST /api/workspaces/:id/git/rebase-autosquash', () => {
-        it('should return 202 with jobId for async rebase-autosquash', async () => {
+    describe('GitService.Run rebaseAutosquash', () => {
+        it('should answer a jobId for async rebase-autosquash', async () => {
             mockRebaseAutosquash.mockResolvedValue({ success: true });
 
-            const res = await request(`${base()}/api/workspaces/${WORKSPACE_ID}/git/rebase-autosquash`, {
-                method: 'POST',
-            });
+            const res = await call(WORKSPACE_ID, { rebaseAutosquash: {} });
 
-            expect(res.status).toBe(202);
+            expect(res.status).toBe(200);
             const data = res.json();
             expect(data.jobId).toBeDefined();
             expect(typeof data.jobId).toBe('string');
@@ -1243,36 +1069,28 @@ describe('Git Branches API endpoints', () => {
         it('should call rebaseAutosquash with the workspace root path', async () => {
             mockRebaseAutosquash.mockResolvedValue({ success: true });
 
-            const res = await request(`${base()}/api/workspaces/${WORKSPACE_ID}/git/rebase-autosquash`, {
-                method: 'POST',
-            });
+            const res = await call(WORKSPACE_ID, { rebaseAutosquash: {} });
 
             await waitForGitOp(WORKSPACE_ID, res.json().jobId);
             expect(mockRebaseAutosquash).toHaveBeenCalledWith(WORKSPACE_ROOT);
         });
 
-        it('should return 409 when a rebase-autosquash is already running', async () => {
+        it('should answer Aborted when a rebase-autosquash is already running', async () => {
             mockRebaseAutosquash.mockReturnValue(new Promise(() => {})); // never resolves
 
-            const res1 = await request(`${base()}/api/workspaces/ws-ops-test/git/rebase-autosquash`, {
-                method: 'POST',
-            });
-            expect(res1.status).toBe(202);
+            const res1 = await call('ws-ops-test', { rebaseAutosquash: {} });
+            expect(res1.status).toBe(200);
 
             // Second request on same workspace: should be rejected
-            const res2 = await request(`${base()}/api/workspaces/ws-ops-test/git/rebase-autosquash`, {
-                method: 'POST',
-            });
+            const res2 = await call('ws-ops-test', { rebaseAutosquash: {} });
             expect(res2.status).toBe(409);
-            expect(res2.json().code).toBe('CONFLICT');
+            expect(res2.code).toBe('aborted');
         });
 
         it('should store failed status when rebase-autosquash fails', async () => {
             mockRebaseAutosquash.mockResolvedValue({ success: false, error: 'conflict during rebase' });
 
-            const startRes = await request(`${base()}/api/workspaces/${WORKSPACE_ID}/git/rebase-autosquash`, {
-                method: 'POST',
-            });
+            const startRes = await call(WORKSPACE_ID, { rebaseAutosquash: {} });
             const { jobId } = startRes.json();
 
             await waitForGitOp(WORKSPACE_ID, jobId);
@@ -1285,9 +1103,7 @@ describe('Git Branches API endpoints', () => {
         });
 
         it('should return 404 for unknown workspace', async () => {
-            const res = await request(`${base()}/api/workspaces/ws-does-not-exist-xyz/git/rebase-autosquash`, {
-                method: 'POST',
-            });
+            const res = await call('ws-does-not-exist-xyz', { rebaseAutosquash: {} });
             expect(res.status).toBe(404);
         });
     });
@@ -1310,18 +1126,17 @@ describe('Git Branches API endpoints', () => {
     });
 
     // -----------------------------------------------------------------------
-    // POST /api/workspaces/:id/git/rebase-continue — Rebase continue
+    // GitService.Run continueOperation (rebase) — Rebase continue
     // -----------------------------------------------------------------------
 
-    describe('POST /api/workspaces/:id/git/rebase-continue', () => {
-        it('should return 202 with jobId', async () => {
+    describe('GitService.Run continueOperation (rebase)', () => {
+        it('continues the stopped rebase and answers a jobId', async () => {
+            mockGetRepoState.mockResolvedValue({ operation: 'rebase', conflictFiles: [] });
             mockRebaseContinue.mockResolvedValue({ success: true });
 
-            const res = await request(`${base()}/api/workspaces/${WORKSPACE_ID}/git/rebase-continue`, {
-                method: 'POST',
-            });
+            const res = await call(WORKSPACE_ID, { continueOperation: {} });
 
-            expect(res.status).toBe(202);
+            expect(res.status).toBe(200);
             const data = res.json();
             expect(data.jobId).toBeDefined();
             expect(typeof data.jobId).toBe('string');
@@ -1330,45 +1145,42 @@ describe('Git Branches API endpoints', () => {
     });
 
     // -----------------------------------------------------------------------
-    // POST /api/workspaces/:id/git/rebase-abort — Rebase abort
+    // GitService.Run abortOperation (rebase) — Rebase abort
     // -----------------------------------------------------------------------
 
-    describe('POST /api/workspaces/:id/git/rebase-abort', () => {
-        it('should return 200 with success on success', async () => {
+    describe('GitService.Run abortOperation (rebase)', () => {
+        it('aborts the stopped rebase', async () => {
+            mockGetRepoState.mockResolvedValue({ operation: 'rebase', conflictFiles: [] });
             mockRebaseAbort.mockResolvedValue({ success: true });
 
-            const res = await request(`${base()}/api/workspaces/${WORKSPACE_ID}/git/rebase-abort`, {
-                method: 'POST',
-            });
+            const res = await call(WORKSPACE_ID, { abortOperation: {} });
 
             expect(res.status).toBe(200);
-            expect(res.json()).toEqual({ success: true });
+            expect(res.json()).toMatchObject({ success: true });
         });
 
-        it('should return 400 on failure', async () => {
+        it('answers the abort failure', async () => {
+            mockGetRepoState.mockResolvedValue({ operation: 'rebase', conflictFiles: [] });
             mockRebaseAbort.mockResolvedValue({ success: false, error: 'no rebase in progress' });
 
-            const res = await request(`${base()}/api/workspaces/${WORKSPACE_ID}/git/rebase-abort`, {
-                method: 'POST',
-            });
+            const res = await call(WORKSPACE_ID, { abortOperation: {} });
 
-            expect(res.status).toBe(400);
+            expect(res.json()).toMatchObject({ success: false, message: 'no rebase in progress' });
         });
     });
 
     // -----------------------------------------------------------------------
-    // POST /api/workspaces/:id/git/merge-continue — Merge continue
+    // GitService.Run continueOperation (merge) — Merge continue
     // -----------------------------------------------------------------------
 
-    describe('POST /api/workspaces/:id/git/merge-continue', () => {
-        it('should return 202 with jobId', async () => {
+    describe('GitService.Run continueOperation (merge)', () => {
+        it('continues the stopped merge and answers a jobId', async () => {
+            mockGetRepoState.mockResolvedValue({ operation: 'merge', conflictFiles: [] });
             mockMergeContinue.mockResolvedValue({ success: true });
 
-            const res = await request(`${base()}/api/workspaces/${WORKSPACE_ID}/git/merge-continue`, {
-                method: 'POST',
-            });
+            const res = await call(WORKSPACE_ID, { continueOperation: {} });
 
-            expect(res.status).toBe(202);
+            expect(res.status).toBe(200);
             const data = res.json();
             expect(data.jobId).toBeDefined();
             expect(typeof data.jobId).toBe('string');
@@ -1377,29 +1189,27 @@ describe('Git Branches API endpoints', () => {
     });
 
     // -----------------------------------------------------------------------
-    // POST /api/workspaces/:id/git/merge-abort — Merge abort
+    // GitService.Run abortOperation (merge) — Merge abort
     // -----------------------------------------------------------------------
 
-    describe('POST /api/workspaces/:id/git/merge-abort', () => {
-        it('should return 200 with success on success', async () => {
+    describe('GitService.Run abortOperation (merge)', () => {
+        it('aborts the stopped merge', async () => {
+            mockGetRepoState.mockResolvedValue({ operation: 'merge', conflictFiles: [] });
             mockMergeAbort.mockResolvedValue({ success: true });
 
-            const res = await request(`${base()}/api/workspaces/${WORKSPACE_ID}/git/merge-abort`, {
-                method: 'POST',
-            });
+            const res = await call(WORKSPACE_ID, { abortOperation: {} });
 
             expect(res.status).toBe(200);
-            expect(res.json()).toEqual({ success: true });
+            expect(res.json()).toMatchObject({ success: true });
         });
 
-        it('should return 400 on failure', async () => {
+        it('answers the abort failure', async () => {
+            mockGetRepoState.mockResolvedValue({ operation: 'merge', conflictFiles: [] });
             mockMergeAbort.mockResolvedValue({ success: false, error: 'no merge in progress' });
 
-            const res = await request(`${base()}/api/workspaces/${WORKSPACE_ID}/git/merge-abort`, {
-                method: 'POST',
-            });
+            const res = await call(WORKSPACE_ID, { abortOperation: {} });
 
-            expect(res.status).toBe(400);
+            expect(res.json()).toMatchObject({ success: false, message: 'no merge in progress' });
         });
     });
 
@@ -1466,67 +1276,49 @@ describe('Git Branches API endpoints', () => {
     });
 
     // -----------------------------------------------------------------------
-    // POST /api/workspaces/:id/git/reword — Reword commit title
+    // GitService.Run reword — Reword commit title
     // -----------------------------------------------------------------------
 
-    describe('POST /api/workspaces/:id/git/reword', () => {
-        it('should return 202 with jobId for valid hash and title', async () => {
+    describe('GitService.Run reword', () => {
+        it('should answer a jobId for valid hash and title', async () => {
             mockRewordCommit.mockResolvedValue({ success: true });
 
-            const res = await request(`${base()}/api/workspaces/${WORKSPACE_ID}/git/reword`, {
-                method: 'POST',
-                body: JSON.stringify({ hash: 'abc1234', title: 'New commit title' }),
-            });
+            const res = await call(WORKSPACE_ID, { reword: { sha: 'abc1234', title: 'New commit title' } });
 
-            expect(res.status).toBe(202);
+            expect(res.status).toBe(200);
             const data = res.json();
             expect(data.jobId).toBeDefined();
             expect(typeof data.jobId).toBe('string');
             await waitForGitOp(WORKSPACE_ID, data.jobId);
         });
 
-        it('should return 400 when hash is missing', async () => {
-            const res = await request(`${base()}/api/workspaces/${WORKSPACE_ID}/git/reword`, {
-                method: 'POST',
-                body: JSON.stringify({ title: 'New title' }),
-            });
+        it('should return 400 when sha is missing', async () => {
+            const res = await call(WORKSPACE_ID, { reword: { title: 'New title' } });
 
             expect(res.status).toBe(400);
         });
 
         it('should return 400 when title is missing', async () => {
-            const res = await request(`${base()}/api/workspaces/${WORKSPACE_ID}/git/reword`, {
-                method: 'POST',
-                body: JSON.stringify({ hash: 'abc1234' }),
-            });
+            const res = await call(WORKSPACE_ID, { reword: { sha: 'abc1234' } });
 
             expect(res.status).toBe(400);
         });
 
         it('should return 400 when title is empty/whitespace', async () => {
-            const res = await request(`${base()}/api/workspaces/${WORKSPACE_ID}/git/reword`, {
-                method: 'POST',
-                body: JSON.stringify({ hash: 'abc1234', title: '   ' }),
-            });
+            const res = await call(WORKSPACE_ID, { reword: { sha: 'abc1234', title: '   ' } });
 
             expect(res.status).toBe(400);
         });
 
-        it('should return 409 when a reword operation is already running', async () => {
+        it('should answer Aborted when a reword operation is already running', async () => {
             mockRewordCommit.mockReturnValue(new Promise(() => {})); // never resolves
 
-            const res1 = await request(`${base()}/api/workspaces/ws-ops-test/git/reword`, {
-                method: 'POST',
-                body: JSON.stringify({ hash: 'abc1234', title: 'New title' }),
-            });
-            expect(res1.status).toBe(202);
+            const res1 = await call('ws-ops-test', { reword: { sha: 'abc1234', title: 'New title' } });
+            expect(res1.status).toBe(200);
 
-            const res2 = await request(`${base()}/api/workspaces/ws-ops-test/git/reword`, {
-                method: 'POST',
-                body: JSON.stringify({ hash: 'abc5678', title: 'Another title' }),
-            });
+            const res2 = await call('ws-ops-test', { reword: { sha: 'abc5678', title: 'Another title' } });
             expect(res2.status).toBe(409);
-            expect(res2.json().code).toBe('CONFLICT');
+            expect(res2.code).toBe('aborted');
         });
     });
 });

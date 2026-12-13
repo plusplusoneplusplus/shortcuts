@@ -4,7 +4,7 @@
  * key, sha256 of the diff context (see `hashDiffContext`).
  */
 
-import type { DiffComment } from '@plusplusoneplusplus/forge';
+import type { DiffComment } from '@plusplusoneplusplus/coc-shared';
 import type { ProcessStore } from '@plusplusoneplusplus/forge';
 import type { ProcessWebSocketServer } from '../../streaming/websocket';
 import type { MultiRepoQueueRouter } from '../../queue/multi-repo-queue-router';

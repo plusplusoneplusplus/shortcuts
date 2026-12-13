@@ -3,7 +3,7 @@
  *
  * Opens as a modal overlay. Fetches local branches from GET /workspaces/:id/git/branches
  * using search + pagination. By default it switches branches via
- * POST /workspaces/:id/git/branches/switch; callers may provide onSelected to
+ * GitService.Run branch_switch; callers may provide onSelected to
  * reuse the picker as a branch-selection modal without switching here.
  * Supports keyboard navigation (ArrowUp/Down, Enter, Escape).
  *
@@ -14,6 +14,7 @@
 import { useState, useEffect, useRef, useCallback, useId } from 'react';
 import type { CocClient } from '@plusplusoneplusplus/coc-client';
 import { getCocClientForWorkspace } from '../../../repos/cloneRegistry';
+import { gitRun } from '../../../api/gitRun';
 
 const PAGE_SIZE = 50;
 /** Width of the anchored dropdown variant. */
@@ -179,7 +180,7 @@ export function BranchPickerModal({
                     await onSelected(branchName);
                 } else {
                     beforeSwitch?.();
-                    const result = await (client ?? getCocClientForWorkspace(workspaceId)).git.switchBranch(workspaceId, branchName, { force: false });
+                    const result = await gitRun(client ?? getCocClientForWorkspace(workspaceId)).switchBranch(workspaceId, branchName);
                     if (result.success === false) {
                         throw new Error(result.error || 'Switch failed');
                     }

@@ -3,7 +3,7 @@
  * Handles registration, heartbeats, event forwarding, and request proxying.
  */
 
-import { parseSseBuffer } from '@plusplusoneplusplus/forge/sse';
+import { parseSseBuffer } from '@plusplusoneplusplus/coc-shared';
 import * as WebSocket from 'ws';
 import * as http from 'http';
 import * as os from 'os';

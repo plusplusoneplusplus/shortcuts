@@ -4,7 +4,7 @@
  */
 
 import { describe, it, expect, vi } from 'vitest';
-import type { DiffComment } from '@plusplusoneplusplus/forge';
+import type { DiffComment } from '@plusplusoneplusplus/coc-shared';
 import {
     buildDiffResolvePrompt,
     buildDocumentResolvePrompt,

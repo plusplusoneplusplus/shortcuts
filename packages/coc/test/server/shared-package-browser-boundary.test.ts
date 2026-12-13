@@ -1,9 +1,9 @@
 /**
  * Regression coverage for the de-vendored shared utilities.
  *
- * `coc-core/platform/path-utils` and `forge/git/origin-id` are imported by React
+ * `coc-core/platform/path-utils` and `coc-shared` (e.g. `coc-shared/git/origin-id`) are imported by React
  * components, but their implementations now live behind package boundaries —
- * path helpers in coc-core, origin identity in a pure forge subpath. A
+ * path helpers in coc-core, browser-safe helpers in coc-shared. A
  * re-export that reaches the Node-only `coc-core/platform` barrel, or an
  * origin resolver that reaches back into `crypto`, would only break at bundle
  * time; the server TypeScript build compiles neither of these entry points.
@@ -18,8 +18,9 @@ import * as esbuild from 'esbuild';
 
 const BROWSER_SAFE_ENTRY_POINTS = [
     '@plusplusoneplusplus/coc-core/platform/path-utils',
-    '@plusplusoneplusplus/forge/git/origin-id',
-    '@plusplusoneplusplus/forge/git/normalize-url',
+    '@plusplusoneplusplus/coc-shared',
+    '@plusplusoneplusplus/coc-shared/git/origin-id',
+    '@plusplusoneplusplus/coc-shared/git/normalize-url',
 ];
 
 const NODE_BUILTINS = [

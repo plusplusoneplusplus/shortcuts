@@ -11,8 +11,6 @@ import type { ConversationCostEstimate } from './ai/conversation-cost-estimate';
 import type { ProcessOwnerProjection, RelayRequestProjection } from './relay-request-projection';
 import type { NativeDatabase } from '@plusplusoneplusplus/coc-native';
 
-export { PAGE_TURNS } from './history-paging';
-
 /** Where a forked copy lands, for moving a chat to another workspace. */
 export interface ForkProcessOptions {
     /** Workspace that owns the copy; defaults to the source's. */

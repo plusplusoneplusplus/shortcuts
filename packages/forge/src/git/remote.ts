@@ -2,16 +2,8 @@ import { createHash } from 'crypto';
 import { loadNativeGit, type NativeGitAddon } from '@plusplusoneplusplus/coc-native';
 import { resolveWorkspaceExecutionContext } from '@plusplusoneplusplus/coc-core/platform';
 import { execGitAsync } from './exec';
-import { normalizeRemoteUrlForHash } from './origin-id';
+import { normalizeRemoteUrlForHash } from '@plusplusoneplusplus/coc-shared/git/origin-id';
 import { ensureGitSafeDirectoryAsync } from './safe-directory';
-
-export {
-    resolveCanonicalOrigin,
-    resolveCanonicalOriginId,
-    type CanonicalOriginInput,
-    type CanonicalOriginIdentity,
-    type CanonicalOriginProvider,
-} from './origin-id';
 
 /**
  * The addon, plus whether this repository has to take the WSL path instead.

@@ -1,5 +1,5 @@
 import type { Page, Route } from '@playwright/test';
-import { resolveCanonicalOriginId } from '@plusplusoneplusplus/forge';
+import { resolveCanonicalOriginId } from '@plusplusoneplusplus/coc-shared';
 import type {
     CommentThread,
     PullRequest,

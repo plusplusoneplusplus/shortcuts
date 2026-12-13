@@ -8,7 +8,7 @@ import { writeNamedEvent, writeSseHeaders } from '../shared/sse-writer';
 import type { IncomingMessage, ServerResponse } from 'node:http';
 import type { ProcessStore, ProcessOutputEvent, ConversationTurnsPage } from '@plusplusoneplusplus/forge';
 import type { AIProcess } from '@plusplusoneplusplus/forge';
-import { PAGE_TURNS } from '@plusplusoneplusplus/forge';
+import { PAGE_TURNS } from '@plusplusoneplusplus/coc-shared';
 import type { WarmStatus } from '@plusplusoneplusplus/coc-agent-sdk';
 import { getServerLogger } from '../logging/server-logger';
 import { warmStatusBridge, type WarmStatusBridge } from './warm-status-bridge';

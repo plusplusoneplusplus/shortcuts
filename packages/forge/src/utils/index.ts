@@ -39,22 +39,6 @@ export {
 } from './http-utils';
 
 // Text matching utilities
-export {
-    AnchorMatchConfig,
-    DEFAULT_ANCHOR_MATCH_CONFIG,
-    BaseMatchAnchor,
-    hashText,
-    levenshteinDistance,
-    calculateSimilarity,
-    normalizeText,
-    splitIntoLines,
-    getCharOffset,
-    offsetToLineColumn,
-    findAllOccurrences,
-    scoreMatch,
-    findFuzzyMatch,
-    extractContext
-} from './text-matching';
 
 // AI response parser
 export {
