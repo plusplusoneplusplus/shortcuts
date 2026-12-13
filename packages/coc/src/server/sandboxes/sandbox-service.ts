@@ -37,6 +37,7 @@ import type {
     SandboxManagerStatus,
     SandboxChat,
     SandboxInfo,
+    SandboxOverviewRow,
     SandboxRepo,
 } from '@plusplusoneplusplus/coc-client';
 import { DocumentCollection } from '../storage/document-collection';
@@ -66,6 +67,15 @@ export interface SandboxServiceOptions {
     runSetup?: SandboxSetupRunner;
     /** This server's Git sign-ins for clone/fetch (GitHub, Azure DevOps). */
     credentials?: GitCredentialSource;
+    /**
+     * Ignored files to copy into a repo a local sandbox adds on demand, from the
+     * project's own folder for that repo (`sandboxSetup.copy`).
+     */
+    copySource?: (sandbox: SandboxInfo, url: string) => Promise<SandboxCopySource | undefined>;
+    /** Name of one of this server's projects (repo groups), for the overview. */
+    projectName?: (projectId: string) => string | undefined;
+    /** Label of a registered remote server by its identity, for the overview. */
+    serverLabel?: (serverIdentity: string) => string | undefined;
     /** Opens a pull request from a worktree's current branch (tests replace it). */
     createPr?: (input: CreatePullRequestInput) => Promise<CreatePullRequestResult>;
     now?: () => string;
@@ -193,6 +203,50 @@ export class SandboxService {
     }
 
     /**
+     * Every sandbox on this machine that still exists, for Admin > Sandboxes:
+     * who made it, its repos, chats, PRs and last activity. Newest activity
+     * first. Answers whether or not hosting for other servers is on.
+     */
+    async overview(): Promise<SandboxOverviewRow[]> {
+        const rows = await Promise.all(this.manager.list().filter(record => record.status !== 'removed').map(async record => {
+            const processes = await this.options.store.getAllProcesses({ workspaceId: record.workspaceId, exclude: ['conversation', 'toolCalls'] })
+                .catch(() => []);
+            const chats = processes.map(proc => toSandboxChat(proc));
+            const activityAt = [record.updatedAt, ...chats.map(chat => chat.activityAt)]
+                .filter((value): value is string => typeof value === 'string' && !Number.isNaN(Date.parse(value)))
+                .reduce((latest, value) => Date.parse(value) > Date.parse(latest) ? value : latest, record.updatedAt);
+            const origin = record.origin;
+            const projectName = record.local && origin?.project ? this.options.projectName?.(origin.project) : undefined;
+            const serverLabel = !record.local && origin?.server ? this.options.serverLabel?.(origin.server) : undefined;
+            const prs = record.repos.flatMap(repo => repo.pullRequest ? [{ name: repo.name, url: repo.pullRequest.url }] : []);
+            const row: SandboxOverviewRow = {
+                id: record.id,
+                title: record.title,
+                status: record.status,
+                branch: record.branch,
+                repos: record.repos.map(repo => repo.name),
+                ...(record.available?.length ? { availableRepos: record.available.map(repo => repo.name) } : {}),
+                usedBy: {
+                    local: record.local === true,
+                    ...(origin?.server ? { server: origin.server } : {}),
+                    ...(serverLabel ? { serverLabel } : {}),
+                    ...(origin?.project ? { projectId: origin.project } : {}),
+                    ...(projectName ? { projectName } : {}),
+                },
+                chats,
+                ...(prs.length ? { pullRequests: prs } : {}),
+                ...(record.sizeBytes !== undefined ? { sizeBytes: record.sizeBytes } : {}),
+                createdAt: record.createdAt,
+                activityAt,
+                ...(record.parkedAt ? { parkedAt: record.parkedAt } : {}),
+                ...(record.error ? { error: record.error } : {}),
+            };
+            return row;
+        }));
+        return rows.sort((a, b) => Date.parse(b.activityAt) - Date.parse(a.activityAt));
+    }
+
+    /**
      * Remove a sandbox: its worktrees, its branch, its folder and its hidden
      * workspace. Refused while a chat in it is running, and, without `force`,
      * while a writable worktree has uncommitted changes.
@@ -200,6 +254,25 @@ export class SandboxService {
     async remove(id: string, options: { force?: boolean } = {}): Promise<SandboxInfo> {
         this.assertEnabled(this.manager.get(id));
         return this.manager.release(id, options);
+    }
+
+    /**
+     * Check out one of the sandbox's available repos (folder name or URL) on
+     * its branch. A local sandbox also copies in the project's ignored files for it.
+     */
+    async addRepo(id: string, repo: string): Promise<{ sandbox: SandboxInfo; repo: SandboxRepo; added: boolean }> {
+        const record = this.manager.get(id);
+        this.assertEnabled(record);
+        const entry = record?.available?.find(r => r.name.toLowerCase() === String(repo ?? '').trim().toLowerCase() || r.url === repo);
+        const copy = record?.local && entry && this.options.copySource ? await this.options.copySource(record, entry.url).catch(() => undefined) : undefined;
+        const result = await this.manager.addRepo(id, repo, copy ? { copy } : {});
+        return { ...result, sandbox: await this.withChats(result.sandbox) };
+    }
+
+    /** `addRepo` for the sandbox behind a hidden workspace id (`sandbox-<id>`), as a sandbox chat's tool calls it. */
+    async addRepoForWorkspace(workspaceId: string, repo: string): Promise<{ sandbox: SandboxInfo; repo: SandboxRepo; added: boolean }> {
+        if (!isSandboxWorkspaceId(workspaceId)) {throw new SandboxError(400, 'This chat does not run in a sandbox');}
+        return this.addRepo(workspaceId.slice(SANDBOX_WORKSPACE_PREFIX.length), repo);
     }
 
     /**

@@ -15,7 +15,6 @@ import {
     CHAT_MODE_DIRECTIVE_TAG,
     MODE_SWITCHED_TO_AUTOPILOT_NOTE,
     PLAN_SAVE_GUIDANCE_INTRO,
-    SENTINEL_DISPATCHER_DIRECTIVE,
     buildChatModeDirective,
     buildChatModeDisplayBlock,
     loadChatModeInstructions,
@@ -743,23 +742,4 @@ describe('shouldInjectChatModeDirective — plan-destination drift', () => {
             canResumeSession: true,
         })).toBe(true);
     });
-});
-
-// ============================================================================
-// Sentinel (dispatcher) mode
-// ============================================================================
-
-describe('sentinel dispatcher directive', () => {
-
-    it('is selected only by sentinel mode', () => {
-        for (const mode of ['ask', 'autopilot', 'ralph'] as const) {
-            expect(buildChatModeDirective({ mode }) ?? '').not.toContain(SENTINEL_DISPATCHER_DIRECTIVE);
-            expect(buildChatModeDirective({ mode, previousMode: 'ask' }) ?? '').not.toContain(SENTINEL_DISPATCHER_DIRECTIVE);
-        }
-    });
-
-    it('discloses the same block in the transcript', () => {
-        expect(buildChatModeDisplayBlock({ mode: 'sentinel' })).toBe(buildChatModeDirective({ mode: 'sentinel' }));
-    });
-
 });

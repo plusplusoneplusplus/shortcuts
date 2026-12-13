@@ -17,7 +17,7 @@ import { LOCAL_SANDBOX_SERVER_ID } from '@plusplusoneplusplus/coc-client';
 import { createRouter } from '../../../src/server/shared/router';
 import { registerRemoteProjectChatRoutes } from '../../../src/server/sandboxes/sandbox-routes';
 import { SandboxService, matchesCopyPattern, type SandboxGitRunner } from '../../../src/server/sandboxes/sandbox-service';
-import { LOCAL_SANDBOX_LABEL, RemoteProjectChats } from '../../../src/server/sandboxes/remote-project-chats';
+import { LOCAL_SANDBOX_LABEL, RemoteProjectChats, projectCopySource } from '../../../src/server/sandboxes/remote-project-chats';
 import { createRepoGroup, readRepoGroup, updateRepoGroup } from '../../../src/server/workspaces/repo-group-workspace';
 import type { Route } from '../../../src/server/types';
 import { createMockProcessStore, type MockProcessStore } from '../helpers/mock-process-store';
@@ -77,6 +77,7 @@ describe('local project sandboxes', () => {
         service = new SandboxService({
             dataDir, store, isEnabled: () => hosting, maxSandboxes: () => 10, git: runner,
             now: () => new Date(now).toISOString(),
+            copySource: (sandbox, url) => projectCopySource(store, dataDir, sandbox.origin?.project, url),
         });
         for (const [id, name, url] of [['ws-app', 'app', URL_APP], ['ws-docs', 'docs', URL_DOCS]]) {
             // The user's own folder: a clone of the same repo.
@@ -152,6 +153,24 @@ describe('local project sandboxes', () => {
         expect(listed.map((c: { processId: string }) => c.processId).sort()).toEqual(['queue_local-1', 'queue_local-2']);
         expect(listed[0]).toMatchObject({ serverLabel: LOCAL_SANDBOX_LABEL, online: true, state: 'started', sandboxStatus: 'ready' });
         expect(listed[0]).not.toHaveProperty('baseUrl');
+    });
+
+    it('checks out only the main repo, then adds another on demand with its copy list, hosting off', async () => {
+        await updateRepoGroup(dataDir, store, groupId, { sandboxSetup: { 'ws-docs': { copy: ['.env*'] } } });
+        fs.writeFileSync(path.join(tmp, 'clones', 'docs', '.env.local'), 'SECRET=1');
+        fs.appendFileSync(path.join(tmp, 'clones', 'docs', '.git', 'info', 'exclude'), '\n.env*\n');
+        const chat = await startChat('Fix the docs');
+        const sandbox = (await service.get(chat.sandboxId))!;
+        expect(sandbox.repos.map(r => r.name)).toEqual(['app']);
+        expect(sandbox.available?.map(r => r.name)).toEqual(['docs']);
+
+        const { sandbox: after, repo, added } = await service.addRepoForWorkspace(sandbox.workspaceId, 'docs');
+        expect(added).toBe(true);
+        expect(repo).toMatchObject({ name: 'docs', readOnly: true, copied: ['.env.local'] });
+        expect(fs.readFileSync(path.join(repo.path, '.env.local'), 'utf-8')).toBe('SECRET=1');
+        expect(after.repos.map(r => r.name)).toEqual(['app', 'docs']);
+        expect(after.available).toBeUndefined();
+        await expect(service.addRepoForWorkspace('ws-app', 'docs')).rejects.toMatchObject({ status: 400 });
     });
 
     it('records the orchestrator that started a thread on its link', async () => {
@@ -303,7 +322,8 @@ describe('local project sandboxes', () => {
             expect(fs.readFileSync(path.join(app.path, 'setup-ran.txt'), 'utf-8')).toBe('yes');
             expect(fs.existsSync(path.join(app.path, 'local-cache'))).toBe(false);
             expect(fs.existsSync(path.join(app.path, 'untracked.txt'))).toBe(false);
-            expect(sandbox.repos.find(r => r.name === 'docs')!.setup).toBeUndefined();
+            expect(sandbox.repos.find(r => r.name === 'docs')).toBeUndefined();
+            expect(sandbox.available?.map(r => r.name)).toEqual(['docs']);
             expect(enqueueLocalChat).toHaveBeenCalledTimes(1);
         });
 

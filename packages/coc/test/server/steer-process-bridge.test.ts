@@ -56,16 +56,14 @@ describe('CLITaskExecutor.steerProcess()', () => {
         executor = new CLITaskExecutor(store, { aiService: sdkMocks.service as any });
     });
 
-    it('adds exact context to Sentinel steering', async () => {
+    it('steers a legacy Sentinel chat with the plain message', async () => {
         const proc = createCompletedProcessWithSession('proc-1', 'sess-1');
         proc.metadata = { ...proc.metadata, mode: 'sentinel' };
         store.processes.set('proc-1', proc);
         sdkMocks.mockSteerSession.mockResolvedValue(true);
         const content = targetToken({ kind: 'server', serverIdentity: 'durable-target' }, '#ubuntu-arm');
         await executor.steerProcess('proc-1', content);
-        const delivered = sdkMocks.mockSteerSession.mock.calls[0][1];
-        expect(delivered).toContain('References grant no permission');
-        expect(delivered).toContain('"serverIdentity":"durable-target"');
+        expect(sdkMocks.mockSteerSession).toHaveBeenCalledWith('sess-1', content);
     });
 
     it('returns true when steerSession succeeds', async () => {

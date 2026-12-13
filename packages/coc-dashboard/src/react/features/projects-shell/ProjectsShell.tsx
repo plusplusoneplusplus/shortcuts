@@ -27,6 +27,7 @@ import { AccountMenu } from './AccountMenu';
 import { NewProjectDialog } from './ProjectDialogs';
 import { DeleteProjectDialog, ProjectAppearanceDialog, type ProjectMenuAction } from './ProjectMenu';
 import { ProjectSettingsDialog } from './ProjectSettingsDialog';
+import { ProjectInstructionsOpenerProvider } from '../chat/conversation/tool-calls/ProjectInstructionsLine';
 import { deleteProject, renameProject, saveProjectAppearance, setProjectArchived } from './projectActions';
 import { ContextTab, ProjectView, type ChatScope } from './ProjectView';
 import { ProjectsListView } from './ProjectsListView';
@@ -129,7 +130,7 @@ export function ProjectsShell({ onAdminOpen }: { onAdminOpen: () => void }) {
     const activityProjects = useMemo(() => projectSections.flatMap(s => s.projects).filter(p => p.kind === 'group'), [projectSections]);
 
     // The project ⋯ menu: Rename saves inline; Settings / Icon and color and Delete open dialogs.
-    const [settingsFor, setSettingsFor] = useState<{ project: ShellProject; appearanceOnly: boolean } | null>(null);
+    const [settingsFor, setSettingsFor] = useState<{ project: ShellProject; appearanceOnly: boolean; focus?: 'instructions' } | null>(null);
     const [deleteFor, setDeleteFor] = useState<ShellProject | null>(null);
     const [menuError, setMenuError] = useState<string | null>(null);
     const refreshProjects = useCallback(() => { void fetchRepos(); }, [fetchRepos]);
@@ -155,6 +156,11 @@ export function ProjectsShell({ onAdminOpen }: { onAdminOpen: () => void }) {
     // Home is a new global chat, like the Claude app's New.
     const global = route.kind === 'home' || isGlobalSelection(routeSelection);
     const project = global ? null : findProject(sections, routeSelection);
+    // "Manage" on an inline "Updated project instructions" row: that chat's project, on its instructions.
+    const openProjectInstructions = useCallback((workspaceId: string) => {
+        const target = project?.workspaceId === workspaceId ? project : allProjects.find(p => p.workspaceId === workspaceId);
+        if (target) setSettingsFor({ project: target, appearanceOnly: false, focus: 'instructions' });
+    }, [project, allProjects]);
     const scope: ChatScope | null = global ? { kind: 'global' } : project ? { kind: 'project', project } : null;
 
     const recentsState = useProjectChats(GLOBAL_WORKSPACE_ID, GLOBAL_WORKSPACE_ID);
@@ -282,7 +288,9 @@ export function ProjectsShell({ onAdminOpen }: { onAdminOpen: () => void }) {
                 )}
                 {switchError && <div role="alert" className="border-b border-[#fecaca] bg-[#fef2f2] px-4 py-2 text-[12px] text-[#b91c1c]">{switchError}</div>}
                 {menuError && <div role="alert" className="border-b border-[#fecaca] bg-[#fef2f2] px-4 py-2 text-[12px] text-[#b91c1c]" data-testid="projects-menu-error">{menuError}</div>}
-                <div className="min-h-0 flex-1">{main}</div>
+                <div className="min-h-0 flex-1">
+                    <ProjectInstructionsOpenerProvider value={openProjectInstructions}>{main}</ProjectInstructionsOpenerProvider>
+                </div>
             </main>
             <ProjectAppearanceDialog
                 project={settingsFor?.appearanceOnly ? settingsFor.project : null}
@@ -295,6 +303,7 @@ export function ProjectsShell({ onAdminOpen }: { onAdminOpen: () => void }) {
             />
             <ProjectSettingsDialog
                 project={settingsFor && !settingsFor.appearanceOnly ? settingsFor.project : null}
+                focus={settingsFor?.focus}
                 onClose={() => setSettingsFor(null)}
                 onArchive={target => {
                     archive(target, true).catch(err => setMenuError(getSpaCocClientErrorMessage(err, 'Could not archive the project.')));

@@ -1104,6 +1104,22 @@ describe('filterWhisperChunks', () => {
         expect(result[1].kind).toBe('tool');
     });
 
+    it('keeps an update_project_instructions event row out of the whisper summary', () => {
+        const chunks = [
+            { kind: 'tool', key: 'k-v', toolId: 'v' },
+            { kind: 'tool', key: 'k-u', toolId: 'u' },
+            { kind: 'content', key: 'c1', html: '<p>Updated.</p>' },
+        ];
+        const toolById = makeMap([
+            ['v', { toolName: 'view', status: 'completed' }],
+            ['u', { toolName: 'update_project_instructions', status: 'completed' }],
+        ]);
+
+        const result = filterWhisperChunks(chunks, toolById);
+        expect(result.map(c => c.kind)).toEqual(['whisper-group', 'tool', 'content']);
+        expect((result[1] as any).toolId).toBe('u');
+    });
+
     it('only task_complete with no content — shows only task_complete', () => {
         const chunks = [
             { kind: 'tool', key: 'k-t1', toolId: 't1' },

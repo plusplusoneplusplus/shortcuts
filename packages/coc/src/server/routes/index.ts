@@ -137,8 +137,8 @@ import { registerRalphInputRoutes } from './ralph-input-routes';
 import { registerRalphSubmitRoutes } from './ralph-submit-routes';
 import { registerWorktreeRoutes } from './worktree-routes';
 import { registerRemoteProjectChatRoutes, registerSandboxRoutes } from '../sandboxes/sandbox-routes';
-import { RemoteProjectChats } from '../sandboxes/remote-project-chats';
-import { readRepoGroup } from '../workspaces/repo-group-workspace';
+import { RemoteProjectChats, projectCopySource } from '../sandboxes/remote-project-chats';
+import { readRepoGroup, updateRepoGroup } from '../workspaces/repo-group-workspace';
 import { resolveOwningProject } from '../workspaces/repo-group-chat-context';
 import { SandboxService } from '../sandboxes/sandbox-service';
 import { createServerList } from '../servers/server-list';
@@ -716,6 +716,20 @@ export function registerAllRoutes(routes: Route[], opts: RegisterRoutesOptions):
         getDashboardDiscovery: () => getWsServer()?.dashboardDiscovery,
         trackMessagingJob: job => jobNotices.track(job),
         projectThreadModel: projectId => readRepoGroup(dataDir, projectId)?.models?.threads,
+        projectInstructions: {
+            read: projectId => {
+                const group = readRepoGroup(dataDir, projectId);
+                if (!group) throw new Error('Project not found');
+                return group.instructions;
+            },
+            write: async (projectId, instructions) => {
+                const updated = await updateRepoGroup(dataDir, store, projectId, { instructions: instructions || null });
+                if (!updated) throw new Error('Project not found');
+                getWsServer()?.broadcastProcessEvent({
+                    type: 'workspace-topology-changed', workspaceId: projectId, action: 'updated', timestamp: Date.now(),
+                });
+            },
+        },
     };
     opts.setSendToConversationRuntime?.(sendToConversationRuntime);
     registerProviderRoutes(routes, dataDir);
@@ -1359,8 +1373,12 @@ export function registerAllRoutes(routes: Route[], opts: RegisterRoutesOptions):
             repoLimits: () => sandboxesConfig()?.repoLimits,
             minFreeBytes: () => (sandboxesConfig()?.minFreeGb ?? DEFAULT_CONFIG.sandboxes.minFreeGb) * 1024 ** 3,
             credentials: createSandboxGitCredentials({ dataDir }),
+            copySource: (sandbox, url) => projectCopySource(store, dataDir, sandbox.origin?.project, url),
+            projectName: projectId => readRepoGroup(dataDir, projectId)?.name,
+            serverLabel: identity => remoteServerRuntime.list().find(server => server.serverIdentity === identity)?.label,
         });
         registerSandboxRoutes(routes, sandboxService);
+        sendToConversationRuntime.sandboxRepos = { add: (workspaceId, repo) => sandboxService.addRepoForWorkspace(workspaceId, repo) };
         sendToConversationRuntime.listServers = createServerList({
             remoteServers: remoteServerRuntime,
             localStatus: () => sandboxService.status({ forThisServer: true }),

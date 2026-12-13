@@ -13,6 +13,7 @@
 
 import { isOrchestratorProcess, ORCHESTRATOR_EXCLUDED_BUILT_IN_TOOLS, ORCHESTRATOR_EXCLUDED_LLM_TOOLS, ORCHESTRATOR_GUIDANCE } from './orchestrator-profile';
 import { createProjectThreadsTool } from '../llm-tools/project-threads-tool';
+import { createUpdateProjectInstructionsTool } from '../llm-tools/update-project-instructions-tool';
 import type { CanvasExtensionRuntime } from '../llm-tools/canvas-extension-tools';
 import { discoverCanvasExtensions } from '../canvas-extensions/discovery';
 import { CANVAS_EXTENSION_LLM_TOOL_NAMES } from '../llm-tools/llm-tool-registry';
@@ -51,7 +52,6 @@ export interface ChatTurnContextInput {
     /** The current prompt text; a `/browser` command in it activates browser mode. */
     query?: string;
     followUpSuggestions?: { enabled: boolean; count: number };
-    sentinelNextSteps?: boolean;
     /**
      * Bound in-process enqueue capability. When present (and the opt-in
      * `send_message` tool is enabled by preferences), an agent can spawn a
@@ -197,7 +197,6 @@ export async function buildChatTurnContext(input: ChatTurnContextInput): Promise
         workspaceId: input.workspaceId,
         processId: input.processId,
         followUpSuggestions: input.followUpSuggestions,
-        sentinelNextSteps: input.sentinelNextSteps,
         enqueueChat: input.enqueueChat,
         sendMessage: input.sendMessage,
         launchRalph: input.launchRalph,
@@ -236,6 +235,13 @@ export async function buildChatTurnContext(input: ChatTurnContextInput): Promise
             orchestratorProcessId: input.processId,
             store: input.store,
             threads: input.sendToConversationRuntime.projectThreads,
+        }));
+    }
+
+    if (orchestrator && input.workspaceId && input.sendToConversationRuntime?.projectInstructions) {
+        toolBundle.tools.push(createUpdateProjectInstructionsTool({
+            projectId: input.workspaceId,
+            instructions: input.sendToConversationRuntime.projectInstructions,
         }));
     }
 
