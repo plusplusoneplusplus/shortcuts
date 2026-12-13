@@ -2115,6 +2115,117 @@ describe('ChatDetail', () => {
                 expect(screen.getByTestId('mode-pill-ask').getAttribute('aria-checked')).toBe('true');
             });
         });
+        // Regression: a follow-up sent in Autopilot by someone other than this
+        // composer (orchestrator, send_message, a remote sandbox) showed the
+        // "Switched to Autopilot" divider while the composer stayed on Ask,
+        // because the one-shot sync only read the first message's mode.
+        it('follows the newest user turn mode over the stale task mode on load', async () => {
+            const taskId = 'queue_task-switched';
+            const proc = makeProcess({
+                id: taskId,
+                metadata: { mode: 'ask', sessionId: 'sess-switched' },
+                conversationTurns: [
+                    { role: 'user', content: 'Diagnose', turnIndex: 0, timeline: [], mode: 'ask' },
+                    { role: 'assistant', content: 'Found it', turnIndex: 1, timeline: [] },
+                    { role: 'user', content: 'Fix it', turnIndex: 2, timeline: [], mode: 'autopilot' },
+                    { role: 'assistant', content: 'Fixing', turnIndex: 3, timeline: [] },
+                ],
+            });
+            setupFetch({
+                '/skills/all': { body: { merged: [] } },
+                '/processes/': { body: { process: proc, children: [], total: 0 } },
+                '/models': { body: [] },
+            });
+            render(<Wrap><ChatDetail taskId={taskId} /></Wrap>);
+            await waitFor(() => {
+                expect(screen.getByTestId('mode-pill-autopilot').getAttribute('aria-checked')).toBe('true');
+            });
+        });
+
+        it('switches the composer when a new turn arrives in another mode', async () => {
+            const taskId = 'queue_task-live-switch';
+            const askTurns = [
+                { role: 'user', content: 'Diagnose', turnIndex: 0, timeline: [], mode: 'ask' },
+                { role: 'assistant', content: 'Found it', turnIndex: 1, timeline: [] },
+            ];
+            let processCalls = 0;
+            setupFetch({
+                '/skills/all': { body: { merged: [] } },
+                '/processes/': () => {
+                    processCalls += 1;
+                    const conversationTurns = processCalls === 1 ? askTurns : [
+                        ...askTurns,
+                        { role: 'user', content: 'Fix it', turnIndex: 2, timeline: [], mode: 'autopilot' },
+                        { role: 'assistant', content: 'Fixing', turnIndex: 3, timeline: [] },
+                    ];
+                    const p = makeProcess({ id: taskId, metadata: { mode: 'ask', sessionId: 'sess-live' }, conversationTurns });
+                    return new Response(JSON.stringify({ process: p, children: [], total: 0 }), {
+                        status: 200,
+                        headers: { 'content-type': 'application/json' },
+                    });
+                },
+                '/models': { body: [] },
+            });
+
+            const refreshRef = createRef<() => void>();
+            function LiveSwitchHarness() {
+                const { dispatch } = useQueue();
+                useEffect(() => {
+                    (refreshRef as React.MutableRefObject<(() => void) | null>).current =
+                        () => dispatch({ type: 'REFRESH_SELECTED_QUEUE_TASK' });
+                }, [dispatch]);
+                return <ChatDetail taskId={taskId} />;
+            }
+            render(<Wrap><LiveSwitchHarness /></Wrap>);
+
+            await waitFor(() => {
+                expect(screen.getByTestId('mode-pill-ask').getAttribute('aria-checked')).toBe('true');
+            });
+
+            await act(async () => {
+                refreshRef.current?.();
+            });
+            await waitFor(() => {
+                expect(screen.getByTestId('mode-pill-autopilot').getAttribute('aria-checked')).toBe('true');
+            });
+        });
+
+        it('keeps a user-picked mode when a refresh brings no new turn', async () => {
+            const taskId = 'queue_task-keep-pick';
+            const proc = makeProcess({
+                id: taskId,
+                metadata: { mode: 'ask', sessionId: 'sess-keep' },
+                conversationTurns: [
+                    { role: 'user', content: 'Diagnose', turnIndex: 0, timeline: [], mode: 'ask' },
+                    { role: 'assistant', content: 'Found it', turnIndex: 1, timeline: [] },
+                ],
+            });
+            setupFetch({
+                '/skills/all': { body: { merged: [] } },
+                '/processes/': { body: { process: proc, children: [], total: 0 } },
+                '/models': { body: [] },
+            });
+            const refreshRef = createRef<() => void>();
+            function KeepPickHarness() {
+                const { dispatch } = useQueue();
+                useEffect(() => {
+                    (refreshRef as React.MutableRefObject<(() => void) | null>).current =
+                        () => dispatch({ type: 'REFRESH_SELECTED_QUEUE_TASK' });
+                }, [dispatch]);
+                return <ChatDetail taskId={taskId} />;
+            }
+            render(<Wrap><KeepPickHarness /></Wrap>);
+            await waitFor(() => {
+                expect(screen.getByTestId('mode-pill-ask').getAttribute('aria-checked')).toBe('true');
+            });
+            fireEvent.click(screen.getByTestId('mode-pill-autopilot'));
+            await act(async () => {
+                refreshRef.current?.();
+            });
+            await waitFor(() => {
+                expect(screen.getByTestId('mode-pill-autopilot').getAttribute('aria-checked')).toBe('true');
+            });
+        });
     });
 
     // ── Follow-up send ─────────────────────────────────────────────────────
