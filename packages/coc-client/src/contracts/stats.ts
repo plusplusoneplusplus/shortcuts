@@ -37,10 +37,14 @@ export interface TokenUsageStatsResponse {
   models: string[];
   generatedAt: string;
   totalDays: number;
+  /** IANA zone the days are in; absent = UTC. */
+  timeZone?: string;
 }
 
 export interface TokenUsageStatsQuery {
   days?: number;
+  /** IANA time zone the days are bucketed in (e.g. the viewer's). Default UTC. */
+  tz?: string;
 }
 
 export type TurnPerformanceGroupBy =

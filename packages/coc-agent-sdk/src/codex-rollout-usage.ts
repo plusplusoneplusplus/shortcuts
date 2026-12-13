@@ -157,7 +157,20 @@ async function findMatchInDir(dir: string, suffix: string): Promise<string | und
  * Read the last ≤64 KB of the file and scan backwards for the newest parseable
  * `token_count` envelope carrying a finite `last_token_usage.total_tokens`.
  */
-async function readTailContextUsage(filePath: string): Promise<RolloutTokenUsage | undefined> {
+function readTailContextUsage(filePath: string): Promise<RolloutTokenUsage | undefined> {
+    return scanRolloutWindow(filePath, 'tail', parseTokenCountLine);
+}
+
+/**
+ * Read ≤64 KB from the end (`tail`, newest record first) or the start (`head`,
+ * newest record within the window first) of a rollout and return the first
+ * line `parse` accepts. Never throws.
+ */
+async function scanRolloutWindow<T>(
+    filePath: string,
+    from: 'tail' | 'head',
+    parse: (line: string) => T | undefined,
+): Promise<T | undefined> {
     let handle: fs.FileHandle;
     try {
         handle = await fs.open(filePath, 'r');
@@ -168,24 +181,28 @@ async function readTailContextUsage(filePath: string): Promise<RolloutTokenUsage
         const { size } = await handle.stat();
         if (size <= 0) return undefined;
         const readSize = Math.min(size, TAIL_WINDOW_BYTES);
-        const start = size - readSize;
+        const start = from === 'tail' ? size - readSize : 0;
         const buffer = Buffer.alloc(readSize);
         await handle.read(buffer, 0, readSize, start);
 
         let text = buffer.toString('utf8');
-        // When the read did not start at byte 0, the first line is likely a
-        // partial record — drop it.
+        // A window that does not start at byte 0 likely begins mid-record, and
+        // one that does not reach EOF likely ends mid-record — drop those.
         if (start > 0) {
             const firstNewline = text.indexOf('\n');
             text = firstNewline === -1 ? '' : text.slice(firstNewline + 1);
+        }
+        if (start + readSize < size) {
+            const lastNewline = text.lastIndexOf('\n');
+            text = lastNewline === -1 ? '' : text.slice(0, lastNewline);
         }
 
         const lines = text.split('\n');
         for (let i = lines.length - 1; i >= 0; i--) {
             const line = lines[i].trim();
             if (!line) continue;
-            const usage = parseTokenCountLine(line);
-            if (usage) return usage;
+            const parsed = parse(line);
+            if (parsed !== undefined) return parsed;
         }
         return undefined;
     } catch {
@@ -193,6 +210,33 @@ async function readTailContextUsage(filePath: string): Promise<RolloutTokenUsage
     } finally {
         await handle.close();
     }
+}
+
+/**
+ * The model codex actually ran a thread's latest turn with, from the rollout's
+ * newest `turn_context` record (`payload.model`). CoC sends no model when the
+ * user keeps codex's own default, so this is the only place that names it.
+ * Looks at the end of the file first, then the start (a long turn can push its
+ * `turn_context` out of the tail window). `undefined` when none is found.
+ */
+export async function readCodexRolloutModel(rolloutPath: string): Promise<string | undefined> {
+    return await scanRolloutWindow(rolloutPath, 'tail', parseTurnContextModel)
+        ?? await scanRolloutWindow(rolloutPath, 'head', parseTurnContextModel);
+}
+
+function parseTurnContextModel(line: string): string | undefined {
+    if (!line.includes('turn_context')) return undefined;
+    let record: unknown;
+    try {
+        record = JSON.parse(line);
+    } catch {
+        return undefined;
+    }
+    if (!isRecord(record) || record.type !== 'turn_context') return undefined;
+    const payload = record.payload;
+    if (!isRecord(payload)) return undefined;
+    const model = payload.model;
+    return typeof model === 'string' && model.trim() ? model.trim() : undefined;
 }
 
 /** Parse one JSONL line into a `token_count` usage, or `undefined` when it is

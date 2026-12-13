@@ -179,6 +179,18 @@ describe('registerStatsRoutes — GET /api/stats/token-usage', () => {
         expect(opts).toEqual({ days: 7 });
     });
 
+    it('2b. ?tz= passes the viewer time zone through to the aggregator', async () => {
+        const store = makeStore({ getAllProcesses: vi.fn().mockResolvedValue([]) });
+        aggregateTokenUsageStats.mockReturnValue({ entries: [], models: [], generatedAt: new Date().toISOString(), totalDays: 0 });
+        const routes: Route[] = [];
+        registerStatsRoutes(routes, store);
+
+        await invoke(routes, '/api/stats/token-usage?days=7&tz=America%2FLos_Angeles');
+
+        const [, opts] = aggregateTokenUsageStats.mock.calls[0];
+        expect(opts).toEqual({ days: 7, timeZone: 'America/Los_Angeles' });
+    });
+
     it('3. store error → 500 { error: ... }', async () => {
         const store = makeStore({
             getAllProcesses: vi.fn().mockRejectedValue(new Error('disk failure')),

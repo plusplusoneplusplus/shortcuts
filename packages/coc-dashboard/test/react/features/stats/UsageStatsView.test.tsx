@@ -131,6 +131,18 @@ describe('UsageStatsView', () => {
         expect(screen.getAllByText('Total').length).toBeGreaterThan(0);
     });
 
+    it('labels the date column with its time zone, UTC when the server sends none', () => {
+        const data = { entries: [makeEntry('2025-07-10', 'gpt-4o')], models: ['gpt-4o'], generatedAt: '2025-07-10T12:00:00Z', totalDays: 1 };
+        (useTokenUsageStats as ReturnType<typeof vi.fn>).mockReturnValue(makeHookResult({ data }));
+        const { unmount } = render(<UsageStatsView />);
+        expect(screen.getByTestId('usage-date-header').textContent).toBe('Date (UTC)');
+        unmount();
+        (useTokenUsageStats as ReturnType<typeof vi.fn>).mockReturnValue(makeHookResult({ data: { ...data, timeZone: 'America/Los_Angeles' } }));
+        render(<UsageStatsView />);
+        expect(screen.getByTestId('usage-date-header').textContent).toBe('Date');
+        expect(screen.getByTestId('usage-date-header').getAttribute('title')).toBe('Days in America/Los_Angeles');
+    });
+
     it('renders per-model rows under each date group', () => {
         (useTokenUsageStats as ReturnType<typeof vi.fn>).mockReturnValue(
             makeHookResult({
@@ -410,7 +422,7 @@ describe('UsageStatsView', () => {
 
         const headers = screen.getAllByRole('columnheader');
         expect(headers).toHaveLength(3);
-        expect(headers[0].textContent).toBe('Date');
+        expect(headers[0].textContent).toBe('Date (UTC)');
         expect(headers[1].textContent).toBe('Model');
         expect(headers[2].textContent).toBe('Tokens');
 
