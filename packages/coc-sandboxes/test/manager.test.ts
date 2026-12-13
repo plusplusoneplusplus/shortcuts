@@ -241,6 +241,15 @@ describe('SandboxManager', () => {
         await expect(manager.revive(revived.id)).rejects.toMatchObject({ status: 409 });
     });
 
+    it('moves a removed sandbox folder away at once and deletes it in the background', async () => {
+        const sandbox = await ready();
+        const trash = path.join(path.dirname(sandbox.rootPath), '.trash');
+        await manager.release(sandbox.id, { force: true });
+        expect(fs.existsSync(sandbox.rootPath)).toBe(false);
+        await manager.settleDeletes();
+        expect(fs.readdirSync(trash)).toEqual([]);
+    });
+
     it('fails sandboxes a previous run left preparing', async () => {
         const stale: SandboxInfo = { id: 'sbold', title: 'old', status: 'preparing', workspaceId: 'sandbox-sbold', rootPath: path.join(manager.sandboxesDir, 'sbold'), branch: 'coc/old-1', repos: [], createdAt: now, updatedAt: now };
         records.set(stale.id, stale);

@@ -147,6 +147,8 @@ const MAX_REQUEST_ID = 200;
 const REQUEST_ID_WINDOW_MS = 24 * 60 * 60 * 1000;
 const DAY_MS = 24 * 60 * 60 * 1000;
 const SNAPSHOT_MESSAGE = 'coc: snapshot before cleanup';
+/** Folder under the sandbox location where removed sandboxes wait to be deleted. */
+const TRASH_DIR = '.trash';
 
 const defaultRunSetup: SandboxSetupRunner = (command, cwd) => new Promise(resolve => {
     let output = '';
@@ -202,6 +204,7 @@ export class SandboxManager {
     private readonly cloneLocks = new Map<string, Promise<unknown>>();
     /** Serializes repo additions per sandbox. */
     private readonly sandboxLocks = new Map<string, Promise<unknown>>();
+    private readonly trashDeletes = new Set<Promise<unknown>>();
     /** Background preparations, for tests and shutdown. */
     private readonly pending = new Map<string, Promise<void>>();
     /** Bytes held for checkouts being written now. */
@@ -447,17 +450,16 @@ export class SandboxManager {
         const location = path.dirname(record.rootPath);
         const park = record.status === 'ready' && (options.park === 'always' || (options.park === true && await this.hasUnsavedWork(record)));
         if (record.status !== 'parked') {
-            for (const repo of record.repos) {
-                if (!fs.existsSync(repo.path)) {continue;}
+            const present = record.repos.filter(repo => fs.existsSync(repo.path));
+            for (const repo of present) {
                 const clone = clonePath(location, repo.url);
                 if (park && !repo.readOnly) {
                     await this.withCloneLock(clone, () => this.snapshot(repo));
                 } else if (!options.force && !repo.readOnly && await this.isDirty(repo)) {
                     throw new SandboxError(409, `${repo.name} has uncommitted changes; discard with force to remove anyway`);
                 }
-                await this.withCloneLock(clone, () => removeWorktree(clone, repo.path, { force: true }, this.worktreeGit));
             }
-            await fs.promises.rm(record.rootPath, { recursive: true, force: true });
+            await this.discardFolder(record, present.map(repo => clonePath(location, repo.url)));
             await this.options.onRemoved?.(record);
         }
         if (park) {
@@ -598,6 +600,8 @@ export class SandboxManager {
         for (const clone of await this.listClones()) {
             await this.withCloneLock(clone, () => this.git(['worktree', 'prune'], clone)).catch(() => undefined);
         }
+        // Folders a previous run moved away but had not finished deleting.
+        void fs.promises.rm(path.join(this.sandboxesDir, TRASH_DIR), { recursive: true, force: true }).catch(() => undefined);
     }
 
     async isDirty(repo: SandboxRepo): Promise<boolean> {
@@ -655,6 +659,47 @@ export class SandboxManager {
         const header = await this.options.credentials.headerFor(parsed.host, parsed.url);
         if (!header) {return undefined;}
         return { GIT_CONFIG_COUNT: '1', GIT_CONFIG_KEY_0: `http.https://${parsed.host}/.extraheader`, GIT_CONFIG_VALUE_0: header };
+    }
+
+    /**
+     * Take a sandbox folder away without waiting for a big delete: it is moved
+     * into `<location>/.trash` (one rename), its worktrees are pruned from the
+     * clones, and the files are deleted in the background. When the move fails
+     * (e.g. another volume) the worktrees are removed in place, as before.
+     */
+    private async discardFolder(record: SandboxInfo, clones: string[]): Promise<void> {
+        const trashDir = path.join(path.dirname(record.rootPath), TRASH_DIR);
+        const trash = path.join(trashDir, `${record.id}-${Date.now()}`);
+        let moved = false;
+        if (fs.existsSync(record.rootPath)) {
+            try {
+                await fs.promises.mkdir(trashDir, { recursive: true });
+                await fs.promises.rename(record.rootPath, trash);
+                moved = true;
+            } catch {
+                moved = false;
+            }
+        }
+        if (moved) {
+            for (const clone of new Set(clones)) {
+                await this.withCloneLock(clone, () => this.git(['worktree', 'prune'], clone)).catch(() => undefined);
+            }
+            const deleting = fs.promises.rm(trash, { recursive: true, force: true }).catch(() => undefined);
+            this.trashDeletes.add(deleting);
+            void deleting.finally(() => this.trashDeletes.delete(deleting));
+            return;
+        }
+        for (const repo of record.repos) {
+            if (!fs.existsSync(repo.path)) {continue;}
+            const clone = clonePath(path.dirname(record.rootPath), repo.url);
+            await this.withCloneLock(clone, () => removeWorktree(clone, repo.path, { force: true }, this.worktreeGit));
+        }
+        await fs.promises.rm(record.rootPath, { recursive: true, force: true });
+    }
+
+    /** Resolves once every background folder delete has finished (tests, shutdown). */
+    async settleDeletes(): Promise<void> {
+        while (this.trashDeletes.size) {await Promise.all([...this.trashDeletes]);}
     }
 
     /** Commit everything in the worktree (untracked files too) on the sandbox branch. */
