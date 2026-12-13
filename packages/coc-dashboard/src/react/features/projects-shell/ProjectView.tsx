@@ -127,8 +127,13 @@ function useGroupMembers(project: ShellProject | null, refreshKey: unknown = nul
         return () => window.removeEventListener(PROJECT_SETTINGS_SAVED_EVENT, onSaved);
     }, [groupId]);
     // A new project starts empty; a refetch of the same one keeps what is shown
-    // until it lands, so the Threads tab's Resolved stage never flickers.
-    useEffect(() => {
+    // until it lands, so the Threads tab's Resolved stage never flickers. The
+    // reset happens during render: an effect would let one render pair the new
+    // project (and its server) with the old project's member and chat ids.
+    const owner = `${baseUrl ?? ''}|${groupId ?? ''}`;
+    const [loadedFor, setLoadedFor] = useState(owner);
+    if (loadedFor !== owner) {
+        setLoadedFor(owner);
         setMembers(null);
         setModels(undefined);
         setInstructions(undefined);
@@ -137,7 +142,7 @@ function useGroupMembers(project: ShellProject | null, refreshKey: unknown = nul
         setThreadsState({});
         setSandboxSetup(undefined);
         setError(null);
-    }, [groupId, baseUrl]);
+    }
     useEffect(() => {
         if (!groupId) return;
         let live = true;
