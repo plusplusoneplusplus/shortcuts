@@ -448,6 +448,18 @@ describe('AdminPanel — settings search', () => {
         expect(screen.getByTestId('admin-settings-search-results').querySelectorAll('.ar-row')).toHaveLength(0);
     });
 
+    it('finds the server address by "port" or its number, not settings that only contain "port" mid-word', async () => {
+        render(<AdminPanel />);
+        await search('port');
+        const server = screen.getByTestId('admin-settings-search-section-server');
+        expect(Array.from(server.querySelectorAll('.ar-row .ar-name')).map(n => n.textContent)).toEqual(['Listening on']);
+        const names = Array.from(screen.getByTestId('admin-settings-search-results').querySelectorAll('.ar-row .ar-name')).map(n => n.textContent ?? '');
+        expect(names.some(n => /transport|support/i.test(n))).toBe(false);
+
+        fireEvent.change(screen.getByTestId('admin-settings-search-input'), { target: { value: '4000' } });
+        expect(screen.getByTestId('admin-settings-search-section-server').querySelectorAll('.ar-row')).toHaveLength(1);
+    });
+
     it('treats a whitespace-only query as no search', async () => {
         render(<AdminPanel />);
         await search('   ');

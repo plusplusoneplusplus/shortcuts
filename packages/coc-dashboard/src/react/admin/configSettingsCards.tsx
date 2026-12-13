@@ -338,7 +338,7 @@ export function AppearanceCard({
             <AppearanceGroup id="appearance-group-chat-display">
                 <AdminRow
                     name="Intent announcements"
-                    hint="Show the report_intent badge above each tool call (“I'm about to read X…”)."
+                    hint="Show a short “I'm about to…” line above each tool call."
                 >
                     <SourceBadge source={sources['showReportIntent']} isDefault={isDefaultValue('showReportIntent')} />
                     <AdminToggle

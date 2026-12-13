@@ -295,7 +295,7 @@ export function AdminPanel() {
     const dreamsTarget: AdminSaveShortcutTarget = { dirty: dreams.dreamsDirty, saving: dreams.dreamsSaving, onSave: dreams.handleSaveDreams };
     const saveShortcutTargets: AdminSaveShortcutTarget[] | null = searching
         // Search results span every section, so Ctrl/Cmd+S saves them all.
-        ? [...Object.values(settingsSaveTargets).flat(), featureTarget('browser'), featureTarget('sandboxes'), featureTarget('voice'), featureTarget('teams'), dreamsTarget]
+        ? [...Object.values(settingsSaveTargets).flat(), featureTarget('browser'), featureTarget('sandboxes'), featureTarget('voice'), featureTarget('teams'), dreamsTarget, { dirty: serverRuntime.serverNameDirty, saving: serverRuntime.serverNameSaving, onSave: serverRuntime.handleSaveServerName }]
         : activeTab === 'settings' && !isToolEmbedded && settingsSubTab !== 'advanced'
             ? settingsSaveTargets[settingsSubTab]
             : activeTab === 'server' && !isToolEmbedded
@@ -463,6 +463,27 @@ export function AdminPanel() {
         'Browser features',
         'AI browser control and in-app page behavior. Saved to this server\'s config, separately from the desktop preferences.',
     );
+    const renderServerRuntime = () => (
+        <ServerRuntimePanel
+            config={config}
+            resolved={resolved}
+            versionInfo={versionInfo}
+            isContainer={isContainerMode()}
+            isDesktop={isDesktop}
+            sources={sources}
+            isDefaultValue={isDefaultValue}
+            addToast={addToast}
+            serverName={serverRuntime.serverName}
+            serverNameDirty={serverRuntime.serverNameDirty}
+            serverNameSaving={serverRuntime.serverNameSaving}
+            setServerName={serverRuntime.setServerName}
+            handleSaveServerName={serverRuntime.handleSaveServerName}
+            restarting={serverRuntime.restarting}
+            restartStatus={serverRuntime.restartStatus}
+            handleRestart={serverRuntime.handleRestart}
+        />
+    );
+
     const renderSandboxSettings = () => renderTabFeatures(
         'sandboxes',
         'Sandboxes',
@@ -889,6 +910,9 @@ export function AdminPanel() {
                                             {renderSettingsSection(sub)}
                                         </AdminSearchSection>
                                     ))}
+                                    <AdminSearchSection label={getAdminTabLabel('server', isContainerMode())} data-testid="admin-settings-search-section-server">
+                                        {renderServerRuntime()}
+                                    </AdminSearchSection>
                                     <AdminSearchSection label={getAdminTabLabel('browser', isContainerMode())} data-testid="admin-settings-search-section-browser">
                                         <DesktopBrowserPreferences />
                                         {renderBrowserFeatures()}
@@ -1023,24 +1047,7 @@ export function AdminPanel() {
 
                             {/* ── Server tab ── */}
                             {activeTab === 'server' && (
-                                <ServerRuntimePanel
-                                    config={config}
-                                    resolved={resolved}
-                                    versionInfo={versionInfo}
-                                    isContainer={isContainerMode()}
-                                    isDesktop={isDesktop}
-                                    sources={sources}
-                                    isDefaultValue={isDefaultValue}
-                                    addToast={addToast}
-                                    serverName={serverRuntime.serverName}
-                                    serverNameDirty={serverRuntime.serverNameDirty}
-                                    serverNameSaving={serverRuntime.serverNameSaving}
-                                    setServerName={serverRuntime.setServerName}
-                                    handleSaveServerName={serverRuntime.handleSaveServerName}
-                                    restarting={serverRuntime.restarting}
-                                    restartStatus={serverRuntime.restartStatus}
-                                    handleRestart={serverRuntime.handleRestart}
-                                />
+                                renderServerRuntime()
                             )}
                             {/* Desktop installation setting: renders only with the desktop bridge. */}
                             {activeTab === 'server' && <DesktopExecutablePaths />}
