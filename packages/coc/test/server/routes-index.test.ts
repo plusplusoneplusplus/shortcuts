@@ -9,7 +9,6 @@
 import { Readable } from 'stream';
 import { randomUUID } from 'node:crypto';
 import { EventEmitter } from 'node:events';
-import { SentinelTodoStore } from '../../src/server/sentinel-todos/sentinel-todo-store';
 import * as fs from 'fs/promises';
 import * as path from 'path';
 import { describe, it, expect, vi, afterEach, beforeEach } from 'vitest';
@@ -18,7 +17,6 @@ import { registerAllRoutes } from '../../src/server/routes/index';
 import type { RegisterRoutesOptions } from '../../src/server/routes/index';
 import type { CreateTaskInput, ProcessStore } from '@plusplusoneplusplus/forge';
 import { SqliteProcessStore, toQueueProcessId } from '@plusplusoneplusplus/forge';
-import type { SentinelTodoService } from '../../src/server/sentinel-todos/sentinel-todo-service';
 import type { InboundTeamsMessage } from '@plusplusoneplusplus/coc-connector/teams';
 import { TeamsMessagingManager } from '../../src/server/messaging/teams-messaging-manager';
 import { WhatsAppMessagingManager } from '../../src/server/messaging/whatsapp-messaging-manager';

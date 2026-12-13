@@ -104,7 +104,7 @@ describe('generated file schema for non-admin leaves', () => {
 
     it('validates custom file-only leaves with their registered schema', () => {
         expect(CLIConfigSchema.safeParse(configWith('skills.defaultSkills', [1])).success).toBe(false);
-        expect(CLIConfigSchema.safeParse(configWith('skills.defaultSkills', ['todo'])).success).toBe(true);
+        expect(CLIConfigSchema.safeParse(configWith('skills.defaultSkills', ['why'])).success).toBe(true);
         expect(CLIConfigSchema.safeParse(configWith('kusto.azureCli.tenant', 'not-a-guid')).success).toBe(false);
         expect(CLIConfigSchema.safeParse(configWith('logging', { level: 'loud' })).success).toBe(false);
         // Historically unvalidated structures stay accepted.

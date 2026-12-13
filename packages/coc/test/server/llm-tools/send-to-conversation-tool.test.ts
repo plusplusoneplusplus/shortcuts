@@ -118,22 +118,6 @@ function asSuccess(result: SendToConversationResult): SendToConversationSuccess 
 }
 
 describe('createSendToConversationTool — shape & description', () => {
-    it('rejects an explicit tracked item when admission is disabled instead of ordinary launch fallback', async () => {
-        const { tool, enqueueChat } = makeTool();
-        expect(await tool.handler({ content: 'Run saved work', todoItemId: 'historical-item' }, invocationStub)).toMatchObject({
-            code: 'untracked', error: expect.stringContaining('no ordinary launch fallback'),
-        });
-        expect(enqueueChat).not.toHaveBeenCalled();
-    });
-
-    it('rejects tracked item post-mode dispatch into an otherwise ordinary conversation', async () => {
-        const sendMessage = vi.fn();
-        const { tool } = makeTool({ sendMessage, extraProcesses: { existing: { id: 'existing', metadata: { mode: 'ask' } } } });
-        expect(await tool.handler({ content: 'Run saved work', todoItemId: 'historical-item', processId: 'existing' }, invocationStub)).toMatchObject({
-            code: 'untracked', error: expect.stringContaining('cannot use post mode'),
-        });
-        expect(sendMessage).not.toHaveBeenCalled();
-    });
 
     it('requires content for send or processId for explicit cancel', () => {
         const { tool } = makeTool();
@@ -705,25 +689,6 @@ describe('createSendToConversationTool — create mode (no processId)', () => {
         }
     });
 
-    it('falls back to ask when the parent cannot be read', async () => {
-        const store = {
-            getWorkspaces: vi.fn().mockResolvedValue([{ id: 'ws-1', name: 'ws-1', rootPath: '/repo/ws-1' }]),
-            // Only the default-mode lookup fails; the provider inheritance read succeeds.
-            getProcess: vi.fn()
-                .mockRejectedValueOnce(new Error('boom'))
-                .mockResolvedValue({ id: 'queue_p1', metadata: { provider: 'claude', mode: 'sentinel' } }),
-        } as unknown as ProcessStore;
-        const captured: { input?: CreateTaskInput } = {};
-        const { tool } = createSendToConversationTool({
-            runtime: { serverIdentity: 'local-installation' },
-            store,
-            workspaceId: 'ws-1',
-            enqueueChat: async input => { captured.input = input; return 'task-1'; },
-            parentProcessId: 'queue_p1',
-        });
-        await tool.handler({ content: 'hi' }, invocationStub);
-        expect(payloadOf(captured.input!).mode).toBe('ask');
-    });
 });
 
 describe('createSendToConversationTool — post mode (processId provided)', () => {
@@ -1627,7 +1592,6 @@ describe('remote follow-up transport (real directory, isolated HTTP fixtures)', 
         { name: 'unencodable process', options: {}, args: { processId: '\ud800' } },
         { name: 'ambiguous process prefix', options: {}, args: { processId: 'remote:alias:queue_target' } },
         { name: 'Ralph post', options: {}, args: { mode: 'ralph' } },
-        { name: 'tracked To-do post', options: {}, args: { todoItemId: 'todo' } },
     ])('refuses $name before sending, with no local fallback', async ({ options, args }) => {
         const h = fixture(options);
         expect(await h.call(args)).toHaveProperty('error');

@@ -12,12 +12,9 @@ export function createSentinelDelegationEnqueue(deps: {
     getTask?: TaskQueueManager['getTask'];
     /** Admission can succeed even when a later taskAdded observer throws. */
     hasTask: (taskId: string) => boolean;
-    guardTracked?: (input: CreateTaskInput) => Promise<void>;
-    onTrackedFailure?: (input: CreateTaskInput, error: unknown) => void;
 }) {
     return async (input: CreateTaskInput, enqueue: (input: CreateTaskInput) => Promise<string>): Promise<string> => {
         const context = input.payload.context as Record<string, unknown> | undefined;
-        await deps.guardTracked?.(input);
         const parentId = context?.spawnedFromProcessId;
         if (input.type !== 'chat' || typeof parentId !== 'string') return enqueue(input);
         const parent = await deps.store.getProcess(parentId);
@@ -55,7 +52,6 @@ export function createSentinelDelegationEnqueue(deps: {
             }
             return await enqueue(input);
         } catch (error) {
-            deps.onTrackedFailure?.(input, error);
             if (job && !deps.hasTask(taskId)) {
                 // Rejected launches must not become pending result reviews after recovery.
                 deps.jobs.recordResult(parentWorkspaceId, job.id, {

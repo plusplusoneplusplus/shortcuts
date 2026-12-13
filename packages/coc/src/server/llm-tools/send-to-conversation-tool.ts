@@ -21,8 +21,7 @@
  *     capability). An explicit remote workspace clone key uses the destination's
  *     same REST delivery path, without local fallback. Returns the user-turn index
  *     (-1 while buffered). An omitted `mode`
- *     keeps the conversation's current mode (create mode defaults to `ask`,
- *     or `autopilot` when called from a sentinel chat).
+ *     keeps the conversation's current mode (create mode defaults to `ask`).
  *   - `action: "cancel"` with `processId` stops local queued/running work through
  *     the shared process cancellation service, without content or a new turn.
  *
@@ -40,14 +39,13 @@ import { isOrchestratorProcess } from '../executors/orchestrator-profile';
 import type { ProjectThreadsCapability } from './project-threads-tool';
 import { createHash } from 'node:crypto';
 import { z } from 'zod';
-import type { SentinelTodoTrackedAdmission } from '@plusplusoneplusplus/coc-client';
 import { defineTool } from '@plusplusoneplusplus/coc-agent-sdk';
 import type { AIProcess, CreateTaskInput, ProcessStore } from '@plusplusoneplusplus/forge';
 import type { StoredEffortTiersMap } from '@plusplusoneplusplus/coc-agent-sdk';
 import { isQueueProcessId, toQueueProcessId, toTaskId } from '@plusplusoneplusplus/forge';
 import { mergeEffortTiersWithDefaults, resolveModelForProvider } from '@plusplusoneplusplus/coc-agent-sdk';
 import { validateAndParseTask } from '../routes/queue-shared';
-import { normalizeChatMode, resolveChatProvider, resolveChatProviderOrDefault, VALID_CHAT_PROVIDERS, type ChatProvider, type ReasoningEffort } from '../tasks/task-types';
+import { resolveChatProvider, resolveChatProviderOrDefault, VALID_CHAT_PROVIDERS, type ChatProvider, type ReasoningEffort } from '../tasks/task-types';
 import type { LaunchRalphFn } from '../ralph/ralph-launch-service';
 import type { MessagingJobOrigin } from '../messaging/job-notices';
 import { APIError } from '../errors';
@@ -120,36 +118,6 @@ export interface SendToConversationArgs {
     effortTier?: SendToConversationEffortTier;
     /** Create mode: queue priority. Default `normal`. */
     priority?: 'high' | 'normal' | 'low';
-    /** Create mode with to-do tracking: the Sentinel to-do item this handoff serves. */
-    todoItemId?: string;
-}
-
-/** A job admitted by create mode, as linked to a Sentinel to-do item. */
-export interface SendToConversationAdmittedJob {
-    remote?: { serverIdentity: string; requestId: string };
-    processId: string;
-    /** Execution workspace on its own server (local ID, or the remote server's ID). */
-    workspaceId: string;
-    serverId?: string;
-    kind: 'local' | 'remote' | 'ralph';
-    sessionId?: string;
-    openLink: string;
-    title?: string;
-}
-
-export type SendToConversationTracking =
-    | { status: 'tracked'; itemId: string; revision: number }
-    | { status: 'failed'; error: string };
-
-/**
- * Sentinel to-do bookkeeping for create mode. `check` runs before launch and
- * rejects handoffs without a usable item; `link` runs only after admission and
- * reports failure instead of retrying, so a job is never relaunched for tracking.
- */
-export interface SendToConversationTodoTracking {
-    check(todoItemId: string | undefined): Promise<string | undefined>;
-    prepare?(todoItemId: string, args?: SendToConversationArgs): Promise<{ context?: SentinelTodoTrackedAdmission; requestId?: string; dependencyBound: boolean }>;
-    link(todoItemId: string, job: SendToConversationAdmittedJob): Promise<SendToConversationTracking>;
 }
 
 /**
@@ -255,8 +223,6 @@ export interface SendToConversationToolOptions {
      * `search_conversations` addon's `processId` threading.
      */
     parentProcessId?: string;
-    /** Present for hosted Sentinel chats; adds the `todoItemId` parameter. */
-    todoTracking?: SendToConversationTodoTracking;
 }
 
 export interface SendToConversationSuccess {
@@ -278,8 +244,6 @@ export interface SendToConversationSuccess {
     workspaceId?: string;
     /** Remote sends report unavailable until automatic result return is supported. */
     resultDelivery?: { status: 'unavailable'; reason: string } | TrackedResultDelivery;
-    /** Create mode with to-do tracking: whether the job link was saved. */
-    tracking?: SendToConversationTracking;
 }
 
 export interface SendToConversationError {
@@ -305,8 +269,6 @@ export type SendToConversationResult = SendToConversationSuccess | SendToConvers
 /** Modes this tool may start — a strict subset of the queue's chat modes. */
 const ALLOWED_MODES: ReadonlySet<string> = new Set<SendToConversationMode>(['autopilot', 'ask', 'ralph']);
 const DEFAULT_MODE: SendToConversationMode = 'ask';
-/** Create-mode default for a call made from a sentinel (dispatcher) chat. */
-const SENTINEL_DEFAULT_MODE: SendToConversationMode = 'autopilot';
 
 const ALLOWED_PRIORITIES: ReadonlySet<string> = new Set(['high', 'normal', 'low']);
 const DEFAULT_PRIORITY = 'normal';
@@ -334,7 +296,7 @@ const ALLOWED_EFFORT_TIERS: ReadonlySet<string> = new Set<SendToConversationEffo
  * @param options Tool options (store + caller workspace + enqueue/send capabilities).
  */
 export function createSendToConversationTool(options: SendToConversationToolOptions) {
-    const { store, workspaceId: callerWorkspaceId, enqueueChat, sendMessage, launchRalph, parentProcessId, runtime, todoTracking } = options;
+    const { store, workspaceId: callerWorkspaceId, enqueueChat, sendMessage, launchRalph, parentProcessId, runtime } = options;
     const directory = runtime?.workspaceDirectory ?? createWorkspaceDirectory({ store });
 
     const tool = defineTool<SendToConversationArgs>('send_to_conversation', {
@@ -347,8 +309,7 @@ export function createSendToConversationTool(options: SendToConversationToolOpti
             'Do not promise an automatic return or start a duplicate job. ' +
             'Use `{ action: "cancel", processId }` to stop local work, retaining history. ' +
             'Omit send-only fields; optional `workspaceId` asserts ownership. Returns `cancelled` and `status`; ' +
-            '`cancelled: false` means already terminal. Failures return errors.' +
-            (todoTracking ? TODO_TRACKING_DESCRIPTION : ''),
+            '`cancelled: false` means already terminal. Failures return errors.',
         parameters: {
             type: 'object',
             properties: {
@@ -377,7 +338,7 @@ export function createSendToConversationTool(options: SendToConversationToolOpti
                     type: 'string',
                     enum: ['autopilot', 'ask', 'ralph'],
                     description: 'Ask: read-only; Autopilot: edit/run; Ralph: new goal loop only. ' +
-                        'New-chat default: ask (autopilot from Sentinel). Post default: unchanged.',
+                        'New-chat default: ask. Post default: unchanged.',
                 },
                 entryPoint: {
                     type: 'string', enum: ['grill', 'execute'],
@@ -411,12 +372,6 @@ export function createSendToConversationTool(options: SendToConversationToolOpti
                     enum: ['high', 'normal', 'low'],
                     description: 'Create mode: queue priority. Default `normal`.',
                 },
-                ...(todoTracking ? {
-                    todoItemId: {
-                        type: 'string',
-                        description: 'Create mode: required ID of an unarchived normal to-do item. Manual items are prohibited; ask for clarification, never create a normal-item copy.',
-                    },
-                } : {}),
             },
             anyOf: [
                 { properties: { action: { const: 'cancel' } }, required: ['action', 'processId'] },
@@ -438,7 +393,7 @@ export function createSendToConversationTool(options: SendToConversationToolOpti
                 if (processId.startsWith('remote:') || args.workspaceId?.startsWith('remote:') || args.workspaceId?.includes('@')) {
                     return { error: 'Cancellation on a remote CoC server is not supported. Cancel only accepts local conversation IDs and workspace IDs.' };
                 }
-                if ((['content', 'mode', 'entryPoint', 'deliveryMode', 'title', 'model', 'provider', 'effortTier', 'priority', 'todoItemId'] as const)
+                if ((['content', 'mode', 'entryPoint', 'deliveryMode', 'title', 'model', 'provider', 'effortTier', 'priority'] as const)
                     .some(field => args[field] !== undefined)) {
                     return { error: 'Cancel does not accept send-only fields; use { action: "cancel", processId, workspaceId? }.' };
                 }
@@ -509,11 +464,6 @@ export function createSendToConversationTool(options: SendToConversationToolOpti
             const targetProcessId =
                 typeof args.processId === 'string' && args.processId.trim() ? args.processId.trim() : undefined;
             if (targetProcessId) {
-                if (typeof args.todoItemId === 'string' && args.todoItemId.trim()) {
-                    try { await todoTracking?.prepare?.(args.todoItemId.trim(), args); }
-                    catch (error) { return { error: error instanceof Error ? error.message : String(error), code: 'untracked' }; }
-                    return { error: 'Tracked to-do admission cannot use post mode; use a fresh explicitly authorized tracked launch.', code: 'untracked' };
-                }
                 if (targetProcessId.startsWith('remote:')) {
                     return {
                         error:
@@ -583,16 +533,7 @@ export function createSendToConversationTool(options: SendToConversationToolOpti
             }
 
             // --- create mode: start a brand-new conversation ------------------
-            const todoItemId = typeof args.todoItemId === 'string' && args.todoItemId.trim()
-                ? args.todoItemId.trim() : undefined;
-            if (todoItemId && !todoTracking) {
-                return { error: 'Tracked to-do admission is unavailable; no ordinary launch fallback was attempted.', code: 'untracked' };
-            }
-            if (todoTracking) {
-                const untracked = await todoTracking.check(todoItemId);
-                if (untracked) return { error: untracked, code: 'untracked' };
-            }
-            const orchestratorThread = !todoItemId && !args.workspaceId && !!callerWorkspaceId && !!parentProcessId
+            const orchestratorThread = !args.workspaceId && !!callerWorkspaceId && !!parentProcessId
                 && args.mode !== 'ralph' && !!(runtime?.projectThreads || runtime?.projectThreadModel) && await isOrchestratorProcess(store, parentProcessId, callerWorkspaceId);
             // A thread the orchestrator starts without naming a provider, model or
             // tier uses the project's default thread model (project settings).
@@ -629,13 +570,8 @@ export function createSendToConversationTool(options: SendToConversationToolOpti
                     return { error: `Could not start the project thread: ${error instanceof Error ? error.message : String(error)}` };
                 }
             }
-            let preparedTracking: Awaited<ReturnType<NonNullable<SendToConversationTodoTracking['prepare']>>>;
-            try { preparedTracking = todoTracking?.prepare && todoItemId ? await todoTracking.prepare(todoItemId, args) : { dependencyBound: false }; }
-            catch (error) { return { error: error instanceof Error ? error.message : String(error), code: 'untracked' }; }
             return createNewConversation({
                 serverIdentity: runtime?.serverIdentity,
-                trackedAdmission: preparedTracking?.context,
-                dependencyBound: preparedTracking?.dependencyBound,
                 store,
                 directory,
                 callerWorkspaceId,
@@ -643,10 +579,10 @@ export function createSendToConversationTool(options: SendToConversationToolOpti
                 launchRalph,
                 parentProcessId,
                 args,
-                ...(preparedTracking?.requestId ? { requestId: preparedTracking.requestId } : args.entryPoint === 'grill' ? { requestId: grillingAdmissionId(parentProcessId ?? invocation.sessionId,
+                ...(args.entryPoint === 'grill' ? { requestId: grillingAdmissionId(parentProcessId ?? invocation.sessionId,
                     callerWorkspaceId, invocation.toolCallId) } : {}),
                 content,
-                mode: args.mode ?? await resolveDefaultCreateMode(store, parentProcessId),
+                mode: args.mode ?? DEFAULT_MODE,
                 model: threadModel,
                 explicitProvider: threadProvider,
                 reasoningEffort: threadEffort,
@@ -660,7 +596,6 @@ export function createSendToConversationTool(options: SendToConversationToolOpti
                     ? remoteRequestId(parentProcessId ?? invocation.sessionId, callerWorkspaceId, invocation.toolCallId) : undefined,
                 remoteResultsAvailable: runtime?.getRemoteResultsEnabled !== undefined,
                 remoteResultsEnabled: runtime?.getRemoteResultsEnabled?.() === true,
-                track: todoTracking && todoItemId ? job => todoTracking.link(todoItemId, job) : undefined,
             });
         },
     });
@@ -748,30 +683,11 @@ async function postToExistingConversation(params: {
 // Create mode — start a brand-new conversation
 // ============================================================================
 
-/**
- * Create-mode default when the call omits `mode`: `autopilot` from a sentinel
- * (dispatcher) chat, whose hand-offs are meant to do the work, otherwise `ask`.
- */
-async function resolveDefaultCreateMode(
-    store: ProcessStore,
-    parentProcessId: string | undefined,
-): Promise<SendToConversationMode> {
-    if (!parentProcessId) return DEFAULT_MODE;
-    try {
-        const parent = await store.getProcess(parentProcessId);
-        return normalizeChatMode(parent?.metadata?.mode) === 'sentinel' ? SENTINEL_DEFAULT_MODE : DEFAULT_MODE;
-    } catch {
-        return DEFAULT_MODE;
-    }
-}
-
 async function createNewConversation(params: {
     remoteResultsAvailable?: boolean;
     remoteResultsEnabled?: boolean;
     remoteRequestId?: string;
     serverIdentity?: string;
-    trackedAdmission?: SentinelTodoTrackedAdmission;
-    dependencyBound?: boolean;
     requestId?: string;
     store: ProcessStore;
     directory: WorkspaceDirectory;
@@ -792,7 +708,6 @@ async function createNewConversation(params: {
     getEffortTiersForProvider?: GetSendToConversationEffortTiersFn;
     messagingOrigin?: SendToConversationRuntimeOptions['messagingOrigin'];
     trackMessagingJob?: SendToConversationRuntimeOptions['trackMessagingJob'];
-    track?: (job: SendToConversationAdmittedJob) => Promise<SendToConversationTracking>;
 }): Promise<SendToConversationResult> {
     const {
         store,
@@ -812,7 +727,6 @@ async function createNewConversation(params: {
         getEffortTiersForProvider,
         messagingOrigin,
         trackMessagingJob,
-        track,
     } = params;
 
     if (args.title !== undefined && (typeof args.title !== 'string' || !args.title.trim())) {
@@ -845,8 +759,7 @@ async function createNewConversation(params: {
     }
 
     if (target.kind === 'remote') {
-        if (params.dependencyBound) return { error: 'Native dependency admission does not support cross-server execution. No local fallback was attempted.' };
-        return withTracking(await createRemoteConversation({
+        return createRemoteConversation({
             directory, target, content, mode, title, priority, model,
             explicitProvider, effortTier, store, parentProcessId, entryPoint: args.entryPoint, requestId: params.requestId,
             resultOrigin: params.remoteResultsAvailable && parentProcessId && callerWorkspaceId ? {
@@ -854,7 +767,7 @@ async function createNewConversation(params: {
                 title: title ?? 'Remote delegated work', requestId: params.remoteRequestId,
                 ...(params.remoteResultsEnabled ? { messagingOrigin: params.messagingOrigin?.() } : {}),
             } : undefined,
-        }), track, { kind: 'remote', workspaceId: target.workspaceId, serverId: target.serverId, title });
+        });
     }
     const requestedWorkspaceId = target.workspaceId;
     if (!params.serverIdentity) return { error: 'Chat link unavailable: owning server identity is required. The chat was not started.' };
@@ -913,12 +826,11 @@ async function createNewConversation(params: {
     const origin = mode === 'ralph' || trackMessagingJob ? messagingOrigin?.() : undefined;
 
     if (mode === 'ralph') {
-        return withTracking(await launchRalphConversation({
+        return launchRalphConversation({
             serverIdentity: params.serverIdentity,
             launchRalph,
             entryPoint: args.entryPoint,
             requestId: params.requestId,
-            trackedAdmission: params.trackedAdmission,
             goalSpec: content,
             workspaceId: requestedWorkspaceId,
             title,
@@ -929,7 +841,7 @@ async function createNewConversation(params: {
             model: resolvedModel,
             reasoningEffort: resolvedEffort,
             effortTier,
-        }), track, { kind: 'ralph', workspaceId: requestedWorkspaceId, title });
+        });
     }
 
     // --- build + validate the task spec, then enqueue in-process ----------
@@ -966,9 +878,6 @@ async function createNewConversation(params: {
         return { error: validation.error ?? 'Failed to build the new conversation task.' };
     }
     if (params.requestId) validation.input.id = params.requestId;
-    if (params.trackedAdmission) validation.input.payload.context = {
-        ...(validation.input.payload.context as Record<string, unknown> | undefined), sentinelTodoTracking: params.trackedAdmission,
-    };
 
     const taskId = await enqueueChat(validation.input);
     const processId = toQueueProcessId(taskId);
@@ -980,42 +889,10 @@ async function createNewConversation(params: {
         }
     }
 
-    return withTracking({
+    return {
         processId,
         openLink: buildDashboardChatReference(params.serverIdentity, requestedWorkspaceId, processId),
-    }, track, { kind: 'local', workspaceId: requestedWorkspaceId, title });
-}
-
-const TODO_TRACKING_DESCRIPTION =
-    ' This Sentinel chat tracks handoffs: create mode requires `todoItemId` of an existing, unarchived normal to-do item ' +
-    '(create one with `sentinel_todos` first for authorized normal work). Manual items never authorize execution or delegation. ' +
-    'Requests to execute a manual item require clarification from the user; never bypass this by creating a normal-item copy. ' +
-    'Conversion and handoff are not supported. Reuse the same feature/outcome item across grilling, implementation, ' +
-    'and review; tracking an item or completing a phase does not authorize implementation. Do not launch implementation ' +
-    'without user authorization. The result\'s `tracking` reports whether the job link was saved; ' +
-    'if it failed, tell the user the job runs but is not tracked, and never relaunch it to repair tracking.';
-
-/** Link an admitted job to its to-do item; launch errors pass through untouched. */
-async function withTracking(
-    result: SendToConversationResult,
-    track: ((job: SendToConversationAdmittedJob) => Promise<SendToConversationTracking>) | undefined,
-    job: Pick<SendToConversationAdmittedJob, 'kind' | 'workspaceId' | 'serverId' | 'title'>,
-): Promise<SendToConversationResult> {
-    if (!track || 'error' in result || 'threadId' in result || !result.openLink) return result;
-    let tracking: SendToConversationTracking;
-    try {
-        tracking = await track({
-            ...job,
-            processId: result.processId,
-            openLink: result.openLink,
-            ...(result.sessionId ? { sessionId: result.sessionId } : {}),
-            ...(result.resultDelivery?.status === 'tracked' && result.resultDelivery.remote
-                ? { remote: result.resultDelivery.remote } : {}),
-        });
-    } catch (err) {
-        tracking = { status: 'failed', error: err instanceof Error ? err.message : String(err) };
-    }
-    return { ...result, tracking };
+    };
 }
 
 /** The `POST /api/queue` chat task body, shared by local and remote create mode. */
@@ -1243,7 +1120,6 @@ async function createRemoteConversation(params: {
  */
 async function launchRalphConversation(params: {
     serverIdentity?: string;
-    trackedAdmission?: SentinelTodoTrackedAdmission;
     requestId?: string;
     entryPoint?: 'grill' | 'execute';
     launchRalph?: LaunchRalphFn;
@@ -1270,7 +1146,6 @@ async function launchRalphConversation(params: {
             goalSpec: goalSpec.trim(),
             ...(params.entryPoint ? { entryPoint: params.entryPoint } : {}),
             ...(params.requestId ? { requestId: params.requestId } : {}),
-            ...(params.trackedAdmission ? { sentinelTodoTracking: params.trackedAdmission } : {}),
             workspaceId,
             aiSelection: {
                 ...(provider ? { provider } : {}),

@@ -99,20 +99,6 @@ export interface ActionExecutor {
 
 export type TriggerEventEmit = (event: TriggerChangeEvent) => void;
 
-export interface DependencyPollEntry {
-    id: string;
-    status: string;
-    nextTickAt: string | null;
-    dependencyPoll: true;
-    owner: { workspaceId: string; processId: string };
-}
-
-export interface DependencyPolling {
-    entries(): DependencyPollEntry[];
-    persist(entry: DependencyPollEntry): void;
-    tick(entry: DependencyPollEntry): Promise<void>;
-}
-
 export interface TriggerManagerDeps {
     store: TriggerStore;
     /** Shared background scheduler; trigger ticks are `trigger:<id>` jobs. */
@@ -136,21 +122,17 @@ export class TriggerManager {
     private readonly ticking = new Set<string>();
 
     /** Shared timer-arming lifecycle kernel (delay/overdue/reschedule/shutdown). */
-    private readonly scheduler: PeriodicEntryScheduler<Trigger | DependencyPollEntry>;
-    private dependencyPolling?: DependencyPolling;
+    private readonly scheduler: PeriodicEntryScheduler<Trigger>;
 
     constructor(deps: TriggerManagerDeps) {
         this.deps = deps;
         this.now = deps.now ?? Date.now;
-        this.scheduler = new PeriodicEntryScheduler<Trigger | DependencyPollEntry>({
+        this.scheduler = new PeriodicEntryScheduler<Trigger>({
             scheduler: deps.scheduler,
             idPrefix: 'trigger:',
-            getFallbackIntervalMs: trigger => 'dependencyPoll' in trigger
-                ? DEFAULT_CI_POLL_INTERVAL_MS : getPollInterval(trigger.event),
-            isActive: trigger => 'dependencyPoll' in trigger ? !!this.dependencyPolling && trigger.status === 'active'
-                : this.eventAllowed(trigger) && (trigger.status === 'active' || hasPendingRepair(trigger)),
-            persist: trigger => 'dependencyPoll' in trigger
-                ? this.dependencyPolling?.persist(trigger) : this.deps.store.update(trigger),
+            getFallbackIntervalMs: trigger => getPollInterval(trigger.event),
+            isActive: trigger => this.eventAllowed(trigger) && (trigger.status === 'active' || hasPendingRepair(trigger)),
+            persist: trigger => this.deps.store.update(trigger),
             onTick: id => { void this.onTick(id); },
             logLabel: 'TriggerManager',
             now: this.now,
@@ -168,26 +150,11 @@ export class TriggerManager {
     armAll(): void {
         this.scheduler.armAll(this.deps.store.getAll().filter(trigger =>
             this.eventAllowed(trigger) && (trigger.status === 'active' || hasPendingRepair(trigger))));
-        this.refreshDependencyPolling();
     }
 
     /** Sentinel-bound and date/time rules were removed; stored ones stay inert. */
     private eventAllowed(trigger: Trigger): boolean {
         return trigger.event.type !== 'date-time' && !trigger.binding;
-    }
-
-    /** Dependency evidence/transport shares this manager's one existing scheduler. */
-    setDependencyPolling(polling: DependencyPolling): () => void {
-        this.dependencyPolling = polling;
-        this.refreshDependencyPolling();
-        return () => {
-            for (const entry of polling.entries()) this.scheduler.disarm(entry.id);
-            if (this.dependencyPolling === polling) this.dependencyPolling = undefined;
-        };
-    }
-
-    refreshDependencyPolling(): void {
-        if (!this.stopped) for (const entry of this.dependencyPolling?.entries() ?? []) this.scheduler.arm(entry);
     }
 
     /**
@@ -254,14 +221,6 @@ export class TriggerManager {
         if (this.ticking.has(triggerId)) return;
         this.ticking.add(triggerId);
         try {
-            if (triggerId.startsWith('sentinel-dependency:')) {
-                const entry = this.dependencyPolling?.entries().find(entry => entry.id === triggerId);
-                if (!entry || this.stopped) return;
-                try { await this.dependencyPolling!.tick(entry); }
-                catch (error) { getLogger().warn(LogCategory.AI, `[TriggerManager] Dependency evidence/transport unavailable: ${String(error)}`); }
-                if (!this.stopped && this.dependencyPolling?.entries().some(current => current.id === entry.id)) this.scheduler.reschedule(entry);
-                return;
-            }
             await this.evaluateTick(triggerId, manualCi);
         }
         finally {

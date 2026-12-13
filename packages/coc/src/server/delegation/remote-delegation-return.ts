@@ -51,8 +51,6 @@ export class RemoteDelegationReturn {
         remotes: RemoteServerSource;
         enabled: () => boolean;
         onResult: (job: DelegatedJob) => Promise<void>;
-        onRegistered?: (job: DelegatedJob) => Promise<void>;
-        onDeliveryChange?: (job: DelegatedJob) => void;
         fetchImpl?: typeof fetch;
         timeoutMs?: number;
     }) {}
@@ -253,7 +251,6 @@ export class RemoteDelegationReturn {
                                 serverIdentity: request.destination.serverIdentity, workspaceId: request.destination.workspaceId,
                                 intentDigest: request.intentDigest, kind: request.kind, child: request.admission.child,
                             }) : undefined;
-                        if (job) await this.registered(job);
                         if (job?.terminal && !['pending', 'queued'].includes(job.terminal.delivery.state)) continue;
                         if (!job?.terminal) {
                             job = await this.receive(request, await this.request(request.destination.serverIdentity,
@@ -268,7 +265,6 @@ export class RemoteDelegationReturn {
                             const current = job ?? this.deps.jobs.list(workspace.id).find(row => row.remote?.requestId === request.requestId);
                             if (current && !current.terminal) {
                                 this.deps.jobs.updateRemoteDelivery(workspace.id, current.id, { state: 'failed', reason });
-                                this.deps.onDeliveryChange?.(this.current(current));
                             }
                         } catch { console.error('[remote-delegation-return] Could not persist delivery failure.'); }
                     }
@@ -290,11 +286,6 @@ export class RemoteDelegationReturn {
         return this.deps.jobs.list(job.parent.workspaceId).find(row => row.id === job.id)!;
     }
 
-    private async registered(job: DelegatedJob): Promise<void> {
-        try { await this.deps.onRegistered?.(job); }
-        catch { console.error('[remote-delegation-return] Could not link remote request to its originating To-do.'); }
-    }
-
     private async receive(request: RemoteDelegationRequest, input: unknown): Promise<DelegatedJob | undefined> {
         const receipt = receiptSchema.parse(input);
         if (!sameRemoteDelegationBinding(this.claim(request), receipt)) throw new Error('Remote receipt owner mismatch');
@@ -307,7 +298,6 @@ export class RemoteDelegationReturn {
             ...receipt, serverIdentity: receipt.destination.serverIdentity, workspaceId: receipt.destination.workspaceId,
             child: receipt.admission.child,
         });
-        await this.registered(job);
         if (receipt.terminal) {
             const result = receipt.terminal.result;
             const expected = `remote:${JSON.stringify([request.originServerIdentity, request.parent.workspaceId, request.requestId])}:terminal`;
@@ -330,7 +320,6 @@ export class RemoteDelegationReturn {
             catch { console.error('[remote-delegation-return] Result persisted; assessment admission will retry.'); }
         } else {
             this.deps.jobs.updateRemoteDelivery(job.parent.workspaceId, job.id, { state: 'pending' });
-            this.deps.onDeliveryChange?.(this.current(job));
         }
         return this.current(job);
     }

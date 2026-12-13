@@ -41,7 +41,6 @@ import type { AskUserQuestionRelay } from '../messaging/ask-user-relay';
 import type { EnqueueChatFn, SendMessageFn, SendToConversationRuntimeOptions } from '../llm-tools/send-to-conversation-tool';
 import type { McpOauthManager } from '../mcp-oauth';
 import type { LaunchRalphFn } from '../ralph/ralph-launch-service';
-import type { SentinelTodoService } from '../sentinel-todos/sentinel-todo-service';
 import type { ProcessWebSocketServer } from '../streaming/websocket';
 import type { CreateTriggerFn } from '../triggers/create-trigger-service';
 import type { TriggerManager } from '../triggers/trigger-manager';
@@ -152,13 +151,6 @@ export interface ExecutorRuntimeCapabilities {
     readonly getLaunchRalph?: () => LaunchRalphFn | undefined;
     /** Provider/tier helpers and the local + remote workspace directory for `send_to_conversation` / `list_workspaces`. */
     readonly getSendToConversationRuntime?: () => SendToConversationRuntimeOptions | undefined;
-    /**
-     * Shared Sentinel to-do command service, bound at the route layer for
-     * Sentinel chats. Standalone executors may omit this server capability.
-     */
-    readonly getSentinelTodos?: () => SentinelTodoService | undefined;
-    /** Receipt-only admission stays available to finish running work when authoring is disabled. */
-    readonly getSentinelDependencyAdmission?: () => Pick<NonNullable<SentinelTodoService['dependencyActions']>, 'guard'> | undefined;
     /** Shared decision service; powers the `system_one` tool. Absent → the tool is not offered. */
     readonly getDecisionService?: () => DecisionService | undefined;
     /** MCP OAuth manager used to surface an interactive authorization prompt. */
@@ -236,7 +228,6 @@ export type ChatExecutorRuntime = Pick<
     | 'getSendMessage'
     | 'getLaunchRalph'
     | 'getSendToConversationRuntime'
-    | 'getSentinelTodos'
     | 'getDecisionService'
     | 'getMcpOauthManager'
     | 'getTurnPerformanceStore'
@@ -249,7 +240,7 @@ export type ChatExecutorRuntime = Pick<
 >;
 
 /** Capabilities visible to {@link ProcessLifecycleRunner}. */
-export type LifecycleRuntime = Pick<ExecutorRuntimeCapabilities, 'getChatStyleSelectorEnabled' | 'getDefaultChatStyle' | 'getSentinelTodos' | 'getSentinelDependencyAdmission' | 'getTriggerInfra'>;
+export type LifecycleRuntime = Pick<ExecutorRuntimeCapabilities, 'getChatStyleSelectorEnabled' | 'getDefaultChatStyle' | 'getTriggerInfra'>;
 
 /** Capabilities visible to the Dreams task executor. */
 export type DreamRuntime = Pick<ExecutorRuntimeCapabilities, 'getDreamRunExecutor'>;

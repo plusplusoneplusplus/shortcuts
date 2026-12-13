@@ -88,9 +88,7 @@ process history and workspace IDs. Model metadata warm-up runs before listening;
 a failed catalog warm-up is logged without blocking the listener.
 Startup installs configured `skills.defaultSkills` into the global skills directory;
 `DEFAULT_BUNDLED_SKILLS` in `src/config.ts` includes `propose-diff` for read-only
-patch proposals that require explicit user approval before application, and `todo`,
-which tracks a task through `sentinel_todos` and starts it with a tracked
-`send_to_conversation` launch (no file/API bypass when either tool is missing). Bundled
+patch proposals that require explicit user approval before application. Bundled
 payloads and their registry live in `packages/forge/resources/bundled-skills/`
 and `packages/forge/src/skills/bundled-skills-registry.ts`.
 
@@ -325,34 +323,15 @@ See [admin-config.md](admin-config.md) for runtime semantics and gates; use help
 ### Global persistence
 
 The data directory defaults to `~/.coc/`. Native SQLite `processes.db` stores
-processes, workspaces, queue, scheduling state and workspace/chat-scoped Sentinel to-dos.
+processes, workspaces, queue and scheduling state.
 `createProcessStore()` selects `SqliteProcessStore`; `store.backend: file` warns and is ignored.
 File stores are injected test fixtures.
 Native-addon failure is a startup failure, not a JavaScript SQLite fallback.
 
 The process schema definitions, migrations and version live in `packages/forge/src/sqlite-schema.ts`.
-`sentinel-todos/sentinel-todo-store.ts` initializes its additive feature tables on the
-shared native handle before queue activation; the store borrows its owner's lifecycle.
-Its `sentinel_todo_category_sets` table stores one ordered, revisioned category set
-per workspace, independently of chat ledgers. Store commands create, rename and
-reorder/delete categories under the native writer lock; names are unique ignoring case
-(up to 12 categories, 40 characters each). Repo groups own independent sets.
-Deletion clears nullable item `category_id` assignments across the workspace and
-advances affected item/ledger revisions atomically. Usage counts include all item
-states and chat owners. Item `categoryId` persists in nullable `category_id`, with
-ordinary item revisions: omission preserves, `null` clears, and writes require a
-category in the owning workspace. Missing stored IDs project as Uncategorized.
-Category-only edits preserve user-edit/verdict protection. The live gate hides
-assignments and rejects explicit category writes; other edits preserve assignments.
-Category sets follow the machine-local ledger export/wipe policy.
-Creates without `categoryId` are saved, then auto-picked by the single-choice
-`pickTodoCategory` decision (8s bound); `setPickedCategory` applies a match only if the
-item and set revisions are unchanged, so a user move wins. No match, timeout or an
-unavailable backend leave it Uncategorized; explicit choices and later edits never re-pick.
-`SentinelTodoService` verifies a Sentinel chat in that workspace and the live default-on
-`features.sentinelTodoCategories` gate for every category command. Owning-server REST
-and `coc-client` use `/sentinel-todos/:processId/categories`; post-commit workspace
-invalidations carry the set revision, and deletions also invalidate affected ledgers.
+Tables left by removed Sentinel features (`sentinel_todo_*`, `sentinel_dependency_*`,
+`scrubber_*`) stay in existing databases untouched; the `sentinel-todos` snapshot domain
+skips them on import/export and clears them on wipe.
 Queue tasks, controls and paths live in `queue_tasks`, `queue_repo_state` and `queue_repo_paths`.
 `queues.json` is handled by storage snapshot import/export, not live queue persistence.
 See [process-store.md](process-store.md) for tables and read/write contracts.
@@ -624,14 +603,12 @@ grammar from `coc-connector` (slash optional, `help`, `quota`, `git status`,
 `compact [instructions]`, `/ask`, `/autopilot`, `/ralph`, `/sentinel`; WhatsApp also supports
 `[chatid]`. Unknown `/word` → "Unknown
 command" + generated help, never sent to the AI). The CoC routers pass `platform: 'whatsapp'`
-or `'teams'`, enabling read-only `list todos` (alias `todo[s]`): every active non-archived
-Sentinel ledger item plus at most the 5 most recent Done of the bound Teams Sentinel or
-the quoted/selected WhatsApp chat (`messaging-todos.ts`).
+or `'teams'`; a spec's `platforms` limits a command to those connectors.
 `formatMessagingHelp` derives grouped help from the command/mode specs. Routers
 use native WhatsApp bold or Teams Markdown rendered by the manager as safe HTML;
 `MESSAGING_HELP_TEXT` is the plain-text fallback. Container Teams keeps its own
 command grammar and renders its specs with `formatMessagingHelpCommands` as HTML.
-In Teams, `list todos` and `compact` target the bound Sentinel,
+In Teams, `compact` targets the bound chat,
 and `/binding show` or `/binding set <workspace-id> <sentinel-id>` manage the channel.
 `messaging/messaging-commands.ts` answers repo/topic selection, help, quota (from
 `AgentProvidersQuotaCache`), Git status and compact for both routers via a `MessagingSelection`
