@@ -2,12 +2,16 @@ import { create, type MessageInitShape } from '@bufbuild/protobuf';
 import { timestampFromDate } from '@bufbuild/protobuf/wkt';
 import { ChatKind, ChatSchema, ChatState, MessageSchema, Role, ToolCallStatus, ChecklistItemStatus, type Chat, type Message } from '../gen/coc/v1/chat_pb';
 import { ModelChoiceSchema } from '../gen/coc/v1/common_pb';
-import { ProjectSchema, RepoSchema, type Project } from '../gen/coc/v1/project_pb';
+import { EnvironmentSchema, ProjectSchema, RepoSchema, type Environment, type Project, type Repo } from '../gen/coc/v1/project_pb';
 import { ProviderSchema, type Provider } from '../gen/coc/v1/provider_pb';
 
 /** Everything the mock server serves. Tests may build their own instead. */
 export interface MockData {
     projects: Project[];
+    /** Every repo the server knows; projects pick theirs from these. */
+    repos: Repo[];
+    /** Where a project's threads can run. */
+    environments: Environment[];
     chats: Chat[];
     messages: Message[];
     providers: Provider[];
@@ -21,20 +25,31 @@ export function defaultMockData(now: Date = new Date()): MockData {
     const at = (minutesAgo: number) => timestampFromDate(new Date(now.getTime() - minutesAgo * MINUTE));
     const sonnet = create(ModelChoiceSchema, { provider: 'claude', model: 'sonnet', effort: 'medium' });
 
+    const repos = [
+        create(RepoSchema, { id: 'repo-shortcuts', name: 'shortcuts', rootPath: '/Users/mock/src/shortcuts', remoteUrl: 'https://github.com/example/shortcuts' }),
+        create(RepoSchema, { id: 'repo-ios', name: 'coc-ios', rootPath: '/Users/mock/src/coc-ios', remoteUrl: 'https://github.com/example/coc-ios' }),
+        create(RepoSchema, { id: 'repo-blog', name: 'blog', rootPath: '/Users/mock/src/blog' }),
+        create(RepoSchema, { id: 'repo-notes', name: 'notes', rootPath: '/Users/mock/src/notes' }),
+    ];
+    const repo = (id: string) => create(RepoSchema, repos.find(r => r.id === id)!);
+    const environments = [
+        create(EnvironmentSchema, { id: '', name: 'This computer', available: true }),
+        create(EnvironmentSchema, { id: 'local', name: 'Sandbox on this computer', available: true }),
+        create(EnvironmentSchema, { id: 'server-devbox', name: 'devbox', available: false }),
+    ];
+
     const projects = [
         create(ProjectSchema, {
             id: 'proj-coc', name: 'CoC', icon: 'code', color: 'blue', pinned: true,
-            repos: [
-                create(RepoSchema, { id: 'repo-shortcuts', name: 'shortcuts', rootPath: '/Users/mock/src/shortcuts', remoteUrl: 'https://github.com/example/shortcuts' }),
-                create(RepoSchema, { id: 'repo-ios', name: 'coc-ios', rootPath: '/Users/mock/src/coc-ios', remoteUrl: 'https://github.com/example/coc-ios' }),
-            ],
+            repos: [repo('repo-shortcuts'), repo('repo-ios')],
+            usageLimitAutoRetry: true,
             instructions: 'Design before code. Keep PRs small.',
             projectChatModel: sonnet, threadModel: sonnet,
             projectChatId: 'chat-coc-project', updatedAt: at(2), needsYouCount: 1,
         }),
         create(ProjectSchema, {
             id: 'proj-blog', name: 'Blog', icon: 'book', color: 'green',
-            repos: [create(RepoSchema, { id: 'repo-blog', name: 'blog', rootPath: '/Users/mock/src/blog' })],
+            repos: [repo('repo-blog')], environmentId: 'local',
             updatedAt: at(180),
         }),
     ];
@@ -86,5 +101,5 @@ export function defaultMockData(now: Date = new Date()): MockData {
         create(ProviderSchema, { id: 'codex', name: 'Codex', available: false, unavailableReason: 'Not signed in' }),
     ];
 
-    return { projects, chats, messages, providers, defaultProvider: 'claude' };
+    return { projects, repos, environments, chats, messages, providers, defaultProvider: 'claude' };
 }

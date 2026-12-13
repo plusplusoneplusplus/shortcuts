@@ -14,7 +14,7 @@ import type { Message } from "@bufbuild/protobuf";
  * Describes the file coc/v1/project.proto.
  */
 export const file_coc_v1_project: GenFile = /*@__PURE__*/
-  fileDesc("ChRjb2MvdjEvcHJvamVjdC5wcm90bxIGY29jLnYxIvICCgdQcm9qZWN0EgoKAmlkGAEgASgJEgwKBG5hbWUYAiABKAkSDAoEaWNvbhgDIAEoCRINCgVjb2xvchgEIAEoCRIOCgZwaW5uZWQYBSABKAgSLwoLYXJjaGl2ZWRfYXQYBiABKAsyGi5nb29nbGUucHJvdG9idWYuVGltZXN0YW1wEhsKBXJlcG9zGAcgAygLMgwuY29jLnYxLlJlcG8SFAoMaW5zdHJ1Y3Rpb25zGAggASgJEi8KEnByb2plY3RfY2hhdF9tb2RlbBgJIAEoCzITLmNvYy52MS5Nb2RlbENob2ljZRIpCgx0aHJlYWRfbW9kZWwYCiABKAsyEy5jb2MudjEuTW9kZWxDaG9pY2USFwoPcHJvamVjdF9jaGF0X2lkGAsgASgJEi4KCnVwZGF0ZWRfYXQYDCABKAsyGi5nb29nbGUucHJvdG9idWYuVGltZXN0YW1wEhcKD25lZWRzX3lvdV9jb3VudBgNIAEoBSKAAQoEUmVwbxIKCgJpZBgBIAEoCRIMCgRuYW1lGAIgASgJEhEKCXJvb3RfcGF0aBgDIAEoCRISCgpyZW1vdGVfdXJsGAQgASgJEhMKC2Rlc2NyaXB0aW9uGAUgASgJEhEKCXJlYWRfb25seRgGIAEoCBIPCgdtaXNzaW5nGAcgASgIIlYKE0xpc3RQcm9qZWN0c1JlcXVlc3QSGAoQaW5jbHVkZV9hcmNoaXZlZBgBIAEoCBIRCglwYWdlX3NpemUYAiABKAUSEgoKcGFnZV90b2tlbhgDIAEoCSJSChRMaXN0UHJvamVjdHNSZXNwb25zZRIhCghwcm9qZWN0cxgBIAMoCzIPLmNvYy52MS5Qcm9qZWN0EhcKD25leHRfcGFnZV90b2tlbhgCIAEoCSIfChFHZXRQcm9qZWN0UmVxdWVzdBIKCgJpZBgBIAEoCSI2ChJHZXRQcm9qZWN0UmVzcG9uc2USIAoHcHJvamVjdBgBIAEoCzIPLmNvYy52MS5Qcm9qZWN0IlMKFENyZWF0ZVByb2plY3RSZXF1ZXN0EgwKBG5hbWUYASABKAkSEAoIcmVwb19pZHMYAiADKAkSDAoEaWNvbhgDIAEoCRINCgVjb2xvchgEIAEoCSI5ChVDcmVhdGVQcm9qZWN0UmVzcG9uc2USIAoHcHJvamVjdBgBIAEoCzIPLmNvYy52MS5Qcm9qZWN0ImkKFFVwZGF0ZVByb2plY3RSZXF1ZXN0EiAKB3Byb2plY3QYASABKAsyDy5jb2MudjEuUHJvamVjdBIvCgt1cGRhdGVfbWFzaxgCIAEoCzIaLmdvb2dsZS5wcm90b2J1Zi5GaWVsZE1hc2siOQoVVXBkYXRlUHJvamVjdFJlc3BvbnNlEiAKB3Byb2plY3QYASABKAsyDy5jb2MudjEuUHJvamVjdCIiChREZWxldGVQcm9qZWN0UmVxdWVzdBIKCgJpZBgBIAEoCSIXChVEZWxldGVQcm9qZWN0UmVzcG9uc2UiMAoUV2F0Y2hQcm9qZWN0c1JlcXVlc3QSGAoQaW5jbHVkZV9hcmNoaXZlZBgBIAEoCCKJAQoVV2F0Y2hQcm9qZWN0c1Jlc3BvbnNlEiIKB3Byb2plY3QYASABKAsyDy5jb2MudjEuUHJvamVjdEgAEhwKEnJlbW92ZWRfcHJvamVjdF9pZBgCIAEoCUgAEhAKBnN5bmNlZBgDIAEoCEgAEhMKCWhlYXJ0YmVhdBgEIAEoCEgAQgcKBWV2ZW50MtoDCg5Qcm9qZWN0U2VydmljZRJJCgxMaXN0UHJvamVjdHMSGy5jb2MudjEuTGlzdFByb2plY3RzUmVxdWVzdBocLmNvYy52MS5MaXN0UHJvamVjdHNSZXNwb25zZRJDCgpHZXRQcm9qZWN0EhkuY29jLnYxLkdldFByb2plY3RSZXF1ZXN0GhouY29jLnYxLkdldFByb2plY3RSZXNwb25zZRJMCg1DcmVhdGVQcm9qZWN0EhwuY29jLnYxLkNyZWF0ZVByb2plY3RSZXF1ZXN0Gh0uY29jLnYxLkNyZWF0ZVByb2plY3RSZXNwb25zZRJMCg1VcGRhdGVQcm9qZWN0EhwuY29jLnYxLlVwZGF0ZVByb2plY3RSZXF1ZXN0Gh0uY29jLnYxLlVwZGF0ZVByb2plY3RSZXNwb25zZRJMCg1EZWxldGVQcm9qZWN0EhwuY29jLnYxLkRlbGV0ZVByb2plY3RSZXF1ZXN0Gh0uY29jLnYxLkRlbGV0ZVByb2plY3RSZXNwb25zZRJOCg1XYXRjaFByb2plY3RzEhwuY29jLnYxLldhdGNoUHJvamVjdHNSZXF1ZXN0Gh0uY29jLnYxLldhdGNoUHJvamVjdHNSZXNwb25zZTABYgZwcm90bzM", [file_coc_v1_common, file_google_protobuf_field_mask, file_google_protobuf_timestamp]);
+  fileDesc("ChRjb2MvdjEvcHJvamVjdC5wcm90bxIGY29jLnYxIsoDCgdQcm9qZWN0EgoKAmlkGAEgASgJEgwKBG5hbWUYAiABKAkSDAoEaWNvbhgDIAEoCRINCgVjb2xvchgEIAEoCRIOCgZwaW5uZWQYBSABKAgSLwoLYXJjaGl2ZWRfYXQYBiABKAsyGi5nb29nbGUucHJvdG9idWYuVGltZXN0YW1wEhsKBXJlcG9zGAcgAygLMgwuY29jLnYxLlJlcG8SFAoMaW5zdHJ1Y3Rpb25zGAggASgJEi8KEnByb2plY3RfY2hhdF9tb2RlbBgJIAEoCzITLmNvYy52MS5Nb2RlbENob2ljZRIpCgx0aHJlYWRfbW9kZWwYCiABKAsyEy5jb2MudjEuTW9kZWxDaG9pY2USFwoPcHJvamVjdF9jaGF0X2lkGAsgASgJEi4KCnVwZGF0ZWRfYXQYDCABKAsyGi5nb29nbGUucHJvdG9idWYuVGltZXN0YW1wEhcKD25lZWRzX3lvdV9jb3VudBgNIAEoBRIjChZ1c2FnZV9saW1pdF9hdXRvX3JldHJ5GA4gASgISACIAQESFgoOZW52aXJvbm1lbnRfaWQYDyABKAlCGQoXX3VzYWdlX2xpbWl0X2F1dG9fcmV0cnkigAEKBFJlcG8SCgoCaWQYASABKAkSDAoEbmFtZRgCIAEoCRIRCglyb290X3BhdGgYAyABKAkSEgoKcmVtb3RlX3VybBgEIAEoCRITCgtkZXNjcmlwdGlvbhgFIAEoCRIRCglyZWFkX29ubHkYBiABKAgSDwoHbWlzc2luZxgHIAEoCCJWChNMaXN0UHJvamVjdHNSZXF1ZXN0EhgKEGluY2x1ZGVfYXJjaGl2ZWQYASABKAgSEQoJcGFnZV9zaXplGAIgASgFEhIKCnBhZ2VfdG9rZW4YAyABKAkiUgoUTGlzdFByb2plY3RzUmVzcG9uc2USIQoIcHJvamVjdHMYASADKAsyDy5jb2MudjEuUHJvamVjdBIXCg9uZXh0X3BhZ2VfdG9rZW4YAiABKAkiHwoRR2V0UHJvamVjdFJlcXVlc3QSCgoCaWQYASABKAkiNgoSR2V0UHJvamVjdFJlc3BvbnNlEiAKB3Byb2plY3QYASABKAsyDy5jb2MudjEuUHJvamVjdCJTChRDcmVhdGVQcm9qZWN0UmVxdWVzdBIMCgRuYW1lGAEgASgJEhAKCHJlcG9faWRzGAIgAygJEgwKBGljb24YAyABKAkSDQoFY29sb3IYBCABKAkiOQoVQ3JlYXRlUHJvamVjdFJlc3BvbnNlEiAKB3Byb2plY3QYASABKAsyDy5jb2MudjEuUHJvamVjdCJpChRVcGRhdGVQcm9qZWN0UmVxdWVzdBIgCgdwcm9qZWN0GAEgASgLMg8uY29jLnYxLlByb2plY3QSLwoLdXBkYXRlX21hc2sYAiABKAsyGi5nb29nbGUucHJvdG9idWYuRmllbGRNYXNrIjkKFVVwZGF0ZVByb2plY3RSZXNwb25zZRIgCgdwcm9qZWN0GAEgASgLMg8uY29jLnYxLlByb2plY3QiIgoURGVsZXRlUHJvamVjdFJlcXVlc3QSCgoCaWQYASABKAkiFwoVRGVsZXRlUHJvamVjdFJlc3BvbnNlIjAKFFdhdGNoUHJvamVjdHNSZXF1ZXN0EhgKEGluY2x1ZGVfYXJjaGl2ZWQYASABKAgiiQEKFVdhdGNoUHJvamVjdHNSZXNwb25zZRIiCgdwcm9qZWN0GAEgASgLMg8uY29jLnYxLlByb2plY3RIABIcChJyZW1vdmVkX3Byb2plY3RfaWQYAiABKAlIABIQCgZzeW5jZWQYAyABKAhIABITCgloZWFydGJlYXQYBCABKAhIAEIHCgVldmVudCISChBMaXN0UmVwb3NSZXF1ZXN0IjAKEUxpc3RSZXBvc1Jlc3BvbnNlEhsKBXJlcG9zGAEgAygLMgwuY29jLnYxLlJlcG8iOgoLRW52aXJvbm1lbnQSCgoCaWQYASABKAkSDAoEbmFtZRgCIAEoCRIRCglhdmFpbGFibGUYAyABKAgiGQoXTGlzdEVudmlyb25tZW50c1JlcXVlc3QiRQoYTGlzdEVudmlyb25tZW50c1Jlc3BvbnNlEikKDGVudmlyb25tZW50cxgBIAMoCzITLmNvYy52MS5FbnZpcm9ubWVudDLzBAoOUHJvamVjdFNlcnZpY2USSQoMTGlzdFByb2plY3RzEhsuY29jLnYxLkxpc3RQcm9qZWN0c1JlcXVlc3QaHC5jb2MudjEuTGlzdFByb2plY3RzUmVzcG9uc2USQwoKR2V0UHJvamVjdBIZLmNvYy52MS5HZXRQcm9qZWN0UmVxdWVzdBoaLmNvYy52MS5HZXRQcm9qZWN0UmVzcG9uc2USTAoNQ3JlYXRlUHJvamVjdBIcLmNvYy52MS5DcmVhdGVQcm9qZWN0UmVxdWVzdBodLmNvYy52MS5DcmVhdGVQcm9qZWN0UmVzcG9uc2USTAoNVXBkYXRlUHJvamVjdBIcLmNvYy52MS5VcGRhdGVQcm9qZWN0UmVxdWVzdBodLmNvYy52MS5VcGRhdGVQcm9qZWN0UmVzcG9uc2USTAoNRGVsZXRlUHJvamVjdBIcLmNvYy52MS5EZWxldGVQcm9qZWN0UmVxdWVzdBodLmNvYy52MS5EZWxldGVQcm9qZWN0UmVzcG9uc2USQAoJTGlzdFJlcG9zEhguY29jLnYxLkxpc3RSZXBvc1JlcXVlc3QaGS5jb2MudjEuTGlzdFJlcG9zUmVzcG9uc2USVQoQTGlzdEVudmlyb25tZW50cxIfLmNvYy52MS5MaXN0RW52aXJvbm1lbnRzUmVxdWVzdBogLmNvYy52MS5MaXN0RW52aXJvbm1lbnRzUmVzcG9uc2USTgoNV2F0Y2hQcm9qZWN0cxIcLmNvYy52MS5XYXRjaFByb2plY3RzUmVxdWVzdBodLmNvYy52MS5XYXRjaFByb2plY3RzUmVzcG9uc2UwAWIGcHJvdG8z", [file_coc_v1_common, file_google_protobuf_field_mask, file_google_protobuf_timestamp]);
 
 /**
  * @generated from message coc.v1.Project
@@ -100,6 +100,23 @@ export type Project = Message<"coc.v1.Project"> & {
    * @generated from field: int32 needs_you_count = 13;
    */
   needsYouCount: number;
+
+  /**
+   * Continue threads automatically when a provider's usage limit resets.
+   * Unset = follow the server-wide setting.
+   *
+   * @generated from field: optional bool usage_limit_auto_retry = 14;
+   */
+  usageLimitAutoRetry?: boolean | undefined;
+
+  /**
+   * Where new chats run: empty = in the project's own folders on this
+   * server, "local" = a fresh sandbox on this server, otherwise the id of a
+   * remote server from ListEnvironments.
+   *
+   * @generated from field: string environment_id = 15;
+   */
+  environmentId: string;
 };
 
 /**
@@ -444,6 +461,102 @@ export const WatchProjectsResponseSchema: GenMessage<WatchProjectsResponse> = /*
   messageDesc(file_coc_v1_project, 13);
 
 /**
+ * @generated from message coc.v1.ListReposRequest
+ */
+export type ListReposRequest = Message<"coc.v1.ListReposRequest"> & {
+};
+
+/**
+ * Describes the message coc.v1.ListReposRequest.
+ * Use `create(ListReposRequestSchema)` to create a new message.
+ */
+export const ListReposRequestSchema: GenMessage<ListReposRequest> = /*@__PURE__*/
+  messageDesc(file_coc_v1_project, 14);
+
+/**
+ * @generated from message coc.v1.ListReposResponse
+ */
+export type ListReposResponse = Message<"coc.v1.ListReposResponse"> & {
+  /**
+   * By name.
+   *
+   * @generated from field: repeated coc.v1.Repo repos = 1;
+   */
+  repos: Repo[];
+};
+
+/**
+ * Describes the message coc.v1.ListReposResponse.
+ * Use `create(ListReposResponseSchema)` to create a new message.
+ */
+export const ListReposResponseSchema: GenMessage<ListReposResponse> = /*@__PURE__*/
+  messageDesc(file_coc_v1_project, 15);
+
+/**
+ * @generated from message coc.v1.Environment
+ */
+export type Environment = Message<"coc.v1.Environment"> & {
+  /**
+   * Value for Project.environment_id.
+   *
+   * @generated from field: string id = 1;
+   */
+  id: string;
+
+  /**
+   * @generated from field: string name = 2;
+   */
+  name: string;
+
+  /**
+   * False when a remote server can't be reached right now.
+   *
+   * @generated from field: bool available = 3;
+   */
+  available: boolean;
+};
+
+/**
+ * Describes the message coc.v1.Environment.
+ * Use `create(EnvironmentSchema)` to create a new message.
+ */
+export const EnvironmentSchema: GenMessage<Environment> = /*@__PURE__*/
+  messageDesc(file_coc_v1_project, 16);
+
+/**
+ * @generated from message coc.v1.ListEnvironmentsRequest
+ */
+export type ListEnvironmentsRequest = Message<"coc.v1.ListEnvironmentsRequest"> & {
+};
+
+/**
+ * Describes the message coc.v1.ListEnvironmentsRequest.
+ * Use `create(ListEnvironmentsRequestSchema)` to create a new message.
+ */
+export const ListEnvironmentsRequestSchema: GenMessage<ListEnvironmentsRequest> = /*@__PURE__*/
+  messageDesc(file_coc_v1_project, 17);
+
+/**
+ * @generated from message coc.v1.ListEnvironmentsResponse
+ */
+export type ListEnvironmentsResponse = Message<"coc.v1.ListEnvironmentsResponse"> & {
+  /**
+   * "This server's folders" (empty id) first, then a local sandbox ("local"),
+   * then remote servers.
+   *
+   * @generated from field: repeated coc.v1.Environment environments = 1;
+   */
+  environments: Environment[];
+};
+
+/**
+ * Describes the message coc.v1.ListEnvironmentsResponse.
+ * Use `create(ListEnvironmentsResponseSchema)` to create a new message.
+ */
+export const ListEnvironmentsResponseSchema: GenMessage<ListEnvironmentsResponse> = /*@__PURE__*/
+  messageDesc(file_coc_v1_project, 18);
+
+/**
  * ProjectService lists and edits projects: a named set of repos with one
  * orchestrator chat (the project chat) and its threads.
  *
@@ -491,6 +604,27 @@ export const ProjectService: GenService<{
     methodKind: "unary";
     input: typeof DeleteProjectRequestSchema;
     output: typeof DeleteProjectResponseSchema;
+  },
+  /**
+   * ListRepos returns the repos and folders this server knows, for adding
+   * context to a project.
+   *
+   * @generated from rpc coc.v1.ProjectService.ListRepos
+   */
+  listRepos: {
+    methodKind: "unary";
+    input: typeof ListReposRequestSchema;
+    output: typeof ListReposResponseSchema;
+  },
+  /**
+   * ListEnvironments returns where a project's chats can run.
+   *
+   * @generated from rpc coc.v1.ProjectService.ListEnvironments
+   */
+  listEnvironments: {
+    methodKind: "unary";
+    input: typeof ListEnvironmentsRequestSchema;
+    output: typeof ListEnvironmentsResponseSchema;
   },
   /**
    * WatchProjects streams the project list: every project first, then

@@ -4,10 +4,13 @@ import { timestampDate, timestampFromDate } from '@bufbuild/protobuf/wkt';
 import { Code, ConnectError, type ConnectRouter, type ServiceImpl } from '@connectrpc/connect';
 import { create, equals } from '@bufbuild/protobuf';
 import {
-    ModelChoiceSchema, ProjectSchema, ProjectService, RepoSchema,
+    EnvironmentSchema, ModelChoiceSchema, ProjectSchema, ProjectService, RepoSchema,
     type ModelChoice, type Project, type WatchProjectsResponse,
 } from '@plusplusoneplusplus/coc-api';
+import { LOCAL_SANDBOX_SERVER_ID } from '@plusplusoneplusplus/coc-client';
 import type { ProcessStore, WorkspaceInfo } from '@plusplusoneplusplus/forge';
+import type { RemoteServerSource } from '../servers/workspace-directory';
+import { GLOBAL_WORKSPACE_ID } from '../workspaces/global-workspace';
 import {
     REPO_GROUP_FILE_NAME, RepoGroupValidationError, createRepoGroup, deleteRepoGroup, isProjectAppearanceKey, isRepoGroupWorkspaceId,
     readRepoGroup, resolveRepoGroupMembers, updateRepoGroup,
@@ -23,6 +26,8 @@ export interface ProjectServiceDeps {
     onProjectChanged?: (projectId: string, action: 'added' | 'updated' | 'removed') => void;
     /** Read the repo-group exclusive-writer flag the REST routes honour. */
     exclusiveWriter?: () => boolean;
+    /** Registered remote CoC servers, offered as environments. */
+    remoteServers?: RemoteServerSource;
     /** How often WatchProjects re-reads the project list, ms. Default 2000. */
     watchIntervalMs?: number;
     /** Idle time before WatchProjects sends a heartbeat, ms. Default 15000. */
@@ -30,7 +35,7 @@ export interface ProjectServiceDeps {
 }
 
 /** Fields UpdateProject may write, by proto field name. */
-const UPDATABLE = new Set(['name', 'icon', 'color', 'pinned', 'archived_at', 'repos', 'instructions', 'project_chat_model', 'thread_model']);
+const UPDATABLE = new Set(['name', 'icon', 'color', 'pinned', 'archived_at', 'repos', 'instructions', 'project_chat_model', 'thread_model', 'usage_limit_auto_retry', 'environment_id']);
 
 function toModelChoice(choice: RepoGroupModelChoice | undefined): ModelChoice | undefined {
     if (!choice) {return undefined;}
@@ -98,6 +103,8 @@ export function registerProjectService(router: ConnectRouter, deps: ProjectServi
             instructions: file.instructions ?? '',
             projectChatModel: toModelChoice(file.models?.orchestrator),
             threadModel: toModelChoice(file.models?.threads),
+            usageLimitAutoRetry: file.usageLimitAutoRetry,
+            environmentId: file.runOn?.serverId ?? '',
             projectChatId: file.orchestratorProcessId ?? '',
             updatedAt: updated ? timestampFromDate(updated) : undefined,
         });
@@ -122,6 +129,19 @@ export function registerProjectService(router: ConnectRouter, deps: ProjectServi
         projects.sort((a, b) =>
             (pinnedAt.get(b.id) ?? '').localeCompare(pinnedAt.get(a.id) ?? '') || time(b) - time(a) || a.name.localeCompare(b.name));
         return projects;
+    }
+
+    /** Where a project's chats can run: its own folders, a sandbox here, or a remote server. */
+    function environments() {
+        return [
+            create(EnvironmentSchema, { id: '', name: 'This computer', available: true }),
+            create(EnvironmentSchema, { id: LOCAL_SANDBOX_SERVER_ID, name: 'Sandbox on this computer', available: true }),
+            ...(deps.remoteServers?.list() ?? []).map(server => create(EnvironmentSchema, {
+                id: server.id,
+                name: server.label || server.id,
+                available: server.status !== 'failed',
+            })),
+        ];
     }
 
     const sleep = (ms: number, signal: AbortSignal) => new Promise<void>(resolve => {
@@ -169,6 +189,9 @@ export function registerProjectService(router: ConnectRouter, deps: ProjectServi
             const unknown = paths.filter(p => !UPDATABLE.has(p));
             if (unknown.length > 0) {throw new ConnectError(`can't update ${unknown.join(', ')}`, Code.InvalidArgument);}
             const has = (p: string) => paths.includes(p);
+            if (has('environment_id') && !environments().some(e => e.id === input.environmentId)) {
+                throw new ConnectError(`unknown environment ${input.environmentId}`, Code.InvalidArgument);
+            }
             const models = has('project_chat_model') || has('thread_model')
                 ? {
                     ...(has('project_chat_model') ? { orchestrator: fromModelChoice(input.projectChatModel) } : {}),
@@ -185,6 +208,8 @@ export function registerProjectService(router: ConnectRouter, deps: ProjectServi
                     ...(has('archived_at') ? { archived: !!input.archivedAt } : {}),
                     ...(has('instructions') ? { instructions: input.instructions || null } : {}),
                     ...(models ? { models } : {}),
+                    ...(has('usage_limit_auto_retry') ? { usageLimitAutoRetry: input.usageLimitAutoRetry ?? null } : {}),
+                    ...(has('environment_id') ? { runOn: input.environmentId ? { serverId: input.environmentId } : null } : {}),
                 }, { exclusiveWriter: deps.exclusiveWriter?.() === true });
                 if (!updated) {throw new ConnectError(`project ${input.id} not found`, Code.NotFound);}
             } catch (err) {
@@ -228,6 +253,18 @@ export function registerProjectService(router: ConnectRouter, deps: ProjectServi
                     yield event({ case: 'heartbeat', value: true });
                 }
             }
+        },
+
+        async listRepos() {
+            const repos = (await store.getWorkspaces())
+                .filter(w => !isRepoGroupWorkspaceId(w.id) && w.id !== GLOBAL_WORKSPACE_ID)
+                .map(w => create(RepoSchema, { id: w.id, name: w.name || w.id, rootPath: w.rootPath ?? '', remoteUrl: w.remoteUrl ?? '' }))
+                .sort((a, b) => a.name.localeCompare(b.name));
+            return { repos };
+        },
+
+        listEnvironments() {
+            return { environments: environments() };
         },
 
         async deleteProject(req) {

@@ -187,7 +187,7 @@ export function createMockServices(options: MockServiceOptions = {}) {
         getProject: (req) => ({ project: store.project(req.id) }),
         createProject: (req) => {
             if (!req.name.trim()) {throw new ConnectError('name is required', Code.InvalidArgument);}
-            const known = store.data.projects.flatMap(p => p.repos);
+            const known = store.data.repos;
             const repos = req.repoIds.map(id => clone(RepoSchema, known.find(r => r.id === id) ?? create(RepoSchema, { id, name: id, missing: true })));
             const created = create(ProjectSchema, { id: store.id('proj'), name: req.name, icon: req.icon, color: req.color, repos, updatedAt: timestampFromDate(new Date()) });
             store.data.projects.push(created);
@@ -196,7 +196,10 @@ export function createMockServices(options: MockServiceOptions = {}) {
         updateProject: (req) => {
             if (!req.project) {throw new ConnectError('project is required', Code.InvalidArgument);}
             const target = store.project(req.project.id);
-            applyMask(target, req.project, req.updateMask, ['name', 'icon', 'color', 'pinned', 'archivedAt', 'repos', 'instructions', 'projectChatModel', 'threadModel']);
+            if (req.updateMask?.paths.includes('environment_id') && !store.data.environments.some(e => e.id === req.project!.environmentId)) {
+                throw new ConnectError(`unknown environment ${req.project.environmentId}`, Code.InvalidArgument);
+            }
+            applyMask(target, req.project, req.updateMask, ['name', 'icon', 'color', 'pinned', 'archivedAt', 'repos', 'instructions', 'projectChatModel', 'threadModel', 'usageLimitAutoRetry', 'environmentId']);
             target.updatedAt = timestampFromDate(new Date());
             return { project: changedProject(target) };
         },
@@ -216,6 +219,8 @@ export function createMockServices(options: MockServiceOptions = {}) {
                     return visible(e.project) ? send(e.project) : removed(e.project.id);
                 });
         },
+        listRepos: () => ({ repos: [...store.data.repos].sort((a, b) => a.name.localeCompare(b.name)) }),
+        listEnvironments: () => ({ environments: store.data.environments }),
         deleteProject: (req) => {
             store.project(req.id);
             store.data.projects = store.data.projects.filter(p => p.id !== req.id);

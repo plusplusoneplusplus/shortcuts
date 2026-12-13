@@ -15,6 +15,11 @@ service ProjectService {
   rpc UpdateProject(UpdateProjectRequest) returns (UpdateProjectResponse);
   // DeleteProject removes the project. Its chats stay, as chats with no project.
   rpc DeleteProject(DeleteProjectRequest) returns (DeleteProjectResponse);
+  // ListRepos returns the repos and folders this server knows, for adding
+  // context to a project.
+  rpc ListRepos(ListReposRequest) returns (ListReposResponse);
+  // ListEnvironments returns where a project's chats can run.
+  rpc ListEnvironments(ListEnvironmentsRequest) returns (ListEnvironmentsResponse);
   // WatchProjects streams the project list: every project first, then
   // `synced` once, then each project again whole when it changes, and
   // removals. Idle streams get a heartbeat every 15 seconds.
@@ -43,6 +48,13 @@ message Project {
   google.protobuf.Timestamp updated_at = 12;
   // Number of threads waiting on the user.
   int32 needs_you_count = 13;
+  // Continue threads automatically when a provider's usage limit resets.
+  // Unset = follow the server-wide setting.
+  optional bool usage_limit_auto_retry = 14;
+  // Where new chats run: empty = in the project's own folders on this
+  // server, "local" = a fresh sandbox on this server, otherwise the id of a
+  // remote server from ListEnvironments.
+  string environment_id = 15;
 }
 
 // A repo or folder attached to a project.
@@ -126,4 +138,27 @@ message WatchProjectsResponse {
     // Sent every 15 seconds while nothing else is sent.
     bool heartbeat = 4;
   }
+}
+
+message ListReposRequest {}
+
+message ListReposResponse {
+  // By name.
+  repeated Repo repos = 1;
+}
+
+message Environment {
+  // Value for Project.environment_id.
+  string id = 1;
+  string name = 2;
+  // False when a remote server can't be reached right now.
+  bool available = 3;
+}
+
+message ListEnvironmentsRequest {}
+
+message ListEnvironmentsResponse {
+  // "This server's folders" (empty id) first, then a local sandbox ("local"),
+  // then remote servers.
+  repeated Environment environments = 1;
 }

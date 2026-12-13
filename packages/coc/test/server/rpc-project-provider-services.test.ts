@@ -55,6 +55,10 @@ describe('Connect RPC: ProjectService and ProviderService', () => {
             dataDir: tmpDir, store,
             onProjectCreated: vi.fn(), onProjectChanged: vi.fn(),
             watchIntervalMs: 10, heartbeatMs: 300,
+            remoteServers: { list: () => [
+                { id: 'srv-box', label: 'Build box', status: 'online' },
+                { id: 'srv-down', label: '', status: 'failed' },
+            ] as unknown as ReturnType<NonNullable<ProjectServiceDeps['remoteServers']>['list']> },
         };
         const runtimeConfigService = new RuntimeConfigService({ fileConfig: { codex: { enabled: true }, claude: { enabled: false } } });
         const handleRpc = createRpcHandler(router => {
@@ -119,6 +123,38 @@ describe('Connect RPC: ProjectService and ProviderService', () => {
         const page1 = await projects.listProjects({ pageSize: 1 });
         expect(page1.projects.map(p => p.id)).toEqual([a.id]);
         expect((await projects.listProjects({ pageSize: 1, pageToken: page1.nextPageToken })).projects.map(p => p.id)).toEqual([b.id]);
+    });
+
+    it('serves the settings sheet: repos to add, environments, auto-continue and where chats run', async () => {
+        const projects = client(ProjectService);
+        await store.registerWorkspace({ id: 'global-workspace-00', name: 'Global', rootPath: tmpDir });
+        const a = (await projects.createProject({ name: 'Alpha', repoIds: ['ws-app'] })).project!;
+        expect((await projects.listRepos({})).repos.map(r => [r.id, r.name, r.remoteUrl])).toEqual([
+            ['ws-app', 'app', 'https://github.com/o/app'],
+            ['ws-docs', 'docs', ''],
+        ]);
+        expect((await projects.listEnvironments({})).environments.map(e => [e.id, e.name, e.available])).toEqual([
+            ['', 'This computer', true],
+            ['local', 'Sandbox on this computer', true],
+            ['srv-box', 'Build box', true],
+            ['srv-down', 'srv-down', false],
+        ]);
+        expect(a.usageLimitAutoRetry).toBeUndefined();
+        expect(a.environmentId).toBe('');
+
+        const { project } = await projects.updateProject({
+            project: { id: a.id, usageLimitAutoRetry: false, environmentId: 'srv-box' },
+            updateMask: { paths: ['usage_limit_auto_retry', 'environment_id'] },
+        });
+        expect(project).toMatchObject({ usageLimitAutoRetry: false, environmentId: 'srv-box' });
+        expect(readRepoGroup(tmpDir, a.id)).toMatchObject({ usageLimitAutoRetry: false, runOn: { serverId: 'srv-box' } });
+
+        const cleared = await projects.updateProject({ project: { id: a.id }, updateMask: { paths: ['usage_limit_auto_retry', 'environment_id'] } });
+        expect(cleared.project?.usageLimitAutoRetry).toBeUndefined();
+        expect(cleared.project?.environmentId).toBe('');
+        expect(readRepoGroup(tmpDir, a.id)?.runOn).toBeUndefined();
+        await expect(projects.updateProject({ project: { id: a.id, environmentId: 'nope' }, updateMask: { paths: ['environment_id'] } }))
+            .rejects.toMatchObject({ code: Code.InvalidArgument });
     });
 
     it('archives out of the default list and refuses unknown mask paths', async () => {

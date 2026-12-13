@@ -92,6 +92,22 @@ describe('mock CoC server', () => {
             .rejects.toMatchObject({ code: Code.InvalidArgument });
     });
 
+    it('serves the project settings: repos to add, environments, auto-continue', async () => {
+        const projects = client(ProjectService);
+        const { repos } = await projects.listRepos({});
+        expect(repos.map(r => r.name)).toEqual(['blog', 'coc-ios', 'notes', 'shortcuts']);
+        const { environments } = await projects.listEnvironments({});
+        expect(environments.map(e => e.id)).toEqual(['', 'local', 'server-devbox']);
+        const { project } = await projects.updateProject({
+            project: { id: 'proj-blog', usageLimitAutoRetry: true, environmentId: 'server-devbox' },
+            updateMask: { paths: ['usage_limit_auto_retry', 'environment_id'] },
+        });
+        expect(project?.usageLimitAutoRetry).toBe(true);
+        expect(project?.environmentId).toBe('server-devbox');
+        await expect(projects.updateProject({ project: { id: 'proj-blog', environmentId: 'nope' }, updateMask: { paths: ['environment_id'] } }))
+            .rejects.toMatchObject({ code: Code.InvalidArgument });
+    });
+
     it('filters chats by project and kind and hides done ones by default', async () => {
         const chats = client(ChatService);
         const threads = await chats.listChats({ projectId: 'proj-coc', kinds: [ChatKind.THREAD] });

@@ -1574,7 +1574,7 @@ export function registerAllRoutes(routes: Route[], opts: RegisterRoutesOptions):
         teamsIc3OwnCommands, teamsReactions, canvasMutations, remoteServerRuntime,
         rpc: {
             projects: {
-                dataDir, store, onProjectCreated, exclusiveWriter: projectExclusiveWriter,
+                dataDir, store, onProjectCreated, exclusiveWriter: projectExclusiveWriter, remoteServers: remoteServerRuntime,
                 onProjectChanged: (workspaceId, action) => getWsServer()?.broadcastProcessEvent({
                     type: 'workspace-topology-changed', workspaceId, action, timestamp: Date.now(),
                 }),
