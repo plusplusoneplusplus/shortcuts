@@ -8,7 +8,7 @@ export interface ExtractedInjectedBlocks {
 
 /** Tag wrapping the per-turn mode directive; mirrors `CHAT_MODE_DIRECTIVE_TAG`. */
 const CHAT_MODE_TAG = 'coc-chat-mode';
-/** Mirrors the server's `SENTINEL_DISPATCHER_TAG` (`chat-mode-directive.ts`). */
+/** Dispatcher rules in turns stored by retired Sentinel chats; still parsed for display. */
 const SENTINEL_DISPATCHER_TAG = 'coc-sentinel-dispatcher';
 
 /** Tags the server injects ahead of the user prompt, in no guaranteed order. */

@@ -296,8 +296,7 @@ Sentinel is retired: there is no Sentinel settings tab, and `sentinel.enabled` p
 every `features.sentinel*` toggle (dependencies, categories, external references,
 Coda, Refrains, PR outcome wake, follow-up and remote results, date/time overtures,
 desktop mirror, result cards) are gone from the registry. Saved values in old config
-files are ignored. `/api/config/runtime` still advertises `sentinelNextStepsEnabled`
-and `sentinelTargetAutocompleteEnabled` as constant `true` capability signals.
+files are ignored, and `/api/config/runtime` advertises no Sentinel capability signals.
 
 ### Keyboard saving
 

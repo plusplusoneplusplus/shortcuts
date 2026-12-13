@@ -105,12 +105,9 @@ late in-flight completions cannot dispatch further provider requests.
 
 ### suggest_follow_ups
 
-Sentinel first turns and follow-ups always select optional 1–3 distinct actions,
-best first; tool preferences still gate availability.
-`buildFollowUpSuggestionsAddon` adds the compact `<sentinel_next_steps>` guidance only
-when the tool survives filtering. Its mode-specific schema and handler preserve one
-to three actions; ordinary modes retain exact-three guidance/schema. Both descriptions
-share `FOLLOW_UP_ACTION_GUIDANCE`: the answer stays in visible text, but the model must not
+`buildFollowUpSuggestionsAddon` adds the tool (exactly three suggestions) with no prompt
+suffix; tool preferences gate availability. Its description builds on
+`FOLLOW_UP_ACTION_GUIDANCE`: the answer stays in visible text, but the model must not
 announce, list, recap or comment on the suggestions, since the tool renders them. Suggestions grant
 no execution authority. Click handling is covered in [chat-composer.md](spa/chat-composer.md).
 

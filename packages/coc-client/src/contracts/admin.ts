@@ -276,10 +276,6 @@ export interface RuntimeDashboardConfig {
     teamsBridgeObservabilityEnabled: boolean;
     teamsAiAnswerRelayEnabled: boolean;
     teamsMessageReactionEnabled: boolean;
-    /** Capability: this server supports Sentinel next steps (always true; older servers may omit it). */
-    sentinelNextStepsEnabled: boolean;
-    /** Capability: this server supports Sentinel # target references (always true; older servers may omit it). */
-    sentinelTargetAutocompleteEnabled?: boolean;
     toolScriptingEnabled: boolean;
     queryPullRequestToolEnabled: boolean;
     botManagedConversationsEnabled: boolean;
