@@ -13,7 +13,10 @@ import { ThreadStateDot } from './ThreadStateDot';
 import { RowMenuButton, type RowMenuItem } from './RowMenu';
 import { ThreadPrChip } from './ThreadPrChip';
 import { hasPullRequestsToReview, pinKey, timeAgo, type ShellChat, type ThreadResolution } from './projectsModel';
-import type { RemoteProjectChat } from '@plusplusoneplusplus/coc-client';
+import type { RemoteProjectChat, SandboxPullRequestState } from '@plusplusoneplusplus/coc-client';
+import { useReposOptional } from '../../contexts/ReposContext';
+import { findWorkspaceForPr, loadLinkChip, loadPrChip, prChipKey, readLinkChip, useLinkChipsVersion, type PrChipData } from '../../shared/link-chips/linkChipData';
+import { parsePrLinkHref } from '../../shared/link-chips/linkChipModel';
 
 export interface ThreadItem {
     id: string;
@@ -72,6 +75,59 @@ function safeStorage(): Storage | undefined {
 }
 
 // ── Grouping ─────────────────────────────────────────────────────────────────
+
+/**
+ * Each row PR's state as this dashboard last read it from GitHub / Azure DevOps
+ * (the link-chip cache, through a registered workspace for the PR's repo),
+ * wins over the sandbox host's stored state, so a PR merged by hand shows as
+ * merged, and the thread leaves Ready for review, even when the host has not
+ * re-read it yet or runs an older CoC. PRs already merged or closed are not re-read.
+ */
+export function withLivePullRequestStates(
+    items: ThreadItem[],
+    liveState: (url: string) => SandboxPullRequestState | undefined,
+): ThreadItem[] {
+    let changed = false;
+    const next = items.map(item => {
+        if (!item.pullRequests?.length) return item;
+        let rowChanged = false;
+        const prs = item.pullRequests.map(pr => {
+            const state = liveState(pr.url);
+            if (!state || state === pr.state) return pr;
+            rowChanged = true;
+            return { ...pr, state };
+        });
+        if (!rowChanged) return item;
+        changed = true;
+        return { ...item, pullRequests: prs };
+    });
+    return changed ? next : items;
+}
+
+function useLivePullRequestStates(items: ThreadItem[]): ThreadItem[] {
+    const repos = useReposOptional()?.repos;
+    useLinkChipsVersion();
+    const targets = new Map<string, () => Promise<PrChipData>>();
+    for (const item of items) {
+        for (const pr of item.pullRequests ?? []) {
+            if (pr.state === 'merged' || pr.state === 'closed') continue;
+            const ref = parsePrLinkHref(pr.url);
+            const repo = ref && repos ? findWorkspaceForPr(ref, repos) : null;
+            if (ref && repo) targets.set(prChipKey(ref), () => loadPrChip(ref, repo));
+        }
+    }
+    const keys = [...targets.keys()].sort().join('\n');
+    useEffect(() => {
+        for (const [key, load] of targets) loadLinkChip(key, load);
+        // `targets` is derived from `keys`; reloading on its identity would refetch every render.
+    }, [keys]);
+    return withLivePullRequestStates(items, url => {
+        const ref = parsePrLinkHref(url);
+        if (!ref || !targets.has(prChipKey(ref))) return undefined;
+        const entry = readLinkChip<PrChipData>(prChipKey(ref));
+        return entry.status === 'ready' ? entry.value.state : undefined;
+    });
+}
 
 /** The overview's stages, top to bottom. Resolved starts collapsed. */
 export const THREAD_GROUPS: Array<{ label: string; collapsed?: boolean; matches: (item: ThreadItem) => boolean }> = [
@@ -232,7 +288,8 @@ function RenameField({ title, onSubmit, onDone }: { title: string; onSubmit: (ti
     );
 }
 
-export function ThreadList({ items, taskId, actions }: { items: ThreadItem[]; taskId: string | null; actions: ThreadActions }) {
+export function ThreadList({ items: storedItems, taskId, actions }: { items: ThreadItem[]; taskId: string | null; actions: ThreadActions }) {
+    const items = useLivePullRequestStates(storedItems);
     const [query, setQuery] = useState('');
     const [view, setView] = useState<ThreadViewOptions>(() => readThreadView());
     const [collapsed, setCollapsed] = useState<Set<string>>(() => new Set(THREAD_GROUPS.filter(g => g.collapsed).map(g => g.label)));
