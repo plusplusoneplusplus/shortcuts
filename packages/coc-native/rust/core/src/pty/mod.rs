@@ -148,8 +148,8 @@ impl PtyProcess {
         let exited = Arc::new(AtomicBool::new(false));
 
         let (done_tx, done_rx) = mpsc::channel::<()>();
-        spawn_reader(reader, Arc::clone(&sink), done_tx)?;
         let input = spawn_writer(writer)?;
+        spawn_reader(reader, Arc::clone(&sink), done_tx, input.clone())?;
 
         let waiter_ends = Arc::clone(&ends);
         let waiter_exited = Arc::clone(&exited);
@@ -247,14 +247,34 @@ impl Drop for PtyProcess {
     }
 }
 
+/// The cursor position query ConPTY sends once at startup when it inherits
+/// the cursor (portable-pty opens it with `PSEUDOCONSOLE_INHERIT_CURSOR`).
+/// The child does not run until it gets an answer.
+const CURSOR_QUERY: &[u8] = b"\x1b[6n";
+/// The answer: row 1, column 1, which is where a fresh terminal starts.
+const CURSOR_REPLY: &[u8] = b"\x1b[1;1R";
+
+/// Answers and removes the first cursor position query in `chunk`. Only the
+/// startup query is ours; later ones belong to the terminal in the browser.
+fn answer_startup_cursor_query(chunk: &[u8], input: &mpsc::Sender<Vec<u8>>) -> Option<Vec<u8>> {
+    let at = chunk.windows(CURSOR_QUERY.len()).position(|w| w == CURSOR_QUERY)?;
+    let _ = input.send(CURSOR_REPLY.to_vec());
+    let mut rest = Vec::with_capacity(chunk.len() - CURSOR_QUERY.len());
+    rest.extend_from_slice(&chunk[..at]);
+    rest.extend_from_slice(&chunk[at + CURSOR_QUERY.len()..]);
+    Some(rest)
+}
+
 fn spawn_reader(
     mut reader: Box<dyn Read + Send>,
     sink: SharedSink,
     done: mpsc::Sender<()>,
+    input: mpsc::Sender<Vec<u8>>,
 ) -> Result<(), PtyError> {
     std::thread::Builder::new()
         .name("coc-pty-read".into())
         .spawn(move || {
+            let mut awaiting_cursor_query = cfg!(windows);
             let mut decoder = Utf8StreamDecoder::new();
             let mut buf = vec![0u8; READ_CHUNK];
             let deliver = |text: String| {
@@ -268,6 +288,15 @@ fn spawn_reader(
             loop {
                 match reader.read(&mut buf) {
                     Ok(0) => break,
+                    Ok(n) if awaiting_cursor_query => {
+                        match answer_startup_cursor_query(&buf[..n], &input) {
+                            Some(rest) => {
+                                awaiting_cursor_query = false;
+                                deliver(decoder.decode(&rest));
+                            }
+                            None => deliver(decoder.decode(&buf[..n])),
+                        }
+                    }
                     Ok(n) => deliver(decoder.decode(&buf[..n])),
                     Err(error) if error.kind() == std::io::ErrorKind::Interrupted => continue,
                     // Linux reports EIO once the last slave fd closes.
@@ -317,5 +346,25 @@ fn wait_child(child: &mut Box<dyn Child + Send + Sync>) -> PtyExit {
     match child.wait() {
         Ok(status) => PtyExit { exit_code: status.exit_code().into(), signal },
         Err(_) => PtyExit { exit_code: 1, signal },
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn answers_and_strips_the_startup_cursor_query() {
+        let (tx, rx) = mpsc::channel();
+        let rest = answer_startup_cursor_query(b"a\x1b[6nb", &tx).unwrap();
+        assert_eq!(rest, b"ab");
+        assert_eq!(rx.try_recv().unwrap(), CURSOR_REPLY);
+    }
+
+    #[test]
+    fn leaves_output_without_a_query_alone() {
+        let (tx, rx) = mpsc::channel();
+        assert!(answer_startup_cursor_query(b"hello", &tx).is_none());
+        assert!(rx.try_recv().is_err());
     }
 }
