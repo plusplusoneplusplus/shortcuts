@@ -760,3 +760,110 @@ fn streaming_turn_write_is_atomic_and_uses_the_writer_transaction() {
     assert!(upsert_streaming_turn(&database, &input).is_err());
     assert!(get_conversation_turns(&database, "missing").unwrap().is_empty());
 }
+
+#[test]
+fn summary_page_computes_per_row_columns_only_for_the_page() {
+    let directory = tempdir().unwrap();
+    let database = Database::open(directory.path().join("summary-page.db"), false).unwrap();
+    database
+        .exec(
+            "
+        PRAGMA journal_mode=WAL; PRAGMA user_version=38;
+        CREATE TABLE processes (
+          id TEXT PRIMARY KEY, workspace_id TEXT, parent_process_id TEXT, status TEXT,
+          type TEXT, start_time TEXT, last_event_at TEXT, end_time TEXT, prompt_preview TEXT,
+          error TEXT, title TEXT, custom_title TEXT, last_message_preview TEXT,
+          pinned_at TEXT, archived INTEGER, metadata TEXT
+        );
+        CREATE TABLE conversation_turns (
+          id INTEGER PRIMARY KEY, process_id TEXT, turn_index INTEGER, role TEXT, content TEXT
+        );
+        CREATE TABLE task_groups (workspace_id TEXT, group_id TEXT, type TEXT);
+        CREATE TABLE task_group_members (
+          id INTEGER PRIMARY KEY, workspace_id TEXT, group_id TEXT, process_id TEXT, linked_at TEXT
+        );
+    ",
+        )
+        .unwrap();
+    let insert_process = database.prepare(
+        "INSERT INTO processes (id, workspace_id, status, type, last_event_at, archived, metadata) \
+         VALUES (?, ?, 'completed', 'chat', ?, 0, ?)",
+    );
+    let insert_turn = database.prepare(
+        "INSERT INTO conversation_turns (process_id, turn_index, role, content) VALUES (?, ?, ?, ?)",
+    );
+    database
+        .transaction(|| {
+            for index in 0..30 {
+                let id = format!("p-{index:02}");
+                // The oldest process carries metadata that json_extract rejects.
+                // Only a query that evaluates per-row columns outside the page
+                // reads it, so the page must still load.
+                let metadata = if index == 0 { "{not json" } else { "{}" };
+                insert_process.run(&positional([
+                    Value::Text(id.clone()),
+                    Value::Text("ws-a".into()),
+                    Value::Text(format!("2026-01-{:02}", index + 1)),
+                    Value::Text(metadata.into()),
+                ]))?;
+                for (turn_index, role) in [(0, "user"), (1, "assistant"), (2, "assistant")] {
+                    let content = if turn_index == 2 && index % 2 == 0 {
+                        "   ".to_owned()
+                    } else {
+                        format!("{id}-{turn_index}")
+                    };
+                    insert_turn.run(&positional([
+                        Value::Text(id.clone()),
+                        Value::Integer(turn_index),
+                        Value::Text(role.into()),
+                        Value::Text(content),
+                    ]))?;
+                }
+            }
+            Ok(())
+        })
+        .unwrap();
+    let page = |limit: Option<i64>, offset: Option<i64>| {
+        get_process_summaries(
+            &database,
+            &ProcessFilter {
+                workspace_id: Some("ws-a".into()),
+                limit,
+                offset,
+                ..ProcessFilter::default()
+            },
+        )
+    };
+    let first = page(Some(3), None).unwrap();
+    assert_eq!(first.total, 30);
+    let ids = first.rows.iter().map(|row| row["id"].clone()).collect::<Vec<_>>();
+    assert_eq!(ids, ["p-29", "p-28", "p-27"].map(|id| Value::Text(id.into())).to_vec());
+    // Blank latest replies fall back to the newest non-blank assistant turn.
+    assert_eq!(first.rows[0]["last_reply_preview"], Value::Text("p-29-2".into()));
+    assert_eq!(first.rows[1]["last_reply_preview"], Value::Text("p-28-1".into()));
+
+    let second = page(Some(2), Some(3)).unwrap();
+    assert_eq!(second.total, 30);
+    assert_eq!(second.rows[0]["id"], Value::Text("p-26".into()));
+    assert_eq!(second.rows[1]["id"], Value::Text("p-25".into()));
+
+    database.exec("UPDATE processes SET metadata = '{}' WHERE id = 'p-00'").unwrap();
+    let tail = page(None, Some(28)).unwrap();
+    assert_eq!(tail.rows.len(), 2, "an offset without a limit returns the rest");
+
+    let json: serde_json::Value = serde_json::from_str(
+        &get_process_summaries_json(
+            &database,
+            &ProcessFilter {
+                workspace_id: Some("ws-a".into()),
+                limit: Some(1),
+                ..ProcessFilter::default()
+            },
+        )
+        .unwrap(),
+    )
+    .unwrap();
+    assert_eq!(json["total"], 30);
+    assert_eq!(json["rows"][0]["id"], "p-29");
+    assert_eq!(json["rows"][0]["last_reply_preview"], "p-29-2");
+}
