@@ -5,8 +5,6 @@ import type {
   ChatFolderResponse,
   CreateChatFolderRequest,
   DeleteChatFolderResponse,
-  ProcessFolderBatchResponse,
-  ProcessFolderResponse,
   UpdateChatFolderRequest,
   AskUserResponseRequest,
   AskUserResponseResponse,
@@ -24,7 +22,6 @@ import type {
   ProcessMetadataPatchRequest,
   PendingProcessMessage,
   PinnedTurnsResponse,
-  ProcessForkResponse,
   ProcessMessageRequest,
   ProcessMessageResponse,
   ProcessOutputQuery,
@@ -161,13 +158,6 @@ export class ProcessesClient {
     });
   }
 
-  deletePendingMessage(processId: string, messageId: string, query?: Pick<ProcessListQuery, 'workspace'>): Promise<void> {
-    return this.transport.request<void>(
-      `/processes/${encodePathSegment(processId)}/pending-messages/${encodePathSegment(messageId)}`,
-      { method: 'DELETE', query },
-    );
-  }
-
   pinTurn(processId: string, turnIndex: number, pinned: boolean): Promise<TurnPinResponse> {
     return this.transport.request<TurnPinResponse>(`/processes/${encodePathSegment(processId)}/turns/${turnIndex}/pin`, {
       method: 'PATCH',
@@ -194,44 +184,6 @@ export class ProcessesClient {
       method: 'POST',
       query,
       body: {},
-    });
-  }
-
-  pin(processId: string, pinned: boolean, query?: Pick<ProcessListQuery, 'workspace'>): Promise<{ process: AIProcess }> {
-    return this.transport.request<{ process: AIProcess }>(`/processes/${encodePathSegment(processId)}/pin`, {
-      method: 'PATCH',
-      body: { pinned },
-      query,
-    });
-  }
-
-  archive(processId: string, archived: boolean, query?: Pick<ProcessListQuery, 'workspace'>): Promise<{ process: AIProcess }> {
-    return this.transport.request<{ process: AIProcess }>(`/processes/${encodePathSegment(processId)}/archive`, {
-      method: 'PATCH',
-      body: { archived },
-      query,
-    });
-  }
-
-  /** Projects look: mark a finished chat resolved, or reopen it. */
-  resolve(processId: string, resolved: boolean): Promise<{ id: string; resolution: { resolved: boolean; at: string } }> {
-    return this.transport.request<{ id: string; resolution: { resolved: boolean; at: string } }>(`/processes/${encodePathSegment(processId)}/resolve`, {
-      method: 'PATCH',
-      body: { resolved },
-    });
-  }
-
-  archiveBatch(ids: string[]): Promise<void> {
-    return this.transport.request<void>('/processes/archive', {
-      method: 'POST',
-      body: { ids: [...ids] },
-    });
-  }
-
-  unarchiveBatch(ids: string[]): Promise<void> {
-    return this.transport.request<void>('/processes/unarchive', {
-      method: 'POST',
-      body: { ids: [...ids] },
     });
   }
 
@@ -271,22 +223,6 @@ export class ProcessesClient {
   }
 
   /** File one process into a folder, or unfile it with `null`. */
-  setProcessFolder(processId: string, folderId: string | null): Promise<ProcessFolderResponse> {
-    return this.transport.request<ProcessFolderResponse>(`/processes/${encodePathSegment(processId)}/folder`, {
-      method: 'PATCH',
-      body: { folderId },
-    });
-  }
-
-  /** File a selection of processes into a folder, or unfile them with `null`. */
-  setProcessFolderBatch(ids: string[], folderId: string | null): Promise<ProcessFolderBatchResponse> {
-    return this.transport.request<ProcessFolderBatchResponse>('/processes/folder', {
-      method: 'POST',
-      body: { ids, folderId },
-    });
-  }
-
-  /** Every chat group filed into a folder in this workspace. */
   listGroupFolders(workspaceId: string): Promise<ProcessGroupFoldersResponse> {
     return this.transport.request<ProcessGroupFoldersResponse>(
       `/workspaces/${encodePathSegment(workspaceId)}/group-folders`,
@@ -334,27 +270,6 @@ export class ProcessesClient {
     });
   }
 
-  fork(processId: string, query?: Pick<ProcessListQuery, 'workspace'>): Promise<ProcessForkResponse> {
-    return this.transport.request<ProcessForkResponse>(`/processes/${encodePathSegment(processId)}/fork`, {
-      method: 'POST',
-      query,
-      body: {},
-    });
-  }
-
-  /**
-   * Move a chat to another workspace (a project, or the Global workspace). The
-   * server copies it there with its transcript and title, with no provider
-   * session so the next turn rebuilds context in the new folder, and archives
-   * the original.
-   */
-  move(processId: string, workspaceId: string): Promise<ProcessForkResponse> {
-    return this.transport.request<ProcessForkResponse>(`/processes/${encodePathSegment(processId)}/move`, {
-      method: 'POST',
-      body: { workspaceId },
-    });
-  }
-
   /**
    * Compact (summarize) a conversation's live SDK session history to free model
    * context for the next turn. Optional `customInstructions` steer the summary;
@@ -378,11 +293,6 @@ export class ProcessesClient {
 
   cancelCompaction(processId: string, query?: Pick<ProcessListQuery, 'workspace'>): Promise<{ cancelled: boolean }> {
     return this.transport.request(`/processes/${encodePathSegment(processId)}/compact`, { method: 'DELETE', query });
-  }
-
-  /** Fire a chat's pending usage-limit auto-retry now. Rejects with 404 when none is pending. */
-  retryUsageLimitNow(processId: string): Promise<{ ok: true }> {
-    return this.transport.request(`/processes/${encodePathSegment(processId)}/usage-limit-retry/now`, { method: 'POST', body: {} });
   }
 
   /** Cancel a chat's pending usage-limit auto-retry. Rejects with 404 when none is pending. */

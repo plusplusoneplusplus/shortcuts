@@ -11,13 +11,18 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { renderHook, act, waitFor } from '@testing-library/react';
 
+// Filing chats is ChatService.UpdateChat; record which server each call targets.
+const setChatsFolder = vi.hoisted(() => vi.fn(async (_ids: readonly string[], _folderId: string | null, _target?: { apiBase: string }) => {}));
+vi.mock('../../../src/react/api/chatUpdates', async importOriginal => ({
+    ...await importOriginal<typeof import('../../../src/react/api/chatUpdates')>(),
+    setChatsFolder,
+}));
+
 interface StubProcesses {
     listChatFolders: ReturnType<typeof vi.fn>;
     createChatFolder: ReturnType<typeof vi.fn>;
     updateChatFolder: ReturnType<typeof vi.fn>;
     deleteChatFolder: ReturnType<typeof vi.fn>;
-    setProcessFolder: ReturnType<typeof vi.fn>;
-    setProcessFolderBatch: ReturnType<typeof vi.fn>;
     summaries: ReturnType<typeof vi.fn>;
 }
 
@@ -28,8 +33,6 @@ const { LOCAL, stubsByBaseUrl, makeStub } = vi.hoisted(() => {
             createChatFolder: vi.fn(async () => ({ folder: { id: 'f-new', name: 'n', color: 'blue', sortIndex: 0 } })),
             updateChatFolder: vi.fn(async () => ({})),
             deleteChatFolder: vi.fn(async () => ({})),
-            setProcessFolder: vi.fn(async () => ({})),
-            setProcessFolderBatch: vi.fn(async () => ({})),
             summaries: vi.fn(async () => ({ summaries: [] })),
         },
     });
@@ -85,6 +88,7 @@ beforeEach(() => {
     resetCloneRegistryForTests();
     stubsByBaseUrl.clear();
     for (const fn of Object.values(LOCAL.processes)) (fn as any).mockClear();
+    setChatsFolder.mockClear();
     registerCloneBaseUrls([{ workspaceId: REMOTE_WS, baseUrl: REMOTE_URL }]);
 });
 
@@ -169,9 +173,8 @@ describe('useChatFolderMutations clone routing', () => {
         await act(async () => { await result.current.undoDelete(); });
 
         expect(remote().processes.createChatFolder).toHaveBeenCalledWith(REMOTE_WS, { name: 'a', color: 'blue' });
-        expect(remote().processes.setProcessFolderBatch).toHaveBeenCalledWith(['p1'], 'f-new');
+        expect(setChatsFolder).toHaveBeenCalledWith(['p1'], 'f-new', { apiBase: `${REMOTE_URL}/api` });
         expect(LOCAL.processes.createChatFolder).not.toHaveBeenCalled();
-        expect(LOCAL.processes.setProcessFolderBatch).not.toHaveBeenCalled();
     });
 
     it('keeps a local workspace on the default SPA client', async () => {
@@ -212,8 +215,7 @@ describe('useChatFolderAssignment clone routing', () => {
 
         await act(async () => { await result.current.moveToFolder(['p1'], 'f1'); });
 
-        expect(remote().processes.setProcessFolder).toHaveBeenCalledWith('p1', 'f1');
-        expect(LOCAL.processes.setProcessFolder).not.toHaveBeenCalled();
+        expect(setChatsFolder).toHaveBeenCalledWith(['p1'], 'f1', { apiBase: `${REMOTE_URL}/api` });
     });
 
     it('files a remote batch on the remote server', async () => {
@@ -224,8 +226,7 @@ describe('useChatFolderAssignment clone routing', () => {
 
         await act(async () => { await result.current.moveToFolder(['p1', 'p2'], 'f1'); });
 
-        expect(remote().processes.setProcessFolderBatch).toHaveBeenCalledWith(['p1', 'p2'], 'f1');
-        expect(LOCAL.processes.setProcessFolderBatch).not.toHaveBeenCalled();
+        expect(setChatsFolder).toHaveBeenCalledWith(['p1', 'p2'], 'f1', { apiBase: `${REMOTE_URL}/api` });
     });
 
     it('keeps a local workspace on the default SPA client', async () => {
@@ -236,7 +237,6 @@ describe('useChatFolderAssignment clone routing', () => {
 
         await act(async () => { await result.current.moveToFolder(['p1'], 'f1'); });
 
-        expect(LOCAL.processes.setProcessFolder).toHaveBeenCalledWith('p1', 'f1');
-        expect(stubsByBaseUrl.size).toBe(0);
+        expect(setChatsFolder).toHaveBeenCalledWith(['p1'], 'f1', { apiBase: '/api' });
     });
 });

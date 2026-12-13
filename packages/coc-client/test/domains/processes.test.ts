@@ -143,7 +143,6 @@ describe('ProcessesClient', () => {
     await client.pinnedTurns('proc/1');
     await client.listGroupPins('repo/a');
     await client.pinGroup('repo/a', 'ralph-session', 'ralph/1', true);
-    await client.fork('proc/1', { workspace: 'repo/a' });
     await client.rewindTurn('proc/1', 3, { workspace: 'repo/a' });
 
     expect(adapter.calls[0]).toMatchObject({
@@ -161,21 +160,12 @@ describe('ProcessesClient', () => {
       '/processes/proc%2F1/turns/pinned',
       '/workspaces/repo%2Fa/group-pins',
       '/workspaces/repo%2Fa/group-pins/ralph-session/ralph%2F1',
-      '/processes/proc%2F1/fork',
       '/processes/proc%2F1/turns/3/rewind',
     ]);
     expect(adapter.calls[3].options).toMatchObject({ method: 'PATCH', body: { pinned: true } });
     expect(adapter.calls[4].options).toMatchObject({ method: 'PATCH', body: { archived: false } });
     expect(adapter.calls[7].options).toMatchObject({ method: 'PATCH', body: { pinned: true } });
     expect(adapter.calls[8].options).toMatchObject({ method: 'POST', query: { workspace: 'repo/a' }, body: {} });
-    expect(adapter.calls[9].options).toMatchObject({ method: 'POST', query: { workspace: 'repo/a' }, body: {} });
-  });
-
-  it('moves a chat to another workspace', async () => {
-    const adapter = createMockAdapter({});
-    const client = new ProcessesClient(adapter, new CocClient({ fetch: (() => Promise.resolve(new Response('{}'))) as typeof fetch }).options);
-    await client.move('proc/1', 'group-p');
-    expect(adapter.calls[0]).toMatchObject({ path: '/processes/proc%2F1/move', options: { method: 'POST', body: { workspaceId: 'group-p' } } });
   });
 
   it('serializes chat-folder CRUD and membership requests', async () => {
@@ -186,26 +176,17 @@ describe('ProcessesClient', () => {
     await client.createChatFolder('repo/a', { name: 'Auth rewrite', color: 'purple' });
     await client.updateChatFolder('repo/a', 'folder/1', { name: 'Auth', sortIndex: 2 });
     await client.deleteChatFolder('repo/a', 'folder/1');
-    await client.setProcessFolder('proc/1', 'folder/1');
-    await client.setProcessFolder('proc/1', null);
-    await client.setProcessFolderBatch(['p1', 'p2'], 'folder/1');
 
     expect(adapter.calls.map(c => c.path)).toEqual([
       '/workspaces/repo%2Fa/chat-folders',
       '/workspaces/repo%2Fa/chat-folders',
       '/workspaces/repo%2Fa/chat-folders/folder%2F1',
       '/workspaces/repo%2Fa/chat-folders/folder%2F1',
-      '/processes/proc%2F1/folder',
-      '/processes/proc%2F1/folder',
-      '/processes/folder',
     ]);
     expect(adapter.calls[0].options?.method ?? 'GET').toBe('GET');
     expect(adapter.calls[1].options).toMatchObject({ method: 'POST', body: { name: 'Auth rewrite', color: 'purple' } });
     expect(adapter.calls[2].options).toMatchObject({ method: 'PATCH', body: { name: 'Auth', sortIndex: 2 } });
     expect(adapter.calls[3].options).toMatchObject({ method: 'DELETE' });
-    expect(adapter.calls[4].options).toMatchObject({ method: 'PATCH', body: { folderId: 'folder/1' } });
-    expect(adapter.calls[5].options).toMatchObject({ method: 'PATCH', body: { folderId: null } });
-    expect(adapter.calls[6].options).toMatchObject({ method: 'POST', body: { ids: ['p1', 'p2'], folderId: 'folder/1' } });
   });
 
   it('encodes process IDs once in detail paths and stream URLs', async () => {

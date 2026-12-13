@@ -417,16 +417,6 @@ export interface ProcessGroupFolderResponse {
   updatedAt?: string;
 }
 
-export interface ProcessFolderResponse {
-  id: string;
-  folderId: string | null;
-}
-
-export interface ProcessFolderBatchResponse {
-  updated: string[];
-  folderId: string | null;
-}
-
 export interface ProcessForkResponse {
   process: AIProcess;
 }

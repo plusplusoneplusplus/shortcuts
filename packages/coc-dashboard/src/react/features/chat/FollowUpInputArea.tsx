@@ -81,7 +81,7 @@ import { ProviderSwitchConfirmDialog } from './conversation/ProviderSwitchConfir
 import { recordProviderSwitchUiTelemetry } from './providerSwitchTelemetry';
 import { VoiceDictationButton } from './voice/VoiceDictationButton';
 import { ChatPluginsButton } from './ChatPluginsButton';
-import { useDictationDraft } from './voice/useDictationDraft';
+import { useDictationDraft, LISTENING_PLACEHOLDER } from './voice/useDictationDraft';
 
 export interface FollowUpInputAreaProps {
     browserOwner?: { workspaceId: string; routingRef: string };
@@ -1154,7 +1154,7 @@ export function FollowUpInputArea({
                             // Ghost text is suppressed while the file popup is open
                             // so Tab means exactly one thing (AC-05).
                             ghostText={fileMentions.menuVisible ? undefined : (slashCommands.activeCommandHint ?? ghost.completion)}
-                            placeholder={stackedPlaceholder}
+                            placeholder={dictation.phantomStart !== null ? LISTENING_PLACEHOLDER : stackedPlaceholder}
                             aria-label="Message"
                             // border-transparent + focus:ring-transparent neutralize the
                             // base RichTextInput's 1px gray border and default blue

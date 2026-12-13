@@ -135,6 +135,20 @@ export type {
     NativeSqliteRow,
     NativeSqliteValue,
 } from './sqlite';
+export {
+    initializeProcessDatabase,
+    loadNativeProcessStore,
+    NativeProcessStore,
+    NativeSchemaTooOldError,
+    processSchemaInfo,
+} from './process-store';
+export type {
+    NativeProcessFilter,
+    NativeProcessHistoryPage,
+    NativeProcessRecord,
+    NativeProcessSchemaInfo,
+    NativeProcessStoreAddon,
+} from './process-store';
 export type {
     NativeNotesContentOptions,
     NativeNotesCreatedEntry,

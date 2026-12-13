@@ -15,6 +15,11 @@
  */
 import React from 'react';
 import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
+const setChatsFolder = vi.hoisted(() => vi.fn(async (_ids: readonly string[], _folderId: string | null, _target?: { apiBase: string }) => {}));
+vi.mock('../../../src/react/api/chatUpdates', async importOriginal => ({
+    ...await importOriginal<typeof import('../../../src/react/api/chatUpdates')>(),
+    setChatsFolder,
+}));
 import { render, screen, act, fireEvent, cleanup } from '@testing-library/react';
 import { applyRuntimeConfigPatch } from '../../../src/react/utils/config';
 
@@ -49,15 +54,11 @@ const updateChatFolder = vi.fn(async (_ws: string, folderId: string, body: any) 
     folder: { ...FOLDERS[0], id: folderId, ...body },
 }));
 const deleteChatFolder = vi.fn(async () => ({ deleted: true, unfiled: [] as string[] }));
-const setProcessFolderBatch = vi.fn(async (ids: string[], folderId: string | null) => ({ updated: ids, folderId }));
-const setProcessFolder = vi.fn(async (id: string, folderId: string | null) => ({ id, folderId }));
 
 // A remote SSH clone's server: reached only through `getCocClientFor(baseUrl)`
 // once the clone registry maps the workspace to its forwarded origin.
 const remoteListChatFolders = vi.fn(async () => ({ folders: [] as any[] }));
 const remoteSummaries = vi.fn(async () => ({ summaries: [] as any[] }));
-const remoteSetProcessFolder = vi.fn(async (id: string, folderId: string | null) => ({ id, folderId }));
-const remoteSetProcessFolderBatch = vi.fn(async (ids: string[], folderId: string | null) => ({ updated: ids, folderId }));
 
 vi.mock('../../../src/react/api/cocClient', () => ({
     getSpaCocClient: () => ({
@@ -68,8 +69,6 @@ vi.mock('../../../src/react/api/cocClient', () => ({
             createChatFolder: (...args: any[]) => (createChatFolder as any)(...args),
             updateChatFolder: (...args: any[]) => (updateChatFolder as any)(...args),
             deleteChatFolder: (...args: any[]) => (deleteChatFolder as any)(...args),
-            setProcessFolderBatch: (...args: any[]) => (setProcessFolderBatch as any)(...args),
-            setProcessFolder: (...args: any[]) => (setProcessFolder as any)(...args),
         },
     }),
     getCocClientFor: (_baseUrl?: string) => ({
@@ -77,8 +76,6 @@ vi.mock('../../../src/react/api/cocClient', () => ({
         processes: {
             listChatFolders: (...args: any[]) => (remoteListChatFolders as any)(...args),
             summaries: (...args: any[]) => (remoteSummaries as any)(...args),
-            setProcessFolder: (...args: any[]) => (remoteSetProcessFolder as any)(...args),
-            setProcessFolderBatch: (...args: any[]) => (remoteSetProcessFolderBatch as any)(...args),
         },
     }),
     toSpaCocRequestOptions: (options?: unknown) => options ?? {},
@@ -294,6 +291,7 @@ function unfiledRegion(): HTMLElement {
 
 describe('ChatListPane — folder drag and drop (AC-07)', () => {
     beforeEach(() => {
+    setChatsFolder.mockClear();
         vi.clearAllMocks();
         localStorage.clear();
         mockProcesses = [];
@@ -363,7 +361,7 @@ describe('ChatListPane — folder drag and drop (AC-07)', () => {
         const dataTransfer = await startChatDrag('alpha chat');
         await drop(folderRow('folder-auth'), dataTransfer);
 
-        expect(setProcessFolder).toHaveBeenCalledWith('proc-a', 'folder-auth');
+        expect(setChatsFolder).toHaveBeenCalledWith(['proc-a'], 'folder-auth', expect.anything());
     });
 
     it('highlights the folder and names it while the pointer is over it', async () => {
@@ -384,7 +382,7 @@ describe('ChatListPane — folder drag and drop (AC-07)', () => {
         const dataTransfer = await startChatDrag('alpha chat');
         await drop(folderRow('folder-auth'), dataTransfer);
 
-        expect(setProcessFolder).toHaveBeenCalledWith('proc-a', 'folder-auth');
+        expect(setChatsFolder).toHaveBeenCalledWith(['proc-a'], 'folder-auth', expect.anything());
         expect(folderById('folder-auth').getAttribute('data-expanded')).toBe('false');
     });
 
@@ -400,7 +398,7 @@ describe('ChatListPane — folder drag and drop (AC-07)', () => {
         const body = folderById('folder-auth').querySelector('[data-testid="chat-folder-children"]') as HTMLElement;
         await drop(body, dataTransfer);
 
-        expect(setProcessFolder).toHaveBeenCalledWith('proc-a', 'folder-auth');
+        expect(setChatsFolder).toHaveBeenCalledWith(['proc-a'], 'folder-auth', expect.anything());
     });
 
     it('drop into an empty folder’s dashed zone files the chat there', async () => {
@@ -409,7 +407,7 @@ describe('ChatListPane — folder drag and drop (AC-07)', () => {
         const zone = folderById('folder-perf').querySelector('[data-testid="chat-folder-empty"]') as HTMLElement;
         await drop(zone, dataTransfer);
 
-        expect(setProcessFolder).toHaveBeenCalledWith('proc-a', 'folder-perf');
+        expect(setChatsFolder).toHaveBeenCalledWith(['proc-a'], 'folder-perf', expect.anything());
     });
 
     it('drop onto the folder the chat is already in issues no request', async () => {
@@ -422,8 +420,7 @@ describe('ChatListPane — folder drag and drop (AC-07)', () => {
         await dragOver(folderRow('folder-auth'), dataTransfer);
         await drop(folderRow('folder-auth'), dataTransfer);
 
-        expect(setProcessFolder).not.toHaveBeenCalled();
-        expect(setProcessFolderBatch).not.toHaveBeenCalled();
+        expect(setChatsFolder).not.toHaveBeenCalled();
         // Nor does it even offer itself as a target.
         expect(folderById('folder-auth').getAttribute('data-drop-mode')).toBeNull();
     });
@@ -505,7 +502,7 @@ describe('ChatListPane — folder drag and drop (AC-07)', () => {
         expect(bucket.getAttribute('data-drop-unfile')).toBe('true');
         await drop(bucket, dataTransfer);
 
-        expect(setProcessFolder).toHaveBeenCalledWith('proc-a', null);
+        expect(setChatsFolder).toHaveBeenCalledWith(['proc-a'], null, expect.anything());
     });
 
     it('dropping an already-unfiled chat on a date bucket issues no request', async () => {
@@ -517,7 +514,7 @@ describe('ChatListPane — folder drag and drop (AC-07)', () => {
         expect(bucket.getAttribute('data-drop-unfile')).toBeNull();
         await drop(bucket, dataTransfer);
 
-        expect(setProcessFolder).not.toHaveBeenCalled();
+        expect(setChatsFolder).not.toHaveBeenCalled();
     });
 
     // ── Isolation from the queue's reorder drag ─────────────────────────────
@@ -541,8 +538,7 @@ describe('ChatListPane — folder drag and drop (AC-07)', () => {
         dataTransfer.setData(QUEUE_DRAG_MIME, 'queued-1');
         await drop(folderRow('folder-auth'), dataTransfer);
 
-        expect(setProcessFolder).not.toHaveBeenCalled();
-        expect(setProcessFolderBatch).not.toHaveBeenCalled();
+        expect(setChatsFolder).not.toHaveBeenCalled();
         expect(updateChatFolder).not.toHaveBeenCalled();
     });
 
@@ -616,8 +612,7 @@ describe('ChatListPane — folder drag and drop (AC-07)', () => {
             const dataTransfer = await startChatDrag('alpha chat');
             await drop(folderRow('folder-auth'), dataTransfer);
 
-            expect(remoteSetProcessFolder).toHaveBeenCalledWith('proc-a', 'folder-auth');
-            expect(setProcessFolder).not.toHaveBeenCalled();
+            expect(setChatsFolder).toHaveBeenCalledWith(['proc-a'], 'folder-auth', { apiBase: `${REMOTE_URL}/api` });
             // The optimistic membership override files the row into the tree
             // immediately — the part that visibly failed before the fix.
             expect(folderById('folder-auth').textContent).toContain('alpha chat');
