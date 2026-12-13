@@ -7,6 +7,7 @@ import {
     API_VERSION, ChatKind, ChatService, ChatState, ProjectService, ProviderService, ServerService, createCocClient, createCocTransport,
     type WatchChatsResponse,
 } from '../src';
+import { DeviceService, PairingMode, decodePairingQr } from '../src';
 import { createMockServices, startMockCocServer, type MockCocServer } from '../src/mock';
 
 /** Every service the generated code declares, found by scanning src/gen. */
@@ -106,6 +107,31 @@ describe('mock CoC server', () => {
         expect(project?.environmentId).toBe('server-devbox');
         await expect(projects.updateProject({ project: { id: 'proj-blog', environmentId: 'nope' }, updateMask: { paths: ['environment_id'] } }))
             .rejects.toMatchObject({ code: Code.InvalidArgument });
+    });
+
+    it('pairs a phone over SSH and over a Dev Tunnel by QR code, then lists and removes it', async () => {
+        const devices = client(DeviceService);
+        const ssh = await devices.startPairing({ mode: PairingMode.SSH, sshHost: 'box.example.com' });
+        const payload = decodePairingQr(ssh.qrText);
+        expect(payload.connection.case).toBe('ssh');
+        expect(payload.connection.value).toMatchObject({ host: 'box.example.com', port: 22, remotePort: 4100 });
+        await expect(devices.registerDevice({ pairingSecret: payload.pairingSecret, name: 'Phone', publicKey: 'nope' }))
+            .rejects.toMatchObject({ code: Code.InvalidArgument });
+        const { device } = await devices.registerDevice({ pairingSecret: payload.pairingSecret, name: 'Phone', publicKey: 'ecdsa-sha2-nistp256 AAAA phone' });
+        await expect(devices.registerDevice({ pairingSecret: payload.pairingSecret, name: 'Again', publicKey: 'ecdsa-sha2-nistp256 AAAA' }))
+            .rejects.toMatchObject({ code: Code.PermissionDenied });
+
+        const tunnel = decodePairingQr((await devices.startPairing({ mode: PairingMode.DEV_TUNNEL })).qrText);
+        expect(tunnel.connection.case).toBe('tunnel');
+        const registered = await devices.registerDevice({ pairingSecret: tunnel.pairingSecret, name: 'Tablet' });
+        expect(registered.tunnelToken).not.toBe('');
+        const renewed = await devices.renewTunnelAccess({ deviceId: registered.device!.id, deviceSecret: registered.deviceSecret });
+        expect(renewed.token).not.toBe(registered.tunnelToken);
+        await expect(devices.renewTunnelAccess({ deviceId: registered.device!.id, deviceSecret: 'wrong' })).rejects.toMatchObject({ code: Code.PermissionDenied });
+
+        expect((await devices.listDevices({})).devices.map(d => [d.name, d.mode])).toEqual([['Phone', PairingMode.SSH], ['Tablet', PairingMode.DEV_TUNNEL]]);
+        await devices.removeDevice({ id: device!.id });
+        expect((await devices.listDevices({})).devices.map(d => d.name)).toEqual(['Tablet']);
     });
 
     it('filters chats by project and kind and hides done ones by default', async () => {

@@ -6,7 +6,9 @@ import {
     type Chat, type Message, type WatchChatResponse, type WatchChatsResponse,
 } from '../gen/coc/v1/chat_pb';
 import { ProjectSchema, ProjectService, RepoSchema, type Project, type WatchProjectsResponse } from '../gen/coc/v1/project_pb';
+import { DeviceSchema, DeviceService, PairingMode, PairingPayloadSchema, type Device } from '../gen/coc/v1/device_pb';
 import { ProviderService } from '../gen/coc/v1/provider_pb';
+import { encodePairingQr } from '../pairing';
 import { ServerSchema, ServerService } from '../gen/coc/v1/server_pb';
 import { API_VERSION } from '../api-version';
 import { defaultMockData, type MockData } from './fixtures';
@@ -355,12 +357,65 @@ export function createMockServices(options: MockServiceOptions = {}) {
         },
     };
 
+    // Pairing: one open window at a time; secrets are predictable on purpose so tests can use them.
+    const pairings = new Map<string, { id: string; mode: PairingMode; expiresAt: Date }>();
+    const devices: (Device & { secret: string })[] = [];
+    const tunnelToken = () => ({ token: `mock-token-${store.id('tok')}`, expiresAt: timestampFromDate(new Date(Date.now() + 24 * 3_600_000)) });
+    const device: ServiceImpl<typeof DeviceService> = {
+        startPairing: (req) => {
+            if (req.mode === PairingMode.UNSPECIFIED) {throw new ConnectError('mode is required', Code.InvalidArgument);}
+            if (req.mode === PairingMode.SSH && !req.sshHost) {throw new ConnectError('ssh_host is required', Code.InvalidArgument);}
+            const id = store.id('pair');
+            const expiresAt = new Date(Date.now() + 10 * 60_000);
+            const secret = `secret-${id}`;
+            pairings.set(secret, { id, mode: req.mode, expiresAt });
+            const payload = create(PairingPayloadSchema, {
+                version: 1, serverName: options.name ?? 'Mock CoC', serverIdentity: 'mock-server', pairingSecret: secret, expiresAt: timestampFromDate(expiresAt),
+                connection: req.mode === PairingMode.SSH
+                    ? { case: 'ssh', value: { host: req.sshHost, port: req.sshPort || 22, user: req.sshUser || 'mock', hostKeyFingerprints: ['SHA256:mockhostkey'], bootstrapKey: 'AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=', remotePort: 4100 } }
+                    : { case: 'tunnel', value: { url: 'https://mock-4100.example.devtunnels.ms', ...(({ token, expiresAt: e }) => ({ token, tokenExpiresAt: e }))(tunnelToken()) } },
+            });
+            return { pairingId: id, qrText: encodePairingQr(payload), expiresAt: timestampFromDate(expiresAt) };
+        },
+        cancelPairing: (req) => {
+            for (const [secret, p] of pairings) {if (p.id === req.pairingId) {pairings.delete(secret);}}
+            return {};
+        },
+        registerDevice: (req) => {
+            const pairing = pairings.get(req.pairingSecret);
+            if (!pairing || pairing.expiresAt.getTime() < Date.now()) {throw new ConnectError('pairing code is unknown or expired', Code.PermissionDenied);}
+            if (pairing.mode === PairingMode.SSH && !/^(ecdsa-sha2-nistp256|ssh-ed25519) \S+/.test(req.publicKey)) {
+                throw new ConnectError('public_key must be an ecdsa-sha2-nistp256 or ssh-ed25519 key', Code.InvalidArgument);
+            }
+            pairings.delete(req.pairingSecret);
+            const now = timestampFromDate(new Date());
+            const added = Object.assign(create(DeviceSchema, { id: store.id('dev'), name: req.name || 'Phone', mode: pairing.mode, pairedAt: now, lastSeenAt: now }), { secret: `device-secret-${devices.length + 1}` });
+            devices.push(added);
+            const token = pairing.mode === PairingMode.DEV_TUNNEL ? tunnelToken() : undefined;
+            return { device: clone(DeviceSchema, added), deviceSecret: added.secret, tunnelToken: token?.token ?? '', tunnelTokenExpiresAt: token?.expiresAt };
+        },
+        renewTunnelAccess: (req) => {
+            const found = devices.find(d => d.id === req.deviceId && d.secret === req.deviceSecret && d.mode === PairingMode.DEV_TUNNEL);
+            if (!found) {throw new ConnectError('unknown device', Code.PermissionDenied);}
+            found.lastSeenAt = timestampFromDate(new Date());
+            return tunnelToken();
+        },
+        listDevices: () => ({ devices: devices.map(d => clone(DeviceSchema, d)) }),
+        removeDevice: (req) => {
+            const index = devices.findIndex(d => d.id === req.id);
+            if (index < 0) {throw new ConnectError(`device ${req.id} not found`, Code.NotFound);}
+            devices.splice(index, 1);
+            return {};
+        },
+    };
+
     const routes = (router: ConnectRouter) => {
+        router.service(DeviceService, device);
         router.service(ServerService, server);
         router.service(ProjectService, project);
         router.service(ProviderService, provider);
         router.service(ChatService, chat);
     };
 
-    return { store, routes, services: [ServerService, ProjectService, ProviderService, ChatService] };
+    return { store, routes, services: [ServerService, ProjectService, ProviderService, ChatService, DeviceService] };
 }
