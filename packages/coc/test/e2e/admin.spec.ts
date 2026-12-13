@@ -76,6 +76,7 @@ test.describe('Admin Panel (008)', () => {
             'Browser',
             'Sandboxes',
             'Voice',
+            'Plugins',
             'Servers',
         ]);
         expect(byLabel.Knowledge).toEqual(['Skills', 'Dreams']);
