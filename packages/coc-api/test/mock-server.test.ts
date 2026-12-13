@@ -1,0 +1,190 @@
+import * as fs from 'fs';
+import * as path from 'path';
+import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { createConnectRouter, ConnectError, Code } from '@connectrpc/connect';
+import type { DescService } from '@bufbuild/protobuf';
+import {
+    API_VERSION, ChatKind, ChatService, ChatState, ProjectService, ProviderService, ServerService, createCocClient, createCocTransport,
+    type WatchChatsResponse,
+} from '../src';
+import { createMockServices, startMockCocServer, type MockCocServer } from '../src/mock';
+
+/** Every service the generated code declares, found by scanning src/gen. */
+async function generatedServices(): Promise<DescService[]> {
+    const dir = path.join(__dirname, '../src/gen/coc/v1');
+    const services: DescService[] = [];
+    for (const file of fs.readdirSync(dir).filter(f => f.endsWith('_pb.ts'))) {
+        const mod = await import(path.join(dir, file)) as Record<string, unknown>;
+        for (const value of Object.values(mod)) {
+            if (value && typeof value === 'object' && (value as DescService).kind === 'service') {services.push(value as DescService);}
+        }
+    }
+    return services;
+}
+
+describe('mock services cover the protos', () => {
+    it('registers a handler for every RPC of every generated service', async () => {
+        const router = createConnectRouter();
+        createMockServices().routes(router);
+        const handled = new Set(router.handlers.map(h => `${h.service.typeName}/${h.method.name}`));
+        const services = await generatedServices();
+        expect(services.length).toBeGreaterThanOrEqual(4);
+        const missing = services.flatMap(s => s.methods.map(m => `${s.typeName}/${m.name}`)).filter(name => !handled.has(name));
+        expect(missing).toEqual([]);
+    });
+
+    it('answers every RPC with something other than Unimplemented', async () => {
+        const server = await startMockCocServer({ port: 0, replyDelayMs: 0 });
+        try {
+            const transport = createCocTransport({ baseUrl: server.url });
+            for (const service of await generatedServices()) {
+                const c = createCocClient(service, transport) as unknown as Record<string, (req: object, opts: object) => unknown>;
+                for (const method of service.methods) {
+                    const controller = new AbortController();
+                    let code: Code | undefined;
+                    try {
+                        const result = c[method.localName]({}, { signal: controller.signal });
+                        if (method.methodKind === 'server_streaming') {
+                            for await (const _ of result as AsyncIterable<unknown>) { controller.abort(); }
+                        } else {
+                            await result;
+                        }
+                    } catch (err) {
+                        code = ConnectError.from(err).code;
+                    }
+                    expect(code, `${service.typeName}/${method.name}`).not.toBe(Code.Unimplemented);
+                }
+            }
+        } finally {
+            await server.close();
+        }
+    });
+});
+
+describe('mock CoC server', () => {
+    let server: MockCocServer;
+    const client = <T extends DescService>(service: T) => createCocClient(service, createCocTransport({ baseUrl: server.url }));
+
+    beforeAll(async () => { server = await startMockCocServer({ port: 0, replyDelayMs: 0 }); });
+    afterAll(() => server.close());
+
+    it('reports its API version', async () => {
+        const { server: info } = await client(ServerService).getServer({});
+        expect(info?.apiVersion).toBe(API_VERSION);
+        expect(info?.name).toBe('Mock CoC');
+    });
+
+    it('lists projects pinned first and pages them', async () => {
+        const projects = client(ProjectService);
+        const first = await projects.listProjects({ pageSize: 1 });
+        expect(first.projects.map(p => p.name)).toEqual(['CoC']);
+        const second = await projects.listProjects({ pageSize: 1, pageToken: first.nextPageToken });
+        expect(second.projects.map(p => p.name)).toEqual(['Blog']);
+        expect(second.nextPageToken).toBe('');
+    });
+
+    it('updates only masked project fields and rejects unknown ones', async () => {
+        const projects = client(ProjectService);
+        const { project } = await projects.updateProject({ project: { id: 'proj-blog', name: 'Writing', color: 'red' }, updateMask: { paths: ['name'] } });
+        expect(project?.name).toBe('Writing');
+        expect(project?.color).toBe('green');
+        await expect(projects.updateProject({ project: { id: 'proj-blog' }, updateMask: { paths: ['id'] } }))
+            .rejects.toMatchObject({ code: Code.InvalidArgument });
+    });
+
+    it('filters chats by project and kind and hides done ones by default', async () => {
+        const chats = client(ChatService);
+        const threads = await chats.listChats({ projectId: 'proj-coc', kinds: [ChatKind.THREAD] });
+        expect(threads.chats.map(c => c.id)).not.toContain('chat-coc-old');
+        expect(threads.chats.every(c => c.kind === ChatKind.THREAD)).toBe(true);
+        const global = await chats.listChats({});
+        expect(global.chats[0].id).toBe('chat-global-1');
+    });
+
+    it('creates a chat, returns it, and streams the reply over WatchChat', async () => {
+        const chats = client(ChatService);
+        const created = await chats.createChat({ text: 'hello there', model: { provider: 'claude' } });
+        expect(created.chat?.kind).toBe(ChatKind.CHAT);
+        expect(created.message?.parts[0].kind).toEqual({ case: 'text', value: 'hello there' });
+
+        // The reply finishes quickly with no delay; read it back.
+        await expect.poll(async () => (await chats.getChat({ id: created.chat!.id })).chat?.state).toBe(ChatState.IDLE);
+        const { messages } = await chats.listMessages({ chatId: created.chat!.id });
+        expect(messages.map(m => m.parts[0].kind.value)).toEqual(['hello there', 'Mock reply to: hello there']);
+        expect(messages[1].streaming).toBe(false);
+    });
+
+    it('streams part updates with stable ids while a reply is written', async () => {
+        const slow = await startMockCocServer({ port: 0, replyDelayMs: 5 });
+        try {
+            const chats = createCocClient(ChatService, createCocTransport({ baseUrl: slow.url }));
+            const controller = new AbortController();
+            const seen: string[] = [];
+            const watching = (async () => {
+                try {
+                    for await (const res of chats.watchChat({ chatId: 'chat-global-1' }, { signal: controller.signal })) {
+                        if (res.event.case === 'part') {
+                            expect(res.event.value.part?.id).toBe('p1');
+                            seen.push(String(res.event.value.part?.kind.value));
+                        }
+                        if (res.event.case === 'message' && !res.event.value.streaming && res.event.value.role === 2) {controller.abort();}
+                    }
+                } catch (err) {
+                    if (!(err instanceof ConnectError && err.code === Code.Canceled)) {throw err;}
+                }
+            })();
+            await new Promise(resolve => setTimeout(resolve, 50));
+            await chats.sendMessage({ chatId: 'chat-global-1', text: 'one two' });
+            await watching;
+            expect(seen.at(-1)).toBe('Mock reply to: one two');
+            expect(seen.length).toBeGreaterThan(1);
+        } finally {
+            await slow.close();
+        }
+    });
+
+    it('sends at most once per idempotency key', async () => {
+        const chats = client(ChatService);
+        const a = await chats.sendMessage({ chatId: 'chat-global-2', text: 'retry me', idempotencyKey: 'k1' });
+        const b = await chats.sendMessage({ chatId: 'chat-global-2', text: 'retry me', idempotencyKey: 'k1' });
+        expect(b.message?.id).toBe(a.message?.id);
+    });
+
+    it('answers a pending question and clears it', async () => {
+        const chats = client(ChatService);
+        const { chat } = await chats.answerQuestion({ chatId: 'chat-coc-icon', questionId: 'q-icon', answer: 'Monogram' });
+        expect(chat?.pendingQuestion).toBeUndefined();
+        await expect(chats.answerQuestion({ chatId: 'chat-coc-icon', questionId: 'q-icon', answer: 'Glyph' }))
+            .rejects.toMatchObject({ code: Code.FailedPrecondition });
+    });
+
+    it('WatchChats sends the full set, synced, then whole chats and deletions', async () => {
+        const chats = client(ChatService);
+        const controller = new AbortController();
+        const events: WatchChatsResponse['event'][] = [];
+        const stream = chats.watchChats({}, { signal: controller.signal });
+        const reading = (async () => {
+            try {
+                for await (const res of stream) {
+                    events.push(res.event);
+                    if (res.event.case === 'removedChatId') {controller.abort();}
+                }
+            } catch (err) {
+                if (!(err instanceof ConnectError && err.code === Code.Canceled)) {throw err;}
+            }
+        })();
+        await expect.poll(() => events.some(e => e.case === 'synced')).toBe(true);
+        await chats.updateChat({ chat: { id: 'chat-global-2', title: 'Renamed' }, updateMask: { paths: ['title'] } });
+        await chats.deleteChat({ id: 'chat-global-2' });
+        await reading;
+        const syncedAt = events.findIndex(e => e.case === 'synced');
+        expect(events.slice(0, syncedAt).every(e => e.case === 'chat')).toBe(true);
+        const after = events.slice(syncedAt + 1);
+        expect(after.some(e => e.case === 'chat' && e.value.title === 'Renamed')).toBe(true);
+        expect(after.at(-1)).toEqual({ case: 'removedChatId', value: 'chat-global-2' });
+    });
+
+    it('answers NotFound for unknown ids', async () => {
+        await expect(client(ChatService).getChat({ id: 'nope' })).rejects.toMatchObject({ code: Code.NotFound });
+    });
+});

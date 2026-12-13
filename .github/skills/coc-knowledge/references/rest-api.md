@@ -35,11 +35,13 @@ Execution routes (`/execute`, `/api/ralph-launch`, `/api/processes/:id/ralph-sta
 
 ## Connect RPC (`/rpc/*`)
 
-The API is moving to Protobuf services served with Connect RPC; REST areas are deleted as their callers move. Protos live in `packages/coc-api/proto/coc/v1/` and `buf generate` writes TypeScript to `packages/coc-api/src/gen/` (committed; CI checks it is current). The server mounts them with `createRpcHandler` (`packages/coc/src/server/rpc/`) at `POST /rpc/<package>.<Service>/<Method>` (Connect JSON or binary). Clients use `createCocTransport` + `createCocClient` from `@plusplusoneplusplus/coc-api`.
+The API is moving to Protobuf services served with Connect RPC; REST areas are deleted as their callers move. Protos live in `packages/coc-api/proto/coc/v1/` and `buf generate` writes TypeScript to `packages/coc-api/src/gen/` (committed; CI checks it is current). The server mounts them with `createRpcHandler` (`packages/coc/src/server/rpc/`) at `POST /rpc/<package>.<Service>/<Method>` (Connect JSON or binary), with the same CORS policy as REST (preflights answered). Clients use `createCocTransport` + `createCocClient` from `@plusplusoneplusplus/coc-api`.
 
 | Service | Methods | Notes |
 |---------|---------|-------|
-| `coc.v1.ServerService` | `GetServer` | Name (configured server name or short host name), version, install identity, start time |
+| `coc.v1.ServerService` | `GetServer` | Name (configured server name or short host name), version, install identity, start time, `api_version` |
+
+`ProjectService`, `ProviderService` and `ChatService` (incl. streaming `WatchChats`/`WatchChat`) are defined in the protos and served by the mock server in `packages/coc-api/src/mock/`; the real server answers them Unimplemented until their handlers land.
 
 ## Global Endpoints
 

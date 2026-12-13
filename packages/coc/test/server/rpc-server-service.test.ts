@@ -3,7 +3,7 @@ import type { AddressInfo } from 'net';
 import { afterEach, describe, expect, it } from 'vitest';
 import { timestampDate } from '@bufbuild/protobuf/wkt';
 import { ConnectError } from '@connectrpc/connect';
-import { ServerService, createCocClient, createCocTransport } from '@plusplusoneplusplus/coc-api';
+import { API_VERSION, ServerService, createCocClient, createCocTransport } from '@plusplusoneplusplus/coc-api';
 import { createRpcHandler } from '../../src/server/rpc/rpc-handler';
 import { readCocVersion, registerServerService } from '../../src/server/rpc/server-service';
 
@@ -39,6 +39,7 @@ describe('Connect RPC: ServerService', () => {
         expect(info?.version).toBe('9.9.9');
         expect(info?.identity).toBe('id-123');
         expect(timestampDate(info!.startedAt!).toISOString()).toBe(startedAt.toISOString());
+        expect(info?.apiVersion).toBe(API_VERSION);
     });
 
     it('speaks plain Connect JSON over HTTP POST', async () => {
