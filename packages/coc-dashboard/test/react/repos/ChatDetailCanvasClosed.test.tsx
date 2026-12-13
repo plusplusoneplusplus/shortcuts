@@ -987,19 +987,36 @@ describe('ChatDetail — source-link entry point with the unified right panel (A
         fireEvent.click(screen.getByTestId('chat-file-step-back'));
         expect(screen.queryByTestId('chat-file-step')).toBeNull();
         expect(screen.queryByTestId('source-canvas-dock')).toBeNull();
+        await settleHistory();
 
         dispatchSourceLink({ filePath: '/repos/main/src/app.ts', wsId: WS_ID });
         await waitFor(() => expect(screen.getByTestId('chat-file-step')).toBeTruthy());
         fireEvent.click(screen.getByTestId('chat-file-step-beside'));
         expect(screen.queryByTestId('chat-file-step')).toBeNull();
+        await settleHistory();
         expect(screen.getByTestId('source-canvas-dock').getAttribute('data-path')).toBe('/repos/main/src/app.ts');
 
         // Closing the side column resets the choice: the next link covers again.
         fireEvent.click(screen.getByTestId('source-canvas-close'));
         dispatchSourceLink({ filePath: '/repos/main/src/b.ts', wsId: WS_ID });
         await waitFor(() => expect(screen.getByTestId('chat-file-step')).toBeTruthy());
+
+        // Escape and browser Back dismiss the file, not the thread under it.
+        fireEvent.keyDown(window, { key: 'Escape' });
+        expect(screen.queryByTestId('chat-file-step')).toBeNull();
+        await settleHistory();
+        dispatchSourceLink({ filePath: '/repos/main/src/b.ts', wsId: WS_ID });
+        await waitFor(() => expect(screen.getByTestId('chat-file-step')).toBeTruthy());
+        await act(async () => { window.history.back(); });
+        await waitFor(() => expect(screen.queryByTestId('chat-file-step')).toBeNull());
+        expect(screen.getByTestId('activity-chat-detail')).toBeTruthy();
     });
 });
+
+/** Lets the file step drop its history entry (a timer, then an async Back), as it would between clicks. */
+async function settleHistory() {
+    await act(async () => { await new Promise(resolve => setTimeout(resolve, 20)); });
+}
 
 describe('ChatDetail — Implement-plan path with the unified right panel', () => {
     beforeEach(() => {
