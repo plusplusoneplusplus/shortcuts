@@ -480,6 +480,13 @@ export interface SendMessageOptions {
      * warming when this is missing; they should run the turn cold.
      */
     warmKey?: string;
+    /**
+     * Pin the warm client for {@link warmKey}: once parked it gets no idle TTL
+     * and stays alive until evicted (abort/error, delete, server stop) or
+     * unpinned by the pinned-client cap. CoC sets this for project
+     * orchestrator chats. Ignored unless {@link keepWarm} is true.
+     */
+    pinWarm?: boolean;
     /** Optional model override (e.g., 'gpt-5', 'claude-sonnet-4.6') */
     model?: string;
     /**

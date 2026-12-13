@@ -74,6 +74,22 @@ describe('CoC MCP chat tools', () => {
         expect(JSON.parse(result.content[0].text)).toEqual({ servers: rows });
     });
 
+    it('offers send_message only when this server can start sandbox threads, and maps it to a sandbox with a first chat', async () => {
+        expect((await (await connect(makeClient())).listTools()).tools.map(t => t.name)).not.toContain('send_message');
+        const startSandboxThread = vi.fn(async () => ({ id: 'sb1', status: 'preparing' }) as any);
+        const c = await connect(makeClient(), { startSandboxThread });
+        const result = await c.callTool({ name: 'send_message', arguments: {
+            content: 'Fix it', repos: [{ url: 'https://github.com/acme/app', setupCommand: 'npm ci' }], title: 'Fix',
+            requestId: 'rc1', origin: { server: 'laptop', project: 'group-p' }, provider: 'claude', mode: 'ask',
+        } }) as { content: Array<{ text: string }> };
+        expect(JSON.parse(result.content[0].text)).toEqual({ sandbox: { id: 'sb1', status: 'preparing' } });
+        expect(startSandboxThread).toHaveBeenCalledWith({
+            repos: [{ url: 'https://github.com/acme/app', setupCommand: 'npm ci' }], title: 'Fix', requestId: 'rc1',
+            origin: { server: 'laptop', project: 'group-p' },
+            firstChat: { content: 'Fix it', mode: 'ask', provider: 'claude', model: undefined, effortTier: undefined, reasoningEffort: undefined },
+        });
+    });
+
     it('list_workspaces returns id, name and root path only', async () => {
         const { json } = await call(makeClient(), 'list_workspaces');
         expect(json).toEqual({

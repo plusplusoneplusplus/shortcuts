@@ -128,7 +128,7 @@ export async function resolveOwnerCanvasExtensions(options: {
 export async function generatedSourceContext(dataDir: string, owner: SessionOwner, store: ProcessStore) {
     const process = await store.getProcess(owner.processId, owner.workspaceId);
     if (!process || process.archived || process.metadata?.workspaceId !== owner.workspaceId) { throw new Error('Canvas owner unavailable'); }
-    if (!['autopilot', 'ralph', 'sentinel'].includes(String(process.metadata?.mode))) { throw new Error('Generated publication requires a write-capable turn'); }
+    if (!['autopilot', 'ralph'].includes(String(process.metadata?.mode))) { throw new Error('Generated publication requires a write-capable turn'); }
     if (process.type !== 'chat') { throw new Error('Generated source requires a conversation owner'); }
     const members = await resolveRepoGroupReadRoots(dataDir, store, owner.workspaceId);
     const workspace = (await store.getWorkspaces()).find(item => item.id === owner.workspaceId);

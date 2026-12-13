@@ -32,6 +32,28 @@ export function resolveWarmClientTtlMs(env: NodeJS.ProcessEnv = process.env): nu
     return Math.floor(parsed);
 }
 
+/** Default cap on pinned warm clients (see {@link resolvePinnedWarmMax}). */
+export const DEFAULT_PINNED_WARM_MAX = 8;
+
+/** Environment variable that overrides the pinned warm-client cap. */
+export const PINNED_WARM_MAX_ENV = 'COC_PINNED_WARM_MAX';
+
+/**
+ * Resolve the cap on pinned warm clients (keys kept alive with no idle TTL,
+ * such as project orchestrator chats) from the environment.
+ *
+ * Falls back to {@link DEFAULT_PINNED_WARM_MAX} when the override is absent,
+ * blank, non-numeric, or negative. `0` disables pinning. Fractional values are
+ * floored.
+ */
+export function resolvePinnedWarmMax(env: NodeJS.ProcessEnv = process.env): number {
+    const raw = env[PINNED_WARM_MAX_ENV]?.trim();
+    if (!raw) return DEFAULT_PINNED_WARM_MAX;
+    const parsed = Number(raw);
+    if (!Number.isFinite(parsed) || parsed < 0) return DEFAULT_PINNED_WARM_MAX;
+    return Math.floor(parsed);
+}
+
 /**
  * Default debounce (ms) for the typing-driven client prewarm. Kept low enough
  * that the warm client is usually ready by the time a short follow-up is sent,

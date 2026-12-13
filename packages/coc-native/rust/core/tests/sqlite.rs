@@ -354,7 +354,7 @@ fn process_reads_filter_and_group_turns_on_the_read_pool() {
           pinned_at TEXT, archived INTEGER, metadata TEXT
         );
         CREATE TABLE conversation_turns (
-          id INTEGER PRIMARY KEY, process_id TEXT, turn_index INTEGER, content TEXT
+          id INTEGER PRIMARY KEY, process_id TEXT, turn_index INTEGER, role TEXT, content TEXT
         );
         CREATE TABLE task_groups (workspace_id TEXT, group_id TEXT, type TEXT);
         CREATE TABLE task_group_members (
@@ -366,7 +366,7 @@ fn process_reads_filter_and_group_turns_on_the_read_pool() {
             '{\"__pendingAskUser\":[{\"id\":1}],\"compaction\":{\"count\":2}}'),
           ('two', 'ws-b', 'one', 'running', 'chat', '2026-02-01', '2026-02-02',
             NULL, 'second', NULL, NULL, NULL, NULL, NULL, 0, NULL);
-        INSERT INTO conversation_turns VALUES (1, 'one', 2, 'second'), (2, 'one', 0, 'first');
+        INSERT INTO conversation_turns VALUES (1, 'one', 2, 'assistant', 'second'), (2, 'one', 0, 'user', 'first');
         INSERT INTO task_groups VALUES
           ('ws-a', 'older', 'chat-folder'), ('ws-a', 'newer', 'chat-folder'),
           ('ws-a', 'other', 'ralph');
@@ -421,6 +421,7 @@ fn process_reads_filter_and_group_turns_on_the_read_pool() {
     assert_eq!(summaries.rows[0]["pending_ask_user_count"], Value::Integer(1));
     assert_eq!(summaries.rows[0]["compaction_json"], Value::Text("{\"count\":2}".into()));
     assert_eq!(summaries.rows[0]["folder_id"], Value::Text("newer".into()));
+    assert_eq!(summaries.rows[0]["last_reply_preview"], Value::Text("second".into()));
     assert_eq!(summaries.rows[0]["bot_control_json"], Value::Null);
     database
         .exec(

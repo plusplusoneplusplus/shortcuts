@@ -17,7 +17,7 @@
 
 import { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
 import type { CallToolResult } from '@modelcontextprotocol/sdk/types.js';
-import { CocApiError } from '@plusplusoneplusplus/coc-client';
+import { CocApiError, type CreateSandboxRequest, type SandboxInfo } from '@plusplusoneplusplus/coc-client';
 import type {
     AIProcess,
     ConversationTurnsPage,
@@ -79,6 +79,8 @@ export interface ChatToolsOptions {
     remoteListTimeoutMs?: number;
     /** This machine and the registered remotes with sandbox capacity; absent → no `list_remote_servers`. */
     listServers?: () => Promise<ServerListRow[]>;
+    /** Start a sandbox thread on this server; absent → no `send_message`. */
+    startSandboxThread?: (request: CreateSandboxRequest) => Promise<SandboxInfo>;
 }
 
 /** Server name reported for this CoC server's own workspaces. */
@@ -126,6 +128,49 @@ export function createChatToolsServer(client: ChatToolsClient, options: ChatTool
         });
         return { workspaces, servers };
     }));
+
+    const startSandboxThread = options.startSandboxThread;
+    if (startSandboxThread) {
+        server.registerTool('send_message', {
+            title: 'Send message',
+            description: 'Start a thread on this server in a fresh sandbox: the sandbox manager checks out `repos` (GitHub or Azure DevOps URLs) '
+                + 'and the first message runs there once it is ready. Returns the sandbox right away; poll it for `firstChat.processId`. '
+                + 'Retrying with the same `requestId` within 24 hours returns the same thread.',
+            inputSchema: {
+                content: z.string().min(1).describe('The first message of the thread.'),
+                repos: z.array(z.object({
+                    url: z.string().min(1),
+                    baseRef: z.string().optional(),
+                    readOnly: z.boolean().optional(),
+                    setupCommand: z.string().optional().describe('Run in the worktree once it is checked out, e.g. npm ci.'),
+                })).min(1).describe('Repos to check out, by URL; never local paths.'),
+                title: z.string().optional().describe('Short label; also names the sandbox branch.'),
+                requestId: z.string().optional().describe('Retry key.'),
+                origin: z.object({
+                    server: z.string().min(1),
+                    project: z.string().optional(),
+                    instructions: z.string().optional(),
+                }).optional().describe('The CoC server and project that asked, for listing their threads.'),
+                attachments: z.array(z.record(z.string(), z.unknown())).optional().describe('Task attachments for uploads the content names.'),
+                mode: chatTuning.mode,
+                provider: chatTuning.provider,
+                model: chatTuning.model,
+                effortTier: chatTuning.effortTier,
+                reasoningEffort: chatTuning.reasoningEffort,
+            },
+            annotations: { readOnlyHint: false, destructiveHint: false },
+        }, args => run(async () => {
+            const { content, repos, title, requestId, origin, attachments, mode, provider, model, effortTier, reasoningEffort } = args;
+            const sandbox = await startSandboxThread({
+                repos,
+                ...(title ? { title } : {}),
+                ...(requestId ? { requestId } : {}),
+                ...(origin ? { origin } : {}),
+                firstChat: { content, mode: mode ?? 'autopilot', provider, model, effortTier, reasoningEffort, ...(attachments?.length ? { attachments } : {}) },
+            });
+            return { sandbox };
+        }));
+    }
 
     const listServers = options.listServers;
     if (listServers) {

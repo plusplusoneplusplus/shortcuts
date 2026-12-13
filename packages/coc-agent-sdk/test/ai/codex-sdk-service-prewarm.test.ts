@@ -89,6 +89,20 @@ describe('CodexSDKService.prewarm — warms without a session (AC-04)', () => {
         expect(registry(svc).size()).toBe(1);
     });
 
+    it('pins the parked client only when pinWarm is set (prewarm and send)', async () => {
+        const { ctor } = makeRecordingCtor();
+        svc = makeService({ ctor, sdk: { startThread: vi.fn(() => makeThread()), resumeThread: vi.fn() } });
+        const pinned = (key: string) => (svc as unknown as { warmRegistry: { isPinned(k: string): boolean } }).warmRegistry.isPinned(key);
+
+        await svc.prewarm({ warmKey: PROCESS_A, workingDirectory: WD });
+        expect(pinned(KEY)).toBe(false);
+        await svc.prewarm({ warmKey: PROCESS_A, workingDirectory: WD, pinWarm: true });
+        expect(pinned(KEY)).toBe(true);
+
+        await svc.sendMessage({ prompt: 'hi', workingDirectory: WD, keepWarm: true, warmKey: PROCESS_B, pinWarm: true });
+        expect(pinned(KEY_B)).toBe(true);
+    });
+
     it('is idempotent — repeated prewarms do not duplicate the client', async () => {
         const { ctor } = makeRecordingCtor();
         svc = makeService({ ctor, sdk: { startThread: vi.fn(() => makeThread()), resumeThread: vi.fn() } });

@@ -676,3 +676,129 @@ describe('WarmClientRegistry.peekIdleWarmHandle', () => {
         expect(registry.peekIdleWarmHandle()).toBe(handle);
     });
 });
+
+describe('WarmClientRegistry — pinned keys', () => {
+    beforeEach(() => { vi.useFakeTimers(); });
+    afterEach(() => { vi.useRealTimers(); });
+
+    const keyFor = (id: string) => makeWarmKey('copilot', id);
+
+    async function parkPinned(registry: WarmClientRegistry, key: string) {
+        const handle = makeHandle();
+        await registry.acquire(key, vi.fn().mockResolvedValue(handle), { pin: true });
+        await registry.release(key, { keep: true });
+        return handle;
+    }
+
+    it('keeps a pinned parked client alive past the idle TTL', async () => {
+        const registry = new WarmClientRegistry({ ttlMs: TTL });
+        const handle = await parkPinned(registry, KEY);
+
+        await vi.advanceTimersByTimeAsync(TTL * 100);
+        expect(registry.isWarm(KEY)).toBe(true);
+        expect(registry.isPinned(KEY)).toBe(true);
+        expect(handle.stop).not.toHaveBeenCalled();
+    });
+
+    it('stays pinned across turns that do not ask to pin', async () => {
+        const registry = new WarmClientRegistry({ ttlMs: TTL });
+        await parkPinned(registry, KEY);
+        await registry.acquire(KEY, vi.fn());
+        await registry.release(KEY, { keep: true });
+
+        await vi.advanceTimersByTimeAsync(TTL * 2);
+        expect(registry.isWarm(KEY)).toBe(true);
+    });
+
+    it('still tears a pinned client down on an abort/error release', async () => {
+        const registry = new WarmClientRegistry({ ttlMs: TTL });
+        const handle = await parkPinned(registry, KEY);
+        await registry.acquire(KEY, vi.fn());
+        await registry.release(KEY, { keep: false });
+
+        expect(registry.has(KEY)).toBe(false);
+        expect(registry.isPinned(KEY)).toBe(false);
+        expect(handle.stop).toHaveBeenCalledTimes(1);
+    });
+
+    it('stops a pinned client on evict', async () => {
+        const registry = new WarmClientRegistry({ ttlMs: TTL });
+        const handle = await parkPinned(registry, KEY);
+        await registry.evict(KEY);
+        expect(handle.stop).toHaveBeenCalledTimes(1);
+        expect(registry.has(KEY)).toBe(false);
+    });
+
+    it('pins a prewarmed client so it never idles out', async () => {
+        const registry = new WarmClientRegistry({ ttlMs: TTL });
+        const handle = makeHandle();
+        await registry.prewarm(KEY, vi.fn().mockResolvedValue(handle), { pin: true });
+
+        await vi.advanceTimersByTimeAsync(TTL * 10);
+        expect(registry.isWarm(KEY)).toBe(true);
+        expect(handle.stop).not.toHaveBeenCalled();
+    });
+
+    it('pins an already-parked unpinned client on a pinned prewarm', async () => {
+        const registry = new WarmClientRegistry({ ttlMs: TTL });
+        const handle = makeHandle();
+        await registry.acquire(KEY, vi.fn().mockResolvedValue(handle));
+        await registry.release(KEY, { keep: true });
+        const factory = vi.fn();
+        await registry.prewarm(KEY, factory, { pin: true });
+
+        expect(factory).not.toHaveBeenCalled();
+        await vi.advanceTimersByTimeAsync(TTL * 10);
+        expect(registry.isWarm(KEY)).toBe(true);
+    });
+
+    it('unpins the least recently used key past maxPinned, which then idles out', async () => {
+        const registry = new WarmClientRegistry({ ttlMs: TTL, maxPinned: 2 });
+        const a = await parkPinned(registry, keyFor('a'));
+        const b = await parkPinned(registry, keyFor('b'));
+        // Touch `a` so `b` becomes the least recently used pin.
+        await registry.acquire(keyFor('a'), vi.fn(), { pin: true });
+        await registry.release(keyFor('a'), { keep: true });
+        const c = await parkPinned(registry, keyFor('c'));
+
+        expect(registry.isPinned(keyFor('a'))).toBe(true);
+        expect(registry.isPinned(keyFor('b'))).toBe(false);
+        expect(registry.isPinned(keyFor('c'))).toBe(true);
+
+        await vi.advanceTimersByTimeAsync(TTL);
+        expect(b.stop).toHaveBeenCalledTimes(1);
+        expect(registry.has(keyFor('b'))).toBe(false);
+        expect(a.stop).not.toHaveBeenCalled();
+        expect(c.stop).not.toHaveBeenCalled();
+    });
+
+    it('does not idle out an unpinned key while its turn is still active', async () => {
+        const registry = new WarmClientRegistry({ ttlMs: TTL, maxPinned: 1 });
+        const a = makeHandle();
+        await registry.acquire(keyFor('a'), vi.fn().mockResolvedValue(a), { pin: true });
+        await parkPinned(registry, keyFor('b')); // unpins `a` mid-turn
+
+        await vi.advanceTimersByTimeAsync(TTL * 2);
+        expect(registry.isActive(keyFor('a'))).toBe(true);
+        expect(a.stop).not.toHaveBeenCalled();
+
+        await registry.release(keyFor('a'), { keep: true });
+        await vi.advanceTimersByTimeAsync(TTL);
+        expect(a.stop).toHaveBeenCalledTimes(1);
+    });
+
+    it('treats maxPinned 0 as pinning disabled', async () => {
+        const registry = new WarmClientRegistry({ ttlMs: TTL, maxPinned: 0 });
+        const handle = await parkPinned(registry, KEY);
+        expect(registry.isPinned(KEY)).toBe(false);
+        await vi.advanceTimersByTimeAsync(TTL);
+        expect(handle.stop).toHaveBeenCalledTimes(1);
+    });
+
+    it('ignores pin when warming is disabled (ttl 0)', async () => {
+        const registry = new WarmClientRegistry({ ttlMs: 0 });
+        const handle = await parkPinned(registry, KEY);
+        expect(registry.has(KEY)).toBe(false);
+        expect(handle.stop).toHaveBeenCalledTimes(1);
+    });
+});

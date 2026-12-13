@@ -81,6 +81,7 @@ import type { AgentSelectorProvider } from '../../utils/providerSelection';
 import { ProviderSwitchConfirmDialog } from './conversation/ProviderSwitchConfirmDialog';
 import { recordProviderSwitchUiTelemetry } from './providerSwitchTelemetry';
 import { VoiceDictationButton } from './voice/VoiceDictationButton';
+import { ChatPluginsButton } from './ChatPluginsButton';
 import { useDictationDraft } from './voice/useDictationDraft';
 
 export interface FollowUpInputAreaProps {
@@ -1517,6 +1518,7 @@ export function FollowUpInputArea({
                                 </svg>
                             </button>
                             </>}
+                            <ChatPluginsButton workspaceId={activeWorkspaceId} processId={activeProcessId} provider={composerProvider} />
                             {/* Mic stays visible at every width (tight panes
                                  included) whenever voice dictation is on. */}
                             <VoiceDictationButton

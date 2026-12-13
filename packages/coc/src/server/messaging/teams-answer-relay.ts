@@ -620,7 +620,7 @@ export class TeamsAnswerRelay {
         workspaceId: string,
         enqueue: (taskId: string) => Promise<string>,
         reservedTaskId?: string,
-        admission?: { admissionOnly: true; prompt: string; handOffParentProcessId?: string },
+        admission?: { admissionOnly: true; prompt: string },
     ): Promise<{ taskId: string; duplicate: boolean }> {
         const taskId = reservedTaskId ?? `${Date.now()}-${randomUUID()}`;
         return this.withOwnerAdmission(workspaceId, toQueueProcessId(taskId), () =>
@@ -629,7 +629,7 @@ export class TeamsAnswerRelay {
 
     private async startNew(
         msg: InboundTeamsMessage, workspaceId: string, enqueue: (taskId: string) => Promise<string>,
-        reservedTaskId: string, admission?: { admissionOnly: true; prompt: string; handOffParentProcessId?: string },
+        reservedTaskId: string, admission?: { admissionOnly: true; prompt: string },
     ): Promise<{ taskId: string; duplicate: boolean }> {
         if (this.disposed || !(admission
             ? !!msg.images?.length || this.deps.isBotManagedConversationsEnabled?.() === true : this.deps.isEnabled())) {
@@ -660,11 +660,6 @@ export class TeamsAnswerRelay {
             messageId: msg.messageId, rootId: msg.replyToMessageId || msg.messageId,
             taskId, processId: toQueueProcessId(taskId), status: 'admitting',
             ...(admission ? { admissionOnly: true as const } : {}),
-            ...(admission?.handOffParentProcessId ? {
-                selectedProcessId: admission.handOffParentProcessId,
-                ...(isQueueProcessId(admission.handOffParentProcessId)
-                    ? { selectedTaskId: toTaskId(admission.handOffParentProcessId) } : {}),
-            } : {}),
             createdAt: new Date().toISOString(),
         };
         atomicWriteJsonUnique(file, value);

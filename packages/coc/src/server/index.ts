@@ -14,6 +14,7 @@ import * as path from 'path';
 import * as os from 'os';
 import * as fs from 'fs';
 import { CanvasExtensionHostRegistry } from './canvas-extensions/host-registry';
+import { releaseOrchestratorWarmClients } from './executors/orchestrator-profile';
 import { listCanvasMcpServers } from './canvas-extensions/mcp-server-list';
 import { getServerLogger } from './logging/server-logger';
 import { createRequestHandler } from './router';
@@ -72,6 +73,7 @@ import { coerceChatStyle, setChatStylePromptOverridesProvider } from './executor
 import { buildRuntimeFeatures } from './config/runtime-config-handler';
 import { RuntimeConfigService } from '../config/runtime-config-service';
 import { createQueueRuntimeConfig } from './queue/queue-runtime-config';
+import { registerPluginUpdateJob } from './plugins';
 import { autoUpdateBundledSkills, autoInstallDefaultSkills, autoInstallMyWorkSkills, DEFAULT_SKILLS_SETTINGS } from '@plusplusoneplusplus/forge';
 import { createCLIAIInvoker } from '../ai-invoker';
 import { shortenHostname } from './core/hostname-utils';
@@ -711,6 +713,7 @@ export async function createExecutionServer(options: ExecutionServerOptions = {}
 
     const heapMonitor = new HeapMonitor(resolvedConfig.monitoring.heapCheck);
     heapMonitor.start(backgroundScheduler);
+    registerPluginUpdateJob(backgroundScheduler, dataDir, () => runtimeConfigService.config.plugins?.enabled === true);
 
     // Auto-update stale globally-installed bundled skills (non-blocking on errors)
     if (resolvedConfig.skills.autoUpdate) {
@@ -1010,10 +1013,12 @@ export async function createExecutionServer(options: ExecutionServerOptions = {}
         getIconSvg: () => generateIconSvg(rawHostname),
     });
     const handleMcp = createMcpRequestHandler({
-        isEnabled: () => options.mcp === true || runtimeConfigService.config.features.mcpServer === true,
+        isEnabled: () => options.mcp === true || runtimeConfigService.config.features.mcpServer !== false,
         getClient: createLoopbackChatToolsClient(() => localBaseUrl),
         getRemotes: createRemoteChatToolsSource(remoteServerRuntime),
         listServers: sendToConversationRuntime?.listServers ? () => sendToConversationRuntime!.listServers!() : undefined,
+        startSandboxThread: sendToConversationRuntime?.startSandboxThread
+            ? request => sendToConversationRuntime!.startSandboxThread!(request) : undefined,
     });
     const handleRpc = createRpcHandler(router => {
         registerServerService(router, {
@@ -1069,6 +1074,7 @@ export async function createExecutionServer(options: ExecutionServerOptions = {}
         event => {
             canvasExtensionHosts.onProcessChange(event);
             canvasMutations.onProcessChange(event);
+            releaseOrchestratorWarmClients(event, sdkServiceRegistry);
         },
     );
     wsServer.browserControl.setEnabledGetter(() => runtimeConfigService.config.browserControl.enabled);

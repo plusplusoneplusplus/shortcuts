@@ -95,7 +95,6 @@ export function normalizeGlobalQueueState(state: QueueGlobalState, now = Date.no
 }
 
 export interface QueueRouteContext {
-    enqueueDelegation?: (input: CreateTaskInput, enqueue: (input: CreateTaskInput) => Promise<string>) => Promise<string>;
     bridge: MultiRepoQueueRouter;
     store: ProcessStore | undefined;
     dataDir?: string;

@@ -55,3 +55,27 @@ export async function chatPluginDirectories(
         return [];
     }
 }
+
+export const PLUGIN_UPDATE_JOB_ID = 'plugins:update-check';
+export const PLUGIN_UPDATE_INTERVAL_MS = 6 * 60 * 60 * 1000;
+
+/**
+ * Background update check while `plugins.enabled` is on: refreshes the
+ * marketplaces of installed plugins and applies updates where auto-update is
+ * on (globally or per marketplace). Updates that add hooks, MCP or LSP
+ * servers, or `bin/` are only recorded, never applied here.
+ */
+export function registerPluginUpdateJob(
+    scheduler: { register(spec: { id: string; when: { every: number }; run: () => Promise<void>; enabled?: () => boolean; backoff?: { baseMs: number; maxMs: number } }): void },
+    dataDir: string,
+    isEnabled: () => boolean,
+    everyMs: number = PLUGIN_UPDATE_INTERVAL_MS,
+): void {
+    scheduler.register({
+        id: PLUGIN_UPDATE_JOB_ID,
+        when: { every: everyMs },
+        enabled: isEnabled,
+        backoff: { baseMs: 15 * 60 * 1000, maxMs: everyMs },
+        run: async () => { await getPluginService(dataDir).checkUpdates(); },
+    });
+}

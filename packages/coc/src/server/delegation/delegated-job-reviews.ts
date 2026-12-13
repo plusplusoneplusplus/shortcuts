@@ -9,7 +9,6 @@ import {
     emitDeliveryEvents, ProcessMessageDeliveryService, ReviewDeliveryRejectedError,
 } from '../processes/process-message-delivery-service';
 import { DelegatedJobStore, grillingResultJob, type DelegatedJob, type DelegatedJobDelivery } from './delegated-job-store';
-import { normalizeChatMode } from '../tasks/task-types';
 import { SENTINEL_JOB_REVIEW_INSTRUCTIONS, SENTINEL_JOB_REVIEW_PREFIX } from '@plusplusoneplusplus/coc-client';
 
 export function delegatedReviewReceipt(job: DelegatedJob): string {
@@ -19,8 +18,8 @@ export function delegatedReviewReceipt(job: DelegatedJob): string {
     return `delegated-review-${createHash('sha256').update(JSON.stringify(identity)).digest('hex')}`;
 }
 
-function reviewPrompt(job: DelegatedJob, sentinel: boolean, serverIdentity: string, repository?: WorkspaceInfo): string {
-    return `${sentinel ? '' : `${SENTINEL_JOB_REVIEW_INSTRUCTIONS}\n\n`}${job.boundary === 'grill' ? 'This is the grilling milestone only. A validated goal is spec ready, awaiting explicit user implementation approval. Return pending feature work to Todo; only explicitly design-only work may finish. Do not start execution or mark implementation Done. Failed/cancelled grilling is not execution completion.\n' : ''}${SENTINEL_JOB_REVIEW_PREFIX}
+function reviewPrompt(job: DelegatedJob, serverIdentity: string, repository?: WorkspaceInfo): string {
+    return `${SENTINEL_JOB_REVIEW_INSTRUCTIONS}\n\n${job.boundary === 'grill' ? 'This is the grilling milestone only. A validated goal is spec ready, awaiting explicit user implementation approval. Return pending feature work to Todo; only explicitly design-only work may finish. Do not start execution or mark implementation Done. Failed/cancelled grilling is not execution completion.\n' : ''}${SENTINEL_JOB_REVIEW_PREFIX}
 ${JSON.stringify({
         parent: job.parent, child: job.child, jobId: job.id, title: job.title,
         ...(job.remote ? { remote: { originServerIdentity: job.remote.originServerIdentity,
@@ -100,22 +99,11 @@ export class DelegatedJobReviews {
                 }
                 return;
             }
-            const parent = await this.deps.store.getProcess(job.parent.processId, job.parent.workspaceId);
-            const sentinel = parent?.metadata?.workspaceId === job.parent.workspaceId
-                && normalizeChatMode(parent.metadata.mode) === 'sentinel';
-            if (job.remote && (!sentinel || parent?.id !== job.parent.processId || parent.archived)) {
-                throw new ReviewDeliveryRejectedError('Originating Sentinel is deleted, archived or unavailable.');
-            }
-            const content = reviewPrompt(job, sentinel, this.deps.jobs.serverIdentity, repository);
+            // Remote result reviews were only delivered to Sentinel parents, which no longer exist.
+            if (job.remote) throw new ReviewDeliveryRejectedError('Originating Sentinel is deleted, archived or unavailable.');
+            const content = reviewPrompt(job, this.deps.jobs.serverIdentity, repository);
             const result = await this.deps.delivery.deliverOnce(
-                job.parent.workspaceId, job.parent.processId, receiptId,
-                { content, displayContent: content, ...(job.remote ? { sentinelRemoteResultReview: true } : {}) },
-                job.remote ? current => {
-                    if (!current || current.id !== job.parent.processId || current.archived
-                        || current.metadata?.workspaceId !== job.parent.workspaceId || current.metadata.mode !== 'sentinel') {
-                        throw new ReviewDeliveryRejectedError('Originating Sentinel is deleted, archived or unavailable.');
-                    }
-                } : undefined,
+                job.parent.workspaceId, job.parent.processId, receiptId, { content, displayContent: content },
             );
             // Reused receipts carry no intents, even when the ledger acknowledgement failed.
             emitDeliveryEvents(this.deps.store, job.parent.processId, result.events);

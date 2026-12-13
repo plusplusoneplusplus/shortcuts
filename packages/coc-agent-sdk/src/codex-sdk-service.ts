@@ -32,7 +32,7 @@ import { WarmClientRegistry, makeWarmKey, WarmClientFactory } from './warm-clien
 import type { WarmStateChangeListener, WarmStatus } from './warm-client-registry';
 import { WarmStatusBroadcaster } from './warm-status-broadcaster';
 import { runWithWarmClient } from './warm-client-runner';
-import { resolveWarmClientTtlMs } from './warm-client-config';
+import { resolveWarmClientTtlMs, resolvePinnedWarmMax } from './warm-client-config';
 import { getSDKLogger } from './logger';
 import { dynamicImportModule } from './sdk-esm-loader';
 import { execFileAsync } from '@plusplusoneplusplus/coc-core/platform';
@@ -680,6 +680,7 @@ export class CodexSDKService implements ISDKService {
 
     private readonly warmRegistry = new WarmClientRegistry({
         ttlMs: resolveWarmClientTtlMs(),
+        maxPinned: resolvePinnedWarmMax(),
         logger: getSDKLogger(),
         onStateChange: this.warmStatus.emit,
     });
@@ -1184,6 +1185,7 @@ export class CodexSDKService implements ISDKService {
         return runWithWarmClient<IInvocationResult>({
             registry: this.warmRegistry,
             key,
+            pin: options.pinWarm === true,
             factory: this.buildWarmFactory(),
             logger: log,
             coldFallback: () => this.runTurn(options),
@@ -1240,7 +1242,7 @@ export class CodexSDKService implements ISDKService {
         const avail = await this.isAvailable();
         if (!avail.available) return;
         const key = makeWarmKey(CODEX_PROVIDER, options.warmKey);
-        await this.warmRegistry.prewarm(key, this.buildWarmFactory());
+        await this.warmRegistry.prewarm(key, this.buildWarmFactory(), { pin: options.pinWarm === true });
     }
 
     /**

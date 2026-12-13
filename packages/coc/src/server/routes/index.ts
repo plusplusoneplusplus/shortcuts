@@ -23,7 +23,7 @@ import { registerQueueRoutes } from '../queue/queue-handler';
 import { claimProjectOrchestrator, prepareTaskForEnqueue } from './queue-enqueue';
 import { enqueueViaBridge, validateAndParseTask } from './queue-shared';
 import type { QueueGlobalState } from './queue-shared';
-import type { EnqueueChatFn, SendMessageFn, SendToConversationRuntimeOptions } from '../llm-tools/send-to-conversation-tool';
+import { buildChatTaskSpec, type EnqueueChatFn, type SendMessageFn, type SendToConversationEffortTier, type SendToConversationRuntimeOptions } from '../llm-tools/send-to-conversation-tool';
 import { cancelConversation } from '../processes/cancel-conversation';
 import { coerceChatStyle } from '../executors/chat-style-prompt';
 import { BrowserToolStateStore } from '../llm-tools/browser-tools';
@@ -38,7 +38,6 @@ import { RalphSessionStore } from '../ralph/ralph-session-store';
 import { DelegatedJobResults } from '../delegation/delegated-job-results';
 import { DelegatedJobReviews } from '../delegation/delegated-job-reviews';
 import { ProcessMessageDeliveryService } from '../processes/process-message-delivery-service';
-import { createSentinelDelegationEnqueue } from '../delegation/sentinel-delegation-enqueue';
 import { compactProcess } from '../processes/compact-process';
 import { registerTaskRoutes, registerTaskWriteRoutes } from '../tasks/tasks-handler';
 import { registerTaskGenerationRoutes } from '../tasks/task-generation-handler';
@@ -190,7 +189,6 @@ import { WhatsAppAnswerRelay, createWhatsAppNoticeTransport, createWhatsAppQuest
 import type { ConnectorEcho } from '../messaging/connector-echo';
 import { MessagingJobNotices } from '../messaging/job-notices';
 import { createAutoCompactionOrigins } from '../messaging/auto-compaction-origins';
-import { createMessagingHandOff } from '../messaging/job-handoff';
 import { AskUserQuestionRelayHub, type AskUserQuestionRelay } from '../messaging/ask-user-relay';
 import { createTeamsIc3OwnCommandLaunch } from '../messaging/teams-ic3-own-command-launch';
 import { createTeamsIc3OwnCommandsRuntime } from '../messaging/teams-ic3-own-commands-runtime';
@@ -517,31 +515,12 @@ export function registerAllRoutes(routes: Route[], opts: RegisterRoutesOptions):
         console.error('[job-notices] Could not restore notices:', error))
         .then(() => delegatedJobResults.restore()).catch(error =>
         console.error('[delegated-job-results] Could not restore results:', error));
-    const sentinelDelegationDeps: Parameters<typeof createSentinelDelegationEnqueue>[0] = {
-        store, jobs: delegatedJobs, hasTask: taskId => !!bridge.getTask(taskId),
-        getTask: taskId => bridge.getTask(taskId),
-    };
-    const registerSentinelDelegation = createSentinelDelegationEnqueue(sentinelDelegationDeps);
-    // Phone hand-offs are explicit user commands, not Sentinel tool launches,
-    // so they register as delegations without to-do item admission.
-    const registerMessagingHandOff = createSentinelDelegationEnqueue(sentinelDelegationDeps);
-    const enqueueSentinelDelegation: ReturnType<typeof createSentinelDelegationEnqueue> = async (input, enqueue) => {
-        // Recovery must finish before a new registration can look like an interrupted launch.
-        await delegatedResultsRestored;
-        return registerSentinelDelegation(input, enqueue);
-    };
-    const delegatedRalphBridge = Object.create(bridgeWithResolvedDefaults) as MultiRepoQueueRouter;
-    Object.defineProperty(delegatedRalphBridge, 'enqueue', {
-        value: (task: CreateTaskInput) => enqueueSentinelDelegation(task,
-            prepared => bridgeWithResolvedDefaults.enqueue(prepared)),
-    });
     opts.setEnqueueChat?.(async (input: CreateTaskInput): Promise<string> => {
         await prepareEnqueueTask(input);
-        return enqueueSentinelDelegation(input, task =>
-            enqueueViaBridge(task, bridge, queueGlobalState, globalWorkspaceRootPath, store));
+        return enqueueViaBridge(input, bridge, queueGlobalState, globalWorkspaceRootPath, store);
     });
     opts.setLaunchRalph?.((input) => launchRalphSession(input, {
-        bridge: delegatedRalphBridge,
+        bridge: bridgeWithResolvedDefaults,
         getRalphEnabled,
         dataDir,
         store,
@@ -550,11 +529,7 @@ export function registerAllRoutes(routes: Route[], opts: RegisterRoutesOptions):
 
     // Publish the bound follow-up delivery capability so executors can offer the
     // post mode of `send_message` (posting into an existing conversation).
-    // Tracked Sentinel posts reserve per-request delegated jobs like create mode.
-    opts.setSendMessage?.(createSendMessageCapability(store, bridge, {
-        jobs: delegatedJobs, ready: delegatedResultsRestored,
-        enabled: () => false,
-    }));
+    opts.setSendMessage?.(createSendMessageCapability(store, bridge));
 
     // excalidrawEnabled uses a live getter via runtimeConfigService so admin
     // changes take effect without restart. cronEnabled stays startup-captured
@@ -756,7 +731,6 @@ export function registerAllRoutes(routes: Route[], opts: RegisterRoutesOptions):
 
     // Queue routes receive the bridge directly for per-repo routing
     registerQueueRoutes(routes, bridge, store, globalWorkspaceRootPath, {
-        enqueueDelegation: enqueueSentinelDelegation,
         getDefaultProvider: concreteDefaultProvider,
         resolveDefaultProvider,
         isAutoProviderRoutingActive,
@@ -1063,17 +1037,6 @@ export function registerAllRoutes(routes: Route[], opts: RegisterRoutesOptions):
             payload: { ...input.payload, ...incomingImageTaskPayload(images) },
         });
     };
-    // Mode-prefixed phone messages to a sentinel start a separate tracked job.
-    const messagingHandOff = createMessagingHandOff({
-        store, queue: queueFacade, jobNotices,
-        // Ordinary command handoffs share durable Sentinel registration. Ralph
-        // grilling needs session-aware registration, separate from this path.
-        enqueue: async input => {
-            if (input.payload.mode === 'ralph') return enqueueWithResolvedDefaults(input);
-            await delegatedResultsRestored;
-            return registerMessagingHandOff(input, enqueueWithResolvedDefaults);
-        },
-    });
     const getMessagingQuota = async () => agentProvidersQuotaCache?.get({ refreshIfStale: true });
 
     // Container default agent session routes (feature-flagged)
@@ -1120,7 +1083,6 @@ export function registerAllRoutes(routes: Route[], opts: RegisterRoutesOptions):
         dataDir,
         questionRelay,
         jobNotices,
-        handOff: messagingHandOff,
         getObservabilityEnabled: () => (opts.runtimeConfigService?.config ?? opts.resolvedConfig)?.features?.teamsBridgeObservability === true,
         getAnswerRelayEnabled: () => ((opts.runtimeConfigService?.config ?? opts.resolvedConfig)?.features?.teamsAiAnswerRelay
             ?? DEFAULT_CONFIG.features.teamsAiAnswerRelay) === true,
@@ -1279,7 +1241,6 @@ export function registerAllRoutes(routes: Route[], opts: RegisterRoutesOptions):
             origin ? taskId => jobNotices.track({ processId: proc.id, workspaceId: proc.metadata!.workspaceId!, origin, taskId }) : undefined),
         remotes: workspaceDirectory,
         questions: questionRelay,
-        handOff: messagingHandOff,
         getTask: taskId => queueFacade.getTask(taskId),
         topicQueue: queueFacade,
         projectOrchestrator,
@@ -1345,7 +1306,7 @@ export function registerAllRoutes(routes: Route[], opts: RegisterRoutesOptions):
     registerRalphMaxIterationsRoutes(routes, { dataDir });
     registerRalphNewLoopRoutes(routes, { bridge: bridgeWithResolvedDefaults, store, dataDir });
     registerRalphPromoteRoutes(routes, { bridge: bridgeWithResolvedDefaults, store, dataDir });
-    registerRalphLaunchRoutes(routes, { bridge: delegatedRalphBridge, dataDir, store, getGitWorktreeExecutionEnabled, getRalphEnabled });
+    registerRalphLaunchRoutes(routes, { bridge: bridgeWithResolvedDefaults, dataDir, store, getGitWorktreeExecutionEnabled, getRalphEnabled });
     registerRalphResumeRoutes(routes, { bridge: bridgeWithResolvedDefaults, store, dataDir });
     registerRalphInputRoutes(routes, { bridge: bridgeWithResolvedDefaults, store, dataDir, getWsServer });
     registerRalphSubmitRoutes(routes, { bridge: bridgeWithResolvedDefaults, store, dataDir });
@@ -1358,9 +1319,31 @@ export function registerAllRoutes(routes: Route[], opts: RegisterRoutesOptions):
     // worktree sets cloned from repo URLs (sandboxes.hostEnabled, default off).
     if (dataDir && store) {
         const sandboxesConfig = () => opts.runtimeConfigService?.config.sandboxes ?? opts.resolvedConfig?.sandboxes;
+        const enqueueChatSpec = async (taskSpec: Record<string, unknown>): Promise<string> => {
+            const validation = validateAndParseTask(taskSpec);
+            if (!validation.valid || !validation.input) throw new Error(validation.error ?? 'Invalid chat task');
+            await prepareEnqueueTask(validation.input);
+            return toQueueProcessId(await enqueueViaBridge(validation.input, bridge, queueGlobalState, globalWorkspaceRootPath, store));
+        };
         const sandboxService = new SandboxService({
             dataDir,
             store,
+            // A sandbox thread's first chat (another server's send_message over /mcp).
+            startChat: (sandbox, request) => {
+                const taskSpec = buildChatTaskSpec({
+                    workspaceId: sandbox.workspaceId,
+                    mode: request.mode === 'ask' ? 'ask' : 'autopilot',
+                    content: request.content,
+                    priority: 'normal',
+                    title: sandbox.title,
+                    ...(request.provider ? { provider: request.provider as ChatProvider } : {}),
+                    ...(request.model ? { model: request.model } : {}),
+                    ...(request.reasoningEffort ? { reasoningEffort: request.reasoningEffort } : {}),
+                    ...(!request.model && request.effortTier ? { effortTier: request.effortTier as SendToConversationEffortTier } : {}),
+                });
+                if (request.attachments?.length) (taskSpec.payload as Record<string, unknown>).attachments = request.attachments;
+                return enqueueChatSpec(taskSpec);
+            },
             isEnabled: () => sandboxesConfig()?.hostEnabled === true,
             maxSandboxes: () => sandboxesConfig()?.maxSandboxes ?? DEFAULT_CONFIG.sandboxes.maxSandboxes,
             location: () => sandboxesConfig()?.location,
@@ -1374,6 +1357,7 @@ export function registerAllRoutes(routes: Route[], opts: RegisterRoutesOptions):
             serverLabel: identity => remoteServerRuntime.list().find(server => server.serverIdentity === identity)?.label,
         });
         registerSandboxRoutes(routes, sandboxService);
+        sendToConversationRuntime.startSandboxThread = request => sandboxService.create(request);
         sendToConversationRuntime.sandboxRepos = { add: (workspaceId, repo) => sandboxService.addRepoForWorkspace(workspaceId, repo) };
         sendToConversationRuntime.listServers = createServerList({
             remoteServers: remoteServerRuntime,
@@ -1408,12 +1392,7 @@ export function registerAllRoutes(routes: Route[], opts: RegisterRoutesOptions):
             serverIdentity: getOrCreateServerIdentity(dataDir),
             scheduler: opts.backgroundScheduler,
             sandboxes: sandboxService,
-            enqueueLocalChat: async taskSpec => {
-                const validation = validateAndParseTask(taskSpec);
-                if (!validation.valid || !validation.input) throw new Error(validation.error ?? 'Invalid chat task');
-                await prepareEnqueueTask(validation.input);
-                return toQueueProcessId(await enqueueViaBridge(validation.input, bridge, queueGlobalState, globalWorkspaceRootPath, store));
-            },
+            enqueueLocalChat: enqueueChatSpec,
         });
         registerRemoteProjectChatRoutes(routes, remoteProjectChats);
         // A project orchestrator's new threads start in the project's sandboxes.

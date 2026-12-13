@@ -129,7 +129,6 @@ const CHAT_MODE_TO_AGENT_MODE: Record<ChatMode, AgentMode> = {
     ask: 'interactive',
     autopilot: 'autopilot',
     ralph: 'autopilot',
-    sentinel: 'interactive',
 };
 
 const KNOWN_REASONING_EFFORTS = ['low', 'medium', 'high', 'xhigh'] as const satisfies readonly ReasoningEffort[];
@@ -721,6 +720,7 @@ export class FollowUpExecutor extends ChatBaseExecutor {
                     idleTimeoutMs: this.defaultIdleTimeoutMs,
                     keepWarm: this.keepClientWarm(),
                     warmKey: processId,
+                    pinWarm: chatCtx.orchestrator,
                     systemMessage: historySystemMessage,
                     tools: filteredTools,
                     excludedTools: chatCtx.excludedTools,

@@ -1597,7 +1597,7 @@ timeout: 300
                     "gitCommitLookup": false,
                     "gitWorktreeExecution": true,
                     "htmlPageTab": true,
-                    "mcpServer": false,
+                    "mcpServer": true,
                     "nativeCliSessions": false,
                     "pinnedScopes": true,
                     "projectsShell": false,
@@ -1695,7 +1695,7 @@ timeout: 300
                   "parallel": 12,
                   "persist": false,
                   "plugins": {
-                    "enabled": false,
+                    "enabled": true,
                   },
                   "pullRequests": {
                     "autoClassifyTeam": true,

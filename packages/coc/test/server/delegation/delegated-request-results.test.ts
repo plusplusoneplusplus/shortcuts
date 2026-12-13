@@ -73,7 +73,7 @@ describe('Sentinel post-mode per-request results', () => {
             findTaskByProcessId: vi.fn(() => running),
             getTask: (id: string) => queue.getTask(id),
         };
-        const sendMessage = createSendMessageCapability(store as any, bridge as any, { jobs, enabled: () => enabled });
+        const sendMessage = createSendMessageCapability(store as any, bridge as any);
         return createSendToConversationTool({
             runtime: { serverIdentity: 'installation' }, store: store as any, workspaceId: parentWorkspace,
             enqueueChat: vi.fn(), sendMessage, parentProcessId,

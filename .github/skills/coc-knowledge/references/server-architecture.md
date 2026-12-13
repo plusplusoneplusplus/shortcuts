@@ -512,26 +512,12 @@ and calls `processes/compact-process.ts` `compactProcess` (shared with
 through conversation admission, promoting earlier buffered messages first; later arrivals
 cannot steer across it. Idle compaction returns the provider result. Queued commands
 acknowledge admission and use the per-workspace job-notice ledger for completion,
-failure and cancellation at the captured destination; selection stays unchanged. `/ask`, `/autopilot`, `/ralph`, and `/sentinel` parse an explicit
-mode; plain text has none, so a follow-up keeps the chat's mode and a new chat runs in
-`sentinel` (the dispatcher) even when `sentinel.enabled` is off — that flag only gates the
-dashboard picker. `messaging/messaging-chat-mode.ts` resolves it via `resolveFollowUpMode` (a still-queued
-first turn lends its queued mode) at every Teams/WhatsApp enqueue site.
-When the target is a sentinel (persisted or still queued), `/ask`, `/autopilot`, and `/ralph`
-hand off instead: `messaging/job-handoff.ts` `createMessagingHandOff` (one instance in
-`routes/index.ts`, passed to both routers) resolves the sentinel's workspace, enqueues a
-separate job with `context.spawnedFromProcessId` + `context.messagingOrigin`, and calls
-`MessagingJobNotices.track`, so it gets notices and `ask_user` relay like a model hand-off.
-Ordinary `/ask` and `/autopilot` handoffs share `createSentinelDelegationEnqueue` with
-model delegation: after startup recovery, the parent-owned relationship is durable before
-queue admission. A queued/running first Sentinel task supplies parent identity when its
-process does not exist. Connector `/ralph` grilling keeps separate session admission.
-Image handoffs reserve a job id before workspace-scoped receipt admission and download.
-WhatsApp keeps a delivered notice receipt; Teams keeps an admission-only receipt whose
-selected target remains the sentinel (including its queued task id). Matching queue
-payloads retain files and notice tracking after observer failures; rejected admission
-cleans files and allows redelivery. No sentinel turn runs and selection is unchanged;
-`/sentinel` or no prefix reaches the sentinel. An empty mode prefix replies "Send a message to start a chat.".
+failure and cancellation at the captured destination; selection stays unchanged. `/ask`, `/autopilot` and `/ralph` parse an explicit mode (a legacy `/sentinel` prefix
+normalizes to Ask); plain text has none, so a follow-up keeps the chat's mode and a new
+chat starts as read-only Ask. `messaging/messaging-chat-mode.ts` resolves it via
+`resolveFollowUpMode` (a still-queued first turn lends its queued mode) at every
+Teams/WhatsApp enqueue site. A mode prefix always continues or starts the targeted chat;
+there is no separate hand-off job. An empty mode prefix replies "Send a message to start a chat.".
 WhatsApp `list remotes` (servers numbered `n`, their repos `n.m`, offline servers bare) and
 `list topics <n.m|name@server> [-v]` (10 most recent remote chats, read-only footer) are
 answered by `messaging/remote-browse.ts` over the route-layer `WorkspaceDirectory`

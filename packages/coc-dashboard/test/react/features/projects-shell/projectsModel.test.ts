@@ -5,6 +5,7 @@
 
 import { describe, it, expect } from 'vitest';
 import {
+    statusLine,
     buildChats,
     buildProjectSections,
     chatHash,
@@ -241,5 +242,14 @@ describe('read state', () => {
         // A new turn finished after it was read.
         expect(isUnread({ ...chat, endTime: '2026-12-12T11:00:00Z' }, { c1: '2026-12-12T10:00:00.000Z' })).toBe(true);
         expect(isUnread({ ...chat, status: 'running' }, {})).toBe(false);
+    });
+});
+
+describe('statusLine', () => {
+    it('drops markdown markers and collapses spaces', () => {
+        expect(statusLine('## Summary **PR 12** opened - CI green')).toBe('Summary PR 12 opened - CI green');
+        expect(statusLine('- first item > quoted 1. step')).toBe('first item > quoted 1. step');
+        expect(statusLine(undefined)).toBe('');
+        expect(statusLine('Plain text stays')).toBe('Plain text stays');
     });
 });
