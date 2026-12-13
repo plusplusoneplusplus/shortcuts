@@ -5,7 +5,6 @@
 
 import { describe, it, expect } from 'vitest';
 import * as fs from 'fs';
-import * as path from 'path';
 import {
     MAX_INDENT,
     INDENT_TYPES,
@@ -16,13 +15,12 @@ import {
     renderIndentAttr,
     createIndentAttribute,
 } from '@plusplusoneplusplus/tiptap-kit/indent';
+import { tiptapDistPath } from '../../helpers/tiptap-package';
 
-const INDENT_DIR = path.join(__dirname, '..', '..', '..', '..', 'tiptap-kit', 'src', 'indent');
-const EXTENSION_PATH = path.join(INDENT_DIR, 'indentExtension.ts');
-const SHARED_PATH = path.join(INDENT_DIR, 'shared.ts');
-const CSS_PATH = path.join(
-    __dirname, '..', '..', '..', '..', 'tiptap-react', 'src', 'styles.css',
-);
+// The installed package's built modules: tsc keeps these strings intact.
+const EXTENSION_PATH = tiptapDistPath('tiptap-kit', 'indent', 'indentExtension.js');
+const SHARED_PATH = tiptapDistPath('tiptap-kit', 'indent', 'shared.js');
+const CSS_PATH = tiptapDistPath('tiptap-react', 'styles.css');
 
 const source = fs.readFileSync(EXTENSION_PATH, 'utf-8');
 const sharedSource = fs.readFileSync(SHARED_PATH, 'utf-8');

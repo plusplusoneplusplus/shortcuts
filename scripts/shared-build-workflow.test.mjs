@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { mkdtempSync, readdirSync, readFileSync, rmSync, statSync } from "node:fs";
+import { existsSync, mkdtempSync, readdirSync, readFileSync, rmSync, statSync } from "node:fs";
 import { spawnSync } from "node:child_process";
 import os from "node:os";
 import path from "node:path";
@@ -424,9 +424,10 @@ test("build-shared builds every workspace package the SPA bundle imports", () =>
 
     for (const specifier of spaWorkspaceImports()) {
         const pkg = specifier.split("/")[1];
-        const manifest = JSON.parse(
-            readFileSync(path.join(repoRoot, "packages", pkg, "package.json"), "utf8"),
-        );
+        const manifestPath = path.join(repoRoot, "packages", pkg, "package.json");
+        // Not a workspace: installed already built from npm (the tiptap packages).
+        if (!existsSync(manifestPath)) continue;
+        const manifest = JSON.parse(readFileSync(manifestPath, "utf8"));
         // A package served straight from src/ needs no build step.
         const entry = manifest.main ?? "";
         if (!entry.includes("dist")) continue;

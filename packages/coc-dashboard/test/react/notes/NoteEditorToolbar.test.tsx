@@ -10,7 +10,7 @@ const tableWidthMocks = vi.hoisted(() => ({
 
 // Header-ness is read off a real ProseMirror doc, which the mock editor has no
 // way to supply, so the helper is stubbed here and exercised for real in
-// packages/tiptap-kit/test/table-header-state.test.ts.
+// the tiptap-kit repository (test/table-header-state.test.ts).
 const tableHeaderMocks = vi.hoisted(() => ({
     tableHeaderState: vi.fn(() => ({ row: false, column: false })),
 }));

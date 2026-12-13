@@ -126,7 +126,7 @@ npm ci
 npm run build
 ```
 
-In an existing clone, run `git submodule update --init --recursive` before `npm ci`, and again after pulling a submodule pointer change (including before Docker builds). The `packages/tiptap-*` submodules build from source as npm workspaces. Change them in their own repositories first, then commit the updated pointer here; they are versioned and released outside this repo's Changesets.
+In an existing clone, run `git submodule update --init --recursive` before `npm ci`, and again after pulling a submodule pointer change (including before Docker builds). The submodules are the Rust auth and messaging SDKs under `packages/coc-native/rust/sdks/`. The Tiptap editor packages come from npm: change them in their own repositories, publish a release, then bump the version here.
 
 ## Packages
 
@@ -141,7 +141,7 @@ In an existing clone, run `git submodule update --init --recursive` before `npm 
 | [`coc-native`](packages/coc-native/) | Rust/N-API addon: file search, Git, indexing, auth, messaging |
 | [`coccontainer`](packages/coccontainer/) | Gateway aggregating multiple CoC instances |
 | [`coc-desktop`](packages/coc-desktop/) | Electron desktop app |
-| `tiptap-kit`, `tiptap-react`, `tiptap-embeds` | Editor packages (Git submodules) |
+| `tiptap-kit`, `tiptap-react`, `tiptap-embeds` | Editor packages ([npm](https://www.npmjs.com/package/@plusplusoneplusplus/tiptap-kit), own repositories) |
 
 ## Links
 
