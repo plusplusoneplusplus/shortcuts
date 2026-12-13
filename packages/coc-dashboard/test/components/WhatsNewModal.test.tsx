@@ -80,14 +80,15 @@ describe('WhatsNewModal', () => {
         expect(screen.queryByTestId('whats-new-prerelease-badge')).toBeNull();
     });
 
-    it('escapes untrusted markup in the notes instead of injecting it', async () => {
-        respond({ ...CONTENT, notes: 'hello <img src=x onerror="alert(1)">' });
+    it('drops unsafe markup in the notes instead of injecting it', async () => {
+        respond({ ...CONTENT, notes: 'hello <img src=x onerror="alert(1)"> <script>alert(2)</script><b>bold</b>' });
         await renderModal();
 
         const body = await screen.findByTestId('whats-new-notes');
-        expect(body.querySelector('img')).toBeNull();
-        expect(body.innerHTML).toContain('&lt;img');
-        expect(body.textContent).toContain('<img src=x onerror="alert(1)">');
+        expect(body.querySelector('img, script')).toBeNull();
+        expect(body.innerHTML).not.toMatch(/onerror|alert/);
+        expect(body.querySelector('b')?.textContent).toBe('bold');
+        expect(body.textContent).toContain('hello');
     });
 
     it('shows an early-build badge for a prerelease', async () => {
