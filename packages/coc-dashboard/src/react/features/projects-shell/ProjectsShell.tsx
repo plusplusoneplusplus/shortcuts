@@ -35,6 +35,7 @@ import { ScheduledView } from './ScheduledView';
 import { SearchView } from './SearchView';
 import { ArtifactsView, GLOBAL_ARTIFACT_SOURCE, type ArtifactSource } from './ArtifactsView';
 import { useProjectChats, useProjectMemberIds } from './useProjectChats';
+import { ProjectPinsContext } from './ThreadList';
 import {
     GLOBAL_WORKSPACE_ID,
     NEW_GLOBAL_CHAT_HASH,
@@ -113,6 +114,7 @@ export function ProjectsShell({ onAdminOpen }: { onAdminOpen: () => void }) {
     const togglePin = useCallback((key: string) => {
         setPinned(prev => { const next = togglePinned(prev, key); writePinned(next); return next; });
     }, []);
+    const pinsValue = useMemo(() => ({ pinned, togglePin }), [pinned, togglePin]);
 
     // The project ⋯ menu: Rename saves inline; Settings / Icon and color and Delete open dialogs.
     const [settingsFor, setSettingsFor] = useState<{ project: ShellProject; appearanceOnly: boolean } | null>(null);
@@ -216,6 +218,7 @@ export function ProjectsShell({ onAdminOpen }: { onAdminOpen: () => void }) {
     const mobileTitle = route.kind === 'inbox' ? 'Inbox' : route.kind === 'projects' ? 'Projects' : route.kind === 'artifacts' ? 'Artifacts' : route.kind === 'scheduled' ? 'Scheduled' : route.kind === 'search' ? 'Search' : project?.name ?? 'CoC';
 
     return (
+        <ProjectPinsContext.Provider value={pinsValue}>
         <div className={cn('flex h-full min-h-0 bg-white text-[#1e1e1e] dark:bg-[#1e1e1e] dark:text-[#cccccc]', macTitleBar && !isMobile && 'mac-titlebar-shell relative isolate')}
             data-testid="projects-shell">
             <RemoteConnectionPoller onStatusChanged={() => { void fetchRepos(); }} refreshKey={remoteConnectionKey} />
@@ -308,5 +311,6 @@ export function ProjectsShell({ onAdminOpen }: { onAdminOpen: () => void }) {
                 }}
             />
         </div>
+        </ProjectPinsContext.Provider>
     );
 }

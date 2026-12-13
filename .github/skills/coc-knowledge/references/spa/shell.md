@@ -216,9 +216,16 @@ hidden. It is laid out like the Claude app and is UI only:
   panel has only its own resource tabs (`scopeHasThreads` false). A project's
   panel always shows, with Threads (an
   Artifacts strip from `artifacts.list` for the whole local project; a card
-  opens `CanvasPanel` in the panel. Then search and
-  stage groups: Ready for review (done with a PR), Waiting on you (question or
-  failed), Working, Idle, Resolved (collapsed). It lists the project's
+  opens `CanvasPanel` in the panel. Then `ThreadList.tsx`: search, a view
+  options menu (group by Status, Date or None; sort by date updated or created;
+  saved in localStorage `coc-projects-thread-view`), and by default the stage
+  groups Ready for review (done with a PR), Waiting on you (question or
+  failed), Working, Idle, Resolved (collapsed). Each row has a ⋯ menu
+  (`RowMenu.tsx`, shared with the project menu): Open in new window, Rename
+  (`customTitle`), Pin (sidebar pins via `ProjectPinsContext`), Resolve/Reopen,
+  Archive; sandbox threads get only Resolve, remote projects nothing. The state
+  dot turns into a checkbox on hover; selected rows get a bulk Resolve (stopped
+  threads only) / Archive (local chats only) bar. It lists the project's
   chats and their threads without the orchestrator itself, plus the project's
   sandbox threads with PR chips; a thread opens inside the panel with "Open full
   width", a sandbox thread as `RemoteChatPane`) and
@@ -233,8 +240,8 @@ hidden. It is laid out like the Claude app and is UI only:
   `threadMarks` via `POST /api/repo-groups/:id/threads`), none after Reopen,
   else the group's `adoptedAt`. Opening a project with no `adoptedAt` stamps it,
   so chats that finished before the Projects look land in Resolved. New
-  activity reopens a chat by itself. Hover Resolve / Reopen on Threads rows and
-  repo home rows (resolved chats collapse under "Show resolved"); chats marked
+  activity reopens a chat by itself. Resolve / Reopen on Threads rows (⋯ menu)
+  and hover on repo home rows (resolved chats collapse under "Show resolved"); chats marked
   resolved leave sidebar Recents (`isMarkedResolved`), and Inbox skips resolved
   chats.
 - Project settings (`ProjectSettingsDialog.tsx`, from the project ⋯ menu's

@@ -474,3 +474,21 @@ export function resolvePinned(pinned: readonly string[], projects: readonly Shel
     }
     return out;
 }
+
+// ── Formatting ───────────────────────────────────────────────────────────────
+
+export function timeAgo(iso: string | undefined, now = Date.now()): string {
+    const t = Date.parse(iso ?? '');
+    if (!Number.isFinite(t)) return '';
+    const minutes = Math.max(0, Math.round((now - t) / 60000));
+    if (minutes < 1) return 'now';
+    if (minutes < 60) return `${minutes}m`;
+    const hours = Math.round(minutes / 60);
+    return hours < 48 ? `${hours}h` : `${Math.round(hours / 24)}d`;
+}
+
+/** "#123" for a pull request URL, else the URL's last segment. */
+export function prLabel(url: string): string {
+    const m = /\/pull(?:requests?)?\/(\d+)/.exec(url);
+    return m ? `#${m[1]}` : url.split('/').filter(Boolean).pop() ?? url;
+}
