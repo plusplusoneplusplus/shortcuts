@@ -247,10 +247,10 @@ for host and WSL, preserves Git ordering and absent binary counts, and reads fre
 state without a route metadata cache. Root file lists include initial additions. Native contracts
 and migration boundaries belong in the native instructions below.
 
-`auth` comes from the auth-sdk submodule at `rust/sdks/auth-sdk` (tested in its own repo; the addon lockfile and audit cover it).
+`auth` comes from the auth-sdk submodule at `sdks/auth-sdk`, with its N-API bindings and TypeScript wrapper in that repo's `node/` (tested there). CoC links the auth-sdk and messaging-sdk bindings into a separate binary, `coc-native-sdks.<triple>.node` (crate `sdks/addon/`, own lockfile, audit and CI cache), and `src/sdks.ts` points both wrappers at it; `@plusplusoneplusplus/coc-native` re-exports their APIs.
 It is independent of Node; its Microsoft module provides immutable source-pinned
 OAuth/Azure CLI providers and explicit PKCE/device sign-in. The addon exposes
-`MicrosoftTokenProvider` and `MicrosoftOAuthSignIn` through `src/auth.ts`.
+`MicrosoftTokenProvider` and `MicrosoftOAuthSignIn` through auth-sdk's `node/src/auth.ts`.
 `exchange_refresh_token` shares the Microsoft transport/parser and
 accepts caller-owned refresh secrets without account metadata or storage access;
 native OAuth acquisition retains discovery, identity checks and locked persistence.
@@ -275,13 +275,13 @@ verified account descriptor and configuration binding under the host data direct
 CoC and container production callers do not import or refresh Copilot's OAuth cache.
 
 `auth::github` owns read-only Copilot config/OS and GitHub CLI acquisition;
-`src/github-auth.ts` exposes isolated one-shot cancellation without caching or
+auth-sdk's `node/src/github-auth.ts` exposes isolated one-shot cancellation without caching or
 refresh. Copilot RPC, environment/custom resolvers and service authorization
 stay in TypeScript. See the native instructions for exact-key and platform contracts.
 `auth::claude::acquire_token` owns source-pinned read/check/lock/re-read/
 refresh/persist acquisition, with cancellation and a deadline. Callers sharing
 credentials must share a private coordination directory; external Claude CLI
-writers remain outside that lock protocol. `src/claude-auth.ts` exposes one-shot
+writers remain outside that lock protocol. auth-sdk's `node/src/claude-auth.ts` exposes one-shot
 `acquireClaudeCredential(options, signal?)` with caller-owned absolute paths,
 a 30-second default bounded timeout, and cancellation through Node publication.
 Queued workers are revoked before I/O; running acquisition settles before
@@ -289,7 +289,7 @@ delivery. Refresh secrets stay in Rust; returned access metadata is frozen and e
 HTTP status and allowlisted rejection values.
 Shared types, storage and lifecycle remain vendor-neutral. Protocol/security
 contracts belong in the
-[crate documentation](../../../../packages/coc-native/rust/sdks/auth-sdk/README.md).
+[crate documentation](../../../../packages/coc-native/sdks/auth-sdk/README.md).
 
 auth-sdk also produces the standalone `auth` executable, installed
 with `cargo install --locked --git https://github.com/plusplusoneplusplus/auth-sdk`. Its
@@ -299,16 +299,16 @@ Direct browser/device OAuth and source-specific token commands accept explicit
 configuration. Output is JSON Lines with masked secrets;
 `--show-secrets` reveals full output with a warning. It has its own CI,
 does not migrate consumers, and is not bundled into Node or desktop installers.
-See [CLI usage](../../../../packages/coc-native/rust/sdks/auth-sdk/README.md).
+See [CLI usage](../../../../packages/coc-native/sdks/auth-sdk/README.md).
 
-The messaging-sdk submodule at `packages/coc-native/rust/sdks/messaging-sdk` provides
+The messaging-sdk submodule at `packages/coc-native/sdks/messaging-sdk` provides
 the `whatsapp` and `messaging-connector` crates and, in `crates/teams`,
 the `teams` library and chat executable, with its own CI,
 and always includes MCP and IC3/Trouter. Default features enable Graph and the CLI;
 library-only consumers disable defaults and optionally enable `graph`.
 It is installed separately with `cargo install --locked --git https://github.com/plusplusoneplusplus/messaging-sdk teams`. Usage and authentication contracts belong in the
-[Teams SDK instructions](../../../../packages/coc-native/rust/sdks/messaging-sdk/crates/teams/AGENTS.md).
-The addon's `src/teams.ts` exposes one account-pinned session with `connect`, `request`, and `dispose`. One caller-owned credential provider serves reads and writes; see the
+[Teams SDK instructions](../../../../packages/coc-native/sdks/messaging-sdk/crates/teams/AGENTS.md).
+messaging-sdk's `node/src/teams.ts` exposes one account-pinned session with `connect`, `request`, and `dispose`. One caller-owned credential provider serves reads and writes; see the
 [Teams boundary contract](../../../../packages/coc-native/AGENTS.md#teams-capability).
 
 The loader accepts `COC_NATIVE_PATH`, local binaries and target-specific prebuilts.

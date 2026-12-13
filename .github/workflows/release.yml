@@ -68,7 +68,9 @@ jobs:
         run: cargo install cargo-audit --locked
 
       - name: Audit Rust dependency graph
-        run: cargo audit --file packages/coc-native/rust/Cargo.lock
+        run: |
+          cargo audit --file packages/coc-native/rust/Cargo.lock
+          cargo audit --file packages/coc-native/sdks/addon/Cargo.lock
 
   # AC-03 — macOS binary (.dmg).
   # One N-API binary per shipped platform. Each runs its own Rust and boundary
@@ -126,7 +128,9 @@ jobs:
       - name: Cache Rust build
         uses: Swatinem/rust-cache@v2
         with:
-          workspaces: packages/coc-native/rust
+          workspaces: |
+            packages/coc-native/rust
+            packages/coc-native/sdks/addon
           key: ${{ matrix.triple }}
 
       - name: Install dependencies
@@ -142,6 +146,8 @@ jobs:
         shell: bash
         run: |
           test -f "packages/coc-native/coc-native.${{ matrix.triple }}.node"
+          # The auth and messaging SDKs' addon, built by the same command.
+          test -f "packages/coc-native/coc-native-sdks.${{ matrix.triple }}.node"
           # The stdio symbol language server, built by the same command. A
           # release missing it leaves C-family navigation with only clangd.
           ls "packages/coc-native/coc-symbols-lsp.${{ matrix.triple }}"* >/dev/null
@@ -157,6 +163,7 @@ jobs:
           name: coc-native-${{ matrix.triple }}
           path: |
             packages/coc-native/coc-native.${{ matrix.triple }}.node
+            packages/coc-native/coc-native-sdks.${{ matrix.triple }}.node
             packages/coc-native/coc-symbols-lsp.${{ matrix.triple }}
             packages/coc-native/coc-symbols-lsp.${{ matrix.triple }}.exe
             packages/coc-native/skiff.${{ matrix.triple }}.exe
@@ -213,6 +220,7 @@ jobs:
         run: |
           node scripts/stage-native-binaries.mjs packages/coc-native/artifacts
           test -f packages/coc-native/prebuilt/darwin-arm64/coc-native.darwin-arm64.node
+          test -f packages/coc-native/prebuilt/darwin-arm64/coc-native-sdks.darwin-arm64.node
           test -f packages/coc-native/prebuilt/darwin-arm64/coc-symbols-lsp.darwin-arm64
           test -f packages/coc-native/prebuilt/darwin-arm64/skiff.darwin-arm64
 
@@ -277,6 +285,7 @@ jobs:
         run: |
           node scripts/stage-native-binaries.mjs packages/coc-native/artifacts
           test -f packages/coc-native/prebuilt/win32-x64-msvc/coc-native.win32-x64-msvc.node
+          test -f packages/coc-native/prebuilt/win32-x64-msvc/coc-native-sdks.win32-x64-msvc.node
           test -f packages/coc-native/prebuilt/win32-x64-msvc/coc-symbols-lsp.win32-x64-msvc.exe
           test -f packages/coc-native/prebuilt/win32-x64-msvc/skiff.win32-x64-msvc.exe
 
@@ -338,8 +347,10 @@ jobs:
         run: |
           node scripts/stage-native-binaries.mjs packages/coc-native/artifacts
           test -f packages/coc-native/prebuilt/linux-x64-gnu/coc-native.linux-x64-gnu.node
+          test -f packages/coc-native/prebuilt/linux-x64-gnu/coc-native-sdks.linux-x64-gnu.node
           test -f packages/coc-native/prebuilt/linux-x64-gnu/coc-symbols-lsp.linux-x64-gnu
           test -f packages/coc-native/prebuilt/linux-arm64-gnu/coc-native.linux-arm64-gnu.node
+          test -f packages/coc-native/prebuilt/linux-arm64-gnu/coc-native-sdks.linux-arm64-gnu.node
           test -f packages/coc-native/prebuilt/linux-arm64-gnu/coc-symbols-lsp.linux-arm64-gnu
 
       - name: Set up QEMU

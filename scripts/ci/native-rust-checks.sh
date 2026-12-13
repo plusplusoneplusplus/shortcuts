@@ -1,9 +1,11 @@
 #!/usr/bin/env bash
 # The coc-native Rust gate CI runs before building the addon: formatting,
 # clippy, the crate suites, and builds of the standalone crates outside the
-# workspace. The auth and messaging (Teams, WhatsApp) SDKs (submodules under rust/sdks/)
-# are tested in their own repos; here they only build as the addon's
-# dependencies. Run it from the repository root to reproduce CI locally.
+# workspace. The auth and messaging (Teams, WhatsApp) SDKs and their N-API
+# bindings (submodules under sdks/) are tested in their own repos and linked
+# into the separate SDK addon (sdks/addon/), which the coc-native job builds;
+# here that crate only gets a formatting check. Run it from the repository
+# root to reproduce CI locally.
 set -euo pipefail
 
 manifest=packages/coc-native/rust/Cargo.toml
@@ -20,6 +22,7 @@ fi
 step() { echo "::endgroup::"; echo "::group::$*"; }
 echo "::group::Check formatting"
 cargo fmt --manifest-path "$manifest" --all -- --check
+cargo fmt --manifest-path packages/coc-native/sdks/addon/Cargo.toml -- --check
 
 # The addon links against Node's symbols, so it gets no --all-targets.
 step "Lint"

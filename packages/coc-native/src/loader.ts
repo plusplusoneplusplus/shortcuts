@@ -21,9 +21,10 @@ import * as fs from 'fs';
 import * as path from 'path';
 
 import type { NativeAddon, NativeAddonStatus } from './types';
+import { packageRootFrom } from './package-root';
 
 /** Package root — one level above the compiled `dist/`. */
-const PACKAGE_ROOT = path.resolve(__dirname, '..');
+const PACKAGE_ROOT = packageRootFrom(__dirname);
 
 /** Triples the release workflow publishes a prebuilt binary for. */
 const RELEASED_TRIPLES = [
@@ -42,6 +43,16 @@ export class NativeAddonLoadError extends Error {
     constructor(message: string, options?: { cause?: unknown }) {
         super(message, options);
     }
+
+    /**
+     * The SDK wrappers (auth-sdk, messaging-sdk) raise their own class of the
+     * same name for the same failure. `instanceof` here matches those too, so
+     * callers handle a missing binary or capability one way whichever package
+     * it came from.
+     */
+    static [Symbol.hasInstance](value: unknown): boolean {
+        return value instanceof Error && value.name === 'NativeAddonLoadError';
+    }
 }
 
 /** Platform/arch/abi triple used in binary file names. */
@@ -54,6 +65,11 @@ export function nativeTriple(platform: string = process.platform, arch: string =
 /** Binary file name for a platform/arch. */
 export function nativeBinaryName(platform: string = process.platform, arch: string = process.arch): string {
     return `coc-native.${nativeTriple(platform, arch)}.node`;
+}
+
+/** File name of the SDK addon (auth, Teams, WhatsApp bindings) for a platform/arch. */
+export function sdksBinaryName(platform: string = process.platform, arch: string = process.arch): string {
+    return `coc-native-sdks.${nativeTriple(platform, arch)}.node`;
 }
 
 /** Every path the loader will try, in order. */
@@ -69,6 +85,16 @@ export function nativeBinaryCandidates(
         path.join(packageRoot, 'prebuilt', triple, name),
         path.join(packageRoot, 'prebuilt', triple, 'coc-native.node'),
     ];
+}
+
+/** Every path the SDK addon loader will try, in order. */
+export function sdksBinaryCandidates(
+    packageRoot: string = PACKAGE_ROOT,
+    platform: string = process.platform,
+    arch: string = process.arch,
+): string[] {
+    const name = sdksBinaryName(platform, arch);
+    return [path.join(packageRoot, name), path.join(packageRoot, 'prebuilt', nativeTriple(platform, arch), name)];
 }
 
 /**
@@ -114,11 +140,14 @@ type Resolution =
     | { addon: null; status: NativeAddonStatus; error: NativeAddonLoadError };
 
 let cached: Resolution | undefined;
+let cachedSdks: Resolution | undefined;
 
 /** Resolve the addon. Records failures rather than throwing, so status works. */
-function resolveAddon(): Resolution {
-    const override = process.env.COC_NATIVE_PATH;
-    const candidates = override ? [override] : nativeBinaryCandidates();
+function resolveAddon(
+    override: string | undefined = process.env.COC_NATIVE_PATH,
+    defaults: () => string[] = () => nativeBinaryCandidates(),
+): Resolution {
+    const candidates = override ? [override] : defaults();
 
     for (const candidate of candidates) {
         if (!fs.existsSync(candidate)) continue;
@@ -163,7 +192,25 @@ export function nativeAddonStatus(): NativeAddonStatus {
     return cached.status;
 }
 
+/**
+ * The SDK addon (`coc-native-sdks`): the auth-sdk and messaging-sdk bindings,
+ * built and cached apart from the main addon. `COC_NATIVE_SDKS_PATH` overrides
+ * the location. Throws {@link NativeAddonLoadError}; cached.
+ */
+export function loadNativeSdksAddon(): NativeAddon {
+    cachedSdks ??= resolveAddon(process.env.COC_NATIVE_SDKS_PATH, () => sdksBinaryCandidates());
+    if (cachedSdks.error) throw cachedSdks.error;
+    return cachedSdks.addon;
+}
+
+/** Whether the SDK addon is usable. Never throws; cached. */
+export function nativeSdksAddonStatus(): NativeAddonStatus {
+    cachedSdks ??= resolveAddon(process.env.COC_NATIVE_SDKS_PATH, () => sdksBinaryCandidates());
+    return cachedSdks.status;
+}
+
 /** Drop the cached resolution — for tests that flip the environment. */
 export function resetNativeAddonCache(): void {
     cached = undefined;
+    cachedSdks = undefined;
 }
