@@ -28,6 +28,7 @@ import { NotificationProvider } from '../../../src/react/contexts/NotificationCo
 import { TaskProvider } from '../../../src/react/contexts/TaskContext';
 import { toQueueProcessId } from '../../../src/react/utils/queue-process-id';
 import { UnifiedPanelHostProvider } from '../../../src/react/features/repo-detail/unified-right-panel/unifiedPanelHost';
+import { HISTORY_STEP_KEY } from '../../../src/react/hooks/ui/useHistoryStep';
 import { workspaceDockModeStorageKey, workspaceDockOpenStorageKey } from '../../../src/react/features/repo-detail/WorkspaceDockToggle';
 import { readUnifiedTreeState, writeUnifiedTreeState } from '../../../src/react/features/repo-detail/unified-right-panel/unifiedPanelTree';
 import { readUnifiedPanelState, clearUnifiedPanelState } from '../../../src/react/features/repo-detail/unified-right-panel/unifiedPanelStore';
@@ -1007,6 +1008,7 @@ describe('ChatDetail — source-link entry point with the unified right panel (A
         await settleHistory();
         dispatchSourceLink({ filePath: '/repos/main/src/b.ts', wsId: WS_ID });
         await waitFor(() => expect(screen.getByTestId('chat-file-step')).toBeTruthy());
+        await waitFor(() => expect(isHistoryStepOnTop()).toBe(true));
         await act(async () => { window.history.back(); });
         await waitFor(() => expect(screen.queryByTestId('chat-file-step')).toBeNull());
         expect(screen.getByTestId('activity-chat-detail')).toBeTruthy();
@@ -1016,6 +1018,13 @@ describe('ChatDetail — source-link entry point with the unified right panel (A
 /** Lets the file step drop its history entry (a timer, then an async Back), as it would between clicks. */
 async function settleHistory() {
     await act(async () => { await new Promise(resolve => setTimeout(resolve, 20)); });
+    // On a busy machine the Back may land later than that: wait until the entry is really gone.
+    await waitFor(() => expect(isHistoryStepOnTop()).toBe(false));
+}
+
+function isHistoryStepOnTop(): boolean {
+    const state = window.history.state as Record<string, unknown> | null;
+    return !!state && state[HISTORY_STEP_KEY] === true;
 }
 
 describe('ChatDetail — Implement-plan path with the unified right panel', () => {
