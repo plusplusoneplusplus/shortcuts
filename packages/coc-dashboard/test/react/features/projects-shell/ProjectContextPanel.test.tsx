@@ -165,7 +165,15 @@ describe('ProjectContextPanel', () => {
         render(<ProjectContextPanel project={project} canEdit />);
         await screen.findAllByTestId('projects-context-item');
         openAdd('github');
-        expect((await screen.findByRole('alert')).textContent).toContain('Connect a github.com account');
+        expect((await screen.findByTestId('projects-context-list-error')).textContent).toContain('Connect a github.com account');
+        // A typed owner/repo is added even when the account can't list repos; the hint stays.
+        fireEvent.click(screen.getByTestId('projects-context-add-submit'));
+        expect(screen.getByTestId('projects-context-list-error')).toBeTruthy();
+        expect(screen.getAllByRole('alert').map(a => a.textContent)).toContain('Pick a repo, or type owner/repo.');
+        service.addProjectRepos.mockResolvedValue([folder]);
+        fireEvent.change(screen.getByTestId('projects-context-search'), { target: { value: 'octocat/Spoon-Knife' } });
+        fireEvent.keyDown(screen.getByTestId('projects-context-search'), { key: 'Enter' });
+        await waitFor(() => expect(service.addProjectRepos).toHaveBeenCalledWith('group-a', [{ url: 'https://github.com/octocat/Spoon-Knife' }], undefined));
     });
 
     it('walks Azure DevOps organization, project and repos', async () => {
@@ -194,7 +202,7 @@ describe('ProjectContextPanel', () => {
         expect(screen.getByRole('alert').textContent).toBe('Enter a repo URL.');
         fireEvent.change(screen.getByTestId('projects-context-url'), { target: { value: 'https://github.com/o/c ' } });
         fireEvent.change(screen.getByTestId('projects-context-url-branch'), { target: { value: 'release' } });
-        fireEvent.click(screen.getByTestId('projects-context-add-submit'));
+        fireEvent.keyDown(screen.getByTestId('projects-context-url-branch'), { key: 'Enter' });
         await waitFor(() => expect(service.addProjectRepos).toHaveBeenCalledWith('group-a', [{ url: 'https://github.com/o/c', branch: 'release' }], undefined));
     });
 

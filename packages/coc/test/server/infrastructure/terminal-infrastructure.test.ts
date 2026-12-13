@@ -1,8 +1,8 @@
 /**
  * Verifies:
  * - Returns undefined when terminal.enabled is false
- * - Returns undefined when node-pty is unavailable (logs warning)
- * - Returns TerminalInfrastructure when enabled and node-pty is available
+ * - Returns undefined when the terminal module is unavailable (logs warning)
+ * - Returns TerminalInfrastructure when enabled and the native PTY is available
  */
 
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
@@ -54,10 +54,10 @@ describe('createTerminalInfrastructure', () => {
         expect(infoSpy).not.toHaveBeenCalled();
     });
 
-    it('returns undefined when node-pty is unavailable and logs warning', async () => {
+    it('returns undefined when the terminal module is unavailable and logs warning', async () => {
         // Mock require to fail for the terminal ws server module
         vi.doMock('../../../src/server/terminal/terminal-ws-server', () => {
-            throw new Error('Cannot find module node-pty');
+            throw new Error('Cannot load the native PTY');
         });
 
         // Clear the module cache to force re-evaluation with the mock
@@ -82,22 +82,21 @@ describe('createTerminalInfrastructure', () => {
         expect(result).toBeUndefined();
         expect(warnSpy).toHaveBeenCalledWith(
             expect.objectContaining({ err: expect.any(Error) }),
-            expect.stringContaining('node-pty unavailable'),
+            expect.stringContaining('terminal module unavailable'),
         );
     });
 
-    it('returns infrastructure when enabled and node-pty is available', async () => {
+    it('returns infrastructure when enabled and the native PTY is available', async () => {
         const { createTerminalInfrastructure } = await import(
             '../../../src/server/infrastructure/terminal-infrastructure'
         );
 
-        // The real TerminalWebSocketServer will try to load node-pty;
-        // if node-pty is not installed in CI, this will return undefined.
-        // We test with the real module if available, skip gracefully otherwise.
+        // The real TerminalWebSocketServer loads the native PTY capability;
+        // if the addon is not built, this returns undefined.
         const result = createTerminalInfrastructure(store, makeConfig(true));
 
         if (result === undefined) {
-            // node-pty not installed — the factory correctly returned undefined
+            // native PTY unavailable — the factory correctly returned undefined
             expect(warnSpy).toHaveBeenCalled();
             return;
         }

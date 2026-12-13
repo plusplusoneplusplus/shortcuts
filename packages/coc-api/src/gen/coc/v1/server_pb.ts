@@ -12,7 +12,7 @@ import type { Message } from "@bufbuild/protobuf";
  * Describes the file coc/v1/server.proto.
  */
 export const file_coc_v1_server: GenFile = /*@__PURE__*/
-  fileDesc("ChNjb2MvdjEvc2VydmVyLnByb3RvEgZjb2MudjEiEgoQR2V0U2VydmVyUmVxdWVzdCIzChFHZXRTZXJ2ZXJSZXNwb25zZRIeCgZzZXJ2ZXIYASABKAsyDi5jb2MudjEuU2VydmVyIp4BCgZTZXJ2ZXISDAoEbmFtZRgBIAEoCRIPCgd2ZXJzaW9uGAIgASgJEhAKCGlkZW50aXR5GAMgASgJEi4KCnN0YXJ0ZWRfYXQYBCABKAsyGi5nb29nbGUucHJvdG9idWYuVGltZXN0YW1wEhMKC2FwaV92ZXJzaW9uGAUgASgFEh4KFnVzYWdlX2xpbWl0X2F1dG9fcmV0cnkYBiABKAgyUQoNU2VydmVyU2VydmljZRJACglHZXRTZXJ2ZXISGC5jb2MudjEuR2V0U2VydmVyUmVxdWVzdBoZLmNvYy52MS5HZXRTZXJ2ZXJSZXNwb25zZWIGcHJvdG8z", [file_google_protobuf_timestamp]);
+  fileDesc("ChNjb2MvdjEvc2VydmVyLnByb3RvEgZjb2MudjEiEgoQR2V0U2VydmVyUmVxdWVzdCIzChFHZXRTZXJ2ZXJSZXNwb25zZRIeCgZzZXJ2ZXIYASABKAsyDi5jb2MudjEuU2VydmVyIsoBCgZTZXJ2ZXISDAoEbmFtZRgBIAEoCRIPCgd2ZXJzaW9uGAIgASgJEhAKCGlkZW50aXR5GAMgASgJEi4KCnN0YXJ0ZWRfYXQYBCABKAsyGi5nb29nbGUucHJvdG9idWYuVGltZXN0YW1wEhMKC2FwaV92ZXJzaW9uGAUgASgFEh4KFnVzYWdlX2xpbWl0X2F1dG9fcmV0cnkYBiABKAgSEAoIZGF0YV9kaXIYByABKAkSGAoQY29uZmlnX2ZpbGVfcGF0aBgIIAEoCTJRCg1TZXJ2ZXJTZXJ2aWNlEkAKCUdldFNlcnZlchIYLmNvYy52MS5HZXRTZXJ2ZXJSZXF1ZXN0GhkuY29jLnYxLkdldFNlcnZlclJlc3BvbnNlYgZwcm90bzM", [file_google_protobuf_timestamp]);
 
 /**
  * @generated from message coc.v1.GetServerRequest
@@ -92,6 +92,20 @@ export type Server = Message<"coc.v1.Server"> & {
    * @generated from field: bool usage_limit_auto_retry = 6;
    */
   usageLimitAutoRetry: boolean;
+
+  /**
+   * The data directory this process uses (honours --data-dir).
+   *
+   * @generated from field: string data_dir = 7;
+   */
+  dataDir: string;
+
+  /**
+   * The config file it reads and SettingService writes at SERVER scope.
+   *
+   * @generated from field: string config_file_path = 8;
+   */
+  configFilePath: string;
 };
 
 /**

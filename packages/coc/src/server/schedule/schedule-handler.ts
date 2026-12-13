@@ -17,8 +17,6 @@ import { MAX_FIRE_TEXT_BYTES, bearerToken, verifyApiToken } from './schedule-fir
 import type { RepoEventPoller } from './repo-events/repo-event-poller';
 import {
     normalizeScheduleMode,
-    parseScheduleCreateBody,
-    parseScheduleUpdateBody,
 } from './schedule-request-parser';
 
 // ============================================================================
@@ -162,45 +160,6 @@ export function registerScheduleRoutes(
     }
 
     // ------------------------------------------------------------------
-    // GET /api/workspaces/:id/schedules — List schedules for a repo
-    // ------------------------------------------------------------------
-    routes.push({
-        method: 'GET',
-        pattern: /^\/api\/workspaces\/([^/]+)\/schedules$/,
-        handler: async (_req, res, match) => {
-            const repoId = decodeURIComponent(match![1]);
-            await ensureWorkspaceLoaded(repoId);
-            const schedules = manager.getSchedules(repoId).map(s => serializeSchedule(s, manager, repoId));
-            sendJSON(res, 200, { schedules });
-        },
-    });
-
-    // ------------------------------------------------------------------
-    // POST /api/workspaces/:id/schedules — Create a schedule
-    // ------------------------------------------------------------------
-    routes.push({
-        method: 'POST',
-        pattern: /^\/api\/workspaces\/([^/]+)\/schedules$/,
-        handler: async (req, res, match) => {
-            const repoId = decodeURIComponent(match![1]);
-            const body = await parseBodyOrReject(req, res);
-            if (body === null) return;
-
-            const parsed = parseScheduleCreateBody(body);
-            if (!parsed.ok) {
-                return sendError(res, 400, parsed.error);
-            }
-
-            try {
-                const schedule = await manager.addSchedule(repoId, parsed.value);
-                sendJSON(res, 201, { schedule: serializeSchedule(schedule, manager, repoId) });
-            } catch (err) {
-                return sendError(res, 400, getErrorMessage(err, 'Failed to create schedule'));
-            }
-        },
-    });
-
-    // ------------------------------------------------------------------
     // POST /api/workspaces/:id/schedules/refine — AI-assisted instruction refinement
     //
     // Rewrites a prompt routine's free-text instructions into a clearer,
@@ -263,74 +222,6 @@ export function registerScheduleRoutes(
     });
 
     // ------------------------------------------------------------------
-    // PATCH /api/workspaces/:id/schedules/:scheduleId — Update
-    // ------------------------------------------------------------------
-    routes.push({
-        method: 'PATCH',
-        pattern: /^\/api\/workspaces\/([^/]+)\/schedules\/([^/]+)$/,
-        handler: async (req, res, match) => {
-            const repoId = decodeURIComponent(match![1]);
-            const scheduleId = decodeURIComponent(match![2]);
-
-            const body = await parseBodyOrReject(req, res);
-            if (body === null) return;
-
-            const parsed = parseScheduleUpdateBody(body);
-            if (!parsed.ok) {
-                return sendError(res, 400, parsed.error);
-            }
-            const updates = parsed.value;
-            if (updates.events !== undefined && manager.getSchedule(repoId, scheduleId)?.source === 'repo') {
-                const onError = repoOnBlockError(updates.events ?? []);
-                if (onError) return sendError(res, 400, onError);
-            }
-
-            const schedule = await manager.updateSchedule(repoId, scheduleId, updates);
-            if (!schedule) {
-                return sendError(res, 404, 'Schedule not found');
-            }
-
-            sendJSON(res, 200, { schedule: serializeSchedule(schedule, manager, repoId) });
-        },
-    });
-
-    // ------------------------------------------------------------------
-    // DELETE /api/workspaces/:id/schedules/:scheduleId — Delete
-    // ------------------------------------------------------------------
-    routes.push({
-        method: 'DELETE',
-        pattern: /^\/api\/workspaces\/([^/]+)\/schedules\/([^/]+)$/,
-        handler: async (_req, res, match) => {
-            const repoId = decodeURIComponent(match![1]);
-            const scheduleId = decodeURIComponent(match![2]);
-
-            await ensureWorkspaceLoaded(repoId);
-
-            const existing = manager.getSchedule(repoId, scheduleId);
-            if (!existing) {
-                return sendError(res, 404, 'Schedule not found');
-            }
-
-            if (existing.source === 'repo') {
-                try {
-                    await manager.removeRepoSchedule(repoId, scheduleId);
-                } catch (err) {
-                    const msg = getErrorMessage(err, 'Failed to delete repo schedule');
-                    const status = msg.includes('not found') || msg.includes('not available') ? 404 : 500;
-                    return sendError(res, status, msg);
-                }
-            } else {
-                const removed = await manager.removeSchedule(repoId, scheduleId);
-                if (!removed) {
-                    return sendError(res, 404, 'Schedule not found');
-                }
-            }
-
-            sendJSON(res, 200, { deleted: true });
-        },
-    });
-
-    // ------------------------------------------------------------------
     // POST /api/workspaces/:id/schedules/:scheduleId/move — Move between user/repo
     // ------------------------------------------------------------------
     routes.push({
@@ -357,32 +248,6 @@ export function registerScheduleRoutes(
                 sendJSON(res, 200, { schedule: serializeSchedule(schedule, manager, repoId) });
             } catch (err) {
                 return sendError(res, 400, getErrorMessage(err, 'Failed to move schedule'));
-            }
-        },
-    });
-
-    // ------------------------------------------------------------------
-    // POST /api/workspaces/:id/schedules/:scheduleId/run — Run now
-    // Body (optional): { text } — run-specific context, passed as untrusted data.
-    // ------------------------------------------------------------------
-    routes.push({
-        method: 'POST',
-        pattern: /^\/api\/workspaces\/([^/]+)\/schedules\/([^/]+)\/run$/,
-        handler: async (req, res, match) => {
-            const repoId = decodeURIComponent(match![1]);
-            const scheduleId = decodeURIComponent(match![2]);
-
-            const body = await parseBodyOrReject(req, res);
-            if (body === null) return;
-            const text = parseFireText(body ?? {});
-            if (!text.ok) return sendError(res, 400, text.error);
-
-            try {
-                const run = await manager.triggerRun(repoId, scheduleId, text.text);
-                process.stderr.write(`[Schedule] manual-run scheduleId=${scheduleId} repoId=${repoId}\n`);
-                sendJSON(res, 200, { run });
-            } catch (err) {
-                return sendError(res, 404, getErrorMessage(err, 'Failed to trigger run'));
             }
         },
     });
@@ -493,21 +358,6 @@ export function registerScheduleRoutes(
                 source: repoEvents?.status(repoId) ?? { state: 'idle' },
                 skips: repoEvents?.skips(repoId, scheduleId) ?? [],
             });
-        },
-    });
-
-    // ------------------------------------------------------------------
-    // GET /api/workspaces/:id/schedules/:scheduleId/history — History
-    // ------------------------------------------------------------------
-    routes.push({
-        method: 'GET',
-        pattern: /^\/api\/workspaces\/([^/]+)\/schedules\/([^/]+)\/history$/,
-        handler: async (_req, res, match) => {
-            const repoId = decodeURIComponent(match![1]);
-            const scheduleId = decodeURIComponent(match![2]);
-
-            const history = manager.getRunHistory(repoId, scheduleId);
-            sendJSON(res, 200, { history });
         },
     });
 }

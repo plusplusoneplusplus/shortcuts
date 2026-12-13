@@ -7,11 +7,79 @@
  * Server Restart flow.
  */
 
+import type { Page, Route } from '@playwright/test';
 import { test, expect } from './fixtures/server-fixture';
 
 // ================================================================
 // Helpers
 // ================================================================
+
+/** A reply in the Admin panel's config view shape ({ resolved, sources, configFilePath } or { error }). */
+type ConfigReply = { status: number; contentType?: string; body: string };
+type ConfigRoute = { fulfill(reply: ConfigReply): Promise<void>; continue(): Promise<void> };
+type ConfigRequest = { method(): 'GET' | 'PUT' };
+
+const SOURCE_ENUM: Record<string, string> = {
+    default: 'SETTING_SOURCE_DEFAULT',
+    file: 'SETTING_SOURCE_FILE',
+    runtime: 'SETTING_SOURCE_RUNTIME',
+};
+
+/** Is this the panel's server-config write (SettingService.UpdateSettings at SERVER scope)? */
+function isServerConfigUpdate(req: import('@playwright/test').Request): boolean {
+    return req.url().includes('/rpc/coc.v1.SettingService/UpdateSettings')
+        && JSON.parse(req.postData() ?? '{}').scope?.kind === 'SETTING_SCOPE_KIND_SERVER';
+}
+
+/**
+ * Fakes the server config the Admin panel reads and writes. `handler` sees a
+ * GET (SettingService.GetSettings) or PUT (UpdateSettings) at SERVER scope and
+ * answers in the panel's view shape; this turns the answer into Connect JSON.
+ * The reply's `configFilePath` is laid over ServerService.GetServer.
+ */
+async function routeServerConfig(
+    page: Page,
+    handler: (route: ConfigRoute, req: ConfigRequest) => unknown,
+): Promise<void> {
+    const adapt = (route: Route): ConfigRoute => ({
+        fulfill: async ({ status, body }) => {
+            const reply = JSON.parse(body);
+            if (status !== 200) {
+                return route.fulfill({ status, contentType: 'application/json', body: JSON.stringify({ code: 'internal', message: reply.error ?? 'error' }) });
+            }
+            const sources = Object.fromEntries(Object.entries(reply.sources ?? {}).map(([k, v]) => [k, SOURCE_ENUM[String(v)]]));
+            return route.fulfill({
+                status: 200,
+                contentType: 'application/json',
+                body: JSON.stringify({ values: reply.resolved ?? {}, sources, defaults: {}, revision: '1' }),
+            });
+        },
+        continue: () => route.continue(),
+    });
+    await page.route('**/rpc/coc.v1.SettingService/*', async (route, req) => {
+        const method = req.url().split('/').pop();
+        const call = JSON.parse(req.postData() ?? '{}');
+        if (call.scope?.kind !== 'SETTING_SCOPE_KIND_SERVER' || (method !== 'GetSettings' && method !== 'UpdateSettings')) {
+            return route.continue();
+        }
+        return handler(adapt(route), { method: () => (method === 'GetSettings' ? 'GET' : 'PUT') });
+    });
+    await page.route('**/rpc/coc.v1.ServerService/GetServer', async route => {
+        let reply: ConfigReply | undefined;
+        await handler({ fulfill: async r => { reply = r; }, continue: async () => {} }, { method: () => 'GET' });
+        const configFilePath = reply?.status === 200 ? JSON.parse(reply.body).configFilePath : undefined;
+        if (!configFilePath) {return route.continue();}
+        const real = await (await route.fetch()).json();
+        return route.fulfill({ json: { ...real, server: { ...real.server, configFilePath } } });
+    });
+}
+
+// The GetServer route forwards to the real server with route.fetch(); one still
+// in flight when a test ends would fail the shard outside any test. Drop the
+// routes and ignore their late errors in teardown.
+test.afterEach(async ({ page }) => {
+    await page.unrouteAll({ behavior: 'ignoreErrors' });
+});
 
 const MOCK_CONFIG_RESPONSE = {
     resolved: {
@@ -66,7 +134,7 @@ test.describe('Admin: Configuration section', () => {
 
     test('config section loads and displays resolved values', async ({ page, serverUrl }) => {
         // Intercept config request to return controlled data
-        await page.route('**/api/admin/config', (route, req) => {
+        await routeServerConfig(page, (route, req) => {
             if (req.method() === 'GET') {
                 return route.fulfill({
                     status: 200,
@@ -92,7 +160,7 @@ test.describe('Admin: Configuration section', () => {
     });
 
     test('config save sends PUT and shows success toast', async ({ page, serverUrl }) => {
-        await page.route('**/api/admin/config', (route, req) => {
+        await routeServerConfig(page, (route, req) => {
             if (req.method() === 'GET') {
                 return route.fulfill({
                     status: 200,
@@ -118,13 +186,13 @@ test.describe('Admin: Configuration section', () => {
 
         // Intercept the PUT request to verify payload
         const putPromise = page.waitForRequest(req =>
-            req.url().includes('/api/admin/config') && req.method() === 'PUT',
+            isServerConfigUpdate(req),
         );
 
         await page.click('[data-testid="settings-ai-execution-save"]');
 
         const putReq = await putPromise;
-        const body = JSON.parse(putReq.postData() ?? '{}');
+        const body = JSON.parse(putReq.postData() ?? '{}').values;
         expect(body.parallel).toBe(4);
         expect(body.output).toBe('json');
 
@@ -134,7 +202,7 @@ test.describe('Admin: Configuration section', () => {
     });
 
     test('config save validation rejects parallelism less than 1', async ({ page, serverUrl }) => {
-        await page.route('**/api/admin/config', (route, req) => {
+        await routeServerConfig(page, (route, req) => {
             if (req.method() === 'GET') {
                 return route.fulfill({
                     status: 200,
@@ -158,7 +226,7 @@ test.describe('Admin: Configuration section', () => {
     });
 
     test('config save validation rejects negative timeout', async ({ page, serverUrl }) => {
-        await page.route('**/api/admin/config', (route, req) => {
+        await routeServerConfig(page, (route, req) => {
             if (req.method() === 'GET') {
                 return route.fulfill({
                     status: 200,
@@ -183,7 +251,7 @@ test.describe('Admin: Configuration section', () => {
 
     test('config load failure shows error in Configuration card', async ({ page, serverUrl }) => {
         // Return 500 from config endpoint
-        await page.route('**/api/admin/config', route =>
+        await routeServerConfig(page, route =>
             route.fulfill({
                 status: 500,
                 contentType: 'application/json',
@@ -206,7 +274,7 @@ test.describe('Admin: Configuration section', () => {
 test.describe('Admin: Display settings', () => {
 
     test('toggle show intent announcements sends PUT via card save', async ({ page, serverUrl }) => {
-        await page.route('**/api/admin/config', (route, req) => {
+        await routeServerConfig(page, (route, req) => {
             if (req.method() === 'GET') {
                 return route.fulfill({
                     status: 200,
@@ -235,12 +303,12 @@ test.describe('Admin: Display settings', () => {
 
         // Intercept PUT and click per-card save
         const putPromise = page.waitForRequest(req =>
-            req.url().includes('/api/admin/config') && req.method() === 'PUT',
+            isServerConfigUpdate(req),
         );
         await page.click('[data-testid="settings-appearance-save"]');
 
         const putReq = await putPromise;
-        const body = JSON.parse(putReq.postData() ?? '{}');
+        const body = JSON.parse(putReq.postData() ?? '{}').values;
         expect(typeof body.showReportIntent).toBe('boolean');
 
         // Toast 'Settings saved'
@@ -249,7 +317,7 @@ test.describe('Admin: Display settings', () => {
     });
 
     test('tool compactness Minimal button sends PUT via card save', async ({ page, serverUrl }) => {
-        await page.route('**/api/admin/config', (route, req) => {
+        await routeServerConfig(page, (route, req) => {
             if (req.method() === 'GET') {
                 return route.fulfill({
                     status: 200,
@@ -275,12 +343,12 @@ test.describe('Admin: Display settings', () => {
 
         // Click per-card save to persist the change
         const putPromise = page.waitForRequest(req =>
-            req.url().includes('/api/admin/config') && req.method() === 'PUT',
+            isServerConfigUpdate(req),
         );
         await page.click('[data-testid="settings-appearance-save"]');
 
         const putReq = await putPromise;
-        const body = JSON.parse(putReq.postData() ?? '{}');
+        const body = JSON.parse(putReq.postData() ?? '{}').values;
         expect(body.toolCompactness).toBe(2);
 
         await expect(page.locator('.toast-success')).toBeVisible({ timeout: 5000 });
@@ -288,7 +356,7 @@ test.describe('Admin: Display settings', () => {
     });
 
     test('feature toggles send PUT via their tab card save', async ({ page, serverUrl }) => {
-        await page.route('**/api/admin/config', (route, req) => {
+        await routeServerConfig(page, (route, req) => {
             if (req.method() === 'GET') {
                 return route.fulfill({
                     status: 200,
@@ -317,11 +385,11 @@ test.describe('Admin: Display settings', () => {
         await page.locator('[data-testid="toggle-terminal-enabled"]').evaluate((el) => (el as HTMLInputElement).click());
 
         const featuresPutPromise = page.waitForRequest(req =>
-            req.url().includes('/api/admin/config') && req.method() === 'PUT',
+            isServerConfigUpdate(req),
         );
         await page.click('[data-testid="settings-features-save"]');
 
-        const featuresBody = JSON.parse((await featuresPutPromise).postData() ?? '{}');
+        const featuresBody = JSON.parse((await featuresPutPromise).postData() ?? '{}').values;
         expect(typeof featuresBody['terminal.enabled']).toBe('boolean');
 
         // Toast 'Settings saved'
@@ -337,7 +405,7 @@ test.describe('Admin: Display settings', () => {
 test.describe('Admin: Chat settings', () => {
 
     test('chat settings save sends PUT and shows toast', async ({ page, serverUrl }) => {
-        await page.route('**/api/admin/config', (route, req) => {
+        await routeServerConfig(page, (route, req) => {
             if (req.method() === 'GET') {
                 return route.fulfill({
                     status: 200,
@@ -362,13 +430,13 @@ test.describe('Admin: Chat settings', () => {
         await page.fill('[data-testid="input-chat-followup-count"]', '5');
 
         const putPromise = page.waitForRequest(req =>
-            req.url().includes('/api/admin/config') && req.method() === 'PUT',
+            isServerConfigUpdate(req),
         );
 
         await page.click('[data-testid="settings-chat-save"]');
 
         const putReq = await putPromise;
-        const body = JSON.parse(putReq.postData() ?? '{}');
+        const body = JSON.parse(putReq.postData() ?? '{}').values;
         expect(body['chat.followUpSuggestions.count']).toBe(5);
 
         await expect(page.locator('.toast-success')).toBeVisible({ timeout: 5000 });
@@ -376,7 +444,7 @@ test.describe('Admin: Chat settings', () => {
     });
 
     test('chat count validation rejects out-of-range value', async ({ page, serverUrl }) => {
-        await page.route('**/api/admin/config', (route, req) => {
+        await routeServerConfig(page, (route, req) => {
             if (req.method() === 'GET') {
                 return route.fulfill({
                     status: 200,
@@ -407,7 +475,7 @@ test.describe('Admin: Chat settings', () => {
 test.describe('Admin: Server restart', () => {
 
     test('restart button sends POST and shows restarting status', async ({ page, serverUrl }) => {
-        await page.route('**/api/admin/config', (route, req) => {
+        await routeServerConfig(page, (route, req) => {
             if (req.method() === 'GET') {
                 return route.fulfill({
                     status: 200,
@@ -452,7 +520,7 @@ test.describe('Admin: Server restart', () => {
     });
 
     test('restart failure shows error status', async ({ page, serverUrl }) => {
-        await page.route('**/api/admin/config', (route, req) => {
+        await routeServerConfig(page, (route, req) => {
             if (req.method() === 'GET') {
                 return route.fulfill({
                     status: 200,

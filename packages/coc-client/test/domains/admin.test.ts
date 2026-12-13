@@ -14,8 +14,6 @@ describe('AdminClient', () => {
 
     await client.getPrompts();
     await client.getDataStats();
-    await client.getConfig();
-    await client.updateConfig({ parallel: 2, output: 'json', 'chat.followUpSuggestions.count': 3 });
     await client.getVersion();
     await client.previewImport({ version: 1 });
     await client.getImportToken();
@@ -28,11 +26,6 @@ describe('AdminClient', () => {
     expect(adapter.calls).toMatchObject([
       { path: '/admin/prompts' },
       { path: '/admin/data/stats', options: { signal: undefined, timeoutMs: undefined } },
-      { path: '/admin/config' },
-      {
-        path: '/admin/config',
-        options: { method: 'PUT', body: { parallel: 2, output: 'json', 'chat.followUpSuggestions.count': 3 } },
-      },
       { path: '/admin/version' },
       { path: '/admin/import/preview', options: { method: 'POST', body: { version: 1 } } },
       { path: '/admin/import-token' },

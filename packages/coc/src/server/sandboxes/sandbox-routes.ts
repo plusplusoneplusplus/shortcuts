@@ -11,6 +11,7 @@
  *   POST   /api/sandboxes/:id/park        close: worktrees go, branch kept; a chat message restores it
  *   POST   /api/sandboxes/:id/restore     bring a parked sandbox back
  *   DELETE /api/sandboxes/:id?force=true  remove worktrees, branch, folder
+ *   DELETE /api/sandboxes/:id?purge=true  also delete its chats and their data (nothing links to them any more)
  *
  * Everything but capabilities answers 403 while `sandboxes.hostEnabled` is off.
  * Chats are started with the normal `POST /api/queue` using the sandbox's
@@ -174,9 +175,11 @@ export function registerSandboxRoutes(routes: Route[], service: SandboxService):
         method: 'DELETE',
         pattern: /^\/api\/sandboxes\/([A-Za-z0-9]+)$/,
         handler: async (req, res, match) => {
-            const force = new URL(req.url ?? '/', 'http://localhost').searchParams.get('force') === 'true';
+            const params = new URL(req.url ?? '/', 'http://localhost').searchParams;
+            const force = params.get('force') === 'true';
+            const purge = params.get('purge') === 'true';
             try {
-                sendJSON(res, 200, { sandbox: await service.remove(match![1], { force }) });
+                sendJSON(res, 200, { sandbox: await service.remove(match![1], { force, purge }) });
             } catch (error) {
                 fail(res, error);
             }
@@ -190,7 +193,7 @@ export function registerSandboxRoutes(routes: Route[], service: SandboxService):
  *   GET    /api/repo-groups/:id/remote-chats           links + live remote state
  *   POST   /api/repo-groups/:id/remote-chats           {content, mode?, provider?, model?, title?} → 202
  *   POST   /api/repo-groups/:id/remote-chats/:chatId/apply  {mode?} → {results}: local sandbox into the member folders
- *   DELETE /api/repo-groups/:id/remote-chats/:chatId   forget a link (remote sandbox untouched)
+ *   DELETE /api/repo-groups/:id/remote-chats/:chatId   forget a link; a deleted sandbox's chats are purged on its host
  */
 export function registerRemoteProjectChatRoutes(routes: Route[], chats: RemoteProjectChats): void {
     routes.push({
@@ -245,7 +248,7 @@ export function registerRemoteProjectChatRoutes(routes: Route[], chats: RemotePr
         method: 'DELETE',
         pattern: /^\/api\/repo-groups\/([^/]+)\/remote-chats\/([A-Za-z0-9]+)$/,
         handler: async (_req, res, match) => {
-            if (!chats.remove(decodeURIComponent(match![1]), match![2])) return sendError(res, 404, 'Remote chat not found');
+            if (!await chats.remove(decodeURIComponent(match![1]), match![2])) return sendError(res, 404, 'Remote chat not found');
             sendJSON(res, 200, { removed: true });
         },
     });

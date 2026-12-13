@@ -28,7 +28,7 @@ import {
 } from '../../repos/repoGroupService';
 import { ChatDetail } from '../chat/ChatDetail';
 import { WorkspaceOwnerContext, type WorkspaceOwner } from '../../repos/workspaceOwnerContext';
-import { remoteChatHash, type ShellProject } from './projectsModel';
+import { projectHash, remoteChatHash, type ShellProject } from './projectsModel';
 import { RemoteStatusDot } from '../remote-shell/RemoteStatusDot';
 import { PrLinkChip } from '../../shared/link-chips/PrLinkChip';
 import { useRef, type ReactNode } from 'react';
@@ -39,6 +39,13 @@ export const REMOTE_CHATS_REFRESH_MS = 5000;
  * The project's sandbox chats, refreshed while the page is visible. Null
  * project skips fetching; `baseUrl` reads a project another server owns.
  */
+const REMOTE_CHATS_CHANGED_EVENT = 'coc:remote-project-chats-changed';
+
+/** Tell every open list of a project's sandbox threads to read again. */
+export function notifyRemoteProjectChatsChanged(projectId: string): void {
+    window.dispatchEvent(new CustomEvent(REMOTE_CHATS_CHANGED_EVENT, { detail: { projectId } }));
+}
+
 export function useRemoteProjectChats(projectId: string | null, baseUrl?: string) {
     const [chats, setChats] = useState<RemoteProjectChat[] | null>(null);
     const [error, setError] = useState<string | null>(null);
@@ -72,6 +79,11 @@ export function useRemoteProjectChats(projectId: string | null, baseUrl?: string
             if (pending) again = true;
             else load();
         };
+        // Another view changed the project's links (e.g. Remove from project): every list reads again.
+        const onChanged = (event: Event) => {
+            if ((event as CustomEvent<{ projectId?: string }>).detail?.projectId === projectId) reloadRef.current();
+        };
+        window.addEventListener(REMOTE_CHATS_CHANGED_EVENT, onChanged);
         load();
         const timer = window.setInterval(() => {
             if (!pending && document.visibilityState !== 'hidden') load();
@@ -79,6 +91,7 @@ export function useRemoteProjectChats(projectId: string | null, baseUrl?: string
         return () => {
             live = false;
             window.clearInterval(timer);
+            window.removeEventListener(REMOTE_CHATS_CHANGED_EVENT, onChanged);
         };
     }, [projectId, baseUrl]);
     return { chats, error, reload: useCallback(() => reloadRef.current(), []) };
@@ -592,8 +605,10 @@ export function RemoteSandboxChat({ taskId, workspaceId, baseUrl, selectionId, c
     );
 }
 
-export function RemoteChatPane({ project, linkId, processId, embedded = false, onHeaderMetadataChange }: {
+export function RemoteChatPane({ project, linkId, processId, embedded = false, onHeaderMetadataChange, onRemoved }: {
     project: ShellProject;
+    /** After Remove from project: the host closes the thread. Default: go to the project. */
+    onRemoved?: () => void;
     linkId: string;
     /** Another chat in the link's sandbox (a thread the linked chat started); default the linked chat. */
     processId?: string | null;
@@ -618,7 +633,9 @@ export function RemoteChatPane({ project, linkId, processId, embedded = false, o
         setForgetError(null);
         try {
             await forgetRemoteProjectChat(project.workspaceId, chat.id);
-            window.location.hash = `#repos/${encodeURIComponent(project.selectionId)}/chats`;
+            notifyRemoteProjectChatsChanged(project.workspaceId);
+            if (onRemoved) onRemoved();
+            else window.location.hash = projectHash(project.selectionId);
         } catch (err) {
             setForgetError(getSpaCocClientErrorMessage(err, 'Could not remove the link.'));
             reload();
@@ -642,15 +659,15 @@ export function RemoteChatPane({ project, linkId, processId, embedded = false, o
             {showActions
                 ? <SandboxActions project={project} chat={chat} onChanged={reload} header={where} />
                 : (
-                    <div className="flex flex-none items-center gap-2 border-b border-[#e0e0e0] px-4 py-1.5 text-[12px] text-[#616161] dark:border-[#2b2b2b] dark:text-[#a0a0a0]">
+                    <div className="flex min-w-0 flex-none items-center gap-2 border-b border-[#e0e0e0] px-4 py-1.5 text-[12px] text-[#616161] dark:border-[#2b2b2b] dark:text-[#a0a0a0]">
                         {where}
                         {owned && (chat.state === 'failed' || chat.sandboxStatus === 'removed') && (
-                            <button type="button" onClick={() => void forget()} data-testid="projects-remote-forget" className="ml-auto hover:text-[#dc2626]">Remove from project</button>
+                            <button type="button" onClick={() => void forget()} data-testid="projects-remote-forget" className="ml-auto flex-none whitespace-nowrap hover:text-[#dc2626]">Remove from project</button>
                         )}
                     </div>
                 )}
             {owned && chat.state === 'started' && chat.online && reachable && chat.sandboxStatus === 'parked' && <RestoreSandbox chat={chat} onChanged={reload} />}
-            {note && <div role="status" data-testid="projects-remote-note" className="flex-none px-4 py-2 text-[12.5px]">{note}</div>}
+            {note && <div role="status" data-testid="projects-remote-note" className="flex-none border-b border-[#e0e0e0] bg-[#f7f7f7] px-4 py-1.5 text-[12px] text-[#616161] dark:border-[#2b2b2b] dark:bg-[#1f1f1f] dark:text-[#a0a0a0]">{note}</div>}
             {forgetError && <div role="alert" className="px-4 text-[12px] text-[#dc2626]">{forgetError}</div>}
             {canShow && route && (
                 <div className="flex min-h-0 flex-1 flex-col">

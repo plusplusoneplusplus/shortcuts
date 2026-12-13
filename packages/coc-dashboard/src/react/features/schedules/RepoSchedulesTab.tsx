@@ -16,6 +16,7 @@ import { CreateScheduleForm } from './CreateScheduleForm';
 import { PromptScheduleForm } from './PromptScheduleForm';
 import { normalizePromptScheduleMode } from './scheduleTypes';
 import type { Schedule, RunRecord } from './scheduleTypes';
+import { schedulesApi } from '../../api/automations';
 
 // Re-export cron utilities that external code may reference
 export { parseCronToInterval, describeCron, CRON_EXAMPLES } from '../../utils/cron';
@@ -66,7 +67,7 @@ export function RepoSchedulesTab({ workspaceId }: RepoSchedulesTabProps) {
 
     const fetchSchedules = useCallback(async () => {
         try {
-            const nextSchedules = await client.schedules.list(workspaceId);
+            const nextSchedules = await schedulesApi(client).list(workspaceId);
             setSchedules(nextSchedules);
         } catch {
             setSchedules([]);
@@ -100,7 +101,7 @@ export function RepoSchedulesTab({ workspaceId }: RepoSchedulesTabProps) {
     useEffect(() => {
         if (!selectedId) return;
         let cancelled = false;
-        client.schedules.history(workspaceId, selectedId)
+        schedulesApi(client).history(workspaceId, selectedId)
             .then(nextHistory => {
                 if (!cancelled) setHistory(nextHistory);
             })
@@ -122,18 +123,18 @@ export function RepoSchedulesTab({ workspaceId }: RepoSchedulesTabProps) {
 
     const handlePauseResume = async (schedule: Schedule) => {
         if (schedule.status === 'active') {
-            await client.schedules.disable(workspaceId, schedule.id);
+            await schedulesApi(client).disable(workspaceId, schedule.id);
         } else {
-            await client.schedules.enable(workspaceId, schedule.id);
+            await schedulesApi(client).enable(workspaceId, schedule.id);
         }
         fetchSchedules();
     };
 
     const handleRunNow = async (scheduleId: string) => {
-        await client.schedules.run(workspaceId, scheduleId);
+        await schedulesApi(client).run(workspaceId, scheduleId);
         fetchSchedules();
         if (selectedId === scheduleId) {
-            const nextHistory = await client.schedules.history(workspaceId, scheduleId);
+            const nextHistory = await schedulesApi(client).history(workspaceId, scheduleId);
             setHistory(nextHistory);
         }
     };
@@ -145,7 +146,7 @@ export function RepoSchedulesTab({ workspaceId }: RepoSchedulesTabProps) {
             ? `This will permanently delete .github/schedules/${slug}.yaml. This cannot be undone. Continue?`
             : 'Delete this schedule?';
         if (!confirm(message)) return;
-        await client.schedules.delete(workspaceId, scheduleId);
+        await schedulesApi(client).delete(workspaceId, scheduleId);
         if (selectedId === scheduleId) {
             setSelectedId(null);
             dispatch({ type: 'SET_SELECTED_SCHEDULE', id: null });

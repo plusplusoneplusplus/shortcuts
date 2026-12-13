@@ -103,7 +103,7 @@ import { createAutoPullManager } from '../git/auto-pull-service';
 import { createSafePullDepsFactory } from '../git/safe-pull';
 import { registerGitAutoPullRoutes } from './api-git-auto-pull-routes';
 import type { NotesGitTimerManager } from '../notes/git/notes-git-timer-manager';
-import { registerWorkspaceHistoryRoutes } from './api-workspace-history-routes';
+import { registerWorkspaceHistoryRoutes, tryDeleteHistoryEntry } from './api-workspace-history-routes';
 import { registerTerminalRoutes } from '../terminal/terminal-routes';
 import { registerMyWorkRoutes } from '../workspaces/my-work-handler';
 import { registerMyLifeRoutes } from '../workspaces/my-life-handler';
@@ -167,6 +167,7 @@ import type { McpOauthManager } from '../mcp-oauth';
 import { registerAgentProvidersRoutes } from '../agent-providers/agent-providers-routes';
 import type { ProjectServiceDeps } from '../rpc/project-service';
 import type { ProviderServiceDeps } from '../rpc/provider-service';
+import type { SettingServiceDeps } from '../rpc/setting-service';
 import { AgentProvidersQuotaCache } from '../agent-providers/quota-cache';
 import { QuotaPauseWatcher } from '../agent-providers/quota-pause-watcher';
 import { UsageLimitRetryService, type UsageLimitRetryWakeups } from '../agent-providers/usage-limit-retry';
@@ -292,7 +293,7 @@ export interface RegisterRoutesOptions {
     notesSearchService: NotesSearchService;
 }
 
-export function registerAllRoutes(routes: Route[], opts: RegisterRoutesOptions): { teamsMessagingManager: TeamsMessagingManager; whatsappMessagingManager: WhatsAppMessagingManager; workItemGitHubPullPoller: WorkItemGitHubPullPoller; workItemAzureBoardsPullPoller: WorkItemAzureBoardsPullPoller; autoPullManager: AutoPullManager; agentProvidersQuotaCache?: AgentProvidersQuotaCache; quotaPauseWatcher?: QuotaPauseWatcher; activeWorkspaceBackgroundRefresher: ActiveWorkspaceBackgroundRefresher; dreamIdleScheduler: DreamIdleScheduler; repoTreeService: RepoTreeService; startupReady: Promise<void>; teamsIc3OwnCommands?: ReturnType<typeof createTeamsIc3OwnCommandsRuntime>; teamsReactions?: { dispose(): Promise<void> }; canvasMutations: ReturnType<typeof registerCanvasRoutes>; remoteServerRuntime: RemoteServerSource; rpc: { projects: ProjectServiceDeps; providers?: ProviderServiceDeps; chatUpdates: ChatUpdates; chatActions: ChatActions } } {
+export function registerAllRoutes(routes: Route[], opts: RegisterRoutesOptions): { teamsMessagingManager: TeamsMessagingManager; whatsappMessagingManager: WhatsAppMessagingManager; workItemGitHubPullPoller: WorkItemGitHubPullPoller; workItemAzureBoardsPullPoller: WorkItemAzureBoardsPullPoller; autoPullManager: AutoPullManager; agentProvidersQuotaCache?: AgentProvidersQuotaCache; quotaPauseWatcher?: QuotaPauseWatcher; activeWorkspaceBackgroundRefresher: ActiveWorkspaceBackgroundRefresher; dreamIdleScheduler: DreamIdleScheduler; repoTreeService: RepoTreeService; startupReady: Promise<void>; teamsIc3OwnCommands?: ReturnType<typeof createTeamsIc3OwnCommandsRuntime>; teamsReactions?: { dispose(): Promise<void> }; canvasMutations: ReturnType<typeof registerCanvasRoutes>; remoteServerRuntime: RemoteServerSource; rpc: { projects: ProjectServiceDeps; providers?: ProviderServiceDeps; chatUpdates: ChatUpdates; chatActions: ChatActions; preferences: Omit<SettingServiceDeps, 'runtimeConfig'> } } {
     const {
         store, bridge, queueFacade, scheduleManager, repoEventPoller,
         notesGitTimerManager,
@@ -782,18 +783,7 @@ export function registerAllRoutes(routes: Route[], opts: RegisterRoutesOptions):
         dataDir,
         getConfig: () => (opts.runtimeConfigService?.config ?? opts.resolvedConfig)?.voice,
     });
-    registerPreferencesRoutes(
-        routes,
-        dataDir,
-        (workspaceId) => opts.syncEngines?.get(workspaceId),
-        async (workspaceId) => {
-            await Promise.all([
-                workItemGitHubPullPoller?.configureWorkspace(workspaceId),
-                workItemAzureBoardsPullPoller?.configureWorkspace(workspaceId),
-                autoPullManager.configureWorkspace(workspaceId),
-            ]);
-        },
-    );
+    registerPreferencesRoutes(routes, dataDir);
     registerLanguageServerRoutes(routes, dataDir);
     registerSeenStateRoutes(routes, store as any);
     registerWhatsNewRoutes(routes, new WhatsNewService({ dataDir }));
@@ -1361,6 +1351,7 @@ export function registerAllRoutes(routes: Route[], opts: RegisterRoutesOptions):
         const sandboxService = new SandboxService({
             dataDir,
             store,
+            deleteChat: (processId, workspaceId) => tryDeleteHistoryEntry(processId, store, bridge, workspaceId, undefined),
             // A sandbox thread's first chat (another server's send_message over /mcp).
             startChat: (sandbox, request) => {
                 const taskSpec = buildChatTaskSpec({
@@ -1618,5 +1609,16 @@ export function registerAllRoutes(routes: Route[], opts: RegisterRoutesOptions):
                 }),
             },
             ...(agentProvidersContext ? { providers: { agentProviders: agentProvidersContext, getDefaultProvider: concreteDefaultProvider } } : {}),
+            preferences: {
+                dataDir,
+                getSyncEngine: (workspaceId) => opts.syncEngines?.get(workspaceId),
+                onRepoPreferencesChanged: async (workspaceId) => {
+                    await Promise.all([
+                        workItemGitHubPullPoller?.configureWorkspace(workspaceId),
+                        workItemAzureBoardsPullPoller?.configureWorkspace(workspaceId),
+                        autoPullManager.configureWorkspace(workspaceId),
+                    ]);
+                },
+            },
         } };
 }

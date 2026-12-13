@@ -1,145 +1,14 @@
 import { sendError, sendJSON } from '../core/api-handler';
 import { parseBodyOrReject } from '../shared/handler-utils';
-import type { SyncEngine } from '../sync/sync-engine';
 import type { Route } from '../types';
-import { applyRepoPreferencesLiveEffects } from './live-effects';
-import { applyGlobalPreferencesPatch, applyRepoPreferencesPatch } from './merge-policy';
-import {
-    readGlobalPreferences,
-    readPreferences,
-    readRepoPreferences,
-    writePreferences,
-    writeRepoPreferences,
-} from './repository';
+import { readRepoPreferences, writeRepoPreferences } from './repository';
 import type { PerRepoPreferences, SkillUsageEntry } from './schema';
-import { validateGlobalPreferences, validatePerRepoPreferences } from './schema';
 
 /**
- * Mutates the `routes` array in-place.
- *
- * @param dataDir - Directory for preferences file (e.g. ~/.coc)
- * @param getSyncEngine - Optional getter for per-workspace sync engines; when
- *   provided, saving sync preferences immediately reconfigures the live engine
- *   without requiring a server restart.
- * @param onRepoPreferencesChanged - Optional callback for infrastructure backed
- *   by per-repo preferences, such as work-item provider polling.
+ * Skill usage tracking under a workspace's preferences. Reading and writing
+ * the preferences themselves is SettingService (USER / WORKSPACE scope).
  */
-export function registerPreferencesRoutes(
-    routes: Route[],
-    dataDir: string,
-    getSyncEngine?: (workspaceId: string) => SyncEngine | undefined,
-    onRepoPreferencesChanged?: (workspaceId: string, preferences: PerRepoPreferences) => void | Promise<void>,
-): void {
-    // ------------------------------------------------------------------
-    // GET /api/preferences — Read global preferences
-    // ------------------------------------------------------------------
-    routes.push({
-        method: 'GET',
-        pattern: '/api/preferences',
-        handler: async (_req, res) => {
-            sendJSON(res, 200, readGlobalPreferences(dataDir));
-        },
-    });
-
-    // ------------------------------------------------------------------
-    // PUT /api/preferences — Replace global preferences
-    // ------------------------------------------------------------------
-    routes.push({
-        method: 'PUT',
-        pattern: '/api/preferences',
-        handler: async (req, res) => {
-            const body = await parseBodyOrReject(req, res);
-            if (body === null) return;
-
-            const global = validateGlobalPreferences(body);
-            const existing = readPreferences(dataDir);
-            writePreferences(dataDir, { ...existing, global });
-            sendJSON(res, 200, global);
-        },
-    });
-
-    // ------------------------------------------------------------------
-    // PATCH /api/preferences — Merge partial updates into global preferences
-    // ------------------------------------------------------------------
-    routes.push({
-        method: 'PATCH',
-        pattern: '/api/preferences',
-        handler: async (req, res) => {
-            const body = await parseBodyOrReject(req, res);
-            if (body === null) return;
-
-            const existing = readPreferences(dataDir);
-            const { preferences: merged } = applyGlobalPreferencesPatch(existing.global, body);
-
-            writePreferences(dataDir, { ...existing, global: merged });
-            sendJSON(res, 200, merged);
-        },
-    });
-
-    // ------------------------------------------------------------------
-    // GET /api/workspaces/:id/preferences — Read per-repo preferences
-    // ------------------------------------------------------------------
-    routes.push({
-        method: 'GET',
-        pattern: /^\/api\/workspaces\/([^/]+)\/preferences$/,
-        handler: async (_req, res, match) => {
-            const repoId = decodeURIComponent(match![1]);
-            sendJSON(res, 200, readRepoPreferences(dataDir, repoId));
-        },
-    });
-
-    // ------------------------------------------------------------------
-    // PUT /api/workspaces/:id/preferences — Replace per-repo preferences
-    // ------------------------------------------------------------------
-    routes.push({
-        method: 'PUT',
-        pattern: /^\/api\/workspaces\/([^/]+)\/preferences$/,
-        handler: async (req, res, match) => {
-            const body = await parseBodyOrReject(req, res);
-            if (body === null) return;
-
-            const repoId = decodeURIComponent(match![1]);
-            const repoPrefs = validatePerRepoPreferences(body);
-            writeRepoPreferences(dataDir, repoId, repoPrefs);
-            applyRepoPreferencesLiveEffects({
-                kind: 'replace',
-                workspaceId: repoId,
-                preferences: repoPrefs,
-                getSyncEngine,
-                onRepoPreferencesChanged,
-            });
-            sendJSON(res, 200, repoPrefs);
-        },
-    });
-
-    // ------------------------------------------------------------------
-    // PATCH /api/workspaces/:id/preferences — Merge into per-repo preferences
-    // ------------------------------------------------------------------
-    routes.push({
-        method: 'PATCH',
-        pattern: /^\/api\/workspaces\/([^/]+)\/preferences$/,
-        handler: async (req, res, match) => {
-            const body = await parseBodyOrReject(req, res);
-            if (body === null) return;
-
-            const repoId = decodeURIComponent(match![1]);
-            const existingRepo = readRepoPreferences(dataDir, repoId);
-            const { preferences: merged, patch } = applyRepoPreferencesPatch(existingRepo, body);
-
-            writeRepoPreferences(dataDir, repoId, merged);
-            applyRepoPreferencesLiveEffects({
-                kind: 'patch',
-                workspaceId: repoId,
-                preferences: merged,
-                patch,
-                getSyncEngine,
-                onRepoPreferencesChanged,
-            });
-
-            sendJSON(res, 200, merged);
-        },
-    });
-
+export function registerPreferencesRoutes(routes: Route[], dataDir: string): void {
     // ------------------------------------------------------------------
     // GET /api/workspaces/:id/preferences/skill-usage — Read skill usage
     // ------------------------------------------------------------------

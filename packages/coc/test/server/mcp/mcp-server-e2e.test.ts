@@ -47,17 +47,22 @@ describe('CoC MCP server (end to end)', () => {
         }
     }
 
+    /** SettingService.UpdateSettings at SERVER scope, in Connect JSON. */
+    function turnMcpServerOff(base: string): Promise<Response> {
+        return fetch(`${base}/rpc/coc.v1.SettingService/UpdateSettings`, {
+            method: 'POST',
+            headers: { 'content-type': 'application/json' },
+            body: JSON.stringify({ scope: { kind: 'SETTING_SCOPE_KIND_SERVER' }, values: { 'features.mcpServer': false } }),
+        });
+    }
+
     it('is on by default and turns off live through the admin setting', async () => {
         const base = await start();
         expect(await listWorkspaces(base)).toEqual(expect.arrayContaining([expect.objectContaining({ id: expect.any(String) })]));
 
-        const put = await fetch(`${base}/api/admin/config`, {
-            method: 'PUT',
-            headers: { 'content-type': 'application/json' },
-            body: JSON.stringify({ 'features.mcpServer': false }),
-        });
+        const put = await turnMcpServerOff(base);
         expect(put.status).toBe(200);
-        expect((await put.json()).resolved.features.mcpServer).toBe(false);
+        expect((await put.json()).values.features.mcpServer).toBe(false);
 
         const off = await fetch(`${base}/mcp`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: '{}' });
         expect(off.status).toBe(404);
@@ -65,11 +70,7 @@ describe('CoC MCP server (end to end)', () => {
 
     it('serves when started with --mcp even with the saved setting off', async () => {
         const base = await start(true);
-        const put = await fetch(`${base}/api/admin/config`, {
-            method: 'PUT',
-            headers: { 'content-type': 'application/json' },
-            body: JSON.stringify({ 'features.mcpServer': false }),
-        });
+        const put = await turnMcpServerOff(base);
         expect(put.status).toBe(200);
         expect(await listWorkspaces(base)).toEqual(expect.arrayContaining([expect.objectContaining({ id: expect.any(String) })]));
     });

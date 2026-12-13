@@ -332,6 +332,52 @@ describe('detectCommitsInToolGroup', () => {
             });
         });
 
+        it('counts one commit when a quiet commit is followed by a longer git log', () => {
+            const toolCalls = [
+                makeShellCall('t1', 'git add -A && git commit -q -m "Add discard check" && git log --oneline -3', [
+                    '405529651 Add discard check',
+                    'd25f27eb0 Unified API: chat changes through UpdateChat (#1368)',
+                    'be2dc3632 Wide SVG artifacts actually render fitted (#1371)',
+                ].join('\n')),
+            ];
+
+            const commits = detectCommitsInToolGroup(toolCalls);
+            expect(commits.map(c => c.shortHash)).toEqual(['405529651']);
+        });
+
+        it('does not read od or other hex-led output after a quiet commit as a second commit', () => {
+            const toolCalls = [
+                { id: 't3', toolName: 'bash', status: 'completed', args: { command: "printf 'sandbox test\\n' > SANDBOX_TEST.md && git add SANDBOX_TEST.md && git commit -q -m \"Add SANDBOX_TEST.md\" && git rev-parse HEAD && git show --stat --oneline HEAD && git status --short && git branch --show-current && od -c SANDBOX_TEST.md" },
+                    result: [
+                        '405529651f8976fb114df831ba3d56caaad639c3',
+                        '405529651 Add SANDBOX_TEST.md',
+                        ' SANDBOX_TEST.md | 1 +',
+                        ' 1 file changed, 1 insertion(+)',
+                        'coc/test-sandbox-discard-check-542b21e3',
+                        '0000000   s   a   n   d   b   o   x       t   e   s   t  \\n',
+                        '0000015',
+                    ].join('\n') },
+            ];
+
+            const commits = detectCommitsInToolGroup(toolCalls);
+            expect(commits.map(c => c.shortHash)).toEqual(['405529651']);
+            expect(commits[0].filesChanged).toBe(1);
+        });
+
+        it('ignores older commits a git log lists next to the commit output', () => {
+            const toolCalls = [
+                makeShellCall('t1', 'git commit -m "Add discard check" && git log --oneline -2', [
+                    '[coc/test-1a2b3c4d 405529651] Add discard check',
+                    ' 1 file changed, 1 insertion(+)',
+                    '405529651 Add discard check',
+                    'd25f27eb0 Unified API: chat changes through UpdateChat (#1368)',
+                ].join('\n')),
+            ];
+
+            const commits = detectCommitsInToolGroup(toolCalls);
+            expect(commits.map(c => c.shortHash)).toEqual(['405529651']);
+        });
+
         it('detects git log verification after truncated commit output in the same SPA turn', () => {
             const fullHash = 'cbe266d8ca37fd1e350958b0701663b129e6be02';
             const toolCalls = [

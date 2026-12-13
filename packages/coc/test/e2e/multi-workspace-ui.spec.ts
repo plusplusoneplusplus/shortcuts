@@ -21,7 +21,9 @@ import * as path from 'path';
 import { createExecutionServer } from '../../src/server/index';
 import { SqliteProcessStore } from '@plusplusoneplusplus/forge';
 import { E2E_SERVER_CONFIG_YAML } from './fixtures/e2e-server-config';
+import { patchUserSettings } from './fixtures/seed';
 import type { ExecutionServer } from '@plusplusoneplusplus/coc-server';
+import { AutomationService, createCocClient, createCocTransport, createScheduleFacade } from '@plusplusoneplusplus/coc-api';
 
 // ── Server Fixture ────────────────────────────────────────────────────────────
 
@@ -51,15 +53,11 @@ async function startTestServer(): Promise<TestServer> {
     // Register two workspaces via API
     await apiPost(server.url, '/api/workspaces', { id: wsIdA, name: 'Repo A', rootPath: wsDirA });
     await apiPost(server.url, '/api/workspaces', { id: wsIdB, name: 'Repo B', rootPath: wsDirB });
-    const preferencesResponse = await fetch(`${server.url}/api/preferences`, {
-        method: 'PATCH',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-            hasSeenWelcome: true,
-            onboardingProgress: { dismissed: true, hasCompletedTour: true },
-        }),
+    const preferencesResponse = await patchUserSettings(server.url, {
+        hasSeenWelcome: true,
+        onboardingProgress: { dismissed: true, hasCompletedTour: true },
     });
-    if (!preferencesResponse.ok) {
+    if (preferencesResponse.status !== 200) {
         throw new Error(`Failed to seed preferences: HTTP ${preferencesResponse.status}`);
     }
 
@@ -174,7 +172,7 @@ test.describe('Multi-Workspace UI Isolation', () => {
         expect(ids).toContain(ctx.wsIdB);
     });
 
-    test('schedule list for Repo A does not include Repo B\'s schedules', async ({ page }) => {
+    test('schedule list for Repo A does not include Repo B\'s schedules', async () => {
         const schedule = {
             name: 'B Only Schedule',
             target: 'pipeline.yaml',
@@ -182,13 +180,12 @@ test.describe('Multi-Workspace UI Isolation', () => {
             params: {},
             onFailure: 'notify',
         };
-        await apiPost(ctx.server.url, `/api/workspaces/${ctx.wsIdB}/schedules`, schedule);
+        const schedules = createScheduleFacade(createCocClient(AutomationService, createCocTransport({ baseUrl: ctx.server.url })));
+        await schedules.create(ctx.wsIdB, schedule);
 
-        // A's schedules should be empty
-        const resA = await page.request.get(`${ctx.server.url}/api/workspaces/${ctx.wsIdA}/schedules`);
-        expect(resA.status()).toBe(200);
-        const bodyA = await resA.json();
-        expect(bodyA.schedules).toHaveLength(0);
+        // A's schedules should be empty; B has its own
+        expect(await schedules.list(ctx.wsIdA)).toHaveLength(0);
+        expect((await schedules.list(ctx.wsIdB)).map(s => s.name)).toEqual(['B Only Schedule']);
     });
 
     test('activity feed for Repo A shows only Repo A\'s process history', async ({ page }) => {

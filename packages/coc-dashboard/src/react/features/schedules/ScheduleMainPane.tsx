@@ -6,7 +6,7 @@
  * This is the host that AC-02 (create) and AC-03 (view/edit) mount into. It
  * reuses the existing schedule components — `PromptScheduleForm` for the create
  * / edit form and `ScheduleDetail` for the read view + action bar — and drives
- * them through the existing `client.schedules.*` API, so no schedule backend or
+ * them through the schedules API (`api/automations`), so no schedule backend or
  * UI is rebuilt. The chat-list "Scheduled" slide is the list surface (the
  * sidebar); this component owns only the right/main pane for one active
  * schedule at a time.
@@ -24,6 +24,7 @@ import { useApp } from '../../contexts/AppContext';
 import { ScheduleDetail } from './ScheduleDetail';
 import { PromptScheduleForm } from './PromptScheduleForm';
 import type { Schedule, RunRecord } from './scheduleTypes';
+import { schedulesApi } from '../../api/automations';
 
 /** Confirm text shown when navigating away from a form with unsaved edits. */
 const DISCARD_CONFIRM = 'Discard changes? Your unsaved edits will be lost.';
@@ -98,7 +99,7 @@ export function ScheduleMainPane({ workspaceId, route }: ScheduleMainPaneProps) 
 
     const fetchSchedules = useCallback(async () => {
         try {
-            setSchedules(await client.schedules.list(workspaceId));
+            setSchedules(await schedulesApi(client).list(workspaceId));
         } catch {
             setSchedules([]);
         }
@@ -114,7 +115,7 @@ export function ScheduleMainPane({ workspaceId, route }: ScheduleMainPaneProps) 
     const fetchHistory = useCallback(async () => {
         if (!selectedId) return;
         try {
-            setHistory(await client.schedules.history(workspaceId, selectedId));
+            setHistory(await schedulesApi(client).history(workspaceId, selectedId));
         } catch { /* keep prior history */ }
     }, [selectedId, workspaceId, client]);
 
@@ -136,7 +137,7 @@ export function ScheduleMainPane({ workspaceId, route }: ScheduleMainPaneProps) 
     useEffect(() => {
         if (!selectedId) { setHistory([]); return; }
         let cancelled = false;
-        client.schedules.history(workspaceId, selectedId)
+        schedulesApi(client).history(workspaceId, selectedId)
             .then(next => { if (!cancelled) setHistory(next); })
             .catch(() => { if (!cancelled) setHistory([]); });
         return () => { cancelled = true; };
@@ -170,16 +171,16 @@ export function ScheduleMainPane({ workspaceId, route }: ScheduleMainPaneProps) 
     }, [formDirty]);
 
     const handleRunNow = useCallback(async (scheduleId: string) => {
-        await client.schedules.run(workspaceId, scheduleId);
+        await schedulesApi(client).run(workspaceId, scheduleId);
         fetchSchedules();
         if (selectedId === scheduleId) await fetchHistory();
     }, [client, workspaceId, fetchSchedules, fetchHistory, selectedId]);
 
     const handlePauseResume = useCallback(async (schedule: Schedule) => {
         if (schedule.status === 'active') {
-            await client.schedules.disable(workspaceId, schedule.id);
+            await schedulesApi(client).disable(workspaceId, schedule.id);
         } else {
-            await client.schedules.enable(workspaceId, schedule.id);
+            await schedulesApi(client).enable(workspaceId, schedule.id);
         }
         fetchSchedules();
     }, [client, workspaceId, fetchSchedules]);
@@ -191,7 +192,7 @@ export function ScheduleMainPane({ workspaceId, route }: ScheduleMainPaneProps) 
             ? `This will permanently delete .github/schedules/${slug}.yaml. This cannot be undone. Continue?`
             : 'Delete this schedule?';
         if (!confirm(message)) return;
-        await client.schedules.delete(workspaceId, scheduleId);
+        await schedulesApi(client).delete(workspaceId, scheduleId);
         fetchSchedules();
         doCloseToSlide();
     }, [schedules, client, workspaceId, fetchSchedules, doCloseToSlide]);

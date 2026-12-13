@@ -2,7 +2,7 @@ import * as fs from 'fs';
 import * as os from 'os';
 import * as path from 'path';
 import { test, expect, safeRmSync } from './fixtures/server-fixture';
-import { request, seedWorkspace } from './fixtures/seed';
+import { seedWorkspace, updateServerSettings } from './fixtures/seed';
 import { createRepoFixture } from './fixtures/repo-fixtures';
 import { createNotesStore, mockNotesApi, type NoteTreeNode } from './fixtures/notes-fixtures';
 import { gotoWorkspace, openWorkspacePanel } from './fixtures/remote-shell';
@@ -23,12 +23,9 @@ function seedTree(): NoteTreeNode[] {
 }
 
 async function enableNotesChatLensWithEffortTiers(serverUrl: string): Promise<void> {
-    const response = await request(`${serverUrl}/api/admin/config`, {
-        method: 'PUT',
-        body: JSON.stringify({
-            'features.commitChatLens': true,
-            'effortLevels.enabled': true,
-        }),
+    const response = await updateServerSettings(serverUrl, {
+        'features.commitChatLens': true,
+        'effortLevels.enabled': true,
     });
     expect(response.status).toBe(200);
 }
