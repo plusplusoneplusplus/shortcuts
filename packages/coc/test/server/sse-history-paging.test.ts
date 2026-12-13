@@ -4,7 +4,13 @@ import type { IncomingMessage, ServerResponse } from 'node:http';
 import { mkdirSync, rmSync } from 'node:fs';
 import { randomUUID } from 'node:crypto';
 import { join } from 'node:path';
-import { PAGE_TURNS, SqliteProcessStore, type AIProcess, type ConversationTurn, type ProcessOutputEvent } from '@plusplusoneplusplus/forge';
+import {
+    SqliteProcessStore,
+    type AIProcess,
+    type ConversationTurn,
+    type ProcessOutputEvent,
+} from '@plusplusoneplusplus/forge';
+import { PAGE_TURNS } from '@plusplusoneplusplus/coc-shared';
 import { handleProcessStream } from '../../src/server/streaming/sse-handler';
 import type { WarmStatusBridge } from '../../src/server/streaming/warm-status-bridge';
 import { createBotControlMetadata } from '../../src/server/messaging/bot-control-metadata';

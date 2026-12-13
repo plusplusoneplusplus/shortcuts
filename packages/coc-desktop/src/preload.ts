@@ -61,6 +61,7 @@ const FIND_IN_PAGE_CHANNEL = 'coc-desktop:find-in-page';
 const STOP_FIND_IN_PAGE_CHANNEL = 'coc-desktop:stop-find-in-page';
 const FIND_RESULT_CHANNEL = 'coc-desktop:find-result';
 const OPEN_FIND_BAR_CHANNEL = 'coc-desktop:open-find-bar';
+const SET_THEME_SOURCE_CHANNEL = 'coc-desktop:set-theme-source';
 const CLOSE_FIND_BAR_CHANNEL = 'coc-desktop:close-find-bar';
 const DEVTUNNEL_MODAL_SUBMIT_CHANNEL = 'coc-desktop:devtunnel-modal-submit';
 const DEVTUNNEL_MODAL_CANCEL_CHANNEL = 'coc-desktop:devtunnel-modal-cancel';
@@ -451,6 +452,11 @@ const api = {
             return null;
         }
     },
+    /**
+     * Tell the main process which theme the app shows ('system' for Auto), so
+     * `prefers-color-scheme` in guest pages (extension canvases) matches it.
+     */
+    setThemeSource: (source: 'system' | 'light' | 'dark'): void => ipcRenderer.send(SET_THEME_SOURCE_CHANNEL, source),
     /**
      * Find-in-page bridge, used from two renderers: the SPA page calls
      * `openBar` (its injected Ctrl+F listener), while the find-bar

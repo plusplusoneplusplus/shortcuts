@@ -9,7 +9,7 @@
 import * as crypto from 'crypto';
 import type { NativeDatabase } from '@plusplusoneplusplus/coc-native';
 import { BaseCommentsManager } from './base-comments-manager';
-import type { DiffComment, DiffCommentContext } from '@plusplusoneplusplus/forge';
+import type { DiffComment, DiffCommentContext } from '@plusplusoneplusplus/coc-shared';
 
 // ============================================================================
 // Types

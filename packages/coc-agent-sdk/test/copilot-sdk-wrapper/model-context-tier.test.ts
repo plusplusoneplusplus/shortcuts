@@ -11,7 +11,7 @@ import {
     getCopilotContextTierForModel,
     getCopilotLongContextPromptLimit,
 } from '../../src/model-context-tier';
-import type { ModelInfo } from '../../src/model-info';
+import type { ModelInfo } from '@plusplusoneplusplus/coc-shared/models/model-info';
 
 function makeModel(billing?: unknown): ModelInfo {
     return {

@@ -7,11 +7,12 @@
  * longer matches the rows the user confirmed, so a stale list never loses more.
  */
 import { useState } from 'react';
-import type { GitWorkingTreeRevertRow } from '@plusplusoneplusplus/coc-client';
+import type { CocClient, GitWorkingTreeRevertRow } from '@plusplusoneplusplus/coc-client';
 import type { ContextMenuItem } from '../../../tasks/comments/ContextMenu';
 import { Dialog } from '../../../ui/Dialog';
 import { Button } from '../../../ui/Button';
 import { repoRelative, type WorkingTreeChange } from './WorkingTree';
+import { gitRun } from '../../../api/gitRun';
 
 export interface WorkingChangeRevertPlan {
     /** Menu label, ending in an ellipsis because a confirmation follows. */
@@ -122,7 +123,7 @@ interface RevertTarget { workspaceId: string; filePath: string; stage: WorkingTr
 /** The owner client and workspace that listed the changes; reverts go to the same place. */
 export interface WorkingChangeRevertOwner {
     workspaceId: string;
-    client: { git: { revertWorkingTreeChange(workspaceId: string, request: { filePath: string; stage: WorkingTreeChange['stage']; expected: GitWorkingTreeRevertRow[] }): Promise<{ success: boolean; error?: string }> } };
+    client: CocClient;
     /** Runs after a successful revert, to reload the list. */
     onReverted: () => void;
 }
@@ -155,7 +156,7 @@ export function useWorkingChangeRevert({ workspaceId, client, onReverted }: Work
         setPending(true);
         setError(null);
         try {
-            const result = await client.git.revertWorkingTreeChange(target.workspaceId, {
+            const result = await gitRun(client).revertWorkingTreeChange(target.workspaceId, {
                 filePath: target.filePath, stage: target.stage, expected: target.plan.expected,
             });
             if (result.success === false) throw new Error(result.error || 'Revert failed');

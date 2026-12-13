@@ -14,7 +14,7 @@
  * or `max_context_window_tokens` alone.
  */
 
-import type { ModelInfo } from './model-info';
+import type { ModelInfo } from '@plusplusoneplusplus/coc-shared/models/model-info';
 
 /** Copilot context-window tier selection. */
 export type CopilotContextTier = 'default' | 'long_context';

@@ -1,5 +1,4 @@
 import type {
-  GitAmendResponse,
   GitAsyncJobResponse,
   GitBranchesResponse,
   GitBranchStatus,
@@ -13,8 +12,6 @@ import type {
   GitCommitFilesResponse,
   GitCommitListResponse,
   GitDiffResponse,
-  GitDiscardAllResponse,
-  GitCommitWorkingTreeResponse,
   GitGenerateCommitMessageRequest,
   GitGenerateCommitMessageResponse,
   GitFileContentResponse,
@@ -25,12 +22,10 @@ import type {
   GitPatchApplyResponse,
   GitPatchExportResponse,
   GitOpJob,
-  GitOperationResult,
   GitRangeBaseMode,
   GitRepoState,
   GitWorkingTreeChangesResponse,
   GitWorkingTreeContentStage,
-  GitWorkingTreeRevertRequest,
   GitWorkingTreeFileContentResponse,
   GitAutoPullStatusResponse,
   ListWorktreesResponse,
@@ -72,10 +67,6 @@ export interface GitLatestOperationQuery {
   op?: string;
 }
 
-export interface GitCherryPickOptions {
-  hashes?: string[];
-  targetBranch?: string;
-}
 
 export interface GitWorkingTreeDiffQuery extends GitFileDiffQuery {
   stage?: 'staged' | 'unstaged' | 'untracked' | string;
@@ -323,72 +314,6 @@ export class GitClient {
     return this.transport.request<GitOpJob>(workspaceGitPath(workspaceId, `/ops/${encodePathSegment(jobId)}`));
   }
 
-  createBranch(workspaceId: string, name: string, options?: { checkout?: boolean }): Promise<GitOperationResult> {
-    return this.transport.request<GitOperationResult>(workspaceGitPath(workspaceId, '/branches'), jsonRequest('POST', { name, checkout: options?.checkout }));
-  }
-
-  switchBranch(workspaceId: string, name: string, options?: { force?: boolean }): Promise<GitOperationResult> {
-    return this.transport.request<GitOperationResult>(workspaceGitPath(workspaceId, '/branches/switch'), jsonRequest('POST', { name, force: options?.force }));
-  }
-
-  renameBranch(workspaceId: string, oldName: string, newName: string): Promise<GitOperationResult> {
-    return this.transport.request<GitOperationResult>(workspaceGitPath(workspaceId, '/branches/rename'), jsonRequest('POST', { oldName, newName }));
-  }
-
-  deleteBranch(workspaceId: string, name: string, options?: { force?: boolean }): Promise<GitOperationResult> {
-    return this.transport.request<GitOperationResult>(
-      workspaceGitPath(workspaceId, `/branches/${encodePathSegment(name)}`),
-      { method: 'DELETE', query: { force: options?.force } },
-    );
-  }
-
-  fetch(workspaceId: string, options?: { remote?: string; currentBranchOnly?: boolean }): Promise<GitOperationResult> {
-    const body = (options?.remote || options?.currentBranchOnly) ? options : undefined;
-    return this.transport.request<GitOperationResult>(workspaceGitPath(workspaceId, '/fetch'), jsonRequest('POST', body));
-  }
-
-  pull(workspaceId: string, options?: { rebase?: boolean; currentBranchOnly?: boolean }): Promise<GitAsyncJobResponse> {
-    return this.transport.request<GitAsyncJobResponse>(workspaceGitPath(workspaceId, '/pull'), jsonRequest('POST', {
-      rebase: options?.rebase,
-      currentBranchOnly: options?.currentBranchOnly,
-    }));
-  }
-
-  push(workspaceId: string, options?: { setUpstream?: boolean }): Promise<GitOperationResult> {
-    return this.transport.request<GitOperationResult>(workspaceGitPath(workspaceId, '/push'), jsonRequest('POST', { setUpstream: options?.setUpstream }));
-  }
-
-  pushTo(workspaceId: string, commitHash: string): Promise<GitOperationResult> {
-    return this.transport.request<GitOperationResult>(workspaceGitPath(workspaceId, '/push-to'), jsonRequest('POST', { commitHash }));
-  }
-
-  rebaseAutosquash(workspaceId: string): Promise<GitAsyncJobResponse> {
-    return this.transport.request<GitAsyncJobResponse>(workspaceGitPath(workspaceId, '/rebase-autosquash'), { method: 'POST' });
-  }
-
-  merge(workspaceId: string, branch: string): Promise<GitOperationResult> {
-    return this.transport.request<GitOperationResult>(workspaceGitPath(workspaceId, '/merge'), jsonRequest('POST', { branch }));
-  }
-
-  stash(workspaceId: string, message?: string): Promise<GitOperationResult> {
-    return this.transport.request<GitOperationResult>(workspaceGitPath(workspaceId, '/stash'), jsonRequest('POST', { message }));
-  }
-
-  popStash(workspaceId: string): Promise<GitOperationResult> {
-    return this.transport.request<GitOperationResult>(workspaceGitPath(workspaceId, '/stash/pop'), { method: 'POST' });
-  }
-
-  reset(workspaceId: string, hash: string, mode?: 'hard' | 'soft' | 'mixed'): Promise<GitOperationResult> {
-    return this.transport.request<GitOperationResult>(workspaceGitPath(workspaceId, '/reset'), jsonRequest('POST', { hash, mode }));
-  }
-
-  cherryPick(workspaceId: string, hash: string, options?: GitCherryPickOptions): Promise<GitOperationResult> {
-    return this.transport.request<GitOperationResult>(
-      workspaceGitPath(workspaceId, '/cherry-pick'),
-      jsonRequest('POST', { hash, hashes: options?.hashes, targetBranch: options?.targetBranch }),
-    );
-  }
-
   exportCommitPatch(workspaceId: string, hash: string): Promise<GitPatchExportResponse> {
     return this.transport.request<GitPatchExportResponse>(workspaceGitPath(workspaceId, '/patch/export'), jsonRequest('POST', { hash }));
   }
@@ -399,34 +324,6 @@ export class GitClient {
 
   applyCommitPatch(workspaceId: string, request: GitPatchApplyRequest): Promise<GitPatchApplyResponse> {
     return this.transport.request<GitPatchApplyResponse>(workspaceGitPath(workspaceId, '/patch/apply'), jsonRequest('POST', { ...request }));
-  }
-
-  amend(workspaceId: string, title: string, body?: string): Promise<GitAmendResponse> {
-    return this.transport.request<GitAmendResponse>(workspaceGitPath(workspaceId, '/amend'), jsonRequest('POST', { title, body }));
-  }
-
-  reword(workspaceId: string, hash: string, title: string): Promise<GitAsyncJobResponse> {
-    return this.transport.request<GitAsyncJobResponse>(workspaceGitPath(workspaceId, '/reword'), jsonRequest('POST', { hash, title }));
-  }
-
-  dropCommit(workspaceId: string, hash: string): Promise<GitAsyncJobResponse> {
-    return this.transport.request<GitAsyncJobResponse>(workspaceGitPath(workspaceId, '/drop-commit'), jsonRequest('POST', { hash }));
-  }
-
-  rebaseContinue(workspaceId: string): Promise<GitAsyncJobResponse> {
-    return this.transport.request<GitAsyncJobResponse>(workspaceGitPath(workspaceId, '/rebase-continue'), { method: 'POST' });
-  }
-
-  rebaseAbort(workspaceId: string): Promise<GitOperationResult> {
-    return this.transport.request<GitOperationResult>(workspaceGitPath(workspaceId, '/rebase-abort'), { method: 'POST' });
-  }
-
-  mergeContinue(workspaceId: string): Promise<GitAsyncJobResponse> {
-    return this.transport.request<GitAsyncJobResponse>(workspaceGitPath(workspaceId, '/merge-continue'), { method: 'POST' });
-  }
-
-  mergeAbort(workspaceId: string): Promise<GitOperationResult> {
-    return this.transport.request<GitOperationResult>(workspaceGitPath(workspaceId, '/merge-abort'), { method: 'POST' });
   }
 
   rebaseReorder(workspaceId: string, commits: string[]): Promise<GitAsyncJobResponse> {
@@ -471,48 +368,9 @@ export class GitClient {
     );
   }
 
-  stageFile(workspaceId: string, filePath: string): Promise<GitOperationResult> {
-    return this.transport.request<GitOperationResult>(workspaceGitPath(workspaceId, '/changes/stage'), jsonRequest('POST', { filePath }));
-  }
-
-  unstageFile(workspaceId: string, filePath: string): Promise<GitOperationResult> {
-    return this.transport.request<GitOperationResult>(workspaceGitPath(workspaceId, '/changes/unstage'), jsonRequest('POST', { filePath }));
-  }
-
-  discardFile(workspaceId: string, filePath: string): Promise<GitOperationResult> {
-    return this.transport.request<GitOperationResult>(workspaceGitPath(workspaceId, '/changes/discard'), jsonRequest('POST', { filePath }));
-  }
-
-  deleteUntrackedFile(workspaceId: string, filePath: string): Promise<GitOperationResult> {
-    return this.transport.request<GitOperationResult>(workspaceGitPath(workspaceId, '/changes/untracked'), jsonRequest('DELETE', { filePath }));
-  }
-
-  /** Revert one status row: discard, restore from HEAD, or delete untracked, as its state requires. */
-  revertWorkingTreeChange(workspaceId: string, request: GitWorkingTreeRevertRequest): Promise<GitOperationResult> {
-    return this.transport.request<GitOperationResult>(workspaceGitPath(workspaceId, '/changes/revert'), jsonRequest('POST', request));
-  }
-
-  /** Discard every working-tree change (staged, unstaged, and untracked) in one call. */
-  discardAllChanges(workspaceId: string): Promise<GitDiscardAllResponse> {
-    return this.transport.request<GitDiscardAllResponse>(workspaceGitPath(workspaceId, '/changes/discard-all'), { method: 'POST' });
-  }
-
   /** AI-generate a commit message for the changes a working-tree commit would take (staged, else all). */
   generateCommitMessage(workspaceId: string, request: GitGenerateCommitMessageRequest = {}): Promise<GitGenerateCommitMessageResponse> {
     return this.transport.request<GitGenerateCommitMessageResponse>(workspaceGitPath(workspaceId, '/commit-message/generate'), jsonRequest('POST', request));
-  }
-
-  /** Commit working-tree changes: staged files when any are staged, otherwise every change. */
-  commitWorkingTree(workspaceId: string, message: string): Promise<GitCommitWorkingTreeResponse> {
-    return this.transport.request<GitCommitWorkingTreeResponse>(workspaceGitPath(workspaceId, '/commit'), jsonRequest('POST', { message }));
-  }
-
-  stageFiles(workspaceId: string, filePaths: string[]): Promise<GitOperationResult> {
-    return this.transport.request<GitOperationResult>(workspaceGitPath(workspaceId, '/changes/stage-batch'), jsonRequest('POST', { filePaths }));
-  }
-
-  unstageFiles(workspaceId: string, filePaths: string[]): Promise<GitOperationResult> {
-    return this.transport.request<GitOperationResult>(workspaceGitPath(workspaceId, '/changes/unstage-batch'), jsonRequest('POST', { filePaths }));
   }
 
   getWorkingTreeFileDiff(workspaceId: string, filePath: string, query?: GitWorkingTreeDiffQuery): Promise<GitDiffResponse> {

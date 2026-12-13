@@ -3,7 +3,7 @@ import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { CocNetworkError, type CocClient } from '@plusplusoneplusplus/coc-client';
-import { PAGE_TURNS } from '@plusplusoneplusplus/forge/history-paging';
+import { PAGE_TURNS } from '@plusplusoneplusplus/coc-shared/history-paging';
 import { ObsoleteChatReadError, useChatHistoryPaging } from '../../../src/react/features/chat/hooks/useChatHistoryPaging';
 import { ConversationArea } from '../../../src/react/features/chat/ConversationArea';
 import type { ClientConversationTurn } from '../../../src/react/types/dashboard';

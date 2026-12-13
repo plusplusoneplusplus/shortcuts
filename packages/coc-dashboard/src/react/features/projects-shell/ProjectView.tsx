@@ -55,6 +55,7 @@ import { DateDivider } from '../chat/conversation/DateDivider';
 import { detachFromProject, PROJECT_SETTINGS_SAVED_EVENT } from './projectActions';
 import { RemoteStatusDot } from '../remote-shell/RemoteStatusDot';
 import { ProjectFilesPanel } from './ProjectFilesPanel';
+import { historyStepsToLeave } from '../../hooks/ui/useHistoryStep';
 import {
     GLOBAL_WORKSPACE_ID,
     chatHash,
@@ -443,7 +444,7 @@ function usePanelThread(): [string | null, (id: string | null) => void] {
         if (id === current) return;
         if (id === null && pushed.current === current) {
             pushed.current = null;
-            window.history.back();
+            window.history.go(historyStepsToLeave());
             return;
         }
         pushed.current = id;

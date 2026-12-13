@@ -17,6 +17,8 @@ export interface SettingsCardProps {
     badge?: string;
     dirty?: boolean;
     saving?: boolean;
+    /** Keeps Save disabled while the draft is invalid. */
+    saveDisabled?: boolean;
     onSave?: () => void;
     onCancel?: () => void;
     children: ReactNode;
@@ -35,6 +37,7 @@ export function SettingsCard({
     badge,
     dirty,
     saving,
+    saveDisabled,
     onSave,
     onCancel,
     children,
@@ -81,7 +84,7 @@ export function SettingsCard({
                         type="button"
                         className="ar-btn ar-btn-primary ar-btn-sm"
                         onClick={onSave}
-                        disabled={!dirty || saving}
+                        disabled={!dirty || saving || saveDisabled}
                         data-testid={dataTestId ? `${dataTestId}-save` : undefined}
                     >
                         {saving && <Spinner size="sm" />}

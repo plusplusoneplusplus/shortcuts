@@ -4,7 +4,10 @@
  */
 import type { DetectedCommit } from '../commitDetection';
 import { detectCommitsInToolGroup } from '../commitDetection';
-import { detectPullRequestsInToolGroup, type DetectedPullRequest } from '@plusplusoneplusplus/forge/git/pull-request-detection';
+import {
+    detectPullRequestsInToolGroup,
+    type DetectedPullRequest,
+} from '@plusplusoneplusplus/coc-shared/git/pull-request-detection';
 import { detectPushesInToolGroup, type DetectedPush } from '../pushDetection';
 import { getApplyPatchText, parseApplyPatchFileChanges } from '../../../../utils/applyPatchParser';
 import { isRecord } from '../../../../utils/typeGuards';

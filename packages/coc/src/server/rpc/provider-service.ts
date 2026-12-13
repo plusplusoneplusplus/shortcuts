@@ -2,7 +2,7 @@ import { create } from '@bufbuild/protobuf';
 import { Code, ConnectError, type ConnectRouter, type ServiceImpl } from '@connectrpc/connect';
 import { ModelSchema, ProviderSchema, ProviderService, type Model } from '@plusplusoneplusplus/coc-api';
 import { loopbackJson } from './loopback';
-import { getSupportedReasoningEfforts } from '@plusplusoneplusplus/coc-agent-sdk/model-reasoning';
+import { getSupportedReasoningEfforts } from '@plusplusoneplusplus/coc-shared/models/model-reasoning';
 import { buildAgentProvidersResponse, listProviderModels, type AgentProvidersRouteContext } from '../agent-providers/agent-providers-routes';
 
 export interface ProviderServiceDeps {

@@ -3,7 +3,8 @@ import { NativeDatabase } from '@plusplusoneplusplus/coc-native';
 import { createTrigger, type CreateTriggerContext } from '../../../src/server/triggers/create-trigger-service';
 import { TriggerStore } from '../../../src/server/triggers/trigger-store';
 import { createCreatePullRequestTool } from '../../../src/server/llm-tools/create-pull-request-tool';
-import { initializeDatabase, resolveCanonicalOriginId } from '@plusplusoneplusplus/forge';
+import { initializeDatabase } from '@plusplusoneplusplus/forge';
+import { resolveCanonicalOriginId } from '@plusplusoneplusplus/coc-shared';
 
 const NOW = Date.parse('2026-10-07T12:00:00Z');
 const body = {

@@ -4,7 +4,7 @@ import { request, seedProcess, seedWorkspace } from './fixtures/seed';
 import { execFileSync } from 'child_process';
 import { writeFileSync } from 'fs';
 import { join } from 'path';
-import { resolveCanonicalOriginId } from '@plusplusoneplusplus/forge';
+import { resolveCanonicalOriginId } from '@plusplusoneplusplus/coc-shared';
 
 const WORKSPACE_ID = 'ws-commit-chat-lens';
 const WORK_ITEM_ID = 'wi-commit-chat-lens';
