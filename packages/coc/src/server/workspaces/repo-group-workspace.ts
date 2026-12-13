@@ -503,6 +503,28 @@ export function redactUrlCredentials(text: string): string {
     return text.replace(/\b([a-z][a-z0-9+.-]*:\/\/)[^\s/@]+@/gi, '$1***@');
 }
 
+/**
+ * A group.json saved before URLs with credentials were refused can still hold
+ * them: rewrite the file without those entries, so the secret leaves the disk.
+ * Everything else in the file is written back as it was.
+ */
+function scrubRepoUrlCredentials(filePath: string, parsed: object, rawRemoteRepos: unknown): void {
+    if (!Array.isArray(rawRemoteRepos)) return;
+    const hasSecret = (entry: unknown) => typeof (entry as { url?: unknown } | null)?.url === 'string'
+        && repoUrlHasCredentials((entry as { url: string }).url);
+    if (!rawRemoteRepos.some(hasSecret)) return;
+    const kept = rawRemoteRepos.filter(entry => !hasSecret(entry));
+    const next: Record<string, unknown> = { ...parsed, remoteRepos: kept };
+    if (kept.length === 0) delete next.remoteRepos;
+    try {
+        const tmp = `${filePath}.${process.pid}.scrub`;
+        fs.writeFileSync(tmp, JSON.stringify(next, null, 2), 'utf-8');
+        fs.renameSync(tmp, filePath);
+    } catch {
+        // Reads still drop the entry; the next save rewrites the file.
+    }
+}
+
 function parseRemoteRepos(value: unknown, members: readonly string[]): ProjectRemoteRepo[] | undefined {
     if (!Array.isArray(value)) return undefined;
     const parsed: ProjectRemoteRepo[] = [];
@@ -592,7 +614,9 @@ export function readRepoGroup(
         const instructions = parseInstructions(parsed.instructions);
         const pinnedFiles = parsePinnedFiles((parsed as { pinnedFiles?: unknown }).pinnedFiles);
         const models = parseModels(parsed.models);
-        const remoteRepos = parseRemoteRepos((parsed as { remoteRepos?: unknown }).remoteRepos, members);
+        const rawRemoteRepos = (parsed as { remoteRepos?: unknown }).remoteRepos;
+        const remoteRepos = parseRemoteRepos(rawRemoteRepos, members);
+        scrubRepoUrlCredentials(filePath, parsed, rawRemoteRepos);
         return {
             name: parsed.name,
             members,

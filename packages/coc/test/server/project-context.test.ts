@@ -220,6 +220,16 @@ describe('project context', () => {
         expect(readRepoGroup(dataDir, groupId)?.remoteRepos).toEqual([{ url: ADO }]);
     });
 
+    it('rewrites a group.json saved with a credential URL so the secret leaves the disk', () => {
+        const file = path.join(dataDir, 'repos', groupId, 'group.json');
+        const raw = JSON.parse(fs.readFileSync(file, 'utf-8'));
+        fs.writeFileSync(file, JSON.stringify({ ...raw, remoteRepos: [{ url: 'https://user:secret@github.com/acme/app' }, { url: ADO, note: 'keep' }] }));
+        expect(readRepoGroup(dataDir, groupId)?.remoteRepos).toEqual([{ url: ADO, note: 'keep' }]);
+        const text = fs.readFileSync(file, 'utf-8');
+        expect(text).not.toContain('secret');
+        expect(JSON.parse(text)).toMatchObject({ name: raw.name, members: raw.members, remoteRepos: [{ url: ADO, note: 'keep' }] });
+    });
+
     it('redacts credentials in clone errors and leaves no empty clone folders', async () => {
         clone.mockRejectedValueOnce(new Error("fatal: could not read from 'https://user:secret@github.com/acme/app'"));
         await addProjectRepos(dataDir, store, groupId, [{ url: GH }]);

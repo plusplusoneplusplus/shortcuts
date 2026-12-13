@@ -232,6 +232,32 @@ describe('sandboxThreadState', () => {
         expect(sandboxThreadState({ state: 'started' })).toBe('working');
         expect(sandboxThreadState({ state: 'started', chatStatus: 'running', pendingAskUserCount: 1 })).toBe('needs-you');
     });
+
+    it('never reads a closed or deleted sandbox as working when its server lists no chat status', () => {
+        expect(sandboxThreadState({ state: 'started', sandboxStatus: 'parked' })).toBe('done');
+        expect(sandboxThreadState({ state: 'started', sandboxStatus: 'removed' })).toBe('done');
+    });
+});
+
+describe('sandbox thread resolution', () => {
+    const link = {
+        id: 'rc1', projectId: 'group-p', serverId: 'devbox', sandboxId: 'sb1', workspaceId: 'sandbox-sb1', title: 'Fix it',
+        state: 'started' as const, processId: 'p1', createdAt: '2026-12-13T10:00:00Z', updatedAt: '2026-12-13T10:00:00Z',
+        sandboxStatus: 'parked' as const, chatStatus: 'completed', activityAt: '2026-12-13T10:05:00Z',
+    };
+
+    it('lists a thread its server resolved (Resolve and close sandbox) as resolved', () => {
+        const items = panelThreads([], { kind: 'project', project }, null, { sandbox: [{ ...link, resolvedAt: '2026-12-13T10:06:00Z' }] });
+        expect(items.find(i => i.id === 'sandbox:rc1')?.resolved).toBe(true);
+    });
+
+    it('lets a later Reopen in the project outlast the server\'s older resolve', () => {
+        const items = panelThreads([], { kind: 'project', project }, null, {
+            sandbox: [{ ...link, resolvedAt: '2026-12-13T10:06:00Z' }],
+            threads: { threadMarks: { 'sandbox:rc1': { resolved: false, at: '2026-12-13T11:00:00Z' } } } as never,
+        });
+        expect(items.find(i => i.id === 'sandbox:rc1')?.resolved).toBeUndefined();
+    });
 });
 
 describe('prLabel', () => {
