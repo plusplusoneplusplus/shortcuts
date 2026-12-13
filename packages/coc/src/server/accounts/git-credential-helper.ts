@@ -1,0 +1,182 @@
+/**
+ * Connected GitHub accounts for Git run by agents (shell commands in chats).
+ *
+ * The server puts a Git credential helper into its own environment, which
+ * every agent process and its shell commands inherit:
+ *
+ *   credential.https://<host>.helper       = ""            (reset)
+ *   credential.https://<host>.helper       = !<node> <coc> git-credential --data-dir <dir>
+ *   credential.https://<host>.useHttpPath  = true
+ *
+ * for each host with a connected GitHub account. The environment holds no
+ * token: `coc git-credential get` answers Git with the account the resolver
+ * picks for that repository when Git asks (repo > project > owner rule > host
+ * default), so an `env` in an agent shell shows nothing secret and a changed
+ * choice applies to the next command. Per-repo and per-project choices come
+ * from `accounts-git-roots.json`, which maps repo folders to their workspace
+ * and project and is written by the server. A host with no connected account
+ * keeps the machine's own helpers. Azure DevOps keeps the machine's helpers
+ * (Git Credential Manager) for now.
+ */
+
+import * as fs from 'fs';
+import * as path from 'path';
+import type { ProcessStore } from '@plusplusoneplusplus/forge';
+import { execGitAsync } from '@plusplusoneplusplus/forge';
+import { getAccountsService } from './accounts-service';
+import { accountContextForRoot } from './git-credentials';
+import { onAccountsChanged } from './accounts-store';
+
+export const GIT_ROOTS_FILE = 'accounts-git-roots.json';
+
+interface GitRootEntry { root: string; repoId: string; projectId?: string }
+
+function norm(p: string): string {
+    const resolved = path.resolve(p).replace(/[\\/]+$/, '');
+    return process.platform === 'win32' || process.platform === 'darwin' ? resolved.toLowerCase() : resolved;
+}
+
+/** Write the folder -> workspace/project map the helper reads. */
+export async function writeGitRootsMap(dataDir: string, store: Pick<ProcessStore, 'getWorkspaces'>): Promise<void> {
+    const entries: GitRootEntry[] = [];
+    for (const ws of await store.getWorkspaces()) {
+        const context = await accountContextForRoot(dataDir, store, ws.rootPath, async () => '');
+        if (context?.repoId) entries.push({ root: ws.rootPath, repoId: context.repoId, ...(context.projectId ? { projectId: context.projectId } : {}) });
+    }
+    const file = path.join(dataDir, GIT_ROOTS_FILE);
+    await fs.promises.mkdir(dataDir, { recursive: true });
+    await fs.promises.writeFile(`${file}.tmp`, JSON.stringify(entries));
+    await fs.promises.rename(`${file}.tmp`, file);
+}
+
+function readGitRootsMap(dataDir: string): GitRootEntry[] {
+    try {
+        const parsed = JSON.parse(fs.readFileSync(path.join(dataDir, GIT_ROOTS_FILE), 'utf8'));
+        return Array.isArray(parsed) ? parsed : [];
+    } catch {
+        return [];
+    }
+}
+
+/** Git credential protocol: `key=value` lines. */
+export function parseCredentialRequest(text: string): Record<string, string> {
+    const fields: Record<string, string> = {};
+    for (const line of text.split(/\r?\n/)) {
+        const eq = line.indexOf('=');
+        if (eq > 0) fields[line.slice(0, eq)] = line.slice(eq + 1);
+    }
+    return fields;
+}
+
+export interface HelperDeps {
+    /** Top-level folder of the repository Git runs in (tests replace it). */
+    topLevel?: (cwd: string) => Promise<string | undefined>;
+}
+
+/**
+ * The `username`/`password` to give Git for a `get` request, or `undefined`
+ * to say nothing. Throws when the chosen account is not signed in, so Git
+ * fails instead of trying other credentials.
+ */
+export async function credentialForRequest(
+    dataDir: string,
+    request: Record<string, string>,
+    cwd: string,
+    deps: HelperDeps = {},
+): Promise<{ username: string; password: string } | undefined> {
+    if (request.protocol !== 'https' || !request.host) return undefined;
+    const remoteUrl = `https://${request.host}/${(request.path ?? '').replace(/^\/+/, '')}`;
+    const topLevel = await (deps.topLevel ?? (async dir => (await execGitAsync(['rev-parse', '--show-toplevel'], dir, { timeout: 5_000 })).trim()))(cwd).catch(() => undefined);
+    const entry = topLevel ? readGitRootsMap(dataDir).find(e => norm(e.root) === norm(topLevel)) : undefined;
+    const { account, githubToken } = await getAccountsService(dataDir).credentialsFor({
+        remoteUrl,
+        ...(entry ? { repoId: entry.repoId, ...(entry.projectId ? { projectId: entry.projectId } : {}) } : {}),
+    });
+    if (!account || !githubToken) return undefined;
+    return { username: account.login, password: githubToken };
+}
+
+/** `coc git-credential <operation>`: answer `get`, ignore `store`/`erase`. */
+export async function runGitCredentialHelper(
+    dataDir: string,
+    operation: string,
+    io: { input: string; cwd: string; write: (text: string) => void },
+    deps: HelperDeps = {},
+): Promise<number> {
+    if (operation !== 'get') return 0;
+    const credential = await credentialForRequest(dataDir, parseCredentialRequest(io.input), io.cwd, deps);
+    if (credential) io.write(`username=${credential.username}\npassword=${credential.password}\n`);
+    return 0;
+}
+
+function quote(value: string): string {
+    return `'${value.replace(/'/g, `'\\''`)}'`;
+}
+
+/** The `GIT_CONFIG_*` entries for the helper on `hosts`, appended after `base`'s own entries. */
+export function agentGitConfigEnv(
+    hosts: string[],
+    helper: { node: string; cli: string; dataDir: string; electron?: boolean },
+    base: NodeJS.ProcessEnv,
+): Record<string, string> {
+    const env: Record<string, string> = {};
+    let index = Math.max(0, Number.parseInt(base.GIT_CONFIG_COUNT ?? '0', 10) || 0);
+    const set = (key: string, value: string) => {
+        env[`GIT_CONFIG_KEY_${index}`] = key;
+        env[`GIT_CONFIG_VALUE_${index}`] = value;
+        index++;
+    };
+    const command = `!${helper.electron ? 'ELECTRON_RUN_AS_NODE=1 ' : ''}${quote(helper.node)} ${quote(helper.cli)} git-credential --data-dir ${quote(helper.dataDir)}`;
+    for (const host of [...new Set(hosts)].sort()) {
+        set(`credential.https://${host}.helper`, '');
+        set(`credential.https://${host}.helper`, command);
+        set(`credential.https://${host}.useHttpPath`, 'true');
+    }
+    if (index > 0) env.GIT_CONFIG_COUNT = String(index);
+    return env;
+}
+
+/** The built `coc` command line script (`dist/index.js`) next to this module, whatever started the server. */
+export function cocCliPath(): string {
+    return path.join(__dirname, '..', '..', 'index.js');
+}
+
+let baseEnv: NodeJS.ProcessEnv | undefined;
+let applied: string[] = [];
+
+/**
+ * Point Git in every process this server starts at the helper, for the hosts
+ * that have a connected GitHub account now. Call again after accounts change.
+ * Does nothing when the built CoC command line script can't be found (tests, dev runs from source).
+ */
+export async function applyAgentGitCredentials(dataDir: string, cli = cocCliPath(), env: NodeJS.ProcessEnv = process.env): Promise<void> {
+    if (!baseEnv) baseEnv = { GIT_CONFIG_COUNT: env.GIT_CONFIG_COUNT };
+    for (const key of applied) delete env[key];
+    if (baseEnv.GIT_CONFIG_COUNT === undefined) delete env.GIT_CONFIG_COUNT; else env.GIT_CONFIG_COUNT = baseEnv.GIT_CONFIG_COUNT;
+    applied = [];
+    if (!cli || !fs.existsSync(cli)) return;
+    const hosts = (await getAccountsService(dataDir).list()).accounts.filter(a => a.provider === 'github').map(a => a.host);
+    const next = agentGitConfigEnv(hosts, { node: process.execPath, cli, dataDir, electron: Boolean(process.versions.electron) }, baseEnv);
+    for (const [key, value] of Object.entries(next)) {
+        env[key] = value;
+        if (key !== 'GIT_CONFIG_COUNT') applied.push(key);
+    }
+}
+
+/**
+ * Server start: write the roots map, apply the helper, and re-apply both
+ * whenever accounts change. Returns a disposer.
+ */
+export function startAgentGitCredentials(dataDir: string, store: Pick<ProcessStore, 'getWorkspaces'>, onError: (error: unknown) => void = () => undefined): () => void {
+    const refresh = () => {
+        void writeGitRootsMap(dataDir, store).then(() => applyAgentGitCredentials(dataDir)).catch(onError);
+    };
+    refresh();
+    return onAccountsChanged(dataDir, refresh);
+}
+
+/** Test hook: forget what {@link applyAgentGitCredentials} saw. */
+export function resetAgentGitCredentialsForTests(): void {
+    baseEnv = undefined;
+    applied = [];
+}
