@@ -42,6 +42,16 @@ describe('CodexSDKService collaboration tool capture', () => {
         vi.restoreAllMocks();
     });
 
+    it('starts a new paragraph for each agent message around tool calls', async () => {
+        const result = await sendWithEvents([
+            { type: 'item.completed', item: { id: 'msg-0', type: 'agent_message', text: 'Let me check.' } },
+            { type: 'item.started', item: { id: 'cmd-1', type: 'command_execution', command: 'ls', status: 'in_progress' } },
+            { type: 'item.completed', item: { id: 'cmd-1', type: 'command_execution', command: 'ls', status: 'completed', exit_code: 0, aggregated_output: '' } },
+        ]);
+        expect(result.success, JSON.stringify(result)).toBe(true);
+        expect(result.response).toBe('Let me check.\n\nok');
+    });
+
     it('maps Codex collabAgentToolCall spawnAgent and wait into task/read_agent calls', async () => {
         const toolEvents: any[] = [];
         const result = await sendWithEvents([

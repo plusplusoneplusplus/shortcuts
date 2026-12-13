@@ -311,8 +311,8 @@ describe('ClaudeSDKService background tasks', () => {
         const result = await sendP;
 
         expect(result.success).toBe(true);
-        // Combined turn-1 + re-invocation text.
-        expect(result.response).toBe('startedbackground finished: exit 0');
+        // Combined turn-1 + re-invocation text, one paragraph each.
+        expect(result.response).toBe('started\n\nbackground finished: exit 0');
         // Usage summed across both results.
         expect(result.tokenUsage).toMatchObject({ inputTokens: 30, outputTokens: 12, totalTokens: 42, turnCount: 2 });
         await fake.whenInputClosed();
@@ -341,7 +341,7 @@ describe('ClaudeSDKService background tasks', () => {
 
         expect(result.success).toBe(true);
         // All three turns captured — settle deferred through BOTH background tasks.
-        expect(result.response).toBe('ABC');
+        expect(result.response).toBe('A\n\nB\n\nC');
     });
 
     // ── AC-04: timeout / abort guards ───────────────────────────────────────────
@@ -488,7 +488,7 @@ describe('ClaudeSDKService background tasks', () => {
             const result = await sendP;
 
             expect(result.success).toBe(true);
-            expect(result.response).toBe('workingdone');
+            expect(result.response).toBe('working\n\ndone');
             await fake.whenInputClosed();
             expect(fake.isInputEnded()).toBe(true);
         });

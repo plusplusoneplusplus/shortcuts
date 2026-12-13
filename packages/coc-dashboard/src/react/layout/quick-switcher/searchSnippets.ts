@@ -21,6 +21,9 @@ export function plainSnippetText(text: string): string {
         .replace(/\s*\|\s*/g, ' · ')                // table cells
         .replace(/(\*\*|__|~~|`)/g, '')             // bold, strike, code spans
         .replace(/(^|[\s(])[*_]([^*_\s][^*_]*?)[*_](?=[\s).,;:!?]|$)/g, '$1$2') // emphasis
+        // Older replies saved the text around a tool call with no break
+        // ("help.I'm"); give the run-on sentence its space back.
+        .replace(new RegExp(`([a-z][.!?])([${HIT_OPEN}${HIT_CLOSE}]?)(?=[A-Z])`, 'g'), '$1 $2')
         .replace(/^[\s·]+|[\s·]+$/g, '')
         .replace(/\s+/g, ' '));
     return lines.filter((line) => line.replace(new RegExp(`[${HIT_OPEN}${HIT_CLOSE}]`, 'g'), '').length > 0)
