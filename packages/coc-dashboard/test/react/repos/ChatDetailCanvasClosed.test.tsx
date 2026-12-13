@@ -357,6 +357,10 @@ vi.mock('../../../src/react/features/chat/source-canvas', async () => {
             onClick: () => props.onNavigate?.(sourceFile),
         }, sourceFile.fullPath)),
         R.createElement('button', { 'data-testid': 'source-canvas-close', onClick: props.onClose }, 'Close')),
+        SourceCanvasPanel: (props: any) => R.createElement('div', {
+            'data-testid': 'source-canvas-panel',
+            'data-path': props.fileRef?.fullPath ?? '',
+        }, R.createElement('button', { 'data-testid': 'source-canvas-panel-close', onClick: props.onClose }, 'Close')),
         useSourceCanvasState: (opts: any) => {
             const [fileRef, setFileRef] = R.useState<any>(null);
             const onOpenRef = R.useRef(opts?.onOpen);
@@ -968,6 +972,32 @@ describe('ChatDetail — source-link entry point with the unified right panel (A
 
         await waitFor(() => expect(screen.getByTestId('source-canvas-dock')).toBeTruthy());
         expect(visibleTabs(readUnifiedPanelState(WS_ID), 'task-A')).toEqual([]);
+    });
+
+    it('opens a file over the conversation in a panel thread, with back to the thread and Open beside', async () => {
+        render(<Wrap><ChatDetail taskId="task-A" workspaceId={WS_ID} fileLinksCover /></Wrap>);
+        dispatchSourceLink({ filePath: '/repos/main/src/app.ts', wsId: WS_ID });
+
+        await waitFor(() => expect(screen.getByTestId('chat-file-step')).toBeTruthy());
+        expect(screen.getByTestId('source-canvas-panel').getAttribute('data-path')).toBe('/repos/main/src/app.ts');
+        // Covers the chat instead of splitting it; the conversation stays mounted underneath.
+        expect(screen.queryByTestId('source-canvas-dock')).toBeNull();
+        expect(screen.getByTestId('activity-chat-detail')).toBeTruthy();
+
+        fireEvent.click(screen.getByTestId('chat-file-step-back'));
+        expect(screen.queryByTestId('chat-file-step')).toBeNull();
+        expect(screen.queryByTestId('source-canvas-dock')).toBeNull();
+
+        dispatchSourceLink({ filePath: '/repos/main/src/app.ts', wsId: WS_ID });
+        await waitFor(() => expect(screen.getByTestId('chat-file-step')).toBeTruthy());
+        fireEvent.click(screen.getByTestId('chat-file-step-beside'));
+        expect(screen.queryByTestId('chat-file-step')).toBeNull();
+        expect(screen.getByTestId('source-canvas-dock').getAttribute('data-path')).toBe('/repos/main/src/app.ts');
+
+        // Closing the side column resets the choice: the next link covers again.
+        fireEvent.click(screen.getByTestId('source-canvas-close'));
+        dispatchSourceLink({ filePath: '/repos/main/src/b.ts', wsId: WS_ID });
+        await waitFor(() => expect(screen.getByTestId('chat-file-step')).toBeTruthy());
     });
 });
 
