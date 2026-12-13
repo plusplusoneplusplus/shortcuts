@@ -12,15 +12,20 @@ interface HealthTarget {
     lastError?: string;
 }
 
+/** The remote's display name from ServerService.GetServer (Connect JSON). */
 async function fetchOptionalServerName(baseUrl: string): Promise<string | undefined> {
     try {
-        const res = await fetch(`${baseUrl}/api/admin/config`);
+        const res = await fetch(`${baseUrl}/rpc/coc.v1.ServerService/GetServer`, {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: '{}',
+        });
         if (!res.ok) {
             return undefined;
         }
-        const body = await res.json() as { hostname?: unknown; resolved?: { hostname?: unknown } };
-        const hostname = body.hostname ?? body.resolved?.hostname;
-        return typeof hostname === 'string' ? hostname : undefined;
+        const body = await res.json() as { server?: { name?: unknown } };
+        const name = body.server?.name;
+        return typeof name === 'string' && name ? name : undefined;
     } catch {
         return undefined;
     }

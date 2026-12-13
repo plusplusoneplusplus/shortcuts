@@ -92,23 +92,27 @@ describe('MCP Server menu', () => {
 describe('MCP Server admin calls', () => {
     const reply = (body: unknown, status = 200) => ({ ok: status < 400, status, json: async () => body });
 
-    it('reads features.mcpServer from the resolved admin config', async () => {
-        const fetchImpl = vi.fn(async () => reply({ resolved: { features: { mcpServer: true } } }));
+    it('reads features.mcpServer through SettingService.GetSettings at SERVER scope', async () => {
+        const fetchImpl = vi.fn(async () => reply({ values: { 'features.mcpServer': true } }));
         await expect(readMcpServerEnabled(`${URL_BASE}/`, fetchImpl)).resolves.toBe(true);
-        expect(fetchImpl).toHaveBeenCalledWith(`${URL_BASE}/api/admin/config`);
+        expect(fetchImpl).toHaveBeenCalledWith(`${URL_BASE}/rpc/coc.v1.SettingService/GetSettings`, {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ scope: { kind: 'SETTING_SCOPE_KIND_SERVER' }, keys: ['features.mcpServer'] }),
+        });
     });
 
     it('treats a missing value as off', async () => {
-        await expect(readMcpServerEnabled(URL_BASE, vi.fn(async () => reply({ resolved: {} })))).resolves.toBe(false);
+        await expect(readMcpServerEnabled(URL_BASE, vi.fn(async () => reply({ values: {} })))).resolves.toBe(false);
     });
 
-    it('writes the flat setting key and returns the saved value', async () => {
-        const fetchImpl = vi.fn(async () => reply({ resolved: { features: { mcpServer: true } } }));
+    it('writes the setting key through UpdateSettings and returns the saved value', async () => {
+        const fetchImpl = vi.fn(async () => reply({ values: { features: { mcpServer: true } } }));
         await expect(writeMcpServerEnabled(URL_BASE, true, fetchImpl)).resolves.toBe(true);
-        expect(fetchImpl).toHaveBeenCalledWith(`${URL_BASE}/api/admin/config`, {
-            method: 'PUT',
+        expect(fetchImpl).toHaveBeenCalledWith(`${URL_BASE}/rpc/coc.v1.SettingService/UpdateSettings`, {
+            method: 'POST',
             headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify({ 'features.mcpServer': true }),
+            body: JSON.stringify({ scope: { kind: 'SETTING_SCOPE_KIND_SERVER' }, values: { 'features.mcpServer': true } }),
         });
     });
 
