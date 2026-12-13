@@ -5,7 +5,7 @@
  * Edit/Save/Reset) render below. Fetches templates from GET /api/admin/prompts.
  */
 
-import { useState, useEffect, useCallback } from 'react';
+import { useState, useEffect, useCallback, useRef } from 'react';
 import { Spinner } from '../ui';
 import { getSpaCocClientErrorMessage } from '../api/cocClient';
 import { PromptCard } from './PromptCard';
@@ -33,6 +33,10 @@ const GROUP_ORDER = ['Pipeline', 'Memory', 'UI'];
 
 export function PromptsPanel({ onError }: PromptsPanelProps) {
     const adminServer = useAdminServer();
+    // Parents pass an inline onError; keep it out of `load`'s deps, or every
+    // parent render refetches (and a render that the fetch causes loops forever).
+    const onErrorRef = useRef(onError);
+    onErrorRef.current = onError;
     const [prompts, setPrompts] = useState<BuiltInPrompt[]>([]);
     const [loading, setLoading] = useState(true);
 
@@ -42,11 +46,11 @@ export function PromptsPanel({ onError }: PromptsPanelProps) {
             const data = await adminServer.client.admin.getPrompts();
             setPrompts(Object.values(data));
         } catch (err: unknown) {
-            onError(getSpaCocClientErrorMessage(err, 'Failed to load prompts'));
+            onErrorRef.current(getSpaCocClientErrorMessage(err, 'Failed to load prompts'));
         } finally {
             setLoading(false);
         }
-    }, [adminServer, onError]);
+    }, [adminServer]);
 
     useEffect(() => {
         load();

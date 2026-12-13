@@ -4,6 +4,7 @@ import { reportCanvasCorruption, isAbsentError } from './canvas-diagnostics';
 import { removeManagedPath, assertManagedPath } from '../canvas-extensions/generated-packages';
 import { CanvasLayout, ARTIFACTS_DIR_NAME } from './canvas-layout';
 import { CanvasWriteQueue } from './canvas-write-queue';
+import { writeFileAtomic } from './canvas-atomic-write';
 import { CanvasRecordRepository, compareNewestFirst } from './canvas-record-repository';
 import { CanvasCommentRepository } from './canvas-comment-repository';
 import {
@@ -208,6 +209,31 @@ export class CanvasStore {
     /** List artifact descriptors only (static types), newest first. */
     listArtifacts(workspaceId: string, filter?: { processId?: string }): CanvasDescriptor[] {
         return this.listCanvases(workspaceId, filter).filter(descriptor => isArtifactCanvasType(descriptor.type));
+    }
+
+    /**
+     * Move every record the given chats own from one workspace to another
+     * (a chat changing owning workspace). Ids, versions and comments are kept.
+     * Returns how many records moved.
+     */
+    moveProcessRecords(fromWorkspaceId: string, toWorkspaceId: string, processIds: ReadonlySet<string>): number {
+        if (processIds.size === 0 || fromWorkspaceId === toWorkspaceId) return 0;
+        let moved = 0;
+        for (const shelf of [this.runtime, this.artifacts]) {
+            for (const descriptor of shelf.records.listDescriptors(fromWorkspaceId)) {
+                if (!descriptor.processId || !processIds.has(descriptor.processId)) continue;
+                const target = shelf.layout.canvasDir(toWorkspaceId, descriptor.id);
+                this.queue.runExclusive(fromWorkspaceId, descriptor.id, () => {
+                    if (fs.existsSync(target)) return;
+                    fs.mkdirSync(shelf.layout.workspaceRoot(toWorkspaceId), { recursive: true });
+                    fs.renameSync(shelf.layout.canvasDir(fromWorkspaceId, descriptor.id), target);
+                    writeFileAtomic(shelf.layout.descriptorPath(toWorkspaceId, descriptor.id),
+                        JSON.stringify({ ...descriptor, workspaceId: toWorkspaceId }, null, 2));
+                    moved++;
+                });
+            }
+        }
+        return moved;
     }
 
     /** Internal lifecycle removal, including all versions, comments and files. */

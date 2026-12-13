@@ -1040,7 +1040,6 @@ describe('feature toggle settings-tab placement', () => {
         'myWork.todayView': 'features',
         'myLife.enabled': 'features',
         'terminal.enabled': 'features',
-        'workflows.enabled': 'features',
         'pullRequests.enabled': 'features',
         'pullRequests.suggestions': 'features',
         'pullRequests.autoClassifyTeam': 'features',

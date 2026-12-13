@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { aggregateTokenUsageStats } from '../../src/ai/token-usage-stats';
+import { aggregateTokenUsageStats, normalizeStoredTokenUsage } from '../../src/ai/token-usage-stats';
 import type { SerializedAIProcess } from '../../src/ai/process-types';
 
 function makeProcess(
@@ -226,5 +226,27 @@ describe('aggregateTokenUsageStats', () => {
         expect(entry.dayTotal.displayedUsdCost).toBeCloseTo(0.0123 + codexEstimate!);
         expect(entry.dayTotal.displayedUsdCostSource).toBe('mixed');
         expect(entry.dayTotal.cost).toBe(99);
+    });
+});
+
+describe('stored usage recorded before Claude counts included the cache', () => {
+    it('adds the cache back into input and total when cached exceeds input', () => {
+        const day = new Date().toISOString();
+        // Claude-style legacy row: input 6 (uncached only), 113,900 cache reads.
+        const result = aggregateTokenUsageStats([
+            makeProcess(day, 'claude-opus', { inputTokens: 6, outputTokens: 40, cacheReadTokens: 113_900, cacheWriteTokens: 100, totalTokens: 46 }),
+        ]);
+        const usage = result.entries[0].byModel['claude-opus'];
+        expect(usage.inputTokens).toBe(114_006);
+        expect(usage.totalTokens).toBe(114_046);
+        expect(usage.cacheReadTokens).toBe(113_900);
+    });
+
+    it('leaves consistent rows alone and never reports total below input + output', () => {
+        const ok = { inputTokens: 100, outputTokens: 5, cacheReadTokens: 80, cacheWriteTokens: 0, totalTokens: 105, turnCount: 1 };
+        expect(normalizeStoredTokenUsage(ok)).toBe(ok);
+        const short = normalizeStoredTokenUsage({ ...ok, inputTokens: 5_580_272, cacheReadTokens: 5_421_312, outputTokens: 22_860, totalTokens: 560_313 });
+        expect(short.inputTokens).toBe(5_580_272);
+        expect(short.totalTokens).toBe(5_603_132);
     });
 });

@@ -6,8 +6,8 @@
  *
  * AC-05: when the reference carried a `:line` / `:start-end` suffix, the target
  * line(s) are highlighted and the first is auto-scrolled into view. In the code
- * view that is a Monaco whole-line decoration; rendered markdown reuses the
- * renderer's own `.md-line[data-line]` rows. No line ref → the file opens at the
+ * view that is a Monaco whole-line decoration; rendered markdown highlights the
+ * blocks whose `data-line-start`/`data-line-end` cover it. No line ref → the file opens at the
  * top with no highlight.
  */
 import { FileViewer } from '../../../shared/file-viewer/FileViewer';

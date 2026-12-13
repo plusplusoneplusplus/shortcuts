@@ -187,10 +187,6 @@ vi.mock('../../src/react/shared/MarkdownView', () => ({
         React.createElement('div', { 'data-testid': 'markdown-view', dangerouslySetInnerHTML: { __html: html } }),
 }));
 
-vi.mock('../../src/diff/markdown-renderer', () => ({
-    renderMarkdownToHtml: (s: string) => `<p>${s}</p>`,
-}));
-
 // Now import the component under test (after mocks)
 import { ChatDetail } from '../../src/react/features/chat/ChatDetail';
 

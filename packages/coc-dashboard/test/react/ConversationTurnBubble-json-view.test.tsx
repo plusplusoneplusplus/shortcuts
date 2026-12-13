@@ -14,10 +14,6 @@ vi.mock('../../src/react/shared/MarkdownView', () => ({
     MarkdownView: ({ html }: { html: string }) => <div data-testid="markdown-view" className="markdown-body" dangerouslySetInnerHTML={{ __html: html }} />,
 }));
 
-vi.mock('../../src/diff/markdown-renderer', () => ({
-    renderMarkdownToHtml: (s: string) => `<p>${s}</p>`,
-}));
-
 // Mock JsonResponseView to avoid importing the full @uiw/react-json-view library in tests
 vi.mock('../../src/react/ui/JsonResponseView', () => ({
     JsonResponseView: ({ content }: { content: string }) => (

@@ -1,6 +1,7 @@
 /**
  * MarkdownFileView — formatted markdown with a Rendered ⇄ Raw toggle. A line
- * range highlights the renderer's `.md-line` rows in rendered mode, and is
+ * range highlights the rendered blocks whose `data-line-start`/`data-line-end`
+ * overlap it in rendered mode, and is
  * delegated to Monaco in raw mode. The `source-canvas-*` test ids are
  * historical: the chat canvas is still the only host that enables this view.
  */
@@ -40,18 +41,19 @@ export function MarkdownFileView({ content, range, codeTestId }: {
         stripFrontmatter: true,
     });
 
-    // Highlight + scroll the referenced `.md-line` rows once the html is in the
-    // DOM. The rows live inside dangerouslySetInnerHTML (not React-managed), so
-    // we toggle the class imperatively and clean it up on change.
+    // Highlight + scroll the blocks covering the referenced lines once the html
+    // is in the DOM. The blocks live inside dangerouslySetInnerHTML (not
+    // React-managed), so we toggle the class imperatively and clean it up on change.
     useEffect(() => {
         const container = containerRef.current;
         if (raw || !container) { return undefined; }
         if (!range) { return undefined; }
-        const rows = Array.from(container.querySelectorAll('.md-line')) as HTMLElement[];
+        const rows = Array.from(container.querySelectorAll(':scope > [data-line-start]')) as HTMLElement[];
         let firstHit: HTMLElement | null = null;
         for (const row of rows) {
-            const n = Number(row.getAttribute('data-line'));
-            const hit = Number.isFinite(n) && n >= range.start && n <= range.end;
+            const start = Number(row.getAttribute('data-line-start'));
+            const end = Number(row.getAttribute('data-line-end'));
+            const hit = start <= range.end && end >= range.start;
             row.classList.toggle(LINE_HIGHLIGHT_CLASS, hit);
             if (hit && !firstHit) { firstHit = row; }
         }
@@ -97,7 +99,7 @@ export function MarkdownFileView({ content, range, codeTestId }: {
                 ) : (
                     <div
                         ref={containerRef}
-                        className="markdown-body text-sm p-4 text-[#1e1e1e] dark:text-[#cccccc]"
+                        className="markdown-body md-document text-sm p-4 text-[#1e1e1e] dark:text-[#cccccc]"
                         data-testid="source-canvas-markdown"
                         dangerouslySetInnerHTML={{ __html: html }}
                     />

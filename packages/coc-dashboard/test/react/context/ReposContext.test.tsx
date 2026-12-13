@@ -30,9 +30,6 @@ vi.mock('../../../src/react/hooks/useWebSocket', () => ({
         return { connect: webSocketMock.connect, disconnect: webSocketMock.disconnect };
     }),
 }));
-vi.mock('../../../src/react/features/workflow/workflow-api', () => ({
-    fetchWorkflows: vi.fn().mockResolvedValue([]),
-}));
 vi.mock('../../../src/react/features/chat/hooks/useUnseenChat', () => ({
     computeUnseenCount: vi.fn(() => 0),
 }));
@@ -110,7 +107,7 @@ function makeWorkspacesResponse(workspaces: any[]) {
 }
 
 function emptyAggregate(): AggregatedRemoteWorkspaces {
-    return { sources: [], workspaces: [], gitInfo: {}, workflows: {}, warnings: [] };
+    return { sources: [], workspaces: [], gitInfo: {}, warnings: [] };
 }
 
 /**
@@ -125,7 +122,7 @@ function remoteAggregate(serverId: string, baseUrl: string, wsId: string, wsName
         false,
         { connection: 'online' },
     );
-    return { sources: [], workspaces: tagged, gitInfo: {}, workflows: {}, warnings: [] };
+    return { sources: [], workspaces: tagged, gitInfo: {}, warnings: [] };
 }
 
 function Wrapper({ children }: { children: ReactNode }) {
@@ -230,7 +227,7 @@ describe('ReposContext', () => {
         webSocketMock.options = null;
         repositoryServiceMocks.listWorkspaces.mockResolvedValue([]);
         repositoryServiceMocks.listProcessSummaries.mockResolvedValue({ summaries: [], total: 0, limit: 5000, offset: 0 });
-        repositoryServiceMocks.getWorkspaceSummary.mockResolvedValue({ workflows: [], tasks: null });
+        repositoryServiceMocks.getWorkspaceSummary.mockResolvedValue({ tasks: null });
         repositoryServiceMocks.getWorkspaceGitInfoBatch.mockResolvedValue({ results: {} });
         repositoryServiceMocks.getWorkspaceGitInfo.mockResolvedValue({ branch: null, dirty: false, isGitRepo: false, remoteUrl: null });
         repositoryServiceMocks.listQueueRepos.mockResolvedValue({ repos: [] });
@@ -718,7 +715,6 @@ describe('ReposContext', () => {
             sources: [],
             workspaces: [],
             gitInfo: {},
-            workflows: {},
             warnings: ['ubuntu-arm: connection timed out'],
         });
 
@@ -794,7 +790,7 @@ describe('ReposContext', () => {
     });
 
     // ── AC-08: remote-clone selection persistence across reload ──────────────
-    describe('remote workflow lists', () => {
+    describe('remote clone grouping', () => {
         it.each([null, undefined])('keeps an unavailable clone out of another server\'s Git group (git=%s)', async unavailableGit => {
             repositoryServiceMocks.listWorkspaces.mockResolvedValueOnce([]);
             const a = remoteAggregate('box-a', 'https://box-a.example', 'same');
@@ -808,70 +804,17 @@ describe('ReposContext', () => {
             aggregateRemoteWorkspacesMock.mockResolvedValueOnce({
                 ...a, workspaces: [...a.workspaces, ...b.workspaces],
                 gitInfo: { same: git, [bKey]: git, ...(unavailableGit === null ? { [aKey]: null } : {}) },
-                workflows: { same: [{ name: 'Other owner' }], [bKey]: [{ name: 'Other owner' }] },
             });
             function GroupProbe() {
                 const { repos } = useRepos();
                 return <>
                     <div data-testid="owner-groups">{groupReposByRemote(repos, {}).map(group =>
                         `${groupKey(group)}=${group.repos.map(repo => getWorkspaceSelectionId(repo.workspace)).join(',')}`).join('|')}</div>
-                    <div data-testid="owner-workflows">{repos.map(repo =>
-                        `${getWorkspaceSelectionId(repo.workspace)}=${(repo.workflows ?? []).map(workflow => workflow.name).join(',')}`).join('|')}</div>
                 </>;
             }
             render(<Wrapper><ReposProvider><GroupProbe /></ReposProvider></Wrapper>);
             await waitFor(() => expect(screen.getByTestId('owner-groups')).toHaveTextContent(aKey));
             expect(screen.getByTestId('owner-groups').textContent).toBe(`github.com/acme/b=${bKey}|workspace:${aKey}=${aKey}`);
-            expect(screen.getByTestId('owner-workflows').textContent).toBe(`${aKey}=|${bKey}=Other owner`);
-        });
-        function WorkflowCountConsumer() {
-            const { repos, loading } = useRepos();
-            if (loading) return <div data-testid="loading">Loading</div>;
-            return (
-                <div>
-                    {repos.map(r => (
-                        <div key={r.workspace.id} data-testid={`workflows-${r.workspace.id}`}>
-                            {(r.workflows ?? []).map((w: any) => w.name).join('|')}
-                        </div>
-                    ))}
-                </div>
-            );
-        }
-
-        function renderWorkflowCounts() {
-            return render(
-                <Wrapper>
-                    <ReposProvider>
-                        <WorkflowCountConsumer />
-                    </ReposProvider>
-                </Wrapper>
-            );
-        }
-
-        it('carries a remote clone\'s aggregated workflows into its repo row', async () => {
-            repositoryServiceMocks.listWorkspaces.mockResolvedValueOnce([]);
-            const aggregate = remoteAggregate('srv-1', 'http://127.0.0.1:4000', 'remote-ws');
-            aggregate.workflows = { [buildRemoteCloneKey('srv-1', 'remote-ws')]: [{ name: 'triage', path: 'p/triage.yaml', isValid: true }] };
-            aggregateRemoteWorkspacesMock.mockResolvedValueOnce(aggregate);
-
-            renderWorkflowCounts();
-
-            await waitFor(() => {
-                expect(screen.getByTestId('workflows-remote-ws').textContent).toBe('triage');
-            });
-        });
-
-        it('falls back to an empty list when the aggregate has no workflows for the clone', async () => {
-            repositoryServiceMocks.listWorkspaces.mockResolvedValueOnce([]);
-            aggregateRemoteWorkspacesMock.mockResolvedValueOnce(
-                remoteAggregate('srv-1', 'http://127.0.0.1:4000', 'remote-ws'),
-            );
-
-            renderWorkflowCounts();
-
-            await waitFor(() => {
-                expect(screen.getByTestId('workflows-remote-ws').textContent).toBe('');
-            });
         });
     });
 
@@ -1111,7 +1054,7 @@ describe('ReposContext', () => {
                 { connection: 'online' },
             );
             repositoryServiceMocks.listWorkspaces.mockResolvedValueOnce(makeWorkspacesResponse([]).workspaces);
-            aggregateRemoteWorkspacesMock.mockResolvedValueOnce({ sources: [], workspaces: tagged, gitInfo: {}, workflows: {}, warnings: [] });
+            aggregateRemoteWorkspacesMock.mockResolvedValueOnce({ sources: [], workspaces: tagged, gitInfo: {}, warnings: [] });
             location.hash = '#repos/' + encodeURIComponent(legacyId) + '/chats';
 
             render(<ProviderWithPreselectedRepo repoId={legacyId} />);

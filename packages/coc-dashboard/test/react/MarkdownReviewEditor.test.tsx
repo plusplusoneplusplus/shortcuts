@@ -54,7 +54,8 @@ vi.mock('../../src/react/hooks/ui/useMarkdownPreview', () => ({
         if (!content) return { html: '' };
         if (viewMode === 'source') return { html: `<pre class="src-block">${content}</pre>` };
         // When comments are present, inject highlight spans into the HTML
-        let html = `<p>${content}</p>`;
+        // Stamped like the shared renderer so selections resolve to source lines.
+        let html = `<p data-line-start="1" data-line-end="${content.split('\n').length}">${content}</p>`;
         if (comments?.length) {
             for (const c of comments) {
                 const cls = c.status === 'resolved' ? 'commented-text resolved' : 'commented-text';

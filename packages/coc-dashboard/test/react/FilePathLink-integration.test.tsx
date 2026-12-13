@@ -9,10 +9,6 @@ import { render, fireEvent } from '@testing-library/react';
 import React from 'react';
 import { ToolCallView } from '../../src/react/features/chat/conversation/tool-calls/ToolCallView';
 
-vi.mock('../../src/diff/markdown-renderer', () => ({
-    renderMarkdownToHtml: (s: string) => `<p>${s}</p>`,
-}));
-
 function expandToolCall(container: HTMLElement) {
     const header = container.querySelector('.tool-call-header');
     if (header) fireEvent.click(header);

@@ -3,13 +3,12 @@ import type { ISDKService } from '@plusplusoneplusplus/coc-agent-sdk';
 import { approveAllPermissions } from '@plusplusoneplusplus/coc-agent-sdk';
 import { toQueueProcessId } from '@plusplusoneplusplus/forge';
 import type { ChatPayload } from '../tasks/task-types';
-import { isChatPayload, isChatFollowUp, isRunWorkflowPayload, isRunScriptPayload, hasTaskGenerationContext, hasResolveCommentsContext, hasResolveDiffCommentsMultiContext, hasReplicationContext, hasCommitChatContext, hasNoteChatContext, hasNoteCreateContext, hasClassifyDiffContext, isPrClassificationPayload, isDreamRunPayload, normalizeChatModeOrDefault } from '../tasks/task-types';
+import { isChatPayload, isChatFollowUp, isRunScriptPayload, hasTaskGenerationContext, hasResolveCommentsContext, hasResolveDiffCommentsMultiContext, hasReplicationContext, hasCommitChatContext, hasNoteChatContext, hasNoteCreateContext, hasClassifyDiffContext, isPrClassificationPayload, isDreamRunPayload, normalizeChatModeOrDefault } from '../tasks/task-types';
 import type { ChatMode } from '../tasks/task-types';
 import type { ExecutionContext } from '../task-strategies';
 import { TaskStrategyRegistry } from '../task-strategies';
 import { ReplicateTemplateStrategy } from '../task-strategies/replicate-template-strategy';
 import { ShellExecutor } from './shell-executor';
-import { WorkflowExecutor } from './workflow-executor';
 import { FollowUpExecutor } from './follow-up-executor';
 import { ChatExecutor } from './chat-executor';
 import { AutopilotExecutor } from './autopilot-executor';
@@ -82,7 +81,6 @@ export class ExecutorRegistry {
     private readonly dataDir?: string;
     private readonly aiService: ISDKService;
     private readonly resolveSkillConfigFn: ExecutorRegistryOptions['resolveSkillConfig'];
-    private readonly workflowExecutor: WorkflowExecutor;
     private readonly chatExecutor: ChatExecutor;
     private readonly autopilotExecutor: AutopilotExecutor;
     private readonly ralphExecutor: RalphExecutor;
@@ -129,7 +127,6 @@ export class ExecutorRegistry {
         this.strategyRegistry = new TaskStrategyRegistry();
         this.strategyRegistry.register('replicate-template', new ReplicateTemplateStrategy());
 
-        this.workflowExecutor = new WorkflowExecutor(store, { approvePermissions: options.approvePermissions, workingDirectory: options.defaultWorkingDirectory }, options.dataDir);
         this.followUpExecutor = new FollowUpExecutor(store, { ...chatOpts, onTitleNeeded: options.onTitleNeeded }, options.dataDir);
         this.chatExecutor = new ChatExecutor(store, chatOpts, options.dataDir);
         this.autopilotExecutor = new AutopilotExecutor(store, chatOpts, options.dataDir);
@@ -152,7 +149,6 @@ export class ExecutorRegistry {
 
     /** Dispatch a task to the appropriate executor based on its type and payload. */
     async dispatch(task: QueuedTask, prompt: string): Promise<unknown> {
-        if (isRunWorkflowPayload(task.payload)) return this.workflowExecutor.execute(task);
         if (isRunScriptPayload(task.payload)) return new ShellExecutor(this.store, this.dataDir, this.defaultWorkingDirectory).execute(task);
         if (isPrClassificationPayload(task.payload)) return this.classificationExecutor.execute(task, task.payload.prompt);
         if (isDreamRunPayload(task.payload)) return this.dreamTaskExecutor.execute(task);
@@ -177,7 +173,6 @@ export class ExecutorRegistry {
 
     /** Resolve the working directory for a task. */
     getWorkingDirectory(task: QueuedTask): string | undefined {
-        if (isRunWorkflowPayload(task.payload)) return task.payload.workingDirectory || this.defaultWorkingDirectory;
         if (isRunScriptPayload(task.payload)) return task.payload.workingDirectory || this.defaultWorkingDirectory;
         if (isPrClassificationPayload(task.payload)) return task.payload.workingDirectory || this.defaultWorkingDirectory;
         if (isDreamRunPayload(task.payload)) return task.payload.workingDirectory || this.defaultWorkingDirectory;

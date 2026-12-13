@@ -1,4 +1,4 @@
-import { AdminClient, AgentProvidersClient, ArtifactsClient, CanvasesClient, CommentsClient, DbBrowserClient, DecisionsClient, DreamsClient, ExplorerClient, GitClient, HealthClient, CronsClient, LanguageServersClient, MemoryClient, MyWorkClient, NativeCliSessionsClient, NativeCopilotSessionsClient, NotesClient, PreferencesClient, ProcessesClient, PromptHistoryClient, PullRequestsClient, QueueClient, SchedulesClient, SeenStateClient, ServersClient, SkillsClient, StatsClient, SuggestionsClient, SyncClient, TaskGroupsClient, TasksClient, TemplatesClient, TriggersClient, WorkflowClient, WorkItemsClient, WorkspacesClient } from './domains';
+import { AdminClient, AgentProvidersClient, ArtifactsClient, CanvasesClient, CommentsClient, DbBrowserClient, DecisionsClient, DreamsClient, ExplorerClient, GitClient, HealthClient, CronsClient, LanguageServersClient, MemoryClient, MyWorkClient, NativeCliSessionsClient, NativeCopilotSessionsClient, NotesClient, PreferencesClient, ProcessesClient, PromptHistoryClient, PullRequestsClient, QueueClient, SchedulesClient, SeenStateClient, ServersClient, SkillsClient, StatsClient, SuggestionsClient, SyncClient, TaskGroupsClient, TasksClient, TemplatesClient, TriggersClient, WorkItemsClient, WorkspacesClient } from './domains';
 import { HttpTransport, normalizeOptions } from './http';
 import { EventsClient } from './realtime';
 import type { CocClientOptions, CocRequestOptions, NormalizedCocClientOptions } from './types';
@@ -35,7 +35,6 @@ export class CocClient {
   readonly taskGroups: TaskGroupsClient;
   readonly tasks: TasksClient;
   readonly templates: TemplatesClient;
-  readonly workflow: WorkflowClient;
   readonly workItems: WorkItemsClient;
   readonly workspaces: WorkspacesClient;
   readonly repos: WorkspacesClient;
@@ -80,7 +79,6 @@ export class CocClient {
     this.taskGroups = new TaskGroupsClient(this.transport);
     this.tasks = new TasksClient(this.transport);
     this.templates = new TemplatesClient(this.transport);
-    this.workflow = new WorkflowClient(this.transport);
     this.workItems = new WorkItemsClient(this.transport);
     this.workspaces = new WorkspacesClient(this.transport);
     this.repos = this.workspaces;

@@ -12,6 +12,7 @@ export { ChannelTransport } from './channel-transport';
 export { McpTransport } from './mcp/transport-mcp';
 export { Ic3DirectMessageClient, TeamsIc3SendError } from './ic3/ic3-direct-message';
 export { Ic3ReactionClient } from './ic3/ic3-reaction';
+export { Ic3ChatClient, type Ic3ChatContent } from './ic3/ic3-chat-client';
 export * from './operations';
 export { Ic3Operations } from './ic3/operations-ic3';
 export { isIc3DirectMessageRegion } from './ic3/ic3-direct-message-config';

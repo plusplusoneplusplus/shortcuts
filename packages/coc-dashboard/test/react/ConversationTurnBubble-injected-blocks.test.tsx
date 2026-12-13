@@ -13,10 +13,6 @@ vi.mock('../../src/react/shared/MarkdownView', () => ({
     ),
 }));
 
-vi.mock('../../src/diff/markdown-renderer', () => ({
-    renderMarkdownToHtml: (text: string) => `<p>${text}</p>`,
-}));
-
 const CHAT_STYLE_BLOCK = [
     '<chat-style>',
     'Selected style: Structured.',

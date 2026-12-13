@@ -77,7 +77,6 @@ import {
     isChatPayload,
     isDreamRunPayload,
     isPrClassificationPayload,
-    isRunWorkflowPayload,
     isRunScriptPayload,
     hasNoteChatContext,
     isRalphMode,
@@ -209,7 +208,7 @@ export interface LifecycleRunnerOptions {
      * from the store at execution time.
      */
     resumePendingAskUserFn?: (processId: string) => Promise<void>;
-    /** Dispatch execution by task type (chat/workflow/script). */
+    /** Dispatch execution by task type (chat/script). */
     executeByTypeFn: (task: QueuedTask, prompt: string) => Promise<unknown>;
     /** Resolve the working directory for a given task. */
     getWorkingDirectoryFn: (task: QueuedTask) => string | undefined;
@@ -786,9 +785,6 @@ export class ProcessLifecycleRunner extends BaseExecutor {
                 // Use per-task provider from payload when available; fall back to
                 // the server-level default (this.provider) set at startup.
                 provider: taskProvider,
-                workflowName: isRunWorkflowPayload(task.payload)
-                    ? path.basename(task.payload.workflowPath)
-                    : undefined,
                 planFilePath: isChatPayload(task.payload)
                     ? asPlanFilePath(task.payload.context?.files?.[0])
                     : undefined,

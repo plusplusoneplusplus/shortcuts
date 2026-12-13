@@ -8,6 +8,9 @@ import * as fs from 'fs';
 import * as path from 'path';
 import { NativeDatabase } from '@plusplusoneplusplus/coc-native';
 import type { BackgroundScheduler } from '../schedule/background-scheduler';
+import { createProjectChatReconciler, PROJECT_CHATS_RECONCILE_MS } from '../workspaces/project-chat-ownership';
+import { CanvasStore } from '../canvas/canvas-store';
+import { getServerLogger } from '../logging/server-logger';
 import type { Route } from '../types';
 import type { ProcessStore, TaskQueueManager, AIInvoker, CreateTaskInput, WorkspaceInfo } from '@plusplusoneplusplus/forge';
 import type { ISDKService } from '@plusplusoneplusplus/coc-agent-sdk';
@@ -66,7 +69,6 @@ import { registerGenericClassificationRoutes } from '../repos/generic-classifica
 import { registerLogsRoutes } from '../logging/logs-routes';
 import { RepoTreeService } from '../repos/tree-service';
 import { registerProcessResumeRoutes, registerFreshChatTerminalRoutes } from '../processes/process-resume-handler';
-import { registerWorkflowRoutes, registerWorkflowWriteRoutes } from '../workflows/workflows-handler';
 import { registerWorkspaceSummaryRoutes } from '../workspaces/workspace-summary-handler';
 import { registerTemplateRoutes, registerTemplateWriteRoutes } from '../templates/templates-handler';
 import { registerNotesRoutes, registerNotesWriteRoutes, createNoteCommentKind, registerNotesImageRoutes, registerNotesGitRoutes, registerNotesGitAutoCommitRoutes, registerNotesFilePreviewRoutes, registerNotesAICreateRoutes, registerNotesRootsRoutes, registerPaperAnnotationsRoutes, registerPaperIngestRoutes } from '../notes/notes-handler';
@@ -600,7 +602,9 @@ export function registerAllRoutes(routes: Route[], opts: RegisterRoutesOptions):
     const mcpTokenStore = resolvedAiService instanceof ClaudeSDKService ? createClaudeMcpOAuthStore()
         : resolvedAiService instanceof CodexSDKService ? createCodexMcpOAuthStore()
         : undefined;
-    registerApiRoutes(routes, store, bridge, dataDir, getWsServer, undefined, opts.resolvedConfig?.cron?.enabled ?? false, getLiveFeatureFlags, activeWorkspaceTracker, opts.toolInventoryStore, createCopilotMcpClient, mcpTokenStore);
+    // Bound once the sandbox service exists (below): a parked sandbox is restored before a turn.
+    const chatWorkspacePreparer: { prepare?: (workspaceId: string | undefined) => Promise<void> } = {};
+    registerApiRoutes(routes, store, bridge, dataDir, getWsServer, undefined, opts.resolvedConfig?.cron?.enabled ?? false, getLiveFeatureFlags, activeWorkspaceTracker, opts.toolInventoryStore, createCopilotMcpClient, mcpTokenStore, async workspaceId => { await chatWorkspacePreparer.prepare?.(workspaceId); });
     const repoTreeService = new RepoTreeService(dataDir, undefined, store);
     repoTreeService.trackWorkspaces(store);
     registerRepoRoutes(routes, dataDir, repoTreeService, undefined, () =>
@@ -760,15 +764,7 @@ export function registerAllRoutes(routes: Route[], opts: RegisterRoutesOptions):
     registerNotesEditsRoutes(routes, store, dataDir);
     registerNotesRootsRoutes(routes, store, dataDir);
 
-    registerWorkflowRoutes(routes, store);
     registerWorkspaceSummaryRoutes(routes, store, dataDir);
-    registerWorkflowWriteRoutes(routes, store, (workspaceId) => {
-        getWsServer().broadcastProcessEvent({
-            type: 'workflows-changed',
-            workspaceId,
-            timestamp: Date.now(),
-        });
-    }, bridge, resolvedAiService);
     registerTaskGenerationRoutes(routes, store, bridge, resolvedAiService, dataDir, prepareEnqueueTask);
     registerTemplateRoutes(routes, store);
     registerTemplateWriteRoutes(routes, store, (workspaceId) => {
@@ -1005,7 +1001,25 @@ export function registerAllRoutes(routes: Route[], opts: RegisterRoutesOptions):
         bridge.registerRepoId(ws.id, ws.rootPath);
         await scheduleManager.registerWorkspacePath(ws.id, ws.rootPath);
     };
+    // Every chat starts from its project: member repos' chats move into the
+    // project that owns the repo, at startup, after project changes, and
+    // every 10 minutes (chats that were running then move once they stop).
+    const projectChatsLog = getServerLogger();
+    const reconcileChats = createProjectChatReconciler({
+        dataDir,
+        store,
+        canvasStore: new CanvasStore(dataDir),
+        log: message => projectChatsLog.info(message),
+    });
+    void reconcileChats();
+    opts.backgroundScheduler?.register({
+        id: 'project-chats:reconcile',
+        when: { every: PROJECT_CHATS_RECONCILE_MS },
+        enabled: () => true,
+        run: async () => { await reconcileChats(); },
+    });
     registerRepoGroupRoutes(routes, store, dataDir, {
+        onProjectsChanged: () => { void reconcileChats(); },
         getWsServer,
         repoTreeService,
         readQueue: (workspaceId) => readRepoQueueSnapshot({
@@ -1366,6 +1380,7 @@ export function registerAllRoutes(routes: Route[], opts: RegisterRoutesOptions):
             serverLabel: identity => remoteServerRuntime.list().find(server => server.serverIdentity === identity)?.label,
         });
         registerSandboxRoutes(routes, sandboxService);
+        chatWorkspacePreparer.prepare = workspaceId => sandboxService.ensureReadyForWorkspace(workspaceId);
         sendToConversationRuntime.startSandboxThread = request => sandboxService.create(request);
         sendToConversationRuntime.sandboxRepos = { add: (workspaceId, repo) => sandboxService.addRepoForWorkspace(workspaceId, repo) };
         sendToConversationRuntime.listServers = createServerList({

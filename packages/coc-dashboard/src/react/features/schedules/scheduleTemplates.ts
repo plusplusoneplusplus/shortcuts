@@ -3,7 +3,7 @@ import { TaskDefs } from '@plusplusoneplusplus/coc-client';
 interface ScheduleTemplateParam {
     key: string;
     placeholder: string;
-    type?: 'text' | 'pipeline-select';
+    type?: 'text';
 }
 
 export interface ScheduleTemplate {
@@ -22,19 +22,6 @@ export interface ScheduleTemplate {
 }
 
 export const SCHEDULE_TEMPLATES: ScheduleTemplate[] = [
-    {
-        id: TaskDefs.runWorkflow.kind,
-        label: 'Run workflow',
-        emoji: '🚀',
-        name: 'Run Workflow',
-        target: 'pipelines/my-pipeline/pipeline.yaml',
-        cronExpr: '0 9 * * *',
-        intervalValue: '1',
-        intervalUnit: 'days',
-        mode: 'cron',
-        params: [],
-        hint: 'Ensure the workflow YAML file exists at the specified target path',
-    },
     {
         id: TaskDefs.runScript.kind,
         label: 'Script',

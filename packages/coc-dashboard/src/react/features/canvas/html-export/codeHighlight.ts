@@ -2,7 +2,7 @@
  * Layer E helper — pre-bake highlight.js token spans into the fenced code
  * blocks of rendered markdown body HTML.
  *
- * The chat markdown renderer (`chatMarkdownToHtml` → `createChatMarked`) emits
+ * The chat markdown renderer (`chatMarkdownToHtml` → `createMarkdown` in `shared/markdown/markdownCore.ts`) emits
  * fenced code as a `pre` element containing `<code class="language-X">ESCAPED</code>`,
  * inside a block container with copy controls. The source is HTML-escaped;
  * highlight.js normally runs at runtime via a global

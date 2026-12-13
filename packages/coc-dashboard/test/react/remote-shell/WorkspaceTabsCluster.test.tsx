@@ -27,7 +27,6 @@ vi.mock('../../../src/react/contexts/AppContext', () => ({ useApp: () => ({ stat
 vi.mock('../../../src/react/contexts/QueueContext', () => ({ useQueue: () => ({ state: mockQueueState, dispatch: vi.fn() }) }));
 vi.mock('../../../src/react/contexts/ReposContext', () => ({ useRepos: () => ({ fetchRepos: vi.fn(), repos: [], unseenCounts: mockUnseenCounts }) }));
 vi.mock('../../../src/react/hooks/feature-flags/useTerminalEnabled', () => ({ useTerminalEnabled: () => true }));
-vi.mock('../../../src/react/hooks/feature-flags/useWorkflowsEnabled', () => ({ useWorkflowsEnabled: () => mockPageTabsEnabled }));
 vi.mock('../../../src/react/hooks/feature-flags/usePullRequestsEnabled', () => ({ usePullRequestsEnabled: () => true }));
 vi.mock('../../../src/react/hooks/feature-flags/useDreamsEnabled', () => ({ useDreamsEnabled: () => mockPageTabsEnabled }));
 vi.mock('../../../src/react/hooks/feature-flags/useNativeCliSessionsEnabled', () => ({ useNativeCliSessionsEnabled: () => true }));
@@ -139,22 +138,22 @@ describe('WorkspaceTabsCluster', () => {
         };
         render(<WorkspaceTabsCluster repo={remote as any} repos={[remote] as any} />);
 
-        const workflows = screen.getAllByTestId('clone-scope-tab')
-            .find(el => el.getAttribute('data-subtab') === 'workflows')!;
-        fireEvent.click(workflows);
+        const dreams = screen.getAllByTestId('clone-scope-tab')
+            .find(el => el.getAttribute('data-subtab') === 'dreams')!;
+        fireEvent.click(dreams);
 
-        expect(mockSelectClone).toHaveBeenCalledWith('remote:server-1:shared', 'workflows');
+        expect(mockSelectClone).toHaveBeenCalledWith('remote:server-1:shared', 'dreams');
         expect(mockSwitchSubTab).not.toHaveBeenCalled();
     });
 
     it('highlights the active clone sub-tab on the repos tab', () => {
-        mockAppState = { activeTab: 'repos', activeRepoSubTab: 'workflows' };
+        mockAppState = { activeTab: 'repos', activeRepoSubTab: 'dreams' };
         const repos = [repo('a', 'shortcuts'), repo('b', 'shortcuts-2')];
         render(<WorkspaceTabsCluster repo={repos[0] as any} repos={repos as any} />);
 
-        const workflows = screen.getAllByTestId('clone-scope-tab').find(el => el.getAttribute('data-subtab') === 'workflows')!;
-        expect(workflows.getAttribute('data-active')).toBe('true');
-        expect(workflows.getAttribute('aria-current')).toBe('page');
+        const dreams = screen.getAllByTestId('clone-scope-tab').find(el => el.getAttribute('data-subtab') === 'dreams')!;
+        expect(dreams.getAttribute('data-active')).toBe('true');
+        expect(dreams.getAttribute('aria-current')).toBe('page');
     });
 
     it.each(['chats', 'activity'])('highlights no header tab on the workspace (%s route)', (activeRepoSubTab) => {
@@ -177,7 +176,7 @@ describe('WorkspaceTabsCluster', () => {
         expect(cluster.querySelector('[data-measure-key="activity"]')).toBeNull();
     });
 
-    it.each(['workflows', 'chats', 'activity'])('does not highlight %s off the repos tab', (activeRepoSubTab) => {
+    it.each(['dreams', 'chats', 'activity'])('does not highlight %s off the repos tab', (activeRepoSubTab) => {
         // The header still renders on the top-level pages, but no workspace sub-tab
         // is being viewed there — so none should show as active.
         mockAppState = { activeTab: 'admin', activeRepoSubTab };
@@ -485,7 +484,7 @@ describe('clone strip width allocation', () => {
         rerender(<WorkspaceTabsCluster repo={repos[11]} repos={repos} />);
         expect(screen.getByTestId('clone-tab-region').className).toContain('min-w-0');
         expect(screen.getAllByTestId('clone-scope-tab').map(el => el.dataset.subtab))
-            .toEqual(['dreams', 'workflows', 'tasks']);
+            .toEqual(['dreams', 'tasks']);
 
         mockPageTabsEnabled = false;
         rerender(<WorkspaceTabsCluster repo={repos[11]} repos={repos} />);
@@ -505,7 +504,7 @@ describe('clone strip width allocation', () => {
             disconnect = disconnect;
         });
         try {
-            mockAppState = { activeTab: 'repos', activeRepoSubTab: 'workflows' };
+            mockAppState = { activeTab: 'repos', activeRepoSubTab: 'tasks' };
             const selected = repo('a', 'shortcuts');
             const { unmount } = render(<WorkspaceTabsCluster repo={selected} repos={[selected]} />);
             const region = screen.getByTestId('clone-tab-region');
@@ -515,7 +514,7 @@ describe('clone strip width allocation', () => {
                 Object.defineProperty(el, 'offsetWidth', { value: 80 });
             }
             act(() => resize());
-            expect(screen.getAllByTestId('clone-scope-tab').map(el => el.dataset.subtab)).toEqual(['workflows']);
+            expect(screen.getAllByTestId('clone-scope-tab').map(el => el.dataset.subtab)).toEqual(['tasks']);
             expect(screen.getByTestId('clone-scope-tab').getAttribute('aria-current')).toBe('page');
             const more = screen.getByRole('button', { name: 'More clone tabs' });
             fireEvent.click(more);
@@ -526,7 +525,7 @@ describe('clone strip width allocation', () => {
 
             width = 500;
             act(() => resize());
-            expect(screen.getAllByTestId('clone-scope-tab')).toHaveLength(4);
+            expect(screen.getAllByTestId('clone-scope-tab')).toHaveLength(3);
             expect(screen.queryByTestId('subbar-overflow-toggle')).toBeNull();
             unmount();
             expect(disconnect).toHaveBeenCalled();

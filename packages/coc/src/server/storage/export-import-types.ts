@@ -57,9 +57,6 @@ export interface CLIConfig {
     myLife?: {
         enabled?: boolean;
     };
-    workflows?: {
-        enabled?: boolean;
-    };
     pullRequests?: {
         enabled?: boolean;
     };

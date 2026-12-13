@@ -464,6 +464,7 @@ jobs:
       - name: Build the shared packages and the dashboard bundle
         run: |
           npm run build -w packages/forge
+          npm run build -w packages/coc-api
           npm run build -w packages/coc-client
           npm run build -w packages/coc-dashboard
 

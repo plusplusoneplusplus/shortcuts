@@ -311,17 +311,6 @@ export const CONFIG_SPEC = {
             },
         }),
     },
-    /** Workflows configuration */
-    workflows: {
-        enabled: bool({
-            default: false, runtime: 'live', runtimeFlag: 'workflowsEnabled',
-            ui: {
-                group: 'devTools', order: 20, label: 'Workflows Tab',
-                hint: 'YAML workflow runner tab in repo view.',
-                testId: 'toggle-workflows-enabled',
-            },
-        }),
-    },
     /** Pull Requests configuration */
     pullRequests: {
         enabled: bool({

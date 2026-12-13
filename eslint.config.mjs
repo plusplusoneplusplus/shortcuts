@@ -14,7 +14,6 @@ const NON_BLOCKING_REQUEST_IO_FILES = [
     'packages/coc/src/server/work-items/work-item-commands.ts',
     'packages/coc/src/server/work-items/work-item-sync-github-provider.ts',
     'packages/coc/src/server/work-items/work-item-github-pull-poller.ts',
-    'packages/coc/src/server/workflows/workflow-utils.ts',
 ];
 
 export default [

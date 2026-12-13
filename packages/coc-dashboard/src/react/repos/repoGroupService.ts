@@ -74,10 +74,14 @@ export interface RepoGroupDetails {
     sandboxSetup?: Record<string, ProjectSandboxSetup>;
     /** Rules every chat in the project reads (project settings). */
     instructions?: string;
+    /** Project files (relative to its files folder) named in every chat's context. */
+    pinnedFiles?: string[];
     /** Default AI picks for the orchestrator and for threads (project settings). */
     models?: ProjectModels;
     /** Per-project usage-limit auto-retry; absent = the global Chat setting. */
     usageLimitAutoRetry?: boolean;
+    /** True keeps member repos' chats in their repos; absent = they belong to the project. */
+    memberChatsInRepos?: boolean;
 }
 
 /** Longest project instructions, mirrored from the server. */
@@ -257,6 +261,7 @@ export function updateRepoGroup(groupId: string, updates: {
     instructions?: string | null;
     models?: { orchestrator?: ResolvedComposerAiSelection | null; threads?: ResolvedComposerAiSelection | null };
     usageLimitAutoRetry?: boolean | null;
+    memberChatsInRepos?: boolean;
 }, baseUrl?: string, client = getCocClientFor(baseUrl)): Promise<RepoGroupDetails> {
     return client.request(`/repo-groups/${encodeURIComponent(groupId)}`, { method: 'PATCH', body: updates });
 }

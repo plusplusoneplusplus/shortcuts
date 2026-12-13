@@ -57,7 +57,6 @@ export function PendingTaskInfoPanel({ task: sourceTask, workspaceId, sourceSele
     const workingDir = task.payload?.workingDirectory || '';
     const planFilePath = task.payload?.planFilePath || '';
     const filePath = task.payload?.filePath || '';
-    const workflowPath = task.payload?.workflowPath || '';
     const repoId = task.repoId || '';
     const providerBadgeProvider = getTaskProviderBadgeProvider(task);
 
@@ -91,7 +90,6 @@ export function PendingTaskInfoPanel({ task: sourceTask, workspaceId, sourceSele
                 {workingDir && <FilePathValue label="Working Directory" value={workingDir} />}
                 {planFilePath && <FilePathValue label="Plan File" value={planFilePath} />}
                 {filePath && <FilePathValue label="File" value={filePath} />}
-                {workflowPath && <FilePathValue label="Workflow" value={workflowPath} />}
                 {repoId && <MetaRow label="Repo ID" value={repoId} breakAll />}
             </div>
 

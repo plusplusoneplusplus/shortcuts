@@ -30,21 +30,6 @@ function testWorkspacePath(name: string): string {
     return path.join(os.tmpdir(), name);
 }
 
-/**
- * Enable the Workflows tab feature flag on the running server. The Workflows
- * sub-tab is gated by `workflows.enabled` and is off by default; tests that
- * exercise that sub-tab must opt into it before navigating.
- */
-async function enableWorkflowsFeature(serverUrl: string): Promise<void> {
-    const res = await request(`${serverUrl}/api/admin/config`, {
-        method: 'PUT',
-        body: JSON.stringify({ 'workflows.enabled': true }),
-    });
-    if (res.status !== 200) {
-        throw new Error(`Failed to enable workflows feature: ${res.status} ${res.body}`);
-    }
-}
-
 test.describe('Repos tab', () => {
     test('shows empty state when no repos exist', async ({ page, serverUrl }) => {
         await page.goto(serverUrl);
@@ -336,22 +321,6 @@ test.describe('Sub-tab Navigation', () => {
         await expect(page.getByTestId('unified-right-panel').getByRole('tab', { name: /Notes/ })).toHaveCount(1);
     });
 
-    test('switch to Workflows tab', async ({ page, serverUrl }) => {
-        await seedWorkspace(serverUrl, 'ws-sub-2', 'pipe-repo', '/tmp/pipe-repo');
-        await enableWorkflowsFeature(serverUrl);
-
-        await page.goto(serverUrl);
-        await gotoWorkspace(page, serverUrl, 'ws-sub-2');
-
-        await page.click('button[data-subtab="workflows"]');
-        await expect(page.locator('button[data-subtab="workflows"]')).toHaveAttribute('data-active', 'true');
-        await expect(page.locator('button[data-subtab="settings"]')).toHaveCount(0);
-
-        const subContent = page.locator('#repo-sub-tab-content');
-        await expect(subContent).toBeVisible();
-        await expect(subContent.locator('.repo-workflow-list, .empty-state')).toHaveCount(1);
-    });
-
     test('switch to Tasks tab', async ({ page, serverUrl }) => {
         await seedWorkspace(serverUrl, 'ws-sub-3', 'tasks-repo', '/tmp/tasks-repo');
 
@@ -368,12 +337,11 @@ test.describe('Sub-tab Navigation', () => {
         await seedWorkspace(serverUrl, 'ws-sub-activity', 'activity-repo', '/tmp/activity-repo');
 
         await page.goto(serverUrl);
-        await enableWorkflowsFeature(serverUrl);
-        await gotoWorkspace(page, serverUrl, 'ws-sub-activity', 'workflows');
-        const workflows = page.locator('button[data-subtab="workflows"]');
-        await expect(workflows).toHaveAttribute('data-active', 'true');
-        await workflows.click();
-        await expect(workflows).toHaveAttribute('data-active', 'false');
+        await gotoWorkspace(page, serverUrl, 'ws-sub-activity', 'tasks');
+        const tasks = page.locator('button[data-subtab="tasks"]');
+        await expect(tasks).toHaveAttribute('data-active', 'true');
+        await tasks.click();
+        await expect(tasks).toHaveAttribute('data-active', 'false');
         await expect(page.locator('button[data-subtab="activity"]')).toHaveCount(0);
         await expect(page.locator('button[data-subtab="settings"]')).toHaveCount(0);
         await expect(page.getByTestId('split-workspace-panel')).toBeVisible({ timeout: 10000 });
@@ -382,29 +350,27 @@ test.describe('Sub-tab Navigation', () => {
     test('sub-tab state persists on re-select', async ({ page, serverUrl }) => {
         await seedWorkspace(serverUrl, 'ws-sub-4a', 'repo-alpha', '/tmp/repo-alpha');
         await seedWorkspace(serverUrl, 'ws-sub-4b', 'repo-beta', '/tmp/repo-beta');
-        await enableWorkflowsFeature(serverUrl);
 
         await page.goto(serverUrl);
         await gotoWorkspace(page, serverUrl, 'ws-sub-4a');
-        await page.click('button[data-subtab="workflows"]');
-        await expect(page.locator('button[data-subtab="workflows"]')).toHaveAttribute('data-active', 'true');
+        await page.click('button[data-subtab="tasks"]');
+        await expect(page.locator('button[data-subtab="tasks"]')).toHaveAttribute('data-active', 'true');
 
         await gotoWorkspace(page, serverUrl, 'ws-sub-4b');
         await gotoWorkspace(page, serverUrl, 'ws-sub-4a');
 
-        await expect(page.locator('button[data-subtab="workflows"]')).toHaveAttribute('data-active', 'true');
+        await expect(page.locator('button[data-subtab="tasks"]')).toHaveAttribute('data-active', 'true');
     });
 
     test('hash navigation works for sub-tab', async ({ page, serverUrl }) => {
         await seedWorkspace(serverUrl, 'ws-sub-5', 'hash-repo', '/tmp/hash-repo');
-        await enableWorkflowsFeature(serverUrl);
 
-        await page.goto(`${serverUrl}/#repos/ws-sub-5/workflows`);
+        await page.goto(`${serverUrl}/#repos/ws-sub-5/tasks`);
 
         await expect(page.locator('[data-tab="repos"]')).toHaveClass(/active/);
         await expect(page.locator('#repo-detail-content')).toBeVisible({ timeout: 10000 });
 
-        await expect(page.locator('button[data-subtab="workflows"]')).toHaveAttribute('data-active', 'true');
+        await expect(page.locator('button[data-subtab="tasks"]')).toHaveAttribute('data-active', 'true');
         await expect(page.locator('button[data-subtab="settings"]')).toHaveCount(0);
     });
 
@@ -443,8 +409,8 @@ test.describe('Info Tab Content', () => {
         await expect(workspaceCard.locator('.repo-color-dot')).toHaveAttribute('style', /#107c10|rgb\s*\(\s*16\s*,\s*124\s*,\s*16\s*\)/);
         await expect(workspaceCard).toContainText('#107c10');
 
-        // Verify pipeline and task count cells exist
-        await expect(page.locator('[data-testid="info-stat-workflows"]')).toBeVisible();
+        // The workflow count is gone; the plans count stays
+        await expect(page.locator('[data-testid="info-stat-workflows"]')).toHaveCount(0);
         await expect(page.locator('[data-testid="info-stat-plans"]')).toBeVisible();
     });
 
@@ -521,55 +487,6 @@ test.describe('Info Tab Content', () => {
         // Verify process names are shown
         await expect(processList).toContainText('Recent Process 1');
         await expect(processList).toContainText('Recent Process 5');
-    });
-});
-
-// ================================================================
-// Pipelines Tab Content (007-pipelines-tab)
-// ================================================================
-
-test.describe('Workflows Tab Content', () => {
-    test('discovered workflows render with name and View button', async ({ page, serverUrl }) => {
-        const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'e2e-pipe-'));
-        const repoDir = createRepoFixture(tmpDir);
-
-        try {
-            await seedWorkspace(serverUrl, 'ws-pipe-1', 'pipe-repo', repoDir);
-            await enableWorkflowsFeature(serverUrl);
-
-            await page.goto(serverUrl);
-            await gotoWorkspace(page, serverUrl, 'ws-pipe-1', 'workflows');
-            await expect(page.locator('button[data-subtab="workflows"]')).toHaveAttribute('data-active', 'true');
-
-            const pipelineList = page.locator('.repo-workflow-list');
-            await expect(pipelineList).toBeVisible({ timeout: 10000 });
-
-            const pipelineItems = page.locator('.repo-workflow-item');
-            await expect(pipelineItems).toHaveCount(1);
-
-            await expect(page.locator('.workflow-name').first()).toContainText('p1');
-
-            await expect(pipelineItems.first().locator('.repo-workflow-actions .action-btn')).toBeVisible();
-            await expect(pipelineItems.first().locator('.repo-workflow-actions .action-btn')).toContainText('View');
-        } finally {
-            safeRmSync(tmpDir);
-        }
-    });
-
-    test('empty state when no workflows exist', async ({ page, serverUrl }) => {
-        await seedWorkspace(serverUrl, 'ws-pipe-empty', 'empty-pipe-repo', '/tmp/no-such-repo');
-        await enableWorkflowsFeature(serverUrl);
-
-        await page.goto(serverUrl);
-        await gotoWorkspace(page, serverUrl, 'ws-pipe-empty', 'workflows');
-        await expect(page.locator('button[data-subtab="workflows"]')).toHaveAttribute('data-active', 'true');
-
-        await expect(page.locator('.repo-workflow-list')).toHaveCount(0);
-
-        const subContent = page.locator('#repo-sub-tab-content');
-        const emptyState = subContent.locator('.empty-state');
-        await expect(emptyState).toBeVisible({ timeout: 10000 });
-        await expect(emptyState).toContainText('No workflows found');
     });
 });
 
@@ -946,96 +863,6 @@ test.describe('Sub-tab Badges', () => {
             await expect(tasksTabBtn).toBeVisible();
             // Wait for task count to load (the badge span inside tasks button)
             await expect(tasksTabBtn.locator('span')).toBeVisible({ timeout: 10000 });
-        } finally {
-            safeRmSync(tmpDir);
-        }
-    });
-});
-
-// ================================================================
-// Workflows Tab — Add Workflow Dialog (015-add-workflow-dialog)
-// ================================================================
-
-test.describe('Workflows Tab — Add Workflow Dialog', () => {
-    test('+ New button opens AddWorkflowDialog', async ({ page, serverUrl }) => {
-        const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'e2e-addwf-'));
-        const repoDir = createRepoFixture(tmpDir);
-
-        try {
-            await seedWorkspace(serverUrl, 'ws-addwf-1', 'addwf-repo', repoDir);
-            await enableWorkflowsFeature(serverUrl);
-
-            await page.goto(serverUrl);
-            await gotoWorkspace(page, serverUrl, 'ws-addwf-1', 'workflows');
-
-            // Click the + New button in the Workflows section
-            await page.locator('[data-testid="workflows-section"]').getByRole('button', { name: '+ New' }).click();
-
-            // The AddWorkflowDialog should appear
-            await expect(page.getByTestId('dialog-overlay')).toBeVisible({ timeout: 5000 });
-        } finally {
-            safeRmSync(tmpDir);
-        }
-    });
-
-    test('validation error on invalid workflow name', async ({ page, serverUrl }) => {
-        const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'e2e-addwf-val-'));
-        const repoDir = createRepoFixture(tmpDir);
-
-        try {
-            await seedWorkspace(serverUrl, 'ws-addwf-2', 'addwf-val-repo', repoDir);
-            await enableWorkflowsFeature(serverUrl);
-
-            await page.goto(serverUrl);
-            await gotoWorkspace(page, serverUrl, 'ws-addwf-2', 'workflows');
-            await page.locator('[data-testid="workflows-section"]').getByRole('button', { name: '+ New' }).click();
-
-            const templateSelect = page.getByTestId('dialog-overlay').locator('select');
-
-            // Wait for the dialog to open — the template picker is always present
-            await expect(templateSelect).toBeVisible({ timeout: 5000 });
-
-            // Select Custom (blank) template
-            await templateSelect.selectOption('custom');
-
-            // Wait for the 'Create' button (shown when template is not ai-generated)
-            await expect(page.getByRole('button', { name: 'Create' })).toBeVisible({ timeout: 3000 });
-
-            // Submit with empty name — should show validation error
-            await page.getByRole('button', { name: 'Create' }).click();
-
-            await expect(page.locator('text=Name is required').or(page.locator('text=required'))).toBeVisible({ timeout: 5000 });
-        } finally {
-            safeRmSync(tmpDir);
-        }
-    });
-});
-
-// ================================================================
-// Workflows Tab — WorkflowDetail (016-workflow-detail)
-// ================================================================
-
-test.describe('Workflows Tab — WorkflowDetail', () => {
-    test('clicking View button opens WorkflowDetail panel', async ({ page, serverUrl }) => {
-        const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'e2e-wfdetail-'));
-        const repoDir = createRepoFixture(tmpDir);
-
-        try {
-            await seedWorkspace(serverUrl, 'ws-wfdetail-1', 'wfdetail-repo', repoDir);
-            await enableWorkflowsFeature(serverUrl);
-
-            await page.goto(serverUrl);
-            await gotoWorkspace(page, serverUrl, 'ws-wfdetail-1', 'workflows');
-
-            // Wait for workflow list to load (repo fixture has p1 workflow)
-            const pipelineItems = page.locator('.repo-workflow-item');
-            await expect(pipelineItems).toHaveCount(1, { timeout: 10000 });
-
-            // Click the View action button
-            await pipelineItems.first().locator('.repo-workflow-actions .action-btn').click();
-
-            // WorkflowDetail panel should open — right panel no longer shows empty state
-            await expect(page.getByTestId('templates-empty-detail')).toBeHidden({ timeout: 5000 });
         } finally {
             safeRmSync(tmpDir);
         }

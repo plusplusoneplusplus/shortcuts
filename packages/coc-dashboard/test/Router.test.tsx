@@ -10,7 +10,6 @@ import { describe, it, expect } from 'vitest';
 import {
     tabFromHash,
     parseProcessDeepLink,
-    parseWorkflowsDeepLink,
     parseSettingsSection,
     VALID_REPO_SUB_TABS,
     VALID_SETTINGS_SECTIONS,
@@ -116,18 +115,6 @@ describe('parseProcessDeepLink', () => {
     });
 });
 
-// ── parseWorkflowsDeepLink ────────────────────────────────────────────────────
-
-describe('parseWorkflowsDeepLink', () => {
-    it('returns workflow name for #repos/r1/workflows/my-workflow', () => {
-        expect(parseWorkflowsDeepLink('#repos/r1/workflows/my-workflow')).toBe('my-workflow');
-    });
-
-    it('returns null when not a workflow deep link', () => {
-        expect(parseWorkflowsDeepLink('#repos/r1/info')).toBe(null);
-    });
-});
-
 // ── parseSettingsSection ──────────────────────────────────────────────────────
 
 describe('parseSettingsSection', () => {
@@ -165,7 +152,7 @@ describe('VALID_REPO_SUB_TABS', () => {
         expect(VALID_REPO_SUB_TABS.has('settings')).toBe(true);
         expect(VALID_REPO_SUB_TABS.has('git')).toBe(true);
         expect(VALID_REPO_SUB_TABS.has('tasks')).toBe(true);
-        expect(VALID_REPO_SUB_TABS.has('templates')).toBe(true);
+        expect(VALID_REPO_SUB_TABS.has('templates')).toBe(false);
         expect(VALID_REPO_SUB_TABS.has('dreams')).toBe(true);
     });
 
