@@ -192,7 +192,7 @@ hidden. It is laid out like the Claude app and is UI only:
   project's and global chat's artifacts, searchable, opened in `CanvasPanel`
   beside the list), Scheduled (`#scheduled`: the same sources' schedules, active
   first by next run, with Run now and Pause/Resume), Inbox; then Pinned (projects and global chats pinned from
-  their rows, kept in localStorage; pinned chats leave Recents); projects per
+  their rows, kept in localStorage; pinned chats leave Recents, pinned projects leave the Projects list); projects per
   server; Recents; and a collapsed Repos section (open state in localStorage).
 - Chats are global by default: a new chat with no project runs in the built-in
   Global workspace (`global-workspace-00`), and Recents lists its chats.

@@ -206,6 +206,10 @@ export function ProjectSidebar({
     const pinnedEntries = resolvePinned(pinned, projectSections.flatMap(s => s.projects), recents);
     const isPinned = (key: string) => pinned.includes(key);
     const unpinnedRecents = recents.filter(chat => !isPinned(pinKey({ kind: 'chat', taskId: chat.summary.id })));
+    // A pinned project shows only under Pinned.
+    const unpinnedSections = projectSections.map(section => ({
+        ...section, projects: section.projects.filter(project => !isPinned(pinKey({ kind: 'project', selectionId: project.selectionId }))),
+    }));
 
     const persistToggle = (key: string, set: (fn: (open: boolean) => boolean) => void) => () => {
         set(open => {
@@ -300,7 +304,8 @@ export function ProjectSidebar({
                     <div data-testid="projects-pinned">
                         <div className={HEADING}><span>Pinned</span></div>
                         {pinnedEntries.map(entry => (
-                            <div key={entry.key} className="group relative">
+                            <div key={entry.key}>
+                            <div className="group relative">
                                 {entry.kind === 'project' ? projectRow(entry.project, 'projects-pinned-row') : (
                                     <>
                                         <a href={chatHash(GLOBAL_WORKSPACE_ID, entry.chat.summary.id)} data-testid="projects-pinned-row"
@@ -311,6 +316,10 @@ export function ProjectSidebar({
                                         <PinButton pinned label={entry.chat.title} onClick={() => onTogglePin(entry.key)} />
                                     </>
                                 )}
+                            </div>
+                            {entry.kind === 'project' && activeThreads && activeSelectionId === entry.project.selectionId && (
+                                <ProjectThreadRows selectionId={entry.project.selectionId} threads={activeThreads} route={route} />
+                            )}
                             </div>
                         ))}
                     </div>
@@ -327,7 +336,7 @@ export function ProjectSidebar({
                         Create your first project
                     </button>
                 )}
-                {projectSections.map(section => (
+                {unpinnedSections.map(section => (
                     section.projects.length === 0 ? null : (
                         <div key={section.label} data-testid="projects-section" data-remote={section.remote ? 'true' : undefined}>
                             {showServerLabels && (

@@ -119,7 +119,15 @@ describe('ProjectSidebar', () => {
         expect(props.onTogglePin).toHaveBeenCalledWith('chat:p2');
         fireEvent.click(within(screen.getByTestId('projects-pinned')).getByRole('button', { name: 'Unpin Empty project' }));
         expect(props.onTogglePin).toHaveBeenLastCalledWith('project:group-p');
-        expect(screen.getAllByRole('button', { name: 'Unpin Empty project' })).toHaveLength(2);
+        expect(screen.getAllByRole('button', { name: 'Unpin Empty project' })).toHaveLength(1);
+    });
+
+    it('shows a pinned project only under Pinned, not again under Projects', () => {
+        renderSidebar({ pinned: ['project:group-p'] });
+        expect(within(screen.getByTestId('projects-pinned')).getByText('Empty project')).toBeTruthy();
+        const projectIds = screen.queryAllByTestId('projects-project-row').map(row => row.getAttribute('data-project-id'));
+        expect(projectIds).not.toContain('group-p');
+        expect(screen.queryByText('Create your first project')).toBeNull();
     });
 });
 
@@ -335,6 +343,13 @@ describe('ProjectSidebar resizing', () => {
             const all = within(list).getByTestId('projects-sidebar-all-threads');
             expect(all.getAttribute('href')).toBe('#repos/group-p/project?view=threads');
             expect(all.textContent).toBe('All threads5');
+        });
+
+        it('lists the open threads under a pinned project in Pinned', () => {
+            renderSidebar({ pinned: ['project:group-p'], activeSelectionId: 'group-p', activeThreads: threads, route: { kind: 'project', selectionId: 'group-p' } });
+            const list = within(screen.getByTestId('projects-pinned')).getByTestId('projects-sidebar-threads');
+            expect(within(list).getAllByTestId('projects-sidebar-thread')).toHaveLength(3);
+            expect(screen.getAllByTestId('projects-sidebar-threads')).toHaveLength(1);
         });
 
         it('marks Project chat or All threads as the open page', () => {
