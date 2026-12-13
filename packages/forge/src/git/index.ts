@@ -96,3 +96,4 @@ export {
 export { addWorktree, removeWorktree, worktreeExecutionPath, WORKTREE_TIMEOUT, type AddWorktreeOptions, type WorktreeGitRunner } from './worktrees';
 export { createPullRequestGit, pullRequestGit, type PullRequestGit, type PullRequestGitRunner } from './pull-request-git';
 export { discoverGitRepoRoot } from './discover-repo-root';
+export { getGitNetworkEnvProvider, gitNetworkEnv, setGitNetworkEnvProvider, type GitNetworkEnvProvider } from './network-env';

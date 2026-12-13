@@ -18,6 +18,7 @@ import {
 } from './commands/plugins';
 import { readFileSync } from 'fs';
 import { join } from 'path';
+import { homedir } from 'os';
 
 const pkg = JSON.parse(readFileSync(join(__dirname, '..', 'package.json'), 'utf8'));
 
@@ -363,6 +364,29 @@ export function createProgram(): Command {
             .option('--chat <id>', 'Only for this chat')
             .action(async (id: string, opts: { project?: string; chat?: string }) => exit(await executePluginEnable(id, enabled, opts)));
     }
+
+    // Git credential helper the server points Git at for hosts with a
+    // connected GitHub account (see server/accounts/git-credential-helper.ts).
+    program
+        .command('git-credential <operation>', { hidden: true })
+        .description('Git credential helper for connected accounts')
+        .option('-d, --data-dir <path>', 'CoC data directory')
+        .action(async (operation: string, opts: { dataDir?: string }) => {
+            const { runGitCredentialHelper } = await import('./server/accounts/git-credential-helper');
+            const chunks: Buffer[] = [];
+            for await (const chunk of process.stdin) chunks.push(chunk as Buffer);
+            const dataDir = opts.dataDir || process.env.COC_DATA_DIR || join(homedir(), '.coc');
+            try {
+                exit(await runGitCredentialHelper(dataDir, operation, {
+                    input: Buffer.concat(chunks).toString('utf8'),
+                    cwd: process.cwd(),
+                    write: text => process.stdout.write(text),
+                }));
+            } catch (error) {
+                process.stderr.write(`coc git-credential: ${error instanceof Error ? error.message : String(error)}\n`);
+                exit(1);
+            }
+        });
 
     return program;
 }
