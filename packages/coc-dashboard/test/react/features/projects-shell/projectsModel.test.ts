@@ -10,6 +10,8 @@ import {
     chatHash,
     findChatForTask,
     findProject,
+    isUnread,
+    seenStampFor,
     NEW_GLOBAL_CHAT_HASH,
     newChatHash,
     parseShellRoute,
@@ -221,5 +223,23 @@ describe('pinned', () => {
         const chats = buildChats([{ id: 'c1', title: 'One', status: 'completed' }]);
         const entries = resolvePinned(['chat:c1', 'project:missing', 'project:group-a', 'other'], projects, chats);
         expect(entries.map(e => e.kind === 'project' ? e.project.name : e.chat.title)).toEqual(['One', 'A']);
+    });
+});
+
+describe('read state', () => {
+    it('stamps finished chats with their end time and leaves running ones alone', () => {
+        expect(seenStampFor({ status: 'completed', endTime: '2026-12-12T10:00:00Z' })).toBe('2026-12-12T10:00:00.000Z');
+        expect(seenStampFor({ status: 'failed', endTime: '2026-12-12T10:00:00.000Z' })).toBe('2026-12-12T10:00:00.000Z');
+        expect(seenStampFor({ status: 'running', endTime: '2026-12-12T10:00:00Z' })).toBeNull();
+        expect(seenStampFor({ status: 'completed' })).toBeNull();
+    });
+
+    it('is unread until the seen stamp matches the latest end time', () => {
+        const chat = { id: 'c1', status: 'completed', endTime: '2026-12-12T10:00:00Z' };
+        expect(isUnread(chat, {})).toBe(true);
+        expect(isUnread(chat, { c1: '2026-12-12T10:00:00.000Z' })).toBe(false);
+        // A new turn finished after it was read.
+        expect(isUnread({ ...chat, endTime: '2026-12-12T11:00:00Z' }, { c1: '2026-12-12T10:00:00.000Z' })).toBe(true);
+        expect(isUnread({ ...chat, status: 'running' }, {})).toBe(false);
     });
 });

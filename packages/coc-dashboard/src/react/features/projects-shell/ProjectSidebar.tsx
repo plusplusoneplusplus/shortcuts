@@ -58,6 +58,8 @@ export interface ProjectSidebarProps {
     inboxCount: number;
     /** Pin keys (see `pinKey`), newest pin first. */
     pinned: string[];
+    /** Selection ids of projects with chats running or queued. */
+    runningProjects?: ReadonlySet<string>;
     onTogglePin: (key: string) => void;
     onNewProject: () => void;
     /** Archived projects, listed under a collapsed Archived section. */
@@ -135,7 +137,7 @@ function readOpen(key: string): boolean {
 }
 
 export function ProjectSidebar({
-    projectSections, repos, recents, route, activeSelectionId, inboxCount, pinned, onTogglePin,
+    projectSections, repos, recents, route, activeSelectionId, inboxCount, pinned, runningProjects, onTogglePin,
     onNewProject, footer, className, macTitleBar = false, titleBarNav, archived = [], onProjectAction, onRenameProject,
 }: ProjectSidebarProps) {
     const quickSwitcherEnabled = useQuickSwitcherEnabled();
@@ -187,6 +189,12 @@ export function ProjectSidebar({
                     className={cn(ROW, 'pr-8', activeSelectionId === project.selectionId && ACTIVE, project.offline && 'opacity-60')}>
                     <ProjectIcon icon={project.icon} color={project.color} />
                     <span className="truncate">{project.name}</span>
+                    {runningProjects?.has(project.selectionId) && (
+                        <span className="ml-auto flex flex-none items-center gap-1 text-[11px] text-[#8a8a8a] group-hover:invisible" data-testid="projects-project-running">
+                            <span aria-hidden="true" className="h-2.5 w-2.5 animate-spin rounded-full border-[1.5px] border-[#0078d4] border-t-transparent" />
+                            Running
+                        </span>
+                    )}
                     {extra}
                 </a>
                 {onProjectAction ? (
