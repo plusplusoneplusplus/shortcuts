@@ -1,19 +1,13 @@
 {
   "name": "@plusplusoneplusplus/forge",
   "version": "1.2.0",
-  "description": "Core AI engine: DAG workflow executor, Copilot SDK wrapper, map-reduce, memory system, process store, git CLI, skills, and utilities",
+  "description": "Core AI engine: Copilot SDK wrapper, memory system, process store, git CLI, skills, and utilities",
   "main": "dist/index.js",
   "types": "dist/index.d.ts",
   "typesVersions": {
     "*": {
       "ai": [
         "dist/ai/index.d.ts"
-      ],
-      "map-reduce": [
-        "dist/map-reduce/index.d.ts"
-      ],
-      "pipeline": [
-        "dist/pipeline/index.d.ts"
       ],
       "utils": [
         "dist/utils/index.d.ts"
@@ -83,7 +77,6 @@
     "./git/pull-request-detection": "./dist/git/pull-request-detection.js",
     "./ai": "./dist/ai/index.js",
     "./history-paging": "./dist/history-paging.js",
-    "./map-reduce": "./dist/map-reduce/index.js",
     "./utils": "./dist/utils/index.js",
     "./tasks": "./dist/tasks/index.js",
     "./discovery": "./dist/discovery/index.js",
@@ -125,7 +118,6 @@
   },
   "dependencies": {
     "@plusplusoneplusplus/coc-core": "^0.1.0",
-    "@plusplusoneplusplus/coc-workflow": "*",
     "@plusplusoneplusplus/coc-agent-sdk": "*",
     "@plusplusoneplusplus/coc-native": "^0.1.0",
     "@github/copilot-sdk": "1.0.34",

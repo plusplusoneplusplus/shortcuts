@@ -140,6 +140,7 @@ export {
     resolveDisplayedUsdCost,
     withDisplayedUsdCost,
 } from './ai';
+export type { AIInvoker, AIInvokerOptions, AIInvokerResult, ProcessTracker, SessionMetadata, JobProgress, PromptItem } from './ai';
 
 // ============================================================================
 // Process Store
@@ -191,131 +192,6 @@ export {
 export { initializeDatabase, SCHEMA_VERSION, MIN_SUPPORTED_SCHEMA_VERSION, UnsupportedSchemaVersionError, getSchemaVersion } from './sqlite-schema';
 
 // ============================================================================
-// Map-Reduce Framework
-// ============================================================================
-
-export {
-    // Core types
-    WorkItem,
-    MapContext,
-    MapResult,
-    ReduceContext,
-    ReduceResult,
-    ReduceStats,
-    ReduceMode,
-    MapReduceOptions,
-    Splitter,
-    Mapper,
-    Reducer,
-    MapReduceJob,
-    ProgressCallback,
-    JobProgress,
-    MapReduceResult,
-    ExecutionStats,
-    PromptTemplate,
-    PromptRenderOptions,
-    AIInvoker,
-    AIInvokerOptions,
-    AIInvokerResult,
-    ProcessTracker,
-    ExecutorOptions,
-    SessionMetadata,
-    ItemCompleteCallback,
-    DEFAULT_MAP_REDUCE_OPTIONS,
-    // Executor
-    MapReduceExecutor,
-    createExecutor,
-    // ConcurrencyLimiter is now exported from ./runtime (via export * from './runtime')
-    // Extracted collaborators
-    ProgressReporter,
-    ProcessTrackerAdapter,
-    // Prompt template
-    renderTemplate,
-    createTemplate,
-    extractVariables,
-    validateTemplate,
-    composeTemplates,
-    TemplateHelpers,
-    ResponseParsers,
-    MissingVariableError,
-    TemplateRenderError,
-    // Reducers
-    BaseReducer,
-    IdentityReducer,
-    FlattenReducer,
-    AggregatingReducer,
-    DeterministicReducer,
-    createDeterministicReducer,
-    StringDeduplicationReducer,
-    NumericAggregationReducer,
-    AIReducer,
-    createAIReducer,
-    createTextSynthesisReducer,
-    HybridReducer,
-    createHybridReducer,
-    createSimpleHybridReducer,
-    // Splitters
-    FileSplitter,
-    createFileSplitter,
-    createExtensionFilteredSplitter,
-    BatchedFileSplitter,
-    createBatchedFileSplitter,
-    ChunkSplitter,
-    createChunkSplitter,
-    createLineChunkSplitter,
-    createParagraphChunkSplitter,
-    // Jobs
-    createTemplateJob,
-    createSimpleTemplateJob,
-    createJsonTemplateJob,
-    createListProcessingJob,
-    createPromptMapJob,
-    createPromptMapInput,
-    // Temp file utilities
-    writeTempFile,
-    readTempFile,
-    cleanupTempFile,
-    cleanupAllTempFiles,
-    ensureTempDir,
-    generateTempFileName,
-    isTempFilePath,
-    getTempDirPath,
-} from './map-reduce';
-export type {
-    Deduplicatable,
-    DeterministicReducerOptions,
-    DeterministicReduceOutput,
-    AIReducerOptions,
-    TextSynthesisOutput,
-    TextSynthesisOptions,
-    HybridReducerOptions,
-    SimplePolishedOutput,
-    FileItem,
-    FileInput,
-    FileWorkItemData,
-    FileSplitterOptions,
-    BatchedFileWorkItemData,
-    ChunkInput,
-    ChunkWorkItemData,
-    ChunkSplitterOptions,
-
-    TemplateItem,
-    TemplateJobInput,
-    TemplateWorkItemData,
-    TemplateItemResult,
-    TemplateJobOptions,
-    PromptItem,
-    PromptMapInput,
-    PromptWorkItemData,
-    PromptMapResult,
-    PromptMapOutput,
-    PromptMapSummary,
-    PromptMapJobOptions,
-    OutputFormat,
-    TempFileResult,
-} from './map-reduce';
-
-// ============================================================================
 // Pipeline Phase/Event Types (from pipeline-types)
 // ============================================================================
 
@@ -326,51 +202,36 @@ export type {
     PipelineProgressEvent,
     ItemProcessEventData,
     PipelinePhaseInfo,
-    PipelineProcessMetadata,
 } from './pipeline-types';
 
 // ============================================================================
-// Template Engine (from utils/pipeline-template)
+// Template Engine and Skill Resolver
 // ============================================================================
 
 export {
-    substituteTemplate,
-    validateItemForTemplate,
-    buildFullPrompt,
-    buildPromptFromTemplate,
-    escapeTemplateValue,
-    previewTemplate,
-    TemplateError,
-} from './utils/pipeline-template';
-export type { SubstituteTemplateOptions } from './utils/pipeline-template';
-
-// ============================================================================
-// Filter Executor (from utils/filter-executor)
-// ============================================================================
+    TEMPLATE_VARIABLE_REGEX,
+    SPECIAL_VARIABLES,
+    TemplateVariableError,
+    substituteVariables,
+    extractVariables,
+    validateVariables,
+} from './utils/template-engine';
 
 export {
-    executeFilter,
-    executeRuleFilter,
-    executeAIFilter,
-    executeHybridFilter,
-} from './utils/filter-executor';
-export type { FilterExecuteOptions, FilterProgress } from './utils/filter-executor';
-
-// ============================================================================
-// Input Generator (from utils/input-generator)
-// ============================================================================
-
-export {
-    generateInputItems,
-    buildGeneratePrompt,
-    parseGenerateResponse,
-    toGeneratedItems,
-    getSelectedItems,
-    createEmptyItem,
-    validateGenerateConfig,
-    InputGenerationError,
-} from './utils/input-generator';
-export type { GenerateInputResult, GeneratedItem, GenerateState } from './utils/input-generator';
+    resolveSkill,
+    resolveSkillSync,
+    resolveSkillWithDetails,
+    resolveSkillWithDetailsSync,
+    getSkillsDirectory,
+    getSkillDirectory,
+    getSkillPromptPath,
+    skillExists,
+    listSkills,
+    validateSkill,
+    SkillResolverError,
+    SKILL_PROMPT_FILENAME,
+} from './skills/skill-resolver';
+export type { SkillResolutionResult, SkillMetadata } from './skills/skill-resolver';
 
 // ============================================================================
 // Queue System

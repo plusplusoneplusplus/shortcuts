@@ -7,7 +7,6 @@ import * as fs from 'fs';
 import * as path from 'path';
 import { BUNDLED_SKILLS_REGISTRY } from '../../src/skills/bundled-skills-registry';
 import { extractSkillSection } from '../../src/skills/skill-section';
-import { parseRalphNeedsInput } from '@plusplusoneplusplus/coc-workflow/ralph';
 
 const SKILL_FILE = path.resolve(__dirname, '../../resources/bundled-skills/ultra-ralph/SKILL.md');
 
@@ -43,12 +42,5 @@ describe('ultra-ralph bundled skill', () => {
         // The runtime guard recognizes this journal status, even though it reads like prose.
         expect(execution).toContain('Remaining: manual verification only');
         expect(extractSkillSection(content, 'final-check')).toContain('RALPH_FINAL_CHECK_RESULT');
-    });
-
-    it('provides a needs-input example accepted by the runtime parser', () => {
-        const execution = extractSkillSection(fs.readFileSync(SKILL_FILE, 'utf8'), 'execution');
-        const example = execution.match(/RALPH_NEEDS_INPUT\r?\n```json\r?\n[\s\S]*?\r?\n```/);
-        expect(example).toBeTruthy();
-        expect(parseRalphNeedsInput(example![0]).status).toBe('ok');
     });
 });

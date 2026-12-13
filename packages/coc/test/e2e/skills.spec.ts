@@ -119,36 +119,36 @@ test.describe('SkillsInstalledPanel', () => {
     });
 
     test('S.7 installed panel shows skill list after install', async ({ page, serverUrl }) => {
-        // Install a bundled skill via REST API (pipeline-generator is in the bundled registry)
+        // Install a bundled skill via REST API (skill-for-skills is in the bundled registry)
         await page.request.post(`${serverUrl}/api/skills/install`, {
-            data: { source: 'bundled', skills: ['pipeline-generator'], replace: true },
+            data: { source: 'bundled', skills: ['skill-for-skills'], replace: true },
         });
 
         await gotoSkills(page, serverUrl);
 
         // Should show the installed skill
-        await expect(page.locator('[data-testid="skills-installed-item-pipeline-generator"]')).toBeVisible({ timeout: 10_000 });
+        await expect(page.locator('[data-testid="skills-installed-item-skill-for-skills"]')).toBeVisible({ timeout: 10_000 });
     });
 
     test('S.8 delete button removes skill with inline confirmation', async ({ page, serverUrl }) => {
         // Install a bundled skill first
         await page.request.post(`${serverUrl}/api/skills/install`, {
-            data: { source: 'bundled', skills: ['pipeline-generator'], replace: true },
+            data: { source: 'bundled', skills: ['skill-for-skills'], replace: true },
         });
 
         await gotoSkills(page, serverUrl);
-        await expect(page.locator('[data-testid="skills-installed-item-pipeline-generator"]')).toBeVisible({ timeout: 10_000 });
+        await expect(page.locator('[data-testid="skills-installed-item-skill-for-skills"]')).toBeVisible({ timeout: 10_000 });
 
         // The skill list item delete button uses the `skills-installed` testid prefix
         // because SkillListItem inherits its prefix from SkillsInstalledPanel. The
         // delete flow uses inline Yes/No buttons rather than a window.confirm dialog.
         // Hover the row first to reveal the delete affordance (opacity-0 until group-hover).
-        await page.locator('[data-testid="skills-installed-item-pipeline-generator"]').hover();
-        await page.locator('[data-testid="skills-installed-delete-btn-pipeline-generator"]').click();
-        await page.locator('[data-testid="skills-installed-delete-confirm-pipeline-generator"]').click();
+        await page.locator('[data-testid="skills-installed-item-skill-for-skills"]').hover();
+        await page.locator('[data-testid="skills-installed-delete-btn-skill-for-skills"]').click();
+        await page.locator('[data-testid="skills-installed-delete-confirm-skill-for-skills"]').click();
 
         // Skill should be removed
-        await expect(page.locator('[data-testid="skills-installed-item-pipeline-generator"]')).toHaveCount(0, { timeout: 8_000 });
+        await expect(page.locator('[data-testid="skills-installed-item-skill-for-skills"]')).toHaveCount(0, { timeout: 8_000 });
     });
 });
 
@@ -168,8 +168,8 @@ test.describe('SkillsBundledPanel', () => {
         await gotoSkills(page, serverUrl);
         await page.click('[data-subtab="gallery"]');
 
-        // pipeline-generator is always in the bundled skills registry
-        await expect(page.locator('[data-testid="skills-bundled-item-pipeline-generator"]')).toBeVisible({ timeout: 10_000 });
+        // skill-for-skills is always in the bundled skills registry
+        await expect(page.locator('[data-testid="skills-bundled-item-skill-for-skills"]')).toBeVisible({ timeout: 10_000 });
     });
 
     test('S.11 install-all button is visible and clickable', async ({ page, serverUrl }) => {
@@ -188,7 +188,7 @@ test.describe('SkillsBundledPanel', () => {
         await page.locator('[data-testid="skills-install-all-btn"]').click();
 
         // After install, bundled items should show "installed" badge
-        await expect(page.locator('[data-testid="skills-bundled-item-pipeline-generator"] .text-\\[\\#137333\\]')).toBeVisible({ timeout: 8_000 });
+        await expect(page.locator('[data-testid="skills-bundled-item-skill-for-skills"] .text-\\[\\#137333\\]')).toBeVisible({ timeout: 8_000 });
     });
 
     test('S.13 source toggle buttons switch view mode', async ({ page, serverUrl }) => {

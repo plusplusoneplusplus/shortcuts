@@ -25,7 +25,6 @@ export const REQUIRED_BUILD_WORKSPACES = [
     '@plusplusoneplusplus/coc-core',
     '@plusplusoneplusplus/coc-native',
     '@plusplusoneplusplus/coc-agent-sdk',
-    '@plusplusoneplusplus/coc-workflow',
 ];
 
 export function buildRequiredWorkspacePackages({

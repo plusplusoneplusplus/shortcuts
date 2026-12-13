@@ -6,11 +6,6 @@ import type { BundledSkill } from './types';
  */
 export const BUNDLED_SKILLS_REGISTRY: readonly BundledSkill[] = [
     {
-        name: 'pipeline-generator',
-        description: 'Generate optimized YAML pipeline or DAG workflow configurations from natural language requirements',
-        relativePath: 'pipeline-generator',
-    },
-    {
         name: 'skill-for-skills',
         description: 'Create and update Agent Skills following the agentskills.io specification',
         relativePath: 'skill-for-skills',
