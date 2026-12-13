@@ -78,6 +78,10 @@ pub enum Error {
     Sqlite(rusqlite::Error),
     Closed,
     UnsupportedVersion(i64),
+    /// The database predates [`crate::store::schema::MIN_SUPPORTED_SCHEMA_VERSION`].
+    SchemaTooOld(i64),
+    /// A caller passed a column or value the typed store does not accept.
+    InvalidArgument(String),
 }
 
 impl Error {
@@ -98,6 +102,11 @@ impl std::fmt::Display for Error {
             Self::UnsupportedVersion(version) => {
                 write!(formatter, "unsupported process database user_version: {version}")
             }
+            Self::SchemaTooOld(version) => write!(
+                formatter,
+                "process database schema v{version} is older than the oldest supported schema"
+            ),
+            Self::InvalidArgument(message) => formatter.write_str(message),
         }
     }
 }

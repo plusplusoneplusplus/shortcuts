@@ -75,6 +75,45 @@ export declare class NativeDatabaseHandle {
   upsertStreamingTurn(processId: string, content: string, streaming: boolean, timeline: string, timestamp: string): Promise<void>
 }
 
+/** The process store's queries over one shared `NativeDatabaseHandle`. */
+export declare class NativeProcessStoreHandle {
+  constructor(database: NativeDatabaseHandle)
+  /** Insert a process and its turns in one transaction. */
+  insertProcess(process: Record<string, number | string | Buffer | null>, turns: Array<Record<string, number | string | Buffer | null>>): void
+  getProcessRow(id: string): Record<string, number | string | Buffer | null> | null
+  getProcess(id: string): NativeProcessRecord | null
+  getProcessBySdkSessionId(sdkSessionId: string): NativeProcessRecord | null
+  getTurnRows(processId: string): Array<Record<string, number | string | Buffer | null>>
+  getSdkSessionIds(workspaceId: string): Array<string>
+  getPendingAskUserCounts(processIds: Array<string>): Array<NativePendingAskUserCount>
+  getProcessHistory(id: string, workspaceId: string | undefined | null, limit: number, beforeTurnIndex?: number | undefined | null): NativeProcessHistoryPage | null
+  countProcesses(filter?: NativeProcessReadFilter | undefined | null): number
+  getProcessIds(filter?: NativeProcessReadFilter | undefined | null): Array<string>
+  clearProcesses(filter?: NativeProcessReadFilter | undefined | null): number
+  deleteProcess(id: string): number
+  /**
+   * Assign `columns[i] = values[i]`; `syncSessionId` also moves the active
+   * provider binding's `sessionId`. Unknown columns are rejected.
+   */
+  updateProcess(id: string, columns: string[], values: Array<number | string | Buffer | null>, syncSessionId?: string | null): number
+  setProcessPinned(id: string, pinnedAt?: string | undefined | null): number
+  setPinOrder(workspaceId: string, entries: Array<NativePinOrderEntry>): Array<string>
+  setProcessesArchived(ids: Array<string>, archived: boolean): number
+  getPinnedProcessRows(workspaceId: string): Array<Record<string, number | string | Buffer | null>>
+  setTurnDeleted(processId: string, turnIndex: number, deletedAt?: string | undefined | null): number
+  hardDeleteTurn(processId: string, turnIndex: number): number
+  setTurnPinned(processId: string, turnIndex: number, pinnedAt?: string | undefined | null): number
+  setTurnArchived(processId: string, turnIndex: number, archived: boolean): number
+  getPinnedTurnRows(processId: string): Array<Record<string, number | string | Buffer | null>>
+  updateTurnContent(processId: string, turnIndex: number, content: string): number
+  /** `field` is `sdk_event_id`, `repo_group_context` or `chat_mode_context`. */
+  updateUserTurnField(processId: string, turnIndex: number, field: string, value: string): number
+  copyTurns(targetId: string, sourceId: string, upToTurnIndex?: number | undefined | null): number
+  getSeenMap(workspaceId: string): Array<NativeSeenEntry>
+  markSeen(entries: Array<NativeSeenEntry>): void
+  getUnseenCount(workspaceId: string): number
+}
+
 export declare class NativeStatementHandle {
   allWithStats(values?: Array<number | string | Buffer | null>, names?: string[]): NativeSqliteReadStats
   run(values?: Array<number | string | Buffer | null>, names?: string[]): NativeRunResult
@@ -861,6 +900,13 @@ export interface GitUpstreamConfig {
 export declare function gitValidateRef(repoRoot: string, rev: string): Promise<string | null>
 
 /**
+ * Apply the process database schema and migrations, then stamp the current
+ * `user_version`. A database below the supported floor is refused, before
+ * anything is written, with a `[sqlite-schema:too-old:<version>]` error.
+ */
+export declare function initializeProcessDatabase(database: NativeDatabaseHandle): void
+
+/**
  * Screen one shell command against the built-in disallow list.
  *
  * A disallow list only: an unmatched command is reported as `matched: false`
@@ -902,6 +948,24 @@ export interface NativeDatabaseOptions {
   readonly?: boolean
 }
 
+export interface NativePendingAskUserCount {
+  processId: string
+  count: number
+}
+
+export interface NativePinOrderEntry {
+  id: string
+  pinnedAt: string
+}
+
+export interface NativeProcessHistoryPage {
+  process: Record<string, number | string | Buffer | null>
+  /** Oldest first. */
+  turns: Array<Record<string, number | string | Buffer | null>>
+  totalTurns: number
+  hasMore: boolean
+}
+
 export interface NativeProcessReadFilter {
   workspaceId?: string
   parentProcessId?: string
@@ -912,6 +976,16 @@ export interface NativeProcessReadFilter {
   limit?: number
   offset?: number
   excludeConversation?: boolean
+}
+
+export interface NativeProcessRecord {
+  process: Record<string, number | string | Buffer | null>
+  turns: Array<Record<string, number | string | Buffer | null>>
+}
+
+export interface NativeProcessSchemaInfo {
+  version: number
+  minSupportedVersion: number
 }
 
 export interface NativeProcessSummaryPage {
@@ -936,6 +1010,12 @@ export interface NativeRecentProcessFilter {
 export interface NativeRunResult {
   changes: number
   lastInsertRowid: number
+}
+
+export interface NativeSeenEntry {
+  processId: string
+  /** `null` marks the process unseen. */
+  seenAt?: string
 }
 
 export interface NativeSqliteReadStats {
@@ -1182,6 +1262,12 @@ export declare function processGitHistory(output: string): Promise<GitLogCommit[
 
 /** Shared supplied-patch processing, including summaries and truncation. */
 export declare function processGitPatch(raw: string, maxLines?: number | undefined | null): Promise<PatchResult>
+
+/**
+ * The schema version `initializeProcessDatabase` stamps and the oldest one
+ * it upgrades.
+ */
+export declare function processSchemaInfo(): NativeProcessSchemaInfo
 
 /** A file match with the complete native ordering tuple. */
 export interface RankedFileMatch {

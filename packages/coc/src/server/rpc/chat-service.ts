@@ -1,11 +1,12 @@
 import { create, equals } from '@bufbuild/protobuf';
+import { stripInjectedUserBlocks } from '../executors/title-generator';
 import { timestampFromDate } from '@bufbuild/protobuf/wkt';
 import { Code, ConnectError, type ConnectRouter, type ServiceImpl } from '@connectrpc/connect';
 import {
     commandsFor,
     AttachmentSchema, ChatKind, ChatMode, ChatSchema, ChatSearchResultSchema, ChatService, ChatState, DeliveryMode, MessageSchema, ModelChoiceSchema, PartSchema,
     PartUpdateSchema, QueuedMessageSchema, QuestionSchema, Role, ToolCallStatus, UsageLimitSchema, UsageSchema,
-    snippetAround, snippetFromMarked,
+    snippetAround, snippetFromMarked, limitToolOutputs, limitPartToolOutput,
     type Answer, type Attachment, type Chat, type ChatSearchResult, type Message, type ModelChoice, type Part, type Question, type QueuedMessage, type UsageLimit,
     type WatchChatResponse, type WatchChatsResponse,
 } from '@plusplusoneplusplus/coc-api';
@@ -14,9 +15,13 @@ import { isQueueProcessId, toQueueProcessId, toTaskId, type AIProcess, type Conv
 import { GLOBAL_WORKSPACE_ID } from '../workspaces/global-workspace';
 import { isRepoGroupWorkspaceId, readRepoGroup, type RepoGroupFile } from '../workspaces/repo-group-workspace';
 import type { ChatPullRequests } from './chat-pull-requests';
+import { ChatUpdateError, type ChatUpdates } from '../processes/chat-updates';
+import type { ChatActions } from '../processes/chat-actions';
 import { listSkillsFor } from './skill-service';
 
 export interface ChatServiceDeps {
+    /** Delay before the startup search warm-up; negative turns it off (tests). Default 15 s. */
+    searchWarmupMs?: number;
     dataDir: string;
     store: ProcessStore;
     /** This server's own origin; writes go through the REST routes so queueing, providers and events behave exactly as in the dashboard. */
@@ -27,7 +32,13 @@ export interface ChatServiceDeps {
     heartbeatMs?: number;
     /** PR badges; chats carry none without it. */
     pullRequests?: ChatPullRequests;
+    /** Pin, archive, resolve, folder and move writes for UpdateChat; UpdateChat is Unimplemented without it. */
+    chatUpdates?: ChatUpdates;
+    /** Fork, queued-message delete and usage-limit retry; those RPCs are Unimplemented without it. */
+    chatActions?: ChatActions;
 }
+
+const UPDATE_ERROR_CODES: Record<ChatUpdateError['status'], Code> = { 400: Code.InvalidArgument, 404: Code.NotFound, 409: Code.FailedPrecondition };
 
 type Filter = { projectId: string; kinds: ChatKind[]; states?: ChatState[]; includeDone: boolean; allProjects: boolean; includeArchived?: boolean };
 
@@ -72,7 +83,7 @@ function turnIndexOf(messageId: string): number | undefined {
 
 function queuedOf(process: AIProcess | undefined): QueuedMessage[] {
     return (process?.pendingMessages ?? []).map(m => create(QueuedMessageSchema, {
-        id: m.id, text: m.content, createdAt: ts(m.createdAt), mode: modeOf(m.mode),
+        id: m.id, text: stripInjectedUserBlocks(m.content), createdAt: ts(m.createdAt), mode: modeOf(m.mode),
     }));
 }
 
@@ -208,7 +219,7 @@ export function turnToMessage(chatId: string, turn: ConversationTurn, questions:
             }
         }
     } else {
-        addText(turn.content ?? '');
+        addText(turn.role === 'user' ? stripInjectedUserBlocks(turn.content ?? '') : turn.content ?? '');
     }
     for (const q of questions.filter(x => x.turnIndex === turn.turnIndex)) {
         parts.push(create(PartSchema, { id: `question-${q.questionId}`, kind: { case: 'question', value: questionOf(q) } }));
@@ -226,6 +237,9 @@ export function turnToMessage(chatId: string, turn: ConversationTurn, questions:
         streaming: turn.streaming === true,
         attachments: turn.role === 'user' ? (turn.images ?? []).map(imageAttachment).filter((a): a is Attachment => !!a) : [],
         usage,
+        relatedChat: turn.role === 'user' && turn.turnSource?.source === 'chat' && turn.turnSource.chatId
+            ? { chatId: turn.turnSource.chatId, title: turn.turnSource.title ?? '', role: turn.turnSource.role === 'orchestrator' ? 'from_project_chat' : 'from_thread' }
+            : undefined,
     });
 }
 
@@ -298,13 +312,13 @@ export function registerChatService(router: ConnectRouter, deps: ChatServiceDeps
             id: entry.id,
             kind,
             state: chatState(entry, group),
-            title: (entry.customTitle || entry.title || entry.promptPreview || '').trim() || 'Untitled chat',
+            title: stripInjectedUserBlocks(entry.customTitle || entry.title || entry.promptPreview || '') || 'Untitled chat',
             projectId,
             parentChatId: parent,
             repoId: !projectId && entry.workspaceId !== GLOBAL_WORKSPACE_ID ? entry.workspaceId : '',
             model: modelOf(process),
             pinned: !!entry.pinnedAt,
-            preview: (entry.lastMessagePreview ?? '').slice(0, 200),
+            preview: stripInjectedUserBlocks(entry.lastMessagePreview ?? '').slice(0, 200),
             createdAt: ts(entry.startTime),
             updatedAt: ts(entry.activityAt ?? entry.lastEventAt ?? entry.endTime ?? entry.startTime),
             pendingQuestion: pending ? questionOf(pending) : undefined,
@@ -368,7 +382,9 @@ export function registerChatService(router: ConnectRouter, deps: ChatServiceDeps
         // The process has every field the chat needs; reading the summaries index
         // here walked every workspace's chats and took ~35 s on a big server.
         const entry = entryOf(process);
-        return { chat: toChat(entry, groupOf(entry.workspaceId), process), process };
+        const chat = toChat(entry, groupOf(entry.workspaceId), process);
+        chat.folderId = deps.chatUpdates?.folderOf(entry.workspaceId, process.id) ?? '';
+        return { chat, process };
     }
 
     async function messagesPage(process: AIProcess, limit: number, before?: number): Promise<{ messages: Message[]; next: string }> {
@@ -426,6 +442,19 @@ export function registerChatService(router: ConnectRouter, deps: ChatServiceDeps
             ?? [...messages].reverse().find(m => m.role === Role.USER)
             ?? create(MessageSchema, { chatId, role: Role.USER, parts: textParts(text) });
         return { message: mine, chat };
+    }
+
+    const actions = (): ChatActions => {
+        if (!deps.chatActions) {throw new ConnectError('this server can\'t run chat actions', Code.Unimplemented);}
+        return deps.chatActions;
+    };
+    async function actionOrThrow<T>(run: () => Promise<T>): Promise<T> {
+        try {
+            return await run();
+        } catch (error) {
+            if (error instanceof ChatUpdateError) {throw new ConnectError(error.message, UPDATE_ERROR_CODES[error.status]);}
+            throw error;
+        }
     }
 
     const impl: ServiceImpl<typeof ChatService> = {
@@ -517,34 +546,32 @@ export function registerChatService(router: ConnectRouter, deps: ChatServiceDeps
             const input = req.chat;
             if (!input?.id) {throw new ConnectError('chat.id is required', Code.InvalidArgument);}
             const paths = req.updateMask?.paths ?? [];
-            const allowed = new Set(['title', 'pinned', 'state', 'unread', 'archived', 'project_id']);
+            const allowed = new Set(['title', 'pinned', 'state', 'unread', 'archived', 'project_id', 'repo_id', 'folder_id']);
             const unknown = paths.filter(p => !allowed.has(p));
             if (paths.length === 0 || unknown.length > 0) {throw new ConnectError(`can't update ${unknown.join(', ') || 'nothing'}`, Code.InvalidArgument);}
-            const { chat } = await load(input.id);
-            let id = encodeURIComponent(input.id);
-            let chatId = input.id;
-            if (paths.includes('project_id') && input.projectId !== chat.projectId) {
-                // The server moves a chat by copying it into the target and archiving the original.
-                if (input.projectId && !groupOf(input.projectId)) {throw new ConnectError(`project ${input.projectId} not found`, Code.NotFound);}
-                const moved = await post(base(), `/api/processes/${id}/move`, 'POST', { workspaceId: workspaceFor(input.projectId) }) as { process?: { id?: string } } | undefined;
-                if (!moved?.process?.id) {throw new ConnectError('the server did not return the moved chat', Code.Internal);}
-                chatId = moved.process.id;
-                id = encodeURIComponent(chatId);
+            const updates = deps.chatUpdates;
+            if (!updates) {throw new ConnectError('this server can\'t update chats', Code.Unimplemented);}
+            if (paths.includes('state') && input.state !== ChatState.DONE && input.state !== ChatState.IDLE) {
+                throw new ConnectError('state can only be set to DONE or IDLE', Code.InvalidArgument);
             }
-            if (paths.includes('archived')) {await post(base(), `/api/processes/${id}/archive`, 'PATCH', { archived: input.archived });}
-            if (paths.includes('title')) {await post(base(), `/api/processes/${id}`, 'PATCH', { customTitle: input.title.trim() || null });}
-            if (paths.includes('pinned')) {await post(base(), `/api/processes/${id}/pin`, 'PATCH', { pinned: input.pinned });}
-            if (paths.includes('state')) {
-                if (input.state !== ChatState.DONE && input.state !== ChatState.IDLE) {
-                    throw new ConnectError('state can only be set to DONE or IDLE', Code.InvalidArgument);
-                }
-                const resolved = input.state === ChatState.DONE;
-                const projectId = paths.includes('project_id') ? input.projectId : chat.projectId;
-                if (projectId) {
-                    await post(base(), `/api/repo-groups/${encodeURIComponent(projectId)}/threads`, 'POST', { threadId: chatId, resolved });
-                } else {
-                    await post(base(), `/api/processes/${id}/resolve`, 'PATCH', { resolved });
-                }
+            if (paths.includes('project_id') && paths.includes('repo_id')) {throw new ConnectError('move to a project or a repo, not both', Code.InvalidArgument);}
+            const { process } = await load(input.id);
+            if (paths.includes('project_id') && input.projectId && !groupOf(input.projectId)) {throw new ConnectError(`project ${input.projectId} not found`, Code.NotFound);}
+            const target = paths.includes('project_id') ? workspaceFor(input.projectId)
+                : paths.includes('repo_id') ? input.repoId || GLOBAL_WORKSPACE_ID : undefined;
+            let chatId = input.id;
+            try {
+                // A move copies the chat into the target and archives the original.
+                if (target && target !== entryOf(process).workspaceId) {chatId = await updates.move(input.id, target);}
+                if (paths.includes('archived')) {await updates.setArchived(chatId, input.archived);}
+                if (paths.includes('title')) {await post(base(), `/api/processes/${encodeURIComponent(chatId)}`, 'PATCH', { customTitle: input.title.trim() || null });}
+                if (paths.includes('pinned')) {await updates.setPinned(chatId, input.pinned);}
+                if (paths.includes('folder_id')) {await updates.setFolder(chatId, input.folderId || null);}
+                // The mark lives on the chat itself, in or out of a project; it wins over a project's older thread marks.
+                if (paths.includes('state')) {await updates.setResolved(chatId, input.state === ChatState.DONE);}
+            } catch (error) {
+                if (error instanceof ChatUpdateError) {throw new ConnectError(error.message, UPDATE_ERROR_CODES[error.status]);}
+                throw error;
             }
             return { chat: (await load(chatId)).chat };
         },
@@ -571,7 +598,7 @@ export function registerChatService(router: ConnectRouter, deps: ChatServiceDeps
             const { process } = await load(req.chatId);
             const before = req.pageToken ? Number.parseInt(req.pageToken, 10) : undefined;
             const { messages, next } = await messagesPage(process, req.pageSize > 0 ? req.pageSize : PAGE_SIZE, Number.isFinite(before) ? before : undefined);
-            return { messages, nextPageToken: next };
+            return { messages: messages.map(m => limitToolOutputs(m, req.toolOutputMaxBytes)), nextPageToken: next };
         },
 
         async sendMessage(req) {
@@ -616,7 +643,7 @@ export function registerChatService(router: ConnectRouter, deps: ChatServiceDeps
         async deleteQueuedMessage(req) {
             const { process } = await load(req.chatId);
             if (!process.pendingMessages?.some(m => m.id === req.id)) {throw new ConnectError(`queued message ${req.id} not found`, Code.NotFound);}
-            await post(base(), `/api/processes/${encodeURIComponent(req.chatId)}/pending-messages/${encodeURIComponent(req.id)}`, 'DELETE');
+            await actionOrThrow(() => actions().deleteQueued(req.chatId, req.id));
             return { chat: (await load(req.chatId)).chat };
         },
 
@@ -648,20 +675,14 @@ export function registerChatService(router: ConnectRouter, deps: ChatServiceDeps
                     throw new ConnectError('forking at an earlier message is not supported yet; fork the whole chat', Code.Unimplemented);
                 }
             }
-            const forked = await post(base(), `/api/processes/${encodeURIComponent(req.chatId)}/fork`, 'POST', {}) as { process?: { id?: string } } | undefined;
-            if (!forked?.process?.id) {throw new ConnectError('the server did not return the fork', Code.Internal);}
-            return { chat: (await load(forked.process.id)).chat };
+            const forked = await actionOrThrow(() => actions().fork(req.chatId));
+            return { chat: (await load(forked.id)).chat };
         },
 
         async retryNow(req) {
             await load(req.chatId);
-            try {
-                await post(base(), `/api/processes/${encodeURIComponent(req.chatId)}/usage-limit-retry/now`, 'POST', {});
-            } catch (err) {
-                if (err instanceof ConnectError && err.code === Code.NotFound) {
-                    throw new ConnectError('the chat is not waiting for a usage limit', Code.FailedPrecondition);
-                }
-                throw err;
+            if (!await actionOrThrow(() => actions().retryUsageLimitNow(req.chatId))) {
+                throw new ConnectError('the chat is not waiting for a usage limit', Code.FailedPrecondition);
             }
             return { chat: (await load(req.chatId)).chat };
         },
@@ -720,7 +741,12 @@ export function registerChatService(router: ConnectRouter, deps: ChatServiceDeps
         },
 
         async *watchChat(req, context): AsyncGenerator<WatchChatResponse> {
-            const event = (e: WatchChatResponse['event']) => ({ event: e }) as WatchChatResponse;
+            const limit = req.toolOutputMaxBytes;
+            const event = (e: WatchChatResponse['event']) => ({
+                event: e.case === 'message' ? { case: 'message', value: limitToolOutputs(e.value, limit) }
+                    : e.case === 'part' && e.value.part ? { case: 'part', value: { ...e.value, part: limitPartToolOutput(e.value.part, limit) } }
+                        : e,
+            }) as WatchChatResponse;
             const first = await load(req.chatId);
             let chat = first.chat;
             const sentMessages = new Map<string, Message>();
@@ -784,5 +810,17 @@ export function registerChatService(router: ConnectRouter, deps: ChatServiceDeps
         },
     };
     router.service(ChatService, impl);
+
+    // The first SearchChats after startup took ~2.6 s on a small VM (cold chat list and
+    // full-text index pages), later ones ~0.25 s. Run one throwaway search in the
+    // background shortly after startup so the first real one is warm.
+    const warmupMs = deps.searchWarmupMs ?? 15_000;
+    if (warmupMs >= 0) {
+        const timer = setTimeout(() => {
+            (impl.searchChats as (req: { query: string; limit: number; projectId: string }) => Promise<unknown>)({ query: 'warmup', limit: 1, projectId: '' })
+                .catch(() => { /* best effort */ });
+        }, warmupMs);
+        timer.unref?.();
+    }
 }
 

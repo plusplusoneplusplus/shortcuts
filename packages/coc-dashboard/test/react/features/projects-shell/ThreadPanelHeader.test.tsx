@@ -8,13 +8,13 @@
 
 import { describe, expect, it, vi, afterEach } from 'vitest';
 import { cleanup, fireEvent, render, screen } from '@testing-library/react';
-import { ThreadPanelHeader, backOnEscape } from '../../../../src/react/features/projects-shell/ThreadPanelHeader';
+import { ThreadPanelHeader, closeOnEscape } from '../../../../src/react/features/projects-shell/ThreadPanelHeader';
 import { ThreadOutputsBar } from '../../../../src/react/features/projects-shell/ThreadList';
 
 afterEach(cleanup);
 
 function renderHeader(onBack = vi.fn(), onOpenArtifact = vi.fn()) {
-    render(<ThreadPanelHeader title="Build the login form" stage="idle" href="#repos/p/chats/t1" meta={null} onBack={onBack}
+    render(<ThreadPanelHeader title="Build the login form" stage="idle" href="#repos/p/chats/t1" meta={null} onClose={onBack}
         outputs={<ThreadOutputsBar item={{ id: 't1', title: 'Build the login form', subtitle: '', state: 'done', pullRequests: [{ name: 'demo-a', url: 'https://github.com/o/r/pull/12' }], artifacts: [{ id: 'a1', title: 'Login mock' }] }} onOpenArtifact={onOpenArtifact} />} />);
     return onBack;
 }
@@ -30,7 +30,7 @@ describe('ThreadPanelHeader', () => {
     });
 
     it('keeps a failed thread\'s dot red under its Waiting on you stage', () => {
-        render(<ThreadPanelHeader title="T" stage="waiting" failed href="#x" meta={null} onBack={vi.fn()} />);
+        render(<ThreadPanelHeader title="T" stage="waiting" failed href="#x" meta={null} onClose={vi.fn()} />);
         expect(screen.getByText('Waiting on you')).toBeTruthy();
         expect(screen.getByRole('img').getAttribute('aria-label')).toBe('Failed');
     });
@@ -47,18 +47,18 @@ describe('ThreadPanelHeader', () => {
         expect(screen.queryByTestId('projects-thread-outputs-bar')).toBeNull();
     });
 
-    it('goes back from the back button', () => {
+    it('closes from the close button', () => {
         const onBack = renderHeader();
-        fireEvent.click(screen.getByTestId('projects-panel-back'));
+        fireEvent.click(screen.getByTestId('projects-panel-close'));
         expect(onBack).toHaveBeenCalledTimes(1);
     });
 });
 
-describe('backOnEscape', () => {
+describe('closeOnEscape', () => {
     function press(target: Element, key = 'Escape') {
         const onBack = vi.fn();
         const event = { key, defaultPrevented: false, target, preventDefault: vi.fn() } as any;
-        backOnEscape(event, onBack);
+        closeOnEscape(event, onBack);
         return onBack;
     }
 

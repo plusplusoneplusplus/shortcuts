@@ -116,6 +116,9 @@ message Chat {
   // together form one batch: answer all of them in one AnswerQuestion call
   // (answers[]). pending_question is the first of these.
   repeated Question pending_questions = 22;
+  // The chat folder (in its repo or project) the chat is filed in; empty
+  // when it is in none.
+  string folder_id = 23;
 }
 
 enum ChatMode {
@@ -191,6 +194,19 @@ message Message {
   repeated Attachment attachments = 7;
   // Assistant messages: tokens and time the turn took, once it ends.
   Usage usage = 8;
+  // User messages another chat posted (a thread reporting back to its project
+  // chat, or the project chat writing to a thread); unset for messages a
+  // person typed.
+  RelatedChat related_chat = 9;
+}
+
+// The chat a message came from.
+message RelatedChat {
+  string chat_id = 1;
+  // The sending chat's title when it sent the message.
+  string title = 2;
+  // "from_thread" or "from_project_chat".
+  string role = 3;
 }
 
 message Part {
@@ -345,11 +361,14 @@ message CreateChatResponse {
 }
 
 message UpdateChatRequest {
-  // id plus the fields to change: title, pinned, unread, state (only DONE
-  // to resolve, IDLE to reopen), archived, or project_id (moves the chat;
-  // empty = out of any project). Moving copies the chat with its messages
-  // into the project and archives the old one, so the response's chat has a
-  // new id. To switch models, pass model on the next SendMessage.
+  // id plus the fields to change: title, pinned (pinning also unarchives),
+  // state (only DONE to resolve, IDLE to reopen), archived, folder_id (empty
+  // takes it out of its folder), project_id (moves the chat into a project;
+  // empty = out of any project) or repo_id (moves it into a repo). Moving
+  // copies the chat with its messages and archives the old one, so the
+  // response's chat has a new id and the other fields apply to the copy. To
+  // switch models, pass model on the next SendMessage. This is the only way
+  // to change these fields; for many chats, call it once per chat.
   Chat chat = 1;
   google.protobuf.FieldMask update_mask = 2;
 }
@@ -377,6 +396,8 @@ message ListMessagesRequest {
   int32 page_size = 2;
   // Pages go from newest to oldest; messages in a page are oldest first.
   string page_token = 3;
+  // Cap on each tool call's output, in UTF-8 bytes. Unset = full output; 0 = no output.
+  optional int32 tool_output_max_bytes = 4;
 }
 
 message ListMessagesResponse {
@@ -454,6 +475,8 @@ message WatchChatRequest {
   string chat_id = 1;
   // Messages after this one are sent first; empty = only new changes.
   string after_message_id = 2;
+  // Cap on each tool call's output in sent messages and parts, as in ListMessagesRequest.
+  optional int32 tool_output_max_bytes = 3;
 }
 
 message WatchChatResponse {

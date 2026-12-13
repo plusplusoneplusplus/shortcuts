@@ -27,16 +27,6 @@ describe('ProcessesClient mock server contract', () => {
     vi.restoreAllMocks();
   });
 
-  it('preserves raw owner queries on pin and archive requests', async () => {
-    mock = await startMockServer();
-    mock.on('PATCH', '/api/processes/chat/pin', { body: { process: mockProcess() } });
-    mock.on('PATCH', '/api/processes/chat/archive', { body: { process: mockProcess() } });
-    const client = createClient(mock);
-    await client.processes.pin('chat', true, { workspace: 'owner-a' });
-    await client.processes.archive('chat', false, { workspace: 'owner-b' });
-    expect(mock.requests.map(request => request.query.workspace)).toEqual(['owner-a', 'owner-b']);
-  });
-
   it('serializes list filters and omits empty array filters', async () => {
     mock = await startMockServer();
     mock.on('GET', '/api/processes', { body: mockProcessListResponse() });
@@ -356,32 +346,27 @@ describe('ProcessesClient mock server contract', () => {
     } satisfies Partial<CocApiError>);
   });
 
-  it('serializes turn actions, pinned turn reads, resume launches, and forks', async () => {
+  it('serializes turn actions, pinned turn reads, and resume launches', async () => {
     mock = await startMockServer();
-    const forked = mockProcess({ id: 'forked-process' });
     mock.on('PATCH', '/api/processes/proc%2F1/turns/2/pin', { body: { id: 'proc/1', turnIndex: 2, pinnedAt: '2026-05-02T00:00:00.000Z', archived: false } });
     mock.on('PATCH', '/api/processes/proc%2F1/turns/2/archive', { body: { id: 'proc/1', turnIndex: 2, archived: true } });
     mock.on('GET', '/api/processes/proc%2F1/turns/pinned', { body: { turns: [{ role: 'assistant', content: 'keep', timestamp: '2026-05-02T00:00:00.000Z', turnIndex: 2 }] } });
     mock.on('POST', '/api/processes/proc%2F1/resume-cli', { body: { launched: false, command: 'copilot resume abc' } });
-    mock.on('POST', '/api/processes/proc%2F1/fork', { status: 201, body: { process: forked } });
     const client = createClient(mock);
 
     await expect(client.processes.pinTurn('proc/1', 2, true)).resolves.toMatchObject({ archived: false });
     await expect(client.processes.archiveTurn('proc/1', 2, true)).resolves.toMatchObject({ archived: true });
     await expect(client.processes.pinnedTurns('proc/1')).resolves.toMatchObject({ turns: [expect.objectContaining({ turnIndex: 2 })] });
     await expect(client.processes.resumeCli('proc/1')).resolves.toEqual({ launched: false, command: 'copilot resume abc' });
-    await expect(client.processes.fork('proc/1', { workspace: 'repo/a' })).resolves.toEqual({ process: forked });
 
     expect(mock.requests.map(request => request.path)).toEqual([
       '/api/processes/proc%2F1/turns/2/pin',
       '/api/processes/proc%2F1/turns/2/archive',
       '/api/processes/proc%2F1/turns/pinned',
       '/api/processes/proc%2F1/resume-cli',
-      '/api/processes/proc%2F1/fork',
     ]);
     expectJsonRequest(mock.requests[0], 'PATCH', '/api/processes/proc%2F1/turns/2/pin', { pinned: true });
     expectJsonRequest(mock.requests[1], 'PATCH', '/api/processes/proc%2F1/turns/2/archive', { archived: true });
-    expectJsonRequest(mock.requests[4], 'POST', '/api/processes/proc%2F1/fork', {}, { workspace: 'repo/a' });
   });
 
   it('compacts a conversation: forwards trimmed customInstructions, omits an empty body, and parses CompactResult', async () => {
@@ -503,19 +488,6 @@ describe('ProcessesClient mock server contract', () => {
     expectJsonRequest(mock.requests[2], 'POST', '/api/processes/proc%2F2/ask-user-response', { batchId: 'b-3', answers: [{ questionId: 'q-3', answer: 'no' }] });
   });
 
-  it('pins and unpins a process', async () => {
-    mock = await startMockServer();
-    const process = mockProcess({ id: 'proc/1' });
-    mock.on('PATCH', '/api/processes/proc%2F1/pin', { body: { process } });
-    const client = createClient(mock);
-
-    await expect(client.processes.pin('proc/1', true)).resolves.toEqual({ process });
-    expectJsonRequest(mock.requests[0], 'PATCH', '/api/processes/proc%2F1/pin', { pinned: true });
-
-    await expect(client.processes.pin('proc/1', false)).resolves.toEqual({ process });
-    expectJsonRequest(mock.requests[1], 'PATCH', '/api/processes/proc%2F1/pin', { pinned: false });
-  });
-
   it('sets the pinned order for a workspace', async () => {
     mock = await startMockServer();
     const response = { chats: [{ id: 'c1', pinnedAt: '2026-01-01T00:00:00.000Z' }], groups: [] };
@@ -528,32 +500,6 @@ describe('ProcessesClient mock server contract', () => {
 
     await expect(client.processes.setPinOrder('ws/1', entries)).resolves.toEqual(response);
     expectJsonRequest(mock.requests[0], 'PUT', '/api/workspaces/ws%2F1/pin-order', { entries });
-  });
-
-  it('archives and unarchives a process', async () => {
-    mock = await startMockServer();
-    const process = mockProcess({ id: 'proc/1' });
-    mock.on('PATCH', '/api/processes/proc%2F1/archive', { body: { process } });
-    const client = createClient(mock);
-
-    await expect(client.processes.archive('proc/1', true)).resolves.toEqual({ process });
-    expectJsonRequest(mock.requests[0], 'PATCH', '/api/processes/proc%2F1/archive', { archived: true });
-
-    await expect(client.processes.archive('proc/1', false)).resolves.toEqual({ process });
-    expectJsonRequest(mock.requests[1], 'PATCH', '/api/processes/proc%2F1/archive', { archived: false });
-  });
-
-  it('batch archives and unarchives processes', async () => {
-    mock = await startMockServer();
-    mock.on('POST', '/api/processes/archive', { status: 204 });
-    mock.on('POST', '/api/processes/unarchive', { status: 204 });
-    const client = createClient(mock);
-
-    await client.processes.archiveBatch(['id-1', 'id/2']);
-    expectJsonRequest(mock.requests[0], 'POST', '/api/processes/archive', { ids: ['id-1', 'id/2'] });
-
-    await client.processes.unarchiveBatch(['id-3']);
-    expectJsonRequest(mock.requests[1], 'POST', '/api/processes/unarchive', { ids: ['id-3'] });
   });
 
   it('lists, pins, and unpins process groups with workspace-scoped encoded paths', async () => {

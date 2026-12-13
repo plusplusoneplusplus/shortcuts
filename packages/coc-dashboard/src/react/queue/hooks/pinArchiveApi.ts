@@ -1,32 +1,34 @@
 import type { CocClient, PinOrderEntry, PinOrderResponse } from '@plusplusoneplusplus/coc-client';
 import { getCocClientForWorkspace } from '../../repos/cloneRegistry';
+import { chatTargetForClient, chatTargetForWorkspace, setChatArchived, setChatPinned, setChatsArchived, type ChatRpcTarget } from '../../api/chatUpdates';
+
+/** The chat's own server: the given client's, else the workspace's clone (or this page's server). */
+function targetOf(workspaceId?: string, client?: CocClient): ChatRpcTarget {
+  return client ? chatTargetForClient(client) : chatTargetForWorkspace(workspaceId);
+}
 
 export async function pinProcess(id: string, workspaceId?: string, client?: CocClient): Promise<void> {
-  if (client) await client.processes.pin(id, true, workspaceId ? { workspace: workspaceId } : undefined);
-  else await getCocClientForWorkspace(workspaceId).processes.pin(id, true);
+  await setChatPinned(id, true, targetOf(workspaceId, client));
 }
 
 export async function unpinProcess(id: string, workspaceId?: string, client?: CocClient): Promise<void> {
-  if (client) await client.processes.pin(id, false, workspaceId ? { workspace: workspaceId } : undefined);
-  else await getCocClientForWorkspace(workspaceId).processes.pin(id, false);
+  await setChatPinned(id, false, targetOf(workspaceId, client));
 }
 
 export async function archiveProcess(id: string, workspaceId?: string, client?: CocClient): Promise<void> {
-  if (client) await client.processes.archive(id, true, workspaceId ? { workspace: workspaceId } : undefined);
-  else await getCocClientForWorkspace(workspaceId).processes.archive(id, true);
+  await setChatArchived(id, true, targetOf(workspaceId, client));
 }
 
 export async function unarchiveProcess(id: string, workspaceId?: string, client?: CocClient): Promise<void> {
-  if (client) await client.processes.archive(id, false, workspaceId ? { workspace: workspaceId } : undefined);
-  else await getCocClientForWorkspace(workspaceId).processes.archive(id, false);
+  await setChatArchived(id, false, targetOf(workspaceId, client));
 }
 
 export async function archiveProcesses(ids: string[], workspaceId?: string, client?: CocClient): Promise<void> {
-  await (client ?? getCocClientForWorkspace(workspaceId)).processes.archiveBatch(ids);
+  await setChatsArchived(ids, true, targetOf(workspaceId, client));
 }
 
 export async function unarchiveProcesses(ids: string[], workspaceId?: string, client?: CocClient): Promise<void> {
-  await (client ?? getCocClientForWorkspace(workspaceId)).processes.unarchiveBatch(ids);
+  await setChatsArchived(ids, false, targetOf(workspaceId, client));
 }
 
 /** Reorder the Pinned section. Clone-routed so a remote clone's order lands on its own server. */

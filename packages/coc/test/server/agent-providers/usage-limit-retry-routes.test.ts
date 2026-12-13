@@ -17,13 +17,12 @@ async function call(routes: Route[], method: string, url: string) {
 }
 
 describe('usage-limit retry routes', () => {
-    it('forwards retry-now and cancel with the decoded process id', async () => {
+    it('forwards cancel with the decoded process id; retry-now is RPC only', async () => {
         const routes: Route[] = [];
-        const service = { retryNow: vi.fn(async () => true), cancel: vi.fn(async () => false) };
+        const service = { cancel: vi.fn(async () => false) };
         registerUsageLimitRetryRoutes(routes, service);
 
-        expect(await call(routes, 'POST', '/api/processes/queue_a%2Fb/usage-limit-retry/now')).toEqual({ status: 200, body: { ok: true } });
-        expect(service.retryNow).toHaveBeenCalledWith('queue_a/b');
+        expect(routes.some(r => r.pattern instanceof RegExp && r.pattern.test('/api/processes/p1/usage-limit-retry/now'))).toBe(false);
 
         const cancelled = await call(routes, 'DELETE', '/api/processes/p1/usage-limit-retry');
         expect(cancelled.status).toBe(404);
