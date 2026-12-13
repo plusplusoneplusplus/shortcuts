@@ -99,6 +99,7 @@ describe('registerGlobalSkillRoutes', () => {
     let workspaceDir: string;
 
     beforeEach(() => {
+        skillCache.clear();
         routes = [];
         dataDir = fs.mkdtempSync(path.join(os.tmpdir(), 'global-skill-api-'));
         globalSkillsDir = path.join(dataDir, 'skills');
@@ -673,6 +674,28 @@ describe('registerGlobalSkillRoutes', () => {
                 routes, 'GET', '/api/workspaces/nonexistent/skills/all'
             );
             expect(statusCode).toBe(404);
+        });
+
+        it('serves repeat requests from the skill cache until it is cleared', async () => {
+            const first = path.join(globalSkillsDir, 'first-skill');
+            fs.mkdirSync(first);
+            fs.writeFileSync(path.join(first, 'SKILL.md'), '# First\nFirst description');
+            const url = `/api/workspaces/${workspaceId}/skills/all`;
+
+            const cold = await dispatchRoute(routes, 'GET', url);
+            expect(cold.body.merged.map((s: any) => s.name)).toEqual(['first-skill']);
+            expect(skillCache.has(workspaceId)).toBe(true);
+
+            // A new skill on disk is not rescanned while the cache is fresh.
+            const second = path.join(globalSkillsDir, 'second-skill');
+            fs.mkdirSync(second);
+            fs.writeFileSync(path.join(second, 'SKILL.md'), '# Second\nSecond description');
+            const warm = await dispatchRoute(routes, 'GET', url);
+            expect(warm.body.merged.map((s: any) => s.name)).toEqual(['first-skill']);
+
+            skillCache.clear();
+            const reloaded = await dispatchRoute(routes, 'GET', url);
+            expect(reloaded.body.merged.map((s: any) => s.name).sort()).toEqual(['first-skill', 'second-skill']);
         });
 
         it('hides EnDev-xDpu from /skills/all when the workspace is ineligible', async () => {
