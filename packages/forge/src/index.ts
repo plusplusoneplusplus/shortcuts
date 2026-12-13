@@ -88,6 +88,7 @@ export {
     SerializedConversationTurn,
     ActiveProviderSession,
     TurnSource,
+    ChatRelaySource,
     TimelineItem,
     SerializedTimelineItem,
     ToolCall,

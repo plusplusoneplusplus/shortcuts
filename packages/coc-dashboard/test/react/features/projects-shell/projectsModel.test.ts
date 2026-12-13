@@ -27,6 +27,8 @@ import {
     togglePinned,
     writePinned,
     type ProcessSummaryLike,
+    panelThreadFromHash,
+    withPanelThread,
 } from '../../../../src/react/features/projects-shell/projectsModel';
 import { buildInbox } from '../../../../src/react/features/projects-shell/InboxView';
 import { folderName } from '../../../../src/react/features/projects-shell/projectActions';
@@ -273,5 +275,23 @@ describe('shellRouteSelectionId', () => {
         expect(shellRouteSelectionId('#inbox')).toBeNull();
         expect(shellRouteSelectionId('#projects')).toBeNull();
         expect(shellRouteSelectionId(`#repos/${GLOBAL_WORKSPACE_ID}/chats`)).toBeNull();
+    });
+});
+
+describe('panel thread in the hash', () => {
+    it('reads the open panel thread and keeps the route itself unchanged', () => {
+        expect(panelThreadFromHash('#repos/g1/chats/orch?thread=t%201')).toBe('t 1');
+        expect(panelThreadFromHash('#repos/g1/chats/orch?agent=a&thread=t2')).toBe('t2');
+        expect(panelThreadFromHash('#repos/g1/chats/orch')).toBeNull();
+        expect(panelThreadFromHash('#repos/g1/chats/orch?thread=')).toBeNull();
+        expect(parseShellRoute('#repos/g1/chats/orch?thread=t2')).toEqual({ kind: 'chat', selectionId: 'g1', taskId: 'orch' });
+    });
+
+    it('sets and clears the thread without touching other params', () => {
+        expect(withPanelThread('#repos/g1/project', 't 1')).toBe('#repos/g1/project?thread=t+1');
+        expect(withPanelThread('#repos/g1/chats/orch?agent=a', 't2')).toBe('#repos/g1/chats/orch?agent=a&thread=t2');
+        expect(withPanelThread('#repos/g1/chats/orch?agent=a&thread=t2', null)).toBe('#repos/g1/chats/orch?agent=a');
+        expect(withPanelThread('#repos/g1/chats/orch?thread=t2', null)).toBe('#repos/g1/chats/orch');
+        expect(panelThreadFromHash(withPanelThread('#x', 't 1'))).toBe('t 1');
     });
 });

@@ -601,7 +601,7 @@ export function RemoteChatPane({ project, linkId, processId, embedded = false, o
     embedded?: boolean;
     onHeaderMetadataChange?: (meta: ChatHeaderMetadata | null) => void;
 }) {
-    const chatProps = embedded ? { standalone: true, hideHeader: true, onHeaderMetadataChange } : {};
+    const chatProps = embedded ? { standalone: true, hideHeader: true, onHeaderMetadataChange, fileLinksCover: true } : {};
     const { chats, error, reload } = useRemoteProjectChats(project.workspaceId, project.baseUrl);
     const chat = chats?.find(c => c.id === linkId) ?? null;
     const [forgetError, setForgetError] = useState<string | null>(null);

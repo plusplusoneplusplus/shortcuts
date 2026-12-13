@@ -318,8 +318,11 @@ export function registerApiProcessRoutes(ctx: ApiRouteContext): void {
             const countFilter: ProcessFilter = { ...filter };
             delete countFilter.limit;
             delete countFilter.offset;
+            // limit 0: only the COUNT(*). Without it the store built every
+            // matching summary (last-reply previews and all) just to count
+            // them: 30-45 s for `limit=4` on a 7 GB database.
             const total = store.getProcessSummaries
-                ? (await store.getProcessSummaries(countFilter)).total
+                ? (await store.getProcessSummaries({ ...countFilter, limit: 0 })).total
                 : await store.getProcessCount(countFilter);
 
             const limit = filter.limit ?? 100;
