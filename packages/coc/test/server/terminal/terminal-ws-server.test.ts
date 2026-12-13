@@ -3,7 +3,7 @@
  * forwarding, resize, close, PTY exit, error handling, closeAll,
  * and heartbeat pruning.
  *
- * Uses a real HTTP server on port 0 with mocked node-pty.
+ * Uses a real HTTP server on port 0 with a mocked PTY module.
  */
 
 import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
@@ -71,7 +71,7 @@ function createTestServer(
     });
 
     const terminalWs = new TerminalWebSocketServer(store, {
-        nodePtyModule: { spawn: mockSpawn },
+        ptyModule: { spawn: mockSpawn },
     });
     const server = http.createServer();
     // Use the dispatch function so /ws/terminal routes correctly
@@ -231,14 +231,14 @@ describe('TerminalWebSocketServer', () => {
     });
 
     it('should return terminal-error when PTY spawn fails', async () => {
-        // Create server with null nodePtyModule (unavailable)
+        // Create server with null ptyModule (unavailable)
         terminalWs.closeAll();
         await new Promise<void>((resolve, reject) => server.close(err => err ? reject(err) : resolve()));
 
         const storeForFail = createMockProcessStore();
         (storeForFail.getWorkspaces as ReturnType<typeof vi.fn>).mockResolvedValue([TEST_WORKSPACE]);
         const failTerminalWs = new TerminalWebSocketServer(storeForFail, {
-            nodePtyModule: null, // node-pty not available
+            ptyModule: null, // native PTY not available
         });
         const failServer = http.createServer();
         attachWebSocketUpgradeHandler(failServer, { handleUpgrade: () => {} } as any, failTerminalWs);

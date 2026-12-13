@@ -175,6 +175,16 @@ Batches dedupe and sort, at most 4,096 paths and 1 MiB of path bytes. Ingress ov
 
 `NativeWatchService` delivers through one unreferenced TSFN. Active-id gates drop callbacks after disposal. Server consumers share `shared/native-watch-service.ts`. Equal workspace ids on different local servers stay isolated. Tests inject batches. Real filesystem watches live in core.
 
+## PTY
+
+`rust/core/src/pty/` runs the web terminal's shells on `portable-pty` (Unix pty pair, Windows ConPTY). `src/pty.ts` `spawnPty()` is the `node-pty`-shaped `IPty` the server uses; `node-pty` is no longer a dependency.
+
+- Reader, writer and waiter threads per process. `write` only queues. Output decodes as streaming UTF-8 and never splits a character across events. Exit comes last, once, after up to 1s of output drain; nothing follows it.
+- Exit is `{ exitCode, signal }`: on Unix `signal` is the terminating signal or `0`, and `exitCode` is `0` when signalled. Windows has no `signal`.
+- `kill(signal)` defaults to `SIGHUP` on Unix and is a no-op after the exit. Windows terminates the process and ignores the signal.
+- One referenced TSFN per process, released with the exit event, so a running shell keeps Node alive.
+- Env follows `node-pty`: `TERM` from `name`, `PWD` from `cwd`, and parent-terminal variables dropped when the env is `process.env`. ConPTY sideloads a `conpty.dll` only from the DLL search path; none ships, so Windows uses the inbox ConPTY.
+
 ## Build / test
 
 - `npm run build -w packages/coc-native` — `tsc` only. Required before `coc` compiles.
