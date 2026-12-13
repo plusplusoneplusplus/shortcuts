@@ -1,10 +1,11 @@
 import * as fs from 'node:fs';
 import * as path from 'node:path';
 import { asarUnpackedPath } from '../symbols-lsp';
+import { packageRootFrom } from '../package-root';
 
 export const WEBVIEW2_BINARY_NAME = 'skiff.win32-x64-msvc.exe';
 
-export function webview2BinaryCandidates(packageRoot = path.resolve(__dirname, '../..')): string[] {
+export function webview2BinaryCandidates(packageRoot = packageRootFrom(path.dirname(__dirname))): string[] {
     const root = asarUnpackedPath(packageRoot);
     return [path.join(root, WEBVIEW2_BINARY_NAME), path.join(root, 'prebuilt', 'win32-x64-msvc', WEBVIEW2_BINARY_NAME)];
 }
@@ -25,7 +26,7 @@ export function wkWebViewBinaryName(arch: string = process.arch): string {
     return `skiff.darwin-${arch}`;
 }
 
-export function wkWebViewBinaryCandidates(packageRoot = path.resolve(__dirname, '../..'), arch: string = process.arch): string[] {
+export function wkWebViewBinaryCandidates(packageRoot = packageRootFrom(path.dirname(__dirname)), arch: string = process.arch): string[] {
     const root = asarUnpackedPath(packageRoot);
     const name = wkWebViewBinaryName(arch);
     return [path.join(root, name), path.join(root, 'prebuilt', `darwin-${arch}`, name)];

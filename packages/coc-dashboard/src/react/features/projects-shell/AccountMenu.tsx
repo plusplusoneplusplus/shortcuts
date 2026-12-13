@@ -5,9 +5,9 @@
  * name (version in its tooltip), a connection dot and a ring for the tightest provider
  * quota. Clicking the row opens a menu
  * upward with one compact row per provider (details in tooltips), Settings
- * beside an icon theme switch, the
- * admin tools and "Back to classic look". It brings back the status cluster
- * (quota, theme, dev tools, connection) the classic look's dock shows.
+ * beside an icon theme switch, and "Back to classic look". It brings back the
+ * status cluster (quota, theme, connection) the classic look's dock shows. Admin
+ * tools (Skills, Logs, Usage & Costs, ...) live in Settings' sidebar.
  *
  * `AccountMenuView` is pure (props only) so it can be tested without the app's
  * providers; `AccountMenu` wires it to them.
@@ -29,8 +29,6 @@ import {
     getTightestFiniteQuotaType,
     getUnlimitedQuotaTypes,
 } from '../../shared/quotaUtils';
-import { ALL_TOOL_NAV_ITEMS } from '../../admin/adminNavigation';
-import { DevToolsDialog } from '../dev-tools/DevToolsDialog';
 import { getSpaCocClient } from '../../api/cocClient';
 import { getHostname } from '../../utils/config';
 
@@ -98,20 +96,18 @@ export interface AccountMenuViewProps {
     theme: Theme;
     onSelectTheme: (theme: Theme) => void;
     onOpenSettings: () => void;
-    /** Go to a hash route (usage details, admin tools). */
+    /** Go to a hash route (usage details). */
     onNavigate: (hash: string) => void;
-    onOpenDevTools: () => void;
     onClassicLook: () => void;
 }
 
 export function AccountMenuView(props: AccountMenuViewProps) {
-    const { machineName, version, commit, wsStatus, quota, quotaLoading, theme, onSelectTheme, onOpenSettings, onNavigate, onOpenDevTools, onClassicLook } = props;
+    const { machineName, version, commit, wsStatus, quota, quotaLoading, theme, onSelectTheme, onOpenSettings, onNavigate, onClassicLook } = props;
     const [open, setOpen] = useState(false);
-    const [toolsOpen, setToolsOpen] = useState(false);
     const rootRef = useRef<HTMLDivElement>(null);
 
     useEffect(() => {
-        if (!open) { setToolsOpen(false); return; }
+        if (!open) return;
         const onKey = (e: KeyboardEvent) => { if (e.key === 'Escape') setOpen(false); };
         const onDown = (e: MouseEvent) => { if (!rootRef.current?.contains(e.target as Node)) setOpen(false); };
         document.addEventListener('keydown', onKey);
@@ -193,18 +189,6 @@ export function AccountMenuView(props: AccountMenuViewProps) {
                             ))}
                         </span>
                     </div>
-                    <button type="button" role="menuitem" aria-expanded={toolsOpen} className={ITEM} data-testid="projects-account-tools" onClick={() => setToolsOpen(o => !o)}>
-                        <span aria-hidden="true" className="w-4 text-center">{'⚒\uFE0E'}</span>Tools<span className="ml-auto text-[#8a8a8a]">{toolsOpen ? '⌄' : '›'}</span>
-                    </button>
-                    {toolsOpen && (
-                        <div className="ml-6" data-testid="projects-account-tools-list">
-                            {ALL_TOOL_NAV_ITEMS.map(item => (
-                                <button key={item.tab} type="button" role="menuitem" className={ITEM} data-testid={`projects-account-tool-${item.tab}`}
-                                    onClick={act(() => onNavigate(`#${item.tab}`))}>{item.label}</button>
-                            ))}
-                            <button type="button" role="menuitem" className={ITEM} data-testid="projects-account-dev-tools" onClick={act(onOpenDevTools)}>Dev tools</button>
-                        </div>
-                    )}
                     <div className={SEP} />
                     <button type="button" role="menuitem" className={cn(ITEM_BASE, 'text-[#0078d4] dark:text-[#3794ff]')} data-testid="projects-classic-look" onClick={act(onClassicLook)}>
                         <span aria-hidden="true" className="w-4 text-center">{'↺\uFE0E'}</span>Back to classic look
@@ -234,7 +218,6 @@ export function AccountMenu({ onOpenSettings, onClassicLook }: { onOpenSettings:
     const { state } = useApp();
     const { theme, selectTheme } = useTheme();
     const { quotaData, loading } = useAgentProvidersQuota();
-    const [devToolsOpen, setDevToolsOpen] = useState(false);
     const [versionInfo, setVersionInfo] = useState<{ version: string; commit: string } | null>(null);
 
     useEffect(() => {
@@ -246,22 +229,18 @@ export function AccountMenu({ onOpenSettings, onClassicLook }: { onOpenSettings:
     }, []);
 
     return (
-        <>
-            <AccountMenuView
-                machineName={getHostname() || 'This machine'}
-                version={versionInfo?.version ?? null}
-                commit={versionInfo?.commit ?? null}
-                wsStatus={state.wsStatus ?? 'closed'}
-                quota={quotaData}
-                quotaLoading={loading}
-                theme={theme}
-                onSelectTheme={selectTheme}
-                onOpenSettings={onOpenSettings}
-                onNavigate={hash => { window.location.hash = hash; }}
-                onOpenDevTools={() => setDevToolsOpen(true)}
-                onClassicLook={onClassicLook}
-            />
-            <DevToolsDialog open={devToolsOpen} onClose={() => setDevToolsOpen(false)} />
-        </>
+        <AccountMenuView
+            machineName={getHostname() || 'This machine'}
+            version={versionInfo?.version ?? null}
+            commit={versionInfo?.commit ?? null}
+            wsStatus={state.wsStatus ?? 'closed'}
+            quota={quotaData}
+            quotaLoading={loading}
+            theme={theme}
+            onSelectTheme={selectTheme}
+            onOpenSettings={onOpenSettings}
+            onNavigate={hash => { window.location.hash = hash; }}
+            onClassicLook={onClassicLook}
+        />
     );
 }

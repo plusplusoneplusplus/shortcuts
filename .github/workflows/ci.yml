@@ -95,6 +95,7 @@ jobs:
         run: |
           cargo install cargo-audit --locked
           cargo audit --file packages/coc-native/rust/Cargo.lock
+          cargo audit --file packages/coc-native/sdks/addon/Cargo.lock
 
   lint:
     runs-on: ubuntu-latest
@@ -257,13 +258,23 @@ jobs:
         uses: actions/cache@v5
         with:
           path: |
-            packages/coc-native/*.node
+            packages/coc-native/coc-native.*.node
             packages/coc-native/coc-symbols-lsp.*
             packages/coc-native/skiff.*.exe
             packages/coc-native/skiff.darwin-*
             packages/coc-native/rust/target/debug/skiff
             packages/coc-native/rust/target/debug/skiff.exe
-          key: coc-native-bin-v3-${{ runner.os }}-${{ runner.arch }}-${{ steps.native-key.outputs.rustc }}-${{ hashFiles('packages/coc-native/rust/**', '!packages/coc-native/rust/target/**', 'packages/coc-native/scripts/**', 'packages/coc-native/src/native-bindings.ts', 'packages/coc-native/package.json', 'scripts/stage-native-binaries.mjs') }}
+          key: coc-native-bin-v4-${{ runner.os }}-${{ runner.arch }}-${{ steps.native-key.outputs.rustc }}-${{ hashFiles('packages/coc-native/rust/**', '!packages/coc-native/rust/target/**', 'packages/coc-native/scripts/**', 'packages/coc-native/src/native-bindings.ts', 'packages/coc-native/package.json', 'scripts/stage-native-binaries.mjs') }}
+
+      # The SDK addon (auth, Teams, WhatsApp bindings) is a function of its own
+      # crate, the SDK submodules and its build script alone, so a change to
+      # CoC's Rust (or a bump of one SDK) rebuilds only what it touches.
+      - name: Reuse the SDK addon built from the same sources
+        id: sdks-cache
+        uses: actions/cache@v5
+        with:
+          path: packages/coc-native/coc-native-sdks.*.node
+          key: coc-native-sdks-bin-v1-${{ runner.os }}-${{ runner.arch }}-${{ steps.native-key.outputs.rustc }}-${{ hashFiles('packages/coc-native/sdks/**', '!packages/coc-native/sdks/addon/target/**', '!packages/coc-native/sdks/*/target/**', '!packages/coc-native/sdks/*/node/node_modules/**', 'packages/coc-native/scripts/build-native.mjs', 'packages/coc-native/scripts/build-native-sdks.mjs') }}
 
       # The N-API suite also depends on the TypeScript wrappers and the tests.
       # This marker records that the whole package, as it is now, already passed
@@ -274,7 +285,7 @@ jobs:
         with:
           path: .native-tested
           lookup-only: true
-          key: coc-native-tested-v1-${{ runner.os }}-${{ runner.arch }}-${{ steps.native-key.outputs.rustc }}-${{ hashFiles('packages/coc-native/rust/**', '!packages/coc-native/rust/target/**', 'packages/coc-native/scripts/**', 'packages/coc-native/src/**', 'packages/coc-native/test/**', 'packages/coc-native/package.json', 'packages/coc-native/tsconfig.json', 'packages/coc-native/vitest.config.ts', 'scripts/stage-native-binaries.mjs') }}
+          key: coc-native-tested-v2-${{ runner.os }}-${{ runner.arch }}-${{ steps.native-key.outputs.rustc }}-${{ hashFiles('packages/coc-native/rust/**', '!packages/coc-native/rust/target/**', 'packages/coc-native/sdks/**', '!packages/coc-native/sdks/addon/target/**', '!packages/coc-native/sdks/*/target/**', '!packages/coc-native/sdks/*/node/node_modules/**', 'packages/coc-native/scripts/**', 'packages/coc-native/src/**', 'packages/coc-native/test/**', 'packages/coc-native/package.json', 'packages/coc-native/tsconfig.json', 'packages/coc-native/vitest.config.ts', 'scripts/stage-native-binaries.mjs') }}
 
       # The N-API suite spawns this debug build; the Rust lint and crate suites
       # run beside this job in native-rust-checks, off the path every test job
@@ -285,12 +296,16 @@ jobs:
         run: cargo build --locked --manifest-path packages/coc-native/rust/Cargo.toml -p skiff
 
       - name: Install dependencies
-        if: steps.native-cache.outputs.cache-hit != 'true' || steps.native-tested.outputs.cache-hit != 'true'
+        if: steps.native-cache.outputs.cache-hit != 'true' || steps.sdks-cache.outputs.cache-hit != 'true' || steps.native-tested.outputs.cache-hit != 'true'
         run: npm ci
 
       - name: Build the addon
         if: steps.native-cache.outputs.cache-hit != 'true'
-        run: npm run build:native -w packages/coc-native
+        run: npm run build:native:core -w packages/coc-native
+
+      - name: Build the SDK addon
+        if: steps.sdks-cache.outputs.cache-hit != 'true'
+        run: npm run build:native:sdks -w packages/coc-native
 
       # build:native makes the helper for the runner's arch (arm64). Desktop
       # ships both darwin helpers, so cross-build Intel too and check its arch.
@@ -322,7 +337,8 @@ jobs:
       - name: Verify both native binaries survived the suite
         shell: bash
         run: |
-          ls packages/coc-native/*.node >/dev/null
+          ls packages/coc-native/coc-native.*.node >/dev/null
+          ls packages/coc-native/coc-native-sdks.*.node >/dev/null
           ls packages/coc-native/coc-symbols-lsp.* >/dev/null
           if [ "$RUNNER_OS" = Windows ] && [ "$RUNNER_ARCH" = X64 ]; then
             test -f packages/coc-native/skiff.win32-x64-msvc.exe
@@ -415,7 +431,7 @@ jobs:
     steps:
       - uses: actions/checkout@v5
         with:
-          # The auth and messaging (Teams, WhatsApp) SDKs are submodules under rust/sdks/.
+          # sdks/addon/ (formatting-checked here) sits beside the SDK submodules.
           submodules: recursive
       - uses: dtolnay/rust-toolchain@stable
         with:

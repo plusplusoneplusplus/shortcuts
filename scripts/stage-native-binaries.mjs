@@ -2,8 +2,9 @@
  * Move downloaded native artifacts into the layout the resolvers search:
  * `packages/coc-native/prebuilt/<triple>/`.
  *
- * Two artifacts per triple, both triple-qualified by their build:
- * `coc-native.<triple>.node` (the N-API addon) and
+ * The artifacts per triple, each triple-qualified by its build:
+ * `coc-native.<triple>.node` (the N-API addon),
+ * `coc-native-sdks.<triple>.node` (the auth and messaging SDKs' addon) and
  * `coc-symbols-lsp.<triple>[.exe]` (the stdio language server). They share this
  * step because they share a resolution rule — package root first, then
  * `prebuilt/<triple>/` — so there is one place to look when either goes missing.
@@ -38,7 +39,7 @@ export function tripleFromBinaryName(fileName) {
     if (fileName === 'skiff.win32-x64-msvc.exe') return 'win32-x64-msvc';
     const wkwebview = /^skiff\.(darwin-(?:arm64|x64))$/.exec(fileName);
     if (wkwebview) return wkwebview[1];
-    const addon = /^coc-native\.(.+)\.node$/.exec(fileName);
+    const addon = /^coc-native(?:-sdks)?\.(.+)\.node$/.exec(fileName);
     if (addon) return addon[1];
     const lsp = /^coc-symbols-lsp\.(.+?)(\.exe)?$/.exec(fileName);
     return lsp ? lsp[1] : null;
@@ -46,7 +47,8 @@ export function tripleFromBinaryName(fileName) {
 
 /** Whether this file is one of the artifacts a release stages. */
 export function isStageableBinary(fileName) {
-    return fileName.startsWith('coc-native.') || fileName.startsWith('coc-symbols-lsp.') || fileName.startsWith('skiff.');
+    return fileName.startsWith('coc-native.') || fileName.startsWith('coc-native-sdks.')
+        || fileName.startsWith('coc-symbols-lsp.') || fileName.startsWith('skiff.');
 }
 
 /** Every stageable binary under `dir`, at any depth. */

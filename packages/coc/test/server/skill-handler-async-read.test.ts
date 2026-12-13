@@ -1,0 +1,116 @@
+/**
+ * readInstalledSkills (the non-blocking skill folder reader) and
+ * getCachedWorkspaceSkills (shared, stale-while-revalidate skill cache).
+ */
+
+import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
+import * as path from 'path';
+import * as fs from 'fs';
+import * as os from 'os';
+import {
+    listInstalledSkills,
+    readInstalledSkills,
+    getCachedWorkspaceSkills,
+    skillCache,
+    SKILL_CACHE_TTL_MS,
+} from '../../src/server/skills/skill-handler';
+import { createMockProcessStore } from './helpers/mock-process-store';
+import type { WorkspaceInfo } from '@plusplusoneplusplus/forge';
+
+function writeSkill(root: string, name: string, content: string, extras: { references?: string[]; scripts?: string[] } = {}): void {
+    const dir = path.join(root, name);
+    fs.mkdirSync(dir, { recursive: true });
+    fs.writeFileSync(path.join(dir, 'SKILL.md'), content);
+    for (const [sub, files] of Object.entries(extras)) {
+        fs.mkdirSync(path.join(dir, sub), { recursive: true });
+        for (const file of files ?? []) fs.writeFileSync(path.join(dir, sub, file), 'x');
+    }
+}
+
+describe('readInstalledSkills', () => {
+    let tmpDir: string;
+
+    beforeEach(() => { tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'skill-async-')); });
+    afterEach(() => { fs.rmSync(tmpDir, { recursive: true, force: true }); });
+
+    it('returns the same skills as the synchronous reader', async () => {
+        writeSkill(tmpDir, 'alpha', '---\nname: alpha\ndescription: Alpha skill\nversion: 1.2.0\nvariables: [a, b]\n---\nBody text', {
+            references: ['z.md', 'a.md'],
+            scripts: ['run.sh'],
+        });
+        writeSkill(tmpDir, 'beta', '# Beta\nBeta description');
+        // Not skills: a folder without SKILL.md and a loose file.
+        fs.mkdirSync(path.join(tmpDir, 'not-a-skill'));
+        fs.writeFileSync(path.join(tmpDir, 'README.md'), 'hi');
+        // A subfolder inside references is not a file.
+        fs.mkdirSync(path.join(tmpDir, 'beta', 'references', 'nested'), { recursive: true });
+
+        const asyncSkills = await readInstalledSkills(tmpDir);
+        const sortByName = (list: { name: string }[]) => [...list].sort((a, b) => a.name.localeCompare(b.name));
+        expect(sortByName(asyncSkills)).toEqual(sortByName(listInstalledSkills(tmpDir)));
+        const alpha = asyncSkills.find(s => s.name === 'alpha')!;
+        expect(alpha).toMatchObject({ description: 'Alpha skill', version: '1.2.0', variables: ['a', 'b'], references: ['a.md', 'z.md'], scripts: ['run.sh'] });
+        expect(asyncSkills.find(s => s.name === 'beta')!.references).toEqual([]);
+    });
+
+    it('returns an empty list for a missing folder', async () => {
+        expect(await readInstalledSkills(path.join(tmpDir, 'missing'))).toEqual([]);
+    });
+});
+
+describe('getCachedWorkspaceSkills', () => {
+    let tmpDir: string;
+    let ws: WorkspaceInfo;
+    let store: ReturnType<typeof createMockProcessStore>;
+
+    beforeEach(() => {
+        skillCache.clear();
+        tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'skill-cache-'));
+        const root = path.join(tmpDir, 'repo');
+        fs.mkdirSync(root, { recursive: true });
+        ws = { id: 'ws-cache', name: 'Cache', rootPath: root } as WorkspaceInfo;
+        store = createMockProcessStore({ initialWorkspaces: [ws] });
+        store.getWorkspaces = vi.fn(async () => [ws]);
+        writeSkill(path.join(root, '.github', 'skills'), 'one', '# One\nOne');
+    });
+
+    afterEach(() => {
+        vi.useRealTimers();
+        skillCache.clear();
+        fs.rmSync(tmpDir, { recursive: true, force: true });
+    });
+
+    const dataDir = () => path.join(tmpDir, 'data');
+    const options = { autoDetectDefaultFolders: false };
+
+    it('shares one scan between concurrent cold requests and caches it', async () => {
+        const readdir = vi.spyOn(fs.promises, 'readdir');
+        const [a, b] = await Promise.all([
+            getCachedWorkspaceSkills(ws, dataDir(), store, options),
+            getCachedWorkspaceSkills(ws, dataDir(), store, options),
+        ]);
+        const scans = readdir.mock.calls.length;
+        readdir.mockRestore();
+        expect(a).toBe(b);
+        expect(a.map(s => s.name)).toEqual(['one']);
+        expect(skillCache.get(ws.id)?.skills).toBe(a);
+
+        // A single cold load scans each folder once; a second load would double the count.
+        const fresh = vi.spyOn(fs.promises, 'readdir');
+        skillCache.clear();
+        await getCachedWorkspaceSkills(ws, dataDir(), store, options);
+        expect(fresh.mock.calls.length).toBe(scans);
+        fresh.mockRestore();
+    });
+
+    it('serves a stale entry at once and refreshes it in the background', async () => {
+        await getCachedWorkspaceSkills(ws, dataDir(), store, options);
+        writeSkill(path.join(ws.rootPath, '.github', 'skills'), 'two', '# Two\nTwo');
+        skillCache.get(ws.id)!.lastUpdated = Date.now() - SKILL_CACHE_TTL_MS - 1;
+
+        const stale = await getCachedWorkspaceSkills(ws, dataDir(), store, options);
+        expect(stale.map(s => s.name)).toEqual(['one']);
+
+        await vi.waitFor(() => expect(skillCache.get(ws.id)?.skills.map(s => s.name).sort()).toEqual(['one', 'two']));
+    });
+});

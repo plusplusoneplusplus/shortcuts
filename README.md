@@ -126,7 +126,7 @@ npm ci
 npm run build
 ```
 
-In an existing clone, run `git submodule update --init --recursive` before `npm ci`, and again after pulling a submodule pointer change (including before Docker builds). The submodules are the Rust auth and messaging SDKs under `packages/coc-native/rust/sdks/`. The Tiptap editor packages come from npm: change them in their own repositories, publish a release, then bump the version here.
+In an existing clone, run `git submodule update --init --recursive` before `npm ci`, and again after pulling a submodule pointer change (including before Docker builds). The submodules are the Rust auth and messaging SDKs (with their Node bindings) under `packages/coc-native/sdks/`. The Tiptap editor packages come from npm: change them in their own repositories, publish a release, then bump the version here.
 
 ## Packages
 

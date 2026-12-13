@@ -4,7 +4,8 @@
  * Claude's `query()` spawns a fresh process per turn, so it cannot keep a client
  * warm. This verifies the provider transparently ignores `keepWarm`, runs every
  * turn cold (one spawn per send), and never engages any warm-client registry —
- * so there is no warm state to leak.
+ * so there is no warm state to leak. (Pinned chats are the exception: see
+ * claude-sdk-live-session.test.ts.)
  */
 
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
