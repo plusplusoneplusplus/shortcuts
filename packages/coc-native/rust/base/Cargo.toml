@@ -1,0 +1,27 @@
+[package]
+name = "coc-base"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish.workspace = true
+description = "Shared foundation for CoC Rust crates: pino-compatible logging, error codes, cancellation, data-dir and path helpers"
+
+[dependencies]
+# Error enums and the CoC error type, mirroring `@plusplusoneplusplus/coc-core/errors`.
+thiserror = "2"
+# Log lines and error metadata are JSON; already in the workspace via coc-native-core.
+serde_json = "1"
+# Structured logging. Only the `std` core and the registry are needed: the
+# pino-compatible JSON layer is written here, so no `fmt`/`env-filter` stack.
+tracing = { version = "0.1", default-features = false, features = ["std"] }
+tracing-subscriber = { version = "0.3", default-features = false, features = ["std", "registry"] }
+# `CancellationToken` lives in tokio-util's always-on `sync` module; tokio itself
+# is already in the workspace through napi's `tokio_rt`.
+tokio-util = { version = "0.7", default-features = false }
+
+[target.'cfg(unix)'.dependencies]
+# `gethostname(2)` for pino's `hostname` field; already in the lockfile.
+libc = "0.2"
+
+[dev-dependencies]
+tokio = { version = "1", default-features = false, features = ["rt"] }

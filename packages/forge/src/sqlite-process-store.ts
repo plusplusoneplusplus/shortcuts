@@ -8,7 +8,7 @@
 
 import * as fs from 'fs';
 import { createProcessEventBus } from './process-event-bus';
-import { NativeDatabase, type NativeStatement } from '@plusplusoneplusplus/coc-native';
+import { NativeDatabase, NativeProcessStore, type NativeProcessFilter, type NativeStatement } from '@plusplusoneplusplus/coc-native';
 
 import {
     ProcessStore,
@@ -619,17 +619,123 @@ function rowToWorkspace(row: WorkspaceRow): WorkspaceInfo {
 // SqliteProcessStore
 // ============================================================================
 
+/** The native filter for a {@link ProcessFilter}, matching on start time. */
+function nativeProcessFilter(filter: ProcessFilter | undefined): NativeProcessFilter | undefined {
+    if (!filter) return undefined;
+    return {
+        workspaceId: filter.workspaceId,
+        parentProcessId: filter.parentProcessId,
+        statuses: filter.status === undefined ? undefined :
+            Array.isArray(filter.status) ? filter.status : [filter.status],
+        processType: filter.type,
+        since: filter.since?.toISOString(),
+        until: filter.until?.toISOString(),
+    };
+}
+
+/**
+ * Column assignments for a partial process update. Metadata-envelope fields
+ * merge into `existingRow`'s envelope and are skipped without one. A bare
+ * `sdkSessionId` also moves the active binding's session id
+ * (`syncSessionId`).
+ */
+function processUpdateAssignments(
+    updates: Partial<Omit<AIProcess, 'conversationTurns'>>,
+    existingRow: ProcessRow | undefined,
+): { assignments: Record<string, unknown>; syncSessionId?: string } {
+    const assignments: Record<string, unknown> = {};
+    let syncSessionId: string | undefined;
+
+    const mapField = (column: string, value: unknown, transform?: (v: unknown) => unknown) => {
+        if (value !== undefined) {
+            assignments[column] = transform ? transform(value) : value;
+        }
+    };
+
+    mapField('type', updates.type);
+    mapField('prompt_preview', updates.promptPreview);
+    mapField('full_prompt', updates.fullPrompt);
+    mapField('status', updates.status);
+    mapField('start_time', updates.startTime, v => (v as Date).toISOString());
+    mapField('end_time', updates.endTime, v => v ? (v as Date).toISOString() : null);
+    mapField('error', updates.error);
+    mapField('result', updates.result);
+    mapField('result_file_path', updates.resultFilePath);
+    mapField('raw_stdout_file_path', updates.rawStdoutFilePath);
+    mapField('structured_result', updates.structuredResult);
+    mapField('parent_process_id', updates.parentProcessId);
+    mapField('sdk_session_id', updates.sdkSessionId);
+    mapField('active_provider_session', updates.activeProviderSession, v => jsonStringify(v));
+    // `sdkSessionId` is a compatibility projection of the binding. A caller
+    // that writes only the projection must not leave the binding pointing at
+    // the previous session, so the binding's session id moves in the same
+    // UPDATE — provider and segment stay put.
+    if (updates.sdkSessionId !== undefined && updates.activeProviderSession === undefined) {
+        syncSessionId = updates.sdkSessionId;
+    }
+    mapField('backend', updates.backend);
+    mapField('working_directory', updates.workingDirectory);
+    mapField('title', updates.title);
+    mapField('custom_title', updates.customTitle, v => (v === '' ? null : v));
+    mapField('last_message_preview', updates.lastMessagePreview, v => (v === '' ? null : v));
+    mapField('token_limit', updates.tokenLimit);
+    mapField('current_tokens', updates.currentTokens);
+    mapField('system_tokens', updates.systemTokens);
+    mapField('tool_definitions_tokens', updates.toolDefinitionsTokens);
+    mapField('conversation_tokens', updates.conversationTokens);
+    mapField('cumulative_token_usage', updates.cumulativeTokenUsage, v => jsonStringify(v));
+    mapField('group_metadata', updates.groupMetadata, v => jsonStringify(v));
+    if (updates.stale !== undefined) {
+        assignments.stale = boolToInt(updates.stale);
+    }
+    mapField('data_file_path', updates.dataFilePath);
+    mapField('pinned_at', updates.pinnedAt);
+    if (updates.archived !== undefined) {
+        assignments.archived = boolToInt(updates.archived);
+    }
+
+    // Handle metadata envelope if any metadata-related fields are updated
+    if (existingRow && ('metadata' in updates || 'codeReviewMetadata' in updates ||
+        'discoveryMetadata' in updates || 'codeReviewGroupMetadata' in updates ||
+        'pendingMessages' in updates || 'pendingAskUser' in updates ||
+        'pendingAskUserAnswer' in updates)) {
+        const existingEnvelope = jsonParse<MetadataEnvelope>(existingRow.metadata) ?? {};
+        const { __codeReviewMetadata, __discoveryMetadata, __codeReviewGroupMetadata, __pendingMessages, __pendingAskUser, __pendingAskUserAnswer, ...existingMeta } = existingEnvelope;
+
+        const newMeta = 'metadata' in updates ? (updates.metadata ?? {}) : existingMeta;
+        const newCrm = 'codeReviewMetadata' in updates ? updates.codeReviewMetadata : __codeReviewMetadata;
+        const newDm = 'discoveryMetadata' in updates ? updates.discoveryMetadata : __discoveryMetadata;
+        const newCrgm = 'codeReviewGroupMetadata' in updates ? updates.codeReviewGroupMetadata : __codeReviewGroupMetadata;
+        const newPm = 'pendingMessages' in updates ? updates.pendingMessages : __pendingMessages;
+        const newAskUser = 'pendingAskUser' in updates ? updates.pendingAskUser : __pendingAskUser;
+        const newAskUserAnswer = 'pendingAskUserAnswer' in updates ? updates.pendingAskUserAnswer : __pendingAskUserAnswer;
+
+        const envelope: MetadataEnvelope = { ...(newMeta as object) };
+        if (newCrm) envelope.__codeReviewMetadata = newCrm;
+        if (newDm) envelope.__discoveryMetadata = newDm;
+        if (newCrgm) envelope.__codeReviewGroupMetadata = newCrgm;
+        if (newPm && (newPm as unknown[]).length > 0) envelope.__pendingMessages = newPm;
+        if (newAskUser) envelope.__pendingAskUser = newAskUser;
+        if (newAskUserAnswer) envelope.__pendingAskUserAnswer = newAskUserAnswer;
+
+        const hasContent = Object.keys(envelope).length > 0;
+        assignments.metadata = hasContent ? JSON.stringify(envelope) : null;
+    }
+
+    return { assignments, syncSessionId };
+}
+
 export class SqliteProcessStore implements ProcessStore {
     private readonly db: NativeDatabase;
     private readonly dbPath: string;
     private readonly bus = createProcessEventBus();
     private readonly flushHandlers = new Map<string, () => Promise<void>>();
 
-    // Cached prepared statements
-    private readonly insertProcessStmt: NativeStatement;
+    /** Process row queries, in Rust over {@link db}. */
+    private readonly native: NativeProcessStore;
+
+    // Cached prepared statements (conversation appends, not yet in Rust)
     private readonly insertTurnStmt: NativeStatement;
-    private readonly getProcessStmt: NativeStatement;
-    private readonly getTurnsStmt: NativeStatement;
     private readonly maxTurnIndexStmt: NativeStatement;
 
     onProcessChange?: ProcessChangeCallback;
@@ -699,27 +805,9 @@ export class SqliteProcessStore implements ProcessStore {
         this.walWatch = setInterval(() => this.watchWal(), WAL_WATCH_MS);
         this.walWatch.unref?.();
 
-        // Prepare cached statements
-        this.insertProcessStmt = this.db.prepare(`
-            INSERT INTO processes (
-                id, workspace_id, type, prompt_preview, full_prompt, status,
-                start_time, end_time, error, result, result_file_path,
-                raw_stdout_file_path, metadata, group_metadata, structured_result,
-                parent_process_id, sdk_session_id, active_provider_session, backend, working_directory,
-                title, custom_title, last_message_preview, token_limit, current_tokens,
-                system_tokens, tool_definitions_tokens, conversation_tokens, cumulative_token_usage,
-                stale, data_file_path, archived, pinned_at, last_event_at
-            ) VALUES (
-                @id, @workspace_id, @type, @prompt_preview, @full_prompt, @status,
-                @start_time, @end_time, @error, @result, @result_file_path,
-                @raw_stdout_file_path, @metadata, @group_metadata, @structured_result,
-                @parent_process_id, @sdk_session_id, @active_provider_session, @backend, @working_directory,
-                @title, @custom_title, @last_message_preview, @token_limit, @current_tokens,
-                @system_tokens, @tool_definitions_tokens, @conversation_tokens, @cumulative_token_usage,
-                @stale, @data_file_path, @archived, @pinned_at, @last_event_at
-            )
-        `);
+        this.native = new NativeProcessStore(this.db);
 
+        // Prepare cached statements
         this.insertTurnStmt = this.db.prepare(`
             INSERT INTO conversation_turns (
                 process_id, turn_index, role, content, timestamp, streaming,
@@ -733,14 +821,6 @@ export class SqliteProcessStore implements ProcessStore {
                 @compaction_summary, @repo_group_context, @chat_mode_context, @provider, @segment_id, @relay_request_id, @turn_source
             )
         `);
-
-        this.getProcessStmt = this.db.prepare(
-            'SELECT * FROM processes WHERE id = ?'
-        );
-
-        this.getTurnsStmt = this.db.prepare(
-            'SELECT * FROM conversation_turns WHERE process_id = ? ORDER BY turn_index'
-        );
 
         this.maxTurnIndexStmt = this.db.prepare(
             'SELECT COALESCE(MAX(turn_index), -1) + 1 AS next_idx FROM conversation_turns WHERE process_id = ?'
@@ -761,47 +841,28 @@ export class SqliteProcessStore implements ProcessStore {
     // ========================================================================
 
     async addProcess(process: AIProcess): Promise<void> {
-        const addTxn = this.db.transaction((proc: AIProcess) => {
-            const row = processToRow(proc);
-            this.insertProcessStmt.run(row);
-            for (const turn of proc.conversationTurns ?? []) {
-                this.insertTurnStmt.run(turnToRow(turn, proc.id));
-            }
-        });
-        addTxn(process);
+        this.native.insertProcess(
+            processToRow(process),
+            (process.conversationTurns ?? []).map(turn => turnToRow(turn, process.id)),
+        );
         this.onProcessChange?.({ type: 'process-added', process });
     }
 
     async getProcess(id: string, _workspaceId?: string): Promise<AIProcess | undefined> {
-        const row = this.getProcessStmt.get(id) as ProcessRow | undefined;
-        if (!row) return undefined;
-        const turnRows = this.getTurnsStmt.all(id) as TurnRow[];
-        const turns = turnRows.map(rowToTurn);
-        return rowToProcess(row, turns);
+        const record = this.native.getProcess(id);
+        if (!record) return undefined;
+        return rowToProcess(record.process as unknown as ProcessRow, (record.turns as unknown as TurnRow[]).map(rowToTurn));
     }
 
     async getProcessHistory(id: string, workspaceId?: string, options?: ProcessHistoryOptions): Promise<{ process: AIProcess; page: ConversationTurnsPage } | undefined> {
         const { limit, beforeTurnIndex } = validateProcessHistoryOptions(options);
-        return this.db.transaction(() => {
-            const row = this.getProcessStmt.get(id) as (ProcessRow & { history_revision: number }) | undefined;
-            if (!row || (workspaceId !== undefined && row.workspace_id !== workspaceId)) return undefined;
-            const { total } = this.db.prepare('SELECT COUNT(*) AS total FROM conversation_turns WHERE process_id = ?')
-                .get(id) as { total: number };
-            const cursor = beforeTurnIndex === undefined ? '' : ' AND turn_index < ?';
-            const params = beforeTurnIndex === undefined ? [id, limit + 1] : [id, beforeTurnIndex, limit + 1];
-            const rows = this.db.prepare(`SELECT * FROM conversation_turns WHERE process_id = ?${cursor} ORDER BY turn_index DESC LIMIT ?`)
-                .all(...params) as TurnRow[];
-            const selected = rows.slice(0, limit);
-            if (rows[limit]?.role === 'user' && selected[selected.length - 1]?.role === 'assistant') selected.push(rows[limit]);
-            selected.reverse();
-            const turns = selected.map(rowToTurn);
-            const oldestTurnIndex = turns[0]?.turnIndex ?? null;
-            const hasMore = oldestTurnIndex !== null && !!this.db.prepare(
-                'SELECT 1 FROM conversation_turns WHERE process_id = ? AND turn_index < ? LIMIT 1',
-            ).get(id, oldestTurnIndex);
-            const page = { turns, oldestTurnIndex, hasMore, totalTurns: total, historyRevision: row.history_revision };
-            return { process: rowToProcess(row, turns), page };
-        })();
+        const history = this.native.getProcessHistory(id, workspaceId, limit, beforeTurnIndex);
+        if (!history) return undefined;
+        const row = history.process as unknown as ProcessRow & { history_revision: number };
+        const turns = (history.turns as unknown as TurnRow[]).map(rowToTurn);
+        const oldestTurnIndex = turns[0]?.turnIndex ?? null;
+        const page = { turns, oldestTurnIndex, hasMore: history.hasMore, totalTurns: history.totalTurns, historyRevision: row.history_revision };
+        return { process: rowToProcess(row, turns), page };
     }
 
     /**
@@ -812,34 +873,20 @@ export class SqliteProcessStore implements ProcessStore {
      */
     getPendingAskUserCounts(processIds: readonly string[]): Map<string, number> {
         const result = new Map<string, number>();
-        if (processIds.length === 0) return result;
-        const placeholders = processIds.map(() => '?').join(',');
-        const rows = this.db.prepare(
-            `SELECT id, COALESCE(json_array_length(json_extract(metadata, '$.__pendingAskUser')), 0) AS cnt ` +
-            `FROM processes WHERE id IN (${placeholders})`
-        ).all(...processIds) as Array<{ id: string; cnt: number | null }>;
-        for (const row of rows) {
-            const count = typeof row.cnt === 'number' ? row.cnt : 0;
-            if (count > 0) result.set(row.id, count);
+        for (const { processId, count } of this.native.getPendingAskUserCounts(processIds)) {
+            result.set(processId, count);
         }
         return result;
     }
 
     getProcessBySdkSessionId(sdkSessionId: string): AIProcess | undefined {
-        const row = this.db.prepare(
-            'SELECT * FROM processes WHERE sdk_session_id = ? LIMIT 1'
-        ).get(sdkSessionId) as ProcessRow | undefined;
-        if (!row) return undefined;
-        const turnRows = this.getTurnsStmt.all(row.id) as TurnRow[];
-        return rowToProcess(row, turnRows.map(rowToTurn));
+        const record = this.native.getProcessBySdkSessionId(sdkSessionId);
+        if (!record) return undefined;
+        return rowToProcess(record.process as unknown as ProcessRow, (record.turns as unknown as TurnRow[]).map(rowToTurn));
     }
 
     getSdkSessionIds(workspaceId: string): Set<string> {
-        const rows = this.db.prepare(
-            `SELECT DISTINCT sdk_session_id FROM processes
-             WHERE workspace_id = ? AND sdk_session_id IS NOT NULL AND sdk_session_id <> ''`
-        ).all(workspaceId) as Array<{ sdk_session_id: string }>;
-        return new Set(rows.map(r => r.sdk_session_id));
+        return new Set(this.native.getSdkSessionIds(workspaceId));
     }
 
     async forkProcess(
@@ -849,7 +896,7 @@ export class SqliteProcessStore implements ProcessStore {
         options: ForkProcessOptions = {},
     ): Promise<AIProcess> {
         const forkTxn = this.db.transaction(() => {
-            const sourceRow = this.getProcessStmt.get(sourceId) as ProcessRow | undefined;
+            const sourceRow = this.native.getProcessRow(sourceId) as ProcessRow | undefined;
             if (!sourceRow) throw new Error(`Source process not found: ${sourceId}`);
 
             const sourceProcess = rowToProcess(sourceRow);
@@ -905,37 +952,16 @@ export class SqliteProcessStore implements ProcessStore {
                 pinned_at: null,
                 last_event_at: now.toISOString(),
             };
-            this.insertProcessStmt.run(newRow);
+            this.native.insertProcess(newRow);
 
             // Copy conversation turns from source
-            const turnFilter = upToTurnIndex != null
-                ? ' AND turn_index <= ?'
-                : '';
-            const copyTurnsSQL = `
-                INSERT INTO conversation_turns
-                  (process_id, turn_index, role, content, timestamp, streaming,
-                   interrupted, interruption_reason, tool_calls, timeline, images, historical, suggestions,
-                   token_usage, paste_externalized, model, mode, display_only, compaction_summary,
-                   repo_group_context, chat_mode_context, provider, segment_id, relay_request_id, turn_source)
-                SELECT
-                  ?, turn_index, role, content, timestamp, 0,
-                  interrupted, interruption_reason, tool_calls, timeline, images, 1, suggestions,
-                  token_usage, paste_externalized, model, mode, display_only, compaction_summary,
-                  repo_group_context, chat_mode_context, provider, segment_id, relay_request_id, turn_source
-                FROM conversation_turns
-                WHERE process_id = ?
-                  AND deleted_at IS NULL
-                  ${turnFilter}
-                ORDER BY turn_index
-            `;
-            const copyParams: unknown[] = [newId, sourceId];
-            if (upToTurnIndex != null) copyParams.push(upToTurnIndex);
-            this.db.prepare(copyTurnsSQL).run(...copyParams);
+            // SQLite orders every number before any text or blob, so a
+            // non-numeric bound (some callers pass a session id) copied every turn.
+            this.native.copyTurns(newId, sourceId, typeof upToTurnIndex === 'number' ? upToTurnIndex : undefined);
 
             // Read back the new process
-            const newProcessRow = this.getProcessStmt.get(newId) as ProcessRow;
-            const newTurnRows = this.getTurnsStmt.all(newId) as TurnRow[];
-            return rowToProcess(newProcessRow, newTurnRows.map(rowToTurn));
+            const created = this.native.getProcess(newId)!;
+            return rowToProcess(created.process as unknown as ProcessRow, (created.turns as unknown as TurnRow[]).map(rowToTurn));
         });
 
         const forked = forkTxn();
@@ -984,9 +1010,7 @@ export class SqliteProcessStore implements ProcessStore {
     }
 
     async getProcessCount(filter?: ProcessFilter): Promise<number> {
-        const { sql, params } = this.buildProcessWhereClause(filter);
-        const row = this.db.prepare(`SELECT COUNT(*) AS cnt FROM processes ${sql}`).get(...params) as CountRow;
-        return row.cnt;
+        return this.native.countProcesses(nativeProcessFilter(filter));
     }
 
     async getProcessSummaries(filter?: ProcessFilter): Promise<{ entries: ProcessIndexEntry[]; total: number }> {
@@ -1056,14 +1080,7 @@ export class SqliteProcessStore implements ProcessStore {
     }
 
     async getProcessIds(filter?: ProcessFilter): Promise<string[]> {
-        const { sql, params } = this.buildProcessWhereClause(filter);
-        const query = `SELECT id FROM processes ${sql} ORDER BY last_event_at DESC`;
-        // Use .iterate() to avoid materializing all ID rows at once
-        const ids: string[] = [];
-        for (const row of this.db.prepare(query).iterate(...params) as IterableIterator<{ id: string }>) {
-            ids.push(row.id);
-        }
-        return ids;
+        return this.native.getProcessIds(nativeProcessFilter(filter));
     }
 
     async updateProcess(id: string, updates: Partial<AIProcess>): Promise<void> {
@@ -1071,102 +1088,15 @@ export class SqliteProcessStore implements ProcessStore {
             throw new Error('Use appendConversationTurn/upsertStreamingTurn/updateTurnContent to modify conversationTurns');
         }
 
-        const setClauses: string[] = [];
-        const values: unknown[] = [];
-
-        const mapField = (column: string, value: unknown, transform?: (v: unknown) => unknown) => {
-            if (value !== undefined) {
-                setClauses.push(`${column} = ?`);
-                values.push(transform ? transform(value) : value);
-            }
-        };
-
-        mapField('type', updates.type);
-        mapField('prompt_preview', updates.promptPreview);
-        mapField('full_prompt', updates.fullPrompt);
-        mapField('status', updates.status);
-        mapField('start_time', updates.startTime, v => (v as Date).toISOString());
-        mapField('end_time', updates.endTime, v => v ? (v as Date).toISOString() : null);
-        mapField('error', updates.error);
-        mapField('result', updates.result);
-        mapField('result_file_path', updates.resultFilePath);
-        mapField('raw_stdout_file_path', updates.rawStdoutFilePath);
-        mapField('structured_result', updates.structuredResult);
-        mapField('parent_process_id', updates.parentProcessId);
-        mapField('sdk_session_id', updates.sdkSessionId);
-        mapField('active_provider_session', updates.activeProviderSession, v => jsonStringify(v));
-        // `sdkSessionId` is a compatibility projection of the binding. A caller
-        // that writes only the projection must not leave the binding pointing at
-        // the previous session, so the binding's session id moves in the same
-        // UPDATE — provider and segment stay put.
-        if (updates.sdkSessionId !== undefined && updates.activeProviderSession === undefined) {
-            setClauses.push(
-                `active_provider_session = CASE WHEN active_provider_session IS NULL THEN NULL ` +
-                `ELSE json_set(active_provider_session, '$.sessionId', ?) END`,
-            );
-            values.push(updates.sdkSessionId);
-        }
-        mapField('backend', updates.backend);
-        mapField('working_directory', updates.workingDirectory);
-        mapField('title', updates.title);
-        mapField('custom_title', updates.customTitle, v => (v === '' ? null : v));
-        mapField('last_message_preview', updates.lastMessagePreview, v => (v === '' ? null : v));
-        mapField('token_limit', updates.tokenLimit);
-        mapField('current_tokens', updates.currentTokens);
-        mapField('system_tokens', updates.systemTokens);
-        mapField('tool_definitions_tokens', updates.toolDefinitionsTokens);
-        mapField('conversation_tokens', updates.conversationTokens);
-        mapField('cumulative_token_usage', updates.cumulativeTokenUsage, v => jsonStringify(v));
-        mapField('group_metadata', updates.groupMetadata, v => jsonStringify(v));
-        if (updates.stale !== undefined) {
-            setClauses.push('stale = ?');
-            values.push(boolToInt(updates.stale));
-        }
-        mapField('data_file_path', updates.dataFilePath);
-        mapField('pinned_at', updates.pinnedAt);
-        if (updates.archived !== undefined) {
-            setClauses.push('archived = ?');
-            values.push(boolToInt(updates.archived));
-        }
-
-        // Handle metadata envelope rebuild when any metadata field changes
-        if ('metadata' in updates || 'codeReviewMetadata' in updates ||
+        const needsEnvelope = 'metadata' in updates || 'codeReviewMetadata' in updates ||
             'discoveryMetadata' in updates || 'codeReviewGroupMetadata' in updates ||
             'pendingMessages' in updates || 'pendingAskUser' in updates ||
-            'pendingAskUserAnswer' in updates) {
-            // Re-read existing process to merge metadata
-            const existing = this.getProcessStmt.get(id) as ProcessRow | undefined;
-            if (existing) {
-                const existingEnvelope = jsonParse<MetadataEnvelope>(existing.metadata) ?? {};
-                const { __codeReviewMetadata, __discoveryMetadata, __codeReviewGroupMetadata, __pendingMessages, __pendingAskUser, __pendingAskUserAnswer, ...existingMeta } = existingEnvelope;
-
-                const newMeta = 'metadata' in updates ? (updates.metadata ?? {}) : existingMeta;
-                const newCrm = 'codeReviewMetadata' in updates ? updates.codeReviewMetadata : __codeReviewMetadata;
-                const newDm = 'discoveryMetadata' in updates ? updates.discoveryMetadata : __discoveryMetadata;
-                const newCrgm = 'codeReviewGroupMetadata' in updates ? updates.codeReviewGroupMetadata : __codeReviewGroupMetadata;
-                const newPm = 'pendingMessages' in updates ? updates.pendingMessages : __pendingMessages;
-                const newAskUser = 'pendingAskUser' in updates ? updates.pendingAskUser : __pendingAskUser;
-                const newAskUserAnswer = 'pendingAskUserAnswer' in updates ? updates.pendingAskUserAnswer : __pendingAskUserAnswer;
-
-                const envelope: MetadataEnvelope = { ...(newMeta as object) };
-                if (newCrm) envelope.__codeReviewMetadata = newCrm;
-                if (newDm) envelope.__discoveryMetadata = newDm;
-                if (newCrgm) envelope.__codeReviewGroupMetadata = newCrgm;
-                if (newPm && (newPm as unknown[]).length > 0) envelope.__pendingMessages = newPm;
-                if (newAskUser) envelope.__pendingAskUser = newAskUser;
-                if (newAskUserAnswer) envelope.__pendingAskUserAnswer = newAskUserAnswer;
-
-                const hasContent = Object.keys(envelope).length > 0;
-                setClauses.push('metadata = ?');
-                values.push(hasContent ? JSON.stringify(envelope) : null);
-            }
-        }
-
-        if (setClauses.length === 0) return;
-
-        values.push(id);
-        const updateSql = `UPDATE processes SET ${setClauses.join(', ')} WHERE id = ?`;
-        this.db.prepare(updateSql).run(...values);
+            'pendingAskUserAnswer' in updates;
+        // Re-read the existing process to merge metadata
+        const existing = needsEnvelope ? this.native.getProcessRow(id) as ProcessRow | undefined : undefined;
+        const { assignments, syncSessionId } = processUpdateAssignments(updates, existing);
+        if (Object.keys(assignments).length === 0 && syncSessionId === undefined) return;
+        this.native.updateProcess(id, assignments, syncSessionId);
 
         // Re-read for event
         const updated = await this.getProcess(id);
@@ -1178,15 +1108,14 @@ export class SqliteProcessStore implements ProcessStore {
     async removeProcess(id: string): Promise<void> {
         const process = await this.getProcess(id);
         if (!process) return;
-        this.db.prepare('DELETE FROM processes WHERE id = ?').run(id);
+        this.native.deleteProcess(id);
         this.onProcessChange?.({ type: 'process-removed', process });
     }
 
     async clearProcesses(filter?: ProcessFilter): Promise<number> {
-        const { sql, params } = this.buildProcessWhereClause(filter);
-        const result = this.db.prepare(`DELETE FROM processes ${sql}`).run(...params);
+        const changes = this.native.clearProcesses(nativeProcessFilter(filter));
         this.onProcessChange?.({ type: 'processes-cleared' });
-        return result.changes;
+        return changes;
     }
 
     // ========================================================================
@@ -1194,11 +1123,11 @@ export class SqliteProcessStore implements ProcessStore {
     // ========================================================================
 
     pinProcess(id: string, pinnedAt: string): void {
-        this.db.prepare('UPDATE processes SET pinned_at = ? WHERE id = ?').run(pinnedAt, id);
+        this.native.setProcessPinned(id, pinnedAt);
     }
 
     unpinProcess(id: string): void {
-        this.db.prepare('UPDATE processes SET pinned_at = NULL WHERE id = ?').run(id);
+        this.native.setProcessPinned(id, null);
     }
 
     /**
@@ -1207,19 +1136,7 @@ export class SqliteProcessStore implements ProcessStore {
      * Returns the ids that were actually updated.
      */
     setPinOrder(workspaceId: string, entries: Array<{ id: string; pinnedAt: string }>): string[] {
-        const stmt = this.db.prepare(
-            'UPDATE processes SET pinned_at = ? WHERE id = ? AND workspace_id = ? AND pinned_at IS NOT NULL'
-        );
-        const txn = this.db.transaction(() => {
-            const updated: string[] = [];
-            for (const entry of entries) {
-                if (stmt.run(entry.pinnedAt, entry.id, workspaceId).changes > 0) {
-                    updated.push(entry.id);
-                }
-            }
-            return updated;
-        });
-        return txn();
+        return this.native.setPinOrder(workspaceId, entries);
     }
 
     archiveProcess(id: string): void {
@@ -1227,34 +1144,30 @@ export class SqliteProcessStore implements ProcessStore {
     }
 
     unarchiveProcess(id: string): void {
-        this.db.prepare('UPDATE processes SET archived = 0 WHERE id = ?').run(id);
+        this.native.setProcessesArchived([id], false);
     }
 
     archiveProcesses(ids: string[]): void {
         if (ids.length === 0) return;
-        const placeholders = ids.map(() => '?').join(', ');
-        this.db.prepare(`UPDATE processes SET archived = 1 WHERE id IN (${placeholders})`).run(...ids);
+        this.native.setProcessesArchived(ids, true);
         // Notify runtime owners synchronously so archival revokes work before returning.
         if (this.onProcessChange) {
             for (const id of new Set(ids)) {
-                const row = this.getProcessStmt.get(id) as ProcessRow | undefined;
-                if (!row) continue;
-                const turns = (this.getTurnsStmt.all(id) as TurnRow[]).map(rowToTurn);
-                this.onProcessChange({ type: 'process-updated', process: rowToProcess(row, turns) });
+                const record = this.native.getProcess(id);
+                if (!record) continue;
+                const turns = (record.turns as unknown as TurnRow[]).map(rowToTurn);
+                this.onProcessChange({ type: 'process-updated', process: rowToProcess(record.process as unknown as ProcessRow, turns) });
             }
         }
     }
 
     unarchiveProcesses(ids: string[]): void {
         if (ids.length === 0) return;
-        const placeholders = ids.map(() => '?').join(', ');
-        this.db.prepare(`UPDATE processes SET archived = 0 WHERE id IN (${placeholders})`).run(...ids);
+        this.native.setProcessesArchived(ids, false);
     }
 
     getPinnedProcesses(workspaceId: string): ProcessIndexEntry[] {
-        const rows = this.db.prepare(
-            "SELECT id, workspace_id, status, type, start_time, end_time, prompt_preview, error, parent_process_id, title, custom_title, last_message_preview, last_event_at, pinned_at, archived, json_extract(metadata, '$.compaction') AS compaction_json, metadata -> '$.botControl' AS bot_control_json, json_extract(metadata, '$.mode') AS mode_json, json_extract(metadata, '$.workItemId') AS work_item_id_json, json_extract(metadata, '$.sessionCategory') AS session_category_json FROM processes WHERE workspace_id = ? AND pinned_at IS NOT NULL ORDER BY pinned_at DESC"
-        ).all(workspaceId) as (ProcessRow & {
+        const rows = this.native.getPinnedProcessRows(workspaceId) as unknown as (ProcessRow & {
             compaction_json?: string | null;
             bot_control_json?: string | null;
             mode_json?: unknown;
@@ -1306,10 +1219,7 @@ export class SqliteProcessStore implements ProcessStore {
      * The turn is not physically removed — it can be restored via `restoreTurn()`.
      */
     softDeleteTurn(processId: string, turnIndex: number): void {
-        const result = this.db.prepare(
-            'UPDATE conversation_turns SET deleted_at = ? WHERE process_id = ? AND turn_index = ?'
-        ).run(new Date().toISOString(), processId, turnIndex);
-        if (result.changes > 0) {
+        if (this.native.setTurnDeleted(processId, turnIndex, new Date().toISOString()) > 0) {
             this.onProcessChange?.({ type: 'process-updated' });
         }
     }
@@ -1318,10 +1228,7 @@ export class SqliteProcessStore implements ProcessStore {
      * Restore a soft-deleted conversation turn by clearing `deleted_at`.
      */
     restoreTurn(processId: string, turnIndex: number): void {
-        const result = this.db.prepare(
-            'UPDATE conversation_turns SET deleted_at = NULL WHERE process_id = ? AND turn_index = ?'
-        ).run(processId, turnIndex);
-        if (result.changes > 0) {
+        if (this.native.setTurnDeleted(processId, turnIndex, null) > 0) {
             this.onProcessChange?.({ type: 'process-updated' });
         }
     }
@@ -1330,19 +1237,14 @@ export class SqliteProcessStore implements ProcessStore {
      * Permanently remove a soft-deleted turn from the database.
      */
     hardDeleteTurn(processId: string, turnIndex: number): void {
-        this.db.prepare(
-            'DELETE FROM conversation_turns WHERE process_id = ? AND turn_index = ? AND deleted_at IS NOT NULL'
-        ).run(processId, turnIndex);
+        this.native.hardDeleteTurn(processId, turnIndex);
     }
 
     /**
      * Pin a conversation turn within a process.
      */
     pinTurn(processId: string, turnIndex: number, pinnedAt: string): void {
-        const result = this.db.prepare(
-            'UPDATE conversation_turns SET pinned_at = ?, archived = 0 WHERE process_id = ? AND turn_index = ?'
-        ).run(pinnedAt, processId, turnIndex);
-        if (result.changes > 0) {
+        if (this.native.setTurnPinned(processId, turnIndex, pinnedAt) > 0) {
             this.onProcessChange?.({ type: 'process-updated' });
         }
     }
@@ -1351,10 +1253,7 @@ export class SqliteProcessStore implements ProcessStore {
      * Unpin a conversation turn.
      */
     unpinTurn(processId: string, turnIndex: number): void {
-        const result = this.db.prepare(
-            'UPDATE conversation_turns SET pinned_at = NULL WHERE process_id = ? AND turn_index = ?'
-        ).run(processId, turnIndex);
-        if (result.changes > 0) {
+        if (this.native.setTurnPinned(processId, turnIndex, null) > 0) {
             this.onProcessChange?.({ type: 'process-updated' });
         }
     }
@@ -1363,10 +1262,7 @@ export class SqliteProcessStore implements ProcessStore {
      * Archive a conversation turn (collapse/hide).
      */
     archiveTurn(processId: string, turnIndex: number): void {
-        const result = this.db.prepare(
-            'UPDATE conversation_turns SET archived = 1 WHERE process_id = ? AND turn_index = ?'
-        ).run(processId, turnIndex);
-        if (result.changes > 0) {
+        if (this.native.setTurnArchived(processId, turnIndex, true) > 0) {
             this.onProcessChange?.({ type: 'process-updated' });
         }
     }
@@ -1375,10 +1271,7 @@ export class SqliteProcessStore implements ProcessStore {
      * Unarchive a conversation turn.
      */
     unarchiveTurn(processId: string, turnIndex: number): void {
-        const result = this.db.prepare(
-            'UPDATE conversation_turns SET archived = 0 WHERE process_id = ? AND turn_index = ?'
-        ).run(processId, turnIndex);
-        if (result.changes > 0) {
+        if (this.native.setTurnArchived(processId, turnIndex, false) > 0) {
             this.onProcessChange?.({ type: 'process-updated' });
         }
     }
@@ -1387,10 +1280,7 @@ export class SqliteProcessStore implements ProcessStore {
      * Get all pinned turns for a process.
      */
     getPinnedTurns(processId: string): ConversationTurn[] {
-        const rows = this.db.prepare(
-            'SELECT * FROM conversation_turns WHERE process_id = ? AND pinned_at IS NOT NULL AND deleted_at IS NULL ORDER BY pinned_at DESC'
-        ).all(processId) as TurnRow[];
-        return rows.map(rowToTurn);
+        return (this.native.getPinnedTurnRows(processId) as unknown as TurnRow[]).map(rowToTurn);
     }
 
     // ========================================================================
@@ -1430,7 +1320,7 @@ export class SqliteProcessStore implements ProcessStore {
         // another append claim the same index or commit a turn before a callback throws.
         const appendTxn = this.db.transaction(() => {
             // Check process exists
-            const processRow = this.getProcessStmt.get(processId) as ProcessRow | undefined;
+            const processRow = this.native.getProcessRow(processId) as ProcessRow | undefined;
             if (!processRow) return;
 
             let stableTurnIndex: number | undefined;
@@ -1496,7 +1386,7 @@ export class SqliteProcessStore implements ProcessStore {
             }
 
             // Read all turns for return value
-            const allTurnRows = this.getTurnsStmt.all(processId) as TurnRow[];
+            const allTurnRows = this.native.getTurnRows(processId) as unknown as TurnRow[];
             const allTurns = allTurnRows.map(rowToTurn);
 
             appendResult = { turn, allTurns };
@@ -1527,7 +1417,7 @@ export class SqliteProcessStore implements ProcessStore {
         let result: PendingMessage[] | undefined;
 
         const appendTxn = this.db.transaction(() => {
-            const processRow = this.getProcessStmt.get(processId) as ProcessRow | undefined;
+            const processRow = this.native.getProcessRow(processId) as ProcessRow | undefined;
             if (!processRow) return;
 
             const currentProcess = rowToProcess(processRow);
@@ -1554,19 +1444,8 @@ export class SqliteProcessStore implements ProcessStore {
         turnIndex: number,
         content: string,
     ): Promise<void> {
-        const result = this.db.transaction(() => {
-            // Explicit edits invalidate even a live placeholder; native streaming writes do not.
-            this.db.prepare(`
-                UPDATE processes SET history_revision = history_revision + 1 WHERE id = ?
-                AND EXISTS (SELECT 1 FROM conversation_turns WHERE process_id = ?
-                    AND turn_index = ? AND streaming = 1 AND content IS NOT ?)
-            `).run(processId, processId, turnIndex, content);
-            return this.db.prepare(
-                'UPDATE conversation_turns SET content = ? WHERE process_id = ? AND turn_index = ?'
-            ).run(content, processId, turnIndex);
-        })();
-
-        if (result.changes === 0) {
+        // Explicit edits invalidate even a live placeholder; native streaming writes do not.
+        if (this.native.updateTurnContent(processId, turnIndex, content) === 0) {
             getLogger().warn('SqliteProcessStore', `Turn not found: processId=${processId}, turnIndex=${turnIndex}`);
         }
         this.onProcessChange?.({ type: 'process-updated' });
@@ -1577,11 +1456,7 @@ export class SqliteProcessStore implements ProcessStore {
         turnIndex: number,
         sdkEventId: string,
     ): Promise<void> {
-        const result = this.db.prepare(
-            "UPDATE conversation_turns SET sdk_event_id = ? WHERE process_id = ? AND turn_index = ? AND role = 'user'"
-        ).run(sdkEventId, processId, turnIndex);
-
-        if (result.changes === 0) {
+        if (this.native.updateUserTurnField(processId, turnIndex, 'sdk_event_id', sdkEventId) === 0) {
             getLogger().warn('SqliteProcessStore', `User turn not found for sdkEventId update: processId=${processId}, turnIndex=${turnIndex}`);
         }
         this.onProcessChange?.({ type: 'process-updated' });
@@ -1592,11 +1467,7 @@ export class SqliteProcessStore implements ProcessStore {
         turnIndex: number,
         repoGroupContext: string,
     ): Promise<void> {
-        const result = this.db.prepare(
-            "UPDATE conversation_turns SET repo_group_context = ? WHERE process_id = ? AND turn_index = ? AND role = 'user'"
-        ).run(repoGroupContext, processId, turnIndex);
-
-        if (result.changes === 0) {
+        if (this.native.updateUserTurnField(processId, turnIndex, 'repo_group_context', repoGroupContext) === 0) {
             getLogger().warn('SqliteProcessStore', `User turn not found for repoGroupContext update: processId=${processId}, turnIndex=${turnIndex}`);
         }
         this.onProcessChange?.({ type: 'process-updated' });
@@ -1607,11 +1478,7 @@ export class SqliteProcessStore implements ProcessStore {
         turnIndex: number,
         chatModeContext: string,
     ): Promise<void> {
-        const result = this.db.prepare(
-            "UPDATE conversation_turns SET chat_mode_context = ? WHERE process_id = ? AND turn_index = ? AND role = 'user'"
-        ).run(chatModeContext, processId, turnIndex);
-
-        if (result.changes === 0) {
+        if (this.native.updateUserTurnField(processId, turnIndex, 'chat_mode_context', chatModeContext) === 0) {
             getLogger().warn('SqliteProcessStore', `User turn not found for chatModeContext update: processId=${processId}, turnIndex=${turnIndex}`);
         }
         this.onProcessChange?.({ type: 'process-updated' });
@@ -1624,7 +1491,7 @@ export class SqliteProcessStore implements ProcessStore {
         let result: { removed: ConversationTurn[]; allTurns: ConversationTurn[] } | undefined;
 
         const txn = this.db.transaction(() => {
-            const processRow = this.getProcessStmt.get(processId) as ProcessRow | undefined;
+            const processRow = this.native.getProcessRow(processId) as ProcessRow | undefined;
             if (!processRow) return;
 
             // Snapshot the turns being dropped (turn_index >= fromTurnIndex), in order,
@@ -1642,7 +1509,7 @@ export class SqliteProcessStore implements ProcessStore {
 
             // Recompute conversation-derived process metadata from the survivors.
             // Remaining turns keep their original turn_index (no renumbering).
-            const allTurnRows = this.getTurnsStmt.all(processId) as TurnRow[];
+            const allTurnRows = this.native.getTurnRows(processId) as unknown as TurnRow[];
             const allTurns = allTurnRows.map(rowToTurn);
             const lastTurn = allTurns[allTurns.length - 1];
             const lastUserTurn = [...allTurns].reverse().find(t => t.role === 'user');
@@ -1867,41 +1734,28 @@ export class SqliteProcessStore implements ProcessStore {
      * Get the seen map for a workspace: processId → seenAt timestamp.
      */
     getSeenMap(workspaceId: string): Record<string, string> {
-        const rows = this.db.prepare(
-            'SELECT id, seen_at FROM processes WHERE workspace_id = ? AND seen_at IS NOT NULL'
-        ).all(workspaceId) as Array<{ id: string; seen_at: string }>;
-        const map: Record<string, string> = {};
-        for (const row of rows) {
-            map[row.id] = row.seen_at;
-        }
-        return map;
+        return this.native.getSeenMap(workspaceId);
     }
 
     /**
      * Mark a single process as seen.
      */
     markSeen(processId: string, seenAt: string): void {
-        this.db.prepare('UPDATE processes SET seen_at = ? WHERE id = ?').run(seenAt, processId);
+        this.native.markSeen([{ processId, seenAt }]);
     }
 
     /**
      * Batch-mark multiple processes as seen within a single transaction.
      */
     markManySeen(entries: Array<{ processId: string; seenAt: string }>): void {
-        const stmt = this.db.prepare('UPDATE processes SET seen_at = ? WHERE id = ?');
-        const batch = this.db.transaction((items: Array<{ processId: string; seenAt: string }>) => {
-            for (const { processId, seenAt } of items) {
-                stmt.run(seenAt, processId);
-            }
-        });
-        batch(entries);
+        this.native.markSeen(entries);
     }
 
     /**
      * Mark a process as unseen (set seen_at to NULL).
      */
     markUnseen(processId: string): void {
-        this.db.prepare('UPDATE processes SET seen_at = NULL WHERE id = ?').run(processId);
+        this.native.markSeen([{ processId, seenAt: null }]);
     }
 
     /**
@@ -1909,14 +1763,7 @@ export class SqliteProcessStore implements ProcessStore {
      * A process is "unseen" when seen_at IS NULL or seen_at != end_time.
      */
     getUnseenCount(workspaceId: string): number {
-        const row = this.db.prepare(
-            `SELECT COUNT(*) as cnt FROM processes
-             WHERE workspace_id = ?
-               AND status IN ('completed', 'failed')
-               AND end_time IS NOT NULL
-               AND (seen_at IS NULL OR seen_at != end_time)`
-        ).get(workspaceId) as { cnt: number };
-        return row.cnt;
+        return this.native.getUnseenCount(workspaceId);
     }
 
     // ========================================================================
@@ -2410,51 +2257,6 @@ export class SqliteProcessStore implements ProcessStore {
     // Private helpers
     // ========================================================================
 
-    /** Build a WHERE clause from ProcessFilter fields. */
-    private buildProcessWhereClause(
-        filter?: ProcessFilter,
-        useActivityTime: boolean = false,
-    ): { sql: string; params: unknown[] } {
-        if (!filter) return { sql: '', params: [] };
-
-        const conditions: string[] = [];
-        const params: unknown[] = [];
-
-        if (filter.workspaceId !== undefined) {
-            conditions.push('workspace_id = ?');
-            params.push(filter.workspaceId);
-        }
-        if (filter.parentProcessId !== undefined) {
-            conditions.push('parent_process_id = ?');
-            params.push(filter.parentProcessId);
-        }
-        if (filter.status !== undefined) {
-            if (Array.isArray(filter.status)) {
-                conditions.push(`status IN (${filter.status.map(() => '?').join(', ')})`);
-                params.push(...filter.status);
-            } else {
-                conditions.push('status = ?');
-                params.push(filter.status);
-            }
-        }
-        if (filter.type !== undefined) {
-            conditions.push('type = ?');
-            params.push(filter.type);
-        }
-        const timeExpression = useActivityTime ? 'last_event_at' : 'start_time';
-        if (filter.since !== undefined) {
-            conditions.push(`${timeExpression} >= ?`);
-            params.push(filter.since.toISOString());
-        }
-        if (filter.until !== undefined) {
-            conditions.push(`${timeExpression} < ?`);
-            params.push(filter.until.toISOString());
-        }
-
-        if (conditions.length === 0) return { sql: '', params: [] };
-        return { sql: `WHERE ${conditions.join(' AND ')}`, params };
-    }
-
     /**
      * Apply partial process updates inline within a transaction (no re-read).
      * Used by appendConversationTurn for additionalUpdates.
@@ -2464,96 +2266,7 @@ export class SqliteProcessStore implements ProcessStore {
         updates: Partial<Omit<AIProcess, 'conversationTurns'>>,
         existingRow: ProcessRow,
     ): void {
-        const setClauses: string[] = [];
-        const values: unknown[] = [];
-
-        const mapField = (column: string, value: unknown, transform?: (v: unknown) => unknown) => {
-            if (value !== undefined) {
-                setClauses.push(`${column} = ?`);
-                values.push(transform ? transform(value) : value);
-            }
-        };
-
-        mapField('type', updates.type);
-        mapField('prompt_preview', updates.promptPreview);
-        mapField('full_prompt', updates.fullPrompt);
-        mapField('status', updates.status);
-        mapField('start_time', updates.startTime, v => (v as Date).toISOString());
-        mapField('end_time', updates.endTime, v => v ? (v as Date).toISOString() : null);
-        mapField('error', updates.error);
-        mapField('result', updates.result);
-        mapField('result_file_path', updates.resultFilePath);
-        mapField('raw_stdout_file_path', updates.rawStdoutFilePath);
-        mapField('structured_result', updates.structuredResult);
-        mapField('parent_process_id', updates.parentProcessId);
-        mapField('sdk_session_id', updates.sdkSessionId);
-        mapField('active_provider_session', updates.activeProviderSession, v => jsonStringify(v));
-        // `sdkSessionId` is a compatibility projection of the binding. A caller
-        // that writes only the projection must not leave the binding pointing at
-        // the previous session, so the binding's session id moves in the same
-        // UPDATE — provider and segment stay put.
-        if (updates.sdkSessionId !== undefined && updates.activeProviderSession === undefined) {
-            setClauses.push(
-                `active_provider_session = CASE WHEN active_provider_session IS NULL THEN NULL ` +
-                `ELSE json_set(active_provider_session, '$.sessionId', ?) END`,
-            );
-            values.push(updates.sdkSessionId);
-        }
-        mapField('backend', updates.backend);
-        mapField('working_directory', updates.workingDirectory);
-        mapField('title', updates.title);
-        mapField('custom_title', updates.customTitle, v => (v === '' ? null : v));
-        mapField('last_message_preview', updates.lastMessagePreview, v => (v === '' ? null : v));
-        mapField('token_limit', updates.tokenLimit);
-        mapField('current_tokens', updates.currentTokens);
-        mapField('system_tokens', updates.systemTokens);
-        mapField('tool_definitions_tokens', updates.toolDefinitionsTokens);
-        mapField('conversation_tokens', updates.conversationTokens);
-        mapField('cumulative_token_usage', updates.cumulativeTokenUsage, v => jsonStringify(v));
-        mapField('group_metadata', updates.groupMetadata, v => jsonStringify(v));
-        if (updates.stale !== undefined) {
-            setClauses.push('stale = ?');
-            values.push(boolToInt(updates.stale));
-        }
-        mapField('data_file_path', updates.dataFilePath);
-        mapField('pinned_at', updates.pinnedAt);
-        if (updates.archived !== undefined) {
-            setClauses.push('archived = ?');
-            values.push(boolToInt(updates.archived));
-        }
-
-        // Handle metadata envelope if any metadata-related fields are updated
-        if ('metadata' in updates || 'codeReviewMetadata' in updates ||
-            'discoveryMetadata' in updates || 'codeReviewGroupMetadata' in updates ||
-            'pendingMessages' in updates || 'pendingAskUser' in updates ||
-            'pendingAskUserAnswer' in updates) {
-            const existingEnvelope = jsonParse<MetadataEnvelope>(existingRow.metadata) ?? {};
-            const { __codeReviewMetadata, __discoveryMetadata, __codeReviewGroupMetadata, __pendingMessages, __pendingAskUser, __pendingAskUserAnswer, ...existingMeta } = existingEnvelope;
-
-            const newMeta = 'metadata' in updates ? (updates.metadata ?? {}) : existingMeta;
-            const newCrm = 'codeReviewMetadata' in updates ? updates.codeReviewMetadata : __codeReviewMetadata;
-            const newDm = 'discoveryMetadata' in updates ? updates.discoveryMetadata : __discoveryMetadata;
-            const newCrgm = 'codeReviewGroupMetadata' in updates ? updates.codeReviewGroupMetadata : __codeReviewGroupMetadata;
-            const newPm = 'pendingMessages' in updates ? updates.pendingMessages : __pendingMessages;
-            const newAskUser = 'pendingAskUser' in updates ? updates.pendingAskUser : __pendingAskUser;
-            const newAskUserAnswer = 'pendingAskUserAnswer' in updates ? updates.pendingAskUserAnswer : __pendingAskUserAnswer;
-
-            const envelope: MetadataEnvelope = { ...(newMeta as object) };
-            if (newCrm) envelope.__codeReviewMetadata = newCrm;
-            if (newDm) envelope.__discoveryMetadata = newDm;
-            if (newCrgm) envelope.__codeReviewGroupMetadata = newCrgm;
-            if (newPm && (newPm as unknown[]).length > 0) envelope.__pendingMessages = newPm;
-            if (newAskUser) envelope.__pendingAskUser = newAskUser;
-            if (newAskUserAnswer) envelope.__pendingAskUserAnswer = newAskUserAnswer;
-
-            const hasContent = Object.keys(envelope).length > 0;
-            setClauses.push('metadata = ?');
-            values.push(hasContent ? JSON.stringify(envelope) : null);
-        }
-
-        if (setClauses.length === 0) return;
-
-        values.push(processId);
-        this.db.prepare(`UPDATE processes SET ${setClauses.join(', ')} WHERE id = ?`).run(...values);
+        const { assignments, syncSessionId } = processUpdateAssignments(updates, existingRow);
+        this.native.updateProcess(processId, assignments, syncSessionId);
     }
 }
