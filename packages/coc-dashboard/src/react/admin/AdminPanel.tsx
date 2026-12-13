@@ -54,6 +54,7 @@ import { TabFeatureSettingsCard } from './FeatureSettingsCard';
 import { AdminSubtabRow } from './AdminSubtabRow';
 import { TeamsIc3StatusCard } from './TeamsIc3StatusCard';
 import { SandboxDiskCard } from './SandboxDiskCard';
+import { SandboxListCard } from './SandboxListCard';
 import type { FeatureSettingTab } from '@plusplusoneplusplus/coc-client';
 
 const GUARDED_FEATURE_TABS: { tab: FeatureSettingTab; label: string }[] = [
@@ -994,7 +995,7 @@ export function AdminPanel() {
                             )}
 
                             {/* ── Sandboxes ── registry settings on tab 'sandboxes'. */}
-                            {activeTab === 'sandboxes' && !configLoading && !configError && <>{renderSandboxSettings()}<SandboxDiskCard /></>}
+                            {activeTab === 'sandboxes' && !configLoading && !configError && <>{renderSandboxSettings()}<SandboxDiskCard /><SandboxListCard /></>}
                             {/* ── Voice ── enable toggle + engine, then the
                                 one-click model downloads and picker. */}
                             {activeTab === 'voice' && (

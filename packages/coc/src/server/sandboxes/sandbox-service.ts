@@ -37,6 +37,7 @@ import type {
     SandboxManagerStatus,
     SandboxChat,
     SandboxInfo,
+    SandboxOverviewRow,
     SandboxRepo,
 } from '@plusplusoneplusplus/coc-client';
 import { DocumentCollection } from '../storage/document-collection';
@@ -71,6 +72,10 @@ export interface SandboxServiceOptions {
      * project's own folder for that repo (`sandboxSetup.copy`).
      */
     copySource?: (sandbox: SandboxInfo, url: string) => Promise<SandboxCopySource | undefined>;
+    /** Name of one of this server's projects (repo groups), for the overview. */
+    projectName?: (projectId: string) => string | undefined;
+    /** Label of a registered remote server by its identity, for the overview. */
+    serverLabel?: (serverIdentity: string) => string | undefined;
     /** Opens a pull request from a worktree's current branch (tests replace it). */
     createPr?: (input: CreatePullRequestInput) => Promise<CreatePullRequestResult>;
     now?: () => string;
@@ -195,6 +200,50 @@ export class SandboxService {
             .filter(record => !origin || originKey(record) === origin || record.origin?.server === origin)
             .sort((a, b) => b.createdAt.localeCompare(a.createdAt));
         return Promise.all(records.map(record => this.withChats(record)));
+    }
+
+    /**
+     * Every sandbox on this machine that still exists, for Admin > Sandboxes:
+     * who made it, its repos, chats, PRs and last activity. Newest activity
+     * first. Answers whether or not hosting for other servers is on.
+     */
+    async overview(): Promise<SandboxOverviewRow[]> {
+        const rows = await Promise.all(this.manager.list().filter(record => record.status !== 'removed').map(async record => {
+            const processes = await this.options.store.getAllProcesses({ workspaceId: record.workspaceId, exclude: ['conversation', 'toolCalls'] })
+                .catch(() => []);
+            const chats = processes.map(proc => toSandboxChat(proc));
+            const activityAt = [record.updatedAt, ...chats.map(chat => chat.activityAt)]
+                .filter((value): value is string => typeof value === 'string' && !Number.isNaN(Date.parse(value)))
+                .reduce((latest, value) => Date.parse(value) > Date.parse(latest) ? value : latest, record.updatedAt);
+            const origin = record.origin;
+            const projectName = record.local && origin?.project ? this.options.projectName?.(origin.project) : undefined;
+            const serverLabel = !record.local && origin?.server ? this.options.serverLabel?.(origin.server) : undefined;
+            const prs = record.repos.flatMap(repo => repo.pullRequest ? [{ name: repo.name, url: repo.pullRequest.url }] : []);
+            const row: SandboxOverviewRow = {
+                id: record.id,
+                title: record.title,
+                status: record.status,
+                branch: record.branch,
+                repos: record.repos.map(repo => repo.name),
+                ...(record.available?.length ? { availableRepos: record.available.map(repo => repo.name) } : {}),
+                usedBy: {
+                    local: record.local === true,
+                    ...(origin?.server ? { server: origin.server } : {}),
+                    ...(serverLabel ? { serverLabel } : {}),
+                    ...(origin?.project ? { projectId: origin.project } : {}),
+                    ...(projectName ? { projectName } : {}),
+                },
+                chats,
+                ...(prs.length ? { pullRequests: prs } : {}),
+                ...(record.sizeBytes !== undefined ? { sizeBytes: record.sizeBytes } : {}),
+                createdAt: record.createdAt,
+                activityAt,
+                ...(record.parkedAt ? { parkedAt: record.parkedAt } : {}),
+                ...(record.error ? { error: record.error } : {}),
+            };
+            return row;
+        }));
+        return rows.sort((a, b) => Date.parse(b.activityAt) - Date.parse(a.activityAt));
     }
 
     /**
