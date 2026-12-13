@@ -33,8 +33,11 @@ describe('IC3 send policy above the native primitive', () => {
         const { client, acquireToken } = setup();
         await expect(client.send('48:notes', '<p>hello</p>')).resolves.toBe('123');
         expect(acquireToken).toHaveBeenCalledOnce();
+        // The token acquireToken returned, not a fresh token(): its `exp` is
+        // built from Date.now() and differs once a second boundary passes.
+        const acquired = await acquireToken.mock.results[0].value;
         expect(native.sendMessage).toHaveBeenCalledExactlyOnceWith(expect.objectContaining({
-            region: 'amer', userId: objectId, token: token(), signal: expect.any(AbortSignal),
+            region: 'amer', userId: objectId, token: acquired, signal: expect.any(AbortSignal),
         }), { conversationId: '48:notes', threadRootId: undefined, content: { type: 'html', value: '<p>hello</p>' } });
         expect(fetch).not.toHaveBeenCalled();
     });
