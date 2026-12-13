@@ -239,8 +239,11 @@ hidden. It is laid out like the Claude app and is UI only:
   dot turns into a checkbox on hover; selected rows get a bulk Resolve (stopped
   threads only) / Archive (local chats only) bar. It lists the project's
   chats and their threads without the orchestrator itself, plus the project's
-  sandbox threads with PR chips coloured by state (open green, draft grey,
-  merged purple, closed red); a thread opens inside the panel with "Open full
+  sandbox threads with PR chips showing the link-chip state icon and colour
+  (open green, draft grey, merged purple merge icon, closed red). A row's PR
+  state is the dashboard's own read through the link-chip cache when it has
+  one (`withLivePullRequestStates`), else the sandbox host's stored state, so
+  a hand-merged PR leaves Ready for review even before the host re-reads it; a thread opens inside the panel with "Open full
   width", a sandbox thread as `RemoteChatPane`) and
   Context (repos with Attach/Detach, and "Move this chat" for local chats via
   `processes.move`).

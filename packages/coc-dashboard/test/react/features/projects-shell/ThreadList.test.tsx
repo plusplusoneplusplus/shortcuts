@@ -14,6 +14,7 @@ import {
     groupThreads,
     readThreadView,
     threadMenuItems,
+    withLivePullRequestStates,
     writeThreadView,
     type ThreadActions,
     type ThreadItem,
@@ -26,6 +27,33 @@ const items: ThreadItem[] = [
     { id: 'c', title: 'Old notes', subtitle: '', state: 'done', activityAt: '2026-10-01T09:00:00', startedAt: '2026-10-01T09:00:00', resolved: true },
     { id: 'sandbox:s', linkId: 's', title: 'Sandbox job', subtitle: '', state: 'failed', activityAt: '2026-12-08T09:00:00' },
 ];
+
+describe('withLivePullRequestStates', () => {
+    const pr = (url: string, state?: 'open' | 'merged') => ({ name: 'shortcuts', url, ...(state ? { state } : {}) });
+    const row: ThreadItem = { id: 'sandbox:p', linkId: 'p', title: 'Palette', subtitle: '', state: 'done', pullRequests: [pr('https://github.com/o/r/pull/1287'), pr('https://github.com/o/r/pull/9', 'open')] };
+
+    it('takes the state this dashboard read over the stored one, so a merged PR leaves Ready for review', () => {
+        const live = withLivePullRequestStates([row], url => (url.endsWith('/1287') || url.endsWith('/9') ? 'merged' : undefined));
+        expect(live[0].pullRequests?.map(p => p.state)).toEqual(['merged', 'merged']);
+        expect(groupThreads(live, '').map(g => g.label)).toEqual(['Idle']);
+        expect(groupThreads([row], '').map(g => g.label)).toEqual(['Ready for review']);
+    });
+
+    it('shows a merged PR with the purple merge icon', () => {
+        render(<ThreadList items={[{ ...row, pullRequests: [pr('https://github.com/o/r/pull/1287', 'merged')] }]} taskId={null} actions={{ onOpen: vi.fn() }} />);
+        const chip = screen.getByTestId('projects-thread-pr');
+        expect(chip.getAttribute('data-state')).toBe('merged');
+        expect(chip.className).toContain('text-[#8250df]');
+        expect(chip.querySelector('svg')).not.toBeNull();
+        expect(chip.textContent).toContain('#1287');
+    });
+
+    it('keeps the same array when nothing changes', () => {
+        const list = [row];
+        expect(withLivePullRequestStates(list, () => undefined)).toBe(list);
+        expect(withLivePullRequestStates(list, url => (url.endsWith('/9') ? 'open' : undefined))).toBe(list);
+    });
+});
 
 describe('dateGroup', () => {
     it('buckets by calendar day', () => {

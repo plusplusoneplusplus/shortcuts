@@ -13,6 +13,10 @@ import { ThreadStateDot } from './ThreadStateDot';
 import { RowMenuButton, type RowMenuItem } from './RowMenu';
 import { hasPullRequestsToReview, pinKey, prLabel, timeAgo, type ShellChat, type ThreadResolution } from './projectsModel';
 import type { RemoteProjectChat, SandboxPullRequestState } from '@plusplusoneplusplus/coc-client';
+import { useReposOptional } from '../../contexts/ReposContext';
+import { PR_STATE_COLORS, PrStateIcon } from '../../shared/link-chips/LinkChips';
+import { findWorkspaceForPr, loadLinkChip, loadPrChip, prChipKey, readLinkChip, useLinkChipsVersion, type PrChipData } from '../../shared/link-chips/linkChipData';
+import { parsePrLinkHref } from '../../shared/link-chips/linkChipModel';
 
 export interface ThreadItem {
     id: string;
@@ -68,13 +72,58 @@ function safeStorage(): Storage | undefined {
 
 // ── Grouping ─────────────────────────────────────────────────────────────────
 
-/** A thread row's PR line colour by state, GitHub style. */
-const THREAD_PR_STATE_CLASS: Record<SandboxPullRequestState, string> = {
-    open: 'text-[#1a7f37] dark:text-[#3fb950]',
-    draft: 'text-[#616161] dark:text-[#a0a0a0]',
-    merged: 'text-[#8250df] dark:text-[#a371f7]',
-    closed: 'text-[#cf222e] dark:text-[#f85149]',
-};
+/**
+ * Each row PR's state as this dashboard last read it from GitHub / Azure DevOps
+ * (the link-chip cache, through a registered workspace for the PR's repo),
+ * wins over the sandbox host's stored state, so a PR merged by hand shows as
+ * merged, and the thread leaves Ready for review, even when the host has not
+ * re-read it yet or runs an older CoC. PRs already merged or closed are not re-read.
+ */
+export function withLivePullRequestStates(
+    items: ThreadItem[],
+    liveState: (url: string) => SandboxPullRequestState | undefined,
+): ThreadItem[] {
+    let changed = false;
+    const next = items.map(item => {
+        if (!item.pullRequests?.length) return item;
+        let rowChanged = false;
+        const prs = item.pullRequests.map(pr => {
+            const state = liveState(pr.url);
+            if (!state || state === pr.state) return pr;
+            rowChanged = true;
+            return { ...pr, state };
+        });
+        if (!rowChanged) return item;
+        changed = true;
+        return { ...item, pullRequests: prs };
+    });
+    return changed ? next : items;
+}
+
+function useLivePullRequestStates(items: ThreadItem[]): ThreadItem[] {
+    const repos = useReposOptional()?.repos;
+    useLinkChipsVersion();
+    const targets = new Map<string, () => Promise<PrChipData>>();
+    for (const item of items) {
+        for (const pr of item.pullRequests ?? []) {
+            if (pr.state === 'merged' || pr.state === 'closed') continue;
+            const ref = parsePrLinkHref(pr.url);
+            const repo = ref && repos ? findWorkspaceForPr(ref, repos) : null;
+            if (ref && repo) targets.set(prChipKey(ref), () => loadPrChip(ref, repo));
+        }
+    }
+    const keys = [...targets.keys()].sort().join('\n');
+    useEffect(() => {
+        for (const [key, load] of targets) loadLinkChip(key, load);
+        // `targets` is derived from `keys`; reloading on its identity would refetch every render.
+    }, [keys]);
+    return withLivePullRequestStates(items, url => {
+        const ref = parsePrLinkHref(url);
+        if (!ref || !targets.has(prChipKey(ref))) return undefined;
+        const entry = readLinkChip<PrChipData>(prChipKey(ref));
+        return entry.status === 'ready' ? entry.value.state : undefined;
+    });
+}
 
 /** The overview's stages, top to bottom. Resolved starts collapsed. */
 export const THREAD_GROUPS: Array<{ label: string; collapsed?: boolean; matches: (item: ThreadItem) => boolean }> = [
@@ -233,7 +282,8 @@ function RenameField({ title, onSubmit, onDone }: { title: string; onSubmit: (ti
     );
 }
 
-export function ThreadList({ items, taskId, actions }: { items: ThreadItem[]; taskId: string | null; actions: ThreadActions }) {
+export function ThreadList({ items: storedItems, taskId, actions }: { items: ThreadItem[]; taskId: string | null; actions: ThreadActions }) {
+    const items = useLivePullRequestStates(storedItems);
     const [query, setQuery] = useState('');
     const [view, setView] = useState<ThreadViewOptions>(() => readThreadView());
     const [collapsed, setCollapsed] = useState<Set<string>>(() => new Set(THREAD_GROUPS.filter(g => g.collapsed).map(g => g.label)));
@@ -324,8 +374,10 @@ export function ThreadList({ items, taskId, actions }: { items: ThreadItem[]; ta
                                                     <span className={cn('truncate text-[13px] text-[#1e1e1e] dark:text-[#e0e0e0]', item.unread ? 'font-semibold' : 'font-medium')}>{item.title}</span>
                                                     {item.subtitle && <span className="truncate text-[12px] text-[#616161] dark:text-[#a0a0a0]">{item.subtitle}</span>}
                                                     {item.pullRequests?.map(pr => (
-                                                        <span key={pr.url} data-testid="projects-thread-pr" data-state={pr.state ?? 'open'} className={cn('mt-0.5 truncate text-[11.5px]', THREAD_PR_STATE_CLASS[pr.state ?? 'open'])}>
-                                                            ⇄ {prLabel(pr.url)}{pr.state === 'merged' || pr.state === 'closed' ? ` ${pr.state}` : ''} <span className="text-[#616161] dark:text-[#a0a0a0]">· {pr.name}</span>
+                                                        <span key={pr.url} data-testid="projects-thread-pr" data-state={pr.state ?? 'open'} title={`${prLabel(pr.url)} · ${pr.state ?? 'open'}`}
+                                                            className={cn('mt-0.5 flex min-w-0 items-center gap-1 truncate text-[11.5px]', PR_STATE_COLORS[pr.state ?? 'open'])}>
+                                                            <span className="flex-none"><PrStateIcon state={pr.state ?? 'open'} /></span>
+                                                            <span className="truncate">{prLabel(pr.url)} <span className="text-[#616161] dark:text-[#a0a0a0]">· {pr.name}</span></span>
                                                         </span>
                                                     ))}
                                                 </span>
