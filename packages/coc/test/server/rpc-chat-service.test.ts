@@ -1,0 +1,261 @@
+import * as fs from 'fs';
+import * as http from 'http';
+import * as os from 'os';
+import * as path from 'path';
+import type { AddressInfo } from 'net';
+import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { Code, ConnectError } from '@connectrpc/connect';
+import { ChatKind, ChatService, ChatState, Role, ToolCallStatus, createCocClient, createCocTransport } from '@plusplusoneplusplus/coc-api';
+import type { AIProcess, ConversationTurn, ProcessIndexEntry, ProcessStore } from '@plusplusoneplusplus/forge';
+import { createRpcHandler } from '../../src/server/rpc/rpc-handler';
+import { registerChatService, turnToMessage } from '../../src/server/rpc/chat-service';
+
+const GLOBAL = 'global-workspace-00';
+const PROJECT = 'group-app';
+
+function turn(turnIndex: number, role: 'user' | 'assistant', content: string, extra: Partial<ConversationTurn> = {}): ConversationTurn {
+    return { turnIndex, role, content, timestamp: new Date(Date.UTC(2026, 11, 12, 20, turnIndex)), timeline: [], ...extra };
+}
+
+describe('turnToMessage', () => {
+    it('keeps timeline order with stable part ids, merging adjacent text and updating tool calls in place', () => {
+        const call = { id: 'c1', name: 'view', status: 'running' as const, startTime: new Date(), args: { path: 'src/a.ts' } };
+        const message = turnToMessage('p1', turn(3, 'assistant', 'Hello world', {
+            streaming: true,
+            timeline: [
+                { type: 'content', timestamp: new Date(), content: 'Hello ' },
+                { type: 'content', timestamp: new Date(), content: 'world' },
+                { type: 'tool-start', timestamp: new Date(), toolCall: call },
+                { type: 'tool-complete', timestamp: new Date(), toolCall: { ...call, status: 'completed', result: 'ok' } },
+                { type: 'content', timestamp: new Date(), content: 'Done.' },
+            ],
+        }), [{ batchId: 'b', questionId: 'q1', question: 'Proceed?', type: 'yes-no', turnIndex: 3 }]);
+        expect(message.id).toBe('t3');
+        expect(message.role).toBe(Role.ASSISTANT);
+        expect(message.streaming).toBe(true);
+        expect(message.parts.map(p => [p.id, p.kind.case])).toEqual([
+            ['text-1', 'text'], ['tool-c1', 'toolCall'], ['text-2', 'text'], ['question-q1', 'question'],
+        ]);
+        expect(message.parts[0].kind.value).toBe('Hello world');
+        expect(message.parts[1].kind.value).toMatchObject({ name: 'view', title: 'src/a.ts', output: 'ok', status: ToolCallStatus.SUCCEEDED });
+        expect(message.parts[3].kind.value).toMatchObject({ text: 'Proceed?', options: ['Yes', 'No'] });
+    });
+
+    it('uses the content when a turn has no timeline', () => {
+        const message = turnToMessage('p1', turn(0, 'user', 'Fix the bug'));
+        expect(message.parts.map(p => p.kind.value)).toEqual(['Fix the bug']);
+        expect(message.role).toBe(Role.USER);
+    });
+});
+
+describe('Connect RPC: ChatService', () => {
+    let tmpDir: string;
+    let entries: ProcessIndexEntry[];
+    let processes: Map<string, AIProcess>;
+    let turns: Map<string, ConversationTurn[]>;
+    let rest: { method: string; url: string; body: unknown }[];
+    let restServer: http.Server;
+    let rpcServer: http.Server;
+    let baseUrl: string;
+
+    function addProcess(entry: Partial<ProcessIndexEntry> & { id: string; workspaceId: string }, extra: Partial<AIProcess> = {}, history: ConversationTurn[] = []) {
+        entries.push({ status: 'completed', type: 'chat', startTime: '2026-12-12T20:00:00Z', promptPreview: entry.id, ...entry });
+        processes.set(entry.id, { id: entry.id, type: 'chat', promptPreview: entry.id, fullPrompt: '', status: 'completed', startTime: new Date('2026-12-12T20:00:00Z'), ...extra } as AIProcess);
+        turns.set(entry.id, history);
+    }
+
+    const store = {
+        getProcessSummaries: async (filter?: { workspaceId?: string }) => {
+            const list = entries.filter(e => !filter?.workspaceId || e.workspaceId === filter.workspaceId);
+            return { entries: list, total: list.length };
+        },
+        getProcess: async (id: string) => processes.get(id),
+        getProcessHistory: async (id: string, _ws: string | undefined, options: { limit?: number; beforeTurnIndex?: number } = {}) => {
+            const process = processes.get(id);
+            if (!process) {return undefined;}
+            const all = (turns.get(id) ?? []).filter(t => options.beforeTurnIndex === undefined || t.turnIndex < options.beforeTurnIndex);
+            const page = options.limit ? all.slice(-options.limit) : all;
+            return { process, page: { turns: page, oldestTurnIndex: page[0]?.turnIndex ?? null, hasMore: page.length < all.length, totalTurns: all.length, historyRevision: 1 } };
+        },
+        getAllProcesses: async () => [...processes.values()],
+    } as unknown as ProcessStore;
+
+    beforeEach(async () => {
+        tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'coc-rpc-chats-'));
+        entries = [];
+        processes = new Map();
+        turns = new Map();
+        rest = [];
+        fs.mkdirSync(path.join(tmpDir, 'repos', PROJECT), { recursive: true });
+        fs.writeFileSync(path.join(tmpDir, 'repos', PROJECT, 'group.json'), JSON.stringify({ name: 'App', members: [], orchestratorProcessId: 'orch', adoptedAt: '2026-12-12T10:00:00Z' }));
+
+        restServer = http.createServer((req, res) => {
+            let body = '';
+            req.on('data', c => { body += c; });
+            req.on('end', () => {
+                rest.push({ method: req.method ?? '', url: req.url ?? '', body: body ? JSON.parse(body) : undefined });
+                if (req.url === '/api/queue') {
+                    res.writeHead(201, { 'content-type': 'application/json' });
+                    res.end(JSON.stringify({ task: { id: 'task-9' } }));
+                    return;
+                }
+                if (req.url?.includes('missing')) {
+                    res.writeHead(404, { 'content-type': 'application/json' });
+                    res.end(JSON.stringify({ error: 'Process not found' }));
+                    return;
+                }
+                res.writeHead(200, { 'content-type': 'application/json' });
+                res.end('{}');
+            });
+        });
+        await new Promise<void>(resolve => restServer.listen(0, '127.0.0.1', resolve));
+        const restUrl = `http://127.0.0.1:${(restServer.address() as AddressInfo).port}`;
+
+        const handleRpc = createRpcHandler(router => registerChatService(router, { dataDir: tmpDir, store, getLocalBaseUrl: () => restUrl, pollMs: 10, heartbeatMs: 1000 }));
+        rpcServer = http.createServer((req, res) => { if (!handleRpc(req, res)) { res.writeHead(404); res.end(); } });
+        await new Promise<void>(resolve => rpcServer.listen(0, '127.0.0.1', resolve));
+        baseUrl = `http://127.0.0.1:${(rpcServer.address() as AddressInfo).port}`;
+
+        addProcess({ id: 'g1', workspaceId: GLOBAL, customTitle: 'Trip plan', pinnedAt: '2026-12-12T21:00:00Z', activityAt: '2026-12-12T20:00:00Z' },
+            { metadata: { provider: 'claude', model: 'opus' } as AIProcess['metadata'] },
+            [turn(0, 'user', 'Plan a trip'), turn(1, 'assistant', 'Here is a plan')]);
+        addProcess({ id: 'g2', workspaceId: GLOBAL, title: 'Failing', status: 'failed', activityAt: '2026-12-12T22:00:00Z' });
+        addProcess({ id: 'orch', workspaceId: PROJECT, title: 'App', activityAt: '2026-12-12T22:00:00Z' });
+        addProcess({ id: 't1', workspaceId: PROJECT, title: 'Ask me', parentProcessId: 'orch', status: 'running', pendingAskUserCount: 1, activityAt: '2026-12-12T22:30:00Z' },
+            { status: 'running', pendingAskUser: [{ batchId: 'b1', questionId: 'q1', question: 'Which?', type: 'select', options: [{ value: 'a', label: 'Option A' }, { value: 'b', label: 'Option B' }], turnIndex: 1 }] });
+        addProcess({ id: 't-old', workspaceId: PROJECT, title: 'Old', activityAt: '2026-12-12T09:00:00Z' });
+        addProcess({ id: 'archived', workspaceId: GLOBAL, archived: true });
+    });
+
+    afterEach(async () => {
+        for (const server of [rpcServer, restServer]) {
+            server.closeAllConnections();
+            await new Promise<void>(resolve => server.close(() => resolve()));
+        }
+        fs.rmSync(tmpDir, { recursive: true, force: true });
+    });
+
+    const chats = () => createCocClient(ChatService, createCocTransport({ baseUrl }));
+
+    it('lists global chats pinned first, skipping archived ones', async () => {
+        const { chats: list } = await chats().listChats({});
+        expect(list.map(c => [c.id, c.kind, c.state, c.title])).toEqual([
+            ['g1', ChatKind.CHAT, ChatState.IDLE, 'Trip plan'],
+            ['g2', ChatKind.CHAT, ChatState.FAILED, 'Failing'],
+        ]);
+    });
+
+    it('lists a project chat and its threads with states, hiding resolved ones unless asked', async () => {
+        const { chats: list } = await chats().listChats({ projectId: PROJECT });
+        expect(list.map(c => [c.id, c.kind, c.state, c.parentChatId])).toEqual([
+            ['t1', ChatKind.THREAD, ChatState.NEEDS_YOU, 'orch'],
+            ['orch', ChatKind.PROJECT_CHAT, ChatState.IDLE, ''],
+        ]);
+        const all = await chats().listChats({ projectId: PROJECT, includeDone: true, kinds: [ChatKind.THREAD] });
+        expect(all.chats.map(c => [c.id, c.state])).toEqual([['t1', ChatState.NEEDS_YOU], ['t-old', ChatState.DONE]]);
+        const everywhere = await chats().listChats({ allProjects: true });
+        expect(everywhere.chats.map(c => c.id).sort()).toEqual(['g1', 'g2', 'orch', 't1']);
+    });
+
+    it('gets a chat with its model and pending question, and pages messages newest first', async () => {
+        const { chat } = await chats().getChat({ id: 't1' });
+        expect(chat?.pendingQuestion).toMatchObject({ id: 'q1', text: 'Which?', options: ['Option A', 'Option B'] });
+        expect((await chats().getChat({ id: 'g1' })).chat?.model).toMatchObject({ provider: 'claude', model: 'opus' });
+        const page = await chats().listMessages({ chatId: 'g1', pageSize: 1 });
+        expect(page.messages.map(m => m.id)).toEqual(['t1']);
+        const older = await chats().listMessages({ chatId: 'g1', pageSize: 1, pageToken: page.nextPageToken });
+        expect(older.messages.map(m => m.id)).toEqual(['t0']);
+        expect(older.nextPageToken).toBe('');
+        await expect(chats().getChat({ id: 'nope' })).rejects.toMatchObject({ code: Code.NotFound });
+    });
+
+    it('creates a thread in a project that has a project chat, through the queue', async () => {
+        const { chat, message } = await chats().createChat({ projectId: PROJECT, text: 'Add tests', model: { provider: 'copilot', model: 'gpt-5', effort: 'high' } });
+        expect(rest[0]).toMatchObject({ method: 'POST', url: '/api/queue', body: { type: 'chat', payload: { kind: 'chat', prompt: 'Add tests', workspaceId: PROJECT, provider: 'copilot', model: 'gpt-5', reasoningEffort: 'high' } } });
+        expect((rest[0].body as { payload: { context?: unknown } }).payload.context).toBeUndefined();
+        expect(chat).toMatchObject({ id: 'queue_task-9', kind: ChatKind.THREAD, state: ChatState.WORKING, parentChatId: 'orch' });
+        expect(message?.parts[0].kind.value).toBe('Add tests');
+    });
+
+    it('makes the first chat of a project without one its project chat', async () => {
+        fs.writeFileSync(path.join(tmpDir, 'repos', PROJECT, 'group.json'), JSON.stringify({ name: 'App', members: [] }));
+        const { chat } = await chats().createChat({ projectId: PROJECT, text: 'Plan the work' });
+        expect((rest[0].body as { payload: { context?: unknown } }).payload.context).toEqual({ orchestrator: true });
+        expect(chat?.kind).toBe(ChatKind.PROJECT_CHAT);
+    });
+
+    it('sends follow-ups once per idempotency key and maps updates to the REST routes', async () => {
+        await chats().sendMessage({ chatId: 'g1', text: 'More', idempotencyKey: 'k' });
+        await chats().sendMessage({ chatId: 'g1', text: 'More', idempotencyKey: 'k' });
+        expect(rest.filter(r => r.url === '/api/processes/g1/message')).toHaveLength(1);
+        expect(rest[0].body).toEqual({ content: 'More' });
+
+        rest.length = 0;
+        await chats().updateChat({ chat: { id: 't1', title: 'Renamed', pinned: true, state: ChatState.DONE }, updateMask: { paths: ['title', 'pinned', 'state'] } });
+        expect(rest.map(r => [r.method, r.url, r.body])).toEqual([
+            ['PATCH', '/api/processes/t1', { customTitle: 'Renamed' }],
+            ['PATCH', '/api/processes/t1/pin', { pinned: true }],
+            ['POST', `/api/repo-groups/${PROJECT}/threads`, { threadId: 't1', resolved: true }],
+        ]);
+        await expect(chats().updateChat({ chat: { id: 't1' }, updateMask: { paths: ['kind'] } })).rejects.toMatchObject({ code: Code.InvalidArgument });
+    });
+
+    it('answers a question with the option value, and stops only a working chat', async () => {
+        await chats().answerQuestion({ chatId: 't1', questionId: 'q1', answer: 'Option B' });
+        expect(rest[0]).toMatchObject({ url: '/api/processes/t1/ask-user-response', body: { batchId: 'b1', answers: [{ questionId: 'q1', answer: 'b' }] } });
+        await expect(chats().answerQuestion({ chatId: 't1', questionId: 'zzz', answer: 'x' })).rejects.toMatchObject({ code: Code.FailedPrecondition });
+
+        rest.length = 0;
+        await chats().stopChat({ id: 'g1' });
+        expect(rest).toEqual([]);
+        await chats().stopChat({ id: 't1' });
+        expect(rest.map(r => r.url)).toEqual(['/api/processes/t1/cancel']);
+    });
+
+    it('WatchChats sends the list, synced, then changes and removals', async () => {
+        const controller = new AbortController();
+        const events: string[] = [];
+        const reading = (async () => {
+            try {
+                for await (const res of chats().watchChats({}, { signal: controller.signal })) {
+                    events.push(res.event.case === 'chat' ? `chat:${res.event.value.id}:${res.event.value.title}` : `${res.event.case}:${res.event.case === 'removedChatId' ? res.event.value : ''}`);
+                    if (res.event.case === 'removedChatId') {controller.abort();}
+                }
+            } catch (err) {
+                if (!(err instanceof ConnectError && err.code === Code.Canceled)) {throw err;}
+            }
+        })();
+        await expect.poll(() => events.includes('synced:')).toBe(true);
+        entries.find(e => e.id === 'g2')!.customTitle = 'Renamed';
+        await expect.poll(() => events.includes('chat:g2:Renamed')).toBe(true);
+        entries.splice(entries.findIndex(e => e.id === 'g2'), 1);
+        await reading;
+        expect(events).toEqual(['chat:g1:Trip plan', 'chat:g2:Failing', 'synced:', 'chat:g2:Renamed', 'removedChatId:g2']);
+    });
+
+    it('WatchChat sends the chat, then new messages whole and streamed text as part updates', async () => {
+        const controller = new AbortController();
+        const events: string[] = [];
+        const reading = (async () => {
+            try {
+                for await (const res of chats().watchChat({ chatId: 'g1' }, { signal: controller.signal })) {
+                    const e = res.event;
+                    events.push(e.case === 'message' ? `message:${e.value.id}:${e.value.parts[0]?.kind.value ?? ''}:${e.value.streaming}`
+                        : e.case === 'part' ? `part:${e.value.messageId}:${e.value.part?.kind.value}` : String(e.case));
+                    if (e.case === 'message' && e.value.id === 't3' && !e.value.streaming) {controller.abort();}
+                }
+            } catch (err) {
+                if (!(err instanceof ConnectError && err.code === Code.Canceled)) {throw err;}
+            }
+        })();
+        await expect.poll(() => events.length).toBe(1);
+        const list = turns.get('g1')!;
+        list.push(turn(2, 'user', 'Next?'), turn(3, 'assistant', 'Day', { streaming: true }));
+        await expect.poll(() => events.some(e => e.startsWith('message:t3'))).toBe(true);
+        list[3] = turn(3, 'assistant', 'Day one', { streaming: true });
+        await expect.poll(() => events.some(e => e === 'part:t3:Day one')).toBe(true);
+        list[3] = turn(3, 'assistant', 'Day one done');
+        await reading;
+        expect(events).toEqual(['chat', 'message:t2:Next?:false', 'message:t3:Day:true', 'part:t3:Day one', 'message:t3:Day one done:false']);
+    });
+});

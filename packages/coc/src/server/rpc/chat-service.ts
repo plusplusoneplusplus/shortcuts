@@ -1,0 +1,485 @@
+import { create, equals } from '@bufbuild/protobuf';
+import { timestampFromDate } from '@bufbuild/protobuf/wkt';
+import { Code, ConnectError, type ConnectRouter, type ServiceImpl } from '@connectrpc/connect';
+import {
+    ChatKind, ChatSchema, ChatService, ChatState, MessageSchema, ModelChoiceSchema, PartSchema, PartUpdateSchema, QuestionSchema, Role, ToolCallStatus,
+    type Chat, type Message, type ModelChoice, type Part, type Question, type WatchChatResponse, type WatchChatsResponse,
+} from '@plusplusoneplusplus/coc-api';
+import { toQueueProcessId, type AIProcess, type ConversationTurn, type PendingAskUserQuestion, type ProcessIndexEntry, type ProcessStore, type ToolCall } from '@plusplusoneplusplus/forge';
+import { GLOBAL_WORKSPACE_ID } from '../workspaces/global-workspace';
+import { isRepoGroupWorkspaceId, readRepoGroup, type RepoGroupFile } from '../workspaces/repo-group-workspace';
+
+export interface ChatServiceDeps {
+    dataDir: string;
+    store: ProcessStore;
+    /** This server's own origin; writes go through the REST routes so queueing, providers and events behave exactly as in the dashboard. */
+    getLocalBaseUrl: () => string;
+    /** How often watch streams re-read state, ms. Default 1000. */
+    pollMs?: number;
+    /** Idle time before a stream sends a heartbeat, ms. Default 15000. */
+    heartbeatMs?: number;
+}
+
+type Filter = { projectId: string; kinds: ChatKind[]; includeDone: boolean; allProjects: boolean };
+
+const PAGE_SIZE = 20;
+
+const ts = (value: string | Date | undefined) => {
+    if (!value) {return undefined;}
+    const date = value instanceof Date ? value : new Date(value);
+    return Number.isFinite(date.getTime()) ? timestampFromDate(date) : undefined;
+};
+
+function workspaceFor(projectId: string): string {
+    return projectId || GLOBAL_WORKSPACE_ID;
+}
+
+/** A chat's state, with the Projects look's rules: a question waits on you, finished chats past their resolve mark are done. */
+function chatState(entry: ProcessIndexEntry, group: RepoGroupFile | undefined): ChatState {
+    if ((entry.pendingAskUserCount ?? 0) > 0) {return ChatState.NEEDS_YOU;}
+    switch (entry.status) {
+        case 'running': case 'cancelling': case 'queued': return ChatState.WORKING;
+        case 'cancelled': return ChatState.DONE;
+        default: break;
+    }
+    const mark = entry.resolution ?? group?.threadMarks?.[entry.id];
+    const cutoff = mark ? (mark.resolved ? mark.at : undefined) : group?.adoptedAt;
+    const activity = Date.parse(entry.activityAt ?? entry.endTime ?? entry.startTime);
+    if (cutoff && (!Number.isFinite(activity) || activity <= Date.parse(cutoff))) {return ChatState.DONE;}
+    return entry.status === 'failed' ? ChatState.FAILED : ChatState.IDLE;
+}
+
+function modelOf(process: Pick<AIProcess, 'metadata'> | undefined): ModelChoice | undefined {
+    const meta = (process?.metadata ?? {}) as Record<string, unknown>;
+    const provider = typeof meta.provider === 'string' ? meta.provider : '';
+    const model = typeof meta.model === 'string' ? meta.model : '';
+    const effort = typeof meta.reasoningEffort === 'string' ? meta.reasoningEffort : '';
+    return provider || model ? create(ModelChoiceSchema, { provider, model, effort }) : undefined;
+}
+
+function questionOf(q: PendingAskUserQuestion): Question {
+    const options = q.type === 'yes-no' || q.type === 'confirm'
+        ? ['Yes', 'No']
+        : (q.options ?? []).map(o => o.label || o.value);
+    return create(QuestionSchema, {
+        id: q.questionId,
+        text: q.question,
+        options,
+        recommended: -1,
+        allowText: q.type === 'text' || q.type === 'textarea' || options.length === 0,
+    });
+}
+
+function toolStatus(call: ToolCall): ToolCallStatus {
+    switch (call.status) {
+        case 'completed': return ToolCallStatus.SUCCEEDED;
+        case 'failed': return ToolCallStatus.FAILED;
+        default: return ToolCallStatus.RUNNING;
+    }
+}
+
+function toolPart(call: ToolCall): Part {
+    const args = call.args ?? {};
+    const title = ['description', 'path', 'filePath', 'file_path', 'command', 'pattern', 'query', 'url']
+        .map(k => args[k]).find((v): v is string => typeof v === 'string' && v.length > 0) ?? '';
+    let input = '';
+    try { input = JSON.stringify(args); } catch { /* unserializable args */ }
+    return create(PartSchema, {
+        id: `tool-${call.id}`,
+        kind: { case: 'toolCall', value: { name: call.name, title: title.slice(0, 200), inputJson: input, output: call.error ?? call.result ?? '', status: toolStatus(call) } },
+    });
+}
+
+/** A conversation turn as a message: text and tool calls in timeline order, with stable part ids. */
+export function turnToMessage(chatId: string, turn: ConversationTurn, questions: PendingAskUserQuestion[] = []): Message {
+    const parts: Part[] = [];
+    const toolIndex = new Map<string, number>();
+    let textCount = 0;
+    const addText = (text: string) => {
+        const last = parts[parts.length - 1];
+        if (last?.kind.case === 'text') {
+            last.kind.value += text;
+        } else if (text) {
+            parts.push(create(PartSchema, { id: `text-${++textCount}`, kind: { case: 'text', value: text } }));
+        }
+    };
+    const timeline = turn.role === 'assistant' ? turn.timeline ?? [] : [];
+    if (timeline.length > 0) {
+        for (const item of timeline) {
+            if (item.type === 'content' && item.content) {
+                addText(item.content);
+            } else if (item.toolCall && (item.type === 'tool-start' || item.type === 'tool-complete' || item.type === 'tool-failed')) {
+                const part = toolPart(item.toolCall);
+                const at = toolIndex.get(item.toolCall.id);
+                if (at === undefined) {
+                    toolIndex.set(item.toolCall.id, parts.length);
+                    parts.push(part);
+                } else {
+                    parts[at] = part;
+                }
+            }
+        }
+    } else {
+        addText(turn.content ?? '');
+    }
+    for (const q of questions.filter(x => x.turnIndex === turn.turnIndex)) {
+        parts.push(create(PartSchema, { id: `question-${q.questionId}`, kind: { case: 'question', value: questionOf(q) } }));
+    }
+    return create(MessageSchema, {
+        id: `t${turn.turnIndex}`,
+        chatId,
+        role: turn.role === 'user' ? Role.USER : Role.ASSISTANT,
+        parts,
+        createdAt: ts(turn.timestamp),
+        streaming: turn.streaming === true,
+    });
+}
+
+async function post(baseUrl: string, pathname: string, method: string, body?: unknown): Promise<unknown> {
+    const res = await fetch(`${baseUrl}${pathname}`, {
+        method,
+        headers: body === undefined ? undefined : { 'content-type': 'application/json' },
+        body: body === undefined ? undefined : JSON.stringify(body),
+    });
+    const text = await res.text();
+    if (!res.ok) {
+        let message = text;
+        try { message = (JSON.parse(text) as { error?: string }).error ?? text; } catch { /* plain text */ }
+        const code = res.status === 404 ? Code.NotFound : res.status === 400 ? Code.InvalidArgument : res.status === 409 ? Code.FailedPrecondition : Code.Internal;
+        throw new ConnectError(message || `HTTP ${res.status}`, code);
+    }
+    try { return text ? JSON.parse(text) : undefined; } catch { return undefined; }
+}
+
+const sleep = (ms: number, signal: AbortSignal) => new Promise<void>(resolve => {
+    const timer = setTimeout(resolve, ms);
+    signal.addEventListener('abort', () => { clearTimeout(timer); resolve(); }, { once: true });
+});
+
+/**
+ * ChatService over CoC processes. Global chats live in the global workspace,
+ * a project's chats in its group workspace: the orchestrator is the project
+ * chat and every other chat there is a thread. Reads come from the process
+ * store; writes call this server's REST routes.
+ */
+export function registerChatService(router: ConnectRouter, deps: ChatServiceDeps): void {
+    const { dataDir, store } = deps;
+    const pollMs = deps.pollMs ?? 1000;
+    const heartbeatMs = deps.heartbeatMs ?? 15_000;
+    const base = () => deps.getLocalBaseUrl().replace(/\/+$/, '');
+    /** Recent SendMessage results by chat and idempotency key, so a retry doesn't send twice. */
+    const recentSends = new Map<string, { message: Message; chat: Chat }>();
+
+    async function summaries(workspaceId?: string): Promise<ProcessIndexEntry[]> {
+        if (store.getProcessSummaries) {
+            return (await store.getProcessSummaries(workspaceId ? { workspaceId } : undefined)).entries;
+        }
+        const all = await store.getAllProcesses(workspaceId ? { workspaceId } : undefined);
+        return all.map(p => ({
+            id: p.id, workspaceId: (p.metadata as { workspaceId?: string } | undefined)?.workspaceId ?? '', status: p.status, type: p.type,
+            startTime: p.startTime.toISOString(), endTime: p.endTime?.toISOString(), promptPreview: p.promptPreview, parentProcessId: p.parentProcessId,
+            title: p.title, customTitle: p.customTitle, lastMessagePreview: p.lastMessagePreview, pinnedAt: p.pinnedAt, archived: p.archived,
+        }));
+    }
+
+    function toChat(entry: ProcessIndexEntry, group: RepoGroupFile | undefined, process?: AIProcess): Chat {
+        const projectId = isRepoGroupWorkspaceId(entry.workspaceId) ? entry.workspaceId : '';
+        const isProjectChat = !!projectId && group?.orchestratorProcessId === entry.id;
+        const kind = !projectId ? ChatKind.CHAT : isProjectChat ? ChatKind.PROJECT_CHAT : ChatKind.THREAD;
+        const parent = kind === ChatKind.THREAD ? entry.parentProcessId || group?.orchestratorProcessId || '' : '';
+        const pending = process?.pendingAskUser?.[0];
+        return create(ChatSchema, {
+            id: entry.id,
+            kind,
+            state: chatState(entry, group),
+            title: (entry.customTitle || entry.title || entry.promptPreview || '').trim() || 'Untitled chat',
+            projectId,
+            parentChatId: parent,
+            repoId: !projectId && entry.workspaceId !== GLOBAL_WORKSPACE_ID ? entry.workspaceId : '',
+            model: modelOf(process),
+            pinned: !!entry.pinnedAt,
+            preview: (entry.lastMessagePreview ?? '').slice(0, 200),
+            createdAt: ts(entry.startTime),
+            updatedAt: ts(entry.activityAt ?? entry.lastEventAt ?? entry.endTime ?? entry.startTime),
+            pendingQuestion: pending ? questionOf(pending) : undefined,
+        });
+    }
+
+    function groupOf(workspaceId: string): RepoGroupFile | undefined {
+        return isRepoGroupWorkspaceId(workspaceId) ? readRepoGroup(dataDir, workspaceId) : undefined;
+    }
+
+    function matches(chat: Chat, filter: Filter): boolean {
+        return (filter.kinds.length === 0 || filter.kinds.includes(chat.kind))
+            && (filter.includeDone || chat.state !== ChatState.DONE);
+    }
+
+    async function listFiltered(filter: Filter): Promise<Chat[]> {
+        let entries: ProcessIndexEntry[];
+        if (filter.allProjects) {
+            entries = (await summaries()).filter(e => e.workspaceId === GLOBAL_WORKSPACE_ID || isRepoGroupWorkspaceId(e.workspaceId));
+        } else {
+            entries = await summaries(workspaceFor(filter.projectId));
+        }
+        const groups = new Map<string, RepoGroupFile | undefined>();
+        const chats = entries.filter(e => !e.archived).map(e => {
+            if (!groups.has(e.workspaceId)) {groups.set(e.workspaceId, groupOf(e.workspaceId));}
+            return toChat(e, groups.get(e.workspaceId));
+        }).filter(c => matches(c, filter));
+        const time = (c: Chat) => Number(c.updatedAt?.seconds ?? 0n);
+        return chats.sort((a, b) => Number(b.pinned) - Number(a.pinned) || time(b) - time(a));
+    }
+
+    async function load(id: string): Promise<{ chat: Chat; process: AIProcess }> {
+        const process = await store.getProcess(id);
+        if (!process) {throw new ConnectError(`chat ${id} not found`, Code.NotFound);}
+        const entries = await summaries();
+        const entry = entries.find(e => e.id === id);
+        if (!entry) {throw new ConnectError(`chat ${id} not found`, Code.NotFound);}
+        return { chat: toChat(entry, groupOf(entry.workspaceId), process), process };
+    }
+
+    async function messagesPage(process: AIProcess, limit: number, before?: number): Promise<{ messages: Message[]; next: string }> {
+        const history = await store.getProcessHistory(process.id, undefined, { limit, ...(before !== undefined ? { beforeTurnIndex: before } : {}) });
+        const turns = history?.page.turns ?? process.conversationTurns ?? [];
+        const questions = process.pendingAskUser ?? [];
+        const messages = turns.filter(t => !t.displayOnly).map(t => turnToMessage(process.id, t, questions));
+        const next = history?.page.hasMore && history.page.oldestTurnIndex !== null ? String(history.page.oldestTurnIndex) : '';
+        return { messages, next };
+    }
+
+    function choiceToPayload(model: ModelChoice | undefined): Record<string, unknown> {
+        if (!model) {return {};}
+        if (model.auto) {return { context: { autoProviderRouting: { requested: true } } };}
+        return {
+            ...(model.provider ? { provider: model.provider } : {}),
+            ...(model.model ? { model: model.model } : {}),
+            ...(model.effort ? { reasoningEffort: model.effort } : {}),
+        };
+    }
+
+    const impl: ServiceImpl<typeof ChatService> = {
+        async listChats(req) {
+            const chats = await listFiltered(req);
+            const start = Number.parseInt(req.pageToken || '0', 10) || 0;
+            const end = start + (req.pageSize > 0 ? req.pageSize : chats.length);
+            return { chats: chats.slice(start, end), nextPageToken: end < chats.length ? String(end) : '' };
+        },
+
+        async getChat(req) {
+            return { chat: (await load(req.id)).chat };
+        },
+
+        async createChat(req) {
+            if (!req.text.trim()) {throw new ConnectError('text is required', Code.InvalidArgument);}
+            const group = req.projectId ? groupOf(req.projectId) : undefined;
+            if (req.projectId && !group) {throw new ConnectError(`project ${req.projectId} not found`, Code.NotFound);}
+            const orchestrator = group?.orchestratorProcessId && await store.getProcess(group.orchestratorProcessId);
+            const workspaceId = req.repoId || workspaceFor(req.projectId);
+            const modelPayload = choiceToPayload(req.model);
+            const context = {
+                ...((modelPayload.context as Record<string, unknown> | undefined) ?? {}),
+                ...(group && !req.repoId && !orchestrator ? { orchestrator: true } : {}),
+            };
+            delete modelPayload.context;
+            const result = await post(base(), '/api/queue', 'POST', {
+                type: 'chat',
+                priority: 'normal',
+                payload: {
+                    kind: 'chat', mode: 'autopilot', prompt: req.text, workspaceId,
+                    ...(req.title ? { customTitle: req.title } : {}),
+                    ...modelPayload,
+                    ...(Object.keys(context).length > 0 ? { context } : {}),
+                },
+            }) as { task?: { id?: string } } | undefined;
+            const taskId = result?.task?.id;
+            if (!taskId) {throw new ConnectError('the server did not return the new chat', Code.Internal);}
+            const id = toQueueProcessId(taskId);
+            const now = timestampFromDate(new Date());
+            const fallback = create(ChatSchema, {
+                id, kind: group ? (orchestrator ? ChatKind.THREAD : ChatKind.PROJECT_CHAT) : ChatKind.CHAT, state: ChatState.WORKING,
+                title: req.title || req.text.slice(0, 80), projectId: req.projectId, repoId: req.repoId, model: req.model,
+                parentChatId: orchestrator ? group?.orchestratorProcessId ?? '' : '', preview: req.text.slice(0, 200), createdAt: now, updatedAt: now,
+            });
+            let chat = fallback;
+            try { chat = (await load(id)).chat; } catch { /* still queued: no process yet */ }
+            const message = create(MessageSchema, { id: 't0', chatId: id, role: Role.USER, createdAt: now, parts: [{ id: 'text-1', kind: { case: 'text', value: req.text } }] });
+            return { chat, message };
+        },
+
+        async updateChat(req) {
+            const input = req.chat;
+            if (!input?.id) {throw new ConnectError('chat.id is required', Code.InvalidArgument);}
+            const paths = req.updateMask?.paths ?? [];
+            const allowed = new Set(['title', 'pinned', 'state', 'unread']);
+            const unknown = paths.filter(p => !allowed.has(p));
+            if (paths.length === 0 || unknown.length > 0) {throw new ConnectError(`can't update ${unknown.join(', ') || 'nothing'}`, Code.InvalidArgument);}
+            const { chat } = await load(input.id);
+            const id = encodeURIComponent(input.id);
+            if (paths.includes('title')) {await post(base(), `/api/processes/${id}`, 'PATCH', { customTitle: input.title.trim() || null });}
+            if (paths.includes('pinned')) {await post(base(), `/api/processes/${id}/pin`, 'PATCH', { pinned: input.pinned });}
+            if (paths.includes('state')) {
+                if (input.state !== ChatState.DONE && input.state !== ChatState.IDLE) {
+                    throw new ConnectError('state can only be set to DONE or IDLE', Code.InvalidArgument);
+                }
+                const resolved = input.state === ChatState.DONE;
+                if (chat.projectId) {
+                    await post(base(), `/api/repo-groups/${encodeURIComponent(chat.projectId)}/threads`, 'POST', { threadId: input.id, resolved });
+                } else {
+                    await post(base(), `/api/processes/${id}/resolve`, 'PATCH', { resolved });
+                }
+            }
+            return { chat: (await load(input.id)).chat };
+        },
+
+        async deleteChat(req) {
+            await load(req.id);
+            await post(base(), `/api/processes/${encodeURIComponent(req.id)}`, 'DELETE');
+            return {};
+        },
+
+        async stopChat(req) {
+            const { process } = await load(req.id);
+            if (process.status === 'running' || process.status === 'queued') {
+                await post(base(), `/api/processes/${encodeURIComponent(req.id)}/cancel`, 'POST', {});
+            }
+            return { chat: (await load(req.id)).chat };
+        },
+
+        async listMessages(req) {
+            const { process } = await load(req.chatId);
+            const before = req.pageToken ? Number.parseInt(req.pageToken, 10) : undefined;
+            const { messages, next } = await messagesPage(process, req.pageSize > 0 ? req.pageSize : PAGE_SIZE, Number.isFinite(before) ? before : undefined);
+            return { messages, nextPageToken: next };
+        },
+
+        async sendMessage(req) {
+            const key = req.idempotencyKey ? `${req.chatId}\u0000${req.idempotencyKey}` : '';
+            const previous = key ? recentSends.get(key) : undefined;
+            if (previous) {return previous;}
+            if (!req.text.trim()) {throw new ConnectError('text is required', Code.InvalidArgument);}
+            await load(req.chatId);
+            await post(base(), `/api/processes/${encodeURIComponent(req.chatId)}/message`, 'POST', {
+                content: req.text,
+                ...(req.model?.provider ? { provider: req.model.provider } : {}),
+                ...(req.model?.model ? { model: req.model.model } : {}),
+                ...(req.model?.effort ? { reasoningEffort: req.model.effort } : {}),
+            });
+            const { chat, process } = await load(req.chatId);
+            const { messages } = await messagesPage(process, 2);
+            const mine = [...messages].reverse().find(m => m.role === Role.USER)
+                ?? create(MessageSchema, { chatId: req.chatId, role: Role.USER, parts: [{ id: 'text-1', kind: { case: 'text', value: req.text } }] });
+            const result = { message: mine, chat };
+            if (key) {
+                recentSends.set(key, result);
+                if (recentSends.size > 500) {recentSends.delete(recentSends.keys().next().value as string);}
+            }
+            return result;
+        },
+
+        async answerQuestion(req) {
+            const { process } = await load(req.chatId);
+            const question = process.pendingAskUser?.find(q => q.questionId === req.questionId);
+            if (!question) {throw new ConnectError(`question ${req.questionId} is not waiting`, Code.FailedPrecondition);}
+            const option = question.options?.find(o => o.label === req.answer || o.value === req.answer);
+            const answer = question.type === 'yes-no' || question.type === 'confirm'
+                ? (/^y(es)?$/i.test(req.answer) ? 'yes' : /^no?$/i.test(req.answer) ? 'no' : req.answer)
+                : question.type === 'multi-select' ? [option?.value ?? req.answer] : option?.value ?? req.answer;
+            await post(base(), `/api/processes/${encodeURIComponent(req.chatId)}/ask-user-response`, 'POST', {
+                batchId: question.batchId,
+                answers: [{ questionId: question.questionId, answer }],
+            });
+            return { chat: (await load(req.chatId)).chat };
+        },
+
+        async *watchChats(req, context): AsyncGenerator<WatchChatsResponse> {
+            const event = (e: WatchChatsResponse['event']) => ({ event: e }) as WatchChatsResponse;
+            const sent = new Map<string, Chat>();
+            for (const chat of await listFiltered(req)) {
+                sent.set(chat.id, chat);
+                yield event({ case: 'chat', value: chat });
+            }
+            yield event({ case: 'synced', value: true });
+            let lastSent = Date.now();
+            while (!context.signal.aborted) {
+                await sleep(pollMs, context.signal);
+                if (context.signal.aborted) {break;}
+                const current = await listFiltered(req);
+                const ids = new Set(current.map(c => c.id));
+                for (const chat of current) {
+                    const before = sent.get(chat.id);
+                    if (!before || !equals(ChatSchema, before, chat)) {
+                        sent.set(chat.id, chat);
+                        lastSent = Date.now();
+                        yield event({ case: 'chat', value: chat });
+                    }
+                }
+                for (const id of [...sent.keys()].filter(id => !ids.has(id))) {
+                    sent.delete(id);
+                    lastSent = Date.now();
+                    yield event({ case: 'removedChatId', value: id });
+                }
+                if (Date.now() - lastSent >= heartbeatMs) {
+                    lastSent = Date.now();
+                    yield event({ case: 'heartbeat', value: true });
+                }
+            }
+        },
+
+        async *watchChat(req, context): AsyncGenerator<WatchChatResponse> {
+            const event = (e: WatchChatResponse['event']) => ({ event: e }) as WatchChatResponse;
+            const first = await load(req.chatId);
+            let chat = first.chat;
+            const sentMessages = new Map<string, Message>();
+            // Read the messages before the first event so every later change is seen as a change.
+            const { messages: initial } = await messagesPage(first.process, PAGE_SIZE);
+            yield event({ case: 'chat', value: chat });
+            const afterIndex = initial.findIndex(m => m.id === req.afterMessageId);
+            for (const m of initial) {
+                sentMessages.set(m.id, m);
+            }
+            if (req.afterMessageId) {
+                for (const m of initial.slice(afterIndex + 1)) {
+                    yield event({ case: 'message', value: m });
+                }
+            }
+            let lastSent = Date.now();
+            while (!context.signal.aborted) {
+                await sleep(pollMs, context.signal);
+                if (context.signal.aborted) {break;}
+                let next: { chat: Chat; process: AIProcess };
+                try {
+                    next = await load(req.chatId);
+                } catch (err) {
+                    if (err instanceof ConnectError && err.code === Code.NotFound) {return;}
+                    throw err;
+                }
+                if (!equals(ChatSchema, chat, next.chat)) {
+                    chat = next.chat;
+                    lastSent = Date.now();
+                    yield event({ case: 'chat', value: chat });
+                }
+                const { messages } = await messagesPage(next.process, 4);
+                for (const m of messages) {
+                    const before = sentMessages.get(m.id);
+                    if (before && equals(MessageSchema, before, m)) {continue;}
+                    sentMessages.set(m.id, m);
+                    lastSent = Date.now();
+                    const onlyTextGrew = before && m.streaming && before.parts.length === m.parts.length
+                        && before.parts.slice(0, -1).every((p, i) => equals(PartSchema, p, m.parts[i]));
+                    if (onlyTextGrew) {
+                        yield event({ case: 'part', value: create(PartUpdateSchema, { messageId: m.id, part: m.parts[m.parts.length - 1] }) });
+                    } else {
+                        yield event({ case: 'message', value: m });
+                    }
+                }
+                if (Date.now() - lastSent >= heartbeatMs) {
+                    lastSent = Date.now();
+                    yield event({ case: 'heartbeat', value: true });
+                }
+            }
+        },
+    };
+    router.service(ChatService, impl);
+}
+

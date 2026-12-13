@@ -75,6 +75,7 @@ import { createCLIAIInvoker } from '../ai-invoker';
 import { shortenHostname } from './core/hostname-utils';
 import { createRpcHandler } from './rpc/rpc-handler';
 import { readCocVersion, registerServerService } from './rpc/server-service';
+import { registerChatService } from './rpc/chat-service';
 import { registerProjectService } from './rpc/project-service';
 import { registerProviderService } from './rpc/provider-service';
 import { gitInfoCache } from './git/git-info-cache';
@@ -1016,6 +1017,7 @@ export async function createExecutionServer(options: ExecutionServerOptions = {}
             startedAt: new Date(),
         });
         registerProjectService(router, rpcDeps.projects);
+        registerChatService(router, { dataDir, store, getLocalBaseUrl: () => localBaseUrl });
         if (rpcDeps.providers) {
             registerProviderService(router, rpcDeps.providers);
         }
