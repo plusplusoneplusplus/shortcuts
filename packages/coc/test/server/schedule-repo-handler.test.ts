@@ -13,12 +13,13 @@ import * as path from 'path';
 import { createExecutionServer } from '../../src/server/index';
 import { SqliteProcessStore } from '@plusplusoneplusplus/forge';
 import type { ExecutionServer } from '@plusplusoneplusplus/coc-server';
+import { withScheduleRpc } from './helpers/schedule-rpc';
 
 // ============================================================================
 // Helpers
 // ============================================================================
 
-function request(
+function rawRequest(
     url: string,
     options: { method?: string; body?: string; headers?: Record<string, string> } = {}
 ): Promise<{ status: number; body: string }> {
@@ -45,6 +46,8 @@ function request(
         req.end();
     });
 }
+
+const request = withScheduleRpc(rawRequest);
 
 function patchJSON(url: string, data: unknown) {
     return request(url, {

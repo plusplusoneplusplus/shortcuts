@@ -1,19 +1,10 @@
 import type {
   CreateScheduleApiTokenResponse,
-  CreateScheduleRequest,
-  DeleteScheduleResponse,
-  ListSchedulesResponse,
   MoveScheduleRequest,
   RefineScheduleInstructionsRequest,
   RefineScheduleInstructionsResponse,
-  RunScheduleRequest,
-  RunScheduleResponse,
-  Schedule,
   ScheduleEventsResponse,
-  ScheduleHistoryResponse,
   ScheduleMutationResponse,
-  ScheduleStatus,
-  UpdateScheduleRequest,
 } from '../contracts';
 import type { CocRequestOptions, RequestAdapter } from '../types';
 import { encodePathSegment } from '../url';
@@ -26,45 +17,13 @@ function schedulePath(workspaceId: string, scheduleId: string, suffix = ''): str
   return schedulesPath(workspaceId, `/${encodePathSegment(scheduleId)}${suffix}`);
 }
 
+/**
+ * The schedule routes AutomationService did not replace: move, refine, the API
+ * trigger token and fire path, and repo-event status. List, create, update,
+ * delete, run and history are AutomationService RPCs (`@plusplusoneplusplus/coc-api`).
+ */
 export class SchedulesClient {
   constructor(private readonly transport: RequestAdapter) {}
-
-  async list(workspaceId: string): Promise<Schedule[]> {
-    const response = await this.transport.request<ListSchedulesResponse>(schedulesPath(workspaceId));
-    return response.schedules ?? [];
-  }
-
-  create(workspaceId: string, request: CreateScheduleRequest): Promise<ScheduleMutationResponse> {
-    return this.transport.request<ScheduleMutationResponse>(schedulesPath(workspaceId), {
-      method: 'POST',
-      body: { ...request },
-    });
-  }
-
-  update(workspaceId: string, scheduleId: string, request: UpdateScheduleRequest): Promise<ScheduleMutationResponse> {
-    return this.transport.request<ScheduleMutationResponse>(schedulePath(workspaceId, scheduleId), {
-      method: 'PATCH',
-      body: { ...request },
-    });
-  }
-
-  setStatus(workspaceId: string, scheduleId: string, status: ScheduleStatus): Promise<ScheduleMutationResponse> {
-    return this.update(workspaceId, scheduleId, { status });
-  }
-
-  enable(workspaceId: string, scheduleId: string): Promise<ScheduleMutationResponse> {
-    return this.setStatus(workspaceId, scheduleId, 'active');
-  }
-
-  disable(workspaceId: string, scheduleId: string): Promise<ScheduleMutationResponse> {
-    return this.setStatus(workspaceId, scheduleId, 'paused');
-  }
-
-  delete(workspaceId: string, scheduleId: string): Promise<DeleteScheduleResponse> {
-    return this.transport.request<DeleteScheduleResponse>(schedulePath(workspaceId, scheduleId), {
-      method: 'DELETE',
-    });
-  }
 
   move(workspaceId: string, scheduleId: string, destination: MoveScheduleRequest['destination']): Promise<ScheduleMutationResponse> {
     return this.transport.request<ScheduleMutationResponse>(schedulePath(workspaceId, scheduleId, '/move'), {
@@ -94,13 +53,6 @@ export class SchedulesClient {
     });
   }
 
-  run(workspaceId: string, scheduleId: string, request: RunScheduleRequest = {}): Promise<RunScheduleResponse> {
-    return this.transport.request<RunScheduleResponse>(schedulePath(workspaceId, scheduleId, '/run'), {
-      method: 'POST',
-      body: { ...request },
-    });
-  }
-
   /** Turn on the API trigger, or rotate its token. The token is returned only here. */
   createApiToken(workspaceId: string, scheduleId: string): Promise<CreateScheduleApiTokenResponse> {
     return this.transport.request<CreateScheduleApiTokenResponse>(schedulePath(workspaceId, scheduleId, '/api-token'), {
@@ -123,10 +75,5 @@ export class SchedulesClient {
   /** Repo-event source status and recently skipped events. */
   events(workspaceId: string, scheduleId: string): Promise<ScheduleEventsResponse> {
     return this.transport.request<ScheduleEventsResponse>(schedulePath(workspaceId, scheduleId, '/events'));
-  }
-
-  async history(workspaceId: string, scheduleId: string): Promise<ScheduleHistoryResponse['history']> {
-    const response = await this.transport.request<ScheduleHistoryResponse>(schedulePath(workspaceId, scheduleId, '/history'));
-    return response.history ?? [];
   }
 }
