@@ -22,6 +22,7 @@ import { getCocClientForWorkspace } from './cloneRegistry';
 import { getCocClientFor, getSpaCocClient } from '../api/cocClient';
 import { isContainerMode, getRawApiBase } from '../utils/config';
 import { CocClient } from '@plusplusoneplusplus/coc-client';
+import { getUserPreferences, patchUserPreferences } from '../api/settings';
 
 export async function listWorkspaces(): Promise<WorkspaceInfo[]> {
     // In container mode, always fetch the aggregated workspace list from the
@@ -200,11 +201,11 @@ export function listQueueRepos(): Promise<QueueReposResponse> {
 }
 
 export function getGlobalPreferences(): Promise<GlobalPreferences> {
-    return getSpaCocClient().preferences.getGlobal();
+    return getUserPreferences();
 }
 
 export function updateGlobalPreferences(preferences: GlobalPreferences): Promise<GlobalPreferences> {
-    return getSpaCocClient().preferences.updateGlobal(preferences);
+    return patchUserPreferences(preferences);
 }
 
 export function syncMyWork(request: MyWorkSyncRequest = {}): Promise<MyWorkSyncResponse> {

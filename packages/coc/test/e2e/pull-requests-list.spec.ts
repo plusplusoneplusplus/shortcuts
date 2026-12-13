@@ -3,7 +3,7 @@ import * as fs from 'fs';
 import * as os from 'os';
 import * as path from 'path';
 import { test, expect, safeRmSync } from './fixtures/server-fixture';
-import { seedWorkspace, request } from './fixtures/seed';
+import { seedWorkspace, request, updateServerSettings } from './fixtures/seed';
 import { setupPrRoutes } from './fixtures/pr-mock';
 import { resolveCanonicalOriginId } from '@plusplusoneplusplus/coc-shared';
 import { gotoWorkspace } from './fixtures/remote-shell';
@@ -18,10 +18,7 @@ import {
 
 /** Enable the Pull Requests feature flag on the running server. */
 async function enablePullRequestsFeature(serverUrl: string): Promise<void> {
-    const res = await request(`${serverUrl}/api/admin/config`, {
-        method: 'PUT',
-        body: JSON.stringify({ 'pullRequests.enabled': true }),
-    });
+    const res = await updateServerSettings(serverUrl, { 'pullRequests.enabled': true });
     if (res.status !== 200) {
         throw new Error(`Failed to enable PR feature: ${res.status} ${res.body}`);
     }

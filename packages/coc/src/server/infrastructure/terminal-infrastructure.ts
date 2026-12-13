@@ -1,7 +1,7 @@
 /**
  * Creates the TerminalWebSocketServer (which internally owns a
  * TerminalSessionManager) and returns both references. Returns `undefined`
- * when the feature is disabled via config or node-pty is unavailable.
+ * when the feature is disabled via config or the terminal module cannot load.
  *
  * Follows the same factory pattern as queue-infrastructure, schedule-infrastructure, etc.
  */
@@ -26,9 +26,9 @@ export interface TerminalInfrastructure {
 // ============================================================================
 
 /**
- * Uses dynamic `require()` because node-pty is an optional dependency — on
- * machines without native build tools it won't be installed. The try/catch
- * detects this at runtime and gracefully falls back to `undefined`.
+ * Uses dynamic `require()` so a terminal module that fails to load (for
+ * example a broken native addon) disables the feature instead of the server.
+ * The try/catch falls back to `undefined`.
  *
  * @param resolvedConfig - Resolved CLI config (checked for `terminal.enabled`).
  * @param dataDir - Root data dir; terminal state is persisted under
@@ -45,15 +45,14 @@ export function createTerminalInfrastructure(
 
     let TerminalWebSocketServerCtor: typeof TerminalWebSocketServer;
     try {
-        // Dynamic import — this module depends on node-pty (optionalDependency).
-        // If node-pty failed to install, the require() will throw and we
-        // gracefully disable the terminal feature.
+        // Dynamic import — if the terminal module fails to load, the require()
+        // throws and we gracefully disable the terminal feature.
         const wsMod = require('../terminal/terminal-ws-server');
         TerminalWebSocketServerCtor = wsMod.TerminalWebSocketServer;
     } catch (err) {
         getServerLogger().warn(
             { err },
-            '[Terminal] node-pty unavailable — terminal feature disabled',
+            '[Terminal] terminal module unavailable — terminal feature disabled',
         );
         return undefined;
     }

@@ -7,12 +7,12 @@ import { createContext, useContext, useReducer, useEffect, useRef, type ReactNod
 import type { DashboardTab, RepoSubTab, SettingsSection, ConversationCacheEntry, SkillsSubTab, AdminSubTab, TasksPanelNavState } from '../types/dashboard';
 import { REPO_SUB_TAB_VALUES } from '../types/dashboard';
 import type { WsStatus } from '../hooks/useWebSocket';
-import { getSpaCocClient } from '../api/cocClient';
 import { getCocClientForWorkspace } from '../repos/cloneRegistry';
 import { getRepoPreferences, patchRepoPreferences } from '../api/repoPreferences';
 import { isContainerMode, setCurrentAgentId } from '../utils/config';
 import { isQueueProcessId, toTaskId } from '../utils/queue-process-id';
 import { isRepoGroupWorkspaceId, isVirtualWorkspaceId } from '../repos/virtualWorkspaceIds';
+import { patchUserPreferences } from '../api/settings';
 
 // ── Sidebar persistence ────────────────────────────────────────────────
 
@@ -483,7 +483,7 @@ export function appReducer(state: AppContextState, action: AppAction): AppContex
         case 'TOGGLE_REPOS_SIDEBAR': {
             const next = !state.reposSidebarCollapsed;
             try { localStorage.setItem(SIDEBAR_KEY, String(next)); } catch { /* SSR / test */ }
-            getSpaCocClient().preferences.patchGlobal({ reposSidebarCollapsed: next }).catch(() => {});
+            patchUserPreferences({ reposSidebarCollapsed: next }).catch(() => {});
             return { ...state, reposSidebarCollapsed: next };
         }
         case 'SET_REPOS_SIDEBAR_COLLAPSED':
@@ -699,7 +699,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
 
         if (workspaceSaveRef.current) clearTimeout(workspaceSaveRef.current);
         workspaceSaveRef.current = setTimeout(() => {
-            getSpaCocClient().preferences.patchGlobal({ activityFilters: { workspace: state.workspace } } as any).catch(() => {});
+            patchUserPreferences({ activityFilters: { workspace: state.workspace } } as any).catch(() => {});
         }, 500);
 
         return () => { if (workspaceSaveRef.current) clearTimeout(workspaceSaveRef.current); };
@@ -719,7 +719,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
 
         if (myWorkFilterSaveRef.current) clearTimeout(myWorkFilterSaveRef.current);
         myWorkFilterSaveRef.current = setTimeout(() => {
-            getSpaCocClient().preferences.patchGlobal({ activityFilters: { myWorkExcludedTypes: cur } } as any).catch(() => {});
+            patchUserPreferences({ activityFilters: { myWorkExcludedTypes: cur } } as any).catch(() => {});
         }, 500);
 
         return () => { if (myWorkFilterSaveRef.current) clearTimeout(myWorkFilterSaveRef.current); };

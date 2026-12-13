@@ -5,95 +5,13 @@ package coc.v1;
 import "google/protobuf/struct.proto";
 import "google/protobuf/timestamp.proto";
 
-// AdminService covers this server's own administration: its editable
-// settings, its log, and restarting it.
+// AdminService covers this server's own administration: its log and
+// restarting it. Settings are on SettingService.
 service AdminService {
-  // ListSettings is every admin-editable setting with its value, default,
-  // where the value came from, and how to show it.
-  rpc ListSettings(ListSettingsRequest) returns (ListSettingsResponse);
-  // UpdateSettings writes the given keys to the config file. A null value
-  // clears a nullable setting.
-  rpc UpdateSettings(UpdateSettingsRequest) returns (UpdateSettingsResponse);
   // ListLogs is the server's recent log, newest first.
   rpc ListLogs(ListLogsRequest) returns (ListLogsResponse);
   // RestartServer restarts this CoC process; the call answers before it goes.
   rpc RestartServer(RestartServerRequest) returns (RestartServerResponse);
-}
-
-enum SettingSource {
-  SETTING_SOURCE_UNSPECIFIED = 0;
-  SETTING_SOURCE_DEFAULT = 1;
-  SETTING_SOURCE_FILE = 2;
-  // Read from the running server, for example the bound address.
-  SETTING_SOURCE_RUNTIME = 3;
-}
-
-enum SettingRuntime {
-  SETTING_RUNTIME_UNSPECIFIED = 0;
-  // Takes effect at once.
-  SETTING_RUNTIME_LIVE = 1;
-  // Takes effect when the part that reads it reloads.
-  SETTING_RUNTIME_RELOADABLE = 2;
-  SETTING_RUNTIME_RESTART_REQUIRED = 3;
-}
-
-enum SettingType {
-  SETTING_TYPE_UNSPECIFIED = 0;
-  SETTING_TYPE_BOOLEAN = 1;
-  SETTING_TYPE_STRING = 2;
-  SETTING_TYPE_NUMBER = 3;
-  // One of enum_values.
-  SETTING_TYPE_ENUM = 4;
-  // Any JSON the server validates itself.
-  SETTING_TYPE_OTHER = 5;
-}
-
-message Setting {
-  // Dot-separated, for example "sandboxes.hostEnabled".
-  string key = 1;
-  google.protobuf.Value value = 2;
-  google.protobuf.Value default_value = 3;
-  SettingSource source = 4;
-  SettingRuntime runtime = 5;
-  SettingType type = 6;
-  repeated string enum_values = 7;
-  // Accepts null, which clears it back to the default.
-  bool nullable = 8;
-  // Display; empty when the setting has a page of its own in the dashboard.
-  string label = 9;
-  string hint = 10;
-  // Settings tab it shows on, for example "chat" or "sandboxes".
-  string tab = 11;
-  string group = 12;
-  // Sort key within the group; can be fractional.
-  double order = 13;
-  // "restart", "experimental" or "preview", or empty.
-  string badge = 14;
-  // Shown only while this other boolean setting is on.
-  string depends_on = 15;
-}
-
-message ListSettingsRequest {
-  // Only settings on this tab; empty for all.
-  string tab = 1;
-}
-
-message ListSettingsResponse {
-  repeated Setting settings = 1;
-  // Bumps with every write.
-  int64 revision = 2;
-}
-
-message UpdateSettingsRequest {
-  map<string, google.protobuf.Value> values = 1;
-}
-
-message UpdateSettingsResponse {
-  // The settings written, with their new values.
-  repeated Setting settings = 1;
-  int64 revision = 2;
-  // A written setting needs RestartServer to take effect.
-  bool restart_required = 3;
 }
 
 enum LogLevel {

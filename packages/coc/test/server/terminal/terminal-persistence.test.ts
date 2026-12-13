@@ -68,7 +68,7 @@ function readMeta(workspaceId: string, sessionId: string): Record<string, unknow
 
 function createManager(opts: Record<string, unknown> = {}): TerminalSessionManager {
     return new TerminalSessionManager({
-        nodePtyModule: { spawn: mockSpawn },
+        ptyModule: { spawn: mockSpawn },
         dataDir,
         ...opts,
     } as any);
@@ -192,7 +192,7 @@ describe('TerminalPersistence', () => {
 
 describe('TerminalSessionManager persistence', () => {
     it('is disabled when no dataDir is configured', () => {
-        const manager = new TerminalSessionManager({ nodePtyModule: { spawn: mockSpawn } } as any);
+        const manager = new TerminalSessionManager({ ptyModule: { spawn: mockSpawn } } as any);
         expect(manager.persistenceEnabled).toBe(false);
 
         const session = manager.createSession('ws-a', '/tmp/project');

@@ -19,7 +19,9 @@ import {
     sendJson,
     send404,
 } from './shared/router';
-import { getDefaultCorsPolicy } from './shared/cors';
+import { getDefaultCorsPolicy, applyCorsHeaders } from './shared/cors';
+import { isCompressibleType, sendAsset } from './shared/compressed-assets';
+import { DASHBOARD_ASSET_PATH, getDashboardAsset } from './spa/html-template';
 import type { CorsPolicy } from './shared/cors';
 
 // ============================================================================
@@ -149,7 +151,7 @@ export function createRequestHandler(
                 if (pathname === '/' || pathname === '/index.html') {
                     return undefined; // SPA handles root
                 }
-                return path.join(staticDir, pathname);
+                return resolveInside(staticDir, pathname);
             },
         });
     }
@@ -182,9 +184,99 @@ export function createRequestHandler(
             return;
         }
 
+        const method = (req.method || 'GET').toUpperCase();
+        if ((method === 'GET' || method === 'HEAD') && !pathname.startsWith('/api/')) {
+            // Hashed dashboard bundle: immutable, compressed.
+            const assetMatch = DASHBOARD_ASSET_PATH.exec(pathname);
+            if (assetMatch) {
+                const asset = getDashboardAsset(assetMatch[2] as 'css' | 'js');
+                // A stale hash (page loaded before a rebuild) still gets the
+                // current bundle, but must not be cached under the old URL.
+                const current = asset.hash === assetMatch[1];
+                applyCorsHeaders(req, res, corsPolicy);
+                void sendAsset(req, res, {
+                    identity: `bundle:${asset.kind}:${asset.hash}`,
+                    body: asset.bytes,
+                    contentType: asset.contentType,
+                    cacheControl: current ? IMMUTABLE_CACHE : 'no-cache',
+                    etag: `"${asset.hash}"`,
+                });
+                return;
+            }
+            // Other text assets in the dashboard dist (Monaco/pdf.js workers,
+            // vendor bundles): compressed, revalidated by ETag.
+            if (staticDir && pathname !== '/' && pathname !== '/index.html') {
+                const filePath = resolveInside(staticDir, pathname);
+                const contentType = filePath ? STATIC_TEXT_TYPES[path.extname(filePath).toLowerCase()] : undefined;
+                if (filePath && contentType && isCompressibleType(contentType)) {
+                    const stat = statFile(filePath);
+                    if (stat) {
+                        const tag = `"${stat.size.toString(16)}-${Math.floor(stat.mtimeMs).toString(16)}"`;
+                        applyCorsHeaders(req, res, corsPolicy);
+                        void readFileCached(filePath, stat.mtimeMs).then(body => sendAsset(req, res, {
+                            identity: `static:${filePath}:${tag}`,
+                            body,
+                            contentType,
+                            cacheControl: 'public, max-age=3600',
+                            etag: tag,
+                        })).catch(() => {
+                            if (!res.headersSent) {res.writeHead(500);}
+                            res.end();
+                        });
+                        return;
+                    }
+                }
+            }
+        }
+
         // Delegate to base router
         baseHandler(req, res);
     };
+}
+
+// ============================================================================
+// Static asset helpers
+// ============================================================================
+
+const IMMUTABLE_CACHE = 'public, max-age=31536000, immutable';
+
+/** Text-like files in the dashboard dist that are worth compressing. */
+const STATIC_TEXT_TYPES: Record<string, string> = {
+    '.js': 'application/javascript; charset=utf-8',
+    '.mjs': 'application/javascript; charset=utf-8',
+    '.css': 'text/css; charset=utf-8',
+    '.json': 'application/json; charset=utf-8',
+    '.svg': 'image/svg+xml',
+    '.map': 'application/json; charset=utf-8',
+};
+
+/** Join a request path onto a root, refusing anything that escapes it. */
+function resolveInside(root: string, pathname: string): string | undefined {
+    const resolvedRoot = path.resolve(root);
+    const filePath = path.resolve(resolvedRoot, '.' + (pathname.startsWith('/') ? pathname : '/' + pathname));
+    if (filePath !== resolvedRoot && !filePath.startsWith(resolvedRoot + path.sep)) {return undefined;}
+    return filePath;
+}
+
+function statFile(filePath: string): fs.Stats | undefined {
+    try {
+        const stat = fs.statSync(filePath);
+        return stat.isFile() ? stat : undefined;
+    } catch {
+        return undefined;
+    }
+}
+
+/** Last read of each static file, so a revisit does not re-read MBs from disk. */
+const staticFileBodies = new Map<string, { mtimeMs: number; body: Promise<Buffer> }>();
+
+function readFileCached(filePath: string, mtimeMs: number): Promise<Buffer> {
+    const hit = staticFileBodies.get(filePath);
+    if (hit && hit.mtimeMs === mtimeMs) {return hit.body;}
+    const body = fs.promises.readFile(filePath);
+    staticFileBodies.set(filePath, { mtimeMs, body });
+    body.catch(() => staticFileBodies.delete(filePath));
+    return body;
 }
 
 // Re-export helpers for backward compatibility

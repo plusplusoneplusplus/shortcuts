@@ -17,7 +17,7 @@ import { useApp } from '../../contexts/AppContext';
 import { useRepos } from '../../contexts/ReposContext';
 import { RemoteConnectionPoller } from '../remote-shell/RemoteConnectionPoller';
 import { isRemoteRepo } from '../../repos/repoGrouping';
-import { getSpaCocClient, getSpaCocClientErrorMessage } from '../../api/cocClient';
+import { getSpaCocClientErrorMessage } from '../../api/cocClient';
 import { applyRuntimeConfigPatch } from '../../utils/config';
 import { useBreakpoint } from '../../hooks/ui/useBreakpoint';
 import { isMacDesktopShell } from '../../hooks/ui/useDesktopShell';
@@ -58,6 +58,7 @@ import {
     type ShellProject,
     type ShellRoute,
 } from './projectsModel';
+import { updateServerConfig } from '../../api/settings';
 
 function useShellRoute(): ShellRoute {
     const [hash, setHash] = useState(() => window.location.hash);
@@ -71,7 +72,7 @@ function useShellRoute(): ShellRoute {
 
 /** Turn the new look off for this server and switch the page back at once. */
 export async function switchToClassicLook(): Promise<void> {
-    await getSpaCocClient().admin.updateConfig({ 'features.projectsShell': false } as never);
+    await updateServerConfig({ 'features.projectsShell': false } as never);
     applyRuntimeConfigPatch({ projectsShellEnabled: false });
 }
 

@@ -4,7 +4,7 @@
  * The Chat Style section owns settings that do not fit the registry-driven
  * Features card: `features.defaultChatStyle` (a select the Features card no
  * longer renders) and `features.chatStylePrompts` (multiline per-style prompt
- * text). State, dirty tracking, and the `PUT /api/admin/config` payload all
+ * text). State, dirty tracking, and the `updateServerConfig` payload all
  * live here so the card stays presentational.
  *
  * Textareas always hold the *effective* text — the override when one is set,
@@ -26,6 +26,7 @@ import {
     type ChatStylePromptOverrides,
     type EditableChatStyle,
 } from '@plusplusoneplusplus/coc-client';
+import { updateServerConfig } from '../api/settings';
 
 const DEFAULT_CHAT_STYLE_KEY = 'features.defaultChatStyle';
 
@@ -123,10 +124,10 @@ export function useAdminChatStyleSettings(options: {
     const handleSave = useCallback(async () => {
         setSaving(true);
         try {
-            await adminServer.client.admin.updateConfig({
+            await updateServerConfig({
                 [DEFAULT_CHAT_STYLE_KEY]: defaultChatStyle,
                 [CHAT_STYLE_PROMPTS_KEY]: overrides,
-            });
+            }, adminServer.client);
             addToast('Settings saved', 'success');
             // The Features card no longer carries this key, so its runtime flag
             // has to be patched from here to keep the SPA in sync without a reload.

@@ -62,7 +62,7 @@ function terminalsDir(workspaceId: string): string {
 
 function createManager(opts: Record<string, unknown> = {}): TerminalSessionManager {
     return new TerminalSessionManager({
-        nodePtyModule: { spawn: mockSpawn },
+        ptyModule: { spawn: mockSpawn },
         dataDir,
         ...opts,
     } as any);
@@ -85,7 +85,7 @@ afterEach(() => {
 describe('AC-08 live session cap', () => {
     it('defaults to MAX_LIVE_SESSIONS (100), not the old limit of 10', () => {
         expect(MAX_LIVE_SESSIONS).toBe(100);
-        const manager = new TerminalSessionManager({ nodePtyModule: { spawn: mockSpawn } } as any);
+        const manager = new TerminalSessionManager({ ptyModule: { spawn: mockSpawn } } as any);
         for (let i = 0; i < 11; i++) manager.createSession('ws-a', '/tmp');
         expect(manager.liveSize).toBe(11);
     });
@@ -219,7 +219,7 @@ describe('AC-08 closed session eviction', () => {
 
     it('runs eviction without persistence configured', () => {
         const manager = new TerminalSessionManager({
-            nodePtyModule: { spawn: mockSpawn },
+            ptyModule: { spawn: mockSpawn },
             maxSessions: 200,
             maxClosedSessions: 1,
         } as any);

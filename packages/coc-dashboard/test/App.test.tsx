@@ -24,11 +24,11 @@ vi.mock('../src/react/hooks/useWebSocket', () => ({
     },
 }));
 
-// ── Bootstrap: fetchApi ──────────────────────────────────────────
+// ── Bootstrap: user preferences (SettingService, USER scope) ─────────
 
-const mockFetchApi = vi.fn();
-vi.mock('../src/react/hooks/useApi', () => ({
-    fetchApi: (...args: any[]) => mockFetchApi(...args),
+const mockGetUserPreferences = vi.fn();
+vi.mock('../src/react/api/settings', () => ({
+    getUserPreferences: (...args: any[]) => mockGetUserPreferences(...args),
 }));
 
 const mockQueueList = vi.fn();
@@ -208,8 +208,8 @@ describe('App bootstrap', () => {
         mockQueueDispatch.mockClear();
         mockAddNotification.mockClear();
         mockAddToast.mockClear();
-        mockFetchApi.mockReset();
-        mockFetchApi.mockResolvedValue({});
+        mockGetUserPreferences.mockReset();
+        mockGetUserPreferences.mockResolvedValue({});
         mockWsConnect.mockClear();
         mockQueueList.mockReset();
         mockQueueList.mockResolvedValue({ queued: [], running: [] });
@@ -222,7 +222,7 @@ describe('App bootstrap', () => {
     });
 
     it('fetches /preferences on mount and dispatches SET_WELCOME_PREFERENCES', async () => {
-        mockFetchApi.mockResolvedValueOnce({
+        mockGetUserPreferences.mockResolvedValue({
             hasSeenWelcome: true,
             onboardingProgress: { step1: true },
             dismissedTips: ['tip1'],
@@ -230,7 +230,7 @@ describe('App bootstrap', () => {
 
         render(<App />);
 
-        await waitFor(() => expect(mockFetchApi).toHaveBeenCalledWith('/preferences'));
+        await waitFor(() => expect(mockGetUserPreferences).toHaveBeenCalled());
 
         expect(mockAppDispatch).toHaveBeenCalledWith({
             type: 'SET_WELCOME_PREFERENCES',
@@ -244,7 +244,7 @@ describe('App bootstrap', () => {
 
     it('dispatches SET_REPOS_SIDEBAR_COLLAPSED and writes localStorage when reposSidebarCollapsed is boolean', async () => {
         const spy = vi.spyOn(Storage.prototype, 'setItem');
-        mockFetchApi.mockResolvedValueOnce({ reposSidebarCollapsed: true });
+        mockGetUserPreferences.mockResolvedValue({ reposSidebarCollapsed: true });
 
         render(<App />);
 
@@ -260,7 +260,7 @@ describe('App bootstrap', () => {
     });
 
     it('dispatches SET_WELCOME_PREFERENCES for an empty successful preferences response', async () => {
-        mockFetchApi.mockResolvedValueOnce({});
+        mockGetUserPreferences.mockResolvedValue({});
 
         render(<App />);
 
@@ -278,7 +278,7 @@ describe('App bootstrap', () => {
     });
 
     it('dispatches SET_PREFERENCES_LOAD_FAILED when /preferences returns null so UI does not stall', async () => {
-        mockFetchApi.mockResolvedValueOnce(null);
+        mockGetUserPreferences.mockResolvedValue(null);
 
         render(<App />);
 
@@ -290,7 +290,7 @@ describe('App bootstrap', () => {
     });
 
     it('dispatches SET_PREFERENCES_LOAD_FAILED on network failure so UI does not stall', async () => {
-        mockFetchApi.mockRejectedValueOnce(new Error('network failure'));
+        mockGetUserPreferences.mockRejectedValue(new Error('network failure'));
 
         render(<App />);
 
@@ -302,7 +302,7 @@ describe('App bootstrap', () => {
     });
 
     it('calls WebSocket connect after preferences fetch succeeds', async () => {
-        mockFetchApi.mockResolvedValueOnce({ hasSeenWelcome: false });
+        mockGetUserPreferences.mockResolvedValue({ hasSeenWelcome: false });
 
         render(<App />);
 
@@ -310,7 +310,7 @@ describe('App bootstrap', () => {
     });
 
     it('calls WebSocket connect even when preferences fetch fails', async () => {
-        mockFetchApi.mockRejectedValueOnce(new Error('network failure'));
+        mockGetUserPreferences.mockRejectedValue(new Error('network failure'));
 
         render(<App />);
 
@@ -318,17 +318,11 @@ describe('App bootstrap', () => {
     });
 
     it('refreshes welcome preferences when WebSocket reconnects after server restart', async () => {
-        mockFetchApi
-            .mockResolvedValueOnce({
-                hasSeenWelcome: true,
-                onboardingProgress: { hasCompletedTour: false },
-                dismissedTips: [],
-            })
-            .mockResolvedValueOnce({
-                hasSeenWelcome: true,
-                onboardingProgress: { hasCompletedTour: true },
-                dismissedTips: [],
-            });
+        mockGetUserPreferences.mockResolvedValue({
+            hasSeenWelcome: true,
+            onboardingProgress: { hasCompletedTour: false },
+            dismissedTips: [],
+        });
 
         render(<App />);
 
@@ -344,11 +338,17 @@ describe('App bootstrap', () => {
             }),
         );
 
+        const readsBeforeReconnect = mockGetUserPreferences.mock.calls.length;
+        mockGetUserPreferences.mockResolvedValue({
+            hasSeenWelcome: true,
+            onboardingProgress: { hasCompletedTour: true },
+            dismissedTips: [],
+        });
         await act(async () => {
             await capturedOnConnect?.();
         });
 
-        expect(mockFetchApi).toHaveBeenNthCalledWith(2, '/preferences');
+        expect(mockGetUserPreferences.mock.calls.length).toBeGreaterThan(readsBeforeReconnect);
         expect(mockAppDispatch).toHaveBeenCalledWith({
             type: 'SET_WELCOME_PREFERENCES',
             payload: {
@@ -491,7 +491,7 @@ describe('App WebSocket events dispatch to correct context slice', () => {
         mockAppDispatch.mockClear();
         mockQueueDispatch.mockClear();
         mockAddNotification.mockClear();
-        mockFetchApi.mockResolvedValue(null);
+        mockGetUserPreferences.mockResolvedValue(null);
         mockQueueList.mockReset();
         mockQueueList.mockResolvedValue({ queued: [], running: [] });
         mockModelsList.mockReset();
@@ -608,7 +608,7 @@ describe('App WebSocket events dispatch to correct context slice', () => {
 describe('App connection-lost toast', () => {
     beforeEach(() => {
         mockAddToast.mockClear();
-        mockFetchApi.mockResolvedValue(null);
+        mockGetUserPreferences.mockResolvedValue(null);
         mockWsConnect.mockClear();
         mockQueueList.mockReset();
         mockQueueList.mockResolvedValue({ queued: [], running: [] });
@@ -643,7 +643,7 @@ describe('App review dialog lifecycle', () => {
         mockAppState = makeAppState({ workspaces });
         mockRemoteWorkspaces.current = [];
         mockAppDispatch.mockClear();
-        mockFetchApi.mockResolvedValue(null);
+        mockGetUserPreferences.mockResolvedValue(null);
         mockQueueList.mockReset();
         mockQueueList.mockResolvedValue({ queued: [], running: [] });
         mockModelsList.mockReset();
@@ -788,8 +788,8 @@ describe('App shell background', () => {
     beforeEach(() => {
         mockWsStatus = 'open';
         mockAppState = makeAppState();
-        mockFetchApi.mockReset();
-        mockFetchApi.mockResolvedValue({});
+        mockGetUserPreferences.mockReset();
+        mockGetUserPreferences.mockResolvedValue({});
         mockWsConnect.mockClear();
         mockQueueList.mockReset();
         mockQueueList.mockResolvedValue({ queued: [], running: [] });

@@ -3,6 +3,7 @@ import { cn } from '../../ui';
 import { useCocClient } from '../../repos/cloneRouting';
 import { formatRelativeTime } from '../../utils/format';
 import type { RunRecord } from '../schedules/scheduleTypes';
+import { schedulesApi } from '../../api/automations';
 
 export const HISTORY_PAGE_SIZE = 20;
 
@@ -49,7 +50,7 @@ export function RunHistoryList({ runs: initialRuns, scheduleId, wsId, onRunNow, 
     const refreshHistory = useCallback(async () => {
         setRefreshing(true);
         try {
-            const history = await cloneClient.schedules.history(wsId, scheduleId);
+            const history = await schedulesApi(cloneClient).history(wsId, scheduleId);
             setHistory(history);
         } catch { /* ignore */ }
         setRefreshing(false);

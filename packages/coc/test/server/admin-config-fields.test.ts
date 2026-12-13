@@ -5,7 +5,7 @@
  */
 
 import { describe, it, expect } from 'vitest';
-import { ADMIN_CONFIG_FIELDS, ADMIN_EDITABLE_KEYS, getAdminFieldMetadata } from '../../src/server/admin/admin-config-fields';
+import { ADMIN_CONFIG_FIELDS, ADMIN_EDITABLE_KEYS } from '../../src/server/admin/admin-config-fields';
 import type { AdminConfigFieldSpec } from '../../src/server/admin/admin-config-fields';
 import type { CLIConfig } from '@plusplusoneplusplus/coc-client';
 
@@ -548,23 +548,19 @@ describe('runtime classification', () => {
     }
 });
 
-// ── getAdminFieldMetadata() ───────────────────────────────────────────────────
+// ── field runtime metadata (served by SettingService.ListSettingDefinitions) ──
 
-describe('getAdminFieldMetadata()', () => {
-    it('returns metadata for every registered field', () => {
-        const meta = getAdminFieldMetadata();
+describe('admin field runtime', () => {
+    const runtimeOf = (key: string) => ADMIN_CONFIG_FIELDS.find(f => f.key === key)?.runtime;
+
+    it('every registered field declares how a change takes effect', () => {
         for (const field of ADMIN_CONFIG_FIELDS) {
-            expect(meta[field.key]).toEqual({ runtime: field.runtime });
+            expect(field.runtime).toBeTruthy();
         }
     });
 
-    it('includes restartRequired for terminal.enabled', () => {
-        const meta = getAdminFieldMetadata();
-        expect(meta['terminal.enabled'].runtime).toBe('restartRequired');
-    });
-
-    it('includes restartRequired for mcpOauth.enabled', () => {
-        const meta = getAdminFieldMetadata();
-        expect(meta['mcpOauth.enabled'].runtime).toBe('restartRequired');
+    it('terminal.enabled and mcpOauth.enabled need a restart', () => {
+        expect(runtimeOf('terminal.enabled')).toBe('restartRequired');
+        expect(runtimeOf('mcpOauth.enabled')).toBe('restartRequired');
     });
 });

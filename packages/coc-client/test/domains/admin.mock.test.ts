@@ -12,11 +12,8 @@ describe('AdminClient mock server contract', () => {
 
   it('round-trips admin configuration, stats, version, import, wipe, and restart routes', async () => {
     mock = await startMockServer();
-    const config = { resolved: { model: 'gpt-5.4', parallel: 2 }, sources: { model: 'config' } };
     const preview = { valid: true, preview: { processCount: 2, workspaceCount: 1 } };
     mock.on('GET', '/api/admin/data/stats', { body: { processCount: 2, totalBytes: 128 } });
-    mock.on('GET', '/api/admin/config', { body: config });
-    mock.on('PUT', '/api/admin/config', request => ({ body: { ...config, updated: request.body } }));
     mock.on('GET', '/api/admin/version', { body: { version: '1.2.3', commit: 'abc123' } });
     mock.on('POST', '/api/admin/import/preview', { body: preview });
     mock.on('GET', '/api/admin/import-token', { body: { token: 'import-token', expiresIn: 300 } });
@@ -27,8 +24,6 @@ describe('AdminClient mock server contract', () => {
     const client = createClient(mock);
 
     await expect(client.admin.getDataStats()).resolves.toMatchObject({ processCount: 2 });
-    await expect(client.admin.getConfig()).resolves.toEqual(config);
-    await expect(client.admin.updateConfig({ parallel: 3 })).resolves.toMatchObject({ updated: { parallel: 3 } });
     await expect(client.admin.getVersion()).resolves.toEqual({ version: '1.2.3', commit: 'abc123' });
     await expect(client.admin.previewImport({ version: 1 })).resolves.toEqual(preview);
     await expect(client.admin.getImportToken()).resolves.toEqual({ token: 'import-token', expiresIn: 300 });
@@ -39,13 +34,11 @@ describe('AdminClient mock server contract', () => {
 
     expectEmptyRequest(mock.requests[0], 'GET', '/api/admin/data/stats');
     expect(mock.requests[0].query).toEqual({});
-    expectEmptyRequest(mock.requests[1], 'GET', '/api/admin/config');
-    expectJsonRequest(mock.requests[2], 'PUT', '/api/admin/config', { parallel: 3 });
-    expectJsonRequest(mock.requests[4], 'POST', '/api/admin/import/preview', { version: 1 });
-    expectJsonRequest(mock.requests[6], 'POST', '/api/admin/import', { version: 1 }, { confirm: 'import-token', mode: 'merge' });
-    expectEmptyRequest(mock.requests[8], 'DELETE', '/api/admin/data', { confirm: 'wipe-token' });
-    expect(mock.requests[8].query).toEqual({ confirm: 'wipe-token' });
-    expectEmptyRequest(mock.requests[9], 'POST', '/api/admin/restart');
+    expectJsonRequest(mock.requests[2], 'POST', '/api/admin/import/preview', { version: 1 });
+    expectJsonRequest(mock.requests[4], 'POST', '/api/admin/import', { version: 1 }, { confirm: 'import-token', mode: 'merge' });
+    expectEmptyRequest(mock.requests[6], 'DELETE', '/api/admin/data', { confirm: 'wipe-token' });
+    expect(mock.requests[6].query).toEqual({ confirm: 'wipe-token' });
+    expectEmptyRequest(mock.requests[7], 'POST', '/api/admin/restart');
   });
 
   it('reads storage status', async () => {
@@ -56,17 +49,6 @@ describe('AdminClient mock server contract', () => {
     await expect(client.admin.getStorageStatus()).resolves.toMatchObject({ backend: 'sqlite' });
 
     expectEmptyRequest(mock.requests[0], 'GET', '/api/admin/storage/status');
-  });
-
-  it('propagates admin validation errors as CocApiError instances', async () => {
-    mock = await startMockServer();
-    mock.on('PUT', '/api/admin/config', {
-      status: 400,
-      body: { error: 'parallel must be a number greater than 0' },
-    });
-    const client = createClient(mock);
-
-    await expect(client.admin.updateConfig({ parallel: 0 })).rejects.toBeInstanceOf(CocApiError);
   });
 
   it('reads built-in prompts from the admin prompts route', async () => {

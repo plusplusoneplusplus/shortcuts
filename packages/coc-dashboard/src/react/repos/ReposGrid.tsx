@@ -1,7 +1,7 @@
 /**
  * ReposGrid — left sidebar listing repos grouped by remote URL.
  * Owns data fetching and enrichment for all repo sub-tabs.
- * Supports drag-and-drop reordering of groups persisted via /api/preferences.
+ * Supports drag-and-drop reordering of groups persisted in the user preferences.
  */
 
 import { useState, useEffect, useRef, useCallback } from 'react';
@@ -61,7 +61,7 @@ export function ReposGrid({ repos, onRefresh }: ReposGridProps) {
     const [menuOpen, setMenuOpen] = useState(false);
     const menuRef = useRef<HTMLDivElement>(null);
 
-    // Group order (persisted via /api/preferences)
+    // Group order (persisted in the user preferences)
     const [groupOrder, setGroupOrder] = useState<string[]>([]);
 
     // Drag state

@@ -1,6 +1,4 @@
 import type {
-  AdminConfigResponse,
-  AdminConfigUpdate,
   AdminDataStatsResponse,
   AdminImportMode,
   AdminImportPreviewResponse,
@@ -19,10 +17,6 @@ import type {
 } from '../contracts';
 import type { CocRequestOptions, NormalizedCocClientOptions, QueryPrimitive, RequestAdapter } from '../types';
 import { buildApiUrl } from '../url';
-
-function copyConfigUpdate(update: AdminConfigUpdate): AdminConfigUpdate {
-  return { ...update };
-}
 
 export class AdminClient {
   constructor(
@@ -52,17 +46,6 @@ export class AdminClient {
     return this.transport.request<AdminDataStatsResponse>('/admin/data/stats', {
       signal: options.signal,
       timeoutMs: options.timeoutMs,
-    });
-  }
-
-  getConfig(): Promise<AdminConfigResponse> {
-    return this.transport.request<AdminConfigResponse>('/admin/config');
-  }
-
-  updateConfig(update: AdminConfigUpdate): Promise<AdminConfigResponse> {
-    return this.transport.request<AdminConfigResponse>('/admin/config', {
-      method: 'PUT',
-      body: copyConfigUpdate(update),
     });
   }
 

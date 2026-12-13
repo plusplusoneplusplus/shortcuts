@@ -31,7 +31,7 @@ import * as fs from 'fs';
 import * as os from 'os';
 import * as path from 'path';
 import { test, expect, safeRmSync } from './fixtures/server-fixture';
-import { seedQueueTask, seedWorkspace, request } from './fixtures/seed';
+import { seedQueueTask, seedWorkspace, request, updateServerSettings } from './fixtures/seed';
 import type { Page } from '@playwright/test';
 
 // ---------------------------------------------------------------------------
@@ -92,10 +92,7 @@ async function seedAndWaitForTask(
  * the whisper group (which is the default at toolCompactness=3).
  */
 async function setToolCompactness(serverUrl: string, value: 0 | 1 | 2 | 3 = 0): Promise<void> {
-    await request(`${serverUrl}/api/admin/config`, {
-        method: 'PUT',
-        body: JSON.stringify({ toolCompactness: value }),
-    });
+    await updateServerSettings(serverUrl, { toolCompactness: value });
 }
 
 /** Navigate to the queue task detail page via the repo-scoped activity route. */

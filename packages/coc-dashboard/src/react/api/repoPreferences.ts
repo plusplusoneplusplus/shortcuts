@@ -1,7 +1,9 @@
 import type { CocClient, PerRepoPreferences } from '@plusplusoneplusplus/coc-client';
+import { getWorkspaceSettings, patchWorkspaceSettings } from './settings';
 import { configCacheKey, getOrFetchConfig, invalidateConfig, peekConfig } from './staticConfigCache';
 
-type PreferencesOwner = Pick<CocClient, 'preferences'> & Partial<Pick<CocClient, 'options'>>;
+/** The client whose server holds the preferences (SettingService, WORKSPACE scope). */
+type PreferencesOwner = Pick<CocClient, 'options'>;
 
 export const REPO_PREFERENCES_TTL_MS = 30_000;
 
@@ -11,14 +13,14 @@ let nextOwnerId = 0;
 function preferencesKey(client: PreferencesOwner, workspaceId: string): string {
     // Include the API prefix: container agents can share an origin but own different preferences.
     let owner: string;
-    if (typeof client.options?.baseUrl === 'string' && typeof client.options.apiBasePath === 'string') {
+    if (typeof client.options?.baseUrl === 'string' && typeof client.options?.apiBasePath === 'string') {
         owner = JSON.stringify([client.options.baseUrl.replace(/\/+$/, ''), client.options.apiBasePath]);
     } else {
-        // Narrow client facades without transport options retain their concrete owner's identity.
-        let id = ownerIds.get(client.preferences);
+        // Clients without transport options keep their own identity.
+        let id = ownerIds.get(client);
         if (id === undefined) {
             id = ++nextOwnerId;
-            ownerIds.set(client.preferences, id);
+            ownerIds.set(client, id);
         }
         owner = `client:${id}`;
     }
@@ -32,7 +34,7 @@ export function peekRepoPreferences(client: PreferencesOwner, workspaceId: strin
 export function getRepoPreferences(client: PreferencesOwner, workspaceId: string): Promise<PerRepoPreferences> {
     return getOrFetchConfig(
         preferencesKey(client, workspaceId),
-        () => client.preferences.getRepo(workspaceId),
+        () => getWorkspaceSettings(workspaceId, client),
         REPO_PREFERENCES_TTL_MS,
     );
 }
@@ -42,20 +44,13 @@ export async function patchRepoPreferences(
     workspaceId: string,
     patch: PerRepoPreferences,
 ): Promise<PerRepoPreferences> {
-    const result = await client.preferences.patchRepo(workspaceId, patch);
+    const result = await patchWorkspaceSettings(workspaceId, patch, client);
     invalidateRepoPreferences(client, workspaceId);
     return result;
 }
 
-export async function updateRepoPreferences(
-    client: PreferencesOwner,
-    workspaceId: string,
-    patch: PerRepoPreferences,
-): Promise<PerRepoPreferences> {
-    const result = await client.preferences.updateRepo(workspaceId, patch);
-    invalidateRepoPreferences(client, workspaceId);
-    return result;
-}
+/** Same as patchRepoPreferences (kept for callers that name it an update). */
+export const updateRepoPreferences = patchRepoPreferences;
 
 export function invalidateRepoPreferences(client: PreferencesOwner, workspaceId: string): void {
     invalidateConfig(preferencesKey(client, workspaceId));

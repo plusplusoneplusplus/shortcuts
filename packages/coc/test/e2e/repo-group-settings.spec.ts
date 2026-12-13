@@ -23,7 +23,7 @@
 
 import { test, expect } from './fixtures/server-fixture';
 import { openWorkspacePanel } from './fixtures/remote-shell';
-import { seedWorkspace, request } from './fixtures/seed';
+import { seedWorkspace, request, patchUserSettings } from './fixtures/seed';
 import type { Page } from '@playwright/test';
 
 // ---------------------------------------------------------------------------
@@ -49,12 +49,9 @@ const TWO_SERVERS: McpConfigResponse = {
 
 /** Dismiss the onboarding welcome modal so it doesn't swallow clicks. */
 async function dismissOnboarding(serverUrl: string): Promise<void> {
-    await request(`${serverUrl}/api/preferences`, {
-        method: 'PATCH',
-        body: JSON.stringify({
-            hasSeenWelcome: true,
-            onboardingProgress: { dismissed: true, hasCompletedTour: true },
-        }),
+    await patchUserSettings(serverUrl, {
+        hasSeenWelcome: true,
+        onboardingProgress: { dismissed: true, hasCompletedTour: true },
     });
 }
 

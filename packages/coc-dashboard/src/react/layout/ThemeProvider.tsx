@@ -5,7 +5,7 @@
  */
 
 import { createContext, useContext, useState, useEffect, useCallback, type ReactNode } from 'react';
-import { getSpaCocClient } from '../api/cocClient';
+import { getUserPreferences, patchUserPreferences } from '../api/settings';
 
 export type Theme = 'auto' | 'dark' | 'light';
 
@@ -45,7 +45,7 @@ export function syncDesktopThemeSource(theme: Theme) {
 
 /** Persist theme to server (fire-and-forget). */
 function persistThemeToServer(theme: Theme) {
-    getSpaCocClient().preferences.patchGlobal({ theme }).catch(() => {});
+    patchUserPreferences({ theme }).catch(() => {});
 }
 
 export function ThemeProvider({ children }: { children: ReactNode }) {
@@ -59,7 +59,7 @@ export function ThemeProvider({ children }: { children: ReactNode }) {
         let cancelled = false;
         (async () => {
             try {
-                const prefs = await getSpaCocClient().preferences.getGlobal();
+                const prefs = await getUserPreferences();
                 if (cancelled) return;
                 const serverTheme = prefs.theme;
                 if (serverTheme === 'dark' || serverTheme === 'light' || serverTheme === 'auto') {

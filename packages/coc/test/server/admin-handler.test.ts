@@ -90,12 +90,6 @@ describe('Admin Handler', () => {
         return server;
     }
 
-    async function startServerWithConfig(configPath: string): Promise<ExecutionServer> {
-        const store = new SqliteProcessStore({ dbPath: ':memory:' });
-        server = await createExecutionServer({ port: 0, host: '127.0.0.1', store, dataDir, configPath });
-        return server;
-    }
-
     // ========================================================================
     // GET /api/admin/data/wipe-token
     // ========================================================================
@@ -410,7 +404,6 @@ describe('Admin Handler', () => {
         });
     });
 
-    // ========================================================================
     // GET /api/admin/config
     // ========================================================================
 
@@ -1722,6 +1715,7 @@ describe('Admin Handler', () => {
         });
     });
 
+=======
     describe('GET /api/admin/import-token', () => {
         it('should return a token and expiry', async () => {
             const srv = await startServer();

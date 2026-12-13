@@ -10,10 +10,11 @@
  */
 
 import { useCallback, useEffect, useState, type DragEvent as ReactDragEvent, type MutableRefObject } from 'react';
-import { getSpaCocClient, getSpaCocClientErrorMessage } from '../../api/cocClient';
+import { getSpaCocClientErrorMessage } from '../../api/cocClient';
 import { moveRepoTabOrder, moveRepoTabOrderToIndex, sanitizeRepoTabOrder } from '../../repos/repoOrder';
 import type { ToastContextValue } from '../../contexts/ToastContext';
 import { getHorizontalDropPosition, getVerticalDropPosition, REPO_TAB_DRAG_MIME } from './repoTabModel';
+import { getUserPreferences, patchUserPreferences, replaceUserPreferences } from '../../api/settings';
 
 export type RepoDropIndicator = { targetId: string; position: 'before' | 'after' } | null;
 
@@ -58,7 +59,7 @@ export function useRepoTabOrdering({ repoIds, allRepoIdsRef, toast }: UseRepoTab
 
     useEffect(() => {
         let cancelled = false;
-        getSpaCocClient().preferences.getGlobal().then((prefs) => {
+        getUserPreferences().then((prefs) => {
             if (!cancelled) {
                 if (Array.isArray(prefs?.gitGroupOrder)) {
                     setGroupOrder(prefs.gitGroupOrder);
@@ -77,7 +78,7 @@ export function useRepoTabOrdering({ repoIds, allRepoIdsRef, toast }: UseRepoTab
         const sanitized = sanitizeRepoTabOrder(nextOrder, repoIds);
         setRepoTabOrder(sanitized);
         try {
-            await getSpaCocClient().preferences.patchGlobal({ repoTabOrder: sanitized });
+            await patchUserPreferences({ repoTabOrder: sanitized });
         } catch (error) {
             console.warn('Failed to save repo tab order', error);
             toast?.addToast(`${getSpaCocClientErrorMessage(error, 'Failed to save repo tab order')}. The order will stay for this session and retry on the next reorder.`, 'error');
@@ -94,9 +95,9 @@ export function useRepoTabOrdering({ repoIds, allRepoIdsRef, toast }: UseRepoTab
     const resetRepoTabOrder = useCallback(async () => {
         setRepoTabOrder(undefined);
         try {
-            const prefs = await getSpaCocClient().preferences.getGlobal();
+            const prefs = await getUserPreferences();
             const { repoTabOrder: _repoTabOrder, ...rest } = prefs;
-            await getSpaCocClient().preferences.replaceGlobal(rest);
+            await replaceUserPreferences(rest);
             setCustomizeRepoTabs(false);
             toast?.addToast('Repo tab order reset', 'success');
             setRepoLiveMessage('Repository tab order reset.');
