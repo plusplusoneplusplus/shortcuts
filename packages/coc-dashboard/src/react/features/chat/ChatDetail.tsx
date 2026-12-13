@@ -53,8 +53,7 @@ import { deriveOpenCanvasMemory, type OpenCanvasMemory } from './openCanvasMemor
 import { WhisperDiffDock, useWhisperDiffPanelState, useWhisperDiffState, WHISPER_DIFF_EVENT } from './whisper-diff';
 import type { WhisperDiffOpenContext } from './conversation/tool-calls/WhisperCollapsedGroup';
 import { useUnifiedPanelHostForChat } from '../repo-detail/unified-right-panel/unifiedPanelHost';
-import { setWorkspaceDockOpen, useWorkspaceDockToggle } from '../repo-detail/WorkspaceDockToggle';
-import { useUnifiedPanelTree } from '../repo-detail/unified-right-panel/unifiedPanelTree';
+import { usePanelExplorerToggle } from '../repo-detail/unified-right-panel/usePanelExplorerToggle';
 import { openUnifiedPanelTab } from '../repo-detail/unified-right-panel/unifiedPanelOpen';
 import { publishUnifiedCanvasEvent, routeUnifiedCanvasUpdate } from '../repo-detail/unified-right-panel/unifiedCanvasEvents';
 import { publishUnifiedChatCanvasActions, withdrawUnifiedChatCanvasActions, type UnifiedChatCanvasActions } from '../repo-detail/unified-right-panel/unifiedChatCanvasActions';
@@ -1895,25 +1894,13 @@ export function ChatDetail({ taskId, onBack, workspaceId, sourceSelectionId, sou
 
     // The dock host owns the panel scope (a group id for repo-group chats).
     // Outside that host, keep the source-canvas tree for mobile and embedded chats.
-    const explorerDock = useWorkspaceDockToggle(unifiedPanelHost?.workspaceId ?? '');
-    const explorerTree = useUnifiedPanelTree(unifiedPanelHost?.workspaceId ?? '');
+    const panelExplorer = usePanelExplorerToggle(unifiedPanelHost?.workspaceId ?? '');
     const sourceExplorerOpen = sourceCanvas.isOpen && sourceCanvasFileRef?.kind === 'dir';
-    const explorerOpen = unifiedPanelHost
-        ? explorerDock.isOpen && explorerDock.mode === 'explorer' && explorerTree.state.open
-        : sourceExplorerOpen;
+    const explorerOpen = unifiedPanelHost ? panelExplorer.open : sourceExplorerOpen;
     const canOpenExplorer = !!workspaceId;
     const handleToggleExplorer = useCallback(() => {
         if (unifiedPanelHost) {
-            if (explorerOpen) {
-                explorerTree.setOpen(false);
-            } else {
-                if (!explorerDock.isOpen || explorerDock.mode !== 'explorer') {
-                    explorerDock.selectMode('explorer');
-                }
-                explorerTree.setOpen(true);
-                // A reveal, so a host that owns the panel (the Projects view) shows it.
-                setWorkspaceDockOpen(unifiedPanelHost.workspaceId, true);
-            }
+            panelExplorer.toggle();
             return;
         }
         if (sourceExplorerOpen) {
@@ -1925,7 +1912,7 @@ export function ChatDetail({ taskId, onBack, workspaceId, sourceSelectionId, sou
             kind: 'dir',
             wsId: workspaceId,
         });
-    }, [unifiedPanelHost, explorerOpen, explorerTree, explorerDock, sourceExplorerOpen, sourceCanvas, workspaceRootPath, workspaceId]);
+    }, [unifiedPanelHost, panelExplorer, sourceExplorerOpen, sourceCanvas, workspaceRootPath, workspaceId]);
 
     // Transient read-only whisper diff: a full-height sibling column on desktop,
     // a full-height BottomSheet on mobile. Mutually exclusive with the agent

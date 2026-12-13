@@ -32,6 +32,7 @@ import { UnifiedRightPanel, type UnifiedPanelHostTab } from '../repo-detail/unif
 import { UnifiedPanelHostProvider } from '../repo-detail/unified-right-panel/unifiedPanelHost';
 import { useWorkspaceDock } from '../repo-detail/useWorkspaceDock';
 import { setWorkspaceDockOpen } from '../repo-detail/WorkspaceDockToggle';
+import { usePanelExplorerToggle } from '../repo-detail/unified-right-panel/usePanelExplorerToggle';
 import { repoGroupDockTargets } from '../../repos/repoGroupDockTargets';
 import { useApp } from '../../contexts/AppContext';
 import { ContentSearchOverlayHost } from '../repo-detail/content-search/ContentSearchOverlayHost';
@@ -618,7 +619,7 @@ interface PanelProps {
     panelChatId?: string | null;
     layoutWidth?: number;
     /** A thread opened beside the main area: the panel's first tab while it is open. */
-    sideThread?: { title: string; content: ReactNode; onClose: () => void };
+    sideThread?: { id: string; title: string; content: ReactNode; onClose: () => void };
 }
 
 const THREAD_ICON = <svg width="13" height="13" viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.4" aria-hidden="true"><path d="M3 3.5h10v7H7l-3 2.5v-2.5H3z" /></svg>;
@@ -664,7 +665,7 @@ function ResourcePanel({ scope, taskId, panelChatId = taskId, layoutWidth, sideT
         match,
     }), [workspaceId, project?.kind, project?.baseUrl, panelChatId]);
     const hostTabs = useMemo<UnifiedPanelHostTab[] | undefined>(() => (sideThread ? [
-        { id: 'side-thread', label: sideThread.title, icon: THREAD_ICON, content: sideThread.content },
+        { id: `side-thread:${sideThread.id}`, label: sideThread.title, icon: THREAD_ICON, content: sideThread.content },
     ] : undefined), [sideThread]);
     return (
         <>
@@ -857,6 +858,21 @@ export const ORCHESTRATOR_SUGGESTIONS: readonly string[] = [
     'Find what needs my review',
 ];
 
+/** Shows or hides the files panel's Explorer, for the project chat and pages (a chat's own header has one too). */
+function ExplorerButton({ workspaceId }: { workspaceId: string }) {
+    const explorer = usePanelExplorerToggle(workspaceId);
+    return (
+        <button type="button" onClick={explorer.toggle} aria-pressed={explorer.open} aria-label="Files" title={explorer.open ? 'Hide file explorer' : 'Browse project files'}
+            data-testid="projects-explorer-toggle"
+            className={cn('flex h-8 w-8 flex-none items-center justify-center rounded-md text-[#555] hover:bg-[#eaeaea] dark:text-[#b0b0b0] dark:hover:bg-[#2f2f2f]',
+                explorer.open && 'bg-[#e8e8e8] text-[#0078d4] dark:bg-[#2d2d2d] dark:text-[#3794ff]')}>
+            <svg aria-hidden="true" width="17" height="17" viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round">
+                <path d="M1.5 4a1 1 0 0 1 1-1h3l1.2 1.4H13a1 1 0 0 1 1 1V12a1 1 0 0 1-1 1H2.5a1 1 0 0 1-1-1V4z" />
+            </svg>
+        </button>
+    );
+}
+
 const PROJECT_PAGES: Array<{ view: ProjectPage | undefined; label: string }> = [
     { view: undefined, label: 'Chat' },
     { view: 'threads', label: 'Threads' },
@@ -884,6 +900,7 @@ function ProjectChatHeader({ project, menu, view }: { project: ShellProject; men
                 ))}
             </nav>
             <span className="flex-1" />
+            <ExplorerButton workspaceId={project.workspaceId} />
             {menu && (
                 <button type="button" onClick={() => menu.onAction('settings')} aria-label="Project settings" title="Project settings"
                     data-testid="projects-orchestrator-settings"
@@ -995,6 +1012,7 @@ export function ProjectView({ scope, chats, chatsTruncated, taskId, choices, rem
     const sideItem = hasThreads && sideId && sideId !== taskId ? threads?.rows.find(row => row.id === sideId) ?? null : null;
     const closeSide = useCallback(() => setSideId(null), [setSideId]);
     const sideThread = useMemo(() => (sideItem ? {
+        id: sideItem.id,
         title: sideItem.title,
         content: <SideThread item={sideItem} scope={scope} chats={chats} onClose={closeSide} />,
         onClose: closeSide,
