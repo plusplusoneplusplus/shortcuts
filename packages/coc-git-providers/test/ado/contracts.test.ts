@@ -8,7 +8,8 @@ import * as contracts from '../../src/ado/contracts';
 
 describe('generated ADO contracts', () => {
     it('match the installed azure-devops-node-api', () => {
-        expect(fs.readFileSync(CONTRACTS_FILE, 'utf8')).toBe(renderAdoContracts());
+        // A Windows checkout may turn the generated file's line endings into CRLF.
+        expect(fs.readFileSync(CONTRACTS_FILE, 'utf8').replace(/\r\n/g, '\n')).toBe(renderAdoContracts());
     });
 
     it('re-export the SDK enums with the same values', () => {
