@@ -362,6 +362,7 @@ fn with_summary_page<T>(
              json_extract(metadata, '$.compaction') AS compaction_json, \
              metadata -> '$.botControl' AS bot_control_json, \
              json_extract(metadata, '$.threadResolution') AS thread_resolution_json, \
+             json_extract(metadata, '$.liveStatus.text') AS live_status, \
              (SELECT substr(t.content, 1, 400) FROM conversation_turns t \
               WHERE t.process_id = processes.id AND t.role = 'assistant' AND trim(COALESCE(t.content, '')) <> '' \
               ORDER BY t.turn_index DESC LIMIT 1) AS last_reply_preview, \

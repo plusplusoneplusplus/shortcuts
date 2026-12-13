@@ -330,6 +330,8 @@ export interface ProcessIndexEntry {
     resolution?: { resolved: boolean; at: string };
     /** Summaries only: cleaned start of the latest non-empty assistant reply (~200 chars), the row's status line. */
     lastReplyPreview?: string;
+    /** What a running chat is doing now: its intent or current todo step (`metadata.liveStatus`). */
+    liveStatus?: string;
     /** Chat mode used by list visibility filters. */
     mode?: string;
     /** Work-item owner used to keep work-item chats out of the Chats tab. */

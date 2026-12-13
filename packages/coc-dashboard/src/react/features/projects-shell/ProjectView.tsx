@@ -330,7 +330,7 @@ export function sandboxChildThreads(link: RemoteProjectChat): ThreadItem[] {
             linkId: link.id,
             processId: c.processId,
             title,
-            subtitle: '',
+            subtitle: threadStatusLine(c),
             state: sandboxChatState(c.status, c.pendingAskUserCount),
             activityAt: c.activityAt ?? link.updatedAt,
         };
@@ -342,12 +342,18 @@ function sandboxChatTitle(chat: { title?: string; promptPreview?: string }): str
 }
 
 /**
- * A row's second line: the live status (what the thread said last), else
- * nothing. Who started a thread or where it runs is context the list already
- * gives, so it is not repeated here.
+ * A row's second line: while the thread runs, what it is doing now (its
+ * intent or current todo step); otherwise, or before it reports one, the
+ * start of its latest reply; else nothing. Who started a thread or where it
+ * runs is context the list already gives, so it is not repeated here.
  */
+export function threadStatusLine(chat: { status?: string; liveStatus?: string; lastReplyPreview?: string }): string {
+    const live = chat.status === 'running' ? statusLine(chat.liveStatus) : '';
+    return live || statusLine(chat.lastReplyPreview);
+}
+
 function subtitleFor(summary: ShellChat['summary']): string {
-    return statusLine(summary.lastReplyPreview);
+    return threadStatusLine(summary);
 }
 
 export interface PanelThreadsOptions {
@@ -387,7 +393,7 @@ export function panelThreads(chats: readonly ShellChat[], scope: ChatScope, task
                 id: `sandbox:${link.id}`,
                 linkId: link.id,
                 title: link.title,
-                subtitle: remoteChatNote(link) ?? '',
+                subtitle: remoteChatNote(link) ?? threadStatusLine({ status: link.chatStatus, liveStatus: link.liveStatus, lastReplyPreview: link.lastReplyPreview }),
                 state: sandboxThreadState(link),
                 activityAt: link.activityAt ?? link.updatedAt,
                 ...(link.pullRequests?.length ? { pullRequests: link.pullRequests } : {}),

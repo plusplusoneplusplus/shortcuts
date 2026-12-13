@@ -238,9 +238,13 @@ hidden. It is laid out like the Claude app and is UI only:
   it read. A row's leading slot is only its state dot (no multi-select
   checkbox). It lists the project's
   chats and their threads without the orchestrator itself, plus the project's
-  sandbox threads. A row's second line is its status line: the start of the
-  latest reply (`summary.lastReplyPreview` via `projectsModel.statusLine`),
-  or a sandbox link's problem note (`remoteChatNote`); otherwise the row
+  sandbox threads. A row's second line is its status line
+  (`ProjectView.threadStatusLine`): while the chat runs, what it is doing now
+  (`summary.liveStatus`: its `report_intent` or the current step of its todo
+  list, which the executor keeps in `metadata.liveStatus`), else the start of
+  the latest reply (`summary.lastReplyPreview` via `projectsModel.statusLine`);
+  sandbox rows get both through `SandboxChat` / `RemoteProjectChat`. A sandbox
+  link's problem note (`remoteChatNote`) wins over them; otherwise the row
   shows only its title (no "Started by" or "Sandbox on" filler). Under it, `ThreadPrChip` shows each PR (a
   sandbox thread's `pullRequests`, a local chat's PR chat bindings from
   `useThreadPrBindings`) with its state icon (a sandbox PR's stored
