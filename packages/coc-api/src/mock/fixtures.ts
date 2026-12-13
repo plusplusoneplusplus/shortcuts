@@ -69,7 +69,10 @@ export function defaultMockData(now: Date = new Date()): MockData {
         chat({ id: 'chat-coc-api', kind: ChatKind.THREAD, projectId: 'proj-coc', parentChatId: 'chat-coc-project', title: 'Move the API to Protobuf', state: ChatState.WORKING, statusLine: 'Running tests', minutesAgo: 1,
             pullRequests: [{ number: 1312, url: 'https://github.com/example/shortcuts/pull/1312', title: 'coc-api: chat search, PR badges and schedules', state: PullRequestState.OPEN, checks: ChecksState.PENDING, repo: 'example/shortcuts', repoId: 'repo-shortcuts' }] }),
         chat({ id: 'chat-coc-icon', kind: ChatKind.THREAD, projectId: 'proj-coc', parentChatId: 'chat-coc-project', title: 'Add an app icon', state: ChatState.NEEDS_YOU, unread: true, minutesAgo: 5,
-            pendingQuestion: { id: 'q-icon', text: 'Which icon style?', options: ['Monogram', 'Glyph'], recommended: 0, allowText: true } }),
+            pendingQuestion: { id: 'q-icon', text: 'Which icon style?', options: ['Monogram', 'Glyph'], recommended: 0, allowText: true }, pendingQuestions: [{ id: 'q-icon', text: 'Which icon style?', options: ['Monogram', 'Glyph'], recommended: 0, allowText: true }] }),
+        chat({ id: 'chat-coc-release', kind: ChatKind.THREAD, projectId: 'proj-coc', parentChatId: 'chat-coc-project', title: 'Plan the next release', state: ChatState.NEEDS_YOU, unread: true, minutesAgo: 7,
+            pendingQuestion: { id: 'q-release-day', text: 'Which day should the release go out?', options: ['Monday', 'Wednesday', 'Friday'], recommended: 1, allowText: true },
+            pendingQuestions: [{ id: 'q-release-day', text: 'Which day should the release go out?', options: ['Monday', 'Wednesday', 'Friday'], recommended: 1, allowText: true }, { id: 'q-release-platforms', text: 'Which platforms should it ship on?', options: ['macOS', 'Windows', 'Linux'], recommended: -1, multiple: true }] }),
         chat({ id: 'chat-coc-ci', kind: ChatKind.THREAD, projectId: 'proj-coc', parentChatId: 'chat-coc-project', title: 'Speed up CI', state: ChatState.REVIEW, minutesAgo: 60,
             pullRequests: [
                 { number: 1306, url: 'https://github.com/example/shortcuts/pull/1306', title: 'ci: cache the native build', state: PullRequestState.OPEN, checks: ChecksState.FAILING, repo: 'example/shortcuts', repoId: 'repo-shortcuts' },
@@ -96,6 +99,11 @@ export function defaultMockData(now: Date = new Date()): MockData {
         ] }),
         create(MessageSchema, { id: 'msg-3', chatId: 'chat-coc-icon', role: Role.ASSISTANT, createdAt: at(5), parts: [
             { id: 'p1', kind: { case: 'question', value: { id: 'q-icon', text: 'Which icon style?', options: ['Monogram', 'Glyph'], recommended: 0, allowText: true } } },
+        ] }),
+        create(MessageSchema, { id: 'msg-3b', chatId: 'chat-coc-release', role: Role.ASSISTANT, createdAt: at(7), parts: [
+            { id: 'p1', kind: { case: 'text', value: 'Two questions before I cut the release.' } },
+            { id: 'p2', kind: { case: 'question', value: { id: 'q-release-day', text: 'Which day should the release go out?', options: ['Monday', 'Wednesday', 'Friday'], recommended: 1, allowText: true } } },
+            { id: 'p3', kind: { case: 'question', value: { id: 'q-release-platforms', text: 'Which platforms should it ship on?', options: ['macOS', 'Windows', 'Linux'], recommended: -1, multiple: true } } },
         ] }),
         create(MessageSchema, { id: 'msg-4', chatId: 'chat-global-1', role: Role.USER, createdAt: at(31),
             parts: [{ id: 'p1', kind: { case: 'text', value: 'Plan 4 days in Kyoto.' } }] }),

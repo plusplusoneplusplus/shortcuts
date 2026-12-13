@@ -280,6 +280,8 @@ export function registerChatService(router: ConnectRouter, deps: ChatServiceDeps
         const kind = !projectId ? ChatKind.CHAT : isProjectChat ? ChatKind.PROJECT_CHAT : ChatKind.THREAD;
         const parent = kind === ChatKind.THREAD ? entry.parentProcessId || group?.orchestratorProcessId || '' : '';
         const pending = process?.pendingAskUser?.[0];
+        // Questions asked together share a batch; only the first waiting batch can be answered.
+        const batch = pending ? (process?.pendingAskUser ?? []).filter(q => q.batchId === pending.batchId) : [];
         return create(ChatSchema, {
             id: entry.id,
             kind,
@@ -294,6 +296,7 @@ export function registerChatService(router: ConnectRouter, deps: ChatServiceDeps
             createdAt: ts(entry.startTime),
             updatedAt: ts(entry.activityAt ?? entry.lastEventAt ?? entry.endTime ?? entry.startTime),
             pendingQuestion: pending ? questionOf(pending) : undefined,
+            pendingQuestions: batch.map(questionOf),
             pullRequests: deps.pullRequests?.forChat(entry.id) ?? [],
             archived: !!entry.archived,
             mode: modeOf((process?.metadata as { mode?: unknown } | undefined)?.mode),
@@ -585,6 +588,10 @@ export function registerChatService(router: ConnectRouter, deps: ChatServiceDeps
             });
             const batches = new Set(answers.map(a => a.question.batchId));
             if (batches.size > 1) {throw new ConnectError('answer one batch of questions at a time', Code.InvalidArgument);}
+            const missing = (process.pendingAskUser ?? []).filter(q => q.batchId === answers[0].question.batchId && !answers.some(a => a.question.questionId === q.questionId));
+            if (missing.length > 0) {
+                throw new ConnectError(`answer every question asked together; missing ${missing.map(q => q.questionId).join(', ')}`, Code.InvalidArgument);
+            }
             await post(base(), `/api/processes/${encodeURIComponent(req.chatId)}/ask-user-response`, 'POST', {
                 batchId: answers[0].question.batchId,
                 answers: answers.map(a => ({ questionId: a.question.questionId, answer: a.answer })),

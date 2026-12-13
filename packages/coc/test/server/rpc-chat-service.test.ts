@@ -411,9 +411,13 @@ describe('Connect RPC: ChatService', () => {
                 { batchId: 'b1', questionId: 'q1', question: 'Which?', type: 'select', options: [{ value: 'a', label: 'Option A' }, { value: 'b', label: 'Option B' }], turnIndex: 1 },
                 { batchId: 'b1', questionId: 'q2', question: 'Pick some', type: 'multi-select', options: [{ value: 'x', label: 'X' }, { value: 'y', label: 'Y' }], turnIndex: 1 },
             ] as AIProcess['pendingAskUser'];
+            const { chat } = await chats().getChat({ id: 't1' });
+            expect(chat?.pendingQuestion?.id).toBe('q1');
+            expect(chat?.pendingQuestions.map(q => [q.id, q.multiple])).toEqual([['q1', false], ['q2', true]]);
+            await expect(chats().answerQuestion({ chatId: 't1', answers: [{ questionId: 'q1', options: ['Option A'] }] })).rejects.toMatchObject({ code: Code.InvalidArgument });
+            expect(rest).toEqual([]);
             await chats().answerQuestion({ chatId: 't1', answers: [{ questionId: 'q1', options: ['Option A'] }, { questionId: 'q2', options: ['X', 'Y'] }] });
             expect(rest[0].body).toEqual({ batchId: 'b1', answers: [{ questionId: 'q1', answer: 'a' }, { questionId: 'q2', answer: ['x', 'y'] }] });
-            expect((await chats().getChat({ id: 't1' })).chat?.pendingQuestion?.multiple).toBe(false);
         });
 
         it('WatchChat sends removals when a rewind drops messages', async () => {

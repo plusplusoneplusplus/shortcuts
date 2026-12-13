@@ -426,9 +426,14 @@ export function createMockServices(options: MockServiceOptions = {}) {
             const answers = req.answers.length > 0
                 ? req.answers.map(a => ({ id: a.questionId, text: [...a.options, a.text].filter(Boolean).join(', ') }))
                 : [{ id: req.questionId, text: req.answer }];
+            const waiting = target.pendingQuestions.length > 0 ? target.pendingQuestions : target.pendingQuestion ? [target.pendingQuestion] : [];
             for (const a of answers) {
-                if (target.pendingQuestion?.id !== a.id) {throw new ConnectError(`question ${a.id} is not waiting`, Code.FailedPrecondition);}
+                if (!waiting.some(q => q.id === a.id)) {throw new ConnectError(`question ${a.id} is not waiting`, Code.FailedPrecondition);}
                 if (!a.text) {throw new ConnectError(`question ${a.id} needs an answer`, Code.InvalidArgument);}
+            }
+            const unanswered = waiting.filter(q => !answers.some(a => a.id === q.id));
+            if (unanswered.length > 0) {
+                throw new ConnectError(`answer every question asked together; missing ${unanswered.map(q => q.id).join(', ')}`, Code.InvalidArgument);
             }
             for (const m of store.data.messages.filter(x => x.chatId === target.id)) {
                 for (const part of m.parts) {
@@ -436,7 +441,7 @@ export function createMockServices(options: MockServiceOptions = {}) {
                     if (hit && part.kind.case === 'question') { part.kind.value.answer = hit.text; store.emit({ message: m }); }
                 }
             }
-            const answered = store.touch(target, { pendingQuestion: undefined, unread: false });
+            const answered = store.touch(target, { pendingQuestion: undefined, pendingQuestions: [], unread: false });
             startReply(answered, answers.map(a => a.text).join('; '));
             return { chat: answered };
         },
@@ -483,7 +488,7 @@ export function createMockServices(options: MockServiceOptions = {}) {
             const now = timestampFromDate(new Date());
             const forked = create(ChatSchema, { ...clone(ChatSchema, source), id: store.id('chat'), title: `${source.title} (fork)`, state: ChatState.IDLE,
                 kind: source.kind === ChatKind.PROJECT_CHAT ? ChatKind.THREAD : source.kind, parentChatId: source.kind === ChatKind.PROJECT_CHAT ? source.id : source.parentChatId,
-                pinned: false, queued: [], usageLimit: undefined, pendingQuestion: undefined, pullRequests: [], createdAt: now, updatedAt: now });
+                pinned: false, queued: [], usageLimit: undefined, pendingQuestion: undefined, pendingQuestions: [], pullRequests: [], createdAt: now, updatedAt: now });
             store.data.chats.push(forked);
             for (const m of all.slice(0, end + 1)) {store.data.messages.push(create(MessageSchema, { ...clone(MessageSchema, m), id: store.id('msg'), chatId: forked.id }));}
             store.emit({ chat: forked });

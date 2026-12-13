@@ -575,6 +575,25 @@ describe('mock CoC server: chat parity features', () => {
         await idle(made.chat!.id);
     });
 
+    it('answers two questions asked together in one call, multi-select included', async () => {
+        const { chat } = await chats().getChat({ id: 'chat-coc-release' });
+        expect(chat?.state).toBe(ChatState.NEEDS_YOU);
+        expect(chat?.pendingQuestions.map(q => [q.id, q.multiple])).toEqual([['q-release-day', false], ['q-release-platforms', true]]);
+        expect(chat?.pendingQuestion?.id).toBe('q-release-day');
+        await expect(chats().answerQuestion({ chatId: 'chat-coc-release', answers: [{ questionId: 'q-release-day', options: ['Wednesday'] }] }))
+            .rejects.toMatchObject({ code: Code.InvalidArgument });
+        const answered = await chats().answerQuestion({ chatId: 'chat-coc-release', answers: [
+            { questionId: 'q-release-day', options: ['Wednesday'] },
+            { questionId: 'q-release-platforms', options: ['macOS', 'Linux'] },
+        ] });
+        expect(answered.chat?.pendingQuestions).toEqual([]);
+        expect(answered.chat?.pendingQuestion).toBeUndefined();
+        const { messages } = await chats().listMessages({ chatId: 'chat-coc-release' });
+        const asked = messages.flatMap(m => m.parts).flatMap(p => p.kind.case === 'question' ? [[p.kind.value.id, p.kind.value.answer]] : []);
+        expect(asked).toEqual([['q-release-day', 'Wednesday'], ['q-release-platforms', 'macOS, Linux']]);
+        await idle('chat-coc-release');
+    });
+
     it('queues messages sent while working, drops one, steers another, then drains', async () => {
         const made = await chats().createChat({ text: 'one two three four five six seven eight' });
         const id = made.chat!.id;

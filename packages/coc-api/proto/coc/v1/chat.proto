@@ -106,6 +106,10 @@ message Chat {
   UsageLimit usage_limit = 20;
   // How full the model's context window is, 0 to 100; 0 when unknown.
   int32 context_percent = 21;
+  // Every question waiting on the user, in the order asked. Questions asked
+  // together form one batch: answer all of them in one AnswerQuestion call
+  // (answers[]). pending_question is the first of these.
+  repeated Question pending_questions = 22;
 }
 
 enum ChatMode {
