@@ -1021,6 +1021,8 @@ export async function createExecutionServer(options: ExecutionServerOptions = {}
         listServers: sendToConversationRuntime?.listServers ? () => sendToConversationRuntime!.listServers!() : undefined,
         startSandboxThread: sendToConversationRuntime?.startSandboxThread
             ? request => sendToConversationRuntime!.startSandboxThread!(request) : undefined,
+        startProjectThread: sendToConversationRuntime?.projectThreads
+            ? request => sendToConversationRuntime!.projectThreads!.start({ ...request, mode: request.mode === 'ask' ? 'ask' : 'autopilot' }) : undefined,
     });
     const handleRpc = createRpcHandler(router => {
         registerServerService(router, {
