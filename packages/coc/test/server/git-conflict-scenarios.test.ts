@@ -1,16 +1,16 @@
 /**
  * Section 1: Merge Conflicts
- * - POST /api/workspaces/:id/git/merge with conflicting branches
+ * - GitService.Run merge with conflicting branches
  * - Conflict response body with conflicting files
  * - GET /branch-status after conflict → merging state
- * - POST /reset --hard after failed merge → working tree restored
+ * - Run reset (hard) after failed merge → working tree restored
  *
  * Section 2: Rebase and Cherry-Pick Conflicts
- * - POST /rebase-autosquash failure stored in ops store
- * - POST /cherry-pick happy path → 200
- * - POST /cherry-pick with conflicts → 409
- * - POST /cherry-pick nonexistent hash → 400
- * - POST /cherry-pick with missing hash field → 400
+ * - Run rebaseAutosquash failure stored in ops store
+ * - Run cherryPick happy path → success
+ * - Run cherryPick with conflicts → { success: false, conflicts: true }
+ * - Run cherryPick nonexistent sha → { success: false }
+ * - Run cherryPick with no shas → InvalidArgument
  *
  * Mocks BranchService and child_process.
  */
@@ -25,6 +25,8 @@ import { registerApiRoutes } from '../../src/server/core/api-handler';
 import type { Route } from '../../src/server/types';
 import { createMockProcessStore } from './helpers/mock-process-store';
 import type { MockProcessStore } from './helpers/mock-process-store';
+import { gitRun, withGitRpc } from './helpers/git-rpc';
+import type { JsonObject } from '@bufbuild/protobuf';
 
 // ============================================================================
 // Mock BranchService
@@ -147,6 +149,11 @@ describe('Git Conflict Scenarios', () => {
     const WORKSPACE_ROOT = '/test/conflict-repo';
 
     const base = () => `http://127.0.0.1:${port}`;
+    /** One GitService.Run call; `json()` is its answer. */
+    const call = async (workspaceId: string, op: JsonObject) => {
+        const reply = await gitRun(base(), workspaceId, op);
+        return { ...reply, json: () => reply.run as any };
+    };
 
     beforeAll(async () => {
         tmpDir = await fs.mkdtemp(path.join(os.tmpdir(), 'git-conflict-test-'));
@@ -157,7 +164,7 @@ describe('Git Conflict Scenarios', () => {
 
         const routes: Route[] = [];
         registerApiRoutes(routes, store, undefined, tmpDir);
-        const handleRequest = createRouter({ routes, spaHtml: '<html></html>' });
+        const handleRequest = withGitRpc(createRouter({ routes, spaHtml: '<html></html>' }), { store, dataDir: tmpDir });
         server = http.createServer(handleRequest);
         await new Promise<void>((resolve) => server.listen(0, '127.0.0.1', resolve));
         port = (server.address() as any).port;
@@ -188,7 +195,7 @@ describe('Git Conflict Scenarios', () => {
     // Section 1: Merge Conflicts
     // ========================================================================
 
-    describe('POST /api/workspaces/:id/git/merge — merge conflicts', () => {
+    describe('GitService.Run merge — merge conflicts', () => {
         it('returns service result with conflicting file list on merge conflict', async () => {
             mockMergeBranch.mockResolvedValue({
                 success: false,
@@ -196,23 +203,18 @@ describe('Git Conflict Scenarios', () => {
                 conflicts: ['src/file.txt', 'src/utils.ts'],
             });
 
-            const res = await request(`${base()}/api/workspaces/${WORKSPACE_ID}/git/merge`, {
-                method: 'POST',
-                body: JSON.stringify({ branch: 'feature' }),
-            });
+            const res = await call(WORKSPACE_ID, { merge: 'feature' });
 
             expect(res.status).toBe(200);
             const data = res.json();
             expect(data.success).toBe(false);
-            expect(data.error).toBe('MERGE_CONFLICT');
-            expect(data.conflicts).toEqual(['src/file.txt', 'src/utils.ts']);
+            expect(data.message).toBe('MERGE_CONFLICT');
+            expect(data.conflicts).toBe(true);
+            expect(data.conflictPaths).toEqual(['src/file.txt', 'src/utils.ts']);
         });
 
-        it('returns 400 when branch field is missing', async () => {
-            const res = await request(`${base()}/api/workspaces/${WORKSPACE_ID}/git/merge`, {
-                method: 'POST',
-                body: JSON.stringify({}),
-            });
+        it('rejects a missing branch', async () => {
+            const res = await call(WORKSPACE_ID, { merge: '' });
 
             expect(res.status).toBe(400);
         });
@@ -220,20 +222,14 @@ describe('Git Conflict Scenarios', () => {
         it('returns success when merge completes without conflict', async () => {
             mockMergeBranch.mockResolvedValue({ success: true });
 
-            const res = await request(`${base()}/api/workspaces/${WORKSPACE_ID}/git/merge`, {
-                method: 'POST',
-                body: JSON.stringify({ branch: 'clean-feature' }),
-            });
+            const res = await call(WORKSPACE_ID, { merge: 'clean-feature' });
 
             expect(res.status).toBe(200);
-            expect(res.json()).toEqual({ success: true });
+            expect(res.json()).toMatchObject({ success: true });
         });
 
-        it('returns 404 for unknown workspace', async () => {
-            const res = await request(`${base()}/api/workspaces/nonexistent-ws/git/merge`, {
-                method: 'POST',
-                body: JSON.stringify({ branch: 'feature' }),
-            });
+        it('answers NotFound for an unknown repo', async () => {
+            const res = await call('nonexistent-ws', { merge: 'feature' });
 
             expect(res.status).toBe(404);
         });
@@ -260,15 +256,12 @@ describe('Git Conflict Scenarios', () => {
         });
     });
 
-    describe('POST /api/workspaces/:id/git/reset after merge conflict', () => {
+    describe('GitService.Run reset after merge conflict', () => {
         it('hard-reset after failed merge restores working tree', async () => {
-            const res = await request(`${base()}/api/workspaces/${WORKSPACE_ID}/git/reset`, {
-                method: 'POST',
-                body: JSON.stringify({ hash: 'HEAD', mode: 'hard' }),
-            });
+            const res = await call(WORKSPACE_ID, { reset: { sha: 'HEAD', mode: 'RESET_MODE_HARD' } });
 
             expect(res.status).toBe(200);
-            expect(res.json()).toEqual({ success: true });
+            expect(res.json()).toMatchObject({ success: true });
             expect(mockForgeExecGit).toHaveBeenCalledWith(
                 ['reset', '--hard', 'HEAD'],
                 WORKSPACE_ROOT,
@@ -281,18 +274,16 @@ describe('Git Conflict Scenarios', () => {
     // Section 2: Rebase and Cherry-Pick Conflicts
     // ========================================================================
 
-    describe('POST /api/workspaces/:id/git/rebase-autosquash — rebase failures', () => {
+    describe('GitService.Run rebaseAutosquash — rebase failures', () => {
         it('stores failed status in ops store when rebase fails with conflict', async () => {
             mockRebaseAutosquash.mockResolvedValue({
                 success: false,
                 error: 'REBASE_CONFLICT: conflict in src/index.ts',
             });
 
-            const startRes = await request(`${base()}/api/workspaces/${WORKSPACE_ID}/git/rebase-autosquash`, {
-                method: 'POST',
-            });
+            const startRes = await call(WORKSPACE_ID, { rebaseAutosquash: {} });
 
-            expect(startRes.status).toBe(202);
+            expect(startRes.status).toBe(200);
             const { jobId } = startRes.json();
             expect(typeof jobId).toBe('string');
 
@@ -327,11 +318,9 @@ describe('Git Conflict Scenarios', () => {
         it('stores success status when rebase completes cleanly', async () => {
             mockRebaseAutosquash.mockResolvedValue({ success: true });
 
-            const startRes = await request(`${base()}/api/workspaces/${WORKSPACE_ID}/git/rebase-autosquash`, {
-                method: 'POST',
-            });
+            const startRes = await call(WORKSPACE_ID, { rebaseAutosquash: {} });
 
-            expect(startRes.status).toBe(202);
+            expect(startRes.status).toBe(200);
             const { jobId } = startRes.json();
 
             await new Promise(resolve => setTimeout(resolve, 300));
@@ -342,21 +331,18 @@ describe('Git Conflict Scenarios', () => {
         });
     });
 
-    describe('POST /api/workspaces/:id/git/cherry-pick', () => {
-        it('returns 200 when cherry-pick applies commit successfully', async () => {
+    describe('GitService.Run cherryPick', () => {
+        it('answers success when cherry-pick applies commit successfully', async () => {
             mockCherryPick.mockResolvedValue({
                 success: true,
                 conflicts: false,
                 message: 'applied abc1234',
             });
 
-            const res = await request(`${base()}/api/workspaces/${WORKSPACE_ID}/git/cherry-pick`, {
-                method: 'POST',
-                body: JSON.stringify({ hash: 'abc1234ef567890' }),
-            });
+            const res = await call(WORKSPACE_ID, { cherryPick: { shas: ['abc1234ef567890'] } });
 
             expect(res.status).toBe(200);
-            expect(res.json()).toEqual({ success: true });
+            expect(res.json()).toMatchObject({ success: true });
             expect(mockCherryPick).toHaveBeenCalledWith(WORKSPACE_ROOT, 'abc1234ef567890', {
                 hashes: undefined,
                 targetBranch: undefined,
@@ -377,21 +363,14 @@ describe('Git Conflict Scenarios', () => {
                 appliedHashes: ['older123', 'newer456'],
             });
 
-            const res = await request(`${base()}/api/workspaces/${WORKSPACE_ID}/git/cherry-pick`, {
-                method: 'POST',
-                body: JSON.stringify({
-                    hash: 'newer456',
-                    hashes: ['older123', 'newer456'],
-                    targetBranch: 'release',
-                }),
-            });
+            const res = await call(WORKSPACE_ID, { cherryPick: { shas: ['older123', 'newer456'], targetBranch: 'release' } });
 
             expect(res.status).toBe(200);
-            expect(res.json()).toEqual({
+            expect(res.json()).toMatchObject({
                 success: true,
                 targetBranch: 'release',
                 originalBranch: 'main',
-                appliedHashes: ['older123', 'newer456'],
+                appliedShas: ['older123', 'newer456'],
             });
             expect(mockCherryPick).toHaveBeenCalledWith(WORKSPACE_ROOT, 'newer456', {
                 hashes: ['older123', 'newer456'],
@@ -399,7 +378,7 @@ describe('Git Conflict Scenarios', () => {
             });
         });
 
-        it('returns 409 when cherry-pick to branch is blocked by a dirty working tree', async () => {
+        it('answers a non-conflict failure when cherry-pick to branch is blocked by a dirty working tree', async () => {
             mockGetLocalBranches.mockReturnValue([
                 { name: 'main', isCurrent: true, isRemote: false },
                 { name: 'release', isCurrent: false, isRemote: false },
@@ -411,15 +390,13 @@ describe('Git Conflict Scenarios', () => {
                 message: 'Working tree must be clean before atomic cherry-picking. Please commit or stash your changes.',
             });
 
-            const res = await request(`${base()}/api/workspaces/${WORKSPACE_ID}/git/cherry-pick`, {
-                method: 'POST',
-                body: JSON.stringify({ hash: 'abc1234', targetBranch: 'release' }),
-            });
+            const res = await call(WORKSPACE_ID, { cherryPick: { shas: ['abc1234'], targetBranch: 'release' } });
 
-            expect(res.status).toBe(409);
-            expect(res.json()).toEqual({
-                error: 'Working tree must be clean before atomic cherry-picking. Please commit or stash your changes.',
-                dirty: true,
+            expect(res.status).toBe(200);
+            expect(res.json()).toMatchObject({
+                success: false,
+                conflicts: false,
+                message: 'Working tree must be clean before atomic cherry-picking. Please commit or stash your changes.',
             });
         });
 
@@ -428,35 +405,30 @@ describe('Git Conflict Scenarios', () => {
                 { name: 'main', isCurrent: true, isRemote: false },
             ]);
 
-            const res = await request(`${base()}/api/workspaces/${WORKSPACE_ID}/git/cherry-pick`, {
-                method: 'POST',
-                body: JSON.stringify({ hash: 'abc1234', targetBranch: 'origin/release' }),
-            });
+            const res = await call(WORKSPACE_ID, { cherryPick: { shas: ['abc1234'], targetBranch: 'origin/release' } });
 
             expect(res.status).toBe(400);
-            expect(res.json().error).toContain('local branch');
+            expect(res.message).toContain('local branch');
             expect(mockCherryPick).not.toHaveBeenCalled();
         });
 
-        it('returns 409 when cherry-pick produces conflicts', async () => {
+        it('answers conflicts when cherry-pick produces conflicts', async () => {
             mockCherryPick.mockResolvedValue({
                 success: false,
                 conflicts: true,
                 message: 'CONFLICT (content): Merge conflict in src/index.ts',
             });
 
-            const res = await request(`${base()}/api/workspaces/${WORKSPACE_ID}/git/cherry-pick`, {
-                method: 'POST',
-                body: JSON.stringify({ hash: 'conflicting1234' }),
-            });
+            const res = await call(WORKSPACE_ID, { cherryPick: { shas: ['conflicting1234'] } });
 
-            expect(res.status).toBe(409);
+            expect(res.status).toBe(200);
             const data = res.json();
+            expect(data.success).toBe(false);
             expect(data.conflicts).toBe(true);
-            expect(data.error).toContain('CONFLICT');
+            expect(data.message).toContain('CONFLICT');
         });
 
-        it('returns 400 when cherry-pick fails for a non-conflict reason', async () => {
+        it('answers a failure when cherry-pick fails for a non-conflict reason', async () => {
             // e.g., nonexistent commit hash or already-applied commit
             mockCherryPick.mockResolvedValue({
                 success: false,
@@ -464,26 +436,21 @@ describe('Git Conflict Scenarios', () => {
                 message: "fatal: bad object 'nonexistent'",
             });
 
-            const res = await request(`${base()}/api/workspaces/${WORKSPACE_ID}/git/cherry-pick`, {
-                method: 'POST',
-                body: JSON.stringify({ hash: 'nonexistent000' }),
-            });
+            const res = await call(WORKSPACE_ID, { cherryPick: { shas: ['nonexistent000'] } });
 
-            expect(res.status).toBe(400);
+            expect(res.status).toBe(200);
             const data = res.json();
-            expect(data.error).toContain('Cherry-pick failed');
+            expect(data).toMatchObject({ success: false, conflicts: false });
+            expect(data.message).toContain('Cherry-pick failed');
         });
 
-        it('returns 400 when hash field is missing', async () => {
-            const res = await request(`${base()}/api/workspaces/${WORKSPACE_ID}/git/cherry-pick`, {
-                method: 'POST',
-                body: JSON.stringify({}),
-            });
+        it('rejects a missing sha list', async () => {
+            const res = await call(WORKSPACE_ID, { cherryPick: {} });
 
             expect(res.status).toBe(400);
         });
 
-        it('returns 400 for already-applied commit (empty commit, no changes)', async () => {
+        it('answers a non-conflict failure for an already-applied commit (empty commit, no changes)', async () => {
             // git cherry-pick of an already-applied commit is not a conflict —
             // service returns success: false, conflicts: false
             mockCherryPick.mockResolvedValue({
@@ -492,16 +459,13 @@ describe('Git Conflict Scenarios', () => {
                 message: 'The previous cherry-pick is now empty, possibly due to conflict resolution.',
             });
 
-            const res = await request(`${base()}/api/workspaces/${WORKSPACE_ID}/git/cherry-pick`, {
-                method: 'POST',
-                body: JSON.stringify({ hash: 'alreadyapplied' }),
-            });
+            const res = await call(WORKSPACE_ID, { cherryPick: { shas: ['alreadyapplied'] } });
 
-            // Documented behavior: already-applied commit → 400 (not 409, since no conflicts flag)
-            expect(res.status).toBe(400);
+            // Documented behavior: already-applied commit is a plain failure, not a conflict.
+            expect(res.json()).toMatchObject({ success: false, conflicts: false });
         });
 
-        it('returns 409 when cherry-picking onto a branch produces staged conflicts', async () => {
+        it('answers conflicts when cherry-picking onto a branch produces staged conflicts', async () => {
             // Cherry-pick onto dirty/conflicting state → service signals conflicts
             mockCherryPick.mockResolvedValue({
                 success: false,
@@ -509,20 +473,13 @@ describe('Git Conflict Scenarios', () => {
                 message: 'Cherry-pick resulted in conflicts',
             });
 
-            const res = await request(`${base()}/api/workspaces/${WORKSPACE_ID}/git/cherry-pick`, {
-                method: 'POST',
-                body: JSON.stringify({ hash: 'abc1234' }),
-            });
+            const res = await call(WORKSPACE_ID, { cherryPick: { shas: ['abc1234'] } });
 
-            expect(res.status).toBe(409);
-            expect(res.json().conflicts).toBe(true);
+            expect(res.json()).toMatchObject({ success: false, conflicts: true });
         });
 
-        it('returns 404 for unknown workspace', async () => {
-            const res = await request(`${base()}/api/workspaces/ws-does-not-exist/git/cherry-pick`, {
-                method: 'POST',
-                body: JSON.stringify({ hash: 'abc1234' }),
-            });
+        it('answers NotFound for an unknown repo', async () => {
+            const res = await call('ws-does-not-exist', { cherryPick: { shas: ['abc1234'] } });
 
             expect(res.status).toBe(404);
         });

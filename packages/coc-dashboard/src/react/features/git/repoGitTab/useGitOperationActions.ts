@@ -20,6 +20,7 @@ import { getCocClientForWorkspace } from '../../../repos/cloneRegistry';
 import type { GitCommitItem } from '../commits/CommitList';
 import { useGitOperationPoller, type UseGitOperationPollerReturn } from '../hooks/useGitOperationPoller';
 import type { GitRepoStateInfo, RefreshSelectionOptions } from './types';
+import { gitRun } from '../../../api/gitRun';
 
 /** A failed pull recovered on mount is only worth surfacing this recently. */
 export const PULL_FAILURE_TTL_MS = 5 * 60 * 1000;
@@ -163,7 +164,7 @@ export function useGitOperationActions({
         setFetching(true);
         setActionError(null);
         try {
-            const result = await cloneClient.git.fetch(workspaceId, { currentBranchOnly: true });
+            const result = await gitRun(cloneClient).fetch(workspaceId, { currentBranchOnly: true });
             if (result.success === false) throw new Error(result.error || 'Fetch failed');
             refreshAll();
         } catch (err: any) {
@@ -179,7 +180,7 @@ export function useGitOperationActions({
         setPulling(true);
         setActionError(null);
         try {
-            const result = await cloneClient.git.pull(workspaceId, { rebase: true, currentBranchOnly: true });
+            const result = await gitRun(cloneClient).pull(workspaceId, { rebase: true, currentBranchOnly: true });
             if (result.jobId) {
                 // Async pull — start polling for job completion
                 startPullPolling(result.jobId);
@@ -200,7 +201,7 @@ export function useGitOperationActions({
         setPushing(true);
         setActionError(null);
         try {
-            const result = await cloneClient.git.push(workspaceId);
+            const result = await gitRun(cloneClient).push(workspaceId);
             if (result.success === false) throw new Error(result.error || 'Push failed');
             refreshAll();
         } catch (err: any) {
@@ -214,7 +215,7 @@ export function useGitOperationActions({
         setPushing(true);
         setActionError(null);
         try {
-            const result = await cloneClient.git.pushTo(workspaceId, commit.hash);
+            const result = await gitRun(cloneClient).pushTo(workspaceId, commit.hash);
             if (result.success === false) throw new Error(result.error || 'Push failed');
             refreshAll();
         } catch (err: any) {
@@ -229,7 +230,7 @@ export function useGitOperationActions({
         setRebasing(true);
         setActionError(null);
         try {
-            const result = await cloneClient.git.rebaseAutosquash(workspaceId);
+            const result = await gitRun(cloneClient).rebaseAutosquash(workspaceId);
             if (result.jobId) {
                 // Async rebase — poll for job completion (missing job → onSuccess → refreshAll)
                 rebasePoller.start(result.jobId, {
@@ -256,7 +257,7 @@ export function useGitOperationActions({
         if (!window.confirm(`Reset to ${shortHash}? This will discard all uncommitted changes.`)) return;
         setActionError(null);
         try {
-            const result = await cloneClient.git.reset(workspaceId, commit.hash, 'hard');
+            const result = await gitRun(cloneClient).reset(workspaceId, commit.hash, 'hard');
             if (result.success === false) throw new Error(result.error || 'Reset failed');
             refreshAll();
         } catch (err: any) {
@@ -267,7 +268,7 @@ export function useGitOperationActions({
     const amend = useCallback(async (commit: GitCommitItem, title: string, body: string) => {
         setActionError(null);
         try {
-            const result = await cloneClient.git.amend(workspaceId, title, body);
+            const result = await gitRun(cloneClient).amend(workspaceId, title, body);
             if (result.error) throw new Error(result.error);
             // Rebind commit-chat if the amend produced a new hash
             if (result.hash && result.hash !== commit.hash) {
@@ -283,7 +284,7 @@ export function useGitOperationActions({
     const reword = useCallback(async (commit: GitCommitItem, title: string) => {
         setActionError(null);
         try {
-            const result = await cloneClient.git.reword(workspaceId, commit.hash, title);
+            const result = await gitRun(cloneClient).reword(workspaceId, commit.hash, title);
             if (result.error) throw new Error(result.error);
             refreshAll();
             showToast('Commit title amended.');
@@ -295,7 +296,7 @@ export function useGitOperationActions({
     const dropCommit = useCallback(async (commit: GitCommitItem) => {
         setActionError(null);
         try {
-            const result = await cloneClient.git.dropCommit(workspaceId, commit.hash);
+            const result = await gitRun(cloneClient).dropCommit(workspaceId, commit.hash);
             if (result.jobId) {
                 // Async drop — poll for completion (missing job → onSuccess → refreshAll)
                 dropPoller.start(result.jobId, {
@@ -317,7 +318,7 @@ export function useGitOperationActions({
         const primaryHash = hashes[0];
         setActionError(null);
         try {
-            const result = await cloneClient.git.cherryPick(workspaceId, primaryHash, {
+            const result = await gitRun(cloneClient).cherryPick(workspaceId, primaryHash, {
                 hashes,
                 targetBranch,
             });
@@ -382,11 +383,7 @@ export function useGitOperationActions({
     const conflictContinue = useCallback(async () => {
         if (!repoState || repoState.operation === 'none') return;
         try {
-            if (repoState.operation === 'merge') {
-                await cloneClient.git.mergeContinue(workspaceId);
-            } else {
-                await cloneClient.git.rebaseContinue(workspaceId);
-            }
+            await gitRun(cloneClient).continueOperation(workspaceId);
             showToast(`${repoState.operation} continue started`);
             setTimeout(refreshAll, 2000);
         } catch (err: any) {
@@ -398,11 +395,8 @@ export function useGitOperationActions({
         if (!repoState || repoState.operation === 'none') return;
         if (!confirm(`Abort the in-progress ${repoState.operation}? This will discard conflict resolutions.`)) return;
         try {
-            if (repoState.operation === 'merge') {
-                await cloneClient.git.mergeAbort(workspaceId);
-            } else {
-                await cloneClient.git.rebaseAbort(workspaceId);
-            }
+            const result = await gitRun(cloneClient).abortOperation(workspaceId);
+            if (result.success === false) throw new Error(result.error || 'Abort failed');
             refreshAll();
         } catch (err: any) {
             setActionError(`Abort failed: ${err.message || 'Unknown error'}`);

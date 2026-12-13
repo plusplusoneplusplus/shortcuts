@@ -1,10 +1,11 @@
-import { create } from '@bufbuild/protobuf';
+import { create, type MessageInitShape } from '@bufbuild/protobuf';
 import { timestampFromDate } from '@bufbuild/protobuf/wkt';
 import { Code, ConnectError, type ServiceImpl } from '@connectrpc/connect';
+import { RepoService } from '../gen/coc/v1/repo_pb';
 import {
-    BranchSchema, ChangeStage, CommitSchema, FileChangeSchema, FileStatus, RepoService,
-    type Branch, type Commit, type FileChange,
-} from '../gen/coc/v1/repo_pb';
+    BranchSchema, ChangeStage, CommitSchema, FileChangeSchema, FileStatus, GitService, ResetMode,
+    RunResponseSchema, type Branch, type Commit, type FileChange, type RunRequest,
+} from '../gen/coc/v1/git_pb';
 import { snippetAround } from '../search';
 
 /** One mock repo: its files, history and uncommitted changes. */
@@ -84,12 +85,16 @@ function fuzzy(path: string, query: string): { start: number; length: number }[]
     return ranges;
 }
 
-export function createMockRepoService(repos: Record<string, MockRepo>): ServiceImpl<typeof RepoService> {
-    const repo = (id: string) => {
+function repoIn(repos: Record<string, MockRepo>) {
+    return (id: string) => {
         const found = repos[id];
         if (!found) {throw new ConnectError(`repo ${id} not found`, Code.NotFound);}
         return found;
     };
+}
+
+export function createMockRepoService(repos: Record<string, MockRepo>): ServiceImpl<typeof RepoService> {
+    const repo = repoIn(repos);
     const clean = (p: string) => p.replace(/^\/+|\/+$/g, '');
     return {
         listFiles(req) {
@@ -134,11 +139,44 @@ export function createMockRepoService(repos: Record<string, MockRepo>): ServiceI
                 }));
             return { matches: matches.slice(0, limit), truncated: matches.length > limit };
         },
+    };
+}
+
+const shaFor = (seed: number) => Array.from({ length: 40 }, (_, i) => '0123456789abcdef'[(i * 7 + seed) % 16]).join('');
+
+/** Commits the staged changes, or every change when nothing is staged. */
+function commitChanges(r: MockRepo, message: string): { sha: string; fileCount: number; mode: string } {
+    const staged = r.changes.filter(c => c.stage === ChangeStage.STAGED);
+    const taken = staged.length > 0 ? staged : r.changes;
+    if (taken.length === 0) {throw new ConnectError('nothing to commit', Code.FailedPrecondition);}
+    const sha = shaFor(r.commits.length);
+    const made = create(CommitSchema, {
+        sha, shortSha: sha.slice(0, 7), subject: message.split('\n')[0], body: message.split('\n').slice(1).join('\n').trim(),
+        author: 'Mock Author', committedAt: timestampFromDate(new Date()), parentShas: r.commits[0] ? [r.commits[0].commit.sha] : [],
+    });
+    r.commits.unshift({ commit: made, files: taken.map(c => create(FileChangeSchema, { ...c, stage: ChangeStage.UNSPECIFIED })) });
+    r.changes = r.changes.filter(c => !taken.includes(c));
+    r.ahead++;
+    return { sha, fileCount: taken.length, mode: staged.length > 0 ? 'staged' : 'all' };
+}
+
+export function createMockGitService(repos: Record<string, MockRepo>): ServiceImpl<typeof GitService> {
+    const repo = repoIn(repos);
+    let jobs = 0;
+    type Answer = MessageInitShape<typeof RunResponseSchema>;
+    const ok = (extra: Omit<Answer, '$typeName'> = {}): Answer => ({ success: true, ...extra });
+    const job = () => ok({ jobId: `mock-job-${++jobs}` });
+    const need = (value: string, name: string) => {
+        if (!value.trim()) {throw new ConnectError(`${name} is required`, Code.InvalidArgument);}
+        return value.trim();
+    };
+    const branch = (r: MockRepo, name: string) => r.branches.find(b => !b.remote && b.name === name);
+    return {
         getStatus(req) {
             const r = repo(req.repoId);
             return { branch: r.branch, upstream: r.upstream, ahead: r.ahead, behind: r.behind, changes: r.changes };
         },
-        getDiff(req) {
+        diff(req) {
             const r = repo(req.repoId);
             const key = req.source.case === 'commitSha' ? `${req.source.value}:${req.path}`
                 : `${req.source.value === ChangeStage.STAGED ? 'staged' : 'unstaged'}:${req.path}`;
@@ -159,21 +197,113 @@ export function createMockRepoService(repos: Record<string, MockRepo>): ServiceI
         listBranches(req) {
             return { branches: repo(req.repoId).branches.filter(b => b.remote === req.remote) };
         },
-        commit(req) {
+        run(req: RunRequest): Answer {
             const r = repo(req.repoId);
-            if (!req.message.trim()) {throw new ConnectError('message is required', Code.InvalidArgument);}
-            const staged = r.changes.filter(c => c.stage === ChangeStage.STAGED);
-            const taken = staged.length > 0 ? staged : r.changes;
-            if (taken.length === 0) {throw new ConnectError('nothing to commit', Code.FailedPrecondition);}
-            const sha = Array.from({ length: 40 }, (_, i) => '0123456789abcdef'[(i * 7 + r.commits.length) % 16]).join('');
-            const made = create(CommitSchema, {
-                sha, shortSha: sha.slice(0, 7), subject: req.message.split('\n')[0], body: req.message.split('\n').slice(1).join('\n').trim(),
-                author: 'Mock Author', committedAt: timestampFromDate(new Date()), parentShas: r.commits[0] ? [r.commits[0].commit.sha] : [],
-            });
-            r.commits.unshift({ commit: made, files: taken.map(c => create(FileChangeSchema, { ...c, stage: ChangeStage.UNSPECIFIED })) });
-            r.changes = r.changes.filter(c => !taken.includes(c));
-            r.ahead++;
-            return { sha, fileCount: taken.length };
+            const op = req.op;
+            const paths = (p: { paths: string[] }) => new Set(p.paths);
+            switch (op.case) {
+                case 'stage': {
+                    const set = paths(op.value);
+                    r.changes = r.changes.map(c => set.has(c.path) ? create(FileChangeSchema, { ...c, stage: ChangeStage.STAGED }) : c);
+                    return ok();
+                }
+                case 'unstage': {
+                    const set = paths(op.value);
+                    r.changes = r.changes.map(c => set.has(c.path) && c.stage === ChangeStage.STAGED
+                        ? create(FileChangeSchema, { ...c, stage: c.status === FileStatus.UNTRACKED ? ChangeStage.UNTRACKED : ChangeStage.UNSTAGED }) : c);
+                    return ok();
+                }
+                case 'discard': {
+                    const set = paths(op.value);
+                    r.changes = r.changes.filter(c => !(set.has(c.path) && c.stage === ChangeStage.UNSTAGED));
+                    return ok();
+                }
+                case 'deleteUntracked': {
+                    const set = paths(op.value);
+                    r.changes = r.changes.filter(c => !(set.has(c.path) && c.stage === ChangeStage.UNTRACKED));
+                    return ok();
+                }
+                case 'discardAll': {
+                    const fileCount = r.changes.length;
+                    r.changes = [];
+                    return ok({ fileCount });
+                }
+                case 'revert': {
+                    r.changes = r.changes.filter(c => !(c.path === op.value.path && c.stage === op.value.stage));
+                    return ok();
+                }
+                case 'commit': {
+                    const made = commitChanges(r, need(op.value.message, 'message'));
+                    return ok({ sha: made.sha, fileCount: made.fileCount, commitMode: made.mode });
+                }
+                case 'amend': {
+                    const head = r.commits[0];
+                    if (!head) {throw new ConnectError('no commit to amend', Code.FailedPrecondition);}
+                    head.commit = create(CommitSchema, { ...head.commit, subject: need(op.value.title, 'title'), body: op.value.body });
+                    return ok({ sha: head.commit.sha });
+                }
+                case 'branchCreate': {
+                    const name = need(op.value.name, 'name');
+                    if (branch(r, name)) {return { success: false, message: `a branch named '${name}' already exists` };}
+                    r.branches.push(create(BranchSchema, { name, current: false }));
+                    if (op.value.checkout) {r.branches.forEach(b => { b.current = !b.remote && b.name === name; }); r.branch = name;}
+                    return ok();
+                }
+                case 'branchSwitch': {
+                    const name = need(op.value, 'branch');
+                    if (!branch(r, name)) {return { success: false, message: `no branch named '${name}'` };}
+                    if (r.changes.some(c => c.stage !== ChangeStage.UNTRACKED)) {
+                        throw new ConnectError('Commit or stash your changes before switching branches', Code.FailedPrecondition);
+                    }
+                    r.branches.forEach(b => { b.current = !b.remote && b.name === name; });
+                    r.branch = name;
+                    return ok();
+                }
+                case 'branchRename': {
+                    const found = branch(r, need(op.value.oldName, 'old_name'));
+                    if (!found) {return { success: false, message: `no branch named '${op.value.oldName}'` };}
+                    found.name = need(op.value.newName, 'new_name');
+                    if (found.current) {r.branch = found.name;}
+                    return ok();
+                }
+                case 'branchDelete': {
+                    const found = branch(r, need(op.value.name, 'name'));
+                    if (!found) {return { success: false, message: `no branch named '${op.value.name}'` };}
+                    if (found.current) {return { success: false, message: 'cannot delete the current branch' };}
+                    r.branches = r.branches.filter(b => b !== found);
+                    return ok();
+                }
+                case 'push':
+                    r.ahead = 0;
+                    return ok();
+                case 'pull':
+                    r.behind = 0;
+                    return job();
+                case 'fetch':
+                case 'stash':
+                case 'stashPop':
+                case 'continueOperation':
+                case 'abortOperation':
+                    return ok();
+                case 'merge':
+                    need(op.value, 'branch');
+                    return ok();
+                case 'reset': {
+                    need(op.value.sha, 'sha');
+                    if (op.value.mode === ResetMode.HARD || op.value.mode === ResetMode.UNSPECIFIED) {r.changes = [];}
+                    return ok();
+                }
+                case 'cherryPick': {
+                    if (op.value.shas.length === 0) {throw new ConnectError('shas is required', Code.InvalidArgument);}
+                    return ok({ appliedShas: op.value.shas, targetBranch: op.value.targetBranch, originalBranch: op.value.targetBranch ? r.branch : '' });
+                }
+                case 'rebaseAutosquash':
+                case 'reword':
+                case 'dropCommit':
+                    return job();
+                default:
+                    throw new ConnectError('op is required', Code.InvalidArgument);
+            }
         },
     };
 }

@@ -40,10 +40,8 @@ function makeClient(workspaceId: string) {
             cherryPick: vi.fn().mockResolvedValue({ success: true }),
             rebaseAutosquash: vi.fn().mockResolvedValue({ success: true }),
             rebaseReorder: vi.fn().mockResolvedValue({}),
-            rebaseContinue: vi.fn().mockResolvedValue({}),
-            rebaseAbort: vi.fn().mockResolvedValue({}),
-            mergeContinue: vi.fn().mockResolvedValue({}),
-            mergeAbort: vi.fn().mockResolvedValue({}),
+            continueOperation: vi.fn().mockResolvedValue({}),
+            abortOperation: vi.fn().mockResolvedValue({ success: true }),
         },
         preferences: {
             getRepo: vi.fn().mockResolvedValue({}),
@@ -412,8 +410,7 @@ describe('useRepoGitData + useGitAutoRefresh (timed refresh)', () => {
         expect(result.current.refreshing).toBe(false);
 
         for (const op of ['fetch', 'pull', 'push', 'pushTo', 'reset', 'amend', 'reword', 'dropCommit',
-            'cherryPick', 'rebaseAutosquash', 'rebaseReorder', 'rebaseContinue', 'rebaseAbort',
-            'mergeContinue', 'mergeAbort'] as const) {
+            'cherryPick', 'rebaseAutosquash', 'rebaseReorder', 'continueOperation', 'abortOperation'] as const) {
             expect(git[op], op).not.toHaveBeenCalled();
         }
         // Nothing leaked to another clone.
@@ -965,21 +962,23 @@ describe('useGitOperationActions', () => {
         expect(setPendingReorder).toHaveBeenCalledWith(null);
     });
 
-    it('picks the merge endpoints for a merge conflict and rebase otherwise', async () => {
+    it('continues and aborts the stopped operation, whichever it is, on the server', async () => {
         const merge = setup({ repoState: { operation: 'merge', conflictFiles: ['a.ts'] } });
         await act(async () => { await merge.result.current.conflictContinue(); });
-        expect(clientFor(WS).git.mergeContinue).toHaveBeenCalledWith(WS);
+        expect(clientFor(WS).git.continueOperation).toHaveBeenCalledWith(WS);
 
+        const confirmSpy = vi.spyOn(window, 'confirm').mockReturnValue(true);
         const rebase = setup({ repoState: { operation: 'rebase', conflictFiles: ['a.ts'] } });
-        await act(async () => { await rebase.result.current.conflictContinue(); });
-        expect(clientFor(WS).git.rebaseContinue).toHaveBeenCalledWith(WS);
+        await act(async () => { await rebase.result.current.conflictAbort(); });
+        expect(clientFor(WS).git.abortOperation).toHaveBeenCalledWith(WS);
+        confirmSpy.mockRestore();
     });
 
     it('confirms before aborting an in-progress operation', async () => {
         const confirmSpy = vi.spyOn(window, 'confirm').mockReturnValue(false);
         const { result } = setup({ repoState: { operation: 'rebase', conflictFiles: [] } });
         await act(async () => { await result.current.conflictAbort(); });
-        expect(clientFor(WS).git.rebaseAbort).not.toHaveBeenCalled();
+        expect(clientFor(WS).git.abortOperation).not.toHaveBeenCalled();
         confirmSpy.mockRestore();
     });
 });

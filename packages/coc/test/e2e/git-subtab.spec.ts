@@ -17,6 +17,12 @@ import {
     navigateToGitTab,
 } from './fixtures/git-fixtures';
 
+/** A GitService.Run answer for this op (`stage`, `unstage`, `discard`, ...). */
+function isGitRun(resp: { url(): string; request(): { postData(): string | null } }, op: string): boolean {
+    if (!resp.url().endsWith('/rpc/coc.v1.GitService/Run')) return false;
+    try { return op in JSON.parse(resp.request().postData() ?? '{}'); } catch { return false; }
+}
+
 const WORKING_TREE_UPDATE_TIMEOUT = 15_000;
 
 // ================================================================
@@ -157,7 +163,7 @@ test.describe('Git sub-tab — WorkingTree', () => {
             const stageBtn = actionBtn(indexRow, 'stage-btn');
             const [stageResp] = await Promise.all([
                 page.waitForResponse(resp =>
-                    resp.url().includes('/git/changes/stage') && resp.status() === 200,
+                    isGitRun(resp, 'stage') && resp.status() === 200,
                 ),
                 stageBtn.click({ force: true }),
             ]);
@@ -189,7 +195,7 @@ test.describe('Git sub-tab — WorkingTree', () => {
             const unstageBtn = actionBtn(stagedRow, 'unstage-btn');
             const [unstageResp] = await Promise.all([
                 page.waitForResponse(resp =>
-                    resp.url().includes('/git/changes/unstage') && resp.status() === 200,
+                    isGitRun(resp, 'unstage') && resp.status() === 200,
                 ),
                 unstageBtn.click({ force: true }),
             ]);
@@ -221,7 +227,7 @@ test.describe('Git sub-tab — WorkingTree', () => {
             const discardBtn = actionBtn(indexRow, 'discard-btn');
             const [discardResp] = await Promise.all([
                 page.waitForResponse(resp =>
-                    resp.url().includes('/git/changes/discard') && resp.status() === 200,
+                    isGitRun(resp, 'discard') && resp.status() === 200,
                 ),
                 discardBtn.click({ force: true }),
             ]);
@@ -251,7 +257,7 @@ test.describe('Git sub-tab — WorkingTree', () => {
             const deleteBtn = actionBtn(untrackedRow, 'delete-btn');
             const [deleteResp] = await Promise.all([
                 page.waitForResponse(resp =>
-                    resp.url().includes('/git/changes/untracked') && resp.status() === 200,
+                    isGitRun(resp, 'deleteUntracked') && resp.status() === 200,
                 ),
                 deleteBtn.click({ force: true }),
             ]);
@@ -281,7 +287,7 @@ test.describe('Git sub-tab — WorkingTree', () => {
             const stageAllBtn = page.getByTestId('working-tree-unstaged-stage-all');
             const [batchResp] = await Promise.all([
                 page.waitForResponse(resp =>
-                    resp.url().includes('/git/changes/stage-batch') && resp.status() === 200,
+                    isGitRun(resp, 'stage') && resp.status() === 200,
                 ),
                 stageAllBtn.click({ force: true }),
             ]);
@@ -314,7 +320,7 @@ test.describe('Git sub-tab — WorkingTree', () => {
             const unstageAllBtn = page.getByTestId('working-tree-staged-unstage-all');
             const [batchResp] = await Promise.all([
                 page.waitForResponse(resp =>
-                    resp.url().includes('/git/changes/unstage-batch') && resp.status() === 200,
+                    isGitRun(resp, 'unstage') && resp.status() === 200,
                 ),
                 unstageAllBtn.click({ force: true }),
             ]);

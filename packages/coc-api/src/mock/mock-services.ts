@@ -18,7 +18,8 @@ import { MessagingService } from '../gen/coc/v1/messaging_pb';
 import { createMockMessagingService, MockMessaging } from './mock-messaging';
 import { defaultMockData, type MockData } from './fixtures';
 import { RepoService } from '../gen/coc/v1/repo_pb';
-import { createMockRepoService, defaultMockRepos, type MockRepo } from './mock-repo';
+import { GitService } from '../gen/coc/v1/git_pb';
+import { createMockGitService, createMockRepoService, defaultMockRepos, type MockRepo } from './mock-repo';
 import { PullRequestService } from '../gen/coc/v1/pull_request_pb';
 import { createMockPullRequestService, defaultMockPullRequests, type MockPullRequest } from './mock-pull-requests';
 import { WorkItemService, type WorkItem } from '../gen/coc/v1/work_item_pb';
@@ -716,7 +717,9 @@ export function createMockServices(options: MockServiceOptions = {}) {
 
     const messagingState = new MockMessaging(new Date(), delayMs);
     const messaging = createMockMessagingService(messagingState);
-    const repo = createMockRepoService(options.repos ?? defaultMockRepos());
+    const repos = options.repos ?? defaultMockRepos();
+    const repo = createMockRepoService(repos);
+    const git = createMockGitService(repos);
     const pullRequests = createMockPullRequestService(options.pullRequests ?? defaultMockPullRequests());
     // A work item run works in a chat in its repo, as on the real server.
     const workItems = createMockWorkItemService(options.workItems ?? defaultMockWorkItems(), (repoId, item) => {
@@ -750,6 +753,7 @@ export function createMockServices(options: MockServiceOptions = {}) {
         router.service(ProviderService, provider);
         router.service(ChatService, chat);
         router.service(RepoService, repo);
+        router.service(GitService, git);
         router.service(PullRequestService, pullRequests);
         router.service(WorkItemService, workItems);
         router.service(SkillService, skills);
@@ -759,5 +763,5 @@ export function createMockServices(options: MockServiceOptions = {}) {
         router.service(PluginService, plugins);
     };
 
-    return { store, messaging: messagingState, routes, services: [ServerService, ProjectService, ProviderService, ChatService, DeviceService, DocumentService, ScheduleService, RepoService, PullRequestService, WorkItemService, SkillService, SandboxService, RemoteServerService, AdminService, PluginService, MessagingService] };
+    return { store, messaging: messagingState, routes, services: [ServerService, ProjectService, ProviderService, ChatService, DeviceService, DocumentService, ScheduleService, RepoService, GitService, PullRequestService, WorkItemService, SkillService, SandboxService, RemoteServerService, AdminService, PluginService, MessagingService] };
 }

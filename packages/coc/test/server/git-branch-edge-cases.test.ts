@@ -1,15 +1,14 @@
 /**
  * Section 3: Branch Operation Edge Cases
- * - DELETE /branches/:name — current branch, unmerged, force, nonexistent
- * - POST /branches/rename — to existing name, current branch rename
- * - POST /branches/switch — dirty working tree (without automatic stash)
- * - POST /branches — create from nonexistent base, name with slash
+ * - GitService.Run branchDelete — current branch, unmerged, force, nonexistent
+ * - GitService.Run branchRename — to existing name, current branch rename
+ * - GitService.Run branchSwitch — dirty working tree (without automatic stash)
+ * - GitService.Run branchCreate — service failure, name with slash
  *
  * Section 4: Detached HEAD State
  * - GET /branch-status when HEAD is detached
  * - GET /commits in detached HEAD
- * - POST /branches from detached HEAD
- * - POST /push from detached HEAD
+ * - GitService.Run branchCreate / push from detached HEAD
  *
  * Mocks BranchService and child_process.
  */
@@ -24,6 +23,8 @@ import { registerApiRoutes } from '../../src/server/core/api-handler';
 import type { Route } from '../../src/server/types';
 import { createMockProcessStore } from './helpers/mock-process-store';
 import type { MockProcessStore } from './helpers/mock-process-store';
+import { gitRun, withGitRpc } from './helpers/git-rpc';
+import type { JsonObject } from '@bufbuild/protobuf';
 
 // ============================================================================
 // Mock BranchService
@@ -158,7 +159,7 @@ describe('Git Branch Edge Cases', () => {
 
         const routes: Route[] = [];
         registerApiRoutes(routes, store, undefined, tmpDir);
-        const handleRequest = createRouter({ routes, spaHtml: '<html></html>' });
+        const handleRequest = withGitRpc(createRouter({ routes, spaHtml: '<html></html>' }), { store, dataDir: tmpDir });
         server = http.createServer(handleRequest);
         await new Promise<void>((resolve) => server.listen(0, '127.0.0.1', resolve));
         port = (server.address() as any).port;
@@ -206,21 +207,20 @@ describe('Git Branch Edge Cases', () => {
     // Section 3: Branch Operation Edge Cases
     // ========================================================================
 
-    describe('DELETE /api/workspaces/:id/git/branches/:name — edge cases', () => {
+    const run = (op: JsonObject) => gitRun(base(), WORKSPACE_ID, op);
+
+    describe('GitService.Run branchDelete — edge cases', () => {
         it('returns service error when attempting to delete current branch', async () => {
             mockDeleteBranch.mockResolvedValue({
                 success: false,
                 error: 'CANNOT_DELETE_CURRENT_BRANCH',
             });
 
-            const res = await request(`${base()}/api/workspaces/${WORKSPACE_ID}/git/branches/main`, {
-                method: 'DELETE',
-            });
+            const res = await run({ branchDelete: { name: 'main' } });
 
             expect(res.status).toBe(200);
-            const data = res.json();
-            expect(data.success).toBe(false);
-            expect(data.error).toBe('CANNOT_DELETE_CURRENT_BRANCH');
+            expect(res.run.success).toBe(false);
+            expect(res.run.message).toBe('CANNOT_DELETE_CURRENT_BRANCH');
         });
 
         it('returns error for unmerged branch without force flag', async () => {
@@ -229,27 +229,21 @@ describe('Git Branch Edge Cases', () => {
                 error: 'BRANCH_NOT_MERGED',
             });
 
-            const res = await request(`${base()}/api/workspaces/${WORKSPACE_ID}/git/branches/feature-unmerged`, {
-                method: 'DELETE',
-            });
+            const res = await run({ branchDelete: { name: 'feature-unmerged' } });
 
             expect(res.status).toBe(200);
-            const data = res.json();
-            expect(data.success).toBe(false);
-            expect(data.error).toBe('BRANCH_NOT_MERGED');
+            expect(res.run.success).toBe(false);
+            expect(res.run.message).toBe('BRANCH_NOT_MERGED');
             expect(mockDeleteBranch).toHaveBeenCalledWith(WORKSPACE_ROOT, 'feature-unmerged', false);
         });
 
-        it('force-deletes unmerged branch when force=true is passed', async () => {
+        it('force-deletes unmerged branch when force is set', async () => {
             mockDeleteBranch.mockResolvedValue({ success: true });
 
-            const res = await request(
-                `${base()}/api/workspaces/${WORKSPACE_ID}/git/branches/feature-unmerged?force=true`,
-                { method: 'DELETE' },
-            );
+            const res = await run({ branchDelete: { name: 'feature-unmerged', force: true } });
 
             expect(res.status).toBe(200);
-            expect(res.json()).toEqual({ success: true });
+            expect(res.run.success).toBe(true);
             expect(mockDeleteBranch).toHaveBeenCalledWith(WORKSPACE_ROOT, 'feature-unmerged', true);
         });
 
@@ -259,50 +253,40 @@ describe('Git Branch Edge Cases', () => {
                 error: "error: branch 'nonexistent' not found.",
             });
 
-            const res = await request(`${base()}/api/workspaces/${WORKSPACE_ID}/git/branches/nonexistent`, {
-                method: 'DELETE',
-            });
+            const res = await run({ branchDelete: { name: 'nonexistent' } });
 
             expect(res.status).toBe(200);
-            const data = res.json();
-            expect(data.success).toBe(false);
-            expect(data.error).toContain('not found');
+            expect(res.run.success).toBe(false);
+            expect(res.run.message).toContain('not found');
         });
     });
 
-    describe('POST /api/workspaces/:id/git/branches/rename — edge cases', () => {
+    describe('GitService.Run branchRename — edge cases', () => {
         it('returns error when renaming to a name that already exists', async () => {
             mockRenameBranch.mockResolvedValue({
                 success: false,
                 error: 'BRANCH_NAME_EXISTS',
             });
 
-            const res = await request(`${base()}/api/workspaces/${WORKSPACE_ID}/git/branches/rename`, {
-                method: 'POST',
-                body: JSON.stringify({ oldName: 'feature', newName: 'main' }),
-            });
+            const res = await run({ branchRename: { oldName: 'feature', newName: 'main' } });
 
             expect(res.status).toBe(200);
-            const data = res.json();
-            expect(data.success).toBe(false);
-            expect(data.error).toBe('BRANCH_NAME_EXISTS');
+            expect(res.run.success).toBe(false);
+            expect(res.run.message).toBe('BRANCH_NAME_EXISTS');
         });
 
         it('renames current branch successfully', async () => {
             mockRenameBranch.mockResolvedValue({ success: true });
 
-            const res = await request(`${base()}/api/workspaces/${WORKSPACE_ID}/git/branches/rename`, {
-                method: 'POST',
-                body: JSON.stringify({ oldName: 'main', newName: 'main-v2' }),
-            });
+            const res = await run({ branchRename: { oldName: 'main', newName: 'main-v2' } });
 
             expect(res.status).toBe(200);
-            expect(res.json()).toEqual({ success: true });
+            expect(res.run.success).toBe(true);
             expect(mockRenameBranch).toHaveBeenCalledWith(WORKSPACE_ROOT, 'main', 'main-v2');
         });
     });
 
-    describe('POST /api/workspaces/:id/git/branches/switch — dirty working tree', () => {
+    describe('GitService.Run branchSwitch — dirty working tree', () => {
         beforeEach(() => {
             mockGetRepositoryStatus.mockResolvedValue({ dirty: false });
             mockGetRepoState.mockResolvedValue({ operation: 'none', conflictFiles: [] });
@@ -313,27 +297,20 @@ describe('Git Branch Edge Cases', () => {
                 error: 'DIRTY_WORKING_TREE',
             });
 
-            const res = await request(`${base()}/api/workspaces/${WORKSPACE_ID}/git/branches/switch`, {
-                method: 'POST',
-                body: JSON.stringify({ name: 'feature', force: false }),
-            });
+            const res = await run({ branchSwitch: 'feature' });
 
             expect(res.status).toBe(200);
-            const data = res.json();
-            expect(data.success).toBe(false);
-            expect(data.error).toBe('DIRTY_WORKING_TREE');
+            expect(res.run.success).toBe(false);
+            expect(res.run.message).toBe('DIRTY_WORKING_TREE');
         });
 
         it('refuses dirty changes without automatic stashing', async () => {
             mockGetRepositoryStatus.mockResolvedValue({ dirty: true });
             mockSwitchBranch.mockResolvedValue({ success: true });
 
-            const res = await request(`${base()}/api/workspaces/${WORKSPACE_ID}/git/branches/switch`, {
-                method: 'POST',
-                body: JSON.stringify({ name: 'feature', force: false }),
-            });
+            const res = await run({ branchSwitch: 'feature' });
 
-            expect(res.status).toBe(409);
+            expect(res.code).toBe('failed_precondition');
             expect(mockSwitchBranch).not.toHaveBeenCalled();
             expect(mockStashChanges).not.toHaveBeenCalled();
         });
@@ -344,51 +321,39 @@ describe('Git Branch Edge Cases', () => {
                 error: "pathspec 'ghost-branch' did not match any file(s) known to git",
             });
 
-            const res = await request(`${base()}/api/workspaces/${WORKSPACE_ID}/git/branches/switch`, {
-                method: 'POST',
-                body: JSON.stringify({ name: 'ghost-branch' }),
-            });
+            const res = await run({ branchSwitch: 'ghost-branch' });
 
             expect(res.status).toBe(200);
-            expect(res.json().success).toBe(false);
+            expect(res.run.success).toBe(false);
         });
     });
 
-    describe('POST /api/workspaces/:id/git/branches — create edge cases', () => {
-        it('returns error when base SHA does not exist', async () => {
+    describe('GitService.Run branchCreate — edge cases', () => {
+        it('returns the service error when creation fails', async () => {
             mockCreateBranch.mockResolvedValue({
                 success: false,
                 error: 'fatal: Not a valid object name: deadbeef',
             });
 
-            const res = await request(`${base()}/api/workspaces/${WORKSPACE_ID}/git/branches`, {
-                method: 'POST',
-                body: JSON.stringify({ name: 'new-branch', baseSha: 'deadbeef00000000' }),
-            });
+            const res = await run({ branchCreate: { name: 'new-branch' } });
 
             expect(res.status).toBe(200);
-            const data = res.json();
-            expect(data.success).toBe(false);
+            expect(res.run.success).toBe(false);
+            expect(res.run.message).toContain('Not a valid object name');
         });
 
         it('accepts branch name containing a slash (hierarchical naming)', async () => {
             mockCreateBranch.mockResolvedValue({ success: true });
 
-            const res = await request(`${base()}/api/workspaces/${WORKSPACE_ID}/git/branches`, {
-                method: 'POST',
-                body: JSON.stringify({ name: 'feature/my-task' }),
-            });
+            const res = await run({ branchCreate: { name: 'feature/my-task' } });
 
             expect(res.status).toBe(200);
-            expect(res.json()).toEqual({ success: true });
+            expect(res.run.success).toBe(true);
             expect(mockCreateBranch).toHaveBeenCalledWith(WORKSPACE_ROOT, 'feature/my-task', false);
         });
 
-        it('returns 400 when name is missing', async () => {
-            const res = await request(`${base()}/api/workspaces/${WORKSPACE_ID}/git/branches`, {
-                method: 'POST',
-                body: JSON.stringify({}),
-            });
+        it('rejects a missing name', async () => {
+            const res = await run({ branchCreate: {} });
 
             expect(res.status).toBe(400);
         });
@@ -479,37 +444,30 @@ describe('Git Branch Edge Cases', () => {
         });
     });
 
-    describe('POST /api/workspaces/:id/git/branches — from detached HEAD', () => {
+    describe('GitService.Run branchCreate — from detached HEAD', () => {
         it('creates a branch at current commit when in detached HEAD', async () => {
             mockCreateBranch.mockResolvedValue({ success: true });
 
-            const res = await request(`${base()}/api/workspaces/${WORKSPACE_ID}/git/branches`, {
-                method: 'POST',
-                body: JSON.stringify({ name: 'rescued-branch' }),
-            });
+            const res = await run({ branchCreate: { name: 'rescued-branch' } });
 
             expect(res.status).toBe(200);
-            expect(res.json()).toEqual({ success: true });
+            expect(res.run.success).toBe(true);
             expect(mockCreateBranch).toHaveBeenCalledWith(WORKSPACE_ROOT, 'rescued-branch', false);
         });
     });
 
-    describe('POST /api/workspaces/:id/git/push — from detached HEAD', () => {
+    describe('GitService.Run push — from detached HEAD', () => {
         it('returns error when push fails due to no upstream (detached HEAD)', async () => {
             mockPush.mockResolvedValue({
                 success: false,
                 error: 'NO_UPSTREAM: HEAD is not pointing to a branch',
             });
 
-            const res = await request(`${base()}/api/workspaces/${WORKSPACE_ID}/git/push`, {
-                method: 'POST',
-                body: JSON.stringify({}),
-            });
+            const res = await run({ push: {} });
 
             expect(res.status).toBe(200);
-            const data = res.json();
-            expect(data.success).toBe(false);
-            expect(data.error).toContain('NO_UPSTREAM');
+            expect(res.run.success).toBe(false);
+            expect(res.run.message).toContain('NO_UPSTREAM');
         });
     });
 });

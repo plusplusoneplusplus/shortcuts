@@ -1,8 +1,7 @@
 /**
  * Tests for:
  * - POST /api/git-info/batch — batch git-info fetch
- * - POST /api/workspaces/:id/git/changes/stage-batch — batch stage
- * - POST /api/workspaces/:id/git/changes/unstage-batch — batch unstage
+ * - GitService.Run stage / unstage with several paths
  */
 
 import { describe, it, expect, beforeAll, afterAll, vi, beforeEach } from 'vitest';
@@ -12,6 +11,7 @@ import { registerApiRoutes } from '../../src/server/core/api-handler';
 import type { Route } from '../../src/server/types';
 import { createMockProcessStore } from './helpers/mock-process-store';
 import type { MockProcessStore } from './helpers/mock-process-store';
+import { gitRun, withGitRpc } from './helpers/git-rpc';
 import { gitInfoCache } from '../../src/server/git/git-info-cache';
 
 const gitServiceMocks = vi.hoisted(() => ({
@@ -236,7 +236,7 @@ describe('POST /api/git-info/batch', () => {
     });
 });
 
-describe('POST /api/workspaces/:id/git/changes/stage-batch', () => {
+describe('GitService.Run stage/unstage with several paths', () => {
     let server: http.Server;
     let baseUrl: string;
     let store: MockProcessStore;
@@ -248,8 +248,7 @@ describe('POST /api/workspaces/:id/git/changes/stage-batch', () => {
         const routes: Route[] = [];
         registerApiRoutes(routes, store);
 
-        const handler = createRouter({ routes, spaHtml: '<html></html>' });
-        server = http.createServer(handler);
+        server = http.createServer(withGitRpc(createRouter({ routes, spaHtml: '<html></html>' }), { store }));
         await new Promise<void>((resolve) => {
             server.listen(0, '127.0.0.1', () => resolve());
         });
@@ -262,90 +261,28 @@ describe('POST /api/workspaces/:id/git/changes/stage-batch', () => {
     });
 
     it('stages multiple files and returns result', async () => {
-        const resp = await request(`${baseUrl}/api/workspaces/ws-1/git/changes/stage-batch`, {
-            method: 'POST',
-            body: JSON.stringify({ filePaths: ['src/a.ts', 'src/b.ts'] }),
-        });
+        const res = await gitRun(baseUrl, 'ws-1', { stage: { paths: ['src/a.ts', 'src/b.ts'] } });
 
-        expect(resp.status).toBe(200);
-        const data = resp.json();
-        expect(data.success).toBe(true);
-        expect(data.staged).toBe(2);
-        expect(data.errors).toEqual([]);
-    });
-
-    it('returns 404 for unknown workspace', async () => {
-        const resp = await request(`${baseUrl}/api/workspaces/ws-unknown/git/changes/stage-batch`, {
-            method: 'POST',
-            body: JSON.stringify({ filePaths: ['src/a.ts'] }),
-        });
-
-        expect(resp.status).toBe(404);
-    });
-
-    it('returns 400 when filePaths is missing', async () => {
-        const resp = await request(`${baseUrl}/api/workspaces/ws-1/git/changes/stage-batch`, {
-            method: 'POST',
-            body: JSON.stringify({}),
-        });
-
-        expect(resp.status).toBe(400);
-    });
-});
-
-describe('POST /api/workspaces/:id/git/changes/unstage-batch', () => {
-    let server: http.Server;
-    let baseUrl: string;
-    let store: MockProcessStore;
-
-    beforeAll(async () => {
-        store = createMockProcessStore();
-        (store.getWorkspaces as any).mockResolvedValue([WORKSPACE_1]);
-
-        const routes: Route[] = [];
-        registerApiRoutes(routes, store);
-
-        const handler = createRouter({ routes, spaHtml: '<html></html>' });
-        server = http.createServer(handler);
-        await new Promise<void>((resolve) => {
-            server.listen(0, '127.0.0.1', () => resolve());
-        });
-        const addr = server.address() as { port: number };
-        baseUrl = `http://127.0.0.1:${addr.port}`;
-    });
-
-    afterAll(async () => {
-        await new Promise<void>((resolve) => server.close(() => resolve()));
+        expect(res.status).toBe(200);
+        expect(res.run).toMatchObject({ success: true, fileCount: 2, errors: [] });
     });
 
     it('unstages multiple files and returns result', async () => {
-        const resp = await request(`${baseUrl}/api/workspaces/ws-1/git/changes/unstage-batch`, {
-            method: 'POST',
-            body: JSON.stringify({ filePaths: ['src/a.ts', 'src/b.ts'] }),
-        });
+        const res = await gitRun(baseUrl, 'ws-1', { unstage: { paths: ['src/a.ts', 'src/b.ts'] } });
 
-        expect(resp.status).toBe(200);
-        const data = resp.json();
-        expect(data.success).toBe(true);
-        expect(data.unstaged).toBe(2);
-        expect(data.errors).toEqual([]);
+        expect(res.status).toBe(200);
+        expect(res.run).toMatchObject({ success: true, fileCount: 2, errors: [] });
     });
 
-    it('returns 404 for unknown workspace', async () => {
-        const resp = await request(`${baseUrl}/api/workspaces/ws-unknown/git/changes/unstage-batch`, {
-            method: 'POST',
-            body: JSON.stringify({ filePaths: ['src/a.ts'] }),
-        });
+    it.each([['stage'], ['unstage']])('answers NotFound for an unknown repo (%s)', async (op) => {
+        const res = await gitRun(baseUrl, 'ws-unknown', { [op]: { paths: ['src/a.ts'] } });
 
-        expect(resp.status).toBe(404);
+        expect(res.status).toBe(404);
     });
 
-    it('returns 400 when filePaths is not an array', async () => {
-        const resp = await request(`${baseUrl}/api/workspaces/ws-1/git/changes/unstage-batch`, {
-            method: 'POST',
-            body: JSON.stringify({ filePaths: 'not-an-array' }),
-        });
+    it.each([['stage'], ['unstage']])('rejects paths that are not a list (%s)', async (op) => {
+        const res = await gitRun(baseUrl, 'ws-1', { [op]: { paths: 'not-an-array' } });
 
-        expect(resp.status).toBe(400);
+        expect(res.status).toBe(400);
     });
 });
