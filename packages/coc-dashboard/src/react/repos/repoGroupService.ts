@@ -83,6 +83,8 @@ export interface RepoGroupDetails {
     usageLimitAutoRetry?: boolean;
     /** True keeps member repos' chats in their repos; absent = they belong to the project. */
     memberChatsInRepos?: boolean;
+    /** Saved environment (Settings > Sandboxes > Environments) every chat here uses. */
+    environmentId?: string;
 }
 
 /** Longest project instructions, mirrored from the server. */
@@ -263,6 +265,8 @@ export function updateRepoGroup(groupId: string, updates: {
     models?: { orchestrator?: ResolvedComposerAiSelection | null; threads?: ResolvedComposerAiSelection | null };
     usageLimitAutoRetry?: boolean | null;
     memberChatsInRepos?: boolean;
+    /** Saved environment id; `null` detaches it. */
+    environmentId?: string | null;
 }, baseUrl?: string, client = getCocClientFor(baseUrl)): Promise<RepoGroupDetails> {
     return client.request(`/repo-groups/${encodeURIComponent(groupId)}`, { method: 'PATCH', body: updates });
 }
