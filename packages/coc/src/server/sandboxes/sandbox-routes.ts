@@ -2,6 +2,7 @@
  * Repo sandbox host routes (see `sandbox-service.ts`).
  *
  *   GET    /api/sandboxes/capabilities   always answers; `enabled` is the flag
+ *   GET    /api/sandboxes/overview       every sandbox here with who uses it (Admin); always answers
  *   POST   /api/sandboxes                 202 + the `preparing` sandbox
  *   GET    /api/sandboxes?origin=<key>    sandboxes that still exist
  *   GET    /api/sandboxes/:id             one sandbox, with its chats
@@ -44,6 +45,18 @@ export function registerSandboxRoutes(routes: Route[], service: SandboxService):
         handler: async (_req, res) => {
             try {
                 sendJSON(res, 200, await service.status());
+            } catch (error) {
+                fail(res, error);
+            }
+        },
+    });
+
+    routes.push({
+        method: 'GET',
+        pattern: '/api/sandboxes/overview',
+        handler: async (_req, res) => {
+            try {
+                sendJSON(res, 200, { sandboxes: await service.overview() });
             } catch (error) {
                 fail(res, error);
             }

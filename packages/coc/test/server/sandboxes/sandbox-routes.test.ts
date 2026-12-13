@@ -103,6 +103,21 @@ describe('repo sandbox host', () => {
         return (await request(baseUrl, `/api/sandboxes/${sandbox.id}`)).json().sandbox;
     }
 
+    it('lists every sandbox with who uses it and its chats, even with hosting off', async () => {
+        const sandbox = await createReady({ repos: [{ url: URL_APP }], available: [{ url: URL_LIB }], title: 'Fix login', origin: { server: 'laptop-id', project: 'group-shop' } });
+        await store.addProcess({ id: 'queue_1', title: 'Fix it', status: 'running', metadata: { workspaceId: sandbox.workspaceId } } as never);
+        enabled = false;
+        const res = await request(baseUrl, '/api/sandboxes/overview');
+        expect(res.status).toBe(200);
+        const [row] = res.json().sandboxes;
+        expect(row).toMatchObject({
+            id: sandbox.id, title: 'Fix login', status: 'ready', branch: sandbox.branch, repos: ['app'], availableRepos: ['lib'],
+            usedBy: { local: false, server: 'laptop-id', projectId: 'group-shop' },
+        });
+        expect(row.chats).toEqual([expect.objectContaining({ processId: 'queue_1', status: 'running' })]);
+        expect(typeof row.activityAt).toBe('string');
+    });
+
     it('adds an available repo on demand through POST /:id/repos', async () => {
         const sandbox = await createReady({ repos: [{ url: URL_APP }], available: [{ url: URL_LIB }] });
         expect(sandbox.repos.map((r: { name: string }) => r.name)).toEqual(['app']);
