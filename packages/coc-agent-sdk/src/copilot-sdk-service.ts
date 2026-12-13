@@ -45,7 +45,7 @@ import { WarmClientRegistry, makeWarmKey, WarmClientFactory } from './warm-clien
 import type { WarmStateChangeListener, WarmStatus } from './warm-client-registry';
 import { WarmStatusBroadcaster } from './warm-status-broadcaster';
 import { runWithWarmClient } from './warm-client-runner';
-import { resolveWarmClientTtlMs } from './warm-client-config';
+import { resolveWarmClientTtlMs, resolvePinnedWarmMax } from './warm-client-config';
 import { DEFAULT_AI_TIMEOUT_MS, DEFAULT_AI_IDLE_TIMEOUT_MS } from './timeout-defaults';
 
 // Re-export types that were previously exported from this file
@@ -159,6 +159,7 @@ export class CopilotSDKService implements ISDKService {
         );
         this.warmRegistry = new WarmClientRegistry({
             ttlMs: resolveWarmClientTtlMs(),
+            maxPinned: resolvePinnedWarmMax(),
             logger: getAIServiceLogger(),
             onStateChange: this.warmStatus.emit,
         });
@@ -456,6 +457,7 @@ export class CopilotSDKService implements ISDKService {
         return runWithWarmClient({
             registry: this.warmRegistry,
             key,
+            pin: options.pinWarm === true,
             factory: this.buildWarmFactory(options.workingDirectory),
             logger: aiLog,
             coldFallback: () => this.requestRunner.send(options),
@@ -514,7 +516,7 @@ export class CopilotSDKService implements ISDKService {
         const availability = await this.isAvailable();
         if (!availability.available) return;
         const key = makeWarmKey(COPILOT_PROVIDER, options.warmKey);
-        await this.warmRegistry.prewarm(key, this.buildWarmFactory(options.workingDirectory));
+        await this.warmRegistry.prewarm(key, this.buildWarmFactory(options.workingDirectory), { pin: options.pinWarm === true });
     }
 
     /**

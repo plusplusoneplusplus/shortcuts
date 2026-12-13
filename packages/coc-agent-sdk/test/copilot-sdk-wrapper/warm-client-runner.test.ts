@@ -16,6 +16,9 @@ import {
     resolveWarmPrewarmDebounceMs,
     DEFAULT_WARM_PREWARM_DEBOUNCE_MS,
     WARM_PREWARM_DEBOUNCE_ENV,
+    resolvePinnedWarmMax,
+    DEFAULT_PINNED_WARM_MAX,
+    PINNED_WARM_MAX_ENV,
 } from '../../src/warm-client-config';
 
 const KEY = makeWarmKey('copilot', '/repo');
@@ -26,6 +29,31 @@ function makeHandle() {
 }
 
 describe('runWithWarmClient', () => {
+    it('pins the key when asked so the parked client has no idle TTL', async () => {
+        const registry = new WarmClientRegistry({ ttlMs: 5000 });
+        await runWithWarmClient({
+            registry,
+            key: KEY,
+            pin: true,
+            factory: () => Promise.resolve(makeHandle()),
+            coldFallback: () => Promise.reject(new Error('should not fall back')),
+            run: async () => ({ result: 'ok', keepWarm: true }),
+        });
+        expect(registry.isPinned(KEY)).toBe(true);
+    });
+
+    it('does not pin by default', async () => {
+        const registry = new WarmClientRegistry({ ttlMs: 5000 });
+        await runWithWarmClient({
+            registry,
+            key: KEY,
+            factory: () => Promise.resolve(makeHandle()),
+            coldFallback: () => Promise.reject(new Error('should not fall back')),
+            run: async () => ({ result: 'ok', keepWarm: true }),
+        });
+        expect(registry.isPinned(KEY)).toBe(false);
+    });
+
     it('parks the client on clean completion (keepWarm: true)', async () => {
         const registry = new WarmClientRegistry({ ttlMs: 5000 });
         const handle = makeHandle();
@@ -156,5 +184,23 @@ describe('resolveWarmPrewarmDebounceMs', () => {
     it('falls back to the default for non-numeric or negative values', () => {
         expect(resolveWarmPrewarmDebounceMs({ [WARM_PREWARM_DEBOUNCE_ENV]: 'abc' })).toBe(DEFAULT_WARM_PREWARM_DEBOUNCE_MS);
         expect(resolveWarmPrewarmDebounceMs({ [WARM_PREWARM_DEBOUNCE_ENV]: '-1' })).toBe(DEFAULT_WARM_PREWARM_DEBOUNCE_MS);
+    });
+});
+
+describe('resolvePinnedWarmMax', () => {
+    it('returns the default when the override is absent or blank', () => {
+        expect(resolvePinnedWarmMax({})).toBe(DEFAULT_PINNED_WARM_MAX);
+        expect(resolvePinnedWarmMax({ [PINNED_WARM_MAX_ENV]: '  ' })).toBe(DEFAULT_PINNED_WARM_MAX);
+    });
+
+    it('honors a valid override, including 0, and floors fractions', () => {
+        expect(resolvePinnedWarmMax({ [PINNED_WARM_MAX_ENV]: '3' })).toBe(3);
+        expect(resolvePinnedWarmMax({ [PINNED_WARM_MAX_ENV]: '0' })).toBe(0);
+        expect(resolvePinnedWarmMax({ [PINNED_WARM_MAX_ENV]: '2.9' })).toBe(2);
+    });
+
+    it('falls back to the default for invalid values', () => {
+        expect(resolvePinnedWarmMax({ [PINNED_WARM_MAX_ENV]: 'abc' })).toBe(DEFAULT_PINNED_WARM_MAX);
+        expect(resolvePinnedWarmMax({ [PINNED_WARM_MAX_ENV]: '-1' })).toBe(DEFAULT_PINNED_WARM_MAX);
     });
 });

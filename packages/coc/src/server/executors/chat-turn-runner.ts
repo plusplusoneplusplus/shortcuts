@@ -163,6 +163,8 @@ export interface ChatTurnSendOptionsInput {
     keepWarm: boolean;
     /** Warm scope key; ignored unless `keepWarm`. CoC scopes by process id. */
     warmKey: string;
+    /** Pin the warm client (no idle TTL); ignored unless `keepWarm`. Orchestrator chats. */
+    pinWarm?: boolean;
     systemMessage: SystemMessageConfig | undefined;
     /** Final tool bundle. Empty means "send no `tools` field at all". */
     tools: Tool[];
@@ -233,7 +235,7 @@ export function buildChatTurnSendOptions(input: ChatTurnSendOptionsInput): SendM
         ...(input.policy.reasoningEffort ? { reasoningEffort: input.policy.reasoningEffort } : {}),
         ...(input.policy.contextTier ? { contextTier: input.policy.contextTier } : {}),
         infiniteSessions: { enabled: true },
-        ...(input.keepWarm ? { keepWarm: true as const, warmKey: input.warmKey } : {}),
+        ...(input.keepWarm ? { keepWarm: true as const, warmKey: input.warmKey, ...(input.pinWarm ? { pinWarm: true } : {}) } : {}),
         workingDirectory: input.workingDirectory,
         ...(input.additionalDirectories ? { additionalDirectories: input.additionalDirectories } : {}),
         ...(input.readOnlyDirectories?.length ? { readOnlyDirectories: input.readOnlyDirectories } : {}),

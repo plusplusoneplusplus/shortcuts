@@ -36,7 +36,18 @@
  * ─────────────
  * `ttlMs <= 0` disables warming entirely: {@link prewarm} no-ops and
  * {@link release} tears the client down immediately even on clean completion.
+ *
+ * Pinned keys
+ * ───────────
+ * An {@link acquire} or {@link prewarm} with `{ pin: true }` pins the key: its
+ * parked client gets no idle timer and stays up until it is evicted (abort/
+ * error release, {@link evict}, {@link evictAll}). At most `maxPinned` keys are
+ * pinned at once; pinning past the cap unpins the least recently pinned-used
+ * key, which falls back to the normal idle TTL. CoC pins project orchestrator
+ * chats so they never go cold between turns.
  */
+
+import { DEFAULT_PINNED_WARM_MAX } from './warm-client-config';
 
 export interface WarmClientHandle {
     /** The provider client kept alive (opaque to the registry). */
@@ -107,6 +118,18 @@ export interface WarmClientRegistryOptions {
      * change of {@link WarmStatus}; redundant same-status mutations are coalesced.
      */
     onStateChange?: WarmStateChangeListener;
+    /**
+     * Maximum number of pinned keys (see {@link WarmPinOptions}). Defaults to
+     * {@link DEFAULT_PINNED_WARM_MAX}. `<= 0` disables pinning: `pin` requests
+     * fall back to the normal idle TTL.
+     */
+    maxPinned?: number;
+}
+
+/** Per-call pin request for {@link WarmClientRegistry.acquire}/{@link WarmClientRegistry.prewarm}. */
+export interface WarmPinOptions {
+    /** Keep this key's parked client alive with no idle TTL (subject to `maxPinned`). */
+    pin?: boolean;
 }
 
 /** Internal per-key record. */
@@ -120,6 +143,8 @@ interface WarmEntry {
     idleTimer?: ReturnType<typeof setTimeout>;
     /** Number of in-flight turns using this entry. Idle TTL runs only at 0. */
     activeCount: number;
+    /** Pin recency stamp; set while the key is pinned (no idle TTL). */
+    pinnedAt?: number;
 }
 
 /**
@@ -157,11 +182,15 @@ export class WarmClientRegistry {
      * unbounded.
      */
     private readonly lastStatus = new Map<string, WarmStatus>();
+    private readonly maxPinned: number;
+    /** Monotonic stamp for pin recency (LRU unpin past the cap). */
+    private pinSeq = 0;
 
     constructor(options: WarmClientRegistryOptions) {
         this.ttlMs = options.ttlMs;
         this.logger = options.logger;
         this.onStateChange = options.onStateChange;
+        this.maxPinned = options.maxPinned ?? DEFAULT_PINNED_WARM_MAX;
     }
 
     /** Whether warming is enabled (TTL configured above zero). */
@@ -187,7 +216,7 @@ export class WarmClientRegistry {
      * registry leak remains and the rejection propagates — the caller should
      * fall back to a cold-start path.
      */
-    async acquire(key: string, factory: WarmClientFactory): Promise<WarmAcquireResult> {
+    async acquire(key: string, factory: WarmClientFactory, options?: WarmPinOptions): Promise<WarmAcquireResult> {
         let entry = this.entries.get(key);
         if (!entry) {
             entry = { key, activeCount: 0 };
@@ -195,6 +224,7 @@ export class WarmClientRegistry {
         }
         entry.activeCount += 1;
         this.clearIdleTimer(entry);
+        if (options?.pin) this.pinEntry(entry);
         // The key is now active regardless of which path resolves below; signal
         // it before any await so observers see the turn start immediately.
         this.notify(key);
@@ -291,10 +321,11 @@ export class WarmClientRegistry {
      * The returned promise resolves when warming settles (success or failure);
      * callers may ignore it (fire-and-forget) or await it for idempotency.
      */
-    prewarm(key: string, factory: WarmClientFactory): Promise<void> {
+    prewarm(key: string, factory: WarmClientFactory, options?: WarmPinOptions): Promise<void> {
         if (this.ttlMs <= 0) return Promise.resolve(); // warming disabled
 
         const existing = this.entries.get(key);
+        if (existing && options?.pin) this.pinEntry(existing);
         if (existing) {
             if (existing.activeCount > 0 || existing.handle) {
                 return Promise.resolve(); // active turn or already warm
@@ -306,6 +337,7 @@ export class WarmClientRegistry {
 
         const entry: WarmEntry = existing ?? { key, activeCount: 0 };
         if (!existing) this.entries.set(key, entry);
+        if (options?.pin) this.pinEntry(entry);
 
         const warming = factory();
         entry.warming = warming;
@@ -398,6 +430,11 @@ export class WarmClientRegistry {
         return undefined;
     }
 
+    /** Whether the key is pinned (its parked client has no idle TTL). */
+    isPinned(key: string): boolean {
+        return this.entries.get(key)?.pinnedAt !== undefined;
+    }
+
     /** Whether one or more turns are currently in flight on the key. */
     isActive(key: string): boolean {
         return (this.entries.get(key)?.activeCount ?? 0) > 0;
@@ -454,8 +491,27 @@ export class WarmClientRegistry {
         }
     }
 
+    /**
+     * Pin an entry (or refresh its recency), then unpin the least recently used
+     * other pinned entries past `maxPinned`; those return to the idle TTL.
+     */
+    private pinEntry(entry: WarmEntry): void {
+        if (this.maxPinned <= 0) return;
+        entry.pinnedAt = ++this.pinSeq;
+        this.clearIdleTimer(entry);
+        const pinned = [...this.entries.values()]
+            .filter((e) => e.pinnedAt !== undefined)
+            .sort((a, b) => (a.pinnedAt ?? 0) - (b.pinnedAt ?? 0));
+        for (const victim of pinned.slice(0, Math.max(0, pinned.length - this.maxPinned))) {
+            victim.pinnedAt = undefined;
+            if (victim.handle && victim.activeCount === 0) this.startIdleTimer(victim);
+            this.logger?.debug({ key: victim.key, maxPinned: this.maxPinned }, 'Warm client unpinned (pin cap reached)');
+        }
+    }
+
     private startIdleTimer(entry: WarmEntry): void {
         this.clearIdleTimer(entry);
+        if (entry.pinnedAt !== undefined) return; // pinned: no idle TTL
         entry.idleTimer = setTimeout(() => {
             entry.idleTimer = undefined;
             this.evict(entry.key).catch(() => undefined);
