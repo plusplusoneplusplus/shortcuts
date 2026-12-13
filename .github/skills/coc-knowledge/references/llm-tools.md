@@ -358,15 +358,9 @@ record their terminal result with delivery already `failed`, preventing restart 
 The snapshot registry clears these machine-local receipts on wipe and excludes them
 from export/import to prevent portable backups from replaying delivery.
 
-`server/delegation/sentinel-delegation-enqueue.ts` wraps the route-bound tool enqueue and
-Ralph-launch capabilities and ordinary connector command handoffs. It resolves the stored
-Sentinel parent independently of the target; when no process exists, a queued/running
-chat task supplies its mode and owner workspace. Stored processes take precedence over
-queue metadata. It reserves a child task ID and registers before queue admission. Local
-ordinary jobs and whole Ralph sessions are registered; Ralph continuation/final-check tasks
-use the ordinary lifecycle bridge. Accepted tasks retain tracking after observer errors.
-Non-Sentinel and remote dispatch keep their existing paths. Registered admission waits
-for startup result recovery. Connector Ralph grilling requires separate session registration.
+No new local delegated jobs are registered: the Sentinel enqueue wrapper and tracked
+`send_message` posts were removed with Sentinel, so the ledger only settles rows that
+already exist. Remote result reviews are rejected and queued legacy ones never run.
 
 `server/delegation/delegated-job-results.ts` subscribes through `onTaskTerminal` and
 records ordinary outcomes in the parent ledger. Startup recovery examines only registered
@@ -474,14 +468,8 @@ stays on the existing conversation's provider, expands `effortTier` against that
 lets an explicit `model` override the tier. Create-only titles are ignored in post mode.
 Post mode applies no mode default: an omitted `mode` keeps the conversation's current mode and an
 explicit one switches it. The route-layer `processes/send-message-capability.ts` resolves it with
-`resolveFollowUpMode` (terminal Sentinel mode still wins) before `ProcessMessageDeliveryService`.
-With live, default-on `features.sentinelFollowUpResults`, a local Sentinel's post into another
-non-Sentinel queue-backed chat reserves a per-request delegated job (`request:<uuid>`,
-`child.requestId`) before delivery and returns `resultDelivery: { status: 'tracked', jobId }`.
-The request ID is the relay request, pending-message and queue task ID; a requested steer is
-queued instead so the turn has its own result. Self-posts, Sentinel targets, non-Sentinel parents
-and direct execution stay untracked. Rejected delivery settles the row as failed. That request's
-terminal result returns as an ordinary delegated review.
+`resolveFollowUpMode` before `ProcessMessageDeliveryService`. Posts are never tracked as
+delegated jobs; a requested steer steers.
 
 ### Canvas tools
 

@@ -49,10 +49,7 @@ function sendPrepareTaskError(res: Parameters<Route['handler']>[1], error: unkno
 
 export function registerQueueEnqueueRoutes(routes: Route[], ctx: QueueRouteContext): void {
     const { bridge, store, globalWorkspaceRootPath, state } = ctx;
-    const enqueue = (input: CreateTaskInput) => {
-        const dispatch = (input: CreateTaskInput) => enqueueViaBridge(input, bridge, state, globalWorkspaceRootPath, store);
-        return ctx.enqueueDelegation ? ctx.enqueueDelegation(input, dispatch) : dispatch(input);
-    };
+    const enqueue = (input: CreateTaskInput) => enqueueViaBridge(input, bridge, state, globalWorkspaceRootPath, store);
 
     /**
      * Note-chat binding store. Lazily resolved because we only need it when an

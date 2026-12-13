@@ -2,7 +2,7 @@
  * Unified task type model with mode-based AI dispatch for chat tasks.
  *
  *   CocTaskKind = 'chat' | 'run-workflow' | 'run-script' | 'pr-classification' | 'dream-run'
- *   ChatMode = 'ask' | 'autopilot' | 'ralph' | 'sentinel'
+ *   ChatMode = 'ask' | 'autopilot' | 'ralph'
  *
  * All former AI task types (follow-prompt, ai-clarification, code-review,
  * resolve-comments, task-generation, replicate-template, custom) are now
@@ -42,7 +42,7 @@ export type TaskType = 'chat' | 'run-workflow' | 'run-script' | 'dream-run';
 // ============================================================================
 
 /** Controls permissions and concurrency for chat tasks. */
-export type ChatMode = 'ask' | 'autopilot' | 'ralph' | 'sentinel';
+export type ChatMode = 'ask' | 'autopilot' | 'ralph';
 
 export interface InheritedLensChatMode {
     inherited: true;
@@ -51,9 +51,9 @@ export interface InheritedLensChatMode {
 
 /**
  * Legacy chat-mode wire values accepted for runtime compatibility only.
- * `plan` is normalized to `ask` before execution or persistence.
+ * `plan` and the retired `sentinel` normalize to `ask` before execution or persistence.
  */
-export type LegacyChatMode = ChatMode | 'plan';
+export type LegacyChatMode = ChatMode | 'plan' | 'sentinel';
 
 /** User-facing schedule modes. Ralph scheduling is handled by server internals only. */
 export type ScheduleMode = 'ask' | 'autopilot';
@@ -98,7 +98,6 @@ const INSTRUCTION_MODE_MAP: Record<ChatMode, InstructionMode> = {
     ask: 'ask',
     autopilot: 'autopilot',
     ralph: 'autopilot',
-    sentinel: 'ask',
 };
 
 /** Returns the instruction folder name for a chat mode; legacy `plan` uses Ask instructions. */

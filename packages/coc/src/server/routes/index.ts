@@ -38,7 +38,6 @@ import { RalphSessionStore } from '../ralph/ralph-session-store';
 import { DelegatedJobResults } from '../delegation/delegated-job-results';
 import { DelegatedJobReviews } from '../delegation/delegated-job-reviews';
 import { ProcessMessageDeliveryService } from '../processes/process-message-delivery-service';
-import { createSentinelDelegationEnqueue } from '../delegation/sentinel-delegation-enqueue';
 import { compactProcess } from '../processes/compact-process';
 import { registerTaskRoutes, registerTaskWriteRoutes } from '../tasks/tasks-handler';
 import { registerTaskGenerationRoutes } from '../tasks/task-generation-handler';
@@ -514,28 +513,12 @@ export function registerAllRoutes(routes: Route[], opts: RegisterRoutesOptions):
         console.error('[job-notices] Could not restore notices:', error))
         .then(() => delegatedJobResults.restore()).catch(error =>
         console.error('[delegated-job-results] Could not restore results:', error));
-    const sentinelDelegationDeps: Parameters<typeof createSentinelDelegationEnqueue>[0] = {
-        store, jobs: delegatedJobs, hasTask: taskId => !!bridge.getTask(taskId),
-        getTask: taskId => bridge.getTask(taskId),
-    };
-    const registerSentinelDelegation = createSentinelDelegationEnqueue(sentinelDelegationDeps);
-    const enqueueSentinelDelegation: ReturnType<typeof createSentinelDelegationEnqueue> = async (input, enqueue) => {
-        // Recovery must finish before a new registration can look like an interrupted launch.
-        await delegatedResultsRestored;
-        return registerSentinelDelegation(input, enqueue);
-    };
-    const delegatedRalphBridge = Object.create(bridgeWithResolvedDefaults) as MultiRepoQueueRouter;
-    Object.defineProperty(delegatedRalphBridge, 'enqueue', {
-        value: (task: CreateTaskInput) => enqueueSentinelDelegation(task,
-            prepared => bridgeWithResolvedDefaults.enqueue(prepared)),
-    });
     opts.setEnqueueChat?.(async (input: CreateTaskInput): Promise<string> => {
         await prepareEnqueueTask(input);
-        return enqueueSentinelDelegation(input, task =>
-            enqueueViaBridge(task, bridge, queueGlobalState, globalWorkspaceRootPath, store));
+        return enqueueViaBridge(input, bridge, queueGlobalState, globalWorkspaceRootPath, store);
     });
     opts.setLaunchRalph?.((input) => launchRalphSession(input, {
-        bridge: delegatedRalphBridge,
+        bridge: bridgeWithResolvedDefaults,
         getRalphEnabled,
         dataDir,
         store,
@@ -544,11 +527,7 @@ export function registerAllRoutes(routes: Route[], opts: RegisterRoutesOptions):
 
     // Publish the bound follow-up delivery capability so executors can offer the
     // post mode of `send_message` (posting into an existing conversation).
-    // Tracked Sentinel posts reserve per-request delegated jobs like create mode.
-    opts.setSendMessage?.(createSendMessageCapability(store, bridge, {
-        jobs: delegatedJobs, ready: delegatedResultsRestored,
-        enabled: () => false,
-    }));
+    opts.setSendMessage?.(createSendMessageCapability(store, bridge));
 
     // excalidrawEnabled uses a live getter via runtimeConfigService so admin
     // changes take effect without restart. cronEnabled stays startup-captured
@@ -750,7 +729,6 @@ export function registerAllRoutes(routes: Route[], opts: RegisterRoutesOptions):
 
     // Queue routes receive the bridge directly for per-repo routing
     registerQueueRoutes(routes, bridge, store, globalWorkspaceRootPath, {
-        enqueueDelegation: enqueueSentinelDelegation,
         getDefaultProvider: concreteDefaultProvider,
         resolveDefaultProvider,
         isAutoProviderRoutingActive,
@@ -1333,7 +1311,7 @@ export function registerAllRoutes(routes: Route[], opts: RegisterRoutesOptions):
     registerRalphMaxIterationsRoutes(routes, { dataDir });
     registerRalphNewLoopRoutes(routes, { bridge: bridgeWithResolvedDefaults, store, dataDir });
     registerRalphPromoteRoutes(routes, { bridge: bridgeWithResolvedDefaults, store, dataDir });
-    registerRalphLaunchRoutes(routes, { bridge: delegatedRalphBridge, dataDir, store, getGitWorktreeExecutionEnabled, getRalphEnabled });
+    registerRalphLaunchRoutes(routes, { bridge: bridgeWithResolvedDefaults, dataDir, store, getGitWorktreeExecutionEnabled, getRalphEnabled });
     registerRalphResumeRoutes(routes, { bridge: bridgeWithResolvedDefaults, store, dataDir });
     registerRalphInputRoutes(routes, { bridge: bridgeWithResolvedDefaults, store, dataDir, getWsServer });
     registerRalphSubmitRoutes(routes, { bridge: bridgeWithResolvedDefaults, store, dataDir });

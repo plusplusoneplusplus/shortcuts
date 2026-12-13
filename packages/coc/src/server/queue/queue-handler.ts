@@ -7,7 +7,7 @@ import type { ProcessStore } from '@plusplusoneplusplus/forge';
 import type { StoredEffortTiersMap } from '@plusplusoneplusplus/coc-agent-sdk';
 import type { Route } from '../types';
 import type { MultiRepoQueueRouter } from './multi-repo-queue-router';
-import type { QueueGlobalState, QueueRouteContext } from '../routes/queue-shared';
+import type { QueueGlobalState } from '../routes/queue-shared';
 import { registerQueueEnqueueRoutes } from '../routes/queue-enqueue';
 import { registerQueueStatsRoutes } from '../routes/queue-stats';
 import { registerQueueControlRoutes } from '../routes/queue-control';
@@ -35,7 +35,6 @@ export function registerQueueRoutes(
         browserControlEnabled?: () => boolean;
         validateProvider?: (provider: ChatProvider) => Promise<void>;
         botManagedConversationsEnabled?: () => boolean;
-        enqueueDelegation?: QueueRouteContext['enqueueDelegation'];
         /**
          * Shared global queue state. When supplied (by the route layer), the HTTP
          * enqueue path and any in-process enqueue capability (e.g. the
@@ -65,7 +64,6 @@ export function registerQueueRoutes(
         getEffortTiersForProvider: options.getEffortTiersForProvider,
         validateProvider: options.validateProvider,
         botManagedConversationsEnabled: options.botManagedConversationsEnabled,
-        enqueueDelegation: options.enqueueDelegation,
     };
     registerQueueEnqueueRoutes(routes, ctx);
     registerQueueStatsRoutes(routes, ctx);
