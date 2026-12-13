@@ -235,7 +235,9 @@ hidden. It is laid out like the Claude app and is UI only:
   Explorer browses only the attached repos and folders (the project's own
   settings folder is not a target; with none attached, `filesPlaceholder` says
   to attach one), and it never writes Explorer routes (`explorerDeepLink`
-  false), so opening a file keeps the main area's page.
+  false), so opening a file keeps the main area's page; file tabs restored
+  from the project's own folder close on load (`closeOwnerFileTabs`, its
+  `files/` kept).
 - A project's threads (`useProjectThreads`, computed once in `ProjectsShell`
   and shared by the sidebar and the Threads page). The Threads page
   (`ThreadsPage`) shows an Artifacts strip from `artifacts.list` for the whole

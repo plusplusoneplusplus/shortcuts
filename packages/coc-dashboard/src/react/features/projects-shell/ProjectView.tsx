@@ -34,6 +34,7 @@ import { UnifiedPanelHostProvider } from '../repo-detail/unified-right-panel/uni
 import { useWorkspaceDock } from '../repo-detail/useWorkspaceDock';
 import { setWorkspaceDockOpen } from '../repo-detail/WorkspaceDockToggle';
 import { usePanelExplorerToggle } from '../repo-detail/unified-right-panel/usePanelExplorerToggle';
+import { closeOwnerFileTabs } from '../repo-detail/unified-right-panel/unifiedPanelStore';
 import { repoGroupDockTargets } from '../../repos/repoGroupDockTargets';
 import { useApp } from '../../contexts/AppContext';
 import { ContentSearchOverlayHost } from '../repo-detail/content-search/ContentSearchOverlayHost';
@@ -671,6 +672,11 @@ function ResourcePanel({ scope, taskId, panelChatId = taskId, layoutWidth, sideT
         ? repoGroupDockTargets(workspaceId, members).filter(target => target.workspaceId !== workspaceId)
         : undefined), [project?.kind, members, workspaceId]);
     const noFiles = !!targets && !targets.some(target => !target.disabled);
+    // Tabs restored from before the project's own folder left the panel: keep
+    // only its shared files (files/), which chats may link to.
+    useEffect(() => {
+        if (project?.kind === 'group') {closeOwnerFileTabs(workspaceId, workspaceId, path => /^\/?files\//.test(path));}
+    }, [project?.kind, workspaceId]);
     // Dragging it wider stops where the chat on the left would get narrower
     // than its minimum, measured against the real row, not the classic layout.
     const dock = useWorkspaceDock(workspaceId, targets, PROJECT_PANEL_INITIAL_WIDTH, layoutWidth);
