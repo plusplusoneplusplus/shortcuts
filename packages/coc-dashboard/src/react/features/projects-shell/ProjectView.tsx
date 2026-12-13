@@ -41,6 +41,8 @@ import { ProjectGitNavigator } from './ProjectGitNavigator';
 import { ThreadStageBadge, ThreadStateBadge } from './ThreadStateDot';
 import { ThreadPanelHeader, backOnEscape } from './ThreadPanelHeader';
 import { ThreadList, type ThreadActions, type ThreadItem } from './ThreadList';
+import { useSeenMap } from './useSeenMap';
+import { deleteSeenEntry, patchSeenState } from '../../hooks/preferences/seenStateApi';
 import { ToastContext } from '../../contexts/ToastContext';
 import { usePopOut } from '../../contexts/PopOutContext';
 import { openChatPopOut } from '../chat/hooks/useChatWindowActions';
@@ -55,6 +57,8 @@ import {
     chatHash,
     findChatForTask,
     isThreadResolved,
+    isUnread,
+    seenStampFor,
     summaryStageInput,
     taskWorkspaceId,
     threadStage,
@@ -81,6 +85,10 @@ export type ChatScope = { kind: 'project'; project: ShellProject } | { kind: 'gl
 
 function scopeSelection(scope: ChatScope): string {
     return scope.kind === 'project' ? scope.project.selectionId : GLOBAL_WORKSPACE_ID;
+}
+
+function baseUrlOf(scope: ChatScope): string | undefined {
+    return scope.kind === 'project' ? scope.project.baseUrl : undefined;
 }
 
 function scopeWorkspace(scope: ChatScope): string {
@@ -409,9 +417,19 @@ function ThreadsPane({ scope, chats, taskId }: { scope: ChatScope; chats: ShellC
     // Renames and archives show at once, ahead of the next chat list refresh.
     const [titles, setTitles] = useState<Record<string, string>>({});
     const [archived, setArchived] = useState<ReadonlySet<string>>(() => new Set());
+    // Read state of the listed chats (this server's chats only; sandbox threads have none).
+    const summaries = useMemo(() => new Map(chats.flatMap(chat => [chat.summary, ...chat.threads.map(t => t.summary)]).map(sm => [sm.id, sm])), [chats]);
+    const owners = useMemo(() => [...new Set([...summaries.values()].map(sm => sm.workspaceId ?? scopeWorkspace(scope)))], [summaries, scope]);
+    const seen = useSeenMap(owners, baseUrlOf(scope), chats.length);
     const items = panelThreads(chats, scope, taskId, { orchestratorId, sandbox: sandbox.chats, threads: threadsState, resolutions })
         .filter(item => !archived.has(item.id))
-        .map(item => (titles[item.id] ? { ...item, title: titles[item.id] } : item));
+        .map(item => {
+            const summary = summaries.get(item.id);
+            const next = titles[item.id] ? { ...item, title: titles[item.id] } : item;
+            // Resolved threads count as read, so chats from before the Projects look stay quiet.
+            if (!seen || !summary || item.linkId || seenStampFor(summary) === null) return next;
+            return { ...next, unread: !next.resolved && item.id !== openId && isUnread(summary, seen) };
+        });
     const toast = useContext(ToastContext);
     const { markPoppedOut } = usePopOut();
     const open = openId ? items.find(i => i.id === openId) ?? null : null;
@@ -424,8 +442,19 @@ function ThreadsPane({ scope, chats, taskId }: { scope: ChatScope; chats: ShellC
 
     const back = () => setOpenId(null);
     const local = !baseUrl;
+    const markRead = (id: string, read: boolean) => {
+        const summary = summaries.get(id);
+        const stamp = summary ? seenStampFor(summary) : null;
+        if (!summary || !stamp) return;
+        const owner = summary.workspaceId ?? scopeWorkspace(scope);
+        const done = read
+            ? patchSeenState(owner, [{ processId: id, seenAt: stamp }], { baseUrl })
+            : deleteSeenEntry(owner, id, { baseUrl });
+        done.catch(err => toast?.addToast(getSpaCocClientErrorMessage(err, 'Could not change the read state.'), 'error'));
+    };
     const actions: ThreadActions = {
-        onOpen: setOpenId,
+        onOpen: id => { setOpenId(id); if (summaries.has(id)) markRead(id, true); },
+        onMarkRead: markRead,
         ...(local ? {
             onMark: (id: string, resolved: boolean) => (id.startsWith('sandbox:') ? markThread(id, resolved) : markChat(id, resolved)),
             onPopOut: (id: string) => openChatPopOut({ taskId: id, workspaceId: taskWorkspaceId(chats, id, scopeWorkspace(scope)), sourceSelectionId: selection, markPoppedOut, addToast: toast?.addToast }),

@@ -222,8 +222,13 @@ hidden. It is laid out like the Claude app and is UI only:
   groups Ready for review (done with a PR), Waiting on you (question or
   failed), Working, Idle, Resolved (collapsed). Each row has a ⋯ menu
   (`RowMenu.tsx`, shared with the project menu): Open in new window, Rename
-  (`customTitle`), Pin (sidebar pins via `ProjectPinsContext`), Resolve/Reopen,
-  Archive; sandbox threads get only Resolve, remote projects nothing. The state
+  (`customTitle`), Mark as read/unread, Pin (sidebar pins via
+  `ProjectPinsContext`), Resolve/Reopen, Archive; sandbox threads get only
+  Resolve. A blue dot marks an unread thread: a finished (completed/failed),
+  unresolved chat whose seen stamp (`useSeenMap`, the owners' seen-state maps,
+  live via `SEEN_STATE_CHANGED_EVENT`) differs from its `endTime`
+  (`projectsModel.isUnread`, the server's unread rule); opening a thread marks
+  it read. The state
   dot turns into a checkbox on hover; selected rows get a bulk Resolve (stopped
   threads only) / Archive (local chats only) bar. It lists the project's
   chats and their threads without the orchestrator itself, plus the project's
@@ -231,6 +236,10 @@ hidden. It is laid out like the Claude app and is UI only:
   width", a sandbox thread as `RemoteChatPane`) and
   Context (repos with Attach/Detach, and "Move this chat" for local chats via
   `processes.move`).
+- Sidebar project rows say "Running" (spinner) while the project has chats
+  running or queued: `ProjectActivityFeed` per group project reads the group
+  chat feed's counts (`useRepoGroupChatFeed`, page size 1, live on process and
+  queue events) and reports to `ProjectsShell` (`runningProjects`).
 - Chat stages (`projectsModel.threadStage`): Working (running/queued), Waiting
   on you (question or failed), Ready for review (done with a PR), Idle, and
   Resolved (`isThreadResolved`): cancelled, or done/failed with no activity

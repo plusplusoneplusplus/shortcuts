@@ -2,7 +2,8 @@
  * ThreadList — the Threads tab's list in the Projects look, like the Claude
  * app's: a search box with view options (group by status, date or nothing;
  * sort by last update or creation), groups of thread rows, a ⋯ menu on each
- * row (open in a new window, rename, pin, resolve, archive) and checkboxes that
+ * row (open in a new window, rename, mark read or unread, pin, resolve,
+ * archive), a blue dot on threads with an unread result, and checkboxes that
  * select several rows for one bulk Resolve or Archive.
  */
 
@@ -31,6 +32,8 @@ export interface ThreadItem {
     resolution?: ThreadResolution;
     /** Shown under Resolved (see {@link isThreadResolved}). */
     resolved?: boolean;
+    /** A finished local chat whose last result has not been read; undefined when read state does not apply. */
+    unread?: boolean;
 }
 
 // ── View options ─────────────────────────────────────────────────────────────
@@ -121,6 +124,8 @@ export interface ThreadActions {
     onPopOut?: (id: string) => void;
     onRename?: (id: string, title: string) => Promise<void>;
     onArchive?: (ids: string[]) => void;
+    /** Mark a finished local chat read or unread. */
+    onMarkRead?: (id: string, read: boolean) => void;
 }
 
 /** Sandbox threads live on another server: only Resolve / Reopen applies to them. */
@@ -139,6 +144,7 @@ export function threadMenuItems(item: ThreadItem, actions: Omit<ThreadActions, '
     const items: RowMenuItem[] = [];
     if (local && actions.onPopOut) items.push({ id: 'popout', label: 'Open in new window', key: 'o' });
     if (local && actions.onRename) items.push({ id: 'rename', label: 'Rename', key: 'r', separatorBefore: items.length > 0 });
+    if (local && actions.onMarkRead && item.unread !== undefined) items.push({ id: 'read', label: item.unread ? 'Mark as read' : 'Mark as unread', key: 'u' });
     if (local && pinned !== null) items.push({ id: 'pin', label: pinned ? 'Unpin' : 'Pin', key: 'p' });
     if (actions.onMark && canResolve(item)) items.push({ id: 'resolve', label: item.resolved ? 'Reopen' : 'Resolve', key: 'e' });
     if (local && actions.onArchive) items.push({ id: 'archive', label: 'Archive', key: 'a', separatorBefore: true });
@@ -245,6 +251,7 @@ export function ThreadList({ items, taskId, actions }: { items: ThreadItem[]; ta
     const runMenu = (item: ThreadItem, id: string) => {
         if (id === 'popout') actions.onPopOut?.(item.id);
         else if (id === 'rename') setRenaming(item.id);
+        else if (id === 'read') actions.onMarkRead?.(item.id, !!item.unread);
         else if (id === 'pin') pins?.togglePin(pinKey({ kind: 'chat', taskId: item.id }));
         else if (id === 'resolve') actions.onMark?.(item.id, !item.resolved);
         else if (id === 'archive') actions.onArchive?.([item.id]);
@@ -295,7 +302,7 @@ export function ThreadList({ items, taskId, actions }: { items: ThreadItem[]; ta
                                             <button type="button" onClick={() => (selecting ? toggleSelected(item.id) : actions.onOpen(item.id))} data-testid="projects-panel-thread-row"
                                                 className="flex min-w-0 flex-1 items-start gap-2.5 rounded-lg py-2 pr-2 text-left">
                                                 <span className="flex min-w-0 flex-1 flex-col">
-                                                    <span className="truncate text-[13px] font-medium text-[#1e1e1e] dark:text-[#e0e0e0]">{item.title}</span>
+                                                    <span className={cn('truncate text-[13px] text-[#1e1e1e] dark:text-[#e0e0e0]', item.unread ? 'font-semibold' : 'font-medium')}>{item.title}</span>
                                                     {item.subtitle && <span className="truncate text-[12px] text-[#616161] dark:text-[#a0a0a0]">{item.subtitle}</span>}
                                                     {item.pullRequests?.map(pr => (
                                                         <span key={pr.url} data-testid="projects-thread-pr" className="mt-0.5 truncate text-[11.5px] text-[#1a7f37] dark:text-[#3fb950]">
@@ -303,7 +310,10 @@ export function ThreadList({ items, taskId, actions }: { items: ThreadItem[]; ta
                                                         </span>
                                                     ))}
                                                 </span>
-                                                <span className={cn('flex-none text-[11px] text-[#8a8a8a]', menuItems.length > 0 && 'group-hover/thread:invisible')}>{timeAgo(item.activityAt)}</span>
+                                                <span className={cn('flex flex-none items-center gap-1.5 text-[11px] text-[#8a8a8a]', menuItems.length > 0 && 'group-hover/thread:invisible')}>
+                                                    {item.unread && <span role="img" aria-label="Unread" data-testid="projects-thread-unread" className="h-2 w-2 rounded-full bg-[#0078d4]" />}
+                                                    {timeAgo(item.activityAt)}
+                                                </span>
                                             </button>
                                         )}
                                     {menuItems.length > 0 && renaming !== item.id && (

@@ -36,6 +36,7 @@ import { SearchView } from './SearchView';
 import { ArtifactsView, GLOBAL_ARTIFACT_SOURCE, type ArtifactSource } from './ArtifactsView';
 import { useProjectChats, useProjectMemberIds } from './useProjectChats';
 import { ProjectPinsContext } from './ThreadList';
+import { ProjectActivityFeed } from './ProjectActivityFeed';
 import {
     GLOBAL_WORKSPACE_ID,
     NEW_GLOBAL_CHAT_HASH,
@@ -115,6 +116,17 @@ export function ProjectsShell({ onAdminOpen }: { onAdminOpen: () => void }) {
         setPinned(prev => { const next = togglePinned(prev, key); writePinned(next); return next; });
     }, []);
     const pinsValue = useMemo(() => ({ pinned, togglePin }), [pinned, togglePin]);
+    // Projects with chats running or queued: their sidebar rows say "Running".
+    const [running, setRunning] = useState<ReadonlySet<string>>(() => new Set());
+    const reportRunning = useCallback((selectionId: string, isRunning: boolean) => {
+        setRunning(prev => {
+            if (prev.has(selectionId) === isRunning) return prev;
+            const next = new Set(prev);
+            if (isRunning) next.add(selectionId); else next.delete(selectionId);
+            return next;
+        });
+    }, []);
+    const activityProjects = useMemo(() => projectSections.flatMap(s => s.projects).filter(p => p.kind === 'group'), [projectSections]);
 
     // The project ⋯ menu: Rename saves inline; Settings / Icon and color and Delete open dialogs.
     const [settingsFor, setSettingsFor] = useState<{ project: ShellProject; appearanceOnly: boolean } | null>(null);
@@ -203,6 +215,7 @@ export function ProjectsShell({ onAdminOpen }: { onAdminOpen: () => void }) {
             activeSelectionId={project?.selectionId ?? null}
             inboxCount={inboxCount}
             pinned={pinned}
+            runningProjects={running}
             onTogglePin={togglePin}
             onNewProject={() => setNewProjectOpen(true)}
             archived={archivedProjects}
@@ -221,6 +234,7 @@ export function ProjectsShell({ onAdminOpen }: { onAdminOpen: () => void }) {
         <ProjectPinsContext.Provider value={pinsValue}>
         <div className={cn('flex h-full min-h-0 bg-white text-[#1e1e1e] dark:bg-[#1e1e1e] dark:text-[#cccccc]', macTitleBar && !isMobile && 'mac-titlebar-shell relative isolate')}
             data-testid="projects-shell">
+            {activityProjects.map(p => <ProjectActivityFeed key={p.selectionId} project={p} onChange={reportRunning} />)}
             <RemoteConnectionPoller onStatusChanged={() => { void fetchRepos(); }} refreshKey={remoteConnectionKey} />
             {macTitleBar && !isMobile && (
                 // The window's drag area: the top row of the window, behind the

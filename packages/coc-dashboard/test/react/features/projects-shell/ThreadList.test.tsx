@@ -88,6 +88,13 @@ describe('threadMenuItems', () => {
         expect(threadMenuItems(items[1], all, false).map(i => i.id)).not.toContain('resolve');
     });
 
+    it('offers Mark as read or unread only where read state applies', () => {
+        const withRead = { ...all, onMarkRead: vi.fn() };
+        expect(threadMenuItems({ ...items[0], unread: true }, withRead, false).map(i => i.label)).toContain('Mark as read');
+        expect(threadMenuItems({ ...items[0], unread: false }, withRead, false).map(i => i.label)).toContain('Mark as unread');
+        expect(threadMenuItems(items[1], withRead, false).map(i => i.id)).not.toContain('read');
+    });
+
     it('offers nothing for a remote project', () => {
         expect(threadMenuItems(items[0], {}, null)).toEqual([]);
     });
@@ -172,6 +179,16 @@ describe('ThreadList', () => {
         fireEvent.click(within(row('Speed up')).getByTestId('projects-thread-select'));
         fireEvent.click(screen.getByTestId('projects-thread-bulk-clear'));
         expect(screen.queryByTestId('projects-thread-bulk-bar')).toBeNull();
+    });
+
+    it('shows a dot on unread threads and marks them read from the menu', () => {
+        const onMarkRead = vi.fn();
+        render(<ThreadList items={[{ ...items[0], unread: true }, { ...items[1] }]} taskId={null} actions={{ onOpen: vi.fn(), onMarkRead }} />);
+        expect(within(row('Fix export')).getByTestId('projects-thread-unread')).toBeTruthy();
+        expect(within(row('Speed up')).queryByTestId('projects-thread-unread')).toBeNull();
+        fireEvent.click(within(row('Fix export')).getByTestId('projects-thread-menu-btn'));
+        fireEvent.click(screen.getByTestId('projects-thread-menu-read'));
+        expect(onMarkRead).toHaveBeenCalledWith('a', true);
     });
 
     it('switches grouping from the view options and remembers it', () => {

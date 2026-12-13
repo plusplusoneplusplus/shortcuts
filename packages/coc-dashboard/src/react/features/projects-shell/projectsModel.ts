@@ -177,6 +177,8 @@ export interface ProcessSummaryLike {
     customTitle?: string;
     promptPreview?: string;
     startTime?: string;
+    /** When the last turn finished (completed/failed chats). */
+    endTime?: string;
     activityAt?: string;
     archived?: boolean;
     pendingAskUserCount?: number;
@@ -491,4 +493,19 @@ export function timeAgo(iso: string | undefined, now = Date.now()): string {
 export function prLabel(url: string): string {
     const m = /\/pull(?:requests?)?\/(\d+)/.exec(url);
     return m ? `#${m[1]}` : url.split('/').filter(Boolean).pop() ?? url;
+}
+
+// ── Read state ───────────────────────────────────────────────────────────────
+
+/** The seen stamp a finished chat gets when read: its end time as ISO. Null while it runs. */
+export function seenStampFor(summary: Pick<ProcessSummaryLike, 'status' | 'endTime'>): string | null {
+    if (summary.status !== 'completed' && summary.status !== 'failed') return null;
+    const t = Date.parse(summary.endTime ?? '');
+    return Number.isFinite(t) ? new Date(t).toISOString() : null;
+}
+
+/** A finished chat whose last result has not been read (same rule as the server's unread counts). */
+export function isUnread(summary: Pick<ProcessSummaryLike, 'id' | 'status' | 'endTime'>, seen: Readonly<Record<string, string>>): boolean {
+    const stamp = seenStampFor(summary);
+    return stamp !== null && seen[summary.id] !== stamp;
 }

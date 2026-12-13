@@ -117,6 +117,15 @@ describe('ProjectSidebar', () => {
     });
 });
 
+describe('ProjectSidebar running projects', () => {
+    it('says Running on a project with chats in progress', () => {
+        renderSidebar({ runningProjects: new Set(['group-p']) });
+        const row = screen.getAllByTestId('projects-project-row').find(el => el.getAttribute('data-project-id') === 'group-p')!;
+        expect(within(row).getByTestId('projects-project-running').textContent).toContain('Running');
+        expect(screen.getAllByTestId('projects-project-running')).toHaveLength(1);
+    });
+});
+
 describe('ProjectSidebar macOS title bar', () => {
     beforeEach(() => window.localStorage.clear());
 
