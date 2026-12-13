@@ -692,7 +692,8 @@ function patchSandboxSetup(
 
 /**
  * Record `processId` as the group's orchestrator unless it already has one
- * whose process still exists. Returns the orchestrator id the group ends up
+ * whose process still exists or is still waiting in the queue (`isQueued`;
+ * a queued chat has no process yet). Returns the orchestrator id the group ends up
  * with, or `undefined` when the group does not exist.
  */
 export async function claimRepoGroupOrchestrator(
@@ -700,12 +701,13 @@ export async function claimRepoGroupOrchestrator(
     store: ProcessStore,
     groupId: string,
     processId: string,
+    isQueued: (processId: string) => boolean = () => false,
 ): Promise<string | undefined> {
     return withRepoGroupMutation(dataDir, async () => {
         const current = readRepoGroup(dataDir, groupId);
         if (!current) return undefined;
         const existing = current.orchestratorProcessId;
-        if (existing && existing !== processId && await store.getProcess(existing)) return existing;
+        if (existing && existing !== processId && (isQueued(existing) || await store.getProcess(existing))) return existing;
         writeGroupFile(dataDir, groupId, { ...current, orchestratorProcessId: processId, adoptedAt: current.adoptedAt ?? new Date().toISOString() });
         return processId;
     });

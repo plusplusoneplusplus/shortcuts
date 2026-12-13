@@ -593,8 +593,9 @@ export const CreateChatResponseSchema: GenMessage<CreateChatResponse> = /*@__PUR
  */
 export type UpdateChatRequest = Message$1<"coc.v1.UpdateChatRequest"> & {
   /**
-   * id plus the fields to change: title, pinned, unread, model, or state
-   * (only DONE to resolve, IDLE to reopen).
+   * id plus the fields to change: title, pinned, unread, or state (only
+   * DONE to resolve, IDLE to reopen). To switch models, pass model on the
+   * next SendMessage.
    *
    * @generated from field: coc.v1.Chat chat = 1;
    */

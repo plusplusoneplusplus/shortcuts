@@ -16,6 +16,8 @@ message Provider {
   // Why it isn't available, for display.
   string unavailable_reason = 4;
   repeated Model models = 5;
+  // Model a new chat gets when none is picked; empty when the provider
+  // chooses its own default (the chat then reports what it ran on).
   string default_model = 6;
 }
 

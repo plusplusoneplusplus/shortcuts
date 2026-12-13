@@ -5,7 +5,7 @@ import {
     ChatKind, ChatSchema, ChatService, ChatState, MessageSchema, ModelChoiceSchema, PartSchema, PartUpdateSchema, QuestionSchema, Role, ToolCallStatus,
     type Chat, type Message, type ModelChoice, type Part, type Question, type WatchChatResponse, type WatchChatsResponse,
 } from '@plusplusoneplusplus/coc-api';
-import { toQueueProcessId, type AIProcess, type ConversationTurn, type PendingAskUserQuestion, type ProcessIndexEntry, type ProcessStore, type ToolCall } from '@plusplusoneplusplus/forge';
+import { isQueueProcessId, toQueueProcessId, toTaskId, type AIProcess, type ConversationTurn, type PendingAskUserQuestion, type ProcessIndexEntry, type ProcessStore, type ToolCall } from '@plusplusoneplusplus/forge';
 import { GLOBAL_WORKSPACE_ID } from '../workspaces/global-workspace';
 import { isRepoGroupWorkspaceId, readRepoGroup, type RepoGroupFile } from '../workspaces/repo-group-workspace';
 
@@ -39,7 +39,6 @@ function chatState(entry: ProcessIndexEntry, group: RepoGroupFile | undefined): 
     if ((entry.pendingAskUserCount ?? 0) > 0) {return ChatState.NEEDS_YOU;}
     switch (entry.status) {
         case 'running': case 'cancelling': case 'queued': return ChatState.WORKING;
-        case 'cancelled': return ChatState.DONE;
         default: break;
     }
     const mark = entry.resolution ?? group?.threadMarks?.[entry.id];
@@ -49,10 +48,12 @@ function chatState(entry: ProcessIndexEntry, group: RepoGroupFile | undefined): 
     return entry.status === 'failed' ? ChatState.FAILED : ChatState.IDLE;
 }
 
-function modelOf(process: Pick<AIProcess, 'metadata'> | undefined): ModelChoice | undefined {
+/** The chat's model: what it was started or last switched with, else what its latest turn ran on. */
+function modelOf(process: Pick<AIProcess, 'metadata' | 'conversationTurns'> | undefined): ModelChoice | undefined {
     const meta = (process?.metadata ?? {}) as Record<string, unknown>;
-    const provider = typeof meta.provider === 'string' ? meta.provider : '';
-    const model = typeof meta.model === 'string' ? meta.model : '';
+    const lastRun = [...(process?.conversationTurns ?? [])].reverse().find(t => t.model || t.provider);
+    const provider = (typeof meta.provider === 'string' && meta.provider) || lastRun?.provider || '';
+    const model = (typeof meta.model === 'string' && meta.model) || lastRun?.model || '';
     const effort = typeof meta.reasoningEffort === 'string' ? meta.reasoningEffort : '';
     return provider || model ? create(ModelChoiceSchema, { provider, model, effort }) : undefined;
 }
@@ -230,6 +231,21 @@ export function registerChatService(router: ConnectRouter, deps: ChatServiceDeps
         return chats.sort((a, b) => Number(b.pinned) - Number(a.pinned) || time(b) - time(a));
     }
 
+    /** A chat still waiting in the queue has a task but no process yet. */
+    async function queuedTask(id: string): Promise<boolean> {
+        if (!isQueueProcessId(id) || await store.getProcess(id)) {return false;}
+        try {
+            await post(base(), `/api/queue/${encodeURIComponent(toTaskId(id))}`, 'GET');
+            return true;
+        } catch {
+            return false;
+        }
+    }
+
+    async function isLive(id: string): Promise<boolean> {
+        return !!(await store.getProcess(id)) || await queuedTask(id);
+    }
+
     async function load(id: string): Promise<{ chat: Chat; process: AIProcess }> {
         const process = await store.getProcess(id);
         if (!process) {throw new ConnectError(`chat ${id} not found`, Code.NotFound);}
@@ -274,7 +290,7 @@ export function registerChatService(router: ConnectRouter, deps: ChatServiceDeps
             if (!req.text.trim()) {throw new ConnectError('text is required', Code.InvalidArgument);}
             const group = req.projectId ? groupOf(req.projectId) : undefined;
             if (req.projectId && !group) {throw new ConnectError(`project ${req.projectId} not found`, Code.NotFound);}
-            const orchestrator = group?.orchestratorProcessId && await store.getProcess(group.orchestratorProcessId);
+            const orchestrator = group?.orchestratorProcessId && await isLive(group.orchestratorProcessId);
             const workspaceId = req.repoId || workspaceFor(req.projectId);
             const modelPayload = choiceToPayload(req.model);
             const context = {
@@ -339,6 +355,10 @@ export function registerChatService(router: ConnectRouter, deps: ChatServiceDeps
         },
 
         async stopChat(req) {
+            if (await queuedTask(req.id)) {
+                await post(base(), `/api/queue/${encodeURIComponent(toTaskId(req.id))}`, 'DELETE');
+                return { chat: (await load(req.id).catch(() => undefined))?.chat ?? create(ChatSchema, { id: req.id, state: ChatState.IDLE }) };
+            }
             const { process } = await load(req.id);
             if (process.status === 'running' || process.status === 'queued') {
                 await post(base(), `/api/processes/${encodeURIComponent(req.id)}/cancel`, 'POST', {});

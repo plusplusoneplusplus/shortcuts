@@ -453,7 +453,7 @@ export function registerAllRoutes(routes: Route[], opts: RegisterRoutesOptions):
     const enqueueWithResolvedDefaults = async (input: CreateTaskInput, admissionHeld = false): Promise<string> => {
         await prepareEnqueueTask(input);
         const taskId = await (admissionHeld ? bridge.enqueueAdmitted(input) : bridge.enqueue(input));
-        await claimProjectOrchestrator(input, taskId, { dataDir, store });
+        await claimProjectOrchestrator(input, taskId, { dataDir, store, bridge });
         return taskId;
     };
     const bridgeWithResolvedDefaults = Object.create(bridge) as MultiRepoQueueRouter;

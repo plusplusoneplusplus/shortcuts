@@ -128,6 +128,7 @@ describe('Connect RPC: ProjectService and ProviderService', () => {
     it('serves the settings sheet: repos to add, environments, auto-continue and where chats run', async () => {
         const projects = client(ProjectService);
         await store.registerWorkspace({ id: 'global-workspace-00', name: 'Global', rootPath: tmpDir });
+        await store.registerWorkspace({ id: 'my_work', name: 'my_work', rootPath: tmpDir, virtual: true } as Parameters<ProcessStore['registerWorkspace']>[0]);
         const a = (await projects.createProject({ name: 'Alpha', repoIds: ['ws-app'] })).project!;
         expect((await projects.listRepos({})).repos.map(r => [r.id, r.name, r.remoteUrl])).toEqual([
             ['ws-app', 'app', 'https://github.com/o/app'],

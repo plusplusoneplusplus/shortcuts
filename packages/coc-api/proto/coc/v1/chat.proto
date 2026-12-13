@@ -216,8 +216,9 @@ message CreateChatResponse {
 }
 
 message UpdateChatRequest {
-  // id plus the fields to change: title, pinned, unread, model, or state
-  // (only DONE to resolve, IDLE to reopen).
+  // id plus the fields to change: title, pinned, unread, or state (only
+  // DONE to resolve, IDLE to reopen). To switch models, pass model on the
+  // next SendMessage.
   Chat chat = 1;
   google.protobuf.FieldMask update_mask = 2;
 }

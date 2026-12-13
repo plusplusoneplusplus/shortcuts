@@ -270,7 +270,7 @@ export function createMockServices(options: MockServiceOptions = {}) {
             if (req.updateMask?.paths.includes('state') && ![ChatState.DONE, ChatState.IDLE].includes(req.chat.state)) {
                 throw new ConnectError('state can only be set to DONE or IDLE', Code.InvalidArgument);
             }
-            applyMask(target, req.chat, req.updateMask, ['title', 'pinned', 'unread', 'model', 'state']);
+            applyMask(target, req.chat, req.updateMask, ['title', 'pinned', 'unread', 'state']);
             return { chat: store.touch(target) };
         },
         deleteChat: (req) => {

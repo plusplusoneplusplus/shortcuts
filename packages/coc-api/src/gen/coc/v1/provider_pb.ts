@@ -48,6 +48,9 @@ export type Provider = Message<"coc.v1.Provider"> & {
   models: Model[];
 
   /**
+   * Model a new chat gets when none is picked; empty when the provider
+   * chooses its own default (the chat then reports what it ran on).
+   *
    * @generated from field: string default_model = 6;
    */
   defaultModel: string;

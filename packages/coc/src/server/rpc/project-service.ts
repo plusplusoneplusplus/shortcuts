@@ -257,7 +257,7 @@ export function registerProjectService(router: ConnectRouter, deps: ProjectServi
 
         async listRepos() {
             const repos = (await store.getWorkspaces())
-                .filter(w => !isRepoGroupWorkspaceId(w.id) && w.id !== GLOBAL_WORKSPACE_ID)
+                .filter(w => !w.virtual && !isRepoGroupWorkspaceId(w.id) && w.id !== GLOBAL_WORKSPACE_ID)
                 .map(w => create(RepoSchema, { id: w.id, name: w.name || w.id, rootPath: w.rootPath ?? '', remoteUrl: w.remoteUrl ?? '' }))
                 .sort((a, b) => a.name.localeCompare(b.name));
             return { repos };

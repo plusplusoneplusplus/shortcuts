@@ -184,6 +184,28 @@ describe('Connect RPC: ChatService', () => {
         expect(chat?.kind).toBe(ChatKind.PROJECT_CHAT);
     });
 
+    it('keeps a project chat that is still queued, so the next chat becomes a thread', async () => {
+        fs.writeFileSync(path.join(tmpDir, 'repos', PROJECT, 'group.json'), JSON.stringify({ name: 'App', members: [], orchestratorProcessId: 'queue_task-1' }));
+        const { chat } = await chats().createChat({ projectId: PROJECT, text: 'Buy seeds' });
+        expect(rest.map(r => [r.method, r.url])).toEqual([['GET', '/api/queue/task-1'], ['POST', '/api/queue']]);
+        expect((rest[1].body as { payload: { context?: unknown } }).payload.context).toBeUndefined();
+        expect(chat).toMatchObject({ kind: ChatKind.THREAD, parentChatId: 'queue_task-1' });
+    });
+
+    it('stops a queued chat by cancelling its task, and a stopped chat is idle, not done', async () => {
+        const { chat } = await chats().stopChat({ id: 'queue_task-5' });
+        expect(rest.map(r => [r.method, r.url])).toEqual([['GET', '/api/queue/task-5'], ['DELETE', '/api/queue/task-5']]);
+        expect(chat).toMatchObject({ id: 'queue_task-5', state: ChatState.IDLE });
+        addProcess({ id: 'g3', workspaceId: GLOBAL, status: 'cancelled', activityAt: '2026-12-12T22:00:00Z' });
+        expect((await chats().getChat({ id: 'g3' })).chat?.state).toBe(ChatState.IDLE);
+    });
+
+    it('reports the model a chat last ran on when it was started without one', async () => {
+        addProcess({ id: 'g4', workspaceId: GLOBAL }, { metadata: { provider: 'copilot' } as AIProcess['metadata'],
+            conversationTurns: [turn(0, 'user', 'Hi'), turn(1, 'assistant', 'Hello', { provider: 'copilot', model: 'gpt-5' })] });
+        expect((await chats().getChat({ id: 'g4' })).chat?.model).toMatchObject({ provider: 'copilot', model: 'gpt-5' });
+    });
+
     it('sends follow-ups once per idempotency key and maps updates to the REST routes', async () => {
         await chats().sendMessage({ chatId: 'g1', text: 'More', idempotencyKey: 'k' });
         await chats().sendMessage({ chatId: 'g1', text: 'More', idempotencyKey: 'k' });
