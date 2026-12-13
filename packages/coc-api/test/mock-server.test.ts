@@ -11,6 +11,7 @@ import { ChecksState, DeviceService, DocumentKind, DocumentService, PairingMode,
 import { ChangeStage, FileStatus, RepoService } from '../src';
 import { AutoMergeState, CheckState, PullRequestFilter, PullRequestService } from '../src';
 import { RunState, WorkItemService, WorkItemStatus, WorkItemType } from '../src';
+import { SkillService, SkillSource } from '../src';
 import { createMockServices, startMockCocServer, type MockCocServer } from '../src/mock';
 
 /** Every service the generated code declares, found by scanning src/gen. */
@@ -457,5 +458,17 @@ describe('mock CoC server', () => {
         await expect(items.runWorkItem({ repoId: 'repo-shortcuts', id: 'wi-1' })).rejects.toMatchObject({ code: Code.FailedPrecondition });
         await items.deleteWorkItem({ repoId: 'repo-shortcuts', id: made.id });
         await expect(items.getWorkItem({ repoId: 'repo-shortcuts', id: made.id })).rejects.toMatchObject({ code: Code.NotFound });
+    });
+    it('lists global and repo skills, reads one, toggles and deletes', async () => {
+        const skills = client(SkillService);
+        expect((await skills.listSkills({ repoId: '' })).skills.map(s => s.name)).toEqual(['draft', 'terse-replies']);
+        const repo = await skills.listSkills({ repoId: 'repo-shortcuts' });
+        expect(repo.skills.map(s => [s.name, s.source, s.body])).toEqual([['impl', SkillSource.REPO, ''], ['draft', SkillSource.GLOBAL, ''], ['terse-replies', SkillSource.BUNDLED, '']]);
+        expect((await skills.getSkill({ repoId: 'repo-shortcuts', name: 'impl' })).skill?.body).toContain('Add tests');
+        await skills.setSkillEnabled({ repoId: '', name: 'draft', enabled: false });
+        expect((await skills.getSkill({ repoId: 'repo-shortcuts', name: 'draft' })).skill?.enabled).toBe(false);
+        await skills.setSkillEnabled({ repoId: '', name: 'draft', enabled: true });
+        await skills.deleteSkill({ repoId: 'repo-shortcuts', name: 'impl' });
+        await expect(skills.getSkill({ repoId: 'repo-shortcuts', name: 'impl' })).rejects.toMatchObject({ code: Code.NotFound });
     });
 });

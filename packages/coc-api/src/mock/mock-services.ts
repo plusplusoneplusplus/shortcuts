@@ -21,6 +21,8 @@ import { PullRequestService } from '../gen/coc/v1/pull_request_pb';
 import { createMockPullRequestService, defaultMockPullRequests, type MockPullRequest } from './mock-pull-requests';
 import { WorkItemService, type WorkItem } from '../gen/coc/v1/work_item_pb';
 import { createMockWorkItemService, defaultMockWorkItems } from './mock-work-items';
+import { SkillService } from '../gen/coc/v1/skill_pb';
+import { createMockSkillService, defaultMockSkills } from './mock-skills';
 
 
 export interface MockServiceOptions {
@@ -531,6 +533,7 @@ export function createMockServices(options: MockServiceOptions = {}) {
     const repo = createMockRepoService(options.repos ?? defaultMockRepos());
     const pullRequests = createMockPullRequestService(options.pullRequests ?? defaultMockPullRequests());
     const workItems = createMockWorkItemService(options.workItems ?? defaultMockWorkItems());
+    const skills = createMockSkillService(defaultMockSkills());
 
     const routes = (router: ConnectRouter) => {
         router.service(ScheduleService, schedule);
@@ -543,7 +546,8 @@ export function createMockServices(options: MockServiceOptions = {}) {
         router.service(RepoService, repo);
         router.service(PullRequestService, pullRequests);
         router.service(WorkItemService, workItems);
+        router.service(SkillService, skills);
     };
 
-    return { store, routes, services: [ServerService, ProjectService, ProviderService, ChatService, DeviceService, DocumentService, ScheduleService, RepoService, PullRequestService, WorkItemService] };
+    return { store, routes, services: [ServerService, ProjectService, ProviderService, ChatService, DeviceService, DocumentService, ScheduleService, RepoService, PullRequestService, WorkItemService, SkillService] };
 }
