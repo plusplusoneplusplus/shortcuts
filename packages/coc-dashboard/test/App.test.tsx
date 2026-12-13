@@ -42,9 +42,15 @@ const mockQueueList = vi.fn();
 const mockModelsList = vi.fn();
 const mockAgentProviderModelsList = vi.fn();
 const mockReportActiveWorkspace = vi.fn();
+const mockRemoteReportActiveWorkspace = vi.fn();
 vi.mock('../src/react/api/cocClient', () => ({
     getSpaCocClientErrorMessage: (_error: unknown, fallback: string) => fallback,
-    getCocClientFor: (baseUrl?: string) => ({ options: { baseUrl: baseUrl ?? '' } }),
+    getCocClientFor: (baseUrl?: string) => ({
+        options: { baseUrl: baseUrl ?? '' },
+        workspaces: {
+            reportActiveWorkspace: (body: unknown) => mockRemoteReportActiveWorkspace(baseUrl, body),
+        },
+    }),
     getSpaCocClient: () => ({
         agentProviders: {
             listModels: mockAgentProviderModelsList,
@@ -170,6 +176,8 @@ vi.mock('../src/react/ui', () => ({
 // ── Import App after all mocks ───────────────────────────────────
 
 import { App } from '../src/react/App';
+import { registerCloneBaseUrls, resetCloneRegistryForTests } from '../src/react/repos/cloneRegistry';
+import { buildRemoteCloneKey } from '../src/react/repos/cloneIdentity';
 
 // ── Shared helpers ───────────────────────────────────────────────
 
@@ -378,6 +386,26 @@ describe('App bootstrap', () => {
                 workspaceId: 'ws-two',
             }),
         );
+    });
+
+    it('reports a remote selection to its server by the remote workspace id', async () => {
+        mockRemoteReportActiveWorkspace.mockReset();
+        mockRemoteReportActiveWorkspace.mockResolvedValue({ activeWorkspaceIds: [], clients: [] });
+        registerCloneBaseUrls([{ workspaceId: 'ws-abc', serverId: 'srv-1', baseUrl: 'http://remote.test' }]);
+        try {
+            mockAppState = makeAppState({ selectedRepoId: buildRemoteCloneKey('srv-1', 'ws-abc') });
+            render(<App />);
+
+            await waitFor(() =>
+                expect(mockRemoteReportActiveWorkspace).toHaveBeenCalledWith('http://remote.test', {
+                    clientId: expect.any(String),
+                    workspaceId: 'ws-abc',
+                }),
+            );
+            expect(mockReportActiveWorkspace).not.toHaveBeenCalled();
+        } finally {
+            resetCloneRegistryForTests();
+        }
     });
 
     it('reports null when no dashboard workspace is selected', async () => {

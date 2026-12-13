@@ -29,6 +29,7 @@ import { fetchApi } from './hooks/useApi';
 import { getCocClientFor } from './api/cocClient';
 import { workspaceReadSource } from './api/workspaceReads';
 import { getCocClientForWorkspace } from './repos/cloneRegistry';
+import { getWorkspaceIdFromSelectionId } from './repos/cloneIdentity';
 import { RemoteCloneEventBridge } from './features/remote-shell/RemoteCloneEventBridge';
 import { ToastContainer, useToast } from './ui';
 import { BrowserControlSwitchBackNotices } from './shared/file-path/BrowserControlSwitchBackNotice';
@@ -337,7 +338,12 @@ function AppInner() {
             // Route to the selected clone's server (AC-07): a remote clone's
             // active-workspace report must reach the server that owns the workspace,
             // else the local server 404s an unknown remote id. null/local → default.
-            getCocClientForWorkspace(workspaceId).workspaces.reportActiveWorkspace({ clientId, workspaceId }).catch(() => {});
+            // The remote server knows the workspace by its own id, not by our
+            // `remote:<serverId>:<id>` selection id.
+            getCocClientForWorkspace(workspaceId).workspaces.reportActiveWorkspace({
+                clientId,
+                workspaceId: workspaceId ? getWorkspaceIdFromSelectionId(workspaceId) : null,
+            }).catch(() => {});
         };
 
         report();
