@@ -250,6 +250,20 @@ const sleep = (ms: number, signal: AbortSignal) => new Promise<void>(resolve => 
     signal.addEventListener('abort', () => { clearTimeout(timer); resolve(); }, { once: true });
 });
 
+/** A process as the summaries index would list it, built from the process itself. */
+export function entryOf(p: AIProcess): ProcessIndexEntry {
+    const meta = (p.metadata ?? {}) as { workspaceId?: string; threadResolution?: { resolved: boolean; at: string } };
+    const lastEventAt = p.lastEventAt?.toISOString();
+    return {
+        id: p.id, workspaceId: meta.workspaceId ?? '', status: p.status, type: p.type,
+        startTime: p.startTime.toISOString(), endTime: p.endTime?.toISOString(), promptPreview: p.promptPreview, parentProcessId: p.parentProcessId,
+        title: p.title, customTitle: p.customTitle, lastMessagePreview: p.lastMessagePreview, pinnedAt: p.pinnedAt, archived: p.archived,
+        lastEventAt, activityAt: lastEventAt ?? p.startTime.toISOString(),
+        ...(meta.threadResolution ? { resolution: meta.threadResolution } : {}),
+        pendingAskUserCount: p.pendingAskUser?.length ?? 0,
+    };
+}
+
 /**
  * ChatService over CoC processes. Global chats live in the global workspace,
  * a project's chats in its group workspace: the orchestrator is the project
@@ -269,11 +283,7 @@ export function registerChatService(router: ConnectRouter, deps: ChatServiceDeps
             return (await store.getProcessSummaries(workspaceId ? { workspaceId } : undefined)).entries;
         }
         const all = await store.getAllProcesses(workspaceId ? { workspaceId } : undefined);
-        return all.map(p => ({
-            id: p.id, workspaceId: (p.metadata as { workspaceId?: string } | undefined)?.workspaceId ?? '', status: p.status, type: p.type,
-            startTime: p.startTime.toISOString(), endTime: p.endTime?.toISOString(), promptPreview: p.promptPreview, parentProcessId: p.parentProcessId,
-            title: p.title, customTitle: p.customTitle, lastMessagePreview: p.lastMessagePreview, pinnedAt: p.pinnedAt, archived: p.archived,
-        }));
+        return all.map(entryOf);
     }
 
     function toChat(entry: ProcessIndexEntry, group: RepoGroupFile | undefined, process?: AIProcess): Chat {
@@ -355,9 +365,9 @@ export function registerChatService(router: ConnectRouter, deps: ChatServiceDeps
     async function load(id: string): Promise<{ chat: Chat; process: AIProcess }> {
         const process = await store.getProcess(id);
         if (!process) {throw new ConnectError(`chat ${id} not found`, Code.NotFound);}
-        const entries = await summaries();
-        const entry = entries.find(e => e.id === id);
-        if (!entry) {throw new ConnectError(`chat ${id} not found`, Code.NotFound);}
+        // The process has every field the chat needs; reading the summaries index
+        // here walked every workspace's chats and took ~35 s on a big server.
+        const entry = entryOf(process);
         return { chat: toChat(entry, groupOf(entry.workspaceId), process), process };
     }
 
