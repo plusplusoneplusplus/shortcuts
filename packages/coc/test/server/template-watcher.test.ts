@@ -1,12 +1,10 @@
 import { describe, expect, it, vi } from 'vitest';
 import * as path from 'path';
 import { TemplateWatcher } from '../../src/server/templates/template-watcher';
-import { WorkflowWatcher } from '../../src/server/workflows/workflow-watcher';
 import { FakeNativeWatchService } from '../helpers/fake-native-watch-service';
 
 describe.each([
     ['templates', TemplateWatcher],
-    ['workflows', WorkflowWatcher],
 ] as const)('%s configuration-directory subscription', (folder, Watcher) => {
     it('limits recursive watching to .vscode and selects only its subtree', () => {
         const service = new FakeNativeWatchService();

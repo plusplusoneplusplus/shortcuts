@@ -4,7 +4,7 @@ import { MobileTabBar } from '../../../src/react/layout/MobileTabBar';
 import { computeVisibleSubTabs } from '../../../src/react/features/repo-detail/repoSubTabs';
 
 afterEach(cleanup);
-const tabs = computeVisibleSubTabs({ isGitRepo: true, terminalEnabled: true, workflowsEnabled: true, dreamsEnabled: true, showPlanDepTab: true });
+const tabs = computeVisibleSubTabs({ isGitRepo: true, terminalEnabled: true, dreamsEnabled: true, showPlanDepTab: true });
 function renderBar(props: Partial<Parameters<typeof MobileTabBar>[0]> = {}) {
     const onTabChange = vi.fn();
     return { onTabChange, ...render(<MobileTabBar activeTab="activity" onTabChange={onTabChange} tabs={tabs} {...props} />) };

@@ -75,35 +75,6 @@ export function parseProcessDeepLink(hash: string): string | null {
     return null;
 }
 
-export function parseWorkflowsDeepLink(hash: string): string | null {
-    const parts = hashSegments(hash);
-    if (parts[0] === 'repos' && parts[1] && (parts[2] === 'templates' || parts[2] === 'workflows') && parts[3]) {
-        // chat-template sub-path is handled separately
-        if (parts[3] === 'chat-template') return null;
-        return decodeSegment(parts[3]);
-    }
-    return null;
-}
-
-export function parseChatTemplateDeepLink(hash: string): string | null {
-    const parts = hashSegments(hash);
-    if (parts[0] === 'repos' && parts[1] && (parts[2] === 'templates' || parts[2] === 'workflows') && parts[3] === 'chat-template' && parts[4]) {
-        return decodeSegment(parts[4]);
-    }
-    return null;
-}
-
-export function parseWorkflowsRunDeepLink(hash: string): { workflowName: string; processId: string } | null {
-    const parts = hashSegments(hash);
-    if (parts[0] === 'repos' && parts[1] && (parts[2] === 'templates' || parts[2] === 'workflows') && parts[3] && parts[4] === 'run' && parts[5]) {
-        return {
-            workflowName: decodeSegment(parts[3]),
-            processId: decodeSegment(parts[5]),
-        };
-    }
-    return null;
-}
-
 /** Build a pop-out URL for git commit review. */
 export function buildGitReviewPopOutUrl(workspaceId: string, commitHash: string, cloneBaseUrl?: string, sourceSelectionId?: string): string {
     const cloneParam = cloneBaseUrl ? `&cloneBaseUrl=${encodeURIComponent(cloneBaseUrl)}` : '';
@@ -135,17 +106,6 @@ export function buildGitPrPopOutUrl(workspaceId: string, repoId: string, prId: s
     const cloneParam = cloneBaseUrl ? `&cloneBaseUrl=${encodeURIComponent(cloneBaseUrl)}` : '';
     const sourceParam = sourceSelectionId ? `&sourceSelectionId=${encodeURIComponent(sourceSelectionId)}` : '';
     return `/?workspace=${encodeURIComponent(workspaceId)}&repo=${encodeURIComponent(repoId)}${originParam}${cloneParam}${sourceParam}#popout/git-review/pr/${encodeURIComponent(String(prId))}`;
-}
-
-export function parseWorkflowDeepLink(hash: string): { repoId: string; processId: string } | null {
-    const parts = hashSegments(hash);
-    if (parts[0] === 'repos' && parts[1] && parts[2] === 'workflow' && parts[3]) {
-        return {
-            repoId: decodeSegment(parts[1]),
-            processId: decodeSegment(parts[3]),
-        };
-    }
-    return null;
 }
 
 export const VALID_PR_DETAIL_TABS: Set<string> = new Set(['overview', 'files', 'commits', 'checks']);
@@ -539,21 +499,11 @@ function resolveReposRoute(hashIn: string, ctx: RouteContext, effects: RouteEffe
         effects.push({ kind: 'navigate', hash: '#repos/' + parts[1] + '/activity', mode: 'replace' });
         return;
     }
-    // Redirect legacy #repos/:id/workflows deep-links to workflows tab
-    if (parts[2] === 'workflows') {
-        effects.push({ kind: 'app', action: { type: 'SET_REPO_SUB_TAB', tab: 'workflows' } });
-    }
-    // Redirect legacy #repos/:id/templates deep-links to workflows tab
-    if (parts[2] === 'templates') {
-        effects.push({ kind: 'app', action: { type: 'SET_REPO_SUB_TAB', tab: 'workflows' } });
-        const suffix = parts.slice(3).map(encodeSegment).join('/');
-        effects.push({ kind: 'navigate', hash: '#repos/' + parts[1] + '/workflows' + (suffix ? '/' + suffix : ''), mode: 'replace' });
-        return;
-    }
-    // Redirect legacy #repos/:id/settings/run-script-template to workflows tab
-    if (parts[2] === 'settings' && parts[3] === 'run-script-template') {
-        effects.push({ kind: 'app', action: { type: 'SET_REPO_SUB_TAB', tab: 'workflows' } });
-        effects.push({ kind: 'navigate', hash: '#repos/' + parts[1] + '/workflows', mode: 'replace' });
+    // The Workflows/Templates tab and workflow run pages were removed; their old
+    // links land on the workspace's chat tab.
+    if (parts[2] === 'workflows' || parts[2] === 'templates' || parts[2] === 'workflow'
+        || (parts[2] === 'settings' && parts[3] === 'run-script-template')) {
+        effects.push({ kind: 'navigate', hash: '#repos/' + parts[1] + '/' + resolveChatSubTab(), mode: 'replace' });
         return;
     }
     // A repo or group has no Notes/Settings page: both are right-panel tabs, so a
@@ -586,36 +536,6 @@ function resolveReposRoute(hashIn: string, ctx: RouteContext, effects: RouteEffe
             effects.push({ kind: 'app', action: { type: 'SET_REPO_SUB_TAB', tab: parts[2] as RepoSubTab } });
         }
     }
-    // Workflow deep-link handling
-    if (parts[2] === 'workflows' && parts[3] === 'script-template' && parts[4]) {
-        effects.push({ kind: 'app', action: { type: 'SET_SELECTED_SCRIPT_TEMPLATE', id: decodeSegment(parts[4]) } });
-        effects.push({ kind: 'app', action: { type: 'SET_SELECTED_WORKFLOW', name: null } });
-        effects.push({ kind: 'app', action: { type: 'SET_SELECTED_SKILL_TEMPLATE', id: null } });
-        effects.push({ kind: 'app', action: { type: 'SET_WORKFLOW_RUN_PROCESS', processId: null } });
-    } else if (parts[2] === 'workflows' && parts[3] === 'chat-template' && parts[4]) {
-        effects.push({ kind: 'app', action: { type: 'SET_SELECTED_SKILL_TEMPLATE', id: decodeSegment(parts[4]) } });
-        effects.push({ kind: 'app', action: { type: 'SET_SELECTED_WORKFLOW', name: null } });
-        effects.push({ kind: 'app', action: { type: 'SET_SELECTED_SCRIPT_TEMPLATE', id: null } });
-        effects.push({ kind: 'app', action: { type: 'SET_WORKFLOW_RUN_PROCESS', processId: null } });
-    } else if (parts[2] === 'workflows' && parts[3]) {
-        effects.push({ kind: 'app', action: { type: 'SET_SELECTED_WORKFLOW', name: decodeSegment(parts[3]) } });
-        effects.push({ kind: 'app', action: { type: 'SET_SELECTED_SKILL_TEMPLATE', id: null } });
-        effects.push({ kind: 'app', action: { type: 'SET_SELECTED_SCRIPT_TEMPLATE', id: null } });
-        // Workflow run detail: #repos/:id/workflows/:name/run/:processId
-        if (parts[4] === 'run' && parts[5]) {
-            effects.push({ kind: 'app', action: { type: 'SET_WORKFLOW_RUN_PROCESS', processId: decodeSegment(parts[5]) } });
-        } else {
-            effects.push({ kind: 'app', action: { type: 'SET_WORKFLOW_RUN_PROCESS', processId: null } });
-        }
-    } else if (parts[2] === 'workflows') {
-        effects.push({ kind: 'app', action: { type: 'SET_SELECTED_WORKFLOW', name: null } });
-        effects.push({ kind: 'app', action: { type: 'SET_WORKFLOW_RUN_PROCESS', processId: null } });
-        effects.push({ kind: 'app', action: { type: 'SET_SELECTED_SKILL_TEMPLATE', id: null } });
-        effects.push({ kind: 'app', action: { type: 'SET_SELECTED_SCRIPT_TEMPLATE', id: null } });
-    } else if (parts[2] && parts[2] !== 'workflows') {
-        effects.push({ kind: 'app', action: { type: 'SET_SELECTED_WORKFLOW', name: null } });
-        effects.push({ kind: 'app', action: { type: 'SET_WORKFLOW_RUN_PROCESS', processId: null } });
-    }
     // Schedule deep-link handling: #repos/{id}/schedules/{scheduleId}.
     // `/schedules/new` is the create route (flag ON) — it carries no selected id,
     // so treat it like the bare list route here.
@@ -647,12 +567,6 @@ function resolveReposRoute(hashIn: string, ctx: RouteContext, effects: RouteEffe
     // has no commit/file deep link of its own, so `SET_REPO_SUB_TAB` above is
     // the whole story. Every other workspace's Git detail is panel-owned and
     // addressed by the panel's own `coc://git` page tab, not this hash.
-    // Workflow detail deep-link: #repos/{id}/workflow/{processId}
-    if (parts[2] === 'workflow' && parts[3]) {
-        effects.push({ kind: 'app', action: { type: 'SET_WORKFLOW_PROCESS', processId: decodeSegment(parts[3]) } });
-    } else if (parts[2] === 'workflow') {
-        effects.push({ kind: 'app', action: { type: 'SET_WORKFLOW_PROCESS', processId: null } });
-    }
     // Explorer deep-link: #repos/{id}/explorer/{path}
     if (parts[2] === 'explorer' && parts[3]) {
         effects.push({ kind: 'app', action: { type: 'SET_EXPLORER_PATH', path: decodeSegment(parts.slice(3).join('/')) } });

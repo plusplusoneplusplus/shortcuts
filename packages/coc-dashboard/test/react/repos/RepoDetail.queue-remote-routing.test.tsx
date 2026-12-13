@@ -71,9 +71,6 @@ vi.mock('../../../src/react/features/git/hooks/useGitInfo', () => ({
 vi.mock('../../../src/react/hooks/feature-flags/useTerminalEnabled', () => ({
     useTerminalEnabled: () => false,
 }));
-vi.mock('../../../src/react/hooks/feature-flags/useWorkflowsEnabled', () => ({
-    useWorkflowsEnabled: () => false,
-}));
 vi.mock('../../../src/react/hooks/feature-flags/usePullRequestsEnabled', () => ({
     usePullRequestsEnabled: () => false,
 }));
@@ -115,7 +112,6 @@ vi.mock('../../../src/react/utils/config', () => ({
     isRailStatusActionsEnabled: () => false,
     isMyWorkEnabled: () => false,
     isMyLifeEnabled: () => false,
-    isWorkflowsEnabled: () => false,
     isPullRequestsEnabled: () => false,
     isNativeCliSessionsEnabled: () => false,
 
@@ -143,14 +139,12 @@ vi.mock('../../../src/react/features/chat/RepoChatTab', () => ({
     </>,
 }));
 vi.mock('../../../src/react/features/repo-detail/RepoInfoTab', () => ({ RepoInfoTab: () => null }));
-vi.mock('../../../src/react/features/templates/TemplatesTab', () => ({ TemplatesTab: () => null }));
 vi.mock('../../../src/react/features/schedules/RepoSchedulesTab', () => ({ RepoSchedulesTab: () => null }));
 vi.mock('../../../src/react/features/git/RepoGitTab', () => ({ RepoGitTab: (props: any) => <div data-testid="repo-git-owner" data-destination={props.sourceSelectionId} data-workspace={props.workspaceId} /> }));
 vi.mock('../../../src/react/features/repo-settings/RepoSettingsTab', () => ({ RepoSettingsTab: () => null }));
 vi.mock('../../../src/react/features/repo-detail/explorer/ExplorerPanel', () => ({ ExplorerPanel: () => null }));
 vi.mock('../../../src/react/features/pull-requests/PullRequestsTab', () => ({ PullRequestsTab: (props: any) => <div data-testid="repo-pr-owner" data-destination={props.attachmentDestinationId} data-workspace={props.workspaceId} /> }));
 vi.mock('../../../src/react/features/work-items/WorkItemsTab', () => ({ WorkItemsTab: (props: any) => <div data-testid="repo-work-item-owner" data-destination={props.attachmentDestinationId} data-workspace={props.workspaceId} /> }));
-vi.mock('../../../src/react/processes/dag', () => ({ WorkflowDetailView: () => null }));
 vi.mock('../../../src/react/features/terminal/TerminalView', () => ({ TerminalView: () => null }));
 vi.mock('../../../src/react/features/notes/NotesView', () => ({ NotesView: () => null }));
 vi.mock('../../../src/react/features/dreams/DreamsPanel', () => ({ DreamsPanel: () => null }));

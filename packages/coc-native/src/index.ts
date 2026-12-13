@@ -16,55 +16,26 @@
 
 export {
     loadNativeAddon,
+    loadNativeSdksAddon,
     nativeAddonStatus,
+    nativeSdksAddonStatus,
     NativeAddonLoadError,
     nativeBinaryCandidates,
     nativeBinaryName,
     nativeTriple,
-    resetNativeAddonCache,
+    sdksBinaryCandidates,
+    sdksBinaryName,
 } from './loader';
 export type { NativeAddon, NativeAddonStatus } from './types';
-export { loadNativeMessaging, MessagingError, WhatsAppConnector } from './messaging';
-export type {
-    ConnectorStatus, MessagingConnector, MessagingConnectorOptions, MessagingRequestOptions,
-    MessagingSendOptions, MessagingMention, MessagingTarget, MessagingOutboundMedia,
-    MessagingInboundMessage, MessagingInboundImage, ImageDownloadOptions,
-    MessagingPairingChallenge, MessagingWhatsAppMetadata, MessagingErrorCode, MessagingDelivery, WhatsAppConnectorOptions,
-} from './messaging';
+
+// Auth (Microsoft, Claude, GitHub), Teams and WhatsApp: from the SDK repos.
+export * from './sdks';
 export { loadNativeTranscripts, NativeTranscriptStore, readCopilotSessionState } from './transcripts';
 export type {
     NativeTranscriptFormat, NativeTranscriptMetadata, NativeTranscriptsAddon, NativeTranscriptStoreStats,
 } from './transcripts';
-export { NativeTeamsError, TeamsIc3Session } from './teams';
-export type {
-    NativeTeamsDelivery, NativeTeamsErrorCode, TeamsIc3Account, TeamsIc3SessionOptions,
-    TeamsIc3Credential, TeamsIc3CredentialProvider, TeamsIc3Request, TeamsIc3Result,
-    TeamsIc3Chat, TeamsIc3Cursor, TeamsIc3Message, TeamsIc3Page,
-} from './teams';
 export { loadWebView2Binary, webview2BinaryCandidates, WEBVIEW2_BINARY_NAME } from './webview2';
 export { loadWkWebViewBinary, wkWebViewBinaryCandidates, wkWebViewBinaryName } from './wkwebview';
-export { acquireClaudeCredential, loadNativeClaudeAuth, ClaudeCredentialError } from './claude-auth';
-export type { ClaudeCredentialOptions, ClaudeCredentialSnapshot } from './claude-auth';
-export { loadNativeGitHubAuth, readGitHubCredential } from './github-auth';
-export type { GitHubAccount, GitHubCredentialOptions, GitHubCredentialSnapshot } from './github-auth';
-export {
-    AuthError, DEFAULT_MICROSOFT_CLIENT_ID, loadNativeAuth, MicrosoftOAuthSignIn, MicrosoftTokenProvider,
-    exchangeMicrosoftRefreshToken, loadNativeMicrosoftOAuthRefresh, MicrosoftOAuthRefreshError,
-} from './auth';
-export type {
-    AuthErrorCode,
-    OAuthRefreshRejection,
-    MicrosoftAccount,
-    MicrosoftOAuthOptions,
-    MicrosoftOAuthRefreshOptions,
-    MicrosoftOAuthRefreshResponse,
-    MicrosoftOAuthRefreshRejection,
-    MicrosoftSignInInstructions,
-    MicrosoftSignInResult,
-    MicrosoftToken,
-    MicrosoftTokenProviderOptions,
-    MicrosoftTokenSource,
-} from './auth';
 
 export { loadNativeRepoFiles, nativeRepoFilesStatus } from './repo-files';
 export { loadNativeWatch, nativeWatchStatus } from './watch';

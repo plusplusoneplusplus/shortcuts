@@ -22,9 +22,10 @@ import * as path from 'path';
 
 import { nativeTriple } from './loader';
 import type { NativeAddonStatus } from './types';
+import { packageRootFrom } from './package-root';
 
 /** Package root — one level above the compiled `dist/`. */
-const PACKAGE_ROOT = path.resolve(__dirname, '..');
+const PACKAGE_ROOT = packageRootFrom(__dirname);
 
 /** Raised when the symbols language server is needed but not on disk. */
 export class SymbolsLspBinaryError extends Error {

@@ -49,15 +49,10 @@ test.describe('Cross-Viewport Deep Links', () => {
     test('deeplinks: #repos/:id/:subTab resolves at desktop viewport', async ({ page, serverUrl }) => {
         await page.setViewportSize(DESKTOP);
         await seedWorkspace(serverUrl, 'dl-desk-ws', 'dl-desk-repo');
-        await page.goto(`${serverUrl}/#repos/dl-desk-ws/workflows`);
+        await page.goto(`${serverUrl}/#repos/dl-desk-ws/tasks`);
 
         await expect(page.locator('#repo-detail-content')).toBeVisible({ timeout: 10000 });
-
-        // Workflows sub-tab should be active
-        const workflowsTab = page.locator('[data-subtab="workflows"]');
-        if (await workflowsTab.count() > 0) {
-            await expect(workflowsTab).toBeVisible();
-        }
+        await expect(page.locator('[data-subtab="tasks"]')).toHaveAttribute('data-active', 'true');
     });
 
     test('deeplinks: #repos/:id/:subTab resolves at mobile viewport', async ({ page, serverUrl }) => {

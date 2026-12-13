@@ -344,7 +344,6 @@ describe('RepoSettingsTab redesigned sidebar', () => {
             ...makeRepo('ws-1'),
             stats: { success: 308, failed: 2, running: 1 },
             taskCount: 341,
-            workflows: new Array(23).fill({}),
         };
 
         const { RepoSettingsTab } = await import(
@@ -365,22 +364,21 @@ describe('RepoSettingsTab redesigned sidebar', () => {
         await waitFor(() => expect(screen.getByTestId('info-workspace-card')).toBeTruthy());
         expect(screen.getByTestId('info-description-card')).toBeTruthy();
         expect(screen.getByTestId('info-activity-card')).toBeTruthy();
-        expect(screen.getByTestId('info-stat-workflows').textContent).toContain('23');
+        expect(screen.queryByTestId('info-stat-workflows')).toBeNull();
         expect(screen.getByTestId('info-stat-plans').textContent).toContain('341');
         expect(screen.getByTestId('info-stat-running').textContent).toContain('1');
         expect(screen.getByTestId('info-stat-completed').textContent).toContain('308');
         expect(screen.getByTestId('info-stat-failed').textContent).toContain('2');
     });
 
-    // AC-03 regression: five stat tiles in a single flex row left ~49px each at
-    // 375px, which cut the "Workflows"/"Completed" labels in half. They wrap
+    // AC-03 regression: stat tiles in a single flex row left too little width each at
+    // 375px, which cut the "Completed" label in half. They wrap
     // 2-up below `md` and go back to one row from `md` up.
     it('wraps the Info stat tiles 2-up on mobile and restores the single row on desktop', async () => {
         const repoWithStats = {
             ...makeRepo('ws-1'),
             stats: { success: 3, failed: 0, running: 1 },
             taskCount: 4,
-            workflows: new Array(2).fill({}),
         };
 
         const { RepoSettingsTab } = await import(
@@ -398,8 +396,8 @@ describe('RepoSettingsTab redesigned sidebar', () => {
             );
         });
 
-        await waitFor(() => expect(screen.getByTestId('info-stat-workflows')).toBeTruthy());
-        const row = screen.getByTestId('info-stat-workflows').parentElement!;
+        await waitFor(() => expect(screen.getByTestId('info-stat-plans')).toBeTruthy());
+        const row = screen.getByTestId('info-stat-plans').parentElement!;
         expect(row.className).toContain('grid-cols-2');
         expect(row.className).toContain('md:flex');
         // The bare single-row flex is what clipped the labels.

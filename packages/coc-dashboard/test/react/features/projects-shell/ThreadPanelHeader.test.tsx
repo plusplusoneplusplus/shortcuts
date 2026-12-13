@@ -20,11 +20,11 @@ function renderHeader(onBack = vi.fn(), onOpenArtifact = vi.fn()) {
 }
 
 describe('ThreadPanelHeader', () => {
-    it('shows the title once, its state, its pull requests and the full-width link', () => {
+    it('shows the title once, its state and the full-width link, but not its pull requests', () => {
         renderHeader();
         expect(screen.getByTestId('projects-panel-thread-title').textContent).toBe('Build the login form');
         expect(screen.getByText('Done')).toBeTruthy();
-        expect(screen.getByTestId('projects-thread-pr').textContent).toContain('#12');
+        expect(screen.queryByTestId('projects-thread-pr')).toBeNull();
         expect(screen.getByTestId('projects-panel-open-full').getAttribute('href')).toBe('#repos/p/chats/t1');
     });
 

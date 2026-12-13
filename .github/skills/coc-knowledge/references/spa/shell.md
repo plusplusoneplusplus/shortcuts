@@ -200,9 +200,12 @@ hidden. It is laid out like the Claude app and is UI only:
   context. Single registered repos are not projects in this look; they stay
   reachable from the Repos section. Create/attach/detach use the repo-group API
   (`projectActions.ts`). A project's chat list (`useProjectChats`) reads
-  `processes.summaries` for the group workspace and each member repo, so chats
-  started before the Projects look (which live in member workspaces) still
-  show; a member's chat opens against its own workspace (`taskWorkspaceId`).
+  `processes.summaries` for the group workspace only (newest
+  `PROJECT_CHATS_LIMIT`; `truncated` shows "Resolved · N+"). The server moves
+  member repos' idle chats into the project that owns the repo
+  (`server/workspaces/project-chat-ownership.ts`); a chat still in another
+  workspace opens against it (`taskWorkspaceId`). Settings > General "Chats from
+  member repos" (`memberChatsInRepos`) keeps them in their repos instead.
 - Main area (`ProjectView`): the open chat (`ChatDetail`). A project (repo
   group) with no chat open shows its one orchestrator (`OrchestratorPane`): the
   group's `orchestratorProcessId`, or `NewChatArea orchestrator` to start it
@@ -246,11 +249,14 @@ hidden. It is laid out like the Claude app and is UI only:
   `useThreadPrBindings`) with its state icon (a sandbox PR's stored
   `state` until live detail loads; the same live state also decides the
   row's group via `withLivePullRequestStates`, so a hand-merged PR leaves
-  Ready for review before the sandbox host re-reads it), `#n` and CI line ("Checks
+  Ready for review before the sandbox host re-reads it), With two or more merged PRs,
+  `ThreadPrList` folds them into one "N merged" chip whose popover lists each
+  (title, Merged, repo, #n, +/− lines; a row opens the PR); open PRs keep their
+  own chips, `#n` and CI line ("Checks
   running", "N checks failing", "Checks passing"; detail + checks through the
   link chip cache, refreshed each minute), and an artifacts count chip lists
   the chat's artifacts (`processId`) in a menu that opens one in the panel; a thread
-  opened in the panel shows the same PRs and artifacts as an outputs bar under
+  opened in the panel shows its artifacts (not its PRs) as an outputs bar under
   its header (`ThreadOutputsBar`); a thread opens inside the panel with "Open full
   width", a sandbox thread as `RemoteChatPane`) and
   Context (repos with Attach/Detach, and "Move this chat" for local chats via
@@ -1434,7 +1440,7 @@ session ID, phase, and ordered child process IDs).
 ## coc-client integration
 
 The SPA consumes `@plusplusoneplusplus/coc-client` for typed REST transport. Domains:
-admin, processes, queue, schedules, tasks, notes, workflows, memory,
+admin, processes, queue, schedules, tasks, notes, memory,
 skills, preferences, seen-state, work-items, agentProviders, git. The git domain covers
 commit/diff/branch helpers, operation history, the patch-transfer export/apply methods
 behind cross-clone cherry-pick, and the worktree-execution `listWorktrees` /

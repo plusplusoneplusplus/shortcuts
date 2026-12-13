@@ -13,12 +13,15 @@ import { describe, expect, it } from 'vitest';
 import {
     builtBinaryPaths,
     checkStaleness,
+    ensureAllNative,
     ensureNative,
     installRust,
     listRustSources,
     resolveCargo,
     RUST_DIR,
     rustupTarget,
+    SDKS_DIR,
+    sdksBinaryPath,
 } from '../scripts/ensure-native.mjs';
 
 const BINARY = '/pkg/coc-native.linux-x64-gnu.node';
@@ -113,7 +116,7 @@ describe('checkStaleness', () => {
         expect(result.stale).toBe(false);
     });
 
-    it.each(['sdks/messaging-sdk/crates/teams/src/session.rs', 'sdks/messaging-sdk/crates/teams/Cargo.toml', 'Cargo.lock'])(
+    it.each(['napi/src/lib.rs', 'core/Cargo.toml', 'Cargo.lock'])(
         'rebuilds when the native workspace input %s changes',
         (relative) => {
             const source = path.join(RUST, relative);
@@ -405,7 +408,7 @@ describe('ensureNative', () => {
         expect(h.builds).toEqual([]);
     });
 
-    it('includes the Teams SDK submodule in the default rebuild inputs', () => {
+    it('checks the main addon against rust/ only, without the SDK submodules', () => {
         let root = '';
         const h = harness({
             rustDir: undefined,
@@ -418,7 +421,16 @@ describe('ensureNative', () => {
         expect(ensureNative(h.options)).toBe(0);
         expect(root).toBe(RUST_DIR);
         expect(path.basename(root)).toBe('rust');
-        expect(listRustSources(root)).toContain(path.join(root, 'sdks', 'messaging-sdk', 'crates', 'teams', 'src', 'session.rs'));
+        expect(listRustSources(root).some(file => file.includes(`${path.sep}sdks${path.sep}`))).toBe(false);
+    });
+
+    it('checks the SDK addon against sdks/, which holds its crate and both SDK submodules', () => {
+        expect(path.basename(SDKS_DIR)).toBe('sdks');
+        expect(path.dirname(SDKS_DIR)).toBe(path.dirname(RUST_DIR));
+        const sources = listRustSources(SDKS_DIR);
+        expect(sources).toContain(path.join(SDKS_DIR, 'addon', 'src', 'lib.rs'));
+        expect(sources).toContain(path.join(SDKS_DIR, 'messaging-sdk', 'crates', 'teams', 'src', 'session.rs'));
+        expect(sources).toContain(path.join(SDKS_DIR, 'auth-sdk', 'node', 'src', 'lib.rs'));
     });
 
     it('does not even look for cargo when the addon is fresh', () => {
@@ -455,6 +467,38 @@ describe('ensureNative', () => {
 
         expect(ensureNative(h.options)).toBe(0);
         expect(h.warnings.join('\n')).toMatch(/failed to build/);
+    });
+
+    it('keeps all existing artifacts when a rebuild fails with array paths', () => {
+        const h = harness({ binaryPath: [BINARY, LSP], runBuild: () => 101 });
+
+        expect(ensureNative(h.options)).toBe(0);
+        expect(h.warnings.join('\n')).toContain('exit 101');
+        expect(h.warnings.join('\n')).toContain(`${path.basename(BINARY)} / ${path.basename(LSP)}`);
+    });
+
+    it('reports missing array artifacts when cargo is unavailable', () => {
+        const h = harness({
+            binaryPath: [BINARY, LSP],
+            exists: () => false,
+            findCargo: () => null,
+            autoInstallRust: false,
+        });
+
+        expect(ensureNative(h.options)).toBe(1);
+        expect(h.errors.join('\n')).toContain(`${path.basename(BINARY)} / ${path.basename(LSP)}`);
+    });
+
+    it('fails instead of falling back when one array artifact is missing', () => {
+        const h = harness({
+            binaryPath: [BINARY, LSP],
+            exists: (candidate: string) => candidate !== LSP,
+            runBuild: () => 101,
+        });
+
+        expect(ensureNative(h.options)).toBe(1);
+        expect(h.warnings).toEqual([]);
+        expect(h.errors.join('\n')).toContain('exit 101');
     });
 
     // Nothing to fall back on — the server would die on first native use.
@@ -525,5 +569,37 @@ describe('ensureNative', () => {
         expect(ensureNative(h.options)).toBe(1);
         expect(installs).toBe(0);
         expect(h.errors.join('\n')).toMatch(/COC_NATIVE_AUTO_INSTALL_RUST=0/);
+    });
+});
+
+describe('ensureAllNative', () => {
+    it('ensures the main addon, then the SDK addon against its own sources', () => {
+        const calls: Array<Record<string, unknown>> = [];
+        const status = ensureAllNative({
+            ensureNative: (options: Record<string, unknown>) => {
+                calls.push(options);
+                return 0;
+            },
+        });
+
+        expect(status).toBe(0);
+        expect(calls).toHaveLength(2);
+        expect(calls[0].rustDir).toBeUndefined();
+        expect(calls[1].rustDir).toBe(SDKS_DIR);
+        expect(calls[1].binaryPath).toEqual([sdksBinaryPath()]);
+        expect(path.basename(sdksBinaryPath())).toMatch(/^coc-native-sdks\..+\.node$/);
+    });
+
+    it('fails when either addon fails, and still tries the other', () => {
+        let calls = 0;
+        const status = ensureAllNative({
+            ensureNative: () => {
+                calls += 1;
+                return calls === 1 ? 1 : 0;
+            },
+        });
+
+        expect(status).toBe(1);
+        expect(calls).toBe(2);
     });
 });

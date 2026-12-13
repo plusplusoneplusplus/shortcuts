@@ -141,9 +141,6 @@ vi.mock('../../../src/react/features/chat/hooks/useDraftStore', () => ({
 }));
 
 // ── Workflow progress ──
-vi.mock('../../../src/react/features/workflow/hooks/useWorkflowProgress', () => ({
-    useWorkflowProgress: () => null,
-}));
 
 // ── Agent providers quota (prevent network calls from useAgentProvidersQuota in ChatListPane) ──
 vi.mock('../../../src/react/shared/useAgentProvidersQuota', () => ({

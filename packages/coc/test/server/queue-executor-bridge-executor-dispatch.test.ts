@@ -6,10 +6,8 @@
  * propagates to all modes without invoking the underlying executor.
  *
  * Tested scenarios:
- * - run-workflow → WorkflowExecutor.execute() is invoked
  * - run-script   → ShellExecutor.execute() is invoked
  * - follow-up    → FollowUpExecutor.executeFollowUp() is invoked
- * - Cancellation before run-workflow does not call WorkflowExecutor
  * - Cancellation before run-script does not call ShellExecutor
  * - Legacy plan-mode chat dispatches to Ask semantics
  * - Cancellation before follow-up reverts process to 'completed'
@@ -38,14 +36,6 @@ vi.mock('fs', async (importOriginal) => {
         },
     };
 });
-
-// WorkflowExecutor mock — records calls for dispatch assertions
-const mockWorkflowExecute = vi.fn();
-vi.mock('../../src/server/executors/workflow-executor', function () { return ({
-    WorkflowExecutor: vi.fn().mockImplementation(function () { return ({
-        execute: mockWorkflowExecute,
-    }); }),
-}); });
 
 // ShellExecutor mock — records calls for dispatch assertions
 const mockShellExecute = vi.fn();
@@ -142,23 +132,6 @@ import { CLITaskExecutor } from '../../src/server/queue/queue-executor-bridge';
 // Helpers
 // ============================================================================
 
-function makeWorkflowTask(id = 'wf-task-1'): QueuedTask {
-    return {
-        id,
-        type: 'run-workflow',
-        priority: 'normal',
-        status: 'running',
-        createdAt: Date.now(),
-        payload: {
-            kind: 'run-workflow' as const,
-            workflowPath: '/ws/.vscode/workflows/my-pipeline',
-            workingDirectory: '/ws',
-        },
-        config: {},
-        displayName: 'Run Workflow',
-    };
-}
-
 function makeScriptTask(id = 'sh-task-1'): QueuedTask {
     return {
         id,
@@ -239,51 +212,11 @@ describe('CLITaskExecutor executor dispatch', () => {
     beforeEach(() => {
         store = createMockProcessStore();
         sdkMocks.resetAll();
-        mockWorkflowExecute.mockReset();
         mockShellExecute.mockReset();
         mockFollowUpExecuteFollowUp.mockReset();
         mockChatExecute.mockReset();
         mockAutopilotExecute.mockReset();
         mockDreamTaskExecute.mockReset();
-    });
-
-    // ========================================================================
-    // Dispatch — run-workflow
-    // ========================================================================
-
-    describe('run-workflow dispatch', () => {
-        it('delegates run-workflow task to WorkflowExecutor.execute()', async () => {
-            mockWorkflowExecute.mockResolvedValue({
-                response: 'Workflow completed',
-                pipelineName: 'my-pipeline',
-                stats: { totalItems: 1, successfulItems: 1, failedItems: 0, durationMs: 50 },
-            });
-
-            const executor = new CLITaskExecutor(store);
-            const task = makeWorkflowTask();
-
-            const result = await executor.execute(task);
-
-            expect(result.success).toBe(true);
-            expect(mockWorkflowExecute).toHaveBeenCalledOnce();
-            expect(mockWorkflowExecute).toHaveBeenCalledWith(task);
-        });
-
-        it('marks process as failed when WorkflowExecutor.execute() throws', async () => {
-            mockWorkflowExecute.mockRejectedValue(new Error('Workflow error'));
-
-            const executor = new CLITaskExecutor(store);
-            const task = makeWorkflowTask('wf-fail-1');
-
-            const result = await executor.execute(task);
-
-            expect(result.success).toBe(false);
-            expect(result.error?.message).toBe('Workflow error');
-            expect(store.updateProcess).toHaveBeenCalledWith(
-                'queue_wf-fail-1',
-                expect.objectContaining({ status: 'failed' }),
-            );
-        });
     });
 
     // ========================================================================
@@ -490,19 +423,6 @@ describe('CLITaskExecutor executor dispatch', () => {
     // ========================================================================
 
     describe('cancellation propagation via BaseExecutor.cancelledTasks', () => {
-        it('prevents run-workflow execution when task is cancelled', async () => {
-            const executor = new CLITaskExecutor(store);
-            const task = makeWorkflowTask('wf-cancel-1');
-            executor.cancel(task.id);
-
-            const result = await executor.execute(task);
-
-            expect(result.success).toBe(false);
-            expect(result.error?.message).toContain('cancelled');
-            // WorkflowExecutor must not be invoked
-            expect(mockWorkflowExecute).not.toHaveBeenCalled();
-        });
-
         it('prevents run-script execution when task is cancelled', async () => {
             const executor = new CLITaskExecutor(store);
             const task = makeScriptTask('sh-cancel-1');

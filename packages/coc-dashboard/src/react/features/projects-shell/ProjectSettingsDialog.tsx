@@ -260,6 +260,18 @@ function GeneralSection({ project, details, onDetails, onAppearanceSaved, onArch
                     <option value="off">Off</option>
                 </select>
             </Row>
+            <Row label="Chats from member repos"
+                sub="Chats in a repo that is only in this project belong to the project and show in its Threads tab. They keep running in the repo's folder."
+                testId="project-settings-member-chats">
+                {note('memberChats')}
+                <select value={details.memberChatsInRepos ? 'repos' : 'project'} aria-label="Chats from member repos"
+                    data-testid="project-settings-member-chats-select"
+                    onChange={e => save('memberChats', { memberChatsInRepos: e.target.value === 'repos' })}
+                    className={cn('px-2 py-1', FIELD)}>
+                    <option value="project">In this project</option>
+                    <option value="repos">Keep in their repos</option>
+                </select>
+            </Row>
             <Row label="Archive project" sub="Hides it under Archived in the sidebar. Nothing is deleted.">
                 <button type="button" onClick={onArchive} data-testid="project-settings-archive"
                     className="rounded-lg border border-[#d4d4d4] px-3 py-1 text-[12.5px] hover:bg-[#f3f3f3] dark:border-[#3c3c3c] dark:hover:bg-[#2a2d2e]">Archive</button>

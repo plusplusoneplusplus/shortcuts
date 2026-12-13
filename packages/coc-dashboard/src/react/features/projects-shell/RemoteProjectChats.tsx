@@ -21,6 +21,7 @@ import {
     forgetRemoteProjectChat,
     listRemoteProjectChats,
     startRemoteProjectChat,
+    updateProjectThreads,
     updateRepoGroup,
     type RepoGroupMember,
 } from '../../repos/repoGroupService';
@@ -79,8 +80,8 @@ export function remoteChatNote(chat: RemoteProjectChat): string | null {
     if (chat.state === 'failed') return chat.error ? `Could not start: ${chat.error}` : 'Could not start.';
     if (chat.state === 'uncertain') return `${where} did not confirm the chat. Check it there before trying again.`;
     if (chat.online === false) return `${where} is offline.`;
-    if (chat.sandboxStatus === 'removed') return 'The sandbox was removed.';
-    if (chat.sandboxStatus === 'parked') return `The sandbox was put away; its work is kept on ${chat.branch ?? 'its branch'}. Restore it to continue.`;
+    if (chat.sandboxStatus === 'removed') return 'The sandbox was deleted. Sending a message brings it back from its pushed branch, if it was pushed.';
+    if (chat.sandboxStatus === 'parked') return `The sandbox is closed; its work is kept on ${chat.branch ?? 'its branch'}. Send a message to continue and it comes back.`;
     return null;
 }
 
@@ -426,15 +427,14 @@ function SandboxMoreMenu({ items, disabled }: { items: Array<{ label: string; te
 /**
  * A ready sandbox's header row: where it runs and its branch (`header`), then
  * its PRs as state chips, Create/Update PRs, and a ⋯ menu with Apply (sandboxes
- * on this computer) and Discard. Results show as one line below the row: it
+ * on this computer) and Resolve and close. Results show as one line below the row: it
  * fades on its own when nothing needs the user, and stays until dismissed when
  * something does.
  */
 function SandboxActions({ project, chat, onChanged, header }: { project: ShellProject; chat: RemoteProjectChat; onChanged: () => void; header: ReactNode }) {
-    const [busy, setBusy] = useState<'pr' | 'apply' | 'discard' | 'add' | null>(null);
+    const [busy, setBusy] = useState<'pr' | 'apply' | 'close' | 'add' | null>(null);
     const [summary, setSummary] = useState<(SandboxResultSummary & { kind: 'pr' | 'apply' | 'add' }) | null>(null);
     const [error, setError] = useState<string | null>(null);
-    const [forceOffer, setForceOffer] = useState(false);
     const remote = getCocClientFor(chat.baseUrl);
     const sandboxPath = `/sandboxes/${encodeURIComponent(chat.sandboxId)}`;
     useEffect(() => {
@@ -484,17 +484,19 @@ function SandboxActions({ project, chat, onChanged, header }: { project: ShellPr
             setBusy(null);
         }
     };
-    const discard = async (force: boolean) => {
-        setBusy('discard');
+    // Closing resolves the thread and parks the sandbox: worktrees go, the
+    // branch (with a snapshot of uncommitted work) stays, and the next message
+    // in the chat brings the sandbox back.
+    const close = async () => {
+        setBusy('close');
         setError(null);
+        setSummary(null);
         try {
-            await remote.request(`${sandboxPath}${force ? '?force=true' : ''}`, { method: 'DELETE' });
-            await forgetRemoteProjectChat(project.workspaceId, chat.id);
-            window.location.hash = `#repos/${encodeURIComponent(project.selectionId)}/chats`;
+            await remote.request(`${sandboxPath}/park`, { method: 'POST' });
+            await updateProjectThreads(project.workspaceId, { threadId: `sandbox:${chat.id}`, resolved: true }).catch(() => undefined);
+            onChanged();
         } catch (err) {
-            const message = getSpaCocClientErrorMessage(err, 'Could not discard the sandbox.');
-            setError(message);
-            setForceOffer(!force && /uncommitted/i.test(message));
+            setError(getSpaCocClientErrorMessage(err, 'Could not close the sandbox.'));
         } finally {
             setBusy(null);
         }
@@ -502,9 +504,9 @@ function SandboxActions({ project, chat, onChanged, header }: { project: ShellPr
     const menu = [
         ...(chat.availableRepos ?? []).map(name => ({ label: `Add ${name}`, testId: `projects-sandbox-add-${name}`, title: `Check out ${name} in this sandbox, on the same branch`, onSelect: () => void addRepo(name) })),
         ...(isLocalSandboxChat(chat) ? [{ label: 'Apply to my folders', testId: 'projects-sandbox-apply', title: "Squash this chat's commits into your own folders' current branches", onSelect: () => void apply() }] : []),
-        { label: 'Discard sandbox', testId: 'projects-sandbox-discard', danger: true, onSelect: () => void discard(false) },
+        { label: 'Resolve and close sandbox', testId: 'projects-sandbox-close', title: 'Resolve this chat and remove the worktrees; the branch is kept and sending a message brings the sandbox back', onSelect: () => void close() },
     ];
-    const status = busy === 'apply' ? 'Applying…' : busy === 'discard' ? 'Discarding…' : busy === 'add' ? 'Adding repo…' : null;
+    const status = busy === 'apply' ? 'Applying…' : busy === 'close' ? 'Closing…' : busy === 'add' ? 'Adding repo…' : null;
     return (
         <div className="flex flex-none flex-col border-b border-[#e0e0e0] dark:border-[#2b2b2b]" data-testid="projects-sandbox-actions">
             <div className="flex min-w-0 items-center gap-2 px-4 py-1.5 text-[12px] text-[#616161] dark:text-[#a0a0a0]">
@@ -539,7 +541,6 @@ function SandboxActions({ project, chat, onChanged, header }: { project: ShellPr
             {error && (
                 <div role="alert" className="flex items-center gap-2 px-4 pb-1.5 text-[12px] text-[#dc2626]">
                     <span>{error}</span>
-                    {forceOffer && <button type="button" onClick={() => void discard(true)} data-testid="projects-sandbox-discard-force" className="underline">Discard anyway</button>}
                 </div>
             )}
         </div>
