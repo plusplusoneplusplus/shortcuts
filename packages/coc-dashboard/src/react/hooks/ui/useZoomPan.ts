@@ -41,6 +41,8 @@ export interface UseZoomPanReturn {
     state: ZoomPanState;
     /** SVG transform string: `"translate(tx, ty) scale(s)"`. */
     svgTransform: string;
+    /** The same transform as a CSS `transform` value (translate in px), for HTML elements. */
+    cssTransform: string;
     /** Zoom in by one button step. */
     zoomIn: () => void;
     /** Zoom out by one button step. */
@@ -201,6 +203,7 @@ export function useZoomPan(options: UseZoomPanOptions): UseZoomPanReturn {
     }, []);
 
     const svgTransform = `translate(${state.translateX}, ${state.translateY}) scale(${state.scale})`;
+    const cssTransform = `translate(${state.translateX}px, ${state.translateY}px) scale(${state.scale})`;
     const zoomLabel = `${Math.round(state.scale * 100)}%`;
 
     const zoomIn = useCallback(() => {
@@ -255,5 +258,5 @@ export function useZoomPan(options: UseZoomPanOptions): UseZoomPanReturn {
         });
     }, [clampScale]);
 
-    return { containerRef, state, svgTransform, zoomIn, zoomOut, reset, fitToView, centerContent, zoomTo, zoomLabel };
+    return { containerRef, state, svgTransform, cssTransform, zoomIn, zoomOut, reset, fitToView, centerContent, zoomTo, zoomLabel };
 }
