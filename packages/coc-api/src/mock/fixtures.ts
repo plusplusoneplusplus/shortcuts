@@ -1,7 +1,8 @@
 import { create, type MessageInitShape } from '@bufbuild/protobuf';
 import { timestampFromDate } from '@bufbuild/protobuf/wkt';
-import { ChatKind, ChatSchema, ChatState, ChecksState, MessageSchema, PullRequestState, Role, ToolCallStatus, ChecklistItemStatus, type Chat, type Message } from '../gen/coc/v1/chat_pb';
+import { ChatKind, ChatSchema, ChatState, MessageSchema, Role, ToolCallStatus, ChecklistItemStatus, type Chat, type Message } from '../gen/coc/v1/chat_pb';
 import { ModelChoiceSchema } from '../gen/coc/v1/common_pb';
+import { ChecksState, PullRequestState } from '../gen/coc/v1/pull_request_pb';
 import { DocumentKind, DocumentSchema, type Document } from '../gen/coc/v1/document_pb';
 import { EnvironmentSchema, ProjectSchema, RepoSchema, type Environment, type Project, type Repo } from '../gen/coc/v1/project_pb';
 import { ProviderSchema, type Provider } from '../gen/coc/v1/provider_pb';

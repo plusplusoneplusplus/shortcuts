@@ -9,6 +9,7 @@ import {
 } from '../src';
 import { ChecksState, DeviceService, DocumentKind, DocumentService, PairingMode, PullRequestState, ScheduleRunStatus, ScheduleService, decodePairingQr } from '../src';
 import { ChangeStage, FileStatus, RepoService } from '../src';
+import { AutoMergeState, CheckState, PullRequestFilter, PullRequestService } from '../src';
 import { createMockServices, startMockCocServer, type MockCocServer } from '../src/mock';
 
 /** Every service the generated code declares, found by scanning src/gen. */
@@ -401,5 +402,26 @@ describe('mock CoC server', () => {
         expect(after.ahead).toBe(status.ahead + 1);
         expect((await repo.listCommits({ repoId: 'repo-shortcuts' })).commits[0]?.sha).toBe(made.sha);
         await expect(repo.commit({ repoId: 'repo-shortcuts', message: ' ' })).rejects.toMatchObject({ code: Code.InvalidArgument });
+    });
+    it('lists pull requests by filter and owner, and reads one with its checks, threads and diff', async () => {
+        const prs = client(PullRequestService);
+        const open = await prs.listPullRequests({ repoId: 'repo-shortcuts' });
+        expect(open.pullRequests.map(p => p.number)).toEqual([1316, 1310]);
+        expect(open.pullRequests[0]?.description).toBe('');
+        expect((await prs.listPullRequests({ repoId: 'repo-shortcuts', mine: true, filter: PullRequestFilter.ALL })).pullRequests.map(p => p.number)).toEqual([1316, 1300]);
+        expect((await prs.listPullRequests({ repoId: 'repo-shortcuts', query: 'windows' })).pullRequests.map(p => p.number)).toEqual([1310]);
+        const detail = await prs.getPullRequest({ repoId: 'repo-shortcuts', number: 1316 });
+        expect(detail.pullRequest?.description).toContain('Mock pull request');
+        expect(detail.pullRequest?.reviewers[0]?.person?.login).toBe('other-dev');
+        const checks = await prs.listPullRequestChecks({ repoId: 'repo-shortcuts', number: 1316 });
+        expect(checks.checks.map(c => c.state)).toEqual([CheckState.SUCCESS, CheckState.RUNNING]);
+        expect(checks.state).toBe(ChecksState.PENDING);
+        expect((await prs.listReviewThreads({ repoId: 'repo-shortcuts', number: 1316 })).threads[0]?.path).toBe('packages/coc-api/src/index.ts');
+        expect((await prs.listPullRequestCommits({ repoId: 'repo-shortcuts', number: 1316 })).commits).toHaveLength(1);
+        expect((await prs.getPullRequestDiff({ repoId: 'repo-shortcuts', number: 1316 })).diff).toContain('API_VERSION = 6');
+        await prs.setAutoMerge({ repoId: 'repo-shortcuts', number: 1316, enabled: true, mergeMethod: 'squash' });
+        expect((await prs.getPullRequest({ repoId: 'repo-shortcuts', number: 1316 })).pullRequest?.autoMerge?.state).toBe(AutoMergeState.ARMED);
+        await expect(prs.setAutoMerge({ repoId: 'repo-shortcuts', number: 1300, enabled: true })).rejects.toMatchObject({ code: Code.FailedPrecondition });
+        await expect(prs.getPullRequest({ repoId: 'repo-shortcuts', number: 9 })).rejects.toMatchObject({ code: Code.NotFound });
     });
 });

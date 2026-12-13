@@ -23,3 +23,15 @@ export async function loopbackJson<T>(baseUrl: string, pathname: string, method 
     }
     return json as T;
 }
+
+/** Like {@link loopbackJson} for a route that answers plain text. */
+export async function loopbackText(baseUrl: string, pathname: string): Promise<string> {
+    const res = await fetch(`${baseUrl}${pathname}`);
+    const text = await res.text();
+    if (!res.ok) {
+        let message = text || `HTTP ${res.status}`;
+        try { message = (JSON.parse(text) as { error?: string }).error || message; } catch { /* plain text */ }
+        throw new ConnectError(message, res.status === 404 ? Code.NotFound : res.status === 400 ? Code.InvalidArgument : Code.Internal);
+    }
+    return text;
+}

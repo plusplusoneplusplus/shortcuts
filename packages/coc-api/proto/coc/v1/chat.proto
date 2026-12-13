@@ -3,6 +3,7 @@ syntax = "proto3";
 package coc.v1;
 
 import "coc/v1/common.proto";
+import "coc/v1/pull_request.proto";
 import "google/protobuf/field_mask.proto";
 import "google/protobuf/timestamp.proto";
 
@@ -84,35 +85,6 @@ message Chat {
   Question pending_question = 15;
   // Pull requests this chat opened, newest first.
   repeated PullRequest pull_requests = 16;
-}
-
-enum PullRequestState {
-  PULL_REQUEST_STATE_UNSPECIFIED = 0;
-  PULL_REQUEST_STATE_OPEN = 1;
-  PULL_REQUEST_STATE_DRAFT = 2;
-  PULL_REQUEST_STATE_MERGED = 3;
-  PULL_REQUEST_STATE_CLOSED = 4;
-}
-
-// The combined result of a pull request's CI checks.
-enum ChecksState {
-  // Not known yet, or the pull request has no checks.
-  CHECKS_STATE_UNSPECIFIED = 0;
-  CHECKS_STATE_PENDING = 1;
-  CHECKS_STATE_PASSING = 2;
-  CHECKS_STATE_FAILING = 3;
-}
-
-message PullRequest {
-  int32 number = 1;
-  string url = 2;
-  string title = 3;
-  // UNSPECIFIED until the server has read it from GitHub or Azure DevOps.
-  PullRequestState state = 4;
-  // Only read while the pull request is open or a draft.
-  ChecksState checks = 5;
-  // owner/repo on GitHub, org/project/repo on Azure DevOps.
-  string repo = 6;
 }
 
 enum Role {

@@ -17,6 +17,8 @@ import { API_VERSION } from '../api-version';
 import { defaultMockData, type MockData } from './fixtures';
 import { RepoService } from '../gen/coc/v1/repo_pb';
 import { createMockRepoService, defaultMockRepos, type MockRepo } from './mock-repo';
+import { PullRequestService } from '../gen/coc/v1/pull_request_pb';
+import { createMockPullRequestService, defaultMockPullRequests, type MockPullRequest } from './mock-pull-requests';
 
 
 export interface MockServiceOptions {
@@ -30,6 +32,8 @@ export interface MockServiceOptions {
     heartbeatMs?: number;
     /** Repository contents keyed by repo id; defaults to {@link defaultMockRepos}. */
     repos?: Record<string, MockRepo>;
+    /** Pull requests keyed by repo id; defaults to {@link defaultMockPullRequests}. */
+    pullRequests?: Record<string, MockPullRequest[]>;
 }
 
 type StoreEvent = { chat?: Chat; removedChatId?: string; message?: Message; project?: Project; removedProjectId?: string };
@@ -500,6 +504,7 @@ export function createMockServices(options: MockServiceOptions = {}) {
     };
 
     const repo = createMockRepoService(options.repos ?? defaultMockRepos());
+    const pullRequests = createMockPullRequestService(options.pullRequests ?? defaultMockPullRequests());
 
     const routes = (router: ConnectRouter) => {
         router.service(ScheduleService, schedule);
@@ -510,7 +515,8 @@ export function createMockServices(options: MockServiceOptions = {}) {
         router.service(ProviderService, provider);
         router.service(ChatService, chat);
         router.service(RepoService, repo);
+        router.service(PullRequestService, pullRequests);
     };
 
-    return { store, routes, services: [ServerService, ProjectService, ProviderService, ChatService, DeviceService, DocumentService, ScheduleService, RepoService] };
+    return { store, routes, services: [ServerService, ProjectService, ProviderService, ChatService, DeviceService, DocumentService, ScheduleService, RepoService, PullRequestService] };
 }

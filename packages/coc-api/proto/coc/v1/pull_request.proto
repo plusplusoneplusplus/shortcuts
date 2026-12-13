@@ -1,0 +1,263 @@
+syntax = "proto3";
+
+package coc.v1;
+
+import "google/protobuf/timestamp.proto";
+
+// PullRequestService reads a repo's pull requests on GitHub or Azure DevOps:
+// lists, one pull request with its reviewers, its commits, CI checks, review
+// threads and diff, and turns auto-merge (auto-complete on Azure DevOps) on or
+// off. Every call names the repo by the id ProjectService.ListRepos returns,
+// and a pull request by its number.
+service PullRequestService {
+  // ListPullRequests is newest first.
+  rpc ListPullRequests(ListPullRequestsRequest) returns (ListPullRequestsResponse);
+  // GetPullRequest fills the detail fields of PullRequest.
+  rpc GetPullRequest(GetPullRequestRequest) returns (GetPullRequestResponse);
+  rpc ListPullRequestCommits(ListPullRequestCommitsRequest) returns (ListPullRequestCommitsResponse);
+  rpc ListPullRequestChecks(ListPullRequestChecksRequest) returns (ListPullRequestChecksResponse);
+  // ListReviewThreads is the pull request's comment threads, general and on lines.
+  rpc ListReviewThreads(ListReviewThreadsRequest) returns (ListReviewThreadsResponse);
+  // GetPullRequestDiff is the unified diff of the whole pull request, or of one file.
+  rpc GetPullRequestDiff(GetPullRequestDiffRequest) returns (GetPullRequestDiffResponse);
+  rpc SetAutoMerge(SetAutoMergeRequest) returns (SetAutoMergeResponse);
+}
+
+enum PullRequestState {
+  PULL_REQUEST_STATE_UNSPECIFIED = 0;
+  PULL_REQUEST_STATE_OPEN = 1;
+  PULL_REQUEST_STATE_DRAFT = 2;
+  PULL_REQUEST_STATE_MERGED = 3;
+  PULL_REQUEST_STATE_CLOSED = 4;
+}
+
+// The combined result of a pull request's CI checks.
+enum ChecksState {
+  // Not known yet, or the pull request has no checks.
+  CHECKS_STATE_UNSPECIFIED = 0;
+  CHECKS_STATE_PENDING = 1;
+  CHECKS_STATE_PASSING = 2;
+  CHECKS_STATE_FAILING = 3;
+}
+
+// A person on GitHub or Azure DevOps.
+message Person {
+  string id = 1;
+  string name = 2;
+  // GitHub login, when there is one.
+  string login = 3;
+  string avatar_url = 4;
+}
+
+enum ReviewVote {
+  REVIEW_VOTE_UNSPECIFIED = 0;
+  REVIEW_VOTE_NONE = 1;
+  REVIEW_VOTE_APPROVED = 2;
+  REVIEW_VOTE_APPROVED_WITH_SUGGESTIONS = 3;
+  REVIEW_VOTE_WAITING_FOR_AUTHOR = 4;
+  REVIEW_VOTE_REJECTED = 5;
+}
+
+message Reviewer {
+  Person person = 1;
+  ReviewVote vote = 2;
+  bool required = 3;
+}
+
+enum Mergeability {
+  MERGEABILITY_UNSPECIFIED = 0;
+  MERGEABILITY_MERGEABLE = 1;
+  MERGEABILITY_CONFLICTING = 2;
+  MERGEABILITY_BLOCKED = 3;
+}
+
+enum AutoMergeState {
+  AUTO_MERGE_STATE_UNSPECIFIED = 0;
+  AUTO_MERGE_STATE_OFF = 1;
+  // On, and waiting for checks or reviews.
+  AUTO_MERGE_STATE_ARMED = 2;
+  AUTO_MERGE_STATE_QUEUED = 3;
+  // On, but it can't complete; blocked_reason says why.
+  AUTO_MERGE_STATE_BLOCKED = 4;
+}
+
+message AutoMerge {
+  AutoMergeState state = 1;
+  // merge, squash, rebase or rebase-merge, when the provider says.
+  string merge_method = 2;
+  // failing-checks, pending-review, conflicts or blocked; only while BLOCKED.
+  string blocked_reason = 3;
+}
+
+// One pull request. Chats (Chat.pull_requests) and ListPullRequests fill the
+// summary fields; GetPullRequest also fills the detail fields.
+message PullRequest {
+  int32 number = 1;
+  string url = 2;
+  string title = 3;
+  // UNSPECIFIED until the server has read it from GitHub or Azure DevOps.
+  PullRequestState state = 4;
+  // Only read while the pull request is open or a draft.
+  ChecksState checks = 5;
+  // owner/repo on GitHub, org/project/repo on Azure DevOps.
+  string repo = 6;
+  Person author = 7;
+  string source_branch = 8;
+  string target_branch = 9;
+  google.protobuf.Timestamp created_at = 10;
+  google.protobuf.Timestamp updated_at = 11;
+  repeated string labels = 12;
+
+  // Detail fields.
+  // Markdown.
+  string description = 20;
+  repeated Reviewer reviewers = 21;
+  Mergeability mergeability = 22;
+  AutoMerge auto_merge = 23;
+  string head_sha = 24;
+  string base_sha = 25;
+}
+
+enum PullRequestFilter {
+  // Open, the default.
+  PULL_REQUEST_FILTER_UNSPECIFIED = 0;
+  PULL_REQUEST_FILTER_OPEN = 1;
+  PULL_REQUEST_FILTER_MERGED = 2;
+  PULL_REQUEST_FILTER_CLOSED = 3;
+  PULL_REQUEST_FILTER_ALL = 4;
+}
+
+message ListPullRequestsRequest {
+  string repo_id = 1;
+  PullRequestFilter filter = 2;
+  // Only the ones the signed-in user wrote or reviews; false = everyone's.
+  bool mine = 3;
+  // Matches titles.
+  string query = 4;
+  // Default 25, at most 100.
+  int32 page_size = 5;
+  string page_token = 6;
+  // Skip the server's short-lived cache and read the provider again.
+  bool refresh = 7;
+}
+
+message ListPullRequestsResponse {
+  repeated PullRequest pull_requests = 1;
+  string next_page_token = 2;
+}
+
+message GetPullRequestRequest {
+  string repo_id = 1;
+  int32 number = 2;
+  bool refresh = 3;
+}
+
+message GetPullRequestResponse {
+  PullRequest pull_request = 1;
+}
+
+message PullRequestCommit {
+  string sha = 1;
+  string short_sha = 2;
+  string subject = 3;
+  // The whole message, subject included.
+  string message = 4;
+  Person author = 5;
+  google.protobuf.Timestamp authored_at = 6;
+  string url = 7;
+}
+
+message ListPullRequestCommitsRequest {
+  string repo_id = 1;
+  int32 number = 2;
+}
+
+message ListPullRequestCommitsResponse {
+  repeated PullRequestCommit commits = 1;
+}
+
+enum CheckState {
+  CHECK_STATE_UNSPECIFIED = 0;
+  CHECK_STATE_PENDING = 1;
+  CHECK_STATE_RUNNING = 2;
+  CHECK_STATE_SUCCESS = 3;
+  CHECK_STATE_FAILURE = 4;
+  CHECK_STATE_CANCELLED = 5;
+  CHECK_STATE_SKIPPED = 6;
+  CHECK_STATE_WARNING = 7;
+}
+
+message Check {
+  string id = 1;
+  string name = 2;
+  // The app or pipeline group it belongs to, when known.
+  string group = 3;
+  CheckState state = 4;
+  string description = 5;
+  string url = 6;
+  google.protobuf.Timestamp started_at = 7;
+  google.protobuf.Timestamp completed_at = 8;
+}
+
+message ListPullRequestChecksRequest {
+  string repo_id = 1;
+  int32 number = 2;
+  bool refresh = 3;
+}
+
+message ListPullRequestChecksResponse {
+  repeated Check checks = 1;
+  // Their combined result.
+  ChecksState state = 2;
+}
+
+message ReviewComment {
+  string id = 1;
+  Person author = 2;
+  // Markdown.
+  string body = 3;
+  google.protobuf.Timestamp created_at = 4;
+  string url = 5;
+}
+
+message ReviewThread {
+  string id = 1;
+  repeated ReviewComment comments = 2;
+  bool resolved = 3;
+  // Set for comments on a file; empty for general comments.
+  string path = 4;
+  // 1-based lines on the new side (old side when on_old_side); 0 when not on lines.
+  int32 start_line = 5;
+  int32 end_line = 6;
+  bool on_old_side = 7;
+}
+
+message ListReviewThreadsRequest {
+  string repo_id = 1;
+  int32 number = 2;
+}
+
+message ListReviewThreadsResponse {
+  repeated ReviewThread threads = 1;
+}
+
+message GetPullRequestDiffRequest {
+  string repo_id = 1;
+  int32 number = 2;
+  // One file's diff; empty = the whole pull request.
+  string path = 3;
+}
+
+message GetPullRequestDiffResponse {
+  string diff = 1;
+}
+
+message SetAutoMergeRequest {
+  string repo_id = 1;
+  int32 number = 2;
+  bool enabled = 3;
+  // merge, squash or rebase; empty = the provider's default.
+  string merge_method = 4;
+}
+
+message SetAutoMergeResponse {}
