@@ -295,3 +295,52 @@ describe('admin dialog keeps activeTab in step with the hash', () => {
         unmount();
     });
 });
+
+/**
+ * Bug: in the Projects look nothing synced `#admin/<section>` into
+ * `activeAdminSubTab` (only the classic Router did), so Back/Forward and
+ * section links changed the URL but left the dialog on the old section.
+ */
+describe('admin dialog keeps the admin section in step with the hash (no Router)', () => {
+    function SubTabProbe() {
+        const { state } = useApp();
+        return (
+            <>
+                <div data-testid="admin-sub-tab">{state.activeAdminSubTab}</div>
+                <div data-testid="admin-db-link">{`${state.adminDbTable}|${state.adminDbPage}|${state.adminDbSort}|${state.adminDbOrder}`}</div>
+            </>
+        );
+    }
+
+    it('follows section changes and Back/Forward-style hash moves', () => {
+        setHash('#repos/my-repo/chats');
+        const { getByTestId, unmount } = renderWithProviders(<><ShellHarness classic={false} /><SubTabProbe /></>);
+
+        setHash('#admin/data');
+        expect(getByTestId('admin-sub-tab').textContent).toBe('data');
+
+        setHash('#admin/plugins');
+        expect(getByTestId('admin-sub-tab').textContent).toBe('plugins');
+
+        // Back to the earlier section.
+        setHash('#admin/data');
+        expect(getByTestId('admin-sub-tab').textContent).toBe('data');
+
+        // Bare #admin (and unknown sections) land on Settings, as the Router does.
+        setHash('#admin');
+        expect(getByTestId('admin-sub-tab').textContent).toBe('settings');
+
+        unmount();
+    });
+
+    it('opens a #admin/database/<table> link on the Database section with its deep link', () => {
+        setHash('#repos/my-repo/chats');
+        const { getByTestId, unmount } = renderWithProviders(<><ShellHarness classic={false} /><SubTabProbe /></>);
+
+        setHash('#admin/database/processes?page=3&sort=id&order=desc');
+        expect(getByTestId('admin-sub-tab').textContent).toBe('database');
+        expect(getByTestId('admin-db-link').textContent).toBe('processes|3|id|desc');
+
+        unmount();
+    });
+});
