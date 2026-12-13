@@ -19,6 +19,8 @@ import { ChatUpdateError, type ChatUpdates } from '../processes/chat-updates';
 import { listSkillsFor } from './skill-service';
 
 export interface ChatServiceDeps {
+    /** Delay before the startup search warm-up; negative turns it off (tests). Default 15 s. */
+    searchWarmupMs?: number;
     dataDir: string;
     store: ProcessStore;
     /** This server's own origin; writes go through the REST routes so queueing, providers and events behave exactly as in the dashboard. */
@@ -232,6 +234,9 @@ export function turnToMessage(chatId: string, turn: ConversationTurn, questions:
         streaming: turn.streaming === true,
         attachments: turn.role === 'user' ? (turn.images ?? []).map(imageAttachment).filter((a): a is Attachment => !!a) : [],
         usage,
+        relatedChat: turn.role === 'user' && turn.turnSource?.source === 'chat' && turn.turnSource.chatId
+            ? { chatId: turn.turnSource.chatId, title: turn.turnSource.title ?? '', role: turn.turnSource.role === 'orchestrator' ? 'from_project_chat' : 'from_thread' }
+            : undefined,
     });
 }
 
@@ -795,5 +800,17 @@ export function registerChatService(router: ConnectRouter, deps: ChatServiceDeps
         },
     };
     router.service(ChatService, impl);
+
+    // The first SearchChats after startup took ~2.6 s on a small VM (cold chat list and
+    // full-text index pages), later ones ~0.25 s. Run one throwaway search in the
+    // background shortly after startup so the first real one is warm.
+    const warmupMs = deps.searchWarmupMs ?? 15_000;
+    if (warmupMs >= 0) {
+        const timer = setTimeout(() => {
+            (impl.searchChats as (req: { query: string; limit: number; projectId: string }) => Promise<unknown>)({ query: 'warmup', limit: 1, projectId: '' })
+                .catch(() => { /* best effort */ });
+        }, warmupMs);
+        timer.unref?.();
+    }
 }
 
