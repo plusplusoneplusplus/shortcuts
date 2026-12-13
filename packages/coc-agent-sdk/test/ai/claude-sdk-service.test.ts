@@ -673,6 +673,25 @@ describe('ClaudeSDKService.sendMessage', () => {
         expect(result.response).toBe('Hello world');
     });
 
+    it('starts a new paragraph for text that follows a tool call', async () => {
+        queryFn.mockReturnValueOnce(makeMessages([
+            { type: 'assistant', message: { content: [{ type: 'text', text: 'Let me check.' }] } },
+            { type: 'assistant', message: { content: [{ type: 'tool_use', id: 't1', name: 'Bash', input: { command: 'ls' } }] } },
+            { type: 'user', message: { content: [{ type: 'tool_result', tool_use_id: 't1', content: 'a.txt' }] } },
+            { type: 'assistant', message: { content: [{ type: 'text', text: 'I found a.txt.' }] } },
+            { type: 'result', subtype: 'success', result: 'I found a.txt.' },
+        ]));
+
+        const chunks: string[] = [];
+        const result = await svc.sendMessage({
+            prompt: 'list files',
+            onStreamingChunk: (c) => { if (c) chunks.push(c); },
+        });
+
+        expect(chunks).toEqual(['Let me check.', '\n\nI found a.txt.']);
+        expect(result.response).toBe('Let me check.\n\nI found a.txt.');
+    });
+
     describe('answer left only in thinking before suggest_follow_ups', () => {
         const followUps = (id: string) => ({
             type: 'assistant',
@@ -710,7 +729,7 @@ describe('ClaudeSDKService.sendMessage', () => {
                 followUps('f1'),
                 closing,
             ]);
-            expect(chunks).toEqual(['I found the bug: the tree recentres on click.', 'Suggested follow-ups are ready.']);
+            expect(chunks).toEqual(['I found the bug: the tree recentres on click.', '\n\nSuggested follow-ups are ready.']);
             expect(result.response).toContain('I found the bug');
         });
 
@@ -721,7 +740,7 @@ describe('ClaudeSDKService.sendMessage', () => {
                 followUps('f1'),
                 closing,
             ]);
-            expect(chunks).toEqual(['The answer.', 'Suggested follow-ups are ready.']);
+            expect(chunks).toEqual(['The answer.', '\n\nSuggested follow-ups are ready.']);
         });
 
         it('keeps thinking hidden before other tool calls and ignores empty thinking', async () => {

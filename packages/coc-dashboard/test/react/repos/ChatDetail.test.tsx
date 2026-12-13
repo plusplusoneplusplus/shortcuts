@@ -986,8 +986,8 @@ describe('ChatDetail owner WebSocket refresh batching', () => {
             }));
         };
         const reads = () => fetchMock.mock.calls.filter(([url]) => url === detailUrl).length;
-        const tree = (selection = owner) => <Wrap><WorkspaceOwnerContext.Provider value={selection}>
-            <ChatDetail taskId={processId} workspaceId={workspaceId} />
+        const tree = (selection = owner, extra: Partial<React.ComponentProps<typeof ChatDetail>> = {}) => <Wrap><WorkspaceOwnerContext.Provider value={selection}>
+            <ChatDetail taskId={processId} workspaceId={workspaceId} {...extra} />
         </WorkspaceOwnerContext.Provider></Wrap>;
         return { owner, data, notify, reads, tree, detailUrl };
     }
@@ -1131,6 +1131,31 @@ describe('ChatDetail owner WebSocket refresh batching', () => {
             fireEvent.click(screen.getByTestId('retry-btn'));
         });
         expect(mockState.sendFollowUp).toHaveBeenCalledExactlyOnceWith('Failed message', 'enqueue', expect.any(Object));
+    });
+
+    it('reports a chat whose initial read 404s as not found', async () => {
+        const fixture = ownerFixture();
+        setupFetch({
+            '/turns/pinned': { body: { turns: [] } },
+            '/processes/': { status: 404, body: { error: 'Process not found' } },
+            '/queue/': { status: 404, body: { error: 'Task not found' } },
+        });
+        const onNotFound = vi.fn();
+        render(fixture.tree(fixture.owner, { onNotFound }));
+        await screen.findByRole('button', { name: 'Reload chat' });
+        expect(onNotFound).toHaveBeenCalledTimes(1);
+    });
+
+    it('does not report a chat whose initial read fails for another reason as not found', async () => {
+        const fixture = ownerFixture();
+        setupFetch({
+            '/turns/pinned': { body: { turns: [] } },
+            '/processes/': { status: 500, body: { error: 'History unavailable' } },
+        });
+        const onNotFound = vi.fn();
+        render(fixture.tree(fixture.owner, { onNotFound }));
+        await screen.findByRole('button', { name: 'Reload chat' });
+        expect(onNotFound).not.toHaveBeenCalled();
     });
 
     it('reloads a failed initial read without submitting any message', async () => {

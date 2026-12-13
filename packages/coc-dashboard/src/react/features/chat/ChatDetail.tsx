@@ -227,9 +227,15 @@ export interface ChatDetailProps {
      * Defaults to false so standalone/queue consumers keep both banners.
      */
     hidePlanBanners?: boolean;
+    /**
+     * Called when the chat itself cannot be found (the initial load got a 404).
+     * The owner decides whether that is a dead end to show or a stale route to
+     * leave; without it the read error stays on screen with a reload button.
+     */
+    onNotFound?: (taskId: string) => void;
 }
 
-export function ChatDetail({ taskId, onBack, workspaceId, sourceSelectionId, sourceBaseUrl, isPopOut = false, openNotePath, variant = 'inline', standalone = false, title, hideModeSelector = false, allowedModes, readOnly = false, pendingPrefix, onClearPendingPrefix, onProcessLoaded, onStartFreshSameContext, startingFreshSameContext = false, searchHighlightQuery, targetTurnIndex, hideHeader = false, onHeaderMetadataChange, hidePlanBanners = false }: ChatDetailProps) {
+export function ChatDetail({ taskId, onBack, workspaceId, sourceSelectionId, sourceBaseUrl, isPopOut = false, openNotePath, variant = 'inline', standalone = false, title, hideModeSelector = false, allowedModes, readOnly = false, pendingPrefix, onClearPendingPrefix, onProcessLoaded, onStartFreshSameContext, startingFreshSameContext = false, searchHighlightQuery, targetTurnIndex, hideHeader = false, onHeaderMetadataChange, hidePlanBanners = false, onNotFound }: ChatDetailProps) {
     // Per-clone REST client (AC-07): a remote clone's chat reads/writes go to its
     // own server; a local clone keeps the default origin client. All process/
     // queue/notes/canvas/skill calls below are scoped to this chat's workspace.
@@ -304,6 +310,8 @@ export function ChatDetail({ taskId, onBack, workspaceId, sourceSelectionId, sou
     const [readPending, setReadPending] = useState(false);
     const [loadVersion, setLoadVersion] = useState(0);
     const currentReadError = readError?.scope === readScope ? readError : null;
+    const onNotFoundRef = useRef(onNotFound);
+    onNotFoundRef.current = onNotFound;
     const displayedError = currentReadError?.message ?? error;
     const [sessionExpired, setSessionExpired] = useState(false);
     const [isStreaming, setIsStreaming] = useState(false);
@@ -2134,6 +2142,7 @@ export function ChatDetail({ taskId, onBack, workspaceId, sourceSelectionId, sou
             } catch (err: any) {
                 if (loadCounterRef.current !== loadId || err instanceof ObsoleteChatReadError) return;
                 setReadError({ scope: readScope, recovery: 'load', message: err?.message ?? 'Failed to load chat' });
+                if (isNotFoundError(err)) onNotFoundRef.current?.(taskId);
             } finally {
                 if (loadCounterRef.current === loadId) setLoading(false);
             }
@@ -3088,4 +3097,10 @@ export function ChatDetail({ taskId, onBack, workspaceId, sourceSelectionId, sou
             <ToastContainer toasts={toasts} removeToast={removeToast} />
         </div>
     );
+}
+
+/** A read that failed because the chat does not exist (HTTP 404). */
+function isNotFoundError(err: unknown): boolean {
+    const status = (err as { status?: unknown } | null)?.status;
+    return status === 404;
 }

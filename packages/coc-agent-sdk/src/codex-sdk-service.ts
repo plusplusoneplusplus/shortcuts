@@ -54,6 +54,7 @@ import * as readline from 'readline';
 import * as path from 'path';
 import * as os from 'os';
 import * as fs from 'fs/promises';
+import { separateTextBlock } from './text-blocks';
 
 // ============================================================================
 // Install mode detection
@@ -1453,8 +1454,9 @@ export class CodexSDKService implements ISDKService {
                 }
                 if (event.type === 'item.completed') {
                     if ((event.item?.type === 'agent_message' || event.item?.type === 'agentMessage') && event.item.text) {
-                        chunks.push(event.item.text);
-                        options.onStreamingChunk?.(event.item.text);
+                        const text = separateTextBlock(chunks[chunks.length - 1], event.item.text);
+                        chunks.push(text);
+                        options.onStreamingChunk?.(text);
                         continue;
                     }
                     await this.handleCodexToolItem(event.item, 'completed', options, toolCalls, startedToolCalls, completedToolCalls, fileChangeDiffTracker);

@@ -9,6 +9,18 @@ describe('search snippets', () => {
             .toBe('…the referenced conversation. … Shortcuts still builds…');
     });
 
+    it('puts the space back between sentences saved without a break', () => {
+        expect(plainSnippetText("How can I help.I'm using the conversation.Shortcuts is open"))
+            .toBe("How can I help. I'm using the conversation. Shortcuts is open");
+        expect(plainSnippetText('Version 1.2 of Node.js and U.S.A stay as they are'))
+            .toBe('Version 1.2 of Node.js and U.S.A stay as they are');
+        expect(snippetParts('I can help.<mark>Shortcuts</mark> works')).toEqual([
+            { text: 'I can help. ', hit: false },
+            { text: 'Shortcuts', hit: true },
+            { text: ' works', hit: false },
+        ]);
+    });
+
     it('drops markdown headings, emphasis, code and list markers', () => {
         expect(plainSnippetText('## Plan\n- **Fix** the `build`\n1. Ship _it_\n> quoted'))
             .toBe('Plan … Fix the build … Ship it … quoted');

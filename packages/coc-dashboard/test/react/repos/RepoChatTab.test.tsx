@@ -1757,6 +1757,28 @@ describe('RepoChatTab: selection-clearing fallback', () => {
         });
     });
 
+    it('drops a remembered chat that is listed but whose conversation 404s', async () => {
+        // The queue history still lists the chat, so the list probe never runs;
+        // ChatDetail's load is what finds it missing.
+        setupFetchMock({ history: [makeHistoryTask('queue_listed')] });
+        location.hash = '#repos/ws-1/activity/queue_listed';
+        noteRestoredRoute(location.hash);
+        await renderTabWithDeepLink('queue_listed');
+        await waitFor(() => expect(mockDetailPane.mock.calls.at(-1)?.[0]?.selectedTaskId).toBe('queue_listed'));
+        await act(async () => { mockDetailPane.mock.calls.at(-1)?.[0]?.onNotFound?.('queue_listed'); });
+        expect(location.hash).toBe('#repos/ws-1/activity');
+    });
+
+    it('keeps an explicitly linked chat whose conversation 404s on screen', async () => {
+        setupFetchMock({ history: [makeHistoryTask('queue_listed')] });
+        location.hash = '#repos/ws-1/activity/queue_listed';
+        await renderTabWithDeepLink('queue_listed');
+        await waitFor(() => expect(mockDetailPane.mock.calls.at(-1)?.[0]?.selectedTaskId).toBe('queue_listed'));
+        await act(async () => { mockDetailPane.mock.calls.at(-1)?.[0]?.onNotFound?.('queue_listed'); });
+        expect(location.hash).toBe('#repos/ws-1/activity/queue_listed');
+        expect(mockDetailPane.mock.calls.at(-1)?.[0]?.selectedTaskId).toBe('queue_listed');
+    });
+
     it('probes a deep-linked process without downloading its conversation', async () => {
         await renderTabWithDeepLink('queue_unlisted');
 
