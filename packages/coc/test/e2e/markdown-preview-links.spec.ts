@@ -101,7 +101,7 @@ test('Markdown file-tab clicks reveal exact ranges without navigation and retain
     await page.addStyleTag({ content: css });
     await page.addScriptTag({ content: script });
     await expect(page.getByTestId('preview-markdown')).toBeVisible();
-    await page.getByTestId('preview-markdown').locator('.md-link').filter({ hasText: 'First' }).click();
+    await page.getByTestId('preview-markdown').getByRole('link', { name: 'First' }).click();
     await expect(page.getByRole('tab', { name: /main.txt/ })).toHaveAttribute('aria-selected', 'true');
     await expect.poll(() => page.evaluate(() => {
         const context = (window as any).fixture.editors['src/main.txt'];
@@ -113,7 +113,7 @@ test('Markdown file-tab clicks reveal exact ranges without navigation and retain
         editor.executeEdits('test', [{ range: { startLineNumber: 1, endLineNumber: 1, startColumn: 1, endColumn: 1 }, text: 'dirty ' }]);
     });
     await page.getByRole('tab', { name: /plan.md/ }).click();
-    await page.getByTestId('preview-markdown').locator('.md-link').filter({ hasText: 'Again' }).click();
+    await page.getByTestId('preview-markdown').getByRole('link', { name: 'Again' }).click();
     await expect.poll(() => page.evaluate(() => {
         const context = (window as any).fixture.editors['src/main.txt'];
         return context?.model.getAllDecorations().filter((d: any) => d.options.isWholeLine)

@@ -163,7 +163,7 @@ function RenderedMarkdown({ content, selectionContext }: {
             <div className="relative">
                 <div
                     ref={containerRef}
-                    className="markdown-body p-4 text-sm text-[#1e1e1e] dark:text-[#cccccc]"
+                    className="markdown-body md-document p-4 text-sm text-[#1e1e1e] dark:text-[#cccccc]"
                     data-testid="preview-markdown"
                     dangerouslySetInnerHTML={{ __html: html }}
                 />

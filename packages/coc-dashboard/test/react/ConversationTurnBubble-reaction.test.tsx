@@ -14,10 +14,6 @@ vi.mock('../../src/react/hooks/preferences/useDisplaySettings', () => ({
 vi.mock('../../src/react/shared/MarkdownView', () => ({
     MarkdownView: ({ html }: { html: string }) => <div data-testid="markdown-view" dangerouslySetInnerHTML={{ __html: html }} />,
 }));
-vi.mock('../../src/react/diff/markdown-renderer', () => ({
-    renderMarkdownToHtml: (s: string) => `<p>${s}</p>`,
-}));
-
 const user = (content: string): ClientConversationTurn => ({ role: 'user', content, timeline: [] });
 const call = (emoji: unknown, overrides: Partial<ClientToolCall> = {}): ClientToolCall => ({
     id: `c-${String(emoji)}`, toolName: 'react', args: { emoji }, status: 'completed', ...overrides,

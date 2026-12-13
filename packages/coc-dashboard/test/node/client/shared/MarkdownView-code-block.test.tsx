@@ -22,7 +22,7 @@ vi.mock('../../../../src/react/shared/ExcalidrawPreview', () => ({
 import { ChatRenderContextProvider } from '../../../../src/react/features/chat/conversation/ChatRenderContext';
 import { MarkdownView } from '../../../../src/react/shared/MarkdownView';
 import { chatMarkdownToHtml } from '../../../../src/react/features/chat/conversation/markdownHtml';
-import { renderMarkdownToHtml } from '../../../../src/diff/markdown-renderer';
+import { renderMarkdown } from '../../../../src/shared/markdown/renderMarkdown';
 
 const PYTHON_BLOCK = [
     '```python',
@@ -55,7 +55,7 @@ afterEach(() => {
 describe('MarkdownView code-block re-highlighting', () => {
     it('leaves forge-rendered code blocks alone so their line structure survives', () => {
         const highlightElement = stubHljs();
-        const html = renderMarkdownToHtml(PYTHON_BLOCK);
+        const html = renderMarkdown(PYTHON_BLOCK);
         expect(html).toContain('code-block-container');
 
         const { container } = render(<MarkdownView html={html} />);
@@ -134,7 +134,7 @@ describe('MarkdownView Copy all', () => {
     it('copies multiple blocks independently and reuses the existing forge copy button', async () => {
         const writeText = clipboard();
         const html = chatMarkdownToHtml('```js\nfirst\n```\n\n```\nsecond\n```') +
-            renderMarkdownToHtml('```html\n&lt;literal&gt;\n\n  last\n```');
+            renderMarkdown('```html\n&lt;literal&gt;\n\n  last\n```');
         const { container } = render(<MarkdownView html={html} />);
         const buttons = screen.getAllByRole('button', { name: 'Copy all' });
         expect(buttons).toHaveLength(3);
@@ -168,7 +168,7 @@ describe('MarkdownView Copy all', () => {
         vi.useFakeTimers();
         try {
             render(<MarkdownView html={chatMarkdownToHtml('```\nchat code\n```') +
-                renderMarkdownToHtml('```js\nfile code\n```')} />);
+                renderMarkdown('```js\nfile code\n```')} />);
             const buttons = screen.getAllByRole('button', { name: 'Copy all' });
             expect(buttons.map(button => button.textContent)).toEqual(['Copy', 'Copy all']);
             await act(async () => { buttons.forEach(button => fireEvent.click(button)); });

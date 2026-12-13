@@ -11,7 +11,7 @@ import { useEffect, useState } from 'react';
 import { cn, Button } from '../../ui';
 import { CommentReply } from './CommentReply';
 import { MarkdownView } from '../../shared/MarkdownView';
-import { renderMarkdownToHtml } from '../../../diff/markdown-renderer';
+import { renderMarkdown } from '../../../shared/markdown/renderMarkdown';
 import { AICommandMenu } from './AICommandMenu';
 import type { AnyCommentReply } from '../../../comments/shared-comment-types';
 import { formatRelativeTime } from '../../utils/format';
@@ -203,7 +203,7 @@ export function CommentCard({
                         </div>
                     </div>
                     <div className={cn(!aiExpanded && 'line-clamp-3')}>
-                        <MarkdownView html={renderMarkdownToHtml(comment.aiResponse)} tableWrapToggle />
+                        <MarkdownView html={renderMarkdown(comment.aiResponse)} tableWrapToggle />
                     </div>
                 </div>
             )}

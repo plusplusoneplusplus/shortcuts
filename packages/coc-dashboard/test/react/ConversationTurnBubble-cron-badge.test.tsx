@@ -15,10 +15,6 @@ vi.mock('../../src/react/shared/MarkdownView', () => ({
     MarkdownView: ({ html }: { html: string }) => <div data-testid="markdown-view" dangerouslySetInnerHTML={{ __html: html }} />,
 }));
 
-vi.mock('../../src/react/diff/markdown-renderer', () => ({
-    renderMarkdownToHtml: (s: string) => `<p>${s}</p>`,
-}));
-
 function makeTurn(overrides: Partial<ClientConversationTurn> = {}): ClientConversationTurn {
     return {
         role: 'user',

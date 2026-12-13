@@ -1,7 +1,8 @@
 import React from 'react';
 import { cleanup, fireEvent, render } from '@testing-library/react';
 import { afterEach, describe, expect, it } from 'vitest';
-import { renderMarkdownToHtml, renderSourceModeToHtml } from '../../src/diff/markdown-renderer';
+import { renderSourceModeToHtml } from '../../src/diff/markdown-renderer';
+import { renderMarkdown } from '../../src/shared/markdown/renderMarkdown';
 import { chatMarkdownToHtml } from '../../src/react/features/chat/conversation/markdownHtml';
 import { markdownToHtml, htmlToMarkdown } from '../../src/react/features/notes/editor/noteMarkdown';
 import { MarkdownView } from '../../src/react/shared/MarkdownView';
@@ -10,7 +11,7 @@ afterEach(cleanup);
 
 const renderers = [
     { name: 'chat', renderMarkdown: chatMarkdownToHtml },
-    { name: 'shared preview', renderMarkdown: renderMarkdownToHtml },
+    { name: 'shared preview', renderMarkdown: renderMarkdown },
 ];
 const variants = ['<br>', '<br/>', '<br />', '<BR>'];
 
