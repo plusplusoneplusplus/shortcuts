@@ -68,12 +68,14 @@ import {
     threadStage,
     type ThreadResolution,
     newChatHash,
+    panelThreadFromHash,
     prLabel,
     projectHash,
     timeAgo,
     remoteChatHash,
     type ShellChat,
     type ShellProject,
+    withPanelThread,
 } from './projectsModel';
 
 // Moved helpers, re-exported for existing importers.
@@ -424,12 +426,39 @@ export function panelThreads(chats: readonly ShellChat[], scope: ChatScope, task
     });
 }
 
+/**
+ * The thread open in the panel lives in the hash, so Back (and the title bar's
+ * ‹) closes it and a reload or shared link reopens it. Opening pushes a history
+ * entry; the panel's own ‹ steps back over that entry when it made it.
+ */
+function usePanelThread(): [string | null, (id: string | null) => void] {
+    const [openId, setOpenIdState] = useState(() => panelThreadFromHash(window.location.hash));
+    const pushed = useRef<string | null>(null);
+    useEffect(() => {
+        const sync = () => setOpenIdState(panelThreadFromHash(window.location.hash));
+        window.addEventListener('hashchange', sync);
+        return () => window.removeEventListener('hashchange', sync);
+    }, []);
+    const setOpenId = useCallback((id: string | null) => {
+        const current = panelThreadFromHash(window.location.hash);
+        if (id === current) return;
+        if (id === null && pushed.current === current) {
+            pushed.current = null;
+            window.history.back();
+            return;
+        }
+        pushed.current = id;
+        window.location.hash = withPanelThread(window.location.hash, id);
+    }, []);
+    return [openId, setOpenId];
+}
+
 /** The Threads tab: the thread list and artifact strip, or one opened thread or artifact. */
 function ThreadsPane({ scope, chats, chatsTruncated = false, taskId }: { scope: ChatScope; chats: ShellChat[]; chatsTruncated?: boolean; taskId: string | null }) {
-    const [openId, setOpenId] = useState<string | null>(null);
+    const [openId, setOpenId] = usePanelThread();
     const [openArtifact, setOpenArtifact] = useState<{ id: string; title: string } | null>(null);
     const [openMeta, setOpenMeta] = useState<ChatHeaderMetadata | null>(null);
-    useEffect(() => { setOpenId(null); setOpenArtifact(null); }, [scopeSelection(scope), taskId]); // eslint-disable-line react-hooks/exhaustive-deps
+    useEffect(() => { setOpenArtifact(null); }, [scopeSelection(scope), taskId]); // eslint-disable-line react-hooks/exhaustive-deps
     useEffect(() => setOpenMeta(null), [openId]);
     const project = scope.kind === 'project' ? scope.project : null;
     const group = scopeHasThreads(scope);
@@ -520,7 +549,7 @@ function ThreadsPane({ scope, chats, chatsTruncated = false, taskId }: { scope: 
                     {open.linkId && project
                         ? <RemoteChatPane key={open.id} project={project} linkId={open.linkId} processId={open.processId} embedded onHeaderMetadataChange={setOpenMeta} />
                         : <ChatDetail key={open.id} taskId={open.id} workspaceId={taskWorkspaceId(chats, open.id, scopeWorkspace(scope))}
-                            sourceBaseUrl={baseUrl} sourceSelectionId={selection} standalone hideHeader onHeaderMetadataChange={setOpenMeta} />}
+                            sourceBaseUrl={baseUrl} sourceSelectionId={selection} standalone hideHeader onHeaderMetadataChange={setOpenMeta} fileLinksCover />}
                 </UnifiedPanelHostProvider>
             </div>
         </div>

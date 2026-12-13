@@ -34,7 +34,7 @@ function getReasoningEffortOptions(model: ProviderModelInfo | undefined): string
 export function ProviderEffortTiersSection({ provider }: ProviderEffortTiersSectionProps) {
     const sectionRef = useRef<HTMLElement>(null);
     const adminServer = useAdminServer();
-    const owner = useMemo(() => adminServer.isRemote ? { baseUrl: adminServer.cacheScope, client: adminServer.client } : undefined, [adminServer]);
+    const owner = useMemo(() => adminServer.isRemote ? { baseUrl: adminServer.cacheScope, client: adminServer.client, target: { apiBase: adminServer.apiBase, fetch: adminServer.fetch } } : undefined, [adminServer]);
     const { models, loading: modelsLoading } = useProviderModels(provider, owner);
     const {
         tiers, loading, error, saveError, saving, dirty,

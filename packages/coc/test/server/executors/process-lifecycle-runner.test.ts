@@ -984,6 +984,27 @@ describe('ProcessLifecycleRunner — parentProcessId from context.spawnedFromPro
         expect((proc?.metadata as any)?.parentProcessId).toBeUndefined();
     });
 
+    it('shows the first message as sent by the spawning chat', async () => {
+        await store.addProcess({ id: 'queue_orch', type: 'chat', promptPreview: 'Plan', fullPrompt: 'Plan', status: 'running',
+            startTime: new Date(), customTitle: 'Project chat', metadata: { type: 'chat', workspaceId: 'ws-proj', orchestrator: true } } as any);
+        const task = makeTask({
+            payload: { kind: 'chat', prompt: 'Do the work', workspaceId: 'ws-abc', context: { spawnedFromProcessId: 'queue_orch' } } as any,
+        });
+        await runner.run(task, makeOpts());
+        const proc = await store.getProcess(`queue_${task.id}`);
+        expect(proc?.conversationTurns?.[0]?.turnSource).toEqual({
+            source: 'chat', chatId: 'queue_orch', workspaceId: 'ws-proj', title: 'Project chat', role: 'orchestrator' });
+    });
+
+    it('leaves the first message unattributed when the spawning chat is not here', async () => {
+        const task = makeTask({
+            payload: { kind: 'chat', prompt: 'Do the work', workspaceId: 'ws-abc', context: { spawnedFromProcessId: 'queue_missing' } } as any,
+        });
+        await runner.run(task, makeOpts());
+        const proc = await store.getProcess(`queue_${task.id}`);
+        expect(proc?.conversationTurns?.[0]?.turnSource).toBeUndefined();
+    });
+
     it('records a valid messaging origin on metadata and drops a malformed one', async () => {
         const origin = { connector: 'teams', chatKey: 'team\u0000channel', threadId: 'dispatcher-root' };
         const task = makeTask({

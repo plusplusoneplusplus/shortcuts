@@ -262,7 +262,12 @@ hidden. It is laid out like the Claude app and is UI only:
   the chat's artifacts (`processId`) in a menu that opens one in the panel; a thread
   opened in the panel shows its artifacts (not its PRs) as an outputs bar under
   its header (`ThreadOutputsBar`); a thread opens inside the panel with "Open full
-  width", a sandbox thread as `RemoteChatPane`) and
+  width", a sandbox thread as `RemoteChatPane`; the open thread is the hash's
+  `?thread=<id>` (`projectsModel.panelThreadFromHash`/`withPanelThread`), so Back,
+  Forward and reloads follow it, and the panel's ‹ steps back over the entry it
+  pushed; panel threads pass `fileLinksCover` to `ChatDetail`, so a file link
+  opens full width over the conversation with ‹ back to the same spot and "Open
+  beside" for the side column) and
   Context (group projects first show `ProjectFilesPanel`: an Instructions card
   whose Edit opens project settings, Pinned files with Unpin and a drop zone
   that pins dragged rows or uploads and pins OS files, and the Project files

@@ -9,8 +9,8 @@
  * endpoint returns no data (preferences are optional — a missing map just
  * means no default is set for any model).
  */
+import { getModelEfforts, providerTargetFor } from '../api/providerModels';
 import { useState, useEffect } from 'react';
-import { getCocClientFor, getSpaCocClient } from '../api/cocClient';
 import { getOrFetchConfig, peekConfig, configCacheKey } from '../api/staticConfigCache';
 import type { AgentProvider } from './useProviderModels';
 
@@ -40,7 +40,7 @@ export function useProviderReasoningEfforts(provider: AgentProvider, baseUrl?: s
             return;
         }
         let cancelled = false;
-        getOrFetchConfig(key, () => (baseUrl ? getCocClientFor(baseUrl) : getSpaCocClient()).agentProviders.getReasoningEfforts(provider))
+        getOrFetchConfig(key, () => getModelEfforts(provider, providerTargetFor(baseUrl)))
             .then((data: ReasoningEffortsResponse) => {
                 if (cancelled) return;
                 if (data?.reasoningEfforts && typeof data.reasoningEfforts === 'object') {
