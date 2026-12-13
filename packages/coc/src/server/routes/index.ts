@@ -66,7 +66,6 @@ import { registerGenericClassificationRoutes } from '../repos/generic-classifica
 import { registerLogsRoutes } from '../logging/logs-routes';
 import { RepoTreeService } from '../repos/tree-service';
 import { registerProcessResumeRoutes, registerFreshChatTerminalRoutes } from '../processes/process-resume-handler';
-import { registerWorkflowRoutes, registerWorkflowWriteRoutes } from '../workflows/workflows-handler';
 import { registerWorkspaceSummaryRoutes } from '../workspaces/workspace-summary-handler';
 import { registerTemplateRoutes, registerTemplateWriteRoutes } from '../templates/templates-handler';
 import { registerNotesRoutes, registerNotesWriteRoutes, createNoteCommentKind, registerNotesImageRoutes, registerNotesGitRoutes, registerNotesGitAutoCommitRoutes, registerNotesFilePreviewRoutes, registerNotesAICreateRoutes, registerNotesRootsRoutes, registerPaperAnnotationsRoutes, registerPaperIngestRoutes } from '../notes/notes-handler';
@@ -600,7 +599,9 @@ export function registerAllRoutes(routes: Route[], opts: RegisterRoutesOptions):
     const mcpTokenStore = resolvedAiService instanceof ClaudeSDKService ? createClaudeMcpOAuthStore()
         : resolvedAiService instanceof CodexSDKService ? createCodexMcpOAuthStore()
         : undefined;
-    registerApiRoutes(routes, store, bridge, dataDir, getWsServer, undefined, opts.resolvedConfig?.cron?.enabled ?? false, getLiveFeatureFlags, activeWorkspaceTracker, opts.toolInventoryStore, createCopilotMcpClient, mcpTokenStore);
+    // Bound once the sandbox service exists (below): a parked sandbox is restored before a turn.
+    const chatWorkspacePreparer: { prepare?: (workspaceId: string | undefined) => Promise<void> } = {};
+    registerApiRoutes(routes, store, bridge, dataDir, getWsServer, undefined, opts.resolvedConfig?.cron?.enabled ?? false, getLiveFeatureFlags, activeWorkspaceTracker, opts.toolInventoryStore, createCopilotMcpClient, mcpTokenStore, async workspaceId => { await chatWorkspacePreparer.prepare?.(workspaceId); });
     const repoTreeService = new RepoTreeService(dataDir, undefined, store);
     repoTreeService.trackWorkspaces(store);
     registerRepoRoutes(routes, dataDir, repoTreeService, undefined, () =>
@@ -760,15 +761,7 @@ export function registerAllRoutes(routes: Route[], opts: RegisterRoutesOptions):
     registerNotesEditsRoutes(routes, store, dataDir);
     registerNotesRootsRoutes(routes, store, dataDir);
 
-    registerWorkflowRoutes(routes, store);
     registerWorkspaceSummaryRoutes(routes, store, dataDir);
-    registerWorkflowWriteRoutes(routes, store, (workspaceId) => {
-        getWsServer().broadcastProcessEvent({
-            type: 'workflows-changed',
-            workspaceId,
-            timestamp: Date.now(),
-        });
-    }, bridge, resolvedAiService);
     registerTaskGenerationRoutes(routes, store, bridge, resolvedAiService, dataDir, prepareEnqueueTask);
     registerTemplateRoutes(routes, store);
     registerTemplateWriteRoutes(routes, store, (workspaceId) => {
@@ -1366,6 +1359,7 @@ export function registerAllRoutes(routes: Route[], opts: RegisterRoutesOptions):
             serverLabel: identity => remoteServerRuntime.list().find(server => server.serverIdentity === identity)?.label,
         });
         registerSandboxRoutes(routes, sandboxService);
+        chatWorkspacePreparer.prepare = workspaceId => sandboxService.ensureReadyForWorkspace(workspaceId);
         sendToConversationRuntime.startSandboxThread = request => sandboxService.create(request);
         sendToConversationRuntime.sandboxRepos = { add: (workspaceId, repo) => sandboxService.addRepoForWorkspace(workspaceId, repo) };
         sendToConversationRuntime.listServers = createServerList({

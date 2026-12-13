@@ -80,7 +80,8 @@ describe('SandboxManager', () => {
         });
     });
 
-    afterEach(() => {
+    afterEach(async () => {
+        await manager.settleDeletes();
         fs.rmSync(tmp, { recursive: true, force: true });
     });
 
@@ -208,6 +209,46 @@ describe('SandboxManager', () => {
     it('removes a clean sandbox for good even with park', async () => {
         const sandbox = await ready();
         expect((await manager.release(sandbox.id, { park: true })).status).toBe('removed');
+    });
+
+    it("parks even a clean sandbox with park 'always', keeping its branch to restore", async () => {
+        const sandbox = await ready();
+        const parked = await manager.release(sandbox.id, { park: 'always' });
+        expect(parked.status).toBe('parked');
+        expect(fs.existsSync(sandbox.rootPath)).toBe(false);
+        expect((await manager.restore(sandbox.id)).status).toBe('ready');
+        expect(fs.existsSync(sandbox.repos[0].path)).toBe(true);
+    });
+
+    it('brings a removed sandbox back from its pushed branch, and refuses when the branch is gone', async () => {
+        const pushed = await ready('pushed');
+        const repo = pushed.repos[0];
+        fs.writeFileSync(path.join(repo.path, 'work.txt'), 'kept');
+        git(repo.path, 'add', '-A');
+        git(repo.path, '-c', 'user.email=t@t', '-c', 'user.name=T', '-c', 'commit.gpgsign=false', 'commit', '-q', '-m', 'work');
+        git(repo.path, 'push', '-q', 'origin', `HEAD:refs/heads/${pushed.branch}`);
+        expect((await manager.release(pushed.id, { force: true })).status).toBe('removed');
+        await expect(manager.restore(pushed.id)).rejects.toMatchObject({ status: 404 });
+
+        const revived = await manager.revive(pushed.id);
+        expect(revived.status).toBe('ready');
+        expect(fs.readFileSync(path.join(repo.path, 'work.txt'), 'utf-8')).toBe('kept');
+        expect(git(repo.path, 'branch', '--show-current').trim()).toBe(pushed.branch);
+
+        const lost = await ready('lost');
+        await manager.release(lost.id, { force: true });
+        await expect(manager.revive(lost.id)).rejects.toMatchObject({ status: 410 });
+        expect(manager.get(lost.id)?.status).toBe('removed');
+        await expect(manager.revive(revived.id)).rejects.toMatchObject({ status: 409 });
+    });
+
+    it('moves a removed sandbox folder away at once and deletes it in the background', async () => {
+        const sandbox = await ready();
+        const trash = path.join(path.dirname(sandbox.rootPath), '.trash');
+        await manager.release(sandbox.id, { force: true });
+        expect(fs.existsSync(sandbox.rootPath)).toBe(false);
+        await manager.settleDeletes();
+        expect(fs.readdirSync(trash)).toEqual([]);
     });
 
     it('fails sandboxes a previous run left preparing', async () => {

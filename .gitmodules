@@ -1,6 +1,6 @@
-[submodule "packages/coc-native/rust/sdks/auth-sdk"]
-	path = packages/coc-native/rust/sdks/auth-sdk
+[submodule "packages/coc-native/sdks/auth-sdk"]
+	path = packages/coc-native/sdks/auth-sdk
 	url = https://github.com/plusplusoneplusplus/auth-sdk.git
-[submodule "packages/coc-native/rust/sdks/messaging-sdk"]
-	path = packages/coc-native/rust/sdks/messaging-sdk
+[submodule "packages/coc-native/sdks/messaging-sdk"]
+	path = packages/coc-native/sdks/messaging-sdk
 	url = https://github.com/plusplusoneplusplus/messaging-sdk.git

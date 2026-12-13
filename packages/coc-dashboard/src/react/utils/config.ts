@@ -23,7 +23,6 @@ interface DashboardConfig {
     myWorkEnabled?: boolean;
     myWorkTodayViewEnabled?: boolean;
     myLifeEnabled?: boolean;
-    workflowsEnabled?: boolean;
     pullRequestsEnabled?: boolean;
     pullRequestsSuggestionsEnabled?: boolean;
     pullRequestsAutoClassifyTeamEnabled?: boolean;
@@ -442,10 +441,6 @@ export function getPrewarmDebounceMs(): number {
 export function getWarmClientTtlMs(): number {
     const raw = (getConfig() as unknown as Record<string, unknown>).warmClientTtlMs;
     return typeof raw === 'number' && Number.isFinite(raw) && raw >= 0 ? Math.floor(raw) : 300000;
-}
-
-export function isWorkflowsEnabled(): boolean {
-    return getConfig().workflowsEnabled === true;
 }
 
 export function isPullRequestsEnabled(): boolean {

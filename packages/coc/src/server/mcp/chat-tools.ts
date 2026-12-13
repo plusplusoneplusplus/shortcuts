@@ -17,7 +17,7 @@
 
 import { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
 import type { CallToolResult } from '@modelcontextprotocol/sdk/types.js';
-import { CocApiError, type CreateSandboxRequest, type SandboxInfo } from '@plusplusoneplusplus/coc-client';
+import { CocApiError, type CreateSandboxRequest, type RemoteProjectChat, type SandboxInfo, type StartRemoteProjectChatRequest } from '@plusplusoneplusplus/coc-client';
 import type {
     AIProcess,
     ConversationTurnsPage,
@@ -81,7 +81,11 @@ export interface ChatToolsOptions {
     listServers?: () => Promise<ServerListRow[]>;
     /** Start a sandbox thread on this server; absent → no `send_message`. */
     startSandboxThread?: (request: CreateSandboxRequest) => Promise<SandboxInfo>;
+    /** Start a sandbox thread for one of this server's projects; resolves undefined when the project runs in its folder. */
+    startProjectThread?: (request: StartProjectThreadRequest) => Promise<RemoteProjectChat | undefined>;
 }
+
+export type StartProjectThreadRequest = StartRemoteProjectChatRequest & { projectId: string };
 
 /** Server name reported for this CoC server's own workspaces. */
 export const LOCAL_SERVER = 'local';
@@ -129,49 +133,6 @@ export function createChatToolsServer(client: ChatToolsClient, options: ChatTool
         return { workspaces, servers };
     }));
 
-    const startSandboxThread = options.startSandboxThread;
-    if (startSandboxThread) {
-        server.registerTool('send_message', {
-            title: 'Send message',
-            description: 'Start a thread on this server in a fresh sandbox: the sandbox manager checks out `repos` (GitHub or Azure DevOps URLs) '
-                + 'and the first message runs there once it is ready. Returns the sandbox right away; poll it for `firstChat.processId`. '
-                + 'Retrying with the same `requestId` within 24 hours returns the same thread.',
-            inputSchema: {
-                content: z.string().min(1).describe('The first message of the thread.'),
-                repos: z.array(z.object({
-                    url: z.string().min(1),
-                    baseRef: z.string().optional(),
-                    readOnly: z.boolean().optional(),
-                    setupCommand: z.string().optional().describe('Run in the worktree once it is checked out, e.g. npm ci.'),
-                })).min(1).describe('Repos to check out, by URL; never local paths.'),
-                title: z.string().optional().describe('Short label; also names the sandbox branch.'),
-                requestId: z.string().optional().describe('Retry key.'),
-                origin: z.object({
-                    server: z.string().min(1),
-                    project: z.string().optional(),
-                    instructions: z.string().optional(),
-                }).optional().describe('The CoC server and project that asked, for listing their threads.'),
-                attachments: z.array(z.record(z.string(), z.unknown())).optional().describe('Task attachments for uploads the content names.'),
-                mode: chatTuning.mode,
-                provider: chatTuning.provider,
-                model: chatTuning.model,
-                effortTier: chatTuning.effortTier,
-                reasoningEffort: chatTuning.reasoningEffort,
-            },
-            annotations: { readOnlyHint: false, destructiveHint: false },
-        }, args => run(async () => {
-            const { content, repos, title, requestId, origin, attachments, mode, provider, model, effortTier, reasoningEffort } = args;
-            const sandbox = await startSandboxThread({
-                repos,
-                ...(title ? { title } : {}),
-                ...(requestId ? { requestId } : {}),
-                ...(origin ? { origin } : {}),
-                firstChat: { content, mode: mode ?? 'autopilot', provider, model, effortTier, reasoningEffort, ...(attachments?.length ? { attachments } : {}) },
-            });
-            return { sandbox };
-        }));
-    }
-
     const listServers = options.listServers;
     if (listServers) {
         server.registerTool('list_remote_servers', {
@@ -181,27 +142,95 @@ export function createChatToolsServer(client: ChatToolsClient, options: ChatTool
         }, () => run(async () => ({ servers: await listServers() })));
     }
 
-    server.registerTool('start_chat', {
-        title: 'Start chat',
-        description: 'Start a new CoC chat in a workspace. Returns its chatId right away; use get_chat with waitSeconds to wait for the reply.',
+    const startSandboxThread = options.startSandboxThread;
+    const startProjectThread = options.startProjectThread;
+    server.registerTool('send_message', {
+        title: 'Send message',
+        description: 'Start a thread or continue one. With `thread`, posts a follow-up (`delivery`: queue, the default, runs after the current turn; steer joins it). '
+            + 'Without it, starts a new thread: in `workspaceId` (in place, local or remote), in a fresh sandbox of `project` (its repos, or `repos`; '
+            + 'on `server` or the project\'s "Run chats on"), or, with `repos` alone, in a fresh sandbox on this server. '
+            + 'New threads return right away; use get_chat with waitSeconds to wait for the reply. A sandbox start retried with the same `requestId` within 24 hours returns the same thread.',
         inputSchema: {
-            prompt: z.string().min(1).describe('The first message of the chat.'),
-            workspaceId: z.string().min(1).describe('Workspace id from list_workspaces, local or remote.'),
-            title: z.string().optional().describe('Short label shown in the CoC dashboard.'),
+            content: z.string().min(1).describe('The message.'),
+            thread: z.string().optional().describe('Chat id to continue (local, or remote:<serverId>:<id>). Omit to start a new thread.'),
+            delivery: z.enum(['queue', 'steer']).optional().describe('Follow-ups only.'),
+            workspaceId: z.string().optional().describe('New thread in place: workspace id from list_workspaces, local or remote.'),
+            project: z.string().optional().describe('New sandbox thread for this project (its id on this server).'),
+            server: z.string().optional().describe('With project: `local` or a server id from list_remote_servers.'),
+            repos: z.array(z.object({
+                url: z.string().min(1),
+                baseRef: z.string().optional(),
+                readOnly: z.boolean().optional(),
+                setupCommand: z.string().optional().describe('Run in the worktree once it is checked out, e.g. npm ci.'),
+            })).min(1).optional().describe('New sandbox thread: repos to check out, GitHub or Azure DevOps URLs; never local paths.'),
+            title: z.string().optional().describe('Short label for a new thread.'),
+            requestId: z.string().optional().describe('Retry key for a sandbox start.'),
+            origin: z.object({
+                server: z.string().min(1),
+                project: z.string().optional(),
+                instructions: z.string().optional(),
+            }).optional().describe('Sandbox start for another CoC server: the server and project that asked.'),
+            attachments: z.array(z.record(z.string(), z.unknown())).optional().describe('Sandbox start: task attachments for uploads the content names.'),
             ...chatTuning,
         },
         annotations: { readOnlyHint: false, destructiveHint: false },
     }, args => run(async () => {
-        const target = route(args.workspaceId);
-        const request = await buildQueueSubmitRequest(args.prompt, {
+        const newOnly = ['workspaceId', 'project', 'server', 'repos', 'title', 'requestId', 'origin', 'attachments'] as const;
+        if (args.thread !== undefined) {
+            const extra = newOnly.filter(key => args[key] !== undefined);
+            if (extra.length > 0) {throw new Error(`${extra.join(', ')} only apply to a new thread; omit thread.`);}
+            const target = route(args.thread);
+            const response = await target.client.processes.sendMessage(target.id, {
+                content: args.content,
+                ...(args.delivery === 'steer' ? { deliveryMode: 'steer' as const } : {}),
+                ...(args.mode ? { mode: args.mode } : {}),
+                ...(args.model ? { model: args.model } : {}),
+                ...(args.reasoningEffort ? { reasoningEffort: args.reasoningEffort } : {}),
+            });
+            return { thread: args.thread, delivery: response.delivery ?? 'queued' };
+        }
+        if (args.delivery !== undefined) {throw new Error('delivery applies to follow-ups only; pass thread or omit delivery.');}
+        const places = [args.workspaceId !== undefined, args.project !== undefined, args.repos !== undefined && args.project === undefined].filter(Boolean).length;
+        if (places !== 1) {throw new Error('A new thread needs exactly one place: workspaceId, project, or repos.');}
+        if (args.server !== undefined && args.project === undefined) {throw new Error('server applies with project only.');}
+        const firstChat = {
+            content: args.content, mode: args.mode ?? 'autopilot',
+            ...(args.provider ? { provider: args.provider } : {}),
+            ...(args.model ? { model: args.model } : {}),
+            ...(args.effortTier ? { effortTier: args.effortTier } : {}),
+            ...(args.reasoningEffort ? { reasoningEffort: args.reasoningEffort } : {}),
+        };
+        if (args.project !== undefined) {
+            if (!startProjectThread) {throw new Error('This server cannot start project threads.');}
+            const thread = await startProjectThread({
+                projectId: args.project, ...firstChat,
+                ...(args.title ? { title: args.title } : {}),
+                ...(args.repos ? { repos: args.repos } : {}),
+                ...(args.server ? { serverId: args.server } : {}),
+            });
+            if (!thread) {throw new Error(`Project '${args.project}' runs its chats in its folder; start the thread with its workspaceId instead.`);}
+            return { threadId: thread.id, state: thread.state, ...(thread.processId ? { thread: thread.processId } : {}) };
+        }
+        if (args.repos !== undefined) {
+            if (!startSandboxThread) {throw new Error('This server does not host sandboxes.');}
+            const sandbox = await startSandboxThread({
+                repos: args.repos,
+                ...(args.title ? { title: args.title } : {}),
+                ...(args.requestId ? { requestId: args.requestId } : {}),
+                ...(args.origin ? { origin: args.origin } : {}),
+                firstChat: { ...firstChat, ...(args.attachments?.length ? { attachments: args.attachments } : {}) },
+            });
+            return { sandbox };
+        }
+        const target = route(args.workspaceId!);
+        const request = await buildQueueSubmitRequest(args.content, {
             ...args,
             workspaceId: target.id,
             displayName: args.title,
         }, target.client, process.cwd());
         const { task } = await target.client.queue.enqueue(request);
-        return { chatId: target.qualify(toQueueProcessId(task.id)), status: task.status ?? 'queued' };
+        return { thread: target.qualify(toQueueProcessId(task.id)), status: task.status ?? 'queued' };
     }));
-
     server.registerTool('list_chats', {
         title: 'List chats',
         description: 'List recent CoC chats, newest first. Without workspaceId, lists chats on this CoC server only.',
@@ -247,26 +276,6 @@ export function createChatToolsServer(client: ChatToolsClient, options: ChatTool
         return { ...chat.summary, messages };
     }));
 
-    server.registerTool('send_chat_message', {
-        title: 'Send chat message',
-        description: 'Send a follow-up message to an existing chat. If the chat is busy the message joins or follows the current turn.',
-        inputSchema: {
-            chatId: z.string().min(1),
-            message: z.string().min(1),
-            mode: chatTuning.mode,
-            model: chatTuning.model,
-        },
-        annotations: { readOnlyHint: false, destructiveHint: false },
-    }, args => run(async () => {
-        const target = route(args.chatId);
-        const response = await target.client.processes.sendMessage(target.id, {
-            content: args.message,
-            ...(args.mode ? { mode: args.mode } : {}),
-            ...(args.model ? { model: args.model } : {}),
-        });
-        return { chatId: args.chatId, delivery: response.delivery ?? 'queued' };
-    }));
-
     server.registerTool('search_chats', {
         title: 'Search chats',
         description: 'Full-text search across CoC chat messages. Without workspaceId, searches this CoC server only.',
@@ -292,21 +301,21 @@ export function createChatToolsServer(client: ChatToolsClient, options: ChatTool
         }));
     }));
 
-    server.registerTool('cancel_chat', {
-        title: 'Cancel chat',
-        description: 'Stop a queued or running chat.',
+    server.registerTool('cancel_thread', {
+        title: 'Cancel thread',
+        description: 'Stop a thread\'s queued or running work, keeping its history.',
         inputSchema: {
-            chatId: z.string().min(1),
+            thread: z.string().min(1).describe('Chat id, local or remote:<serverId>:<id>.'),
             reason: z.string().optional(),
         },
         annotations: { readOnlyHint: false, destructiveHint: true },
     }, args => run(async () => {
-        const target = route(args.chatId);
+        const target = route(args.thread);
         const taskId = queueTaskId(target.id);
         if (taskId) {
             try {
                 await target.client.queue.cancel(taskId, args.reason ? { reason: args.reason } : undefined);
-                return { chatId: args.chatId, cancelled: true };
+                return { thread: args.thread, cancelled: true };
             } catch (error) {
                 // The first turn's queue task may already be done while a
                 // follow-up turn runs; fall through to the conversation.
@@ -314,7 +323,7 @@ export function createChatToolsServer(client: ChatToolsClient, options: ChatTool
             }
         }
         const { process: proc } = await target.client.processes.cancel(target.id);
-        return { chatId: args.chatId, cancelled: true, status: proc.status };
+        return { thread: args.thread, cancelled: true, status: proc.status };
     }));
 
     return server;

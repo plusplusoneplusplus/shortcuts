@@ -71,7 +71,6 @@ export interface AdminResolvedConfig {
   notes?: { enabled?: boolean };
   myWork?: { enabled?: boolean };
   myLife?: { enabled?: boolean };
-  workflows?: { enabled?: boolean };
   pullRequests?: { enabled?: boolean; suggestions?: boolean; autoClassifyTeam?: boolean };
   servers?: { enabled?: boolean };
   dreams?: {
@@ -173,7 +172,6 @@ export interface AdminConfigUpdate {
   'terminal.enabled'?: boolean;
   'myWork.enabled'?: boolean;
   'myLife.enabled'?: boolean;
-  'workflows.enabled'?: boolean;
   'pullRequests.enabled'?: boolean;
   'pullRequests.suggestions'?: boolean;
   'pullRequests.autoClassifyTeam'?: boolean;
@@ -228,7 +226,6 @@ export interface RuntimeDashboardConfig {
     terminalEnabled: boolean;
     myWorkEnabled: boolean;
     myLifeEnabled: boolean;
-    workflowsEnabled: boolean;
     pullRequestsEnabled: boolean;
     pullRequestsSuggestionsEnabled: boolean;
     pullRequestsAutoClassifyTeamEnabled: boolean;

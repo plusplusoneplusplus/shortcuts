@@ -389,6 +389,28 @@ describe('POST /api/processes/:id/message', () => {
             expect(updated?.conversationTurns?.[2].content.endsWith('continue')).toBe(true);
         });
 
+        it('brings the chat workspace back first (a closed sandbox), refusing the message when that fails', async () => {
+            const prepare = vi.fn(async (workspaceId: string | undefined) => {
+                if (workspaceId === 'sandbox-broken') {throw Object.assign(new Error('no free slot'), { status: 429 });}
+            });
+            const prepRoutes: Route[] = [];
+            registerApiRoutes(prepRoutes, store, createMockBridge(), undefined, undefined, undefined, undefined, undefined, undefined, undefined, undefined, undefined, prepare);
+            const prepServer = http.createServer(createRequestHandler({ routes: prepRoutes, spaHtml: generateDashboardHtml(), store }));
+            await new Promise<void>(resolve => prepServer.listen(0, 'localhost', () => resolve()));
+            const prepUrl = `http://localhost:${(prepServer.address() as { port: number }).port}`;
+            const base = { type: 'clarification', promptPreview: 'p', fullPrompt: 'p', status: 'completed', startTime: new Date(), sdkSessionId: 's', conversationTurns: [] };
+            await store.addProcess({ ...base, id: 'proc-sb-ok', metadata: { workspaceId: 'sandbox-ok' } } as AIProcess);
+            await store.addProcess({ ...base, id: 'proc-sb-broken', metadata: { workspaceId: 'sandbox-broken' } } as AIProcess);
+
+            expect((await postJSON(`${prepUrl}/api/processes/proc-sb-ok/message`, { content: 'go on' })).status).toBe(202);
+            expect(prepare).toHaveBeenCalledWith('sandbox-ok');
+            const refused = await postJSON(`${prepUrl}/api/processes/proc-sb-broken/message`, { content: 'go on' });
+            expect(refused.status).toBe(429);
+            expect(refused.body).toContain('no free slot');
+
+            await new Promise<void>(resolve => prepServer.close(() => resolve()));
+        });
+
         it('should call bridge.enqueue (fresh task) when a completed parent task exists', async () => {
             const bridgeWithFind = createMockBridge();
             (bridgeWithFind as any).findTaskByProcessId = vi.fn().mockReturnValue({ id: 'parent-task-1', type: 'chat', status: 'completed' });

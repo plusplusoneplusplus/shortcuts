@@ -48,7 +48,7 @@ describe('/mcp route', () => {
         await client.connect(new StreamableHTTPClientTransport(new URL(url)));
         try {
             const { tools } = await client.listTools();
-            expect(tools.map(t => t.name)).toContain('start_chat');
+            expect(tools.map(t => t.name)).toContain('send_message');
             const result = await client.callTool({ name: 'list_workspaces', arguments: {} }) as { content: Array<{ text: string }> };
             expect(JSON.parse(result.content[0].text)).toEqual({
                 workspaces: [{ id: 'ws1', name: 'Repo', rootPath: '/repo', server: 'local' }],

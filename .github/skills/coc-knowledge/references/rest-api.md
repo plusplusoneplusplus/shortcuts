@@ -98,7 +98,7 @@ Real handlers live in `packages/coc/src/server/rpc/` and are typed `ServiceImpl<
 | GET/PUT/PATCH | `/api/workspaces/:id/language-servers` | Read/replace/merge `definitions`, `searchPaths` and sanitized runtime status. PUT defaults omitted fields; PATCH preserves them; invalid definitions or paths → `400`, no write |
 | POST | `/api/workspaces/:id/language-servers/retry` | Rediscover/retry opaque `sessionId`; unknown or cross-workspace session → `404`. See [language-servers.md](language-servers.md) |
 | GET/PUT | `/api/workspaces/:id/llm-tools-config` | Disabled tools + `conversationRetrievalAvailable`; unknown tool names filtered |
-| GET | `/api/workspaces/:id/summary` | Aggregated workspace summary |
+| GET | `/api/workspaces/:id/summary` | Workspace task hierarchy (`{ tasks }`) |
 | GET | `/api/workspaces/:id/endev/status` | Cached EnDev xDPU eligibility; `?refresh=true` revalidates |
 | POST | `/api/workspaces/:id/endev/revalidate` | Force EnDev xDPU revalidation |
 | POST | `/api/repo-groups` | Create virtual group; members must be registered non-virtual repos, description/read-only keys must be members |
@@ -436,13 +436,6 @@ Read/write/search/image endpoints (and note comments, see [Comments](#comments))
 ### Multi-Root Notes
 
 Default managed root plus ≤10 configured workspace-repo subfolders and protected task-derived roots. Opaque task IDs resolve server-side per workspace; client paths are not authority. Non-default operations reject absolute/drive/UNC/parent paths and canonical symlink escapes; scans omit symlinks. Task roots do not consume the limit or modify settings. Git routes use only the default root; sidecars for workspace files stay in workspace data. See [spa/notes.md](spa/notes.md).
-
-## Workflows
-
-| Method | Path | Description |
-|--------|------|-------------|
-| GET/POST | `/api/workspaces/:id/workflows` | List / create workflow |
-| GET/PUT/DELETE | `/api/workspaces/:id/workflows/:name` | Read / update / delete workflow |
 
 ## Skills
 

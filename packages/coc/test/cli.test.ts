@@ -47,49 +47,12 @@ describe('CLI', () => {
             expect(program.name()).toBe('coc');
         });
 
-        it('should have run command', () => {
+        it('has no workflow commands (run, validate, list)', () => {
             const program = createProgram();
-            const runCmd = program.commands.find(c => c.name() === 'run');
-            expect(runCmd).toBeDefined();
-        });
-
-        it('should have validate command', () => {
-            const program = createProgram();
-            const validateCmd = program.commands.find(c => c.name() === 'validate');
-            expect(validateCmd).toBeDefined();
-        });
-
-        it('should have list command', () => {
-            const program = createProgram();
-            const listCmd = program.commands.find(c => c.name() === 'list');
-            expect(listCmd).toBeDefined();
-        });
-
-        it('run command should have expected options', () => {
-            const program = createProgram();
-            const runCmd = program.commands.find(c => c.name() === 'run')!;
-            const optionNames = runCmd.options.map(o => o.long || o.short);
-            expect(optionNames).toContain('--model');
-            expect(optionNames).toContain('--parallel');
-            expect(optionNames).toContain('--output');
-            expect(optionNames).toContain('--output-file');
-            expect(optionNames).toContain('--verbose');
-            expect(optionNames).toContain('--dry-run');
-            expect(optionNames).toContain('--timeout');
-            expect(optionNames).toContain('--approve-permissions');
-        });
-
-        it('validate command should accept a path argument', () => {
-            const program = createProgram();
-            const validateCmd = program.commands.find(c => c.name() === 'validate')!;
-            // Commander stores arguments in _args
-            expect(validateCmd.args?.length || (validateCmd as any)._args?.length).toBeGreaterThan(0);
-        });
-
-        it('list command should have optional dir argument', () => {
-            const program = createProgram();
-            const listCmd = program.commands.find(c => c.name() === 'list')!;
-            expect(listCmd).toBeDefined();
+            const names = program.commands.map(c => c.name());
+            expect(names).not.toContain('run');
+            expect(names).not.toContain('validate');
+            expect(names).not.toContain('list');
         });
 
         it('should have admin command with wipe-data subcommand', () => {

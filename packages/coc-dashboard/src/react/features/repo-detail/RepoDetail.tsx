@@ -9,7 +9,6 @@ import { Button, cn } from '../../ui';
 import { getRepoDisplayName } from './RepoTabStrip';
 import { useBreakpoint } from '../../hooks/ui/useBreakpoint';
 import { RepoInfoTab } from './RepoInfoTab';
-import { TemplatesTab } from '../templates/TemplatesTab';
 import { RepoChatTab } from '../chat/RepoChatTab';
 import { RepoSchedulesTab } from '../schedules/RepoSchedulesTab';
 import { RepoGitTab } from '../git/RepoGitTab';
@@ -21,7 +20,6 @@ import { RepoSettingsTab } from '../repo-settings/RepoSettingsTab';
 import { WorkspaceSettingsProvider } from '../repo-settings/WorkspaceSettingsHost';
 import { WorkspaceSettingsApiProvider } from '../repo-settings/workspaceSettingsClient';
 import { ExplorerPanel } from './explorer/ExplorerPanel';
-import { WorkflowDetailView } from '../../processes/dag';
 import { TerminalView } from '../terminal/TerminalView';
 import { DreamsPanel } from '../dreams/DreamsPanel';
 import { NativeCliSessionsPanel } from '../native-copilot-sessions/NativeCopilotSessionsPanel';
@@ -42,7 +40,6 @@ import { useGitInfo } from '../git/hooks/useGitInfo';
 import { RepoRailGitView } from './RailGitSummary';
 import { useRepoRailGit } from './useRailGitSummary';
 import { useTerminalEnabled } from '../../hooks/feature-flags/useTerminalEnabled';
-import { useWorkflowsEnabled } from '../../hooks/feature-flags/useWorkflowsEnabled';
 import { useDreamsEnabled } from '../../hooks/feature-flags/useDreamsEnabled';
 import { useNativeCliSessionsEnabled } from '../../hooks/feature-flags/useNativeCliSessionsEnabled';
 import { useShowPlanDepTab } from '../../hooks/feature-flags/useShowPlanDepTab';
@@ -144,7 +141,6 @@ export function RepoDetail({ repo, repos, onRefresh, chromeless = false }: RepoD
     const railGitStatus = useRepoRailGit({ client: queueClient, routingRef: sourceSelectionId, workspaceId: ws.id, enabled: isGitRepo });
     const refreshSidebarGit = useCallback(() => railGitStatus.refresh(true), [railGitStatus.refresh]);
     const terminalEnabled = useTerminalEnabled();
-    const workflowsEnabled = useWorkflowsEnabled();
     const dreamsEnabled = useDreamsEnabled();
     const nativeCliSessionsEnabled = useNativeCliSessionsEnabled();
     const showPlanDepTab = useShowPlanDepTab();
@@ -222,10 +218,10 @@ export function RepoDetail({ repo, repos, onRefresh, chromeless = false }: RepoD
     const [headerContextDropFeedback, setHeaderContextDropFeedback] = useState<{ type: 'success' | 'error'; message: string } | null>(null);
 
     const visibleSubTabs = useMemo(() => computeVisibleSubTabs({
-        isGitRepo, terminalEnabled, workflowsEnabled,
+        isGitRepo, terminalEnabled,
         dreamsEnabled, showPlanDepTab,
         schedulesInScheduledSlideEnabled,
-    }), [isGitRepo, terminalEnabled, workflowsEnabled, dreamsEnabled, showPlanDepTab, schedulesInScheduledSlideEnabled]);
+    }), [isGitRepo, terminalEnabled, dreamsEnabled, showPlanDepTab, schedulesInScheduledSlideEnabled]);
 
     // Rendering cannot depend on an effect correcting route state. A panel-only
     // route may be restored again while navigation updates are being batched.
@@ -705,7 +701,6 @@ export function RepoDetail({ repo, repos, onRefresh, chromeless = false }: RepoD
                     </div>
                 ) : (
                     <div className={cn("flex flex-col flex-1 min-h-0 min-w-0", contentSubTab === 'activity' || contentSubTab === 'chats' || contentSubTab === 'schedules' || contentSubTab === 'explorer' || contentSubTab === 'terminal' || contentSubTab === 'dreams' || contentSubTab === 'cli-sessions' || contentSubTab === 'copilot-sessions' ? "overflow-hidden" : "overflow-y-auto")}>
-                        {contentSubTab === 'workflows' && <TemplatesTab key={ws.id} repo={repo} />}
                             <div style={{ display: (contentSubTab === 'activity' || contentSubTab === 'chats') ? undefined : 'none' }} className="flex flex-col flex-1 min-h-0 min-w-0 overflow-hidden">
                                 <SplitWorkspacePanel
                                     workspaceId={ws.id}
@@ -806,7 +801,6 @@ export function RepoDetail({ repo, repos, onRefresh, chromeless = false }: RepoD
                                 {(wasVisited('cli-sessions') || wasVisited('copilot-sessions')) && <NativeCliSessionsPanel key={ws.id} workspaceId={ws.id} />}
                             </div>
                         )}
-                        {contentSubTab === 'workflow' && state.selectedWorkflowProcessId && <WorkflowDetailView key={state.selectedWorkflowProcessId} processId={state.selectedWorkflowProcessId} workspaceId={ws.id} />}
                     </div>
                 )}
             </div>

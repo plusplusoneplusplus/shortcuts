@@ -38,7 +38,6 @@ function renderMenu(overrides: Partial<Parameters<typeof AccountMenuView>[0]> = 
         onSelectTheme: vi.fn(),
         onOpenSettings: vi.fn(),
         onNavigate: vi.fn(),
-        onOpenDevTools: vi.fn(),
         onClassicLook: vi.fn(),
         ...overrides,
     };
@@ -104,7 +103,7 @@ describe('AccountMenuView', () => {
         expect(screen.queryByTestId('projects-account-menu')).toBeNull();
     });
 
-    it('wires settings, theme, tools, dev tools and classic look', () => {
+    it('wires settings, theme and classic look, with no Tools section', () => {
         const props = renderMenu();
         const open = () => fireEvent.click(screen.getByTestId('projects-account-toggle'));
 
@@ -126,17 +125,11 @@ describe('AccountMenuView', () => {
         expect(props.onSelectTheme).toHaveBeenCalledWith('light');
         expect(screen.getByTestId('projects-account-menu')).toBeTruthy();
 
-        expect(screen.queryByTestId('projects-account-tools-list')).toBeNull();
-        fireEvent.click(screen.getByTestId('projects-account-tools'));
-        fireEvent.click(screen.getByTestId('projects-account-tool-logs'));
-        expect(props.onNavigate).toHaveBeenLastCalledWith('#logs');
+        // Admin tools live in Settings' sidebar, not in this menu.
+        expect(screen.queryByTestId('projects-account-tools')).toBeNull();
+        expect(screen.queryByTestId('projects-account-dev-tools')).toBeNull();
+        expect(screen.getByTestId('projects-account-menu').textContent).not.toMatch(/Tools/);
 
-        open();
-        fireEvent.click(screen.getByTestId('projects-account-tools'));
-        fireEvent.click(screen.getByTestId('projects-account-dev-tools'));
-        expect(props.onOpenDevTools).toHaveBeenCalledOnce();
-
-        open();
         fireEvent.click(screen.getByTestId('projects-classic-look'));
         expect(props.onClassicLook).toHaveBeenCalledOnce();
     });

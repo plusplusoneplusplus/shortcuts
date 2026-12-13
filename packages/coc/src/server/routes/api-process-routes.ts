@@ -1382,6 +1382,16 @@ export function registerApiProcessRoutes(ctx: ApiRouteContext): void {
                 return handleAPIError(res, new APIError(501, 'Follow-up execution not available', 'NOT_IMPLEMENTED'));
             }
 
+            // A chat whose sandbox was closed gets it back before the turn runs.
+            if (ctx.prepareChatWorkspace) {
+                try {
+                    await ctx.prepareChatWorkspace(proc.metadata?.workspaceId as string | undefined);
+                } catch (error) {
+                    const status = typeof (error as { status?: unknown })?.status === 'number' ? (error as { status: number }).status : 500;
+                    return handleAPIError(res, new APIError(status, `Could not restore this chat's sandbox: ${error instanceof Error ? error.message : String(error)}`, 'SANDBOX_RESTORE_FAILED'));
+                }
+            }
+
             // Fast-path rejection before attachment processing. Delivery repeats
             // this check under process-scoped admission to close the idle race.
             if (fields.isProviderSwitch && !isIdleForProviderSwitch(

@@ -47,6 +47,12 @@ export interface CocToolBridgeRegistration {
     mcpUrl: string;
     /** Remove this runtime and tear the server down if it was the last one. */
     unregister: () => void;
+    /**
+     * Point this registration's token at another runtime. A long-lived provider
+     * session keeps one MCP URL + token across turns and swaps in each turn's
+     * runtime. No-op once unregistered.
+     */
+    replace: (runtime: CocToolRuntime) => void;
 }
 
 const MAX_BODY_BYTES = 16 * 1024 * 1024;
@@ -88,6 +94,9 @@ export class CocToolBridgeServer {
             endpoint,
             mcpUrl: `${endpoint}/mcp`,
             unregister: () => this.unregister(token),
+            replace: (next) => {
+                if (this.runtimes.has(token)) this.runtimes.set(token, next);
+            },
         };
     }
 

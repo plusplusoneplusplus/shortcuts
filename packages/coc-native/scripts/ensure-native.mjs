@@ -51,6 +51,7 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 import { nativeBinaryName } from './build-native.mjs';
+import { sdksBinaryName } from './build-native-sdks.mjs';
 import { symbolsLspBinaryName } from './build-symbols-lsp.mjs';
 import { supportsWebView2, WEBVIEW2_BINARY_NAME } from './build-webview2.mjs';
 import { supportsWkWebView, wkWebViewBinaryName } from './build-wkwebview.mjs';
@@ -59,6 +60,12 @@ const packageRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '
 
 /** The Rust sources whose mtimes decide whether the addon is stale. */
 export const RUST_DIR = path.join(packageRoot, 'rust');
+
+/**
+ * The SDK addon's sources: the crate in `sdks/addon/` and the auth-sdk and
+ * messaging-sdk submodules it links. Checked and rebuilt apart from `rust/`.
+ */
+export const SDKS_DIR = path.join(packageRoot, 'sdks');
 
 /** Directories never worth walking: cargo's own output is newer than every build. */
 const SKIPPED_DIRS = new Set(['target', 'node_modules', '.git']);
@@ -291,9 +298,14 @@ export function installRust(options = {}) {
     }
 }
 
-/** Run `build-native.mjs`, with cargo's directory prepended to `PATH`. */
-function defaultRunBuild(cargoPath) {
-    const script = path.join(packageRoot, 'scripts', 'build-native.mjs');
+/** Absolute path of the SDK addon (auth, Teams, WhatsApp bindings). */
+export function sdksBinaryPath(root = packageRoot) {
+    return path.join(root, sdksBinaryName());
+}
+
+/** Run a build script (default `build-native.mjs`), with cargo's directory prepended to `PATH`. */
+function defaultRunBuild(cargoPath, scriptName = 'build-native.mjs') {
+    const script = path.join(packageRoot, 'scripts', scriptName);
     const env = { ...process.env };
     env.PATH = [path.dirname(cargoPath), env.PATH ?? ''].filter(Boolean).join(path.delimiter);
     const result = spawnSync(process.execPath, [script], {
@@ -363,7 +375,7 @@ export function ensureNative(options = {}) {
                 return 0;
             }
             logger.error(
-                `[ensure-native] ${installHint} ${path.basename(binaryPath)} has never been built, ` +
+                `[ensure-native] ${installHint} ${binaryNames} has never been built, ` +
                     `so the server cannot start. Install Rust from https://rustup.rs and re-run the build.`,
             );
             return 1;
@@ -379,7 +391,7 @@ export function ensureNative(options = {}) {
     if (haveBinary) {
         logger.warn(
             `[ensure-native] WARNING: the Rust addon failed to build (exit ${status}). ` +
-                `Continuing with the existing, out-of-date ${path.basename(binaryPath)} — ` +
+                `Continuing with the existing, out-of-date ${binaryNames} — ` +
                 `native behaviour may not match the current sources. Fix the build and restart.`,
         );
         return 0;
@@ -396,6 +408,22 @@ export function ensureNative(options = {}) {
     return 1;
 }
 
+/**
+ * Both addons, each against its own sources: the main addon from `rust/`, then
+ * the SDK addon from `sdks/`. A change to one rebuilds only that one.
+ */
+export function ensureAllNative(options = {}) {
+    const ensure = options.ensureNative ?? ensureNative;
+    const core = ensure({ logger: options.logger });
+    const sdks = ensure({
+        logger: options.logger,
+        binaryPath: [sdksBinaryPath()],
+        rustDir: SDKS_DIR,
+        runBuild: (cargo) => defaultRunBuild(cargo, 'build-native-sdks.mjs'),
+    });
+    return core || sdks;
+}
+
 if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
-    process.exitCode = ensureNative();
+    process.exitCode = ensureAllNative();
 }

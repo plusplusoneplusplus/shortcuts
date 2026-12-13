@@ -79,9 +79,6 @@ vi.mock('../../../src/react/features/chat/hooks/useDraftStore', () => ({
     getDraft: vi.fn().mockReturnValue(null),
 }));
 
-vi.mock('../../../src/react/features/workflow/hooks/useWorkflowProgress', () => ({
-    useWorkflowProgress: () => null,
-}));
 
 vi.mock('../../../src/react/utils/config', () => ({
     isSchedulerDelayHintEnabled: () => false,

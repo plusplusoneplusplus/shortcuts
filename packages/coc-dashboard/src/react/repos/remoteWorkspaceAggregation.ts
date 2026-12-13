@@ -97,13 +97,6 @@ export type RemoteWorkspaceInfo = WorkspaceInfo & {
 /** Per-server git-info results keyed by remote workspace id. */
 export type RemoteGitInfoMap = Record<string, GitInfoResponse | null>;
 
-/**
- * Per-server workflow (pipeline) lists keyed by remote workspace id. Read from
- * each workspace's `/summary` on its own server — the same source the local rows
- * use — so the Workflows tab has something to list for a remote clone.
- */
-export type RemoteWorkflowsMap = Record<string, unknown[]>;
-
 export interface RemoteWorkspaceSource {
     serverId: string;
     /** Identity observed for the contributed workspace list, including cached rows. */
@@ -122,8 +115,6 @@ export interface RemoteWorkspaceSource {
     groupWorkspaces: RemoteWorkspaceInfo[];
     /** git-info keyed by remote workspace id; empty for offline (cached) sources. */
     gitInfo: RemoteGitInfoMap;
-    /** Workflow lists keyed by remote workspace id; empty for offline sources. */
-    workflows: RemoteWorkflowsMap;
 }
 
 export interface AggregatedRemoteWorkspaces {
@@ -134,8 +125,6 @@ export interface AggregatedRemoteWorkspaces {
     groupWorkspaces: RemoteWorkspaceInfo[];
     /** Merged git-info across all online sources, keyed by remote workspace id. */
     gitInfo: RemoteGitInfoMap;
-    /** Merged workflow lists across all online sources, keyed by workspace id and clone key. */
-    workflows: RemoteWorkflowsMap;
     /** Non-fatal per-server problems (e.g. fetch failures) for surfacing/logging. */
     warnings: string[];
 }
@@ -145,7 +134,6 @@ const EMPTY_AGGREGATE: AggregatedRemoteWorkspaces = {
     workspaces: [],
     groupWorkspaces: [],
     gitInfo: {},
-    workflows: {},
     warnings: [],
 };
 
@@ -310,7 +298,6 @@ function offlineSourceFromCache(
         workspaces: tagRemoteWorkspaces(cachedServer, baseUrl, repos, true, { connection }),
         groupWorkspaces: tagRemoteWorkspaces(cachedServer, baseUrl, groups, true, { connection }),
         gitInfo: {},
-        workflows: {},
     };
 }
 
@@ -329,25 +316,12 @@ async function loadOnlineSource(
         const remoteClient = new CocClient({ baseUrl, fetch, timeoutMs: 15_000 });
         const rawWorkspaces = normalizeWorkspacesResponse(await remoteClient.workspaces.list());
         // Repo-group virtual workspaces are kept aside: they get no git-info,
-        // no workflow summary and no queue row, but they DO get tagged + cached
+        // no queue row, but they DO get tagged + cached
         // so the picker can list and route them. (AC-02)
         const { repos: visible, groups: groupRows } = splitRemoteWorkspaces(rawWorkspaces);
         const gitInfo: RemoteGitInfoMap = visible.length > 0
             ? (await remoteClient.workspaces.gitInfoBatch(visible.map(ws => ws.id), { trigger: 'remote-topology-load' })).results ?? {}
             : {};
-
-        // Workflow lists come from each workspace's own `/summary`, mirroring what
-        // the local rows do. Per-workspace failures degrade to an empty list rather
-        // than dropping the whole server.
-        const workflows: RemoteWorkflowsMap = {};
-        await Promise.all(visible.map(async ws => {
-            try {
-                const summary = await remoteClient.workspaces.summary(ws.id);
-                workflows[ws.id] = Array.isArray(summary?.workflows) ? summary.workflows : [];
-            } catch {
-                workflows[ws.id] = [];
-            }
-        }));
 
         // Remote queue status (AC-05) for the status dot. Resilient: a queue
         // fetch failure must never drop the server — fall back to an idle map.
@@ -378,7 +352,6 @@ async function loadOnlineSource(
                     connection: 'online',
                 }),
                 gitInfo,
-                workflows,
             },
         };
     } catch (error) {
@@ -424,17 +397,11 @@ export async function aggregateRemoteWorkspaces(): Promise<AggregatedRemoteWorks
     const workspaces: RemoteWorkspaceInfo[] = [];
     const groupWorkspaces: RemoteWorkspaceInfo[] = [];
     const gitInfo: RemoteGitInfoMap = {};
-    const workflows: RemoteWorkflowsMap = {};
     for (const source of sources) {
         workspaces.push(...source.workspaces);
         groupWorkspaces.push(...(source.groupWorkspaces ?? []));
         for (const workspace of source.workspaces) {
             const cloneKey = workspace.remote.cloneKey ?? buildRemoteCloneKey(workspace.remote.serverId, workspace.id);
-            if (Object.prototype.hasOwnProperty.call(source.workflows, workspace.id)) {
-                const list = source.workflows[workspace.id] ?? [];
-                workflows[cloneKey] = list;
-                workflows[workspace.id] = list;
-            }
             if (!Object.prototype.hasOwnProperty.call(source.gitInfo, workspace.id)) {
                 continue;
             }
@@ -462,5 +429,5 @@ export async function aggregateRemoteWorkspaces(): Promise<AggregatedRemoteWorks
     // Publish the same list for non-React resolution (see the snapshot doc above).
     remoteWorkspaceSnapshot = workspaces;
 
-    return { sources, workspaces, groupWorkspaces, gitInfo, workflows, warnings };
+    return { sources, workspaces, groupWorkspaces, gitInfo, warnings };
 }

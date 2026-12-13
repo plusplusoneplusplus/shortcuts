@@ -6,6 +6,9 @@ packages/*/node_modules
 packages/*/dist
 packages/coc-desktop/release
 packages/coc-native/rust/target
+packages/coc-native/sdks/addon/target
+packages/coc-native/sdks/*/target
+packages/coc-native/sdks/*/node/node_modules
 .git
 **/.git
 .github

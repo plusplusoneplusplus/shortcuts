@@ -123,6 +123,23 @@ describe('CocToolBridgeServer', () => {
         expect(res.json.tools[0]).toHaveProperty('inputSchema.type', 'object');
     });
 
+    it('replace() points a registration token at a new runtime', async () => {
+        server = new CocToolBridgeServer();
+        const first = vi.fn(async () => 'first');
+        const second = vi.fn(async () => 'second');
+        const reg = await server.register(new CocToolRuntime([tool('t', first as Tool<any>['handler'])]));
+        reg.replace(new CocToolRuntime([tool('t', second as Tool<any>['handler'])]));
+
+        const res = await postJson(reg.endpoint, '/call', reg.token, { name: 't', arguments: {} });
+        expect(res.json).toEqual({ content: [{ type: 'text', text: 'second' }], isError: false });
+        expect(first).not.toHaveBeenCalled();
+        expect(server.activeCount).toBe(1);
+
+        reg.unregister();
+        reg.replace(new CocToolRuntime([]));
+        expect(server.activeCount).toBe(0);
+    });
+
     it('routes /call to the original handler with the provided arguments', async () => {
         server = new CocToolBridgeServer();
         const handler = vi.fn(async (args: { title?: string }) => `created ${args.title}`);

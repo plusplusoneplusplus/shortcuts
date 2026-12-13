@@ -20,7 +20,8 @@ export interface ProjectThreadsCapability {
      */
     start(input: {
         projectId: string;
-        parentProcessId: string;
+        /** Orchestrator chat starting the thread; absent for outside MCP clients. */
+        parentProcessId?: string;
         content: string;
         mode: 'ask' | 'autopilot';
         provider?: string;

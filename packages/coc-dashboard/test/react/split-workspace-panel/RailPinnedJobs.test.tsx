@@ -529,7 +529,7 @@ describe('collapsed-rail pinned jobs', () => {
         expect(screen.getByTestId('split-workspace-left-rail')).toBeTruthy();
     });
 
-    it('keeps group scope on its owner and routes workflow rows by type', async () => {
+    it('keeps group scope on its owner and routes run-workflow rows to the chat route', async () => {
         serverEntries = [entry('queue_flow', '2026-10-03T00:00:00.000Z', { type: 'run-workflow' })];
         const onOpen = vi.fn();
         render(panel({
@@ -543,7 +543,7 @@ describe('collapsed-rail pinned jobs', () => {
         hover();
         tick(200);
         const link = screen.getByRole('link', { name: 'Open job: Server queue_flow' });
-        expect(link).toHaveAttribute('href', '#repos/remote%3Aserver-a%3Agroup-alpha/workflow/queue_flow');
+        expect(link).toHaveAttribute('href', '#repos/remote%3Aserver-a%3Agroup-alpha/activity/queue_flow');
         fireEvent.click(link);
         expect(onOpen).toHaveBeenCalledWith(expect.objectContaining({ id: 'queue_flow', type: 'run-workflow' }));
     });
