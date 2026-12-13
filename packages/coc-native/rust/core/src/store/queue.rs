@@ -1,0 +1,194 @@
+//! Queue persistence: `queue_tasks` rows (tasks and pause markers) and
+//! per-repo `queue_repo_state`.
+//!
+//! Ported from forge's `SqliteQueueStore`; forge keeps serializing tasks to
+//! rows and back.
+
+use super::sql::{insert_sql, named, optional_text, placeholders, positional, text};
+use crate::sqlite::{Database, Result, Row, Value};
+
+/// Columns `upsert_queue_task` writes, in the TypeScript statement's order.
+pub const QUEUE_TASK_COLUMNS: [&str; 25] = [
+    "id",
+    "repo_id",
+    "folder_path",
+    "type",
+    "priority",
+    "status",
+    "created_at",
+    "started_at",
+    "completed_at",
+    "display_name",
+    "process_id",
+    "error",
+    "retry_count",
+    "concurrency_mode",
+    "frozen",
+    "frozen_until",
+    "admitted",
+    "kind",
+    "queue_position",
+    "duration_hours",
+    "scope",
+    "payload",
+    "config",
+    "result",
+    "bot_control",
+];
+
+/// Insert or replace a queue row (a task or a pause marker). Missing columns
+/// bind NULL; unknown keys are ignored.
+pub fn upsert_queue_task(database: &Database, row: &Row) -> Result<()> {
+    database
+        .prepare(insert_sql("INSERT OR REPLACE", "queue_tasks", &QUEUE_TASK_COLUMNS))
+        .run(&named(&QUEUE_TASK_COLUMNS, row))?;
+    Ok(())
+}
+
+/// Delete one queue row; returns the number deleted.
+pub fn remove_queue_task(database: &Database, id: &str) -> Result<u64> {
+    Ok(database
+        .prepare("DELETE FROM queue_tasks WHERE id = ?")
+        .run(&positional(vec![text(id)]))?
+        .changes)
+}
+
+/// Queue rows, optionally of one repo and in the given statuses (none means
+/// any). `tasks_only` leaves out pause markers. Ordered by queue position
+/// (unpositioned last), then creation time.
+pub fn get_queue_task_rows(
+    database: &Database,
+    repo_id: Option<&str>,
+    statuses: &[String],
+    tasks_only: bool,
+) -> Result<Vec<Row>> {
+    let mut clauses = Vec::new();
+    let mut values = Vec::new();
+    if let Some(repo_id) = repo_id {
+        clauses.push("repo_id = ?".to_owned());
+        values.push(text(repo_id));
+    }
+    if !statuses.is_empty() {
+        clauses.push(format!("status IN ({})", placeholders(statuses.len())));
+        values.extend(statuses.iter().map(|status| text(status)));
+    }
+    if tasks_only {
+        clauses.push("(kind IS NULL OR kind = 'task')".to_owned());
+    }
+    let mut sql = "SELECT * FROM queue_tasks".to_owned();
+    if !clauses.is_empty() {
+        sql.push_str(" WHERE ");
+        sql.push_str(&clauses.join(" AND "));
+    }
+    sql.push_str(
+        " ORDER BY CASE WHEN queue_position IS NULL THEN 1 ELSE 0 END, queue_position ASC, created_at ASC",
+    );
+    database.prepare(sql).all(&positional(values))
+}
+
+/// Delete one repo's queue rows, or every row; returns the number deleted.
+pub fn clear_queue_tasks(database: &Database, repo_id: Option<&str>) -> Result<u64> {
+    let run = match repo_id {
+        Some(repo_id) => database
+            .prepare("DELETE FROM queue_tasks WHERE repo_id = ?")
+            .run(&positional(vec![text(repo_id)]))?,
+        None => database.prepare("DELETE FROM queue_tasks").run(&positional(Vec::new()))?,
+    };
+    Ok(run.changes)
+}
+
+pub fn get_queue_repo_state_row(database: &Database, repo_id: &str) -> Result<Option<Row>> {
+    database
+        .prepare("SELECT * FROM queue_repo_state WHERE repo_id = ?")
+        .get(&positional(vec![text(repo_id)]))
+}
+
+pub fn get_all_queue_repo_state_rows(database: &Database) -> Result<Vec<Row>> {
+    database.prepare("SELECT * FROM queue_repo_state").all(&positional(Vec::new()))
+}
+
+/// Set a repo's legacy pause flag and reason (JSON), keeping its other state.
+pub fn set_queue_repo_state(
+    database: &Database,
+    repo_id: &str,
+    is_paused: bool,
+    pause_reason: Option<&str>,
+) -> Result<()> {
+    database
+        .prepare(
+            "INSERT INTO queue_repo_state (repo_id, is_paused, pause_reason) \
+             VALUES (?, ?, ?) \
+             ON CONFLICT(repo_id) DO UPDATE SET \
+                 is_paused = excluded.is_paused, \
+                 pause_reason = excluded.pause_reason",
+        )
+        .run(&positional(vec![
+            text(repo_id),
+            Value::Integer(i64::from(is_paused)),
+            optional_text(pause_reason),
+        ]))?;
+    Ok(())
+}
+
+/// Manager-level queue and autopilot pause state of one repo queue. Numbers
+/// bind as given; `Value::Null` clears.
+#[derive(Clone, Debug, PartialEq)]
+pub struct QueueControlState {
+    pub queue_paused: bool,
+    pub queue_paused_until: Value,
+    pub autopilot_paused: bool,
+    pub autopilot_paused_until: Value,
+    pub task_delay_minutes: Value,
+    pub autopilot_task_delay_minutes: Value,
+}
+
+/// Persist a repo's queue and autopilot pause state, keeping its other state.
+pub fn set_queue_control_state(
+    database: &Database,
+    repo_id: &str,
+    state: &QueueControlState,
+) -> Result<()> {
+    database
+        .prepare(
+            "INSERT INTO queue_repo_state ( \
+                 repo_id, queue_paused, queue_paused_until, autopilot_paused, \
+                 autopilot_paused_until, task_delay_minutes, autopilot_task_delay_minutes) \
+             VALUES (?, ?, ?, ?, ?, ?, ?) \
+             ON CONFLICT(repo_id) DO UPDATE SET \
+                 queue_paused = excluded.queue_paused, \
+                 queue_paused_until = excluded.queue_paused_until, \
+                 autopilot_paused = excluded.autopilot_paused, \
+                 autopilot_paused_until = excluded.autopilot_paused_until, \
+                 task_delay_minutes = excluded.task_delay_minutes, \
+                 autopilot_task_delay_minutes = excluded.autopilot_task_delay_minutes",
+        )
+        .run(&positional(vec![
+            text(repo_id),
+            Value::Integer(i64::from(state.queue_paused)),
+            state.queue_paused_until.clone(),
+            Value::Integer(i64::from(state.autopilot_paused)),
+            state.autopilot_paused_until.clone(),
+            state.task_delay_minutes.clone(),
+            state.autopilot_task_delay_minutes.clone(),
+        ]))?;
+    Ok(())
+}
+
+/// Persist (`Some`, JSON) or clear a repo's implement-plan chain gate.
+pub fn set_repo_gate_state(database: &Database, repo_id: &str, gate: Option<&str>) -> Result<()> {
+    database
+        .prepare(
+            "INSERT INTO queue_repo_state (repo_id, pr_gate) VALUES (?, ?) \
+             ON CONFLICT(repo_id) DO UPDATE SET pr_gate = excluded.pr_gate",
+        )
+        .run(&positional(vec![text(repo_id), optional_text(gate)]))?;
+    Ok(())
+}
+
+/// Delete a repo's state; returns the number deleted.
+pub fn remove_queue_repo_state(database: &Database, repo_id: &str) -> Result<u64> {
+    Ok(database
+        .prepare("DELETE FROM queue_repo_state WHERE repo_id = ?")
+        .run(&positional(vec![text(repo_id)]))?
+        .changes)
+}

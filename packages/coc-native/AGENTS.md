@@ -152,12 +152,14 @@ Read-only. `readCopilotSessionState(dir, id)` reconstructs Copilot `events.jsonl
 
 ## Process database
 
-`store::schema` owns the process database's tables, indexes, triggers, migrations and `user_version` (42; floor 39). `store::process` owns `SqliteProcessStore`'s process CRUD, history paging, pin/archive, turn actions, fork turn copy and seen state. forge keeps the row-to-domain mapping, metadata envelopes and the change event bus.
+`store::schema` owns the process database's tables, indexes, triggers, migrations and `user_version` (42; floor 39). forge's `SqliteProcessStore`, `SqliteQueueStore` and `SqliteTaskGroupStore` hold no SQL (list, search and streaming-turn reads are typed `NativeDatabase` methods): `store::process` (process CRUD, history paging, pin/archive, turn actions, fork turn copy, seen state), `store::conversation` (append turn-index claim and activity stamp, truncation), `store::workspace` (workspace CRUD, id rename, storage counts), `store::prompt_history` (completion, autocomplete rows, recent prompts) and `store::relay` (owner and relay projections). `store::queue` and `store::task_group` own `SqliteQueueStore` and `SqliteTaskGroupStore` (`NativeQueueStore`, `NativeTaskGroupStore`). forge keeps the row-to-domain mapping, metadata envelopes, partial-update merges, text handling (LIKE escaping, previews, prefix matching) and the change event bus.
 
 - `initializeProcessDatabase(db)` and `NativeProcessStore` take a `NativeDatabase` and run synchronously on its writer connection, so they join an enclosing `db.transaction`. A database below the floor fails with `NativeSchemaTooOldError` before anything is written.
 - DDL in `store/schema_sql.rs` is byte-identical to the TypeScript it replaced: `sqlite_master` keeps statement text. Parity: `test/fixtures/store/schema-golden.json`, replayed by `rust/core/tests/store_schema.rs` and `test/process-store-schema-parity.test.ts`. A schema change bumps `SCHEMA_VERSION` (and forge's mirror) and updates the golden in the same change.
 - `update_process` and `update_user_turn_field` accept whitelisted columns only.
-- Still in forge: conversation appends, pending messages, truncation, workspaces, workspace rename, storage stats, prompt history/autocomplete and relay projections; `sqlite-queue-store.ts` and `task-group-store.ts`.
+- An append is several calls inside one `db.transaction` (`claimTurnIndex`, the JS `makeTurn` callback, `insertTurns`, `touchProcess`), because the turn is built in JavaScript from the claimed index; pending messages are a read-update of the metadata envelope through `getProcessRow`/`updateProcess`.
+- `update_workspace` takes whitelisted columns; `link_child` runs its match-then-update-or-insert in one transaction.
+- Each store's loader refuses a binary without its handle (`does not export the queue store`, …); the process store also checks for its newest method.
 
 ## Filesystem watch batching
 

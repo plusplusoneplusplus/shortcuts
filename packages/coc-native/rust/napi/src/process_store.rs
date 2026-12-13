@@ -8,7 +8,9 @@
 
 use coc_native_core::sqlite::{Database, Row};
 use coc_native_core::store::process::{self, HistoryPage, ProcessRecord};
-use coc_native_core::store::schema;
+use coc_native_core::store::prompt_history::{self, AutocompleteQuery};
+use coc_native_core::store::relay::{self, RelayProjection};
+use coc_native_core::store::{conversation, schema, workspace};
 use napi::Result;
 use napi_derive::napi;
 
@@ -92,7 +94,84 @@ fn history(page: HistoryPage) -> NativeProcessHistoryPage {
     }
 }
 
-fn core_row(row: JsSqliteRow) -> Row {
+#[napi(object)]
+pub struct NativeStorageCounts {
+    pub processes: f64,
+    pub workspaces: f64,
+}
+
+#[napi(object)]
+pub struct NativePromptCompletion {
+    pub text: String,
+    /// `initial` or `follow-up`.
+    pub source: String,
+}
+
+#[napi(object)]
+pub struct NativePromptAutocompleteQuery {
+    /// Escaped with `\`.
+    pub like_pattern: String,
+    pub workspace_id: Option<String>,
+    pub process_id: Option<String>,
+    pub limit: i64,
+    pub include_global_history: bool,
+}
+
+/// Rows of `text`, `source`, `workspaceId`, `processId` and `timestamp`.
+#[napi(object)]
+pub struct NativePromptAutocompleteRows {
+    #[napi(ts_type = "Array<Record<string, number | string | Buffer | null>>")]
+    pub exact_prefix_matches: Vec<JsSqliteRow>,
+    #[napi(ts_type = "Array<Record<string, number | string | Buffer | null>>")]
+    pub recent_workspace_prompts: Vec<JsSqliteRow>,
+    #[napi(ts_type = "Array<Record<string, number | string | Buffer | null>>")]
+    pub recent_process_turns: Vec<JsSqliteRow>,
+}
+
+#[napi(object)]
+pub struct NativeRelayFailure {
+    pub interrupted: bool,
+    pub interruption_reason: Option<String>,
+    pub content: String,
+}
+
+#[napi(object)]
+pub struct NativeRelayProjection {
+    pub found: bool,
+    pub pending: bool,
+    pub closed: bool,
+    pub answer: Option<String>,
+    pub failure: Option<NativeRelayFailure>,
+}
+
+fn relay_projection(projection: RelayProjection) -> NativeRelayProjection {
+    NativeRelayProjection {
+        found: projection.found,
+        pending: projection.pending,
+        closed: projection.closed,
+        answer: projection.answer,
+        failure: projection.failure.map(|failure| NativeRelayFailure {
+            interrupted: failure.interrupted,
+            interruption_reason: failure.interruption_reason,
+            content: failure.content,
+        }),
+    }
+}
+
+pub(crate) fn assignments(
+    columns: Vec<String>,
+    values: Vec<JsSqliteValue>,
+) -> Result<Vec<(String, coc_native_core::sqlite::Value)>> {
+    if columns.len() != values.len() {
+        return Err(napi::Error::new(
+            napi::Status::InvalidArg,
+            "update columns and values must have the same length",
+        ));
+    }
+    Ok(columns.into_iter().zip(values.into_iter().map(to_core_value)).collect())
+}
+
+pub(crate) fn core_row(row: JsSqliteRow) -> Row {
     row.into_iter().map(|(name, value)| (name, to_core_value(value))).collect()
 }
 
@@ -228,14 +307,7 @@ impl NativeProcessStoreHandle {
         values: Vec<JsSqliteValue>,
         sync_session_id: Option<String>,
     ) -> Result<f64> {
-        if columns.len() != values.len() {
-            return Err(napi::Error::new(
-                napi::Status::InvalidArg,
-                "process update columns and values must have the same length",
-            ));
-        }
-        let assignments =
-            columns.into_iter().zip(values.into_iter().map(to_core_value)).collect::<Vec<_>>();
+        let assignments = assignments(columns, values)?;
         process::update_process(&self.database, &id, &assignments, sync_session_id.as_deref())
             .map(|changes| changes as f64)
             .map_err(to_napi_error)
@@ -387,6 +459,220 @@ impl NativeProcessStoreHandle {
     pub fn get_unseen_count(&self, workspace_id: String) -> Result<f64> {
         process::get_unseen_count(&self.database, &workspace_id)
             .map(|count| count as f64)
+            .map_err(to_napi_error)
+    }
+
+    // ── Conversation appends and truncation ─────────────────────────────
+
+    /// The index for a turn about to be appended; `filterStreaming` first
+    /// drops live streaming placeholders and reuses the assistant one's index.
+    #[napi]
+    pub fn claim_turn_index(&self, process_id: String, filter_streaming: bool) -> Result<f64> {
+        conversation::claim_turn_index(&self.database, &process_id, filter_streaming)
+            .map(|index| index as f64)
+            .map_err(to_napi_error)
+    }
+
+    #[napi(ts_args_type = "turns: Array<Record<string, number | string | Buffer | null>>")]
+    pub fn insert_turns(&self, turns: Vec<JsSqliteRow>) -> Result<()> {
+        let turns = turns.into_iter().map(core_row).collect::<Vec<_>>();
+        process::insert_turns(&self.database, &turns).map_err(to_napi_error)
+    }
+
+    /// Stamp `last_event_at`; `preview` also replaces `last_message_preview`.
+    #[napi]
+    pub fn touch_process(
+        &self,
+        process_id: String,
+        last_event_at: String,
+        preview: Option<String>,
+    ) -> Result<f64> {
+        conversation::touch_process(&self.database, &process_id, &last_event_at, preview.as_deref())
+            .map(|changes| changes as f64)
+            .map_err(to_napi_error)
+    }
+
+    /// Assign `last_event_at` and `last_message_preview`, `null` included.
+    #[napi]
+    pub fn set_last_activity(
+        &self,
+        process_id: String,
+        last_event_at: Option<String>,
+        preview: Option<String>,
+    ) -> Result<f64> {
+        conversation::set_last_activity(
+            &self.database,
+            &process_id,
+            last_event_at.as_deref(),
+            preview.as_deref(),
+        )
+        .map(|changes| changes as f64)
+        .map_err(to_napi_error)
+    }
+
+    /// Hard-delete turns from `fromTurnIndex` on; returns them in order.
+    #[napi(ts_return_type = "Array<Record<string, number | string | Buffer | null>>")]
+    pub fn truncate_turns(
+        &self,
+        process_id: String,
+        from_turn_index: i64,
+    ) -> Result<Vec<JsSqliteRow>> {
+        conversation::truncate_turns(&self.database, &process_id, from_turn_index)
+            .map(to_js_rows)
+            .map_err(to_napi_error)
+    }
+
+    // ── Workspaces ──────────────────────────────────────────────────────
+
+    #[napi(ts_args_type = "workspace: Record<string, number | string | Buffer | null>")]
+    pub fn register_workspace(&self, workspace: JsSqliteRow) -> Result<()> {
+        workspace::register_workspace(&self.database, &core_row(workspace)).map_err(to_napi_error)
+    }
+
+    #[napi(ts_return_type = "Array<Record<string, number | string | Buffer | null>>")]
+    pub fn get_workspace_rows(&self) -> Result<Vec<JsSqliteRow>> {
+        workspace::get_workspace_rows(&self.database).map(to_js_rows).map_err(to_napi_error)
+    }
+
+    #[napi(ts_return_type = "Record<string, number | string | Buffer | null> | null")]
+    pub fn get_workspace_row(&self, id: String) -> Result<Option<JsSqliteRow>> {
+        workspace::get_workspace_row(&self.database, &id)
+            .map(|row| row.map(to_js_row))
+            .map_err(to_napi_error)
+    }
+
+    #[napi]
+    pub fn remove_workspace(&self, id: String) -> Result<f64> {
+        workspace::remove_workspace(&self.database, &id)
+            .map(|changes| changes as f64)
+            .map_err(to_napi_error)
+    }
+
+    #[napi]
+    pub fn clear_workspaces(&self) -> Result<f64> {
+        workspace::clear_workspaces(&self.database)
+            .map(|changes| changes as f64)
+            .map_err(to_napi_error)
+    }
+
+    /// Assign `columns[i] = values[i]`; unknown columns (and `id`) are rejected.
+    #[napi(
+        ts_args_type = "id: string, columns: string[], values: Array<number | string | Buffer | null>"
+    )]
+    pub fn update_workspace(
+        &self,
+        id: String,
+        columns: Vec<String>,
+        values: Vec<JsSqliteValue>,
+    ) -> Result<f64> {
+        let assignments = assignments(columns, values)?;
+        workspace::update_workspace(&self.database, &id, &assignments)
+            .map(|changes| changes as f64)
+            .map_err(to_napi_error)
+    }
+
+    /// Re-key every reference to a workspace; false (nothing changed) for an
+    /// unknown old id or a taken new one.
+    #[napi]
+    pub fn rename_workspace_id(&self, old_id: String, new_id: String) -> Result<bool> {
+        workspace::rename_workspace_id(&self.database, &old_id, &new_id).map_err(to_napi_error)
+    }
+
+    #[napi]
+    pub fn storage_counts(&self) -> Result<NativeStorageCounts> {
+        workspace::storage_counts(&self.database)
+            .map(|(processes, workspaces)| NativeStorageCounts {
+                processes: processes as f64,
+                workspaces: workspaces as f64,
+            })
+            .map_err(to_napi_error)
+    }
+
+    // ── Prompt history ──────────────────────────────────────────────────
+
+    /// `likePattern` is escaped with `\`; candidates must be longer than
+    /// `minLength` characters.
+    #[napi]
+    pub fn best_prompt_completion(
+        &self,
+        like_pattern: String,
+        min_length: i64,
+    ) -> Result<Option<NativePromptCompletion>> {
+        prompt_history::best_prompt_completion(&self.database, &like_pattern, min_length)
+            .map(|found| {
+                found.map(|completion| NativePromptCompletion {
+                    text: completion.text,
+                    source: completion.source,
+                })
+            })
+            .map_err(to_napi_error)
+    }
+
+    #[napi]
+    pub fn prompt_autocomplete_rows(
+        &self,
+        query: NativePromptAutocompleteQuery,
+    ) -> Result<NativePromptAutocompleteRows> {
+        let query = AutocompleteQuery {
+            like_pattern: query.like_pattern,
+            workspace_id: query.workspace_id,
+            process_id: query.process_id,
+            limit: query.limit,
+            include_global_history: query.include_global_history,
+        };
+        prompt_history::prompt_autocomplete_rows(&self.database, &query)
+            .map(|rows| NativePromptAutocompleteRows {
+                exact_prefix_matches: to_js_rows(rows.exact_prefix_matches),
+                recent_workspace_prompts: to_js_rows(rows.recent_workspace_prompts),
+                recent_process_turns: to_js_rows(rows.recent_process_turns),
+            })
+            .map_err(to_napi_error)
+    }
+
+    #[napi]
+    pub fn recent_user_prompts(&self, workspace_id: String, limit: i64) -> Result<Vec<String>> {
+        prompt_history::recent_user_prompts(&self.database, &workspace_id, limit)
+            .map_err(to_napi_error)
+    }
+
+    // ── Relay projections ───────────────────────────────────────────────
+
+    /// `id`, `status`, `error`, `owner` and `mode`.
+    #[napi(ts_return_type = "Record<string, number | string | Buffer | null> | null")]
+    pub fn get_process_owner_row(&self, id: String) -> Result<Option<JsSqliteRow>> {
+        relay::get_process_owner_row(&self.database, &id)
+            .map(|row| row.map(to_js_row))
+            .map_err(to_napi_error)
+    }
+
+    #[napi]
+    pub fn has_relay_request_admission(
+        &self,
+        process_id: String,
+        relay_request_id: String,
+    ) -> Result<bool> {
+        relay::has_relay_request_admission(&self.database, &process_id, &relay_request_id)
+            .map_err(to_napi_error)
+    }
+
+    #[napi]
+    pub fn has_relay_receipt_turn(
+        &self,
+        process_id: String,
+        relay_request_id: String,
+    ) -> Result<bool> {
+        relay::has_relay_receipt_turn(&self.database, &process_id, &relay_request_id)
+            .map_err(to_napi_error)
+    }
+
+    #[napi]
+    pub fn get_relay_request_projection(
+        &self,
+        process_id: String,
+        relay_request_id: String,
+    ) -> Result<NativeRelayProjection> {
+        relay::get_relay_request_projection(&self.database, &process_id, &relay_request_id)
+            .map(relay_projection)
             .map_err(to_napi_error)
     }
 }
