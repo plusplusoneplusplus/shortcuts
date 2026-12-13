@@ -56,7 +56,27 @@ function newAccumulator(): Accumulator {
     };
 }
 
-function addToAccumulator(acc: Accumulator, src: TokenUsage): void {
+/**
+ * Repair stored usage recorded before Claude counts were normalized. Shared
+ * usage counts the whole prompt in `inputTokens` (cache reads and writes
+ * included), but older Claude records left the cache out, so their cached
+ * count can exceed their input and their total undercounts. Records that are
+ * already consistent come back unchanged.
+ */
+export function normalizeStoredTokenUsage(src: TokenUsage): TokenUsage {
+    let usage = src;
+    if (usage.cacheReadTokens > usage.inputTokens) {
+        const inputTokens = usage.inputTokens + usage.cacheReadTokens + usage.cacheWriteTokens;
+        usage = { ...usage, inputTokens, totalTokens: inputTokens + usage.outputTokens };
+    }
+    if (usage.totalTokens < usage.inputTokens + usage.outputTokens) {
+        usage = { ...usage, totalTokens: usage.inputTokens + usage.outputTokens };
+    }
+    return usage;
+}
+
+function addToAccumulator(acc: Accumulator, stored: TokenUsage): void {
+    const src = normalizeStoredTokenUsage(stored);
     acc.usage.inputTokens += src.inputTokens;
     acc.usage.outputTokens += src.outputTokens;
     acc.usage.cacheReadTokens += src.cacheReadTokens;

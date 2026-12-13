@@ -416,6 +416,34 @@ describe('App bootstrap', () => {
         }
     });
 
+    it('on a cold load of a remote selection, waits for its server and then reports there', async () => {
+        mockRemoteReportActiveWorkspace.mockReset();
+        mockRemoteReportActiveWorkspace.mockResolvedValue({ activeWorkspaceIds: [], clients: [] });
+        resetCloneRegistryForTests();
+        try {
+            mockAppState = makeAppState({ selectedRepoId: buildRemoteCloneKey('srv-1', 'ws-abc') });
+            render(<App />);
+
+            // Not registered yet: nothing goes to this server under the remote id.
+            await act(async () => { await Promise.resolve(); });
+            expect(mockReportActiveWorkspace).not.toHaveBeenCalled();
+            expect(mockRemoteReportActiveWorkspace).not.toHaveBeenCalled();
+
+            act(() => {
+                registerCloneBaseUrls([{ workspaceId: 'ws-abc', serverId: 'srv-1', baseUrl: 'http://remote.test' }]);
+            });
+            await waitFor(() =>
+                expect(mockRemoteReportActiveWorkspace).toHaveBeenCalledWith('http://remote.test', {
+                    clientId: expect.any(String),
+                    workspaceId: 'ws-abc',
+                }),
+            );
+            expect(mockReportActiveWorkspace).not.toHaveBeenCalled();
+        } finally {
+            resetCloneRegistryForTests();
+        }
+    });
+
     it('reports the project open in the Projects look, which routes from the hash', async () => {
         mockProjectsShellEnabled = true;
         try {
