@@ -18,18 +18,15 @@ import * as path from 'path';
 import type { Page } from '@playwright/test';
 import { test, expect, safeRmSync } from './fixtures/server-fixture';
 import { createMultiCommitRepo, navigateToGitTab } from './fixtures/git-fixtures';
-import { request } from './fixtures/seed';
+import { request, patchUserSettings } from './fixtures/seed';
 
 // ── Helpers ────────────────────────────────────────────────────────────────────
 
 /** Pre-seed hasSeenWelcome so the onboarding modal does not block pointer events. */
 async function dismissOnboarding(serverUrl: string): Promise<void> {
-    await request(`${serverUrl}/api/preferences`, {
-        method: 'PATCH',
-        body: JSON.stringify({
-            hasSeenWelcome: true,
-            onboardingProgress: { dismissed: true, hasCompletedTour: true },
-        }),
+    await patchUserSettings(serverUrl, {
+        hasSeenWelcome: true,
+        onboardingProgress: { dismissed: true, hasCompletedTour: true },
     });
 }
 

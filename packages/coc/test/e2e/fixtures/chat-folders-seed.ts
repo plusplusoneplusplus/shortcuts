@@ -10,7 +10,7 @@
 
 import type { Page } from '@playwright/test';
 import { expect } from '@playwright/test';
-import { request } from './seed';
+import { request, updateServerSettings } from './seed';
 
 export interface SeededChatFolder {
     id: string;
@@ -21,10 +21,7 @@ export interface SeededChatFolder {
 
 /** Turn the folder feature on for the whole server. Call before `page.goto`. */
 export async function enableChatFolders(baseURL: string): Promise<void> {
-    const res = await request(`${baseURL}/api/admin/config`, {
-        method: 'PUT',
-        body: JSON.stringify({ 'features.chatFolders': true }),
-    });
+    const res = await updateServerSettings(baseURL, { 'features.chatFolders': true });
     if (res.status !== 200) {
         throw new Error(`Failed to enable chat folders: ${res.status} ${res.body}`);
     }

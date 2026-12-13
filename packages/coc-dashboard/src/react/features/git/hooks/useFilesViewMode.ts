@@ -2,7 +2,7 @@
  * useFilesViewMode — shared hook for flat/tree file-list preference.
  *
  * Reads and writes the `filesViewMode` field in per-repo preferences
- * (`PATCH /api/workspaces/:id/preferences`). All git file-list views
+ * (SettingService, WORKSPACE scope). All git file-list views
  * (commits, branch changes, working tree) share this single preference.
  */
 

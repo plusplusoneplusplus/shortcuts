@@ -10,7 +10,7 @@ import {
     type SkillRepoSummary,
 } from './skills-ui-model';
 
-export type WorkspaceSkillsClient = Pick<CocClient, 'skills' | 'preferences'>;
+export type WorkspaceSkillsClient = Pick<CocClient, 'skills' | 'preferences' | 'options'>;
 export type WorkspaceSkillsClientResolver = (workspaceId: string) => WorkspaceSkillsClient;
 export type SkillsNotification = (message: string, type: 'success' | 'error') => void;
 

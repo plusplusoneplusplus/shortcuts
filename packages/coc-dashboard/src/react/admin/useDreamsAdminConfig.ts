@@ -15,6 +15,7 @@ import { applyRuntimeConfigPatch } from '../utils/config';
 import { loadDreamProviderActivity, type AgentProviderWorkActivity } from '../shared/providerActivity';
 import type { DreamsConfigForm } from '../features/dreams/DreamsView';
 import { useAdminServer } from './adminTarget';
+import { updateServerConfig } from '../api/settings';
 
 const EMPTY_DREAMS: DreamsConfigForm = { enabled: false, provider: '', model: '', timeoutMinutes: '60', intervalMinutes: '5' };
 
@@ -66,13 +67,13 @@ export function useDreamsAdminConfig({ addToast, activityActive }: UseDreamsAdmi
         }
         setDreamsSaving(true);
         try {
-            await adminServer.client.admin.updateConfig({
+            await updateServerConfig({
                 'dreams.enabled': dreamsForm.enabled,
                 'dreams.provider': dreamsForm.provider || null,
                 'dreams.model': dreamsForm.model.trim() || null,
                 'dreams.idleCheckIntervalMs': intervalMinutes * 60_000,
                 'dreams.timeoutMs': timeoutMinutes * 60_000,
-            });
+            }, adminServer.client);
             addToast('Settings saved', 'success');
             if (!adminServer.isRemote) invalidateDisplaySettings();
             if (!adminServer.isRemote) applyRuntimeConfigPatch({ dreamsEnabled: dreamsForm.enabled });

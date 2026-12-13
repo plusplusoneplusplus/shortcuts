@@ -1,11 +1,15 @@
 /**
  * Tests the PreferencesSection component rendered inside the AdminPanel:
- * - Loads theme and reposSidebarCollapsed from GET /api/preferences
- * - Changing theme triggers PATCH /api/preferences + success toast
+ * - Loads theme and reposSidebarCollapsed from the user settings (SettingService, USER scope)
+ * - Changing theme writes the user setting (UpdateSettings) + success toast
  * - API failure shows error state in the preferences card
  */
 
 import { test, expect } from './fixtures/server-fixture';
+
+const isUserSettingsCall = (req: import('@playwright/test').Request, method: 'GetSettings' | 'UpdateSettings') =>
+    req.url().includes(`/rpc/coc.v1.SettingService/${method}`)
+    && JSON.parse(req.postData() ?? '{}').scope?.kind === 'SETTING_SCOPE_KIND_USER';
 
 // ================================================================
 // Helpers
@@ -60,7 +64,7 @@ test.describe('Admin: Preferences section', () => {
     // TC2: Changing theme patches preference
     // ----------------------------------------------------------------
 
-    test('changing theme sends PATCH and shows success toast', async ({ page, serverUrl }) => {
+    test('changing theme saves the user setting and shows success toast', async ({ page, serverUrl }) => {
         await navigateToAdmin(page, serverUrl);
         await gotoSettingsSubTab(page, 'appearance');
 
@@ -70,16 +74,14 @@ test.describe('Admin: Preferences section', () => {
         // Change theme to 'dark' (Appearance card uses per-card Save model)
         await page.selectOption('[data-testid="pref-theme"]', 'dark');
 
-        const patchPromise = page.waitForRequest(req =>
-            req.url().includes('/api/preferences') && req.method() === 'PATCH',
-        );
+        const patchPromise = page.waitForRequest(req => isUserSettingsCall(req, 'UpdateSettings'));
 
         // Click Save on the Appearance & Navigation card
         await page.click('[data-testid="settings-appearance-save"]');
 
         const patchReq = await patchPromise;
         const body = JSON.parse(patchReq.postData() ?? '{}');
-        expect(body.theme).toBe('dark');
+        expect(body.values.theme).toBe('dark');
 
         // Success toast should appear
         await expect(page.locator('.toast-success')).toBeVisible({ timeout: 5000 });
@@ -91,10 +93,10 @@ test.describe('Admin: Preferences section', () => {
     // ----------------------------------------------------------------
 
     test('preferences load failure falls back to default theme without crashing', async ({ page, serverUrl }) => {
-        // Abort GET only after the admin panel is open. Aborting every GET breaks App bootstrap
+        // Abort user-settings reads only after the admin panel is open. Aborting every read breaks App bootstrap
         // (welcome state never loads), which leaves the welcome modal blocking #admin-toggle.
-        await page.route('**/api/preferences', async (route, req) => {
-            if (req.method() === 'GET') {
+        await page.route('**/rpc/coc.v1.SettingService/GetSettings', async (route, req) => {
+            if (isUserSettingsCall(req, 'GetSettings')) {
                 const adminOpen = await page.locator('#view-admin').isVisible().catch(() => false);
                 if (adminOpen) return route.abort('failed');
             }

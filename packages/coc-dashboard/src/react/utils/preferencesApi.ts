@@ -1,6 +1,5 @@
-import { CocApiError } from '@plusplusoneplusplus/coc-client';
 import type { OnboardingProgress } from '../contexts/AppContext';
-import { getSpaCocClient, translateSpaCocClientError } from '../api/cocClient';
+import { patchUserPreferences } from '../api/settings';
 
 export interface GlobalPreferencePatch {
     hasSeenWelcome?: boolean;
@@ -16,13 +15,6 @@ export interface GlobalPreferencePatch {
     };
 }
 
-export async function patchGlobalPreferences(patch: GlobalPreferencePatch): Promise<any> {
-    try {
-        return await getSpaCocClient().preferences.patchGlobal(patch);
-    } catch (error) {
-        if (error instanceof CocApiError) {
-            throw new Error(error.message);
-        }
-        translateSpaCocClientError(error);
-    }
+export function patchGlobalPreferences(patch: GlobalPreferencePatch): Promise<unknown> {
+    return patchUserPreferences(patch);
 }

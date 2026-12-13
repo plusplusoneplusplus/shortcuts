@@ -143,7 +143,7 @@ export const test = base.extend<ServerFixture & { _context: ServerContext }>({
 
         // Isolate admin-config writes per-test: point `configPath` at a unique
         // file inside tmpDir so concurrent tests don't clobber each other's
-        // ~/.coc/config.yaml (PUT /api/admin/config is otherwise global and
+        // ~/.coc/config.yaml (server-scope settings writes are otherwise global and
         // racy across parallel workers).
         const configPath = path.join(tmpDir, 'config.yaml');
 

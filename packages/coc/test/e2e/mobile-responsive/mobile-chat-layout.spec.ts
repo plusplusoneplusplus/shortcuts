@@ -17,7 +17,7 @@ import * as fs from 'fs';
 import * as os from 'os';
 import * as path from 'path';
 import { test, expect, safeRmSync } from '../fixtures/server-fixture';
-import { request, seedQueueTask, seedWorkspace } from '../fixtures/seed';
+import { request, seedQueueTask, seedWorkspace, updateServerSettings } from '../fixtures/seed';
 import type { Page } from '@playwright/test';
 import { MOBILE } from './viewports';
 
@@ -60,10 +60,7 @@ test.describe('Mobile chat layout', () => {
     test('projects look: sidebar is a drawer and the thread composer stays on screen', async ({ page, serverUrl, mockAI }) => {
         const { wsId, processId, cleanup } = await seedCompletedChat(serverUrl, mockAI, 'mproj');
         try {
-            const res = await request(`${serverUrl}/api/admin/config`, {
-                method: 'PUT',
-                body: JSON.stringify({ 'features.projectsShell': true }),
-            });
+            const res = await updateServerSettings(serverUrl, { 'features.projectsShell': true });
             expect(res.status).toBe(200);
 
             await page.goto(`${serverUrl}/#projects`);

@@ -12,7 +12,7 @@
 
 import { type Page } from '@playwright/test';
 import { test, expect } from './fixtures/server-fixture';
-import { seedWorkspace, request } from './fixtures/seed';
+import { seedWorkspace, request, updateServerSettings, patchUserSettings } from './fixtures/seed';
 import { seedSchedule } from './fixtures/schedule-seed';
 import { gotoWorkspace } from './fixtures/remote-shell';
 
@@ -21,10 +21,7 @@ import { gotoWorkspace } from './fixtures/remote-shell';
 // ────────────────────────────────────────────────────────────────────────────
 
 async function disableSchedulesInScheduledSlide(serverUrl: string): Promise<void> {
-    const res = await request(`${serverUrl}/api/admin/config`, {
-        method: 'PUT',
-        body: JSON.stringify({ 'features.schedulesInScheduledSlide': false }),
-    });
+    const res = await updateServerSettings(serverUrl, { 'features.schedulesInScheduledSlide': false });
     if (res.status !== 200) {
         throw new Error(`Failed to disable schedules-in-slide feature: ${res.status} ${res.body}`);
     }
@@ -34,12 +31,9 @@ async function disableSchedulesInScheduledSlide(serverUrl: string): Promise<void
 async function navigateToSchedules(page: Page, serverUrl: string, workspaceId: string): Promise<void> {
     await disableSchedulesInScheduledSlide(serverUrl);
     // Pre-dismiss the welcome modal AND concept tour so neither blocks pointer events.
-    await request(`${serverUrl}/api/preferences`, {
-        method: 'PATCH',
-        body: JSON.stringify({
-            hasSeenWelcome: true,
-            onboardingProgress: { hasCompletedTour: true, dismissed: true },
-        }),
+    await patchUserSettings(serverUrl, {
+        hasSeenWelcome: true,
+        onboardingProgress: { hasCompletedTour: true, dismissed: true },
     });
     await gotoWorkspace(page, serverUrl, workspaceId, 'schedules');
     await expect(page.locator('button[data-subtab="schedules"]')).toHaveAttribute('data-active', 'true');
