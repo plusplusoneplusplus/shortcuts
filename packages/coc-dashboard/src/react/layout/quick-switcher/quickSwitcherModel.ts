@@ -25,6 +25,8 @@ export interface QuickSwitcherItem {
     recency?: number;
     /** When the user last opened this item (epoch ms), from the recents list. */
     lastUsed?: number;
+    attention?: string;
+    snippet?: string;
 }
 
 export interface QuickSwitcherResult {
@@ -46,6 +48,7 @@ export interface QuickSwitcherWorkspaceInput {
 export interface QuickSwitcherBuildOptions {
     /** Name of the machine this dashboard's server runs on; defaults to `This machine`. */
     localMachine?: string;
+    projectsShell?: boolean;
 }
 
 export interface QuickSwitcherChatInput {
@@ -58,6 +61,9 @@ export interface QuickSwitcherChatInput {
     activityAt?: string | number;
     parentProcessId?: string;
     archived?: boolean;
+    pendingAskUserCount?: number;
+    status?: string;
+    startTime?: string;
 }
 
 export const QUICK_SWITCHER_PAGES: readonly { id: string; label: string; detail: string }[] = [
@@ -127,10 +133,20 @@ export function buildQuickSwitcherItems(
             label,
             detail: joinDetail(localNames.get(chat.workspaceId), localMachine),
             hash: chatHash(chat.workspaceId, chat.id),
-            recency: toMs(chat.activityAt) ?? toMs(chat.lastEventAt),
+            recency: toMs(chat.activityAt) ?? toMs(chat.lastEventAt) ?? toMs(chat.startTime),
+            attention: (chat.pendingAskUserCount ?? 0) > 0 ? 'Waiting for your answer'
+                : chat.status === 'failed' ? 'Failed' : undefined,
         });
     }
-    for (const page of QUICK_SWITCHER_PAGES) {
+    const pages = options.projectsShell ? [
+        { id: 'repos/global-workspace-00/chats', label: 'New chat', detail: 'Start a global chat' },
+        { id: 'projects', label: 'Projects', detail: 'Browse projects' },
+        { id: 'inbox', label: 'Inbox', detail: 'Threads that need you' },
+        { id: 'artifacts', label: 'Artifacts', detail: 'Browse saved artifacts' },
+        { id: 'scheduled', label: 'Scheduled', detail: 'Manage scheduled tasks' },
+        { id: 'admin', label: 'Settings', detail: 'Open settings' },
+    ] : QUICK_SWITCHER_PAGES;
+    for (const page of pages) {
         add({ key: `page:${page.id}`, kind: 'page', label: page.label, detail: page.detail, hash: '#' + page.id });
     }
     return items;
@@ -181,14 +197,12 @@ export function scoreMatch(query: string, text: string): number | null {
 }
 
 const KIND_ORDER: Record<QuickSwitcherItemKind, number> = { workspace: 0, chat: 1, page: 2 };
-const KIND_SECTION: Record<QuickSwitcherItemKind, string> = { workspace: 'Workspaces', chat: 'Chats', page: 'Pages' };
 
 /**
  * Filter and rank items for a query.
  *
- * Empty query: a Recent section (the last used items, newest first), then
- * workspaces, chats by server recency, and pages, each without the items
- * already under Recent. Typing: match quality first, plus a small fading
+ * Empty query: attention, recent visits/chats, actions, then remaining
+ * workspaces, without duplicates. Typing: match quality first, plus a small fading
  * bonus for recently used items so they win near ties.
  */
 export function rankQuickSwitcherItems(
@@ -199,17 +213,19 @@ export function rankQuickSwitcherItems(
 ): QuickSwitcherResult[] {
     const q = query.trim();
     if (!q) {
-        const recent = items.filter(i => i.lastUsed !== undefined)
-            .sort((a, b) => b.lastUsed! - a.lastUsed! || a.label.localeCompare(b.label))
-            .slice(0, QUICK_SWITCHER_RECENT_LIMIT);
-        const recentKeys = new Set(recent.map(i => i.key));
-        const rest = items.filter(i => !recentKeys.has(i.key))
-            .sort((a, b) => KIND_ORDER[a.kind] - KIND_ORDER[b.kind]
-                || (b.recency ?? 0) - (a.recency ?? 0)
-                || a.label.localeCompare(b.label));
+        const attention = items.filter(item => item.attention && (item.attention !== 'Failed' || now - (item.recency ?? 0) < 86400000))
+            .sort((a, b) => (b.recency ?? 0) - (a.recency ?? 0)).slice(0, 6);
+        const used = new Set(attention.map(item => item.key));
+        const recent = items.filter(item => !used.has(item.key) && (item.lastUsed !== undefined || item.kind === 'chat'))
+            .sort((a, b) => (b.lastUsed ?? b.recency ?? 0) - (a.lastUsed ?? a.recency ?? 0)).slice(0, QUICK_SWITCHER_RECENT_LIMIT);
+        recent.forEach(item => used.add(item.key));
+        const actions = items.filter(item => !used.has(item.key) && item.kind === 'page');
+        actions.forEach(item => used.add(item.key));
         return [
-            ...recent.map(item => ({ item, section: 'Recent' })),
-            ...rest.map(item => ({ item, section: KIND_SECTION[item.kind] })),
+            ...attention.map(item => ({ item, section: 'Needs attention' })),
+            ...recent.map(item => ({ item, section: 'Recents' })),
+            ...actions.map(item => ({ item, section: 'Actions' })),
+            ...items.filter(item => !used.has(item.key) && item.kind === 'workspace').map(item => ({ item, section: 'Projects & repos' })),
         ].slice(0, limit);
     }
     const scored: { item: QuickSwitcherItem; score: number }[] = [];
