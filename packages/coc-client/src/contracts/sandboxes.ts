@@ -50,6 +50,28 @@ export interface CreateSandboxRequest {
     origin?: SandboxOrigin;
     /** Retry key: a request with the same key within 24 hours returns the sandbox the first one made. */
     requestId?: string;
+    /** First message to queue in the sandbox once it is ready (a sandbox thread). */
+    firstChat?: SandboxFirstChatRequest;
+}
+
+/** The first chat a sandbox thread queues once its sandbox is ready. */
+export interface SandboxFirstChatRequest {
+    content: string;
+    /** Default `autopilot`. */
+    mode?: 'ask' | 'autopilot';
+    provider?: string;
+    model?: string;
+    reasoningEffort?: string;
+    effortTier?: string;
+    /** Task attachments (`payload.attachments`) for uploads the content names, sent by another server. */
+    attachments?: unknown[];
+}
+
+/** Where a sandbox's first chat stands. */
+export interface SandboxFirstChat {
+    state: 'pending' | 'started' | 'failed';
+    processId?: string;
+    error?: string;
 }
 
 /** A repo a sandbox can add on demand: checked out on the sandbox's branch when asked. */
@@ -211,6 +233,8 @@ export interface SandboxInfo {
     sizeBytes?: number;
     /** Chats in this sandbox; present on list and get responses. */
     chats?: SandboxChat[];
+    /** The first chat the create request asked for, once queued or failed. */
+    firstChat?: SandboxFirstChat;
     /** Made for one of this server's own projects; works even when hosting for other servers is off. */
     local?: boolean;
 }

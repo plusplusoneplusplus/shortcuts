@@ -1620,7 +1620,7 @@ timeout: 300
                     "gitCommitLookup": false,
                     "gitWorktreeExecution": true,
                     "htmlPageTab": true,
-                    "mcpServer": false,
+                    "mcpServer": true,
                     "nativeCliSessions": false,
                     "pinnedScopes": true,
                     "projectsShell": false,
