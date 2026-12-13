@@ -12,7 +12,6 @@ import { handleMessagingCommand, invalidCommandReply, NO_CHAT_WORKSPACE_REPLY, t
 import { RemoteRefMemory, type MessagingRemoteDirectory } from './remote-browse';
 import { admitBotControlledFollowUp } from './bot-control-admission';
 import { createBotControlMetadata, validateBotControlMetadata } from './bot-control-metadata';
-import type { MessagingHandOff } from './job-handoff';
 import type { ProjectOrchestratorLookup } from './project-orchestrator';
 import { IncomingImagesError, MAX_MESSAGING_IMAGES, prepareIncomingImages, type PreparedIncomingImages } from './incoming-images';
 import { cleanupTempDir } from '../core/image-utils';
@@ -57,8 +56,6 @@ export interface WhatsAppRouterDeps {
     /** Relayed ask_user questions; a matching reply is an answer, not a request. */
     questions?: Pick<AskUserQuestionRelayHub, 'tryAnswer'>;
     getBotManagedConversationsEnabled?: () => boolean;
-    /** Mode-prefixed messages to a sentinel start a separate handed-off job. */
-    handOff?: MessagingHandOff;
     isOwnMirrorMessage?: (message: InboundWAMessage) => boolean | Promise<boolean>;
 }
 
@@ -311,8 +308,6 @@ export class WhatsAppCommandRouter {
                 }
                 return;
             }
-            const handOff = await this.deps.handOff?.resolve(targetId, command.mode);
-            if (handOff && handOff.workspaceId !== workspaceId) throw new Error('WhatsApp conversation target is unavailable');
             checkConnection();
             checkImageSelection();
             if (this.pendingImages.count(scope) + (msg.images?.length ?? 0) > MAX_MESSAGING_IMAGES) {
@@ -325,37 +320,6 @@ export class WhatsAppCommandRouter {
                 this.clearImageReferences();
             }
             const turnImages = [...(pendingImages ?? []), ...(msg.images ?? [])];
-            if (handOff && turnImages.length) {
-                const taskId = randomUUID();
-                const binding: WhatsAppBinding = {
-                    groupJid: msg.chatJid, workspaceId: handOff.workspaceId,
-                    processId: toQueueProcessId(taskId), taskId, inboundId: msg.messageId,
-                    outboundIds: [], nextPart: 0, status: 'delivered', notice: true,
-                    ...(sourceMessageIds ? { sourceMessageIds } : {}),
-                };
-                stage = 'chat-admission';
-                if (!await this.deps.bindings.admit(binding, async () => {
-                    if (!this.deps.dataDir) throw new IncomingImagesError('storage');
-                    images = await prepareIncomingImages(this.deps.dataDir, handOff.workspaceId, turnImages, signal);
-                    checkConnection();
-                    await this.deps.handOff!.start(handOff, command.args,
-                        { connector: 'whatsapp', chatKey: msg.chatJid }, { taskId, images });
-                }, this.deps.getTask)) return;
-                admitted = true;
-                stage = 'post-admission';
-                await react();
-                return;
-            }
-            if (handOff) {
-                stage = 'handoff';
-                await this.deps.handOff!.start(handOff, command.args, { connector: 'whatsapp', chatKey: msg.chatJid });
-                admitted = true;
-                stage = 'post-admission';
-                // No receipt: the job reports through notices. Remember the inbound id so a redelivery is ignored.
-                this.deps.bindings.recordOutbound(msg.messageId);
-                await react();
-                return;
-            }
             const taskId = randomUUID();
             const processId = targetId ?? toQueueProcessId(taskId);
             const binding: WhatsAppBinding = {

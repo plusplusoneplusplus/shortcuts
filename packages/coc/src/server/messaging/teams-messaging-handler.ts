@@ -33,7 +33,6 @@ import type { BotControlMetadata } from '@plusplusoneplusplus/forge/ai';
 import { createBotControlMetadata, validateBotControlMetadata } from './bot-control-metadata';
 import { admitBotControlledFollowUp } from './bot-control-admission';
 import type { MessagingJobNotices } from './job-notices';
-import type { MessagingHandOff } from './job-handoff';
 import { IncomingImagesError, prepareIncomingImages, type PreparedIncomingImages } from './incoming-images';
 import { cleanupTempDir } from '../core/image-utils';
 import type { InboundTeamsMessage } from '@plusplusoneplusplus/coc-connector/teams';
@@ -95,8 +94,6 @@ export interface TeamsMessagingRoutesOptions {
     questionRelay?: Pick<AskUserQuestionRelayHub, 'register' | 'tryAnswer'>;
     /** Completion notices for handed-off jobs; posted as job-bound thread roots. */
     jobNotices?: Pick<MessagingJobNotices, 'register' | 'reconcile'>;
-    /** Mode-prefixed messages to a sentinel start a separate handed-off job. */
-    handOff?: MessagingHandOff;
     isOwnMirrorMessage?: (message: InboundTeamsMessage, teamId: string, accountKey: string | undefined, isSelf: boolean | undefined) => boolean | Promise<boolean>;
 }
 
@@ -358,16 +355,7 @@ export function registerTeamsMessagingRoutes(
             getQuota: opts.getQuota,
             compact: opts.compact,
             remotes: opts.remotes,
-            handOff: opts.handOff,
-            ...(relay && opts.handOff ? {
-                admitImageHandOff: (msg, target, message, origin) => relay.admitNew(msg, target.workspaceId,
-                    taskId => withImages(msg, target.workspaceId, taskId, async images => {
-                        if (!images) throw new IncomingImagesError('storage');
-                        await opts.handOff!.start(target, message, origin, { taskId, images });
-                        return taskId;
-                    }), undefined, { admissionOnly: true, prompt: message, handOffParentProcessId: target.parentProcessId }),
-            } : {}),
-            handOffOrigin: msg => {
+            jobOrigin: msg => {
                 const teamId = manager.getStatus().teamId;
                 return teamId ? {
                     connector: 'teams', chatKey: teamsQuestionChatKey(teamId, msg.channelId),

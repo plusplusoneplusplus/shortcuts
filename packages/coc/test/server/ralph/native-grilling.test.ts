@@ -10,7 +10,6 @@ import { RalphSessionStore } from '../../../src/server/ralph/ralph-session-store
 import { launchRalphSession } from '../../../src/server/ralph/ralph-launch-service';
 import { DelegatedJobStore, grillingResultJob } from '../../../src/server/delegation/delegated-job-store';
 import { DelegatedJobResults } from '../../../src/server/delegation/delegated-job-results';
-import { createSentinelDelegationEnqueue } from '../../../src/server/delegation/sentinel-delegation-enqueue';
 import { sharedTestDatabase } from '../../helpers/test-database';
 
 describe('native Ralph grilling admission and recovery', () => {
