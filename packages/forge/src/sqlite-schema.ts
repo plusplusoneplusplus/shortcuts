@@ -40,15 +40,16 @@ export interface WalCheckpointResult {
 }
 
 /**
- * Copy the WAL back into the database file and truncate it to zero bytes.
+ * Copy the WAL back into the database file and, in TRUNCATE mode (the
+ * default), truncate it to zero bytes. PASSIVE only copies what it can.
  * Auto-checkpoints never shrink the file, and a WAL left large by a past run
  * makes every read slower, so the process store runs this once when it opens.
  * Without a busy timeout it never waits: when another connection (usually
  * another process) holds an old read transaction, it returns `busy` and copies
  * what it can. Copying a large WAL takes as long as writing those pages.
  */
-export function checkpointWal(db: NativeDatabase): WalCheckpointResult {
-    const rows = db.pragma<Array<Record<string, unknown>>>('wal_checkpoint(TRUNCATE)');
+export function checkpointWal(db: NativeDatabase, mode: 'PASSIVE' | 'TRUNCATE' = 'TRUNCATE'): WalCheckpointResult {
+    const rows = db.pragma<Array<Record<string, unknown>>>(`wal_checkpoint(${mode})`);
     const row = rows[0] ?? {};
     return {
         busy: Number(row.busy ?? 0) !== 0,

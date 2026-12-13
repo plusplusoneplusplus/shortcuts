@@ -42,7 +42,10 @@ import type { BotControlMetadata, PendingMessage, ActiveProviderSession } from '
 import type { AIBackendType } from './ai/types';
 import type { ProcessOwnerProjection, RelayRequestProjection } from './relay-request-projection';
 import type { TokenUsage } from '@plusplusoneplusplus/coc-agent-sdk';
-import { checkpointWal, initializeDatabase } from './sqlite-schema';
+import { checkpointWal, initializeDatabase, type WalCheckpointResult } from './sqlite-schema';
+
+/** How often the store checks that the WAL is being checkpointed. */
+const WAL_WATCH_MS = 5 * 60 * 1000;
 import { getLogger } from '@plusplusoneplusplus/coc-core/logger';
 import { computeMessagePreview } from './utils/message-preview';
 
@@ -637,6 +640,38 @@ export class SqliteProcessStore implements ProcessStore {
      * a long read transaction), say so: auto-checkpoints can't make progress
      * past that reader either, so the WAL keeps growing until it closes.
      */
+    private walWatch: ReturnType<typeof setInterval> | undefined;
+    private walStuckSince: number | undefined;
+
+    /**
+     * Every few minutes, run a passive checkpoint (it never waits) and warn
+     * once when the WAL is not being copied back, with how many frames are
+     * stuck and the error if the checkpoint itself fails. SQLite's own
+     * auto-checkpoint fails silently, so this is what shows a pinned WAL in
+     * the server log before it grows to gigabytes.
+     */
+    watchWal(): WalCheckpointResult | undefined {
+        let result: WalCheckpointResult;
+        try {
+            result = checkpointWal(this.db, 'PASSIVE');
+        } catch (err) {
+            if (this.walStuckSince === undefined) {
+                this.walStuckSince = Date.now();
+                getLogger().warn('sqlite-process-store', `WAL checkpoint failed on ${this.dbPath}: ${err instanceof Error ? err.message : String(err)}`);
+            }
+            return undefined;
+        }
+        const stuck = result.busy || result.checkpointed < result.log;
+        if (stuck && this.walStuckSince === undefined) {
+            this.walStuckSince = Date.now();
+            getLogger().warn('sqlite-process-store', `WAL checkpoint is not keeping up on ${this.dbPath}: ${result.checkpointed}/${result.log} frames copied back; a connection holds an old read transaction`);
+        } else if (!stuck && this.walStuckSince !== undefined) {
+            getLogger().info('sqlite-process-store', `WAL checkpoint caught up on ${this.dbPath} after ${Math.round((Date.now() - this.walStuckSince) / 1000)} s`);
+            this.walStuckSince = undefined;
+        }
+        return result;
+    }
+
     private checkpointWalOnOpen(): void {
         const walPath = `${this.dbPath}-wal`;
         let before = 0;
@@ -661,6 +696,8 @@ export class SqliteProcessStore implements ProcessStore {
         this.db = new NativeDatabase(options.dbPath);
         initializeDatabase(this.db);
         this.checkpointWalOnOpen();
+        this.walWatch = setInterval(() => this.watchWal(), WAL_WATCH_MS);
+        this.walWatch.unref?.();
 
         // Prepare cached statements
         this.insertProcessStmt = this.db.prepare(`
@@ -2364,6 +2401,8 @@ export class SqliteProcessStore implements ProcessStore {
     // ========================================================================
 
     close(): void {
+        if (this.walWatch) clearInterval(this.walWatch);
+        this.walWatch = undefined;
         this.db.close();
     }
 

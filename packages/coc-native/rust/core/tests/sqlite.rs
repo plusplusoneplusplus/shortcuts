@@ -199,6 +199,74 @@ fn transaction_commits_and_rolls_back_callback_failures() {
 }
 
 #[test]
+fn failed_commit_rolls_back_instead_of_leaving_the_writer_in_a_transaction() {
+    // A COMMIT that fails (here a deferred foreign key; in the field an I/O
+    // error) must not leave the writer inside the transaction. Otherwise every
+    // later transaction nests as a savepoint that never commits: other
+    // connections stop seeing writes and the WAL is never checkpointed.
+    let directory = tempdir().unwrap();
+    let path = directory.path().join("failed-commit.db");
+    let database = Database::open(&path, false).unwrap();
+    database
+        .exec(
+            "PRAGMA journal_mode=WAL; PRAGMA foreign_keys=ON;
+             CREATE TABLE parents (id INTEGER PRIMARY KEY);
+             CREATE TABLE children (parent INTEGER REFERENCES parents(id) DEFERRABLE INITIALLY DEFERRED);
+             CREATE TABLE items (value INTEGER);",
+        )
+        .unwrap();
+    let error = database
+        .transaction(|| {
+            database.exec("INSERT INTO children VALUES (42)")?;
+            Ok(())
+        })
+        .unwrap_err();
+    assert!(error.to_string().contains("FOREIGN KEY"), "{error}");
+
+    database
+        .transaction(|| {
+            database.exec("INSERT INTO items VALUES (1)")?;
+            Ok(())
+        })
+        .unwrap();
+    let other = Database::open(&path, true).unwrap();
+    let rows = other
+        .prepare("SELECT (SELECT COUNT(*) FROM items) AS items, (SELECT COUNT(*) FROM children) AS children")
+        .all(&Parameters::None)
+        .unwrap();
+    assert_eq!(rows[0]["items"], Value::Integer(1), "the next transaction committed");
+    assert_eq!(rows[0]["children"], Value::Integer(0), "the failed one rolled back");
+    let checkpoint = database.pragma("wal_checkpoint(PASSIVE)").unwrap();
+    assert_eq!(checkpoint[0]["busy"], Value::Integer(0));
+    assert_eq!(checkpoint[0]["log"], checkpoint[0]["checkpointed"]);
+}
+
+#[test]
+fn panicking_transaction_callback_rolls_back() {
+    let directory = tempdir().unwrap();
+    let path = directory.path().join("panic.db");
+    let database = Database::open(&path, false).unwrap();
+    database.exec("PRAGMA journal_mode=WAL; CREATE TABLE items (value INTEGER)").unwrap();
+    let outcome = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
+        let _ = database.transaction(|| -> coc_native_core::sqlite::Result<()> {
+            database.exec("INSERT INTO items VALUES (1)")?;
+            panic!("callback failed");
+        });
+    }));
+    assert!(outcome.is_err());
+    database
+        .transaction(|| {
+            database.exec("INSERT INTO items VALUES (2)")?;
+            Ok(())
+        })
+        .unwrap();
+    let other = Database::open(&path, true).unwrap();
+    let rows = other.prepare("SELECT value FROM items").all(&Parameters::None).unwrap();
+    assert_eq!(rows.len(), 1);
+    assert_eq!(rows[0]["value"], Value::Integer(2));
+}
+
+#[test]
 fn file_database_supports_wal_pooled_reads_and_readonly_handles() {
     let directory = tempdir().unwrap();
     let path = directory.path().join("database.sqlite");

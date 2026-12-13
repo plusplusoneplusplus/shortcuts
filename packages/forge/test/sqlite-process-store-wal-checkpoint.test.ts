@@ -90,4 +90,40 @@ describe('SqliteProcessStore WAL checkpoint on open', () => {
             store.close();
         }
     });
+
+    it('watchWal warns once while a reader pins the WAL and reports when it catches up', () => {
+        const store = new SqliteProcessStore({ dbPath });
+        const reader = new NativeDatabase(dbPath);
+        try {
+            reader.exec('BEGIN');
+            reader.prepare('SELECT COUNT(*) AS n FROM processes').get();
+            const db = store.getDatabase();
+            db.prepare("INSERT INTO processes (id, workspace_id, status, start_time) VALUES ('w1', 'ws', 'running', '2026-01-01')").run();
+            const pinned = store.watchWal()!;
+            expect(pinned.checkpointed).toBeLessThan(pinned.log);
+            store.watchWal();
+            expect(warnings.filter(message => message.includes('not keeping up'))).toHaveLength(1);
+            reader.exec('COMMIT');
+            const caughtUp = store.watchWal()!;
+            expect(caughtUp.checkpointed).toBe(caughtUp.log);
+            expect(infos.some(message => message.includes('caught up'))).toBe(true);
+        } finally {
+            reader.close();
+            store.close();
+        }
+    });
+
+    it('watchWal warns when the writer itself is stuck inside a transaction', () => {
+        const store = new SqliteProcessStore({ dbPath });
+        const db = store.getDatabase();
+        try {
+            db.exec('BEGIN');
+            db.prepare("INSERT INTO processes (id, workspace_id, status, start_time) VALUES ('w2', 'ws', 'running', '2026-01-01')").run();
+            expect(store.watchWal()).toBeUndefined();
+            expect(warnings.some(message => message.startsWith('WAL checkpoint failed'))).toBe(true);
+        } finally {
+            db.exec('ROLLBACK');
+            store.close();
+        }
+    });
 });
