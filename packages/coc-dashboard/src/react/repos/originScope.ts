@@ -15,7 +15,7 @@ export interface OriginScope {
 
 /**
  * Canonical origin ID for a workspace, shared with the server through
- * `@plusplusoneplusplus/forge/git/origin-id` so persisted origin keys agree.
+ * `@plusplusoneplusplus/coc-shared/git/origin-id` so persisted origin keys agree.
  *
  * One deliberate deviation from the forge API: forge throws for a local origin
  * with no workspace ID, because a server-side caller that reaches that state has

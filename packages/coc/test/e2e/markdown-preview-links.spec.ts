@@ -67,7 +67,7 @@ test.beforeAll(async () => {
             createRoot(document.getElementById('fixture')).render(<ThemeProvider><Fixture /></ThemeProvider>);
         ` },
         bundle: true, write: false, format: 'iife', platform: 'browser', jsx: 'automatic',
-        alias: { '@plusplusoneplusplus/forge/editor/rendering': path.resolve('../forge/src/editor/rendering/index.ts') },
+        alias: { '@plusplusoneplusplus/coc-shared/editor/rendering': path.resolve('../coc-shared/src/editor/rendering/index.ts') },
         outfile: 'markdown-preview-fixture.js',
         loader: { '.css': 'css', '.ttf': 'dataurl', '.woff2': 'dataurl' },
         conditions: ['production'],
