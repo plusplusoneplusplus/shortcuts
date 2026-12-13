@@ -51,6 +51,27 @@ describe('built IC3 session and credential provider', () => {
         })).rejects.toMatchObject({ code: 'Authentication', delivery: 'NotAttempted' });
         expect(getCredential.mock.calls[1][0]).toMatchObject({ purpose, forceRefresh: false });
     });
+    const writes = [
+        { kind: 'editMessage', conversationId: '48:notes', messageId: '123', content: { type: 'text', value: 'edited' } },
+        { kind: 'deleteMessage', conversationId: '48:notes', messageId: '123' },
+        { kind: 'removeReaction', conversationId: '48:notes', messageId: '123', reaction: 'like' },
+        { kind: 'sendTyping', conversationId: '19:chat@thread.v2' },
+        { kind: 'markRead', conversationId: '48:notes', upToMessageId: '123' },
+    ] as const;
+    it.each(writes)('acquires a write credential and pins the account for $kind', async request => {
+        const getCredential = vi.fn().mockResolvedValueOnce(credential()).mockResolvedValue({ ...credential(), userId: 'other-account' });
+        const value = session({ getCredential });
+        await value.connect();
+        await expect(value.request(request)).rejects.toMatchObject({ code: 'Authentication', delivery: 'NotAttempted' });
+        expect(getCredential.mock.calls[1][0]).toMatchObject({ purpose: 'write', forceRefresh: false });
+    });
+    it.each(writes)('rejects an empty target for $kind before credential acquisition', async request => {
+        const getCredential = vi.fn(async () => credential());
+        const value = session({ getCredential });
+        await value.connect();
+        await expect(value.request({ ...request, conversationId: '' })).rejects.toMatchObject({ code: 'InvalidTarget' });
+        expect(getCredential).toHaveBeenCalledOnce();
+    });
     it('rejects requests before connect and invalid targets before credential acquisition', async () => {
         const getCredential = vi.fn(async () => credential());
         const value = session({ getCredential });
