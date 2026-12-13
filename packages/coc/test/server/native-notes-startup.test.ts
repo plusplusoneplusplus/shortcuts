@@ -52,7 +52,9 @@ describe('native Notes capability at server startup', () => {
                 'module.exports.NativeWatchService = real.NativeWatchService;\n' +
                 'module.exports.NativeProcessStoreHandle = real.NativeProcessStoreHandle;\n' +
                 'module.exports.initializeProcessDatabase = real.initializeProcessDatabase;\n' +
-                'module.exports.processSchemaInfo = real.processSchemaInfo;\n');
+                'module.exports.processSchemaInfo = real.processSchemaInfo;\n' +
+                'module.exports.planSyncMirror = real.planSyncMirror;\n' +
+                'module.exports.planSyncUnionMerge = real.planSyncUnionMerge;\n');
         process.env.COC_NATIVE_PATH = addonPath;
         resetNativeAddonCache();
         return addonPath;
