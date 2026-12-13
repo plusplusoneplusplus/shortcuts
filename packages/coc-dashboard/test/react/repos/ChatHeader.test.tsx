@@ -57,12 +57,9 @@ vi.mock('../../../src/react/features/chat/ChatArtifactsMenu', () => ({
 }));
 
 vi.mock('../../../src/react/features/chat/conversation/ConversationMetadataPopover', () => ({
-    ConversationMetadataPopover: ({ onStartFreshSameContext, startingFreshSameContext, extraRows, toolInventoryTarget }: any) => (
+    ConversationMetadataPopover: ({ onStartFreshSameContext, startingFreshSameContext, extraRows }: any) => (
         <span
             data-testid="metadata-popover"
-            data-tools-owner={toolInventoryTarget?.workspaceId ?? ''}
-            data-tools-process={toolInventoryTarget?.processId ?? ''}
-            data-tools-refresh={toolInventoryTarget?.refreshKey ?? ''}
             data-has-fresh-handler={onStartFreshSameContext ? 'true' : 'false'}
             data-starting-fresh={startingFreshSameContext ? 'true' : 'false'}
             data-extra-row-labels={(extraRows ?? []).map((r: any) => r.label).join('|')}
@@ -638,19 +635,6 @@ describe('ChatHeader', () => {
     });
 
     describe('metadata info button placement', () => {
-        it.each([
-            { variant: 'inline' as const, isPopOut: false },
-            { variant: 'floating' as const, isPopOut: false },
-            { variant: 'inline' as const, isPopOut: true },
-        ])('preserves inventory identity through the $variant header (popout=$isPopOut)', host => {
-            const toolInventoryTarget = { client: { processes: {} } as any, workspaceId: 'raw-remote-owner', processId: 'remote-process', refreshKey: 'started-turn' };
-            render(<ChatHeader {...defaultProps({ ...host, toolInventoryTarget })} />);
-            const metadata = screen.getByTestId('metadata-popover');
-            expect(metadata.getAttribute('data-tools-owner')).toBe('raw-remote-owner');
-            expect(metadata.getAttribute('data-tools-process')).toBe('remote-process');
-            expect(metadata.getAttribute('data-tools-refresh')).toBe('started-turn');
-        });
-
         it('renders the metadata popover inline in the identity group (next to the title), not in overflow', () => {
             setTier('wide');
             render(<ChatHeader {...defaultProps()} />);

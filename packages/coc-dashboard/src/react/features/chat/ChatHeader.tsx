@@ -54,7 +54,6 @@ const CHAT_HEADER_WIDE_THRESHOLD = 960;
 export interface ChatHeaderProps {
     task: any;
     metadataProcess: any;
-    toolInventoryTarget?: ChatHeaderMetadata['toolInventoryTarget'];
     planPath: string;
     createdFiles: { filePath: string }[];
     pinnedFile: { filePath: string } | undefined;
@@ -273,7 +272,6 @@ export function buildOverflowItems(
 export function ChatHeader({
     task,
     metadataProcess,
-    toolInventoryTarget,
     planPath,
     createdFiles,
     pinnedFile,
@@ -434,7 +432,6 @@ export function ChatHeader({
                     always visible instead of buried in the overflow menu. */}
                 <ChatMetadataButton
                     metadataProcess={metadataProcess}
-                    toolInventoryTarget={toolInventoryTarget}
                     turnsCount={turns.length}
                     isPending={isPending}
                     onFork={onFork}

@@ -18,7 +18,6 @@ import { useWorkspaceOwner } from '../../repos/workspaceOwnerContext';
 import { useChatStyleSelectorEnabled } from '../../hooks/feature-flags/useChatStyleSelectorEnabled';
 import { useChatProviderSwitchingEnabled } from '../../hooks/feature-flags/useChatProviderSwitchingEnabled';
 import { useBotControlUpdates } from './hooks/useBotControlUpdates';
-import { useToolInventoryUpdates } from './hooks/useToolInventoryUpdates';
 import { isChatStyle, type ChatStyle, type ProcessAutoCompactState } from '@plusplusoneplusplus/coc-client';
 import { getCocClientForWorkspace, lookupCloneBaseUrl, resolveCloneRoute } from '../../repos/cloneRegistry';
 import { buildRemoteCloneKey, parseRemoteCloneKey } from '../../repos/cloneIdentity';
@@ -472,9 +471,6 @@ export function ChatDetail({ taskId, onBack, workspaceId, sourceSelectionId, sou
     const mcpOAuth = useChatMcpOAuthPrompts(
         JSON.stringify([historyBaseUrl, historyOwner, browserWorkspaceId, taskId, processId]), client,
         browserWorkspaceId, processId, historyOwnerAvailable,
-    );
-    const toolInventoryRevision = useToolInventoryUpdates(
-        historyBaseUrl, browserWorkspaceId, processDetails?.id,
     );
     const browserSourceClone = parseRemoteCloneKey(historyOwner) ?? parseRemoteCloneKey(owningWorkspaceId);
     const browserRoutingRef = browserWorkspaceId
@@ -2582,22 +2578,15 @@ export function ChatDetail({ taskId, onBack, workspaceId, sourceSelectionId, sou
 
     // One bundle feeding both the built-in header and `onHeaderMetadataChange`,
     // so the visible header and the published metadata can never diverge.
-    const toolInventoryTarget = useMemo(() => {
-        if (loading || !historyOwnerAvailable || !browserWorkspaceId || !processDetails?.id
-            || hydrationScope?.client !== client
-            || hydrationScope?.key !== conversationStateKey) return undefined;
-        return { client, workspaceId: browserWorkspaceId, processId: processDetails.id as string, refreshKey: toolInventoryRevision };
-    }, [loading, historyOwnerAvailable, browserWorkspaceId, processDetails?.id, client, conversationStateKey, hydrationScope, toolInventoryRevision]);
     const headerMetadata: ChatHeaderMetadata = useMemo(() => ({
         metadataProcess,
-        toolInventoryTarget,
         turnsCount: turns.length,
         isPending,
         onFork: metadataProcess && task?.status === 'completed' ? handleFork : undefined,
         forking,
         onStartFreshSameContext,
         startingFreshSameContext,
-    }), [metadataProcess, toolInventoryTarget, turns.length, isPending, task?.status, handleFork, forking, onStartFreshSameContext, startingFreshSameContext]);
+    }), [metadataProcess, turns.length, isPending, task?.status, handleFork, forking, onStartFreshSameContext, startingFreshSameContext]);
 
     const onHeaderMetadataChangeRef = useRef(onHeaderMetadataChange);
     onHeaderMetadataChangeRef.current = onHeaderMetadataChange;
@@ -2615,7 +2604,6 @@ export function ChatDetail({ taskId, onBack, workspaceId, sourceSelectionId, sou
                 <ChatHeader
                     task={task}
                     metadataProcess={headerMetadata.metadataProcess}
-                    toolInventoryTarget={headerMetadata.toolInventoryTarget}
                     planPath={effectivePlanPath}
                     createdFiles={displayFiles}
                     pinnedFile={pinnedFile}

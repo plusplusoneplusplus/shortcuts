@@ -18,7 +18,6 @@ import type {
   ProcessGetOptions,
   ProcessTurnsQuery,
   ConversationTurnsPage,
-  ConversationToolInventoryResponse,
   CreatePendingProcessMessageResponse,
   ProcessListQuery,
   ProcessListResponse,
@@ -117,13 +116,6 @@ export class ProcessesClient {
       query: query ? { ...query } : undefined,
       ...(options?.signal ? { signal: options.signal } : {}),
       ...(options?.priority ? { priority: options.priority } : {}),
-    });
-  }
-
-  getToolInventory(processId: string, query: { workspace: string }, options?: Pick<CocRequestOptions, 'signal'>): Promise<ConversationToolInventoryResponse> {
-    return this.transport.request<ConversationToolInventoryResponse>(`/processes/${encodePathSegment(processId)}/tool-inventory`, {
-      query,
-      ...(options?.signal ? { signal: options.signal } : {}),
     });
   }
 

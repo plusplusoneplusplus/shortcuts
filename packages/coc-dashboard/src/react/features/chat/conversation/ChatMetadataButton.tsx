@@ -6,7 +6,7 @@
  * rules for when the icon appears live in one place and can't drift apart per surface.
  */
 
-import { ConversationMetadataPopover, type MetaRow, type ConversationToolInventoryTarget } from './ConversationMetadataPopover';
+import { ConversationMetadataPopover, type MetaRow } from './ConversationMetadataPopover';
 import { readBotControl } from '../../../utils/botControl';
 
 /**
@@ -18,7 +18,6 @@ import { readBotControl } from '../../../utils/botControl';
 export interface ChatHeaderMetadata {
     /** Output of `buildMetadataProcess` — queue task merged with the process record. */
     metadataProcess: any;
-    toolInventoryTarget?: ConversationToolInventoryTarget;
     /** Only set for flag-enabled Sentinel chats with a known owner. */
     turnsCount: number;
     isPending: boolean;
@@ -38,7 +37,6 @@ export interface ChatMetadataButtonProps extends ChatHeaderMetadata {
 
 export function ChatMetadataButton({
     metadataProcess,
-    toolInventoryTarget,
     turnsCount,
     isPending,
     onFork,
@@ -53,7 +51,6 @@ export function ChatMetadataButton({
     return (
         <ConversationMetadataPopover
             process={metadataProcess}
-            toolInventoryTarget={toolInventoryTarget}
             turnsCount={turnsCount}
             extraRows={extraRows}
             triggerClassName={triggerClassName}
