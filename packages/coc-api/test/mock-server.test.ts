@@ -12,6 +12,8 @@ import { ChangeStage, FileStatus, RepoService } from '../src';
 import { AutoMergeState, CheckState, PullRequestFilter, PullRequestService } from '../src';
 import { RunState, WorkItemService, WorkItemStatus, WorkItemType } from '../src';
 import { SkillService, SkillSource } from '../src';
+import { SandboxCapacityState, SandboxPullRequestOutcome, SandboxService, SandboxState } from '../src';
+import { RemoteServerKind, RemoteServerService, RemoteServerStatus } from '../src';
 import { createMockServices, startMockCocServer, type MockCocServer } from '../src/mock';
 
 /** Every service the generated code declares, found by scanning src/gen. */
@@ -470,5 +472,33 @@ describe('mock CoC server', () => {
         await skills.setSkillEnabled({ repoId: '', name: 'draft', enabled: true });
         await skills.deleteSkill({ repoId: 'repo-shortcuts', name: 'impl' });
         await expect(skills.getSkill({ repoId: 'repo-shortcuts', name: 'impl' })).rejects.toMatchObject({ code: Code.NotFound });
+    });
+    it('lists sandboxes, restores, adds a repo, opens PRs and deletes', async () => {
+        const sbx = client(SandboxService);
+        expect((await sbx.listSandboxes({})).sandboxes.map(s => s.id)).toEqual(['sbx-1', 'sbx-2']);
+        expect(await sbx.getSandboxCapacity({})).toMatchObject({ state: SandboxCapacityState.OK, max: 4, active: 1, parked: 1 });
+        expect((await sbx.restoreSandbox({ id: 'sbx-2' })).sandbox?.state).toBe(SandboxState.READY);
+        await expect(sbx.restoreSandbox({ id: 'sbx-2' })).rejects.toMatchObject({ code: Code.FailedPrecondition });
+        expect((await sbx.addSandboxRepo({ id: 'sbx-2', repo: 'shortcuts' })).sandbox?.repos).toEqual(['coc-ios', 'shortcuts']);
+        const prs = await sbx.createSandboxPullRequests({ id: 'sbx-2' });
+        expect(prs.results.map(r => [r.repo, r.outcome])).toEqual([['coc-ios', SandboxPullRequestOutcome.EXISTING], ['shortcuts', SandboxPullRequestOutcome.CREATED]]);
+        await expect(sbx.deleteSandbox({ id: 'sbx-1' })).rejects.toMatchObject({ code: Code.FailedPrecondition });
+        await sbx.deleteSandbox({ id: 'sbx-1', force: true });
+        expect((await sbx.listSandboxes({})).sandboxes.map(s => s.id)).toEqual(['sbx-2']);
+    });
+    it('adds, tests, connects, updates and removes remote servers', async () => {
+        const rs = client(RemoteServerService);
+        expect((await rs.listRemoteServers({})).servers.map(s => s.label)).toEqual(['Mac', 'Cloud VM']);
+        expect(await rs.testRemoteServer({ kind: RemoteServerKind.URL, address: 'http://offline:4000' })).toMatchObject({ online: false });
+        await expect(rs.addRemoteServer({ kind: RemoteServerKind.SSH, address: 'box' })).rejects.toMatchObject({ code: Code.InvalidArgument });
+        const added = (await rs.addRemoteServer({ kind: RemoteServerKind.SSH, label: 'Box', address: 'box', localPort: 4100 })).server!;
+        const on = (await rs.connectRemoteServer({ id: added.id })).server!;
+        expect(on).toMatchObject({ status: RemoteServerStatus.ONLINE, effectiveUrl: 'http://127.0.0.1:4100' });
+        await rs.restartRemoteServer({ id: added.id });
+        const renamed = await rs.updateRemoteServer({ server: { id: added.id, label: 'Big box' }, updateMask: { paths: ['label'] } });
+        expect(renamed.server).toMatchObject({ label: 'Big box', address: 'box' });
+        expect((await rs.disconnectRemoteServer({ id: added.id })).server?.status).toBe(RemoteServerStatus.IDLE);
+        await rs.removeRemoteServer({ id: added.id });
+        await expect(rs.connectRemoteServer({ id: added.id })).rejects.toMatchObject({ code: Code.NotFound });
     });
 });

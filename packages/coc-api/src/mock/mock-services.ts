@@ -23,6 +23,10 @@ import { WorkItemService, type WorkItem } from '../gen/coc/v1/work_item_pb';
 import { createMockWorkItemService, defaultMockWorkItems } from './mock-work-items';
 import { SkillService } from '../gen/coc/v1/skill_pb';
 import { createMockSkillService, defaultMockSkills } from './mock-skills';
+import { SandboxService } from '../gen/coc/v1/sandbox_pb';
+import { createMockSandboxService, defaultMockSandboxes } from './mock-sandboxes';
+import { RemoteServerService } from '../gen/coc/v1/remote_server_pb';
+import { createMockRemoteServerService, defaultMockRemoteServers } from './mock-remote-servers';
 
 
 export interface MockServiceOptions {
@@ -534,6 +538,8 @@ export function createMockServices(options: MockServiceOptions = {}) {
     const pullRequests = createMockPullRequestService(options.pullRequests ?? defaultMockPullRequests());
     const workItems = createMockWorkItemService(options.workItems ?? defaultMockWorkItems());
     const skills = createMockSkillService(defaultMockSkills());
+    const sandboxes = createMockSandboxService(defaultMockSandboxes());
+    const remoteServers = createMockRemoteServerService(defaultMockRemoteServers());
 
     const routes = (router: ConnectRouter) => {
         router.service(ScheduleService, schedule);
@@ -547,7 +553,9 @@ export function createMockServices(options: MockServiceOptions = {}) {
         router.service(PullRequestService, pullRequests);
         router.service(WorkItemService, workItems);
         router.service(SkillService, skills);
+        router.service(SandboxService, sandboxes);
+        router.service(RemoteServerService, remoteServers);
     };
 
-    return { store, routes, services: [ServerService, ProjectService, ProviderService, ChatService, DeviceService, DocumentService, ScheduleService, RepoService, PullRequestService, WorkItemService, SkillService] };
+    return { store, routes, services: [ServerService, ProjectService, ProviderService, ChatService, DeviceService, DocumentService, ScheduleService, RepoService, PullRequestService, WorkItemService, SkillService, SandboxService, RemoteServerService] };
 }
