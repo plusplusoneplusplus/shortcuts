@@ -67,7 +67,7 @@ describe('project context', () => {
 
     beforeEach(async () => {
         resetProjectRepoClonesForTests();
-        tmp = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'project-context-')));
+        tmp = fs.realpathSync.native(fs.mkdtempSync(path.join(os.tmpdir(), 'project-context-')));
         dataDir = path.join(tmp, 'data');
         store = createMockProcessStore();
         notesRoot = path.join(tmp, 'notes');
