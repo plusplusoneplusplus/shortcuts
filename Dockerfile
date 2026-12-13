@@ -35,6 +35,7 @@ COPY packages/coc-agent-sdk/package.json   packages/coc-agent-sdk/
 COPY packages/coc-workflow/package.json    packages/coc-workflow/
 COPY packages/forge/package.json           packages/forge/
 COPY packages/coc/package.json             packages/coc/
+COPY packages/coc-api/package.json         packages/coc-api/
 COPY packages/coc-client/package.json      packages/coc-client/
 COPY packages/coc-dashboard/package.json   packages/coc-dashboard/
 COPY packages/coc-desktop/package.json     packages/coc-desktop/
@@ -82,6 +83,7 @@ COPY packages/coc-agent-sdk/package.json   packages/coc-agent-sdk/
 COPY packages/coc-workflow/package.json    packages/coc-workflow/
 COPY packages/forge/package.json           packages/forge/
 COPY packages/coc/package.json             packages/coc/
+COPY packages/coc-api/package.json         packages/coc-api/
 COPY packages/coc-client/package.json      packages/coc-client/
 COPY packages/coc-dashboard/package.json   packages/coc-dashboard/
 COPY packages/coc-desktop/package.json     packages/coc-desktop/
