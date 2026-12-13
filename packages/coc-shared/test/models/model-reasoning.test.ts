@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import type { ModelInfo } from '@plusplusoneplusplus/coc-agent-sdk';
-import { resolveReasoningEffort, resolveReasoningSelection } from '@plusplusoneplusplus/coc-agent-sdk';
+import type { ModelInfo } from '../../src/models/model-info';
+import { resolveReasoningEffort, resolveReasoningSelection } from '../../src/models/model-reasoning';
 
 function model(
     id: string,

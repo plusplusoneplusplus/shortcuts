@@ -14,7 +14,8 @@ import { createRouter } from '../../src/server/shared/router';
 import { registerPrRoutes, clearPrListCache, clearPrDetailCache } from '../../src/server/repos/pr-routes';
 import type { Route } from '../../src/server/types';
 import { legacyReviewProgressPaths } from '../../src/server/repos/review-progress-store';
-import { resolveCanonicalOriginId, SqliteProcessStore } from '@plusplusoneplusplus/forge';
+import { SqliteProcessStore } from '@plusplusoneplusplus/forge';
+import { resolveCanonicalOriginId } from '@plusplusoneplusplus/coc-shared';
 
 // pr-routes pulls in ProviderFactory / RepoTreeService / providers-config at
 // module load; the review-progress endpoints do not exercise any of them so

@@ -1,4 +1,4 @@
-import type { DeliveryMode } from '@plusplusoneplusplus/coc-agent-sdk';
+import type { DeliveryMode } from '@plusplusoneplusplus/coc-shared';
 
 export interface SendButtonProps {
     disabled: boolean;

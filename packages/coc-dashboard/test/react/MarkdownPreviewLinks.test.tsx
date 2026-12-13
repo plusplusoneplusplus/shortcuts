@@ -20,7 +20,7 @@ const mocks = vi.hoisted(() => ({
     request: vi.fn(),
     clientFor: vi.fn(),
 }));
-vi.mock('@plusplusoneplusplus/forge/editor/rendering', () => import('../../../forge/src/editor/rendering'));
+vi.mock('@plusplusoneplusplus/coc-shared/editor/rendering', () => import('@plusplusoneplusplus/coc-shared/editor/rendering'));
 vi.mock('../../src/react/features/repo-detail/explorer/explorerApi', () => ({
     explorerApi: { readBlob: mocks.readBlob, writeBlob: vi.fn() },
 }));

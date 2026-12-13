@@ -5,7 +5,7 @@ import * as path from 'path';
 import { test, expect, safeRmSync } from './fixtures/server-fixture';
 import { seedWorkspace, request, updateServerSettings } from './fixtures/seed';
 import { setupPrRoutes } from './fixtures/pr-mock';
-import { resolveCanonicalOriginId } from '@plusplusoneplusplus/forge';
+import { resolveCanonicalOriginId } from '@plusplusoneplusplus/coc-shared';
 import { gotoWorkspace } from './fixtures/remote-shell';
 import { expandPrPanel, openPrPanel, prPanelHash } from './fixtures/pr-navigation';
 import {

@@ -59,6 +59,7 @@
   },
   "dependencies": {
     "@plusplusoneplusplus/coc-core": "^0.1.0",
+    "@plusplusoneplusplus/coc-shared": "^0.1.0",
     "@plusplusoneplusplus/coc-native": "^0.1.0",
     "pino": "^9.x"
   },

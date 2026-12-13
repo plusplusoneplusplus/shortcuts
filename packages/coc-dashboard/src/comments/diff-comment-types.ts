@@ -7,7 +7,7 @@
  */
 
 // Re-export diff selection/context types from forge
-export type { DiffCommentSelection, DiffCommentContext } from '@plusplusoneplusplus/forge/editor/types';
+export type { DiffCommentSelection, DiffCommentContext } from '@plusplusoneplusplus/coc-shared/editor/types';
 
 import type { CommentCategory } from './comment-constants';
 import { ALL_COMMENT_CATEGORIES, resolveCommentCategory } from './comment-constants';
@@ -46,11 +46,11 @@ export interface DiffComment {
     /** Unique identifier (UUID) */
     id: string;
     /** Identifies the diff (repository, file, and ref range) this comment belongs to */
-    context: import('@plusplusoneplusplus/forge/editor/types').DiffCommentContext;
+    context: import('@plusplusoneplusplus/coc-shared/editor/types').DiffCommentContext;
     /** `'file'` marks a whole-file comment: no selection and empty `selectedText`. */
     scope?: 'file';
     /** Selection range within the rendered diff; absent for file-level comments */
-    selection?: import('@plusplusoneplusplus/forge/editor/types').DiffCommentSelection;
+    selection?: import('@plusplusoneplusplus/coc-shared/editor/types').DiffCommentSelection;
     selectedText: string;
     /** User's comment content */
     comment: string;
@@ -62,7 +62,7 @@ export interface DiffComment {
     author?: string;
     category?: DiffCommentCategory;
     /** Optional anchor for robust location tracking after diff changes */
-    anchor?: import('@plusplusoneplusplus/forge/editor/types').CommentAnchor;
+    anchor?: import('@plusplusoneplusplus/coc-shared/editor/types').CommentAnchor;
     /** Threaded replies to this comment */
     replies?: DiffCommentReply[];
     /** AI-generated clarification response */

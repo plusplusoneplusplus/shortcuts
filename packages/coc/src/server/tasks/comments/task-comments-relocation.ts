@@ -8,11 +8,8 @@
 
 import * as fs from 'fs';
 import * as path from 'path';
-import {
-    batchRelocateAnchors,
-    needsRelocationCheck,
-} from '@plusplusoneplusplus/forge';
-import type { BaseAnchorData } from '@plusplusoneplusplus/forge';
+import { batchRelocateAnchors, needsRelocationCheck } from '@plusplusoneplusplus/coc-shared';
+import type { BaseAnchorData } from '@plusplusoneplusplus/coc-shared';
 import type { TaskComment } from './task-comments-manager';
 import type { TaskCommentsManager } from './task-comments-manager';
 

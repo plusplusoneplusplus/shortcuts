@@ -3,13 +3,13 @@
  * - GET /changes/files/binary-image.png/diff → binary diff string (no isBinary field in current API)
  * - GET /changes/files/new-untracked.txt/diff → shows full file content as added
  * - GET /changes/files/deleted.txt/diff → shows full file content as removed
- * - POST /changes/discard on file with staged changes → success (delegates to service)
- * - POST /changes/unstage file not in index → service returns result (no-op or error)
- * - DELETE /changes/untracked on tracked file → service returns error
- * - DELETE /changes/untracked on untracked file → 200, success
- * - POST /changes/stage-batch with 0 files → 200, no-op
- * - POST /changes/stage-batch with nonexistent file → service reports partial success / error
- * - Concurrent POST /changes/stage requests → both complete without index corruption
+ * - GitService.Run discard on a file with staged changes → success (delegates to service)
+ * - GitService.Run unstage of a file not in index → service result (no-op or error)
+ * - GitService.Run deleteUntracked on a tracked file → service error
+ * - GitService.Run deleteUntracked on an untracked file → success
+ * - GitService.Run stage with 0 files → no-op
+ * - GitService.Run stage with a nonexistent file → partial success / error
+ * - Concurrent GitService.Run stage calls → both complete without index corruption
  *
  * Mocks WorkingTreeService.
  */
@@ -21,6 +21,8 @@ import { registerApiRoutes } from '../../src/server/core/api-handler';
 import type { Route } from '../../src/server/types';
 import { createMockProcessStore } from './helpers/mock-process-store';
 import type { MockProcessStore } from './helpers/mock-process-store';
+import { gitRun, withGitRpc } from './helpers/git-rpc';
+import type { JsonObject } from '@bufbuild/protobuf';
 
 // ============================================================================
 // Mock WorkingTreeService
@@ -134,7 +136,7 @@ describe('Git Working Tree Edge Cases', () => {
 
         const routes: Route[] = [];
         registerApiRoutes(routes, store);
-        const handleRequest = createRouter({ routes, spaHtml: '<html></html>' });
+        const handleRequest = withGitRpc(createRouter({ routes, spaHtml: '<html></html>' }), { store });
         server = http.createServer(handleRequest);
         await new Promise<void>((resolve) => server.listen(0, '127.0.0.1', resolve));
         port = (server.address() as any).port;
@@ -158,60 +160,61 @@ describe('Git Working Tree Edge Cases', () => {
         mockRevertChange.mockReset();
     });
 
-    describe('POST /api/workspaces/:id/git/changes/revert', () => {
-        const revert = (workspaceId: string, body: unknown) => request(
-            `${base()}/api/workspaces/${workspaceId}/git/changes/revert`, { method: 'POST', body: JSON.stringify(body) },
-        );
+    describe('GitService.Run revert', () => {
+        const STAGED = 'CHANGE_STAGE_STAGED';
+        const revert = (workspaceId: string, value: JsonObject) => gitRun(base(), workspaceId, { revert: value });
 
         it('reverts in the addressed workspace and maps client status letters back to service statuses', async () => {
             mockRevertChange.mockResolvedValue({ success: true });
-            const filePath = `${OTHER_WORKSPACE_ROOT}/b2.txt`;
+            const path = `${OTHER_WORKSPACE_ROOT}/b2.txt`;
             const res = await revert(OTHER_WORKSPACE_ID, {
-                filePath, stage: 'staged',
-                expected: [{ filePath, stage: 'staged', status: 'R', originalPath: `${OTHER_WORKSPACE_ROOT}/b.txt` }],
+                path, stage: STAGED,
+                expected: [{ path, stage: STAGED, status: 'R', oldPath: `${OTHER_WORKSPACE_ROOT}/b.txt` }],
             });
 
             expect(res.status).toBe(200);
-            expect(res.json()).toEqual({ success: true });
+            expect(res.run.success).toBe(true);
             expect(mockRevertChange).toHaveBeenCalledTimes(1);
             expect(mockRevertChange).toHaveBeenCalledWith(OTHER_WORKSPACE_ROOT, {
-                filePath, stage: 'staged',
-                expected: [{ filePath, stage: 'staged', status: 'renamed', originalPath: `${OTHER_WORKSPACE_ROOT}/b.txt` }],
+                filePath: path, stage: 'staged',
+                expected: [{ filePath: path, stage: 'staged', status: 'renamed', originalPath: `${OTHER_WORKSPACE_ROOT}/b.txt` }],
             });
         });
 
         it('returns the service refusal unchanged', async () => {
             mockRevertChange.mockResolvedValue({ success: false, error: 'This file changed since the list was loaded. Refresh and try again.' });
-            const filePath = `${WORKSPACE_ROOT}/a.txt`;
-            const res = await revert(WORKSPACE_ID, { filePath, stage: 'unstaged', expected: [{ filePath, stage: 'unstaged', status: 'M' }] });
-            expect(res.json()).toEqual({ success: false, error: expect.stringMatching(/changed since/) });
+            const path = `${WORKSPACE_ROOT}/a.txt`;
+            const res = await revert(WORKSPACE_ID, { path, stage: 'CHANGE_STAGE_UNSTAGED', expected: [{ path, stage: 'CHANGE_STAGE_UNSTAGED', status: 'M' }] });
+            expect(res.run.success).toBe(false);
+            expect(res.run.message).toMatch(/changed since/);
         });
 
         it.each([
             ['another workspace', `${OTHER_WORKSPACE_ROOT}/a.txt`],
             ['a parent directory', `${WORKSPACE_ROOT}/../escape.txt`],
             ['the root itself', WORKSPACE_ROOT],
-        ])('rejects a path in %s without calling the service', async (_label, filePath) => {
-            const res = await revert(WORKSPACE_ID, { filePath, stage: 'untracked', expected: [{ filePath, stage: 'untracked', status: '?' }] });
+        ])('rejects a path in %s without calling the service', async (_label, path) => {
+            const res = await revert(WORKSPACE_ID, { path, stage: 'CHANGE_STAGE_UNTRACKED', expected: [{ path, stage: 'CHANGE_STAGE_UNTRACKED', status: '?' }] });
             expect(res.status).toBe(400);
+            expect(res.code).toBe('invalid_argument');
             expect(mockRevertChange).not.toHaveBeenCalled();
         });
 
         it('rejects a rename original outside the workspace', async () => {
-            const filePath = `${WORKSPACE_ROOT}/b2.txt`;
+            const path = `${WORKSPACE_ROOT}/b2.txt`;
             const res = await revert(WORKSPACE_ID, {
-                filePath, stage: 'staged', expected: [{ filePath, stage: 'staged', status: 'R', originalPath: '/etc/passwd' }],
+                path, stage: STAGED, expected: [{ path, stage: STAGED, status: 'R', oldPath: '/etc/passwd' }],
             });
             expect(res.status).toBe(400);
             expect(mockRevertChange).not.toHaveBeenCalled();
         });
 
         it.each([
-            ['no expected rows', { filePath: `${WORKSPACE_ROOT}/a.txt`, stage: 'staged' }],
-            ['an unknown stage', { filePath: `${WORKSPACE_ROOT}/a.txt`, stage: 'index', expected: [] }],
-            ['a malformed row', { filePath: `${WORKSPACE_ROOT}/a.txt`, stage: 'staged', expected: [{ filePath: 1 }] }],
-        ])('rejects %s', async (_label, body) => {
-            const res = await revert(WORKSPACE_ID, body);
+            ['no expected rows', { path: `${WORKSPACE_ROOT}/a.txt`, stage: STAGED }],
+            ['an unknown stage', { path: `${WORKSPACE_ROOT}/a.txt`, stage: 'index', expected: [] }],
+            ['a malformed row', { path: `${WORKSPACE_ROOT}/a.txt`, stage: STAGED, expected: [{ filePath: 1 }] }],
+        ])('rejects %s', async (_label, value) => {
+            const res = await revert(WORKSPACE_ID, value as JsonObject);
             expect(res.status).toBe(400);
             expect(mockRevertChange).not.toHaveBeenCalled();
         });
@@ -282,40 +285,32 @@ deleted file mode 100644
         });
     });
 
-    describe('POST /api/workspaces/:id/git/changes/discard', () => {
+    describe('GitService.Run discard', () => {
         it('discards staged-only changes (delegates entirely to service)', async () => {
             mockDiscardChanges.mockResolvedValue({ success: true });
 
-            const res = await request(`${base()}/api/workspaces/${WORKSPACE_ID}/git/changes/discard`, {
-                method: 'POST',
-                body: JSON.stringify({ filePath: 'src/staged-only.ts' }),
-            });
+            const res = await gitRun(base(), WORKSPACE_ID, { discard: { paths: ['src/staged-only.ts'] } });
 
             expect(res.status).toBe(200);
-            expect(res.json()).toEqual({ success: true });
+            expect(res.run.success).toBe(true);
             expect(mockDiscardChanges).toHaveBeenCalledWith(WORKSPACE_ROOT, 'src/staged-only.ts');
         });
 
-        it('returns 400 when filePath is missing', async () => {
-            const res = await request(`${base()}/api/workspaces/${WORKSPACE_ID}/git/changes/discard`, {
-                method: 'POST',
-                body: JSON.stringify({}),
-            });
-
+        it('rejects a missing path', async () => {
+            const res = await gitRun(base(), WORKSPACE_ID, { discard: { paths: [] } });
             expect(res.status).toBe(400);
+            expect(mockDiscardChanges).not.toHaveBeenCalled();
         });
     });
 
-    describe('POST /api/workspaces/:id/git/changes/discard-all', () => {
+    describe('GitService.Run discardAll', () => {
         it('discards the whole working tree and reports the count', async () => {
             mockDiscardAll.mockResolvedValue({ success: true, discarded: 4, errors: [] });
 
-            const res = await request(`${base()}/api/workspaces/${WORKSPACE_ID}/git/changes/discard-all`, {
-                method: 'POST',
-            });
+            const res = await gitRun(base(), WORKSPACE_ID, { discardAll: {} });
 
             expect(res.status).toBe(200);
-            expect(res.json()).toEqual({ success: true, discarded: 4, errors: [] });
+            expect(res.run).toMatchObject({ success: true, fileCount: 4, errors: [] });
             expect(mockDiscardAll).toHaveBeenCalledWith(WORKSPACE_ROOT);
         });
 
@@ -326,116 +321,83 @@ deleted file mode 100644
                 errors: ['delete /repo/locked.log: EPERM: operation not permitted'],
             });
 
-            const res = await request(`${base()}/api/workspaces/${WORKSPACE_ID}/git/changes/discard-all`, {
-                method: 'POST',
-            });
+            const res = await gitRun(base(), WORKSPACE_ID, { discardAll: {} });
 
-            // Service result is returned verbatim (200) so the UI can surface the error.
+            // The service result is answered (not an error) so the UI can surface it.
             expect(res.status).toBe(200);
-            const data = res.json();
-            expect(data.success).toBe(false);
-            expect(data.discarded).toBe(2);
-            expect(data.errors).toHaveLength(1);
-            expect(data.errors[0]).toContain('EPERM');
+            expect(res.run.success).toBe(false);
+            expect(res.run.fileCount).toBe(2);
+            expect(res.run.errors).toHaveLength(1);
+            expect(res.run.errors[0]).toContain('EPERM');
         });
 
-        it('returns 404 for unknown workspace', async () => {
-            const res = await request(`${base()}/api/workspaces/ws-does-not-exist/git/changes/discard-all`, {
-                method: 'POST',
-            });
+        it('answers NotFound for an unknown repo', async () => {
+            const res = await gitRun(base(), 'ws-does-not-exist', { discardAll: {} });
 
             expect(res.status).toBe(404);
+            expect(res.code).toBe('not_found');
             expect(mockDiscardAll).not.toHaveBeenCalled();
         });
     });
 
-    describe('POST /api/workspaces/:id/git/changes/unstage', () => {
+    describe('GitService.Run unstage', () => {
         it('returns service result when unstaging a file not in the index', async () => {
-            // Service may return { success: false } for a no-op or actual error
             mockUnstageFile.mockResolvedValue({
                 success: false,
                 error: 'pathspec did not match any files',
             });
 
-            const res = await request(`${base()}/api/workspaces/${WORKSPACE_ID}/git/changes/unstage`, {
-                method: 'POST',
-                body: JSON.stringify({ filePath: 'not-in-index.ts' }),
-            });
+            const res = await gitRun(base(), WORKSPACE_ID, { unstage: { paths: ['not-in-index.ts'] } });
 
-            // API passes through whatever the service returns (200 with result)
             expect(res.status).toBe(200);
-            const data = res.json();
-            expect(data.success).toBe(false);
+            expect(res.run.success).toBe(false);
+            expect(res.run.message).toContain('pathspec');
         });
 
-        it('returns 400 when filePath is missing', async () => {
-            const res = await request(`${base()}/api/workspaces/${WORKSPACE_ID}/git/changes/unstage`, {
-                method: 'POST',
-                body: JSON.stringify({}),
-            });
-
+        it('rejects a blank path', async () => {
+            const res = await gitRun(base(), WORKSPACE_ID, { unstage: { paths: [''] } });
             expect(res.status).toBe(400);
         });
     });
 
-    describe('DELETE /api/workspaces/:id/git/changes/untracked', () => {
+    describe('GitService.Run deleteUntracked', () => {
         it('returns error when attempting to delete a tracked file', async () => {
             mockDeleteUntrackedFile.mockResolvedValue({
                 success: false,
                 error: 'Cannot delete tracked file: src/tracked.ts',
             });
 
-            const deleteBody = JSON.stringify({ filePath: 'src/tracked.ts' });
-            const res = await request(`${base()}/api/workspaces/${WORKSPACE_ID}/git/changes/untracked`, {
-                method: 'DELETE',
-                body: deleteBody,
-                headers: { 'Content-Length': Buffer.byteLength(deleteBody).toString() },
-            });
+            const res = await gitRun(base(), WORKSPACE_ID, { deleteUntracked: { paths: ['src/tracked.ts'] } });
 
-            // API delegates to service — returns 200 with service result
             expect(res.status).toBe(200);
-            const data = res.json();
-            expect(data.success).toBe(false);
-            expect(data.error).toContain('tracked');
+            expect(res.run.success).toBe(false);
+            expect(res.run.message).toContain('tracked');
         });
 
         it('deletes untracked file successfully', async () => {
             mockDeleteUntrackedFile.mockResolvedValue({ success: true });
 
-            const deleteBody = JSON.stringify({ filePath: 'temp-untracked.log' });
-            const res = await request(`${base()}/api/workspaces/${WORKSPACE_ID}/git/changes/untracked`, {
-                method: 'DELETE',
-                body: deleteBody,
-                headers: { 'Content-Length': Buffer.byteLength(deleteBody).toString() },
-            });
+            const res = await gitRun(base(), WORKSPACE_ID, { deleteUntracked: { paths: ['temp-untracked.log'] } });
 
             expect(res.status).toBe(200);
-            expect(res.json()).toEqual({ success: true });
+            expect(res.run.success).toBe(true);
             expect(mockDeleteUntrackedFile).toHaveBeenCalledWith(WORKSPACE_ROOT, 'temp-untracked.log');
         });
 
-        it('returns 400 when filePath is missing', async () => {
-            const res = await request(`${base()}/api/workspaces/${WORKSPACE_ID}/git/changes/untracked`, {
-                method: 'DELETE',
-                body: JSON.stringify({}),
-            });
-
+        it('rejects a missing path', async () => {
+            const res = await gitRun(base(), WORKSPACE_ID, { deleteUntracked: { paths: [] } });
             expect(res.status).toBe(400);
         });
     });
 
-    describe('POST /api/workspaces/:id/git/changes/stage-batch', () => {
-        it('returns 200 with no-op result for empty file list', async () => {
+    describe('GitService.Run stage with several paths', () => {
+        it('answers a no-op for an empty path list', async () => {
             mockStageFiles.mockResolvedValue({ success: true, staged: 0, errors: [] });
 
-            const res = await request(`${base()}/api/workspaces/${WORKSPACE_ID}/git/changes/stage-batch`, {
-                method: 'POST',
-                body: JSON.stringify({ filePaths: [] }),
-            });
+            const res = await gitRun(base(), WORKSPACE_ID, { stage: { paths: [] } });
 
             expect(res.status).toBe(200);
-            const data = res.json();
-            expect(data.staged).toBe(0);
+            expect(res.run.fileCount).toBe(0);
         });
 
         it('reports partial success when some files in batch do not exist', async () => {
@@ -445,61 +407,45 @@ deleted file mode 100644
                 errors: ['nonexistent.ts: pathspec did not match any files'],
             });
 
-            const res = await request(`${base()}/api/workspaces/${WORKSPACE_ID}/git/changes/stage-batch`, {
-                method: 'POST',
-                body: JSON.stringify({ filePaths: ['src/a.ts', 'src/b.ts', 'nonexistent.ts'] }),
-            });
+            const res = await gitRun(base(), WORKSPACE_ID, { stage: { paths: ['src/a.ts', 'src/b.ts', 'nonexistent.ts'] } });
 
             expect(res.status).toBe(200);
-            const data = res.json();
-            expect(data.staged).toBe(2);
-            expect(data.errors).toHaveLength(1);
+            expect(res.run.fileCount).toBe(2);
+            expect(res.run.errors).toHaveLength(1);
         });
 
         it('stages all files in a large batch', async () => {
             const manyFiles = Array.from({ length: 50 }, (_, i) => `src/file${i}.ts`);
             mockStageFiles.mockResolvedValue({ success: true, staged: 50, errors: [] });
 
-            const res = await request(`${base()}/api/workspaces/${WORKSPACE_ID}/git/changes/stage-batch`, {
-                method: 'POST',
-                body: JSON.stringify({ filePaths: manyFiles }),
-            });
+            const res = await gitRun(base(), WORKSPACE_ID, { stage: { paths: manyFiles } });
 
             expect(res.status).toBe(200);
-            const data = res.json();
-            expect(data.staged).toBe(50);
-            expect(data.errors).toHaveLength(0);
+            expect(res.run.fileCount).toBe(50);
+            expect(res.run.errors).toHaveLength(0);
+            expect(mockStageFiles).toHaveBeenCalledWith(WORKSPACE_ROOT, manyFiles);
         });
 
-        it('returns 400 when filePaths is not an array', async () => {
-            const res = await request(`${base()}/api/workspaces/${WORKSPACE_ID}/git/changes/stage-batch`, {
-                method: 'POST',
-                body: JSON.stringify({ filePaths: 'not-an-array' }),
-            });
+        it('rejects paths that are not a list', async () => {
+            const res = await gitRun(base(), WORKSPACE_ID, { stage: { paths: 'not-an-array' } });
 
             expect(res.status).toBe(400);
         });
     });
 
-    describe('concurrent POST /api/workspaces/:id/git/changes/stage', () => {
+    describe('concurrent GitService.Run stage', () => {
         it('handles two simultaneous stage requests without returning errors for either', async () => {
             mockStageFile.mockResolvedValue({ success: true });
 
             const [res1, res2] = await Promise.all([
-                request(`${base()}/api/workspaces/${WORKSPACE_ID}/git/changes/stage`, {
-                    method: 'POST',
-                    body: JSON.stringify({ filePath: 'src/file1.ts' }),
-                }),
-                request(`${base()}/api/workspaces/${WORKSPACE_ID}/git/changes/stage`, {
-                    method: 'POST',
-                    body: JSON.stringify({ filePath: 'src/file2.ts' }),
-                }),
+                gitRun(base(), WORKSPACE_ID, { stage: { paths: ['src/file1.ts'] } }),
+                gitRun(base(), WORKSPACE_ID, { stage: { paths: ['src/file2.ts'] } }),
             ]);
 
             expect(res1.status).toBe(200);
             expect(res2.status).toBe(200);
-            expect(res1.json().success).toBe(true);
-            expect(res2.json().success).toBe(true);
+            expect(res1.run.success).toBe(true);
+            expect(res2.run.success).toBe(true);
             // Both stage calls complete — index is not corrupted (both calls are honored)
             expect(mockStageFile).toHaveBeenCalledTimes(2);
         });

@@ -265,9 +265,12 @@ hidden. It is laid out like the Claude app and is UI only:
   width", a sandbox thread as `RemoteChatPane`; the open thread is the hash's
   `?thread=<id>` (`projectsModel.panelThreadFromHash`/`withPanelThread`), so Back,
   Forward and reloads follow it, and the panel's ‹ steps back over the entry it
-  pushed; panel threads pass `fileLinksCover` to `ChatDetail`, so a file link
-  opens full width over the conversation with ‹ back to the same spot and "Open
-  beside" for the side column) and
+  pushed (`history.go(historyStepsToLeave())`, past a file step's entry); panel
+  threads pass `fileLinksCover` to `ChatDetail`, so a file link opens full width
+  over the conversation with ‹ back to the same spot and "Open beside" for the
+  side column; the covering file holds a same-URL history entry
+  (`hooks/ui/useHistoryStep`), so Back and Escape close the file before the
+  thread) and
   Context (group projects first show `ProjectFilesPanel`: an Instructions card
   whose Edit opens project settings, Pinned files with Unpin and a drop zone
   that pins dragged rows or uploads and pins OS files, and the Project files

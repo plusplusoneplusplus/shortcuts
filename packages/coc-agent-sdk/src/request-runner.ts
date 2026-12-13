@@ -31,9 +31,9 @@ import {
     denyAllPermissions,
     isPermissionApproved,
     Attachment,
-    DeliveryMode,
     ToolEvent,
 } from './types';
+import { DeliveryMode } from '@plusplusoneplusplus/coc-shared';
 import { StreamingSession, StreamingResult } from './streaming-session';
 import { createMidTurnUsageThrottle } from './mid-turn-usage';
 import { captureCopilotToolInventory } from './copilot-tool-inventory';

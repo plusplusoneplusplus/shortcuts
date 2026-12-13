@@ -15,8 +15,8 @@ import * as path from 'path';
 import { createExecutionServer } from '../../src/server/index';
 import type { ExecutionServer } from '@plusplusoneplusplus/coc-server';
 import { DiffCommentsManager } from '../../src/server/tasks/comments/diff-comments-handler';
-import type { DiffCommentContext } from '@plusplusoneplusplus/forge';
-import type { DiffComment } from '@plusplusoneplusplus/forge';
+import type { DiffCommentContext } from '@plusplusoneplusplus/coc-shared';
+import type { DiffComment } from '@plusplusoneplusplus/coc-shared';
 
 const invokeOneShotAI = vi.hoisted(() => vi.fn());
 vi.mock('../../src/server/core/one-shot-ai', async (importOriginal) => ({ ...(await importOriginal<object>()), invokeOneShotAI }));

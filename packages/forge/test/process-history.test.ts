@@ -2,9 +2,13 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import * as fs from 'node:fs/promises';
 import * as path from 'node:path';
 import {
-    SqliteProcessStore, PAGE_TURNS, HistoryAwareProcessMap,
-    type AIProcess, type ConversationTurn, type ProcessStore,
+    SqliteProcessStore,
+    HistoryAwareProcessMap,
+    type AIProcess,
+    type ConversationTurn,
+    type ProcessStore,
 } from '../src/index';
+import { PAGE_TURNS } from '@plusplusoneplusplus/coc-shared';
 import { initializeDatabase } from '../src/sqlite-schema';
 
 const directories: string[] = [];
