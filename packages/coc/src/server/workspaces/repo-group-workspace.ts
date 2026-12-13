@@ -77,10 +77,37 @@ export interface RepoGroupFile {
     pinnedAt?: string;
     /** Rules every chat in the project reads (orchestrator and threads, sandbox threads too). */
     instructions?: string;
+    /** Project files (paths relative to the project's `files/` folder) named in every chat's context. */
+    pinnedFiles?: string[];
     /** Default AI selection for the orchestrator and for threads it starts. */
     models?: RepoGroupModels;
     /** Per-project override of `chat.usageLimitAutoRetry`; absent = follow the global setting. */
     usageLimitAutoRetry?: boolean;
+    /**
+     * True keeps member repos' chats in their repos. Absent: chats of a repo
+     * that is in this project only belong to the project (see
+     * `project-chat-ownership.ts`), and turning this on moves them back.
+     */
+    memberChatsInRepos?: boolean;
+    /**
+     * Repos added by URL (GitHub, Azure DevOps or any git URL). An entry with
+     * `workspaceId` is linked to that member's checkout (the user's own clone
+     * or one CoC made); without it the repo has no checkout on this computer
+     * yet. `readOnly` and `note` live here only while unlinked; once linked
+     * they move to {@link readOnlyMembers} and {@link descriptions}.
+     */
+    remoteRepos?: ProjectRemoteRepo[];
+}
+
+/** One repo a project names by URL; see {@link RepoGroupFile.remoteRepos}. */
+export interface ProjectRemoteRepo {
+    url: string;
+    /** Branch to check out instead of the repo's default. */
+    branch?: string;
+    /** Member workspace that holds this repo's checkout. */
+    workspaceId?: string;
+    readOnly?: boolean;
+    note?: string;
 }
 
 /** A provider/model/effort pick, shaped like the dashboard composer's resolved selection. */
@@ -156,11 +183,13 @@ export function projectAppearance(file: Pick<RepoGroupFile, 'icon' | 'color' | '
 }
 
 /** Project settings fields for the single-project API responses. */
-export function projectSettings(file: Pick<RepoGroupFile, 'instructions' | 'models' | 'usageLimitAutoRetry'>): Pick<RepoGroupFile, 'instructions' | 'models' | 'usageLimitAutoRetry'> {
+export function projectSettings(file: Pick<RepoGroupFile, 'instructions' | 'pinnedFiles' | 'models' | 'usageLimitAutoRetry' | 'memberChatsInRepos'>): Pick<RepoGroupFile, 'instructions' | 'pinnedFiles' | 'models' | 'usageLimitAutoRetry' | 'memberChatsInRepos'> {
     return {
         ...(file.instructions ? { instructions: file.instructions } : {}),
+        ...(file.pinnedFiles?.length ? { pinnedFiles: file.pinnedFiles } : {}),
         ...(file.models ? { models: file.models } : {}),
         ...(typeof file.usageLimitAutoRetry === 'boolean' ? { usageLimitAutoRetry: file.usageLimitAutoRetry } : {}),
+        ...(file.memberChatsInRepos ? { memberChatsInRepos: true } : {}),
     };
 }
 
@@ -219,6 +248,17 @@ export function isRepoGroupWorkspaceId(id: string): boolean {
 
 function groupRootPath(dataDir: string, groupId: string): string {
     return path.join(dataDir, 'repos', groupId);
+}
+
+/** Folder name, inside the group root, of the project's shared files. */
+export const PROJECT_FILES_DIR_NAME = 'files';
+
+/** Most files a project can pin. */
+export const PROJECT_PINNED_FILES_MAX = 50;
+
+/** The project's shared files folder: kept across threads, readable and writable by every chat. */
+export function projectFilesRoot(dataDir: string, groupId: string): string {
+    return path.join(groupRootPath(dataDir, groupId), PROJECT_FILES_DIR_NAME);
 }
 
 function groupFilePath(dataDir: string, groupId: string): string {
@@ -353,6 +393,7 @@ function writeGroupFile(dataDir: string, groupId: string, file: RepoGroupFile): 
     const descriptions = pruneDescriptions(file.descriptions, file.members);
     const readOnlyMembers = pruneReadOnlyMembers(file.readOnlyMembers, file.members);
     const sandboxSetup = parseSandboxSetup(file.sandboxSetup, file.members);
+    const remoteRepos = parseRemoteRepos(file.remoteRepos, file.members);
     const payload: RepoGroupFile = {
         name: file.name,
         members: file.members,
@@ -368,8 +409,11 @@ function writeGroupFile(dataDir: string, groupId: string, file: RepoGroupFile): 
         ...(file.archivedAt ? { archivedAt: file.archivedAt } : {}),
         ...(file.pinnedAt ? { pinnedAt: file.pinnedAt } : {}),
         ...(file.instructions ? { instructions: file.instructions } : {}),
+        ...(file.pinnedFiles?.length ? { pinnedFiles: file.pinnedFiles } : {}),
         ...(file.models ? { models: file.models } : {}),
         ...(typeof file.usageLimitAutoRetry === 'boolean' ? { usageLimitAutoRetry: file.usageLimitAutoRetry } : {}),
+        ...(file.memberChatsInRepos ? { memberChatsInRepos: true } : {}),
+        ...(remoteRepos ? { remoteRepos } : {}),
     };
     fs.writeFileSync(groupFilePath(dataDir, groupId), JSON.stringify(payload, null, 2) + '\n', 'utf-8');
 }
@@ -425,6 +469,107 @@ function parseSandboxSetup(value: unknown, members: readonly string[]): Record<s
     return Object.keys(parsed).length > 0 ? parsed : undefined;
 }
 
+/** Longest branch name accepted on a remote repo. */
+const BRANCH_MAX_LENGTH = 200;
+
+/** A branch name git would accept as a ref and that cannot be read as an option. */
+export function isSafeBranchName(value: string): boolean {
+    return value.length <= BRANCH_MAX_LENGTH && /^[A-Za-z0-9._/-]+$/.test(value) && !value.startsWith('-')
+        && !value.includes('..') && !value.startsWith('/') && !value.endsWith('/') && !value.endsWith('.lock');
+}
+
+/**
+ * Remote repo entries, tolerating junk. An entry linked to a workspace that is
+ * no longer a member is dropped (the member was detached), and the first entry
+ * per URL wins.
+ */
+/**
+ * True when a repo URL carries credentials: a password anywhere, or a user
+ * name on http(s). Allowed: `ssh://git@host`, `git@host:path`, and Azure
+ * DevOps clone URLs whose user name is the organization (`https://org@dev.azure.com/org/...`).
+ */
+export function repoUrlHasCredentials(url: string): boolean {
+    const m = /^([a-z][a-z0-9+.-]*):\/\/([^/?#]*)@([^/?#:]*)[^/?#]*\/([^/?#]*)/i.exec(url.trim()) ?? /^([a-z][a-z0-9+.-]*):\/\/([^/?#]*)@/i.exec(url.trim());
+    if (!m) return false;
+    const [, scheme, user, host = '', first = ''] = m;
+    if (user.includes(':')) return true;
+    if (scheme.toLowerCase() === 'ssh') return false;
+    const org = host.toLowerCase() === 'dev.azure.com' ? first : /^([^.]+)\.visualstudio\.com$/i.exec(host)?.[1];
+    return !org || user.toLowerCase() !== org.toLowerCase();
+}
+
+/** Replace the user name and password in any URL inside `text` with `***`. */
+export function redactUrlCredentials(text: string): string {
+    return text.replace(/\b([a-z][a-z0-9+.-]*:\/\/)[^\s/@]+@/gi, '$1***@');
+}
+
+/**
+ * A group.json saved before URLs with credentials were refused can still hold
+ * them: rewrite the file without those entries, so the secret leaves the disk.
+ * Everything else in the file is written back as it was.
+ */
+function scrubRepoUrlCredentials(filePath: string, parsed: object, rawRemoteRepos: unknown): void {
+    if (!Array.isArray(rawRemoteRepos)) return;
+    const hasSecret = (entry: unknown) => typeof (entry as { url?: unknown } | null)?.url === 'string'
+        && repoUrlHasCredentials((entry as { url: string }).url);
+    if (!rawRemoteRepos.some(hasSecret)) return;
+    const kept = rawRemoteRepos.filter(entry => !hasSecret(entry));
+    const next: Record<string, unknown> = { ...parsed, remoteRepos: kept };
+    if (kept.length === 0) delete next.remoteRepos;
+    try {
+        const tmp = `${filePath}.${process.pid}.scrub`;
+        fs.writeFileSync(tmp, JSON.stringify(next, null, 2), 'utf-8');
+        fs.renameSync(tmp, filePath);
+    } catch {
+        // Reads still drop the entry; the next save rewrites the file.
+    }
+}
+
+function parseRemoteRepos(value: unknown, members: readonly string[]): ProjectRemoteRepo[] | undefined {
+    if (!Array.isArray(value)) return undefined;
+    const parsed: ProjectRemoteRepo[] = [];
+    const urls = new Set<string>();
+    for (const raw of value as Array<Partial<ProjectRemoteRepo> | null>) {
+        const url = typeof raw?.url === 'string' ? raw.url.trim() : '';
+        // A URL with credentials is never kept (it would reach git, logs and the API).
+        if (!url || urls.has(url) || repoUrlHasCredentials(url)) continue;
+        const workspaceId = typeof raw!.workspaceId === 'string' && raw!.workspaceId ? raw!.workspaceId : undefined;
+        if (workspaceId && !members.includes(workspaceId)) continue;
+        const branch = typeof raw!.branch === 'string' && isSafeBranchName(raw!.branch) ? raw!.branch : undefined;
+        const note = typeof raw!.note === 'string' && raw!.note.trim() ? raw!.note.trim().slice(0, REPO_GROUP_DESCRIPTION_MAX_LENGTH) : undefined;
+        urls.add(url);
+        parsed.push({
+            url,
+            ...(branch ? { branch } : {}),
+            ...(workspaceId ? { workspaceId } : {}),
+            ...(!workspaceId && raw!.readOnly === true ? { readOnly: true } : {}),
+            ...(!workspaceId && note ? { note } : {}),
+        });
+    }
+    return parsed.length > 0 ? parsed : undefined;
+}
+
+/**
+ * Read, change and write a project's file under the project write lock.
+ * `change` returns the next file, or `undefined` to leave it alone. Returns
+ * the file as written (or as read when unchanged); `undefined` when the
+ * project does not exist.
+ */
+export async function mutateRepoGroup(
+    dataDir: string,
+    groupId: string,
+    change: (current: RepoGroupFile) => RepoGroupFile | undefined | Promise<RepoGroupFile | undefined>,
+): Promise<RepoGroupFile | undefined> {
+    return withRepoGroupMutation(dataDir, async () => {
+        const current = readRepoGroup(dataDir, groupId);
+        if (!current) return undefined;
+        const next = await change(current);
+        if (!next) return current;
+        writeGroupFile(dataDir, groupId, next);
+        return readRepoGroup(dataDir, groupId);
+    });
+}
+
 function parseRunOn(value: unknown): RepoGroupRunOn | undefined {
     const serverId = (value as { serverId?: unknown } | null | undefined)?.serverId;
     return typeof serverId === 'string' && serverId.trim() ? { serverId: serverId.trim() } : undefined;
@@ -467,7 +612,11 @@ export function readRepoGroup(
         const archivedAt = parseArchivedAt(parsed.archivedAt);
         const pinnedAt = parseArchivedAt(parsed.pinnedAt);
         const instructions = parseInstructions(parsed.instructions);
+        const pinnedFiles = parsePinnedFiles((parsed as { pinnedFiles?: unknown }).pinnedFiles);
         const models = parseModels(parsed.models);
+        const rawRemoteRepos = (parsed as { remoteRepos?: unknown }).remoteRepos;
+        const remoteRepos = parseRemoteRepos(rawRemoteRepos, members);
+        scrubRepoUrlCredentials(filePath, parsed, rawRemoteRepos);
         return {
             name: parsed.name,
             members,
@@ -483,8 +632,11 @@ export function readRepoGroup(
             ...(archivedAt ? { archivedAt } : {}),
             ...(pinnedAt ? { pinnedAt } : {}),
             ...(instructions ? { instructions } : {}),
+            ...(pinnedFiles ? { pinnedFiles } : {}),
             ...(models ? { models } : {}),
             ...(typeof parsed.usageLimitAutoRetry === 'boolean' ? { usageLimitAutoRetry: parsed.usageLimitAutoRetry } : {}),
+            ...(parsed.memberChatsInRepos === true ? { memberChatsInRepos: true } : {}),
+            ...(remoteRepos ? { remoteRepos } : {}),
         };
     } catch {
         return undefined;
@@ -574,6 +726,7 @@ export interface RepoGroupSettingsUpdate {
     /** Partial: only the roles named change; `null` clears that role. */
     models?: { orchestrator?: RepoGroupModelChoice | null; threads?: RepoGroupModelChoice | null };
     usageLimitAutoRetry?: boolean | null;
+    memberChatsInRepos?: boolean;
 }
 
 export async function updateRepoGroup(
@@ -640,9 +793,13 @@ async function updateRepoGroupUnlocked(
         pinnedAt: updates.pinned === undefined ? current.pinnedAt
             : updates.pinned ? (current.pinnedAt ?? new Date().toISOString()) : undefined,
         instructions: updates.instructions === undefined ? current.instructions : checkInstructions(updates.instructions),
+        pinnedFiles: current.pinnedFiles,
         models: patchModels(current.models, updates.models),
         usageLimitAutoRetry: updates.usageLimitAutoRetry === undefined ? current.usageLimitAutoRetry
             : updates.usageLimitAutoRetry ?? undefined,
+        memberChatsInRepos: updates.memberChatsInRepos === undefined ? current.memberChatsInRepos
+            : updates.memberChatsInRepos || undefined,
+        remoteRepos: current.remoteRepos,
     };
     writeGroupFile(dataDir, groupId, next);
     if (next.name !== current.name) {
@@ -710,6 +867,61 @@ export async function claimRepoGroupOrchestrator(
         if (existing && existing !== processId && (isQueued(existing) || await store.getProcess(existing))) return existing;
         writeGroupFile(dataDir, groupId, { ...current, orchestratorProcessId: processId, adoptedAt: current.adoptedAt ?? new Date().toISOString() });
         return processId;
+    });
+}
+
+/**
+ * A project file path as stored in {@link RepoGroupFile.pinnedFiles}: forward
+ * slashes, no leading `./` or `/`, no empty, `.` or `..` segments. Undefined
+ * when the path is not a plain relative path.
+ */
+export function normalizeProjectFilePath(value: string): string | undefined {
+    if (value.includes('\0')) return undefined;
+    const parts = value.replace(/\\/g, '/').split('/').filter(part => part !== '' && part !== '.');
+    if (parts.length === 0 || parts.some(part => part === '..') || /^[a-zA-Z]:$/.test(parts[0])) return undefined;
+    return parts.join('/');
+}
+
+function parsePinnedFiles(value: unknown): string[] | undefined {
+    if (!Array.isArray(value)) return undefined;
+    const parsed = [...new Set(value
+        .map(entry => typeof entry === 'string' ? normalizeProjectFilePath(entry) : undefined)
+        .filter((entry): entry is string => !!entry))].slice(0, PROJECT_PINNED_FILES_MAX);
+    return parsed.length > 0 ? parsed : undefined;
+}
+
+/**
+ * Change the project's pinned files: pin or unpin one path, or follow a
+ * rename/move (`from` -> `to`; a folder carries the pins under it) or a delete
+ * (`removed`; a folder drops the pins under it). Returns the resulting pins,
+ * or `undefined` when the group does not exist.
+ */
+export async function updateRepoGroupPinnedFiles(
+    dataDir: string,
+    groupId: string,
+    change: { pin: string; pinned: boolean } | { from: string; to: string } | { removed: string },
+): Promise<string[] | undefined> {
+    return withRepoGroupMutation(dataDir, async () => {
+        const current = readRepoGroup(dataDir, groupId);
+        if (!current) return undefined;
+        const pins = current.pinnedFiles ?? [];
+        const under = (pin: string, base: string) => pin === base || pin.startsWith(`${base}/`);
+        let next: string[];
+        if ('pin' in change) {
+            next = change.pinned ? [...pins.filter(p => p !== change.pin), change.pin] : pins.filter(p => p !== change.pin);
+            if (next.length > PROJECT_PINNED_FILES_MAX) {
+                throw new RepoGroupValidationError(`A project can pin at most ${PROJECT_PINNED_FILES_MAX} files`);
+            }
+        } else if ('from' in change) {
+            next = pins.map(p => under(p, change.from) ? change.to + p.slice(change.from.length) : p);
+        } else {
+            next = pins.filter(p => !under(p, change.removed));
+        }
+        next = [...new Set(next)];
+        if (next.join('\n') !== pins.join('\n')) {
+            writeGroupFile(dataDir, groupId, { ...current, pinnedFiles: next.length > 0 ? next : undefined });
+        }
+        return next;
     });
 }
 

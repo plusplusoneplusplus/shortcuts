@@ -15,7 +15,7 @@ import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
 import * as fs from 'fs';
 import * as path from 'path';
 import * as os from 'os';
-import type { ModelInfo } from '@plusplusoneplusplus/coc-agent-sdk';
+import type { ModelInfo } from '@plusplusoneplusplus/coc-shared';
 import type { QueuedTask } from '@plusplusoneplusplus/forge';
 import { modelMetadataStore, READ_ONLY_SYSTEM_MESSAGE, setHomeDirectoryOverride, clearMcpConfigCache } from '@plusplusoneplusplus/coc-agent-sdk';
 import { toQueueProcessId } from '@plusplusoneplusplus/forge';

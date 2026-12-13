@@ -1,0 +1,57 @@
+syntax = "proto3";
+
+package coc.v1;
+
+import "google/protobuf/struct.proto";
+import "google/protobuf/timestamp.proto";
+
+// AdminService covers this server's own administration: its log and
+// restarting it. Settings are on SettingService.
+service AdminService {
+  // ListLogs is the server's recent log, newest first.
+  rpc ListLogs(ListLogsRequest) returns (ListLogsResponse);
+  // RestartServer restarts this CoC process; the call answers before it goes.
+  rpc RestartServer(RestartServerRequest) returns (RestartServerResponse);
+}
+
+enum LogLevel {
+  LOG_LEVEL_UNSPECIFIED = 0;
+  LOG_LEVEL_TRACE = 1;
+  LOG_LEVEL_DEBUG = 2;
+  LOG_LEVEL_INFO = 3;
+  LOG_LEVEL_WARN = 4;
+  LOG_LEVEL_ERROR = 5;
+  LOG_LEVEL_FATAL = 6;
+}
+
+message LogEntry {
+  google.protobuf.Timestamp time = 1;
+  LogLevel level = 2;
+  // For example "http", "queue" or "ai-service".
+  string component = 3;
+  string session_id = 4;
+  string message = 5;
+  // The entry's other structured fields.
+  google.protobuf.Struct fields = 6;
+}
+
+message ListLogsRequest {
+  // Lowest level to include; unspecified for all.
+  LogLevel min_level = 1;
+  string component = 2;
+  string session_id = 3;
+  // Matches message, component and session id, ignoring case.
+  string query = 4;
+  // Only entries before this time, to page back.
+  google.protobuf.Timestamp before = 5;
+  // At most 1000; 0 means 200.
+  int32 limit = 6;
+}
+
+message ListLogsResponse {
+  repeated LogEntry entries = 1;
+}
+
+message RestartServerRequest {}
+
+message RestartServerResponse {}

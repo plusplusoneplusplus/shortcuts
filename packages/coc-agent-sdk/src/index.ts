@@ -16,7 +16,6 @@ export {
     SDKAvailabilityResult,
     AIInvocationResult,
     AgentMode,
-    DeliveryMode,
     approveAllPermissions,
     denyAllPermissions,
     isPermissionApproved,
@@ -24,11 +23,6 @@ export {
     ToolEvent,
     ProviderCompactionEvent,
     ToolResultInterceptor,
-    ModelInfo,
-    ModelPolicy,
-    ModelBilling,
-    ModelBillingTokenPrices,
-    ModelBillingTokenPricesLongContext,
 } from './types';
 
 export type {
@@ -48,7 +42,6 @@ export type { CopilotContextTier } from './model-context-tier';
 export { getCopilotContextTierForModel, getCopilotLongContextPromptLimit } from './model-context-tier';
 
 export type {
-    ReasoningEffort,
     PermissionRequest,
     PermissionRequestResult,
     PermissionHandler,
@@ -259,12 +252,6 @@ export {
     modelMetadataStore,
 } from './model-metadata-store';
 
-export {
-    resolveReasoningEffort,
-    resolveReasoningSelection,
-    ResolvedReasoningSelection,
-    ResolveReasoningEffortOptions,
-} from './model-reasoning';
 
 export {
     findClaudeCatalogModel,

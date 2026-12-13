@@ -7,8 +7,12 @@ export function reviewFileStatus(status: string) { return normalizeStatus(status
 
 export type ReviewFileKind = 'all' | 'source' | 'tests' | 'docs';
 export function reviewFileParts(path: string) {
-    const slash = path.lastIndexOf('/');
-    return { name: path.slice(slash + 1), directory: slash < 0 ? '.' : path.slice(0, slash) };
+    // Git lists an untracked folder (often a nested repository) as `dir/`:
+    // name it `dir/` in its parent, not as a nameless entry inside itself.
+    const folder = path.endsWith('/');
+    const trimmed = folder ? path.replace(/\/+$/, '') : path;
+    const slash = trimmed.lastIndexOf('/');
+    return { name: trimmed.slice(slash + 1) + (folder ? '/' : ''), directory: slash < 0 ? '.' : trimmed.slice(0, slash) };
 }
 export function reviewFileKind(path: string): Exclude<ReviewFileKind, 'all'> {
     if (/(^|\/)(__tests__|tests?|specs?)(\/|\.)|\.(test|spec)\.[^/]+$/i.test(path)) return 'tests';

@@ -5,7 +5,7 @@
  */
 
 import { createContext, useContext, useState, useEffect, useCallback, type ReactNode } from 'react';
-import { getSpaCocClient } from '../api/cocClient';
+import { getUserPreferences, patchUserPreferences } from '../api/settings';
 
 export type Theme = 'auto' | 'dark' | 'light';
 
@@ -34,9 +34,18 @@ function applyTheme(isDark: boolean) {
     if (hljsDark) hljsDark.disabled = !isDark;
 }
 
+/**
+ * In the desktop app, tell the main process which theme is shown so guest
+ * pages (extension canvases) get a matching `prefers-color-scheme`.
+ */
+export function syncDesktopThemeSource(theme: Theme) {
+    const desktop = (window as { cocDesktop?: { setThemeSource?: (source: 'system' | 'light' | 'dark') => void } }).cocDesktop;
+    desktop?.setThemeSource?.(theme === 'auto' ? 'system' : theme);
+}
+
 /** Persist theme to server (fire-and-forget). */
 function persistThemeToServer(theme: Theme) {
-    getSpaCocClient().preferences.patchGlobal({ theme }).catch(() => {});
+    patchUserPreferences({ theme }).catch(() => {});
 }
 
 export function ThemeProvider({ children }: { children: ReactNode }) {
@@ -50,7 +59,7 @@ export function ThemeProvider({ children }: { children: ReactNode }) {
         let cancelled = false;
         (async () => {
             try {
-                const prefs = await getSpaCocClient().preferences.getGlobal();
+                const prefs = await getUserPreferences();
                 if (cancelled) return;
                 const serverTheme = prefs.theme;
                 if (serverTheme === 'dark' || serverTheme === 'light' || serverTheme === 'auto') {
@@ -65,6 +74,7 @@ export function ThemeProvider({ children }: { children: ReactNode }) {
     }, []);
 
     useEffect(() => {
+        syncDesktopThemeSource(theme);
         applyTheme(resolveIsDark(theme));
     }, [theme]);
 

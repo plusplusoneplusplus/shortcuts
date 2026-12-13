@@ -11,6 +11,7 @@
  *     and a ⋯ menu with Apply and Discard (sent to that server).
  */
 
+import { fetchRemoteServers } from '../../utils/serverRegistry';
 import type { ChatHeaderMetadata } from '../chat/conversation/ChatMetadataButton';
 import { useCallback, useEffect, useMemo, useState, type ComponentProps } from 'react';
 import { LOCAL_SANDBOX_SERVER_ID, type ProjectRunOn, type ProjectSandboxSetup, type RemoteProjectChat, type RemoteServer, type SandboxApplyResult, type SandboxPullRequestResult, type SandboxPullRequestsResponse, type SandboxRepo } from '@plusplusoneplusplus/coc-client';
@@ -41,31 +42,53 @@ export const REMOTE_CHATS_REFRESH_MS = 5000;
 export function useRemoteProjectChats(projectId: string | null, baseUrl?: string) {
     const [chats, setChats] = useState<RemoteProjectChat[] | null>(null);
     const [error, setError] = useState<string | null>(null);
-    const [tick, setTick] = useState(0);
+    const reloadRef = useRef<() => void>(() => {});
     useEffect(() => { setChats(null); setError(null); }, [projectId, baseUrl]);
     useEffect(() => {
-        if (!projectId) return;
+        if (!projectId) {
+            reloadRef.current = () => {};
+            return;
+        }
+        // One read at a time: a refresh tick during a slow read is skipped, so
+        // the read is never thrown away and reads never pile up on a slow server.
         let live = true;
-        listRemoteProjectChats(projectId, baseUrl)
-            .then(list => { if (live) { setChats(list); setError(null); } })
-            .catch(err => { if (live) setError(getSpaCocClientErrorMessage(err, 'Could not load remote chats.')); });
-        return () => { live = false; };
-    }, [projectId, baseUrl, tick]);
-    useEffect(() => {
-        if (!projectId) return;
+        let pending = false;
+        let again = false;
+        const load = () => {
+            pending = true;
+            listRemoteProjectChats(projectId, baseUrl)
+                .then(list => { if (live) { setChats(list); setError(null); } })
+                .catch(err => { if (live) setError(getSpaCocClientErrorMessage(err, 'Could not load remote chats.')); })
+                .finally(() => {
+                    pending = false;
+                    // A reload asked for during the read gets one fresh read.
+                    if (live && again) {
+                        again = false;
+                        load();
+                    }
+                });
+        };
+        reloadRef.current = () => {
+            if (pending) again = true;
+            else load();
+        };
+        load();
         const timer = window.setInterval(() => {
-            if (document.visibilityState !== 'hidden') setTick(t => t + 1);
+            if (!pending && document.visibilityState !== 'hidden') load();
         }, REMOTE_CHATS_REFRESH_MS);
-        return () => window.clearInterval(timer);
-    }, [projectId]);
-    return { chats, error, reload: useCallback(() => setTick(t => t + 1), []) };
+        return () => {
+            live = false;
+            window.clearInterval(timer);
+        };
+    }, [projectId, baseUrl]);
+    return { chats, error, reload: useCallback(() => reloadRef.current(), []) };
 }
 
 function useRemoteServers(): RemoteServer[] | null {
     const [servers, setServers] = useState<RemoteServer[] | null>(null);
     useEffect(() => {
         let live = true;
-        getSpaCocClient().servers.list()
+        fetchRemoteServers()
             .then(list => { if (live) setServers(list); })
             .catch(() => { if (live) setServers([]); });
         return () => { live = false; };
@@ -447,7 +470,7 @@ function SandboxActions({ project, chat, onChanged, header }: { project: ShellPr
         setError(null);
         setSummary(null);
         try {
-            const res = await remote.request<SandboxPullRequestsResponse>(`${sandboxPath}/pr`, { method: 'POST', body: { title: chat.title } });
+            const res = await remote.request<SandboxPullRequestsResponse>(`${sandboxPath}/pr`, { method: 'POST', body: {} });
             setSummary({ kind: 'pr', ...summarizePullRequests(res.results) });
             onChanged();
         } catch (err) {
@@ -578,7 +601,7 @@ export function RemoteChatPane({ project, linkId, processId, embedded = false, o
     embedded?: boolean;
     onHeaderMetadataChange?: (meta: ChatHeaderMetadata | null) => void;
 }) {
-    const chatProps = embedded ? { standalone: true, hideHeader: true, onHeaderMetadataChange } : {};
+    const chatProps = embedded ? { standalone: true, hideHeader: true, onHeaderMetadataChange, fileLinksCover: true } : {};
     const { chats, error, reload } = useRemoteProjectChats(project.workspaceId, project.baseUrl);
     const chat = chats?.find(c => c.id === linkId) ?? null;
     const [forgetError, setForgetError] = useState<string | null>(null);

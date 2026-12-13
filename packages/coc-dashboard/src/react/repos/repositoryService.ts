@@ -1,3 +1,4 @@
+import { fetchRemoteServers, getServerHealth } from '../utils/serverRegistry';
 import {
     CocApiError,
     CocNetworkError,
@@ -24,6 +25,7 @@ import { getCocClientForWorkspace } from './cloneRegistry';
 import { getCocClientFor, getSpaCocClient } from '../api/cocClient';
 import { isContainerMode, getRawApiBase } from '../utils/config';
 import { CocClient } from '@plusplusoneplusplus/coc-client';
+import { getUserPreferences, patchUserPreferences } from '../api/settings';
 
 export async function listWorkspaces(): Promise<WorkspaceInfo[]> {
     // In container mode, always fetch the aggregated workspace list from the
@@ -151,7 +153,7 @@ export interface RemoteWorkspaceTargetSourcesResult {
 }
 
 export async function listRemoteWorkspaceTargetSources(): Promise<RemoteWorkspaceTargetSourcesResult> {
-    const servers = await getSpaCocClient().servers.list();
+    const servers = await fetchRemoteServers();
     const results = await Promise.all(servers.map(loadRemoteWorkspaceTargetSource));
     return {
         sources: results.flatMap(result => result.source ? [result.source] : []),
@@ -162,7 +164,7 @@ export async function listRemoteWorkspaceTargetSources(): Promise<RemoteWorkspac
 async function loadRemoteWorkspaceTargetSource(server: RemoteServer): Promise<{ source?: RemoteWorkspaceTargetSource; warning?: string }> {
     const serverLabel = server.label || server.id;
     try {
-        const health = await getSpaCocClient().servers.getHealth(server.id);
+        const health = await getServerHealth(server);
         if (health.status !== 'online' || !health.effectiveUrl) {
             return { warning: `${serverLabel}: ${health.error || 'remote CoC is offline'}` };
         }
@@ -202,11 +204,11 @@ export function listQueueRepos(): Promise<QueueReposResponse> {
 }
 
 export function getGlobalPreferences(): Promise<GlobalPreferences> {
-    return getSpaCocClient().preferences.getGlobal();
+    return getUserPreferences();
 }
 
 export function updateGlobalPreferences(preferences: GlobalPreferences): Promise<GlobalPreferences> {
-    return getSpaCocClient().preferences.updateGlobal(preferences);
+    return patchUserPreferences(preferences);
 }
 
 export function syncMyWork(request: MyWorkSyncRequest = {}): Promise<MyWorkSyncResponse> {

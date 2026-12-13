@@ -11,6 +11,7 @@ import { useCallback, useState } from 'react';
 import { getSpaCocClientErrorMessage } from '../api/cocClient';
 import { invalidateDisplaySettings } from '../hooks/preferences/useDisplaySettings';
 import { useAdminServer } from './adminTarget';
+import { updateServerConfig } from '../api/settings';
 
 export const VALID_OUTPUT_OPTIONS = ['table', 'json', 'csv', 'markdown'] as const;
 
@@ -111,7 +112,7 @@ export function useAdminConfigForm({ addToast }: UseAdminConfigFormOptions) {
             if (configForm.model?.trim()) payload.model = configForm.model.trim();
             payload.timeout = timeoutValue;
             payload.idleTimeout = idleTimeoutValue;
-            await adminServer.client.admin.updateConfig(payload);
+            await updateServerConfig(payload, adminServer.client);
             addToast('Settings saved', 'success');
             setAiExecSnapshot({ model: configForm.model, parallel: configForm.parallel, timeout: configForm.timeout, idleTimeout: configForm.idleTimeout, output: configForm.output });
         } catch (err: unknown) {
@@ -139,7 +140,7 @@ export function useAdminConfigForm({ addToast }: UseAdminConfigFormOptions) {
                 'chat.followUpSuggestions.count': count,
                 'chat.askUser.enabled': chatAskUserEnabled,
             };
-            await adminServer.client.admin.updateConfig(payload);
+            await updateServerConfig(payload, adminServer.client);
             addToast('Settings saved', 'success');
             if (!adminServer.isRemote) invalidateDisplaySettings();
             setChatSnapshot({ followUpEnabled: chatFollowUpEnabled, followUpCount: chatFollowUpCount, askUserEnabled: chatAskUserEnabled });

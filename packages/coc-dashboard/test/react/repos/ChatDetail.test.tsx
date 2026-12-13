@@ -986,8 +986,8 @@ describe('ChatDetail owner WebSocket refresh batching', () => {
             }));
         };
         const reads = () => fetchMock.mock.calls.filter(([url]) => url === detailUrl).length;
-        const tree = (selection = owner) => <Wrap><WorkspaceOwnerContext.Provider value={selection}>
-            <ChatDetail taskId={processId} workspaceId={workspaceId} />
+        const tree = (selection = owner, extra: Partial<React.ComponentProps<typeof ChatDetail>> = {}) => <Wrap><WorkspaceOwnerContext.Provider value={selection}>
+            <ChatDetail taskId={processId} workspaceId={workspaceId} {...extra} />
         </WorkspaceOwnerContext.Provider></Wrap>;
         return { owner, data, notify, reads, tree, detailUrl };
     }
@@ -1131,6 +1131,31 @@ describe('ChatDetail owner WebSocket refresh batching', () => {
             fireEvent.click(screen.getByTestId('retry-btn'));
         });
         expect(mockState.sendFollowUp).toHaveBeenCalledExactlyOnceWith('Failed message', 'enqueue', expect.any(Object));
+    });
+
+    it('reports a chat whose initial read 404s as not found', async () => {
+        const fixture = ownerFixture();
+        setupFetch({
+            '/turns/pinned': { body: { turns: [] } },
+            '/processes/': { status: 404, body: { error: 'Process not found' } },
+            '/queue/': { status: 404, body: { error: 'Task not found' } },
+        });
+        const onNotFound = vi.fn();
+        render(fixture.tree(fixture.owner, { onNotFound }));
+        await screen.findByRole('button', { name: 'Reload chat' });
+        expect(onNotFound).toHaveBeenCalledTimes(1);
+    });
+
+    it('does not report a chat whose initial read fails for another reason as not found', async () => {
+        const fixture = ownerFixture();
+        setupFetch({
+            '/turns/pinned': { body: { turns: [] } },
+            '/processes/': { status: 500, body: { error: 'History unavailable' } },
+        });
+        const onNotFound = vi.fn();
+        render(fixture.tree(fixture.owner, { onNotFound }));
+        await screen.findByRole('button', { name: 'Reload chat' });
+        expect(onNotFound).not.toHaveBeenCalled();
     });
 
     it('reloads a failed initial read without submitting any message', async () => {
@@ -1739,7 +1764,7 @@ describe('ChatDetail', () => {
         function setupPinFetch(proc: any) {
             const task = makeTask();
             setupFetch({
-                '/proc-1/pin': { body: { id: 'proc-1', pinnedAt: null } },
+                'ChatService/UpdateChat': { body: { chat: { id: 'proc-1' } } },
                 '/skills/all': { body: { merged: [] } },
                 '/queue/': { body: { task } },
                 '/processes/': { body: { process: proc, conversation: proc.conversation } },
@@ -1764,12 +1789,13 @@ describe('ChatDetail', () => {
             await act(async () => { fireEvent.click(item); });
 
             await waitFor(() => {
-                expect(fetchMock.mock.calls.some(([url, init]: [string, RequestInit | undefined]) =>
-                    url.startsWith(remote)
-                    && url.includes('/api/processes/proc-1/pin')
-                    && init?.method === 'PATCH'
-                    && JSON.parse(String(init.body)).pinned === false,
-                )).toBe(true);
+                const call = fetchMock.mock.calls.find(([url, init]: [string, RequestInit | undefined]) =>
+                    String(url) === `${remote}/rpc/coc.v1.ChatService/UpdateChat` && init?.method === 'POST');
+                expect(call).toBeTruthy();
+                const raw = call![1].body;
+                const body = JSON.parse(typeof raw === 'string' ? raw : new TextDecoder().decode(raw as Uint8Array));
+                // Unpin: proto3 JSON drops pinned=false, the mask names it.
+                expect(body).toEqual({ chat: { id: 'proc-1' }, updateMask: 'pinned' });
             });
             fireEvent.click(screen.getByTestId('chat-header-overflow-btn'));
             await waitFor(() => expect(screen.getByTestId('overflow-item-pin-conversation').textContent).toBe('Pin conversation'));
@@ -1779,7 +1805,7 @@ describe('ChatDetail', () => {
             const proc = makeProcess();
             const task = makeTask();
             setupFetch({
-                '/proc-1/pin': { status: 500, body: { error: 'pin store unavailable' } },
+                'ChatService/UpdateChat': { status: 500, body: { code: 'internal', message: 'pin store unavailable' } },
                 '/skills/all': { body: { merged: [] } },
                 '/queue/': { body: { task } },
                 '/processes/': { body: { process: proc, conversation: proc.conversation } },
@@ -2113,6 +2139,117 @@ describe('ChatDetail', () => {
             });
             await waitFor(() => {
                 expect(screen.getByTestId('mode-pill-ask').getAttribute('aria-checked')).toBe('true');
+            });
+        });
+        // Regression: a follow-up sent in Autopilot by someone other than this
+        // composer (orchestrator, send_message, a remote sandbox) showed the
+        // "Switched to Autopilot" divider while the composer stayed on Ask,
+        // because the one-shot sync only read the first message's mode.
+        it('follows the newest user turn mode over the stale task mode on load', async () => {
+            const taskId = 'queue_task-switched';
+            const proc = makeProcess({
+                id: taskId,
+                metadata: { mode: 'ask', sessionId: 'sess-switched' },
+                conversationTurns: [
+                    { role: 'user', content: 'Diagnose', turnIndex: 0, timeline: [], mode: 'ask' },
+                    { role: 'assistant', content: 'Found it', turnIndex: 1, timeline: [] },
+                    { role: 'user', content: 'Fix it', turnIndex: 2, timeline: [], mode: 'autopilot' },
+                    { role: 'assistant', content: 'Fixing', turnIndex: 3, timeline: [] },
+                ],
+            });
+            setupFetch({
+                '/skills/all': { body: { merged: [] } },
+                '/processes/': { body: { process: proc, children: [], total: 0 } },
+                '/models': { body: [] },
+            });
+            render(<Wrap><ChatDetail taskId={taskId} /></Wrap>);
+            await waitFor(() => {
+                expect(screen.getByTestId('mode-pill-autopilot').getAttribute('aria-checked')).toBe('true');
+            });
+        });
+
+        it('switches the composer when a new turn arrives in another mode', async () => {
+            const taskId = 'queue_task-live-switch';
+            const askTurns = [
+                { role: 'user', content: 'Diagnose', turnIndex: 0, timeline: [], mode: 'ask' },
+                { role: 'assistant', content: 'Found it', turnIndex: 1, timeline: [] },
+            ];
+            let processCalls = 0;
+            setupFetch({
+                '/skills/all': { body: { merged: [] } },
+                '/processes/': () => {
+                    processCalls += 1;
+                    const conversationTurns = processCalls === 1 ? askTurns : [
+                        ...askTurns,
+                        { role: 'user', content: 'Fix it', turnIndex: 2, timeline: [], mode: 'autopilot' },
+                        { role: 'assistant', content: 'Fixing', turnIndex: 3, timeline: [] },
+                    ];
+                    const p = makeProcess({ id: taskId, metadata: { mode: 'ask', sessionId: 'sess-live' }, conversationTurns });
+                    return new Response(JSON.stringify({ process: p, children: [], total: 0 }), {
+                        status: 200,
+                        headers: { 'content-type': 'application/json' },
+                    });
+                },
+                '/models': { body: [] },
+            });
+
+            const refreshRef = createRef<() => void>();
+            function LiveSwitchHarness() {
+                const { dispatch } = useQueue();
+                useEffect(() => {
+                    (refreshRef as React.MutableRefObject<(() => void) | null>).current =
+                        () => dispatch({ type: 'REFRESH_SELECTED_QUEUE_TASK' });
+                }, [dispatch]);
+                return <ChatDetail taskId={taskId} />;
+            }
+            render(<Wrap><LiveSwitchHarness /></Wrap>);
+
+            await waitFor(() => {
+                expect(screen.getByTestId('mode-pill-ask').getAttribute('aria-checked')).toBe('true');
+            });
+
+            await act(async () => {
+                refreshRef.current?.();
+            });
+            await waitFor(() => {
+                expect(screen.getByTestId('mode-pill-autopilot').getAttribute('aria-checked')).toBe('true');
+            });
+        });
+
+        it('keeps a user-picked mode when a refresh brings no new turn', async () => {
+            const taskId = 'queue_task-keep-pick';
+            const proc = makeProcess({
+                id: taskId,
+                metadata: { mode: 'ask', sessionId: 'sess-keep' },
+                conversationTurns: [
+                    { role: 'user', content: 'Diagnose', turnIndex: 0, timeline: [], mode: 'ask' },
+                    { role: 'assistant', content: 'Found it', turnIndex: 1, timeline: [] },
+                ],
+            });
+            setupFetch({
+                '/skills/all': { body: { merged: [] } },
+                '/processes/': { body: { process: proc, children: [], total: 0 } },
+                '/models': { body: [] },
+            });
+            const refreshRef = createRef<() => void>();
+            function KeepPickHarness() {
+                const { dispatch } = useQueue();
+                useEffect(() => {
+                    (refreshRef as React.MutableRefObject<(() => void) | null>).current =
+                        () => dispatch({ type: 'REFRESH_SELECTED_QUEUE_TASK' });
+                }, [dispatch]);
+                return <ChatDetail taskId={taskId} />;
+            }
+            render(<Wrap><KeepPickHarness /></Wrap>);
+            await waitFor(() => {
+                expect(screen.getByTestId('mode-pill-ask').getAttribute('aria-checked')).toBe('true');
+            });
+            fireEvent.click(screen.getByTestId('mode-pill-autopilot'));
+            await act(async () => {
+                refreshRef.current?.();
+            });
+            await waitFor(() => {
+                expect(screen.getByTestId('mode-pill-autopilot').getAttribute('aria-checked')).toBe('true');
             });
         });
     });
@@ -3324,9 +3461,13 @@ describe('ChatDetail', () => {
             await waitFor(() => expect(screen.getByTestId('remove-pending-pm-owner')).toBeTruthy());
             expect((globalThis as any).__useSendMessage_opts.owningWorkspaceId).toBe(owner);
             fireEvent.click(screen.getByTestId('remove-pending-pm-owner'));
-            await waitFor(() => expect(fetchMock.mock.calls.some(([, init]) => init?.method === 'DELETE')).toBe(true));
-            const [url] = fetchMock.mock.calls.find(([, init]) => init?.method === 'DELETE')!;
-            expect(new URL(String(url), 'http://localhost').searchParams.get('workspace')).toBe(owner);
+            // DeleteQueuedMessage names the chat itself, on the server that owns it.
+            const isDelete = (url: unknown) => String(url).includes('/rpc/coc.v1.ChatService/DeleteQueuedMessage');
+            await waitFor(() => expect(fetchMock.mock.calls.some(([url]) => isDelete(url))).toBe(true));
+            const [url, init] = fetchMock.mock.calls.find(([u]) => isDelete(u))!;
+            const body = typeof init?.body === 'string' ? init.body : new TextDecoder().decode(init?.body as Uint8Array);
+            expect(JSON.parse(body)).toEqual({ chatId: 'queue_pending-scope', id: 'pm-owner' });
+            expect(owner).toBeTruthy();
             if (baseUrl) expect(String(url).startsWith(baseUrl)).toBe(true);
         });
 
@@ -3347,7 +3488,7 @@ describe('ChatDetail', () => {
             await waitFor(() => expect(screen.getByTestId('remove-pending-pm-remote')).toBeTruthy());
             resetCloneRegistryForTests();
             fireEvent.click(screen.getByTestId('remove-pending-pm-remote'));
-            expect(fetchMock.mock.calls.some(([, init]) => init?.method === 'DELETE')).toBe(false);
+            expect(fetchMock.mock.calls.some(([url, init]) => init?.method === 'DELETE' || String(url).includes('DeleteQueuedMessage'))).toBe(false);
         });
 
         // Regression: queued-message-survives-chat-switch.

@@ -806,6 +806,16 @@ describe('Tasks Handler', () => {
             }
         });
 
+        it('resolves a relative path against the workspace root', async () => {
+            const srv = await startServer();
+            await registerWorkspace(srv, workspaceDir);
+            fs.mkdirSync(path.join(workspaceDir, 'assets'), { recursive: true });
+            fs.writeFileSync(path.join(workspaceDir, 'assets', 'logo.png'), Buffer.from([0x89, 0x50, 0x4e, 0x47]));
+            const res = await request(`${srv.url}/api/workspaces/${wsId}/files/image?path=${encodeURIComponent('assets/logo.png')}`);
+            expect(res.status).toBe(200);
+            expect(res.headers['content-type']).toBe('image/png');
+        });
+
         it('should serve a JPEG image with correct content-type', async () => {
             const srv = await startServer();
             await registerWorkspace(srv, workspaceDir);

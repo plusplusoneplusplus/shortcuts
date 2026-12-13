@@ -22,7 +22,7 @@
  * is pinned off so the standalone Schedules sub-tab renders and gets covered too.
  */
 import { test, expect, type Page } from '../fixtures/server-fixture';
-import { request } from '../fixtures/seed';
+import { updateServerSettings } from '../fixtures/seed';
 import { MOBILE } from './viewports';
 
 test.use({ viewport: MOBILE, hasTouch: true });
@@ -33,14 +33,11 @@ const MY_LIFE_TABS = ['notes', 'activity', 'git', 'schedules', 'settings'];
 
 /** Turn on both virtual workspaces, the Today tab, and the standalone Schedules tab. */
 async function enableVirtualWorkspaces(serverUrl: string): Promise<void> {
-    const res = await request(`${serverUrl}/api/admin/config`, {
-        method: 'PUT',
-        body: JSON.stringify({
-            'myWork.enabled': true,
-            'myLife.enabled': true,
-            'myWork.todayView': true,
-            'features.schedulesInScheduledSlide': false,
-        }),
+    const res = await updateServerSettings(serverUrl, {
+        'myWork.enabled': true,
+        'myLife.enabled': true,
+        'myWork.todayView': true,
+        'features.schedulesInScheduledSlide': false,
     });
     if (res.status !== 200) {
         throw new Error(`Failed to enable virtual workspaces: ${res.status} ${res.body}`);

@@ -12,6 +12,7 @@
  * remote workspace aggregation and clone routing already talk to it. A group's
  * members are always ids from the one server that owns the group.
  */
+import { fetchRemoteServers } from '../utils/serverRegistry';
 import type {
     SandboxApplyResult,
     SandboxApplyResponse,
@@ -74,10 +75,14 @@ export interface RepoGroupDetails {
     sandboxSetup?: Record<string, ProjectSandboxSetup>;
     /** Rules every chat in the project reads (project settings). */
     instructions?: string;
+    /** Project files (relative to its files folder) named in every chat's context. */
+    pinnedFiles?: string[];
     /** Default AI picks for the orchestrator and for threads (project settings). */
     models?: ProjectModels;
     /** Per-project usage-limit auto-retry; absent = the global Chat setting. */
     usageLimitAutoRetry?: boolean;
+    /** True keeps member repos' chats in their repos; absent = they belong to the project. */
+    memberChatsInRepos?: boolean;
 }
 
 /** Longest project instructions, mirrored from the server. */
@@ -135,7 +140,7 @@ function isOnline(server: RemoteServer): boolean {
 export async function listRepoGroupServerOptions(): Promise<RepoGroupServerOption[]> {
     let servers: RemoteServer[];
     try {
-        servers = await getSpaCocClient().servers.list();
+        servers = await fetchRemoteServers();
     } catch {
         return [LOCAL_REPO_GROUP_SERVER];
     }
@@ -257,6 +262,7 @@ export function updateRepoGroup(groupId: string, updates: {
     instructions?: string | null;
     models?: { orchestrator?: ResolvedComposerAiSelection | null; threads?: ResolvedComposerAiSelection | null };
     usageLimitAutoRetry?: boolean | null;
+    memberChatsInRepos?: boolean;
 }, baseUrl?: string, client = getCocClientFor(baseUrl)): Promise<RepoGroupDetails> {
     return client.request(`/repo-groups/${encodeURIComponent(groupId)}`, { method: 'PATCH', body: updates });
 }

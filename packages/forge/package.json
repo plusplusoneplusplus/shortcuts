@@ -118,6 +118,7 @@
   },
   "dependencies": {
     "@plusplusoneplusplus/coc-core": "^0.1.0",
+    "@plusplusoneplusplus/coc-shared": "^0.1.0",
     "@plusplusoneplusplus/coc-agent-sdk": "*",
     "@plusplusoneplusplus/coc-native": "^0.1.0",
     "@github/copilot-sdk": "1.0.34",

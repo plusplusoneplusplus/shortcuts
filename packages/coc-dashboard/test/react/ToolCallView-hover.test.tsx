@@ -8,10 +8,6 @@ import React from 'react';
 import { ToolCallView } from '../../src/react/features/chat/conversation/tool-calls/ToolCallView';
 import type { BreakpointState } from '../../src/react/hooks/ui/useBreakpoint';
 
-vi.mock('../../src/diff/markdown-renderer', () => ({
-    renderMarkdownToHtml: (s: string) => `<p>${s}</p>`,
-}));
-
 let mockBreakpoint: BreakpointState = { isMobile: false, isTablet: false, isDesktop: true, breakpoint: 'desktop' };
 vi.mock('../../src/react/hooks/ui/useBreakpoint', () => ({
     useBreakpoint: () => mockBreakpoint,

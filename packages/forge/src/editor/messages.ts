@@ -10,7 +10,11 @@
 
 import type { SerializedAICommand, SerializedAIMenuConfig, AICommandMode } from '../ai';
 import type { PromptFileInfo, SkillInfo as DiscoverySkillInfo } from '../discovery';
-import type { CommentSelection, MarkdownComment, MermaidContext } from './types';
+import type {
+    CommentSelection,
+    MarkdownComment,
+    MermaidContext,
+} from '@plusplusoneplusplus/coc-shared/editor/types';
 
 // ---------------------------------------------------------------------------
 // Re-export referenced types for convenience

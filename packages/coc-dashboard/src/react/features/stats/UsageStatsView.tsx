@@ -151,7 +151,8 @@ function UsageCell({
                 <span className="text-[var(--vscode-foreground)]">↑{fmt(usage.outputTokens)} out</span>
                 <span className="text-[var(--vscode-descriptionForeground)]"> · {fmt(usage.cacheWriteTokens)} cache write</span>
                 {displayedCost && (
-                    <span className="text-[var(--vscode-descriptionForeground)]"> · USD {displayedCost}</span>
+                    // Some usage has no price, so the sum is a floor, not the total.
+                    <span className="text-[var(--vscode-descriptionForeground)]"> · USD {usage.pricingUnavailable ? `≥ ${displayedCost} + unpriced` : displayedCost}</span>
                 )}
                 {pricingUnavailable && (
                     <span className="text-[var(--vscode-descriptionForeground)]"> · USD pricing unavailable</span>
@@ -276,7 +277,10 @@ export function UsageStatsView() {
                     <table className="w-full text-xs border-collapse">
                         <thead className="sticky top-0 bg-[var(--vscode-editor-background)] z-10">
                             <tr>
-                                <th className={thClass} style={{ width: '110px' }}>Date</th>
+                                <th className={thClass} style={{ width: '110px' }} data-testid="usage-date-header"
+                                    title={data?.timeZone ? `Days in ${data.timeZone}` : 'Days in UTC'}>
+                                    {data?.timeZone ? 'Date' : 'Date (UTC)'}
+                                </th>
                                 <th className={thClass} style={{ width: '200px' }}>Model</th>
                                 <th className={thClass}>Tokens</th>
                             </tr>

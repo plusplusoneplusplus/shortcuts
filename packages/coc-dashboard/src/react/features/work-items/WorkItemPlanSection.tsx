@@ -22,7 +22,7 @@ import { SourceEditor } from '../../shared/SourceEditor';
 import { ModeToggleToolbar } from '../../ui/ModeToggleToolbar';
 import type { ModeOption } from '../../ui/ModeToggleToolbar';
 import { useTaskComments } from '../../tasks/hooks/useTaskComments';
-import type { RenderCommentInfo } from '../../../diff/markdown-renderer';
+import { selectionToSource, type CommentMark } from '../../shared/markdown-document/sourceAnchors';
 import { ContextMenu } from '../../tasks/comments/ContextMenu';
 import { InlineCommentPopup } from '../../tasks/comments/InlineCommentPopup';
 import { CommentSidebar } from '../../tasks/comments/CommentSidebar';
@@ -31,9 +31,8 @@ import type { TaskComment, CommentSelection, TaskCommentCategory } from '../../.
 import {
     createAnchorData,
     DEFAULT_ANCHOR_MATCH_CONFIG,
-} from '@plusplusoneplusplus/forge/editor/anchor';
+} from '@plusplusoneplusplus/coc-shared/editor/anchor';
 import type { WorkItemPlanVersionComparison } from '@plusplusoneplusplus/coc-client';
-import { selectionToSourcePosition } from '../../utils/selection-position';
 import { extractDocumentContext } from '../../utils/document-context';
 import { DASHBOARD_AI_COMMANDS } from '../../shared/ai-commands';
 import { resolveWorkItemOriginId } from './workItemOriginScope';
@@ -326,7 +325,7 @@ export function WorkItemPlanSection({
                 const range = sel.getRangeAt(0);
                 const text = sel.toString().trim();
                 const pos = previewRef.current
-                    ? selectionToSourcePosition(displayedContent, previewRef.current, range)
+                    ? selectionToSource(displayedContent, previewRef.current, range)
                     : null;
                 if (pos) {
                     setSavedSelection({ text, range: range.cloneRange(), ...pos });
@@ -436,8 +435,8 @@ export function WorkItemPlanSection({
 
     // ── Markdown rendering ────────────────────────────────────────────────
 
-    const renderComments: RenderCommentInfo[] = useMemo(
-        () => planComments.map(c => ({ id: c.id, selection: c.selection, status: c.status })),
+    const renderComments: CommentMark[] = useMemo(
+        () => planComments.map(c => ({ id: c.id, selection: c.selection, status: c.status, selectedText: c.selectedText })),
         [planComments],
     );
 

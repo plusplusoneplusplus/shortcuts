@@ -15,7 +15,7 @@ import * as fs from 'fs';
 import * as os from 'os';
 import * as path from 'path';
 import type { AIProcess, WorkspaceInfo } from '@plusplusoneplusplus/forge';
-import type { ModelInfo } from '@plusplusoneplusplus/coc-agent-sdk';
+import type { ModelInfo } from '@plusplusoneplusplus/coc-shared';
 import { modelMetadataStore, READ_ONLY_SYSTEM_MESSAGE, setHomeDirectoryOverride, clearMcpConfigCache, sdkServiceRegistry } from '@plusplusoneplusplus/coc-agent-sdk';
 import { DEFAULT_AI_IDLE_TIMEOUT_MS } from '@plusplusoneplusplus/coc-agent-sdk';
 import { TaskQueueManager } from '@plusplusoneplusplus/forge';
@@ -1394,6 +1394,27 @@ describe('FollowUpExecutor', () => {
                 model: 'gpt-5.4',
             }),
         }));
+    });
+
+    it('keeps the known model when a turn reports none', async () => {
+        await store.addProcess(makeProcess({
+            id: 'proc-model-keep',
+            metadata: { type: 'chat', model: 'gpt-6.1-sol' },
+        }));
+        sdkMocks.mockSendMessage.mockResolvedValue({ success: true, response: 'reply' });
+
+        await makeExecutor(store).executeFollowUp('proc-model-keep', 'msg');
+
+        expect((await store.getProcess('proc-model-keep'))?.metadata?.model).toBe('gpt-6.1-sol');
+    });
+
+    it('records the model a turn reports', async () => {
+        await store.addProcess(makeProcess({ id: 'proc-model-reported', metadata: { type: 'chat', provider: 'codex' } }));
+        sdkMocks.mockSendMessage.mockResolvedValue({ success: true, response: 'reply', effectiveModel: 'gpt-6.1-sol' });
+
+        await makeExecutor(store).executeFollowUp('proc-model-reported', 'msg');
+
+        expect((await store.getProcess('proc-model-reported'))?.metadata?.model).toBe('gpt-6.1-sol');
     });
 
     it('does not update model metadata when model unchanged', async () => {

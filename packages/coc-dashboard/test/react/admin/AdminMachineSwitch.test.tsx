@@ -26,6 +26,7 @@ import { AdminDialog } from '../../../src/react/admin/AdminDialog';
 import { useAdminFeatureSettings } from '../../../src/react/admin/useAdminFeatureSettings';
 import { DASHBOARD_CONFIG_UPDATED_EVENT } from '../../../src/react/utils/config';
 import { renderWithProviders } from '../test-utils';
+import { getServerConfig, updateServerConfig } from '../../../src/react/api/settings';
 
 const A = 'http://127.0.0.1:5001';
 const B = 'http://127.0.0.1:5002';
@@ -90,11 +91,11 @@ function ConfigProbe({ onWrite }: { onWrite?: (save: () => Promise<void>) => voi
     const admin = useAdminServer();
     const [name, setName] = useState('loading');
     useEffect(() => {
-        admin.client.admin.getConfig()
+        getServerConfig(admin.client)
             .then((data: any) => setName(data?.resolved?.serve?.serverName ?? 'none'))
             .catch(() => setName('error'));
     }, [admin]);
-    onWrite?.(async () => { await admin.client.admin.updateConfig({ 'serve.serverName': 'renamed' }); });
+    onWrite?.(async () => { await updateServerConfig({ 'serve.serverName': 'renamed' }, admin.client); });
     return <div data-testid="probe">{name}|{admin.isRemote ? 'remote' : 'local'}</div>;
 }
 
@@ -107,7 +108,7 @@ function DraftCard({ id, label, fail = false }: { id: string; label: string; fai
     const save = async () => {
         setSaving(true);
         try {
-            await admin.client.admin.updateConfig({ [id]: value });
+            await updateServerConfig({ [id]: value }, admin.client);
             if (!fail) setSaved(value);
         } catch {
             // card shows its own error; stays dirty
@@ -165,11 +166,17 @@ describe('AC-01 selection and lifecycle', () => {
         expect(select.value).toBe('connected');
         await waitFor(() => expect(select.options.length).toBe(4));
         const texts = [...select.options].map(o => o.textContent);
-        expect(texts[0]).toBe('desk — connected server');
-        expect(texts[1]).toBe('build-box (127.0.0.1:5001) — Online');
-        expect(texts[2]).toBe('build-box (127.0.0.1:5002) — Online');
+        // Names only, plus status words for a machine that is not reachable.
+        expect(texts[0]).toBe('desk');
+        expect(texts[1]).toBe('build-box (127.0.0.1:5001)');
+        expect(texts[2]).toBe('build-box (127.0.0.1:5002)');
         expect(texts[3]).toBe('laptop — Offline');
-        expect(screen.getByTestId('admin-machine-status').textContent).toContain('Connected server');
+        // Ready: the dot says it; the words stay for screen readers only.
+        const status = screen.getByTestId('admin-machine-status');
+        await waitFor(() => expect(status.getAttribute('data-phase')).toBe('ready'));
+        expect(status.className).toBe('sr-only');
+        expect(screen.queryByText('Configure machine')).toBeNull();
+        expect(select.getAttribute('aria-label')).toBe('Machine to configure');
     });
 
     it('keeps the target while Admin content changes and resets on a genuine reopen', async () => {

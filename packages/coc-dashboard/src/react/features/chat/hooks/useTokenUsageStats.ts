@@ -16,7 +16,9 @@ export function useTokenUsageStats(days?: number): {
     const load = useCallback(async () => {
         setLoading(true);
         try {
-            const result = await adminServer.client.stats.tokenUsage(days ? { days } : undefined);
+            // Days follow this browser's calendar, not UTC.
+            const tz = viewerTimeZone();
+            const result = await adminServer.client.stats.tokenUsage({ ...(days ? { days } : {}), ...(tz ? { tz } : {}) });
             setData(result);
         } catch (e) {
             setError(String(e));
@@ -28,4 +30,13 @@ export function useTokenUsageStats(days?: number): {
     useEffect(() => { load(); }, [load]);
 
     return { data, loading, error, reload: load };
+}
+
+/** The browser's IANA time zone, or undefined when it does not report one. */
+export function viewerTimeZone(): string | undefined {
+    try {
+        return Intl.DateTimeFormat().resolvedOptions().timeZone || undefined;
+    } catch {
+        return undefined;
+    }
 }

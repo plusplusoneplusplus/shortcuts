@@ -18,18 +18,21 @@ import * as path from 'path';
 import type { Page } from '@playwright/test';
 import { test, expect, safeRmSync } from './fixtures/server-fixture';
 import { createMultiCommitRepo, navigateToGitTab } from './fixtures/git-fixtures';
-import { request } from './fixtures/seed';
+import { request, patchUserSettings } from './fixtures/seed';
+
+/** A GitService.Run answer for this op (`stage`, `unstage`, `discard`, ...). */
+function isGitRun(resp: { url(): string; request(): { postData(): string | null } }, op: string): boolean {
+    if (!resp.url().endsWith('/rpc/coc.v1.GitService/Run')) return false;
+    try { return op in JSON.parse(resp.request().postData() ?? '{}'); } catch { return false; }
+}
 
 // ── Helpers ────────────────────────────────────────────────────────────────────
 
 /** Pre-seed hasSeenWelcome so the onboarding modal does not block pointer events. */
 async function dismissOnboarding(serverUrl: string): Promise<void> {
-    await request(`${serverUrl}/api/preferences`, {
-        method: 'PATCH',
-        body: JSON.stringify({
-            hasSeenWelcome: true,
-            onboardingProgress: { dismissed: true, hasCompletedTour: true },
-        }),
+    await patchUserSettings(serverUrl, {
+        hasSeenWelcome: true,
+        onboardingProgress: { dismissed: true, hasCompletedTour: true },
     });
 }
 
@@ -183,7 +186,7 @@ test.describe('AmendMessageModal — successful amend', () => {
 
             const [response] = await Promise.all([
                 page.waitForResponse(
-                    (resp) => resp.url().includes('/git/amend') && resp.request().method() === 'POST',
+                    (resp) => isGitRun(resp, 'amend'),
                 ),
                 page.getByTestId('amend-confirm-btn').click(),
             ]);

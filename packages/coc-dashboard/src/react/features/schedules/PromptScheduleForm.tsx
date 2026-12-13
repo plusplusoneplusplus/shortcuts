@@ -5,12 +5,12 @@
  * Advanced automation (workflow/script/notes) stays in CreateScheduleForm.
  */
 
+import { listProviderModels } from '../../api/providerModels';
 import { useState, useEffect, useRef } from 'react';
 import { describeRepoEventTrigger, type RepoEventTrigger, type ScheduleChatPolicy } from '@plusplusoneplusplus/coc-client';
 import { AUTOMATION_TEMPLATES, type AutomationTemplate } from './automationTemplates';
 import { Button, cn } from '../../ui';
 import { SegmentedControl } from '../../ui/SegmentedControl';
-import { getSpaCocClient } from '../../api/cocClient';
 import { useCocClient } from '../../repos/cloneRouting';
 import { getActiveProvider } from '../../utils/config';
 import type { ConcreteChatProvider } from '../../utils/providerSelection';
@@ -26,6 +26,7 @@ import {
 import type { PromptSchedulePreset } from './schedulePresets';
 import { normalizePromptScheduleMode } from './scheduleTypes';
 import type { PromptScheduleMode } from './scheduleTypes';
+import { schedulesApi } from '../../api/automations';
 
 export interface PromptScheduleFormValues {
     name?: string;
@@ -195,7 +196,7 @@ export function PromptScheduleForm({ workspaceId, onCreated, onCancel, onAdvance
     // provider the routine will actually run under.
     useEffect(() => {
         let cancelled = false;
-        getSpaCocClient().agentProviders.listModels(provider || getActiveProvider())
+        listProviderModels(provider || getActiveProvider())
             .then(data => {
                 if (!cancelled) setModels(Array.isArray(data.models) ? data.models.map((m: any) => m.id ?? m) : []);
             })
@@ -281,10 +282,10 @@ export function PromptScheduleForm({ workspaceId, onCreated, onCancel, onAdvance
             };
             if (formMode === 'edit' && scheduleId) {
                 // `cron: null` removes the timer; event and API triggers are kept.
-                await cloneClient.schedules.update(workspaceId, scheduleId, { ...payload, cron: cronExpr });
+                await schedulesApi(cloneClient).update(workspaceId, scheduleId, { ...payload, cron: cronExpr });
                 onCreated();
             } else {
-                const result = await cloneClient.schedules.create(workspaceId, {
+                const result = await schedulesApi(cloneClient).create(workspaceId, {
                     ...payload,
                     ...(cronExpr ? { cron: cronExpr } : {}),
                     ...(events.length ? { events } : {}),

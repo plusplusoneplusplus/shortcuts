@@ -1,9 +1,9 @@
 /**
- * End-to-end coverage for the git routes that return 202 + { jobId } and settle
- * a `GitOpJob` in the background: rebase-continue, merge-continue, reword, and
- * drop-commit.
+ * End-to-end coverage for the GitService.Run ops that answer a jobId and settle
+ * a `GitOpJob` in the background: continueOperation (rebase and merge), reword,
+ * and dropCommit.
  *
- * Asserts the contract those routes share — exactly one running job per request,
+ * Asserts the contract those ops share — exactly one running job per request,
  * a terminal status carrying the error, the correct `broadcastGitChanged`
  * reason, mutable cache invalidation, duplicate rejection where it applies, and
  * workspace isolation across repos.
@@ -21,11 +21,14 @@ import { registerApiRoutes } from '../../src/server/core/api-handler';
 import type { Route } from '../../src/server/types';
 import { createMockProcessStore } from './helpers/mock-process-store';
 import type { MockProcessStore } from './helpers/mock-process-store';
+import { gitRun, withGitRpc } from './helpers/git-rpc';
+import type { JsonObject } from '@bufbuild/protobuf';
 
 const mockRebaseContinue = vi.fn();
 const mockMergeContinue = vi.fn();
 const mockRewordCommit = vi.fn();
 const mockDropCommit = vi.fn();
+let repoOperation: 'none' | 'merge' | 'rebase' = 'none';
 
 vi.mock('@plusplusoneplusplus/forge', async (importOriginal) => {
     const actual = await importOriginal<Record<string, unknown>>();
@@ -36,6 +39,7 @@ vi.mock('@plusplusoneplusplus/forge', async (importOriginal) => {
             mergeContinue: mockMergeContinue,
             rewordCommit: mockRewordCommit,
             dropCommit: mockDropCommit,
+            getRepoState: vi.fn(async () => ({ operation: repoOperation, conflictFiles: [] })),
             getBranchStatus: vi.fn(async () => null),
             hasUncommittedChanges: vi.fn(async () => false),
         }); }),
@@ -91,7 +95,7 @@ async function waitForTerminal(base: string, wsId: string, jobId: string): Promi
     }, { timeout: 5000, interval: 20 });
 }
 
-describe('Async git op routes', () => {
+describe('Async GitService.Run ops', () => {
     let server: http.Server;
     let port: number;
     let store: MockProcessStore;
@@ -115,7 +119,9 @@ describe('Async git op routes', () => {
             routes, store, undefined, tmpDir,
             () => ({ broadcastGitChanged } as any),
         );
-        server = http.createServer(createRouter({ routes, spaHtml: '<html></html>' }));
+        server = http.createServer(withGitRpc(createRouter({ routes, spaHtml: '<html></html>' }), {
+            store, dataDir: tmpDir, getWsServer: () => ({ broadcastGitChanged }),
+        }));
         await new Promise<void>(resolve => server.listen(0, '127.0.0.1', resolve));
         port = (server.address() as any).port;
     });
@@ -134,55 +140,63 @@ describe('Async git op routes', () => {
         broadcastGitChanged.mockReset();
     });
 
-    // Each entry: route path, the BranchService mock it drives, broadcast reason,
-    // request body, and whether a duplicate request is rejected with 409.
+    // Each entry: the job's op name, the BranchService mock it drives, the Run
+    // op, the repo operation in progress, and whether a duplicate is rejected.
     const OPERATIONS = [
         {
             name: 'rebase-continue',
             mock: mockRebaseContinue,
-            body: undefined as string | undefined,
+            op: { continueOperation: {} } as JsonObject,
+            repo: 'rebase' as const,
             rejectsDuplicate: false,
             duplicateMessage: undefined as string | undefined,
         },
         {
             name: 'merge-continue',
             mock: mockMergeContinue,
-            body: undefined,
+            op: { continueOperation: {} } as JsonObject,
+            repo: 'merge' as const,
             rejectsDuplicate: false,
             duplicateMessage: undefined,
         },
         {
             name: 'reword',
             mock: mockRewordCommit,
-            body: JSON.stringify({ hash: 'abc1234', title: 'fix: better title' }),
+            op: { reword: { sha: 'abc1234', title: 'fix: better title' } } as JsonObject,
+            repo: 'none' as const,
             rejectsDuplicate: true,
             duplicateMessage: 'A reword operation is already running',
         },
         {
             name: 'drop-commit',
             mock: mockDropCommit,
-            body: JSON.stringify({ hash: 'abc1234' }),
+            op: { dropCommit: 'abc1234' } as JsonObject,
+            repo: 'none' as const,
             rejectsDuplicate: true,
             duplicateMessage: 'A drop-commit operation is already running',
         },
     ];
 
-    describe.each(OPERATIONS)('POST /git/$name', (op) => {
-        const post = (wsId = WS_A) =>
-            request(`${base()}/api/workspaces/${wsId}/git/${op.name}`, { method: 'POST', body: op.body });
+    describe.each(OPERATIONS)('Run → $name', (op) => {
+        beforeEach(() => { repoOperation = op.repo; });
+        const post = async (wsId = WS_A) => {
+            const res = await gitRun(base(), wsId, op.op);
+            return { ...res, jobId: res.run.jobId };
+        };
 
-        it('returns 202 with a jobId prefixed by the op name', async () => {
+        it('answers a jobId prefixed by the op name', async () => {
             op.mock.mockResolvedValue({ success: true });
             const res = await post();
 
-            expect(res.status).toBe(202);
-            expect(res.json().jobId).toMatch(new RegExp(`^${op.name}-`));
-            await waitForTerminal(base(), WS_A, res.json().jobId);
+            expect(res.status).toBe(200);
+            expect(res.run.success).toBe(true);
+            expect(res.jobId).toMatch(new RegExp(`^${op.name}-`));
+            await waitForTerminal(base(), WS_A, res.jobId);
         });
 
         it('creates exactly one running job that settles to success', async () => {
             op.mock.mockResolvedValue({ success: true });
-            const { jobId } = (await post()).json();
+            const { jobId } = await post();
 
             const job = await waitForTerminal(base(), WS_A, jobId);
             expect(job).toMatchObject({ id: jobId, workspaceId: WS_A, op: op.name, status: 'success' });
@@ -195,7 +209,7 @@ describe('Async git op routes', () => {
 
         it('settles to failed and records the error when the operation reports failure', async () => {
             op.mock.mockResolvedValue({ success: false, error: 'CONFLICT (content)' });
-            const { jobId } = (await post()).json();
+            const { jobId } = await post();
 
             expect(await waitForTerminal(base(), WS_A, jobId)).toMatchObject({
                 status: 'failed',
@@ -205,7 +219,7 @@ describe('Async git op routes', () => {
 
         it('settles to failed when the operation throws', async () => {
             op.mock.mockRejectedValue(new Error('git process died'));
-            const { jobId } = (await post()).json();
+            const { jobId } = await post();
 
             expect(await waitForTerminal(base(), WS_A, jobId)).toMatchObject({
                 status: 'failed',
@@ -215,7 +229,7 @@ describe('Async git op routes', () => {
 
         it('invalidates the mutable cache and broadcasts with the op name as the reason', async () => {
             op.mock.mockResolvedValue({ success: true });
-            const { jobId } = (await post()).json();
+            const { jobId } = await post();
             await waitForTerminal(base(), WS_A, jobId);
 
             // `settle` writes the terminal status first and only then invalidates
@@ -229,7 +243,7 @@ describe('Async git op routes', () => {
 
         it('keeps jobs scoped to the requesting workspace', async () => {
             op.mock.mockResolvedValue({ success: true });
-            const { jobId } = (await post(WS_B)).json();
+            const { jobId } = await post(WS_B);
             const job = await waitForTerminal(base(), WS_B, jobId);
 
             expect(job.workspaceId).toBe(WS_B);
@@ -239,25 +253,23 @@ describe('Async git op routes', () => {
             expect(crossLookup.status).toBe(404);
         });
 
-        it('404s for an unknown workspace without creating a job', async () => {
+        it('answers NotFound for an unknown repo without creating a job', async () => {
             op.mock.mockResolvedValue({ success: true });
-            const res = await request(`${base()}/api/workspaces/nope/git/${op.name}`, {
-                method: 'POST',
-                body: op.body,
-            });
+            const res = await gitRun(base(), 'nope', op.op);
             expect(res.status).toBe(404);
             expect(op.mock).not.toHaveBeenCalled();
         });
 
         if (op.rejectsDuplicate) {
-            it(`rejects a second concurrent ${op.name} with 409`, async () => {
+            it(`rejects a second concurrent ${op.name} as Aborted`, async () => {
                 let release: (value: { success: boolean }) => void = () => {};
                 op.mock.mockReturnValue(new Promise(resolve => { release = resolve; }));
 
-                const first = (await post()).json();
+                const first = await post();
                 const second = await post();
                 expect(second.status).toBe(409);
-                expect(second.json().error).toBe(op.duplicateMessage);
+                expect(second.code).toBe('aborted');
+                expect(second.message).toBe(op.duplicateMessage);
                 expect(op.mock).toHaveBeenCalledTimes(1);
 
                 release({ success: true });
@@ -266,92 +278,86 @@ describe('Async git op routes', () => {
                 // Once the first job settles, a new one is accepted again.
                 op.mock.mockResolvedValue({ success: true });
                 const third = await post();
-                expect(third.status).toBe(202);
-                await waitForTerminal(base(), WS_A, third.json().jobId);
+                expect(third.status).toBe(200);
+                await waitForTerminal(base(), WS_A, third.jobId);
             });
 
             it('allows the same op to run concurrently in a different workspace', async () => {
                 let release: (value: { success: boolean }) => void = () => {};
                 op.mock.mockReturnValue(new Promise(resolve => { release = resolve; }));
 
-                const first = (await post(WS_A)).json();
+                const first = await post(WS_A);
                 const second = await post(WS_B);
-                expect(second.status).toBe(202);
+                expect(second.status).toBe(200);
 
                 release({ success: true });
                 await waitForTerminal(base(), WS_A, first.jobId);
-                await waitForTerminal(base(), WS_B, second.json().jobId);
+                await waitForTerminal(base(), WS_B, second.jobId);
             });
         } else {
             it('does not reject a concurrent request', async () => {
                 op.mock.mockResolvedValue({ success: true });
                 const first = await post();
                 const second = await post();
-                expect(first.status).toBe(202);
-                expect(second.status).toBe(202);
-                expect(first.json().jobId).not.toBe(second.json().jobId);
-                await waitForTerminal(base(), WS_A, second.json().jobId);
+                expect(first.status).toBe(200);
+                expect(second.status).toBe(200);
+                expect(first.jobId).not.toBe(second.jobId);
+                await waitForTerminal(base(), WS_A, second.jobId);
             });
         }
     });
 
     describe('validation', () => {
+        beforeEach(() => { repoOperation = 'none'; });
+
         it('waits for background work that exceeds half a second', async () => {
             mockRewordCommit.mockImplementationOnce(() => new Promise(resolve => {
                 setTimeout(() => resolve({ success: true }), 1000);
             }));
-            const response = await request(`${base()}/api/workspaces/${WS_A}/git/reword`, {
-                method: 'POST',
-                body: JSON.stringify({ hash: 'abc1234', title: 'fix: slow reword' }),
-            });
-            expect(response.status).toBe(202);
-            expect(await waitForTerminal(base(), WS_A, response.json().jobId)).toMatchObject({ status: 'success' });
+            const res = await gitRun(base(), WS_A, { reword: { sha: 'abc1234', title: 'fix: slow reword' } });
+            expect(res.status).toBe(200);
+            expect(await waitForTerminal(base(), WS_A, res.run.jobId)).toMatchObject({ status: 'success' });
         });
 
-        it('reword requires both hash and title', async () => {
-            const noHash = await request(`${base()}/api/workspaces/${WS_A}/git/reword`, {
-                method: 'POST',
-                body: JSON.stringify({ title: 'x' }),
-            });
-            expect(noHash.status).toBe(400);
-            expect(noHash.json().details).toEqual({ fields: ['hash'] });
+        it('reword requires both sha and title', async () => {
+            const noSha = await gitRun(base(), WS_A, { reword: { title: 'x' } });
+            expect(noSha.status).toBe(400);
+            expect(noSha.message).toMatch(/sha/);
 
-            const blankTitle = await request(`${base()}/api/workspaces/${WS_A}/git/reword`, {
-                method: 'POST',
-                body: JSON.stringify({ hash: 'abc1234', title: '   ' }),
-            });
+            const blankTitle = await gitRun(base(), WS_A, { reword: { sha: 'abc1234', title: '   ' } });
             expect(blankTitle.status).toBe(400);
-            expect(blankTitle.json().details).toEqual({ fields: ['title'] });
+            expect(blankTitle.message).toMatch(/title/);
             expect(mockRewordCommit).not.toHaveBeenCalled();
         });
 
-        it('drop-commit requires a hash', async () => {
-            const res = await request(`${base()}/api/workspaces/${WS_A}/git/drop-commit`, {
-                method: 'POST',
-                body: JSON.stringify({}),
-            });
+        it('dropCommit requires a sha', async () => {
+            const res = await gitRun(base(), WS_A, { dropCommit: '' });
             expect(res.status).toBe(400);
-            expect(res.json().details).toEqual({ fields: ['hash'] });
             expect(mockDropCommit).not.toHaveBeenCalled();
+        });
+
+        it('continueOperation is refused when no merge or rebase is in progress', async () => {
+            const res = await gitRun(base(), WS_A, { continueOperation: {} });
+            expect(res.code).toBe('failed_precondition');
+            expect(mockRebaseContinue).not.toHaveBeenCalled();
+            expect(mockMergeContinue).not.toHaveBeenCalled();
         });
 
         it('rejects a malformed JSON body before starting any work', async () => {
-            const res = await request(`${base()}/api/workspaces/${WS_A}/git/drop-commit`, {
+            const res = await fetch(`${base()}/rpc/coc.v1.GitService/Run`, {
                 method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
                 body: '{not json',
             });
             expect(res.status).toBe(400);
-            expect(res.json().code).toBe('INVALID_JSON');
+            expect(((await res.json()) as { code: string }).code).toBe('invalid_argument');
             expect(mockDropCommit).not.toHaveBeenCalled();
         });
 
-        it('passes the validated hash and title through to BranchService', async () => {
+        it('passes the validated sha and title through to BranchService', async () => {
             mockRewordCommit.mockResolvedValue({ success: true });
-            const { jobId } = (await request(`${base()}/api/workspaces/${WS_A}/git/reword`, {
-                method: 'POST',
-                body: JSON.stringify({ hash: 'abc1234', title: 'fix: title' }),
-            })).json();
-            await waitForTerminal(base(), WS_A, jobId);
+            const res = await gitRun(base(), WS_A, { reword: { sha: 'abc1234', title: 'fix: title' } });
+            await waitForTerminal(base(), WS_A, res.run.jobId);
 
             expect(mockRewordCommit).toHaveBeenCalledWith(path.join(tmpDir, 'a'), 'abc1234', 'fix: title');
         });

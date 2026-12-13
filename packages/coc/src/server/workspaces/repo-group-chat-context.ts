@@ -33,12 +33,15 @@
  * that turn, and the UI discloses exactly that.
  */
 
+import * as fs from 'fs';
 import * as os from 'os';
 import * as path from 'path';
 import type { ConversationTurn, ProcessCompactionState, ProcessStore } from '@plusplusoneplusplus/forge';
 import { tagBlock } from '../executors/prompt-tags';
 import { hasProviderCompaction } from '../executors/conversation-context-invalidation';
-import { isRepoGroupWorkspaceId, readRepoGroup, resolveRepoGroupMembers, type RepoGroupFile } from './repo-group-workspace';
+import { isRepoGroupWorkspaceId, projectFilesRoot, readRepoGroup, resolveRepoGroupMembers, type RepoGroupFile } from './repo-group-workspace';
+import { projectFilesContextSection } from './project-files';
+import { getProjectRepoClones } from './project-context';
 import { buildRepoGroupAccessPolicy } from './repo-group-access-policy';
 import { isSandboxWorkspaceId, readSandboxRecordByWorkspace } from '../sandboxes/sandbox-service';
 
@@ -55,10 +58,11 @@ export interface RepoGroupChatContext {
 }
 
 /**
- * Resolve the chat context for a workspace. Returns `undefined` unless
- * `workspaceId` is a repo-group workspace with a readable membership file and
- * at least one live member or project instructions, or a project sandbox whose
- * project has instructions — callers can spread/append unconditionally.
+ * Resolve the chat context for a workspace: for a repo-group workspace with a
+ * readable membership file, its live members, instructions and project files
+ * folder (with pinned files); for a project sandbox, the repos it can still
+ * add, its project's instructions and, when the sandbox is local, the project
+ * files folder. `undefined` otherwise — callers can spread/append unconditionally.
  */
 export async function resolveRepoGroupChatContext(
     store: ProcessStore,
@@ -70,20 +74,41 @@ export async function resolveRepoGroupChatContext(
     if (isSandboxWorkspaceId(workspaceId)) {
         const instructions = resolveSandboxInstructions(store, effectiveDataDir, workspaceId);
         const available = sandboxAvailableSection(store, workspaceId);
-        const sections = [...(available ? [available] : []), ...(instructions ? [instructionsSection(instructions)] : [])];
+        // A local sandbox's chat reaches its project's files folder like the project's own chats.
+        const files = localSandboxProjectFiles(store, effectiveDataDir, workspaceId);
+        const sections = [
+            ...(available ? [available] : []),
+            ...(instructions ? [instructionsSection(instructions)] : []),
+            ...(files ? [files.section] : []),
+        ];
         return sections.length > 0
-            ? { promptBlock: tagBlock(REPO_GROUP_CONTEXT_TAG, sections.join('\n\n')), additionalDirectories: [], readOnlyDirectories: [] }
+            ? {
+                promptBlock: tagBlock(REPO_GROUP_CONTEXT_TAG, sections.join('\n\n')),
+                additionalDirectories: files ? [files.root] : [],
+                readOnlyDirectories: [],
+            }
             : undefined;
     }
     if (!isRepoGroupWorkspaceId(workspaceId)) return undefined;
-    const group = readRepoGroup(effectiveDataDir, workspaceId);
+    let group = readRepoGroup(effectiveDataDir, workspaceId);
     if (!group) return undefined;
+    // Repos added by URL get a checkout on first use when the project's chats run here.
+    const unlinked = (group.remoteRepos ?? []).filter(e => !e.workspaceId);
+    let cloneFailures: Array<{ name: string; error: string }> = [];
+    if (unlinked.length > 0 && !group.runOn) {
+        cloneFailures = await getProjectRepoClones(effectiveDataDir, store).ensure(workspaceId);
+        group = readRepoGroup(effectiveDataDir, workspaceId) ?? group;
+    }
+    const notHere = group.runOn
+        ? (group.remoteRepos ?? []).filter(e => !e.workspaceId).map(e => `- ${e.url}: not cloned on this computer; threads in sandboxes check it out`)
+        : cloneFailures.map(f => `- ${f.name}: could not be cloned (${f.error})`);
     const policy = buildRepoGroupAccessPolicy(
         await resolveRepoGroupMembers(effectiveDataDir, store, workspaceId),
     );
     const live = policy.liveMembers
         .filter(m => typeof m.name === 'string');
-    if (live.length === 0 && !group.instructions) return undefined;
+    // Group chats run in the group folder, which holds the project files folder: no extra directory grant.
+    const filesRoot = projectFilesRoot(effectiveDataDir, workspaceId);
     const listing = live
         .map(m => {
             const line = `- ${m.name} [${m.readOnly ? 'read-only' : 'read-write'}]: ${m.rootPath} [workspace_id=${m.workspaceId}]`;
@@ -93,7 +118,9 @@ export async function resolveRepoGroupChatContext(
         .join('\n');
     const sections = [
         ...(live.length > 0 ? [`Project "${group.name}" members:\n${listing}`] : []),
+        ...(notHere.length > 0 ? [`Project repos not available in this chat:\n${notHere.join('\n')}`] : []),
         ...(group.instructions ? [instructionsSection(group.instructions)] : []),
+        projectFilesContextSection(filesRoot, group.pinnedFiles ?? []),
     ];
     return {
         promptBlock: tagBlock(REPO_GROUP_CONTEXT_TAG, sections.join('\n\n')),
@@ -111,6 +138,21 @@ function sandboxAvailableSection(store: ProcessStore, workspaceId: string): stri
     const rows = available.map(repo => `- ${repo.name}${repo.readOnly ? ' [read-only]' : ''}: ${repo.url}`).join('\n');
     return `This sandbox has checked out ${here}. The project's other repos are not checked out yet:\n${rows}\n`
         + 'Call add_sandbox_repo with a repo\'s name only when the task needs to read or change it; it lands next to the others, on the same branch.';
+}
+
+/** A local sandbox's project files folder (created on demand) and its context section. */
+function localSandboxProjectFiles(store: ProcessStore, dataDir: string, workspaceId: string): { root: string; section: string } | undefined {
+    const record = readSandboxRecordByWorkspace(store, workspaceId);
+    const projectId = record?.local ? record.origin?.project : undefined;
+    const project = projectId ? readRepoGroup(dataDir, projectId) : undefined;
+    if (!projectId || !project) return undefined;
+    const root = projectFilesRoot(dataDir, projectId);
+    try {
+        fs.mkdirSync(root, { recursive: true });
+    } catch {
+        return undefined;
+    }
+    return { root, section: projectFilesContextSection(root, project.pinnedFiles ?? []) };
 }
 
 function instructionsSection(instructions: string): string {

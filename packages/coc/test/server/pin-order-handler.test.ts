@@ -7,6 +7,7 @@ import * as http from 'http';
 import * as fs from 'fs';
 import * as os from 'os';
 import * as path from 'path';
+import { ChatService, createCocClient, createCocTransport } from '@plusplusoneplusplus/coc-api';
 import { SqliteProcessStore } from '@plusplusoneplusplus/forge';
 import { createExecutionServer } from '../../src/server/index';
 import type { ExecutionServer } from '../../src/server/types';
@@ -168,7 +169,7 @@ describe('Pin order REST API', () => {
         await send('PUT', orderUrl(wsA), { entries: [{ kind: 'chat', id: 'c2' }, { kind: 'chat', id: 'c1' }] });
         await new Promise(resolve => setTimeout(resolve, 5));
 
-        await send('PATCH', `${baseUrl}/api/processes/c3/pin`, { pinned: true });
+        await createCocClient(ChatService, createCocTransport({ baseUrl })).updateChat({ chat: { id: 'c3', pinned: true }, updateMask: { paths: ['pinned'] } });
         expect(await pinnedIds(wsA)).toEqual(['c3', 'c2', 'c1']);
     });
 });

@@ -26,7 +26,7 @@ import {
     detectPullRequestsInToolGroup,
     syntheticRemoteUrlForDetectedPr,
     type DetectedPullRequest,
-} from '@plusplusoneplusplus/forge/git/pull-request-detection';
+} from '@plusplusoneplusplus/coc-shared/git/pull-request-detection';
 
 /** Minimal binding shape (subset of `PullRequestChatBinding`) the union needs. */
 export interface PrChatBindingLike {

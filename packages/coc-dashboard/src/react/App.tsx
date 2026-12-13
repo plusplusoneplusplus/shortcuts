@@ -25,10 +25,11 @@ import { MobileScopeBar } from './layout/MobileScopeBar';
 import { Router } from './layout/Router';
 import { FloatingChatManager } from './layout/FloatingChatManager';
 import { useWebSocket } from './hooks/useWebSocket';
-import { fetchApi } from './hooks/useApi';
 import { getCocClientFor } from './api/cocClient';
+import { getUserPreferences } from './api/settings';
 import { workspaceReadSource } from './api/workspaceReads';
-import { getCocClientForWorkspace } from './repos/cloneRegistry';
+import { getCocClientForWorkspace, resolveCloneRoute, subscribeCloneBaseUrl } from './repos/cloneRegistry';
+import { getWorkspaceIdFromSelectionId } from './repos/cloneIdentity';
 import { RemoteCloneEventBridge } from './features/remote-shell/RemoteCloneEventBridge';
 import { ToastContainer, useToast } from './ui';
 import { BrowserControlSwitchBackNotices } from './shared/file-path/BrowserControlSwitchBackNotice';
@@ -48,6 +49,7 @@ import { WelcomeTour } from './welcome/WelcomeTour';
 import { WhatsNewModal } from './whats-new/WhatsNewModal';
 import { QuickSwitcher } from './layout/quick-switcher/QuickSwitcher';
 import { ProjectsShell } from './features/projects-shell/ProjectsShell';
+import { shellRouteSelectionId } from './features/projects-shell/projectsModel';
 import { useProjectsShellEnabled } from './hooks/feature-flags/useProjectsShellEnabled';
 import { SHOW_WELCOME_TUTORIAL } from './featureFlags';
 import { ErrorBoundary } from './ui/ErrorBoundary';
@@ -145,7 +147,7 @@ function AppInner() {
     }, [appDispatch]);
 
     const loadGlobalPreferences = useCallback(async (markFailure: boolean) => {
-        const prefRes = await fetchApi('/preferences').catch(() => null);
+        const prefRes = await getUserPreferences().catch(() => null);
         if (prefRes) {
             applyGlobalPreferences(prefRes);
             return true;
@@ -327,17 +329,46 @@ function AppInner() {
         bootstrap();
     }, [connect, loadGlobalPreferences]);
 
+    // The Projects look routes from the hash and never sets `selectedRepoId`,
+    // so there the open project comes from the hash.
+    const projectsShell = useProjectsShellEnabled();
+    const [shellHash, setShellHash] = useState(() => window.location.hash);
+    useEffect(() => {
+        if (!projectsShell) return;
+        const onChange = () => setShellHash(window.location.hash);
+        onChange();
+        window.addEventListener('hashchange', onChange);
+        return () => window.removeEventListener('hashchange', onChange);
+    }, [projectsShell]);
+    const activeSelectionId = projectsShell
+        ? shellRouteSelectionId(shellHash)
+        : (typeof appState.selectedRepoId === 'string' && appState.selectedRepoId ? appState.selectedRepoId : null);
+
+    // A remote selection's server is registered only once the remote repos
+    // load, which on a cold load comes after the first render. Re-run the
+    // report when its route resolves, and never send a remote id to this
+    // server in the meantime (it 404s, and the remote isn't told).
+    const [selectionRouteVersion, setSelectionRouteVersion] = useState(0);
+    useEffect(() => {
+        if (!activeSelectionId) return;
+        return subscribeCloneBaseUrl(activeSelectionId, () => setSelectionRouteVersion(v => v + 1));
+    }, [activeSelectionId]);
+
     useEffect(() => {
         const clientId = getDashboardClientId();
-        const workspaceId = typeof appState.selectedRepoId === 'string' && appState.selectedRepoId
-            ? appState.selectedRepoId
-            : null;
+        const workspaceId = activeSelectionId;
+        if (workspaceId && resolveCloneRoute(workspaceId).kind === 'unresolved-remote') return;
 
         const report = () => {
             // Route to the selected clone's server (AC-07): a remote clone's
             // active-workspace report must reach the server that owns the workspace,
             // else the local server 404s an unknown remote id. null/local → default.
-            getCocClientForWorkspace(workspaceId).workspaces.reportActiveWorkspace({ clientId, workspaceId }).catch(() => {});
+            // The remote server knows the workspace by its own id, not by our
+            // `remote:<serverId>:<id>` selection id.
+            getCocClientForWorkspace(workspaceId).workspaces.reportActiveWorkspace({
+                clientId,
+                workspaceId: workspaceId ? getWorkspaceIdFromSelectionId(workspaceId) : null,
+            }).catch(() => {});
         };
 
         report();
@@ -345,7 +376,7 @@ function AppInner() {
         if (!workspaceId) return;
         const intervalId = window.setInterval(report, ACTIVE_WORKSPACE_REPORT_INTERVAL_MS);
         return () => window.clearInterval(intervalId);
-    }, [appState.selectedRepoId]);
+    }, [activeSelectionId, selectionRouteVersion]);
 
     // Admin opens as an overlay dialog over the current view. The hash stays the
     // source of truth — `useAdminDialogRoute` derives "open" from it, so deep
@@ -419,7 +450,6 @@ function AppInner() {
         };
     }, [reviewDialog.minimized, reviewDialog.filePath, reviewFileName, handleRestoreReview, handleCloseReviewChip]);
     useMinimizedDialog(minimizedReviewEntry);
-    const projectsShell = useProjectsShellEnabled();
 
     return (
         <ToastProvider value={{ addToast, removeToast, toasts }}>

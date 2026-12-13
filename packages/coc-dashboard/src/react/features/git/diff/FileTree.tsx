@@ -79,7 +79,10 @@ export function buildFileTree(files: FileChange[]): TreeNode[] {
     const root: TreeNode[] = [];
 
     for (const file of files) {
-        const segments = file.path.split('/');
+        // Git lists an untracked folder (such as a nested repository) as
+        // `dir/`: keep it as one named row ("dir/"), not a nameless child.
+        const folder = file.path.endsWith('/');
+        const segments = (folder ? file.path.replace(/\/+$/, '') : file.path).split('/');
         let children = root;
 
         // Walk/create intermediate directories
@@ -98,7 +101,7 @@ export function buildFileTree(files: FileChange[]): TreeNode[] {
 
         children.push({
             type: 'file',
-            name: segments[segments.length - 1],
+            name: segments[segments.length - 1] + (folder ? '/' : ''),
             path: file.path,
             status: file.status,
             ...(file.additions !== undefined && { additions: file.additions }),

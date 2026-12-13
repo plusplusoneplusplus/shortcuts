@@ -28,4 +28,11 @@ export interface DashboardOptions {
      * surface a security warning when the server is bound to all interfaces.
      */
     bindAddress?: string;
+    /**
+     * When true, bundle.css and bundle.js are inlined into the page (a single
+     * self-contained document, for hosts that don't serve `/assets/*`, such
+     * as CoCContainer). Default false: the page links the hashed, cacheable
+     * `/assets/bundle.<hash>.{css,js}` URLs served by the CoC server.
+     */
+    inlineAssets?: boolean;
 }

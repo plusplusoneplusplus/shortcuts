@@ -1,0 +1,158 @@
+syntax = "proto3";
+
+package coc.v1;
+
+import "google/protobuf/timestamp.proto";
+
+// SandboxService covers the sandboxes this server hosts: fresh checkouts
+// where project chats work on their own branch, locally or for another
+// server. Chats create them; this service lists and manages them.
+service SandboxService {
+  // ListSandboxes is every sandbox with what uses it, newest activity first.
+  rpc ListSandboxes(ListSandboxesRequest) returns (ListSandboxesResponse);
+  // GetSandboxCapacity is how many more sandboxes fit, and why not when none do.
+  rpc GetSandboxCapacity(GetSandboxCapacityRequest) returns (GetSandboxCapacityResponse);
+  // RestoreSandbox brings a parked sandbox back.
+  rpc RestoreSandbox(RestoreSandboxRequest) returns (RestoreSandboxResponse);
+  // AddSandboxRepo checks out one more of the project's repos in it.
+  rpc AddSandboxRepo(AddSandboxRepoRequest) returns (AddSandboxRepoResponse);
+  // CreateSandboxPullRequests pushes each repo's branch and opens its pull request.
+  rpc CreateSandboxPullRequests(CreateSandboxPullRequestsRequest) returns (CreateSandboxPullRequestsResponse);
+  // DeleteSandbox discards it; force also when chats still run in it.
+  rpc DeleteSandbox(DeleteSandboxRequest) returns (DeleteSandboxResponse);
+}
+
+enum SandboxState {
+  SANDBOX_STATE_UNSPECIFIED = 0;
+  SANDBOX_STATE_PREPARING = 1;
+  SANDBOX_STATE_READY = 2;
+  SANDBOX_STATE_FAILED = 3;
+  // Its checkout is removed to save space; the branch is kept.
+  SANDBOX_STATE_PARKED = 4;
+}
+
+message SandboxChat {
+  string chat_id = 1;
+  string title = 2;
+  // The chat's run status, for example "running" or "completed".
+  string status = 3;
+  bool waiting_on_you = 4;
+  // Set for threads another chat in the sandbox started.
+  string parent_chat_id = 5;
+  google.protobuf.Timestamp activity_at = 6;
+  // First words of the opening prompt, for a chat with no title yet.
+  string prompt_preview = 7;
+}
+
+message SandboxPullRequest {
+  // The repo's name.
+  string repo = 1;
+  string url = 2;
+}
+
+message Sandbox {
+  string id = 1;
+  string title = 2;
+  SandboxState state = 3;
+  string branch = 4;
+  // Repo names checked out in it.
+  repeated string repos = 5;
+  // The project's other repos it can add.
+  repeated string available_repos = 6;
+  // Who uses it: this server's own project, or another server.
+  bool local = 7;
+  // The server whose project uses it; empty when local.
+  string server_id = 8;
+  string server_label = 9;
+  string project_id = 10;
+  string project_name = 11;
+  repeated SandboxChat chats = 12;
+  repeated SandboxPullRequest pull_requests = 13;
+  int64 size_bytes = 14;
+  google.protobuf.Timestamp created_at = 15;
+  google.protobuf.Timestamp activity_at = 16;
+  google.protobuf.Timestamp parked_at = 17;
+  string error = 18;
+}
+
+message ListSandboxesRequest {}
+
+message ListSandboxesResponse {
+  repeated Sandbox sandboxes = 1;
+}
+
+enum SandboxCapacityState {
+  SANDBOX_CAPACITY_STATE_UNSPECIFIED = 0;
+  SANDBOX_CAPACITY_STATE_OK = 1;
+  SANDBOX_CAPACITY_STATE_FULL = 2;
+  SANDBOX_CAPACITY_STATE_LOW_DISK = 3;
+  // This server doesn't host sandboxes.
+  SANDBOX_CAPACITY_STATE_OFF = 4;
+}
+
+message GetSandboxCapacityRequest {}
+
+message GetSandboxCapacityResponse {
+  SandboxCapacityState state = 1;
+  int32 max = 2;
+  int32 active = 3;
+  int32 preparing = 4;
+  int32 parked = 5;
+  // Default limit per repo.
+  int32 max_per_repo = 6;
+  // Folder sandboxes are made in.
+  string location = 7;
+  // 0 when unknown.
+  int64 free_bytes = 8;
+  int64 min_free_bytes = 9;
+}
+
+message RestoreSandboxRequest {
+  string id = 1;
+}
+
+message RestoreSandboxResponse {
+  Sandbox sandbox = 1;
+}
+
+message AddSandboxRepoRequest {
+  string id = 1;
+  // A repo name from available_repos.
+  string repo = 2;
+}
+
+message AddSandboxRepoResponse {
+  Sandbox sandbox = 1;
+}
+
+enum SandboxPullRequestOutcome {
+  SANDBOX_PULL_REQUEST_OUTCOME_UNSPECIFIED = 0;
+  SANDBOX_PULL_REQUEST_OUTCOME_CREATED = 1;
+  SANDBOX_PULL_REQUEST_OUTCOME_EXISTING = 2;
+  SANDBOX_PULL_REQUEST_OUTCOME_NO_CHANGES = 3;
+  // The repo has uncommitted changes.
+  SANDBOX_PULL_REQUEST_OUTCOME_UNCOMMITTED = 4;
+  SANDBOX_PULL_REQUEST_OUTCOME_FAILED = 5;
+}
+
+message SandboxPullRequestResult {
+  string repo = 1;
+  SandboxPullRequestOutcome outcome = 2;
+  string url = 3;
+  string error = 4;
+}
+
+message CreateSandboxPullRequestsRequest {
+  string id = 1;
+}
+
+message CreateSandboxPullRequestsResponse {
+  repeated SandboxPullRequestResult results = 1;
+}
+
+message DeleteSandboxRequest {
+  string id = 1;
+  bool force = 2;
+}
+
+message DeleteSandboxResponse {}

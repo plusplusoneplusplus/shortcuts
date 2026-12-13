@@ -10,7 +10,7 @@ import type { Message } from "@bufbuild/protobuf";
  * Describes the file coc/v1/provider.proto.
  */
 export const file_coc_v1_provider: GenFile = /*@__PURE__*/
-  fileDesc("ChVjb2MvdjEvcHJvdmlkZXIucHJvdG8SBmNvYy52MSKJAQoIUHJvdmlkZXISCgoCaWQYASABKAkSDAoEbmFtZRgCIAEoCRIRCglhdmFpbGFibGUYAyABKAgSGgoSdW5hdmFpbGFibGVfcmVhc29uGAQgASgJEh0KBm1vZGVscxgFIAMoCzINLmNvYy52MS5Nb2RlbBIVCg1kZWZhdWx0X21vZGVsGAYgASgJIloKBU1vZGVsEgoKAmlkGAEgASgJEgwKBG5hbWUYAiABKAkSHwoHZWZmb3J0cxgDIAMoCzIOLmNvYy52MS5FZmZvcnQSFgoOZGVmYXVsdF9lZmZvcnQYBCABKAkiIgoGRWZmb3J0EgoKAmlkGAEgASgJEgwKBG5hbWUYAiABKAkiFgoUTGlzdFByb3ZpZGVyc1JlcXVlc3QiVgoVTGlzdFByb3ZpZGVyc1Jlc3BvbnNlEiMKCXByb3ZpZGVycxgBIAMoCzIQLmNvYy52MS5Qcm92aWRlchIYChBkZWZhdWx0X3Byb3ZpZGVyGAIgASgJMl8KD1Byb3ZpZGVyU2VydmljZRJMCg1MaXN0UHJvdmlkZXJzEhwuY29jLnYxLkxpc3RQcm92aWRlcnNSZXF1ZXN0Gh0uY29jLnYxLkxpc3RQcm92aWRlcnNSZXNwb25zZWIGcHJvdG8z");
+  fileDesc("ChVjb2MvdjEvcHJvdmlkZXIucHJvdG8SBmNvYy52MSKJAQoIUHJvdmlkZXISCgoCaWQYASABKAkSDAoEbmFtZRgCIAEoCRIRCglhdmFpbGFibGUYAyABKAgSGgoSdW5hdmFpbGFibGVfcmVhc29uGAQgASgJEh0KBm1vZGVscxgFIAMoCzINLmNvYy52MS5Nb2RlbBIVCg1kZWZhdWx0X21vZGVsGAYgASgJIvIBCgVNb2RlbBIKCgJpZBgBIAEoCRIMCgRuYW1lGAIgASgJEh8KB2VmZm9ydHMYAyADKAsyDi5jb2MudjEuRWZmb3J0EhYKDmRlZmF1bHRfZWZmb3J0GAQgASgJEg8KB2VuYWJsZWQYBSABKAgSHQoVY29udGV4dF93aW5kb3dfdG9rZW5zGAYgASgDEhkKEW1heF9wcm9tcHRfdG9rZW5zGAcgASgDEg4KBnZpc2lvbhgIIAEoCBIaChJiaWxsaW5nX211bHRpcGxpZXIYCSABKAESHwoXbG9uZ19jb250ZXh0X21heF90b2tlbnMYCiABKAMiIgoGRWZmb3J0EgoKAmlkGAEgASgJEgwKBG5hbWUYAiABKAkiFgoUTGlzdFByb3ZpZGVyc1JlcXVlc3QiVgoVTGlzdFByb3ZpZGVyc1Jlc3BvbnNlEiMKCXByb3ZpZGVycxgBIAMoCzIQLmNvYy52MS5Qcm92aWRlchIYChBkZWZhdWx0X3Byb3ZpZGVyGAIgASgJIiUKEUxpc3RNb2RlbHNSZXF1ZXN0EhAKCHByb3ZpZGVyGAEgASgJIjMKEkxpc3RNb2RlbHNSZXNwb25zZRIdCgZtb2RlbHMYASADKAsyDS5jb2MudjEuTW9kZWwiPgoXU2V0RW5hYmxlZE1vZGVsc1JlcXVlc3QSEAoIcHJvdmlkZXIYASABKAkSEQoJbW9kZWxfaWRzGAIgAygJIi0KGFNldEVuYWJsZWRNb2RlbHNSZXNwb25zZRIRCgltb2RlbF9pZHMYASADKAkiKwoXTGlzdE1vZGVsRWZmb3J0c1JlcXVlc3QSEAoIcHJvdmlkZXIYASABKAkiigEKGExpc3RNb2RlbEVmZm9ydHNSZXNwb25zZRI+CgdlZmZvcnRzGAEgAygLMi0uY29jLnYxLkxpc3RNb2RlbEVmZm9ydHNSZXNwb25zZS5FZmZvcnRzRW50cnkaLgoMRWZmb3J0c0VudHJ5EgsKA2tleRgBIAEoCRINCgV2YWx1ZRgCIAEoCToCOAEiSwoVU2V0TW9kZWxFZmZvcnRSZXF1ZXN0EhAKCHByb3ZpZGVyGAEgASgJEhAKCG1vZGVsX2lkGAIgASgJEg4KBmVmZm9ydBgDIAEoCSKGAQoWU2V0TW9kZWxFZmZvcnRSZXNwb25zZRI8CgdlZmZvcnRzGAEgAygLMisuY29jLnYxLlNldE1vZGVsRWZmb3J0UmVzcG9uc2UuRWZmb3J0c0VudHJ5Gi4KDEVmZm9ydHNFbnRyeRILCgNrZXkYASABKAkSDQoFdmFsdWUYAiABKAk6AjgBMqMDCg9Qcm92aWRlclNlcnZpY2USTAoNTGlzdFByb3ZpZGVycxIcLmNvYy52MS5MaXN0UHJvdmlkZXJzUmVxdWVzdBodLmNvYy52MS5MaXN0UHJvdmlkZXJzUmVzcG9uc2USQwoKTGlzdE1vZGVscxIZLmNvYy52MS5MaXN0TW9kZWxzUmVxdWVzdBoaLmNvYy52MS5MaXN0TW9kZWxzUmVzcG9uc2USVQoQU2V0RW5hYmxlZE1vZGVscxIfLmNvYy52MS5TZXRFbmFibGVkTW9kZWxzUmVxdWVzdBogLmNvYy52MS5TZXRFbmFibGVkTW9kZWxzUmVzcG9uc2USVQoQTGlzdE1vZGVsRWZmb3J0cxIfLmNvYy52MS5MaXN0TW9kZWxFZmZvcnRzUmVxdWVzdBogLmNvYy52MS5MaXN0TW9kZWxFZmZvcnRzUmVzcG9uc2USTwoOU2V0TW9kZWxFZmZvcnQSHS5jb2MudjEuU2V0TW9kZWxFZmZvcnRSZXF1ZXN0Gh4uY29jLnYxLlNldE1vZGVsRWZmb3J0UmVzcG9uc2ViBnByb3RvMw");
 
 /**
  * @generated from message coc.v1.Provider
@@ -88,6 +88,44 @@ export type Model = Message<"coc.v1.Model"> & {
    * @generated from field: string default_effort = 4;
    */
   defaultEffort: string;
+
+  /**
+   * ListModels only: whether the model pickers offer it.
+   *
+   * @generated from field: bool enabled = 5;
+   */
+  enabled: boolean;
+
+  /**
+   * ListModels only; 0 when unknown.
+   *
+   * @generated from field: int64 context_window_tokens = 6;
+   */
+  contextWindowTokens: bigint;
+
+  /**
+   * @generated from field: int64 max_prompt_tokens = 7;
+   */
+  maxPromptTokens: bigint;
+
+  /**
+   * @generated from field: bool vision = 8;
+   */
+  vision: boolean;
+
+  /**
+   * Premium request multiplier; 0 when unknown.
+   *
+   * @generated from field: double billing_multiplier = 9;
+   */
+  billingMultiplier: number;
+
+  /**
+   * Largest context the long-context price tier covers; 0 = no such tier.
+   *
+   * @generated from field: int64 long_context_max_tokens = 10;
+   */
+  longContextMaxTokens: bigint;
 };
 
 /**
@@ -157,7 +195,163 @@ export const ListProvidersResponseSchema: GenMessage<ListProvidersResponse> = /*
   messageDesc(file_coc_v1_provider, 4);
 
 /**
- * ProviderService lists the AI providers a chat can use.
+ * @generated from message coc.v1.ListModelsRequest
+ */
+export type ListModelsRequest = Message<"coc.v1.ListModelsRequest"> & {
+  /**
+   * @generated from field: string provider = 1;
+   */
+  provider: string;
+};
+
+/**
+ * Describes the message coc.v1.ListModelsRequest.
+ * Use `create(ListModelsRequestSchema)` to create a new message.
+ */
+export const ListModelsRequestSchema: GenMessage<ListModelsRequest> = /*@__PURE__*/
+  messageDesc(file_coc_v1_provider, 5);
+
+/**
+ * @generated from message coc.v1.ListModelsResponse
+ */
+export type ListModelsResponse = Message<"coc.v1.ListModelsResponse"> & {
+  /**
+   * @generated from field: repeated coc.v1.Model models = 1;
+   */
+  models: Model[];
+};
+
+/**
+ * Describes the message coc.v1.ListModelsResponse.
+ * Use `create(ListModelsResponseSchema)` to create a new message.
+ */
+export const ListModelsResponseSchema: GenMessage<ListModelsResponse> = /*@__PURE__*/
+  messageDesc(file_coc_v1_provider, 6);
+
+/**
+ * @generated from message coc.v1.SetEnabledModelsRequest
+ */
+export type SetEnabledModelsRequest = Message<"coc.v1.SetEnabledModelsRequest"> & {
+  /**
+   * @generated from field: string provider = 1;
+   */
+  provider: string;
+
+  /**
+   * @generated from field: repeated string model_ids = 2;
+   */
+  modelIds: string[];
+};
+
+/**
+ * Describes the message coc.v1.SetEnabledModelsRequest.
+ * Use `create(SetEnabledModelsRequestSchema)` to create a new message.
+ */
+export const SetEnabledModelsRequestSchema: GenMessage<SetEnabledModelsRequest> = /*@__PURE__*/
+  messageDesc(file_coc_v1_provider, 7);
+
+/**
+ * @generated from message coc.v1.SetEnabledModelsResponse
+ */
+export type SetEnabledModelsResponse = Message<"coc.v1.SetEnabledModelsResponse"> & {
+  /**
+   * @generated from field: repeated string model_ids = 1;
+   */
+  modelIds: string[];
+};
+
+/**
+ * Describes the message coc.v1.SetEnabledModelsResponse.
+ * Use `create(SetEnabledModelsResponseSchema)` to create a new message.
+ */
+export const SetEnabledModelsResponseSchema: GenMessage<SetEnabledModelsResponse> = /*@__PURE__*/
+  messageDesc(file_coc_v1_provider, 8);
+
+/**
+ * @generated from message coc.v1.ListModelEffortsRequest
+ */
+export type ListModelEffortsRequest = Message<"coc.v1.ListModelEffortsRequest"> & {
+  /**
+   * @generated from field: string provider = 1;
+   */
+  provider: string;
+};
+
+/**
+ * Describes the message coc.v1.ListModelEffortsRequest.
+ * Use `create(ListModelEffortsRequestSchema)` to create a new message.
+ */
+export const ListModelEffortsRequestSchema: GenMessage<ListModelEffortsRequest> = /*@__PURE__*/
+  messageDesc(file_coc_v1_provider, 9);
+
+/**
+ * @generated from message coc.v1.ListModelEffortsResponse
+ */
+export type ListModelEffortsResponse = Message<"coc.v1.ListModelEffortsResponse"> & {
+  /**
+   * Model id -> effort id, for models with a saved effort.
+   *
+   * @generated from field: map<string, string> efforts = 1;
+   */
+  efforts: { [key: string]: string };
+};
+
+/**
+ * Describes the message coc.v1.ListModelEffortsResponse.
+ * Use `create(ListModelEffortsResponseSchema)` to create a new message.
+ */
+export const ListModelEffortsResponseSchema: GenMessage<ListModelEffortsResponse> = /*@__PURE__*/
+  messageDesc(file_coc_v1_provider, 10);
+
+/**
+ * @generated from message coc.v1.SetModelEffortRequest
+ */
+export type SetModelEffortRequest = Message<"coc.v1.SetModelEffortRequest"> & {
+  /**
+   * @generated from field: string provider = 1;
+   */
+  provider: string;
+
+  /**
+   * @generated from field: string model_id = 2;
+   */
+  modelId: string;
+
+  /**
+   * Empty clears the saved effort.
+   *
+   * @generated from field: string effort = 3;
+   */
+  effort: string;
+};
+
+/**
+ * Describes the message coc.v1.SetModelEffortRequest.
+ * Use `create(SetModelEffortRequestSchema)` to create a new message.
+ */
+export const SetModelEffortRequestSchema: GenMessage<SetModelEffortRequest> = /*@__PURE__*/
+  messageDesc(file_coc_v1_provider, 11);
+
+/**
+ * @generated from message coc.v1.SetModelEffortResponse
+ */
+export type SetModelEffortResponse = Message<"coc.v1.SetModelEffortResponse"> & {
+  /**
+   * @generated from field: map<string, string> efforts = 1;
+   */
+  efforts: { [key: string]: string };
+};
+
+/**
+ * Describes the message coc.v1.SetModelEffortResponse.
+ * Use `create(SetModelEffortResponseSchema)` to create a new message.
+ */
+export const SetModelEffortResponseSchema: GenMessage<SetModelEffortResponse> = /*@__PURE__*/
+  messageDesc(file_coc_v1_provider, 12);
+
+/**
+ * ProviderService lists the AI providers a chat can use, and each
+ * provider's model catalog with the user's model settings.
  *
  * @generated from service coc.v1.ProviderService
  */
@@ -169,6 +363,44 @@ export const ProviderService: GenService<{
     methodKind: "unary";
     input: typeof ListProvidersRequestSchema;
     output: typeof ListProvidersResponseSchema;
+  },
+  /**
+   * Every model the provider offers, turned on or not.
+   *
+   * @generated from rpc coc.v1.ProviderService.ListModels
+   */
+  listModels: {
+    methodKind: "unary";
+    input: typeof ListModelsRequestSchema;
+    output: typeof ListModelsResponseSchema;
+  },
+  /**
+   * Which models the model pickers offer.
+   *
+   * @generated from rpc coc.v1.ProviderService.SetEnabledModels
+   */
+  setEnabledModels: {
+    methodKind: "unary";
+    input: typeof SetEnabledModelsRequestSchema;
+    output: typeof SetEnabledModelsResponseSchema;
+  },
+  /**
+   * The effort each model runs at when a chat doesn't pick one.
+   *
+   * @generated from rpc coc.v1.ProviderService.ListModelEfforts
+   */
+  listModelEfforts: {
+    methodKind: "unary";
+    input: typeof ListModelEffortsRequestSchema;
+    output: typeof ListModelEffortsResponseSchema;
+  },
+  /**
+   * @generated from rpc coc.v1.ProviderService.SetModelEffort
+   */
+  setModelEffort: {
+    methodKind: "unary";
+    input: typeof SetModelEffortRequestSchema;
+    output: typeof SetModelEffortResponseSchema;
   },
 }> = /*@__PURE__*/
   serviceDesc(file_coc_v1_provider, 0);

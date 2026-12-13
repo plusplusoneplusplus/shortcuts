@@ -291,7 +291,7 @@ describe('FilePreview', () => {
             });
         });
 
-        it('renders markdown content through renderMarkdownToHtml', async () => {
+        it('renders markdown content through the shared renderer', async () => {
             mockMarkdownPreviewResponse();
             renderFilePreview({ filePath: '/workspace/docs/README.md' });
 
@@ -302,8 +302,8 @@ describe('FilePreview', () => {
             await waitFor(() => {
                 const markdownBody = document.querySelector('.markdown-body');
                 expect(markdownBody).not.toBeNull();
-                // renderMarkdownToHtml wraps lines in md-line divs
-                expect(markdownBody!.innerHTML).toContain('data-line=');
+                // The shared renderer stamps blocks with their source lines
+                expect(markdownBody!.innerHTML).toContain('data-line-start=');
             });
         });
     });

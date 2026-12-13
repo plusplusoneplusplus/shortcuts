@@ -31,9 +31,11 @@ export interface ChatDetailPaneProps {
      */
     searchHighlightQuery?: string;
     targetTurnIndex?: number;
+    /** Forwarded to ChatDetail: the selected chat does not exist. */
+    onNotFound?: (taskId: string) => void;
 }
 
-export function ChatDetailPane({ selectedTaskId, onBack, workspaceId, sourceSelectionId, readOnly, hideModeSelector, searchHighlightQuery, targetTurnIndex }: ChatDetailPaneProps) {
+export function ChatDetailPane({ selectedTaskId, onBack, workspaceId, sourceSelectionId, readOnly, hideModeSelector, searchHighlightQuery, targetTurnIndex, onNotFound }: ChatDetailPaneProps) {
     const { poppedOutTasks, markRestored } = usePopOut();
     const { floatingChats, unfloatChat } = useFloatingChats();
     const owner = useWorkspaceOwner(workspaceId);
@@ -89,5 +91,5 @@ export function ChatDetailPane({ selectedTaskId, onBack, workspaceId, sourceSele
         );
     }
 
-    return <ChatDetail key={selectedTaskId} taskId={selectedTaskId} onBack={onBack} workspaceId={workspaceId} sourceSelectionId={sourceSelectionId} readOnly={readOnly} hideModeSelector={hideModeSelector} searchHighlightQuery={searchHighlightQuery} targetTurnIndex={targetTurnIndex} />;
+    return <ChatDetail key={selectedTaskId} taskId={selectedTaskId} onBack={onBack} workspaceId={workspaceId} sourceSelectionId={sourceSelectionId} readOnly={readOnly} hideModeSelector={hideModeSelector} searchHighlightQuery={searchHighlightQuery} targetTurnIndex={targetTurnIndex} onNotFound={onNotFound} />;
 }

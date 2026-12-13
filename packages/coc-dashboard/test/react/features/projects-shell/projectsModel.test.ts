@@ -5,6 +5,8 @@
 
 import { describe, it, expect } from 'vitest';
 import {
+    shellRouteSelectionId,
+    GLOBAL_WORKSPACE_ID,
     statusLine,
     buildChats,
     buildProjectSections,
@@ -16,14 +18,18 @@ import {
     NEW_GLOBAL_CHAT_HASH,
     newChatHash,
     parseShellRoute,
+    artifactHash,
     splitProjects,
     projectHash,
+    threadHash,
     readPinned,
     resolvePinned,
     threadState,
     togglePinned,
     writePinned,
     type ProcessSummaryLike,
+    panelThreadFromHash,
+    withPanelThread,
 } from '../../../../src/react/features/projects-shell/projectsModel';
 import { buildInbox } from '../../../../src/react/features/projects-shell/InboxView';
 import { folderName } from '../../../../src/react/features/projects-shell/projectActions';
@@ -163,6 +169,9 @@ describe('routes', () => {
         expect(parseShellRoute('#inbox')).toEqual({ kind: 'inbox' });
         expect(parseShellRoute('#projects')).toEqual({ kind: 'projects' });
         expect(parseShellRoute('#artifacts')).toEqual({ kind: 'artifacts' });
+        expect(parseShellRoute('#artifacts/ws%2F1/a%201')).toEqual({ kind: 'artifacts', open: { workspaceId: 'ws/1', artifactId: 'a 1' } });
+        expect(parseShellRoute(artifactHash('ws/1', 'a 1'))).toEqual({ kind: 'artifacts', open: { workspaceId: 'ws/1', artifactId: 'a 1' } });
+        expect(parseShellRoute('#artifacts/ws-only')).toEqual({ kind: 'artifacts' });
         expect(parseShellRoute('#scheduled')).toEqual({ kind: 'scheduled' });
         expect(parseShellRoute('#search')).toEqual({ kind: 'search' });
         expect(parseShellRoute(NEW_GLOBAL_CHAT_HASH)).toEqual({ kind: 'new-chat', selectionId: 'global-workspace-00' });
@@ -251,5 +260,56 @@ describe('statusLine', () => {
         expect(statusLine('- first item > quoted 1. step')).toBe('first item > quoted 1. step');
         expect(statusLine(undefined)).toBe('');
         expect(statusLine('Plain text stays')).toBe('Plain text stays');
+    });
+});
+
+describe('shellRouteSelectionId', () => {
+    it('returns the project selection for project and chat routes', () => {
+        expect(shellRouteSelectionId('#repos/ws-one/project')).toBe('ws-one');
+        expect(shellRouteSelectionId('#repos/ws-one/chats')).toBe('ws-one');
+        expect(shellRouteSelectionId('#repos/ws-one/chats/queue_1')).toBe('ws-one');
+        expect(shellRouteSelectionId('#repos/remote%3Asrv%3Aws-x/remote-chats/link-1')).toBe('remote:srv:ws-x');
+    });
+
+    it('returns null for pages with no project', () => {
+        expect(shellRouteSelectionId('')).toBeNull();
+        expect(shellRouteSelectionId('#inbox')).toBeNull();
+        expect(shellRouteSelectionId('#projects')).toBeNull();
+        expect(shellRouteSelectionId(`#repos/${GLOBAL_WORKSPACE_ID}/chats`)).toBeNull();
+    });
+});
+
+describe('panel thread in the hash', () => {
+    it('reads the open panel thread and keeps the route itself unchanged', () => {
+        expect(panelThreadFromHash('#repos/g1/chats/orch?thread=t%201')).toBe('t 1');
+        expect(panelThreadFromHash('#repos/g1/chats/orch?agent=a&thread=t2')).toBe('t2');
+        expect(panelThreadFromHash('#repos/g1/chats/orch')).toBeNull();
+        expect(panelThreadFromHash('#repos/g1/chats/orch?thread=')).toBeNull();
+        expect(parseShellRoute('#repos/g1/chats/orch?thread=t2')).toEqual({ kind: 'chat', selectionId: 'g1', taskId: 'orch' });
+    });
+
+    it('sets and clears the thread without touching other params', () => {
+        expect(withPanelThread('#repos/g1/project', 't 1')).toBe('#repos/g1/project?thread=t+1');
+        expect(withPanelThread('#repos/g1/chats/orch?agent=a', 't2')).toBe('#repos/g1/chats/orch?agent=a&thread=t2');
+        expect(withPanelThread('#repos/g1/chats/orch?agent=a&thread=t2', null)).toBe('#repos/g1/chats/orch?agent=a');
+        expect(withPanelThread('#repos/g1/chats/orch?thread=t2', null)).toBe('#repos/g1/chats/orch');
+        expect(panelThreadFromHash(withPanelThread('#x', 't 1'))).toBe('t 1');
+    });
+});
+
+describe('project pages and thread routes', () => {
+    it('reads a project page from the hash and builds its link', () => {
+        expect(parseShellRoute('#repos/g1/project?view=threads')).toEqual({ kind: 'project', selectionId: 'g1', view: 'threads' });
+        expect(parseShellRoute('#repos/g1/project?view=context')).toEqual({ kind: 'project', selectionId: 'g1', view: 'context' });
+        expect(parseShellRoute('#repos/g1/project?view=bogus')).toEqual({ kind: 'project', selectionId: 'g1' });
+        expect(parseShellRoute('#repos/g1/project?thread=t1')).toEqual({ kind: 'project', selectionId: 'g1' });
+        expect(projectHash('g1', 'threads')).toBe('#repos/g1/project?view=threads');
+        expect(projectHash('g1')).toBe('#repos/g1/project');
+    });
+
+    it('opens a thread on its own chat route, a sandbox thread on its remote chat route', () => {
+        expect(threadHash('g1', { id: 't1' })).toBe('#repos/g1/chats/t1');
+        expect(threadHash('g1', { id: 'sandbox:l1', linkId: 'l1' })).toBe('#repos/g1/remote-chats/l1');
+        expect(threadHash('g1', { id: 'x', linkId: 'l1', processId: 'p2' })).toBe('#repos/g1/remote-chats/l1/p2');
     });
 });

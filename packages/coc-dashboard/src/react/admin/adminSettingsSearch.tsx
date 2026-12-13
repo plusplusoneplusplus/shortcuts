@@ -3,8 +3,8 @@
  *
  * Search mode renders every settings section at once inside
  * `AdminSettingsSearchProvider`; each `AdminRow` reads the query from context
- * and hides itself when its name, hint, keywords and section label don't
- * contain every search term. Matching rows stay the real, editable controls of
+ * and hides itself unless every search term starts a word in its name, hint,
+ * keywords or section label. Matching rows stay the real, editable controls of
  * their card, so saving works exactly as on the section's own page. Cards,
  * groups and sections left without a visible row are hidden by CSS
  * (`.ar-search-results … :not(:has(.ar-row))`).
@@ -38,21 +38,27 @@ export function nodeText(node: ReactNode): string {
     return '';
 }
 
-/** True when `text` contains every term (case-insensitive). No terms matches everything. */
-export function matchesSettingsTerms(text: string, terms: readonly string[]): boolean {
-    if (terms.length === 0) return true;
-    const haystack = text.toLowerCase();
-    return terms.every(term => haystack.includes(term));
-}
-
 function escapeRegExp(value: string): string {
     return value.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+}
+
+/** A term matches only at the start of a word, so "port" finds "Port" but not "support" or "transport". */
+function wordStart(term: string): string {
+    return `(?<![\\p{L}\\p{N}])${escapeRegExp(term)}`;
+}
+
+/**
+ * True when every term (case-insensitive) starts a word in `text`, so "port"
+ * matches "Server port" but not "report_intent". No terms matches everything.
+ */
+export function matchesSettingsTerms(text: string, terms: readonly string[]): boolean {
+    return terms.every(term => new RegExp(wordStart(term), 'iu').test(text));
 }
 
 /** Wrap search-term matches in a plain-string node with <mark>; other nodes pass through. */
 export function highlightSettingsTerms(node: ReactNode, terms: readonly string[]): ReactNode {
     if (typeof node !== 'string' || terms.length === 0) return node;
-    const pattern = new RegExp(`(${terms.map(escapeRegExp).join('|')})`, 'gi');
+    const pattern = new RegExp(`(${terms.map(wordStart).join('|')})`, 'giu');
     const parts = node.split(pattern);
     if (parts.length === 1) return node;
     return parts.map((part, index) => (index % 2 === 1

@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { aggregateTokenUsageStats } from '../../src/ai/token-usage-stats';
+import { aggregateTokenUsageStats, normalizeStoredTokenUsage, usageDay, usageModelKey } from '../../src/ai/token-usage-stats';
 import type { SerializedAIProcess } from '../../src/ai/process-types';
 
 function makeProcess(
@@ -82,6 +82,31 @@ describe('aggregateTokenUsageStats', () => {
         expect(result.entries).toHaveLength(2);
         expect(result.entries[0].date).toBe('2024-06-02');
         expect(result.entries[1].date).toBe('2024-06-01');
+    });
+
+    it('files a chat on its provider default under the provider, not "unknown"', () => {
+        const p = { ...makeProcess('2024-06-01T10:00:00.000Z', undefined, {}), metadata: { type: 'chat', provider: 'codex' } } as SerializedAIProcess;
+        const result = aggregateTokenUsageStats([p]);
+        expect(result.models).toEqual(['codex (default model)']);
+        expect(usageModelKey({ metadata: { type: 'chat', provider: 'codex', model: 'gpt-6.1-sol' } } as SerializedAIProcess)).toBe('gpt-6.1-sol');
+    });
+
+    it('buckets days in the viewer time zone when one is given', () => {
+        // 05:53Z on Dec 13 is the evening of Dec 12 in Los Angeles.
+        const p = makeProcess('2026-12-13T05:53:00.000Z', 'gpt-4', {});
+        expect(aggregateTokenUsageStats([p]).entries[0].date).toBe('2026-12-13');
+        const local = aggregateTokenUsageStats([p], { timeZone: 'America/Los_Angeles' });
+        expect(local.entries[0].date).toBe('2026-12-12');
+        expect(local.timeZone).toBe('America/Los_Angeles');
+    });
+
+    it('falls back to UTC for an unknown time zone', () => {
+        const p = makeProcess('2026-12-13T05:53:00.000Z', 'gpt-4', {});
+        const result = aggregateTokenUsageStats([p], { timeZone: 'Not/AZone' });
+        expect(result.entries[0].date).toBe('2026-12-13');
+        expect(result.timeZone).toBeUndefined();
+        expect(usageDay('2026-12-13T05:53:00.000Z')).toBe('2026-12-13');
+        expect(usageDay('2026-12-13T05:53:00.000Z', 'Asia/Tokyo')).toBe('2026-12-13');
     });
 
     it('6. process with no metadata.model appears under "unknown"', () => {
@@ -226,5 +251,27 @@ describe('aggregateTokenUsageStats', () => {
         expect(entry.dayTotal.displayedUsdCost).toBeCloseTo(0.0123 + codexEstimate!);
         expect(entry.dayTotal.displayedUsdCostSource).toBe('mixed');
         expect(entry.dayTotal.cost).toBe(99);
+    });
+});
+
+describe('stored usage recorded before Claude counts included the cache', () => {
+    it('adds the cache back into input and total when cached exceeds input', () => {
+        const day = new Date().toISOString();
+        // Claude-style legacy row: input 6 (uncached only), 113,900 cache reads.
+        const result = aggregateTokenUsageStats([
+            makeProcess(day, 'claude-opus', { inputTokens: 6, outputTokens: 40, cacheReadTokens: 113_900, cacheWriteTokens: 100, totalTokens: 46 }),
+        ]);
+        const usage = result.entries[0].byModel['claude-opus'];
+        expect(usage.inputTokens).toBe(114_006);
+        expect(usage.totalTokens).toBe(114_046);
+        expect(usage.cacheReadTokens).toBe(113_900);
+    });
+
+    it('leaves consistent rows alone and never reports total below input + output', () => {
+        const ok = { inputTokens: 100, outputTokens: 5, cacheReadTokens: 80, cacheWriteTokens: 0, totalTokens: 105, turnCount: 1 };
+        expect(normalizeStoredTokenUsage(ok)).toBe(ok);
+        const short = normalizeStoredTokenUsage({ ...ok, inputTokens: 5_580_272, cacheReadTokens: 5_421_312, outputTokens: 22_860, totalTokens: 560_313 });
+        expect(short.inputTokens).toBe(5_580_272);
+        expect(short.totalTokens).toBe(5_603_132);
     });
 });

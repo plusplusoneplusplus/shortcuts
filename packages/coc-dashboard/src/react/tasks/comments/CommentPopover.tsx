@@ -9,7 +9,7 @@ import { cn, Button, Spinner } from '../../ui';
 import { clampToViewport } from './InlineCommentPopup';
 import { AICommandMenu } from './AICommandMenu';
 import { MarkdownView } from '../../shared/MarkdownView';
-import { renderMarkdownToHtml } from '../../../diff/markdown-renderer';
+import { renderMarkdown } from '../../../shared/markdown/renderMarkdown';
 import type { AnyComment, AnyCommentCategory } from '../../../comments/shared-comment-types';
 import { getAnyCommentCategory, getAnyCommentCategoryInfo } from '../../../comments/shared-comment-types';
 import { useBreakpoint } from '../../hooks/ui/useBreakpoint';
@@ -148,7 +148,7 @@ export function CommentPopover({
                         <div data-testid="popover-ai-loading"><Spinner size="sm" /></div>
                     ) : (
                         <div className="max-h-[180px] overflow-y-auto text-[11px] text-[#1e1e1e] dark:text-[#cccccc]">
-                            <MarkdownView html={renderMarkdownToHtml(comment.aiResponse!)} tableWrapToggle />
+                            <MarkdownView html={renderMarkdown(comment.aiResponse!)} tableWrapToggle />
                         </div>
                     )}
                 </div>

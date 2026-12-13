@@ -10,10 +10,6 @@ import React from 'react';
 import { ToolCallView } from '../../src/react/features/chat/conversation/tool-calls/ToolCallView';
 import { ToolResultPopover } from '../../src/react/features/chat/conversation/tool-calls/ToolResultPopover';
 
-vi.mock('../../src/diff/markdown-renderer', () => ({
-    renderMarkdownToHtml: (s: string) => `<p>${s}</p>`,
-}));
-
 vi.mock('../../src/react/utils/format', async (importOriginal) => {
     const original = await importOriginal<Record<string, unknown>>();
     return {

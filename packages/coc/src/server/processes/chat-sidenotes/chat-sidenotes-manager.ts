@@ -16,6 +16,11 @@ import { getRepoDataPath } from '../../paths';
 /** Sub-directory name for chat side-notes storage. */
 export const CHAT_SIDENOTES_DIR_NAME = 'chat-sidenotes';
 
+/** A chat's side-notes file name inside its workspace's {@link CHAT_SIDENOTES_DIR_NAME}. */
+export function sidenoteFileName(processId: string): string {
+    return `${crypto.createHash('sha256').update(processId).digest('hex')}.json`;
+}
+
 /** Maximum side-notes retained per process (oldest trimmed on overflow). */
 export const MAX_SIDENOTES_PER_PROCESS = 200;
 
@@ -130,8 +135,7 @@ export class ChatSideNotesManager {
 
     /** Deterministic storage filename for a process (hashes the processId). */
     private getStorageFile(workspaceId: string, processId: string): string {
-        const hash = crypto.createHash('sha256').update(processId).digest('hex');
-        return path.join(this.getWorkspaceDir(workspaceId), `${hash}.json`);
+        return path.join(this.getWorkspaceDir(workspaceId), sidenoteFileName(processId));
     }
 
     /** Read all side-notes for a process (empty array when none/invalid). */

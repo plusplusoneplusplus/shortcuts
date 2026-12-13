@@ -42,8 +42,6 @@ describe('GitClient', () => {
     await client.getBranchRangeDiff('repo/a');
     await client.getBranchRangeFileDiff('repo/a', 'src/branch file.ts', { full: true });
     await client.listBranches('repo/a', { type: 'local', limit: 50, offset: 10, search: 'feature/a' });
-    await client.deleteBranch('repo/a', 'feature/a space', { force: true });
-    await client.switchBranch('repo/a', 'feature/a space', { force: false });
     await client.getWorkingTreeFileDiff('repo/a', 'src/work tree.ts', { stage: 'unstaged', full: true });
     await client.getCommitChatBinding('repo/a', 'abc123');
     await client.startFreshCommitChat('repo/a', 'abc123');
@@ -61,8 +59,6 @@ describe('GitClient', () => {
       '/workspaces/repo%2Fa/git/branch-range/diff',
       '/workspaces/repo%2Fa/git/branch-range/files/src%2Fbranch%20file.ts/diff',
       '/workspaces/repo%2Fa/git/branches',
-      '/workspaces/repo%2Fa/git/branches/feature%2Fa%20space',
-      '/workspaces/repo%2Fa/git/branches/switch',
       '/workspaces/repo%2Fa/git/changes/files/src%2Fwork%20tree.ts/diff',
       '/workspaces/repo%2Fa/commit-chat-bindings/abc123',
       '/workspaces/repo%2Fa/commit-chat-bindings/abc123/fresh',
@@ -83,11 +79,9 @@ describe('GitClient', () => {
       offset: 10,
       search: 'feature/a',
     });
-    expect(adapter.calls[11].options).toMatchObject({ method: 'DELETE', query: { force: true } });
-    expect(adapter.calls[12].options).toMatchObject({ method: 'POST', body: { name: 'feature/a space', force: false } });
-    expect(adapter.calls[13].options?.query).toEqual({ stage: 'unstaged', full: true });
-    expect(adapter.calls[15].options).toMatchObject({ method: 'POST', body: {} });
-    expect(adapter.calls[16].options).toMatchObject({ method: 'POST', body: { oldHash: 'abc123', newHash: 'def456' } });
+    expect(adapter.calls[11].options?.query).toEqual({ stage: 'unstaged', full: true });
+    expect(adapter.calls[13].options).toMatchObject({ method: 'POST', body: {} });
+    expect(adapter.calls[14].options).toMatchObject({ method: 'POST', body: { oldHash: 'abc123', newHash: 'def456' } });
   });
 
   it('serializes the branch-range base mode on every branch-range route', async () => {
@@ -151,20 +145,13 @@ describe('GitClient', () => {
     ]);
   });
 
-  it('calls working-tree and operation routes with typed request bodies', async () => {
+  it('calls repo-state, operation, patch, reorder and change-list routes with typed request bodies', async () => {
     const adapter = createMockAdapter({});
     const client = new GitClient(adapter);
 
     await client.getRepoState('repo/a');
     await client.getLatestOperation('repo/a', { op: 'pull' });
     await client.getOperation('repo/a', 'pull/job 1');
-    await client.fetch('repo/a', { remote: 'origin' });
-    await client.pull('repo/a', { rebase: true });
-    await client.push('repo/a', { setUpstream: true });
-    await client.pushTo('repo/a', 'abc123');
-    await client.rebaseAutosquash('repo/a');
-    await client.reset('repo/a', 'abc123', 'hard');
-    await client.cherryPick('repo/a', 'def456', { hashes: ['abc123', 'def456'], targetBranch: 'release' });
     await client.exportCommitPatch('repo/a', 'def456');
     await client.exportCommitPatches('repo/a', ['abc123', 'def456']);
     await client.applyCommitPatch('repo/a', {
@@ -174,63 +161,23 @@ describe('GitClient', () => {
       sourceCommit: { hash: 'def456', subject: 'Fix app' },
       normalizedSourceRemoteUrl: 'https://example.com/org/repo.git',
     });
-    await client.amend('repo/a', 'new title', 'body');
-    await client.reword('repo/a', 'abc123', 'new title');
-    await client.rebaseContinue('repo/a');
-    await client.mergeAbort('repo/a');
     await client.rebaseReorder('repo/a', ['abc123', 'def456']);
     await client.getWorkingTreeChanges('repo/a');
-    await client.stageFile('repo/a', 'src/a.ts');
-    await client.unstageFile('repo/a', 'src/a.ts');
-    await client.discardFile('repo/a', 'src/a.ts');
-    await client.deleteUntrackedFile('repo/a', 'src/a.ts');
-    await client.stageFiles('repo/a', ['src/a.ts', 'src/b.ts']);
-    await client.unstageFiles('repo/a', ['src/a.ts', 'src/b.ts']);
-    await client.discardAllChanges('repo/a');
-    await client.revertWorkingTreeChange('repo/a', {
-      filePath: '/r/a.ts', stage: 'staged', expected: [{ filePath: '/r/a.ts', stage: 'staged', status: 'M' }],
-    });
 
     expect(adapter.calls.map(c => c.path)).toEqual([
       '/workspaces/repo%2Fa/git/repo-state',
       '/workspaces/repo%2Fa/git/ops/latest',
       '/workspaces/repo%2Fa/git/ops/pull%2Fjob%201',
-      '/workspaces/repo%2Fa/git/fetch',
-      '/workspaces/repo%2Fa/git/pull',
-      '/workspaces/repo%2Fa/git/push',
-      '/workspaces/repo%2Fa/git/push-to',
-      '/workspaces/repo%2Fa/git/rebase-autosquash',
-      '/workspaces/repo%2Fa/git/reset',
-      '/workspaces/repo%2Fa/git/cherry-pick',
       '/workspaces/repo%2Fa/git/patch/export',
       '/workspaces/repo%2Fa/git/patch/export',
       '/workspaces/repo%2Fa/git/patch/apply',
-      '/workspaces/repo%2Fa/git/amend',
-      '/workspaces/repo%2Fa/git/reword',
-      '/workspaces/repo%2Fa/git/rebase-continue',
-      '/workspaces/repo%2Fa/git/merge-abort',
       '/workspaces/repo%2Fa/git/rebase-reorder',
       '/workspaces/repo%2Fa/git/changes',
-      '/workspaces/repo%2Fa/git/changes/stage',
-      '/workspaces/repo%2Fa/git/changes/unstage',
-      '/workspaces/repo%2Fa/git/changes/discard',
-      '/workspaces/repo%2Fa/git/changes/untracked',
-      '/workspaces/repo%2Fa/git/changes/stage-batch',
-      '/workspaces/repo%2Fa/git/changes/unstage-batch',
-      '/workspaces/repo%2Fa/git/changes/discard-all',
-      '/workspaces/repo%2Fa/git/changes/revert',
     ]);
     expect(adapter.calls[1].options?.query).toEqual({ op: 'pull' });
-    expect(adapter.calls[3].options).toMatchObject({ method: 'POST', body: { remote: 'origin' } });
-    expect(adapter.calls[4].options).toMatchObject({ method: 'POST', body: { rebase: true } });
-    expect(adapter.calls[8].options).toMatchObject({ method: 'POST', body: { hash: 'abc123', mode: 'hard' } });
-    expect(adapter.calls[9].options).toMatchObject({
-      method: 'POST',
-      body: { hash: 'def456', hashes: ['abc123', 'def456'], targetBranch: 'release' },
-    });
-    expect(adapter.calls[10].options).toMatchObject({ method: 'POST', body: { hash: 'def456' } });
-    expect(adapter.calls[11].options).toMatchObject({ method: 'POST', body: { hashes: ['abc123', 'def456'] } });
-    expect(adapter.calls[12].options).toMatchObject({
+    expect(adapter.calls[3].options).toMatchObject({ method: 'POST', body: { hash: 'def456' } });
+    expect(adapter.calls[4].options).toMatchObject({ method: 'POST', body: { hashes: ['abc123', 'def456'] } });
+    expect(adapter.calls[5].options).toMatchObject({
       method: 'POST',
       body: {
         patch: { format: 'format-patch', body: 'From abc123 Mon Sep 17 00:00:00 2001\n' },
@@ -240,50 +187,22 @@ describe('GitClient', () => {
         normalizedSourceRemoteUrl: 'https://example.com/org/repo.git',
       },
     });
-    expect(adapter.calls[22].options).toMatchObject({ method: 'DELETE', body: { filePath: 'src/a.ts' } });
-    expect(adapter.calls[23].options).toMatchObject({ method: 'POST', body: { filePaths: ['src/a.ts', 'src/b.ts'] } });
-    expect(adapter.calls[25].options).toMatchObject({ method: 'POST' });
-    expect(adapter.calls[26].options).toMatchObject({
-      method: 'POST',
-      body: { filePath: '/r/a.ts', stage: 'staged', expected: [{ filePath: '/r/a.ts', stage: 'staged', status: 'M' }] },
-    });
+    expect(adapter.calls[6].options).toMatchObject({ method: 'POST', body: { commits: ['abc123', 'def456'] } });
   });
 
-  it('posts AI commit-message generation and working-tree commit requests', async () => {
+  it('posts AI commit-message generation requests', async () => {
     const adapter = createMockAdapter({});
     const client = new GitClient(adapter);
 
     await client.generateCommitMessage('repo/a');
     await client.generateCommitMessage('repo/a', { model: 'gpt-x' });
-    await client.commitWorkingTree('repo/a', 'feat: add x\n\nBody.');
 
     expect(adapter.calls.map(c => c.path)).toEqual([
       '/workspaces/repo%2Fa/git/commit-message/generate',
       '/workspaces/repo%2Fa/git/commit-message/generate',
-      '/workspaces/repo%2Fa/git/commit',
     ]);
     expect(adapter.calls[0].options).toMatchObject({ method: 'POST', body: {} });
     expect(adapter.calls[1].options).toMatchObject({ method: 'POST', body: { model: 'gpt-x' } });
-    expect(adapter.calls[2].options).toMatchObject({ method: 'POST', body: { message: 'feat: add x\n\nBody.' } });
-  });
-
-  it('sends current-branch-only scope for Git tab fetch and pull actions', async () => {
-    const adapter = createMockAdapter({});
-    const client = new GitClient(adapter);
-
-    await client.fetch('repo/a', { currentBranchOnly: true });
-    await client.pull('repo/a', { rebase: true, currentBranchOnly: true });
-
-    expect(adapter.calls).toEqual([
-      {
-        path: '/workspaces/repo%2Fa/git/fetch',
-        options: { method: 'POST', body: { currentBranchOnly: true } },
-      },
-      {
-        path: '/workspaces/repo%2Fa/git/pull',
-        options: { method: 'POST', body: { rebase: true, currentBranchOnly: true } },
-      },
-    ]);
   });
 
   it('calls commit-chat routes with encoded identifiers', async () => {

@@ -131,9 +131,10 @@ jobs:
           fetch-depth: 0
       - uses: ./.github/actions/node-deps
 
-      - name: Build coc-core, coc-native, coc-agent-sdk and forge
+      - name: Build coc-core, coc-shared, coc-native, coc-agent-sdk and forge
         run: |
           npm run build -w packages/coc-core
+          npm run build -w packages/coc-shared
           npm run build -w packages/coc-native
           npm run build -w packages/coc-agent-sdk
           npm run build -w packages/forge
@@ -173,6 +174,9 @@ jobs:
 
       - name: Run container messaging regressions
         run: npm run test:run -w packages/coccontainer -- test/messaging test/server/messaging-config.test.ts test/server/messaging-routes.test.ts test/config.test.ts
+
+      - name: Run coc-shared tests
+        run: npm run test:run -w packages/coc-shared
 
       - name: Run forge tests
         working-directory: packages/forge
@@ -464,6 +468,7 @@ jobs:
       - name: Build the shared packages and the dashboard bundle
         run: |
           npm run build -w packages/forge
+          npm run build -w packages/coc-api
           npm run build -w packages/coc-client
           npm run build -w packages/coc-dashboard
 
@@ -474,6 +479,7 @@ jobs:
         run: |
           tar -czf shared-build.tar.gz \
             packages/coc-core/dist \
+            packages/coc-shared/dist \
             packages/coc-native/dist \
             packages/coc-agent-sdk/dist \
             packages/forge/dist \
@@ -556,8 +562,11 @@ jobs:
           if-no-files-found: warn
           retention-days: 7
 
-      # The dashboard suite (packages/coc-dashboard) shards the same way.
+      # The dashboard suite (packages/coc-dashboard) shards the same way. It is
+      # jsdom UI code with nothing OS-specific, so it runs on Linux only: the
+      # Windows copy cost ~22 runner-minutes per PR run on a 20-runner budget.
       - name: Run dashboard tests (shard ${{ matrix.shard }}/5)
+        if: matrix.os == 'ubuntu-latest'
         working-directory: packages/coc-dashboard
         run: npm run test:run -- --shard=${{ matrix.shard }}/5
 

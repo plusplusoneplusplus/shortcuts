@@ -2,7 +2,7 @@
  * SSE relay — connects to agent SSE streams and multiplexes to container clients.
  */
 
-import { parseSseBuffer } from '@plusplusoneplusplus/forge/sse';
+import { parseSseBuffer } from '@plusplusoneplusplus/coc-shared';
 import * as http from 'http';
 import * as https from 'https';
 import { URL } from 'url';

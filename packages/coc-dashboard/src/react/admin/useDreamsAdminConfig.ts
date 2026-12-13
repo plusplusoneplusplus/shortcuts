@@ -9,12 +9,14 @@
  * config loader.
  */
 import { useCallback, useEffect, useState } from 'react';
+import type { AdminConfigUpdate } from '@plusplusoneplusplus/coc-client';
 import { getSpaCocClientErrorMessage } from '../api/cocClient';
 import { invalidateDisplaySettings } from '../hooks/preferences/useDisplaySettings';
 import { applyRuntimeConfigPatch } from '../utils/config';
 import { loadDreamProviderActivity, type AgentProviderWorkActivity } from '../shared/providerActivity';
 import type { DreamsConfigForm } from '../features/dreams/DreamsView';
 import { useAdminServer } from './adminTarget';
+import { updateServerConfig } from '../api/settings';
 
 const EMPTY_DREAMS: DreamsConfigForm = { enabled: false, provider: '', model: '', timeoutMinutes: '60', intervalMinutes: '5' };
 
@@ -66,13 +68,16 @@ export function useDreamsAdminConfig({ addToast, activityActive }: UseDreamsAdmi
         }
         setDreamsSaving(true);
         try {
-            await adminServer.client.admin.updateConfig({
-                'dreams.enabled': dreamsForm.enabled,
-                'dreams.provider': dreamsForm.provider || null,
-                'dreams.model': dreamsForm.model.trim() || null,
-                'dreams.idleCheckIntervalMs': intervalMinutes * 60_000,
-                'dreams.timeoutMs': timeoutMinutes * 60_000,
-            });
+            // Write only the fields the user changed, so untouched defaults
+            // stay out of config.yaml.
+            const patch: AdminConfigUpdate = {};
+            const changed = (key: keyof DreamsConfigForm) => dreamsForm[key] !== dreamsSnapshot[key];
+            if (changed('enabled')) patch['dreams.enabled'] = dreamsForm.enabled;
+            if (changed('provider')) patch['dreams.provider'] = dreamsForm.provider || null;
+            if (changed('model')) patch['dreams.model'] = dreamsForm.model.trim() || null;
+            if (changed('intervalMinutes')) patch['dreams.idleCheckIntervalMs'] = intervalMinutes * 60_000;
+            if (changed('timeoutMinutes')) patch['dreams.timeoutMs'] = timeoutMinutes * 60_000;
+            await updateServerConfig(patch, adminServer.client);
             addToast('Settings saved', 'success');
             if (!adminServer.isRemote) invalidateDisplaySettings();
             if (!adminServer.isRemote) applyRuntimeConfigPatch({ dreamsEnabled: dreamsForm.enabled });
@@ -82,7 +87,7 @@ export function useDreamsAdminConfig({ addToast, activityActive }: UseDreamsAdmi
         } finally {
             setDreamsSaving(false);
         }
-    }, [adminServer, dreamsForm, addToast]);
+    }, [adminServer, dreamsForm, dreamsSnapshot, addToast]);
 
     const handleCancelDreams = useCallback(() => {
         setDreamsForm({ ...dreamsSnapshot });

@@ -100,7 +100,8 @@ function makeFolder(name: string, path: string): MutableFolder {
 function insertFile(root: MutableFolder, file: FileChange): void {
     const segments = file.path.split('/').filter(Boolean);
     if (segments.length === 0) return;
-    const basename = segments[segments.length - 1];
+    // An untracked folder (`dir/`, often a nested repository) keeps its slash.
+    const basename = segments[segments.length - 1] + (file.path.endsWith('/') ? '/' : '');
     let cursor = root;
     for (let i = 0; i < segments.length - 1; i++) {
         const seg = segments[i];

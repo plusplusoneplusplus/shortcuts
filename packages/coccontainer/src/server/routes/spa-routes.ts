@@ -24,6 +24,8 @@ export function generateContainerHtml(): string {
     const { generateDashboardHtml } = getCocHtmlTemplate();
     cachedHtml = generateDashboardHtml({
         title: 'CoCContainer',
+        // The container serves no /assets/ route, so keep the bundle inline.
+        inlineAssets: true,
         containerMode: true,
         // CoC embeds runtime feature flags through the generic `features` map
         // (window.__DASHBOARD_CONFIG__.features), which the SPA flattens onto

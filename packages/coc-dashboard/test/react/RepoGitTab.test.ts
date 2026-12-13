@@ -243,37 +243,37 @@ describe('RepoGitTab', () => {
         it('handleFetch calls typed fetch operation', () => {
             const fetchBlock = source.match(/const fetch = useCallback[\s\S]*?(?=const pull)/);
             expect(fetchBlock).toBeTruthy();
-            expect(fetchBlock![0]).toContain('.git.fetch(workspaceId, { currentBranchOnly: true })');
+            expect(fetchBlock![0]).toContain('gitRun(cloneClient).fetch(workspaceId, { currentBranchOnly: true })');
         });
 
         it('handlePull calls typed pull operation', () => {
             const pullBlock = source.match(/const pull = useCallback[\s\S]*?(?=const push)/);
             expect(pullBlock).toBeTruthy();
-            expect(pullBlock![0]).toContain('.git.pull(workspaceId');
+            expect(pullBlock![0]).toContain('gitRun(cloneClient).pull(workspaceId');
         });
 
         it('handlePush calls typed push operation', () => {
             const pushBlock = source.match(/const push = useCallback[\s\S]*?(?=const pushToCommit)/);
             expect(pushBlock).toBeTruthy();
-            expect(pushBlock![0]).toContain('.git.push(workspaceId)');
+            expect(pushBlock![0]).toContain('gitRun(cloneClient).push(workspaceId)');
         });
 
         it('Git tab fetch and pull request current-branch-only operations', () => {
-            expect(source).toContain('.git.fetch(workspaceId, { currentBranchOnly: true })');
+            expect(source).toContain('gitRun(cloneClient).fetch(workspaceId, { currentBranchOnly: true })');
             expect(source).toContain('{ rebase: true, currentBranchOnly: true }');
         });
 
         it('delegates Content-Type handling to typed client', () => {
-            expect(source).toContain('cloneClient.git.pull');
+            expect(source).toContain('gitRun(cloneClient).pull');
         });
 
         it('all action handlers use typed git methods', () => {
             const fetchBlock = source.match(/const fetch = useCallback[\s\S]*?(?=const pull)/);
             const pullBlock = source.match(/const pull = useCallback[\s\S]*?(?=const push)/);
             const pushBlock = source.match(/const push = useCallback[\s\S]*?(?=const pushToCommit)/);
-            expect(fetchBlock![0]).toContain('cloneClient.git.fetch');
-            expect(pullBlock![0]).toContain('cloneClient.git.pull');
-            expect(pushBlock![0]).toContain('cloneClient.git.push');
+            expect(fetchBlock![0]).toContain('gitRun(cloneClient).fetch');
+            expect(pullBlock![0]).toContain('gitRun(cloneClient).pull');
+            expect(pushBlock![0]).toContain('gitRun(cloneClient).push');
         });
 
         it('handleFetch guards against concurrent calls', () => {
@@ -355,7 +355,7 @@ describe('RepoGitTab', () => {
         it('pushToCommit calls typed pushTo operation', () => {
             const block = source.match(/const pushToCommit = useCallback[\s\S]*?(?=const rebaseAutosquash)/);
             expect(block).toBeTruthy();
-            expect(block![0]).toContain('.git.pushTo(workspaceId, commit.hash)');
+            expect(block![0]).toContain('gitRun(cloneClient).pushTo(workspaceId, commit.hash)');
         });
 
         it('pushToCommit sends commit hash through typed client', () => {
@@ -391,7 +391,7 @@ describe('RepoGitTab', () => {
             const block = source.match(/const handleOpenCherryPickToBranch = useCallback[\s\S]*?(?=const handleCherryPickToBranch)/);
             expect(block).toBeTruthy();
             expect(block![0]).toContain('setCherryPickTarget({ commits: orderedCommits })');
-            expect(block![0]).not.toContain('.git.cherryPick(workspaceId, commit.hash)');
+            expect(block![0]).not.toContain('.cherryPick(workspaceId, commit.hash)');
         });
 
         it('cherry-picks selected commits oldest-first onto the picked branch', () => {
@@ -402,7 +402,7 @@ describe('RepoGitTab', () => {
             expect(orderBlock![0]).toContain('return rightIndex - leftIndex');
             expect(applyBlock![0]).toContain('hashes');
             expect(applyBlock![0]).toContain('targetBranch');
-            expect(applyBlock![0]).toContain('.git.cherryPick(workspaceId, primaryHash');
+            expect(applyBlock![0]).toContain('gitRun(cloneClient).cherryPick(workspaceId, primaryHash');
         });
 
         it('surfaces dirty/conflict cherry-pick errors without continue instructions', () => {
@@ -424,7 +424,7 @@ describe('RepoGitTab', () => {
         it('handleDropCommit polls async jobs via the shared poller before refreshing', () => {
             const block = source.match(/const dropCommit = useCallback[\s\S]*?(?=const cherryPickToBranch)/);
             expect(block).toBeTruthy();
-            expect(block![0]).toContain('.git.dropCommit(workspaceId, commit.hash)');
+            expect(block![0]).toContain('gitRun(cloneClient).dropCommit(workspaceId, commit.hash)');
             expect(block![0]).toContain('if (result.jobId)');
             expect(block![0]).toContain('dropPoller.start(result.jobId');
             expect(block![0]).toContain("refreshAll({ selectFallbackToHead: true })");
@@ -514,7 +514,7 @@ describe('RepoGitTab', () => {
 
         it('never issues a pull from the auto-pull controller', () => {
             const controller = readRepoGitTabModuleSource('useGitAutoPullController.ts');
-            expect(controller).not.toContain('cloneClient.git.pull(');
+            expect(controller).not.toContain('gitRun(cloneClient).pull(');
         });
 
         it('notifies the auto-pull controller on a manual pull', () => {

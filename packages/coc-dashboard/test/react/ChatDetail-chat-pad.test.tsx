@@ -172,10 +172,6 @@ vi.mock('../../src/react/shared/MarkdownView', () => ({
         React.createElement('div', { 'data-testid': 'markdown-view', dangerouslySetInnerHTML: { __html: html } }),
 }));
 
-vi.mock('../../src/diff/markdown-renderer', () => ({
-    renderMarkdownToHtml: (s: string) => `<p>${s}</p>`,
-}));
-
 import { ChatDetail } from '../../src/react/features/chat/ChatDetail';
 
 // ── Harness ────────────────────────────────────────────────────────────────

@@ -272,6 +272,9 @@ export function createMockProcessStore(options?: MockProcessStoreOptions): MockP
                     duration: p.endTime && p.startTime
                         ? new Date(p.endTime).getTime() - new Date(p.startTime).getTime()
                         : undefined,
+                    // Like the real store: the latest non-empty reply, and metadata.liveStatus.text.
+                    lastReplyPreview: [...(p.conversationTurns ?? [])].reverse().find(t => t.role === 'assistant' && t.content?.trim())?.content,
+                    liveStatus: (p.metadata as { liveStatus?: { text?: string } } | undefined)?.liveStatus?.text,
                 })),
                 total,
             };

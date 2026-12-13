@@ -8,24 +8,31 @@
 
 import { describe, expect, it, vi, afterEach } from 'vitest';
 import { cleanup, fireEvent, render, screen } from '@testing-library/react';
-import { ThreadPanelHeader, backOnEscape } from '../../../../src/react/features/projects-shell/ThreadPanelHeader';
+import { ThreadPanelHeader, closeOnEscape } from '../../../../src/react/features/projects-shell/ThreadPanelHeader';
 import { ThreadOutputsBar } from '../../../../src/react/features/projects-shell/ThreadList';
 
 afterEach(cleanup);
 
 function renderHeader(onBack = vi.fn(), onOpenArtifact = vi.fn()) {
-    render(<ThreadPanelHeader title="Build the login form" state="done" href="#repos/p/chats/t1" meta={null} onBack={onBack}
+    render(<ThreadPanelHeader title="Build the login form" stage="idle" href="#repos/p/chats/t1" meta={null} onClose={onBack}
         outputs={<ThreadOutputsBar item={{ id: 't1', title: 'Build the login form', subtitle: '', state: 'done', pullRequests: [{ name: 'demo-a', url: 'https://github.com/o/r/pull/12' }], artifacts: [{ id: 'a1', title: 'Login mock' }] }} onOpenArtifact={onOpenArtifact} />} />);
     return onBack;
 }
 
 describe('ThreadPanelHeader', () => {
-    it('shows the title once, its state, its pull requests and the full-width link', () => {
+    it('shows the title once, its stage in the list\'s words and the full-width link, but not its pull requests', () => {
         renderHeader();
         expect(screen.getByTestId('projects-panel-thread-title').textContent).toBe('Build the login form');
-        expect(screen.getByText('Done')).toBeTruthy();
-        expect(screen.getByTestId('projects-thread-pr').textContent).toContain('#12');
+        expect(screen.getByText('Idle')).toBeTruthy();
+        expect(screen.queryByText('Done')).toBeNull();
+        expect(screen.queryByTestId('projects-thread-pr')).toBeNull();
         expect(screen.getByTestId('projects-panel-open-full').getAttribute('href')).toBe('#repos/p/chats/t1');
+    });
+
+    it('keeps a failed thread\'s dot red under its Waiting on you stage', () => {
+        render(<ThreadPanelHeader title="T" stage="waiting" failed href="#x" meta={null} onClose={vi.fn()} />);
+        expect(screen.getByText('Waiting on you')).toBeTruthy();
+        expect(screen.getByRole('img').getAttribute('aria-label')).toBe('Failed');
     });
 
     it('opens an artifact from the outputs bar', () => {
@@ -40,18 +47,18 @@ describe('ThreadPanelHeader', () => {
         expect(screen.queryByTestId('projects-thread-outputs-bar')).toBeNull();
     });
 
-    it('goes back from the back button', () => {
+    it('closes from the close button', () => {
         const onBack = renderHeader();
-        fireEvent.click(screen.getByTestId('projects-panel-back'));
+        fireEvent.click(screen.getByTestId('projects-panel-close'));
         expect(onBack).toHaveBeenCalledTimes(1);
     });
 });
 
-describe('backOnEscape', () => {
+describe('closeOnEscape', () => {
     function press(target: Element, key = 'Escape') {
         const onBack = vi.fn();
         const event = { key, defaultPrevented: false, target, preventDefault: vi.fn() } as any;
-        backOnEscape(event, onBack);
+        closeOnEscape(event, onBack);
         return onBack;
     }
 

@@ -50,7 +50,7 @@ import { MODE_BORDER_COLORS, MODE_ICONS, MODE_TOOLTIPS, cycleMode } from '../../
 import type { ChatMode } from '../../repos/modeConfig';
 import type { SkillItem } from './SlashCommandMenu';
 import type { ModelInfo } from '../../hooks/useModels';
-import type { DeliveryMode } from '@plusplusoneplusplus/coc-agent-sdk';
+import type { DeliveryMode } from '@plusplusoneplusplus/coc-shared';
 import {
     cycleConfiguredEffortTier,
     cycleReasoningEffort,
@@ -82,7 +82,7 @@ import { ProviderSwitchConfirmDialog } from './conversation/ProviderSwitchConfir
 import { recordProviderSwitchUiTelemetry } from './providerSwitchTelemetry';
 import { VoiceDictationButton } from './voice/VoiceDictationButton';
 import { ChatPluginsButton } from './ChatPluginsButton';
-import { useDictationDraft } from './voice/useDictationDraft';
+import { useDictationDraft, LISTENING_PLACEHOLDER } from './voice/useDictationDraft';
 
 export interface FollowUpInputAreaProps {
     browserOwner?: { workspaceId: string; routingRef: string };
@@ -577,19 +577,22 @@ export function FollowUpInputArea({
     });
     const ghost = mergeGhostSources(followUpInput, autocomplete, wordHint);
 
-    const pillOptions: ModePillOption[] = (() => {
-        return [...getVisibleModePillOptions({
-            surface: 'follow-up',
-            featureFlags: {
-                ralph: isRalphEnabled(),
-                // Sentinel is not a follow-up surface mode, so it only ever
-                // shows up here when `allowedModes` pins it — a sentinel chat,
-                // whose locked pill must render regardless of the flag.
-                sentinel: true,
-            },
-            allowedModes,
-        })];
-    })();
+    const modeQuery = {
+        surface: 'follow-up' as const,
+        featureFlags: {
+            ralph: isRalphEnabled(),
+            // Sentinel is not a follow-up surface mode, so it only ever
+            // shows up here when `allowedModes` pins it — a sentinel chat,
+            // whose locked pill must render regardless of the flag.
+            sentinel: true,
+        },
+        allowedModes,
+    };
+    // Every mode, for the compact cycle button.
+    const pillOptions: ModePillOption[] = [...getVisibleModePillOptions(modeQuery)];
+    // The pills: primary modes, with workflow modes (Ralph) under a Workflow menu, as on a new chat.
+    const primaryPillOptions = getVisibleModePillOptions({ ...modeQuery, category: 'primary' });
+    const workflowPillOptions = getVisibleModePillOptions({ ...modeQuery, category: 'workflow' });
 
     // ── Bash-style up/down history navigation through past user prompts ──
     const promptHistory = useChatPromptHistory({
@@ -999,7 +1002,7 @@ export function FollowUpInputArea({
 
     const stackedPlaceholder = inputDisabled && !isActiveGeneration
         ? (disabledPlaceholder ?? 'Session expired.')
-        : 'Reply to CoC, or type / for commands...';
+        : 'Reply, or type / for commands';
 
     const hiddenFileInput = (
         <input
@@ -1191,7 +1194,8 @@ export function FollowUpInputArea({
                             // Ghost text is suppressed while the file popup is open
                             // so Tab means exactly one thing (AC-05).
                             ghostText={fileMentions.menuVisible ? undefined : (slashCommands.activeCommandHint ?? ghost.completion)}
-                            placeholder={stackedPlaceholder}
+                            placeholder={dictation.phantomStart !== null ? LISTENING_PLACEHOLDER : stackedPlaceholder}
+                            aria-label="Message"
                             // border-transparent + focus:ring-transparent neutralize the
                             // base RichTextInput's 1px gray border and default blue
                             // focus:ring-2, so the inner contenteditable adds no visible
@@ -1235,7 +1239,8 @@ export function FollowUpInputArea({
                             {!hideModeSelector && !isToolbarTight && (
                                 <div data-testid="mode-selector" className="shrink-0 mr-0.5 hidden lg:flex">
                                     <ModePillSelector
-                                        options={pillOptions}
+                                        options={primaryPillOptions}
+                                        workflowOptions={workflowPillOptions}
                                         value={selectedMode}
                                         onChange={(m) => setSelectedMode(m)}
                                     />

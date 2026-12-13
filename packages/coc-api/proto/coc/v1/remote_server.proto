@@ -1,0 +1,175 @@
+syntax = "proto3";
+
+package coc.v1;
+
+import "google/protobuf/field_mask.proto";
+import "google/protobuf/timestamp.proto";
+
+// RemoteServerService covers the other CoC servers this one connects to:
+// by URL, through a Dev Tunnel, or over an SSH port forward.
+service RemoteServerService {
+  rpc ListRemoteServers(ListRemoteServersRequest) returns (ListRemoteServersResponse);
+  rpc AddRemoteServer(AddRemoteServerRequest) returns (AddRemoteServerResponse);
+  // UpdateRemoteServer writes label, address or local_port.
+  rpc UpdateRemoteServer(UpdateRemoteServerRequest) returns (UpdateRemoteServerResponse);
+  rpc RemoveRemoteServer(RemoveRemoteServerRequest) returns (RemoveRemoteServerResponse);
+  // TestRemoteServer checks a server before adding it.
+  rpc TestRemoteServer(TestRemoteServerRequest) returns (TestRemoteServerResponse);
+  // ConnectRemoteServer opens the tunnel or forward, or reopens a stale one.
+  rpc ConnectRemoteServer(ConnectRemoteServerRequest) returns (ConnectRemoteServerResponse);
+  rpc DisconnectRemoteServer(DisconnectRemoteServerRequest) returns (DisconnectRemoteServerResponse);
+  // RestartRemoteServer asks the remote CoC process to restart itself.
+  rpc RestartRemoteServer(RestartRemoteServerRequest) returns (RestartRemoteServerResponse);
+  // ReconnectRemoteServer drops and re-opens the connection (tunnel or
+  // forward), for one that looks connected but can't reach the server.
+  rpc ReconnectRemoteServer(ReconnectRemoteServerRequest) returns (ReconnectRemoteServerResponse);
+  // GetRemoteServerHealth asks the remote for its health now.
+  rpc GetRemoteServerHealth(GetRemoteServerHealthRequest) returns (GetRemoteServerHealthResponse);
+}
+
+enum RemoteServerKind {
+  REMOTE_SERVER_KIND_UNSPECIFIED = 0;
+  REMOTE_SERVER_KIND_URL = 1;
+  REMOTE_SERVER_KIND_DEV_TUNNEL = 2;
+  REMOTE_SERVER_KIND_SSH = 3;
+}
+
+enum RemoteServerStatus {
+  REMOTE_SERVER_STATUS_UNSPECIFIED = 0;
+  REMOTE_SERVER_STATUS_IDLE = 1;
+  REMOTE_SERVER_STATUS_CONNECTING = 2;
+  REMOTE_SERVER_STATUS_ONLINE = 3;
+  REMOTE_SERVER_STATUS_OFFLINE = 4;
+  REMOTE_SERVER_STATUS_FAILED = 5;
+}
+
+message RemoteServer {
+  string id = 1;
+  string label = 2;
+  RemoteServerKind kind = 3;
+  // The URL, the Dev Tunnel id, or the SSH host alias, by kind.
+  string address = 4;
+  // SSH: the forwarded local port. Dev Tunnel: the local port while connected.
+  int32 local_port = 5;
+  RemoteServerStatus status = 6;
+  // The URL this server reaches it at now.
+  string effective_url = 7;
+  // A Dev Tunnel's public URL.
+  string public_url = 8;
+  string last_error = 9;
+  google.protobuf.Timestamp last_checked_at = 10;
+  // The remote's own durable identity, learned from its health; empty until
+  // it has answered once. Separate from `id`, which names this connection.
+  string server_identity = 11;
+  google.protobuf.Timestamp added_at = 12;
+  google.protobuf.Timestamp updated_at = 13;
+}
+
+// A health check of one remote.
+message RemoteServerHealth {
+  string server_id = 1;
+  bool online = 2;
+  RemoteServerKind kind = 3;
+  string effective_url = 4;
+  string public_url = 5;
+  int32 local_port = 6;
+  string version = 7;
+  string commit = 8;
+  string server_name = 9;
+  string server_identity = 10;
+  // Seconds the remote has been up.
+  int64 uptime_seconds = 11;
+  int32 process_count = 12;
+  string error = 13;
+  google.protobuf.Timestamp checked_at = 14;
+}
+
+message ListRemoteServersRequest {}
+
+message ListRemoteServersResponse {
+  repeated RemoteServer servers = 1;
+}
+
+message AddRemoteServerRequest {
+  RemoteServerKind kind = 1;
+  string label = 2;
+  string address = 3;
+  // SSH only.
+  int32 local_port = 4;
+}
+
+message AddRemoteServerResponse {
+  RemoteServer server = 1;
+}
+
+message UpdateRemoteServerRequest {
+  // id plus the fields to change.
+  RemoteServer server = 1;
+  google.protobuf.FieldMask update_mask = 2;
+}
+
+message UpdateRemoteServerResponse {
+  RemoteServer server = 1;
+}
+
+message RemoveRemoteServerRequest {
+  string id = 1;
+}
+
+message RemoveRemoteServerResponse {}
+
+message TestRemoteServerRequest {
+  RemoteServerKind kind = 1;
+  string address = 2;
+  int32 local_port = 3;
+}
+
+message TestRemoteServerResponse {
+  bool online = 1;
+  // The remote's CoC version and name when online.
+  string version = 2;
+  string server_name = 3;
+  string error = 4;
+  // The whole check.
+  RemoteServerHealth health = 5;
+}
+
+message ConnectRemoteServerRequest {
+  string id = 1;
+}
+
+message ConnectRemoteServerResponse {
+  RemoteServer server = 1;
+}
+
+message DisconnectRemoteServerRequest {
+  string id = 1;
+}
+
+message DisconnectRemoteServerResponse {
+  RemoteServer server = 1;
+}
+
+message RestartRemoteServerRequest {
+  string id = 1;
+}
+
+message RestartRemoteServerResponse {
+  string message = 1;
+}
+
+message ReconnectRemoteServerRequest {
+  string id = 1;
+}
+
+message ReconnectRemoteServerResponse {
+  RemoteServer server = 1;
+}
+
+message GetRemoteServerHealthRequest {
+  string id = 1;
+}
+
+message GetRemoteServerHealthResponse {
+  RemoteServerHealth health = 1;
+}

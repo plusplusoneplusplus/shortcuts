@@ -124,6 +124,16 @@ describe('normalizeStatus', () => {
 
 // ── buildFileTree with branch-change data ─────────────────────────────
 
+describe('buildFileTree — untracked folders', () => {
+    it('keeps a `dir/` entry (untracked nested repo) as one named row', () => {
+        const tree = buildFileTree([{ path: 'packages/tiptap-embeds/', status: '?' } as never]);
+        expect(tree).toHaveLength(1);
+        const packages = tree[0] as { type: string; name: string; children: Array<{ type: string; name: string; path: string }> };
+        expect(packages).toMatchObject({ type: 'dir', name: 'packages' });
+        expect(packages.children).toEqual([expect.objectContaining({ type: 'file', name: 'tiptap-embeds/', path: 'packages/tiptap-embeds/' })]);
+    });
+});
+
 describe('buildFileTree — branch-change data', () => {
     it('preserves additions and deletions on file nodes', () => {
         const tree = buildFileTree([

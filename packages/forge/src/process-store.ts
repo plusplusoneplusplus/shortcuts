@@ -11,8 +11,6 @@ import type { ConversationCostEstimate } from './ai/conversation-cost-estimate';
 import type { ProcessOwnerProjection, RelayRequestProjection } from './relay-request-projection';
 import type { NativeDatabase } from '@plusplusoneplusplus/coc-native';
 
-export { PAGE_TURNS } from './history-paging';
-
 /** Where a forked copy lands, for moving a chat to another workspace. */
 export interface ForkProcessOptions {
     /** Workspace that owns the copy; defaults to the source's. */
@@ -330,6 +328,8 @@ export interface ProcessIndexEntry {
     resolution?: { resolved: boolean; at: string };
     /** Summaries only: cleaned start of the latest non-empty assistant reply (~200 chars), the row's status line. */
     lastReplyPreview?: string;
+    /** What a running chat is doing now: its intent or current todo step (`metadata.liveStatus`). */
+    liveStatus?: string;
     /** Chat mode used by list visibility filters. */
     mode?: string;
     /** Work-item owner used to keep work-item chats out of the Chats tab. */

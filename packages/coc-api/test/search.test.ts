@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { plainText, snippetAround, snippetFromMarked } from '../src';
+import { codePointRange, codePointRangesOf, plainText, snippetAround, snippetFromMarked } from '../src';
 
 describe('snippetFromMarked', () => {
     it('strips marks and records code-point ranges', () => {
@@ -51,5 +51,20 @@ describe('plainText', () => {
     it('makes snippets plain text', () => {
         expect(snippetAround('**Day 1:** Higashiyama.', 'higashiyama')).toEqual({ snippet: 'Day 1: Higashiyama.', highlights: [{ start: 7, length: 11 }] });
         expect(snippetFromMarked('**Day 1:** <mark>Higashiyama</mark>')).toEqual({ snippet: 'Day 1: Higashiyama', highlights: [{ start: 7, length: 11 }] });
+    });
+});
+
+describe('code point ranges', () => {
+    it('converts a UTF-16 span after an emoji', () => {
+        const text = '😀 const x';
+        expect(codePointRange(text, 3, 8)).toEqual({ start: 2, length: 5 });
+        expect(codePointRange('😀😀', 0, 4)).toEqual({ start: 0, length: 2 });
+    });
+
+    it('joins neighbouring matched characters', () => {
+        expect(codePointRangesOf('src/server/index.ts', [0, 1, 2, 4, 11, 12])).toEqual([
+            { start: 0, length: 3 }, { start: 4, length: 1 }, { start: 11, length: 2 },
+        ]);
+        expect(codePointRangesOf('😀ab', [2, 3])).toEqual([{ start: 1, length: 2 }]);
     });
 });

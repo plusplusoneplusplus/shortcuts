@@ -1,8 +1,8 @@
 /**
  * GlobalSystemPromptEditor — admin editor for `chat.globalSystemPrompt`.
  *
- * Loads the resolved value from `admin.getConfig()` and persists it via
- * `admin.updateConfig({ 'chat.globalSystemPrompt': ... })`. The prompt is
+ * Loads the resolved value with `getServerConfig()` and persists it via
+ * `updateServerConfig({ 'chat.globalSystemPrompt': ... })`. The prompt is
  * injected into every user-facing agent session across Copilot, Codex, and
  * Claude through the shared systemMessage path; it supplements — but does not
  * override — CoC runtime constraints. Saving an empty prompt clears the value.
@@ -14,6 +14,7 @@ import { getSpaCocClientErrorMessage } from '../api/cocClient';
 import { SettingsCard } from './SettingsCard';
 import { useAdminSaveShortcut } from './useAdminSaveShortcut';
 import { useAdminDirtyGuard, useAdminServer } from './adminTarget';
+import { getServerConfig, updateServerConfig } from '../api/settings';
 
 interface GlobalSystemPromptEditorProps {
     onError: (msg: string) => void;
@@ -21,6 +22,10 @@ interface GlobalSystemPromptEditorProps {
 
 export function GlobalSystemPromptEditor({ onError }: GlobalSystemPromptEditorProps) {
     const adminServer = useAdminServer();
+    // Parents pass an inline onError; keep it out of `load`'s deps, or every
+    // parent render refetches (and a render that the fetch causes loops forever).
+    const onErrorRef = useRef(onError);
+    onErrorRef.current = onError;
     const [value, setValue] = useState('');
     const [saved, setSaved] = useState('');
     const [loading, setLoading] = useState(true);
@@ -32,17 +37,17 @@ export function GlobalSystemPromptEditor({ onError }: GlobalSystemPromptEditorPr
     const load = useCallback(async () => {
         setLoading(true);
         try {
-            const data = await adminServer.client.admin.getConfig();
+            const data = await getServerConfig(adminServer.client);
             const current = data.resolved?.chat?.globalSystemPrompt ?? '';
             setValue(current);
             setSaved(current);
             savedRef.current = current;
         } catch (err: unknown) {
-            onError(getSpaCocClientErrorMessage(err, 'Failed to load global system prompt'));
+            onErrorRef.current(getSpaCocClientErrorMessage(err, 'Failed to load global system prompt'));
         } finally {
             setLoading(false);
         }
-    }, [adminServer, onError]);
+    }, [adminServer]);
 
     useEffect(() => {
         void load();
@@ -58,7 +63,7 @@ export function GlobalSystemPromptEditor({ onError }: GlobalSystemPromptEditorPr
         try {
             // Empty/whitespace-only input clears the stored value.
             const next = value.trim() ? value : null;
-            await adminServer.client.admin.updateConfig({ 'chat.globalSystemPrompt': next });
+            await updateServerConfig({ 'chat.globalSystemPrompt': next }, adminServer.client);
             const applied = next ?? '';
             setValue(applied);
             setSaved(applied);
@@ -82,7 +87,7 @@ export function GlobalSystemPromptEditor({ onError }: GlobalSystemPromptEditorPr
         setSaving(true);
         setError(null);
         try {
-            await adminServer.client.admin.updateConfig({ 'chat.globalSystemPrompt': null });
+            await updateServerConfig({ 'chat.globalSystemPrompt': null }, adminServer.client);
             setValue('');
             setSaved('');
             savedRef.current = '';

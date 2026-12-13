@@ -3,12 +3,8 @@
  * scoped by canonical origin. Legacy workspace rows migrate on origin access.
  */
 
-import {
-    detectRemoteUrl,
-    resolveCanonicalOriginId,
-    type ProcessStore,
-    type WorkspaceInfo,
-} from '@plusplusoneplusplus/forge';
+import { detectRemoteUrl, type ProcessStore, type WorkspaceInfo } from '@plusplusoneplusplus/forge';
+import { resolveCanonicalOriginId } from '@plusplusoneplusplus/coc-shared';
 import { sendJSON } from '../core/api-handler';
 import { handleAPIError, notFound, badRequest } from '../errors';
 import { parseBodyOrReject } from '../shared/handler-utils';

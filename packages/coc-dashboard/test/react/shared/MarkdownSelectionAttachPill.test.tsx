@@ -7,7 +7,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { act, cleanup, fireEvent, render, screen } from '@testing-library/react';
 import { useRef } from 'react';
-import { renderMarkdownToHtml, strippedFrontmatterLineCount } from '../../../src/diff/markdown-renderer';
+import { renderMarkdown } from '../../../src/shared/markdown/renderMarkdown';
 import { markdownPreviewSelectionLines } from '../../../src/react/shared/markdown-document/markdownSelectionContext';
 import { MarkdownSelectionAttachPill } from '../../../src/react/shared/markdown-document/MarkdownSelectionAttachPill';
 import { resetActiveChatAttach, subscribeActiveChatAttach } from '../../../src/react/features/chat/activeChatAttach';
@@ -37,14 +37,17 @@ function Preview({ content = SKILL, workspaceId = 'ws-1', filePath = 'skills/del
     const ref = useRef<HTMLDivElement>(null);
     return (
         <div className="relative">
-            <div ref={ref} data-testid="preview-markdown" dangerouslySetInnerHTML={{ __html: renderMarkdownToHtml(content, { stripFrontmatter: true }) }} />
+            <div ref={ref} data-testid="preview-markdown" dangerouslySetInnerHTML={{ __html: renderMarkdown(content, { stripFrontmatter: true }) }} />
             <MarkdownSelectionAttachPill containerRef={ref} content={content} workspaceId={workspaceId} filePath={filePath} destinationId={destinationId} />
         </div>
     );
 }
 
-function line(n: number): HTMLElement {
-    return screen.getByTestId('preview-markdown').querySelector(`.md-line[data-line="${n}"]`)!;
+/** Offset of the paragraph's second source line inside its single text node. */
+const SECOND_LINE = 'Users reach this skill through plain language.\n'.length;
+
+function para(): HTMLElement {
+    return screen.getByTestId('preview-markdown').querySelector('p[data-line-start="7"]')!;
 }
 
 function text(element: Element): Text {
@@ -81,28 +84,23 @@ afterEach(() => {
 });
 
 describe('markdownPreviewSelectionLines', () => {
-    it('counts stripped frontmatter lines', () => {
-        expect(strippedFrontmatterLineCount(SKILL)).toBe(4);
-        expect(strippedFrontmatterLineCount('# No frontmatter')).toBe(0);
-    });
-
     it('maps paragraph, multi-line, table and outside selections to raw-file lines', () => {
         render(<Preview />);
         const root = screen.getByTestId('preview-markdown');
-        // Rendered line 3 is raw line 7 (four frontmatter lines stripped).
-        expect(markdownPreviewSelectionLines(SKILL, root, rangeOf(text(line(3)), 0, text(line(3)), 5))).toEqual({ start: 7, end: 7 });
-        expect(markdownPreviewSelectionLines(SKILL, root, rangeOf(text(line(3)), 6, text(line(4)), 6))).toEqual({ start: 7, end: 8 });
-        // A triple-click selection ends at the start of the next line.
-        expect(markdownPreviewSelectionLines(SKILL, root, rangeOf(text(line(3)), 0, line(5), 0))).toEqual({ start: 7, end: 8 });
+        // Line numbers are raw-file lines, frontmatter included.
+        expect(markdownPreviewSelectionLines(SKILL, root, rangeOf(text(para()), 0, text(para()), 5))).toEqual({ start: 7, end: 7 });
+        expect(markdownPreviewSelectionLines(SKILL, root, rangeOf(text(para()), 6, text(para()), SECOND_LINE + 6))).toEqual({ start: 7, end: 8 });
+        // A triple-click selection ends at the start of the next block.
+        expect(markdownPreviewSelectionLines(SKILL, root, rangeOf(text(para()), 0, root.querySelector('.md-table-container')!, 0))).toEqual({ start: 7, end: 8 });
         // A table is one block; it resolves to its own source lines.
         const cell = root.querySelector('td')!;
         expect(markdownPreviewSelectionLines(SKILL, root, rangeOf(text(cell), 0, text(cell), 1))).toEqual({ start: 10, end: 12 });
-        expect(markdownPreviewSelectionLines(SKILL, root, rangeOf(text(line(3)), 0, text(cell), 1))).toEqual({ start: 7, end: 12 });
+        expect(markdownPreviewSelectionLines(SKILL, root, rangeOf(text(para()), 0, text(cell), 1))).toEqual({ start: 7, end: 12 });
         const outside = document.createElement('p');
         outside.textContent = 'outside';
         document.body.appendChild(outside);
         expect(markdownPreviewSelectionLines(SKILL, root, rangeOf(text(outside), 0, text(outside), 3))).toBeNull();
-        expect(markdownPreviewSelectionLines(SKILL, root, rangeOf(text(line(3)), 2, text(line(3)), 2))).toBeNull();
+        expect(markdownPreviewSelectionLines(SKILL, root, rangeOf(text(para()), 2, text(para()), 2))).toBeNull();
         outside.remove();
     });
 });
@@ -111,10 +109,10 @@ describe('MarkdownSelectionAttachPill', () => {
     it('shows for a preview selection and hides when it collapses or leaves the preview', () => {
         render(<Preview />);
         expect(pill()).toBeNull();
-        select(rangeOf(text(line(3)), 0, text(line(3)), 5));
+        select(rangeOf(text(para()), 0, text(para()), 5));
         expect(pill()).not.toBeNull();
         expect(screen.getByRole('group', { name: 'Selection actions' })).toBeTruthy();
-        select(rangeOf(text(line(3)), 2, text(line(3)), 2));
+        select(rangeOf(text(para()), 2, text(para()), 2));
         expect(pill()).toBeNull();
         const outside = document.createElement('p');
         outside.textContent = 'outside';
@@ -128,7 +126,7 @@ describe('MarkdownSelectionAttachPill', () => {
         const handler = vi.fn(() => true);
         const sub = subscribeActiveChatAttach('ws-1', handler);
         render(<Preview />);
-        select(rangeOf(text(line(3)), 0, text(line(4)), 6));
+        select(rangeOf(text(para()), 0, text(para()), SECOND_LINE + 6));
         // Pressing the pill keeps the selection it acts on.
         expect(fireEvent.mouseDown(pill()!)).toBe(false);
         fireEvent.click(pill()!);
@@ -148,17 +146,17 @@ describe('MarkdownSelectionAttachPill', () => {
         const handler = vi.fn(() => true);
         subscribeActiveChatAttach('ws-1', handler);
         render(<Preview />);
-        select(rangeOf(text(line(3)), 0, text(line(3)), 5));
+        select(rangeOf(text(para()), 0, text(para()), 5));
         fireEvent.click(pill()!);
-        select(rangeOf(text(line(3)), 0, text(line(3)), 5));
+        select(rangeOf(text(para()), 0, text(para()), 5));
         expect(pill()).toBeNull();
-        select(rangeOf(text(line(3)), 0, text(line(3)), 9));
+        select(rangeOf(text(para()), 0, text(para()), 9));
         expect(pill()).not.toBeNull();
     });
 
     it('drops a stale selection when the previewed content changes', () => {
         const { rerender } = render(<Preview />);
-        select(rangeOf(text(line(3)), 0, text(line(3)), 5));
+        select(rangeOf(text(para()), 0, text(para()), 5));
         expect(pill()).not.toBeNull();
         rerender(<Preview content={SKILL.replace('Users reach', 'People reach')} />);
         expect(pill()).toBeNull();
@@ -170,7 +168,7 @@ describe('MarkdownSelectionAttachPill', () => {
         subscribeActiveChatAttach('ws-1', local);
         subscribeActiveChatAttach('remote:server-b:ws-1', remote);
         render(<Preview destinationId="remote:server-b:ws-1" />);
-        select(rangeOf(text(line(3)), 0, text(line(3)), 5));
+        select(rangeOf(text(para()), 0, text(para()), 5));
         fireEvent.click(pill()!);
         expect(local).not.toHaveBeenCalled();
         expect(remote).toHaveBeenCalledWith(expect.objectContaining({ sourceWorkspaceId: 'ws-1', range: { start: 7, end: 7 }, snippet: 'Users' }));

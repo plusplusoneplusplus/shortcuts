@@ -4,13 +4,17 @@
  */
 import type { DetectedCommit } from '../commitDetection';
 import { detectCommitsInToolGroup } from '../commitDetection';
-import { detectPullRequestsInToolGroup, type DetectedPullRequest } from '@plusplusoneplusplus/forge/git/pull-request-detection';
+import {
+    detectPullRequestsInToolGroup,
+    type DetectedPullRequest,
+} from '@plusplusoneplusplus/coc-shared/git/pull-request-detection';
 import { detectPushesInToolGroup, type DetectedPush } from '../pushDetection';
 import { getApplyPatchText, parseApplyPatchFileChanges } from '../../../../utils/applyPatchParser';
 import { isRecord } from '../../../../utils/typeGuards';
 import { getCodexFileChanges, normalizeToolName } from './toolNormalization';
 import { isReactToolName } from '../reactions';
 import { isProjectInstructionsToolName } from './ProjectInstructionsLine';
+import { isRelayToolName } from '../relayMessages';
 import { isChecklistToolName } from '../checklist';
 import { classifyShellCommand, type ShellSemanticFamily } from './shellCommandClassifier';
 
@@ -249,6 +253,7 @@ function isNonBreakingTrailingTool(tool: ToolLike | undefined): boolean {
         || name === 'ask_user'
         || isReactToolName(tool.toolName)
         || isProjectInstructionsToolName(tool.toolName)
+        || isRelayToolName(tool.toolName)
         || isChecklistToolName(tool.toolName);
 }
 
@@ -844,9 +849,10 @@ export function filterWhisperChunks(
         }
         if (c.kind === 'tool' && c.toolId) {
             const tool = toolById.get(c.toolId);
-            // An instructions update is an event row ("Updated project instructions · Manage"), never hidden in the summary.
+            // An instructions update ("Updated project instructions · Manage") and a message to another chat
+            // ("Sent to …") are event rows, never hidden in the summary.
             if (tool && (tool.toolName === 'task_complete' || isVisibleAskUserTool(tool) || isActiveProgressTool(tool)
-                || isProjectInstructionsToolName(tool.toolName))) {
+                || isProjectInstructionsToolName(tool.toolName) || isRelayToolName(tool.toolName))) {
                 visibleTailIndices.add(i);
             }
         }

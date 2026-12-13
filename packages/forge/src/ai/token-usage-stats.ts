@@ -14,6 +14,8 @@ export interface TokenUsageStatsResponse {
     models: string[];                    // sorted (asc) deduplicated list of all models seen
     generatedAt: string;                 // new Date().toISOString() at call time
     totalDays: number;                   // entries.length
+    /** IANA zone the days are in; absent = UTC. */
+    timeZone?: string;
 }
 
 function emptyUsage(): TokenUsage {
@@ -56,7 +58,27 @@ function newAccumulator(): Accumulator {
     };
 }
 
-function addToAccumulator(acc: Accumulator, src: TokenUsage): void {
+/**
+ * Repair stored usage recorded before Claude counts were normalized. Shared
+ * usage counts the whole prompt in `inputTokens` (cache reads and writes
+ * included), but older Claude records left the cache out, so their cached
+ * count can exceed their input and their total undercounts. Records that are
+ * already consistent come back unchanged.
+ */
+export function normalizeStoredTokenUsage(src: TokenUsage): TokenUsage {
+    let usage = src;
+    if (usage.cacheReadTokens > usage.inputTokens) {
+        const inputTokens = usage.inputTokens + usage.cacheReadTokens + usage.cacheWriteTokens;
+        usage = { ...usage, inputTokens, totalTokens: inputTokens + usage.outputTokens };
+    }
+    if (usage.totalTokens < usage.inputTokens + usage.outputTokens) {
+        usage = { ...usage, totalTokens: usage.inputTokens + usage.outputTokens };
+    }
+    return usage;
+}
+
+function addToAccumulator(acc: Accumulator, stored: TokenUsage): void {
+    const src = normalizeStoredTokenUsage(stored);
     acc.usage.inputTokens += src.inputTokens;
     acc.usage.outputTokens += src.outputTokens;
     acc.usage.cacheReadTokens += src.cacheReadTokens;
@@ -167,9 +189,49 @@ function addEstimatedTokenCost(model: string, usage: TokenUsage): TokenUsage {
     return withDisplayedUsdCost(result);
 }
 
+/**
+ * `YYYY-MM-DD` of `when` in `timeZone` (an IANA name such as
+ * `America/Los_Angeles`), or in UTC when none is given or it is not valid.
+ */
+export function usageDay(when: string | number | Date, timeZone?: string): string {
+    const date = new Date(when);
+    if (timeZone) {
+        try {
+            // en-CA formats as YYYY-MM-DD.
+            return new Intl.DateTimeFormat('en-CA', { timeZone, year: 'numeric', month: '2-digit', day: '2-digit' }).format(date);
+        } catch {
+            // Unknown zone: fall through to UTC.
+        }
+    }
+    return date.toISOString().slice(0, 10);
+}
+
+/** True when `timeZone` is an IANA zone this runtime knows. */
+export function isValidTimeZone(timeZone: string): boolean {
+    try {
+        new Intl.DateTimeFormat('en-US', { timeZone });
+        return true;
+    } catch {
+        return false;
+    }
+}
+
+/**
+ * Model a process's usage is filed under. Chats run on a provider's own
+ * default model record none; those are named after the provider rather than
+ * lumped together as "unknown".
+ */
+export function usageModelKey(process: Pick<SerializedAIProcess, 'metadata'>): string {
+    const model = process.metadata?.model;
+    if (typeof model === 'string' && model.trim()) return model;
+    const provider = process.metadata?.provider;
+    if (typeof provider === 'string' && provider.trim()) return `${provider} (default model)`;
+    return 'unknown';
+}
+
 export function aggregateTokenUsageStats(
     processes: SerializedAIProcess[],
-    options?: { days?: number }
+    options?: { days?: number; timeZone?: string }
 ): TokenUsageStatsResponse {
     const now = Date.now();
     const cutoff = options?.days !== undefined ? now - options.days * 24 * 60 * 60 * 1000 : undefined;
@@ -188,8 +250,9 @@ export function aggregateTokenUsageStats(
             continue;
         }
 
-        const date = new Date(process.startTime).toISOString().slice(0, 10);
-        const model = (process.metadata?.model as string | undefined) ?? 'unknown';
+        // Days follow the viewer's calendar when the request names a zone.
+        const date = usageDay(process.startTime, options?.timeZone);
+        const model = usageModelKey(process);
 
         allModels.add(model);
 
@@ -230,5 +293,6 @@ export function aggregateTokenUsageStats(
         models: Array.from(allModels).sort(),
         generatedAt: new Date().toISOString(),
         totalDays: entries.length,
+        ...(options?.timeZone && isValidTimeZone(options.timeZone) ? { timeZone: options.timeZone } : {}),
     };
 }

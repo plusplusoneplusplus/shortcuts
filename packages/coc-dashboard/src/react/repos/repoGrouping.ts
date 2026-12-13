@@ -5,7 +5,7 @@
 
 // normalizeRemoteUrl is the single source of truth in forge.
 // Imported here so the SPA can reuse the same canonical implementation.
-import { normalizeRemoteUrl } from '@plusplusoneplusplus/forge/git/normalize-url';
+import { normalizeRemoteUrl } from '@plusplusoneplusplus/coc-shared/git/normalize-url';
 import { getRepoSelectionId } from './cloneIdentity';
 export { normalizeRemoteUrl };
 

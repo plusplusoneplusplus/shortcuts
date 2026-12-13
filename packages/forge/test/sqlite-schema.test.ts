@@ -3,7 +3,7 @@ import { NativeDatabase as Database, type NativeDatabase } from '@plusplusoneplu
 import * as fs from 'fs';
 import * as path from 'path';
 import * as os from 'os';
-import { initializeDatabase, getSchemaVersion, SCHEMA_VERSION, MIN_SUPPORTED_SCHEMA_VERSION, UnsupportedSchemaVersionError } from '../src/sqlite-schema';
+import { initializeDatabase, checkpointWal, getSchemaVersion, SCHEMA_VERSION, MIN_SUPPORTED_SCHEMA_VERSION, UnsupportedSchemaVersionError } from '../src/sqlite-schema';
 
 describe('sqlite-schema', () => {
     let db: NativeDatabase;
@@ -70,6 +70,8 @@ describe('sqlite-schema', () => {
             'idx_work_item_chat_bindings_workspace',
             'idx_processes_ws_status_activity',
             'idx_processes_ws_seen',
+            'idx_processes_ws_activity',
+            'idx_processes_activity',
             'idx_task_groups_workspace_type',
             'idx_task_group_members_group',
             'idx_task_group_members_process',
@@ -195,6 +197,39 @@ describe('sqlite-schema', () => {
             expect(indexes.map(row => row.name)).toContain('idx_processes_ws_seen');
             expect(getSchemaVersion(db)).toBe(SCHEMA_VERSION);
         });
+
+        it('reads a workspace chat page in activity order without sorting the workspace', () => {
+            initializeDatabase(db);
+            const insert = db.prepare(`INSERT INTO processes
+                (id, workspace_id, status, start_time, last_event_at) VALUES (?, ?, ?, ?, ?)`);
+            for (let i = 0; i < 40; i++) {
+                const at = `2026-01-01T00:00:${String(i).padStart(2, '0')}.000Z`;
+                insert.run(`p-${i}`, i % 4 === 0 ? 'ws-2' : 'ws-1', i % 3 === 0 ? 'failed' : 'completed', at, at);
+            }
+            db.exec('ANALYZE');
+            // The inner page query of the native processes.summaries read.
+            const PAGE_SQL = 'SELECT * FROM processes WHERE workspace_id = ? ORDER BY last_event_at DESC LIMIT 5';
+            expect(plan(PAGE_SQL)).toContain('USING INDEX idx_processes_ws_activity');
+            expect(plan(PAGE_SQL)).not.toContain('TEMP B-TREE');
+            expect(db.prepare(PAGE_SQL).all<{ id: string }>('ws-1').map(row => row.id))
+                .toEqual(['p-39', 'p-38', 'p-37', 'p-35', 'p-34']);
+        });
+
+        it('reads a page across all workspaces as rowids from the activity index', () => {
+            initializeDatabase(db);
+            const insert = db.prepare(`INSERT INTO processes
+                (id, workspace_id, status, start_time, last_event_at) VALUES (?, ?, ?, ?, ?)`);
+            for (let i = 0; i < 40; i++) {
+                const at = `2026-01-01T00:00:${String(i).padStart(2, '0')}.000Z`;
+                insert.run(`p-${i}`, `ws-${i % 4}`, 'completed', at, at);
+            }
+            db.exec('ANALYZE');
+            // The inner page query of the native GET /api/processes read.
+            const PAGE_SQL = 'SELECT rowid FROM processes ORDER BY last_event_at DESC LIMIT 4';
+            const detail = db.prepare(`EXPLAIN QUERY PLAN ${PAGE_SQL}`).all<{ detail: string }>().map(row => row.detail).join('\n');
+            expect(detail).toContain('USING COVERING INDEX idx_processes_activity');
+            expect(detail).not.toContain('TEMP B-TREE');
+        });
     });
 
     describe('PRAGMAs', () => {
@@ -225,6 +260,7 @@ describe('sqlite-schema', () => {
                 initializeDatabase(fileDb);
                 expect(fileDb.pragma('journal_mode', { simple: true })).toBe('wal');
                 expect(fileDb.pragma('synchronous', { simple: true })).toBe(1);
+                expect(fileDb.pragma('journal_size_limit', { simple: true })).toBe(64 * 1024 * 1024);
                 fileDb.pragma('synchronous = FULL');
                 initializeDatabase(fileDb);
                 expect(fileDb.pragma('synchronous', { simple: true })).toBe(1);
@@ -232,6 +268,61 @@ describe('sqlite-schema', () => {
                 fileDb.close();
                 fs.rmSync(tmpDir, { recursive: true, force: true });
             }
+        });
+    });
+
+    describe('checkpointWal', () => {
+        let tmpDir: string;
+        beforeEach(() => { tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'sqlite-wal-test-')); });
+        afterEach(() => { fs.rmSync(tmpDir, { recursive: true, force: true }); });
+
+        function fill(fileDb: NativeDatabase): void {
+            fileDb.pragma('wal_autocheckpoint = 0');
+            const insert = fileDb.prepare('INSERT INTO processes (id, workspace_id, status, start_time, result) VALUES (?, ?, ?, ?, ?)');
+            for (let i = 0; i < 50; i++) insert.run(`p-${i}`, 'ws', 'completed', '2026-01-01', 'x'.repeat(8 * 1024));
+        }
+
+        it('copies the WAL back and truncates it to zero bytes', () => {
+            const dbPath = path.join(tmpDir, 'test.db');
+            const fileDb = new Database(dbPath);
+            try {
+                initializeDatabase(fileDb);
+                fill(fileDb);
+                expect(fs.statSync(`${dbPath}-wal`).size).toBeGreaterThan(400 * 1024);
+                const result = checkpointWal(fileDb);
+                // A completed TRUNCATE resets the WAL, so SQLite reports 0 frames left.
+                expect(result).toEqual({ busy: false, log: 0, checkpointed: 0 });
+                expect(fs.statSync(`${dbPath}-wal`).size).toBe(0);
+            } finally {
+                fileDb.close();
+            }
+        });
+
+        it('reports busy without waiting while another connection holds a read transaction', () => {
+            const dbPath = path.join(tmpDir, 'test.db');
+            const fileDb = new Database(dbPath);
+            const reader = new Database(dbPath);
+            try {
+                initializeDatabase(fileDb);
+                fill(fileDb);
+                reader.exec('BEGIN');
+                reader.prepare('SELECT COUNT(*) AS n FROM processes').get();
+                fileDb.prepare('UPDATE processes SET status = ? WHERE id = ?').run('failed', 'p-1');
+                const result = checkpointWal(fileDb);
+                expect(result.busy).toBe(true);
+                expect(result.checkpointed).toBeLessThan(result.log);
+                expect(fs.statSync(`${dbPath}-wal`).size).toBeGreaterThan(0);
+                reader.exec('COMMIT');
+                expect(checkpointWal(fileDb)).toMatchObject({ busy: false });
+                expect(fs.statSync(`${dbPath}-wal`).size).toBe(0);
+            } finally {
+                reader.close();
+                fileDb.close();
+            }
+        });
+
+        it('reports -1 frames for a database that is not in WAL mode', () => {
+            expect(checkpointWal(db)).toEqual({ busy: false, log: -1, checkpointed: -1 });
         });
     });
 

@@ -41,12 +41,15 @@ export function registerStatsRoutes(
                 const rawDays = params.get('days');
                 const days = rawDays !== null && /^\d+$/.test(rawDays) ? Number(rawDays) : undefined;
 
+                const rawTz = params.get('tz');
+                const timeZone = rawTz && rawTz.length <= 64 ? rawTz : undefined;
+
                 const processes = await store.getAllProcesses({ exclude: ['conversation'] });
                 const serialized = processes.map(serializeProcess);
-                const result: TokenUsageStatsResponse = aggregateTokenUsageStats(
-                    serialized,
-                    days !== undefined ? { days } : {}
-                );
+                const result: TokenUsageStatsResponse = aggregateTokenUsageStats(serialized, {
+                    ...(days !== undefined ? { days } : {}),
+                    ...(timeZone ? { timeZone } : {}),
+                });
                 sendJson(res, result);
             } catch (e) {
                 sendJson(res, { error: (e as Error).message }, 500);

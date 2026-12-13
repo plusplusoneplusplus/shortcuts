@@ -50,7 +50,7 @@ import {
 } from './adminNavigation';
 import { useAdminFeatureSettings } from './useAdminFeatureSettings';
 import { useAdminChatStyleSettings } from './useAdminChatStyleSettings';
-import { TabFeatureSettingsCard } from './FeatureSettingsCard';
+import { TabFeatureSettingsCard, dataDirPath } from './FeatureSettingsCard';
 import { AdminSubtabRow } from './AdminSubtabRow';
 import { TeamsIc3StatusCard } from './TeamsIc3StatusCard';
 import { SandboxDiskCard } from './SandboxDiskCard';
@@ -82,6 +82,7 @@ import { DataOperationsPanel } from './DataOperationsPanel';
 import { PluginsPanel } from './plugins/PluginsPanel';
 import { VoiceModelsCard } from './VoiceModelsCard';
 import { ServerRuntimePanel } from './ServerRuntimePanel';
+import { getServerConfig, getUserPreferences } from '../api/settings';
 
 // Re-exported so existing consumers (e.g. AdminPanel.nav.test) keep importing
 // the navigation constants from the admin shell. Pure policy now lives in
@@ -120,6 +121,8 @@ const WELCOME_RESET_PROGRESS = { hasRunWorkflow: false, hasUsedChat: false, sett
 
 export function AdminPanel() {
     const { toasts, addToast, removeToast } = useToast();
+    // Stable, so panels that load on mount don't refetch on every AdminPanel render.
+    const toastError = useCallback((msg: string) => addToast(msg, 'error'), [addToast]);
     const { state, dispatch } = useApp();
     const { updateOnboarding } = useOnboardingPreferences();
     // Server-owned reads/writes go to the Admin target; see adminTarget.tsx.
@@ -293,7 +296,7 @@ export function AdminPanel() {
     const dreamsTarget: AdminSaveShortcutTarget = { dirty: dreams.dreamsDirty, saving: dreams.dreamsSaving, onSave: dreams.handleSaveDreams };
     const saveShortcutTargets: AdminSaveShortcutTarget[] | null = searching
         // Search results span every section, so Ctrl/Cmd+S saves them all.
-        ? [...Object.values(settingsSaveTargets).flat(), featureTarget('browser'), featureTarget('sandboxes'), featureTarget('voice'), featureTarget('teams'), dreamsTarget]
+        ? [...Object.values(settingsSaveTargets).flat(), featureTarget('browser'), featureTarget('sandboxes'), featureTarget('voice'), featureTarget('teams'), dreamsTarget, { dirty: serverRuntime.serverNameDirty, saving: serverRuntime.serverNameSaving, onSave: serverRuntime.handleSaveServerName }]
         : activeTab === 'settings' && !isToolEmbedded && settingsSubTab !== 'advanced'
             ? settingsSaveTargets[settingsSubTab]
             : activeTab === 'server' && !isToolEmbedded
@@ -354,7 +357,7 @@ export function AdminPanel() {
         setConfigLoading(true);
         setConfigError(null);
         try {
-            const data = await adminServer.client.admin.getConfig();
+            const data = await getServerConfig(adminServer.client);
             setConfig(data);
             const resolved = data.resolved ?? {};
             configFormCtl.hydrate(resolved);
@@ -363,8 +366,9 @@ export function AdminPanel() {
             chatStyle.hydrate(resolved);
             dreams.hydrate(resolved);
             providers.hydrate(resolved);
-            const sgr = resolved.sync?.gitRemote ?? '';
-            const sim = String(resolved.sync?.intervalMinutes ?? 5);
+            const sync = (resolved as { sync?: { gitRemote?: string; intervalMinutes?: number } }).sync;
+            const sgr = sync?.gitRemote ?? '';
+            const sim = String(sync?.intervalMinutes ?? 5);
             setSyncGitRemote(sgr);
             setSyncIntervalMinutes(sim);
             setSyncSnapshot({ gitRemote: sgr, intervalMinutes: sim });
@@ -378,7 +382,7 @@ export function AdminPanel() {
 
     const loadPreferences = useCallback(async () => {
         try {
-            const data = await adminServer.client.preferences.getGlobal();
+            const data = await getUserPreferences(adminServer.client);
             prefsCtl.hydrateFromPreferences(data);
         } catch { /* ignore */ }
     }, [adminServer, prefsCtl.hydrateFromPreferences]);
@@ -433,6 +437,10 @@ export function AdminPanel() {
         return current === def;
     }, [config?.defaults, resolved, defaults]);
 
+    // Path defaults follow the data dir the server actually runs with.
+    const sandboxesDefault = dataDirPath(config?.dataDir, 'sandboxes');
+    const featurePlaceholders = sandboxesDefault ? { 'sandboxes.location': sandboxesDefault } : undefined;
+
     // Registry toggles placed on a settings tab render in their own section
     // card below that tab's existing card(s).
     const renderTabFeatures = (tab: FeatureSettingTab, title?: string, description?: string, testId?: string) => (
@@ -449,6 +457,7 @@ export function AdminPanel() {
             onCancel={() => features.handleCancelTab(tab)}
             sources={sources}
             isDefaultValue={isDefaultValue}
+            placeholders={featurePlaceholders}
         />
     );
     const renderBrowserFeatures = () => renderTabFeatures(
@@ -456,6 +465,27 @@ export function AdminPanel() {
         'Browser features',
         'AI browser control and in-app page behavior. Saved to this server\'s config, separately from the desktop preferences.',
     );
+    const renderServerRuntime = () => (
+        <ServerRuntimePanel
+            config={config}
+            resolved={resolved}
+            versionInfo={versionInfo}
+            isContainer={isContainerMode()}
+            isDesktop={isDesktop}
+            sources={sources}
+            isDefaultValue={isDefaultValue}
+            addToast={addToast}
+            serverName={serverRuntime.serverName}
+            serverNameDirty={serverRuntime.serverNameDirty}
+            serverNameSaving={serverRuntime.serverNameSaving}
+            setServerName={serverRuntime.setServerName}
+            handleSaveServerName={serverRuntime.handleSaveServerName}
+            restarting={serverRuntime.restarting}
+            restartStatus={serverRuntime.restartStatus}
+            handleRestart={serverRuntime.handleRestart}
+        />
+    );
+
     const renderSandboxSettings = () => renderTabFeatures(
         'sandboxes',
         'Sandboxes',
@@ -611,7 +641,7 @@ export function AdminPanel() {
             {/* ── Providers (credentials) ── */}
             {sub === 'providers' && (
                 <AccountsSection
-                    onError={msg => addToast(msg, 'error')}
+                    onError={toastError}
                     onSuccess={msg => addToast(msg, 'success')}
                 />
             )}
@@ -619,7 +649,7 @@ export function AdminPanel() {
                 <section className="ar-card" data-testid="settings-providers">
                     <div style={{ padding: 4 }}>
                         <ProviderTokensSection
-                            onError={msg => addToast(msg, 'error')}
+                            onError={toastError}
                             onSuccess={msg => addToast(msg, 'success')}
                         />
                     </div>
@@ -882,6 +912,9 @@ export function AdminPanel() {
                                             {renderSettingsSection(sub)}
                                         </AdminSearchSection>
                                     ))}
+                                    <AdminSearchSection label={getAdminTabLabel('server', isContainerMode())} data-testid="admin-settings-search-section-server">
+                                        {renderServerRuntime()}
+                                    </AdminSearchSection>
                                     <AdminSearchSection label={getAdminTabLabel('browser', isContainerMode())} data-testid="admin-settings-search-section-browser">
                                         <DesktopBrowserPreferences />
                                         {renderBrowserFeatures()}
@@ -1016,24 +1049,7 @@ export function AdminPanel() {
 
                             {/* ── Server tab ── */}
                             {activeTab === 'server' && (
-                                <ServerRuntimePanel
-                                    config={config}
-                                    resolved={resolved}
-                                    versionInfo={versionInfo}
-                                    isContainer={isContainerMode()}
-                                    isDesktop={isDesktop}
-                                    sources={sources}
-                                    isDefaultValue={isDefaultValue}
-                                    addToast={addToast}
-                                    serverName={serverRuntime.serverName}
-                                    serverNameDirty={serverRuntime.serverNameDirty}
-                                    serverNameSaving={serverRuntime.serverNameSaving}
-                                    setServerName={serverRuntime.setServerName}
-                                    handleSaveServerName={serverRuntime.handleSaveServerName}
-                                    restarting={serverRuntime.restarting}
-                                    restartStatus={serverRuntime.restartStatus}
-                                    handleRestart={serverRuntime.handleRestart}
-                                />
+                                renderServerRuntime()
                             )}
                             {/* Desktop installation setting: renders only with the desktop bridge. */}
                             {activeTab === 'server' && <DesktopExecutablePaths />}
@@ -1043,7 +1059,7 @@ export function AdminPanel() {
                             {activeTab === 'prompts' && (
                                 <section className="ar-card">
                                     <div style={{ padding: 16 }}>
-                                        <PromptsPanel onError={msg => addToast(msg, 'error')} />
+                                        <PromptsPanel onError={toastError} />
                                     </div>
                                 </section>
                             )}

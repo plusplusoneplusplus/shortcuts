@@ -367,3 +367,28 @@ describe('PromptsPanel — Global System Prompt editor', () => {
         });
     });
 });
+
+describe('PromptsPanel fetch loop regression', () => {
+    it('loads once even when the parent re-renders with a new inline onError', async () => {
+        mocks.admin.getPrompts.mockResolvedValue(MOCK_PROMPTS);
+        const { rerender } = render(
+            <AppProvider>
+                <PromptsPanel onError={msg => onError(msg)} />
+            </AppProvider>
+        );
+        await waitFor(() => expect(mocks.admin.getPrompts).toHaveBeenCalledTimes(1));
+        await waitFor(() => expect(mocks.admin.getConfig).toHaveBeenCalledTimes(1));
+
+        // AdminPanel passes `msg => addToast(msg, 'error')`: a new function per render.
+        for (let i = 0; i < 5; i++) {
+            rerender(
+                <AppProvider>
+                    <PromptsPanel onError={msg => onError(msg)} />
+                </AppProvider>
+            );
+        }
+        await act(async () => { await new Promise(resolve => setTimeout(resolve, 20)); });
+        expect(mocks.admin.getPrompts).toHaveBeenCalledTimes(1);
+        expect(mocks.admin.getConfig).toHaveBeenCalledTimes(1);
+    });
+});

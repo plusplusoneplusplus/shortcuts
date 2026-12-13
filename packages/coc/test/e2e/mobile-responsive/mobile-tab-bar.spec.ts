@@ -3,16 +3,14 @@
  * and badge counts at 375×812.
  */
 import { test, expect } from '../fixtures/server-fixture';
-import { request, seedWorkspace, seedQueueTask } from '../fixtures/seed';
+import { seedWorkspace, seedQueueTask, updateServerSettings } from '../fixtures/seed';
 import { MOBILE } from './viewports';
 
 test.use({ viewport: MOBILE, hasTouch: true });
 
 test.describe('MobileTabBar', () => {
     test('mobile: "···" more button opens BottomSheet with overflow tabs', async ({ page, serverUrl }) => {
-        const config = await request(`${serverUrl}/api/admin/config`, {
-            method: 'PUT', body: JSON.stringify({ 'dreams.enabled': true }),
-        });
+        const config = await updateServerSettings(serverUrl, { 'dreams.enabled': true });
         expect(config.status).toBe(200);
         await seedWorkspace(serverUrl, 'ws-more-1', 'more-repo-1');
         await page.goto(`${serverUrl}/#repos`);
@@ -37,9 +35,7 @@ test.describe('MobileTabBar', () => {
     });
 
     test('mobile: tapping overflow tab activates it and closes BottomSheet', async ({ page, serverUrl }) => {
-        const config = await request(`${serverUrl}/api/admin/config`, {
-            method: 'PUT', body: JSON.stringify({ 'dreams.enabled': true }),
-        });
+        const config = await updateServerSettings(serverUrl, { 'dreams.enabled': true });
         expect(config.status).toBe(200);
         await seedWorkspace(serverUrl, 'ws-more-2', 'more-repo-2');
         await page.goto(`${serverUrl}/#repos`);

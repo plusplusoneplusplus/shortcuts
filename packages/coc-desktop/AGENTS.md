@@ -15,6 +15,7 @@ Follow [root guidance](../../AGENTS.md). Load [coc-knowledge](../../.github/skil
 
 - Installed extension guests accept only saved canvas IDs through the trusted local SPA bridge. Reload uses the fixed local server to retire the exact conversation/extension runtime and replace the guest; preserve saved input, reject stale replies, and keep other workspace/conversation runtimes intact.
 - `find-bar-host.ts` shares one Chromium find bar per window between the SPA and authorized extension guests. Guest shortcuts route in main without a preload; the SPA keeps its bubble-phase `defaultPrevented` ownership. Focus switches, guest navigation/crash and closure retire searches; results must match the active target and request.
+- `native-theme.ts` sets `nativeTheme.themeSource` from the SPA's theme (`cocDesktop.setThemeSource`, sent by `ThemeProvider`; Auto = `system`), so extension canvas guests' `prefers-color-scheme` matches the app theme.
 - `browser-view-host.ts` registers exact-source SPA owners and gates IPC. Auth and the raw debugger stay in main.
 - Extension canvas recovery stays owner-bound. Never accept guest-supplied replacement sources or expand the guest origin gate; see [canvas runtime](../../.github/skills/coc-knowledge/references/spa/canvas.md).
 - `browser-host-manager.ts` keeps session routing apart from native view identity. URL views and Electron file previews share the manager and keep distinct profiles, permissions, and control eligibility.

@@ -11,7 +11,8 @@ import { createRouter } from '../../src/server/shared/router';
 import { registerPrRoutes } from '../../src/server/repos/pr-routes';
 import { legacyPullRequestCoworkerRosterPaths } from '../../src/server/repos/pr-coworker-roster-store';
 import type { Route } from '../../src/server/types';
-import { resolveCanonicalOriginId, SqliteProcessStore } from '@plusplusoneplusplus/forge';
+import { SqliteProcessStore } from '@plusplusoneplusplus/forge';
+import { resolveCanonicalOriginId } from '@plusplusoneplusplus/coc-shared';
 
 vi.mock('@plusplusoneplusplus/coc-git-providers', async (importOriginal) => ({
     ...(await importOriginal<typeof import('@plusplusoneplusplus/coc-git-providers')>()),

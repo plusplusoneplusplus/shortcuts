@@ -17,17 +17,17 @@ import {
     extractTextFromSelection,
     batchRelocateAnchors,
     DEFAULT_ANCHOR_MATCH_CONFIG,
-} from '@plusplusoneplusplus/forge/editor/anchor';
+} from '@plusplusoneplusplus/coc-shared/editor/anchor';
 
 import type {
     BaseAnchorData,
     AnchorRelocationResult,
-} from '@plusplusoneplusplus/forge/editor/anchor';
+} from '@plusplusoneplusplus/coc-shared/editor/anchor';
 
 import type {
     CommentSelection,
     CommentAnchor,
-} from '@plusplusoneplusplus/forge/editor/types';
+} from '@plusplusoneplusplus/coc-shared/editor/types';
 
 // ============================================================================
 // createAnchorData

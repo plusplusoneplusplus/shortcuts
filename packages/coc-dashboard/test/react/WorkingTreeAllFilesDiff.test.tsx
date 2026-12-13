@@ -323,6 +323,15 @@ describe('WorkingTreeAllFilesDiff shared review', () => {
             expect(item(/Delete untracked file/)).not.toBeDisabled();
         });
     });
+    it('shows an untracked folder (nested repo) as a named row with no file diff', async () => {
+        h.client.git.getWorkingTreeChanges.mockResolvedValue({ changes: [change('packages/tiptap-embeds/', 'untracked', '?')] });
+        render(<WorkingTreeAllFilesDiff {...props} filePath="/repo/packages/tiptap-embeds/" stage="untracked" />);
+        expect(await screen.findByTestId('working-tree-untracked-folder')).toHaveTextContent(/^packages\/tiptap-embeds\/ is a folder/);
+        expect(nav().textContent).toContain('tiptap-embeds/');
+        expect(h.panel).not.toHaveBeenCalled();
+        expect(h.client.git.getWorkingTreeFileContent).not.toHaveBeenCalled();
+    });
+
     it('opens on the requested file and stage instead of the first change', async () => {
         render(<WorkingTreeAllFilesDiff {...props} filePath="/repo/a.ts" stage="unstaged" />);
         await waitFor(() => expect(current()).toMatchObject({ filePath: '/repo/a.ts', stage: 'unstaged' }));

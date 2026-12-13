@@ -14,6 +14,7 @@
  * compatibility with existing importers.
  */
 
+import { noteRestoredRoute } from './restoredRoute';
 import { buildWorkResourceHash, parseWorkResourceRoute, type WorkResourceRoute } from './workResourceRoute';
 import { openWorkResourceRoute } from '../features/repo-detail/unified-right-panel/workResourceNavigation';
 import type {
@@ -478,8 +479,10 @@ function resolveReposRoute(hashIn: string, ctx: RouteContext, effects: RouteEffe
     if (!parts[2]) {
         // Expand a bare `#repos/{id}` to its remembered sub-route (or the default
         // chat tab) and canonicalize the URL, then keep parsing the expansion.
-        const suffix = ctx.repoRouteState[repoId] ?? '/' + (ctx.repoTabState[repoId] ?? 'chats');
+        const remembered = ctx.repoRouteState[repoId];
+        const suffix = remembered ?? '/' + (ctx.repoTabState[repoId] ?? 'chats');
         const nextHash = '#repos/' + parts[1] + suffix;
+        if (remembered) noteRestoredRoute(nextHash);
         effects.push({ kind: 'navigate', hash: nextHash, mode: 'replaceState' });
         hash = stripHash(nextHash).split('?')[0];
         parts = hash.split('/');

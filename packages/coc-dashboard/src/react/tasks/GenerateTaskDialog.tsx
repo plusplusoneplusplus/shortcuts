@@ -5,6 +5,7 @@
  * The user can track progress in the Queue tab.
  */
 
+import { listProviderModels } from '../api/providerModels';
 import { useState, useEffect, useCallback, useMemo, useRef } from 'react';
 import { Dialog, FloatingDialog, Button } from '../ui';
 import { RichTextInput } from '../shared/RichTextInput';
@@ -153,7 +154,7 @@ export function GenerateTaskDialog({
     // --- fetch models on mount ---
     useEffect(() => {
         let cancelled = false;
-        getSpaCocClient().agentProviders.listModels(getActiveProvider())
+        listProviderModels(getActiveProvider())
             .then((data) => {
                 if (!cancelled) { setModels((data.models ?? []).map((m: any) => m.id)); }
             })

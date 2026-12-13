@@ -11,6 +11,7 @@ import type { CocClient, CronEntry, Trigger, UsageLimitRetryState } from '@plusp
 import { readUsageLimitRetryState } from '@plusplusoneplusplus/coc-client';
 import { getCocClientForWorkspace, resolveCloneRoute } from '../../../repos/cloneRegistry';
 import { isCronEnabled } from '../../../utils/config';
+import { chatTargetForClient, retryUsageLimitNow } from '../../../api/chatUpdates';
 import {
     buildChatAutomation,
     summarizeChatAutomation,
@@ -154,7 +155,7 @@ export async function runAutomationAction(
         if (!processId) throw new Error('A usage-limit retry needs its chat.');
         // "Resume" on a waiting retry means retry now; it has no pause.
         if (action === 'remove') await client.processes.cancelUsageLimitRetry(processId);
-        else if (action === 'resume') await client.processes.retryUsageLimitNow(processId);
+        else if (action === 'resume') await retryUsageLimitNow(processId, chatTargetForClient(client));
         return;
     }
     if (item.source === 'cron') {

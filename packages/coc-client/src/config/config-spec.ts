@@ -6,7 +6,7 @@
  *   - CLIConfig / ResolvedCLIConfig types and DEFAULT_CONFIG    (config.ts)
  *   - the config-file zod schema                                (config/schema.ts)
  *   - ADMIN_SETTING_DEFINITIONS: leaves with `runtime` set      (config/admin-setting-definitions.ts)
- *     → PUT /api/admin/config validation + merge, runtime dashboard flags,
+ *     → SettingService (SERVER scope) validation + merge, runtime dashboard flags,
  *       the admin Features card UI
  *   - resolved-config merge + per-field source tracking         (config/namespace-registry.ts)
  *
@@ -361,7 +361,7 @@ export const CONFIG_SPEC = {
             value: { kind: 'string' }, default: '', runtime: 'live',
             ui: {
                 tab: 'sandboxes', group: 'sandboxes', order: 10, label: 'Sandbox location',
-                hint: 'Folder where sandboxes and Git worktrees are made, with one shared clone per repo URL under its repos folder. Leave empty to use the sandboxes folder in the CoC data directory (~/.coc/sandboxes). Existing sandboxes stay where they were made.',
+                hint: 'Folder where sandboxes and Git worktrees are made, with one shared clone per repo URL under its repos folder. Leave empty to use the sandboxes folder in the CoC data directory. Existing sandboxes stay where they were made.',
                 control: { type: 'text', placeholder: '~/.coc/sandboxes' }, testId: 'input-sandboxes-location',
             },
         }),
@@ -1129,7 +1129,7 @@ export const CONFIG_SPEC = {
             default: true, runtime: 'live', runtimeFlag: 'adminMachineSwitchEnabled',
             ui: {
                 group: 'dashboard', order: 68, label: 'Configure another machine from Admin', badge: 'experimental',
-                hint: 'Adds a "Configure machine" selector to the CoC Desktop Admin dialog, so server-owned Admin pages can target a registered remote server. Workspaces, chats and the desktop connection are unchanged.',
+                hint: 'Adds a machine picker to the CoC Desktop Admin dialog, so server-owned Admin pages can target a registered remote server. Workspaces, chats and the desktop connection are unchanged.',
                 testId: 'toggle-admin-machine-switch-enabled',
             },
         }),

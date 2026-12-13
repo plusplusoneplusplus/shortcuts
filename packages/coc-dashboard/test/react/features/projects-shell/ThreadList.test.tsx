@@ -13,6 +13,7 @@ import {
     dateGroup,
     groupThreads,
     readThreadView,
+    sidebarThreads,
     threadMenuItems,
     withLivePullRequestStates,
     writeThreadView,
@@ -125,6 +126,36 @@ describe('threadMenuItems', () => {
     it('offers nothing for a remote project', () => {
         expect(threadMenuItems(items[0], {}, null)).toEqual([]);
     });
+
+    it('offers Open in side panel first, on local and sandbox threads alike', () => {
+        const beside = { ...all, onOpenBeside: vi.fn() };
+        expect(threadMenuItems(items[0], beside, false)[0]).toMatchObject({ id: 'beside', label: 'Open in side panel' });
+        expect(threadMenuItems(items[3], beside, null).map(i => i.id)).toEqual(['beside', 'resolve']);
+    });
+});
+
+describe('sidebarThreads', () => {
+    const at = (h: number) => `2026-12-10T${String(h).padStart(2, '0')}:00:00Z`;
+    const row = (id: string, state: ThreadItem['state'], h: number, extra: Partial<ThreadItem> = {}): ThreadItem => ({ id, title: id, subtitle: '', state, activityAt: at(h), ...extra });
+
+    it('keeps waiting, review and working threads, most urgent stage first, then newest', () => {
+        const list = [
+            row('working-old', 'working', 1),
+            row('idle', 'done', 9),
+            row('review', 'done', 2, { pullRequests: [{ name: 'r', url: 'https://github.com/o/r/pull/1', state: 'open' }] }),
+            row('failed', 'failed', 3),
+            row('working-new', 'queued', 8),
+            row('resolved', 'needs-you', 9, { resolved: true }),
+            row('asks', 'needs-you', 4),
+        ];
+        expect(sidebarThreads(list).map(i => i.id)).toEqual(['asks', 'failed', 'review', 'working-new', 'working-old']);
+    });
+
+    it('lists at most the limit', () => {
+        const list = Array.from({ length: 12 }, (_, i) => row(`w${i}`, 'working', i));
+        expect(sidebarThreads(list)).toHaveLength(8);
+        expect(sidebarThreads(list, 3).map(i => i.id)).toEqual(['w11', 'w10', 'w9']);
+    });
 });
 
 describe('ThreadList', () => {
@@ -184,28 +215,12 @@ describe('ThreadList', () => {
         await vi.waitFor(() => expect(screen.queryByTestId('projects-thread-rename-input')).toBeNull());
     });
 
-    it('selects several threads and resolves only the finished ones', () => {
+    it('shows only the state dot on a row, no select checkbox, and a click opens the thread', () => {
         const { actions } = setup();
-        fireEvent.click(within(row('Fix export')).getByTestId('projects-thread-select'));
-        // While selecting, a row click toggles its selection instead of opening it.
+        expect(screen.queryByTestId('projects-thread-select')).toBeNull();
+        expect(screen.queryByRole('checkbox')).toBeNull();
         fireEvent.click(within(row('Speed up')).getByTestId('projects-panel-thread-row'));
-        expect(actions.onOpen).not.toHaveBeenCalled();
-        expect(screen.getByTestId('projects-thread-bulk-count').textContent).toBe('2 selected');
-        fireEvent.click(screen.getByTestId('projects-thread-bulk-resolve'));
-        expect(actions.onMark).toHaveBeenCalledTimes(1);
-        expect(actions.onMark).toHaveBeenCalledWith('a', true);
-        expect(screen.queryByTestId('projects-thread-bulk-bar')).toBeNull();
-    });
-
-    it('archives only local chats from a selection, and clears it', () => {
-        const { actions } = setup();
-        fireEvent.click(within(row('Fix export')).getByTestId('projects-thread-select'));
-        fireEvent.click(within(row('Sandbox job')).getByTestId('projects-thread-select'));
-        fireEvent.click(screen.getByTestId('projects-thread-bulk-archive'));
-        expect(actions.onArchive).toHaveBeenCalledWith(['a']);
-        fireEvent.click(within(row('Speed up')).getByTestId('projects-thread-select'));
-        fireEvent.click(screen.getByTestId('projects-thread-bulk-clear'));
-        expect(screen.queryByTestId('projects-thread-bulk-bar')).toBeNull();
+        expect(actions.onOpen).toHaveBeenCalledTimes(1);
     });
 
     it('shows a dot on unread threads and marks them read from the menu', () => {
@@ -275,11 +290,8 @@ describe('ThreadList', () => {
         expect(screen.queryByTestId('projects-thread-show-more')).toBeNull();
     });
 
-    it('shows no menu or bulk actions for a remote project', () => {
+    it('shows no menu for a remote project', () => {
         render(<ThreadList items={items} taskId={null} actions={{ onOpen: vi.fn() }} />);
         expect(screen.queryByTestId('projects-thread-menu-btn')).toBeNull();
-        fireEvent.click(within(row('Fix export')).getByTestId('projects-thread-select'));
-        expect(screen.queryByTestId('projects-thread-bulk-resolve')).toBeNull();
-        expect(screen.queryByTestId('projects-thread-bulk-archive')).toBeNull();
     });
 });

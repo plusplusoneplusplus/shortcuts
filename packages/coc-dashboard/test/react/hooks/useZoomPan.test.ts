@@ -107,6 +107,16 @@ describe('useZoomPan', () => {
         expect(result.current.svgTransform).toBe('translate(0, 0) scale(1.25)');
     });
 
+    it('cssTransform uses px offsets so it is a valid CSS transform', () => {
+        const { result } = renderHook(() => useZoomPan(defaultOptions));
+        expect(result.current.cssTransform).toBe('translate(0px, 0px) scale(1)');
+        act(() => result.current.zoomIn());
+        expect(result.current.cssTransform).toBe('translate(0px, 0px) scale(1.25)');
+        const probe = document.createElement('div');
+        probe.style.transform = 'translate(12.5px, -4px) scale(0.62)';
+        expect(probe.style.transform).not.toBe('');
+    });
+
     it('zoomLabel is correct percentage string', () => {
         const { result } = renderHook(() => useZoomPan(defaultOptions));
         expect(result.current.zoomLabel).toBe('100%');

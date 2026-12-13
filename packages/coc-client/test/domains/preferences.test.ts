@@ -3,26 +3,10 @@ import { PreferencesClient } from '../../src';
 import { createMockAdapter } from './helpers';
 
 describe('PreferencesClient', () => {
-  it('sends explicit GitHub host/account preferences only to the selected workspace', async () => {
-    const adapter = createMockAdapter({});
-    const client = new PreferencesClient(adapter);
-    await client.patchRepo('workspace/a', {
-      workItems: { sync: { github: { host: 'github.example', login: 'account-a' } } },
-    });
-    expect(adapter.calls).toMatchObject([{
-      path: '/workspaces/workspace%2Fa/preferences',
-      options: { method: 'PATCH', body: { workItems: { sync: { github: { host: 'github.example', login: 'account-a' } } } } },
-    }]);
-  });
-
-  it('calls global and per-repo preference endpoints', async () => {
+  it('calls skill usage, task settings, LLM tools and EnDev endpoints', async () => {
     const adapter = createMockAdapter({});
     const client = new PreferencesClient(adapter);
 
-    await client.getGlobal();
-    await client.patchGlobal({ theme: 'dark' });
-    await client.getRepo('repo/a');
-    await client.patchRepo('repo/a', { lastDepth: 'deep' });
     await client.recordSkillUsage('repo/a', 'impl');
     await client.recordCommitSkillUsage('repo/a', 'go-deep');
     await client.getSkillUsage('repo/a');
@@ -35,10 +19,6 @@ describe('PreferencesClient', () => {
     await client.revalidateEnDev('repo/a');
 
     expect(adapter.calls).toMatchObject([
-      { path: '/preferences' },
-      { path: '/preferences', options: { method: 'PATCH', body: { theme: 'dark' } } },
-      { path: '/workspaces/repo%2Fa/preferences' },
-      { path: '/workspaces/repo%2Fa/preferences', options: { method: 'PATCH', body: { lastDepth: 'deep' } } },
       { path: '/workspaces/repo%2Fa/preferences/skill-usage', options: { method: 'PATCH', body: { skillName: 'impl' } } },
       { path: '/workspaces/repo%2Fa/preferences/commit-skill-usage', options: { method: 'PATCH', body: { skillName: 'go-deep' } } },
       { path: '/workspaces/repo%2Fa/preferences/skill-usage' },

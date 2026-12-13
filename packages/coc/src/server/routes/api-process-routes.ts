@@ -318,8 +318,11 @@ export function registerApiProcessRoutes(ctx: ApiRouteContext): void {
             const countFilter: ProcessFilter = { ...filter };
             delete countFilter.limit;
             delete countFilter.offset;
+            // limit 0: only the COUNT(*). Without it the store built every
+            // matching summary (last-reply previews and all) just to count
+            // them: 30-45 s for `limit=4` on a 7 GB database.
             const total = store.getProcessSummaries
-                ? (await store.getProcessSummaries(countFilter)).total
+                ? (await store.getProcessSummaries({ ...countFilter, limit: 0 })).total
                 : await store.getProcessCount(countFilter);
 
             const limit = filter.limit ?? 100;
@@ -741,112 +744,6 @@ export function registerApiProcessRoutes(ctx: ApiRouteContext): void {
             }
             const updated = await store.getProcess(result.processId, wsId);
             return { ...result, process: updated ? projectProcess(updated) : undefined };
-        },
-    }));
-
-    // POST /api/processes/:id/fork — Fork a completed process
-    routes.push(createRoute({
-        statusCode: 201,
-        method: 'POST',
-        pattern: /^\/api\/processes\/([^/]+)\/fork$/,
-        handler: async ({ req, res, match }) => {
-            const id = decodeURIComponent(match[1]);
-            const wsId = parseQueryParams(req.url || '/').workspaceId;
-            const proc = await resolveProcess(store, id, wsId);
-            if (!proc) {
-                return void handleAPIError(res, notFound('Process'));
-            }
-            if (!store.forkProcess) {
-                return void handleAPIError(res, badRequest('Fork not supported by this store'));
-            }
-
-            const newId = crypto.randomUUID();
-            try {
-                const forked = await store.forkProcess(proc.id, newId);
-                const wsServer = getWsServer?.();
-                if (wsServer && forked.metadata?.workspaceId) {
-                    wsServer.broadcastProcessEvent({
-                        type: 'process-added',
-                        process: {
-                            id: forked.id,
-                            status: forked.status,
-                            type: forked.type ?? 'chat',
-                            promptPreview: forked.promptPreview,
-                            startTime: forked.startTime.toISOString(),
-                            endTime: forked.endTime?.toISOString(),
-                            title: forked.title,
-                            workspaceId: forked.metadata?.workspaceId as string,
-                        },
-                    });
-                }
-                return { process: projectProcess(forked) };
-            } catch (err: any) {
-                return void handleAPIError(res, internalError(`Failed to fork process: ${err?.message || err}`));
-            }
-        },
-    }));
-
-    // POST /api/processes/:id/move — Move a chat to another workspace (a project).
-    //
-    // Body: { workspaceId: string }. The chat is copied into the target with its
-    // transcript and title (a fork with no provider session, so the next turn
-    // rebuilds context from the transcript and runs in the target's folder),
-    // then the source is archived and records where it went.
-    //
-    //   - unknown process or workspace      → 404
-    //   - same workspace / bot-controlled   → 400
-    //   - running or queued                 → 409
-    routes.push(createRoute({
-        statusCode: 201,
-        method: 'POST',
-        pattern: /^\/api\/processes\/([^/]+)\/move$/,
-        handler: async ({ req, res, match }) => {
-            const id = decodeURIComponent(match[1]);
-            const body = await parseBodyOrReject(req, res);
-            if (body === null) return;
-            const targetId = typeof body.workspaceId === 'string' ? body.workspaceId.trim() : '';
-            if (!targetId) return void handleAPIError(res, missingFields(['workspaceId']));
-            const proc = await resolveProcess(store, id, undefined);
-            if (!proc) return void handleAPIError(res, notFound('Process'));
-            if (!store.forkProcess) return void handleAPIError(res, badRequest('Move not supported by this store'));
-            if (proc.metadata?.workspaceId === targetId) return void handleAPIError(res, badRequest('The chat is already in that workspace'));
-            if (proc.metadata?.botControl !== undefined) return void handleAPIError(res, badRequest('Cannot move a bot-controlled conversation'));
-            if (proc.status === 'running' || proc.status === 'queued' || proc.status === 'cancelling') {
-                return void handleAPIError(res, conflict('Wait for the chat to finish before moving it'));
-            }
-            const target = (await store.getWorkspaces()).find(ws => ws.id === targetId);
-            if (!target) return void handleAPIError(res, notFound('Workspace'));
-
-            return processOperationAdmission.runExclusive(proc.id, async () => {
-                const newId = crypto.randomUUID();
-                try {
-                    const moved = await store.forkProcess!(proc.id, newId, undefined, {
-                        workspaceId: target.id,
-                        workingDirectory: target.rootPath,
-                        keepTitle: true,
-                    });
-                    await store.updateProcess(proc.id, {
-                        archived: true,
-                        metadata: { ...(proc.metadata ?? {}), movedToProcessId: moved.id, movedToWorkspaceId: target.id } as AIProcess['metadata'],
-                    });
-                    getWsServer?.()?.broadcastProcessEvent({
-                        type: 'process-added',
-                        process: {
-                            id: moved.id,
-                            status: moved.status,
-                            type: moved.type ?? 'chat',
-                            promptPreview: moved.promptPreview,
-                            startTime: moved.startTime.toISOString(),
-                            endTime: moved.endTime?.toISOString(),
-                            title: moved.title,
-                            workspaceId: target.id,
-                        },
-                    });
-                    return { process: projectProcess(moved) };
-                } catch (err: any) {
-                    return void handleAPIError(res, internalError(`Failed to move process: ${err?.message || err}`));
-                }
-            });
         },
     }));
 
@@ -1702,29 +1599,6 @@ export function registerApiProcessRoutes(ctx: ApiRouteContext): void {
             emitPendingMessageAdded(store, id, pendingMsg);
 
             return { message: pendingMsg };
-        },
-    }));
-
-    // DELETE /api/processes/:id/pending-messages/:msgId — Remove a buffered or consumed pending message
-    routes.push(createRoute({
-        method: 'DELETE',
-        pattern: /^\/api\/processes\/([^/]+)\/pending-messages\/([^/]+)$/,
-        handler: async ({ req, res, match }) => {
-            const id = decodeURIComponent(match[1]);
-            const msgId = decodeURIComponent(match[2]);
-            const wsId = parseQueryParams(req.url || '/').workspaceId;
-            const proc = await resolveProcess(store, id, wsId);
-            if (!proc) {
-                return void handleAPIError(res, notFound('Process'));
-            }
-
-            await processOperationAdmission.runExclusive(proc.id, async () => {
-                bridge?.cancelQueuedTask?.(`pending-${proc.id}-${msgId}`);
-                await store.removePendingMessage(proc.id, msgId);
-            });
-
-            res.writeHead(204);
-            res.end();
         },
     }));
 

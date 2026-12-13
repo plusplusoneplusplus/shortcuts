@@ -12,6 +12,34 @@
  * binary the loader resolves.
  */
 
+/**
+ * Claude Code's MCP OAuth tokens: the `mcpOAuth` map of its credentials
+ * Keychain item (macOS) and `.credentials.json`.
+ */
+export declare class ClaudeMcpOAuthStore {
+  constructor(options: ClaudeMcpOAuthStoreOptions, readSecret?: (service: string, account: string) => string | undefined | null)
+  /** Where the tokens are, for display. */
+  get location(): string
+  /** Status for one server; stdio transports are `not-required`. */
+  getAuthInfo(nowMs: number, serverUrl?: string | undefined | null, transport?: string | undefined | null, serverName?: string | undefined | null, headers?: Array<McpServerHeader> | undefined | null): McpOAuthAuthInfo
+  /** A still-valid access token, never refreshed. */
+  getAccessToken(nowMs: number, serverUrl: string, serverName?: string | undefined | null, headers?: Array<McpServerHeader> | undefined | null): string | null
+  /** Delete the server's entries from the credentials file. */
+  clear(serverUrl: string, serverName?: string | undefined | null): boolean
+}
+
+/**
+ * Codex's MCP OAuth tokens: the `Codex MCP Credentials` keyring and
+ * `$CODEX_HOME/.credentials.json`.
+ */
+export declare class CodexMcpOAuthStore {
+  constructor(options: CodexMcpOAuthStoreOptions, readSecret?: (service: string, account: string) => string | undefined | null)
+  get location(): string
+  getAuthInfo(nowMs: number, serverUrl?: string | undefined | null, transport?: string | undefined | null, serverName?: string | undefined | null): McpOAuthAuthInfo
+  getAccessToken(nowMs: number, serverUrl: string, serverName?: string | undefined | null): string | null
+  clear(serverUrl: string, serverName?: string | undefined | null): boolean
+}
+
 /** A single-use, handle-bound patch request for host execution or external transport. */
 export declare class GitPatchRequest {
   /** Execute a host patch with cancellation retained after worker submission. */
@@ -57,6 +85,62 @@ export declare class NativeDatabaseHandle {
   listRecentProcesses(filter?: NativeRecentProcessFilter | undefined | null): Promise<Array<Record<string, number | string | Buffer | null>>>
   listRecentProcessesJson(filter?: NativeRecentProcessFilter | undefined | null): Promise<string>
   upsertStreamingTurn(processId: string, content: string, streaming: boolean, timeline: string, timestamp: string): Promise<void>
+}
+
+/** The process store's queries over one shared `NativeDatabaseHandle`. */
+export declare class NativeProcessStoreHandle {
+  constructor(database: NativeDatabaseHandle)
+  /** Insert a process and its turns in one transaction. */
+  insertProcess(process: Record<string, number | string | Buffer | null>, turns: Array<Record<string, number | string | Buffer | null>>): void
+  getProcessRow(id: string): Record<string, number | string | Buffer | null> | null
+  getProcess(id: string): NativeProcessRecord | null
+  getProcessBySdkSessionId(sdkSessionId: string): NativeProcessRecord | null
+  getTurnRows(processId: string): Array<Record<string, number | string | Buffer | null>>
+  getSdkSessionIds(workspaceId: string): Array<string>
+  getPendingAskUserCounts(processIds: Array<string>): Array<NativePendingAskUserCount>
+  getProcessHistory(id: string, workspaceId: string | undefined | null, limit: number, beforeTurnIndex?: number | undefined | null): NativeProcessHistoryPage | null
+  countProcesses(filter?: NativeProcessReadFilter | undefined | null): number
+  getProcessIds(filter?: NativeProcessReadFilter | undefined | null): Array<string>
+  clearProcesses(filter?: NativeProcessReadFilter | undefined | null): number
+  deleteProcess(id: string): number
+  /**
+   * Assign `columns[i] = values[i]`; `syncSessionId` also moves the active
+   * provider binding's `sessionId`. Unknown columns are rejected.
+   */
+  updateProcess(id: string, columns: string[], values: Array<number | string | Buffer | null>, syncSessionId?: string | null): number
+  setProcessPinned(id: string, pinnedAt?: string | undefined | null): number
+  setPinOrder(workspaceId: string, entries: Array<NativePinOrderEntry>): Array<string>
+  setProcessesArchived(ids: Array<string>, archived: boolean): number
+  getPinnedProcessRows(workspaceId: string): Array<Record<string, number | string | Buffer | null>>
+  setTurnDeleted(processId: string, turnIndex: number, deletedAt?: string | undefined | null): number
+  hardDeleteTurn(processId: string, turnIndex: number): number
+  setTurnPinned(processId: string, turnIndex: number, pinnedAt?: string | undefined | null): number
+  setTurnArchived(processId: string, turnIndex: number, archived: boolean): number
+  getPinnedTurnRows(processId: string): Array<Record<string, number | string | Buffer | null>>
+  updateTurnContent(processId: string, turnIndex: number, content: string): number
+  /** `field` is `sdk_event_id`, `repo_group_context` or `chat_mode_context`. */
+  updateUserTurnField(processId: string, turnIndex: number, field: string, value: string): number
+  copyTurns(targetId: string, sourceId: string, upToTurnIndex?: number | undefined | null): number
+  getSeenMap(workspaceId: string): Array<NativeSeenEntry>
+  markSeen(entries: Array<NativeSeenEntry>): void
+  getUnseenCount(workspaceId: string): number
+}
+
+export declare class NativePty {
+  /**
+   * Spawn `options.file` on a new PTY. Throws when the PTY cannot be
+   * opened or the program cannot be started.
+   */
+  constructor(options: NativePtySpawnOptions, onEvent: (arg: NativePtyEvent) => void)
+  get pid(): number
+  /** Queue UTF-8 input for the child; dropped once it has exited. */
+  write(data: string): void
+  resize(cols: number, rows: number): void
+  /**
+   * Signal the child (`SIGHUP` by default) on Unix; terminate it on
+   * Windows, where `signal` is ignored. A no-op after the exit.
+   */
+  kill(signal?: number | undefined | null): void
 }
 
 export declare class NativeStatementHandle {
@@ -188,6 +272,34 @@ export declare function buildNotesIndex(root: string, options?: NotesIndexBuildO
 /** Construct a batch of remote patches on a worker; authentication stays in transport. */
 export declare function buildRemoteGitPatch(files: Array<RemotePatchInput>): Promise<string>
 
+/**
+ * Resolved Claude Code store inputs; path joining and environment defaults
+ * stay in Node.
+ */
+export interface ClaudeMcpOAuthStoreOptions {
+  /** `<configDir>/.credentials.json`. */
+  file: string
+  /** The configured config dir, which suffixes the Keychain service. */
+  customConfigDir?: string
+  /** `process.platform`; the Keychain is read only on `darwin`. */
+  platform: string
+  /** Explicit Keychain account, used as given. */
+  username?: string
+  /** `$USER`, else the OS user; used when it is a plain name. */
+  defaultUsername?: string
+}
+
+/** Delete every metadata/token file pair for `serverUrl`; whether any went. */
+export declare function clearCopilotMcpServerAuth(cacheDir: string, serverUrl: string): boolean
+
+/** Resolved Codex store inputs. */
+export interface CodexMcpOAuthStoreOptions {
+  /** `$CODEX_HOME/.credentials.json`. */
+  file: string
+  /** `process.platform`; the keyring is read on `darwin` and `linux`. */
+  platform: string
+}
+
 export declare function composeGitWorkingTreePatch(outputs: Array<string>, maxLines?: number | undefined | null, headings?: boolean | undefined | null): Promise<PatchResult>
 
 /**
@@ -213,6 +325,12 @@ export interface DangerousCommandVerdict {
    */
   matchedSegment?: string
 }
+
+/**
+ * `security -w` prints binary-safe values as bare hex; decode hex that
+ * decodes to a JSON object, return anything else as is.
+ */
+export declare function decodeKeychainValue(value: string): string
 
 /** Delete an entry, its comments sidecar, and its place in the parent's order. */
 export declare function deleteNotesEntry(root: string, path: string, options: NotesEntryOptions): Promise<NotesDeleteResult>
@@ -765,6 +883,13 @@ export interface GitUpstreamConfig {
 export declare function gitValidateRef(repoRoot: string, rev: string): Promise<string | null>
 
 /**
+ * Apply the process database schema and migrations, then stamp the current
+ * `user_version`. A database below the supported floor is refused, before
+ * anything is written, with a `[sqlite-schema:too-old:<version>]` error.
+ */
+export declare function initializeProcessDatabase(database: NativeDatabaseHandle): void
+
+/**
  * Screen one shell command against the built-in disallow list.
  *
  * A disallow list only: an unmatched command is reported as `matched: false`
@@ -772,6 +897,34 @@ export declare function gitValidateRef(repoRoot: string, rev: string): Promise<s
  * core module for what that costs and why it is the trade taken.
  */
 export declare function matchDangerousCommand(command: string): DangerousCommandVerdict
+
+/** `McpServerAuthInfo`. */
+export interface McpOAuthAuthInfo {
+  /** `authenticated`, `expired`, `not-required` or `unknown`. */
+  status: string
+  /** Wall-clock seconds at which the access token expires, when known. */
+  expiresAt?: number
+  /** Whether a refresh token is stored alongside the access token. */
+  hasRefreshToken?: boolean
+}
+
+/** Status plus the access token when it is still valid. */
+export interface McpOAuthCachedAuth {
+  info: McpOAuthAuthInfo
+  accessToken?: string
+}
+
+/** One configured header, in `Object.entries` order. */
+export interface McpServerHeader {
+  name: string
+  value: string
+}
+
+/**
+ * `<name>|<first 16 hex of sha256(JSON {type, url, headers})>`, the entry
+ * key Claude Code and Codex share.
+ */
+export declare function mcpServerStoreKey(name: string, kind: string, url: string, headers?: Array<McpServerHeader> | undefined | null): string
 
 export interface NativeConversationSearchFilter {
   workspaceId?: string
@@ -806,6 +959,24 @@ export interface NativeDatabaseOptions {
   readonly?: boolean
 }
 
+export interface NativePendingAskUserCount {
+  processId: string
+  count: number
+}
+
+export interface NativePinOrderEntry {
+  id: string
+  pinnedAt: string
+}
+
+export interface NativeProcessHistoryPage {
+  process: Record<string, number | string | Buffer | null>
+  /** Oldest first. */
+  turns: Array<Record<string, number | string | Buffer | null>>
+  totalTurns: number
+  hasMore: boolean
+}
+
 export interface NativeProcessReadFilter {
   workspaceId?: string
   parentProcessId?: string
@@ -818,6 +989,16 @@ export interface NativeProcessReadFilter {
   excludeConversation?: boolean
 }
 
+export interface NativeProcessRecord {
+  process: Record<string, number | string | Buffer | null>
+  turns: Array<Record<string, number | string | Buffer | null>>
+}
+
+export interface NativeProcessSchemaInfo {
+  version: number
+  minSupportedVersion: number
+}
+
 export interface NativeProcessSummaryPage {
   rows: Array<Record<string, number | string | Buffer | null>>
   total: number
@@ -826,6 +1007,28 @@ export interface NativeProcessSummaryPage {
 export interface NativeProcessWithTurns {
   process: Record<string, number | string | Buffer | null>
   turns?: Array<Record<string, number | string | Buffer | null>>
+}
+
+/**
+ * One PTY event. `kind` is `"data"` (with `data`) or `"exit"` (with
+ * `exitCode`, and `signal` on Unix, `0` for a normal exit).
+ */
+export interface NativePtyEvent {
+  kind: string
+  data?: string
+  exitCode?: number
+  signal?: number
+}
+
+export interface NativePtySpawnOptions {
+  file: string
+  args: Array<string>
+  /** Working directory; the current directory when absent. */
+  cwd?: string
+  /** The child's whole environment; this process's when absent. */
+  env?: Record<string, string>
+  cols: number
+  rows: number
 }
 
 export interface NativeRecentProcessFilter {
@@ -840,6 +1043,12 @@ export interface NativeRecentProcessFilter {
 export interface NativeRunResult {
   changes: number
   lastInsertRowid: number
+}
+
+export interface NativeSeenEntry {
+  processId: string
+  /** `null` marks the process unseen. */
+  seenAt?: string
 }
 
 export interface NativeSqliteReadStats {
@@ -1087,6 +1296,12 @@ export declare function processGitHistory(output: string): Promise<GitLogCommit[
 /** Shared supplied-patch processing, including summaries and truncation. */
 export declare function processGitPatch(raw: string, maxLines?: number | undefined | null): Promise<PatchResult>
 
+/**
+ * The schema version `initializeProcessDatabase` stamps and the oldest one
+ * it upgrades.
+ */
+export declare function processSchemaInfo(): NativeProcessSchemaInfo
+
 /** A file match with the complete native ordering tuple. */
 export interface RankedFileMatch {
   path: string
@@ -1095,6 +1310,12 @@ export interface RankedFileMatch {
   indices: Array<number>
   ranking: FileMatchRanking
 }
+
+/**
+ * Status and still-valid access token for one server in the Copilot SDK's
+ * `mcp-oauth-config` directory. `serverType` short-circuits stdio servers.
+ */
+export declare function readCopilotMcpServerAuth(cacheDir: string, nowMs: number, serverUrl?: string | undefined | null, serverType?: string | undefined | null): McpOAuthCachedAuth
 
 /**
  * Reconstruct `<sessionStateDir>/<sessionId>/events.jsonl` from the GitHub
@@ -1106,6 +1327,13 @@ export declare function readCopilotSessionState(sessionStateDir: string, session
 
 /** Read one note's text and mtime. Rejects with a 404 when it is missing. */
 export declare function readNote(root: string, path: string, options: NotesContentOptions): Promise<NotesFileContent>
+
+/**
+ * One generic password from the OS credential store, or `null`: the macOS
+ * Keychain through `/usr/bin/security`, the Linux Secret Service by
+ * `service` and `username` attributes, nothing elsewhere. Never throws.
+ */
+export declare function readOsSecret(service: string, account: string): string | null
 
 /**
  * Rename or move an entry, carrying its `.comments.json` sidecar and its place

@@ -34,7 +34,7 @@ import {
     nativeNotesIndexStatus,
 } from '@plusplusoneplusplus/coc-native';
 import type { ProcessStore } from '@plusplusoneplusplus/forge';
-import type { ModelInfo } from '@plusplusoneplusplus/coc-agent-sdk';
+import type { ModelInfo } from '@plusplusoneplusplus/coc-shared';
 import { warmWslDistroCache } from '@plusplusoneplusplus/coc-core/platform';
 import { registerGitNetworkCredentials } from './accounts/git-credentials';
 import { startAgentGitCredentials } from './accounts/git-credential-helper';
@@ -78,12 +78,24 @@ import { autoUpdateBundledSkills, autoInstallDefaultSkills, autoInstallMyWorkSki
 import { createCLIAIInvoker } from '../ai-invoker';
 import { shortenHostname } from './core/hostname-utils';
 import { createRpcHandler } from './rpc/rpc-handler';
+import { registerMessagingService } from './rpc/messaging-service';
+import { TeamsChatsRuntime } from './messaging/teams-chats-runtime';
 import { readCocVersion, registerServerService } from './rpc/server-service';
 import { registerDeviceService } from './rpc/device-service';
 import { registerDocumentService } from './rpc/document-service';
 import { registerChatService } from './rpc/chat-service';
 import { createChatPullRequests } from './rpc/chat-pull-requests';
-import { registerScheduleService } from './rpc/schedule-service';
+import { registerAutomationService } from './rpc/automation-service';
+import { registerRepoService } from './rpc/repo-service';
+import { registerGitService } from './rpc/git-service';
+import { originIdResolver, registerPullRequestService } from './rpc/pull-request-service';
+import { registerWorkItemService } from './rpc/work-item-service';
+import { registerSkillService } from './rpc/skill-service';
+import { registerSandboxService } from './rpc/sandbox-service';
+import { registerRemoteServerService } from './rpc/remote-server-service';
+import { registerAdminService } from './rpc/admin-service';
+import { registerSettingService } from './rpc/setting-service';
+import { registerPluginService } from './rpc/plugin-service';
 import { registerProjectService } from './rpc/project-service';
 import { registerProviderService } from './rpc/provider-service';
 import { gitInfoCache } from './git/git-info-cache';
@@ -152,6 +164,7 @@ interface CloseHandlerDeps {
     teamsMessagingManager?: { disconnect(): Promise<void>; disconnectForShutdown?(): Promise<void>; dispose?(): void };
     teamsIc3OwnCommands?: { dispose(): Promise<void> };
     teamsReactions?: { dispose(): Promise<void> };
+    teamsChats?: { dispose(): void };
     whatsappMessagingManager?: { disconnect(): Promise<void>; disconnectForShutdown?(): Promise<void>; dispose(): void };
     syncEngines?: Map<string, SyncEngine>;
     autoPullManager?: { dispose(): void };
@@ -176,6 +189,7 @@ function buildCloseHandler(deps: CloseHandlerDeps): (opts?: ServerCloseOptions) 
         await deps.canvasExtensionsDispose?.();
         await deps.teamsReactions?.dispose();
         await deps.teamsIc3OwnCommands?.dispose();
+        deps.teamsChats?.dispose();
         staleDetector.dispose();
         outputPruner.stopListening();
         deps.heapMonitor.dispose();
@@ -1025,6 +1039,7 @@ export async function createExecutionServer(options: ExecutionServerOptions = {}
         startProjectThread: sendToConversationRuntime?.projectThreads
             ? request => sendToConversationRuntime!.projectThreads!.start({ ...request, mode: request.mode === 'ask' ? 'ask' : 'autopilot' }) : undefined,
     });
+    const teamsChats = new TeamsChatsRuntime({ teams: teamsMessagingManager, dataDir });
     const handleRpc = createRpcHandler(router => {
         registerServerService(router, {
             getName: () => runtimeConfigService.config.serve?.serverName || shortenHostname(rawHostname),
@@ -1032,11 +1047,27 @@ export async function createExecutionServer(options: ExecutionServerOptions = {}
             identity: serverIdentity,
             startedAt: new Date(),
             usageLimitAutoRetry: () => runtimeConfigService.config.chat?.usageLimitAutoRetry ?? true,
+            dataDir,
+            configFilePath: () => runtimeConfigService.configPath,
         });
         registerProjectService(router, rpcDeps.projects);
-        registerChatService(router, { dataDir, store, getLocalBaseUrl: () => localBaseUrl, pullRequests: createChatPullRequests({ store, dataDir }) });
+        registerChatService(router, { dataDir, store, getLocalBaseUrl: () => localBaseUrl, pullRequests: createChatPullRequests({ store, dataDir }), chatUpdates: rpcDeps.chatUpdates, chatActions: rpcDeps.chatActions });
         registerDocumentService(router, { store, getLocalBaseUrl: () => localBaseUrl });
-        registerScheduleService(router, { dataDir, store, getLocalBaseUrl: () => localBaseUrl });
+        registerAutomationService(router, { dataDir, store, manager: scheduleManager });
+        registerMessagingService(router, teamsChats);
+        registerRepoService(router, { getLocalBaseUrl: () => localBaseUrl });
+        registerGitService(router, { getLocalBaseUrl: () => localBaseUrl, store, dataDir, getWsServer: () => wsServer });
+        registerPullRequestService(router, {
+            getLocalBaseUrl: () => localBaseUrl,
+            resolveOriginId: originIdResolver(repoTreeService, store),
+        });
+        registerWorkItemService(router, { getLocalBaseUrl: () => localBaseUrl });
+        registerSkillService(router, { getLocalBaseUrl: () => localBaseUrl });
+        registerSandboxService(router, { getLocalBaseUrl: () => localBaseUrl });
+        registerRemoteServerService(router, { getLocalBaseUrl: () => localBaseUrl });
+        registerAdminService(router, { getLocalBaseUrl: () => localBaseUrl });
+        registerSettingService(router, { ...rpcDeps.preferences, runtimeConfig: runtimeConfigService });
+        registerPluginService(router, { getLocalBaseUrl: () => localBaseUrl });
         registerDeviceService(router, {
             dataDir,
             getPort: () => Number(new URL(localBaseUrl).port) || port,
@@ -1044,7 +1075,7 @@ export async function createExecutionServer(options: ExecutionServerOptions = {}
             scheduler: backgroundScheduler,
         });
         if (rpcDeps.providers) {
-            registerProviderService(router, rpcDeps.providers);
+            registerProviderService(router, { ...rpcDeps.providers, getLocalBaseUrl: () => localBaseUrl });
         }
     });
     const server = http.createServer((req, res) => {
@@ -1053,7 +1084,7 @@ export async function createExecutionServer(options: ExecutionServerOptions = {}
         }
     });
 
-    // Terminal infrastructure (optional — gated by config + node-pty availability)
+    // Terminal infrastructure (optional — gated by config + native PTY availability)
     terminalInfra = createTerminalInfrastructure(store, resolvedConfig, dataDir);
 
     // Language-server infrastructure. Always composed: nothing spawns until a
@@ -1246,7 +1277,7 @@ export async function createExecutionServer(options: ExecutionServerOptions = {}
             backgroundScheduler,
             mcpOauthDispose: mcpOauthInfra?.dispose,
             teamsMessagingManager,
-            teamsIc3OwnCommands, teamsReactions,
+            teamsIc3OwnCommands, teamsReactions, teamsChats,
             whatsappMessagingManager,
             syncEngines,
             workItemGitHubPullPoller,

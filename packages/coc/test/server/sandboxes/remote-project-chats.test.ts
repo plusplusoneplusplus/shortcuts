@@ -17,7 +17,7 @@ import { createRouter } from '../../../src/server/shared/router';
 import { registerRemoteProjectChatRoutes, registerSandboxRoutes } from '../../../src/server/sandboxes/sandbox-routes';
 import { SandboxService, type SandboxGitRunner } from '../../../src/server/sandboxes/sandbox-service';
 import { RemoteProjectChats } from '../../../src/server/sandboxes/remote-project-chats';
-import { createRepoGroup, readRepoGroup, updateRepoGroup } from '../../../src/server/workspaces/repo-group-workspace';
+import { createRepoGroup, mutateRepoGroup, projectFilesRoot, readRepoGroup, updateRepoGroup, updateRepoGroupPinnedFiles } from '../../../src/server/workspaces/repo-group-workspace';
 import { RemoteChatAdmissionError } from '../../../src/server/servers/workspace-directory';
 import type { Route } from '../../../src/server/types';
 import { createMockProcessStore, type MockProcessStore } from '../helpers/mock-process-store';
@@ -220,16 +220,27 @@ describe('remote project chats', () => {
         await settle(created.sandboxId);
         const workspaceId = (await host.get(created.sandboxId))!.workspaceId;
         const base = { type: 'chat', metadata: { workspaceId } };
-        hostStore.processes.set('queue_task-1', { ...base, id: 'queue_task-1', status: 'running', title: 'Go', startTime: new Date('2026-12-12T10:00:00Z'),
+        hostStore.processes.set('queue_task-1', { ...base, metadata: { workspaceId, liveStatus: { text: 'Running tests', at: '2026-12-12T10:30:00Z' } },
+            id: 'queue_task-1', status: 'running', title: 'Go', startTime: new Date('2026-12-12T10:00:00Z'),
             lastEventAt: new Date('2026-12-12T10:30:00Z'), pendingAskUser: [{ id: 'q1', question: 'Which branch?' }] } as any);
         hostStore.processes.set('kid', { ...base, id: 'kid', status: 'completed', promptPreview: 'Write the tests', parentProcessId: 'queue_task-1',
-            startTime: new Date('2026-12-12T10:10:00Z') } as any);
+            startTime: new Date('2026-12-12T10:10:00Z'), conversationTurns: [{ role: 'assistant', content: 'Tests added.', timestamp: new Date(), turnIndex: 0 }] } as any);
 
         const [chat] = (await call(local.url, `/api/repo-groups/${groupId}/remote-chats`)).json().chats;
-        expect(chat).toMatchObject({ chatStatus: 'running', activityAt: '2026-12-12T10:30:00.000Z', pendingAskUserCount: 1 });
+        expect(chat).toMatchObject({ chatStatus: 'running', activityAt: '2026-12-12T10:30:00.000Z', pendingAskUserCount: 1, liveStatus: 'Running tests' });
         expect(chat.sandboxChats).toEqual([{
             processId: 'kid', status: 'completed', promptPreview: 'Write the tests', parentProcessId: 'queue_task-1', activityAt: '2026-12-12T10:10:00.000Z',
+            lastReplyPreview: 'Tests added.',
         }]);
+    });
+
+    it('checks out repos the project names by URL only, with their branch, though nothing is cloned here', async () => {
+        await updateRepoGroup(localData, localStore, groupId, { members: ['ws-app'] });
+        await mutateRepoGroup(localData, groupId, file => ({ ...file, remoteRepos: [{ url: URL_DOCS, branch: 'main', readOnly: true }] }));
+        const created = (await call(local.url, `/api/repo-groups/${groupId}/remote-chats`, 'POST', { content: 'Go' })).json().chat;
+        const sandbox = (await host.get(created.sandboxId))!;
+        expect(sandbox.repos.map(r => r.url)).toEqual([URL_APP]);
+        expect(sandbox.available?.map(r => [r.url, r.readOnly, r.baseRef])).toEqual([[URL_DOCS, true, 'main']]);
     });
 
     it('sends each repo setup command to the remote but never the local copy list', async () => {
@@ -331,15 +342,41 @@ describe('remote project chats', () => {
         await expect(noChats.create({ repos: [{ url: URL_APP }], firstChat: { content: 'Go' } })).rejects.toThrow('cannot start chats');
     });
 
-    it('refuses projects that run locally or have repos without a URL', async () => {
+    it('refuses projects that run locally or have only folders', async () => {
         await updateRepoGroup(localData, localStore, groupId, { runOn: null });
         expect((await call(local.url, `/api/repo-groups/${groupId}/remote-chats`, 'POST', { content: 'Go' })).status).toBe(400);
 
         await updateRepoGroup(localData, localStore, groupId, { runOn: { serverId: 'devbox' } });
+        await localStore.updateWorkspace('ws-app', { remoteUrl: undefined });
         await localStore.updateWorkspace('ws-docs', { remoteUrl: undefined });
         const res = await call(local.url, `/api/repo-groups/${groupId}/remote-chats`, 'POST', { content: 'Go' });
         expect(res.status).toBe(400);
-        expect(res.json().error).toContain('docs');
+        expect(res.json().error).toContain('only: app, docs');
+    });
+
+    it('leaves folders out of the sandbox and tells the thread', async () => {
+        await updateRepoGroup(localData, localStore, groupId, { instructions: 'Keep PRs small.' });
+        await localStore.updateWorkspace('ws-docs', { remoteUrl: undefined });
+        const created = await chats.start(groupId, { content: 'Go' });
+        const sandbox = (await host.get(created.sandboxId))!;
+        expect(sandbox.repos.map(r => r.url)).toEqual([URL_APP]);
+        expect(sandbox.origin?.instructions).toBe(
+            "These project folders stay on the project's computer and are not in this sandbox: docs.\n\nKeep PRs small.");
+    });
+
+    it('sends the project\'s pinned files with the first message', async () => {
+        const root = projectFilesRoot(localData, groupId);
+        fs.mkdirSync(path.join(root, 'specs'), { recursive: true });
+        fs.writeFileSync(path.join(root, 'specs', 'plan.md'), '# Plan');
+        await updateRepoGroupPinnedFiles(localData, groupId, { pin: 'specs/plan.md', pinned: true });
+        await updateRepoGroupPinnedFiles(localData, groupId, { pin: 'gone.md', pinned: true });
+        const created = await chats.start(groupId, { content: 'Follow the plan' });
+        await settle(created.sandboxId);
+        const payload = startRemoteChat.mock.calls[0][0].body.payload;
+        expect(payload.prompt).toBe('Follow the plan');
+        expect(payload.attachments).toEqual([
+            { name: 'plan.md', mimeType: 'text/plain', size: 6, dataUrl: `data:text/plain;base64,${Buffer.from('# Plan').toString('base64')}` },
+        ]);
     });
 
     it('forgets a link without touching the remote sandbox', async () => {

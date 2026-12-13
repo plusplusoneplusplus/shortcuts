@@ -10,14 +10,11 @@
 
 import type { Page } from '@playwright/test';
 import { expect } from '@playwright/test';
-import { request } from './seed';
+import { updateServerSettings } from './seed';
 
 /** Turn the Explorer editor tabs on for this test's server. Call before `page.goto`. */
 export async function enableExplorerEditorTabs(baseURL: string): Promise<void> {
-    const res = await request(`${baseURL}/api/admin/config`, {
-        method: 'PUT',
-        body: JSON.stringify({ 'features.explorerEditorTabs': true }),
-    });
+    const res = await updateServerSettings(baseURL, { 'features.explorerEditorTabs': true });
     if (res.status !== 200) {
         throw new Error(`Failed to enable explorer editor tabs: ${res.status} ${res.body}`);
     }

@@ -131,6 +131,18 @@ describe('UsageStatsView', () => {
         expect(screen.getAllByText('Total').length).toBeGreaterThan(0);
     });
 
+    it('labels the date column with its time zone, UTC when the server sends none', () => {
+        const data = { entries: [makeEntry('2025-07-10', 'gpt-4o')], models: ['gpt-4o'], generatedAt: '2025-07-10T12:00:00Z', totalDays: 1 };
+        (useTokenUsageStats as ReturnType<typeof vi.fn>).mockReturnValue(makeHookResult({ data }));
+        const { unmount } = render(<UsageStatsView />);
+        expect(screen.getByTestId('usage-date-header').textContent).toBe('Date (UTC)');
+        unmount();
+        (useTokenUsageStats as ReturnType<typeof vi.fn>).mockReturnValue(makeHookResult({ data: { ...data, timeZone: 'America/Los_Angeles' } }));
+        render(<UsageStatsView />);
+        expect(screen.getByTestId('usage-date-header').textContent).toBe('Date');
+        expect(screen.getByTestId('usage-date-header').getAttribute('title')).toBe('Days in America/Los_Angeles');
+    });
+
     it('renders per-model rows under each date group', () => {
         (useTokenUsageStats as ReturnType<typeof vi.fn>).mockReturnValue(
             makeHookResult({
@@ -381,7 +393,8 @@ describe('UsageStatsView', () => {
         expect(screen.getAllByTitle(/Displayed USD: \$0\.12 \(native reported\)/)).toHaveLength(2);
         expect(screen.getAllByText('· USD $1.50')).toHaveLength(2);
         expect(screen.getAllByTitle(/Displayed USD: \$1\.50 \(pricing estimate\)/)).toHaveLength(2);
-        expect(screen.getAllByText('· USD $1.62')).toHaveLength(2);
+        // The totals include unpriced usage, so their USD is a floor.
+        expect(screen.getAllByText('· USD ≥ $1.62 + unpriced')).toHaveLength(2);
         expect(screen.getAllByTitle(/Displayed USD: \$1\.62 \(mixed native\/estimate\)/)).toHaveLength(2);
         expect(screen.getAllByText('· USD pricing unavailable')).toHaveLength(2);
         expect(screen.getAllByTitle(/Displayed USD: pricing unavailable/)).toHaveLength(2);
@@ -410,7 +423,7 @@ describe('UsageStatsView', () => {
 
         const headers = screen.getAllByRole('columnheader');
         expect(headers).toHaveLength(3);
-        expect(headers[0].textContent).toBe('Date');
+        expect(headers[0].textContent).toBe('Date (UTC)');
         expect(headers[1].textContent).toBe('Model');
         expect(headers[2].textContent).toBe('Tokens');
 

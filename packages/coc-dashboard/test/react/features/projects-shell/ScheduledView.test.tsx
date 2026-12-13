@@ -8,9 +8,10 @@ import type { Schedule } from '@plusplusoneplusplus/coc-client';
 
 const list = vi.fn();
 const run = vi.fn();
-const setStatus = vi.fn();
+const disable = vi.fn();
+const enable = vi.fn();
 vi.mock('../../../../src/react/api/cocClient', () => ({
-    getSpaCocClient: () => ({ schedules: { list, run, setStatus } }),
+    getSpaCocClient: () => ({ schedules: { list, run, disable, enable } }),
     getSpaCocClientErrorMessage: (_err: unknown, fallback: string) => fallback,
 }));
 
@@ -24,7 +25,7 @@ const global = { workspaceId: 'global-workspace-00', selectionId: 'global-worksp
 const repo = { workspaceId: 'ws-a', selectionId: 'ws-a', name: 'web-app' };
 
 describe('ScheduledView', () => {
-    beforeEach(() => { list.mockReset(); run.mockReset(); setStatus.mockReset(); });
+    beforeEach(() => { list.mockReset(); run.mockReset(); disable.mockReset(); enable.mockReset(); });
 
     it('describes when a schedule runs', () => {
         expect(scheduleWhen(schedule('a'))).toBe('Every day at 9:00 AM');
@@ -61,7 +62,7 @@ describe('ScheduledView', () => {
     it('runs, pauses and resumes from a row, and reloads', async () => {
         list.mockImplementation(async (ws: string) => ws === 'ws-a' ? [schedule('s1', { name: 'Nightly' })] : []);
         run.mockResolvedValue({});
-        setStatus.mockResolvedValue({});
+        disable.mockResolvedValue({});
         render(<ScheduledView sources={[global, repo]} />);
         await waitFor(() => expect(screen.getAllByTestId('projects-scheduled-row')).toHaveLength(1));
         expect(screen.getByText('Every day at 9:00 AM · web-app')).toBeTruthy();
@@ -69,13 +70,13 @@ describe('ScheduledView', () => {
         await waitFor(() => expect(screen.getByRole('status').textContent).toBe('Started "Nightly".'));
         expect(run).toHaveBeenCalledWith('ws-a', 's1');
         fireEvent.click(screen.getByTestId('projects-scheduled-toggle'));
-        await waitFor(() => expect(setStatus).toHaveBeenCalledWith('ws-a', 's1', 'paused'));
+        await waitFor(() => expect(disable).toHaveBeenCalledWith('ws-a', 's1'));
         expect(list.mock.calls.length).toBeGreaterThanOrEqual(6);
     });
 
     it('shows errors and an empty state', async () => {
         list.mockResolvedValueOnce([schedule('s1', { status: 'paused' })]).mockResolvedValue([]);
-        setStatus.mockRejectedValue(new Error('nope'));
+        enable.mockRejectedValue(new Error('nope'));
         render(<ScheduledView sources={[repo]} />);
         await waitFor(() => expect(screen.getByTestId('projects-scheduled-toggle').textContent).toBe('Resume'));
         fireEvent.click(screen.getByTestId('projects-scheduled-toggle'));

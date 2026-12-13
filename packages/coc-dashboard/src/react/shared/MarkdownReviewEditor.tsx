@@ -7,7 +7,7 @@
 
 import { useState, useEffect, useRef, useCallback, useMemo } from 'react';
 import { useMarkdownPreview } from '../hooks/ui/useMarkdownPreview';
-import type { RenderCommentInfo } from '../../diff/markdown-renderer';
+import type { CommentMark } from './markdown-document/sourceAnchors';
 import { useTaskComments } from '../tasks/hooks/useTaskComments';
 import { Spinner } from '../ui/Spinner';
 import { SourceEditor } from './SourceEditor';
@@ -282,16 +282,6 @@ export function MarkdownReviewEditor({
         refresh,
     } = useTaskComments(wsId, filePath);
 
-    // Map TaskComment[] → RenderCommentInfo[] for build-time highlight injection
-    const renderComments: RenderCommentInfo[] = useMemo(
-        () => comments.map(c => ({
-            id: c.id,
-            selection: c.selection,
-            status: c.status,
-        })),
-        [comments]
-    );
-
     // For non-markdown code files, wrap content in a fenced code block so the
     // markdown renderer applies syntax highlighting via highlight.js.
     const previewContent = useMemo(() => {
@@ -302,6 +292,24 @@ export function MarkdownReviewEditor({
         if (!lang) return rawContent;
         return `\`\`\`${lang}\n${rawContent}\n\`\`\``;
     }, [rawContent, filePath]);
+
+    // A code file renders inside one fence, one line below its own line numbers.
+    const lineShift = previewContent === rawContent ? 0 : 1;
+
+    // Comment highlights, in rendered (preview) coordinates.
+    const renderComments: CommentMark[] = useMemo(
+        () => comments.map(c => ({
+            id: c.id,
+            status: c.status,
+            selectedText: c.selectedText,
+            selection: {
+                ...c.selection,
+                startLine: c.selection.startLine + lineShift,
+                endLine: c.selection.endLine + lineShift,
+            },
+        })),
+        [comments, lineShift]
+    );
 
     // Shared markdown rendering (render + hljs + mermaid)
     const { html } = useMarkdownPreview({
@@ -374,7 +382,7 @@ export function MarkdownReviewEditor({
                 previewRef.current?.contains(sel.anchorNode)
             ) {
                 const range = sel.getRangeAt(0);
-                const resolved = resolveMarkdownReviewSelection(rawContent, previewRef.current!, range, sel.toString().trim());
+                const resolved = resolveMarkdownReviewSelection(previewContent, previewRef.current!, range, sel.toString().trim(), lineShift);
                 setSavedSelection(resolved);
                 return;
             }
@@ -383,7 +391,7 @@ export function MarkdownReviewEditor({
 
         document.addEventListener('mouseup', handleMouseUp);
         return () => document.removeEventListener('mouseup', handleMouseUp);
-    }, [viewMode, rawContent]);
+    }, [viewMode, previewContent, lineShift]);
 
     // Touch selection handler for mobile (touchend fires after the browser finalizes selection)
     useEffect(() => {
@@ -396,7 +404,7 @@ export function MarkdownReviewEditor({
                     previewRef.current?.contains(sel.anchorNode)
                 ) {
                     const range = sel.getRangeAt(0);
-                    const resolved = resolveMarkdownReviewSelection(rawContent, previewRef.current!, range, sel.toString().trim());
+                    const resolved = resolveMarkdownReviewSelection(previewContent, previewRef.current!, range, sel.toString().trim(), lineShift);
                     setSavedSelection(resolved);
                     if (resolved) {
                         const rect = range.getBoundingClientRect();
@@ -415,7 +423,7 @@ export function MarkdownReviewEditor({
 
         document.addEventListener('touchend', handleTouchEnd);
         return () => document.removeEventListener('touchend', handleTouchEnd);
-    }, [viewMode, rawContent]);
+    }, [viewMode, previewContent, lineShift]);
 
     const handleContextMenu = useCallback((e: React.MouseEvent) => {
         if (viewMode === 'source' || viewMode === 'rich') return;

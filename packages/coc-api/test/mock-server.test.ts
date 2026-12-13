@@ -7,7 +7,18 @@ import {
     API_VERSION, ChatKind, ChatService, ChatState, ProjectService, ProviderService, ServerService, createCocClient, createCocTransport,
     type WatchChatsResponse,
 } from '../src';
-import { ChecksState, DeviceService, DocumentKind, DocumentService, PairingMode, PullRequestState, ScheduleRunStatus, ScheduleService, decodePairingQr } from '../src';
+import { ChecksState, DeviceService, DocumentKind, DocumentService, PairingMode, PullRequestState, AutomationRunStatus, AutomationService, AutomationState, decodePairingQr } from '../src';
+import { ChangeStage, FileStatus, GitService, RepoService } from '../src';
+import { AutoMergeState, CheckState, PullRequestFilter, PullRequestService } from '../src';
+import { RunState, WorkItemService, WorkItemStatus, WorkItemType } from '../src';
+import { CommandKind, PluginScope, PluginService, PluginSetting } from '../src';
+import { SkillService, SkillSource } from '../src';
+import { ChatMode, DeliveryMode, Role } from '../src';
+import { SandboxCapacityState, SandboxPullRequestOutcome, SandboxService, SandboxState } from '../src';
+import { RemoteServerKind, RemoteServerService, RemoteServerStatus } from '../src';
+import { AdminService, LogLevel, SettingScopeKind, SettingService, SettingSource } from '../src';
+import { fromJson, toJson } from '@bufbuild/protobuf';
+import { ValueSchema } from '@bufbuild/protobuf/wkt';
 import { createMockServices, startMockCocServer, type MockCocServer } from '../src/mock';
 
 /** Every service the generated code declares, found by scanning src/gen. */
@@ -151,6 +162,19 @@ describe('mock CoC server', () => {
         await expect(docs.createDocument({ kind: DocumentKind.NOTE, path: 'x.txt' })).rejects.toMatchObject({ code: Code.InvalidArgument });
     });
 
+    it('searches notes by name and text, and deletes notes but not artifacts', async () => {
+        const docs = client(DocumentService);
+        await docs.createDocument({ repoId: 'repo-shortcuts', kind: DocumentKind.NOTE, path: 'Ideas/Rocket.md', content: '# Ideas\nA rocket to the moon' });
+        const found = await docs.searchDocuments({ repoId: 'repo-shortcuts', query: 'rocket' });
+        expect(found.results.map(r => [r.document?.path, r.line])).toEqual([['Ideas/Rocket.md', 0], ['Ideas/Rocket.md', 2]]);
+        expect(found.results[1]?.highlights).toEqual([expect.objectContaining({ start: 2, length: 6 })]);
+        const id = found.results[0]!.document!.id;
+        await docs.deleteDocument({ id });
+        await expect(docs.getDocument({ id })).rejects.toMatchObject({ code: Code.NotFound });
+        await expect(docs.deleteDocument({ id: 'doc-plan' })).rejects.toMatchObject({ code: Code.FailedPrecondition });
+        await expect(docs.searchDocuments({ query: ' ' })).rejects.toMatchObject({ code: Code.InvalidArgument });
+    });
+
     it('filters chats by project and kind and hides done ones by default', async () => {
         const chats = client(ChatService);
         const threads = await chats.listChats({ projectId: 'proj-coc', kinds: [ChatKind.THREAD] });
@@ -205,6 +229,17 @@ describe('mock CoC server', () => {
         } finally {
             await slow.close();
         }
+    });
+
+    it('lists models with their settings and saves enabled models and efforts', async () => {
+        const providers = client(ProviderService);
+        expect((await providers.listModels({ provider: 'claude' })).models.map(m => [m.id, m.enabled])).toEqual([['sonnet', true], ['opus', true]]);
+        await providers.setEnabledModels({ provider: 'claude', modelIds: ['sonnet'] });
+        expect((await providers.listModels({ provider: 'claude' })).models.map(m => [m.id, m.enabled])).toEqual([['sonnet', true], ['opus', false]]);
+        expect((await providers.setModelEffort({ provider: 'claude', modelId: 'opus', effort: 'high' })).efforts).toEqual({ opus: 'high' });
+        expect((await providers.listModelEfforts({ provider: 'claude' })).efforts).toEqual({ opus: 'high' });
+        expect((await providers.setModelEffort({ provider: 'claude', modelId: 'opus', effort: '' })).efforts).toEqual({});
+        await expect(providers.listModels({ provider: 'nope' })).rejects.toMatchObject({ code: Code.InvalidArgument });
     });
 
     it('sends at most once per idempotency key', async () => {
@@ -332,16 +367,459 @@ describe('mock CoC server', () => {
         ]);
     });
 
-    it('lists, toggles and runs schedules', async () => {
-        const schedules = client(ScheduleService);
-        expect((await schedules.listSchedules({ projectId: 'proj-coc' })).schedules.map(s => s.id)).toEqual(['sched-standup', 'sched-deps']);
-        expect((await schedules.listSchedules({})).schedules).toHaveLength(3);
-        const off = await schedules.updateSchedule({ id: 'sched-standup', enabled: false });
-        expect(off.schedule).toMatchObject({ enabled: false });
-        expect(off.schedule?.nextRunAt).toBeUndefined();
-        const run = await schedules.runSchedule({ id: 'sched-deps' });
-        expect(run.run?.status).toBe(ScheduleRunStatus.RUNNING);
-        expect(run.schedule).toMatchObject({ running: true });
-        await expect(schedules.runSchedule({ id: 'nope' })).rejects.toMatchObject({ code: Code.NotFound });
+    it('lists, creates, updates, runs and deletes automations', async () => {
+        const automations = client(AutomationService);
+        expect((await automations.listAutomations({ projectId: 'proj-coc' })).automations.map(a => a.id)).toEqual(['auto-standup', 'auto-deps']);
+        expect((await automations.listAutomations({ projectId: 'proj-coc', projectOnly: true })).automations).toEqual([]);
+        expect((await automations.listAutomations({})).automations).toHaveLength(3);
+        const off = await automations.updateAutomation({ automation: { id: 'auto-standup', state: AutomationState.PAUSED }, updateMask: { paths: ['state'] } });
+        expect(off.automation).toMatchObject({ state: AutomationState.PAUSED });
+        expect(off.automation?.nextRunAt).toBeUndefined();
+        await expect(automations.updateAutomation({ automation: { id: 'auto-standup' }, updateMask: { paths: ['running'] } })).rejects.toMatchObject({ code: Code.InvalidArgument });
+        const run = await automations.runAutomation({ id: 'auto-deps', text: 'now' });
+        expect(run.run?.status).toBe(AutomationRunStatus.RUNNING);
+        expect(run.automation).toMatchObject({ running: true });
+        expect((await automations.listAutomationRuns({ id: 'auto-deps' })).runs[0].id).toBe(run.run?.id);
+        await expect(automations.runAutomation({ id: 'nope' })).rejects.toMatchObject({ code: Code.NotFound });
+        const made = (await automations.createAutomation({ repoId: 'repo-blog', automation: {
+            name: 'Weekly post', triggers: [{ kind: { case: 'cron', value: { expression: '0 9 * * 1' } } }], action: { prompt: 'Draft a post' } } })).automation!;
+        expect(made).toMatchObject({ repoId: 'repo-blog', state: AutomationState.ACTIVE });
+        await expect(automations.createAutomation({ automation: { name: 'x', action: { prompt: 'y' } } })).rejects.toMatchObject({ code: Code.InvalidArgument });
+        await automations.deleteAutomation({ id: made.id });
+        await expect(automations.getAutomation({ id: made.id })).rejects.toMatchObject({ code: Code.NotFound });
+    });
+    it('filters chats by state for an inbox across projects', async () => {
+        const chats = client(ChatService);
+        const all = (await chats.listChats({ allProjects: true, includeDone: true })).chats;
+        const wanted = [ChatState.NEEDS_YOU, ChatState.FAILED, ChatState.WORKING];
+        const inbox = (await chats.listChats({ allProjects: true, includeDone: true, states: wanted })).chats;
+        expect(inbox.length).toBeGreaterThan(0);
+        expect(inbox.every(c => wanted.includes(c.state))).toBe(true);
+        expect(inbox).toHaveLength(all.filter(c => wanted.includes(c.state)).length);
+    });
+
+    it('browses, searches and reads repository files', async () => {
+        const repo = client(RepoService);
+        const root = await repo.listFiles({ repoId: 'repo-shortcuts', path: '' });
+        expect(root.entries.map(e => e.name)).toEqual(['media', 'packages', 'package.json', 'README.md']);
+        expect(root.entries[0]).toMatchObject({ isDir: true });
+        const nested = await repo.listFiles({ repoId: 'repo-shortcuts', path: 'packages/coc-api/' });
+        expect(nested.entries.map(e => e.path)).toEqual(['packages/coc-api/src', 'packages/coc-api/README.md']);
+        await expect(repo.listFiles({ repoId: 'repo-shortcuts', path: 'nope' })).rejects.toMatchObject({ code: Code.NotFound });
+        expect((await repo.readFile({ repoId: 'repo-shortcuts', path: 'media/logo.png' })).binary).toBe(true);
+        expect((await repo.readFile({ repoId: 'repo-shortcuts', path: 'README.md' })).content).toContain('#');
+        const found = await repo.findFiles({ repoId: 'repo-shortcuts', query: 'srvidx' });
+        expect(found.files[0]?.path).toBe('packages/coc/src/server/index.ts');
+        expect(found.files[0]?.highlights.length).toBeGreaterThan(0);
+        const text = await repo.searchText({ repoId: 'repo-shortcuts', query: 'listen' });
+        expect(text.matches[0]).toMatchObject({ path: 'packages/coc/src/server/index.ts', line: 3 });
+        expect(text.matches[0]?.highlights[0]).toMatchObject({ length: 6 });
+        await expect(repo.searchText({ repoId: 'repo-shortcuts', query: '' })).rejects.toMatchObject({ code: Code.InvalidArgument });
+    });
+
+    it('reports git status, diffs, history and branches, and commits staged changes', async () => {
+        const git = client(GitService);
+        const status = await git.getStatus({ repoId: 'repo-shortcuts' });
+        expect(status.branch).toBe('main');
+        expect(status.changes.map(c => [c.path, c.status, c.stage])).toEqual([
+            ['README.md', FileStatus.MODIFIED, ChangeStage.STAGED],
+            ['packages/coc/src/server/index.ts', FileStatus.MODIFIED, ChangeStage.UNSTAGED],
+            ['notes.txt', FileStatus.UNTRACKED, ChangeStage.UNTRACKED],
+        ]);
+        const diff = await git.diff({ repoId: 'repo-shortcuts', path: 'packages/coc/src/server/index.ts', source: { case: 'stage', value: ChangeStage.UNSTAGED } });
+        expect(diff.diff).toContain('+  const port = 4000;');
+        const history = await git.listCommits({ repoId: 'repo-shortcuts', pageSize: 1 });
+        expect(history.commits.map(c => c.subject)).toEqual(['coc-api: RepoService']);
+        expect(history.nextPageToken).toBe('1');
+        const sha = history.commits[0]!.sha;
+        const detail = await git.getCommit({ repoId: 'repo-shortcuts', sha: sha.slice(0, 7) });
+        expect(detail.files.length).toBeGreaterThan(0);
+        const commitDiff = await git.diff({ repoId: 'repo-shortcuts', path: detail.files[0]!.path, source: { case: 'commitSha', value: sha } });
+        expect(commitDiff.diff).toContain('API_VERSION');
+        expect((await git.listBranches({ repoId: 'repo-shortcuts' })).branches.every(b => !b.remote)).toBe(true);
+        const made = await git.run({ repoId: 'repo-shortcuts', op: { case: 'commit', value: { message: 'Update README' } } });
+        expect(made).toMatchObject({ success: true, fileCount: 1, commitMode: 'staged' });
+        const after = await git.getStatus({ repoId: 'repo-shortcuts' });
+        expect(after.changes.map(c => c.path)).toEqual(['packages/coc/src/server/index.ts', 'notes.txt']);
+        expect(after.ahead).toBe(status.ahead + 1);
+        expect((await git.listCommits({ repoId: 'repo-shortcuts' })).commits[0]?.sha).toBe(made.sha);
+        await expect(git.run({ repoId: 'repo-shortcuts', op: { case: 'commit', value: { message: ' ' } } })).rejects.toMatchObject({ code: Code.InvalidArgument });
+        await expect(git.run({ repoId: 'repo-shortcuts', op: { case: undefined } })).rejects.toMatchObject({ code: Code.InvalidArgument });
+    });
+
+    it('runs git writes: stage, unstage, discard, branches, push, background pull', async () => {
+        // Its own server: the test above already committed the staged README.
+        const own = await startMockCocServer({ port: 0, replyDelayMs: 0 });
+        const git = createCocClient(GitService, createCocTransport({ baseUrl: own.url }));
+        const repoId = 'repo-shortcuts';
+        try {
+            const paths = (...p: string[]) => ({ paths: p });
+            await git.run({ repoId, op: { case: 'stage', value: paths('packages/coc/src/server/index.ts') } });
+            let status = await git.getStatus({ repoId });
+            expect(status.changes.filter(c => c.stage === ChangeStage.STAGED).map(c => c.path)).toEqual(['README.md', 'packages/coc/src/server/index.ts']);
+            await git.run({ repoId, op: { case: 'unstage', value: paths('README.md') } });
+            await git.run({ repoId, op: { case: 'deleteUntracked', value: paths('notes.txt') } });
+            status = await git.getStatus({ repoId });
+            expect(status.changes.map(c => [c.path, c.stage])).toEqual([
+                ['README.md', ChangeStage.UNSTAGED],
+                ['packages/coc/src/server/index.ts', ChangeStage.STAGED],
+            ]);
+            await git.run({ repoId, op: { case: 'discard', value: paths('README.md') } });
+            expect((await git.getStatus({ repoId })).changes).toHaveLength(1);
+
+            expect((await git.run({ repoId, op: { case: 'branchCreate', value: { name: 'topic' } } })).success).toBe(true);
+            expect((await git.run({ repoId, op: { case: 'branchCreate', value: { name: 'topic' } } })).success).toBe(false);
+            await expect(git.run({ repoId, op: { case: 'branchSwitch', value: 'topic' } })).rejects.toMatchObject({ code: Code.FailedPrecondition });
+            expect((await git.run({ repoId, op: { case: 'discardAll', value: {} } })).fileCount).toBe(1);
+            await git.run({ repoId, op: { case: 'branchSwitch', value: 'topic' } });
+            expect((await git.getStatus({ repoId })).branch).toBe('topic');
+            await git.run({ repoId, op: { case: 'branchRename', value: { oldName: 'topic', newName: 'topic2' } } });
+            expect((await git.listBranches({ repoId })).branches.find(b => b.current)?.name).toBe('topic2');
+            expect((await git.run({ repoId, op: { case: 'branchDelete', value: { name: 'topic2' } } })).success).toBe(false);
+
+            await git.run({ repoId, op: { case: 'push', value: {} } });
+            expect((await git.getStatus({ repoId })).ahead).toBe(0);
+            expect((await git.run({ repoId, op: { case: 'pull', value: { rebase: true } } })).jobId).not.toBe('');
+        } finally {
+            await own.close();
+        }
+    });
+
+    it('opens every chat PR badge through GetPullRequest', async () => {
+        const { chats } = await client(ChatService).listChats({ allProjects: true, includeDone: true });
+        const badges = chats.flatMap(c => c.pullRequests);
+        expect(badges.length).toBeGreaterThan(0);
+        for (const badge of badges) {
+            expect(badge.repoId, `badge ${badge.number}`).not.toBe('');
+            const { pullRequest } = await client(PullRequestService).getPullRequest({ repoId: badge.repoId, number: badge.number });
+            expect([pullRequest?.title, pullRequest?.state]).toEqual([badge.title, badge.state]);
+        }
+    });
+    it('lists pull requests by filter and owner, and reads one with its checks, threads and diff', async () => {
+        const prs = client(PullRequestService);
+        const open = await prs.listPullRequests({ repoId: 'repo-shortcuts' });
+        expect(open.pullRequests.map(p => p.number)).toEqual([1316, 1310, 1312, 1306]);
+        expect(open.pullRequests[0]?.description).toBe('');
+        expect((await prs.listPullRequests({ repoId: 'repo-shortcuts', mine: true, filter: PullRequestFilter.ALL })).pullRequests.map(p => p.number)).toEqual([1316, 1312, 1306, 1290, 1300]);
+        expect((await prs.listPullRequests({ repoId: 'repo-shortcuts', query: 'windows' })).pullRequests.map(p => p.number)).toEqual([1310]);
+        const detail = await prs.getPullRequest({ repoId: 'repo-shortcuts', number: 1316 });
+        expect(detail.pullRequest?.description).toContain('Mock pull request');
+        expect(detail.pullRequest?.reviewers[0]?.person?.login).toBe('other-dev');
+        const checks = await prs.listPullRequestChecks({ repoId: 'repo-shortcuts', number: 1316 });
+        expect(checks.checks.map(c => c.state)).toEqual([CheckState.SUCCESS, CheckState.RUNNING]);
+        expect(checks.state).toBe(ChecksState.PENDING);
+        expect((await prs.listReviewThreads({ repoId: 'repo-shortcuts', number: 1316 })).threads[0]?.path).toBe('packages/coc-api/src/index.ts');
+        expect((await prs.listPullRequestCommits({ repoId: 'repo-shortcuts', number: 1316 })).commits).toHaveLength(1);
+        expect((await prs.getPullRequestDiff({ repoId: 'repo-shortcuts', number: 1316 })).diff).toContain('API_VERSION = 6');
+        await prs.setAutoMerge({ repoId: 'repo-shortcuts', number: 1316, enabled: true, mergeMethod: 'squash' });
+        expect((await prs.getPullRequest({ repoId: 'repo-shortcuts', number: 1316 })).pullRequest?.autoMerge?.state).toBe(AutoMergeState.ARMED);
+        await expect(prs.setAutoMerge({ repoId: 'repo-shortcuts', number: 1300, enabled: true })).rejects.toMatchObject({ code: Code.FailedPrecondition });
+        await expect(prs.getPullRequest({ repoId: 'repo-shortcuts', number: 9 })).rejects.toMatchObject({ code: Code.NotFound });
+    });
+    it('lists, creates, updates, runs and deletes work items', async () => {
+        const items = client(WorkItemService);
+        const all = await items.listWorkItems({ repoId: 'repo-shortcuts' });
+        expect(all.workItems.map(w => w.number)).toEqual([4, 3, 2, 1]);
+        expect(all.total).toBe(4);
+        expect((await items.listWorkItems({ repoId: 'repo-shortcuts', statuses: [WorkItemStatus.DONE] })).workItems.map(w => w.number)).toEqual([2]);
+        expect((await items.listWorkItems({ repoId: 'repo-shortcuts', type: WorkItemType.BUG })).workItems.map(w => w.number)).toEqual([3]);
+        expect((await items.listWorkItems({ repoId: 'repo-shortcuts', pageSize: 3 })).nextPageToken).toBe('3');
+        const made = (await items.createWorkItem({ repoId: 'repo-shortcuts', title: 'Add WorkItemService', tags: ['api'] })).workItem!;
+        expect(made).toMatchObject({ number: 5, type: WorkItemType.TASK, status: WorkItemStatus.CREATED });
+        const updated = await items.updateWorkItem({ repoId: 'repo-shortcuts', workItem: { id: made.id, plan: 'Do it', title: 'ignored' }, updateMask: { paths: ['plan'] } });
+        expect(updated.workItem).toMatchObject({ plan: 'Do it', title: 'Add WorkItemService' });
+        await expect(items.updateWorkItem({ repoId: 'repo-shortcuts', workItem: { id: made.id }, updateMask: { paths: ['number'] } })).rejects.toMatchObject({ code: Code.InvalidArgument });
+        const ran = await items.runWorkItem({ repoId: 'repo-shortcuts', id: made.id });
+        expect(ran.workItem?.runs[0]).toMatchObject({ state: RunState.RUNNING });
+        // The run's chat is a real chat in the repo.
+        const runChat = (await client(ChatService).getChat({ id: ran.workItem!.runs[0].chatId })).chat;
+        expect(runChat).toMatchObject({ kind: ChatKind.CHAT, repoId: 'repo-shortcuts', title: made.title });
+        expect(ran.workItem?.status).toBe(WorkItemStatus.RUNNING);
+        await expect(items.runWorkItem({ repoId: 'repo-shortcuts', id: 'wi-1' })).rejects.toMatchObject({ code: Code.FailedPrecondition });
+        await items.deleteWorkItem({ repoId: 'repo-shortcuts', id: made.id });
+        await expect(items.getWorkItem({ repoId: 'repo-shortcuts', id: made.id })).rejects.toMatchObject({ code: Code.NotFound });
+    });
+    it('lists global and repo skills, reads one, toggles and deletes', async () => {
+        const skills = client(SkillService);
+        expect((await skills.listSkills({ repoId: '' })).skills.map(s => s.name)).toEqual(['draft', 'terse-replies']);
+        const repo = await skills.listSkills({ repoId: 'repo-shortcuts' });
+        expect(repo.skills.map(s => [s.name, s.source, s.body])).toEqual([['impl', SkillSource.REPO, ''], ['draft', SkillSource.GLOBAL, ''], ['terse-replies', SkillSource.BUNDLED, '']]);
+        expect((await skills.getSkill({ repoId: 'repo-shortcuts', name: 'impl' })).skill?.body).toContain('Add tests');
+        await skills.setSkillEnabled({ repoId: '', name: 'draft', enabled: false });
+        expect((await skills.getSkill({ repoId: 'repo-shortcuts', name: 'draft' })).skill?.enabled).toBe(false);
+        await skills.setSkillEnabled({ repoId: '', name: 'draft', enabled: true });
+        await skills.deleteSkill({ repoId: 'repo-shortcuts', name: 'impl' });
+        await expect(skills.getSkill({ repoId: 'repo-shortcuts', name: 'impl' })).rejects.toMatchObject({ code: Code.NotFound });
+    });
+    it('lists sandboxes, restores, adds a repo, opens PRs and deletes', async () => {
+        const sbx = client(SandboxService);
+        expect((await sbx.listSandboxes({})).sandboxes.map(s => s.id)).toEqual(['sbx-1', 'sbx-2']);
+        expect(await sbx.getSandboxCapacity({})).toMatchObject({ state: SandboxCapacityState.OK, max: 4, active: 1, parked: 1 });
+        expect((await sbx.restoreSandbox({ id: 'sbx-2' })).sandbox?.state).toBe(SandboxState.READY);
+        await expect(sbx.restoreSandbox({ id: 'sbx-2' })).rejects.toMatchObject({ code: Code.FailedPrecondition });
+        expect((await sbx.addSandboxRepo({ id: 'sbx-2', repo: 'shortcuts' })).sandbox?.repos).toEqual(['coc-ios', 'shortcuts']);
+        const prs = await sbx.createSandboxPullRequests({ id: 'sbx-2' });
+        expect(prs.results.map(r => [r.repo, r.outcome])).toEqual([['coc-ios', SandboxPullRequestOutcome.EXISTING], ['shortcuts', SandboxPullRequestOutcome.CREATED]]);
+        await expect(sbx.deleteSandbox({ id: 'sbx-1' })).rejects.toMatchObject({ code: Code.FailedPrecondition });
+        await sbx.deleteSandbox({ id: 'sbx-1', force: true });
+        expect((await sbx.listSandboxes({})).sandboxes.map(s => s.id)).toEqual(['sbx-2']);
+    });
+    it('adds, tests, connects, updates and removes remote servers', async () => {
+        const rs = client(RemoteServerService);
+        expect((await rs.listRemoteServers({})).servers.map(s => s.label)).toEqual(['Mac', 'Cloud VM']);
+        expect(await rs.testRemoteServer({ kind: RemoteServerKind.URL, address: 'http://offline:4000' })).toMatchObject({ online: false });
+        await expect(rs.addRemoteServer({ kind: RemoteServerKind.SSH, address: 'box' })).rejects.toMatchObject({ code: Code.InvalidArgument });
+        const added = (await rs.addRemoteServer({ kind: RemoteServerKind.SSH, label: 'Box', address: 'box', localPort: 4100 })).server!;
+        const on = (await rs.connectRemoteServer({ id: added.id })).server!;
+        expect(on).toMatchObject({ status: RemoteServerStatus.ONLINE, effectiveUrl: 'http://127.0.0.1:4100' });
+        expect((await rs.restartRemoteServer({ id: added.id })).message).not.toBe('');
+        expect((await rs.reconnectRemoteServer({ id: added.id })).server?.status).toBe(RemoteServerStatus.ONLINE);
+        const health = (await rs.getRemoteServerHealth({ id: added.id })).health!;
+        expect(health).toMatchObject({ serverId: added.id, online: true, version: '1.2.0' });
+        expect(health.uptimeSeconds).toBeGreaterThan(0n);
+        expect(added.addedAt).toBeDefined();
+        const renamed = await rs.updateRemoteServer({ server: { id: added.id, label: 'Big box' }, updateMask: { paths: ['label'] } });
+        expect(renamed.server).toMatchObject({ label: 'Big box', address: 'box' });
+        expect((await rs.disconnectRemoteServer({ id: added.id })).server?.status).toBe(RemoteServerStatus.IDLE);
+        await rs.removeRemoteServer({ id: added.id });
+        await expect(rs.connectRemoteServer({ id: added.id })).rejects.toMatchObject({ code: Code.NotFound });
+    });
+    it('reads and writes settings at every scope', async () => {
+        const settings = client(SettingService);
+        const v = (json: Parameters<typeof fromJson<typeof ValueSchema>>[1]) => fromJson(ValueSchema, json);
+        const json = (m: { [k: string]: Parameters<typeof toJson<typeof ValueSchema>>[1] }) => Object.fromEntries(Object.entries(m).map(([k, x]) => [k, toJson(ValueSchema, x)]));
+        const sbx = await settings.listSettingDefinitions({ tab: 'sandboxes' });
+        expect(sbx.definitions.map(d => d.key)).toEqual(['sandboxes.hostEnabled', 'sandboxes.maxSandboxes']);
+        const server = { kind: SettingScopeKind.SERVER };
+        const before = await settings.getSettings({ scope: server, keys: ['theme', 'serve.port'] });
+        expect(json(before.values)).toEqual({ theme: 'dark', 'serve.port': 4000 });
+        expect(before.sources.theme).toBe(SettingSource.FILE);
+        await expect(settings.updateSettings({ scope: server, values: { theme: v('neon') } })).rejects.toMatchObject({ code: Code.InvalidArgument });
+        await expect(settings.updateSettings({ scope: server, values: { nope: v(1) } })).rejects.toMatchObject({ code: Code.InvalidArgument });
+        const done = await settings.updateSettings({ scope: server, values: { theme: v('light'), 'serve.port': v(4100) } });
+        expect(done.restartRequired).toBe(true);
+        expect(done.revision).toBe(before.revision + 1n);
+        expect(toJson(ValueSchema, done.values.serve!)).toEqual({ port: 4100 });
+        await expect(settings.updateSettings({ scope: server, removeKeys: ['theme'] })).rejects.toMatchObject({ code: Code.InvalidArgument });
+        await settings.updateSettings({ scope: server, values: { defaultModel: v('gpt-5') } });
+        const cleared = await settings.updateSettings({ scope: server, removeKeys: ['defaultModel'] });
+        expect([toJson(ValueSchema, cleared.values.defaultModel!), cleared.sources.defaultModel]).toEqual([null, SettingSource.DEFAULT]);
+
+        const user = { kind: SettingScopeKind.USER };
+        await settings.updateSettings({ scope: user, values: { theme: v('dark'), recentSkills: v(['a']) } });
+        const prefs = await settings.updateSettings({ scope: user, values: { theme: v('light') }, removeKeys: ['recentSkills'] });
+        expect(json(prefs.values)).toEqual({ theme: 'light' });
+        const ws = { kind: SettingScopeKind.WORKSPACE, id: 'repo-1' };
+        await settings.updateSettings({ scope: ws, values: { filesViewMode: v('tree') } });
+        expect(json((await settings.getSettings({ scope: ws })).values)).toEqual({ filesViewMode: 'tree' });
+        expect(json((await settings.getSettings({ scope: { kind: SettingScopeKind.WORKSPACE, id: 'repo-2' } })).values)).toEqual({});
+        await expect(settings.getSettings({ scope: { kind: SettingScopeKind.WORKSPACE } })).rejects.toMatchObject({ code: Code.InvalidArgument });
+        await expect(settings.getSettings({ scope: { kind: SettingScopeKind.CHAT, id: 'c' } })).rejects.toMatchObject({ code: Code.Unimplemented });
+    });
+    it('reads logs and restarts', async () => {
+        const admin = client(AdminService);
+        const logs = await admin.listLogs({ minLevel: LogLevel.WARN });
+        expect(logs.entries.map(e => e.level)).toEqual([LogLevel.ERROR, LogLevel.WARN]);
+        expect(logs.entries[0].fields).toEqual({ line: 5 });
+        expect((await admin.listLogs({ query: 'line 2', limit: 5 })).entries.map(e => e.message)).toEqual(['mock log line 2']);
+        await admin.restartServer({});
+    });
+});
+
+describe('mock CoC server: chat parity features', () => {
+    let server: MockCocServer;
+    const chats = () => createCocClient(ChatService, createCocTransport({ baseUrl: server.url }));
+    const text = (m: { parts: { kind: { case?: string; value?: unknown } }[] }) => m.parts.map(p => p.kind.case === 'text' ? p.kind.value : '').join('');
+    const idle = async (id: string) => expect.poll(async () => (await chats().getChat({ id })).chat?.state, { timeout: 5000 }).toBe(ChatState.IDLE);
+
+    beforeAll(async () => { server = await startMockCocServer({ port: 0, replyDelayMs: 20 }); });
+    afterAll(() => server.close());
+
+    it('keeps attachments, images with their bytes, and rejects oversize ones', async () => {
+        const png = new Uint8Array([137, 80, 78, 71]);
+        const made = await chats().createChat({ text: 'look', mode: ChatMode.ASK, attachments: [
+            { name: 'shot.png', mimeType: 'image/png', data: png }, { name: 'notes.txt', mimeType: 'text/plain', data: new TextEncoder().encode('hi') },
+        ] });
+        expect(made.chat?.mode).toBe(ChatMode.ASK);
+        expect(made.message?.attachments.map(a => [a.name, a.sizeBytes, a.data.length])).toEqual([['shot.png', 4n, 4], ['notes.txt', 2n, 0]]);
+        const big = new Uint8Array(10 * 1024 * 1024 + 1);
+        await expect(chats().sendMessage({ chatId: made.chat!.id, text: 'x', attachments: [{ name: 'big.bin', data: big }] })).rejects.toMatchObject({ code: Code.InvalidArgument });
+        await idle(made.chat!.id);
+        const { messages } = await chats().listMessages({ chatId: made.chat!.id });
+        expect(messages.at(-1)?.usage?.outputTokens).toBeGreaterThan(0n);
+    });
+
+    it('accepts a message that is only attachments, but not an empty one', async () => {
+        const png = new Uint8Array([137, 80, 78, 71]);
+        const made = await chats().createChat({ text: '', attachments: [{ name: 'shot.png', mimeType: 'image/png', data: png }] });
+        expect(made.chat?.title).toBe('shot.png');
+        expect(made.message?.parts).toEqual([]);
+        expect(made.message?.attachments.map(a => a.name)).toEqual(['shot.png']);
+        await idle(made.chat!.id);
+        const sent = await chats().sendMessage({ chatId: made.chat!.id, text: ' ', attachments: [{ name: 'b.png', mimeType: 'image/png', data: png }] });
+        expect(sent.message?.attachments.map(a => a.name)).toEqual(['b.png']);
+        await expect(chats().sendMessage({ chatId: made.chat!.id, text: '' })).rejects.toMatchObject({ code: Code.InvalidArgument });
+        await expect(chats().createChat({ text: '' })).rejects.toMatchObject({ code: Code.InvalidArgument });
+        await idle(made.chat!.id);
+    });
+
+    it('answers two questions asked together in one call, multi-select included', async () => {
+        const { chat } = await chats().getChat({ id: 'chat-coc-release' });
+        expect(chat?.state).toBe(ChatState.NEEDS_YOU);
+        expect(chat?.pendingQuestions.map(q => [q.id, q.multiple])).toEqual([['q-release-day', false], ['q-release-platforms', true]]);
+        expect(chat?.pendingQuestion?.id).toBe('q-release-day');
+        await expect(chats().answerQuestion({ chatId: 'chat-coc-release', answers: [{ questionId: 'q-release-day', options: ['Wednesday'] }] }))
+            .rejects.toMatchObject({ code: Code.InvalidArgument });
+        const answered = await chats().answerQuestion({ chatId: 'chat-coc-release', answers: [
+            { questionId: 'q-release-day', options: ['Wednesday'] },
+            { questionId: 'q-release-platforms', options: ['macOS', 'Linux'] },
+        ] });
+        expect(answered.chat?.pendingQuestions).toEqual([]);
+        expect(answered.chat?.pendingQuestion).toBeUndefined();
+        const { messages } = await chats().listMessages({ chatId: 'chat-coc-release' });
+        const asked = messages.flatMap(m => m.parts).flatMap(p => p.kind.case === 'question' ? [[p.kind.value.id, p.kind.value.answer]] : []);
+        expect(asked).toEqual([['q-release-day', 'Wednesday'], ['q-release-platforms', 'macOS, Linux']]);
+        await idle('chat-coc-release');
+    });
+
+    it('queues messages sent while working, drops one, steers another, then drains', async () => {
+        const made = await chats().createChat({ text: 'one two three four five six seven eight' });
+        const id = made.chat!.id;
+        const q1 = await chats().sendMessage({ chatId: id, text: 'queued first' });
+        await chats().sendMessage({ chatId: id, text: 'queued second', mode: ChatMode.RALPH });
+        const working = (await chats().getChat({ id })).chat!;
+        expect(working.queued.map(q => q.text)).toEqual(['queued first', 'queued second']);
+        const after = await chats().deleteQueuedMessage({ chatId: id, id: q1.message!.id });
+        expect(after.chat?.queued.map(q => q.text)).toEqual(['queued second']);
+        await chats().sendMessage({ chatId: id, text: 'steer now', delivery: DeliveryMode.STEER });
+        await idle(id);
+        await expect.poll(async () => (await chats().getChat({ id })).chat?.queued.length, { timeout: 5000 }).toBe(0);
+        await idle(id);
+        const { messages } = await chats().listMessages({ chatId: id });
+        expect(messages.filter(m => m.role === Role.USER).map(text)).toEqual(['one two three four five six seven eight', 'steer now', 'queued second']);
+        expect((await chats().getChat({ id })).chat?.mode).toBe(ChatMode.RALPH);
+    });
+
+    it('retries, edits with a removal event, and forks at a message', async () => {
+        const made = await chats().createChat({ text: 'first' });
+        const id = made.chat!.id;
+        await idle(id);
+        const retried = await chats().retryLastTurn({ chatId: id });
+        expect(text(retried.message!)).toBe('first');
+        await idle(id);
+        let { messages } = await chats().listMessages({ chatId: id });
+        expect(messages.map(m => m.role)).toEqual([Role.USER, Role.ASSISTANT]);
+
+        const controller = new AbortController();
+        const removed: string[] = [];
+        const reading = (async () => {
+            try {
+                for await (const res of chats().watchChat({ chatId: id }, { signal: controller.signal })) {
+                    if (res.event.case === 'removedMessageId') {removed.push(res.event.value);}
+                }
+            } catch (err) { if (!(err instanceof ConnectError && err.code === Code.Canceled)) {throw err;} }
+        })();
+        await new Promise(r => setTimeout(r, 50));
+        const edited = await chats().editMessage({ chatId: id, messageId: messages[0].id, text: 'second try' });
+        expect(text(edited.message!)).toBe('second try');
+        await expect.poll(() => removed.sort()).toEqual(messages.map(m => m.id).sort());
+        controller.abort();
+        await reading;
+        await idle(id);
+        await expect(chats().editMessage({ chatId: id, messageId: 'nope', text: 'x' })).rejects.toMatchObject({ code: Code.NotFound });
+
+        ({ messages } = await chats().listMessages({ chatId: id }));
+        const fork = await chats().forkChat({ chatId: id, messageId: messages[0].id });
+        expect(fork.chat?.id).not.toBe(id);
+        expect((await chats().listMessages({ chatId: fork.chat!.id })).messages.map(text)).toEqual(['second try']);
+    });
+
+    it('archives and moves chats, and lists archived ones only when asked', async () => {
+        const made = (await chats().createChat({ text: 'to move' })).chat!;
+        await idle(made.id);
+        const moved = (await chats().updateChat({ chat: { id: made.id, projectId: 'proj-coc' }, updateMask: { paths: ['project_id'] } })).chat!;
+        expect(moved).toMatchObject({ projectId: 'proj-coc', kind: ChatKind.THREAD });
+        expect(moved.id).not.toBe(made.id);
+        expect((await chats().getChat({ id: made.id })).chat?.archived).toBe(true);
+        const visible = async (req: object) => (await chats().listChats({ allProjects: true, includeDone: true, ...req })).chats.map(c => c.id);
+        expect(await visible({})).not.toContain(made.id);
+        expect(await visible({ includeArchived: true })).toContain(made.id);
+        await chats().updateChat({ chat: { id: moved.id, archived: true }, updateMask: { paths: ['archived'] } });
+        expect(await visible({})).not.toContain(moved.id);
+    });
+
+    it('pins (which unarchives), files, and moves a chat into a repo with UpdateChat', async () => {
+        const made = (await chats().createChat({ text: 'to file' })).chat!;
+        await idle(made.id);
+        await chats().updateChat({ chat: { id: made.id, archived: true }, updateMask: { paths: ['archived'] } });
+        const pinned = (await chats().updateChat({ chat: { id: made.id, pinned: true, folderId: 'folder-a' }, updateMask: { paths: ['pinned', 'folder_id'] } })).chat!;
+        expect(pinned).toMatchObject({ pinned: true, archived: false, folderId: 'folder-a' });
+        const inRepo = (await chats().updateChat({ chat: { id: made.id, repoId: 'repo-shortcuts' }, updateMask: { paths: ['repo_id'] } })).chat!;
+        expect(inRepo).toMatchObject({ repoId: 'repo-shortcuts', projectId: '', archived: false });
+        expect(inRepo.id).not.toBe(made.id);
+        expect((await chats().getChat({ id: made.id })).chat?.archived).toBe(true);
+        await expect(chats().updateChat({ chat: { id: inRepo.id }, updateMask: { paths: ['project_id', 'repo_id'] } })).rejects.toMatchObject({ code: Code.InvalidArgument });
+    });
+
+    it('keeps updated_at when UpdateChat marks read, pins or renames, so lists do not re-sort', async () => {
+        const before = (await chats().getChat({ id: 'chat-global-2' })).chat!;
+        const after = (await chats().updateChat({ chat: { id: 'chat-global-2', unread: false, pinned: true, title: 'Kept' }, updateMask: { paths: ['unread', 'pinned', 'title'] } })).chat!;
+        expect(after.title).toBe('Kept');
+        expect(after.updatedAt).toEqual(before.updatedAt);
+    });
+
+    it('answers several questions at once and retries a usage limit now', async () => {
+        await expect(chats().answerQuestion({ chatId: 'chat-coc-icon', answers: [{ questionId: 'q-icon', options: [] }] })).rejects.toMatchObject({ code: Code.InvalidArgument });
+        const answered = await chats().answerQuestion({ chatId: 'chat-coc-icon', answers: [{ questionId: 'q-icon', options: ['Glyph'], text: 'in blue' }] });
+        expect(answered.chat?.pendingQuestion).toBeUndefined();
+        const waiting = (await chats().getChat({ id: 'chat-global-2' })).chat!;
+        expect(waiting.usageLimit?.attempt).toBe(1);
+        const retried = await chats().retryNow({ chatId: 'chat-global-2' });
+        expect(retried.chat?.usageLimit).toBeUndefined();
+        await expect(chats().retryNow({ chatId: 'chat-global-2' })).rejects.toMatchObject({ code: Code.FailedPrecondition });
+    });
+});
+
+describe('mock CoC server: plugins and slash commands', () => {
+    let server: MockCocServer;
+    const transport = () => createCocTransport({ baseUrl: server.url });
+    const chats = () => createCocClient(ChatService, transport());
+    const plugins = () => createCocClient(PluginService, transport());
+
+    beforeAll(async () => { server = await startMockCocServer({ port: 0, replyDelayMs: 20 }); });
+    afterAll(() => server.close());
+
+    it('lists two plugins with chat > project > global enablement, and sets or clears a chat override', async () => {
+        const global = await plugins().listPlugins({});
+        expect(global.plugins.map(p => [p.id, p.enabled, p.globalSetting])).toEqual([
+            ['code-review@claude-plugins', true, PluginSetting.UNSPECIFIED],
+            ['github-tools@acme-plugins', false, PluginSetting.OFF],
+        ]);
+        const inProject = await plugins().listPlugins({ projectId: 'proj-coc', chatId: 'chat-coc-api' });
+        expect(inProject.plugins.map(p => [p.enabled, p.projectSetting])).toEqual([[true, PluginSetting.UNSPECIFIED], [true, PluginSetting.ON]]);
+
+        const off = await plugins().setPluginEnabled({ pluginId: 'github-tools@acme-plugins', scope: PluginScope.CHAT, scopeId: 'chat-coc-api', setting: PluginSetting.OFF, projectId: 'proj-coc' });
+        expect([off.plugin?.enabled, off.plugin?.chatSetting, off.plugin?.projectSetting]).toEqual([false, PluginSetting.OFF, PluginSetting.ON]);
+        const cleared = await plugins().setPluginEnabled({ pluginId: 'github-tools@acme-plugins', scope: PluginScope.CHAT, scopeId: 'chat-coc-api', projectId: 'proj-coc' });
+        expect([cleared.plugin?.enabled, cleared.plugin?.chatSetting]).toEqual([true, PluginSetting.UNSPECIFIED]);
+        await expect(plugins().setPluginEnabled({ pluginId: 'nope', scope: PluginScope.GLOBAL })).rejects.toMatchObject({ code: Code.NotFound });
+        await expect(plugins().setPluginEnabled({ pluginId: 'code-review@claude-plugins', scope: PluginScope.PROJECT })).rejects.toMatchObject({ code: Code.InvalidArgument });
+    });
+
+    it('lists built-in commands then enabled skills, sends a skill, and compacts', async () => {
+        const { commands } = await chats().listCommands({ repoId: 'repo-shortcuts' });
+        expect(commands.map(c => [c.name, c.kind, c.builtin])).toEqual([
+            ['compact', CommandKind.COMPACT, true], ['model', CommandKind.MODEL, true],
+            ['draft', CommandKind.SKILL, false], ['impl', CommandKind.SKILL, false], ['terse-replies', CommandKind.SKILL, false],
+        ]);
+        expect((await chats().listCommands({ chatId: 'chat-global-1' })).commands.map(c => c.name)).not.toContain('impl');
+
+        const made = await chats().createChat({ text: 'Spec the inbox', skills: ['draft'] });
+        await expect(chats().sendMessage({ chatId: made.chat!.id, text: 'x', skills: ['nope'] })).rejects.toMatchObject({ code: Code.InvalidArgument });
+        await expect.poll(async () => (await chats().getChat({ id: made.chat!.id })).chat?.state, { timeout: 5000 }).toBe(ChatState.IDLE);
+        const compacted = await chats().compactChat({ chatId: made.chat!.id, instructions: 'keep the open questions' });
+        expect(compacted.chat?.contextPercent).toBeLessThanOrEqual(3);
+        const { messages } = await chats().listMessages({ chatId: made.chat!.id });
+        expect(messages.at(-1)?.parts[0].kind.value).toBe('Compacted the conversation, focusing on: keep the open questions');
     });
 });

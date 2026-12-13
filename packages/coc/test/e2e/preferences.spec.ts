@@ -1,7 +1,7 @@
 /**
  * Preferences E2E Tests (007)
  *
- * Tests model preference persistence via /api/preferences, application to
+ * Tests model preference persistence (SettingService, WORKSPACE scope), application to
  * model <select> elements in AI dialogs, and cross-dialog synchronization.
  *
  * Preferences are stored server-side in the temp data directory
@@ -12,7 +12,7 @@ import * as fs from 'fs';
 import * as os from 'os';
 import * as path from 'path';
 import { test, expect, safeRmSync, getTaskRoot } from './fixtures/server-fixture';
-import { seedWorkspace } from './fixtures/seed';
+import { getWorkspaceSettings, patchWorkspaceSettings, seedWorkspace } from './fixtures/seed';
 import { createRepoFixture, createTasksFixture } from './fixtures/repo-fixtures';
 import { gotoWorkspace } from './fixtures/remote-shell';
 
@@ -147,6 +147,15 @@ test.describe('Preferences (007)', () => {
         await page.route('**/api/agent-providers/*/models', route =>
             route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ provider: 'copilot', models: MOCK_MODELS }) }),
         );
+        // The model pickers read the catalog over ProviderService RPC (proto JSON).
+        await page.route('**/rpc/coc.v1.ProviderService/ListModels', route =>
+            route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({
+                models: MOCK_MODELS.map(m => ({ id: m.id, name: m.name, enabled: true, contextWindowTokens: '128000' })),
+            }) }),
+        );
+        await page.route('**/rpc/coc.v1.ProviderService/ListModelEfforts', route =>
+            route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ efforts: {} }) }),
+        );
         // Empty effort-tiers keeps the model-picker chip (not the tier selector) visible.
         await page.route('**/api/agent-providers/*/effort-tiers', route =>
             route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ provider: 'copilot', effortTiers: {}, defaults: {} }) }),
@@ -226,8 +235,7 @@ test.describe('Preferences (007)', () => {
             // Wait for the fire-and-forget PATCH to settle.
             await page.waitForTimeout(500);
 
-            const res = await page.request.get(`${serverUrl}/api/workspaces/ws-prefs/preferences`);
-            const prefs = await res.json();
+            const prefs = await getWorkspaceSettings(serverUrl, 'ws-prefs');
             expect(prefs.lastChatProvider).toBe('codex');
         } finally {
             safeRmSync(tmpDir);
@@ -239,10 +247,8 @@ test.describe('Preferences (007)', () => {
         try {
             await setupRepoForPrefs(page, serverUrl, tmpDir, dataDir);
 
-            // Pre-set provider preference via per-workspace API.
-            await page.request.patch(`${serverUrl}/api/workspaces/ws-prefs/preferences`, {
-                data: { lastChatProvider: 'codex' },
-            });
+            // Pre-set provider preference at workspace scope.
+            await patchWorkspaceSettings(serverUrl, 'ws-prefs', { lastChatProvider: 'codex' });
 
             // Reload to pick up preference.
             await page.reload();
@@ -334,13 +340,10 @@ test.describe('Preferences (007)', () => {
             await setupRepoForPrefs(page, serverUrl, tmpDir, dataDir);
 
             // Pre-set lastSkills via per-workspace API
-            await page.request.patch(`${serverUrl}/api/workspaces/ws-prefs/preferences`, {
-                data: { lastSkills: { task: 'impl' } },
-            });
+            await patchWorkspaceSettings(serverUrl, 'ws-prefs', { lastSkills: { task: 'impl' } });
 
             // Verify persistence via GET (server coerces single string to array for multi-skill support)
-            const res = await page.request.get(`${serverUrl}/api/workspaces/ws-prefs/preferences`);
-            const prefs = await res.json();
+            const prefs = await getWorkspaceSettings(serverUrl, 'ws-prefs');
             expect(prefs.lastSkills?.task).toEqual(['impl']);
         } finally {
             safeRmSync(tmpDir);
@@ -417,13 +420,10 @@ test.describe('Preferences (007)', () => {
             await setupRepoForPrefs(page, serverUrl, tmpDir, dataDir);
 
             // Set depth and effort preferences via API
-            await page.request.patch(`${serverUrl}/api/workspaces/ws-prefs/preferences`, {
-                data: { lastDepth: 'deep', lastEffort: 'high' },
-            });
+            await patchWorkspaceSettings(serverUrl, 'ws-prefs', { lastDepth: 'deep', lastEffort: 'high' });
 
             // Verify persistence via GET
-            const res = await page.request.get(`${serverUrl}/api/workspaces/ws-prefs/preferences`);
-            const prefs = await res.json();
+            const prefs = await getWorkspaceSettings(serverUrl, 'ws-prefs');
             expect(prefs.lastDepth).toBe('deep');
             expect(prefs.lastEffort).toBe('high');
         } finally {
@@ -437,13 +437,10 @@ test.describe('Preferences (007)', () => {
             await setupRepoForPrefs(page, serverUrl, tmpDir, dataDir);
 
             // Set per-mode models via API; legacy Plan is accepted but not re-exposed.
-            await page.request.patch(`${serverUrl}/api/workspaces/ws-prefs/preferences`, {
-                data: { lastModels: { ask: 'gpt-4', plan: 'claude-3-5-sonnet' } },
-            });
+            await patchWorkspaceSettings(serverUrl, 'ws-prefs', { lastModels: { ask: 'gpt-4', plan: 'claude-3-5-sonnet' } });
 
             // Verify persistence via GET
-            const res = await page.request.get(`${serverUrl}/api/workspaces/ws-prefs/preferences`);
-            const prefs = await res.json();
+            const prefs = await getWorkspaceSettings(serverUrl, 'ws-prefs');
             expect(prefs.lastModels?.ask).toBe('gpt-4');
             expect(prefs.lastModels?.plan).toBeUndefined();
 

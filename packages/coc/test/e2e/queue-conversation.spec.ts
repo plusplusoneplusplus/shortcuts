@@ -13,7 +13,7 @@ import * as fs from 'fs';
 import * as os from 'os';
 import * as path from 'path';
 import { test, expect, safeRmSync } from './fixtures/server-fixture';
-import { seedQueueTask, seedConversationTurns, seedWorkspace, request } from './fixtures/seed';
+import { seedQueueTask, seedConversationTurns, seedWorkspace, request, updateServerSettings } from './fixtures/seed';
 import type { Page } from '@playwright/test';
 import { openMoreMenuTimestamp } from './helpers/message-menu';
 
@@ -132,10 +132,7 @@ async function waitForSseSubscribed(page: Page): Promise<void> {
  * into the whisper group (the default `toolCompactness=3`).
  */
 async function setToolCompactness(serverUrl: string, value: 0 | 1 | 2 | 3 = 0): Promise<void> {
-    await request(`${serverUrl}/api/admin/config`, {
-        method: 'PUT',
-        body: JSON.stringify({ toolCompactness: value }),
-    });
+    await updateServerSettings(serverUrl, { toolCompactness: value });
 }
 
 /** Poll GET /api/queue/:id until the task reaches a terminal status. */
@@ -615,9 +612,9 @@ test.describe('Queue Task Conversation – User Input & Follow-up', () => {
             // Placeholder text (RichTextInput stores it on data-placeholder, not
             // the standard placeholder attribute, because the underlying
             // contenteditable div has no native placeholder support). The
-            // stacked layout uses "Reply to CoC, ..." while the legacy
+            // stacked layout uses "Reply, or type / ..." while the legacy
             // compact layout uses "Send a message ...".
-            await expect(page.locator('[data-testid="activity-chat-input"]')).toHaveAttribute('data-placeholder', /[Cc]ontinue|message|Send a message|Reply to CoC/i);
+            await expect(page.locator('[data-testid="activity-chat-input"]')).toHaveAttribute('data-placeholder', /[Cc]ontinue|message|Send a message|Reply/i);
         } finally {
             cleanup();
         }

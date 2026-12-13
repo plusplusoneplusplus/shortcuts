@@ -20,6 +20,7 @@
  * per-clone request routing).
  */
 
+import { fetchRemoteServers } from '../utils/serverRegistry';
 import {
     CocClient,
     type GitInfoResponse,
@@ -373,7 +374,7 @@ async function loadOnlineSource(
 export async function aggregateRemoteWorkspaces(): Promise<AggregatedRemoteWorkspaces> {
     let servers: RemoteServer[];
     try {
-        servers = await getSpaCocClient().servers.list();
+        servers = await fetchRemoteServers();
     } catch {
         // Registry unavailable: nothing to aggregate. Local flow is unaffected.
         registerCloneBaseUrls([]);

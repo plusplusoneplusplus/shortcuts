@@ -23,6 +23,11 @@ export type OpenProjectInstructions = (workspaceId: string) => void;
 const ProjectInstructionsOpenerContext = createContext<OpenProjectInstructions | null>(null);
 export const ProjectInstructionsOpenerProvider = ProjectInstructionsOpenerContext.Provider;
 
+/** The host's project instructions opener, or null outside the Projects look. */
+export function useProjectInstructionsOpener(): OpenProjectInstructions | null {
+    return useContext(ProjectInstructionsOpenerContext);
+}
+
 /** The open chat's first unread turn index (frozen when the chat opened), or null. */
 const ChatUnreadTurnContext = createContext<number | null>(null);
 export const ChatUnreadTurnProvider = ChatUnreadTurnContext.Provider;

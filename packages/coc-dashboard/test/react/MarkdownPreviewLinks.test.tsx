@@ -20,7 +20,7 @@ const mocks = vi.hoisted(() => ({
     request: vi.fn(),
     clientFor: vi.fn(),
 }));
-vi.mock('@plusplusoneplusplus/forge/editor/rendering', () => import('../../../forge/src/editor/rendering'));
+vi.mock('@plusplusoneplusplus/coc-shared/editor/rendering', () => import('@plusplusoneplusplus/coc-shared/editor/rendering'));
 vi.mock('../../src/react/features/repo-detail/explorer/explorerApi', () => ({
     explorerApi: { readBlob: mocks.readBlob, writeBlob: vi.fn() },
 }));
@@ -130,8 +130,8 @@ describe('Markdown preview source links', () => {
         localStorage.setItem('split-workspace:panel:dock-open', '0');
         render(hosted(<PreviewPane repoId="ws" routingRef={null} filePath="docs/plan.md" fileName="plan.md" markdownPreview />));
         const preview = await screen.findByTestId('preview-markdown');
-        expect(preview.innerHTML).toContain('md-link');
-        const first = click(preview.querySelector('.md-link')!);
+        expect(preview.innerHTML).toContain('md-local-file-link');
+        const first = click(preview.querySelector('a.md-local-file-link')!);
         expect(first.defaultPrevented).toBe(true);
         // Owner discovery and the tab open settle asynchronously; slow macOS runners exceed the 1s default.
         await waitFor(() => expect((readUnifiedPanelState('panel').chatTabs.chat ?? [])).toHaveLength(1), { timeout: 5_000 });
@@ -143,8 +143,8 @@ describe('Markdown preview source links', () => {
         expect(localStorage.getItem('split-workspace:panel:dock-open')).toBe('1');
         expect(Object.values(initial.activeByScope)).toContain((initial.chatTabs.chat ?? [])[0].id);
         // The renderer can update while the file's mounted buffer remains alive.
-        const link = preview.querySelector('.md-link')!;
-        link.setAttribute('data-href', '../src/a%20file.ts#L7-L9');
+        const link = preview.querySelector('a.md-local-file-link')!;
+        link.setAttribute('href', '../src/a%20file.ts#L7-L9');
         click(link);
         await waitFor(() => expect((readUnifiedPanelState('panel').chatTabs.chat ?? [])[0].line).toBe(7), { timeout: 5_000 });
         expect((readUnifiedPanelState('panel').chatTabs.chat ?? [])).toHaveLength(1);

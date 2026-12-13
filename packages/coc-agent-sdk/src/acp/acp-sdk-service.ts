@@ -15,7 +15,15 @@
  */
 
 import type { PermissionRequest } from '@github/copilot-sdk';
-import type { Attachment, MCPServerConfig, ReasoningEffort, ProviderCompactionEvent, SendMessageOptions, TokenUsage, ToolEvent } from '../types';
+import type {
+    Attachment,
+    MCPServerConfig,
+    ProviderCompactionEvent,
+    SendMessageOptions,
+    TokenUsage,
+    ToolEvent,
+} from '../types';
+import type { ReasoningEffort } from '@plusplusoneplusplus/coc-shared';
 import { denyAllPermissions, isPermissionApproved } from '../types';
 import type { ToolCall } from '../tool-call';
 import type {

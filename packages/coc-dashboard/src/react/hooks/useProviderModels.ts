@@ -3,10 +3,14 @@
  * Fetches model catalog, enabled/reasoning-effort state, and query
  * operations from GET /api/agent-providers/:provider/models*.
  */
+import { getModelEfforts, listProviderModels, providerTargetFor, setEnabledModels, setModelEffort, type ProviderRpcTarget } from '../api/providerModels';
 import { useState, useEffect, useCallback } from 'react';
-import { getSupportedReasoningEfforts, KNOWN_REASONING_EFFORTS } from '@plusplusoneplusplus/coc-agent-sdk/model-reasoning';
+import {
+    getSupportedReasoningEfforts,
+    KNOWN_REASONING_EFFORTS,
+} from '@plusplusoneplusplus/coc-shared/models/model-reasoning';
 import type { CocClient } from '@plusplusoneplusplus/coc-client';
-import { getCocClientFor, getSpaCocClient, getSpaCocClientErrorMessage } from '../api/cocClient';
+import { getSpaCocClientErrorMessage } from '../api/cocClient';
 import { getOrFetchConfig, peekConfig, invalidateConfig, configCacheKey } from '../api/staticConfigCache';
 
 /** Billing metadata preserved from the model catalog (e.g. tokenPrices.longContext.contextMax). */
@@ -102,10 +106,12 @@ export type AgentProvider = 'copilot' | 'codex' | 'claude' | 'opencode' | 'freeh
 export interface ProviderModelsOwner {
     baseUrl?: string;
     client?: CocClient;
+    /** The Admin target's RPC route: its REST base and scoped fetch. */
+    target?: ProviderRpcTarget;
 }
 
-function ownerClient(owner?: ProviderModelsOwner): CocClient {
-    return owner?.client ?? (owner?.baseUrl ? getCocClientFor(owner.baseUrl) : getSpaCocClient());
+function ownerTarget(owner?: ProviderModelsOwner): ProviderRpcTarget {
+    return owner?.target ?? providerTargetFor(owner?.baseUrl);
 }
 
 export function useProviderModels(provider: AgentProvider, owner?: ProviderModelsOwner): {
@@ -135,7 +141,7 @@ export function useProviderModels(provider: AgentProvider, owner?: ProviderModel
         }
         setLoading(true);
         setError(null);
-        getOrFetchConfig(key, () => ownerClient(owner).agentProviders.listModels(provider))
+        getOrFetchConfig(key, () => listProviderModels(provider, ownerTarget(owner)))
             .then((data: unknown) => {
                 setModels(mapModelsResponse(data));
             })
@@ -178,7 +184,7 @@ export function useProviderModelConfig(provider: AgentProvider, owner?: Provider
         let cancelled = false;
         getOrFetchConfig(
             configCacheKey.reasoningEfforts(provider, baseUrl),
-            () => ownerClient(owner).agentProviders.getReasoningEfforts(provider),
+            () => getModelEfforts(provider, ownerTarget(owner)),
         )
             .then((data) => {
                 if (cancelled) return;
@@ -196,7 +202,7 @@ export function useProviderModelConfig(provider: AgentProvider, owner?: Provider
         try {
             const updated = localModels.map(m => m.id === modelId ? { ...m, enabled } : m);
             const enabledModels = updated.filter(m => m.id === modelId ? enabled : m.enabled).map(m => m.id);
-            await ownerClient(owner).agentProviders.setEnabledModels(provider, enabledModels);
+            await setEnabledModels(provider, enabledModels, ownerTarget(owner));
             // Enabled-model set changed — drop the cached catalog so other
             // consumers (e.g. the chat model picker) refetch (AC-05).
             invalidateConfig(configCacheKey.models(provider, baseUrl));
@@ -217,7 +223,7 @@ export function useProviderModelConfig(provider: AgentProvider, owner?: Provider
             setReasoningEfforts({ ...reasoningEfforts, [modelId]: effort });
         }
         try {
-            await ownerClient(owner).agentProviders.setReasoningEffort(provider, modelId, effort);
+            await setModelEffort(provider, modelId, effort, ownerTarget(owner));
             // Reasoning-effort map changed — drop the cached map so the next
             // read refetches (AC-05).
             invalidateConfig(configCacheKey.reasoningEfforts(provider, baseUrl));

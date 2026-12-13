@@ -1,10 +1,10 @@
 import { expect, test } from './fixtures/server-fixture';
 import { createMultiCommitRepo, gotoGitCommit, toggleCommitChat } from './fixtures/git-fixtures';
-import { request, seedProcess, seedWorkspace } from './fixtures/seed';
+import { request, seedProcess, seedWorkspace, updateServerSettings } from './fixtures/seed';
 import { execFileSync } from 'child_process';
 import { writeFileSync } from 'fs';
 import { join } from 'path';
-import { resolveCanonicalOriginId } from '@plusplusoneplusplus/forge';
+import { resolveCanonicalOriginId } from '@plusplusoneplusplus/coc-shared';
 
 const WORKSPACE_ID = 'ws-commit-chat-lens';
 const WORK_ITEM_ID = 'wi-commit-chat-lens';
@@ -64,12 +64,9 @@ async function seedWorkItemCommit(serverUrl: string, workspaceId: string, repoDi
 }
 
 async function enableCommitChatLensFeature(serverUrl: string, dormantMode?: 'ghost' | 'pill'): Promise<void> {
-    const res = await request(`${serverUrl}/api/admin/config`, {
-        method: 'PUT',
-        body: JSON.stringify({
-            'features.commitChatLens': true,
-            ...(dormantMode ? { 'features.commitChatLensDormantMode': dormantMode } : {}),
-        }),
+    const res = await updateServerSettings(serverUrl, {
+        'features.commitChatLens': true,
+        ...(dormantMode ? { 'features.commitChatLensDormantMode': dormantMode } : {}),
     });
     if (res.status !== 200) {
         throw new Error(`Failed to enable commit chat lens feature: ${res.status} ${res.body}`);

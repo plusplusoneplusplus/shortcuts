@@ -357,6 +357,10 @@ vi.mock('../../../src/react/features/chat/source-canvas', async () => {
             onClick: () => props.onNavigate?.(sourceFile),
         }, sourceFile.fullPath)),
         R.createElement('button', { 'data-testid': 'source-canvas-close', onClick: props.onClose }, 'Close')),
+        SourceCanvasPanel: (props: any) => R.createElement('div', {
+            'data-testid': 'source-canvas-panel',
+            'data-path': props.fileRef?.fullPath ?? '',
+        }, R.createElement('button', { 'data-testid': 'source-canvas-panel-close', onClick: props.onClose }, 'Close')),
         useSourceCanvasState: (opts: any) => {
             const [fileRef, setFileRef] = R.useState<any>(null);
             const onOpenRef = R.useRef(opts?.onOpen);
@@ -410,6 +414,7 @@ vi.mock('../../../src/react/repos/workspacesWithRemote', () => ({
 
 // Now import the component under test (after mocks)
 import { ChatDetail } from '../../../src/react/features/chat/ChatDetail';
+import { HISTORY_STEP_KEY } from '../../../src/react/hooks/ui/useHistoryStep';
 
 // ── Helpers ─────────────────────────────────────────────────────────────────
 
@@ -969,7 +974,62 @@ describe('ChatDetail — source-link entry point with the unified right panel (A
         await waitFor(() => expect(screen.getByTestId('source-canvas-dock')).toBeTruthy());
         expect(visibleTabs(readUnifiedPanelState(WS_ID), 'task-A')).toEqual([]);
     });
+
+    it('opens a file over the conversation in a panel thread, with back to the thread and Open beside', async () => {
+        render(<Wrap><ChatDetail taskId="task-A" workspaceId={WS_ID} fileLinksCover /></Wrap>);
+        dispatchSourceLink({ filePath: '/repos/main/src/app.ts', wsId: WS_ID });
+
+        await waitFor(() => expect(screen.getByTestId('chat-file-step')).toBeTruthy());
+        expect(screen.getByTestId('source-canvas-panel').getAttribute('data-path')).toBe('/repos/main/src/app.ts');
+        // Covers the chat instead of splitting it; the conversation stays mounted underneath.
+        expect(screen.queryByTestId('source-canvas-dock')).toBeNull();
+        expect(screen.getByTestId('activity-chat-detail')).toBeTruthy();
+
+        fireEvent.click(screen.getByTestId('chat-file-step-back'));
+        expect(screen.queryByTestId('chat-file-step')).toBeNull();
+        expect(screen.queryByTestId('source-canvas-dock')).toBeNull();
+        await settleHistory();
+
+        dispatchSourceLink({ filePath: '/repos/main/src/app.ts', wsId: WS_ID });
+        await waitFor(() => expect(screen.getByTestId('chat-file-step')).toBeTruthy());
+        fireEvent.click(screen.getByTestId('chat-file-step-beside'));
+        expect(screen.queryByTestId('chat-file-step')).toBeNull();
+        await settleHistory();
+        expect(screen.getByTestId('source-canvas-dock').getAttribute('data-path')).toBe('/repos/main/src/app.ts');
+
+        // Closing the side column resets the choice: the next link covers again.
+        fireEvent.click(screen.getByTestId('source-canvas-close'));
+        dispatchSourceLink({ filePath: '/repos/main/src/b.ts', wsId: WS_ID });
+        await waitFor(() => expect(screen.getByTestId('chat-file-step')).toBeTruthy());
+
+        // Escape and browser Back dismiss the file, not the thread under it.
+        fireEvent.keyDown(window, { key: 'Escape' });
+        expect(screen.queryByTestId('chat-file-step')).toBeNull();
+        await settleHistory();
+        dispatchSourceLink({ filePath: '/repos/main/src/b.ts', wsId: WS_ID });
+        await waitFor(() => expect(screen.getByTestId('chat-file-step')).toBeTruthy());
+        await waitFor(() => expect(isStepEntry()).toBe(true));
+        await act(async () => { window.history.back(); });
+        await waitFor(() => expect(screen.queryByTestId('chat-file-step')).toBeNull());
+        expect(screen.getByTestId('activity-chat-detail')).toBeTruthy();
+    });
 });
+
+/** Lets the file step drop its history entry (a timer, then an async Back), as it would between clicks. */
+const isStepEntry = () => {
+    const state = window.history.state as Record<string, unknown> | null;
+    return !!state && typeof state === 'object' && state[HISTORY_STEP_KEY] === true;
+};
+
+/**
+ * Wait until a closed file step has dropped its history entry. The drop is a
+ * timer plus jsdom's async traversal, so a fixed sleep can return before the
+ * popstate lands under CI load and let that late Back close the next step.
+ */
+async function settleHistory() {
+    await waitFor(() => expect(isStepEntry()).toBe(false));
+    await act(async () => { await new Promise(resolve => setTimeout(resolve, 20)); });
+}
 
 describe('ChatDetail — Implement-plan path with the unified right panel', () => {
     beforeEach(() => {

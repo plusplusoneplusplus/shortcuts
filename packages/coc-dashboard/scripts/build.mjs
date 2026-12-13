@@ -51,6 +51,8 @@ const spaAliases = {
     '@spa/features': `${SPA_ROOT}/features`,
     '@spa/ui': `${SPA_ROOT}/ui`,
     '@spa/shared': `${SPA_ROOT}/shared`,
+    // Bundled from source so the dashboard build needs no coc-api dist.
+    '@plusplusoneplusplus/coc-api': '../coc-api/src/index.ts',
 };
 
 // Main dashboard SPA

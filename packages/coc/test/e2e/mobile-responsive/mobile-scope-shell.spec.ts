@@ -11,7 +11,7 @@
  */
 
 import { test, expect } from '../fixtures/server-fixture';
-import { request, seedWorkspace } from '../fixtures/seed';
+import { request, seedWorkspace, patchUserSettings } from '../fixtures/seed';
 
 /** iPhone 14/15-class viewport — the narrowest shape the redesign targets. */
 const PHONE = { width: 390, height: 844 };
@@ -25,12 +25,9 @@ test.use({ viewport: PHONE, hasTouch: true });
 /** Seed one member repo plus a group holding it; returns the `group-` id. */
 async function seedGroup(serverUrl: string): Promise<string> {
     await seedWorkspace(serverUrl, MEMBER_ID, MEMBER_NAME);
-    await request(`${serverUrl}/api/preferences`, {
-        method: 'PATCH',
-        body: JSON.stringify({
-            hasSeenWelcome: true,
-            onboardingProgress: { dismissed: true, hasCompletedTour: true },
-        }),
+    await patchUserSettings(serverUrl, {
+        hasSeenWelcome: true,
+        onboardingProgress: { dismissed: true, hasCompletedTour: true },
     });
     const res = await request(`${serverUrl}/api/repo-groups`, {
         method: 'POST',

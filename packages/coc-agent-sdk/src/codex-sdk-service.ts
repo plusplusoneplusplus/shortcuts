@@ -27,6 +27,7 @@ import type { ISDKService, IAvailabilityResult, IModelInfo, IInvocationResult, T
 import { RewindUnsupportedError, CompactUnsupportedError } from './sdk-service-interface';
 import type { IAccountQuotaResult, IAccountQuotaSnapshot } from './copilot-sdk-service';
 import type { ToolCall } from './tool-call';
+import { randomUUID } from 'crypto';
 import { sdkServiceRegistry, CODEX_PROVIDER } from './sdk-service-registry';
 import { WarmClientRegistry, makeWarmKey, WarmClientFactory } from './warm-client-registry';
 import type { WarmStateChangeListener, WarmStatus } from './warm-client-registry';
@@ -42,7 +43,7 @@ import { cocToolBridgeServer } from './llm-tools/bridge-server';
 import { buildCocLlmToolsHttpMcpConfig, COC_LLM_TOOLS_MCP_SERVER_NAME } from './llm-tools/mcp-config';
 import { isSupportedCodexImagePath } from './image-converter';
 import { getModelContextWindow } from './model-registry';
-import { createCodexCompactionWatcher, locateCodexRollout, readCodexRolloutContextUsage } from './codex-rollout-usage';
+import { createCodexCompactionWatcher, locateCodexRollout, readCodexRolloutContextUsage, readCodexRolloutModel } from './codex-rollout-usage';
 import { createMidTurnUsagePoller, type MidTurnTokenUsage } from './mid-turn-usage';
 import { IdleWatchdog, idleTimeoutErrorMessage } from './idle-watchdog';
 import { resolveCodexExecutablePath } from './codex-exec-path';
@@ -53,6 +54,7 @@ import * as readline from 'readline';
 import * as path from 'path';
 import * as os from 'os';
 import * as fs from 'fs/promises';
+import { separateTextBlock } from './text-blocks';
 
 // ============================================================================
 // Install mode detection
@@ -1452,8 +1454,9 @@ export class CodexSDKService implements ISDKService {
                 }
                 if (event.type === 'item.completed') {
                     if ((event.item?.type === 'agent_message' || event.item?.type === 'agentMessage') && event.item.text) {
-                        chunks.push(event.item.text);
-                        options.onStreamingChunk?.(event.item.text);
+                        const text = separateTextBlock(chunks[chunks.length - 1], event.item.text);
+                        chunks.push(text);
+                        options.onStreamingChunk?.(text);
                         continue;
                     }
                     await this.handleCodexToolItem(event.item, 'completed', options, toolCalls, startedToolCalls, completedToolCalls, fileChangeDiffTracker);
@@ -1483,6 +1486,9 @@ export class CodexSDKService implements ISDKService {
             if (tokenUsage && threadId && !abortController.signal.aborted) {
                 tokenUsage = await this.enrichCodexContextUsage(tokenUsage, threadId);
             }
+            // With no model requested codex runs its own default; name it from
+            // the rollout so the turn and the chat's usage are not "unknown".
+            const reportedModel = effectiveModel ?? (threadId ? await this.readRolloutModel(threadId) : undefined);
 
             // Empty chunk signals end-of-stream to the executor's streaming consumer.
             options.onStreamingChunk?.('');
@@ -1492,7 +1498,7 @@ export class CodexSDKService implements ISDKService {
                 response: chunks.join(''),
                 sessionId: threadId,
                 ...(tokenUsage ? { tokenUsage } : {}),
-                effectiveModel,
+                effectiveModel: reportedModel,
                 ...(toolCalls.size > 0 ? { toolCalls: Array.from(toolCalls.values()) } : {}),
             } as IInvocationResult;
         } catch (err) {
@@ -1518,6 +1524,24 @@ export class CodexSDKService implements ISDKService {
             ? idleTimeoutErrorMessage(options.idleTimeoutMs ?? 0)
             : `Request timed out after ${options.timeoutMs ?? 0}ms`;
     }
+
+    /** The model a thread's rollout says codex used. Best effort: never throws. */
+    private async readRolloutModel(threadId: string): Promise<string | undefined> {
+        try {
+            const rolloutPath = await locateCodexRollout(threadId, {
+                sessionsRoot: this.codexSessionsRoot,
+                cachedPath: this.rolloutPathByThread.get(threadId),
+            });
+            if (!rolloutPath) return undefined;
+            this.rolloutPathByThread.set(threadId, rolloutPath);
+            return await this.readRolloutModelFrom(rolloutPath);
+        } catch {
+            return undefined;
+        }
+    }
+
+    /** Held as a field so tests can stub the file read. */
+    private readRolloutModelFrom = readCodexRolloutModel;
 
     /**
      * One mid-turn rollout read. Returns only the context-meter fields, shaped
@@ -1599,6 +1623,10 @@ export class CodexSDKService implements ISDKService {
         completedToolCalls: Set<string>,
         fileChangeDiffTracker: CodexFileChangeDiffTracker,
     ): Promise<void> {
+        if (item?.type && this.normalizeCodexItemType(item.type) === 'todolist') {
+            this.emitCodexTodoList(item, options, toolCalls);
+            return;
+        }
         const effectivePhase = phase === 'updated' && this.isTerminalCodexToolItem(item) ? 'completed' : phase;
         const normalized = await this.normalizeCodexToolItem(item, effectivePhase, fileChangeDiffTracker);
         if (!normalized) return;
@@ -1662,6 +1690,32 @@ export class CodexSDKService implements ISDKService {
                 parameters: normalized.parameters,
                 result: normalized.result,
             });
+    }
+
+    /** Last todo_list contents reported per Codex item id, so unchanged updates are skipped. */
+    private readonly codexTodoSnapshots = new Map<string, string>();
+
+    /**
+     * Codex keeps its to-do list in one `todo_list` item that it updates as
+     * steps change. Each change is reported as its own completed `todo_list`
+     * call carrying the whole list, so the dashboard's checklist card can take
+     * the latest one, live and after a reload.
+     */
+    private emitCodexTodoList(item: NonNullable<CodexItemEvent['item']>, options: SendMessageOptions, toolCalls: Map<string, ToolCall>): void {
+        const raw = (item as { items?: unknown }).items;
+        const items = (Array.isArray(raw) ? raw : [])
+            .map(entry => ({ text: typeof entry?.text === 'string' ? entry.text : '', completed: !!entry?.completed }))
+            .filter(entry => entry.text.trim());
+        if (!item.id || items.length === 0) return;
+        const snapshot = JSON.stringify(items);
+        if (this.codexTodoSnapshots.get(item.id) === snapshot) return;
+        this.codexTodoSnapshots.set(item.id, snapshot);
+        const id = `${item.id}:todo:${randomUUID()}`;
+        const parameters = { items };
+        const now = new Date();
+        toolCalls.set(id, { id, name: 'todo_list', status: 'completed', startTime: now, endTime: now, args: parameters, result: '' });
+        this.emitToolEvent(options, { type: 'tool-start', toolCallId: id, toolName: 'todo_list', parameters });
+        this.emitToolEvent(options, { type: 'tool-complete', toolCallId: id, toolName: 'todo_list', parameters, result: '' });
     }
 
     private emitToolEvent(options: SendMessageOptions, event: ToolEvent): void {

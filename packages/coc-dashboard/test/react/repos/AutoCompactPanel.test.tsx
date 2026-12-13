@@ -268,11 +268,11 @@ describe('approved chat auto-compact popover', () => {
         const markerId = renderer === 'composer' ? 'composer-ctx-threshold-marker' : 'ctx-threshold-marker';
         expect(screen.getByTestId(markerId).style.left).toBe(`${700_000 / 922_000 * 100}%`);
         rerender(<Harness client={client} initial={enabled} renderer={renderer} tokenLimit={700_000} />);
-        expect(status().textContent).toMatch(/meets\/exceeds/);
+        expect(status().textContent).not.toMatch(/meets\/exceeds/);
         expect(screen.queryByTestId(markerId)).toBeNull();
         rerender(<Harness client={client} initial={enabled} renderer={renderer} tokenLimit={600_000} />);
         expect(input().value).toBe('700');
-        expect(status().textContent).toMatch(/meets\/exceeds.*may not fire/);
+        expect(status().textContent).not.toMatch(/may not fire/);
         expect(screen.queryByTestId(markerId)).toBeNull();
         rerender(<Harness client={client} initial={enabled} renderer={renderer} tokenLimit={0} />);
         expect(input().value).toBe('700');

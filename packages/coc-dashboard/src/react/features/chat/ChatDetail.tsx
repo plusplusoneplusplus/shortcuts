@@ -22,6 +22,7 @@ import { useToolInventoryUpdates } from './hooks/useToolInventoryUpdates';
 import { isChatStyle, type ChatStyle, type ProcessAutoCompactState } from '@plusplusoneplusplus/coc-client';
 import { getCocClientForWorkspace, lookupCloneBaseUrl, resolveCloneRoute } from '../../repos/cloneRegistry';
 import { buildRemoteCloneKey, parseRemoteCloneKey } from '../../repos/cloneIdentity';
+import { chatTargetForClient, deleteQueuedMessage, forkChat, retryUsageLimitNow } from '../../api/chatUpdates';
 import { useBrowserControlScope } from '../../shared/file-path/browser-control-scope';
 import { isRemoteWorkspace } from '../../repos/remoteWorkspaceAggregation';
 import { useWorkspaceRemoteUrl } from '../../repos/useWorkspaceRemoteUrl';
@@ -48,13 +49,13 @@ import { buildMetadataProcess, isProjectOrchestratorChat } from '../../utils/cha
 import { resolveChatWorkspaceId } from '../../utils/resolveChatWorkspaceId';
 import type { QueuedMessage } from '../../utils/chatUtils';
 import { useChatSSE } from './hooks/useChatSSE';
-import { SourceCanvasDock, useConversationSourceFiles, useSourceCanvasState, useSourceCanvasContent, useSourceCanvasTree } from './source-canvas';
+import { SourceCanvasDock, SourceCanvasPanel, useConversationSourceFiles, useSourceCanvasState, useSourceCanvasContent, useSourceCanvasTree } from './source-canvas';
+import { useHistoryStep } from '../../hooks/ui/useHistoryStep';
 import { deriveOpenCanvasMemory, type OpenCanvasMemory } from './openCanvasMemory';
 import { WhisperDiffDock, useWhisperDiffPanelState, useWhisperDiffState, WHISPER_DIFF_EVENT } from './whisper-diff';
 import type { WhisperDiffOpenContext } from './conversation/tool-calls/WhisperCollapsedGroup';
 import { useUnifiedPanelHostForChat } from '../repo-detail/unified-right-panel/unifiedPanelHost';
-import { setWorkspaceDockOpen, useWorkspaceDockToggle } from '../repo-detail/WorkspaceDockToggle';
-import { useUnifiedPanelTree } from '../repo-detail/unified-right-panel/unifiedPanelTree';
+import { usePanelExplorerToggle } from '../repo-detail/unified-right-panel/usePanelExplorerToggle';
 import { openUnifiedPanelTab } from '../repo-detail/unified-right-panel/unifiedPanelOpen';
 import { publishUnifiedCanvasEvent, routeUnifiedCanvasUpdate } from '../repo-detail/unified-right-panel/unifiedCanvasEvents';
 import { publishUnifiedChatCanvasActions, withdrawUnifiedChatCanvasActions, type UnifiedChatCanvasActions } from '../repo-detail/unified-right-panel/unifiedChatCanvasActions';
@@ -94,7 +95,7 @@ import { useChatPadEnabled } from '../../hooks/feature-flags/useChatPadEnabled';
 import { useChatPad } from './pad/useChatPad';
 import { useChatPadView } from './pad/chat-pad-view-state';
 import { ChatPadCard } from './pad/ChatPadCard';
-import { resolveLoadedTaskMode } from './chatMode';
+import { latestUserTurnMode, resolveLoadedTaskMode } from './chatMode';
 import { isJobManagedChat, useChatAutoCompact } from './AutoCompactPanel';
 import { normalizeChatMode } from '../../repos/modeConfig';
 import { isRalphEnabled, isCanvasEnabled, isCronEnabled, getDefaultProvider, isEffortLevelsEnabled, getDefaultChatStyle } from '../../utils/config';
@@ -211,6 +212,8 @@ export interface ChatDetailProps {
      * existing consumers are unchanged.
      */
     hideHeader?: boolean;
+    /** A link before the header's title, as "<label> / <title>" (a project thread's way back to its project). */
+    headerCrumb?: { label: string; href: string };
     /**
      * Publishes the conversation metadata the built-in header would have
      * rendered, so hosts that pass `hideHeader` can render the shared "i"
@@ -227,9 +230,21 @@ export interface ChatDetailProps {
      * Defaults to false so standalone/queue consumers keep both banners.
      */
     hidePlanBanners?: boolean;
+    /**
+     * Called when the chat itself cannot be found (the initial load got a 404).
+     * The owner decides whether that is a dead end to show or a stale route to
+     * leave; without it the read error stays on screen with a reload button.
+     */
+    onNotFound?: (taskId: string) => void;
+    /**
+     * Open file links full width over the conversation (a narrow panel thread),
+     * with ‹ back to the same spot, instead of splitting off a side column.
+     * "Open beside" switches the open file to the side column.
+     */
+    fileLinksCover?: boolean;
 }
 
-export function ChatDetail({ taskId, onBack, workspaceId, sourceSelectionId, sourceBaseUrl, isPopOut = false, openNotePath, variant = 'inline', standalone = false, title, hideModeSelector = false, allowedModes, readOnly = false, pendingPrefix, onClearPendingPrefix, onProcessLoaded, onStartFreshSameContext, startingFreshSameContext = false, searchHighlightQuery, targetTurnIndex, hideHeader = false, onHeaderMetadataChange, hidePlanBanners = false }: ChatDetailProps) {
+export function ChatDetail({ taskId, onBack, workspaceId, sourceSelectionId, sourceBaseUrl, isPopOut = false, openNotePath, variant = 'inline', standalone = false, title, hideModeSelector = false, allowedModes, readOnly = false, pendingPrefix, onClearPendingPrefix, onProcessLoaded, onStartFreshSameContext, startingFreshSameContext = false, searchHighlightQuery, targetTurnIndex, hideHeader = false, headerCrumb, onHeaderMetadataChange, hidePlanBanners = false, onNotFound, fileLinksCover = false }: ChatDetailProps) {
     // Per-clone REST client (AC-07): a remote clone's chat reads/writes go to its
     // own server; a local clone keeps the default origin client. All process/
     // queue/notes/canvas/skill calls below are scoped to this chat's workspace.
@@ -304,6 +319,8 @@ export function ChatDetail({ taskId, onBack, workspaceId, sourceSelectionId, sou
     const [readPending, setReadPending] = useState(false);
     const [loadVersion, setLoadVersion] = useState(0);
     const currentReadError = readError?.scope === readScope ? readError : null;
+    const onNotFoundRef = useRef(onNotFound);
+    onNotFoundRef.current = onNotFound;
     const displayedError = currentReadError?.message ?? error;
     const [sessionExpired, setSessionExpired] = useState(false);
     const [isStreaming, setIsStreaming] = useState(false);
@@ -381,8 +398,12 @@ export function ChatDetail({ taskId, onBack, workspaceId, sourceSelectionId, sou
     // snapshots — the first snapshot of a freshly enqueued chat can be a
     // synthetic process without a mode — while never clobbering a user pick.
     const modeSyncDoneRef = useRef(false);
+    // True once the user (or a saved draft) chose the composer mode. Only that
+    // keeps the first turn-mode sync from overriding the pick.
+    const userModePickRef = useRef(false);
     const setSelectedModeFromUser = useCallback((mode: ChatMode) => {
         modeSyncDoneRef.current = true;
+        userModePickRef.current = true;
         setSelectedMode(mode);
     }, []);
 
@@ -1824,7 +1845,54 @@ export function ChatDetail({ taskId, onBack, workspaceId, sourceSelectionId, sou
     const sourceCanvasTree = useSourceCanvasTree(
         sourceCanvasFileRef?.kind === 'dir' ? sourceCanvasFileRef : null,
     );
-    const sourceCanvasColumn = (sourceCanvas.isOpen && sourceCanvasFileRef) ? (
+    // A panel thread is too narrow to split: the file covers the conversation
+    // (kept mounted underneath, so ‹ returns to the same scroll spot) unless
+    // the user asked for it beside the chat.
+    const [fileBeside, setFileBeside] = useState(false);
+    useEffect(() => { if (!sourceCanvas.isOpen) setFileBeside(false); }, [sourceCanvas.isOpen]);
+    const fileCovers = fileLinksCover && !fileBeside && !isMobile && sourceCanvas.isOpen && !!sourceCanvasFileRef;
+    // Back and Escape dismiss the file before the thread under it.
+    useHistoryStep(fileCovers, sourceCanvas.close);
+    useEffect(() => {
+        if (!fileCovers) return;
+        const onKey = (event: KeyboardEvent) => {
+            if (event.key !== 'Escape' || event.defaultPrevented) return;
+            const target = event.target;
+            if (target instanceof Element && target.closest('input, textarea, select, [contenteditable="true"], .monaco-editor')) return;
+            sourceCanvas.close();
+        };
+        window.addEventListener('keydown', onKey);
+        return () => window.removeEventListener('keydown', onKey);
+    }, [fileCovers, sourceCanvas.close]);
+    const sourceCanvasCover = fileCovers && sourceCanvasFileRef ? (
+        <div className="absolute inset-0 z-20 flex min-h-0 flex-col bg-white dark:bg-[#1e1e1e]" data-testid="chat-file-step">
+            <div className="flex flex-none items-center gap-1.5 border-b border-[#e0e0e0] px-2 py-1 text-[12px] text-[#616161] dark:border-[#2b2b2b] dark:text-[#a0a0a0]">
+                <button type="button" onClick={sourceCanvas.close} aria-label="Back to the thread" data-testid="chat-file-step-back"
+                    className="flex min-w-0 items-center gap-1 rounded-md px-1.5 py-0.5 hover:bg-[#ececec] dark:hover:bg-[#2a2d2e]">
+                    <span aria-hidden="true" className="text-[15px] leading-none">‹</span>
+                    <span className="truncate">{chatTitle || 'Thread'}</span>
+                </button>
+                <span className="flex-1" />
+                <button type="button" onClick={() => setFileBeside(true)} data-testid="chat-file-step-beside"
+                    className="hidden flex-none rounded-md px-1.5 py-0.5 hover:bg-[#ececec] lg:block dark:hover:bg-[#2a2d2e]">
+                    Open beside
+                </button>
+            </div>
+            <div className="min-h-0 flex-1">
+                <SourceCanvasPanel
+                    fileRef={sourceCanvasFileRef}
+                    wsId={sourceCanvasWsId}
+                    workspaceRootPath={workspaceRootPath}
+                    content={sourceCanvasContent}
+                    tree={sourceCanvasTree}
+                    onNavigate={sourceCanvas.open}
+                    sourceFiles={conversationSourceFiles}
+                    onClose={sourceCanvas.close}
+                />
+            </div>
+        </div>
+    ) : null;
+    const sourceCanvasColumn = (sourceCanvas.isOpen && sourceCanvasFileRef && !fileCovers) ? (
         <SourceCanvasDock
             fileRef={sourceCanvasFileRef}
             wsId={sourceCanvasWsId}
@@ -1841,25 +1909,13 @@ export function ChatDetail({ taskId, onBack, workspaceId, sourceSelectionId, sou
 
     // The dock host owns the panel scope (a group id for repo-group chats).
     // Outside that host, keep the source-canvas tree for mobile and embedded chats.
-    const explorerDock = useWorkspaceDockToggle(unifiedPanelHost?.workspaceId ?? '');
-    const explorerTree = useUnifiedPanelTree(unifiedPanelHost?.workspaceId ?? '');
+    const panelExplorer = usePanelExplorerToggle(unifiedPanelHost?.workspaceId ?? '');
     const sourceExplorerOpen = sourceCanvas.isOpen && sourceCanvasFileRef?.kind === 'dir';
-    const explorerOpen = unifiedPanelHost
-        ? explorerDock.isOpen && explorerDock.mode === 'explorer' && explorerTree.state.open
-        : sourceExplorerOpen;
+    const explorerOpen = unifiedPanelHost ? panelExplorer.open : sourceExplorerOpen;
     const canOpenExplorer = !!workspaceId;
     const handleToggleExplorer = useCallback(() => {
         if (unifiedPanelHost) {
-            if (explorerOpen) {
-                explorerTree.setOpen(false);
-            } else {
-                if (!explorerDock.isOpen || explorerDock.mode !== 'explorer') {
-                    explorerDock.selectMode('explorer');
-                }
-                explorerTree.setOpen(true);
-                // A reveal, so a host that owns the panel (the Projects view) shows it.
-                setWorkspaceDockOpen(unifiedPanelHost.workspaceId, true);
-            }
+            panelExplorer.toggle();
             return;
         }
         if (sourceExplorerOpen) {
@@ -1871,7 +1927,7 @@ export function ChatDetail({ taskId, onBack, workspaceId, sourceSelectionId, sou
             kind: 'dir',
             wsId: workspaceId,
         });
-    }, [unifiedPanelHost, explorerOpen, explorerTree, explorerDock, sourceExplorerOpen, sourceCanvas, workspaceRootPath, workspaceId]);
+    }, [unifiedPanelHost, panelExplorer, sourceExplorerOpen, sourceCanvas, workspaceRootPath, workspaceId]);
 
     // Transient read-only whisper diff: a full-height sibling column on desktop,
     // a full-height BottomSheet on mobile. Mutually exclusive with the agent
@@ -1971,6 +2027,7 @@ export function ChatDetail({ taskId, onBack, workspaceId, sourceSelectionId, sou
                 setFollowUpInput(draft.text);
                 const draftMode = normalizeChatMode(draft.mode);
                 if (draftMode) {
+                    userModePickRef.current = true;
                     setSelectedMode(draftMode);
                 }
             } else {
@@ -2129,6 +2186,7 @@ export function ChatDetail({ taskId, onBack, workspaceId, sourceSelectionId, sou
             } catch (err: any) {
                 if (loadCounterRef.current !== loadId || err instanceof ObsoleteChatReadError) return;
                 setReadError({ scope: readScope, recovery: 'load', message: err?.message ?? 'Failed to load chat' });
+                if (isNotFoundError(err)) onNotFoundRef.current?.(taskId);
             } finally {
                 if (loadCounterRef.current === loadId) setLoading(false);
             }
@@ -2164,6 +2222,25 @@ export function ChatDetail({ taskId, onBack, workspaceId, sourceSelectionId, sou
             setSelectedMode(taskMode);
         }
     }, [task]); // eslint-disable-line react-hooks/exhaustive-deps
+
+    // Follow the conversation's actual mode. The queue payload keeps the
+    // first message's mode, so a later turn sent in another mode (from the
+    // orchestrator, `send_message`, another tab or a remote sandbox) left the
+    // composer on the stale mode while the transcript showed "Switched to
+    // Autopilot". The newest user turn's mode wins: on first sight unless the
+    // user or a draft already chose a mode, and on every later change, since a
+    // new turn in another mode means the conversation really switched.
+    const latestTurnMode = useMemo(() => latestUserTurnMode(turns), [turns]);
+    const observedTurnModeRef = useRef<ChatMode | undefined>(undefined);
+    useEffect(() => {
+        if (!latestTurnMode) return;
+        const previous = observedTurnModeRef.current;
+        observedTurnModeRef.current = latestTurnMode;
+        if (previous === latestTurnMode) return;
+        if (previous === undefined && userModePickRef.current) return;
+        modeSyncDoneRef.current = true;
+        setSelectedMode(latestTurnMode);
+    }, [latestTurnMode]);
 
     // Re-fetch conversation when user re-clicks the already-selected task
     // (REFRESH_SELECTED_QUEUE_TASK bumps refreshVersion).
@@ -2419,16 +2496,12 @@ export function ChatDetail({ taskId, onBack, workspaceId, sourceSelectionId, sou
             setError('The owning server is unavailable. Reconnect it before removing this message.');
             return;
         }
-        const wireWorkspaceId = typeof owningWorkspaceId === 'string'
-            ? parseRemoteCloneKey(owningWorkspaceId)?.workspaceId ?? owningWorkspaceId : undefined;
         let removed: QueuedMessage | undefined;
         setPendingQueue(prev => {
             removed = prev.find(m => m.id === messageId);
             return prev.filter(m => m.id !== messageId);
         });
-        (scopedOwner ? client : getCocClientForWorkspace(routeScope)).processes.deletePendingMessage(
-            processId, messageId, wireWorkspaceId ? { workspace: wireWorkspaceId } : undefined,
-        ).catch(() => {
+        deleteQueuedMessage(processId, messageId, chatTargetForClient(scopedOwner ? client : getCocClientForWorkspace(routeScope))).catch(() => {
             if (removed) {
                 setPendingQueue(prev => (prev.some(m => m.id === messageId) ? prev : [...prev, removed!]));
             }
@@ -2476,9 +2549,9 @@ export function ChatDetail({ taskId, onBack, workspaceId, sourceSelectionId, sou
         if (!processId || forking) return;
         setForking(true);
         try {
-            const data = await client.processes.fork(processId);
-            if (data?.process?.id && workspaceId) {
-                location.hash = '#repos/' + encodeURIComponent(workspaceId) + '/activity/' + encodeURIComponent(data.process.id);
+            const forkedId = await forkChat(processId, chatTargetForClient(client));
+            if (forkedId && workspaceId) {
+                location.hash = '#repos/' + encodeURIComponent(workspaceId) + '/activity/' + encodeURIComponent(forkedId);
             }
         } catch (err: any) {
             console.error('Fork failed:', err);
@@ -2534,7 +2607,7 @@ export function ChatDetail({ taskId, onBack, workspaceId, sourceSelectionId, sou
     const usageLimitRetryBanner = usageLimitRetry && !readOnly ? (
         <UsageLimitRetryBanner
             state={usageLimitRetry}
-            onRetryNow={() => client.processes.retryUsageLimitNow(processId)}
+            onRetryNow={() => retryUsageLimitNow(processId, chatTargetForClient(client))}
             onCancel={() => client.processes.cancelUsageLimitRetry(processId)}
         />
     ) : null;
@@ -2643,6 +2716,7 @@ export function ChatDetail({ taskId, onBack, workspaceId, sourceSelectionId, sou
         <div className="flex-1 flex flex-col min-h-0" data-testid="activity-chat-detail" {...(workspaceId ? { 'data-ws-id': workspaceId } : {})}>
             {!hideHeader && (
                 <ChatHeader
+                    crumb={headerCrumb}
                     task={task}
                     metadataProcess={headerMetadata.metadataProcess}
                     toolInventoryTarget={headerMetadata.toolInventoryTarget}
@@ -3042,6 +3116,7 @@ export function ChatDetail({ taskId, onBack, workspaceId, sourceSelectionId, sou
             </div>{/* /left stack */}
             {sourceCanvasColumn}
             {whisperDiffColumn}
+            {sourceCanvasCover}
             </div>{/* /canvas split row */}
             <RenameDialog
                 open={renameOpen}
@@ -3064,4 +3139,10 @@ export function ChatDetail({ taskId, onBack, workspaceId, sourceSelectionId, sou
             <ToastContainer toasts={toasts} removeToast={removeToast} />
         </div>
     );
+}
+
+/** A read that failed because the chat does not exist (HTTP 404). */
+function isNotFoundError(err: unknown): boolean {
+    const status = (err as { status?: unknown } | null)?.status;
+    return status === 404;
 }

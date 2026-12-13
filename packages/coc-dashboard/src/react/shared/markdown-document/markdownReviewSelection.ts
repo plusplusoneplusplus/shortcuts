@@ -1,8 +1,8 @@
 import {
     createAnchorData,
     DEFAULT_ANCHOR_MATCH_CONFIG,
-} from '@plusplusoneplusplus/forge/editor/anchor';
-import { selectionToSourcePosition } from '../../utils/selection-position';
+} from '@plusplusoneplusplus/coc-shared/editor/anchor';
+import { selectionToSource } from './sourceAnchors';
 
 export interface MarkdownReviewSelection {
     text: string;
@@ -28,51 +28,26 @@ export function buildMarkdownCommentAnchor(
 }
 
 /**
- * Resolve a rendered markdown selection back to source coordinates.
- *
- * The primary path uses renderer-provided data-line metadata. The fallback is
- * intentionally text-offset based so review hosts can still create comments in
- * code blocks, tables, or other rendered blocks without line attributes.
+ * Resolve a rendered markdown selection back to source coordinates through the
+ * renderer's block line stamps (see `sourceAnchors.ts`). `lineShift` is how many
+ * lines the rendered text sits below the stored source (a code file rendered
+ * inside a fence is one). Null when the selection is outside the document.
  */
 export function resolveMarkdownReviewSelection(
-    rawContent: string,
+    renderedSource: string,
     previewEl: HTMLElement,
     range: Range,
     text: string,
+    lineShift = 0,
 ): MarkdownReviewSelection | null {
-    const sourcePos = selectionToSourcePosition(rawContent, previewEl, range);
-    if (sourcePos) {
-        return { text, range: range.cloneRange(), ...sourcePos };
-    }
-
-    const previewText = previewEl.textContent || '';
-    const startOffset = getTextOffset(previewEl, range.startContainer, range.startOffset);
-    const endOffset = getTextOffset(previewEl, range.endContainer, range.endOffset);
-    const startPos = offsetToPosition(previewText, startOffset);
-    const endPos = offsetToPosition(previewText, endOffset);
+    const pos = selectionToSource(renderedSource, previewEl, range);
+    if (!pos) return null;
     return {
         text,
         range: range.cloneRange(),
-        startLine: startPos.line,
-        startColumn: startPos.column,
-        endLine: endPos.line,
-        endColumn: endPos.column,
+        startLine: Math.max(1, pos.startLine - lineShift),
+        startColumn: pos.startColumn,
+        endLine: Math.max(1, pos.endLine - lineShift),
+        endColumn: pos.endColumn,
     };
-}
-
-function getTextOffset(container: Node, targetNode: Node, targetOffset: number): number {
-    let offset = 0;
-    const walker = document.createTreeWalker(container, NodeFilter.SHOW_TEXT);
-    while (walker.nextNode()) {
-        if (walker.currentNode === targetNode) return offset + targetOffset;
-        offset += (walker.currentNode.textContent || '').length;
-    }
-    return offset + targetOffset;
-}
-
-function offsetToPosition(text: string, offset: number): { line: number; column: number } {
-    const clamped = Math.max(0, Math.min(offset, text.length));
-    const before = text.substring(0, clamped);
-    const lines = before.split('\n');
-    return { line: lines.length, column: (lines[lines.length - 1]?.length || 0) + 1 };
 }

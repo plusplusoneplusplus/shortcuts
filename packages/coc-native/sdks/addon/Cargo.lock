@@ -81,9 +81,10 @@ checksum = "1505bd5d3d116872e7271a6d4e16d81d0c8570876c8de68093a09ac269d8aac0"
 
 [[package]]
 name = "auth"
-version = "0.2.0"
+version = "0.3.0"
 dependencies = [
  "async-trait",
+ "auth-core",
  "base64 0.22.1",
  "core-foundation",
  "dbus-secret-service",
@@ -105,6 +106,10 @@ dependencies = [
  "windows-sys 0.59.0",
  "zeroize",
 ]
+
+[[package]]
+name = "auth-core"
+version = "0.3.0"
 
 [[package]]
 name = "auth-node"
@@ -1547,11 +1552,22 @@ dependencies = [
 ]
 
 [[package]]
+name = "messaging-core"
+version = "0.1.0"
+dependencies = [
+ "async-trait",
+ "chrono",
+ "messaging-connector",
+ "tokio",
+]
+
+[[package]]
 name = "messaging-node"
 version = "0.1.0"
 dependencies = [
  "async-trait",
  "messaging-connector",
+ "messaging-core",
  "napi",
  "napi-build",
  "napi-derive",
@@ -2587,6 +2603,7 @@ dependencies = [
  "futures-util",
  "html-escape",
  "httpdate",
+ "messaging-core",
  "percent-encoding",
  "reqwest",
  "rustls",
@@ -2607,7 +2624,7 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "32497e9a4c7b38532efcdebeef879707aa9f794296a4f0244f6f69e9bc8574bd"
 dependencies = [
  "fastrand",
- "getrandom 0.4.4",
+ "getrandom 0.3.4",
  "once_cell",
  "rustix",
  "windows-sys 0.61.2",

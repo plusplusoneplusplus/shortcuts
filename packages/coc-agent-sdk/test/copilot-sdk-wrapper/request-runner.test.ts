@@ -5,7 +5,7 @@
 
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { RequestRunner } from '../../src/request-runner';
-import { resolveReasoningSelection } from '../../src/model-reasoning';
+import { resolveReasoningSelection } from '@plusplusoneplusplus/coc-shared/models/model-reasoning';
 import { denyAllPermissions } from '../../src/types';
 import { SessionManager } from '../../src/session-manager';
 import { createMockSession, createStreamingMockSession } from '../helpers/mock-sdk';

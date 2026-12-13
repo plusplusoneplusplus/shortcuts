@@ -6,7 +6,7 @@
 import { describe, it, expect, vi } from 'vitest';
 import { render, screen, fireEvent, within } from '@testing-library/react';
 import type { AgentProvidersQuotaResponse, ProviderQuotaType } from '@plusplusoneplusplus/coc-client';
-import { AccountMenuView, buildUsageRows } from '../../../../src/react/features/projects-shell/AccountMenu';
+import { AccountMenuView, buildUsageRows, usageErrorDetail, usageErrorReason } from '../../../../src/react/features/projects-shell/AccountMenu';
 
 const NOW = Date.parse('2026-12-12T12:00:00Z');
 
@@ -56,11 +56,42 @@ describe('buildUsageRows', () => {
         ]);
         expect(rows[0].detail).toBe('5h · Reset 2026-12-12 14:10 · 2h 10m left');
         expect(rows[2].detail).toBe('Unlimited');
-        expect(rows[3]).toMatchObject({ detail: 'Not signed in', error: true });
+        expect(rows[3]).toMatchObject({ detail: 'Not signed in', error: 'Not signed in' });
+    });
+
+    it('leaves out a provider that reports no usage', () => {
+        const rows = buildUsageRows({ ...quota, providers: [...quota.providers, { id: 'gemini', quotaTypes: [] } as any] }, NOW);
+        expect(rows.map(r => r.id)).not.toContain('gemini');
+    });
+
+    it('turns a lookup failure into a short reason, keeping the message as the detail', () => {
+        const rows = buildUsageRows({ ...quota, providers: [{ id: 'copilot', quotaTypes: [], error: 'Copilot SDK service not available' } as any] }, NOW);
+        expect(rows[0]).toMatchObject({ detail: 'Copilot SDK service not available', error: 'Unavailable' });
     });
 
     it('returns no rows before quota loads', () => {
         expect(buildUsageRows(null)).toEqual([]);
+    });
+});
+
+describe('usageErrorReason', () => {
+    it('reads sign-in and auth failures as Not signed in, anything else as Unavailable', () => {
+        expect(usageErrorReason('Not signed in')).toBe('Not signed in');
+        expect(usageErrorReason('Request failed with status 401')).toBe('Not signed in');
+        expect(usageErrorReason('No credentials found for codex')).toBe('Not signed in');
+        expect(usageErrorReason('Please log in first')).toBe('Not signed in');
+        expect(usageErrorReason('Copilot SDK service not available')).toBe('Unavailable');
+        expect(usageErrorReason('ETIMEDOUT')).toBe('Unavailable');
+    });
+});
+
+describe('usageErrorDetail', () => {
+    it('keeps the first sentence and drops bracketed diagnostics', () => {
+        expect(usageErrorDetail('Copilot CLI is not signed in. Run copilot login. [copilot CLI spawn: mode=native-binary, node=/opt/node]'))
+            .toBe('Copilot CLI is not signed in.');
+        expect(usageErrorDetail('Not signed in [mode=native-binary]\nstack line')).toBe('Not signed in');
+        expect(usageErrorDetail('Version 1.2.3 failed')).toBe('Version 1.2.3 failed');
+        expect(usageErrorDetail('Copilot SDK service not available')).toBe('Copilot SDK service not available');
     });
 });
 
@@ -73,6 +104,15 @@ describe('AccountMenuView', () => {
         expect(toggle.getAttribute('title')).toBe('devbox · CoC v3.5.66 · Connected');
         expect(screen.getByTestId('projects-account-ring').getAttribute('title')).toBe('Claude 5h: 38% left');
         expect(screen.getByTestId('projects-account-gauge').getAttribute('data-used-percent')).toBe('62');
+        expect(screen.queryByTestId('projects-account-menu')).toBeNull();
+    });
+
+    it('opens the AI providers settings from a failed usage row', () => {
+        const props = renderMenu();
+        fireEvent.click(screen.getByTestId('projects-account-toggle'));
+        const failed = screen.getAllByTestId('projects-account-usage-row').find(r => r.getAttribute('data-provider') === 'opencode')!;
+        fireEvent.click(failed);
+        expect(props.onNavigate).toHaveBeenLastCalledWith('#admin/agents');
         expect(screen.queryByTestId('projects-account-menu')).toBeNull();
     });
 
@@ -90,13 +130,17 @@ describe('AccountMenuView', () => {
         const rows = within(menu).getAllByTestId('projects-account-usage-row');
         expect(rows.map(r => r.getAttribute('data-provider'))).toEqual(['claude', 'copilot', 'codex', 'opencode']);
         // One tight row per provider: name, bar of what's left, percent; reset info in the tooltip.
-        expect(rows[0].textContent).toBe('Claude38%');
+        // "left", so a full bar never reads as used up.
+        expect(rows[0].textContent).toBe('Claude38% left');
         expect(rows[0].getAttribute('title')).toMatch(/^38% left · 5h · Reset /);
         expect((within(rows[0]).getByTestId('projects-account-usage-bar') as HTMLElement).style.width).toBe('38%');
         expect(rows[2].textContent).toBe('CodexUnlimited');
         expect(within(rows[2]).queryByTestId('projects-account-usage-bar')).toBeNull();
-        expect(rows[3].textContent).toBe('OpenCodeError');
+        // A failed lookup reads as a muted reason and opens the providers settings.
+        expect(rows[3].textContent).toBe('OpenCodeNot signed in ›');
         expect(rows[3].getAttribute('title')).toBe('Not signed in');
+        expect(rows[3].tagName).toBe('BUTTON');
+        expect(rows[0].tagName).toBe('DIV');
 
         fireEvent.click(screen.getByTestId('projects-account-usage-details'));
         expect(props.onNavigate).toHaveBeenLastCalledWith('#admin/agents');

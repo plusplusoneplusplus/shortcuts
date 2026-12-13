@@ -63,7 +63,7 @@ function terminalsDir(workspaceId: string): string {
 
 function createManager(opts: Record<string, unknown> = {}): TerminalSessionManager {
     return new TerminalSessionManager({
-        nodePtyModule: { spawn: mockSpawn },
+        ptyModule: { spawn: mockSpawn },
         dataDir,
         ...opts,
     } as any);
@@ -221,12 +221,12 @@ describe('restartSession', () => {
         expect(() => manager.restartSession('nope', workspaceRoot)).toThrow(/not found/);
     });
 
-    it('surfaces the create-path error when node-pty is unavailable', () => {
+    it('surfaces the create-path error when the native PTY is unavailable', () => {
         const manager = createManager();
         const original = manager.createSession('ws-a', workspaceRoot);
         lastMockPty._emitExit(0);
 
-        const unavailable = new TerminalSessionManager({ nodePtyModule: null, dataDir } as any);
+        const unavailable = new TerminalSessionManager({ ptyModule: null, dataDir } as any);
         unavailable.hydrateWorkspace('ws-a');
         expect(() => unavailable.restartSession(original.id, workspaceRoot))
             .toThrow(/not available/);

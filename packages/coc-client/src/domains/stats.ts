@@ -8,7 +8,7 @@ import type { CocRequestOptions, RequestAdapter } from '../types';
 
 function serializeTokenUsageQuery(query?: TokenUsageStatsQuery): CocRequestOptions['query'] {
   if (!query) return undefined;
-  return { days: query.days };
+  return { days: query.days, tz: query.tz };
 }
 
 function serializeTurnPerformanceQuery(

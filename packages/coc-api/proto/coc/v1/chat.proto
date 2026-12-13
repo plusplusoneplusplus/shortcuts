@@ -3,6 +3,7 @@ syntax = "proto3";
 package coc.v1;
 
 import "coc/v1/common.proto";
+import "coc/v1/pull_request.proto";
 import "google/protobuf/field_mask.proto";
 import "google/protobuf/timestamp.proto";
 
@@ -25,6 +26,22 @@ service ChatService {
   // SendMessage adds a user message; the reply arrives through WatchChat.
   rpc SendMessage(SendMessageRequest) returns (SendMessageResponse);
   rpc AnswerQuestion(AnswerQuestionRequest) returns (AnswerQuestionResponse);
+  // DeleteQueuedMessage drops a message waiting for the current turn to end.
+  rpc DeleteQueuedMessage(DeleteQueuedMessageRequest) returns (DeleteQueuedMessageResponse);
+  // RetryLastTurn rewinds the last user message and sends it again.
+  rpc RetryLastTurn(RetryLastTurnRequest) returns (RetryLastTurnResponse);
+  // EditMessage rewinds the chat to a user message and sends new text in its place.
+  rpc EditMessage(EditMessageRequest) returns (EditMessageResponse);
+  // ForkChat copies a chat into a new one.
+  rpc ForkChat(ForkChatRequest) returns (ForkChatResponse);
+  // RetryNow sends a chat that waits for a usage limit to reset right away.
+  rpc RetryNow(RetryNowRequest) returns (RetryNowResponse);
+  // ListCommands lists the composer's slash commands for a chat (or a new chat
+  // in a project or repo): built-in commands, then the skills it can use.
+  rpc ListCommands(ListCommandsRequest) returns (ListCommandsResponse);
+  // CompactChat summarizes the chat's model context in place (the /compact
+  // command). The transcript is kept and a notice is added.
+  rpc CompactChat(CompactChatRequest) returns (CompactChatResponse);
   // WatchChats streams changes to chats matching the filter: first every
   // matching chat, then `synced`, then each chat again whenever it changes,
   // and removals. Idle streams get a heartbeat every 15 seconds.
@@ -84,35 +101,79 @@ message Chat {
   Question pending_question = 15;
   // Pull requests this chat opened, newest first.
   repeated PullRequest pull_requests = 16;
+  // The fields below are read from the whole chat, so GetChat, CreateChat,
+  // SendMessage and WatchChat fill them; list rows may leave them unset.
+  ChatMode mode = 17;
+  // Archived chats are hidden from lists unless include_archived.
+  bool archived = 18;
+  // Messages sent while a turn ran, waiting for it to end, oldest first.
+  repeated QueuedMessage queued = 19;
+  // Set while the chat waits for a provider usage limit to reset.
+  UsageLimit usage_limit = 20;
+  // How full the model's context window is, 0 to 100; 0 when unknown.
+  int32 context_percent = 21;
+  // Every question waiting on the user, in the order asked. Questions asked
+  // together form one batch: answer all of them in one AnswerQuestion call
+  // (answers[]). pending_question is the first of these.
+  repeated Question pending_questions = 22;
+  // The chat folder (in its repo or project) the chat is filed in; empty
+  // when it is in none.
+  string folder_id = 23;
 }
 
-enum PullRequestState {
-  PULL_REQUEST_STATE_UNSPECIFIED = 0;
-  PULL_REQUEST_STATE_OPEN = 1;
-  PULL_REQUEST_STATE_DRAFT = 2;
-  PULL_REQUEST_STATE_MERGED = 3;
-  PULL_REQUEST_STATE_CLOSED = 4;
+enum ChatMode {
+  CHAT_MODE_UNSPECIFIED = 0;
+  // Answers and asks before changing things.
+  CHAT_MODE_ASK = 1;
+  // Works on its own.
+  CHAT_MODE_AUTOPILOT = 2;
+  // Plans, then works through the plan in a loop.
+  CHAT_MODE_RALPH = 3;
 }
 
-// The combined result of a pull request's CI checks.
-enum ChecksState {
-  // Not known yet, or the pull request has no checks.
-  CHECKS_STATE_UNSPECIFIED = 0;
-  CHECKS_STATE_PENDING = 1;
-  CHECKS_STATE_PASSING = 2;
-  CHECKS_STATE_FAILING = 3;
+// How a message sent while a turn runs is delivered.
+enum DeliveryMode {
+  // Same as QUEUE.
+  DELIVERY_MODE_UNSPECIFIED = 0;
+  // Waits for the running turn to end (see Chat.queued).
+  DELIVERY_MODE_QUEUE = 1;
+  // Joins the running turn now, where the provider supports it; otherwise queued.
+  DELIVERY_MODE_STEER = 2;
 }
 
-message PullRequest {
-  int32 number = 1;
-  string url = 2;
-  string title = 3;
-  // UNSPECIFIED until the server has read it from GitHub or Azure DevOps.
-  PullRequestState state = 4;
-  // Only read while the pull request is open or a draft.
-  ChecksState checks = 5;
-  // owner/repo on GitHub, org/project/repo on Azure DevOps.
-  string repo = 6;
+message QueuedMessage {
+  string id = 1;
+  string text = 2;
+  google.protobuf.Timestamp created_at = 3;
+  ChatMode mode = 4;
+}
+
+message UsageLimit {
+  // When the provider says the limit resets; unset when it didn't say.
+  google.protobuf.Timestamp resets_at = 1;
+  // When the chat will be sent "continue" again.
+  google.protobuf.Timestamp retry_at = 2;
+  string message = 3;
+  // 1 for the first wait, counting up while the limit keeps being hit.
+  int32 attempt = 4;
+}
+
+// A file sent with a user message: images go to the model as images, text
+// files as text, others as files. At most 10 per message, 10 MB each.
+message Attachment {
+  string name = 1;
+  string mime_type = 2;
+  int64 size_bytes = 3;
+  // The bytes, on send. On read, set for images only.
+  bytes data = 4;
+}
+
+message Usage {
+  int64 input_tokens = 1;
+  int64 output_tokens = 2;
+  // Input tokens read from the provider's cache.
+  int64 cached_tokens = 3;
+  int64 duration_ms = 4;
 }
 
 enum Role {
@@ -129,6 +190,23 @@ message Message {
   google.protobuf.Timestamp created_at = 5;
   // True while the assistant is still writing this message.
   bool streaming = 6;
+  // User messages: the files sent with it.
+  repeated Attachment attachments = 7;
+  // Assistant messages: tokens and time the turn took, once it ends.
+  Usage usage = 8;
+  // User messages another chat posted (a thread reporting back to its project
+  // chat, or the project chat writing to a thread); unset for messages a
+  // person typed.
+  RelatedChat related_chat = 9;
+}
+
+// The chat a message came from.
+message RelatedChat {
+  string chat_id = 1;
+  // The sending chat's title when it sent the message.
+  string title = 2;
+  // "from_thread" or "from_project_chat".
+  string role = 3;
 }
 
 message Part {
@@ -190,6 +268,8 @@ message Question {
   bool allow_text = 5;
   // Set once answered.
   string answer = 6;
+  // More than one option can be picked.
+  bool multiple = 7;
 }
 
 message ArtifactRef {
@@ -215,6 +295,10 @@ message ListChatsRequest {
   string page_token = 5;
   // Chats in every project and outside any project, in one list.
   bool all_projects = 6;
+  // Only chats in these states; empty = all. An inbox is
+  // all_projects with NEEDS_YOU, FAILED and WORKING.
+  repeated ChatState states = 7;
+  bool include_archived = 8;
 }
 
 message SearchChatsRequest {
@@ -237,12 +321,6 @@ message ChatSearchResult {
   string snippet = 3;
   // Where the query matched in the snippet.
   repeated TextRange highlights = 4;
-}
-
-// A range of text, counted in Unicode code points.
-message TextRange {
-  int32 start = 1;
-  int32 length = 2;
 }
 
 message ListChatsResponse {
@@ -269,6 +347,11 @@ message CreateChatRequest {
   ModelChoice model = 4;
   // Optional; generated from the text when empty.
   string title = 5;
+  repeated Attachment attachments = 6;
+  // Unset = autopilot.
+  ChatMode mode = 7;
+  // Skills to use for this message (slash commands of kind SKILL), by name.
+  repeated string skills = 8;
 }
 
 message CreateChatResponse {
@@ -278,9 +361,14 @@ message CreateChatResponse {
 }
 
 message UpdateChatRequest {
-  // id plus the fields to change: title, pinned, unread, or state (only
-  // DONE to resolve, IDLE to reopen). To switch models, pass model on the
-  // next SendMessage.
+  // id plus the fields to change: title, pinned (pinning also unarchives),
+  // state (only DONE to resolve, IDLE to reopen), archived, folder_id (empty
+  // takes it out of its folder), project_id (moves the chat into a project;
+  // empty = out of any project) or repo_id (moves it into a repo). Moving
+  // copies the chat with its messages and archives the old one, so the
+  // response's chat has a new id and the other fields apply to the copy. To
+  // switch models, pass model on the next SendMessage. This is the only way
+  // to change these fields; for many chats, call it once per chat.
   Chat chat = 1;
   google.protobuf.FieldMask update_mask = 2;
 }
@@ -308,6 +396,8 @@ message ListMessagesRequest {
   int32 page_size = 2;
   // Pages go from newest to oldest; messages in a page are oldest first.
   string page_token = 3;
+  // Cap on each tool call's output, in UTF-8 bytes. Unset = full output; 0 = no output.
+  optional int32 tool_output_max_bytes = 4;
 }
 
 message ListMessagesResponse {
@@ -322,6 +412,12 @@ message SendMessageRequest {
   ModelChoice model = 3;
   // Retries with the same key return the first result instead of sending twice.
   string idempotency_key = 4;
+  repeated Attachment attachments = 5;
+  DeliveryMode delivery = 6;
+  // Unset keeps the chat's mode.
+  ChatMode mode = 7;
+  // Skills to use for this message (slash commands of kind SKILL), by name.
+  repeated string skills = 8;
 }
 
 message SendMessageResponse {
@@ -331,8 +427,19 @@ message SendMessageResponse {
 
 message AnswerQuestionRequest {
   string chat_id = 1;
+  // One question: question_id and answer (an option or free text).
   string question_id = 2;
   string answer = 3;
+  // Or several at once, for questions asked together; used when set.
+  repeated Answer answers = 4;
+}
+
+message Answer {
+  string question_id = 1;
+  // Picked options, as Question.options spells them.
+  repeated string options = 2;
+  // Typed text, for questions that allow it.
+  string text = 3;
 }
 
 message AnswerQuestionResponse {
@@ -345,6 +452,9 @@ message WatchChatsRequest {
   repeated ChatKind kinds = 2;
   bool include_done = 3;
   bool all_projects = 4;
+  // Only chats in these states; empty = all.
+  repeated ChatState states = 5;
+  bool include_archived = 6;
 }
 
 message WatchChatsResponse {
@@ -365,6 +475,8 @@ message WatchChatRequest {
   string chat_id = 1;
   // Messages after this one are sent first; empty = only new changes.
   string after_message_id = 2;
+  // Cap on each tool call's output in sent messages and parts, as in ListMessagesRequest.
+  optional int32 tool_output_max_bytes = 3;
 }
 
 message WatchChatResponse {
@@ -377,10 +489,106 @@ message WatchChatResponse {
     PartUpdate part = 3;
     // Sent every 15 seconds while nothing else is sent.
     bool heartbeat = 4;
+    // A message removed by EditMessage or RetryLastTurn.
+    string removed_message_id = 5;
   }
 }
 
 message PartUpdate {
   string message_id = 1;
   Part part = 2;
+}
+
+message DeleteQueuedMessageRequest {
+  string chat_id = 1;
+  // QueuedMessage.id.
+  string id = 2;
+}
+
+message DeleteQueuedMessageResponse {
+  Chat chat = 1;
+}
+
+message RetryLastTurnRequest {
+  string chat_id = 1;
+}
+
+message RetryLastTurnResponse {
+  // The user message, sent again.
+  Message message = 1;
+  Chat chat = 2;
+}
+
+message EditMessageRequest {
+  string chat_id = 1;
+  // A user message; it and everything after it are replaced.
+  string message_id = 2;
+  string text = 3;
+}
+
+message EditMessageResponse {
+  Message message = 1;
+  Chat chat = 2;
+}
+
+message ForkChatRequest {
+  string chat_id = 1;
+  // Fork up to and including this message; empty = the whole chat.
+  string message_id = 2;
+}
+
+message ForkChatResponse {
+  Chat chat = 1;
+}
+
+message RetryNowRequest {
+  string chat_id = 1;
+}
+
+message RetryNowResponse {
+  Chat chat = 1;
+}
+
+// How the app runs a slash command.
+enum CommandKind {
+  COMMAND_KIND_UNSPECIFIED = 0;
+  // Send the message with the command's name in SendMessage/CreateChat
+  // `skills`, and the rest of the text as the message.
+  COMMAND_KIND_SKILL = 1;
+  // Call CompactChat; the rest of the text is its instructions.
+  COMMAND_KIND_COMPACT = 2;
+  // Open the model picker; the choice goes in the next message's `model`.
+  COMMAND_KIND_MODEL = 3;
+}
+
+message Command {
+  // Without the slash, e.g. "compact".
+  string name = 1;
+  string description = 2;
+  // Hint for what follows the name, e.g. "[instructions]"; empty if nothing.
+  string args_hint = 3;
+  CommandKind kind = 4;
+  // True for CoC's own commands; false for a skill.
+  bool builtin = 5;
+}
+
+message ListCommandsRequest {
+  // An existing chat, or (for a new chat) the project or repo it will be in.
+  string chat_id = 1;
+  string project_id = 2;
+  string repo_id = 3;
+}
+
+message ListCommandsResponse {
+  repeated Command commands = 1;
+}
+
+message CompactChatRequest {
+  string chat_id = 1;
+  // Optional focus for the summary.
+  string instructions = 2;
+}
+
+message CompactChatResponse {
+  Chat chat = 1;
 }

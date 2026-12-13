@@ -4,7 +4,8 @@
  *
  * Replaces the classic top bar and router with a sidebar (New chat, Search,
  * Projects, Inbox, the projects, Recents, a collapsed Repos section) and a main
- * area with a Threads/Context panel. Chats are global by default: they live in
+ * area with the project's chat or one of its threads, and the files panel on
+ * the right; the open project's threads list under it in the sidebar. Chats are global by default: they live in
  * CoC's built-in Global workspace. A project is a repo group (possibly empty)
  * whose chats get its repos as context. Routes reuse the classic `#repos/...`
  * hashes, so deep links and the composer's post-send navigation work in both
@@ -16,7 +17,7 @@ import { useApp } from '../../contexts/AppContext';
 import { useRepos } from '../../contexts/ReposContext';
 import { RemoteConnectionPoller } from '../remote-shell/RemoteConnectionPoller';
 import { isRemoteRepo } from '../../repos/repoGrouping';
-import { getSpaCocClient, getSpaCocClientErrorMessage } from '../../api/cocClient';
+import { getSpaCocClientErrorMessage } from '../../api/cocClient';
 import { applyRuntimeConfigPatch } from '../../utils/config';
 import { useBreakpoint } from '../../hooks/ui/useBreakpoint';
 import { isMacDesktopShell } from '../../hooks/ui/useDesktopShell';
@@ -29,13 +30,14 @@ import { DeleteProjectDialog, ProjectAppearanceDialog, type ProjectMenuAction } 
 import { ProjectSettingsDialog } from './ProjectSettingsDialog';
 import { ProjectInstructionsOpenerProvider } from '../chat/conversation/tool-calls/ProjectInstructionsLine';
 import { deleteProject, renameProject, saveProjectAppearance, setProjectArchived } from './projectActions';
-import { ContextTab, ProjectView, type ChatScope } from './ProjectView';
+import { ContextTab, ProjectView, scopeHasThreads, useProjectThreads, type ChatScope } from './ProjectView';
 import { ProjectsListView } from './ProjectsListView';
 import { InboxView, useInbox } from './InboxView';
+import { MessagesView, useMessagesUnread } from '../messages/MessagesView';
 import { ScheduledView } from './ScheduledView';
 import { SearchView } from './SearchView';
 import { ArtifactsView, GLOBAL_ARTIFACT_SOURCE, type ArtifactSource } from './ArtifactsView';
-import { useProjectChats, useProjectMemberIds } from './useProjectChats';
+import { useProjectChats } from './useProjectChats';
 import { ProjectPinsContext } from './ThreadList';
 import { ProjectActivityFeed } from './ProjectActivityFeed';
 import {
@@ -56,6 +58,7 @@ import {
     type ShellProject,
     type ShellRoute,
 } from './projectsModel';
+import { updateServerConfig } from '../../api/settings';
 
 function useShellRoute(): ShellRoute {
     const [hash, setHash] = useState(() => window.location.hash);
@@ -69,7 +72,7 @@ function useShellRoute(): ShellRoute {
 
 /** Turn the new look off for this server and switch the page back at once. */
 export async function switchToClassicLook(): Promise<void> {
-    await getSpaCocClient().admin.updateConfig({ 'features.projectsShell': false } as never);
+    await updateServerConfig({ 'features.projectsShell': false } as never);
     applyRuntimeConfigPatch({ projectsShellEnabled: false });
 }
 
@@ -94,7 +97,7 @@ export function ProjectsShell({ onAdminOpen }: { onAdminOpen: () => void }) {
 
     // On phones the sidebar is a drawer; any navigation closes it.
     useEffect(() => { setDrawerOpen(false); }, [route]);
-    useEffect(() => { if (!isMobile) setDrawerOpen(false); }, [isMobile]);
+    useEffect(() => { if (!isMobile) {setDrawerOpen(false);} }, [isMobile]);
 
     const remoteWorkspaces = useMemo(
         () => [...repos.filter(isRemoteRepo).map(r => r.workspace), ...remoteGroupWorkspaces],
@@ -121,9 +124,9 @@ export function ProjectsShell({ onAdminOpen }: { onAdminOpen: () => void }) {
     const [running, setRunning] = useState<ReadonlySet<string>>(() => new Set());
     const reportRunning = useCallback((selectionId: string, isRunning: boolean) => {
         setRunning(prev => {
-            if (prev.has(selectionId) === isRunning) return prev;
+            if (prev.has(selectionId) === isRunning) {return prev;}
             const next = new Set(prev);
-            if (isRunning) next.add(selectionId); else next.delete(selectionId);
+            if (isRunning) {next.add(selectionId);} else {next.delete(selectionId);}
             return next;
         });
     }, []);
@@ -140,8 +143,8 @@ export function ProjectsShell({ onAdminOpen }: { onAdminOpen: () => void }) {
     }, [refreshProjects]);
     const onProjectAction = useCallback((action: Exclude<ProjectMenuAction, 'pin' | 'rename'>, project: ShellProject) => {
         setMenuError(null);
-        if (action === 'settings' || action === 'appearance') setSettingsFor({ project, appearanceOnly: action === 'appearance' });
-        else if (action === 'delete') setDeleteFor(project);
+        if (action === 'settings' || action === 'appearance') {setSettingsFor({ project, appearanceOnly: action === 'appearance' });}
+        else if (action === 'delete') {setDeleteFor(project);}
         else {
             archive(project, action === 'archive').catch(err =>
                 setMenuError(getSpaCocClientErrorMessage(err, action === 'archive' ? 'Could not archive the project.' : 'Could not unarchive the project.')));
@@ -159,18 +162,23 @@ export function ProjectsShell({ onAdminOpen }: { onAdminOpen: () => void }) {
     // "Manage" on an inline "Updated project instructions" row: that chat's project, on its instructions.
     const openProjectInstructions = useCallback((workspaceId: string) => {
         const target = project?.workspaceId === workspaceId ? project : allProjects.find(p => p.workspaceId === workspaceId);
-        if (target) setSettingsFor({ project: target, appearanceOnly: false, focus: 'instructions' });
+        if (target) {setSettingsFor({ project: target, appearanceOnly: false, focus: 'instructions' });}
     }, [project, allProjects]);
     const scope: ChatScope | null = global ? { kind: 'global' } : project ? { kind: 'project', project } : null;
 
     const recentsState = useProjectChats(GLOBAL_WORKSPACE_ID, GLOBAL_WORKSPACE_ID);
-    const memberIds = useProjectMemberIds(project);
-    const projectState = useProjectChats(project?.selectionId ?? null, project?.workspaceId ?? null, memberIds);
+    const projectState = useProjectChats(project?.selectionId ?? null, project?.workspaceId ?? null);
     const chats = global ? recentsState.chats : projectState.chats;
+    const chatsTruncated = global ? recentsState.truncated : projectState.truncated;
     // Chats someone resolved leave Recents; they stay in Search and their lists.
     const recents = useMemo(() => recentsState.chats.filter(chat => !isMarkedResolved(chat.summary)), [recentsState.chats]);
+    // A project's threads: listed under it in the sidebar and on its Threads page.
+    const openTaskId = route.kind === 'chat' ? route.taskId : null;
+    const threads = useProjectThreads(scope, chats, openTaskId);
+    const hasThreads = !!scope && scopeHasThreads(scope);
     const inbox = useInbox();
     const inboxCount = inbox.filter(item => item.state === 'needs-you' || item.state === 'failed').length;
+    const messagesUnread = useMessagesUnread();
 
     const classicLook = useCallback(async () => {
         setSwitchError(null);
@@ -184,8 +192,10 @@ export function ProjectsShell({ onAdminOpen }: { onAdminOpen: () => void }) {
     let main: JSX.Element;
     if (route.kind === 'inbox') {
         main = <InboxView items={inbox} projects={allProjects} />;
+    } else if (route.kind === 'messages') {
+        main = <MessagesView chatId={route.chatId} isMobile={isMobile} />;
     } else if (route.kind === 'artifacts') {
-        main = <ArtifactsView sources={localSources} />;
+        main = <ArtifactsView sources={localSources} open={route.open ?? null} />;
     } else if (route.kind === 'search') {
         main = <SearchView />;
     } else if (route.kind === 'scheduled') {
@@ -201,7 +211,8 @@ export function ProjectsShell({ onAdminOpen }: { onAdminOpen: () => void }) {
         );
     } else {
         const projectKey = project ? pinKey({ kind: 'project', selectionId: project.selectionId }) : null;
-        main = <ProjectView scope={scope} chats={chats} taskId={route.kind === 'chat' ? route.taskId : null} choices={choices}
+        main = <ProjectView scope={scope} chats={chats} chatsTruncated={chatsTruncated} taskId={openTaskId} choices={choices}
+            view={route.kind === 'project' ? route.view : undefined} threads={hasThreads ? threads : undefined}
             remoteChatId={route.kind === 'remote-chat' ? route.linkId : null}
             remoteChatProcessId={route.kind === 'remote-chat' ? route.processId ?? null : null}
             projectMenu={project && projectKey ? {
@@ -220,6 +231,7 @@ export function ProjectsShell({ onAdminOpen }: { onAdminOpen: () => void }) {
             route={route}
             activeSelectionId={project?.selectionId ?? null}
             inboxCount={inboxCount}
+            messagesUnread={messagesUnread}
             pinned={pinned}
             runningProjects={running}
             onTogglePin={togglePin}
@@ -231,10 +243,11 @@ export function ProjectsShell({ onAdminOpen }: { onAdminOpen: () => void }) {
             className={isMobile ? 'w-[min(320px,85vw)] shadow-xl' : undefined}
             macTitleBar={macTitleBar}
             titleBarNav={isMobile ? undefined : <TitleBarNav collapsed={false} onToggleSidebar={toggleSidebar} />}
+            activeThreads={hasThreads ? threads.rows : undefined}
         />
     );
     const sidebarHidden = !isMobile && sidebarCollapsed;
-    const mobileTitle = route.kind === 'inbox' ? 'Inbox' : route.kind === 'projects' ? 'Projects' : route.kind === 'artifacts' ? 'Artifacts' : route.kind === 'scheduled' ? 'Scheduled' : route.kind === 'search' ? 'Search' : project?.name ?? 'CoC';
+    const mobileTitle = route.kind === 'inbox' ? 'Inbox' : route.kind === 'projects' ? 'Projects' : route.kind === 'artifacts' ? 'Artifacts' : route.kind === 'scheduled' ? 'Scheduled' : route.kind === 'search' ? 'Search' : route.kind === 'messages' ? 'Messages' : project?.name ?? 'CoC';
 
     return (
         <ProjectPinsContext.Provider value={pinsValue}>
@@ -320,8 +333,8 @@ export function ProjectsShell({ onAdminOpen }: { onAdminOpen: () => void }) {
                     await deleteProject(target.workspaceId, target.baseUrl);
                     setDeleteFor(null);
                     const key = pinKey({ kind: 'project', selectionId: target.selectionId });
-                    setPinned(prev => { if (!prev.includes(key)) return prev; const next = prev.filter(k => k !== key); writePinned(next); return next; });
-                    if (routeSelection === target.selectionId) window.location.hash = NEW_GLOBAL_CHAT_HASH;
+                    setPinned(prev => { if (!prev.includes(key)) {return prev;} const next = prev.filter(k => k !== key); writePinned(next); return next; });
+                    if (routeSelection === target.selectionId) {window.location.hash = NEW_GLOBAL_CHAT_HASH;}
                     refreshProjects();
                 }}
             />

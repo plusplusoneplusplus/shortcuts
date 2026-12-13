@@ -1,7 +1,7 @@
 import * as path from 'path';
 import * as fs from 'fs';
 import { test, expect } from './fixtures/server-fixture';
-import { request, seedQueueTask, seedWorkspace } from './fixtures/seed';
+import { request, seedQueueTask, seedWorkspace, updateServerSettings } from './fixtures/seed';
 import { openAddRepoOption, openRemotePicker, openWorkspacePanel } from './fixtures/remote-shell';
 import { createMultiCommitRepo } from './fixtures/git-fixtures';
 import { createE2EMockSDKService } from './fixtures/mock-ai';
@@ -21,9 +21,7 @@ test('exclusive writer create/edit/settings, authoritative rejection, handoff an
     const checkout = createMultiCommitRepo(path.join(dataDir, 'checkout'));
     await seedWorkspace(serverUrl, memberId, 'Shared fixture repo', checkout);
     const flag = async (enabled: boolean) => {
-        const response = await request(`${serverUrl}/api/admin/config`, {
-            method: 'PUT', body: JSON.stringify({ 'features.repoGroupExclusiveWriter': enabled }),
-        });
+        const response = await updateServerSettings(serverUrl, { 'features.repoGroupExclusiveWriter': enabled });
         expect(response.status).toBe(200);
     };
     await flag(true);
@@ -185,9 +183,13 @@ test('remote owner capability, authoritative save and writer links stay separate
         const localOwnerId = await create(serverUrl, 'Owner');
         const remoteOwnerId = await create(remote.url, 'Owner');
         expect(localOwnerId).toBe(remoteOwnerId);
-        await page.route(`${serverUrl}/api/servers`, route => route.fulfill({
+        // The dashboard reads the server registry over Connect RPC (proto JSON).
+        await page.route(`${serverUrl}/rpc/coc.v1.RemoteServerService/ListRemoteServers`, route => route.fulfill({
             contentType: 'application/json',
-            body: JSON.stringify([{ id: 'fixture-owner', label: 'Fixture owner', status: 'online', effectiveUrl: remote.url }]),
+            body: JSON.stringify({ servers: [{
+                id: 'fixture-owner', label: 'Fixture owner', kind: 'REMOTE_SERVER_KIND_URL', address: remote.url,
+                status: 'REMOTE_SERVER_STATUS_ONLINE', effectiveUrl: remote.url,
+            }] }),
         }));
         await page.goto(`${serverUrl}/#repos/${localMemberId}/chats`);
         await openAddRepoOption(page, 'remote-new-repo-group-option');

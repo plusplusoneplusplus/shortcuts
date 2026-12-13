@@ -92,6 +92,8 @@ import {
     BROWSER_SOURCE_KINDS,
 } from '../src/browser-view-policy';
 
+import { SET_THEME_SOURCE_CHANNEL } from '../src/native-theme';
+
 const exposeInMainWorld = vi.fn();
 const send = vi.fn();
 const on = vi.fn();
@@ -387,6 +389,11 @@ describe('preload bridge', () => {
         expect(on).toHaveBeenCalledWith(FIND_RESULT_CHANNEL, expect.any(Function));
         unsubscribe();
         expect(removeListener).toHaveBeenCalledWith(FIND_RESULT_CHANNEL, expect.any(Function));
+    });
+
+    it('setThemeSource sends on the real native-theme channel', () => {
+        exposedApi().setThemeSource('light');
+        expect(send).toHaveBeenCalledWith(SET_THEME_SOURCE_CHANNEL, 'light');
     });
 
     it('find.openBar / find.closeBar send on the real bar channels', () => {

@@ -10,6 +10,11 @@ import type { RemoteProjectChat } from '@plusplusoneplusplus/coc-client';
 
 const serversList = vi.fn();
 const request = vi.fn();
+// The registry is read over RPC now; answer it from the same fake list.
+vi.mock('../../../../src/react/utils/serverRegistry', async (importOriginal) => ({
+    ...(await importOriginal<typeof import('../../../../src/react/utils/serverRegistry')>()),
+    fetchRemoteServers: () => serversList(),
+}));
 vi.mock('../../../../src/react/api/cocClient', () => ({
     getSpaCocClient: () => ({ servers: { list: serversList }, request }),
     getCocClientFor: () => ({ request }),
@@ -276,7 +281,7 @@ describe('RemoteChatPane', () => {
         // Something needs the user, so the line stays until dismissed.
         fireEvent.click(screen.getByTestId('projects-sandbox-result-dismiss'));
         expect(screen.queryByTestId('projects-sandbox-pr-results')).toBeNull();
-        expect(request).toHaveBeenCalledWith('/sandboxes/sb1/pr', { method: 'POST', body: { title: 'Fix login' } });
+        expect(request).toHaveBeenCalledWith('/sandboxes/sb1/pr', { method: 'POST', body: {} });
     });
 
     it('closing resolves the thread and parks the sandbox, keeping the chat in the project', async () => {

@@ -139,7 +139,7 @@ function ServerFormDialog({ open, mode, initialInput, onClose, onSubmit }: Serve
 
         debounceRef.current = setTimeout(async () => {
             try {
-                const health = adminServer.isRemote ? await testRemoteServer(input, adminServer.client) : await testRemoteServer(input);
+                const health = adminServer.isRemote ? await testRemoteServer(input, adminServer) : await testRemoteServer(input);
                 if (health.status !== 'online') {
                     setTestState('fail');
                     setTestLabel(health.error ?? 'Cannot reach server');

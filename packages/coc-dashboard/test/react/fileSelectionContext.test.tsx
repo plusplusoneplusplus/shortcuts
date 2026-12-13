@@ -38,10 +38,6 @@ vi.mock('../../src/react/shared/MarkdownView', () => ({
     MarkdownView: ({ html }: { html: string }) => <div data-testid="markdown-view" className="markdown-body" dangerouslySetInnerHTML={{ __html: html }} />,
 }));
 
-vi.mock('../../src/diff/markdown-renderer', () => ({
-    renderMarkdownToHtml: (s: string) => `<p>${s}</p>`,
-}));
-
 function makePayload(overrides: Partial<Parameters<typeof createFileSelectionContextPayload>[0]> = {}): FileSelectionContextPayload {
     const payload = createFileSelectionContextPayload({
         sourceWorkspaceId: 'ws-1',

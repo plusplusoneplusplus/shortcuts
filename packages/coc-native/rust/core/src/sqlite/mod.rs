@@ -78,6 +78,10 @@ pub enum Error {
     Sqlite(rusqlite::Error),
     Closed,
     UnsupportedVersion(i64),
+    /// The database predates [`crate::store::schema::MIN_SUPPORTED_SCHEMA_VERSION`].
+    SchemaTooOld(i64),
+    /// A caller passed a column or value the typed store does not accept.
+    InvalidArgument(String),
 }
 
 impl Error {
@@ -98,6 +102,11 @@ impl std::fmt::Display for Error {
             Self::UnsupportedVersion(version) => {
                 write!(formatter, "unsupported process database user_version: {version}")
             }
+            Self::SchemaTooOld(version) => write!(
+                formatter,
+                "process database schema v{version} is older than the oldest supported schema"
+            ),
+            Self::InvalidArgument(message) => formatter.write_str(message),
         }
     }
 }
@@ -215,6 +224,29 @@ struct DatabaseInner {
     next_savepoint: AtomicU64,
 }
 
+/// Rolls back a transaction begun by [`Database::transaction_with`] unless it
+/// is forgotten after a successful commit.
+struct OpenTransaction<'a> {
+    database: &'a Database,
+    savepoint: Option<&'a str>,
+}
+
+impl Drop for OpenTransaction<'_> {
+    fn drop(&mut self) {
+        let savepoint = self.savepoint;
+        let _ = self.database.with_writer(|connection| {
+            if let Some(name) = savepoint {
+                connection.execute_batch(&format!(
+                    "ROLLBACK TO SAVEPOINT {name}; RELEASE SAVEPOINT {name}"
+                ))?;
+            } else if !connection.is_autocommit() {
+                connection.execute_batch("ROLLBACK")?;
+            }
+            Ok(())
+        });
+    }
+}
+
 /// One open SQLite file: a serialized writer plus a bounded pool for typed reads.
 #[derive(Clone)]
 pub struct Database {
@@ -290,31 +322,33 @@ impl Database {
                 Ok(Some(name))
             }
         })?;
+        // Until it commits, the transaction is rolled back on every way out,
+        // including a panic: a writer left inside a transaction turns every
+        // later transaction into a savepoint that never commits, so other
+        // connections stop seeing writes and the WAL is never checkpointed.
+        let mut open = OpenTransaction { database: self, savepoint: savepoint.as_deref() };
         match callback() {
             Ok(value) => {
-                self.with_writer(|connection| {
+                let committed = self.with_writer(|connection| {
                     if let Some(name) = &savepoint {
                         connection.execute_batch(&format!("RELEASE SAVEPOINT {name}"))?;
                     } else {
                         connection.execute_batch("COMMIT")?;
                     }
                     Ok(())
-                })?;
-                Ok(Ok(value))
-            }
-            Err(error) => {
-                let _ = self.with_writer(|connection| {
-                    if let Some(name) = &savepoint {
-                        connection.execute_batch(&format!(
-                            "ROLLBACK TO SAVEPOINT {name}; RELEASE SAVEPOINT {name}"
-                        ))?;
-                    } else {
-                        connection.execute_batch("ROLLBACK")?;
-                    }
-                    Ok(())
                 });
-                Ok(Err(error))
+                match committed {
+                    Ok(()) => {
+                        open.savepoint = None;
+                        std::mem::forget(open);
+                        Ok(Ok(value))
+                    }
+                    // A failed COMMIT (deferred constraint, I/O error, full
+                    // disk) leaves the transaction open: `open` rolls it back.
+                    Err(error) => Err(error),
+                }
             }
+            Err(error) => Ok(Err(error)),
         }
     }
 

@@ -15,10 +15,32 @@ export const MAX_PHRASE_MS = 25_000;
 /** Leading silence kept before speech starts. */
 const LEAD_IN_MS = 300;
 
-function rms(chunk: Float32Array): number {
+export function rms(chunk: Float32Array): number {
     let sum = 0;
     for (let i = 0; i < chunk.length; i++) sum += chunk[i] * chunk[i];
     return chunk.length ? Math.sqrt(sum / chunk.length) : 0;
+}
+
+/** Bars the composer waveform shows per microphone chunk (4096 samples, ~85 ms at 48 kHz). */
+export const LEVELS_PER_CHUNK = 2;
+
+/**
+ * Height of a waveform bar, 0 to 1, for a slice's RMS level. Silence is 0
+ * (drawn as a dot); speech maps on a log scale from -40 dB to -10 dB, never
+ * below 0.15 so quiet speech still shows a bar.
+ */
+export function levelBar(level: number): number {
+    if (!(level >= SILENCE_RMS)) return 0;
+    const db = 20 * Math.log10(level);
+    return Math.max(0.15, Math.min(1, (db + 40) / 30));
+}
+
+/** Waveform bar heights for one microphone chunk: `LEVELS_PER_CHUNK` equal slices. */
+export function chunkLevels(chunk: Float32Array): number[] {
+    const size = Math.ceil(chunk.length / LEVELS_PER_CHUNK);
+    const out: number[] = [];
+    for (let i = 0; i < chunk.length; i += size) out.push(levelBar(rms(chunk.subarray(i, i + size))));
+    return out;
 }
 
 /**

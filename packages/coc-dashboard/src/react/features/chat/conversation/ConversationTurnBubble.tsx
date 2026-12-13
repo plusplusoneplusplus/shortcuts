@@ -38,6 +38,8 @@ import { ToolCallGroupView } from './tool-calls/ToolCallGroupView';
 import { normalizeToolForDisplay } from './tool-calls/toolNormalization';
 import { TaskDefs } from '@plusplusoneplusplus/coc-client';
 import { WhisperCollapsedGroup } from './tool-calls/WhisperCollapsedGroup';
+import { RelayRow } from './RelayRow';
+import { isRelayToolName, relayItemFromToolCall, relayItemFromTurn, type RelayItem } from './relayMessages';
 import { dispatchOpenWhisperDiff } from '../whisper-diff/whisperDiffEvent';
 import { detectCommitsByToolCallId, type DetectedCommit } from './commitDetection';
 import { CommitStrip } from './CommitStrip';
@@ -1391,7 +1393,15 @@ function InterruptedTurnBanner({ reason, onContinue, action }: { reason?: string
     );
 }
 
-export function ConversationTurnBubble({ turn, logicalTurn = turn, taskId, onRetry, onContinueInterrupted, interruptedAction, processType, wsId, sourceSelectionId, sourceBaseUrl, conversationMode, conversationOwnerKey, turnIndex, onGoToTurnReference, onAttachContext, onReplyToSelection, onPinTurn, onArchiveTurn, onRewindTurn, onEditTurn, editTurnDisabledReason, inlineEditor, noteEdits, processId, openNotePath, provider, rewindProvider, activeProviderSegment, sidenotes, onCreateSidenote, onRetrySidenote, onDeleteSidenote, onCopySidenote, onFollowUpSidenote, onRetrySidenoteTurn, reaction }: ConversationTurnBubbleProps) {
+export function ConversationTurnBubble(props: ConversationTurnBubbleProps) {
+    // A message another chat posted here (or a thread's result handed back) is
+    // not something the user typed: one quiet "From …" row, not a user bubble.
+    const relay = relayItemFromTurn(props.turn);
+    if (relay) return <RelayRow items={[relay]} wsId={props.wsId} />;
+    return <TurnBubble {...props} />;
+}
+
+function TurnBubble({ turn, logicalTurn = turn, taskId, onRetry, onContinueInterrupted, interruptedAction, processType, wsId, sourceSelectionId, sourceBaseUrl, conversationMode, conversationOwnerKey, turnIndex, onGoToTurnReference, onAttachContext, onReplyToSelection, onPinTurn, onArchiveTurn, onRewindTurn, onEditTurn, editTurnDisabledReason, inlineEditor, noteEdits, processId, openNotePath, provider, rewindProvider, activeProviderSegment, sidenotes, onCreateSidenote, onRetrySidenote, onDeleteSidenote, onCopySidenote, onFollowUpSidenote, onRetrySidenoteTurn, reaction }: ConversationTurnBubbleProps) {
     const unifiedPanelHost = useUnifiedPanelHostForChat(taskId);
     const isUser = turn.role === 'user';
     const assistantProvider = turn.provider ?? provider;
@@ -1757,6 +1767,12 @@ export function ConversationTurnBubble({ turn, logicalTurn = turn, taskId, onRet
             return <PadSetLine key={toolId} tools={[toolCall]} />;
         }
 
+        // A message to another chat (send_message / cancel_thread) is a "Sent to …" row, not a tool card.
+        if (isRelayToolName(toolCall.toolName)) {
+            const item = relayItemFromToolCall(toolCall);
+            if (item) return <RelayRow key={toolId} items={[item]} wsId={wsId} />;
+        }
+
         if (hasAskUserHistory(toolCall)) {
             return <AskUserHistoryCard key={toolId} toolCall={toolCall} />;
         }
@@ -1858,7 +1874,9 @@ export function ConversationTurnBubble({ turn, logicalTurn = turn, taskId, onRet
                                 ? 'bg-[#fff8c5] dark:bg-[#3a3520] border border-[#f0d878] dark:border-[#a08020]'
                                 : 'bg-[#f3f4f6] dark:bg-[#2a2a2c]'
                         )
-                        : 'turn-body flex-1 min-w-0 [container-type:inline-size] [container-name:turn-body]'
+                        : cn('turn-body flex-1 min-w-0 [container-type:inline-size] [container-name:turn-body]',
+                            // Room under the reply for its hover bar, so the bar never covers the reply's first row (a tool-calls bar).
+                            !isScript && 'pb-6')
                 )}
             >
                 {/* Claude-style hover action bar: Reply, Copy, Edit (user) and a
@@ -1872,7 +1890,11 @@ export function ConversationTurnBubble({ turn, logicalTurn = turn, taskId, onRet
                         isScript
                             ? 'relative mb-1 flex min-h-[16px] flex-wrap items-center gap-1.5'
                             : cn(
-                                'turn-action-bar absolute -top-4 right-2 z-20 flex flex-nowrap items-center rounded-lg border border-[#e0e0e0] bg-white p-0.5 shadow-sm dark:border-[#3c3c3c] dark:bg-[#252526]',
+                                'turn-action-bar absolute z-20 flex flex-nowrap items-center rounded-lg p-0.5',
+                                // User bubbles float the bar on their top edge; replies keep it on the row under the text, like the Claude app.
+                                isUser
+                                    ? '-top-4 right-2 border border-[#e0e0e0] bg-white shadow-sm dark:border-[#3c3c3c] dark:bg-[#252526]'
+                                    : 'bottom-0 left-0',
                                 'transition-opacity',
                                 moreOpen
                                     ? 'opacity-100'
@@ -1988,7 +2010,9 @@ export function ConversationTurnBubble({ turn, logicalTurn = turn, taskId, onRet
                         role="menu"
                         aria-label="Message actions"
                         className={cn(
-                            'turn-more-menu absolute right-0 z-30 rounded-lg border border-[#e0e0e0] bg-white py-1 text-left text-[13px] leading-5 text-[#1e1e1e] shadow-lg dark:border-[#3c3c3c] dark:bg-[#252526] dark:text-[#cccccc]',
+                            'turn-more-menu absolute z-30',
+                            isUser ? 'right-0' : 'left-0',
+                            'rounded-lg border border-[#e0e0e0] bg-white py-1 text-left text-[13px] leading-5 text-[#1e1e1e] shadow-lg dark:border-[#3c3c3c] dark:bg-[#252526] dark:text-[#cccccc]',
                             moreOpensUp ? 'bottom-full mb-1' : 'top-full mt-1',
                             !moreOpen && 'hidden'
                         )}
@@ -2157,7 +2181,7 @@ export function ConversationTurnBubble({ turn, logicalTurn = turn, taskId, onRet
                             <span>steered</span>
                         </span>
                     )}
-                    {isUser && turn.turnSource && (
+                    {isUser && turn.turnSource && turn.turnSource.source !== 'chat' && (
                         <span
                             className={cn(
                                 'inline-flex items-center gap-1 px-1.5 py-0.5 rounded text-[10px] font-mono border',
@@ -2277,8 +2301,26 @@ export function ConversationTurnBubble({ turn, logicalTurn = turn, taskId, onRet
                             !!c && c.kind === 'tool' && !!c.toolId
                             && !assistantRender.toolParentById.has(c.toolId)
                             && isPadSetToolName(assistantRender.toolById.get(c.toolId)?.toolName);
+                        const isTopLevelRelayChunk = (c: (typeof displayChunks)[number] | undefined) =>
+                            !!c && c.kind === 'tool' && !!c.toolId
+                            && !assistantRender.toolParentById.has(c.toolId)
+                            && isRelayToolName(assistantRender.toolById.get(c.toolId)?.toolName)
+                            && relayItemFromToolCall(assistantRender.toolById.get(c.toolId)!) !== null;
                         for (let chunkIndex = 0; chunkIndex < displayChunks.length; chunkIndex++) {
                             const chunk = displayChunks[chunkIndex];
+                            if (isTopLevelRelayChunk(chunk)) {
+                                // Consecutive messages to other chats fold into one "Sent to X, sent to Y ›" row.
+                                const relayItems: RelayItem[] = [];
+                                while (isTopLevelRelayChunk(displayChunks[chunkIndex])) {
+                                    const item = relayItemFromToolCall(assistantRender.toolById.get((displayChunks[chunkIndex] as { toolId: string }).toolId)!);
+                                    if (item) relayItems.push(item);
+                                    chunkIndex++;
+                                }
+                                chunkIndex--;
+                                flushContent();
+                                nodes.push(<RelayRow key={chunk.key} items={relayItems} wsId={wsId} />);
+                                continue;
+                            }
                             if (isTopLevelPadSetChunk(chunk)) {
                                 // Consecutive pad_set calls collapse into one "📌 Saved N items to pad" line.
                                 const padTools: RenderToolCall[] = [];

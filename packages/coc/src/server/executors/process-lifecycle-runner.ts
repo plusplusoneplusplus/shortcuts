@@ -17,6 +17,7 @@
  * cleanupSession, flushConversationTurn, persistOutput).
  */
 
+import { resolveRelaySender } from '../processes/relay-sender';
 import * as path from 'path';
 import { reconcileRalphGoal } from '../ralph/grilling-state';
 import type {
@@ -843,6 +844,11 @@ export class ProcessLifecycleRunner extends BaseExecutor {
         const payloadImages = Array.isArray(payload?.images)
             ? payload.images.filter((img: unknown) => typeof img === 'string')
             : undefined;
+        // A chat another chat started with `send_message` shows its first
+        // message as "From <that chat>" rather than as typed by the user.
+        const relayFrom = spawnedFromProcessId
+            ? await resolveRelaySender(this.store, spawnedFromProcessId)
+            : undefined;
         const initialTurns: ConversationTurn[] = [
             {
                 role: 'user',
@@ -852,6 +858,7 @@ export class ProcessLifecycleRunner extends BaseExecutor {
                 timeline: [],
                 images: payloadImages?.length > 0 ? payloadImages : undefined,
                 ...(payload?.relayRequestId ? { relayRequestId: payload.relayRequestId } : {}),
+                ...(relayFrom ? { turnSource: relayFrom } : {}),
                 ...(processModel !== undefined ? { model: processModel } : {}),
                 ...(normalizedPayloadMode !== undefined ? { mode: normalizedPayloadMode } : {}),
             },
@@ -997,7 +1004,7 @@ export class ProcessLifecycleRunner extends BaseExecutor {
                                 const baseMetadata = {
                                     ...(current.metadata ?? {}),
                                     type: current.metadata?.type ?? task.type,
-                                    model: effectiveModel,
+                                    model: effectiveModel ?? current.metadata?.model,
                                 };
                                 const metadata = baseMetadata;
                                 const finalMetadata = updateDreamMetadataFromResult(metadata, result) ?? metadata;
@@ -1018,7 +1025,8 @@ export class ProcessLifecycleRunner extends BaseExecutor {
                             const baseMetadata = {
                                 ...(current.metadata ?? {}),
                                 type: current.metadata?.type ?? task.type,
-                                model: effectiveModel,
+                                // A turn that reports no model keeps the chat's known one.
+                                model: effectiveModel ?? current.metadata?.model,
                             };
                             const metadata = baseMetadata;
                             const finalMetadata = updateDreamMetadataFromResult(metadata, result) ?? metadata;
