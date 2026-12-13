@@ -59,6 +59,23 @@ export declare class NativeDatabaseHandle {
   upsertStreamingTurn(processId: string, content: string, streaming: boolean, timeline: string, timestamp: string): Promise<void>
 }
 
+export declare class NativePty {
+  /**
+   * Spawn `options.file` on a new PTY. Throws when the PTY cannot be
+   * opened or the program cannot be started.
+   */
+  constructor(options: NativePtySpawnOptions, onEvent: (arg: NativePtyEvent) => void)
+  get pid(): number
+  /** Queue UTF-8 input for the child; dropped once it has exited. */
+  write(data: string): void
+  resize(cols: number, rows: number): void
+  /**
+   * Signal the child (`SIGHUP` by default) on Unix; terminate it on
+   * Windows, where `signal` is ignored. A no-op after the exit.
+   */
+  kill(signal?: number | undefined | null): void
+}
+
 export declare class NativeStatementHandle {
   allWithStats(values?: Array<number | string | Buffer | null>, names?: string[]): NativeSqliteReadStats
   run(values?: Array<number | string | Buffer | null>, names?: string[]): NativeRunResult
@@ -826,6 +843,28 @@ export interface NativeProcessSummaryPage {
 export interface NativeProcessWithTurns {
   process: Record<string, number | string | Buffer | null>
   turns?: Array<Record<string, number | string | Buffer | null>>
+}
+
+/**
+ * One PTY event. `kind` is `"data"` (with `data`) or `"exit"` (with
+ * `exitCode`, and `signal` on Unix, `0` for a normal exit).
+ */
+export interface NativePtyEvent {
+  kind: string
+  data?: string
+  exitCode?: number
+  signal?: number
+}
+
+export interface NativePtySpawnOptions {
+  file: string
+  args: Array<string>
+  /** Working directory; the current directory when absent. */
+  cwd?: string
+  /** The child's whole environment; this process's when absent. */
+  env?: Record<string, string>
+  cols: number
+  rows: number
 }
 
 export interface NativeRecentProcessFilter {

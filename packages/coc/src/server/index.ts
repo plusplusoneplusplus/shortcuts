@@ -1080,7 +1080,7 @@ export async function createExecutionServer(options: ExecutionServerOptions = {}
         }
     });
 
-    // Terminal infrastructure (optional — gated by config + node-pty availability)
+    // Terminal infrastructure (optional — gated by config + native PTY availability)
     terminalInfra = createTerminalInfrastructure(store, resolvedConfig, dataDir);
 
     // Language-server infrastructure. Always composed: nothing spawns until a
