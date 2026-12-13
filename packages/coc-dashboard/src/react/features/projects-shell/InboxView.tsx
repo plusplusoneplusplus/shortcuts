@@ -6,7 +6,8 @@
 import { useEffect, useMemo, useState } from 'react';
 import { getSpaCocClient } from '../../api/cocClient';
 import { ThreadStateBadge } from './ThreadStateDot';
-import { chatHash, chatTitle, isThreadResolved, summaryStageInput, threadState, type ProcessSummaryLike, type ShellProject, type ThreadState } from './projectsModel';
+import { listRemoteProjectChats } from '../../repos/repoGroupService';
+import { chatHash, chatTitle, isThreadResolved, remoteChatHash, summaryStageInput, threadState, type ProcessSummaryLike, type ShellProject, type ThreadState } from './projectsModel';
 
 export const INBOX_REFRESH_MS = 10000;
 const FAILED_WINDOW_MS = 24 * 60 * 60 * 1000;
@@ -42,6 +43,31 @@ export function useInbox(): InboxItem[] {
     return items;
 }
 
+const SANDBOX_WORKSPACE_PREFIX = 'sandbox-';
+
+/**
+ * Where an Inbox row opens. A chat in one of this computer's sandboxes has no
+ * project of its own (`sandbox-<id>`), so it opens as a sandbox thread of the
+ * project that started the sandbox: the sandbox's origin project, then that
+ * project's link to it. Anything that can't be traced keeps the plain link.
+ */
+export async function resolveInboxHref(summary: ProcessSummaryLike, projects: readonly ShellProject[]): Promise<string> {
+    const workspaceId = summary.workspaceId ?? '';
+    const fallback = chatHash(workspaceId, summary.id);
+    if (!workspaceId.startsWith(SANDBOX_WORKSPACE_PREFIX)) return fallback;
+    const sandboxId = workspaceId.slice(SANDBOX_WORKSPACE_PREFIX.length);
+    try {
+        const sandbox = await getSpaCocClient().request<{ origin?: { project?: string } }>(`/sandboxes/${encodeURIComponent(sandboxId)}`);
+        const project = projects.find(p => !p.baseUrl && p.workspaceId === sandbox.origin?.project);
+        if (!project) return fallback;
+        const link = (await listRemoteProjectChats(project.workspaceId)).find(chat => chat.sandboxId === sandboxId);
+        if (!link) return fallback;
+        return remoteChatHash(project.selectionId, link.id, link.processId === summary.id ? undefined : summary.id);
+    } catch {
+        return fallback;
+    }
+}
+
 export function InboxView({ items, projects }: { items: InboxItem[]; projects: ShellProject[] }) {
     const names = useMemo(() => new Map(projects.map(p => [p.workspaceId, p.name])), [projects]);
     return (
@@ -56,6 +82,10 @@ export function InboxView({ items, projects }: { items: InboxItem[]; projects: S
                     const workspaceId = summary.workspaceId ?? '';
                     return (
                         <a key={summary.id} href={chatHash(workspaceId, summary.id)} data-testid="projects-inbox-item"
+                            onClick={workspaceId.startsWith(SANDBOX_WORKSPACE_PREFIX) ? event => {
+                                event.preventDefault();
+                                void resolveInboxHref(summary, projects).then(href => { window.location.hash = href; });
+                            } : undefined}
                             className="flex items-center gap-3 rounded-xl border border-[#e0e0e0] px-4 py-3 text-[13px] text-[#1e1e1e] no-underline hover:border-[#a0a0a0] dark:border-[#3c3c3c] dark:text-[#cccccc]">
                             <ThreadStateBadge state={state} />
                             <span className="flex min-w-0 flex-1 flex-col">

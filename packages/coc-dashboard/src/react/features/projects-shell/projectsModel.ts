@@ -414,6 +414,20 @@ export function parseShellRoute(hash: string): ShellRoute {
     return { kind: 'project', selectionId };
 }
 
+/**
+ * The workspace selection the Projects look has open for `hash`, or null on
+ * pages with no project (Home, Inbox, global chats...). The Projects look
+ * routes from the hash and never sets `selectedRepoId`, so this is its
+ * equivalent for things like the active-workspace report.
+ */
+export function shellRouteSelectionId(hash: string): string | null {
+    const route = parseShellRoute(hash);
+    const selectionId = route.kind === 'project' || route.kind === 'chat' || route.kind === 'new-chat' || route.kind === 'remote-chat'
+        ? route.selectionId
+        : null;
+    return selectionId && !isGlobalSelection(selectionId) ? selectionId : null;
+}
+
 export function projectHash(selectionId: string): string {
     return `#repos/${encodeSegment(selectionId)}/project`;
 }

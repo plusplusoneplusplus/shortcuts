@@ -173,6 +173,14 @@ vi.mock('../src/react/ui', () => ({
     useToast: () => ({ toasts: [], addToast: mockAddToast, removeToast: vi.fn() }),
 }));
 
+let mockProjectsShellEnabled = false;
+vi.mock('../src/react/hooks/feature-flags/useProjectsShellEnabled', () => ({
+    useProjectsShellEnabled: () => mockProjectsShellEnabled,
+}));
+vi.mock('../src/react/features/projects-shell/ProjectsShell', () => ({
+    ProjectsShell: () => <div data-testid="projects-shell-stub" />,
+}));
+
 // ── Import App after all mocks ───────────────────────────────────
 
 import { App } from '../src/react/App';
@@ -405,6 +413,42 @@ describe('App bootstrap', () => {
             expect(mockReportActiveWorkspace).not.toHaveBeenCalled();
         } finally {
             resetCloneRegistryForTests();
+        }
+    });
+
+    it('reports the project open in the Projects look, which routes from the hash', async () => {
+        mockProjectsShellEnabled = true;
+        try {
+            // A stale classic selection must not win over the Projects route.
+            mockAppState = makeAppState({ selectedRepoId: 'ws-stale' });
+            window.location.hash = '#repos/ws-one/chats';
+            render(<App />);
+
+            await waitFor(() =>
+                expect(mockReportActiveWorkspace).toHaveBeenCalledWith({ clientId: expect.any(String), workspaceId: 'ws-one' }),
+            );
+
+            mockReportActiveWorkspace.mockClear();
+            act(() => {
+                window.location.hash = '#repos/ws-two/project';
+                window.dispatchEvent(new HashChangeEvent('hashchange'));
+            });
+            await waitFor(() =>
+                expect(mockReportActiveWorkspace).toHaveBeenCalledWith({ clientId: expect.any(String), workspaceId: 'ws-two' }),
+            );
+
+            mockReportActiveWorkspace.mockClear();
+            act(() => {
+                window.location.hash = '#inbox';
+                window.dispatchEvent(new HashChangeEvent('hashchange'));
+            });
+            await waitFor(() =>
+                expect(mockReportActiveWorkspace).toHaveBeenCalledWith({ clientId: expect.any(String), workspaceId: null }),
+            );
+            expect(mockReportActiveWorkspace).not.toHaveBeenCalledWith(expect.objectContaining({ workspaceId: 'ws-stale' }));
+        } finally {
+            mockProjectsShellEnabled = false;
+            window.location.hash = '';
         }
     });
 
