@@ -1,7 +1,7 @@
 /**
  * Unified task type model with mode-based AI dispatch for chat tasks.
  *
- *   CocTaskKind = 'chat' | 'run-workflow' | 'run-script' | 'pr-classification' | 'dream-run'
+ *   CocTaskKind = 'chat' | 'run-script' | 'pr-classification' | 'dream-run'
  *   ChatMode = 'ask' | 'autopilot' | 'ralph'
  *
  * All former AI task types (follow-prompt, ai-clarification, code-review,
@@ -359,17 +359,6 @@ export interface ChatPayload {
     restartedFrom?: string;
 }
 
-export interface RunWorkflowPayload {
-    readonly kind: 'run-workflow';
-    workflowPath: string;
-    workingDirectory: string;
-    model?: string;
-    params?: Record<string, string>;
-    workspaceId?: string;
-    /** Pre-filtered MCP server map to pass to the AI SDK for this pipeline run. */
-    mcpServers?: Record<string, MCPServerConfig>;
-}
-
 export interface RunScriptPayload {
     readonly kind: 'run-script';
     script: string;
@@ -419,7 +408,7 @@ export interface DreamRunPayload {
 // Payload Union
 // ============================================================================
 
-export type TaskPayload = ChatPayload | RunWorkflowPayload | RunScriptPayload | PrClassificationPayload | DreamRunPayload;
+export type TaskPayload = ChatPayload | RunScriptPayload | PrClassificationPayload | DreamRunPayload;
 
 // ============================================================================
 // Type Guards
@@ -440,10 +429,6 @@ export function isChatFollowUp(payload: Record<string, unknown>): payload is Rec
  */
 export function isAskUserResumePayload(payload: Record<string, unknown>): boolean {
     return isChatFollowUp(payload) && payload.context?.askUserResume === true;
-}
-
-export function isRunWorkflowPayload(payload: Record<string, unknown>): payload is Record<string, unknown> & RunWorkflowPayload {
-    return payload.kind === 'run-workflow';
 }
 
 export function isRunScriptPayload(payload: Record<string, unknown>): payload is Record<string, unknown> & RunScriptPayload {

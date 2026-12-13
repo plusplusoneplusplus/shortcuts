@@ -33,3 +33,36 @@ export async function readWorkspacePreview(
     if (!result || typeof result !== 'object') throw new Error('Invalid file preview.');
     return toFileBlob(result);
 }
+
+/** The path a document's relative image reference points at, `/`-separated. */
+export function resolveDocumentImagePath(documentPath: string, src: string): string {
+    const target = src.replace(/[?#].*$/, '');
+    let decoded = target;
+    try { decoded = decodeURIComponent(target); } catch { /* keep as written */ }
+    if (decoded.startsWith('/') || /^[a-zA-Z]:[\\/]/.test(decoded)) return decoded;
+    const base = documentPath.replace(/\\/g, '/').split('/').slice(0, -1);
+    const absolute = documentPath.startsWith('/');
+    const parts = [...base];
+    for (const segment of decoded.replace(/\\/g, '/').split('/')) {
+        if (!segment || segment === '.') continue;
+        if (segment === '..') { if (parts.length > (absolute ? 1 : 0)) parts.pop(); continue; }
+        parts.push(segment);
+    }
+    return parts.join('/');
+}
+
+/**
+ * Image resolver for a Markdown document shown from a workspace: relative image
+ * paths load through the workspace image route of the server that owns the file.
+ */
+export function workspaceImageResolver(workspaceId: string, documentPath: string, routingRef?: string | null) {
+    return (src: string): string | null => {
+        try {
+            const base = workspaceFileApiBase(workspaceId, routingRef);
+            const path = resolveDocumentImagePath(documentPath, src);
+            return `${base}/workspaces/${encodeURIComponent(workspaceId)}/files/image?path=${encodeURIComponent(path)}`;
+        } catch {
+            return null;
+        }
+    };
+}

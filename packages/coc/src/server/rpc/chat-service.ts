@@ -24,7 +24,7 @@ export interface ChatServiceDeps {
     pullRequests?: ChatPullRequests;
 }
 
-type Filter = { projectId: string; kinds: ChatKind[]; includeDone: boolean; allProjects: boolean };
+type Filter = { projectId: string; kinds: ChatKind[]; states?: ChatState[]; includeDone: boolean; allProjects: boolean };
 
 const PAGE_SIZE = 20;
 
@@ -217,6 +217,7 @@ export function registerChatService(router: ConnectRouter, deps: ChatServiceDeps
 
     function matches(chat: Chat, filter: Filter): boolean {
         return (filter.kinds.length === 0 || filter.kinds.includes(chat.kind))
+            && (!filter.states?.length || filter.states.includes(chat.state))
             && (filter.includeDone || chat.state !== ChatState.DONE);
     }
 

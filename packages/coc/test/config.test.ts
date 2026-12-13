@@ -68,7 +68,6 @@ describe('Config', () => {
                 usageLimitAutoRetry: true,
             });
             expect(DEFAULT_CONFIG.terminal).toEqual({ enabled: true });
-            expect(DEFAULT_CONFIG.workflows).toEqual({ enabled: false });
             expect(DEFAULT_CONFIG.pullRequests.autoClassifyTeam).toBe(false);
             expect(DEFAULT_CONFIG.browserControl).toEqual({ enabled: false, framesEnabled: true, richPasteEnabled: true, backgroundEnabled: true, navigationApprovalEnabled: true, humanTakeoverEnabled: false, cursorOverlayEnabled: true, demoRecordingEnabled: false, annotationEnabled: true });
             expect(DEFAULT_CONFIG).not.toHaveProperty('sentinel');
@@ -502,7 +501,6 @@ timeout: 300
                 terminal: { enabled: false },
                 myWork: { enabled: false },
                 myLife: { enabled: false },
-                workflows: { enabled: false },
                 pullRequests: { enabled: false },
                 servers: { enabled: false },
                 ralph: { enabled: false },
@@ -589,11 +587,6 @@ timeout: 300
             expect(result.terminal.enabled).toBe(false);
         });
 
-        it('should preserve workflows.enabled default when not overridden', () => {
-            const result = mergeConfig(DEFAULT_CONFIG, { model: 'x' });
-            expect(result.workflows.enabled).toBe(false);
-        });
-
         it('should preserve provider-scoped model settings', () => {
             const result = mergeConfig(DEFAULT_CONFIG, {
                 models: {
@@ -619,11 +612,6 @@ timeout: 300
                 model: 'configured-high-model',
                 reasoningEffort: 'xhigh',
             });
-        });
-
-        it('should override workflows.enabled from file', () => {
-            const result = mergeConfig(DEFAULT_CONFIG, { workflows: { enabled: true } });
-            expect(result.workflows.enabled).toBe(true);
         });
 
         it('should preserve servers.enabled default when not overridden', () => {
@@ -989,20 +977,13 @@ timeout: 300
             expect(DEFAULT_CONFIG.features).not.toHaveProperty('panelSettings');
         });
 
-        it('should report file source for workflows.enabled when set', () => {
+        it('does not resolve the removed workflows.enabled key', () => {
             const configPath = path.join(tmpDir, 'workflows.yaml');
             fs.writeFileSync(configPath, 'workflows:\n  enabled: true\n');
             const result = getResolvedConfigWithSource(configPath);
-            expect(result.resolved.workflows.enabled).toBe(true);
-            expect(result.sources['workflows.enabled']).toBe('file');
-        });
-
-        it('should report default source for workflows.enabled when not set', () => {
-            const configPath = path.join(tmpDir, 'no-workflows.yaml');
-            fs.writeFileSync(configPath, 'model: gpt-4\n');
-            const result = getResolvedConfigWithSource(configPath);
-            expect(result.resolved.workflows.enabled).toBe(false);
-            expect(result.sources['workflows.enabled']).toBe('default');
+            expect((result.resolved as unknown as Record<string, unknown>).workflows).toBeUndefined();
+            expect(result.sources['workflows.enabled']).toBeUndefined();
+            expect(DEFAULT_CONFIG).not.toHaveProperty('workflows');
         });
 
         it('should report file source for servers.enabled when set', () => {
@@ -1073,8 +1054,6 @@ timeout: 300
                 '  enabled: true',
                 '  todayView: true',
                 'myLife:',
-                '  enabled: true',
-                'workflows:',
                 '  enabled: true',
                 'pullRequests:',
                 '  enabled: true',
@@ -1434,8 +1413,6 @@ timeout: 300
                 '  enabled: true',
                 '  todayView: true',
                 'myLife:',
-                '  enabled: true',
-                'workflows:',
                 '  enabled: true',
                 'pullRequests:',
                 '  enabled: true',
@@ -1813,9 +1790,6 @@ timeout: 300
                       "enabled": false,
                     },
                   },
-                  "workflows": {
-                    "enabled": true,
-                  },
                 },
                 "sources": {
                   "LLMToolSystemOne.enabled": "default",
@@ -1973,7 +1947,6 @@ timeout: 300
                   "workItems.hierarchy.enabled": "default",
                   "workItems.sync.enabled": "default",
                   "workItems.workflow.enabled": "default",
-                  "workflows.enabled": "file",
                 },
               }
             `);
@@ -2023,7 +1996,6 @@ timeout: 300
         it('should return correct default for nested boolean feature flags', () => {
             const defaults = getDefaultValues();
             expect(defaults['terminal.enabled']).toBe(DEFAULT_CONFIG.terminal.enabled);
-            expect(defaults['workflows.enabled']).toBe(DEFAULT_CONFIG.workflows.enabled);
             expect(defaults['excalidraw.enabled']).toBe(DEFAULT_CONFIG.excalidraw.enabled);
             expect(defaults['cron.enabled']).toBe(DEFAULT_CONFIG.cron.enabled);
             expect(defaults['dreams.enabled']).toBe(DEFAULT_CONFIG.dreams.enabled);

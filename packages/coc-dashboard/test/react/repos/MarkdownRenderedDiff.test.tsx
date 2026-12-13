@@ -17,7 +17,7 @@ describe('MarkdownRenderedDiff', () => {
         render(<MarkdownRenderedDiff base={base} head={head} />);
         const root = screen.getByTestId('markdown-rendered-diff');
         expect(root.querySelector('.markdown-body')).toBeTruthy();
-        expect(root.querySelector('.md-h1')?.textContent).toContain('Title');
+        expect(root.querySelector('h1')?.textContent).toContain('Title');
         expect(root.querySelector('table')).toBeTruthy();
 
         const [removed] = blocks('removed');

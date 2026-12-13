@@ -34,11 +34,8 @@ function makeState(overrides: Partial<AppContextState> = {}): AppContextState {
         lastWorkspaceRepoId: null,
         activeRepoSubTab: 'chats',
         reposSidebarCollapsed: false,
-        selectedWorkflowName: null,
-        selectedWorkflowRunProcessId: null,
         conversationCache: {},
         wsStatus: 'closed',
-        selectedWorkflowProcessId: null,
         activeSkillsSubTab: 'installed',
         activeAdminSubTab: 'settings',
         repoTabState: {},
@@ -337,13 +334,6 @@ describe('AppContext reducer', () => {
             expect(result.selectedRepoId).toBeNull();
         });
 
-        it('SET_SELECTED_REPO clears selectedWorkflowName and selectedWorkflowProcessId', () => {
-            const state = makeState({ selectedRepoId: 'repo-a', selectedWorkflowName: 'wf-1', selectedWorkflowProcessId: 'proc-1' });
-            const result = appReducer(state, { type: 'SET_SELECTED_REPO', id: 'repo-b' });
-            expect(result.selectedWorkflowName).toBeNull();
-            expect(result.selectedWorkflowProcessId).toBeNull();
-        });
-
         // lastWorkspaceRepoId: powers the scope switcher's "keep showing the last
         // workspace while a virtual scope is active" behavior.
         it('SET_SELECTED_REPO remembers a concrete workspace as lastWorkspaceRepoId', () => {
@@ -413,11 +403,6 @@ describe('AppContext reducer', () => {
         it('SET_REPO_SUB_TAB switches to tasks', () => {
             const result = appReducer(makeState(), { type: 'SET_REPO_SUB_TAB', tab: 'tasks' });
             expect(result.activeRepoSubTab).toBe('tasks');
-        });
-
-        it('SET_REPO_SUB_TAB switches to templates', () => {
-            const result = appReducer(makeState(), { type: 'SET_REPO_SUB_TAB', tab: 'templates' });
-            expect(result.activeRepoSubTab).toBe('templates');
         });
 
         it('SET_REPO_SUB_TAB switches to settings', () => {
@@ -949,26 +934,6 @@ describe('AppContext reducer', () => {
         });
     });
 
-    // ── SET_SELECTED_WORKFLOW ──────────────────────────────────────
-    describe('SET_SELECTED_WORKFLOW', () => {
-        it('sets selectedWorkflowName to a string', () => {
-            const result = appReducer(makeState(), { type: 'SET_SELECTED_WORKFLOW', name: 'foo' });
-            expect(result.selectedWorkflowName).toBe('foo');
-        });
-
-        it('clears selectedWorkflowName to null', () => {
-            const state = makeState({ selectedWorkflowName: 'bar' });
-            const result = appReducer(state, { type: 'SET_SELECTED_WORKFLOW', name: null });
-            expect(result.selectedWorkflowName).toBeNull();
-        });
-
-        it('overwrites existing selectedWorkflowName', () => {
-            const state = makeState({ selectedWorkflowName: 'old' });
-            const result = appReducer(state, { type: 'SET_SELECTED_WORKFLOW', name: 'new' });
-            expect(result.selectedWorkflowName).toBe('new');
-        });
-    });
-
     // ── SET_WS_STATUS ──────────────────────────────────────────────
     describe('SET_WS_STATUS', () => {
         it('sets wsStatus to open', () => {
@@ -1000,46 +965,6 @@ describe('AppContext reducer', () => {
             const result = appReducer(state, { type: 'SET_WS_STATUS', status: 'open' });
             expect(result.selectedId).toBe('p1');
             expect(result.wsStatus).toBe('open');
-        });
-    });
-
-    // ── SET_WORKFLOW_PROCESS ──────────────────────────────────────
-    describe('SET_WORKFLOW_PROCESS', () => {
-        it('sets selectedWorkflowProcessId to the given processId', () => {
-            const result = appReducer(makeState(), { type: 'SET_WORKFLOW_PROCESS', processId: 'proc-1' });
-            expect(result.selectedWorkflowProcessId).toBe('proc-1');
-        });
-
-        it('clears selectedWorkflowProcessId when null', () => {
-            const state = makeState({ selectedWorkflowProcessId: 'proc-1' });
-            const result = appReducer(state, { type: 'SET_WORKFLOW_PROCESS', processId: null });
-            expect(result.selectedWorkflowProcessId).toBeNull();
-        });
-
-        it('replaces existing selectedWorkflowProcessId', () => {
-            const state = makeState({ selectedWorkflowProcessId: 'proc-1' });
-            const result = appReducer(state, { type: 'SET_WORKFLOW_PROCESS', processId: 'proc-2' });
-            expect(result.selectedWorkflowProcessId).toBe('proc-2');
-        });
-    });
-
-    // ── SET_WORKFLOW_RUN_PROCESS ──────────────────────────────────
-    describe('SET_WORKFLOW_RUN_PROCESS', () => {
-        it('sets selectedWorkflowRunProcessId to the given processId', () => {
-            const result = appReducer(makeState(), { type: 'SET_WORKFLOW_RUN_PROCESS', processId: 'proc-1' });
-            expect(result.selectedWorkflowRunProcessId).toBe('proc-1');
-        });
-
-        it('clears selectedWorkflowRunProcessId when null', () => {
-            const state = makeState({ selectedWorkflowRunProcessId: 'proc-1' });
-            const result = appReducer(state, { type: 'SET_WORKFLOW_RUN_PROCESS', processId: null });
-            expect(result.selectedWorkflowRunProcessId).toBeNull();
-        });
-
-        it('replaces existing selectedWorkflowRunProcessId', () => {
-            const state = makeState({ selectedWorkflowRunProcessId: 'proc-1' });
-            const result = appReducer(state, { type: 'SET_WORKFLOW_RUN_PROCESS', processId: 'proc-2' });
-            expect(result.selectedWorkflowRunProcessId).toBe('proc-2');
         });
     });
 

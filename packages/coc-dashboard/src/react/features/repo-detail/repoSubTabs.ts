@@ -20,7 +20,6 @@ export const SUB_TABS: SubTabDef[] = [
     { key: 'terminal', label: 'Terminal' },
     { key: 'dreams', label: 'Dreams', shortcut: 'Alt+D' },
     { key: 'explorer', label: 'Explorer', shortcut: 'Alt+E' },
-    { key: 'workflows', label: 'Workflows', shortcut: 'Alt+W' },
     { key: 'schedules', label: 'Automations', shortcut: 'Alt+S' },
     { key: 'tasks', label: 'Tasks (Dep.)', shortcut: 'Alt+T' },
 ];
@@ -36,13 +35,12 @@ export const VISIBLE_SUB_TABS: SubTabDef[] = SUB_TABS;
 export const TAB_GROUP_INDEX: Record<string, number> = {
     'chats': 1, 'activity': 1, 'git': 1, 'terminal': 1,
     'dreams': 2, 'tasks': 2,
-    'explorer': 3, 'workflows': 3, 'schedules': 3,
+    'explorer': 3, 'schedules': 3,
 };
 
 export interface VisibleSubTabOptions {
     isGitRepo: boolean;
     terminalEnabled: boolean;
-    workflowsEnabled: boolean;
     dreamsEnabled: boolean;
     /** When false (default), the deprecated `tasks` sub-tab is hidden in the tab strip. */
     showPlanDepTab: boolean;
@@ -72,7 +70,7 @@ export interface VisibleSubTabOptions {
  */
 export function computeVisibleSubTabs(opts: VisibleSubTabOptions): SubTabDef[] {
     const {
-        isGitRepo, terminalEnabled, workflowsEnabled,
+        isGitRepo, terminalEnabled,
         dreamsEnabled, showPlanDepTab,
         schedulesInScheduledSlideEnabled = false,
     } = opts;
@@ -81,7 +79,6 @@ export function computeVisibleSubTabs(opts: VisibleSubTabOptions): SubTabDef[] {
     if (!isGitRepo) tabs = tabs.filter(t => t.key !== 'git');
     if (!showPlanDepTab) tabs = tabs.filter(t => t.key !== 'tasks');
     if (!terminalEnabled) tabs = tabs.filter(t => t.key !== 'terminal');
-    if (!workflowsEnabled) tabs = tabs.filter(t => t.key !== 'workflows');
     if (!dreamsEnabled) tabs = tabs.filter(t => t.key !== 'dreams');
     // Schedules tab retirement (AC-04): when the schedules-in-slide flag is ON,
     // hide the standalone `schedules` sub-tab.

@@ -12,7 +12,6 @@ import {
     isShowPlanDepTab,
     isTerminalEnabled,
     isVimNavigationEnabled,
-    isWorkflowsEnabled,
 } from '../../utils/config';
 import { getSpaCocClient } from '../../api/cocClient';
 
@@ -25,7 +24,6 @@ interface DisplaySettings {
     terminalEnabled: boolean;
     myWorkEnabled: boolean;
     myLifeEnabled: boolean;
-    workflowsEnabled: boolean;
     pullRequestsEnabled: boolean;
     dreamsEnabled: boolean;
     vimNavigationEnabled: boolean;
@@ -41,7 +39,6 @@ const DEFAULT_SETTINGS: DisplaySettings = {
     terminalEnabled: true,
     myWorkEnabled: false,
     myLifeEnabled: false,
-    workflowsEnabled: false,
     pullRequestsEnabled: false,
     dreamsEnabled: false,
     vimNavigationEnabled: false,
@@ -55,7 +52,6 @@ function getInitialSettings(): DisplaySettings {
         terminalEnabled: isTerminalEnabled(),
         myWorkEnabled: isMyWorkEnabled(),
         myLifeEnabled: isMyLifeEnabled(),
-        workflowsEnabled: isWorkflowsEnabled(),
         pullRequestsEnabled: isPullRequestsEnabled(),
         dreamsEnabled: isDreamsEnabled(),
         vimNavigationEnabled: isVimNavigationEnabled(),
@@ -79,7 +75,6 @@ async function fetchDisplaySettings(): Promise<DisplaySettings> {
             terminalEnabled: resolved?.terminal?.enabled ?? true,
             myWorkEnabled: resolved?.myWork?.enabled ?? false,
             myLifeEnabled: resolved?.myLife?.enabled ?? false,
-            workflowsEnabled: resolved?.workflows?.enabled ?? false,
             pullRequestsEnabled: resolved?.pullRequests?.enabled ?? false,
             dreamsEnabled: resolved?.dreams?.enabled ?? false,
             vimNavigationEnabled: resolved?.vimNavigation?.enabled ?? false,

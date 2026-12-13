@@ -4,6 +4,7 @@
  * Every task type, chat or not, goes through the one ChatDetailPane.
  */
 
+import { isRestoredRoute } from '../../layout/restoredRoute';
 import { useState, useEffect, useMemo, useCallback, useRef, useContext, cloneElement, type ReactNode } from 'react';
 import { createPortal } from 'react-dom';
 import { DockedStatusFooter } from '../../layout/DockedStatusFooter';
@@ -44,7 +45,6 @@ import { ToastContext } from '../../contexts/ToastContext';
 import { setPinOrder } from '../../queue/hooks/pinArchiveApi';
 import { applyPendingChatStamps, applyPendingGroupStamps, stampPinOrder, type PendingPinOrder } from './pin-order-pending';
 import { getGroupPinKey } from './group-pinning';
-import { TaskDefs } from '@plusplusoneplusplus/coc-client';
 import { queueJobHash } from '../../queue/queueJobRoute';
 import { isQueueProcessId, toQueueProcessId, toTaskId } from '../../utils/queue-process-id';
 import { mergeCompactingConversations, isCompactingProcess } from './compacting-conversations';
@@ -611,8 +611,10 @@ export function RepoChatTab({ workspaceId, sourceSelectionId, mode, layout, deta
                 if (cancelled) return;
                 // An explicit URL is the requested identity even if the owner
                 // cannot find it. Keep ChatDetail mounted to show its read error.
+                // A route restored from memory is not a request: the chat may
+                // have moved (e.g. into a project), so fall back to the list.
                 const routePrefix = '#repos/' + encodeURIComponent(routeId) + '/';
-                if (location.hash.startsWith(routePrefix)
+                if (location.hash.startsWith(routePrefix) && !isRestoredRoute(location.hash)
                     && (parseActivityDeepLink(location.hash) ?? parseTasksDeepLink(location.hash)) === selectedTaskId) return;
                 queueDispatch({ type: 'SELECT_QUEUE_TASK', id: null, repoId: routeId });
                 setSelectedTask(null);
@@ -752,10 +754,6 @@ export function RepoChatTab({ workspaceId, sourceSelectionId, mode, layout, deta
     }, [rawMarkUnseen, scheduleUnseenRefresh]);
     // Activity-specific selectTask: chat tasks stay inline instead of navigating away
     const selectTask = useCallback((id: string, task?: any) => {
-        if (task?.type === TaskDefs.runWorkflow.kind && !task?.payload?.workItemId && !task?.workItemId) {
-            location.hash = queueJobHash(routeId, task);
-            return;
-        }
         // Derive processId for seen-state, notifications, and URL
         const processId = isQueueProcessId(id) ? id : (task?.processId ?? toQueueProcessId(id));
         if (selectedTaskId === processId) {

@@ -38,6 +38,7 @@ import { ToolCallGroupView } from './tool-calls/ToolCallGroupView';
 import { normalizeToolForDisplay } from './tool-calls/toolNormalization';
 import { TaskDefs } from '@plusplusoneplusplus/coc-client';
 import { WhisperCollapsedGroup } from './tool-calls/WhisperCollapsedGroup';
+import { DelegatedResultTurn, parseDelegatedResult } from './DelegatedResultTurn';
 import { dispatchOpenWhisperDiff } from '../whisper-diff/whisperDiffEvent';
 import { detectCommitsByToolCallId, type DetectedCommit } from './commitDetection';
 import { CommitStrip } from './CommitStrip';
@@ -1391,7 +1392,14 @@ function InterruptedTurnBanner({ reason, onContinue, action }: { reason?: string
     );
 }
 
-export function ConversationTurnBubble({ turn, logicalTurn = turn, taskId, onRetry, onContinueInterrupted, interruptedAction, processType, wsId, sourceSelectionId, sourceBaseUrl, conversationMode, conversationOwnerKey, turnIndex, onGoToTurnReference, onAttachContext, onReplyToSelection, onPinTurn, onArchiveTurn, onRewindTurn, onEditTurn, editTurnDisabledReason, inlineEditor, noteEdits, processId, openNotePath, provider, rewindProvider, activeProviderSegment, sidenotes, onCreateSidenote, onRetrySidenote, onDeleteSidenote, onCopySidenote, onFollowUpSidenote, onRetrySidenoteTurn, reaction }: ConversationTurnBubbleProps) {
+export function ConversationTurnBubble(props: ConversationTurnBubbleProps) {
+    // A thread's result handed back to this chat is for the model: one quiet line, not a raw-JSON bubble.
+    const delegated = props.turn.role === 'user' ? parseDelegatedResult(props.turn.content) : null;
+    if (delegated) return <DelegatedResultTurn result={delegated} content={props.turn.content ?? ''} />;
+    return <TurnBubble {...props} />;
+}
+
+function TurnBubble({ turn, logicalTurn = turn, taskId, onRetry, onContinueInterrupted, interruptedAction, processType, wsId, sourceSelectionId, sourceBaseUrl, conversationMode, conversationOwnerKey, turnIndex, onGoToTurnReference, onAttachContext, onReplyToSelection, onPinTurn, onArchiveTurn, onRewindTurn, onEditTurn, editTurnDisabledReason, inlineEditor, noteEdits, processId, openNotePath, provider, rewindProvider, activeProviderSegment, sidenotes, onCreateSidenote, onRetrySidenote, onDeleteSidenote, onCopySidenote, onFollowUpSidenote, onRetrySidenoteTurn, reaction }: ConversationTurnBubbleProps) {
     const unifiedPanelHost = useUnifiedPanelHostForChat(taskId);
     const isUser = turn.role === 'user';
     const assistantProvider = turn.provider ?? provider;
@@ -1858,7 +1866,9 @@ export function ConversationTurnBubble({ turn, logicalTurn = turn, taskId, onRet
                                 ? 'bg-[#fff8c5] dark:bg-[#3a3520] border border-[#f0d878] dark:border-[#a08020]'
                                 : 'bg-[#f3f4f6] dark:bg-[#2a2a2c]'
                         )
-                        : 'turn-body flex-1 min-w-0 [container-type:inline-size] [container-name:turn-body]'
+                        : cn('turn-body flex-1 min-w-0 [container-type:inline-size] [container-name:turn-body]',
+                            // Room under the reply for its hover bar, so the bar never covers the reply's first row (a tool-calls bar).
+                            !isScript && 'pb-6')
                 )}
             >
                 {/* Claude-style hover action bar: Reply, Copy, Edit (user) and a
@@ -1872,7 +1882,11 @@ export function ConversationTurnBubble({ turn, logicalTurn = turn, taskId, onRet
                         isScript
                             ? 'relative mb-1 flex min-h-[16px] flex-wrap items-center gap-1.5'
                             : cn(
-                                'turn-action-bar absolute -top-4 right-2 z-20 flex flex-nowrap items-center rounded-lg border border-[#e0e0e0] bg-white p-0.5 shadow-sm dark:border-[#3c3c3c] dark:bg-[#252526]',
+                                'turn-action-bar absolute z-20 flex flex-nowrap items-center rounded-lg p-0.5',
+                                // User bubbles float the bar on their top edge; replies keep it on the row under the text, like the Claude app.
+                                isUser
+                                    ? '-top-4 right-2 border border-[#e0e0e0] bg-white shadow-sm dark:border-[#3c3c3c] dark:bg-[#252526]'
+                                    : 'bottom-0 left-0',
                                 'transition-opacity',
                                 moreOpen
                                     ? 'opacity-100'
@@ -1988,7 +2002,9 @@ export function ConversationTurnBubble({ turn, logicalTurn = turn, taskId, onRet
                         role="menu"
                         aria-label="Message actions"
                         className={cn(
-                            'turn-more-menu absolute right-0 z-30 rounded-lg border border-[#e0e0e0] bg-white py-1 text-left text-[13px] leading-5 text-[#1e1e1e] shadow-lg dark:border-[#3c3c3c] dark:bg-[#252526] dark:text-[#cccccc]',
+                            'turn-more-menu absolute z-30',
+                            isUser ? 'right-0' : 'left-0',
+                            'rounded-lg border border-[#e0e0e0] bg-white py-1 text-left text-[13px] leading-5 text-[#1e1e1e] shadow-lg dark:border-[#3c3c3c] dark:bg-[#252526] dark:text-[#cccccc]',
                             moreOpensUp ? 'bottom-full mb-1' : 'top-full mt-1',
                             !moreOpen && 'hidden'
                         )}

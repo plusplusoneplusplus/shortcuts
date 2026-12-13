@@ -8,5 +8,7 @@ export * from './pairing';
 export * from './search';
 export * from './gen/coc/v1/project_pb';
 export * from './gen/coc/v1/provider_pb';
+export * from './gen/coc/v1/repo_pb';
 export * from './gen/coc/v1/schedule_pb';
 export * from './gen/coc/v1/server_pb';
+export * from './gen/coc/v1/messaging_pb';

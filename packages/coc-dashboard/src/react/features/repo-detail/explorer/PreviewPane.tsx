@@ -38,7 +38,8 @@ import { useLanguageServerInstall } from '../../language-servers/useLanguageServ
 import { supportsFeature } from '../../language-servers/languageProviders';
 import { BinaryRevealAction } from './BinaryRevealAction';
 import { MarkdownFileLinkScope } from '../../../shared/file-path/MarkdownFileLinkScope';
-import { workspacePreviewUrl } from '../../../shared/file-viewer/workspacePreview';
+import { workspaceImageResolver, workspacePreviewUrl } from '../../../shared/file-viewer/workspacePreview';
+import type { ResolveImageSrc } from '../../../../shared/markdown/safeHtml';
 import { resolveLineRange, toLines } from '../../../shared/file-viewer/lineRange';
 import { resolveFilePreviewIdentity, type DefinitionOwner } from './filePreviewIdentity';
 import {
@@ -152,18 +153,19 @@ export interface PreviewPaneProps extends FileBlameHostProps {
     onReloadControlChange?: (control: FileReloadControl | null) => void;
 }
 
-function RenderedMarkdown({ content, selectionContext }: {
+function RenderedMarkdown({ content, selectionContext, resolveImage }: {
     content: string;
     selectionContext?: { workspaceId: string; filePath: string; destinationId: string };
+    resolveImage?: ResolveImageSrc;
 }) {
     const containerRef = useRef<HTMLDivElement>(null);
-    const { html } = useMarkdownPreview({ content, containerRef, viewMode: 'review', stripFrontmatter: true });
+    const { html } = useMarkdownPreview({ content, containerRef, viewMode: 'review', stripFrontmatter: true, resolveImage });
     return (
         <div className="h-full overflow-auto pt-9" data-testid="preview-markdown-scroll">
             <div className="relative">
                 <div
                     ref={containerRef}
-                    className="markdown-body p-4 text-sm text-[#1e1e1e] dark:text-[#cccccc]"
+                    className="markdown-body md-document p-4 text-sm text-[#1e1e1e] dark:text-[#cccccc]"
                     data-testid="preview-markdown"
                     dangerouslySetInnerHTML={{ __html: html }}
                 />
@@ -179,6 +181,7 @@ export function PreviewPane({ editingScope, repoId, routingRef, definitionPrevie
         [repoId, routingRef, editingScope, filePath],
     );
     const { readOnly, path: actualPath, ownerKey } = identity;
+    const resolveImage = useMemo(() => workspaceImageResolver(repoId, actualPath, routingRef), [repoId, actualPath, routingRef]);
     const isTrusted = identity.kind === 'trusted';
     const isWorkspacePreview = identity.kind === 'workspace-preview';
 
@@ -361,7 +364,7 @@ export function PreviewPane({ editingScope, repoId, routingRef, definitionPrevie
                 </div>
             ) : displayBlob ? (
                 <MarkdownFileLinkScope workspaceId={repoId} routingRef={routingRef} sourceFilePath={actualPath}>
-                    {markdown.showRendered ? <RenderedMarkdown content={displayBlob.content} selectionContext={readOnly ? undefined : {
+                    {markdown.showRendered ? <RenderedMarkdown content={displayBlob.content} resolveImage={resolveImage} selectionContext={readOnly ? undefined : {
                         workspaceId: repoId,
                         filePath: actualPath,
                         destinationId: routingRef ?? repoId,
@@ -374,6 +377,7 @@ export function PreviewPane({ editingScope, repoId, routingRef, definitionPrevie
                         }}
                         blob={displayBlob}
                         fileName={fileName}
+                        resolveImage={resolveImage}
                         onChange={session.handleEditorChange}
                         readOnly={viewOnly}
                         onSave={viewOnly ? undefined : session.handleSave}

@@ -3,6 +3,7 @@ import type { AppContextState } from '../contexts/AppContext';
 import { useApp } from '../contexts/AppContext';
 import { useQueue } from '../contexts/QueueContext';
 import { buildRepoSubTabSuffix } from '../layout/Router';
+import { noteRestoredRoute } from '../layout/restoredRoute';
 import { confirmDiscardExplorerEditsOnSwitch } from '../features/repo-detail/explorer/explorerDirtyStore';
 import type { RepoSubTab } from '../types/dashboard';
 
@@ -66,7 +67,9 @@ export function useWorkspaceNavigation() {
         dispatch({ type: 'SET_ACTIVE_TAB', tab: 'repos' });
         dispatch({ type: 'SET_SELECTED_REPO', id });
         const suffix = resolveWorkspaceRouteSuffix(state, queueState.selectedTaskIdByRepo, id, options);
-        location.hash = '#repos/' + encodeURIComponent(id) + suffix;
+        const hash = '#repos/' + encodeURIComponent(id) + suffix;
+        if (!options?.subTabOverride && state.repoRouteState?.[id] === suffix) noteRestoredRoute(hash);
+        location.hash = hash;
     }, [dispatch, queueState.selectedTaskIdByRepo, state]);
 
     return { navigateToWorkspace };

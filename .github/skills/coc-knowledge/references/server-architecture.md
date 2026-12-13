@@ -1,8 +1,8 @@
 # Server Architecture
 
-CoC (`packages/coc/`) is a Node.js CLI and HTTP server for AI chats, queued work,
-and YAML workflows. The server serves the dashboard and owns runtime orchestration.
-`coc-workflow` owns the pure workflow compiler/executor; `forge` supplies shared
+CoC (`packages/coc/`) is a Node.js CLI and HTTP server for AI chats and queued
+work. The server serves the dashboard and owns runtime orchestration.
+`coc-workflow` holds Ralph's portable prompt/parser logic and shared defaults; `forge` supplies shared
 process and queue utilities; `coc-agent-sdk` owns provider sessions; `coc-native`
 supplies native SQLite and indexes. See [monorepo.md](monorepo.md) for package boundaries.
 
@@ -11,11 +11,11 @@ supplies native SQLite and indexes. See [monorepo.md](monorepo.md) for package b
 ### Entry points
 
 `packages/coc/src/index.ts` enters Commander in `src/cli.ts`; `src/commands/` implements
-workflow execution/validation, dashboard serving, queues, skills and data management.
+dashboard serving, queues, skills, plugins and data management.
 Use `coc --help` and `coc <command> --help` for command and option contracts.
 
 `src/config.ts` resolves configuration; `src/config/schema.ts` validates it.
-`src/ai-invoker.ts` connects workflow AI nodes to provider services.
+`src/ai-invoker.ts` builds the CLI's provider-backed AI invoker.
 `src/server/index.ts` contains `createExecutionServer`, the composition root.
 `src/` paths are CoC-package-relative; other module paths are server-relative;
 bare executor filenames below resolve under `packages/coc/src/server/executors/`.
@@ -38,7 +38,6 @@ This table locates boundaries, not individual implementation classes.
 | `queue/`, `executors/` | Multi-repo scheduling, dispatch and turn execution |
 | `schedule/`, `cron/`, `triggers/` | Scheduled work and event-driven execution; [cron](cron.md) |
 | `tasks/`, `templates/` | Task/plan files, comments and reusable templates; [task comments](task-comments.md) |
-| `workflows/` | Workflow files and server adapters; [workflow engine](workflow-engine.md) |
 | `notes/`, `sync/` | Scoped notes and synchronization; [notes](spa/notes.md), [sync](sync.md) |
 | `skills/`, `prompts/`, `llm-tools/` | Instructions, prompt resources and tools; [LLM tools](llm-tools.md) |
 | `providers/`, `agent-providers/` | Provider selection, quota/status and model catalogs; [SDK](sdk-wrapper.md) |
@@ -69,7 +68,7 @@ Filesystem consumers share `shared/native-watch-service.ts`; watcher infrastruct
 binds workspace subscriptions and removes them together. Server scopes isolate
 equal workspace IDs and shutdown while sharing one process-wide native owner.
 Rust shares canonical-root watches, debounces paths and signals full rescans.
-Workflow/template consumers share a recursive `.vscode` subscription and filter
+The template watcher uses a recursive `.vscode` subscription and filters
 its relative paths; missing/replaced configuration roots recover through native
 health checks. Repository-wide recursive subscriptions would force Windows UNC
 polling to scan unrelated source/build trees before startup can complete.
@@ -113,7 +112,7 @@ host namespace, independently of the repository's execution context.
 
 ### Dispatch and shared turn flow
 
-`executors/executor-registry.ts` dispatches task types to chat, workflow, shell and
+`executors/executor-registry.ts` dispatches task types to chat, shell and
 specialized executors. `process-lifecycle-runner.ts` owns lifecycle and pending-message draining.
 Delegated review admission also invokes `MultiRepoQueueRouter.recoverPendingMessages` on the
 recorded parent workspace. The owning bridge serializes recovery with follow-up admission,
@@ -369,6 +368,17 @@ origin identity across same-origin clones. Origin-scoped operations still select
 concrete workspace for filesystem/Git/provider execution; storage identity and
 execution identity remain distinct. Repo groups are virtual workspaces whose
 registered members supply execution roots and access policy.
+
+Project chat ownership (`workspaces/project-chat-ownership.ts`): a repo that is
+a member of exactly one project (repo group without `memberChatsInRepos`) has
+its idle chats moved into that project in place (`workspace_id` and
+`metadata.workspaceId` change; working directory unchanged; original kept in
+`metadata.migratedFromWorkspaceId`), along with wakeups, the Chat Pad, side
+notes and artifact/canvas records. Running, queued and bot-controlled chats wait
+for the next pass. A chat goes back to its repo when the repo leaves the
+project, the project is deleted or sets `memberChatsInRepos`. Passes run at
+startup, after project create/update/delete, and every 10 minutes
+(`project-chats:reconcile` job).
 
 ## Messaging
 

@@ -610,20 +610,30 @@ function EnabledAdminTargetProvider({ children }: { children: ReactNode }) {
 
 // ── UI ──────────────────────────────────────────────────────────────────────
 
-function machineOptionText(machine: AdminMachine, duplicate: boolean): string {
-    if (machine.connected) return `${machine.label} — connected server`;
+/** The machine's name; its status only when it is not plainly reachable. */
+export function machineOptionText(machine: AdminMachine, duplicate: boolean): string {
     const name = duplicate ? `${machine.label} (${machine.hint})` : machine.label;
+    if (machine.connected || machine.statusText === 'Online') return name;
     return `${name} — ${machine.statusText}`;
 }
 
+type MachinePhase = 'ready' | 'busy' | 'problem';
+
+function machinePhase(ctx: AdminTargetContextValue): MachinePhase {
+    if (ctx.session.phase === 'loading') return 'busy';
+    if (ctx.session.phase === 'unavailable' || ctx.degraded) return 'problem';
+    return 'ready';
+}
+
+/** Status words, shown beside the picker only while something is not ready. */
 function phaseText(ctx: AdminTargetContextValue): string {
     if (ctx.session.phase === 'loading') return 'Connecting…';
     if (ctx.session.phase === 'unavailable') return 'Unavailable';
     if (ctx.degraded) return 'Connection problem';
-    return ctx.machine.connected ? 'Connected server' : 'Remote · Online';
+    return 'Connected';
 }
 
-/** Compact "Configure machine" selector for the Admin header. */
+/** Compact machine picker for the Admin header: a status dot and the machine name. */
 export function AdminMachineSelector() {
     const ctx = useContext(AdminTargetContext);
     if (!ctx) return null;
@@ -632,12 +642,15 @@ export function AdminMachineSelector() {
     const options = ctx.machines.some(m => m.key === ctx.machine.key) ? ctx.machines : [...ctx.machines, ctx.machine];
     const switching = ctx.pending?.mode === 'saving';
     const pendingMachine = ctx.pending ? options.find(m => m.key === ctx.pending!.key) : undefined;
+    const phase = machinePhase(ctx);
+    const status = phaseText(ctx);
 
     return (
         <div className="ar-machine" data-testid="admin-machine-selector">
             <div className="ar-machine-row">
-                <label className="ar-machine-label" htmlFor="admin-machine-select">Configure machine</label>
+                <span className="ar-machine-dot" data-phase={phase} aria-hidden="true" />
                 <select
+                    aria-label="Machine to configure"
                     id="admin-machine-select"
                     className="ar-tab-select ar-machine-select"
                     value={ctx.machine.key}
@@ -651,9 +664,9 @@ export function AdminMachineSelector() {
                         <option key={m.key} value={m.key}>{machineOptionText(m, (labelCounts.get(m.label) ?? 0) > 1)}</option>
                     ))}
                 </select>
-                <span className="ar-machine-status" role="status" data-testid="admin-machine-status">
+                <span className={phase === 'ready' ? 'sr-only' : 'ar-machine-status'} role="status" data-testid="admin-machine-status" data-phase={phase}>
                     {ctx.session.phase === 'loading' && <Spinner size="sm" />}
-                    {phaseText(ctx)}
+                    {status}
                 </span>
             </div>
             {ctx.machinesError && (

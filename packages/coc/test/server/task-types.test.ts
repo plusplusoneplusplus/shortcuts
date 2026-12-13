@@ -8,7 +8,6 @@ import { describe, it, expect } from 'vitest';
 import {
     isChatPayload,
     isChatFollowUp,
-    isRunWorkflowPayload,
     isRunScriptPayload,
     hasTaskGenerationContext,
     hasResolveCommentsContext,
@@ -29,7 +28,6 @@ import {
     VISIBLE_TASK_TYPE_LABELS,
     VALID_ENQUEUE_TYPES,
 } from '@plusplusoneplusplus/coc-client';
-import type { RunWorkflowPayload } from '../../src/server/tasks/task-types';
 import type { MCPServerConfig } from '@plusplusoneplusplus/coc-agent-sdk';
 
 // ============================================================================
@@ -48,7 +46,7 @@ describe('isChatPayload', () => {
     });
 
     it('returns false for different kind', () => {
-        const payload: Record<string, unknown> = { kind: 'run-workflow', workflowPath: '/p', workingDirectory: '/tmp' };
+        const payload: Record<string, unknown> = { kind: 'run-script', script: 'echo hi' };
         expect(isChatPayload(payload)).toBe(false);
     });
 });
@@ -69,45 +67,8 @@ describe('isChatFollowUp', () => {
     });
 
     it('returns false for non-chat payload with processId', () => {
-        const payload: Record<string, unknown> = { kind: 'run-workflow', processId: 'proc-1', workflowPath: '/p', workingDirectory: '/tmp' };
+        const payload: Record<string, unknown> = { kind: 'run-script', processId: 'proc-1', script: 'echo hi' };
         expect(isChatFollowUp(payload)).toBe(false);
-    });
-});
-
-// ============================================================================
-// isRunWorkflowPayload
-// ============================================================================
-
-describe('isRunWorkflowPayload', () => {
-    it('returns true for payload with kind: run-workflow', () => {
-        const payload: Record<string, unknown> = {
-            kind: 'run-workflow',
-            workflowPath: '/tmp/pipeline',
-            workingDirectory: '/tmp',
-        };
-        expect(isRunWorkflowPayload(payload)).toBe(true);
-    });
-
-    it('returns false for chat kind', () => {
-        const payload: Record<string, unknown> = {
-            kind: 'chat',
-            prompt: 'x',
-        };
-        expect(isRunWorkflowPayload(payload)).toBe(false);
-    });
-
-    it('accepts mcpServers field and still passes type guard', () => {
-        const servers: Record<string, MCPServerConfig> = {
-            github: { command: 'npx', args: ['-y', '@modelcontextprotocol/server-github'] },
-        };
-        const payload: RunWorkflowPayload = {
-            kind: 'run-workflow',
-            workflowPath: '/tmp/pipeline',
-            workingDirectory: '/tmp',
-            mcpServers: servers,
-        };
-        expect(isRunWorkflowPayload(payload as Record<string, unknown>)).toBe(true);
-        expect(payload.mcpServers).toEqual(servers);
     });
 });
 
@@ -142,7 +103,7 @@ describe('isRunScriptPayload', () => {
     });
 
     it('returns false for kind: run-workflow', () => {
-        const payload: Record<string, unknown> = { kind: 'run-workflow', workflowPath: '/p', workingDirectory: '/tmp' };
+        const payload: Record<string, unknown> = { kind: 'run-workflow', workflowPath: '/w.yaml' };
         expect(isRunScriptPayload(payload)).toBe(false);
     });
 });

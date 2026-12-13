@@ -798,18 +798,6 @@ describe('Queue Handler', () => {
             expect(body.task.displayName).toContain('...');
         });
 
-        it('should auto-generate name from run-workflow path', async () => {
-            const srv = await startServer();
-
-            const res = await postJSON(`${srv.url}/api/queue`, {
-                type: 'run-workflow',
-                payload: { workflowPath: '/home/user/workflows/review-code.yaml' },
-            });
-            expect(res.status).toBe(201);
-            const body = JSON.parse(res.body);
-            expect(body.task.displayName).toBe('Run Workflow: review-code.yaml');
-        });
-
         it('should auto-generate name from chat context files', async () => {
             const srv = await startServer();
 

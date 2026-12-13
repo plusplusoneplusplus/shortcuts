@@ -5,7 +5,7 @@
 
 import { describe, it, expect } from 'vitest';
 import { filterRepoChats, groupThreads, panelThreads, prLabel, sandboxChildThreads, sandboxThreadState, scopeHasThreads, timeAgo } from '../../../../src/react/features/projects-shell/ProjectView';
-import { buildChats, buildProjectSections, isMarkedResolved, isThreadResolved, threadStage } from '../../../../src/react/features/projects-shell/projectsModel';
+import { buildChats, buildProjectSections, isMarkedResolved, isThreadResolved, itemStage, threadStage } from '../../../../src/react/features/projects-shell/projectsModel';
 
 const chats = buildChats([
     { id: 'c1', title: 'Add retry', promptPreview: 'Add retry to checkout', status: 'completed', startTime: '2026-12-10T10:00:00Z' },
@@ -90,6 +90,13 @@ describe('isThreadResolved', () => {
         expect(threadStage({ ...item('done', '2026-12-12T03:00:00Z'), pullRequests: [{ state: 'merged' }, { state: 'draft' }] })).toBe('review');
         expect(threadStage({ ...item('done', '2026-12-12T03:00:00Z'), pullRequests: [{ state: 'merged' }, { state: 'closed' }] })).toBe('idle');
         expect(threadStage(item('done', '2026-12-11T00:00:00Z'), adoptedAt)).toBe('resolved');
+    });
+
+    it('gives a listed thread the stage of its group, so its dot and header match the list', () => {
+        expect(itemStage({ state: 'done' })).toBe('idle');
+        expect(itemStage({ state: 'done', pullRequests: [{}] })).toBe('review');
+        expect(itemStage({ state: 'done', resolved: true })).toBe('resolved');
+        expect(itemStage({ state: 'failed' })).toBe('waiting');
     });
 
     it('drops only chats someone marked resolved from Recents', () => {

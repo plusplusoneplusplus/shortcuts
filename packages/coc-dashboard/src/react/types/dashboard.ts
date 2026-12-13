@@ -40,8 +40,8 @@ export interface ClientTokenUsage {
 export type DashboardTab = 'processes' | 'repos' | 'reports' | 'stats' | 'admin' | 'skills' | 'logs' | 'servers' | 'dreams-admin';
 
 export const REPO_SUB_TAB_VALUES = [
-    'chats', 'settings', 'workflows', 'templates', 'tasks',
-    'schedules', 'git', 'workflow', 'explorer', 'activity',
+    'chats', 'settings', 'tasks',
+    'schedules', 'git', 'explorer', 'activity',
      'terminal', 'notes', 'dreams', 'cli-sessions', 'copilot-sessions',
     'today',
 ] as const;

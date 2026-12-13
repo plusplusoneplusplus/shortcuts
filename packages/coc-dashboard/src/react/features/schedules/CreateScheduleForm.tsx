@@ -5,17 +5,14 @@ import { getSpaCocClient } from '../../api/cocClient';
 import { useCocClient } from '../../repos/cloneRouting';
 import { getActiveProvider } from '../../utils/config';
 import type { ConcreteChatProvider } from '../../utils/providerSelection';
-import { fetchWorkflows } from '../workflow/workflow-api';
 import { describeCron, parseCronToInterval, intervalToCron } from '../../utils/cron';
 import { SCHEDULE_TEMPLATES } from './scheduleTemplates';
 import { ScheduleTriggerPanel } from './ScheduleTriggerPanel';
 import { TaskDefs } from '@plusplusoneplusplus/coc-client';
-import type { WorkflowDefinition } from '@plusplusoneplusplus/coc-client';
-import { useWorkflowsEnabled } from '../../hooks/feature-flags/useWorkflowsEnabled';
 import { normalizePromptScheduleMode } from './scheduleTypes';
 import type { PromptScheduleMode } from './scheduleTypes';
 
-type ActionKind = 'workflow' | 'prompt' | 'script' | 'notes-auto-commit';
+type ActionKind = 'prompt' | 'script' | 'notes-auto-commit';
 type SchedulePreset = 'every-30-minutes' | 'hourly' | 'daily-9' | 'weekdays-9' | 'custom-interval' | 'custom-cron';
 type TargetType = 'prompt' | 'script';
 type TimingMode = 'interval' | 'cron';
@@ -46,7 +43,6 @@ const DEFAULT_CRON = '0 * * * *';
 const NOTES_AUTO_COMMIT_NAME = 'Notes Auto-Commit';
 
 const ACTION_CARDS: Array<{ kind: ActionKind; title: string; description: string }> = [
-    { kind: 'workflow', title: 'Workflow', description: 'Run a saved workflow YAML' },
     { kind: 'prompt', title: 'Prompt', description: 'Ask CoC to do recurring work' },
     { kind: 'script', title: 'Script', description: 'Run a command' },
     { kind: 'notes-auto-commit', title: 'Notes auto-commit', description: 'Save notes changes periodically' },
@@ -70,7 +66,6 @@ function getTemplate(templateId: string) {
 
 function defaultNameForAction(actionKind: ActionKind): string {
     switch (actionKind) {
-        case 'workflow': return getTemplate(TaskDefs.runWorkflow.kind)?.name ?? 'Run Workflow';
         case 'script': return 'Run Script';
         case 'notes-auto-commit': return NOTES_AUTO_COMMIT_NAME;
         case 'prompt': return 'Recurring Prompt';
@@ -78,9 +73,6 @@ function defaultNameForAction(actionKind: ActionKind): string {
 }
 
 function templateIdForAction(actionKind: ActionKind): string | null {
-    if (actionKind === 'workflow') {
-        return TaskDefs.runWorkflow.kind;
-    }
     if (actionKind === 'script') {
         return TaskDefs.runScript.kind;
     }
@@ -98,9 +90,6 @@ function inferActionKind(initialValues?: ScheduleFormInitialValues): ActionKind 
     const target = initialValues.target ?? '';
     if (initialValues.targetType === 'script') {
         return initialValues.name === NOTES_AUTO_COMMIT_NAME ? 'notes-auto-commit' : 'script';
-    }
-    if (params.pipeline || /\.(ya?ml)$/i.test(target)) {
-        return 'workflow';
     }
     return 'prompt';
 }
@@ -136,16 +125,13 @@ function hasAdvancedValues(initialValues: ScheduleFormInitialValues | undefined,
         || (initialValues.chatMode && normalizePromptScheduleMode(initialValues.chatMode) !== 'autopilot')
         || (initialValues.outputFolder && initialValues.outputFolder !== defaultOutputFolder(workspaceId))
         || (initialValues.onFailure && initialValues.onFailure !== 'notify')
-        || Object.keys(params).some(key => key !== 'pipeline' && key !== 'workingDirectory')
+        || Object.keys(params).some(key => key !== 'workingDirectory')
         || preset === 'custom-cron'
         || preset === 'custom-interval',
     );
 }
 
 function actionSummaryLabel(actionKind: ActionKind, target: string): string {
-    if (actionKind === 'workflow') {
-        return target ? `workflow "${target}"` : 'the selected workflow';
-    }
     if (actionKind === 'script') {
         return target ? `command "${target}"` : 'the configured command';
     }
@@ -213,18 +199,13 @@ export function CreateScheduleForm({ workspaceId, onCreated, onCancel, mode: for
     // AC-07: schedule create/update target the selected clone's server (provider
     // model catalog stays on the default origin — it is not workspace-scoped).
     const cloneClient = useCocClient(workspaceId);
-    const workflowsEnabled = useWorkflowsEnabled();
-    const inferredActionKind = inferActionKind(initialValues);
-    const workflowActionBlocked = !workflowsEnabled && inferredActionKind === 'workflow';
-    const initialActionKind = workflowActionBlocked ? 'prompt' : inferredActionKind;
+    const initialActionKind = inferActionKind(initialValues);
     const initialPreset = inferSchedulePreset(initialValues?.cron);
     const cronParsed = initialValues?.cron ? parseCronToInterval(initialValues.cron) : null;
     const initialTemplateId = templateIdForAction(initialActionKind);
     const initialCron = initialValues?.cron ?? cronForPreset(initialPreset) ?? DEFAULT_CRON;
-    const initialTarget = workflowActionBlocked ? '' : initialValues?.target ?? '';
-    const initialParams = workflowActionBlocked
-        ? {}
-        : initialValues?.params ? { ...initialValues.params } : applyTemplateParams(initialTemplateId);
+    const initialTarget = initialValues?.target ?? '';
+    const initialParams = initialValues?.params ? { ...initialValues.params } : applyTemplateParams(initialTemplateId);
 
     const [actionKind, setActionKind] = useState<ActionKind>(initialActionKind);
     const [schedulePreset, setSchedulePreset] = useState<SchedulePreset>(initialPreset);
@@ -245,51 +226,7 @@ export function CreateScheduleForm({ workspaceId, onCreated, onCancel, mode: for
     const [submitting, setSubmitting] = useState(false);
     const [selectedTemplate, setSelectedTemplate] = useState<string | null>(initialTemplateId);
     const [params, setParams] = useState<Record<string, string>>(initialParams);
-    const [pipelines, setPipelines] = useState<WorkflowDefinition[]>([]);
-    const [pipelinesLoading, setPipelinesLoading] = useState(false);
-    const [manualPipeline, setManualPipeline] = useState(false);
     const [advancedOpen, setAdvancedOpen] = useState(hasAdvancedValues(initialValues, workspaceId, initialPreset));
-
-    useEffect(() => {
-        if (workflowsEnabled || actionKind !== 'workflow') {
-            return;
-        }
-        setActionKind('prompt');
-        setSelectedTemplate(null);
-        setTarget('');
-        setTargetType('prompt');
-        setParams({});
-        setManualPipeline(false);
-        setName(prev => prev === defaultNameForAction('workflow') ? defaultNameForAction('prompt') : prev);
-    }, [workflowsEnabled, actionKind]);
-
-    useEffect(() => {
-        if (selectedTemplate !== TaskDefs.runWorkflow.kind) {
-            setPipelines([]);
-            setPipelinesLoading(false);
-            setManualPipeline(false);
-            return;
-        }
-        let cancelled = false;
-        setPipelinesLoading(true);
-        fetchWorkflows(workspaceId)
-            .then(list => {
-                if (!cancelled) {
-                    setPipelines(Array.isArray(list) ? list : []);
-                }
-            })
-            .catch(() => {
-                if (!cancelled) {
-                    setPipelines([]);
-                }
-            })
-            .finally(() => {
-                if (!cancelled) {
-                    setPipelinesLoading(false);
-                }
-            });
-        return () => { cancelled = true; };
-    }, [selectedTemplate, workspaceId]);
 
     useEffect(() => {
         let cancelled = false;
@@ -314,7 +251,6 @@ export function CreateScheduleForm({ workspaceId, onCreated, onCancel, mode: for
         const template = templateId ? getTemplate(templateId) : null;
         setActionKind(nextAction);
         setSelectedTemplate(templateId);
-        setManualPipeline(false);
         setName(defaultNameForAction(nextAction));
         setTarget('');
         setTargetType(nextAction === 'script' || nextAction === 'notes-auto-commit' ? 'script' : 'prompt');
@@ -361,17 +297,9 @@ export function CreateScheduleForm({ workspaceId, onCreated, onCancel, mode: for
         }
     };
 
-    const updateWorkflowTarget = (nextTarget: string) => {
-        setTarget(nextTarget);
-        setParams(prev => ({ ...prev, pipeline: nextTarget }));
-    };
-
     const validate = (): string | null => {
         if (!name.trim()) {
             return 'Add a schedule name.';
-        }
-        if (actionKind === 'workflow' && !target.trim()) {
-            return 'Select a workflow or enter a workflow path.';
         }
         if (actionKind === 'prompt' && !target.trim()) {
             return 'Enter the prompt to run.';
@@ -428,12 +356,10 @@ export function CreateScheduleForm({ workspaceId, onCreated, onCancel, mode: for
     };
 
     const selectedTemplateDef = selectedTemplate ? getTemplate(selectedTemplate) : null;
-    const visibleActionCards = ACTION_CARDS.filter(card => card.kind !== 'workflow' || workflowsEnabled);
+    const visibleActionCards = ACTION_CARDS;
     const formDescription = formMode === 'edit'
         ? 'Update what runs, when it runs, or advanced execution options.'
-        : workflowsEnabled
-            ? 'Automate a prompt, workflow, script, or notes task. Start simple; open Advanced for model, cron, output, and failure settings.'
-            : 'Automate a prompt, script, or notes task. Start simple; open Advanced for model, cron, output, and failure settings.';
+        : 'Automate a prompt, script, or notes task. Start simple; open Advanced for model, cron, output, and failure settings.';
     const rawCronVisible = mode === 'cron';
     const summary = buildScheduleSummary(
         actionKind,
@@ -500,43 +426,6 @@ export function CreateScheduleForm({ workspaceId, onCreated, onCancel, mode: for
                         onChange={e => setName(e.target.value)}
                     />
                 </label>
-
-                {actionKind === 'workflow' && (
-                    <div className="flex flex-col gap-1">
-                        <label className="text-[10px] text-[#616161] dark:text-[#999]">Workflow</label>
-                        {!manualPipeline && pipelinesLoading ? (
-                            <span className="text-xs px-2 py-1.5 text-[#848484] italic" data-testid="workflow-loading">Loading workflows...</span>
-                        ) : !manualPipeline && pipelines.length > 0 ? (
-                            <select
-                                className="text-xs px-2 py-1.5 border border-[#d0d0d0] dark:border-[#555] rounded bg-white dark:bg-[#2a2a2a] text-[#1e1e1e] dark:text-[#ccc]"
-                                value={target}
-                                onChange={e => {
-                                    if (e.target.value === '__manual__') {
-                                        setManualPipeline(true);
-                                        updateWorkflowTarget('');
-                                        return;
-                                    }
-                                    updateWorkflowTarget(e.target.value);
-                                }}
-                                data-testid="target-workflow-select"
-                            >
-                                <option value="" disabled>Select a workflow...</option>
-                                {pipelines.map(pl => (
-                                    <option key={pl.path} value={pl.path}>{pl.name}</option>
-                                ))}
-                                <option value="__manual__">Other (manual path)...</option>
-                            </select>
-                        ) : (
-                            <input
-                                className="text-xs px-2 py-1.5 border border-[#d0d0d0] dark:border-[#555] rounded bg-white dark:bg-[#2a2a2a] text-[#1e1e1e] dark:text-[#ccc]"
-                                placeholder="workflows/daily-report/pipeline.yaml"
-                                value={target}
-                                onChange={e => updateWorkflowTarget(e.target.value)}
-                                data-testid="target-workflow-input"
-                            />
-                        )}
-                    </div>
-                )}
 
                 {actionKind === 'prompt' && (
                     <label className="flex flex-col gap-1">
@@ -741,9 +630,6 @@ export function CreateScheduleForm({ workspaceId, onCreated, onCancel, mode: for
                                             value={value}
                                             onChange={e => {
                                                 setParams(prev => ({ ...prev, [key]: e.target.value }));
-                                                if (key === 'pipeline') {
-                                                    setTarget(e.target.value);
-                                                }
                                             }}
                                             data-testid={`param-${key}`}
                                         />

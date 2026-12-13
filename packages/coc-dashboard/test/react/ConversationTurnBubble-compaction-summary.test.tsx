@@ -25,10 +25,6 @@ vi.mock('../../src/react/shared/MarkdownView', () => ({
     ),
 }));
 
-vi.mock('../../src/diff/markdown-renderer', () => ({
-    renderMarkdownToHtml: (s: string) => `<p>${s}</p>`,
-}));
-
 const COUNTS_LINE = 'Context compacted — removed 7 messages, freed ~4200 tokens';
 
 function makeCompactionTurn(overrides: Partial<ClientConversationTurn> = {}): ClientConversationTurn {

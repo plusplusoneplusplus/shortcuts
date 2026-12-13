@@ -9,14 +9,6 @@ import { normalizeRemoteUrl } from '@plusplusoneplusplus/forge/git/normalize-url
 import { getRepoSelectionId } from './cloneIdentity';
 export { normalizeRemoteUrl };
 
-export interface WorkflowInfo {
-    name: string;
-    path: string;
-    description?: string;
-    isValid?: boolean;
-    validationErrors?: string[];
-}
-
 export interface RepoData {
     workspace: any;
     gitInfo?: {
@@ -28,7 +20,6 @@ export interface RepoData {
         behind?: number;
     };
     gitInfoLoading?: boolean;
-    workflows?: WorkflowInfo[];
     stats?: { success: number; failed: number; running: number };
     taskCount?: number;
 }

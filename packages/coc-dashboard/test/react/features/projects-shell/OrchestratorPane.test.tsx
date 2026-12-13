@@ -1,0 +1,52 @@
+/**
+ * The project chat pane must never offer a new-orchestrator composer when the
+ * project's details failed to load: whether an orchestrator exists is unknown,
+ * and typing there would start a second one.
+ */
+
+import { describe, it, expect, vi, beforeEach } from 'vitest';
+import { render, screen, fireEvent, waitFor } from '@testing-library/react';
+import type { ShellProject } from '../../../../src/react/features/projects-shell/projectsModel';
+
+const getRepoGroup = vi.fn();
+
+vi.mock('../../../../src/react/repos/repoGroupService', async importOriginal => ({
+    ...(await importOriginal<object>()),
+    getRepoGroup: (...args: unknown[]) => getRepoGroup(...args),
+    updateProjectThreads: vi.fn().mockResolvedValue({}),
+}));
+vi.mock('../../../../src/react/features/chat/NewChatArea', () => ({
+    NewChatArea: () => <div data-testid="new-orchestrator-composer" />,
+}));
+vi.mock('../../../../src/react/features/chat/ChatDetail', () => ({
+    ChatDetail: ({ taskId }: { taskId: string }) => <div data-testid="orchestrator-chat">{taskId}</div>,
+}));
+
+import { OrchestratorPane } from '../../../../src/react/features/projects-shell/ProjectView';
+
+const project: ShellProject = { selectionId: 'group-p', workspaceId: 'group-p', name: 'Platform', kind: 'group', icon: 'code', color: 'blue' };
+
+describe('OrchestratorPane', () => {
+    beforeEach(() => { getRepoGroup.mockReset(); });
+
+    it('shows the error with Retry, not the new-orchestrator composer, when details fail', async () => {
+        getRepoGroup.mockRejectedValueOnce(new Error('timed out'));
+        render(<OrchestratorPane project={project} />);
+
+        expect(await screen.findByTestId('projects-orchestrator-error')).toBeTruthy();
+        expect(screen.queryByTestId('new-orchestrator-composer')).toBeNull();
+        expect(screen.queryByTestId('projects-orchestrator-start')).toBeNull();
+
+        getRepoGroup.mockResolvedValueOnce({ id: 'group-p', name: 'Platform', members: [], orchestratorProcessId: 'queue_o1', adoptedAt: '2026-12-01T00:00:00Z' });
+        fireEvent.click(screen.getByTestId('projects-orchestrator-retry'));
+
+        await waitFor(() => expect(screen.getByTestId('orchestrator-chat').textContent).toBe('queue_o1'));
+        expect(getRepoGroup).toHaveBeenCalledTimes(2);
+    });
+
+    it('offers the composer only once the details say there is no orchestrator', async () => {
+        getRepoGroup.mockResolvedValueOnce({ id: 'group-p', name: 'Platform', members: [], adoptedAt: '2026-12-01T00:00:00Z' });
+        render(<OrchestratorPane project={project} />);
+        expect(await screen.findByTestId('new-orchestrator-composer')).toBeTruthy();
+    });
+});

@@ -9,6 +9,7 @@ import type { editor as monacoEditor } from 'monaco-editor';
 import { MarkdownFileView, isMarkdownFile } from './MarkdownFileView';
 import { MonacoFileEditor, getMonacoLanguage, type EditorModelMountContext, type MonacoFileEditorProps } from './MonacoFileEditor';
 import type { FileBlob, LineRange } from './types';
+import type { ResolveImageSrc } from '../../../shared/markdown/safeHtml';
 
 export interface FileViewerProps {
     /** The bytes to show. `content` is already truncated/edited by the host. */
@@ -53,6 +54,8 @@ export interface FileViewerProps {
      * other file. `'toggle'` renders it formatted with a Rendered ⇄ Raw switch.
      */
     markdown?: 'off' | 'toggle';
+    /** Loads relative images in rendered markdown. */
+    resolveImage?: ResolveImageSrc;
     /** Test id for the Monaco container, which differs per host. */
     codeTestId?: string;
     /** Host actions shown under the binary placeholder's message; no other branch renders them. */
@@ -68,7 +71,7 @@ export function formatFileSize(bytes: number): string {
 
 export function FileViewer({
     selectionContext, blob, fileName, language, onChange, onSave, readOnly,
-    highlightRange, revealLine, revealColumn, revealNonce, markdown = 'off', codeTestId, markers, onModelMount, binaryActions,
+    highlightRange, revealLine, revealColumn, revealNonce, markdown = 'off', resolveImage, codeTestId, markers, onModelMount, binaryActions,
 }: FileViewerProps) {
     if (blob.encoding === 'base64') {
         return blob.mimeType.startsWith('image/') ? (
@@ -94,6 +97,7 @@ export function FileViewer({
                 content={blob.content}
                 range={highlightRange}
                 codeTestId={codeTestId}
+                resolveImage={resolveImage}
             />
         );
     }

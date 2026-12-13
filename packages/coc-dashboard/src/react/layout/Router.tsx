@@ -54,7 +54,6 @@ export const REPO_TAB_SHORTCUTS: Record<string, RepoSubTab> = {
     e: 'explorer',
     t: 'tasks',
     a: 'chats',
-    w: 'workflows',
     s: 'schedules',
     d: 'dreams',
 };

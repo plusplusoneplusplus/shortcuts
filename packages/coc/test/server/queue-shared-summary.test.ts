@@ -118,7 +118,7 @@ describe('serializeTaskSummary', () => {
         expect(p.promptContent).toBe('world');
         expect(p.planFilePath).toBe('/plans/p.md');
         expect(p.filePath).toBe('/src/a.ts');
-        expect(p.workflowPath).toBe('/workflows/build.yaml');
+        expect(p).not.toHaveProperty('workflowPath');
         expect(p.workingDirectory).toBe('/repo');
         expect(p.workspaceId).toBe('ws-1');
         expect(p.scheduleId).toBe('sched-1');

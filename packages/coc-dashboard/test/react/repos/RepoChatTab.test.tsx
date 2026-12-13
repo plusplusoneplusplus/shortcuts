@@ -16,6 +16,7 @@
  * - Barrel exports, RepoDetail wiring, TypeScript interfaces — TypeScript covers
  */
 
+import { noteRestoredRoute, resetRestoredRouteForTests } from '../../../src/react/layout/restoredRoute';
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { screen, waitFor, fireEvent, act } from '@testing-library/react';
 import React, { useEffect } from 'react';
@@ -407,6 +408,7 @@ async function renderTabWithDeepLink(taskId: string, workspaceId = 'ws-1') {
 // ── Setup / Teardown ───────────────────────────────────────────────────
 
 beforeEach(() => {
+    resetRestoredRouteForTests();
     resetCloneRegistryForTests();
     delete (window as any).__DASHBOARD_CONFIG__;
     vi.clearAllMocks();
@@ -738,7 +740,7 @@ describe('RepoChatTab: task selection', () => {
         expect(location.hash).not.toContain('/activity/');
     });
 
-    it('clicking run-workflow task routes to /workflow/ hash', async () => {
+    it('clicking a run-workflow (work item) task stays on the chat route', async () => {
         const wf = makeRunningTask('wf1', { type: 'run-workflow', processId: 'proc-wf1' });
         setupFetchMock({ running: [wf] });
         await renderTab();
@@ -747,7 +749,7 @@ describe('RepoChatTab: task selection', () => {
             fireEvent.click(screen.getByTestId('task-wf1'));
         });
 
-        expect(location.hash).toContain('/workflow/');
+        expect(location.hash).not.toContain('/workflow/');
         expect(location.hash).toContain('proc-wf1');
     });
 
@@ -1732,6 +1734,29 @@ describe('RepoChatTab: selection-clearing fallback', () => {
             expect(processCalls).toHaveLength(0);
         });
     });
+    it('keeps an explicitly linked missing chat selected so its read error shows', async () => {
+        setupFetchMock();
+        location.hash = '#repos/ws-1/activity/queue_gone';
+        await renderTabWithDeepLink('queue_gone');
+        await waitFor(() => {
+            expect(mockFetchApi).toHaveBeenCalledWith('/processes/queue_gone', { query: { exclude: 'conversation' } });
+        });
+        await act(async () => { await new Promise(resolve => setTimeout(resolve, 0)); });
+        expect(location.hash).toBe('#repos/ws-1/activity/queue_gone');
+    });
+
+    it('drops a remembered chat that no longer exists and shows the chat list', async () => {
+        setupFetchMock();
+        // Restored from the workspace's remembered route (the chat later moved
+        // into a project), not asked for by the user.
+        location.hash = '#repos/ws-1/activity/queue_gone';
+        noteRestoredRoute(location.hash);
+        await renderTabWithDeepLink('queue_gone');
+        await waitFor(() => {
+            expect(location.hash).toBe('#repos/ws-1/activity');
+        });
+    });
+
     it('probes a deep-linked process without downloading its conversation', async () => {
         await renderTabWithDeepLink('queue_unlisted');
 

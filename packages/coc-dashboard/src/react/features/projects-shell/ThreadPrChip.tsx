@@ -5,7 +5,7 @@
  * remote is the PR's repo, cached page-wide by the link chip cache; with no
  * such workspace the chip is a plain link with a neutral icon.
  */
-import { useEffect, useState } from 'react';
+import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import type { PullRequestCheck } from '@plusplusoneplusplus/coc-client';
 import { useReposOptional } from '../../contexts/ReposContext';
 import { getCocClientForWorkspace } from '../../repos/cloneRegistry';
@@ -16,7 +16,7 @@ import { mapPrDetailToCardPr } from '../chat/conversation/usePrChatStatusItems';
 import { buildCheckRowsFromChecks } from '../pull-requests/pr-derived-data';
 import { summarizeCheckRows, type CheckStatusSummary } from '../pull-requests/PrChecksSummary';
 import { PR_STATE_COLORS, PrStateIcon } from '../../shared/link-chips/LinkChips';
-import { findWorkspaceForPr, loadLinkChip, useLinkChip } from '../../shared/link-chips/linkChipData';
+import { findWorkspaceForPr, loadLinkChip, readLinkChip, useLinkChip, useLinkChipsVersion } from '../../shared/link-chips/linkChipData';
 import { PR_CHIP_STATE_LABELS, parsePrLinkHref, prChipState, type PrChipState } from '../../shared/link-chips/linkChipModel';
 
 /** A PR shown on a row: by URL (sandbox threads), or by workspace and number (a local chat's bound PR). */
@@ -34,6 +34,8 @@ export interface ThreadPrData {
     state: PrChipState;
     url?: string;
     checks: CheckStatusSummary | null;
+    additions?: number;
+    deletions?: number;
 }
 
 export type CiTone = 'fail' | 'running' | 'pass';
@@ -64,7 +66,10 @@ export async function loadThreadPr(repo: RepoData, number: string): Promise<Thre
     const state = prChipState(pr?.status);
     if (!pr || !state) throw new Error('Pull request details unavailable');
     const rows = checks ? buildCheckRowsFromChecks((checks.checks ?? []) as PullRequestCheck[]) : null;
-    return { title: pr.title, state, url: pr.url, checks: rows ? summarizeCheckRows(rows) : null };
+    return {
+        title: pr.title, state, url: pr.url, checks: rows ? summarizeCheckRows(rows) : null,
+        ...(pr.diffStats ? { additions: pr.diffStats.additions, deletions: pr.diffStats.deletions } : {}),
+    };
 }
 
 /** Counts minutes since mount. */
@@ -77,16 +82,21 @@ function useMinuteTick(): number {
     return tick;
 }
 
-export function ThreadPrChip({ pr }: { pr: ThreadPrRef }) {
-    const repos = useReposOptional()?.repos ?? [];
+/** Where a row PR's live detail comes from: its cache key (null with no matching workspace) and loader. */
+export function threadPrSource(pr: ThreadPrRef, repos: readonly RepoData[]): { key: string | null; number?: string; load: () => Promise<ThreadPrData> } {
     const ref = pr.url ? parsePrLinkHref(pr.url) : null;
     const number = pr.number ?? (ref ? String(ref.number) : undefined);
     const repo = pr.workspaceId
         ? repos.find(r => r?.workspace?.id === pr.workspaceId) ?? null
         : ref ? findWorkspaceForPr(ref, repos) : null;
-    const tick = useMinuteTick();
     const key = repo && number ? `thread-pr:${resolveRepoOriginScope(repo).originId}:${number}` : null;
-    const load = () => loadThreadPr(repo as RepoData, number as string);
+    return { key, ...(number ? { number } : {}), load: () => loadThreadPr(repo as RepoData, number as string) };
+}
+
+export function ThreadPrChip({ pr }: { pr: ThreadPrRef }) {
+    const repos = useReposOptional()?.repos ?? [];
+    const { key, number, load } = threadPrSource(pr, repos);
+    const tick = useMinuteTick();
     const entry = useLinkChip<ThreadPrData>(key, load);
     // Each minute, refresh a stale entry so CI state stays live while the list is open.
     useEffect(() => { if (key && tick > 0) loadLinkChip(key, load); }, [key, tick]);
@@ -112,4 +122,140 @@ export function ThreadPrChip({ pr }: { pr: ThreadPrRef }) {
         ? <a href={href} target="_blank" rel="noreferrer" title={title} data-testid="projects-thread-pr" data-state={state ?? ''} className={className}
             onClick={event => event.stopPropagation()}>{body}</a>
         : <span title={title} data-testid="projects-thread-pr" data-state={state ?? ''} className={className}>{body}</span>;
+}
+
+// ── Several merged PRs ───────────────────────────────────────────────────────
+
+export interface ThreadPrEntry {
+    key: string;
+    ref: ThreadPrRef;
+    /** Live detail, once loaded. */
+    data: ThreadPrData | null;
+}
+
+/** Live state first, else the stored one. */
+export function threadPrState(entry: ThreadPrEntry): PrChipState | undefined {
+    return entry.data?.state ?? entry.ref.state;
+}
+
+/**
+ * Splits a row's PRs like the Claude app: with two or more merged, those fold
+ * into one "N merged" chip and the rest keep their own chips; otherwise every
+ * PR keeps its chip.
+ */
+export function splitMergedPrs(entries: readonly ThreadPrEntry[]): { chips: ThreadPrEntry[]; merged: ThreadPrEntry[] } {
+    const merged = entries.filter(e => threadPrState(e) === 'merged');
+    if (merged.length < 2) return { chips: [...entries], merged: [] };
+    return { chips: entries.filter(e => threadPrState(e) !== 'merged'), merged };
+}
+
+/** `owner/repo` (GitHub) or `project/repo` (Azure DevOps) from a PR URL. */
+export function prRepoLabel(url: string | undefined, fallback?: string): string {
+    const ref = url ? parsePrLinkHref(url) : null;
+    if (!ref) return fallback ?? '';
+    return `${ref.owner ?? ref.project ?? ref.organization ?? ''}/${ref.repo}`.replace(/^\//, '');
+}
+
+/** A row's PR chips, with merged PRs folded into one chip when there are several. */
+export function ThreadPrList({ prs }: { prs: Array<{ key: string; ref: ThreadPrRef }> }) {
+    const repos = useReposOptional()?.repos ?? [];
+    useLinkChipsVersion();
+    const sources = prs.map(pr => ({ ...pr, source: threadPrSource(pr.ref, repos) }));
+    const keys = sources.map(s => s.source.key ?? '').join('\n');
+    useEffect(() => {
+        for (const s of sources) if (s.source.key) loadLinkChip(s.source.key, s.source.load);
+        // `sources` is derived from `keys`; reloading on its identity would refetch every render.
+    }, [keys]);
+    const entries: ThreadPrEntry[] = sources.map(s => {
+        const entry = s.source.key ? readLinkChip<ThreadPrData>(s.source.key) : null;
+        return { key: s.key, ref: s.ref, data: entry?.status === 'ready' ? entry.value : null };
+    });
+    const { chips, merged } = splitMergedPrs(entries);
+    return (
+        <>
+            {chips.map(e => <ThreadPrChip key={e.key} pr={e.ref} />)}
+            {merged.length > 0 && <MergedPrsChip entries={merged} />}
+        </>
+    );
+}
+
+const POPOVER_WIDTH = 360;
+
+function MergedPrsChip({ entries }: { entries: ThreadPrEntry[] }) {
+    const [pos, setPos] = useState<{ top: number; left: number } | null>(null);
+    const buttonRef = useRef<HTMLButtonElement>(null);
+    const panelRef = useRef<HTMLDivElement>(null);
+    const open = pos !== null;
+    const toggle = (event: React.MouseEvent) => {
+        event.stopPropagation();
+        if (open) { setPos(null); return; }
+        const rect = buttonRef.current?.getBoundingClientRect();
+        if (!rect) return;
+        setPos({ top: rect.bottom + 4, left: Math.max(8, Math.min(rect.left, window.innerWidth - POPOVER_WIDTH - 8)) });
+    };
+    // Flip above the chip when the list would run off the bottom.
+    useLayoutEffect(() => {
+        if (!open || !panelRef.current || !buttonRef.current) return;
+        const height = panelRef.current.offsetHeight;
+        const rect = buttonRef.current.getBoundingClientRect();
+        if (rect.bottom + 4 + height > window.innerHeight - 8) setPos(p => (p ? { ...p, top: Math.max(8, rect.top - 4 - height) } : p));
+    }, [open]);
+    useEffect(() => {
+        if (!open) return;
+        const onKey = (e: KeyboardEvent) => { if (e.key === 'Escape') { e.preventDefault(); setPos(null); buttonRef.current?.focus(); } };
+        const onDown = (e: MouseEvent) => {
+            const target = e.target as Node;
+            if (!panelRef.current?.contains(target) && !buttonRef.current?.contains(target)) setPos(null);
+        };
+        const onResize = () => setPos(null);
+        document.addEventListener('keydown', onKey);
+        document.addEventListener('mousedown', onDown);
+        window.addEventListener('resize', onResize);
+        return () => {
+            document.removeEventListener('keydown', onKey);
+            document.removeEventListener('mousedown', onDown);
+            window.removeEventListener('resize', onResize);
+        };
+    }, [open]);
+    return (
+        <>
+            <button ref={buttonRef} type="button" onClick={toggle} aria-haspopup="dialog" aria-expanded={open} data-testid="projects-thread-merged-prs"
+                title={`${entries.length} merged pull requests`}
+                className="inline-flex items-center gap-1 text-[11.5px] text-[#616161] underline-offset-2 hover:underline dark:text-[#a0a0a0]">
+                <span className={PR_STATE_COLORS.merged}><PrStateIcon state="merged" /></span>
+                <span className="underline">{entries.length} merged</span>
+            </button>
+            {open && (
+                <div ref={panelRef} role="dialog" aria-label="Merged pull requests" data-testid="projects-thread-merged-prs-list"
+                    style={{ position: 'fixed', top: pos.top, left: pos.left, width: POPOVER_WIDTH }}
+                    className="z-[1002] max-h-[60vh] overflow-y-auto rounded-[10px] border border-[#d0d0d0] bg-white p-1 shadow-xl dark:border-[#3c3c3c] dark:bg-[#252526]">
+                    {entries.map(e => <MergedPrRow key={e.key} entry={e} />)}
+                </div>
+            )}
+        </>
+    );
+}
+
+function MergedPrRow({ entry }: { entry: ThreadPrEntry }) {
+    const { ref, data } = entry;
+    const href = data?.url ?? ref.url;
+    const number = ref.number ?? (ref.url ? String(parsePrLinkHref(ref.url)?.number ?? '') : '');
+    const title = data?.title ?? (number ? `#${number}` : 'Pull request');
+    const repo = prRepoLabel(href, ref.name);
+    const body = (
+        <>
+            <span className="block truncate text-[13px] text-[#1e1e1e] dark:text-[#e0e0e0]">{title}</span>
+            <span className="mt-0.5 flex min-w-0 items-center gap-1.5 text-[12px] text-[#8a8a8a]">
+                <span className={`inline-flex flex-none items-center gap-1 ${PR_STATE_COLORS.merged}`}><PrStateIcon state="merged" />{PR_CHIP_STATE_LABELS.merged}</span>
+                {repo && <><span aria-hidden="true">·</span><span className="min-w-0 truncate">{repo}</span></>}
+                {number && <span className="flex-none">#{number}</span>}
+                {data?.additions !== undefined && <span className="flex-none text-[#1a7f37] dark:text-[#3fb950]">+{data.additions.toLocaleString()}</span>}
+                {data?.deletions !== undefined && <span className="flex-none text-[#cf222e] dark:text-[#f85149]">−{data.deletions.toLocaleString()}</span>}
+            </span>
+        </>
+    );
+    const className = 'block rounded-md px-2.5 py-1.5 no-underline hover:bg-[#e8e8e8] dark:hover:bg-[#37373d]';
+    return href
+        ? <a href={href} target="_blank" rel="noreferrer" data-testid="projects-thread-merged-pr" className={className} onClick={event => event.stopPropagation()}>{body}</a>
+        : <div data-testid="projects-thread-merged-pr" className={className}>{body}</div>;
 }

@@ -21,6 +21,10 @@ interface GlobalSystemPromptEditorProps {
 
 export function GlobalSystemPromptEditor({ onError }: GlobalSystemPromptEditorProps) {
     const adminServer = useAdminServer();
+    // Parents pass an inline onError; keep it out of `load`'s deps, or every
+    // parent render refetches (and a render that the fetch causes loops forever).
+    const onErrorRef = useRef(onError);
+    onErrorRef.current = onError;
     const [value, setValue] = useState('');
     const [saved, setSaved] = useState('');
     const [loading, setLoading] = useState(true);
@@ -38,11 +42,11 @@ export function GlobalSystemPromptEditor({ onError }: GlobalSystemPromptEditorPr
             setSaved(current);
             savedRef.current = current;
         } catch (err: unknown) {
-            onError(getSpaCocClientErrorMessage(err, 'Failed to load global system prompt'));
+            onErrorRef.current(getSpaCocClientErrorMessage(err, 'Failed to load global system prompt'));
         } finally {
             setLoading(false);
         }
-    }, [adminServer, onError]);
+    }, [adminServer]);
 
     useEffect(() => {
         void load();

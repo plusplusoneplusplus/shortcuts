@@ -1,26 +1,48 @@
-import { strippedFrontmatterLineCount } from '../../../diff/markdown-renderer';
-
 /**
  * Raw-file line range (1-based, inclusive) a selection in a rendered Markdown
  * preview covers, or null when the range is not inside `root`.
  *
- * The renderer emits one top-level `div.md-line[data-line]` per source line of
- * the frontmatter-stripped text; code blocks, tables and diagrams are single
- * top-level blocks between them, so a boundary inside one resolves to the
- * block's source lines from its neighbouring line markers.
+ * The shared renderer stamps each top-level block with the raw-file lines it
+ * spans (`data-line-start` / `data-line-end`), so a selection covers the lines
+ * from its first block's start to its last block's end.
  */
 export function markdownPreviewSelectionLines(rawContent: string, root: HTMLElement, range: Range): { start: number; end: number } | null {
     if (range.collapsed || !root.contains(range.commonAncestorContainer)) return null;
-    const offset = strippedFrontmatterLineCount(rawContent);
-    const lastLine = rawContent.split('\n').length - offset;
+    const lastLine = rawContent.split('\n').length;
     const startBlock = topLevelBlock(root, range.startContainer, range.startOffset, 'start');
-    const endBlock = topLevelBlock(root, range.endContainer, range.endOffset, 'end');
+    let endBlock = topLevelBlock(root, range.endContainer, range.endOffset, 'end');
     if (!startBlock || !endBlock) return null;
-    const start = blockLine(startBlock, 'start', lastLine);
-    let end = blockLine(endBlock, 'end', lastLine);
-    // A paragraph/triple-click selection ends at the very start of the next line.
-    if (end > start && lineNumber(endBlock) !== null && isAtBlockStart(endBlock, range)) end -= 1;
-    return { start: start + offset, end: Math.max(start, end) + offset };
+    // A paragraph/triple-click selection ends at the very start of the next block.
+    if (endBlock !== startBlock && isAtBlockStart(endBlock, range)) endBlock = endBlock.previousElementSibling ?? endBlock;
+    let start = blockLine(startBlock, 'start', lastLine);
+    let end = Math.max(start, blockLine(endBlock, 'end', lastLine));
+    // Narrow a multi-line block (a soft-wrapped paragraph) to the source lines
+    // holding the first and last selected lines of text, when they can be found.
+    const raw = rawContent.replace(/\r\n/g, '\n').split('\n');
+    const selected = range.toString().split('\n').map(normalize).filter(Boolean);
+    if (selected.length > 0) {
+        const first = findLine(raw, start, end, selected[0], 'first');
+        if (first !== null) start = first;
+        const last = findLine(raw, start, end, selected[selected.length - 1], 'last');
+        if (last !== null) end = last;
+    }
+    return { start, end: Math.max(start, end) };
+}
+
+/** Letters and digits only, so rendered text matches its Markdown source. */
+function normalize(text: string): string {
+    return text.replace(/[^\p{L}\p{N}]+/gu, '').toLowerCase();
+}
+
+function findLine(raw: string[], start: number, end: number, needle: string, which: 'first' | 'last'): number | null {
+    const probe = which === 'first' ? needle.slice(0, 24) : needle.slice(-24);
+    // Too little text to tell lines apart: keep the whole block.
+    if (probe.length < 4) return null;
+    const hits: number[] = [];
+    for (let n = start; n <= end && n <= raw.length; n++) {
+        if (normalize(raw[n - 1]).includes(probe)) hits.push(n);
+    }
+    return hits.length === 1 ? hits[0] : null;
 }
 
 function topLevelBlock(root: HTMLElement, container: Node, offset: number, edge: 'start' | 'end'): Element | null {
@@ -41,19 +63,19 @@ function isAtBlockStart(block: Element, range: Range): boolean {
     return before.toString() === '';
 }
 
-function lineNumber(element: Element): number | null {
-    if (!element.classList.contains('md-line')) return null;
-    const line = Number(element.getAttribute('data-line'));
+function lineAttr(element: Element, edge: 'start' | 'end'): number | null {
+    const line = Number(element.getAttribute(edge === 'start' ? 'data-line-start' : 'data-line-end'));
     return Number.isInteger(line) && line > 0 ? line : null;
 }
 
 function blockLine(block: Element, edge: 'start' | 'end', lastLine: number): number {
-    const own = lineNumber(block);
+    const own = lineAttr(block, edge);
     if (own !== null) return own;
-    for (let node = edge === 'start' ? block.previousElementSibling : block.nextElementSibling; node;
-        node = edge === 'start' ? node.previousElementSibling : node.nextElementSibling) {
-        const line = lineNumber(node);
-        if (line !== null) return edge === 'start' ? line + 1 : line - 1;
+    // Not a stamped block (e.g. stray whitespace wrapper): use the nearest neighbour.
+    for (let node = edge === 'start' ? block.nextElementSibling : block.previousElementSibling; node;
+        node = edge === 'start' ? node.nextElementSibling : node.previousElementSibling) {
+        const line = lineAttr(node, edge);
+        if (line !== null) return line;
     }
     return edge === 'start' ? 1 : lastLine;
 }

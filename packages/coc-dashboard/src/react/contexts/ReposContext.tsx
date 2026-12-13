@@ -91,10 +91,10 @@ export interface ReposContextValue {
 const ReposContext = createContext<ReposContextValue | null>(null);
 
 /**
- * Build RepoData entries for aggregated remote workspaces. git-info and the
- * workflow list come from the per-server data already fetched by the aggregator
- * (online sources); offline (cached) sources have neither, so those rows fall
- * back to the workspace's own isGitRepo flag and an empty workflow list. Remote
+ * Build RepoData entries for aggregated remote workspaces. git-info comes from
+ * the per-server data already fetched by the aggregator (online sources);
+ * offline (cached) sources have none, so those rows fall back to the
+ * workspace's own isGitRepo flag. Remote
  * rows are never re-sent to the local git-info batch.
  */
 function buildRemoteRepoData(aggregate: AggregatedRemoteWorkspaces): RepoData[] {
@@ -103,13 +103,11 @@ function buildRemoteRepoData(aggregate: AggregatedRemoteWorkspaces): RepoData[] 
         // Missing or null data belongs to this clone; a bare id can name a
         // different server's workspace and must not supply its Git identity.
         const git = aggregate.gitInfo[selectionId];
-        const workflows = aggregate.workflows?.[selectionId] ?? [];
         return {
             workspace: ws,
             gitInfo: git ?? { isGitRepo: !!ws.isGitRepo, branch: null, dirty: false },
             // Offline (cached) rows never resolve git-info; online rows already have it.
             gitInfoLoading: false,
-            workflows: workflows as any[],
             stats: { success: 0, failed: 0, running: 0 },
             taskCount: 0,
         };
@@ -292,7 +290,6 @@ export function ReposProvider({ children }: { children: ReactNode }) {
                     workspaces: [],
                     groupWorkspaces: [],
                     gitInfo: {},
-                    workflows: {},
                     warnings: [
                         error instanceof Error
                             ? error.message
@@ -337,7 +334,6 @@ export function ReposProvider({ children }: { children: ReactNode }) {
                         workspace: ws,
                         gitInfo: { isGitRepo: !!ws.isGitRepo, branch: null, dirty: false },
                         gitInfoLoading: true,
-                        workflows: (summaryRes?.workflows || []) as any[],
                         stats,
                         taskCount: countTasks(summaryRes?.tasks ?? null),
                     };
@@ -513,17 +509,6 @@ export function ReposProvider({ children }: { children: ReactNode }) {
         }));
     }, [appState.processes]);
 
-    // Targeted workflow refresh for a single workspace
-    const refreshPipelinesForWorkspace = useCallback(async (wsId: string) => {
-        try {
-            const summaryRes = await getWorkspaceSummary(wsId);
-            const updated = (summaryRes?.workflows ?? []) as any[];
-            setRepos(prev => prev.map(r =>
-                r.workspace.id === wsId ? { ...r, workflows: updated } : r
-            ));
-        } catch { /* fire-and-forget */ }
-    }, []);
-
     // Targeted git-info refresh for a single workspace (triggered by WebSocket)
     const refreshGitInfoForWorkspace = useCallback((wsId: string, baseUrl?: string) => {
         const request = baseUrl
@@ -578,9 +563,6 @@ export function ReposProvider({ children }: { children: ReactNode }) {
         browserRoutingRef: appState.selectedRepoId,
         broadcastProcessUpdates: true,
         onMessage: useCallback((msg: any) => {
-            if (msg.type === 'workflows-changed' && msg.workspaceId) {
-                refreshPipelinesForWorkspace(msg.workspaceId);
-            }
             if (msg.type === 'git-changed' && msg.workspaceId) {
                 refreshGitInfoForWorkspace(msg.workspaceId);
             }
@@ -596,7 +578,7 @@ export function ReposProvider({ children }: { children: ReactNode }) {
             } else if (msg.type === 'process-removed' && msg.processId) {
                 dispatch({ type: 'PROCESS_REMOVED', processId: msg.processId });
             }
-        }, [dispatch, refreshPipelinesForWorkspace, refreshGitInfoForWorkspace, refreshAttentionForEvent, fetchRepos]),
+        }, [dispatch, refreshGitInfoForWorkspace, refreshAttentionForEvent, fetchRepos]),
         onConnect: useCallback(() => {
             setPageOriginObservation(value => value + 1);
             if (hasConnectedOnceRef.current) {

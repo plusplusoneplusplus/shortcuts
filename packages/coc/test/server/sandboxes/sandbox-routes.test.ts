@@ -91,7 +91,7 @@ describe('repo sandbox host', () => {
 
     afterEach(async () => {
         await new Promise<void>(resolve => server.close(() => resolve()));
-        fs.rmSync(tmp, { recursive: true, force: true });
+        fs.rmSync(tmp, { recursive: true, force: true, maxRetries: 5, retryDelay: 50 });
     });
 
     async function createReady(body: unknown) {
@@ -240,6 +240,36 @@ describe('repo sandbox host', () => {
         await createReady({ repos: [{ url: URL_APP }] });
         const res = await request(baseUrl, '/api/sandboxes', 'POST', { repos: [{ url: URL_APP }] });
         expect(res.status).toBe(429);
+    });
+
+    it('closes (parks) a sandbox keeping its branch and work, and a chat turn brings it back', async () => {
+        const sandbox = await createReady({ repos: [{ url: URL_APP }] });
+        const clone = path.join(dataDir, 'sandboxes', 'repos', 'git.example.test', 'acme', 'app.git');
+        fs.writeFileSync(path.join(sandbox.repos[0].path, 'wip.txt'), 'wip\n');
+        await store.addProcess({ id: 'chat1', status: 'failed', startTime: new Date('2026-12-01'), metadata: { workspaceId: sandbox.workspaceId } } as never);
+
+        const parked = await request(baseUrl, `/api/sandboxes/${sandbox.id}/park`, 'POST');
+        expect(parked.status).toBe(200);
+        expect(parked.json().sandbox.status).toBe('parked');
+        expect(fs.existsSync(sandbox.rootPath)).toBe(false);
+        expect(git(clone, 'branch', '--list', sandbox.branch)).toContain(sandbox.branch);
+        // Its chats leave the Inbox: they are marked resolved.
+        expect((await store.getProcess('chat1'))?.metadata).toMatchObject({ threadResolution: { resolved: true } });
+        // Closing again is a no-op.
+        expect((await request(baseUrl, `/api/sandboxes/${sandbox.id}/park`, 'POST')).json().sandbox.status).toBe('parked');
+
+        await service.ensureReadyForWorkspace('not-a-sandbox');
+        await service.ensureReadyForWorkspace(sandbox.workspaceId);
+        expect((await request(baseUrl, `/api/sandboxes/${sandbox.id}`)).json().sandbox.status).toBe('ready');
+        expect(fs.readFileSync(path.join(sandbox.repos[0].path, 'wip.txt'), 'utf-8')).toBe('wip\n');
+    });
+
+    it('refuses to bring back a removed sandbox whose branch was never pushed', async () => {
+        const sandbox = await createReady({ repos: [{ url: URL_APP }] });
+        await store.addProcess({ id: 'chat2', status: 'completed', startTime: new Date('2026-12-01'), metadata: { workspaceId: sandbox.workspaceId } } as never);
+        expect((await request(baseUrl, `/api/sandboxes/${sandbox.id}?force=true`, 'DELETE')).status).toBe(200);
+        expect((await store.getProcess('chat2'))?.metadata).toMatchObject({ threadResolution: { resolved: true } });
+        await expect(service.ensureReadyForWorkspace(sandbox.workspaceId)).rejects.toMatchObject({ status: 410 });
     });
 
     it('removes a sandbox, refusing while running or dirty unless forced', async () => {

@@ -115,11 +115,31 @@ export function getDefaultValues(): Record<ConfigSourceKey, unknown> {
 // Config Resolution
 // ============================================================================
 
+let configFilePathOverride: string | undefined;
+
 /**
- * Get the path to the config file (~/.coc/config.yaml)
+ * Point this process at another config file than `~/.coc/config.yaml`.
+ * `coc serve --data-dir <dir>` (or `--config <file>`) and the desktop server
+ * call this once at start-up, so every reader and writer of the config file
+ * (runtime config, admin settings, skills, providers) uses the same file and
+ * a separate data dir never touches the real `~/.coc/config.yaml`.
+ * Pass `undefined` to go back to the default.
+ */
+export function setConfigFilePathOverride(configPath: string | undefined): void {
+    configFilePathOverride = configPath ? path.resolve(configPath) : undefined;
+}
+
+/** The config file that belongs to a data dir: `<dataDir>/config.yaml`. */
+export function configFilePathForDataDir(dataDir: string): string {
+    return path.join(dataDir, CONFIG_FILE_NAME);
+}
+
+/**
+ * Get the path to the config file: the override when one is set, else
+ * `~/.coc/config.yaml`.
  */
 export function getConfigFilePath(): string {
-    return path.join(os.homedir(), COC_DIR, CONFIG_FILE_NAME);
+    return configFilePathOverride ?? path.join(os.homedir(), COC_DIR, CONFIG_FILE_NAME);
 }
 
 /**

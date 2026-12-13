@@ -285,12 +285,6 @@ describe('extractPrompt', () => {
         payload,
     });
 
-    it('returns run-workflow prompt', () => {
-        const task = makeTask({ kind: 'run-workflow', workflowPath: '/flows/my-flow', workingDirectory: '/' });
-        const result = extractPrompt(task);
-        expect(result).toBe('Run workflow: my-flow');
-    });
-
     it('returns run-script prompt', () => {
         const task = makeTask({ kind: 'run-script', script: 'echo hello' });
         const result = extractPrompt(task);

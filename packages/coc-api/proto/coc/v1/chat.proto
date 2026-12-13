@@ -215,6 +215,9 @@ message ListChatsRequest {
   string page_token = 5;
   // Chats in every project and outside any project, in one list.
   bool all_projects = 6;
+  // Only chats in these states; empty = all. An inbox is
+  // all_projects with NEEDS_YOU, FAILED and WORKING.
+  repeated ChatState states = 7;
 }
 
 message SearchChatsRequest {
@@ -237,12 +240,6 @@ message ChatSearchResult {
   string snippet = 3;
   // Where the query matched in the snippet.
   repeated TextRange highlights = 4;
-}
-
-// A range of text, counted in Unicode code points.
-message TextRange {
-  int32 start = 1;
-  int32 length = 2;
 }
 
 message ListChatsResponse {
@@ -345,6 +342,8 @@ message WatchChatsRequest {
   repeated ChatKind kinds = 2;
   bool include_done = 3;
   bool all_projects = 4;
+  // Only chats in these states; empty = all.
+  repeated ChatState states = 5;
 }
 
 message WatchChatsResponse {

@@ -8,6 +8,8 @@
  *   GET    /api/sandboxes/:id             one sandbox, with its chats
  *   POST   /api/sandboxes/:id/pr          push + open a PR per writable repo
  *   POST   /api/sandboxes/:id/repos       check out an available repo ({ repo: name or URL })
+ *   POST   /api/sandboxes/:id/park        close: worktrees go, branch kept; a chat message restores it
+ *   POST   /api/sandboxes/:id/restore     bring a parked sandbox back
  *   DELETE /api/sandboxes/:id?force=true  remove worktrees, branch, folder
  *
  * Everything but capabilities answers 403 while `sandboxes.hostEnabled` is off.
@@ -138,6 +140,18 @@ export function registerSandboxRoutes(routes: Route[], service: SandboxService):
             try {
                 const { sandbox, repo, added } = await service.addRepo(match![1], typeof body?.repo === 'string' ? body.repo : '');
                 sendJSON(res, added ? 201 : 200, { sandbox, repo });
+            } catch (error) {
+                fail(res, error);
+            }
+        },
+    });
+
+    routes.push({
+        method: 'POST',
+        pattern: /^\/api\/sandboxes\/([A-Za-z0-9]+)\/park$/,
+        handler: async (_req, res, match) => {
+            try {
+                sendJSON(res, 200, { sandbox: await service.park(match![1]) });
             } catch (error) {
                 fail(res, error);
             }

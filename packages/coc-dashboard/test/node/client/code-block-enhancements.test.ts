@@ -6,7 +6,7 @@
 import { describe, it, expect } from 'vitest';
 import { readFileSync } from 'fs';
 import { resolve } from 'path';
-import { renderMarkdownToHtml } from '../../../src/diff/markdown-renderer';
+import { renderMarkdown } from '../../../src/shared/markdown/renderMarkdown';
 
 // ============================================================================
 // Helpers
@@ -27,7 +27,7 @@ function lines(count: number, prefix = 'line'): string {
 describe('code block enhancements — line numbers', () => {
     it('renders line numbers for each code line', () => {
         const md = codeBlock('js', 'const a = 1;\nconst b = 2;\nconst c = 3;');
-        const html = renderMarkdownToHtml(md);
+        const html = renderMarkdown(md);
 
         expect(html).toContain('class="line-number">1</span>');
         expect(html).toContain('class="line-number">2</span>');
@@ -36,7 +36,7 @@ describe('code block enhancements — line numbers', () => {
 
     it('renders 1-indexed line numbers', () => {
         const md = codeBlock('py', 'print("hello")');
-        const html = renderMarkdownToHtml(md);
+        const html = renderMarkdown(md);
 
         expect(html).toContain('data-line="1"');
         expect(html).toContain('class="line-number">1</span>');
@@ -44,7 +44,7 @@ describe('code block enhancements — line numbers', () => {
 
     it('wraps each line in a code-line span', () => {
         const md = codeBlock('ts', 'const x = 1;\nconst y = 2;');
-        const html = renderMarkdownToHtml(md);
+        const html = renderMarkdown(md);
 
         expect(html).toContain('class="code-line" data-line="1"');
         expect(html).toContain('class="code-line" data-line="2"');
@@ -58,7 +58,7 @@ describe('code block enhancements — line numbers', () => {
 describe('code block enhancements — copy button', () => {
     it('renders a copy button in the header', () => {
         const md = codeBlock('js', 'const x = 1;');
-        const html = renderMarkdownToHtml(md);
+        const html = renderMarkdown(md);
 
         expect(html).toContain('class="code-block-copy"');
         expect(html).toContain('title="Copy code"');
@@ -66,14 +66,14 @@ describe('code block enhancements — copy button', () => {
 
     it('stores raw code in data-raw attribute', () => {
         const md = codeBlock('js', 'const x = 1;');
-        const html = renderMarkdownToHtml(md);
+        const html = renderMarkdown(md);
 
         expect(html).toContain('data-raw="const x = 1;"');
     });
 
     it('escapes HTML in data-raw attribute', () => {
         const md = codeBlock('html', '<div class="test">hello</div>');
-        const html = renderMarkdownToHtml(md);
+        const html = renderMarkdown(md);
 
         // data-raw should have escaped HTML
         expect(html).toContain('data-raw="');
@@ -88,28 +88,28 @@ describe('code block enhancements — copy button', () => {
 describe('code block enhancements — language label', () => {
     it('shows human-readable language name for TypeScript', () => {
         const md = codeBlock('ts', 'const x: number = 1;');
-        const html = renderMarkdownToHtml(md);
+        const html = renderMarkdown(md);
 
         expect(html).toContain('class="code-block-language">TypeScript</span>');
     });
 
     it('shows human-readable language name for JavaScript', () => {
         const md = codeBlock('js', 'const x = 1;');
-        const html = renderMarkdownToHtml(md);
+        const html = renderMarkdown(md);
 
         expect(html).toContain('class="code-block-language">JavaScript</span>');
     });
 
     it('shows human-readable language name for Python', () => {
         const md = codeBlock('py', 'x = 1');
-        const html = renderMarkdownToHtml(md);
+        const html = renderMarkdown(md);
 
         expect(html).toContain('class="code-block-language">Python</span>');
     });
 
     it('falls back to uppercase for unknown languages', () => {
         const md = codeBlock('mylang', 'code');
-        const html = renderMarkdownToHtml(md);
+        const html = renderMarkdown(md);
 
         expect(html).toContain('class="code-block-language">MYLANG</span>');
     });
@@ -122,7 +122,7 @@ describe('code block enhancements — language label', () => {
 describe('code block enhancements — collapse', () => {
     it('marks blocks >15 lines as collapsible and expanded by default', () => {
         const md = codeBlock('js', lines(20));
-        const html = renderMarkdownToHtml(md);
+        const html = renderMarkdown(md);
 
         expect(html).toContain('data-collapsible="true"');
         expect(html).toContain('data-collapsed="false"');
@@ -130,14 +130,14 @@ describe('code block enhancements — collapse', () => {
 
     it('includes a collapse toggle button for long blocks', () => {
         const md = codeBlock('js', lines(20));
-        const html = renderMarkdownToHtml(md);
+        const html = renderMarkdown(md);
 
         expect(html).toContain('class="code-block-collapse"');
     });
 
     it('shows collapsed indicator with line count for long blocks', () => {
         const md = codeBlock('js', lines(20));
-        const html = renderMarkdownToHtml(md);
+        const html = renderMarkdown(md);
 
         // 20 lines - 5 visible = 15 more
         expect(html).toContain('Show 15 more lines');
@@ -145,7 +145,7 @@ describe('code block enhancements — collapse', () => {
 
     it('does not mark short blocks as collapsible', () => {
         const md = codeBlock('js', lines(5));
-        const html = renderMarkdownToHtml(md);
+        const html = renderMarkdown(md);
 
         expect(html).not.toContain('data-collapsible');
         expect(html).not.toContain('data-collapsed');
@@ -154,14 +154,14 @@ describe('code block enhancements — collapse', () => {
 
     it('does not mark exactly 15-line blocks as collapsible', () => {
         const md = codeBlock('js', lines(15));
-        const html = renderMarkdownToHtml(md);
+        const html = renderMarkdown(md);
 
         expect(html).not.toContain('data-collapsible');
     });
 
     it('marks 16-line blocks as collapsible', () => {
         const md = codeBlock('js', lines(16));
-        const html = renderMarkdownToHtml(md);
+        const html = renderMarkdown(md);
 
         expect(html).toContain('data-collapsible="true"');
     });
@@ -174,7 +174,7 @@ describe('code block enhancements — collapse', () => {
 describe('code block enhancements — comment highlights', () => {
     it('syntax highlighting is preserved with line numbers', () => {
         const md = codeBlock('typescript', 'const x: number = 1;');
-        const html = renderMarkdownToHtml(md);
+        const html = renderMarkdown(md);
 
         expect(html).toContain('code-block-container');
         expect(html).toContain('language-typescript');
@@ -190,7 +190,7 @@ describe('code block enhancements — comment highlights', () => {
 describe('code block enhancements — edge cases', () => {
     it('handles empty code block', () => {
         const md = '```\n\n```';
-        const html = renderMarkdownToHtml(md);
+        const html = renderMarkdown(md);
 
         expect(html).toContain('code-block-container');
         expect(html).toContain('data-line="1"');
@@ -198,7 +198,7 @@ describe('code block enhancements — edge cases', () => {
 
     it('handles code block without language specified', () => {
         const md = '```\nhello world\n```';
-        const html = renderMarkdownToHtml(md);
+        const html = renderMarkdown(md);
 
         expect(html).toContain('code-block-container');
         expect(html).toContain('hello world');
@@ -208,7 +208,7 @@ describe('code block enhancements — edge cases', () => {
 
     it('handles single-line code block', () => {
         const md = codeBlock('js', 'x = 1;');
-        const html = renderMarkdownToHtml(md);
+        const html = renderMarkdown(md);
 
         expect(html).toContain('(1 line)');
         expect(html).not.toContain('data-collapsible');
@@ -216,7 +216,7 @@ describe('code block enhancements — edge cases', () => {
 
     it('preserves code content with special characters', () => {
         const md = codeBlock('html', '<div class="a">&amp;</div>');
-        const html = renderMarkdownToHtml(md);
+        const html = renderMarkdown(md);
 
         expect(html).toContain('&lt;div');
         expect(html).toContain('&amp;amp;');
@@ -224,14 +224,14 @@ describe('code block enhancements — edge cases', () => {
 
     it('renders container with correct data-language attribute', () => {
         const md = codeBlock('rust', 'fn main() {}');
-        const html = renderMarkdownToHtml(md);
+        const html = renderMarkdown(md);
 
         expect(html).toContain('data-language="rust"');
     });
 
     it('renders multiple code blocks independently', () => {
         const md = codeBlock('js', 'a') + '\n\ntext\n\n' + codeBlock('py', 'b');
-        const html = renderMarkdownToHtml(md);
+        const html = renderMarkdown(md);
 
         const containers = html.match(/code-block-container/g) || [];
         expect(containers.length).toBeGreaterThanOrEqual(2);
@@ -315,7 +315,7 @@ describe('compact shared code block toolbar', () => {
     });
 
     it('preserves file-preview language, line counts and collapse controls', () => {
-        const html = renderMarkdownToHtml(codeBlock('ts', lines(20)));
+        const html = renderMarkdown(codeBlock('ts', lines(20)));
         expect(html).toContain('class="code-block-header"');
         expect(html).toContain('class="code-block-language">TypeScript</span>');
         expect(html).toContain('(20 lines)');

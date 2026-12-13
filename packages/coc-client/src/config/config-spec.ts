@@ -311,17 +311,6 @@ export const CONFIG_SPEC = {
             },
         }),
     },
-    /** Workflows configuration */
-    workflows: {
-        enabled: bool({
-            default: false, runtime: 'live', runtimeFlag: 'workflowsEnabled',
-            ui: {
-                group: 'devTools', order: 20, label: 'Workflows Tab',
-                hint: 'YAML workflow runner tab in repo view.',
-                testId: 'toggle-workflows-enabled',
-            },
-        }),
-    },
     /** Pull Requests configuration */
     pullRequests: {
         enabled: bool({
@@ -1140,7 +1129,7 @@ export const CONFIG_SPEC = {
             default: true, runtime: 'live', runtimeFlag: 'adminMachineSwitchEnabled',
             ui: {
                 group: 'dashboard', order: 68, label: 'Configure another machine from Admin', badge: 'experimental',
-                hint: 'Adds a "Configure machine" selector to the CoC Desktop Admin dialog, so server-owned Admin pages can target a registered remote server. Workspaces, chats and the desktop connection are unchanged.',
+                hint: 'Adds a machine picker to the CoC Desktop Admin dialog, so server-owned Admin pages can target a registered remote server. Workspaces, chats and the desktop connection are unchanged.',
                 testId: 'toggle-admin-machine-switch-enabled',
             },
         }),
