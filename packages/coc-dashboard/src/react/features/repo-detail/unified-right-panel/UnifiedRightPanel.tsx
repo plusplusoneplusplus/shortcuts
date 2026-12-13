@@ -230,6 +230,17 @@ export interface UnifiedRightPanelProps {
     workspaceRootPath?: string;
     /** Target options for repo groups; the "+" menu picks among them. */
     targets?: readonly DockTarget[];
+    /**
+     * Shown in place of the Explorer tree and Search when the scope has no
+     * files to browse (a project with no repo or folder attached).
+     */
+    filesPlaceholder?: ReactNode;
+    /**
+     * Whether the Explorer may write `#repos/:id/explorer/:path` (default true).
+     * A host whose page lives in the hash (the Projects shell) passes false, so
+     * opening a file keeps that page and adds no Explorer history entries.
+     */
+    explorerDeepLink?: boolean;
     /** Group-owner context for group-wide Quick Open. */
     repoGroup?: {
         id: string;
@@ -281,6 +292,8 @@ export function UnifiedRightPanel({
     dock,
     workspaceRootPath,
     targets,
+    filesPlaceholder,
+    explorerDeepLink = true,
     repoGroup,
     appDispatch,
     hostTabs,
@@ -2417,6 +2430,11 @@ export function UnifiedRightPanel({
                                 style={{ width: treeWidth }}
                                 data-tree-width={treeWidth}
                             >
+                                {filesPlaceholder ? (
+                                    <div className="flex min-h-0 flex-1 items-start p-3 text-[12.5px] text-[#616161] dark:text-[#a0a0a0]" data-testid="unified-panel-no-files">
+                                        {filesPlaceholder}
+                                    </div>
+                                ) : <>
                                 {mountedModes.has('explorer') && (
                                     <div
                                         className="flex min-h-0 flex-1 flex-col"
@@ -2431,7 +2449,7 @@ export function UnifiedRightPanel({
                                             // pointed at the panel's own workspace may write
                                             // the explorer deep-link hash, or a group member's
                                             // file click would navigate out of the group.
-                                            deepLink={target === workspaceId}
+                                            deepLink={explorerDeepLink && target === workspaceId}
                                             onRouteWrite={recordExplorerRoute}
                                             mode="sidebar"
                                             activeFilePath={trackedTreeFile}
@@ -2460,6 +2478,7 @@ export function UnifiedRightPanel({
                                         />
                                     </div>
                                 )}
+                                </>}
                             </div>
                         </div>
                     )}

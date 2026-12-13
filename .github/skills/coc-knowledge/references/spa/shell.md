@@ -231,7 +231,11 @@ hidden. It is laid out like the Claude app and is UI only:
   chat gets a "‹ <repo> chats" back bar. An open repo or global chat's right
   panel has only its own resource tabs (`scopeHasThreads` false). A project's
   panel is the same classic panel (it shows and hides itself by its tabs, and
-  its Hide closes it); the project's own pages are in the main area.
+  its Hide closes it); the project's own pages are in the main area. Its
+  Explorer browses only the attached repos and folders (the project's own
+  settings folder is not a target; with none attached, `filesPlaceholder` says
+  to attach one), and it never writes Explorer routes (`explorerDeepLink`
+  false), so opening a file keeps the main area's page.
 - A project's threads (`useProjectThreads`, computed once in `ProjectsShell`
   and shared by the sidebar and the Threads page). The Threads page
   (`ThreadsPage`) shows an Artifacts strip from `artifacts.list` for the whole
