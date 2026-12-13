@@ -22,6 +22,7 @@ import { Button } from '../../ui';
 import { formatRelativeTime } from '../../utils/format';
 import { describeScheduleTriggers, normalizePromptScheduleMode } from './scheduleTypes';
 import type { Schedule } from './scheduleTypes';
+import { schedulesApi } from '../../api/automations';
 
 interface ScheduledSlideSchedulesProps {
     workspaceId: string;
@@ -158,7 +159,7 @@ export function ScheduledSlideSchedules({ workspaceId }: ScheduledSlideSchedules
 
     const fetchSchedules = useCallback(async () => {
         try {
-            const next = await client.schedules.list(workspaceId);
+            const next = await schedulesApi(client).list(workspaceId);
             setSchedules(next);
             setError(false);
         } catch {

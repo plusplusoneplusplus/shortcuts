@@ -346,32 +346,27 @@ describe('ProcessesClient mock server contract', () => {
     } satisfies Partial<CocApiError>);
   });
 
-  it('serializes turn actions, pinned turn reads, resume launches, and forks', async () => {
+  it('serializes turn actions, pinned turn reads, and resume launches', async () => {
     mock = await startMockServer();
-    const forked = mockProcess({ id: 'forked-process' });
     mock.on('PATCH', '/api/processes/proc%2F1/turns/2/pin', { body: { id: 'proc/1', turnIndex: 2, pinnedAt: '2026-05-02T00:00:00.000Z', archived: false } });
     mock.on('PATCH', '/api/processes/proc%2F1/turns/2/archive', { body: { id: 'proc/1', turnIndex: 2, archived: true } });
     mock.on('GET', '/api/processes/proc%2F1/turns/pinned', { body: { turns: [{ role: 'assistant', content: 'keep', timestamp: '2026-05-02T00:00:00.000Z', turnIndex: 2 }] } });
     mock.on('POST', '/api/processes/proc%2F1/resume-cli', { body: { launched: false, command: 'copilot resume abc' } });
-    mock.on('POST', '/api/processes/proc%2F1/fork', { status: 201, body: { process: forked } });
     const client = createClient(mock);
 
     await expect(client.processes.pinTurn('proc/1', 2, true)).resolves.toMatchObject({ archived: false });
     await expect(client.processes.archiveTurn('proc/1', 2, true)).resolves.toMatchObject({ archived: true });
     await expect(client.processes.pinnedTurns('proc/1')).resolves.toMatchObject({ turns: [expect.objectContaining({ turnIndex: 2 })] });
     await expect(client.processes.resumeCli('proc/1')).resolves.toEqual({ launched: false, command: 'copilot resume abc' });
-    await expect(client.processes.fork('proc/1', { workspace: 'repo/a' })).resolves.toEqual({ process: forked });
 
     expect(mock.requests.map(request => request.path)).toEqual([
       '/api/processes/proc%2F1/turns/2/pin',
       '/api/processes/proc%2F1/turns/2/archive',
       '/api/processes/proc%2F1/turns/pinned',
       '/api/processes/proc%2F1/resume-cli',
-      '/api/processes/proc%2F1/fork',
     ]);
     expectJsonRequest(mock.requests[0], 'PATCH', '/api/processes/proc%2F1/turns/2/pin', { pinned: true });
     expectJsonRequest(mock.requests[1], 'PATCH', '/api/processes/proc%2F1/turns/2/archive', { archived: true });
-    expectJsonRequest(mock.requests[4], 'POST', '/api/processes/proc%2F1/fork', {}, { workspace: 'repo/a' });
   });
 
   it('compacts a conversation: forwards trimmed customInstructions, omits an empty body, and parses CompactResult', async () => {

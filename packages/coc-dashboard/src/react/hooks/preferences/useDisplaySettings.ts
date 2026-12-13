@@ -13,7 +13,7 @@ import {
     isTerminalEnabled,
     isVimNavigationEnabled,
 } from '../../utils/config';
-import { getSpaCocClient } from '../../api/cocClient';
+import { getServerConfig } from '../../api/settings';
 
 interface DisplaySettings {
     showReportIntent: boolean;
@@ -64,7 +64,7 @@ let fetchPromise: Promise<DisplaySettings> | null = null;
 
 async function fetchDisplaySettings(): Promise<DisplaySettings> {
     try {
-        const data = await getSpaCocClient().admin.getConfig();
+        const data = await getServerConfig();
         const resolved = (data as any)?.resolved;
         return {
             showReportIntent: resolved?.showReportIntent ?? false,

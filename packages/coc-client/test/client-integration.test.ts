@@ -138,7 +138,7 @@ describe('CocClient integration wiring', () => {
     await client.health.get();
     await client.git.getBranchRange('repo-a');
     await client.notes.getTree('repo-a');
-    await client.preferences.getGlobal();
+    await client.preferences.getTaskSettings('repo-a');
     await client.processes.list();
     await client.pullRequests.getProviderConfig();
     await client.queue.list();
@@ -151,7 +151,7 @@ describe('CocClient integration wiring', () => {
       '/health',
       '/workspaces/repo-a/git/branch-range',
       '/workspaces/repo-a/notes/tree',
-      '/preferences',
+      '/workspaces/repo-a/tasks/settings',
       '/processes',
       '/providers/config',
       '/queue',

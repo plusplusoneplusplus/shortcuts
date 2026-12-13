@@ -24,7 +24,7 @@ pub use store::{
 };
 
 use json::Json;
-use turns::js_trim;
+pub use turns::js_trim;
 
 /// Call `visit` with every line of `path` that parses as JSON.
 ///

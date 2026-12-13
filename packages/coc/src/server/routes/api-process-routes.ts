@@ -747,48 +747,6 @@ export function registerApiProcessRoutes(ctx: ApiRouteContext): void {
         },
     }));
 
-    // POST /api/processes/:id/fork — Fork a completed process
-    routes.push(createRoute({
-        statusCode: 201,
-        method: 'POST',
-        pattern: /^\/api\/processes\/([^/]+)\/fork$/,
-        handler: async ({ req, res, match }) => {
-            const id = decodeURIComponent(match[1]);
-            const wsId = parseQueryParams(req.url || '/').workspaceId;
-            const proc = await resolveProcess(store, id, wsId);
-            if (!proc) {
-                return void handleAPIError(res, notFound('Process'));
-            }
-            if (!store.forkProcess) {
-                return void handleAPIError(res, badRequest('Fork not supported by this store'));
-            }
-
-            const newId = crypto.randomUUID();
-            try {
-                const forked = await store.forkProcess(proc.id, newId);
-                const wsServer = getWsServer?.();
-                if (wsServer && forked.metadata?.workspaceId) {
-                    wsServer.broadcastProcessEvent({
-                        type: 'process-added',
-                        process: {
-                            id: forked.id,
-                            status: forked.status,
-                            type: forked.type ?? 'chat',
-                            promptPreview: forked.promptPreview,
-                            startTime: forked.startTime.toISOString(),
-                            endTime: forked.endTime?.toISOString(),
-                            title: forked.title,
-                            workspaceId: forked.metadata?.workspaceId as string,
-                        },
-                    });
-                }
-                return { process: projectProcess(forked) };
-            } catch (err: any) {
-                return void handleAPIError(res, internalError(`Failed to fork process: ${err?.message || err}`));
-            }
-        },
-    }));
-
     // POST /api/processes/:id/compact — Compact (summarize) the live conversation
     // to shrink the model's context-window usage on the NEXT turn (AC-04).
     //
@@ -1641,29 +1599,6 @@ export function registerApiProcessRoutes(ctx: ApiRouteContext): void {
             emitPendingMessageAdded(store, id, pendingMsg);
 
             return { message: pendingMsg };
-        },
-    }));
-
-    // DELETE /api/processes/:id/pending-messages/:msgId — Remove a buffered or consumed pending message
-    routes.push(createRoute({
-        method: 'DELETE',
-        pattern: /^\/api\/processes\/([^/]+)\/pending-messages\/([^/]+)$/,
-        handler: async ({ req, res, match }) => {
-            const id = decodeURIComponent(match[1]);
-            const msgId = decodeURIComponent(match[2]);
-            const wsId = parseQueryParams(req.url || '/').workspaceId;
-            const proc = await resolveProcess(store, id, wsId);
-            if (!proc) {
-                return void handleAPIError(res, notFound('Process'));
-            }
-
-            await processOperationAdmission.runExclusive(proc.id, async () => {
-                bridge?.cancelQueuedTask?.(`pending-${proc.id}-${msgId}`);
-                await store.removePendingMessage(proc.id, msgId);
-            });
-
-            res.writeHead(204);
-            res.end();
         },
     }));
 

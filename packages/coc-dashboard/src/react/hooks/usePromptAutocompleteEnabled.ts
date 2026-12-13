@@ -3,7 +3,7 @@
  *
  * Mirrors the pattern of `useLinkHandlers`:
  *   - Module-level shared state.
- *   - Fetches `GET /api/preferences` exactly once at startup.
+ *   - Reads the user preferences (SettingService) exactly once at startup.
  *   - All hook instances stay in sync.
  *
  * Default is disabled (false). Server-side preference `promptAutocomplete.enabled`
@@ -11,7 +11,7 @@
  */
 
 import { useEffect, useSyncExternalStore } from 'react';
-import { getSpaCocClient } from '../api/cocClient';
+import { getUserPreferences } from '../api/settings';
 
 let currentEnabled = false;
 let serverFetched = false;
@@ -45,7 +45,7 @@ export function usePromptAutocompleteEnabled(): boolean {
         serverFetched = true;
         (async () => {
             try {
-                const prefs = await getSpaCocClient().preferences.getGlobal();
+                const prefs = await getUserPreferences();
                 const setting = (prefs as any).promptAutocomplete;
                 if (setting && typeof setting.enabled === 'boolean') {
                     if (currentEnabled !== setting.enabled) {

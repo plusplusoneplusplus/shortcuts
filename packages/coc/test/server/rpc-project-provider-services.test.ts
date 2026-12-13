@@ -37,6 +37,7 @@ describe('Connect RPC: ProjectService and ProviderService', () => {
     let server: http.Server;
     let baseUrl: string;
     let deps: ProjectServiceDeps;
+    let codexChecks = 0;
 
     async function addRepo(id: string, name: string, remoteUrl?: string) {
         const rootPath = path.join(tmpDir, 'src', name);
@@ -60,13 +61,14 @@ describe('Connect RPC: ProjectService and ProviderService', () => {
                 { id: 'srv-down', label: '', status: 'failed' },
             ] as unknown as ReturnType<NonNullable<ProjectServiceDeps['remoteServers']>['list']> },
         };
+        codexChecks = 0;
         const runtimeConfigService = new RuntimeConfigService({ fileConfig: { codex: { enabled: true }, claude: { enabled: false } } });
         const handleRpc = createRpcHandler(router => {
             registerProjectService(router, deps);
             registerProviderService(router, {
                 agentProviders: {
                     runtimeConfigService,
-                    getCodexAvailability: async () => ({ available: false, error: 'Codex SDK is not installed.' }),
+                    getCodexAvailability: async () => { codexChecks++; return { available: false, error: 'Codex SDK is not installed.' }; },
                     getClaudeAvailability: async () => ({ available: false }),
                     getOpenCodeAvailability: async () => ({ available: false }),
                     loadConfigFile: () => undefined, writeConfigFile: () => undefined, getConfigFilePath: () => '',
@@ -207,6 +209,14 @@ describe('Connect RPC: ProjectService and ProviderService', () => {
         await projects.deleteProject({ id: a.id });
         await reading;
         expect(events).toEqual(['project:Alpha', 'synced', 'project:Alpha 2', 'removedProjectId', 'heartbeat']);
+    });
+
+    it('answers ListProviders from the last build instead of re-reading every provider', async () => {
+        const first = await client(ProviderService).listProviders({});
+        const checks = codexChecks;
+        const again = await client(ProviderService).listProviders({});
+        expect(codexChecks).toBe(checks);
+        expect(again.providers.map(p => p.id)).toEqual(first.providers.map(p => p.id));
     });
 
     it('lists turned-on providers with their models, and the default provider', async () => {

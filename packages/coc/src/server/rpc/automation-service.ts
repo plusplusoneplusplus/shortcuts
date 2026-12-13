@@ -1,0 +1,255 @@
+import { create } from '@bufbuild/protobuf';
+import { timestampFromDate } from '@bufbuild/protobuf/wkt';
+import { Code, ConnectError, type ConnectRouter, type ServiceImpl } from '@connectrpc/connect';
+import {
+    AutomationActionKind, AutomationChatPolicy, AutomationRunSchema, AutomationRunStatus, AutomationSchema, AutomationService,
+    AutomationSource, AutomationState,
+    decodeAutomationId, encodeAutomationId,
+    type Automation, type AutomationRun, type AutomationTrigger,
+} from '@plusplusoneplusplus/coc-api';
+import type { RepoEventTrigger } from '@plusplusoneplusplus/coc-client';
+import type { ProcessStore } from '@plusplusoneplusplus/forge';
+import { isRepoGroupWorkspaceId, resolveRepoGroupMembers } from '../workspaces/repo-group-workspace';
+import { describeCron, nextCronTime, type ScheduleEntry, type ScheduleManager, type ScheduleRunRecord } from '../schedule/schedule-manager';
+import { normalizeScheduleMode, parseScheduleCreateBody, parseScheduleUpdateBody } from '../schedule/schedule-request-parser';
+import { repoOnBlockError } from '../schedule/repo-schedule-on';
+
+export interface AutomationServiceDeps {
+    dataDir: string;
+    store: Pick<ProcessStore, 'getWorkspaces'>;
+    manager: Pick<ScheduleManager, 'getSchedules' | 'getSchedule' | 'addSchedule' | 'updateSchedule' | 'removeSchedule'
+        | 'removeRepoSchedule' | 'triggerRun' | 'getRunHistory' | 'isRunning' | 'registerWorkspacePath'>;
+}
+
+/** The workspace and schedule an automation id names; NotFound when it isn't one. */
+function decodeId(id: string): { workspaceId: string; scheduleId: string } {
+    const decoded = decodeAutomationId(id);
+    if (!decoded) {throw new ConnectError(`automation ${id} not found`, Code.NotFound);}
+    return decoded;
+}
+
+const ts = (value: string | null | undefined) => {
+    const date = value ? new Date(value) : undefined;
+    return date && Number.isFinite(date.getTime()) ? timestampFromDate(date) : undefined;
+};
+
+const RUN_STATUS: Record<string, AutomationRunStatus> = {
+    running: AutomationRunStatus.RUNNING,
+    completed: AutomationRunStatus.SUCCEEDED,
+    failed: AutomationRunStatus.FAILED,
+    missed: AutomationRunStatus.MISSED,
+};
+
+export function toAutomationRun(run: ScheduleRunRecord): AutomationRun {
+    return create(AutomationRunSchema, {
+        id: run.id,
+        status: RUN_STATUS[run.status] ?? AutomationRunStatus.UNSPECIFIED,
+        trigger: run.trigger ?? '',
+        startedAt: ts(run.startedAt),
+        finishedAt: ts(run.completedAt),
+        chatId: run.processId ?? '',
+        taskId: run.taskId ?? '',
+        error: run.error ?? '',
+        summary: run.summary ?? '',
+        durationMs: BigInt(Math.max(0, Math.round(run.durationMs ?? 0))),
+    });
+}
+
+const LIST_OPS = new Set(['one_of', 'not_one_of']);
+
+function eventTriggerOf(e: RepoEventTrigger): AutomationTrigger {
+    return {
+        $typeName: 'coc.v1.AutomationTrigger',
+        kind: {
+            case: 'repoEvent', value: {
+                $typeName: 'coc.v1.RepoEventTrigger', event: e.event, actions: e.actions ?? [],
+                filters: (e.filters ?? []).map(f => ({ $typeName: 'coc.v1.RepoEventFilter', field: f.field, op: f.op, values: Array.isArray(f.value) ? f.value : [f.value] })),
+            },
+        },
+    } as AutomationTrigger;
+}
+
+/** The REST-shaped trigger fields (`cron`, `events`) for an automation's triggers; api triggers are read-only. */
+function triggerFields(triggers: AutomationTrigger[]): { cron: string | null; events: unknown[] } {
+    const cron = triggers.find(t => t.kind.case === 'cron');
+    const events = triggers.flatMap(t => t.kind.case === 'repoEvent' ? [{
+        event: t.kind.value.event,
+        ...(t.kind.value.actions.length ? { actions: t.kind.value.actions } : {}),
+        ...(t.kind.value.filters.length ? {
+            filters: t.kind.value.filters.map(f => ({ field: f.field, op: f.op, value: LIST_OPS.has(f.op) ? f.values : f.values[0] ?? '' })),
+        } : {}),
+    }] : []);
+    return { cron: cron?.kind.case === 'cron' ? cron.kind.value.expression.trim() || null : null, events };
+}
+
+const STATE_TO_STATUS: Record<number, string> = {
+    [AutomationState.ACTIVE]: 'active', [AutomationState.PAUSED]: 'paused', [AutomationState.STOPPED]: 'stopped',
+};
+
+/** A schedule REST body for the fields an automation sets, so the schedule parsers validate it. */
+function scheduleBody(a: Automation, paths: readonly string[] | undefined): Record<string, unknown> {
+    const has = (p: string) => !paths || paths.includes(p);
+    const body: Record<string, unknown> = {};
+    if (has('name')) {body.name = a.name;}
+    if (has('triggers')) {Object.assign(body, triggerFields(a.triggers));}
+    if (has('state') && STATE_TO_STATUS[a.state]) {body.status = STATE_TO_STATUS[a.state];}
+    if (has('on_failure_stop')) {body.onFailure = a.onFailureStop ? 'stop' : 'notify';}
+    if (has('action') && a.action) {
+        Object.assign(body, {
+            target: a.action.prompt,
+            targetType: a.action.kind === AutomationActionKind.SCRIPT ? 'script' : 'prompt',
+            params: a.action.params,
+            outputFolder: a.action.outputFolder,
+            model: a.action.model,
+            mode: a.action.mode || 'autopilot',
+            provider: a.action.provider || (paths ? null : undefined),
+            chatPolicy: a.action.chatPolicy === AutomationChatPolicy.ONE_PER_ITEM ? 'one-per-item' : 'new-per-run',
+        });
+    }
+    return body;
+}
+
+const UPDATABLE = new Set(['name', 'triggers', 'action', 'state', 'on_failure_stop']);
+
+/** AutomationService over the schedule manager: one automation = one schedule. */
+export function registerAutomationService(router: ConnectRouter, deps: AutomationServiceDeps): void {
+    const { manager } = deps;
+
+    async function ensureLoaded(workspaceId: string): Promise<void> {
+        const ws = (await deps.store.getWorkspaces()).find(w => w.id === workspaceId);
+        if (ws?.rootPath) {await manager.registerWorkspacePath(workspaceId, ws.rootPath);}
+    }
+
+    function toAutomation(workspaceId: string, s: ScheduleEntry, withLastRun: boolean): Automation {
+        const next = s.status === 'active' && s.cron ? nextCronTime(s.cron) : null;
+        const last = withLastRun ? manager.getRunHistory(workspaceId, s.id)[0] : undefined;
+        const triggers: AutomationTrigger[] = [
+            ...(s.cron ? [{ $typeName: 'coc.v1.AutomationTrigger', kind: { case: 'cron', value: { $typeName: 'coc.v1.CronTrigger', expression: s.cron, text: describeCron(s.cron) } } } as AutomationTrigger] : []),
+            ...(s.events ?? []).map(eventTriggerOf),
+            ...(s.api ? [{ $typeName: 'coc.v1.AutomationTrigger', kind: { case: 'api', value: { $typeName: 'coc.v1.ApiTrigger', createdAt: ts(s.api.createdAt) } } } as AutomationTrigger] : []),
+        ];
+        const group = isRepoGroupWorkspaceId(workspaceId);
+        return create(AutomationSchema, {
+            id: encodeAutomationId(workspaceId, s.id),
+            name: s.name,
+            projectId: group ? workspaceId : '',
+            repoId: group ? '' : workspaceId,
+            triggers,
+            action: {
+                kind: s.targetType === 'script' ? AutomationActionKind.SCRIPT : AutomationActionKind.PROMPT,
+                prompt: s.target,
+                provider: s.provider ?? '',
+                model: s.model ?? '',
+                mode: normalizeScheduleMode(s.mode) ?? s.mode ?? 'autopilot',
+                outputFolder: s.outputFolder ?? '',
+                chatPolicy: s.chatPolicy === 'one-per-item' ? AutomationChatPolicy.ONE_PER_ITEM : AutomationChatPolicy.NEW_PER_RUN,
+                params: s.params ?? {},
+            },
+            state: s.status === 'active' ? AutomationState.ACTIVE : s.status === 'paused' ? AutomationState.PAUSED : AutomationState.STOPPED,
+            onFailureStop: s.onFailure === 'stop',
+            source: s.source === 'repo' ? AutomationSource.REPO : AutomationSource.USER,
+            createdAt: ts(s.createdAt),
+            running: manager.isRunning(s.id, workspaceId),
+            nextRunAt: next ? timestampFromDate(next) : undefined,
+            lastRun: last ? toAutomationRun(last) : undefined,
+        });
+    }
+
+    async function find(id: string): Promise<{ workspaceId: string; entry: ScheduleEntry }> {
+        const { workspaceId, scheduleId } = decodeId(id);
+        await ensureLoaded(workspaceId);
+        const entry = manager.getSchedule(workspaceId, scheduleId);
+        if (!entry) {throw new ConnectError(`automation ${id} not found`, Code.NotFound);}
+        return { workspaceId, entry };
+    }
+
+    const impl: ServiceImpl<typeof AutomationService> = {
+        async listAutomations(req) {
+            let workspaceIds: string[];
+            if (req.projectId) {
+                const members = req.projectOnly ? [] : await resolveRepoGroupMembers(deps.dataDir, deps.store as ProcessStore, req.projectId);
+                workspaceIds = [req.projectId, ...members.map(m => m.workspaceId)];
+            } else if (req.repoId) {
+                workspaceIds = [req.repoId];
+            } else {
+                workspaceIds = (await deps.store.getWorkspaces()).map(w => w.id);
+            }
+            const lists = await Promise.all([...new Set(workspaceIds)].map(async workspaceId => {
+                await ensureLoaded(workspaceId).catch(() => { /* unreadable folder: user schedules only */ });
+                return manager.getSchedules(workspaceId).map(s => toAutomation(workspaceId, s, !req.skipLastRun));
+            }));
+            return { automations: lists.flat() };
+        },
+
+        async getAutomation(req) {
+            const { workspaceId, entry } = await find(req.id);
+            return { automation: toAutomation(workspaceId, entry, true) };
+        },
+
+        async createAutomation(req) {
+            if (!!req.projectId === !!req.repoId) {throw new ConnectError('set exactly one of project_id and repo_id', Code.InvalidArgument);}
+            if (!req.automation) {throw new ConnectError('automation is required', Code.InvalidArgument);}
+            const workspaceId = req.projectId || req.repoId;
+            const parsed = parseScheduleCreateBody(scheduleBody(req.automation, undefined));
+            if (!parsed.ok) {throw new ConnectError(parsed.error, Code.InvalidArgument);}
+            await ensureLoaded(workspaceId);
+            let entry: ScheduleEntry;
+            try {
+                entry = await manager.addSchedule(workspaceId, parsed.value);
+            } catch (error) {
+                throw new ConnectError(error instanceof Error ? error.message : 'Failed to create the automation', Code.InvalidArgument);
+            }
+            return { automation: toAutomation(workspaceId, entry, false) };
+        },
+
+        async updateAutomation(req) {
+            if (!req.automation?.id) {throw new ConnectError('automation.id is required', Code.InvalidArgument);}
+            const paths = req.updateMask?.paths ?? [];
+            const unknown = paths.filter(p => !UPDATABLE.has(p));
+            if (paths.length === 0 || unknown.length > 0) {throw new ConnectError(`can't update ${unknown.join(', ') || 'nothing'}`, Code.InvalidArgument);}
+            const { workspaceId, entry } = await find(req.automation.id);
+            const parsed = parseScheduleUpdateBody(scheduleBody(req.automation, paths));
+            if (!parsed.ok) {throw new ConnectError(parsed.error, Code.InvalidArgument);}
+            if (parsed.value.events !== undefined && entry.source === 'repo') {
+                const onError = repoOnBlockError(parsed.value.events ?? []);
+                if (onError) {throw new ConnectError(onError, Code.InvalidArgument);}
+            }
+            const updated = await manager.updateSchedule(workspaceId, entry.id, parsed.value);
+            if (!updated) {throw new ConnectError(`automation ${req.automation.id} not found`, Code.NotFound);}
+            return { automation: toAutomation(workspaceId, updated, true) };
+        },
+
+        async deleteAutomation(req) {
+            const { workspaceId, entry } = await find(req.id);
+            try {
+                const removed = entry.source === 'repo'
+                    ? await manager.removeRepoSchedule(workspaceId, entry.id)
+                    : await manager.removeSchedule(workspaceId, entry.id);
+                if (!removed) {throw new ConnectError(`automation ${req.id} not found`, Code.NotFound);}
+            } catch (error) {
+                if (error instanceof ConnectError) {throw error;}
+                const message = error instanceof Error ? error.message : 'Failed to delete the automation';
+                throw new ConnectError(message, /not found|not available/.test(message) ? Code.NotFound : Code.Internal);
+            }
+            return {};
+        },
+
+        async runAutomation(req) {
+            const { workspaceId, entry } = await find(req.id);
+            let run: ScheduleRunRecord;
+            try {
+                run = await manager.triggerRun(workspaceId, entry.id, req.text || undefined);
+            } catch (error) {
+                throw new ConnectError(error instanceof Error ? error.message : 'Failed to start a run', Code.NotFound);
+            }
+            process.stderr.write(`[Schedule] manual-run scheduleId=${entry.id} repoId=${workspaceId}\n`);
+            return { automation: toAutomation(workspaceId, manager.getSchedule(workspaceId, entry.id) ?? entry, true), run: toAutomationRun(run) };
+        },
+
+        async listAutomationRuns(req) {
+            const { workspaceId, entry } = await find(req.id);
+            return { runs: manager.getRunHistory(workspaceId, entry.id).map(toAutomationRun) };
+        },
+    };
+    router.service(AutomationService, impl);
+}

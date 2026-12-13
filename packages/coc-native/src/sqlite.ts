@@ -33,7 +33,7 @@ interface NormalizedParameters {
     names?: string[];
 }
 
-function normalizeValue(value: unknown): NativeSqliteValue {
+export function normalizeValue(value: unknown): NativeSqliteValue {
     if (value === undefined) return null;
     if (typeof value === 'boolean') return value ? 1 : 0;
     return value as NativeSqliteValue;
@@ -89,7 +89,7 @@ function normalizeParameters(parameters: NativeSqliteParameters[]): NormalizedPa
     return { values: parameters.map(normalizeValue) };
 }
 
-function withSqliteError<T>(operation: () => T): T {
+export function withSqliteError<T>(operation: () => T): T {
     try {
         return operation();
     } catch (error) {
@@ -148,11 +148,21 @@ export class NativeStatement {
     }
 }
 
+const databaseHandles = new WeakMap<NativeDatabase, Bindings.NativeDatabaseHandle>();
+
+/** The native handle behind a {@link NativeDatabase}, for typed stores in this package. */
+export function nativeDatabaseHandle(database: NativeDatabase): Bindings.NativeDatabaseHandle {
+    const handle = databaseHandles.get(database);
+    if (!handle) throw new TypeError('Expected a NativeDatabase');
+    return handle;
+}
+
 export class NativeDatabase {
     private readonly handle: Bindings.NativeDatabaseHandle;
 
     public constructor(path: string, options?: NativeDatabaseOptions) {
         this.handle = withSqliteError(() => new (loadNativeSqlite().NativeDatabaseHandle)(path, options));
+        databaseHandles.set(this, this.handle);
     }
 
     public exec(sql: string): this {

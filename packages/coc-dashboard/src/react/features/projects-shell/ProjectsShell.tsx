@@ -4,7 +4,8 @@
  *
  * Replaces the classic top bar and router with a sidebar (New chat, Search,
  * Projects, Inbox, the projects, Recents, a collapsed Repos section) and a main
- * area with a Threads/Context panel. Chats are global by default: they live in
+ * area with the project's chat or one of its threads, and the files panel on
+ * the right; the open project's threads list under it in the sidebar. Chats are global by default: they live in
  * CoC's built-in Global workspace. A project is a repo group (possibly empty)
  * whose chats get its repos as context. Routes reuse the classic `#repos/...`
  * hashes, so deep links and the composer's post-send navigation work in both
@@ -16,7 +17,7 @@ import { useApp } from '../../contexts/AppContext';
 import { useRepos } from '../../contexts/ReposContext';
 import { RemoteConnectionPoller } from '../remote-shell/RemoteConnectionPoller';
 import { isRemoteRepo } from '../../repos/repoGrouping';
-import { getSpaCocClient, getSpaCocClientErrorMessage } from '../../api/cocClient';
+import { getSpaCocClientErrorMessage } from '../../api/cocClient';
 import { applyRuntimeConfigPatch } from '../../utils/config';
 import { useBreakpoint } from '../../hooks/ui/useBreakpoint';
 import { isMacDesktopShell } from '../../hooks/ui/useDesktopShell';
@@ -29,7 +30,7 @@ import { DeleteProjectDialog, ProjectAppearanceDialog, type ProjectMenuAction } 
 import { ProjectSettingsDialog } from './ProjectSettingsDialog';
 import { ProjectInstructionsOpenerProvider } from '../chat/conversation/tool-calls/ProjectInstructionsLine';
 import { deleteProject, renameProject, saveProjectAppearance, setProjectArchived } from './projectActions';
-import { ContextTab, ProjectView, type ChatScope } from './ProjectView';
+import { ContextTab, ProjectView, scopeHasThreads, useProjectThreads, type ChatScope } from './ProjectView';
 import { ProjectsListView } from './ProjectsListView';
 import { InboxView, useInbox } from './InboxView';
 import { MessagesView, useMessagesUnread } from '../messages/MessagesView';
@@ -57,6 +58,7 @@ import {
     type ShellProject,
     type ShellRoute,
 } from './projectsModel';
+import { updateServerConfig } from '../../api/settings';
 
 function useShellRoute(): ShellRoute {
     const [hash, setHash] = useState(() => window.location.hash);
@@ -70,7 +72,7 @@ function useShellRoute(): ShellRoute {
 
 /** Turn the new look off for this server and switch the page back at once. */
 export async function switchToClassicLook(): Promise<void> {
-    await getSpaCocClient().admin.updateConfig({ 'features.projectsShell': false } as never);
+    await updateServerConfig({ 'features.projectsShell': false } as never);
     applyRuntimeConfigPatch({ projectsShellEnabled: false });
 }
 
@@ -170,6 +172,10 @@ export function ProjectsShell({ onAdminOpen }: { onAdminOpen: () => void }) {
     const chatsTruncated = global ? recentsState.truncated : projectState.truncated;
     // Chats someone resolved leave Recents; they stay in Search and their lists.
     const recents = useMemo(() => recentsState.chats.filter(chat => !isMarkedResolved(chat.summary)), [recentsState.chats]);
+    // A project's threads: listed under it in the sidebar and on its Threads page.
+    const openTaskId = route.kind === 'chat' ? route.taskId : null;
+    const threads = useProjectThreads(scope, chats, openTaskId);
+    const hasThreads = !!scope && scopeHasThreads(scope);
     const inbox = useInbox();
     const inboxCount = inbox.filter(item => item.state === 'needs-you' || item.state === 'failed').length;
     const messagesUnread = useMessagesUnread();
@@ -205,7 +211,8 @@ export function ProjectsShell({ onAdminOpen }: { onAdminOpen: () => void }) {
         );
     } else {
         const projectKey = project ? pinKey({ kind: 'project', selectionId: project.selectionId }) : null;
-        main = <ProjectView scope={scope} chats={chats} chatsTruncated={chatsTruncated} taskId={route.kind === 'chat' ? route.taskId : null} choices={choices}
+        main = <ProjectView scope={scope} chats={chats} chatsTruncated={chatsTruncated} taskId={openTaskId} choices={choices}
+            view={route.kind === 'project' ? route.view : undefined} threads={hasThreads ? threads : undefined}
             remoteChatId={route.kind === 'remote-chat' ? route.linkId : null}
             remoteChatProcessId={route.kind === 'remote-chat' ? route.processId ?? null : null}
             projectMenu={project && projectKey ? {
@@ -236,6 +243,7 @@ export function ProjectsShell({ onAdminOpen }: { onAdminOpen: () => void }) {
             className={isMobile ? 'w-[min(320px,85vw)] shadow-xl' : undefined}
             macTitleBar={macTitleBar}
             titleBarNav={isMobile ? undefined : <TitleBarNav collapsed={false} onToggleSidebar={toggleSidebar} />}
+            activeThreads={hasThreads ? threads.rows : undefined}
         />
     );
     const sidebarHidden = !isMobile && sidebarCollapsed;
