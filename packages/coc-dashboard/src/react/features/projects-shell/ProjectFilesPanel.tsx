@@ -1,0 +1,308 @@
+/**
+ * Context tab, Claude app style: the project's instructions card, its pinned
+ * files and the shared project files folder (browse, upload, open, pin,
+ * download, rename, delete), with the space it uses.
+ *
+ *   Instructions            [Edit]
+ *   Pinned                  in every chat's context
+ *     design.md       Unpin
+ *     [ Drag a file here to pin it ]
+ *   Project files      [New folder] [Upload]
+ *     Files / specs
+ *     📁 drafts                      2h ago  ⋯
+ *     📄 api.md   4.1 KB             1d ago  ⋯
+ *   Project storage  38 MB used · 10.7 GB free
+ */
+import { useCallback, useEffect, useRef, useState, type DragEvent } from 'react';
+import { cn } from '../../ui';
+import { formatFileSize } from '../../types/attachments';
+import { getSpaCocClientErrorMessage } from '../../api/cocClient';
+import { useProjectInstructionsOpener } from '../chat/conversation/tool-calls/ProjectInstructionsLine';
+import { RowMenuButton, type RowMenuItem } from './RowMenu';
+import { timeAgo, type ShellProject } from './projectsModel';
+import {
+    createProjectFolder,
+    deleteProjectFile,
+    listProjectFiles,
+    moveProjectFile,
+    pinProjectFile,
+    projectFileUrl,
+    uploadProjectFile,
+    type ProjectFileEntry,
+    type ProjectFilesListing,
+} from './projectFilesService';
+
+/** Drag payload type for a project file row (dropped on Pinned to pin it). */
+export const PROJECT_FILE_DRAG_TYPE = 'application/x-coc-project-file';
+
+/** How often an open Context tab picks up files agents saved. */
+const REFRESH_MS = 15_000;
+
+const SECTION_TITLE = 'text-[12.5px] font-semibold';
+const BUTTON = 'rounded-md border border-[#d4d4d4] px-2 py-0.5 text-[12px] hover:border-[#a0a0a0] disabled:opacity-40 dark:border-[#3c3c3c]';
+const MUTED = 'text-[11.5px] text-[#616161] dark:text-[#a0a0a0]';
+
+function baseName(filePath: string): string {
+    return filePath.slice(filePath.lastIndexOf('/') + 1);
+}
+
+function parentOf(filePath: string): string {
+    const at = filePath.lastIndexOf('/');
+    return at < 0 ? '' : filePath.slice(0, at);
+}
+
+export function ProjectFilesPanel({ project, instructions, canEdit }: { project: ShellProject; instructions?: string; canEdit: boolean }) {
+    const groupId = project.workspaceId;
+    const baseUrl = project.baseUrl;
+    const openInstructions = useProjectInstructionsOpener();
+    const [folder, setFolder] = useState('');
+    const [listing, setListing] = useState<ProjectFilesListing | null>(null);
+    const [error, setError] = useState<string | null>(null);
+    const [busy, setBusy] = useState(false);
+    const [renaming, setRenaming] = useState<string | null>(null);
+    const [confirmDelete, setConfirmDelete] = useState<string | null>(null);
+    const [newFolder, setNewFolder] = useState<string | null>(null);
+    const [dropTarget, setDropTarget] = useState<'pinned' | 'files' | null>(null);
+    const uploadInput = useRef<HTMLInputElement>(null);
+    const loadSeq = useRef(0);
+
+    const load = useCallback(async (target = folder) => {
+        const seq = ++loadSeq.current;
+        try {
+            const next = await listProjectFiles(groupId, target, baseUrl);
+            if (seq !== loadSeq.current) return;
+            setListing(next);
+            setError(null);
+        } catch (err) {
+            if (seq !== loadSeq.current) return;
+            // A folder that went away (deleted or moved by an agent): back to the top.
+            if (target) setFolder('');
+            else setError(getSpaCocClientErrorMessage(err, 'Could not load project files.'));
+        }
+    }, [groupId, baseUrl, folder]);
+
+    useEffect(() => { void load(folder); }, [load, folder]);
+    useEffect(() => {
+        const refresh = () => { if (document.visibilityState !== 'hidden') void load(); };
+        const timer = window.setInterval(refresh, REFRESH_MS);
+        window.addEventListener('focus', refresh);
+        return () => { window.clearInterval(timer); window.removeEventListener('focus', refresh); };
+    }, [load]);
+
+    /** Run a change, then reload; errors show under the section. */
+    const act = async (work: () => Promise<unknown>, failure: string) => {
+        setBusy(true);
+        setError(null);
+        try {
+            await work();
+        } catch (err) {
+            setError(getSpaCocClientErrorMessage(err, failure));
+        } finally {
+            setBusy(false);
+            void load();
+        }
+    };
+
+    const upload = (files: FileList | File[], into: string, pin = false) => act(async () => {
+        for (const file of Array.from(files)) {
+            const entry = await uploadProjectFile(groupId, into, file, baseUrl);
+            if (pin) await pinProjectFile(groupId, entry.path, true, baseUrl);
+        }
+    }, 'Could not upload.');
+
+    const pinned = listing?.pinnedFiles ?? [];
+    const isPinned = (p: string) => pinned.includes(p);
+    const openFile = (p: string) => window.open(projectFileUrl(groupId, p, baseUrl), '_blank', 'noopener');
+    const downloadFile = (p: string) => {
+        const a = document.createElement('a');
+        a.href = projectFileUrl(groupId, p, baseUrl, true);
+        a.download = baseName(p);
+        a.click();
+    };
+
+    const menuItems = (entry: ProjectFileEntry): RowMenuItem[] => [
+        ...(entry.type === 'file' ? [{ id: 'open', label: 'Open' }] : []),
+        ...(entry.type === 'file' && canEdit ? [{ id: isPinned(entry.path) ? 'unpin' : 'pin', label: isPinned(entry.path) ? 'Unpin' : 'Pin' }] : []),
+        ...(entry.type === 'file' ? [{ id: 'download', label: 'Download' }] : []),
+        ...(canEdit ? [{ id: 'rename', label: 'Rename' }, { id: 'delete', label: 'Delete', danger: true, separatorBefore: true }] : []),
+    ];
+    const onMenu = (entry: ProjectFileEntry, id: string) => {
+        if (id === 'open') openFile(entry.path);
+        else if (id === 'pin' || id === 'unpin') void act(() => pinProjectFile(groupId, entry.path, id === 'pin', baseUrl), 'Could not change the pin.');
+        else if (id === 'download') downloadFile(entry.path);
+        else if (id === 'rename') setRenaming(entry.path);
+        else if (id === 'delete') setConfirmDelete(entry.path);
+    };
+
+    const onDragOver = (zone: 'pinned' | 'files') => (event: DragEvent) => {
+        if (!canEdit) return;
+        const types = Array.from(event.dataTransfer.types);
+        if (!types.includes('Files') && !(zone === 'pinned' && types.includes(PROJECT_FILE_DRAG_TYPE))) return;
+        event.preventDefault();
+        setDropTarget(zone);
+    };
+    const onDrop = (zone: 'pinned' | 'files') => (event: DragEvent) => {
+        if (!canEdit) return;
+        event.preventDefault();
+        setDropTarget(null);
+        const dragged = event.dataTransfer.getData(PROJECT_FILE_DRAG_TYPE);
+        if (zone === 'pinned' && dragged) {
+            void act(() => pinProjectFile(groupId, dragged, true, baseUrl), 'Could not pin the file.');
+        } else if (event.dataTransfer.files.length > 0) {
+            // Files dropped on Pinned land at the top of the folder, pinned; on the list, in the open folder.
+            void upload(event.dataTransfer.files, zone === 'pinned' ? '' : folder, zone === 'pinned');
+        }
+    };
+
+    const crumbs = folder ? folder.split('/') : [];
+    const storage = listing?.storage;
+
+    return (
+        <div className="flex flex-col gap-4" data-testid="projects-files-panel">
+            <section className="flex flex-col gap-1.5" data-testid="projects-instructions-card">
+                <div className="flex items-center justify-between">
+                    <div className={SECTION_TITLE}>Instructions</div>
+                    {canEdit && openInstructions && (
+                        <button type="button" className={BUTTON} onClick={() => openInstructions(groupId)} data-testid="projects-instructions-edit">Edit</button>
+                    )}
+                </div>
+                <div className={cn('line-clamp-3 whitespace-pre-wrap rounded-lg border border-[#e0e0e0] bg-white px-3 py-2 text-[12px] dark:border-[#2b2b2b] dark:bg-[#252526]', !instructions && 'text-[#8a8a8a]')}>
+                    {instructions?.trim() || 'No instructions yet. Every chat in this project follows what you write here.'}
+                </div>
+            </section>
+
+            <section className="flex flex-col gap-1.5" data-testid="projects-pinned">
+                <div className="flex items-baseline justify-between">
+                    <div className={SECTION_TITLE}>Pinned</div>
+                    <span className={MUTED}>in every chat's context</span>
+                </div>
+                {pinned.map(p => (
+                    <div key={p} data-testid="projects-pinned-file" className="flex items-center gap-2 rounded-lg border border-[#e0e0e0] bg-white px-3 py-1.5 text-[12.5px] dark:border-[#2b2b2b] dark:bg-[#252526]">
+                        <button type="button" onClick={() => openFile(p)} className="min-w-0 flex-1 truncate text-left hover:underline" title={p}>{p}</button>
+                        {canEdit && (
+                            <button type="button" onClick={() => void act(() => pinProjectFile(groupId, p, false, baseUrl), 'Could not unpin.')}
+                                data-testid="projects-unpin" className="text-[11.5px] text-[#0078d4] hover:underline">Unpin</button>
+                        )}
+                    </div>
+                ))}
+                {canEdit && (
+                    <div onDragOver={onDragOver('pinned')} onDragLeave={() => setDropTarget(null)} onDrop={onDrop('pinned')}
+                        data-testid="projects-pin-drop"
+                        className={cn('rounded-lg border border-dashed px-3 py-2 text-[12px] text-[#8a8a8a]',
+                            dropTarget === 'pinned' ? 'border-[#0078d4] bg-[#eff6ff] dark:bg-[#0b2a4a]' : 'border-[#d4d4d4] dark:border-[#3c3c3c]')}>
+                        Drag a file here to pin it
+                    </div>
+                )}
+            </section>
+
+            <section className="flex flex-col gap-1.5" data-testid="projects-files">
+                <div className="flex items-center justify-between">
+                    <div className={SECTION_TITLE}>Project files</div>
+                    {canEdit && (
+                        <span className="flex gap-1.5">
+                            <button type="button" className={BUTTON} disabled={busy} onClick={() => setNewFolder('')} data-testid="projects-files-new-folder">New folder</button>
+                            <button type="button" className={BUTTON} disabled={busy} onClick={() => uploadInput.current?.click()} data-testid="projects-files-upload">+ Upload</button>
+                            <input ref={uploadInput} type="file" multiple hidden data-testid="projects-files-input"
+                                onChange={e => { if (e.target.files?.length) void upload(e.target.files, folder); e.target.value = ''; }} />
+                        </span>
+                    )}
+                </div>
+                <p className={cn('m-0', MUTED)}>Shared by every thread and kept after threads end. Agents can read and save files here.</p>
+                <nav aria-label="Folder" className="flex flex-wrap items-center gap-1 text-[12px]" data-testid="projects-files-crumbs">
+                    <button type="button" onClick={() => setFolder('')} className={cn('hover:underline', !folder && 'font-semibold')}>Files</button>
+                    {crumbs.map((part, i) => (
+                        <span key={i} className="flex items-center gap-1">
+                            <span className="text-[#8a8a8a]">/</span>
+                            <button type="button" onClick={() => setFolder(crumbs.slice(0, i + 1).join('/'))}
+                                className={cn('hover:underline', i === crumbs.length - 1 && 'font-semibold')}>{part}</button>
+                        </span>
+                    ))}
+                </nav>
+                <div onDragOver={onDragOver('files')} onDragLeave={() => setDropTarget(null)} onDrop={onDrop('files')}
+                    data-testid="projects-files-list"
+                    className={cn('flex flex-col rounded-lg border', dropTarget === 'files' ? 'border-[#0078d4] bg-[#eff6ff] dark:bg-[#0b2a4a]' : 'border-transparent')}>
+                    {newFolder !== null && (
+                        <NameInput initial="" placeholder="Folder name" testId="projects-files-folder-name"
+                            onCancel={() => setNewFolder(null)}
+                            onSubmit={name => { setNewFolder(null); void act(() => createProjectFolder(groupId, folder ? `${folder}/${name}` : name, baseUrl), 'Could not create the folder.'); }} />
+                    )}
+                    {listing === null && !error && <div className={cn('px-1 py-2', MUTED)}>Loading…</div>}
+                    {listing && listing.entries.length === 0 && (
+                        <div className={cn('rounded-lg border border-dashed border-[#d4d4d4] px-3 py-3 dark:border-[#3c3c3c]', MUTED)} data-testid="projects-files-empty">
+                            {folder ? 'This folder is empty.' : 'No files yet. Upload or drop files here, or ask a chat to save one.'}
+                        </div>
+                    )}
+                    {listing?.entries.map(entry => renaming === entry.path ? (
+                        <NameInput key={entry.path} initial={entry.name} placeholder="New name" testId="projects-files-rename"
+                            onCancel={() => setRenaming(null)}
+                            onSubmit={name => {
+                                setRenaming(null);
+                                const parent = parentOf(entry.path);
+                                if (name !== entry.name) void act(() => moveProjectFile(groupId, entry.path, parent ? `${parent}/${name}` : name, baseUrl), 'Could not rename.');
+                            }} />
+                    ) : confirmDelete === entry.path ? (
+                        <div key={entry.path} className="flex items-center gap-2 rounded-md bg-[#fef2f2] px-2 py-1.5 text-[12.5px] dark:bg-[#3a1d1d]" data-testid="projects-files-confirm-delete">
+                            <span className="min-w-0 flex-1 truncate">Delete {entry.name}{entry.type === 'folder' ? ' and everything in it' : ''}?</span>
+                            <button type="button" className="text-[12px] font-semibold text-[#dc2626]" data-testid="projects-files-delete-yes"
+                                onClick={() => { setConfirmDelete(null); void act(() => deleteProjectFile(groupId, entry.path, baseUrl), 'Could not delete.'); }}>Delete</button>
+                            <button type="button" className="text-[12px]" onClick={() => setConfirmDelete(null)}>Cancel</button>
+                        </div>
+                    ) : (
+                        <div key={entry.path} data-testid="projects-file-row" data-path={entry.path}
+                            draggable={entry.type === 'file' && canEdit}
+                            onDragStart={e => { e.dataTransfer.setData(PROJECT_FILE_DRAG_TYPE, entry.path); e.dataTransfer.effectAllowed = 'copy'; }}
+                            className="group flex items-center gap-2 border-b border-[#eeeeee] px-1 py-1.5 last:border-b-0 hover:bg-[#f3f3f3] dark:border-[#2b2b2b] dark:hover:bg-[#2a2a2a]">
+                            <button type="button" className="flex min-w-0 flex-1 items-center gap-2 text-left"
+                                onClick={() => entry.type === 'folder' ? setFolder(entry.path) : openFile(entry.path)}>
+                                <span aria-hidden="true" className="w-4 flex-none text-center">{entry.type === 'folder' ? '📁' : '📄'}</span>
+                                <span className="flex min-w-0 flex-col">
+                                    <span className="truncate text-[12.5px]">
+                                        {entry.name}
+                                        {isPinned(entry.path) && <span className="ml-1.5 text-[11px] text-[#0078d4]" data-testid="projects-file-pinned">● pinned</span>}
+                                    </span>
+                                    <span className={MUTED}>{entry.type === 'folder' ? 'Folder' : formatFileSize(entry.size ?? 0)}</span>
+                                </span>
+                            </button>
+                            <span className="flex-none text-[11px] text-[#8a8a8a]">{timeAgo(entry.modifiedAt)}</span>
+                            <RowMenuButton items={menuItems(entry)} onSelect={id => onMenu(entry, id)} name={entry.name}
+                                buttonTestId="projects-file-menu" menuTestId="projects-file-menu-list" itemTestIdPrefix="projects-file-menu-" />
+                        </div>
+                    ))}
+                </div>
+                {error && <div role="alert" className="text-[12px] text-[#dc2626]">{error}</div>}
+            </section>
+
+            {storage && (
+                <div className="flex items-center gap-2 border-t border-[#e0e0e0] pt-2 text-[12px] dark:border-[#2b2b2b]" data-testid="projects-files-storage">
+                    <span className="font-medium">Project storage</span>
+                    <span className={MUTED}>
+                        {formatFileSize(storage.usedBytes)} used{storage.freeBytes !== undefined ? ` · ${formatGigabytes(storage.freeBytes)} free` : ''}
+                    </span>
+                </div>
+            )}
+        </div>
+    );
+}
+
+function formatGigabytes(bytes: number): string {
+    return bytes >= 1024 ** 3 ? `${(bytes / 1024 ** 3).toFixed(1)} GB` : formatFileSize(bytes);
+}
+
+/** An inline name field: Enter saves, Escape or blur with no change cancels. */
+function NameInput({ initial, placeholder, testId, onSubmit, onCancel }: {
+    initial: string; placeholder: string; testId: string; onSubmit: (name: string) => void; onCancel: () => void;
+}) {
+    const [value, setValue] = useState(initial);
+    const submit = () => {
+        const name = value.trim();
+        if (!name || name.includes('/') || name.includes('\\') || name === '.' || name === '..') return onCancel();
+        onSubmit(name);
+    };
+    return (
+        <input autoFocus value={value} placeholder={placeholder} data-testid={testId} aria-label={placeholder}
+            onChange={e => setValue(e.target.value)}
+            onKeyDown={e => { if (e.key === 'Enter') submit(); else if (e.key === 'Escape') onCancel(); }}
+            onBlur={submit}
+            className="my-1 rounded-md border border-[#0078d4] bg-white px-2 py-1 text-[12.5px] outline-none dark:bg-[#252526]" />
+    );
+}

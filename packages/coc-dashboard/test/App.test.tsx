@@ -42,9 +42,15 @@ const mockQueueList = vi.fn();
 const mockModelsList = vi.fn();
 const mockAgentProviderModelsList = vi.fn();
 const mockReportActiveWorkspace = vi.fn();
+const mockRemoteReportActiveWorkspace = vi.fn();
 vi.mock('../src/react/api/cocClient', () => ({
     getSpaCocClientErrorMessage: (_error: unknown, fallback: string) => fallback,
-    getCocClientFor: (baseUrl?: string) => ({ options: { baseUrl: baseUrl ?? '' } }),
+    getCocClientFor: (baseUrl?: string) => ({
+        options: { baseUrl: baseUrl ?? '' },
+        workspaces: {
+            reportActiveWorkspace: (body: unknown) => mockRemoteReportActiveWorkspace(baseUrl, body),
+        },
+    }),
     getSpaCocClient: () => ({
         agentProviders: {
             listModels: mockAgentProviderModelsList,
@@ -167,9 +173,19 @@ vi.mock('../src/react/ui', () => ({
     useToast: () => ({ toasts: [], addToast: mockAddToast, removeToast: vi.fn() }),
 }));
 
+let mockProjectsShellEnabled = false;
+vi.mock('../src/react/hooks/feature-flags/useProjectsShellEnabled', () => ({
+    useProjectsShellEnabled: () => mockProjectsShellEnabled,
+}));
+vi.mock('../src/react/features/projects-shell/ProjectsShell', () => ({
+    ProjectsShell: () => <div data-testid="projects-shell-stub" />,
+}));
+
 // ── Import App after all mocks ───────────────────────────────────
 
 import { App } from '../src/react/App';
+import { registerCloneBaseUrls, resetCloneRegistryForTests } from '../src/react/repos/cloneRegistry';
+import { buildRemoteCloneKey } from '../src/react/repos/cloneIdentity';
 
 // ── Shared helpers ───────────────────────────────────────────────
 
@@ -378,6 +394,62 @@ describe('App bootstrap', () => {
                 workspaceId: 'ws-two',
             }),
         );
+    });
+
+    it('reports a remote selection to its server by the remote workspace id', async () => {
+        mockRemoteReportActiveWorkspace.mockReset();
+        mockRemoteReportActiveWorkspace.mockResolvedValue({ activeWorkspaceIds: [], clients: [] });
+        registerCloneBaseUrls([{ workspaceId: 'ws-abc', serverId: 'srv-1', baseUrl: 'http://remote.test' }]);
+        try {
+            mockAppState = makeAppState({ selectedRepoId: buildRemoteCloneKey('srv-1', 'ws-abc') });
+            render(<App />);
+
+            await waitFor(() =>
+                expect(mockRemoteReportActiveWorkspace).toHaveBeenCalledWith('http://remote.test', {
+                    clientId: expect.any(String),
+                    workspaceId: 'ws-abc',
+                }),
+            );
+            expect(mockReportActiveWorkspace).not.toHaveBeenCalled();
+        } finally {
+            resetCloneRegistryForTests();
+        }
+    });
+
+    it('reports the project open in the Projects look, which routes from the hash', async () => {
+        mockProjectsShellEnabled = true;
+        try {
+            // A stale classic selection must not win over the Projects route.
+            mockAppState = makeAppState({ selectedRepoId: 'ws-stale' });
+            window.location.hash = '#repos/ws-one/chats';
+            render(<App />);
+
+            await waitFor(() =>
+                expect(mockReportActiveWorkspace).toHaveBeenCalledWith({ clientId: expect.any(String), workspaceId: 'ws-one' }),
+            );
+
+            mockReportActiveWorkspace.mockClear();
+            act(() => {
+                window.location.hash = '#repos/ws-two/project';
+                window.dispatchEvent(new HashChangeEvent('hashchange'));
+            });
+            await waitFor(() =>
+                expect(mockReportActiveWorkspace).toHaveBeenCalledWith({ clientId: expect.any(String), workspaceId: 'ws-two' }),
+            );
+
+            mockReportActiveWorkspace.mockClear();
+            act(() => {
+                window.location.hash = '#inbox';
+                window.dispatchEvent(new HashChangeEvent('hashchange'));
+            });
+            await waitFor(() =>
+                expect(mockReportActiveWorkspace).toHaveBeenCalledWith({ clientId: expect.any(String), workspaceId: null }),
+            );
+            expect(mockReportActiveWorkspace).not.toHaveBeenCalledWith(expect.objectContaining({ workspaceId: 'ws-stale' }));
+        } finally {
+            mockProjectsShellEnabled = false;
+            window.location.hash = '';
+        }
     });
 
     it('reports null when no dashboard workspace is selected', async () => {

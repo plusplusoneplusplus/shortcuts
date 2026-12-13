@@ -23,10 +23,6 @@ vi.mock('../../src/react/shared/MarkdownView', () => ({
     ),
 }));
 
-vi.mock('../../src/diff/markdown-renderer', () => ({
-    renderMarkdownToHtml: (s: string) => `<p>${s}</p>`,
-}));
-
 // Track ToolCallView renders
 vi.mock('../../src/react/features/chat/conversation/tool-calls/ToolCallView', () => ({
     ToolCallView: ({ toolCall, children }: { toolCall: { id: string; toolName: string }; children?: React.ReactNode }) => (

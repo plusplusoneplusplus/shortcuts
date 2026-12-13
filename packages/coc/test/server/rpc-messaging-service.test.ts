@@ -1,0 +1,224 @@
+import * as fs from 'fs';
+import * as http from 'http';
+import * as os from 'os';
+import * as path from 'path';
+import type { AddressInfo } from 'net';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { Code } from '@connectrpc/connect';
+import {
+    ConversationKind, GroupAlerts, MessagingService, MessagingState, createCocClient, createCocTransport,
+} from '@plusplusoneplusplus/coc-api';
+import { TeamsOperationError } from '@plusplusoneplusplus/coc-connector/teams';
+import type { TeamsIc3LiveEvent, TeamsIc3Message, TeamsIc3NotifyPolicy } from '@plusplusoneplusplus/coc-native';
+import { createRpcHandler } from '../../src/server/rpc/rpc-handler';
+import { registerMessagingService } from '../../src/server/rpc/messaging-service';
+import { TeamsChatsRuntime, type TeamsChatClient } from '../../src/server/messaging/teams-chats-runtime';
+
+const ME = 'me-oid';
+
+function msg(chatId: string, messageId: string, authorId: string, text: string, extra: Partial<TeamsIc3Message> = {}): TeamsIc3Message {
+    return {
+        chatId, messageId, createdAt: '2026-12-13T07:00:00Z', modifiedAt: '2026-12-13T07:00:00Z', deleted: false,
+        authorKind: 'user', authorId, text, textTruncated: false, htmlTruncated: false, ...extra,
+    };
+}
+
+class FakeClient {
+    sent: unknown[] = [];
+    calls: string[] = [];
+    listener?: (event: TeamsIc3LiveEvent) => void;
+    policy?: TeamsIc3NotifyPolicy;
+    muted: string[] = [];
+    watches = 0;
+    isWatching = false;
+    failWith?: Error;
+    disposed = false;
+
+    async account() { return { tenantId: 't', userId: ME, displayName: 'Me' }; }
+    async listChats(cursor?: unknown) {
+        this.check();
+        if (!cursor) {
+            return { items: [
+                { chatId: '19:a@unq.gbl.spaces', kind: 'oneOnOne', unread: true, lastActivity: '2026-12-13T07:00:00Z',
+                    lastMessage: msg('19:a@unq.gbl.spaces', '1', '8:orgid:alex', 'hi', { senderName: 'Alex' }) },
+            ], next: { page: 2 } as never, rawCount: 1 };
+        }
+        return { items: [{ chatId: '48:notes', kind: 'group', title: 'Notes' }], rawCount: 1 };
+    }
+    async readMessages(chatId: string) {
+        this.check();
+        return { items: [msg(chatId, '1', `8:orgid:${ME}`, 'mine'), msg(chatId, '2', '8:orgid:alex', 'yours', { modifiedAt: '2026-12-13T07:05:00Z' })], rawCount: 2 };
+    }
+    async send(chatId: string, content: unknown, root?: string) { this.check(); this.sent.push([chatId, content, root]); return '99'; }
+    async edit() { this.calls.push('edit'); }
+    async delete() { this.calls.push('delete'); }
+    async react() { this.calls.push('react'); }
+    async unreact() { this.calls.push('unreact'); }
+    async typing() { this.calls.push('typing'); }
+    async markRead(chatId: string, id: string) { this.calls.push(`markRead ${chatId} ${id}`); }
+    async watch(policy: TeamsIc3NotifyPolicy, onEvent: (event: TeamsIc3LiveEvent) => void) {
+        this.watches++;
+        this.policy = policy;
+        this.listener = event => { if (event.kind === 'stopped') {this.isWatching = false;} onEvent(event); };
+        this.isWatching = true;
+    }
+    unwatch() { this.isWatching = false; this.listener = undefined; }
+    setNotifyPolicy(policy: TeamsIc3NotifyPolicy) { this.policy = policy; }
+    setChatMuted(chatId: string, muted: boolean) { if (muted) {this.muted.push(chatId);} }
+    chatViewed(chatId: string) { this.calls.push(`viewed ${chatId}`); }
+    dispose() { this.disposed = true; }
+    private check() { if (this.failWith) {throw this.failWith;} }
+}
+
+describe('Connect RPC: MessagingService', () => {
+    let tmpDir: string;
+    let region: 'amer' | null;
+    let regionListeners: (() => void)[];
+    let clients: FakeClient[];
+    let runtime: TeamsChatsRuntime;
+    let server: http.Server;
+    let baseUrl: string;
+
+    async function start() {
+        runtime = new TeamsChatsRuntime({
+            dataDir: tmpDir,
+            retryDelayMs: 10,
+            teams: { getIc3Region: () => region, onIc3RegionChange: l => { regionListeners.push(l); return () => {}; } },
+            createClient: () => { const c = new FakeClient(); clients.push(c); return c as unknown as TeamsChatClient; },
+        });
+        const handleRpc = createRpcHandler(router => registerMessagingService(router, runtime));
+        server = http.createServer((req, res) => { if (!handleRpc(req, res)) { res.writeHead(404); res.end(); } });
+        await new Promise<void>(resolve => server.listen(0, '127.0.0.1', resolve));
+        baseUrl = `http://127.0.0.1:${(server.address() as AddressInfo).port}`;
+    }
+
+    beforeEach(() => {
+        tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'coc-rpc-messaging-'));
+        region = 'amer';
+        regionListeners = [];
+        clients = [];
+    });
+
+    afterEach(async () => {
+        runtime.dispose();
+        server.closeAllConnections();
+        await new Promise<void>(resolve => server.close(() => resolve()));
+        fs.rmSync(tmpDir, { recursive: true, force: true });
+    });
+
+    const client = () => createCocClient(MessagingService, createCocTransport({ baseUrl }));
+
+    it('reports not configured without an IC3 region and fails reads cleanly', async () => {
+        region = null;
+        await start();
+        const status = await client().getMessagingStatus({});
+        expect(status.state).toBe(MessagingState.NOT_CONFIGURED);
+        expect(status.error).toMatch(/region/);
+        await expect(client().listConversations({})).rejects.toMatchObject({ code: Code.FailedPrecondition });
+    });
+
+    it('signs in for status and lists chats page by page', async () => {
+        await start();
+        const status = await client().getMessagingStatus({});
+        expect(status.state).toBe(MessagingState.READY);
+        expect(status.account).toMatchObject({ userId: ME, displayName: 'Me' });
+        expect(status.notifyPolicy?.groups).toBe(GroupAlerts.MENTIONS_AND_REPLIES);
+        const first = await client().listConversations({});
+        expect(first.conversations.map(c => [c.id, c.kind, c.unread])).toEqual([['19:a@unq.gbl.spaces', ConversationKind.DIRECT, true]]);
+        expect(first.conversations[0].lastMessage).toMatchObject({ text: 'hi', senderName: 'Alex', fromMe: false });
+        expect(first.nextPageToken).not.toBe('');
+        const second = await client().listConversations({ pageToken: first.nextPageToken });
+        expect(second.conversations.map(c => [c.id, c.kind, c.title])).toEqual([['48:notes', ConversationKind.SELF, 'Notes']]);
+        expect(second.nextPageToken).toBe('');
+        await expect(client().listConversations({ pageToken: 'bogus' })).rejects.toMatchObject({ code: Code.InvalidArgument });
+    });
+
+    it('reads history, marks own messages and edits, and passes writes through', async () => {
+        await start();
+        await client().getMessagingStatus({});
+        const { messages } = await client().listChatMessages({ conversationId: '19:x@thread.v2' });
+        expect(messages.map(m => [m.id, m.fromMe, m.editedAt !== undefined])).toEqual([['1', true, false], ['2', false, true]]);
+        const sent = await client().sendChatMessage({ conversationId: '19:x@thread.v2', text: '<b>hi</b>', html: true, threadRootId: '5' });
+        expect(sent.messageId).toBe('99');
+        expect(clients[0].sent).toEqual([['19:x@thread.v2', { text: '<b>hi</b>', html: true }, '5']]);
+        await client().editChatMessage({ conversationId: 'c', messageId: '1', text: 'x' });
+        await client().deleteChatMessage({ conversationId: 'c', messageId: '1' });
+        await client().setReaction({ conversationId: 'c', messageId: '1', reaction: 'like' });
+        await client().removeReaction({ conversationId: 'c', messageId: '1', reaction: 'like' });
+        await client().sendTyping({ conversationId: 'c' });
+        await client().markRead({ conversationId: 'c', messageId: '2' });
+        expect(clients[0].calls).toEqual(['edit', 'delete', 'react', 'unreact', 'typing', 'markRead c 2']);
+        await expect(client().sendChatMessage({ conversationId: 'c', text: '' })).rejects.toMatchObject({ code: Code.InvalidArgument });
+    });
+
+    it('maps Teams errors, says when a write may have been delivered, and reports signed out', async () => {
+        await start();
+        clients[0].failWith = new TeamsOperationError('Teams send timed out', 'ic3', 'timeout', 'unknown');
+        await expect(client().sendChatMessage({ conversationId: 'c', text: 'x' })).rejects.toMatchObject({
+            code: Code.DeadlineExceeded, rawMessage: expect.stringMatching(/may have been delivered/),
+        });
+        clients[0].failWith = new TeamsOperationError('Sign in', 'ic3', 'authentication', 'not-attempted');
+        await expect(client().listConversations({})).rejects.toMatchObject({ code: Code.Unauthenticated });
+        clients[0].failWith = new Error('secret provider body');
+        await expect(client().listConversations({})).rejects.toMatchObject({ rawMessage: 'Teams request failed' });
+    });
+
+    it('streams live events and notifications to watchers over one native watch, and restarts it when it stops', async () => {
+        await start();
+        const controller = new AbortController();
+        const received: { case?: string; totalUnread: number }[] = [];
+        const stream = (async () => {
+            for await (const res of client().watchMessages({}, { signal: controller.signal })) {
+                received.push({ case: res.event.case, totalUnread: res.totalUnread });
+            }
+        })().catch(() => undefined);
+        await vi.waitFor(() => expect(clients[0].listener).toBeDefined());
+        expect(clients[0].policy).toEqual({ groups: 'mentionsAndReplies', doNotDisturb: false });
+        const fake = clients[0];
+        fake.listener!({ kind: 'messageAdded', message: msg('c', '7', '8:orgid:alex', 'yo') });
+        fake.listener!({ kind: 'notify', totalUnread: 3, notification: { chatId: 'c', messageId: '7', preview: 'yo', reason: 'direct', unread: 1 } });
+        fake.listener!({ kind: 'clear', chatId: 'c', totalUnread: 2 });
+        await vi.waitFor(() => expect(received.length).toBe(5));
+        expect(received).toEqual([
+            { case: 'statusChanged', totalUnread: 0 }, { case: 'reconcile', totalUnread: 0 },
+            { case: 'messageAdded', totalUnread: 0 }, { case: 'notify', totalUnread: 3 }, { case: 'cleared', totalUnread: 2 },
+        ]);
+        fake.listener!({ kind: 'stopped', reason: 'closed' });
+        await vi.waitFor(() => expect(fake.watches).toBe(2));
+        controller.abort();
+        await stream;
+        await vi.waitFor(() => expect(fake.isWatching).toBe(false));
+    });
+
+    it('persists mute and notify policy and applies them to the running watch', async () => {
+        await start();
+        const controller = new AbortController();
+        const stream = (async () => { for await (const _ of client().watchMessages({}, { signal: controller.signal })) { /* drain */ } })().catch(() => undefined);
+        await vi.waitFor(() => expect(clients[0].isWatching).toBe(true));
+        await client().setConversationMuted({ conversationId: '19:g@thread.v2', muted: true });
+        const updated = await client().updateNotifyPolicy({ notifyPolicy: { groups: GroupAlerts.OFF, doNotDisturb: true } });
+        expect(updated.notifyPolicy).toMatchObject({ groups: GroupAlerts.OFF, doNotDisturb: true });
+        await client().viewConversation({ conversationId: 'c' });
+        expect(clients[0].muted).toEqual(['19:g@thread.v2']);
+        expect(clients[0].policy).toEqual({ groups: 'off', doNotDisturb: true });
+        expect(clients[0].calls).toContain('viewed c');
+        const saved = JSON.parse(fs.readFileSync(path.join(tmpDir, 'messaging', 'teams-chats.json'), 'utf8'));
+        expect(saved).toEqual({ groups: 'off', doNotDisturb: true, muted: ['19:g@thread.v2'] });
+        const list = await client().listConversations({ pageToken: '' });
+        expect(list.conversations[0].muted).toBe(false);
+        controller.abort();
+        await stream;
+    });
+
+    it('rebuilds the client when the IC3 region changes', async () => {
+        await start();
+        region = null;
+        regionListeners.forEach(l => l());
+        expect(clients[0].disposed).toBe(true);
+        expect((await client().getMessagingStatus({})).state).toBe(MessagingState.NOT_CONFIGURED);
+        region = 'amer';
+        regionListeners.forEach(l => l());
+        expect(clients).toHaveLength(2);
+        expect((await client().getMessagingStatus({})).state).toBe(MessagingState.READY);
+    });
+});

@@ -200,9 +200,12 @@ hidden. It is laid out like the Claude app and is UI only:
   context. Single registered repos are not projects in this look; they stay
   reachable from the Repos section. Create/attach/detach use the repo-group API
   (`projectActions.ts`). A project's chat list (`useProjectChats`) reads
-  `processes.summaries` for the group workspace and each member repo, so chats
-  started before the Projects look (which live in member workspaces) still
-  show; a member's chat opens against its own workspace (`taskWorkspaceId`).
+  `processes.summaries` for the group workspace only (newest
+  `PROJECT_CHATS_LIMIT`; `truncated` shows "Resolved · N+"). The server moves
+  member repos' idle chats into the project that owns the repo
+  (`server/workspaces/project-chat-ownership.ts`); a chat still in another
+  workspace opens against it (`taskWorkspaceId`). Settings > General "Chats from
+  member repos" (`memberChatsInRepos`) keeps them in their repos instead.
 - Main area (`ProjectView`): the open chat (`ChatDetail`). A project (repo
   group) with no chat open shows its one orchestrator (`OrchestratorPane`): the
   group's `orchestratorProcessId`, or `NewChatArea orchestrator` to start it
@@ -260,8 +263,13 @@ hidden. It is laid out like the Claude app and is UI only:
   opened in the panel shows its artifacts (not its PRs) as an outputs bar under
   its header (`ThreadOutputsBar`); a thread opens inside the panel with "Open full
   width", a sandbox thread as `RemoteChatPane`) and
-  Context (repos with Attach/Detach, and "Move this chat" for local chats via
-  `processes.move`).
+  Context (group projects first show `ProjectFilesPanel`: an Instructions card
+  whose Edit opens project settings, Pinned files with Unpin and a drop zone
+  that pins dragged rows or uploads and pins OS files, and the Project files
+  browser over `/api/repo-groups/:id/files` with breadcrumbs, New folder,
+  Upload/drop, a row ⋯ menu (Open, Pin, Download, Rename, Delete), a 15 s and
+  on-focus refresh, and a storage line; then repos with Attach/Detach, and
+  "Move this chat" for local chats via `processes.move`).
 - Sidebar project rows say "Running" (spinner) while the project has chats
   running or queued: `ProjectActivityFeed` per group project reads the group
   chat feed's counts (`useRepoGroupChatFeed`, page size 1, live on process and

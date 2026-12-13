@@ -5,7 +5,7 @@
 import { describe, it, expect } from 'vitest';
 import * as fs from 'fs';
 import * as path from 'path';
-import { renderMarkdownToHtml } from '../../../src/diff/markdown-renderer';
+import { renderMarkdown } from '../../../src/shared/markdown/renderMarkdown';
 
 // ---------------------------------------------------------------------------
 // Helpers: parse HTML to check structure (string-based, no DOM needed)
@@ -34,7 +34,7 @@ describe('Mermaid rendering in task preview', () => {
     describe('mermaid block detection in markdown', () => {
         it('detects a single mermaid block and generates container HTML', () => {
             const md = '# Diagram\n\n```mermaid\ngraph TD\n  A --> B\n```';
-            const html = renderMarkdownToHtml(md, { stripFrontmatter: true });
+            const html = renderMarkdown(md, { stripFrontmatter: true });
 
             expect(html).toContain('mermaid-container');
             expect(html).toContain('mermaid-header');
@@ -60,7 +60,7 @@ describe('Mermaid rendering in task preview', () => {
                 '```',
             ].join('\n');
 
-            const html = renderMarkdownToHtml(md, { stripFrontmatter: true });
+            const html = renderMarkdown(md, { stripFrontmatter: true });
 
             expect(countOccurrences(html, 'mermaid-container')).toBe(2);
             expect(countOccurrences(html, 'Mermaid Diagram')).toBe(2);
@@ -68,7 +68,7 @@ describe('Mermaid rendering in task preview', () => {
 
         it('does not generate mermaid containers for non-mermaid code blocks', () => {
             const md = '```javascript\nconst x = 1;\n```';
-            const html = renderMarkdownToHtml(md, { stripFrontmatter: true });
+            const html = renderMarkdown(md, { stripFrontmatter: true });
 
             expect(html).not.toContain('mermaid-container');
             expect(html).toContain('code-block');
@@ -91,7 +91,7 @@ describe('Mermaid rendering in task preview', () => {
                 '```',
             ].join('\n');
 
-            const html = renderMarkdownToHtml(md, { stripFrontmatter: true });
+            const html = renderMarkdown(md, { stripFrontmatter: true });
 
             expect(countOccurrences(html, 'mermaid-container')).toBe(1);
             // Each code-block div contains the class multiple times in sub-elements;
@@ -102,7 +102,7 @@ describe('Mermaid rendering in task preview', () => {
 
         it('does not generate mermaid when there are no mermaid blocks', () => {
             const md = '# Title\n\nJust plain text.\n\n- Item 1\n- Item 2';
-            const html = renderMarkdownToHtml(md, { stripFrontmatter: true });
+            const html = renderMarkdown(md, { stripFrontmatter: true });
 
             expect(html).not.toContain('mermaid-container');
             expect(html).not.toContain('mermaid-preview');
@@ -116,7 +116,7 @@ describe('Mermaid rendering in task preview', () => {
     describe('mermaid container HTML structure', () => {
         it('contains source code in the hidden source element', () => {
             const md = '```mermaid\ngraph TD\n  A --> B\n```';
-            const html = renderMarkdownToHtml(md);
+            const html = renderMarkdown(md);
 
             expect(html).toContain('mermaid-source');
             // Source code should be HTML-escaped
@@ -125,14 +125,14 @@ describe('Mermaid rendering in task preview', () => {
 
         it('contains line count in the header', () => {
             const md = '```mermaid\ngraph TD\n  A --> B\n  B --> C\n```';
-            const html = renderMarkdownToHtml(md);
+            const html = renderMarkdown(md);
 
             expect(html).toContain('(3 lines)');
         });
 
         it('contains data attributes for line tracking', () => {
             const md = '```mermaid\ngraph TD\n  A --> B\n```';
-            const html = renderMarkdownToHtml(md);
+            const html = renderMarkdown(md);
 
             expect(html).toContain('data-start-line=');
             expect(html).toContain('data-end-line=');
@@ -141,7 +141,7 @@ describe('Mermaid rendering in task preview', () => {
 
         it('contains loading placeholder', () => {
             const md = '```mermaid\ngraph LR\n  X --> Y\n```';
-            const html = renderMarkdownToHtml(md);
+            const html = renderMarkdown(md);
 
             expect(html).toContain('mermaid-loading');
             expect(html).toContain('Loading diagram...');
@@ -155,7 +155,7 @@ describe('Mermaid rendering in task preview', () => {
     describe('mermaid theme integration', () => {
         it('renders container with proper class structure for theming', () => {
             const md = '```mermaid\ngraph TD\n  A --> B\n```';
-            const html = renderMarkdownToHtml(md);
+            const html = renderMarkdown(md);
 
             // The container should have the class that CSS can target for
             // dark/light theme styling
@@ -170,7 +170,7 @@ describe('Mermaid rendering in task preview', () => {
     describe('complex mermaid diagrams', () => {
         it('handles flowchart with HTML entities', () => {
             const md = '```mermaid\ngraph TD\n  A["Item <1>"] --> B["Item & 2"]\n```';
-            const html = renderMarkdownToHtml(md);
+            const html = renderMarkdown(md);
 
             expect(html).toContain('mermaid-container');
             // HTML entities should be escaped in the source view
@@ -180,7 +180,7 @@ describe('Mermaid rendering in task preview', () => {
 
         it('handles sequence diagrams', () => {
             const md = '```mermaid\nsequenceDiagram\n  Alice->>Bob: Hello\n  Bob-->>Alice: Hi\n```';
-            const html = renderMarkdownToHtml(md);
+            const html = renderMarkdown(md);
 
             expect(html).toContain('mermaid-container');
             expect(html).toContain('Alice');
@@ -188,14 +188,14 @@ describe('Mermaid rendering in task preview', () => {
 
         it('handles class diagrams', () => {
             const md = '```mermaid\nclassDiagram\n  class Animal\n  Animal : +int age\n```';
-            const html = renderMarkdownToHtml(md);
+            const html = renderMarkdown(md);
 
             expect(html).toContain('mermaid-container');
         });
 
         it('handles empty mermaid blocks gracefully', () => {
             const md = '```mermaid\n\n```';
-            const html = renderMarkdownToHtml(md);
+            const html = renderMarkdown(md);
 
             // Should still generate container even for empty content
             expect(html).toContain('mermaid-container');
@@ -209,7 +209,7 @@ describe('Mermaid rendering in task preview', () => {
     describe('frontmatter and mermaid integration', () => {
         it('strips frontmatter but preserves mermaid blocks', () => {
             const md = '---\nstatus: pending\n---\n\n# Plan\n\n```mermaid\ngraph TD\n  A --> B\n```';
-            const html = renderMarkdownToHtml(md, { stripFrontmatter: true });
+            const html = renderMarkdown(md, { stripFrontmatter: true });
 
             expect(html).not.toContain('status: pending');
             expect(html).toContain('mermaid-container');

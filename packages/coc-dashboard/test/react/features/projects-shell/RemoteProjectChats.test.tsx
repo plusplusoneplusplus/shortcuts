@@ -276,7 +276,7 @@ describe('RemoteChatPane', () => {
         // Something needs the user, so the line stays until dismissed.
         fireEvent.click(screen.getByTestId('projects-sandbox-result-dismiss'));
         expect(screen.queryByTestId('projects-sandbox-pr-results')).toBeNull();
-        expect(request).toHaveBeenCalledWith('/sandboxes/sb1/pr', { method: 'POST', body: { title: 'Fix login' } });
+        expect(request).toHaveBeenCalledWith('/sandboxes/sb1/pr', { method: 'POST', body: {} });
     });
 
     it('closing resolves the thread and parks the sandbox, keeping the chat in the project', async () => {

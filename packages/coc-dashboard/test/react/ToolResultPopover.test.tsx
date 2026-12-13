@@ -4,10 +4,6 @@ import React from 'react';
 import { ToolResultPopover } from '../../src/react/features/chat/conversation/tool-calls/ToolResultPopover';
 import { ChatRenderContextProvider } from '../../src/react/features/chat/conversation/ChatRenderContext';
 
-vi.mock('../../src/diff/markdown-renderer', () => ({
-    renderMarkdownToHtml: (s: string) => `<p>${s}</p>`,
-}));
-
 function makeAnchorRect(overrides: Partial<DOMRect> = {}): DOMRect {
     return {
         top: 100,

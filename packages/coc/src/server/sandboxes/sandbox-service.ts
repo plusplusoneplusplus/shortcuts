@@ -48,6 +48,7 @@ import { isPullRequestSettled } from '@plusplusoneplusplus/coc-client';
 import { DocumentCollection } from '../storage/document-collection';
 import { PROJECT_INSTRUCTIONS_MAX_LENGTH } from '../workspaces/repo-group-workspace';
 import { createPullRequest, type CreatePullRequestInput, type CreatePullRequestResult } from '../git/create-pull-request-service';
+import { writeSandboxPrText, type SandboxPrText } from './sandbox-pr-text';
 
 export { SandboxError, matchesCopyPattern, parseRepoLimits, repoKey } from '@plusplusoneplusplus/coc-sandboxes';
 export type { SandboxCopySource, SandboxGitRunner, SandboxSetupRunner } from '@plusplusoneplusplus/coc-sandboxes';
@@ -83,6 +84,8 @@ export interface SandboxServiceOptions {
     serverLabel?: (serverIdentity: string) => string | undefined;
     /** Opens a pull request from a worktree's current branch (tests replace it). */
     createPr?: (input: CreatePullRequestInput) => Promise<CreatePullRequestResult>;
+    /** Title and description for a new PR (default: AI from the branch, see `sandbox-pr-text.ts`). */
+    writePrText?: (repo: SandboxRepo, context: { sandboxTitle: string; request?: string }) => Promise<SandboxPrText>;
     /** Queue a sandbox thread's first chat in its ready sandbox; resolves to the process id. Absent: create refuses `firstChat`. */
     startChat?: (sandbox: SandboxInfo, request: SandboxFirstChatRequest) => Promise<string>;
     /** Reads a pull request's current state by URL (see {@link SandboxService.refreshPullRequestStates}). */
@@ -321,15 +324,26 @@ export class SandboxService {
         this.assertEnabled(record);
         if (!record || record.status === 'removed') {throw new SandboxError(404, `Sandbox "${id}" not found`);}
         if (record.status !== 'ready') {throw new SandboxError(409, 'The sandbox is not ready');}
-        const title = typeof request.title === 'string' && request.title.trim() ? request.title.trim().slice(0, 200) : record.title;
-        const body = typeof request.body === 'string' ? request.body : undefined;
+        const givenTitle = typeof request.title === 'string' && request.title.trim() ? request.title.trim().slice(0, 200) : undefined;
+        const givenBody = typeof request.body === 'string' ? request.body : undefined;
         const createPr = this.options.createPr ?? ((input: CreatePullRequestInput) => createPullRequest(input, { dataDir: this.options.dataDir }));
+        const writePrText = this.options.writePrText
+            ?? ((repo: SandboxRepo, context: { sandboxTitle: string; request?: string }) => writeSandboxPrText((args, cwd) => this.manager.git(args, cwd), repo, context));
+        let firstRequest: Promise<string | undefined> | undefined;
+        // A title the caller gave wins; an open PR keeps its own (createPr only pushes); otherwise AI writes it from the branch.
+        const textFor = async (repo: SandboxRepo): Promise<SandboxPrText> => {
+            if (givenTitle) {return { title: givenTitle, ...(givenBody ? { body: givenBody } : {}) };}
+            if (repo.pullRequest && repo.pullRequest.state !== 'merged' && repo.pullRequest.state !== 'closed') {return { title: record.title };}
+            firstRequest ??= this.firstChatRequest(record.workspaceId);
+            const text = await writePrText(repo, { sandboxTitle: record.title, request: await firstRequest });
+            return givenBody ? { ...text, body: givenBody } : text;
+        };
 
         const results: SandboxPullRequestResult[] = [];
         const repos: SandboxRepo[] = [];
         for (const repo of record.repos) {
             if (repo.readOnly) { repos.push(repo); continue; }
-            const { result, pullRequest } = await this.openPullRequest(repo, { title, body, draft: request.draft === true }, createPr);
+            const { result, pullRequest } = await this.openPullRequest(repo, { text: () => textFor(repo), draft: request.draft === true }, createPr);
             results.push(result);
             repos.push(pullRequest ? { ...repo, pullRequest } : repo);
         }
@@ -507,16 +521,17 @@ export class SandboxService {
 
     private async openPullRequest(
         repo: SandboxRepo,
-        options: { title: string; body?: string; draft: boolean },
+        options: { text: () => Promise<SandboxPrText>; draft: boolean },
         createPr: (input: CreatePullRequestInput) => Promise<CreatePullRequestResult>,
     ): Promise<{ result: SandboxPullRequestResult; pullRequest?: SandboxPullRequest }> {
         try {
             if (await this.manager.isDirty(repo)) {return { result: { name: repo.name, outcome: 'uncommitted' } };}
             if (!(await this.manager.hasCommits(repo))) {return { result: { name: repo.name, outcome: 'no-changes' } };}
+            const text = await options.text();
             const pr = await createPr({
                 repoRoot: repo.path,
-                title: options.title,
-                ...(options.body ? { body: options.body } : {}),
+                title: text.title,
+                ...(text.body ? { body: text.body } : {}),
                 ...(repo.baseRef ? { base: repo.baseRef } : {}),
                 draft: options.draft,
             });
@@ -584,6 +599,13 @@ export class SandboxService {
                 ...(entry?.liveStatus ? { liveStatus: entry.liveStatus } : {}),
             };
         });
+    }
+
+    /** What the sandbox's first chat was asked to do, for PR text. */
+    private async firstChatRequest(workspaceId: string): Promise<string | undefined> {
+        const processes = await this.options.store.getAllProcesses({ workspaceId, exclude: ['conversation', 'toolCalls'] }).catch(() => []);
+        const first = [...processes].sort((a, b) => new Date(a.startTime).getTime() - new Date(b.startTime).getTime())[0];
+        return first ? (first.fullPrompt || first.promptPreview || undefined) : undefined;
     }
 
     private async withChats(record: SandboxInfo): Promise<SandboxInfo> {

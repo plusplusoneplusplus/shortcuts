@@ -139,6 +139,17 @@ export class Ic3CredentialStore {
     }
 
     private async request<K extends TeamsIc3Request['kind']>(request: Extract<TeamsIc3Request, { kind: K }>, signal: AbortSignal) {
+        const session = await this.nativeSession(signal);
+        return boundedIc3(session.request<K>(request, { signal, timeoutMs: 300_000 }), signal);
+    }
+
+    /**
+     * The connected native IC3 session for this store's account, created on
+     * first use. It asks this store for credentials; disposing the store
+     * disposes it. Callers make their own requests and watches on it.
+     */
+    async nativeSession(signal: AbortSignal): Promise<TeamsIc3Session> {
+        this.requireRegion();
         const session = this.session ??= new TeamsIc3Session({ region: this.region!, credentials: {
             getCredential: async ({ signal, forceRefresh }) => {
                 if (forceRefresh) this.clear();
@@ -154,7 +165,7 @@ export class Ic3CredentialStore {
             if (this.session === session) { this.session = undefined; this.connected = undefined; }
             throw error;
         }), signal);
-        return boundedIc3(session.request<K>(request, { signal, timeoutMs: 300_000 }), signal);
+        return session;
     }
 
     async sendMessage(signal: AbortSignal, conversationId: string, content: string,

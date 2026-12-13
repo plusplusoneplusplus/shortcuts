@@ -1,38 +1,14 @@
-import { parseTargetHref } from '@plusplusoneplusplus/coc-client';
-import { Marked } from 'marked';
-import { mathMarkedExtension } from '@plusplusoneplusplus/tiptap-kit/math';
-import { htmlLineBreakMarkedExtension } from '../../../../shared/htmlLineBreaks';
-import { escapeHtmlText as escapeHtml } from '@plusplusoneplusplus/tiptap-kit/html';
-import { parseCanvasLink } from '../../../shared/canvasLink';
-import { linkifyFilePaths, parseFilePathRef, recoverDashboardFileHref } from '../../../shared/file-path-utils';
-import { toForwardSlashes } from '@plusplusoneplusplus/coc-core/platform/path-utils';
-import { renderMermaidContainer, type CodeBlock } from '@plusplusoneplusplus/forge/editor/parsing';
-import { DEFAULT_HTML_EMBED_HEIGHT, isEmbeddableHtmlPath } from '@plusplusoneplusplus/forge/editor/rendering';
-
-function escapeAttr(value: string): string {
-    return value
-        .replace(/&/g, '&amp;')
-        .replace(/"/g, '&quot;')
-        .replace(/</g, '&lt;')
-        .replace(/>/g, '&gt;');
-}
-
 /**
- * Parse an `excalidraw://workspaceId/filename` URL.
- * Returns null if the URL doesn't match the expected format.
+ * Chat flavor of the shared Markdown engine (`shared/markdown/markdownCore.ts`):
+ * chat line breaks, compact code blocks, embeds, Windows path normalization,
+ * file-path links, local image proxying and workspace-stamped canvas embeds.
  */
-export function parseExcalidrawLink(url: string): { workspaceId: string; diagramPath: string } | null {
-    const match = url.match(/^excalidraw:\/\/([^/]+)\/(.+)$/i);
-    if (!match) {
-        return null;
-    }
-    const workspaceId = decodeURIComponent(match[1]);
-    const diagramPath = decodeURIComponent(match[2]);
-    if (!workspaceId || !diagramPath) {
-        return null;
-    }
-    return { workspaceId, diagramPath };
-}
+import { parseCanvasLink } from '../../../shared/canvasLink';
+import { linkifyFilePaths } from '../../../shared/file-path-utils';
+import { toForwardSlashes } from '@plusplusoneplusplus/coc-core/platform/path-utils';
+import { createMarkdown, escapeAttr, parseExcalidrawLink } from '../../../../shared/markdown/markdownCore';
+
+export { getLocalFileLinkKind, parseExcalidrawLink } from '../../../../shared/markdown/markdownCore';
 
 /**
  * Parse a `canvas://<id>` or `artifact://<id>` reference marker.
@@ -69,135 +45,6 @@ function rewriteBareExcalidrawLinks(html: string): string {
             return `<div class="md-excalidraw-embed" data-ws-id="${escapeAttr(parsed.workspaceId)}" data-diagram-path="${escapeAttr(parsed.diagramPath)}"></div>`;
         },
     );
-}
-
-/**
- * Classify a markdown link href that points at a local file so the anchor can
- * show a trailing file-kind icon. Returns null for external URLs, in-page
- * anchors, and other URL schemes (a single-letter "scheme" is a Windows drive).
- */
-export function getLocalFileLinkKind(href: string | null | undefined): 'html' | 'source' | null {
-    const trimmed = (href ?? '').trim();
-    if (!trimmed || trimmed.startsWith('#') || trimmed.startsWith('//')) return null;
-    if (/^[a-z][a-z0-9+.-]+:/i.test(trimmed) && !/^file:/i.test(trimmed)) {
-        const ref = parseFilePathRef(trimmed);
-        if (ref.line === undefined || ref.path.includes(':') || !ref.path.includes('.')) return null;
-    }
-    return isEmbeddableHtmlPath(trimmed) ? 'html' : 'source';
-}
-
-let svgFenceIndex = 0;
-
-function createChatMarked(
-    htmlEmbedEnabled: boolean,
-    excalidrawEmbedEnabled: boolean = false,
-    canvasEmbedEnabled: boolean = false,
-    svgFenceEnabled: boolean = false,
-    inert: boolean = false,
-): Marked {
-    let mermaidBlockIndex = 0;
-
-    const marked = new Marked({
-        gfm: true,
-        breaks: true,
-        renderer: {
-            code(code: string, infostring: string | undefined, escaped: boolean): string {
-                if (inert) return `<pre><code>${escaped ? code : escapeHtml(code)}</code></pre>\n`;
-                const language = (infostring ?? '').trim().split(/\s+/)[0] || '';
-                if (svgFenceEnabled && language.toLowerCase() === 'svg') {
-                    svgFenceIndex++;
-                    const escapedSource = escaped ? code : escapeHtml(code);
-                    return (
-                        `<div class="md-svg-fence" data-fence-id="md-svg-${svgFenceIndex}">` +
-                        `<pre class="md-svg-source" style="display:none"><code>${escapedSource}</code></pre>` +
-                        '</div>\n'
-                    );
-                }
-                if (language.toLowerCase() === 'mermaid') {
-                    mermaidBlockIndex++;
-                    const block: CodeBlock = {
-                        language: 'mermaid',
-                        startLine: 1,
-                        endLine: code.split('\n').length + 2,
-                        code,
-                        id: `chat-mermaid-${mermaidBlockIndex}`,
-                        isMermaid: true,
-                    };
-                    return renderMermaidContainer(block);
-                }
-
-                const classAttr = language ? ` class="language-${escapeAttr(language)}"` : '';
-                const html = escaped ? code : escapeHtml(code);
-                return `<div class="code-block-container code-block-compact" data-raw="${escapeAttr(code)}">` +
-                    '<button type="button" class="code-block-copy" title="Copy all" aria-label="Copy all" aria-live="polite">Copy</button>' +
-                    `<pre class="code-block-content"><code${classAttr}>${html}</code></pre></div>\n`;
-            },
-            html(raw: string) {
-                return raw.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/\n/g, '<br>');
-            },
-            link(href: string, title: string | null | undefined, text: string): string {
-                if (parseTargetHref(href)) return `<span class="sentinel-target-token" style="border-radius:4px;background:rgba(20,184,166,.16);padding:1px 3px" title="Target context only">${text}</span>`;
-                if (inert) return `${text} (${escapeHtml(href ?? '')})`;
-                // A pasted copy of a rendered file link carries the dashboard origin.
-                href = recoverDashboardFileHref(href ?? '') ?? href;
-                const safeHref = escapeAttr(href ?? '');
-                if (excalidrawEmbedEnabled && href && /^excalidraw:\/\//i.test(href)) {
-                    const parsed = parseExcalidrawLink(href);
-                    if (parsed) {
-                        return `<div class="md-excalidraw-embed" data-ws-id="${escapeAttr(parsed.workspaceId)}" data-diagram-path="${escapeAttr(parsed.diagramPath)}"></div>`;
-                    }
-                }
-                if (canvasEmbedEnabled && href && /^(canvas|artifact):\/\//i.test(href)) {
-                    const parsed = parseCanvasEmbedLink(href);
-                    if (parsed) {
-                        return `<div class="md-canvas-embed" data-canvas-id="${escapeAttr(parsed.canvasId)}"></div>`;
-                    }
-                }
-                const isExternal = /^https?:\/\/|^mailto:/i.test(href ?? '');
-                const titleAttr = title ? ` title="${escapeAttr(title)}"` : '';
-                if (isExternal) {
-                    return `<a href="${safeHref}"${titleAttr} target="_blank" rel="noopener noreferrer">${text}</a>`;
-                }
-                const localKind = getLocalFileLinkKind(href);
-                const classAttr = localKind
-                    ? ` class="md-local-file-link md-local-file-link--${localKind}"`
-                    : '';
-                return `<a href="${safeHref}"${titleAttr}${classAttr}>${text}</a>`;
-            },
-            image(href: string, title: string | null | undefined, text: string): string {
-                if (inert) return escapeHtml(text || title || 'Image');
-                if (htmlEmbedEnabled && isEmbeddableHtmlPath(href)) {
-                    return `<div class="md-html-embed" data-html-path="${escapeAttr(href ?? '')}" data-embed-height="${DEFAULT_HTML_EMBED_HEIGHT}"></div>`;
-                }
-                const alt = text || title || 'Image';
-                const escapedAlt = escapeAttr(alt);
-                const titleAttr = title ? ` title="${escapeAttr(title)}"` : '';
-                const isExternal = /^https?:\/\//i.test(href ?? '');
-                if (isExternal) {
-                    return `<img src="${escapeAttr(href)}" alt="${escapedAlt}"${titleAttr} class="chat-inline-image" loading="lazy" onerror="this.onerror=null;this.classList.add('chat-inline-image--error');this.alt='\\u26A0\\uFE0F Image failed to load';">`;
-                }
-                return `<img data-local-path="${escapeAttr(href)}" alt="${escapedAlt}"${titleAttr} class="chat-inline-image">`;
-            },
-        },
-    }).use(mathMarkedExtension, htmlLineBreakMarkedExtension);
-    if (canvasEmbedEnabled) {
-        // Tokenize prose only: code spans/fences and link attributes stay literal.
-        marked.use({ extensions: [{
-            name: 'canvasEmbed',
-            level: 'inline',
-            start: (source) => source.search(/(canvas|artifact):\/\//i),
-            tokenizer(source) {
-                const match = source.match(/^(?:canvas|artifact):\/\/([a-z0-9][a-z0-9-]{0,127})(?=$|[\s<>"'`*\[\](),.!?;:])/i);
-                if (!match) return;
-                const parsed = parseCanvasEmbedLink(match[0]);
-                if (parsed) return { type: 'canvasEmbed', raw: match[0], canvasId: parsed.canvasId };
-            },
-            renderer(token) {
-                return `<div class="md-canvas-embed" data-canvas-id="${escapeAttr(token.canvasId)}"></div>`;
-            },
-        }] });
-    }
-    return marked;
 }
 
 /**
@@ -261,8 +108,16 @@ export function chatMarkdownToHtml(
     const excalidrawEnabled = !inert && options?.excalidrawEmbedEnabled === true;
     const canvasEnabled = !inert && (options?.canvasEmbedEnabled === true || excalidrawEnabled);
     const svgEnabled = !inert && options?.svgFenceEnabled === true;
-    const rendered = createChatMarked(!inert && options?.htmlEmbedEnabled === true, excalidrawEnabled, canvasEnabled, svgEnabled, inert)
-        .parse(normalized) as string;
+    const rendered = createMarkdown({
+        breaks: true,
+        code: 'compact',
+        inert,
+        htmlNewlinesAsBreaks: true,
+        htmlEmbeds: !inert && options?.htmlEmbedEnabled === true,
+        excalidrawEmbeds: excalidrawEnabled,
+        canvasEmbeds: canvasEnabled,
+        svgFences: svgEnabled,
+    }).parse(normalized) as string;
     let html = inert ? rendered : linkifyFilePaths(rendered);
     if (wsId) {
         html = rewriteLocalImagePaths(html, wsId);

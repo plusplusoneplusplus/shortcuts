@@ -5,6 +5,8 @@
 
 import { describe, it, expect } from 'vitest';
 import {
+    shellRouteSelectionId,
+    GLOBAL_WORKSPACE_ID,
     statusLine,
     buildChats,
     buildProjectSections,
@@ -251,5 +253,21 @@ describe('statusLine', () => {
         expect(statusLine('- first item > quoted 1. step')).toBe('first item > quoted 1. step');
         expect(statusLine(undefined)).toBe('');
         expect(statusLine('Plain text stays')).toBe('Plain text stays');
+    });
+});
+
+describe('shellRouteSelectionId', () => {
+    it('returns the project selection for project and chat routes', () => {
+        expect(shellRouteSelectionId('#repos/ws-one/project')).toBe('ws-one');
+        expect(shellRouteSelectionId('#repos/ws-one/chats')).toBe('ws-one');
+        expect(shellRouteSelectionId('#repos/ws-one/chats/queue_1')).toBe('ws-one');
+        expect(shellRouteSelectionId('#repos/remote%3Asrv%3Aws-x/remote-chats/link-1')).toBe('remote:srv:ws-x');
+    });
+
+    it('returns null for pages with no project', () => {
+        expect(shellRouteSelectionId('')).toBeNull();
+        expect(shellRouteSelectionId('#inbox')).toBeNull();
+        expect(shellRouteSelectionId('#projects')).toBeNull();
+        expect(shellRouteSelectionId(`#repos/${GLOBAL_WORKSPACE_ID}/chats`)).toBeNull();
     });
 });

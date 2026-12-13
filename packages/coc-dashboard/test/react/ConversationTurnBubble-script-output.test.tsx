@@ -22,10 +22,6 @@ vi.mock('../../src/react/shared/MarkdownView', () => ({
     ),
 }));
 
-vi.mock('../../src/diff/markdown-renderer', () => ({
-    renderMarkdownToHtml: (s: string) => `<p>${s}</p>`,
-}));
-
 function makeTurn(overrides: Partial<ClientConversationTurn> = {}): ClientConversationTurn {
     return {
         role: 'assistant',

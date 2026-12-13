@@ -1,6 +1,6 @@
 /**
  * Verifies:
- * - HTML rendering via renderMarkdownToHtml
+ * - HTML rendering via the shared renderMarkdown
  * - stripFrontmatter option forwarding
  * - Loading state suppresses rendering
  * - Empty content returns empty HTML
@@ -41,7 +41,7 @@ describe('useMarkdownPreview', () => {
         );
 
         expect(result.current.html).toContain('Hello');
-        expect(result.current.html).toContain('data-line=');
+        expect(result.current.html).toContain('data-line-start=');
     });
 
     it('returns empty HTML when content is empty', () => {
@@ -173,32 +173,6 @@ describe('useMarkdownPreview', () => {
         );
 
         expect(highlightElementSpy).not.toHaveBeenCalled();
-
-        delete (window as any).hljs;
-    });
-
-    it('calls hljs.highlightElement on code blocks NOT inside .code-block-container', () => {
-        const highlightElementSpy = vi.fn();
-        (window as any).hljs = {
-            highlight: vi.fn((_code: string) => ({ value: _code })),
-            highlightAuto: vi.fn((_code: string) => ({ value: _code, language: 'js' })),
-            highlightElement: highlightElementSpy,
-        };
-
-        const container = document.createElement('div');
-        const pre = document.createElement('pre');
-        const code = document.createElement('code');
-        pre.appendChild(code);
-        container.appendChild(pre);
-
-        const containerRef = createRef(container);
-        const content = '# Hello';
-
-        renderHook(() =>
-            useMarkdownPreview({ content, containerRef })
-        );
-
-        expect(highlightElementSpy).toHaveBeenCalledWith(code);
 
         delete (window as any).hljs;
     });
@@ -343,7 +317,7 @@ describe('useMarkdownPreview', () => {
                 })
             );
 
-            expect(result.current.html).toContain('data-line=');
+            expect(result.current.html).toContain('data-line-start=');
         });
 
         it('switching from review to source updates html', () => {
@@ -363,5 +337,23 @@ describe('useMarkdownPreview', () => {
 
             expect(result.current.html).not.toBe(firstHtml);
         });
+    });
+});
+
+describe('useMarkdownPreview comment marks', () => {
+    it('highlights comments after render and removes them when the comments go away', async () => {
+        const { render } = await import('@testing-library/react');
+        const { useRef } = await import('react');
+        function Host({ comments }: { comments: any[] }) {
+            const ref = useRef<HTMLDivElement>(null);
+            const { html } = useMarkdownPreview({ content: '# Title\n\nSome body text', containerRef: ref, comments });
+            return <div ref={ref} data-testid="host" dangerouslySetInnerHTML={{ __html: html }} />;
+        }
+        const comment = { id: 'c1', status: 'open', selectedText: 'body', selection: { startLine: 3, startColumn: 6, endLine: 3, endColumn: 10 } };
+        const { getByTestId, rerender } = render(<Host comments={[comment]} />);
+        expect(getByTestId('host').querySelector('[data-comment-id="c1"]')?.textContent).toBe('body');
+        rerender(<Host comments={[]} />);
+        expect(getByTestId('host').querySelector('[data-comment-id]')).toBeNull();
+        expect(getByTestId('host').querySelector('p')?.textContent).toBe('Some body text');
     });
 });

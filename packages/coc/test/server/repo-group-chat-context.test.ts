@@ -26,11 +26,15 @@ import {
     resolveOwningProject,
 } from '../../src/server/workspaces/repo-group-chat-context';
 import { DocumentCollection } from '../../src/server/storage/document-collection';
+import { projectFilesContextSection } from '../../src/server/workspaces/project-files';
+import { updateRepoGroupPinnedFiles } from '../../src/server/workspaces/repo-group-workspace';
 import type { ConversationTurn } from '@plusplusoneplusplus/forge';
 import { repoGroupRootsOverlap } from '../../src/server/workspaces/repo-group-access-policy';
 
 describe('repo-group-chat-context', () => {
     let tmpDir: string;
+    let filesRoot: (groupId: string) => string;
+    let filesSection: (groupId: string, pins?: string[]) => string;
     let store: SqliteProcessStore;
     let repoA: string;
     let repoB: string;
@@ -45,6 +49,8 @@ describe('repo-group-chat-context', () => {
 
     beforeEach(async () => {
         tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'coc-repo-group-ctx-'));
+        filesRoot = (groupId: string) => path.join(tmpDir, 'repos', groupId, 'files');
+        filesSection = (groupId: string, pins: string[] = []) => projectFilesContextSection(filesRoot(groupId), pins);
         store = new SqliteProcessStore({ dbPath: ':memory:' });
         repoA = await registerRepo('ws-v2-aaa', 'Repo A');
         repoB = await registerRepo('ws-v2-bbb', 'Repo B');
@@ -100,7 +106,8 @@ describe('repo-group-chat-context', () => {
             `<${REPO_GROUP_CONTEXT_TAG}>\n` +
             'Project "My Team" members:\n' +
             `- Repo A [read-write]: ${repoA} [workspace_id=ws-v2-aaa]\n` +
-            `- Repo B [read-write]: ${repoB} [workspace_id=ws-v2-bbb]\n` +
+            `- Repo B [read-write]: ${repoB} [workspace_id=ws-v2-bbb]\n\n` +
+            `${filesSection(ws.id)}\n` +
             `</${REPO_GROUP_CONTEXT_TAG}>`,
         );
     });
@@ -127,7 +134,8 @@ describe('repo-group-chat-context', () => {
             `<${REPO_GROUP_CONTEXT_TAG}>\n` +
             'Project "My Team" members:\n' +
             `- Repo A [read-write]: ${repoA} [workspace_id=ws-v2-aaa] — the API server\n` +
-            `- Repo B [read-write]: ${repoB} [workspace_id=ws-v2-bbb] — the web client\n` +
+            `- Repo B [read-write]: ${repoB} [workspace_id=ws-v2-bbb] — the web client\n\n` +
+            `${filesSection(ws.id)}\n` +
             `</${REPO_GROUP_CONTEXT_TAG}>`,
         );
     });
@@ -157,12 +165,13 @@ describe('repo-group-chat-context', () => {
         const plainCtx = await resolveRepoGroupChatContext(store, tmpDir, plain.id);
         const blankCtx = await resolveRepoGroupChatContext(store, tmpDir, blank.id);
 
-        expect(blankCtx!.promptBlock).toBe(plainCtx!.promptBlock);
+        expect(blankCtx!.promptBlock).toBe(plainCtx!.promptBlock.replace(filesRoot(plain.id), filesRoot(blank.id)));
         expect(plainCtx!.promptBlock).toBe(
             `<${REPO_GROUP_CONTEXT_TAG}>\n` +
             'Project "Same" members:\n' +
             `- Repo A [read-write]: ${repoA} [workspace_id=ws-v2-aaa]\n` +
-            `- Repo B [read-write]: ${repoB} [workspace_id=ws-v2-bbb]\n` +
+            `- Repo B [read-write]: ${repoB} [workspace_id=ws-v2-bbb]\n\n` +
+            `${filesSection(plain.id)}\n` +
             `</${REPO_GROUP_CONTEXT_TAG}>`,
         );
     });
@@ -251,11 +260,13 @@ describe('repo-group-chat-context', () => {
         expect(ctx!.promptBlock).not.toContain('Repo B');
     });
 
-    it('returns undefined when every member is stale', async () => {
+    it('lists no members when every member is stale, keeping the project files folder', async () => {
         const ws = await createRepoGroup(tmpDir, store, { name: 'G', members: ['ws-v2-aaa'] });
         await store.removeWorkspace('ws-v2-aaa');
 
-        expect(await resolveRepoGroupChatContext(store, tmpDir, ws.id)).toBeUndefined();
+        const ctx = await resolveRepoGroupChatContext(store, tmpDir, ws.id);
+        expect(ctx!.additionalDirectories).toEqual([]);
+        expect(ctx!.promptBlock).toBe(`<${REPO_GROUP_CONTEXT_TAG}>\n${filesSection(ws.id)}\n</${REPO_GROUP_CONTEXT_TAG}>`);
     });
 
     it('returns undefined for non-group, unknown-group, and missing workspace IDs', async () => {
@@ -270,13 +281,13 @@ describe('repo-group-chat-context', () => {
         await updateRepoGroup(tmpDir, store, ws.id, { instructions: 'Always open a PR.' });
         const ctx = await resolveRepoGroupChatContext(store, tmpDir, ws.id);
         expect(ctx!.promptBlock).toContain(`[workspace_id=ws-v2-aaa]\n\nProject instructions`);
-        expect(ctx!.promptBlock).toContain('Always open a PR.\n</');
+        expect(ctx!.promptBlock).toContain('Always open a PR.\n\nProject files: ');
         expect(ctx!.promptBlock).not.toBe(before!.promptBlock);
     });
 
     it('carries instructions for a project with no live members', async () => {
         const ws = await createRepoGroup(tmpDir, store, { name: 'G', members: [] });
-        expect(await resolveRepoGroupChatContext(store, tmpDir, ws.id)).toBeUndefined();
+        expect((await resolveRepoGroupChatContext(store, tmpDir, ws.id))!.promptBlock).not.toContain('Project instructions');
         await updateRepoGroup(tmpDir, store, ws.id, { instructions: 'Be brief.' });
         const ctx = await resolveRepoGroupChatContext(store, tmpDir, ws.id);
         expect(ctx!.additionalDirectories).toEqual([]);
@@ -294,13 +305,31 @@ describe('repo-group-chat-context', () => {
 
         const local = await resolveRepoGroupChatContext(store, tmpDir, 'sandbox-sbloc');
         expect(local!.promptBlock).toContain('Live rules.');
-        expect(local!.additionalDirectories).toEqual([]);
-        expect((await resolveRepoGroupChatContext(store, tmpDir, 'sandbox-sbrem'))!.promptBlock).toContain('Sent rules.');
+        // A local sandbox reaches its project's files folder (granted and created); a remote one does not.
+        expect(local!.additionalDirectories).toEqual([filesRoot(ws.id)]);
+        expect(local!.promptBlock).toContain(filesSection(ws.id));
+        expect(fs.existsSync(filesRoot(ws.id))).toBe(true);
+        const remote = (await resolveRepoGroupChatContext(store, tmpDir, 'sandbox-sbrem'))!;
+        expect(remote.promptBlock).toContain('Sent rules.');
+        expect(remote.promptBlock).not.toContain('Project files:');
+        expect(remote.additionalDirectories).toEqual([]);
         expect(await resolveRepoGroupChatContext(store, tmpDir, 'sandbox-sbnone')).toBeUndefined();
         expect(await resolveRepoGroupChatContext(store, tmpDir, 'sandbox-missing')).toBeUndefined();
         expect(resolveOwningProject(store, tmpDir, 'sandbox-sbloc')?.name).toBe('G');
         expect(resolveOwningProject(store, tmpDir, 'sandbox-sbrem')).toBeUndefined();
         expect(resolveOwningProject(store, tmpDir, ws.id)?.instructions).toBe('Live rules.');
+    });
+
+    it('names pinned project files by path, never inlining them, and drifts when the pins change', async () => {
+        const ws = await createRepoGroup(tmpDir, store, { name: 'G', members: ['ws-v2-aaa'] });
+        fs.mkdirSync(path.join(filesRoot(ws.id), 'specs'), { recursive: true });
+        fs.writeFileSync(path.join(filesRoot(ws.id), 'specs', 'api.md'), 'SECRET-BODY');
+        const before = (await resolveRepoGroupChatContext(store, tmpDir, ws.id))!.promptBlock;
+        expect(await updateRepoGroupPinnedFiles(tmpDir, ws.id, { pin: 'specs/api.md', pinned: true })).toEqual(['specs/api.md']);
+        const after = (await resolveRepoGroupChatContext(store, tmpDir, ws.id))!.promptBlock;
+        expect(after).not.toBe(before);
+        expect(after).toContain(`Pinned files (the user pinned these for every chat; read them before you start):\n- ${path.join(filesRoot(ws.id), 'specs', 'api.md')}`);
+        expect(after).not.toContain('SECRET-BODY');
     });
 
     it('tells a sandbox thread which project repos it can still add', async () => {

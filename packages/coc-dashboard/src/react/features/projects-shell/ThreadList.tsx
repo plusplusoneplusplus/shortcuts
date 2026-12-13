@@ -284,7 +284,7 @@ function RenameField({ title, onSubmit, onDone }: { title: string; onSubmit: (ti
     );
 }
 
-export function ThreadList({ items: storedItems, taskId, actions }: { items: ThreadItem[]; taskId: string | null; actions: ThreadActions }) {
+export function ThreadList({ items: storedItems, taskId, actions, moreResolved = false }: { items: ThreadItem[]; taskId: string | null; actions: ThreadActions; moreResolved?: boolean }) {
     const items = useLivePullRequestStates(storedItems);
     const [query, setQuery] = useState('');
     const [view, setView] = useState<ThreadViewOptions>(() => readThreadView());
@@ -332,7 +332,7 @@ export function ThreadList({ items: storedItems, taskId, actions }: { items: Thr
                         {group.label && (
                             <button type="button" onClick={() => toggleGroup(group.label)} aria-expanded={!collapsed.has(group.label)}
                                 className="flex w-full items-center gap-1 px-2 pb-1 pt-2.5 text-[12px] text-[#616161] dark:text-[#a0a0a0]">
-                                <span>{group.label} · {group.items.length}</span>
+                                <span>{group.label} · {group.items.length}{moreResolved && group.label === 'Resolved' ? '+' : ''}</span>
                                 <span aria-hidden="true" className="text-[10px]">{collapsed.has(group.label) ? '›' : '⌄'}</span>
                             </button>
                         )}

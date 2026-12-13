@@ -18,7 +18,7 @@
 
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { useApp } from '../contexts/AppContext';
-import { tabFromHash } from '../layout/dashboardRoutes';
+import { parseAdminDatabaseDeepLink, parseAdminSubTab, tabFromHash } from '../layout/dashboardRoutes';
 import { isAdminShellHash, resolveAdminCloseHash } from './adminDialogRoute';
 
 export interface AdminDialogRoute {
@@ -64,6 +64,30 @@ export function useAdminDialogRoute(): AdminDialogRoute {
             dispatch({ type: 'SET_ACTIVE_TAB', tab: routed });
         }
     }, [hash, state.activeTab, dispatch]);
+
+    // Keep the Admin sub-tab (and the Database deep link) on the routed one, so
+    // Back/Forward and `#admin/<section>` links move the dialog between
+    // sections. Same rules as the classic Router's `#admin/...` handling.
+    useEffect(() => {
+        if (typeof window === 'undefined') return;
+        const current = window.location.hash;
+        if (tabFromHash(current) !== 'admin') return;
+        const subTab = parseAdminSubTab(current) ?? 'settings';
+        if (state.activeAdminSubTab !== subTab) {
+            dispatch({ type: 'SET_ADMIN_SUB_TAB', tab: subTab });
+        }
+        if (subTab === 'database') {
+            const link = parseAdminDatabaseDeepLink(current);
+            if (
+                state.adminDbTable !== link.table
+                || state.adminDbPage !== link.page
+                || state.adminDbSort !== link.sort
+                || state.adminDbOrder !== link.order
+            ) {
+                dispatch({ type: 'SET_ADMIN_DB_DEEP_LINK', ...link });
+            }
+        }
+    }, [hash, state.activeAdminSubTab, state.adminDbTable, state.adminDbPage, state.adminDbSort, state.adminDbOrder, dispatch]);
 
     const close = useCallback(() => {
         window.location.hash = resolveAdminCloseHash(previousHashRef.current);

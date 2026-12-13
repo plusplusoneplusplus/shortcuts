@@ -915,11 +915,11 @@ describe('ClaudeSDKService.sendMessage', () => {
 
         expect(result.success).toBe(true);
         expect(result.tokenUsage).toEqual({
-            inputTokens: 100,
+            inputTokens: 162, // 100 uncached + 50 cache read + 12 cache write
             outputTokens: 35,
             cacheReadTokens: 50,
             cacheWriteTokens: 12,
-            totalTokens: 135,
+            totalTokens: 197,
             actualUsdCost: 0.0123,
             duration: 1400,
             turnCount: 2,
@@ -964,11 +964,11 @@ describe('ClaudeSDKService.sendMessage', () => {
 
         expect(result.success).toBe(true);
         expect(result.tokenUsage).toEqual({
-            inputTokens: 10,
+            inputTokens: 15,
             outputTokens: 5,
             cacheReadTokens: 3,
             cacheWriteTokens: 2,
-            totalTokens: 15,
+            totalTokens: 20,
             turnCount: 1,
             tokenLimit: 200000,
             currentTokens: 2400,
@@ -996,11 +996,11 @@ describe('ClaudeSDKService.sendMessage', () => {
 
         expect(result.success).toBe(true);
         expect(result.tokenUsage).toEqual({
-            inputTokens: 20,
+            inputTokens: 30,
             outputTokens: 10,
             cacheReadTokens: 6,
             cacheWriteTokens: 4,
-            totalTokens: 30,
+            totalTokens: 40,
             turnCount: 1,
             tokenLimit: 1000,
             currentTokens: 300,
@@ -1122,11 +1122,11 @@ describe('ClaudeSDKService.sendMessage', () => {
 
         expect(result.success).toBe(true);
         expect(result.tokenUsage).toEqual({
-            inputTokens: 10,
+            inputTokens: 15,
             outputTokens: 5,
             cacheReadTokens: 3,
             cacheWriteTokens: 2,
-            totalTokens: 15,
+            totalTokens: 20,
             turnCount: 1,
             // Populated because usage is fetched before the gate closes; maps
             // maxTokens (not rawMaxTokens) to tokenLimit.
@@ -2560,11 +2560,11 @@ describe('ClaudeSDKService.sendMessage', () => {
             sessionId: 'provider-session',
             effectiveModel: 'opus',
             tokenUsage: {
-                inputTokens: 2,
+                inputTokens: 3,
                 outputTokens: 3,
                 cacheReadTokens: 1,
                 cacheWriteTokens: 0,
-                totalTokens: 5,
+                totalTokens: 6,
                 actualUsdCost: 0,
                 duration: 42,
                 turnCount: 1,
@@ -2915,7 +2915,7 @@ describe('addClaudeContextUsage', () => {
         // messageBreakdown: 11 + 12 + 13 + 14 + 15 + 16 + 17
         expect(usage?.conversationTokens).toBe(98);
         // apiUsage seeds the per-turn envelope when there is no prior usage.
-        expect(usage?.inputTokens).toBe(1000);
+        expect(usage?.inputTokens).toBe(1130);
         expect(usage?.outputTokens).toBe(200);
         expect(usage?.cacheReadTokens).toBe(80);
         expect(usage?.cacheWriteTokens).toBe(50);

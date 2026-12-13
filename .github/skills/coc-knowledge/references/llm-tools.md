@@ -787,8 +787,12 @@ commands, `mcp_call` and `run_tool_script`, skips extension session tools, and a
 `send_message` from an orchestrator starts the thread through
 `runtime.projectThreads.start` (a fresh project sandbox via `RemoteProjectChats`,
 link `parentProcessId` = the orchestrator) when the project has `runOn`, else
-in the project folder as usual. `project_threads` lists the orchestrator's folder
-children and the project's sandbox links.
+in the project folder as usual. `project_threads` lists what the project Threads tab
+shows: every chat in the project workspace (any depth, except the orchestrator,
+with `startedBy`) and the project's sandbox links and their child chats. Open
+threads come back in full; resolved ones (Threads tab rule: cancelled, or
+done/failed with no activity since the thread mark or the project's `adoptedAt`)
+as `resolvedCount`, listed with `include_resolved` and paged by `offset`/`limit`.
 
 Canvas `host.runScript` uses the `runOwnerScript` chain (`MultiRepoQueueRouter` →
 owning `CLITaskExecutor` bridge → `ExecutorRegistry` → `ChatBaseExecutor`): any chat owner in

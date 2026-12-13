@@ -8,6 +8,9 @@ import * as fs from 'fs';
 import * as path from 'path';
 import { NativeDatabase } from '@plusplusoneplusplus/coc-native';
 import type { BackgroundScheduler } from '../schedule/background-scheduler';
+import { createProjectChatReconciler, PROJECT_CHATS_RECONCILE_MS } from '../workspaces/project-chat-ownership';
+import { CanvasStore } from '../canvas/canvas-store';
+import { getServerLogger } from '../logging/server-logger';
 import type { Route } from '../types';
 import type { ProcessStore, TaskQueueManager, AIInvoker, CreateTaskInput, WorkspaceInfo } from '@plusplusoneplusplus/forge';
 import type { ISDKService } from '@plusplusoneplusplus/coc-agent-sdk';
@@ -998,7 +1001,25 @@ export function registerAllRoutes(routes: Route[], opts: RegisterRoutesOptions):
         bridge.registerRepoId(ws.id, ws.rootPath);
         await scheduleManager.registerWorkspacePath(ws.id, ws.rootPath);
     };
+    // Every chat starts from its project: member repos' chats move into the
+    // project that owns the repo, at startup, after project changes, and
+    // every 10 minutes (chats that were running then move once they stop).
+    const projectChatsLog = getServerLogger();
+    const reconcileChats = createProjectChatReconciler({
+        dataDir,
+        store,
+        canvasStore: new CanvasStore(dataDir),
+        log: message => projectChatsLog.info(message),
+    });
+    void reconcileChats();
+    opts.backgroundScheduler?.register({
+        id: 'project-chats:reconcile',
+        when: { every: PROJECT_CHATS_RECONCILE_MS },
+        enabled: () => true,
+        run: async () => { await reconcileChats(); },
+    });
     registerRepoGroupRoutes(routes, store, dataDir, {
+        onProjectsChanged: () => { void reconcileChats(); },
         getWsServer,
         repoTreeService,
         readQueue: (workspaceId) => readRepoQueueSnapshot({

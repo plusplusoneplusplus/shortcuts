@@ -3381,10 +3381,16 @@ function addClaudeUsage(current: TokenUsage | undefined, msg: Pick<ClaudeResultM
     if (!msg.usage) return current;
 
     const result = current ? { ...current } : emptyClaudeTokenUsage();
-    result.inputTokens += claudeUsageNumber(msg.usage.input_tokens);
+    // Claude's `input_tokens` counts only the uncached part of the prompt.
+    // TokenUsage.inputTokens is the whole prompt (cache reads and writes
+    // included), as the other providers report it and as the usage views and
+    // cost estimates read it, so add the cache counts in.
+    const cacheRead = claudeUsageNumber(msg.usage.cache_read_input_tokens);
+    const cacheWrite = claudeUsageNumber(msg.usage.cache_creation_input_tokens);
+    result.inputTokens += claudeUsageNumber(msg.usage.input_tokens) + cacheRead + cacheWrite;
     result.outputTokens += claudeUsageNumber(msg.usage.output_tokens);
-    result.cacheReadTokens += claudeUsageNumber(msg.usage.cache_read_input_tokens);
-    result.cacheWriteTokens += claudeUsageNumber(msg.usage.cache_creation_input_tokens);
+    result.cacheReadTokens += cacheRead;
+    result.cacheWriteTokens += cacheWrite;
     result.totalTokens = result.inputTokens + result.outputTokens;
     result.turnCount += Math.max(1, claudeUsageNumber(msg.num_turns));
     if (msg.total_cost_usd != null && Number.isFinite(msg.total_cost_usd)) {

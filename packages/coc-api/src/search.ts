@@ -59,3 +59,29 @@ export function snippetAround(text: string, query: string, radius = 60): Snippet
     }
     return { snippet: prefix + chars.slice(start, end).join('') + (end < chars.length ? '…' : ''), highlights };
 }
+
+/** Counts the Unicode code points in `text` before the UTF-16 offset `index`. */
+function codePointsBefore(text: string, index: number): number {
+    let count = 0;
+    for (let i = 0; i < index && i < text.length; count++) {
+        i += (text.codePointAt(i) ?? 0) > 0xffff ? 2 : 1;
+    }
+    return count;
+}
+
+/** Turns a UTF-16 span `[start, end)` of `text` into a code point range. */
+export function codePointRange(text: string, start: number, end: number): SnippetRange {
+    const from = codePointsBefore(text, start);
+    return { start: from, length: codePointsBefore(text, end) - from };
+}
+
+/** Turns ascending UTF-16 offsets of single matched characters into code point ranges, joining neighbours. */
+export function codePointRangesOf(text: string, indices: readonly number[]): SnippetRange[] {
+    const ranges: SnippetRange[] = [];
+    for (const index of indices) {
+        const at = codePointsBefore(text, index);
+        const last = ranges[ranges.length - 1];
+        if (last && last.start + last.length === at) {last.length++;} else {ranges.push({ start: at, length: 1 });}
+    }
+    return ranges;
+}

@@ -10,63 +10,18 @@
  *  - External links open in a new tab with rel="noopener noreferrer".
  *  - Math renders through the shared KaTeX extension.
  *
- * Chat keeps its own renderer in `chat/conversation/markdownHtml.ts`, because it
- * adds embeds, diagrams and file links that only make sense for chat output.
+ * It is the `safeUrls` flavor of the shared engine in `markdownCore.ts`.
  */
-import { Marked } from 'marked';
-import { mathMarkedExtension } from '@plusplusoneplusplus/tiptap-kit/math';
-import { escapeHtmlText as escapeHtml } from '@plusplusoneplusplus/tiptap-kit/html';
-import { htmlLineBreakMarkedExtension } from '../htmlLineBreaks';
+import type { Marked } from 'marked';
+import { createMarkdown } from './markdownCore';
+
+export { sanitizeMarkdownUrl } from './markdownCore';
 
 export interface SafeMarkdownOptions {
     /** Treat single newlines as line breaks (GitHub comment style). Default false. */
     breaks?: boolean;
     /** Show `mailto:` links as plain text instead of links. Default false. */
     mailtoAsText?: boolean;
-}
-
-function escapeAttr(value: string): string {
-    return value
-        .replace(/&/g, '&amp;')
-        .replace(/"/g, '&quot;')
-        .replace(/</g, '&lt;')
-        .replace(/>/g, '&gt;');
-}
-
-const SAFE_URL_RE = /^(?:https?:\/\/|mailto:|#|\/|\.\.?\/)/i;
-
-/** The URL when its scheme is safe to follow, otherwise `#`. */
-export function sanitizeMarkdownUrl(href: string | null | undefined): string {
-    const raw = (href ?? '').trim();
-    if (!raw) return '#';
-    if (SAFE_URL_RE.test(raw)) return raw;
-    return '#';
-}
-
-function createSafeMarked(breaks: boolean, mailtoAsText: boolean): Marked {
-    return new Marked({
-        gfm: true,
-        breaks,
-        renderer: {
-            html(raw: string): string {
-                return escapeHtml(raw);
-            },
-            link(href: string, title: string | null | undefined, text: string): string {
-                if (mailtoAsText && /^mailto:/i.test((href ?? '').trim())) return `<span>${text}</span>`;
-                const safeHref = sanitizeMarkdownUrl(href);
-                const titleAttr = title ? ` title="${escapeAttr(title)}"` : '';
-                const isExternal = /^https?:\/\//i.test(safeHref);
-                const target = isExternal ? ' target="_blank" rel="noopener noreferrer"' : '';
-                return `<a href="${escapeAttr(safeHref)}"${titleAttr}${target}>${text}</a>`;
-            },
-            image(href: string, title: string | null | undefined, text: string): string {
-                const safeHref = sanitizeMarkdownUrl(href);
-                const alt = escapeAttr(text || title || '');
-                const titleAttr = title ? ` title="${escapeAttr(title)}"` : '';
-                return `<img src="${escapeAttr(safeHref)}" alt="${alt}"${titleAttr} loading="lazy">`;
-            },
-        },
-    }).use(mathMarkedExtension, htmlLineBreakMarkedExtension);
 }
 
 const instances = new Map<string, Marked>();
@@ -76,7 +31,7 @@ function marked(options?: SafeMarkdownOptions): Marked {
     const key = `${breaks}|${mailtoAsText}`;
     let instance = instances.get(key);
     if (!instance) {
-        instance = createSafeMarked(breaks, mailtoAsText);
+        instance = createMarkdown({ breaks, code: 'plain', safeUrls: true, mailtoAsText });
         instances.set(key, instance);
     }
     return instance;

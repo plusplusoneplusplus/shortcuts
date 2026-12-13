@@ -5,6 +5,7 @@ import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-libra
 import type { MarkdownDocumentIO } from '../../../src/react/shared/markdown-document/MarkdownDocumentIO';
 import { useMarkdownDocumentSession } from '../../../src/react/shared/markdown-document/useMarkdownDocumentSession';
 import { resolveMarkdownReviewSelection } from '../../../src/react/shared/markdown-document/markdownReviewSelection';
+import { renderMarkdown } from '../../../src/shared/markdown/renderMarkdown';
 
 function createIo(content = '# Initial', mtime = 7): MarkdownDocumentIO {
     return {
@@ -158,25 +159,33 @@ describe('useMarkdownDocumentSession', () => {
 });
 
 describe('markdown review selection helpers', () => {
-    it('maps rendered text selections to fallback source coordinates', () => {
+    it('maps rendered text selections to source coordinates, shifted for fenced code files', () => {
         const container = document.createElement('div');
-        container.textContent = 'alpha\nbeta';
+        container.innerHTML = renderMarkdown('alpha\n\nbeta');
         document.body.appendChild(container);
 
-        const textNode = container.firstChild;
-        expect(textNode).toBeTruthy();
+        const textNode = container.querySelector('p[data-line-start="3"]')!.firstChild!;
         const range = document.createRange();
-        range.setStart(textNode!, 6);
-        range.setEnd(textNode!, 10);
+        range.setStart(textNode, 0);
+        range.setEnd(textNode, 4);
 
-        const selection = resolveMarkdownReviewSelection('alpha\nbeta', container, range, 'beta');
-
-        expect(selection).toMatchObject({
-            text: 'beta',
-            startLine: 2,
-            startColumn: 1,
-            endLine: 2,
-            endColumn: 5,
+        expect(resolveMarkdownReviewSelection('alpha\n\nbeta', container, range, 'beta')).toMatchObject({
+            text: 'beta', startLine: 3, startColumn: 1, endLine: 3, endColumn: 5,
         });
+        expect(resolveMarkdownReviewSelection('alpha\n\nbeta', container, range, 'beta', 1)).toMatchObject({
+            startLine: 2, endLine: 2,
+        });
+        container.remove();
+    });
+
+    it('returns null for a selection outside the rendered document', () => {
+        const container = document.createElement('div');
+        container.textContent = 'not rendered';
+        document.body.appendChild(container);
+        const range = document.createRange();
+        range.setStart(container.firstChild!, 0);
+        range.setEnd(container.firstChild!, 3);
+        expect(resolveMarkdownReviewSelection('not rendered', container, range, 'not')).toBeNull();
+        container.remove();
     });
 });

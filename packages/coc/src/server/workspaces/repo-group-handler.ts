@@ -46,6 +46,7 @@ import {
     type RepoGroupSettingsUpdate,
 } from './repo-group-workspace';
 import { getRepoGroupAccess, withRepoGroupMutation } from './repo-group-exclusive-writer';
+import { registerProjectFilesRoutes } from './project-files-handler';
 import { startSafePull, type SafePullDepsFactory, type SafePullResult } from '../git/safe-pull';
 import {
     buildRepoGroupChatFeed,
@@ -84,6 +85,8 @@ export interface RepoGroupRouteDeps {
     getBotControlEnabled?: () => boolean;
     /** Binds unattended-pull deps for one member; absent ⇒ Pull all is unavailable. */
     safePullDeps?: SafePullDepsFactory;
+    /** A project was created, edited or deleted: re-run chat ownership (`project-chat-ownership.ts`). */
+    onProjectsChanged?: () => void;
 }
 
 /** Members pulled at once by Pull all — bounds SSH/credential prompts and disk load. */
@@ -451,6 +454,7 @@ export function registerRepoGroupRoutes(
                 }, { exclusiveWriter: deps.getExclusiveWriterEnabled?.() === true });
                 await deps.onGroupRegistered?.(ws);
                 broadcast(ws.id, 'added');
+                deps.onProjectsChanged?.();
                 const members = await resolveRepoGroupMembers(dataDir, store, ws.id);
                 sendJSON(res, 201, { workspace: ws, members });
             } catch (err) {
@@ -531,6 +535,9 @@ export function registerRepoGroupRoutes(
             if (body.usageLimitAutoRetry !== undefined && body.usageLimitAutoRetry !== null && typeof body.usageLimitAutoRetry !== 'boolean') {
                 return handleAPIError(res, badRequest('usageLimitAutoRetry must be a boolean or null'));
             }
+            if (body.memberChatsInRepos !== undefined && typeof body.memberChatsInRepos !== 'boolean') {
+                return handleAPIError(res, badRequest('memberChatsInRepos must be a boolean'));
+            }
             try {
                 const id = decodeURIComponent(match![1]);
                 const updated = await updateRepoGroup(dataDir, store, id, {
@@ -546,11 +553,13 @@ export function registerRepoGroupRoutes(
                     instructions: body.instructions as string | null | undefined,
                     models: body.models as RepoGroupSettingsUpdate['models'],
                     usageLimitAutoRetry: body.usageLimitAutoRetry as boolean | null | undefined,
+                    memberChatsInRepos: body.memberChatsInRepos as boolean | undefined,
                 }, { exclusiveWriter: deps.getExclusiveWriterEnabled?.() === true });
                 if (!updated) {
                     return handleAPIError(res, notFound('Project'));
                 }
                 broadcast(id, 'updated');
+                deps.onProjectsChanged?.();
                 const members = await resolveRepoGroupMembers(dataDir, store, id);
                 sendJSON(res, 200, {
                     id, name: updated.name, members,
@@ -613,6 +622,7 @@ export function registerRepoGroupRoutes(
                     return handleAPIError(res, notFound('Project'));
                 }
                 broadcast(id, 'removed');
+                deps.onProjectsChanged?.();
                 res.writeHead(204);
                 res.end();
             } catch (err) {
@@ -620,4 +630,6 @@ export function registerRepoGroupRoutes(
             }
         },
     });
+
+    registerProjectFilesRoutes(routes, dataDir, id => broadcast(id, 'updated'));
 }

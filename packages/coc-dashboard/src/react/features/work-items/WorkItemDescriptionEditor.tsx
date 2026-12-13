@@ -61,7 +61,7 @@ export function WorkItemDescriptionEditor({ value, onChange, dirty = false, disa
             ) : (
                 <div
                     ref={previewRef}
-                    className="markdown-body text-sm rounded border max-h-72 overflow-y-auto p-3 bg-[#fafafa] dark:bg-[#1e1e1e] border-[#c8c8c8] dark:border-[#555]"
+                    className="markdown-body md-document text-sm rounded border max-h-72 overflow-y-auto p-3 bg-[#fafafa] dark:bg-[#1e1e1e] border-[#c8c8c8] dark:border-[#555]"
                     data-testid="wi-description-preview"
                     dangerouslySetInnerHTML={{ __html: html || `<span class="italic text-[#848484]">No description. Switch to Source to write one.</span>` }}
                 />

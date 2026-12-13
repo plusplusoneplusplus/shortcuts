@@ -1,6 +1,6 @@
 /**
  * Tests for math rendering in the forge line-renderer seam
- * (renderMarkdownToHtml in diff/markdown-renderer.ts).
+ * (the shared renderMarkdown).
  *
  * This is the Forge renderer family (TaskPreview / FilePreview / MarkdownView).
  * Math is protected with placeholders around the per-line forge call so that
@@ -9,15 +9,13 @@
  */
 
 import { describe, it, expect } from 'vitest';
-import {
-    renderMarkdownToHtml,
-    renderSourceModeToHtml,
-} from '../../src/diff/markdown-renderer';
+import { renderSourceModeToHtml } from '../../src/diff/markdown-renderer';
+import { renderMarkdown } from '../../src/shared/markdown/renderMarkdown';
 
-describe('renderMarkdownToHtml — math', () => {
+describe('renderMarkdown — math', () => {
     describe('delimiter forms', () => {
         it('renders inline $...$ as KaTeX and removes the raw delimiters', () => {
-            const html = renderMarkdownToHtml('Energy is $E = mc^2$ today.');
+            const html = renderMarkdown('Energy is $E = mc^2$ today.');
             expect(html).toContain('class="katex"');
             expect(html).not.toContain('$E = mc^2$');
             // Surrounding prose is preserved.
@@ -26,25 +24,25 @@ describe('renderMarkdownToHtml — math', () => {
         });
 
         it('renders inline \\(...\\) as KaTeX', () => {
-            const html = renderMarkdownToHtml('Value \\(a + b\\) here.');
+            const html = renderMarkdown('Value \\(a + b\\) here.');
             expect(html).toContain('class="katex"');
             expect(html).not.toContain('\\(a + b\\)');
         });
 
         it('renders single-line display $$...$$ as katex-display', () => {
-            const html = renderMarkdownToHtml('$$\\int_0^1 x\\,dx$$');
+            const html = renderMarkdown('$$\\int_0^1 x\\,dx$$');
             expect(html).toContain('katex-display');
         });
 
         it('renders single-line display \\[...\\] as katex-display', () => {
-            const html = renderMarkdownToHtml('\\[a^2 + b^2 = c^2\\]');
+            const html = renderMarkdown('\\[a^2 + b^2 = c^2\\]');
             expect(html).toContain('katex-display');
         });
     });
 
     describe('literal / source regions are not parsed as math', () => {
         it('does not render math inside an inline code span', () => {
-            const html = renderMarkdownToHtml('Use `$x$` literally.');
+            const html = renderMarkdown('Use `$x$` literally.');
             expect(html).not.toContain('class="katex"');
             // The dollar-delimited text stays as code content.
             expect(html).toContain('$x$');
@@ -52,7 +50,7 @@ describe('renderMarkdownToHtml — math', () => {
 
         it('does not render math inside a fenced code block', () => {
             const md = '```\n$E = mc^2$\n```';
-            const html = renderMarkdownToHtml(md);
+            const html = renderMarkdown(md);
             expect(html).not.toContain('class="katex"');
             expect(html).toContain('$E = mc^2$');
         });
@@ -60,20 +58,20 @@ describe('renderMarkdownToHtml — math', () => {
 
     describe('false-positive guards', () => {
         it('leaves currency like "$5 and $6" literal', () => {
-            const html = renderMarkdownToHtml('It costs $5 and $6 total.');
+            const html = renderMarkdown('It costs $5 and $6 total.');
             expect(html).not.toContain('class="katex"');
             expect(html).toContain('$5 and $6');
         });
 
         it('leaves an escaped \\$ literal', () => {
-            const html = renderMarkdownToHtml('A price of \\$100 is fine.');
+            const html = renderMarkdown('A price of \\$100 is fine.');
             expect(html).not.toContain('class="katex"');
         });
     });
 
     describe('Markdown-significant characters reach the math engine unchanged', () => {
         it('does not treat underscores inside a formula as emphasis', () => {
-            const html = renderMarkdownToHtml('The term $a_1 + a_2$ sums.');
+            const html = renderMarkdown('The term $a_1 + a_2$ sums.');
             expect(html).toContain('class="katex"');
             // No stray emphasis element leaked from the TeX underscores.
             expect(html).not.toContain('<em>');
@@ -82,7 +80,7 @@ describe('renderMarkdownToHtml — math', () => {
 
     describe('invalid TeX', () => {
         it('does not throw and renders a readable error node', () => {
-            const html = renderMarkdownToHtml('Broken $\\frac{1}{$ math.');
+            const html = renderMarkdown('Broken $\\frac{1}{$ math.');
             // Either KaTeX rendered it forgivingly or the error fallback appeared;
             // in all cases it must not throw and must not corrupt the line.
             expect(typeof html).toBe('string');
@@ -90,7 +88,7 @@ describe('renderMarkdownToHtml — math', () => {
         });
 
         it('renders the math-error fallback for clearly invalid commands', () => {
-            const html = renderMarkdownToHtml('Bad $\\notacommand{x}$ here.');
+            const html = renderMarkdown('Bad $\\notacommand{x}$ here.');
             // throwOnError:false + strict:ignore keeps it readable; the surface
             // never blanks.
             expect(html).toContain('here.');
@@ -100,27 +98,25 @@ describe('renderMarkdownToHtml — math', () => {
 
     describe('streaming / multiline', () => {
         it('keeps an unclosed inline opener as literal source', () => {
-            const html = renderMarkdownToHtml('Streaming $E = mc');
+            const html = renderMarkdown('Streaming $E = mc');
             expect(html).not.toContain('class="katex"');
             expect(html).toContain('$E = mc');
         });
 
-        it('keeps a multiline display region literal per-line (line anchors intact)', () => {
-            const md = 'Before\n$$\na + b\n$$\nAfter';
-            const html = renderMarkdownToHtml(md);
-            // Each line still has its own md-line anchor; nothing merged.
-            expect(html).toContain('data-line="1"');
-            expect(html).toContain('data-line="5"');
+        it('renders a multiline display region as one math block', () => {
+            const md = 'Before\n\n$$\na + b\n$$\n\nAfter';
+            const html = renderMarkdown(md);
+            expect(html).toContain('katex-display');
+            expect(html).toContain('Before');
+            expect(html).toContain('After');
         });
     });
 
-    describe('line anchors preserved with inline math', () => {
-        it('keeps 1-based data-line numbers across lines that contain math', () => {
+    describe('line stamps with inline math', () => {
+        it('stamps the source lines of a block that contains math', () => {
             const md = 'Line one\nHas $x^2$ math\nLine three';
-            const html = renderMarkdownToHtml(md);
-            expect(html).toContain('data-line="1"');
-            expect(html).toContain('data-line="2"');
-            expect(html).toContain('data-line="3"');
+            const html = renderMarkdown(md);
+            expect(html).toContain('data-line-start="1" data-line-end="3"');
             expect(html).toContain('class="katex"');
         });
     });
