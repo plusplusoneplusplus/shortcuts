@@ -43,6 +43,9 @@ export function initializeDatabase(db: NativeDatabase): void {
     // PRAGMAs must run outside the transaction
     db.pragma('journal_mode = WAL');
     db.pragma('synchronous = NORMAL');
+    // Truncate the WAL back to 64 MB after a checkpoint resets it. Without a
+    // limit the file stays at its high-water mark (1.4 GB seen in the field).
+    db.pragma('journal_size_limit = 67108864');
     db.pragma('foreign_keys = ON');
 
     const versionBefore = getSchemaVersion(db);
@@ -493,6 +496,12 @@ export function initializeDatabase(db: NativeDatabase): void {
                     ON processes(workspace_id, status, end_time, seen_at, id)
             `);
         }
+        // idx_processes_ws_activity serves the chat list page (newest activity
+        // first within a workspace, any status) without sorting the workspace.
+        db.exec(`
+            CREATE INDEX IF NOT EXISTS idx_processes_ws_activity
+                ON processes(workspace_id, last_event_at DESC)
+        `);
         db.exec(`
             CREATE INDEX IF NOT EXISTS idx_sentinel_mirror_deliveries_sending
                 ON sentinel_mirror_deliveries(seq) WHERE state = 'sending';
