@@ -57,15 +57,12 @@ vi.mock('../../../src/react/features/chat/ChatArtifactsMenu', () => ({
 }));
 
 vi.mock('../../../src/react/features/chat/conversation/ConversationMetadataPopover', () => ({
-    ConversationMetadataPopover: ({ resumeSessionId, onLaunchInteractiveResume, onCopyResumeCommand, onStartFreshSameContext, startingFreshSameContext, extraRows, toolInventoryTarget }: any) => (
+    ConversationMetadataPopover: ({ onStartFreshSameContext, startingFreshSameContext, extraRows, toolInventoryTarget }: any) => (
         <span
             data-testid="metadata-popover"
             data-tools-owner={toolInventoryTarget?.workspaceId ?? ''}
             data-tools-process={toolInventoryTarget?.processId ?? ''}
             data-tools-refresh={toolInventoryTarget?.refreshKey ?? ''}
-            data-resume-session-id={resumeSessionId ?? ''}
-            data-has-resume-handler={onLaunchInteractiveResume ? 'true' : 'false'}
-            data-has-copy-handler={onCopyResumeCommand ? 'true' : 'false'}
             data-has-fresh-handler={onStartFreshSameContext ? 'true' : 'false'}
             data-starting-fresh={startingFreshSameContext ? 'true' : 'false'}
             data-extra-row-labels={(extraRows ?? []).map((r: any) => r.label).join('|')}
@@ -136,14 +133,10 @@ function defaultProps(overrides: Partial<ChatHeaderProps> = {}): ChatHeaderProps
         isPopOut: false,
         loading: false,
         turns: [{ role: 'user', content: 'hello' } as any],
-        resumeLaunching: false,
-        resumeSessionId: 'session-1',
         isPending: false,
         copied: false,
         setCopied: vi.fn(),
         taskId: 'task-1',
-        onLaunchInteractiveResume: vi.fn(),
-        onCopyResumeCommand: vi.fn(),
         onPopOut: vi.fn(),
         onFloat: vi.fn(),
         onBack: vi.fn(),
@@ -241,12 +234,7 @@ describe('ChatHeader', () => {
             const menu = screen.getByTestId('overflow-menu');
             expect(menu.getAttribute('data-keys')?.split(',')).toContain('copy-html');
             expect(menu.getAttribute('data-keys')?.split(',')).toContain('export-pdf');
-            // Resume in CLI is NOT a top-bar button — it lives inside the metadata popover only
-            expect(screen.queryByTestId('resume-cli-btn')).toBeNull();
-            const metadataPopover = screen.getByTestId('metadata-popover');
-            expect(metadataPopover).toBeTruthy();
-            expect(metadataPopover.getAttribute('data-resume-session-id')).toBe('session-1');
-            expect(metadataPopover.getAttribute('data-has-resume-handler')).toBe('true');
+            expect(screen.getByTestId('metadata-popover')).toBeTruthy();
             expect(screen.getByTestId('activity-chat-float-btn')).toBeTruthy();
             expect(screen.getByTestId('activity-chat-popout-btn')).toBeTruthy();
         });
@@ -278,26 +266,14 @@ describe('ChatHeader', () => {
             expect(badge.textContent).toContain('5000ms');
         });
 
-        it('does not render an inline Resume in CLI button (lives in metadata popover)', () => {
-            render(<ChatHeader {...defaultProps()} />);
-            expect(screen.queryByTestId('resume-cli-btn')).toBeNull();
-        });
-
-        it('passes Resume in CLI props through to the metadata popover', () => {
-            render(<ChatHeader {...defaultProps()} />);
-            const popover = screen.getByTestId('metadata-popover');
-            expect(popover.getAttribute('data-resume-session-id')).toBe('session-1');
-            expect(popover.getAttribute('data-has-resume-handler')).toBe('true');
-        });
     });
 
     describe('medium tier (500-959px, includes 700–900px split/zoom panes)', () => {
         beforeEach(() => setTier('medium'));
 
-        it('keeps the Artifacts control inline and hides resume CLI', () => {
+        it('keeps the Artifacts control inline', () => {
             render(<ChatHeader {...defaultProps()} />);
             expect(screen.getByTestId('chat-artifacts-menu-slot')).toHaveTextContent('Artifacts (2)');
-            expect(screen.queryByTestId('resume-cli-btn')).toBeNull();
         });
 
         it('shows the cron badge for paused non-cancelled crons', () => {
@@ -350,7 +326,6 @@ describe('ChatHeader', () => {
         it('hides inline secondary items', () => {
             render(<ChatHeader {...defaultProps()} />);
             expect(screen.getByTestId('chat-artifacts-menu-slot')).toBeTruthy();
-            expect(screen.queryByTestId('resume-cli-btn')).toBeNull();
             expect(screen.queryByTestId('copy-conversation-html-btn')).toBeNull();
             expect(screen.queryByTestId('export-conversation-pdf-btn')).toBeNull();
             // Metadata "i" button stays inline beside the title at every tier
@@ -369,7 +344,7 @@ describe('ChatHeader', () => {
             expect(menu).toBeTruthy();
             // Narrow includes float + popout in overflow
             const wideCount = parseInt(menu.getAttribute('data-count') ?? '0');
-            expect(wideCount).toBeGreaterThan(5);
+            expect(wideCount).toBeGreaterThan(4);
         });
 
         it('truncates the title via min-w-0 (no hard max-width cap)', () => {
@@ -495,83 +470,7 @@ describe('ChatHeader', () => {
             render(<ChatHeader {...defaultProps()} />);
             const menu = screen.getByTestId('overflow-menu');
             const count = parseInt(menu.getAttribute('data-count') ?? '0');
-            expect(count).toBeGreaterThanOrEqual(5); // html, pdf, resume-cli, copy-resume-cli, duration, ctx-window
-        });
-
-        it('includes resume CLI in overflow at medium tier on desktop', () => {
-            setTier('medium');
-            render(<ChatHeader {...defaultProps()} />);
-            const menu = screen.getByTestId('overflow-menu');
-            expect(menu.getAttribute('data-keys')?.split(',')).toContain('resume-cli');
-        });
-
-        it('does not include resume CLI in overflow on mobile', () => {
-            setTier('medium');
-            mockBreakpoint.isMobile = true;
-            mockBreakpoint.isDesktop = false;
-            mockBreakpoint.breakpoint = 'mobile';
-
-            render(<ChatHeader {...defaultProps()} />);
-
-            const menu = screen.getByTestId('overflow-menu');
-            expect(menu.getAttribute('data-keys')?.split(',')).not.toContain('resume-cli');
-        });
-
-        it('includes Copy Command beside resume CLI in overflow at medium tier on desktop', () => {
-            setTier('medium');
-            render(<ChatHeader {...defaultProps()} />);
-            const menu = screen.getByTestId('overflow-menu');
-            expect(menu.getAttribute('data-keys')?.split(',')).toContain('copy-resume-cli');
-            expect(menu.getAttribute('data-labels')?.split('|')).toContain('Copy resume command');
-        });
-
-        it('fires onCopyResumeCommand when the Copy Command overflow item is clicked', () => {
-            setTier('medium');
-            const onCopyResumeCommand = vi.fn();
-            render(<ChatHeader {...defaultProps({ onCopyResumeCommand })} />);
-            screen.getByTestId('overflow-item-copy-resume-cli').click();
-            expect(onCopyResumeCommand).toHaveBeenCalledTimes(1);
-        });
-
-        it('omits Copy Command when no copy handler is provided', () => {
-            setTier('medium');
-            render(<ChatHeader {...defaultProps({ onCopyResumeCommand: undefined })} />);
-            const menu = screen.getByTestId('overflow-menu');
-            expect(menu.getAttribute('data-keys')?.split(',')).toContain('resume-cli');
-            expect(menu.getAttribute('data-keys')?.split(',')).not.toContain('copy-resume-cli');
-        });
-
-        it('does not include Copy Command in overflow on mobile', () => {
-            setTier('medium');
-            mockBreakpoint.isMobile = true;
-            mockBreakpoint.isDesktop = false;
-            mockBreakpoint.breakpoint = 'mobile';
-
-            render(<ChatHeader {...defaultProps()} />);
-
-            const menu = screen.getByTestId('overflow-menu');
-            expect(menu.getAttribute('data-keys')?.split(',')).not.toContain('copy-resume-cli');
-        });
-
-        it('does not pass resume CLI props to metadata popover on mobile', () => {
-            setTier('wide');
-            mockBreakpoint.isMobile = true;
-            mockBreakpoint.isDesktop = false;
-            mockBreakpoint.breakpoint = 'mobile';
-
-            render(<ChatHeader {...defaultProps()} />);
-
-            const metadataPopover = screen.getByTestId('metadata-popover');
-            expect(metadataPopover.getAttribute('data-resume-session-id')).toBe('');
-            expect(metadataPopover.getAttribute('data-has-resume-handler')).toBe('false');
-            expect(metadataPopover.getAttribute('data-has-copy-handler')).toBe('false');
-        });
-
-        it('passes the Copy Command handler to the metadata popover on desktop', () => {
-            setTier('wide');
-            render(<ChatHeader {...defaultProps()} />);
-            const metadataPopover = screen.getByTestId('metadata-popover');
-            expect(metadataPopover.getAttribute('data-has-copy-handler')).toBe('true');
+            expect(count).toBeGreaterThanOrEqual(3); // html, pdf, duration
         });
 
         it('has no overflow items when everything is hidden by props', () => {
@@ -581,7 +480,6 @@ describe('ChatHeader', () => {
                 metadataProcess: null,
                 planPath: '',
                 createdFiles: [],
-                resumeSessionId: null,
                 isPending: true,
             })} />);
             const menu = screen.getByTestId('overflow-menu');
@@ -625,7 +523,6 @@ describe('ChatHeader', () => {
                 metadataProcess: null,
                 planPath: '',
                 createdFiles: [],
-                resumeSessionId: null,
                 isPending: true,
                 onFork: undefined,
             })} />);
@@ -643,7 +540,6 @@ describe('ChatHeader', () => {
                 metadataProcess: null,
                 planPath: '',
                 createdFiles: [],
-                resumeSessionId: null,
                 isPending: true,
                 onFork,
                 forking: false,

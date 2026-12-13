@@ -3,11 +3,9 @@
  *
  * Every chat header (the built-in `ChatHeader`, the compact `NotesChatHeader`)
  * renders this instead of mounting `ConversationMetadataPopover` itself, so the
- * rules for when the icon appears and which props survive on mobile live in one
- * place and can't drift apart per surface.
+ * rules for when the icon appears live in one place and can't drift apart per surface.
  */
 
-import { useBreakpoint } from '../../../hooks/ui/useBreakpoint';
 import { ConversationMetadataPopover, type MetaRow, type ConversationToolInventoryTarget } from './ConversationMetadataPopover';
 import { readBotControl } from '../../../utils/botControl';
 
@@ -24,10 +22,6 @@ export interface ChatHeaderMetadata {
     /** Only set for flag-enabled Sentinel chats with a known owner. */
     turnsCount: number;
     isPending: boolean;
-    resumeSessionId: string | null | undefined;
-    resumeLaunching: boolean;
-    onLaunchInteractiveResume: () => void;
-    onCopyResumeCommand?: () => void;
     /** Only set when forking is available for a completed chat. */
     onFork?: () => void;
     forking?: boolean;
@@ -47,10 +41,6 @@ export function ChatMetadataButton({
     toolInventoryTarget,
     turnsCount,
     isPending,
-    resumeSessionId,
-    resumeLaunching,
-    onLaunchInteractiveResume,
-    onCopyResumeCommand,
     onFork,
     forking,
     onStartFreshSameContext,
@@ -58,8 +48,6 @@ export function ChatMetadataButton({
     extraRows,
     triggerClassName,
 }: ChatMetadataButtonProps) {
-    const { isMobile } = useBreakpoint();
-
     if (!metadataProcess || (isPending && !readBotControl(metadataProcess.botControl))) return null;
 
     return (
@@ -69,12 +57,6 @@ export function ChatMetadataButton({
             turnsCount={turnsCount}
             extraRows={extraRows}
             triggerClassName={triggerClassName}
-            // Resuming in a CLI is a desktop-only action — there is no terminal
-            // to hand the session to on a phone.
-            resumeSessionId={isMobile ? undefined : resumeSessionId}
-            resumeLaunching={resumeLaunching}
-            onLaunchInteractiveResume={isMobile ? undefined : onLaunchInteractiveResume}
-            onCopyResumeCommand={isMobile ? undefined : onCopyResumeCommand}
             onFork={onFork}
             forking={forking}
             onStartFreshSameContext={onStartFreshSameContext}

@@ -51,7 +51,6 @@ import {
 import { mergeConsecutiveContentItems } from '@plusplusoneplusplus/forge';
 import { buildConversationHandoff, conversationHandoffOmittedHistory } from './conversation-handoff';
 import { resolveContinuationMode } from './continuation-mode';
-import { readNoteContent } from './note-chat-executor';
 import { suppressesPlanSaveGuidance } from './auto-folder-utils';
 import { buildChatTurnSystemMessage } from './chat-turn-system-message';
 import {
@@ -68,7 +67,6 @@ import { buildChatTurnSendOptions, buildMcpOAuthHandler } from './chat-turn-runn
 import {
     buildCumulativeTokenUsage,
     buildSessionTokenUpdates,
-    captureNoteEditSnapshot,
     emitTurnTokenUsage,
 } from './chat-turn-settlement';
 import type { ChatModeAIOptions, ChatModeExecutorOptions } from './chat-base-executor';
@@ -393,13 +391,6 @@ export class FollowUpExecutor extends ChatBaseExecutor {
             );
         }
         const notePath = process.metadata?.notePath as string | undefined;
-
-        // Capture pre-edit note content for snapshot (note-chat follow-ups only)
-        let preEditContent: string | undefined;
-        if (notePath && wsId) {
-            const effectiveDataDir = this.dataDir ?? path.join(os.homedir(), '.coc');
-            preEditContent = await readNoteContent(effectiveDataDir, wsId, notePath);
-        }
 
         const { skillDirectories, disabledSkills } = await this.resolveSkillConfigFn(wsId, workingDirectory);
 
@@ -891,20 +882,6 @@ export class FollowUpExecutor extends ChatBaseExecutor {
                 } catch (err) {
                     logger.warn(LogCategory.AI, `[FollowUp] Failed to persist sdkEventId for ${processId}: ${err instanceof Error ? err.message : String(err)}`);
                 }
-            }
-
-            // Capture note edit snapshot for inline diff
-            if (notePath && wsId && preEditContent !== undefined) {
-                await captureNoteEditSnapshot({
-                    store: this.store,
-                    processId,
-                    dataDir: this.dataDir ?? path.join(os.homedir(), '.coc'),
-                    workspaceId: wsId,
-                    notePath,
-                    preEditContent,
-                    turnIndex: assistantTurn.turnIndex,
-                    logLabel: FOLLOW_UP_LOG_LABEL,
-                });
             }
 
             await emitTurnTokenUsage({

@@ -89,7 +89,7 @@ import { ConversationMiniMap } from './conversation/ConversationMiniMap';
 import { AgentCanvas, AgentTreeMenu, SubAgentDetailView } from './agent-canvas';
 import { useConversationSelection } from './hooks/useConversationSelection';
 import { snapshotConversation, embedMathCssForCopy } from '../../utils/snapshot-copy-utils';
-import { copyHtmlToClipboard, copyToClipboard, formatConversationAsText } from '../../utils/format';
+import { copyHtmlToClipboard, formatConversationAsText } from '../../utils/format';
 import { useChatPadEnabled } from '../../hooks/feature-flags/useChatPadEnabled';
 import { useChatPad } from './pad/useChatPad';
 import { useChatPadView } from './pad/chat-pad-view-state';
@@ -318,10 +318,8 @@ export function ChatDetail({ taskId, onBack, workspaceId, sourceSelectionId, sou
     const [suggestions, setSuggestions] = useState<string[]>([]);
     const [isScrolledUp, setIsScrolledUp] = useState(false);
     const [followUpInput, setFollowUpInput] = useState('');
-    const [resumeLaunching, setResumeLaunching] = useState(false);
     const [forking, setForking] = useState(false);
     const [retryingTask, setRetryingTask] = useState(false);
-    const [resumeFeedback, setResumeFeedback] = useState<{ type: 'success' | 'error'; message: string; command?: string } | null>(null);
     const [processDetails, setProcessDetails] = useState<any>(null);
     const markedSeenRef = useRef<string | null>(null);
     useEffect(() => {
@@ -376,10 +374,6 @@ export function ChatDetail({ taskId, onBack, workspaceId, sourceSelectionId, sou
     // is deep-linked through legacy-compatible `?view=agents` and `?agent=<id>`
     // hash params.
     const hashViewSync = variant === 'inline' && !standalone;
-    const [noteEdits, setNoteEdits] = useState<Array<{
-        editId: string; notePath: string; preEditContent: string;
-        postEditContent?: string; timestamp: string; turnIndex: number; tooLarge?: boolean;
-    }>>([]);
     // Ref to capture latest followUpInput value for stale-closure-safe draft saves
     const followUpInputRef = useRef<string>('');
     const richTextRef = useRef<RichTextInputHandle>(null);
@@ -924,7 +918,7 @@ export function ChatDetail({ taskId, onBack, workspaceId, sourceSelectionId, sou
         wasGeneratingRef.current = isActiveGeneration;
     }, [isActiveGeneration, chatPadEnabled, chatPad.reload]);
     const {
-        isCancelling, isPending, isTerminal, resumeSessionId,
+        isCancelling, isPending, isTerminal,
         nonRetryableFollowUpError, inputDisabled, noSessionForFollowUp,
     } = deriveFollowUpAvailability({
         effectiveStatus, processDetails, task, loading, sessionExpired,
@@ -1067,18 +1061,6 @@ export function ChatDetail({ taskId, onBack, workspaceId, sourceSelectionId, sou
             })
             .catch(() => { /* best-effort persist */ });
     }, [detectedGoalFile, task?.metadata?.goalFilePath, processId]); // eslint-disable-line react-hooks/exhaustive-deps
-
-    // Fetch note edit snapshots for note-chat processes (needed for NoteEditCard)
-    useEffect(() => {
-        if (!processId || !isTerminal) return;
-        // Only fetch for note-chat processes
-        if (task?.metadata?.notePath === undefined) return;
-        client.notes.listNoteEdits(processId)
-            .then((edits: any) => {
-                if (Array.isArray(edits) && edits.length > 0) setNoteEdits(edits);
-            })
-            .catch(() => { /* best-effort */ });
-    }, [processId, isTerminal, task?.metadata?.notePath]);
 
     // Reset patch guard when switching tasks
     useEffect(() => {
@@ -1959,7 +1941,6 @@ export function ChatDetail({ taskId, onBack, workspaceId, sourceSelectionId, sou
         setTurnsAndRef([]);
         setProcessDetails(null);
         setSuggestions([]);
-        setResumeFeedback(null);
         setSessionTokenLimit(undefined);
         setSessionCurrentTokens(undefined);
         setSessionSystemTokens(undefined);
@@ -2468,43 +2449,6 @@ export function ChatDetail({ taskId, onBack, workspaceId, sourceSelectionId, sou
         });
     }, [client, processId, workspaceId, effectiveWorkspaceId, owningWorkspaceId, scopedOwner]);
 
-    const launchInteractiveResume = async () => {
-        if (!processId || !resumeSessionId) return;
-        setResumeLaunching(true);
-        setResumeFeedback(null);
-        try {
-            const body = await client.processes.resumeCli(processId);
-            const launched = body.launched !== false;
-            setResumeFeedback({
-                type: 'success',
-                message: launched ? 'Opened terminal with resume command.' : 'Auto-launch unavailable. Run this command manually.',
-                command: !launched && typeof body?.command === 'string' ? body.command : undefined,
-            });
-        } catch (err) {
-            setResumeFeedback({ type: 'error', message: getSpaCocClientErrorMessage(err, 'Failed to launch resume command.') });
-        } finally {
-            setResumeLaunching(false);
-        }
-    };
-
-    // Copy a bare, paste-ready resume invocation (no `cd`) to the clipboard. The
-    // command string is resolved by the server (`launch: false`) so the provider
-    // and any remote/WSL path translation match the session — we never build it
-    // in the browser.
-    const copyResumeCommand = async () => {
-        if (!processId || !resumeSessionId) return;
-        setResumeFeedback(null);
-        try {
-            const body = await client.processes.resumeCli(processId, { launch: false });
-            const command = typeof body?.command === 'string' ? body.command : '';
-            if (!command) throw new Error('No resume command was returned.');
-            await copyToClipboard(command);
-            setResumeFeedback({ type: 'success', message: 'Copied resume command.', command });
-        } catch (err) {
-            setResumeFeedback({ type: 'error', message: getSpaCocClientErrorMessage(err, 'Failed to copy resume command.') });
-        }
-    };
-
     const handleFork = useCallback(async () => {
         if (!processId || forking) return;
         setForking(true);
@@ -2649,18 +2593,11 @@ export function ChatDetail({ taskId, onBack, workspaceId, sourceSelectionId, sou
         toolInventoryTarget,
         turnsCount: turns.length,
         isPending,
-        resumeSessionId,
-        resumeLaunching,
-        onLaunchInteractiveResume: () => { void launchInteractiveResume(); },
-        onCopyResumeCommand: () => { void copyResumeCommand(); },
         onFork: metadataProcess && task?.status === 'completed' ? handleFork : undefined,
         forking,
         onStartFreshSameContext,
         startingFreshSameContext,
-        // Deps deliberately omit launchInteractiveResume / copyResumeCommand:
-        // both are plain functions re-created every render, so including them
-        // would rebuild the bundle — and re-emit it — on every poll.
-    }), [metadataProcess, toolInventoryTarget, turns.length, isPending, resumeSessionId, resumeLaunching, task?.status, handleFork, forking, onStartFreshSameContext, startingFreshSameContext]);
+    }), [metadataProcess, toolInventoryTarget, turns.length, isPending, task?.status, handleFork, forking, onStartFreshSameContext, startingFreshSameContext]);
 
     const onHeaderMetadataChangeRef = useRef(onHeaderMetadataChange);
     onHeaderMetadataChangeRef.current = onHeaderMetadataChange;
@@ -2687,14 +2624,10 @@ export function ChatDetail({ taskId, onBack, workspaceId, sourceSelectionId, sou
                     isPopOut={isPopOut}
                     loading={loading}
                     turns={turns}
-                    resumeLaunching={headerMetadata.resumeLaunching}
-                    resumeSessionId={headerMetadata.resumeSessionId}
                     isPending={headerMetadata.isPending}
                     copied={copied}
                     setCopied={setCopied}
                     taskId={taskId}
-                    onLaunchInteractiveResume={headerMetadata.onLaunchInteractiveResume}
-                    onCopyResumeCommand={headerMetadata.onCopyResumeCommand}
                     onPopOut={handlePopOut}
                     onFloat={handleFloat}
                     title={chatTitle}
@@ -2814,7 +2747,6 @@ export function ChatDetail({ taskId, onBack, workspaceId, sourceSelectionId, sou
                         onEditTurn={edit.startEdit}
                         editTurnDisabledReason={editTurnDisabledReason}
                         renderInlineTurnEditor={renderInlineTurnEditor}
-                        noteEdits={noteEdits}
                         processId={processId ?? bareTaskId}
                         openNotePath={openNotePath}
                         processType={fullTask?.type ?? task?.type}
@@ -2995,8 +2927,6 @@ export function ChatDetail({ taskId, onBack, workspaceId, sourceSelectionId, sou
                     onRetryTask={canRetryFailedTask ? handleRetrySameTask : undefined}
                     retryingTask={retryingTask}
                     disabledPlaceholder={nonRetryableFollowUpError ? 'Cannot continue this stopped chat.' : undefined}
-                    resumeFeedback={resumeFeedback}
-                    onDismissResumeFeedback={() => setResumeFeedback(null)}
                     suggestions={suggestions}
                     followUpInput={followUpInput}
                     setFollowUpInput={setFollowUpInput}

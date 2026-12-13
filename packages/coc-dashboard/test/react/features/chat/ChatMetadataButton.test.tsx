@@ -3,8 +3,7 @@
  * Tests for ChatMetadataButton — the shared conversation "i" button.
  *
  * Covers the gates it owns on behalf of every chat header: nothing rendered
- * while the chat is pending or before a merged process exists, and the
- * desktop-only resume props dropped on mobile.
+ * while the chat is pending or before a merged process exists.
  */
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { render, screen } from '@testing-library/react';
@@ -31,10 +30,6 @@ const BASE: ChatHeaderMetadata = {
     metadataProcess: { id: 'proc-1', metadata: { model: 'gpt-4' } },
     turnsCount: 3,
     isPending: false,
-    resumeSessionId: 'sess-1',
-    resumeLaunching: false,
-    onLaunchInteractiveResume: vi.fn(),
-    onCopyResumeCommand: vi.fn(),
     forking: false,
 };
 
@@ -70,21 +65,6 @@ describe('ChatMetadataButton', () => {
     it('renders nothing without a merged process', () => {
         const { container } = renderButton({ metadataProcess: null });
         expect(container.innerHTML).toBe('');
-    });
-
-    it('drops the resume props on mobile', () => {
-        mockBreakpoint.isMobile = true;
-        renderButton();
-        expect(popoverProps[0].resumeSessionId).toBeUndefined();
-        expect(popoverProps[0].onLaunchInteractiveResume).toBeUndefined();
-        expect(popoverProps[0].onCopyResumeCommand).toBeUndefined();
-    });
-
-    it('keeps the resume props on desktop', () => {
-        renderButton();
-        expect(popoverProps[0].resumeSessionId).toBe('sess-1');
-        expect(popoverProps[0].onLaunchInteractiveResume).toBeTypeOf('function');
-        expect(popoverProps[0].onCopyResumeCommand).toBeTypeOf('function');
     });
 
     it('forwards fork, fresh-context and extra rows untouched on both tiers', () => {

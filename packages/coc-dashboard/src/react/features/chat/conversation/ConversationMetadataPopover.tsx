@@ -598,12 +598,6 @@ export interface ConversationMetadataPopoverProps {
      * the "Additional instructions" editor action.
      */
     turnsCount?: number;
-    /** When provided, a "Resume In CLI" action button is shown at the bottom of the popover. */
-    resumeSessionId?: string | null;
-    resumeLaunching?: boolean;
-    onLaunchInteractiveResume?: () => void;
-    /** When provided (and a resumable session exists), a "Copy Command" action button is shown beside "Resume In CLI". */
-    onCopyResumeCommand?: () => void;
     /** When provided, a "Fork conversation" action button is shown at the bottom of the popover. */
     onFork?: () => void;
     forking?: boolean;
@@ -627,7 +621,7 @@ export interface ConversationMetadataPopoverProps {
 
 const DEFAULT_TRIGGER_CLASS = 'inline-flex items-center justify-center w-[26px] h-[26px] rounded text-[12px] font-semibold italic text-[#848484] hover:text-[#1e1e1e] dark:hover:text-[#cccccc] hover:bg-[#e8e8e8] dark:hover:bg-[#2d2d2d] transition-colors flex-shrink-0';
 
-export function ConversationMetadataPopover({ process, toolInventoryTarget, turnsCount, resumeSessionId, resumeLaunching, onLaunchInteractiveResume, onCopyResumeCommand, onFork, forking, onStartFreshSameContext, startingFreshSameContext, extraRows, triggerClassName }: ConversationMetadataPopoverProps) {
+export function ConversationMetadataPopover({ process, toolInventoryTarget, turnsCount, onFork, forking, onStartFreshSameContext, startingFreshSameContext, extraRows, triggerClassName }: ConversationMetadataPopoverProps) {
     const [open, setOpen] = useState(false);
     const [copyState, setCopyState] = useState<{ process: any; status: 'copying' | 'copied' | 'failed' }>();
     const copyStatus = copyState?.process === process ? copyState.status : undefined;
@@ -812,30 +806,8 @@ export function ConversationMetadataPopover({ process, toolInventoryTarget, turn
                     </div>
                 )}
             </div>
-            {(resumeSessionId && (onLaunchInteractiveResume || onCopyResumeCommand) || onFork || onStartFreshSameContext || toolInventoryTarget) && (
+            {(onFork || onStartFreshSameContext || toolInventoryTarget) && (
                 <div className="mt-3 pt-2 border-t border-[#e0e0e0] dark:border-[#3c3c3c] flex flex-wrap gap-2">
-                    {resumeSessionId && onLaunchInteractiveResume && (
-                        <button
-                            type="button"
-                            disabled={resumeLaunching}
-                            onClick={() => { onLaunchInteractiveResume(); setOpen(false); }}
-                            className="inline-flex items-center gap-1.5 px-2 py-1 rounded text-xs text-[#0078d4] dark:text-[#3794ff] border border-[#0078d4] dark:border-[#3794ff] hover:bg-[#e8f0fb] dark:hover:bg-[#1a2a40] disabled:opacity-50 disabled:cursor-not-allowed transition-colors"
-                        >
-                            <span>▶</span>
-                            {resumeLaunching ? 'Launching…' : 'Resume In CLI'}
-                        </button>
-                    )}
-                    {resumeSessionId && onCopyResumeCommand && (
-                        <button
-                            type="button"
-                            onClick={() => { onCopyResumeCommand(); setOpen(false); }}
-                            title="Copy a bare, paste-ready resume command to the clipboard"
-                            className="inline-flex items-center gap-1.5 px-2 py-1 rounded text-xs text-[#0078d4] dark:text-[#3794ff] border border-[#0078d4] dark:border-[#3794ff] hover:bg-[#e8f0fb] dark:hover:bg-[#1a2a40] disabled:opacity-50 disabled:cursor-not-allowed transition-colors"
-                        >
-                            <span>⧉</span>
-                            Copy Command
-                        </button>
-                    )}
                     {onStartFreshSameContext && (
                         <button
                             type="button"

@@ -1415,7 +1415,7 @@ export type { HeapSnapshot, HeapMonitorConfig } from './admin/heap-monitor';
 // ============================================================================
 
 /** @internal */ export { registerApiRoutes } from './core/api-handler';
-/** @internal */ export { registerProcessResumeRoutes, registerFreshChatTerminalRoutes } from './processes/process-resume-handler';
+/** @internal */ export { registerFreshChatTerminalRoutes } from './processes/process-resume-handler';
 /** @internal */ export { registerQueueRoutes } from './queue/queue-handler';
 /** @internal */ export { registerTaskRoutes, registerTaskWriteRoutes } from './tasks/tasks-handler';
 /** @internal */ export { registerTaskGenerationRoutes } from './tasks/task-generation-handler';

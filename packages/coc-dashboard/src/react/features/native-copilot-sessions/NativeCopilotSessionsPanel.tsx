@@ -656,13 +656,10 @@ function SessionDetailView({ detail, workspaceId, onBack }: { detail: NativeCliS
                 isPopOut={true}
                 loading={false}
                 turns={conversation}
-                resumeLaunching={false}
-                resumeSessionId={undefined}
                 isPending={false}
                 copied={copied}
                 setCopied={setCopied}
                 taskId={detail.id}
-                onLaunchInteractiveResume={() => {}}
                 onPopOut={() => {}}
                 onFloat={() => {}}
                 title={title}
@@ -739,7 +736,6 @@ function SessionDetailView({ detail, workspaceId, onBack }: { detail: NativeCliS
                 isActiveGeneration={false}
                 isCancelling={false}
                 error={null}
-                resumeFeedback={null}
                 suggestions={[]}
                 followUpInput={followUpInput}
                 setFollowUpInput={setFollowUpInput}

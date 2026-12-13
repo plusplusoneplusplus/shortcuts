@@ -605,18 +605,6 @@ export interface PromoteToRalphResult {
   synthesisTaskId: string;
 }
 
-export interface ProcessResumeCliResponse extends JsonObject {
-  processId?: string;
-  sessionId?: string;
-  workingDirectory?: string;
-  /** CLI tool the resume command targets: copilot | codex | claude. */
-  provider?: string;
-  launched?: boolean;
-  terminal?: string;
-  reason?: string;
-  command?: string;
-}
-
 export interface ProcessOutputResponse {
   content: string;
   format: string;

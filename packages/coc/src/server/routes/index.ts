@@ -68,7 +68,7 @@ import { registerPrRoutes, warmPullRequestWorkspaceCache } from '../repos/pr-rou
 import { registerGenericClassificationRoutes } from '../repos/generic-classification-handler';
 import { registerLogsRoutes } from '../logging/logs-routes';
 import { RepoTreeService } from '../repos/tree-service';
-import { registerProcessResumeRoutes, registerFreshChatTerminalRoutes } from '../processes/process-resume-handler';
+import { registerFreshChatTerminalRoutes } from '../processes/process-resume-handler';
 import { registerWorkspaceSummaryRoutes } from '../workspaces/workspace-summary-handler';
 import { registerTemplateRoutes, registerTemplateWriteRoutes } from '../templates/templates-handler';
 import { registerNotesRoutes, registerNotesWriteRoutes, createNoteCommentKind, registerNotesImageRoutes, registerNotesGitRoutes, registerNotesGitAutoCommitRoutes, registerNotesFilePreviewRoutes, registerNotesRootsRoutes, registerPaperAnnotationsRoutes, registerPaperIngestRoutes } from '../notes/notes-handler';
@@ -719,9 +719,6 @@ export function registerAllRoutes(routes: Route[], opts: RegisterRoutesOptions):
     registerProviderInstallRoutes(routes, {
         // __dirname at runtime = dist/server/routes/; package root is 3 levels up.
         cocInstallDir: path.join(__dirname, '../../..'),
-    });
-    registerProcessResumeRoutes(routes, store, undefined, {
-        getDefaultProvider: resolveConcreteDefaultProvider,
     });
     registerFreshChatTerminalRoutes(routes, undefined, {
         getProvider: resolveConcreteDefaultProvider,
