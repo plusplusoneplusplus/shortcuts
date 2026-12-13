@@ -53,6 +53,7 @@ import { ProjectMenuButton, type ProjectMenuAction } from './ProjectMenu';
 import { DateDivider } from '../chat/conversation/DateDivider';
 import { detachFromProject, PROJECT_SETTINGS_SAVED_EVENT } from './projectActions';
 import { RemoteStatusDot } from '../remote-shell/RemoteStatusDot';
+import { ProjectFilesPanel } from './ProjectFilesPanel';
 import {
     GLOBAL_WORKSPACE_ID,
     chatHash,
@@ -105,6 +106,7 @@ function useGroupMembers(project: ShellProject | null, refreshKey: unknown = nul
     const [threadsState, setThreadsState] = useState<ProjectThreadsState>({});
     const [sandboxSetup, setSandboxSetup] = useState<Record<string, ProjectSandboxSetup> | undefined>(undefined);
     const [models, setModels] = useState<ProjectModels | undefined>(undefined);
+    const [instructions, setInstructions] = useState<string | undefined>(undefined);
     const [error, setError] = useState<string | null>(null);
     const [tick, setTick] = useState(0);
     const groupId = project?.kind === 'group' ? project.workspaceId : null;
@@ -121,6 +123,7 @@ function useGroupMembers(project: ShellProject | null, refreshKey: unknown = nul
     useEffect(() => {
         setMembers(null);
         setModels(undefined);
+        setInstructions(undefined);
         setRunOn(undefined);
         setOrchestratorId(null);
         setThreadsState({});
@@ -135,6 +138,7 @@ function useGroupMembers(project: ShellProject | null, refreshKey: unknown = nul
                 setOrchestratorId(details.orchestratorProcessId ?? null);
                 setSandboxSetup(details.sandboxSetup);
                 setModels(details.models);
+                setInstructions(details.instructions);
                 setThreadsState({ adoptedAt: details.adoptedAt, threadMarks: details.threadMarks });
                 setError(null);
                 // First time in the Projects look: chats that already finished become resolved threads.
@@ -152,7 +156,7 @@ function useGroupMembers(project: ShellProject | null, refreshKey: unknown = nul
         if (!groupId) return;
         updateProjectThreads(groupId, { threadId, resolved }, baseUrl).then(setThreadsState).catch(() => { /* keep the old stage */ });
     }, [groupId, baseUrl]);
-    return { members, runOn, orchestratorId, sandboxSetup, models, threadsState, markThread, error, reload: useCallback(() => setTick(t => t + 1), []) };
+    return { members, runOn, orchestratorId, sandboxSetup, models, instructions, threadsState, markThread, error, reload: useCallback(() => setTick(t => t + 1), []) };
 }
 
 /** Resolve / Reopen for this server's chats; the returned marks apply until the chat list catches up. */
@@ -215,7 +219,7 @@ export function MoveChat({ scope, taskId, choices, bare = false }: { scope: Chat
 
 export function ContextTab({ scope, taskId, choices }: { scope: ChatScope; taskId: string | null; choices: ProjectChoice[] }) {
     const project = scope.kind === 'project' ? scope.project : null;
-    const { members, runOn, sandboxSetup, error, reload } = useGroupMembers(project);
+    const { members, runOn, sandboxSetup, instructions, error, reload } = useGroupMembers(project);
     const [attachOpen, setAttachOpen] = useState(false);
     const [actionError, setActionError] = useState<string | null>(null);
 
@@ -243,6 +247,7 @@ export function ContextTab({ scope, taskId, choices }: { scope: ChatScope; taskI
 
     return (
         <div className="flex flex-col gap-2 p-3" data-testid="projects-context">
+            {project.kind === 'group' && <ProjectFilesPanel project={project} instructions={instructions} canEdit={canEdit} />}
             <div className="flex items-center justify-between">
                 <div className="text-[12.5px] font-semibold">Repos and folders</div>
                 {canEdit && (

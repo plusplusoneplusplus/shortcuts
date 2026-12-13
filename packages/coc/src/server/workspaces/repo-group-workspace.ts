@@ -77,6 +77,8 @@ export interface RepoGroupFile {
     pinnedAt?: string;
     /** Rules every chat in the project reads (orchestrator and threads, sandbox threads too). */
     instructions?: string;
+    /** Project files (paths relative to the project's `files/` folder) named in every chat's context. */
+    pinnedFiles?: string[];
     /** Default AI selection for the orchestrator and for threads it starts. */
     models?: RepoGroupModels;
     /** Per-project override of `chat.usageLimitAutoRetry`; absent = follow the global setting. */
@@ -156,9 +158,10 @@ export function projectAppearance(file: Pick<RepoGroupFile, 'icon' | 'color' | '
 }
 
 /** Project settings fields for the single-project API responses. */
-export function projectSettings(file: Pick<RepoGroupFile, 'instructions' | 'models' | 'usageLimitAutoRetry'>): Pick<RepoGroupFile, 'instructions' | 'models' | 'usageLimitAutoRetry'> {
+export function projectSettings(file: Pick<RepoGroupFile, 'instructions' | 'pinnedFiles' | 'models' | 'usageLimitAutoRetry'>): Pick<RepoGroupFile, 'instructions' | 'pinnedFiles' | 'models' | 'usageLimitAutoRetry'> {
     return {
         ...(file.instructions ? { instructions: file.instructions } : {}),
+        ...(file.pinnedFiles?.length ? { pinnedFiles: file.pinnedFiles } : {}),
         ...(file.models ? { models: file.models } : {}),
         ...(typeof file.usageLimitAutoRetry === 'boolean' ? { usageLimitAutoRetry: file.usageLimitAutoRetry } : {}),
     };
@@ -219,6 +222,17 @@ export function isRepoGroupWorkspaceId(id: string): boolean {
 
 function groupRootPath(dataDir: string, groupId: string): string {
     return path.join(dataDir, 'repos', groupId);
+}
+
+/** Folder name, inside the group root, of the project's shared files. */
+export const PROJECT_FILES_DIR_NAME = 'files';
+
+/** Most files a project can pin. */
+export const PROJECT_PINNED_FILES_MAX = 50;
+
+/** The project's shared files folder: kept across threads, readable and writable by every chat. */
+export function projectFilesRoot(dataDir: string, groupId: string): string {
+    return path.join(groupRootPath(dataDir, groupId), PROJECT_FILES_DIR_NAME);
 }
 
 function groupFilePath(dataDir: string, groupId: string): string {
@@ -368,6 +382,7 @@ function writeGroupFile(dataDir: string, groupId: string, file: RepoGroupFile): 
         ...(file.archivedAt ? { archivedAt: file.archivedAt } : {}),
         ...(file.pinnedAt ? { pinnedAt: file.pinnedAt } : {}),
         ...(file.instructions ? { instructions: file.instructions } : {}),
+        ...(file.pinnedFiles?.length ? { pinnedFiles: file.pinnedFiles } : {}),
         ...(file.models ? { models: file.models } : {}),
         ...(typeof file.usageLimitAutoRetry === 'boolean' ? { usageLimitAutoRetry: file.usageLimitAutoRetry } : {}),
     };
@@ -467,6 +482,7 @@ export function readRepoGroup(
         const archivedAt = parseArchivedAt(parsed.archivedAt);
         const pinnedAt = parseArchivedAt(parsed.pinnedAt);
         const instructions = parseInstructions(parsed.instructions);
+        const pinnedFiles = parsePinnedFiles((parsed as { pinnedFiles?: unknown }).pinnedFiles);
         const models = parseModels(parsed.models);
         return {
             name: parsed.name,
@@ -483,6 +499,7 @@ export function readRepoGroup(
             ...(archivedAt ? { archivedAt } : {}),
             ...(pinnedAt ? { pinnedAt } : {}),
             ...(instructions ? { instructions } : {}),
+            ...(pinnedFiles ? { pinnedFiles } : {}),
             ...(models ? { models } : {}),
             ...(typeof parsed.usageLimitAutoRetry === 'boolean' ? { usageLimitAutoRetry: parsed.usageLimitAutoRetry } : {}),
         };
@@ -640,6 +657,7 @@ async function updateRepoGroupUnlocked(
         pinnedAt: updates.pinned === undefined ? current.pinnedAt
             : updates.pinned ? (current.pinnedAt ?? new Date().toISOString()) : undefined,
         instructions: updates.instructions === undefined ? current.instructions : checkInstructions(updates.instructions),
+        pinnedFiles: current.pinnedFiles,
         models: patchModels(current.models, updates.models),
         usageLimitAutoRetry: updates.usageLimitAutoRetry === undefined ? current.usageLimitAutoRetry
             : updates.usageLimitAutoRetry ?? undefined,
@@ -710,6 +728,61 @@ export async function claimRepoGroupOrchestrator(
         if (existing && existing !== processId && (isQueued(existing) || await store.getProcess(existing))) return existing;
         writeGroupFile(dataDir, groupId, { ...current, orchestratorProcessId: processId, adoptedAt: current.adoptedAt ?? new Date().toISOString() });
         return processId;
+    });
+}
+
+/**
+ * A project file path as stored in {@link RepoGroupFile.pinnedFiles}: forward
+ * slashes, no leading `./` or `/`, no empty, `.` or `..` segments. Undefined
+ * when the path is not a plain relative path.
+ */
+export function normalizeProjectFilePath(value: string): string | undefined {
+    if (value.includes('\0')) return undefined;
+    const parts = value.replace(/\\/g, '/').split('/').filter(part => part !== '' && part !== '.');
+    if (parts.length === 0 || parts.some(part => part === '..') || /^[a-zA-Z]:$/.test(parts[0])) return undefined;
+    return parts.join('/');
+}
+
+function parsePinnedFiles(value: unknown): string[] | undefined {
+    if (!Array.isArray(value)) return undefined;
+    const parsed = [...new Set(value
+        .map(entry => typeof entry === 'string' ? normalizeProjectFilePath(entry) : undefined)
+        .filter((entry): entry is string => !!entry))].slice(0, PROJECT_PINNED_FILES_MAX);
+    return parsed.length > 0 ? parsed : undefined;
+}
+
+/**
+ * Change the project's pinned files: pin or unpin one path, or follow a
+ * rename/move (`from` -> `to`; a folder carries the pins under it) or a delete
+ * (`removed`; a folder drops the pins under it). Returns the resulting pins,
+ * or `undefined` when the group does not exist.
+ */
+export async function updateRepoGroupPinnedFiles(
+    dataDir: string,
+    groupId: string,
+    change: { pin: string; pinned: boolean } | { from: string; to: string } | { removed: string },
+): Promise<string[] | undefined> {
+    return withRepoGroupMutation(dataDir, async () => {
+        const current = readRepoGroup(dataDir, groupId);
+        if (!current) return undefined;
+        const pins = current.pinnedFiles ?? [];
+        const under = (pin: string, base: string) => pin === base || pin.startsWith(`${base}/`);
+        let next: string[];
+        if ('pin' in change) {
+            next = change.pinned ? [...pins.filter(p => p !== change.pin), change.pin] : pins.filter(p => p !== change.pin);
+            if (next.length > PROJECT_PINNED_FILES_MAX) {
+                throw new RepoGroupValidationError(`A project can pin at most ${PROJECT_PINNED_FILES_MAX} files`);
+            }
+        } else if ('from' in change) {
+            next = pins.map(p => under(p, change.from) ? change.to + p.slice(change.from.length) : p);
+        } else {
+            next = pins.filter(p => !under(p, change.removed));
+        }
+        next = [...new Set(next)];
+        if (next.join('\n') !== pins.join('\n')) {
+            writeGroupFile(dataDir, groupId, { ...current, pinnedFiles: next.length > 0 ? next : undefined });
+        }
+        return next;
     });
 }
 

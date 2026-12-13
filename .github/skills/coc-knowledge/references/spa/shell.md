@@ -253,8 +253,13 @@ hidden. It is laid out like the Claude app and is UI only:
   opened in the panel shows the same PRs and artifacts as an outputs bar under
   its header (`ThreadOutputsBar`); a thread opens inside the panel with "Open full
   width", a sandbox thread as `RemoteChatPane`) and
-  Context (repos with Attach/Detach, and "Move this chat" for local chats via
-  `processes.move`).
+  Context (group projects first show `ProjectFilesPanel`: an Instructions card
+  whose Edit opens project settings, Pinned files with Unpin and a drop zone
+  that pins dragged rows or uploads and pins OS files, and the Project files
+  browser over `/api/repo-groups/:id/files` with breadcrumbs, New folder,
+  Upload/drop, a row ⋯ menu (Open, Pin, Download, Rename, Delete), a 15 s and
+  on-focus refresh, and a storage line; then repos with Attach/Detach, and
+  "Move this chat" for local chats via `processes.move`).
 - Sidebar project rows say "Running" (spinner) while the project has chats
   running or queued: `ProjectActivityFeed` per group project reads the group
   chat feed's counts (`useRepoGroupChatFeed`, page size 1, live on process and

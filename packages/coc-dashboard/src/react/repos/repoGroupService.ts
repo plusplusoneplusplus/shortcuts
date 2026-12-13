@@ -74,6 +74,8 @@ export interface RepoGroupDetails {
     sandboxSetup?: Record<string, ProjectSandboxSetup>;
     /** Rules every chat in the project reads (project settings). */
     instructions?: string;
+    /** Project files (relative to its files folder) named in every chat's context. */
+    pinnedFiles?: string[];
     /** Default AI picks for the orchestrator and for threads (project settings). */
     models?: ProjectModels;
     /** Per-project usage-limit auto-retry; absent = the global Chat setting. */
