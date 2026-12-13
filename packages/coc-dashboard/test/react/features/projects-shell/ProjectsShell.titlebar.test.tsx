@@ -18,7 +18,6 @@ vi.mock('../../../../src/react/hooks/ui/useBreakpoint', () => ({
 }));
 vi.mock('../../../../src/react/features/projects-shell/useProjectChats', () => ({
     useProjectChats: () => ({ chats: [], loading: false, error: null, reload: vi.fn() }),
-    useProjectMemberIds: () => [],
 }));
 vi.mock('../../../../src/react/features/projects-shell/InboxView', () => ({
     InboxView: () => null,
