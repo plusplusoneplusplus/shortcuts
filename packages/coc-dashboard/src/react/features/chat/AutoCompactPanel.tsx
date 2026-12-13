@@ -98,8 +98,7 @@ export function AutoCompactPanel(props: AutoCompactPanelProps) {
     const runtime = describeAutoCompact(state, status, usedTokens);
     const locked = !!props.jobManaged || !!props.readOnly;
     const switchDisabled = locked || (!!props.providerUnsupported && !draftEnabled);
-    const warning = tokenLimit === undefined ? 'Context limit unknown; this threshold may not fire before the window fills.'
-        : threshold !== undefined && threshold >= tokenLimit ? 'Threshold meets/exceeds the context limit; it may not fire before the window fills.' : undefined;
+    const warning = tokenLimit === undefined ? 'Context limit unknown; this threshold may not fire before the window fills.' : undefined;
     let message: string | undefined;
     if (invalid) message = 'Enter a positive k value, up to 3 decimals, within the safe token range.';
     else if (saveState.kind === 'error') message = `Could not save: ${saveState.message}`;
