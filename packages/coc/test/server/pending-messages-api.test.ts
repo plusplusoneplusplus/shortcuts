@@ -1,13 +1,14 @@
 /**
  * Tests that:
  * 1. POST /api/processes/:id/pending-messages appends a message and returns 201
- * 2. DELETE /api/processes/:id/pending-messages/:msgId removes the message and returns 204
+ * 2. ChatActions.deleteQueued (ChatService.DeleteQueuedMessage) removes one message
  * 3. 404 for non-existent process
  * 4. 400 for missing content
  * 5. Messages persist on the process record
  * 6. DELETE is idempotent (missing msgId still returns 204)
  */
 
+import { createChatActions } from '../../src/server/processes/chat-actions';
 import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
 import * as http from 'http';
 import * as fs from 'fs';
@@ -50,28 +51,6 @@ function postJSON(
     });
 }
 
-function httpDelete(
-    url: string,
-): Promise<{ status: number; body: string }> {
-    return new Promise((resolve, reject) => {
-        const parsed = new URL(url);
-        const req = http.request(
-            {
-                hostname: parsed.hostname,
-                port: parsed.port,
-                path: parsed.pathname + parsed.search,
-                method: 'DELETE',
-            },
-            (res) => {
-                const chunks: Buffer[] = [];
-                res.on('data', (chunk: Buffer) => chunks.push(chunk));
-                res.on('end', () => resolve({ status: res.statusCode || 0, body: Buffer.concat(chunks).toString('utf-8') }));
-            }
-        );
-        req.on('error', reject);
-        req.end();
-    });
-}
 
 function httpGet(
     url: string,
@@ -238,50 +217,29 @@ describe('Pending Messages API', () => {
     // DELETE /api/processes/:id/pending-messages/:msgId
     // ========================================================================
 
-    describe('DELETE /api/processes/:id/pending-messages/:msgId', () => {
-        it('removes a pending message and returns 204', async () => {
-            await addProcess('proc-del-1');
-
-            const postRes = await postJSON(`${baseUrl}/api/processes/proc-del-1/pending-messages`, {
-                content: 'To be removed',
-            });
-            const { message } = JSON.parse(postRes.body);
-
-            const delRes = await httpDelete(`${baseUrl}/api/processes/proc-del-1/pending-messages/${message.id}`);
-            expect(delRes.status).toBe(204);
-
-            const proc = await store.getProcess('proc-del-1');
-            expect(proc?.pendingMessages ?? []).toHaveLength(0);
-        });
+    describe('ChatActions.deleteQueued (DeleteQueuedMessage)', () => {
+        const actions = () => createChatActions({ store });
 
         it('removes only the targeted message', async () => {
             await addProcess('proc-del-2');
-
-            const res1 = await postJSON(`${baseUrl}/api/processes/proc-del-2/pending-messages`, {
-                content: 'Keep this',
-            });
-            const res2 = await postJSON(`${baseUrl}/api/processes/proc-del-2/pending-messages`, {
-                content: 'Remove this',
-            });
+            await postJSON(`${baseUrl}/api/processes/proc-del-2/pending-messages`, { content: 'Keep this' });
+            const res2 = await postJSON(`${baseUrl}/api/processes/proc-del-2/pending-messages`, { content: 'Remove this' });
             const msg2 = JSON.parse(res2.body).message;
 
-            await httpDelete(`${baseUrl}/api/processes/proc-del-2/pending-messages/${msg2.id}`);
+            await actions().deleteQueued('proc-del-2', msg2.id);
 
             const proc = await store.getProcess('proc-del-2');
             expect(proc?.pendingMessages).toHaveLength(1);
             expect(proc?.pendingMessages?.[0].content).toBe('Keep this');
         });
 
-        it('returns 204 even if msgId does not exist (idempotent)', async () => {
+        it('is idempotent for an unknown message id', async () => {
             await addProcess('proc-del-3');
-
-            const delRes = await httpDelete(`${baseUrl}/api/processes/proc-del-3/pending-messages/nonexistent-id`);
-            expect(delRes.status).toBe(204);
+            await expect(actions().deleteQueued('proc-del-3', 'nonexistent-id')).resolves.toBeUndefined();
         });
 
-        it('returns 404 for non-existent process', async () => {
-            const delRes = await httpDelete(`${baseUrl}/api/processes/nonexistent/pending-messages/some-id`);
-            expect(delRes.status).toBe(404);
+        it('refuses an unknown chat with 404', async () => {
+            await expect(actions().deleteQueued('nonexistent', 'some-id')).rejects.toMatchObject({ status: 404 });
         });
     });
 
