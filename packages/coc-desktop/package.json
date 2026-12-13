@@ -20,6 +20,7 @@
     "test:run": "vitest run"
   },
   "dependencies": {
+    "@plusplusoneplusplus/coc-api": "^0.1.0",
     "@plusplusoneplusplus/coc-native": "^0.1.0",
     "@plusplusoneplusplus/coc": "^1.2.0",
     "@plusplusoneplusplus/coccontainer": "^0.1.0",

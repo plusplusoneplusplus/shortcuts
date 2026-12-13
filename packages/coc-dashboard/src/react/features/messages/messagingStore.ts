@@ -7,7 +7,7 @@
 
 import { useSyncExternalStore } from 'react';
 import {
-    ConversationKind, MessagingService, MessagingState, createCocClient, createCocTransport,
+    ConversationKind, GroupAlerts, MessagingService, MessagingState, createCocClient, createCocTransport,
     type ChatMessage, type Conversation, type WatchMessagesResponse,
 } from '@plusplusoneplusplus/coc-api';
 import { getRawApiBase } from '../../utils/config';
@@ -36,6 +36,9 @@ export interface MessagingSnapshot {
     messagesLoading: boolean;
     /** userId -> expiry (ms) of people typing in the open chat. */
     typing: Record<string, number>;
+    /** Group chat alerts and do-not-disturb for desktop notifications. */
+    groups: GroupAlerts;
+    doNotDisturb: boolean;
     /** Last failure of a user action, shown above the composer. */
     actionError: string;
 }
@@ -71,6 +74,7 @@ export class MessagingStore {
     private snapshot: MessagingSnapshot = {
         state: MessagingState.UNSPECIFIED, error: '', myName: '', totalUnread: 0, conversations: [], conversationsLoaded: false,
         openChatId: null, messages: [], messagesLoading: false, typing: {}, actionError: '',
+        groups: GroupAlerts.MENTIONS_AND_REPLIES, doNotDisturb: false,
     };
     private readonly listeners = new Set<() => void>();
     private users = 0;
@@ -162,6 +166,13 @@ export class MessagingStore {
         this.set({ conversations: this.snapshot.conversations.map(c => c.id === chatId ? { ...c, muted } : c) });
     }
 
+    async setNotifyPolicy(groups: GroupAlerts, doNotDisturb: boolean): Promise<void> {
+        await this.action(async () => {
+            const res = await this.client.updateNotifyPolicy({ notifyPolicy: { groups, doNotDisturb } });
+            this.set({ groups: res.notifyPolicy?.groups ?? groups, doNotDisturb: res.notifyPolicy?.doNotDisturb ?? doNotDisturb });
+        });
+    }
+
     typingNow(): void {
         const chatId = this.snapshot.openChatId;
         if (chatId) {this.client.sendTyping({ conversationId: chatId }).catch(() => undefined);}
@@ -233,7 +244,10 @@ export class MessagingStore {
 
     private start(): void {
         void this.client.getMessagingStatus({}).then(status => {
-            this.set({ state: status.state, error: status.error, myName: status.account?.displayName ?? '' });
+            this.set({
+                state: status.state, error: status.error, myName: status.account?.displayName ?? '',
+                groups: status.notifyPolicy?.groups || GroupAlerts.MENTIONS_AND_REPLIES, doNotDisturb: status.notifyPolicy?.doNotDisturb ?? false,
+            });
             if (status.state !== MessagingState.NOT_CONFIGURED) {this.watch();}
         }).catch(error => this.set({ error: errorText(error) }));
     }

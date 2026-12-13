@@ -3,7 +3,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import { create } from '@bufbuild/protobuf';
 import { timestampFromDate } from '@bufbuild/protobuf/wkt';
 import {
-    ChatMessageSchema, ConversationKind, ConversationSchema, MessagingState, WatchMessagesResponseSchema,
+    ChatMessageSchema, ConversationKind, GroupAlerts, ConversationSchema, MessagingState, WatchMessagesResponseSchema,
     type ChatMessage, type WatchMessagesResponse,
 } from '@plusplusoneplusplus/coc-api';
 import { MessagesView, useMessagesUnread } from '../../../../src/react/features/messages/MessagesView';
@@ -37,6 +37,7 @@ function fakeClient(state = MessagingState.READY) {
         markRead: vi.fn(async () => ({})),
         viewConversation: vi.fn(async () => ({})),
         setConversationMuted: vi.fn(async () => ({})),
+        updateNotifyPolicy: vi.fn(async (req: { notifyPolicy: unknown }) => ({ notifyPolicy: req.notifyPolicy })),
         watchMessages: vi.fn(async function* (_req: unknown, options: { signal: AbortSignal }) {
             while (!options.signal.aborted) {
                 const next = pending.shift() ?? await new Promise<WatchMessagesResponse | undefined>(resolve => {
@@ -137,5 +138,16 @@ describe('MessagesView', () => {
         fireEvent.click(screen.getByTestId('messages-mute'));
         await waitFor(() => expect(client.setConversationMuted).toHaveBeenCalledWith({ conversationId: DM, muted: true }));
         expect(await screen.findByTestId('messages-mute')).toHaveTextContent('Unmute');
+    });
+
+    it('changes desktop notification settings', async () => {
+        const { store, client } = fakeClient();
+        render(<MessagesView chatId={null} store={store} />);
+        fireEvent.click(await screen.findByTestId('messages-notify-settings'));
+        fireEvent.change(screen.getByTestId('messages-group-alerts'), { target: { value: String(GroupAlerts.ALL) } });
+        await waitFor(() => expect(client.updateNotifyPolicy).toHaveBeenCalledWith({ notifyPolicy: { groups: GroupAlerts.ALL, doNotDisturb: false } }));
+        fireEvent.click(screen.getByTestId('messages-dnd'));
+        await waitFor(() => expect(client.updateNotifyPolicy).toHaveBeenLastCalledWith({ notifyPolicy: { groups: GroupAlerts.ALL, doNotDisturb: true } }));
+        expect(screen.getByTestId('messages-notify-settings')).toHaveTextContent('🔕');
     });
 });

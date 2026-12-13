@@ -6,7 +6,7 @@
  */
 
 import { useEffect, useMemo, useRef, useState, type KeyboardEvent } from 'react';
-import { MessagingState, type ChatMessage, type Conversation } from '@plusplusoneplusplus/coc-api';
+import { GroupAlerts, MessagingState, type ChatMessage, type Conversation } from '@plusplusoneplusplus/coc-api';
 import { cn } from '../../ui';
 import { messagesChatHash, MESSAGES_HASH } from '../projects-shell/projectsModel';
 import {
@@ -149,6 +149,39 @@ function Composer({ store, disabled }: { store: MessagingStore; disabled: boolea
     );
 }
 
+function NotificationSettings({ store, groups, doNotDisturb }: { store: MessagingStore; groups: GroupAlerts; doNotDisturb: boolean }) {
+    const [open, setOpen] = useState(false);
+    return (
+        <div className="relative">
+            <button type="button" data-testid="messages-notify-settings" aria-expanded={open} onClick={() => setOpen(o => !o)}
+                title="Notification settings" className="rounded-md px-1.5 py-0.5 text-[13px] hover:bg-[#f0f0f0] dark:hover:bg-[#2a2a2a]">
+                {doNotDisturb ? '🔕' : '🔔'}
+            </button>
+            {open && (
+                <div className="absolute right-0 z-10 mt-1 flex w-[230px] flex-col gap-2 rounded-lg border border-[#e0e0e0] bg-white p-3 text-[12px] shadow-lg dark:border-[#3c3c3c] dark:bg-[#252526]">
+                    <div className="font-semibold">Desktop notifications</div>
+                    <div className={MUTED_TEXT}>Direct messages always notify.</div>
+                    <label className="flex flex-col gap-1">
+                        <span>Group chats and meetings</span>
+                        <select data-testid="messages-group-alerts" value={groups}
+                            onChange={e => void store.setNotifyPolicy(Number(e.target.value) as GroupAlerts, doNotDisturb)}
+                            className="rounded border border-[#c8c8c8] bg-transparent px-1 py-0.5 dark:border-[#4a4a4a]">
+                            <option value={GroupAlerts.MENTIONS_AND_REPLIES}>Mentions and replies</option>
+                            <option value={GroupAlerts.ALL}>All messages</option>
+                            <option value={GroupAlerts.OFF}>Off</option>
+                        </select>
+                    </label>
+                    <label className="flex items-center gap-2">
+                        <input type="checkbox" data-testid="messages-dnd" checked={doNotDisturb}
+                            onChange={e => void store.setNotifyPolicy(groups, e.target.checked)} />
+                        <span>Do not disturb</span>
+                    </label>
+                </div>
+            )}
+        </div>
+    );
+}
+
 function NotReady({ state, error }: { state: MessagingState; error: string }) {
     const text = state === MessagingState.NOT_CONFIGURED
         ? 'Teams chats are not set up on this server. Set the Teams IC3 region in Settings > Messaging.'
@@ -182,7 +215,10 @@ export function MessagesView({ chatId, store = getMessagingStore(), isMobile = f
         <div className={cn('flex min-h-0 flex-col border-r border-[#e0e0e0] dark:border-[#3c3c3c]', isMobile ? 'w-full' : 'w-[300px] shrink-0')}>
             <div className="flex items-center justify-between px-4 pt-4 pb-2">
                 <h1 className="m-0 text-[18px] font-bold">Messages</h1>
-                <span className={cn('text-[11px]', MUTED_TEXT)}>Teams</span>
+                <span className="flex items-center gap-1.5">
+                    <span className={cn('text-[11px]', MUTED_TEXT)}>Teams</span>
+                    <NotificationSettings store={store} groups={s.groups} doNotDisturb={s.doNotDisturb} />
+                </span>
             </div>
             <div className="min-h-0 flex-1 overflow-y-auto px-2 pb-2" data-testid="messages-list">
                 {!s.conversationsLoaded && <div className={cn('px-2 py-3 text-[13px]', MUTED_TEXT)}>Loading chats…</div>}
