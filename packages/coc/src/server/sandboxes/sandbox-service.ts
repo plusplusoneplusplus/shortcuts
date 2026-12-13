@@ -287,7 +287,9 @@ export class SandboxService {
      */
     async remove(id: string, options: { force?: boolean } = {}): Promise<SandboxInfo> {
         this.assertEnabled(this.manager.get(id));
-        return this.manager.release(id, options);
+        const removed = await this.manager.release(id, options);
+        await this.resolveChats(removed);
+        return removed;
     }
 
     /**
@@ -363,6 +365,49 @@ export class SandboxService {
         return results;
     }
 
+    /**
+     * Put a ready sandbox away to use later: uncommitted changes become a
+     * snapshot commit, the worktrees and folder go, the branch stays. Its
+     * chats keep their history; sending one a message restores the sandbox.
+     */
+    async park(id: string): Promise<SandboxInfo> {
+        const record = this.manager.get(id);
+        this.assertEnabled(record);
+        if (record && record.status !== 'ready' && record.status !== 'parked') {throw new SandboxError(409, 'Only a ready sandbox can be closed');}
+        const parked = record?.status === 'parked' ? record : await this.manager.release(id, { park: 'always' });
+        await this.resolveChats(parked);
+        return this.withChats(parked);
+    }
+
+    /**
+     * Before a turn in a chat whose workspace is a parked sandbox: bring the
+     * sandbox back so the turn has its folders. Anything else is left alone.
+     */
+    async ensureReadyForWorkspace(workspaceId: string | undefined): Promise<void> {
+        if (!workspaceId || !isSandboxWorkspaceId(workspaceId)) {return;}
+        const record = this.manager.get(workspaceId.slice(SANDBOX_WORKSPACE_PREFIX.length));
+        if (record?.status === 'parked') {await this.restore(record.id);}
+        if (record?.status === 'removed') {
+            this.assertEnabled(record);
+            await this.manager.revive(record.id);
+        }
+    }
+
+    /**
+     * Mark a closed or removed sandbox's chats resolved, so a chat whose folder
+     * is gone leaves the Inbox and Threads lists until it runs again.
+     */
+    private async resolveChats(record: SandboxInfo): Promise<void> {
+        const processes = await this.options.store.getAllProcesses({ workspaceId: record.workspaceId, exclude: ['conversation', 'toolCalls'] }).catch(() => []);
+        const at = this.now();
+        for (const proc of processes) {
+            if (proc.status === 'running' || proc.status === 'queued' || isResolvedThread(proc)) {continue;}
+            await this.options.store.updateProcess(proc.id, {
+                metadata: { ...(proc.metadata ?? {}), threadResolution: { resolved: true, at } } as typeof proc.metadata,
+            }).catch(() => undefined);
+        }
+    }
+
     /** Bring a parked sandbox back (`ready` again, its branches checked out). */
     async restore(id: string): Promise<SandboxInfo> {
         this.assertEnabled(this.manager.get(id));
@@ -413,7 +458,12 @@ export class SandboxService {
      */
     async sweepIdle(idleDays: number): Promise<string[]> {
         const hosting = this.options.isEnabled();
-        return this.manager.sweepIdle(idleDays, record => hosting || record.local === true);
+        const released = await this.manager.sweepIdle(idleDays, record => hosting || record.local === true);
+        for (const id of released) {
+            const record = this.manager.get(id);
+            if (record) {await this.resolveChats(record);}
+        }
+        return released;
     }
 
     /**
