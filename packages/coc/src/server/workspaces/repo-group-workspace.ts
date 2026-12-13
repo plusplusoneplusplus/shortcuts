@@ -89,6 +89,25 @@ export interface RepoGroupFile {
      * `project-chat-ownership.ts`), and turning this on moves them back.
      */
     memberChatsInRepos?: boolean;
+    /**
+     * Repos added by URL (GitHub, Azure DevOps or any git URL). An entry with
+     * `workspaceId` is linked to that member's checkout (the user's own clone
+     * or one CoC made); without it the repo has no checkout on this computer
+     * yet. `readOnly` and `note` live here only while unlinked; once linked
+     * they move to {@link readOnlyMembers} and {@link descriptions}.
+     */
+    remoteRepos?: ProjectRemoteRepo[];
+}
+
+/** One repo a project names by URL; see {@link RepoGroupFile.remoteRepos}. */
+export interface ProjectRemoteRepo {
+    url: string;
+    /** Branch to check out instead of the repo's default. */
+    branch?: string;
+    /** Member workspace that holds this repo's checkout. */
+    workspaceId?: string;
+    readOnly?: boolean;
+    note?: string;
 }
 
 /** A provider/model/effort pick, shaped like the dashboard composer's resolved selection. */
@@ -374,6 +393,7 @@ function writeGroupFile(dataDir: string, groupId: string, file: RepoGroupFile): 
     const descriptions = pruneDescriptions(file.descriptions, file.members);
     const readOnlyMembers = pruneReadOnlyMembers(file.readOnlyMembers, file.members);
     const sandboxSetup = parseSandboxSetup(file.sandboxSetup, file.members);
+    const remoteRepos = parseRemoteRepos(file.remoteRepos, file.members);
     const payload: RepoGroupFile = {
         name: file.name,
         members: file.members,
@@ -393,6 +413,7 @@ function writeGroupFile(dataDir: string, groupId: string, file: RepoGroupFile): 
         ...(file.models ? { models: file.models } : {}),
         ...(typeof file.usageLimitAutoRetry === 'boolean' ? { usageLimitAutoRetry: file.usageLimitAutoRetry } : {}),
         ...(file.memberChatsInRepos ? { memberChatsInRepos: true } : {}),
+        ...(remoteRepos ? { remoteRepos } : {}),
     };
     fs.writeFileSync(groupFilePath(dataDir, groupId), JSON.stringify(payload, null, 2) + '\n', 'utf-8');
 }
@@ -448,6 +469,85 @@ function parseSandboxSetup(value: unknown, members: readonly string[]): Record<s
     return Object.keys(parsed).length > 0 ? parsed : undefined;
 }
 
+/** Longest branch name accepted on a remote repo. */
+const BRANCH_MAX_LENGTH = 200;
+
+/** A branch name git would accept as a ref and that cannot be read as an option. */
+export function isSafeBranchName(value: string): boolean {
+    return value.length <= BRANCH_MAX_LENGTH && /^[A-Za-z0-9._/-]+$/.test(value) && !value.startsWith('-')
+        && !value.includes('..') && !value.startsWith('/') && !value.endsWith('/') && !value.endsWith('.lock');
+}
+
+/**
+ * Remote repo entries, tolerating junk. An entry linked to a workspace that is
+ * no longer a member is dropped (the member was detached), and the first entry
+ * per URL wins.
+ */
+/**
+ * True when a repo URL carries credentials: a password anywhere, or a user
+ * name on http(s). Allowed: `ssh://git@host`, `git@host:path`, and Azure
+ * DevOps clone URLs whose user name is the organization (`https://org@dev.azure.com/org/...`).
+ */
+export function repoUrlHasCredentials(url: string): boolean {
+    const m = /^([a-z][a-z0-9+.-]*):\/\/([^/?#]*)@([^/?#:]*)[^/?#]*\/([^/?#]*)/i.exec(url.trim()) ?? /^([a-z][a-z0-9+.-]*):\/\/([^/?#]*)@/i.exec(url.trim());
+    if (!m) return false;
+    const [, scheme, user, host = '', first = ''] = m;
+    if (user.includes(':')) return true;
+    if (scheme.toLowerCase() === 'ssh') return false;
+    const org = host.toLowerCase() === 'dev.azure.com' ? first : /^([^.]+)\.visualstudio\.com$/i.exec(host)?.[1];
+    return !org || user.toLowerCase() !== org.toLowerCase();
+}
+
+/** Replace the user name and password in any URL inside `text` with `***`. */
+export function redactUrlCredentials(text: string): string {
+    return text.replace(/\b([a-z][a-z0-9+.-]*:\/\/)[^\s/@]+@/gi, '$1***@');
+}
+
+function parseRemoteRepos(value: unknown, members: readonly string[]): ProjectRemoteRepo[] | undefined {
+    if (!Array.isArray(value)) return undefined;
+    const parsed: ProjectRemoteRepo[] = [];
+    const urls = new Set<string>();
+    for (const raw of value as Array<Partial<ProjectRemoteRepo> | null>) {
+        const url = typeof raw?.url === 'string' ? raw.url.trim() : '';
+        // A URL with credentials is never kept (it would reach git, logs and the API).
+        if (!url || urls.has(url) || repoUrlHasCredentials(url)) continue;
+        const workspaceId = typeof raw!.workspaceId === 'string' && raw!.workspaceId ? raw!.workspaceId : undefined;
+        if (workspaceId && !members.includes(workspaceId)) continue;
+        const branch = typeof raw!.branch === 'string' && isSafeBranchName(raw!.branch) ? raw!.branch : undefined;
+        const note = typeof raw!.note === 'string' && raw!.note.trim() ? raw!.note.trim().slice(0, REPO_GROUP_DESCRIPTION_MAX_LENGTH) : undefined;
+        urls.add(url);
+        parsed.push({
+            url,
+            ...(branch ? { branch } : {}),
+            ...(workspaceId ? { workspaceId } : {}),
+            ...(!workspaceId && raw!.readOnly === true ? { readOnly: true } : {}),
+            ...(!workspaceId && note ? { note } : {}),
+        });
+    }
+    return parsed.length > 0 ? parsed : undefined;
+}
+
+/**
+ * Read, change and write a project's file under the project write lock.
+ * `change` returns the next file, or `undefined` to leave it alone. Returns
+ * the file as written (or as read when unchanged); `undefined` when the
+ * project does not exist.
+ */
+export async function mutateRepoGroup(
+    dataDir: string,
+    groupId: string,
+    change: (current: RepoGroupFile) => RepoGroupFile | undefined | Promise<RepoGroupFile | undefined>,
+): Promise<RepoGroupFile | undefined> {
+    return withRepoGroupMutation(dataDir, async () => {
+        const current = readRepoGroup(dataDir, groupId);
+        if (!current) return undefined;
+        const next = await change(current);
+        if (!next) return current;
+        writeGroupFile(dataDir, groupId, next);
+        return readRepoGroup(dataDir, groupId);
+    });
+}
+
 function parseRunOn(value: unknown): RepoGroupRunOn | undefined {
     const serverId = (value as { serverId?: unknown } | null | undefined)?.serverId;
     return typeof serverId === 'string' && serverId.trim() ? { serverId: serverId.trim() } : undefined;
@@ -492,6 +592,7 @@ export function readRepoGroup(
         const instructions = parseInstructions(parsed.instructions);
         const pinnedFiles = parsePinnedFiles((parsed as { pinnedFiles?: unknown }).pinnedFiles);
         const models = parseModels(parsed.models);
+        const remoteRepos = parseRemoteRepos((parsed as { remoteRepos?: unknown }).remoteRepos, members);
         return {
             name: parsed.name,
             members,
@@ -511,6 +612,7 @@ export function readRepoGroup(
             ...(models ? { models } : {}),
             ...(typeof parsed.usageLimitAutoRetry === 'boolean' ? { usageLimitAutoRetry: parsed.usageLimitAutoRetry } : {}),
             ...(parsed.memberChatsInRepos === true ? { memberChatsInRepos: true } : {}),
+            ...(remoteRepos ? { remoteRepos } : {}),
         };
     } catch {
         return undefined;
@@ -673,6 +775,7 @@ async function updateRepoGroupUnlocked(
             : updates.usageLimitAutoRetry ?? undefined,
         memberChatsInRepos: updates.memberChatsInRepos === undefined ? current.memberChatsInRepos
             : updates.memberChatsInRepos || undefined,
+        remoteRepos: current.remoteRepos,
     };
     writeGroupFile(dataDir, groupId, next);
     if (next.name !== current.name) {

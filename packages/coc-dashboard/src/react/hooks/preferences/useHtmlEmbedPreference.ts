@@ -1,12 +1,12 @@
 import { useEffect, useState } from 'react';
-import { getSpaCocClient } from '../../api/cocClient';
+import { getUserPreferences } from '../../api/settings';
 
 let cachedEnabled: boolean | null = null;
 let fetchPromise: Promise<boolean> | null = null;
 
 async function fetchHtmlEmbedEnabled(): Promise<boolean> {
     try {
-        const data = await getSpaCocClient().preferences.getGlobal();
+        const data = await getUserPreferences();
         return data?.htmlEmbed?.enabled !== false;
     } catch {
         return false;

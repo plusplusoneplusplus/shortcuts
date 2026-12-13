@@ -4,6 +4,7 @@
 
 import { describe, it, expect } from 'vitest';
 import { generateDashboardHtml } from './spa-test-helpers';
+import { dashboardAssetUrl } from '../../src/server/spa/html-template';
 
 describe('generateDashboardHtml', () => {
     it('returns valid HTML5 document', () => {
@@ -51,16 +52,27 @@ describe('generateDashboardHtml', () => {
         expect(markedMatch).toBeNull();
     });
 
-    it('contains inlined style block', () => {
+    it('links the bundle as hashed /assets/ URLs by default instead of inlining it', () => {
         const html = generateDashboardHtml();
-        expect(html).toContain('<style>');
-        expect(html).toContain('</style>');
+        expect(html).toMatch(/<link rel="stylesheet" href="\/assets\/bundle\.[0-9a-f]{16}\.css">/);
+        expect(html).toMatch(/<script src="\/assets\/bundle\.[0-9a-f]{16}\.js"><\/script>/);
+        expect(html).not.toContain('<style>');
+        // The page stays small: config only, no multi-MB bundle.
+        expect(html.length).toBeLessThan(20_000);
     });
 
-    it('contains inlined script block', () => {
+    it('links the same URLs dashboardAssetUrl reports', () => {
         const html = generateDashboardHtml();
+        expect(html).toContain(`href="${dashboardAssetUrl('css')}"`);
+        expect(html).toContain(`src="${dashboardAssetUrl('js')}"`);
+    });
+
+    it('inlines style and script blocks when inlineAssets is set', () => {
+        const html = generateDashboardHtml({ inlineAssets: true });
+        expect(html).toContain('<style>');
+        expect(html).toContain('</style>');
         expect(html).toContain('<script>');
-        expect(html).toContain('</script>');
+        expect(html).not.toContain('/assets/bundle.');
     });
 
     it('does not contain legacy pre-React DOM elements', () => {

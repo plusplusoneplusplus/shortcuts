@@ -12,6 +12,7 @@ import { useCallback, useRef, useState } from 'react';
 import type { AdminConfigResponse } from '@plusplusoneplusplus/coc-client';
 import { getSpaCocClientErrorMessage } from '../api/cocClient';
 import { useAdminServer } from './adminTarget';
+import { updateServerConfig } from '../api/settings';
 
 export interface UseServerRuntimeOptions {
     addToast: (message: string, type: 'success' | 'error') => void;
@@ -50,7 +51,7 @@ export function useServerRuntime({ addToast, onSaved }: UseServerRuntimeOptions)
         state.saving = true;
         setServerNameSaving(true);
         try {
-            const config = await adminServer.client.admin.updateConfig({ 'serve.serverName': trimmed || null });
+            const config = await updateServerConfig({ 'serve.serverName': trimmed || null }, adminServer.client);
             state.saved = trimmed;
             setServerNameSnapshot(trimmed);
             if (state.draft === draft) setServerName(trimmed);

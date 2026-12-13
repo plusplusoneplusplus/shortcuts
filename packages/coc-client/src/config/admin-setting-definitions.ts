@@ -3,7 +3,7 @@
  *
  * Settings are declared once in config/config-spec.ts; the leaves that set
  * `runtime` become ADMIN_SETTING_DEFINITIONS, which drives:
- *   - PUT /api/admin/config validation + merge      (server/admin/admin-config-fields.ts)
+ *   - SettingService (SERVER scope) validation + merge (server/admin/admin-config-fields.ts)
  *   - runtime dashboard feature flags + SPA embed   (server/config/runtime-config-handler.ts, server/index.ts)
  *   - the admin Features card UI                    (coc-dashboard/src/react/admin/AdminPanel.tsx)
  *   - the generic contract test suite               (test/config/admin-setting-definitions.test.ts)
@@ -123,7 +123,7 @@ export interface AdminSettingUiSpec {
 
 /** An admin-editable CONFIG_SPEC leaf, keyed by its flat dot-notation path. */
 export type AdminSettingDefinition = Omit<SettingSpec, 'runtime' | 'sourceTracked'> & {
-    /** Flat dot-notation key used in PUT /api/admin/config, e.g. 'cron.enabled'. */
+    /** Flat dot-notation key SettingService writes at SERVER scope, e.g. 'cron.enabled'. */
     key: string;
     /** Runtime behavior: 'live' (immediate), 'reloadable', or 'restartRequired'. */
     runtime: AdminConfigFieldRuntime;

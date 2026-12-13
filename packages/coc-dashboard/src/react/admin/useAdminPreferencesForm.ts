@@ -13,6 +13,7 @@ import { getSpaCocClientErrorMessage } from '../api/cocClient';
 import { invalidateDisplaySettings } from '../hooks/preferences/useDisplaySettings';
 import { invalidateHtmlEmbedPreference } from '../hooks/preferences/useHtmlEmbedPreference';
 import { useAdminServer } from './adminTarget';
+import { patchUserPreferences, updateServerConfig } from '../api/settings';
 
 export type Theme = 'light' | 'dark' | 'auto';
 export type TaskCardDensity = 'compact' | 'dense';
@@ -113,7 +114,7 @@ export function useAdminPreferencesForm({ addToast }: UseAdminPreferencesFormOpt
                 promptAutocompleteEnabled !== appearanceSnapshot.promptAutocompleteEnabled ||
                 promptAutocompleteAiEnabled !== appearanceSnapshot.promptAutocompleteAiEnabled;
             if (prefsChanged) {
-                await adminServer.client.preferences.patchGlobal({
+                await patchUserPreferences({
                     theme,
                     reposSidebarCollapsed,
                     htmlEmbed: { enabled: htmlEmbedEnabled },
@@ -121,7 +122,7 @@ export function useAdminPreferencesForm({ addToast }: UseAdminPreferencesFormOpt
                         enabled: promptAutocompleteEnabled,
                         ai: { enabled: promptAutocompleteAiEnabled },
                     },
-                });
+                }, adminServer.client);
             }
             // Save config-backed display values
             const configChanged = taskCardDensity !== appearanceSnapshot.taskCardDensity ||
@@ -129,7 +130,7 @@ export function useAdminPreferencesForm({ addToast }: UseAdminPreferencesFormOpt
                 showReportIntent !== appearanceSnapshot.showReportIntent ||
                 toolCompactness !== appearanceSnapshot.toolCompactness;
             if (configChanged) {
-                await adminServer.client.admin.updateConfig({ taskCardDensity, historyGrouping, showReportIntent, toolCompactness });
+                await updateServerConfig({ taskCardDensity, historyGrouping, showReportIntent, toolCompactness }, adminServer.client);
             }
             addToast('Settings saved', 'success');
             if (!adminServer.isRemote) invalidateDisplaySettings();

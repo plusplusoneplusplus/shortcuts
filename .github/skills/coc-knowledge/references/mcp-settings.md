@@ -160,7 +160,7 @@ Only typed `invalid_grant`, `interaction_required`, and `consent_required` rejec
 Claude Code and Codex refresh their own tokens, so their stores only read status and tokens and `clear` edits the file. Both key entries `name|sha256(JSON{type,url,headers})[:16]`.
 - Claude Code (`createClaudeMcpOAuthStore`): the `mcpOAuth` map in `<CLAUDE_CONFIG_DIR or ~/.claude>/.credentials.json`; on macOS first the Keychain item `Claude Code-credentials` (suffix `-<sha256(configDir)[:8]>` with `CLAUDE_CONFIG_DIR`), account `$USER`. `expiresAt` is ms; an empty `accessToken` stub means not signed in.
 - Codex (`createCodexMcpOAuthStore`): the OS keyring (service `Codex MCP Credentials`, account = key with type `http`) on macOS/Linux, else `$CODEX_HOME/.credentials.json` (default `~/.codex`). Windows keyring tokens (an encrypted file keyed from Credential Manager) are not readable.
-- OS secrets are read with `security find-generic-password` / `secret-tool lookup` (`src/os-secret.ts`, 5 s timeout, 10 s cache); any failure falls back to the file.
+- OS secrets are read natively in `coc-native` (`rust/core/src/mcp_oauth/`): `/usr/bin/security find-generic-password` on macOS, the Secret Service over D-Bus by `service`/`username` on Linux (what `secret-tool lookup` matched), nothing on Windows; 5 s timeout, 10 s per-store cache; any failure falls back to the file.
 
 ## Invariants
 

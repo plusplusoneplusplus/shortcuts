@@ -18,6 +18,7 @@ export * from './gen/coc/v1/git_pb';
 export * from './gen/coc/v1/sandbox_pb';
 export * from './gen/coc/v1/automation_pb';
 export * from './gen/coc/v1/server_pb';
+export * from './gen/coc/v1/setting_pb';
 export * from './gen/coc/v1/messaging_pb';
 export * from './gen/coc/v1/skill_pb';
 export * from './gen/coc/v1/work_item_pb';

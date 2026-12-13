@@ -110,8 +110,9 @@ describe('Kusto Run production lifecycle', () => {
         const pending = run(canvas);
         await vi.waitFor(() => expect(work).toHaveLength(1));
         const update = async (enabled: boolean) => {
-            const response = await fetch(`${server!.url}/api/admin/config`, { method: 'PUT',
-                headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ 'kusto.enabled': enabled }) });
+            const response = await fetch(`${server!.url}/rpc/coc.v1.SettingService/UpdateSettings`, { method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({ scope: { kind: 'SETTING_SCOPE_KIND_SERVER' }, values: { 'kusto.enabled': enabled } }) });
             expect(response.status).toBe(200);
         };
         await update(false);

@@ -51,7 +51,7 @@ import { usePromptAutocomplete } from '../../hooks/usePromptAutocomplete';
 import { usePromptAutocompleteEnabled } from '../../hooks/usePromptAutocompleteEnabled';
 import { mergeGhostSources, useWordHint } from '../../hooks/useWordHint';
 import { VoiceDictationButton } from './voice/VoiceDictationButton';
-import { useDictationDraft } from './voice/useDictationDraft';
+import { useDictationDraft, LISTENING_PLACEHOLDER } from './voice/useDictationDraft';
 import { useComposerWordHintEnabled } from '../../hooks/feature-flags/useComposerWordHintEnabled';
 import { useChatPromptHistory } from '../../hooks/useChatPromptHistory';
 import { isRalphEnabled, isSentinelEnabled, isCanvasEnabled, isCronEnabled, isEffortLevelsEnabled, getDefaultChatStyle } from '../../utils/config';
@@ -1835,7 +1835,7 @@ export function InitialChatComposer({
                         // Ghost text is suppressed while the file popup is open so
                         // Tab means exactly one thing (AC-05).
                         ghostText={fileMentions.menuVisible ? undefined : (slashCommands.activeCommandHint ?? ghost.completion)}
-                        placeholder={placeholder}
+                        placeholder={dictation.phantomStart !== null ? LISTENING_PLACEHOLDER : placeholder}
                         aria-label="Message"
                         // border-transparent + focus:ring-transparent neutralize the
                         // base RichTextInput's 1px gray border and default blue

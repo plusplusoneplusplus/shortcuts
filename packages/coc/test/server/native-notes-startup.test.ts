@@ -49,7 +49,10 @@ describe('native Notes capability at server startup', () => {
         fs.writeFileSync(addonPath,
             `const real = require(${JSON.stringify(binaryPath)});\n${source}\n` +
                 'module.exports.NativeDatabaseHandle = real.NativeDatabaseHandle;\n' +
-                'module.exports.NativeWatchService = real.NativeWatchService;\n');
+                'module.exports.NativeWatchService = real.NativeWatchService;\n' +
+                'module.exports.NativeProcessStoreHandle = real.NativeProcessStoreHandle;\n' +
+                'module.exports.initializeProcessDatabase = real.initializeProcessDatabase;\n' +
+                'module.exports.processSchemaInfo = real.processSchemaInfo;\n');
         process.env.COC_NATIVE_PATH = addonPath;
         resetNativeAddonCache();
         return addonPath;

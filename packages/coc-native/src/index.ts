@@ -107,6 +107,18 @@ export type {
     NativeGitUpstreamConfig,
 } from './git';
 
+export { loadNativeMcpOAuth, nativeMcpOAuthStatus } from './mcp-oauth';
+export type {
+    NativeClaudeMcpOAuthStore,
+    NativeClaudeMcpOAuthStoreOptions,
+    NativeCodexMcpOAuthStore,
+    NativeCodexMcpOAuthStoreOptions,
+    NativeMcpOAuthAddon,
+    NativeMcpOAuthAuthInfo,
+    NativeMcpOAuthCachedAuth,
+    NativeMcpServerHeader,
+} from './mcp-oauth';
+
 export { loadNativeNotesIndex, nativeNotesIndexStatus } from './notes-index';
 export type {
     NativeNotesIndex,
@@ -135,6 +147,20 @@ export type {
     NativeSqliteRow,
     NativeSqliteValue,
 } from './sqlite';
+export {
+    initializeProcessDatabase,
+    loadNativeProcessStore,
+    NativeProcessStore,
+    NativeSchemaTooOldError,
+    processSchemaInfo,
+} from './process-store';
+export type {
+    NativeProcessFilter,
+    NativeProcessHistoryPage,
+    NativeProcessRecord,
+    NativeProcessSchemaInfo,
+    NativeProcessStoreAddon,
+} from './process-store';
 export type {
     NativeNotesContentOptions,
     NativeNotesCreatedEntry,

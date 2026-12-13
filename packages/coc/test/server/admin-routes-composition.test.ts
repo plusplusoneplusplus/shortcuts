@@ -11,7 +11,6 @@ import * as fs from 'fs';
 import * as os from 'os';
 import * as path from 'path';
 import { registerAdminRoutes } from '../../src/server/admin/admin-handler';
-import { registerConfigRoutes } from '../../src/server/admin/admin-config-routes';
 import { registerDataRoutes } from '../../src/server/admin/admin-data-routes';
 import { registerPromptRoutes } from '../../src/server/admin/admin-prompt-routes';
 import { registerSystemRoutes } from '../../src/server/admin/admin-system-routes';
@@ -27,8 +26,6 @@ function routeKey(r: Route): string {
 }
 
 const EXPECTED_ROUTES = [
-    'GET /api/admin/config',
-    'PUT /api/admin/config',
     'GET /api/admin/data/wipe-token',
     'GET /api/admin/data/stats',
     'DELETE /api/admin/data',
@@ -74,7 +71,6 @@ describe('Admin Routes Composition', () => {
         registerAdminRoutes(composed, options);
 
         const perDomain: Route[] = [];
-        registerConfigRoutes(perDomain, options);
         registerDataRoutes(perDomain, options);
         registerPromptRoutes(perDomain, options);
         registerSystemRoutes(perDomain, options);
@@ -88,7 +84,6 @@ describe('Admin Routes Composition', () => {
 
     it('each domain module owns a disjoint slice of the route set', () => {
         const domains: Array<[string, (r: Route[], o: AdminRouteOptions) => void, number]> = [
-            ['config', registerConfigRoutes, 2],
             ['data', registerDataRoutes, 7],
             ['prompt', registerPromptRoutes, 3],
             ['system', registerSystemRoutes, 2],

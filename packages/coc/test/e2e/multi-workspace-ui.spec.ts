@@ -21,6 +21,7 @@ import * as path from 'path';
 import { createExecutionServer } from '../../src/server/index';
 import { SqliteProcessStore } from '@plusplusoneplusplus/forge';
 import { E2E_SERVER_CONFIG_YAML } from './fixtures/e2e-server-config';
+import { patchUserSettings } from './fixtures/seed';
 import type { ExecutionServer } from '@plusplusoneplusplus/coc-server';
 import { AutomationService, createCocClient, createCocTransport, createScheduleFacade } from '@plusplusoneplusplus/coc-api';
 
@@ -52,15 +53,11 @@ async function startTestServer(): Promise<TestServer> {
     // Register two workspaces via API
     await apiPost(server.url, '/api/workspaces', { id: wsIdA, name: 'Repo A', rootPath: wsDirA });
     await apiPost(server.url, '/api/workspaces', { id: wsIdB, name: 'Repo B', rootPath: wsDirB });
-    const preferencesResponse = await fetch(`${server.url}/api/preferences`, {
-        method: 'PATCH',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-            hasSeenWelcome: true,
-            onboardingProgress: { dismissed: true, hasCompletedTour: true },
-        }),
+    const preferencesResponse = await patchUserSettings(server.url, {
+        hasSeenWelcome: true,
+        onboardingProgress: { dismissed: true, hasCompletedTour: true },
     });
-    if (!preferencesResponse.ok) {
+    if (preferencesResponse.status !== 200) {
         throw new Error(`Failed to seed preferences: HTTP ${preferencesResponse.status}`);
     }
 

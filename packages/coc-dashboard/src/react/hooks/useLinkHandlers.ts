@@ -3,16 +3,16 @@
  *
  * Shares a persisted preference through a module-level store:
  * - Module-level shared state so all hook instances stay in sync.
- * - Fetches `GET /api/preferences` exactly once at startup.
- * - `setHandlerEnabled(name, enabled)` writes back via `PATCH /api/preferences`
+ * - Reads the user preferences (SettingService) exactly once at startup.
+ * - `setHandlerEnabled(name, enabled)` writes back via `patchUserPreferences`
  *   (fire-and-forget) and notifies all subscribers immediately.
  *
  * All built-in handlers are enabled by default (absent key = enabled).
  */
 
 import { useEffect, useSyncExternalStore } from 'react';
-import { getSpaCocClient } from '../api/cocClient';
 import { DEFAULT_LINK_HANDLERS_CONFIG } from '../utils/link-handler';
+import { getUserPreferences, patchUserPreferences } from '../api/settings';
 
 // ── Module-level shared store ────────────────────────────────────────────────
 
@@ -52,7 +52,7 @@ function setSharedHandlerEnabled(name: string, enabled: boolean): void {
     const next = { ...currentConfig, [name]: enabled };
     currentConfig = next;
     notifyAll();
-    getSpaCocClient().preferences.patchGlobal({ linkHandlers: next } as any).catch(() => {});
+    patchUserPreferences({ linkHandlers: next } as any).catch(() => {});
 }
 
 // ── Hook ─────────────────────────────────────────────────────────────────────
@@ -68,7 +68,7 @@ export function useLinkHandlers(): [
         serverFetched = true;
         (async () => {
             try {
-                const prefs = await getSpaCocClient().preferences.getGlobal();
+                const prefs = await getUserPreferences();
                 const serverHandlers = (prefs as any).linkHandlers;
                 if (typeof serverHandlers === 'object' && serverHandlers !== null) {
                     currentConfig = {

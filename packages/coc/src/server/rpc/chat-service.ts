@@ -16,9 +16,12 @@ import { GLOBAL_WORKSPACE_ID } from '../workspaces/global-workspace';
 import { isRepoGroupWorkspaceId, readRepoGroup, type RepoGroupFile } from '../workspaces/repo-group-workspace';
 import type { ChatPullRequests } from './chat-pull-requests';
 import { ChatUpdateError, type ChatUpdates } from '../processes/chat-updates';
+import type { ChatActions } from '../processes/chat-actions';
 import { listSkillsFor } from './skill-service';
 
 export interface ChatServiceDeps {
+    /** Delay before the startup search warm-up; negative turns it off (tests). Default 15 s. */
+    searchWarmupMs?: number;
     dataDir: string;
     store: ProcessStore;
     /** This server's own origin; writes go through the REST routes so queueing, providers and events behave exactly as in the dashboard. */
@@ -31,6 +34,8 @@ export interface ChatServiceDeps {
     pullRequests?: ChatPullRequests;
     /** Pin, archive, resolve, folder and move writes for UpdateChat; UpdateChat is Unimplemented without it. */
     chatUpdates?: ChatUpdates;
+    /** Fork, queued-message delete and usage-limit retry; those RPCs are Unimplemented without it. */
+    chatActions?: ChatActions;
 }
 
 const UPDATE_ERROR_CODES: Record<ChatUpdateError['status'], Code> = { 400: Code.InvalidArgument, 404: Code.NotFound, 409: Code.FailedPrecondition };
@@ -232,6 +237,9 @@ export function turnToMessage(chatId: string, turn: ConversationTurn, questions:
         streaming: turn.streaming === true,
         attachments: turn.role === 'user' ? (turn.images ?? []).map(imageAttachment).filter((a): a is Attachment => !!a) : [],
         usage,
+        relatedChat: turn.role === 'user' && turn.turnSource?.source === 'chat' && turn.turnSource.chatId
+            ? { chatId: turn.turnSource.chatId, title: turn.turnSource.title ?? '', role: turn.turnSource.role === 'orchestrator' ? 'from_project_chat' : 'from_thread' }
+            : undefined,
     });
 }
 
@@ -436,6 +444,19 @@ export function registerChatService(router: ConnectRouter, deps: ChatServiceDeps
         return { message: mine, chat };
     }
 
+    const actions = (): ChatActions => {
+        if (!deps.chatActions) {throw new ConnectError('this server can\'t run chat actions', Code.Unimplemented);}
+        return deps.chatActions;
+    };
+    async function actionOrThrow<T>(run: () => Promise<T>): Promise<T> {
+        try {
+            return await run();
+        } catch (error) {
+            if (error instanceof ChatUpdateError) {throw new ConnectError(error.message, UPDATE_ERROR_CODES[error.status]);}
+            throw error;
+        }
+    }
+
     const impl: ServiceImpl<typeof ChatService> = {
         async listChats(req) {
             const chats = await listFiltered(req);
@@ -622,7 +643,7 @@ export function registerChatService(router: ConnectRouter, deps: ChatServiceDeps
         async deleteQueuedMessage(req) {
             const { process } = await load(req.chatId);
             if (!process.pendingMessages?.some(m => m.id === req.id)) {throw new ConnectError(`queued message ${req.id} not found`, Code.NotFound);}
-            await post(base(), `/api/processes/${encodeURIComponent(req.chatId)}/pending-messages/${encodeURIComponent(req.id)}`, 'DELETE');
+            await actionOrThrow(() => actions().deleteQueued(req.chatId, req.id));
             return { chat: (await load(req.chatId)).chat };
         },
 
@@ -654,20 +675,14 @@ export function registerChatService(router: ConnectRouter, deps: ChatServiceDeps
                     throw new ConnectError('forking at an earlier message is not supported yet; fork the whole chat', Code.Unimplemented);
                 }
             }
-            const forked = await post(base(), `/api/processes/${encodeURIComponent(req.chatId)}/fork`, 'POST', {}) as { process?: { id?: string } } | undefined;
-            if (!forked?.process?.id) {throw new ConnectError('the server did not return the fork', Code.Internal);}
-            return { chat: (await load(forked.process.id)).chat };
+            const forked = await actionOrThrow(() => actions().fork(req.chatId));
+            return { chat: (await load(forked.id)).chat };
         },
 
         async retryNow(req) {
             await load(req.chatId);
-            try {
-                await post(base(), `/api/processes/${encodeURIComponent(req.chatId)}/usage-limit-retry/now`, 'POST', {});
-            } catch (err) {
-                if (err instanceof ConnectError && err.code === Code.NotFound) {
-                    throw new ConnectError('the chat is not waiting for a usage limit', Code.FailedPrecondition);
-                }
-                throw err;
+            if (!await actionOrThrow(() => actions().retryUsageLimitNow(req.chatId))) {
+                throw new ConnectError('the chat is not waiting for a usage limit', Code.FailedPrecondition);
             }
             return { chat: (await load(req.chatId)).chat };
         },
@@ -795,5 +810,17 @@ export function registerChatService(router: ConnectRouter, deps: ChatServiceDeps
         },
     };
     router.service(ChatService, impl);
+
+    // The first SearchChats after startup took ~2.6 s on a small VM (cold chat list and
+    // full-text index pages), later ones ~0.25 s. Run one throwaway search in the
+    // background shortly after startup so the first real one is warm.
+    const warmupMs = deps.searchWarmupMs ?? 15_000;
+    if (warmupMs >= 0) {
+        const timer = setTimeout(() => {
+            (impl.searchChats as (req: { query: string; limit: number; projectId: string }) => Promise<unknown>)({ query: 'warmup', limit: 1, projectId: '' })
+                .catch(() => { /* best effort */ });
+        }, warmupMs);
+        timer.unref?.();
+    }
 }
 

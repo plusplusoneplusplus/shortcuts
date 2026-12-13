@@ -11,7 +11,7 @@ import { cn } from '../../ui';
 import { ThreadStageDot } from './ThreadStateDot';
 import { RowMenuButton, type RowMenuItem } from './RowMenu';
 import { ThreadPrList, threadPrSource, type ThreadPrData } from './ThreadPrChip';
-import { hasPullRequestsToReview, itemStage, pinKey, timeAgo, type ShellChat, type ThreadResolution } from './projectsModel';
+import { hasPullRequestsToReview, itemStage, pinKey, timeAgo, type ShellChat, type ThreadResolution, type ThreadStage } from './projectsModel';
 import type { RemoteProjectChat, SandboxPullRequestState } from '@plusplusoneplusplus/coc-client';
 import { useReposOptional } from '../../contexts/ReposContext';
 import { loadLinkChip, readLinkChip, useLinkChipsVersion } from '../../shared/link-chips/linkChipData';
@@ -134,6 +134,24 @@ export const THREAD_GROUPS: Array<{ label: string; collapsed?: boolean; matches:
     { label: 'Resolved', collapsed: true, matches: i => i.state === 'cancelled' || !!i.resolved },
 ];
 
+/** Stages the sidebar lists under the open project, most urgent first. */
+const SIDEBAR_STAGES: readonly ThreadStage[] = ['waiting', 'review', 'working'];
+
+/**
+ * The threads the sidebar lists under the open project: those waiting on the
+ * user, ready for review or working (never idle or resolved), most urgent
+ * stage first, then most recent activity, at most `limit`.
+ */
+export function sidebarThreads(items: readonly ThreadItem[], limit = 8): ThreadItem[] {
+    const time = (i: ThreadItem) => { const t = Date.parse(i.activityAt ?? ''); return Number.isFinite(t) ? t : 0; };
+    return items
+        .map(item => ({ item, rank: SIDEBAR_STAGES.indexOf(itemStage(item)) }))
+        .filter(entry => entry.rank >= 0)
+        .sort((a, b) => a.rank - b.rank || time(b.item) - time(a.item))
+        .slice(0, limit)
+        .map(entry => entry.item);
+}
+
 export const DATE_GROUPS = ['Today', 'Yesterday', 'Previous 7 days', 'Previous 30 days', 'Older'] as const;
 
 /** Which date group a time falls in, by local calendar day. */
@@ -183,6 +201,8 @@ export interface ThreadActions {
     onMark?: (id: string, resolved: boolean) => void;
     /** Local chats only (not sandbox threads). */
     onPopOut?: (id: string) => void;
+    /** Open the thread in the panel on the right, beside what the main area shows. */
+    onOpenBeside?: (id: string) => void;
     onRename?: (id: string, title: string) => Promise<void>;
     onArchive?: (ids: string[]) => void;
     /** Mark a finished local chat read or unread. */
@@ -205,6 +225,7 @@ export function canResolve(item: ThreadItem): boolean {
 export function threadMenuItems(item: ThreadItem, actions: Omit<ThreadActions, 'onOpen'>, pinned: boolean | null): RowMenuItem[] {
     const local = isLocalChat(item);
     const items: RowMenuItem[] = [];
+    if (actions.onOpenBeside) items.push({ id: 'beside', label: 'Open in side panel', key: 's' });
     if (local && actions.onPopOut) items.push({ id: 'popout', label: 'Open in new window', key: 'o' });
     if (local && actions.onRename) items.push({ id: 'rename', label: 'Rename', key: 'r', separatorBefore: items.length > 0 });
     if (local && actions.onMarkRead && item.unread !== undefined) items.push({ id: 'read', label: item.unread ? 'Mark as read' : 'Mark as unread', key: 'u' });
@@ -307,7 +328,8 @@ export function ThreadList({ items: storedItems, taskId, actions, moreResolved =
         return next;
     });
     const runMenu = (item: ThreadItem, id: string) => {
-        if (id === 'popout') actions.onPopOut?.(item.id);
+        if (id === 'beside') actions.onOpenBeside?.(item.id);
+        else if (id === 'popout') actions.onPopOut?.(item.id);
         else if (id === 'rename') setRenaming(item.id);
         else if (id === 'read') actions.onMarkRead?.(item.id, !!item.unread);
         else if (id === 'pin') pins?.togglePin(pinKey({ kind: 'chat', taskId: item.id }));
