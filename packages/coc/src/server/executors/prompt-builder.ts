@@ -36,7 +36,8 @@ import { createKustoTools } from '../llm-tools/kusto-tools';
 import type { KustoToolsRuntime } from '../kusto/kusto-client-runtime';
 import { createSystemOneTool, type SystemOneToolDeps } from '../llm-tools/system-one-tool';
 import { createSentinelTodosTool, createSentinelTodoTracking, MANUAL_TRACKING_GUIDANCE, SENTINEL_PR_OUTCOME_REVIEW_RULES, type SentinelTodosToolDeps } from '../llm-tools/sentinel-todos-tool';
-import { createSendToConversationTool, type EnqueueChatFn, type SendMessageFn, type SendToConversationRuntimeOptions } from '../llm-tools/send-to-conversation-tool';
+import { createSendMessageTools } from '../llm-tools/send-message-tool';
+import { type EnqueueChatFn, type SendMessageFn, type SendToConversationRuntimeOptions } from '../llm-tools/send-to-conversation-tool';
 import { createListWorkspacesTool } from '../llm-tools/list-workspaces-tool';
 import { createListRemoteServersTool } from '../llm-tools/list-remote-servers-tool';
 import { createWorkspaceDirectory, type WorkspaceDirectory } from '../servers/workspace-directory';
@@ -412,8 +413,8 @@ export function buildSearchConversationsAddon(
 // ============================================================================
 
 /**
- * Builds the tools array for the dual-mode `send_to_conversation` tool and its
- * read-only companion `list_workspaces` (repo discovery). `send_to_conversation`
+ * Builds the tools array for the dual-mode `send_message` tool and its
+ * read-only companion `list_workspaces` (repo discovery). `send_message`
  * lets an agent either spawn a brand-new chat (fire-and-forget, through the same
  * in-process queue path `POST /api/queue` uses) or post a message into an
  * existing conversation (through the same delivery path
@@ -448,10 +449,10 @@ export function buildSendToConversationAddon(
     }
 
     // One directory backs both tools so `list_workspaces` ids always resolve in
-    // `send_to_conversation`. Without the route-layer directory, local only.
+    // `send_message`. Without the route-layer directory, local only.
     const directory = runtime?.workspaceDirectory ?? createWorkspaceDirectory({ store });
     const toolRuntime = { ...runtime, workspaceDirectory: directory };
-    const { tool } = createSendToConversationTool({
+    const { sendMessage: sendMessageTool, cancelThread } = createSendMessageTools({
         store, workspaceId, enqueueChat, sendMessage, launchRalph, parentProcessId, runtime: toolRuntime,
         ...(sentinelTodos ? { todoTracking: createSentinelTodoTracking(sentinelTodos) } : {}),
     });
@@ -462,7 +463,7 @@ export function buildSendToConversationAddon(
     const serverTools = runtime?.listServers ? [createListRemoteServersTool(runtime.listServers).tool] : [];
 
     // No prose suffix — the tool descriptions carry their own guidance.
-    return { tools: [tool, listTool, ...serverTools], suffix: '' };
+    return { tools: [sendMessageTool, cancelThread, listTool, ...serverTools], suffix: '' };
 }
 
 // ============================================================================
@@ -792,7 +793,7 @@ export const SENTINEL_TODO_LEDGER_GUIDANCE = [
     '- Track concrete work requests and agreed next actions, not quick questions or uncommitted brainstorm ideas. ' +
         'Before creating an item, `list` the ledger and update a matching item instead of adding a duplicate.',
     '- A normal item tracks the intended feature/outcome; its completion condition covers the final deliverable, not just ' +
-        'the next phase. Pass its `todoItemId` to `send_to_conversation` for every new chat or Ralph handoff; one item may link several jobs and retries.',
+        'the next phase. Pass its `todoItemId` to `send_message` for every new chat or Ralph handoff; one item may link several jobs and retries.',
     '- Remote jobs show no status here; inspect their owning chat and record the reviewed state explicitly.',
     '- If a ledger call fails, say the work is not tracked; never relaunch a job to repair tracking.',
     '- ' + MANUAL_TRACKING_GUIDANCE + ' Create with `type: manual`; Notes and Done when are optional.',

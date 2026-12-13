@@ -32,23 +32,23 @@ describe('buildSendToConversationAddon', () => {
         expect(addon.tools).toEqual([]);
     });
 
-    it('builds send_to_conversation and list_workspaces when store + enqueue capability are present', () => {
+    it('builds send_message and list_workspaces when store + enqueue capability are present', () => {
         const addon = buildSendToConversationAddon(makeStore(), WS_ID, vi.fn());
-        expect(addon.tools.map(t => t.name)).toEqual(['send_to_conversation', 'list_workspaces']);
+        expect(addon.tools.map(t => t.name)).toEqual(['send_message', 'cancel_thread', 'list_workspaces']);
     });
 
     it('adds list_remote_servers when the runtime lists servers', async () => {
         const rows = [{ id: 'local', name: 'laptop', kind: 'local' as const, connection: 'online' as const }];
         const addon = buildSendToConversationAddon(makeStore(), WS_ID, vi.fn(), undefined, undefined, { listServers: async () => rows });
-        expect(addon.tools.map(t => t.name)).toEqual(['send_to_conversation', 'list_workspaces', 'list_remote_servers']);
-        expect(await addon.tools[2].handler({}, {} as never)).toEqual({ servers: rows });
+        expect(addon.tools.map(t => t.name)).toEqual(['send_message', 'cancel_thread', 'list_workspaces', 'list_remote_servers']);
+        expect(await addon.tools[3].handler({}, {} as never)).toEqual({ servers: rows });
     });
 
     it('forwards cancellation through the existing runtime without changing registration gates', async () => {
         const cancelConversation = vi.fn().mockResolvedValue({ processId: 'target', cancelled: true, status: 'cancelled' });
         const addon = buildSendToConversationAddon(makeStore(), WS_ID, vi.fn(), undefined, undefined, { cancelConversation });
-        const tool = addon.tools.find(t => t.name === 'send_to_conversation')!;
-        expect(await tool.handler({ action: 'cancel', processId: 'target' }, {} as never)).toMatchObject({ cancelled: true });
+        const tool = addon.tools.find(t => t.name === 'cancel_thread')!;
+        expect(await tool.handler({ thread: 'target' }, {} as never)).toEqual({ thread: 'target', cancelled: true, status: 'cancelled' });
         expect(cancelConversation).toHaveBeenCalledWith('target', undefined);
         expect(buildSendToConversationAddon(makeStore(), WS_ID, undefined, undefined, undefined, { cancelConversation }).tools).toEqual([]);
     });
@@ -68,7 +68,7 @@ describe('buildSendToConversationAddon', () => {
     });
 });
 
-describe('buildChatToolBundle send_to_conversation wiring', () => {
+describe('buildChatToolBundle send_message wiring', () => {
     let tmpDir: string;
 
     beforeEach(() => {
@@ -79,7 +79,7 @@ describe('buildChatToolBundle send_to_conversation wiring', () => {
         fs.rmSync(tmpDir, { recursive: true, force: true });
     });
 
-    it('includes send_to_conversation when the capability is provided AND the tool is enabled', () => {
+    it('includes send_message when the capability is provided AND the tool is enabled', () => {
         writeRepoPreferences(tmpDir, WS_ID, { disabledLlmTools: [] });
 
         const result = buildChatToolBundle({
@@ -89,10 +89,10 @@ describe('buildChatToolBundle send_to_conversation wiring', () => {
             enqueueChat: vi.fn(),
         });
 
-        expect(result.tools.map(t => t.name)).toContain('send_to_conversation');
+        expect(result.tools.map(t => t.name)).toContain('send_message');
     });
 
-    it('excludes send_to_conversation when the enqueue capability is absent (addon no-ops)', () => {
+    it('excludes send_message when the enqueue capability is absent (addon no-ops)', () => {
         writeRepoPreferences(tmpDir, WS_ID, { disabledLlmTools: [] });
 
         const result = buildChatToolBundle({
@@ -102,10 +102,10 @@ describe('buildChatToolBundle send_to_conversation wiring', () => {
             // no enqueueChat
         });
 
-        expect(result.tools.map(t => t.name)).not.toContain('send_to_conversation');
+        expect(result.tools.map(t => t.name)).not.toContain('send_message');
     });
 
-    it('includes send_to_conversation by default when the capability is present', () => {
+    it('includes send_message by default when the capability is present', () => {
         // No repo preferences written → enabled-by-default tool is offered.
         const result = buildChatToolBundle({
             dataDir: tmpDir,
@@ -114,11 +114,11 @@ describe('buildChatToolBundle send_to_conversation wiring', () => {
             enqueueChat: vi.fn(),
         });
 
-        expect(result.tools.map(t => t.name)).toContain('send_to_conversation');
+        expect(result.tools.map(t => t.name)).toContain('send_message');
     });
 
-    it('excludes send_to_conversation when explicitly disabled by repo preferences', () => {
-        writeRepoPreferences(tmpDir, WS_ID, { disabledLlmTools: ['send_to_conversation'] });
+    it('excludes send_message when explicitly disabled by repo preferences', () => {
+        writeRepoPreferences(tmpDir, WS_ID, { disabledLlmTools: ['send_message'] });
 
         const result = buildChatToolBundle({
             dataDir: tmpDir,
@@ -127,7 +127,7 @@ describe('buildChatToolBundle send_to_conversation wiring', () => {
             enqueueChat: vi.fn(),
         });
 
-        expect(result.tools.map(t => t.name)).not.toContain('send_to_conversation');
+        expect(result.tools.map(t => t.name)).not.toContain('send_message');
     });
 
     it('defaults the create-mode target workspace to options.workspaceId', async () => {
@@ -144,7 +144,7 @@ describe('buildChatToolBundle send_to_conversation wiring', () => {
             enqueueChat,
         });
 
-        const tool = result.tools.find(t => t.name === 'send_to_conversation');
+        const tool = result.tools.find(t => t.name === 'send_message');
         expect(tool).toBeDefined();
 
         // Invoking with no workspaceId should fall back to options.workspaceId and

@@ -184,7 +184,7 @@ export interface ChatModeExecutorOptions {
     /** Active AI provider. Used to detect provider mismatches on follow-up resume. */
     provider?: 'copilot' | 'codex' | 'claude' | 'opencode' | 'freehand';
     /**
-     * Late-bound runtime capabilities (cron, `send_to_conversation`, MCP OAuth,
+     * Late-bound runtime capabilities (cron, `send_message`, MCP OAuth,
      * the WebSocket server, the global system prompt, provider routing, the
      * turn-performance store and the shared abort registry).
      *
@@ -767,7 +767,7 @@ export abstract class ChatBaseExecutor extends BaseExecutor {
     }
 
     /**
-     * `send_to_conversation` runtime for one turn. A turn a WhatsApp/Teams
+     * `send_message` runtime for one turn. A turn a WhatsApp/Teams
      * connector started (located through the ask_user relay's connector
      * receipts) records its origin on chats it hands off, so they post
      * completion notices back. Mirrored desktop turns use their captured,

@@ -49,18 +49,18 @@ export interface ChatToolBundleOptions {
     workspaceId?: string;
     /**
      * Bound in-process enqueue capability. When present (and the tool is enabled
-     * by preferences), the `send_to_conversation` tool is included so an
+     * by preferences), the `send_message` tool is included so an
      * agent can spawn a brand-new chat. Absent → the addon no-ops.
      */
     enqueueChat?: EnqueueChatFn;
     /**
      * Bound in-process follow-up delivery capability. Enables the post mode of
-     * `send_to_conversation` (posting into an existing conversation). Optional.
+     * `send_message` (posting into an existing conversation). Optional.
      */
     sendMessage?: SendMessageFn;
-    /** Bound in-process Ralph launch for `send_to_conversation` mode "ralph". */
+    /** Bound in-process Ralph launch for `send_message` mode "ralph". */
     launchRalph?: LaunchRalphFn;
-    /** Runtime provider/tier helpers used by send_to_conversation. */
+    /** Runtime provider/tier helpers used by send_message. */
     sendToConversationRuntime?: SendToConversationRuntimeOptions;
     processId?: string;
     followUpSuggestions?: { enabled: boolean; count: number };

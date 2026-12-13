@@ -122,6 +122,10 @@ export interface SendToConversationArgs {
     priority?: 'high' | 'normal' | 'low';
     /** Create mode with to-do tracking: the Sentinel to-do item this handoff serves. */
     todoItemId?: string;
+    /** Create mode, project chats only: run the new thread in a fresh sandbox of these repo URLs. */
+    repos?: Array<{ url: string; baseRef?: string; readOnly?: boolean }>;
+    /** Create mode, project chats only: machine for the sandbox (`local` or a remote id from `list_remote_servers`). */
+    server?: string;
 }
 
 /** A job admitted by create mode, as linked to a Sentinel to-do item. */
@@ -592,6 +596,9 @@ export function createSendToConversationTool(options: SendToConversationToolOpti
                 const untracked = await todoTracking.check(todoItemId);
                 if (untracked) return { error: untracked, code: 'untracked' };
             }
+            if (args.repos !== undefined || args.server !== undefined) {
+                return startSandboxThread(args, content, { callerWorkspaceId, parentProcessId, runtime, todoItemId, provider, model, effortTier });
+            }
             const orchestratorThread = !todoItemId && !args.workspaceId && !!callerWorkspaceId && !!parentProcessId
                 && args.mode !== 'ralph' && !!(runtime?.projectThreads || runtime?.projectThreadModel) && await isOrchestratorProcess(store, parentProcessId, callerWorkspaceId);
             // A thread the orchestrator starts without naming a provider, model or
@@ -622,7 +629,7 @@ export function createSendToConversationTool(options: SendToConversationToolOpti
                             threadId: thread.id,
                             state: thread.state,
                             note: 'Started as a project thread in its own sandbox. Its chat starts once the sandbox is ready; '
-                                + '`project_threads` reports its processId and state.',
+                                + '`project_threads` reports its chat and state.',
                         };
                     }
                 } catch (error) {
@@ -1398,4 +1405,60 @@ function remoteRequestId(parent: string, workspaceId: string | undefined, toolCa
     const hex = candidate.replace(/-/g, '');
     const variant = ((parseInt(hex[16], 16) & 0x3) | 0x8).toString(16);
     return `${hex.slice(0, 8)}-${hex.slice(8, 12)}-8${hex.slice(13, 16)}-${variant}${hex.slice(17, 20)}-${hex.slice(20)}`;
+}
+
+
+/** Create mode with `repos` and/or `server`: a project thread in a fresh sandbox. */
+async function startSandboxThread(
+    args: SendToConversationArgs,
+    content: string,
+    ctx: {
+        callerWorkspaceId?: string;
+        parentProcessId?: string;
+        runtime?: SendToConversationRuntimeOptions;
+        todoItemId?: string;
+        provider?: SendToConversationProvider;
+        model?: string;
+        effortTier?: SendToConversationEffortTier;
+    },
+): Promise<SendToConversationResult> {
+    if (args.workspaceId !== undefined) return { error: 'Pass either repos/server (a fresh sandbox) or workspaceId (an existing folder), not both.' };
+    if (args.mode === 'ralph') return { error: 'Ralph runs in place only; omit repos and server.' };
+    if (ctx.todoItemId) return { error: 'Tracked to-do handoffs run in place only; omit repos and server.' };
+    if (args.repos !== undefined && (!Array.isArray(args.repos) || args.repos.length === 0
+        || args.repos.some(repo => !repo || typeof repo.url !== 'string' || !repo.url.trim()))) {
+        return { error: 'repos must be a non-empty list of { url, baseRef?, readOnly? } with GitHub or Azure DevOps URLs.' };
+    }
+    if (args.server !== undefined && (typeof args.server !== 'string' || !args.server.trim())) {
+        return { error: 'server must be `local` or a server id from list_remote_servers.' };
+    }
+    if (!ctx.runtime?.projectThreads || !ctx.callerWorkspaceId || !ctx.parentProcessId) {
+        return { error: 'Sandbox threads start only from chats in a project.' };
+    }
+    try {
+        const thread = await ctx.runtime.projectThreads.start({
+            projectId: ctx.callerWorkspaceId,
+            parentProcessId: ctx.parentProcessId,
+            content,
+            mode: args.mode === 'ask' ? 'ask' : 'autopilot',
+            ...(typeof ctx.provider === 'string' && ctx.provider !== 'auto' ? { provider: ctx.provider } : {}),
+            ...(ctx.model ? { model: ctx.model } : {}),
+            ...(!ctx.model && ctx.effortTier ? { effortTier: ctx.effortTier } : {}),
+            ...(typeof args.title === 'string' && args.title.trim() ? { title: args.title.trim() } : {}),
+            ...(args.repos ? { repos: args.repos.map(repo => ({
+                url: repo.url.trim(),
+                ...(typeof repo.baseRef === 'string' && repo.baseRef.trim() ? { baseRef: repo.baseRef.trim() } : {}),
+                ...(repo.readOnly === true ? { readOnly: true } : {}),
+            })) } : {}),
+            ...(args.server ? { serverId: args.server.trim() } : {}),
+        });
+        if (!thread) return { error: 'Sandbox threads start only from chats in a project.' };
+        return {
+            threadId: thread.id,
+            state: thread.state,
+            note: 'Started in its own sandbox. Its chat starts once the sandbox is ready; `project_threads` reports its chat and state.',
+        };
+    } catch (error) {
+        return { error: `Could not start the sandbox thread: ${error instanceof Error ? error.message : String(error)}` };
+    }
 }

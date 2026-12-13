@@ -2,7 +2,7 @@
 name: todo
 description: Track a task as a To-do item and start it in a tracked conversation. Use when the user runs /todo <task> or asks to track and start a task.
 metadata:
-  version: "0.0.1"
+  version: "0.0.2"
 ---
 
 # Todo
@@ -13,7 +13,7 @@ never authorizes execution.
 
 ## Requirements
 
-Use `sentinel_todos` and `send_to_conversation`. If either tool is missing, report
+Use `sentinel_todos` and `send_message`. If either tool is missing, report
 the limitation and stop. Do not work around it by writing files or calling the API.
 
 ## Track
@@ -32,7 +32,7 @@ the limitation and stop. Do not work around it by writing files or calling the A
 
 ## Launch
 
-Call `send_to_conversation` with the item's `todoItemId` and no `processId`. Give a
+Call `send_message` with the item's `todoItemId` and no `thread`. Give a
 short `title` and self-contained `content` that states the task and its scope.
 
 - Mode: `ask` for analysis, `autopilot` for authorized changes, `ralph` only when

@@ -30,7 +30,7 @@ Follow [root instructions](../../AGENTS.md). Load [coc-knowledge](../../.github/
 - Page-origin repo rows use identity observed through that client's health read. A registry alias or URL is not an owner.
 - Remote create and post go to the destination's own API. Output never carries paths, URLs, or credentials. Admission errors expose `dispatchState`: `not-started`, `rejected`, or `uncertain`. Timeouts, HTTP 408/5xx, and lost replies stay uncertain and forbid blind resubmit.
 - Remote delegation is sender-only. The destination never calls the origin. `originServerIdentity` is a label, not authority. The first claim binds a SHA-256 of the origin's per-request secret. Secrets travel only in POST bodies. The destination hashes the execution envelope before any await.
-- `search_conversations` and `send_to_conversation` keep durable server identity, connection alias, and raw workspace id apart. Dashboard source requires an exact `target`. Relay failure never falls back to the local store.
+- `search_conversations` and `send_message` keep durable server identity, connection alias, and raw workspace id apart. Dashboard source requires an exact `target`. Relay failure never falls back to the local store.
 - Implement plans on the source. Execute and own PR gates on the target.
 
 ## Runtime
@@ -57,7 +57,7 @@ Sentinel is retired and its code is being deleted. `normalizeChatMode('sentinel'
 Coda, Refrains, Overtures (Sentinel wake rules) and PR outcome reviews are deleted; their SQLite tables and stored trigger rows stay untouched and inert. REST, SQL, tools, and flags keep the wire words.
 
 - Sentinel chats are dispatchers. Coding tasks stay pending until implementation meets the completion condition. Design-only and interview-only requests finish at an artifact. Ask mode does not redefine that.
-- `send_to_conversation` create from a Sentinel defaults to `autopilot` and prefers `provider: "auto"` unless the user names a provider. Disabled Auto uses the parent's concrete provider after target validation. No silent substitution.
+- `send_message` create from a Sentinel defaults to `autopilot` and prefers `provider: "auto"` unless the user names a provider. Disabled Auto uses the parent's concrete provider after target validation. No silent substitution.
 - The ledger is bookkeeping. Every read and write proves the parent Sentinel owner. Emits happen after the SQLite commit. Tools and REST share `SentinelTodoService`. Ledger edits never start, retry, or cancel jobs.
 - Item type is immutable (`normal` or `manual`). No hard delete. Manual items never authorize execution, delegation, or job links. Completion never marks Done. Only an explicit verdict does.
 - Creates that omit `categoryId` may auto-pick. Explicit `categoryId` or `null` never re-picks. A user move wins the CAS.

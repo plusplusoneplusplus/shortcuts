@@ -32,7 +32,7 @@ describe('bundled todo skill', () => {
         for (const phrase of [
             'A bare `/todo` means ask what the task is',
             'Listing or tracking alone never authorizes execution',
-            'Use `sentinel_todos` and `send_to_conversation`',
+            'Use `sentinel_todos` and `send_message`',
             'Do not work around it by writing files or calling the API',
             'List items first',
             'Never execute, copy, or convert a manual item',
@@ -43,7 +43,7 @@ describe('bundled todo skill', () => {
             'keep existing notes, references, and the latest user verdicts',
             'revision conflict',
             'queued or running work for this task, do not launch again',
-            '`todoItemId` and no `processId`',
+            '`todoItemId` and no `thread`',
             '`ralph` only when the user asks for it',
             'Provider: `auto` unless the user picks one',
             'Do not infer publishing, deploying, or schedules',

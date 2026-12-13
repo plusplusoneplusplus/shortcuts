@@ -41,7 +41,7 @@ export function dependencyWakePrompt(id: string, itemId: string): string {
         'Read the current item and dependency evidence before deciding.',
         'Delegate only work authorized by the user under the Sentinel instructions. Readiness never means automatically executing every item.',
         'Respect later cancellations and do not retry started, blocked or uncertain work.',
-        'Use send_to_conversation with todoItemId. Fulfillment remains unchanged.',
+        'Use send_message with todoItemId. Fulfillment remains unchanged.',
         `Receipt: ${id}; item: ${itemId}.`,
     ].join('\n');
 }

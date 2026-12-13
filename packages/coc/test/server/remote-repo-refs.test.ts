@@ -61,7 +61,7 @@ describe('resolveRemoteRepoRefsBlock', () => {
         expect(block).toMatch(/^<remote_repo_refs>\n/);
         expect(block).toContain('- #API@work-mac: repo "api" on remote server "Work Mac" [workspace_id=remote:s1:ws-a]');
         expect(block).toContain('- #web@lab: repo "web" on remote server "Lab" [workspace_id=remote:s2:ws-w] (server offline)');
-        expect(block).toContain('send_to_conversation');
+        expect(block).toContain('send_message');
         expect(block).not.toContain('ws-local');
     });
 

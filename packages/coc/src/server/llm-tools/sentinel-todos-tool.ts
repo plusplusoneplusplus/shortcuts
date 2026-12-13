@@ -142,7 +142,7 @@ const DESCRIPTION =
     'Item type is immutable; existing items remain normal. If a call fails, tell the user the item is not tracked.';
 
 /**
- * Binds `send_to_conversation` create mode to the invoking Sentinel's ledger:
+ * Binds `send_message` create mode to the invoking Sentinel's ledger:
  * every new handoff names an existing, unarchived item before launch, and the
  * admitted job is linked afterwards. Link failures are reported, never retried.
  */
