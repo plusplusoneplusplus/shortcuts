@@ -38,10 +38,15 @@ function parseObject(value: unknown): Record<string, unknown> | null {
     }
 }
 
-/** True for a successfully finished `update_project_instructions` call (MCP-qualified names included). */
+/** True for `update_project_instructions`, including MCP-qualified names from bridged providers. */
+export function isProjectInstructionsToolName(rawName: string | undefined): boolean {
+    const name = normalizeToolName(rawName);
+    return name === UPDATE_PROJECT_INSTRUCTIONS_TOOL || name.endsWith(`__${UPDATE_PROJECT_INSTRUCTIONS_TOOL}`);
+}
+
+/** True for a successfully finished `update_project_instructions` call. */
 export function isProjectInstructionsUpdate(tool: { toolName?: string; status?: string; error?: string; result?: unknown }): boolean {
-    const name = normalizeToolName(tool.toolName);
-    if (name !== UPDATE_PROJECT_INSTRUCTIONS_TOOL && !name.endsWith(`__${UPDATE_PROJECT_INSTRUCTIONS_TOOL}`)) return false;
+    if (!isProjectInstructionsToolName(tool.toolName)) return false;
     if (tool.error || tool.status !== 'completed') return false;
     const result = parseObject(tool.result);
     if (!result) return true;
