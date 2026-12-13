@@ -79,11 +79,31 @@ export interface SandboxRepo {
     /** Commit the worktree started from (set once prepared). */
     baseSha?: string;
     /** Pull request opened from this repo's sandbox branch. */
-    pullRequest?: { url: string; id: number };
+    pullRequest?: SandboxPullRequest;
     /** Ignored files copied in from the project's own folder (local sandboxes). */
     copied?: string[];
     /** How the setup command went; absent when the repo has none. */
     setup?: SandboxSetupResult;
+}
+
+/**
+ * Where a sandbox pull request stands. The host re-reads open and draft PRs in
+ * the background, so a PR merged or closed outside CoC shows up within a minute.
+ */
+export type SandboxPullRequestState = 'open' | 'draft' | 'merged' | 'closed';
+
+export interface SandboxPullRequest {
+    url: string;
+    id: number;
+    /** Absent on PRs recorded before states were tracked (read as open). */
+    state?: SandboxPullRequestState;
+    /** When `state` was last seen to change. */
+    stateAt?: string;
+}
+
+/** True once a PR is merged or closed: nothing is left to review. */
+export function isPullRequestSettled(pr: { state?: SandboxPullRequestState }): boolean {
+    return pr.state === 'merged' || pr.state === 'closed';
 }
 
 /** Outcome of a repo's setup command; a failure leaves the sandbox usable. */
@@ -362,7 +382,7 @@ export interface RemoteProjectChat {
     baseUrl?: string;
     branch?: string;
     /** Pull requests opened from the sandbox, per repo. */
-    pullRequests?: Array<{ name: string; url: string }>;
+    pullRequests?: Array<{ name: string; url: string; state?: SandboxPullRequestState }>;
     /** Repos whose setup command failed in the sandbox, with the end of its output. */
     setupFailures?: Array<{ name: string; output?: string }>;
     /** Project repos the sandbox has not checked out yet and can add on demand, by folder name. */

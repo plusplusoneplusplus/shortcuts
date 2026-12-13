@@ -11,7 +11,8 @@ import { createContext, useContext, useEffect, useRef, useState } from 'react';
 import { cn } from '../../ui';
 import { ThreadStateDot } from './ThreadStateDot';
 import { RowMenuButton, type RowMenuItem } from './RowMenu';
-import { pinKey, prLabel, timeAgo, type ShellChat, type ThreadResolution } from './projectsModel';
+import { hasPullRequestsToReview, pinKey, prLabel, timeAgo, type ShellChat, type ThreadResolution } from './projectsModel';
+import type { RemoteProjectChat, SandboxPullRequestState } from '@plusplusoneplusplus/coc-client';
 
 export interface ThreadItem {
     id: string;
@@ -27,7 +28,7 @@ export interface ThreadItem {
     /** For another chat in that sandbox (one the linked chat started): its process id. */
     processId?: string;
     /** Pull requests the thread opened (sandbox threads). */
-    pullRequests?: Array<{ name: string; url: string }>;
+    pullRequests?: RemoteProjectChat['pullRequests'];
     /** The thread's last Resolve / Reopen. */
     resolution?: ThreadResolution;
     /** Shown under Resolved (see {@link isThreadResolved}). */
@@ -67,12 +68,20 @@ function safeStorage(): Storage | undefined {
 
 // ── Grouping ─────────────────────────────────────────────────────────────────
 
+/** A thread row's PR line colour by state, GitHub style. */
+const THREAD_PR_STATE_CLASS: Record<SandboxPullRequestState, string> = {
+    open: 'text-[#1a7f37] dark:text-[#3fb950]',
+    draft: 'text-[#616161] dark:text-[#a0a0a0]',
+    merged: 'text-[#8250df] dark:text-[#a371f7]',
+    closed: 'text-[#cf222e] dark:text-[#f85149]',
+};
+
 /** The overview's stages, top to bottom. Resolved starts collapsed. */
 export const THREAD_GROUPS: Array<{ label: string; collapsed?: boolean; matches: (item: ThreadItem) => boolean }> = [
-    { label: 'Ready for review', matches: i => !i.resolved && i.state === 'done' && !!i.pullRequests?.length },
+    { label: 'Ready for review', matches: i => !i.resolved && i.state === 'done' && hasPullRequestsToReview(i.pullRequests) },
     { label: 'Waiting on you', matches: i => !i.resolved && (i.state === 'needs-you' || i.state === 'failed') },
     { label: 'Working', matches: i => i.state === 'working' || i.state === 'queued' },
-    { label: 'Idle', matches: i => !i.resolved && i.state === 'done' && !i.pullRequests?.length },
+    { label: 'Idle', matches: i => !i.resolved && i.state === 'done' && !hasPullRequestsToReview(i.pullRequests) },
     { label: 'Resolved', collapsed: true, matches: i => i.state === 'cancelled' || !!i.resolved },
 ];
 
@@ -315,8 +324,8 @@ export function ThreadList({ items, taskId, actions }: { items: ThreadItem[]; ta
                                                     <span className={cn('truncate text-[13px] text-[#1e1e1e] dark:text-[#e0e0e0]', item.unread ? 'font-semibold' : 'font-medium')}>{item.title}</span>
                                                     {item.subtitle && <span className="truncate text-[12px] text-[#616161] dark:text-[#a0a0a0]">{item.subtitle}</span>}
                                                     {item.pullRequests?.map(pr => (
-                                                        <span key={pr.url} data-testid="projects-thread-pr" className="mt-0.5 truncate text-[11.5px] text-[#1a7f37] dark:text-[#3fb950]">
-                                                            ⇄ {prLabel(pr.url)} <span className="text-[#616161] dark:text-[#a0a0a0]">· {pr.name}</span>
+                                                        <span key={pr.url} data-testid="projects-thread-pr" data-state={pr.state ?? 'open'} className={cn('mt-0.5 truncate text-[11.5px]', THREAD_PR_STATE_CLASS[pr.state ?? 'open'])}>
+                                                            ⇄ {prLabel(pr.url)}{pr.state === 'merged' || pr.state === 'closed' ? ` ${pr.state}` : ''} <span className="text-[#616161] dark:text-[#a0a0a0]">· {pr.name}</span>
                                                         </span>
                                                     ))}
                                                 </span>

@@ -225,7 +225,7 @@ hidden. It is laid out like the Claude app and is UI only:
   opens `CanvasPanel` in the panel. Then `ThreadList.tsx`: search, a view
   options menu (group by Status, Date or None; sort by date updated or created;
   saved in localStorage `coc-projects-thread-view`), and by default the stage
-  groups Ready for review (done with a PR), Waiting on you (question or
+  groups Ready for review (done with an open or draft PR), Waiting on you (question or
   failed), Working, Idle, Resolved (collapsed). A group shows five rows, then
   Show more / Show less (`GROUP_PAGE_SIZE`). Each row has a ⋯ menu
   (`RowMenu.tsx`, shared with the project menu): Open in new window, Rename
@@ -239,7 +239,8 @@ hidden. It is laid out like the Claude app and is UI only:
   dot turns into a checkbox on hover; selected rows get a bulk Resolve (stopped
   threads only) / Archive (local chats only) bar. It lists the project's
   chats and their threads without the orchestrator itself, plus the project's
-  sandbox threads with PR chips; a thread opens inside the panel with "Open full
+  sandbox threads with PR chips coloured by state (open green, draft grey,
+  merged purple, closed red); a thread opens inside the panel with "Open full
   width", a sandbox thread as `RemoteChatPane`) and
   Context (repos with Attach/Detach, and "Move this chat" for local chats via
   `processes.move`).
@@ -248,7 +249,8 @@ hidden. It is laid out like the Claude app and is UI only:
   chat feed's counts (`useRepoGroupChatFeed`, page size 1, live on process and
   queue events) and reports to `ProjectsShell` (`runningProjects`).
 - Chat stages (`projectsModel.threadStage`): Working (running/queued), Waiting
-  on you (question or failed), Ready for review (done with a PR), Idle, and
+  on you (question or failed), Ready for review (done with a PR that is not
+  merged or closed, `hasPullRequestsToReview`), Idle, and
   Resolved (`isThreadResolved`): cancelled, or done/failed with no activity
   since the cutoff, which is the chat's own Resolve mark
   (`summary.resolution`, from `metadata.threadResolution` via

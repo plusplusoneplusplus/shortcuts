@@ -459,7 +459,9 @@ function otherChatsOf(sandbox: SandboxInfo | undefined, processId: string | unde
     return others.length > 0 ? { sandboxChats: others } : {};
 }
 
-function pullRequestsOf(sandbox: SandboxInfo): { pullRequests?: Array<{ name: string; url: string }> } {
-    const prs = sandbox.repos.flatMap(repo => repo.pullRequest ? [{ name: repo.name, url: repo.pullRequest.url }] : []);
+function pullRequestsOf(sandbox: SandboxInfo): Pick<RemoteProjectChat, 'pullRequests'> {
+    const prs = sandbox.repos.flatMap(repo => repo.pullRequest
+        ? [{ name: repo.name, url: repo.pullRequest.url, ...(repo.pullRequest.state ? { state: repo.pullRequest.state } : {}) }]
+        : []);
     return prs.length > 0 ? { pullRequests: prs } : {};
 }
