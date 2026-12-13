@@ -136,7 +136,9 @@ describe('remote project chats', () => {
 
         const sandbox = (await host.get(created.sandboxId))!;
         expect(sandbox.origin).toEqual({ server: 'local-identity', project: groupId });
-        expect(sandbox.repos.map(r => [r.url, r.readOnly])).toEqual([[URL_APP, false], [URL_DOCS, true]]);
+        // Only the main repo is checked out; the others wait until the chat adds them.
+        expect(sandbox.repos.map(r => [r.url, r.readOnly])).toEqual([[URL_APP, false]]);
+        expect(sandbox.available?.map(r => [r.url, r.readOnly])).toEqual([[URL_DOCS, true]]);
 
         await settle(created.sandboxId);
         expect(startRemoteChat).toHaveBeenCalledTimes(1);
@@ -149,7 +151,7 @@ describe('remote project chats', () => {
 
         const listed = (await call(local.url, `/api/repo-groups/${groupId}/remote-chats`)).json().chats;
         expect(listed).toHaveLength(1);
-        expect(listed[0]).toMatchObject({ state: 'started', processId: 'queue_task-1', online: true, baseUrl: expect.any(String), sandboxStatus: 'ready', branch: sandbox.branch });
+        expect(listed[0]).toMatchObject({ state: 'started', processId: 'queue_task-1', online: true, baseUrl: expect.any(String), sandboxStatus: 'ready', branch: sandbox.branch, availableRepos: [sandbox.available![0].name] });
 
         // Advancing again never queues a second time.
         await chats.advance();

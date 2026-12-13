@@ -115,6 +115,12 @@ export const LLM_TOOL_REGISTRY: readonly LlmToolMeta[] = [
         readOnly: true,
     },
     {
+        name: 'add_sandbox_repo',
+        label: 'Add Sandbox Repo',
+        description: 'In a project sandbox, checks out another of the project\'s repos on the same branch when the task needs it.',
+        enabledByDefault: true,
+    },
+    {
         name: 'ask_user',
         label: 'Ask User',
         description: 'Poses interactive questions to the user during execution.',

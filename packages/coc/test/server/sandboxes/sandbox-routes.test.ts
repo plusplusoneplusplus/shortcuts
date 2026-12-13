@@ -103,6 +103,23 @@ describe('repo sandbox host', () => {
         return (await request(baseUrl, `/api/sandboxes/${sandbox.id}`)).json().sandbox;
     }
 
+    it('adds an available repo on demand through POST /:id/repos', async () => {
+        const sandbox = await createReady({ repos: [{ url: URL_APP }], available: [{ url: URL_LIB }] });
+        expect(sandbox.repos.map((r: { name: string }) => r.name)).toEqual(['app']);
+        expect(sandbox.available).toEqual([{ url: URL_LIB, name: 'lib', readOnly: false }]);
+
+        expect((await request(baseUrl, `/api/sandboxes/${sandbox.id}/repos`, 'POST', { repo: 'other' })).status).toBe(404);
+        const added = await request(baseUrl, `/api/sandboxes/${sandbox.id}/repos`, 'POST', { repo: 'lib' });
+        expect(added.status).toBe(201);
+        expect(added.json().repo).toMatchObject({ name: 'lib', readOnly: false });
+        expect(added.json().sandbox.repos.map((r: { name: string }) => r.name)).toEqual(['app', 'lib']);
+        expect(execFileSync('git', ['-C', added.json().repo.path, 'branch', '--show-current'], { encoding: 'utf-8' }).trim()).toBe(sandbox.branch);
+        expect((await request(baseUrl, `/api/sandboxes/${sandbox.id}/repos`, 'POST', { repo: 'lib' })).status).toBe(200);
+        expect((await request(baseUrl, `/api/sandboxes/${sandbox.id}/repos`, 'POST', {})).status).toBe(400);
+        enabled = false;
+        expect((await request(baseUrl, `/api/sandboxes/${sandbox.id}/repos`, 'POST', { repo: 'lib' })).status).toBe(403);
+    });
+
     it('reports capabilities whether or not hosting is on', async () => {
         enabled = false;
         const caps = (await request(baseUrl, '/api/sandboxes/capabilities')).json();

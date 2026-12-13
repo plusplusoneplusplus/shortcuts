@@ -130,6 +130,11 @@ export const LLM_TOOL_PARAMETER_SCHEMAS: Record<string, Record<string, unknown>>
         type: 'object',
         properties: {},
     },
+    add_sandbox_repo: {
+        type: 'object',
+        properties: { repo: { type: 'string' } },
+        required: ['repo'],
+    },
     ask_user: {
         type: 'object',
         properties: {

@@ -298,6 +298,17 @@ describe('RemoteChatPane', () => {
         expect(request).toHaveBeenCalledWith('/repo-groups/group-a/remote-chats/rc1', { method: 'DELETE' });
     });
 
+    it('adds a repo the sandbox has not checked out from the ⋯ menu', async () => {
+        request.mockImplementation((path: string) => Promise.resolve(path.endsWith('/repos')
+            ? { repo: { name: 'kit', url: 'u', path: '/sb/kit', readOnly: false } }
+            : { chats: [chat({ availableRepos: ['kit'] })] }));
+        render(<RemoteChatPane project={project} linkId="rc1" />);
+        fireEvent.click(await screen.findByTestId('projects-sandbox-more'));
+        fireEvent.click(await screen.findByTestId('projects-sandbox-add-kit'));
+        expect(await screen.findByTestId('projects-sandbox-add-results')).toHaveTextContent('Added kit');
+        expect(request).toHaveBeenCalledWith('/sandboxes/sb1/repos', { method: 'POST', body: { repo: 'kit' } });
+    });
+
     it('hides sandbox actions until the chat runs', async () => {
         request.mockResolvedValue({ chats: [chat({ state: 'preparing', processId: undefined })] });
         render(<RemoteChatPane project={project} linkId="rc1" />);

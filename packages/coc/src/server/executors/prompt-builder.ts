@@ -37,6 +37,8 @@ import type { KustoToolsRuntime } from '../kusto/kusto-client-runtime';
 import { createSystemOneTool, type SystemOneToolDeps } from '../llm-tools/system-one-tool';
 import { createSendToConversationTool, type EnqueueChatFn, type SendMessageFn, type SendToConversationRuntimeOptions } from '../llm-tools/send-to-conversation-tool';
 import { createListWorkspacesTool } from '../llm-tools/list-workspaces-tool';
+import { createAddSandboxRepoTool, type SandboxReposCapability } from '../llm-tools/add-sandbox-repo-tool';
+import { readSandboxRecordByWorkspace } from '../sandboxes/sandbox-service';
 import { createListRemoteServersTool } from '../llm-tools/list-remote-servers-tool';
 import { createWorkspaceDirectory, type WorkspaceDirectory } from '../servers/workspace-directory';
 import type { LaunchRalphFn } from '../ralph/ralph-launch-service';
@@ -457,9 +459,18 @@ export function buildSendToConversationAddon(
     });
 
     const serverTools = runtime?.listServers ? [createListRemoteServersTool(runtime.listServers).tool] : [];
+    const sandboxTools = buildAddSandboxRepoTools(store, workspaceId, runtime?.sandboxRepos);
 
     // No prose suffix — the tool descriptions carry their own guidance.
-    return { tools: [tool, listTool, ...serverTools], suffix: '' };
+    return { tools: [tool, listTool, ...serverTools, ...sandboxTools], suffix: '' };
+}
+
+/** `add_sandbox_repo`, for a chat in a sandbox that still has repos to add. */
+function buildAddSandboxRepoTools(store: ProcessStore, workspaceId: string | undefined, sandboxRepos: SandboxReposCapability | undefined): Tool<any>[] {
+    if (!sandboxRepos || !workspaceId) {return [];}
+    const record = readSandboxRecordByWorkspace(store, workspaceId);
+    const available = record?.status === 'ready' ? record.available ?? [] : [];
+    return available.length > 0 ? [createAddSandboxRepoTool({ workspaceId, available, sandboxRepos })] : [];
 }
 
 // ============================================================================

@@ -13,13 +13,14 @@ import { SandboxManager, SandboxError, clonePath, type SandboxGitRunner } from '
 import { buildWorktreeBranch, baseRefError, slugifyBranchComponent } from '../src/refs';
 
 const URL_APP = 'https://git.example.test/acme/app.git';
+const URL_LIB = 'https://git.example.test/acme/lib.git';
 
 function git(cwd: string, ...args: string[]): string {
     return execFileSync('git', ['-C', cwd, ...args], { encoding: 'utf-8' });
 }
 
-function makeRemote(root: string): string {
-    const work = path.join(root, 'app-work');
+function makeRemote(root: string, name = 'app'): string {
+    const work = path.join(root, `${name}-work`);
     fs.mkdirSync(work, { recursive: true });
     git(work, 'init', '-q', '-b', 'main');
     git(work, 'config', 'user.email', 'test@test.com');
@@ -28,7 +29,7 @@ function makeRemote(root: string): string {
     fs.writeFileSync(path.join(work, 'README.md'), 'hello');
     git(work, 'add', '-A');
     git(work, 'commit', '-q', '-m', 'init');
-    const bare = path.join(root, 'app.git');
+    const bare = path.join(root, `${name}.git`);
     execFileSync('git', ['clone', '-q', '--bare', work, bare]);
     return bare;
 }
@@ -47,6 +48,7 @@ describe('SandboxManager', () => {
     beforeEach(() => {
         tmp = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'sandbox-manager-')));
         const remote = makeRemote(tmp);
+        const libRemote = makeRemote(tmp, 'lib');
         records = new Map();
         busy = false;
         lastActivity = 0;
@@ -55,7 +57,7 @@ describe('SandboxManager', () => {
         failPrepare = false;
         now = '2026-12-01T00:00:00.000Z';
         const runner: SandboxGitRunner = async (args, cwd) =>
-            execFileSync('git', ['-C', cwd, ...args.map(a => (a === URL_APP ? remote : a))], { encoding: 'utf-8' });
+            execFileSync('git', ['-C', cwd, ...args.map(a => (a === URL_APP ? remote : a === URL_LIB ? libRemote : a))], { encoding: 'utf-8' });
         manager = new SandboxManager({
             dataDir: path.join(tmp, 'data'),
             records: {
@@ -97,6 +99,37 @@ describe('SandboxManager', () => {
         expect(fs.readFileSync(path.join(sandbox.repos[0].path, 'README.md'), 'utf-8')).toBe('hello');
         expect(git(sandbox.repos[0].path, 'branch', '--show-current').trim()).toBe(sandbox.branch);
         expect(fs.existsSync(path.join(clonePath(manager.sandboxesDir, URL_APP), 'HEAD'))).toBe(true);
+    });
+
+    it('checks out only the requested repos and adds an available one on demand, on the sandbox branch', async () => {
+        const created = await manager.acquire({ repos: [{ url: URL_APP }], available: [{ url: URL_LIB, setupCommand: 'echo ok' }, { url: URL_APP }], title: 'Fix login' });
+        expect(created.available).toEqual([{ url: URL_LIB, name: 'lib', readOnly: false, setupCommand: 'echo ok' }]);
+        await manager.waitForPrepared(created.id);
+        const sandbox = manager.get(created.id)!;
+        expect(sandbox.repos.map(r => r.name)).toEqual(['app']);
+        expect(fs.existsSync(path.join(sandbox.rootPath, 'lib'))).toBe(false);
+
+        await expect(manager.addRepo(sandbox.id, 'nope')).rejects.toMatchObject({ status: 404, message: expect.stringContaining('it can add lib') });
+        const { sandbox: after, repo, added } = await manager.addRepo(sandbox.id, 'LIB');
+        expect(added).toBe(true);
+        expect(repo).toMatchObject({ name: 'lib', readOnly: false, path: path.join(sandbox.rootPath, 'lib'), setup: { command: 'echo ok', ok: true } });
+        expect(git(repo.path, 'branch', '--show-current').trim()).toBe(sandbox.branch);
+        expect(fs.readFileSync(path.join(repo.path, 'README.md'), 'utf-8')).toBe('hello');
+        expect(after.repos.map(r => r.name)).toEqual(['app', 'lib']);
+        expect(after.available).toBeUndefined();
+        expect(manager.get(sandbox.id)!.repos).toHaveLength(2);
+
+        // Asking again, by URL, is a no-op.
+        const again = await manager.addRepo(sandbox.id, URL_LIB);
+        expect(again.added).toBe(false);
+        expect(again.sandbox.repos).toHaveLength(2);
+    });
+
+    it('refuses to add a repo before the sandbox is ready', async () => {
+        const created = await manager.acquire({ repos: [{ url: URL_APP }], available: [{ url: URL_LIB }] });
+        await expect(manager.addRepo(created.id, 'lib')).rejects.toMatchObject({ status: 409 });
+        await manager.waitForPrepared(created.id);
+        await expect(manager.addRepo('sbmissing', 'lib')).rejects.toMatchObject({ status: 404 });
     });
 
     it('marks the sandbox failed when onPrepared throws', async () => {
@@ -220,7 +253,7 @@ describe('SandboxManager status and sign-ins', () => {
             maxSandboxes: () => 1,
             git: async (args, cwd, opts) => {
                 envs.push({ args, env: opts?.env });
-                return execFileSync('git', ['-C', cwd, ...args.map(a => (a === URL_APP ? remote : a))], { encoding: 'utf-8' });
+                return execFileSync('git', ['-C', cwd, ...args.map(a => (a === URL_APP ? remote : a === URL_LIB ? libRemote : a))], { encoding: 'utf-8' });
             },
             credentials: {
                 headerFor: async host => (host === 'git.example.test' ? 'Authorization: Bearer t0k' : undefined),
