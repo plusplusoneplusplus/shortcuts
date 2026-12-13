@@ -321,6 +321,7 @@ function serializeTimelineItem(item: TimelineItem): Record<string, unknown> {
         timelineIndex: item.timelineIndex,
         eventOffset: item.eventOffset,
         compaction: item.compaction,
+        goalCheck: item.goalCheck,
         toolCall: item.toolCall ? serializeToolCall(item.toolCall) : undefined,
     };
 }
@@ -336,6 +337,7 @@ function deserializeTimelineItem(raw: Record<string, unknown>): TimelineItem {
         timelineIndex: raw.timelineIndex as number | undefined,
         eventOffset: raw.eventOffset as number | undefined,
         ...(raw.compaction ? { compaction: raw.compaction as TimelineItem['compaction'] } : {}),
+        ...(raw.goalCheck ? { goalCheck: raw.goalCheck as TimelineItem['goalCheck'] } : {}),
         toolCall: raw.toolCall ? deserializeToolCall(raw.toolCall as Record<string, unknown>) : undefined,
     };
 }
