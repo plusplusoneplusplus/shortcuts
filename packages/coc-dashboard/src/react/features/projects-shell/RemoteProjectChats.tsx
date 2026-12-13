@@ -447,7 +447,7 @@ function SandboxActions({ project, chat, onChanged, header }: { project: ShellPr
         setError(null);
         setSummary(null);
         try {
-            const res = await remote.request<SandboxPullRequestsResponse>(`${sandboxPath}/pr`, { method: 'POST', body: { title: chat.title } });
+            const res = await remote.request<SandboxPullRequestsResponse>(`${sandboxPath}/pr`, { method: 'POST', body: {} });
             setSummary({ kind: 'pr', ...summarizePullRequests(res.results) });
             onChanged();
         } catch (err) {

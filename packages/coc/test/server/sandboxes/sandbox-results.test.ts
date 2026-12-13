@@ -64,6 +64,7 @@ describe('repo sandbox results', () => {
     let baseUrl: string;
     let now: number;
     let createPr: ReturnType<typeof vi.fn>;
+    let writePrText: ReturnType<typeof vi.fn>;
 
     const URL_APP = 'https://git.example.test/acme/app.git';
     const URL_LIB = 'https://git.example.test/acme/lib.git';
@@ -78,10 +79,11 @@ describe('repo sandbox results', () => {
             url: `https://git.example.test/pr/${path.basename(input.repoRoot)}`, id: 7, provider: 'github', branch: 'b', base: 'main', existing: false,
             autoMerge: { requested: false, enabled: false },
         }));
+        writePrText = vi.fn(async (repo: { name: string }) => ({ title: `Add ${repo.name} change`, body: `About ${repo.name}` }));
         const runner: SandboxGitRunner = async (args, cwd) => execFileSync('git', ['-C', cwd, ...args.map(a => remotes[a] ?? a)], { encoding: 'utf-8' });
         service = new SandboxService({
             dataDir: path.join(tmp, 'data'), store, isEnabled: () => true, maxSandboxes: () => 10,
-            git: runner, createPr: createPr as never, now: () => new Date(now).toISOString(),
+            git: runner, createPr: createPr as never, writePrText: writePrText as never, now: () => new Date(now).toISOString(),
         });
         const routes: Route[] = [];
         registerSandboxRoutes(routes, service);
@@ -120,7 +122,7 @@ describe('repo sandbox results', () => {
             { name: 'docs', outcome: 'no-changes' },
         ]);
         expect(createPr).toHaveBeenCalledTimes(1);
-        expect(createPr).toHaveBeenCalledWith({ repoRoot: app.path, title: 'Fix login', body: 'Details', draft: true });
+        expect(createPr).toHaveBeenCalledWith({ repoRoot: app.path, title: 'Add app change', body: 'Details', draft: true });
         expect(updated.repos[0].pullRequest).toEqual({ url: 'https://git.example.test/pr/app', id: 7, state: 'draft', stateAt: '2026-12-01T00:00:00.000Z' });
         expect(docs.pullRequest).toBeUndefined();
 
@@ -134,6 +136,26 @@ describe('repo sandbox results', () => {
         // A failed retry keeps the pull request already recorded.
         expect(again.sandbox.repos[0].pullRequest).toEqual({ url: 'https://git.example.test/pr/app', id: 7, state: 'draft', stateAt: '2026-12-01T00:00:00.000Z' });
         expect(createPr).toHaveBeenCalledWith({ repoRoot: lib.path, title: 'Other', base: 'main', draft: false });
+    });
+
+    it('has AI write each new PR from its branch and the first request; an open PR keeps its text', async () => {
+        const sandbox = await createReady([{ url: URL_APP }, { url: URL_LIB }]);
+        await store.addProcess({ id: 'q2', status: 'completed', startTime: new Date('2026-12-02'), fullPrompt: 'later ask', metadata: { workspaceId: sandbox.workspaceId } } as never);
+        await store.addProcess({ id: 'q1', status: 'completed', startTime: new Date('2026-12-01'), fullPrompt: 'Make login faster', metadata: { workspaceId: sandbox.workspaceId } } as never);
+        commitIn(sandbox.repos[0].path, 'a.txt');
+        commitIn(sandbox.repos[1].path, 'b.txt');
+
+        await request(baseUrl, `/api/sandboxes/${sandbox.id}/pr`, 'POST', {});
+        expect(createPr).toHaveBeenCalledWith({ repoRoot: sandbox.repos[0].path, title: 'Add app change', body: 'About app', draft: false });
+        expect(createPr).toHaveBeenCalledWith({ repoRoot: sandbox.repos[1].path, title: 'Add lib change', body: 'About lib', draft: false });
+        expect(writePrText).toHaveBeenCalledWith(expect.objectContaining({ name: 'app' }), { sandboxTitle: 'Fix login', request: 'Make login faster' });
+
+        // Update PRs: the open PRs are only pushed again; no new text is written.
+        writePrText.mockClear();
+        createPr.mockClear();
+        await request(baseUrl, `/api/sandboxes/${sandbox.id}/pr`, 'POST', {});
+        expect(writePrText).not.toHaveBeenCalled();
+        expect(createPr).toHaveBeenCalledWith({ repoRoot: sandbox.repos[0].path, title: 'Fix login', draft: false });
     });
 
     it('refreshes open sandbox PR states and stops reading merged or closed ones', async () => {
