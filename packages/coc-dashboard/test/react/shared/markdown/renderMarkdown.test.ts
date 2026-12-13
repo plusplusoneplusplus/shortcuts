@@ -177,3 +177,13 @@ describe('in-document anchor links', () => {
         root.remove();
     });
 });
+
+describe('file paths', () => {
+    it('turns bare absolute file paths in prose into hover links, but not in code', () => {
+        const root = dom(renderMarkdown('See /repo/src/main.ts:12 for details.\n\n`/repo/src/other.ts`\n\n```\n/repo/src/code.ts\n```'));
+        const link = root.querySelector('.file-path-link');
+        expect(link?.getAttribute('data-full-path')).toBe('/repo/src/main.ts');
+        expect(link?.getAttribute('data-line')).toBe('12');
+        expect(root.querySelectorAll('.file-path-link')).toHaveLength(1);
+    });
+});

@@ -15,7 +15,8 @@
  *  - Headings get GitHub-style ids; `#anchor` links scroll to them through the
  *    delegated `.md-anchor-link` handler instead of touching the router hash.
  *  - Local file links keep their href and open through the shared file-link
- *    click delegation.
+ *    click delegation; bare file paths in prose become `.file-path-link`
+ *    hover previews, as in chat.
  *  - Every top-level block carries `data-line-start` / `data-line-end`, the
  *    1-based lines it spans in the original text (frontmatter included), so
  *    line ranges and selections map back to the source.
@@ -26,6 +27,7 @@ import { escapeHtmlText as escapeHtml } from '@plusplusoneplusplus/tiptap-kit/ht
 import { renderCodeBlock, renderMermaidContainer, DEFAULT_HTML_EMBED_HEIGHT, isEmbeddableHtmlPath } from '../../diff/markdown-renderer';
 import { htmlLineBreakMarkedExtension } from '../htmlLineBreaks';
 import { getLocalFileLinkKind } from '../../react/features/chat/conversation/markdownHtml';
+import { linkifyFilePaths } from '../../react/shared/file-path-utils';
 
 export interface RenderMarkdownOptions {
     /** Drop a leading YAML frontmatter block from the output (line numbers still count it). */
@@ -169,6 +171,7 @@ export function renderMarkdown(content: string, options: RenderMarkdownOptions =
         const single = Object.assign([token], { links: tokens.links });
         let html = marked.parser(single);
         if (token.type === 'table') html = renderTableBlock(token as Tokens.Table, html);
+        if (token.type !== 'code') html = linkifyFilePaths(html);
         parts.push(stampLines(html.trim(), start, end));
     }
     return parts.join('');
