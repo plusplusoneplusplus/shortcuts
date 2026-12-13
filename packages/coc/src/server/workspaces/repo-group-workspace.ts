@@ -83,6 +83,12 @@ export interface RepoGroupFile {
     models?: RepoGroupModels;
     /** Per-project override of `chat.usageLimitAutoRetry`; absent = follow the global setting. */
     usageLimitAutoRetry?: boolean;
+    /**
+     * True keeps member repos' chats in their repos. Absent: chats of a repo
+     * that is in this project only belong to the project (see
+     * `project-chat-ownership.ts`), and turning this on moves them back.
+     */
+    memberChatsInRepos?: boolean;
 }
 
 /** A provider/model/effort pick, shaped like the dashboard composer's resolved selection. */
@@ -158,12 +164,13 @@ export function projectAppearance(file: Pick<RepoGroupFile, 'icon' | 'color' | '
 }
 
 /** Project settings fields for the single-project API responses. */
-export function projectSettings(file: Pick<RepoGroupFile, 'instructions' | 'pinnedFiles' | 'models' | 'usageLimitAutoRetry'>): Pick<RepoGroupFile, 'instructions' | 'pinnedFiles' | 'models' | 'usageLimitAutoRetry'> {
+export function projectSettings(file: Pick<RepoGroupFile, 'instructions' | 'pinnedFiles' | 'models' | 'usageLimitAutoRetry' | 'memberChatsInRepos'>): Pick<RepoGroupFile, 'instructions' | 'pinnedFiles' | 'models' | 'usageLimitAutoRetry' | 'memberChatsInRepos'> {
     return {
         ...(file.instructions ? { instructions: file.instructions } : {}),
         ...(file.pinnedFiles?.length ? { pinnedFiles: file.pinnedFiles } : {}),
         ...(file.models ? { models: file.models } : {}),
         ...(typeof file.usageLimitAutoRetry === 'boolean' ? { usageLimitAutoRetry: file.usageLimitAutoRetry } : {}),
+        ...(file.memberChatsInRepos ? { memberChatsInRepos: true } : {}),
     };
 }
 
@@ -385,6 +392,7 @@ function writeGroupFile(dataDir: string, groupId: string, file: RepoGroupFile): 
         ...(file.pinnedFiles?.length ? { pinnedFiles: file.pinnedFiles } : {}),
         ...(file.models ? { models: file.models } : {}),
         ...(typeof file.usageLimitAutoRetry === 'boolean' ? { usageLimitAutoRetry: file.usageLimitAutoRetry } : {}),
+        ...(file.memberChatsInRepos ? { memberChatsInRepos: true } : {}),
     };
     fs.writeFileSync(groupFilePath(dataDir, groupId), JSON.stringify(payload, null, 2) + '\n', 'utf-8');
 }
@@ -502,6 +510,7 @@ export function readRepoGroup(
             ...(pinnedFiles ? { pinnedFiles } : {}),
             ...(models ? { models } : {}),
             ...(typeof parsed.usageLimitAutoRetry === 'boolean' ? { usageLimitAutoRetry: parsed.usageLimitAutoRetry } : {}),
+            ...(parsed.memberChatsInRepos === true ? { memberChatsInRepos: true } : {}),
         };
     } catch {
         return undefined;
@@ -591,6 +600,7 @@ export interface RepoGroupSettingsUpdate {
     /** Partial: only the roles named change; `null` clears that role. */
     models?: { orchestrator?: RepoGroupModelChoice | null; threads?: RepoGroupModelChoice | null };
     usageLimitAutoRetry?: boolean | null;
+    memberChatsInRepos?: boolean;
 }
 
 export async function updateRepoGroup(
@@ -661,6 +671,8 @@ async function updateRepoGroupUnlocked(
         models: patchModels(current.models, updates.models),
         usageLimitAutoRetry: updates.usageLimitAutoRetry === undefined ? current.usageLimitAutoRetry
             : updates.usageLimitAutoRetry ?? undefined,
+        memberChatsInRepos: updates.memberChatsInRepos === undefined ? current.memberChatsInRepos
+            : updates.memberChatsInRepos || undefined,
     };
     writeGroupFile(dataDir, groupId, next);
     if (next.name !== current.name) {

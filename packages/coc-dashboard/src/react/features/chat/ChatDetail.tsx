@@ -94,7 +94,7 @@ import { useChatPadEnabled } from '../../hooks/feature-flags/useChatPadEnabled';
 import { useChatPad } from './pad/useChatPad';
 import { useChatPadView } from './pad/chat-pad-view-state';
 import { ChatPadCard } from './pad/ChatPadCard';
-import { resolveLoadedTaskMode } from './chatMode';
+import { latestUserTurnMode, resolveLoadedTaskMode } from './chatMode';
 import { isJobManagedChat, useChatAutoCompact } from './AutoCompactPanel';
 import { normalizeChatMode } from '../../repos/modeConfig';
 import { isRalphEnabled, isCanvasEnabled, isCronEnabled, getDefaultProvider, isEffortLevelsEnabled, getDefaultChatStyle } from '../../utils/config';
@@ -381,8 +381,12 @@ export function ChatDetail({ taskId, onBack, workspaceId, sourceSelectionId, sou
     // snapshots — the first snapshot of a freshly enqueued chat can be a
     // synthetic process without a mode — while never clobbering a user pick.
     const modeSyncDoneRef = useRef(false);
+    // True once the user (or a saved draft) chose the composer mode. Only that
+    // keeps the first turn-mode sync from overriding the pick.
+    const userModePickRef = useRef(false);
     const setSelectedModeFromUser = useCallback((mode: ChatMode) => {
         modeSyncDoneRef.current = true;
+        userModePickRef.current = true;
         setSelectedMode(mode);
     }, []);
 
@@ -1971,6 +1975,7 @@ export function ChatDetail({ taskId, onBack, workspaceId, sourceSelectionId, sou
                 setFollowUpInput(draft.text);
                 const draftMode = normalizeChatMode(draft.mode);
                 if (draftMode) {
+                    userModePickRef.current = true;
                     setSelectedMode(draftMode);
                 }
             } else {
@@ -2164,6 +2169,25 @@ export function ChatDetail({ taskId, onBack, workspaceId, sourceSelectionId, sou
             setSelectedMode(taskMode);
         }
     }, [task]); // eslint-disable-line react-hooks/exhaustive-deps
+
+    // Follow the conversation's actual mode. The queue payload keeps the
+    // first message's mode, so a later turn sent in another mode (from the
+    // orchestrator, `send_message`, another tab or a remote sandbox) left the
+    // composer on the stale mode while the transcript showed "Switched to
+    // Autopilot". The newest user turn's mode wins: on first sight unless the
+    // user or a draft already chose a mode, and on every later change, since a
+    // new turn in another mode means the conversation really switched.
+    const latestTurnMode = useMemo(() => latestUserTurnMode(turns), [turns]);
+    const observedTurnModeRef = useRef<ChatMode | undefined>(undefined);
+    useEffect(() => {
+        if (!latestTurnMode) return;
+        const previous = observedTurnModeRef.current;
+        observedTurnModeRef.current = latestTurnMode;
+        if (previous === latestTurnMode) return;
+        if (previous === undefined && userModePickRef.current) return;
+        modeSyncDoneRef.current = true;
+        setSelectedMode(latestTurnMode);
+    }, [latestTurnMode]);
 
     // Re-fetch conversation when user re-clicks the already-selected task
     // (REFRESH_SELECTED_QUEUE_TASK bumps refreshVersion).

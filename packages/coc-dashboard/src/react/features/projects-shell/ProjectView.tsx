@@ -120,6 +120,8 @@ function useGroupMembers(project: ShellProject | null, refreshKey: unknown = nul
         window.addEventListener(PROJECT_SETTINGS_SAVED_EVENT, onSaved);
         return () => window.removeEventListener(PROJECT_SETTINGS_SAVED_EVENT, onSaved);
     }, [groupId]);
+    // A new project starts empty; a refetch of the same one keeps what is shown
+    // until it lands, so the Threads tab's Resolved stage never flickers.
     useEffect(() => {
         setMembers(null);
         setModels(undefined);
@@ -128,6 +130,8 @@ function useGroupMembers(project: ShellProject | null, refreshKey: unknown = nul
         setOrchestratorId(null);
         setThreadsState({});
         setSandboxSetup(undefined);
+    }, [groupId, baseUrl]);
+    useEffect(() => {
         if (!groupId) return;
         let live = true;
         getRepoGroup(groupId, baseUrl)
@@ -413,7 +417,7 @@ export function panelThreads(chats: readonly ShellChat[], scope: ChatScope, task
 }
 
 /** The Threads tab: the thread list and artifact strip, or one opened thread or artifact. */
-function ThreadsPane({ scope, chats, taskId }: { scope: ChatScope; chats: ShellChat[]; taskId: string | null }) {
+function ThreadsPane({ scope, chats, chatsTruncated = false, taskId }: { scope: ChatScope; chats: ShellChat[]; chatsTruncated?: boolean; taskId: string | null }) {
     const [openId, setOpenId] = useState<string | null>(null);
     const [openArtifact, setOpenArtifact] = useState<{ id: string; title: string } | null>(null);
     const [openMeta, setOpenMeta] = useState<ChatHeaderMetadata | null>(null);
@@ -536,13 +540,13 @@ function ThreadsPane({ scope, chats, taskId }: { scope: ChatScope; chats: ShellC
                 ? <div className="px-3 py-3 text-[12.5px] text-[#616161] dark:text-[#a0a0a0]" data-testid="projects-panel-threads">
                     {group ? 'No threads in this project yet.' : 'This chat has not started any threads.'}
                   </div>
-                : <ThreadList items={rows} taskId={taskId} actions={actions} />}
+                : <ThreadList items={rows} taskId={taskId} actions={actions} moreResolved={chatsTruncated} />}
         </div>
         </>
     );
 }
 
-interface PanelProps { scope: ChatScope; chats: ShellChat[]; taskId: string | null; choices: ProjectChoice[]; onClose: () => void }
+interface PanelProps { scope: ChatScope; chats: ShellChat[]; chatsTruncated?: boolean; taskId: string | null; choices: ProjectChoice[]; onClose: () => void }
 
 const THREADS_ICON = <svg width="13" height="13" viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.4"><rect x="2" y="2.5" width="12" height="11" rx="2" /><path d="M5 6h6M5 8.5h6M5 11h4" /></svg>;
 const CONTEXT_ICON = <svg width="13" height="13" viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.4"><path d="M8 4.5C6.5 3.3 4.5 3 2 3v9.5c2.5 0 4.5.3 6 1.5 1.5-1.2 3.5-1.5 6-1.5V3c-2.5 0-4.5.3-6 1.5zM8 4.5V14" /></svg>;
@@ -562,7 +566,7 @@ export function scopeHasThreads(scope: ChatScope): boolean {
  * (local and remote projects alike: a remote one routes through its server). Its file, tool and web tabs follow the open
  * chat, "+" is the classic resource menu, and the left edge is its resize handle.
  */
-function ResourcePanel({ scope, chats, taskId, choices, onClose, open, panelChatId = taskId, layoutWidth }: PanelProps & { open: boolean; panelChatId?: string | null; layoutWidth?: number }) {
+function ResourcePanel({ scope, chats, chatsTruncated, taskId, choices, onClose, open, panelChatId = taskId, layoutWidth }: PanelProps & { open: boolean; panelChatId?: string | null; layoutWidth?: number }) {
     const workspaceId = scopeWorkspace(scope);
     const project = scope.kind === 'project' ? scope.project : null;
     const { members } = useGroupMembers(project);
@@ -589,7 +593,7 @@ function ResourcePanel({ scope, chats, taskId, choices, onClose, open, panelChat
         match,
     }), [workspaceId, project?.kind, project?.baseUrl, panelChatId]);
     const hostTabs = useMemo<UnifiedPanelHostTab[] | undefined>(() => !withThreads ? undefined : [
-        { id: 'threads', label: 'Threads', icon: THREADS_ICON, content: <ThreadsPane scope={scope} chats={chats} taskId={taskId} /> },
+        { id: 'threads', label: 'Threads', icon: THREADS_ICON, content: <ThreadsPane scope={scope} chats={chats} chatsTruncated={chatsTruncated} taskId={taskId} /> },
         { id: 'context', label: 'Context', icon: CONTEXT_ICON, content: <div className="min-h-0 flex-1 overflow-y-auto bg-[#fafafa] dark:bg-[#1b1b1b]"><ContextTab scope={scope} taskId={taskId} choices={choices} /></div> },
     ], [withThreads, scope, chats, taskId, choices]);
     // Without host tabs the panel shows and hides itself, as in the classic look.
@@ -870,6 +874,8 @@ function OrchestratorPane({ project, menu }: { project: ShellProject; menu?: Pro
 export interface ProjectViewProps {
     scope: ChatScope;
     chats: ShellChat[];
+    /** More chats exist than were loaded (the older ones count as Resolved, shown as "N+"). */
+    chatsTruncated?: boolean;
     /** Open chat, or null for the new-chat / project landing page. */
     taskId: string | null;
     /** Projects offered by the project chip on a new chat. */
@@ -882,7 +888,7 @@ export interface ProjectViewProps {
     projectMenu?: ProjectHeaderMenu;
 }
 
-export function ProjectView({ scope, chats, taskId, choices, remoteChatId = null, remoteChatProcessId = null, projectMenu }: ProjectViewProps) {
+export function ProjectView({ scope, chats, chatsTruncated, taskId, choices, remoteChatId = null, remoteChatProcessId = null, projectMenu }: ProjectViewProps) {
     const [panelOpen, setPanelOpen] = usePanelOpen();
     const selection = scopeSelection(scope);
     const workspaceId = scopeWorkspace(scope);
@@ -931,7 +937,7 @@ export function ProjectView({ scope, chats, taskId, choices, remoteChatId = null
                         ? <OrchestratorPane project={scope.project} menu={projectMenu} />
                         : <NewChatPane scope={scope} chats={chats} choices={choices} />}
                 </div>
-                {showPanel && <ResourcePanel scope={scope} chats={chats} taskId={taskId} panelChatId={panelChatId} choices={choices} open={panelOpen} onClose={() => setPanelOpen(false)} layoutWidth={rowWidth || undefined} />}
+                {showPanel && <ResourcePanel scope={scope} chats={chats} chatsTruncated={chatsTruncated} taskId={taskId} panelChatId={panelChatId} choices={choices} open={panelOpen} onClose={() => setPanelOpen(false)} layoutWidth={rowWidth || undefined} />}
                 {hasThreads && !panelOpen && (
                     <button type="button" onClick={() => setPanelOpen(true)} data-testid="projects-panel-open"
                         className="absolute right-3 top-14 z-10 hidden rounded-full border border-[#d4d4d4] bg-white px-3 py-1 text-[12px] shadow-sm hover:border-[#a0a0a0] lg:block dark:border-[#3c3c3c] dark:bg-[#252526]">

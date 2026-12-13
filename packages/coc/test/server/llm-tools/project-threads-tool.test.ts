@@ -1,45 +1,77 @@
 import { describe, it, expect, vi } from 'vitest';
 import type { ProcessStore } from '@plusplusoneplusplus/forge';
-import { createProjectThreadsTool, listProjectThreads } from '../../../src/server/llm-tools/project-threads-tool';
+import { createProjectThreadsTool, isResolvedThread, listProjectThreads } from '../../../src/server/llm-tools/project-threads-tool';
+
+const ADOPTED = '2026-12-12T00:00:00.000Z';
+const BEFORE = '2026-12-11T00:00:00.000Z';
+const AFTER = '2026-12-13T00:00:00.000Z';
+
+function summaryStore(entries: object[]): ProcessStore {
+    return {
+        getProcessSummaries: vi.fn().mockResolvedValue({ entries, total: entries.length }),
+        getAllProcesses: vi.fn(),
+    } as unknown as ProcessStore;
+}
 
 describe('project_threads', () => {
-    const store = {
-        getAllProcesses: vi.fn().mockResolvedValue([
-            { id: 'queue_a', customTitle: 'Add login test', promptPreview: 'Add a test', status: 'running' },
-            { id: 'queue_b', promptPreview: 'Look into CI', status: 'completed' },
-        ]),
-    } as unknown as ProcessStore;
+    const store = summaryStore([
+        { id: 'orch', status: 'running', promptPreview: 'Orchestrator', activityAt: AFTER },
+        { id: 'queue_a', customTitle: 'Add login test', promptPreview: 'Add a test', status: 'running', parentProcessId: 'orch', activityAt: AFTER },
+        { id: 'queue_b', promptPreview: 'Look into CI', status: 'completed', activityAt: AFTER },
+        { id: 'queue_e', promptPreview: 'Sub task', status: 'completed', parentProcessId: 'queue_b', activityAt: AFTER },
+        { id: 'queue_old', title: 'Old repo chat', promptPreview: 'Old', status: 'completed', activityAt: BEFORE },
+        { id: 'queue_marked', promptPreview: 'Marked', status: 'completed', activityAt: AFTER, resolution: { resolved: true, at: AFTER } },
+    ]);
     const threads = {
         list: vi.fn().mockResolvedValue([
-            { id: 'rc1', title: 'Fix export', state: 'started', processId: 'queue_c', chatStatus: 'running', pullRequests: [{ name: 'repo', url: 'https://example.invalid/pr/1' }] },
-            { id: 'rc2', title: 'Rename tab', state: 'failed', error: 'no sandbox' },
+            { id: 'rc1', title: 'Fix export', state: 'started', processId: 'queue_c', chatStatus: 'running', parentProcessId: 'orch', pullRequests: [{ name: 'repo', url: 'https://example.invalid/pr/1' }] },
+            { id: 'rc2', title: 'Rename tab', state: 'failed', error: 'no sandbox', updatedAt: AFTER },
         ]),
     };
+    const readMarks = () => ({ adoptedAt: ADOPTED });
 
-    it('lists folder children of the orchestrator and the project\'s sandbox threads', async () => {
-        const rows = await listProjectThreads({ projectId: 'group-p', orchestratorProcessId: 'orch', store, threads });
-        expect(store.getAllProcesses).toHaveBeenCalledWith(expect.objectContaining({ parentProcessId: 'orch' }));
+    it('lists every project chat except the orchestrator, whoever started it, plus sandbox threads', async () => {
+        const rows = await listProjectThreads({ projectId: 'group-p', orchestratorProcessId: 'orch', store, threads, readMarks });
+        expect(store.getProcessSummaries).toHaveBeenCalledWith({ workspaceId: 'group-p' });
         expect(threads.list).toHaveBeenCalledWith('group-p');
         expect(rows).toEqual([
-            { title: 'Add login test', processId: 'queue_a', where: 'project folder', status: 'running' },
-            { title: 'Look into CI', processId: 'queue_b', where: 'project folder', status: 'completed' },
-            { title: 'Fix export', threadId: 'rc1', processId: 'queue_c', where: 'sandbox', status: 'running', pullRequests: [{ name: 'repo', url: 'https://example.invalid/pr/1' }] },
-            { title: 'Rename tab', threadId: 'rc2', where: 'sandbox', status: 'failed', error: 'no sandbox' },
+            { title: 'Add login test', processId: 'queue_a', startedBy: 'the orchestrator', where: 'project folder', status: 'running', resolved: false },
+            { title: 'Look into CI', processId: 'queue_b', where: 'project folder', status: 'completed', resolved: false },
+            { title: 'Sub task', processId: 'queue_e', startedBy: 'Look into CI', where: 'project folder', status: 'completed', resolved: false },
+            { title: 'Old repo chat', processId: 'queue_old', where: 'project folder', status: 'completed', resolved: true },
+            { title: 'Marked', processId: 'queue_marked', where: 'project folder', status: 'completed', resolved: true },
+            { title: 'Fix export', threadId: 'rc1', processId: 'queue_c', startedBy: 'the orchestrator', where: 'sandbox', status: 'running', resolved: false, pullRequests: [{ name: 'repo', url: 'https://example.invalid/pr/1' }] },
+            { title: 'Rename tab', threadId: 'rc2', where: 'sandbox', status: 'failed', resolved: false, error: 'no sandbox' },
         ]);
     });
 
     it('reports questions and the chats a sandbox thread started', async () => {
         const rows = await listProjectThreads({
-            projectId: 'group-p', orchestratorProcessId: 'orch', store: { getAllProcesses: vi.fn().mockResolvedValue([]) } as unknown as ProcessStore,
+            projectId: 'group-p', orchestratorProcessId: 'orch', store: summaryStore([]),
             threads: { list: vi.fn().mockResolvedValue([{
                 id: 'rc1', title: 'Fix export', state: 'started', processId: 'queue_c', chatStatus: 'running', pendingAskUserCount: 1,
                 sandboxChats: [{ processId: 'queue_d', promptPreview: 'Write tests', status: 'completed', parentProcessId: 'queue_c' }],
             }]) },
         });
         expect(rows).toEqual([
-            { title: 'Fix export', threadId: 'rc1', processId: 'queue_c', where: 'sandbox', status: 'waiting for the user' },
-            { title: 'Write tests', threadId: 'rc1', processId: 'queue_d', where: 'sandbox', status: 'completed' },
+            { title: 'Fix export', threadId: 'rc1', processId: 'queue_c', where: 'sandbox', status: 'waiting for the user', resolved: false },
+            { title: 'Write tests', threadId: 'rc1', processId: 'queue_d', startedBy: 'Fix export', where: 'sandbox', status: 'completed', resolved: false },
         ]);
+    });
+
+    it('lists open threads in full and resolved ones as a count, paged on request', async () => {
+        const tool = createProjectThreadsTool({ projectId: 'group-p', orchestratorProcessId: 'orch', store, threads, readMarks });
+        const plain = await tool.handler({} as never, {} as never) as { threads: Array<{ processId?: string }>; resolvedCount: number; resolved?: unknown };
+        expect(plain.resolvedCount).toBe(2);
+        expect(plain.resolved).toBeUndefined();
+        expect(plain.threads.map(row => row.processId)).toEqual(['queue_a', 'queue_b', 'queue_e', 'queue_c', undefined]);
+
+        const page = await tool.handler({ include_resolved: true, limit: 1 } as never, {} as never) as { resolved: Array<{ processId: string }>; nextOffset?: number };
+        expect(page.resolved.map(row => row.processId)).toEqual(['queue_old']);
+        expect(page.nextOffset).toBe(1);
+        const last = await tool.handler({ include_resolved: true, offset: 1, limit: 5 } as never, {} as never) as { resolved: Array<{ processId: string }>; nextOffset?: number };
+        expect(last.resolved.map(row => row.processId)).toEqual(['queue_marked']);
+        expect(last.nextOffset).toBeUndefined();
     });
 
     it('returns an error result instead of throwing', async () => {
@@ -49,5 +81,18 @@ describe('project_threads', () => {
         });
         expect(tool.name).toBe('project_threads');
         expect(await tool.handler({} as never, {} as never)).toEqual({ error: 'offline' });
+    });
+});
+
+describe('isResolvedThread', () => {
+    it('follows the Threads tab rule', () => {
+        expect(isResolvedThread({ status: 'cancelled' })).toBe(true);
+        expect(isResolvedThread({ status: 'running', activityAt: BEFORE }, ADOPTED)).toBe(false);
+        expect(isResolvedThread({ status: 'completed', activityAt: BEFORE }, ADOPTED)).toBe(true);
+        expect(isResolvedThread({ status: 'failed', activityAt: AFTER }, ADOPTED)).toBe(false);
+        expect(isResolvedThread({ status: 'completed', activityAt: BEFORE })).toBe(false);
+        // A Reopen mark wins over adoptedAt; a Resolve mark is the cutoff.
+        expect(isResolvedThread({ status: 'completed', activityAt: BEFORE, mark: { resolved: false, at: AFTER } }, ADOPTED)).toBe(false);
+        expect(isResolvedThread({ status: 'completed', activityAt: BEFORE, mark: { resolved: true, at: ADOPTED } })).toBe(true);
     });
 });
