@@ -137,7 +137,7 @@ import { registerRalphInputRoutes } from './ralph-input-routes';
 import { registerRalphSubmitRoutes } from './ralph-submit-routes';
 import { registerWorktreeRoutes } from './worktree-routes';
 import { registerRemoteProjectChatRoutes, registerSandboxRoutes } from '../sandboxes/sandbox-routes';
-import { RemoteProjectChats } from '../sandboxes/remote-project-chats';
+import { RemoteProjectChats, projectCopySource } from '../sandboxes/remote-project-chats';
 import { readRepoGroup, updateRepoGroup } from '../workspaces/repo-group-workspace';
 import { resolveOwningProject } from '../workspaces/repo-group-chat-context';
 import { SandboxService } from '../sandboxes/sandbox-service';
@@ -1375,8 +1375,10 @@ export function registerAllRoutes(routes: Route[], opts: RegisterRoutesOptions):
             minFreeBytes: () => (sandboxesConfig()?.minFreeGb ?? DEFAULT_CONFIG.sandboxes.minFreeGb) * 1024 ** 3,
             credentials: createSandboxGitCredentials({ dataDir }),
             pullRequestState: createSandboxPullRequestStateReader({ dataDir }),
+            copySource: (sandbox, url) => projectCopySource(store, dataDir, sandbox.origin?.project, url),
         });
         registerSandboxRoutes(routes, sandboxService);
+        sendToConversationRuntime.sandboxRepos = { add: (workspaceId, repo) => sandboxService.addRepoForWorkspace(workspaceId, repo) };
         sendToConversationRuntime.listServers = createServerList({
             remoteServers: remoteServerRuntime,
             localStatus: () => sandboxService.status({ forThisServer: true }),

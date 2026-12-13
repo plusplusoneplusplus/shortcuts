@@ -6,6 +6,7 @@
  *   GET    /api/sandboxes?origin=<key>    sandboxes that still exist
  *   GET    /api/sandboxes/:id             one sandbox, with its chats
  *   POST   /api/sandboxes/:id/pr          push + open a PR per writable repo
+ *   POST   /api/sandboxes/:id/repos       check out an available repo ({ repo: name or URL })
  *   DELETE /api/sandboxes/:id?force=true  remove worktrees, branch, folder
  *
  * Everything but capabilities answers 403 while `sandboxes.hostEnabled` is off.
@@ -13,7 +14,7 @@
  * `workspaceId` once its status is `ready`.
  */
 
-import type { ApplySandboxRequest, CreateSandboxPullRequestsRequest, CreateSandboxRequest, StartRemoteProjectChatRequest } from '@plusplusoneplusplus/coc-client';
+import type { AddSandboxRepoRequest, ApplySandboxRequest, CreateSandboxPullRequestsRequest, CreateSandboxRequest, StartRemoteProjectChatRequest } from '@plusplusoneplusplus/coc-client';
 import type { RemoteProjectChats } from './remote-project-chats';
 import { readJsonBody } from '../shared/router';
 import { sendJSON, sendError } from '../core/api-handler';
@@ -105,6 +106,25 @@ export function registerSandboxRoutes(routes: Route[], service: SandboxService):
             }
             try {
                 sendJSON(res, 200, await service.createPullRequests(match![1], body ?? {}));
+            } catch (error) {
+                fail(res, error);
+            }
+        },
+    });
+
+    routes.push({
+        method: 'POST',
+        pattern: /^\/api\/sandboxes\/([A-Za-z0-9]+)\/repos$/,
+        handler: async (req, res, match) => {
+            let body: AddSandboxRepoRequest;
+            try {
+                body = await readJsonBody<AddSandboxRepoRequest>(req, MAX_BODY_BYTES);
+            } catch {
+                return sendError(res, 400, 'Invalid JSON body');
+            }
+            try {
+                const { sandbox, repo, added } = await service.addRepo(match![1], typeof body?.repo === 'string' ? body.repo : '');
+                sendJSON(res, added ? 201 : 200, { sandbox, repo });
             } catch (error) {
                 fail(res, error);
             }

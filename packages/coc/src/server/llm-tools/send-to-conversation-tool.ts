@@ -205,6 +205,8 @@ export interface SendToConversationRuntimeOptions {
     projectInstructions?: import('./update-project-instructions-tool').ProjectInstructionsCapability;
     /** This machine and the registered remotes with sandbox capacity; powers `list_remote_servers`. */
     listServers?: () => Promise<import('../servers/server-list').ServerListRow[]>;
+    /** Adds an available repo to a sandbox; powers `add_sandbox_repo` in sandbox chats. */
+    sandboxRepos?: import('./add-sandbox-repo-tool').SandboxReposCapability;
 }
 
 export interface SendToConversationToolOptions {

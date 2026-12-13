@@ -69,6 +69,11 @@ export interface SandboxServiceOptions {
     runSetup?: SandboxSetupRunner;
     /** This server's Git sign-ins for clone/fetch (GitHub, Azure DevOps). */
     credentials?: GitCredentialSource;
+    /**
+     * Ignored files to copy into a repo a local sandbox adds on demand, from the
+     * project's own folder for that repo (`sandboxSetup.copy`).
+     */
+    copySource?: (sandbox: SandboxInfo, url: string) => Promise<SandboxCopySource | undefined>;
     /** Opens a pull request from a worktree's current branch (tests replace it). */
     createPr?: (input: CreatePullRequestInput) => Promise<CreatePullRequestResult>;
     /** Reads a pull request's current state by URL (see {@link SandboxService.refreshPullRequestStates}). */
@@ -205,6 +210,25 @@ export class SandboxService {
     async remove(id: string, options: { force?: boolean } = {}): Promise<SandboxInfo> {
         this.assertEnabled(this.manager.get(id));
         return this.manager.release(id, options);
+    }
+
+    /**
+     * Check out one of the sandbox's available repos (folder name or URL) on
+     * its branch. A local sandbox also copies in the project's ignored files for it.
+     */
+    async addRepo(id: string, repo: string): Promise<{ sandbox: SandboxInfo; repo: SandboxRepo; added: boolean }> {
+        const record = this.manager.get(id);
+        this.assertEnabled(record);
+        const entry = record?.available?.find(r => r.name.toLowerCase() === String(repo ?? '').trim().toLowerCase() || r.url === repo);
+        const copy = record?.local && entry && this.options.copySource ? await this.options.copySource(record, entry.url).catch(() => undefined) : undefined;
+        const result = await this.manager.addRepo(id, repo, copy ? { copy } : {});
+        return { ...result, sandbox: await this.withChats(result.sandbox) };
+    }
+
+    /** `addRepo` for the sandbox behind a hidden workspace id (`sandbox-<id>`), as a sandbox chat's tool calls it. */
+    async addRepoForWorkspace(workspaceId: string, repo: string): Promise<{ sandbox: SandboxInfo; repo: SandboxRepo; added: boolean }> {
+        if (!isSandboxWorkspaceId(workspaceId)) {throw new SandboxError(400, 'This chat does not run in a sandbox');}
+        return this.addRepo(workspaceId.slice(SANDBOX_WORKSPACE_PREFIX.length), repo);
     }
 
     /**

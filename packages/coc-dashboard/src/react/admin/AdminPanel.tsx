@@ -77,6 +77,7 @@ import { useDreamsAdminConfig } from './useDreamsAdminConfig';
 import { useServerRuntime } from './useServerRuntime';
 import { useAdminSaveShortcut, type AdminSaveShortcutTarget } from './useAdminSaveShortcut';
 import { DataOperationsPanel } from './DataOperationsPanel';
+import { PluginsPanel } from './plugins/PluginsPanel';
 import { VoiceModelsCard } from './VoiceModelsCard';
 import { ServerRuntimePanel } from './ServerRuntimePanel';
 
@@ -1002,6 +1003,9 @@ export function AdminPanel() {
                                     <VoiceModelsCard addToast={addToast} />
                                 </>
                             )}
+
+                            {/* ── Plugins ── marketplaces, installs, global on/off. */}
+                            {activeTab === 'plugins' && <PluginsPanel addToast={addToast} />}
 
                             {/* ── Data tab ── */}
                             {activeTab === 'data' && (
