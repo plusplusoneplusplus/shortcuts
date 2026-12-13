@@ -408,7 +408,10 @@ export interface ISDKService {
      * send must resume the freshly-truncated session from a cold client rather
      * than reuse a stale warm one.
      *
-     * Optional and best-effort — providers that never stay warm (e.g. Claude)
+     * Also called when a pinned chat (project orchestrator) is deleted or
+     * archived. Claude implements it by closing the chat's live `query()`.
+     *
+     * Optional and best-effort — providers that never stay warm (e.g. OpenCode)
      * omit it, and callers treat a missing method as a no-op. Idempotent: evicting
      * a key with no warm client resolves quietly.
      */
