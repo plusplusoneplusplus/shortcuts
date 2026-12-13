@@ -23,10 +23,14 @@ service ChatService {
   rpc SendMessage(SendMessageRequest) returns (SendMessageResponse);
   rpc AnswerQuestion(AnswerQuestionRequest) returns (AnswerQuestionResponse);
   // WatchChats streams changes to chats matching the filter: first every
-  // matching chat, then each chat again whenever it changes, and deletions.
+  // matching chat, then `synced`, then each chat again whenever it changes,
+  // and removals. Idle streams get a heartbeat every 15 seconds.
   rpc WatchChats(WatchChatsRequest) returns (stream WatchChatsResponse);
-  // WatchChat streams one chat: the chat, then each message or part as it is
-  // added or changes, including a reply's text as it streams.
+  // WatchChat streams one chat. The server subscribes to changes before it
+  // sends the first event, so nothing between the two is lost. It sends the
+  // Chat first, then each Message whole the first time it is sent, then
+  // PartUpdates for that message while a reply streams. Idle streams get a
+  // heartbeat every 15 seconds.
   rpc WatchChat(WatchChatRequest) returns (stream WatchChatResponse);
 }
 
@@ -168,13 +172,15 @@ message Image {
 }
 
 message ListChatsRequest {
-  // Empty = chats outside any project.
+  // Empty = chats outside any project. Ignored when all_projects is set.
   string project_id = 1;
   // Only these kinds; empty = all.
   repeated ChatKind kinds = 2;
   bool include_done = 3;
   int32 page_size = 4;
   string page_token = 5;
+  // Chats in every project and outside any project, in one list.
+  bool all_projects = 6;
 }
 
 message ListChatsResponse {
@@ -192,8 +198,9 @@ message GetChatResponse {
 }
 
 message CreateChatRequest {
-  // Empty = a chat outside any project. With a project and no repo_id the
-  // chat is a thread of that project's chat.
+  // Empty = a chat outside any project. With a project and no repo_id, the
+  // chat becomes the project chat when the project has none yet, and
+  // otherwise a thread of the project chat.
   string project_id = 1;
   string repo_id = 2;
   string text = 3;
@@ -274,16 +281,20 @@ message WatchChatsRequest {
   string project_id = 1;
   repeated ChatKind kinds = 2;
   bool include_done = 3;
+  bool all_projects = 4;
 }
 
 message WatchChatsResponse {
   oneof event {
     // A chat that matches the filter, whole. Replaces any earlier copy.
     Chat chat = 1;
-    // A chat that was deleted or no longer matches the filter.
+    // A chat this stream sent before that was deleted or no longer
+    // matches the filter.
     string removed_chat_id = 2;
     // Sent once after the first full set of chats.
     bool synced = 3;
+    // Sent every 15 seconds while nothing else is sent.
+    bool heartbeat = 4;
   }
 }
 
@@ -298,9 +309,11 @@ message WatchChatResponse {
     Chat chat = 1;
     // A new or changed message, whole. Replaces any earlier copy.
     Message message = 2;
-    // A change to one part of a message, for streaming text: replaces the
-    // part with the same id in that message, or appends it.
+    // A change to one part of a message this stream already sent, for
+    // streaming text: replaces the part with the same id, or appends it.
     PartUpdate part = 3;
+    // Sent every 15 seconds while nothing else is sent.
+    bool heartbeat = 4;
   }
 }
 

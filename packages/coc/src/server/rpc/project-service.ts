@@ -1,0 +1,240 @@
+import * as fs from 'fs';
+import * as path from 'path';
+import { timestampDate, timestampFromDate } from '@bufbuild/protobuf/wkt';
+import { Code, ConnectError, type ConnectRouter, type ServiceImpl } from '@connectrpc/connect';
+import { create, equals } from '@bufbuild/protobuf';
+import {
+    ModelChoiceSchema, ProjectSchema, ProjectService, RepoSchema,
+    type ModelChoice, type Project, type WatchProjectsResponse,
+} from '@plusplusoneplusplus/coc-api';
+import type { ProcessStore, WorkspaceInfo } from '@plusplusoneplusplus/forge';
+import {
+    REPO_GROUP_FILE_NAME, RepoGroupValidationError, createRepoGroup, deleteRepoGroup, isProjectAppearanceKey, isRepoGroupWorkspaceId,
+    readRepoGroup, resolveRepoGroupMembers, updateRepoGroup,
+    type RepoGroupFile, type RepoGroupModelChoice,
+} from '../workspaces/repo-group-workspace';
+
+export interface ProjectServiceDeps {
+    dataDir: string;
+    store: ProcessStore;
+    /** Same hook the REST create route runs, so a new project can host chats right away. */
+    onProjectCreated?: (ws: WorkspaceInfo) => void | Promise<void>;
+    /** Tell open dashboards the project list changed. */
+    onProjectChanged?: (projectId: string, action: 'added' | 'updated' | 'removed') => void;
+    /** Read the repo-group exclusive-writer flag the REST routes honour. */
+    exclusiveWriter?: () => boolean;
+    /** How often WatchProjects re-reads the project list, ms. Default 2000. */
+    watchIntervalMs?: number;
+    /** Idle time before WatchProjects sends a heartbeat, ms. Default 15000. */
+    heartbeatMs?: number;
+}
+
+/** Fields UpdateProject may write, by proto field name. */
+const UPDATABLE = new Set(['name', 'icon', 'color', 'pinned', 'archived_at', 'repos', 'instructions', 'project_chat_model', 'thread_model']);
+
+function toModelChoice(choice: RepoGroupModelChoice | undefined): ModelChoice | undefined {
+    if (!choice) {return undefined;}
+    return create(ModelChoiceSchema, {
+        provider: choice.provider ?? '',
+        model: choice.model ?? '',
+        effort: choice.reasoningEffort ?? '',
+        auto: choice.autoProviderRouting === true,
+    });
+}
+
+/** `null` clears the role, as the REST settings route does. */
+function fromModelChoice(choice: ModelChoice | undefined): RepoGroupModelChoice | null {
+    if (!choice || (!choice.auto && !choice.provider)) {return null;}
+    if (choice.auto) {return { autoProviderRouting: true };}
+    return {
+        provider: choice.provider,
+        ...(choice.model ? { model: choice.model } : {}),
+        ...(choice.effort ? { reasoningEffort: choice.effort } : {}),
+    };
+}
+
+const toTimestamp = (iso: string | undefined) => (iso ? timestampFromDate(new Date(iso)) : undefined);
+
+function groupMtime(dataDir: string, id: string): Date | undefined {
+    try {
+        return fs.statSync(path.join(dataDir, 'repos', id, REPO_GROUP_FILE_NAME)).mtime;
+    } catch {
+        return undefined;
+    }
+}
+
+function rethrow(err: unknown): never {
+    if (err instanceof RepoGroupValidationError) {throw new ConnectError(err.message, Code.InvalidArgument);}
+    throw err;
+}
+
+/**
+ * ProjectService over repo groups: a project is a `group-…` workspace whose
+ * members are its repos. Pins live in the group file so they follow the user
+ * to every client.
+ */
+export function registerProjectService(router: ConnectRouter, deps: ProjectServiceDeps): void {
+    const { dataDir, store } = deps;
+
+    async function toProject(id: string, file: RepoGroupFile, workspaces: Map<string, WorkspaceInfo>): Promise<Project> {
+        const members = await resolveRepoGroupMembers(dataDir, { getWorkspaces: async () => [...workspaces.values()] }, id);
+        const updated = groupMtime(dataDir, id);
+        return create(ProjectSchema, {
+            id,
+            name: file.name,
+            icon: file.icon ?? '',
+            color: file.color ?? '',
+            pinned: !!file.pinnedAt,
+            archivedAt: toTimestamp(file.archivedAt),
+            repos: members.map(m => create(RepoSchema, {
+                id: m.workspaceId,
+                name: m.name ?? m.workspaceId,
+                rootPath: m.rootPath ?? '',
+                remoteUrl: workspaces.get(m.workspaceId)?.remoteUrl ?? '',
+                description: m.description ?? '',
+                readOnly: m.readOnly,
+                missing: m.stale,
+            })),
+            instructions: file.instructions ?? '',
+            projectChatModel: toModelChoice(file.models?.orchestrator),
+            threadModel: toModelChoice(file.models?.threads),
+            projectChatId: file.orchestratorProcessId ?? '',
+            updatedAt: updated ? timestampFromDate(updated) : undefined,
+        });
+    }
+
+    async function load(id: string): Promise<Project> {
+        const file = isRepoGroupWorkspaceId(id) ? readRepoGroup(dataDir, id) : undefined;
+        const workspaces = new Map((await store.getWorkspaces()).map(w => [w.id, w]));
+        if (!file || !workspaces.has(id)) {throw new ConnectError(`project ${id} not found`, Code.NotFound);}
+        return toProject(id, file, workspaces);
+    }
+
+    async function listAll(includeArchived: boolean): Promise<Project[]> {
+        const workspaces = new Map((await store.getWorkspaces()).map(w => [w.id, w]));
+        const entries = [...workspaces.keys()]
+            .filter(isRepoGroupWorkspaceId)
+            .map(id => ({ id, file: readRepoGroup(dataDir, id) }))
+            .filter((e): e is { id: string; file: RepoGroupFile } => !!e.file && (includeArchived || !e.file.archivedAt));
+        const projects = await Promise.all(entries.map(e => toProject(e.id, e.file, workspaces)));
+        const pinnedAt = new Map(entries.map(e => [e.id, e.file.pinnedAt ?? '']));
+        const time = (p: Project) => (p.updatedAt ? timestampDate(p.updatedAt).getTime() : 0);
+        projects.sort((a, b) =>
+            (pinnedAt.get(b.id) ?? '').localeCompare(pinnedAt.get(a.id) ?? '') || time(b) - time(a) || a.name.localeCompare(b.name));
+        return projects;
+    }
+
+    const sleep = (ms: number, signal: AbortSignal) => new Promise<void>(resolve => {
+        const timer = setTimeout(resolve, ms);
+        signal.addEventListener('abort', () => { clearTimeout(timer); resolve(); }, { once: true });
+    });
+
+    const impl: ServiceImpl<typeof ProjectService> = {
+        async listProjects(req) {
+            const projects = await listAll(req.includeArchived);
+            const start = Number.parseInt(req.pageToken || '0', 10) || 0;
+            const size = req.pageSize > 0 ? req.pageSize : projects.length;
+            const end = start + size;
+            return { projects: projects.slice(start, end), nextPageToken: end < projects.length ? String(end) : '' };
+        },
+
+        async getProject(req) {
+            return { project: await load(req.id) };
+        },
+
+        async createProject(req) {
+            for (const [field, value] of [['icon', req.icon], ['color', req.color]] as const) {
+                if (value && !isProjectAppearanceKey(value)) {
+                    throw new ConnectError(`${field} must be a short lowercase key`, Code.InvalidArgument);
+                }
+            }
+            try {
+                const ws = await createRepoGroup(dataDir, store, { name: req.name, members: req.repoIds }, { exclusiveWriter: deps.exclusiveWriter?.() === true });
+                await deps.onProjectCreated?.(ws);
+                if (req.icon || req.color) {
+                    await updateRepoGroup(dataDir, store, ws.id, { ...(req.icon ? { icon: req.icon } : {}), ...(req.color ? { color: req.color } : {}) });
+                }
+                deps.onProjectChanged?.(ws.id, 'added');
+                return { project: await load(ws.id) };
+            } catch (err) {
+                rethrow(err);
+            }
+        },
+
+        async updateProject(req) {
+            const input = req.project;
+            if (!input?.id) {throw new ConnectError('project.id is required', Code.InvalidArgument);}
+            const paths = req.updateMask?.paths ?? [];
+            if (paths.length === 0) {throw new ConnectError('update_mask names no fields', Code.InvalidArgument);}
+            const unknown = paths.filter(p => !UPDATABLE.has(p));
+            if (unknown.length > 0) {throw new ConnectError(`can't update ${unknown.join(', ')}`, Code.InvalidArgument);}
+            const has = (p: string) => paths.includes(p);
+            const models = has('project_chat_model') || has('thread_model')
+                ? {
+                    ...(has('project_chat_model') ? { orchestrator: fromModelChoice(input.projectChatModel) } : {}),
+                    ...(has('thread_model') ? { threads: fromModelChoice(input.threadModel) } : {}),
+                }
+                : undefined;
+            try {
+                const updated = await updateRepoGroup(dataDir, store, input.id, {
+                    ...(has('name') ? { name: input.name } : {}),
+                    ...(has('repos') ? { members: input.repos.map(r => r.id) } : {}),
+                    ...(has('icon') ? { icon: input.icon || null } : {}),
+                    ...(has('color') ? { color: input.color || null } : {}),
+                    ...(has('pinned') ? { pinned: input.pinned } : {}),
+                    ...(has('archived_at') ? { archived: !!input.archivedAt } : {}),
+                    ...(has('instructions') ? { instructions: input.instructions || null } : {}),
+                    ...(models ? { models } : {}),
+                }, { exclusiveWriter: deps.exclusiveWriter?.() === true });
+                if (!updated) {throw new ConnectError(`project ${input.id} not found`, Code.NotFound);}
+            } catch (err) {
+                rethrow(err);
+            }
+            deps.onProjectChanged?.(input.id, 'updated');
+            return { project: await load(input.id) };
+        },
+
+        async *watchProjects(req, context): AsyncGenerator<WatchProjectsResponse> {
+            const interval = deps.watchIntervalMs ?? 2000;
+            const heartbeatMs = deps.heartbeatMs ?? 15_000;
+            const sent = new Map<string, Project>();
+            const event = (e: WatchProjectsResponse['event']) => ({ event: e }) as WatchProjectsResponse;
+            for (const project of await listAll(req.includeArchived)) {
+                sent.set(project.id, project);
+                yield event({ case: 'project', value: project });
+            }
+            yield event({ case: 'synced', value: true });
+            let lastSent = Date.now();
+            while (!context.signal.aborted) {
+                await sleep(interval, context.signal);
+                if (context.signal.aborted) {break;}
+                const current = await listAll(req.includeArchived);
+                const ids = new Set(current.map(p => p.id));
+                for (const project of current) {
+                    const before = sent.get(project.id);
+                    if (!before || !equals(ProjectSchema, before, project)) {
+                        sent.set(project.id, project);
+                        lastSent = Date.now();
+                        yield event({ case: 'project', value: project });
+                    }
+                }
+                for (const id of [...sent.keys()].filter(id => !ids.has(id))) {
+                    sent.delete(id);
+                    lastSent = Date.now();
+                    yield event({ case: 'removedProjectId', value: id });
+                }
+                if (Date.now() - lastSent >= heartbeatMs) {
+                    lastSent = Date.now();
+                    yield event({ case: 'heartbeat', value: true });
+                }
+            }
+        },
+
+        async deleteProject(req) {
+            if (!(await deleteRepoGroup(store, req.id))) {throw new ConnectError(`project ${req.id} not found`, Code.NotFound);}
+            deps.onProjectChanged?.(req.id, 'removed');
+            return {};
+        },
+    };
+    router.service(ProjectService, impl);
+}

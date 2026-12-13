@@ -120,10 +120,15 @@ describe('mock CoC server', () => {
             const chats = createCocClient(ChatService, createCocTransport({ baseUrl: slow.url }));
             const controller = new AbortController();
             const seen: string[] = [];
+            const wholeMessages = new Set<string>();
             const watching = (async () => {
                 try {
                     for await (const res of chats.watchChat({ chatId: 'chat-global-1' }, { signal: controller.signal })) {
+                        if (res.event.case === 'message') {
+                            wholeMessages.add(res.event.value.id);
+                        }
                         if (res.event.case === 'part') {
+                            expect(wholeMessages.has(res.event.value.messageId)).toBe(true);
                             expect(res.event.value.part?.id).toBe('p1');
                             seen.push(String(res.event.value.part?.kind.value));
                         }
@@ -182,6 +187,67 @@ describe('mock CoC server', () => {
         const after = events.slice(syncedAt + 1);
         expect(after.some(e => e.case === 'chat' && e.value.title === 'Renamed')).toBe(true);
         expect(after.at(-1)).toEqual({ case: 'removedChatId', value: 'chat-global-2' });
+    });
+
+    it('lists chats across every project with all_projects', async () => {
+        const { chats } = await client(ChatService).listChats({ allProjects: true, includeDone: true });
+        const projects = new Set(chats.map(c => c.projectId));
+        expect(projects).toEqual(new Set(['', 'proj-coc']));
+    });
+
+    it('creates a project with icon and color, and WatchProjects streams it', async () => {
+        const projects = client(ProjectService);
+        const controller = new AbortController();
+        const seen: string[] = [];
+        const reading = (async () => {
+            try {
+                for await (const res of projects.watchProjects({}, { signal: controller.signal })) {
+                    seen.push(res.event.case === 'project' ? `project:${res.event.value.name}` : `${res.event.case}`);
+                    if (res.event.case === 'removedProjectId') {
+                        controller.abort();
+                    }
+                }
+            } catch (err) {
+                if (!(err instanceof ConnectError && err.code === Code.Canceled)) {
+                    throw err;
+                }
+            }
+        })();
+        await expect.poll(() => seen.includes('synced')).toBe(true);
+        const { project } = await projects.createProject({ name: 'Garden', icon: 'leaf', color: 'green' });
+        expect(project).toMatchObject({ name: 'Garden', icon: 'leaf', color: 'green' });
+        await projects.deleteProject({ id: project!.id });
+        await reading;
+        expect(seen.slice(seen.indexOf('synced') + 1)).toEqual(['project:Garden', 'removedProjectId']);
+    });
+
+    it('sends removals only for chats the stream sent, and heartbeats when idle', async () => {
+        const quiet = await startMockCocServer({ port: 0, replyDelayMs: 0, heartbeatMs: 20 });
+        try {
+            const chats = createCocClient(ChatService, createCocTransport({ baseUrl: quiet.url }));
+            const controller = new AbortController();
+            const events: string[] = [];
+            const reading = (async () => {
+                try {
+                    for await (const res of chats.watchChats({ projectId: 'proj-blog' }, { signal: controller.signal })) {
+                        events.push(res.event.case ?? '');
+                        if (res.event.case === 'heartbeat') {
+                            controller.abort();
+                        }
+                    }
+                } catch (err) {
+                    if (!(err instanceof ConnectError && err.code === Code.Canceled)) {
+                        throw err;
+                    }
+                }
+            })();
+            await expect.poll(() => events.includes('synced')).toBe(true);
+            await chats.deleteChat({ id: 'chat-global-1' });
+            await reading;
+            expect(events).toEqual(['synced', 'heartbeat']);
+        } finally {
+            await quiet.close();
+        }
     });
 
     it('answers NotFound for unknown ids', async () => {

@@ -73,6 +73,8 @@ export interface RepoGroupFile {
     color?: string;
     /** When the project was archived (ISO time); absent = active. Archiving hides it, nothing is deleted. */
     archivedAt?: string;
+    /** When the project was pinned (ISO time); absent = not pinned. Pinned projects list first, newest pin first. */
+    pinnedAt?: string;
     /** Rules every chat in the project reads (orchestrator and threads, sandbox threads too). */
     instructions?: string;
     /** Default AI selection for the orchestrator and for threads it starts. */
@@ -364,6 +366,7 @@ function writeGroupFile(dataDir: string, groupId: string, file: RepoGroupFile): 
         ...(file.icon ? { icon: file.icon } : {}),
         ...(file.color ? { color: file.color } : {}),
         ...(file.archivedAt ? { archivedAt: file.archivedAt } : {}),
+        ...(file.pinnedAt ? { pinnedAt: file.pinnedAt } : {}),
         ...(file.instructions ? { instructions: file.instructions } : {}),
         ...(file.models ? { models: file.models } : {}),
         ...(typeof file.usageLimitAutoRetry === 'boolean' ? { usageLimitAutoRetry: file.usageLimitAutoRetry } : {}),
@@ -462,6 +465,7 @@ export function readRepoGroup(
         const icon = parseAppearanceKey(parsed.icon);
         const color = parseAppearanceKey(parsed.color);
         const archivedAt = parseArchivedAt(parsed.archivedAt);
+        const pinnedAt = parseArchivedAt(parsed.pinnedAt);
         const instructions = parseInstructions(parsed.instructions);
         const models = parseModels(parsed.models);
         return {
@@ -477,6 +481,7 @@ export function readRepoGroup(
             ...(icon ? { icon } : {}),
             ...(color ? { color } : {}),
             ...(archivedAt ? { archivedAt } : {}),
+            ...(pinnedAt ? { pinnedAt } : {}),
             ...(instructions ? { instructions } : {}),
             ...(models ? { models } : {}),
             ...(typeof parsed.usageLimitAutoRetry === 'boolean' ? { usageLimitAutoRetry: parsed.usageLimitAutoRetry } : {}),
@@ -555,11 +560,12 @@ async function createRepoGroupUnlocked(
  * registered workspace name so the picker stays in sync.
  * Returns the updated file, or `undefined` when the group does not exist.
  */
-/** `null` clears icon or color; `archived` sets or clears `archivedAt`. */
+/** `null` clears icon or color; `archived` and `pinned` set or clear `archivedAt` and `pinnedAt`. */
 export interface RepoGroupAppearanceUpdate {
     icon?: string | null;
     color?: string | null;
     archived?: boolean;
+    pinned?: boolean;
 }
 
 /** Project settings: `null` (or an empty string / empty choice) clears each. */
@@ -631,6 +637,8 @@ async function updateRepoGroupUnlocked(
         color: updates.color === null ? undefined : updates.color !== undefined ? checkAppearanceKey('color', updates.color) : current.color,
         archivedAt: updates.archived === undefined ? current.archivedAt
             : updates.archived ? (current.archivedAt ?? new Date().toISOString()) : undefined,
+        pinnedAt: updates.pinned === undefined ? current.pinnedAt
+            : updates.pinned ? (current.pinnedAt ?? new Date().toISOString()) : undefined,
         instructions: updates.instructions === undefined ? current.instructions : checkInstructions(updates.instructions),
         models: patchModels(current.models, updates.models),
         usageLimitAutoRetry: updates.usageLimitAutoRetry === undefined ? current.usageLimitAutoRetry

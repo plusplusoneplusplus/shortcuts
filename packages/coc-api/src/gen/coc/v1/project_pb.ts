@@ -14,7 +14,7 @@ import type { Message } from "@bufbuild/protobuf";
  * Describes the file coc/v1/project.proto.
  */
 export const file_coc_v1_project: GenFile = /*@__PURE__*/
-  fileDesc("ChRjb2MvdjEvcHJvamVjdC5wcm90bxIGY29jLnYxIvICCgdQcm9qZWN0EgoKAmlkGAEgASgJEgwKBG5hbWUYAiABKAkSDAoEaWNvbhgDIAEoCRINCgVjb2xvchgEIAEoCRIOCgZwaW5uZWQYBSABKAgSLwoLYXJjaGl2ZWRfYXQYBiABKAsyGi5nb29nbGUucHJvdG9idWYuVGltZXN0YW1wEhsKBXJlcG9zGAcgAygLMgwuY29jLnYxLlJlcG8SFAoMaW5zdHJ1Y3Rpb25zGAggASgJEi8KEnByb2plY3RfY2hhdF9tb2RlbBgJIAEoCzITLmNvYy52MS5Nb2RlbENob2ljZRIpCgx0aHJlYWRfbW9kZWwYCiABKAsyEy5jb2MudjEuTW9kZWxDaG9pY2USFwoPcHJvamVjdF9jaGF0X2lkGAsgASgJEi4KCnVwZGF0ZWRfYXQYDCABKAsyGi5nb29nbGUucHJvdG9idWYuVGltZXN0YW1wEhcKD25lZWRzX3lvdV9jb3VudBgNIAEoBSKAAQoEUmVwbxIKCgJpZBgBIAEoCRIMCgRuYW1lGAIgASgJEhEKCXJvb3RfcGF0aBgDIAEoCRISCgpyZW1vdGVfdXJsGAQgASgJEhMKC2Rlc2NyaXB0aW9uGAUgASgJEhEKCXJlYWRfb25seRgGIAEoCBIPCgdtaXNzaW5nGAcgASgIIlYKE0xpc3RQcm9qZWN0c1JlcXVlc3QSGAoQaW5jbHVkZV9hcmNoaXZlZBgBIAEoCBIRCglwYWdlX3NpemUYAiABKAUSEgoKcGFnZV90b2tlbhgDIAEoCSJSChRMaXN0UHJvamVjdHNSZXNwb25zZRIhCghwcm9qZWN0cxgBIAMoCzIPLmNvYy52MS5Qcm9qZWN0EhcKD25leHRfcGFnZV90b2tlbhgCIAEoCSIfChFHZXRQcm9qZWN0UmVxdWVzdBIKCgJpZBgBIAEoCSI2ChJHZXRQcm9qZWN0UmVzcG9uc2USIAoHcHJvamVjdBgBIAEoCzIPLmNvYy52MS5Qcm9qZWN0IkoKFENyZWF0ZVByb2plY3RSZXF1ZXN0EgwKBG5hbWUYASABKAkSEAoIcmVwb19pZHMYAiADKAkSEgoKcm9vdF9wYXRocxgDIAMoCSI5ChVDcmVhdGVQcm9qZWN0UmVzcG9uc2USIAoHcHJvamVjdBgBIAEoCzIPLmNvYy52MS5Qcm9qZWN0ImkKFFVwZGF0ZVByb2plY3RSZXF1ZXN0EiAKB3Byb2plY3QYASABKAsyDy5jb2MudjEuUHJvamVjdBIvCgt1cGRhdGVfbWFzaxgCIAEoCzIaLmdvb2dsZS5wcm90b2J1Zi5GaWVsZE1hc2siOQoVVXBkYXRlUHJvamVjdFJlc3BvbnNlEiAKB3Byb2plY3QYASABKAsyDy5jb2MudjEuUHJvamVjdCIiChREZWxldGVQcm9qZWN0UmVxdWVzdBIKCgJpZBgBIAEoCSIXChVEZWxldGVQcm9qZWN0UmVzcG9uc2UyigMKDlByb2plY3RTZXJ2aWNlEkkKDExpc3RQcm9qZWN0cxIbLmNvYy52MS5MaXN0UHJvamVjdHNSZXF1ZXN0GhwuY29jLnYxLkxpc3RQcm9qZWN0c1Jlc3BvbnNlEkMKCkdldFByb2plY3QSGS5jb2MudjEuR2V0UHJvamVjdFJlcXVlc3QaGi5jb2MudjEuR2V0UHJvamVjdFJlc3BvbnNlEkwKDUNyZWF0ZVByb2plY3QSHC5jb2MudjEuQ3JlYXRlUHJvamVjdFJlcXVlc3QaHS5jb2MudjEuQ3JlYXRlUHJvamVjdFJlc3BvbnNlEkwKDVVwZGF0ZVByb2plY3QSHC5jb2MudjEuVXBkYXRlUHJvamVjdFJlcXVlc3QaHS5jb2MudjEuVXBkYXRlUHJvamVjdFJlc3BvbnNlEkwKDURlbGV0ZVByb2plY3QSHC5jb2MudjEuRGVsZXRlUHJvamVjdFJlcXVlc3QaHS5jb2MudjEuRGVsZXRlUHJvamVjdFJlc3BvbnNlYgZwcm90bzM", [file_coc_v1_common, file_google_protobuf_field_mask, file_google_protobuf_timestamp]);
+  fileDesc("ChRjb2MvdjEvcHJvamVjdC5wcm90bxIGY29jLnYxIvICCgdQcm9qZWN0EgoKAmlkGAEgASgJEgwKBG5hbWUYAiABKAkSDAoEaWNvbhgDIAEoCRINCgVjb2xvchgEIAEoCRIOCgZwaW5uZWQYBSABKAgSLwoLYXJjaGl2ZWRfYXQYBiABKAsyGi5nb29nbGUucHJvdG9idWYuVGltZXN0YW1wEhsKBXJlcG9zGAcgAygLMgwuY29jLnYxLlJlcG8SFAoMaW5zdHJ1Y3Rpb25zGAggASgJEi8KEnByb2plY3RfY2hhdF9tb2RlbBgJIAEoCzITLmNvYy52MS5Nb2RlbENob2ljZRIpCgx0aHJlYWRfbW9kZWwYCiABKAsyEy5jb2MudjEuTW9kZWxDaG9pY2USFwoPcHJvamVjdF9jaGF0X2lkGAsgASgJEi4KCnVwZGF0ZWRfYXQYDCABKAsyGi5nb29nbGUucHJvdG9idWYuVGltZXN0YW1wEhcKD25lZWRzX3lvdV9jb3VudBgNIAEoBSKAAQoEUmVwbxIKCgJpZBgBIAEoCRIMCgRuYW1lGAIgASgJEhEKCXJvb3RfcGF0aBgDIAEoCRISCgpyZW1vdGVfdXJsGAQgASgJEhMKC2Rlc2NyaXB0aW9uGAUgASgJEhEKCXJlYWRfb25seRgGIAEoCBIPCgdtaXNzaW5nGAcgASgIIlYKE0xpc3RQcm9qZWN0c1JlcXVlc3QSGAoQaW5jbHVkZV9hcmNoaXZlZBgBIAEoCBIRCglwYWdlX3NpemUYAiABKAUSEgoKcGFnZV90b2tlbhgDIAEoCSJSChRMaXN0UHJvamVjdHNSZXNwb25zZRIhCghwcm9qZWN0cxgBIAMoCzIPLmNvYy52MS5Qcm9qZWN0EhcKD25leHRfcGFnZV90b2tlbhgCIAEoCSIfChFHZXRQcm9qZWN0UmVxdWVzdBIKCgJpZBgBIAEoCSI2ChJHZXRQcm9qZWN0UmVzcG9uc2USIAoHcHJvamVjdBgBIAEoCzIPLmNvYy52MS5Qcm9qZWN0IlMKFENyZWF0ZVByb2plY3RSZXF1ZXN0EgwKBG5hbWUYASABKAkSEAoIcmVwb19pZHMYAiADKAkSDAoEaWNvbhgDIAEoCRINCgVjb2xvchgEIAEoCSI5ChVDcmVhdGVQcm9qZWN0UmVzcG9uc2USIAoHcHJvamVjdBgBIAEoCzIPLmNvYy52MS5Qcm9qZWN0ImkKFFVwZGF0ZVByb2plY3RSZXF1ZXN0EiAKB3Byb2plY3QYASABKAsyDy5jb2MudjEuUHJvamVjdBIvCgt1cGRhdGVfbWFzaxgCIAEoCzIaLmdvb2dsZS5wcm90b2J1Zi5GaWVsZE1hc2siOQoVVXBkYXRlUHJvamVjdFJlc3BvbnNlEiAKB3Byb2plY3QYASABKAsyDy5jb2MudjEuUHJvamVjdCIiChREZWxldGVQcm9qZWN0UmVxdWVzdBIKCgJpZBgBIAEoCSIXChVEZWxldGVQcm9qZWN0UmVzcG9uc2UiMAoUV2F0Y2hQcm9qZWN0c1JlcXVlc3QSGAoQaW5jbHVkZV9hcmNoaXZlZBgBIAEoCCKJAQoVV2F0Y2hQcm9qZWN0c1Jlc3BvbnNlEiIKB3Byb2plY3QYASABKAsyDy5jb2MudjEuUHJvamVjdEgAEhwKEnJlbW92ZWRfcHJvamVjdF9pZBgCIAEoCUgAEhAKBnN5bmNlZBgDIAEoCEgAEhMKCWhlYXJ0YmVhdBgEIAEoCEgAQgcKBWV2ZW50MtoDCg5Qcm9qZWN0U2VydmljZRJJCgxMaXN0UHJvamVjdHMSGy5jb2MudjEuTGlzdFByb2plY3RzUmVxdWVzdBocLmNvYy52MS5MaXN0UHJvamVjdHNSZXNwb25zZRJDCgpHZXRQcm9qZWN0EhkuY29jLnYxLkdldFByb2plY3RSZXF1ZXN0GhouY29jLnYxLkdldFByb2plY3RSZXNwb25zZRJMCg1DcmVhdGVQcm9qZWN0EhwuY29jLnYxLkNyZWF0ZVByb2plY3RSZXF1ZXN0Gh0uY29jLnYxLkNyZWF0ZVByb2plY3RSZXNwb25zZRJMCg1VcGRhdGVQcm9qZWN0EhwuY29jLnYxLlVwZGF0ZVByb2plY3RSZXF1ZXN0Gh0uY29jLnYxLlVwZGF0ZVByb2plY3RSZXNwb25zZRJMCg1EZWxldGVQcm9qZWN0EhwuY29jLnYxLkRlbGV0ZVByb2plY3RSZXF1ZXN0Gh0uY29jLnYxLkRlbGV0ZVByb2plY3RSZXNwb25zZRJOCg1XYXRjaFByb2plY3RzEhwuY29jLnYxLldhdGNoUHJvamVjdHNSZXF1ZXN0Gh0uY29jLnYxLldhdGNoUHJvamVjdHNSZXNwb25zZTABYgZwcm90bzM", [file_coc_v1_common, file_google_protobuf_field_mask, file_google_protobuf_timestamp]);
 
 /**
  * @generated from message coc.v1.Project
@@ -268,11 +268,14 @@ export type CreateProjectRequest = Message<"coc.v1.CreateProjectRequest"> & {
   repoIds: string[];
 
   /**
-   * Folders on the server to add as repos.
-   *
-   * @generated from field: repeated string root_paths = 3;
+   * @generated from field: string icon = 3;
    */
-  rootPaths: string[];
+  icon: string;
+
+  /**
+   * @generated from field: string color = 4;
+   */
+  color: string;
 };
 
 /**
@@ -374,6 +377,73 @@ export const DeleteProjectResponseSchema: GenMessage<DeleteProjectResponse> = /*
   messageDesc(file_coc_v1_project, 11);
 
 /**
+ * @generated from message coc.v1.WatchProjectsRequest
+ */
+export type WatchProjectsRequest = Message<"coc.v1.WatchProjectsRequest"> & {
+  /**
+   * @generated from field: bool include_archived = 1;
+   */
+  includeArchived: boolean;
+};
+
+/**
+ * Describes the message coc.v1.WatchProjectsRequest.
+ * Use `create(WatchProjectsRequestSchema)` to create a new message.
+ */
+export const WatchProjectsRequestSchema: GenMessage<WatchProjectsRequest> = /*@__PURE__*/
+  messageDesc(file_coc_v1_project, 12);
+
+/**
+ * @generated from message coc.v1.WatchProjectsResponse
+ */
+export type WatchProjectsResponse = Message<"coc.v1.WatchProjectsResponse"> & {
+  /**
+   * @generated from oneof coc.v1.WatchProjectsResponse.event
+   */
+  event: {
+    /**
+     * A project, whole. Replaces any earlier copy.
+     *
+     * @generated from field: coc.v1.Project project = 1;
+     */
+    value: Project;
+    case: "project";
+  } | {
+    /**
+     * A project this stream sent before that was deleted, or archived when
+     * include_archived is false.
+     *
+     * @generated from field: string removed_project_id = 2;
+     */
+    value: string;
+    case: "removedProjectId";
+  } | {
+    /**
+     * Sent once after the first full set of projects.
+     *
+     * @generated from field: bool synced = 3;
+     */
+    value: boolean;
+    case: "synced";
+  } | {
+    /**
+     * Sent every 15 seconds while nothing else is sent.
+     *
+     * @generated from field: bool heartbeat = 4;
+     */
+    value: boolean;
+    case: "heartbeat";
+  } | { case: undefined; value?: undefined };
+};
+
+/**
+ * Describes the message coc.v1.WatchProjectsResponse.
+ * Use `create(WatchProjectsResponseSchema)` to create a new message.
+ */
+export const WatchProjectsResponseSchema: GenMessage<WatchProjectsResponse> = /*@__PURE__*/
+  messageDesc(file_coc_v1_project, 13);
+
+/**
  * ProjectService lists and edits projects: a named set of repos with one
  * orchestrator chat (the project chat) and its threads.
  *
@@ -421,6 +491,18 @@ export const ProjectService: GenService<{
     methodKind: "unary";
     input: typeof DeleteProjectRequestSchema;
     output: typeof DeleteProjectResponseSchema;
+  },
+  /**
+   * WatchProjects streams the project list: every project first, then
+   * `synced` once, then each project again whole when it changes, and
+   * removals. Idle streams get a heartbeat every 15 seconds.
+   *
+   * @generated from rpc coc.v1.ProjectService.WatchProjects
+   */
+  watchProjects: {
+    methodKind: "server_streaming";
+    input: typeof WatchProjectsRequestSchema;
+    output: typeof WatchProjectsResponseSchema;
   },
 }> = /*@__PURE__*/
   serviceDesc(file_coc_v1_project, 0);

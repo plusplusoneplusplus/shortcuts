@@ -15,6 +15,10 @@ service ProjectService {
   rpc UpdateProject(UpdateProjectRequest) returns (UpdateProjectResponse);
   // DeleteProject removes the project. Its chats stay, as chats with no project.
   rpc DeleteProject(DeleteProjectRequest) returns (DeleteProjectResponse);
+  // WatchProjects streams the project list: every project first, then
+  // `synced` once, then each project again whole when it changes, and
+  // removals. Idle streams get a heartbeat every 15 seconds.
+  rpc WatchProjects(WatchProjectsRequest) returns (stream WatchProjectsResponse);
 }
 
 message Project {
@@ -80,8 +84,8 @@ message CreateProjectRequest {
   string name = 1;
   // Ids of repos already known to the server.
   repeated string repo_ids = 2;
-  // Folders on the server to add as repos.
-  repeated string root_paths = 3;
+  string icon = 3;
+  string color = 4;
 }
 
 message CreateProjectResponse {
@@ -105,3 +109,21 @@ message DeleteProjectRequest {
 }
 
 message DeleteProjectResponse {}
+
+message WatchProjectsRequest {
+  bool include_archived = 1;
+}
+
+message WatchProjectsResponse {
+  oneof event {
+    // A project, whole. Replaces any earlier copy.
+    Project project = 1;
+    // A project this stream sent before that was deleted, or archived when
+    // include_archived is false.
+    string removed_project_id = 2;
+    // Sent once after the first full set of projects.
+    bool synced = 3;
+    // Sent every 15 seconds while nothing else is sent.
+    bool heartbeat = 4;
+  }
+}

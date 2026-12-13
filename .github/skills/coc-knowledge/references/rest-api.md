@@ -40,8 +40,10 @@ The API is moving to Protobuf services served with Connect RPC; REST areas are d
 | Service | Methods | Notes |
 |---------|---------|-------|
 | `coc.v1.ServerService` | `GetServer` | Name (configured server name or short host name), version, install identity, start time, `api_version` |
+| `coc.v1.ProjectService` | `ListProjects`, `GetProject`, `CreateProject`, `UpdateProject` (field mask), `DeleteProject`, `WatchProjects` (stream) | Projects are repo groups (`group-…` workspaces); repos are member workspaces. Pins are stored in `group.json` (`pinnedAt`) and list first. `WatchProjects` re-reads the list every 2 s and sends whole projects, removals and a 15 s heartbeat |
+| `coc.v1.ProviderService` | `ListProviders` | Turned-on agent providers with availability, models and reasoning efforts (from `/api/agent-providers` logic), plus the default provider |
 
-`ProjectService`, `ProviderService` and `ChatService` (incl. streaming `WatchChats`/`WatchChat`) are defined in the protos and served by the mock server in `packages/coc-api/src/mock/`; the real server answers them Unimplemented until their handlers land.
+`ChatService` (incl. streaming `WatchChats`/`WatchChat`) is defined in the protos and served by the mock server in `packages/coc-api/src/mock/`; the real server answers it Unimplemented until its handlers land. Real handlers live in `packages/coc/src/server/rpc/` and are typed `ServiceImpl<typeof X>`, so every RPC of a service must be implemented.
 
 ## Global Endpoints
 

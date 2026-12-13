@@ -9,7 +9,7 @@ import * as path from 'path';
 import { NativeDatabase } from '@plusplusoneplusplus/coc-native';
 import type { BackgroundScheduler } from '../schedule/background-scheduler';
 import type { Route } from '../types';
-import type { ProcessStore, TaskQueueManager, AIInvoker, CreateTaskInput } from '@plusplusoneplusplus/forge';
+import type { ProcessStore, TaskQueueManager, AIInvoker, CreateTaskInput, WorkspaceInfo } from '@plusplusoneplusplus/forge';
 import type { ISDKService } from '@plusplusoneplusplus/coc-agent-sdk';
 import { sdkServiceRegistry, CopilotSDKService, CodexSDKService, ClaudeSDKService, SDK_PROVIDER_CLAUDE, SDK_PROVIDER_CODEX, SDK_PROVIDER_OPENCODE, SDK_PROVIDER_FREEHAND } from '@plusplusoneplusplus/coc-agent-sdk';
 import { toQueueProcessId } from '@plusplusoneplusplus/forge';
@@ -161,6 +161,8 @@ import type { TriggerManager, TriggerEventEmit } from '../triggers/trigger-manag
 import { createClaudeMcpOAuthStore, createCodexMcpOAuthStore, registerMcpOauthRoutes } from '../mcp-oauth';
 import type { McpOauthManager } from '../mcp-oauth';
 import { registerAgentProvidersRoutes } from '../agent-providers/agent-providers-routes';
+import type { ProjectServiceDeps } from '../rpc/project-service';
+import type { ProviderServiceDeps } from '../rpc/provider-service';
 import { AgentProvidersQuotaCache } from '../agent-providers/quota-cache';
 import { QuotaPauseWatcher } from '../agent-providers/quota-pause-watcher';
 import { UsageLimitRetryService, type UsageLimitRetryWakeups } from '../agent-providers/usage-limit-retry';
@@ -287,7 +289,7 @@ export interface RegisterRoutesOptions {
     notesSearchService: NotesSearchService;
 }
 
-export function registerAllRoutes(routes: Route[], opts: RegisterRoutesOptions): { teamsMessagingManager: TeamsMessagingManager; whatsappMessagingManager: WhatsAppMessagingManager; workItemGitHubPullPoller: WorkItemGitHubPullPoller; workItemAzureBoardsPullPoller: WorkItemAzureBoardsPullPoller; autoPullManager: AutoPullManager; agentProvidersQuotaCache?: AgentProvidersQuotaCache; quotaPauseWatcher?: QuotaPauseWatcher; activeWorkspaceBackgroundRefresher: ActiveWorkspaceBackgroundRefresher; dreamIdleScheduler: DreamIdleScheduler; repoTreeService: RepoTreeService; startupReady: Promise<void>; teamsIc3OwnCommands?: ReturnType<typeof createTeamsIc3OwnCommandsRuntime>; teamsReactions?: { dispose(): Promise<void> }; canvasMutations: ReturnType<typeof registerCanvasRoutes>; remoteServerRuntime: RemoteServerSource } {
+export function registerAllRoutes(routes: Route[], opts: RegisterRoutesOptions): { teamsMessagingManager: TeamsMessagingManager; whatsappMessagingManager: WhatsAppMessagingManager; workItemGitHubPullPoller: WorkItemGitHubPullPoller; workItemAzureBoardsPullPoller: WorkItemAzureBoardsPullPoller; autoPullManager: AutoPullManager; agentProvidersQuotaCache?: AgentProvidersQuotaCache; quotaPauseWatcher?: QuotaPauseWatcher; activeWorkspaceBackgroundRefresher: ActiveWorkspaceBackgroundRefresher; dreamIdleScheduler: DreamIdleScheduler; repoTreeService: RepoTreeService; startupReady: Promise<void>; teamsIc3OwnCommands?: ReturnType<typeof createTeamsIc3OwnCommandsRuntime>; teamsReactions?: { dispose(): Promise<void> }; canvasMutations: ReturnType<typeof registerCanvasRoutes>; remoteServerRuntime: RemoteServerSource; rpc: { projects: ProjectServiceDeps; providers?: ProviderServiceDeps } } {
     const {
         store, bridge, queueFacade, scheduleManager, repoEventPoller,
         notesGitTimerManager,
@@ -919,6 +921,7 @@ export function registerAllRoutes(routes: Route[], opts: RegisterRoutesOptions):
     }
 
     // Agent providers route — always registered, reads live config + SDK state.
+    let agentProvidersContext: Parameters<typeof registerAgentProvidersRoutes>[1] | undefined;
     if (opts.runtimeConfigService) {
         const agentProvidersCtx: Parameters<typeof registerAgentProvidersRoutes>[1] = {
             runtimeConfigService: opts.runtimeConfigService,
@@ -992,10 +995,8 @@ export function registerAllRoutes(routes: Route[], opts: RegisterRoutesOptions):
             if (event.type === 'process-updated') usageLimitRetry.onProcessChanged(event.process);
         };
         registerUsageLimitRetryRoutes(routes, usageLimitRetry);
-        registerAgentProvidersRoutes(routes, {
-            ...agentProvidersCtx,
-            quotaCache: agentProvidersQuotaCache,
-        });
+        agentProvidersContext = { ...agentProvidersCtx, quotaCache: agentProvidersQuotaCache };
+        registerAgentProvidersRoutes(routes, agentProvidersContext);
     }
 
     registerMemoryRoutes(routes, dataDir);
@@ -1007,6 +1008,14 @@ export function registerAllRoutes(routes: Route[], opts: RegisterRoutesOptions):
     registerHeapRoutes(routes);
     registerMyWorkRoutes(routes, store, dataDir);
     registerMyLifeRoutes(routes, store, dataDir);
+    const projectExclusiveWriter = () =>
+        (opts.runtimeConfigService?.config ?? opts.resolvedConfig)?.features?.repoGroupExclusiveWriter === true;
+    const onProjectCreated = async (ws: WorkspaceInfo) => {
+        // Match the startup workspace sweep so a freshly created group can
+        // enqueue chats and host schedules without a server restart.
+        bridge.registerRepoId(ws.id, ws.rootPath);
+        await scheduleManager.registerWorkspacePath(ws.id, ws.rootPath);
+    };
     registerRepoGroupRoutes(routes, store, dataDir, {
         getWsServer,
         repoTreeService,
@@ -1017,14 +1026,8 @@ export function registerAllRoutes(routes: Route[], opts: RegisterRoutesOptions):
         }, workspaceId),
         getBotControlEnabled: () => getLiveFeatureFlags().botManagedConversationsEnabled === true,
         safePullDeps: createSafePullDepsFactory({ dataDir, getWsServer }),
-        getExclusiveWriterEnabled: () =>
-            (opts.runtimeConfigService?.config ?? opts.resolvedConfig)?.features?.repoGroupExclusiveWriter === true,
-        onGroupRegistered: async (ws) => {
-            // Match the startup workspace sweep so a freshly created group can
-            // enqueue chats and host schedules without a server restart.
-            bridge.registerRepoId(ws.id, ws.rootPath);
-            await scheduleManager.registerWorkspacePath(ws.id, ws.rootPath);
-        },
+        getExclusiveWriterEnabled: projectExclusiveWriter,
+        onGroupRegistered: onProjectCreated,
     });
 
     const resolveMessagingChatMode = createMessagingChatModeResolver(store, queueFacade);
@@ -1568,5 +1571,14 @@ export function registerAllRoutes(routes: Route[], opts: RegisterRoutesOptions):
 
     return { teamsMessagingManager, whatsappMessagingManager, workItemGitHubPullPoller, workItemAzureBoardsPullPoller, autoPullManager, agentProvidersQuotaCache, quotaPauseWatcher, activeWorkspaceBackgroundRefresher, dreamIdleScheduler, repoTreeService,
         startupReady: Promise.all([remoteResultsReady, remoteReturnReady]).then(() => undefined),
-        teamsIc3OwnCommands, teamsReactions, canvasMutations, remoteServerRuntime };
+        teamsIc3OwnCommands, teamsReactions, canvasMutations, remoteServerRuntime,
+        rpc: {
+            projects: {
+                dataDir, store, onProjectCreated, exclusiveWriter: projectExclusiveWriter,
+                onProjectChanged: (workspaceId, action) => getWsServer()?.broadcastProcessEvent({
+                    type: 'workspace-topology-changed', workspaceId, action, timestamp: Date.now(),
+                }),
+            },
+            ...(agentProvidersContext ? { providers: { agentProviders: agentProvidersContext, getDefaultProvider: concreteDefaultProvider } } : {}),
+        } };
 }

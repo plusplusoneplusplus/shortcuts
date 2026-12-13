@@ -5,7 +5,7 @@ import {
     ChatKind, ChatSchema, ChatService, ChatState, MessageSchema, PartSchema, Role,
     type Chat, type Message, type WatchChatResponse, type WatchChatsResponse,
 } from '../gen/coc/v1/chat_pb';
-import { ProjectSchema, ProjectService, RepoSchema, type Project } from '../gen/coc/v1/project_pb';
+import { ProjectSchema, ProjectService, RepoSchema, type Project, type WatchProjectsResponse } from '../gen/coc/v1/project_pb';
 import { ProviderService } from '../gen/coc/v1/provider_pb';
 import { ServerSchema, ServerService } from '../gen/coc/v1/server_pb';
 import { API_VERSION } from '../api-version';
@@ -19,9 +19,12 @@ export interface MockServiceOptions {
     replyDelayMs?: number;
     /** Name GetServer reports. */
     name?: string;
+    /** Idle time before a stream sends a heartbeat, ms. Default 15000. */
+    heartbeatMs?: number;
 }
 
-type Listener = (event: { chat?: Chat; removedChatId?: string; message?: Message }) => void;
+type StoreEvent = { chat?: Chat; removedChatId?: string; message?: Message; project?: Project; removedProjectId?: string };
+type Listener = (event: StoreEvent) => void;
 
 /** In-memory CoC state with change listeners, shared by every mock service. */
 export class MockStore {
@@ -43,7 +46,7 @@ export class MockStore {
         return () => this.listeners.delete(listener);
     }
 
-    emit(event: Parameters<Listener>[0]): void {
+    emit(event: StoreEvent): void {
         for (const listener of [...this.listeners]) {listener(event);}
     }
 
@@ -87,25 +90,53 @@ function applyMask<T extends object>(target: T, source: T, mask: FieldMask | und
     }
 }
 
-function matches(chat: Chat, filter: { projectId: string; kinds: ChatKind[]; includeDone: boolean }): boolean {
-    return chat.projectId === filter.projectId
+function matches(chat: Chat, filter: { projectId: string; kinds: ChatKind[]; includeDone: boolean; allProjects: boolean }): boolean {
+    return (filter.allProjects || chat.projectId === filter.projectId)
         && (filter.kinds.length === 0 || filter.kinds.includes(chat.kind))
         && (filter.includeDone || chat.state !== ChatState.DONE);
 }
 
-/** Async queue that turns store events into a server stream, ending when the call is aborted. */
-async function* events<T>(store: MockStore, signal: AbortSignal, map: (event: Parameters<Listener>[0]) => T | undefined): AsyncGenerator<T> {
+/**
+ * Server stream over store events. It subscribes before yielding anything, so
+ * no change between the initial snapshot and the live updates is lost, and it
+ * yields a heartbeat when nothing else was sent for `heartbeatMs`.
+ */
+async function* watch<T>(
+    store: MockStore,
+    signal: AbortSignal,
+    heartbeatMs: number,
+    heartbeat: T,
+    initial: () => T[],
+    map: (event: StoreEvent) => T | undefined,
+): AsyncGenerator<T> {
     const queue: T[] = [];
     let wake: (() => void) | undefined;
     const unsubscribe = store.subscribe(event => {
         const value = map(event);
-        if (value !== undefined) { queue.push(value); wake?.(); }
+        if (value !== undefined) {
+            queue.push(value);
+            wake?.();
+        }
     });
     const aborted = new Promise<void>(resolve => signal.addEventListener('abort', () => resolve(), { once: true }));
     try {
+        for (const value of initial()) {
+            yield value;
+        }
         while (!signal.aborted) {
-            if (queue.length === 0) {await Promise.race([new Promise<void>(resolve => { wake = resolve; }), aborted]);}
-            while (queue.length > 0) {yield queue.shift() as T;}
+            if (queue.length === 0) {
+                let timer: NodeJS.Timeout | undefined;
+                const idle = new Promise<'idle'>(resolve => { timer = setTimeout(() => resolve('idle'), heartbeatMs); });
+                const woke = await Promise.race([new Promise<void>(resolve => { wake = resolve; }), aborted, idle]);
+                clearTimeout(timer);
+                if (woke === 'idle' && queue.length === 0) {
+                    yield heartbeat;
+                    continue;
+                }
+            }
+            while (queue.length > 0) {
+                yield queue.shift() as T;
+            }
         }
     } finally {
         unsubscribe();
@@ -138,6 +169,8 @@ async function reply(store: MockStore, chat: Chat, prompt: string, delayMs: numb
 export function createMockServices(options: MockServiceOptions = {}) {
     const store = new MockStore(options.data ?? defaultMockData());
     const delayMs = options.replyDelayMs ?? 60;
+    const heartbeatMs = options.heartbeatMs ?? 15_000;
+    const changedProject = (p: Project) => { store.emit({ project: p }); return p; };
     const startedAt = timestampFromDate(new Date());
     const startReply = (chat: Chat, text: string) => { void reply(store, chat, text, delayMs); };
 
@@ -155,23 +188,38 @@ export function createMockServices(options: MockServiceOptions = {}) {
         createProject: (req) => {
             if (!req.name.trim()) {throw new ConnectError('name is required', Code.InvalidArgument);}
             const known = store.data.projects.flatMap(p => p.repos);
-            const repos = [
-                ...req.repoIds.map(id => clone(RepoSchema, known.find(r => r.id === id) ?? create(RepoSchema, { id, name: id, missing: true }))),
-                ...req.rootPaths.map(rootPath => create(RepoSchema, { id: store.id('repo'), name: rootPath.split('/').filter(Boolean).pop() ?? rootPath, rootPath })),
-            ];
-            const created = create(ProjectSchema, { id: store.id('proj'), name: req.name, repos, updatedAt: timestampFromDate(new Date()) });
+            const repos = req.repoIds.map(id => clone(RepoSchema, known.find(r => r.id === id) ?? create(RepoSchema, { id, name: id, missing: true })));
+            const created = create(ProjectSchema, { id: store.id('proj'), name: req.name, icon: req.icon, color: req.color, repos, updatedAt: timestampFromDate(new Date()) });
             store.data.projects.push(created);
-            return { project: created };
+            return { project: changedProject(created) };
         },
         updateProject: (req) => {
             if (!req.project) {throw new ConnectError('project is required', Code.InvalidArgument);}
             const target = store.project(req.project.id);
             applyMask(target, req.project, req.updateMask, ['name', 'icon', 'color', 'pinned', 'archivedAt', 'repos', 'instructions', 'projectChatModel', 'threadModel']);
-            return { project: target };
+            target.updatedAt = timestampFromDate(new Date());
+            return { project: changedProject(target) };
+        },
+        watchProjects(req, context) {
+            const visible = (p: Project) => req.includeArchived || !p.archivedAt;
+            const sent = new Set<string>();
+            const send = (p: Project): WatchProjectsResponse => { sent.add(p.id); return { event: { case: 'project', value: p } } as WatchProjectsResponse; };
+            const removed = (id: string): WatchProjectsResponse | undefined => {
+                if (!sent.delete(id)) {return undefined;}
+                return { event: { case: 'removedProjectId', value: id } } as WatchProjectsResponse;
+            };
+            return watch(store, context.signal, heartbeatMs, { event: { case: 'heartbeat', value: true } } as WatchProjectsResponse,
+                () => [...store.data.projects.filter(visible).sort(byRecent).map(send), { event: { case: 'synced', value: true } } as WatchProjectsResponse],
+                (e) => {
+                    if (e.removedProjectId) {return removed(e.removedProjectId);}
+                    if (!e.project) {return undefined;}
+                    return visible(e.project) ? send(e.project) : removed(e.project.id);
+                });
         },
         deleteProject: (req) => {
             store.project(req.id);
             store.data.projects = store.data.projects.filter(p => p.id !== req.id);
+            store.emit({ removedProjectId: req.id });
             for (const chat of store.data.chats.filter(c => c.projectId === req.id)) {
                 store.emit({ removedChatId: chat.id });
                 store.touch(chat, { projectId: '', kind: ChatKind.CHAT, parentChatId: '' });
@@ -263,35 +311,42 @@ export function createMockServices(options: MockServiceOptions = {}) {
             startReply(answered, req.answer);
             return { chat: answered };
         },
-        async *watchChats(req, context) {
-            for (const c of store.data.chats.filter(x => matches(x, req)).sort(byRecent)) {yield { event: { case: 'chat', value: c } } as WatchChatsResponse;}
-            yield { event: { case: 'synced', value: true } } as WatchChatsResponse;
-            yield* events(store, context.signal, (e): WatchChatsResponse | undefined => {
-                if (e.removedChatId) {return { event: { case: 'removedChatId', value: e.removedChatId } } as WatchChatsResponse;}
-                if (!e.chat) {return undefined;}
-                return matches(e.chat, req)
-                    ? { event: { case: 'chat', value: e.chat } } as WatchChatsResponse
-                    : { event: { case: 'removedChatId', value: e.chat.id } } as WatchChatsResponse;
-            });
+        watchChats(req, context) {
+            const sent = new Set<string>();
+            const send = (c: Chat): WatchChatsResponse => { sent.add(c.id); return { event: { case: 'chat', value: c } } as WatchChatsResponse; };
+            const removed = (id: string): WatchChatsResponse | undefined => {
+                if (!sent.delete(id)) {return undefined;}
+                return { event: { case: 'removedChatId', value: id } } as WatchChatsResponse;
+            };
+            return watch(store, context.signal, heartbeatMs, { event: { case: 'heartbeat', value: true } } as WatchChatsResponse,
+                () => [...store.data.chats.filter(c => matches(c, req)).sort(byRecent).map(send), { event: { case: 'synced', value: true } } as WatchChatsResponse],
+                (e) => {
+                    if (e.removedChatId) {return removed(e.removedChatId);}
+                    if (!e.chat) {return undefined;}
+                    return matches(e.chat, req) ? send(e.chat) : removed(e.chat.id);
+                });
         },
-        async *watchChat(req, context) {
+        watchChat(req, context) {
             const target = store.chat(req.chatId);
-            yield { event: { case: 'chat', value: target } } as WatchChatResponse;
-            if (req.afterMessageId) {
-                const all = store.data.messages.filter(m => m.chatId === target.id);
-                const index = all.findIndex(m => m.id === req.afterMessageId);
-                for (const m of all.slice(index + 1)) {yield { event: { case: 'message', value: m } } as WatchChatResponse;}
-            }
-            yield* events(store, context.signal, (e): WatchChatResponse | undefined => {
-                if (e.chat?.id === target.id) {return { event: { case: 'chat', value: e.chat } } as WatchChatResponse;}
-                if (e.message?.chatId === target.id) {
-                    const part = e.message.streaming ? e.message.parts[e.message.parts.length - 1] : undefined;
-                    return part
-                        ? { event: { case: 'part', value: { messageId: e.message.id, part } } } as WatchChatResponse
-                        : { event: { case: 'message', value: e.message } } as WatchChatResponse;
-                }
-                return undefined;
-            });
+            const sentMessages = new Set<string>();
+            const sendMessage = (m: Message): WatchChatResponse => { sentMessages.add(m.id); return { event: { case: 'message', value: m } } as WatchChatResponse; };
+            return watch(store, context.signal, heartbeatMs, { event: { case: 'heartbeat', value: true } } as WatchChatResponse,
+                () => {
+                    const first: WatchChatResponse[] = [{ event: { case: 'chat', value: target } } as WatchChatResponse];
+                    if (req.afterMessageId) {
+                        const all = store.data.messages.filter(m => m.chatId === target.id);
+                        const index = all.findIndex(m => m.id === req.afterMessageId);
+                        first.push(...all.slice(index + 1).map(sendMessage));
+                    }
+                    return first;
+                },
+                (e) => {
+                    if (e.chat?.id === target.id) {return { event: { case: 'chat', value: e.chat } } as WatchChatResponse;}
+                    if (e.message?.chatId !== target.id) {return undefined;}
+                    if (!sentMessages.has(e.message.id) || !e.message.streaming) {return sendMessage(e.message);}
+                    const part = e.message.parts[e.message.parts.length - 1];
+                    return { event: { case: 'part', value: { messageId: e.message.id, part } } } as WatchChatResponse;
+                });
         },
     };
 
