@@ -14,6 +14,7 @@ import { isQueueProcessId, toQueueProcessId, toTaskId, type AIProcess, type Conv
 import { GLOBAL_WORKSPACE_ID } from '../workspaces/global-workspace';
 import { isRepoGroupWorkspaceId, readRepoGroup, type RepoGroupFile } from '../workspaces/repo-group-workspace';
 import type { ChatPullRequests } from './chat-pull-requests';
+import { ChatUpdateError, type ChatUpdates } from '../processes/chat-updates';
 import { listSkillsFor } from './skill-service';
 
 export interface ChatServiceDeps {
@@ -27,7 +28,11 @@ export interface ChatServiceDeps {
     heartbeatMs?: number;
     /** PR badges; chats carry none without it. */
     pullRequests?: ChatPullRequests;
+    /** Pin, archive, resolve, folder and move writes for UpdateChat; UpdateChat is Unimplemented without it. */
+    chatUpdates?: ChatUpdates;
 }
+
+const UPDATE_ERROR_CODES: Record<ChatUpdateError['status'], Code> = { 400: Code.InvalidArgument, 404: Code.NotFound, 409: Code.FailedPrecondition };
 
 type Filter = { projectId: string; kinds: ChatKind[]; states?: ChatState[]; includeDone: boolean; allProjects: boolean; includeArchived?: boolean };
 
@@ -368,7 +373,9 @@ export function registerChatService(router: ConnectRouter, deps: ChatServiceDeps
         // The process has every field the chat needs; reading the summaries index
         // here walked every workspace's chats and took ~35 s on a big server.
         const entry = entryOf(process);
-        return { chat: toChat(entry, groupOf(entry.workspaceId), process), process };
+        const chat = toChat(entry, groupOf(entry.workspaceId), process);
+        chat.folderId = deps.chatUpdates?.folderOf(entry.workspaceId, process.id) ?? '';
+        return { chat, process };
     }
 
     async function messagesPage(process: AIProcess, limit: number, before?: number): Promise<{ messages: Message[]; next: string }> {
@@ -517,34 +524,32 @@ export function registerChatService(router: ConnectRouter, deps: ChatServiceDeps
             const input = req.chat;
             if (!input?.id) {throw new ConnectError('chat.id is required', Code.InvalidArgument);}
             const paths = req.updateMask?.paths ?? [];
-            const allowed = new Set(['title', 'pinned', 'state', 'unread', 'archived', 'project_id']);
+            const allowed = new Set(['title', 'pinned', 'state', 'unread', 'archived', 'project_id', 'repo_id', 'folder_id']);
             const unknown = paths.filter(p => !allowed.has(p));
             if (paths.length === 0 || unknown.length > 0) {throw new ConnectError(`can't update ${unknown.join(', ') || 'nothing'}`, Code.InvalidArgument);}
-            const { chat } = await load(input.id);
-            let id = encodeURIComponent(input.id);
-            let chatId = input.id;
-            if (paths.includes('project_id') && input.projectId !== chat.projectId) {
-                // The server moves a chat by copying it into the target and archiving the original.
-                if (input.projectId && !groupOf(input.projectId)) {throw new ConnectError(`project ${input.projectId} not found`, Code.NotFound);}
-                const moved = await post(base(), `/api/processes/${id}/move`, 'POST', { workspaceId: workspaceFor(input.projectId) }) as { process?: { id?: string } } | undefined;
-                if (!moved?.process?.id) {throw new ConnectError('the server did not return the moved chat', Code.Internal);}
-                chatId = moved.process.id;
-                id = encodeURIComponent(chatId);
+            const updates = deps.chatUpdates;
+            if (!updates) {throw new ConnectError('this server can\'t update chats', Code.Unimplemented);}
+            if (paths.includes('state') && input.state !== ChatState.DONE && input.state !== ChatState.IDLE) {
+                throw new ConnectError('state can only be set to DONE or IDLE', Code.InvalidArgument);
             }
-            if (paths.includes('archived')) {await post(base(), `/api/processes/${id}/archive`, 'PATCH', { archived: input.archived });}
-            if (paths.includes('title')) {await post(base(), `/api/processes/${id}`, 'PATCH', { customTitle: input.title.trim() || null });}
-            if (paths.includes('pinned')) {await post(base(), `/api/processes/${id}/pin`, 'PATCH', { pinned: input.pinned });}
-            if (paths.includes('state')) {
-                if (input.state !== ChatState.DONE && input.state !== ChatState.IDLE) {
-                    throw new ConnectError('state can only be set to DONE or IDLE', Code.InvalidArgument);
-                }
-                const resolved = input.state === ChatState.DONE;
-                const projectId = paths.includes('project_id') ? input.projectId : chat.projectId;
-                if (projectId) {
-                    await post(base(), `/api/repo-groups/${encodeURIComponent(projectId)}/threads`, 'POST', { threadId: chatId, resolved });
-                } else {
-                    await post(base(), `/api/processes/${id}/resolve`, 'PATCH', { resolved });
-                }
+            if (paths.includes('project_id') && paths.includes('repo_id')) {throw new ConnectError('move to a project or a repo, not both', Code.InvalidArgument);}
+            const { process } = await load(input.id);
+            if (paths.includes('project_id') && input.projectId && !groupOf(input.projectId)) {throw new ConnectError(`project ${input.projectId} not found`, Code.NotFound);}
+            const target = paths.includes('project_id') ? workspaceFor(input.projectId)
+                : paths.includes('repo_id') ? input.repoId || GLOBAL_WORKSPACE_ID : undefined;
+            let chatId = input.id;
+            try {
+                // A move copies the chat into the target and archives the original.
+                if (target && target !== entryOf(process).workspaceId) {chatId = await updates.move(input.id, target);}
+                if (paths.includes('archived')) {await updates.setArchived(chatId, input.archived);}
+                if (paths.includes('title')) {await post(base(), `/api/processes/${encodeURIComponent(chatId)}`, 'PATCH', { customTitle: input.title.trim() || null });}
+                if (paths.includes('pinned')) {await updates.setPinned(chatId, input.pinned);}
+                if (paths.includes('folder_id')) {await updates.setFolder(chatId, input.folderId || null);}
+                // The mark lives on the chat itself, in or out of a project; it wins over a project's older thread marks.
+                if (paths.includes('state')) {await updates.setResolved(chatId, input.state === ChatState.DONE);}
+            } catch (error) {
+                if (error instanceof ChatUpdateError) {throw new ConnectError(error.message, UPDATE_ERROR_CODES[error.status]);}
+                throw error;
             }
             return { chat: (await load(chatId)).chat };
         },

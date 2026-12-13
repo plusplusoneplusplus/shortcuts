@@ -376,6 +376,15 @@ export function createMockServices(options: MockServiceOptions = {}) {
                 throw new ConnectError('state can only be set to DONE or IDLE', Code.InvalidArgument);
             }
             const paths = req.updateMask?.paths ?? [];
+            if (paths.includes('project_id') && paths.includes('repo_id')) {throw new ConnectError('move to a project or a repo, not both', Code.InvalidArgument);}
+            if (paths.includes('repo_id') && req.chat.repoId !== target.repoId) {
+                const moved = create(ChatSchema, { ...clone(ChatSchema, target), id: store.id('chat'), projectId: '', kind: ChatKind.CHAT, parentChatId: '', repoId: req.chat.repoId, state: ChatState.IDLE });
+                store.data.chats.push(moved);
+                for (const m of store.data.messages.filter(x => x.chatId === target.id)) {store.data.messages.push(create(MessageSchema, { ...clone(MessageSchema, m), chatId: moved.id }));}
+                applyMask(moved, req.chat, { $typeName: 'google.protobuf.FieldMask', paths: paths.filter(p => p !== 'repo_id' && p !== 'archived') } as FieldMask, ['title', 'pinned', 'unread', 'state', 'folderId']);
+                store.touch(target, { archived: true });
+                return { chat: store.touch(moved, moved.pinned ? { archived: false } : {}) };
+            }
             if (paths.includes('project_id') && req.chat.projectId !== target.projectId) {
                 // Like the server: a copy in the new place, and the old chat archived.
                 if (req.chat.projectId) {store.project(req.chat.projectId);}
@@ -384,12 +393,13 @@ export function createMockServices(options: MockServiceOptions = {}) {
                     repoId: req.chat.projectId ? '' : target.repoId, state: ChatState.IDLE });
                 store.data.chats.push(moved);
                 for (const m of store.data.messages.filter(x => x.chatId === target.id)) {store.data.messages.push(create(MessageSchema, { ...clone(MessageSchema, m), chatId: moved.id }));}
-                applyMask(moved, req.chat, { $typeName: 'google.protobuf.FieldMask', paths: paths.filter(p => p !== 'project_id' && p !== 'archived') } as FieldMask, ['title', 'pinned', 'unread', 'state']);
+                applyMask(moved, req.chat, { $typeName: 'google.protobuf.FieldMask', paths: paths.filter(p => p !== 'project_id' && p !== 'archived') } as FieldMask, ['title', 'pinned', 'unread', 'state', 'folderId']);
                 store.touch(target, { archived: true });
-                return { chat: store.touch(moved) };
+                return { chat: store.touch(moved, moved.pinned ? { archived: false } : {}) };
             }
-            applyMask(target, req.chat, req.updateMask, ['title', 'pinned', 'unread', 'state', 'archived', 'projectId']);
-            return { chat: store.touch(target) };
+            applyMask(target, req.chat, req.updateMask, ['title', 'pinned', 'unread', 'state', 'archived', 'projectId', 'folderId']);
+            // Like the server: a pinned chat is always visible.
+            return { chat: store.touch(target, paths.includes('pinned') && target.pinned ? { archived: false } : {}) };
         },
         deleteChat: (req) => {
             store.chat(req.id);

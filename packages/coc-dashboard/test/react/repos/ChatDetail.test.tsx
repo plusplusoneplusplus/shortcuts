@@ -1764,7 +1764,7 @@ describe('ChatDetail', () => {
         function setupPinFetch(proc: any) {
             const task = makeTask();
             setupFetch({
-                '/proc-1/pin': { body: { id: 'proc-1', pinnedAt: null } },
+                'ChatService/UpdateChat': { body: { chat: { id: 'proc-1' } } },
                 '/skills/all': { body: { merged: [] } },
                 '/queue/': { body: { task } },
                 '/processes/': { body: { process: proc, conversation: proc.conversation } },
@@ -1789,12 +1789,13 @@ describe('ChatDetail', () => {
             await act(async () => { fireEvent.click(item); });
 
             await waitFor(() => {
-                expect(fetchMock.mock.calls.some(([url, init]: [string, RequestInit | undefined]) =>
-                    url.startsWith(remote)
-                    && url.includes('/api/processes/proc-1/pin')
-                    && init?.method === 'PATCH'
-                    && JSON.parse(String(init.body)).pinned === false,
-                )).toBe(true);
+                const call = fetchMock.mock.calls.find(([url, init]: [string, RequestInit | undefined]) =>
+                    String(url) === `${remote}/rpc/coc.v1.ChatService/UpdateChat` && init?.method === 'POST');
+                expect(call).toBeTruthy();
+                const raw = call![1].body;
+                const body = JSON.parse(typeof raw === 'string' ? raw : new TextDecoder().decode(raw as Uint8Array));
+                // Unpin: proto3 JSON drops pinned=false, the mask names it.
+                expect(body).toEqual({ chat: { id: 'proc-1' }, updateMask: 'pinned' });
             });
             fireEvent.click(screen.getByTestId('chat-header-overflow-btn'));
             await waitFor(() => expect(screen.getByTestId('overflow-item-pin-conversation').textContent).toBe('Pin conversation'));
@@ -1804,7 +1805,7 @@ describe('ChatDetail', () => {
             const proc = makeProcess();
             const task = makeTask();
             setupFetch({
-                '/proc-1/pin': { status: 500, body: { error: 'pin store unavailable' } },
+                'ChatService/UpdateChat': { status: 500, body: { code: 'internal', message: 'pin store unavailable' } },
                 '/skills/all': { body: { merged: [] } },
                 '/queue/': { body: { task } },
                 '/processes/': { body: { process: proc, conversation: proc.conversation } },

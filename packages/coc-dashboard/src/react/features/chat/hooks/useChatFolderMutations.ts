@@ -13,6 +13,7 @@
 import { useCallback, useRef, useState } from 'react';
 import type { ChatFolder, ChatFolderColor } from '@plusplusoneplusplus/coc-client';
 import { getCocClientForWorkspace } from '../../../repos/cloneRegistry';
+import { chatTargetForWorkspace, setChatsFolder } from '../../../api/chatUpdates';
 import {
     applyFolderPatch,
     collectFolderMemberIds,
@@ -258,8 +259,9 @@ export function useChatFolderMutations(options: UseChatFolderMutationsOptions): 
             const folder = res?.folder as ChatFolder | undefined;
             if (!folder) {return;}
             setFolders(prev => insertFolderAtTop(prev, folder));
-            if (snapshot.memberIds.length > 0 && typeof api.setProcessFolderBatch === 'function') {
-                await api.setProcessFolderBatch(snapshot.memberIds, folder.id);
+            if (snapshot.memberIds.length > 0) {
+                // Filing is a write on the clone that owns these chats, like the folder itself.
+                await setChatsFolder(snapshot.memberIds, folder.id, chatTargetForWorkspace(workspaceId));
                 onProcessFoldersChanged?.(snapshot.memberIds, folder.id);
             }
         } catch {

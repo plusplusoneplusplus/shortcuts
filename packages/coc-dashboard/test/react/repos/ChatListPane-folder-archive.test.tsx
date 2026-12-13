@@ -14,6 +14,11 @@
  */
 import React from 'react';
 import { describe, it, expect, beforeEach, vi } from 'vitest';
+const setChatsFolder = vi.hoisted(() => vi.fn(async (_ids: readonly string[], _folderId: string | null, _target?: { apiBase: string }) => {}));
+vi.mock('../../../src/react/api/chatUpdates', async importOriginal => ({
+    ...await importOriginal<typeof import('../../../src/react/api/chatUpdates')>(),
+    setChatsFolder,
+}));
 import { render, screen, act, fireEvent, cleanup } from '@testing-library/react';
 import { applyRuntimeConfigPatch } from '../../../src/react/utils/config';
 
@@ -48,8 +53,6 @@ const updateChatFolder = vi.fn(async (_ws: string, folderId: string, body: any) 
     folder: { ...FOLDERS[0], id: folderId, ...body },
 }));
 const deleteChatFolder = vi.fn(async () => ({ deleted: true, unfiled: [] as string[] }));
-const setProcessFolderBatch = vi.fn(async (ids: string[], folderId: string | null) => ({ updated: ids, folderId }));
-const setProcessFolder = vi.fn(async (id: string, folderId: string | null) => ({ id, folderId }));
 
 vi.mock('../../../src/react/api/cocClient', () => ({
     getSpaCocClient: () => ({
@@ -60,8 +63,6 @@ vi.mock('../../../src/react/api/cocClient', () => ({
             createChatFolder: (...args: any[]) => (createChatFolder as any)(...args),
             updateChatFolder: (...args: any[]) => (updateChatFolder as any)(...args),
             deleteChatFolder: (...args: any[]) => (deleteChatFolder as any)(...args),
-            setProcessFolderBatch: (...args: any[]) => (setProcessFolderBatch as any)(...args),
-            setProcessFolder: (...args: any[]) => (setProcessFolder as any)(...args),
         },
     }),
 }));
@@ -256,6 +257,7 @@ function menuItemByLabel(label: string): HTMLElement {
 
 describe('ChatListPane — archive interaction with folders (AC-09)', () => {
     beforeEach(() => {
+    setChatsFolder.mockClear();
         vi.clearAllMocks();
         localStorage.clear();
         mockProcesses = [];
@@ -293,8 +295,7 @@ describe('ChatListPane — archive interaction with folders (AC-09)', () => {
 
         // Membership is untouched — nothing wrote to the summaries index.
         expect(mockProcesses.find(p => p.id === 'proc-a')?.folderId).toBe('folder-auth');
-        expect(setProcessFolder).not.toHaveBeenCalled();
-        expect(setProcessFolderBatch).not.toHaveBeenCalled();
+        expect(setChatsFolder).not.toHaveBeenCalled();
         // ...but the archived row is no longer one of the folder's visible chats.
         const row = folderRow('folder-auth');
         expect(row?.textContent).not.toContain('alpha chat');

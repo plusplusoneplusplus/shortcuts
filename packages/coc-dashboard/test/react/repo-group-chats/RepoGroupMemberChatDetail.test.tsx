@@ -19,6 +19,13 @@ import { MobileWorkspacePaneProvider } from '../../../src/react/features/repo-de
 let taskStatus = 'completed';
 const errors = vi.fn();
 
+// Pinning is ChatService.UpdateChat on the chat's own server; record which server.
+const setChatPinned = vi.hoisted(() => vi.fn());
+vi.mock('../../../src/react/api/chatUpdates', async importOriginal => ({
+    ...(await importOriginal<object>()),
+    setChatPinned,
+}));
+
 vi.mock('../../../src/react/features/chat/ChatDetailPane', () => ({
     ChatDetailPane: (props: ChatDetailPaneProps) => <DetailProbe {...props} />,
 }));
@@ -69,13 +76,13 @@ function stubClient(baseUrl?: string) {
     const client = baseUrl ? getCocClientFor(baseUrl) : getSpaCocClient();
     const get = vi.spyOn(client.processes, 'get').mockResolvedValue({ process: { id: 'queue_chat', status: 'completed' } } as never);
     const send = vi.spyOn(client.processes, 'sendMessage').mockResolvedValue({} as never);
-    const pin = vi.spyOn(client.processes, 'pin').mockResolvedValue({} as never);
     const queue = vi.spyOn(client.queue, 'getTask').mockResolvedValue({ task: { id: 'chat', processId: 'queue_chat', status: 'completed' } } as never);
-    return { client, get, send, pin, queue };
+    return { client, get, send, queue };
 }
 
 beforeEach(() => {
     taskStatus = 'completed';
+    setChatPinned.mockReset().mockResolvedValue({});
     errors.mockReset();
     Stream.instances = [];
     resetCloneRegistryForTests();
@@ -106,7 +113,7 @@ describe('member conversation owner boundary', () => {
         await act(async () => { fireEvent.click(screen.getByText('Send')); });
         await act(async () => { fireEvent.click(screen.getByText('Pin')); });
         expect(owner.send).toHaveBeenCalledWith('queue_chat', expect.objectContaining({ content: 'Owner follow-up' }), { workspace: 'ws-member' });
-        expect(owner.pin).toHaveBeenCalledWith('queue_chat', true, { workspace: 'ws-member' });
+        expect(setChatPinned).toHaveBeenCalledWith('queue_chat', true, expect.objectContaining({ apiBase: 'https://owner.test/api' }));
         expect(Stream.instances[0].url).toBe('https://owner.test/api/processes/queue_chat/stream?workspace=ws-member&warm=1');
         expect(wrong.get).not.toHaveBeenCalled();
         expect(wrong.send).not.toHaveBeenCalled();
