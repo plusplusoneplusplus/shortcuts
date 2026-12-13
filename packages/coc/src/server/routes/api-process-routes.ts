@@ -74,6 +74,7 @@ import { cancelConversation } from '../processes/cancel-conversation';
 import { projectProcessBotControl, projectProcessIndexBotControl } from '../processes/bot-control-read-model';
 import { parseChatHistoryQuery, readChatHistory } from '../processes/chat-history-read-model';
 import { readEffectiveDisabledLlmTools } from '../preferences-handler';
+import { resolveChatEnvironmentVariables } from '../environments/chat-environment';
 
 /** Valid AIProcessStatus values for validation. */
 const VALID_STATUSES: Set<string> = new Set(['queued', 'running', 'cancelling', 'completed', 'failed', 'cancelled']);
@@ -1137,9 +1138,13 @@ export function registerApiProcessRoutes(ctx: ApiRouteContext): void {
             }
 
             try {
+                const environmentVariables = ctx.dataDir
+                    ? await resolveChatEnvironmentVariables(store, ctx.dataDir, proc.metadata?.workspaceId as string | undefined)
+                    : undefined;
                 await service.prewarm({
                     warmKey: proc.id,
                     workingDirectory: proc.workingDirectory,
+                    ...(environmentVariables ? { environmentVariables } : {}),
                     // A project orchestrator stays warm once warmed (no idle TTL).
                     ...(proc.metadata?.orchestrator === true ? { pinWarm: true } : {}),
                 });

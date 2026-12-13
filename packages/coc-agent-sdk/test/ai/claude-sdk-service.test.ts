@@ -2306,6 +2306,19 @@ describe('ClaudeSDKService.sendMessage', () => {
         expect(options.settings).toEqual(expect.objectContaining({ syncClaudeAiPlugins: false }));
     });
 
+    it('runs Claude with the chat environment variables over the server environment', async () => {
+        queryFn.mockReturnValueOnce(makeMessages([{ type: 'result', subtype: 'success' }]));
+        queryFn.mockReturnValueOnce(makeMessages([{ type: 'result', subtype: 'success' }]));
+
+        await svc.sendMessage({ prompt: 'test', environmentVariables: { COC_TEST_STAGE: 'ci' } });
+        await svc.sendMessage({ prompt: 'test' });
+
+        const withEnv = queryFn.mock.calls[0][0].options;
+        expect(withEnv.env).toEqual(expect.objectContaining({ COC_TEST_STAGE: 'ci' }));
+        expect(withEnv.env.PATH).toBe(process.env.PATH);
+        expect(queryFn.mock.calls[1][0].options).not.toHaveProperty('env');
+    });
+
     it('leaves plugin loading alone when pluginDirectories is omitted', async () => {
         queryFn.mockReturnValueOnce(makeMessages([
             { type: 'result', subtype: 'success' },

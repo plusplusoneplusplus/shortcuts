@@ -538,6 +538,9 @@ export function registerRepoGroupRoutes(
             if (body.memberChatsInRepos !== undefined && typeof body.memberChatsInRepos !== 'boolean') {
                 return handleAPIError(res, badRequest('memberChatsInRepos must be a boolean'));
             }
+            if (body.environmentId !== undefined && body.environmentId !== null && typeof body.environmentId !== 'string') {
+                return handleAPIError(res, badRequest('environmentId must be a string or null'));
+            }
             try {
                 const id = decodeURIComponent(match![1]);
                 const updated = await updateRepoGroup(dataDir, store, id, {
@@ -554,6 +557,7 @@ export function registerRepoGroupRoutes(
                     models: body.models as RepoGroupSettingsUpdate['models'],
                     usageLimitAutoRetry: body.usageLimitAutoRetry as boolean | null | undefined,
                     memberChatsInRepos: body.memberChatsInRepos as boolean | undefined,
+                    environmentId: body.environmentId as string | null | undefined,
                 }, { exclusiveWriter: deps.getExclusiveWriterEnabled?.() === true });
                 if (!updated) {
                     return handleAPIError(res, notFound('Project'));

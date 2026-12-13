@@ -1301,6 +1301,7 @@ export class ClaudeSDKService implements ISDKService {
                 options.mcpServers ?? null, (options.tools ?? []).map(tool => tool.name).sort(),
                 options.workingDirectory ?? null, options.additionalDirectories ?? null,
                 options.readOnlyDirectories ?? null, options.pluginDirectories ?? null,
+                options.environmentVariables ?? null,
                 options.dangerousCommandGuard?.enabled === true, claudeExecutable ?? null,
             ]) : '';
             if (liveKey) {
@@ -1414,6 +1415,9 @@ export class ClaudeSDKService implements ISDKService {
                     ...(liveCanUseTool ? { canUseTool: liveCanUseTool } : {}),
                     ...(options.pluginDirectories
                         ? buildClaudePluginQueryOptions(options.pluginDirectories, options.workingDirectory)
+                        : {}),
+                    ...(options.environmentVariables && Object.keys(options.environmentVariables).length > 0
+                        ? { env: { ...process.env, ...options.environmentVariables } }
                         : {}),
                     hooks: { PostToolUse: [{ hooks: [stopAfterClaudeFollowUps] }] },
                     ...permissionOptions,

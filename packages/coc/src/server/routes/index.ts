@@ -3,6 +3,7 @@
  * `createExecutionServer` only deals with infrastructure setup.
  */
 
+import { EnvironmentStore } from '../environments/environment-store';
 import { getOrCreateServerIdentity } from '../servers/server-identity';
 import * as fs from 'fs';
 import * as path from 'path';
@@ -1353,6 +1354,7 @@ export function registerAllRoutes(routes: Route[], opts: RegisterRoutesOptions):
         const sandboxService = new SandboxService({
             dataDir,
             store,
+            environments: new EnvironmentStore(dataDir),
             // A sandbox thread's first chat (another server's send_message over /mcp).
             startChat: (sandbox, request) => {
                 const taskSpec = buildChatTaskSpec({

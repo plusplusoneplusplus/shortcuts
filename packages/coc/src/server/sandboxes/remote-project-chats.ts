@@ -27,6 +27,7 @@
  * leaves the links as last known, flagged offline.
  */
 
+import { EnvironmentStore, environmentRepoKey } from '../environments/environment-store';
 import { randomBytes } from 'crypto';
 import type { ProcessStore } from '@plusplusoneplusplus/forge';
 import type {
@@ -106,7 +107,7 @@ interface SandboxHost {
     /** False while a remote is offline. */
     reachable: boolean;
     /** `copy` (one entry per repo) is honoured only by this server's own sandboxes. */
-    create(body: { repos: SandboxRepoRequest[]; available?: SandboxRepoRequest[]; title: string; origin: { server: string; project: string } }, copy: Array<SandboxCopySource | undefined>): Promise<SandboxInfo | undefined>;
+    create(body: { repos: SandboxRepoRequest[]; available?: SandboxRepoRequest[]; title: string; origin: { server: string; project: string }; environmentId?: string }, copy: Array<SandboxCopySource | undefined>): Promise<SandboxInfo | undefined>;
     get(id: string): Promise<SandboxInfo | undefined>;
     list(origin: string): Promise<SandboxInfo[]>;
     /** Queue a chat body; resolves to the process id. */
@@ -181,6 +182,9 @@ export class RemoteProjectChats {
         if (!host.reachable) throw new SandboxError(409, `${host.label} is offline`);
 
         const workspaces = new Map((await this.options.store.getWorkspaces()).map(ws => [ws.id, ws]));
+        // Environments are this server's own: a remote host gets none (its setup comes from sandboxSetup).
+        const environmentId = serverId === LOCAL_SANDBOX_SERVER_ID ? group.environmentId : undefined;
+        const environment = environmentId ? await new EnvironmentStore(this.options.dataDir).get(environmentId) : undefined;
         const repos: SandboxRepoRequest[] = [];
         const copy: Array<SandboxCopySource | undefined> = [];
         const missing: string[] = [];
@@ -202,7 +206,8 @@ export class RemoteProjectChats {
                 ...(group.readOnlyMembers?.includes(memberId) ? { readOnly: true } : {}),
                 ...(setup?.command ? { setupCommand: setup.command } : {}),
             });
-            copy.push(setup?.copy && ws?.rootPath ? { from: ws.rootPath, patterns: setup.copy } : undefined);
+            const copyPatterns = setup?.copy ?? environment?.repos[environmentRepoKey(url)]?.copy;
+            copy.push(copyPatterns?.length && ws?.rootPath ? { from: ws.rootPath, patterns: copyPatterns } : undefined);
         }
         if (missing.length > 0) throw new SandboxError(400, `These repos have no remote URL, so they can't run in a sandbox: ${missing.join(', ')}`);
         if (repos.length === 0) throw new SandboxError(400, 'Add a repo to the project first');
@@ -236,7 +241,7 @@ export class RemoteProjectChats {
         };
         let sandbox: SandboxInfo | undefined;
         try {
-            const createBody = { repos: checkout, ...(available.length > 0 ? { available } : {}), title, origin };
+            const createBody = { repos: checkout, ...(available.length > 0 ? { available } : {}), title, origin, ...(environment ? { environmentId: environment.id } : {}) };
             sandbox = host.startThread
                 ? await host.startThread({ ...createBody, requestId: linkId, firstChat: firstChat() })
                 : await host.create(createBody, checkoutCopy);

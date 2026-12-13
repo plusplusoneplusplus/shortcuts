@@ -89,6 +89,12 @@ export interface RepoGroupFile {
      * `project-chat-ownership.ts`), and turning this on moves them back.
      */
     memberChatsInRepos?: boolean;
+    /**
+     * Saved environment (`environments.json`) every chat in the project uses:
+     * its setup steps prepare fresh sandboxes and its variables and secrets
+     * reach the agent. Absent = none.
+     */
+    environmentId?: string;
 }
 
 /** A provider/model/effort pick, shaped like the dashboard composer's resolved selection. */
@@ -164,13 +170,14 @@ export function projectAppearance(file: Pick<RepoGroupFile, 'icon' | 'color' | '
 }
 
 /** Project settings fields for the single-project API responses. */
-export function projectSettings(file: Pick<RepoGroupFile, 'instructions' | 'pinnedFiles' | 'models' | 'usageLimitAutoRetry' | 'memberChatsInRepos'>): Pick<RepoGroupFile, 'instructions' | 'pinnedFiles' | 'models' | 'usageLimitAutoRetry' | 'memberChatsInRepos'> {
+export function projectSettings(file: Pick<RepoGroupFile, 'instructions' | 'pinnedFiles' | 'models' | 'usageLimitAutoRetry' | 'memberChatsInRepos' | 'environmentId'>): Pick<RepoGroupFile, 'instructions' | 'pinnedFiles' | 'models' | 'usageLimitAutoRetry' | 'memberChatsInRepos' | 'environmentId'> {
     return {
         ...(file.instructions ? { instructions: file.instructions } : {}),
         ...(file.pinnedFiles?.length ? { pinnedFiles: file.pinnedFiles } : {}),
         ...(file.models ? { models: file.models } : {}),
         ...(typeof file.usageLimitAutoRetry === 'boolean' ? { usageLimitAutoRetry: file.usageLimitAutoRetry } : {}),
         ...(file.memberChatsInRepos ? { memberChatsInRepos: true } : {}),
+        ...(file.environmentId ? { environmentId: file.environmentId } : {}),
     };
 }
 
@@ -393,6 +400,7 @@ function writeGroupFile(dataDir: string, groupId: string, file: RepoGroupFile): 
         ...(file.models ? { models: file.models } : {}),
         ...(typeof file.usageLimitAutoRetry === 'boolean' ? { usageLimitAutoRetry: file.usageLimitAutoRetry } : {}),
         ...(file.memberChatsInRepos ? { memberChatsInRepos: true } : {}),
+        ...(file.environmentId ? { environmentId: file.environmentId } : {}),
     };
     fs.writeFileSync(groupFilePath(dataDir, groupId), JSON.stringify(payload, null, 2) + '\n', 'utf-8');
 }
@@ -511,6 +519,7 @@ export function readRepoGroup(
             ...(models ? { models } : {}),
             ...(typeof parsed.usageLimitAutoRetry === 'boolean' ? { usageLimitAutoRetry: parsed.usageLimitAutoRetry } : {}),
             ...(parsed.memberChatsInRepos === true ? { memberChatsInRepos: true } : {}),
+            ...(isEnvironmentId(parsed.environmentId) ? { environmentId: parsed.environmentId } : {}),
         };
     } catch {
         return undefined;
@@ -601,6 +610,19 @@ export interface RepoGroupSettingsUpdate {
     models?: { orchestrator?: RepoGroupModelChoice | null; threads?: RepoGroupModelChoice | null };
     usageLimitAutoRetry?: boolean | null;
     memberChatsInRepos?: boolean;
+    /** `null` (or empty) detaches the environment. */
+    environmentId?: string | null;
+}
+
+/** Environment ids are `env_` + hex (see `environments/environment-store.ts`). */
+export function isEnvironmentId(value: unknown): value is string {
+    return typeof value === 'string' && /^env_[0-9a-f]{6,64}$/.test(value);
+}
+
+function checkEnvironmentId(value: string | null): string | undefined {
+    if (value === null || value === '') return undefined;
+    if (!isEnvironmentId(value)) throw new RepoGroupValidationError('environmentId is not a valid environment id');
+    return value;
 }
 
 export async function updateRepoGroup(
@@ -673,6 +695,7 @@ async function updateRepoGroupUnlocked(
             : updates.usageLimitAutoRetry ?? undefined,
         memberChatsInRepos: updates.memberChatsInRepos === undefined ? current.memberChatsInRepos
             : updates.memberChatsInRepos || undefined,
+        environmentId: updates.environmentId === undefined ? current.environmentId : checkEnvironmentId(updates.environmentId),
     };
     writeGroupFile(dataDir, groupId, next);
     if (next.name !== current.name) {
