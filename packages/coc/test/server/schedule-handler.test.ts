@@ -13,12 +13,13 @@ import type { ExecutionServer } from '@plusplusoneplusplus/coc-server';
 import * as fs from 'fs';
 import * as os from 'os';
 import * as path from 'path';
+import { withScheduleRpc } from './helpers/schedule-rpc';
 
 // ============================================================================
 // Helpers
 // ============================================================================
 
-function request(
+function rawRequest(
     url: string,
     options: { method?: string; body?: string; headers?: Record<string, string> } = {}
 ): Promise<{ status: number; headers: http.IncomingHttpHeaders; body: string }> {
@@ -51,6 +52,8 @@ function request(
         req.end();
     });
 }
+
+const request = withScheduleRpc(rawRequest);
 
 function postJSON(url: string, data: unknown) {
     return request(url, {

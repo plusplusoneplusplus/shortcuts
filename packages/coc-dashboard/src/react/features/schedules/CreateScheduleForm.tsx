@@ -11,6 +11,7 @@ import { ScheduleTriggerPanel } from './ScheduleTriggerPanel';
 import { TaskDefs } from '@plusplusoneplusplus/coc-client';
 import { normalizePromptScheduleMode } from './scheduleTypes';
 import type { PromptScheduleMode } from './scheduleTypes';
+import { schedulesApi } from '../../api/automations';
 
 type ActionKind = 'prompt' | 'script' | 'notes-auto-commit';
 type SchedulePreset = 'every-30-minutes' | 'hourly' | 'daily-9' | 'weekdays-9' | 'custom-interval' | 'custom-cron';
@@ -343,9 +344,9 @@ export function CreateScheduleForm({ workspaceId, onCreated, onCancel, mode: for
                 mode: targetType === 'prompt' ? chatMode : undefined,
             };
             if (formMode === 'edit' && scheduleId) {
-                await cloneClient.schedules.update(workspaceId, scheduleId, payload);
+                await schedulesApi(cloneClient).update(workspaceId, scheduleId, payload);
             } else {
-                await cloneClient.schedules.create(workspaceId, payload);
+                await schedulesApi(cloneClient).create(workspaceId, payload);
             }
             onCreated();
         } catch (err) {

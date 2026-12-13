@@ -1,8 +1,13 @@
 /**
- * Helpers to create schedules via the REST API.
+ * Helpers to create schedules. The schedule list/create/update/delete/run/
+ * history routes are AutomationService RPCs now; `request` here answers those
+ * URLs over the RPC in the old REST shape and passes every other URL through.
  */
 
-import { request } from './seed';
+import { request as rawRequest } from './seed';
+import { withScheduleRpc } from '../../server/helpers/schedule-rpc';
+
+export const request = withScheduleRpc(rawRequest);
 
 export interface ScheduleOverrides {
     name?: string;
@@ -15,7 +20,7 @@ export interface ScheduleOverrides {
 }
 
 /**
- * Create a schedule via POST /api/workspaces/:id/schedules.
+ * Create a schedule (AutomationService.CreateAutomation).
  * Returns the created schedule object.
  */
 export async function seedSchedule(

@@ -11,8 +11,8 @@
 
 import { type Page } from '@playwright/test';
 import { test, expect } from './fixtures/server-fixture';
-import { seedWorkspace, request, updateServerSettings, patchUserSettings } from './fixtures/seed';
-import { seedSchedule } from './fixtures/schedule-seed';
+import { seedWorkspace, updateServerSettings, patchUserSettings } from './fixtures/seed';
+import { request, seedSchedule } from './fixtures/schedule-seed';
 import { gotoWorkspace } from './fixtures/remote-shell';
 
 // ────────────────────────────────────────────────────────────────────────────
