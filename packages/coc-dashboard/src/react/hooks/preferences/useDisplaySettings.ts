@@ -6,7 +6,6 @@
 import { useState, useEffect } from 'react';
 import {
     isDreamsEnabled,
-    isMyLifeEnabled,
     isMyWorkEnabled,
     isPullRequestsEnabled,
     isShowPlanDepTab,
@@ -23,7 +22,6 @@ interface DisplaySettings {
     groupSingleLineMessages: boolean;
     terminalEnabled: boolean;
     myWorkEnabled: boolean;
-    myLifeEnabled: boolean;
     pullRequestsEnabled: boolean;
     dreamsEnabled: boolean;
     vimNavigationEnabled: boolean;
@@ -38,7 +36,6 @@ const DEFAULT_SETTINGS: DisplaySettings = {
     groupSingleLineMessages: true,
     terminalEnabled: true,
     myWorkEnabled: false,
-    myLifeEnabled: false,
     pullRequestsEnabled: false,
     dreamsEnabled: false,
     vimNavigationEnabled: false,
@@ -51,7 +48,6 @@ function getInitialSettings(): DisplaySettings {
         ...DEFAULT_SETTINGS,
         terminalEnabled: isTerminalEnabled(),
         myWorkEnabled: isMyWorkEnabled(),
-        myLifeEnabled: isMyLifeEnabled(),
         pullRequestsEnabled: isPullRequestsEnabled(),
         dreamsEnabled: isDreamsEnabled(),
         vimNavigationEnabled: isVimNavigationEnabled(),
@@ -74,7 +70,6 @@ async function fetchDisplaySettings(): Promise<DisplaySettings> {
             groupSingleLineMessages: resolved?.groupSingleLineMessages ?? true,
             terminalEnabled: resolved?.terminal?.enabled ?? true,
             myWorkEnabled: resolved?.myWork?.enabled ?? false,
-            myLifeEnabled: resolved?.myLife?.enabled ?? false,
             pullRequestsEnabled: resolved?.pullRequests?.enabled ?? false,
             dreamsEnabled: resolved?.dreams?.enabled ?? false,
             vimNavigationEnabled: resolved?.vimNavigation?.enabled ?? false,

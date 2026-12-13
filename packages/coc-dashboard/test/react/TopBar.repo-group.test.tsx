@@ -2,7 +2,7 @@
  * TopBar — repo-group virtual workspace header dispatch (AC-02).
  *
  * When a `group-<slug>` workspace is selected on the repos tab, the TopBar picks
- * the virtual-workspace shell header by ID PREFIX (unlike My Work / My Life,
+ * the virtual-workspace shell header by ID PREFIX (unlike My Work,
  * which match by id equality), labels it with the registered group name, and
  * shows the flag-aware group sub-tabs.
  *
@@ -35,9 +35,6 @@ vi.mock('../../src/react/hooks/ui/useBreakpoint', () => ({
 vi.mock('../../src/react/hooks/feature-flags/useMyWorkEnabled', () => ({
     useMyWorkEnabled: () => true,
 }));
-vi.mock('../../src/react/hooks/feature-flags/useMyLifeEnabled', () => ({
-    useMyLifeEnabled: () => true,
-}));
 
 import { AppProvider, useApp } from '../../src/react/contexts/AppContext';
 import { NotificationProvider } from '../../src/react/contexts/NotificationContext';
@@ -45,7 +42,6 @@ import { ThemeProvider } from '../../src/react/layout/ThemeProvider';
 import { buildRemoteCloneKey } from '../../src/react/repos/cloneIdentity';
 import { TopBar } from '../../src/react/layout/TopBar';
 import { MY_WORK_WORKSPACE_ID } from '../../src/react/repos/MyWorkView';
-import { MY_LIFE_WORKSPACE_ID } from '../../src/react/repos/MyLifeView';
 import {
     workspaceDockOpenStorageKey,
 } from '../../src/react/features/repo-detail/WorkspaceDockToggle';
@@ -196,13 +192,8 @@ describe('TopBar — repo-group dock toggle', () => {
         fireEvent.click(screen.getByRole('button', { name: 'Hide right panel' }));
     });
 
-    it('renders no controls for My Work or My Life', () => {
+    it('renders no controls for My Work', () => {
         renderTopBarWithGroup(true, MY_WORK_WORKSPACE_ID);
-        expect(screen.getByTestId('virtual-workspace-shell-header')).toBeTruthy();
-        expect(screen.queryByTestId('workspace-dock-toggle')).toBeNull();
-        cleanup();
-
-        renderTopBarWithGroup(true, MY_LIFE_WORKSPACE_ID);
         expect(screen.getByTestId('virtual-workspace-shell-header')).toBeTruthy();
         expect(screen.queryByTestId('workspace-dock-toggle')).toBeNull();
     });

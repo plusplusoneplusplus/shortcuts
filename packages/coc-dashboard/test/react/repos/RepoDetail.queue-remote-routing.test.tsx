@@ -111,7 +111,6 @@ vi.mock('../../../src/react/utils/config', () => ({
     isSessionContextAttachmentsEnabled: () => false,
     isRailStatusActionsEnabled: () => false,
     isMyWorkEnabled: () => false,
-    isMyLifeEnabled: () => false,
     isPullRequestsEnabled: () => false,
     isNativeCliSessionsEnabled: () => false,
 

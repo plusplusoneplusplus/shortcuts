@@ -37,7 +37,7 @@ vi.mock('../../src/react/repos/RepoGroupView', async () => {
     };
 });
 
-// Heavy always-mounted tab bodies pulled in via MyWorkView/MyLifeView.
+// Heavy always-mounted tab bodies pulled in via MyWorkView.
 vi.mock('../../src/react/features/chat/RepoChatTab', () => ({
     RepoChatTab: () => null,
 }));

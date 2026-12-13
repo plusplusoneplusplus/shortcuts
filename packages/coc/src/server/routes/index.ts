@@ -77,7 +77,6 @@ import { registerReplicateApplyRoutes } from '../templates/replicate-apply-handl
 import { registerScheduleRoutes } from '../schedule/schedule-handler';
 import { registerStatsRoutes } from '../admin/stats-handler';
 import type { TurnPerformanceStore } from '../storage/turn-performance-store';
-import { registerDbBrowserRoutes } from '../admin/db-browser-handler';
 import { registerHeapRoutes } from '../admin/heap-monitor';
 import { registerSeenStateRoutes } from '../processes/seen-state-handler';
 import { registerWhatsNewRoutes } from '../whats-new/whats-new-handler';
@@ -104,7 +103,6 @@ import type { NotesGitTimerManager } from '../notes/git/notes-git-timer-manager'
 import { registerWorkspaceHistoryRoutes } from './api-workspace-history-routes';
 import { registerTerminalRoutes } from '../terminal/terminal-routes';
 import { registerMyWorkRoutes } from '../workspaces/my-work-handler';
-import { registerMyLifeRoutes } from '../workspaces/my-life-handler';
 import { resolveWorkspaceMcp } from '../workspaces/workspace-mcp-resolver';
 import { registerRepoGroupRoutes } from '../workspaces/repo-group-handler';
 import { readRepoQueueSnapshot } from './queue-stats';
@@ -989,10 +987,8 @@ export function registerAllRoutes(routes: Route[], opts: RegisterRoutesOptions):
     registerLogsRoutes(routes);
     registerInstructionRoutes(routes, store);
     registerStatsRoutes(routes, store, opts.getTurnPerformanceStore);
-    registerDbBrowserRoutes(routes, store, dataDir);
     registerHeapRoutes(routes);
     registerMyWorkRoutes(routes, store, dataDir);
-    registerMyLifeRoutes(routes, store, dataDir);
     const projectExclusiveWriter = () =>
         (opts.runtimeConfigService?.config ?? opts.resolvedConfig)?.features?.repoGroupExclusiveWriter === true;
     const onProjectCreated = async (ws: WorkspaceInfo) => {

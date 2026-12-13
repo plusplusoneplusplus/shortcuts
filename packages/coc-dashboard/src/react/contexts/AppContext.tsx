@@ -213,10 +213,6 @@ export interface AppContextState {
     wsStatus: WsStatus;
     activeSkillsSubTab: SkillsSubTab;
     activeAdminSubTab: AdminSubTab;
-    adminDbTable: string | null;
-    adminDbPage: number;
-    adminDbSort: string | null;
-    adminDbOrder: 'asc' | 'desc' | null;
     /** Per-repo remembered sub-tab, persisted locally and restored on workspace switch. */
     repoTabState: Record<string, RepoSubTab>;
     /** Per-repo remembered inner route suffix, persisted locally and restored on workspace switch. */
@@ -272,10 +268,6 @@ const initialState: AppContextState = {
     wsStatus: 'closed',
     activeSkillsSubTab: 'installed',
     activeAdminSubTab: 'settings',
-    adminDbTable: null,
-    adminDbPage: 1,
-    adminDbSort: null,
-    adminDbOrder: null,
     repoTabState: getInitialRepoTabState(),
     repoRouteState: getInitialRepoRouteState(),
     repoGroupGitMemberState: getInitialRepoGroupGitMemberState(),
@@ -330,7 +322,6 @@ export type AppAction =
     | { type: 'SET_SELECTED_NOTE_PATH'; notePath: string | null }
     | { type: 'SET_SKILLS_SUB_TAB'; tab: SkillsSubTab }
     | { type: 'SET_ADMIN_SUB_TAB'; tab: AdminSubTab }
-    | { type: 'SET_ADMIN_DB_DEEP_LINK'; table: string | null; page: number; sort: string | null; order: 'asc' | 'desc' | null }
     | { type: 'SET_TASKS_NAV_STATE'; repoId: string; navState: TasksPanelNavState }
     | { type: 'SET_SETTINGS_SECTION'; section: SettingsSection }
     | { type: 'SET_WELCOME_PREFERENCES'; payload: { hasSeenWelcome?: boolean; onboardingProgress?: Partial<OnboardingProgress>; dismissedTips?: string[]; activityFilters?: { workspace?: string; myWorkExcludedTypes?: string[] } } }
@@ -559,8 +550,6 @@ export function appReducer(state: AppContextState, action: AppAction): AppContex
             return { ...state, activeSkillsSubTab: action.tab };
         case 'SET_ADMIN_SUB_TAB':
             return { ...state, activeAdminSubTab: action.tab };
-        case 'SET_ADMIN_DB_DEEP_LINK':
-            return { ...state, adminDbTable: action.table, adminDbPage: action.page, adminDbSort: action.sort, adminDbOrder: action.order };
         case 'SET_TASKS_NAV_STATE': {
             const key = `${action.repoId}::tasks`;
             if (areTasksPanelNavStatesEqual(state.repoSubTabNavState[key], action.navState)) {

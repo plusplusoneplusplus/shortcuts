@@ -22,7 +22,6 @@ interface DashboardConfig {
     terminalEnabled?: boolean;
     myWorkEnabled?: boolean;
     myWorkTodayViewEnabled?: boolean;
-    myLifeEnabled?: boolean;
     pullRequestsEnabled?: boolean;
     pullRequestsSuggestionsEnabled?: boolean;
     pullRequestsAutoClassifyTeamEnabled?: boolean;
@@ -416,10 +415,6 @@ export function isMyWorkEnabled(): boolean {
 /** Returns true when the My Work "Today view" tab is enabled (default off). */
 export function isMyWorkTodayViewEnabled(): boolean {
     return getConfig().myWorkTodayViewEnabled === true;
-}
-
-export function isMyLifeEnabled(): boolean {
-    return getConfig().myLifeEnabled === true;
 }
 
 /**
