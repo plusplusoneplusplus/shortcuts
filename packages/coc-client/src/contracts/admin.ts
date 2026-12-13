@@ -150,6 +150,8 @@ export interface AdminConfigResponse {
   revision?: number;
   fieldMetadata?: Record<string, AdminConfigFieldMeta>;
   effects?: AdminConfigChangeEffect[];
+  /** The server's data directory as it runs (honours `--data-dir`). */
+  dataDir?: string;
   [key: string]: unknown;
 }
 

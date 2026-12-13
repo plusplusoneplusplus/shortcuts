@@ -14,7 +14,13 @@ vi.mock('../../../../src/react/features/canvas/CanvasPanel', () => ({
     CanvasPanel: ({ workspaceId, canvasId }: { workspaceId: string; canvasId: string }) => <div data-testid="canvas-panel-stub">{workspaceId}/{canvasId}</div>,
 }));
 
+import { parseShellRoute } from '../../../../src/react/features/projects-shell/projectsModel';
 import { ArtifactsView, filterArtifacts, loadAllArtifacts, GLOBAL_ARTIFACT_SOURCE } from '../../../../src/react/features/projects-shell/ArtifactsView';
+
+function parseOpen(hash: string) {
+    const route = parseShellRoute(hash);
+    return route.kind === 'artifacts' ? route.open ?? null : null;
+}
 
 function artifact(id: string, updatedAt: string, extra: Partial<ArtifactSummary> = {}): ArtifactSummary {
     return { id, workspaceId: 'ws', title: `T ${id}`, kind: 'markdown', revision: 1, createdAt: updatedAt, updatedAt, lastEditor: 'ai', ...extra } as ArtifactSummary;
@@ -46,13 +52,27 @@ describe('ArtifactsView', () => {
 
     it('lists cards and opens one beside the list with a link to its chat', async () => {
         list.mockImplementation(async (ws: string) => ws === 'group-a' ? [artifact('p', '2026-01-02T00:00:00Z', { processId: 'chat-9' })] : []);
-        render(<ArtifactsView sources={[GLOBAL_ARTIFACT_SOURCE, project]} />);
+        location.hash = '#artifacts';
+        const sources = [GLOBAL_ARTIFACT_SOURCE, project];
+        const { rerender } = render(<ArtifactsView sources={sources} />);
         await waitFor(() => expect(screen.getAllByTestId('projects-artifacts-card')).toHaveLength(1));
+        // Opening puts the artifact in the URL, so Back closes it.
         fireEvent.click(screen.getByTestId('projects-artifacts-card'));
+        expect(location.hash).toBe('#artifacts/group-a/p');
+        rerender(<ArtifactsView sources={sources} open={parseOpen(location.hash)} />);
         expect(screen.getByTestId('canvas-panel-stub').textContent).toBe('group-a/p');
         expect(screen.getByTestId('projects-artifacts-open-chat').getAttribute('href')).toBe('#repos/group-a/chats/chat-9');
         fireEvent.click(screen.getByTestId('projects-artifacts-back'));
+        expect(location.hash).toBe('#artifacts');
+        rerender(<ArtifactsView sources={sources} open={parseOpen(location.hash)} />);
         expect(screen.queryByTestId('projects-artifacts-viewer')).toBeNull();
+    });
+
+    it('opens the artifact a link or reload names, before the list has it', async () => {
+        list.mockResolvedValue([]);
+        render(<ArtifactsView sources={[GLOBAL_ARTIFACT_SOURCE, project]} open={{ workspaceId: 'group-a', artifactId: 'p' }} />);
+        expect(screen.getByTestId('canvas-panel-stub').textContent).toBe('group-a/p');
+        expect(screen.getByTestId('projects-artifacts-viewer').textContent).toContain('Shop');
     });
 
     it('shows an empty state', async () => {

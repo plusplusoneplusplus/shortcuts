@@ -33,10 +33,11 @@ export function registerConfigRoutes(routes: Route[], options: AdminRouteOptions
                     configFilePath: runtimeConfigService.configPath,
                     revision: snapshot.revision,
                     fieldMetadata: getAdminFieldMetadata(),
+                    dataDir: options.dataDir,
                 });
             } else {
                 const result = configFunctions?.getResolvedConfigWithSource?.(configPath) ?? { config: {}, sources: {} };
-                sendJSON(res, 200, result);
+                sendJSON(res, 200, { ...result, dataDir: options.dataDir });
             }
         },
     });
