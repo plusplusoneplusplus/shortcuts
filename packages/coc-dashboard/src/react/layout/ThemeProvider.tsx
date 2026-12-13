@@ -34,6 +34,15 @@ function applyTheme(isDark: boolean) {
     if (hljsDark) hljsDark.disabled = !isDark;
 }
 
+/**
+ * In the desktop app, tell the main process which theme is shown so guest
+ * pages (extension canvases) get a matching `prefers-color-scheme`.
+ */
+export function syncDesktopThemeSource(theme: Theme) {
+    const desktop = (window as { cocDesktop?: { setThemeSource?: (source: 'system' | 'light' | 'dark') => void } }).cocDesktop;
+    desktop?.setThemeSource?.(theme === 'auto' ? 'system' : theme);
+}
+
 /** Persist theme to server (fire-and-forget). */
 function persistThemeToServer(theme: Theme) {
     getSpaCocClient().preferences.patchGlobal({ theme }).catch(() => {});
@@ -65,6 +74,7 @@ export function ThemeProvider({ children }: { children: ReactNode }) {
     }, []);
 
     useEffect(() => {
+        syncDesktopThemeSource(theme);
         applyTheme(resolveIsDark(theme));
     }, [theme]);
 

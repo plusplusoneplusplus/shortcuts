@@ -548,8 +548,7 @@ describe('AdminPanel — embedded tools render in the right panel', () => {
             fireEvent.click(document.querySelector<HTMLButtonElement>('[data-testid="dreams-settings-save"]')!);
         });
 
-        expect(getAdminConfigSavePayload()).toMatchObject({
-            'dreams.enabled': false,
+        expect(getAdminConfigSavePayload()).toEqual({
             'dreams.provider': 'codex',
             'dreams.model': 'gpt-5-codex',
             'dreams.idleCheckIntervalMs': 720_000,
@@ -561,19 +560,19 @@ describe('AdminPanel — embedded tools render in the right panel', () => {
         {
             field: 'provider',
             edit: () => fireEvent.click(document.querySelector<HTMLButtonElement>('[data-testid="dreams-provider-codex"]')!),
-            expected: { 'dreams.provider': 'codex', 'dreams.model': 'claude-sonnet-4.6', 'dreams.timeoutMs': 3_600_000 },
+            expected: { 'dreams.provider': 'codex' },
         },
         {
             field: 'model',
             edit: () => fireEvent.change(document.querySelector<HTMLInputElement>('[data-testid="dreams-default-model"]')!, { target: { value: 'claude-opus-4.1' } }),
-            expected: { 'dreams.provider': 'claude', 'dreams.model': 'claude-opus-4.1', 'dreams.timeoutMs': 3_600_000 },
+            expected: { 'dreams.model': 'claude-opus-4.1' },
         },
         {
             field: 'timeout',
             edit: () => fireEvent.change(document.querySelector<HTMLInputElement>('[data-testid="dreams-timeout-minutes"]')!, { target: { value: '45' } }),
-            expected: { 'dreams.provider': 'claude', 'dreams.model': 'claude-sonnet-4.6', 'dreams.timeoutMs': 2_700_000 },
+            expected: { 'dreams.timeoutMs': 2_700_000 },
         },
-    ])('enables Save and persists Dreams $field-only edits', async ({ edit, expected }) => {
+    ])('enables Save and writes only the edited Dreams $field', async ({ edit, expected }) => {
         mockDreamsAdminConfig();
         await openDreamsAdminSettings();
 
@@ -589,10 +588,23 @@ describe('AdminPanel — embedded tools render in the right panel', () => {
             fireEvent.click(getDreamsSaveButton());
         });
 
-        expect(getAdminConfigSavePayload()).toMatchObject({
-            'dreams.enabled': false,
-            'dreams.idleCheckIntervalMs': 300_000,
-            ...expected,
+        expect(getAdminConfigSavePayload()).toEqual(expected);
+    });
+
+    it('keeps Save disabled with an inline error while a minutes field is invalid', async () => {
+        mockDreamsAdminConfig();
+        await openDreamsAdminSettings();
+        await act(async () => {
+            fireEvent.change(document.querySelector<HTMLInputElement>('[data-testid="dreams-idle-check-interval-minutes"]')!, { target: { value: '-3' } });
         });
+
+        expect(getDreamsSaveButton().disabled).toBe(true);
+        expect(document.querySelector('[data-testid="dreams-idle-check-interval-minutes-error"]')?.textContent).toBe('Must be at least 1 minute');
+
+        await act(async () => {
+            fireEvent.change(document.querySelector<HTMLInputElement>('[data-testid="dreams-idle-check-interval-minutes"]')!, { target: { value: '3' } });
+        });
+        expect(getDreamsSaveButton().disabled).toBe(false);
+        expect(document.querySelector('[data-testid="dreams-idle-check-interval-minutes-error"]')).toBeNull();
     });
 });

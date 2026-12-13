@@ -1125,6 +1125,32 @@ describe('CanvasPanel', () => {
         });
     });
 
+    it('opens a drawing wider than the panel fitted, with zoom controls', async () => {
+        mocks.get.mockResolvedValue(makeCanvas({
+            type: 'code',
+            language: 'svg',
+            content: '<svg viewBox="0 0 1240 400"><rect width="1240" height="400"/></svg>',
+        }));
+        const rect = vi.spyOn(HTMLElement.prototype, 'getBoundingClientRect').mockReturnValue({
+            x: 0, y: 0, left: 0, top: 0, right: 400, bottom: 300, width: 400, height: 300,
+            toJSON: () => ({}),
+        });
+        try {
+            render(<CanvasPanel workspaceId="ws-1" canvasId="doc-abc123" liveEvent={null} />);
+            const viewport = await screen.findByTestId('svg-canvas-viewport');
+            await waitFor(() => expect(Number(viewport.getAttribute('data-scale'))).toBeLessThan(1));
+            const fitted = viewport.getAttribute('data-scale');
+
+            fireEvent.click(screen.getByTestId('svg-canvas-zoom-in'));
+            await waitFor(() => expect(viewport.getAttribute('data-scale')).not.toBe(fitted));
+            fireEvent.click(screen.getByTestId('svg-canvas-fit'));
+            await waitFor(() => expect(viewport.getAttribute('data-scale')).toBe(fitted));
+            expect(screen.getByTestId('svg-canvas-fit').textContent).toBe(`${Math.round(Number(fitted) * 100)}%`);
+        } finally {
+            rect.mockRestore();
+        }
+    });
+
     it('downloads raw SVG source with the SVG MIME type and extension', async () => {
         const source = '<svg viewBox="0 0 10 10"><circle r="4"/></svg>';
         mocks.get.mockResolvedValue(makeCanvas({ type: 'code', language: 'svg', content: source }));
