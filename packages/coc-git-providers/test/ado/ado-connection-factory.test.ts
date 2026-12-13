@@ -1,17 +1,9 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 
-vi.mock('azure-devops-node-api', () => {
-    // Use a regular function (not arrow) so the mock is constructible with `new`.
-    // In vitest 4, mocks invoke their implementation as a constructor when called
-    // with `new`, and arrow functions do not have [[Construct]].
-    const mockWebApi = vi.fn(function (this: any) {
-        this.getWorkItemTrackingApi = vi.fn();
-    });
-    return {
-        WebApi: mockWebApi,
-        getBearerHandler: vi.fn().mockReturnValue({ token: 'mock-bearer-handler' }),
-    };
-});
+// The connection is coc-native's Azure DevOps client; never build a real one.
+vi.mock('../../src/ado/rest-client', () => ({
+    createAdoConnection: vi.fn(() => ({ getGitApi: vi.fn(), getWorkItemTrackingApi: vi.fn() })),
+}));
 
 vi.mock('../../src/ado/ado-token-resolver', async (importOriginal) => {
     const original = await importOriginal<typeof import('../../src/ado/ado-token-resolver')>();
@@ -26,7 +18,7 @@ import {
     getAdoConnectionFactory,
     resetAdoConnectionFactory,
 } from '../../src/ado/ado-connection-factory';
-import * as azdev from 'azure-devops-node-api';
+import { createAdoConnection } from '../../src/ado/rest-client';
 import { resolveAdoAccessToken } from '../../src/ado/ado-token-resolver';
 import { AuthError } from '@plusplusoneplusplus/coc-native';
 
@@ -93,7 +85,7 @@ describe('AdoConnectionFactory', () => {
             const result = await factory.connect();
 
             expect(result.connected).toBe(true);
-            expect(azdev.getBearerHandler).toHaveBeenCalledWith('cached-token');
+            expect(createAdoConnection).toHaveBeenCalledWith({ orgUrl: 'https://dev.azure.com/myorg', token: 'cached-token' });
         });
 
         it('exposes account from resolver on successful connect', async () => {
@@ -131,7 +123,7 @@ describe('AdoConnectionFactory', () => {
 
             expect(result.connected).toBe(true);
             expect(mockedResolveToken).toHaveBeenCalledWith({ dataDir: undefined });
-            expect(azdev.getBearerHandler).toHaveBeenCalledWith('az-bearer-token-123');
+            expect(createAdoConnection).toHaveBeenCalledWith({ orgUrl: 'https://dev.azure.com/myorg', token: 'az-bearer-token-123' });
         });
 
         it('returns native auth error when token acquisition fails', async () => {
@@ -177,8 +169,8 @@ describe('AdoConnectionFactory', () => {
     });
 
     describe('connect — error handling', () => {
-        it('returns connected false when WebApi constructor throws', async () => {
-            vi.mocked(azdev.WebApi).mockImplementationOnce(function (this: any) {
+        it('returns connected false when creating the connection throws', async () => {
+            vi.mocked(createAdoConnection).mockImplementationOnce(() => {
                 throw new Error('network failure');
             });
             mockedResolveToken.mockResolvedValueOnce({

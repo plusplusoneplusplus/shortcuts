@@ -13,6 +13,26 @@
  */
 
 /**
+ * An Azure DevOps REST client with `azure-devops-node-api`'s request and
+ * error semantics. Tokens are the caller's; only server location data is
+ * cached.
+ */
+export declare class AdoRestClient {
+  constructor(options: AdoRestClientOptions)
+  /**
+   * Call an SDK method (`git.getPullRequests`, `wit.updateWorkItem`, ...)
+   * with named route and query parameters (`params`, JSON object text) and
+   * an optional request body (JSON text).
+   */
+  request(method: string, params?: string | undefined | null, body?: string | undefined | null): Promise<AdoRestResult>
+  /**
+   * `WebApi._getResourceAreaUrl`: the URL the client for `areaId` (a
+   * resource area GUID) talks to.
+   */
+  resourceAreaUrl(areaId: string): Promise<AdoResourceAreaResult>
+}
+
+/**
  * A GitHub REST client with Octokit's request and error semantics. Tokens
  * are the caller's; nothing is cached or persisted.
  */
@@ -196,6 +216,82 @@ export declare class TranscriptStore {
   snippets(filePaths: Array<string>, query: string): Promise<Array<string | null>>
   /** Cache counters, for tests and diagnostics. */
   stats(): TranscriptStoreStats
+}
+
+/** `resourceAreaUrl`'s answer. */
+export interface AdoResourceAreaResult {
+  ok: boolean
+  url?: string
+  error?: AdoRestError
+}
+
+/** How an `AdoRestClient` talks to Azure DevOps. */
+export interface AdoRestClientOptions {
+  /**
+   * The organization URL (`https://dev.azure.com/<org>`), or an area URL
+   * from `resourceAreaUrl`.
+   */
+  baseUrl: string
+  /**
+   * The bearer token, from the caller's token provider. Omit to send no
+   * `Authorization` header.
+   */
+  token?: string
+  /** Defaults to `coc-native/<version>`. */
+  userAgent?: string
+  /** Whole-request deadline in milliseconds. Default: none, as the SDK. */
+  timeoutMs?: number
+}
+
+/** typed-rest-client's rejection. */
+export interface AdoRestError {
+  /**
+   * The body's `message` (`TF400813: ...`), else the body, else
+   * `Failed request: (<status>)`; or the transport / location failure.
+   */
+  message: string
+  /**
+   * `unauthorized`, `forbidden`, `rate-limited`, `http`, `network` or
+   * `location`.
+   */
+  kind: string
+  /** Absent for network and location failures. */
+  statusCode?: number
+  /** The parsed error body, as JSON text. */
+  result?: string
+  /** Lowercase names; empty where typed-rest-client attaches `{}`. */
+  responseHeaders?: Record<string, string>
+  rateLimit?: AdoRestRateLimit
+}
+
+/** Azure DevOps throttling headers (`X-RateLimit-*`, `Retry-After`). */
+export interface AdoRestRateLimit {
+  resource?: string
+  delay?: number
+  limit?: number
+  remaining?: number
+  reset?: number
+  retryAfter?: number
+}
+
+/** One response, or one failure. */
+export interface AdoRestResult {
+  ok: boolean
+  statusCode: number
+  /**
+   * JSON calls: the result as JSON text; absent for `null` (404, empty or
+   * non-JSON body).
+   */
+  result?: string
+  /**
+   * Stream calls (`git.getItemText`, `git.getItemContent`): the body of
+   * any status.
+   */
+  body?: Buffer
+  /** Stream calls: lowercase response headers. */
+  headers?: Record<string, string>
+  rateLimit?: AdoRestRateLimit
+  error?: AdoRestError
 }
 
 /** Recursively build a complete immutable snapshot for one resolved Notes root. */
