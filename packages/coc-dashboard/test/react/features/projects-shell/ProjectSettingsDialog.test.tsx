@@ -56,6 +56,12 @@ describe('ProjectSettingsDialog', () => {
         expect(screen.queryByTestId('project-settings-instructions-save')).toBeNull();
     });
 
+    it('focuses the instructions when opened from Manage', async () => {
+        renderDialog({ focus: 'instructions' });
+        const textarea = await screen.findByTestId('project-settings-instructions');
+        await vi.waitFor(() => expect(document.activeElement).toBe(textarea));
+    });
+
     it('saves edited instructions, and clears them when emptied', async () => {
         renderDialog();
         const textarea = await screen.findByTestId('project-settings-instructions');

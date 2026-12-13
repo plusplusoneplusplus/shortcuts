@@ -138,7 +138,7 @@ import { registerRalphSubmitRoutes } from './ralph-submit-routes';
 import { registerWorktreeRoutes } from './worktree-routes';
 import { registerRemoteProjectChatRoutes, registerSandboxRoutes } from '../sandboxes/sandbox-routes';
 import { RemoteProjectChats, projectCopySource } from '../sandboxes/remote-project-chats';
-import { readRepoGroup } from '../workspaces/repo-group-workspace';
+import { readRepoGroup, updateRepoGroup } from '../workspaces/repo-group-workspace';
 import { resolveOwningProject } from '../workspaces/repo-group-chat-context';
 import { SandboxService } from '../sandboxes/sandbox-service';
 import { createServerList } from '../servers/server-list';
@@ -716,6 +716,20 @@ export function registerAllRoutes(routes: Route[], opts: RegisterRoutesOptions):
         getDashboardDiscovery: () => getWsServer()?.dashboardDiscovery,
         trackMessagingJob: job => jobNotices.track(job),
         projectThreadModel: projectId => readRepoGroup(dataDir, projectId)?.models?.threads,
+        projectInstructions: {
+            read: projectId => {
+                const group = readRepoGroup(dataDir, projectId);
+                if (!group) throw new Error('Project not found');
+                return group.instructions;
+            },
+            write: async (projectId, instructions) => {
+                const updated = await updateRepoGroup(dataDir, store, projectId, { instructions: instructions || null });
+                if (!updated) throw new Error('Project not found');
+                getWsServer()?.broadcastProcessEvent({
+                    type: 'workspace-topology-changed', workspaceId: projectId, action: 'updated', timestamp: Date.now(),
+                });
+            },
+        },
     };
     opts.setSendToConversationRuntime?.(sendToConversationRuntime);
     registerProviderRoutes(routes, dataDir);

@@ -1,5 +1,6 @@
 import React, { useState, useMemo, useCallback, useEffect, useRef } from 'react';
 import { isReactToolName } from './reactions';
+import { isProjectInstructionsUpdate, ProjectInstructionsLine, projectInstructionsCleared } from './tool-calls/ProjectInstructionsLine';
 import { USAGE_LIMIT_RETRY_WAKEUP_PREFIX } from '@plusplusoneplusplus/coc-client';
 import { cn, ImageGallery, ImageLightbox, Spinner } from '../../../ui';
 import { CONTEXT_TRIGGER_CLASS, formatTokenCount } from '../../../ui/ContextUsagePopover';
@@ -1744,6 +1745,10 @@ export function ConversationTurnBubble({ turn, logicalTurn = turn, taskId, onRet
         if (toolCall.toolName === 'suggest_follow_ups') return null;
         // Hide react — the emoji renders under the user's message.
         if (isReactToolName(toolCall.toolName)) return null;
+
+        if (isProjectInstructionsUpdate(toolCall)) {
+            return <ProjectInstructionsLine key={toolId} wsId={wsId} turnIndex={turnIndex} cleared={projectInstructionsCleared(toolCall)} />;
+        }
 
         if (isPadSetToolName(toolCall.toolName)) {
             return <PadSetLine key={toolId} tools={[toolCall]} />;

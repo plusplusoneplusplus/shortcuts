@@ -201,6 +201,8 @@ export interface SendToConversationRuntimeOptions {
     projectThreads?: ProjectThreadsCapability;
     /** A project's default model for threads its orchestrator starts (project settings). */
     projectThreadModel?: (projectId: string) => RepoGroupModelChoice | undefined;
+    /** Reads and writes a project's instructions; powers the orchestrator's `update_project_instructions`. */
+    projectInstructions?: import('./update-project-instructions-tool').ProjectInstructionsCapability;
     /** This machine and the registered remotes with sandbox capacity; powers `list_remote_servers`. */
     listServers?: () => Promise<import('../servers/server-list').ServerListRow[]>;
     /** Adds an available repo to a sandbox; powers `add_sandbox_repo` in sandbox chats. */

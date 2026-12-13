@@ -45,9 +45,11 @@ export interface ProjectSettingsDialogProps {
     onAppearanceSaved: () => void;
     /** The Environment page: the project's repos and where its chats run. */
     renderEnvironment: (project: ShellProject) => ReactNode;
+    /** Open on General with the instructions box scrolled into view and focused ("Manage" on an instructions update). */
+    focus?: 'instructions';
 }
 
-export function ProjectSettingsDialog({ project, onClose, onArchive, onDelete, onAppearanceSaved, renderEnvironment }: ProjectSettingsDialogProps) {
+export function ProjectSettingsDialog({ project, onClose, onArchive, onDelete, onAppearanceSaved, renderEnvironment, focus }: ProjectSettingsDialogProps) {
     const [section, setSection] = useState<ProjectSettingsSection>('general');
     const [details, setDetails] = useState<RepoGroupDetails | null>(null);
     const [loadError, setLoadError] = useState<string | null>(null);
@@ -90,7 +92,7 @@ export function ProjectSettingsDialog({ project, onClose, onArchive, onDelete, o
                     {loadError && <div role="alert" className="text-[12px] text-[#dc2626]">{loadError}</div>}
                     {!loadError && !details && <div className={MUTED}>Loading…</div>}
                     {details && section === 'general' && (
-                        <GeneralSection project={project} details={details} onDetails={setDetails} onAppearanceSaved={onAppearanceSaved}
+                        <GeneralSection project={project} details={details} onDetails={setDetails} onAppearanceSaved={onAppearanceSaved} focus={focus}
                             onArchive={() => { onClose(); onArchive(project); }} onDelete={() => { onClose(); onDelete(project); }} />
                     )}
                     {details && section === 'environment' && (
@@ -142,7 +144,8 @@ function Row({ label, sub, children, testId }: { label: ReactNode; sub?: ReactNo
     );
 }
 
-function GeneralSection({ project, details, onDetails, onAppearanceSaved, onArchive, onDelete }: {
+function GeneralSection({ project, details, onDetails, onAppearanceSaved, onArchive, onDelete, focus }: {
+    focus?: 'instructions';
     project: ShellProject;
     details: RepoGroupDetails;
     onDetails: (details: RepoGroupDetails) => void;
@@ -157,6 +160,13 @@ function GeneralSection({ project, details, onDetails, onAppearanceSaved, onArch
     const [pickerOpen, setPickerOpen] = useState(false);
     const [instructions, setInstructions] = useState(details.instructions ?? '');
     const instructionsDirty = instructions !== (details.instructions ?? '');
+    const instructionsRef = useRef<HTMLTextAreaElement>(null);
+    useEffect(() => {
+        if (focus !== 'instructions') return;
+        const box = instructionsRef.current;
+        box?.scrollIntoView?.({ block: 'center' });
+        box?.focus({ preventScroll: true });
+    }, [focus]);
     const local = !project.baseUrl;
 
     const saveName = async () => {
@@ -198,7 +208,7 @@ function GeneralSection({ project, details, onDetails, onAppearanceSaved, onArch
             <div className="flex flex-col gap-1.5 py-2" data-testid="project-settings-instructions-row">
                 <div className="text-[13px] font-medium">Project instructions</div>
                 <div className={MUTED}>Rules every chat in this project reads and follows: the orchestrator and every thread, including threads in sandboxes.</div>
-                <textarea value={instructions} onChange={e => setInstructions(e.target.value)} maxLength={PROJECT_INSTRUCTIONS_MAX_LENGTH} rows={6}
+                <textarea ref={instructionsRef} value={instructions} onChange={e => setInstructions(e.target.value)} maxLength={PROJECT_INSTRUCTIONS_MAX_LENGTH} rows={6}
                     placeholder="For example: open a pull request for every change and keep CI green."
                     data-testid="project-settings-instructions" aria-label="Project instructions"
                     className={cn('mt-1 w-full resize-y px-3 py-2 leading-[1.45] outline-none focus:border-[#0078d4]', FIELD)} />
