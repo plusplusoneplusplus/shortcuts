@@ -1,6 +1,6 @@
 # CoC (Copilot of Copilot)
 
-CLI, server, and web dashboard for running AI agent chats, queues, schedules, and YAML workflows across repositories. Setup and Docker: [root README](../../README.md).
+CLI, server, and web dashboard for running AI agent chats, queues, and schedules across repositories. Setup and Docker: [root README](../../README.md).
 
 ```bash
 npm install -g @plusplusoneplusplus/coc
@@ -12,9 +12,6 @@ coc serve
 | Command | Purpose |
 |---------|---------|
 | `coc serve` | Start the server and dashboard (default `127.0.0.1:4000`) |
-| `coc run <path>` | Run a workflow YAML file or package directory |
-| `coc validate <path>` | Validate workflow YAML |
-| `coc list [dir]` | List workflow packages |
 | `coc queue submit\|list\|cancel\|status` | Manage server queue tasks |
 | `coc skills list\|install\|install-bundled\|delete\|check-updates` | Manage skills in `.github/skills/` or `~/.coc/skills/` |
 | `coc admin wipe-data` | Delete all runtime data |

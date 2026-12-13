@@ -240,7 +240,6 @@ export function serializeTaskSummary(task: QueuedTask): Record<string, unknown> 
         promptContent: truncateString(payload?.promptContent, 200),
         planFilePath: payload?.planFilePath,
         filePath: payload?.filePath,
-        workflowPath: payload?.workflowPath,
         trigger: payload?.trigger,
         workingDirectory: payload?.workingDirectory,
         workspaceId: payload?.workspaceId,
@@ -336,10 +335,6 @@ export function generateDisplayName(type: string, payload: any): string {
             const basename = filePath.split('/').pop() || filePath.split('\\').pop() || filePath;
             return `${typeLabel}: ${basename}`;
         }
-        if (typeof payload.workflowPath === 'string' && payload.workflowPath.trim()) {
-            const basename = path.basename(payload.workflowPath);
-            return `${typeLabel}: ${basename}`;
-        }
         if (payload.kind === TaskDefs.dreamRun.kind) {
             const trigger = payload.trigger === 'idle' ? 'Idle' : 'Manual';
             return `${typeLabel}: ${trigger}`;
@@ -412,7 +407,6 @@ export function validateAndParseTask(taskSpec: any): TaskValidationResult {
         if (!isChatStyle(payload.chatStyle)) delete payload.chatStyle;
     }
     if (taskSpec.type === TaskDefs.runScript.kind && !payload.kind) payload.kind = TaskDefs.runScript.kind;
-    if (taskSpec.type === TaskDefs.runWorkflow.kind && !payload.kind) payload.kind = TaskDefs.runWorkflow.kind;
     if (taskSpec.type === TaskDefs.dreamRun.kind && !payload.kind) payload.kind = TaskDefs.dreamRun.kind;
 
     if (taskSpec.type === TaskDefs.dreamRun.kind) {

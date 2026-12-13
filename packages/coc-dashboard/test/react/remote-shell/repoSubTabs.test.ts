@@ -6,7 +6,7 @@ import {
 import { partitionShellTabs } from '../../../src/react/features/remote-shell/shellModel';
 
 const allOn: VisibleSubTabOptions = {
-    isGitRepo: true, terminalEnabled: true, workflowsEnabled: true,
+    isGitRepo: true, terminalEnabled: true,
     dreamsEnabled: true, showPlanDepTab: true,
 };
 
@@ -14,7 +14,7 @@ describe('Workspace tabs', () => {
     it('keeps classic order and labels while hiding standalone Git, Terminal and Explorer', () => {
         const tabs = computeVisibleSubTabs(allOn);
         expect(tabs.map(t => t.key)).toEqual([
-            'activity', 'dreams', 'workflows', 'schedules', 'tasks',
+            'activity', 'dreams', 'schedules', 'tasks',
         ]);
         expect(tabs[0].label).toBe('Workspace');
         expect(tabs.find(t => t.key === 'tasks')?.label).toBe('Plans (Dep.)');
@@ -35,12 +35,12 @@ describe('Workspace tabs', () => {
         expect(tabs[0]).toMatchObject({ key: 'activity', label: 'Workspace' });
     });
     it('continues to gate optional feature tabs', () => {
-        const tabs = computeVisibleSubTabs({ ...allOn, workflowsEnabled: false, dreamsEnabled: false });
+        const tabs = computeVisibleSubTabs({ ...allOn, dreamsEnabled: false });
         expect(tabs.map(t => t.key)).toEqual(['activity', 'schedules', 'tasks']);
     });
     it('moves schedules into the Scheduled slide when enabled', () => {
         const tabs = computeVisibleSubTabs({ ...allOn, schedulesInScheduledSlideEnabled: true });
-        expect(tabs.map(t => t.key)).toEqual(['activity', 'dreams', 'workflows', 'tasks']);
+        expect(tabs.map(t => t.key)).toEqual(['activity', 'dreams', 'tasks']);
     });
     it('defines no wiki or CLI Sessions sub-tab', () => {
         expect(SUB_TABS.find(t => (t.key as string) === 'wiki')).toBeUndefined();
@@ -51,7 +51,7 @@ describe('Workspace tabs', () => {
 
 describe('desktop header tabs', () => {
     it('render no Workspace tab: the workspace is the repo main view', () => {
-        const { clone } = partitionShellTabs(computeVisibleSubTabs({ ...allOn, showPlanDepTab: false, workflowsEnabled: false, dreamsEnabled: false }));
+        const { clone } = partitionShellTabs(computeVisibleSubTabs({ ...allOn, showPlanDepTab: false, dreamsEnabled: false }));
         expect(clone.map(t => t.key)).toEqual(['schedules']);
         expect(clone.some(t => isWorkspaceSubTab(t.key) || t.label === 'Workspace')).toBe(false);
     });

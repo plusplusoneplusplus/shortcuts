@@ -1,5 +1,5 @@
 /**
- * Creates TaskWatcher, WorkflowWatcher, TemplateWatcher and NotesWatcher instances,
+ * Creates TaskWatcher, TemplateWatcher and NotesWatcher instances,
  * bootstraps them for already-registered workspaces (server restart scenario),
  * and monkey-patches store.registerWorkspace / store.removeWorkspace so watchers
  * stay in sync as workspaces are added or removed at runtime.
@@ -8,7 +8,6 @@
  */
 
 import { TaskWatcher } from '../tasks/task-watcher';
-import { WorkflowWatcher } from '../workflows/workflow-watcher';
 import { TemplateWatcher } from '../templates/template-watcher';
 import { NotesWatcher } from '../notes/notes-watcher';
 import { resolveTaskRoot } from '../tasks/task-root-resolver';
@@ -26,7 +25,6 @@ import { getNativeWatchService, type NativeWatchServiceLike } from '../shared/na
 
 export interface WatcherInfrastructure {
     taskWatcher: TaskWatcher;
-    pipelineWatcher: WorkflowWatcher;
     templateWatcher: TemplateWatcher;
     notesWatcher: NotesWatcher;
 }
@@ -54,9 +52,6 @@ export async function createWatcherInfrastructure(
         taskCache.invalidateWorkspace(workspaceId);
         wsServer.broadcastProcessEvent({ type: 'tasks-changed', workspaceId, timestamp: Date.now() });
     }, watchService);
-    const pipelineWatcher = new WorkflowWatcher((workspaceId) => {
-        wsServer.broadcastProcessEvent({ type: 'workflows-changed', workspaceId, timestamp: Date.now() });
-    }, watchService);
     const templateWatcher = new TemplateWatcher((workspaceId) => {
         wsServer.broadcastProcessEvent({ type: 'templates-changed', workspaceId, timestamp: Date.now() });
     }, watchService);
@@ -69,7 +64,6 @@ export async function createWatcherInfrastructure(
     for (const ws of existingWorkspaces) {
         taskWatcher.watchWorkspace(ws.id, resolveTaskRoot({ dataDir, rootPath: ws.rootPath, workspaceId: ws.id }).absolutePath);
         if (ws.rootPath) {
-            pipelineWatcher.watchWorkspace(ws.id, ws.rootPath);
             templateWatcher.watchWorkspace(ws.id, ws.rootPath);
         }
         notesWatcher.watchWorkspace(ws.id, getNotesRoot(dataDir, ws.id));
@@ -84,7 +78,6 @@ export async function createWatcherInfrastructure(
         await originalRegister(workspace);
         taskWatcher.watchWorkspace(workspace.id, resolveTaskRoot({ dataDir, rootPath: workspace.rootPath, workspaceId: workspace.id }).absolutePath);
         if (workspace.rootPath) {
-            pipelineWatcher.watchWorkspace(workspace.id, workspace.rootPath);
             templateWatcher.watchWorkspace(workspace.id, workspace.rootPath);
         }
         notesWatcher.watchWorkspace(workspace.id, getNotesRoot(dataDir, workspace.id));
@@ -94,7 +87,6 @@ export async function createWatcherInfrastructure(
 
     store.removeWorkspace = async (id) => {
         taskWatcher.unwatchWorkspace(id);
-        pipelineWatcher.unwatchWorkspace(id);
         templateWatcher.unwatchWorkspace(id);
         notesWatcher.unwatchWorkspace(id);
         notesSearchService?.evictWorkspace(id);
@@ -102,5 +94,5 @@ export async function createWatcherInfrastructure(
         return originalRemove(id);
     };
 
-    return { taskWatcher, pipelineWatcher, templateWatcher, notesWatcher };
+    return { taskWatcher, templateWatcher, notesWatcher };
 }

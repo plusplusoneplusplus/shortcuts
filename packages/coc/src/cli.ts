@@ -4,11 +4,8 @@
  */
 
 import { Command } from 'commander';
-import { executeRun } from './commands/run';
-import { executeValidate } from './commands/validate';
-import { executeList } from './commands/list';
 import { executeQueueCancel, executeQueueList, executeQueueStatus, executeQueueSubmit } from './commands/queue';
-import { resolveRunOptions, resolveListOptions, resolveServeOptions, resolveWipeDataOptions } from './commands/options-resolver';
+import { resolveServeOptions, resolveWipeDataOptions } from './commands/options-resolver';
 import { resolveConfig } from './config';
 import { setColorEnabled } from './logger';
 import { executeSkillList, executeSkillInstallBundled, executeSkillInstall, executeSkillDelete, executeSkillCheckUpdates } from './commands/skills';
@@ -44,75 +41,8 @@ export function createProgram(): Command {
 
     program
         .name('coc')
-        .description('CoC (Copilot of Copilot) - Run AI workflows, manage skills, and serve your AI dashboard')
+        .description('CoC (Copilot of Copilot) - Manage skills and serve your AI dashboard')
         .version(pkg.version);
-
-    // ========================================================================
-    // coc run <path>
-    // ========================================================================
-
-    program
-        .command('run')
-        .description('Execute a workflow from a YAML file')
-        .argument('<path>', 'Path to pipeline.yaml or workflow package directory')
-        .option('-m, --model <model>', 'Override AI model')
-        .option('-p, --parallel <number>', 'Override parallelism limit', parseInt)
-        .option('-o, --output <format>', 'Output format: table, json, csv, markdown', 'table')
-        .option('-f, --output-file <path>', 'Write results to file instead of stdout')
-        .option('-w, --workspace-root <path>', 'Workspace root for skill resolution')
-        .option('--param <key=value...>', 'Workflow parameters (repeatable)', collectParams, {})
-        .option('-v, --verbose', 'Verbose logging (shorthand for --log-level debug)', false)
-        .option('--log-level <level>', 'Log level: trace, debug, info, warn, error, fatal', 'info')
-        .option('--log-dir <path>', 'Directory for .ndjson log files (default: no file logging)')
-        .option('--dry-run', 'Parse and validate without executing', false)
-        .option('--timeout <seconds>', 'Overall execution timeout in seconds', parseInt)
-        .option('--no-color', 'Disable colored output')
-        .option('--approve-permissions', 'Auto-approve all AI permission requests', false)
-        .option('--no-persist', 'Do not save run results to process store')
-        .action(async (pipelinePath: string, opts: Record<string, unknown>) => {
-            const config = resolveConfig();
-            applyGlobalOptions(opts);
-            const options = resolveRunOptions(opts, config);
-
-            const exitCode = await executeRun(pipelinePath, options);
-            process.exit(exitCode);
-        });
-
-    // ========================================================================
-    // coc validate <path>
-    // ========================================================================
-
-    program
-        .command('validate')
-        .description('Validate a workflow YAML file without executing')
-        .argument('<path>', 'Path to pipeline.yaml or workflow package directory')
-        .option('--no-color', 'Disable colored output')
-        .action((pipelinePath: string, opts: Record<string, unknown>) => {
-            const config = resolveConfig();
-            applyGlobalOptions(opts);
-
-            const exitCode = executeValidate(pipelinePath);
-            process.exit(exitCode);
-        });
-
-    // ========================================================================
-    // coc list [dir]
-    // ========================================================================
-
-    program
-        .command('list')
-        .description('List workflow packages in a directory')
-        .argument('[dir]', 'Directory to scan for workflow packages', '.')
-        .option('-o, --output <format>', 'Output format: table, json, csv, markdown', 'table')
-        .option('--no-color', 'Disable colored output')
-        .action((dirPath: string, opts: Record<string, unknown>) => {
-            const config = resolveConfig();
-            applyGlobalOptions(opts);
-            const { format } = resolveListOptions(opts, config);
-
-            const exitCode = executeList(dirPath, format);
-            process.exit(exitCode);
-        });
 
     // ========================================================================
     // coc serve
@@ -394,17 +324,6 @@ export function createProgram(): Command {
 // ============================================================================
 // Helpers
 // ============================================================================
-
-/**
- * Collect --param key=value pairs into an object
- */
-function collectParams(value: string, previous: Record<string, string>): Record<string, string> {
-    const [key, ...rest] = value.split('=');
-    if (key && rest.length > 0) {
-        previous[key] = rest.join('=');
-    }
-    return previous;
-}
 
 /**
  * Apply global options (colors, verbosity) based on CLI flags and config

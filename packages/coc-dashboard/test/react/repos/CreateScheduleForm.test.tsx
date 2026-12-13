@@ -7,7 +7,7 @@ import { beforeEach, describe, it, expect, vi } from 'vitest';
 import { render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 
-const { mockSchedulesClient, mockModelsClient, mockAgentProvidersClient, mockFeatureFlags } = vi.hoisted(() => ({
+const { mockSchedulesClient, mockModelsClient, mockAgentProvidersClient } = vi.hoisted(() => ({
     mockSchedulesClient: {
         create: vi.fn(),
         update: vi.fn(),
@@ -17,9 +17,6 @@ const { mockSchedulesClient, mockModelsClient, mockAgentProvidersClient, mockFea
     },
     mockAgentProvidersClient: {
         listModels: vi.fn(),
-    },
-    mockFeatureFlags: {
-        workflowsEnabled: true,
     },
 }));
 
@@ -34,13 +31,7 @@ vi.mock('../../../src/react/api/cocClient', () => ({
     getSpaCocClient: () => ({ schedules: mockSchedulesClient, models: mockModelsClient, agentProviders: mockAgentProvidersClient }),
 }));
 
-vi.mock('../../../src/react/features/workflow/workflow-api', () => ({
-    fetchWorkflows: vi.fn().mockResolvedValue([]),
-}));
 
-vi.mock('../../../src/react/hooks/feature-flags/useWorkflowsEnabled', () => ({
-    useWorkflowsEnabled: () => mockFeatureFlags.workflowsEnabled,
-}));
 
 const mockFetch = vi.fn().mockResolvedValue({
     ok: true,
@@ -72,7 +63,6 @@ beforeEach(() => {
     mockModelsClient.list.mockResolvedValue([]);
     mockAgentProvidersClient.listModels.mockResolvedValue({ models: [] });
     mockFetch.mockResolvedValue({ ok: true, json: async () => [] });
-    mockFeatureFlags.workflowsEnabled = true;
 });
 
 describe('CreateScheduleForm — default progressive UI', () => {
@@ -80,7 +70,7 @@ describe('CreateScheduleForm — default progressive UI', () => {
         await renderForm();
 
         expect(screen.getByTestId('schedule-action-cards')).toBeTruthy();
-        expect(screen.getByTestId('schedule-action-workflow')).toBeTruthy();
+        expect(screen.queryByTestId('schedule-action-workflow')).toBeNull();
         expect(screen.getByTestId('schedule-action-prompt')).toBeTruthy();
         expect(screen.getByTestId('schedule-preset-picker')).toBeTruthy();
         expect(screen.getByTestId('schedule-summary')).toBeTruthy();
@@ -98,46 +88,11 @@ describe('CreateScheduleForm — default progressive UI', () => {
         expect(screen.getByTestId('cron-hint-panel')).toBeTruthy();
     });
 
-    it('shows the workflow selector fallback when Workflow is selected', async () => {
-        const user = userEvent.setup();
+    it('describes the prompt, script and notes actions only', async () => {
         await renderForm();
 
-        await user.click(screen.getByTestId('schedule-action-workflow'));
-
-        await waitFor(() => {
-            expect(screen.getByTestId('target-workflow-input')).toBeTruthy();
-        });
-    });
-
-    it('hides Workflow action and description text when workflows are disabled', async () => {
-        mockFeatureFlags.workflowsEnabled = false;
-
-        await renderForm();
-
-        expect(screen.queryByTestId('schedule-action-workflow')).toBeNull();
         expect(screen.getByText('Automate a prompt, script, or notes task. Start simple; open Advanced for model, cron, output, and failure settings.')).toBeTruthy();
-        expect(screen.queryByText(/Automate a prompt, workflow/i)).toBeNull();
-    });
-
-    it('falls back to Prompt when editing a workflow-backed schedule while workflows are disabled', async () => {
-        mockFeatureFlags.workflowsEnabled = false;
-
-        await renderForm({
-            mode: 'edit',
-            scheduleId: 'sched-workflow',
-            initialValues: {
-                name: 'Existing Workflow Schedule',
-                target: 'workflows/daily-report/pipeline.yaml',
-                targetType: 'prompt',
-                cron: '0 9 * * *',
-                params: { pipeline: 'workflows/daily-report/pipeline.yaml' },
-            },
-        });
-
-        expect(screen.queryByTestId('schedule-action-workflow')).toBeNull();
-        expect(screen.getByTestId('schedule-action-prompt').textContent).toContain('Selected');
-        expect(screen.queryByTestId('target-workflow-input')).toBeNull();
-        expect((screen.getByTestId('target-input') as HTMLTextAreaElement).value).toBe('');
+        expect(screen.queryByText(/workflow/i)).toBeNull();
     });
 
     it('shows prompt fields and hides script controls for Prompt', async () => {
@@ -307,10 +262,10 @@ describe('CreateScheduleForm — advanced and edit mode', () => {
             scheduleId: 'sched-1',
             initialValues: {
                 name: 'Existing Schedule',
-                target: 'pipelines/test/pipeline.yaml',
+                target: 'Summarize the week',
                 targetType: 'prompt',
                 cron: '13 7 * * 2',
-                params: { pipeline: 'pipelines/test/pipeline.yaml', custom: 'value' },
+                params: { custom: 'value' },
                 onFailure: 'stop',
                 outputFolder: '~/custom',
                 model: 'gpt-test',

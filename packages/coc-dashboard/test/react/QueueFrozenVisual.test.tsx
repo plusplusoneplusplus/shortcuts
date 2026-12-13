@@ -19,9 +19,6 @@ import { ToastProvider } from '../../src/react/contexts/ToastContext';
 import { QueueTaskItem } from '../../src/react/features/chat/ChatListPane';
 
 // ── Mocks for QueueTaskItem's transitive dependencies ──────────────────
-vi.mock('../../src/react/features/workflow/hooks/useWorkflowProgress', () => ({
-    useWorkflowProgress: () => null,
-}));
 vi.mock('../../src/react/features/chat/hooks/useDraftStore', () => ({
     getDraft: () => undefined,
 }));

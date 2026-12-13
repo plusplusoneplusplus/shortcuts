@@ -90,9 +90,6 @@ vi.mock('../../src/react/utils/format', () => ({
     formatRelativeTime: (d: string) => d,
 }));
 
-vi.mock('../../src/react/hooks/feature-flags/useWorkflowsEnabled', () => ({
-    useWorkflowsEnabled: () => true,
-}));
 
 // Default breakpoint mock — desktop
 vi.mock('../../src/react/hooks/ui/useBreakpoint', () => ({

@@ -85,48 +85,5 @@ export function createProgram(): Command {
             await executeStatus(opts);
         });
 
-    // ========================================================================
-    // run (proxy to agent)
-    // ========================================================================
-    program
-        .command('run <path>')
-        .description('Execute a workflow on a remote agent')
-        .requiredOption('-a, --agent <id>', 'Agent ID or name to run on')
-        .option('-m, --model <model>', 'Override AI model')
-        .option('-p, --parallel <n>', 'Parallelism limit')
-        .option('-o, --output <fmt>', 'Output format: table, json, csv, markdown')
-        .option('--param <params...>', 'Workflow parameters (key=value)')
-        .option('--dry-run', 'Validate only')
-        .option('--timeout <seconds>', 'Execution timeout')
-        .action(async (path: string, opts) => {
-            const { executeRun } = await import('./commands/run');
-            await executeRun(path, opts);
-        });
-
-    // ========================================================================
-    // list (proxy to agent)
-    // ========================================================================
-    program
-        .command('list [dir]')
-        .description('List workflow packages on a remote agent')
-        .requiredOption('-a, --agent <id>', 'Agent ID or name')
-        .option('-o, --output <fmt>', 'Output format: table, json', 'table')
-        .action(async (dir: string | undefined, opts) => {
-            const { executeList } = await import('./commands/list');
-            await executeList(dir, opts);
-        });
-
-    // ========================================================================
-    // validate (proxy to agent)
-    // ========================================================================
-    program
-        .command('validate <path>')
-        .description('Validate a workflow YAML on a remote agent')
-        .requiredOption('-a, --agent <id>', 'Agent ID or name')
-        .action(async (path: string, opts) => {
-            const { executeValidate } = await import('./commands/validate');
-            await executeValidate(path, opts);
-        });
-
     return program;
 }

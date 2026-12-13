@@ -65,7 +65,6 @@ import {
     isDreamRunPayload,
     isPrClassificationPayload,
     isRunScriptPayload,
-    isRunWorkflowPayload,
     normalizeChatMode,
     resolveInstructionMode,
 } from '../tasks/task-types';
@@ -177,10 +176,6 @@ export function findContextFileSuffix(planFilePath?: string): string | undefined
  * Pure function — derives the prompt solely from the task payload.
  */
 export function extractPrompt(task: QueuedTask): string {
-    if (isRunWorkflowPayload(task.payload)) {
-        return `Run workflow: ${path.basename(task.payload.workflowPath)}`;
-    }
-
     if (isRunScriptPayload(task.payload)) {
         const payload = task.payload as unknown as RunScriptPayload;
         return `Run script: \`${payload.script}\``;
