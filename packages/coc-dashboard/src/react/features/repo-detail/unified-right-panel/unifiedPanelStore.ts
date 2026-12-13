@@ -138,6 +138,20 @@ export function closeDeletedExplorerTabs(owner: string, path: string): void {
 }
 
 /**
+ * Close a scope's file tabs that `owner` serves and `keep` rejects (by the
+ * file's path within the owner). Used to drop tabs a host no longer lets the
+ * panel open, such as files from a project's own settings folder.
+ */
+export function closeOwnerFileTabs(scope: string, owner: string, keep: (path: string) => boolean = () => false): void {
+    let state = readUnifiedPanelState(scope);
+    const stale = [...state.workspaceTabs, ...Object.values(state.chatTabs).flat()]
+        .filter(tab => tab.kind === 'file' && (tab.ownerRoutingRef ?? tab.ownerWorkspaceId) === owner && !keep(tab.resourceId));
+    if (!stale.length) return;
+    for (const tab of stale) state = closeTab(state, tab.id);
+    writeUnifiedPanelState(scope, state);
+}
+
+/**
  * Bring a workspace's persisted entry up to the current codec version, once.
  *
  * Reading is already migration-tolerant — an older payload restores through the
