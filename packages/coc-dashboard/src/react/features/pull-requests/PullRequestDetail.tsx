@@ -37,6 +37,7 @@ import { buildGitPrPopOutUrl } from '../../layout/Router';
 import { resolveCanonicalOriginId } from '../../repos/originScope';
 import { useGitReviewPopOut, gitReviewPrPopOutKey } from '../../contexts/GitReviewPopOutContext';
 import { lookupCloneBaseUrl } from '../../repos/cloneRegistry';
+import { prReads } from '../../api/pullRequests';
 import { useReviewChatPresentation } from '../git/hooks/useReviewChatPresentation';
 import type { ReviewChatTarget } from '../git/commits/commitChatPlacement';
 import {
@@ -207,7 +208,7 @@ export function PullRequestDetail({ repoId, workspaceId, attachmentDestinationId
             cloneClient.pullRequests
                 .getForOrigin(originId, prIdStr, { ...providerOptions, force })
                 .then(body => body as PullRequest),
-            cloneClient.pullRequests
+            prReads(cloneClient)
                 .getThreadsForOrigin(originId, prIdStr, providerOptions)
                 .then(body => (body.threads ?? []) as CommentThread[])
                 .catch(() => [] as CommentThread[]),
@@ -218,14 +219,14 @@ export function PullRequestDetail({ repoId, workspaceId, attachmentDestinationId
                     kind: 'err' as const,
                     message: getSpaCocClientErrorMessage(err, 'Failed to load diff'),
                 })),
-            cloneClient.pullRequests
+            prReads(cloneClient)
                 .getCommitsForOrigin(originId, prIdStr, providerOptions)
                 .then(body => ({ kind: 'ok' as const, commits: (body.commits ?? []) as PullRequestCommit[] }))
                 .catch((err: unknown) => ({
                     kind: 'err' as const,
                     message: getSpaCocClientErrorMessage(err, 'Failed to load commits'),
                 })),
-            cloneClient.pullRequests
+            prReads(cloneClient)
                 .getChecksForOrigin(originId, prIdStr, providerOptions)
                 .then(body => ({ kind: 'ok' as const, checks: (body.checks ?? []) as PullRequestCheck[] }))
                 .catch((err: unknown) => ({

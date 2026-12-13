@@ -500,6 +500,7 @@ describe('mock CoC server', () => {
         expect(checks.checks.map(c => c.state)).toEqual([CheckState.SUCCESS, CheckState.RUNNING]);
         expect(checks.state).toBe(ChecksState.PENDING);
         expect((await prs.listReviewThreads({ repoId: 'repo-shortcuts', number: 1316 })).threads[0]?.path).toBe('packages/coc-api/src/index.ts');
+        expect((await prs.listReviewers({ repoId: 'repo-shortcuts', number: 1316, refresh: true })).reviewers.map(r => [r.person?.login, r.required])).toEqual([['other-dev', true]]);
         expect((await prs.listPullRequestCommits({ repoId: 'repo-shortcuts', number: 1316 })).commits).toHaveLength(1);
         expect((await prs.getPullRequestDiff({ repoId: 'repo-shortcuts', number: 1316 })).diff).toContain('API_VERSION = 6');
         await prs.setAutoMerge({ repoId: 'repo-shortcuts', number: 1316, enabled: true, mergeMethod: 'squash' });
