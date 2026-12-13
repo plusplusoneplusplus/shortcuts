@@ -46,6 +46,13 @@ export interface UsageRow {
 
 const AUTH_ERROR = /sign(ed)? ?in|log(ged)? ?in|auth|credential|token|401|403|forbidden/i;
 
+/** The readable part of a quota error for the tooltip: first line and sentence, without bracketed diagnostics. */
+export function usageErrorDetail(message: string): string {
+    const firstLine = message.replace(/\s*\[[^\]]*\]/g, '').split(/\r?\n/)[0].trim();
+    const sentence = firstLine.match(/^.*?[.!?](?=\s|$)/);
+    return (sentence ? sentence[0] : firstLine) || message.trim();
+}
+
 /** A quota error as a short reason the user can act on; the full message stays in the tooltip. */
 export function usageErrorReason(message: string): string {
     return AUTH_ERROR.test(message) ? 'Not signed in' : 'Unavailable';
@@ -59,7 +66,7 @@ export function buildUsageRows(quota: AgentProvidersQuotaResponse | null, now: n
     if (!quota) return [];
     return quota.providers.flatMap((provider): UsageRow[] => {
         const label = PROVIDER_LABELS[provider.id] ?? provider.id;
-        if (provider.error) return [{ id: provider.id, label, remainingPercent: null, detail: provider.error, error: usageErrorReason(provider.error) }];
+        if (provider.error) return [{ id: provider.id, label, remainingPercent: null, detail: usageErrorDetail(provider.error), error: usageErrorReason(provider.error) }];
         const tightest = getTightestFiniteQuotaType(provider.quotaTypes);
         if (tightest) {
             return [{

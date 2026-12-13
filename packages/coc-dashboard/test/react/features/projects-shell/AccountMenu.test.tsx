@@ -6,7 +6,7 @@
 import { describe, it, expect, vi } from 'vitest';
 import { render, screen, fireEvent, within } from '@testing-library/react';
 import type { AgentProvidersQuotaResponse, ProviderQuotaType } from '@plusplusoneplusplus/coc-client';
-import { AccountMenuView, buildUsageRows, usageErrorReason } from '../../../../src/react/features/projects-shell/AccountMenu';
+import { AccountMenuView, buildUsageRows, usageErrorDetail, usageErrorReason } from '../../../../src/react/features/projects-shell/AccountMenu';
 
 const NOW = Date.parse('2026-12-12T12:00:00Z');
 
@@ -82,6 +82,16 @@ describe('usageErrorReason', () => {
         expect(usageErrorReason('Please log in first')).toBe('Not signed in');
         expect(usageErrorReason('Copilot SDK service not available')).toBe('Unavailable');
         expect(usageErrorReason('ETIMEDOUT')).toBe('Unavailable');
+    });
+});
+
+describe('usageErrorDetail', () => {
+    it('keeps the first sentence and drops bracketed diagnostics', () => {
+        expect(usageErrorDetail('Copilot CLI is not signed in. Run copilot login. [copilot CLI spawn: mode=native-binary, node=/opt/node]'))
+            .toBe('Copilot CLI is not signed in.');
+        expect(usageErrorDetail('Not signed in [mode=native-binary]\nstack line')).toBe('Not signed in');
+        expect(usageErrorDetail('Version 1.2.3 failed')).toBe('Version 1.2.3 failed');
+        expect(usageErrorDetail('Copilot SDK service not available')).toBe('Copilot SDK service not available');
     });
 });
 
