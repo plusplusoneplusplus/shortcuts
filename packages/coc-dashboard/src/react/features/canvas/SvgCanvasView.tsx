@@ -39,11 +39,20 @@ export function SvgCanvasView({ source, sourceHtml }: SvgCanvasViewProps) {
         () => sanitized.ok ? readSvgDimensions(sanitized.svg) : { width: 800, height: 600 },
         [sanitized],
     );
-    const { containerRef, state, svgTransform } = useZoomPan({
+    const { containerRef, state, svgTransform, zoomIn, zoomOut, fitToView, zoomLabel } = useZoomPan({
         contentWidth: dimensions.width,
         contentHeight: dimensions.height,
         selectableSelector: SELECTABLE_SELECTOR,
     });
+
+    // A drawing larger than the panel opens fitted, so nothing is clipped
+    // out of reach; smaller drawings stay at 100%.
+    useEffect(() => {
+        const rect = containerRef.current?.getBoundingClientRect();
+        if (rect && rect.width > 0 && (dimensions.width > rect.width || dimensions.height > rect.height)) {
+            fitToView();
+        }
+    }, [dimensions, fitToView, containerRef]);
 
     useEffect(() => {
         if (!sanitized.ok || !hostRef.current) {
@@ -73,7 +82,14 @@ export function SvgCanvasView({ source, sourceHtml }: SvgCanvasViewProps) {
 
     return (
         <div className="flex h-full min-h-[200px] flex-col" data-testid="svg-canvas-view">
-            <div className="flex shrink-0 justify-end border-b border-[#e0e0e0] px-3 py-1.5 dark:border-[#474749]">
+            <div className="flex shrink-0 items-center justify-end gap-2 border-b border-[#e0e0e0] px-3 py-1.5 dark:border-[#474749]">
+                {surface === 'rendered' && sanitized.ok && (
+                    <div className="flex items-center text-[11px] text-[#616161] dark:text-[#cccccc]">
+                        <button type="button" className="px-1.5" onClick={zoomOut} aria-label="Zoom out" data-testid="svg-canvas-zoom-out">−</button>
+                        <button type="button" className="min-w-[3.5em] px-1 tabular-nums" onClick={fitToView} title="Fit to view" data-testid="svg-canvas-fit">{zoomLabel}</button>
+                        <button type="button" className="px-1.5" onClick={zoomIn} aria-label="Zoom in" data-testid="svg-canvas-zoom-in">+</button>
+                    </div>
+                )}
                 <div className="flex overflow-hidden rounded-md border border-[#e0e0e0] dark:border-[#3c3c3c]">
                     <button
                         type="button"

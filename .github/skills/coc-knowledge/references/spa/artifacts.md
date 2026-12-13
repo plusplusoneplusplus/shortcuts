@@ -44,7 +44,8 @@ mode with the same debounced autosave.
 `language: 'svg'`, or `xml`/unset content whose trimmed source starts with `<svg`, mounts
 `SvgCanvasView` instead: rendered by default with a source view, downloading the raw
 persisted source as `image/svg+xml`. It inserts only `sanitizeSvg` output into a
-ShadowRoot; invalid SVG shows the sanitizer error and escaped source.
+ShadowRoot; invalid SVG shows the sanitizer error and escaped source. A drawing larger than the
+viewport opens fitted (`fitToView`); the header's − / % / + controls zoom, and the % label refits.
 
 `shared/svg/sanitizeSvg.ts` is the client SVG trust boundary: it rejects malformed or
 non-SVG XML, runs DOMPurify's SVG profile, strips scripts, event handlers, `foreignObject`,
