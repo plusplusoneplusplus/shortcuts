@@ -51,3 +51,7 @@ export type {
     TeamsIc3Credential, TeamsIc3CredentialProvider, TeamsIc3Cursor, TeamsIc3Message, TeamsIc3Page,
     TeamsIc3Request, TeamsIc3Result, TeamsIc3SessionOptions, WhatsAppConnectorOptions,
 } from '../sdks/messaging-sdk/node/src/index';
+// The live-event watch types (messaging-sdk's index does not list them yet).
+export type {
+    TeamsIc3LiveEvent, TeamsIc3Notification, TeamsIc3NotifyPolicy, TeamsIc3WatchOptions,
+} from '../sdks/messaging-sdk/node/src/teams';
