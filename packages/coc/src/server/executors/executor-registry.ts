@@ -3,11 +3,10 @@ import type { ISDKService } from '@plusplusoneplusplus/coc-agent-sdk';
 import { approveAllPermissions } from '@plusplusoneplusplus/coc-agent-sdk';
 import { toQueueProcessId } from '@plusplusoneplusplus/forge';
 import type { ChatPayload } from '../tasks/task-types';
-import { isChatPayload, isChatFollowUp, isRunScriptPayload, hasTaskGenerationContext, hasResolveCommentsContext, hasResolveDiffCommentsMultiContext, hasReplicationContext, hasCommitChatContext, hasNoteChatContext, hasNoteCreateContext, hasClassifyDiffContext, isPrClassificationPayload, isDreamRunPayload, normalizeChatModeOrDefault } from '../tasks/task-types';
+import { isChatPayload, isChatFollowUp, isRunScriptPayload, hasTaskGenerationContext, hasResolveCommentsContext, hasResolveDiffCommentsMultiContext, hasCommitChatContext, hasNoteChatContext, hasNoteCreateContext, hasClassifyDiffContext, isPrClassificationPayload, isDreamRunPayload, normalizeChatModeOrDefault } from '../tasks/task-types';
 import type { ChatMode } from '../tasks/task-types';
 import type { ExecutionContext } from '../task-strategies';
 import { TaskStrategyRegistry } from '../task-strategies';
-import { ReplicateTemplateStrategy } from '../task-strategies/replicate-template-strategy';
 import { ShellExecutor } from './shell-executor';
 import { FollowUpExecutor } from './follow-up-executor';
 import { ChatExecutor } from './chat-executor';
@@ -125,7 +124,6 @@ export class ExecutorRegistry {
         const dreamRuntime: DreamRuntime = options.runtime;
 
         this.strategyRegistry = new TaskStrategyRegistry();
-        this.strategyRegistry.register('replicate-template', new ReplicateTemplateStrategy());
 
         this.followUpExecutor = new FollowUpExecutor(store, { ...chatOpts, onTitleNeeded: options.onTitleNeeded }, options.dataDir);
         this.chatExecutor = new ChatExecutor(store, chatOpts, options.dataDir);
@@ -203,7 +201,6 @@ export class ExecutorRegistry {
     /** Resolve the chat-mode executor based on payload context and mode. */
     private resolveChatExecutor(task: QueuedTask, payload: ChatPayload): ITaskExecutor {
         if (hasTaskGenerationContext(task.payload)) return this.taskGenerationExecutor;
-        if (hasReplicationContext(task.payload)) return { execute: (t: QueuedTask) => this.strategyRegistry.get('replicate-template')!.execute(t, this.buildExecutionContext(t)) };
         if (hasResolveCommentsContext(task.payload) || hasResolveDiffCommentsMultiContext(task.payload) || payload.tools?.includes('resolve-comments')) return { execute: (t: QueuedTask) => this.resolveCommentsExecutor.executeTask(t) };
         if (hasCommitChatContext(task.payload)) return this.commitChatExecutor;
         if (hasClassifyDiffContext(task.payload)) return this.classificationExecutor;

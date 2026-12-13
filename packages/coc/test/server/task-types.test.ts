@@ -12,7 +12,6 @@ import {
     hasTaskGenerationContext,
     hasResolveCommentsContext,
     hasResolveDiffCommentsMultiContext,
-    hasReplicationContext,
     hasCommitChatContext,
     hasNoteCreateContext,
     hasRalphContext,
@@ -164,36 +163,6 @@ describe('hasResolveCommentsContext', () => {
             context: { resolveComments: { documentUri: '/d', commentIds: ['c1'], documentContent: 'x', filePath: '/f' } },
         };
         expect(hasResolveCommentsContext(payload)).toBe(false);
-    });
-});
-
-// ============================================================================
-// hasReplicationContext
-// ============================================================================
-
-describe('hasReplicationContext', () => {
-    it('returns true for chat payload with context.replication', () => {
-        const payload: Record<string, unknown> = {
-            kind: 'chat',
-            prompt: 'Replicate',
-            context: { replication: { commitHash: 'abc123', templateName: 'add-endpoint' } },
-        };
-        expect(hasReplicationContext(payload)).toBe(true);
-    });
-
-    it('returns false for chat payload without replication', () => {
-        const payload: Record<string, unknown> = { kind: 'chat', prompt: 'hello' };
-        expect(hasReplicationContext(payload)).toBe(false);
-    });
-
-    it('returns false for non-chat payload', () => {
-        const payload: Record<string, unknown> = {
-            kind: 'run-workflow',
-            workflowPath: '/p',
-            workingDirectory: '/tmp',
-            context: { replication: { commitHash: 'abc', templateName: 'x' } },
-        };
-        expect(hasReplicationContext(payload)).toBe(false);
     });
 });
 

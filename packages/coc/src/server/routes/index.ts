@@ -73,14 +73,11 @@ import { registerWorkspaceSummaryRoutes } from '../workspaces/workspace-summary-
 import { registerTemplateRoutes, registerTemplateWriteRoutes } from '../templates/templates-handler';
 import { registerNotesRoutes, registerNotesWriteRoutes, createNoteCommentKind, registerNotesImageRoutes, registerNotesGitRoutes, registerNotesGitAutoCommitRoutes, registerNotesFilePreviewRoutes, registerNotesAICreateRoutes, registerNotesRootsRoutes, registerPaperAnnotationsRoutes, registerPaperIngestRoutes } from '../notes/notes-handler';
 import { registerNotesEditsRoutes } from '../notes/notes-edits-handler';
-import { registerReplicateApplyRoutes } from '../templates/replicate-apply-handler';
 import { registerScheduleRoutes } from '../schedule/schedule-handler';
 import { registerStatsRoutes } from '../admin/stats-handler';
 import type { TurnPerformanceStore } from '../storage/turn-performance-store';
 import { registerHeapRoutes } from '../admin/heap-monitor';
 import { registerSeenStateRoutes } from '../processes/seen-state-handler';
-import { registerWhatsNewRoutes } from '../whats-new/whats-new-handler';
-import { WhatsNewService } from '../whats-new/whats-new-service';
 import { registerPromptSuggestionRoutes } from '../processes/prompt-suggestion-handler';
 import { registerPromptHistoryRoutes } from '../processes/prompt-history-handler';
 import { registerGroupPinRoutes } from '../processes/group-pin-handler';
@@ -772,7 +769,6 @@ export function registerAllRoutes(routes: Route[], opts: RegisterRoutesOptions):
             timestamp: Date.now(),
         });
     });
-    registerReplicateApplyRoutes(routes, store);
     registerPromptRoutes(routes, store);
     registerVoiceRoutes(routes, {
         dataDir,
@@ -792,7 +788,6 @@ export function registerAllRoutes(routes: Route[], opts: RegisterRoutesOptions):
     );
     registerLanguageServerRoutes(routes, dataDir);
     registerSeenStateRoutes(routes, store as any);
-    registerWhatsNewRoutes(routes, new WhatsNewService({ dataDir }));
     registerPromptSuggestionRoutes(routes, store as any, dataDir, resolvedAiService);
     registerPromptHistoryRoutes(routes, store as any);
     registerGroupPinRoutes(routes, store, dataDir);

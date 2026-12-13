@@ -5,7 +5,7 @@
  *   ChatMode = 'ask' | 'autopilot' | 'ralph'
  *
  * All former AI task types (follow-prompt, ai-clarification, code-review,
- * resolve-comments, task-generation, replicate-template, custom) are now
+ * resolve-comments, task-generation, custom) are now
  * expressed as `type: 'chat'` with the appropriate mode and context.
  *
  * ----------------------------------------------------------------------------
@@ -131,13 +131,6 @@ export interface ChatContext {
         depth?: 'simple' | 'normal' | 'deep';
         mode?: 'from-feature';
         images?: string[];
-    };
-    /** Commit replication preset. */
-    replication?: {
-        commitHash: string;
-        templateName: string;
-        hints?: string[];
-        model?: string;
     };
     /** Resolve-comments preset (server-side comment resolution data). */
     resolveComments?: {
@@ -453,10 +446,6 @@ export function hasResolveCommentsContext(payload: Record<string, unknown>): boo
 
 export function hasResolveDiffCommentsMultiContext(payload: Record<string, unknown>): boolean {
     return isChatPayload(payload) && !!payload.context?.resolveDiffCommentsMulti;
-}
-
-export function hasReplicationContext(payload: Record<string, unknown>): boolean {
-    return isChatPayload(payload) && !!payload.context?.replication;
 }
 
 export function hasCommitChatContext(payload: Record<string, unknown>): boolean {

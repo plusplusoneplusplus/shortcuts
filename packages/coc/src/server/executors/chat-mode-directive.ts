@@ -36,7 +36,6 @@ import {
     hasCommitChatContext,
     hasNoteChatContext,
     hasNoteCreateContext,
-    hasReplicationContext,
     hasResolveCommentsContext,
     hasResolveDiffCommentsMultiContext,
     hasTaskGenerationContext,
@@ -499,7 +498,7 @@ export function buildFollowUpChatModeDisplayBlock(input: {
  * `isChatStyleEligiblePayload` does, and for the same reason: the stored user
  * turn is written before an executor is picked, so the display layer has to
  * predict the routing. A task that lands on the note, note-create,
- * task-generation, replication or Ralph executors gets nothing, because those
+ * task-generation or Ralph executors gets nothing, because those
  * executors send nothing; over-claiming here would put a constraint in the
  * transcript that the model was never told.
  *
@@ -518,7 +517,7 @@ export function resolveFirstTurnDirectiveMode(
     if (isPrClassificationPayload(payload)) return 'ask';
     if (!isChatPayload(payload)) return undefined;
 
-    if (hasTaskGenerationContext(payload) || hasReplicationContext(payload)) return undefined;
+    if (hasTaskGenerationContext(payload)) return undefined;
     if (
         hasResolveCommentsContext(payload)
         || hasResolveDiffCommentsMultiContext(payload)

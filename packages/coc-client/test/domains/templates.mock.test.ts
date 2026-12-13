@@ -3,7 +3,6 @@ import {
   CocApiError,
   CocClient,
   type CreateTemplateRequest,
-  type ReplicateTemplateRequest,
   type Template,
   type TemplateDetail,
   type UpdateTemplateRequest,
@@ -51,12 +50,11 @@ describe('TemplatesClient mock server contract', () => {
     expectEmptyRequest(mock.requests[1], 'GET', '/api/workspaces/repo%2Fwith%20space/templates/Fix%20Parser');
   });
 
-  it('pins create, update, delete, and replicate paths and JSON bodies', async () => {
+  it('pins create, update, and delete paths and JSON bodies', async () => {
     mock = await startMockServer();
     mock.on('POST', '/api/workspaces/ws-1/templates', { status: 201, body: { name: 'fix-parser', path: '/repo/.vscode/templates/fix-parser.yaml' } });
     mock.on('PATCH', '/api/workspaces/ws-1/templates/fix-parser', { body: { name: 'fix-parser', path: '/repo/.vscode/templates/fix-parser.yaml' } });
     mock.on('DELETE', '/api/workspaces/ws-1/templates/fix-parser', { body: { deleted: 'fix-parser' } });
-    mock.on('POST', '/api/workspaces/ws-1/templates/fix-parser/replicate', { status: 202, body: { taskId: 'task-1' } });
     const client = createClient(mock);
     const createRequest: CreateTemplateRequest = {
       name: 'fix-parser',
@@ -69,20 +67,14 @@ describe('TemplatesClient mock server contract', () => {
       description: 'Updated description',
       hints: ['add regression test'],
     };
-    const replicateRequest: ReplicateTemplateRequest = {
-      instruction: 'Apply this pattern to config parsing',
-      model: 'gpt-5.5',
-    };
 
     await expect(client.templates.create('ws-1', createRequest)).resolves.toMatchObject({ name: 'fix-parser' });
     await expect(client.templates.update('ws-1', 'fix-parser', updateRequest)).resolves.toMatchObject({ name: 'fix-parser' });
     await expect(client.templates.delete('ws-1', 'fix-parser')).resolves.toEqual({ deleted: 'fix-parser' });
-    await expect(client.templates.replicate('ws-1', 'fix-parser', replicateRequest)).resolves.toEqual({ taskId: 'task-1' });
 
     expectJsonRequest(mock.requests[0], 'POST', '/api/workspaces/ws-1/templates', createRequest);
     expectJsonRequest(mock.requests[1], 'PATCH', '/api/workspaces/ws-1/templates/fix-parser', updateRequest);
     expectEmptyRequest(mock.requests[2], 'DELETE', '/api/workspaces/ws-1/templates/fix-parser');
-    expectJsonRequest(mock.requests[3], 'POST', '/api/workspaces/ws-1/templates/fix-parser/replicate', replicateRequest);
   });
 
   it('returns an empty list for legacy empty response bodies and propagates API errors', async () => {

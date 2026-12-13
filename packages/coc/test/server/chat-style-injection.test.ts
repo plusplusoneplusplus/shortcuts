@@ -243,7 +243,6 @@ describe('chat style on the first turn of a conversation', () => {
 
     it.each([
         { taskGeneration: {} },
-        { replication: {} },
         { resolveComments: {} },
         { resolveDiffCommentsMulti: {} },
         { classifyDiff: { repoId: 'workspace', prId: '1', headSha: 'head' } },

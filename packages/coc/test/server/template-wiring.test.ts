@@ -1,5 +1,5 @@
 /**
- * Verifies that template routes (read, write, replicate-apply) and the
+ * Verifies that template routes (read, write) and the
  * TemplateWatcher are correctly wired into createExecutionServer().
  *
  * Tests the integration points added in server/index.ts:
@@ -208,20 +208,6 @@ describe('Template Wiring in createExecutionServer', () => {
             });
             expect(res.status).toBe(200);
             expect(fs.existsSync(filePath)).toBe(false);
-        });
-    });
-
-    // ------------------------------------------------------------------
-    // Replicate-Apply Routes
-    // ------------------------------------------------------------------
-
-    describe('replicate-apply route', () => {
-        it('POST /api/workspaces/:id/replicate/:processId/apply should return 404 for missing process', async () => {
-            const res = await httpRequest(`${baseUrl}/api/workspaces/ws-tmpl/replicate/nonexistent-proc/apply`, {
-                method: 'POST',
-            });
-            // Expected: 404 since process doesn't exist
-            expect(res.status).toBe(404);
         });
     });
 

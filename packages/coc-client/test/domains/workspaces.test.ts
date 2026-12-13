@@ -85,10 +85,6 @@ describe('WorkspacesClient', () => {
       method: 'POST',
       body: { actionItems: ['Review PR'] },
     });
-    expect(adapter.calls[19].options).toMatchObject({
-      method: 'POST',
-      body: { goals: ['Exercise'] },
-    });
   });
 
   it('forwards the unread filter and caller abort signal on history pages', async () => {

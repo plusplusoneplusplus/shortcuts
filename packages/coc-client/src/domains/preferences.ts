@@ -1,6 +1,5 @@
 import type {
   GlobalPreferences,
-  EnDevEligibilityStatus,
   LlmToolsConfig,
   LlmToolsConfigUpdate,
   PerRepoPreferences,
@@ -121,15 +120,4 @@ export class PreferencesClient {
     });
   }
 
-  getEnDevStatus(workspaceId: string, options?: { refresh?: boolean }): Promise<EnDevEligibilityStatus> {
-    return this.transport.request<EnDevEligibilityStatus>(workspacePath(workspaceId, '/endev/status'), {
-      query: options?.refresh ? { refresh: 'true' } : undefined,
-    });
-  }
-
-  revalidateEnDev(workspaceId: string): Promise<EnDevEligibilityStatus> {
-    return this.transport.request<EnDevEligibilityStatus>(workspacePath(workspaceId, '/endev/revalidate'), {
-      method: 'POST',
-    });
-  }
 }

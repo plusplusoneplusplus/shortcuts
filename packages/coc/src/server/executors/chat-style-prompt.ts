@@ -8,7 +8,6 @@ import {
     hasCommitChatContext,
     hasNoteChatContext,
     hasNoteCreateContext,
-    hasReplicationContext,
     hasResolveCommentsContext,
     hasResolveDiffCommentsMultiContext,
     hasTaskGenerationContext,
@@ -87,7 +86,7 @@ export function prependChatStyleBlock(prompt: string, style: unknown): string {
  * Mirrors `ExecutorRegistry.resolveChatExecutor`: only the four user-facing chat
  * executors qualify — ask (`chat-base`), autopilot, commit-chat and note-chat.
  * Ralph, classification, task generation, note creation, resolve-comments,
- * replication, Dreams and workflows are all out of scope.
+ * Dreams and workflows are all out of scope.
  */
 export function isChatStyleEligiblePayload(payload: Record<string, unknown> | undefined): boolean {
     if (!payload || !isChatPayload(payload)) {
@@ -95,7 +94,6 @@ export function isChatStyleEligiblePayload(payload: Record<string, unknown> | un
     }
     if (
         hasTaskGenerationContext(payload)
-        || hasReplicationContext(payload)
         || hasResolveCommentsContext(payload)
         || hasResolveDiffCommentsMultiContext(payload)
         || hasClassifyDiffContext(payload)

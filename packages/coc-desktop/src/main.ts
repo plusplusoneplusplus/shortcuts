@@ -1078,7 +1078,6 @@ async function bootstrap(): Promise<void> {
         const executableSearchPaths = readExecutableSearchPaths(defaultDataDir()).paths;
         serverHandle = await attachOrStart({
             attachPort: devTunnelPort,
-            appVersion: app.getVersion(),
             executableSearchPaths,
             onServerOutput: desktopLogger
                 ? (chunk) => desktopLogger?.write(chunk)

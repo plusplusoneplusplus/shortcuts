@@ -46,7 +46,6 @@ import {
 import { withRemoteWorkspaces } from './repos/workspacesWithRemote';
 import { buildNotificationEntry } from './utils/build-notification-entry';
 import { WelcomeTour } from './welcome/WelcomeTour';
-import { WhatsNewModal } from './whats-new/WhatsNewModal';
 import { QuickSwitcher } from './layout/quick-switcher/QuickSwitcher';
 import { ProjectsShell } from './features/projects-shell/ProjectsShell';
 import { shellRouteSelectionId } from './features/projects-shell/projectsModel';
@@ -511,7 +510,6 @@ function AppInner() {
                 />
                 <MinimizedDialogsTray />
                 {SHOW_WELCOME_TUTORIAL && <WelcomeTour />}
-                <WhatsNewModal />
                 <QuickSwitcher />
             </ReposProvider>
         </ToastProvider>
