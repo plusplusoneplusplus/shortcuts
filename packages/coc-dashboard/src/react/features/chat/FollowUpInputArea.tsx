@@ -43,7 +43,6 @@ import { usePromptAutocompleteEnabled } from '../../hooks/usePromptAutocompleteE
 import { mergeGhostSources, useWordHint } from '../../hooks/useWordHint';
 import { useComposerWordHintEnabled } from '../../hooks/feature-flags/useComposerWordHintEnabled';
 import { useWarmClientStatus } from './hooks/useWarmClientStatus';
-import { useTypingPrewarmClient } from './hooks/useTypingPrewarmClient';
 import { WarmIndicatorDot } from './WarmIndicatorDot';
 import { useChatPromptHistory } from '../../hooks/useChatPromptHistory';
 import { MODE_BORDER_COLORS, MODE_ICONS, MODE_TOOLTIPS, cycleMode } from '../../repos/modeConfig';
@@ -59,7 +58,7 @@ import {
 } from '../../utils/composerKeyboardShortcuts';
 import type { AttachedContextItem } from './hooks/useAttachedContext';
 import type { ChatAttachment } from '../../types/attachments';
-import { getPrewarmDebounceMs, isRalphEnabled } from '../../utils/config';
+import { isRalphEnabled } from '../../utils/config';
 import type { SessionContextAttachmentDragPayload } from './sessionContextDrag';
 import { useCommitContextOwner } from './gitCommitContext';
 import {
@@ -491,19 +490,6 @@ export function FollowUpInputArea({
         workspaceId: activeWorkspaceId,
         processId: activeProcessId,
         provider: composerProvider,
-    });
-
-    // Side-effect half: prewarm the backend client while the user types a
-    // follow-up, so a cold completed chat actually warms (and the stream above
-    // can then show the transition). Gated off while the session is unavailable
-    // or a turn is already in flight; the prewarm response never sets the dot.
-    useTypingPrewarmClient({
-        input: followUpInput,
-        workspaceId: activeWorkspaceId,
-        processId: activeProcessId,
-        provider: composerProvider,
-        enabled: !inputDisabled && !sending && !isActiveGeneration,
-        debounceMs: getPrewarmDebounceMs(),
     });
 
     // Reset dismiss state whenever a new set of suggestions arrives.

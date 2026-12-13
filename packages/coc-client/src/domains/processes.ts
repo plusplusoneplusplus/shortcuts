@@ -29,7 +29,6 @@ import type {
   ProcessMessageResponse,
   ProcessOutputQuery,
   ProcessOutputResponse,
-  ProcessPrewarmResponse,
   ProcessGroupFolderResponse,
   ProcessGroupFolderType,
   ProcessGroupFoldersResponse,
@@ -434,24 +433,6 @@ export class ProcessesClient {
       method: 'POST',
       query,
       body: {},
-    });
-  }
-
-  /**
-   * Pre-warm the provider client for a conversation's next turn — without
-   * creating a session. Fire when the user starts typing a follow-up so the
-   * next send reuses a live process. Best-effort: a `warming: false` result is
-   * normal (e.g. the provider can't stay warm) and not an error.
-   */
-  prewarm(
-    processId: string,
-    options?: Pick<ProcessListQuery, 'workspace'> & { provider?: ChatProviderId },
-  ): Promise<ProcessPrewarmResponse> {
-    const query = options?.workspace ? { workspace: options.workspace } : undefined;
-    return this.transport.request<ProcessPrewarmResponse>(`/processes/${encodePathSegment(processId)}/prewarm`, {
-      method: 'POST',
-      query,
-      body: options?.provider ? { provider: options.provider } : {},
     });
   }
 

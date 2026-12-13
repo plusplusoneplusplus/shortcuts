@@ -1127,67 +1127,6 @@ export function registerApiProcessRoutes(ctx: ApiRouteContext): void {
         },
     });
 
-    // POST /api/processes/:id/prewarm — Pre-warm this process's provider client
-    //
-    // Fired when the user starts typing a follow-up (see FollowUpInputArea). Warms
-    // this process's provider client WITHOUT creating a session, so this
-    // process's next send reuses a live client. Best-effort and side-effect-light:
-    // it never creates a session, never mutates the process record, and never
-    // returns an error for a warm-start failure — warming is a latency optimization,
-    // not a hard dependency.
-    routes.push(createRoute({
-        method: 'POST',
-        pattern: /^\/api\/processes\/([^/]+)\/prewarm$/,
-        handler: async ({ req, res, match }) => {
-            const id = decodeURIComponent(match[1]);
-            const wsId = parseQueryParams(req.url || '/').workspaceId;
-            const proc = await resolveProcess(store, id, wsId);
-            if (!proc) {
-                return void handleAPIError(res, notFound('Process'));
-            }
-
-            const body = await parseBodyOrReject(req, res);
-            if (body === null) return;
-            const requestedProvider = body.provider === undefined
-                ? undefined
-                : resolveChatProvider(body.provider);
-            if (body.provider !== undefined && !requestedProvider) {
-                return void handleAPIError(res, new APIError(400, 'Provider must be a concrete enabled provider.', 'INVALID_PROVIDER'));
-            }
-            const activeProvider = readActiveProviderSession(proc).provider as ChatProvider;
-            const provider = requestedProvider ?? activeProvider;
-            if (provider !== activeProvider && ctx.getLiveFeatureFlags?.().chatProviderSwitchingEnabled !== true) {
-                return void handleAPIError(res, new APIError(
-                    400,
-                    'Switching providers in an existing conversation is not enabled on this server.',
-                    'PROVIDER_SWITCHING_DISABLED',
-                ));
-            }
-
-            const { sdkServiceRegistry } = await import('@plusplusoneplusplus/coc-agent-sdk');
-            const service = sdkServiceRegistry.get(provider);
-            // Providers that cannot stay warm (Claude) — or that aren't registered
-            // — fall back transparently: prewarm becomes a no-op, never an error.
-            if (!service || typeof service.prewarm !== 'function') {
-                return { warming: false, provider, reason: 'unsupported' };
-            }
-
-            try {
-                await service.prewarm({
-                    warmKey: proc.id,
-                    workingDirectory: proc.workingDirectory,
-                    // A project orchestrator stays warm once warmed (no idle TTL).
-                    ...(proc.metadata?.orchestrator === true ? { pinWarm: true } : {}),
-                });
-            } catch {
-                // Best-effort: a warm-start failure must never surface to the user
-                // or block the follow-up they are about to send.
-                return { warming: false, provider, reason: 'error' };
-            }
-            return { warming: true, provider };
-        },
-    }));
-
     // POST /api/processes/:id/note — Retarget a Notes chat at a different note
     //
     // The note a Notes chat operates on lives in two places: the enqueue payload
