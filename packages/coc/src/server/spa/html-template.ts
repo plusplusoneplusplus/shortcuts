@@ -56,9 +56,30 @@ function getBundleCss(): string {
     return bundleText(cachedCss);
 }
 
+/**
+ * Make a script safe to inline in a classic `<script>` element.
+ *
+ * The HTML tokenizer treats `<!--` inside script data as the start of an
+ * "escaped" section, and a later `<script` inside it as a nested script that
+ * only a `</script>` ends. A bundle that contains `<!--` without a matching
+ * `-->` and then `<script` (both appear in highlighters and sanitizers) makes
+ * the browser swallow the real closing tag, so the whole bundle never runs and
+ * the dashboard stays blank. `\x3C` reads as `<` in JS strings, templates and
+ * regular expressions, so escaping these sequences changes nothing at runtime.
+ * Only the inline path needs this; `/assets/` serves the bundle as its own file.
+ */
+export function escapeInlineScript(js: string): string {
+    return js.replace(/<(!--|\/?script)/gi, '\\x3C$1');
+}
+
+let cachedInlineJs: { hash: string; inline: string } | null = null;
+
 function getBundleJs(): string {
     cachedJs = readBundleFile(bundleJsPath, cachedJs);
-    return bundleText(cachedJs);
+    if (!cachedInlineJs || cachedInlineJs.hash !== cachedJs.hash) {
+        cachedInlineJs = { hash: cachedJs.hash, inline: escapeInlineScript(bundleText(cachedJs)) };
+    }
+    return cachedInlineJs.inline;
 }
 
 /** A dashboard bundle file as served from `/assets/bundle.<hash>.<ext>`. */
