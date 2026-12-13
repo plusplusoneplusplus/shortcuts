@@ -570,6 +570,15 @@ export interface SendMessageOptions {
     disabledSkills?: string[];
 
     /**
+     * Host-managed plugin folders (Claude-style `.claude-plugin/` or Open
+     * Plugins layout) for this session. When set (even to `[]`) the session
+     * loads exactly these plugins and none installed natively in the
+     * provider's own CLI. Omitted = the provider's default plugin loading.
+     * Honored by Claude and Copilot; other providers ignore it.
+     */
+    pluginDirectories?: string[];
+
+    /**
      * Handler for permission requests from the Copilot CLI.
      * Without a handler, all permission requests are denied by default.
      */

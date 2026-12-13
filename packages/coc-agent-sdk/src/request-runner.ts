@@ -163,6 +163,22 @@ export class RequestRunner {
     }
 
     /**
+     * With host-managed `pluginDirectories`, drop the plugins the Copilot CLI
+     * installed natively (`installedPlugins`), so only CoC's plugins load. The
+     * explicit `pluginDirectories` mounts are separate and stay.
+     */
+    private async configurePluginIsolation(
+        session: CopilotSession,
+        options: SendMessageOptions,
+    ): Promise<void> {
+        if (!options.pluginDirectories) return;
+        const updated = await session.rpc.options.update({ installedPlugins: [] });
+        if (!updated.success) {
+            throw new Error('Failed to turn off natively installed Copilot plugins');
+        }
+    }
+
+    /**
      * Send a message to Copilot via the SDK.
      * Creates a new session for each request (session-per-request pattern).
      */
@@ -269,6 +285,9 @@ export class RequestRunner {
             if (options.excludedTools) sessionOptions.excludedTools = options.excludedTools;
             if (options.skillDirectories?.length) sessionOptions.skillDirectories = options.skillDirectories;
             if (options.disabledSkills?.length) sessionOptions.disabledSkills = options.disabledSkills;
+            // CoC-managed plugins only: an explicit list (even []) also stops the
+            // CLI's natively installed plugins (see configurePluginIsolation).
+            if (options.pluginDirectories) sessionOptions.pluginDirectories = options.pluginDirectories;
             const instructionDirectories = resolveAccessibleDirectories(options);
             if (instructionDirectories.length) sessionOptions.instructionDirectories = instructionDirectories;
             if (options.infiniteSessions !== undefined) sessionOptions.infiniteSessions = options.infiniteSessions;
@@ -358,6 +377,7 @@ export class RequestRunner {
 
             const sessionLog = createSessionLogger(session.sessionId);
             await this.configureDirectoryPolicy(session, options);
+            await this.configurePluginIsolation(session, options);
             options.onSessionCreated?.(session.sessionId);
             authRouter?.ready(session);
 

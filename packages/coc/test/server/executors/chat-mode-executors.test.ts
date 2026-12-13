@@ -2153,6 +2153,37 @@ describe('ChatBaseExecutor contextTier', () => {
         }));
     }
 
+    describe('CoC plugins', () => {
+        let pluginDataDir: string;
+        beforeEach(() => { pluginDataDir = fs.mkdtempSync(path.join(os.tmpdir(), 'coc-exec-plugins-')); });
+        afterEach(() => { fs.rmSync(pluginDataDir, { recursive: true, force: true }); });
+
+        function makePluginExecutor(provider: 'copilot' | 'codex' | 'claude', enabled: boolean) {
+            return new ChatExecutor(store, makeOptions(store, {
+                provider,
+                resolveAiServiceForProvider: vi.fn().mockReturnValue(sdkMocks.service as any),
+                queueConfig: createFixedQueueRuntimeConfig({ config: { plugins: { enabled } } as any }),
+            }), pluginDataDir);
+        }
+
+        it('sends no plugin folders while plugins.enabled is off', async () => {
+            await makePluginExecutor('claude', false).execute(makeChatTask('ask', 'task-plugins-off'), 'Hello');
+            expect(sdkMocks.mockSendMessage.mock.calls[0][0]).not.toHaveProperty('pluginDirectories');
+        });
+
+        it('sends the CoC plugin list (empty here) to Claude and Copilot once on', async () => {
+            await makePluginExecutor('claude', true).execute(makeChatTask('ask', 'task-plugins-claude'), 'Hello');
+            await makePluginExecutor('copilot', true).execute(makeChatTask('ask', 'task-plugins-copilot'), 'Hello');
+            expect(sdkMocks.mockSendMessage.mock.calls[0][0].pluginDirectories).toEqual([]);
+            expect(sdkMocks.mockSendMessage.mock.calls[1][0].pluginDirectories).toEqual([]);
+        });
+
+        it('leaves Codex plugin loading alone', async () => {
+            await makePluginExecutor('codex', true).execute(makeChatTask('ask', 'task-plugins-codex'), 'Hello');
+            expect(sdkMocks.mockSendMessage.mock.calls[0][0]).not.toHaveProperty('pluginDirectories');
+        });
+    });
+
     it('passes contextTier "long_context" for a Copilot model with long-context metadata', async () => {
         const executor = makeExecutorForProvider('copilot');
         const task = makeChatTask('ask', 'task-ctx-long');
