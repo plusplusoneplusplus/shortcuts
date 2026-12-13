@@ -21,6 +21,7 @@ import {
     artifactHash,
     splitProjects,
     projectHash,
+    threadHash,
     readPinned,
     resolvePinned,
     threadState,
@@ -293,5 +294,22 @@ describe('panel thread in the hash', () => {
         expect(withPanelThread('#repos/g1/chats/orch?agent=a&thread=t2', null)).toBe('#repos/g1/chats/orch?agent=a');
         expect(withPanelThread('#repos/g1/chats/orch?thread=t2', null)).toBe('#repos/g1/chats/orch');
         expect(panelThreadFromHash(withPanelThread('#x', 't 1'))).toBe('t 1');
+    });
+});
+
+describe('project pages and thread routes', () => {
+    it('reads a project page from the hash and builds its link', () => {
+        expect(parseShellRoute('#repos/g1/project?view=threads')).toEqual({ kind: 'project', selectionId: 'g1', view: 'threads' });
+        expect(parseShellRoute('#repos/g1/project?view=context')).toEqual({ kind: 'project', selectionId: 'g1', view: 'context' });
+        expect(parseShellRoute('#repos/g1/project?view=bogus')).toEqual({ kind: 'project', selectionId: 'g1' });
+        expect(parseShellRoute('#repos/g1/project?thread=t1')).toEqual({ kind: 'project', selectionId: 'g1' });
+        expect(projectHash('g1', 'threads')).toBe('#repos/g1/project?view=threads');
+        expect(projectHash('g1')).toBe('#repos/g1/project');
+    });
+
+    it('opens a thread on its own chat route, a sandbox thread on its remote chat route', () => {
+        expect(threadHash('g1', { id: 't1' })).toBe('#repos/g1/chats/t1');
+        expect(threadHash('g1', { id: 'sandbox:l1', linkId: 'l1' })).toBe('#repos/g1/remote-chats/l1');
+        expect(threadHash('g1', { id: 'x', linkId: 'l1', processId: 'p2' })).toBe('#repos/g1/remote-chats/l1/p2');
     });
 });

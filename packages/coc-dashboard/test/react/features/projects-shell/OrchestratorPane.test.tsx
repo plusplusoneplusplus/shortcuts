@@ -49,4 +49,23 @@ describe('OrchestratorPane', () => {
         render(<OrchestratorPane project={project} />);
         expect(await screen.findByTestId('new-orchestrator-composer')).toBeTruthy();
     });
+
+    it('links the Chat, Threads and Context pages in its header and marks the open one', async () => {
+        getRepoGroup.mockResolvedValue({ id: 'group-p', name: 'Platform', members: [], orchestratorProcessId: 'queue_o1', adoptedAt: '2026-12-01T00:00:00Z' });
+        render(<OrchestratorPane project={project} />);
+        expect(await screen.findByTestId('orchestrator-chat')).toBeTruthy();
+        expect(screen.getByTestId('projects-page-chat').getAttribute('href')).toBe('#repos/group-p/project');
+        expect(screen.getByTestId('projects-page-threads').getAttribute('href')).toBe('#repos/group-p/project?view=threads');
+        expect(screen.getByTestId('projects-page-context').getAttribute('href')).toBe('#repos/group-p/project?view=context');
+        expect(screen.getByTestId('projects-page-chat').getAttribute('aria-current')).toBe('page');
+    });
+
+    it('shows a page in place of the project chat when one is open', async () => {
+        getRepoGroup.mockResolvedValue({ id: 'group-p', name: 'Platform', members: [], orchestratorProcessId: 'queue_o1', adoptedAt: '2026-12-01T00:00:00Z' });
+        render(<OrchestratorPane project={project} view="threads" page={<div data-testid="threads-page" />} />);
+        expect(screen.getByTestId('threads-page')).toBeTruthy();
+        expect(screen.queryByTestId('orchestrator-chat')).toBeNull();
+        expect(screen.getByTestId('projects-page-threads').getAttribute('aria-current')).toBe('page');
+        expect(screen.getByTestId('projects-page-chat').getAttribute('aria-current')).toBeNull();
+    });
 });

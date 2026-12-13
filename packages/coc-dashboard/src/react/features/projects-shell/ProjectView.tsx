@@ -1,25 +1,27 @@
 /**
  * ProjectView — the Projects shell's main area, laid out like the Claude app:
- * the conversation in the middle and a side panel on the right with two tabs.
+ * one conversation in the middle and the files panel on the right.
  *
- *   - Threads: the project's chats (or, for a global chat, the sessions it
- *     started). A thread opens inside the panel, so the main chat stays put.
- *   - Context: what the chats work on: the project's repos and folders, with
- *     Attach/Detach for local projects.
+ *   - A project's landing page is its project chat (the orchestrator), with
+ *     Chat / Threads / Context pages in its header. Threads lists every
+ *     thread; Context is what the chats work on (repos and folders).
+ *   - A thread opens in the middle like any chat (the sidebar lists the open
+ *     project's active threads), and the panel on the right follows it, so
+ *     its file links, diffs and Explorer get the panel's full height.
  *
- * With no chat selected, a project shows its landing page: name, a composer to
- * start a chat in it, and its recent chats. A new chat in no project is a
- * global chat; the project chip above the composer moves the draft into a
+ * With no chat selected, a repo or no-project scope shows its landing page: a
+ * composer to start a chat, and its recent chats. A new chat in no project is
+ * a global chat; the project chip above the composer moves the draft into a
  * project before the first send.
  */
 
-import { useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react';
+import { useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { useContainerWidth } from '../chat/hooks/useContainerWidth';
 import { ChatDetail } from '../chat/ChatDetail';
 import { NewChatArea } from '../chat/NewChatArea';
 import { ChatPreferencesProvider } from '../../contexts/ChatPreferencesContext';
 import { getSpaCocClient, getSpaCocClientErrorMessage } from '../../api/cocClient';
-import { LOCAL_SANDBOX_SERVER_ID, type ProjectRunOn, type ProjectSandboxSetup, type RemoteProjectChat } from '@plusplusoneplusplus/coc-client';
+import { LOCAL_SANDBOX_SERVER_ID, type ArtifactSummary, type ProjectRunOn, type ProjectSandboxSetup, type RemoteProjectChat } from '@plusplusoneplusplus/coc-client';
 import { getRepoGroup, updateProjectThreads, type ProjectModels, type ProjectThreadsState, type RepoGroupMember } from '../../repos/repoGroupService';
 import { RemoteChatPane, RemoteChatRows, RemoteComposer, RunOnPicker, SandboxSetupEditor, remoteChatNote, useRemoteProjectChats } from './RemoteProjectChats';
 import { cn, Dialog } from '../../ui';
@@ -29,7 +31,7 @@ import { CanvasPanel } from '../canvas/CanvasPanel';
 import { UnifiedRightPanel, type UnifiedPanelHostTab } from '../repo-detail/unified-right-panel/UnifiedRightPanel';
 import { UnifiedPanelHostProvider } from '../repo-detail/unified-right-panel/unifiedPanelHost';
 import { useWorkspaceDock } from '../repo-detail/useWorkspaceDock';
-import { subscribeWorkspaceDockReveal } from '../repo-detail/WorkspaceDockToggle';
+import { setWorkspaceDockOpen } from '../repo-detail/WorkspaceDockToggle';
 import { repoGroupDockTargets } from '../../repos/repoGroupDockTargets';
 import { useApp } from '../../contexts/AppContext';
 import { ContentSearchOverlayHost } from '../repo-detail/content-search/ContentSearchOverlayHost';
@@ -40,8 +42,8 @@ import { useThreadPrBindings } from './useThreadPrBindings';
 import { AttachDialog } from './ProjectDialogs';
 import { ProjectGitNavigator } from './ProjectGitNavigator';
 import { ThreadStageBadge, ThreadStateBadge } from './ThreadStateDot';
-import { ThreadPanelHeader, backOnEscape } from './ThreadPanelHeader';
-import { ThreadList, ThreadOutputsBar, type ThreadActions, type ThreadItem } from './ThreadList';
+import { ThreadPanelHeader, closeOnEscape } from './ThreadPanelHeader';
+import { ThreadList, type ThreadActions, type ThreadItem } from './ThreadList';
 import { useSeenMap } from './useSeenMap';
 import { deleteSeenEntry, patchSeenState } from '../../hooks/preferences/seenStateApi';
 import { ToastContext } from '../../contexts/ToastContext';
@@ -72,17 +74,17 @@ import {
     prLabel,
     projectHash,
     timeAgo,
-    remoteChatHash,
     type ShellChat,
     type ShellProject,
+    threadHash,
     withPanelThread,
+    type ProjectPage,
 } from './projectsModel';
 
 // Moved helpers, re-exported for existing importers.
 export { prLabel, timeAgo } from './projectsModel';
 export { groupThreads, THREAD_GROUPS, type ThreadItem } from './ThreadList';
 
-export const SIDE_PANEL_OPEN_KEY = 'coc-projects-shell-panel-open';
 /** The panel's first-use width in the Projects look; a dragged width is remembered per scope. */
 export const PROJECT_PANEL_INITIAL_WIDTH = 540;
 
@@ -426,10 +428,109 @@ export function panelThreads(chats: readonly ShellChat[], scope: ChatScope, task
     });
 }
 
+/** A project's threads, worked out once for the sidebar and the Threads page. */
+export interface ProjectThreads {
+    /** The rows, with read state, PRs and artifacts. */
+    rows: ThreadItem[];
+    actions: ThreadActions;
+    artifacts: ArtifactSummary[];
+    /** Where the project's artifacts live, or null when it has no strip (remote projects). */
+    artifactWorkspace: string | null;
+}
+
+const NO_CHATS: ShellChat[] = [];
+
 /**
- * The thread open in the panel lives in the hash, so Back (and the title bar's
- * ‹) closes it and a reload or shared link reopens it. Opening pushes a history
- * entry; the panel's own ‹ steps back over that entry when it made it.
+ * A project's threads (`scope` a project with threads, else nothing): the
+ * rows both the sidebar and the Threads page show, and the row actions.
+ * `taskId` is the chat open in the main area, which counts as read.
+ */
+export function useProjectThreads(scope: ChatScope | null, chats: ShellChat[], taskId: string | null): ProjectThreads {
+    const group = !!scope && scopeHasThreads(scope);
+    const project = group && scope?.kind === 'project' ? scope.project : null;
+    const listScope: ChatScope = scope ?? { kind: 'global' };
+    const source = group ? chats : NO_CHATS;
+    const { orchestratorId, threadsState, markThread, members } = useGroupMembers(project, source.length);
+    const sandbox = useRemoteProjectChats(project?.workspaceId ?? null, project?.baseUrl);
+    const [resolutions, markChat] = useChatResolutions();
+    // Renames and archives show at once, ahead of the next chat list refresh.
+    const [titles, setTitles] = useState<Record<string, string>>({});
+    const [archived, setArchived] = useState<ReadonlySet<string>>(() => new Set());
+    // Read state of the listed chats (this server's chats only; sandbox threads have none).
+    const summaries = useMemo(() => new Map(source.flatMap(chat => [chat.summary, ...chat.threads.map(t => t.summary)]).map(sm => [sm.id, sm])), [source]);
+    const owners = useMemo(() => [...new Set([...summaries.values()].map(sm => sm.workspaceId ?? scopeWorkspace(listScope)))], [summaries, listScope]);
+    const baseUrl = project?.baseUrl;
+    const seen = useSeenMap(owners, baseUrl, source.length);
+    const items = (group ? panelThreads(source, listScope, taskId, { orchestratorId, sandbox: sandbox.chats, threads: threadsState, resolutions }) : [])
+        .filter(item => !archived.has(item.id))
+        .map(item => {
+            const summary = summaries.get(item.id);
+            const next = titles[item.id] ? { ...item, title: titles[item.id] } : item;
+            // Resolved threads count as read, so chats from before the Projects look stay quiet.
+            if (!seen || !summary || item.linkId || seenStampFor(summary) === null) return next;
+            return { ...next, unread: !next.resolved && item.id !== taskId && isUnread(summary, seen) };
+        });
+    const toast = useContext(ToastContext);
+    const { markPoppedOut } = usePopOut();
+    const selection = scope ? scopeSelection(scope) : GLOBAL_WORKSPACE_ID;
+    // Artifacts: every one in a local project. Remote projects skip the strip.
+    const artifactWorkspace = project && !baseUrl ? project.workspaceId : null;
+    const refreshKey = items.map(i => `${i.id}:${i.state}:${i.activityAt ?? ''}`).join('|');
+    const artifacts = useArtifacts(artifactWorkspace, undefined, refreshKey) ?? [];
+    // PR chat bindings live under the repos' origins: the project's member repos, and the chats' own repos.
+    const prRepos = useMemo(() => [...new Set([...(members ?? []).map(m => m.workspaceId), ...owners])], [members, owners]);
+    const prBindings = useThreadPrBindings(group ? prRepos : [], refreshKey, group && !baseUrl);
+    // Each row's outputs: its bound PRs and its artifacts (newest first, as listed).
+    const rows = items.map(item => {
+        const boundPrs = item.linkId ? undefined : prBindings.get(item.id);
+        const own = artifactWorkspace ? artifacts.filter(a => a.processId === item.id).map(a => ({ id: a.id, title: a.title })) : [];
+        return boundPrs || own.length ? { ...item, ...(boundPrs ? { boundPrs } : {}), ...(own.length ? { artifacts: own } : {}) } : item;
+    });
+    const local = !baseUrl;
+    const markRead = (id: string, read: boolean) => {
+        const summary = summaries.get(id);
+        const stamp = summary ? seenStampFor(summary) : null;
+        if (!summary || !stamp) return;
+        const owner = summary.workspaceId ?? scopeWorkspace(listScope);
+        const done = read
+            ? patchSeenState(owner, [{ processId: id, seenAt: stamp }], { baseUrl })
+            : deleteSeenEntry(owner, id, { baseUrl });
+        done.catch(err => toast?.addToast(getSpaCocClientErrorMessage(err, 'Could not change the read state.'), 'error'));
+    };
+    const actions: ThreadActions = {
+        // A thread opens in the main area; the panel on the right follows it.
+        onOpen: id => {
+            const row = rows.find(r => r.id === id);
+            window.location.hash = threadHash(selection, row ?? { id });
+            if (summaries.has(id)) markRead(id, true);
+        },
+        onMarkRead: markRead,
+        onOpenBeside: id => { window.location.hash = withPanelThread(window.location.hash, id); },
+        ...(local ? {
+            onMark: (id: string, resolved: boolean) => (id.startsWith('sandbox:') ? markThread(id, resolved) : markChat(id, resolved)),
+            onPopOut: (id: string) => openChatPopOut({ taskId: id, workspaceId: taskWorkspaceId(chats, id, scopeWorkspace(listScope)), sourceSelectionId: selection, markPoppedOut, addToast: toast?.addToast }),
+            onRename: async (id: string, title: string) => {
+                await getSpaCocClient().processes.update(id, { customTitle: title });
+                setTitles(prev => ({ ...prev, [id]: title }));
+            },
+            onArchive: (ids: string[]) => {
+                setArchived(prev => new Set([...prev, ...ids]));
+                for (const id of ids) {
+                    getSpaCocClient().processes.archive(id, true).catch(err => {
+                        setArchived(prev => { const next = new Set(prev); next.delete(id); return next; });
+                        toast?.addToast(getSpaCocClientErrorMessage(err, 'Could not archive the thread.'), 'error');
+                    });
+                }
+            },
+        } : {}),
+    };
+    return { rows, actions, artifacts, artifactWorkspace };
+}
+
+/**
+ * The thread open in the side panel lives in the hash (`…?thread=<id>`), so
+ * Back closes it and a reload or shared link reopens it. Closing steps back
+ * over the history entry opening it made.
  */
 function usePanelThread(): [string | null, (id: string | null) => void] {
     const [openId, setOpenIdState] = useState(() => panelThreadFromHash(window.location.hash));
@@ -453,112 +554,42 @@ function usePanelThread(): [string | null, (id: string | null) => void] {
     return [openId, setOpenId];
 }
 
-/** The Threads tab: the thread list and artifact strip, or one opened thread or artifact. */
-function ThreadsPane({ scope, chats, chatsTruncated = false, taskId }: { scope: ChatScope; chats: ShellChat[]; chatsTruncated?: boolean; taskId: string | null }) {
-    const [openId, setOpenId] = usePanelThread();
-    const [openArtifact, setOpenArtifact] = useState<{ id: string; title: string } | null>(null);
-    const [openMeta, setOpenMeta] = useState<ChatHeaderMetadata | null>(null);
-    useEffect(() => { setOpenArtifact(null); }, [scopeSelection(scope), taskId]); // eslint-disable-line react-hooks/exhaustive-deps
-    useEffect(() => setOpenMeta(null), [openId]);
+/**
+ * A thread opened in the side panel (row ⋯ > Open in side panel), to watch it
+ * beside the project chat: one header row, then the live transcript and
+ * composer. File links cover the thread there, with ‹ back.
+ */
+function SideThread({ item, scope, chats, onClose }: { item: ThreadItem; scope: ChatScope; chats: ShellChat[]; onClose: () => void }) {
+    const [meta, setMeta] = useState<ChatHeaderMetadata | null>(null);
     const project = scope.kind === 'project' ? scope.project : null;
-    const group = scopeHasThreads(scope);
-    const { orchestratorId, threadsState, markThread, members } = useGroupMembers(group ? project : null, chats.length);
-    const sandbox = useRemoteProjectChats(group && project ? project.workspaceId : null, project?.baseUrl);
-    const [resolutions, markChat] = useChatResolutions();
-    // Renames and archives show at once, ahead of the next chat list refresh.
-    const [titles, setTitles] = useState<Record<string, string>>({});
-    const [archived, setArchived] = useState<ReadonlySet<string>>(() => new Set());
-    // Read state of the listed chats (this server's chats only; sandbox threads have none).
-    const summaries = useMemo(() => new Map(chats.flatMap(chat => [chat.summary, ...chat.threads.map(t => t.summary)]).map(sm => [sm.id, sm])), [chats]);
-    const owners = useMemo(() => [...new Set([...summaries.values()].map(sm => sm.workspaceId ?? scopeWorkspace(scope)))], [summaries, scope]);
-    const seen = useSeenMap(owners, baseUrlOf(scope), chats.length);
-    const items = panelThreads(chats, scope, taskId, { orchestratorId, sandbox: sandbox.chats, threads: threadsState, resolutions })
-        .filter(item => !archived.has(item.id))
-        .map(item => {
-            const summary = summaries.get(item.id);
-            const next = titles[item.id] ? { ...item, title: titles[item.id] } : item;
-            // Resolved threads count as read, so chats from before the Projects look stay quiet.
-            if (!seen || !summary || item.linkId || seenStampFor(summary) === null) return next;
-            return { ...next, unread: !next.resolved && item.id !== openId && isUnread(summary, seen) };
-        });
-    const toast = useContext(ToastContext);
-    const { markPoppedOut } = usePopOut();
     const selection = scopeSelection(scope);
-    const baseUrl = scope.kind === 'project' ? scope.project.baseUrl : undefined;
-    // Artifacts: every one in a local project, or the ones the open repo or global chat saved. Remote projects skip the strip.
-    const artifactWorkspace = baseUrl ? null : scope.kind === 'project' ? scope.project.workspaceId : taskId ? GLOBAL_WORKSPACE_ID : null;
-    const refreshKey = items.map(i => `${i.id}:${i.state}:${i.activityAt ?? ''}`).join('|');
-    const artifacts = useArtifacts(artifactWorkspace, group ? undefined : taskId ?? undefined, refreshKey) ?? [];
-    // PR chat bindings live under the repos' origins: the project's member repos, and the chats' own repos.
-    const prRepos = useMemo(() => [...new Set([...(members ?? []).map(m => m.workspaceId), ...owners])], [members, owners]);
-    const prBindings = useThreadPrBindings(prRepos, refreshKey, !baseUrl);
-    // Each row's outputs: its bound PRs and its artifacts (newest first, as listed).
-    const rows = items.map(item => {
-        const boundPrs = item.linkId ? undefined : prBindings.get(item.id);
-        const own = artifactWorkspace ? artifacts.filter(a => a.processId === item.id).map(a => ({ id: a.id, title: a.title })) : [];
-        return boundPrs || own.length ? { ...item, ...(boundPrs ? { boundPrs } : {}), ...(own.length ? { artifacts: own } : {}) } : item;
-    });
-
-    const open = openId ? rows.find(i => i.id === openId) ?? null : null;
-    const back = () => setOpenId(null);
-    const local = !baseUrl;
-    const markRead = (id: string, read: boolean) => {
-        const summary = summaries.get(id);
-        const stamp = summary ? seenStampFor(summary) : null;
-        if (!summary || !stamp) return;
-        const owner = summary.workspaceId ?? scopeWorkspace(scope);
-        const done = read
-            ? patchSeenState(owner, [{ processId: id, seenAt: stamp }], { baseUrl })
-            : deleteSeenEntry(owner, id, { baseUrl });
-        done.catch(err => toast?.addToast(getSpaCocClientErrorMessage(err, 'Could not change the read state.'), 'error'));
-    };
-    const actions: ThreadActions = {
-        onOpen: id => { setOpenId(id); if (summaries.has(id)) markRead(id, true); },
-        onMarkRead: markRead,
-        onOpenArtifact: (id, title) => setOpenArtifact({ id, title }),
-        ...(local ? {
-            onMark: (id: string, resolved: boolean) => (id.startsWith('sandbox:') ? markThread(id, resolved) : markChat(id, resolved)),
-            onPopOut: (id: string) => openChatPopOut({ taskId: id, workspaceId: taskWorkspaceId(chats, id, scopeWorkspace(scope)), sourceSelectionId: selection, markPoppedOut, addToast: toast?.addToast }),
-            onRename: async (id: string, title: string) => {
-                await getSpaCocClient().processes.update(id, { customTitle: title });
-                setTitles(prev => ({ ...prev, [id]: title }));
-            },
-            onArchive: (ids: string[]) => {
-                setArchived(prev => new Set([...prev, ...ids]));
-                for (const id of ids) {
-                    getSpaCocClient().processes.archive(id, true).catch(err => {
-                        setArchived(prev => { const next = new Set(prev); next.delete(id); return next; });
-                        toast?.addToast(getSpaCocClientErrorMessage(err, 'Could not archive the thread.'), 'error');
-                    });
-                }
-            },
-        } : {}),
-    };
-    // The opened thread, Claude-app style: one header row, then the live
-    // transcript and composer. The list stays mounted underneath (hidden), so
-    // going back lands where the user left it.
-    const threadView = open && (
+    return (
         <div className="flex min-h-0 flex-1 flex-col outline-none" data-testid="projects-panel-thread" tabIndex={-1}
-            onKeyDown={event => backOnEscape(event, back)}>
-            <ThreadPanelHeader title={open.title} stage={itemStage(open)} failed={open.state === 'failed'} meta={openMeta} onBack={back}
-                outputs={<ThreadOutputsBar item={open} onOpenArtifact={actions.onOpenArtifact} />}
-                href={open.linkId ? remoteChatHash(selection, open.linkId, open.processId) : chatHash(selection, open.id)} />
+            onKeyDown={event => closeOnEscape(event, onClose)}>
+            <ThreadPanelHeader title={item.title} stage={itemStage(item)} failed={item.state === 'failed'} meta={meta} onClose={onClose}
+                href={threadHash(selection, item)} />
             <div className="flex min-h-0 flex-1 flex-col">
-                {/* The panel shows the main chat's tabs, so an embedded thread keeps its own surfaces. */}
+                {/* The panel hosts the main area's chat, so this thread keeps its own surfaces. */}
                 <UnifiedPanelHostProvider host={null}>
-                    {open.linkId && project
-                        ? <RemoteChatPane key={open.id} project={project} linkId={open.linkId} processId={open.processId} embedded onHeaderMetadataChange={setOpenMeta} />
-                        : <ChatDetail key={open.id} taskId={open.id} workspaceId={taskWorkspaceId(chats, open.id, scopeWorkspace(scope))}
-                            sourceBaseUrl={baseUrl} sourceSelectionId={selection} standalone hideHeader onHeaderMetadataChange={setOpenMeta} fileLinksCover />}
+                    {item.linkId && project
+                        ? <RemoteChatPane key={item.id} project={project} linkId={item.linkId} processId={item.processId} embedded onHeaderMetadataChange={setMeta} />
+                        : <ChatDetail key={item.id} taskId={item.id} workspaceId={taskWorkspaceId(chats, item.id, scopeWorkspace(scope))}
+                            sourceBaseUrl={project?.baseUrl} sourceSelectionId={selection} standalone hideHeader onHeaderMetadataChange={setMeta} fileLinksCover />}
                 </UnifiedPanelHostProvider>
             </div>
         </div>
     );
+}
+
+/** A project's Threads page: its artifact strip and thread list, or one opened artifact. */
+function ThreadsPage({ threads, chatsTruncated = false, taskId }: { threads: ProjectThreads; chatsTruncated?: boolean; taskId: string | null }) {
+    const { rows, actions, artifacts, artifactWorkspace } = threads;
+    const [openArtifact, setOpenArtifact] = useState<{ id: string; title: string } | null>(null);
     if (openArtifact && artifactWorkspace) {
         return (
-            <div className="flex min-h-0 flex-1 flex-col" data-testid="projects-panel-artifact">
+            <div className="flex min-h-0 flex-1 flex-col" data-testid="projects-threads-artifact">
                 <div className="flex flex-none items-center gap-2 border-b border-[#e0e0e0] px-2 py-1.5 text-[12.5px] dark:border-[#2b2b2b]">
-                    <button type="button" onClick={() => setOpenArtifact(null)} aria-label="Back to threads" data-testid="projects-panel-back"
+                    <button type="button" onClick={() => setOpenArtifact(null)} aria-label="Back to threads" data-testid="projects-threads-back"
                         className="rounded-md px-1.5 text-[16px] leading-none text-[#616161] hover:bg-[#ececec] dark:hover:bg-[#2a2d2e]">‹</button>
                     <span className="min-w-0 flex-1 truncate font-medium">{openArtifact.title}</span>
                 </div>
@@ -568,51 +599,54 @@ function ThreadsPane({ scope, chats, chatsTruncated = false, taskId }: { scope: 
             </div>
         );
     }
+    const pageActions: ThreadActions = { ...actions, onOpenArtifact: (id, title) => setOpenArtifact({ id, title }) };
     return (
-        <>
-        {threadView}
-        <div className="flex min-h-0 flex-1 flex-col overflow-hidden bg-[#fafafa] dark:bg-[#1b1b1b]" style={open ? { display: 'none' } : undefined}>
-            <ArtifactStrip artifacts={artifacts} onOpen={a => setOpenArtifact({ id: a.id, title: a.title || 'Untitled' })} />
-            {items.length === 0
-                ? <div className="px-3 py-3 text-[12.5px] text-[#616161] dark:text-[#a0a0a0]" data-testid="projects-panel-threads">
-                    {group ? 'No threads in this project yet.' : 'This chat has not started any threads.'}
-                  </div>
-                : <ThreadList items={rows} taskId={taskId} actions={actions} moreResolved={chatsTruncated} />}
+        <div className="min-h-0 flex-1 overflow-y-auto" data-testid="projects-threads-page">
+            <div className="mx-auto flex w-full max-w-[860px] flex-col px-4 py-3">
+                <ArtifactStrip artifacts={artifacts} onOpen={a => setOpenArtifact({ id: a.id, title: a.title || 'Untitled' })} />
+                {rows.length === 0
+                    ? <div className="px-3 py-3 text-[12.5px] text-[#616161] dark:text-[#a0a0a0]" data-testid="projects-panel-threads">No threads in this project yet.</div>
+                    : <ThreadList items={rows} taskId={taskId} actions={pageActions} moreResolved={chatsTruncated} />}
+            </div>
         </div>
-        </>
     );
 }
 
-interface PanelProps { scope: ChatScope; chats: ShellChat[]; chatsTruncated?: boolean; taskId: string | null; choices: ProjectChoice[]; onClose: () => void }
+interface PanelProps {
+    scope: ChatScope;
+    taskId: string | null;
+    panelChatId?: string | null;
+    layoutWidth?: number;
+    /** A thread opened beside the main area: the panel's first tab while it is open. */
+    sideThread?: { title: string; content: ReactNode; onClose: () => void };
+}
 
-const THREADS_ICON = <svg width="13" height="13" viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.4"><rect x="2" y="2.5" width="12" height="11" rx="2" /><path d="M5 6h6M5 8.5h6M5 11h4" /></svg>;
-const CONTEXT_ICON = <svg width="13" height="13" viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.4"><path d="M8 4.5C6.5 3.3 4.5 3 2 3v9.5c2.5 0 4.5.3 6 1.5 1.5-1.2 3.5-1.5 6-1.5V3c-2.5 0-4.5.3-6 1.5zM8 4.5V14" /></svg>;
+const THREAD_ICON = <svg width="13" height="13" viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.4" aria-hidden="true"><path d="M3 3.5h10v7H7l-3 2.5v-2.5H3z" /></svg>;
 
 /** Remote clone key the panel routes through, or null for this server. */
 function scopeRoutingRef(scope: ChatScope): string | null {
     return scope.kind === 'project' && scope.project.baseUrl ? scope.project.selectionId : null;
 }
 
-/** Threads and Context belong to projects; a plain chat or a single repo gets the classic panel alone. */
+/** Projects (repo groups) have threads, a Threads page and a Context page; a plain chat or a single repo has neither. */
 export function scopeHasThreads(scope: ChatScope): boolean {
     return scope.kind === 'project' && scope.project.kind === 'group';
 }
 
 /**
- * The classic right panel, with Threads and Context as its first two tabs
- * (local and remote projects alike: a remote one routes through its server). Its file, tool and web tabs follow the open
- * chat, "+" is the classic resource menu, and the left edge is its resize handle.
+ * The classic right panel: files, diffs, Explorer, Git, Automation and
+ * artifacts, for the chat in the main area (local and remote projects alike:
+ * a remote one routes through its server). "+" is the classic resource menu,
+ * and the left edge is its resize handle.
  */
-function ResourcePanel({ scope, chats, chatsTruncated, taskId, choices, onClose, open, panelChatId = taskId, layoutWidth }: PanelProps & { open: boolean; panelChatId?: string | null; layoutWidth?: number }) {
+function ResourcePanel({ scope, taskId, panelChatId = taskId, layoutWidth, sideThread }: PanelProps) {
     const workspaceId = scopeWorkspace(scope);
     const project = scope.kind === 'project' ? scope.project : null;
     const { members } = useGroupMembers(project);
     const targets = useMemo(() => (project?.kind === 'group' && members ? repoGroupDockTargets(workspaceId, members) : undefined), [project?.kind, members, workspaceId]);
-    // Wide enough for Threads, Context and a few resource tabs side by side.
     // Dragging it wider stops where the chat on the left would get narrower
     // than its minimum, measured against the real row, not the classic layout.
     const dock = useWorkspaceDock(workspaceId, targets, PROJECT_PANEL_INITIAL_WIDTH, layoutWidth);
-    const withThreads = scopeHasThreads(scope);
     // The app dispatcher turns on Git in "+", a Git tab's Open/Switch menus,
     // and the project's remembered Git repo, as in the classic project view.
     const { state, dispatch: appDispatch } = useApp();
@@ -629,19 +663,18 @@ function ResourcePanel({ scope, chats, chatsTruncated, taskId, choices, onClose,
         signal,
         match,
     }), [workspaceId, project?.kind, project?.baseUrl, panelChatId]);
-    const hostTabs = useMemo<UnifiedPanelHostTab[] | undefined>(() => !withThreads ? undefined : [
-        { id: 'threads', label: 'Threads', icon: THREADS_ICON, content: <ThreadsPane scope={scope} chats={chats} chatsTruncated={chatsTruncated} taskId={taskId} /> },
-        { id: 'context', label: 'Context', icon: CONTEXT_ICON, content: <div className="min-h-0 flex-1 overflow-y-auto bg-[#fafafa] dark:bg-[#1b1b1b]"><ContextTab scope={scope} taskId={taskId} choices={choices} /></div> },
-    ], [withThreads, scope, chats, taskId, choices]);
-    // Without host tabs the panel shows and hides itself, as in the classic look.
+    const hostTabs = useMemo<UnifiedPanelHostTab[] | undefined>(() => (sideThread ? [
+        { id: 'side-thread', label: sideThread.title, icon: THREAD_ICON, content: sideThread.content },
+    ] : undefined), [sideThread]);
     return (
         <>
-        <div className="hidden h-full flex-none lg:flex" data-testid="projects-side-panel" style={!withThreads || open ? undefined : { display: 'none' }}>
+        <div className="hidden h-full flex-none lg:flex" data-testid="projects-side-panel">
             <UnifiedRightPanel
                 workspaceId={workspaceId}
-                routingRef={scopeRoutingRef(scope)}
+                routingRef={routingRef}
                 chatId={panelChatId}
-                dock={withThreads ? { ...dock, isOpen: open } : dock}
+                dock={sideThread ? { ...dock, isOpen: true } : dock}
+                hostTabs={hostTabs}
                 workspaceRootPath={project?.kind === 'repo' ? project.rootPath : undefined}
                 targets={targets}
                 repoGroup={project?.kind === 'group' ? {
@@ -653,8 +686,7 @@ function ResourcePanel({ scope, chats, chatsTruncated, taskId, choices, onClose,
                     preferredGitMemberId: state.repoGroupGitMemberState?.[selectionId] ?? null,
                     onPreferGitMember: preferGitMember,
                 } : undefined}
-                hostTabs={hostTabs}
-                onHide={withThreads ? onClose : undefined}
+                onHide={() => { sideThread?.onClose(); setWorkspaceDockOpen(workspaceId, false); }}
                 appDispatch={appDispatch}
                 gitNavigator={project ? <ProjectGitNavigator project={project} members={members} chatId={panelChatId} routingRef={routingRef} /> : undefined}
             />
@@ -667,19 +699,6 @@ function ResourcePanel({ scope, chats, chatsTruncated, taskId, choices, onClose,
         )}
         </>
     );
-}
-
-function readPanelOpen(): boolean {
-    try { return window.localStorage.getItem(SIDE_PANEL_OPEN_KEY) !== '0'; } catch { return true; }
-}
-
-function usePanelOpen(): [boolean, (open: boolean) => void] {
-    const [open, setOpen] = useState(readPanelOpen);
-    const set = useCallback((next: boolean) => {
-        setOpen(next);
-        try { window.localStorage.setItem(SIDE_PANEL_OPEN_KEY, next ? '1' : '0'); } catch { /* private mode */ }
-    }, []);
-    return [open, set];
 }
 
 // ── Main pane ────────────────────────────────────────────────────────────────
@@ -838,14 +857,32 @@ export const ORCHESTRATOR_SUGGESTIONS: readonly string[] = [
     'Find what needs my review',
 ];
 
-/** The project chat header: the project's icon and name, its ⋯ menu, and Settings on the right. */
-function ProjectChatHeader({ project, menu }: { project: ShellProject; menu?: ProjectHeaderMenu }) {
+const PROJECT_PAGES: Array<{ view: ProjectPage | undefined; label: string }> = [
+    { view: undefined, label: 'Chat' },
+    { view: 'threads', label: 'Threads' },
+    { view: 'context', label: 'Context' },
+];
+
+/** The project header: the project's icon and name, its ⋯ menu, the Chat / Threads / Context pages, and Settings on the right. */
+function ProjectChatHeader({ project, menu, view }: { project: ShellProject; menu?: ProjectHeaderMenu; view?: ProjectPage }) {
     return (
         <div className="flex h-[52px] flex-none items-center gap-2.5 border-b border-[#e5e5e5] px-3.5 dark:border-[#2b2b2b]" data-testid="projects-orchestrator-header">
             <ProjectIcon icon={project.icon} color={project.color} size="lg" />
             <h1 className="m-0 min-w-0 truncate text-[15px] font-medium text-[#1e1e1e] dark:text-[#e0e0e0]">{project.name}</h1>
             {menu && <ProjectMenuButton project={project} pinned={menu.pinned} onAction={menu.onAction} placement="header" />}
             {project.serverLabel && <span className="truncate text-[12px] text-[#616161] dark:text-[#a0a0a0]">on {project.serverLabel}</span>}
+            <nav className="ml-2 flex flex-none items-center gap-1" aria-label="Project pages" data-testid="projects-pages">
+                {PROJECT_PAGES.map(page => (
+                    <a key={page.label} href={projectHash(project.selectionId, page.view)} aria-current={page.view === view ? 'page' : undefined}
+                        data-testid={`projects-page-${page.view ?? 'chat'}`}
+                        className={cn('rounded-md px-2.5 py-1 text-[12.5px] no-underline',
+                            page.view === view
+                                ? 'bg-[#ececec] font-medium text-[#1e1e1e] dark:bg-[#2f2f2f] dark:text-[#e0e0e0]'
+                                : 'text-[#616161] hover:bg-[#f0f0f0] dark:text-[#a0a0a0] dark:hover:bg-[#2a2d2e]')}>
+                        {page.label}
+                    </a>
+                ))}
+            </nav>
             <span className="flex-1" />
             {menu && (
                 <button type="button" onClick={() => menu.onAction('settings')} aria-label="Project settings" title="Project settings"
@@ -866,10 +903,12 @@ function ProjectChatHeader({ project, menu }: { project: ShellProject; menu?: Pr
  * orchestrator chat (which plans and starts threads but never changes anything
  * itself), or a greeting with ways to begin above the unchanged composer.
  */
-export function OrchestratorPane({ project, menu }: { project: ShellProject; menu?: ProjectHeaderMenu }) {
+export function OrchestratorPane({ project, menu, view, page }: { project: ShellProject; menu?: ProjectHeaderMenu; view?: ProjectPage; page?: ReactNode }) {
     const { members, orchestratorId, models, error, reload } = useGroupMembers(project);
-    let body: JSX.Element;
-    if (members === null && !error) {
+    let body: ReactNode;
+    if (view && page) {
+        body = page;
+    } else if (members === null && !error) {
         body = <div className="p-6 text-[13px] text-[#616161] dark:text-[#a0a0a0]" data-testid="projects-orchestrator-loading">Loading…</div>;
     } else if (members === null) {
         // The details never loaded, so whether an orchestrator exists is
@@ -916,7 +955,7 @@ export function OrchestratorPane({ project, menu }: { project: ShellProject; men
     }
     return (
         <div className="flex h-full min-h-0 min-w-0 flex-1 flex-col" data-testid="projects-orchestrator">
-            <ProjectChatHeader project={project} menu={menu} />
+            <ProjectChatHeader project={project} menu={menu} view={view} />
             {body}
         </div>
     );
@@ -937,17 +976,29 @@ export interface ProjectViewProps {
     remoteChatProcessId?: string | null;
     /** The project ⋯ menu in the orchestrator header. */
     projectMenu?: ProjectHeaderMenu;
+    /** On a project's landing page: its Threads or Context page instead of the project chat. */
+    view?: ProjectPage;
+    /** The project's threads (projects with threads), for its Threads page. */
+    threads?: ProjectThreads;
 }
 
-export function ProjectView({ scope, chats, chatsTruncated, taskId, choices, remoteChatId = null, remoteChatProcessId = null, projectMenu }: ProjectViewProps) {
-    const [panelOpen, setPanelOpen] = usePanelOpen();
+export function ProjectView({ scope, chats, chatsTruncated, taskId, choices, remoteChatId = null, remoteChatProcessId = null, projectMenu, view, threads }: ProjectViewProps) {
     const selection = scopeSelection(scope);
     const workspaceId = scopeWorkspace(scope);
     const baseUrl = scope.kind === 'project' ? scope.project.baseUrl : undefined;
-    // Projects always show Threads/Context; a plain chat or repo chat shows only
+    // A project always has the panel; a plain chat or repo chat shows only
     // its own resource tabs, so a new chat there has no panel.
     const hasThreads = scopeHasThreads(scope);
     const showPanel = hasThreads || taskId !== null;
+    // A thread opened beside the main area (not the one the main area shows).
+    const [sideId, setSideId] = usePanelThread();
+    const sideItem = hasThreads && sideId && sideId !== taskId ? threads?.rows.find(row => row.id === sideId) ?? null : null;
+    const closeSide = useCallback(() => setSideId(null), [setSideId]);
+    const sideThread = useMemo(() => (sideItem ? {
+        title: sideItem.title,
+        content: <SideThread item={sideItem} scope={scope} chats={chats} onClose={closeSide} />,
+        onClose: closeSide,
+    } : undefined), [sideItem, scope, chats, closeSide]);
     // On a project's landing page the orchestrator is the open chat, so its
     // Automation tab, artifacts and chat-scoped tabs show in the panel.
     const { orchestratorId } = useGroupMembers(scope.kind === 'project' && scope.project.kind === 'group' && !remoteChatId ? scope.project : null, chats.length);
@@ -959,18 +1010,20 @@ export function ProjectView({ scope, chats, chatsTruncated, taskId, choices, rem
     const routingRef = scopeRoutingRef(scope);
     const unifiedHost = useMemo(() => (showPanel ? { workspaceId, chatId: panelChatId, routingRef } : null),
         [showPanel, workspaceId, panelChatId, routingRef]);
-    // Anything revealing the panel (a file link, a canvas) shows it again.
-    useEffect(() => hasThreads ? subscribeWorkspaceDockReveal(workspaceId, () => setPanelOpen(true)) : undefined,
-        [hasThreads, workspaceId, setPanelOpen]);
-    // Without a Context tab, moving the chat lives in the chat header's ⋯ menu.
+    // Moving the open chat lives in the chat header's ⋯ menu.
     const [movingId, setMovingId] = useState<string | null>(null);
     useEffect(() => setMovingId(null), [taskId]);
     const rowRef = useRef<HTMLDivElement>(null);
     const { width: rowWidth } = useContainerWidth(rowRef);
     const canMove = scope.kind === 'project' || choices.some(c => !c.remote && c.selectionId !== selection);
-    const headerActions = useMemo<ChatHeaderExtraActions | null>(() => (hasThreads || baseUrl || !canMove ? null : id => [
+    const headerActions = useMemo<ChatHeaderExtraActions | null>(() => (baseUrl || !canMove ? null : id => [
         { key: 'move-to-project', label: 'Move to project…', icon: <MoveIcon />, onClick: () => setMovingId(id) },
-    ]), [hasThreads, baseUrl, canMove]);
+    ]), [baseUrl, canMove]);
+    const page = view === 'threads' && threads
+        ? <ThreadsPage threads={threads} chatsTruncated={chatsTruncated} taskId={taskId} />
+        : view === 'context'
+        ? <div className="min-h-0 flex-1 overflow-y-auto" data-testid="projects-context-page"><div className="mx-auto w-full max-w-[860px] py-2"><ContextTab scope={scope} taskId={null} choices={choices} /></div></div>
+        : undefined;
     return (
         <ChatPreferencesProvider workspaceId={workspaceId}>
             <ChatHeaderExtraActionsProvider actions={headerActions}>
@@ -982,19 +1035,14 @@ export function ProjectView({ scope, chats, chatsTruncated, taskId, choices, rem
                         : taskId
                         ? <>
                             {scope.kind === 'project' && scope.project.kind === 'repo' && <RepoBackBar project={scope.project} />}
-                            <ChatDetail key={`${selection}|${taskId}|${chatWorkspace}`} taskId={taskId} workspaceId={chatWorkspace} sourceBaseUrl={baseUrl} sourceSelectionId={selection} />
+                            <ChatDetail key={`${selection}|${taskId}|${chatWorkspace}`} taskId={taskId} workspaceId={chatWorkspace} sourceBaseUrl={baseUrl} sourceSelectionId={selection}
+                                headerCrumb={hasThreads && scope.kind === 'project' ? { label: scope.project.name, href: projectHash(selection) } : undefined} />
                           </>
                         : scope.kind === 'project' && scope.project.kind === 'group'
-                        ? <OrchestratorPane project={scope.project} menu={projectMenu} />
+                        ? <OrchestratorPane project={scope.project} menu={projectMenu} view={page ? view : undefined} page={page} />
                         : <NewChatPane scope={scope} chats={chats} choices={choices} />}
                 </div>
-                {showPanel && <ResourcePanel scope={scope} chats={chats} chatsTruncated={chatsTruncated} taskId={taskId} panelChatId={panelChatId} choices={choices} open={panelOpen} onClose={() => setPanelOpen(false)} layoutWidth={rowWidth || undefined} />}
-                {hasThreads && !panelOpen && (
-                    <button type="button" onClick={() => setPanelOpen(true)} data-testid="projects-panel-open"
-                        className="absolute right-3 top-14 z-10 hidden rounded-full border border-[#d4d4d4] bg-white px-3 py-1 text-[12px] shadow-sm hover:border-[#a0a0a0] lg:block dark:border-[#3c3c3c] dark:bg-[#252526]">
-                        Threads
-                    </button>
-                )}
+                {showPanel && <ResourcePanel scope={scope} taskId={taskId} panelChatId={panelChatId} layoutWidth={rowWidth || undefined} sideThread={sideThread} />}
             </div>
             </UnifiedPanelHostProvider>
             {movingId && (
