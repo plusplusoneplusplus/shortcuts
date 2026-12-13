@@ -384,11 +384,15 @@ export function taskWorkspaceId(chats: readonly ShellChat[], taskId: string | nu
  * links, pop-outs and the new-chat composer's post-send navigation all land in
  * the right place whichever shell is on.
  */
+/** An artifact, by the workspace that saved it (artifact ids are per workspace). */
+export interface ArtifactRef { workspaceId: string; artifactId: string }
+
 export type ShellRoute =
     | { kind: 'home' }
     | { kind: 'inbox' }
     | { kind: 'projects' }
-    | { kind: 'artifacts' }
+    /** `open`: the artifact shown beside the list (`#artifacts/<workspaceId>/<artifactId>`). */
+    | { kind: 'artifacts'; open?: ArtifactRef }
     | { kind: 'scheduled' }
     | { kind: 'search' }
     | { kind: 'messages'; chatId: string | null }
@@ -402,7 +406,11 @@ export function parseShellRoute(hash: string): ShellRoute {
     const segments = hashSegments(hash.split('?')[0]);
     if (segments[0] === 'inbox') {return { kind: 'inbox' };}
     if (segments[0] === 'projects') {return { kind: 'projects' };}
-    if (segments[0] === 'artifacts') {return { kind: 'artifacts' };}
+    if (segments[0] === 'artifacts') {
+        return segments[1] && segments[2]
+            ? { kind: 'artifacts', open: { workspaceId: decodeSegment(segments[1]), artifactId: decodeSegment(segments[2]) } }
+            : { kind: 'artifacts' };
+    }
     if (segments[0] === 'scheduled') {return { kind: 'scheduled' };}
     if (segments[0] === 'search') {return { kind: 'search' };}
     if (segments[0] === 'messages') {return { kind: 'messages', chatId: segments[1] ? decodeSegment(segments[1]) : null };}
@@ -455,6 +463,10 @@ export function remoteChatHash(selectionId: string, linkId: string, processId?: 
 export const INBOX_HASH = '#inbox';
 export const PROJECTS_HASH = '#projects';
 export const ARTIFACTS_HASH = '#artifacts';
+/** One artifact open on the Artifacts page, so Back closes it and the URL can be shared or reloaded. */
+export function artifactHash(workspaceId: string, artifactId: string): string {
+    return `${ARTIFACTS_HASH}/${encodeSegment(workspaceId)}/${encodeSegment(artifactId)}`;
+}
 export const SCHEDULED_HASH = '#scheduled';
 export const SEARCH_HASH = '#search';
 export const MESSAGES_HASH = '#messages';

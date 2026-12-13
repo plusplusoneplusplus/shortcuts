@@ -268,6 +268,7 @@ export interface LanguageServerClientOptions {
     ) => LanguageServerUnavailableInfo | null;
 }
 
+const CONNECTING = 0;
 const OPEN = 1;
 
 /** An in-flight external-source read or token request, correlated by its own request id. */
@@ -587,11 +588,7 @@ export class LanguageServerClient {
             new LanguageServerClientError('disconnected', 'Language-server clone route changed'),
         );
         if (socket) {
-            try {
-                socket.close(1000, 'clone route changed');
-            } catch {
-                // The stale endpoint may already have closed itself.
-            }
+            closeSocketQuietly(socket, 'clone route changed');
         }
 
         if (blocked) {
@@ -657,11 +654,7 @@ export class LanguageServerClient {
             new LanguageServerClientError('disconnected', `Language-server connection closed: ${reason}`),
         );
         if (socket) {
-            try {
-                socket.close(1000, reason);
-            } catch {
-                /* already gone */
-            }
+            closeSocketQuietly(socket, reason);
         }
         this.setStatus(this.disposed ? 'closed' : 'idle');
     }
@@ -1281,4 +1274,30 @@ export function resetLanguageServerClientsForTests(): void {
         client.dispose();
     }
     clientsByKey.clear();
+}
+
+/**
+ * Close a socket this client no longer wants. Closing one that is still
+ * connecting makes the browser log "WebSocket is closed before the connection
+ * is established" (every route change with a code file open), so such a
+ * socket is closed as soon as it opens instead. Its handlers are detached
+ * either way: the client has already moved on.
+ */
+export function closeSocketQuietly(socket: SocketLike, reason: string): void {
+    socket.onmessage = null;
+    socket.onerror = null;
+    socket.onclose = null;
+    if (socket.readyState === CONNECTING) {
+        socket.onopen = () => {
+            socket.onopen = null;
+            try { socket.close(1000, reason); } catch { /* already gone */ }
+        };
+        return;
+    }
+    socket.onopen = null;
+    try {
+        socket.close(1000, reason);
+    } catch {
+        /* already gone */
+    }
 }

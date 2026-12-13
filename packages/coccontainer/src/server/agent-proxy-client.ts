@@ -67,7 +67,8 @@ export class AgentProxyClient {
      */
     async forward(agent: Agent, req: http.IncomingMessage, res: http.ServerResponse, url: URL, rest: string): Promise<void> {
         const inboundId = this.inboundId(agent);
-        process.stderr.write(`[agent-proxy] ${req.method} /api/${rest} → agent=${agent.name} inboundId=${inboundId ?? 'none'} hasAgent=${inboundId ? this.agentManager.hasAgent(inboundId) : false}\n`);
+        const target = agentPath(rest);
+        process.stderr.write(`[agent-proxy] ${req.method} ${target} → agent=${agent.name} inboundId=${inboundId ?? 'none'} hasAgent=${inboundId ? this.agentManager.hasAgent(inboundId) : false}\n`);
         if (inboundId && this.agentManager.hasAgent(inboundId)) {
             try {
                 // Collect request body
@@ -85,7 +86,7 @@ export class AgentProxyClient {
                 const response = await this.agentManager.proxyRequest(
                     inboundId,
                     req.method ?? 'GET',
-                    `/api/${rest}${url.search}`,
+                    `${target}${url.search}`,
                     headers,
                     body,
                 );
@@ -115,6 +116,14 @@ export class AgentProxyClient {
             res.end(JSON.stringify({ error: 'Agent not connected via WebSocket channel' }));
             return;
         }
-        pipeRequest(effectiveAddr, req, res, `/api/${rest}${url.search}`);
+        pipeRequest(effectiveAddr, req, res, `${target}${url.search}`);
     }
+}
+
+/**
+ * The agent-side path for `/api/agent/:id/<rest>`: REST routes live under
+ * `/api`, Connect RPC services under `/rpc`.
+ */
+export function agentPath(rest: string): string {
+    return rest.startsWith('rpc/') ? `/${rest}` : `/api/${rest}`;
 }

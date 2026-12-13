@@ -1,7 +1,7 @@
 import { create } from '@bufbuild/protobuf';
 import { timestampFromDate } from '@bufbuild/protobuf/wkt';
 import { Code, ConnectError, type ConnectRouter, type ServiceImpl } from '@connectrpc/connect';
-import { DocumentKind, DocumentSchema, DocumentService, type Document } from '@plusplusoneplusplus/coc-api';
+import { DocumentKind, DocumentSchema, DocumentService, snippetAround, type Document, type DocumentSearchResult } from '@plusplusoneplusplus/coc-api';
 import type { ProcessStore } from '@plusplusoneplusplus/forge';
 import { GLOBAL_WORKSPACE_ID } from '../workspaces/global-workspace';
 import { isRepoGroupWorkspaceId } from '../workspaces/repo-group-workspace';
@@ -190,6 +190,42 @@ export function registerDocumentService(router: ConnectRouter, deps: DocumentSer
                 ...(scope.chatId ? { processId: scope.chatId } : {}),
             });
             return { document: fromArtifact({ ...json.canvas, kind: 'markdown' }) };
+        },
+
+        async searchDocuments(req) {
+            const query = req.query.trim();
+            if (!query) {throw new ConnectError('query is required', Code.InvalidArgument);}
+            const limit = Math.min(req.limit > 0 ? req.limit : 50, 200);
+            const scope = await scopeOf(req);
+            const result = (document: Document, line: number, text: string): DocumentSearchResult[] => {
+                const hit = snippetAround(text, query, 10_000);
+                return hit ? [{ $typeName: 'coc.v1.DocumentSearchResult', document, line, snippet: hit.snippet, highlights: hit.highlights.map(h => ({ $typeName: 'coc.v1.TextRange', ...h })) }] : [];
+            };
+            const artifacts = await rest<{ artifacts: (ArtifactJson | null)[] }>(base(),
+                `/api/workspaces/${ws(scope.workspaceId)}/artifacts${scope.chatId ? `?processId=${encodeURIComponent(scope.chatId)}` : ''}`);
+            const byName = artifacts.json.artifacts.filter((a): a is ArtifactJson => !!a).map(fromArtifact).flatMap(d => result(d, 0, d.title));
+            const byText: DocumentSearchResult[] = [];
+            let truncated = false;
+            if (!scope.chatId) {
+                const notes = await rest<{ results?: { path: string; matches: { line: number; text: string }[] }[]; truncated?: boolean }>(base(),
+                    `/api/workspaces/${ws(scope.workspaceId)}/notes/search?q=${encodeURIComponent(query)}`).catch(() => ({ json: { results: [], truncated: false } }));
+                truncated = notes.json.truncated ?? false;
+                for (const r of notes.json.results ?? []) {
+                    const document = fromNote(scope.workspaceId, r.path, undefined);
+                    for (const m of r.matches) {
+                        (m.line === 0 ? byName : byText).push(...result(document, m.line, m.line === 0 ? document.title : m.text));
+                    }
+                }
+            }
+            const all = [...byName, ...byText];
+            return { results: all.slice(0, limit), truncated: truncated || all.length > limit };
+        },
+
+        async deleteDocument(req) {
+            const ref = decodeDocumentId(req.id);
+            if (ref.kind !== 'note') {throw new ConnectError('only notes can be deleted', Code.FailedPrecondition);}
+            await rest(base(), `/api/workspaces/${ws(ref.workspaceId)}/notes/path?path=${encodeURIComponent(ref.path)}`, 'DELETE');
+            return {};
         },
     };
     router.service(DocumentService, impl);

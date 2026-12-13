@@ -2,6 +2,7 @@ syntax = "proto3";
 
 package coc.v1;
 
+import "coc/v1/common.proto";
 import "google/protobuf/timestamp.proto";
 
 // DocumentService reads and edits the documents a chat or project keeps:
@@ -15,6 +16,10 @@ service DocumentService {
   // merge, and retry.
   rpc UpdateDocument(UpdateDocumentRequest) returns (UpdateDocumentResponse);
   rpc CreateDocument(CreateDocumentRequest) returns (CreateDocumentResponse);
+  // SearchDocuments finds notes by name and text, and artifacts by title.
+  rpc SearchDocuments(SearchDocumentsRequest) returns (SearchDocumentsResponse);
+  // DeleteDocument deletes a note. Artifacts can't be deleted (FAILED_PRECONDITION).
+  rpc DeleteDocument(DeleteDocumentRequest) returns (DeleteDocumentResponse);
 }
 
 enum DocumentKind {
@@ -97,3 +102,35 @@ message CreateDocumentRequest {
 message CreateDocumentResponse {
   Document document = 1;
 }
+
+message SearchDocumentsRequest {
+  // Same scope as ListDocumentsRequest.
+  string project_id = 1;
+  string repo_id = 2;
+  string chat_id = 3;
+  string query = 4;
+  // Default 50, at most 200.
+  int32 limit = 5;
+}
+
+message SearchDocumentsResponse {
+  // Name and title matches first, then text matches.
+  repeated DocumentSearchResult results = 1;
+  // There were more matches than limit.
+  bool truncated = 2;
+}
+
+message DocumentSearchResult {
+  Document document = 1;
+  // 1-based line of a text match; 0 when the name or title matched.
+  int32 line = 2;
+  // The matching line, or the title.
+  string snippet = 3;
+  repeated TextRange highlights = 4;
+}
+
+message DeleteDocumentRequest {
+  string id = 1;
+}
+
+message DeleteDocumentResponse {}

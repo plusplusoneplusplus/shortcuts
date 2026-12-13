@@ -4,7 +4,7 @@
 
 import { describe, it, expect, vi } from 'vitest';
 import { URL } from 'url';
-import { AgentProxyClient } from '../../src/server/agent-proxy-client';
+import { AgentProxyClient, agentPath } from '../../src/server/agent-proxy-client';
 import type { Agent } from '../../src/store';
 
 function agent(partial: Partial<Agent>): Agent {
@@ -108,5 +108,13 @@ describe('AgentProxyClient.forward', () => {
         await client.forward(agent({ address: 'inbound://xyz' }), req, res, new URL('http://localhost/api/agent/a1/x'), 'x');
         expect(writeHead).toHaveBeenCalledWith(502, { 'Content-Type': 'application/json' });
         expect(end).toHaveBeenCalledWith(JSON.stringify({ error: 'Proxy via channel failed', message: 'boom' }));
+    });
+});
+
+describe('agentPath', () => {
+    it('keeps REST under /api and passes Connect RPC through to /rpc', () => {
+        expect(agentPath('processes')).toBe('/api/processes');
+        expect(agentPath('rpc/coc.v1.SandboxService/ListSandboxes')).toBe('/rpc/coc.v1.SandboxService/ListSandboxes');
+        expect(agentPath('rpcish')).toBe('/api/rpcish');
     });
 });

@@ -189,7 +189,7 @@ export function ProjectsShell({ onAdminOpen }: { onAdminOpen: () => void }) {
     } else if (route.kind === 'messages') {
         main = <MessagesView chatId={route.chatId} isMobile={isMobile} />;
     } else if (route.kind === 'artifacts') {
-        main = <ArtifactsView sources={localSources} />;
+        main = <ArtifactsView sources={localSources} open={route.open ?? null} />;
     } else if (route.kind === 'search') {
         main = <SearchView />;
     } else if (route.kind === 'scheduled') {

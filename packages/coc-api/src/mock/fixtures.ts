@@ -1,7 +1,8 @@
 import { create, type MessageInitShape } from '@bufbuild/protobuf';
 import { timestampFromDate } from '@bufbuild/protobuf/wkt';
-import { ChatKind, ChatSchema, ChatState, ChecksState, MessageSchema, PullRequestState, Role, ToolCallStatus, ChecklistItemStatus, type Chat, type Message } from '../gen/coc/v1/chat_pb';
+import { ChatKind, ChatMode, ChatSchema, ChatState, MessageSchema, Role, ToolCallStatus, ChecklistItemStatus, type Chat, type Message } from '../gen/coc/v1/chat_pb';
 import { ModelChoiceSchema } from '../gen/coc/v1/common_pb';
+import { ChecksState, PullRequestState } from '../gen/coc/v1/pull_request_pb';
 import { DocumentKind, DocumentSchema, type Document } from '../gen/coc/v1/document_pb';
 import { EnvironmentSchema, ProjectSchema, RepoSchema, type Environment, type Project, type Repo } from '../gen/coc/v1/project_pb';
 import { ProviderSchema, type Provider } from '../gen/coc/v1/provider_pb';
@@ -61,23 +62,27 @@ export function defaultMockData(now: Date = new Date()): MockData {
 
     const chat = (init: MessageInitShape<typeof ChatSchema> & { id: string; title: string; minutesAgo: number }) => {
         const { minutesAgo, ...rest } = init;
-        return create(ChatSchema, { kind: ChatKind.CHAT, state: ChatState.IDLE, model: sonnet, createdAt: at(minutesAgo + 30), updatedAt: at(minutesAgo), ...rest });
+        return create(ChatSchema, { kind: ChatKind.CHAT, state: ChatState.IDLE, model: sonnet, mode: ChatMode.AUTOPILOT, contextPercent: 12, createdAt: at(minutesAgo + 30), updatedAt: at(minutesAgo), ...rest });
     };
     const chats = [
         chat({ id: 'chat-coc-project', kind: ChatKind.PROJECT_CHAT, projectId: 'proj-coc', title: 'CoC', preview: 'Started two threads for the iOS app.', minutesAgo: 2 }),
         chat({ id: 'chat-coc-api', kind: ChatKind.THREAD, projectId: 'proj-coc', parentChatId: 'chat-coc-project', title: 'Move the API to Protobuf', state: ChatState.WORKING, statusLine: 'Running tests', minutesAgo: 1,
-            pullRequests: [{ number: 1312, url: 'https://github.com/example/shortcuts/pull/1312', title: 'coc-api: chat search, PR badges and schedules', state: PullRequestState.OPEN, checks: ChecksState.PENDING, repo: 'example/shortcuts' }] }),
+            pullRequests: [{ number: 1312, url: 'https://github.com/example/shortcuts/pull/1312', title: 'coc-api: chat search, PR badges and schedules', state: PullRequestState.OPEN, checks: ChecksState.PENDING, repo: 'example/shortcuts', repoId: 'repo-shortcuts' }] }),
         chat({ id: 'chat-coc-icon', kind: ChatKind.THREAD, projectId: 'proj-coc', parentChatId: 'chat-coc-project', title: 'Add an app icon', state: ChatState.NEEDS_YOU, unread: true, minutesAgo: 5,
-            pendingQuestion: { id: 'q-icon', text: 'Which icon style?', options: ['Monogram', 'Glyph'], recommended: 0, allowText: true } }),
+            pendingQuestion: { id: 'q-icon', text: 'Which icon style?', options: ['Monogram', 'Glyph'], recommended: 0, allowText: true }, pendingQuestions: [{ id: 'q-icon', text: 'Which icon style?', options: ['Monogram', 'Glyph'], recommended: 0, allowText: true }] }),
+        chat({ id: 'chat-coc-release', kind: ChatKind.THREAD, projectId: 'proj-coc', parentChatId: 'chat-coc-project', title: 'Plan the next release', state: ChatState.NEEDS_YOU, unread: true, minutesAgo: 7,
+            pendingQuestion: { id: 'q-release-day', text: 'Which day should the release go out?', options: ['Monday', 'Wednesday', 'Friday'], recommended: 1, allowText: true },
+            pendingQuestions: [{ id: 'q-release-day', text: 'Which day should the release go out?', options: ['Monday', 'Wednesday', 'Friday'], recommended: 1, allowText: true }, { id: 'q-release-platforms', text: 'Which platforms should it ship on?', options: ['macOS', 'Windows', 'Linux'], recommended: -1, multiple: true }] }),
         chat({ id: 'chat-coc-ci', kind: ChatKind.THREAD, projectId: 'proj-coc', parentChatId: 'chat-coc-project', title: 'Speed up CI', state: ChatState.REVIEW, minutesAgo: 60,
             pullRequests: [
-                { number: 1306, url: 'https://github.com/example/shortcuts/pull/1306', title: 'ci: cache the native build', state: PullRequestState.OPEN, checks: ChecksState.FAILING, repo: 'example/shortcuts' },
-                { number: 1300, url: 'https://github.com/example/shortcuts/pull/1300', title: 'ci: split the test jobs', state: PullRequestState.MERGED, repo: 'example/shortcuts' },
+                { number: 1306, url: 'https://github.com/example/shortcuts/pull/1306', title: 'ci: cache the native build', state: PullRequestState.OPEN, checks: ChecksState.FAILING, repo: 'example/shortcuts', repoId: 'repo-shortcuts' },
+                { number: 1300, url: 'https://github.com/example/shortcuts/pull/1300', title: 'ci: split the test jobs', state: PullRequestState.MERGED, repo: 'example/shortcuts', repoId: 'repo-shortcuts' },
             ] }),
         chat({ id: 'chat-coc-old', kind: ChatKind.THREAD, projectId: 'proj-coc', parentChatId: 'chat-coc-project', title: 'Fix the login bug', state: ChatState.DONE, minutesAgo: 600,
-            pullRequests: [{ number: 1290, url: 'https://github.com/example/shortcuts/pull/1290', title: 'Fix the login bug', state: PullRequestState.MERGED, repo: 'example/shortcuts' }] }),
+            pullRequests: [{ number: 1290, url: 'https://github.com/example/shortcuts/pull/1290', title: 'Fix the login bug', state: PullRequestState.MERGED, repo: 'example/shortcuts', repoId: 'repo-shortcuts' }] }),
         chat({ id: 'chat-global-1', title: 'Plan a trip to Kyoto', pinned: true, preview: 'Here is a 4-day plan.', minutesAgo: 30 }),
-        chat({ id: 'chat-global-2', title: 'Explain Connect RPC', state: ChatState.FAILED, statusLine: 'Usage limit reached', minutesAgo: 240 }),
+        chat({ id: 'chat-global-2', title: 'Explain Connect RPC', state: ChatState.FAILED, statusLine: 'Usage limit reached', minutesAgo: 240, mode: ChatMode.ASK,
+            usageLimit: { resetsAt: at(-90), retryAt: at(-91), message: 'Usage limit reached. It resets in 1h 30m.', attempt: 1 } }),
     ];
 
     const messages = [
@@ -94,6 +99,11 @@ export function defaultMockData(now: Date = new Date()): MockData {
         ] }),
         create(MessageSchema, { id: 'msg-3', chatId: 'chat-coc-icon', role: Role.ASSISTANT, createdAt: at(5), parts: [
             { id: 'p1', kind: { case: 'question', value: { id: 'q-icon', text: 'Which icon style?', options: ['Monogram', 'Glyph'], recommended: 0, allowText: true } } },
+        ] }),
+        create(MessageSchema, { id: 'msg-3b', chatId: 'chat-coc-release', role: Role.ASSISTANT, createdAt: at(7), parts: [
+            { id: 'p1', kind: { case: 'text', value: 'Two questions before I cut the release.' } },
+            { id: 'p2', kind: { case: 'question', value: { id: 'q-release-day', text: 'Which day should the release go out?', options: ['Monday', 'Wednesday', 'Friday'], recommended: 1, allowText: true } } },
+            { id: 'p3', kind: { case: 'question', value: { id: 'q-release-platforms', text: 'Which platforms should it ship on?', options: ['macOS', 'Windows', 'Linux'], recommended: -1, multiple: true } } },
         ] }),
         create(MessageSchema, { id: 'msg-4', chatId: 'chat-global-1', role: Role.USER, createdAt: at(31),
             parts: [{ id: 'p1', kind: { case: 'text', value: 'Plan 4 days in Kyoto.' } }] }),

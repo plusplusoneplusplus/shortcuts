@@ -67,19 +67,23 @@ export function ServerRuntimePanel({
                             <code className="ar-code">{config.configFilePath}</code>
                         </AdminRow>
                     )}
-                    <AdminRow name="Listening on">
+                    <AdminRow name="Listening on" keywords={`port host address ${resolved.serve?.host ?? '127.0.0.1'}:${resolved.serve?.port ?? '4000'}`}>
                         <code className="ar-code">{resolved.serve?.host ?? '127.0.0.1'}:{resolved.serve?.port ?? '4000'}</code>
                     </AdminRow>
                     {resolved.serve?.dataDir && (
-                        <AdminRow name="Data directory">
+                        <AdminRow name="Data directory" keywords="data dir folder path storage">
                             <code className="ar-code">{resolved.serve.dataDir}</code>
                         </AdminRow>
                     )}
                     {versionInfo && (
                         <AdminRow name="Version">
                             <code className="ar-code">{versionInfo.version}</code>
-                            <span className="ar-muted" style={{ fontSize: 12 }}>commit</span>
-                            <code className="ar-code" title={versionInfo.commit}>{versionInfo.commit.slice(0, 7)}</code>
+                            {versionInfo.commit && (
+                                <>
+                                    <span className="ar-muted" style={{ fontSize: 12 }}>commit</span>
+                                    <code className="ar-code" title={versionInfo.commit}>{versionInfo.commit.slice(0, 7)}</code>
+                                </>
+                            )}
                         </AdminRow>
                     )}
                 </div>

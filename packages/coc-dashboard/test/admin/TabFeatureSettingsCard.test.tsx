@@ -27,7 +27,7 @@ vi.mock('../../src/react/utils/config', () => ({
     isContainerMode: () => false,
 }));
 
-import { TabFeatureSettingsCard } from '../../src/react/admin/FeatureSettingsCard';
+import { TabFeatureSettingsCard, dataDirPath } from '../../src/react/admin/FeatureSettingsCard';
 import {
     useAdminFeatureSettings,
     getTabFeatureSettings,
@@ -41,7 +41,7 @@ const SECTION_TABS: SectionTab[] = ['ai', 'chat', 'appearance', 'editors', 'inte
 
 let controller: AdminFeatureSettings;
 
-function Harness({ tabs }: { tabs: SectionTab[] }) {
+function Harness({ tabs, placeholders }: { tabs: SectionTab[]; placeholders?: Record<string, string> }) {
     controller = useAdminFeatureSettings({ addToast: vi.fn() });
     return (
         <>
@@ -57,6 +57,7 @@ function Harness({ tabs }: { tabs: SectionTab[] }) {
                     onCancel={() => controller.handleCancelTab(tab)}
                     sources={{}}
                     isDefaultValue={() => true}
+                    placeholders={placeholders}
                 />
             ))}
         </>
@@ -82,6 +83,17 @@ beforeEach(() => {
 });
 
 describe('TabFeatureSettingsCard', () => {
+    it('shows the sandbox location default under the data dir the server runs with', () => {
+        render(<Harness tabs={['sandboxes']} placeholders={{ 'sandboxes.location': dataDirPath('/srv/coc-data/', 'sandboxes')! }} />);
+        expect(screen.getByTestId('input-sandboxes-location').getAttribute('placeholder')).toBe('/srv/coc-data/sandboxes');
+    });
+
+    it('joins data-dir paths in the server\'s own path style', () => {
+        expect(dataDirPath('C:\\coc', 'sandboxes')).toBe('C:\\coc\\sandboxes');
+        expect(dataDirPath('/home/u/.coc', 'sandboxes')).toBe('/home/u/.coc/sandboxes');
+        expect(dataDirPath(undefined, 'sandboxes')).toBeUndefined();
+    });
+
     it('edits the sandbox location as text and the sandbox cap as a number', async () => {
         render(<Harness tabs={['sandboxes']} />);
         const location = screen.getByTestId('input-sandboxes-location');

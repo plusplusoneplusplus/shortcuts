@@ -62,10 +62,19 @@ interface FeatureSettingRowProps {
     setFeatureValues: React.Dispatch<React.SetStateAction<FeatureValues>>;
     sources: Record<string, string>;
     isDefaultValue: (key: string) => boolean | undefined;
+    /** Placeholder that replaces the registry's static one (e.g. a path under the real data dir). */
+    placeholder?: string;
+}
+
+/** `<dataDir>/<name>` in the server's own path style, or undefined without a data dir. */
+export function dataDirPath(dataDir: string | undefined, name: string): string | undefined {
+    if (!dataDir) return undefined;
+    const sep = dataDir.includes('\\') && !dataDir.includes('/') ? '\\' : '/';
+    return dataDir.replace(/[\\/]+$/, '') + sep + name;
 }
 
 /** One registry-driven toggle/select row (label, badge, source badge, control). */
-function FeatureSettingRow({ def, groupHeading, featureValues, setFeatureValues, sources, isDefaultValue }: FeatureSettingRowProps) {
+function FeatureSettingRow({ def, groupHeading, featureValues, setFeatureValues, sources, isDefaultValue, placeholder }: FeatureSettingRowProps) {
     const ui = def.ui!;
     const { terms } = useAdminSettingsSearch();
     const badge = resolveFeatureBadge(def);
@@ -126,7 +135,7 @@ function FeatureSettingRow({ def, groupHeading, featureValues, setFeatureValues,
                     type="text"
                     className="ar-input"
                     value={String(featureValues[def.key] ?? '')}
-                    placeholder={ui.control.placeholder}
+                    placeholder={placeholder ?? ui.control.placeholder}
                     onChange={e => setFeatureValues(prev => ({ ...prev, [def.key]: e.target.value }))}
                     data-testid={ui.testId}
                     aria-label={ui.label}
@@ -191,6 +200,8 @@ export interface TabFeatureSettingsCardProps {
     title?: string;
     description?: string;
     'data-testid'?: string;
+    /** Per-key placeholders that replace the registry's static ones. */
+    placeholders?: Record<string, string>;
 }
 
 /**
@@ -213,6 +224,7 @@ export function TabFeatureSettingsCard({
     title = 'Features',
     description = 'Optional features for this area.',
     'data-testid': dataTestId = `settings-tab-features-${tab}`,
+    placeholders,
 }: TabFeatureSettingsCardProps) {
     const groups = FEATURE_CARD_GROUPS
         .map(group => ({
@@ -249,6 +261,7 @@ export function TabFeatureSettingsCard({
                             setFeatureValues={setFeatureValues}
                             sources={sources}
                             isDefaultValue={isDefaultValue}
+                            placeholder={placeholders?.[def.key]}
                         />
                     ))}
                 </div>

@@ -50,7 +50,7 @@ import {
 } from './adminNavigation';
 import { useAdminFeatureSettings } from './useAdminFeatureSettings';
 import { useAdminChatStyleSettings } from './useAdminChatStyleSettings';
-import { TabFeatureSettingsCard } from './FeatureSettingsCard';
+import { TabFeatureSettingsCard, dataDirPath } from './FeatureSettingsCard';
 import { AdminSubtabRow } from './AdminSubtabRow';
 import { TeamsIc3StatusCard } from './TeamsIc3StatusCard';
 import { SandboxDiskCard } from './SandboxDiskCard';
@@ -295,7 +295,7 @@ export function AdminPanel() {
     const dreamsTarget: AdminSaveShortcutTarget = { dirty: dreams.dreamsDirty, saving: dreams.dreamsSaving, onSave: dreams.handleSaveDreams };
     const saveShortcutTargets: AdminSaveShortcutTarget[] | null = searching
         // Search results span every section, so Ctrl/Cmd+S saves them all.
-        ? [...Object.values(settingsSaveTargets).flat(), featureTarget('browser'), featureTarget('sandboxes'), featureTarget('voice'), featureTarget('teams'), dreamsTarget]
+        ? [...Object.values(settingsSaveTargets).flat(), featureTarget('browser'), featureTarget('sandboxes'), featureTarget('voice'), featureTarget('teams'), dreamsTarget, { dirty: serverRuntime.serverNameDirty, saving: serverRuntime.serverNameSaving, onSave: serverRuntime.handleSaveServerName }]
         : activeTab === 'settings' && !isToolEmbedded && settingsSubTab !== 'advanced'
             ? settingsSaveTargets[settingsSubTab]
             : activeTab === 'server' && !isToolEmbedded
@@ -435,6 +435,10 @@ export function AdminPanel() {
         return current === def;
     }, [config?.defaults, resolved, defaults]);
 
+    // Path defaults follow the data dir the server actually runs with.
+    const sandboxesDefault = dataDirPath(config?.dataDir, 'sandboxes');
+    const featurePlaceholders = sandboxesDefault ? { 'sandboxes.location': sandboxesDefault } : undefined;
+
     // Registry toggles placed on a settings tab render in their own section
     // card below that tab's existing card(s).
     const renderTabFeatures = (tab: FeatureSettingTab, title?: string, description?: string, testId?: string) => (
@@ -451,6 +455,7 @@ export function AdminPanel() {
             onCancel={() => features.handleCancelTab(tab)}
             sources={sources}
             isDefaultValue={isDefaultValue}
+            placeholders={featurePlaceholders}
         />
     );
     const renderBrowserFeatures = () => renderTabFeatures(
@@ -458,6 +463,27 @@ export function AdminPanel() {
         'Browser features',
         'AI browser control and in-app page behavior. Saved to this server\'s config, separately from the desktop preferences.',
     );
+    const renderServerRuntime = () => (
+        <ServerRuntimePanel
+            config={config}
+            resolved={resolved}
+            versionInfo={versionInfo}
+            isContainer={isContainerMode()}
+            isDesktop={isDesktop}
+            sources={sources}
+            isDefaultValue={isDefaultValue}
+            addToast={addToast}
+            serverName={serverRuntime.serverName}
+            serverNameDirty={serverRuntime.serverNameDirty}
+            serverNameSaving={serverRuntime.serverNameSaving}
+            setServerName={serverRuntime.setServerName}
+            handleSaveServerName={serverRuntime.handleSaveServerName}
+            restarting={serverRuntime.restarting}
+            restartStatus={serverRuntime.restartStatus}
+            handleRestart={serverRuntime.handleRestart}
+        />
+    );
+
     const renderSandboxSettings = () => renderTabFeatures(
         'sandboxes',
         'Sandboxes',
@@ -884,6 +910,9 @@ export function AdminPanel() {
                                             {renderSettingsSection(sub)}
                                         </AdminSearchSection>
                                     ))}
+                                    <AdminSearchSection label={getAdminTabLabel('server', isContainerMode())} data-testid="admin-settings-search-section-server">
+                                        {renderServerRuntime()}
+                                    </AdminSearchSection>
                                     <AdminSearchSection label={getAdminTabLabel('browser', isContainerMode())} data-testid="admin-settings-search-section-browser">
                                         <DesktopBrowserPreferences />
                                         {renderBrowserFeatures()}
@@ -1018,24 +1047,7 @@ export function AdminPanel() {
 
                             {/* ── Server tab ── */}
                             {activeTab === 'server' && (
-                                <ServerRuntimePanel
-                                    config={config}
-                                    resolved={resolved}
-                                    versionInfo={versionInfo}
-                                    isContainer={isContainerMode()}
-                                    isDesktop={isDesktop}
-                                    sources={sources}
-                                    isDefaultValue={isDefaultValue}
-                                    addToast={addToast}
-                                    serverName={serverRuntime.serverName}
-                                    serverNameDirty={serverRuntime.serverNameDirty}
-                                    serverNameSaving={serverRuntime.serverNameSaving}
-                                    setServerName={serverRuntime.setServerName}
-                                    handleSaveServerName={serverRuntime.handleSaveServerName}
-                                    restarting={serverRuntime.restarting}
-                                    restartStatus={serverRuntime.restartStatus}
-                                    handleRestart={serverRuntime.handleRestart}
-                                />
+                                renderServerRuntime()
                             )}
                             {/* Desktop installation setting: renders only with the desktop bridge. */}
                             {activeTab === 'server' && <DesktopExecutablePaths />}

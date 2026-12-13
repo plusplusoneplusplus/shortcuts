@@ -34,6 +34,16 @@ describe('matchesSettingsTerms', () => {
         expect(matchesSettingsTerms('Voice dictation', ['chat', 'voice'])).toBe(false);
         expect(matchesSettingsTerms('anything', [])).toBe(true);
     });
+
+    it('matches only at the start of a word', () => {
+        expect(matchesSettingsTerms('Listening on port', ['port'])).toBe(true);
+        expect(matchesSettingsTerms('Copilot one-shot transport', ['port'])).toBe(false);
+        expect(matchesSettingsTerms('Show the support link', ['port'])).toBe(false);
+        expect(matchesSettingsTerms('report_intent badge', ['intent'])).toBe(true);
+        expect(matchesSettingsTerms('127.0.0.1:4000', ['4000'])).toBe(true);
+        expect(matchesSettingsTerms('Server (Listening on) port', ['server', 'port'])).toBe(true);
+        expect(matchesSettingsTerms('Ünicode Übersicht', ['über'])).toBe(true);
+    });
 });
 
 describe('highlightSettingsTerms', () => {
@@ -45,6 +55,8 @@ describe('highlightSettingsTerms', () => {
         const element = <span>x</span>;
         expect(highlightSettingsTerms(element, ['x'])).toBe(element);
         expect(highlightSettingsTerms('no match', ['zzz'])).toBe('no match');
+        // Mid-word text is not highlighted.
+        expect(highlightSettingsTerms('Transport support', ['port'])).toBe('Transport support');
     });
 });
 

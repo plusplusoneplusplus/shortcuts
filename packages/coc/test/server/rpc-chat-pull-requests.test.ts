@@ -46,9 +46,9 @@ describe('createChatPullRequests', () => {
         expect(prs.forChat('queue_task-1')).toEqual([]);
         await prs.refresh();
         const list = prs.forChat('queue_task-1');
-        expect(list.map(p => [p.number, p.url, p.title, p.state, p.checks, p.repo])).toEqual([
-            [12, 'https://github.com/o/r/pull/12', 'PR 12', PullRequestState.OPEN, ChecksState.PENDING, 'o/r'],
-            [11, 'https://github.com/o/r/pull/11', 'PR 11', PullRequestState.MERGED, ChecksState.UNSPECIFIED, 'o/r'],
+        expect(list.map(p => [p.number, p.url, p.title, p.state, p.checks, p.repo, p.repoId])).toEqual([
+            [12, 'https://github.com/o/r/pull/12', 'PR 12', PullRequestState.OPEN, ChecksState.PENDING, 'o/r', 'ws1'],
+            [11, 'https://github.com/o/r/pull/11', 'PR 11', PullRequestState.MERGED, ChecksState.UNSPECIFIED, 'o/r', 'ws1'],
         ]);
         expect(prs.forChat('task-2')).toEqual([]);
         expect(fetchChecks).toHaveBeenCalledTimes(1);

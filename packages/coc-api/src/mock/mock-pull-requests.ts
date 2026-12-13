@@ -1,0 +1,141 @@
+import { clone, create } from '@bufbuild/protobuf';
+import { timestampFromDate } from '@bufbuild/protobuf/wkt';
+import { Code, ConnectError, type ServiceImpl } from '@connectrpc/connect';
+import {
+    AutoMergeState, CheckSchema, CheckState, ChecksState, Mergeability, PullRequestFilter, PullRequestSchema,
+    PullRequestService, PullRequestState, ReviewThreadSchema, ReviewVote,
+    type Check, type PullRequest, type PullRequestCommit, type ReviewThread,
+} from '../gen/coc/v1/pull_request_pb';
+
+/** One mock pull request with everything PullRequestService can read about it. */
+export interface MockPullRequest {
+    pullRequest: PullRequest;
+    /** The signed-in user wrote or reviews it. */
+    mine: boolean;
+    commits: PullRequestCommit[];
+    checks: Check[];
+    threads: ReviewThread[];
+    /** Unified diffs by path; '' = the whole pull request. */
+    diffs: Record<string, string>;
+}
+
+const MINUTE = 60_000;
+
+export function defaultMockPullRequests(now: Date = new Date()): Record<string, MockPullRequest[]> {
+    const at = (minutesAgo: number) => timestampFromDate(new Date(now.getTime() - minutesAgo * MINUTE));
+    const me = { id: 'u1', name: 'Mock User', login: 'mock-user' };
+    const other = { id: 'u2', name: 'Other Dev', login: 'other-dev' };
+    const fileDiff = '--- a/packages/coc-api/src/index.ts\n+++ b/packages/coc-api/src/index.ts\n@@ -1,2 +1,2 @@\n export * from \'./client\';\n-export const API_VERSION = 5;\n+export const API_VERSION = 6;\n';
+    const pr = (number: number, title: string, state: PullRequestState, checks: ChecksState, minutesAgo: number, author = me) => create(PullRequestSchema, {
+        number, title, state, checks, url: `https://github.com/example/shortcuts/pull/${number}`, repo: 'example/shortcuts', repoId: 'repo-shortcuts',
+        author, sourceBranch: `feature/${number}`, targetBranch: 'main', createdAt: at(minutesAgo), updatedAt: at(minutesAgo / 2),
+        description: `## ${title}\n\nMock pull request.`, headSha: `${number}`.padEnd(40, 'a'), baseSha: 'b'.repeat(40),
+        mergeability: state === PullRequestState.OPEN ? Mergeability.MERGEABLE : Mergeability.UNSPECIFIED,
+        autoMerge: { state: AutoMergeState.OFF },
+        reviewers: [{ person: other, vote: ReviewVote.APPROVED, required: true }],
+    });
+    return {
+        'repo-shortcuts': [
+            {
+                pullRequest: pr(1316, 'coc-api: pull requests over Connect', PullRequestState.OPEN, ChecksState.PENDING, 20),
+                mine: true,
+                commits: [{ sha: 'c'.repeat(40), shortSha: 'ccccccc', subject: 'coc-api: PullRequestService', message: 'coc-api: PullRequestService\n\nLists, details, checks.', author: me, authoredAt: at(25), url: '' } as PullRequestCommit],
+                checks: [
+                    create(CheckSchema, { id: 'ck1', name: 'Linux tests', group: 'CI', state: CheckState.SUCCESS, startedAt: at(18), completedAt: at(10) }),
+                    create(CheckSchema, { id: 'ck2', name: 'Windows tests', group: 'CI', state: CheckState.RUNNING, startedAt: at(18) }),
+                ],
+                threads: [create(ReviewThreadSchema, {
+                    id: 't1', path: 'packages/coc-api/src/index.ts', startLine: 2, endLine: 2,
+                    comments: [{ id: 'c1', author: other, body: 'Bump looks right.', createdAt: at(5), url: '' }],
+                })],
+                diffs: { '': fileDiff, 'packages/coc-api/src/index.ts': fileDiff },
+            },
+            {
+                pullRequest: pr(1310, 'Fix the Windows path join', PullRequestState.OPEN, ChecksState.FAILING, 300, other),
+                mine: false, commits: [], checks: [create(CheckSchema, { id: 'ck3', name: 'Windows tests', state: CheckState.FAILURE })], threads: [], diffs: {},
+            },
+            // The PRs the mock chats show as badges (fixtures.ts), so every badge opens.
+            { pullRequest: pr(1312, 'coc-api: chat search, PR badges and schedules', PullRequestState.OPEN, ChecksState.PENDING, 90), mine: true, commits: [], checks: [], threads: [], diffs: {} },
+            {
+                pullRequest: pr(1306, 'ci: cache the native build', PullRequestState.OPEN, ChecksState.FAILING, 400),
+                mine: true, commits: [], checks: [create(CheckSchema, { id: 'ck4', name: 'Native build', state: CheckState.FAILURE })], threads: [], diffs: {},
+            },
+            { pullRequest: pr(1290, 'Fix the login bug', PullRequestState.MERGED, ChecksState.UNSPECIFIED, 3000), mine: true, commits: [], checks: [], threads: [], diffs: {} },
+            {
+                pullRequest: pr(1300, 'ci: split the test jobs', PullRequestState.MERGED, ChecksState.UNSPECIFIED, 2000),
+                mine: true, commits: [], checks: [], threads: [], diffs: {},
+            },
+        ],
+    };
+}
+
+const SUMMARY_ONLY: (keyof PullRequest)[] = ['description', 'reviewers', 'mergeability', 'autoMerge', 'headSha', 'baseSha'];
+
+function combined(checks: Check[]): ChecksState {
+    if (checks.length === 0) {return ChecksState.UNSPECIFIED;}
+    if (checks.some(c => c.state === CheckState.FAILURE)) {return ChecksState.FAILING;}
+    if (checks.some(c => c.state === CheckState.PENDING || c.state === CheckState.RUNNING)) {return ChecksState.PENDING;}
+    return ChecksState.PASSING;
+}
+
+export function createMockPullRequestService(repos: Record<string, MockPullRequest[]>): ServiceImpl<typeof PullRequestService> {
+    const list = (repoId: string) => {
+        const found = repos[repoId];
+        if (!found) {throw new ConnectError(`repo ${repoId} not found`, Code.NotFound);}
+        return found;
+    };
+    const one = (repoId: string, number: number) => {
+        const found = list(repoId).find(p => p.pullRequest.number === number);
+        if (!found) {throw new ConnectError(`pull request ${number} not found`, Code.NotFound);}
+        return found;
+    };
+    const wanted: Record<PullRequestFilter, PullRequestState[] | undefined> = {
+        [PullRequestFilter.UNSPECIFIED]: [PullRequestState.OPEN, PullRequestState.DRAFT],
+        [PullRequestFilter.OPEN]: [PullRequestState.OPEN, PullRequestState.DRAFT],
+        [PullRequestFilter.MERGED]: [PullRequestState.MERGED],
+        [PullRequestFilter.CLOSED]: [PullRequestState.CLOSED],
+        [PullRequestFilter.ALL]: undefined,
+    };
+    return {
+        listPullRequests(req) {
+            const states = wanted[req.filter];
+            const all = list(req.repoId)
+                .filter(p => !states || states.includes(p.pullRequest.state))
+                .filter(p => !req.mine || p.mine)
+                .filter(p => !req.query || p.pullRequest.title.toLowerCase().includes(req.query.toLowerCase()))
+                .map(p => {
+                    const summary = clone(PullRequestSchema, p.pullRequest);
+                    const empty = create(PullRequestSchema);
+                    for (const key of SUMMARY_ONLY) {(summary as unknown as Record<string, unknown>)[key] = empty[key];}
+                    return summary;
+                });
+            const start = Number.parseInt(req.pageToken || '0', 10) || 0;
+            const end = start + Math.min(req.pageSize > 0 ? req.pageSize : 25, 100);
+            return { pullRequests: all.slice(start, end), nextPageToken: end < all.length ? String(end) : '' };
+        },
+        getPullRequest(req) {
+            return { pullRequest: one(req.repoId, req.number).pullRequest };
+        },
+        listPullRequestCommits(req) {
+            return { commits: one(req.repoId, req.number).commits };
+        },
+        listPullRequestChecks(req) {
+            const checks = one(req.repoId, req.number).checks;
+            return { checks, state: combined(checks) };
+        },
+        listReviewThreads(req) {
+            return { threads: one(req.repoId, req.number).threads };
+        },
+        getPullRequestDiff(req) {
+            return { diff: one(req.repoId, req.number).diffs[req.path] ?? '' };
+        },
+        setAutoMerge(req) {
+            const p = one(req.repoId, req.number).pullRequest;
+            if (p.state !== PullRequestState.OPEN && p.state !== PullRequestState.DRAFT) {
+                throw new ConnectError(`pull request ${req.number} is not open`, Code.FailedPrecondition);
+            }
+            p.autoMerge = { $typeName: 'coc.v1.AutoMerge', state: req.enabled ? AutoMergeState.ARMED : AutoMergeState.OFF, mergeMethod: req.enabled ? req.mergeMethod : '', blockedReason: '' };
+            return {};
+        },
+    };
+}

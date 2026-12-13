@@ -87,6 +87,13 @@ import { registerChatService } from './rpc/chat-service';
 import { createChatPullRequests } from './rpc/chat-pull-requests';
 import { registerScheduleService } from './rpc/schedule-service';
 import { registerRepoService } from './rpc/repo-service';
+import { originIdResolver, registerPullRequestService } from './rpc/pull-request-service';
+import { registerWorkItemService } from './rpc/work-item-service';
+import { registerSkillService } from './rpc/skill-service';
+import { registerSandboxService } from './rpc/sandbox-service';
+import { registerRemoteServerService } from './rpc/remote-server-service';
+import { registerAdminService } from './rpc/admin-service';
+import { registerPluginService } from './rpc/plugin-service';
 import { registerProjectService } from './rpc/project-service';
 import { registerProviderService } from './rpc/provider-service';
 import { gitInfoCache } from './git/git-info-cache';
@@ -1045,6 +1052,16 @@ export async function createExecutionServer(options: ExecutionServerOptions = {}
         registerScheduleService(router, { dataDir, store, getLocalBaseUrl: () => localBaseUrl });
         registerMessagingService(router, teamsChats);
         registerRepoService(router, { getLocalBaseUrl: () => localBaseUrl });
+        registerPullRequestService(router, {
+            getLocalBaseUrl: () => localBaseUrl,
+            resolveOriginId: originIdResolver(repoTreeService, store),
+        });
+        registerWorkItemService(router, { getLocalBaseUrl: () => localBaseUrl });
+        registerSkillService(router, { getLocalBaseUrl: () => localBaseUrl });
+        registerSandboxService(router, { getLocalBaseUrl: () => localBaseUrl });
+        registerRemoteServerService(router, { getLocalBaseUrl: () => localBaseUrl });
+        registerAdminService(router, { getLocalBaseUrl: () => localBaseUrl });
+        registerPluginService(router, { getLocalBaseUrl: () => localBaseUrl });
         registerDeviceService(router, {
             dataDir,
             getPort: () => Number(new URL(localBaseUrl).port) || port,
