@@ -12,6 +12,34 @@
  * binary the loader resolves.
  */
 
+/**
+ * Claude Code's MCP OAuth tokens: the `mcpOAuth` map of its credentials
+ * Keychain item (macOS) and `.credentials.json`.
+ */
+export declare class ClaudeMcpOAuthStore {
+  constructor(options: ClaudeMcpOAuthStoreOptions, readSecret?: (service: string, account: string) => string | undefined | null)
+  /** Where the tokens are, for display. */
+  get location(): string
+  /** Status for one server; stdio transports are `not-required`. */
+  getAuthInfo(nowMs: number, serverUrl?: string | undefined | null, transport?: string | undefined | null, serverName?: string | undefined | null, headers?: Array<McpServerHeader> | undefined | null): McpOAuthAuthInfo
+  /** A still-valid access token, never refreshed. */
+  getAccessToken(nowMs: number, serverUrl: string, serverName?: string | undefined | null, headers?: Array<McpServerHeader> | undefined | null): string | null
+  /** Delete the server's entries from the credentials file. */
+  clear(serverUrl: string, serverName?: string | undefined | null): boolean
+}
+
+/**
+ * Codex's MCP OAuth tokens: the `Codex MCP Credentials` keyring and
+ * `$CODEX_HOME/.credentials.json`.
+ */
+export declare class CodexMcpOAuthStore {
+  constructor(options: CodexMcpOAuthStoreOptions, readSecret?: (service: string, account: string) => string | undefined | null)
+  get location(): string
+  getAuthInfo(nowMs: number, serverUrl?: string | undefined | null, transport?: string | undefined | null, serverName?: string | undefined | null): McpOAuthAuthInfo
+  getAccessToken(nowMs: number, serverUrl: string, serverName?: string | undefined | null): string | null
+  clear(serverUrl: string, serverName?: string | undefined | null): boolean
+}
+
 /** A single-use, handle-bound patch request for host execution or external transport. */
 export declare class GitPatchRequest {
   /** Execute a host patch with cancellation retained after worker submission. */
@@ -244,6 +272,34 @@ export declare function buildNotesIndex(root: string, options?: NotesIndexBuildO
 /** Construct a batch of remote patches on a worker; authentication stays in transport. */
 export declare function buildRemoteGitPatch(files: Array<RemotePatchInput>): Promise<string>
 
+/**
+ * Resolved Claude Code store inputs; path joining and environment defaults
+ * stay in Node.
+ */
+export interface ClaudeMcpOAuthStoreOptions {
+  /** `<configDir>/.credentials.json`. */
+  file: string
+  /** The configured config dir, which suffixes the Keychain service. */
+  customConfigDir?: string
+  /** `process.platform`; the Keychain is read only on `darwin`. */
+  platform: string
+  /** Explicit Keychain account, used as given. */
+  username?: string
+  /** `$USER`, else the OS user; used when it is a plain name. */
+  defaultUsername?: string
+}
+
+/** Delete every metadata/token file pair for `serverUrl`; whether any went. */
+export declare function clearCopilotMcpServerAuth(cacheDir: string, serverUrl: string): boolean
+
+/** Resolved Codex store inputs. */
+export interface CodexMcpOAuthStoreOptions {
+  /** `$CODEX_HOME/.credentials.json`. */
+  file: string
+  /** `process.platform`; the keyring is read on `darwin` and `linux`. */
+  platform: string
+}
+
 export declare function composeGitWorkingTreePatch(outputs: Array<string>, maxLines?: number | undefined | null, headings?: boolean | undefined | null): Promise<PatchResult>
 
 /**
@@ -269,6 +325,12 @@ export interface DangerousCommandVerdict {
    */
   matchedSegment?: string
 }
+
+/**
+ * `security -w` prints binary-safe values as bare hex; decode hex that
+ * decodes to a JSON object, return anything else as is.
+ */
+export declare function decodeKeychainValue(value: string): string
 
 /** Delete an entry, its comments sidecar, and its place in the parent's order. */
 export declare function deleteNotesEntry(root: string, path: string, options: NotesEntryOptions): Promise<NotesDeleteResult>
@@ -836,6 +898,34 @@ export declare function initializeProcessDatabase(database: NativeDatabaseHandle
  */
 export declare function matchDangerousCommand(command: string): DangerousCommandVerdict
 
+/** `McpServerAuthInfo`. */
+export interface McpOAuthAuthInfo {
+  /** `authenticated`, `expired`, `not-required` or `unknown`. */
+  status: string
+  /** Wall-clock seconds at which the access token expires, when known. */
+  expiresAt?: number
+  /** Whether a refresh token is stored alongside the access token. */
+  hasRefreshToken?: boolean
+}
+
+/** Status plus the access token when it is still valid. */
+export interface McpOAuthCachedAuth {
+  info: McpOAuthAuthInfo
+  accessToken?: string
+}
+
+/** One configured header, in `Object.entries` order. */
+export interface McpServerHeader {
+  name: string
+  value: string
+}
+
+/**
+ * `<name>|<first 16 hex of sha256(JSON {type, url, headers})>`, the entry
+ * key Claude Code and Codex share.
+ */
+export declare function mcpServerStoreKey(name: string, kind: string, url: string, headers?: Array<McpServerHeader> | undefined | null): string
+
 export interface NativeConversationSearchFilter {
   workspaceId?: string
   statuses?: Array<string>
@@ -1222,6 +1312,12 @@ export interface RankedFileMatch {
 }
 
 /**
+ * Status and still-valid access token for one server in the Copilot SDK's
+ * `mcp-oauth-config` directory. `serverType` short-circuits stdio servers.
+ */
+export declare function readCopilotMcpServerAuth(cacheDir: string, nowMs: number, serverUrl?: string | undefined | null, serverType?: string | undefined | null): McpOAuthCachedAuth
+
+/**
  * Reconstruct `<sessionStateDir>/<sessionId>/events.jsonl` from the GitHub
  * Copilot CLI as the JSON text of `ReconstructedConversationTurn[]`.
  * Resolves `null` for an unsafe id, a missing or unreadable log, or a log
@@ -1231,6 +1327,13 @@ export declare function readCopilotSessionState(sessionStateDir: string, session
 
 /** Read one note's text and mtime. Rejects with a 404 when it is missing. */
 export declare function readNote(root: string, path: string, options: NotesContentOptions): Promise<NotesFileContent>
+
+/**
+ * One generic password from the OS credential store, or `null`: the macOS
+ * Keychain through `/usr/bin/security`, the Linux Secret Service by
+ * `service` and `username` attributes, nothing elsewhere. Never throws.
+ */
+export declare function readOsSecret(service: string, account: string): string | null
 
 /**
  * Rename or move an entry, carrying its `.comments.json` sidecar and its place

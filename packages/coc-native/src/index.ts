@@ -117,6 +117,18 @@ export type {
     NativeGitUpstreamConfig,
 } from './git';
 
+export { loadNativeMcpOAuth, nativeMcpOAuthStatus } from './mcp-oauth';
+export type {
+    NativeClaudeMcpOAuthStore,
+    NativeClaudeMcpOAuthStoreOptions,
+    NativeCodexMcpOAuthStore,
+    NativeCodexMcpOAuthStoreOptions,
+    NativeMcpOAuthAddon,
+    NativeMcpOAuthAuthInfo,
+    NativeMcpOAuthCachedAuth,
+    NativeMcpServerHeader,
+} from './mcp-oauth';
+
 export { loadNativeNotesIndex, nativeNotesIndexStatus } from './notes-index';
 export type {
     NativeNotesIndex,
