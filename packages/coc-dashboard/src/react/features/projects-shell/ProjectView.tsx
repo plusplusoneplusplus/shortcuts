@@ -55,9 +55,10 @@ import type { ChatHeaderMetadata } from '../chat/conversation/ChatMetadataButton
 import { ProjectIcon } from './projectAppearance';
 import { ProjectMenuButton, type ProjectMenuAction } from './ProjectMenu';
 import { DateDivider } from '../chat/conversation/DateDivider';
-import { detachFromProject, PROJECT_SETTINGS_SAVED_EVENT } from './projectActions';
+import { PROJECT_SETTINGS_SAVED_EVENT } from './projectActions';
 import { RemoteStatusDot } from '../remote-shell/RemoteStatusDot';
 import { ProjectFilesPanel } from './ProjectFilesPanel';
+import { ProjectContextPanel } from './ProjectContextPanel';
 import { historyStepsToLeave } from '../../hooks/ui/useHistoryStep';
 import {
     GLOBAL_WORKSPACE_ID,
@@ -239,7 +240,6 @@ export function ContextTab({ scope, taskId, choices }: { scope: ChatScope; taskI
     const project = scope.kind === 'project' ? scope.project : null;
     const { members, runOn, sandboxSetup, instructions, error, reload } = useGroupMembers(project);
     const [attachOpen, setAttachOpen] = useState(false);
-    const [actionError, setActionError] = useState<string | null>(null);
 
     if (!project) {
         return (
@@ -253,60 +253,30 @@ export function ContextTab({ scope, taskId, choices }: { scope: ChatScope; taskI
     }
 
     const canEdit = !project.baseUrl;
-    const detach = async (workspaceId: string) => {
-        setActionError(null);
-        try {
-            await detachFromProject(project.workspaceId, workspaceId, project.baseUrl);
-            reload();
-        } catch (err) {
-            setActionError(getSpaCocClientErrorMessage(err, 'Could not detach.'));
-        }
-    };
 
     return (
         <div className="flex flex-col gap-2 p-3" data-testid="projects-context">
             {project.kind === 'group' && <ProjectFilesPanel project={project} instructions={instructions} canEdit={canEdit} />}
-            <div className="flex items-center justify-between">
-                <div className="text-[12.5px] font-semibold">Repos and folders</div>
-                {canEdit && (
-                    <button type="button" onClick={() => setAttachOpen(true)} data-testid="projects-attach-open"
-                        className="rounded-md border border-[#d4d4d4] px-2 py-0.5 text-[12px] hover:border-[#a0a0a0] dark:border-[#3c3c3c]">
-                        + Attach
-                    </button>
-                )}
-            </div>
-            <p className="m-0 text-[11.5px] text-[#616161] dark:text-[#a0a0a0]">Every chat in this project gets these as context.</p>
+            {project.kind === 'group' && <ProjectContextPanel project={project} canEdit={canEdit} onChanged={reload} />}
             {project.kind === 'repo' && (
                 <div className="flex flex-col rounded-lg bg-[#f3f3f3] px-3 py-2 text-[12.5px] dark:bg-[#252526]">
                     <span className="font-medium">{project.name}</span>
                     {project.rootPath && <span className="truncate text-[11.5px] text-[#616161]">{project.rootPath}</span>}
                 </div>
             )}
-            {project.kind === 'group' && members === null && !error && <div className="text-[12px] text-[#616161]">Loading…</div>}
-            {project.kind === 'group' && members?.length === 0 && (
-                <div className="rounded-lg border border-dashed border-[#d4d4d4] px-3 py-3 text-[12px] text-[#616161] dark:border-[#3c3c3c]">
-                    Nothing attached yet. Chats here run in the project's own folder until you attach repos or folders.
-                </div>
+            {project.kind === 'repo' && canEdit && (
+                <button type="button" onClick={() => setAttachOpen(true)} data-testid="projects-attach-open"
+                    className="self-start rounded-md border border-[#d4d4d4] px-2 py-0.5 text-[12px] hover:border-[#a0a0a0] dark:border-[#3c3c3c]">
+                    + Attach
+                </button>
             )}
-            {members?.map(member => (
-                <div key={member.workspaceId} data-testid="projects-member" className="flex items-center gap-2 rounded-lg bg-[#f3f3f3] px-3 py-2 text-[12.5px] dark:bg-[#252526]">
-                    <span className="flex min-w-0 flex-1 flex-col">
-                        <span className="truncate font-medium">{member.name ?? member.workspaceId}{member.stale && <span className="ml-1 text-[#c2410c]">(missing)</span>}</span>
-                        {member.rootPath && <span className="truncate text-[11px] text-[#616161]">{member.rootPath}</span>}
-                    </span>
-                    {canEdit && (
-                        <button type="button" onClick={() => detach(member.workspaceId)} data-testid="projects-detach"
-                            className="text-[11.5px] text-[#616161] hover:text-[#dc2626]">Detach</button>
-                    )}
-                </div>
-            ))}
-            {(error || actionError) && <div role="alert" className="text-[12px] text-[#dc2626]">{error ?? actionError}</div>}
+            {error && <div role="alert" className="text-[12px] text-[#dc2626]">{error}</div>}
             {canEdit && project.kind === 'group' && members !== null && <RunOnPicker project={project} runOn={runOn} onChanged={reload} />}
             {canEdit && project.kind === 'group' && runOn && members && members.length > 0 && (
                 <SandboxSetupEditor project={project} members={members} runOn={runOn} setup={sandboxSetup} onChanged={reload} />
             )}
             {taskId && canEdit && <MoveChat scope={scope} taskId={taskId} choices={choices} />}
-            {canEdit && (
+            {canEdit && project.kind === 'repo' && (
                 <AttachDialog
                     open={attachOpen}
                     project={project}
@@ -665,7 +635,12 @@ function ResourcePanel({ scope, taskId, panelChatId = taskId, layoutWidth, sideT
     const workspaceId = scopeWorkspace(scope);
     const project = scope.kind === 'project' ? scope.project : null;
     const { members } = useGroupMembers(project);
-    const targets = useMemo(() => (project?.kind === 'group' && members ? repoGroupDockTargets(workspaceId, members) : undefined), [project?.kind, members, workspaceId]);
+    // A project's own folder holds only its settings, so the panel browses its
+    // repos and folders; with none attached (or none reachable) it has no files.
+    const targets = useMemo(() => (project?.kind === 'group' && members
+        ? repoGroupDockTargets(workspaceId, members).filter(target => target.workspaceId !== workspaceId)
+        : undefined), [project?.kind, members, workspaceId]);
+    const noFiles = !!targets && !targets.some(target => !target.disabled);
     // Dragging it wider stops where the chat on the left would get narrower
     // than its minimum, measured against the real row, not the classic layout.
     const dock = useWorkspaceDock(workspaceId, targets, PROJECT_PANEL_INITIAL_WIDTH, layoutWidth);
@@ -699,6 +674,8 @@ function ResourcePanel({ scope, taskId, panelChatId = taskId, layoutWidth, sideT
                 hostTabs={hostTabs}
                 workspaceRootPath={project?.kind === 'repo' ? project.rootPath : undefined}
                 targets={targets}
+                filesPlaceholder={noFiles ? 'Attach a repo or folder to browse files.' : undefined}
+                explorerDeepLink={false}
                 repoGroup={project?.kind === 'group' ? {
                     id: workspaceId,
                     name: project.name,
