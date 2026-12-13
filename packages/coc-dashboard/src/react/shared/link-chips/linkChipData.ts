@@ -44,8 +44,11 @@ interface Slot {
 const slots = new Map<string, Slot>();
 const listeners = new Set<() => void>();
 const LOADING: LinkChipEntry<never> = { status: 'loading' };
+/** Bumped on every cache change, so a list can re-read many chips at once. */
+let version = 0;
 
 function notify(): void {
+    version++;
     for (const listener of listeners) {listener();}
 }
 
@@ -85,6 +88,11 @@ export function useLinkChip<T>(key: string | null, loader: () => Promise<T>): Li
         // `loader` is derived from `key`; reloading on its identity would refetch every render.
     }, [key]);
     return entry as LinkChipEntry<T>;
+}
+
+/** Re-renders the caller whenever any cached chip changes (for lists reading many keys). */
+export function useLinkChipsVersion(): number {
+    return useSyncExternalStore(subscribe, () => version);
 }
 
 // ── Chats ────────────────────────────────────────────────────────────────────
