@@ -1,6 +1,6 @@
 /** Pure helpers for the Plugins admin page. */
 
-import type { CatalogEntryView, InstalledPluginView, MarketplaceView, PluginComponentsView } from './pluginsApi';
+import type { CatalogEntryView, InstalledPluginView, MarketplaceView, PluginComponentsView, PluginsState } from './pluginsApi';
 
 function plural(n: number, word: string): string {
     return `${n} ${word}${n === 1 ? '' : 's'}`;
@@ -51,4 +51,23 @@ export function filterCatalog(entries: CatalogEntryView[], query: string): Catal
     const q = query.trim().toLowerCase();
     if (!q) return entries;
     return entries.filter(e => [e.name, e.description, e.category, e.marketplace].some(v => v?.toLowerCase().includes(q)));
+}
+
+/** Whether a plugin is on for a chat: chat beats project beats global; default on (mirrors the server). */
+export function isOnForChat(
+    enablement: { global: Record<string, boolean>; projects: Record<string, Record<string, boolean>>; chats: Record<string, Record<string, boolean>> },
+    id: string,
+    context: { projectId?: string; chatId?: string },
+): boolean {
+    const chat = context.chatId ? enablement.chats[context.chatId]?.[id] : undefined;
+    if (chat !== undefined) return chat;
+    const project = context.projectId ? enablement.projects[context.projectId]?.[id] : undefined;
+    if (project !== undefined) return project;
+    return enablement.global[id] ?? true;
+}
+
+/** True for a well-formed `/api/plugins` body; anything else hides the plugin UI. */
+export function isPluginsState(value: unknown): value is PluginsState {
+    const v = value as PluginsState | null | undefined;
+    return !!v && Array.isArray(v.plugins) && !!v.enablement && typeof v.enablement === 'object';
 }

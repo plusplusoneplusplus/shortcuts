@@ -131,7 +131,7 @@ function modelMetric(usage: TokenUsage, requests: number) {
 
 /** CoC chat modes onto the CLI's three agent modes. */
 export function sessionMode(mode: string | undefined): 'interactive' | 'plan' | 'autopilot' {
-    return mode === 'plan' ? 'plan' : mode === 'autopilot' || mode === 'sentinel' ? 'autopilot' : 'interactive';
+    return mode === 'plan' ? 'plan' : mode === 'autopilot' ? 'autopilot' : 'interactive';
 }
 
 function isProcessing(status: string | undefined): boolean {

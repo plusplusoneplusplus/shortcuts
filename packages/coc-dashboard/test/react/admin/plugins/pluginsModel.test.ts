@@ -47,3 +47,25 @@ describe('pluginsModel', () => {
         expect(filterCatalog(all, 'team').map(x => x.name)).toEqual(['x']);
     });
 });
+
+describe('isOnForChat', () => {
+    it('resolves chat over project over global, default on', async () => {
+        const { isOnForChat } = await import('../../../../src/react/admin/plugins/pluginsModel');
+        const e = { global: { a: false }, projects: { p: { a: true, b: false } }, chats: { c: { b: true } } };
+        expect(isOnForChat(e, 'a', {})).toBe(false);
+        expect(isOnForChat(e, 'a', { projectId: 'p' })).toBe(true);
+        expect(isOnForChat(e, 'b', { projectId: 'p' })).toBe(false);
+        expect(isOnForChat(e, 'b', { projectId: 'p', chatId: 'c' })).toBe(true);
+        expect(isOnForChat(e, 'z', { projectId: 'p', chatId: 'c' })).toBe(true);
+    });
+});
+
+describe('isPluginsState', () => {
+    it('accepts a well-formed body and rejects anything else', async () => {
+        const { isPluginsState } = await import('../../../../src/react/admin/plugins/pluginsModel');
+        expect(isPluginsState({ plugins: [], enablement: { global: {}, projects: {}, chats: {} } })).toBe(true);
+        expect(isPluginsState({})).toBe(false);
+        expect(isPluginsState(null)).toBe(false);
+        expect(isPluginsState({ plugins: [] })).toBe(false);
+    });
+});
