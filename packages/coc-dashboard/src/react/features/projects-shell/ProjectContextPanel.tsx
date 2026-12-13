@@ -26,6 +26,8 @@ import {
     type RemoteRepoSummary,
 } from './projectContextService';
 
+const GITHUB_OWNER_REPO = /^[A-Za-z0-9_.-]+\/[A-Za-z0-9_.-]+$/;
+
 /** How often the list reloads while a repo is cloning. */
 export const CONTEXT_CLONE_POLL_MS = 2000;
 
@@ -277,10 +279,12 @@ export function AddRepoDialog({ source, project, onClose, onAdded }: {
     });
 
     const submit = async () => {
+        // A typed owner/repo counts as a pick when nothing in the list is ticked (it may be a repo the account can't list).
+        const typed = source === 'github' && picked.size === 0 && GITHUB_OWNER_REPO.test(query.trim()) ? [`https://github.com/${query.trim()}`] : [];
         const repos = source === 'url'
             ? (url.trim() ? [{ url: url.trim(), ...(branch.trim() ? { branch: branch.trim() } : {}), ...(readOnly ? { readOnly } : {}) }] : [])
-            : [...picked].map(u => ({ url: u, ...(readOnly ? { readOnly } : {}) }));
-        if (repos.length === 0) { setError(source === 'url' ? 'Enter a repo URL.' : 'Pick at least one repo.'); return; }
+            : [...picked, ...typed].map(u => ({ url: u, ...(readOnly ? { readOnly } : {}) }));
+        if (repos.length === 0) { setError(source === 'url' ? 'Enter a repo URL.' : source === 'github' ? 'Pick a repo, or type owner/repo.' : 'Pick at least one repo.'); return; }
         setBusy(true);
         setError(null);
         try {
@@ -300,7 +304,8 @@ export function AddRepoDialog({ source, project, onClose, onAdded }: {
                 <Button variant="secondary" onClick={onClose}>Cancel</Button>
                 <Button variant="primary" onClick={submit} disabled={busy} data-testid="projects-context-add-submit">{busy ? 'Adding…' : 'Add'}</Button>
             </>}>
-            <div className="flex flex-col gap-3 text-[13px]">
+            <div className="flex flex-col gap-3 text-[13px]"
+                onKeyDown={e => { if (e.key === 'Enter' && (e.target as HTMLElement).tagName === 'INPUT' && !busy) { e.preventDefault(); void submit(); } }}>
                 {source === 'url' && (
                     <>
                         <label className={labelClass}>
@@ -341,7 +346,8 @@ export function AddRepoDialog({ source, project, onClose, onAdded }: {
                     <input type="checkbox" checked={readOnly} onChange={e => setReadOnly(e.target.checked)} data-testid="projects-context-readonly" />
                     Read-only (chats read it but never change it)
                 </label>
-                {(error ?? listError) && <div role="alert" className="text-[12px] text-[#dc2626]">{error ?? listError}</div>}
+                {listError && <div role="alert" className="text-[12px] text-[#dc2626]" data-testid="projects-context-list-error">{listError}</div>}
+                {error && error !== listError && <div role="alert" className="text-[12px] text-[#dc2626]">{error}</div>}
             </div>
         </Dialog>
     );
