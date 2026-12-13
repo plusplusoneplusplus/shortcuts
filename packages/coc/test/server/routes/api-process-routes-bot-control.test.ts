@@ -1,4 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { createChatActions } from '../../../src/server/processes/chat-actions';
 import * as http from 'http';
 import * as fs from 'fs';
 import * as os from 'os';
@@ -442,9 +443,9 @@ describe('process REST bot control boundary', () => {
         const cancelled = await (await request('/api/processes/managed/cancel', 'POST')).json();
         expect(cancelled.process.botControl.source).toBe('teams');
         expect(cancelled.process.metadata).not.toHaveProperty('botControl');
-        const fork = await (await request('/api/processes/managed/fork', 'POST')).json();
-        expect(fork.process).not.toHaveProperty('botControl');
-        expect(fork.process.metadata).not.toHaveProperty('botControl');
+        const fork = await createChatActions({ store }).fork('managed');
+        expect(fork).not.toHaveProperty('botControl');
+        expect(fork.metadata).not.toHaveProperty('botControl');
         expect((await store.getProcess('managed'))?.metadata?.botControl).toEqual(createBotControlMetadata('teams'));
     });
 
