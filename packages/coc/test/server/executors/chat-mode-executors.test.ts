@@ -34,8 +34,6 @@ import { createMockSDKService } from '../../helpers/mock-sdk-service';
 import { writeRepoPreferences } from '../../../src/server/preferences-handler';
 import { nestRuntime, type FlatExecutorOptions } from './runtime-options-helper';
 import { backgroundTasksRegistry } from '../../../src/server/streaming/background-tasks-registry';
-import { SENTINEL_DISPATCHER_DIRECTIVE } from '../../../src/server/executors/chat-mode-directive';
-import { ADDITIONAL_INSTRUCTIONS_TAG } from '../../../src/server/processes/sentinel-additional-instructions';
 import { SENTINEL_JOB_REVIEW_INSTRUCTIONS } from '@plusplusoneplusplus/coc-client';
 import { saveImagesToTempFiles } from '../../../src/server/core/image-utils';
 import * as imageStore from '../../../src/server/executors/image-store';
@@ -949,7 +947,7 @@ describe('ChatExecutor system message content', () => {
         const executor = new ChatExecutor(store, makeOptions(store));
         await executor.execute(makeChatTask('ask', 'task-ask-no-dispatcher'), 'Hi');
 
-        expect(sdkMocks.mockSendMessage.mock.calls[0][0].prompt).not.toContain(SENTINEL_DISPATCHER_DIRECTIVE);
+        expect(sdkMocks.mockSendMessage.mock.calls[0][0].prompt).not.toContain('<coc-sentinel-dispatcher>');
         expect(sdkMocks.mockSendMessage.mock.calls[0][0].systemMessage?.content ?? '').not.toContain(SENTINEL_JOB_REVIEW_INSTRUCTIONS);
     });
 
@@ -1003,39 +1001,6 @@ describe('first-turn chat-mode directive is recorded', () => {
         const recorded = store.processes.get(processId)?.conversationTurns?.[0].chatModeContext ?? '';
         // Verbatim: the marker is the exact block the prompt carried.
         expect(sdkMocks.mockSendMessage.mock.calls[0][0].prompt).toContain(recorded);
-    });
-});
-
-describe('first-turn Sentinel additional instructions', () => {
-    let store: ReturnType<typeof createMockProcessStore>;
-    const OPEN = `<${ADDITIONAL_INSTRUCTIONS_TAG}>`;
-
-    beforeEach(() => {
-        store = createMockProcessStore();
-        sdkMocks.resetAll();
-        sdkMocks.mockIsAvailable.mockResolvedValue({ available: true });
-        sdkMocks.mockSendMessage.mockResolvedValue({ success: true, response: 'ok', sessionId: 's1' });
-    });
-
-    async function run(mode: 'sentinel' | 'ask', id: string) {
-        const task: QueuedTask = { ...makeChatTask('ask', id), payload: { kind: 'chat', mode, prompt: 'Hi' } } as QueuedTask;
-        const processId = toQueueProcessId(task.id);
-        await store.addProcess({
-            id: processId,
-            type: 'chat',
-            status: 'running',
-            startTime: new Date(),
-            promptPreview: 'Hi',
-            metadata: { type: 'chat', mode, additionalInstructions: { text: 'Keep replies under three lines.' } } as any,
-            conversationTurns: [{ role: 'user', content: 'Hi', timestamp: new Date(), turnIndex: 0, timeline: [] }],
-        });
-        await new ChatExecutor(store, makeOptions(store)).execute(task, 'Hi');
-        return { call: sdkMocks.mockSendMessage.mock.calls[0][0], processId };
-    }
-
-    it('omits the block for non-Sentinel chats', async () => {
-        const { call } = await run('ask', 'task-ai-first-ask');
-        expect(call.prompt).not.toContain(OPEN);
     });
 });
 

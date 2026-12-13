@@ -46,7 +46,6 @@ vi.mock('../../../src/react/api/cocClient', () => {
     const client = () => ({
         request: vi.fn().mockResolvedValue({ features: {} }),
         processes: { patchMetadata: vi.fn().mockResolvedValue({ process: { metadata: {} } }) },
-        sentinelTodos: { get: vi.fn(), jobs: { list: vi.fn().mockResolvedValue({ jobs: [] }) } },
         preferences: { getLlmToolsConfig: vi.fn().mockResolvedValue({ tools: [], disabledLlmTools: [], conversationRetrievalAvailable: false }) },
     });
     return { getCocClientFor: client, getSpaCocClient: client };
