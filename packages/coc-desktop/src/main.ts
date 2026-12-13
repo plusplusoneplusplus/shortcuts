@@ -55,6 +55,7 @@ import { prepareMacUpdate, launchMacUpdate } from './update-install-mac';
 import { launchWindowsUpdate } from './update-install-win';
 import { buildAppMenuTemplate, buildTrayMenuTemplate, DebugMenuHandlers } from './app-menu';
 import { attachFindBar, registerFindBarIpc } from './find-bar-host';
+import { registerNativeThemeIpc } from './native-theme';
 import {
     MENU_COPY_HANDLED_CHANNEL,
     type MenuCopyDelegate,
@@ -1028,6 +1029,9 @@ async function bootstrap(): Promise<void> {
     // Register the find-in-page IPC handlers before any window loads, so the
     // injected find bar can talk to the main process as soon as it appears.
     registerFindBarIpc();
+
+    // The SPA reports its theme so guest pages' prefers-color-scheme follows it.
+    registerNativeThemeIpc();
 
     // Same for the pop-out address bar: its chrome strip talks to the main
     // process the moment a pop-out window is built.

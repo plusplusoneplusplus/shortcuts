@@ -151,7 +151,8 @@ function UsageCell({
                 <span className="text-[var(--vscode-foreground)]">↑{fmt(usage.outputTokens)} out</span>
                 <span className="text-[var(--vscode-descriptionForeground)]"> · {fmt(usage.cacheWriteTokens)} cache write</span>
                 {displayedCost && (
-                    <span className="text-[var(--vscode-descriptionForeground)]"> · USD {displayedCost}</span>
+                    // Some usage has no price, so the sum is a floor, not the total.
+                    <span className="text-[var(--vscode-descriptionForeground)]"> · USD {usage.pricingUnavailable ? `≥ ${displayedCost} + unpriced` : displayedCost}</span>
                 )}
                 {pricingUnavailable && (
                     <span className="text-[var(--vscode-descriptionForeground)]"> · USD pricing unavailable</span>

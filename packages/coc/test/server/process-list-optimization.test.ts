@@ -121,8 +121,10 @@ describe('Process list & stats optimization', () => {
             expect(body.limit).toBe(2);
             expect(body.offset).toBe(0);
 
-            // getProcessSummaries should be called once (for the count)
+            // getProcessSummaries should be called once, for the count only:
+            // limit 0 so the store builds no summary rows.
             expect(store.getProcessSummaries).toHaveBeenCalledTimes(1);
+            expect(store.getProcessSummaries).toHaveBeenCalledWith(expect.objectContaining({ limit: 0 }));
 
             // getAllProcesses should be called exactly once (for the paginated page), not twice
             expect(store.getAllProcesses).toHaveBeenCalledTimes(1);

@@ -47,7 +47,7 @@ import { buildMetadataProcess, isProjectOrchestratorChat } from '../../utils/cha
 import { resolveChatWorkspaceId } from '../../utils/resolveChatWorkspaceId';
 import type { QueuedMessage } from '../../utils/chatUtils';
 import { useChatSSE } from './hooks/useChatSSE';
-import { SourceCanvasDock, useConversationSourceFiles, useSourceCanvasState, useSourceCanvasContent, useSourceCanvasTree } from './source-canvas';
+import { SourceCanvasDock, SourceCanvasPanel, useConversationSourceFiles, useSourceCanvasState, useSourceCanvasContent, useSourceCanvasTree } from './source-canvas';
 import { deriveOpenCanvasMemory, type OpenCanvasMemory } from './openCanvasMemory';
 import { WhisperDiffDock, useWhisperDiffPanelState, useWhisperDiffState, WHISPER_DIFF_EVENT } from './whisper-diff';
 import type { WhisperDiffOpenContext } from './conversation/tool-calls/WhisperCollapsedGroup';
@@ -232,9 +232,15 @@ export interface ChatDetailProps {
      * leave; without it the read error stays on screen with a reload button.
      */
     onNotFound?: (taskId: string) => void;
+    /**
+     * Open file links full width over the conversation (a narrow panel thread),
+     * with ‹ back to the same spot, instead of splitting off a side column.
+     * "Open beside" switches the open file to the side column.
+     */
+    fileLinksCover?: boolean;
 }
 
-export function ChatDetail({ taskId, onBack, workspaceId, sourceSelectionId, sourceBaseUrl, isPopOut = false, openNotePath, variant = 'inline', standalone = false, title, hideModeSelector = false, allowedModes, readOnly = false, pendingPrefix, onClearPendingPrefix, onProcessLoaded, onStartFreshSameContext, startingFreshSameContext = false, searchHighlightQuery, targetTurnIndex, hideHeader = false, onHeaderMetadataChange, hidePlanBanners = false, onNotFound }: ChatDetailProps) {
+export function ChatDetail({ taskId, onBack, workspaceId, sourceSelectionId, sourceBaseUrl, isPopOut = false, openNotePath, variant = 'inline', standalone = false, title, hideModeSelector = false, allowedModes, readOnly = false, pendingPrefix, onClearPendingPrefix, onProcessLoaded, onStartFreshSameContext, startingFreshSameContext = false, searchHighlightQuery, targetTurnIndex, hideHeader = false, onHeaderMetadataChange, hidePlanBanners = false, onNotFound, fileLinksCover = false }: ChatDetailProps) {
     // Per-clone REST client (AC-07): a remote clone's chat reads/writes go to its
     // own server; a local clone keeps the default origin client. All process/
     // queue/notes/canvas/skill calls below are scoped to this chat's workspace.
@@ -1814,7 +1820,41 @@ export function ChatDetail({ taskId, onBack, workspaceId, sourceSelectionId, sou
     const sourceCanvasTree = useSourceCanvasTree(
         sourceCanvasFileRef?.kind === 'dir' ? sourceCanvasFileRef : null,
     );
-    const sourceCanvasColumn = (sourceCanvas.isOpen && sourceCanvasFileRef) ? (
+    // A panel thread is too narrow to split: the file covers the conversation
+    // (kept mounted underneath, so ‹ returns to the same scroll spot) unless
+    // the user asked for it beside the chat.
+    const [fileBeside, setFileBeside] = useState(false);
+    useEffect(() => { if (!sourceCanvas.isOpen) setFileBeside(false); }, [sourceCanvas.isOpen]);
+    const fileCovers = fileLinksCover && !fileBeside && !isMobile && sourceCanvas.isOpen && !!sourceCanvasFileRef;
+    const sourceCanvasCover = fileCovers && sourceCanvasFileRef ? (
+        <div className="absolute inset-0 z-20 flex min-h-0 flex-col bg-white dark:bg-[#1e1e1e]" data-testid="chat-file-step">
+            <div className="flex flex-none items-center gap-1.5 border-b border-[#e0e0e0] px-2 py-1 text-[12px] text-[#616161] dark:border-[#2b2b2b] dark:text-[#a0a0a0]">
+                <button type="button" onClick={sourceCanvas.close} aria-label="Back to the thread" data-testid="chat-file-step-back"
+                    className="flex min-w-0 items-center gap-1 rounded-md px-1.5 py-0.5 hover:bg-[#ececec] dark:hover:bg-[#2a2d2e]">
+                    <span aria-hidden="true" className="text-[15px] leading-none">‹</span>
+                    <span className="truncate">{chatTitle || 'Thread'}</span>
+                </button>
+                <span className="flex-1" />
+                <button type="button" onClick={() => setFileBeside(true)} data-testid="chat-file-step-beside"
+                    className="hidden flex-none rounded-md px-1.5 py-0.5 hover:bg-[#ececec] lg:block dark:hover:bg-[#2a2d2e]">
+                    Open beside
+                </button>
+            </div>
+            <div className="min-h-0 flex-1">
+                <SourceCanvasPanel
+                    fileRef={sourceCanvasFileRef}
+                    wsId={sourceCanvasWsId}
+                    workspaceRootPath={workspaceRootPath}
+                    content={sourceCanvasContent}
+                    tree={sourceCanvasTree}
+                    onNavigate={sourceCanvas.open}
+                    sourceFiles={conversationSourceFiles}
+                    onClose={sourceCanvas.close}
+                />
+            </div>
+        </div>
+    ) : null;
+    const sourceCanvasColumn = (sourceCanvas.isOpen && sourceCanvasFileRef && !fileCovers) ? (
         <SourceCanvasDock
             fileRef={sourceCanvasFileRef}
             wsId={sourceCanvasWsId}
@@ -2993,6 +3033,7 @@ export function ChatDetail({ taskId, onBack, workspaceId, sourceSelectionId, sou
             </div>{/* /left stack */}
             {sourceCanvasColumn}
             {whisperDiffColumn}
+            {sourceCanvasCover}
             </div>{/* /canvas split row */}
             <RenameDialog
                 open={renameOpen}

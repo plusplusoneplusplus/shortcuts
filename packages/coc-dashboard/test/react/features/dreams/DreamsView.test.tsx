@@ -70,7 +70,7 @@ describe('DreamsView', () => {
         render(<DreamsView config={dreamsConfig({ intervalMinutes: '7' })} />);
         const input = screen.getByTestId('dreams-idle-check-interval-minutes') as HTMLInputElement;
         expect(input.value).toBe('7');
-        expect(screen.getByText(/restart the server for the scheduler cadence/i)).toBeDefined();
+        expect(screen.getByText(/Takes effect after a server restart/)).toBeDefined();
     });
 
     it('invokes onConfigChange with the new interval minute string when edited', () => {
@@ -78,6 +78,21 @@ describe('DreamsView', () => {
         render(<DreamsView config={dreamsConfig()} onConfigChange={onConfigChange} />);
         fireEvent.change(screen.getByTestId('dreams-idle-check-interval-minutes'), { target: { value: '12' } });
         expect(onConfigChange).toHaveBeenCalledWith({ intervalMinutes: '12' });
+    });
+
+    it.each(['-3', '0', '1.5', ''])('flags %j minutes inline and disables Save', value => {
+        render(<DreamsView config={dreamsConfig({ timeoutMinutes: value })} configDirty onSaveConfig={vi.fn()} />);
+        const input = screen.getByTestId('dreams-timeout-minutes');
+        expect(input.getAttribute('aria-invalid')).toBe('true');
+        expect(screen.getByTestId('dreams-timeout-minutes-error').textContent).toBe('Must be at least 1 minute');
+        expect((screen.getByTestId('dreams-settings-save') as HTMLButtonElement).disabled).toBe(true);
+    });
+
+    it('shows no error and enables Save for valid dirty minutes', () => {
+        render(<DreamsView config={dreamsConfig({ intervalMinutes: '3' })} configDirty onSaveConfig={vi.fn()} />);
+        expect(screen.queryByTestId('dreams-idle-check-interval-minutes-error')).toBeNull();
+        expect(screen.getByTestId('dreams-idle-check-interval-minutes').getAttribute('aria-invalid')).toBeNull();
+        expect((screen.getByTestId('dreams-settings-save') as HTMLButtonElement).disabled).toBe(false);
     });
 
     // ── AC-04: provider/model/timeout defaults live in the Dreams tab ──

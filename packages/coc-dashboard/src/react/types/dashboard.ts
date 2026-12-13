@@ -179,8 +179,8 @@ export interface ClientConversationTurn {
     archived?: boolean;
     /** Client-side elapsed time in ms from user send to response completion */
     costTimeMs?: number;
-    /** Source metadata for automated follow-up turns (crons/wakeups/triggers). */
-    turnSource?: { source: 'cron' | 'wakeup' | 'trigger'; cronId?: string; wakeupId?: string; triggerId?: string; deliveryId?: string };
+    /** Source of a non-typed user turn: an automation (cron/wakeup/trigger) or another chat's `send_message` (chat). */
+    turnSource?: { source: 'cron' | 'wakeup' | 'trigger' | 'chat'; cronId?: string; wakeupId?: string; triggerId?: string; deliveryId?: string; chatId?: string; workspaceId?: string; title?: string; role?: 'orchestrator' | 'thread' };
 }
 
 /** Cached conversation data for a historical process. */

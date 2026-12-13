@@ -443,6 +443,25 @@ export function shellRouteSelectionId(hash: string): string | null {
     return selectionId && !isGlobalSelection(selectionId) ? selectionId : null;
 }
 
+const PANEL_THREAD_PARAM = 'thread';
+
+/** The thread open in the project panel, kept in the hash (`…?thread=<id>`) so Back closes it and reloads reopen it. */
+export function panelThreadFromHash(hash: string): string | null {
+    const query = hash.split('?')[1];
+    return query ? new URLSearchParams(query).get(PANEL_THREAD_PARAM) || null : null;
+}
+
+/** `hash` with the panel thread set to `threadId` (or removed for null); other query params stay. */
+export function withPanelThread(hash: string, threadId: string | null): string {
+    const at = hash.indexOf('?');
+    const path = at < 0 ? hash : hash.slice(0, at);
+    const params = new URLSearchParams(at < 0 ? '' : hash.slice(at + 1));
+    if (threadId) params.set(PANEL_THREAD_PARAM, threadId);
+    else params.delete(PANEL_THREAD_PARAM);
+    const query = params.toString();
+    return query ? `${path}?${query}` : path;
+}
+
 export function projectHash(selectionId: string): string {
     return `#repos/${encodeSegment(selectionId)}/project`;
 }

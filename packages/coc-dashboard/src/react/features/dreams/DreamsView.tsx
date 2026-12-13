@@ -45,6 +45,36 @@ export interface DreamsViewProps {
     onRefreshProviderActivity?: () => void;
 }
 
+/** Inline error for a minutes field, or null when it holds a whole number ≥ 1. */
+export function dreamsMinutesError(value: string): string | null {
+    const minutes = Number(value);
+    return value.trim() !== '' && Number.isInteger(minutes) && minutes >= 1 ? null : 'Must be at least 1 minute';
+}
+
+function MinutesInput({ id, value, onChange }: { id: string; value: string; onChange: (value: string) => void }) {
+    const error = dreamsMinutesError(value);
+    return (
+        <div>
+            <AdminInputSuffix suffix="min">
+                <input
+                    id={id}
+                    className="ar-input ar-input-sm"
+                    type="number"
+                    min={1}
+                    step={1}
+                    inputMode="numeric"
+                    value={value}
+                    onChange={event => onChange(event.target.value)}
+                    aria-invalid={error ? true : undefined}
+                    aria-errormessage={error ? `${id}-error` : undefined}
+                    data-testid={id}
+                />
+            </AdminInputSuffix>
+            {error && <p id={`${id}-error`} className="ar-teams-error" role="alert" data-testid={`${id}-error`}>{error}</p>}
+        </div>
+    );
+}
+
 const DEFAULT_CONFIG: DreamsConfigForm = { enabled: false, provider: '', model: '', timeoutMinutes: '60', intervalMinutes: '5' };
 
 export type DreamsSettingsCardProps = Pick<DreamsViewProps, 'onConfigChange' | 'configDirty' | 'configSaving' | 'onSaveConfig' | 'onCancelConfig'> & {
@@ -66,6 +96,7 @@ export function DreamsSettingsCard({
             description="Idle-time reflection that surfaces opt-in review cards per workspace."
             dirty={configDirty}
             saving={configSaving}
+            saveDisabled={!!(dreamsMinutesError(config.intervalMinutes) || dreamsMinutesError(config.timeoutMinutes))}
             onSave={onSaveConfig}
             onCancel={onCancelConfig}
             data-testid="dreams-settings"
@@ -82,21 +113,13 @@ export function DreamsSettingsCard({
             </AdminRow>
             <AdminRow
                 name={<>Idle check interval <span className="ar-badge">Restart</span></>}
-                hint="How often the server checks for idle workspaces that are ready for automatic Dream runs. Saved immediately; restart the server for the scheduler cadence to use the new value."
+                hint="How often the server checks for idle workspaces that are ready for automatic Dream runs. Takes effect after a server restart."
             >
-                <AdminInputSuffix suffix="min">
-                    <input
-                        id="dreams-idle-check-interval-minutes"
-                        className="ar-input ar-input-sm"
-                        type="number"
-                        min={1}
-                        step={1}
-                        inputMode="numeric"
-                        value={config.intervalMinutes}
-                        onChange={event => onConfigChange?.({ intervalMinutes: event.target.value })}
-                        data-testid="dreams-idle-check-interval-minutes"
-                    />
-                </AdminInputSuffix>
+                <MinutesInput
+                    id="dreams-idle-check-interval-minutes"
+                    value={config.intervalMinutes}
+                    onChange={intervalMinutes => onConfigChange?.({ intervalMinutes })}
+                />
             </AdminRow>
             <AdminRow
                 name="Default provider"
@@ -132,19 +155,11 @@ export function DreamsSettingsCard({
                 name="Run timeout"
                 hint="Timeout for each read-only analyzer and critic request in a Dream run."
             >
-                <AdminInputSuffix suffix="min">
-                    <input
-                        id="dreams-timeout-minutes"
-                        className="ar-input ar-input-sm"
-                        type="number"
-                        min={1}
-                        step={1}
-                        inputMode="numeric"
-                        value={config.timeoutMinutes}
-                        onChange={event => onConfigChange?.({ timeoutMinutes: event.target.value })}
-                        data-testid="dreams-timeout-minutes"
-                    />
-                </AdminInputSuffix>
+                <MinutesInput
+                    id="dreams-timeout-minutes"
+                    value={config.timeoutMinutes}
+                    onChange={timeoutMinutes => onConfigChange?.({ timeoutMinutes })}
+                />
             </AdminRow>
         </SettingsCard>
     );

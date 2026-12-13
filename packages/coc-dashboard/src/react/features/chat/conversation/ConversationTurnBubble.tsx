@@ -38,7 +38,8 @@ import { ToolCallGroupView } from './tool-calls/ToolCallGroupView';
 import { normalizeToolForDisplay } from './tool-calls/toolNormalization';
 import { TaskDefs } from '@plusplusoneplusplus/coc-client';
 import { WhisperCollapsedGroup } from './tool-calls/WhisperCollapsedGroup';
-import { DelegatedResultTurn, parseDelegatedResult } from './DelegatedResultTurn';
+import { RelayRow } from './RelayRow';
+import { isRelayToolName, relayItemFromToolCall, relayItemFromTurn, type RelayItem } from './relayMessages';
 import { dispatchOpenWhisperDiff } from '../whisper-diff/whisperDiffEvent';
 import { detectCommitsByToolCallId, type DetectedCommit } from './commitDetection';
 import { CommitStrip } from './CommitStrip';
@@ -1382,9 +1383,10 @@ function InterruptedTurnBanner({ reason, onContinue, action }: { reason?: string
 }
 
 export function ConversationTurnBubble(props: ConversationTurnBubbleProps) {
-    // A thread's result handed back to this chat is for the model: one quiet line, not a raw-JSON bubble.
-    const delegated = props.turn.role === 'user' ? parseDelegatedResult(props.turn.content) : null;
-    if (delegated) return <DelegatedResultTurn result={delegated} content={props.turn.content ?? ''} />;
+    // A message another chat posted here (or a thread's result handed back) is
+    // not something the user typed: one quiet "From …" row, not a user bubble.
+    const relay = relayItemFromTurn(props.turn);
+    if (relay) return <RelayRow items={[relay]} wsId={props.wsId} />;
     return <TurnBubble {...props} />;
 }
 
@@ -1752,6 +1754,12 @@ function TurnBubble({ turn, logicalTurn = turn, taskId, onRetry, onContinueInter
 
         if (isPadSetToolName(toolCall.toolName)) {
             return <PadSetLine key={toolId} tools={[toolCall]} />;
+        }
+
+        // A message to another chat (send_message / cancel_thread) is a "Sent to …" row, not a tool card.
+        if (isRelayToolName(toolCall.toolName)) {
+            const item = relayItemFromToolCall(toolCall);
+            if (item) return <RelayRow key={toolId} items={[item]} wsId={wsId} />;
         }
 
         if (hasAskUserHistory(toolCall)) {
@@ -2162,7 +2170,7 @@ function TurnBubble({ turn, logicalTurn = turn, taskId, onRetry, onContinueInter
                             <span>steered</span>
                         </span>
                     )}
-                    {isUser && turn.turnSource && (
+                    {isUser && turn.turnSource && turn.turnSource.source !== 'chat' && (
                         <span
                             className={cn(
                                 'inline-flex items-center gap-1 px-1.5 py-0.5 rounded text-[10px] font-mono border',
@@ -2282,8 +2290,26 @@ function TurnBubble({ turn, logicalTurn = turn, taskId, onRetry, onContinueInter
                             !!c && c.kind === 'tool' && !!c.toolId
                             && !assistantRender.toolParentById.has(c.toolId)
                             && isPadSetToolName(assistantRender.toolById.get(c.toolId)?.toolName);
+                        const isTopLevelRelayChunk = (c: (typeof displayChunks)[number] | undefined) =>
+                            !!c && c.kind === 'tool' && !!c.toolId
+                            && !assistantRender.toolParentById.has(c.toolId)
+                            && isRelayToolName(assistantRender.toolById.get(c.toolId)?.toolName)
+                            && relayItemFromToolCall(assistantRender.toolById.get(c.toolId)!) !== null;
                         for (let chunkIndex = 0; chunkIndex < displayChunks.length; chunkIndex++) {
                             const chunk = displayChunks[chunkIndex];
+                            if (isTopLevelRelayChunk(chunk)) {
+                                // Consecutive messages to other chats fold into one "Sent to X, sent to Y ›" row.
+                                const relayItems: RelayItem[] = [];
+                                while (isTopLevelRelayChunk(displayChunks[chunkIndex])) {
+                                    const item = relayItemFromToolCall(assistantRender.toolById.get((displayChunks[chunkIndex] as { toolId: string }).toolId)!);
+                                    if (item) relayItems.push(item);
+                                    chunkIndex++;
+                                }
+                                chunkIndex--;
+                                flushContent();
+                                nodes.push(<RelayRow key={chunk.key} items={relayItems} wsId={wsId} />);
+                                continue;
+                            }
                             if (isTopLevelPadSetChunk(chunk)) {
                                 // Consecutive pad_set calls collapse into one "📌 Saved N items to pad" line.
                                 const padTools: RenderToolCall[] = [];

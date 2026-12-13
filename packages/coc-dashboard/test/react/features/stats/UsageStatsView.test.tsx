@@ -393,7 +393,8 @@ describe('UsageStatsView', () => {
         expect(screen.getAllByTitle(/Displayed USD: \$0\.12 \(native reported\)/)).toHaveLength(2);
         expect(screen.getAllByText('· USD $1.50')).toHaveLength(2);
         expect(screen.getAllByTitle(/Displayed USD: \$1\.50 \(pricing estimate\)/)).toHaveLength(2);
-        expect(screen.getAllByText('· USD $1.62')).toHaveLength(2);
+        // The totals include unpriced usage, so their USD is a floor.
+        expect(screen.getAllByText('· USD ≥ $1.62 + unpriced')).toHaveLength(2);
         expect(screen.getAllByTitle(/Displayed USD: \$1\.62 \(mixed native\/estimate\)/)).toHaveLength(2);
         expect(screen.getAllByText('· USD pricing unavailable')).toHaveLength(2);
         expect(screen.getAllByTitle(/Displayed USD: pricing unavailable/)).toHaveLength(2);
