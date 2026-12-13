@@ -148,12 +148,11 @@ vi.mock('@plusplusoneplusplus/coc-agent-sdk', async (importOriginal) => {
 vi.mock('../src/react/api/rpc', async (importOriginal) => {
     const actual = await importOriginal<typeof import('../src/react/api/rpc')>();
     const { createRemoteServerRestClient } = await import('./helpers/remote-server-rest-shim');
-    const { getApiBase } = await import('../src/react/utils/config');
     return {
         ...actual,
         createRpcClient: ((service: { typeName: string }, target?: { apiBase: string; fetch?: (url: string, init?: RequestInit) => Promise<Response> }) =>
             service.typeName === 'coc.v1.RemoteServerService'
-                ? createRemoteServerRestClient(target ?? { apiBase: getApiBase() })
+                ? createRemoteServerRestClient(target ?? { apiBase: '/api' })
                 : actual.createRpcClient(service as never, target)) as typeof actual.createRpcClient,
     };
 });
