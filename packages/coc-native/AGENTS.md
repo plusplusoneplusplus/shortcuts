@@ -141,6 +141,14 @@ Read-only. `readCopilotSessionState(dir, id)` reconstructs Copilot `events.jsonl
 - Walks skip symlinks and visit names in byte order (libuv's sorted `readdir`). Snippet windows count UTF-16 code units of the full-string `to_lowercase`.
 - Conversations cross the boundary as JSON text; list metadata as N-API objects.
 
+## MCP OAuth token storage
+
+`rust/core/src/mcp_oauth/` reads the Claude Code, Codex and Copilot SDK MCP OAuth stores for `coc-mcp-oauth`; flows and refresh stay there. Synchronous: the store interface is.
+
+- Pinned to the TypeScript it replaced: `rust/core/tests/fixtures/mcp_oauth/golden.json` (from `generate-golden.cjs`) covers keys, Keychain service/account names, status, secret lookups and the exact bytes `clear` writes. JSON uses `transcripts::json::Json`; rewrites move integer-like keys first, as V8 does.
+- macOS shells out to `/usr/bin/security` so Claude Code's `apple-tool:` Keychain ACL never prompts. Linux searches the Secret Service by `service` and `username` (`dbus-secret-service`, as auth-sdk); locked items are skipped. Windows reads nothing. Every failure is "no secret".
+- A JavaScript `readSecret` is called from Rust; its exception propagates, a non-string answer is no secret. Each store caches lookups 10 s and clears the cache on `clear`.
+
 ## Filesystem watch batching
 
 `rust/core/src/watch/` is the subscription state machine. One native watcher per canonical root. The last unsubscribe closes it. Filters use extensions, ignored prefixes, and cached nested Git ignore rules. `.git` is excluded. Paths are root-relative and forward-slashed.

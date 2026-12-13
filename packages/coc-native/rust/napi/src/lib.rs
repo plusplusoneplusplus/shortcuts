@@ -15,6 +15,7 @@
 
 mod dangerous_command;
 mod git;
+mod mcp_oauth;
 mod notes_fs;
 mod notes_index;
 mod repo_files;

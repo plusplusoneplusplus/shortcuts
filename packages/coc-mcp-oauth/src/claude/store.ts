@@ -1,12 +1,9 @@
-import { createHash } from 'crypto';
 import * as os from 'os';
 import * as path from 'path';
-import type { McpOAuthTokenStore, McpServerRef } from '../types';
-import { readOsSecret, type OsSecretReader } from '../os-secret';
-import { cachedSecretReader } from '../secret-cache';
-import {
-    authInfoFromToken, isRemoteTransport, mcpServerStoreKey, pickBest, readJsonObject, writeJsonObject,
-} from '../shared';
+import { loadNativeMcpOAuth, type NativeClaudeMcpOAuthStore } from '@plusplusoneplusplus/coc-native';
+import type { McpOAuthTokenStore } from '../types';
+import type { OsSecretReader } from '../os-secret';
+import { nativeHeaders, toAuthInfo } from '../shared';
 
 /** Keychain service `claude login` and MCP sign-in share on macOS. */
 export const CLAUDE_KEYCHAIN_SERVICE = 'Claude Code-credentials';
@@ -25,14 +22,6 @@ export interface ClaudeMcpOAuthStoreOptions {
     now?: () => number;
 }
 
-interface ClaudeEntry {
-    serverName?: string;
-    serverUrl?: string;
-    accessToken?: string;
-    refreshToken?: string;
-    expiresAt?: number;
-}
-
 /**
  * Claude Code's MCP OAuth tokens. They live under `mcpOAuth` in the same
  * credentials blob as the Claude login: the macOS Keychain item
@@ -41,74 +30,37 @@ interface ClaudeEntry {
  * and as the macOS fallback. Keys are `<server name>|<hash>` and expiry is in
  * epoch milliseconds. Claude Code refreshes its own tokens, so this store
  * only reads them; `clear` edits the file and leaves Keychain entries alone.
+ *
+ * Lookups, the 10-second secret cache and file edits run in `coc-native`;
+ * this wrapper resolves Node defaults (home dir, environment, path joins).
  */
 export function createClaudeMcpOAuthStore(options: ClaudeMcpOAuthStoreOptions = {}): McpOAuthTokenStore {
     const env = options.env ?? process.env;
     const homeDir = options.homeDir ?? os.homedir();
     const customConfigDir = options.configDir ?? env.CLAUDE_CONFIG_DIR;
     const configDir = customConfigDir || path.join(homeDir, '.claude');
-    const file = path.join(configDir, '.credentials.json');
-    const useKeychain = (options.platform ?? process.platform) === 'darwin';
-    const service = CLAUDE_KEYCHAIN_SERVICE + (customConfigDir
-        ? `-${createHash('sha256').update(configDir.normalize('NFC')).digest('hex').slice(0, 8)}`
-        : '');
-    const account = options.username ?? keychainAccount(env);
-    const readSecret = cachedSecretReader(options.readSecret ?? readOsSecret);
     const now = options.now ?? Date.now;
-
-    const entriesOf = (blob: Record<string, unknown> | undefined): Record<string, ClaudeEntry> => {
-        const map = blob?.mcpOAuth;
-        return map && typeof map === 'object' && !Array.isArray(map) ? map as Record<string, ClaudeEntry> : {};
-    };
-
-    const keychainBlob = (): Record<string, unknown> | undefined => {
-        if (!useKeychain) return undefined;
-        const raw = readSecret(service, account);
-        if (!raw) return undefined;
-        try { return JSON.parse(raw) as Record<string, unknown>; } catch { return undefined; }
-    };
-
-    const find = (serverUrl: string, transport: string | undefined, server: McpServerRef | undefined) => {
-        const key = server?.name
-            ? mcpServerStoreKey(server.name, { type: transport ?? 'http', url: serverUrl, headers: server.headers })
-            : undefined;
-        for (const entries of [entriesOf(keychainBlob()), entriesOf(readJsonObject(file))]) {
-            const exact = key ? entries[key] : undefined;
-            const candidates = exact ? [exact] : Object.values(entries).filter(entry =>
-                entry?.serverUrl === serverUrl && (!server?.name || entry.serverName === server.name));
-            const best = pickBest(candidates.map(entry => ({
-                accessToken: entry.accessToken, refreshToken: entry.refreshToken, expiresAtMs: entry.expiresAt,
-            })));
-            if (best) return best;
-        }
-        return undefined;
-    };
+    let native: NativeClaudeMcpOAuthStore | undefined;
+    const store = (): NativeClaudeMcpOAuthStore => native ??= new (loadNativeMcpOAuth().ClaudeMcpOAuthStore)({
+        file: path.join(configDir, '.credentials.json'),
+        customConfigDir: customConfigDir || undefined,
+        platform: options.platform ?? process.platform,
+        username: options.username,
+        defaultUsername: options.username === undefined ? defaultUsername(env) : undefined,
+    }, options.readSecret);
 
     return {
         provider: 'claude',
-        location: useKeychain ? `Keychain: ${service} (fallback ${file})` : file,
-        getAuthInfo: (serverUrl, transport, server) => {
-            if (!serverUrl || !isRemoteTransport(transport)) return { status: 'not-required' };
-            return authInfoFromToken(find(serverUrl, transport, server), now()).info;
-        },
-        getAccessToken: (serverUrl, server) => authInfoFromToken(find(serverUrl, undefined, server), now()).accessToken,
-        clear: (serverUrl, server) => {
-            const blob = readJsonObject(file);
-            const entries = entriesOf(blob);
-            const doomed = Object.keys(entries).filter(key =>
-                entries[key]?.serverUrl === serverUrl && (!server?.name || entries[key].serverName === server.name));
-            if (!blob || doomed.length === 0) return false;
-            for (const key of doomed) delete entries[key];
-            writeJsonObject(file, { ...blob, mcpOAuth: entries });
-            readSecret.invalidate();
-            return true;
-        },
+        get location() { return store().location; },
+        getAuthInfo: (serverUrl, transport, server) => toAuthInfo(
+            store().getAuthInfo(now(), serverUrl, transport, server?.name, nativeHeaders(server?.headers))),
+        getAccessToken: (serverUrl, server) =>
+            store().getAccessToken(now(), serverUrl, server?.name, nativeHeaders(server?.headers)) ?? undefined,
+        clear: (serverUrl, server) => store().clear(serverUrl, server?.name),
     };
 }
 
-/** Claude Code's Keychain account: `$USER`, else the OS user, else a fixed placeholder. */
-function keychainAccount(env: NodeJS.ProcessEnv): string {
-    let name: string | undefined;
-    try { name = env.USER || os.userInfo().username; } catch { name = undefined; }
-    return name && /^[a-zA-Z0-9._-]+$/.test(name) ? name : 'claude-code-user';
+/** `$USER`, else the OS user name; Rust falls back to a placeholder for anything unusual. */
+function defaultUsername(env: NodeJS.ProcessEnv): string | undefined {
+    try { return env.USER || os.userInfo().username; } catch { return undefined; }
 }
