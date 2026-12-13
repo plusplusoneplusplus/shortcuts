@@ -655,10 +655,10 @@ export const CONFIG_SPEC = {
     /** Claude and Copilot plugins installed from GitHub marketplaces. Disabled by default. */
     plugins: {
         enabled: bool({
-            default: false, runtime: 'live',
+            default: true, runtime: 'live',
             ui: {
-                group: 'review', order: 61.7, label: 'Plugins', badge: 'experimental',
-                hint: 'Install Claude Code and Copilot plugins from GitHub marketplaces, including private repos, with your connected GitHub accounts. Plugins can run hooks and MCP servers on this machine.',
+                group: 'review', order: 61.7, label: 'Plugins',
+                hint: 'Install Claude Code and Copilot plugins from GitHub marketplaces, including private repos, with your connected GitHub accounts (Admin > Plugins). Claude and Copilot chats then load only these plugins, not ones installed straight into the CLIs. Plugins can run hooks and MCP servers on this machine.',
                 testId: 'toggle-plugins-enabled',
             },
         }),

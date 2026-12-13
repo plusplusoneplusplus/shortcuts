@@ -65,3 +65,30 @@ describe('chatPluginDirectories', () => {
         }
     });
 });
+
+describe('registerPluginUpdateJob', () => {
+    it('registers a recurring, flag-gated update check', async () => {
+        const { registerPluginUpdateJob, PLUGIN_UPDATE_JOB_ID, PLUGIN_UPDATE_INTERVAL_MS } = await import('../../../src/server/plugins');
+        const specs: Array<{ id: string; when: { every: number }; enabled?: () => boolean }> = [];
+        let on = true;
+        registerPluginUpdateJob({ register: spec => { specs.push(spec); } }, os.tmpdir(), () => on);
+        expect(specs).toHaveLength(1);
+        expect(specs[0].id).toBe(PLUGIN_UPDATE_JOB_ID);
+        expect(specs[0].when).toEqual({ every: PLUGIN_UPDATE_INTERVAL_MS });
+        expect(specs[0].enabled?.()).toBe(true);
+        on = false;
+        expect(specs[0].enabled?.()).toBe(false);
+    });
+
+    it('runs checkUpdates on the data dir store without throwing when nothing is installed', async () => {
+        const { registerPluginUpdateJob } = await import('../../../src/server/plugins');
+        const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'coc-plugin-job-'));
+        try {
+            let run: (() => Promise<void>) | undefined;
+            registerPluginUpdateJob({ register: spec => { run = spec.run; } }, dir, () => true);
+            await expect(run!()).resolves.toBeUndefined();
+        } finally {
+            fs.rmSync(dir, { recursive: true, force: true });
+        }
+    });
+});
