@@ -5,6 +5,11 @@
  * When the package is not installed the service reports itself as unavailable
  * and all method calls return appropriate error results rather than throwing.
  *
+ * Turns run on `codex app-server` through {@link CodexAppServerClient}, not
+ * the SDK's one-shot `codex exec`, so a running turn can be steered
+ * (`turn/steer`). The client speaks the SDK's thread API and emits its
+ * exec-style events, so one event mapper serves both.
+ *
  * Thread ↔ session mapping
  * ─────────────────────────
  * Every CoC session ID maps to exactly one Codex thread ID. The mapping is
@@ -47,6 +52,8 @@ import { createCodexCompactionWatcher, locateCodexRollout, readCodexRolloutConte
 import { createMidTurnUsagePoller, type MidTurnTokenUsage } from './mid-turn-usage';
 import { IdleWatchdog, idleTimeoutErrorMessage } from './idle-watchdog';
 import { resolveCodexExecutablePath } from './codex-exec-path';
+import { CodexAppServerClient } from './codex-app-server-client';
+import type { CocToolBridgeRegistration } from './llm-tools/bridge-server';
 import { unavailableToolInventory } from './tool-inventory';
 import { spawn } from 'child_process';
 import { createRequire } from 'module';
@@ -469,6 +476,9 @@ interface CodexClient {
     resumeThread(threadId: string, options?: CodexStartThreadOptions): CodexThread;
 }
 
+/** A turn client: {@link CodexAppServerClient}, whose extras are optional so tests can stub it. */
+type AppServerTurnClient = CodexClient & Partial<Pick<CodexAppServerClient, 'connect' | 'close' | 'setThreadConfig' | 'steer'>>;
+
 /**
  * Constructor options accepted by the `Codex` client. Only `config` is used by
  * this adapter — to inject `mcp_servers` CLI overrides for the CoC LLM-tool
@@ -611,6 +621,8 @@ interface CodexThreadCompactedParams {
 interface ActiveCodexSession {
     threadId: string;
     abortController: AbortController;
+    /** The app-server client running this turn, which can steer it. */
+    client?: CodexClient;
 }
 
 // ============================================================================
@@ -666,13 +678,10 @@ export class CodexSDKService implements ISDKService {
     /**
      * Warm-client keep-alive for chat turns (AC-02). Codex routes warm-eligible
      * turns through the same shared {@link runWithWarmClient} abstraction as
-     * Copilot, keyed per `(provider, warmKey)`. The warm unit is the
-     * base Codex client (built without per-turn MCP config); the per-turn
-     * CoC LLM-tool MCP bridge stays per-invocation because Codex bakes
-     * `mcp_servers`/`enabled_tools` into the client constructor and the tool set
-     * can change per turn, so reusing an MCP-configured client across turns would
-     * risk a stale allow-list. This keeps warming faithful to the "MCP is a
-     * per-turn session option that does not force teardown" decision.
+     * Copilot, keyed per `(provider, warmKey)`. The warm unit is an app-server
+     * client and its process, kept alive between a chat's turns. Its CoC tool
+     * bridge route stays fixed for the client's life and points at each turn's
+     * runtime; a changed tool allow-list restarts the process before the turn.
      */
     /**
      * Fan-out for warm-client state transitions to external observers (e.g. the
@@ -722,7 +731,9 @@ export class CodexSDKService implements ISDKService {
                 throw new Error('Codex SDK did not export Codex');
             }
             this.codexCtor = CodexCtor;
-            this.sdk = new CodexCtor(this.resolveCodexConstructorOptions());
+            // Turns run on `codex app-server` (steerable). The shared client for
+            // cold turns stops its process whenever no turn is running.
+            this.sdk = this.createAppServerClient({ idleClose: true });
             this.availabilityCache = { available: true };
         } catch {
             const installCmd = isGlobalInstall()
@@ -749,57 +760,96 @@ export class CodexSDKService implements ISDKService {
      * Resolve the Codex client to use for a single request.
      *
      * When the caller supplies CoC LLM tools, those are exposed to Codex through
-     * an MCP bridge: a per-invocation {@link CocToolRuntime} is registered on the
-     * loopback {@link cocToolBridgeServer}, and a fresh Codex client is built with
-     * `config.mcp_servers` pointing at the bridge. The returned `cleanup` disposes
-     * the runtime and unregisters the bridge route after the turn — no caching.
-     *
-     * With no tools (the common case) the shared `this.sdk` client is reused.
+     * an MCP bridge: the turn's {@link CocToolRuntime} is served on the loopback
+     * {@link cocToolBridgeServer}, and the thread loads with `mcp_servers`
+     * pointing at it. A warm client keeps one bridge route for its life; a cold
+     * tools turn gets its own app-server client, closed with the route after the
+     * turn. With no tools the warm client, or the shared cold-turn client, runs it.
      */
     private async resolveRequestClient(
         options: SendMessageOptions,
         baseClient?: CodexClient,
     ): Promise<{ client: CodexClient; cleanup: () => void }> {
         const tools = options.tools;
+        // Chat environment variables are process-level: such a turn gets its own
+        // short-lived app-server launched with them, never the warm or shared one.
         const env = options.environmentVariables && Object.keys(options.environmentVariables).length > 0
             ? codexProcessEnv(options.environmentVariables)
             : undefined;
         if (!this.codexCtor || ((!tools || tools.length === 0) && !env)) {
-            // No tools: reuse the warm base client when one was acquired for this
-            // turn, otherwise the shared singleton. Either carries no MCP config.
+            // No tools: reuse the warm client when one was acquired for this
+            // turn, otherwise the shared cold-turn client. Neither carries MCP config.
+            (baseClient as AppServerTurnClient | undefined)?.setThreadConfig?.(undefined);
             return { client: baseClient ?? this.sdk!, cleanup: () => {} };
         }
         if (!tools || tools.length === 0) {
             // Environment variables only: a fresh client launched with them.
-            return { client: new this.codexCtor(this.resolveCodexConstructorOptions({ env })), cleanup: () => {} };
+            const client = this.createAppServerClient({ idleClose: true, env });
+            return { client, cleanup: () => client.close?.() };
         }
 
         const runtime = new CocToolRuntime(tools, { sessionId: options.sessionId });
-        const registration = await cocToolBridgeServer.register(runtime);
-        const http = buildCocLlmToolsHttpMcpConfig(registration);
-        const serverConfig = {
-            url: http.url,
-            http_headers: http.headers,
-            tool_timeout_sec: CODEX_LLM_TOOLS_TIMEOUT_SEC,
-            enabled_tools: Array.from(new Set(tools.map(tool => tool.name).filter(Boolean))),
-        };
-        const client = new this.codexCtor(
-            this.resolveCodexConstructorOptions({
-                config: {
-                    mcp_servers: {
-                        [COC_LLM_TOOLS_MCP_SERVER_NAME]: serverConfig,
+        const enabledTools = Array.from(new Set(tools.map(tool => tool.name).filter(Boolean))).sort();
+        const threadConfig = (registration: CocToolBridgeRegistration) => {
+            const http = buildCocLlmToolsHttpMcpConfig(registration);
+            return {
+                mcp_servers: {
+                    [COC_LLM_TOOLS_MCP_SERVER_NAME]: {
+                        url: http.url,
+                        http_headers: http.headers,
+                        tool_timeout_sec: CODEX_LLM_TOOLS_TIMEOUT_SEC,
+                        enabled_tools: enabledTools,
                     },
                 },
-                ...(env ? { env } : {}),
-            }),
-        );
+            };
+        };
+
+        if (baseClient && !env) {
+            const warmClient = baseClient as AppServerTurnClient;
+            // A warm client keeps one bridge route for its whole life, pointed at
+            // each turn's runtime, so its loaded threads keep the same MCP URL and
+            // the process is not restarted per turn.
+            let registration = this.warmBridgeRegistrations.get(warmClient);
+            if (registration) registration.replace(runtime);
+            else {
+                registration = await cocToolBridgeServer.register(runtime);
+                this.warmBridgeRegistrations.set(warmClient, registration);
+            }
+            warmClient.setThreadConfig?.(threadConfig(registration));
+            return { client: warmClient, cleanup: () => runtime.dispose() };
+        }
+
+        const registration = await cocToolBridgeServer.register(runtime);
+        const client = this.createAppServerClient({ idleClose: true, ...(env ? { env } : {}) });
+        client.setThreadConfig?.(threadConfig(registration));
         return {
             client,
             cleanup: () => {
+                client.close?.();
                 registration.unregister();
                 runtime.dispose();
             },
         };
+    }
+
+    /** Bridge routes owned by warm clients; released when the warm client stops. */
+    private readonly warmBridgeRegistrations = new WeakMap<object, CocToolBridgeRegistration>();
+
+    /** Test seam: builds turn clients in place of {@link CodexAppServerClient}. */
+    private appServerClientFactory: ((options: { idleClose?: boolean; env?: Record<string, string> }) => AppServerTurnClient) | null = null;
+
+    /**
+     * Build an app-server client that launches the same Codex binary CoC
+     * resolves elsewhere; `env` is the whole process environment when given.
+     */
+    private createAppServerClient(options: { idleClose?: boolean; env?: Record<string, string> } = {}): AppServerTurnClient {
+        if (this.appServerClientFactory) return this.appServerClientFactory(options);
+        const { env, ...clientOptions } = options;
+        return new CodexAppServerClient(
+            () => ({ ...this.resolveCodexSpawn(), ...(env ? { env } : {}) }),
+            getSDKLogger(),
+            clientOptions,
+        );
     }
 
     // ── Model discovery ───────────────────────────────────────────────────────
@@ -1167,7 +1217,7 @@ export class CodexSDKService implements ISDKService {
 
         // Cold path: one-shot/transform turns (no keepWarm) or warming disabled
         // (TTL <= 0) run a fresh turn directly. Chat turns set keepWarm and route
-        // through the shared warm-client abstraction so the base client is reused.
+        // through the shared warm-client abstraction so the app-server process is reused.
         if (!options.keepWarm || !this.warmRegistry.warmingEnabled) {
             return this.runTurn(options);
         }
@@ -1182,13 +1232,10 @@ export class CodexSDKService implements ISDKService {
     }
 
     /**
-     * Run a warm-eligible Codex turn: reuse a parked base client for this
-     * `(provider, warmKey)` when available, otherwise cold-start one and
-     * park it for the next turn. A fresh thread is still started/resumed per turn,
-     * so conversation continuity is unaffected. When the turn uses CoC LLM tools,
-     * the per-turn MCP bridge is still built and torn down per invocation (the
-     * base client carries no MCP config); the warm base client is reused for the
-     * no-tools case and otherwise kept warm for the next turn and for prewarm.
+     * Run a warm-eligible Codex turn: reuse the parked app-server client for this
+     * `(provider, warmKey)` when available, otherwise cold-start one and park it
+     * for the next turn. The thread stays loaded on that process, so the next
+     * turn skips both the spawn and the thread resume.
      */
     private async sendWarm(options: SendMessageOptions): Promise<IInvocationResult> {
         const log = getSDKLogger();
@@ -1217,30 +1264,35 @@ export class CodexSDKService implements ISDKService {
 
     /**
      * Build the warm-client factory for Codex. Shared by {@link sendWarm}
-     * (cold-miss path) and {@link prewarm} so both park an identical base client
-     * under the same key. Codex's base client owns no child process of its own
-     * (the codex CLI spawns per `thread.run()`), so `stop` is a no-op and the
-     * working directory is not baked in here — it is a per-thread option, while
-     * the warm key still namespaces by `(provider, warmKey)`.
+     * (cold-miss path) and {@link prewarm} so both park an identical client under
+     * the same key. The factory starts the `codex app-server` process; `stop`
+     * kills it and releases the client's tool-bridge route. The working
+     * directory is a per-thread option, not baked in here.
      */
     private buildWarmFactory(): WarmClientFactory {
         return async () => {
-            const ctor = this.codexCtor;
-            if (!ctor) throw new Error('Codex client constructor unavailable');
-            const client = new ctor();
-            return { client, stop: async () => {} };
+            if (!this.codexCtor) throw new Error('Codex client constructor unavailable');
+            const client = this.createAppServerClient();
+            await client.connect?.();
+            return {
+                client,
+                stop: async () => {
+                    client.close?.();
+                    this.warmBridgeRegistrations.get(client)?.unregister();
+                    this.warmBridgeRegistrations.delete(client);
+                },
+            };
         };
     }
 
     /**
-     * Pre-warm the Codex base client for the next turn without creating a
+     * Pre-warm the Codex app-server process for the next turn without creating a
      * session (AC-04). Idempotent and best-effort: no-ops when warming is
      * disabled (TTL <= 0), when the Codex SDK is unavailable, or while a turn is
-     * in flight on the same key (handled by the registry). The base client is
-     * parked under `makeWarmKey(CODEX_PROVIDER, warmKey)` so the next
-     * {@link sendMessage} reuses it for a no-tools turn (tools turns still build
-     * a per-invocation MCP-configured client); a send arriving mid-warm attaches
-     * to the in-flight warming.
+     * in flight on the same key (handled by the registry). The client is parked
+     * under `makeWarmKey(CODEX_PROVIDER, warmKey)` so the next
+     * {@link sendMessage} reuses it; a send arriving mid-warm attaches to the
+     * in-flight warming.
      */
     public async prewarm(options: PrewarmOptions): Promise<void> {
         if (this.disposed || !this.warmRegistry.warmingEnabled) return;
@@ -1280,8 +1332,7 @@ export class CodexSDKService implements ISDKService {
 
     /**
      * Execute a single Codex turn. `baseClient`, when provided (warm path), is the
-     * warm base client to run a no-tools turn on; tools turns always build a fresh
-     * per-invocation MCP-configured client regardless.
+     * warm app-server client the turn runs on, tools or not.
      */
     private async runTurn(options: SendMessageOptions, baseClient?: CodexClient): Promise<IInvocationResult> {
         const abortController = new AbortController();
@@ -1405,7 +1456,7 @@ export class CodexSDKService implements ISDKService {
             const notifySessionCreated = (id: string) => {
                 if (sessionCreatedNotified) return;
                 threadId = id;
-                this.sessions.set(id, { threadId: id, abortController });
+                this.sessions.set(id, { threadId: id, abortController, client: sdk });
                 options.onSessionCreated?.(id);
                 sessionCreatedNotified = true;
             };
@@ -2407,9 +2458,15 @@ export class CodexSDKService implements ISDKService {
         return this.abortSession(sessionId);
     }
 
-    public async steerSession(_sessionId: string, _prompt: string): Promise<boolean> {
-        // Thread steering is not exposed by the Codex SDK; no-op.
-        return false;
+    /**
+     * Steer a running turn with `turn/steer` on its app-server client. False
+     * when no turn of this thread is live (or Codex refused it as stale), so the
+     * caller queues the message instead.
+     */
+    public async steerSession(sessionId: string, prompt: string): Promise<boolean> {
+        const client = this.sessions.get(sessionId)?.client as AppServerTurnClient | undefined;
+        if (!client?.steer) return false;
+        return client.steer(sessionId, prompt);
     }
 
     public hasActiveSession(sessionId: string): boolean {

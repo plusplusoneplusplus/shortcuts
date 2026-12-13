@@ -8,8 +8,8 @@
  *   checkout (or an explicit registered `workspaceId`).
  * - `send_message` with `thread` posts a follow-up. By default it steers: it
  *   joins the target's running turn (`delivery: "steer"`), or starts a turn
- *   when the target is idle. Providers that cannot steer (Codex, OpenCode,
- *   ACP) queue it instead. A follow-up that changes mode, model or effort
+ *   when the target is idle. Providers that cannot steer (OpenCode, ACP)
+ *   queue it instead. A follow-up that changes mode, model or effort
  *   defaults to `"queue"`, since those only apply to a fresh turn.
  * - `cancel_thread` stops a thread's running turn and keeps its history.
  *
