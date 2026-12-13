@@ -4,7 +4,7 @@
  * Rendered Markdown goes through `shared/markdown/renderMarkdown.ts`.
  */
 
-import { applySourceModeHighlighting } from '@plusplusoneplusplus/forge/editor/rendering';
+import { applySourceModeHighlighting } from '@plusplusoneplusplus/coc-shared/editor/rendering';
 
 /**
  * Convert markdown content to a source-mode HTML view with per-line syntax

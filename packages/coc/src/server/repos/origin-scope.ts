@@ -16,11 +16,8 @@
  * resolving to different storage directories.
  */
 
-import {
-    detectRemoteUrl,
-    resolveCanonicalOriginId,
-    type ProcessStore,
-} from '@plusplusoneplusplus/forge';
+import { detectRemoteUrl, type ProcessStore } from '@plusplusoneplusplus/forge';
+import { resolveCanonicalOriginId } from '@plusplusoneplusplus/coc-shared';
 
 /** Process-store surface needed to read workspaces and backfill remote URLs. */
 export type OriginScopeProcessStore = Pick<ProcessStore, 'getWorkspaces' | 'updateWorkspace'>;

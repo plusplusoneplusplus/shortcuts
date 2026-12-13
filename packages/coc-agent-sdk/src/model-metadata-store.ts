@@ -1,4 +1,4 @@
-import { ModelInfo } from './model-info';
+import { ModelInfo } from '@plusplusoneplusplus/coc-shared/models/model-info';
 import { sdkServiceRegistry, SDK_PROVIDER_COPILOT } from './sdk-service-registry';
 import { getModelContextWindow } from './model-registry';
 import { getSDKLogger } from './logger';

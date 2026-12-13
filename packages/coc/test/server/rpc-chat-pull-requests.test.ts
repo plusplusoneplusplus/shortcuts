@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from 'vitest';
 import { ChecksState, PullRequestState } from '@plusplusoneplusplus/coc-api';
-import { resolveCanonicalOriginId } from '@plusplusoneplusplus/forge';
+import { resolveCanonicalOriginId } from '@plusplusoneplusplus/coc-shared';
 import { checksState, createChatPullRequests, pullRequestUrlFor } from '../../src/server/rpc/chat-pull-requests';
 
 describe('pullRequestUrlFor', () => {
