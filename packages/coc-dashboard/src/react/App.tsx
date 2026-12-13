@@ -49,6 +49,7 @@ import { WelcomeTour } from './welcome/WelcomeTour';
 import { WhatsNewModal } from './whats-new/WhatsNewModal';
 import { QuickSwitcher } from './layout/quick-switcher/QuickSwitcher';
 import { ProjectsShell } from './features/projects-shell/ProjectsShell';
+import { shellRouteSelectionId } from './features/projects-shell/projectsModel';
 import { useProjectsShellEnabled } from './hooks/feature-flags/useProjectsShellEnabled';
 import { SHOW_WELCOME_TUTORIAL } from './featureFlags';
 import { ErrorBoundary } from './ui/ErrorBoundary';
@@ -328,11 +329,24 @@ function AppInner() {
         bootstrap();
     }, [connect, loadGlobalPreferences]);
 
+    // The Projects look routes from the hash and never sets `selectedRepoId`,
+    // so there the open project comes from the hash.
+    const projectsShell = useProjectsShellEnabled();
+    const [shellHash, setShellHash] = useState(() => window.location.hash);
+    useEffect(() => {
+        if (!projectsShell) return;
+        const onChange = () => setShellHash(window.location.hash);
+        onChange();
+        window.addEventListener('hashchange', onChange);
+        return () => window.removeEventListener('hashchange', onChange);
+    }, [projectsShell]);
+    const activeSelectionId = projectsShell
+        ? shellRouteSelectionId(shellHash)
+        : (typeof appState.selectedRepoId === 'string' && appState.selectedRepoId ? appState.selectedRepoId : null);
+
     useEffect(() => {
         const clientId = getDashboardClientId();
-        const workspaceId = typeof appState.selectedRepoId === 'string' && appState.selectedRepoId
-            ? appState.selectedRepoId
-            : null;
+        const workspaceId = activeSelectionId;
 
         const report = () => {
             // Route to the selected clone's server (AC-07): a remote clone's
@@ -351,7 +365,7 @@ function AppInner() {
         if (!workspaceId) return;
         const intervalId = window.setInterval(report, ACTIVE_WORKSPACE_REPORT_INTERVAL_MS);
         return () => window.clearInterval(intervalId);
-    }, [appState.selectedRepoId]);
+    }, [activeSelectionId]);
 
     // Admin opens as an overlay dialog over the current view. The hash stays the
     // source of truth — `useAdminDialogRoute` derives "open" from it, so deep
@@ -425,7 +439,6 @@ function AppInner() {
         };
     }, [reviewDialog.minimized, reviewDialog.filePath, reviewFileName, handleRestoreReview, handleCloseReviewChip]);
     useMinimizedDialog(minimizedReviewEntry);
-    const projectsShell = useProjectsShellEnabled();
 
     return (
         <ToastProvider value={{ addToast, removeToast, toasts }}>
