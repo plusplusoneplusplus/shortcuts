@@ -396,11 +396,17 @@ export type ShellRoute =
     | { kind: 'scheduled' }
     | { kind: 'search' }
     | { kind: 'messages'; chatId: string | null }
-    | { kind: 'project'; selectionId: string }
+    /** A project's landing page; `view` picks its Threads or Context page over the project chat. */
+    | { kind: 'project'; selectionId: string; view?: ProjectPage }
     | { kind: 'new-chat'; selectionId: string }
     | { kind: 'chat'; selectionId: string; taskId: string }
     /** A chat this local project runs in a remote sandbox (by link id). */
     | { kind: 'remote-chat'; selectionId: string; linkId: string; processId?: string };
+
+/** A project's pages beside its chat, shown in the main area. */
+export type ProjectPage = 'threads' | 'context';
+
+const PROJECT_VIEW_PARAM = 'view';
 
 export function parseShellRoute(hash: string): ShellRoute {
     const segments = hashSegments(hash.split('?')[0]);
@@ -426,7 +432,8 @@ export function parseShellRoute(hash: string): ShellRoute {
             ? { kind: 'chat', selectionId, taskId: decodeSegment(segments[3]) }
             : { kind: 'new-chat', selectionId };
     }
-    return { kind: 'project', selectionId };
+    const view = new URLSearchParams(hash.split('?')[1] ?? '').get(PROJECT_VIEW_PARAM);
+    return view === 'threads' || view === 'context' ? { kind: 'project', selectionId, view } : { kind: 'project', selectionId };
 }
 
 /**
@@ -462,8 +469,8 @@ export function withPanelThread(hash: string, threadId: string | null): string {
     return query ? `${path}?${query}` : path;
 }
 
-export function projectHash(selectionId: string): string {
-    return `#repos/${encodeSegment(selectionId)}/project`;
+export function projectHash(selectionId: string, view?: ProjectPage): string {
+    return `#repos/${encodeSegment(selectionId)}/project${view ? `?${PROJECT_VIEW_PARAM}=${view}` : ''}`;
 }
 
 export function newChatHash(selectionId: string): string {
@@ -472,6 +479,11 @@ export function newChatHash(selectionId: string): string {
 
 export function chatHash(selectionId: string, taskId: string): string {
     return `#repos/${encodeSegment(selectionId)}/chats/${encodeSegment(taskId)}`;
+}
+
+/** Where a project thread opens: its own chat route (a sandbox thread's remote chat route). */
+export function threadHash(selectionId: string, thread: { id: string; linkId?: string; processId?: string }): string {
+    return thread.linkId ? remoteChatHash(selectionId, thread.linkId, thread.processId) : chatHash(selectionId, thread.id);
 }
 
 /** A project sandbox chat: the linked chat, or (`processId`) another chat in the same sandbox. */

@@ -15,6 +15,7 @@ pub mod notes_index;
 pub mod repo_files;
 pub mod repo_index;
 pub mod sqlite;
+pub mod store;
 pub mod symbol_index;
 pub mod transcripts;
 pub mod watch;

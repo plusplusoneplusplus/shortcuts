@@ -199,12 +199,20 @@ export class RemoteProjectChats {
                 continue;
             }
             const setup = group.sandboxSetup?.[memberId];
+            const branch = group.remoteRepos?.find(e => e.workspaceId === memberId)?.branch;
             repos.push({
                 url,
+                ...(branch ? { baseRef: branch } : {}),
                 ...(group.readOnlyMembers?.includes(memberId) ? { readOnly: true } : {}),
                 ...(setup?.command ? { setupCommand: setup.command } : {}),
             });
             copy.push(setup?.copy && ws?.rootPath ? { from: ws.rootPath, patterns: setup.copy } : undefined);
+        }
+        // Repos the project names by URL with no checkout on this computer: the sandbox clones them itself.
+        for (const entry of request.repos?.length ? [] : group.remoteRepos ?? []) {
+            if (entry.workspaceId) continue;
+            repos.push({ url: entry.url, ...(entry.branch ? { baseRef: entry.branch } : {}), ...(entry.readOnly ? { readOnly: true } : {}) });
+            copy.push(undefined);
         }
         if (missing.length > 0) throw new SandboxError(400, `These repos have no remote URL, so they can't run in a sandbox: ${missing.join(', ')}`);
         if (repos.length === 0) throw new SandboxError(400, 'Add a repo to the project first');

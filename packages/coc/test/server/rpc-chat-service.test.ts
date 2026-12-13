@@ -43,6 +43,14 @@ describe('turnToMessage', () => {
         expect(message.parts[3].kind.value).toMatchObject({ text: 'Proceed?', options: ['Yes', 'No'] });
     });
 
+    it('names the chat that posted a relayed user message', () => {
+        const relayed = { ...turn(4, 'user', 'Done: PR merged'), turnSource: { source: 'chat' as const, chatId: 'thread-1', title: 'Fix login', role: 'thread' as const } };
+        expect(turnToMessage('p1', relayed).relatedChat).toMatchObject({ chatId: 'thread-1', title: 'Fix login', role: 'from_thread' });
+        const fromProject = { ...turn(5, 'user', 'Go'), turnSource: { source: 'chat' as const, chatId: 'orch', role: 'orchestrator' as const } };
+        expect(turnToMessage('p1', fromProject).relatedChat?.role).toBe('from_project_chat');
+        expect(turnToMessage('p1', turn(6, 'user', 'typed')).relatedChat).toBeUndefined();
+    });
+
     it('uses the content when a turn has no timeline', () => {
         const message = turnToMessage('p1', turn(0, 'user', 'Fix the bug'));
         expect(message.parts.map(p => p.kind.value)).toEqual(['Fix the bug']);
@@ -62,6 +70,7 @@ describe('Connect RPC: ChatService', () => {
     let tmpDir: string;
     let entries: ProcessIndexEntry[];
     let processes: Map<string, AIProcess>;
+    let searchedFor: string[] = [];
     let turns: Map<string, ConversationTurn[]>;
     let rest: { method: string; url: string; body: unknown }[];
     let restServer: http.Server;
@@ -105,6 +114,7 @@ describe('Connect RPC: ChatService', () => {
         },
         getAllProcesses: async () => [...processes.values()],
         searchConversations: async (query: string) => {
+            searchedFor.push(query);
             if (query === 'bad"') {throw new Error('fts5: syntax error');}
             const results = [...turns.entries()].flatMap(([processId, list]) => list
                 .filter(t => t.content.toLowerCase().includes(query.toLowerCase()))
@@ -114,6 +124,7 @@ describe('Connect RPC: ChatService', () => {
     } as unknown as ProcessStore;
 
     beforeEach(async () => {
+        searchedFor = [];
         tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'coc-rpc-chats-'));
         entries = [];
         processes = new Map();
@@ -170,7 +181,7 @@ describe('Connect RPC: ChatService', () => {
             },
         };
         const handleRpc = createRpcHandler(router => registerChatService(router, {
-            dataDir: tmpDir, store, getLocalBaseUrl: () => restUrl, pollMs: 10, heartbeatMs: 1000, chatUpdates,
+            dataDir: tmpDir, store, getLocalBaseUrl: () => restUrl, pollMs: 10, heartbeatMs: 1000, searchWarmupMs: -1, chatUpdates,
             pullRequests: {
                 refresh: async () => {},
                 forChat: id => id === 't1' ? [create(PullRequestSchema, { number: 7, url: 'https://github.com/o/r/pull/7', state: PullRequestState.OPEN, checks: ChecksState.PASSING, repo: 'o/r' })] : [],
@@ -569,6 +580,13 @@ describe('Connect RPC: ChatService', () => {
         list[3] = turn(3, 'assistant', 'Day one done');
         await reading;
         expect(events).toEqual(['chat', 'message:t2:Next?:false', 'message:t3:Day:true', 'part:t3:Day one', 'message:t3:Day one done:false']);
+    });
+
+    it('warms the search index once in the background at startup', async () => {
+        expect(searchedFor).toEqual([]);
+        registerChatService({ service: () => undefined } as unknown as Parameters<typeof registerChatService>[0],
+            { dataDir: tmpDir, store, getLocalBaseUrl: () => 'http://127.0.0.1:1', searchWarmupMs: 0 });
+        await expect.poll(() => searchedFor.includes('warmup')).toBe(true);
     });
 
     it('searches titles first, then message text, with plain snippets and highlights', async () => {
