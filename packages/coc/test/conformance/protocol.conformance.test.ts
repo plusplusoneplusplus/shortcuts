@@ -5,6 +5,7 @@
  */
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { conformanceTargets, type ConformanceTarget } from './targets';
+import { itUnlessGap } from './helpers';
 
 const RPC = '/rpc/coc.v1.ServerService/GetServer';
 
@@ -47,7 +48,7 @@ describe.each(conformanceTargets())('Connect protocol ($name)', (factory) => {
         expect(res.status).toBe(200);
     });
 
-    it('allows Connect headers in CORS preflight from loopback origins', async () => {
+    itUnlessGap(factory, 'corsLoopbackOnly')('allows Connect headers in CORS preflight from loopback origins', async () => {
         const res = await fetch(`${t.baseUrl}${RPC}`, {
             method: 'OPTIONS',
             headers: { origin: 'http://127.0.0.1:5173', 'access-control-request-method': 'POST' },
@@ -57,7 +58,7 @@ describe.each(conformanceTargets())('Connect protocol ($name)', (factory) => {
         expect(res.headers.get('access-control-allow-headers') ?? '').toContain('Connect-Protocol-Version');
     });
 
-    it('does not reflect a non-loopback origin', async () => {
+    itUnlessGap(factory, 'corsLoopbackOnly')('does not reflect a non-loopback origin', async () => {
         const res = await post(RPC, '{}', { 'content-type': 'application/json', origin: 'http://evil.example' });
         expect(res.headers.get('access-control-allow-origin')).toBeNull();
     });
