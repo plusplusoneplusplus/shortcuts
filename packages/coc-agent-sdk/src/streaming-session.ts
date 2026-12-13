@@ -73,6 +73,8 @@ export interface IStreamableSession {
     /** Soft-abort: signals the SDK to stop in-flight work without disconnecting the session. */
     abort?(): Promise<void>;
     disconnect(): Promise<void>;
+    /** Copilot RPC surface; only the session plan's SQL todos are read here. */
+    rpc?: unknown;
 }
 
 /** SDK event fired by the streaming session. */
@@ -442,6 +444,7 @@ export class StreamingSession {
             case 'session.compaction_complete': this.handleCompactionComplete(event); break;
             case 'session.background_tasks_changed':
                 this.handleBackgroundTasksChanged(); break;
+            case 'session.todos_changed':     this.handleTodosChanged();       break;
             case 'assistant.intent':
                 this.sessionLog.debug({ intent: event.data?.intent }, 'Assistant intent');
                 break;
@@ -743,6 +746,44 @@ export class StreamingSession {
                 } catch { /* non-fatal */ }
             }
         }
+    }
+
+    /** Reads run one after another so todo snapshots are reported in order. */
+    private todosRead: Promise<void> = Promise.resolve();
+    private lastTodos = '';
+    private todoSnapshots = 0;
+
+    /**
+     * Copilot keeps the agent's todos in its session SQL database and only
+     * signals that they changed. Read them and report the whole list as a
+     * completed `update_todos` call, which the dashboard shows as the chat's
+     * checklist card.
+     */
+    private handleTodosChanged(): void {
+        const plan = (this.session?.rpc as { plan?: { readSqlTodos?: () => Promise<{ rows?: Array<Record<string, unknown>> }> } } | undefined)?.plan;
+        if (!plan?.readSqlTodos) return;
+        this.todosRead = this.todosRead.then(async () => {
+            const result = await plan.readSqlTodos!();
+            const todos = (result?.rows ?? [])
+                .map(row => ({
+                    ...(typeof row.id === 'string' ? { id: row.id } : {}),
+                    title: typeof row.title === 'string' ? row.title : '',
+                    ...(typeof row.description === 'string' ? { description: row.description } : {}),
+                    status: typeof row.status === 'string' ? row.status : 'pending',
+                }))
+                .filter(todo => todo.title.trim() || todo.description?.trim());
+            const snapshot = JSON.stringify(todos);
+            if (snapshot === this.lastTodos || !this.stateMachine.isStreaming) return;
+            this.lastTodos = snapshot;
+            const toolCallId = `${this.session!.sessionId}:todos:${++this.todoSnapshots}:${Date.now()}`;
+            const started = this.telemetry.recordToolStart({ toolCallId, toolName: 'update_todos', arguments: { todos } });
+            const completed = this.telemetry.recordToolComplete({ toolCallId, success: true, result: { content: '' } as CapturedToolExecutionResult });
+            for (const { event } of [started, completed]) {
+                try { this.options.onToolEvent?.(event); } catch { /* non-fatal */ }
+            }
+        }).catch(error => {
+            this.sessionLog.debug({ err: error instanceof Error ? error.message : String(error) }, 'Could not read session todos');
+        });
     }
 
     private handleToolProgress(event: ISessionEvent): void {

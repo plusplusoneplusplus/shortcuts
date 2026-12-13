@@ -1,6 +1,6 @@
 /**
- * The AI's progress checklist, like the Claude app's: a card with a header,
- * "N of M done", and its steps (done ones struck through, the current one
+ * The AI's progress checklist, like the Claude app's: a card with its steps
+ * (and a header with "N of M done" when the AI titled the list) (done ones struck through, the current one
  * spinning). Long lists show the steps around the current one and fold the
  * rest behind "Show N more".
  */
@@ -45,10 +45,13 @@ export function ChecklistCard({ checklist }: { checklist: Checklist }) {
     return (
         <section aria-label={checklist.title ?? 'Progress'} data-testid="chat-checklist-card"
             className="rounded-xl border border-[#e0e0e0] bg-white px-3.5 py-3 text-[13px] dark:border-[#3c3c3c] dark:bg-[#252526]">
-            <div className="mb-2 flex items-baseline justify-between gap-3">
-                <span className="truncate font-medium text-[#1e1e1e] dark:text-[#e0e0e0]">{checklist.title ?? 'Progress'}</span>
-                <span className="flex-none text-[11.5px] text-[#8a8a8a]" data-testid="chat-checklist-count">{done} of {steps.length} done</span>
-            </div>
+            {/* Provider todo lists carry no title: the steps alone, like the Claude app. */}
+            {checklist.title && (
+                <div className="mb-2 flex items-baseline justify-between gap-3">
+                    <span className="truncate font-medium text-[#1e1e1e] dark:text-[#e0e0e0]">{checklist.title}</span>
+                    <span className="flex-none text-[11.5px] text-[#8a8a8a]" data-testid="chat-checklist-count">{done} of {steps.length} done</span>
+                </div>
+            )}
             <ol className="flex flex-col gap-1.5">
                 {shown.map((step, i) => (
                     <li key={`${i}:${step.text}`} className="flex items-start gap-2" data-testid="chat-checklist-step" data-status={step.status}>

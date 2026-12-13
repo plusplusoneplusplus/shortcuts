@@ -238,4 +238,22 @@ describe('CodexSDKService collaboration tool capture', () => {
             error: 'lookup failed',
         });
     });
+    it('reports each todo_list change as a completed todo_list call with the whole list', async () => {
+        const toolEvents: any[] = [];
+        const result = await sendWithEvents([
+            { type: 'item.started', item: { id: 'todo-1', type: 'todo_list', items: [{ text: 'Find the cause', completed: false }, { text: 'Fix it', completed: false }] } },
+            // Unchanged: not reported again.
+            { type: 'item.updated', item: { id: 'todo-1', type: 'todo_list', items: [{ text: 'Find the cause', completed: false }, { text: 'Fix it', completed: false }] } },
+            { type: 'item.updated', item: { id: 'todo-1', type: 'todo_list', items: [{ text: 'Find the cause', completed: true }, { text: 'Fix it', completed: false }, { text: ' ', completed: false }] } },
+            { type: 'item.completed', item: { id: 'todo-1', type: 'todo_list', items: [{ text: 'Find the cause', completed: true }, { text: 'Fix it', completed: false }] } },
+        ], event => toolEvents.push(event));
+
+        expect(result.success, JSON.stringify(result)).toBe(true);
+        expect(toolEvents.map(e => `${e.type}:${e.toolName}`)).toEqual(['tool-start:todo_list', 'tool-complete:todo_list', 'tool-start:todo_list', 'tool-complete:todo_list']);
+        const calls = result.toolCalls!.filter(c => c.name === 'todo_list');
+        expect(calls).toHaveLength(2);
+        expect(new Set(calls.map(c => c.id)).size).toBe(2);
+        expect(calls.every(c => c.status === 'completed')).toBe(true);
+        expect(calls[1].args).toEqual({ items: [{ text: 'Find the cause', completed: true }, { text: 'Fix it', completed: false }] });
+    });
 });

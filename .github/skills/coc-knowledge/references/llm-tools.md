@@ -125,10 +125,17 @@ hides the tool call in the reply.
 
 `{ title?, steps: [{ text, status: done | in_progress | pending }] }`, 1 to 30 steps of 1 to 200
 characters; each call replaces the whole list. Offered alongside `react` (same conditions), on by
-default, never scriptable or approval-gated. Nothing is stored: `conversation/checklist.ts` reads
-the latest completed call from the transcript and `ConversationArea` renders it once after the
-turns as `ChecklistCard` ("N of M done", done steps struck through, long lists folded around the
-current step behind "Show N more"); the call itself is hidden in the reply.
+default, never scriptable or approval-gated. Nothing is stored: `coc-client` `agent-checklist.ts` (re-exported by the dashboard's `conversation/checklist.ts`) folds
+the transcript's todo calls in order and `ConversationArea` renders the latest list once after the
+turns as `ChecklistCard` (done steps struck through, the current one spinning, pending ones dotted,
+long lists folded around the current step behind "Show N more"; a header with "N of M done" only
+when the list has a title). Provider-native todo lists feed the same card, and whichever wrote
+last wins: Claude `TodoWrite` (whole list; the current step shows its `activeForm`) and
+`TaskCreate`/`TaskUpdate` (one task per call, ids from the TaskCreate result); Codex `todo_list`
+items, which `codex-sdk-service` reports as one completed `todo_list` call per change (first open
+item is current); Copilot SQL todos, which `streaming-session` reads with
+`session.plan.readSqlTodos` on `session.todos_changed` and reports as a completed `update_todos`
+call. All of these calls are hidden in the reply.
 
 ### search_conversations
 
