@@ -8,8 +8,11 @@ import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { act, fireEvent, render, screen, waitFor } from '@testing-library/react';
 
 const mockResolve = vi.fn();
+vi.mock('../../../../src/react/api/chatUpdates', () => ({
+    setChatResolved: (...args: unknown[]) => mockResolve(...args),
+}));
 vi.mock('../../../../src/react/api/cocClient', () => ({
-    getSpaCocClient: () => ({ processes: { resolve: mockResolve } }),
+    getSpaCocClient: () => ({}),
 }));
 const mockListRemoteProjectChats = vi.fn();
 vi.mock('../../../../src/react/repos/repoGroupService', () => ({
