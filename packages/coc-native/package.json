@@ -5,14 +5,14 @@
   "napi": {
     "binaryName": "coc-native"
   },
-  "main": "dist/index.js",
-  "types": "dist/index.d.ts",
+  "main": "dist/src/index.js",
+  "types": "dist/src/index.d.ts",
   "typesVersions": {
-    "*": { "browser": ["dist/browser/index.d.ts"] }
+    "*": { "browser": ["dist/src/browser/index.d.ts"] }
   },
   "exports": {
-    "./browser": { "types": "./dist/browser/index.d.ts", "default": "./dist/browser/index.js" },
-    ".": { "types": "./dist/index.d.ts", "default": "./dist/index.js" }
+    "./browser": { "types": "./dist/src/browser/index.d.ts", "default": "./dist/src/browser/index.js" },
+    ".": { "types": "./dist/src/index.d.ts", "default": "./dist/src/index.js" }
   },
   "files": [
     "dist",
@@ -24,7 +24,9 @@
   ],
   "scripts": {
     "build": "tsc",
-    "build:native": "node scripts/build-native.mjs",
+    "build:native": "node scripts/build-native.mjs && node scripts/build-native-sdks.mjs",
+    "build:native:core": "node scripts/build-native.mjs",
+    "build:native:sdks": "node scripts/build-native-sdks.mjs",
     "build:symbols-lsp": "node scripts/build-symbols-lsp.mjs",
     "ensure:native": "node scripts/ensure-native.mjs",
     "bench:git": "node scripts/bench-git.mjs",

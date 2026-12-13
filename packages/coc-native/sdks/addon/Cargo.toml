@@ -1,0 +1,33 @@
+# CoC's SDK addon: one N-API binary (coc-native-sdks.<triple>.node) that links
+# the auth and messaging (Teams, WhatsApp) SDKs' own bindings. Those bindings,
+# and their tests, live in the SDK repos (submodules beside this folder); this
+# crate only links them. It is its own workspace, apart from rust/, so CI builds
+# and caches it separately: a change to CoC's own Rust does not rebuild the SDKs.
+[workspace]
+
+[package]
+name = "coc-native-sdks"
+version = "0.1.0"
+edition = "2021"
+license = "MIT"
+publish = false
+description = "N-API addon linking the auth and messaging SDKs' bindings for CoC"
+
+[lib]
+crate-type = ["cdylib"]
+
+[dependencies]
+auth-node = { path = "../auth-sdk/node" }
+messaging-node = { path = "../messaging-sdk/node" }
+
+[build-dependencies]
+napi-build = "2"
+
+[profile.release]
+lto = true
+codegen-units = 1
+
+# messaging-sdk's teams crate depends on auth-sdk by git tag; build it against
+# the auth-sdk submodule so the addon links one copy of `auth`.
+[patch."https://github.com/plusplusoneplusplus/auth-sdk"]
+auth = { path = "../auth-sdk" }
