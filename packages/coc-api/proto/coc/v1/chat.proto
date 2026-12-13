@@ -191,6 +191,19 @@ message Message {
   repeated Attachment attachments = 7;
   // Assistant messages: tokens and time the turn took, once it ends.
   Usage usage = 8;
+  // User messages another chat posted (a thread reporting back to its project
+  // chat, or the project chat writing to a thread); unset for messages a
+  // person typed.
+  RelatedChat related_chat = 9;
+}
+
+// The chat a message came from.
+message RelatedChat {
+  string chat_id = 1;
+  // The sending chat's title when it sent the message.
+  string title = 2;
+  // "from_thread" or "from_project_chat".
+  string role = 3;
 }
 
 message Part {
