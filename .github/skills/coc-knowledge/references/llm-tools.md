@@ -746,6 +746,17 @@ Installed extensions use the same owner seam for direct catalog and handler oper
 with complete results and internal SDK-backed MCP transport. Their executable catalog
 and access restrictions are defined in [extension tools](spa/canvas.md#extension-tools).
 
+### add_project_repo
+
+Orchestrator-only (`executors/chat-turn-context-builder.ts`, when
+`runtime.projectMembership` is set); the project id is bound by the server. It
+resolves `workspaceId` with `send_message`'s `resolveCreateTarget` (local id or repo
+name; remote repos are rejected) and calls `addMember` on the `RepoGroupMembership`
+that `registerRepoGroupRoutes` returns. That shares the `PATCH /api/repo-groups/:id`
+save, broadcast and chat-reconcile path, so `updateRepoGroup` validates the member
+(registered, not a group); `addMember` rejects existing members. It returns the
+resolved member list. It only adds members: no removal, no new repo registration.
+
 ## Supporting Modules
 
 | File | Description |
@@ -783,7 +794,8 @@ sub-agent built-ins to `excludedTools` (Copilot excludes them; Claude passes the
 `disallowedTools`; Codex has no per-tool switch and relies on the read-only prompt),
 drops `browser`, `create_pull_request`, `cron`, `pad_set`, canvas actions, Kusto
 commands, `mcp_call` and `run_tool_script`, skips extension session tools, and adds
-`project_threads` plus orchestrator guidance. In create mode without `workspaceId`,
+`project_threads`, `update_project_instructions` and `add_project_repo` (see
+[add_project_repo](#add_project_repo)) plus orchestrator guidance. In create mode without `workspaceId`,
 `send_message` from an orchestrator starts the thread through
 `runtime.projectThreads.start` (a fresh project sandbox via `RemoteProjectChats`,
 link `parentProcessId` = the orchestrator) when the project has `runOn`, else

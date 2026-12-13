@@ -1018,7 +1018,7 @@ export function registerAllRoutes(routes: Route[], opts: RegisterRoutesOptions):
         enabled: () => true,
         run: async () => { await reconcileChats(); },
     });
-    registerRepoGroupRoutes(routes, store, dataDir, {
+    sendToConversationRuntime.projectMembership = registerRepoGroupRoutes(routes, store, dataDir, {
         onProjectsChanged: () => { void reconcileChats(); },
         getWsServer,
         repoTreeService,

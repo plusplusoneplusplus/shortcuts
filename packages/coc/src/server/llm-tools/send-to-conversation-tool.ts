@@ -206,6 +206,8 @@ export interface SendToConversationRuntimeOptions {
     projectThreadModel?: (projectId: string) => RepoGroupModelChoice | undefined;
     /** Reads and writes a project's instructions; powers the orchestrator's `update_project_instructions`. */
     projectInstructions?: import('./update-project-instructions-tool').ProjectInstructionsCapability;
+    /** Adds a registered repo to a project; powers the orchestrator's `add_project_repo`. */
+    projectMembership?: Pick<import('../workspaces/repo-group-handler').RepoGroupMembership, 'addMember'>;
     /** This machine and the registered remotes with sandbox capacity; powers `list_remote_servers`. */
     listServers?: () => Promise<import('../servers/server-list').ServerListRow[]>;
     /** Start a sandbox thread on this server (sandbox + first chat once ready); powers `/mcp` `send_message` for other servers. */
@@ -969,7 +971,7 @@ export function buildChatTaskSpec(params: {
     };
 }
 
-type CreateTarget =
+export type CreateTarget =
     | { kind: 'local'; workspaceId: string }
     | { kind: 'remote'; serverId: string; workspaceId: string; cloneKey: string };
 
@@ -978,7 +980,7 @@ type CreateTarget =
  * key → that remote; a registered local ID → local; otherwise a
  * case-insensitive repo name (exact, then `name@server`) over the directory.
  */
-async function resolveCreateTarget(params: {
+export async function resolveCreateTarget(params: {
     store: ProcessStore;
     directory: WorkspaceDirectory;
     requested?: string;

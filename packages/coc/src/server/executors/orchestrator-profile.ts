@@ -13,8 +13,9 @@
  * What stays: reading and searching code, web search, artifacts,
  * `send_message` (threads),
  * `search_conversations` / `get_conversation`, `project_threads`, `ask_user`,
- * `scheduleWakeup` and `update_project_instructions` (its own project's
- * standing rules, the one setting it may change).
+ * `scheduleWakeup`, `update_project_instructions` (its own project's
+ * standing rules) and `add_project_repo` (adds a registered repo to its own
+ * project); these two are the only project settings it may change.
  */
 
 import type { ProcessStore } from '@plusplusoneplusplus/forge';
@@ -42,6 +43,8 @@ export const ORCHESTRATOR_GUIDANCE = [
     'Use `project_threads` to see the project\'s threads and their state, and `get_conversation` to read one. ' +
         'Follow up in an existing thread (`send_message` with its `thread`) rather than starting a duplicate.',
     'When the user sets, changes or drops a standing rule for the project, save it with `update_project_instructions` (pass the full new text, keeping the rest), then confirm in one line.',
+    'When the user asks to add a repo to the project, add it with `add_project_repo` (an id from `list_workspaces` or a repo name), then confirm in one line. ' +
+        'It cannot remove repos or register new folders: send the user to the project settings for those.',
 ].join('\n');
 
 /** Whether `processId` is a project orchestrator. Never throws. */
