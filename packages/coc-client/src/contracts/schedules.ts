@@ -67,24 +67,8 @@ export interface ScheduleRunRecord {
   stderr?: string;
 }
 
-export interface ListSchedulesResponse {
-  schedules: Schedule[];
-}
-
 export interface ScheduleMutationResponse {
   schedule: Schedule;
-}
-
-export interface DeleteScheduleResponse {
-  deleted: boolean;
-}
-
-export interface RunScheduleResponse {
-  run: ScheduleRunRecord;
-}
-
-export interface ScheduleHistoryResponse {
-  history: ScheduleRunRecord[];
 }
 
 export interface CreateScheduleRequest {
@@ -120,11 +104,6 @@ export interface UpdateScheduleRequest {
   mode?: ScheduleMode;
   provider?: ScheduleProvider;
   chatPolicy?: ScheduleChatPolicy;
-}
-
-export interface RunScheduleRequest {
-  /** Optional run-specific context, passed to the agent as untrusted data. */
-  text?: string;
 }
 
 /** POST /schedules/:id/fire body. Sent with `Authorization: Bearer <token>`. */

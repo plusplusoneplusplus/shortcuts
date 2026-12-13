@@ -85,7 +85,7 @@ import { registerDeviceService } from './rpc/device-service';
 import { registerDocumentService } from './rpc/document-service';
 import { registerChatService } from './rpc/chat-service';
 import { createChatPullRequests } from './rpc/chat-pull-requests';
-import { registerScheduleService } from './rpc/schedule-service';
+import { registerAutomationService } from './rpc/automation-service';
 import { registerRepoService } from './rpc/repo-service';
 import { registerGitService } from './rpc/git-service';
 import { originIdResolver, registerPullRequestService } from './rpc/pull-request-service';
@@ -1050,7 +1050,7 @@ export async function createExecutionServer(options: ExecutionServerOptions = {}
         registerProjectService(router, rpcDeps.projects);
         registerChatService(router, { dataDir, store, getLocalBaseUrl: () => localBaseUrl, pullRequests: createChatPullRequests({ store, dataDir }), chatUpdates: rpcDeps.chatUpdates });
         registerDocumentService(router, { store, getLocalBaseUrl: () => localBaseUrl });
-        registerScheduleService(router, { dataDir, store, getLocalBaseUrl: () => localBaseUrl });
+        registerAutomationService(router, { dataDir, store, manager: scheduleManager });
         registerMessagingService(router, teamsChats);
         registerRepoService(router, { getLocalBaseUrl: () => localBaseUrl });
         registerGitService(router, { getLocalBaseUrl: () => localBaseUrl, store, dataDir, getWsServer: () => wsServer });

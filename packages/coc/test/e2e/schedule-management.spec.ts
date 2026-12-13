@@ -5,15 +5,15 @@
  * Design notes:
  * - ScheduleRunRecord has no exitCode/stdout fields — those are in the queue task result only.
  * - A triggered run always finalises as 'completed' unless enqueue() itself throws.
- * - Edit uses PATCH /api/workspaces/:wsId/schedules/:id.
- * - Delete uses DELETE /api/workspaces/:wsId/schedules/:id (non-repo schedules only).
+ * - Edit uses AutomationService.UpdateAutomation (field mask).
+ * - Delete uses AutomationService.DeleteAutomation (non-repo schedules only).
  * - The delete confirmation is a browser confirm() dialog.
  */
 
 import { type Page } from '@playwright/test';
 import { test, expect } from './fixtures/server-fixture';
-import { seedWorkspace, request } from './fixtures/seed';
-import { seedSchedule } from './fixtures/schedule-seed';
+import { seedWorkspace } from './fixtures/seed';
+import { request, seedSchedule } from './fixtures/schedule-seed';
 import { gotoWorkspace } from './fixtures/remote-shell';
 
 // ────────────────────────────────────────────────────────────────────────────

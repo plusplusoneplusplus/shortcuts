@@ -7,7 +7,7 @@ import {
     API_VERSION, ChatKind, ChatService, ChatState, ProjectService, ProviderService, ServerService, createCocClient, createCocTransport,
     type WatchChatsResponse,
 } from '../src';
-import { ChecksState, DeviceService, DocumentKind, DocumentService, PairingMode, PullRequestState, ScheduleRunStatus, ScheduleService, decodePairingQr } from '../src';
+import { ChecksState, DeviceService, DocumentKind, DocumentService, PairingMode, PullRequestState, AutomationRunStatus, AutomationService, AutomationState, decodePairingQr } from '../src';
 import { ChangeStage, FileStatus, GitService, RepoService } from '../src';
 import { AutoMergeState, CheckState, PullRequestFilter, PullRequestService } from '../src';
 import { RunState, WorkItemService, WorkItemStatus, WorkItemType } from '../src';
@@ -367,17 +367,26 @@ describe('mock CoC server', () => {
         ]);
     });
 
-    it('lists, toggles and runs schedules', async () => {
-        const schedules = client(ScheduleService);
-        expect((await schedules.listSchedules({ projectId: 'proj-coc' })).schedules.map(s => s.id)).toEqual(['sched-standup', 'sched-deps']);
-        expect((await schedules.listSchedules({})).schedules).toHaveLength(3);
-        const off = await schedules.updateSchedule({ id: 'sched-standup', enabled: false });
-        expect(off.schedule).toMatchObject({ enabled: false });
-        expect(off.schedule?.nextRunAt).toBeUndefined();
-        const run = await schedules.runSchedule({ id: 'sched-deps' });
-        expect(run.run?.status).toBe(ScheduleRunStatus.RUNNING);
-        expect(run.schedule).toMatchObject({ running: true });
-        await expect(schedules.runSchedule({ id: 'nope' })).rejects.toMatchObject({ code: Code.NotFound });
+    it('lists, creates, updates, runs and deletes automations', async () => {
+        const automations = client(AutomationService);
+        expect((await automations.listAutomations({ projectId: 'proj-coc' })).automations.map(a => a.id)).toEqual(['auto-standup', 'auto-deps']);
+        expect((await automations.listAutomations({ projectId: 'proj-coc', projectOnly: true })).automations).toEqual([]);
+        expect((await automations.listAutomations({})).automations).toHaveLength(3);
+        const off = await automations.updateAutomation({ automation: { id: 'auto-standup', state: AutomationState.PAUSED }, updateMask: { paths: ['state'] } });
+        expect(off.automation).toMatchObject({ state: AutomationState.PAUSED });
+        expect(off.automation?.nextRunAt).toBeUndefined();
+        await expect(automations.updateAutomation({ automation: { id: 'auto-standup' }, updateMask: { paths: ['running'] } })).rejects.toMatchObject({ code: Code.InvalidArgument });
+        const run = await automations.runAutomation({ id: 'auto-deps', text: 'now' });
+        expect(run.run?.status).toBe(AutomationRunStatus.RUNNING);
+        expect(run.automation).toMatchObject({ running: true });
+        expect((await automations.listAutomationRuns({ id: 'auto-deps' })).runs[0].id).toBe(run.run?.id);
+        await expect(automations.runAutomation({ id: 'nope' })).rejects.toMatchObject({ code: Code.NotFound });
+        const made = (await automations.createAutomation({ repoId: 'repo-blog', automation: {
+            name: 'Weekly post', triggers: [{ kind: { case: 'cron', value: { expression: '0 9 * * 1' } } }], action: { prompt: 'Draft a post' } } })).automation!;
+        expect(made).toMatchObject({ repoId: 'repo-blog', state: AutomationState.ACTIVE });
+        await expect(automations.createAutomation({ automation: { name: 'x', action: { prompt: 'y' } } })).rejects.toMatchObject({ code: Code.InvalidArgument });
+        await automations.deleteAutomation({ id: made.id });
+        await expect(automations.getAutomation({ id: made.id })).rejects.toMatchObject({ code: Code.NotFound });
     });
     it('filters chats by state for an inbox across projects', async () => {
         const chats = client(ChatService);
