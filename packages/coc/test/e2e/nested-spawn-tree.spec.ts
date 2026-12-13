@@ -1,6 +1,6 @@
 /**
  * Covers the `SpawnedTreeRow` feature: when a chat spawns a child conversation
- * (server-side `send_to_conversation` tool → `AIProcess.parentProcessId`), the
+ * (server-side `send_message` tool → `AIProcess.parentProcessId`), the
  * child renders nested under its parent in the dashboard chat list, with
  * descendant-count badges and per-node collapse.
  *
@@ -115,7 +115,7 @@ async function waitForTaskStatus(
 }
 
 /**
- * Faithful reproduction of the `send_to_conversation` create-mode enqueue: POST
+ * Faithful reproduction of the `send_message` create-mode enqueue: POST
  * a `type:'chat'` queue task carrying `payload.context.spawnedFromProcessId`, the
  * identical shape the tool builds before `enqueueChat` (see
  * send-to-conversation-tool.ts createNewConversation). The lifecycle runner reads
@@ -384,7 +384,7 @@ test.describe('Nested spawn tree — Tier A (seed-driven)', () => {
 // Tier B — real spawn plumbing through the queue
 //
 // Instead of seeding `parentProcessId` directly, Tier B drives the identical
-// server path a real `send_to_conversation` create-mode call takes: POST
+// server path a real `send_message` create-mode call takes: POST
 // /api/queue a `type:'chat'` task with `payload.context.spawnedFromProcessId`.
 // The mock-AI-backed executor runs the child to completion, and the
 // process-lifecycle-runner persists `parentProcessId = spawnedFromProcessId`

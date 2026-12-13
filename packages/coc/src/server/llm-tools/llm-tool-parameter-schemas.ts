@@ -100,24 +100,32 @@ export const LLM_TOOL_PARAMETER_SCHEMAS: Record<string, Record<string, unknown>>
         },
         required: ['title'],
     },
-    send_to_conversation: {
+    send_message: {
         type: 'object',
         properties: {
-            action: { type: 'string' },
+            thread: { type: 'string' },
             content: { type: 'string' },
-            processId: { type: 'string' },
+            delivery: { type: 'string', enum: ['queue', 'steer'] },
+            repos: { type: 'array', items: { type: 'object' } },
+            server: { type: 'string' },
             workspaceId: { type: 'string' },
             mode: { type: 'string' },
             entryPoint: { type: 'string' },
-            deliveryMode: { type: 'string' },
             title: { type: 'string' },
             model: { type: 'string' },
             provider: { type: 'string' },
             effortTier: { type: 'string' },
             priority: { type: 'string' },
         },
-        // No top-level `required`: `content` is required only for `action: 'send'`
-        // and `processId` only for `action: 'cancel'` (conditional in the live schema).
+        required: ['content'],
+    },
+    cancel_thread: {
+        type: 'object',
+        properties: {
+            thread: { type: 'string' },
+            workspaceId: { type: 'string' },
+        },
+        required: ['thread'],
     },
     list_workspaces: {
         type: 'object',

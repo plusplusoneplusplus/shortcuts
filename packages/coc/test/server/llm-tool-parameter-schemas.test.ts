@@ -18,7 +18,7 @@ import { LLM_TOOL_REGISTRY, type LlmToolMeta } from '../../src/server/llm-tools/
 import { createSuggestFollowUpsTool } from '../../src/server/llm-tools/suggest-follow-ups-tool';
 import { createSearchConversationsTool } from '../../src/server/llm-tools/search-conversations-tool';
 import { createGetConversationTool } from '../../src/server/llm-tools/get-conversation-tool';
-import { createSendToConversationTool } from '../../src/server/llm-tools/send-to-conversation-tool';
+import { createSendMessageTools } from '../../src/server/llm-tools/send-message-tool';
 import { createScheduleWakeupTool } from '../../src/server/llm-tools/cron-tools';
 import { createAskUserTool } from '../../src/server/llm-tools/ask-user-tool';
 import { createCreatePullRequestTool } from '../../src/server/llm-tools/create-pull-request-tool';
@@ -78,7 +78,7 @@ describe('withToolParameterMetadata', () => {
     });
 
     it('exposes the optional Ralph entry point in delegated conversation settings', () => {
-        const tool = LLM_TOOL_REGISTRY.find(tool => tool.name === 'send_to_conversation');
+        const tool = LLM_TOOL_REGISTRY.find(tool => tool.name === 'send_message');
         expect(tool).toBeDefined();
         const [result] = withToolParameterMetadata([tool!]);
         expect(result.params).toContainEqual({ name: 'entryPoint', type: 'string', required: false });
@@ -133,7 +133,8 @@ describe('schema mirror drift guard', () => {
         { name: 'react', parameters: createReactTool().parameters },
         { name: 'search_conversations', parameters: createSearchConversationsTool({} as any).tool.parameters },
         { name: 'get_conversation', parameters: createGetConversationTool({} as any).tool.parameters },
-        { name: 'send_to_conversation', parameters: createSendToConversationTool({} as any).tool.parameters },
+        { name: 'send_message', parameters: createSendMessageTools({} as any).sendMessage.parameters },
+        { name: 'cancel_thread', parameters: createSendMessageTools({} as any).cancelThread.parameters },
         { name: 'scheduleWakeup', parameters: createScheduleWakeupTool({} as any).tool.parameters },
         { name: 'ask_user', parameters: createAskUserTool({} as any).tool.parameters },
         { name: 'system_one', parameters: createSystemOneTool({} as any).tool.parameters },

@@ -1,5 +1,5 @@
 /**
- * Post-mode delivery capability for `send_to_conversation`.
+ * Post-mode delivery capability for `send_message`.
  *
  * Wraps the exact `ProcessMessageDeliveryService.deliver` path
  * `POST /api/processes/:id/message` uses, resolving the target process (with

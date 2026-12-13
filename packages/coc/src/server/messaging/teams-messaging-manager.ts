@@ -112,8 +112,6 @@ export class TeamsMessagingManager {
     private answerRelayUnsubscribe: (() => void) | null = null;
     private getAnswerRelayEnabled: () => boolean = () => false;
     private imageLifecycle?: { start: () => void; stop: () => void };
-    private mirrorDisconnectHandler?: () => void | Promise<void>;
-    private mirrorConnectedHandler?: () => void;
 
     setImageLifecycle(lifecycle: { start: () => void; stop: () => void }): void {
         this.imageLifecycle?.stop();
@@ -141,11 +139,6 @@ export class TeamsMessagingManager {
     isMirrorSender(message: InboundTeamsMessage): boolean | undefined {
         return message.botAuthored ? false : this.bot?.isMirrorSender?.(message);
     }
-
-    setMirrorDisconnectHandler(handler: () => void | Promise<void>): void { this.mirrorDisconnectHandler = handler; }
-
-    /** Desktop mirror wake source: called once each time a connection becomes ready. */
-    setMirrorConnectedHandler(handler: () => void): void { this.mirrorConnectedHandler = handler; }
 
     recordMirrorOutbound(chatKey: string, rootId: string, messageId: string): void {
         const [teamId, channelId] = chatKey.split('\0');
@@ -415,8 +408,6 @@ export class TeamsMessagingManager {
                         if (!connectedRecorded) {
                             connectedRecorded = true;
                             if (attemptId && this.attemptId === attemptId) history?.phase(attemptId, 'connected');
-                            try { this.mirrorConnectedHandler?.(); }
-                            catch { console.error('[teams-messaging] Mirror connection wake failed'); }
                         }
                     } else if (connectedRecorded && (s === 'disconnected' || s === 'error')) {
                         this.imageLifecycle?.stop();
@@ -454,11 +445,9 @@ export class TeamsMessagingManager {
         }
     }
 
-    disconnectForShutdown(): Promise<void> { return this.disconnect('disconnected', undefined, true); }
+    disconnectForShutdown(): Promise<void> { return this.disconnect('disconnected'); }
 
-    async disconnect(result: TeamsAttemptResult = 'disconnected', category?: TeamsFailureCategory, preserveMirror = false): Promise<void> {
-        const mirrorStop = result === 'disconnected' && !preserveMirror
-            ? Promise.resolve().then(() => this.mirrorDisconnectHandler?.()) : undefined;
+    async disconnect(result: TeamsAttemptResult = 'disconnected', category?: TeamsFailureCategory): Promise<void> {
         this.imageLifecycle?.stop();
         this.oauthFlow?.cancel();
         this.authLifetime.abort();
@@ -471,7 +460,7 @@ export class TeamsMessagingManager {
         const bot = this.bot;
         this.bot = null;
         try {
-            await Promise.all([bot?.stop(), mirrorStop]);
+            await bot?.stop();
         } finally {
             if (generation === this.generation) this._status = 'disconnected';
         }

@@ -1,7 +1,7 @@
 /**
  * QuickSwitcher — Ctrl/Cmd+K search box that jumps to a workspace, a recent
- * chat on this server, or a dashboard page. Items the user opened recently
- * (anywhere in the dashboard, see quickSwitcherRecents) are listed first.
+ * chat on this server, or a dashboard page. Empty queries show attention items,
+ * recents and actions; typed queries also search local chat messages.
  *
  * Gated by the live `features.quickSwitcher` flag (on by default). The
  * shortcut is ignored while focus is in an input, textarea, contenteditable,
@@ -11,9 +11,13 @@
 import { Fragment, useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
 import { Dialog } from '../../ui/Dialog';
 import { cn } from '../../ui/cn';
-import { getSpaCocClient } from '../../api/cocClient';
+import { getSpaCocClient, getSpaCocClientErrorMessage } from '../../api/cocClient';
 import { getDashboardTopology, subscribeDashboardTopology } from '../../shared/dashboard-discovery/topology';
 import { useQuickSwitcherEnabled } from '../../hooks/feature-flags/useQuickSwitcherEnabled';
+import { useProjectsShellEnabled } from '../../hooks/feature-flags/useProjectsShellEnabled';
+import { onePerChat, snippetParts } from './searchSnippets';
+import { OPEN_QUICK_SWITCHER_EVENT } from './quickSwitcherEvents';
+import type { ProcessSearchResult } from '@plusplusoneplusplus/coc-client';
 import { getHostname } from '../../utils/config';
 import { formatLastUsed, loadQuickSwitcherRecents, recordQuickSwitcherVisit } from './quickSwitcherRecents';
 import {
@@ -24,6 +28,7 @@ import {
     rankQuickSwitcherItems,
     type QuickSwitcherChatInput,
     type QuickSwitcherItem,
+    chatHash,
     type QuickSwitcherResult,
 } from './quickSwitcherModel';
 
@@ -42,10 +47,12 @@ export function toChatInput(entry: Record<string, unknown> | null | undefined): 
         title: str(entry.title), customTitle: str(entry.customTitle), promptPreview: str(entry.promptPreview),
         lastEventAt: strOrNum(entry.lastEventAt), activityAt: strOrNum(entry.activityAt),
         parentProcessId: str(entry.parentProcessId), archived: entry.archived === true,
+        status: str(entry.status), startTime: str(entry.startTime),
+        pendingAskUserCount: typeof entry.pendingAskUserCount === 'number' ? entry.pendingAskUserCount : undefined,
     };
 }
 
-const KIND_LABEL: Record<QuickSwitcherItem['kind'], string> = { workspace: 'Workspace', chat: 'Chat', page: 'Page' };
+const KIND_LABEL: Record<QuickSwitcherItem['kind'], string> = { workspace: 'Workspace', chat: 'Chat', page: 'Action' };
 
 /** Global Ctrl/Cmd+K handler plus the dialog. Renders nothing while the flag is off. */
 export function QuickSwitcher() {
@@ -67,8 +74,13 @@ export function QuickSwitcher() {
             e.preventDefault();
             setOpen(prev => !prev);
         };
+        const show = () => setOpen(true);
         window.addEventListener('keydown', onKeyDown);
-        return () => window.removeEventListener('keydown', onKeyDown);
+        window.addEventListener(OPEN_QUICK_SWITCHER_EVENT, show);
+        return () => {
+            window.removeEventListener('keydown', onKeyDown);
+            window.removeEventListener(OPEN_QUICK_SWITCHER_EVENT, show);
+        };
     }, [enabled]);
 
     if (!enabled || !open) return null;
@@ -76,12 +88,20 @@ export function QuickSwitcher() {
 }
 
 export function QuickSwitcherDialog({ onClose }: { onClose: () => void }) {
+    const projectsShell = useProjectsShellEnabled();
     const topology = useSyncExternalStore(subscribeDashboardTopology, getDashboardTopology);
     const [chats, setChats] = useState<QuickSwitcherChatInput[]>([]);
     const [query, setQuery] = useState('');
     const [recents] = useState(loadQuickSwitcherRecents);
     const [now] = useState(() => Date.now());
     const [active, setActive] = useState(0);
+    const [category, setCategory] = useState<'all' | QuickSwitcherItem['kind']>('all');
+    const [summaryLoading, setSummaryLoading] = useState(true);
+    const [summaryError, setSummaryError] = useState<string | null>(null);
+    const [searchState, setSearchState] = useState<{ query: string; results: ProcessSearchResult[]; error?: string } | null>(null);
+    const trimmedQuery = query.trim();
+    const fullText = trimmedQuery.length >= 2 && (category === 'all' || category === 'chat');
+    const searching = fullText && searchState?.query !== trimmedQuery;
     const inputRef = useRef<HTMLInputElement>(null);
     const listRef = useRef<HTMLUListElement>(null);
 
@@ -89,11 +109,25 @@ export function QuickSwitcherDialog({ onClose }: { onClose: () => void }) {
         const controller = new AbortController();
         getSpaCocClient().processes.summaries({ type: 'chat', archived: false, limit: RECENT_CHAT_LIMIT }, { signal: controller.signal })
             .then(res => { if (!controller.signal.aborted) setChats(Array.isArray(res?.summaries) ? res.summaries.map(toChatInput).filter((c): c is QuickSwitcherChatInput => c !== null) : []); })
-            .catch(() => { /* chats are optional; workspaces and pages still work */ });
+            .catch(err => { if (!controller.signal.aborted) setSummaryError(getSpaCocClientErrorMessage(err, 'Recent chats could not be loaded.')); })
+            .finally(() => { if (!controller.signal.aborted) setSummaryLoading(false); });
         return () => controller.abort();
     }, []);
 
-    useEffect(() => { inputRef.current?.focus(); }, []);
+    useEffect(() => {
+        if (!fullText) return;
+        const controller = new AbortController();
+        const timer = window.setTimeout(() => {
+            getSpaCocClient().processes.search({ q: trimmedQuery, limit: 60 }, { signal: controller.signal })
+                .then(page => {
+                    if (!controller.signal.aborted) setSearchState({ query: trimmedQuery, results: onePerChat(page.results) });
+                })
+                .catch(err => {
+                    if (!controller.signal.aborted) setSearchState({ query: trimmedQuery, results: [], error: getSpaCocClientErrorMessage(err, 'Chat search failed.') });
+                });
+        }, 250);
+        return () => { window.clearTimeout(timer); controller.abort(); };
+    }, [trimmedQuery, fullText]);
 
     const workspaces = useMemo(() => topology.routes.map(r => ({
         selectionId: r.selectionId,
@@ -105,16 +139,38 @@ export function QuickSwitcherDialog({ onClose }: { onClose: () => void }) {
         type: r.row.type,
     })), [topology]);
     const items = useMemo(
-        () => applyQuickSwitcherRecents(buildQuickSwitcherItems(workspaces, chats, { localMachine: getHostname() }), recents),
-        [workspaces, chats, recents],
+        () => applyQuickSwitcherRecents(buildQuickSwitcherItems(workspaces, chats, { localMachine: getHostname(), projectsShell }), recents),
+        [workspaces, chats, recents, projectsShell],
     );
-    const results = useMemo(() => rankQuickSwitcherItems(items, query, undefined, now), [items, query, now]);
+    const results = useMemo(() => {
+        const filtered = items.filter(item => category === 'all' || item.kind === category);
+        const ranked = rankQuickSwitcherItems(filtered, query, undefined, now);
+        if (trimmedQuery) {
+            const merged = new Map(ranked.map(row => [row.item.key, row]));
+            if (fullText && searchState?.query === trimmedQuery) {
+                for (const hit of searchState.results) {
+                    const key = `chat:${hit.processId}`;
+                    const existing = merged.get(key);
+                    const workspace = workspaces.find(ws => ws.serverKind === 'local' && ws.workspaceId === hit.workspaceId);
+                    const item: QuickSwitcherItem = existing?.item ?? {
+                        key, kind: 'chat', label: hit.processTitle || hit.promptPreview || 'Untitled chat',
+                        hash: chatHash(hit.workspaceId, hit.processId),
+                        detail: [workspace?.label ?? (hit.workspaceId === 'global-workspace-00' ? 'No project' : hit.workspaceId), getHostname()].filter(Boolean).join(' · '),
+                    };
+                    merged.set(key, { item: { ...item, snippet: hit.snippet } });
+                }
+            }
+            return [...merged.values()].slice(0, 60);
+        }
+        return ranked;
+    }, [items, category, query, trimmedQuery, fullText, searchState, workspaces, now]);
 
-    useEffect(() => { setActive(0); }, [query]);
+    useEffect(() => { setActive(0); }, [query, category]);
+    const selectedIndex = Math.min(active, Math.max(0, results.length - 1));
     useEffect(() => {
-        const el = listRef.current?.querySelector<HTMLElement>(`[data-index="${active}"]`);
+        const el = listRef.current?.querySelector<HTMLElement>(`[data-index="${selectedIndex}"]`);
         el?.scrollIntoView?.({ block: 'nearest' });
-    }, [active]);
+    }, [selectedIndex, results]);
 
     const choose = useCallback((result: QuickSwitcherResult | undefined) => {
         if (!result) return;
@@ -124,73 +180,74 @@ export function QuickSwitcherDialog({ onClose }: { onClose: () => void }) {
     }, [onClose]);
 
     const onKeyDown = (e: React.KeyboardEvent) => {
-        if (e.key === 'ArrowDown') { e.preventDefault(); setActive(i => Math.min(results.length - 1, i + 1)); }
-        else if (e.key === 'ArrowUp') { e.preventDefault(); setActive(i => Math.max(0, i - 1)); }
-        else if (e.key === 'Enter') { e.preventDefault(); choose(results[active]); }
-        else if (e.key === 'Escape') { e.preventDefault(); onClose(); }
+        if (e.nativeEvent.isComposing) return;
+        if (e.key === 'ArrowDown') { e.preventDefault(); setActive(() => results.length ? (selectedIndex + 1) % results.length : 0); }
+        else if (e.key === 'ArrowUp') { e.preventDefault(); setActive(() => results.length ? (selectedIndex + results.length - 1) % results.length : 0); }
+        else if (e.key === 'Enter') { e.preventDefault(); choose(results[selectedIndex]); }
+        else if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); onClose(); }
     };
 
     return (
-        <Dialog open onClose={onClose} title="Go to" id="quick-switcher" className="max-w-xl" trapFocus>
-            <div className="flex flex-col gap-2" onKeyDown={onKeyDown}>
-                <input
-                    ref={inputRef}
-                    type="text"
-                    value={query}
-                    onChange={e => setQuery(e.target.value)}
-                    placeholder="Search workspaces, chats and pages"
-                    aria-label="Quick switcher search"
-                    aria-controls="quick-switcher-results"
-                    aria-activedescendant={results[active] ? `quick-switcher-item-${active}` : undefined}
+        <Dialog open onClose={onClose} title="Search CoC" id="quick-switcher" className="max-w-[760px] rounded-2xl" trapFocus borderless
+            renderHeader={() => <div className="flex items-center gap-3 border-b border-[#e5e5e5] px-5 py-4 dark:border-[#3c3c3c]">
+                <PaletteIcon kind="search" />
+                <input ref={inputRef} data-dialog-initial-focus role="combobox" aria-expanded="true" aria-autocomplete="list"
+                    value={query} onChange={e => setQuery(e.target.value)} onKeyDown={onKeyDown}
+                    placeholder="Search chats, projects, or jump to…" aria-label="Search CoC" aria-controls="quick-switcher-results"
+                    aria-activedescendant={results[selectedIndex] ? `quick-switcher-item-${selectedIndex}` : undefined}
                     data-testid="quick-switcher-input"
-                    className="w-full rounded border border-[#d0d7de] dark:border-[#3c3c3c] bg-white dark:bg-[#1e1e1e] px-3 py-2 text-sm outline-none focus:border-[#0078d4]"
-                />
-                <ul ref={listRef} id="quick-switcher-results" role="listbox" className="max-h-[50vh] overflow-y-auto" data-testid="quick-switcher-results">
-                    {results.length === 0 && (
-                        <li className="px-3 py-2 text-sm text-[#6e7781]" data-testid="quick-switcher-empty">No matches</li>
-                    )}
-                    {results.map(({ item, section }, i) => {
-                        const on = i === active;
-                        const header = section && section !== results[i - 1]?.section ? section : null;
-                        return (
-                            <Fragment key={item.key}>
-                                {header && (
-                                    <li role="presentation" data-testid="quick-switcher-section" className="px-3 pt-2 pb-0.5 text-[11px] uppercase tracking-wide text-[#6e7781]">
-                                        {header}
-                                    </li>
-                                )}
-                                <li
-                                    id={`quick-switcher-item-${i}`}
-                                    data-index={i}
-                                    data-testid="quick-switcher-item"
-                                    data-kind={item.kind}
-                                    role="option"
-                                    aria-selected={on}
-                                    onMouseMove={() => setActive(i)}
-                                    onClick={() => choose(results[i])}
-                                    className={cn(
-                                        'flex items-center gap-3 px-3 py-1.5 rounded cursor-pointer text-sm',
-                                        on ? 'bg-[#0078d4] text-white' : 'hover:bg-[#f3f4f6] dark:hover:bg-[#2a2d2e]',
-                                    )}
-                                >
-                                    <span className={cn('w-16 shrink-0 text-xs', on ? 'text-white/80' : 'text-[#6e7781]')}>{item.kindLabel ?? KIND_LABEL[item.kind]}</span>
-                                    <span className="flex-1 min-w-0 flex flex-col">
-                                        <span className="truncate">{item.label}</span>
-                                        {item.detail && (
-                                            <span data-testid="quick-switcher-detail" className={cn('truncate text-xs', on ? 'text-white/80' : 'text-[#6e7781]')}>{item.detail}</span>
-                                        )}
-                                    </span>
-                                    {item.lastUsed !== undefined && (
-                                        <span data-testid="quick-switcher-last-used" className={cn('shrink-0 text-[11px]', on ? 'text-white/80' : 'text-[#8c959f]')}>
-                                            {formatLastUsed(item.lastUsed, now)}
-                                        </span>
-                                    )}
-                                </li>
-                            </Fragment>
-                        );
-                    })}
+                    className="min-w-0 flex-1 bg-transparent py-1 text-[17px] text-[#1e1e1e] outline-none dark:text-[#e0e0e0]" />
+                <button type="button" onClick={onClose} aria-label="Close search" className="rounded-md px-2 py-1 text-xl text-[#848484] hover:bg-black/5 focus-visible:outline focus-visible:outline-2 dark:hover:bg-white/10">×</button>
+            </div>}>
+            <div className="flex h-full flex-col md:h-auto" data-testid="global-search-palette">
+                <div role="group" aria-label="Search categories" className="flex gap-1 overflow-x-auto border-b border-[#e5e5e5] px-4 py-2 dark:border-[#3c3c3c]">
+                    {([['all', 'All'], ['chat', 'Chats'], ['workspace', 'Projects & repos'], ['page', 'Actions']] as const).map(([value, label]) => (
+                        <button key={value} type="button" aria-pressed={category === value} onClick={() => { setCategory(value); inputRef.current?.focus(); }}
+                            className={cn('whitespace-nowrap rounded-lg px-3 py-1.5 text-[12px] focus-visible:outline focus-visible:outline-2', category === value ? 'bg-[#e9e9e9] font-semibold dark:bg-[#3c3c3c]' : 'text-[#848484] hover:bg-black/5 dark:hover:bg-white/5')}>{label}</button>
+                    ))}
+                </div>
+                <div role="status" aria-live="polite" className="px-5 text-xs text-[#848484]">
+                    {(summaryLoading || searching) && <p className="my-2">{searching ? 'Searching chats…' : 'Loading recent chats…'}</p>}
+                    {!searching && !summaryLoading && <span className="sr-only">{results.length} results</span>}
+                    {trimmedQuery.length === 1 && (category === 'all' || category === 'chat') && <p className="my-2">Type one more character to search chat messages.</p>}
+                </div>
+                {(summaryError || (fullText && searchState?.query === trimmedQuery && searchState.error)) &&
+                    <div role="alert" className="px-5 py-2 text-xs text-[#b91c1c] dark:text-[#f48771]">{summaryError || searchState?.error} Projects and actions are still available.</div>}
+                <ul ref={listRef} id="quick-switcher-results" role="listbox" aria-label="Search results" aria-busy={summaryLoading || searching}
+                    className="m-0 min-h-0 flex-1 list-none overflow-y-auto p-2 md:max-h-[min(52vh,480px)] md:min-h-[200px]" data-testid="quick-switcher-results">
+                    {results.length === 0 && !searching && !summaryLoading && <li role="presentation" className="px-4 py-12 text-center text-sm text-[#848484]" data-testid="quick-switcher-empty">No matches. Try another search or category.</li>}
+                    {results.map(({ item, section }, i) => (
+                        <Fragment key={item.key}>
+                            {section && section !== results[i - 1]?.section && <li role="presentation" data-testid="quick-switcher-section" className="px-3 pb-1 pt-3 text-[11px] font-medium text-[#848484]">{section}</li>}
+                            <li id={`quick-switcher-item-${i}`} data-index={i} data-testid="quick-switcher-item" data-kind={item.kind}
+                                role="option" aria-selected={i === selectedIndex} onMouseMove={() => setActive(i)} onClick={() => choose(results[i])}
+                                className={cn('flex cursor-pointer items-center gap-3 rounded-xl px-3 py-3 text-sm', i === selectedIndex ? 'bg-[#eeeeee] dark:bg-[#37373d]' : 'hover:bg-[#f5f5f5] dark:hover:bg-[#2a2d2e]')}>
+                                <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg border border-[#dedede] text-[#848484] dark:border-[#505050]"><PaletteIcon kind={item.kind} /></span>
+                                <span className="flex min-w-0 flex-1 flex-col gap-0.5">
+                                    <span className="truncate font-medium">{item.label}</span>
+                                    <span data-testid="quick-switcher-detail" className="truncate text-xs text-[#848484]">{item.attention ? `${item.attention} · ` : ''}{item.detail}</span>
+                                    {item.snippet && <span className="line-clamp-2 text-xs text-[#848484]">{snippetParts(item.snippet).map((part, n) => part.hit ? <mark key={n} className="rounded bg-[#fff3b0] text-inherit dark:bg-[#5c4d00]">{part.text}</mark> : <span key={n}>{part.text}</span>)}</span>}
+                                </span>
+                                <span className="shrink-0 text-[11px] text-[#848484]">{item.kindLabel ?? KIND_LABEL[item.kind]}</span>
+                                {item.lastUsed !== undefined && <span data-testid="quick-switcher-last-used" className="shrink-0 text-[11px] text-[#848484]">{formatLastUsed(item.lastUsed, now)}</span>}
+                            </li>
+                        </Fragment>
+                    ))}
                 </ul>
+                <div className="flex flex-wrap items-center gap-4 border-t border-[#e5e5e5] px-5 py-3 text-[11px] text-[#848484] dark:border-[#3c3c3c]">
+                    <span><kbd>↑ ↓</kbd> Navigate</span><span><kbd>↵</kbd> Open</span><span><kbd>Esc</kbd> Close</span>
+                    <span className="ml-auto">Chat messages on this server</span>
+                </div>
             </div>
         </Dialog>
     );
+}
+
+function PaletteIcon({ kind }: { kind: QuickSwitcherItem['kind'] | 'search' }) {
+    return <svg aria-hidden="true" width="18" height="18" viewBox="0 0 20 20" fill="none" stroke="currentColor" strokeWidth="1.4" strokeLinecap="round" strokeLinejoin="round">
+        {kind === 'search' ? <><circle cx="8.5" cy="8.5" r="5.5" /><path d="m13 13 4 4" /></>
+            : kind === 'chat' ? <path d="M3 3h14v10H8l-5 4z" />
+                : kind === 'workspace' ? <path d="M2 5h6l2 2h8v10H2z" />
+                    : <path d="m11 2-7 9h5l-1 7 8-10h-5z" />}
+    </svg>;
 }

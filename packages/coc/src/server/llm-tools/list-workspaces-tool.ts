@@ -2,7 +2,7 @@
  * Factory for the read-only `list_workspaces` tool: lets the model discover
  * dispatchable directory IDs or read-only dashboard-visible workspace identities.
  *
- * Built alongside `send_to_conversation` (same addon, same gate) and backed by
+ * Built alongside `send_message` (same addon, same gate) and backed by
  * the route-layer {@link WorkspaceDirectory} and owner-scoped dashboard relay. The repo list is fetched at call
  * time only — it never enters the system prompt or the tool schema.
  */
@@ -92,13 +92,13 @@ export function createListWorkspacesTool(options: {
             '`name`, `type` (`repo` | `group`, groups list `members`), `server` (`local` for this server), ' +
             '`serverKind`, and `online`. Repo rows add `git`: `{ state: "clean" | "dirty", branch }`, ' +
             'optional `detached: true` (branch null) and upstream `ahead`/`behind`; otherwise ' +
-            '`{ state: "non-git" | "unavailable" | "unsupported" | "offline" }`. Groups omit Git. Pass an `id` (or a `name` / `name@server`) as `send_to_conversation` ' +
+            '`{ state: "non-git" | "unavailable" | "unsupported" | "offline" }`. Groups omit Git. Pass an `id` (or a `name` / `name@server`) as `send_message` ' +
             '`workspaceId`. Remote IDs look like `remote:<serverId>:<workspaceId>`. Offline servers show their ' +
             `last-known repos with \`online: false\`. At most ${LIST_WORKSPACES_MAX_RESULTS} results; narrow with \`query\`. ` +
             'Use `source: "dashboard"` to discover all workspaces visible to the dashboard viewing this workspace, ' +
             'including servers absent from this server registry and cached offline rows. Dashboard results carry ' +
             'server/workspace labels and a stable `target: { serverIdentity, workspaceId }` when identity is known. ' +
-            'Git is unsupported for dashboard owners absent from the server registry. These are read-only observations, not verified chat ownership or send_to_conversation destinations. ' +
+            'Git is unsupported for dashboard owners absent from the server registry. These are read-only observations, not verified chat ownership or send_message destinations. ' +
             'Unknown identity has no target; never substitute a server label or bare workspace ID. ' +
             'Ask the user when workspace/server labels match more than one target. The default source is registered.',
         parameters: {

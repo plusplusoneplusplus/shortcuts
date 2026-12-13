@@ -5,6 +5,7 @@
 
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { render, screen, fireEvent, within } from '@testing-library/react';
+import { OPEN_QUICK_SWITCHER_EVENT } from '../../../../src/react/layout/quick-switcher/quickSwitcherEvents';
 import { ProjectSidebar, REPOS_OPEN_KEY, SIDEBAR_DEFAULT_WIDTH, SIDEBAR_MAX_WIDTH, SIDEBAR_MIN_WIDTH, SIDEBAR_WIDTH_KEY } from '../../../../src/react/features/projects-shell/ProjectSidebar';
 import { buildChats, buildProjectSections, splitProjects } from '../../../../src/react/features/projects-shell/projectsModel';
 
@@ -84,6 +85,11 @@ describe('ProjectSidebar', () => {
     it('wires new project and search, and renders the footer slot', () => {
         const props = renderSidebar();
         expect(screen.getByTestId('projects-search').getAttribute('href')).toBe('#search');
+        const opened = vi.fn();
+        window.addEventListener(OPEN_QUICK_SWITCHER_EVENT, opened);
+        fireEvent.click(screen.getByTestId('projects-search'));
+        expect(opened).toHaveBeenCalledOnce();
+        window.removeEventListener(OPEN_QUICK_SWITCHER_EVENT, opened);
         fireEvent.click(screen.getByTestId('projects-new-project'));
         expect(props.onNewProject).toHaveBeenCalledOnce();
         expect(screen.getByTestId('sidebar-footer-slot')).toBeTruthy();

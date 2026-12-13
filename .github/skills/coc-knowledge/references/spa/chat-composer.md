@@ -199,7 +199,7 @@ for a remote repo (`remoteServerSlug`: lower-case, runs outside `[a-z0-9_.-]` be
 user's prompt and, only when a handle is present, resolves it through the route-layer
 `WorkspaceDirectory`. Matches are appended as a `<remote_repo_refs>` block with the
 repo, server and `remote:<serverId>:<workspaceId>` id, and point the model at
-`send_to_conversation`, `list_workspaces` and `get_conversation`. Remote repos grant
+`send_message`, `list_workspaces` and `get_conversation`. Remote repos grant
 no directories, and the block is not persisted on the turn. The server and dashboard
 slug rules must stay identical.
 

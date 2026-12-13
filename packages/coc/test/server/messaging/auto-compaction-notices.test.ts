@@ -358,31 +358,6 @@ describe('automatic compaction WhatsApp notices', () => {
         expect(sent).toEqual([]);
     });
 
-    it('routes desktop-mirror triggered compaction only through the mirror capture and its authority', async () => {
-        proc({ conversationTurns: [
-            { role: 'user', turnIndex: 0, content: 'hello', relayRequestId: 'req-1' },
-            { role: 'assistant', turnIndex: 1, content: 'Answer one' },
-            { role: 'user', turnIndex: 2, content: 'desktop ask', relayRequestId: 'mirror-req' },
-            { role: 'assistant', turnIndex: 3, content: 'Answer two' },
-        ] }, { autoCompact: { enabled: true, thresholdTokens: 1000, lastEvaluatedTurnIndex: 3 } });
-        binding();
-        const captured: MessagingJobOrigin = { connector: 'whatsapp', chatKey: GROUP, threadId: 'in-1',
-            desktopMirror: { workspaceId: WS, processId: PROC, requestId: 'mirror-req', bindingId: 'acct:in-1' } };
-        let authority: 'wait' | 'ready' = 'wait';
-        mirror = { locate: vi.fn(() => captured), authorize: vi.fn(async () => authority) };
-        const hub = makeHub();
-        const task = autoTask();
-        emit('taskAdded', task);
-        emit('taskStarted', task, 'running');
-        await flush();
-        expect(mirror.locate).toHaveBeenCalledWith({ workspaceId: WS, processId: PROC, requestId: 'mirror-req' });
-        expect(mirror.authorize).toHaveBeenCalledWith(captured, { workspaceId: WS, processId: PROC });
-        expect(sent).toEqual([]);
-        authority = 'ready';
-        await hub.reconcile(undefined, true); // Mirror source settlement wakes held notices.
-        expect(texts()).toEqual([expect.stringContaining('Compacting context automatically')]);
-    });
-
     it('does not use a desktop request when the mirror has no capture for it', async () => {
         proc({ conversationTurns: [
             { role: 'user', turnIndex: 0, content: 'hello', relayRequestId: 'req-1' },
