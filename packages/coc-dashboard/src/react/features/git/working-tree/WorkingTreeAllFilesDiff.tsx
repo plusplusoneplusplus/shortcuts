@@ -131,7 +131,7 @@ function WorkingChangesReview(props: WorkingTreeAllFilesDiffProps) {
     const [definitionBack, setDefinitionBack] = useState<DefinitionOrigin[]>([]);
     const toast = useContext(ToastContext);
     const pushDefinitionOrigin = useCallback((change: WorkingTreeChange, position: DiffEditorPosition) => {
-        const origin = { key: changeKey(change), label: `${STAGE_LABEL[change.stage]} · ${change.filePath.split('/').pop()}`, position };
+        const origin = { key: changeKey(change), label: `${STAGE_LABEL[change.stage]} · ${change.filePath.replace(/\/+$/, '').split('/').pop()}`, position };
         setDefinitionBack(stack => [...stack, origin].slice(-DEFINITION_BACK_LIMIT));
     }, []);
     /** Selects `key` (asking first about unsaved edits) and reveals `position` there; Cancel changes nothing. */
@@ -229,6 +229,15 @@ function WorkingChangesReview(props: WorkingTreeAllFilesDiffProps) {
             renderEmpty={<div className="git-review-empty" data-testid="working-tree-all-files-empty">{files.length ? 'No matching files.' : 'No working-tree changes'}</div>}
             renderFile={({ file, paths, select, target }) => {
                 const change = byKey.get(reviewFileKey(file))!;
+                // An untracked folder (git lists it as `dir/`, often a nested repository)
+                // has no file content to diff.
+                if (change.filePath.endsWith('/')) {
+                    return (
+                        <div className="git-review-empty" data-testid="working-tree-untracked-folder">
+                            {`${change.filePath} is a folder, so there is no file diff to show. It may be a nested repository.`}
+                        </div>
+                    );
+                }
                 // Cross-file hunk navigation stays within this stage. The shell navigates all stages.
                 const stageChanges = paths.map(key => byKey.get(key)!).filter(c => c.stage === change.stage);
                 return <WorkingTreeFileDiff {...fileProps} workspaceId={workspaceId} attachmentDestinationId={attachmentDestinationId} key={changeKey(change)}
