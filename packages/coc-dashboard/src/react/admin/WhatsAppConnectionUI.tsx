@@ -4,7 +4,8 @@ import { Spinner } from '../ui';
 
 export type WhatsAppConnectionState = 'disconnected' | 'connecting' | 'qr-pending' | 'connected' | 'creating-group' | 'error';
 
-export function WhatsAppQRCode({ value }: { value: string }) {
+/** A pairing QR code; WhatsApp's wording unless `ariaLabel`/`hint` say otherwise (also used for phone pairing). */
+export function WhatsAppQRCode({ value, ariaLabel = 'WhatsApp pairing QR code', hint }: { value: string; ariaLabel?: string; hint?: string }) {
     const canvasRef = useRef<HTMLCanvasElement>(null);
     const [renderError, setRenderError] = useState<string | null>(null);
 
@@ -24,12 +25,12 @@ export function WhatsAppQRCode({ value }: { value: string }) {
 
     return (
         <div className="flex flex-col items-center gap-3">
-            <canvas ref={canvasRef} aria-label="WhatsApp pairing QR code"
+            <canvas ref={canvasRef} aria-label={ariaLabel}
                 className="rounded-lg border-4 border-white dark:border-[#3c3c3c] shadow-lg"
                 style={{ imageRendering: 'pixelated' }} />
             {renderError && <p role="alert" className="text-xs text-red-600 text-center">{renderError}</p>}
             <p className="text-xs text-[#616161] dark:text-[#999] text-center max-w-[280px]">
-                Open WhatsApp on your phone → Settings → Linked Devices → Link a Device → Scan this QR code
+                {hint ?? 'Open WhatsApp on your phone → Settings → Linked Devices → Link a Device → Scan this QR code'}
             </p>
         </div>
     );
