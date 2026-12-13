@@ -561,6 +561,20 @@ describe('mock CoC server: chat parity features', () => {
         expect(messages.at(-1)?.usage?.outputTokens).toBeGreaterThan(0n);
     });
 
+    it('accepts a message that is only attachments, but not an empty one', async () => {
+        const png = new Uint8Array([137, 80, 78, 71]);
+        const made = await chats().createChat({ text: '', attachments: [{ name: 'shot.png', mimeType: 'image/png', data: png }] });
+        expect(made.chat?.title).toBe('shot.png');
+        expect(made.message?.parts).toEqual([]);
+        expect(made.message?.attachments.map(a => a.name)).toEqual(['shot.png']);
+        await idle(made.chat!.id);
+        const sent = await chats().sendMessage({ chatId: made.chat!.id, text: ' ', attachments: [{ name: 'b.png', mimeType: 'image/png', data: png }] });
+        expect(sent.message?.attachments.map(a => a.name)).toEqual(['b.png']);
+        await expect(chats().sendMessage({ chatId: made.chat!.id, text: '' })).rejects.toMatchObject({ code: Code.InvalidArgument });
+        await expect(chats().createChat({ text: '' })).rejects.toMatchObject({ code: Code.InvalidArgument });
+        await idle(made.chat!.id);
+    });
+
     it('queues messages sent while working, drops one, steers another, then drains', async () => {
         const made = await chats().createChat({ text: 'one two three four five six seven eight' });
         const id = made.chat!.id;

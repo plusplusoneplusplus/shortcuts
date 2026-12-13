@@ -190,7 +190,7 @@ function keptAttachments(attachments: Attachment[]): Attachment[] {
 function userMessage(store: MockStore, chatId: string, text: string, attachments: Attachment[] = []): Message {
     return create(MessageSchema, {
         id: store.id('msg'), chatId, role: Role.USER, createdAt: timestampFromDate(new Date()),
-        parts: [{ id: 'p1', kind: { case: 'text', value: text } }], attachments,
+        parts: text ? [{ id: 'p1', kind: { case: 'text', value: text } }] : [], attachments,
     });
 }
 
@@ -337,12 +337,12 @@ export function createMockServices(options: MockServiceOptions = {}) {
         },
         getChat: (req) => ({ chat: store.chat(req.id) }),
         createChat: (req) => {
-            if (!req.text.trim()) {throw new ConnectError('text is required', Code.InvalidArgument);}
+            if (!req.text.trim() && req.attachments.length === 0) {throw new ConnectError('text or an attachment is required', Code.InvalidArgument);}
             const project = req.projectId ? store.project(req.projectId) : undefined;
             const now = timestampFromDate(new Date());
             const kind = project && !req.repoId ? (project.projectChatId ? ChatKind.THREAD : ChatKind.PROJECT_CHAT) : ChatKind.CHAT;
             const created = create(ChatSchema, {
-                id: store.id('chat'), kind, state: ChatState.IDLE, title: req.title || req.text.slice(0, 60),
+                id: store.id('chat'), kind, state: ChatState.IDLE, title: req.title || req.text.slice(0, 60) || req.attachments[0]?.name || 'Untitled chat',
                 projectId: req.projectId, repoId: req.repoId, model: req.model, mode: req.mode || ChatMode.AUTOPILOT,
                 parentChatId: kind === ChatKind.THREAD ? project?.projectChatId ?? '' : '',
                 preview: req.text.slice(0, 120), createdAt: now, updatedAt: now,
@@ -400,7 +400,7 @@ export function createMockServices(options: MockServiceOptions = {}) {
             const previous = store.sentFor(req.idempotencyKey);
             if (previous) {return previous;}
             const target = store.chat(req.chatId);
-            if (!req.text.trim()) {throw new ConnectError('text is required', Code.InvalidArgument);}
+            if (!req.text.trim() && req.attachments.length === 0) {throw new ConnectError('text or an attachment is required', Code.InvalidArgument);}
             const attachments = keptAttachments(req.attachments);
             if (req.model) {target.model = req.model;}
             if (target.state === ChatState.WORKING && req.delivery !== DeliveryMode.STEER) {

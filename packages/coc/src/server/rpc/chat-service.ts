@@ -59,6 +59,9 @@ function imageAttachment(dataUrl: string, index: number): Attachment | undefined
     return create(AttachmentSchema, { name: `image-${index + 1}.${ext}`, mimeType: match[1], sizeBytes: BigInt(data.length), data: new Uint8Array(data) });
 }
 
+/** A user message's parts: one text part, or none for an attachments-only message. */
+const textParts = (text: string) => text ? [{ id: 'text-1', kind: { case: 'text' as const, value: text } }] : [];
+
 /** Message ids are `t<turnIndex>`. */
 function turnIndexOf(messageId: string): number | undefined {
     const match = /^t(\d+)$/.exec(messageId);
@@ -400,12 +403,12 @@ export function registerChatService(router: ConnectRouter, deps: ChatServiceDeps
         const { chat, process } = await load(chatId);
         const queued = chat.queued.find(q => !before.has(q.id));
         if (queued) {
-            return { chat, message: create(MessageSchema, { id: queued.id, chatId, role: Role.USER, createdAt: queued.createdAt, parts: [{ id: 'text-1', kind: { case: 'text', value: text } }] }) };
+            return { chat, message: create(MessageSchema, { id: queued.id, chatId, role: Role.USER, createdAt: queued.createdAt, parts: textParts(text) }) };
         }
         const { messages } = await messagesPage(process, 4);
         const mine = (typeof result?.turnIndex === 'number' ? messages.find(m => m.id === `t${result.turnIndex}`) : undefined)
             ?? [...messages].reverse().find(m => m.role === Role.USER)
-            ?? create(MessageSchema, { chatId, role: Role.USER, parts: [{ id: 'text-1', kind: { case: 'text', value: text } }] });
+            ?? create(MessageSchema, { chatId, role: Role.USER, parts: textParts(text) });
         return { message: mine, chat };
     }
 
@@ -454,7 +457,7 @@ export function registerChatService(router: ConnectRouter, deps: ChatServiceDeps
         },
 
         async createChat(req) {
-            if (!req.text.trim()) {throw new ConnectError('text is required', Code.InvalidArgument);}
+            if (!req.text.trim() && req.attachments.length === 0) {throw new ConnectError('text or an attachment is required', Code.InvalidArgument);}
             const group = req.projectId ? groupOf(req.projectId) : undefined;
             if (req.projectId && !group) {throw new ConnectError(`project ${req.projectId} not found`, Code.NotFound);}
             const orchestrator = group?.orchestratorProcessId && await isLive(group.orchestratorProcessId);
@@ -482,13 +485,13 @@ export function registerChatService(router: ConnectRouter, deps: ChatServiceDeps
             const now = timestampFromDate(new Date());
             const fallback = create(ChatSchema, {
                 id, kind: group ? (orchestrator ? ChatKind.THREAD : ChatKind.PROJECT_CHAT) : ChatKind.CHAT, state: ChatState.WORKING,
-                title: req.title || req.text.slice(0, 80), projectId: req.projectId, repoId: req.repoId, model: req.model,
+                title: req.title || req.text.slice(0, 80) || req.attachments[0]?.name || 'Untitled chat', projectId: req.projectId, repoId: req.repoId, model: req.model,
                 parentChatId: orchestrator ? group?.orchestratorProcessId ?? '' : '', preview: req.text.slice(0, 200), createdAt: now, updatedAt: now,
                 mode: req.mode || ChatMode.AUTOPILOT,
             });
             let chat = fallback;
             try { chat = (await load(id)).chat; } catch { /* still queued: no process yet */ }
-            const message = create(MessageSchema, { id: 't0', chatId: id, role: Role.USER, createdAt: now, parts: [{ id: 'text-1', kind: { case: 'text', value: req.text } }],
+            const message = create(MessageSchema, { id: 't0', chatId: id, role: Role.USER, createdAt: now, parts: textParts(req.text),
                 attachments: req.attachments.map(a => create(AttachmentSchema, { name: a.name, mimeType: a.mimeType, sizeBytes: BigInt(a.data.length), data: a.mimeType.startsWith('image/') ? a.data : new Uint8Array() })) });
             return { chat, message };
         },
@@ -558,7 +561,7 @@ export function registerChatService(router: ConnectRouter, deps: ChatServiceDeps
             const key = req.idempotencyKey ? `${req.chatId}\u0000${req.idempotencyKey}` : '';
             const previous = key ? recentSends.get(key) : undefined;
             if (previous) {return previous;}
-            if (!req.text.trim()) {throw new ConnectError('text is required', Code.InvalidArgument);}
+            if (!req.text.trim() && req.attachments.length === 0) {throw new ConnectError('text or an attachment is required', Code.InvalidArgument);}
             await load(req.chatId);
             const result = await send(req.chatId, req.text, {
                 model: req.model, mode: req.mode, delivery: req.delivery, attachments: attachmentsPayload(req.attachments),

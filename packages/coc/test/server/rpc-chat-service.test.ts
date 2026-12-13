@@ -306,6 +306,16 @@ describe('Connect RPC: ChatService', () => {
             await expect(chats().sendMessage({ chatId: 't1', text: 'x', attachments: tooMany })).rejects.toMatchObject({ code: Code.InvalidArgument });
         });
 
+        it('accepts a message that is only attachments, but not an empty one', async () => {
+            const made = await chats().createChat({ text: '', attachments: [{ name: 'shot.png', mimeType: 'image/png', data: png }] });
+            expect(made.message?.parts).toEqual([]);
+            expect(made.chat?.title).toBe('shot.png');
+            await chats().sendMessage({ chatId: 'g1', text: '', attachments: [{ name: 'shot.png', mimeType: 'image/png', data: png }] });
+            expect(rest.find(r => r.url === '/api/processes/g1/message')?.body).toMatchObject({ content: '', attachments: [{ name: 'shot.png' }] });
+            await expect(chats().sendMessage({ chatId: 'g1', text: ' ' })).rejects.toMatchObject({ code: Code.InvalidArgument });
+            await expect(chats().createChat({ text: '' })).rejects.toMatchObject({ code: Code.InvalidArgument });
+        });
+
         it('creates a chat with a mode and attachments in the queue payload', async () => {
             await chats().createChat({ text: 'Hi', mode: ChatMode.ASK, attachments: [{ name: 'a.txt', mimeType: 'text/plain', data: new Uint8Array([104, 105]) }] });
             expect(rest[0].body).toMatchObject({ payload: { mode: 'ask', attachments: [{ name: 'a.txt', mimeType: 'text/plain', size: 2, dataUrl: 'data:text/plain;base64,aGk=' }] } });
