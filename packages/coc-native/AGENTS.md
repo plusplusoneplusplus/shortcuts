@@ -141,6 +141,14 @@ Read-only. `readCopilotSessionState(dir, id)` reconstructs Copilot `events.jsonl
 - Walks skip symlinks and visit names in byte order (libuv's sorted `readdir`). Snippet windows count UTF-16 code units of the full-string `to_lowercase`.
 - Conversations cross the boundary as JSON text; list metadata as N-API objects.
 
+## GitHub REST client
+
+`GitHubRestClient` (one per token and host) replaces `@octokit/rest` for `coc-git-providers`. Tokens come from the caller; account resolution stays in TypeScript. Requests run on napi's tokio runtime, not libuv workers. Transport is `reqwest` 0.12 on rustls with webpki roots, the SDK addon's stack.
+
+- `request(route, paramsJson)` takes an Octokit method name (`pulls.list`, table in `core/src/github/endpoints.rs`) or `'METHOD /path/{var}'`. `request.rs` ports `@octokit/endpoint` `merge`/`parse`: RFC 6570 path encoding, `encodeURIComponent` query in caller order with literal `+` in `q`, JSON body in caller order, `token`/`bearer` auth, and `fetch`'s `text/plain;charset=UTF-8` on an empty `PATCH`/`PUT`. Parameters are `transcripts::json::Json`, so key order survives.
+- HTTP failures resolve `ok: false`; the wrapper throws `GitHubRequestError` (`name: 'HttpError'`, Octokit's `status` and `message`, `response`, redacted `request`) plus `kind` (`unauthorized`, `forbidden`, `not-found`, `rate-limited`, `not-modified`, `http`, `network`) and `rateLimit`. A network failure is status 500 with no response. Only a bad route or non-object parameters rejects.
+- Paging and cancellation stay with the caller. Parity: `packages/coc-git-providers/test/github/native-rest-client.test.ts` against real Octokit; unit and fixture-server tests in `core/tests/github.rs`.
+
 ## Filesystem watch batching
 
 `rust/core/src/watch/` is the subscription state machine. One native watcher per canonical root. The last unsubscribe closes it. Filters use extensions, ignored prefixes, and cached nested Git ignore rules. `.git` is excluded. Paths are root-relative and forward-slashed.
