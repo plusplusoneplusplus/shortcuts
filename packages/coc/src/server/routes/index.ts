@@ -23,7 +23,7 @@ import { registerQueueRoutes } from '../queue/queue-handler';
 import { claimProjectOrchestrator, prepareTaskForEnqueue } from './queue-enqueue';
 import { enqueueViaBridge, validateAndParseTask } from './queue-shared';
 import type { QueueGlobalState } from './queue-shared';
-import type { EnqueueChatFn, SendMessageFn, SendToConversationRuntimeOptions } from '../llm-tools/send-to-conversation-tool';
+import { buildChatTaskSpec, type EnqueueChatFn, type SendMessageFn, type SendToConversationEffortTier, type SendToConversationRuntimeOptions } from '../llm-tools/send-to-conversation-tool';
 import { cancelConversation } from '../processes/cancel-conversation';
 import { coerceChatStyle } from '../executors/chat-style-prompt';
 import { BrowserToolStateStore } from '../llm-tools/browser-tools';
@@ -1349,9 +1349,31 @@ export function registerAllRoutes(routes: Route[], opts: RegisterRoutesOptions):
     // worktree sets cloned from repo URLs (sandboxes.hostEnabled, default off).
     if (dataDir && store) {
         const sandboxesConfig = () => opts.runtimeConfigService?.config.sandboxes ?? opts.resolvedConfig?.sandboxes;
+        const enqueueChatSpec = async (taskSpec: Record<string, unknown>): Promise<string> => {
+            const validation = validateAndParseTask(taskSpec);
+            if (!validation.valid || !validation.input) throw new Error(validation.error ?? 'Invalid chat task');
+            await prepareEnqueueTask(validation.input);
+            return toQueueProcessId(await enqueueViaBridge(validation.input, bridge, queueGlobalState, globalWorkspaceRootPath, store));
+        };
         const sandboxService = new SandboxService({
             dataDir,
             store,
+            // A sandbox thread's first chat (another server's send_message over /mcp).
+            startChat: (sandbox, request) => {
+                const taskSpec = buildChatTaskSpec({
+                    workspaceId: sandbox.workspaceId,
+                    mode: request.mode === 'ask' ? 'ask' : 'autopilot',
+                    content: request.content,
+                    priority: 'normal',
+                    title: sandbox.title,
+                    ...(request.provider ? { provider: request.provider as ChatProvider } : {}),
+                    ...(request.model ? { model: request.model } : {}),
+                    ...(request.reasoningEffort ? { reasoningEffort: request.reasoningEffort } : {}),
+                    ...(!request.model && request.effortTier ? { effortTier: request.effortTier as SendToConversationEffortTier } : {}),
+                });
+                if (request.attachments?.length) (taskSpec.payload as Record<string, unknown>).attachments = request.attachments;
+                return enqueueChatSpec(taskSpec);
+            },
             isEnabled: () => sandboxesConfig()?.hostEnabled === true,
             maxSandboxes: () => sandboxesConfig()?.maxSandboxes ?? DEFAULT_CONFIG.sandboxes.maxSandboxes,
             location: () => sandboxesConfig()?.location,
@@ -1361,6 +1383,7 @@ export function registerAllRoutes(routes: Route[], opts: RegisterRoutesOptions):
             credentials: createSandboxGitCredentials({ dataDir }),
         });
         registerSandboxRoutes(routes, sandboxService);
+        sendToConversationRuntime.startSandboxThread = request => sandboxService.create(request);
         sendToConversationRuntime.listServers = createServerList({
             remoteServers: remoteServerRuntime,
             localStatus: () => sandboxService.status({ forThisServer: true }),
@@ -1386,12 +1409,7 @@ export function registerAllRoutes(routes: Route[], opts: RegisterRoutesOptions):
             serverIdentity: getOrCreateServerIdentity(dataDir),
             scheduler: opts.backgroundScheduler,
             sandboxes: sandboxService,
-            enqueueLocalChat: async taskSpec => {
-                const validation = validateAndParseTask(taskSpec);
-                if (!validation.valid || !validation.input) throw new Error(validation.error ?? 'Invalid chat task');
-                await prepareEnqueueTask(validation.input);
-                return toQueueProcessId(await enqueueViaBridge(validation.input, bridge, queueGlobalState, globalWorkspaceRootPath, store));
-            },
+            enqueueLocalChat: enqueueChatSpec,
         });
         registerRemoteProjectChatRoutes(routes, remoteProjectChats);
         // A project orchestrator's new threads start in the project's sandboxes.

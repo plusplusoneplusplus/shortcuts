@@ -1001,10 +1001,12 @@ export async function createExecutionServer(options: ExecutionServerOptions = {}
         getIconSvg: () => generateIconSvg(rawHostname),
     });
     const handleMcp = createMcpRequestHandler({
-        isEnabled: () => options.mcp === true || runtimeConfigService.config.features.mcpServer === true,
+        isEnabled: () => options.mcp === true || runtimeConfigService.config.features.mcpServer !== false,
         getClient: createLoopbackChatToolsClient(() => localBaseUrl),
         getRemotes: createRemoteChatToolsSource(remoteServerRuntime),
         listServers: sendToConversationRuntime?.listServers ? () => sendToConversationRuntime!.listServers!() : undefined,
+        startSandboxThread: sendToConversationRuntime?.startSandboxThread
+            ? request => sendToConversationRuntime!.startSandboxThread!(request) : undefined,
     });
     const handleRpc = createRpcHandler(router => {
         registerServerService(router, {

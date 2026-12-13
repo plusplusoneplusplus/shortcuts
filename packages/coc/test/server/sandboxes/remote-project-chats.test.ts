@@ -21,6 +21,7 @@ import { createRepoGroup, readRepoGroup, updateRepoGroup } from '../../../src/se
 import { RemoteChatAdmissionError } from '../../../src/server/servers/workspace-directory';
 import type { Route } from '../../../src/server/types';
 import { createMockProcessStore, type MockProcessStore } from '../helpers/mock-process-store';
+import { createMcpRequestHandler } from '../../../src/server/mcp/mcp-routes';
 
 function git(cwd: string, ...args: string[]): string {
     return execFileSync('git', ['-C', cwd, ...args], { encoding: 'utf-8' }).replace(/\r?\n$/, '');
@@ -41,8 +42,9 @@ function makeBareRepo(root: string, name: string): string {
     return bare;
 }
 
-async function listen(routes: Route[]): Promise<{ server: http.Server; url: string }> {
-    const server = http.createServer(createRouter({ routes, spaHtml: '' }));
+async function listen(routes: Route[], mcp?: (req: http.IncomingMessage, res: http.ServerResponse) => boolean): Promise<{ server: http.Server; url: string }> {
+    const router = createRouter({ routes, spaHtml: '' });
+    const server = http.createServer((req, res) => { if (!mcp?.(req, res)) router(req, res); });
     await new Promise<void>(resolve => server.listen(0, '127.0.0.1', () => resolve()));
     return { server, url: `http://127.0.0.1:${(server.address() as { port: number }).port}` };
 }
@@ -66,6 +68,8 @@ describe('remote project chats', () => {
     let local: { server: http.Server; url: string };
     let localStore: MockProcessStore;
     let remoteOnline: boolean;
+    let remoteKind: 'url' | 'devtunnel';
+    let remoteStartChat: ReturnType<typeof vi.fn>;
     let startRemoteChat: ReturnType<typeof vi.fn>;
     let chats: RemoteProjectChats;
     let groupId: string;
@@ -78,10 +82,15 @@ describe('remote project chats', () => {
             execFileSync('git', ['-C', cwd, ...args.map(arg => bare[arg] ?? arg)], { encoding: 'utf-8' });
 
         hostStore = createMockProcessStore();
-        host = new SandboxService({ dataDir: path.join(tmp, 'remote'), store: hostStore, isEnabled: () => true, maxSandboxes: () => 10, git: runner });
+        remoteStartChat = vi.fn(async () => 'queue_remote-1');
+        host = new SandboxService({ dataDir: path.join(tmp, 'remote'), store: hostStore, isEnabled: () => true, maxSandboxes: () => 10, git: runner, startChat: remoteStartChat });
         const remoteRoutes: Route[] = [];
         registerSandboxRoutes(remoteRoutes, host);
-        remote = await listen(remoteRoutes);
+        remote = await listen(remoteRoutes, createMcpRequestHandler({
+            isEnabled: () => true,
+            getClient: () => ({}) as never,
+            startSandboxThread: request => host.create(request),
+        }));
 
         localStore = createMockProcessStore();
         for (const [id, name, url] of [['ws-app', 'app', URL_APP], ['ws-docs', 'docs', URL_DOCS]]) {
@@ -93,11 +102,12 @@ describe('remote project chats', () => {
         await updateRepoGroup(localData, localStore, groupId, { runOn: { serverId: 'devbox' } });
 
         remoteOnline = true;
+        remoteKind = 'url';
         startRemoteChat = vi.fn(async () => ({ serverIdentity: 'remote-identity', processId: 'queue_task-1' }));
         chats = new RemoteProjectChats({
             dataDir: localData,
             store: localStore,
-            remoteServers: { list: () => [{ id: 'devbox', label: 'Devbox', kind: 'url', url: remote.url, addedAt: 0, updatedAt: 0, ...(remoteOnline ? { effectiveUrl: remote.url } : {}) } as any] },
+            remoteServers: { list: () => [{ id: 'devbox', label: 'Devbox', kind: remoteKind, url: remote.url, addedAt: 0, updatedAt: 0, ...(remoteOnline ? { effectiveUrl: remote.url } : {}) } as any] },
             directory: { startRemoteChat },
             serverIdentity: 'local-identity',
         });
@@ -275,6 +285,48 @@ describe('remote project chats', () => {
         expect(sandbox.repos.map(r => [r.url, r.readOnly])).toEqual([[URL_DOCS, true]]);
         await host.waitForPrepared(created.sandboxId);
         await expect(chats.start(groupId, { content: 'Go', serverId: 'nowhere' })).rejects.toThrow("Server 'nowhere' is not registered");
+    });
+
+    it('starts the thread over the remote\'s /mcp when the remote is reached through a tunnel', async () => {
+        remoteKind = 'devtunnel';
+        const created = await chats.start(groupId, { content: 'Fix the login bug', provider: 'claude' });
+        expect(created).toMatchObject({ serverId: 'devbox', state: 'preparing' });
+        expect(created).not.toHaveProperty('firstChatOnHost');
+        const sandbox = (await host.get(created.sandboxId))!;
+        expect(sandbox.origin).toEqual({ server: 'local-identity', project: groupId });
+        expect(sandbox.requestId).toBe(created.id);
+
+        await settle(created.sandboxId);
+        expect(remoteStartChat).toHaveBeenCalledTimes(1);
+        expect(remoteStartChat.mock.calls[0][1]).toMatchObject({ content: 'Fix the login bug', mode: 'autopilot', provider: 'claude' });
+        expect(startRemoteChat).not.toHaveBeenCalled();
+        expect((await host.get(created.sandboxId))?.firstChat).toEqual({ state: 'started', processId: 'queue_remote-1' });
+        expect((await chats.list(groupId))[0]).toMatchObject({ id: created.id, state: 'started', processId: 'queue_remote-1' });
+    });
+
+    it('fails the thread when the remote cannot queue its first message', async () => {
+        remoteKind = 'devtunnel';
+        remoteStartChat.mockRejectedValueOnce(new Error('queue is paused'));
+        const created = await chats.start(groupId, { content: 'Go' });
+        await settle(created.sandboxId);
+        expect((await chats.list(groupId))[0]).toMatchObject({ state: 'failed', error: 'queue is paused' });
+    });
+
+    it('queues a sandbox thread\'s first chat once, even when the request is retried', async () => {
+        const request = { repos: [{ url: URL_APP }], title: 'Retry me', requestId: 'req-1', firstChat: { content: 'Go', mode: 'ask' as const } };
+        const first = await host.create(request);
+        const again = await host.create(request);
+        expect(again.id).toBe(first.id);
+        await host.waitForPrepared(first.id);
+        expect(remoteStartChat).toHaveBeenCalledTimes(1);
+        expect(remoteStartChat.mock.calls[0][1]).toEqual({ content: 'Go', mode: 'ask' });
+        expect((await host.get(first.id))?.firstChat).toEqual({ state: 'started', processId: 'queue_remote-1' });
+    });
+
+    it('refuses a first chat without content, or on a server that cannot start chats', async () => {
+        await expect(host.create({ repos: [{ url: URL_APP }], firstChat: { content: '  ' } })).rejects.toThrow('firstChat.content is required');
+        const noChats = new SandboxService({ dataDir: path.join(tmp, 'other'), store: createMockProcessStore(), isEnabled: () => true, maxSandboxes: () => 10 });
+        await expect(noChats.create({ repos: [{ url: URL_APP }], firstChat: { content: 'Go' } })).rejects.toThrow('cannot start chats');
     });
 
     it('refuses projects that run locally or have repos without a URL', async () => {

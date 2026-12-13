@@ -1228,12 +1228,12 @@ export const CONFIG_SPEC = {
                 testId: 'toggle-explorer-delete-enabled',
             },
         }),
-        /** Local Streamable HTTP MCP endpoint at `/mcp` (loopback clients only). Disabled by default. */
+        /** Local Streamable HTTP MCP endpoint at `/mcp` (loopback clients only, which includes other CoC servers through a tunnel). On by default. */
         mcpServer: bool({
-            default: false, runtime: 'live',
+            default: true, runtime: 'live',
             ui: {
                 tab: 'integrations', group: 'infrastructure', order: 40, label: 'Local MCP server',
-                hint: 'Serve CoC chat tools to local MCP clients over Streamable HTTP at /mcp on this server\'s port. Loopback clients only.',
+                hint: 'Serve CoC chat tools to local MCP clients over Streamable HTTP at /mcp on this server\'s port. Loopback clients only. Other CoC servers start sandbox threads here through it over a tunnel.',
                 testId: 'toggle-mcp-server-enabled',
             },
         }),

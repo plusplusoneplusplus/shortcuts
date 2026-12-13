@@ -36,6 +36,8 @@ import type {
     SandboxCapabilities,
     SandboxManagerStatus,
     SandboxChat,
+    SandboxFirstChat,
+    SandboxFirstChatRequest,
     SandboxInfo,
     SandboxRepo,
 } from '@plusplusoneplusplus/coc-client';
@@ -68,10 +70,19 @@ export interface SandboxServiceOptions {
     credentials?: GitCredentialSource;
     /** Opens a pull request from a worktree's current branch (tests replace it). */
     createPr?: (input: CreatePullRequestInput) => Promise<CreatePullRequestResult>;
+    /** Queue a sandbox thread's first chat in its ready sandbox; resolves to the process id. Absent: create refuses `firstChat`. */
+    startChat?: (sandbox: SandboxInfo, request: SandboxFirstChatRequest) => Promise<string>;
     now?: () => string;
 }
 
+/** A sandbox thread's first chat: the request until it is queued, then its outcome. */
+interface FirstChatRecord extends SandboxFirstChat {
+    sandboxId: string;
+    request?: SandboxFirstChatRequest;
+}
+
 const COLLECTION = 'sandboxes';
+const FIRST_CHATS = 'sandbox-first-chats';
 /** Server-wide records: the `documents` table needs a workspace key. */
 const RECORDS_KEY = '_server';
 const RUNNING_STATUSES = ['queued', 'running', 'cancelling'] as const;
@@ -86,10 +97,15 @@ export class SandboxService {
     private readonly manager: SandboxManager;
     private readonly activity: SandboxActivity;
     private readonly now: () => string;
+    private readonly firstChats: DocumentCollection<FirstChatRecord>;
+    private readonly startingFirstChats = new Set<string>();
+    /** First chats waiting for their sandbox, so `waitForPrepared` also covers queueing them. */
+    private readonly firstChatWaits = new Map<string, Promise<void>>();
 
     constructor(private readonly options: SandboxServiceOptions) {
         this.now = options.now ?? (() => new Date().toISOString());
         const records = new DocumentCollection<SandboxInfo>(options.store.getDatabase(), COLLECTION);
+        this.firstChats = new DocumentCollection<FirstChatRecord>(options.store.getDatabase(), FIRST_CHATS);
         const store = options.store;
         this.activity = {
             isBusy: async sandbox => (await store.getAllProcesses({ workspaceId: sandbox.workspaceId, status: [...RUNNING_STATUSES], exclude: ['conversation'] })).length > 0,
@@ -167,16 +183,29 @@ export class SandboxService {
      */
     async create(request: CreateSandboxRequest, options: { local?: boolean; copy?: Array<SandboxCopySource | undefined> } = {}): Promise<SandboxInfo> {
         if (!options.local) {this.assertEnabled();}
-        const origin = request?.origin ? sanitizeOrigin(request.origin) : undefined;
-        return this.manager.acquire(request, {
+        const { firstChat: rawFirstChat, ...sandboxRequest } = request ?? ({} as CreateSandboxRequest);
+        const firstChat = rawFirstChat === undefined ? undefined : sanitizeFirstChat(rawFirstChat);
+        if (firstChat && !this.options.startChat) {throw new SandboxError(400, 'This server cannot start chats in sandboxes');}
+        const origin = sandboxRequest.origin ? sanitizeOrigin(sandboxRequest.origin) : undefined;
+        const sandbox = await this.manager.acquire(sandboxRequest, {
             ...(origin ? { origin } : {}),
             ...(options.local ? { local: true, copy: options.copy } : {}),
         });
+        // A retried request (same requestId) returns the same sandbox and keeps its first chat.
+        if (firstChat && !this.firstChats.get(RECORDS_KEY, sandbox.id)) {
+            this.firstChats.put(RECORDS_KEY, sandbox.id, { sandboxId: sandbox.id, state: 'pending', request: firstChat });
+            const wait = this.manager.waitForPrepared(sandbox.id).catch(() => undefined)
+                .then(() => this.startFirstChat(sandbox.id))
+                .finally(() => this.firstChatWaits.delete(sandbox.id));
+            this.firstChatWaits.set(sandbox.id, wait);
+        }
+        return this.withFirstChat(sandbox);
     }
 
     /** Wait for a sandbox's background preparation (tests, shutdown). */
     async waitForPrepared(id: string): Promise<void> {
         await this.manager.waitForPrepared(id);
+        await this.firstChatWaits.get(id);
     }
 
     async get(id: string): Promise<SandboxInfo | undefined> {
@@ -265,6 +294,37 @@ export class SandboxService {
     /** After a restart: fail sandboxes the last run left preparing, prune stale worktrees. */
     async recover(): Promise<void> {
         await this.manager.recover();
+        for (const chat of this.firstChats.list(RECORDS_KEY).filter(item => item.state === 'pending')) {
+            await this.startFirstChat(chat.sandboxId);
+        }
+    }
+
+    /** Queue a pending first chat once its sandbox is ready; a sandbox that will never be ready fails it. */
+    private async startFirstChat(id: string): Promise<void> {
+        const chat = this.firstChats.get(RECORDS_KEY, id);
+        const record = this.manager.get(id);
+        if (chat?.state !== 'pending' || !chat.request || this.startingFirstChats.has(id)) {return;}
+        if (!record || record.status === 'failed' || record.status === 'removed') {
+            this.firstChats.put(RECORDS_KEY, id, { sandboxId: id, state: 'failed', error: record?.error ?? 'The sandbox could not be prepared' });
+            return;
+        }
+        if (record.status !== 'ready' || !this.options.startChat) {return;}
+        this.startingFirstChats.add(id);
+        try {
+            const processId = await this.options.startChat(record, chat.request);
+            this.firstChats.put(RECORDS_KEY, id, { sandboxId: id, state: 'started', processId });
+        } catch (error) {
+            this.firstChats.put(RECORDS_KEY, id, { sandboxId: id, state: 'failed', error: error instanceof Error ? error.message : String(error) });
+        } finally {
+            this.startingFirstChats.delete(id);
+        }
+    }
+
+    private withFirstChat(record: SandboxInfo): SandboxInfo {
+        const chat = this.firstChats.get(RECORDS_KEY, record.id);
+        if (!chat) {return record;}
+        const { request: _request, sandboxId: _sandboxId, ...firstChat } = chat;
+        return { ...record, firstChat };
     }
 
     /**
@@ -346,6 +406,7 @@ export class SandboxService {
     }
 
     private async withChats(record: SandboxInfo): Promise<SandboxInfo> {
+        record = this.withFirstChat(record);
         if (record.status !== 'ready') {return record;}
         const processes = await this.options.store.getAllProcesses({ workspaceId: record.workspaceId, exclude: ['conversation', 'toolCalls'] })
             .catch(() => []);
@@ -374,6 +435,19 @@ export function toSandboxChat(proc: AIProcess): SandboxChat {
         ...(proc.parentProcessId ? { parentProcessId: proc.parentProcessId } : {}),
         ...(activity ? { activityAt: activity instanceof Date ? activity.toISOString() : String(activity) } : {}),
         ...(asked > 0 ? { pendingAskUserCount: asked } : {}),
+    };
+}
+
+function sanitizeFirstChat(request: SandboxFirstChatRequest): SandboxFirstChatRequest {
+    const content = typeof request?.content === 'string' ? request.content.trim() : '';
+    if (!content) {throw new SandboxError(400, 'firstChat.content is required');}
+    const text = (value: unknown) => typeof value === 'string' && value.trim() ? value.trim() : undefined;
+    const fields = { provider: text(request.provider), model: text(request.model), reasoningEffort: text(request.reasoningEffort), effortTier: text(request.effortTier) };
+    return {
+        content,
+        mode: request.mode === 'ask' ? 'ask' : 'autopilot',
+        ...Object.fromEntries(Object.entries(fields).filter(([, value]) => value !== undefined)),
+        ...(Array.isArray(request.attachments) && request.attachments.length > 0 ? { attachments: request.attachments } : {}),
     };
 }
 
