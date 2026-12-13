@@ -691,9 +691,13 @@ the answer attaches to that message's Side notes row. Components live under
 `QuickAskPill`, `QuickAskSidenotePopover`, `QuickAskTurnLayer` — plumbed from `ChatDetail`
 through `ConversationArea` to `ConversationTurnBubble`.
 
-Answers render with `chatMarkdownToHtml` (no `wsId`, embeds off). The per-line renderer
-`renderMarkdownToHtml` keeps source markers in `.md-marker` spans; only the inline-comment
-review surfaces (`MarkdownReviewEditor`, work item plan, `lineAnchoredComments`) still use it.
+Answers render with `chatMarkdownToHtml` (no `wsId`, embeds off). Inline review comments
+(`MarkdownReviewEditor`, work item plan) render through the same renderer:
+`markdown-document/sourceAnchors.ts` maps selections to source line/column through the block
+stamps and `.code-line` numbers, and `useMarkdownPreview` applies `span.commented-text`
+marks after render by finding each comment's `selectedText` in the blocks covering its lines
+(a `commented-block` marker when the text changed). A code file rendered inside a fence is
+shifted by one line.
 
 ### Markdown block controls
 

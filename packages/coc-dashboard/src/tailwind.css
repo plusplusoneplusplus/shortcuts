@@ -3192,7 +3192,8 @@
     color: #848484;
 }
 
-/* Build-time comment highlights injected by renderMarkdownToHtml */
+/* Inline comment highlights applied after render (markdown-document/sourceAnchors.ts).
+ * A comment whose text is no longer in the document marks its whole block. */
 .commented-text {
     background-color: rgba(255, 235, 59, 0.3);
     cursor: pointer;
@@ -3200,6 +3201,13 @@
 }
 .commented-text.resolved {
     background-color: rgba(76, 175, 80, 0.2);
+}
+.commented-block {
+    box-shadow: -3px 0 0 rgba(255, 193, 7, 0.8);
+    cursor: pointer;
+}
+.commented-block.resolved {
+    box-shadow: -3px 0 0 rgba(76, 175, 80, 0.6);
 }
 
 /* ── Conversation history rail (ConversationMiniMap) ──────────────── */
