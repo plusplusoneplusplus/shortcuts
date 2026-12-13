@@ -7,6 +7,7 @@ import {
 } from '../gen/coc/v1/chat_pb';
 import { ProjectSchema, ProjectService, RepoSchema, type Project, type WatchProjectsResponse } from '../gen/coc/v1/project_pb';
 import { DeviceSchema, DeviceService, PairingMode, PairingPayloadSchema, type Device } from '../gen/coc/v1/device_pb';
+import { DocumentKind, DocumentService, DocumentSchema, type Document } from '../gen/coc/v1/document_pb';
 import { ProviderService } from '../gen/coc/v1/provider_pb';
 import { encodePairingQr } from '../pairing';
 import { ServerSchema, ServerService } from '../gen/coc/v1/server_pb';
@@ -409,7 +410,52 @@ export function createMockServices(options: MockServiceOptions = {}) {
         },
     };
 
+    const documentEntry = (id: string) => {
+        const entry = store.data.documents.find(d => d.document.id === id);
+        if (!entry) {throw new ConnectError(`document ${id} not found`, Code.NotFound);}
+        return entry;
+    };
+    const inScope = (d: Document, req: { projectId: string; repoId: string; chatId: string }) => {
+        if (req.chatId) {return d.chatId === req.chatId;}
+        if (req.projectId) {return d.projectId === req.projectId;}
+        if (req.repoId) {return d.repoId === req.repoId;}
+        return !d.projectId && !d.repoId;
+    };
+    const documents: ServiceImpl<typeof DocumentService> = {
+        listDocuments: (req) => ({
+            documents: store.data.documents.map(d => d.document)
+                .filter(d => inScope(d, req) && (req.kind === DocumentKind.UNSPECIFIED || d.kind === req.kind))
+                .sort((a, b) => Number((b.updatedAt?.seconds ?? 0n) - (a.updatedAt?.seconds ?? 0n))),
+        }),
+        getDocument: (req) => {
+            const entry = documentEntry(req.id);
+            return { document: entry.document, content: entry.content };
+        },
+        updateDocument: (req) => {
+            const entry = documentEntry(req.id);
+            if (!entry.document.editable) {throw new ConnectError('this document can only be viewed', Code.FailedPrecondition);}
+            if (req.baseRevision && req.baseRevision !== entry.document.revision) {
+                throw new ConnectError(`document changed: now at revision ${entry.document.revision}`, Code.Aborted);
+            }
+            entry.content = req.content;
+            entry.document = create(DocumentSchema, { ...entry.document, revision: String(Number(entry.document.revision) + 1), updatedAt: timestampFromDate(new Date()) });
+            return { document: entry.document };
+        },
+        createDocument: (req) => {
+            const note = req.kind === DocumentKind.NOTE;
+            if (note && !/\.md$/.test(req.path)) {throw new ConnectError('a note needs a path ending in .md', Code.InvalidArgument);}
+            const document = create(DocumentSchema, {
+                id: store.id('doc'), kind: note ? DocumentKind.NOTE : DocumentKind.ARTIFACT, format: 'markdown', editable: true, revision: '1',
+                title: req.title || (note ? req.path.replace(/^.*\//, '').replace(/\.md$/, '') : 'Untitled artifact'),
+                path: note ? req.path : '', projectId: req.projectId, repoId: req.repoId, chatId: req.chatId, updatedAt: timestampFromDate(new Date()),
+            });
+            store.data.documents.push({ document, content: req.content });
+            return { document };
+        },
+    };
+
     const routes = (router: ConnectRouter) => {
+        router.service(DocumentService, documents);
         router.service(DeviceService, device);
         router.service(ServerService, server);
         router.service(ProjectService, project);
@@ -417,5 +463,5 @@ export function createMockServices(options: MockServiceOptions = {}) {
         router.service(ChatService, chat);
     };
 
-    return { store, routes, services: [ServerService, ProjectService, ProviderService, ChatService, DeviceService] };
+    return { store, routes, services: [ServerService, ProjectService, ProviderService, ChatService, DeviceService, DocumentService] };
 }

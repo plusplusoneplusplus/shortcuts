@@ -3,6 +3,7 @@ export * from './client';
 export * from './gen/coc/v1/chat_pb';
 export * from './gen/coc/v1/common_pb';
 export * from './gen/coc/v1/device_pb';
+export * from './gen/coc/v1/document_pb';
 export * from './pairing';
 export * from './gen/coc/v1/project_pb';
 export * from './gen/coc/v1/provider_pb';

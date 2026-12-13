@@ -2,6 +2,7 @@ import { create, type MessageInitShape } from '@bufbuild/protobuf';
 import { timestampFromDate } from '@bufbuild/protobuf/wkt';
 import { ChatKind, ChatSchema, ChatState, MessageSchema, Role, ToolCallStatus, ChecklistItemStatus, type Chat, type Message } from '../gen/coc/v1/chat_pb';
 import { ModelChoiceSchema } from '../gen/coc/v1/common_pb';
+import { DocumentKind, DocumentSchema, type Document } from '../gen/coc/v1/document_pb';
 import { EnvironmentSchema, ProjectSchema, RepoSchema, type Environment, type Project, type Repo } from '../gen/coc/v1/project_pb';
 import { ProviderSchema, type Provider } from '../gen/coc/v1/provider_pb';
 
@@ -15,6 +16,8 @@ export interface MockData {
     chats: Chat[];
     messages: Message[];
     providers: Provider[];
+    /** Documents with their content. */
+    documents: { document: Document; content: string }[];
     defaultProvider: string;
 }
 
@@ -101,5 +104,20 @@ export function defaultMockData(now: Date = new Date()): MockData {
         create(ProviderSchema, { id: 'codex', name: 'Codex', available: false, unavailableReason: 'Not signed in' }),
     ];
 
-    return { projects, repos, environments, chats, messages, providers, defaultProvider: 'claude' };
+    const doc = (init: Omit<MessageInitShape<typeof DocumentSchema>, '$typeName'> & { id: string; title: string }, content: string, minutesAgo: number) => ({
+        document: create(DocumentSchema, { kind: DocumentKind.ARTIFACT, format: 'markdown', revision: '1', editable: true, updatedAt: at(minutesAgo), ...init }),
+        content,
+    });
+    const documents = [
+        doc({ id: 'doc-plan', title: 'iOS app plan', projectId: 'proj-coc', chatId: 'chat-coc-api' },
+            '# iOS app plan\n\n- [x] Mock UI\n- [ ] Live data\n\n| Step | Owner |\n| --- | --- |\n| Protos | cloud |\n', 20),
+        doc({ id: 'doc-snippet', title: 'client.swift', projectId: 'proj-coc', chatId: 'chat-coc-api', format: 'code', language: 'swift' },
+            'let client = CocClient(baseURL: url)\n', 25),
+        doc({ id: 'doc-diagram', title: 'Architecture', projectId: 'proj-coc', format: 'excalidraw', editable: false }, '{"elements":[]}', 90),
+        doc({ id: 'note-launch', kind: DocumentKind.NOTE, title: 'Launch', path: 'Plans/Launch.md', repoId: 'repo-shortcuts' },
+            '# Launch\n\nShip it on Friday.\n', 300),
+        doc({ id: 'doc-kyoto', title: 'Kyoto itinerary', chatId: 'chat-global-1' }, '# Kyoto\n\nDay 1: Fushimi Inari.\n', 30),
+    ];
+
+    return { projects, repos, environments, chats, messages, providers, documents, defaultProvider: 'claude' };
 }

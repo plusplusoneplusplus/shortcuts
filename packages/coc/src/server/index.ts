@@ -76,6 +76,7 @@ import { shortenHostname } from './core/hostname-utils';
 import { createRpcHandler } from './rpc/rpc-handler';
 import { readCocVersion, registerServerService } from './rpc/server-service';
 import { registerDeviceService } from './rpc/device-service';
+import { registerDocumentService } from './rpc/document-service';
 import { registerChatService } from './rpc/chat-service';
 import { registerProjectService } from './rpc/project-service';
 import { registerProviderService } from './rpc/provider-service';
@@ -1020,6 +1021,7 @@ export async function createExecutionServer(options: ExecutionServerOptions = {}
         });
         registerProjectService(router, rpcDeps.projects);
         registerChatService(router, { dataDir, store, getLocalBaseUrl: () => localBaseUrl });
+        registerDocumentService(router, { store, getLocalBaseUrl: () => localBaseUrl });
         registerDeviceService(router, {
             dataDir,
             getPort: () => Number(new URL(localBaseUrl).port) || port,

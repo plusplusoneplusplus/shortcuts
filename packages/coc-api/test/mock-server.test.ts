@@ -7,7 +7,7 @@ import {
     API_VERSION, ChatKind, ChatService, ChatState, ProjectService, ProviderService, ServerService, createCocClient, createCocTransport,
     type WatchChatsResponse,
 } from '../src';
-import { DeviceService, PairingMode, decodePairingQr } from '../src';
+import { DeviceService, DocumentKind, DocumentService, PairingMode, decodePairingQr } from '../src';
 import { createMockServices, startMockCocServer, type MockCocServer } from '../src/mock';
 
 /** Every service the generated code declares, found by scanning src/gen. */
@@ -132,6 +132,23 @@ describe('mock CoC server', () => {
         expect((await devices.listDevices({})).devices.map(d => [d.name, d.mode])).toEqual([['Phone', PairingMode.SSH], ['Tablet', PairingMode.DEV_TUNNEL]]);
         await devices.removeDevice({ id: device!.id });
         expect((await devices.listDevices({})).devices.map(d => d.name)).toEqual(['Tablet']);
+    });
+
+    it('lists, reads, edits with a revision check, and creates documents', async () => {
+        const docs = client(DocumentService);
+        const listed = await docs.listDocuments({ projectId: 'proj-coc' });
+        expect(listed.documents.map(d => d.id)).toEqual(['doc-plan', 'doc-snippet', 'doc-diagram']);
+        expect((await docs.listDocuments({ chatId: 'chat-coc-api', kind: DocumentKind.ARTIFACT })).documents).toHaveLength(2);
+        expect((await docs.listDocuments({})).documents.map(d => d.id)).toEqual(['doc-kyoto']);
+        const { document, content } = await docs.getDocument({ id: 'doc-plan' });
+        expect(content).toContain('# iOS app plan');
+        const updated = await docs.updateDocument({ id: 'doc-plan', content: '# New', baseRevision: document!.revision });
+        expect(updated.document?.revision).toBe('2');
+        await expect(docs.updateDocument({ id: 'doc-plan', content: '# Stale', baseRevision: '1' })).rejects.toMatchObject({ code: Code.Aborted });
+        await expect(docs.updateDocument({ id: 'doc-diagram', content: '{}' })).rejects.toMatchObject({ code: Code.FailedPrecondition });
+        const note = await docs.createDocument({ repoId: 'repo-shortcuts', kind: DocumentKind.NOTE, path: 'Ideas/Todo.md', content: '# Todo' });
+        expect(note.document).toMatchObject({ kind: DocumentKind.NOTE, title: 'Todo', path: 'Ideas/Todo.md' });
+        await expect(docs.createDocument({ kind: DocumentKind.NOTE, path: 'x.txt' })).rejects.toMatchObject({ code: Code.InvalidArgument });
     });
 
     it('filters chats by project and kind and hides done ones by default', async () => {
