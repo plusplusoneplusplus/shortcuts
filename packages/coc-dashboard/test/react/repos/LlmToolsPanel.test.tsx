@@ -12,9 +12,11 @@ const mocks = vi.hoisted(() => ({
     },
 }));
 
-vi.mock('../../../src/react/api/cocClient', () => ({
-    getSpaCocClient: () => ({ preferences: mocks.preferences }),
-}));
+// One stable client: repo preference caching is keyed by the client's identity.
+vi.mock('../../../src/react/api/cocClient', () => {
+    const client = { preferences: mocks.preferences };
+    return { getSpaCocClient: () => client };
+});
 
 vi.mock('../../../src/react/contexts/ToastContext', () => ({
     useGlobalToast: () => ({ addToast: mocks.addToast }),

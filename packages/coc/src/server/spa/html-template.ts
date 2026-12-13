@@ -1,7 +1,8 @@
 /**
  * Main HTML generator for the CoC (Copilot Of Copilot) dashboard.
- * Returns a complete <!DOCTYPE html> string with inlined <style> and <script>.
- * No external CDN dependencies — everything is inline.
+ * Returns a complete <!DOCTYPE html> string. By default the page links the
+ * bundle as hashed `/assets/` URLs, so browsers cache it for good and the
+ * server can send it compressed; `inlineAssets` inlines it instead.
  */
 
 import * as crypto from 'crypto';
@@ -15,32 +16,97 @@ import { DASHBOARD_DIST_DIR } from './dashboard-dist';
 const bundleCssPath = path.join(DASHBOARD_DIST_DIR, 'bundle.css');
 const bundleJsPath = path.join(DASHBOARD_DIST_DIR, 'bundle.js');
 
-let cachedCss: { content: string; mtime: number } | null = null;
-let cachedJs: { content: string; mtime: number } | null = null;
+interface BundleFile {
+    /** Raw bytes, served from `/assets/`. */
+    bytes: Buffer;
+    /** UTF-8 text, for inlining. Decoded lazily. */
+    text?: string;
+    mtime: number;
+    /** First 16 hex chars of the SHA-256 of `bytes`; part of the asset URL. */
+    hash: string;
+}
 
-function readBundleFile(filePath: string, cache: { content: string; mtime: number } | null): { content: string; mtime: number } {
+let cachedCss: BundleFile | null = null;
+let cachedJs: BundleFile | null = null;
+
+const EMPTY_HASH = crypto.createHash('sha256').digest('hex').slice(0, 16);
+
+function readBundleFile(filePath: string, cache: BundleFile | null): BundleFile {
     try {
         const stat = fs.statSync(filePath);
         const mtime = stat.mtimeMs;
         if (cache && cache.mtime === mtime) {
             return cache;
         }
-        return { content: fs.readFileSync(filePath, 'utf-8'), mtime };
+        const bytes = fs.readFileSync(filePath);
+        return { bytes, mtime, hash: crypto.createHash('sha256').update(bytes).digest('hex').slice(0, 16) };
     } catch {
-        if (cache) return cache;
-        return { content: '', mtime: 0 };
+        if (cache) {return cache;}
+        return { bytes: Buffer.alloc(0), mtime: 0, hash: EMPTY_HASH };
     }
+}
+
+function bundleText(file: BundleFile): string {
+    if (file.text === undefined) {file.text = file.bytes.toString('utf-8');}
+    return file.text;
 }
 
 function getBundleCss(): string {
     cachedCss = readBundleFile(bundleCssPath, cachedCss);
-    return cachedCss.content;
+    return bundleText(cachedCss);
 }
+
+/**
+ * Make a script safe to inline in a classic `<script>` element.
+ *
+ * The HTML tokenizer treats `<!--` inside script data as the start of an
+ * "escaped" section, and a later `<script` inside it as a nested script that
+ * only a `</script>` ends. A bundle that contains `<!--` without a matching
+ * `-->` and then `<script` (both appear in highlighters and sanitizers) makes
+ * the browser swallow the real closing tag, so the whole bundle never runs and
+ * the dashboard stays blank. `\x3C` reads as `<` in JS strings, templates and
+ * regular expressions, so escaping these sequences changes nothing at runtime.
+ * Only the inline path needs this; `/assets/` serves the bundle as its own file.
+ */
+export function escapeInlineScript(js: string): string {
+    return js.replace(/<(!--|\/?script)/gi, '\\x3C$1');
+}
+
+let cachedInlineJs: { hash: string; inline: string } | null = null;
 
 function getBundleJs(): string {
     cachedJs = readBundleFile(bundleJsPath, cachedJs);
-    return cachedJs.content;
+    if (!cachedInlineJs || cachedInlineJs.hash !== cachedJs.hash) {
+        cachedInlineJs = { hash: cachedJs.hash, inline: escapeInlineScript(bundleText(cachedJs)) };
+    }
+    return cachedInlineJs.inline;
 }
+
+/** A dashboard bundle file as served from `/assets/bundle.<hash>.<ext>`. */
+export interface DashboardAsset {
+    kind: 'css' | 'js';
+    hash: string;
+    bytes: Buffer;
+    contentType: string;
+}
+
+/** Current bundle.css / bundle.js with their content hashes (re-read when the file changes). */
+export function getDashboardAsset(kind: 'css' | 'js'): DashboardAsset {
+    if (kind === 'css') {
+        cachedCss = readBundleFile(bundleCssPath, cachedCss);
+        return { kind, hash: cachedCss.hash, bytes: cachedCss.bytes, contentType: 'text/css; charset=utf-8' };
+    }
+    cachedJs = readBundleFile(bundleJsPath, cachedJs);
+    return { kind, hash: cachedJs.hash, bytes: cachedJs.bytes, contentType: 'application/javascript; charset=utf-8' };
+}
+
+/** Public URL of a bundle file. The hash makes it safe to cache forever. */
+export function dashboardAssetUrl(kind: 'css' | 'js'): string {
+    return `/assets/bundle.${getDashboardAsset(kind).hash}.${kind}`;
+}
+
+/** Matches `/assets/bundle.<hash>.css|js`. */
+export const DASHBOARD_ASSET_PATH = /^\/assets\/bundle\.([0-9a-f]{16})\.(css|js)$/;
 
 let cachedETag: { hash: string; cssMtime: number; jsMtime: number; configRevision: number } | null = null;
 
@@ -67,7 +133,7 @@ export function getBundleETag(configRevision?: number): string {
     if (cachedETag && cachedETag.cssMtime === css.mtime && cachedETag.jsMtime === js.mtime && cachedETag.configRevision === rev) {
         return cachedETag.hash;
     }
-    const hash = crypto.createHash('sha256').update(css.content).update(js.content).update(processNonce).update(String(rev)).digest('hex').slice(0, 16);
+    const hash = crypto.createHash('sha256').update(css.bytes).update(js.bytes).update(processNonce).update(String(rev)).digest('hex').slice(0, 16);
     const etag = `"${hash}"`;
     cachedETag = { hash: etag, cssMtime: css.mtime, jsMtime: js.mtime, configRevision: rev };
     return etag;
@@ -90,6 +156,7 @@ export function generateDashboardHtml(options: DashboardOptions = {}): string {
         reviewFilePath,
         projectDir,
         bindAddress,
+        inlineAssets = false,
     } = options;
 
     const themeAttr = theme === 'auto' ? '' : ` data-theme="${theme === 'dark' ? 'dark' : 'light'}"`;
@@ -106,9 +173,9 @@ export function generateDashboardHtml(options: DashboardOptions = {}): string {
     <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/highlight.js/11.9.0/styles/github-dark.min.css" id="hljs-dark" disabled>
     <script src="https://cdnjs.cloudflare.com/ajax/libs/highlight.js/11.9.0/highlight.min.js"><\/script>
     <script src="https://cdnjs.cloudflare.com/ajax/libs/highlight.js/11.9.0/languages/powershell.min.js"><\/script>
-    <style>
+    ${inlineAssets ? `<style>
 ${getBundleCss()}
-    </style>
+    </style>` : `<link rel="stylesheet" href="${dashboardAssetUrl('css')}">`}
 </head>
 <body>
     <div id="app-root"></div>
@@ -131,9 +198,9 @@ ${getBundleCss()}
             projectDir: '${escapeHtml(projectDir || '')}'
         };
     </script>` : ''}
-    <script>
+    ${inlineAssets ? `<script>
 ${getBundleJs()}
-    </script>
+    </script>` : `<script src="${dashboardAssetUrl('js')}"></script>`}
 </body>
 </html>`;
 }

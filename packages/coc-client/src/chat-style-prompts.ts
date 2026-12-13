@@ -51,7 +51,7 @@ export function isEditableChatStyle(value: unknown): value is EditableChatStyle 
 }
 
 /**
- * Validate a `features.chatStylePrompts` payload for PUT /api/admin/config.
+ * Validate a `features.chatStylePrompts` payload written through SettingService.
  * Returns an error message, or undefined when the value is acceptable.
  */
 export function validateChatStylePromptOverrides(value: unknown): string | undefined {

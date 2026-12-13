@@ -231,7 +231,11 @@ hidden. It is laid out like the Claude app and is UI only:
   chat gets a "‹ <repo> chats" back bar. An open repo or global chat's right
   panel has only its own resource tabs (`scopeHasThreads` false). A project's
   panel is the same classic panel (it shows and hides itself by its tabs, and
-  its Hide closes it); the project's own pages are in the main area.
+  its Hide closes it); the project's own pages are in the main area. Its
+  Explorer browses only the attached repos and folders (the project's own
+  settings folder is not a target; with none attached, `filesPlaceholder` says
+  to attach one), and it never writes Explorer routes (`explorerDeepLink`
+  false), so opening a file keeps the main area's page.
 - A project's threads (`useProjectThreads`, computed once in `ProjectsShell`
   and shared by the sidebar and the Threads page). The Threads page
   (`ThreadsPage`) shows an Artifacts strip from `artifacts.list` for the whole
@@ -288,8 +292,14 @@ hidden. It is laid out like the Claude app and is UI only:
   that pins dragged rows or uploads and pins OS files, and the Project files
   browser over `/api/repo-groups/:id/files` with breadcrumbs, New folder,
   Upload/drop, a row ⋯ menu (Open, Pin, Download, Rename, Delete), a 15 s and
-  on-focus refresh, and a storage line; then repos with Attach/Detach, and
-  "Move this chat" for local chats via `processes.move`). Moving an open chat
+  on-focus refresh, and a storage line; then `ProjectContextPanel` over
+  `/api/repo-groups/:id/context`: folder and repo rows (kind, branch,
+  read-only, note, clone status, polled every 2 s while cloning) with a row ⋯
+  menu (read-only, branch, note, Open on web, Clone now, Remove) and
+  "+ Add context" (folder via `AttachDialog`, GitHub and Azure DevOps pickers
+  over `/api/context-repos/*`, or any repo URL); repo projects keep Attach;
+  then run-on, sandbox setup, and "Move this chat" for local chats via
+  `processes.move`). Moving an open chat
   is in its header's ⋯ menu.
 - Under the open project's sidebar row (`ProjectSidebar activeThreads`):
   Project chat, the threads waiting on the user, ready for review or working

@@ -150,6 +150,14 @@ Read-only. `readCopilotSessionState(dir, id)` reconstructs Copilot `events.jsonl
 - HTTP failures resolve `ok: false`; the wrapper throws `GitHubRequestError` (`name: 'HttpError'`, Octokit's `status` and `message`, `response`, redacted `request`) plus `kind` (`unauthorized`, `forbidden`, `not-found`, `rate-limited`, `not-modified`, `http`, `network`) and `rateLimit`. A network failure is status 500 with no response. Only a bad route or non-object parameters rejects.
 - Paging and cancellation stay with the caller. Parity: `packages/coc-git-providers/test/github/native-rest-client.test.ts` against real Octokit; unit and fixture-server tests in `core/tests/github.rs`.
 
+## MCP OAuth token storage
+
+`rust/core/src/mcp_oauth/` reads the Claude Code, Codex and Copilot SDK MCP OAuth stores for `coc-mcp-oauth`; flows and refresh stay there. Synchronous: the store interface is.
+
+- Pinned to the TypeScript it replaced: `rust/core/tests/fixtures/mcp_oauth/golden.json` (from `generate-golden.cjs`) covers keys, Keychain service/account names, status, secret lookups and the exact bytes `clear` writes. JSON uses `transcripts::json::Json`; rewrites move integer-like keys first, as V8 does.
+- macOS shells out to `/usr/bin/security` so Claude Code's `apple-tool:` Keychain ACL never prompts. Linux searches the Secret Service by `service` and `username` (`dbus-secret-service`, as auth-sdk); locked items are skipped. Windows reads nothing. Every failure is "no secret".
+- A JavaScript `readSecret` is called from Rust; its exception propagates, a non-string answer is no secret. Each store caches lookups 10 s and clears the cache on `clear`.
+
 ## Process database
 
 `store::schema` owns the process database's tables, indexes, triggers, migrations and `user_version` (42; floor 39). `store::process` owns `SqliteProcessStore`'s process CRUD, history paging, pin/archive, turn actions, fork turn copy and seen state. forge keeps the row-to-domain mapping, metadata envelopes and the change event bus.

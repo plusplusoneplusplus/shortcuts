@@ -741,20 +741,16 @@ describe('registerAllRoutes', () => {
         const result = registerAllRoutes(routes, makeOpts({ dataDir: tmpDir }));
         const githubConfigure = vi.spyOn(result.workItemGitHubPullPoller, 'configureWorkspace').mockResolvedValue(undefined);
         const azureConfigure = vi.spyOn(result.workItemAzureBoardsPullPoller, 'configureWorkspace').mockResolvedValue(undefined);
-        const found = findRoute(routes, 'PATCH', '/api/workspaces/workspace-1/preferences');
-        expect(found).toBeDefined();
-
-        const res = fakeRes();
-        await found!.route.handler(fakeJsonReq('PATCH', {
+        await result.rpc.preferences.onRepoPreferencesChanged!('workspace-1', {
             workItems: {
                 sync: {
                     github: { pollingEnabled: false },
                     azureBoards: { pollingEnabled: false },
                 },
             },
-        }), res, found!.match);
+        });
 
-        expect(res.statusCode).toBe(200);
+        expect(result.rpc.preferences.dataDir).toBe(tmpDir);
         expect(githubConfigure).toHaveBeenCalledWith('workspace-1');
         expect(azureConfigure).toHaveBeenCalledWith('workspace-1');
     });

@@ -10,7 +10,7 @@
  */
 
 import { test, expect } from './fixtures/server-fixture';
-import { seedWorkspace, request } from './fixtures/seed';
+import { seedWorkspace, patchUserSettings } from './fixtures/seed';
 import { gotoWorkspace, openWorkspacePanel } from './fixtures/remote-shell';
 import type { Page } from '@playwright/test';
 
@@ -32,12 +32,9 @@ const WS_NAME = 'mcp-test-repo';
 
 /** Dismiss the onboarding welcome modal so it doesn't block pointer events. */
 async function dismissOnboarding(serverUrl: string): Promise<void> {
-    await request(`${serverUrl}/api/preferences`, {
-        method: 'PATCH',
-        body: JSON.stringify({
-            hasSeenWelcome: true,
-            onboardingProgress: { dismissed: true, hasCompletedTour: true },
-        }),
+    await patchUserSettings(serverUrl, {
+        hasSeenWelcome: true,
+        onboardingProgress: { dismissed: true, hasCompletedTour: true },
     });
 }
 

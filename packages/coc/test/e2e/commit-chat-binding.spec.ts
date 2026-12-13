@@ -14,16 +14,13 @@ import * as path from 'path';
 import { execFileSync } from 'child_process';
 import { test, expect, safeRmSync } from './fixtures/server-fixture';
 import { createMultiCommitRepo, navigateToGitTab, toggleCommitChat } from './fixtures/git-fixtures';
-import { request, seedWorkspace } from './fixtures/seed';
+import { request, seedWorkspace, patchUserSettings } from './fixtures/seed';
 
 /** Dismiss onboarding overlays (welcome modal + concept tour) so they don't block UI. */
 async function dismissOnboarding(serverUrl: string): Promise<void> {
-    await request(`${serverUrl}/api/preferences`, {
-        method: 'PATCH',
-        body: JSON.stringify({
-            hasSeenWelcome: true,
-            onboardingProgress: { dismissed: true, hasCompletedTour: true },
-        }),
+    await patchUserSettings(serverUrl, {
+        hasSeenWelcome: true,
+        onboardingProgress: { dismissed: true, hasCompletedTour: true },
     });
 }
 

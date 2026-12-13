@@ -1,7 +1,7 @@
 import * as path from 'path';
 import * as fs from 'fs';
 import { test, expect } from './fixtures/server-fixture';
-import { request, seedQueueTask, seedWorkspace } from './fixtures/seed';
+import { request, seedQueueTask, seedWorkspace, updateServerSettings } from './fixtures/seed';
 import { openAddRepoOption, openRemotePicker, openWorkspacePanel } from './fixtures/remote-shell';
 import { createMultiCommitRepo } from './fixtures/git-fixtures';
 import { createE2EMockSDKService } from './fixtures/mock-ai';
@@ -21,9 +21,7 @@ test('exclusive writer create/edit/settings, authoritative rejection, handoff an
     const checkout = createMultiCommitRepo(path.join(dataDir, 'checkout'));
     await seedWorkspace(serverUrl, memberId, 'Shared fixture repo', checkout);
     const flag = async (enabled: boolean) => {
-        const response = await request(`${serverUrl}/api/admin/config`, {
-            method: 'PUT', body: JSON.stringify({ 'features.repoGroupExclusiveWriter': enabled }),
-        });
+        const response = await updateServerSettings(serverUrl, { 'features.repoGroupExclusiveWriter': enabled });
         expect(response.status).toBe(200);
     };
     await flag(true);

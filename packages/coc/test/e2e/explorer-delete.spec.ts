@@ -1,7 +1,7 @@
 import * as fs from 'fs';
 import * as path from 'path';
 import { test, expect } from './fixtures/server-fixture';
-import { request, seedWorkspace } from './fixtures/seed';
+import { seedWorkspace, updateServerSettings } from './fixtures/seed';
 import { gotoWorkspace, openExplorerPanel, selectRepoNamed } from './fixtures/remote-shell';
 import { registerRemoteServer, startSecondaryServer } from './fixtures/secondary-server';
 
@@ -9,10 +9,7 @@ const WORKSPACE = 'ws-delete-fixture';
 test.setTimeout(60_000);
 
 async function enable(baseUrl: string) {
-    const result = await request(`${baseUrl}/api/admin/config`, {
-        method: 'PUT',
-        body: JSON.stringify({ 'features.explorerDelete': true, 'features.explorerEditorTabs': true }),
-    });
+    const result = await updateServerSettings(baseUrl, { 'features.explorerDelete': true, 'features.explorerEditorTabs': true });
     expect(result.status).toBe(200);
 }
 

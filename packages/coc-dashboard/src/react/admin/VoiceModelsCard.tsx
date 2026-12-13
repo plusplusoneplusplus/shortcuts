@@ -12,6 +12,7 @@ import { getSpaCocClientErrorMessage } from '../api/cocClient';
 import { SettingsCard } from './SettingsCard';
 import { AdminRow } from './adminControls';
 import { useAdminServer } from './adminTarget';
+import { updateServerConfig } from '../api/settings';
 
 const MODELS_PATH = '/api/voice/models';
 const POLL_MS = 1000;
@@ -89,7 +90,7 @@ export function VoiceModelsCard({ addToast }: VoiceModelsCardProps) {
     const select = useCallback(async (model: string) => {
         setBusy(model);
         try {
-            await adminServer.client.admin.updateConfig({ 'voice.model': model });
+            await updateServerConfig({ 'voice.model': model }, adminServer.client);
             if (!mounted.current) return;
             setData(prev => (prev ? { ...prev, selected: model } : prev));
             addToast(`Voice dictation now uses ${model}`, 'success');

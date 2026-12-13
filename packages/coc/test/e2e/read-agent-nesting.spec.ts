@@ -14,7 +14,7 @@ import {
     readAgentToolCallId,
 } from '@plusplusoneplusplus/coc-agent-sdk/testing';
 import { test, expect, safeRmSync } from './fixtures/server-fixture';
-import { seedQueueTask, seedWorkspace, request } from './fixtures/seed';
+import { seedQueueTask, seedWorkspace, request, updateServerSettings } from './fixtures/seed';
 import type { Page } from '@playwright/test';
 
 /**
@@ -23,10 +23,7 @@ import type { Page } from '@playwright/test';
  * default behaviour at toolCompactness=3).
  */
 async function setToolCompactness(serverUrl: string, value: 0 | 1 | 2 | 3 = 1): Promise<void> {
-    await request(`${serverUrl}/api/admin/config`, {
-        method: 'PUT',
-        body: JSON.stringify({ toolCompactness: value }),
-    });
+    await updateServerSettings(serverUrl, { toolCompactness: value });
 }
 
 async function waitForTaskStatus(

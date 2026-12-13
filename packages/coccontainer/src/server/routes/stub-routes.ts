@@ -2,8 +2,8 @@
  * Local stub routes for surfaces the container does not run itself.
  *
  * The container has no local queue or notifications — those come from agents via
- * the proxy — so these endpoints return empty shapes. Preferences are persisted
- * as JSON in the container data dir.
+ * the proxy — so these endpoints return empty shapes. User preferences
+ * (SettingService at USER scope) are persisted as JSON in the container data dir.
  */
 
 import * as fs from 'fs';
@@ -22,28 +22,31 @@ export function installStubRoutes(table: RouteTable, config: ResolvedContainerCo
         sendJson(res, { repos: [] });
     });
 
-    // Preferences — persisted as JSON in container data dir (GET / PATCH / PUT)
-    table.when(
-        (method, url) => url.pathname === '/api/preferences' && (method === 'GET' || method === 'PATCH' || method === 'PUT'),
-        async ({ req, res, method }) => {
-            const prefsPath = path.join(config.serve.dataDir, 'preferences.json');
-            if (method === 'GET') {
-                try {
-                    sendJson(res, JSON.parse(fs.readFileSync(prefsPath, 'utf8')));
-                } catch {
-                    sendJson(res, {});
-                }
-                return;
-            }
-            // PATCH or PUT — merge into existing prefs
-            const body = await readBody(req) as Record<string, unknown>;
-            let existing: Record<string, unknown> = {};
-            try { existing = JSON.parse(fs.readFileSync(prefsPath, 'utf8')); } catch { /* first write */ }
-            const merged = { ...existing, ...body };
-            fs.writeFileSync(prefsPath, JSON.stringify(merged, null, 2));
-            sendJson(res, merged);
-        },
-    );
+    // User preferences — the dashboard's SettingService calls at USER scope,
+    // answered in Connect JSON and persisted as JSON in the container data dir.
+    // Other scopes belong to agents (reached through the agent proxy).
+    const prefsPath = path.join(config.serve.dataDir, 'preferences.json');
+    const readPrefs = (): Record<string, unknown> => {
+        try { return JSON.parse(fs.readFileSync(prefsPath, 'utf8')); } catch { return {}; }
+    };
+    const isUserScope = (body: any) => body?.scope?.kind === 'SETTING_SCOPE_KIND_USER';
+    const unimplemented = (res: Parameters<typeof sendJson>[0]) =>
+        sendJson(res, { code: 'unimplemented', message: 'The container only serves user settings' }, 501);
+    table.on('POST', '/rpc/coc.v1.SettingService/GetSettings', async ({ req, res }) => {
+        const body = await readBody(req) as any;
+        if (!isUserScope(body)) { unimplemented(res); return; }
+        const prefs = readPrefs();
+        const keys: string[] = Array.isArray(body.keys) ? body.keys : [];
+        sendJson(res, { values: keys.length ? Object.fromEntries(keys.filter(k => k in prefs).map(k => [k, prefs[k]])) : prefs });
+    });
+    table.on('POST', '/rpc/coc.v1.SettingService/UpdateSettings', async ({ req, res }) => {
+        const body = await readBody(req) as any;
+        if (!isUserScope(body)) { unimplemented(res); return; }
+        const merged: Record<string, unknown> = { ...readPrefs(), ...(body.values ?? {}) };
+        for (const key of Array.isArray(body.removeKeys) ? body.removeKeys : []) { delete merged[key]; }
+        fs.writeFileSync(prefsPath, JSON.stringify(merged, null, 2));
+        sendJson(res, { values: merged });
+    });
 
     // Notifications stub
     table.on('GET', '/api/notifications', ({ res }) => {
