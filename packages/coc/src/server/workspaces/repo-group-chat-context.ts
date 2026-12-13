@@ -41,6 +41,7 @@ import { tagBlock } from '../executors/prompt-tags';
 import { hasProviderCompaction } from '../executors/conversation-context-invalidation';
 import { isRepoGroupWorkspaceId, projectFilesRoot, readRepoGroup, resolveRepoGroupMembers, type RepoGroupFile } from './repo-group-workspace';
 import { projectFilesContextSection } from './project-files';
+import { getProjectRepoClones } from './project-context';
 import { buildRepoGroupAccessPolicy } from './repo-group-access-policy';
 import { isSandboxWorkspaceId, readSandboxRecordByWorkspace } from '../sandboxes/sandbox-service';
 
@@ -89,8 +90,18 @@ export async function resolveRepoGroupChatContext(
             : undefined;
     }
     if (!isRepoGroupWorkspaceId(workspaceId)) return undefined;
-    const group = readRepoGroup(effectiveDataDir, workspaceId);
+    let group = readRepoGroup(effectiveDataDir, workspaceId);
     if (!group) return undefined;
+    // Repos added by URL get a checkout on first use when the project's chats run here.
+    const unlinked = (group.remoteRepos ?? []).filter(e => !e.workspaceId);
+    let cloneFailures: Array<{ name: string; error: string }> = [];
+    if (unlinked.length > 0 && !group.runOn) {
+        cloneFailures = await getProjectRepoClones(effectiveDataDir, store).ensure(workspaceId);
+        group = readRepoGroup(effectiveDataDir, workspaceId) ?? group;
+    }
+    const notHere = group.runOn
+        ? (group.remoteRepos ?? []).filter(e => !e.workspaceId).map(e => `- ${e.url}: not cloned on this computer; threads in sandboxes check it out`)
+        : cloneFailures.map(f => `- ${f.name}: could not be cloned (${f.error})`);
     const policy = buildRepoGroupAccessPolicy(
         await resolveRepoGroupMembers(effectiveDataDir, store, workspaceId),
     );
@@ -107,6 +118,7 @@ export async function resolveRepoGroupChatContext(
         .join('\n');
     const sections = [
         ...(live.length > 0 ? [`Project "${group.name}" members:\n${listing}`] : []),
+        ...(notHere.length > 0 ? [`Project repos not available in this chat:\n${notHere.join('\n')}`] : []),
         ...(group.instructions ? [instructionsSection(group.instructions)] : []),
         projectFilesContextSection(filesRoot, group.pinnedFiles ?? []),
     ];

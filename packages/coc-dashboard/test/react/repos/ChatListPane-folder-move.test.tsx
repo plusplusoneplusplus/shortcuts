@@ -13,6 +13,11 @@
  */
 import React from 'react';
 import { describe, it, expect, beforeEach, vi } from 'vitest';
+const setChatsFolder = vi.hoisted(() => vi.fn(async (_ids: readonly string[], _folderId: string | null, _target?: { apiBase: string }) => {}));
+vi.mock('../../../src/react/api/chatUpdates', async importOriginal => ({
+    ...await importOriginal<typeof import('../../../src/react/api/chatUpdates')>(),
+    setChatsFolder,
+}));
 import { render, screen, act, fireEvent, cleanup } from '@testing-library/react';
 import { applyRuntimeConfigPatch } from '../../../src/react/utils/config';
 
@@ -47,8 +52,6 @@ const updateChatFolder = vi.fn(async (_ws: string, folderId: string, body: any) 
     folder: { ...FOLDERS[0], id: folderId, ...body },
 }));
 const deleteChatFolder = vi.fn(async () => ({ deleted: true, unfiled: [] as string[] }));
-const setProcessFolderBatch = vi.fn(async (ids: string[], folderId: string | null) => ({ updated: ids, folderId }));
-const setProcessFolder = vi.fn(async (id: string, folderId: string | null) => ({ id, folderId }));
 
 vi.mock('../../../src/react/api/cocClient', () => ({
     getSpaCocClient: () => ({
@@ -59,8 +62,6 @@ vi.mock('../../../src/react/api/cocClient', () => ({
             createChatFolder: (...args: any[]) => (createChatFolder as any)(...args),
             updateChatFolder: (...args: any[]) => (updateChatFolder as any)(...args),
             deleteChatFolder: (...args: any[]) => (deleteChatFolder as any)(...args),
-            setProcessFolderBatch: (...args: any[]) => (setProcessFolderBatch as any)(...args),
-            setProcessFolder: (...args: any[]) => (setProcessFolder as any)(...args),
         },
     }),
 }));
@@ -274,6 +275,7 @@ function submenuItemByLabel(panel: HTMLElement, label: string): HTMLElement {
 
 describe('ChatListPane — Move to folder context menu (AC-06)', () => {
     beforeEach(() => {
+    setChatsFolder.mockClear();
         vi.clearAllMocks();
         localStorage.clear();
         mockProcesses = [];
@@ -314,8 +316,7 @@ describe('ChatListPane — Move to folder context menu (AC-06)', () => {
 
         await act(async () => { fireEvent.click(submenuItemByLabel(panel, 'Auth rewrite')); });
 
-        expect(setProcessFolder).toHaveBeenCalledWith('proc-a', 'folder-auth');
-        expect(setProcessFolderBatch).not.toHaveBeenCalled();
+        expect(setChatsFolder).toHaveBeenCalledWith(['proc-a'], 'folder-auth', expect.anything());
         // The membership map is patched optimistically, so the row renders
         // inside the folder before any summaries refetch.
         const folder = document.querySelector('[data-testid="chat-folder"][data-folder-id="folder-auth"]');
@@ -340,8 +341,7 @@ describe('ChatListPane — Move to folder context menu (AC-06)', () => {
 
         await act(async () => { fireEvent.click(submenuItemByLabel(panel, 'Auth rewrite')); });
 
-        expect(setProcessFolder).not.toHaveBeenCalled();
-        expect(setProcessFolderBatch).not.toHaveBeenCalled();
+        expect(setChatsFolder).not.toHaveBeenCalled();
     });
 
     // ── Remove from folder ──────────────────────────────────────────────────
@@ -358,7 +358,7 @@ describe('ChatListPane — Move to folder context menu (AC-06)', () => {
         expect(menu.textContent).toContain('Remove from folder');
 
         await act(async () => { fireEvent.click(menuItemByLabel('Remove from folder')); });
-        expect(setProcessFolder).toHaveBeenCalledWith('proc-a', null);
+        expect(setChatsFolder).toHaveBeenCalledWith(['proc-a'], null, expect.anything());
     });
 
     // ── Batch ───────────────────────────────────────────────────────────────
@@ -384,8 +384,8 @@ describe('ChatListPane — Move to folder context menu (AC-06)', () => {
         const panel = await openMoveSubmenu('Move 3 chats to folder');
         await act(async () => { fireEvent.click(submenuItemByLabel(panel, 'Perf: chat list')); });
 
-        expect(setProcessFolderBatch).toHaveBeenCalledTimes(1);
-        const [ids, folderId] = setProcessFolderBatch.mock.calls[0];
+        expect(setChatsFolder).toHaveBeenCalledTimes(1);
+        const [ids, folderId] = setChatsFolder.mock.calls[0];
         expect([...ids].sort()).toEqual(['proc-a', 'proc-b', 'proc-c']);
         expect(folderId).toBe('folder-perf');
     });
@@ -409,8 +409,7 @@ describe('ChatListPane — Move to folder context menu (AC-06)', () => {
 
         // Only proc-b actually changes folders, so it is the only id written —
         // and a single id takes the single-row endpoint.
-        expect(setProcessFolder).toHaveBeenCalledWith('proc-b', 'folder-auth');
-        expect(setProcessFolderBatch).not.toHaveBeenCalled();
+        expect(setChatsFolder).toHaveBeenCalledWith(['proc-b'], 'folder-auth', expect.anything());
     });
 
     // ── + New folder… ───────────────────────────────────────────────────────
@@ -429,7 +428,7 @@ describe('ChatListPane — Move to folder context menu (AC-06)', () => {
         });
 
         expect(createChatFolder).toHaveBeenCalledWith('ws-test', { name: 'Password reset', color: 'purple' });
-        expect(setProcessFolder).toHaveBeenCalledWith('proc-a', 'folder-new');
+        expect(setChatsFolder).toHaveBeenCalledWith(['proc-a'], 'folder-new', expect.anything());
     });
 
     it('moves nothing when the "+ New folder…" create is cancelled', async () => {
@@ -446,8 +445,7 @@ describe('ChatListPane — Move to folder context menu (AC-06)', () => {
         });
 
         expect(createChatFolder).not.toHaveBeenCalled();
-        expect(setProcessFolder).not.toHaveBeenCalled();
-        expect(setProcessFolderBatch).not.toHaveBeenCalled();
+        expect(setChatsFolder).not.toHaveBeenCalled();
     });
 
     // ── Filter ──────────────────────────────────────────────────────────────
@@ -507,7 +505,7 @@ describe('ChatListPane — Move to folder context menu (AC-06)', () => {
         expect(focusedItem()?.textContent).toContain('Perf: chat list');
 
         await act(async () => { fireEvent.keyDown(focusedItem()!, { key: 'Enter' }); });
-        expect(setProcessFolder).toHaveBeenCalledWith('proc-a', 'folder-perf');
+        expect(setChatsFolder).toHaveBeenCalledWith(['proc-a'], 'folder-perf', expect.anything());
     });
 
     it('closes the submenu on ArrowLeft, returning focus to its parent row', async () => {

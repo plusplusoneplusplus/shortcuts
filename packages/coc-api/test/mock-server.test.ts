@@ -16,7 +16,7 @@ import { SkillService, SkillSource } from '../src';
 import { ChatMode, DeliveryMode, Role } from '../src';
 import { SandboxCapacityState, SandboxPullRequestOutcome, SandboxService, SandboxState } from '../src';
 import { RemoteServerKind, RemoteServerService, RemoteServerStatus } from '../src';
-import { AdminService, LogLevel, SettingRuntime, SettingSource } from '../src';
+import { AdminService, LogLevel, SettingScopeKind, SettingService, SettingSource } from '../src';
 import { fromJson, toJson } from '@bufbuild/protobuf';
 import { ValueSchema } from '@bufbuild/protobuf/wkt';
 import { createMockServices, startMockCocServer, type MockCocServer } from '../src/mock';
@@ -575,18 +575,40 @@ describe('mock CoC server', () => {
         await rs.removeRemoteServer({ id: added.id });
         await expect(rs.connectRemoteServer({ id: added.id })).rejects.toMatchObject({ code: Code.NotFound });
     });
-    it('lists and updates settings, reads logs and restarts', async () => {
-        const admin = client(AdminService);
-        const sbx = await admin.listSettings({ tab: 'sandboxes' });
-        expect(sbx.settings.map(s => s.key)).toEqual(['sandboxes.hostEnabled', 'sandboxes.maxSandboxes']);
+    it('reads and writes settings at every scope', async () => {
+        const settings = client(SettingService);
         const v = (json: Parameters<typeof fromJson<typeof ValueSchema>>[1]) => fromJson(ValueSchema, json);
-        await expect(admin.updateSettings({ values: { 'theme': v('neon') } })).rejects.toMatchObject({ code: Code.InvalidArgument });
-        const done = await admin.updateSettings({ values: { 'theme': v('light'), 'serve.port': v(4100) } });
+        const json = (m: { [k: string]: Parameters<typeof toJson<typeof ValueSchema>>[1] }) => Object.fromEntries(Object.entries(m).map(([k, x]) => [k, toJson(ValueSchema, x)]));
+        const sbx = await settings.listSettingDefinitions({ tab: 'sandboxes' });
+        expect(sbx.definitions.map(d => d.key)).toEqual(['sandboxes.hostEnabled', 'sandboxes.maxSandboxes']);
+        const server = { kind: SettingScopeKind.SERVER };
+        const before = await settings.getSettings({ scope: server, keys: ['theme', 'serve.port'] });
+        expect(json(before.values)).toEqual({ theme: 'dark', 'serve.port': 4000 });
+        expect(before.sources.theme).toBe(SettingSource.FILE);
+        await expect(settings.updateSettings({ scope: server, values: { theme: v('neon') } })).rejects.toMatchObject({ code: Code.InvalidArgument });
+        await expect(settings.updateSettings({ scope: server, values: { nope: v(1) } })).rejects.toMatchObject({ code: Code.InvalidArgument });
+        const done = await settings.updateSettings({ scope: server, values: { theme: v('light'), 'serve.port': v(4100) } });
         expect(done.restartRequired).toBe(true);
-        expect(done.revision).toBe(sbx.revision + 1n);
-        const theme = done.settings.find(s => s.key === 'theme')!;
-        expect([toJson(ValueSchema, theme.value!), theme.source]).toEqual(['light', SettingSource.FILE]);
-        expect(done.settings.find(s => s.key === 'serve.port')?.runtime).toBe(SettingRuntime.RESTART_REQUIRED);
+        expect(done.revision).toBe(before.revision + 1n);
+        expect(toJson(ValueSchema, done.values.serve!)).toEqual({ port: 4100 });
+        await expect(settings.updateSettings({ scope: server, removeKeys: ['theme'] })).rejects.toMatchObject({ code: Code.InvalidArgument });
+        await settings.updateSettings({ scope: server, values: { defaultModel: v('gpt-5') } });
+        const cleared = await settings.updateSettings({ scope: server, removeKeys: ['defaultModel'] });
+        expect([toJson(ValueSchema, cleared.values.defaultModel!), cleared.sources.defaultModel]).toEqual([null, SettingSource.DEFAULT]);
+
+        const user = { kind: SettingScopeKind.USER };
+        await settings.updateSettings({ scope: user, values: { theme: v('dark'), recentSkills: v(['a']) } });
+        const prefs = await settings.updateSettings({ scope: user, values: { theme: v('light') }, removeKeys: ['recentSkills'] });
+        expect(json(prefs.values)).toEqual({ theme: 'light' });
+        const ws = { kind: SettingScopeKind.WORKSPACE, id: 'repo-1' };
+        await settings.updateSettings({ scope: ws, values: { filesViewMode: v('tree') } });
+        expect(json((await settings.getSettings({ scope: ws })).values)).toEqual({ filesViewMode: 'tree' });
+        expect(json((await settings.getSettings({ scope: { kind: SettingScopeKind.WORKSPACE, id: 'repo-2' } })).values)).toEqual({});
+        await expect(settings.getSettings({ scope: { kind: SettingScopeKind.WORKSPACE } })).rejects.toMatchObject({ code: Code.InvalidArgument });
+        await expect(settings.getSettings({ scope: { kind: SettingScopeKind.CHAT, id: 'c' } })).rejects.toMatchObject({ code: Code.Unimplemented });
+    });
+    it('reads logs and restarts', async () => {
+        const admin = client(AdminService);
         const logs = await admin.listLogs({ minLevel: LogLevel.WARN });
         expect(logs.entries.map(e => e.level)).toEqual([LogLevel.ERROR, LogLevel.WARN]);
         expect(logs.entries[0].fields).toEqual({ line: 5 });
@@ -715,6 +737,26 @@ describe('mock CoC server: chat parity features', () => {
         expect(await visible({ includeArchived: true })).toContain(made.id);
         await chats().updateChat({ chat: { id: moved.id, archived: true }, updateMask: { paths: ['archived'] } });
         expect(await visible({})).not.toContain(moved.id);
+    });
+
+    it('pins (which unarchives), files, and moves a chat into a repo with UpdateChat', async () => {
+        const made = (await chats().createChat({ text: 'to file' })).chat!;
+        await idle(made.id);
+        await chats().updateChat({ chat: { id: made.id, archived: true }, updateMask: { paths: ['archived'] } });
+        const pinned = (await chats().updateChat({ chat: { id: made.id, pinned: true, folderId: 'folder-a' }, updateMask: { paths: ['pinned', 'folder_id'] } })).chat!;
+        expect(pinned).toMatchObject({ pinned: true, archived: false, folderId: 'folder-a' });
+        const inRepo = (await chats().updateChat({ chat: { id: made.id, repoId: 'repo-shortcuts' }, updateMask: { paths: ['repo_id'] } })).chat!;
+        expect(inRepo).toMatchObject({ repoId: 'repo-shortcuts', projectId: '', archived: false });
+        expect(inRepo.id).not.toBe(made.id);
+        expect((await chats().getChat({ id: made.id })).chat?.archived).toBe(true);
+        await expect(chats().updateChat({ chat: { id: inRepo.id }, updateMask: { paths: ['project_id', 'repo_id'] } })).rejects.toMatchObject({ code: Code.InvalidArgument });
+    });
+
+    it('keeps updated_at when UpdateChat marks read, pins or renames, so lists do not re-sort', async () => {
+        const before = (await chats().getChat({ id: 'chat-global-2' })).chat!;
+        const after = (await chats().updateChat({ chat: { id: 'chat-global-2', unread: false, pinned: true, title: 'Kept' }, updateMask: { paths: ['unread', 'pinned', 'title'] } })).chat!;
+        expect(after.title).toBe('Kept');
+        expect(after.updatedAt).toEqual(before.updatedAt);
     });
 
     it('answers several questions at once and retries a usage limit now', async () => {

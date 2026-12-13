@@ -17,6 +17,7 @@ import type {
 import { getSpaCocClientErrorMessage } from '../api/cocClient';
 import { normalizeAutoProviderRoutingConfig, type NormalizedAutoProviderRoutingConfig } from './AIProviderPage';
 import { useAdminServer } from './adminTarget';
+import { updateServerConfig } from '../api/settings';
 
 export type DefaultProviderSnapshot = {
     provider: AdminDefaultProvider;
@@ -136,7 +137,7 @@ export function useAdminProviderSettings({ addToast, quotaActive }: UseAdminProv
             if (autoAgentProviderRoutingEnabled) {
                 payload['agentProviderRouting.auto'] = normalizedAutoRouting;
             }
-            await adminServer.client.admin.updateConfig(payload);
+            await updateServerConfig(payload, adminServer.client);
             addToast('AI provider settings saved — restart required to apply changes', 'success');
             setAutoRoutingConfig(normalizedAutoRouting);
             setDefaultProviderSnapshot({ provider: defaultProvider, codexEnabled, claudeEnabled, opencodeEnabled, freehandEnabled, autoAgentProviderRouting: autoAgentProviderRoutingEnabled, autoRoutingConfig: normalizedAutoRouting });

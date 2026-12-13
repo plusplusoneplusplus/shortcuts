@@ -14,6 +14,11 @@
  */
 import React from 'react';
 import { describe, it, expect, beforeEach, vi } from 'vitest';
+const setChatsFolder = vi.hoisted(() => vi.fn(async (_ids: readonly string[], _folderId: string | null, _target?: { apiBase: string }) => {}));
+vi.mock('../../../src/react/api/chatUpdates', async importOriginal => ({
+    ...await importOriginal<typeof import('../../../src/react/api/chatUpdates')>(),
+    setChatsFolder,
+}));
 import { render, screen, act, fireEvent, cleanup } from '@testing-library/react';
 import { applyRuntimeConfigPatch } from '../../../src/react/utils/config';
 
@@ -43,7 +48,6 @@ const updateChatFolder = vi.fn(async (_ws: string, folderId: string, body: any) 
     folder: { ...FOLDERS[0], id: folderId, ...body },
 }));
 const deleteChatFolder = vi.fn(async () => ({ deleted: true, unfiled: [] as string[] }));
-const setProcessFolderBatch = vi.fn(async (ids: string[], folderId: string | null) => ({ updated: ids, folderId }));
 
 vi.mock('../../../src/react/api/cocClient', () => ({
     getSpaCocClient: () => ({
@@ -54,7 +58,6 @@ vi.mock('../../../src/react/api/cocClient', () => ({
             createChatFolder: (...args: any[]) => (createChatFolder as any)(...args),
             updateChatFolder: (...args: any[]) => (updateChatFolder as any)(...args),
             deleteChatFolder: (...args: any[]) => (deleteChatFolder as any)(...args),
-            setProcessFolderBatch: (...args: any[]) => (setProcessFolderBatch as any)(...args),
         },
     }),
 }));
@@ -229,6 +232,7 @@ function menuItemByLabel(label: string): HTMLElement {
 
 describe('ChatListPane — folder create / rename / recolor / delete (AC-05)', () => {
     beforeEach(() => {
+    setChatsFolder.mockClear();
         vi.clearAllMocks();
         localStorage.clear();
         mockProcesses = [];
@@ -496,7 +500,7 @@ describe('ChatListPane — folder create / rename / recolor / delete (AC-05)', (
         // The original group_id is gone, so undo re-creates the folder…
         expect(createChatFolder).toHaveBeenCalledWith('ws-test', { name: 'Auth rewrite', color: 'purple' });
         // …and re-files exactly the members it remembered, into the new id.
-        expect(setProcessFolderBatch).toHaveBeenCalledWith(['proc-a', 'proc-b'], 'folder-new');
+        expect(setChatsFolder).toHaveBeenCalledWith(['proc-a', 'proc-b'], 'folder-new', expect.anything());
         // The membership map is patched too, or every restored row would keep
         // pointing at the folder that no longer exists.
         const restored = document.querySelector('[data-testid="chat-folder"][data-folder-id="folder-new"]');

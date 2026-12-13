@@ -36,7 +36,7 @@ export interface AdminRouteOptions {
     getQueuePersistence?: () => QueuePersistence | undefined;
     /** Config file functions (injected from CLI layer). Falls back when runtimeConfigService is absent. */
     configFunctions?: AdminConfigFunctions;
-    /** Central runtime config service. When provided, GET/PUT admin config use this instead of configFunctions. */
+    /** Central runtime config service. */
     runtimeConfigService?: RuntimeConfigService;
     /** Exit code to use for restart (injected to avoid circular import). Defaults to 75. */
     restartExitCode?: number;

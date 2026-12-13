@@ -94,6 +94,7 @@ import { registerSkillService } from './rpc/skill-service';
 import { registerSandboxService } from './rpc/sandbox-service';
 import { registerRemoteServerService } from './rpc/remote-server-service';
 import { registerAdminService } from './rpc/admin-service';
+import { registerSettingService } from './rpc/setting-service';
 import { registerPluginService } from './rpc/plugin-service';
 import { registerProjectService } from './rpc/project-service';
 import { registerProviderService } from './rpc/provider-service';
@@ -1046,9 +1047,11 @@ export async function createExecutionServer(options: ExecutionServerOptions = {}
             identity: serverIdentity,
             startedAt: new Date(),
             usageLimitAutoRetry: () => runtimeConfigService.config.chat?.usageLimitAutoRetry ?? true,
+            dataDir,
+            configFilePath: () => runtimeConfigService.configPath,
         });
         registerProjectService(router, rpcDeps.projects);
-        registerChatService(router, { dataDir, store, getLocalBaseUrl: () => localBaseUrl, pullRequests: createChatPullRequests({ store, dataDir }) });
+        registerChatService(router, { dataDir, store, getLocalBaseUrl: () => localBaseUrl, pullRequests: createChatPullRequests({ store, dataDir }), chatUpdates: rpcDeps.chatUpdates, chatActions: rpcDeps.chatActions });
         registerDocumentService(router, { store, getLocalBaseUrl: () => localBaseUrl });
         registerScheduleService(router, { dataDir, store, getLocalBaseUrl: () => localBaseUrl });
         registerMessagingService(router, teamsChats);
@@ -1063,6 +1066,7 @@ export async function createExecutionServer(options: ExecutionServerOptions = {}
         registerSandboxService(router, { getLocalBaseUrl: () => localBaseUrl });
         registerRemoteServerService(router, { getLocalBaseUrl: () => localBaseUrl });
         registerAdminService(router, { getLocalBaseUrl: () => localBaseUrl });
+        registerSettingService(router, { ...rpcDeps.preferences, runtimeConfig: runtimeConfigService });
         registerPluginService(router, { getLocalBaseUrl: () => localBaseUrl });
         registerDeviceService(router, {
             dataDir,
@@ -1080,7 +1084,7 @@ export async function createExecutionServer(options: ExecutionServerOptions = {}
         }
     });
 
-    // Terminal infrastructure (optional — gated by config + node-pty availability)
+    // Terminal infrastructure (optional — gated by config + native PTY availability)
     terminalInfra = createTerminalInfrastructure(store, resolvedConfig, dataDir);
 
     // Language-server infrastructure. Always composed: nothing spawns until a

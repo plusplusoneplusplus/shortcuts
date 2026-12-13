@@ -46,6 +46,16 @@ feruca = "0.12"
 # Replace re-finds spans with JavaScript `RegExp` semantics (non-unicode, UTF-16
 # columns, Annex B syntax); MIT/Apache, only dependency is memchr.
 regress = { version = "0.12", features = ["utf16"] }
+# The web terminal's PTY: Unix pty pairs and Windows ConPTY behind one API
+# (MIT, from wezterm). It sideloads a `conpty.dll` found on the DLL search path
+# and otherwise uses the inbox ConPTY.
+portable-pty = "0.9"
+# MCP OAuth store keys are `sha256` of a JSON payload, and the Claude Code
+# Keychain service suffix hashes the NFC form of its config dir, as Claude Code
+# does. Same `sha2` line as auth-sdk; unicode-normalization is already in the
+# tree under gix.
+sha2 = "0.10"
+unicode-normalization = "0.1"
 # The `napi` feature lets the addon expose repo-file DTOs as JS objects as is,
 # instead of mirroring each one in the binding crate. Off for the LSP binary.
 napi = { version = "3", default-features = false, features = ["napi5"], optional = true }
@@ -58,6 +68,15 @@ reqwest = { version = "0.12", default-features = false, features = ["rustls-tls"
 # Already in the tree under napi's `tokio_rt`; the GitHub client tests drive
 # the async client against a std `TcpListener` fixture server.
 tokio = { version = "1", features = ["macros", "rt-multi-thread"] }
+
+[target.'cfg(unix)'.dependencies]
+# `kill(2)` with an arbitrary signal for PTY children.
+libc = "0.2"
+
+# Linux Secret Service for MCP OAuth tokens: the crate and features auth-sdk
+# uses (vendored libdbus, pure-Rust session crypto).
+[target.'cfg(target_os = "linux")'.dependencies]
+dbus-secret-service = { version = "4.2", default-features = false, features = ["crypto-rust", "vendored"] }
 
 [features]
 napi = ["dep:napi", "dep:napi-derive"]

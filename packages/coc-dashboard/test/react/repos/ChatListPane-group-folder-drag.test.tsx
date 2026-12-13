@@ -11,6 +11,11 @@
  */
 import React from 'react';
 import { describe, it, expect, beforeEach, vi } from 'vitest';
+const setChatsFolder = vi.hoisted(() => vi.fn(async (_ids: readonly string[], _folderId: string | null, _target?: { apiBase: string }) => {}));
+vi.mock('../../../src/react/api/chatUpdates', async importOriginal => ({
+    ...await importOriginal<typeof import('../../../src/react/api/chatUpdates')>(),
+    setChatsFolder,
+}));
 import { render, screen, act, fireEvent, cleanup } from '@testing-library/react';
 import { applyRuntimeConfigPatch } from '../../../src/react/utils/config';
 
@@ -27,8 +32,6 @@ const FOLDERS = [
 
 const listChatFolders = vi.fn(async () => ({ folders: FOLDERS }));
 const setGroupFolder = vi.fn(async () => ({ group: null }));
-const setProcessFolder = vi.fn(async () => ({ id: 'x', folderId: null }));
-const setProcessFolderBatch = vi.fn(async () => ({ updated: [], folderId: null }));
 const createChatFolder = vi.fn(async (_ws: string, body: any) => ({
     folder: { id: 'folder-new', name: body.name, color: body.color ?? 'blue', sortIndex: 1, createdAt: '', updatedAt: '' },
 }));
@@ -43,8 +46,6 @@ vi.mock('../../../src/react/api/cocClient', () => ({
             listChatFolders: (...args: any[]) => listChatFolders(...(args as [])),
             listGroupFolders: (...args: any[]) => listGroupFolders(...(args as [])),
             setGroupFolder: (...args: any[]) => (setGroupFolder as any)(...args),
-            setProcessFolder: (...args: any[]) => (setProcessFolder as any)(...args),
-            setProcessFolderBatch: (...args: any[]) => (setProcessFolderBatch as any)(...args),
             createChatFolder: (...args: any[]) => (createChatFolder as any)(...args),
             summaries: async () => ({ summaries: mockProcesses }),
         },
@@ -236,6 +237,7 @@ async function dragRowOntoFolder(testid: string) {
 
 describe('ChatListPane — drag a chat group onto a folder (AC-04)', () => {
     beforeEach(() => {
+    setChatsFolder.mockClear();
         vi.clearAllMocks();
         localStorage.clear();
         mockProcesses = [];
@@ -257,7 +259,7 @@ describe('ChatListPane — drag a chat group onto a folder (AC-04)', () => {
         expect(dataTransfer.effectAllowed).toBe('copyMove');
 
         expect(setGroupFolder).toHaveBeenCalledWith('ws-test', 'ralph-session', SESSION_ID, 'folder-auth');
-        expect(setProcessFolderBatch).not.toHaveBeenCalled();
+        expect(setChatsFolder).not.toHaveBeenCalled();
     });
 
     it('rolls the group back to its date bucket when the request is rejected', async () => {
@@ -279,7 +281,7 @@ describe('ChatListPane — drag a chat group onto a folder (AC-04)', () => {
         await dragRowOntoFolder('ralph-session-body');
 
         expect(setGroupFolder).not.toHaveBeenCalled();
-        expect(setProcessFolderBatch).not.toHaveBeenCalled();
+        expect(setChatsFolder).not.toHaveBeenCalled();
         expect(screen.getByTestId('chat-folder-count').textContent).toBe('1');
     });
 
@@ -292,6 +294,6 @@ describe('ChatListPane — drag a chat group onto a folder (AC-04)', () => {
         const move = JSON.parse(dataTransfer.getData('application/vnd.coc.chat-folder-move+json'));
         expect(move.group).toBeUndefined();
         expect(setGroupFolder).not.toHaveBeenCalled();
-        expect(setProcessFolder.mock.calls.length + setProcessFolderBatch.mock.calls.length).toBe(1);
+        expect(setChatsFolder).toHaveBeenCalledTimes(1);
     });
 });

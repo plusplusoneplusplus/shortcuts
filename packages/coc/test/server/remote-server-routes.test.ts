@@ -121,9 +121,9 @@ describe('remote server routes', () => {
                 res.end(JSON.stringify({ version: '1.2.3', commit: 'abc123' }));
                 return;
             }
-            if (req.url === '/api/admin/config') {
+            if (req.url === '/rpc/coc.v1.ServerService/GetServer') {
                 res.writeHead(200, { 'Content-Type': 'application/json' });
-                res.end(JSON.stringify({ hostname: 'remote-box' }));
+                res.end(JSON.stringify({ server: { name: 'remote-box' } }));
                 return;
             }
             res.writeHead(404);
@@ -152,8 +152,8 @@ describe('remote server routes', () => {
                 send(res, 200, { version: '1.0.0', commit: 'abc123' });
                 return;
             }
-            if (req.url === '/api/admin/config') {
-                send(res, 200, { hostname: options.label });
+            if (req.url === '/rpc/coc.v1.ServerService/GetServer') {
+                send(res, 200, { server: { name: options.label } });
                 return;
             }
             const match = req.url?.match(/^\/api\/workspaces\/([^/]+)\/git\/patch\/(export|apply)$/);
@@ -632,8 +632,8 @@ describe('remote server routes', () => {
                     send(res, 200, { version: '1.0.0', commit: 'abc123' });
                     return;
                 }
-                if (req.url === '/api/admin/config') {
-                    send(res, 200, { hostname: 'remote-box' });
+                if (req.url === '/rpc/coc.v1.ServerService/GetServer') {
+                    send(res, 200, { server: { name: 'remote-box' } });
                     return;
                 }
                 send(res, 404, { error: `Not found: ${req.method} ${req.url}` });

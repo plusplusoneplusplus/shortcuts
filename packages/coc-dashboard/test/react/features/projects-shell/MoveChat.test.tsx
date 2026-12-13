@@ -6,8 +6,13 @@ import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { render, screen, fireEvent, waitFor } from '@testing-library/react';
 
 const move = vi.fn();
+vi.mock('../../../../src/react/api/chatUpdates', () => ({
+    moveChat: (...args: unknown[]) => move(...args),
+    setChatArchived: vi.fn(),
+    setChatResolved: vi.fn(),
+}));
 vi.mock('../../../../src/react/api/cocClient', () => ({
-    getSpaCocClient: () => ({ processes: { move } }),
+    getSpaCocClient: () => ({}),
     getSpaCocClientErrorMessage: (_err: unknown, fallback: string) => fallback,
 }));
 
@@ -25,7 +30,7 @@ describe('MoveChat', () => {
     beforeEach(() => { move.mockReset(); window.location.hash = ''; });
 
     it('offers local projects for a global chat and opens the moved copy', async () => {
-        move.mockResolvedValue({ process: { id: 'new-1' } });
+        move.mockResolvedValue('new-1');
         render(<MoveChat scope={{ kind: 'global' }} taskId="chat-1" choices={choices} />);
         const select = screen.getByTestId('projects-move-target') as HTMLSelectElement;
         expect([...select.options].map(o => o.textContent)).toEqual(['Choose…', 'A', 'B']);

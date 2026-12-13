@@ -1,4 +1,5 @@
 import { clone, create } from '@bufbuild/protobuf';
+import { limitPartToolOutput, limitToolOutputs } from '../tool-output';
 import { timestampFromDate, type FieldMask } from '@bufbuild/protobuf/wkt';
 import { Code, ConnectError, type ConnectRouter, type ServiceImpl } from '@connectrpc/connect';
 import {
@@ -33,7 +34,9 @@ import { SandboxService } from '../gen/coc/v1/sandbox_pb';
 import { createMockSandboxService, defaultMockSandboxes } from './mock-sandboxes';
 import { RemoteServerService } from '../gen/coc/v1/remote_server_pb';
 import { AdminService } from '../gen/coc/v1/admin_pb';
-import { createMockAdminService, defaultMockLogs, defaultMockSettings } from './mock-admin';
+import { createMockAdminService, defaultMockLogs } from './mock-admin';
+import { createMockSettingService, defaultMockSettingDefinitions } from './mock-settings';
+import { SettingService } from '../gen/coc/v1/setting_pb';
 import { createMockRemoteServerService, defaultMockRemoteServers } from './mock-remote-servers';
 
 
@@ -95,6 +98,13 @@ export class MockStore {
 
     touch(chat: Chat, changes: Partial<Chat> = {}): Chat {
         Object.assign(chat, changes, { updatedAt: timestampFromDate(new Date()) });
+        this.emit({ chat });
+        return chat;
+    }
+
+    /** Field changes that are not activity (read, pin, rename...): `updatedAt` stays, so lists don't re-sort. */
+    change(chat: Chat, changes: Partial<Chat> = {}): Chat {
+        Object.assign(chat, changes);
         this.emit({ chat });
         return chat;
     }
@@ -263,7 +273,7 @@ export function createMockServices(options: MockServiceOptions = {}) {
     };
 
     const server: ServiceImpl<typeof ServerService> = {
-        getServer: () => ({ server: create(ServerSchema, { name: options.name ?? 'Mock CoC', version: 'mock', identity: 'mock-server', startedAt, apiVersion: API_VERSION, usageLimitAutoRetry: true }) }),
+        getServer: () => ({ server: create(ServerSchema, { name: options.name ?? 'Mock CoC', version: 'mock', identity: 'mock-server', startedAt, apiVersion: API_VERSION, usageLimitAutoRetry: true, dataDir: '/mock/.coc', configFilePath: '/mock/.coc/config.yaml' }) }),
     };
 
     const project: ServiceImpl<typeof ProjectService> = {
@@ -406,6 +416,15 @@ export function createMockServices(options: MockServiceOptions = {}) {
                 throw new ConnectError('state can only be set to DONE or IDLE', Code.InvalidArgument);
             }
             const paths = req.updateMask?.paths ?? [];
+            if (paths.includes('project_id') && paths.includes('repo_id')) {throw new ConnectError('move to a project or a repo, not both', Code.InvalidArgument);}
+            if (paths.includes('repo_id') && req.chat.repoId !== target.repoId) {
+                const moved = create(ChatSchema, { ...clone(ChatSchema, target), id: store.id('chat'), projectId: '', kind: ChatKind.CHAT, parentChatId: '', repoId: req.chat.repoId, state: ChatState.IDLE });
+                store.data.chats.push(moved);
+                for (const m of store.data.messages.filter(x => x.chatId === target.id)) {store.data.messages.push(create(MessageSchema, { ...clone(MessageSchema, m), chatId: moved.id }));}
+                applyMask(moved, req.chat, { $typeName: 'google.protobuf.FieldMask', paths: paths.filter(p => p !== 'repo_id' && p !== 'archived') } as FieldMask, ['title', 'pinned', 'unread', 'state', 'folderId']);
+                store.touch(target, { archived: true });
+                return { chat: store.touch(moved, moved.pinned ? { archived: false } : {}) };
+            }
             if (paths.includes('project_id') && req.chat.projectId !== target.projectId) {
                 // Like the server: a copy in the new place, and the old chat archived.
                 if (req.chat.projectId) {store.project(req.chat.projectId);}
@@ -414,12 +433,13 @@ export function createMockServices(options: MockServiceOptions = {}) {
                     repoId: req.chat.projectId ? '' : target.repoId, state: ChatState.IDLE });
                 store.data.chats.push(moved);
                 for (const m of store.data.messages.filter(x => x.chatId === target.id)) {store.data.messages.push(create(MessageSchema, { ...clone(MessageSchema, m), chatId: moved.id }));}
-                applyMask(moved, req.chat, { $typeName: 'google.protobuf.FieldMask', paths: paths.filter(p => p !== 'project_id' && p !== 'archived') } as FieldMask, ['title', 'pinned', 'unread', 'state']);
+                applyMask(moved, req.chat, { $typeName: 'google.protobuf.FieldMask', paths: paths.filter(p => p !== 'project_id' && p !== 'archived') } as FieldMask, ['title', 'pinned', 'unread', 'state', 'folderId']);
                 store.touch(target, { archived: true });
-                return { chat: store.touch(moved) };
+                return { chat: store.touch(moved, moved.pinned ? { archived: false } : {}) };
             }
-            applyMask(target, req.chat, req.updateMask, ['title', 'pinned', 'unread', 'state', 'archived', 'projectId']);
-            return { chat: store.touch(target) };
+            applyMask(target, req.chat, req.updateMask, ['title', 'pinned', 'unread', 'state', 'archived', 'projectId', 'folderId']);
+            // Like the server: a pinned chat is always visible.
+            return { chat: store.change(target, paths.includes('pinned') && target.pinned ? { archived: false } : {}) };
         },
         deleteChat: (req) => {
             store.chat(req.id);
@@ -436,7 +456,7 @@ export function createMockServices(options: MockServiceOptions = {}) {
             store.chat(req.chatId);
             const newestFirst = store.data.messages.filter(m => m.chatId === req.chatId).reverse();
             const { items, next } = page(newestFirst, req.pageSize, req.pageToken);
-            return { messages: items.reverse(), nextPageToken: next };
+            return { messages: items.reverse().map(m => limitToolOutputs(m, req.toolOutputMaxBytes)), nextPageToken: next };
         },
         sendMessage: (req) => {
             const previous = store.sentFor(req.idempotencyKey);
@@ -580,7 +600,7 @@ export function createMockServices(options: MockServiceOptions = {}) {
         watchChat(req, context) {
             const target = store.chat(req.chatId);
             const sentMessages = new Set<string>();
-            const sendMessage = (m: Message): WatchChatResponse => { sentMessages.add(m.id); return { event: { case: 'message', value: m } } as WatchChatResponse; };
+            const sendMessage = (m: Message): WatchChatResponse => { sentMessages.add(m.id); return { event: { case: 'message', value: limitToolOutputs(m, req.toolOutputMaxBytes) } } as WatchChatResponse; };
             return watch(store, context.signal, heartbeatMs, { event: { case: 'heartbeat', value: true } } as WatchChatResponse,
                 () => {
                     const first: WatchChatResponse[] = [{ event: { case: 'chat', value: target } } as WatchChatResponse];
@@ -600,7 +620,7 @@ export function createMockServices(options: MockServiceOptions = {}) {
                     if (e.message?.chatId !== target.id) {return undefined;}
                     if (!sentMessages.has(e.message.id) || !e.message.streaming) {return sendMessage(e.message);}
                     const part = e.message.parts[e.message.parts.length - 1];
-                    return { event: { case: 'part', value: { messageId: e.message.id, part } } } as WatchChatResponse;
+                    return { event: { case: 'part', value: { messageId: e.message.id, part: limitPartToolOutput(part, req.toolOutputMaxBytes) } } } as WatchChatResponse;
                 });
         },
     };
@@ -769,7 +789,8 @@ export function createMockServices(options: MockServiceOptions = {}) {
     const skills = createMockSkillService(defaultMockSkills());
     const sandboxes = createMockSandboxService(defaultMockSandboxes());
     const remoteServers = createMockRemoteServerService(defaultMockRemoteServers());
-    const admin = createMockAdminService(defaultMockSettings(), defaultMockLogs());
+    const admin = createMockAdminService(defaultMockLogs());
+    const settings = createMockSettingService(defaultMockSettingDefinitions());
     const plugins = createMockPluginService(defaultMockPlugins());
 
     const routes = (router: ConnectRouter) => {
@@ -789,8 +810,9 @@ export function createMockServices(options: MockServiceOptions = {}) {
         router.service(SandboxService, sandboxes);
         router.service(RemoteServerService, remoteServers);
         router.service(AdminService, admin);
+        router.service(SettingService, settings);
         router.service(PluginService, plugins);
     };
 
-    return { store, messaging: messagingState, routes, services: [ServerService, ProjectService, ProviderService, ChatService, DeviceService, DocumentService, ScheduleService, RepoService, GitService, PullRequestService, WorkItemService, SkillService, SandboxService, RemoteServerService, AdminService, PluginService, MessagingService] };
+    return { store, messaging: messagingState, routes, services: [ServerService, ProjectService, ProviderService, ChatService, DeviceService, DocumentService, ScheduleService, RepoService, GitService, PullRequestService, WorkItemService, SkillService, SandboxService, RemoteServerService, AdminService, SettingService, PluginService, MessagingService] };
 }
