@@ -935,3 +935,67 @@ fn summary_page_computes_per_row_columns_only_for_the_page() {
     assert_eq!(json["rows"][0]["id"], "p-29");
     assert_eq!(json["rows"][0]["last_reply_preview"], "p-29-2");
 }
+
+#[test]
+fn process_pages_read_in_activity_order_with_limit_and_offset() {
+    let directory = tempdir().unwrap();
+    let database = Database::open(directory.path().join("process-page.db"), false).unwrap();
+    database
+        .exec(
+            "PRAGMA journal_mode=WAL; PRAGMA user_version=38;
+             CREATE TABLE processes (id TEXT PRIMARY KEY, workspace_id TEXT, last_event_at TEXT, result TEXT);
+             CREATE TABLE conversation_turns (id INTEGER PRIMARY KEY, process_id TEXT, turn_index INTEGER, content TEXT);",
+        )
+        .unwrap();
+    let insert = database.prepare("INSERT INTO processes VALUES (?, ?, ?, ?)");
+    for index in 0..10 {
+        insert
+            .run(&positional([
+                Value::Text(format!("p-{index}")),
+                Value::Text(if index % 2 == 0 { "ws-a" } else { "ws-b" }.into()),
+                Value::Text(format!("2026-01-{:02}", 10 - index)),
+                Value::Text("x".repeat(64 * 1024)),
+            ]))
+            .unwrap();
+    }
+    let ids = |filter: ProcessFilter| {
+        get_all_processes(&database, &filter)
+            .unwrap()
+            .into_iter()
+            .map(|process| process.process["id"].clone())
+            .collect::<Vec<_>>()
+    };
+    let text =
+        |values: &[&str]| values.iter().map(|id| Value::Text((*id).into())).collect::<Vec<_>>();
+    assert_eq!(
+        ids(ProcessFilter { limit: Some(3), ..ProcessFilter::default() }),
+        text(&["p-0", "p-1", "p-2"])
+    );
+    assert_eq!(
+        ids(ProcessFilter { limit: Some(2), offset: Some(3), ..ProcessFilter::default() }),
+        text(&["p-3", "p-4"])
+    );
+    assert_eq!(
+        ids(ProcessFilter { offset: Some(8), ..ProcessFilter::default() }),
+        text(&["p-8", "p-9"])
+    );
+    assert_eq!(
+        ids(ProcessFilter {
+            workspace_id: Some("ws-b".into()),
+            limit: Some(2),
+            ..ProcessFilter::default()
+        }),
+        text(&["p-1", "p-3"])
+    );
+    assert_eq!(ids(ProcessFilter::default()).len(), 10);
+    let json: serde_json::Value = serde_json::from_str(
+        &get_all_processes_json(
+            &database,
+            &ProcessFilter { limit: Some(1), ..ProcessFilter::default() },
+        )
+        .unwrap(),
+    )
+    .unwrap();
+    assert_eq!(json[0]["process"]["id"], "p-0");
+    assert_eq!(json[0]["turns"], serde_json::json!([]));
+}

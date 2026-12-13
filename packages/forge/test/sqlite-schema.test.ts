@@ -71,6 +71,7 @@ describe('sqlite-schema', () => {
             'idx_processes_ws_status_activity',
             'idx_processes_ws_seen',
             'idx_processes_ws_activity',
+            'idx_processes_activity',
             'idx_task_groups_workspace_type',
             'idx_task_group_members_group',
             'idx_task_group_members_process',
@@ -212,6 +213,22 @@ describe('sqlite-schema', () => {
             expect(plan(PAGE_SQL)).not.toContain('TEMP B-TREE');
             expect(db.prepare(PAGE_SQL).all<{ id: string }>('ws-1').map(row => row.id))
                 .toEqual(['p-39', 'p-38', 'p-37', 'p-35', 'p-34']);
+        });
+
+        it('reads a page across all workspaces as rowids from the activity index', () => {
+            initializeDatabase(db);
+            const insert = db.prepare(`INSERT INTO processes
+                (id, workspace_id, status, start_time, last_event_at) VALUES (?, ?, ?, ?, ?)`);
+            for (let i = 0; i < 40; i++) {
+                const at = `2026-01-01T00:00:${String(i).padStart(2, '0')}.000Z`;
+                insert.run(`p-${i}`, `ws-${i % 4}`, 'completed', at, at);
+            }
+            db.exec('ANALYZE');
+            // The inner page query of the native GET /api/processes read.
+            const PAGE_SQL = 'SELECT rowid FROM processes ORDER BY last_event_at DESC LIMIT 4';
+            const detail = db.prepare(`EXPLAIN QUERY PLAN ${PAGE_SQL}`).all<{ detail: string }>().map(row => row.detail).join('\n');
+            expect(detail).toContain('USING COVERING INDEX idx_processes_activity');
+            expect(detail).not.toContain('TEMP B-TREE');
         });
     });
 

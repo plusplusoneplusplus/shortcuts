@@ -527,9 +527,13 @@ export function initializeDatabase(db: NativeDatabase): void {
         }
         // idx_processes_ws_activity serves the chat list page (newest activity
         // first within a workspace, any status) without sorting the workspace.
+        // idx_processes_activity serves the same page across all workspaces
+        // (GET /api/processes with no workspace), read as rowids before rows.
         db.exec(`
             CREATE INDEX IF NOT EXISTS idx_processes_ws_activity
-                ON processes(workspace_id, last_event_at DESC)
+                ON processes(workspace_id, last_event_at DESC);
+            CREATE INDEX IF NOT EXISTS idx_processes_activity
+                ON processes(last_event_at DESC);
         `);
         db.exec(`
             CREATE INDEX IF NOT EXISTS idx_sentinel_mirror_deliveries_sending
