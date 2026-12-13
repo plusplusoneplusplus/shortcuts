@@ -17,6 +17,9 @@ export interface DictationControl {
 }
 import { replaceLiveText } from './live-dictation';
 
+/** The empty composer's placeholder while dictation runs. */
+export const LISTENING_PLACEHOLDER = 'Listening…';
+
 export function useDictationDraft(getDraft: () => string, setDraft: (next: string) => void) {
     const suffixRef = useRef('');
     const getRef = useRef(getDraft);
