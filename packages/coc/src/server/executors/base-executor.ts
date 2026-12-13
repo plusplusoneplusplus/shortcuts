@@ -18,6 +18,7 @@ import type { ConversationTurn, GenericProcessMetadata, ProcessStore, TimelineIt
 import type { ToolEvent, BackgroundTasksInfo, ProviderCompactionEvent } from '@plusplusoneplusplus/coc-agent-sdk';
 import type { MidTurnTokenUsage } from '@plusplusoneplusplus/coc-agent-sdk';
 import type { SteeringBoundary } from '@plusplusoneplusplus/coc-client';
+import { currentChecklistStep, isChecklistToolName } from '@plusplusoneplusplus/coc-client';
 import { getLogger, LogCategory } from '@plusplusoneplusplus/coc-core';
 import { mergeConsecutiveContentItems } from '@plusplusoneplusplus/forge';
 import { OutputFileManager } from '../processes/output-file-manager';
@@ -267,6 +268,49 @@ export abstract class BaseExecutor {
         })();
     }
 
+    /** Live-status writes per process run one after another, newest last. */
+    private readonly liveStatusWrites = new Map<string, Promise<void>>();
+
+    /**
+     * Keep `metadata.liveStatus` (what a running chat is doing now, shown as
+     * its thread row's status line) current from the turn's tool calls: a
+     * `report_intent` sets it directly, and a todo update sets it to the
+     * current step of the chat's latest checklist.
+     */
+    protected noteLiveStatus(processId: string, event: ToolEvent): void {
+        const intent = event.type === 'tool-start' && event.toolName === 'report_intent' && typeof event.parameters?.intent === 'string'
+            ? event.parameters.intent.trim()
+            : undefined;
+        const todos = event.type === 'tool-complete' && isChecklistToolName(event.toolName);
+        if (!intent && !todos) return;
+        const previous = this.liveStatusWrites.get(processId) ?? Promise.resolve();
+        const next = previous.then(async () => {
+            try {
+                const proc = await this.store.getProcess(processId);
+                if (!proc) return;
+                const text = intent ?? currentChecklistStep([
+                    ...(proc.conversationTurns ?? []),
+                    { role: 'assistant', timeline: this.getTimelineBuffer(processId) ?? [] },
+                ] as Parameters<typeof currentChecklistStep>[0]);
+                const current = (proc.metadata as { liveStatus?: { text?: string } } | undefined)?.liveStatus?.text;
+                if (!text || text === current) return;
+                const metadata: GenericProcessMetadata = {
+                    type: proc.metadata?.type ?? 'chat',
+                    ...(proc.metadata ?? {}),
+                    liveStatus: { text: text.slice(0, 200), at: new Date().toISOString() },
+                };
+                await this.store.updateProcess(processId, { metadata });
+            } catch (err) {
+                getLogger().debug(
+                    LogCategory.AI,
+                    `[BaseExecutor] Failed to update the live status for ${processId}: ${err instanceof Error ? err.message : String(err)}`,
+                );
+            }
+        });
+        this.liveStatusWrites.set(processId, next);
+        void next.finally(() => { if (this.liveStatusWrites.get(processId) === next) this.liveStatusWrites.delete(processId); });
+    }
+
     // ========================================================================
     // Streaming / throttling
     // ========================================================================
@@ -509,6 +553,7 @@ export abstract class BaseExecutor {
             } catch {
                 // Non-fatal
             }
+            this.noteLiveStatus(processId, event);
             // Trigger throttled flush so tool-only sessions persist timeline
             this.checkThrottleAndFlush(processId);
         };

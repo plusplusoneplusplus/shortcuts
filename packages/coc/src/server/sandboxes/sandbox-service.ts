@@ -585,6 +585,22 @@ export class SandboxService {
         if (!this.options.isEnabled()) {throw new SandboxError(403, 'This server does not host sandboxes (Admin > Sandboxes > Host sandboxes for other servers is off)');}
     }
 
+    /** Adds each chat's latest reply and live status (from the chat summaries) for its thread row. */
+    private async withStatusLines(workspaceId: string, chats: SandboxChat[]): Promise<SandboxChat[]> {
+        const summaries = this.options.store.getProcessSummaries?.bind(this.options.store);
+        if (chats.length === 0 || !summaries) {return chats;}
+        const { entries } = await summaries({ workspaceId }).catch(() => ({ entries: [] }));
+        const byId = new Map(entries.map(entry => [entry.id, entry]));
+        return chats.map(chat => {
+            const entry = byId.get(chat.processId);
+            return {
+                ...chat,
+                ...(entry?.lastReplyPreview ? { lastReplyPreview: entry.lastReplyPreview } : {}),
+                ...(entry?.liveStatus ? { liveStatus: entry.liveStatus } : {}),
+            };
+        });
+    }
+
     /** What the sandbox's first chat was asked to do, for PR text. */
     private async firstChatRequest(workspaceId: string): Promise<string | undefined> {
         const processes = await this.options.store.getAllProcesses({ workspaceId, exclude: ['conversation', 'toolCalls'] }).catch(() => []);
@@ -597,7 +613,7 @@ export class SandboxService {
         if (record.status !== 'ready') {return record;}
         const processes = await this.options.store.getAllProcesses({ workspaceId: record.workspaceId, exclude: ['conversation', 'toolCalls'] })
             .catch(() => []);
-        const chats: SandboxChat[] = processes.map(proc => toSandboxChat(proc));
+        const chats = await this.withStatusLines(record.workspaceId, processes.map(proc => toSandboxChat(proc)));
         return { ...record, chats };
     }
 }

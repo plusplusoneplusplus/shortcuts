@@ -27,7 +27,7 @@ type IndexRow = {
     end_time: string | null; prompt_preview: string | null; error: string | null;
     parent_process_id: string | null; title: string | null; custom_title: string | null;
     last_message_preview: string | null; last_event_at: string | null; pinned_at: string | null;
-    archived: number; compaction_json: string | null; bot_control_json?: string | null; thread_resolution_json?: string | null; last_reply_preview?: string | null; pending_ask_user_count?: number | null;
+    archived: number; compaction_json: string | null; bot_control_json?: string | null; thread_resolution_json?: string | null; live_status?: string | null; last_reply_preview?: string | null; pending_ask_user_count?: number | null;
 };
 const summarySelect = `id, workspace_id, status, type, start_time, end_time, prompt_preview, error,
     parent_process_id, title, custom_title, last_message_preview, last_event_at, pinned_at, archived,
@@ -35,6 +35,7 @@ const summarySelect = `id, workspace_id, status, type, start_time, end_time, pro
     json_extract(metadata, '$.compaction') AS compaction_json,
     metadata -> '$.botControl' AS bot_control_json,
     json_extract(metadata, '$.threadResolution') AS thread_resolution_json,
+    json_extract(metadata, '$.liveStatus.text') AS live_status,
     (SELECT substr(t.content, 1, 400) FROM conversation_turns t
      WHERE t.process_id = processes.id AND t.role = 'assistant' AND trim(COALESCE(t.content, '')) <> ''
      ORDER BY t.turn_index DESC LIMIT 1) AS last_reply_preview`;
@@ -74,6 +75,7 @@ function originalEntry(row: IndexRow, summary: boolean): ProcessIndexEntry {
     if (summary && row.thread_resolution_json) common.resolution = JSON.parse(row.thread_resolution_json);
     const lastReplyPreview = summary ? computeMessagePreview(row.last_reply_preview?.replace(/`([^`\n]+)`/g, '$1'), 200) : undefined;
     if (lastReplyPreview) common.lastReplyPreview = lastReplyPreview;
+    if (summary && row.live_status?.trim()) common.liveStatus = row.live_status.trim();
     return common;
 }
 
@@ -160,6 +162,8 @@ describe('AC-07 typed summary/recent reads versus original SQL', () => {
             .run('{"state":"active","source":"teams","controllerKey":"teams-bridge","controllerLabel":"Teams bridge"}', 'one');
         db.prepare(`UPDATE processes SET metadata = json_set(metadata, '$.threadResolution', json(?)) WHERE id = ?`)
             .run('{"resolved":true,"at":"2026-03-02T00:00:00.000Z"}', 'three');
+        db.prepare(`UPDATE processes SET metadata = json_set(metadata, '$.liveStatus', json(?)) WHERE id = ?`)
+            .run('{"text":" Running tests ","at":"2026-03-02T00:00:00.000Z"}', 'two');
         // Status line: the latest assistant reply with text, skipping a later empty one and user turns.
         const turn = (role: 'user' | 'assistant', content: string, turnIndex: number) =>
             store.appendConversationTurn('one', () => ({ role, content, turnIndex, timestamp: new Date('2026-01-02T00:00:00Z') }));
@@ -215,6 +219,9 @@ describe('AC-07 typed summary/recent reads versus original SQL', () => {
         expect(one?.lastReplyPreview).toMatch(/^## Done The \*\*build\*\* passes now\. x+$/);
         expect(one?.lastReplyPreview).toHaveLength(200);
         expect((await store.getProcessSummaries({ workspaceId: 'ws-b' })).entries[0].lastReplyPreview).toBeUndefined();
+        const all = (await store.getProcessSummaries()).entries;
+        expect(all.find(entry => entry.id === 'two')?.liveStatus).toBe('Running tests');
+        expect(all.find(entry => entry.id === 'one')?.liveStatus).toBeUndefined();
     });
 
     it('rejects unsupported schema versions for both new reads', async () => {

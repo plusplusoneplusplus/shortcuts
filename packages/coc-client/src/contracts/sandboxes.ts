@@ -205,6 +205,10 @@ export interface SandboxChat {
     activityAt?: string;
     /** Unanswered ask-user questions: the chat is waiting on the user. */
     pendingAskUserCount?: number;
+    /** Start of the chat's latest reply. */
+    lastReplyPreview?: string;
+    /** What the running chat is doing now (its intent or current todo step). */
+    liveStatus?: string;
 }
 
 export interface SandboxInfo {
@@ -421,6 +425,9 @@ export interface RemoteProjectChat {
     activityAt?: string;
     /** The linked chat's unanswered ask-user questions (waiting on the user). */
     pendingAskUserCount?: number;
+    /** The linked chat's latest reply and live status, for its thread row. */
+    lastReplyPreview?: string;
+    liveStatus?: string;
     /** Other chats running in the same sandbox, such as threads the linked chat started. */
     sandboxChats?: SandboxChat[];
     /** The project orchestrator chat that started this thread, when one did. */

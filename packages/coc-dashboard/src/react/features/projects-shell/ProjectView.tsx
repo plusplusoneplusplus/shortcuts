@@ -336,16 +336,14 @@ export function sandboxChatState(status: string | undefined, pendingAskUserCount
 /** The other chats in a link's sandbox (threads its chat started, and theirs) as thread rows. */
 export function sandboxChildThreads(link: RemoteProjectChat): ThreadItem[] {
     const others = link.sandboxChats ?? [];
-    const titles = new Map<string, string>([[link.processId ?? '', link.title], ...others.map(c => [c.processId, sandboxChatTitle(c)] as [string, string])]);
     return others.map(c => {
         const title = sandboxChatTitle(c);
-        const parent = c.parentProcessId ? titles.get(c.parentProcessId) : undefined;
         return {
             id: `sandbox:${link.id}:${c.processId}`,
             linkId: link.id,
             processId: c.processId,
             title,
-            subtitle: parent ? `Started by ${parent}` : `In the sandbox of ${link.title}`,
+            subtitle: threadStatusLine(c),
             state: sandboxChatState(c.status, c.pendingAskUserCount),
             activityAt: c.activityAt ?? link.updatedAt,
         };
@@ -356,13 +354,19 @@ function sandboxChatTitle(chat: { title?: string; promptPreview?: string }): str
     return (chat.title || chat.promptPreview || '').trim() || 'Untitled chat';
 }
 
-function subtitleFor(summary: ShellChat['summary'], title: string, parentTitle?: string): string {
-    // The live status line: what the thread said last.
-    const status = statusLine(summary.lastReplyPreview);
-    if (status) return status;
-    if (parentTitle) return `Started by ${parentTitle}`;
-    const preview = (summary.promptPreview ?? '').trim();
-    return preview && preview !== title ? preview : '';
+/**
+ * A row's second line: while the thread runs, what it is doing now (its
+ * intent or current todo step); otherwise, or before it reports one, the
+ * start of its latest reply; else nothing. Who started a thread or where it
+ * runs is context the list already gives, so it is not repeated here.
+ */
+export function threadStatusLine(chat: { status?: string; liveStatus?: string; lastReplyPreview?: string }): string {
+    const live = chat.status === 'running' ? statusLine(chat.liveStatus) : '';
+    return live || statusLine(chat.lastReplyPreview);
+}
+
+function subtitleFor(summary: ShellChat['summary']): string {
+    return threadStatusLine(summary);
 }
 
 export interface PanelThreadsOptions {
@@ -390,10 +394,10 @@ export function panelThreads(chats: readonly ShellChat[], scope: ChatScope, task
     for (const chat of source) {
         const isOrchestrator = !!options.orchestratorId && chat.summary.id === options.orchestratorId;
         if (group && !isOrchestrator) {
-            items.push({ id: chat.summary.id, title: chat.title, subtitle: subtitleFor(chat.summary, chat.title), state: chat.state, activityAt: chat.summary.activityAt ?? chat.summary.startTime, startedAt: chat.summary.startTime, resolution: chat.summary.resolution });
+            items.push({ id: chat.summary.id, title: chat.title, subtitle: subtitleFor(chat.summary), state: chat.state, activityAt: chat.summary.activityAt ?? chat.summary.startTime, startedAt: chat.summary.startTime, resolution: chat.summary.resolution });
         }
         for (const t of chat.threads) {
-            items.push({ id: t.summary.id, title: t.title, subtitle: subtitleFor(t.summary, t.title, isOrchestrator ? 'the orchestrator' : chat.title), state: t.state, activityAt: t.summary.activityAt ?? t.summary.startTime, startedAt: t.summary.startTime, resolution: t.summary.resolution });
+            items.push({ id: t.summary.id, title: t.title, subtitle: subtitleFor(t.summary), state: t.state, activityAt: t.summary.activityAt ?? t.summary.startTime, startedAt: t.summary.startTime, resolution: t.summary.resolution });
         }
     }
     if (group) {
@@ -402,7 +406,7 @@ export function panelThreads(chats: readonly ShellChat[], scope: ChatScope, task
                 id: `sandbox:${link.id}`,
                 linkId: link.id,
                 title: link.title,
-                subtitle: remoteChatNote(link) ?? (link.parentProcessId ? 'Started by the orchestrator' : `Sandbox on ${link.serverLabel ?? link.serverId}`),
+                subtitle: remoteChatNote(link) ?? threadStatusLine({ status: link.chatStatus, liveStatus: link.liveStatus, lastReplyPreview: link.lastReplyPreview }),
                 state: sandboxThreadState(link),
                 activityAt: link.activityAt ?? link.updatedAt,
                 ...(link.pullRequests?.length ? { pullRequests: link.pullRequests } : {}),

@@ -945,6 +945,7 @@ export class SqliteProcessStore implements ProcessStore {
             bot_control_json?: string | null;
             thread_resolution_json?: string | null;
             last_reply_preview?: string | null;
+            live_status?: string | null;
             folder_id?: string | null;
         };
 
@@ -982,6 +983,8 @@ export class SqliteProcessStore implements ProcessStore {
             }
             const lastReplyPreview = computeMessagePreview(row.last_reply_preview?.replace(/`([^`\n]+)`/g, '$1'), 200);
             if (lastReplyPreview) entry.lastReplyPreview = lastReplyPreview;
+            const liveStatus = typeof row.live_status === 'string' ? row.live_status.trim() : '';
+            if (liveStatus) entry.liveStatus = liveStatus;
             if (row.folder_id != null) entry.folderId = row.folder_id;
             entries.push(entry);
         }

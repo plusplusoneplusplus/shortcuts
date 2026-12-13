@@ -562,6 +562,37 @@ describe('BaseExecutor', () => {
             });
         });
 
+        describe('live status', () => {
+            const liveStatus = (id: string) => (store.processes.get(id)!.metadata as any)?.liveStatus?.text;
+
+            it('sets the live status from report_intent', async () => {
+                store.processes.set('proc-intent', createTestProcess('proc-intent'));
+                const handler = executor.buildToolEventHandlerPublic('proc-intent', () => 0);
+                handler({ type: 'tool-start', toolCallId: 'i1', toolName: 'report_intent', parameters: { intent: ' Reading the logs ' } });
+                await vi.waitFor(() => expect(liveStatus('proc-intent')).toBe('Reading the logs'));
+            });
+
+            it('sets the live status to the current step of the latest todo list', async () => {
+                store.processes.set('proc-todo', createTestProcess('proc-todo', [{
+                    role: 'assistant', content: '', timestamp: new Date(), turnIndex: 0,
+                    timeline: [{ type: 'tool-complete', timestamp: new Date(), toolCall: { id: 'c1', name: 'TaskCreate', status: 'completed', startTime: new Date(), args: { subject: 'Fix it', activeForm: 'Fixing it' }, result: 'Task #1 created successfully: Fix it' } }],
+                }]));
+                const handler = executor.buildToolEventHandlerPublic('proc-todo', () => 1);
+                handler({ type: 'tool-start', toolCallId: 'u1', toolName: 'TaskUpdate', parameters: { taskId: '1', status: 'in_progress' } });
+                handler({ type: 'tool-complete', toolCallId: 'u1', toolName: 'TaskUpdate', parameters: { taskId: '1', status: 'in_progress' }, result: 'Updated' });
+                await vi.waitFor(() => expect(liveStatus('proc-todo')).toBe('Fixing it'));
+                expect((store.processes.get('proc-todo')!.metadata as any).liveStatus.at).toEqual(expect.any(String));
+            });
+
+            it('leaves the live status alone for other tools', async () => {
+                store.processes.set('proc-other', createTestProcess('proc-other'));
+                const handler = executor.buildToolEventHandlerPublic('proc-other', () => 0);
+                handler({ type: 'tool-complete', toolCallId: 'v1', toolName: 'view', parameters: { path: 'a' }, result: 'x' });
+                await new Promise(resolve => setTimeout(resolve, 10));
+                expect(liveStatus('proc-other')).toBeUndefined();
+            });
+        });
+
         it('ignores malformed suggest_follow_ups result without throwing', () => {
             const handler = executor.buildToolEventHandlerPublic('proc-malform', () => 0);
             expect(() => handler({

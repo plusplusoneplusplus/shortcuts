@@ -186,6 +186,8 @@ export interface ProcessSummaryLike {
     resolution?: ThreadResolution;
     /** Cleaned start of the latest assistant reply (summaries only). */
     lastReplyPreview?: string;
+    /** What a running chat is doing now: its intent or current todo step (summaries only). */
+    liveStatus?: string;
 }
 
 /** A Resolve or Reopen mark: `at` is when it was set; later activity reopens a resolved chat. */

@@ -220,15 +220,17 @@ describe('remote project chats', () => {
         await settle(created.sandboxId);
         const workspaceId = (await host.get(created.sandboxId))!.workspaceId;
         const base = { type: 'chat', metadata: { workspaceId } };
-        hostStore.processes.set('queue_task-1', { ...base, id: 'queue_task-1', status: 'running', title: 'Go', startTime: new Date('2026-12-12T10:00:00Z'),
+        hostStore.processes.set('queue_task-1', { ...base, metadata: { workspaceId, liveStatus: { text: 'Running tests', at: '2026-12-12T10:30:00Z' } },
+            id: 'queue_task-1', status: 'running', title: 'Go', startTime: new Date('2026-12-12T10:00:00Z'),
             lastEventAt: new Date('2026-12-12T10:30:00Z'), pendingAskUser: [{ id: 'q1', question: 'Which branch?' }] } as any);
         hostStore.processes.set('kid', { ...base, id: 'kid', status: 'completed', promptPreview: 'Write the tests', parentProcessId: 'queue_task-1',
-            startTime: new Date('2026-12-12T10:10:00Z') } as any);
+            startTime: new Date('2026-12-12T10:10:00Z'), conversationTurns: [{ role: 'assistant', content: 'Tests added.', timestamp: new Date(), turnIndex: 0 }] } as any);
 
         const [chat] = (await call(local.url, `/api/repo-groups/${groupId}/remote-chats`)).json().chats;
-        expect(chat).toMatchObject({ chatStatus: 'running', activityAt: '2026-12-12T10:30:00.000Z', pendingAskUserCount: 1 });
+        expect(chat).toMatchObject({ chatStatus: 'running', activityAt: '2026-12-12T10:30:00.000Z', pendingAskUserCount: 1, liveStatus: 'Running tests' });
         expect(chat.sandboxChats).toEqual([{
             processId: 'kid', status: 'completed', promptPreview: 'Write the tests', parentProcessId: 'queue_task-1', activityAt: '2026-12-12T10:10:00.000Z',
+            lastReplyPreview: 'Tests added.',
         }]);
     });
 

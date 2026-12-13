@@ -858,6 +858,45 @@ describe('StreamingSession — tool call capture', () => {
         // The caller's map should have the tool call (id may differ for unknown toolCallIds)
         expect(shared.size).toBe(1);
     });
+
+    it('reports each change to the session SQL todos as a completed update_todos call', async () => {
+        const { session, emit } = makeMockSession();
+        const rows = [
+            [{ id: 'a', title: 'Find the cause', status: 'in_progress' }, { id: 'b', title: 'Fix it', status: 'pending' }],
+            [{ id: 'a', title: 'Find the cause', status: 'in_progress' }, { id: 'b', title: 'Fix it', status: 'pending' }],
+            [{ id: 'a', title: 'Find the cause', status: 'done' }, { id: 'b', title: 'Fix it', status: 'in_progress' }, { id: 'c', title: '', status: 'pending' }],
+        ];
+        const readSqlTodos = vi.fn(async () => ({ rows: rows.shift() ?? [] }));
+        (session as IStreamableSession).rpc = { plan: { readSqlTodos } };
+        const toolEvents: ToolEvent[] = [];
+        const ss = new StreamingSession();
+        const promise = ss.run(session, baseOptions({ onToolEvent: e => toolEvents.push(e) }));
+
+        emit({ type: 'session.todos_changed', data: {} });
+        // An unchanged list is not reported again.
+        emit({ type: 'session.todos_changed', data: {} });
+        emit({ type: 'session.todos_changed', data: {} });
+        await vi.waitFor(() => expect(readSqlTodos).toHaveBeenCalledTimes(3));
+        await Promise.resolve();
+        emit({ type: 'session.idle' });
+
+        const result = await promise;
+        expect(toolEvents.map(e => `${e.type}:${e.toolName}`)).toEqual(['tool-start:update_todos', 'tool-complete:update_todos', 'tool-start:update_todos', 'tool-complete:update_todos']);
+        const todoCalls = result.toolCalls!.filter(c => c.name === 'update_todos');
+        expect(todoCalls.map(c => c.status)).toEqual(['completed', 'completed']);
+        expect(todoCalls[1].args).toEqual({ todos: [{ id: 'a', title: 'Find the cause', status: 'done' }, { id: 'b', title: 'Fix it', status: 'in_progress' }] });
+    });
+
+    it('ignores session.todos_changed when the session has no plan RPC', async () => {
+        const { session, emit } = makeMockSession();
+        const toolEvents: ToolEvent[] = [];
+        const ss = new StreamingSession();
+        const promise = ss.run(session, baseOptions({ onToolEvent: e => toolEvents.push(e) }));
+        emit({ type: 'session.todos_changed', data: {} });
+        emit({ type: 'session.idle' });
+        await promise;
+        expect(toolEvents).toEqual([]);
+    });
 });
 
 // ─────────────────────────────────────────────────────────────────────────────

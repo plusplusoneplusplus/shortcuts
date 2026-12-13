@@ -423,6 +423,13 @@ fn process_reads_filter_and_group_turns_on_the_read_pool() {
     assert_eq!(summaries.rows[0]["folder_id"], Value::Text("newer".into()));
     assert_eq!(summaries.rows[0]["last_reply_preview"], Value::Text("second".into()));
     assert_eq!(summaries.rows[0]["bot_control_json"], Value::Null);
+    assert_eq!(summaries.rows[0]["live_status"], Value::Null);
+    database
+        .exec(
+            r#"UPDATE processes SET metadata = json_set(metadata, '$.liveStatus', json('{"text":"Running tests","at":"2026-12-13T00:00:00Z"}'))
+                WHERE id = 'one'"#,
+        )
+        .unwrap();
     database
         .exec(
             r#"UPDATE processes SET metadata = json_set(metadata, '$.botControl',
@@ -444,6 +451,7 @@ fn process_reads_filter_and_group_turns_on_the_read_pool() {
     assert_eq!(page["rows"][0]["pending_ask_user_count"], 1);
     assert_eq!(page["rows"][0]["compaction_json"], "{\"count\":2}");
     assert_eq!(page["rows"][0]["folder_id"], "newer");
+    assert_eq!(page["rows"][0]["live_status"], "Running tests");
     assert_eq!(
         page["rows"][0]["bot_control_json"],
         r#"{"state":"active","source":"teams","controllerKey":"teams-bridge","controllerLabel":"Teams bridge"}"#

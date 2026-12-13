@@ -184,28 +184,12 @@ describe('ThreadList', () => {
         await vi.waitFor(() => expect(screen.queryByTestId('projects-thread-rename-input')).toBeNull());
     });
 
-    it('selects several threads and resolves only the finished ones', () => {
+    it('shows only the state dot on a row, no select checkbox, and a click opens the thread', () => {
         const { actions } = setup();
-        fireEvent.click(within(row('Fix export')).getByTestId('projects-thread-select'));
-        // While selecting, a row click toggles its selection instead of opening it.
+        expect(screen.queryByTestId('projects-thread-select')).toBeNull();
+        expect(screen.queryByRole('checkbox')).toBeNull();
         fireEvent.click(within(row('Speed up')).getByTestId('projects-panel-thread-row'));
-        expect(actions.onOpen).not.toHaveBeenCalled();
-        expect(screen.getByTestId('projects-thread-bulk-count').textContent).toBe('2 selected');
-        fireEvent.click(screen.getByTestId('projects-thread-bulk-resolve'));
-        expect(actions.onMark).toHaveBeenCalledTimes(1);
-        expect(actions.onMark).toHaveBeenCalledWith('a', true);
-        expect(screen.queryByTestId('projects-thread-bulk-bar')).toBeNull();
-    });
-
-    it('archives only local chats from a selection, and clears it', () => {
-        const { actions } = setup();
-        fireEvent.click(within(row('Fix export')).getByTestId('projects-thread-select'));
-        fireEvent.click(within(row('Sandbox job')).getByTestId('projects-thread-select'));
-        fireEvent.click(screen.getByTestId('projects-thread-bulk-archive'));
-        expect(actions.onArchive).toHaveBeenCalledWith(['a']);
-        fireEvent.click(within(row('Speed up')).getByTestId('projects-thread-select'));
-        fireEvent.click(screen.getByTestId('projects-thread-bulk-clear'));
-        expect(screen.queryByTestId('projects-thread-bulk-bar')).toBeNull();
+        expect(actions.onOpen).toHaveBeenCalledTimes(1);
     });
 
     it('shows a dot on unread threads and marks them read from the menu', () => {
@@ -275,11 +259,8 @@ describe('ThreadList', () => {
         expect(screen.queryByTestId('projects-thread-show-more')).toBeNull();
     });
 
-    it('shows no menu or bulk actions for a remote project', () => {
+    it('shows no menu for a remote project', () => {
         render(<ThreadList items={items} taskId={null} actions={{ onOpen: vi.fn() }} />);
         expect(screen.queryByTestId('projects-thread-menu-btn')).toBeNull();
-        fireEvent.click(within(row('Fix export')).getByTestId('projects-thread-select'));
-        expect(screen.queryByTestId('projects-thread-bulk-resolve')).toBeNull();
-        expect(screen.queryByTestId('projects-thread-bulk-archive')).toBeNull();
     });
 });

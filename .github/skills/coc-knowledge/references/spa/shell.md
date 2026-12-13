@@ -238,13 +238,17 @@ hidden. It is laid out like the Claude app and is UI only:
   unresolved chat whose seen stamp (`useSeenMap`, the owners' seen-state maps,
   live via `SEEN_STATE_CHANGED_EVENT`) differs from its `endTime`
   (`projectsModel.isUnread`, the server's unread rule); opening a thread marks
-  it read. The state
-  dot turns into a checkbox on hover; selected rows get a bulk Resolve (stopped
-  threads only) / Archive (local chats only) bar. It lists the project's
+  it read. A row's leading slot is only its state dot (no multi-select
+  checkbox). It lists the project's
   chats and their threads without the orchestrator itself, plus the project's
-  sandbox threads. A row's second line is its status line: the start of the
-  latest reply (`summary.lastReplyPreview` via `projectsModel.statusLine`),
-  else the prompt or "Started by". Under it, `ThreadPrChip` shows each PR (a
+  sandbox threads. A row's second line is its status line
+  (`ProjectView.threadStatusLine`): while the chat runs, what it is doing now
+  (`summary.liveStatus`: its `report_intent` or the current step of its todo
+  list, which the executor keeps in `metadata.liveStatus`), else the start of
+  the latest reply (`summary.lastReplyPreview` via `projectsModel.statusLine`);
+  sandbox rows get both through `SandboxChat` / `RemoteProjectChat`. A sandbox
+  link's problem note (`remoteChatNote`) wins over them; otherwise the row
+  shows only its title (no "Started by" or "Sandbox on" filler). Under it, `ThreadPrChip` shows each PR (a
   sandbox thread's `pullRequests`, a local chat's PR chat bindings from
   `useThreadPrBindings`) with its state icon (a sandbox PR's stored
   `state` until live detail loads; the same live state also decides the
