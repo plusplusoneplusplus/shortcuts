@@ -2,13 +2,13 @@ import * as crypto from 'crypto';
 import * as fs from 'fs';
 import * as os from 'os';
 import * as path from 'path';
-import { execFile } from 'child_process';
 import { create } from '@bufbuild/protobuf';
 import { timestampFromDate } from '@bufbuild/protobuf/wkt';
 import { Code, ConnectError, type ConnectRouter, type ServiceImpl } from '@connectrpc/connect';
 import {
     DeviceSchema, DeviceService, PairingMode, PairingPayloadSchema, SshPairingSchema, TunnelPairingSchema, encodePairingQr, type Device, type PairingPayload,
 } from '@plusplusoneplusplus/coc-api';
+import { defaultCliRunner, findDevtunnelCli, findHostedTunnel, type FindHostedTunnelDeps } from './hosted-tunnel';
 
 /** A Dev Tunnel connect token for this server's tunnel. */
 export interface TunnelAccess {
@@ -141,36 +141,28 @@ function jwtExpiry(token: string): Date | undefined {
     }
 }
 
-function findDevtunnelCli(): string | undefined {
-    const name = process.platform === 'win32' ? 'devtunnel.exe' : 'devtunnel';
-    const dirs = [...(process.env.PATH ?? '').split(path.delimiter), path.join(os.homedir(), '.coc', 'bin')];
-    return dirs.map(d => d.trim() && path.join(d, name)).find(p => !!p && fs.existsSync(p)) || undefined;
-}
-
 /**
- * Default token minting: the tunnel this machine hosts (desktop-devtunnel.json in
- * the data dir) and `devtunnel token <id> --scopes connect`, run with the CLI's
- * own sign-in on this machine.
+ * Default token minting: find the Dev Tunnel exposing this server (desktop app,
+ * `COC_DEVTUNNEL_ID`, or a running `devtunnel host <id>`; see hosted-tunnel.ts)
+ * and run `devtunnel token <id> --scopes connect` with the CLI's own sign-in on
+ * this machine.
  */
-export function cliTunnelAccess(dataDir: string): () => Promise<TunnelAccess> {
+export function cliTunnelAccess(dataDir: string, getPort: () => number, overrides: Partial<FindHostedTunnelDeps> = {}): () => Promise<TunnelAccess> {
     return async () => {
-        let config: { tunnelId?: string; publicUrl?: string } = {};
-        try {
-            config = JSON.parse(fs.readFileSync(path.join(dataDir, 'desktop-devtunnel.json'), 'utf8'));
-        } catch { /* not set up */ }
-        if (!config.tunnelId || !config.publicUrl) {
-            throw new ConnectError('Dev Tunnel sharing is not set up on this server', Code.FailedPrecondition);
+        const cli = 'cli' in overrides ? overrides.cli : findDevtunnelCli();
+        const tunnel = await findHostedTunnel({ dataDir, port: getPort(), cli, ...overrides });
+        if (!tunnel) {
+            throw new ConnectError(
+                'No Dev Tunnel is sharing this server. Host one with `coc-serve-loop --tunnel-id <id>`, `devtunnel host <id>`, or the desktop app\'s Dev Tunnel menu, then try again.',
+                Code.FailedPrecondition,
+            );
         }
-        const cli = findDevtunnelCli();
         if (!cli) {throw new ConnectError('the devtunnel CLI is not installed on this server', Code.FailedPrecondition);}
-        const output = await new Promise<string>((resolve, reject) => {
-            execFile(cli, ['token', config.tunnelId!, '--scopes', 'connect'], { windowsHide: true, timeout: 30_000 }, (err, stdout, stderr) => {
-                if (err) {reject(new ConnectError(`devtunnel token failed: ${(stderr || err.message).trim()}`, Code.Unavailable));} else {resolve(stdout);}
-            });
-        });
-        const token = output.match(/[A-Za-z0-9_-]{10,}\.[A-Za-z0-9_-]{10,}\.[A-Za-z0-9_-]{10,}/)?.[0];
+        const result = await (overrides.run ?? defaultCliRunner)(cli, ['token', tunnel.tunnelId, '--scopes', 'connect']);
+        if (!result.ok) {throw new ConnectError(`devtunnel token failed: ${result.output.trim()}`, Code.Unavailable);}
+        const token = result.output.match(/[A-Za-z0-9_-]{10,}\.[A-Za-z0-9_-]{10,}\.[A-Za-z0-9_-]{10,}/)?.[0];
         if (!token) {throw new ConnectError('devtunnel token printed no token', Code.Unavailable);}
-        return { url: config.publicUrl, token, expiresAt: jwtExpiry(token) ?? new Date(Date.now() + 3_600_000) };
+        return { url: tunnel.url, token, expiresAt: jwtExpiry(token) ?? new Date(Date.now() + 3_600_000) };
     };
 }
 
@@ -184,7 +176,7 @@ export function registerDeviceService(router: ConnectRouter, deps: DeviceService
     const windowMs = deps.pairingWindowMs ?? 10 * 60_000;
     const authorizedKeys = deps.authorizedKeysPath ?? path.join(os.homedir(), '.ssh', 'authorized_keys');
     const hostKeyDir = deps.hostKeyDir ?? (process.platform === 'win32' ? path.join(process.env.ProgramData ?? 'C:\\ProgramData', 'ssh') : '/etc/ssh');
-    const mintTunnelAccess = deps.mintTunnelAccess ?? cliTunnelAccess(deps.dataDir);
+    const mintTunnelAccess = deps.mintTunnelAccess ?? cliTunnelAccess(deps.dataDir, deps.getPort);
     const devicesFile = path.join(deps.dataDir, DEVICES_FILE);
     const pairings = new Map<string, Pairing>();
 

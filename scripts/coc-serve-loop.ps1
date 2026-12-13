@@ -502,6 +502,10 @@ while ($true) {
         }
         Write-Log "Dev tunnel URL: $($tunnelSession.Url)" -Color Green
         $tunnelWatchdog = Start-DevTunnelWatchdog -TunnelSession $tunnelSession -TunnelId $TunnelId
+        # Tells the server which tunnel shares it, so phone pairing can mint
+        # connect tokens for it (Admin > Server > Phones).
+        $env:COC_DEVTUNNEL_ID = $TunnelId
+        $env:COC_DEVTUNNEL_URL = $tunnelSession.Url
     }
 
     Write-Log "=== Starting coc serve (host $BindAddress, port $Port) ===" -Color Cyan

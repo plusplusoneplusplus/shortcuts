@@ -185,9 +185,13 @@ test('remote owner capability, authoritative save and writer links stay separate
         const localOwnerId = await create(serverUrl, 'Owner');
         const remoteOwnerId = await create(remote.url, 'Owner');
         expect(localOwnerId).toBe(remoteOwnerId);
-        await page.route(`${serverUrl}/api/servers`, route => route.fulfill({
+        // The dashboard reads the server registry over Connect RPC (proto JSON).
+        await page.route(`${serverUrl}/rpc/coc.v1.RemoteServerService/ListRemoteServers`, route => route.fulfill({
             contentType: 'application/json',
-            body: JSON.stringify([{ id: 'fixture-owner', label: 'Fixture owner', status: 'online', effectiveUrl: remote.url }]),
+            body: JSON.stringify({ servers: [{
+                id: 'fixture-owner', label: 'Fixture owner', kind: 'REMOTE_SERVER_KIND_URL', address: remote.url,
+                status: 'REMOTE_SERVER_STATUS_ONLINE', effectiveUrl: remote.url,
+            }] }),
         }));
         await page.goto(`${serverUrl}/#repos/${localMemberId}/chats`);
         await openAddRepoOption(page, 'remote-new-repo-group-option');
