@@ -1,0 +1,39 @@
+import * as fs from 'fs';
+import * as path from 'path';
+import { create } from '@bufbuild/protobuf';
+import { timestampFromDate } from '@bufbuild/protobuf/wkt';
+import type { ConnectRouter } from '@connectrpc/connect';
+import { GetServerResponseSchema, ServerSchema, ServerService } from '@plusplusoneplusplus/coc-api';
+
+export interface ServerServiceDeps {
+    /** Current display name (configured server name or short host name). */
+    getName: () => string;
+    version: string;
+    identity: string;
+    startedAt: Date;
+}
+
+export function registerServerService(router: ConnectRouter, deps: ServerServiceDeps): void {
+    router.service(ServerService, {
+        getServer() {
+            return create(GetServerResponseSchema, {
+                server: create(ServerSchema, {
+                    name: deps.getName(),
+                    version: deps.version,
+                    identity: deps.identity,
+                    startedAt: timestampFromDate(deps.startedAt),
+                }),
+            });
+        },
+    });
+}
+
+/** The CoC package version (src/ and dist/ both sit three levels below package.json). */
+export function readCocVersion(): string {
+    try {
+        const pkg = JSON.parse(fs.readFileSync(path.join(__dirname, '..', '..', '..', 'package.json'), 'utf8'));
+        return typeof pkg.version === 'string' ? pkg.version : '';
+    } catch {
+        return '';
+    }
+}

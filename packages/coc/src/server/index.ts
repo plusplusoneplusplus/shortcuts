@@ -73,6 +73,8 @@ import { createQueueRuntimeConfig } from './queue/queue-runtime-config';
 import { autoUpdateBundledSkills, autoInstallDefaultSkills, autoInstallMyWorkSkills, DEFAULT_SKILLS_SETTINGS } from '@plusplusoneplusplus/forge';
 import { createCLIAIInvoker } from '../ai-invoker';
 import { shortenHostname } from './core/hostname-utils';
+import { createRpcHandler } from './rpc/rpc-handler';
+import { readCocVersion, registerServerService } from './rpc/server-service';
 import { gitInfoCache } from './git/git-info-cache';
 import { NotesGitTimerManager } from './notes/git/notes-git-timer-manager';
 import { DevTunnelConnector } from './servers/devtunnel-connector';
@@ -1019,8 +1021,16 @@ export async function createExecutionServer(options: ExecutionServerOptions = {}
         getClient: createLoopbackChatToolsClient(() => localBaseUrl),
         getRemotes: createRemoteChatToolsSource(remoteServerRuntime),
     });
+    const handleRpc = createRpcHandler(router => {
+        registerServerService(router, {
+            getName: () => runtimeConfigService.config.serve?.serverName || shortenHostname(rawHostname),
+            version: readCocVersion(),
+            identity: serverIdentity,
+            startedAt: new Date(),
+        });
+    });
     const server = http.createServer((req, res) => {
-        if (!handleMcp(req, res)) {
+        if (!handleMcp(req, res) && !handleRpc(req, res)) {
             handler(req, res);
         }
     });

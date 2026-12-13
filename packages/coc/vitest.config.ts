@@ -12,6 +12,7 @@ const resolveAlias = [
     { find: 'open-color', replacement: path.resolve(__dirname, '../../node_modules/open-color/open-color.js') },
     { find: '@plusplusoneplusplus/coc-server', replacement: path.resolve(__dirname, 'src/server/index.ts') },
     { find: '@plusplusoneplusplus/coc-agent-sdk/testing', replacement: path.resolve(__dirname, '../coc-agent-sdk/src/testing/index.ts') },
+    { find: '@plusplusoneplusplus/coc-api', replacement: path.resolve(__dirname, '../coc-api/src/index.ts') },
     { find: '@plusplusoneplusplus/coc-client', replacement: path.resolve(__dirname, '../coc-client/src/index.ts') },
     // Subpath alias must precede the core alias: Vite matches aliases in
     // order and treats a bare package name as a prefix of its subpaths.
