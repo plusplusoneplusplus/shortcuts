@@ -8,7 +8,7 @@ import {
 import { ProjectSchema, ProjectService, RepoSchema, type Project, type WatchProjectsResponse } from '../gen/coc/v1/project_pb';
 import { DeviceSchema, DeviceService, PairingMode, PairingPayloadSchema, type Device } from '../gen/coc/v1/device_pb';
 import { DocumentKind, DocumentService, DocumentSchema, type Document } from '../gen/coc/v1/document_pb';
-import { ProviderService } from '../gen/coc/v1/provider_pb';
+import { ModelSchema, ProviderService } from '../gen/coc/v1/provider_pb';
 import { ScheduleRunSchema, ScheduleRunStatus, ScheduleService, type Schedule } from '../gen/coc/v1/schedule_pb';
 import { snippetAround } from '../search';
 import { encodePairingQr } from '../pairing';
@@ -320,8 +320,37 @@ export function createMockServices(options: MockServiceOptions = {}) {
         },
     };
 
+    /** Per provider: the models turned off, and saved efforts (model id -> effort). */
+    const disabledModels = new Map<string, Set<string>>();
+    const modelEfforts = new Map<string, Record<string, string>>();
+    const providerById = (id: string) => {
+        const found = store.data.providers.find(p => p.id === id);
+        if (!found) {throw new ConnectError(`unknown provider ${id}`, Code.InvalidArgument);}
+        return found;
+    };
+    const effortsOf = (id: string) => modelEfforts.get(id) ?? {};
     const provider: ServiceImpl<typeof ProviderService> = {
         listProviders: () => ({ providers: store.data.providers, defaultProvider: store.data.defaultProvider }),
+        listModels: (req) => {
+            const off = disabledModels.get(req.provider) ?? new Set<string>();
+            return { models: providerById(req.provider).models.map(m => create(ModelSchema, {
+                ...clone(ModelSchema, m), enabled: !off.has(m.id), contextWindowTokens: 200_000n, maxPromptTokens: 180_000n, vision: true, billingMultiplier: 1,
+            })) };
+        },
+        setEnabledModels: (req) => {
+            const ids = new Set(req.modelIds);
+            disabledModels.set(req.provider, new Set(providerById(req.provider).models.map(m => m.id).filter(id => !ids.has(id))));
+            return { modelIds: req.modelIds };
+        },
+        listModelEfforts: (req) => { providerById(req.provider); return { efforts: effortsOf(req.provider) }; },
+        setModelEffort: (req) => {
+            providerById(req.provider);
+            if (!req.modelId) {throw new ConnectError('model_id is required', Code.InvalidArgument);}
+            const next = { ...effortsOf(req.provider) };
+            if (req.effort) {next[req.modelId] = req.effort;} else {delete next[req.modelId];}
+            modelEfforts.set(req.provider, next);
+            return { efforts: next };
+        },
     };
 
     const chat: ServiceImpl<typeof ChatService> = {
