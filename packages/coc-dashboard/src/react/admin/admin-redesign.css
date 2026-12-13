@@ -2285,17 +2285,23 @@
   flex-wrap: wrap;
   justify-content: flex-end;
 }
-.admin-redesign .ar-machine-label {
-  font-size: 12px;
-  color: var(--ar-muted);
-  white-space: nowrap;
+.admin-redesign .ar-machine-dot {
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  flex: none;
+  background: #16a34a;
 }
+.admin-redesign .ar-machine-dot[data-phase="busy"] { background: #d97706; }
+.admin-redesign .ar-machine-dot[data-phase="problem"] { background: var(--ar-danger); }
 .admin-redesign .ar-tab-select.ar-machine-select {
   display: block;
   width: auto;
-  padding: 4px 8px;
+  /* Room on the right for the native chevron. */
+  padding: 4px 26px 4px 8px;
   max-width: 260px;
   min-width: 0;
+  text-overflow: ellipsis;
 }
 .admin-redesign .ar-machine-status {
   display: inline-flex;

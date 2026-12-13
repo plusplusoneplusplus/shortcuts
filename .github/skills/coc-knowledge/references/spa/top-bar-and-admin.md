@@ -179,10 +179,12 @@ sections are reached with `selectOption('settings:appearance')`.
 With `features.adminMachineSwitch` (default on; an explicit false opts out) in
 the desktop shell, outside container mode, `AdminDialog` wraps `AdminPanel` in
 `AdminTargetProvider` + `AdminTargetGate` (`admin/adminTarget.tsx`). The flag is read once per open from
-the connected server. A "Configure machine" `<select>` in the Admin top bar lists
-the connected server first, then the connected server's registry
-(`servers.list()`, never the target's). Rows show credential-free connection
-hints for duplicate labels and status text. Selection is in-memory only: every
+the connected server. A machine `<select>` (status dot + name, aria-label "Machine to
+configure") in the Admin top bar lists the connected server first, then the connected
+server's registry (`servers.list()`, never the target's). Options show the name,
+credential-free connection hints for duplicate labels, and status text only for a
+machine that is not Online; the status words beside it show only while connecting or
+failing. Selection is in-memory only: every
 dialog mount starts on the connected server unless an effort-tier configuration link
 specifies an owner endpoint. That entry resolves the exact registered machine before
 mounting settings and keeps the normal health/identity and feature gates. Unsupported

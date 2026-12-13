@@ -9,7 +9,7 @@
  * where to turn it on.
  */
 
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import { Fragment, useCallback, useEffect, useMemo, useState } from 'react';
 import { CocApiError } from '@plusplusoneplusplus/coc-client';
 import { getSpaCocClientErrorMessage } from '../../api/cocClient';
 import { SettingsCard } from '../SettingsCard';
@@ -103,9 +103,9 @@ function InstalledView({ api, state, run, onBrowse, onChecked }: { api: PluginsA
                 description="Each plugin is on for every Claude and Copilot chat unless you turn it off here, in a project, or in a chat. Plugins installed straight into Claude Code or Copilot CLI are not loaded in CoC."
                 data-testid="plugins-installed-card">
                 {state.plugins.length === 0 && (
-                    <p className="ar-hint" data-testid="plugins-installed-empty">
-                        No plugins yet. <button type="button" className="ar-btn ar-btn-ghost ar-btn-sm" onClick={onBrowse}>Browse plugins</button>
-                    </p>
+                    <div className="ar-row ar-hint" data-testid="plugins-installed-empty">
+                        <span>No plugins yet. <button type="button" className="ar-btn ar-btn-ghost ar-btn-sm" onClick={onBrowse}>Browse plugins</button></span>
+                    </div>
                 )}
                 {state.plugins.map(p => (
                     <InstalledRow key={p.id} plugin={p} on={isGloballyOn(state.enablement, p.id)}
@@ -190,7 +190,7 @@ function MarketplacesView({ api, marketplaces, run }: { api: PluginsApi; marketp
         <SettingsCard title="Marketplaces"
             description="GitHub repos with a plugin catalog (.claude-plugin/marketplace.json or similar). Private repos use the connected GitHub account picked for that repo in Providers > Accounts."
             data-testid="plugins-marketplaces-card">
-            {marketplaces.length === 0 && <p className="ar-hint" data-testid="plugins-marketplaces-empty">No marketplaces yet.</p>}
+            {marketplaces.length === 0 && <div className="ar-row ar-hint" data-testid="plugins-marketplaces-empty">No marketplaces yet.</div>}
             {marketplaces.map(m => <MarketplaceRow key={m.name} marketplace={m}
                 onRefresh={() => run(() => api.refreshMarketplace(m.name), `Refreshed ${m.name}`)}
                 onRemove={force => run(() => api.removeMarketplace(m.name, force), `Removed ${m.name}`)} />)}
@@ -273,10 +273,11 @@ function BrowseView({ api, hasMarketplaces, run, onAddMarketplace }: { api: Plug
                 <input className="ar-input" style={{ width: '100%' }} value={query} onChange={e => setQuery(e.target.value)}
                     placeholder="Search plugins" aria-label="Search plugins" data-testid="plugins-search" />
             </div>
-            {entries === null && <p className="ar-hint">Loading…</p>}
-            {entries !== null && shown.length === 0 && <p className="ar-hint" data-testid="plugins-browse-empty">No plugins match.</p>}
+            {entries === null && <div className="ar-row ar-hint">Loading…</div>}
+            {entries !== null && shown.length === 0 && <div className="ar-row ar-hint" data-testid="plugins-browse-empty">No plugins match.</div>}
             {shown.map(e => (
-                <div key={e.id} className="ar-row" data-testid={`catalog-row-${e.id}`}>
+                <Fragment key={e.id}>
+                <div className="ar-row" data-testid={`catalog-row-${e.id}`}>
                     <div className="ar-label-block min-w-0">
                         <div className="ar-name">{e.name} <span className="ar-muted">{e.version ? `v${e.version} · ` : ''}{e.marketplace}</span></div>
                         {e.description && <div className="ar-hint">{e.description}</div>}
@@ -286,14 +287,14 @@ function BrowseView({ api, hasMarketplaces, run, onAddMarketplace }: { api: Plug
                             ? <span className="ar-badge" data-testid="catalog-installed">Installed</span>
                             : !e.supported
                                 ? <span className="ar-badge" title="Only GitHub and in-repo plugin sources are supported for now." data-testid="catalog-unsupported">Unsupported source</span>
-                                : <button type="button" className="ar-btn ar-btn-sm" onClick={() => setPending(e)} data-testid="catalog-install">Install</button>}
+                                : pending?.id === e.id ? null
+                                : <button type="button" className="ar-btn ar-btn-sm" disabled={pending !== null} onClick={() => setPending(e)} data-testid="catalog-install">Install</button>}
                     </div>
                 </div>
-            ))}
-            {pending && (
+                {/* The confirm opens right under the row that asked for it. */}
+                {pending?.id === e.id && (
                 <div className="ar-row" role="alertdialog" aria-label={`Install ${pending.name}`} data-testid="plugins-install-confirm">
                     <div className="ar-label-block">
-                        <div className="ar-name">Install {pending.name} from {pending.marketplace}?</div>
                         <div className="ar-hint">{TRUST_WARNING} It turns on for every Claude and Copilot chat; you can turn it off afterwards.</div>
                     </div>
                     <div className="ar-control" style={{ gap: 6 }}>
@@ -307,7 +308,9 @@ function BrowseView({ api, hasMarketplaces, run, onAddMarketplace }: { api: Plug
                         <button type="button" className="ar-btn ar-btn-ghost ar-btn-sm" onClick={() => setPending(null)} data-testid="plugins-install-cancel">Cancel</button>
                     </div>
                 </div>
-            )}
+                )}
+                </Fragment>
+            ))}
         </SettingsCard>
     );
 }
