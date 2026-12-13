@@ -13,7 +13,7 @@
  * - unknown extensions → `plaintext`
  * - AC-05: `:line` and `:start-end` become a `highlightRange`; no line → none;
  *   out-of-range clamps; a changed range re-applies without a remount;
- *   rendered markdown still highlights the matching `.md-line` row
+ *   rendered markdown highlights the block covering the line
  */
 /* @vitest-environment jsdom */
 
@@ -83,9 +83,10 @@ describe('SourceCanvasBody (AC-04)', () => {
             // Default: rendered markdown (not the code viewer).
             const body = getByTestId('source-canvas-markdown');
             expect(body.classList.contains('markdown-body')).toBe(true);
-            // renderMarkdownToHtml emits styled md-line/md-h1/md-bold spans.
-            expect(body.querySelector('.md-h1')).not.toBeNull();
-            expect(body.querySelector('.md-bold')).not.toBeNull();
+            // The shared renderer emits real elements, not the raw markers.
+            expect(body.querySelector('h1')?.textContent).toBe('Heading');
+            expect(body.querySelector('strong')?.textContent).toBe('bold');
+            expect(body.textContent).not.toContain('#');
             expect(queryByTestId('source-canvas-source')).toBeNull();
 
             // Toggle exists and starts in "show Raw" state.
@@ -114,7 +115,7 @@ describe('SourceCanvasBody (AC-04)', () => {
             const { getByTestId } = render(
                 <SourceCanvasBody fileName="notes.txt" content={'# Hi\n'} language="markdown" />,
             );
-            expect(getByTestId('source-canvas-markdown').querySelector('.md-h1')).not.toBeNull();
+            expect(getByTestId('source-canvas-markdown').querySelector('h1')).not.toBeNull();
         });
     });
 
@@ -229,19 +230,19 @@ describe('SourceCanvasBody (AC-04)', () => {
             expect(getByTestId('mock-monaco-editor').getAttribute('data-highlight-start')).toBe('');
         });
 
-        it('highlights the matching .md-line row in rendered markdown', () => {
-            const md = '# Title\n\nAlpha line\nBravo line\n';
+        it('highlights the block covering the line in rendered markdown', () => {
+            const md = '# Title\n\nAlpha line\nBravo line\n\nCharlie\n';
             const { getByTestId } = render(
-                <SourceCanvasBody fileName="notes.md" content={md} line={3} />,
+                <SourceCanvasBody fileName="notes.md" content={md} line={4} />,
             );
             const body = getByTestId('source-canvas-markdown');
-            const row = body.querySelector('.md-line[data-line="3"]') as HTMLElement;
+            const row = body.querySelector('[data-line-start="3"]') as HTMLElement;
             expect(row).not.toBeNull();
             expect(row.classList.contains(HIGHLIGHT)).toBe(true);
-            expect(row.textContent).toContain('Alpha line');
-            // Other lines are not highlighted.
+            expect(row.textContent).toContain('Bravo line');
+            // Other blocks are not highlighted.
             const otherHighlighted = Array.from(
-                body.querySelectorAll('.md-line'),
+                body.querySelectorAll('[data-line-start]'),
             ).filter((r) => r.classList.contains(HIGHLIGHT));
             expect(otherHighlighted).toHaveLength(1);
             expect(scrollIntoView).toHaveBeenCalled();

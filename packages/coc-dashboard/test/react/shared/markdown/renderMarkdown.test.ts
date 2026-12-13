@@ -1,0 +1,179 @@
+import { describe, it, expect, afterEach, vi } from 'vitest';
+import { renderMarkdown, headingSlug } from '../../../../src/shared/markdown/renderMarkdown';
+
+function dom(html: string): HTMLElement {
+    const root = document.createElement('div');
+    root.innerHTML = html;
+    return root;
+}
+
+function blocks(html: string): { tag: string; start: number; end: number }[] {
+    return Array.from(dom(html).children).map(el => ({
+        tag: el.tagName.toLowerCase(),
+        start: Number(el.getAttribute('data-line-start')),
+        end: Number(el.getAttribute('data-line-end')),
+    }));
+}
+
+describe('renderMarkdown', () => {
+    afterEach(() => { delete (globalThis as any).hljs; });
+
+    it('renders real markdown instead of showing the markers', () => {
+        const root = dom(renderMarkdown('# Title\n\nSome **bold** and `code`.\n'));
+        expect(root.querySelector('h1')?.textContent).toBe('Title');
+        expect(root.querySelector('strong')?.textContent).toBe('bold');
+        expect(root.querySelector('code')?.textContent).toBe('code');
+        expect(root.textContent).not.toContain('#');
+        expect(root.textContent).not.toContain('`');
+        expect(root.textContent).not.toContain('**');
+    });
+
+    it('returns an empty string for empty input', () => {
+        expect(renderMarkdown('')).toBe('');
+    });
+
+    it('stamps every top-level block with its source lines', () => {
+        const src = [
+            '# Title',          // 1
+            '',                 // 2
+            'para line one',    // 3
+            'para line two',    // 4
+            '',                 // 5
+            '- a',              // 6
+            '- b',              // 7
+            '',                 // 8
+            '```ts',            // 9
+            'const x = 1;',     // 10
+            '```',              // 11
+        ].join('\n');
+        expect(blocks(renderMarkdown(src))).toEqual([
+            { tag: 'h1', start: 1, end: 1 },
+            { tag: 'p', start: 3, end: 4 },
+            { tag: 'ul', start: 6, end: 7 },
+            { tag: 'div', start: 9, end: 11 },
+        ]);
+    });
+
+    it('counts stripped frontmatter in the line numbers', () => {
+        const html = renderMarkdown('---\ntitle: x\n---\n# Heading\n\nText', { stripFrontmatter: true });
+        expect(html).not.toContain('title: x');
+        expect(blocks(html)).toEqual([
+            { tag: 'h1', start: 4, end: 4 },
+            { tag: 'p', start: 6, end: 6 },
+        ]);
+    });
+
+    it('keeps frontmatter as content when not stripping', () => {
+        expect(renderMarkdown('---\ntitle: x\n---\nbody')).toContain('title: x');
+    });
+
+    it('does not break paragraphs on single newlines (GitHub style)', () => {
+        const root = dom(renderMarkdown('one\ntwo'));
+        expect(root.querySelector('br')).toBeNull();
+        expect(root.querySelectorAll('p')).toHaveLength(1);
+    });
+
+    it('highlights fenced code with highlight.js and keeps the code block chrome', () => {
+        (globalThis as any).hljs = {
+            highlight: (code: string, { language }: { language: string }) => ({ value: `<span class="hljs-${language}">${code}</span>` }),
+            highlightAuto: (code: string) => ({ value: code }),
+        };
+        const root = dom(renderMarkdown('```ts\nconst x = 1;\n```'));
+        const container = root.querySelector('.code-block-container');
+        expect(container).not.toBeNull();
+        expect(container?.querySelector('.hljs-ts')).not.toBeNull();
+        expect(container?.querySelector('.line-number')).not.toBeNull();
+    });
+
+    it('escapes code when highlight.js is missing', () => {
+        const html = renderMarkdown('```html\n<script>x</script>\n```');
+        expect(html).not.toContain('<script>');
+        expect(dom(html).textContent).toContain('<script>x</script>');
+    });
+
+    it('turns mermaid fences into diagram containers', () => {
+        const root = dom(renderMarkdown('```mermaid\ngraph TD; A-->B\n```'));
+        expect(root.querySelector('.mermaid-container')).not.toBeNull();
+        expect(root.querySelector('.code-block-container')).toBeNull();
+    });
+
+    it('wraps tables with the shared styling and a copy button', () => {
+        const src = '| a | b |\n|---|---|\n| 1 | **2** |';
+        const root = dom(renderMarkdown(src));
+        const container = root.querySelector('.md-table-container');
+        expect(container?.getAttribute('data-line-start')).toBe('1');
+        expect(container?.getAttribute('data-line-end')).toBe('3');
+        expect(container?.querySelector('table.md-table strong')?.textContent).toBe('2');
+        expect(container?.querySelector('.md-table-copy-btn')?.getAttribute('data-table-markdown')).toBe(src);
+    });
+
+    it('escapes raw HTML', () => {
+        const html = renderMarkdown('<img src=x onerror=alert(1)>\n\ntext <b>bold</b>');
+        expect(html).not.toContain('<img src=x');
+        expect(html).not.toContain('<b>');
+        expect(html).toContain('&lt;b&gt;');
+    });
+
+    it('gives headings unique GitHub-style ids and renders in-page links as anchor links', () => {
+        const root = dom(renderMarkdown('# Hello World!\n\n## Hello World!\n\n[jump](#hello-world)'));
+        expect(Array.from(root.querySelectorAll('h1, h2')).map(h => h.id)).toEqual(['hello-world', 'hello-world-1']);
+        const link = root.querySelector('a.md-anchor-link');
+        expect(link?.getAttribute('data-anchor')).toBe('hello-world');
+    });
+
+    it('opens external links in a new tab and tags local file links', () => {
+        const root = dom(renderMarkdown('[ext](https://example.com) [file](./docs/a.md)'));
+        const ext = root.querySelector('a[href="https://example.com"]');
+        expect(ext?.getAttribute('target')).toBe('_blank');
+        expect(ext?.getAttribute('rel')).toContain('noopener');
+        expect(root.querySelector('a[href="./docs/a.md"]')?.classList.contains('md-local-file-link')).toBe(true);
+    });
+
+    it('drops script URLs from links and images', () => {
+        const root = dom(renderMarkdown('[bad](javascript:alert(1)) ![img](javascript:alert(2))'));
+        expect(root.querySelector('a')).toBeNull();
+        expect(root.querySelector('img')).toBeNull();
+        expect(root.textContent).toContain('bad');
+    });
+
+    it('renders local images by path for the image loader and html embeds when enabled', () => {
+        expect(dom(renderMarkdown('![shot](img/a.png)')).querySelector('img')?.getAttribute('data-local-path')).toBe('img/a.png');
+        expect(dom(renderMarkdown('![page](demo.html)', { htmlEmbedEnabled: true })).querySelector('.md-html-embed')).not.toBeNull();
+    });
+
+    it('renders inline math with KaTeX', () => {
+        expect(renderMarkdown('Area $a^2$ here')).toContain('katex');
+    });
+
+    it('resolves reference-style links across blocks', () => {
+        const root = dom(renderMarkdown('See [docs][d].\n\n[d]: https://example.com/docs'));
+        expect(root.querySelector('a')?.getAttribute('href')).toBe('https://example.com/docs');
+    });
+});
+
+describe('headingSlug', () => {
+    it('matches GitHub slugs', () => {
+        expect(headingSlug('Hello, World!')).toBe('hello-world');
+        expect(headingSlug('API v2 `config`')).toBe('api-v2-config');
+    });
+});
+
+describe('in-document anchor links', () => {
+    it('scroll to the heading in their own markdown view without changing the location hash', async () => {
+        await import('../../../../src/react/shared/file-path/file-path-preview');
+        const root = document.createElement('div');
+        root.className = 'markdown-body';
+        root.innerHTML = renderMarkdown('[Go](#target)\n\n## Target');
+        document.body.appendChild(root);
+        const heading = root.querySelector('h2')!;
+        const scrollIntoView = vi.fn();
+        heading.scrollIntoView = scrollIntoView;
+        const hash = location.hash;
+        const event = new MouseEvent('click', { bubbles: true, cancelable: true });
+        root.querySelector('a.md-anchor-link')!.dispatchEvent(event);
+        expect(event.defaultPrevented).toBe(true);
+        expect(scrollIntoView).toHaveBeenCalled();
+        expect(location.hash).toBe(hash);
+        root.remove();
+    });
+});

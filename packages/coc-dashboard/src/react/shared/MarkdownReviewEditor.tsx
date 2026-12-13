@@ -311,6 +311,7 @@ export function MarkdownReviewEditor({
         stripFrontmatter: true,
         viewMode,
         comments: renderComments,
+        lineAnchoredComments: true,
     });
 
     const showCommentListPanel = comments.length > 0;

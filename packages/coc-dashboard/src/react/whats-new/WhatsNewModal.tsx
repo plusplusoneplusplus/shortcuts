@@ -8,13 +8,13 @@
  * and closes for good.
  *
  * The notes come from a GitHub release body, i.e. untrusted markdown. They go
- * through `renderMarkdownToHtml`, the shared renderer that HTML-escapes every
+ * through `renderMarkdown`, the shared renderer that HTML-escapes every
  * source line before highlighting it — raw input is never injected as-is.
  */
 
 import { useEffect } from 'react';
 import ReactDOM from 'react-dom';
-import { renderMarkdownToHtml } from '../../diff/markdown-renderer';
+import { renderMarkdown } from '../../shared/markdown/renderMarkdown';
 import { usePortalContainer } from '../ui/usePortalContainer';
 import { useWhatsNew } from './useWhatsNew';
 
@@ -37,7 +37,7 @@ export function WhatsNewModal() {
 
     if (!content || !portalContainer) return null;
 
-    const html = renderMarkdownToHtml(content.notes);
+    const html = renderMarkdown(content.notes);
 
     return ReactDOM.createPortal(
         <div
@@ -85,7 +85,7 @@ export function WhatsNewModal() {
 
                 {/* Long notes scroll here; the footer dismiss action stays reachable. */}
                 <div
-                    className="markdown-body min-h-0 flex-1 overflow-y-auto px-5 py-4 text-sm text-gray-800 dark:text-gray-200"
+                    className="markdown-body md-document min-h-0 flex-1 overflow-y-auto px-5 py-4 text-sm text-gray-800 dark:text-gray-200"
                     data-testid="whats-new-notes"
                     dangerouslySetInnerHTML={{ __html: html }}
                 />

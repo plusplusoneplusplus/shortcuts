@@ -21,6 +21,8 @@ import {
 import {
     // Line-level rendering
     applyMarkdownHighlighting,
+    DEFAULT_HTML_EMBED_HEIGHT,
+    isEmbeddableHtmlPath,
     applySourceModeHighlighting,
     // Comment highlight helpers
     getHighlightColumnsForLine,
@@ -28,6 +30,9 @@ import {
 } from '@plusplusoneplusplus/forge/editor/rendering';
 
 import type { CommentSelection } from '@plusplusoneplusplus/forge/editor/types';
+
+/** Forge block renderers the shared document renderer (`shared/markdown/renderMarkdown.ts`) builds on. */
+export { renderCodeBlock, renderMermaidContainer, DEFAULT_HTML_EMBED_HEIGHT, isEmbeddableHtmlPath };
 
 import { matchMathAtStart } from '@plusplusoneplusplus/tiptap-kit/math';
 import { renderMath } from '@plusplusoneplusplus/tiptap-kit/math';

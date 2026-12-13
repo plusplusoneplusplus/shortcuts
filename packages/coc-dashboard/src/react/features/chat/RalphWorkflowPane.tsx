@@ -10,7 +10,7 @@ import { useEffect, useState } from 'react';
 import { cn } from '../../ui/cn';
 import { formatRelativeTime } from '../../utils/format';
 import { MarkdownView } from '../../shared/MarkdownView';
-import { renderMarkdownToHtml } from '../../../diff/markdown-renderer';
+import { renderMarkdown } from '../../../shared/markdown/renderMarkdown';
 import type {
     CleanupWorktreeResponse,
     ParsedProgressSection,
@@ -313,7 +313,7 @@ function RalphSessionFileBrowser(props: RalphSessionFileBrowserProps): React.Rea
 
                     <div className="min-w-0 flex-1 overflow-auto bg-white p-3 dark:bg-zinc-950" data-testid="ralph-session-file-content">
                         {selectedFile && isMarkdownSessionFile(selectedFile.name) ? (
-                            <MarkdownView html={renderMarkdownToHtml(selectedFile.content)} />
+                            <MarkdownView html={renderMarkdown(selectedFile.content)} />
                         ) : selectedFile && selectedText ? (
                             <div className="flex min-h-full flex-col gap-2">
                                 {selectedText.warning && (

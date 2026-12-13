@@ -41,7 +41,7 @@ describe('useMarkdownPreview', () => {
         );
 
         expect(result.current.html).toContain('Hello');
-        expect(result.current.html).toContain('data-line=');
+        expect(result.current.html).toContain('data-line-start=');
     });
 
     it('returns empty HTML when content is empty', () => {
@@ -343,7 +343,7 @@ describe('useMarkdownPreview', () => {
                 })
             );
 
-            expect(result.current.html).toContain('data-line=');
+            expect(result.current.html).toContain('data-line-start=');
         });
 
         it('switching from review to source updates html', () => {

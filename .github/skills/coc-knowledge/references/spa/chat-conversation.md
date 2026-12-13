@@ -144,6 +144,14 @@ breaks. Escapes, code and other raw HTML remain literal in chat and previews, in
 interactive table upgrades. The raw toggle shows literal source. Local markdown anchors
 (relative, absolute, Windows, `file:`) get `md-local-file-link--html|--source`, which CSS
 renders as a trailing browser/code icon; external and other-scheme links stay plain.
+Read-only documents (file previews, Explorer preview, tool-result popover, What's New,
+AI replies on comments, Ralph pane, work item description, rendered Markdown diff) render
+through `shared/markdown/renderMarkdown.ts`: GFM without `breaks`, Forge `renderCodeBlock`
+with highlight.js, mermaid containers, `md-table` tables with a copy button, escaped raw
+HTML, GitHub-style heading ids with `.md-anchor-link` scroll handling in
+`file-path-preview.ts`, and `data-line-start`/`data-line-end` raw-file lines on every
+top-level block (line-range highlight and the Attach-as-context selection use them). Hosts
+add `md-document` next to `markdown-body` for the semantic element styles.
 Markdown CoC did not write (Ask User questions, pull request
 descriptions) goes through `shared/markdown/safeMarkdown.ts` instead: raw HTML escaped
 except `<br>`, link and image URLs limited to http(s), mailto, anchors and relative
@@ -683,9 +691,9 @@ the answer attaches to that message's Side notes row. Components live under
 `QuickAskPill`, `QuickAskSidenotePopover`, `QuickAskTurnLayer` — plumbed from `ChatDetail`
 through `ConversationArea` to `ConversationTurnBubble`.
 
-Answers render with `chatMarkdownToHtml` (no `wsId`, embeds off). The notes live-preview
-renderer `renderMarkdownToHtml` keeps source markers in `.md-marker` spans and serves
-editable file previews.
+Answers render with `chatMarkdownToHtml` (no `wsId`, embeds off). The per-line renderer
+`renderMarkdownToHtml` keeps source markers in `.md-marker` spans; only the inline-comment
+review surfaces (`MarkdownReviewEditor`, work item plan, `lineAnchoredComments`) still use it.
 
 ### Markdown block controls
 

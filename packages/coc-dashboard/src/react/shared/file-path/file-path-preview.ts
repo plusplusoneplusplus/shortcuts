@@ -986,6 +986,19 @@ function initFilePathPreviewDelegation(): void {
         event.stopPropagation();
     });
 
+    // In-document `#anchor` links from the shared renderer scroll to the heading
+    // inside their own markdown view; the router owns the location hash.
+    document.body.addEventListener('click', (event) => {
+        if (event.defaultPrevented || !(event.target instanceof Element)) return;
+        const link = event.target.closest<HTMLAnchorElement>('a.md-anchor-link[data-anchor]');
+        if (!link) return;
+        event.preventDefault();
+        const root = link.closest('.markdown-body') ?? document;
+        const anchor = link.getAttribute('data-anchor') ?? '';
+        const heading = anchor ? root.querySelector(`[id="${CSS.escape(anchor)}"]`) : null;
+        heading?.scrollIntoView?.({ block: 'start', behavior: 'smooth' });
+    });
+
     // Click delegation for markdown file links: `.md-link` spans from the shared
     // renderer, plus local `<a href>` links from chat's marked renderer.
     document.body.addEventListener('click', (event) => {

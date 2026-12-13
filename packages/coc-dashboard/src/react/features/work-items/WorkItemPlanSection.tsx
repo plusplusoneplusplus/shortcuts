@@ -446,6 +446,7 @@ export function WorkItemPlanSection({
         containerRef: previewRef,
         loading: loadingVersion,
         comments: renderComments,
+        lineAnchoredComments: true,
     });
 
     const openCommentCount = planComments.filter(c => c.status === 'open').length;

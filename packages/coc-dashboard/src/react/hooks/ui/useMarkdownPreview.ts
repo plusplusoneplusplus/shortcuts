@@ -5,6 +5,7 @@
 
 import { useEffect } from 'react';
 import { renderMarkdownToHtml, renderSourceModeToHtml, type RenderOptions } from '../../../diff/markdown-renderer';
+import { renderMarkdown } from '../../../shared/markdown/renderMarkdown';
 import { useMermaid } from './useMermaid';
 import { useCodeBlockActions } from './useCodeBlockActions';
 
@@ -21,6 +22,11 @@ export interface UseMarkdownPreviewOptions extends RenderOptions {
      * - 'source': lightweight source view — renderSourceModeToHtml only, no post-render effects
      */
     viewMode?: 'review' | 'source';
+    /**
+     * Render with the per-line `div.md-line` highlighter that inline review
+     * comments still anchor to. Everything else uses the shared renderer.
+     */
+    lineAnchoredComments?: boolean;
 }
 
 export interface UseMarkdownPreviewResult {
@@ -33,6 +39,7 @@ export function useMarkdownPreview({
     containerRef,
     loading,
     viewMode,
+    lineAnchoredComments,
     ...renderOptions
 }: UseMarkdownPreviewOptions): UseMarkdownPreviewResult {
     const isSourceMode = viewMode === 'source';
@@ -40,7 +47,9 @@ export function useMarkdownPreview({
     const html = !loading && content
         ? isSourceMode
             ? renderSourceModeToHtml(content)
-            : renderMarkdownToHtml(content, renderOptions)
+            : lineAnchoredComments
+                ? renderMarkdownToHtml(content, renderOptions)
+                : renderMarkdown(content, renderOptions)
         : '';
 
     // Trigger highlight.js on code blocks NOT already rendered by renderCodeBlock.
