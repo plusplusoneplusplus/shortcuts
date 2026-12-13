@@ -80,11 +80,17 @@ async function main(): Promise<void> {
         setupServerLogging: SetupServerLogging;
     };
     // eslint-disable-next-line @typescript-eslint/no-var-requires
-    const { createProcessStore, loadConfigFile } = require('@plusplusoneplusplus/coc/config') as {
+    const { createProcessStore, loadConfigFile, setConfigFilePathOverride, configFilePathForDataDir } = require('@plusplusoneplusplus/coc/config') as {
         createProcessStore: CreateProcessStore;
         loadConfigFile: LoadConfigFile;
+        setConfigFilePathOverride: (configPath: string | undefined) => void;
+        configFilePathForDataDir: (dataDir: string) => string;
     };
 
+    // The config file lives with the data: `<dataDir>/config.yaml` (the usual
+    // `~/.coc/config.yaml` for the default data dir), so a separate
+    // COC_DESKTOP_DATA_DIR never reads or rewrites the real one.
+    setConfigFilePathOverride(configFilePathForDataDir(dataDir));
     const fileConfig = loadConfigFile();
 
     // Wire logging BEFORE the server boots so request/AI/SDK logs are captured
