@@ -78,6 +78,8 @@ import { autoUpdateBundledSkills, autoInstallDefaultSkills, autoInstallMyWorkSki
 import { createCLIAIInvoker } from '../ai-invoker';
 import { shortenHostname } from './core/hostname-utils';
 import { createRpcHandler } from './rpc/rpc-handler';
+import { registerMessagingService } from './rpc/messaging-service';
+import { TeamsChatsRuntime } from './messaging/teams-chats-runtime';
 import { readCocVersion, registerServerService } from './rpc/server-service';
 import { registerDeviceService } from './rpc/device-service';
 import { registerDocumentService } from './rpc/document-service';
@@ -153,6 +155,7 @@ interface CloseHandlerDeps {
     teamsMessagingManager?: { disconnect(): Promise<void>; disconnectForShutdown?(): Promise<void>; dispose?(): void };
     teamsIc3OwnCommands?: { dispose(): Promise<void> };
     teamsReactions?: { dispose(): Promise<void> };
+    teamsChats?: { dispose(): void };
     whatsappMessagingManager?: { disconnect(): Promise<void>; disconnectForShutdown?(): Promise<void>; dispose(): void };
     syncEngines?: Map<string, SyncEngine>;
     autoPullManager?: { dispose(): void };
@@ -177,6 +180,7 @@ function buildCloseHandler(deps: CloseHandlerDeps): (opts?: ServerCloseOptions) 
         await deps.canvasExtensionsDispose?.();
         await deps.teamsReactions?.dispose();
         await deps.teamsIc3OwnCommands?.dispose();
+        deps.teamsChats?.dispose();
         staleDetector.dispose();
         outputPruner.stopListening();
         deps.heapMonitor.dispose();
@@ -1026,6 +1030,7 @@ export async function createExecutionServer(options: ExecutionServerOptions = {}
         startProjectThread: sendToConversationRuntime?.projectThreads
             ? request => sendToConversationRuntime!.projectThreads!.start({ ...request, mode: request.mode === 'ask' ? 'ask' : 'autopilot' }) : undefined,
     });
+    const teamsChats = new TeamsChatsRuntime({ teams: teamsMessagingManager, dataDir });
     const handleRpc = createRpcHandler(router => {
         registerServerService(router, {
             getName: () => runtimeConfigService.config.serve?.serverName || shortenHostname(rawHostname),
@@ -1038,6 +1043,7 @@ export async function createExecutionServer(options: ExecutionServerOptions = {}
         registerChatService(router, { dataDir, store, getLocalBaseUrl: () => localBaseUrl, pullRequests: createChatPullRequests({ store, dataDir }) });
         registerDocumentService(router, { store, getLocalBaseUrl: () => localBaseUrl });
         registerScheduleService(router, { dataDir, store, getLocalBaseUrl: () => localBaseUrl });
+        registerMessagingService(router, teamsChats);
         registerRepoService(router, { getLocalBaseUrl: () => localBaseUrl });
         registerDeviceService(router, {
             dataDir,
@@ -1248,7 +1254,7 @@ export async function createExecutionServer(options: ExecutionServerOptions = {}
             backgroundScheduler,
             mcpOauthDispose: mcpOauthInfra?.dispose,
             teamsMessagingManager,
-            teamsIc3OwnCommands, teamsReactions,
+            teamsIc3OwnCommands, teamsReactions, teamsChats,
             whatsappMessagingManager,
             syncEngines,
             workItemGitHubPullPoller,

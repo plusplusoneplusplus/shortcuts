@@ -23,6 +23,7 @@ import {
     GLOBAL_WORKSPACE_ID,
     ARTIFACTS_HASH,
     INBOX_HASH,
+    MESSAGES_HASH,
     NEW_GLOBAL_CHAT_HASH,
     PROJECTS_HASH,
     SCHEDULED_HASH,
@@ -56,6 +57,8 @@ export interface ProjectSidebarProps {
     /** Selection id of the project or repo the main pane shows, if any. */
     activeSelectionId: string | null;
     inboxCount: number;
+    /** Unread Teams messages; `null` hides Messages (Teams chats not set up). */
+    messagesUnread?: number | null;
     /** Pin keys (see `pinKey`), newest pin first. */
     pinned: string[];
     /** Selection ids of projects with chats running or queued. */
@@ -93,7 +96,7 @@ const ROW = 'flex w-full items-center gap-2.5 rounded-md px-2 py-1.5 [@media(poi
 const ACTIVE = 'bg-[#e4e4e4] dark:bg-[#37373d] font-semibold';
 const HEADING = 'flex w-full items-center gap-1 px-2 pb-1 pt-3 text-[11.5px] font-medium text-[#616161] dark:text-[#a0a0a0]';
 
-function Icon({ name }: { name: 'new' | 'search' | 'projects' | 'artifacts' | 'scheduled' | 'inbox' | 'group' | 'repo' | 'chat' }) {
+function Icon({ name }: { name: 'new' | 'search' | 'projects' | 'artifacts' | 'scheduled' | 'inbox' | 'messages' | 'group' | 'repo' | 'chat' }) {
     const paths: Record<typeof name, JSX.Element> = {
         new: <path d="M8 3v10M3 8h10" />,
         search: <><circle cx="7" cy="7" r="4.5" /><path d="M10.5 10.5 14 14" /></>,
@@ -102,6 +105,7 @@ function Icon({ name }: { name: 'new' | 'search' | 'projects' | 'artifacts' | 's
         scheduled: <><circle cx="8" cy="8" r="5.75" /><path d="M8 4.75V8l2.25 1.5" /></>,
         chat: <path d="M2.5 3.5h11v7h-6l-3 2.5v-2.5h-2z" />,
         inbox: <><path d="M2 9.5 3.8 3.5h8.4L14 9.5V13H2z" /><path d="M2 9.5h3.5l1 1.5h3l1-1.5H14" /></>,
+        messages: <><path d="M2.5 3.5h11v7.5H7l-3 2.5V11H2.5z" /><path d="M5 6.25h6M5 8.5h4" /></>,
         group: <><rect x="1.5" y="3" width="13" height="10" rx="1.5" /><path d="M1.5 6h13" /></>,
         repo: <path d="M2 4.5A1.5 1.5 0 0 1 3.5 3H6l1.5 1.5h5A1.5 1.5 0 0 1 14 6v5.5A1.5 1.5 0 0 1 12.5 13h-9A1.5 1.5 0 0 1 2 11.5z" />,
     };
@@ -137,7 +141,7 @@ function readOpen(key: string): boolean {
 }
 
 export function ProjectSidebar({
-    projectSections, repos, recents, route, activeSelectionId, inboxCount, pinned, runningProjects, onTogglePin,
+    projectSections, repos, recents, route, activeSelectionId, inboxCount, messagesUnread = null, pinned, runningProjects, onTogglePin,
     onNewProject, footer, className, macTitleBar = false, titleBarNav, archived = [], onProjectAction, onRenameProject,
 }: ProjectSidebarProps) {
     const quickSwitcherEnabled = useQuickSwitcherEnabled();
@@ -199,9 +203,9 @@ export function ProjectSidebar({
                 </a>
                 {onProjectAction ? (
                     <ProjectMenuButton project={project} pinned={isPinned(key)} onAction={action => {
-                        if (action === 'pin') onTogglePin(key);
-                        else if (action === 'rename') { if (onRenameProject) setRenamingId(project.selectionId); }
-                        else onProjectAction(action, project);
+                        if (action === 'pin') {onTogglePin(key);}
+                        else if (action === 'rename') { if (onRenameProject) {setRenamingId(project.selectionId);} }
+                        else {onProjectAction(action, project);}
                     }} />
                 ) : (
                     <PinButton pinned={isPinned(key)} label={project.name} onClick={() => onTogglePin(key)} />
@@ -244,6 +248,12 @@ export function ProjectSidebar({
                     <Icon name="inbox" /><span className="flex-1">Inbox</span>
                     {inboxCount > 0 && <span className="rounded-full bg-[#c2410c] px-1.5 text-[11px] font-semibold text-white">{inboxCount}</span>}
                 </a>
+                {messagesUnread !== null && (
+                    <a href={MESSAGES_HASH} data-testid="projects-messages" className={cn(ROW, route.kind === 'messages' && ACTIVE)}>
+                        <Icon name="messages" /><span className="flex-1">Messages</span>
+                        {messagesUnread > 0 && <span data-testid="projects-messages-unread" className="rounded-full bg-[#0078d4] px-1.5 text-[11px] font-semibold text-white">{messagesUnread}</span>}
+                    </a>
+                )}
             </div>
 
             <div className="mt-1 min-h-0 flex-1 overflow-y-auto px-2 pb-2">
@@ -335,7 +345,7 @@ export function ProjectSidebar({
                                         </a>
                                         {onProjectAction && (
                                             <ProjectMenuButton project={project} pinned={false} onAction={action => {
-                                                if (action !== 'pin' && action !== 'rename') onProjectAction(action, project);
+                                                if (action !== 'pin' && action !== 'rename') {onProjectAction(action, project);}
                                             }} />
                                         )}
                                     </div>

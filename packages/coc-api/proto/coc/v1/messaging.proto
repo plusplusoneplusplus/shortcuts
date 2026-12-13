@@ -1,0 +1,309 @@
+syntax = "proto3";
+
+package coc.v1;
+
+import "google/protobuf/timestamp.proto";
+
+// MessagingService reads and writes the signed-in user's Microsoft Teams
+// chats (one-on-one, group and meeting chats) through the server, and
+// streams live changes and new-message notifications. Message text and HTML
+// are untrusted provider content: render HTML only through a sanitizer.
+service MessagingService {
+  // GetMessagingStatus says whether Teams is set up and signed in, and the
+  // current notification settings.
+  rpc GetMessagingStatus(GetMessagingStatusRequest) returns (GetMessagingStatusResponse);
+  // ListConversations lists chats, newest activity first, one page at a time.
+  rpc ListConversations(ListConversationsRequest) returns (ListConversationsResponse);
+  // ListChatMessages reads one chat's messages, newest first, one page at a time.
+  rpc ListChatMessages(ListChatMessagesRequest) returns (ListChatMessagesResponse);
+  rpc SendChatMessage(SendChatMessageRequest) returns (SendChatMessageResponse);
+  // EditChatMessage replaces the text of one of the user's own messages.
+  rpc EditChatMessage(EditChatMessageRequest) returns (EditChatMessageResponse);
+  // DeleteChatMessage deletes one of the user's own messages.
+  rpc DeleteChatMessage(DeleteChatMessageRequest) returns (DeleteChatMessageResponse);
+  // SetReaction adds the user's reaction; RemoveReaction takes it away.
+  rpc SetReaction(SetReactionRequest) returns (SetReactionResponse);
+  rpc RemoveReaction(RemoveReactionRequest) returns (RemoveReactionResponse);
+  // SendTyping tells the chat the user is typing; it lasts a few seconds.
+  rpc SendTyping(SendTypingRequest) returns (SendTypingResponse);
+  // MarkRead moves the user's read position (in Teams too) and clears the
+  // chat's notifications.
+  rpc MarkRead(MarkReadRequest) returns (MarkReadResponse);
+  // ViewConversation clears a chat's notifications without moving the
+  // read position, for a client that only opened it.
+  rpc ViewConversation(ViewConversationRequest) returns (ViewConversationResponse);
+  // SetConversationMuted mutes or unmutes one chat's notifications in CoC.
+  rpc SetConversationMuted(SetConversationMutedRequest) returns (SetConversationMutedResponse);
+  rpc UpdateNotifyPolicy(UpdateNotifyPolicyRequest) returns (UpdateNotifyPolicyResponse);
+  // WatchMessages streams live changes and notifications until the client
+  // goes away. It starts with a reconcile event; after any reconcile event,
+  // re-read what is on screen.
+  rpc WatchMessages(WatchMessagesRequest) returns (stream WatchMessagesResponse);
+}
+
+enum MessagingProvider {
+  MESSAGING_PROVIDER_UNSPECIFIED = 0;
+  MESSAGING_PROVIDER_TEAMS = 1;
+}
+
+enum MessagingState {
+  MESSAGING_STATE_UNSPECIFIED = 0;
+  // Teams is not set up on this server (no region chosen).
+  MESSAGING_STATE_NOT_CONFIGURED = 1;
+  // Set up, but no usable sign-in.
+  MESSAGING_STATE_SIGNED_OUT = 2;
+  MESSAGING_STATE_READY = 3;
+}
+
+enum ConversationKind {
+  CONVERSATION_KIND_UNSPECIFIED = 0;
+  CONVERSATION_KIND_DIRECT = 1;
+  CONVERSATION_KIND_GROUP = 2;
+  CONVERSATION_KIND_MEETING = 3;
+  // The user's own notes chat.
+  CONVERSATION_KIND_SELF = 4;
+}
+
+enum GroupAlerts {
+  GROUP_ALERTS_UNSPECIFIED = 0;
+  // Every group and meeting chat message notifies.
+  GROUP_ALERTS_ALL = 1;
+  // Only messages that mention the user or reply to them (the default).
+  GROUP_ALERTS_MENTIONS_AND_REPLIES = 2;
+  GROUP_ALERTS_OFF = 3;
+}
+
+message NotifyPolicy {
+  GroupAlerts groups = 1;
+  // Keep counting unread messages but show no notifications.
+  bool do_not_disturb = 2;
+}
+
+message MessagingAccount {
+  MessagingProvider provider = 1;
+  // The Teams user id.
+  string user_id = 2;
+  string display_name = 3;
+}
+
+message Conversation {
+  // Opaque; pass it back as is.
+  string id = 1;
+  ConversationKind kind = 2;
+  // Chat topic; empty for most one-on-one chats. Untrusted provider text.
+  string title = 3;
+  google.protobuf.Timestamp last_activity_at = 4;
+  // True when the newest message is from someone else and not read yet.
+  bool unread = 5;
+  // The newest message, when Teams includes it in the list.
+  ChatMessage last_message = 6;
+  bool muted = 7;
+}
+
+message ChatMessage {
+  // Opaque; pass it back as is.
+  string id = 1;
+  string conversation_id = 2;
+  // Set on a reply in a thread: the id of the thread's first message.
+  string thread_root_id = 3;
+  // Empty for messages from an app or an unknown sender.
+  string sender_id = 4;
+  string sender_name = 5;
+  // True when the user sent it.
+  bool from_me = 6;
+  google.protobuf.Timestamp sent_at = 7;
+  google.protobuf.Timestamp edited_at = 8;
+  bool deleted = 9;
+  // Plain text. Untrusted provider text.
+  string text = 10;
+  // Untrusted HTML; sanitize before rendering. Empty when Teams sent text.
+  string html = 11;
+  // True when text or html was cut to the server's size limit.
+  bool truncated = 12;
+  // User ids the message mentions.
+  repeated string mention_user_ids = 13;
+}
+
+message MessagingNotification {
+  string conversation_id = 1;
+  string message_id = 2;
+  // Chat topic when known. Untrusted provider text.
+  string title = 3;
+  string sender_name = 4;
+  // One plain line, at most 140 characters. Untrusted provider text.
+  string preview = 5;
+  // "direct", "mention", "reply" or "group".
+  string reason = 6;
+  // Unread messages in this chat, this one included.
+  uint32 unread = 7;
+  google.protobuf.Timestamp sent_at = 8;
+}
+
+message WatchMessagesResponse {
+  oneof event {
+    ChatMessage message_added = 1;
+    ChatMessage message_edited = 2;
+    MessageDeleted message_deleted = 3;
+    Typing typing = 4;
+    // Something changed that the stream did not carry: re-read the chat.
+    ConversationChanged conversation_changed = 5;
+    // Events may have been missed: re-read what is on screen.
+    Reconcile reconcile = 6;
+    // Show this, replacing any earlier notification for the same chat.
+    MessagingNotification notify = 7;
+    // A notified message was deleted: remove its notification.
+    MessageDeleted retract = 8;
+    // The chat was read: clear its notifications.
+    ConversationRead cleared = 9;
+    // Teams sign-in or setup changed; call GetMessagingStatus.
+    StatusChanged status_changed = 10;
+  }
+  // Unread messages across all chats, for a badge.
+  uint32 total_unread = 20;
+}
+
+message MessageDeleted {
+  string conversation_id = 1;
+  string message_id = 2;
+}
+
+message Typing {
+  string conversation_id = 1;
+  string user_id = 2;
+}
+
+message ConversationChanged {
+  string conversation_id = 1;
+  string thread_root_id = 2;
+}
+
+message Reconcile {
+  // "startup", "reconnected", "gap", "overflow" or "disconnected".
+  string reason = 1;
+}
+
+message ConversationRead {
+  string conversation_id = 1;
+}
+
+message StatusChanged {
+  MessagingState state = 1;
+}
+
+message GetMessagingStatusRequest {}
+
+message GetMessagingStatusResponse {
+  MessagingState state = 1;
+  // Set when state is READY.
+  MessagingAccount account = 2;
+  NotifyPolicy notify_policy = 3;
+  // Why the last sign-in failed, when state is SIGNED_OUT. Safe to show.
+  string error = 4;
+}
+
+message ListConversationsRequest {
+  // From the previous page's next_page_token; empty for the first page.
+  string page_token = 1;
+}
+
+message ListConversationsResponse {
+  repeated Conversation conversations = 1;
+  // Empty when there are no more pages. Valid for a few minutes.
+  string next_page_token = 2;
+}
+
+message ListChatMessagesRequest {
+  string conversation_id = 1;
+  // Only this thread's messages (its root included).
+  string thread_root_id = 2;
+  string page_token = 3;
+}
+
+message ListChatMessagesResponse {
+  // Newest first.
+  repeated ChatMessage messages = 1;
+  string next_page_token = 2;
+}
+
+message SendChatMessageRequest {
+  string conversation_id = 1;
+  // Reply in this thread.
+  string thread_root_id = 2;
+  string text = 3;
+  // Send text as HTML instead of plain text.
+  bool html = 4;
+}
+
+message SendChatMessageResponse {
+  string message_id = 1;
+}
+
+message EditChatMessageRequest {
+  string conversation_id = 1;
+  string message_id = 2;
+  string text = 3;
+  bool html = 4;
+}
+
+message EditChatMessageResponse {}
+
+message DeleteChatMessageRequest {
+  string conversation_id = 1;
+  string message_id = 2;
+}
+
+message DeleteChatMessageResponse {}
+
+message SetReactionRequest {
+  string conversation_id = 1;
+  string message_id = 2;
+  // Teams reaction key, for example "like", "heart", "laugh".
+  string reaction = 3;
+}
+
+message SetReactionResponse {}
+
+message RemoveReactionRequest {
+  string conversation_id = 1;
+  string message_id = 2;
+  string reaction = 3;
+}
+
+message RemoveReactionResponse {}
+
+message SendTypingRequest {
+  string conversation_id = 1;
+}
+
+message SendTypingResponse {}
+
+message MarkReadRequest {
+  string conversation_id = 1;
+  // The newest message read.
+  string message_id = 2;
+}
+
+message MarkReadResponse {}
+
+message ViewConversationRequest {
+  string conversation_id = 1;
+}
+
+message ViewConversationResponse {}
+
+message SetConversationMutedRequest {
+  string conversation_id = 1;
+  bool muted = 2;
+}
+
+message SetConversationMutedResponse {}
+
+message UpdateNotifyPolicyRequest {
+  NotifyPolicy notify_policy = 1;
+}
+
+message UpdateNotifyPolicyResponse {
+  NotifyPolicy notify_policy = 1;
+}
+
+message WatchMessagesRequest {}

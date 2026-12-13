@@ -32,6 +32,7 @@ import { deleteProject, renameProject, saveProjectAppearance, setProjectArchived
 import { ContextTab, ProjectView, type ChatScope } from './ProjectView';
 import { ProjectsListView } from './ProjectsListView';
 import { InboxView, useInbox } from './InboxView';
+import { MessagesView, useMessagesUnread } from '../messages/MessagesView';
 import { ScheduledView } from './ScheduledView';
 import { SearchView } from './SearchView';
 import { ArtifactsView, GLOBAL_ARTIFACT_SOURCE, type ArtifactSource } from './ArtifactsView';
@@ -94,7 +95,7 @@ export function ProjectsShell({ onAdminOpen }: { onAdminOpen: () => void }) {
 
     // On phones the sidebar is a drawer; any navigation closes it.
     useEffect(() => { setDrawerOpen(false); }, [route]);
-    useEffect(() => { if (!isMobile) setDrawerOpen(false); }, [isMobile]);
+    useEffect(() => { if (!isMobile) {setDrawerOpen(false);} }, [isMobile]);
 
     const remoteWorkspaces = useMemo(
         () => [...repos.filter(isRemoteRepo).map(r => r.workspace), ...remoteGroupWorkspaces],
@@ -121,9 +122,9 @@ export function ProjectsShell({ onAdminOpen }: { onAdminOpen: () => void }) {
     const [running, setRunning] = useState<ReadonlySet<string>>(() => new Set());
     const reportRunning = useCallback((selectionId: string, isRunning: boolean) => {
         setRunning(prev => {
-            if (prev.has(selectionId) === isRunning) return prev;
+            if (prev.has(selectionId) === isRunning) {return prev;}
             const next = new Set(prev);
-            if (isRunning) next.add(selectionId); else next.delete(selectionId);
+            if (isRunning) {next.add(selectionId);} else {next.delete(selectionId);}
             return next;
         });
     }, []);
@@ -140,8 +141,8 @@ export function ProjectsShell({ onAdminOpen }: { onAdminOpen: () => void }) {
     }, [refreshProjects]);
     const onProjectAction = useCallback((action: Exclude<ProjectMenuAction, 'pin' | 'rename'>, project: ShellProject) => {
         setMenuError(null);
-        if (action === 'settings' || action === 'appearance') setSettingsFor({ project, appearanceOnly: action === 'appearance' });
-        else if (action === 'delete') setDeleteFor(project);
+        if (action === 'settings' || action === 'appearance') {setSettingsFor({ project, appearanceOnly: action === 'appearance' });}
+        else if (action === 'delete') {setDeleteFor(project);}
         else {
             archive(project, action === 'archive').catch(err =>
                 setMenuError(getSpaCocClientErrorMessage(err, action === 'archive' ? 'Could not archive the project.' : 'Could not unarchive the project.')));
@@ -159,7 +160,7 @@ export function ProjectsShell({ onAdminOpen }: { onAdminOpen: () => void }) {
     // "Manage" on an inline "Updated project instructions" row: that chat's project, on its instructions.
     const openProjectInstructions = useCallback((workspaceId: string) => {
         const target = project?.workspaceId === workspaceId ? project : allProjects.find(p => p.workspaceId === workspaceId);
-        if (target) setSettingsFor({ project: target, appearanceOnly: false, focus: 'instructions' });
+        if (target) {setSettingsFor({ project: target, appearanceOnly: false, focus: 'instructions' });}
     }, [project, allProjects]);
     const scope: ChatScope | null = global ? { kind: 'global' } : project ? { kind: 'project', project } : null;
 
@@ -171,6 +172,7 @@ export function ProjectsShell({ onAdminOpen }: { onAdminOpen: () => void }) {
     const recents = useMemo(() => recentsState.chats.filter(chat => !isMarkedResolved(chat.summary)), [recentsState.chats]);
     const inbox = useInbox();
     const inboxCount = inbox.filter(item => item.state === 'needs-you' || item.state === 'failed').length;
+    const messagesUnread = useMessagesUnread();
 
     const classicLook = useCallback(async () => {
         setSwitchError(null);
@@ -184,6 +186,8 @@ export function ProjectsShell({ onAdminOpen }: { onAdminOpen: () => void }) {
     let main: JSX.Element;
     if (route.kind === 'inbox') {
         main = <InboxView items={inbox} projects={allProjects} />;
+    } else if (route.kind === 'messages') {
+        main = <MessagesView chatId={route.chatId} isMobile={isMobile} />;
     } else if (route.kind === 'artifacts') {
         main = <ArtifactsView sources={localSources} />;
     } else if (route.kind === 'search') {
@@ -220,6 +224,7 @@ export function ProjectsShell({ onAdminOpen }: { onAdminOpen: () => void }) {
             route={route}
             activeSelectionId={project?.selectionId ?? null}
             inboxCount={inboxCount}
+            messagesUnread={messagesUnread}
             pinned={pinned}
             runningProjects={running}
             onTogglePin={togglePin}
@@ -234,7 +239,7 @@ export function ProjectsShell({ onAdminOpen }: { onAdminOpen: () => void }) {
         />
     );
     const sidebarHidden = !isMobile && sidebarCollapsed;
-    const mobileTitle = route.kind === 'inbox' ? 'Inbox' : route.kind === 'projects' ? 'Projects' : route.kind === 'artifacts' ? 'Artifacts' : route.kind === 'scheduled' ? 'Scheduled' : route.kind === 'search' ? 'Search' : project?.name ?? 'CoC';
+    const mobileTitle = route.kind === 'inbox' ? 'Inbox' : route.kind === 'projects' ? 'Projects' : route.kind === 'artifacts' ? 'Artifacts' : route.kind === 'scheduled' ? 'Scheduled' : route.kind === 'search' ? 'Search' : route.kind === 'messages' ? 'Messages' : project?.name ?? 'CoC';
 
     return (
         <ProjectPinsContext.Provider value={pinsValue}>
@@ -320,8 +325,8 @@ export function ProjectsShell({ onAdminOpen }: { onAdminOpen: () => void }) {
                     await deleteProject(target.workspaceId, target.baseUrl);
                     setDeleteFor(null);
                     const key = pinKey({ kind: 'project', selectionId: target.selectionId });
-                    setPinned(prev => { if (!prev.includes(key)) return prev; const next = prev.filter(k => k !== key); writePinned(next); return next; });
-                    if (routeSelection === target.selectionId) window.location.hash = NEW_GLOBAL_CHAT_HASH;
+                    setPinned(prev => { if (!prev.includes(key)) {return prev;} const next = prev.filter(k => k !== key); writePinned(next); return next; });
+                    if (routeSelection === target.selectionId) {window.location.hash = NEW_GLOBAL_CHAT_HASH;}
                     refreshProjects();
                 }}
             />
