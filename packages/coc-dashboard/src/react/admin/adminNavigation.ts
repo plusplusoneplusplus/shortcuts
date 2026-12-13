@@ -68,6 +68,7 @@ const BASE_TAB_LABELS: Record<AdminSubTab, string> = {
     browser: 'Browser',
     sandboxes: 'Sandboxes',
     voice: 'Voice',
+    plugins: 'Plugins',
 };
 const BASE_TAB_ICONS: Record<AdminSubTab, string> = {
     settings: '⚙',
@@ -82,6 +83,7 @@ const BASE_TAB_ICONS: Record<AdminSubTab, string> = {
     browser: '◎',
     sandboxes: '⧉',
     voice: '🎙',
+    plugins: '⧈',
 };
 const BASE_TAB_DESCRIPTIONS: Record<AdminSubTab, string> = {
     settings: 'Default model, execution limits, timeout, and output format for AI tasks.',
@@ -96,6 +98,7 @@ const BASE_TAB_DESCRIPTIONS: Record<AdminSubTab, string> = {
     browser: 'Desktop browser engines, sign-ins and history, plus AI browser features.',
     sandboxes: 'Where sandboxes and Git worktrees are made, and hosting sandboxes for other CoC servers.',
     voice: 'Dictate into the chat composer. Download a speech model with one click; audio is transcribed on this machine.',
+    plugins: 'Claude Code and Copilot plugins from GitHub marketplaces, including private repos through your connected accounts.',
 };
 
 export function getAdminTabLabel(tab: AdminSubTab, isContainer: boolean): string {
@@ -246,6 +249,7 @@ export function buildAdminNavGroups({ isContainer, serversEnabled }: AdminNavCon
                 adminNavItem('browser', isContainer),
                 adminNavItem('sandboxes', isContainer),
                 adminNavItem('voice', isContainer),
+                adminNavItem('plugins', isContainer),
                 ...serversNavItems,
             ],
         },
