@@ -199,6 +199,74 @@ fn transaction_commits_and_rolls_back_callback_failures() {
 }
 
 #[test]
+fn failed_commit_rolls_back_instead_of_leaving_the_writer_in_a_transaction() {
+    // A COMMIT that fails (here a deferred foreign key; in the field an I/O
+    // error) must not leave the writer inside the transaction. Otherwise every
+    // later transaction nests as a savepoint that never commits: other
+    // connections stop seeing writes and the WAL is never checkpointed.
+    let directory = tempdir().unwrap();
+    let path = directory.path().join("failed-commit.db");
+    let database = Database::open(&path, false).unwrap();
+    database
+        .exec(
+            "PRAGMA journal_mode=WAL; PRAGMA foreign_keys=ON;
+             CREATE TABLE parents (id INTEGER PRIMARY KEY);
+             CREATE TABLE children (parent INTEGER REFERENCES parents(id) DEFERRABLE INITIALLY DEFERRED);
+             CREATE TABLE items (value INTEGER);",
+        )
+        .unwrap();
+    let error = database
+        .transaction(|| {
+            database.exec("INSERT INTO children VALUES (42)")?;
+            Ok(())
+        })
+        .unwrap_err();
+    assert!(error.to_string().contains("FOREIGN KEY"), "{error}");
+
+    database
+        .transaction(|| {
+            database.exec("INSERT INTO items VALUES (1)")?;
+            Ok(())
+        })
+        .unwrap();
+    let other = Database::open(&path, true).unwrap();
+    let rows = other
+        .prepare("SELECT (SELECT COUNT(*) FROM items) AS items, (SELECT COUNT(*) FROM children) AS children")
+        .all(&Parameters::None)
+        .unwrap();
+    assert_eq!(rows[0]["items"], Value::Integer(1), "the next transaction committed");
+    assert_eq!(rows[0]["children"], Value::Integer(0), "the failed one rolled back");
+    let checkpoint = database.pragma("wal_checkpoint(PASSIVE)").unwrap();
+    assert_eq!(checkpoint[0]["busy"], Value::Integer(0));
+    assert_eq!(checkpoint[0]["log"], checkpoint[0]["checkpointed"]);
+}
+
+#[test]
+fn panicking_transaction_callback_rolls_back() {
+    let directory = tempdir().unwrap();
+    let path = directory.path().join("panic.db");
+    let database = Database::open(&path, false).unwrap();
+    database.exec("PRAGMA journal_mode=WAL; CREATE TABLE items (value INTEGER)").unwrap();
+    let outcome = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
+        let _ = database.transaction(|| -> coc_native_core::sqlite::Result<()> {
+            database.exec("INSERT INTO items VALUES (1)")?;
+            panic!("callback failed");
+        });
+    }));
+    assert!(outcome.is_err());
+    database
+        .transaction(|| {
+            database.exec("INSERT INTO items VALUES (2)")?;
+            Ok(())
+        })
+        .unwrap();
+    let other = Database::open(&path, true).unwrap();
+    let rows = other.prepare("SELECT value FROM items").all(&Parameters::None).unwrap();
+    assert_eq!(rows.len(), 1);
+    assert_eq!(rows[0]["value"], Value::Integer(2));
+}
+
+#[test]
 fn file_database_supports_wal_pooled_reads_and_readonly_handles() {
     let directory = tempdir().unwrap();
     let path = directory.path().join("database.sqlite");
@@ -866,4 +934,68 @@ fn summary_page_computes_per_row_columns_only_for_the_page() {
     assert_eq!(json["total"], 30);
     assert_eq!(json["rows"][0]["id"], "p-29");
     assert_eq!(json["rows"][0]["last_reply_preview"], "p-29-2");
+}
+
+#[test]
+fn process_pages_read_in_activity_order_with_limit_and_offset() {
+    let directory = tempdir().unwrap();
+    let database = Database::open(directory.path().join("process-page.db"), false).unwrap();
+    database
+        .exec(
+            "PRAGMA journal_mode=WAL; PRAGMA user_version=38;
+             CREATE TABLE processes (id TEXT PRIMARY KEY, workspace_id TEXT, last_event_at TEXT, result TEXT);
+             CREATE TABLE conversation_turns (id INTEGER PRIMARY KEY, process_id TEXT, turn_index INTEGER, content TEXT);",
+        )
+        .unwrap();
+    let insert = database.prepare("INSERT INTO processes VALUES (?, ?, ?, ?)");
+    for index in 0..10 {
+        insert
+            .run(&positional([
+                Value::Text(format!("p-{index}")),
+                Value::Text(if index % 2 == 0 { "ws-a" } else { "ws-b" }.into()),
+                Value::Text(format!("2026-01-{:02}", 10 - index)),
+                Value::Text("x".repeat(64 * 1024)),
+            ]))
+            .unwrap();
+    }
+    let ids = |filter: ProcessFilter| {
+        get_all_processes(&database, &filter)
+            .unwrap()
+            .into_iter()
+            .map(|process| process.process["id"].clone())
+            .collect::<Vec<_>>()
+    };
+    let text =
+        |values: &[&str]| values.iter().map(|id| Value::Text((*id).into())).collect::<Vec<_>>();
+    assert_eq!(
+        ids(ProcessFilter { limit: Some(3), ..ProcessFilter::default() }),
+        text(&["p-0", "p-1", "p-2"])
+    );
+    assert_eq!(
+        ids(ProcessFilter { limit: Some(2), offset: Some(3), ..ProcessFilter::default() }),
+        text(&["p-3", "p-4"])
+    );
+    assert_eq!(
+        ids(ProcessFilter { offset: Some(8), ..ProcessFilter::default() }),
+        text(&["p-8", "p-9"])
+    );
+    assert_eq!(
+        ids(ProcessFilter {
+            workspace_id: Some("ws-b".into()),
+            limit: Some(2),
+            ..ProcessFilter::default()
+        }),
+        text(&["p-1", "p-3"])
+    );
+    assert_eq!(ids(ProcessFilter::default()).len(), 10);
+    let json: serde_json::Value = serde_json::from_str(
+        &get_all_processes_json(
+            &database,
+            &ProcessFilter { limit: Some(1), ..ProcessFilter::default() },
+        )
+        .unwrap(),
+    )
+    .unwrap();
+    assert_eq!(json[0]["process"]["id"], "p-0");
+    assert_eq!(json[0]["turns"], serde_json::json!([]));
 }

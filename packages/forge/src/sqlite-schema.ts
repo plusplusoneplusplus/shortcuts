@@ -29,6 +29,35 @@ export function getSchemaVersion(db: NativeDatabase): number {
     return db.pragma<number>('user_version', { simple: true });
 }
 
+/** Result of `PRAGMA wal_checkpoint`: frames in the WAL and how many were copied back. */
+export interface WalCheckpointResult {
+    /** True when another connection blocked the checkpoint (a reader or writer). */
+    busy: boolean;
+    /** Frames in the WAL (0 after a completed TRUNCATE), or -1 when not in WAL mode. */
+    log: number;
+    /** Frames copied into the database file, or -1 when not in WAL mode. */
+    checkpointed: number;
+}
+
+/**
+ * Copy the WAL back into the database file and, in TRUNCATE mode (the
+ * default), truncate it to zero bytes. PASSIVE only copies what it can.
+ * Auto-checkpoints never shrink the file, and a WAL left large by a past run
+ * makes every read slower, so the process store runs this once when it opens.
+ * Without a busy timeout it never waits: when another connection (usually
+ * another process) holds an old read transaction, it returns `busy` and copies
+ * what it can. Copying a large WAL takes as long as writing those pages.
+ */
+export function checkpointWal(db: NativeDatabase, mode: 'PASSIVE' | 'TRUNCATE' = 'TRUNCATE'): WalCheckpointResult {
+    const rows = db.pragma<Array<Record<string, unknown>>>(`wal_checkpoint(${mode})`);
+    const row = rows[0] ?? {};
+    return {
+        busy: Number(row.busy ?? 0) !== 0,
+        log: Number(row.log ?? -1),
+        checkpointed: Number(row.checkpointed ?? -1),
+    };
+}
+
 /**
  * Run all PRAGMAs, CREATE TABLE, and CREATE INDEX statements inside a
  * transaction.  Every statement uses IF NOT EXISTS so the function is
@@ -498,9 +527,13 @@ export function initializeDatabase(db: NativeDatabase): void {
         }
         // idx_processes_ws_activity serves the chat list page (newest activity
         // first within a workspace, any status) without sorting the workspace.
+        // idx_processes_activity serves the same page across all workspaces
+        // (GET /api/processes with no workspace), read as rowids before rows.
         db.exec(`
             CREATE INDEX IF NOT EXISTS idx_processes_ws_activity
-                ON processes(workspace_id, last_event_at DESC)
+                ON processes(workspace_id, last_event_at DESC);
+            CREATE INDEX IF NOT EXISTS idx_processes_activity
+                ON processes(last_event_at DESC);
         `);
         db.exec(`
             CREATE INDEX IF NOT EXISTS idx_sentinel_mirror_deliveries_sending

@@ -138,4 +138,30 @@ describe('Connect RPC: SandboxService and RemoteServerService', () => {
         await servers().removeRemoteServer({ id: 'vm' });
         await expect(servers().connectRemoteServer({ id: 'gone' })).rejects.toMatchObject({ code: Code.NotFound });
     });
+
+    it('reconnects, reads health, restarts with a message, and keeps identity and dates', async () => {
+        routes['GET /api/servers'] = { json: [{ ...ssh, serverIdentity: 'vm-id', addedAt: 1_700_000_000_000, updatedAt: 1_700_000_100_000 }] };
+        const { servers: list } = await servers().listRemoteServers({});
+        expect(list[0].serverIdentity).toBe('vm-id');
+        expect(list[0].addedAt?.seconds).toBe(1_700_000_000n);
+        expect(list[0].updatedAt?.seconds).toBe(1_700_000_100n);
+
+        routes['POST /api/servers/vm/reconnect'] = { json: { serverId: 'vm', kind: 'ssh', status: 'online' } };
+        expect((await servers().reconnectRemoteServer({ id: 'vm' })).server?.id).toBe('vm');
+        expect(requests.some(r => r.method === 'POST' && r.url === '/api/servers/vm/reconnect')).toBe(true);
+
+        routes['GET /api/servers/vm/health'] = { json: {
+            serverId: 'vm', status: 'online', kind: 'ssh', effectiveUrl: 'http://127.0.0.1:4001', version: '1.2.0', commit: 'abc', serverName: 'vm-host',
+            serverIdentity: 'vm-id', uptime: 3725.6, processCount: 7, localPort: 4001, lastChecked: 1_700_000_200_000,
+        } };
+        const { health } = await servers().getRemoteServerHealth({ id: 'vm' });
+        expect(health).toMatchObject({ serverId: 'vm', online: true, kind: RemoteServerKind.SSH, version: '1.2.0', commit: 'abc', serverName: 'vm-host', serverIdentity: 'vm-id', uptimeSeconds: 3725n, processCount: 7, localPort: 4001 });
+
+        routes['POST /api/servers/vm/restart'] = { json: { ok: true, message: 'Restart requested' } };
+        expect((await servers().restartRemoteServer({ id: 'vm' })).message).toBe('Restart requested');
+
+        routes['POST /api/servers/test'] = { json: { serverId: '', status: 'online', kind: 'url', version: '1.3.0', uptime: 10, lastChecked: 1 } };
+        const tested = await servers().testRemoteServer({ kind: RemoteServerKind.URL, address: 'http://box:4000' });
+        expect(tested.health).toMatchObject({ online: true, version: '1.3.0', uptimeSeconds: 10n });
+    });
 });

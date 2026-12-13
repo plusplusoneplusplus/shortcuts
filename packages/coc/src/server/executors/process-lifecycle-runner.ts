@@ -997,7 +997,7 @@ export class ProcessLifecycleRunner extends BaseExecutor {
                                 const baseMetadata = {
                                     ...(current.metadata ?? {}),
                                     type: current.metadata?.type ?? task.type,
-                                    model: effectiveModel,
+                                    model: effectiveModel ?? current.metadata?.model,
                                 };
                                 const metadata = baseMetadata;
                                 const finalMetadata = updateDreamMetadataFromResult(metadata, result) ?? metadata;
@@ -1018,7 +1018,8 @@ export class ProcessLifecycleRunner extends BaseExecutor {
                             const baseMetadata = {
                                 ...(current.metadata ?? {}),
                                 type: current.metadata?.type ?? task.type,
-                                model: effectiveModel,
+                                // A turn that reports no model keeps the chat's known one.
+                                model: effectiveModel ?? current.metadata?.model,
                             };
                             const metadata = baseMetadata;
                             const finalMetadata = updateDreamMetadataFromResult(metadata, result) ?? metadata;

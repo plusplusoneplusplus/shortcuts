@@ -109,7 +109,7 @@ describe('useRemoteServerHealth', () => {
         const { result, unmount } = renderHook(() => useRemoteServerHealth(ONE_SERVER));
         try {
             await waitFor(() => expect(result.current.healthStates[0].status).toBe('offline'));
-            expect(result.current.healthStates[0].error).toBe('CoC API request failed before receiving a response');
+            expect(result.current.healthStates[0].error).toBe('network down');
             expect(result.current.healthStates[0].lastChecked).toBeTypeOf('number');
         } finally {
             unmount();

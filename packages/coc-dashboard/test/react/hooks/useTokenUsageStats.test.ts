@@ -1,6 +1,6 @@
 import { describe, it, expect, beforeEach, vi } from 'vitest';
 import { renderHook, waitFor } from '@testing-library/react';
-import { useTokenUsageStats } from '../../../src/react/features/chat/hooks/useTokenUsageStats';
+import { useTokenUsageStats, viewerTimeZone } from '../../../src/react/features/chat/hooks/useTokenUsageStats';
 import type { ClientTokenUsageStatsResponse } from '../../../src/react/types/dashboard';
 
 const mockTokenUsage = vi.fn();
@@ -101,7 +101,7 @@ describe('useTokenUsageStats', () => {
         const { result } = renderHook(() => useTokenUsageStats());
         await waitFor(() => expect(result.current.loading).toBe(false));
 
-        expect(mockTokenUsage).toHaveBeenCalledWith(undefined);
+        expect(mockTokenUsage).toHaveBeenCalledWith({ tz: viewerTimeZone() });
     });
 
     it('calls typed stats client with days when days=30', async () => {
@@ -110,7 +110,7 @@ describe('useTokenUsageStats', () => {
         const { result } = renderHook(() => useTokenUsageStats(30));
         await waitFor(() => expect(result.current.loading).toBe(false));
 
-        expect(mockTokenUsage).toHaveBeenCalledWith({ days: 30 });
+        expect(mockTokenUsage).toHaveBeenCalledWith({ days: 30, tz: viewerTimeZone() });
     });
 
     it('re-fetches with updated URL when days changes', async () => {
@@ -122,9 +122,13 @@ describe('useTokenUsageStats', () => {
         );
         await waitFor(() => expect(result.current.loading).toBe(false));
 
-        expect(mockTokenUsage).toHaveBeenLastCalledWith(undefined);
+        expect(mockTokenUsage).toHaveBeenLastCalledWith({ tz: viewerTimeZone() });
 
         rerender({ days: 14 });
-        await waitFor(() => expect(mockTokenUsage).toHaveBeenCalledWith({ days: 14 }));
+        await waitFor(() => expect(mockTokenUsage).toHaveBeenCalledWith({ days: 14, tz: viewerTimeZone() }));
+    });
+
+    it('names the browser time zone so days follow the local calendar', () => {
+        expect(viewerTimeZone()).toBe(Intl.DateTimeFormat().resolvedOptions().timeZone);
     });
 });

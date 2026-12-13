@@ -122,16 +122,26 @@ fn process_query(filter: &ProcessFilter) -> (String, Vec<Value>) {
     } else {
         "*"
     };
-    let mut sql =
-        format!("SELECT {select} FROM processes {where_clause} ORDER BY last_event_at DESC");
-    if let Some(limit) = filter.limit {
-        sql.push_str(" LIMIT ?");
-        values.push(Value::Integer(limit));
+    if filter.limit.is_none() && filter.offset.is_none() {
+        let sql =
+            format!("SELECT {select} FROM processes {where_clause} ORDER BY last_event_at DESC");
+        return (sql, values);
     }
+    // Pick the page by rowid first, then read only those rows. Sorting the
+    // full select made SQLite carry every matching row (prompts, results:
+    // megabytes each) through the sorter before LIMIT applied: minutes on a
+    // 7 GB database for `limit=4`.
+    let mut page =
+        format!("SELECT rowid FROM processes {where_clause} ORDER BY last_event_at DESC");
+    page.push_str(" LIMIT ?");
+    values.push(Value::Integer(filter.limit.unwrap_or(-1)));
     if let Some(offset) = filter.offset {
-        sql.push_str(" OFFSET ?");
+        page.push_str(" OFFSET ?");
         values.push(Value::Integer(offset));
     }
+    let sql = format!(
+        "SELECT {select} FROM processes WHERE rowid IN ({page}) ORDER BY last_event_at DESC"
+    );
     (sql, values)
 }
 

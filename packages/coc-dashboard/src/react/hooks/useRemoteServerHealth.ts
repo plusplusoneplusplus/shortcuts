@@ -1,7 +1,5 @@
 import { useState, useEffect, useRef, useCallback } from 'react';
-import type { RemoteServer, RemoteServerHealth } from '../utils/serverRegistry';
-import type { CocClient } from '@plusplusoneplusplus/coc-client';
-import { getSpaCocClient } from '../api/cocClient';
+import { getServerHealth, type RemoteServer, type RemoteServerHealth, type ServerRegistryOwner } from '../utils/serverRegistry';
 
 const POLL_INTERVAL_MS = 30_000;
 
@@ -22,9 +20,9 @@ export interface UseRemoteServerHealthResult {
     refetch: () => void;
 }
 
-async function checkServer(server: RemoteServer, owner: CocClient): Promise<ServerHealthState> {
+async function checkServer(server: RemoteServer, owner: ServerRegistryOwner | undefined): Promise<ServerHealthState> {
     try {
-        const body = await owner.servers.getHealth(server.id);
+        const body = await getServerHealth(server, owner);
         return {
             server,
             kind: server.kind,
@@ -53,7 +51,7 @@ async function checkServer(server: RemoteServer, owner: CocClient): Promise<Serv
 }
 
 /** `owner` is the server whose registry lists `servers`; defaults to the page origin. */
-export function useRemoteServerHealth(servers: RemoteServer[], owner?: CocClient): UseRemoteServerHealthResult {
+export function useRemoteServerHealth(servers: RemoteServer[], owner?: ServerRegistryOwner): UseRemoteServerHealthResult {
     const [healthStates, setHealthStates] = useState<ServerHealthState[]>(
         () => servers.map(s => ({ server: s, kind: s.kind, status: 'checking' as const })),
     );
@@ -73,8 +71,7 @@ export function useRemoteServerHealth(servers: RemoteServer[], owner?: CocClient
         }
 
         const poll = async () => {
-            const client = owner ?? getSpaCocClient();
-            const results = await Promise.all(servers.map(server => checkServer(server, client)));
+            const results = await Promise.all(servers.map(server => checkServer(server, owner)));
             if (cancelledRef.current) { return; }
             setHealthStates(results);
         };

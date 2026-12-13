@@ -12,6 +12,7 @@
  * remote workspace aggregation and clone routing already talk to it. A group's
  * members are always ids from the one server that owns the group.
  */
+import { fetchRemoteServers } from '../utils/serverRegistry';
 import type {
     SandboxApplyResult,
     SandboxApplyResponse,
@@ -139,7 +140,7 @@ function isOnline(server: RemoteServer): boolean {
 export async function listRepoGroupServerOptions(): Promise<RepoGroupServerOption[]> {
     let servers: RemoteServer[];
     try {
-        servers = await getSpaCocClient().servers.list();
+        servers = await fetchRemoteServers();
     } catch {
         return [LOCAL_REPO_GROUP_SERVER];
     }
