@@ -224,7 +224,10 @@ export function registerChatService(router: ConnectRouter, deps: ChatServiceDeps
     async function listFiltered(filter: Filter): Promise<Chat[]> {
         let entries: ProcessIndexEntry[];
         if (filter.allProjects) {
-            entries = (await summaries()).filter(e => e.workspaceId === GLOBAL_WORKSPACE_ID || isRepoGroupWorkspaceId(e.workspaceId));
+            // Ask per workspace: an unscoped read walks every repo's chats only to drop them.
+            const groupIds = (await store.getWorkspaces()).map(w => w.id).filter(isRepoGroupWorkspaceId);
+            const ids = [...new Set([GLOBAL_WORKSPACE_ID, ...groupIds])];
+            entries = (await Promise.all(ids.map(id => summaries(id)))).flat();
         } else {
             entries = await summaries(workspaceFor(filter.projectId));
         }
@@ -453,6 +456,8 @@ export function registerChatService(router: ConnectRouter, deps: ChatServiceDeps
         async *watchChats(req, context): AsyncGenerator<WatchChatsResponse> {
             const event = (e: WatchChatsResponse['event']) => ({ event: e }) as WatchChatsResponse;
             const sent = new Map<string, Chat>();
+            // Send the response headers now; the first list can take a while on a big store.
+            yield event({ case: 'heartbeat', value: true });
             for (const chat of await listFiltered(req)) {
                 sent.set(chat.id, chat);
                 yield event({ case: 'chat', value: chat });

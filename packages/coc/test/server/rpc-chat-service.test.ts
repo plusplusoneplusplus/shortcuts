@@ -65,8 +65,12 @@ describe('Connect RPC: ChatService', () => {
         turns.set(entry.id, history);
     }
 
+    /** Workspace each summaries read asked for; '*' for an unscoped read. */
+    const summaryScopes: string[] = [];
     const store = {
+        getWorkspaces: async () => [...new Set(entries.map(e => e.workspaceId))].map(id => ({ id })),
         getProcessSummaries: async (filter?: { workspaceId?: string }) => {
+            summaryScopes.push(filter?.workspaceId ?? '*');
             const list = entries.filter(e => !filter?.workspaceId || e.workspaceId === filter.workspaceId);
             return { entries: list, total: list.length };
         },
@@ -167,7 +171,10 @@ describe('Connect RPC: ChatService', () => {
         ]);
         const all = await chats().listChats({ projectId: PROJECT, includeDone: true, kinds: [ChatKind.THREAD] });
         expect(all.chats.map(c => [c.id, c.state])).toEqual([['t1', ChatState.NEEDS_YOU], ['t-old', ChatState.DONE]]);
+        summaryScopes.length = 0;
         const everywhere = await chats().listChats({ allProjects: true });
+        // Only the global and project workspaces are read, never every repo's chats at once.
+        expect(summaryScopes).not.toContain('*');
         expect(everywhere.chats.map(c => c.id).sort()).toEqual(['g1', 'g2', 'orch', 't1']);
         const inbox = await chats().listChats({ allProjects: true, states: [ChatState.NEEDS_YOU, ChatState.FAILED, ChatState.WORKING] });
         expect(inbox.chats.map(c => c.id).sort()).toEqual(['g2', 't1']);
@@ -268,7 +275,7 @@ describe('Connect RPC: ChatService', () => {
         await expect.poll(() => events.includes('chat:g2:Renamed')).toBe(true);
         entries.splice(entries.findIndex(e => e.id === 'g2'), 1);
         await reading;
-        expect(events).toEqual(['chat:g1:Trip plan', 'chat:g2:Failing', 'synced:', 'chat:g2:Renamed', 'removedChatId:g2']);
+        expect(events).toEqual(['heartbeat:', 'chat:g1:Trip plan', 'chat:g2:Failing', 'synced:', 'chat:g2:Renamed', 'removedChatId:g2']);
     });
 
     it('WatchChat sends the chat, then new messages whole and streamed text as part updates', async () => {
