@@ -2,12 +2,14 @@ import { create, equals } from '@bufbuild/protobuf';
 import { timestampFromDate } from '@bufbuild/protobuf/wkt';
 import { Code, ConnectError, type ConnectRouter, type ServiceImpl } from '@connectrpc/connect';
 import {
-    ChatKind, ChatSchema, ChatService, ChatState, MessageSchema, ModelChoiceSchema, PartSchema, PartUpdateSchema, QuestionSchema, Role, ToolCallStatus,
-    type Chat, type Message, type ModelChoice, type Part, type Question, type WatchChatResponse, type WatchChatsResponse,
+    ChatKind, ChatSchema, ChatSearchResultSchema, ChatService, ChatState, MessageSchema, ModelChoiceSchema, PartSchema, PartUpdateSchema, QuestionSchema, Role, ToolCallStatus,
+    snippetAround, snippetFromMarked,
+    type Chat, type ChatSearchResult, type Message, type ModelChoice, type Part, type Question, type WatchChatResponse, type WatchChatsResponse,
 } from '@plusplusoneplusplus/coc-api';
 import { isQueueProcessId, toQueueProcessId, toTaskId, type AIProcess, type ConversationTurn, type PendingAskUserQuestion, type ProcessIndexEntry, type ProcessStore, type ToolCall } from '@plusplusoneplusplus/forge';
 import { GLOBAL_WORKSPACE_ID } from '../workspaces/global-workspace';
 import { isRepoGroupWorkspaceId, readRepoGroup, type RepoGroupFile } from '../workspaces/repo-group-workspace';
+import type { ChatPullRequests } from './chat-pull-requests';
 
 export interface ChatServiceDeps {
     dataDir: string;
@@ -18,6 +20,8 @@ export interface ChatServiceDeps {
     pollMs?: number;
     /** Idle time before a stream sends a heartbeat, ms. Default 15000. */
     heartbeatMs?: number;
+    /** PR badges; chats carry none without it. */
+    pullRequests?: ChatPullRequests;
 }
 
 type Filter = { projectId: string; kinds: ChatKind[]; includeDone: boolean; allProjects: boolean };
@@ -203,6 +207,7 @@ export function registerChatService(router: ConnectRouter, deps: ChatServiceDeps
             createdAt: ts(entry.startTime),
             updatedAt: ts(entry.activityAt ?? entry.lastEventAt ?? entry.endTime ?? entry.startTime),
             pendingQuestion: pending ? questionOf(pending) : undefined,
+            pullRequests: deps.pullRequests?.forChat(entry.id) ?? [],
         });
     }
 
@@ -280,6 +285,38 @@ export function registerChatService(router: ConnectRouter, deps: ChatServiceDeps
             const start = Number.parseInt(req.pageToken || '0', 10) || 0;
             const end = start + (req.pageSize > 0 ? req.pageSize : chats.length);
             return { chats: chats.slice(start, end), nextPageToken: end < chats.length ? String(end) : '' };
+        },
+
+        async searchChats(req) {
+            const query = req.query.trim();
+            if (!query) {return { results: [] };}
+            const limit = Math.min(req.limit > 0 ? req.limit : 20, 100);
+            const chats = await listFiltered({ projectId: req.projectId, allProjects: !req.projectId, kinds: [], includeDone: true });
+            const byId = new Map(chats.map(c => [c.id, c]));
+            const results: ChatSearchResult[] = [];
+            const seen = new Set<string>();
+            const add = (chat: Chat, messageId: string, hit: { snippet: string; highlights: { start: number; length: number }[] }) => {
+                if (seen.has(chat.id) || results.length >= limit) {return;}
+                seen.add(chat.id);
+                results.push(create(ChatSearchResultSchema, { chat, messageId, ...hit }));
+            };
+            for (const chat of chats) {
+                const hit = snippetAround(chat.title, query);
+                if (hit) {add(chat, '', hit);}
+            }
+            let hits: Awaited<ReturnType<NonNullable<ProcessStore['searchConversations']>>>['results'] = [];
+            try {
+                hits = (await store.searchConversations?.(query, { limit: limit * 5 }))?.results ?? [];
+            } catch { /* query the full-text index can't parse: titles and previews only */ }
+            for (const hit of hits) {
+                const chat = byId.get(hit.processId);
+                if (chat) {add(chat, `t${hit.turnIndex}`, snippetFromMarked(hit.snippet));}
+            }
+            for (const chat of chats) {
+                const hit = snippetAround(chat.preview, query);
+                if (hit) {add(chat, '', hit);}
+            }
+            return { results };
         },
 
         async getChat(req) {

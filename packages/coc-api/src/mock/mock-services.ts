@@ -7,7 +7,10 @@ import {
 } from '../gen/coc/v1/chat_pb';
 import { ProjectSchema, ProjectService, RepoSchema, type Project, type WatchProjectsResponse } from '../gen/coc/v1/project_pb';
 import { DeviceSchema, DeviceService, PairingMode, PairingPayloadSchema, type Device } from '../gen/coc/v1/device_pb';
+import { DocumentKind, DocumentService, DocumentSchema, type Document } from '../gen/coc/v1/document_pb';
 import { ProviderService } from '../gen/coc/v1/provider_pb';
+import { ScheduleRunSchema, ScheduleRunStatus, ScheduleService, type Schedule } from '../gen/coc/v1/schedule_pb';
+import { snippetAround } from '../search';
 import { encodePairingQr } from '../pairing';
 import { ServerSchema, ServerService } from '../gen/coc/v1/server_pb';
 import { API_VERSION } from '../api-version';
@@ -245,6 +248,22 @@ export function createMockServices(options: MockServiceOptions = {}) {
             const { items, next } = page(all, req.pageSize, req.pageToken);
             return { chats: items, nextPageToken: next };
         },
+        searchChats: (req) => {
+            const query = req.query.trim();
+            if (!query) {return { results: [] };}
+            const limit = Math.min(req.limit > 0 ? req.limit : 20, 100);
+            const results = store.data.chats.filter(c => !req.projectId || c.projectId === req.projectId).sort(byRecent).flatMap(c => {
+                const title = snippetAround(c.title, query);
+                if (title) {return [{ chat: c, messageId: '', ...title }];}
+                for (const m of store.data.messages.filter(x => x.chatId === c.id).reverse()) {
+                    const text = m.parts.map(p => p.kind.case === 'text' ? p.kind.value : '').join(' ');
+                    const hit = snippetAround(text, query);
+                    if (hit) {return [{ chat: c, messageId: m.id, ...hit }];}
+                }
+                return [];
+            });
+            return { results: results.slice(0, limit) };
+        },
         getChat: (req) => ({ chat: store.chat(req.id) }),
         createChat: (req) => {
             if (!req.text.trim()) {throw new ConnectError('text is required', Code.InvalidArgument);}
@@ -409,7 +428,75 @@ export function createMockServices(options: MockServiceOptions = {}) {
         },
     };
 
+    const documentEntry = (id: string) => {
+        const entry = store.data.documents.find(d => d.document.id === id);
+        if (!entry) {throw new ConnectError(`document ${id} not found`, Code.NotFound);}
+        return entry;
+    };
+    const inScope = (d: Document, req: { projectId: string; repoId: string; chatId: string }) => {
+        if (req.chatId) {return d.chatId === req.chatId;}
+        if (req.projectId) {return d.projectId === req.projectId;}
+        if (req.repoId) {return d.repoId === req.repoId;}
+        return !d.projectId && !d.repoId;
+    };
+    const documents: ServiceImpl<typeof DocumentService> = {
+        listDocuments: (req) => ({
+            documents: store.data.documents.map(d => d.document)
+                .filter(d => inScope(d, req) && (req.kind === DocumentKind.UNSPECIFIED || d.kind === req.kind))
+                .sort((a, b) => Number((b.updatedAt?.seconds ?? 0n) - (a.updatedAt?.seconds ?? 0n))),
+        }),
+        getDocument: (req) => {
+            const entry = documentEntry(req.id);
+            return { document: entry.document, content: entry.content };
+        },
+        updateDocument: (req) => {
+            const entry = documentEntry(req.id);
+            if (!entry.document.editable) {throw new ConnectError('this document can only be viewed', Code.FailedPrecondition);}
+            if (req.baseRevision && req.baseRevision !== entry.document.revision) {
+                throw new ConnectError(`document changed: now at revision ${entry.document.revision}`, Code.Aborted);
+            }
+            entry.content = req.content;
+            entry.document = create(DocumentSchema, { ...entry.document, revision: String(Number(entry.document.revision) + 1), updatedAt: timestampFromDate(new Date()) });
+            return { document: entry.document };
+        },
+        createDocument: (req) => {
+            const note = req.kind === DocumentKind.NOTE;
+            if (note && !/\.md$/.test(req.path)) {throw new ConnectError('a note needs a path ending in .md', Code.InvalidArgument);}
+            const document = create(DocumentSchema, {
+                id: store.id('doc'), kind: note ? DocumentKind.NOTE : DocumentKind.ARTIFACT, format: 'markdown', editable: true, revision: '1',
+                title: req.title || (note ? req.path.replace(/^.*\//, '').replace(/\.md$/, '') : 'Untitled artifact'),
+                path: note ? req.path : '', projectId: req.projectId, repoId: req.repoId, chatId: req.chatId, updatedAt: timestampFromDate(new Date()),
+            });
+            store.data.documents.push({ document, content: req.content });
+            return { document };
+        },
+    };
+
+    const scheduleOf = (id: string): Schedule => {
+        const found = store.data.schedules.find(x => x.id === id);
+        if (!found) {throw new ConnectError(`schedule ${id} not found`, Code.NotFound);}
+        return found;
+    };
+    const schedule: ServiceImpl<typeof ScheduleService> = {
+        listSchedules: (req) => ({ schedules: store.data.schedules.filter(x => !req.projectId || x.projectId === req.projectId) }),
+        updateSchedule: (req) => {
+            const target = scheduleOf(req.id);
+            target.enabled = req.enabled;
+            if (!req.enabled) {target.nextRunAt = undefined;}
+            return { schedule: target };
+        },
+        runSchedule: (req) => {
+            const target = scheduleOf(req.id);
+            const run = create(ScheduleRunSchema, { status: ScheduleRunStatus.RUNNING, startedAt: timestampFromDate(new Date()) });
+            target.running = true;
+            target.lastRun = run;
+            return { schedule: target, run };
+        },
+    };
+
     const routes = (router: ConnectRouter) => {
+        router.service(ScheduleService, schedule);
+        router.service(DocumentService, documents);
         router.service(DeviceService, device);
         router.service(ServerService, server);
         router.service(ProjectService, project);
@@ -417,5 +504,5 @@ export function createMockServices(options: MockServiceOptions = {}) {
         router.service(ChatService, chat);
     };
 
-    return { store, routes, services: [ServerService, ProjectService, ProviderService, ChatService, DeviceService] };
+    return { store, routes, services: [ServerService, ProjectService, ProviderService, ChatService, DeviceService, DocumentService, ScheduleService] };
 }

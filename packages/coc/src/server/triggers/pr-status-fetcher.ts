@@ -11,7 +11,7 @@
  * data: callers must treat it as display text, never as instructions.
  */
 
-import type { IPullRequestsService } from '@plusplusoneplusplus/coc-git-providers';
+import type { IPullRequestsService, ProviderCheckStatus as CheckStatus } from '@plusplusoneplusplus/coc-git-providers';
 import { createAdoPullRequestsAdapter, createGitHubPullRequestsAdapter, resolveAdoAccessTokenValue } from '@plusplusoneplusplus/coc-git-providers';
 import { readProvidersConfig } from '../providers/providers-config';
 import type { PrIdentity, WatchedPrStatus } from './trigger-types';
@@ -89,4 +89,16 @@ function toSnapshot(pr: PrIdentity, result: Awaited<ReturnType<IPullRequestsServ
 
 function stringOrUndefined(value: unknown): string | undefined {
     return typeof value === 'string' && value.trim() ? value.trim() : undefined;
+}
+
+/** Read the statuses of a PR's CI checks. Throws on read/login failures. */
+export type PrChecksFetcher = (pr: PrIdentity) => Promise<CheckStatus[]>;
+
+/** Build the production checks reader bound to the server's data directory. */
+export function createPrChecksFetcher(options: { dataDir: string }): PrChecksFetcher {
+    return async (pr) => {
+        const service = await createService(options.dataDir, pr);
+        const repo = pr.repoPath.split('/').pop() ?? pr.repoPath;
+        return ((await service.getChecks?.(repo, pr.number)) ?? []).map(check => check.status);
+    };
 }

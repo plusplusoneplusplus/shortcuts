@@ -5,7 +5,8 @@ import * as path from 'path';
 import type { AddressInfo } from 'net';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { Code, ConnectError } from '@connectrpc/connect';
-import { ChatKind, ChatService, ChatState, Role, ToolCallStatus, createCocClient, createCocTransport } from '@plusplusoneplusplus/coc-api';
+import { create } from '@bufbuild/protobuf';
+import { ChatKind, ChatService, ChatState, ChecksState, PullRequestSchema, PullRequestState, Role, ToolCallStatus, createCocClient, createCocTransport } from '@plusplusoneplusplus/coc-api';
 import type { AIProcess, ConversationTurn, ProcessIndexEntry, ProcessStore } from '@plusplusoneplusplus/forge';
 import { createRpcHandler } from '../../src/server/rpc/rpc-handler';
 import { registerChatService, turnToMessage } from '../../src/server/rpc/chat-service';
@@ -78,6 +79,13 @@ describe('Connect RPC: ChatService', () => {
             return { process, page: { turns: page, oldestTurnIndex: page[0]?.turnIndex ?? null, hasMore: page.length < all.length, totalTurns: all.length, historyRevision: 1 } };
         },
         getAllProcesses: async () => [...processes.values()],
+        searchConversations: async (query: string) => {
+            if (query === 'bad"') {throw new Error('fts5: syntax error');}
+            const results = [...turns.entries()].flatMap(([processId, list]) => list
+                .filter(t => t.content.toLowerCase().includes(query.toLowerCase()))
+                .map(t => ({ processId, turnIndex: t.turnIndex, role: t.role, snippet: t.content.replace(new RegExp(query, 'i'), m => `<mark>${m}</mark>`), rank: 0 })));
+            return { results, total: results.length };
+        },
     } as unknown as ProcessStore;
 
     beforeEach(async () => {
@@ -111,7 +119,13 @@ describe('Connect RPC: ChatService', () => {
         await new Promise<void>(resolve => restServer.listen(0, '127.0.0.1', resolve));
         const restUrl = `http://127.0.0.1:${(restServer.address() as AddressInfo).port}`;
 
-        const handleRpc = createRpcHandler(router => registerChatService(router, { dataDir: tmpDir, store, getLocalBaseUrl: () => restUrl, pollMs: 10, heartbeatMs: 1000 }));
+        const handleRpc = createRpcHandler(router => registerChatService(router, {
+            dataDir: tmpDir, store, getLocalBaseUrl: () => restUrl, pollMs: 10, heartbeatMs: 1000,
+            pullRequests: {
+                refresh: async () => {},
+                forChat: id => id === 't1' ? [create(PullRequestSchema, { number: 7, url: 'https://github.com/o/r/pull/7', state: PullRequestState.OPEN, checks: ChecksState.PASSING, repo: 'o/r' })] : [],
+            },
+        }));
         rpcServer = http.createServer((req, res) => { if (!handleRpc(req, res)) { res.writeHead(404); res.end(); } });
         await new Promise<void>(resolve => rpcServer.listen(0, '127.0.0.1', resolve));
         baseUrl = `http://127.0.0.1:${(rpcServer.address() as AddressInfo).port}`;
@@ -279,5 +293,24 @@ describe('Connect RPC: ChatService', () => {
         list[3] = turn(3, 'assistant', 'Day one done');
         await reading;
         expect(events).toEqual(['chat', 'message:t2:Next?:false', 'message:t3:Day:true', 'part:t3:Day one', 'message:t3:Day one done:false']);
+    });
+
+    it('searches titles first, then message text, with plain snippets and highlights', async () => {
+        const { results } = await chats().searchChats({ query: 'plan' });
+        expect(results.map(r => [r.chat?.id, r.messageId, r.snippet])).toEqual([
+            ['g1', '', 'Trip plan'],
+        ]);
+        expect(results[0].highlights).toMatchObject([{ start: 5, length: 4 }]);
+        const text = await chats().searchChats({ query: 'here is' });
+        expect(text.results.map(r => [r.chat?.id, r.messageId, r.snippet])).toEqual([['g1', 't1', 'Here is a plan']]);
+        expect(text.results[0].highlights).toMatchObject([{ start: 0, length: 7 }]);
+        expect((await chats().searchChats({ query: 'here is', projectId: PROJECT })).results).toEqual([]);
+        expect((await chats().searchChats({ query: 'bad"' })).results).toEqual([]);
+    });
+
+    it('carries pull request badges on chats', async () => {
+        const { chat } = await chats().getChat({ id: 't1' });
+        expect(chat?.pullRequests.map(p => [p.number, p.state, p.checks])).toEqual([[7, PullRequestState.OPEN, ChecksState.PASSING]]);
+        expect((await chats().getChat({ id: 'g1' })).chat?.pullRequests).toEqual([]);
     });
 });
