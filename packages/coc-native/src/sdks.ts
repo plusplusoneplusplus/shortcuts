@@ -48,10 +48,7 @@ export type {
     MessagingErrorCode, MessagingInboundImage, MessagingInboundMessage, MessagingMention, MessagingOutboundMedia,
     MessagingPairingChallenge, MessagingRequestOptions, MessagingSendOptions, MessagingTarget,
     MessagingWhatsAppMetadata, NativeTeamsDelivery, NativeTeamsErrorCode, TeamsIc3Account, TeamsIc3Chat,
-    TeamsIc3Credential, TeamsIc3CredentialProvider, TeamsIc3Cursor, TeamsIc3Message, TeamsIc3Page,
-    TeamsIc3Request, TeamsIc3Result, TeamsIc3SessionOptions, WhatsAppConnectorOptions,
+    TeamsIc3Credential, TeamsIc3CredentialProvider, TeamsIc3Cursor, TeamsIc3LiveEvent, TeamsIc3Message,
+    TeamsIc3Notification, TeamsIc3NotifyPolicy, TeamsIc3Page, TeamsIc3Request, TeamsIc3Result,
+    TeamsIc3SessionOptions, TeamsIc3WatchOptions, WhatsAppConnectorOptions,
 } from '../sdks/messaging-sdk/node/src/index';
-// The live-event watch types (messaging-sdk's index does not list them yet).
-export type {
-    TeamsIc3LiveEvent, TeamsIc3Notification, TeamsIc3NotifyPolicy, TeamsIc3WatchOptions,
-} from '../sdks/messaging-sdk/node/src/teams';

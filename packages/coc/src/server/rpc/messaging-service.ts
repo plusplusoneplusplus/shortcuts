@@ -79,7 +79,7 @@ function policyOf(settings: TeamsChatsSettings): NotifyPolicy {
 }
 
 export function registerMessagingService(router: ConnectRouter, deps: MessagingServiceDeps): void {
-    const message = (m: TeamsIc3Message & { senderName?: string }): ChatMessage => create(ChatMessageSchema, {
+    const message = (m: TeamsIc3Message): ChatMessage => create(ChatMessageSchema, {
         id: m.messageId,
         conversationId: m.chatId,
         threadRootId: m.rootMessageId ?? '',

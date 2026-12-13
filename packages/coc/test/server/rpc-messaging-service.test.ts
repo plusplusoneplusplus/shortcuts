@@ -16,7 +16,7 @@ import { TeamsChatsRuntime, type TeamsChatClient } from '../../src/server/messag
 
 const ME = 'me-oid';
 
-function msg(chatId: string, messageId: string, authorId: string, text: string, extra: Partial<TeamsIc3Message> = {}): TeamsIc3Message & { senderName?: string } {
+function msg(chatId: string, messageId: string, authorId: string, text: string, extra: Partial<TeamsIc3Message> = {}): TeamsIc3Message {
     return {
         chatId, messageId, createdAt: '2026-12-13T07:00:00Z', modifiedAt: '2026-12-13T07:00:00Z', deleted: false,
         authorKind: 'user', authorId, text, textTruncated: false, htmlTruncated: false, ...extra,
@@ -40,7 +40,7 @@ class FakeClient {
         if (!cursor) {
             return { items: [
                 { chatId: '19:a@unq.gbl.spaces', kind: 'oneOnOne', unread: true, lastActivity: '2026-12-13T07:00:00Z',
-                    lastMessage: msg('19:a@unq.gbl.spaces', '1', '8:orgid:alex', 'hi', { senderName: 'Alex' } as never) },
+                    lastMessage: msg('19:a@unq.gbl.spaces', '1', '8:orgid:alex', 'hi', { senderName: 'Alex' }) },
             ], next: { page: 2 } as never, rawCount: 1 };
         }
         return { items: [{ chatId: '48:notes', kind: 'group', title: 'Notes' }], rawCount: 1 };

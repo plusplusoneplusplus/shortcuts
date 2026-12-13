@@ -1,0 +1,329 @@
+/**
+ * Teams chats for the Messages view, over the server's Connect
+ * MessagingService: status, chat list, open-chat history and one live
+ * WatchMessages stream that keeps them current. A module-level store so the
+ * sidebar badge and the view share one stream.
+ */
+
+import { useSyncExternalStore } from 'react';
+import {
+    ConversationKind, MessagingService, MessagingState, createCocClient, createCocTransport,
+    type ChatMessage, type Conversation, type WatchMessagesResponse,
+} from '@plusplusoneplusplus/coc-api';
+import { getRawApiBase } from '../../utils/config';
+
+export type MessagingClient = ReturnType<typeof createMessagingClient>;
+
+/** Base URL of the server's `/rpc` mount: the API base without its `/api` suffix. */
+export function rpcBaseUrl(apiBase: string): string {
+    if (apiBase.endsWith('/api')) {return apiBase.slice(0, -4);}
+    try { return new URL(apiBase).origin; } catch { return ''; }
+}
+
+export function createMessagingClient(baseUrl = rpcBaseUrl(getRawApiBase())) {
+    return createCocClient(MessagingService, createCocTransport({ baseUrl }));
+}
+
+export interface MessagingSnapshot {
+    state: MessagingState;
+    error: string;
+    myName: string;
+    totalUnread: number;
+    conversations: Conversation[];
+    conversationsLoaded: boolean;
+    openChatId: string | null;
+    messages: ChatMessage[];
+    messagesLoading: boolean;
+    /** userId -> expiry (ms) of people typing in the open chat. */
+    typing: Record<string, number>;
+    /** Last failure of a user action, shown above the composer. */
+    actionError: string;
+}
+
+const TYPING_MS = 6000;
+
+function timestampMs(ts: { seconds: bigint; nanos: number }): number {
+    return Number(ts.seconds) * 1000 + Math.floor(ts.nanos / 1e6);
+}
+const RETRY_MS = [1000, 3000, 10000, 30000];
+
+export function messageTime(message: ChatMessage | undefined): number {
+    return message?.sentAt ? timestampMs(message.sentAt) : 0;
+}
+
+export function conversationTime(conversation: Conversation): number {
+    return conversation.lastActivityAt ? timestampMs(conversation.lastActivityAt) : messageTime(conversation.lastMessage);
+}
+
+export function conversationTitle(conversation: Conversation): string {
+    if (conversation.title) {return conversation.title;}
+    if (conversation.kind === ConversationKind.SELF) {return 'Notes to self';}
+    const other = conversation.lastMessage && !conversation.lastMessage.fromMe ? conversation.lastMessage.senderName : '';
+    return other || (conversation.kind === ConversationKind.DIRECT ? 'Direct chat' : 'Group chat');
+}
+
+function errorText(error: unknown): string {
+    const message = error instanceof Error ? (error as { rawMessage?: string }).rawMessage ?? error.message : '';
+    return message || 'Teams request failed';
+}
+
+export class MessagingStore {
+    private snapshot: MessagingSnapshot = {
+        state: MessagingState.UNSPECIFIED, error: '', myName: '', totalUnread: 0, conversations: [], conversationsLoaded: false,
+        openChatId: null, messages: [], messagesLoading: false, typing: {}, actionError: '',
+    };
+    private readonly listeners = new Set<() => void>();
+    private users = 0;
+    private abort?: AbortController;
+    private retry = 0;
+    private retryTimer?: ReturnType<typeof setTimeout>;
+    private openGeneration = 0;
+
+    constructor(private readonly client: MessagingClient) {}
+
+    get = (): MessagingSnapshot => this.snapshot;
+
+    subscribe = (listener: () => void): (() => void) => {
+        this.listeners.add(listener);
+        return () => { this.listeners.delete(listener); };
+    };
+
+    /** Starts the status read and live stream on first use; stops them after the last user. */
+    retain(): () => void {
+        if (this.users++ === 0) {this.start();}
+        return () => {
+            if (--this.users === 0) {this.stop();}
+        };
+    }
+
+    async loadConversations(): Promise<void> {
+        try {
+            const all: Conversation[] = [];
+            let pageToken = '';
+            do {
+                const page = await this.client.listConversations({ pageToken });
+                all.push(...page.conversations);
+                pageToken = page.nextPageToken;
+            } while (pageToken && all.length < 200);
+            all.sort((a, b) => conversationTime(b) - conversationTime(a));
+            this.set({ conversations: all, conversationsLoaded: true });
+            const open = all.find(c => c.id === this.snapshot.openChatId);
+            if (open?.unread && this.snapshot.messages.length) {this.markOpenChatRead();}
+        } catch (error) {
+            this.set({ conversationsLoaded: true, error: errorText(error) });
+        }
+    }
+
+    async open(chatId: string | null): Promise<void> {
+        const generation = ++this.openGeneration;
+        if (chatId === this.snapshot.openChatId && this.snapshot.messages.length) {return;}
+        this.set({ openChatId: chatId, messages: [], typing: {}, messagesLoading: !!chatId, actionError: '' });
+        if (!chatId) {return;}
+        await this.reloadMessages(chatId, generation);
+        if (generation !== this.openGeneration) {return;}
+        this.markOpenChatRead();
+        this.client.viewConversation({ conversationId: chatId }).catch(() => undefined);
+    }
+
+    async send(text: string): Promise<boolean> {
+        const chatId = this.snapshot.openChatId;
+        if (!chatId || !text.trim()) {return false;}
+        try {
+            await this.client.sendChatMessage({ conversationId: chatId, text });
+            this.set({ actionError: '' });
+            if (chatId === this.snapshot.openChatId) {void this.reloadMessages(chatId, this.openGeneration);}
+            return true;
+        } catch (error) {
+            this.set({ actionError: errorText(error) });
+            return false;
+        }
+    }
+
+    async edit(messageId: string, text: string): Promise<void> {
+        const chatId = this.snapshot.openChatId;
+        if (!chatId) {return;}
+        await this.action(() => this.client.editChatMessage({ conversationId: chatId, messageId, text }));
+    }
+
+    async remove(messageId: string): Promise<void> {
+        const chatId = this.snapshot.openChatId;
+        if (!chatId) {return;}
+        await this.action(() => this.client.deleteChatMessage({ conversationId: chatId, messageId }));
+    }
+
+    async react(messageId: string, reaction: string): Promise<void> {
+        const chatId = this.snapshot.openChatId;
+        if (!chatId) {return;}
+        await this.action(() => this.client.setReaction({ conversationId: chatId, messageId, reaction }));
+    }
+
+    async setMuted(chatId: string, muted: boolean): Promise<void> {
+        await this.action(() => this.client.setConversationMuted({ conversationId: chatId, muted }));
+        this.set({ conversations: this.snapshot.conversations.map(c => c.id === chatId ? { ...c, muted } : c) });
+    }
+
+    typingNow(): void {
+        const chatId = this.snapshot.openChatId;
+        if (chatId) {this.client.sendTyping({ conversationId: chatId }).catch(() => undefined);}
+    }
+
+    /** Applies one live event; exported for tests. */
+    apply(response: WatchMessagesResponse): void {
+        const event = response.event;
+        const s = this.snapshot;
+        const patch: Partial<MessagingSnapshot> = {};
+        if (event.case && event.case !== 'statusChanged' && event.case !== 'reconcile' && event.case !== 'typing') {
+            patch.totalUnread = response.totalUnread;
+        }
+        switch (event.case) {
+            case 'statusChanged':
+                patch.state = event.value.state;
+                if (event.value.state === MessagingState.READY && s.state !== MessagingState.READY) {void this.refreshAll();}
+                break;
+            case 'reconcile':
+                if (event.value.reason !== 'startup') {void this.refreshAll();}
+                break;
+            case 'messageAdded':
+            case 'messageEdited': {
+                const message = event.value;
+                if (message.conversationId === s.openChatId) {
+                    const exists = s.messages.some(m => m.id === message.id);
+                    patch.messages = exists ? s.messages.map(m => m.id === message.id ? message : m) : [...s.messages, message];
+                    const typing = { ...s.typing };
+                    delete typing[message.senderId];
+                    patch.typing = typing;
+                }
+                const conversation = s.conversations.find(c => c.id === message.conversationId);
+                if (!conversation) {
+                    void this.loadConversations();
+                } else if (event.case === 'messageAdded') {
+                    const updated: Conversation = {
+                        ...conversation, lastMessage: message, lastActivityAt: message.sentAt ?? conversation.lastActivityAt,
+                        unread: conversation.unread || (!message.fromMe && message.conversationId !== s.openChatId),
+                    };
+                    patch.conversations = [updated, ...s.conversations.filter(c => c.id !== conversation.id)];
+                }
+                if (event.case === 'messageAdded' && message.conversationId === s.openChatId && !message.fromMe) {
+                    queueMicrotask(() => this.markOpenChatRead());
+                }
+                break;
+            }
+            case 'messageDeleted':
+                if (event.value.conversationId === s.openChatId) {
+                    patch.messages = s.messages.map(m => m.id === event.value.messageId ? { ...m, deleted: true, text: '', html: '' } : m);
+                }
+                break;
+            case 'typing':
+                if (event.value.conversationId === s.openChatId) {
+                    patch.typing = { ...s.typing, [event.value.userId]: Date.now() + TYPING_MS };
+                    setTimeout(() => this.expireTyping(), TYPING_MS + 50);
+                }
+                break;
+            case 'conversationChanged':
+                if (event.value.conversationId === s.openChatId) {void this.reloadMessages(event.value.conversationId, this.openGeneration);}
+                break;
+            case 'cleared':
+                patch.conversations = s.conversations.map(c => c.id === event.value.conversationId ? { ...c, unread: false } : c);
+                break;
+            default:
+                break;
+        }
+        this.set(patch);
+    }
+
+    private start(): void {
+        void this.client.getMessagingStatus({}).then(status => {
+            this.set({ state: status.state, error: status.error, myName: status.account?.displayName ?? '' });
+            if (status.state !== MessagingState.NOT_CONFIGURED) {this.watch();}
+        }).catch(error => this.set({ error: errorText(error) }));
+    }
+
+    private stop(): void {
+        clearTimeout(this.retryTimer);
+        this.abort?.abort();
+        this.abort = undefined;
+    }
+
+    private watch(): void {
+        if (this.users === 0 || this.abort) {return;}
+        const abort = this.abort = new AbortController();
+        void (async () => {
+            try {
+                for await (const response of this.client.watchMessages({}, { signal: abort.signal })) {
+                    this.retry = 0;
+                    this.apply(response);
+                }
+            } catch { /* reconnect below */ }
+            if (this.abort !== abort || abort.signal.aborted) {return;}
+            this.abort = undefined;
+            const delay = RETRY_MS[Math.min(this.retry++, RETRY_MS.length - 1)];
+            this.retryTimer = setTimeout(() => this.watch(), delay);
+        })();
+    }
+
+    private async refreshAll(): Promise<void> {
+        await this.loadConversations();
+        const chatId = this.snapshot.openChatId;
+        if (chatId) {await this.reloadMessages(chatId, this.openGeneration);}
+    }
+
+    private async reloadMessages(chatId: string, generation: number): Promise<void> {
+        try {
+            const page = await this.client.listChatMessages({ conversationId: chatId });
+            if (generation !== this.openGeneration) {return;}
+            const messages = [...page.messages].sort((a, b) => messageTime(a) - messageTime(b));
+            this.set({ messages, messagesLoading: false });
+        } catch (error) {
+            if (generation === this.openGeneration) {this.set({ messagesLoading: false, actionError: errorText(error) });}
+        }
+    }
+
+    private markOpenChatRead(): void {
+        const s = this.snapshot;
+        const chatId = s.openChatId;
+        const last = [...s.messages].reverse().find(m => !m.deleted);
+        if (!chatId || !last || (typeof document !== 'undefined' && document.visibilityState === 'hidden')) {return;}
+        const conversation = s.conversations.find(c => c.id === chatId);
+        if (conversation?.unread) {
+            this.set({ conversations: s.conversations.map(c => c.id === chatId ? { ...c, unread: false } : c) });
+        }
+        this.client.markRead({ conversationId: chatId, messageId: last.id }).catch(() => undefined);
+    }
+
+    private expireTyping(): void {
+        const now = Date.now();
+        const typing = Object.fromEntries(Object.entries(this.snapshot.typing).filter(([, until]) => until > now));
+        if (Object.keys(typing).length !== Object.keys(this.snapshot.typing).length) {this.set({ typing });}
+    }
+
+    private async action(work: () => Promise<unknown>): Promise<void> {
+        try {
+            await work();
+            this.set({ actionError: '' });
+        } catch (error) {
+            this.set({ actionError: errorText(error) });
+        }
+    }
+
+    private set(patch: Partial<MessagingSnapshot>): void {
+        if (Object.keys(patch).length === 0) {return;}
+        this.snapshot = { ...this.snapshot, ...patch };
+        for (const listener of [...this.listeners]) {listener();}
+    }
+}
+
+let shared: MessagingStore | undefined;
+
+export function getMessagingStore(): MessagingStore {
+    shared ??= new MessagingStore(createMessagingClient());
+    return shared;
+}
+
+/** Test hook: replace the shared store. */
+export function setMessagingStoreForTests(store: MessagingStore | undefined): void {
+    shared = store;
+}
+
+export function useMessaging(store: MessagingStore = getMessagingStore()): MessagingSnapshot {
+    return useSyncExternalStore(store.subscribe, store.get, store.get);
+}

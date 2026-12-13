@@ -53,14 +53,14 @@ export interface ProjectSection {
 }
 
 function compareProjects(a: ShellProject, b: ShellProject): number {
-    if (a.kind !== b.kind) return a.kind === 'group' ? -1 : 1;
+    if (a.kind !== b.kind) {return a.kind === 'group' ? -1 : 1;}
     return a.name.localeCompare(b.name, undefined, { sensitivity: 'base' });
 }
 
 function toProject(ws: any): ShellProject | null {
-    if (!ws || typeof ws.id !== 'string') return null;
+    if (!ws || typeof ws.id !== 'string') {return null;}
     const group = isRepoGroupWorkspaceId(ws.id);
-    if (!group && (ws.virtual || isVirtualWorkspaceId(ws.id))) return null;
+    if (!group && (ws.virtual || isVirtualWorkspaceId(ws.id))) {return null;}
     const remote = getRemoteCloneKey(ws) !== null;
     const remoteInfo = ws.remote as { serverLabel?: string; serverId?: string; connection?: string } | undefined;
     return {
@@ -96,7 +96,7 @@ export function buildProjectSections(
     const remote = new Map<string, ShellProject[]>();
     for (const ws of [...localWorkspaces, ...remoteWorkspaces]) {
         const project = toProject(ws);
-        if (!project || seen.has(project.selectionId)) continue;
+        if (!project || seen.has(project.selectionId)) {continue;}
         seen.add(project.selectionId);
         if (!project.serverLabel) {
             local.push(project);
@@ -146,10 +146,10 @@ export function splitProjects(sections: readonly ProjectSection[]): { projectSec
 }
 
 export function findProject(sections: readonly ProjectSection[], selectionId: string | null | undefined): ShellProject | null {
-    if (!selectionId) return null;
+    if (!selectionId) {return null;}
     for (const section of sections) {
         const match = section.projects.find(p => p.selectionId === selectionId);
-        if (match) return match;
+        if (match) {return match;}
     }
     return null;
 }
@@ -227,18 +227,18 @@ export function hasPullRequestsToReview(pullRequests: StageInput['pullRequests']
  * A view rule only: continuing a resolved chat reopens it by itself.
  */
 export function isThreadResolved(item: StageInput, adoptedAt?: string): boolean {
-    if (item.state === 'cancelled') return true;
-    if (item.state !== 'done' && item.state !== 'failed') return false;
+    if (item.state === 'cancelled') {return true;}
+    if (item.state !== 'done' && item.state !== 'failed') {return false;}
     const mark = item.resolution;
     const cutoff = mark ? (mark.resolved ? mark.at : undefined) : adoptedAt;
-    if (!cutoff) return false;
+    if (!cutoff) {return false;}
     const activity = Date.parse(item.activityAt ?? '');
     return !Number.isFinite(activity) || activity <= Date.parse(cutoff);
 }
 
 /** A chat's stage: live from its run state, question and PRs, except Resolved. */
 export function threadStage(item: StageInput, adoptedAt?: string): ThreadStage {
-    if (isThreadResolved(item, adoptedAt)) return 'resolved';
+    if (isThreadResolved(item, adoptedAt)) {return 'resolved';}
     switch (item.state) {
         case 'working': case 'queued': return 'working';
         case 'needs-you': case 'failed': return 'waiting';
@@ -257,7 +257,7 @@ export function summaryStageInput(summary: ProcessSummaryLike): StageInput {
 }
 
 export function threadState(summary: ProcessSummaryLike): ThreadState {
-    if ((summary.pendingAskUserCount ?? 0) > 0) return 'needs-you';
+    if ((summary.pendingAskUserCount ?? 0) > 0) {return 'needs-you';}
     switch (summary.status) {
         case 'running': case 'cancelling': return 'working';
         case 'queued': return 'queued';
@@ -321,14 +321,14 @@ export function buildChats(summaries: readonly ProcessSummaryLike[]): ShellChat[
     }
     const chats: Array<ShellChat & { latest: number }> = [];
     for (const root of roots) {
-        if (root.archived) continue;
+        if (root.archived) {continue;}
         const threads: ShellThread[] = [];
         const visited = new Set<string>([root.id]);
         let latest = activityTime(root);
         const walk = (parentId: string, depth: number) => {
             const list = [...(children.get(parentId) ?? [])].sort((a, b) => startTime(a) - startTime(b));
             for (const child of list) {
-                if (visited.has(child.id)) continue;
+                if (visited.has(child.id)) {continue;}
                 visited.add(child.id);
                 latest = Math.max(latest, activityTime(child));
                 threads.push({ summary: child, title: chatTitle(child), state: threadState(child), depth });
@@ -351,11 +351,11 @@ export function buildChats(summaries: readonly ProcessSummaryLike[]): ShellChat[
 
 /** Locate the chat that owns a task id, whether it is the chat itself or one of its threads. */
 export function findChatForTask(chats: readonly ShellChat[], taskId: string | null | undefined): { chat: ShellChat; thread: ShellThread | null } | null {
-    if (!taskId) return null;
+    if (!taskId) {return null;}
     for (const chat of chats) {
-        if (chat.summary.id === taskId) return { chat, thread: null };
+        if (chat.summary.id === taskId) {return { chat, thread: null };}
         const thread = chat.threads.find(t => t.summary.id === taskId);
-        if (thread) return { chat, thread };
+        if (thread) {return { chat, thread };}
     }
     return null;
 }
@@ -384,6 +384,7 @@ export type ShellRoute =
     | { kind: 'artifacts' }
     | { kind: 'scheduled' }
     | { kind: 'search' }
+    | { kind: 'messages'; chatId: string | null }
     | { kind: 'project'; selectionId: string }
     | { kind: 'new-chat'; selectionId: string }
     | { kind: 'chat'; selectionId: string; taskId: string }
@@ -392,12 +393,13 @@ export type ShellRoute =
 
 export function parseShellRoute(hash: string): ShellRoute {
     const segments = hashSegments(hash.split('?')[0]);
-    if (segments[0] === 'inbox') return { kind: 'inbox' };
-    if (segments[0] === 'projects') return { kind: 'projects' };
-    if (segments[0] === 'artifacts') return { kind: 'artifacts' };
-    if (segments[0] === 'scheduled') return { kind: 'scheduled' };
-    if (segments[0] === 'search') return { kind: 'search' };
-    if (segments[0] !== 'repos' || !segments[1]) return { kind: 'home' };
+    if (segments[0] === 'inbox') {return { kind: 'inbox' };}
+    if (segments[0] === 'projects') {return { kind: 'projects' };}
+    if (segments[0] === 'artifacts') {return { kind: 'artifacts' };}
+    if (segments[0] === 'scheduled') {return { kind: 'scheduled' };}
+    if (segments[0] === 'search') {return { kind: 'search' };}
+    if (segments[0] === 'messages') {return { kind: 'messages', chatId: segments[1] ? decodeSegment(segments[1]) : null };}
+    if (segments[0] !== 'repos' || !segments[1]) {return { kind: 'home' };}
     const selectionId = decodeSegment(segments[1]);
     if (segments[2] === 'remote-chats' && segments[3]) {
         return segments[4]
@@ -434,6 +436,11 @@ export const PROJECTS_HASH = '#projects';
 export const ARTIFACTS_HASH = '#artifacts';
 export const SCHEDULED_HASH = '#scheduled';
 export const SEARCH_HASH = '#search';
+export const MESSAGES_HASH = '#messages';
+/** One Teams chat in the Messages view. */
+export function messagesChatHash(chatId: string): string {
+    return `${MESSAGES_HASH}/${encodeSegment(chatId)}`;
+}
 /** A new chat in no project (the Global workspace). */
 export const NEW_GLOBAL_CHAT_HASH = newChatHash(GLOBAL_WORKSPACE_ID);
 
@@ -478,10 +485,10 @@ export function resolvePinned(pinned: readonly string[], projects: readonly Shel
     for (const key of pinned) {
         if (key.startsWith('project:')) {
             const project = projects.find(p => p.selectionId === key.slice('project:'.length));
-            if (project) out.push({ key, kind: 'project', project });
+            if (project) {out.push({ key, kind: 'project', project });}
         } else if (key.startsWith('chat:')) {
             const chat = chats.find(c => c.summary.id === key.slice('chat:'.length));
-            if (chat) out.push({ key, kind: 'chat', chat });
+            if (chat) {out.push({ key, kind: 'chat', chat });}
         }
     }
     return out;
@@ -491,10 +498,10 @@ export function resolvePinned(pinned: readonly string[], projects: readonly Shel
 
 export function timeAgo(iso: string | undefined, now = Date.now()): string {
     const t = Date.parse(iso ?? '');
-    if (!Number.isFinite(t)) return '';
+    if (!Number.isFinite(t)) {return '';}
     const minutes = Math.max(0, Math.round((now - t) / 60000));
-    if (minutes < 1) return 'now';
-    if (minutes < 60) return `${minutes}m`;
+    if (minutes < 1) {return 'now';}
+    if (minutes < 60) {return `${minutes}m`;}
     const hours = Math.round(minutes / 60);
     return hours < 48 ? `${hours}h` : `${Math.round(hours / 24)}d`;
 }
@@ -509,7 +516,7 @@ export function prLabel(url: string): string {
 
 /** The seen stamp a finished chat gets when read: its end time as ISO. Null while it runs. */
 export function seenStampFor(summary: Pick<ProcessSummaryLike, 'status' | 'endTime'>): string | null {
-    if (summary.status !== 'completed' && summary.status !== 'failed') return null;
+    if (summary.status !== 'completed' && summary.status !== 'failed') {return null;}
     const t = Date.parse(summary.endTime ?? '');
     return Number.isFinite(t) ? new Date(t).toISOString() : null;
 }
