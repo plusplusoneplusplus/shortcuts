@@ -306,8 +306,29 @@ export interface ConversationTurn {
     sdkEventId?: string;
 }
 
-/** Metadata identifying the automated source of a conversation turn. */
-export type TurnSource = { source: 'cron' | 'wakeup' | 'trigger'; cronId?: string; wakeupId?: string; triggerId?: string; deliveryId?: string };
+/**
+ * Metadata identifying the non-human source of a conversation turn: an
+ * automation (`cron`, `wakeup`, `trigger`), or another chat that posted it with
+ * `send_message` (`chat`; see {@link ChatRelaySource}).
+ */
+export type TurnSource = {
+    source: 'cron' | 'wakeup' | 'trigger' | 'chat';
+    cronId?: string;
+    wakeupId?: string;
+    triggerId?: string;
+    deliveryId?: string;
+    /** `chat` only: the sending chat's id. */
+    chatId?: string;
+    /** `chat` only: the sending chat's workspace. */
+    workspaceId?: string;
+    /** `chat` only: the sending chat's title when it was sent. */
+    title?: string;
+    /** `chat` only: `orchestrator` for a project's orchestrator chat, else `thread`. */
+    role?: 'orchestrator' | 'thread';
+};
+
+/** A user turn another chat posted with `send_message`: display-only provenance, never an automation. */
+export type ChatRelaySource = TurnSource & { source: 'chat'; chatId: string };
 
 /**
  * Serialized format of ConversationTurn for persistence (Date -> ISO string)
@@ -559,6 +580,8 @@ export interface PendingMessage {
     id: string;
     /** Opaque origin request identifier, preserved when this message becomes a user turn. */
     relayRequestId?: string;
+    /** The chat that sent this message with `send_message`; becomes the drained turn's `turnSource`. */
+    relayFrom?: ChatRelaySource;
     /** Message content */
     content: string;
     /** Content with skill directives prepended (for the conversation bubble when drained) */

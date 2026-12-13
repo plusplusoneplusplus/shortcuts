@@ -1,0 +1,137 @@
+/**
+ * Messages between chats (orchestrator ↔ threads) render as quiet, collapsible
+ * "Sent to / From / Result from" rows, never as user bubbles or tool cards.
+ *
+ * @vitest-environment jsdom
+ */
+import { afterEach, describe, expect, it } from 'vitest';
+import { cleanup, fireEvent, render, screen } from '@testing-library/react';
+import { SENTINEL_JOB_REVIEW_PREFIX } from '@plusplusoneplusplus/coc-client';
+import {
+    isRelayToolName,
+    parseDelegatedResultJson,
+    relayItemFromToolCall,
+    relayItemFromTurn,
+} from '../../src/react/features/chat/conversation/relayMessages';
+import { RelayRow } from '../../src/react/features/chat/conversation/RelayRow';
+import { ConversationTurnBubble } from '../../src/react/features/chat/conversation/ConversationTurnBubble';
+import { filterWhisperChunks } from '../../src/react/features/chat/conversation/tool-calls/toolGroupUtils';
+
+afterEach(cleanup);
+
+const review = (json: string) => `Rules for the reviewer.\n\n${SENTINEL_JOB_REVIEW_PREFIX}\n${json}`;
+
+describe('relay model', () => {
+    it('recognises send_message, cancel_thread and the legacy tool, MCP-qualified too', () => {
+        expect(isRelayToolName('send_message')).toBe(true);
+        expect(isRelayToolName('mcp__coc_llm_tools__send_message')).toBe(true);
+        expect(isRelayToolName('cancel_thread')).toBe(true);
+        expect(isRelayToolName('send_to_conversation')).toBe(true);
+        expect(isRelayToolName('bash')).toBe(false);
+    });
+
+    it('reads a send_message call: target title, orchestrator flag, text and link', () => {
+        const item = relayItemFromToolCall({
+            id: 't1', toolName: 'send_message', status: 'completed',
+            args: { thread: 'queue_o', content: 'PR is merged.' },
+            result: JSON.stringify({ thread: 'queue_o', openLink: '#chat-references/s/w/queue_o', title: 'Orchestrator', orchestrator: true }),
+        });
+        expect(item).toEqual({ key: 't1', kind: 'sent', content: 'PR is merged.',
+            target: { orchestrator: true, title: 'Orchestrator', href: '#chat-references/s/w/queue_o' } });
+    });
+
+    it('names a new thread by its requested title, and reports failures', () => {
+        const item = relayItemFromToolCall({ id: 't2', toolName: 'send_message', status: 'failed',
+            args: { title: 'Fix Safari export', content: 'Go' }, result: JSON.stringify({ error: 'No slot' }) });
+        expect(item?.target.title).toBe('Fix Safari export');
+        expect(item?.error).toBe('No slot');
+        expect(relayItemFromToolCall({ toolName: 'cancel_thread', args: { thread: 'x' } })?.kind).toBe('stopped');
+        expect(relayItemFromToolCall({ toolName: 'bash' })).toBeNull();
+        expect(relayItemFromToolCall({ toolName: 'send_message', status: 'failed', approvalOutcome: 'deny' })).toBeNull();
+    });
+
+    it('reads a turn another chat posted, and leaves typed turns alone', () => {
+        const item = relayItemFromTurn({ role: 'user', content: 'Yes, open it now.', turnIndex: 4,
+            turnSource: { source: 'chat', chatId: 'queue_o', workspaceId: 'ws1', title: 'Orchestrator', role: 'orchestrator' } });
+        expect(item).toMatchObject({ kind: 'from', content: 'Yes, open it now.',
+            target: { orchestrator: true, href: '#repos/ws1/chats/queue_o' } });
+        expect(relayItemFromTurn({ role: 'user', content: 'hi' })).toBeNull();
+        expect(relayItemFromTurn({ role: 'user', content: 'tick', turnSource: { source: 'cron' } })).toBeNull();
+        expect(relayItemFromTurn({ role: 'assistant', content: 'x', turnSource: { source: 'chat', chatId: 'a' } })).toBeNull();
+    });
+
+    it('reads a delegated result: title, summary, outcome and thread link', () => {
+        const parsed = parseDelegatedResultJson(review(JSON.stringify({
+            title: 'Fix Safari export', outcome: 'failed', summary: 'Tests failed.',
+            child: { workspaceId: 'ws2', processId: 'queue_c' } })));
+        expect(parsed).toEqual({ title: 'Fix Safari export', summary: 'Tests failed.', outcome: 'failed', href: '#repos/ws2/chats/queue_c' });
+        expect(parseDelegatedResultJson(review('{not json'))).toEqual({ title: null });
+        expect(parseDelegatedResultJson('ordinary')).toBeNull();
+        const item = relayItemFromTurn({ role: 'user', content: review(JSON.stringify({ title: 'T', outcome: 'failed' })) });
+        expect(item).toMatchObject({ kind: 'result', error: 'Failed', target: { title: 'T' } });
+    });
+
+    it('keeps relay calls out of the whisper summary', () => {
+        const toolById = new Map([
+            ['a', { toolName: 'bash', status: 'completed' }],
+            ['b', { toolName: 'send_message', status: 'completed' }],
+        ]);
+        const out = filterWhisperChunks([
+            { kind: 'tool', key: 'a', toolId: 'a' },
+            { kind: 'tool', key: 'b', toolId: 'b' },
+            { kind: 'content', key: 'c', html: '<p>Done</p>' },
+        ] as any, toolById as any);
+        expect(out.some((c: any) => c.kind === 'tool' && c.toolId === 'b')).toBe(true);
+        expect(out.some((c: any) => c.kind === 'tool' && c.toolId === 'a')).toBe(false);
+    });
+});
+
+describe('RelayRow', () => {
+    const items = [
+        { key: '1', kind: 'sent' as const, target: { orchestrator: true }, content: 'PR 1356 is merged.' },
+        { key: '2', kind: 'sent' as const, target: { orchestrator: false, title: 'Fix Safari export', href: '#repos/w/chats/c' }, content: 'Rebase on main.' },
+        { key: '3', kind: 'from' as const, target: { orchestrator: true }, content: 'Yes, open it now.' },
+    ];
+
+    it('folds the messages into one collapsed summary line', () => {
+        render(<RelayRow items={items} />);
+        expect(screen.getByTestId('relay-row-summary').textContent)
+            .toBe('Sent to orchestrator, sent to Fix Safari export, from orchestrator');
+        expect(screen.queryByTestId('relay-row-items')).toBeNull();
+        expect(screen.getByTestId('relay-row-summary').getAttribute('aria-expanded')).toBe('false');
+    });
+
+    it('expands to each message with its label, text and View link', () => {
+        render(<RelayRow items={items} />);
+        fireEvent.click(screen.getByTestId('relay-row-summary'));
+        const rows = screen.getAllByTestId('relay-item');
+        expect(rows).toHaveLength(3);
+        expect(rows[0].textContent).toContain('Sent to orchestrator');
+        expect(rows[0].textContent).toContain('PR 1356 is merged.');
+        expect(rows[1].textContent).toContain('Sent to Fix Safari export');
+        expect(rows[2].textContent).toContain('From orchestrator');
+        const links = screen.getAllByTestId('relay-view-link');
+        expect(links).toHaveLength(1);
+        expect(links[0].getAttribute('href')).toBe('#repos/w/chats/c');
+        expect(links[0].textContent).toBe('View thread');
+    });
+});
+
+describe('ConversationTurnBubble with relay turns', () => {
+    it('shows a message from another chat as a From row, not a user bubble', () => {
+        render(<ConversationTurnBubble turn={{ role: 'user', content: 'Yes, open it now.', timeline: [],
+            turnSource: { source: 'chat', chatId: 'queue_o', role: 'orchestrator' } } as any} />);
+        expect(screen.getByTestId('relay-row-summary').textContent).toBe('From orchestrator');
+        expect(document.querySelector('.turn-bubble')).toBeNull();
+    });
+
+    it('shows a delegated result as a Result from row', () => {
+        render(<ConversationTurnBubble turn={{ role: 'user', content: review('{"title":"Fix Safari export"}'), timeline: [] } as any} />);
+        expect(screen.getByTestId('relay-row-summary').textContent).toBe('Result from Fix Safari export');
+    });
+
+    it('leaves assistant turns alone', () => {
+        render(<ConversationTurnBubble turn={{ role: 'assistant', content: review('{}'), timeline: [] } as any} />);
+        expect(screen.queryByTestId('relay-row')).toBeNull();
+    });
+});

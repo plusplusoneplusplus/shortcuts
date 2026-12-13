@@ -131,6 +131,7 @@ build_coc() {
 
 DEVTUNNEL_HOST_PID=""
 DEVTUNNEL_HOST_OUT=""
+DEVTUNNEL_URL=""
 
 resolve_devtunnel_cmd() {
     if command -v devtunnel >/dev/null 2>&1; then
@@ -231,6 +232,7 @@ start_devtunnel_host() {
     done
 
     if [[ -n "$url" ]]; then
+        DEVTUNNEL_URL="$url"
         echo -e "\033[32mDev tunnel URL: $url\033[0m"
         return 0
     fi
@@ -387,7 +389,14 @@ while true; do
     echo ""
 
     set +e
-    coc serve --no-open --port "$PORT" --host "$HOST"
+    if $tunnel_enabled; then
+        # Tells the server which tunnel shares it, so phone pairing can mint
+        # connect tokens for it (Admin > Server > Phones).
+        COC_DEVTUNNEL_ID="$TUNNEL_ID" COC_DEVTUNNEL_URL="$DEVTUNNEL_URL" \
+            coc serve --no-open --port "$PORT" --host "$HOST"
+    else
+        coc serve --no-open --port "$PORT" --host "$HOST"
+    fi
     exit_code=$?
     set -e
 

@@ -5,12 +5,12 @@
  * Advanced automation (workflow/script/notes) stays in CreateScheduleForm.
  */
 
+import { listProviderModels } from '../../api/providerModels';
 import { useState, useEffect, useRef } from 'react';
 import { describeRepoEventTrigger, type RepoEventTrigger, type ScheduleChatPolicy } from '@plusplusoneplusplus/coc-client';
 import { AUTOMATION_TEMPLATES, type AutomationTemplate } from './automationTemplates';
 import { Button, cn } from '../../ui';
 import { SegmentedControl } from '../../ui/SegmentedControl';
-import { getSpaCocClient } from '../../api/cocClient';
 import { useCocClient } from '../../repos/cloneRouting';
 import { getActiveProvider } from '../../utils/config';
 import type { ConcreteChatProvider } from '../../utils/providerSelection';
@@ -195,7 +195,7 @@ export function PromptScheduleForm({ workspaceId, onCreated, onCancel, onAdvance
     // provider the routine will actually run under.
     useEffect(() => {
         let cancelled = false;
-        getSpaCocClient().agentProviders.listModels(provider || getActiveProvider())
+        listProviderModels(provider || getActiveProvider())
             .then(data => {
                 if (!cancelled) setModels(Array.isArray(data.models) ? data.models.map((m: any) => m.id ?? m) : []);
             })

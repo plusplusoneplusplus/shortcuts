@@ -744,6 +744,22 @@ describe('ProcessMessageDeliveryService.deliver', () => {
         expect(result.events).not.toEqual(expect.arrayContaining([expect.objectContaining({ relayRequestId: 'origin-456' })]));
     });
 
+    it('stamps the sending chat on the user turn without making it an automation', async () => {
+        const relayFrom = { source: 'chat' as const, chatId: 'queue_orch', workspaceId: 'ws-1', title: 'Orchestrator', role: 'orchestrator' as const };
+        const store = makeStore();
+        const bridge = { enqueue: vi.fn().mockResolvedValue('task-id') };
+        await makeService(store, bridge).deliver(makeProc({ status: 'completed' }), makeInput({ relayFrom }));
+        expect(store.turns[0]).toMatchObject({ role: 'user', turnSource: relayFrom });
+        // Display-only: no automation context reaches the task.
+        expect(bridge.enqueue.mock.calls[0][0].payload.context).toBeUndefined();
+
+        const buffered = makeStore();
+        const running = { enqueue: vi.fn(), findTaskByProcessId: vi.fn().mockReturnValue({ status: 'running' }) };
+        await makeService(buffered, running).deliver(makeProc({ status: 'running' }), makeInput({ relayFrom }));
+        expect(buffered.pending[0]).toMatchObject({ relayFrom });
+        expect(buffered.pending[0]).not.toHaveProperty('context');
+    });
+
     it('carries the accepted provider into the enqueue payload', async () => {
         const store = makeStore();
         const bridge = { enqueue: vi.fn().mockResolvedValue('task-id') };

@@ -7,12 +7,10 @@
  *
  * Returns ModelInfo[] for interface compatibility with consumers.
  */
+import { getModelEfforts, listProviderModels, providerTargetFor, setEnabledModels, setModelEffort } from '../api/providerModels';
 import { useState, useEffect, useCallback } from 'react';
-import {
-    getSupportedReasoningEfforts,
-    KNOWN_REASONING_EFFORTS,
-} from '@plusplusoneplusplus/coc-shared/models/model-reasoning';
-import { getCocClientFor, getSpaCocClient, getSpaCocClientErrorMessage } from '../api/cocClient';
+import { getSupportedReasoningEfforts, KNOWN_REASONING_EFFORTS } from '@plusplusoneplusplus/coc-shared/models/model-reasoning';
+import { getSpaCocClientErrorMessage } from '../api/cocClient';
 import { getActiveProvider } from '../utils/config';
 import { getOrFetchConfig, peekConfig, invalidateConfig, configCacheKey } from '../api/staticConfigCache';
 
@@ -144,7 +142,7 @@ export function useModels(providerOverride?: string, baseUrl?: string): { models
         setError(null);
         setModels([]);
         let cancelled = false;
-        getOrFetchConfig(key, () => (baseUrl ? getCocClientFor(baseUrl) : getSpaCocClient()).agentProviders.listModels(provider))
+        getOrFetchConfig(key, () => listProviderModels(provider, providerTargetFor(baseUrl)))
             .then((data: unknown) => {
                 if (cancelled) return;
                 setModels(mapModelsResponse(data));
@@ -195,7 +193,7 @@ export function useModelConfig(): {
         let cancelled = false;
         getOrFetchConfig(
             configCacheKey.reasoningEfforts(provider),
-            () => getSpaCocClient().agentProviders.getReasoningEfforts(provider),
+            () => getModelEfforts(provider),
         )
             .then((data: { reasoningEfforts?: Record<string, string> }) => {
                 if (cancelled) return;
@@ -214,7 +212,7 @@ export function useModelConfig(): {
         try {
             const updated = localModels.map(m => m.id === modelId ? { ...m, enabled } : m);
             const enabledModels = updated.filter(m => m.id === modelId ? enabled : m.enabled).map(m => m.id);
-            await getSpaCocClient().agentProviders.setEnabledModels(provider, enabledModels);
+            await setEnabledModels(provider, enabledModels);
             // Enabled-model set changed — drop the cached catalog so the next
             // read (e.g. the chat model picker) refetches (AC-05).
             invalidateConfig(configCacheKey.models(provider));
@@ -237,7 +235,7 @@ export function useModelConfig(): {
             setReasoningEfforts({ ...reasoningEfforts, [modelId]: effort });
         }
         try {
-            await getSpaCocClient().agentProviders.setReasoningEffort(provider, modelId, effort);
+            await setModelEffort(provider, modelId, effort);
             // Reasoning-effort map changed — drop the cached map so the next
             // read refetches (AC-05).
             invalidateConfig(configCacheKey.reasoningEfforts(provider));

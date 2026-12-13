@@ -5,6 +5,7 @@
  * skill-based task for each one.
  */
 
+import { listProviderModels } from '../api/providerModels';
 import { useState, useEffect, useCallback, useMemo } from 'react';
 import { Dialog } from '../ui';
 import { usePreferences } from '../hooks/preferences/usePreferences';
@@ -98,7 +99,7 @@ export function BulkFollowPromptDialog({ wsId, folder, onClose }: BulkFollowProm
         (async () => {
             try {
                 const [modelsRes, skillRes] = await Promise.all([
-                    getSpaCocClient().agentProviders.listModels(getActiveProvider()),
+                    listProviderModels(getActiveProvider()),
                     getSpaCocClient().skills.listWorkspace(selectedWsId),
                 ]);
                 if (cancelled) return;

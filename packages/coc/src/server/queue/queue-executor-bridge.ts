@@ -690,7 +690,7 @@ export class CLITaskExecutor extends BaseExecutor implements TaskExecutor {
                     } else {
                         const binding = readActiveProviderSession(proc);
                         const model = resolveModelForProvider(resolveChatProviderOrDefault(deferred.provider ?? proc.metadata?.provider), deferred.model).model;
-                        const turnSource = readAutomationTurnSource(deferred.context);
+                        const turnSource = readAutomationTurnSource(deferred.context) ?? deferred.relayFrom;
                         const appended = await this.store.appendConversationTurn(proc.id, index => ({
                             role: 'user', content: deferred.displayContent ?? deferred.content,
                             timestamp: new Date(deferred.createdAt), turnIndex: index, timeline: [],
@@ -1158,7 +1158,7 @@ export class CLITaskExecutor extends BaseExecutor implements TaskExecutor {
         // Append the deferred user turn at the correct position (after the
         // assistant response that just completed) before enqueuing the follow-up.
         const turnContent = nextMsg.displayContent ?? nextMsg.content;
-        const turnSource = readAutomationTurnSource(nextMsg.context);
+        const turnSource = readAutomationTurnSource(nextMsg.context) ?? nextMsg.relayFrom;
         const requestId = nextMsg.relayRequestId ?? `pending:${nextMsg.id}`;
         const existingUserTurn = proc.conversationTurns?.find(turn => turn.role === 'user'
             && turn.relayRequestId === requestId);

@@ -36,11 +36,12 @@
  */
 
 import { isOrchestratorProcess } from '../executors/orchestrator-profile';
+import { isOrchestratorMetadata, relayChatTitle, resolveRelaySender } from '../processes/relay-sender';
 import type { ProjectThreadsCapability } from './project-threads-tool';
 import { createHash } from 'node:crypto';
 import { z } from 'zod';
 import { defineTool } from '@plusplusoneplusplus/coc-agent-sdk';
-import type { AIProcess, CreateTaskInput, ProcessStore } from '@plusplusoneplusplus/forge';
+import type { AIProcess, ChatRelaySource, CreateTaskInput, ProcessStore } from '@plusplusoneplusplus/forge';
 import type { StoredEffortTiersMap } from '@plusplusoneplusplus/coc-agent-sdk';
 import { isQueueProcessId, toQueueProcessId, toTaskId } from '@plusplusoneplusplus/forge';
 import { mergeEffortTiersWithDefaults, resolveModelForProvider } from '@plusplusoneplusplus/coc-agent-sdk';
@@ -150,6 +151,8 @@ export type SendMessageFn = (input: {
     parentProcessId?: string;
     /** Captured connector origin of the invoking turn, for result relay. */
     messagingOrigin?: MessagingJobOrigin;
+    /** The invoking chat, shown on the posted turn as its sender. Display-only. */
+    relayFrom?: ChatRelaySource;
 }) => Promise<{ turnIndex: number; resultDelivery?: TrackedResultDelivery }>;
 
 /** Post mode: this request's terminal result returns to the invoking Sentinel. */
@@ -254,6 +257,10 @@ export interface SendToConversationSuccess {
     workspaceId?: string;
     /** Remote sends report unavailable until automatic result return is supported. */
     resultDelivery?: { status: 'unavailable'; reason: string } | TrackedResultDelivery;
+    /** Post mode: the target chat's title, so the sender's transcript can name it. */
+    title?: string;
+    /** Post mode: true when the target is the project's orchestrator chat. */
+    orchestrator?: true;
 }
 
 export interface SendToConversationError {
@@ -538,6 +545,7 @@ export function createSendToConversationTool(options: SendToConversationToolOpti
                     getEffortTiersForProvider: runtime?.getEffortTiersForProvider,
                     deliveryMode: args.deliveryMode,
                     parentProcessId,
+                    callerWorkspaceId,
                     messagingOrigin: runtime?.messagingOrigin?.(),
                 });
             }
@@ -620,6 +628,7 @@ export function createSendToConversationTool(options: SendToConversationToolOpti
 // Post mode — deliver into an existing conversation
 // ============================================================================
 
+
 async function postToExistingConversation(params: {
     serverIdentity?: string;
     store: ProcessStore;
@@ -632,10 +641,11 @@ async function postToExistingConversation(params: {
     getEffortTiersForProvider?: GetSendToConversationEffortTiersFn;
     deliveryMode?: SendToConversationDeliveryMode;
     parentProcessId?: string;
+    callerWorkspaceId?: string;
     messagingOrigin?: MessagingJobOrigin;
 }): Promise<SendToConversationResult> {
     const { store, sendMessage, processId, content, mode, model, effortTier, getEffortTiersForProvider, deliveryMode,
-        parentProcessId, messagingOrigin } = params;
+        parentProcessId, callerWorkspaceId, messagingOrigin } = params;
 
     if (deliveryMode !== undefined && !ALLOWED_DELIVERY_MODES.has(deliveryMode)) {
         return {
@@ -670,6 +680,8 @@ async function postToExistingConversation(params: {
         const target = await resolveProcessForTool(store, processId);
         if (!target) return { error: `Conversation '${processId}' not found; no message was sent.` };
         const openLink = buildDashboardChatReference(params.serverIdentity, target.metadata?.workspaceId, target.id);
+        const relayFrom = await resolveRelaySender(store, parentProcessId, callerWorkspaceId);
+        const targetTitle = relayChatTitle(target);
         const { turnIndex, resultDelivery } = await sendMessage({
             processId,
             content,
@@ -679,12 +691,15 @@ async function postToExistingConversation(params: {
             ...(deliveryMode ? { deliveryMode } : {}),
             ...(parentProcessId ? { parentProcessId } : {}),
             ...(messagingOrigin ? { messagingOrigin } : {}),
+            ...(relayFrom ? { relayFrom } : {}),
         });
         return {
             processId,
             openLink,
             turnIndex,
             ...(resultDelivery ? { resultDelivery } : {}),
+            ...(targetTitle ? { title: targetTitle } : {}),
+            ...(isOrchestratorMetadata(target) ? { orchestrator: true as const } : {}),
         };
     } catch (err) {
         const reason = err instanceof Error ? err.message : String(err);
