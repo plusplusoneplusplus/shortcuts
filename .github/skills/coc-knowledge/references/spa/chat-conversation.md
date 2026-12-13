@@ -135,27 +135,27 @@ supplies the exact owner client and raw workspace. Busy, read-only, unresolved-o
 queued/running compaction and OpenCode states disable the action; runtime support errors
 use the shared toast. Owner changes revoke retained actions and delayed results.
 
-User turns render through the same escape-at-generation `chatMarkdownToHtml` pipeline as
-assistant turns (`breaks: true`, `linkifyFilePaths` skips code spans/blocks).
-`shared/htmlLineBreaks.ts` permits only attribute-free `<br>`, `<br/>` and `<br />`
-HTML tokens. Shared `renderMarkdownToHtml` table cells use its Marked-token protection
-before Forge inline formatting; Notes rich editing already parses and saves cell
-breaks. Escapes, code and other raw HTML remain literal in chat and previews, including
-interactive table upgrades. The raw toggle shows literal source. Local markdown anchors
-(relative, absolute, Windows, `file:`) get `md-local-file-link--html|--source`, which CSS
-renders as a trailing browser/code icon; external and other-scheme links stay plain.
-Read-only documents (file previews, Explorer preview, tool-result popover, What's New,
-AI replies on comments, Ralph pane, work item description, rendered Markdown diff) render
-through `shared/markdown/renderMarkdown.ts`: GFM without `breaks`, Forge `renderCodeBlock`
-with highlight.js, mermaid containers, `md-table` tables with a copy button, escaped raw
-HTML, GitHub-style heading ids with `.md-anchor-link` scroll handling in
-`file-path-preview.ts`, and `data-line-start`/`data-line-end` raw-file lines on every
-top-level block (line-range highlight and the Attach-as-context selection use them). Hosts
-add `md-document` next to `markdown-body` for the semantic element styles.
-Markdown CoC did not write (Ask User questions, pull request
-descriptions) goes through `shared/markdown/safeMarkdown.ts` instead: raw HTML escaped
-except `<br>`, link and image URLs limited to http(s), mailto, anchors and relative
-paths, math on, `breaks` optional.
+All read-only Markdown is one engine, `shared/markdown/markdownCore.ts` (`createMarkdown`
+with a flavor; only the Tiptap notes editor is separate). It owns GFM, KaTeX math, raw HTML
+escaping (`shared/htmlLineBreaks.ts` lets only attribute-free `<br>`, `<br/>`, `<br />`
+through), mermaid containers, script-URL blocking, local-link classes
+(`md-local-file-link--html|--source`, a trailing browser/code icon) and embeds. Flavors:
+- Chat (`chatMarkdownToHtml`, user and assistant turns, canvases): `breaks`, compact code
+  blocks highlighted after mount, `linkifyFilePaths` outside code, embeds, `inert` for
+  untrusted data.
+- Documents (`shared/markdown/renderMarkdown.ts`: file previews, Explorer preview,
+  tool-result popover, What's New, AI replies on comments, Ralph pane, work items, review
+  editor, rendered Markdown diff): no `breaks`, Forge `renderCodeBlock` with highlight.js,
+  `md-table` tables with a copy button, GitHub-style heading ids with `.md-anchor-link`
+  scroll handling in `file-path-preview.ts`, file-path links, and
+  `data-line-start`/`data-line-end` raw-file lines on every top-level block (line-range
+  highlight, Attach-as-context and review comments use them). Hosts add `md-document` next
+  to `markdown-body` for the semantic element styles.
+- Safe (`shared/markdown/safeMarkdown.ts`: Ask User questions, pull request descriptions):
+  URLs limited to http(s), mailto, anchors and relative paths, plain code, `breaks`
+  optional.
+`diff/markdown-renderer.ts` is only the raw Source view (`renderSourceModeToHtml`). The raw
+toggle shows literal source.
 Copying rendered chat resolves those relative hrefs against the dashboard origin, so
 `recoverDashboardFileHref` (`shared/file-path-utils.ts`) maps a same-origin, file-shaped URL
 back to its file href in composer paste (`pasteHtmlToMarkdown`), the chat link renderer and

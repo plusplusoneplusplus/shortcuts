@@ -77,12 +77,8 @@
     "relative-cross-package packages/coc/test/server/working-tree-patch-native.test.ts -> ../../../coc-dashboard/src/react/features/git/diff/reviewContentSearch": 1,
     "spa-node-package packages/coc-dashboard/src/comments/diff-comment-types.ts -> @plusplusoneplusplus/forge/editor/types": 4,
     "spa-node-package packages/coc-dashboard/src/comments/task-comments-types.ts -> @plusplusoneplusplus/forge/editor/types": 3,
-    "spa-node-package packages/coc-dashboard/src/diff/markdown-renderer.ts -> @plusplusoneplusplus/forge/editor/parsing": 1,
     "spa-node-package packages/coc-dashboard/src/diff/markdown-renderer.ts -> @plusplusoneplusplus/forge/editor/rendering": 1,
-    "spa-node-package packages/coc-dashboard/src/diff/markdown-renderer.ts -> @plusplusoneplusplus/forge/editor/types": 1,
     "spa-node-package packages/coc-dashboard/src/react/features/chat/FollowUpInputArea.tsx -> @plusplusoneplusplus/coc-agent-sdk": 1,
-    "spa-node-package packages/coc-dashboard/src/react/features/chat/conversation/markdownHtml.ts -> @plusplusoneplusplus/forge/editor/parsing": 1,
-    "spa-node-package packages/coc-dashboard/src/react/features/chat/conversation/markdownHtml.ts -> @plusplusoneplusplus/forge/editor/rendering": 1,
     "spa-node-package packages/coc-dashboard/src/react/features/chat/conversation/prChatAssociation.ts -> @plusplusoneplusplus/forge/git/pull-request-detection": 1,
     "spa-node-package packages/coc-dashboard/src/react/features/chat/conversation/tool-calls/WhisperCollapsedGroup.tsx -> @plusplusoneplusplus/forge/git/pull-request-detection": 1,
     "spa-node-package packages/coc-dashboard/src/react/features/chat/conversation/tool-calls/toolGroupUtils.ts -> @plusplusoneplusplus/forge/git/pull-request-detection": 1,
@@ -100,6 +96,8 @@
     "spa-node-package packages/coc-dashboard/src/react/shared/markdown-document/markdownReviewSelection.ts -> @plusplusoneplusplus/forge/editor/anchor": 1,
     "spa-node-package packages/coc-dashboard/src/react/ui/QueueFollowUpButton.tsx -> @plusplusoneplusplus/coc-agent-sdk": 1,
     "spa-node-package packages/coc-dashboard/src/react/ui/SplitSendButton.tsx -> @plusplusoneplusplus/coc-agent-sdk": 1,
-    "spa-node-package packages/coc-dashboard/src/react/utils/readSseStream.ts -> @plusplusoneplusplus/forge/sse": 1
+    "spa-node-package packages/coc-dashboard/src/react/utils/readSseStream.ts -> @plusplusoneplusplus/forge/sse": 1,
+    "spa-node-package packages/coc-dashboard/src/shared/markdown/markdownCore.ts -> @plusplusoneplusplus/forge/editor/parsing": 1,
+    "spa-node-package packages/coc-dashboard/src/shared/markdown/markdownCore.ts -> @plusplusoneplusplus/forge/editor/rendering": 1
   }
 }

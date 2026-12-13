@@ -23,10 +23,6 @@ vi.mock('../../src/react/shared/MarkdownView', () => ({
     ),
 }));
 
-vi.mock('../../src/diff/markdown-renderer', () => ({
-    renderMarkdownToHtml: (s: string) => `<p>${s}</p>`,
-}));
-
 const done: ClientProviderCompaction = {
     id: 'a1', phase: 'completed', trigger: 'threshold', execution: 'background', tokensBefore: 152_000, tokensAfter: 41_000,
 };

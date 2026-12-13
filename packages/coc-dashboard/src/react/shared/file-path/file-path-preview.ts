@@ -18,7 +18,7 @@ import {
     resolveSourceCanvasTarget,
 } from '../../features/chat/source-canvas/resolve';
 import { SHOW_SOURCE_CANVAS_FOR_CHAT_LINKS } from '../../featureFlags';
-import { getLocalFileLinkKind } from '../../features/chat/conversation/markdownHtml';
+import { getLocalFileLinkKind } from '../../../shared/markdown/markdownCore';
 import { OPEN_CANVAS_REFERENCE_EVENT, parseCanvasLink } from '../canvasLink';
 import { isAbsolutePath } from '../../utils/path-resolution';
 import { isHtmlPageTabEnabled } from '../../utils/config';

@@ -7,10 +7,6 @@ import { render } from '@testing-library/react';
 import React from 'react';
 import { ToolCallView } from '../../src/react/features/chat/conversation/tool-calls/ToolCallView';
 
-vi.mock('../../src/diff/markdown-renderer', () => ({
-    renderMarkdownToHtml: (s: string) => `<p>${s}</p>`,
-}));
-
 import { vi } from 'vitest';
 
 function makeToolCall(overrides: Record<string, any> = {}) {

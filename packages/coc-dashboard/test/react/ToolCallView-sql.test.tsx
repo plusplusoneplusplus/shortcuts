@@ -8,10 +8,6 @@ import { render, fireEvent } from '@testing-library/react';
 import React from 'react';
 import { ToolCallView } from '../../src/react/features/chat/conversation/tool-calls/ToolCallView';
 
-vi.mock('../../src/diff/markdown-renderer', () => ({
-    renderMarkdownToHtml: (s: string) => `<p>${s}</p>`,
-}));
-
 function makeSqlToolCall(overrides: Record<string, any> = {}) {
     return {
         id: 'tc-sql-1',

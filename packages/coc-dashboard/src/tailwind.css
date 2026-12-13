@@ -1088,10 +1088,6 @@
     user-select: text;
 }
 
-.markdown-body .md-line {
-    margin: 0.15rem 0;
-}
-
 /* task_complete summaries render through the shared chat MarkdownView but stay
    at the compact tool-call type scale. */
 .task-complete-body > .markdown-body {
@@ -3367,7 +3363,7 @@
 
 /* ── Source canvas line highlight (AC-05) ──────────────────────────────
    Applied to a Monaco whole-line decoration (the read-only code viewer) or a
-   `.md-line` row (rendered markdown) referenced by a `:line`/`:start-end`
+   rendered markdown block (`data-line-start`/`data-line-end`) referenced by a `:line`/`:start-end`
    suffix, after the canvas auto-scrolls it into view. */
 
 .source-canvas-line-highlight {

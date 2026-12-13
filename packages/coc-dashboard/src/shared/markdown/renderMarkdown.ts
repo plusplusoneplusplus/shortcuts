@@ -21,13 +21,11 @@
  *    1-based lines it spans in the original text (frontmatter included), so
  *    line ranges and selections map back to the source.
  */
-import { Marked, type Token, type Tokens } from 'marked';
-import { mathMarkedExtension } from '@plusplusoneplusplus/tiptap-kit/math';
-import { escapeHtmlText as escapeHtml } from '@plusplusoneplusplus/tiptap-kit/html';
-import { renderCodeBlock, renderMermaidContainer, DEFAULT_HTML_EMBED_HEIGHT, isEmbeddableHtmlPath } from '../../diff/markdown-renderer';
-import { htmlLineBreakMarkedExtension } from '../htmlLineBreaks';
-import { getLocalFileLinkKind } from '../../react/features/chat/conversation/markdownHtml';
+import type { Token, Tokens } from 'marked';
 import { linkifyFilePaths } from '../../react/shared/file-path-utils';
+import { createMarkdown, escapeAttr } from './markdownCore';
+
+export { headingSlug } from './markdownCore';
 
 export interface RenderMarkdownOptions {
     /** Drop a leading YAML frontmatter block from the output (line numbers still count it). */
@@ -36,98 +34,7 @@ export interface RenderMarkdownOptions {
     htmlEmbedEnabled?: boolean;
 }
 
-// highlight.js is loaded globally by the dashboard (see MarkdownView).
-declare const hljs: {
-    highlight: (code: string, options: { language: string }) => { value: string };
-    highlightAuto: (code: string) => { value: string };
-} | undefined;
-
 const FRONTMATTER_PATTERN = /^---\r?\n[\s\S]*?\r?\n---(?:\r?\n|$)/;
-
-function escapeAttr(value: string): string {
-    return escapeHtml(value).replace(/"/g, '&quot;').replace(/\n/g, '&#10;');
-}
-
-function highlight(code: string, language: string): string {
-    if (typeof hljs === 'undefined') return escapeHtml(code);
-    try {
-        return language && language !== 'plaintext'
-            ? hljs.highlight(code, { language }).value
-            : hljs.highlightAuto(code).value;
-    } catch {
-        return escapeHtml(code);
-    }
-}
-
-/** GitHub-style heading slug: lower case, punctuation dropped, spaces to dashes. */
-export function headingSlug(text: string): string {
-    return text
-        .toLowerCase()
-        .replace(/<[^>]*>/g, '')
-        .replace(/&[a-z0-9#]+;/g, '')
-        .replace(/[^\p{L}\p{N}\s_-]/gu, '')
-        .trim()
-        .replace(/\s/g, '-');
-}
-
-function createMarked(options: RenderMarkdownOptions, state: { slugs: Map<string, number>; blocks: number }): Marked {
-    return new Marked({
-        gfm: true,
-        breaks: false,
-        renderer: {
-            code(code: string, infostring: string | undefined): string {
-                const language = (infostring ?? '').trim().split(/\s+/)[0] || '';
-                const id = `md-block-${++state.blocks}`;
-                const lineCount = code.split('\n').length;
-                if (language.toLowerCase() === 'mermaid') {
-                    return renderMermaidContainer({ language: 'mermaid', startLine: 1, endLine: lineCount + 2, code, id, isMermaid: true });
-                }
-                return renderCodeBlock(
-                    { language: language || 'plaintext', startLine: 1, endLine: lineCount + 2, code, id, isMermaid: false },
-                    { highlight, showLineNumbers: true, showCopyButton: true, showLanguageLabel: true, collapsible: true, defaultExpanded: true },
-                );
-            },
-            html(raw: string): string {
-                return escapeHtml(raw);
-            },
-            heading(text: string, level: number, raw: string): string {
-                const base = headingSlug(raw) || 'section';
-                const seen = state.slugs.get(base) ?? 0;
-                state.slugs.set(base, seen + 1);
-                const id = seen === 0 ? base : `${base}-${seen}`;
-                return `<h${level} id="${escapeAttr(id)}">${text}</h${level}>\n`;
-            },
-            link(href: string, title: string | null | undefined, text: string): string {
-                const url = (href ?? '').trim();
-                const titleAttr = title ? ` title="${escapeAttr(title)}"` : '';
-                if (url.startsWith('#')) {
-                    const anchor = url.slice(1);
-                    return `<a href="${escapeAttr(url)}" class="md-anchor-link" data-anchor="${escapeAttr(anchor)}"${titleAttr}>${text}</a>`;
-                }
-                if (/^\s*(?:javascript|vbscript|data):/i.test(url)) return text;
-                if (/^https?:\/\/|^mailto:/i.test(url)) {
-                    return `<a href="${escapeAttr(url)}"${titleAttr} target="_blank" rel="noopener noreferrer">${text}</a>`;
-                }
-                const kind = getLocalFileLinkKind(url);
-                const classAttr = kind ? ` class="md-local-file-link md-local-file-link--${kind}"` : '';
-                return `<a href="${escapeAttr(url)}"${titleAttr}${classAttr}>${text}</a>`;
-            },
-            image(href: string, title: string | null | undefined, text: string): string {
-                const url = (href ?? '').trim();
-                if (options.htmlEmbedEnabled && isEmbeddableHtmlPath(url)) {
-                    return `<div class="md-html-embed" data-html-path="${escapeAttr(url)}" data-embed-height="${DEFAULT_HTML_EMBED_HEIGHT}"></div>`;
-                }
-                const alt = escapeAttr(text || title || 'Image');
-                const titleAttr = title ? ` title="${escapeAttr(title)}"` : '';
-                if (/^\s*(?:javascript|vbscript):/i.test(url)) return alt;
-                if (/^https?:\/\/|^data:image\//i.test(url)) {
-                    return `<img src="${escapeAttr(url)}" alt="${alt}"${titleAttr} class="chat-inline-image" loading="lazy">`;
-                }
-                return `<img data-local-path="${escapeAttr(url)}" alt="${alt}"${titleAttr} class="chat-inline-image">`;
-            },
-        },
-    }).use(mathMarkedExtension, htmlLineBreakMarkedExtension);
-}
 
 /** Add source-line attributes to the first element of a block's HTML. */
 function stampLines(html: string, start: number, end: number): string {
@@ -157,8 +64,7 @@ export function renderMarkdown(content: string, options: RenderMarkdownOptions =
         text = text.slice(frontmatter[0].length);
     }
 
-    const state = { slugs: new Map<string, number>(), blocks: 0 };
-    const marked = createMarked(options, state);
+    const marked = createMarkdown({ breaks: false, code: 'document', headingIds: true, htmlEmbeds: options.htmlEmbedEnabled === true });
     const tokens = marked.lexer(text);
     const parts: string[] = [];
     for (const token of tokens as Token[]) {
