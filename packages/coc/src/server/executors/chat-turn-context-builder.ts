@@ -53,19 +53,19 @@ export interface ChatTurnContextInput {
     followUpSuggestions?: { enabled: boolean; count: number };
     /**
      * Bound in-process enqueue capability. When present (and the opt-in
-     * `send_to_conversation` tool is enabled by preferences), an agent can spawn a
+     * `send_message` tool is enabled by preferences), an agent can spawn a
      * brand-new chat. Absent → the addon no-ops and the tool is not offered.
      */
     enqueueChat?: EnqueueChatFn;
     /**
      * Bound in-process follow-up delivery capability. Enables the post mode of
-     * `send_to_conversation` (posting `content` into an existing conversation).
+     * `send_message` (posting `content` into an existing conversation).
      * Absent → post mode reports the capability is unavailable.
      */
     sendMessage?: SendMessageFn;
-    /** Bound in-process Ralph launch for `send_to_conversation` mode "ralph". */
+    /** Bound in-process Ralph launch for `send_message` mode "ralph". */
     launchRalph?: LaunchRalphFn;
-    /** Runtime provider/tier helpers used by send_to_conversation. */
+    /** Runtime provider/tier helpers used by send_message. */
     sendToConversationRuntime?: SendToConversationRuntimeOptions;
     scheduleWakeup?: WakeupToolDeps;
     cronTools?: CronToolDeps;
@@ -184,7 +184,7 @@ export async function buildChatTurnContext(input: ChatTurnContextInput): Promise
         'bash', 'powershell', 'create', 'edit', 'write', 'apply_patch', 'task',
         'Bash', 'Write', 'Edit', 'NotebookEdit', 'Task', 'Agent',
         'run_in_terminal', 'terminal', 'execute', 'run_subagent',
-        'create_pull_request', 'send_to_conversation', 'cron', 'scheduleWakeup',
+        'create_pull_request', 'send_message', 'cancel_thread', 'cron', 'scheduleWakeup',
         'store_memory', 'vote_memory', 'save_memory', 'skill',
     ])] : orchestrator ? [...ORCHESTRATOR_EXCLUDED_BUILT_IN_TOOLS] : [];
 

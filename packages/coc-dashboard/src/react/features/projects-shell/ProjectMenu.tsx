@@ -8,7 +8,8 @@
  * only the project entry; its chats, threads and files stay.
  */
 
-import { useEffect, useLayoutEffect, useRef, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
+import { RowMenuButton } from './RowMenu';
 import { Button, Dialog, cn } from '../../ui';
 import { getSpaCocClientErrorMessage } from '../../api/cocClient';
 import { ProjectIcon, PROJECT_COLORS, PROJECT_COLOR_KEYS, PROJECT_ICONS, PROJECT_ICON_KEYS } from './projectAppearance';
@@ -36,94 +37,19 @@ export function projectMenuItems(project: Pick<ShellProject, 'archived'>, pinned
     ];
 }
 
-const MENU_WIDTH = 200;
-
 /** `header`: an always-visible button beside a project's name (the orchestrator header) instead of a hover button on a sidebar row. */
 export function ProjectMenuButton({ project, pinned, onAction, placement = 'row' }: { project: ShellProject; pinned: boolean; onAction: (action: ProjectMenuAction) => void; placement?: 'row' | 'header' }) {
-    const [pos, setPos] = useState<{ top: number; left: number } | null>(null);
-    const buttonRef = useRef<HTMLButtonElement>(null);
-    const menuRef = useRef<HTMLDivElement>(null);
     const items = projectMenuItems(project, pinned);
-    const open = pos !== null;
-
-    const close = () => setPos(null);
-    const run = (action: ProjectMenuAction) => { close(); onAction(action); };
-
-    const toggle = () => {
-        if (open) { close(); return; }
-        const rect = buttonRef.current?.getBoundingClientRect();
-        if (!rect) return;
-        setPos({ top: rect.bottom + 4, left: Math.max(8, Math.min(rect.left, window.innerWidth - MENU_WIDTH - 8)) });
-    };
-
-    // Keep the menu on screen: flip it above the button when it would run off the bottom.
-    useLayoutEffect(() => {
-        if (!open || !menuRef.current || !buttonRef.current) return;
-        const height = menuRef.current.offsetHeight;
-        const rect = buttonRef.current.getBoundingClientRect();
-        if (rect.bottom + 4 + height > window.innerHeight - 8) {
-            setPos(p => (p ? { ...p, top: Math.max(8, rect.top - 4 - height) } : p));
-        }
-    }, [open]);
-
-    useEffect(() => {
-        if (!open) return;
-        menuRef.current?.querySelector<HTMLElement>('[role="menuitem"]')?.focus();
-        const onKey = (e: KeyboardEvent) => {
-            if (e.key === 'Escape') { e.preventDefault(); close(); buttonRef.current?.focus(); return; }
-            if (e.metaKey || e.ctrlKey || e.altKey) return;
-            const item = items.find(i => i.key.length === 1 ? i.key === e.key.toLowerCase() : i.key === e.key || (i.key === 'Backspace' && e.key === 'Delete'));
-            if (item) { e.preventDefault(); run(item.action); return; }
-            if (e.key === 'ArrowDown' || e.key === 'ArrowUp') {
-                e.preventDefault();
-                const els = Array.from(menuRef.current?.querySelectorAll<HTMLElement>('[role="menuitem"]') ?? []);
-                const at = els.indexOf(document.activeElement as HTMLElement);
-                const next = e.key === 'ArrowDown' ? (at + 1) % els.length : (at - 1 + els.length) % els.length;
-                els[next]?.focus();
-            }
-        };
-        const onDown = (e: MouseEvent) => {
-            const target = e.target as Node;
-            if (!menuRef.current?.contains(target) && !buttonRef.current?.contains(target)) close();
-        };
-        const onScroll = () => close();
-        document.addEventListener('keydown', onKey);
-        document.addEventListener('mousedown', onDown);
-        window.addEventListener('resize', onScroll);
-        return () => {
-            document.removeEventListener('keydown', onKey);
-            document.removeEventListener('mousedown', onDown);
-            window.removeEventListener('resize', onScroll);
-        };
-    }, [open]); // eslint-disable-line react-hooks/exhaustive-deps
-
     return (
-        <>
-            <button ref={buttonRef} type="button" onClick={toggle} aria-label={`More actions for ${project.name}`} aria-haspopup="menu" aria-expanded={open}
-                title="More" data-testid={placement === 'header' ? 'projects-header-menu-btn' : 'projects-project-menu-btn'}
-                className={cn('flex items-center justify-center rounded text-[#616161] hover:bg-[#dcdcdc] dark:text-[#a0a0a0] dark:hover:bg-[#3a3a3a]',
-                    placement === 'header' ? 'h-7 w-7 flex-none' : 'absolute right-1 top-1/2 h-6 w-6 -translate-y-1/2 focus-visible:opacity-100 group-hover:opacity-100',
-                    open ? 'bg-[#dcdcdc] opacity-100 dark:bg-[#3a3a3a]' : placement === 'row' && 'opacity-0 [@media(pointer:coarse)]:opacity-100')}>
-                <svg aria-hidden="true" width={placement === 'header' ? 16 : 14} height={placement === 'header' ? 16 : 14} viewBox="0 0 16 16" fill="currentColor"><circle cx="3.5" cy="8" r="1.3" /><circle cx="8" cy="8" r="1.3" /><circle cx="12.5" cy="8" r="1.3" /></svg>
-            </button>
-            {open && (
-                <div ref={menuRef} role="menu" aria-label={`${project.name} actions`} data-testid="projects-project-menu"
-                    style={{ position: 'fixed', top: pos.top, left: pos.left, width: MENU_WIDTH }}
-                    className="z-[1002] rounded-[10px] border border-[#d0d0d0] bg-white p-1 shadow-xl dark:border-[#3c3c3c] dark:bg-[#252526]">
-                    {items.map(item => (
-                        <div key={item.action}>
-                            {item.separatorBefore && <div className="mx-1.5 my-1 h-px bg-[#e0e0e0] dark:bg-[#3c3c3c]" />}
-                            <button type="button" role="menuitem" onClick={() => run(item.action)} data-testid={`projects-menu-${item.action}`}
-                                className={cn('flex w-full items-center justify-between rounded-md px-2.5 py-1.5 text-left text-[13px] outline-none hover:bg-[#e8e8e8] focus:bg-[#e8e8e8] dark:hover:bg-[#37373d] dark:focus:bg-[#37373d]',
-                                    item.danger ? 'text-[#dc2626] dark:text-[#f08080]' : 'text-[#1e1e1e] dark:text-[#cccccc]')}>
-                                <span>{item.label}</span>
-                                <span aria-hidden="true" className="text-[11.5px] text-[#8a8a8a]">{item.key === 'Backspace' ? '⌫' : item.key.toUpperCase()}</span>
-                            </button>
-                        </div>
-                    ))}
-                </div>
-            )}
-        </>
+        <RowMenuButton
+            items={items.map(item => ({ id: item.action, label: item.label, key: item.key, danger: item.danger, separatorBefore: item.separatorBefore }))}
+            onSelect={id => onAction(id as ProjectMenuAction)}
+            name={project.name}
+            placement={placement}
+            buttonTestId={placement === 'header' ? 'projects-header-menu-btn' : 'projects-project-menu-btn'}
+            menuTestId="projects-project-menu"
+            itemTestIdPrefix="projects-menu-"
+        />
     );
 }
 

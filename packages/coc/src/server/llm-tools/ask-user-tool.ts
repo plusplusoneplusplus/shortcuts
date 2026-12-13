@@ -152,7 +152,7 @@ export interface AskUserDangerousCommandApproval {
  */
 export interface AskUserLlmToolApproval {
     kind: 'llm-tool';
-    /** Registered tool name, e.g. `send_to_conversation`. */
+    /** Registered tool name, e.g. `send_message`. */
     toolName: string;
     /** Human-readable label from the LLM tool registry. */
     label: string;

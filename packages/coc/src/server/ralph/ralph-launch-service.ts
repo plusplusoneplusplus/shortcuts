@@ -4,7 +4,7 @@
  * accepted children without relaunching uncertain queue requests.
  *
  * Shared by `POST /api/ralph-launch` and the `ralph` mode of the
- * `send_to_conversation` LLM tool so both launch through one code path.
+ * `send_message` LLM tool so both launch through one code path.
  */
 
 import type { ProcessStore, CreateTaskInput } from '@plusplusoneplusplus/forge';

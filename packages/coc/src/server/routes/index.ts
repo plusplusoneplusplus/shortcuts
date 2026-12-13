@@ -258,7 +258,7 @@ export interface RegisterRoutesOptions {
     /**
      * Publish the bound in-process enqueue capability back to the server layer so
      * the late-bound getter passed to the queue infrastructure (created before
-     * routes) can hand it to executors. Powers the `send_to_conversation`
+     * routes) can hand it to executors. Powers the `send_message`
      * tool. The callback runs the same machinery `POST /api/queue` uses
      * (`prepareTaskForEnqueue` + `enqueueViaBridge`) against the shared global
      * queue state.
@@ -267,7 +267,7 @@ export interface RegisterRoutesOptions {
     /**
      * Publish the bound in-process follow-up delivery capability back to the
      * server layer so the late-bound getter passed to the queue infrastructure
-     * can hand it to executors. Powers the post mode of `send_to_conversation`
+     * can hand it to executors. Powers the post mode of `send_message`
      * (posting `content` into an existing conversation). The callback wraps the
      * same `ProcessMessageDeliveryService.deliver` path `POST /api/processes/:id/message`
      * uses against the shared store + queue bridge.
@@ -277,7 +277,7 @@ export interface RegisterRoutesOptions {
     setSendToConversationRuntime?: (runtime: SendToConversationRuntimeOptions) => void;
     /**
      * Publish the bound in-process Ralph launch (the `POST /api/ralph-launch`
-     * path over the resolved-defaults bridge) for `send_to_conversation`
+     * path over the resolved-defaults bridge) for `send_message`
      * mode "ralph".
      */
     setLaunchRalph?: (fn: LaunchRalphFn) => void;
@@ -468,7 +468,7 @@ export function registerAllRoutes(routes: Route[], opts: RegisterRoutesOptions):
     bridge.setResolveDefaultProvider(resolveDefaultProvider);
 
     // Shared global queue state — passed to both the HTTP queue routes and the
-    // in-process `send_to_conversation` enqueue capability so they observe the
+    // in-process `send_message` enqueue capability so they observe the
     // same global pause flags. Created here (rather than inside
     // `registerQueueRoutes`) so the tool path can reuse it.
     const queueGlobalState: QueueGlobalState = {
@@ -480,7 +480,7 @@ export function registerAllRoutes(routes: Route[], opts: RegisterRoutesOptions):
     };
 
     // Publish the bound enqueue capability so executors (created before routes)
-    // can offer the `send_to_conversation` tool. Reuses the exact machinery
+    // can offer the `send_message` tool. Reuses the exact machinery
     // `POST /api/queue` uses: provider/effort defaults resolution, then route +
     // enqueue via the per-repo queue manager.
     const delegatedJobs = new DelegatedJobStore(store.getDatabase(), dataDir);
@@ -547,7 +547,7 @@ export function registerAllRoutes(routes: Route[], opts: RegisterRoutesOptions):
     }));
 
     // Publish the bound follow-up delivery capability so executors can offer the
-    // post mode of `send_to_conversation` (posting into an existing conversation).
+    // post mode of `send_message` (posting into an existing conversation).
     // Tracked Sentinel posts reserve per-request delegated jobs like create mode.
     opts.setSendMessage?.(createSendMessageCapability(store, bridge, {
         jobs: delegatedJobs, ready: delegatedResultsRestored,
@@ -663,7 +663,7 @@ export function registerAllRoutes(routes: Route[], opts: RegisterRoutesOptions):
             });
         },
     });
-    // Local + remote repo directory behind `list_workspaces`, `send_to_conversation`
+    // Local + remote repo directory behind `list_workspaces`, `send_message`
     // name / remote clone-key targets, and messaging `list remotes`.
     const remoteReturn = new RemoteDelegationReturn({
         requests: remoteDelegationRequests, jobs: delegatedJobs, store, remotes: remoteServerRuntime,
@@ -1396,9 +1396,13 @@ export function registerAllRoutes(routes: Route[], opts: RegisterRoutesOptions):
         registerRemoteProjectChatRoutes(routes, remoteProjectChats);
         // A project orchestrator's new threads start in the project's sandboxes.
         sendToConversationRuntime.projectThreads = {
-            start: async ({ projectId, ...request }) => readRepoGroup(dataDir, projectId)?.runOn
-                ? remoteProjectChats.start(projectId, request)
-                : undefined,
+            // An explicit repos/server list starts a sandbox even when the project runs in its folder.
+            start: async ({ projectId, ...request }) => {
+                const group = readRepoGroup(dataDir, projectId);
+                return group && (group.runOn || request.repos || request.serverId)
+                    ? remoteProjectChats.start(projectId, request)
+                    : undefined;
+            },
             list: projectId => remoteProjectChats.list(projectId),
         };
     }

@@ -13,7 +13,7 @@
  * project before the first send.
  */
 
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react';
 import { useContainerWidth } from '../chat/hooks/useContainerWidth';
 import { ChatDetail } from '../chat/ChatDetail';
 import { NewChatArea } from '../chat/NewChatArea';
@@ -38,8 +38,14 @@ import { openContentSearchMatch } from '../repo-detail/content-search/contentSea
 import { ArtifactStrip, useArtifacts } from './ArtifactStrip';
 import { AttachDialog } from './ProjectDialogs';
 import { ProjectGitNavigator } from './ProjectGitNavigator';
-import { ThreadStageBadge, ThreadStateBadge, ThreadStateDot } from './ThreadStateDot';
+import { ThreadStageBadge, ThreadStateBadge } from './ThreadStateDot';
 import { ThreadPanelHeader, backOnEscape } from './ThreadPanelHeader';
+import { ThreadList, type ThreadActions, type ThreadItem } from './ThreadList';
+import { useSeenMap } from './useSeenMap';
+import { deleteSeenEntry, patchSeenState } from '../../hooks/preferences/seenStateApi';
+import { ToastContext } from '../../contexts/ToastContext';
+import { usePopOut } from '../../contexts/PopOutContext';
+import { openChatPopOut } from '../chat/hooks/useChatWindowActions';
 import type { ChatHeaderMetadata } from '../chat/conversation/ChatMetadataButton';
 import { ProjectIcon } from './projectAppearance';
 import { ProjectMenuButton, type ProjectMenuAction } from './ProjectMenu';
@@ -51,16 +57,24 @@ import {
     chatHash,
     findChatForTask,
     isThreadResolved,
+    isUnread,
+    seenStampFor,
     summaryStageInput,
     taskWorkspaceId,
     threadStage,
     type ThreadResolution,
     newChatHash,
+    prLabel,
     projectHash,
+    timeAgo,
     remoteChatHash,
     type ShellChat,
     type ShellProject,
 } from './projectsModel';
+
+// Moved helpers, re-exported for existing importers.
+export { prLabel, timeAgo } from './projectsModel';
+export { groupThreads, THREAD_GROUPS, type ThreadItem } from './ThreadList';
 
 export const SIDE_PANEL_OPEN_KEY = 'coc-projects-shell-panel-open';
 /** The panel's first-use width in the Projects look; a dragged width is remembered per scope. */
@@ -73,18 +87,12 @@ function scopeSelection(scope: ChatScope): string {
     return scope.kind === 'project' ? scope.project.selectionId : GLOBAL_WORKSPACE_ID;
 }
 
-function scopeWorkspace(scope: ChatScope): string {
-    return scope.kind === 'project' ? scope.project.workspaceId : GLOBAL_WORKSPACE_ID;
+function baseUrlOf(scope: ChatScope): string | undefined {
+    return scope.kind === 'project' ? scope.project.baseUrl : undefined;
 }
 
-export function timeAgo(iso: string | undefined, now = Date.now()): string {
-    const t = Date.parse(iso ?? '');
-    if (!Number.isFinite(t)) return '';
-    const minutes = Math.max(0, Math.round((now - t) / 60000));
-    if (minutes < 1) return 'now';
-    if (minutes < 60) return `${minutes}m`;
-    const hours = Math.round(minutes / 60);
-    return hours < 48 ? `${hours}h` : `${Math.round(hours / 24)}d`;
+function scopeWorkspace(scope: ChatScope): string {
+    return scope.kind === 'project' ? scope.project.workspaceId : GLOBAL_WORKSPACE_ID;
 }
 
 /** A project's members, run-on target and orchestrator; `refreshKey` changes refetch them. */
@@ -290,24 +298,6 @@ export function ContextTab({ scope, taskId, choices }: { scope: ChatScope; taskI
     );
 }
 
-export interface ThreadItem {
-    id: string;
-    title: string;
-    /** Second line: the opening prompt, or which chat started this thread. */
-    subtitle: string;
-    state: ShellChat['state'];
-    activityAt?: string;
-    /** Set for a thread running in a project sandbox: its link id. */
-    linkId?: string;
-    /** For another chat in that sandbox (one the linked chat started): its process id. */
-    processId?: string;
-    /** Pull requests the thread opened (sandbox threads). */
-    pullRequests?: Array<{ name: string; url: string }>;
-    /** The thread's last Resolve / Reopen. */
-    resolution?: ThreadResolution;
-    /** Shown under Resolved (see {@link isThreadResolved}). */
-    resolved?: boolean;
-}
 
 /** A sandbox link's state as a thread state. */
 export function sandboxThreadState(chat: Pick<RemoteProjectChat, 'state' | 'chatStatus' | 'pendingAskUserCount'>): ShellChat['state'] {
@@ -382,10 +372,10 @@ export function panelThreads(chats: readonly ShellChat[], scope: ChatScope, task
     for (const chat of source) {
         const isOrchestrator = !!options.orchestratorId && chat.summary.id === options.orchestratorId;
         if (group && !isOrchestrator) {
-            items.push({ id: chat.summary.id, title: chat.title, subtitle: subtitleFor(chat.summary, chat.title), state: chat.state, activityAt: chat.summary.activityAt ?? chat.summary.startTime, resolution: chat.summary.resolution });
+            items.push({ id: chat.summary.id, title: chat.title, subtitle: subtitleFor(chat.summary, chat.title), state: chat.state, activityAt: chat.summary.activityAt ?? chat.summary.startTime, startedAt: chat.summary.startTime, resolution: chat.summary.resolution });
         }
         for (const t of chat.threads) {
-            items.push({ id: t.summary.id, title: t.title, subtitle: subtitleFor(t.summary, t.title, isOrchestrator ? 'the orchestrator' : chat.title), state: t.state, activityAt: t.summary.activityAt ?? t.summary.startTime, resolution: t.summary.resolution });
+            items.push({ id: t.summary.id, title: t.title, subtitle: subtitleFor(t.summary, t.title, isOrchestrator ? 'the orchestrator' : chat.title), state: t.state, activityAt: t.summary.activityAt ?? t.summary.startTime, startedAt: t.summary.startTime, resolution: t.summary.resolution });
         }
     }
     if (group) {
@@ -412,89 +402,6 @@ export function panelThreads(chats: readonly ShellChat[], scope: ChatScope, task
     });
 }
 
-/** The overview's stages, top to bottom. Resolved starts collapsed. */
-export const THREAD_GROUPS: Array<{ label: string; collapsed?: boolean; matches: (item: ThreadItem) => boolean }> = [
-    { label: 'Ready for review', matches: i => !i.resolved && i.state === 'done' && !!i.pullRequests?.length },
-    { label: 'Waiting on you', matches: i => !i.resolved && (i.state === 'needs-you' || i.state === 'failed') },
-    { label: 'Working', matches: i => i.state === 'working' || i.state === 'queued' },
-    { label: 'Idle', matches: i => !i.resolved && i.state === 'done' && !i.pullRequests?.length },
-    { label: 'Resolved', collapsed: true, matches: i => i.state === 'cancelled' || !!i.resolved },
-];
-
-/** Filter by a search query (title or subtitle) and group by stage, newest first in each group. Empty groups are dropped. */
-export function groupThreads(items: readonly ThreadItem[], query: string): Array<{ label: string; collapsed: boolean; items: ThreadItem[] }> {
-    const q = query.trim().toLowerCase();
-    const matched = q ? items.filter(i => i.title.toLowerCase().includes(q) || i.subtitle.toLowerCase().includes(q)) : items;
-    const time = (i: ThreadItem) => { const t = Date.parse(i.activityAt ?? ''); return Number.isFinite(t) ? t : 0; };
-    return THREAD_GROUPS
-        .map(g => ({ label: g.label, collapsed: g.collapsed === true, items: matched.filter(g.matches).sort((a, b) => time(b) - time(a)) }))
-        .filter(g => g.items.length > 0);
-}
-
-/** "#123" for a pull request URL, else the URL's last segment. */
-export function prLabel(url: string): string {
-    const m = /\/pull(?:requests?)?\/(\d+)/.exec(url);
-    return m ? `#${m[1]}` : url.split('/').filter(Boolean).pop() ?? url;
-}
-
-function ThreadGroups({ items, taskId, onOpen, onMark }: { items: ThreadItem[]; taskId: string | null; onOpen: (id: string) => void; onMark?: (id: string, resolved: boolean) => void }) {
-    const [query, setQuery] = useState('');
-    const [collapsed, setCollapsed] = useState<Set<string>>(() => new Set(THREAD_GROUPS.filter(g => g.collapsed).map(g => g.label)));
-    const groups = groupThreads(items, query);
-    const toggle = (label: string) => setCollapsed(prev => {
-        const next = new Set(prev);
-        if (next.has(label)) next.delete(label); else next.add(label);
-        return next;
-    });
-    return (
-        <div className="flex min-h-0 flex-1 flex-col">
-            <div className="flex-none p-2">
-                <input type="search" value={query} onChange={e => setQuery(e.target.value)} placeholder="Search threads" aria-label="Search threads"
-                    data-testid="projects-panel-search"
-                    className="w-full rounded-lg border border-[#e0e0e0] bg-white px-3 py-1.5 text-[12.5px] outline-none focus:border-[#0078d4] dark:border-[#3c3c3c] dark:bg-[#252526]" />
-            </div>
-            <div className="min-h-0 flex-1 overflow-y-auto px-2 pb-2" data-testid="projects-panel-threads">
-                {groups.length === 0 && (
-                    <div className="px-2 py-3 text-[12.5px] text-[#616161] dark:text-[#a0a0a0]">{query ? 'No threads match.' : 'No threads yet.'}</div>
-                )}
-                {groups.map(group => (
-                    <div key={group.label} data-testid="projects-panel-group">
-                        <button type="button" onClick={() => toggle(group.label)} aria-expanded={!collapsed.has(group.label)}
-                            className="flex w-full items-center gap-1 px-2 pb-1 pt-2.5 text-[12px] text-[#616161] dark:text-[#a0a0a0]">
-                            <span>{group.label} · {group.items.length}</span>
-                            <span aria-hidden="true" className="text-[10px]">{collapsed.has(group.label) ? '›' : '⌄'}</span>
-                        </button>
-                        {!collapsed.has(group.label) && group.items.map(item => (
-                            <div key={item.id} className={cn('group/thread relative rounded-lg hover:bg-[#ececec] dark:hover:bg-[#2a2d2e]', item.id === taskId && 'bg-[#e8e8e8] dark:bg-[#2f2f33]')}>
-                            <button type="button" onClick={() => onOpen(item.id)} data-testid="projects-panel-thread-row"
-                                className="flex w-full items-start gap-2.5 rounded-lg px-2 py-2 text-left">
-                                <span className="mt-1"><ThreadStateDot state={item.state} /></span>
-                                <span className="flex min-w-0 flex-1 flex-col">
-                                    <span className="truncate text-[13px] font-medium text-[#1e1e1e] dark:text-[#e0e0e0]">{item.title}</span>
-                                    {item.subtitle && <span className="truncate text-[12px] text-[#616161] dark:text-[#a0a0a0]">{item.subtitle}</span>}
-                                    {item.pullRequests?.map(pr => (
-                                        <span key={pr.url} data-testid="projects-thread-pr" className="mt-0.5 truncate text-[11.5px] text-[#1a7f37] dark:text-[#3fb950]">
-                                            ⇄ {prLabel(pr.url)} <span className="text-[#616161] dark:text-[#a0a0a0]">· {pr.name}</span>
-                                        </span>
-                                    ))}
-                                </span>
-                                <span className="flex-none text-[11px] text-[#8a8a8a]">{timeAgo(item.activityAt)}</span>
-                            </button>
-                            {onMark && (item.state === 'done' || item.state === 'failed') && (
-                                <button type="button" onClick={() => onMark(item.id, !item.resolved)} data-testid="projects-thread-resolve"
-                                    className="absolute bottom-1.5 right-2 hidden rounded-md border border-[#d4d4d4] bg-white px-1.5 text-[11px] text-[#616161] hover:border-[#a0a0a0] group-hover/thread:block dark:border-[#3c3c3c] dark:bg-[#252526] dark:text-[#a0a0a0]">
-                                    {item.resolved ? 'Reopen' : 'Resolve'}
-                                </button>
-                            )}
-                            </div>
-                        ))}
-                    </div>
-                ))}
-            </div>
-        </div>
-    );
-}
-
 /** The Threads tab: the thread list and artifact strip, or one opened thread or artifact. */
 function ThreadsPane({ scope, chats, taskId }: { scope: ChatScope; chats: ShellChat[]; taskId: string | null }) {
     const [openId, setOpenId] = useState<string | null>(null);
@@ -507,7 +414,24 @@ function ThreadsPane({ scope, chats, taskId }: { scope: ChatScope; chats: ShellC
     const { orchestratorId, threadsState, markThread } = useGroupMembers(group ? project : null, chats.length);
     const sandbox = useRemoteProjectChats(group && project ? project.workspaceId : null, project?.baseUrl);
     const [resolutions, markChat] = useChatResolutions();
-    const items = panelThreads(chats, scope, taskId, { orchestratorId, sandbox: sandbox.chats, threads: threadsState, resolutions });
+    // Renames and archives show at once, ahead of the next chat list refresh.
+    const [titles, setTitles] = useState<Record<string, string>>({});
+    const [archived, setArchived] = useState<ReadonlySet<string>>(() => new Set());
+    // Read state of the listed chats (this server's chats only; sandbox threads have none).
+    const summaries = useMemo(() => new Map(chats.flatMap(chat => [chat.summary, ...chat.threads.map(t => t.summary)]).map(sm => [sm.id, sm])), [chats]);
+    const owners = useMemo(() => [...new Set([...summaries.values()].map(sm => sm.workspaceId ?? scopeWorkspace(scope)))], [summaries, scope]);
+    const seen = useSeenMap(owners, baseUrlOf(scope), chats.length);
+    const items = panelThreads(chats, scope, taskId, { orchestratorId, sandbox: sandbox.chats, threads: threadsState, resolutions })
+        .filter(item => !archived.has(item.id))
+        .map(item => {
+            const summary = summaries.get(item.id);
+            const next = titles[item.id] ? { ...item, title: titles[item.id] } : item;
+            // Resolved threads count as read, so chats from before the Projects look stay quiet.
+            if (!seen || !summary || item.linkId || seenStampFor(summary) === null) return next;
+            return { ...next, unread: !next.resolved && item.id !== openId && isUnread(summary, seen) };
+        });
+    const toast = useContext(ToastContext);
+    const { markPoppedOut } = usePopOut();
     const open = openId ? items.find(i => i.id === openId) ?? null : null;
     const selection = scopeSelection(scope);
     const baseUrl = scope.kind === 'project' ? scope.project.baseUrl : undefined;
@@ -517,6 +441,38 @@ function ThreadsPane({ scope, chats, taskId }: { scope: ChatScope; chats: ShellC
     const artifacts = useArtifacts(artifactWorkspace, group ? undefined : taskId ?? undefined, refreshKey) ?? [];
 
     const back = () => setOpenId(null);
+    const local = !baseUrl;
+    const markRead = (id: string, read: boolean) => {
+        const summary = summaries.get(id);
+        const stamp = summary ? seenStampFor(summary) : null;
+        if (!summary || !stamp) return;
+        const owner = summary.workspaceId ?? scopeWorkspace(scope);
+        const done = read
+            ? patchSeenState(owner, [{ processId: id, seenAt: stamp }], { baseUrl })
+            : deleteSeenEntry(owner, id, { baseUrl });
+        done.catch(err => toast?.addToast(getSpaCocClientErrorMessage(err, 'Could not change the read state.'), 'error'));
+    };
+    const actions: ThreadActions = {
+        onOpen: id => { setOpenId(id); if (summaries.has(id)) markRead(id, true); },
+        onMarkRead: markRead,
+        ...(local ? {
+            onMark: (id: string, resolved: boolean) => (id.startsWith('sandbox:') ? markThread(id, resolved) : markChat(id, resolved)),
+            onPopOut: (id: string) => openChatPopOut({ taskId: id, workspaceId: taskWorkspaceId(chats, id, scopeWorkspace(scope)), sourceSelectionId: selection, markPoppedOut, addToast: toast?.addToast }),
+            onRename: async (id: string, title: string) => {
+                await getSpaCocClient().processes.update(id, { customTitle: title });
+                setTitles(prev => ({ ...prev, [id]: title }));
+            },
+            onArchive: (ids: string[]) => {
+                setArchived(prev => new Set([...prev, ...ids]));
+                for (const id of ids) {
+                    getSpaCocClient().processes.archive(id, true).catch(err => {
+                        setArchived(prev => { const next = new Set(prev); next.delete(id); return next; });
+                        toast?.addToast(getSpaCocClientErrorMessage(err, 'Could not archive the thread.'), 'error');
+                    });
+                }
+            },
+        } : {}),
+    };
     // The opened thread, Claude-app style: one header row, then the live
     // transcript and composer. The list stays mounted underneath (hidden), so
     // going back lands where the user left it.
@@ -559,8 +515,7 @@ function ThreadsPane({ scope, chats, taskId }: { scope: ChatScope; chats: ShellC
                 ? <div className="px-3 py-3 text-[12.5px] text-[#616161] dark:text-[#a0a0a0]" data-testid="projects-panel-threads">
                     {group ? 'No threads in this project yet.' : 'This chat has not started any threads.'}
                   </div>
-                : <ThreadGroups items={items} taskId={taskId} onOpen={setOpenId}
-                    onMark={baseUrl ? undefined : (id, resolved) => (id.startsWith('sandbox:') ? markThread(id, resolved) : markChat(id, resolved))} />}
+                : <ThreadList items={items} taskId={taskId} actions={actions} />}
         </div>
         </>
     );

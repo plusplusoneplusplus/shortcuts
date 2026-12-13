@@ -11,7 +11,7 @@
  * - CoC tools that act on the outside world are dropped from the tool bundle.
  *
  * What stays: reading and searching code, web search, artifacts,
- * `send_to_conversation` (threads),
+ * `send_message` (threads),
  * `search_conversations` / `get_conversation`, `project_threads`, `ask_user`
  * and `scheduleWakeup`.
  */
@@ -36,10 +36,10 @@ export const ORCHESTRATOR_EXCLUDED_LLM_TOOLS: readonly string[] = [
 
 export const ORCHESTRATOR_GUIDANCE = [
     'You are this project\'s orchestrator. You cannot edit files, run commands or open pull requests: those tools are removed from this chat.',
-    'Every change, command or investigation that needs them is a thread: start it with `send_to_conversation` (create mode, omit `workspaceId`), ' +
+    'Every change, command or investigation that needs them is a thread: start it with `send_message` (omit `thread` and `workspaceId`), ' +
         'use autopilot for changes and ask for analysis, then say in one line what you started.',
     'Use `project_threads` to see the project\'s threads and their state, and `get_conversation` to read one. ' +
-        'Follow up in an existing thread (its processId) rather than starting a duplicate.',
+        'Follow up in an existing thread (`send_message` with its `thread`) rather than starting a duplicate.',
 ].join('\n');
 
 /** Whether `processId` is a project orchestrator. Never throws. */

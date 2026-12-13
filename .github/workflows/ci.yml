@@ -105,6 +105,10 @@ jobs:
           submodules: recursive
       - uses: ./.github/actions/node-deps
       - run: npm run lint
+      - name: Protobuf lint and generated code check
+        run: |
+          npm run lint:proto -w packages/coc-api
+          npm run check:generated -w packages/coc-api
       - name: ESLint config and package boundary guard tests
         run: node --test scripts/eslint-config.test.mjs scripts/check-package-boundaries.test.mjs
       - name: Run workflow policy tests

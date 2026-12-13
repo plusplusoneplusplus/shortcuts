@@ -15,6 +15,7 @@ See [server architecture](server-architecture.md) for CoC internals.
 | `coccontainer/` | Messaging-integrated server and native agent/message stores |
 | `coc-desktop/` | Private Electron host embedding CoC/CoCContainer servers |
 | `devtunnel/` | Private, Electron-free Dev Tunnels host management (CLI reconcile, host lifecycle/reconnect, preference store, launch gate) used by `coc-desktop`; [devtunnel](../../../../packages/devtunnel/AGENTS.md) |
+| `coc-api/` | Protobuf API contract (`proto/coc/v1`), generated TypeScript, and the Connect client transport shared by server and clients |
 | `coc-client/` | Node/browser REST and realtime client, plus browser-safe rules shared by server and dashboard; [clone routing](spa/clone-routing.md) |
 | `coc-mobile/` | Expo iOS/Android app wrapping the dashboard in a WebView via its Dev Tunnel URL; outside root workspaces and CI; [mobile rules](../../../../packages/coc-mobile/AGENTS.md) |
 | `coc-workflow/` | DAG compiler/executor, scheduling and portable Ralph contracts; [workflow engine](workflow-engine.md) |
@@ -105,7 +106,7 @@ outage, and stderr stays out of the JSON it classifies. Regression tests live in
 Root `build:packages` runs:
 
 ```text
-coc-core -> coc-native -> coc-agent-sdk -> coc-workflow -> forge -> coc-client
+coc-core -> coc-native -> coc-agent-sdk -> coc-workflow -> forge -> coc-api -> coc-client
 -> tiptap-kit -> tiptap-react -> tiptap-embeds -> coc-connector
 -> coc -> coccontainer -> coc-desktop
 ```

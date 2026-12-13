@@ -1,0 +1,230 @@
+/**
+ * Tests for the Projects look's thread list: view options (group by status,
+ * date or none; sort by updated or created), the row ⋯ menu, and selecting
+ * several threads for a bulk Resolve or Archive.
+ */
+
+import { describe, it, expect, vi, beforeEach } from 'vitest';
+import { render, screen, fireEvent, within } from '@testing-library/react';
+import {
+    DEFAULT_THREAD_VIEW,
+    ProjectPinsContext,
+    ThreadList,
+    dateGroup,
+    groupThreads,
+    readThreadView,
+    threadMenuItems,
+    writeThreadView,
+    type ThreadActions,
+    type ThreadItem,
+} from '../../../../src/react/features/projects-shell/ThreadList';
+
+const NOW = Date.parse('2026-12-12T18:00:00');
+const items: ThreadItem[] = [
+    { id: 'a', title: 'Fix export', subtitle: '', state: 'done', activityAt: '2026-12-12T17:00:00', startedAt: '2026-12-01T10:00:00' },
+    { id: 'b', title: 'Speed up', subtitle: '', state: 'working', activityAt: '2026-12-11T09:00:00', startedAt: '2026-12-11T08:00:00' },
+    { id: 'c', title: 'Old notes', subtitle: '', state: 'done', activityAt: '2026-10-01T09:00:00', startedAt: '2026-10-01T09:00:00', resolved: true },
+    { id: 'sandbox:s', linkId: 's', title: 'Sandbox job', subtitle: '', state: 'failed', activityAt: '2026-12-08T09:00:00' },
+];
+
+describe('dateGroup', () => {
+    it('buckets by calendar day', () => {
+        expect(dateGroup('2026-12-12T00:30:00', NOW)).toBe('Today');
+        expect(dateGroup('2026-12-11T23:59:00', NOW)).toBe('Yesterday');
+        expect(dateGroup('2026-12-07T12:00:00', NOW)).toBe('Previous 7 days');
+        expect(dateGroup('2026-11-20T12:00:00', NOW)).toBe('Previous 30 days');
+        expect(dateGroup('2026-01-01T12:00:00', NOW)).toBe('Older');
+        expect(dateGroup(undefined, NOW)).toBe('Older');
+    });
+});
+
+describe('groupThreads', () => {
+    it('groups by date, newest first', () => {
+        expect(groupThreads(items, '', { groupBy: 'date', sortBy: 'updated' }, NOW).map(g => [g.label, g.items.map(i => i.id)])).toEqual([
+            ['Today', ['a']],
+            ['Yesterday', ['b']],
+            ['Previous 7 days', ['sandbox:s']],
+            ['Older', ['c']],
+        ]);
+    });
+
+    it('lists everything in one unlabeled group, sorted by creation time', () => {
+        const groups = groupThreads(items, '', { groupBy: 'none', sortBy: 'created' }, NOW);
+        expect(groups).toHaveLength(1);
+        expect(groups[0].label).toBe('');
+        // A thread with no start time sorts by its last activity.
+        expect(groups[0].items.map(i => i.id)).toEqual(['b', 'sandbox:s', 'a', 'c']);
+    });
+
+    it('keeps status grouping by default and filters by the query', () => {
+        expect(groupThreads(items, 'speed').map(g => g.label)).toEqual(['Working']);
+    });
+});
+
+describe('thread view storage', () => {
+    it('round-trips and ignores unknown values', () => {
+        const store = new Map<string, string>();
+        const storage = { getItem: (k: string) => store.get(k) ?? null, setItem: (k: string, v: string) => { store.set(k, v); } };
+        expect(readThreadView(storage)).toEqual(DEFAULT_THREAD_VIEW);
+        writeThreadView({ groupBy: 'date', sortBy: 'created' }, storage);
+        expect(readThreadView(storage)).toEqual({ groupBy: 'date', sortBy: 'created' });
+        store.set('coc-projects-thread-view', JSON.stringify({ groupBy: 'weird', sortBy: 1 }));
+        expect(readThreadView(storage)).toEqual(DEFAULT_THREAD_VIEW);
+        store.set('coc-projects-thread-view', '{not json');
+        expect(readThreadView(storage)).toEqual(DEFAULT_THREAD_VIEW);
+    });
+});
+
+describe('threadMenuItems', () => {
+    const all: Omit<ThreadActions, 'onOpen'> = { onMark: vi.fn(), onPopOut: vi.fn(), onRename: vi.fn(), onArchive: vi.fn() };
+
+    it('offers every action on a finished local chat', () => {
+        expect(threadMenuItems(items[0], all, false).map(i => i.label)).toEqual(['Open in new window', 'Rename', 'Pin', 'Resolve', 'Archive']);
+        expect(threadMenuItems(items[2], all, true).map(i => i.label)).toEqual(['Open in new window', 'Rename', 'Unpin', 'Reopen', 'Archive']);
+    });
+
+    it('offers only Resolve on a sandbox thread, and nothing to resolve while working', () => {
+        expect(threadMenuItems(items[3], all, null).map(i => i.id)).toEqual(['resolve']);
+        expect(threadMenuItems(items[1], all, false).map(i => i.id)).not.toContain('resolve');
+    });
+
+    it('offers Mark as read or unread only where read state applies', () => {
+        const withRead = { ...all, onMarkRead: vi.fn() };
+        expect(threadMenuItems({ ...items[0], unread: true }, withRead, false).map(i => i.label)).toContain('Mark as read');
+        expect(threadMenuItems({ ...items[0], unread: false }, withRead, false).map(i => i.label)).toContain('Mark as unread');
+        expect(threadMenuItems(items[1], withRead, false).map(i => i.id)).not.toContain('read');
+    });
+
+    it('offers nothing for a remote project', () => {
+        expect(threadMenuItems(items[0], {}, null)).toEqual([]);
+    });
+});
+
+describe('ThreadList', () => {
+    beforeEach(() => window.localStorage.clear());
+
+    function setup(overrides: Partial<ThreadActions> = {}) {
+        const actions: ThreadActions = {
+            onOpen: vi.fn(),
+            onMark: vi.fn(),
+            onPopOut: vi.fn(),
+            onRename: vi.fn().mockResolvedValue(undefined),
+            onArchive: vi.fn(),
+            ...overrides,
+        };
+        const togglePin = vi.fn();
+        render(
+            <ProjectPinsContext.Provider value={{ pinned: [], togglePin }}>
+                <ThreadList items={items} taskId={null} actions={actions} />
+            </ProjectPinsContext.Provider>,
+        );
+        return { actions, togglePin };
+    }
+
+    const row = (title: string) => screen.getAllByTestId('projects-panel-thread-item').find(el => el.textContent?.includes(title))!;
+
+    it('opens a thread on click', () => {
+        const { actions } = setup();
+        fireEvent.click(within(row('Fix export')).getByTestId('projects-panel-thread-row'));
+        expect(actions.onOpen).toHaveBeenCalledWith('a');
+    });
+
+    it('runs row menu actions', () => {
+        const { actions, togglePin } = setup();
+        const open = () => fireEvent.click(within(row('Fix export')).getByTestId('projects-thread-menu-btn'));
+        open();
+        fireEvent.click(screen.getByTestId('projects-thread-menu-pin'));
+        expect(togglePin).toHaveBeenCalledWith('chat:a');
+        open();
+        fireEvent.click(screen.getByTestId('projects-thread-menu-popout'));
+        expect(actions.onPopOut).toHaveBeenCalledWith('a');
+        open();
+        fireEvent.click(screen.getByTestId('projects-thread-menu-resolve'));
+        expect(actions.onMark).toHaveBeenCalledWith('a', true);
+        open();
+        fireEvent.click(screen.getByTestId('projects-thread-menu-archive'));
+        expect(actions.onArchive).toHaveBeenCalledWith(['a']);
+    });
+
+    it('renames inline: Enter saves, an unchanged title does nothing', async () => {
+        const { actions } = setup();
+        fireEvent.click(within(row('Fix export')).getByTestId('projects-thread-menu-btn'));
+        fireEvent.click(screen.getByTestId('projects-thread-menu-rename'));
+        const input = screen.getByTestId('projects-thread-rename-input') as HTMLInputElement;
+        fireEvent.change(input, { target: { value: '  Fix Safari export  ' } });
+        fireEvent.keyDown(input, { key: 'Enter' });
+        await vi.waitFor(() => expect(actions.onRename).toHaveBeenCalledWith('a', 'Fix Safari export'));
+        await vi.waitFor(() => expect(screen.queryByTestId('projects-thread-rename-input')).toBeNull());
+    });
+
+    it('selects several threads and resolves only the finished ones', () => {
+        const { actions } = setup();
+        fireEvent.click(within(row('Fix export')).getByTestId('projects-thread-select'));
+        // While selecting, a row click toggles its selection instead of opening it.
+        fireEvent.click(within(row('Speed up')).getByTestId('projects-panel-thread-row'));
+        expect(actions.onOpen).not.toHaveBeenCalled();
+        expect(screen.getByTestId('projects-thread-bulk-count').textContent).toBe('2 selected');
+        fireEvent.click(screen.getByTestId('projects-thread-bulk-resolve'));
+        expect(actions.onMark).toHaveBeenCalledTimes(1);
+        expect(actions.onMark).toHaveBeenCalledWith('a', true);
+        expect(screen.queryByTestId('projects-thread-bulk-bar')).toBeNull();
+    });
+
+    it('archives only local chats from a selection, and clears it', () => {
+        const { actions } = setup();
+        fireEvent.click(within(row('Fix export')).getByTestId('projects-thread-select'));
+        fireEvent.click(within(row('Sandbox job')).getByTestId('projects-thread-select'));
+        fireEvent.click(screen.getByTestId('projects-thread-bulk-archive'));
+        expect(actions.onArchive).toHaveBeenCalledWith(['a']);
+        fireEvent.click(within(row('Speed up')).getByTestId('projects-thread-select'));
+        fireEvent.click(screen.getByTestId('projects-thread-bulk-clear'));
+        expect(screen.queryByTestId('projects-thread-bulk-bar')).toBeNull();
+    });
+
+    it('shows a dot on unread threads and marks them read from the menu', () => {
+        const onMarkRead = vi.fn();
+        render(<ThreadList items={[{ ...items[0], unread: true }, { ...items[1] }]} taskId={null} actions={{ onOpen: vi.fn(), onMarkRead }} />);
+        expect(within(row('Fix export')).getByTestId('projects-thread-unread')).toBeTruthy();
+        expect(within(row('Speed up')).queryByTestId('projects-thread-unread')).toBeNull();
+        fireEvent.click(within(row('Fix export')).getByTestId('projects-thread-menu-btn'));
+        fireEvent.click(screen.getByTestId('projects-thread-menu-read'));
+        expect(onMarkRead).toHaveBeenCalledWith('a', true);
+    });
+
+    it('switches grouping from the view options and remembers it', () => {
+        setup();
+        fireEvent.click(screen.getByTestId('projects-thread-view-btn'));
+        fireEvent.click(screen.getByTestId('projects-thread-group-none'));
+        expect(screen.getAllByTestId('projects-panel-group')).toHaveLength(1);
+        expect(readThreadView().groupBy).toBe('none');
+        fireEvent.click(screen.getByTestId('projects-thread-view-reset'));
+        expect(readThreadView()).toEqual(DEFAULT_THREAD_VIEW);
+    });
+
+    it('shows five rows a group, then Show more and Show less', () => {
+        const many: ThreadItem[] = Array.from({ length: 7 }, (_, i) => ({
+            id: `w${i}`, title: `Working ${i}`, subtitle: '', state: 'working', activityAt: `2026-12-12T1${i}:00:00`,
+        }));
+        render(<ThreadList items={many} taskId={null} actions={{ onOpen: vi.fn() }} />);
+        expect(screen.getAllByTestId('projects-panel-thread-item')).toHaveLength(5);
+        expect(screen.getByText('Working 6')).toBeTruthy();
+        fireEvent.click(screen.getByTestId('projects-thread-show-more'));
+        expect(screen.getAllByTestId('projects-panel-thread-item')).toHaveLength(7);
+        expect(screen.getByTestId('projects-thread-show-more').textContent).toBe('Show less');
+        fireEvent.click(screen.getByTestId('projects-thread-show-more'));
+        expect(screen.getAllByTestId('projects-panel-thread-item')).toHaveLength(5);
+    });
+
+    it('has no Show more for five rows or fewer', () => {
+        setup();
+        expect(screen.queryByTestId('projects-thread-show-more')).toBeNull();
+    });
+
+    it('shows no menu or bulk actions for a remote project', () => {
+        render(<ThreadList items={items} taskId={null} actions={{ onOpen: vi.fn() }} />);
+        expect(screen.queryByTestId('projects-thread-menu-btn')).toBeNull();
+        fireEvent.click(within(row('Fix export')).getByTestId('projects-thread-select'));
+        expect(screen.queryByTestId('projects-thread-bulk-resolve')).toBeNull();
+        expect(screen.queryByTestId('projects-thread-bulk-archive')).toBeNull();
+    });
+});
