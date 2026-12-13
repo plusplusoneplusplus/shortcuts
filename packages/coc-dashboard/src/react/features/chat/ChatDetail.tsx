@@ -22,6 +22,7 @@ import { useToolInventoryUpdates } from './hooks/useToolInventoryUpdates';
 import { isChatStyle, type ChatStyle, type ProcessAutoCompactState } from '@plusplusoneplusplus/coc-client';
 import { getCocClientForWorkspace, lookupCloneBaseUrl, resolveCloneRoute } from '../../repos/cloneRegistry';
 import { buildRemoteCloneKey, parseRemoteCloneKey } from '../../repos/cloneIdentity';
+import { chatTargetForClient, deleteQueuedMessage, forkChat, retryUsageLimitNow } from '../../api/chatUpdates';
 import { useBrowserControlScope } from '../../shared/file-path/browser-control-scope';
 import { isRemoteWorkspace } from '../../repos/remoteWorkspaceAggregation';
 import { useWorkspaceRemoteUrl } from '../../repos/useWorkspaceRemoteUrl';
@@ -2495,16 +2496,12 @@ export function ChatDetail({ taskId, onBack, workspaceId, sourceSelectionId, sou
             setError('The owning server is unavailable. Reconnect it before removing this message.');
             return;
         }
-        const wireWorkspaceId = typeof owningWorkspaceId === 'string'
-            ? parseRemoteCloneKey(owningWorkspaceId)?.workspaceId ?? owningWorkspaceId : undefined;
         let removed: QueuedMessage | undefined;
         setPendingQueue(prev => {
             removed = prev.find(m => m.id === messageId);
             return prev.filter(m => m.id !== messageId);
         });
-        (scopedOwner ? client : getCocClientForWorkspace(routeScope)).processes.deletePendingMessage(
-            processId, messageId, wireWorkspaceId ? { workspace: wireWorkspaceId } : undefined,
-        ).catch(() => {
+        deleteQueuedMessage(processId, messageId, chatTargetForClient(scopedOwner ? client : getCocClientForWorkspace(routeScope))).catch(() => {
             if (removed) {
                 setPendingQueue(prev => (prev.some(m => m.id === messageId) ? prev : [...prev, removed!]));
             }
@@ -2552,9 +2549,9 @@ export function ChatDetail({ taskId, onBack, workspaceId, sourceSelectionId, sou
         if (!processId || forking) return;
         setForking(true);
         try {
-            const data = await client.processes.fork(processId);
-            if (data?.process?.id && workspaceId) {
-                location.hash = '#repos/' + encodeURIComponent(workspaceId) + '/activity/' + encodeURIComponent(data.process.id);
+            const forkedId = await forkChat(processId, chatTargetForClient(client));
+            if (forkedId && workspaceId) {
+                location.hash = '#repos/' + encodeURIComponent(workspaceId) + '/activity/' + encodeURIComponent(forkedId);
             }
         } catch (err: any) {
             console.error('Fork failed:', err);
@@ -2610,7 +2607,7 @@ export function ChatDetail({ taskId, onBack, workspaceId, sourceSelectionId, sou
     const usageLimitRetryBanner = usageLimitRetry && !readOnly ? (
         <UsageLimitRetryBanner
             state={usageLimitRetry}
-            onRetryNow={() => client.processes.retryUsageLimitNow(processId)}
+            onRetryNow={() => retryUsageLimitNow(processId, chatTargetForClient(client))}
             onCancel={() => client.processes.cancelUsageLimitRetry(processId)}
         />
     ) : null;
