@@ -86,6 +86,7 @@ import { createChatPullRequests } from './rpc/chat-pull-requests';
 import { registerScheduleService } from './rpc/schedule-service';
 import { registerRepoService } from './rpc/repo-service';
 import { originIdResolver, registerPullRequestService } from './rpc/pull-request-service';
+import { registerWorkItemService } from './rpc/work-item-service';
 import { registerProjectService } from './rpc/project-service';
 import { registerProviderService } from './rpc/provider-service';
 import { gitInfoCache } from './git/git-info-cache';
@@ -1044,6 +1045,7 @@ export async function createExecutionServer(options: ExecutionServerOptions = {}
             getLocalBaseUrl: () => localBaseUrl,
             resolveOriginId: originIdResolver(repoTreeService, store),
         });
+        registerWorkItemService(router, { getLocalBaseUrl: () => localBaseUrl });
         registerDeviceService(router, {
             dataDir,
             getPort: () => Number(new URL(localBaseUrl).port) || port,

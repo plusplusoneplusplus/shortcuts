@@ -10,6 +10,7 @@ import {
 import { ChecksState, DeviceService, DocumentKind, DocumentService, PairingMode, PullRequestState, ScheduleRunStatus, ScheduleService, decodePairingQr } from '../src';
 import { ChangeStage, FileStatus, RepoService } from '../src';
 import { AutoMergeState, CheckState, PullRequestFilter, PullRequestService } from '../src';
+import { RunState, WorkItemService, WorkItemStatus, WorkItemType } from '../src';
 import { createMockServices, startMockCocServer, type MockCocServer } from '../src/mock';
 
 /** Every service the generated code declares, found by scanning src/gen. */
@@ -423,5 +424,25 @@ describe('mock CoC server', () => {
         expect((await prs.getPullRequest({ repoId: 'repo-shortcuts', number: 1316 })).pullRequest?.autoMerge?.state).toBe(AutoMergeState.ARMED);
         await expect(prs.setAutoMerge({ repoId: 'repo-shortcuts', number: 1300, enabled: true })).rejects.toMatchObject({ code: Code.FailedPrecondition });
         await expect(prs.getPullRequest({ repoId: 'repo-shortcuts', number: 9 })).rejects.toMatchObject({ code: Code.NotFound });
+    });
+    it('lists, creates, updates, runs and deletes work items', async () => {
+        const items = client(WorkItemService);
+        const all = await items.listWorkItems({ repoId: 'repo-shortcuts' });
+        expect(all.workItems.map(w => w.number)).toEqual([4, 3, 2, 1]);
+        expect(all.total).toBe(4);
+        expect((await items.listWorkItems({ repoId: 'repo-shortcuts', statuses: [WorkItemStatus.DONE] })).workItems.map(w => w.number)).toEqual([2]);
+        expect((await items.listWorkItems({ repoId: 'repo-shortcuts', type: WorkItemType.BUG })).workItems.map(w => w.number)).toEqual([3]);
+        expect((await items.listWorkItems({ repoId: 'repo-shortcuts', pageSize: 3 })).nextPageToken).toBe('3');
+        const made = (await items.createWorkItem({ repoId: 'repo-shortcuts', title: 'Add WorkItemService', tags: ['api'] })).workItem!;
+        expect(made).toMatchObject({ number: 5, type: WorkItemType.TASK, status: WorkItemStatus.CREATED });
+        const updated = await items.updateWorkItem({ repoId: 'repo-shortcuts', workItem: { id: made.id, plan: 'Do it', title: 'ignored' }, updateMask: { paths: ['plan'] } });
+        expect(updated.workItem).toMatchObject({ plan: 'Do it', title: 'Add WorkItemService' });
+        await expect(items.updateWorkItem({ repoId: 'repo-shortcuts', workItem: { id: made.id }, updateMask: { paths: ['number'] } })).rejects.toMatchObject({ code: Code.InvalidArgument });
+        const ran = await items.runWorkItem({ repoId: 'repo-shortcuts', id: made.id });
+        expect(ran.workItem?.runs[0]).toMatchObject({ state: RunState.RUNNING });
+        expect(ran.workItem?.status).toBe(WorkItemStatus.RUNNING);
+        await expect(items.runWorkItem({ repoId: 'repo-shortcuts', id: 'wi-1' })).rejects.toMatchObject({ code: Code.FailedPrecondition });
+        await items.deleteWorkItem({ repoId: 'repo-shortcuts', id: made.id });
+        await expect(items.getWorkItem({ repoId: 'repo-shortcuts', id: made.id })).rejects.toMatchObject({ code: Code.NotFound });
     });
 });

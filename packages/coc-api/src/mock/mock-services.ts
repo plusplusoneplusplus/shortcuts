@@ -19,6 +19,8 @@ import { RepoService } from '../gen/coc/v1/repo_pb';
 import { createMockRepoService, defaultMockRepos, type MockRepo } from './mock-repo';
 import { PullRequestService } from '../gen/coc/v1/pull_request_pb';
 import { createMockPullRequestService, defaultMockPullRequests, type MockPullRequest } from './mock-pull-requests';
+import { WorkItemService, type WorkItem } from '../gen/coc/v1/work_item_pb';
+import { createMockWorkItemService, defaultMockWorkItems } from './mock-work-items';
 
 
 export interface MockServiceOptions {
@@ -34,6 +36,8 @@ export interface MockServiceOptions {
     repos?: Record<string, MockRepo>;
     /** Pull requests keyed by repo id; defaults to {@link defaultMockPullRequests}. */
     pullRequests?: Record<string, MockPullRequest[]>;
+    /** Work items keyed by repo id; defaults to {@link defaultMockWorkItems}. */
+    workItems?: Record<string, WorkItem[]>;
 }
 
 type StoreEvent = { chat?: Chat; removedChatId?: string; message?: Message; project?: Project; removedProjectId?: string };
@@ -505,6 +509,7 @@ export function createMockServices(options: MockServiceOptions = {}) {
 
     const repo = createMockRepoService(options.repos ?? defaultMockRepos());
     const pullRequests = createMockPullRequestService(options.pullRequests ?? defaultMockPullRequests());
+    const workItems = createMockWorkItemService(options.workItems ?? defaultMockWorkItems());
 
     const routes = (router: ConnectRouter) => {
         router.service(ScheduleService, schedule);
@@ -516,7 +521,8 @@ export function createMockServices(options: MockServiceOptions = {}) {
         router.service(ChatService, chat);
         router.service(RepoService, repo);
         router.service(PullRequestService, pullRequests);
+        router.service(WorkItemService, workItems);
     };
 
-    return { store, routes, services: [ServerService, ProjectService, ProviderService, ChatService, DeviceService, DocumentService, ScheduleService, RepoService, PullRequestService] };
+    return { store, routes, services: [ServerService, ProjectService, ProviderService, ChatService, DeviceService, DocumentService, ScheduleService, RepoService, PullRequestService, WorkItemService] };
 }
