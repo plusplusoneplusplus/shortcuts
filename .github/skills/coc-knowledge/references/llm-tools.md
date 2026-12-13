@@ -9,7 +9,7 @@ tools per invocation; conversation-level tool data is explicitly owner-qualified
 
 `llm-tool-registry.ts` owns `LLM_TOOL_REGISTRY`, the list of user-toggleable tools. Each entry
 has `name`, `label`, `description`, `enabledByDefault`, and optional `scriptable` (default true;
-false for `ask_user`, `suggest_follow_ups`, `react`, `create_pull_request`, `send_to_conversation`,
+false for `ask_user`, `suggest_follow_ups`, `react`, `create_pull_request`, `send_message`, `cancel_thread`,
 `browser`, `pad_set`). Exports: `DEFAULT_DISABLED_LLM_TOOLS`, `getEffectiveDefaultDisabledTools()`,
 `filterDisabledLlmTools()`, `isScriptableLlmTool()` (unregistered tools are never scriptable).
 The folder has no barrel `index.ts`; import each tool module directly.
@@ -50,8 +50,8 @@ owns hierarchy validation, provider sync, cache invalidation, and broadcasts for
 | `resolve-comment-tool.ts` | `resolve_comment` | Marks inline comments resolved; tracks resolved IDs in a per-invocation Map. |
 | `save-classification-tool.ts` | `saveClassification` | Persists per-hunk diff classifications for PR/commit/branch-range review. Categories: `logic`, `mechanical`, `test`, `simple`, `generated`. New `test` hunks require `testFidelityComment`, `logic` hunks require `summaryComment`; critical metadata is validated rather than dropped. |
 | `search-conversations-tool.ts` | `search_conversations` | FTS5 transcript search, recent metadata browsing, and workspace-scoped displayed-title lookup — see below. |
-| `send-to-conversation-tool.ts` | `send_to_conversation` | Create/post dispatch and explicit local cancellation — see below. |
-| `list-workspaces-tool.ts` | `list_workspaces` | Read-only local + remote repo/group discovery for `send_to_conversation` targets — see below. |
+| `send-message-tool.ts`, `send-to-conversation-tool.ts` | `send_message`, `cancel_thread` | Start/continue threads (in place or in a sandbox) and local cancellation over one engine — see below. |
+| `list-workspaces-tool.ts` | `list_workspaces` | Read-only local + remote repo/group discovery for `send_message` targets — see below. |
 | `list-remote-servers-tool.ts` | `list_remote_servers` | Read-only list of this machine and the registered remotes with sandbox capacity — see below. |
 | `canvas-tools.ts` | `write_artifact`, `save_artifact_file`, `read_artifact`, `read_canvas` | Artifacts and canvas reads — see below. |
 | `canvas-extension-tools.ts` | `extension_canvas`, `list_canvas_capabilities`, `manage_canvas`, `invoke_canvas_action` | Live-gated installed-extension factories; persistence and runtime contracts are in [Canvas](spa/canvas.md#copilot-canvas-extension-discovery-and-runtime). Executor capabilities bind the exact conversation and add a discovery-only system catalog. |
@@ -196,11 +196,26 @@ Delivery retries reuse receipts with backoff; ambiguous/exhausted outcomes requi
 human action. Conflict prompts require isolated existing-PR worktrees without
 submission or policy bypasses.
 
-### send_to_conversation
+### send_message and cancel_thread
 
-Omitted `action` or `action: "send"` selects ordinary create/post dispatch and requires
-`content`. `{ action: "cancel", processId }` stops known local work without content or
-a follow-up turn. Cancel rejects send-only fields and remote process/workspace routes.
+Agents see two tools, built by `send-message-tool.ts` as thin front ends over the
+create/post/cancel engine in `send-to-conversation-tool.ts` (internal names keep
+`processId`/`action`; the model-facing names are `thread`/`delivery`):
+
+- `send_message` without `thread` starts a new thread (engine create mode). With `repos`
+  (GitHub/ADO URLs, never local paths) and/or `server` (`local` or a `list_remote_servers` id)
+  it starts a sandbox thread through `runtime.projectThreads.start` (`RemoteProjectChats`:
+  explicit repos replace the project's members, explicit `serverId` replaces its "Run chats
+  on"). Sandbox threads start only from chats in a project; `workspaceId` and Ralph are
+  refused with them. Without them the thread runs in place.
+- `send_message` with `thread` posts a follow-up (engine post mode); `delivery: "queue"`
+  (default) maps to `deliveryMode: "enqueue"`, `"steer"` to `steer`. `delivery` without
+  `thread`, and `repos`/`server` with `thread`, are errors.
+- `cancel_thread { thread, workspaceId? }` maps to `{ action: "cancel", processId }`.
+- Results rename `processId` to `thread`.
+
+Engine behavior below names the internal fields. `{ action: "cancel", processId }` stops
+known local work without content or a follow-up turn. Cancel rejects send-only fields and remote process/workspace routes.
 Optional cancel `workspaceId` asserts the exact owning local workspace ID; it does not
 default to the caller's workspace. Registration, repo tool preferences, and chat-mode
 availability are shared with create/post dispatch.
@@ -411,7 +426,7 @@ delivery. Reused receipts produce no new realtime events.
 
 ### list_remote_servers
 
-Built in the `send_to_conversation` addon when the runtime has `listServers` (wired by the
+Built in the `send_message` addon when the runtime has `listServers` (wired by the
 route layer next to `SandboxService`); own registry toggle, enabled by default, read-only.
 `createServerList` (`src/server/servers/server-list.ts`) returns this machine first
 (`id: "local"`, status from `SandboxService.status({ forThisServer: true })`, so hosting off
@@ -424,10 +439,10 @@ rows back the `/mcp` `list_remote_servers` tool ([mcp-settings.md](mcp-settings.
 
 ### list_workspaces
 
-Built in the same addon as `send_to_conversation` (same `enqueueChat` gate, own registry toggle,
+Built in the same addon as `send_message` (same `enqueueChat` gate, own registry toggle,
 enabled by default), and registered for every chat mode. Default `source: registered`
 uses `WorkspaceDirectory` (`src/server/servers/workspace-directory.ts`); its IDs resolve
-in `send_to_conversation`. The route layer publishes the store/runtime-backed directory
+in `send_message`. The route layer publishes the store/runtime-backed directory
 as `SendToConversationRuntimeOptions.workspaceDirectory`; standalone executors use a
 local-only directory. Remote workspace/group reads use current endpoints and 4s deadlines.
 Failed reads return last-known entries with `online: false`, or zero cached entries.
@@ -767,7 +782,7 @@ sub-agent built-ins to `excludedTools` (Copilot excludes them; Claude passes the
 drops `browser`, `create_pull_request`, `cron`, `pad_set`, canvas actions, Kusto
 commands, `mcp_call` and `run_tool_script`, skips extension session tools, and adds
 `project_threads` plus orchestrator guidance. In create mode without `workspaceId`,
-`send_to_conversation` from an orchestrator starts the thread through
+`send_message` from an orchestrator starts the thread through
 `runtime.projectThreads.start` (a fresh project sandbox via `RemoteProjectChats`,
 link `parentProcessId` = the orchestrator) when the project has `runOn`, else
 in the project folder as usual. `project_threads` lists the orchestrator's folder

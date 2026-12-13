@@ -225,7 +225,7 @@ export interface ProcessHistoryItem {
     workItemId?: string;
     turnCount: number;
     lastActivityAt?: number;
-    /** Originating chat's process id when spawned via `send_to_conversation`. */
+    /** Originating chat's process id when spawned via `send_message`. */
     parentProcessId?: string;
     seenAt?: string;
 }

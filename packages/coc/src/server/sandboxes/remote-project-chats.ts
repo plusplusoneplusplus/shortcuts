@@ -131,16 +131,22 @@ export class RemoteProjectChats {
 
         const group = readRepoGroup(this.options.dataDir, projectId);
         if (!group) throw new SandboxError(404, 'Project not found');
-        if (!group.runOn) throw new SandboxError(400, 'This project runs its chats in the project folder, not in sandboxes');
-        const host = this.host(group.runOn.serverId);
-        if (!host) throw new SandboxError(409, 'The remote server this project runs on is not registered any more');
+        const serverId = request.serverId?.trim() || group.runOn?.serverId;
+        if (!serverId) throw new SandboxError(400, 'This project runs its chats in the project folder, not in sandboxes');
+        const host = this.host(serverId);
+        if (!host) throw new SandboxError(409, request.serverId ? `Server '${serverId}' is not registered` : 'The remote server this project runs on is not registered any more');
         if (!host.reachable) throw new SandboxError(409, `${host.label} is offline`);
 
         const workspaces = new Map((await this.options.store.getWorkspaces()).map(ws => [ws.id, ws]));
         const repos: SandboxRepoRequest[] = [];
         const copy: Array<SandboxCopySource | undefined> = [];
         const missing: string[] = [];
-        for (const memberId of group.members) {
+        // Explicit repos are URLs only; the manager validates them. Otherwise the project's members.
+        for (const repo of request.repos ?? []) {
+            repos.push({ url: repo.url, ...(repo.baseRef ? { baseRef: repo.baseRef } : {}), ...(repo.readOnly ? { readOnly: true } : {}) });
+            copy.push(undefined);
+        }
+        for (const memberId of request.repos?.length ? [] : group.members) {
             const ws = workspaces.get(memberId);
             const url = ws?.remoteUrl?.trim();
             if (!url) {
@@ -168,7 +174,7 @@ export class RemoteProjectChats {
             };
         }
         const title = (request.title?.trim() || content.split('\n')[0]).slice(0, 80);
-        const attachmentPaths = group.runOn.serverId === LOCAL_SANDBOX_SERVER_ID ? [] : findLocalAttachmentPaths(content);
+        const attachmentPaths = serverId === LOCAL_SANDBOX_SERVER_ID ? [] : findLocalAttachmentPaths(content);
         let sandbox: SandboxInfo | undefined;
         try {
             sandbox = await host.create({ repos, title, origin: { server: this.options.serverIdentity, project: projectId, ...(group.instructions ? { instructions: group.instructions } : {}) } }, copy);
@@ -183,7 +189,7 @@ export class RemoteProjectChats {
         const link: StoredLink = {
             id: `rc${randomBytes(6).toString('hex')}`,
             projectId,
-            serverId: group.runOn.serverId,
+            serverId,
             sandboxId: sandbox.id,
             workspaceId: sandbox.workspaceId,
             title,

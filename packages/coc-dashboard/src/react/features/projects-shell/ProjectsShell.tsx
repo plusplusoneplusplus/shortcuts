@@ -27,6 +27,7 @@ import { AccountMenu } from './AccountMenu';
 import { NewProjectDialog } from './ProjectDialogs';
 import { DeleteProjectDialog, ProjectAppearanceDialog, type ProjectMenuAction } from './ProjectMenu';
 import { ProjectSettingsDialog } from './ProjectSettingsDialog';
+import { ProjectInstructionsOpenerProvider } from '../chat/conversation/tool-calls/ProjectInstructionsLine';
 import { deleteProject, renameProject, saveProjectAppearance, setProjectArchived } from './projectActions';
 import { ContextTab, ProjectView, type ChatScope } from './ProjectView';
 import { ProjectsListView } from './ProjectsListView';
@@ -35,6 +36,8 @@ import { ScheduledView } from './ScheduledView';
 import { SearchView } from './SearchView';
 import { ArtifactsView, GLOBAL_ARTIFACT_SOURCE, type ArtifactSource } from './ArtifactsView';
 import { useProjectChats, useProjectMemberIds } from './useProjectChats';
+import { ProjectPinsContext } from './ThreadList';
+import { ProjectActivityFeed } from './ProjectActivityFeed';
 import {
     GLOBAL_WORKSPACE_ID,
     NEW_GLOBAL_CHAT_HASH,
@@ -113,9 +116,21 @@ export function ProjectsShell({ onAdminOpen }: { onAdminOpen: () => void }) {
     const togglePin = useCallback((key: string) => {
         setPinned(prev => { const next = togglePinned(prev, key); writePinned(next); return next; });
     }, []);
+    const pinsValue = useMemo(() => ({ pinned, togglePin }), [pinned, togglePin]);
+    // Projects with chats running or queued: their sidebar rows say "Running".
+    const [running, setRunning] = useState<ReadonlySet<string>>(() => new Set());
+    const reportRunning = useCallback((selectionId: string, isRunning: boolean) => {
+        setRunning(prev => {
+            if (prev.has(selectionId) === isRunning) return prev;
+            const next = new Set(prev);
+            if (isRunning) next.add(selectionId); else next.delete(selectionId);
+            return next;
+        });
+    }, []);
+    const activityProjects = useMemo(() => projectSections.flatMap(s => s.projects).filter(p => p.kind === 'group'), [projectSections]);
 
     // The project ⋯ menu: Rename saves inline; Settings / Icon and color and Delete open dialogs.
-    const [settingsFor, setSettingsFor] = useState<{ project: ShellProject; appearanceOnly: boolean } | null>(null);
+    const [settingsFor, setSettingsFor] = useState<{ project: ShellProject; appearanceOnly: boolean; focus?: 'instructions' } | null>(null);
     const [deleteFor, setDeleteFor] = useState<ShellProject | null>(null);
     const [menuError, setMenuError] = useState<string | null>(null);
     const refreshProjects = useCallback(() => { void fetchRepos(); }, [fetchRepos]);
@@ -141,6 +156,11 @@ export function ProjectsShell({ onAdminOpen }: { onAdminOpen: () => void }) {
     // Home is a new global chat, like the Claude app's New.
     const global = route.kind === 'home' || isGlobalSelection(routeSelection);
     const project = global ? null : findProject(sections, routeSelection);
+    // "Manage" on an inline "Updated project instructions" row: that chat's project, on its instructions.
+    const openProjectInstructions = useCallback((workspaceId: string) => {
+        const target = project?.workspaceId === workspaceId ? project : allProjects.find(p => p.workspaceId === workspaceId);
+        if (target) setSettingsFor({ project: target, appearanceOnly: false, focus: 'instructions' });
+    }, [project, allProjects]);
     const scope: ChatScope | null = global ? { kind: 'global' } : project ? { kind: 'project', project } : null;
 
     const recentsState = useProjectChats(GLOBAL_WORKSPACE_ID, GLOBAL_WORKSPACE_ID);
@@ -201,6 +221,7 @@ export function ProjectsShell({ onAdminOpen }: { onAdminOpen: () => void }) {
             activeSelectionId={project?.selectionId ?? null}
             inboxCount={inboxCount}
             pinned={pinned}
+            runningProjects={running}
             onTogglePin={togglePin}
             onNewProject={() => setNewProjectOpen(true)}
             archived={archivedProjects}
@@ -216,8 +237,10 @@ export function ProjectsShell({ onAdminOpen }: { onAdminOpen: () => void }) {
     const mobileTitle = route.kind === 'inbox' ? 'Inbox' : route.kind === 'projects' ? 'Projects' : route.kind === 'artifacts' ? 'Artifacts' : route.kind === 'scheduled' ? 'Scheduled' : route.kind === 'search' ? 'Search' : project?.name ?? 'CoC';
 
     return (
+        <ProjectPinsContext.Provider value={pinsValue}>
         <div className={cn('flex h-full min-h-0 bg-white text-[#1e1e1e] dark:bg-[#1e1e1e] dark:text-[#cccccc]', macTitleBar && !isMobile && 'mac-titlebar-shell relative isolate')}
             data-testid="projects-shell">
+            {activityProjects.map(p => <ProjectActivityFeed key={p.selectionId} project={p} onChange={reportRunning} />)}
             <RemoteConnectionPoller onStatusChanged={() => { void fetchRepos(); }} refreshKey={remoteConnectionKey} />
             {macTitleBar && !isMobile && (
                 // The window's drag area: the top row of the window, behind the
@@ -265,7 +288,9 @@ export function ProjectsShell({ onAdminOpen }: { onAdminOpen: () => void }) {
                 )}
                 {switchError && <div role="alert" className="border-b border-[#fecaca] bg-[#fef2f2] px-4 py-2 text-[12px] text-[#b91c1c]">{switchError}</div>}
                 {menuError && <div role="alert" className="border-b border-[#fecaca] bg-[#fef2f2] px-4 py-2 text-[12px] text-[#b91c1c]" data-testid="projects-menu-error">{menuError}</div>}
-                <div className="min-h-0 flex-1">{main}</div>
+                <div className="min-h-0 flex-1">
+                    <ProjectInstructionsOpenerProvider value={openProjectInstructions}>{main}</ProjectInstructionsOpenerProvider>
+                </div>
             </main>
             <ProjectAppearanceDialog
                 project={settingsFor?.appearanceOnly ? settingsFor.project : null}
@@ -278,6 +303,7 @@ export function ProjectsShell({ onAdminOpen }: { onAdminOpen: () => void }) {
             />
             <ProjectSettingsDialog
                 project={settingsFor && !settingsFor.appearanceOnly ? settingsFor.project : null}
+                focus={settingsFor?.focus}
                 onClose={() => setSettingsFor(null)}
                 onArchive={target => {
                     archive(target, true).catch(err => setMenuError(getSpaCocClientErrorMessage(err, 'Could not archive the project.')));
@@ -308,5 +334,6 @@ export function ProjectsShell({ onAdminOpen }: { onAdminOpen: () => void }) {
                 }}
             />
         </div>
+        </ProjectPinsContext.Provider>
     );
 }

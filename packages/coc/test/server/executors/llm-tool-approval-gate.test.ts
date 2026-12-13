@@ -31,7 +31,7 @@ async function runUnattendedScript(options: { code: string; state: unknown; runt
 }
 
 
-const invocation = { sessionId: 's', toolCallId: 'call-1', toolName: 'send_to_conversation', arguments: {} };
+const invocation = { sessionId: 's', toolCallId: 'call-1', toolName: 'send_message', arguments: {} };
 
 function makeTool(name: string, result: unknown = 'ran'): Tool<any> & { handler: ReturnType<typeof vi.fn> } {
     return { name, description: name, handler: vi.fn(async () => result) } as any;
@@ -49,7 +49,7 @@ describe('applyLlmToolApprovalGate', () => {
     function gate(tools: Tool<any>[], overrides: Partial<Parameters<typeof applyLlmToolApprovalGate>[1]> = {}) {
         return applyLlmToolApprovalGate(tools, {
             processId: 'proc-1',
-            approvalRequired: ['send_to_conversation'],
+            approvalRequired: ['send_message'],
             isInteractive: () => true,
             getAskApproval: () => undefined,
             approvals,
@@ -59,7 +59,7 @@ describe('applyLlmToolApprovalGate', () => {
     }
 
     it('returns the same tools untouched when the list is empty', () => {
-        const tools = [makeTool('send_to_conversation')];
+        const tools = [makeTool('send_message')];
         const out = gate(tools, { approvalRequired: [] });
         expect(out).toBe(tools);
         expect(out[0].handler).toBe(tools[0].handler);
@@ -73,30 +73,30 @@ describe('applyLlmToolApprovalGate', () => {
 
     it('leaves tools that are not listed alone', () => {
         const other = makeTool('search_conversations');
-        const out = gate([other, makeTool('send_to_conversation')]);
+        const out = gate([other, makeTool('send_message')]);
         expect(out[0]).toBe(other);
         expect(out[1].handler).not.toBe(other.handler);
     });
 
     it('auto-allows on a non-interactive turn without prompting', async () => {
-        const tool = makeTool('send_to_conversation');
+        const tool = makeTool('send_message');
         const askApproval = vi.fn();
         const [wrapped] = gate([tool], { isInteractive: () => false, getAskApproval: () => askApproval });
         await expect(wrapped.handler!({ a: 1 }, invocation)).resolves.toBe('ran');
         expect(askApproval).not.toHaveBeenCalled();
         expect(tool.handler).toHaveBeenCalledWith({ a: 1 }, invocation);
-        expect(records).toEqual([{ toolName: 'send_to_conversation', toolCallId: 'call-1', outcome: 'auto-allowed' }]);
+        expect(records).toEqual([{ toolName: 'send_message', toolCallId: 'call-1', outcome: 'auto-allowed' }]);
     });
 
     it('auto-allows when no approval channel exists', async () => {
-        const tool = makeTool('send_to_conversation');
+        const tool = makeTool('send_message');
         const [wrapped] = gate([tool]);
         await expect(wrapped.handler!({}, invocation)).resolves.toBe('ran');
         expect(records[0].outcome).toBe('auto-allowed');
     });
 
     it.each([true, false])('explicit denial bypasses approval wiring and saved approvals (interactive=%s)', async interactive => {
-        const tool = makeTool('send_to_conversation');
+        const tool = makeTool('send_message');
         approvals.add('proc-1', tool.name);
         const getAskApproval = vi.fn(() => vi.fn(async () => 'approve-once' as const));
         const isInteractive = vi.fn(() => interactive);
@@ -122,7 +122,7 @@ describe('applyLlmToolApprovalGate', () => {
     });
 
     it('approve-once runs the tool and asks again next time', async () => {
-        const tool = makeTool('send_to_conversation');
+        const tool = makeTool('send_message');
         const askApproval = vi.fn(async () => 'approve-once' as const);
         const [wrapped] = gate([tool], { getAskApproval: () => askApproval });
         await wrapped.handler!({ content: 'hi' }, invocation);
@@ -131,8 +131,8 @@ describe('applyLlmToolApprovalGate', () => {
         expect(tool.handler).toHaveBeenCalledTimes(2);
         expect(askApproval.mock.calls[0][0]).toEqual({
             kind: 'llm-tool',
-            toolName: 'send_to_conversation',
-            label: 'Send to Conversation',
+            toolName: 'send_message',
+            label: 'Send Message',
             argsJson: JSON.stringify({ content: 'hi' }, null, 2),
             argsTruncated: false,
         });
@@ -140,14 +140,14 @@ describe('applyLlmToolApprovalGate', () => {
     });
 
     it('approve-session runs the tool and skips the prompt for later calls in the same process', async () => {
-        const tool = makeTool('send_to_conversation');
+        const tool = makeTool('send_message');
         const askApproval = vi.fn(async () => 'approve-session' as const);
         const [wrapped] = gate([tool], { getAskApproval: () => askApproval });
         await wrapped.handler!({}, invocation);
         await wrapped.handler!({}, invocation);
         expect(askApproval).toHaveBeenCalledTimes(1);
         expect(tool.handler).toHaveBeenCalledTimes(2);
-        expect(approvals.list('proc-1')).toEqual(['send_to_conversation']);
+        expect(approvals.list('proc-1')).toEqual(['send_message']);
         expect(records.map(r => r.outcome)).toEqual(['approve-session', 'approve-session']);
 
         // A different chat process still prompts.
@@ -157,7 +157,7 @@ describe('applyLlmToolApprovalGate', () => {
     });
 
     it('deny returns an error result and does not run the tool', async () => {
-        const tool = makeTool('send_to_conversation');
+        const tool = makeTool('send_message');
         const [wrapped] = gate([tool], { getAskApproval: () => async () => 'deny' as const });
         await expect(wrapped.handler!({}, invocation)).resolves.toEqual({
             textResultForLlm: LLM_TOOL_DENIED_MESSAGE,
@@ -269,7 +269,7 @@ describe('applyLlmToolApprovalGate', () => {
     });
 
     describe('through the real ask_user approval prompt', () => {
-        function setup(name = 'send_to_conversation') {
+        function setup(name = 'send_message') {
             const emitted: AskUserSSEPayload[] = [];
             const askUser = createAskUserTool({
                 emitQuestions: async (payloads) => { emitted.push(...payloads); },
@@ -306,8 +306,8 @@ describe('applyLlmToolApprovalGate', () => {
             const pending = wrapped.handler!({ content: 'hello' }, invocation);
             await vi.waitFor(() => expect(emitted).toHaveLength(1));
             const q = emitted[0];
-            expect(q.approval).toMatchObject({ kind: 'llm-tool', toolName: 'send_to_conversation', label: 'Send to Conversation' });
-            expect(q.question).toContain('Allow the Send to Conversation tool to run?');
+            expect(q.approval).toMatchObject({ kind: 'llm-tool', toolName: 'send_message', label: 'Send Message' });
+            expect(q.question).toContain('Allow the Send Message tool to run?');
             expect(q.question).toContain('"content": "hello"');
             expect(q.options).toEqual(ASK_USER_LLM_TOOL_APPROVAL_OPTIONS);
             expect(q.defaultValue).toBe('deny');

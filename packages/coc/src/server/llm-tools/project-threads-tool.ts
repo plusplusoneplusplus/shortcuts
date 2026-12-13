@@ -28,6 +28,10 @@ export interface ProjectThreadsCapability {
         reasoningEffort?: string;
         effortTier?: string;
         title?: string;
+        /** Repo URLs instead of the project's members. */
+        repos?: Array<{ url: string; baseRef?: string; readOnly?: boolean }>;
+        /** `local` or a remote server id instead of the project's "Run chats on". */
+        serverId?: string;
     }): Promise<RemoteProjectChat | undefined>;
     /** The project's sandbox chats, newest first. */
     list(projectId: string): Promise<RemoteProjectChat[]>;
@@ -35,7 +39,7 @@ export interface ProjectThreadsCapability {
 
 export interface ProjectThreadRow {
     title: string;
-    /** Set once the thread's chat exists; use it with `get_conversation` / `send_to_conversation`. */
+    /** Set once the thread's chat exists; use it with `get_conversation` / `send_message`. */
     processId?: string;
     /** Sandbox thread link id. */
     threadId?: string;

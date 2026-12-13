@@ -222,15 +222,32 @@ hidden. It is laid out like the Claude app and is UI only:
   panel has only its own resource tabs (`scopeHasThreads` false). A project's
   panel always shows, with Threads (an
   Artifacts strip from `artifacts.list` for the whole local project; a card
-  opens `CanvasPanel` in the panel. Then search and
-  stage groups: Ready for review (done with an open or draft PR), Waiting on
-  you (question or failed), Working, Idle, Resolved (collapsed). It lists the project's
+  opens `CanvasPanel` in the panel. Then `ThreadList.tsx`: search, a view
+  options menu (group by Status, Date or None; sort by date updated or created;
+  saved in localStorage `coc-projects-thread-view`), and by default the stage
+  groups Ready for review (done with an open or draft PR), Waiting on you (question or
+  failed), Working, Idle, Resolved (collapsed). A group shows five rows, then
+  Show more / Show less (`GROUP_PAGE_SIZE`). Each row has a ⋯ menu
+  (`RowMenu.tsx`, shared with the project menu): Open in new window, Rename
+  (`customTitle`), Mark as read/unread, Pin (sidebar pins via
+  `ProjectPinsContext`), Resolve/Reopen, Archive; sandbox threads get only
+  Resolve. A blue dot marks an unread thread: a finished (completed/failed),
+  unresolved chat whose seen stamp (`useSeenMap`, the owners' seen-state maps,
+  live via `SEEN_STATE_CHANGED_EVENT`) differs from its `endTime`
+  (`projectsModel.isUnread`, the server's unread rule); opening a thread marks
+  it read. The state
+  dot turns into a checkbox on hover; selected rows get a bulk Resolve (stopped
+  threads only) / Archive (local chats only) bar. It lists the project's
   chats and their threads without the orchestrator itself, plus the project's
   sandbox threads with PR chips coloured by state (open green, draft grey,
   merged purple, closed red); a thread opens inside the panel with "Open full
   width", a sandbox thread as `RemoteChatPane`) and
   Context (repos with Attach/Detach, and "Move this chat" for local chats via
   `processes.move`).
+- Sidebar project rows say "Running" (spinner) while the project has chats
+  running or queued: `ProjectActivityFeed` per group project reads the group
+  chat feed's counts (`useRepoGroupChatFeed`, page size 1, live on process and
+  queue events) and reports to `ProjectsShell` (`runningProjects`).
 - Chat stages (`projectsModel.threadStage`): Working (running/queued), Waiting
   on you (question or failed), Ready for review (done with a PR that is not
   merged or closed, `hasPullRequestsToReview`), Idle, and
@@ -241,8 +258,8 @@ hidden. It is laid out like the Claude app and is UI only:
   `threadMarks` via `POST /api/repo-groups/:id/threads`), none after Reopen,
   else the group's `adoptedAt`. Opening a project with no `adoptedAt` stamps it,
   so chats that finished before the Projects look land in Resolved. New
-  activity reopens a chat by itself. Hover Resolve / Reopen on Threads rows and
-  repo home rows (resolved chats collapse under "Show resolved"); chats marked
+  activity reopens a chat by itself. Resolve / Reopen on Threads rows (⋯ menu)
+  and hover on repo home rows (resolved chats collapse under "Show resolved"); chats marked
   resolved leave sidebar Recents (`isMarkedResolved`), and Inbox skips resolved
   chats.
 - Project settings (`ProjectSettingsDialog.tsx`, from the project ⋯ menu's

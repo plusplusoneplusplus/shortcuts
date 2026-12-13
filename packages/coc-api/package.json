@@ -1,0 +1,29 @@
+{
+  "name": "@plusplusoneplusplus/coc-api",
+  "version": "0.1.0",
+  "description": "CoC server API: Protobuf services, generated TypeScript, and the Connect client transport",
+  "private": true,
+  "main": "dist/index.js",
+  "types": "dist/index.d.ts",
+  "license": "MIT",
+  "scripts": {
+    "generate": "buf generate",
+    "check:generated": "buf generate && git diff --exit-code -- src/gen",
+    "lint:proto": "buf lint",
+    "build": "tsc",
+    "test": "vitest",
+    "test:run": "vitest run"
+  },
+  "dependencies": {
+    "@bufbuild/protobuf": "^2.17.0",
+    "@connectrpc/connect": "^2.4.1",
+    "@connectrpc/connect-web": "^2.4.1"
+  },
+  "devDependencies": {
+    "@bufbuild/buf": "^1.76.0",
+    "@bufbuild/protoc-gen-es": "^2.17.0",
+    "@connectrpc/connect-node": "^2.4.1",
+    "typescript": "^5.3.0",
+    "vitest": "^4.1.10"
+  }
+}

@@ -64,7 +64,7 @@ export function getRalphGoal(task: any): string | undefined {
  */
 function resolveSessionTitle(grillingProcess: any | undefined, iterations: any[]): string {
     const ordered = [grillingProcess, ...iterations].filter(Boolean);
-    // An explicit custom title (e.g. set by `send_to_conversation` when it
+    // An explicit custom title (e.g. set by `send_message` when it
     // launched the session) wins over the goal-derived title.
     for (const task of ordered) {
         const customTitle = task.customTitle ?? task.payload?.customTitle;

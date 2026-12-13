@@ -210,7 +210,6 @@ export class AskUserQuestionRelayHub implements AskUserQuestionRelay {
 
     constructor(private readonly deps: {
         store: Pick<ProcessStore, 'getProcess' | 'updateProcess'>;
-        capturedOrigin?: (request: QuestionRelayLocation) => MessagingJobOrigin | undefined;
     }) {}
 
     register(transport: QuestionTransport): void {
@@ -234,7 +233,7 @@ export class AskUserQuestionRelayHub implements AskUserQuestionRelay {
         const located = this.locate(request);
         return located ? { connector: located.transport.platform, chatKey: located.target.chatKey,
             ...(located.target.threadId ? { threadId: located.target.threadId } : {}),
-        } : this.deps.capturedOrigin?.(request);
+        } : undefined;
     }
 
     private locate(request: QuestionRelayLocation): { transport: QuestionTransport; target: QuestionTarget } | undefined {

@@ -1,0 +1,28 @@
+syntax = "proto3";
+
+package coc.v1;
+
+import "google/protobuf/timestamp.proto";
+
+// ServerService describes the CoC server a client is talking to.
+service ServerService {
+  // GetServer returns the server's name, version and identity.
+  rpc GetServer(GetServerRequest) returns (GetServerResponse);
+}
+
+message GetServerRequest {}
+
+message GetServerResponse {
+  Server server = 1;
+}
+
+message Server {
+  // Display name: the configured server name, or the short host name.
+  string name = 1;
+  // CoC version, for example "3.5.2".
+  string version = 2;
+  // Durable installation id. Stable across restarts of the same install.
+  string identity = 3;
+  // When this server process started.
+  google.protobuf.Timestamp started_at = 4;
+}
