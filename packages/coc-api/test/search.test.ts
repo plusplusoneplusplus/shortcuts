@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { snippetAround, snippetFromMarked } from '../src';
+import { plainText, snippetAround, snippetFromMarked } from '../src';
 
 describe('snippetFromMarked', () => {
     it('strips marks and records code-point ranges', () => {
@@ -36,5 +36,20 @@ describe('snippetAround', () => {
     it('returns undefined without a match or query', () => {
         expect(snippetAround('hello', 'bye')).toBeUndefined();
         expect(snippetAround('hello', ' ')).toBeUndefined();
+    });
+});
+
+describe('plainText', () => {
+    it('drops Markdown markers and keeps link text', () => {
+        expect(plainText('# Title\n\n**Day 1:** see [the map](https://x.test) and `code`\n- [x] done\n> quote *em*')).toBe('Title\n\nDay 1: see the map and code\ndone\nquote em');
+    });
+
+    it('keeps underscores inside words', () => {
+        expect(plainText('snake_case_name')).toBe('snake_case_name');
+    });
+
+    it('makes snippets plain text', () => {
+        expect(snippetAround('**Day 1:** Higashiyama.', 'higashiyama')).toEqual({ snippet: 'Day 1: Higashiyama.', highlights: [{ start: 7, length: 11 }] });
+        expect(snippetFromMarked('**Day 1:** <mark>Higashiyama</mark>')).toEqual({ snippet: 'Day 1: Higashiyama', highlights: [{ start: 7, length: 11 }] });
     });
 });

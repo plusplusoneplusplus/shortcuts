@@ -3,6 +3,19 @@
  * points, as `ChatSearchResult` carries them.
  */
 
+/**
+ * Markdown as the plain text a reader sees: links and images keep their text,
+ * and heading, list, quote, emphasis and code markers are dropped.
+ */
+export function plainText(markdown: string): string {
+    return markdown
+        .replace(/```[^\n]*\n?/g, '')
+        .replace(/!?\[([^\]]*)\]\([^)]*\)/g, '$1')
+        .replace(/^\s{0,3}(#{1,6}\s+|>\s?|[-*+]\s+\[[ xX]\]\s+|[-*+]\s+|\d+[.)]\s+)/gm, '')
+        .replace(/(\*\*|__|~~|`)/g, '')
+        .replace(/(^|[\s(])[*_](?=\S)([^*_\n]*\S)[*_](?=[\s).,;:!?]|$)/g, '$1$2');
+}
+
 export interface SnippetRange { start: number; length: number }
 
 export interface Snippet { snippet: string; highlights: SnippetRange[] }
@@ -12,7 +25,7 @@ export function snippetFromMarked(marked: string): Snippet {
     const highlights: SnippetRange[] = [];
     let snippet: string[] = [];
     for (const [i, piece] of marked.split(/<\/?mark>/).entries()) {
-        const chars = Array.from(piece);
+        const chars = Array.from(plainText(piece));
         if (i % 2 === 1 && chars.length > 0) {highlights.push({ start: snippet.length, length: chars.length });}
         snippet = snippet.concat(chars);
     }
@@ -27,7 +40,7 @@ export function snippetFromMarked(marked: string): Snippet {
 export function snippetAround(text: string, query: string, radius = 60): Snippet | undefined {
     const needle = Array.from(query.trim().toLowerCase());
     if (needle.length === 0) {return undefined;}
-    const chars = Array.from(text.replace(/\s+/g, ' ').trim());
+    const chars = Array.from(plainText(text).replace(/\s+/g, ' ').trim());
     const lower = chars.map(c => c.toLowerCase());
     const at = (from: number) => {
         for (let i = from; i + needle.length <= lower.length; i++) {
