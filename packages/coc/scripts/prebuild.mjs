@@ -34,9 +34,6 @@ export const REQUIRED_BUILD_WORKSPACES = [
     '@plusplusoneplusplus/coc-sandboxes',
     '@plusplusoneplusplus/coc-connector',
     '@plusplusoneplusplus/coc-mcp-oauth',
-    '@plusplusoneplusplus/tiptap-kit',
-    '@plusplusoneplusplus/tiptap-react',
-    '@plusplusoneplusplus/tiptap-embeds',
 ];
 
 export function buildRequiredWorkspacePackages({

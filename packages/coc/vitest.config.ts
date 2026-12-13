@@ -22,17 +22,16 @@ const resolveAlias = [
     { find: '@plusplusoneplusplus/coc-mcp-oauth', replacement: path.resolve(__dirname, '../coc-mcp-oauth/src/index.ts') },
     { find: '@plusplusoneplusplus/coc-git-providers', replacement: path.resolve(__dirname, '../coc-git-providers/src/index.ts') },
     { find: '@plusplusoneplusplus/coc-sandboxes', replacement: path.resolve(__dirname, '../coc-sandboxes/src/index.ts') },
-    // The tiptap packages are served from src/ like coc-client. A subpath
-    // such as `tiptap-kit/table` lands on the src/table folder and resolves to its index.
-    { find: '@plusplusoneplusplus/tiptap-kit', replacement: path.resolve(__dirname, '../tiptap-kit/src') },
-    { find: '@plusplusoneplusplus/tiptap-react', replacement: path.resolve(__dirname, '../tiptap-react/src') },
-    { find: '@plusplusoneplusplus/tiptap-embeds', replacement: path.resolve(__dirname, '../tiptap-embeds/src') },
     { find: '@plusplusoneplusplus/monaco-kit/workers', replacement: path.resolve(__dirname, '../monaco-kit/src/workers.ts') },
     { find: '@plusplusoneplusplus/monaco-kit', replacement: path.resolve(__dirname, '../monaco-kit/src/index.ts') },
 ];
 
 const commonTestOptions = {
     globals: true,
+    // The tiptap packages come built from npm. Run them through Vite like the
+    // rest of the source so tests that mock @tiptap/* or tiptap-kit subpaths
+    // reach the copies they import, and so they share one ProseMirror.
+    server: { deps: { inline: [/@plusplusoneplusplus\/tiptap-/] } },
     // The full CoC suite emits tens of thousands of console lines from
     // passing tests; suppress them by default so local broad validation
     // stays comfortably under outer command timeouts.

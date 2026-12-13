@@ -177,13 +177,6 @@ jobs:
         working-directory: packages/forge
         run: npm run ${{ matrix.os == 'ubuntu-latest' && 'coverage' || 'test:run' }}
 
-      # coc reaches the Tiptap packages through a vitest alias to src/, so their
-      # own typecheck and suites run here.
-      - name: Build and test tiptap packages
-        run: |
-          npm run build -w packages/tiptap-kit -w packages/tiptap-react -w packages/tiptap-embeds
-          npm run test:run -w packages/tiptap-kit -w packages/tiptap-react -w packages/tiptap-embeds
-
       # monaco-kit imports nothing from CoC, so pull requests run it only when
       # it or the dependencies change, and off Linux only for Windows-sensitive
       # changes (see scripts/ci/changes.sh). Its cold Monaco import is slow on
@@ -450,15 +443,12 @@ jobs:
       - uses: ./.github/actions/node-deps
 
       # forge's `prebuild` builds coc-core, coc-native, coc-agent-sdk,
-      # and coc-workflow first. The dashboard bundle resolves coc-client and the
-      # tiptap packages through their dist/ (tiptap-react and -embeds import -kit).
+      # and coc-workflow first. The dashboard bundle resolves coc-client through
+      # its dist/; the tiptap packages come built from npm.
       - name: Build the shared packages and the dashboard bundle
         run: |
           npm run build -w packages/forge
           npm run build -w packages/coc-client
-          npm run build -w packages/tiptap-kit
-          npm run build -w packages/tiptap-react
-          npm run build -w packages/tiptap-embeds
           npm run build -w packages/coc-dashboard
 
       # coc's vitest config aliases coc-client and coc-connector to src/, so
