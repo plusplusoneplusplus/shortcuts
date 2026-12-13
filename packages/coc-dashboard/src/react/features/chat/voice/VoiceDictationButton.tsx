@@ -1,6 +1,7 @@
 /**
  * VoiceDictationButton — composer mic button. Click to start recording, click
- * again to stop. Text arrives while you speak: a live preview of the phrase
+ * again to stop. While dictating, a live waveform of the mic level sits to
+ * the left of the button. Text arrives while you speak: a live preview of the phrase
  * (`onPartial`) and each finished phrase (`onTranscript`). Hidden unless the
  * `voice.enabled` admin setting is on.
  */
@@ -10,6 +11,7 @@ import { ToastContext } from '../../../contexts/ToastContext';
 import { useVoiceDictationEnabled } from '../../../hooks/feature-flags/useVoiceDictationEnabled';
 import { cn } from '../../../ui';
 import { useVoiceDictation } from './useVoiceDictation';
+import { VoiceWaveform } from './VoiceWaveform';
 import type { DictationControl } from './useDictationDraft';
 
 export interface VoiceDictationButtonProps {
@@ -30,7 +32,7 @@ export interface VoiceDictationButtonProps {
 
 export function VoiceDictationButton({ onTranscript, onPartial, onActiveChange, controlRef, disabled, testIdPrefix, className, autoStart }: VoiceDictationButtonProps) {
     const enabled = useVoiceDictationEnabled();
-    const { state, error, downloadPercent, start, toggle, cancel } = useVoiceDictation({ onTranscript, onPartial });
+    const { state, error, downloadPercent, start, toggle, cancel, subscribeLevels } = useVoiceDictation({ onTranscript, onPartial });
     useEffect(() => {
         if (!controlRef) return;
         controlRef.current = { cancel };
@@ -65,6 +67,8 @@ export function VoiceDictationButton({ onTranscript, onPartial, onActiveChange, 
         : downloading ? `Downloading speech model ${downloadPercent}%…`
         : transcribing ? 'Transcribing…' : 'Dictate';
     return (
+        <>
+        {active && <VoiceWaveform subscribe={subscribeLevels} frozen={!recording} testIdPrefix={testIdPrefix} />}
         <button
             type="button"
             disabled={(disabled && !recording) || transcribing}
@@ -72,7 +76,7 @@ export function VoiceDictationButton({ onTranscript, onPartial, onActiveChange, 
             className={cn(
                 'ctool shrink-0 inline-flex items-center justify-center gap-1 h-[22px] min-w-[22px] rounded-sm focus:outline-none focus-visible:ring-2 focus-visible:ring-[#0078d4]/50 disabled:opacity-50 disabled:cursor-not-allowed transition-colors',
                 recording
-                    ? 'text-white bg-[#d13438] hover:bg-[#b52b2f] animate-pulse'
+                    ? 'text-[#0078d4] bg-[#e5f0fb] hover:bg-[#d6e8f8] dark:text-[#4fb3ff] dark:bg-[#0e3a5c] dark:hover:bg-[#124a75]'
                     : 'text-[#5a5a5a] dark:text-[#999999] hover:bg-[#f3f3f3] dark:hover:bg-[#2a2d2e] hover:text-[#1e1e1e] dark:hover:text-[#cccccc]',
                 className,
             )}
@@ -99,5 +103,6 @@ export function VoiceDictationButton({ onTranscript, onPartial, onActiveChange, 
                 <span className="sr-only" role="alert" data-testid={`${testIdPrefix}-voice-error`}>{error}</span>
             )}
         </button>
+        </>
     );
 }
