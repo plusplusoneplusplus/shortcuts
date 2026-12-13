@@ -13,6 +13,11 @@ import type { RemoteServer, WorkspaceInfo } from '@plusplusoneplusplus/coc-clien
 
 // Registry client: getSpaCocClient().servers.list()
 const serversList = vi.fn<[], Promise<RemoteServer[]>>();
+// The registry is read over RPC now; answer it from the same fake list.
+vi.mock('../../../src/react/utils/serverRegistry', async (importOriginal) => ({
+    ...(await importOriginal<typeof import('../../../src/react/utils/serverRegistry')>()),
+    fetchRemoteServers: () => serversList(),
+}));
 vi.mock('../../../src/react/api/cocClient', () => ({
     getSpaCocClient: () => ({ servers: { list: serversList } }),
 }));

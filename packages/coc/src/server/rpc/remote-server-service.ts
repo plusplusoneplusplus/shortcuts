@@ -2,7 +2,8 @@ import { create } from '@bufbuild/protobuf';
 import { timestampFromDate } from '@bufbuild/protobuf/wkt';
 import { Code, ConnectError, type ConnectRouter, type ServiceImpl } from '@connectrpc/connect';
 import {
-    RemoteServerKind, RemoteServerSchema, RemoteServerService, RemoteServerStatus, type RemoteServer,
+    RemoteServerHealthSchema, RemoteServerKind, RemoteServerSchema, RemoteServerService, RemoteServerStatus, type RemoteServer,
+    type RemoteServerHealth as RemoteServerHealthMessage,
 } from '@plusplusoneplusplus/coc-api';
 import type { RemoteServer as RemoteServerJson, RemoteServerHealth, RemoteServerKind as KindJson } from '@plusplusoneplusplus/coc-client';
 import { loopbackJson } from './loopback';
@@ -27,7 +28,19 @@ export function toRemoteServer(s: RemoteServerJson): RemoteServer {
         id: s.id, label: s.label, kind: KIND[s.kind] ?? RemoteServerKind.UNSPECIFIED, address: addressOf(s),
         localPort: s.localPort ?? 0, status: STATUS[s.status ?? 'idle'] ?? RemoteServerStatus.UNSPECIFIED,
         effectiveUrl: s.effectiveUrl ?? '', publicUrl: s.publicUrl ?? '', lastError: s.lastError ?? '',
-        lastCheckedAt: s.lastChecked ? timestampFromDate(new Date(s.lastChecked)) : undefined,
+        lastCheckedAt: ms(s.lastChecked), serverIdentity: s.serverIdentity ?? '', addedAt: ms(s.addedAt), updatedAt: ms(s.updatedAt),
+    });
+}
+
+const ms = (value: number | undefined) => value ? timestampFromDate(new Date(value)) : undefined;
+
+export function toRemoteServerHealth(h: RemoteServerHealth): RemoteServerHealthMessage {
+    return create(RemoteServerHealthSchema, {
+        serverId: h.serverId ?? '', online: h.status === 'online', kind: KIND[h.kind] ?? RemoteServerKind.UNSPECIFIED,
+        effectiveUrl: h.effectiveUrl ?? '', publicUrl: h.publicUrl ?? '', localPort: h.localPort ?? 0,
+        version: h.version ?? '', commit: h.commit ?? '', serverName: h.serverName ?? '', serverIdentity: h.serverIdentity ?? '',
+        uptimeSeconds: BigInt(Math.max(0, Math.floor(h.uptime ?? 0))), processCount: h.processCount ?? 0, error: h.error ?? '',
+        checkedAt: ms(h.lastChecked),
     });
 }
 
@@ -91,6 +104,7 @@ export function createRemoteServerService(deps: RemoteServerServiceDeps): Servic
             const health = await call<RemoteServerHealth>('/api/servers/test', 'POST', input(req.kind, 'test', req.address, req.localPort));
             return {
                 online: health.status === 'online', version: health.version ?? '', serverName: health.serverName ?? '', error: health.error ?? '',
+                health: toRemoteServerHealth(health),
             };
         },
 
@@ -105,8 +119,17 @@ export function createRemoteServerService(deps: RemoteServerServiceDeps): Servic
         },
 
         async restartRemoteServer(req) {
-            await call(`/api/servers/${serverId(req.id)}/restart`, 'POST');
-            return {};
+            const result = await call<{ message?: string }>(`/api/servers/${serverId(req.id)}/restart`, 'POST');
+            return { message: result?.message ?? '' };
+        },
+
+        async reconnectRemoteServer(req) {
+            await call(`/api/servers/${serverId(req.id)}/reconnect`, 'POST');
+            return { server: await reread(req.id) };
+        },
+
+        async getRemoteServerHealth(req) {
+            return { health: toRemoteServerHealth(await call<RemoteServerHealth>(`/api/servers/${serverId(req.id)}/health`)) };
         },
     };
 }

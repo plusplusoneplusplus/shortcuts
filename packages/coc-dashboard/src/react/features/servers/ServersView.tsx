@@ -656,9 +656,9 @@ function DetailPanel({
 export function ServersView() {
     // In Admin this manages the registry of the machine being configured.
     const adminServer = useAdminServer();
-    const owner = adminServer.isRemote ? adminServer.client : undefined;
+    const owner = adminServer.isRemote ? adminServer : undefined;
     // Spread so page-origin calls keep their exact original arity.
-    const ownerArg: [] | [typeof adminServer.client] = owner ? [owner] : [];
+    const ownerArg: [] | [typeof adminServer] = owner ? [owner] : [];
     const [servers, setServers] = useState<RemoteServer[]>([]);
     const [addOpen, setAddOpen] = useState(false);
     const [editServerId, setEditServerId] = useState<string | undefined>();

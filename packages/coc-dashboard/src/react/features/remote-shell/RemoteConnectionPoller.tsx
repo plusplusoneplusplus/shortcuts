@@ -6,6 +6,7 @@
  * can refetch (a server that came online gets its live projects and socket).
  */
 
+import { fetchRemoteServers } from '../../utils/serverRegistry';
 import { useEffect, useRef } from 'react';
 import { getSpaCocClient } from '../../api/cocClient';
 import { setRemoteServerStatuses } from './remoteConnectionStatus';
@@ -29,7 +30,7 @@ export function RemoteConnectionPoller({ onStatusChanged, refreshKey }: RemoteCo
         const poll = async () => {
             let list;
             try {
-                list = await getSpaCocClient().servers.list();
+                list = await fetchRemoteServers();
             } catch {
                 return; // Registry unavailable: keep the last snapshot.
             }

@@ -20,6 +20,11 @@ service RemoteServerService {
   rpc DisconnectRemoteServer(DisconnectRemoteServerRequest) returns (DisconnectRemoteServerResponse);
   // RestartRemoteServer asks the remote CoC process to restart itself.
   rpc RestartRemoteServer(RestartRemoteServerRequest) returns (RestartRemoteServerResponse);
+  // ReconnectRemoteServer drops and re-opens the connection (tunnel or
+  // forward), for one that looks connected but can't reach the server.
+  rpc ReconnectRemoteServer(ReconnectRemoteServerRequest) returns (ReconnectRemoteServerResponse);
+  // GetRemoteServerHealth asks the remote for its health now.
+  rpc GetRemoteServerHealth(GetRemoteServerHealthRequest) returns (GetRemoteServerHealthResponse);
 }
 
 enum RemoteServerKind {
@@ -53,6 +58,30 @@ message RemoteServer {
   string public_url = 8;
   string last_error = 9;
   google.protobuf.Timestamp last_checked_at = 10;
+  // The remote's own durable identity, learned from its health; empty until
+  // it has answered once. Separate from `id`, which names this connection.
+  string server_identity = 11;
+  google.protobuf.Timestamp added_at = 12;
+  google.protobuf.Timestamp updated_at = 13;
+}
+
+// A health check of one remote.
+message RemoteServerHealth {
+  string server_id = 1;
+  bool online = 2;
+  RemoteServerKind kind = 3;
+  string effective_url = 4;
+  string public_url = 5;
+  int32 local_port = 6;
+  string version = 7;
+  string commit = 8;
+  string server_name = 9;
+  string server_identity = 10;
+  // Seconds the remote has been up.
+  int64 uptime_seconds = 11;
+  int32 process_count = 12;
+  string error = 13;
+  google.protobuf.Timestamp checked_at = 14;
 }
 
 message ListRemoteServersRequest {}
@@ -101,6 +130,8 @@ message TestRemoteServerResponse {
   string version = 2;
   string server_name = 3;
   string error = 4;
+  // The whole check.
+  RemoteServerHealth health = 5;
 }
 
 message ConnectRemoteServerRequest {
@@ -123,4 +154,22 @@ message RestartRemoteServerRequest {
   string id = 1;
 }
 
-message RestartRemoteServerResponse {}
+message RestartRemoteServerResponse {
+  string message = 1;
+}
+
+message ReconnectRemoteServerRequest {
+  string id = 1;
+}
+
+message ReconnectRemoteServerResponse {
+  RemoteServer server = 1;
+}
+
+message GetRemoteServerHealthRequest {
+  string id = 1;
+}
+
+message GetRemoteServerHealthResponse {
+  RemoteServerHealth health = 1;
+}
