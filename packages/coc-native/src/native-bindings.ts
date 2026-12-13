@@ -1278,6 +1278,15 @@ export declare function parseGitPatch(raw: string): Promise<PatchFile[]>
  */
 export declare function parseGitStatusPorcelain(output: string): Promise<GitStatusEntry[]>
 
+/**
+ * Plan a mirror copy of one tree over another: the old `copyDirContents`
+ * decisions, in the order it made them.
+ */
+export declare function planSyncMirror(input: SyncMirrorPlanInput): Array<SyncMirrorOp>
+
+/** Decide the reconcile's union merge of two trees. Paths are unique per side. */
+export declare function planSyncUnionMerge(local: Array<SyncTreeFile>, remote: Array<SyncTreeFile>): SyncMergePlan
+
 /** Metadata batch for WSL, sharing the host plan. */
 export declare function prepareGitCommitFiles(commit: string): Promise<string[][]>
 
@@ -1396,6 +1405,100 @@ export interface SearchContentOptions {
   maxFileSizeBytes?: number
   /** Lines of context on each side of a match. Defaults to 1. */
   contextLines?: number
+}
+
+/** How many paths landed in each outcome. */
+export interface SyncMergeCounts {
+  identical: number
+  addedFromLocal: number
+  keptFromRemote: number
+  combined: number
+  keptBothBinary: number
+}
+
+/** The union merge's decision for one path. */
+export interface SyncMergeEntry {
+  path: string
+  /**
+   * `identical`, `addedFromLocal`, `keptFromRemote`, `combined` or
+   * `keptBothBinary`.
+   */
+  outcome: string
+  /** `keptBothBinary` only: where the local version is parked. */
+  localVariantPath?: string
+}
+
+/** Every path's decision, in JavaScript sort order, plus the report lists. */
+export interface SyncMergePlan {
+  entries: Array<SyncMergeEntry>
+  counts: SyncMergeCounts
+  /** Paths for the conflict resolver. */
+  combined: Array<string>
+  /** Paths where both binaries were kept. */
+  flagged: Array<string>
+}
+
+/**
+ * One step of a mirror plan. Paths are root-relative, `/`-separated, and
+ * empty for the root.
+ */
+export interface SyncMirrorOp {
+  /** `mkdir` (recursive), `remove`, or `copy`. */
+  kind: string
+  /** The destination path. */
+  path: string
+  /** `copy`: the source path. */
+  src?: string
+  /** `remove`: a directory, removed recursively; otherwise unlinked. */
+  recursive?: boolean
+  /**
+   * `copy`: sizes matched, mtimes did not — compare bytes first, and only
+   * realign the mtime when they are identical.
+   */
+  compare?: boolean
+}
+
+/** What to mirror, and how. */
+export interface SyncMirrorPlanInput {
+  /** The source root's entries; absent when it does not exist. */
+  src?: Array<SyncTreeEntry>
+  /** The destination root's entries; absent when it does not exist. */
+  dest?: Array<SyncTreeEntry>
+  /** Basenames never copied nor deleted, compared exactly at every depth. */
+  ignore: Array<string>
+  /** Whether destination entries the source lacks are deleted. */
+  mirrorDeletes: boolean
+  /** Destination-only entries with an mtime at or after this are kept. */
+  preserveNewerThanMs?: number
+  srcNames: SyncNameFolding
+  destNames: SyncNameFolding
+}
+
+/** How one volume compares names. */
+export interface SyncNameFolding {
+  /** `Note.md` and `note.md` are the same entry (Windows, default macOS). */
+  caseInsensitive: boolean
+  /** NFC and NFD spellings are the same entry (macOS). */
+  normalizeUnicode: boolean
+}
+
+/** One directory entry of a snapshot, in readdir order. */
+export interface SyncTreeEntry {
+  name: string
+  /** The `Dirent`'s directory bit. */
+  isDir: boolean
+  /** `fs.stat` size, absent when the stat failed or was not taken. */
+  size?: number
+  /** `fs.stat` mtime in ms, absent when the stat failed or was not taken. */
+  mtimeMs?: number
+  /** A directory's entries; absent when unreadable or not descended into. */
+  children?: Array<SyncTreeEntry>
+}
+
+/** One file of a tree, by repo-relative POSIX path. */
+export interface SyncTreeFile {
+  path: string
+  bytes: Buffer
 }
 
 /** Which files one `list` call walks. */

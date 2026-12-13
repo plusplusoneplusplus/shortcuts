@@ -147,6 +147,19 @@ export {
     toNotesFsError,
 } from './notes-fs';
 
+export { loadNativeNotesSync, nativeNotesSyncStatus, planSyncMirror, planSyncUnionMerge } from './notes-sync';
+export type {
+    NativeNotesSyncAddon,
+    NativeSyncMergeEntry,
+    NativeSyncMergeOutcome,
+    NativeSyncMergePlan,
+    NativeSyncMirrorOp,
+    NativeSyncMirrorPlanInput,
+    NativeSyncNameFolding,
+    NativeSyncTreeEntry,
+    NativeSyncTreeFile,
+} from './notes-sync';
+
 export { loadNativeSqlite, NativeDatabase, nativeSqliteStatus, NativeStatement } from './sqlite';
 export type {
     NativeDatabaseOptions,
