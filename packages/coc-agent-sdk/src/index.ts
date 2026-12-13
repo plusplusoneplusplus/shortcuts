@@ -224,6 +224,7 @@ export type {
     WarmClientFactory,
     WarmAcquireResult,
     WarmClientRegistryOptions,
+    WarmPinOptions,
     WarmStatus,
     WarmStateChangeListener,
 } from './warm-client-registry';
@@ -244,6 +245,9 @@ export {
     resolveWarmPrewarmDebounceMs,
     DEFAULT_WARM_PREWARM_DEBOUNCE_MS,
     WARM_PREWARM_DEBOUNCE_ENV,
+    resolvePinnedWarmMax,
+    DEFAULT_PINNED_WARM_MAX,
+    PINNED_WARM_MAX_ENV,
 } from './warm-client-config';
 
 export {

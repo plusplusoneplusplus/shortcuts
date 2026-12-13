@@ -14,6 +14,7 @@ import * as path from 'path';
 import * as os from 'os';
 import * as fs from 'fs';
 import { CanvasExtensionHostRegistry } from './canvas-extensions/host-registry';
+import { releaseOrchestratorWarmClients } from './executors/orchestrator-profile';
 import { listCanvasMcpServers } from './canvas-extensions/mcp-server-list';
 import { getServerLogger } from './logging/server-logger';
 import { createRequestHandler } from './router';
@@ -1014,10 +1015,12 @@ export async function createExecutionServer(options: ExecutionServerOptions = {}
         getIconSvg: () => generateIconSvg(rawHostname),
     });
     const handleMcp = createMcpRequestHandler({
-        isEnabled: () => options.mcp === true || runtimeConfigService.config.features.mcpServer === true,
+        isEnabled: () => options.mcp === true || runtimeConfigService.config.features.mcpServer !== false,
         getClient: createLoopbackChatToolsClient(() => localBaseUrl),
         getRemotes: createRemoteChatToolsSource(remoteServerRuntime),
         listServers: sendToConversationRuntime?.listServers ? () => sendToConversationRuntime!.listServers!() : undefined,
+        startSandboxThread: sendToConversationRuntime?.startSandboxThread
+            ? request => sendToConversationRuntime!.startSandboxThread!(request) : undefined,
     });
     const handleRpc = createRpcHandler(router => {
         registerServerService(router, {
@@ -1073,6 +1076,7 @@ export async function createExecutionServer(options: ExecutionServerOptions = {}
         event => {
             canvasExtensionHosts.onProcessChange(event);
             canvasMutations.onProcessChange(event);
+            releaseOrchestratorWarmClients(event, sdkServiceRegistry);
         },
     );
     wsServer.browserControl.setEnabledGetter(() => runtimeConfigService.config.browserControl.enabled);

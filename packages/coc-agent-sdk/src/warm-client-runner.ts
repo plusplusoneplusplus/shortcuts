@@ -46,6 +46,8 @@ export interface WarmRunParams<T> {
     key: string;
     /** Creates and starts a warm client handle on a cold miss. */
     factory: WarmClientFactory;
+    /** Pin the key so its parked client has no idle TTL (see `WarmPinOptions`). */
+    pin?: boolean;
     /** Runs the turn with the acquired client, reporting whether to keep it warm. */
     run: (handle: WarmClientHandle, warmHit: boolean) => Promise<WarmRunOutcome<T>>;
     /** Runs the turn cold when warm acquisition fails (no registry entry left behind). */
@@ -59,11 +61,11 @@ export interface WarmRunParams<T> {
  * it down on abort/error. See the module docstring for the full contract.
  */
 export async function runWithWarmClient<T>(params: WarmRunParams<T>): Promise<T> {
-    const { registry, key, factory, run, coldFallback, logger } = params;
+    const { registry, key, factory, run, coldFallback, logger, pin } = params;
 
     let acquired;
     try {
-        acquired = await registry.acquire(key, factory);
+        acquired = await registry.acquire(key, factory, pin ? { pin } : undefined);
     } catch (err) {
         // Warm cold-start failed; the registry already rolled its entry back, so
         // there is no leak. Run the turn cold so the user still gets a response.

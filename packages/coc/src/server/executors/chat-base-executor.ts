@@ -222,6 +222,8 @@ export interface ChatModeAIOptions {
     effectivePrompt: string;
     /** Built-in tool names to suppress for this session. */
     excludedTools?: string[];
+    /** Pin the warm provider client (project orchestrator chats). */
+    pinWarm?: boolean;
     /** Clean up resources (e.g. script MCP clients) after execution. */
     dispose?: () => void;
     /**
@@ -1067,6 +1069,7 @@ export abstract class ChatBaseExecutor extends BaseExecutor {
             tools: ctx.tools,
             effectivePrompt,
             excludedTools: ctx.excludedTools,
+            pinWarm: ctx.orchestrator,
             dispose: ctx.dispose,
             // Ask mode only. Autopilot's shell calls are already
             // user-authorized by the mode itself, so gating them would prompt
@@ -1176,7 +1179,7 @@ export abstract class ChatBaseExecutor extends BaseExecutor {
         const payload = task.payload as unknown as ChatPayload;
         const workingDirectory = payload.workingDirectory || payload.folderPath || this.defaultWorkingDirectory;
 
-        let { agentMode, systemMessage, tools, effectivePrompt, excludedTools, dispose: modeDispose, dangerousCommandGuard } = await this.buildModeOptions(task, prompt, workingDirectory, turnAbort.signal);
+        let { agentMode, systemMessage, tools, effectivePrompt, excludedTools, pinWarm, dispose: modeDispose, dangerousCommandGuard } = await this.buildModeOptions(task, prompt, workingDirectory, turnAbort.signal);
         // Specialized chat executors keep their own bundles but share the browser turn context.
         if (!tools.some(tool => tool.name === 'browser')
             && this.runtime.getBrowserControlRuntime?.()?.getEnabled()) {
@@ -1366,6 +1369,7 @@ export abstract class ChatBaseExecutor extends BaseExecutor {
                     idleTimeoutMs,
                     keepWarm: this.keepClientWarm(),
                     warmKey: processId,
+                    pinWarm,
                     systemMessage,
                     tools,
                     excludedTools,

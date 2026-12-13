@@ -83,6 +83,7 @@ describe('buildChatTurnContext', () => {
         expect(ctx.tools.map(t => t.name)).toContain('project_threads');
         expect(ctx.tools.map(t => t.name)).toContain('update_project_instructions');
         expect(ctx.toolGuidance).toContain('project\'s orchestrator');
+        expect(ctx.orchestrator).toBe(true);
     });
 
     it('leaves an ordinary Sentinel chat\'s tools alone', async () => {
@@ -92,6 +93,7 @@ describe('buildChatTurnContext', () => {
             sendToConversationRuntime: { projectInstructions: { read: vi.fn(), write: vi.fn() } },
         });
         expect(ctx.excludedTools).toEqual([]);
+        expect(ctx.orchestrator).toBe(false);
         expect(ctx.tools.map(t => t.name)).not.toContain('update_project_instructions');
         expect(ctx.tools.map(t => t.name)).not.toContain('project_threads');
     });
