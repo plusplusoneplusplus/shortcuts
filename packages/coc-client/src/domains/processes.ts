@@ -345,6 +345,16 @@ export class ProcessesClient {
     return this.transport.request(`/processes/${encodePathSegment(processId)}/usage-limit-retry`, { method: 'DELETE' });
   }
 
+  /** Send a chat's pending restart resume now. Rejects with 404 when none is pending. */
+  resumeAfterRestartNow(processId: string): Promise<{ ok: true }> {
+    return this.transport.request(`/processes/${encodePathSegment(processId)}/restart-resume/now`, { method: 'POST', body: {} });
+  }
+
+  /** Cancel a chat's pending restart resume. Rejects with 404 when none is pending. */
+  cancelRestartResume(processId: string): Promise<{ ok: true }> {
+    return this.transport.request(`/processes/${encodePathSegment(processId)}/restart-resume`, { method: 'DELETE' });
+  }
+
   /**
    * Save a chat's auto-compact setting (any mode; Refrain job chats reject with
    * 422 AUTO_COMPACT_JOB_MANAGED and follow their job). Saving never compacts
