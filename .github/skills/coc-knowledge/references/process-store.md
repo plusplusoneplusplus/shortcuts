@@ -73,7 +73,7 @@ chat-folder membership, and internal bot control on summary entries. `getConvers
 ordered turn rows into JSON; `getAllProcesses` serializes process and turn rows
 in bounded process-ID batches, appending each process's turns into one grouped
 JSON buffer while preserving turn order. `getProcessSummaries`
-serializes its count and page with chat-folder membership, control JSON and the latest non-empty assistant reply (`last_reply_preview`, first 400 chars; forge cleans it into `lastReplyPreview`, about 200 chars) in one read snapshot; `listRecentProcesses`
+serializes its count and page with chat-folder membership, control JSON and the latest non-empty assistant reply (`last_reply_preview`, first 400 chars; forge cleans it into `lastReplyPreview`, about 200 chars) and `metadata.liveStatus.text` (`live_status` → `liveStatus`) in one read snapshot; `listRecentProcesses`
 serializes its filtered page. The native TypeScript wrapper restores BLOB
 buffers and non-finite REAL values in these JSON paths before exposing the
 standard row shapes.

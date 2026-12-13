@@ -3,14 +3,14 @@
  * Rendered via React Portal to avoid clipping by parent overflow.
  *
  * For `view` tool calls:
- *   - Markdown files (.md/.markdown/.mdx) render formatted markdown via renderMarkdownToHtml
+ *   - Markdown files (.md/.markdown/.mdx) render formatted markdown via renderMarkdown
  *   - Other files render a code preview with line-number gutter
  * For all other tools: raw pre/code text (existing behavior).
  */
 
 import React, { useEffect, useRef, useState, useMemo } from 'react';
 import ReactDOM from 'react-dom';
-import { renderMarkdownToHtml } from '../../../../../diff/markdown-renderer';
+import { renderMarkdown } from '../../../../../shared/markdown/renderMarkdown';
 import { computeLineDiff, type DiffLine } from '../../../../../diff/diff-utils';
 import { useBreakpoint } from '../../../../hooks/ui/useBreakpoint';
 import { BottomSheet } from '../../../../ui/BottomSheet';
@@ -158,7 +158,7 @@ export function ToolResultPopover({ result: rawResult, toolName, args, anchorRec
     const markdownHtml = useMemo(() => {
         if (!isMd) return '';
         const raw = stripLineNumbers(visibleText);
-        return renderMarkdownToHtml(raw, { stripFrontmatter: true });
+        return renderMarkdown(raw, { stripFrontmatter: true });
     }, [isMd, visibleText]);
 
     const codeLines = useMemo(() => {
@@ -269,7 +269,7 @@ export function ToolResultPopover({ result: rawResult, toolName, args, anchorRec
                 <div
                     ref={contentRef}
                     data-testid="popover-markdown"
-                    className="markdown-body text-xs text-[#1e1e1e] dark:text-[#cccccc]"
+                    className="markdown-body md-document text-xs text-[#1e1e1e] dark:text-[#cccccc]"
                     dangerouslySetInnerHTML={{ __html: markdownHtml }}
                 />
             );

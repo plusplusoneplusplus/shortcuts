@@ -4,8 +4,8 @@
  */
 
 import { describe, it, expect } from 'vitest';
-import { filterRepoChats, groupThreads, panelThreads, prLabel, sandboxChildThreads, sandboxThreadState, scopeHasThreads, timeAgo } from '../../../../src/react/features/projects-shell/ProjectView';
-import { buildChats, buildProjectSections, isMarkedResolved, isThreadResolved, threadStage } from '../../../../src/react/features/projects-shell/projectsModel';
+import { filterRepoChats, groupThreads, panelThreads, prLabel, sandboxChildThreads, sandboxThreadState, scopeHasThreads, timeAgo, type ThreadItem } from '../../../../src/react/features/projects-shell/ProjectView';
+import { buildChats, buildProjectSections, isMarkedResolved, isThreadResolved, itemStage, threadStage } from '../../../../src/react/features/projects-shell/projectsModel';
 
 const chats = buildChats([
     { id: 'c1', title: 'Add retry', promptPreview: 'Add retry to checkout', status: 'completed', startTime: '2026-12-10T10:00:00Z' },
@@ -28,17 +28,27 @@ describe('panelThreads', () => {
     it('lists every chat and its started threads in a project', () => {
         const items = panelThreads(chats, { kind: 'project', project }, null);
         expect(items.map(i => i.id)).toEqual(['c1', 't1', 'c2', 'c3']);
-        expect(items[0].subtitle).toBe('Add retry to checkout');
-        expect(items[1].subtitle).toBe('Started by Add retry');
+        // No status line yet: just the title, not the prompt or who started it.
+        expect(items[0].subtitle).toBe('');
+        expect(items[1].subtitle).toBe('');
     });
 
-    it('shows the latest reply as the status line, ahead of the prompt or parent', () => {
+    it('shows the latest reply as the status line', () => {
         const live = buildChats([
             { id: 'c1', title: 'Add retry', promptPreview: 'Add retry to checkout', lastReplyPreview: '## Done **Retry** added', status: 'completed', startTime: '2026-12-10T10:00:00Z' },
             { id: 't1', title: 'Write tests', lastReplyPreview: 'Running the suite', status: 'running', parentProcessId: 'c1', startTime: '2026-12-10T10:05:00Z' },
         ]);
         const items = panelThreads(live, { kind: 'project', project }, null);
         expect(items.map(i => i.subtitle)).toEqual(['Done Retry added', 'Running the suite']);
+    });
+
+    it('shows what a running thread is doing now, and its latest reply once it stops', () => {
+        const live = buildChats([
+            { id: 'c1', title: 'Add retry', lastReplyPreview: 'Checking the log now.', liveStatus: 'Running the suite', status: 'running', startTime: '2026-12-10T10:00:00Z' },
+            { id: 'c2', title: 'Fix export', lastReplyPreview: 'Fixed and merged.', liveStatus: 'Opening the PR', status: 'completed', startTime: '2026-12-10T09:00:00Z' },
+            { id: 'c3', title: 'Speed up', lastReplyPreview: 'Looking.', status: 'running', startTime: '2026-12-10T08:00:00Z' },
+        ]);
+        expect(panelThreads(live, { kind: 'project', project }, null).map(i => i.subtitle)).toEqual(['Running the suite', 'Fixed and merged.', 'Looking.']);
     });
 
     it('lists only the open global chat\'s started threads', () => {
@@ -92,6 +102,13 @@ describe('isThreadResolved', () => {
         expect(threadStage(item('done', '2026-12-11T00:00:00Z'), adoptedAt)).toBe('resolved');
     });
 
+    it('gives a listed thread the stage of its group, so its dot and header match the list', () => {
+        expect(itemStage({ state: 'done' })).toBe('idle');
+        expect(itemStage({ state: 'done', pullRequests: [{}] })).toBe('review');
+        expect(itemStage({ state: 'done', resolved: true })).toBe('resolved');
+        expect(itemStage({ state: 'failed' })).toBe('waiting');
+    });
+
     it('drops only chats someone marked resolved from Recents', () => {
         expect(isMarkedResolved({ id: 'a', status: 'completed', activityAt: '2026-12-12T01:00:00Z', resolution: { resolved: true, at: '2026-12-12T02:00:00Z' } })).toBe(true);
         expect(isMarkedResolved({ id: 'b', status: 'completed', activityAt: '2026-12-12T03:00:00Z', resolution: { resolved: true, at: '2026-12-12T02:00:00Z' } })).toBe(false);
@@ -137,7 +154,7 @@ describe('panelThreads with an orchestrator', () => {
     it('lists the orchestrator\'s threads but not the orchestrator itself', () => {
         const items = panelThreads(withOrchestrator, { kind: 'project', project }, null, { orchestratorId: 'orch' });
         expect(items.map(i => i.id)).toEqual(['kid', 'old']);
-        expect(items[0].subtitle).toBe('Started by the orchestrator');
+        expect(items[0].subtitle).toBe('');
     });
 
     it('adds the project\'s sandbox threads with their pull requests', () => {
@@ -149,7 +166,7 @@ describe('panelThreads with an orchestrator', () => {
                 pullRequests: [{ name: 'app', url: 'https://example.invalid/o/r/pull/12' }],
             }],
         });
-        expect(items.at(-1)).toMatchObject({ id: 'sandbox:rc1', linkId: 'rc1', state: 'done', pullRequests: [{ name: 'app' }] });
+        expect(items.at(-1)).toMatchObject({ id: 'sandbox:rc1', linkId: 'rc1', subtitle: '', state: 'done', pullRequests: [{ name: 'app' }] });
         expect(groupThreads(items, '')[0]).toMatchObject({ label: 'Ready for review', items: [{ id: 'sandbox:rc1' }] });
     });
 
@@ -182,20 +199,21 @@ describe('panelThreads with an orchestrator', () => {
     it('lists the other chats in a thread\'s sandbox as threads', () => {
         const link = {
             id: 'rc1', projectId: 'group-p', serverId: 'local', sandboxId: 's', workspaceId: 'sandbox-s', title: 'Rename tab', state: 'started' as const,
-            processId: 'p1', chatStatus: 'completed', createdAt: '', updatedAt: '2026-12-10T11:00:00Z',
+            processId: 'p1', chatStatus: 'completed', lastReplyPreview: 'Renamed the tab.', createdAt: '', updatedAt: '2026-12-10T11:00:00Z',
             sandboxChats: [
-                { processId: 'p2', status: 'running', title: 'Write tests', parentProcessId: 'p1', activityAt: '2026-12-10T11:30:00Z' },
-                { processId: 'p3', status: 'completed', promptPreview: 'Check docs', parentProcessId: 'p2', pendingAskUserCount: 2 },
+                { processId: 'p2', status: 'running', title: 'Write tests', parentProcessId: 'p1', activityAt: '2026-12-10T11:30:00Z', liveStatus: 'Running the suite', lastReplyPreview: 'Starting.' },
+                { processId: 'p3', status: 'completed', promptPreview: 'Check docs', parentProcessId: 'p2', pendingAskUserCount: 2, lastReplyPreview: '**Which** docs?' },
                 { processId: 'p4', status: 'failed' },
             ],
         };
         expect(sandboxChildThreads(link)).toEqual([
-            { id: 'sandbox:rc1:p2', linkId: 'rc1', processId: 'p2', title: 'Write tests', subtitle: 'Started by Rename tab', state: 'working', activityAt: '2026-12-10T11:30:00Z' },
-            { id: 'sandbox:rc1:p3', linkId: 'rc1', processId: 'p3', title: 'Check docs', subtitle: 'Started by Write tests', state: 'needs-you', activityAt: '2026-12-10T11:00:00Z' },
-            { id: 'sandbox:rc1:p4', linkId: 'rc1', processId: 'p4', title: 'Untitled chat', subtitle: 'In the sandbox of Rename tab', state: 'failed', activityAt: '2026-12-10T11:00:00Z' },
+            { id: 'sandbox:rc1:p2', linkId: 'rc1', processId: 'p2', title: 'Write tests', subtitle: 'Running the suite', state: 'working', activityAt: '2026-12-10T11:30:00Z' },
+            { id: 'sandbox:rc1:p3', linkId: 'rc1', processId: 'p3', title: 'Check docs', subtitle: 'Which docs?', state: 'needs-you', activityAt: '2026-12-10T11:00:00Z' },
+            { id: 'sandbox:rc1:p4', linkId: 'rc1', processId: 'p4', title: 'Untitled chat', subtitle: '', state: 'failed', activityAt: '2026-12-10T11:00:00Z' },
         ]);
         const items = panelThreads([], { kind: 'project', project }, null, { sandbox: [link] });
         expect(items.map(i => i.id)).toEqual(['sandbox:rc1', 'sandbox:rc1:p2', 'sandbox:rc1:p3', 'sandbox:rc1:p4']);
+        expect(items[0].subtitle).toBe('Renamed the tab.');
     });
 
     it('never lists sandbox threads for a global chat', () => {
@@ -247,9 +265,13 @@ describe('groupThreads', () => {
     });
 
     it('filters on title and subtitle, ignoring case', () => {
-        expect(groupThreads(items, 'CHECKOUT').flatMap(g => g.items.map(i => i.id))).toEqual(['c1']);
-        expect(groupThreads(items, 'started by').flatMap(g => g.items.map(i => i.id))).toEqual(['t1']);
-        expect(groupThreads(items, 'nothing')).toEqual([]);
+        const rows: ThreadItem[] = [
+            { id: 'a', title: 'Add retry', subtitle: 'Running the checkout suite', state: 'working' },
+            { id: 'b', title: 'Fix CHECKOUT', subtitle: '', state: 'done' },
+        ];
+        expect(groupThreads(rows, 'checkout').flatMap(g => g.items.map(i => i.id)).sort()).toEqual(['a', 'b']);
+        expect(groupThreads(rows, 'SUITE').flatMap(g => g.items.map(i => i.id))).toEqual(['a']);
+        expect(groupThreads(rows, 'nothing')).toEqual([]);
     });
 });
 

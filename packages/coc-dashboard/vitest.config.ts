@@ -22,6 +22,7 @@ const resolveAlias = [
     { find: '@plusplusoneplusplus/coc-agent-sdk/testing', replacement: path.resolve(__dirname, '../coc-agent-sdk/src/testing/index.ts') },
     { find: '@plusplusoneplusplus/coc-api', replacement: path.resolve(__dirname, '../coc-api/src/index.ts') },
     { find: '@plusplusoneplusplus/coc-client', replacement: path.resolve(__dirname, '../coc-client/src/index.ts') },
+    { find: '@plusplusoneplusplus/coc-api', replacement: path.resolve(__dirname, '../coc-api/src/index.ts') },
     // Subpath aliases must precede the bare package alias: Vite matches aliases
     // in order and treats a bare package name as a prefix of its subpaths.
     { find: '@plusplusoneplusplus/coc-connector/teams', replacement: path.resolve(__dirname, '../coc-connector/src/teams/index.ts') },

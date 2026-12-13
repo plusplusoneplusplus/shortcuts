@@ -192,7 +192,7 @@ describe('PreviewPane', () => {
         render(<PreviewPane repoId="r1" filePath="README.md" fileName="README.md" markdownPreview />);
 
         const rendered = await screen.findByTestId('preview-markdown');
-        expect(rendered.querySelector('.md-h1')).not.toBeNull();
+        expect(rendered.querySelector('h1')).not.toBeNull();
         expect(rendered.querySelector('script')).toBeNull();
         expect(screen.queryByTestId('mock-monaco-editor')).not.toBeInTheDocument();
         const controls = screen.getByRole('group', { name: 'Markdown view' });
@@ -288,7 +288,7 @@ describe('PreviewPane', () => {
         try {
             render(<PreviewPane repoId="ws-1" routingRef="remote:server-b:ws-1" filePath="docs/SKILL.md" fileName="SKILL.md" markdownPreview />);
             const rendered = await screen.findByTestId('preview-markdown');
-            const body = rendered.querySelector('.md-line[data-line="2"]')!.firstChild!;
+            const body = rendered.querySelector('[data-line-start="5"]')!.firstChild!;
             const range = document.createRange();
             range.setStart(body, 0);
             range.setEnd(body, 4);

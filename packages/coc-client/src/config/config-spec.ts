@@ -1129,7 +1129,7 @@ export const CONFIG_SPEC = {
             default: true, runtime: 'live', runtimeFlag: 'adminMachineSwitchEnabled',
             ui: {
                 group: 'dashboard', order: 68, label: 'Configure another machine from Admin', badge: 'experimental',
-                hint: 'Adds a "Configure machine" selector to the CoC Desktop Admin dialog, so server-owned Admin pages can target a registered remote server. Workspaces, chats and the desktop connection are unchanged.',
+                hint: 'Adds a machine picker to the CoC Desktop Admin dialog, so server-owned Admin pages can target a registered remote server. Workspaces, chats and the desktop connection are unchanged.',
                 testId: 'toggle-admin-machine-switch-enabled',
             },
         }),

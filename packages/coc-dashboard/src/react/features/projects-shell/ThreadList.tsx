@@ -3,16 +3,15 @@
  * app's: a search box with view options (group by status, date or nothing;
  * sort by last update or creation), groups of thread rows, a ⋯ menu on each
  * row (open in a new window, rename, mark read or unread, pin, resolve,
- * archive), a blue dot on threads with an unread result, and checkboxes that
- * select several rows for one bulk Resolve or Archive.
+ * archive), a state dot and a blue dot on threads with an unread result.
  */
 
 import { createContext, useContext, useEffect, useRef, useState } from 'react';
 import { cn } from '../../ui';
-import { ThreadStateDot } from './ThreadStateDot';
+import { ThreadStageDot } from './ThreadStateDot';
 import { RowMenuButton, type RowMenuItem } from './RowMenu';
 import { ThreadPrList, threadPrSource, type ThreadPrData } from './ThreadPrChip';
-import { hasPullRequestsToReview, pinKey, timeAgo, type ShellChat, type ThreadResolution } from './projectsModel';
+import { hasPullRequestsToReview, itemStage, pinKey, timeAgo, type ShellChat, type ThreadResolution } from './projectsModel';
 import type { RemoteProjectChat, SandboxPullRequestState } from '@plusplusoneplusplus/coc-client';
 import { useReposOptional } from '../../contexts/ReposContext';
 import { loadLinkChip, readLinkChip, useLinkChipsVersion } from '../../shared/link-chips/linkChipData';
@@ -290,7 +289,6 @@ export function ThreadList({ items: storedItems, taskId, actions, moreResolved =
     const [query, setQuery] = useState('');
     const [view, setView] = useState<ThreadViewOptions>(() => readThreadView());
     const [collapsed, setCollapsed] = useState<Set<string>>(() => new Set(THREAD_GROUPS.filter(g => g.collapsed).map(g => g.label)));
-    const [selected, setSelected] = useState<Set<string>>(() => new Set());
     const [renaming, setRenaming] = useState<string | null>(null);
     // Groups showing every row instead of the first GROUP_PAGE_SIZE.
     const [expanded, setExpanded] = useState<ReadonlySet<string>>(() => new Set());
@@ -301,12 +299,6 @@ export function ThreadList({ items: storedItems, taskId, actions, moreResolved =
     });
     const pins = useContext(ProjectPinsContext);
     const groups = groupThreads(items, query, view);
-    // Rows that disappear (archived, filtered out by a refresh) leave the selection.
-    const present = new Set(items.map(i => i.id));
-    const selection = items.filter(i => selected.has(i.id));
-    useEffect(() => {
-        if ([...selected].some(id => !present.has(id))) setSelected(prev => new Set([...prev].filter(id => present.has(id))));
-    });
 
     const changeView = (next: ThreadViewOptions) => { setView(next); writeThreadView(next); };
     const toggleGroup = (label: string) => setCollapsed(prev => {
@@ -314,12 +306,6 @@ export function ThreadList({ items: storedItems, taskId, actions, moreResolved =
         if (next.has(label)) next.delete(label); else next.add(label);
         return next;
     });
-    const toggleSelected = (id: string) => setSelected(prev => {
-        const next = new Set(prev);
-        if (next.has(id)) next.delete(id); else next.add(id);
-        return next;
-    });
-    const clearSelection = () => setSelected(new Set());
     const runMenu = (item: ThreadItem, id: string) => {
         if (id === 'popout') actions.onPopOut?.(item.id);
         else if (id === 'rename') setRenaming(item.id);
@@ -328,9 +314,6 @@ export function ThreadList({ items: storedItems, taskId, actions, moreResolved =
         else if (id === 'resolve') actions.onMark?.(item.id, !item.resolved);
         else if (id === 'archive') actions.onArchive?.([item.id]);
     };
-    const resolvable = selection.filter(i => canResolve(i) && !i.resolved);
-    const archivable = selection.filter(isLocalChat);
-    const selecting = selection.length > 0;
 
     return (
         <div className="relative flex min-h-0 flex-1 flex-col">
@@ -340,7 +323,7 @@ export function ThreadList({ items: storedItems, taskId, actions, moreResolved =
                     className="min-w-0 flex-1 rounded-lg border border-[#e0e0e0] bg-white px-3 py-1.5 text-[12.5px] outline-none focus:border-[#0078d4] dark:border-[#3c3c3c] dark:bg-[#252526]" />
                 <ViewOptionsButton view={view} onChange={changeView} />
             </div>
-            <div className={cn('min-h-0 flex-1 overflow-y-auto px-2 pb-2', selecting && 'pb-14')} data-testid="projects-panel-threads">
+            <div className={'min-h-0 flex-1 overflow-y-auto px-2 pb-2'} data-testid="projects-panel-threads">
                 {groups.length === 0 && (
                     <div className="px-2 py-3 text-[12.5px] text-[#616161] dark:text-[#a0a0a0]">{query ? 'No threads match.' : 'No threads yet.'}</div>
                 )}
@@ -354,25 +337,18 @@ export function ThreadList({ items: storedItems, taskId, actions, moreResolved =
                             </button>
                         )}
                         {!(group.label && collapsed.has(group.label)) && (expanded.has(group.label) ? group.items : group.items.slice(0, GROUP_PAGE_SIZE)).map(item => {
-                            const isSelected = selected.has(item.id);
                             const pinned = pins && isLocalChat(item) ? pins.pinned.includes(pinKey({ kind: 'chat', taskId: item.id })) : null;
                             const menuItems = threadMenuItems(item, actions, pinned);
                             return (
                                 <div key={item.id} data-testid="projects-panel-thread-item"
                                     className={cn('group/thread relative flex items-start rounded-lg hover:bg-[#ececec] dark:hover:bg-[#2a2d2e]',
-                                        (item.id === taskId || isSelected) && 'bg-[#e8e8e8] dark:bg-[#2f2f33]')}>
-                                    {/* The state dot turns into a checkbox on hover, and stays one while any row is selected. */}
-                                    <label className="relative mt-2 flex h-5 w-7 flex-none cursor-pointer items-center justify-center" title="Select">
-                                        <input type="checkbox" checked={isSelected} onChange={() => toggleSelected(item.id)} aria-label={`Select ${item.title}`}
-                                            data-testid="projects-thread-select"
-                                            className={cn('h-3.5 w-3.5 cursor-pointer accent-[#0078d4]', !selecting && 'opacity-0 group-hover/thread:opacity-100 focus-visible:opacity-100')} />
-                                        {!selecting && <span className="pointer-events-none absolute inset-0 flex items-center justify-center group-hover/thread:opacity-0"><ThreadStateDot state={item.state} /></span>}
-                                    </label>
+                                        item.id === taskId && 'bg-[#e8e8e8] dark:bg-[#2f2f33]')}>
+                                    <span className="mt-2 flex h-5 w-7 flex-none items-center justify-center"><ThreadStageDot stage={itemStage(item)} failed={item.state === 'failed'} /></span>
                                     {renaming === item.id && actions.onRename
                                         ? <span className="flex min-w-0 flex-1 py-2 pr-2"><RenameField title={item.title} onSubmit={title => actions.onRename!(item.id, title)} onDone={() => setRenaming(null)} /></span>
                                         : (
                                             <div className="flex min-w-0 flex-1 flex-col">
-                                            <button type="button" onClick={() => (selecting ? toggleSelected(item.id) : actions.onOpen(item.id))} data-testid="projects-panel-thread-row"
+                                            <button type="button" onClick={() => actions.onOpen(item.id)} data-testid="projects-panel-thread-row"
                                                 className="flex min-w-0 flex-1 items-start gap-2.5 rounded-lg py-2 pr-2 text-left">
                                                 <span className="flex min-w-0 flex-1 flex-col">
                                                     <span className={cn('truncate text-[13px] text-[#1e1e1e] dark:text-[#e0e0e0]', item.unread ? 'font-semibold' : 'font-medium')}>{item.title}</span>
@@ -404,24 +380,6 @@ export function ThreadList({ items: storedItems, taskId, actions, moreResolved =
                     </div>
                 ))}
             </div>
-            {selecting && (
-                <div role="toolbar" aria-label="Selected threads" data-testid="projects-thread-bulk-bar"
-                    className="absolute bottom-3 left-1/2 z-10 flex -translate-x-1/2 items-center gap-1 rounded-xl bg-[#1e1e1e] px-2 py-1.5 text-[12.5px] text-white shadow-lg dark:bg-[#3a3a3a]">
-                    <span className="px-1.5 text-[#c8c8c8]" data-testid="projects-thread-bulk-count">{selection.length} selected</span>
-                    {actions.onMark && (
-                        <button type="button" disabled={resolvable.length === 0} data-testid="projects-thread-bulk-resolve"
-                            onClick={() => { resolvable.forEach(i => actions.onMark!(i.id, true)); clearSelection(); }}
-                            className="rounded-md px-2 py-0.5 hover:bg-white/15 disabled:opacity-40">Resolve</button>
-                    )}
-                    {actions.onArchive && (
-                        <button type="button" disabled={archivable.length === 0} data-testid="projects-thread-bulk-archive"
-                            onClick={() => { actions.onArchive!(archivable.map(i => i.id)); clearSelection(); }}
-                            className="rounded-md px-2 py-0.5 hover:bg-white/15 disabled:opacity-40">Archive</button>
-                    )}
-                    <button type="button" onClick={clearSelection} aria-label="Clear selection" data-testid="projects-thread-bulk-clear"
-                        className="rounded-md px-1.5 py-0.5 hover:bg-white/15">✕</button>
-                </div>
-            )}
         </div>
     );
 }

@@ -31,8 +31,8 @@ export function useProjectChats(selectionId: string | null, workspaceId: string 
     const [truncated, setTruncated] = useState(false);
     const [loading, setLoading] = useState(false);
     const [error, setError] = useState<string | null>(null);
-    const [tick, setTick] = useState(0);
     const current = useRef<string | null>(null);
+    const reload = useRef<() => void>(() => {});
 
     useEffect(() => {
         current.current = selectionId;
@@ -42,35 +42,58 @@ export function useProjectChats(selectionId: string | null, workspaceId: string 
     }, [selectionId]);
 
     useEffect(() => {
-        if (!selectionId || !workspaceId) return;
+        if (!selectionId || !workspaceId) {
+            reload.current = () => {};
+            return;
+        }
+        // One request at a time per project. A refresh tick that lands while a
+        // read is still out is skipped rather than aborting it: aborting made
+        // any server slower than the refresh interval never show a list.
         const controller = new AbortController();
-        setLoading(true);
-        getCocClientForWorkspace(selectionId).processes
-            .summaries({ workspace: workspaceId, limit: PROJECT_CHATS_LIMIT }, { signal: controller.signal })
-            .then(page => {
-                if (current.current !== selectionId) return;
-                setChats(buildChats(page.summaries as unknown as ProcessSummaryLike[]));
-                setTruncated(typeof page.total === 'number' && page.total > page.summaries.length);
-                setError(null);
-            })
-            .catch(err => {
-                if (controller.signal.aborted || current.current !== selectionId) return;
-                setError(err instanceof Error ? err.message : String(err));
-            })
-            .finally(() => {
-                if (!controller.signal.aborted) setLoading(false);
-            });
-        return () => controller.abort();
-    }, [selectionId, workspaceId, tick]);
-
-    useEffect(() => {
-        if (!selectionId) return;
+        let pending = false;
+        let again = false;
+        const processes = getCocClientForWorkspace(selectionId).processes;
+        const load = () => {
+            if (controller.signal.aborted) return;
+            pending = true;
+            setLoading(true);
+            processes
+                .summaries({ workspace: workspaceId, limit: PROJECT_CHATS_LIMIT }, { signal: controller.signal })
+                .then(page => {
+                    if (controller.signal.aborted || current.current !== selectionId) return;
+                    setChats(buildChats(page.summaries as unknown as ProcessSummaryLike[]));
+                    setTruncated(typeof page.total === 'number' && page.total > page.summaries.length);
+                    setError(null);
+                })
+                .catch(err => {
+                    if (controller.signal.aborted || current.current !== selectionId) return;
+                    setError(err instanceof Error ? err.message : String(err));
+                })
+                .finally(() => {
+                    pending = false;
+                    if (controller.signal.aborted) return;
+                    setLoading(false);
+                    // A manual refresh asked for during the read gets one fresh read.
+                    if (again) {
+                        again = false;
+                        load();
+                    }
+                });
+        };
+        reload.current = () => {
+            if (pending) again = true;
+            else load();
+        };
+        load();
         const timer = window.setInterval(() => {
-            if (document.visibilityState !== 'hidden') setTick(t => t + 1);
+            if (!pending && document.visibilityState !== 'hidden') load();
         }, PROJECT_CHATS_REFRESH_MS);
-        return () => window.clearInterval(timer);
-    }, [selectionId]);
+        return () => {
+            controller.abort();
+            window.clearInterval(timer);
+        };
+    }, [selectionId, workspaceId]);
 
-    const refresh = useCallback(() => setTick(t => t + 1), []);
+    const refresh = useCallback(() => reload.current(), []);
     return { chats, truncated, loading, error, refresh };
 }

@@ -391,7 +391,7 @@ export function InitialChatComposer({
     heroDescription = 'Type a message below to begin',
     heroIcon = '💬',
     hero,
-    placeholder = 'Reply to CoC, or type / for commands...',
+    placeholder = 'Ask anything, or type / for commands',
     testIdPrefix = 'new-chat',
     draftKey,
     sourceLabel = 'New Chat composer',
@@ -1836,6 +1836,7 @@ export function InitialChatComposer({
                         // Tab means exactly one thing (AC-05).
                         ghostText={fileMentions.menuVisible ? undefined : (slashCommands.activeCommandHint ?? ghost.completion)}
                         placeholder={placeholder}
+                        aria-label="Message"
                         // border-transparent + focus:ring-transparent neutralize the
                         // base RichTextInput's 1px gray border and default blue
                         // focus:ring-2, so the inner contenteditable adds no visible

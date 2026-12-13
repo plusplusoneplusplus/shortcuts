@@ -4,6 +4,7 @@
  * Every task type, chat or not, goes through the one ChatDetailPane.
  */
 
+import { isRestoredRoute } from '../../layout/restoredRoute';
 import { useState, useEffect, useMemo, useCallback, useRef, useContext, cloneElement, type ReactNode } from 'react';
 import { createPortal } from 'react-dom';
 import { DockedStatusFooter } from '../../layout/DockedStatusFooter';
@@ -585,6 +586,21 @@ export function RepoChatTab({ workspaceId, sourceSelectionId, mode, layout, deta
         });
     }, [appState.processes, history]); // eslint-disable-line react-hooks/exhaustive-deps
 
+    // Drop the selection of a chat that no longer exists and show the list. The
+    // navigation also overwrites the remembered route, so the next visit to the
+    // workspace does not restore the missing chat again.
+    const leaveMissingChat = useCallback(() => {
+        queueDispatch({ type: 'SELECT_QUEUE_TASK', id: null, repoId: routeId });
+        setSelectedTask(null);
+        selectedTaskRef.current = null;
+        const base = '#repos/' + encodeURIComponent(routeId) + '/';
+        const segment = location.hash.slice(base.length).split(/[/?]/)[0];
+        if (location.hash.startsWith(base) && (segment === 'activity' || segment === 'chats' || segment === 'tasks')
+            && location.hash.length > base.length + segment.length + 1) {
+            location.hash = base + segment;
+        }
+    }, [queueDispatch, routeId]);
+
     // Clear selection if the selected task is no longer reachable.
     // Tasks from deep-links may not appear in the paginated history list,
     // so we verify via the API before clearing.
@@ -610,20 +626,27 @@ export function RepoChatTab({ workspaceId, sourceSelectionId, mode, layout, deta
                 if (cancelled) return;
                 // An explicit URL is the requested identity even if the owner
                 // cannot find it. Keep ChatDetail mounted to show its read error.
+                // A route restored from memory is not a request: the chat may
+                // have moved (e.g. into a project), so fall back to the list.
                 const routePrefix = '#repos/' + encodeURIComponent(routeId) + '/';
-                if (location.hash.startsWith(routePrefix)
+                if (location.hash.startsWith(routePrefix) && !isRestoredRoute(location.hash)
                     && (parseActivityDeepLink(location.hash) ?? parseTasksDeepLink(location.hash)) === selectedTaskId) return;
-                queueDispatch({ type: 'SELECT_QUEUE_TASK', id: null, repoId: routeId });
-                setSelectedTask(null);
-                selectedTaskRef.current = null;
-                const activityBase = '#repos/' + encodeURIComponent(routeId) + '/activity';
-                if (location.hash.startsWith(activityBase + '/')) {
-                    location.hash = activityBase;
-                }
+                leaveMissingChat();
             });
         void probeProcess;
         return () => { cancelled = true; };
-    }, [selectedTaskId, running, queued, history, loading, unresolvedRemote, queueDispatch, workspaceId, routeId, cloneClient]);
+    }, [selectedTaskId, running, queued, history, loading, unresolvedRemote, leaveMissingChat, routeId, cloneClient]);
+
+    // The list probe above cannot see every stale chat: a remembered route can
+    // name a chat whose queue entry survives while its conversation is gone,
+    // and ChatDetail then 404s. A route restored from memory falls back to the
+    // list in that case too; an explicit link keeps the error on screen.
+    const handleChatNotFound = useCallback((taskId: string) => {
+        if (taskId !== selectedTaskId || !isRestoredRoute(location.hash)) return;
+        const routePrefix = '#repos/' + encodeURIComponent(routeId) + '/';
+        if (!location.hash.startsWith(routePrefix)) return;
+        leaveMissingChat();
+    }, [selectedTaskId, routeId, leaveMissingChat]);
 
     // Update selectedTask when lists change
     useEffect(() => {
@@ -1284,6 +1307,7 @@ export function RepoChatTab({ workspaceId, sourceSelectionId, mode, layout, deta
             readOnly={mode === 'tasks'}
             searchHighlightQuery={searchQuery}
             targetTurnIndex={searchResults?.find(result => result.id === selectedTaskId)?._searchTurnIndex}
+            onNotFound={handleChatNotFound}
         />
     );
 
@@ -1400,6 +1424,7 @@ export function RepoChatTab({ workspaceId, sourceSelectionId, mode, layout, deta
                                      readOnly={mode === 'tasks'}
                                      searchHighlightQuery={searchQuery}
                                      targetTurnIndex={searchResults?.find(result => result.id === selectedTaskId)?._searchTurnIndex}
+                                     onNotFound={handleChatNotFound}
                                   />
                             )}
                         </div>

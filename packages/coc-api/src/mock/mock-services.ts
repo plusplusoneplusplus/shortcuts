@@ -14,6 +14,8 @@ import { snippetAround } from '../search';
 import { encodePairingQr } from '../pairing';
 import { ServerSchema, ServerService } from '../gen/coc/v1/server_pb';
 import { API_VERSION } from '../api-version';
+import { MessagingService } from '../gen/coc/v1/messaging_pb';
+import { createMockMessagingService, MockMessaging } from './mock-messaging';
 import { defaultMockData, type MockData } from './fixtures';
 import { RepoService } from '../gen/coc/v1/repo_pb';
 import { createMockRepoService, defaultMockRepos, type MockRepo } from './mock-repo';
@@ -712,6 +714,8 @@ export function createMockServices(options: MockServiceOptions = {}) {
         },
     };
 
+    const messagingState = new MockMessaging(new Date(), delayMs);
+    const messaging = createMockMessagingService(messagingState);
     const repo = createMockRepoService(options.repos ?? defaultMockRepos());
     const pullRequests = createMockPullRequestService(options.pullRequests ?? defaultMockPullRequests());
     // A work item run works in a chat in its repo, as on the real server.
@@ -737,6 +741,7 @@ export function createMockServices(options: MockServiceOptions = {}) {
     const plugins = createMockPluginService(defaultMockPlugins());
 
     const routes = (router: ConnectRouter) => {
+        router.service(MessagingService, messaging);
         router.service(ScheduleService, schedule);
         router.service(DocumentService, documents);
         router.service(DeviceService, device);
@@ -754,5 +759,5 @@ export function createMockServices(options: MockServiceOptions = {}) {
         router.service(PluginService, plugins);
     };
 
-    return { store, routes, services: [ServerService, ProjectService, ProviderService, ChatService, DeviceService, DocumentService, ScheduleService, RepoService, PullRequestService, WorkItemService, SkillService, SandboxService, RemoteServerService, AdminService, PluginService] };
+    return { store, messaging: messagingState, routes, services: [ServerService, ProjectService, ProviderService, ChatService, DeviceService, DocumentService, ScheduleService, RepoService, PullRequestService, WorkItemService, SkillService, SandboxService, RemoteServerService, AdminService, PluginService, MessagingService] };
 }

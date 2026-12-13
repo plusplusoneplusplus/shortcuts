@@ -28,6 +28,7 @@ import { FollowUpExecutor } from '../../../src/server/executors/follow-up-execut
 import type { ChatModeExecutorOptions } from '../../../src/server/executors/chat-base-executor';
 import { createRepoGroup, updateRepoGroup } from '../../../src/server/workspaces/repo-group-workspace';
 import { REPO_GROUP_CONTEXT_TAG } from '../../../src/server/workspaces/repo-group-chat-context';
+import { projectFilesContextSection } from '../../../src/server/workspaces/project-files';
 import { createMockProcessStore } from '../helpers/mock-process-store';
 import { createMockSDKService } from '../../helpers/mock-sdk-service';
 import { nestRuntime, type FlatExecutorOptions } from './runtime-options-helper';
@@ -108,7 +109,8 @@ describe('repo-group chat context injection (AC-03)', () => {
             `<${REPO_GROUP_CONTEXT_TAG}>\n` +
             'Project "My Team" members:\n' +
             `- Repo A [read-write]: ${repoA} [workspace_id=ws-v2-aaa]\n` +
-            `- Repo B [read-write]: ${repoB} [workspace_id=ws-v2-bbb]\n` +
+            `- Repo B [read-write]: ${repoB} [workspace_id=ws-v2-bbb]\n\n` +
+            `${projectFilesContextSection(path.join(tmpDir, 'repos', groupId, 'files'), [])}\n` +
             `</${REPO_GROUP_CONTEXT_TAG}>`
         );
     }

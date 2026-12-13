@@ -3,15 +3,15 @@
  * (the server moves member repos' chats into the project that owns the repo).
  */
 
-import { describe, it, expect, vi, beforeEach } from 'vitest';
-import { renderHook, waitFor } from '@testing-library/react';
+import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
+import { act, renderHook, waitFor } from '@testing-library/react';
 
 const summaries = vi.fn();
 vi.mock('../../../../src/react/repos/cloneRegistry', () => ({
     getCocClientForWorkspace: () => ({ processes: { summaries } }),
 }));
 
-import { useProjectChats, PROJECT_CHATS_LIMIT } from '../../../../src/react/features/projects-shell/useProjectChats';
+import { useProjectChats, PROJECT_CHATS_LIMIT, PROJECT_CHATS_REFRESH_MS } from '../../../../src/react/features/projects-shell/useProjectChats';
 import { taskWorkspaceId, buildChats } from '../../../../src/react/features/projects-shell/projectsModel';
 
 const own = [
@@ -51,6 +51,62 @@ describe('useProjectChats', () => {
     it('skips fetching without a project', () => {
         renderHook(() => useProjectChats(null, null));
         expect(summaries).not.toHaveBeenCalled();
+    });
+});
+
+describe('useProjectChats on a slow server', () => {
+    beforeEach(() => {
+        summaries.mockReset();
+        vi.useFakeTimers();
+    });
+    afterEach(() => {
+        vi.useRealTimers();
+    });
+
+    function slowReads() {
+        const reads: Array<{ signal: AbortSignal; resolve: (value: unknown) => void }> = [];
+        summaries.mockImplementation((_query: unknown, options: { signal: AbortSignal }) => new Promise(resolve => {
+            reads.push({ signal: options.signal, resolve });
+        }));
+        return reads;
+    }
+
+    it('keeps a read slower than the refresh interval and shows its chats', async () => {
+        const reads = slowReads();
+        const { result } = renderHook(() => useProjectChats('group-a', 'group-a'));
+        expect(reads).toHaveLength(1);
+        await act(async () => { await vi.advanceTimersByTimeAsync(PROJECT_CHATS_REFRESH_MS * 4); });
+        // Refresh ticks during the read neither abort it nor start another.
+        expect(reads).toHaveLength(1);
+        expect(reads[0].signal.aborted).toBe(false);
+        expect(result.current.loading).toBe(true);
+
+        await act(async () => { reads[0].resolve({ summaries: own, total: own.length }); });
+        expect(result.current.chats.map(c => c.summary.id)).toEqual(['g1', 'm1']);
+        expect(result.current.loading).toBe(false);
+
+        // Once the read is back, the next tick refreshes again.
+        await act(async () => { await vi.advanceTimersByTimeAsync(PROJECT_CHATS_REFRESH_MS); });
+        expect(reads).toHaveLength(2);
+    });
+
+    it('runs one more read for a manual refresh asked for during a read', async () => {
+        const reads = slowReads();
+        const { result } = renderHook(() => useProjectChats('group-a', 'group-a'));
+        act(() => { result.current.refresh(); result.current.refresh(); });
+        expect(reads).toHaveLength(1);
+        await act(async () => { reads[0].resolve({ summaries: [], total: 0 }); });
+        expect(reads).toHaveLength(2);
+        expect(reads[0].signal.aborted).toBe(false);
+    });
+
+    it('aborts the read when the project changes', async () => {
+        const reads = slowReads();
+        const { rerender } = renderHook(({ id }) => useProjectChats(id, id), { initialProps: { id: 'group-a' } });
+        rerender({ id: 'ws-1' });
+        expect(reads).toHaveLength(2);
+        expect(reads[0].signal.aborted).toBe(true);
+        expect(reads[1].signal.aborted).toBe(false);
     });
 });
 

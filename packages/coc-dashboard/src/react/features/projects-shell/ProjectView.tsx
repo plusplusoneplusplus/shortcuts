@@ -53,12 +53,14 @@ import { ProjectMenuButton, type ProjectMenuAction } from './ProjectMenu';
 import { DateDivider } from '../chat/conversation/DateDivider';
 import { detachFromProject, PROJECT_SETTINGS_SAVED_EVENT } from './projectActions';
 import { RemoteStatusDot } from '../remote-shell/RemoteStatusDot';
+import { ProjectFilesPanel } from './ProjectFilesPanel';
 import {
     GLOBAL_WORKSPACE_ID,
     chatHash,
     findChatForTask,
     isThreadResolved,
     isUnread,
+    itemStage,
     seenStampFor,
     statusLine,
     summaryStageInput,
@@ -105,6 +107,7 @@ function useGroupMembers(project: ShellProject | null, refreshKey: unknown = nul
     const [threadsState, setThreadsState] = useState<ProjectThreadsState>({});
     const [sandboxSetup, setSandboxSetup] = useState<Record<string, ProjectSandboxSetup> | undefined>(undefined);
     const [models, setModels] = useState<ProjectModels | undefined>(undefined);
+    const [instructions, setInstructions] = useState<string | undefined>(undefined);
     const [error, setError] = useState<string | null>(null);
     const [tick, setTick] = useState(0);
     const groupId = project?.kind === 'group' ? project.workspaceId : null;
@@ -123,14 +126,18 @@ function useGroupMembers(project: ShellProject | null, refreshKey: unknown = nul
     useEffect(() => {
         setMembers(null);
         setModels(undefined);
+        setInstructions(undefined);
         setRunOn(undefined);
         setOrchestratorId(null);
         setThreadsState({});
         setSandboxSetup(undefined);
+        setError(null);
     }, [groupId, baseUrl]);
     useEffect(() => {
         if (!groupId) return;
         let live = true;
+        // A retry shows Loading again rather than the last failure.
+        setError(null);
         getRepoGroup(groupId, baseUrl)
             .then(details => {
                 if (!live) return;
@@ -139,6 +146,7 @@ function useGroupMembers(project: ShellProject | null, refreshKey: unknown = nul
                 setOrchestratorId(details.orchestratorProcessId ?? null);
                 setSandboxSetup(details.sandboxSetup);
                 setModels(details.models);
+                setInstructions(details.instructions);
                 setThreadsState({ adoptedAt: details.adoptedAt, threadMarks: details.threadMarks });
                 setError(null);
                 // First time in the Projects look: chats that already finished become resolved threads.
@@ -156,7 +164,7 @@ function useGroupMembers(project: ShellProject | null, refreshKey: unknown = nul
         if (!groupId) return;
         updateProjectThreads(groupId, { threadId, resolved }, baseUrl).then(setThreadsState).catch(() => { /* keep the old stage */ });
     }, [groupId, baseUrl]);
-    return { members, runOn, orchestratorId, sandboxSetup, models, threadsState, markThread, error, reload: useCallback(() => setTick(t => t + 1), []) };
+    return { members, runOn, orchestratorId, sandboxSetup, models, instructions, threadsState, markThread, error, reload: useCallback(() => setTick(t => t + 1), []) };
 }
 
 /** Resolve / Reopen for this server's chats; the returned marks apply until the chat list catches up. */
@@ -219,7 +227,7 @@ export function MoveChat({ scope, taskId, choices, bare = false }: { scope: Chat
 
 export function ContextTab({ scope, taskId, choices }: { scope: ChatScope; taskId: string | null; choices: ProjectChoice[] }) {
     const project = scope.kind === 'project' ? scope.project : null;
-    const { members, runOn, sandboxSetup, error, reload } = useGroupMembers(project);
+    const { members, runOn, sandboxSetup, instructions, error, reload } = useGroupMembers(project);
     const [attachOpen, setAttachOpen] = useState(false);
     const [actionError, setActionError] = useState<string | null>(null);
 
@@ -247,6 +255,7 @@ export function ContextTab({ scope, taskId, choices }: { scope: ChatScope; taskI
 
     return (
         <div className="flex flex-col gap-2 p-3" data-testid="projects-context">
+            {project.kind === 'group' && <ProjectFilesPanel project={project} instructions={instructions} canEdit={canEdit} />}
             <div className="flex items-center justify-between">
                 <div className="text-[12.5px] font-semibold">Repos and folders</div>
                 {canEdit && (
@@ -327,16 +336,14 @@ export function sandboxChatState(status: string | undefined, pendingAskUserCount
 /** The other chats in a link's sandbox (threads its chat started, and theirs) as thread rows. */
 export function sandboxChildThreads(link: RemoteProjectChat): ThreadItem[] {
     const others = link.sandboxChats ?? [];
-    const titles = new Map<string, string>([[link.processId ?? '', link.title], ...others.map(c => [c.processId, sandboxChatTitle(c)] as [string, string])]);
     return others.map(c => {
         const title = sandboxChatTitle(c);
-        const parent = c.parentProcessId ? titles.get(c.parentProcessId) : undefined;
         return {
             id: `sandbox:${link.id}:${c.processId}`,
             linkId: link.id,
             processId: c.processId,
             title,
-            subtitle: parent ? `Started by ${parent}` : `In the sandbox of ${link.title}`,
+            subtitle: threadStatusLine(c),
             state: sandboxChatState(c.status, c.pendingAskUserCount),
             activityAt: c.activityAt ?? link.updatedAt,
         };
@@ -347,13 +354,19 @@ function sandboxChatTitle(chat: { title?: string; promptPreview?: string }): str
     return (chat.title || chat.promptPreview || '').trim() || 'Untitled chat';
 }
 
-function subtitleFor(summary: ShellChat['summary'], title: string, parentTitle?: string): string {
-    // The live status line: what the thread said last.
-    const status = statusLine(summary.lastReplyPreview);
-    if (status) return status;
-    if (parentTitle) return `Started by ${parentTitle}`;
-    const preview = (summary.promptPreview ?? '').trim();
-    return preview && preview !== title ? preview : '';
+/**
+ * A row's second line: while the thread runs, what it is doing now (its
+ * intent or current todo step); otherwise, or before it reports one, the
+ * start of its latest reply; else nothing. Who started a thread or where it
+ * runs is context the list already gives, so it is not repeated here.
+ */
+export function threadStatusLine(chat: { status?: string; liveStatus?: string; lastReplyPreview?: string }): string {
+    const live = chat.status === 'running' ? statusLine(chat.liveStatus) : '';
+    return live || statusLine(chat.lastReplyPreview);
+}
+
+function subtitleFor(summary: ShellChat['summary']): string {
+    return threadStatusLine(summary);
 }
 
 export interface PanelThreadsOptions {
@@ -381,10 +394,10 @@ export function panelThreads(chats: readonly ShellChat[], scope: ChatScope, task
     for (const chat of source) {
         const isOrchestrator = !!options.orchestratorId && chat.summary.id === options.orchestratorId;
         if (group && !isOrchestrator) {
-            items.push({ id: chat.summary.id, title: chat.title, subtitle: subtitleFor(chat.summary, chat.title), state: chat.state, activityAt: chat.summary.activityAt ?? chat.summary.startTime, startedAt: chat.summary.startTime, resolution: chat.summary.resolution });
+            items.push({ id: chat.summary.id, title: chat.title, subtitle: subtitleFor(chat.summary), state: chat.state, activityAt: chat.summary.activityAt ?? chat.summary.startTime, startedAt: chat.summary.startTime, resolution: chat.summary.resolution });
         }
         for (const t of chat.threads) {
-            items.push({ id: t.summary.id, title: t.title, subtitle: subtitleFor(t.summary, t.title, isOrchestrator ? 'the orchestrator' : chat.title), state: t.state, activityAt: t.summary.activityAt ?? t.summary.startTime, startedAt: t.summary.startTime, resolution: t.summary.resolution });
+            items.push({ id: t.summary.id, title: t.title, subtitle: subtitleFor(t.summary), state: t.state, activityAt: t.summary.activityAt ?? t.summary.startTime, startedAt: t.summary.startTime, resolution: t.summary.resolution });
         }
     }
     if (group) {
@@ -393,7 +406,7 @@ export function panelThreads(chats: readonly ShellChat[], scope: ChatScope, task
                 id: `sandbox:${link.id}`,
                 linkId: link.id,
                 title: link.title,
-                subtitle: remoteChatNote(link) ?? (link.parentProcessId ? 'Started by the orchestrator' : `Sandbox on ${link.serverLabel ?? link.serverId}`),
+                subtitle: remoteChatNote(link) ?? threadStatusLine({ status: link.chatStatus, liveStatus: link.liveStatus, lastReplyPreview: link.lastReplyPreview }),
                 state: sandboxThreadState(link),
                 activityAt: link.activityAt ?? link.updatedAt,
                 ...(link.pullRequests?.length ? { pullRequests: link.pullRequests } : {}),
@@ -498,7 +511,7 @@ function ThreadsPane({ scope, chats, chatsTruncated = false, taskId }: { scope: 
     const threadView = open && (
         <div className="flex min-h-0 flex-1 flex-col outline-none" data-testid="projects-panel-thread" tabIndex={-1}
             onKeyDown={event => backOnEscape(event, back)}>
-            <ThreadPanelHeader title={open.title} state={open.state} meta={openMeta} onBack={back}
+            <ThreadPanelHeader title={open.title} stage={itemStage(open)} failed={open.state === 'failed'} meta={openMeta} onBack={back}
                 outputs={<ThreadOutputsBar item={open} onOpenArtifact={actions.onOpenArtifact} />}
                 href={open.linkId ? remoteChatHash(selection, open.linkId, open.processId) : chatHash(selection, open.id)} />
             <div className="flex min-h-0 flex-1 flex-col">
@@ -699,6 +712,56 @@ function NewChatPane({ scope, chats, choices }: { scope: ChatScope; chats: Shell
     const localGroup = project && project.kind === 'group' && !project.baseUrl ? project : null;
     const { runOn, models } = useGroupMembers(localGroup);
     const remote = useRemoteProjectChats(localGroup ? localGroup.workspaceId : null);
+    // The chat list: a project's few recent chats, or all of a repo's (searchable).
+    const chatList = project && (recent.length > 0 || (isRepo && (query || resolved.length > 0))) ? (
+            <div className="mt-2 flex w-full max-w-[640px] flex-col gap-1 text-left" data-testid="projects-landing-chats">
+                <div className="flex items-center gap-2 px-1 text-[11.5px] font-medium text-[#616161] dark:text-[#a0a0a0]">
+                    <span className="flex-1">{isRepo ? `Chats · ${chats.length}` : 'Recent chats in this project'}</span>
+                    {isRepo && (
+                        <input type="search" value={query} onChange={e => setQuery(e.target.value)} placeholder="Search chats" aria-label="Search chats"
+                            data-testid="projects-repo-chat-search"
+                            className="w-48 rounded-md border border-[#e0e0e0] bg-white px-2 py-0.5 text-[12px] font-normal outline-none focus:border-[#0078d4] dark:border-[#3c3c3c] dark:bg-[#252526]" />
+                    )}
+                </div>
+                {isRepo && matched.length === 0 && <div className="px-1 py-2 text-[12.5px] text-[#616161] dark:text-[#a0a0a0]">No chats match.</div>}
+                {recent.map((chat, index) => {
+                    const stage = stageOf(chat);
+                    const finished = chat.state === 'done' || chat.state === 'failed';
+                    return (
+                        <div key={chat.summary.id} className="contents">
+                            {isRepo && index === open.length && <div className="px-1 pt-2 text-[11.5px] font-medium text-[#616161] dark:text-[#a0a0a0]">Resolved</div>}
+                            <div className="group/chat flex items-center gap-1">
+                                <a href={chatHash(project.selectionId, chat.summary.id)} data-testid="projects-landing-chat"
+                                    className={cn('flex min-w-0 flex-1 items-center gap-2 rounded-lg border border-[#e0e0e0] px-3 py-2 text-[13px] text-[#1e1e1e] no-underline hover:border-[#a0a0a0] dark:border-[#3c3c3c] dark:text-[#cccccc]',
+                                        stage === 'resolved' && 'opacity-70')}>
+                                    <span className="min-w-0 flex-1 truncate">{chat.title}</span>
+                                    {chat.threads.length > 0 && <span className="text-[11px] text-[#8a8a8a]">{chat.threads.length} thread{chat.threads.length === 1 ? '' : 's'}</span>}
+                                    {isRepo ? <ThreadStageBadge stage={stage} /> : <ThreadStateBadge state={chat.state} />}
+                                    <span className="w-8 text-right text-[11px] text-[#8a8a8a]">{timeAgo(chat.summary.activityAt ?? chat.summary.startTime)}</span>
+                                </a>
+                                {isRepo && finished && !project.baseUrl && (
+                                    <button type="button" data-testid="projects-chat-resolve" onClick={() => markChat(chat.summary.id, stage !== 'resolved')}
+                                        className="flex-none rounded-md border border-[#d4d4d4] bg-white px-1.5 text-[11px] text-[#616161] opacity-0 hover:border-[#a0a0a0] focus:opacity-100 group-hover/chat:opacity-100 dark:border-[#3c3c3c] dark:bg-[#252526] dark:text-[#a0a0a0]">
+                                        {stage === 'resolved' ? 'Reopen' : 'Resolve'}
+                                    </button>
+                                )}
+                            </div>
+                        </div>
+                    );
+                })}
+                {isRepo && resolved.length > 0 && (
+                    <button type="button" onClick={() => setShowResolved(v => !v)} data-testid="projects-repo-resolved-toggle"
+                        className="self-start px-1 py-1 text-[11.5px] text-[#616161] hover:underline dark:text-[#a0a0a0]">
+                        {showResolved ? 'Hide resolved' : `Show resolved · ${resolved.length}`}
+                    </button>
+                )}
+                {isRepo && open.length + (showResolved ? resolved.length : 0) > recent.length && (
+                    <div className="px-1 py-1 text-[11.5px] text-[#8a8a8a]">Showing the newest {recent.length} of {open.length + (showResolved ? resolved.length : 0)}. Search to find older chats.</div>
+                )}
+            </div>
+    ) : null;
+    // A repo with chats lists them where the empty-chat hero would be, down to the composer.
+    const repoList = isRepo && chatList !== null;
     return (
         <div className="flex h-full min-w-0 flex-1 flex-col" data-testid="projects-new-chat-view">
             <div className="flex flex-none flex-col items-center gap-2 px-5 pb-3 pt-8 text-center">
@@ -707,66 +770,16 @@ function NewChatPane({ scope, chats, choices }: { scope: ChatScope; chats: Shell
                     {project ? project.name : 'What should we work on?'}
                 </h1>
                 {project?.archived && <div className="text-[12px] text-[#8a8a8a]" data-testid="projects-archived-note">Archived. Unarchive it from its ⋯ menu in the sidebar.</div>}
-                {project && (project.kind === 'repo' || project.serverLabel) && (
+                {project?.serverLabel && (
                     <div className="flex items-center gap-1.5 text-[12.5px] text-[#616161] dark:text-[#a0a0a0]">
-                        <span>{project.kind === 'repo' ? 'Repo' : 'Project'}{project.serverLabel ? ' on' : ''}</span>
-                        {project.serverLabel && (
-                            <>
-                                <RemoteStatusDot serverId={project.serverId} label={project.serverLabel} testId="project-remote-status"
-                                    fallbackStatus={project.connection} fallbackBaseUrl={project.baseUrl} />
-                                <span>{project.serverLabel}</span>
-                            </>
-                        )}
+                        <span>on</span>
+                        <RemoteStatusDot serverId={project.serverId} label={project.serverLabel} testId="project-remote-status"
+                            fallbackStatus={project.connection} fallbackBaseUrl={project.baseUrl} />
+                        <span>{project.serverLabel}</span>
                     </div>
                 )}
                 <ProjectChip scope={scope} choices={choices} />
-                {project && (recent.length > 0 || (isRepo && (query || resolved.length > 0))) && (
-                    <div className={cn('mt-2 flex w-full max-w-[640px] flex-col gap-1 text-left', isRepo && 'max-h-[45vh] overflow-y-auto')} data-testid="projects-landing-chats">
-                        <div className="flex items-center gap-2 px-1 text-[11.5px] font-medium text-[#616161] dark:text-[#a0a0a0]">
-                            <span className="flex-1">{isRepo ? `Chats · ${chats.length}` : 'Recent chats in this project'}</span>
-                            {isRepo && (
-                                <input type="search" value={query} onChange={e => setQuery(e.target.value)} placeholder="Search chats" aria-label="Search chats"
-                                    data-testid="projects-repo-chat-search"
-                                    className="w-48 rounded-md border border-[#e0e0e0] bg-white px-2 py-0.5 text-[12px] font-normal outline-none focus:border-[#0078d4] dark:border-[#3c3c3c] dark:bg-[#252526]" />
-                            )}
-                        </div>
-                        {isRepo && matched.length === 0 && <div className="px-1 py-2 text-[12.5px] text-[#616161] dark:text-[#a0a0a0]">No chats match.</div>}
-                        {recent.map((chat, index) => {
-                            const stage = stageOf(chat);
-                            const finished = chat.state === 'done' || chat.state === 'failed';
-                            return (
-                                <div key={chat.summary.id} className="contents">
-                                    {isRepo && index === open.length && <div className="px-1 pt-2 text-[11.5px] font-medium text-[#616161] dark:text-[#a0a0a0]">Resolved</div>}
-                                    <div className="group/chat flex items-center gap-1">
-                                        <a href={chatHash(project.selectionId, chat.summary.id)} data-testid="projects-landing-chat"
-                                            className={cn('flex min-w-0 flex-1 items-center gap-2 rounded-lg border border-[#e0e0e0] px-3 py-2 text-[13px] text-[#1e1e1e] no-underline hover:border-[#a0a0a0] dark:border-[#3c3c3c] dark:text-[#cccccc]',
-                                                stage === 'resolved' && 'opacity-70')}>
-                                            <span className="min-w-0 flex-1 truncate">{chat.title}</span>
-                                            {chat.threads.length > 0 && <span className="text-[11px] text-[#8a8a8a]">{chat.threads.length} thread{chat.threads.length === 1 ? '' : 's'}</span>}
-                                            {isRepo ? <ThreadStageBadge stage={stage} /> : <ThreadStateBadge state={chat.state} />}
-                                            <span className="w-8 text-right text-[11px] text-[#8a8a8a]">{timeAgo(chat.summary.activityAt ?? chat.summary.startTime)}</span>
-                                        </a>
-                                        {isRepo && finished && !project.baseUrl && (
-                                            <button type="button" data-testid="projects-chat-resolve" onClick={() => markChat(chat.summary.id, stage !== 'resolved')}
-                                                className="flex-none rounded-md border border-[#d4d4d4] bg-white px-1.5 text-[11px] text-[#616161] opacity-0 hover:border-[#a0a0a0] focus:opacity-100 group-hover/chat:opacity-100 dark:border-[#3c3c3c] dark:bg-[#252526] dark:text-[#a0a0a0]">
-                                                {stage === 'resolved' ? 'Reopen' : 'Resolve'}
-                                            </button>
-                                        )}
-                                    </div>
-                                </div>
-                            );
-                        })}
-                        {isRepo && resolved.length > 0 && (
-                            <button type="button" onClick={() => setShowResolved(v => !v)} data-testid="projects-repo-resolved-toggle"
-                                className="self-start px-1 py-1 text-[11.5px] text-[#616161] hover:underline dark:text-[#a0a0a0]">
-                                {showResolved ? 'Hide resolved' : `Show resolved · ${resolved.length}`}
-                            </button>
-                        )}
-                        {isRepo && open.length + (showResolved ? resolved.length : 0) > recent.length && (
-                            <div className="px-1 py-1 text-[11.5px] text-[#8a8a8a]">Showing the newest {recent.length} of {open.length + (showResolved ? resolved.length : 0)}. Search to find older chats.</div>
-                        )}
-                    </div>
-                )}
+                {!repoList && chatList}
                 {localGroup && remote.chats && <RemoteChatRows project={localGroup} chats={remote.chats} />}
             </div>
             <div className="flex min-h-0 flex-1 flex-col">
@@ -776,7 +789,8 @@ function NewChatPane({ scope, chats, choices }: { scope: ChatScope; chats: Shell
                             ? 'this computer'
                             : remote.chats?.find(c => c.serverId === runOn.serverId)?.serverLabel ?? runOn.serverId} />
                     : <NewChatArea key={scopeSelection(scope)} workspaceId={scopeWorkspace(scope)} sourceSelectionId={scopeSelection(scope)}
-                        defaultAiSelection={models?.threads} />}
+                        defaultAiSelection={models?.threads}
+                        {...(repoList ? { hero: () => <div className="flex justify-center px-5 pb-3">{chatList}</div> } : {})} />}
             </div>
         </div>
     );
@@ -823,11 +837,24 @@ function ProjectChatHeader({ project, menu }: { project: ShellProject; menu?: Pr
  * orchestrator chat (which plans and starts threads but never changes anything
  * itself), or a greeting with ways to begin above the unchanged composer.
  */
-function OrchestratorPane({ project, menu }: { project: ShellProject; menu?: ProjectHeaderMenu }) {
-    const { members, orchestratorId, models, error } = useGroupMembers(project);
+export function OrchestratorPane({ project, menu }: { project: ShellProject; menu?: ProjectHeaderMenu }) {
+    const { members, orchestratorId, models, error, reload } = useGroupMembers(project);
     let body: JSX.Element;
     if (members === null && !error) {
         body = <div className="p-6 text-[13px] text-[#616161] dark:text-[#a0a0a0]" data-testid="projects-orchestrator-loading">Loading…</div>;
+    } else if (members === null) {
+        // The details never loaded, so whether an orchestrator exists is
+        // unknown. Offering the new-orchestrator composer here would start a
+        // second one for a project that already has one.
+        body = (
+            <div className="flex flex-col items-start gap-2 p-6" data-testid="projects-orchestrator-error">
+                <div role="alert" className="text-[13px] text-[#dc2626]">{error}</div>
+                <button type="button" onClick={reload} data-testid="projects-orchestrator-retry"
+                    className="rounded-md border border-[#e0e0e0] px-3 py-1 text-[13px] text-[#333] hover:bg-[#f3f3f3] dark:border-[#3c3c3c] dark:text-[#d0d0d0] dark:hover:bg-[#2a2a2a]">
+                    Retry
+                </button>
+            </div>
+        );
     } else if (orchestratorId) {
         body = (
             <ChatDetail key={`orchestrator|${project.selectionId}|${orchestratorId}`} taskId={orchestratorId} workspaceId={project.workspaceId}

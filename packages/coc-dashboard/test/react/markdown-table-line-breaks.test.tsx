@@ -1,7 +1,8 @@
 import React from 'react';
 import { cleanup, fireEvent, render } from '@testing-library/react';
 import { afterEach, describe, expect, it } from 'vitest';
-import { renderMarkdownToHtml, renderSourceModeToHtml } from '../../src/diff/markdown-renderer';
+import { renderSourceModeToHtml } from '../../src/diff/markdown-renderer';
+import { renderMarkdown } from '../../src/shared/markdown/renderMarkdown';
 import { chatMarkdownToHtml } from '../../src/react/features/chat/conversation/markdownHtml';
 import { markdownToHtml, htmlToMarkdown } from '../../src/react/features/notes/editor/noteMarkdown';
 import { MarkdownView } from '../../src/react/shared/MarkdownView';
@@ -10,7 +11,7 @@ afterEach(cleanup);
 
 const renderers = [
     { name: 'chat', renderMarkdown: chatMarkdownToHtml },
-    { name: 'shared preview', renderMarkdown: renderMarkdownToHtml },
+    { name: 'shared preview', renderMarkdown: renderMarkdown },
 ];
 const variants = ['<br>', '<br/>', '<br />', '<BR>'];
 
@@ -24,7 +25,7 @@ function parseHtml(html: string): HTMLElement {
     return container;
 }
 
-describe.each(renderers)('$name table line breaks', ({ renderMarkdown }) => {
+describe.each(renderers)('$name table line breaks', ({ name, renderMarkdown }) => {
     it.each(variants)('renders multiple cell lines with %s in headers and body', (br) => {
         const root = parseHtml(renderMarkdown(table(`one${br}two${br}three`, `First${br}Last`)));
         expect(root.querySelector('th')?.innerHTML).toBe('First<br>Last');
@@ -64,7 +65,8 @@ describe.each(renderers)('$name table line breaks', ({ renderMarkdown }) => {
         expect(root.textContent).toContain('one<br>two<br/>three<br />four');
     });
 
-    it('keeps unsafe HTML and attributed or malformed break tags inert', () => {
+    // Chat shows raw HTML as text; documents keep a safe subset (covered below).
+    it.runIf(name === 'chat')('keeps unsafe HTML and attributed or malformed break tags inert', () => {
         const source = '<script>alert(1)</script> <img src=x onerror=alert(1)> <svg onload=alert(1)></svg> ' +
             '<br onclick=alert(1)> <br style="color:red"> <br data-x="<br>"> </br> <br//> <break> ' +
             '<!-- <br> --> <code>literal<br></code> <pre>literal<br/></pre>';
@@ -74,7 +76,7 @@ describe.each(renderers)('$name table line breaks', ({ renderMarkdown }) => {
         expect(cell.textContent).toBe(source);
     });
 
-    it('does not replace code or attribute contents when a real break is also present', () => {
+    it.runIf(name === 'chat')('does not replace code or attribute contents when a real break is also present', () => {
         const root = parseHtml(renderMarkdown(table(
             '`<br>`<br><span title="<br>">literal</span><br/>xCOCHTMLBREAKx0x',
         )));
@@ -84,6 +86,17 @@ describe.each(renderers)('$name table line breaks', ({ renderMarkdown }) => {
         expect(cell.querySelector('span[title]')).toBeNull();
         expect(cell.textContent).toContain('<span title="<br>">literal</span>');
         expect(cell.textContent).toContain('xCOCHTMLBREAKx0x');
+    });
+
+    it.runIf(name === 'shared preview')('drops unsafe HTML and attributes in cells and keeps code literal', () => {
+        const source = '<script>alert(1)</script> <img src=x onerror=alert(1)> <svg onload=alert(1)></svg> ' +
+            '<br onclick=alert(1)> <span title="<br>">literal</span> <break>x</break> `<br>`';
+        const cell = parseHtml(renderMarkdown(table(source))).querySelector('td')!;
+        expect(cell.querySelector('script, img, svg, break')).toBeNull();
+        expect(cell.innerHTML).not.toMatch(/onclick|onerror|onload/);
+        expect(cell.querySelector('span')?.getAttribute('title')).toBe('<br>');
+        expect(cell.querySelector('code, .md-inline-code')?.textContent).toBe('<br>');
+        expect(cell.textContent).not.toContain('alert');
     });
 
     it('preserves existing link rendering when a title contains literal break markup', () => {

@@ -27,6 +27,7 @@ import type { ISDKService, IAvailabilityResult, IModelInfo, IInvocationResult, T
 import { RewindUnsupportedError, CompactUnsupportedError } from './sdk-service-interface';
 import type { IAccountQuotaResult, IAccountQuotaSnapshot } from './copilot-sdk-service';
 import type { ToolCall } from './tool-call';
+import { randomUUID } from 'crypto';
 import { sdkServiceRegistry, CODEX_PROVIDER } from './sdk-service-registry';
 import { WarmClientRegistry, makeWarmKey, WarmClientFactory } from './warm-client-registry';
 import type { WarmStateChangeListener, WarmStatus } from './warm-client-registry';
@@ -53,6 +54,7 @@ import * as readline from 'readline';
 import * as path from 'path';
 import * as os from 'os';
 import * as fs from 'fs/promises';
+import { separateTextBlock } from './text-blocks';
 
 // ============================================================================
 // Install mode detection
@@ -1452,8 +1454,9 @@ export class CodexSDKService implements ISDKService {
                 }
                 if (event.type === 'item.completed') {
                     if ((event.item?.type === 'agent_message' || event.item?.type === 'agentMessage') && event.item.text) {
-                        chunks.push(event.item.text);
-                        options.onStreamingChunk?.(event.item.text);
+                        const text = separateTextBlock(chunks[chunks.length - 1], event.item.text);
+                        chunks.push(text);
+                        options.onStreamingChunk?.(text);
                         continue;
                     }
                     await this.handleCodexToolItem(event.item, 'completed', options, toolCalls, startedToolCalls, completedToolCalls, fileChangeDiffTracker);
@@ -1599,6 +1602,10 @@ export class CodexSDKService implements ISDKService {
         completedToolCalls: Set<string>,
         fileChangeDiffTracker: CodexFileChangeDiffTracker,
     ): Promise<void> {
+        if (item?.type && this.normalizeCodexItemType(item.type) === 'todolist') {
+            this.emitCodexTodoList(item, options, toolCalls);
+            return;
+        }
         const effectivePhase = phase === 'updated' && this.isTerminalCodexToolItem(item) ? 'completed' : phase;
         const normalized = await this.normalizeCodexToolItem(item, effectivePhase, fileChangeDiffTracker);
         if (!normalized) return;
@@ -1662,6 +1669,32 @@ export class CodexSDKService implements ISDKService {
                 parameters: normalized.parameters,
                 result: normalized.result,
             });
+    }
+
+    /** Last todo_list contents reported per Codex item id, so unchanged updates are skipped. */
+    private readonly codexTodoSnapshots = new Map<string, string>();
+
+    /**
+     * Codex keeps its to-do list in one `todo_list` item that it updates as
+     * steps change. Each change is reported as its own completed `todo_list`
+     * call carrying the whole list, so the dashboard's checklist card can take
+     * the latest one, live and after a reload.
+     */
+    private emitCodexTodoList(item: NonNullable<CodexItemEvent['item']>, options: SendMessageOptions, toolCalls: Map<string, ToolCall>): void {
+        const raw = (item as { items?: unknown }).items;
+        const items = (Array.isArray(raw) ? raw : [])
+            .map(entry => ({ text: typeof entry?.text === 'string' ? entry.text : '', completed: !!entry?.completed }))
+            .filter(entry => entry.text.trim());
+        if (!item.id || items.length === 0) return;
+        const snapshot = JSON.stringify(items);
+        if (this.codexTodoSnapshots.get(item.id) === snapshot) return;
+        this.codexTodoSnapshots.set(item.id, snapshot);
+        const id = `${item.id}:todo:${randomUUID()}`;
+        const parameters = { items };
+        const now = new Date();
+        toolCalls.set(id, { id, name: 'todo_list', status: 'completed', startTime: now, endTime: now, args: parameters, result: '' });
+        this.emitToolEvent(options, { type: 'tool-start', toolCallId: id, toolName: 'todo_list', parameters });
+        this.emitToolEvent(options, { type: 'tool-complete', toolCallId: id, toolName: 'todo_list', parameters, result: '' });
     }
 
     private emitToolEvent(options: SendMessageOptions, event: ToolEvent): void {

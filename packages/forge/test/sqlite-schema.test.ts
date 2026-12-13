@@ -70,6 +70,7 @@ describe('sqlite-schema', () => {
             'idx_work_item_chat_bindings_workspace',
             'idx_processes_ws_status_activity',
             'idx_processes_ws_seen',
+            'idx_processes_ws_activity',
             'idx_task_groups_workspace_type',
             'idx_task_group_members_group',
             'idx_task_group_members_process',
@@ -195,6 +196,23 @@ describe('sqlite-schema', () => {
             expect(indexes.map(row => row.name)).toContain('idx_processes_ws_seen');
             expect(getSchemaVersion(db)).toBe(SCHEMA_VERSION);
         });
+
+        it('reads a workspace chat page in activity order without sorting the workspace', () => {
+            initializeDatabase(db);
+            const insert = db.prepare(`INSERT INTO processes
+                (id, workspace_id, status, start_time, last_event_at) VALUES (?, ?, ?, ?, ?)`);
+            for (let i = 0; i < 40; i++) {
+                const at = `2026-01-01T00:00:${String(i).padStart(2, '0')}.000Z`;
+                insert.run(`p-${i}`, i % 4 === 0 ? 'ws-2' : 'ws-1', i % 3 === 0 ? 'failed' : 'completed', at, at);
+            }
+            db.exec('ANALYZE');
+            // The inner page query of the native processes.summaries read.
+            const PAGE_SQL = 'SELECT * FROM processes WHERE workspace_id = ? ORDER BY last_event_at DESC LIMIT 5';
+            expect(plan(PAGE_SQL)).toContain('USING INDEX idx_processes_ws_activity');
+            expect(plan(PAGE_SQL)).not.toContain('TEMP B-TREE');
+            expect(db.prepare(PAGE_SQL).all<{ id: string }>('ws-1').map(row => row.id))
+                .toEqual(['p-39', 'p-38', 'p-37', 'p-35', 'p-34']);
+        });
     });
 
     describe('PRAGMAs', () => {
@@ -225,6 +243,7 @@ describe('sqlite-schema', () => {
                 initializeDatabase(fileDb);
                 expect(fileDb.pragma('journal_mode', { simple: true })).toBe('wal');
                 expect(fileDb.pragma('synchronous', { simple: true })).toBe(1);
+                expect(fileDb.pragma('journal_size_limit', { simple: true })).toBe(64 * 1024 * 1024);
                 fileDb.pragma('synchronous = FULL');
                 initializeDatabase(fileDb);
                 expect(fileDb.pragma('synchronous', { simple: true })).toBe(1);

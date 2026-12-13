@@ -32,6 +32,14 @@ function hasVerticalSpacing(bodies: string[]): boolean {
 }
 
 describe('canvas markdown preview block spacing', () => {
+    it.each(['h1', 'h2', 'p', 'ul', 'li', 'table', 'blockquote'])(
+        'styles shared-renderer documents (.markdown-body.md-document %s) like chat',
+        tag => {
+            const bodies = ruleBodiesFor(`.markdown-body.md-document ${tag}`);
+            expect(hasVerticalSpacing(bodies)).toBe(true);
+        },
+    );
+
     it.each(['h1', 'h2', 'h3', 'p', 'ul', 'ol', 'li', 'table', 'blockquote', 'hr'])(
         'styles .canvas-mermaid-preview .markdown-body %s with vertical margin',
         tag => {
@@ -45,7 +53,7 @@ describe('canvas markdown preview block spacing', () => {
         // The canvas selector must live in the same rule as the chat selector so
         // the two surfaces cannot drift apart silently.
         const paragraphRule = css.match(
-            /\.chat-message-content \.markdown-body p,\s*\.canvas-mermaid-preview \.markdown-body p\s*\{([^}]*)\}/,
+            /\.chat-message-content \.markdown-body p,\s*\.canvas-mermaid-preview \.markdown-body p,\s*\.markdown-body\.md-document p\s*\{([^}]*)\}/,
         );
         expect(paragraphRule).toBeTruthy();
         expect(paragraphRule![1]).toContain('margin');

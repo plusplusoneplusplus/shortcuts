@@ -16,7 +16,7 @@ import {
     bold,
     cyan,
 } from '../logger';
-import { loadConfigFile, createProcessStore } from '../config';
+import { loadConfigFile, createProcessStore, configFilePathForDataDir } from '../config';
 import { setupServerLogging } from '../server/logging/setup-server-logging';
 import type { ServeCommandOptions } from '../server/types';
 
@@ -162,6 +162,18 @@ export async function executeServe(options: ServeCommandOptions): Promise<number
 // ============================================================================
 
 /**
+ * The config file a `coc serve` run should use: `--config <file>` when given,
+ * else `<data-dir>/config.yaml` when `--data-dir` is given on the command
+ * line, else undefined (the default `~/.coc/config.yaml`). A data dir that
+ * comes from the default config file's own `serve.dataDir` keeps that file.
+ */
+function resolveServeConfigPath(cliOptions: { config?: unknown; dataDir?: unknown }): string | undefined {
+    if (typeof cliOptions.config === 'string' && cliOptions.config) return resolveDataDir(cliOptions.config);
+    if (typeof cliOptions.dataDir === 'string' && cliOptions.dataDir) return configFilePathForDataDir(resolveDataDir(cliOptions.dataDir));
+    return undefined;
+}
+
+/**
  * Resolve data directory path, expanding `~` to home directory.
  */
 function resolveDataDir(dir: string): string {
@@ -217,4 +229,4 @@ function openBrowser(url: string): void {
 }
 
 // Export for testing
-export { resolveDataDir, printBanner, openBrowser };
+export { resolveDataDir, resolveServeConfigPath, printBanner, openBrowser };

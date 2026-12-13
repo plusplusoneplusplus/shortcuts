@@ -23,10 +23,6 @@ vi.mock('../../src/react/shared/MarkdownView', () => ({
     ),
 }));
 
-vi.mock('../../src/diff/markdown-renderer', () => ({
-    renderMarkdownToHtml: (s: string) => `<p>${s}</p>`,
-}));
-
 function makeTurn(overrides: Partial<ClientConversationTurn> = {}): ClientConversationTurn {
     return {
         role: 'user',
@@ -136,6 +132,16 @@ describe('ConversationTurnBubble redesign — meta row hover behavior', () => {
         expect(bar.className).toContain('absolute');
         expect(bar.className).toContain('opacity-0');
         expect(bar.className).toContain('group-hover:opacity-100');
+    });
+
+    it('assistant action bar sits on its own row under the reply, so it never covers a tool-calls bar', () => {
+        const { container } = render(<ConversationTurnBubble turn={makeTurn({ role: 'assistant' })} />);
+        const body = container.querySelector('.turn-body') as HTMLElement;
+        const bar = body.querySelector('[data-testid="turn-action-bar"]') as HTMLElement;
+        expect(body.className).toContain('pb-6');
+        expect(bar.className).toContain('bottom-0');
+        expect(bar.className).not.toContain('-top-4');
+        expect((body.querySelector('[data-testid="turn-more-menu"]') as HTMLElement).className).toContain('left-0');
     });
 });
 

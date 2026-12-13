@@ -165,11 +165,17 @@ describe('AC-01 selection and lifecycle', () => {
         expect(select.value).toBe('connected');
         await waitFor(() => expect(select.options.length).toBe(4));
         const texts = [...select.options].map(o => o.textContent);
-        expect(texts[0]).toBe('desk — connected server');
-        expect(texts[1]).toBe('build-box (127.0.0.1:5001) — Online');
-        expect(texts[2]).toBe('build-box (127.0.0.1:5002) — Online');
+        // Names only, plus status words for a machine that is not reachable.
+        expect(texts[0]).toBe('desk');
+        expect(texts[1]).toBe('build-box (127.0.0.1:5001)');
+        expect(texts[2]).toBe('build-box (127.0.0.1:5002)');
         expect(texts[3]).toBe('laptop — Offline');
-        expect(screen.getByTestId('admin-machine-status').textContent).toContain('Connected server');
+        // Ready: the dot says it; the words stay for screen readers only.
+        const status = screen.getByTestId('admin-machine-status');
+        await waitFor(() => expect(status.getAttribute('data-phase')).toBe('ready'));
+        expect(status.className).toBe('sr-only');
+        expect(screen.queryByText('Configure machine')).toBeNull();
+        expect(select.getAttribute('aria-label')).toBe('Machine to configure');
     });
 
     it('keeps the target while Admin content changes and resets on a genuine reopen', async () => {

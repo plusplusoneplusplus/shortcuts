@@ -61,6 +61,7 @@ import * as path from 'path';
 import * as readline from 'readline';
 import { acquireClaudeCredential } from '@plusplusoneplusplus/coc-native';
 import { buildClaudePluginQueryOptions } from './claude-plugins';
+import { separateTextBlock } from './text-blocks';
 
 // ============================================================================
 // @anthropic-ai/claude-agent-sdk type stubs
@@ -1570,18 +1571,24 @@ export class ClaudeSDKService implements ISDKService {
                 if (abortController.signal.aborted) break;
                 if (this.isAssistantMessage(msg)) {
                     const isMainAgent = !msg.parent_tool_use_id;
+                    // Blocks of one message are one reply; only a new message
+                    // (text after a tool call) starts a new paragraph.
+                    let firstText = true;
                     for (const block of msg.message.content) {
                         if (this.isClaudeTextBlock(block)) {
-                            chunks.push(block.text);
-                            options.onStreamingChunk?.(block.text);
+                            const text = firstText ? separateTextBlock(chunks[chunks.length - 1], block.text) : block.text;
+                            firstText = false;
+                            chunks.push(text);
+                            options.onStreamingChunk?.(text);
                             if (isMainAgent) answerFallback.onText();
                         } else if (isMainAgent && isClaudeThinkingBlock(block)) {
                             answerFallback.onThinking(block.thinking);
                         } else if (this.isClaudeToolUseBlock(block)) {
                             const recovered = isMainAgent ? answerFallback.onToolUse(normalizeClaudeToolName(block.name)) : undefined;
                             if (recovered) {
-                                chunks.push(recovered);
-                                options.onStreamingChunk?.(recovered);
+                                const text = separateTextBlock(chunks[chunks.length - 1], recovered);
+                                chunks.push(text);
+                                options.onStreamingChunk?.(text);
                             }
                             this.handleClaudeToolUse(block, options, toolCalls, startedToolCalls, msg.parent_tool_use_id ?? undefined, activeToolCalls);
                             // A tool launched with run_in_background keeps the
@@ -3381,10 +3388,16 @@ function addClaudeUsage(current: TokenUsage | undefined, msg: Pick<ClaudeResultM
     if (!msg.usage) return current;
 
     const result = current ? { ...current } : emptyClaudeTokenUsage();
-    result.inputTokens += claudeUsageNumber(msg.usage.input_tokens);
+    // Claude's `input_tokens` counts only the uncached part of the prompt.
+    // TokenUsage.inputTokens is the whole prompt (cache reads and writes
+    // included), as the other providers report it and as the usage views and
+    // cost estimates read it, so add the cache counts in.
+    const cacheRead = claudeUsageNumber(msg.usage.cache_read_input_tokens);
+    const cacheWrite = claudeUsageNumber(msg.usage.cache_creation_input_tokens);
+    result.inputTokens += claudeUsageNumber(msg.usage.input_tokens) + cacheRead + cacheWrite;
     result.outputTokens += claudeUsageNumber(msg.usage.output_tokens);
-    result.cacheReadTokens += claudeUsageNumber(msg.usage.cache_read_input_tokens);
-    result.cacheWriteTokens += claudeUsageNumber(msg.usage.cache_creation_input_tokens);
+    result.cacheReadTokens += cacheRead;
+    result.cacheWriteTokens += cacheWrite;
     result.totalTokens = result.inputTokens + result.outputTokens;
     result.turnCount += Math.max(1, claudeUsageNumber(msg.num_turns));
     if (msg.total_cost_usd != null && Number.isFinite(msg.total_cost_usd)) {

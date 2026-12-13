@@ -1547,11 +1547,22 @@ dependencies = [
 ]
 
 [[package]]
+name = "messaging-core"
+version = "0.1.0"
+dependencies = [
+ "async-trait",
+ "chrono",
+ "messaging-connector",
+ "tokio",
+]
+
+[[package]]
 name = "messaging-node"
 version = "0.1.0"
 dependencies = [
  "async-trait",
  "messaging-connector",
+ "messaging-core",
  "napi",
  "napi-build",
  "napi-derive",
@@ -2587,6 +2598,7 @@ dependencies = [
  "futures-util",
  "html-escape",
  "httpdate",
+ "messaging-core",
  "percent-encoding",
  "reqwest",
  "rustls",

@@ -466,7 +466,10 @@ export function registerRepoRoutes(routes: Route[], dataDir: string, service?: R
                 res.writeHead(200, { 'Content-Type': 'application/json' });
                 res.end(JSON.stringify(blob));
             } catch (err) {
-                if (err instanceof Error && (err.message.includes('not found') || err.message.includes('File not found'))) {
+                // A directory (such as an untracked nested repo) is a bad request, not a server error.
+                if (err instanceof Error && err.message.startsWith('Not a file')) {
+                    send400(res, err.message);
+                } else if (err instanceof Error && (err.message.includes('not found') || err.message.includes('File not found'))) {
                     send404(res, `Path not found: ${err.message}`);
                 } else {
                     send500(res, err instanceof Error ? err.message : String(err));

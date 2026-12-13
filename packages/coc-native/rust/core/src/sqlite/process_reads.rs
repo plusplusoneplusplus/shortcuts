@@ -355,13 +355,29 @@ fn with_summary_page<T>(
             params_from_iter(&values),
             |row| row.get(0),
         )?;
-        let mut sql = format!(
+        // Pick the page first, then compute the per-row columns for it alone.
+        // Sorting the full SELECT made SQLite evaluate the correlated
+        // last-reply and folder subqueries (and the metadata JSON) for every
+        // matching process before LIMIT applied: 20-40 s on a large database.
+        let mut page = format!("SELECT * FROM processes {where_clause} ORDER BY last_event_at DESC");
+        if let Some(limit) = filter.limit {
+            page.push_str(" LIMIT ?");
+            values.push(Value::Integer(limit));
+        } else if filter.offset.is_some() {
+            page.push_str(" LIMIT -1");
+        }
+        if let Some(offset) = filter.offset {
+            page.push_str(" OFFSET ?");
+            values.push(Value::Integer(offset));
+        }
+        let sql = format!(
             "SELECT id, workspace_id, status, type, start_time, end_time, prompt_preview, error, \
              parent_process_id, title, custom_title, last_message_preview, last_event_at, pinned_at, archived, \
              COALESCE(json_array_length(json_extract(metadata, '$.__pendingAskUser')), 0) AS pending_ask_user_count, \
              json_extract(metadata, '$.compaction') AS compaction_json, \
              metadata -> '$.botControl' AS bot_control_json, \
              json_extract(metadata, '$.threadResolution') AS thread_resolution_json, \
+             json_extract(metadata, '$.liveStatus.text') AS live_status, \
              (SELECT substr(t.content, 1, 400) FROM conversation_turns t \
               WHERE t.process_id = processes.id AND t.role = 'assistant' AND trim(COALESCE(t.content, '')) <> '' \
               ORDER BY t.turn_index DESC LIMIT 1) AS last_reply_preview, \
@@ -369,16 +385,8 @@ fn with_summary_page<T>(
               JOIN task_groups g ON g.workspace_id = m.workspace_id AND g.group_id = m.group_id \
               WHERE g.type = 'chat-folder' AND m.process_id = processes.id \
               ORDER BY m.linked_at DESC, m.id DESC LIMIT 1) AS folder_id \
-             FROM processes {where_clause} ORDER BY last_event_at DESC"
+             FROM ({page}) processes ORDER BY last_event_at DESC"
         );
-        if let Some(limit) = filter.limit {
-            sql.push_str(" LIMIT ?");
-            values.push(Value::Integer(limit));
-        }
-        if let Some(offset) = filter.offset {
-            sql.push_str(" OFFSET ?");
-            values.push(Value::Integer(offset));
-        }
         let rows = read(&snapshot, &sql, &values)?;
         snapshot.commit()?;
         Ok((total, rows))

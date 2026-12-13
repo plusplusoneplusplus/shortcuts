@@ -471,7 +471,8 @@ export function registerTaskRoutes(routes: Route[], store: ProcessStore, dataDir
     });
 
     // GET /api/workspaces/:id/files/image — Serve local image file as raw binary.
-    // Used to proxy local paths from LLM-generated ![alt](path) markdown in chat.
+    // Used to proxy local paths from LLM-generated ![alt](path) markdown in chat and
+    // relative images in rendered Markdown documents.
     // Security: restricted to image extensions only; relies on OS file permissions.
     routes.push({
         method: 'GET',
@@ -499,7 +500,8 @@ export function registerTaskRoutes(routes: Route[], store: ProcessStore, dataDir
             if (!contentType) return sendError(res, 415, 'Unsupported image type');
 
             try {
-                const data = await fs.promises.readFile(filePath);
+                // Relative paths (images a Markdown document links) resolve against the workspace root.
+                const data = await fs.promises.readFile(path.resolve(ws.rootPath, filePath));
                 res.writeHead(200, {
                     'Content-Type': contentType,
                     'Content-Length': data.length,
