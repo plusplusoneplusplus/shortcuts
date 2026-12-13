@@ -236,8 +236,6 @@ export function isIdleForProviderSwitch(
  * fields plus the content/attachment values the route computed from the body.
  */
 export interface FollowUpMessageInput {
-    /** Server-owned remote result assessment; persists its owner guard through buffering. */
-    sentinelRemoteResultReview?: boolean;
     /** AI-facing content (skill tokens preserved). */
     content: string;
     /** Content as shown in the conversation bubble (skills directive prepended). */
@@ -428,7 +426,7 @@ export class ProcessMessageDeliveryService {
             const validate = (current: AIProcess | undefined) => {
                 if (!current || current.id !== processId || current.type !== 'chat' || current.archived
                     || current.metadata?.workspaceId !== workspaceId
-                    || ['sentinel', 'ralph'].includes(normalizeChatModeOrDefault(current.metadata?.mode))
+                    || normalizeChatModeOrDefault(current.metadata?.mode) === 'ralph'
                     || getStoppedChatResumeUnavailableMessage(current)
                     || (current.status === 'cancelled' && !readActiveProviderSession(current).sessionId)
                     || readActiveProviderSession(current).provider !== binding.provider
@@ -495,7 +493,7 @@ export class ProcessMessageDeliveryService {
         workspaceId: string,
         processId: string,
         receiptId: string,
-        input: Pick<FollowUpMessageInput, 'content' | 'displayContent' | 'turnSource' | 'sentinelRemoteResultReview'> & { respectQueueBarriers?: boolean },
+        input: Pick<FollowUpMessageInput, 'content' | 'displayContent' | 'turnSource'> & { respectQueueBarriers?: boolean },
         validateAdmission?: (process: AIProcess | undefined) => void,
     ): Promise<DeliveryResult> {
         return this.deliverReceipt(workspaceId, processId, receiptId, input, 'review', validateAdmission);
@@ -511,7 +509,7 @@ export class ProcessMessageDeliveryService {
 
     private async deliverReceipt(
         workspaceId: string, processId: string, receiptId: string,
-        input: Pick<FollowUpMessageInput, 'content' | 'displayContent' | 'turnSource' | 'sentinelRemoteResultReview'> & { respectQueueBarriers?: boolean },
+        input: Pick<FollowUpMessageInput, 'content' | 'displayContent' | 'turnSource'> & { respectQueueBarriers?: boolean },
         kind: 'review' | 'pr-repair',
         validateAdmission?: (process: AIProcess | undefined) => void,
     ): Promise<DeliveryResult> {
@@ -627,7 +625,6 @@ export class ProcessMessageDeliveryService {
             : {};
         const reviewContext = {
             ...(input.browserDemo ? { browserDemo: input.browserDemo } : {}),
-            ...(input.sentinelRemoteResultReview ? { sentinelRemoteResultReview: true } : {}),
         };
 
         // Turn index this message will occupy — the cutoff a reconstructed

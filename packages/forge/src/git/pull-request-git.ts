@@ -1,4 +1,5 @@
 import { execGitAsync, type ExecGitOptions } from './exec';
+import { gitNetworkEnv } from './network-env';
 import { addWorktree, removeWorktree, worktreeExecutionPath } from './worktrees';
 import { resolveWorkspaceExecutionContext, translatePathForHostFilesystem } from '@plusplusoneplusplus/coc-core/platform';
 
@@ -58,8 +59,8 @@ export function createPullRequestGit(run: PullRequestGitRunner = runNative) {
                 return true;
             } catch { return false; }
         },
-        fetchBranch: (repoRoot: string, base: string): Promise<string> => run(repoRoot, ['fetch', 'origin', base], {
-            timeout: LONG_RUNNING_TIMEOUT, env: NO_PROMPT,
+        fetchBranch: async (repoRoot: string, base: string): Promise<string> => run(repoRoot, ['fetch', 'origin', base], {
+            timeout: LONG_RUNNING_TIMEOUT, env: { ...(await gitNetworkEnv(repoRoot)), ...NO_PROMPT },
         }),
         shortSha: (repoRoot: string, sha: string): Promise<string> => run(repoRoot, ['rev-parse', '--short', sha]),
         commitSubject: (repoRoot: string, sha: string): Promise<string> => run(repoRoot, ['log', '-1', '--pretty=%s', sha]),
@@ -79,14 +80,14 @@ export function createPullRequestGit(run: PullRequestGitRunner = runNative) {
         status: (repoRoot: string): Promise<string> => run(repoRoot, ['status', '--porcelain']),
         rebase: (repoRoot: string, base: string): Promise<string> => run(repoRoot, ['rebase', `origin/${base}`], { timeout: LONG_RUNNING_TIMEOUT }),
         abortRebase: (repoRoot: string): Promise<string> => run(repoRoot, ['rebase', '--abort']),
-        pushBranch: (repoRoot: string, branch: string): Promise<string> => run(repoRoot, ['push', '-u', 'origin', branch], {
-            timeout: LONG_RUNNING_TIMEOUT, env: NO_PROMPT,
+        pushBranch: async (repoRoot: string, branch: string): Promise<string> => run(repoRoot, ['push', '-u', 'origin', branch], {
+            timeout: LONG_RUNNING_TIMEOUT, env: { ...(await gitNetworkEnv(repoRoot)), ...NO_PROMPT },
         }),
         currentBranch: (repoRoot: string): Promise<string> => run(repoRoot, ['rev-parse', '--abbrev-ref', 'HEAD']),
         headSha: (repoRoot: string): Promise<string> => run(repoRoot, ['rev-parse', 'HEAD']),
         async remoteBranchSha(repoRoot: string, branch: string): Promise<string> {
             const line = await run(repoRoot, ['ls-remote', '--heads', 'origin', `refs/heads/${branch}`], {
-                timeout: PROBE_TIMEOUT, env: NO_PROMPT,
+                timeout: PROBE_TIMEOUT, env: { ...(await gitNetworkEnv(repoRoot)), ...NO_PROMPT },
             });
             return line.split(/\s+/)[0] ?? '';
         },

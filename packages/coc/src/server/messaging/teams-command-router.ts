@@ -24,7 +24,6 @@ import {
     type MessagingCompactor, type MessagingQuotaSource,
 } from './messaging-commands';
 import { RemoteRefMemory, type MessagingRemoteDirectory } from './remote-browse';
-import type { MessagingHandOff, MessagingHandOffTarget } from './job-handoff';
 import type { MessagingJobOrigin } from './job-notices';
 import { LocalTopicMemory, localTopicsReply, resolveLocalTopic, type LocalTopicQueue } from './local-topics';
 import { IncomingImagesError, MAX_MESSAGING_IMAGES } from './incoming-images';
@@ -94,14 +93,11 @@ export interface TeamsCommandRouterDeps {
     /** Local + remote repo directory for read-only `list remotes` / `list topics <ref>`. */
     remotes?: MessagingRemoteDirectory;
     topicQueue?: LocalTopicQueue;
-    /** Mode-prefixed messages to a sentinel start a separate handed-off job. */
-    handOff?: MessagingHandOff;
-    admitImageHandOff?: (msg: InboundTeamsMessage, target: MessagingHandOffTarget, message: string, origin: MessagingJobOrigin) => Promise<{ taskId: string; duplicate: boolean }>;
     resolvePendingImageTarget?: (processId: string) => { workspaceId: string; chatId: string } | null;
     validateImageTarget?: (msg: InboundTeamsMessage, workspaceId: string) => Promise<void>;
     bindImageRoot?: (msg: InboundTeamsMessage, workspaceId: string, processId: string | null) => Promise<void>;
-    /** Where a job handed off from `msg` reports back; undefined while the channel is unknown. */
-    handOffOrigin?: (msg: InboundTeamsMessage) => MessagingJobOrigin | undefined;
+    /** Where a job started from `msg` reports back; undefined while the channel is unknown. */
+    jobOrigin?: (msg: InboundTeamsMessage) => MessagingJobOrigin | undefined;
     /** Send a reply back to Teams. */
     sendReply: (text: string, replyToId?: string) => Promise<void>;
     /** Data directory for persisting user state. */
@@ -398,8 +394,6 @@ export class TeamsCommandRouter {
                         else binding.taskId = toTaskId(orchestratorId);
                     }
                 }
-                const threadTarget = binding.process?.id ?? (binding.taskId ? toQueueProcessId(binding.taskId) : undefined);
-                if (await this.tryHandOff(msg, threadTarget, message, mode, observe, binding.workspaceId)) return;
                 const newChat = !binding.process && !binding.taskId;
                 const admission: { duplicate: boolean; taskId?: string } | null | undefined = binding.process
                     ? await this.deps.admitFollowUp?.(msg, binding.process, message, mode)
@@ -549,7 +543,7 @@ export class TeamsCommandRouter {
         if (command.type === 'compact') {
             await this.deps.sendReply(await compactChatReply(this.deps.store, this.deps.compact,
                 { workspaceId: target.workspaceId, processId: target.process.id }, command.args,
-                escapeTeamsMarkdown, this.deps.handOffOrigin?.(msg),
+                escapeTeamsMarkdown, this.deps.jobOrigin?.(msg),
                 'The channel Sentinel is unavailable. Update the channel binding.'), destination);
             return;
         }
@@ -565,7 +559,6 @@ export class TeamsCommandRouter {
             await this.deps.sendReply('Teams answer relay is unavailable. Enable it before using the channel binding.', destination);
             return;
         }
-        if (await this.tryHandOff(msg, target.process.id, command.args, command.mode, observe, target.workspaceId)) return;
         const admission = await this.deps.admitFollowUp(msg, target.process, command.args, command.mode);
         if (admission.duplicate) return;
         observe?.('dispatch-follow-up');
@@ -591,7 +584,7 @@ export class TeamsCommandRouter {
             ...TEAMS_FORMAT,
             helpFormat: TEAMS_FORMAT,
             compact: this.deps.compact,
-            compactOrigin: msg && this.deps.handOffOrigin?.(msg) ? { ...this.deps.handOffOrigin(msg)!, threadId: msg.replyToMessageId ?? msg.messageId } : undefined,
+            compactOrigin: msg && this.deps.jobOrigin?.(msg) ? { ...this.deps.jobOrigin(msg)!, threadId: msg.replyToMessageId ?? msg.messageId } : undefined,
             remotes: this.deps.remotes,
             remoteRefs: this.remoteRefs.slot(chatKey),
             localTopics: this.localTopics.slot(`user\0${chatKey}`),
@@ -656,7 +649,7 @@ export class TeamsCommandRouter {
             const processId = binding?.process?.id ?? (binding?.taskId ? toQueueProcessId(binding.taskId) : undefined);
             await this.deps.sendReply(processId
                 ? await compactChatReply(this.deps.store, this.deps.compact,
-                    { processId, workspaceId: binding!.workspaceId }, command.args, escapeTeamsMarkdown, this.deps.handOffOrigin?.(msg) ? { ...this.deps.handOffOrigin(msg)!, threadId: root } : undefined)
+                    { processId, workspaceId: binding!.workspaceId }, command.args, escapeTeamsMarkdown, this.deps.jobOrigin?.(msg) ? { ...this.deps.jobOrigin(msg)!, threadId: root } : undefined)
                 : THREAD_NO_TOPIC_REPLY, root);
             return;
         }
@@ -734,8 +727,6 @@ export class TeamsCommandRouter {
             await this.deps.sendReply(`❌ Chat "${chatId}" not found.`, msg.messageId);
             return;
         }
-        if (await this.tryHandOff(msg, process.id, message, mode, observe, String(process.metadata?.workspaceId))) return;
-
         if (this.deps.admitFollowUp) {
             const admission = await this.deps.admitFollowUp(msg, process, message, mode);
             if (admission.duplicate) return;
@@ -775,8 +766,7 @@ export class TeamsCommandRouter {
             if (targetProcess && state.selectedTopic && targetProcess.metadata?.workspaceId !== state.selectedRepo) {
                 throw new Error('Teams conversation target is unavailable');
             }
-            const handOffTarget = targetProcess?.id ?? (targetId.startsWith('queue_') ? targetId : toQueueProcessId(targetId));
-            if (await this.tryHandOff(msg, handOffTarget, message, mode, observe, state.selectedTopic ? state.selectedRepo ?? undefined : undefined)) return;
+            const queueTarget = targetProcess?.id ?? (targetId.startsWith('queue_') ? targetId : toQueueProcessId(targetId));
             if (targetProcess) {
                 targetId = targetProcess.id;
             } else {
@@ -789,13 +779,11 @@ export class TeamsCommandRouter {
                     return;
                 }
                 // The first turn may have completed while pending admission was resolving.
-                targetProcess = await this.deps.store.getProcess(handOffTarget, state.selectedTopic ? state.selectedRepo ?? undefined : undefined);
+                targetProcess = await this.deps.store.getProcess(queueTarget, state.selectedTopic ? state.selectedRepo ?? undefined : undefined);
                 if (targetProcess) {
                     if (state.selectedTopic && targetProcess.metadata?.workspaceId !== state.selectedRepo) {
                         throw new Error('Teams conversation target is unavailable');
                     }
-                    if (await this.tryHandOff(msg, targetProcess.id, message, mode, observe,
-                        state.selectedTopic ? state.selectedRepo ?? undefined : undefined)) return;
                     targetId = targetProcess.id;
                 } else {
                     if (msg.images?.length || state.selectedTopic) throw new Error('Teams conversation target is unavailable');
@@ -838,38 +826,6 @@ export class TeamsCommandRouter {
                 msg, () => this.deps.acknowledgeNewChat?.(taskId),
             );
         }
-    }
-
-    /**
-     * A mode-prefixed message to a sentinel starts a separate job instead of a
-     * sentinel turn; true when it did. The thread's selection is unchanged.
-     */
-    private async tryHandOff(
-        msg: InboundTeamsMessage, targetProcessId: string | undefined, message: string,
-        mode: MessagingChatMode | undefined, observe?: (type: TeamsEventType) => void, workspaceId?: string,
-    ): Promise<boolean> {
-        const target = await this.deps.handOff?.resolve(targetProcessId, mode);
-        if (!target) return false;
-        if (this.stopped) throw new Error('Teams message admission is unavailable');
-        if (workspaceId && target.workspaceId !== workspaceId) throw new Error('Teams conversation target is unavailable');
-        const origin = this.deps.handOffOrigin?.(msg);
-        if (!origin) throw new Error('Teams hand-off origin is unavailable');
-        if (msg.images?.length) {
-            if (!this.deps.admitImageHandOff) throw new IncomingImagesError('storage');
-            const admission = await this.deps.admitImageHandOff(msg, target, message, origin);
-            if (admission.duplicate) return true;
-        } else {
-            // Bound-thread replies are deduplicated by message id, like thread commands.
-            if ((msg.replyToMessageId || this.deps.fixedChannel) && this.deps.isAnswerRelayEnabled?.() === true) {
-                const commandMessage = msg.replyToMessageId ? msg : { ...msg, replyToMessageId: msg.messageId };
-                if (this.deps.hasThreadCommand?.(commandMessage)) return true;
-                this.deps.recordThreadCommand?.(commandMessage);
-            }
-            await this.deps.handOff!.start(target, message, origin);
-        }
-        observe?.('dispatch-queued');
-        await this.sendAcceptance(`🚀 Started a separate ${target.mode} job. A notice follows when it finishes.`, msg, () => undefined);
-        return true;
     }
 
     private async sendAcceptance(text: string, msg: InboundTeamsMessage, settle: () => Promise<void> | undefined): Promise<void> {

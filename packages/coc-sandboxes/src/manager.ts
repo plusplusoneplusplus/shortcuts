@@ -50,8 +50,11 @@ export type SandboxGitRunner = (args: string[], cwd: string, opts?: { network?: 
  * each server clones as itself.
  */
 export interface GitCredentialSource {
-    /** An HTTP header for clone/fetch over `https://<host>/`, or undefined to use the machine's Git credentials as they are. */
-    headerFor(host: string): Promise<string | undefined>;
+    /**
+     * An HTTP header for clone/fetch over `https://<host>/` (for the repository
+     * at `repoUrl` when given), or undefined to use the machine's Git credentials as they are.
+     */
+    headerFor(host: string, repoUrl?: string): Promise<string | undefined>;
     /** Whether this machine can clone from `host`, and with which sign-in. */
     check(host: string): Promise<SandboxHostAuth>;
 }
@@ -610,7 +613,7 @@ export class SandboxManager {
     /** Extra Git config for a clone/fetch: the host's sign-in header, for https URLs only. */
     private async networkEnv(parsed: ParsedRepoUrl): Promise<Record<string, string> | undefined> {
         if (!this.options.credentials || !/^https:\/\//i.test(parsed.url)) {return undefined;}
-        const header = await this.options.credentials.headerFor(parsed.host).catch(() => undefined);
+        const header = await this.options.credentials.headerFor(parsed.host, parsed.url);
         if (!header) {return undefined;}
         return { GIT_CONFIG_COUNT: '1', GIT_CONFIG_KEY_0: `http.https://${parsed.host}/.extraheader`, GIT_CONFIG_VALUE_0: header };
     }

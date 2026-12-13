@@ -6,7 +6,6 @@ import { TaskQueueManager, toQueueProcessId, type AIProcess } from '@plusplusone
 import { createMockProcessStore, createProcessFixture } from '../../helpers/mock-process-store';
 import { DelegatedJobStore, MAX_RESULT_SUMMARY } from '../../../src/server/delegation/delegated-job-store';
 import { DelegatedJobResults } from '../../../src/server/delegation/delegated-job-results';
-import { createSentinelDelegationEnqueue } from '../../../src/server/delegation/sentinel-delegation-enqueue';
 import { RalphSessionStore } from '../../../src/server/ralph/ralph-session-store';
 import { orchestrateRalphIteration } from '../../../src/server/ralph/orchestrate-iteration';
 import { _clearFinalCheckEnqueuedSet } from '../../../src/server/ralph/enqueue-final-check';

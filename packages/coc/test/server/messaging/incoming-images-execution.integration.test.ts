@@ -17,7 +17,6 @@ import { WhatsAppBindings } from '../../../src/server/messaging/whatsapp-binding
 import { WhatsAppCommandRouter } from '../../../src/server/messaging/whatsapp-command-router';
 import { WhatsAppAnswerRelay } from '../../../src/server/messaging/whatsapp-answer-relay';
 import { incomingImageTaskPayload } from '../../../src/server/messaging/incoming-images';
-import { createMessagingHandOff } from '../../../src/server/messaging/job-handoff';
 import { PENDING_IMAGE_TTL_MS } from '../../../src/server/messaging/pending-images';
 import { CHAT_IMAGE_FAILURE_TEXT } from '../../../src/server/executors/chat-image-policy';
 import { writeRepoPreferences } from '../../../src/server/preferences-handler';
@@ -156,9 +155,6 @@ async function harness(platform: 'whatsapp' | 'teams', provider: 'copilot' | 'co
     const facade = queue.createAggregateQueueFacade();
     const sends: string[] = [];
     const questions = { register: vi.fn(), tryAnswer: vi.fn(async () => false) };
-    const handOff = createMessagingHandOff({
-        store, queue: facade, enqueue: input => queue.enqueue(input), jobNotices: { track: vi.fn() },
-    });
     let transport: Awaited<ReturnType<typeof whatsappTransport>>;
     let disconnect: () => void;
     if (platform === 'whatsapp') {
@@ -171,7 +167,6 @@ async function harness(platform: 'whatsapp' | 'teams', provider: 'copilot' | 'co
             dataDir, bindings, store, groupJid: () => GROUP, getTask: id => facade.getTask(id),
             send, react: vi.fn(async () => {}),
             questions,
-            handOff,
             enqueue: (workspaceId, prompt, mode, processId, id, botControl, images) => queue.enqueue({
                 id, processId, botControl, type: 'chat', repoId: workspaceId, priority: 'normal', config: {},
                 payload: { kind: 'chat', ...execution(workspaceId), prompt, mode: mode ?? 'ask', workspaceId, relayRequestId: id,
@@ -201,7 +196,6 @@ async function harness(platform: 'whatsapp' | 'teams', provider: 'copilot' | 'co
         registerTeamsMessagingRoutes([], {
             dataDir, store, manager, relayQueue: facade, getAnswerRelayEnabled: () => true,
             questionRelay: questions,
-            handOff,
             getBotManagedConversationsEnabled: () => false,
             enqueueChat: async () => { throw new Error('Expected admitted image turn'); },
             executeFollowUp: async () => { throw new Error('Expected admitted image follow-up'); },
