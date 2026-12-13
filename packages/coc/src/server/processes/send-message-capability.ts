@@ -18,7 +18,7 @@ import { ProcessMessageDeliveryService, type FollowUpMessageInput } from './proc
 
 export function createSendMessageCapability(store: ProcessStore, bridge: QueueExecutorBridge): SendMessageFn {
     return async (input) => {
-        const { processId, content, mode, model, effort, deliveryMode } = input;
+        const { processId, content, mode, model, effort, deliveryMode, relayFrom } = input;
         let proc = await store.getProcess(processId);
         if (!proc && isQueueProcessId(processId)) {
             proc = await store.getProcess(toTaskId(processId));
@@ -50,6 +50,7 @@ export function createSendMessageCapability(store: ProcessStore, bridge: QueueEx
             mode: followUpMode,
             ...(model ? { model } : {}),
             ...(effort ? { effort } : {}),
+            ...(relayFrom ? { relayFrom } : {}),
         };
         const result = await new ProcessMessageDeliveryService({ store, bridge }).deliver(proc, deliveryInput);
         return { turnIndex: result.turnIndex };

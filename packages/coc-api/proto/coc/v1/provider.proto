@@ -2,9 +2,17 @@ syntax = "proto3";
 
 package coc.v1;
 
-// ProviderService lists the AI providers a chat can use.
+// ProviderService lists the AI providers a chat can use, and each
+// provider's model catalog with the user's model settings.
 service ProviderService {
   rpc ListProviders(ListProvidersRequest) returns (ListProvidersResponse);
+  // Every model the provider offers, turned on or not.
+  rpc ListModels(ListModelsRequest) returns (ListModelsResponse);
+  // Which models the model pickers offer.
+  rpc SetEnabledModels(SetEnabledModelsRequest) returns (SetEnabledModelsResponse);
+  // The effort each model runs at when a chat doesn't pick one.
+  rpc ListModelEfforts(ListModelEffortsRequest) returns (ListModelEffortsResponse);
+  rpc SetModelEffort(SetModelEffortRequest) returns (SetModelEffortResponse);
 }
 
 message Provider {
@@ -27,6 +35,16 @@ message Model {
   // Effort levels this model accepts, lowest first; empty = none.
   repeated Effort efforts = 3;
   string default_effort = 4;
+  // ListModels only: whether the model pickers offer it.
+  bool enabled = 5;
+  // ListModels only; 0 when unknown.
+  int64 context_window_tokens = 6;
+  int64 max_prompt_tokens = 7;
+  bool vision = 8;
+  // Premium request multiplier; 0 when unknown.
+  double billing_multiplier = 9;
+  // Largest context the long-context price tier covers; 0 = no such tier.
+  int64 long_context_max_tokens = 10;
 }
 
 message Effort {
@@ -40,4 +58,41 @@ message ListProvidersResponse {
   repeated Provider providers = 1;
   // The server's default choice for a new chat.
   string default_provider = 2;
+}
+
+message ListModelsRequest {
+  string provider = 1;
+}
+
+message ListModelsResponse {
+  repeated Model models = 1;
+}
+
+message SetEnabledModelsRequest {
+  string provider = 1;
+  repeated string model_ids = 2;
+}
+
+message SetEnabledModelsResponse {
+  repeated string model_ids = 1;
+}
+
+message ListModelEffortsRequest {
+  string provider = 1;
+}
+
+message ListModelEffortsResponse {
+  // Model id -> effort id, for models with a saved effort.
+  map<string, string> efforts = 1;
+}
+
+message SetModelEffortRequest {
+  string provider = 1;
+  string model_id = 2;
+  // Empty clears the saved effort.
+  string effort = 3;
+}
+
+message SetModelEffortResponse {
+  map<string, string> efforts = 1;
 }

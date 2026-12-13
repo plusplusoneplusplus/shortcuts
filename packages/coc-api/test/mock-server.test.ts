@@ -231,6 +231,17 @@ describe('mock CoC server', () => {
         }
     });
 
+    it('lists models with their settings and saves enabled models and efforts', async () => {
+        const providers = client(ProviderService);
+        expect((await providers.listModels({ provider: 'claude' })).models.map(m => [m.id, m.enabled])).toEqual([['sonnet', true], ['opus', true]]);
+        await providers.setEnabledModels({ provider: 'claude', modelIds: ['sonnet'] });
+        expect((await providers.listModels({ provider: 'claude' })).models.map(m => [m.id, m.enabled])).toEqual([['sonnet', true], ['opus', false]]);
+        expect((await providers.setModelEffort({ provider: 'claude', modelId: 'opus', effort: 'high' })).efforts).toEqual({ opus: 'high' });
+        expect((await providers.listModelEfforts({ provider: 'claude' })).efforts).toEqual({ opus: 'high' });
+        expect((await providers.setModelEffort({ provider: 'claude', modelId: 'opus', effort: '' })).efforts).toEqual({});
+        await expect(providers.listModels({ provider: 'nope' })).rejects.toMatchObject({ code: Code.InvalidArgument });
+    });
+
     it('sends at most once per idempotency key', async () => {
         const chats = client(ChatService);
         const a = await chats.sendMessage({ chatId: 'chat-global-2', text: 'retry me', idempotencyKey: 'k1' });

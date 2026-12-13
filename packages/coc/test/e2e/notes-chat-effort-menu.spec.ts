@@ -65,6 +65,12 @@ test('Notes Chat shows every effort tier outside the anchored settings popover',
                 body: JSON.stringify({ provider: 'copilot', models: [] }),
             }),
         );
+        await page.route('**/rpc/coc.v1.ProviderService/ListModels', route =>
+            route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ models: [] }) }),
+        );
+        await page.route('**/rpc/coc.v1.ProviderService/ListModelEfforts', route =>
+            route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ efforts: {} }) }),
+        );
         await page.route('**/api/agent-providers/*/effort-tiers', route =>
             route.fulfill({
                 status: 200,
