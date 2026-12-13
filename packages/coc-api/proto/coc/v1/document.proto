@@ -1,0 +1,99 @@
+syntax = "proto3";
+
+package coc.v1;
+
+import "google/protobuf/timestamp.proto";
+
+// DocumentService reads and edits the documents a chat or project keeps:
+// artifacts (Markdown, code and other records chats write) and notes
+// (Markdown pages in a repo's notes). Writes are checked against the
+// revision the client last read.
+service DocumentService {
+  rpc ListDocuments(ListDocumentsRequest) returns (ListDocumentsResponse);
+  rpc GetDocument(GetDocumentRequest) returns (GetDocumentResponse);
+  // Fails with ABORTED when base_revision is stale; read the document again,
+  // merge, and retry.
+  rpc UpdateDocument(UpdateDocumentRequest) returns (UpdateDocumentResponse);
+  rpc CreateDocument(CreateDocumentRequest) returns (CreateDocumentResponse);
+}
+
+enum DocumentKind {
+  DOCUMENT_KIND_UNSPECIFIED = 0;
+  DOCUMENT_KIND_ARTIFACT = 1;
+  DOCUMENT_KIND_NOTE = 2;
+}
+
+message Document {
+  // Opaque id.
+  string id = 1;
+  DocumentKind kind = 2;
+  string title = 3;
+  // "markdown", "code", "svg", "html", "excalidraw" or "image".
+  string format = 4;
+  // Code artifacts: the language, for example "swift".
+  string language = 5;
+  // Notes: the page's path inside the notes, for example "Plans/Launch.md".
+  string path = 6;
+  // Where the document lives; at most one of these is set.
+  string project_id = 7;
+  string repo_id = 8;
+  // Artifacts a chat wrote.
+  string chat_id = 9;
+  // Changes on every write; pass it back as base_revision.
+  string revision = 10;
+  google.protobuf.Timestamp updated_at = 11;
+  // False for formats a phone can only view (images, Excalidraw).
+  bool editable = 12;
+}
+
+message ListDocumentsRequest {
+  // Scope: a project, a repo, or one chat's artifacts. None of them means
+  // global chats.
+  string project_id = 1;
+  string repo_id = 2;
+  string chat_id = 3;
+  // Unset lists both kinds.
+  DocumentKind kind = 4;
+}
+
+message ListDocumentsResponse {
+  // Newest first.
+  repeated Document documents = 1;
+}
+
+message GetDocumentRequest {
+  string id = 1;
+}
+
+message GetDocumentResponse {
+  Document document = 1;
+  // Text; base64 for images.
+  string content = 2;
+}
+
+message UpdateDocumentRequest {
+  string id = 1;
+  string content = 2;
+  // The revision the edit is based on; empty skips the check.
+  string base_revision = 3;
+}
+
+message UpdateDocumentResponse {
+  Document document = 1;
+}
+
+message CreateDocumentRequest {
+  // Same scope as ListDocumentsRequest.
+  string project_id = 1;
+  string repo_id = 2;
+  string chat_id = 3;
+  // Artifacts are created as Markdown. Notes need a path ending in .md.
+  DocumentKind kind = 4;
+  string title = 5;
+  string path = 6;
+  string content = 7;
+}
+
+message CreateDocumentResponse {
+  Document document = 1;
+}

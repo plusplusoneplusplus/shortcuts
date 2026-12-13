@@ -7,7 +7,7 @@ import {
     API_VERSION, ChatKind, ChatService, ChatState, ProjectService, ProviderService, ServerService, createCocClient, createCocTransport,
     type WatchChatsResponse,
 } from '../src';
-import { DeviceService, PairingMode, decodePairingQr } from '../src';
+import { ChecksState, DeviceService, DocumentKind, DocumentService, PairingMode, PullRequestState, ScheduleRunStatus, ScheduleService, decodePairingQr } from '../src';
 import { createMockServices, startMockCocServer, type MockCocServer } from '../src/mock';
 
 /** Every service the generated code declares, found by scanning src/gen. */
@@ -132,6 +132,23 @@ describe('mock CoC server', () => {
         expect((await devices.listDevices({})).devices.map(d => [d.name, d.mode])).toEqual([['Phone', PairingMode.SSH], ['Tablet', PairingMode.DEV_TUNNEL]]);
         await devices.removeDevice({ id: device!.id });
         expect((await devices.listDevices({})).devices.map(d => d.name)).toEqual(['Tablet']);
+    });
+
+    it('lists, reads, edits with a revision check, and creates documents', async () => {
+        const docs = client(DocumentService);
+        const listed = await docs.listDocuments({ projectId: 'proj-coc' });
+        expect(listed.documents.map(d => d.id)).toEqual(['doc-plan', 'doc-snippet', 'doc-page', 'doc-logo', 'doc-photo', 'doc-diagram']);
+        expect((await docs.listDocuments({ chatId: 'chat-coc-api', kind: DocumentKind.ARTIFACT })).documents).toHaveLength(2);
+        expect((await docs.listDocuments({})).documents.map(d => d.id)).toEqual(['doc-kyoto']);
+        const { document, content } = await docs.getDocument({ id: 'doc-plan' });
+        expect(content).toContain('# iOS app plan');
+        const updated = await docs.updateDocument({ id: 'doc-plan', content: '# New', baseRevision: document!.revision });
+        expect(updated.document?.revision).toBe('2');
+        await expect(docs.updateDocument({ id: 'doc-plan', content: '# Stale', baseRevision: '1' })).rejects.toMatchObject({ code: Code.Aborted });
+        await expect(docs.updateDocument({ id: 'doc-diagram', content: '{}' })).rejects.toMatchObject({ code: Code.FailedPrecondition });
+        const note = await docs.createDocument({ repoId: 'repo-shortcuts', kind: DocumentKind.NOTE, path: 'Ideas/Todo.md', content: '# Todo' });
+        expect(note.document).toMatchObject({ kind: DocumentKind.NOTE, title: 'Todo', path: 'Ideas/Todo.md' });
+        await expect(docs.createDocument({ kind: DocumentKind.NOTE, path: 'x.txt' })).rejects.toMatchObject({ code: Code.InvalidArgument });
     });
 
     it('filters chats by project and kind and hides done ones by default', async () => {
@@ -294,5 +311,37 @@ describe('mock CoC server', () => {
 
     it('answers NotFound for unknown ids', async () => {
         await expect(client(ChatService).getChat({ id: 'nope' })).rejects.toMatchObject({ code: Code.NotFound });
+    });
+
+    it('searches chat titles and message text with highlighted snippets', async () => {
+        const chats = client(ChatService);
+        const byTitle = await chats.searchChats({ query: 'kyoto' });
+        expect(byTitle.results[0]).toMatchObject({ chat: { id: 'chat-global-1' }, messageId: '', snippet: 'Plan a trip to Kyoto' });
+        expect(byTitle.results[0].highlights).toMatchObject([{ start: 15, length: 5 }]);
+        const byText = await chats.searchChats({ query: 'higashiyama' });
+        expect(byText.results.map(r => [r.chat?.id, r.messageId])).toEqual([['chat-global-1', 'msg-5']]);
+        expect((await chats.searchChats({ query: 'kyoto', projectId: 'proj-coc' })).results).toEqual([]);
+        expect((await chats.searchChats({ query: '  ' })).results).toEqual([]);
+    });
+
+    it('serves pull request badges on chats', async () => {
+        const { chat } = await client(ChatService).getChat({ id: 'chat-coc-ci' });
+        expect(chat?.pullRequests.map(p => [p.number, p.state, p.checks])).toEqual([
+            [1306, PullRequestState.OPEN, ChecksState.FAILING],
+            [1300, PullRequestState.MERGED, ChecksState.UNSPECIFIED],
+        ]);
+    });
+
+    it('lists, toggles and runs schedules', async () => {
+        const schedules = client(ScheduleService);
+        expect((await schedules.listSchedules({ projectId: 'proj-coc' })).schedules.map(s => s.id)).toEqual(['sched-standup', 'sched-deps']);
+        expect((await schedules.listSchedules({})).schedules).toHaveLength(3);
+        const off = await schedules.updateSchedule({ id: 'sched-standup', enabled: false });
+        expect(off.schedule).toMatchObject({ enabled: false });
+        expect(off.schedule?.nextRunAt).toBeUndefined();
+        const run = await schedules.runSchedule({ id: 'sched-deps' });
+        expect(run.run?.status).toBe(ScheduleRunStatus.RUNNING);
+        expect(run.schedule).toMatchObject({ running: true });
+        await expect(schedules.runSchedule({ id: 'nope' })).rejects.toMatchObject({ code: Code.NotFound });
     });
 });

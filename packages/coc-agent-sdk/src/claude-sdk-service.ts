@@ -31,7 +31,8 @@ import type { SendMessageOptions, MCPServerConfig, MCPLocalServerConfig, Reasoni
 import type { ToolEvent } from './types';
 import { serializeToolResultWithImages } from './tool-result-images';
 import { denyAllPermissions } from './types';
-import type { ISDKService, IAvailabilityResult, IModelInfo, IInvocationResult, TransformOptions, TransformResult, RewindResult, CompactResult } from './sdk-service-interface';
+import type { ISDKService, IAvailabilityResult, IModelInfo, IInvocationResult, TransformOptions, TransformResult, RewindResult, CompactResult, PrewarmOptions } from './sdk-service-interface';
+import { resolvePinnedWarmMax } from './warm-client-config';
 import { createClaudeCompactionTracker, type ClaudeStatusFrame } from './claude-compaction';
 import { RewindUnsupportedError, CompactUnsupportedError } from './sdk-service-interface';
 import type { IAccountQuotaResult, IAccountQuotaSnapshot } from './copilot-sdk-service';
@@ -47,7 +48,7 @@ import { screenDangerousCommand, isScreenedShellTool } from './dangerous-command
 import { CocToolRuntime, type RuntimeToolDescriptor } from './llm-tools/coc-tool-runtime';
 import { captureClaudeToolInventory } from './claude-tool-inventory';
 import { unavailableToolInventory } from './tool-inventory';
-import { cocToolBridgeServer } from './llm-tools/bridge-server';
+import { cocToolBridgeServer, type CocToolBridgeRegistration } from './llm-tools/bridge-server';
 import { buildCocLlmToolsHttpMcpConfig, COC_LLM_TOOLS_CALL_TIMEOUT_MS, COC_LLM_TOOLS_MCP_SERVER_NAME } from './llm-tools/mcp-config';
 import { evaluateClaudeImageFile, isSupportedCodexImagePath } from './image-converter';
 import { resolveWorkspaceExecutionContext } from '@plusplusoneplusplus/coc-core/platform';
@@ -548,6 +549,47 @@ interface ClaudeSDKModule {
 }
 
 // ============================================================================
+// Live (pinned) sessions
+// ============================================================================
+
+/**
+ * A Claude `query()` kept open across turns for a pinned chat (a project
+ * orchestrator: `keepWarm` + `pinWarm` + `warmKey`). Each later turn pushes its
+ * user message into the same input gate and reads frames until that turn's
+ * `result`, so the `claude` process never restarts between turns.
+ *
+ * Settings fixed when `query()` opens (model, effort, permissions, MCP servers,
+ * tool names, system prompt, directories) form {@link fingerprint}; a turn whose
+ * settings or session id differ closes the live session and opens a new one
+ * with `resume`, so the conversation carries on. Errors, aborts, idle timeouts,
+ * background tasks, rewinds and compaction also close it.
+ */
+/** Results of a turn whose reused live session had already ended; {@link ClaudeSDKService.sendMessage} retries them once. */
+const LIVE_SESSION_LOST = new WeakSet<IInvocationResult>();
+
+interface ClaudeLiveSession {
+    readonly warmKey: string;
+    readonly fingerprint: string;
+    /** Provider session id after the last settled turn. */
+    sessionId: string;
+    readonly handle: ClaudeQueryHandle;
+    readonly iterator: AsyncIterator<ClaudeSDKMessage>;
+    readonly inputGate: ClaudeInputGate;
+    /** Session-wide controller passed to `query()`; aborting it ends the process. */
+    readonly abortController: AbortController;
+    /** CoC tool bridge registration kept across turns; each turn swaps in its runtime. */
+    readonly registration?: CocToolBridgeRegistration;
+    /** `canUseTool` of the turn in flight (the session's callback delegates here). */
+    canUseTool?: ClaudeCanUseTool;
+    /** A turn is running on the session. */
+    busy: boolean;
+    /** Close at the end of the running turn instead of keeping it open. */
+    retire: boolean;
+    /** Recency stamp for the live-session cap (least recently used closes first). */
+    lastUsedAt: number;
+}
+
+// ============================================================================
 // Internal active-session record
 // ============================================================================
 
@@ -732,6 +774,11 @@ export class ClaudeSDKService implements ISDKService {
 
     /** sessionId → active session metadata (request/active-session state only) */
     private readonly sessions = new Map<string, ActiveClaudeSession>();
+    /** warmKey → live `query()` kept open across turns (pinned chats only). */
+    private readonly liveSessions = new Map<string, ClaudeLiveSession>();
+    /** Cap on live sessions; shares `COC_PINNED_WARM_MAX` with warm clients. `0` disables. */
+    private readonly maxLiveSessions = resolvePinnedWarmMax();
+    private liveSeq = 0;
 
     // ── Availability ─────────────────────────────────────────────────────────
 
@@ -1052,6 +1099,14 @@ export class ClaudeSDKService implements ISDKService {
     // ── Message dispatch ──────────────────────────────────────────────────────
 
     public async sendMessage(options: SendMessageOptions): Promise<IInvocationResult> {
+        const result = await this.sendTurn(options);
+        // The live `claude` process for a pinned chat ended between turns (it
+        // exited or crashed): run the turn again on a freshly opened session,
+        // which resumes the conversation. Happens before any output streamed.
+        return LIVE_SESSION_LOST.has(result) ? this.sendTurn(options) : result;
+    }
+
+    private async sendTurn(options: SendMessageOptions): Promise<IInvocationResult> {
         if (this.disposed) return { success: false, error: 'ClaudeSDKService has been disposed' };
 
         if (options.signal?.aborted) {
@@ -1072,6 +1127,8 @@ export class ClaudeSDKService implements ISDKService {
         let signalCleanup: (() => void) | undefined;
         if (options.signal) {
             const onAbort = () => abortController.abort();
+            // The caller may abort while availability is checked above.
+            if (options.signal.aborted) abortController.abort();
             options.signal.addEventListener('abort', onAbort);
             signalCleanup = () => options.signal!.removeEventListener('abort', onAbort);
         }
@@ -1107,6 +1164,11 @@ export class ClaudeSDKService implements ISDKService {
 
         // Releases the per-invocation CoC LLM-tool MCP bridge (no-op when no tools).
         let mcpCleanup: () => void = () => {};
+        // Live session (pinned chat): the key this turn may keep open, the
+        // session it runs on, and whether it settled on its `result`.
+        let liveKey: string | undefined;
+        let live: ClaudeLiveSession | undefined;
+        let liveTurnSettled = false;
 
         // Background-task drain-cap timer (AC-04); cleared on settle/teardown.
         let drainCapTimer: ReturnType<typeof setTimeout> | undefined;
@@ -1168,6 +1230,10 @@ export class ClaudeSDKService implements ISDKService {
             description?: string,
         ) => {
             if (!id || backgroundTasks.has(id)) return;
+            // Background work settles through drain/idle frames that span turns,
+            // which a live session cannot attribute: finish this turn the classic
+            // way and close the live session after it.
+            if (live) live.retire = true;
             backgroundTasks.set(id, { id, kind, ...(type ? { type } : {}), ...(description ? { description } : {}) });
             emitBackgroundTasksChanged();
         };
@@ -1215,11 +1281,41 @@ export class ClaudeSDKService implements ISDKService {
         try {
             options = await prepareWslImageOptions(options);
             const effort = this.normalizeClaudeEffort(options.reasoningEffort);
-            const { servers: mcpServers, allowedTools, cleanup, inventoryTools } = await this.buildClaudeMcpServers(options);
-            mcpServerNames = Object.keys(mcpServers).sort();
-            mcpCleanup = cleanup;
             const disallowedTools = resolveClaudeDisallowedTools(options);
             const systemPromptOptions = resolveClaudeSystemPromptOptions(options.systemMessage);
+            const claudeExecutable = this.resolveClaudeExecutablePath();
+
+            // Pinned chats reuse a live `query()` whose fixed settings match.
+            liveKey = this.liveSessionKey(options);
+            const liveFingerprint = liveKey ? JSON.stringify([
+                model, effort, permissionOptions, systemPromptOptions, disallowedTools,
+                options.mcpServers ?? null, (options.tools ?? []).map(tool => tool.name).sort(),
+                options.workingDirectory ?? null, options.additionalDirectories ?? null,
+                options.readOnlyDirectories ?? null, options.pluginDirectories ?? null,
+                options.dangerousCommandGuard?.enabled === true, claudeExecutable ?? null,
+            ]) : '';
+            if (liveKey) {
+                const existing = this.liveSessions.get(liveKey);
+                if (existing?.busy) {
+                    liveKey = undefined; // a turn is already running on it: run this one cold
+                } else if (existing && (existing.fingerprint !== liveFingerprint
+                    || existing.sessionId !== options.sessionId || existing.inputGate.isClosed)) {
+                    this.closeLiveSession(existing);
+                } else if (existing) {
+                    live = existing;
+                    live.busy = true;
+                }
+            }
+
+            const { servers: mcpServers, allowedTools, cleanup, inventoryTools, runtime: toolRuntime, registration: toolRegistration } =
+                await this.buildClaudeMcpServers(options, live?.registration);
+            mcpServerNames = Object.keys(mcpServers).sort();
+            // A live session owns the bridge registration (closing it unregisters
+            // it); a turn on one only disposes its own runtime.
+            mcpCleanup = () => {
+                if (toolRegistration && live?.registration === toolRegistration) toolRuntime?.dispose();
+                else cleanup();
+            };
             const isAskMode = permissionOptions.permissionMode === 'acceptEdits';
             // With the guard on, `Bash` has to leave the allow list: an allow
             // rule short-circuits the permission engine, so a tool named there
@@ -1258,14 +1354,32 @@ export class ClaudeSDKService implements ISDKService {
                 drainCapTimer.unref?.();
             };
 
-            inputGate = new ClaudeInputGate(this.buildClaudeInitialMessages(options));
+            // A live session's process ends with the session, not the turn: link
+            // this turn's abort (Stop, idle timeout) to the session controller.
+            const sessionAbort = live?.abortController ?? (liveKey ? new AbortController() : abortController);
+            if (sessionAbort !== abortController) {
+                if (abortController.signal.aborted) sessionAbort.abort();
+                else abortController.signal.addEventListener('abort', () => sessionAbort.abort());
+            }
+            const liveCanUseTool: ClaudeCanUseTool | undefined = liveKey && canUseTool
+                ? (toolName, input, callbackOptions) => {
+                    const current = this.liveSessions.get(liveKey!)?.canUseTool ?? canUseTool;
+                    return current(toolName, input, callbackOptions);
+                }
+                : canUseTool;
+            if (live) {
+                inputGate = live.inputGate;
+                live.canUseTool = canUseTool;
+                for (const message of this.buildClaudeInitialMessages(options)) inputGate.push(message);
+            } else {
+                inputGate = new ClaudeInputGate(this.buildClaudeInitialMessages(options));
+            }
             // In a packaged desktop build the SDK's own `require.resolve` of the
             // native binary yields an unspawnable `app.asar` path; pass the
             // unpacked path explicitly so sessions launch.
-            const claudeExecutable = this.resolveClaudeExecutablePath();
             const queryOptions: ClaudeQueryOptions = {
                 prompt: inputGate.stream(),
-                abortController,
+                abortController: sessionAbort,
                 options: {
                     ...(claudeExecutable ? { pathToClaudeCodeExecutable: claudeExecutable } : {}),
                     ...(options.workingDirectory ? { cwd: options.workingDirectory } : {}),
@@ -1288,7 +1402,7 @@ export class ClaudeSDKService implements ISDKService {
                     ...(effectiveAllowedTools.length > 0 ? { allowedTools: effectiveAllowedTools } : {}),
                     ...(disallowedTools.length > 0 ? { disallowedTools } : {}),
                     ...(options.sessionId ? { resume: options.sessionId } : { sessionId }),
-                    ...(canUseTool ? { canUseTool } : {}),
+                    ...(liveCanUseTool ? { canUseTool: liveCanUseTool } : {}),
                     ...(options.pluginDirectories
                         ? buildClaudePluginQueryOptions(options.pluginDirectories, options.workingDirectory)
                         : {}),
@@ -1297,8 +1411,27 @@ export class ClaudeSDKService implements ISDKService {
                 },
             };
 
-            const handle = queryFn(queryOptions);
-            handle.accountInfo?.().then(info => { this.lastAccountInfo = info; }).catch(() => {});
+            const handle = live?.handle ?? queryFn(queryOptions);
+            if (!live) handle.accountInfo?.().then(info => { this.lastAccountInfo = info; }).catch(() => {});
+            if (!live && liveKey) {
+                live = this.openLiveSession({
+                    warmKey: liveKey,
+                    fingerprint: liveFingerprint,
+                    sessionId: currentSessionId,
+                    handle,
+                    iterator: handle[Symbol.asyncIterator](),
+                    inputGate,
+                    abortController: sessionAbort,
+                    ...(toolRegistration ? { registration: toolRegistration } : {}),
+                    ...(canUseTool ? { canUseTool } : {}),
+                    busy: true,
+                    retire: false,
+                    lastUsedAt: 0,
+                });
+            }
+            const liveSession = live;
+            // True while this turn runs on a live session that stays open after it.
+            const liveTurn = () => !!liveSession && !liveSession.retire;
 
             // Capture the context-window snapshot at turn end while the SDK
             // subprocess is still alive, then close the input gate. Closing the
@@ -1317,7 +1450,9 @@ export class ClaudeSDKService implements ISDKService {
                     contextUsageCaptured = true;
                     tokenUsage = addClaudeContextUsage(tokenUsage, await this.safeGetClaudeContextUsage(handle));
                 }
-                gate.close();
+                // A live session stays open: the turn just stops reading frames.
+                if (liveTurn()) liveTurnSettled = true;
+                else gate.close();
             };
 
             // Claude has no mid-turn usage event, so the meter is fed by polling
@@ -1388,6 +1523,9 @@ export class ClaudeSDKService implements ISDKService {
                 postDrainSettleTimer.unref?.();
             };
             const settleIfReady = async (): Promise<void> => {
+                // A live turn settles on its `result` only, so no frame of this
+                // turn is left for the next turn to read.
+                if (liveTurn()) return;
                 if (!turnTerminalSignalSeen || backgroundTasks.size > 0) return;
                 if (terminalAssistantSeen) {
                     await settleNow();
@@ -1407,7 +1545,16 @@ export class ClaudeSDKService implements ISDKService {
             };
             watchdog.start();
 
-            for await (const msg of handle) {
+            // A live session's iterator outlives the turn: leaving the loop must
+            // not call `return()` on it (that would end the session).
+            const frames: AsyncIterable<ClaudeSDKMessage> = liveSession
+                ? { [Symbol.asyncIterator]: () => ({
+                    next: () => liveSession.iterator.next(),
+                    return: async () => ({ done: true as const, value: undefined }),
+                }) }
+                : handle;
+            const liveReused = !!liveSession && liveSession.handle === handle && liveSession.lastUsedAt > 0;
+            for await (const msg of frames) {
                 // Every provider frame counts as activity, whatever its type.
                 watchdog.reset();
                 if (abortController.signal.aborted) break;
@@ -1529,7 +1676,9 @@ export class ClaudeSDKService implements ISDKService {
                 } else if (this.isClaudeSystemSubtype(msg, 'session_state_changed')) {
                     // Authoritative turn-over signal: the SDK's background drain
                     // loop has exited. Settle regardless of our local tracking.
-                    if (msg.state === 'idle') {
+                    // A live turn already settled on its `result`; a trailing
+                    // idle frame from an earlier turn must not end this one.
+                    if (msg.state === 'idle' && !liveTurn()) {
                         await settleNow();
                     }
                 } else if (this.isClaudeSystemSubtype(msg, 'status')) {
@@ -1566,6 +1715,16 @@ export class ClaudeSDKService implements ISDKService {
                     if (expectedDenial) getSDKLogger().debug(denialFields, denialText);
                     else getSDKLogger().warn(denialFields, denialText);
                 }
+                if (liveTurnSettled) break;
+            }
+
+            // The reused process ended before answering (it exited between
+            // turns): nothing reached the user yet, so the caller may retry.
+            if (liveReused && !liveTurnSettled && !abortController.signal.aborted
+                && chunks.length === 0 && startedToolCalls.size === 0) {
+                const lost: IInvocationResult = { success: false, error: 'Claude live session ended', sessionId: currentSessionId };
+                LIVE_SESSION_LOST.add(lost);
+                return lost;
             }
 
             await captureInventory();
@@ -1614,9 +1773,18 @@ export class ClaudeSDKService implements ISDKService {
             clearDrainCap();
             clearPostDrainSettle();
             midTurnUsagePoll.dispose();
-            // Idempotent: unblocks the streaming-input generator if the turn
-            // ended via abort/throw before a settle signal closed it.
-            inputGate?.close();
+            const keepLive = !!live && liveTurnSettled && !live.retire && !idleTimedOut
+                && !abortController.signal.aborted && !this.disposed;
+            if (live && keepLive) {
+                live.busy = false;
+                live.sessionId = currentSessionId;
+                live.lastUsedAt = ++this.liveSeq;
+            } else {
+                if (live) this.closeLiveSession(live);
+                // Idempotent: unblocks the streaming-input generator if the turn
+                // ended via abort/throw before a settle signal closed it.
+                inputGate?.close();
+            }
             signalCleanup?.();
             mcpCleanup();
             this.sessions.delete(currentSessionId);
@@ -1748,7 +1916,15 @@ export class ClaudeSDKService implements ISDKService {
      */
     private async buildClaudeMcpServers(
         options: SendMessageOptions,
-    ): Promise<{ servers: Record<string, ClaudeMcpServerConfig>; allowedTools: string[]; cleanup: () => void; inventoryTools: RuntimeToolDescriptor[] }> {
+        liveRegistration?: CocToolBridgeRegistration,
+    ): Promise<{
+        servers: Record<string, ClaudeMcpServerConfig>;
+        allowedTools: string[];
+        cleanup: () => void;
+        inventoryTools: RuntimeToolDescriptor[];
+        runtime?: CocToolRuntime;
+        registration?: CocToolBridgeRegistration;
+    }> {
         const servers: Record<string, ClaudeMcpServerConfig> = {};
 
         if (options.mcpServers) {
@@ -1764,7 +1940,9 @@ export class ClaudeSDKService implements ISDKService {
         }
 
         const runtime = new CocToolRuntime(tools, { sessionId: options.sessionId });
-        const registration = await cocToolBridgeServer.register(runtime);
+        // A live session keeps its MCP URL + token; point it at this turn's runtime.
+        if (liveRegistration) liveRegistration.replace(runtime);
+        const registration = liveRegistration ?? await cocToolBridgeServer.register(runtime);
         servers[COC_LLM_TOOLS_MCP_SERVER_NAME] = {
             type: 'http',
             ...buildCocLlmToolsHttpMcpConfig(registration),
@@ -1783,11 +1961,67 @@ export class ClaudeSDKService implements ISDKService {
             servers,
             allowedTools,
             inventoryTools,
+            runtime,
+            registration,
             cleanup: () => {
                 registration.unregister();
                 runtime.dispose();
             },
         };
+    }
+
+    // ── Live sessions (pinned chats) ──────────────────────────────────────────
+
+    /** The live-session key for a turn, or undefined when it should run as a one-shot `query()`. */
+    private liveSessionKey(options: SendMessageOptions): string | undefined {
+        if (!options.keepWarm || !options.pinWarm || !options.warmKey || this.maxLiveSessions <= 0) return undefined;
+        return options.warmKey;
+    }
+
+    /** Track a newly opened live session, closing the least recently used idle ones past the cap. */
+    private openLiveSession(session: ClaudeLiveSession): ClaudeLiveSession {
+        this.liveSessions.set(session.warmKey, session);
+        const idle = [...this.liveSessions.values()]
+            .filter(s => !s.busy)
+            .sort((a, b) => a.lastUsedAt - b.lastUsedAt);
+        for (const victim of idle) {
+            if (this.liveSessions.size <= this.maxLiveSessions) break;
+            this.closeLiveSession(victim);
+        }
+        return session;
+    }
+
+    /** End a live session's `claude` process and release its tool bridge. Idempotent. */
+    private closeLiveSession(session: ClaudeLiveSession): void {
+        if (this.liveSessions.get(session.warmKey) === session) this.liveSessions.delete(session.warmKey);
+        session.retire = true;
+        session.inputGate.close();
+        session.abortController.abort();
+        session.registration?.unregister();
+    }
+
+    /** Close live sessions matching `match`; a busy one closes when its turn ends. */
+    private retireLiveSessions(match: (session: ClaudeLiveSession) => boolean): void {
+        for (const session of [...this.liveSessions.values()]) {
+            if (!match(session)) continue;
+            if (session.busy) session.retire = true;
+            else this.closeLiveSession(session);
+        }
+    }
+
+    /**
+     * Close the live session kept for a pinned chat (e.g. when the chat is
+     * deleted, archived or rewound). The next turn opens a fresh one with
+     * `resume`. Best-effort; a key with no live session is a no-op.
+     */
+    public async evictWarm(options: PrewarmOptions): Promise<void> {
+        if (!options.warmKey) return;
+        this.retireLiveSessions(session => session.warmKey === options.warmKey);
+    }
+
+    /** Number of live sessions kept open (test/diagnostics helper). */
+    public get liveSessionCount(): number {
+        return this.liveSessions.size;
     }
 
     private extractSessionId(msg: ClaudeSDKMessage): string | undefined {
@@ -2434,6 +2668,8 @@ export class ClaudeSDKService implements ISDKService {
      */
     public async rewindSession(sessionId: string, eventId: string): Promise<RewindResult> {
         if (this.disposed) throw new Error('ClaudeSDKService has been disposed');
+        // A live process holds the old transcript in memory; never reuse it after a rewind.
+        this.retireLiveSessions(session => session.sessionId === sessionId);
         const avail = await this.isAvailable();
         if (!avail.available) throw new Error(avail.error ?? 'Claude Code SDK is not available');
         if (!this.forkSessionFn || !this.getSessionMessagesFn) {
@@ -2492,6 +2728,9 @@ export class ClaudeSDKService implements ISDKService {
      */
     public async compactSession(sessionId: string, customInstructions?: string): Promise<CompactResult> {
         if (this.disposed) throw new Error('ClaudeSDKService has been disposed');
+        // Compaction runs its own resumed `query()`; a live process on the same
+        // session would keep the uncompacted history, so close it first.
+        this.retireLiveSessions(session => session.sessionId === sessionId);
         const avail = await this.isAvailable();
         if (!avail.available) throw new Error(avail.error ?? 'Claude Code SDK is not available');
         const queryFn = this.queryFn!;
@@ -2689,6 +2928,7 @@ export class ClaudeSDKService implements ISDKService {
             session.abortController.abort();
         }
         this.sessions.clear();
+        for (const session of [...this.liveSessions.values()]) this.closeLiveSession(session);
         this.availabilityCache = null;
         this.queryFn = null;
         this.forkSessionFn = null;

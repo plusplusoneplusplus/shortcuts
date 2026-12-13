@@ -41,7 +41,7 @@ import { AttachDialog } from './ProjectDialogs';
 import { ProjectGitNavigator } from './ProjectGitNavigator';
 import { ThreadStageBadge, ThreadStateBadge } from './ThreadStateDot';
 import { ThreadPanelHeader, backOnEscape } from './ThreadPanelHeader';
-import { ThreadList, type ThreadActions, type ThreadItem } from './ThreadList';
+import { ThreadList, ThreadOutputsBar, type ThreadActions, type ThreadItem } from './ThreadList';
 import { useSeenMap } from './useSeenMap';
 import { deleteSeenEntry, patchSeenState } from '../../hooks/preferences/seenStateApi';
 import { ToastContext } from '../../contexts/ToastContext';
@@ -437,7 +437,6 @@ function ThreadsPane({ scope, chats, taskId }: { scope: ChatScope; chats: ShellC
         });
     const toast = useContext(ToastContext);
     const { markPoppedOut } = usePopOut();
-    const open = openId ? items.find(i => i.id === openId) ?? null : null;
     const selection = scopeSelection(scope);
     const baseUrl = scope.kind === 'project' ? scope.project.baseUrl : undefined;
     // Artifacts: every one in a local project, or the ones the open repo or global chat saved. Remote projects skip the strip.
@@ -454,6 +453,7 @@ function ThreadsPane({ scope, chats, taskId }: { scope: ChatScope; chats: ShellC
         return boundPrs || own.length ? { ...item, ...(boundPrs ? { boundPrs } : {}), ...(own.length ? { artifacts: own } : {}) } : item;
     });
 
+    const open = openId ? rows.find(i => i.id === openId) ?? null : null;
     const back = () => setOpenId(null);
     const local = !baseUrl;
     const markRead = (id: string, read: boolean) => {
@@ -494,7 +494,8 @@ function ThreadsPane({ scope, chats, taskId }: { scope: ChatScope; chats: ShellC
     const threadView = open && (
         <div className="flex min-h-0 flex-1 flex-col outline-none" data-testid="projects-panel-thread" tabIndex={-1}
             onKeyDown={event => backOnEscape(event, back)}>
-            <ThreadPanelHeader title={open.title} state={open.state} pullRequests={open.pullRequests} meta={openMeta} onBack={back} prLabel={prLabel}
+            <ThreadPanelHeader title={open.title} state={open.state} meta={openMeta} onBack={back}
+                outputs={<ThreadOutputsBar item={open} onOpenArtifact={actions.onOpenArtifact} />}
                 href={open.linkId ? remoteChatHash(selection, open.linkId, open.processId) : chatHash(selection, open.id)} />
             <div className="flex min-h-0 flex-1 flex-col">
                 {/* The panel shows the main chat's tabs, so an embedded thread keeps its own surfaces. */}

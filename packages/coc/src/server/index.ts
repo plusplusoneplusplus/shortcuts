@@ -80,7 +80,10 @@ import { shortenHostname } from './core/hostname-utils';
 import { createRpcHandler } from './rpc/rpc-handler';
 import { readCocVersion, registerServerService } from './rpc/server-service';
 import { registerDeviceService } from './rpc/device-service';
+import { registerDocumentService } from './rpc/document-service';
 import { registerChatService } from './rpc/chat-service';
+import { createChatPullRequests } from './rpc/chat-pull-requests';
+import { registerScheduleService } from './rpc/schedule-service';
 import { registerProjectService } from './rpc/project-service';
 import { registerProviderService } from './rpc/provider-service';
 import { gitInfoCache } from './git/git-info-cache';
@@ -1019,6 +1022,8 @@ export async function createExecutionServer(options: ExecutionServerOptions = {}
         listServers: sendToConversationRuntime?.listServers ? () => sendToConversationRuntime!.listServers!() : undefined,
         startSandboxThread: sendToConversationRuntime?.startSandboxThread
             ? request => sendToConversationRuntime!.startSandboxThread!(request) : undefined,
+        startProjectThread: sendToConversationRuntime?.projectThreads
+            ? request => sendToConversationRuntime!.projectThreads!.start({ ...request, mode: request.mode === 'ask' ? 'ask' : 'autopilot' }) : undefined,
     });
     const handleRpc = createRpcHandler(router => {
         registerServerService(router, {
@@ -1029,7 +1034,9 @@ export async function createExecutionServer(options: ExecutionServerOptions = {}
             usageLimitAutoRetry: () => runtimeConfigService.config.chat?.usageLimitAutoRetry ?? true,
         });
         registerProjectService(router, rpcDeps.projects);
-        registerChatService(router, { dataDir, store, getLocalBaseUrl: () => localBaseUrl });
+        registerChatService(router, { dataDir, store, getLocalBaseUrl: () => localBaseUrl, pullRequests: createChatPullRequests({ store, dataDir }) });
+        registerDocumentService(router, { store, getLocalBaseUrl: () => localBaseUrl });
+        registerScheduleService(router, { dataDir, store, getLocalBaseUrl: () => localBaseUrl });
         registerDeviceService(router, {
             dataDir,
             getPort: () => Number(new URL(localBaseUrl).port) || port,
