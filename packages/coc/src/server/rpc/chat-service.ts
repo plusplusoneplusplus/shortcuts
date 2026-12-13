@@ -2,10 +2,13 @@ import { create, equals } from '@bufbuild/protobuf';
 import { timestampFromDate } from '@bufbuild/protobuf/wkt';
 import { Code, ConnectError, type ConnectRouter, type ServiceImpl } from '@connectrpc/connect';
 import {
-    ChatKind, ChatSchema, ChatSearchResultSchema, ChatService, ChatState, MessageSchema, ModelChoiceSchema, PartSchema, PartUpdateSchema, QuestionSchema, Role, ToolCallStatus,
+    AttachmentSchema, ChatKind, ChatMode, ChatSchema, ChatSearchResultSchema, ChatService, ChatState, DeliveryMode, MessageSchema, ModelChoiceSchema, PartSchema,
+    PartUpdateSchema, QueuedMessageSchema, QuestionSchema, Role, ToolCallStatus, UsageLimitSchema, UsageSchema,
     snippetAround, snippetFromMarked,
-    type Chat, type ChatSearchResult, type Message, type ModelChoice, type Part, type Question, type WatchChatResponse, type WatchChatsResponse,
+    type Answer, type Attachment, type Chat, type ChatSearchResult, type Message, type ModelChoice, type Part, type Question, type QueuedMessage, type UsageLimit,
+    type WatchChatResponse, type WatchChatsResponse,
 } from '@plusplusoneplusplus/coc-api';
+import { readUsageLimitRetryState } from '@plusplusoneplusplus/coc-client';
 import { isQueueProcessId, toQueueProcessId, toTaskId, type AIProcess, type ConversationTurn, type PendingAskUserQuestion, type ProcessIndexEntry, type ProcessStore, type ToolCall } from '@plusplusoneplusplus/forge';
 import { GLOBAL_WORKSPACE_ID } from '../workspaces/global-workspace';
 import { isRepoGroupWorkspaceId, readRepoGroup, type RepoGroupFile } from '../workspaces/repo-group-workspace';
@@ -24,7 +27,64 @@ export interface ChatServiceDeps {
     pullRequests?: ChatPullRequests;
 }
 
-type Filter = { projectId: string; kinds: ChatKind[]; states?: ChatState[]; includeDone: boolean; allProjects: boolean };
+type Filter = { projectId: string; kinds: ChatKind[]; states?: ChatState[]; includeDone: boolean; allProjects: boolean; includeArchived?: boolean };
+
+const MODE_NAMES: Record<ChatMode, string | undefined> = {
+    [ChatMode.UNSPECIFIED]: undefined, [ChatMode.ASK]: 'ask', [ChatMode.AUTOPILOT]: 'autopilot', [ChatMode.RALPH]: 'ralph',
+};
+const MODES: Record<string, ChatMode> = { ask: ChatMode.ASK, autopilot: ChatMode.AUTOPILOT, ralph: ChatMode.RALPH };
+const modeOf = (value: unknown) => (typeof value === 'string' && MODES[value]) || ChatMode.UNSPECIFIED;
+
+/** The server's limits on files sent with one message (core/attachment-utils). */
+const MAX_ATTACHMENTS = 10;
+const MAX_ATTACHMENT_BYTES = 10 * 1024 * 1024;
+
+/** Attachments in the REST wire form, `{name, mimeType, size, dataUrl}`. */
+export function attachmentsPayload(attachments: Attachment[]): { name: string; mimeType: string; size: number; dataUrl: string }[] {
+    if (attachments.length > MAX_ATTACHMENTS) {throw new ConnectError(`at most ${MAX_ATTACHMENTS} attachments per message`, Code.InvalidArgument);}
+    return attachments.map(a => {
+        if (!a.name) {throw new ConnectError('an attachment needs a name', Code.InvalidArgument);}
+        if (a.data.length > MAX_ATTACHMENT_BYTES) {throw new ConnectError(`${a.name} is over 10 MB`, Code.InvalidArgument);}
+        const mimeType = a.mimeType || 'application/octet-stream';
+        return { name: a.name, mimeType, size: a.data.length, dataUrl: `data:${mimeType};base64,${Buffer.from(a.data).toString('base64')}` };
+    });
+}
+
+/** An image a user turn stored as a data URL. */
+function imageAttachment(dataUrl: string, index: number): Attachment | undefined {
+    const match = /^data:([^;,]+)(;base64)?,(.*)$/s.exec(dataUrl);
+    if (!match) {return undefined;}
+    const data = match[2] ? Buffer.from(match[3], 'base64') : Buffer.from(decodeURIComponent(match[3]));
+    const ext = match[1].split('/')[1]?.replace(/[^a-z0-9]/gi, '') || 'img';
+    return create(AttachmentSchema, { name: `image-${index + 1}.${ext}`, mimeType: match[1], sizeBytes: BigInt(data.length), data: new Uint8Array(data) });
+}
+
+/** Message ids are `t<turnIndex>`. */
+function turnIndexOf(messageId: string): number | undefined {
+    const match = /^t(\d+)$/.exec(messageId);
+    return match ? Number(match[1]) : undefined;
+}
+
+function queuedOf(process: AIProcess | undefined): QueuedMessage[] {
+    return (process?.pendingMessages ?? []).map(m => create(QueuedMessageSchema, {
+        id: m.id, text: m.content, createdAt: ts(m.createdAt), mode: modeOf(m.mode),
+    }));
+}
+
+function usageLimitOf(process: AIProcess | undefined): UsageLimit | undefined {
+    const state = readUsageLimitRetryState(process?.metadata as Record<string, unknown> | undefined);
+    if (!state) {return undefined;}
+    return create(UsageLimitSchema, {
+        resetsAt: ts(state.resetsAt), retryAt: ts(state.firesAt), attempt: state.attempt,
+        message: process?.error || 'Usage limit reached',
+    });
+}
+
+function contextPercentOf(process: AIProcess | undefined): number {
+    const usage = process?.cumulativeTokenUsage;
+    if (!usage?.tokenLimit || !usage.currentTokens) {return 0;}
+    return Math.max(0, Math.min(100, Math.round(usage.currentTokens / usage.tokenLimit * 100)));
+}
 
 const PAGE_SIZE = 20;
 
@@ -72,7 +132,25 @@ function questionOf(q: PendingAskUserQuestion): Question {
         options,
         recommended: -1,
         allowText: q.type === 'text' || q.type === 'textarea' || options.length === 0,
+        multiple: q.type === 'multi-select',
     });
+}
+
+/** An answer in the form ask-user-response takes for this question's type. */
+function answerValue(question: PendingAskUserQuestion, picked: string[], text: string): string | string[] {
+    const valueOf = (label: string) => question.options?.find(o => o.label === label || o.value === label)?.value ?? label;
+    if (question.type === 'yes-no' || question.type === 'confirm') {
+        const said = picked[0] ?? text;
+        return /^y(es)?$/i.test(said) ? 'yes' : /^no?$/i.test(said) ? 'no' : said;
+    }
+    if (question.type === 'multi-select') {
+        const values = [...picked.map(valueOf), ...(text ? [text] : [])];
+        if (values.length === 0) {throw new ConnectError(`question ${question.questionId} needs an answer`, Code.InvalidArgument);}
+        return values;
+    }
+    const answer = picked.length > 0 ? valueOf(picked[0]) : valueOf(text);
+    if (!answer) {throw new ConnectError(`question ${question.questionId} needs an answer`, Code.InvalidArgument);}
+    return answer;
 }
 
 function toolStatus(call: ToolCall): ToolCallStatus {
@@ -130,6 +208,10 @@ export function turnToMessage(chatId: string, turn: ConversationTurn, questions:
     for (const q of questions.filter(x => x.turnIndex === turn.turnIndex)) {
         parts.push(create(PartSchema, { id: `question-${q.questionId}`, kind: { case: 'question', value: questionOf(q) } }));
     }
+    const usage = turn.role === 'assistant' && turn.tokenUsage ? create(UsageSchema, {
+        inputTokens: BigInt(Math.round(turn.tokenUsage.inputTokens ?? 0)), outputTokens: BigInt(Math.round(turn.tokenUsage.outputTokens ?? 0)),
+        cachedTokens: BigInt(Math.round(turn.tokenUsage.cacheReadTokens ?? 0)), durationMs: BigInt(Math.round(turn.tokenUsage.duration ?? 0)),
+    }) : undefined;
     return create(MessageSchema, {
         id: `t${turn.turnIndex}`,
         chatId,
@@ -137,6 +219,8 @@ export function turnToMessage(chatId: string, turn: ConversationTurn, questions:
         parts,
         createdAt: ts(turn.timestamp),
         streaming: turn.streaming === true,
+        attachments: turn.role === 'user' ? (turn.images ?? []).map(imageAttachment).filter((a): a is Attachment => !!a) : [],
+        usage,
     });
 }
 
@@ -208,6 +292,11 @@ export function registerChatService(router: ConnectRouter, deps: ChatServiceDeps
             updatedAt: ts(entry.activityAt ?? entry.lastEventAt ?? entry.endTime ?? entry.startTime),
             pendingQuestion: pending ? questionOf(pending) : undefined,
             pullRequests: deps.pullRequests?.forChat(entry.id) ?? [],
+            archived: !!entry.archived,
+            mode: modeOf((process?.metadata as { mode?: unknown } | undefined)?.mode),
+            queued: queuedOf(process),
+            usageLimit: usageLimitOf(process),
+            contextPercent: contextPercentOf(process),
         });
     }
 
@@ -232,7 +321,7 @@ export function registerChatService(router: ConnectRouter, deps: ChatServiceDeps
             entries = await summaries(workspaceFor(filter.projectId));
         }
         const groups = new Map<string, RepoGroupFile | undefined>();
-        const chats = entries.filter(e => !e.archived).map(e => {
+        const chats = entries.filter(e => filter.includeArchived || !e.archived).map(e => {
             if (!groups.has(e.workspaceId)) {groups.set(e.workspaceId, groupOf(e.workspaceId));}
             return toChat(e, groups.get(e.workspaceId));
         }).filter(c => matches(c, filter));
@@ -281,6 +370,43 @@ export function registerChatService(router: ConnectRouter, deps: ChatServiceDeps
             ...(model.model ? { model: model.model } : {}),
             ...(model.effort ? { reasoningEffort: model.effort } : {}),
         };
+    }
+
+    /** Every turn of a chat, oldest first. */
+    async function allTurns(process: AIProcess): Promise<ConversationTurn[]> {
+        const history = await store.getProcessHistory(process.id);
+        return history?.page.turns ?? process.conversationTurns ?? [];
+    }
+
+    async function rewind(chatId: string, turnIndex: number): Promise<void> {
+        await post(base(), `/api/processes/${encodeURIComponent(chatId)}/turns/${turnIndex}/rewind`, 'POST', {});
+    }
+
+    /** Sends a follow-up and answers with the user message as stored (or as queued) and the chat. */
+    async function send(chatId: string, text: string, options: {
+        model?: ModelChoice; mode?: ChatMode; delivery?: DeliveryMode; attachments?: ReturnType<typeof attachmentsPayload>; images?: string[];
+    }): Promise<{ message: Message; chat: Chat }> {
+        const before = new Set(((await load(chatId)).process.pendingMessages ?? []).map(m => m.id));
+        const result = await post(base(), `/api/processes/${encodeURIComponent(chatId)}/message`, 'POST', {
+            content: text,
+            ...(options.model?.provider ? { provider: options.model.provider } : {}),
+            ...(options.model?.model ? { model: options.model.model } : {}),
+            ...(options.model?.effort ? { reasoningEffort: options.model.effort } : {}),
+            ...(options.mode && MODE_NAMES[options.mode] ? { mode: MODE_NAMES[options.mode] } : {}),
+            deliveryMode: options.delivery === DeliveryMode.STEER ? 'immediate' : 'enqueue',
+            ...(options.attachments?.length ? { attachments: options.attachments } : {}),
+            ...(options.images?.length ? { images: options.images } : {}),
+        }) as { turnIndex?: number } | undefined;
+        const { chat, process } = await load(chatId);
+        const queued = chat.queued.find(q => !before.has(q.id));
+        if (queued) {
+            return { chat, message: create(MessageSchema, { id: queued.id, chatId, role: Role.USER, createdAt: queued.createdAt, parts: [{ id: 'text-1', kind: { case: 'text', value: text } }] }) };
+        }
+        const { messages } = await messagesPage(process, 4);
+        const mine = (typeof result?.turnIndex === 'number' ? messages.find(m => m.id === `t${result.turnIndex}`) : undefined)
+            ?? [...messages].reverse().find(m => m.role === Role.USER)
+            ?? create(MessageSchema, { chatId, role: Role.USER, parts: [{ id: 'text-1', kind: { case: 'text', value: text } }] });
+        return { message: mine, chat };
     }
 
     const impl: ServiceImpl<typeof ChatService> = {
@@ -343,7 +469,8 @@ export function registerChatService(router: ConnectRouter, deps: ChatServiceDeps
                 type: 'chat',
                 priority: 'normal',
                 payload: {
-                    kind: 'chat', mode: 'autopilot', prompt: req.text, workspaceId,
+                    kind: 'chat', mode: MODE_NAMES[req.mode] ?? 'autopilot', prompt: req.text, workspaceId,
+                    ...(req.attachments.length > 0 ? { attachments: attachmentsPayload(req.attachments) } : {}),
                     ...(req.title ? { customTitle: req.title } : {}),
                     ...modelPayload,
                     ...(Object.keys(context).length > 0 ? { context } : {}),
@@ -357,10 +484,12 @@ export function registerChatService(router: ConnectRouter, deps: ChatServiceDeps
                 id, kind: group ? (orchestrator ? ChatKind.THREAD : ChatKind.PROJECT_CHAT) : ChatKind.CHAT, state: ChatState.WORKING,
                 title: req.title || req.text.slice(0, 80), projectId: req.projectId, repoId: req.repoId, model: req.model,
                 parentChatId: orchestrator ? group?.orchestratorProcessId ?? '' : '', preview: req.text.slice(0, 200), createdAt: now, updatedAt: now,
+                mode: req.mode || ChatMode.AUTOPILOT,
             });
             let chat = fallback;
             try { chat = (await load(id)).chat; } catch { /* still queued: no process yet */ }
-            const message = create(MessageSchema, { id: 't0', chatId: id, role: Role.USER, createdAt: now, parts: [{ id: 'text-1', kind: { case: 'text', value: req.text } }] });
+            const message = create(MessageSchema, { id: 't0', chatId: id, role: Role.USER, createdAt: now, parts: [{ id: 'text-1', kind: { case: 'text', value: req.text } }],
+                attachments: req.attachments.map(a => create(AttachmentSchema, { name: a.name, mimeType: a.mimeType, sizeBytes: BigInt(a.data.length), data: a.mimeType.startsWith('image/') ? a.data : new Uint8Array() })) });
             return { chat, message };
         },
 
@@ -368,11 +497,21 @@ export function registerChatService(router: ConnectRouter, deps: ChatServiceDeps
             const input = req.chat;
             if (!input?.id) {throw new ConnectError('chat.id is required', Code.InvalidArgument);}
             const paths = req.updateMask?.paths ?? [];
-            const allowed = new Set(['title', 'pinned', 'state', 'unread']);
+            const allowed = new Set(['title', 'pinned', 'state', 'unread', 'archived', 'project_id']);
             const unknown = paths.filter(p => !allowed.has(p));
             if (paths.length === 0 || unknown.length > 0) {throw new ConnectError(`can't update ${unknown.join(', ') || 'nothing'}`, Code.InvalidArgument);}
             const { chat } = await load(input.id);
-            const id = encodeURIComponent(input.id);
+            let id = encodeURIComponent(input.id);
+            let chatId = input.id;
+            if (paths.includes('project_id') && input.projectId !== chat.projectId) {
+                // The server moves a chat by copying it into the target and archiving the original.
+                if (input.projectId && !groupOf(input.projectId)) {throw new ConnectError(`project ${input.projectId} not found`, Code.NotFound);}
+                const moved = await post(base(), `/api/processes/${id}/move`, 'POST', { workspaceId: workspaceFor(input.projectId) }) as { process?: { id?: string } } | undefined;
+                if (!moved?.process?.id) {throw new ConnectError('the server did not return the moved chat', Code.Internal);}
+                chatId = moved.process.id;
+                id = encodeURIComponent(chatId);
+            }
+            if (paths.includes('archived')) {await post(base(), `/api/processes/${id}/archive`, 'PATCH', { archived: input.archived });}
             if (paths.includes('title')) {await post(base(), `/api/processes/${id}`, 'PATCH', { customTitle: input.title.trim() || null });}
             if (paths.includes('pinned')) {await post(base(), `/api/processes/${id}/pin`, 'PATCH', { pinned: input.pinned });}
             if (paths.includes('state')) {
@@ -380,13 +519,14 @@ export function registerChatService(router: ConnectRouter, deps: ChatServiceDeps
                     throw new ConnectError('state can only be set to DONE or IDLE', Code.InvalidArgument);
                 }
                 const resolved = input.state === ChatState.DONE;
-                if (chat.projectId) {
-                    await post(base(), `/api/repo-groups/${encodeURIComponent(chat.projectId)}/threads`, 'POST', { threadId: input.id, resolved });
+                const projectId = paths.includes('project_id') ? input.projectId : chat.projectId;
+                if (projectId) {
+                    await post(base(), `/api/repo-groups/${encodeURIComponent(projectId)}/threads`, 'POST', { threadId: chatId, resolved });
                 } else {
                     await post(base(), `/api/processes/${id}/resolve`, 'PATCH', { resolved });
                 }
             }
-            return { chat: (await load(input.id)).chat };
+            return { chat: (await load(chatId)).chat };
         },
 
         async deleteChat(req) {
@@ -420,17 +560,9 @@ export function registerChatService(router: ConnectRouter, deps: ChatServiceDeps
             if (previous) {return previous;}
             if (!req.text.trim()) {throw new ConnectError('text is required', Code.InvalidArgument);}
             await load(req.chatId);
-            await post(base(), `/api/processes/${encodeURIComponent(req.chatId)}/message`, 'POST', {
-                content: req.text,
-                ...(req.model?.provider ? { provider: req.model.provider } : {}),
-                ...(req.model?.model ? { model: req.model.model } : {}),
-                ...(req.model?.effort ? { reasoningEffort: req.model.effort } : {}),
+            const result = await send(req.chatId, req.text, {
+                model: req.model, mode: req.mode, delivery: req.delivery, attachments: attachmentsPayload(req.attachments),
             });
-            const { chat, process } = await load(req.chatId);
-            const { messages } = await messagesPage(process, 2);
-            const mine = [...messages].reverse().find(m => m.role === Role.USER)
-                ?? create(MessageSchema, { chatId: req.chatId, role: Role.USER, parts: [{ id: 'text-1', kind: { case: 'text', value: req.text } }] });
-            const result = { message: mine, chat };
             if (key) {
                 recentSends.set(key, result);
                 if (recentSends.size > 500) {recentSends.delete(recentSends.keys().next().value as string);}
@@ -440,16 +572,73 @@ export function registerChatService(router: ConnectRouter, deps: ChatServiceDeps
 
         async answerQuestion(req) {
             const { process } = await load(req.chatId);
-            const question = process.pendingAskUser?.find(q => q.questionId === req.questionId);
-            if (!question) {throw new ConnectError(`question ${req.questionId} is not waiting`, Code.FailedPrecondition);}
-            const option = question.options?.find(o => o.label === req.answer || o.value === req.answer);
-            const answer = question.type === 'yes-no' || question.type === 'confirm'
-                ? (/^y(es)?$/i.test(req.answer) ? 'yes' : /^no?$/i.test(req.answer) ? 'no' : req.answer)
-                : question.type === 'multi-select' ? [option?.value ?? req.answer] : option?.value ?? req.answer;
-            await post(base(), `/api/processes/${encodeURIComponent(req.chatId)}/ask-user-response`, 'POST', {
-                batchId: question.batchId,
-                answers: [{ questionId: question.questionId, answer }],
+            const given: Pick<Answer, 'questionId' | 'options' | 'text'>[] = req.answers.length > 0
+                ? req.answers
+                : [{ questionId: req.questionId, options: [], text: req.answer }];
+            const answers = given.map(a => {
+                const question = process.pendingAskUser?.find(q => q.questionId === a.questionId);
+                if (!question) {throw new ConnectError(`question ${a.questionId} is not waiting`, Code.FailedPrecondition);}
+                return { question, answer: answerValue(question, a.options, a.text) };
             });
+            const batches = new Set(answers.map(a => a.question.batchId));
+            if (batches.size > 1) {throw new ConnectError('answer one batch of questions at a time', Code.InvalidArgument);}
+            await post(base(), `/api/processes/${encodeURIComponent(req.chatId)}/ask-user-response`, 'POST', {
+                batchId: answers[0].question.batchId,
+                answers: answers.map(a => ({ questionId: a.question.questionId, answer: a.answer })),
+            });
+            return { chat: (await load(req.chatId)).chat };
+        },
+
+        async deleteQueuedMessage(req) {
+            const { process } = await load(req.chatId);
+            if (!process.pendingMessages?.some(m => m.id === req.id)) {throw new ConnectError(`queued message ${req.id} not found`, Code.NotFound);}
+            await post(base(), `/api/processes/${encodeURIComponent(req.chatId)}/pending-messages/${encodeURIComponent(req.id)}`, 'DELETE');
+            return { chat: (await load(req.chatId)).chat };
+        },
+
+        async retryLastTurn(req) {
+            const { process } = await load(req.chatId);
+            const turns = await allTurns(process);
+            const last = [...turns].reverse().find(t => t.role === 'user' && !t.displayOnly);
+            if (!last) {throw new ConnectError('the chat has no message to retry', Code.FailedPrecondition);}
+            await rewind(req.chatId, last.turnIndex);
+            return send(req.chatId, last.content ?? '', { images: last.images });
+        },
+
+        async editMessage(req) {
+            if (!req.text.trim()) {throw new ConnectError('text is required', Code.InvalidArgument);}
+            const { process } = await load(req.chatId);
+            const index = turnIndexOf(req.messageId);
+            const turn = index === undefined ? undefined : (await allTurns(process)).find(t => t.turnIndex === index);
+            if (!turn) {throw new ConnectError(`message ${req.messageId} not found`, Code.NotFound);}
+            if (turn.role !== 'user') {throw new ConnectError('only your own messages can be edited', Code.InvalidArgument);}
+            await rewind(req.chatId, turn.turnIndex);
+            return send(req.chatId, req.text, { images: turn.images });
+        },
+
+        async forkChat(req) {
+            const { process } = await load(req.chatId);
+            if (req.messageId) {
+                const turns = (await allTurns(process)).filter(t => !t.displayOnly);
+                if (turnIndexOf(req.messageId) !== turns.at(-1)?.turnIndex) {
+                    throw new ConnectError('forking at an earlier message is not supported yet; fork the whole chat', Code.Unimplemented);
+                }
+            }
+            const forked = await post(base(), `/api/processes/${encodeURIComponent(req.chatId)}/fork`, 'POST', {}) as { process?: { id?: string } } | undefined;
+            if (!forked?.process?.id) {throw new ConnectError('the server did not return the fork', Code.Internal);}
+            return { chat: (await load(forked.process.id)).chat };
+        },
+
+        async retryNow(req) {
+            await load(req.chatId);
+            try {
+                await post(base(), `/api/processes/${encodeURIComponent(req.chatId)}/usage-limit-retry/now`, 'POST', {});
+            } catch (err) {
+                if (err instanceof ConnectError && err.code === Code.NotFound) {
+                    throw new ConnectError('the chat is not waiting for a usage limit', Code.FailedPrecondition);
+                }
+                throw err;
+            }
             return { chat: (await load(req.chatId)).chat };
         },
 
@@ -523,6 +712,16 @@ export function registerChatService(router: ConnectRouter, deps: ChatServiceDeps
                     yield event({ case: 'chat', value: chat });
                 }
                 const { messages } = await messagesPage(next.process, 4);
+                // A rewind drops turns: anything sent at or after this page's oldest turn that isn't in it is gone.
+                const oldest = Math.min(...messages.map(m => turnIndexOf(m.id) ?? Infinity));
+                const present = new Set(messages.map(m => m.id));
+                for (const id of [...sentMessages.keys()]) {
+                    const index = turnIndexOf(id);
+                    if (present.has(id) || index === undefined || (messages.length > 0 && index < oldest)) {continue;}
+                    sentMessages.delete(id);
+                    lastSent = Date.now();
+                    yield event({ case: 'removedMessageId', value: id });
+                }
                 for (const m of messages) {
                     const before = sentMessages.get(m.id);
                     if (before && equals(MessageSchema, before, m)) {continue;}
