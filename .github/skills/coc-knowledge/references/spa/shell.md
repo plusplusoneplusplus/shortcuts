@@ -225,7 +225,7 @@ hidden. It is laid out like the Claude app and is UI only:
   opens `CanvasPanel` in the panel. Then `ThreadList.tsx`: search, a view
   options menu (group by Status, Date or None; sort by date updated or created;
   saved in localStorage `coc-projects-thread-view`), and by default the stage
-  groups Ready for review (done with a PR), Waiting on you (question or
+  groups Ready for review (done with an open or draft PR), Waiting on you (question or
   failed), Working, Idle, Resolved (collapsed). A group shows five rows, then
   Show more / Show less (`GROUP_PAGE_SIZE`). Each row has a ⋯ menu
   (`RowMenu.tsx`, shared with the project menu): Open in new window, Rename
@@ -239,7 +239,8 @@ hidden. It is laid out like the Claude app and is UI only:
   dot turns into a checkbox on hover; selected rows get a bulk Resolve (stopped
   threads only) / Archive (local chats only) bar. It lists the project's
   chats and their threads without the orchestrator itself, plus the project's
-  sandbox threads with PR chips; a thread opens inside the panel with "Open full
+  sandbox threads with PR chips coloured by state (open green, draft grey,
+  merged purple, closed red); a thread opens inside the panel with "Open full
   width", a sandbox thread as `RemoteChatPane`) and
   Context (repos with Attach/Detach, and "Move this chat" for local chats via
   `processes.move`).
@@ -248,7 +249,8 @@ hidden. It is laid out like the Claude app and is UI only:
   chat feed's counts (`useRepoGroupChatFeed`, page size 1, live on process and
   queue events) and reports to `ProjectsShell` (`runningProjects`).
 - Chat stages (`projectsModel.threadStage`): Working (running/queued), Waiting
-  on you (question or failed), Ready for review (done with a PR), Idle, and
+  on you (question or failed), Ready for review (done with a PR that is not
+  merged or closed, `hasPullRequestsToReview`), Idle, and
   Resolved (`isThreadResolved`): cancelled, or done/failed with no activity
   since the cutoff, which is the chat's own Resolve mark
   (`summary.resolution`, from `metadata.threadResolution` via
@@ -1300,167 +1302,7 @@ text in a panel-scope/resource-id memory map. Panel writes release snapshots
 when their last referencing tab closes; inherited draft/chat tabs share them.
 Clearing a panel releases its snapshots. `UnifiedPasteTab` reads its snapshot by
 panel scope and renders Markdown through read-only `RichEditorCore`, with a raw-text
-copy action and no save or dirty-state registration. Every
-hosted Sentinel chat gets a `coc://todo` web tab kept with that chat
-(`UnifiedTodoTab`, owned by the ledger workspace) reading its
-ledger from the owning server through `client.sentinelTodos.get` with `full: true`;
-only the tab persists. To-do activation hides Explorer through the existing
-panel-scope navigator open bit, preserving Search mode, resource buffers and routing. Explicit reopen survives
-item interactions and ledger refreshes; tab reactivation or returning from another
-focused content view hides Explorer again. Panel chrome and To-do portals retain
-the current view. This boundary follows the selected workspace/chat/tab, including
-excursion tabs.
-
-The panel always uses list/detail presentation:
-at 660px the panes scroll independently; narrower panels use selection and Back.
-Visited detail editors stay mounted across selection and resizing to retain drafts.
-Detail Close remembers owner-scoped deselection and restores list focus; pending
-item, dependency, PR-outcome and Coda mutations block it.
-Detail notes default to expanded; explicit visibility choices share the owner/item-scoped
-in-memory `SentinelTodoView` with drafts across refreshes and remounts.
-Compact list headers combine wrapping titles, status, priority and shared overflow
-actions; job metadata wraps below. Titles take the card's full width; a one-line
-repo/Updated row sits under them and moves beside them only in wide cards
-(`todo-card` container query, capped at 40%). Identical item/job titles use accessible Open job links,
-while distinct job titles remain visible. Full content and controls live in details;
-card text uses native selection, with attachment dragging scoped to list-card grips
-and detail Attach controls. Grips also attach on click or keyboard activation.
-Title pointer clicks after card text selection leave details closed; keyboard
-activation opens details.
-Events, manual refresh and post-write reloads share
-the owner/generation-guarded loader. Writes reuse an in-flight or applied read only
-once its snapshot reaches the write's `ledgerRevision`. Pending reads block duplicate manual admission;
-reloads retain the snapshot, selection and drafts. Selection or movement between
-tracking type and active/Done/Archived groups reveals its containing sections;
-other refreshes preserve collapse choices. Collapsing a containing group clears
-selection while retaining hidden editor drafts. Read failures surface through the
-retry notice. Shared `sentinelTodoRecentPage` includes
-all unarchived non-Done items, then recently updated Done within a 50-item budget;
-active counts above 50 stay complete and archived history follows Done. Saved
-fulfillment determines selection, not job completion. Older-item expansion and
-section sorting apply to this selection; dependency,
-Overture and Coda controls retain the full snapshot. To-do search (toolbar icon, or
-Ctrl/Cmd+F only while focus is in the tab and not in its nested text fields) filters
-the full snapshot, including Done, Archived and unloaded-page rows, by literal
-case-insensitive words that must all occur across title, notes and Done when; results
-keep section order with safe highlights and field excerpts. Selection is read-only;
-Escape/Close restores the pre-search view, and search state is never remembered. Job-title previews use owner-scoped compact process reads or Ralph
-whole-session task-group summaries, with abortable lazy loading and bounded
-per-reference caching. List/latest and detail/all-job titles share compact
-mode pills from the ledger projection, with Ralph session identity preserved and
-unknown modes omitted. Owner labels resolve each job's server-qualified workspace
-from cached local/remote/group metadata; the current repo omits its badge and
-remote labels include the configured server name. Exact-owner target labels and
-last-known offline names provide fallbacks; unavailable metadata stays explicit
-and accessible. Pills add no metadata reads or polling. Execution/review labels never write item verdicts;
-reference-only conversations keep navigation without job badges. Default-on live
-`sentinelTodoExternalReferencesEnabled` adds typed PR/email/Teams/Slack/web reference chips to
-cards and an external-link editor in the existing detail form. Its URL field parses
-pasted Markdown links into editable title/URL fields with accessible validation.
-Shared coc-client URL validation restricts Teams/Slack to supported HTTPS
-message/channel links without content reads. External replacements
-and clears preserve conversation attachments; omission preserves external links.
-The detail view of unarchived items gives each conversation and external reference a
-Remove button: conversations use `detachReference`, externals PATCH the remaining
-external list. Both use the item revision; Retry after a conflict reapplies to the reloaded item.
-External links follow shared desktop/web navigation without selecting the card or
-starting a conversation excursion. References remain display metadata. Detail notes
-store and edit raw Markdown but display inline Markdown through `SentinelTodoNotes`
-(the AskUser safe renderer: raw HTML escaped, non-http(s)/mailto/relative/hash URLs
-become `#`); links stop row propagation, http(s) opens the panel browser, in-app hash
-links join the excursion, and a remote ledger qualifies bare `#repos/<ws>` links with
-its server. Details always offer in-place Notes
-editing (see the unified-right-panel AGENTS.md). Normal tracking
-comes first, then an always-visible Manual tracking
-section with its own add form and separate Done/Archived groups. Following an in-app To-do
-Job/Ref link starts a per-window, in-memory excursion: visited hosted chats show an origin
-bar (Back to Sentinel + breadcrumb) and a transient, owner-labelled pinned `coc://todo` tab,
-resolved to the origin's ledger, that is never persisted. The return route selects the ledger owner's workspace/process on its
-concrete server, preserving matching group routes and reapplying an unchanged hash.
-Back restores the list's scroll, selection, drafts and link focus. The full
-contract lives in `features/repo-detail/unified-right-panel/AGENTS.md`.
-
-### Sentinel To-do categories
-
-Default-on live `sentinelTodoCategoriesEnabled` adds `SentinelTodoCategories`
-to the To-do toolbar. Its owner-client loader reads the workspace's ordered set;
-the manager creates, renames, reorders and confirms deletes with workspace-wide
-item/chat counts. Writes carry set revisions. Concurrent changes retain name
-drafts and require explicit revision review; stale deletion previews require a
-new preview. `useSentinelTodoEvents` shares its owning-server workspace socket
-between ledger and category invalidations, refreshing all chats on
-`sentinel-todo-categories-changed`. Owner/transport remounts isolate drafts and
-late responses. Unresolved remote owners cannot issue category requests locally.
-Active normal items group by workspace category order, retaining display-status
-ordering within each section. Headers expose total and attention counts; empty
-categories remain visible and nonempty Uncategorized includes missing IDs.
-Manual, Done, Archived and search retain their sections with category labels.
-Category collapse clears contained selection while keeping editor drafts;
-selection or category movement reveals the destination. Items move through the
-card menu's keyboard-accessible Move to category group, by dropping an active
-normal card's grip on a category section, or through Category selects in the
-add/edit forms and the detail pane (non-archived items). Moves are ordinary
-revisioned item updates; drops trust only the mount's drag ticket, and unaccepted
-drops bubble to the Done reopening target. Add forms default to Pick
-automatically (no `categoryId` sent); edit conflicts keep the category draft.
-
-### Sentinel To-do dependencies
-
-Default-on `sentinelTodoDependenciesEnabled` adds `SentinelTodoDependencies` to
-each owner-ledger row. Typed graph and exact PR-binding drafts retain captured
-revisions through conflicts; rebasing is explicit. Abortable readiness reads
-refresh on any ledger revision. A prerequisite-first accessible chain navigates
-the same ledger; artifact evidence opens its prerequisite content workspace's
-read-only preview on the ledger's owning server.
-Waiting/Ready chips and durable evidence-review warnings supplement
-fulfillment status. Manual items remain tracking-only; the tab adds no job
-launch/retry/cancel or authorization controls.
-
-### Sentinel Refrains and Coda
-
-The automation names are **Refrains** (user prompts), **Coda** (built-in to-do review) and
-**Overtures** (one-shot wake-ups); wire names keep `jobs`, `scrubber` and `triggers`.
-With the owning server's Refrains flags on, `SentinelRefrains` lists refrains
-and hosts Coda as its pinned built-in row. Selection-only cards open To-do's detail column;
-per-item controls use the selected detail toolbar, with history and run details in that column.
-Custom instruction edits patch only instructions with a captured revision; active runs
-block saves, errors preserve drafts and changed revisions require fresh review.
-Refrain history navigation and selection,
-dialogs, gate status, Test gate/Resume gate and skip labels are described in the
-unified-right-panel `AGENTS.md`. Create/edit auto-compact thresholds use K-token drafts with up to
-three decimals; shared `utils/autoCompactThreshold.ts` converts exactly at the UI
-boundary while API/storage retain positive safe integer tokens.
-
-`SentinelCoda` mounts after the ledger loads when both live ledger and
-Coda flags are enabled; its function child places one selection strip in
-the list column below Overtures. Its controls, forms and history use the selected detail pane.
-Owner/endpoint remounts isolate async state and drafts.
-Its typed owner-routed client reads config/run summaries, starts all-open/selected
-assessments, cancels runs and saves revision-bound schedules. Exact owner WebSocket
-invalidation and visibility-aware polling refresh runs; chat links share To-do
-excursion navigation. Completed details populate a findings context shared by rows,
-strip and toolbar with newest-finding precedence. Accept/Undo use recorded revisions;
-bulk acceptance freezes those revisions, skips stale items, continues past conflicts
-without retrying and stops on other errors. Partial results are explicit and actions
-refetch the ledger/findings. Owner remounts stop remaining batch requests.
-Auto-Done attribution requires the applied revision; evidence URLs allow HTTP(S).
-History lists all retained statuses and lazily reads selected details with abort
-and late-result guards. Its read-only log preserves finding states, audit actors,
-before/after and exclusions; chat links share owner-routed excursion navigation.
-The editor uses browser-safe
-coc-client `scrub-cron.ts` validation/presets; the server owns writes and single-flight.
-
-### Sentinel Overtures
-
-`SentinelOvertures` lists owner-bound, nondelegated overtures below the cards.
-PR/date authoring uses eligible normal items and owner-server capabilities.
-Run now confirms a one-shot wake and never launches jobs directly.
-
-Lifecycle and pending delivery stay separate from item/job/review state; typed
-writes carry owner identity and saved revisions. Owner changes isolate async
-reads and dialogs. Item links reveal only the target and its containing groups,
-preserving unrelated expansion and lazy previews. Terminal Clear retains receipts;
-delivered fired wakes leave rows and count automatically, falling back to the empty entry.
+copy action and no save or dirty-state registration.
 
 Ctrl/Cmd+F focuses the Explorer file filter only while focus is inside the
 visible Explorer navigator column. Content tabs keep their own find behavior,
@@ -1494,11 +1336,11 @@ external, oversized or rendered Markdown). Lines edited in the live buffer show
 `Not committed yet`; clicking a label or the hover's short hash opens the
 owner-routed Git commit detail.
 
-Terminal, Settings, To-do, Canvas and Artifact exist only as `coc://settings`, `coc://terminal`,
-`coc://todo[/<itemId>]`, `coc://canvas/<canvasId>` and `coc://artifact/<id>` pages in web tabs, like `chrome://` pages: the same
+Terminal, Settings, Canvas and Artifact exist only as `coc://settings`, `coc://terminal`,
+`coc://canvas/<canvasId>` and `coc://artifact/<id>` pages in web tabs, like `chrome://` pages: the same
 toolbar, the existing view in place of the web content, and back/forward across
 web and `coc://` steps. Toolbar reload remounts Terminal; Settings rebuilds its
-form and re-reads git info, To-do refreshes its ledger, Canvas re-reads its record, and
+form and re-reads git info, Canvas re-reads its record, and
 Git runs its detail owner's `refreshAll`. The owner comes from the panel (the text never names
 one); the `+` menu and outside links open or focus a web tab at the address.
 A typed `canvas://<id>` or `artifact://<id>` (address bar or `+` menu) is an alias that opens and

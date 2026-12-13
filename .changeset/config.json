@@ -7,9 +7,5 @@
   "access": "public",
   "baseBranch": "main",
   "updateInternalDependencies": "patch",
-  "ignore": [
-    "@plusplusoneplusplus/tiptap-kit",
-    "@plusplusoneplusplus/tiptap-react",
-    "@plusplusoneplusplus/tiptap-embeds"
-  ]
+  "ignore": []
 }

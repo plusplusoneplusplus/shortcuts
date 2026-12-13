@@ -1,0 +1,324 @@
+syntax = "proto3";
+
+package coc.v1;
+
+import "coc/v1/common.proto";
+import "google/protobuf/field_mask.proto";
+import "google/protobuf/timestamp.proto";
+
+// ChatService covers chats of every kind: plain chats, a project's chat and
+// its threads. Messages are made of parts, and both have stable ids so a
+// client can merge streamed updates in place.
+service ChatService {
+  rpc ListChats(ListChatsRequest) returns (ListChatsResponse);
+  rpc GetChat(GetChatRequest) returns (GetChatResponse);
+  // CreateChat starts a chat with its first message and returns the chat.
+  rpc CreateChat(CreateChatRequest) returns (CreateChatResponse);
+  rpc UpdateChat(UpdateChatRequest) returns (UpdateChatResponse);
+  rpc DeleteChat(DeleteChatRequest) returns (DeleteChatResponse);
+  // StopChat cancels the turn that is running.
+  rpc StopChat(StopChatRequest) returns (StopChatResponse);
+  rpc ListMessages(ListMessagesRequest) returns (ListMessagesResponse);
+  // SendMessage adds a user message; the reply arrives through WatchChat.
+  rpc SendMessage(SendMessageRequest) returns (SendMessageResponse);
+  rpc AnswerQuestion(AnswerQuestionRequest) returns (AnswerQuestionResponse);
+  // WatchChats streams changes to chats matching the filter: first every
+  // matching chat, then `synced`, then each chat again whenever it changes,
+  // and removals. Idle streams get a heartbeat every 15 seconds.
+  rpc WatchChats(WatchChatsRequest) returns (stream WatchChatsResponse);
+  // WatchChat streams one chat. The server subscribes to changes before it
+  // sends the first event, so nothing between the two is lost. It sends the
+  // Chat first, then each Message whole the first time it is sent, then
+  // PartUpdates for that message while a reply streams. Idle streams get a
+  // heartbeat every 15 seconds.
+  rpc WatchChat(WatchChatRequest) returns (stream WatchChatResponse);
+}
+
+enum ChatKind {
+  CHAT_KIND_UNSPECIFIED = 0;
+  // A chat outside any project, or in a single repo.
+  CHAT_KIND_CHAT = 1;
+  // A project's own chat, which plans and starts threads.
+  CHAT_KIND_PROJECT_CHAT = 2;
+  // Work started from a project chat.
+  CHAT_KIND_THREAD = 3;
+}
+
+// Computed by the server from the chat's activity.
+enum ChatState {
+  CHAT_STATE_UNSPECIFIED = 0;
+  CHAT_STATE_IDLE = 1;
+  CHAT_STATE_WORKING = 2;
+  // A question or approval is waiting on the user.
+  CHAT_STATE_NEEDS_YOU = 3;
+  // Finished work waiting for review.
+  CHAT_STATE_REVIEW = 4;
+  CHAT_STATE_FAILED = 5;
+  CHAT_STATE_DONE = 6;
+}
+
+message Chat {
+  string id = 1;
+  ChatKind kind = 2;
+  ChatState state = 3;
+  string title = 4;
+  // Empty for chats outside a project.
+  string project_id = 5;
+  // For a thread: the chat that started it.
+  string parent_chat_id = 6;
+  // Repo the chat runs in; empty for project and global chats.
+  string repo_id = 7;
+  ModelChoice model = 8;
+  bool pinned = 9;
+  bool unread = 10;
+  // One line about what is happening now, for list rows.
+  string status_line = 11;
+  // Start of the last message, for list rows.
+  string preview = 12;
+  google.protobuf.Timestamp created_at = 13;
+  google.protobuf.Timestamp updated_at = 14;
+  // Set while a question is waiting on the user.
+  Question pending_question = 15;
+}
+
+enum Role {
+  ROLE_UNSPECIFIED = 0;
+  ROLE_USER = 1;
+  ROLE_ASSISTANT = 2;
+}
+
+message Message {
+  string id = 1;
+  string chat_id = 2;
+  Role role = 3;
+  repeated Part parts = 4;
+  google.protobuf.Timestamp created_at = 5;
+  // True while the assistant is still writing this message.
+  bool streaming = 6;
+}
+
+message Part {
+  // Stable within its message.
+  string id = 1;
+  oneof kind {
+    string text = 2;
+    ToolCall tool_call = 3;
+    Checklist checklist = 4;
+    Question question = 5;
+    ArtifactRef artifact = 6;
+    Image image = 7;
+  }
+}
+
+message ToolCall {
+  string name = 1;
+  // Short human-readable summary, for example the file it read.
+  string title = 2;
+  // JSON arguments and result, for clients that show details.
+  string input_json = 3;
+  string output = 4;
+  ToolCallStatus status = 5;
+  // Calls made by a sub-agent this call started.
+  repeated ToolCall children = 6;
+}
+
+enum ToolCallStatus {
+  TOOL_CALL_STATUS_UNSPECIFIED = 0;
+  TOOL_CALL_STATUS_RUNNING = 1;
+  TOOL_CALL_STATUS_SUCCEEDED = 2;
+  TOOL_CALL_STATUS_FAILED = 3;
+}
+
+message Checklist {
+  string title = 1;
+  repeated ChecklistItem items = 2;
+}
+
+message ChecklistItem {
+  string text = 1;
+  ChecklistItemStatus status = 2;
+}
+
+enum ChecklistItemStatus {
+  CHECKLIST_ITEM_STATUS_UNSPECIFIED = 0;
+  CHECKLIST_ITEM_STATUS_PENDING = 1;
+  CHECKLIST_ITEM_STATUS_IN_PROGRESS = 2;
+  CHECKLIST_ITEM_STATUS_DONE = 3;
+}
+
+message Question {
+  string id = 1;
+  string text = 2;
+  repeated string options = 3;
+  // Index into options; -1 = none.
+  int32 recommended = 4;
+  // Free text allowed besides the options.
+  bool allow_text = 5;
+  // Set once answered.
+  string answer = 6;
+}
+
+message ArtifactRef {
+  string id = 1;
+  string title = 2;
+  // MIME type, for example text/markdown or text/html.
+  string mime_type = 3;
+}
+
+message Image {
+  string url = 1;
+  string mime_type = 2;
+  string alt = 3;
+}
+
+message ListChatsRequest {
+  // Empty = chats outside any project. Ignored when all_projects is set.
+  string project_id = 1;
+  // Only these kinds; empty = all.
+  repeated ChatKind kinds = 2;
+  bool include_done = 3;
+  int32 page_size = 4;
+  string page_token = 5;
+  // Chats in every project and outside any project, in one list.
+  bool all_projects = 6;
+}
+
+message ListChatsResponse {
+  // Pinned first, then most recently active.
+  repeated Chat chats = 1;
+  string next_page_token = 2;
+}
+
+message GetChatRequest {
+  string id = 1;
+}
+
+message GetChatResponse {
+  Chat chat = 1;
+}
+
+message CreateChatRequest {
+  // Empty = a chat outside any project. With a project and no repo_id, the
+  // chat becomes the project chat when the project has none yet, and
+  // otherwise a thread of the project chat.
+  string project_id = 1;
+  string repo_id = 2;
+  string text = 3;
+  ModelChoice model = 4;
+  // Optional; generated from the text when empty.
+  string title = 5;
+}
+
+message CreateChatResponse {
+  Chat chat = 1;
+  // The user's first message as stored.
+  Message message = 2;
+}
+
+message UpdateChatRequest {
+  // id plus the fields to change: title, pinned, unread, or state (only
+  // DONE to resolve, IDLE to reopen). To switch models, pass model on the
+  // next SendMessage.
+  Chat chat = 1;
+  google.protobuf.FieldMask update_mask = 2;
+}
+
+message UpdateChatResponse {
+  Chat chat = 1;
+}
+
+message DeleteChatRequest {
+  string id = 1;
+}
+
+message DeleteChatResponse {}
+
+message StopChatRequest {
+  string id = 1;
+}
+
+message StopChatResponse {
+  Chat chat = 1;
+}
+
+message ListMessagesRequest {
+  string chat_id = 1;
+  int32 page_size = 2;
+  // Pages go from newest to oldest; messages in a page are oldest first.
+  string page_token = 3;
+}
+
+message ListMessagesResponse {
+  repeated Message messages = 1;
+  string next_page_token = 2;
+}
+
+message SendMessageRequest {
+  string chat_id = 1;
+  string text = 2;
+  // Optional; keeps the chat's model when unset.
+  ModelChoice model = 3;
+  // Retries with the same key return the first result instead of sending twice.
+  string idempotency_key = 4;
+}
+
+message SendMessageResponse {
+  Message message = 1;
+  Chat chat = 2;
+}
+
+message AnswerQuestionRequest {
+  string chat_id = 1;
+  string question_id = 2;
+  string answer = 3;
+}
+
+message AnswerQuestionResponse {
+  Chat chat = 1;
+}
+
+message WatchChatsRequest {
+  // Same filter as ListChats.
+  string project_id = 1;
+  repeated ChatKind kinds = 2;
+  bool include_done = 3;
+  bool all_projects = 4;
+}
+
+message WatchChatsResponse {
+  oneof event {
+    // A chat that matches the filter, whole. Replaces any earlier copy.
+    Chat chat = 1;
+    // A chat this stream sent before that was deleted or no longer
+    // matches the filter.
+    string removed_chat_id = 2;
+    // Sent once after the first full set of chats.
+    bool synced = 3;
+    // Sent every 15 seconds while nothing else is sent.
+    bool heartbeat = 4;
+  }
+}
+
+message WatchChatRequest {
+  string chat_id = 1;
+  // Messages after this one are sent first; empty = only new changes.
+  string after_message_id = 2;
+}
+
+message WatchChatResponse {
+  oneof event {
+    Chat chat = 1;
+    // A new or changed message, whole. Replaces any earlier copy.
+    Message message = 2;
+    // A change to one part of a message this stream already sent, for
+    // streaming text: replaces the part with the same id, or appends it.
+    PartUpdate part = 3;
+    // Sent every 15 seconds while nothing else is sent.
+    bool heartbeat = 4;
+  }
+}
+
+message PartUpdate {
+  string message_id = 1;
+  Part part = 2;
+}

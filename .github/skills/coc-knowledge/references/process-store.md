@@ -432,20 +432,6 @@ of short mutation admission. Queued compactions use non-retrying tasks with prov
 timeout and queued-only cancellation. They recover on restart; interrupted running
 compactions settle as failed without replay.
 
-### Sentinel additional instructions
-
-`processes/sentinel-additional-instructions.ts` owns `metadata.additionalInstructions`
-(`{ text, updatedAt }`, missing = empty) for every Sentinel chat.
-Only its REST route writes it; forks drop it, and it never propagates to delegated or child chats.
-The saved text rides the outgoing user turn as one `<coc-sentinel-additional-instructions>`
-block after the Sentinel mode directive, only on turns that carry that directive (first turn,
-history rebuild without a resumable session or provider switch, first turn after a completed
-compaction, directive drift). Executors read the value fresh at that boundary; edits stay pending
-on ordinary turns, and failed/cancelled/queued compactions do not activate them. The block stays
-out of the system message and the `chatModeContext` marker, is not disclosed in the stored turn,
-and grants no permissions. A provider's own automatic compaction (a completed 'compaction'
-timeline item, see below) counts as a completed compaction for re-injection.
-
 ### Provider-run compaction
 
 Providers that compact on their own during a turn report it through
@@ -463,15 +449,14 @@ chat-mode and chat-style blocks re-inject on the next turn.
 
 ### Chat auto-compact
 
-`processes/compact-process.ts` resolves `SENTINEL_COMPACTION_INSTRUCTIONS` from
-authoritative `metadata.mode` for automatic and unfocused manual compaction. Nonblank
-manual instructions override it verbatim; ordinary chats retain provider defaults.
-Queued payloads and compaction metadata persist the resolved instruction. Copilot
+`processes/compact-process.ts` passes nonblank manual instructions verbatim; otherwise
+chats keep provider-default compaction instructions. Queued payloads and compaction
+metadata persist the resolved instruction. Copilot
 forwards it to the history RPC; Claude uses the native `/compact` argument; Codex
 ignores custom instructions and warns.
 
 `processes/auto-compact.ts` owns `metadata.autoCompact`, default off per conversation in
-every chat mode (Ask, Autopilot, Ralph, Sentinel). The default `thresholdTokens` is 700000,
+every chat mode (Ask, Autopilot, Ralph). The default `thresholdTokens` is 700000,
 a finite positive safe integer. The lifecycle runner's `onResponseCompleted` hook checks
 after a completed, persisted first or follow-up response, before pending-message drain. One mutation admission claims the latest non-display-only
 assistant turn and admits its task (`lastEvaluatedTurnIndex`, one attempt per response) only when

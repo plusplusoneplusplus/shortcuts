@@ -3,7 +3,7 @@
  *
  * A trigger binds an `event` (watched condition) to an `action` (what fires).
  * Events: the `condition-monitor` `ci-failure` CI auto-fix monitor and the
- * one-shot `pr-merged` watch, or absolute `date-time` bound to a Sentinel To-do.
+ * one-shot `pr-merged` watch, or absolute `date-time` (legacy rows bound to a removed Sentinel To-do).
  * Action: `send-message`.
  */
 
@@ -155,37 +155,6 @@ export interface TriggerMutationResponse {
 export interface TriggerDeleteResponse {
   deleted: boolean;
   trigger: Trigger;
-}
-
-export interface SentinelOvertureCapabilities {
-  dateTime: boolean;
-}
-
-export type SentinelOvertureEventInput = DateTimeTriggerEvent & { localTime: string };
-
-export type SentinelOvertureInput = {
-  itemId: string;
-  instruction?: string;
-} & ({
-  prUrl: string;
-  workspaceId?: string;
-  originId?: string;
-  event?: never;
-} | {
-  event: SentinelOvertureEventInput;
-  prUrl?: never;
-  workspaceId?: never;
-  originId?: never;
-});
-
-export type CreateSentinelOvertureRequest = SentinelOvertureInput & {
-  runNow?: boolean;
-  confirmed?: true;
-  idempotencyKey?: string;
-}
-
-export type EditSentinelOvertureRequest = SentinelOvertureInput & {
-  expectedRevision: number;
 }
 
 export interface PrTriggerPreview {

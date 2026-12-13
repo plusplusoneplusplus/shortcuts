@@ -1,4 +1,3 @@
-import { withSentinelTargetContext } from '@plusplusoneplusplus/coc-client';
 import type { SteeringBoundary } from '@plusplusoneplusplus/coc-client';
 import type { ChatPayload, ChatMode } from '../tasks/task-types';
 import {
@@ -884,7 +883,7 @@ export class CLITaskExecutor extends BaseExecutor implements TaskExecutor {
                 ?? (!inFlight || inFlight.provider === binding.provider ? binding.sessionId : undefined);
             if (!sessionId) return false;
             const provider = inFlight?.provider ?? resolveRecordedProvider(proc);
-            const dispatch = () => this.getAiServiceForProvider(provider).steerSession(sessionId, proc.metadata?.mode === 'sentinel' ? withSentinelTargetContext(message) : message);
+            const dispatch = () => this.getAiServiceForProvider(provider).steerSession(sessionId, message);
             if (steeringId !== undefined) {
                 return await inFlight?.steer?.(steeringId, dispatch) ?? false;
             }

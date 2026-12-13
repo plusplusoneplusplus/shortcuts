@@ -10,7 +10,6 @@
 
 import { describe, it, expect, afterEach } from 'vitest';
 import { readFileSync } from 'fs';
-import { resolve } from 'path';
 import { Editor } from '@tiptap/core';
 import { StarterKit } from '@tiptap/starter-kit';
 import { Table } from '@tiptap/extension-table';
@@ -27,6 +26,7 @@ import {
     htmlToMarkdown,
     markdownToHtml,
 } from '../../../src/react/features/notes/editor/noteMarkdown';
+import { tiptapDistPath } from '../../helpers/tiptap-package';
 
 let editor: Editor | null = null;
 
@@ -384,10 +384,7 @@ describe('editing and structural commands (AC-05, AC-06, AC-07)', () => {
  */
 describe('the no-wrap CSS rule matches the rendered cell (AC-12)', () => {
     const css = readFileSync(
-        resolve(
-            __dirname,
-            '../../../../tiptap-react/src/styles.css',
-        ),
+        tiptapDistPath('tiptap-react', 'styles.css'),
         'utf-8',
     );
 

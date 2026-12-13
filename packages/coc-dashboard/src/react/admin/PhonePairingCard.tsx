@@ -1,0 +1,152 @@
+import { useCallback, useEffect, useState } from 'react';
+import { SettingsCard } from './SettingsCard';
+import { WhatsAppQRCode } from './WhatsAppConnectionUI';
+import { useAdminServer, type AdminServerAccess } from './adminTarget';
+
+type Mode = 'PAIRING_MODE_SSH' | 'PAIRING_MODE_DEV_TUNNEL';
+
+interface PhoneDevice {
+    id: string;
+    name: string;
+    mode: Mode;
+    pairedAt?: string;
+    lastSeenAt?: string;
+}
+
+interface Pairing {
+    pairingId: string;
+    qrText: string;
+    expiresAt: string;
+}
+
+/** Calls a DeviceService RPC on the admin target with plain Connect JSON. */
+export async function callDeviceRpc<T>(server: Pick<AdminServerAccess, 'fetch' | 'resolveUrl'>, method: string, body: object): Promise<T> {
+    const response = await server.fetch(server.resolveUrl(`/rpc/coc.v1.DeviceService/${method}`), {
+        method: 'POST',
+        headers: { 'content-type': 'application/json' },
+        body: JSON.stringify(body),
+    });
+    const json = await response.json().catch(() => ({})) as { message?: string };
+    if (!response.ok) throw new Error(json.message || `HTTP ${response.status}`);
+    return json as T;
+}
+
+const MODE_LABELS: Record<Mode, string> = { PAIRING_MODE_SSH: 'SSH', PAIRING_MODE_DEV_TUNNEL: 'Dev Tunnel' };
+
+function minutesLeft(expiresAt: string, now: number): number {
+    return Math.max(0, Math.ceil((Date.parse(expiresAt) - now) / 60_000));
+}
+
+/**
+ * Pair a phone with this server by QR code, over SSH or the server's Dev
+ * Tunnel, and list or remove paired phones. A pairing window lasts 10 minutes
+ * and closes when the dialog closes.
+ */
+export function PhonePairingCard() {
+    const server = useAdminServer();
+    const [devices, setDevices] = useState<PhoneDevice[] | null>(null);
+    const [mode, setMode] = useState<Mode>('PAIRING_MODE_SSH');
+    const [host, setHost] = useState(() => localStorage.getItem('coc-pair-ssh-host') ?? '');
+    const [pairing, setPairing] = useState<Pairing | null>(null);
+    const [error, setError] = useState('');
+    const [busy, setBusy] = useState(false);
+    const [now, setNow] = useState(() => Date.now());
+
+    const load = useCallback(async () => {
+        try {
+            const result = await callDeviceRpc<{ devices?: PhoneDevice[] }>(server, 'ListDevices', {});
+            setDevices(result.devices ?? []);
+        } catch (err) {
+            setError(err instanceof Error ? err.message : String(err));
+        }
+    }, [server]);
+
+    useEffect(() => { void load(); }, [load]);
+
+    // While a code is shown: count down, and refresh the list so the new phone appears.
+    useEffect(() => {
+        if (!pairing) return;
+        const timer = setInterval(() => {
+            setNow(Date.now());
+            void load();
+        }, 3000);
+        return () => clearInterval(timer);
+    }, [pairing, load]);
+
+    useEffect(() => {
+        if (pairing && minutesLeft(pairing.expiresAt, now) === 0) setPairing(null);
+    }, [pairing, now]);
+
+    const start = async () => {
+        setBusy(true);
+        setError('');
+        try {
+            if (mode === 'PAIRING_MODE_SSH') localStorage.setItem('coc-pair-ssh-host', host.trim());
+            const result = await callDeviceRpc<Pairing>(server, 'StartPairing', mode === 'PAIRING_MODE_SSH' ? { mode, sshHost: host.trim() } : { mode });
+            setNow(Date.now());
+            setPairing(result);
+        } catch (err) {
+            setError(err instanceof Error ? err.message : String(err));
+        } finally {
+            setBusy(false);
+        }
+    };
+
+    const close = async () => {
+        const current = pairing;
+        setPairing(null);
+        if (current) await callDeviceRpc(server, 'CancelPairing', { pairingId: current.pairingId }).catch(() => undefined);
+        void load();
+    };
+
+    const remove = async (device: PhoneDevice) => {
+        try {
+            await callDeviceRpc(server, 'RemoveDevice', { id: device.id });
+            void load();
+        } catch (err) {
+            setError(err instanceof Error ? err.message : String(err));
+        }
+    };
+
+    return (
+        <SettingsCard title="Phones" description="Pair the CoC iOS app with this server by scanning a QR code. SSH needs this machine reachable over SSH; Dev Tunnel uses the tunnel this server shares."
+            data-testid="phone-pairing-card">
+            <div className="ar-teams">
+                {pairing ? (
+                    <div data-testid="phone-pairing-qr">
+                        <WhatsAppQRCode value={pairing.qrText} ariaLabel="Phone pairing QR code"
+                            hint={`Open the CoC app → Add server → Scan QR code. Works once, for ${minutesLeft(pairing.expiresAt, now)} more min.`} />
+                        <button type="button" className="ar-btn ar-btn-ghost ar-btn-sm" onClick={() => void close()}>Done</button>
+                    </div>
+                ) : (
+                    <div className="ar-teams-overview">
+                        <select aria-label="Connect over" value={mode} onChange={e => setMode(e.target.value as Mode)} data-testid="phone-pairing-mode">
+                            <option value="PAIRING_MODE_SSH">SSH</option>
+                            <option value="PAIRING_MODE_DEV_TUNNEL">Dev Tunnel</option>
+                        </select>
+                        {mode === 'PAIRING_MODE_SSH' && (
+                            <input aria-label="SSH host" placeholder="Public host name or IP" value={host}
+                                onChange={e => setHost(e.target.value)} data-testid="phone-pairing-host" />
+                        )}
+                        <button type="button" className="ar-btn ar-btn-sm" disabled={busy || (mode === 'PAIRING_MODE_SSH' && !host.trim())}
+                            onClick={() => void start()} data-testid="phone-pairing-start">
+                            Pair a phone
+                        </button>
+                    </div>
+                )}
+                {error && <p role="alert" className="ar-error">{error}</p>}
+                <ul data-testid="phone-pairing-devices">
+                    {devices?.length === 0 && <li>No phones paired.</li>}
+                    {devices?.map(device => (
+                        <li key={device.id}>
+                            <span>{device.name}</span> · <span>{MODE_LABELS[device.mode] ?? device.mode}</span>
+                            {device.lastSeenAt && <> · <span>last used {new Date(device.lastSeenAt).toLocaleString()}</span></>}
+                            {' '}
+                            <button type="button" className="ar-btn ar-btn-ghost ar-btn-sm" onClick={() => void remove(device)}>Remove</button>
+                        </li>
+                    ))}
+                </ul>
+            </div>
+        </SettingsCard>
+    );
+}

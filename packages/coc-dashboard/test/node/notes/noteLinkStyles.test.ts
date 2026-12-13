@@ -1,13 +1,14 @@
 import { readFileSync } from 'fs';
 import { resolve } from 'path';
 import { describe, expect, it } from 'vitest';
+import { tiptapDistPath } from '../../helpers/tiptap-package';
 
 const css = readFileSync(
     resolve(__dirname, '../../../src/react/features/notes/editor/noteEditor.css'),
     'utf-8',
 );
 
-const sharedCss = readFileSync(resolve(__dirname, '../../../../tiptap-react/src/styles.css'), 'utf-8');
+const sharedCss = readFileSync(tiptapDistPath('tiptap-react', 'styles.css'), 'utf-8');
 
 function expectRule(pattern: RegExp, stylesheet = css): string {
     const match = stylesheet.match(pattern);

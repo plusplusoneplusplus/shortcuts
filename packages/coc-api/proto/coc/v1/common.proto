@@ -1,0 +1,15 @@
+syntax = "proto3";
+
+package coc.v1;
+
+// A provider, model and effort choice, as the composer's model picker makes it.
+message ModelChoice {
+  // Provider id, for example "claude" or "copilot". Empty with auto = true.
+  string provider = 1;
+  // Model id within the provider. Empty = the provider's default.
+  string model = 2;
+  // Reasoning effort id within the model, for example "high". Empty = default.
+  string effort = 3;
+  // Let the server pick the provider for each turn.
+  bool auto = 4;
+}

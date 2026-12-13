@@ -293,6 +293,21 @@ function getModelQueryError(error: string | undefined): string {
     return error;
 }
 
+/** The models a provider offers right now, as the models route lists them (Copilot falls back to the static list). */
+export async function listProviderModels(ctx: AgentProvidersRouteContext, provider: string): Promise<ModelInfo[]> {
+    if (provider === 'copilot') {
+        const storeModels = modelMetadataStore.getAll();
+        return storeModels.length > 0 ? storeModels : getStaticFallbackModels();
+    }
+    const sdkService = getProviderSdkService(ctx, provider);
+    if (!sdkService) return [];
+    try {
+        return await sdkService.listModels() as unknown as ModelInfo[];
+    } catch {
+        return [];
+    }
+}
+
 /** Resolve the model catalog for a provider for write-time validation. Returns [] when unavailable — callers must skip validation when empty. */
 async function getProviderCatalog(ctx: AgentProvidersRouteContext, provider: string): Promise<ModelInfo[]> {
     if (provider === 'copilot') {
@@ -344,22 +359,7 @@ export function registerAgentProvidersRoutes(routes: Route[], ctx: AgentProvider
                 return;
             }
             try {
-                let models: ModelInfo[];
-                if (provider === 'copilot') {
-                    const storeModels = modelMetadataStore.getAll();
-                    models = storeModels.length > 0 ? storeModels : getStaticFallbackModels();
-                } else {
-                    const sdkService = getProviderSdkService(ctx, provider);
-                    if (!sdkService) {
-                        sendJson(res, { provider, models: [] });
-                        return;
-                    }
-                    try {
-                        models = await sdkService.listModels() as unknown as ModelInfo[];
-                    } catch {
-                        models = [];
-                    }
-                }
+                const models = await listProviderModels(ctx, provider);
 
                 const cfg = ctx.loadConfigFile(ctx.configPath);
                 const settings = getProviderModelSettings(cfg, provider);
