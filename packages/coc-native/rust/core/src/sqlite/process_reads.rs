@@ -43,7 +43,7 @@ pub struct RecentFilter {
     pub offset: i64,
 }
 
-fn where_clause(filter: &ProcessFilter, activity_time: bool) -> (String, Vec<Value>) {
+pub(crate) fn where_clause(filter: &ProcessFilter, activity_time: bool) -> (String, Vec<Value>) {
     let mut conditions = Vec::new();
     let mut values = Vec::new();
     if let Some(workspace_id) = &filter.workspace_id {

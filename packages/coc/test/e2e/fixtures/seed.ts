@@ -42,6 +42,50 @@ export function request(
     });
 }
 
+/** Write server settings (SettingService, SERVER scope; keys are dot paths). */
+export function updateServerSettings(
+    baseUrl: string,
+    values: Record<string, unknown>,
+): Promise<{ status: number; body: string }> {
+    return request(`${baseUrl}/rpc/coc.v1.SettingService/UpdateSettings`, {
+        method: 'POST',
+        body: JSON.stringify({ scope: { kind: 'SETTING_SCOPE_KIND_SERVER' }, values }),
+    });
+}
+
+/** Merge into the user's global preferences (SettingService, USER scope). */
+export function patchUserSettings(
+    baseUrl: string,
+    values: Record<string, unknown>,
+): Promise<{ status: number; body: string }> {
+    return request(`${baseUrl}/rpc/coc.v1.SettingService/UpdateSettings`, {
+        method: 'POST',
+        body: JSON.stringify({ scope: { kind: 'SETTING_SCOPE_KIND_USER' }, values }),
+    });
+}
+
+/** Merge into one workspace's preferences (SettingService, WORKSPACE scope). */
+export function patchWorkspaceSettings(
+    baseUrl: string,
+    workspaceId: string,
+    values: Record<string, unknown>,
+): Promise<{ status: number; body: string }> {
+    return request(`${baseUrl}/rpc/coc.v1.SettingService/UpdateSettings`, {
+        method: 'POST',
+        body: JSON.stringify({ scope: { kind: 'SETTING_SCOPE_KIND_WORKSPACE', id: workspaceId }, values }),
+    });
+}
+
+/** Read one workspace's preferences (SettingService, WORKSPACE scope). */
+export async function getWorkspaceSettings(baseUrl: string, workspaceId: string): Promise<Record<string, any>> {
+    const res = await request(`${baseUrl}/rpc/coc.v1.SettingService/GetSettings`, {
+        method: 'POST',
+        body: JSON.stringify({ scope: { kind: 'SETTING_SCOPE_KIND_WORKSPACE', id: workspaceId } }),
+    });
+    if (res.status !== 200) {throw new Error(`GetSettings failed: ${res.status} ${res.body}`);}
+    return JSON.parse(res.body).values ?? {};
+}
+
 export interface ProcessOverrides {
     status?: string;
     type?: string;

@@ -77,6 +77,22 @@ describe('providerModels over ProviderService RPC', () => {
         ]);
     });
 
+    it('quietly uses the REST route on a server too old for the RPC', async () => {
+        fetchMock
+            .mockResolvedValueOnce(new Response('Not Found', { status: 404 }))
+            .mockResolvedValueOnce(connectResponse({ provider: 'copilot', models: [{ id: 'old', enabled: true }] }));
+        const res = await listProviderModels('copilot', target);
+        expect(res.models.map(m => m.id)).toEqual(['old']);
+        expect(String(fetchMock.mock.calls[1][0])).toBe('https://remote.test/api/agent-providers/copilot/models');
+
+        fetchMock
+            .mockResolvedValueOnce(new Response('Not Found', { status: 404 }))
+            .mockResolvedValueOnce(connectResponse({ provider: 'copilot', reasoningEfforts: { old: 'low' } }));
+        await setModelEffort('copilot', 'old', 'low', target);
+        expect(String(fetchMock.mock.calls[3][0])).toBe('https://remote.test/api/agent-providers/copilot/models/reasoning-efforts');
+        expect(JSON.parse(String(fetchMock.mock.calls[3][1]?.body))).toEqual({ modelId: 'old', effort: 'low' });
+    });
+
     it('turns a Connect error into a plain Error with the server message', async () => {
         fetchMock.mockResolvedValueOnce(connectResponse({ code: 'invalid_argument', message: 'Unknown provider: nope' }, 400));
         await expect(listProviderModels('nope', target)).rejects.toThrow('Unknown provider: nope');

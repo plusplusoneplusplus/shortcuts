@@ -6,7 +6,7 @@ import { ChecksState, PullRequestState } from '../gen/coc/v1/pull_request_pb';
 import { DocumentKind, DocumentSchema, type Document } from '../gen/coc/v1/document_pb';
 import { EnvironmentSchema, ProjectSchema, RepoSchema, type Environment, type Project, type Repo } from '../gen/coc/v1/project_pb';
 import { ProviderSchema, type Provider } from '../gen/coc/v1/provider_pb';
-import { ScheduleRunStatus, ScheduleSchema, type Schedule } from '../gen/coc/v1/schedule_pb';
+import { AutomationActionKind, AutomationRunStatus, AutomationSchema, AutomationSource, AutomationState, type Automation } from '../gen/coc/v1/automation_pb';
 
 /** Everything the mock server serves. Tests may build their own instead. */
 export interface MockData {
@@ -20,7 +20,7 @@ export interface MockData {
     providers: Provider[];
     /** Documents with their content. */
     documents: { document: Document; content: string }[];
-    schedules: Schedule[];
+    automations: Automation[];
     defaultProvider: string;
 }
 
@@ -97,6 +97,9 @@ export function defaultMockData(now: Date = new Date()): MockData {
             ] } } },
             { id: 'p3', kind: { case: 'text', value: 'Started two threads for the iOS app.' } },
         ] }),
+        create(MessageSchema, { id: 'msg-2b', chatId: 'chat-coc-project', role: Role.USER, createdAt: at(8),
+            relatedChat: { chatId: 'chat-coc-old', title: 'Fix the login bug', role: 'from_thread' },
+            parts: [{ id: 'p1', kind: { case: 'text', value: 'The login fix is merged in PR 1290.' } }] }),
         create(MessageSchema, { id: 'msg-3', chatId: 'chat-coc-icon', role: Role.ASSISTANT, createdAt: at(5), parts: [
             { id: 'p1', kind: { case: 'question', value: { id: 'q-icon', text: 'Which icon style?', options: ['Monogram', 'Glyph'], recommended: 0, allowText: true } } },
         ] }),
@@ -143,16 +146,18 @@ export function defaultMockData(now: Date = new Date()): MockData {
             'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==', 50),
     ];
 
-    const schedules = [
-        create(ScheduleSchema, { id: 'sched-standup', title: 'Morning summary', cron: '0 9 * * 1-5', cronText: 'At 09:00, Monday through Friday',
-            nextRunAt: at(-60), projectId: 'proj-coc', repoId: 'repo-shortcuts', enabled: true, target: 'Summarize yesterday\'s merged PRs.',
-            lastRun: { status: ScheduleRunStatus.SUCCEEDED, startedAt: at(1440), finishedAt: at(1438), chatId: 'chat-coc-old' } }),
-        create(ScheduleSchema, { id: 'sched-deps', title: 'Update dependencies', cron: '0 3 * * 0', cronText: 'At 03:00, only on Sunday',
-            projectId: 'proj-coc', repoId: 'repo-ios', enabled: false, target: 'Update Swift packages and open a PR.',
-            lastRun: { status: ScheduleRunStatus.FAILED, startedAt: at(10080), finishedAt: at(10075), error: 'Build failed' } }),
-        create(ScheduleSchema, { id: 'sched-journal', title: 'Daily journal prompt', cron: '0 21 * * *', cronText: 'At 21:00',
-            nextRunAt: at(-600), enabled: true, target: 'Ask me how my day went.' }),
+    const cron = (expression: string, text: string) => ({ kind: { case: 'cron' as const, value: { expression, text } } });
+    const prompt = (text: string) => ({ kind: AutomationActionKind.PROMPT, prompt: text, mode: 'autopilot' });
+    const automations = [
+        create(AutomationSchema, { id: 'auto-standup', name: 'Morning summary', repoId: 'repo-shortcuts', state: AutomationState.ACTIVE, source: AutomationSource.USER,
+            triggers: [cron('0 9 * * 1-5', 'At 09:00, Monday through Friday')], action: prompt('Summarize yesterday\'s merged PRs.'), nextRunAt: at(-60), createdAt: at(20000),
+            lastRun: { id: 'run-1', status: AutomationRunStatus.SUCCEEDED, trigger: 'cron', startedAt: at(1440), finishedAt: at(1438), chatId: 'chat-coc-old' } }),
+        create(AutomationSchema, { id: 'auto-deps', name: 'Update dependencies', repoId: 'repo-ios', state: AutomationState.PAUSED, source: AutomationSource.USER,
+            triggers: [cron('0 3 * * 0', 'At 03:00, only on Sunday')], action: prompt('Update Swift packages and open a PR.'), createdAt: at(30000),
+            lastRun: { id: 'run-2', status: AutomationRunStatus.FAILED, trigger: 'cron', startedAt: at(10080), finishedAt: at(10075), error: 'Build failed' } }),
+        create(AutomationSchema, { id: 'auto-journal', name: 'Daily journal prompt', repoId: 'global-workspace-00', state: AutomationState.ACTIVE, source: AutomationSource.USER,
+            triggers: [cron('0 21 * * *', 'At 21:00')], action: prompt('Ask me how my day went.'), nextRunAt: at(-600), createdAt: at(40000) }),
     ];
 
-    return { projects, repos, environments, chats, messages, providers, documents, schedules, defaultProvider: 'claude' };
+    return { projects, repos, environments, chats, messages, providers, documents, automations, defaultProvider: 'claude' };
 }

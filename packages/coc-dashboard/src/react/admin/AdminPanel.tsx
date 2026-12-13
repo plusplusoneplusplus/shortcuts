@@ -83,6 +83,7 @@ import { DataOperationsPanel } from './DataOperationsPanel';
 import { PluginsPanel } from './plugins/PluginsPanel';
 import { VoiceModelsCard } from './VoiceModelsCard';
 import { ServerRuntimePanel } from './ServerRuntimePanel';
+import { getServerConfig, getUserPreferences } from '../api/settings';
 
 // Re-exported so existing consumers (e.g. AdminPanel.nav.test) keep importing
 // the navigation constants from the admin shell. Pure policy now lives in
@@ -357,7 +358,7 @@ export function AdminPanel() {
         setConfigLoading(true);
         setConfigError(null);
         try {
-            const data = await adminServer.client.admin.getConfig();
+            const data = await getServerConfig(adminServer.client);
             setConfig(data);
             const resolved = data.resolved ?? {};
             configFormCtl.hydrate(resolved);
@@ -366,8 +367,9 @@ export function AdminPanel() {
             chatStyle.hydrate(resolved);
             dreams.hydrate(resolved);
             providers.hydrate(resolved);
-            const sgr = resolved.sync?.gitRemote ?? '';
-            const sim = String(resolved.sync?.intervalMinutes ?? 5);
+            const sync = (resolved as { sync?: { gitRemote?: string; intervalMinutes?: number } }).sync;
+            const sgr = sync?.gitRemote ?? '';
+            const sim = String(sync?.intervalMinutes ?? 5);
             setSyncGitRemote(sgr);
             setSyncIntervalMinutes(sim);
             setSyncSnapshot({ gitRemote: sgr, intervalMinutes: sim });
@@ -381,7 +383,7 @@ export function AdminPanel() {
 
     const loadPreferences = useCallback(async () => {
         try {
-            const data = await adminServer.client.preferences.getGlobal();
+            const data = await getUserPreferences(adminServer.client);
             prefsCtl.hydrateFromPreferences(data);
         } catch { /* ignore */ }
     }, [adminServer, prefsCtl.hydrateFromPreferences]);

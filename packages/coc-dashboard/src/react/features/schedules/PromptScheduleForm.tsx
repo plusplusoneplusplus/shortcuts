@@ -26,6 +26,7 @@ import {
 import type { PromptSchedulePreset } from './schedulePresets';
 import { normalizePromptScheduleMode } from './scheduleTypes';
 import type { PromptScheduleMode } from './scheduleTypes';
+import { schedulesApi } from '../../api/automations';
 
 export interface PromptScheduleFormValues {
     name?: string;
@@ -281,10 +282,10 @@ export function PromptScheduleForm({ workspaceId, onCreated, onCancel, onAdvance
             };
             if (formMode === 'edit' && scheduleId) {
                 // `cron: null` removes the timer; event and API triggers are kept.
-                await cloneClient.schedules.update(workspaceId, scheduleId, { ...payload, cron: cronExpr });
+                await schedulesApi(cloneClient).update(workspaceId, scheduleId, { ...payload, cron: cronExpr });
                 onCreated();
             } else {
-                const result = await cloneClient.schedules.create(workspaceId, {
+                const result = await schedulesApi(cloneClient).create(workspaceId, {
                     ...payload,
                     ...(cronExpr ? { cron: cronExpr } : {}),
                     ...(events.length ? { events } : {}),

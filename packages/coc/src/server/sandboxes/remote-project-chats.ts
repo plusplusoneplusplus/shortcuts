@@ -42,7 +42,8 @@ import type {
 } from '@plusplusoneplusplus/coc-client';
 import { DocumentCollection } from '../storage/document-collection';
 import type { BackgroundScheduler } from '../schedule/background-scheduler';
-import { readRepoGroup } from '../workspaces/repo-group-workspace';
+import { projectFilesRoot, readRepoGroup } from '../workspaces/repo-group-workspace';
+import { resolveProjectFilePath } from '../workspaces/project-files';
 import { RemoteChatAdmissionError, type RemoteServerSource, type WorkspaceDirectory } from '../servers/workspace-directory';
 import { buildChatTaskSpec, type SendToConversationEffortTier } from '../llm-tools/send-to-conversation-tool';
 import type { ChatProvider } from '../tasks/task-types';
@@ -187,7 +188,8 @@ export class RemoteProjectChats {
         const environment = environmentId ? await new EnvironmentStore(this.options.dataDir).get(environmentId) : undefined;
         const repos: SandboxRepoRequest[] = [];
         const copy: Array<SandboxCopySource | undefined> = [];
-        const missing: string[] = [];
+        // Folders with no remote stay on this computer: the thread is told they are not in its sandbox.
+        const folders: string[] = [];
         // Explicit repos are URLs only; the manager validates them. Otherwise the project's members.
         for (const repo of request.repos ?? []) {
             repos.push({ url: repo.url, ...(repo.baseRef ? { baseRef: repo.baseRef } : {}), ...(repo.readOnly ? { readOnly: true } : {}) });
@@ -197,20 +199,31 @@ export class RemoteProjectChats {
             const ws = workspaces.get(memberId);
             const url = ws?.remoteUrl?.trim();
             if (!url) {
-                missing.push(ws?.name ?? memberId);
+                folders.push(ws?.name ?? memberId);
                 continue;
             }
             const setup = group.sandboxSetup?.[memberId];
+            const branch = group.remoteRepos?.find(e => e.workspaceId === memberId)?.branch;
             repos.push({
                 url,
+                ...(branch ? { baseRef: branch } : {}),
                 ...(group.readOnlyMembers?.includes(memberId) ? { readOnly: true } : {}),
                 ...(setup?.command ? { setupCommand: setup.command } : {}),
             });
             const copyPatterns = setup?.copy ?? environment?.repos[environmentRepoKey(url)]?.copy;
             copy.push(copyPatterns?.length && ws?.rootPath ? { from: ws.rootPath, patterns: copyPatterns } : undefined);
         }
-        if (missing.length > 0) throw new SandboxError(400, `These repos have no remote URL, so they can't run in a sandbox: ${missing.join(', ')}`);
-        if (repos.length === 0) throw new SandboxError(400, 'Add a repo to the project first');
+        // Repos the project names by URL with no checkout on this computer: the sandbox clones them itself.
+        for (const entry of request.repos?.length ? [] : group.remoteRepos ?? []) {
+            if (entry.workspaceId) continue;
+            repos.push({ url: entry.url, ...(entry.branch ? { baseRef: entry.branch } : {}), ...(entry.readOnly ? { readOnly: true } : {}) });
+            copy.push(undefined);
+        }
+        if (repos.length === 0) {
+            throw new SandboxError(400, folders.length > 0
+                ? `Folders stay on this computer, so a sandbox needs a repo with a remote URL. This project has only: ${folders.join(', ')}`
+                : 'Add a repo to the project first');
+        }
         // Only the main repo is checked out up front; the chat adds the others when it needs them.
         const { checkout, available } = splitSandboxRepos(repos);
         const checkoutCopy = checkout.map(repo => copy[repos.indexOf(repo)]);
@@ -225,11 +238,17 @@ export class RemoteProjectChats {
             };
         }
         const title = (request.title?.trim() || content.split('\n')[0]).slice(0, 80);
-        const attachmentPaths = serverId === LOCAL_SANDBOX_SERVER_ID ? [] : findLocalAttachmentPaths(content);
         const linkId = `rc${randomBytes(6).toString('hex')}`;
-        const origin = { server: this.options.serverIdentity, project: projectId, ...(group.instructions ? { instructions: group.instructions } : {}) };
+        // Uploads the message names, and the project's pinned files, go to another server's thread with its first message.
+        const forwardPaths = serverId === LOCAL_SANDBOX_SERVER_ID ? []
+            : [...findLocalAttachmentPaths(content), ...pinnedProjectFilePaths(this.options.dataDir, projectId, group.pinnedFiles)];
+        const instructions = [
+            folders.length > 0 ? `These project folders stay on the project's computer and are not in this sandbox: ${folders.join(', ')}.` : '',
+            group.instructions ?? '',
+        ].filter(Boolean).join('\n\n');
+        const origin = { server: this.options.serverIdentity, project: projectId, ...(instructions ? { instructions } : {}) };
         const firstChat = (): CreateSandboxRequest['firstChat'] => {
-            const forwarded = attachmentPaths.length > 0 ? forwardLocalAttachments(content, attachmentPaths) : { content, attachments: [] };
+            const forwarded = forwardPaths.length > 0 ? forwardLocalAttachments(content, forwardPaths) : { content, attachments: [] };
             return {
                 content: forwarded.content, mode,
                 ...(request.provider ? { provider: request.provider } : {}),
@@ -272,7 +291,7 @@ export class RemoteProjectChats {
                 ...(request.model ? { model: request.model } : {}),
                 ...(typeof request.reasoningEffort === 'string' && request.reasoningEffort ? { reasoningEffort: request.reasoningEffort } : {}),
                 ...(typeof request.effortTier === 'string' && request.effortTier ? { effortTier: request.effortTier } : {}),
-                ...(attachmentPaths.length > 0 ? { attachmentPaths } : {}),
+                ...(forwardPaths.length > 0 ? { attachmentPaths: forwardPaths } : {}),
             } }),
         };
         this.links.put(projectId, link.id, link);
@@ -530,4 +549,17 @@ function pullRequestsOf(sandbox: SandboxInfo): Pick<RemoteProjectChat, 'pullRequ
         ? [{ name: repo.name, url: repo.pullRequest.url, ...(repo.pullRequest.state ? { state: repo.pullRequest.state } : {}) }]
         : []);
     return prs.length > 0 ? { pullRequests: prs } : {};
+}
+
+/** Absolute paths of a project's pinned files that are inside its files folder. */
+function pinnedProjectFilePaths(dataDir: string, projectId: string, pinned: readonly string[] | undefined): string[] {
+    if (!pinned?.length) return [];
+    const root = projectFilesRoot(dataDir, projectId);
+    return pinned.flatMap(relative => {
+        try {
+            return [resolveProjectFilePath(root, relative).absolute];
+        } catch {
+            return [];
+        }
+    });
 }

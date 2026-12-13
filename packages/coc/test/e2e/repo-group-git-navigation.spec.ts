@@ -23,7 +23,7 @@ import { execFileSync } from 'child_process';
 import { randomUUID } from 'crypto';
 import { test, expect, safeRmSync } from './fixtures/server-fixture';
 import { createMultiCommitRepo, openCocAddress } from './fixtures/git-fixtures';
-import { seedWorkspace, request } from './fixtures/seed';
+import { seedWorkspace, request, patchUserSettings } from './fixtures/seed';
 import { repoHashUrl } from './fixtures/remote-shell';
 import type { Page } from '@playwright/test';
 
@@ -32,12 +32,9 @@ const MEMBER_B_SUBJECT = 'test: member B change';
 
 /** Dismiss the onboarding welcome modal so it doesn't swallow clicks. */
 async function dismissOnboarding(serverUrl: string): Promise<void> {
-    await request(`${serverUrl}/api/preferences`, {
-        method: 'PATCH',
-        body: JSON.stringify({
-            hasSeenWelcome: true,
-            onboardingProgress: { dismissed: true, hasCompletedTour: true },
-        }),
+    await patchUserSettings(serverUrl, {
+        hasSeenWelcome: true,
+        onboardingProgress: { dismissed: true, hasCompletedTour: true },
     });
 }
 

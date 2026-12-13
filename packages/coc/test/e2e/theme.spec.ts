@@ -94,11 +94,12 @@ test.describe('Theme toggle', () => {
         expect(['rgb(255, 255, 255)', 'rgba(0, 0, 0, 0)']).toContain(bgColor);
     });
 
-    test('theme toggle sends PATCH /api/preferences', async ({ page, serverUrl }) => {
+    test('theme toggle saves the theme as a user setting', async ({ page, serverUrl }) => {
         await page.goto(serverUrl);
 
         const patchRequest = page.waitForRequest(
-            req => req.method() === 'PATCH' && req.url().includes('/api/preferences'),
+            req => req.url().includes('/rpc/coc.v1.SettingService/UpdateSettings')
+                && JSON.parse(req.postData() ?? '{}').scope?.kind === 'SETTING_SCOPE_KIND_USER',
         );
 
         await page.click('#theme-toggle');
@@ -106,7 +107,7 @@ test.describe('Theme toggle', () => {
 
         const req = await patchRequest;
         const body = JSON.parse(req.postData() ?? '{}');
-        expect(body.theme).toBe('dark');
+        expect(body.values.theme).toBe('dark');
     });
 
     test('highlight.js stylesheets toggle disabled property with theme', async ({ page, serverUrl }) => {

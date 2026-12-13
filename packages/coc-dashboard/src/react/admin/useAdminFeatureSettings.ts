@@ -23,6 +23,7 @@ import {
     type FeatureSettingTab,
     type AdminSettingDefinition,
 } from '@plusplusoneplusplus/coc-client';
+import { updateServerConfig } from '../api/settings';
 
 export type FeatureValues = Record<string, boolean | string | number>;
 
@@ -120,7 +121,7 @@ export function useAdminFeatureSettings(options: UseAdminFeatureSettingsOptions)
         setFeaturesSaving(true);
         try {
             await validateReactionDelegation(adminServer.client, featureValues);
-            await adminServer.client.admin.updateConfig(configUpdate(featureValues));
+            await updateServerConfig(configUpdate(featureValues), adminServer.client);
             addToast('Settings saved', 'success');
             if (!adminServer.isRemote) invalidateDisplaySettings();
             if (!adminServer.isRemote) applyRuntimeConfigPatch(readRuntimeFeatureValues(featureValues));
@@ -152,7 +153,7 @@ export function useAdminFeatureSettings(options: UseAdminFeatureSettingsOptions)
         setSavingTab(tab);
         try {
             await validateReactionDelegation(adminServer.client, saved);
-            await adminServer.client.admin.updateConfig(configUpdate(saved));
+            await updateServerConfig(configUpdate(saved), adminServer.client);
             addToast('Settings saved', 'success');
             if (!adminServer.isRemote) invalidateDisplaySettings();
             const runtimeValues: Record<string, unknown> = {};

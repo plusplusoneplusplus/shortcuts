@@ -13,6 +13,7 @@ import {
     dateGroup,
     groupThreads,
     readThreadView,
+    sidebarThreads,
     threadMenuItems,
     withLivePullRequestStates,
     writeThreadView,
@@ -124,6 +125,36 @@ describe('threadMenuItems', () => {
 
     it('offers nothing for a remote project', () => {
         expect(threadMenuItems(items[0], {}, null)).toEqual([]);
+    });
+
+    it('offers Open in side panel first, on local and sandbox threads alike', () => {
+        const beside = { ...all, onOpenBeside: vi.fn() };
+        expect(threadMenuItems(items[0], beside, false)[0]).toMatchObject({ id: 'beside', label: 'Open in side panel' });
+        expect(threadMenuItems(items[3], beside, null).map(i => i.id)).toEqual(['beside', 'resolve']);
+    });
+});
+
+describe('sidebarThreads', () => {
+    const at = (h: number) => `2026-12-10T${String(h).padStart(2, '0')}:00:00Z`;
+    const row = (id: string, state: ThreadItem['state'], h: number, extra: Partial<ThreadItem> = {}): ThreadItem => ({ id, title: id, subtitle: '', state, activityAt: at(h), ...extra });
+
+    it('keeps waiting, review and working threads, most urgent stage first, then newest', () => {
+        const list = [
+            row('working-old', 'working', 1),
+            row('idle', 'done', 9),
+            row('review', 'done', 2, { pullRequests: [{ name: 'r', url: 'https://github.com/o/r/pull/1', state: 'open' }] }),
+            row('failed', 'failed', 3),
+            row('working-new', 'queued', 8),
+            row('resolved', 'needs-you', 9, { resolved: true }),
+            row('asks', 'needs-you', 4),
+        ];
+        expect(sidebarThreads(list).map(i => i.id)).toEqual(['asks', 'failed', 'review', 'working-new', 'working-old']);
+    });
+
+    it('lists at most the limit', () => {
+        const list = Array.from({ length: 12 }, (_, i) => row(`w${i}`, 'working', i));
+        expect(sidebarThreads(list)).toHaveLength(8);
+        expect(sidebarThreads(list, 3).map(i => i.id)).toEqual(['w11', 'w10', 'w9']);
     });
 });
 

@@ -81,25 +81,30 @@ type FetchLike = (url: string, init?: { method?: string; headers?: Record<string
     json(): Promise<unknown>;
 }>;
 
-/** Read `features.mcpServer` from the server's admin config. */
+const SERVER_SCOPE = { kind: 'SETTING_SCOPE_KIND_SERVER' };
+
+/** POST a Connect JSON call to the server's SettingService. */
+async function callSettings(serverUrl: string, method: 'GetSettings' | 'UpdateSettings', body: unknown, fetchImpl: FetchLike) {
+    return fetchImpl(`${serverUrl.replace(/\/+$/, '')}/rpc/coc.v1.SettingService/${method}`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(body),
+    });
+}
+
+/** Read `features.mcpServer` from the server's settings (SERVER scope). */
 export async function readMcpServerEnabled(serverUrl: string, fetchImpl: FetchLike = fetch): Promise<boolean> {
-    const res = await fetchImpl(`${serverUrl.replace(/\/+$/, '')}/api/admin/config`);
+    const res = await callSettings(serverUrl, 'GetSettings', { scope: SERVER_SCOPE, keys: [MCP_SERVER_SETTING_KEY] }, fetchImpl);
     if (!res.ok) {throw new Error(`Reading CoC settings failed (HTTP ${res.status}).`);}
-    return readEnabled(await res.json());
+    const values = (await res.json() as { values?: Record<string, unknown> } | null)?.values;
+    return values?.[MCP_SERVER_SETTING_KEY] === true;
 }
 
 /** Write `features.mcpServer`; resolves to the value the server now holds. */
 export async function writeMcpServerEnabled(serverUrl: string, enabled: boolean, fetchImpl: FetchLike = fetch): Promise<boolean> {
-    const res = await fetchImpl(`${serverUrl.replace(/\/+$/, '')}/api/admin/config`, {
-        method: 'PUT',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ [MCP_SERVER_SETTING_KEY]: enabled }),
-    });
+    const res = await callSettings(serverUrl, 'UpdateSettings', { scope: SERVER_SCOPE, values: { [MCP_SERVER_SETTING_KEY]: enabled } }, fetchImpl);
     if (!res.ok) {throw new Error(`Saving the MCP Server setting failed (HTTP ${res.status}).`);}
-    return readEnabled(await res.json());
-}
-
-function readEnabled(body: unknown): boolean {
-    const resolved = (body as { resolved?: { features?: { mcpServer?: unknown } } } | null)?.resolved;
-    return resolved?.features?.mcpServer === true;
+    // UpdateSettings answers the whole config by its top-level sections.
+    const values = (await res.json() as { values?: { features?: { mcpServer?: unknown } } } | null)?.values;
+    return values?.features?.mcpServer === true;
 }

@@ -10,11 +10,12 @@ import type { Schedule } from '@plusplusoneplusplus/coc-client';
 import { getSpaCocClient, getSpaCocClientErrorMessage } from '../../api/cocClient';
 import { cn } from '../../ui';
 import type { ArtifactSource } from './ArtifactsView';
+import { schedulesApi } from '../../api/automations';
 
 export interface ListedSchedule { schedule: Schedule; source: ArtifactSource }
 
 /** Every source's schedules: active first, soonest next run first, then by name. A source the server refuses is skipped. */
-export async function loadAllSchedules(sources: readonly ArtifactSource[], list = (ws: string) => getSpaCocClient().schedules.list(ws)): Promise<ListedSchedule[]> {
+export async function loadAllSchedules(sources: readonly ArtifactSource[], list = (ws: string) => schedulesApi(getSpaCocClient()).list(ws)): Promise<ListedSchedule[]> {
     const lists = await Promise.all(sources.map(source => list(source.workspaceId).then(items => items.map(schedule => ({ schedule, source })), () => [] as ListedSchedule[])));
     return sortSchedules(lists.flat());
 }
@@ -68,12 +69,13 @@ export function ScheduledView({ sources }: { sources: ArtifactSource[] }) {
         const key = `${source.workspaceId}/${schedule.id}`;
         setBusy(key); setError(null); setNotice(null);
         try {
-            const client = getSpaCocClient().schedules;
+            const client = schedulesApi(getSpaCocClient());
             if (action === 'run') {
                 await client.run(source.workspaceId, schedule.id);
                 setNotice(`Started "${schedule.name}".`);
             } else {
-                await client.setStatus(source.workspaceId, schedule.id, action === 'pause' ? 'paused' : 'active');
+                if (action === 'pause') {await client.disable(source.workspaceId, schedule.id);}
+                else {await client.enable(source.workspaceId, schedule.id);}
             }
             await reload();
         } catch (err) {

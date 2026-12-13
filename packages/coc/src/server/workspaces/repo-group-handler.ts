@@ -47,6 +47,7 @@ import {
 } from './repo-group-workspace';
 import { getRepoGroupAccess, withRepoGroupMutation } from './repo-group-exclusive-writer';
 import { registerProjectFilesRoutes } from './project-files-handler';
+import { registerProjectContextRoutes } from './project-context-handler';
 import { startSafePull, type SafePullDepsFactory, type SafePullResult } from '../git/safe-pull';
 import {
     buildRepoGroupChatFeed,
@@ -636,4 +637,8 @@ export function registerRepoGroupRoutes(
     });
 
     registerProjectFilesRoutes(routes, dataDir, id => broadcast(id, 'updated'));
+    registerProjectContextRoutes(routes, store, dataDir, id => {
+        broadcast(id, 'updated');
+        deps.onProjectsChanged?.();
+    });
 }
