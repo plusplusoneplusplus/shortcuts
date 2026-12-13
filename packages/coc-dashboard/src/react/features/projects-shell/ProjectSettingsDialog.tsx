@@ -18,6 +18,7 @@ import { getRepoGroup, PROJECT_INSTRUCTIONS_MAX_LENGTH, type RepoGroupDetails } 
 import { ModalJobAiControls, useModalJobAiSelection } from '../../shared/ModalJobAiControls';
 import type { ResolvedComposerAiSelection } from '../../utils/providerSelection';
 import { AppearancePicker } from './ProjectMenu';
+import { ProjectAccountRows } from './ProjectAccountRows';
 import { ProjectIcon } from './projectAppearance';
 import { saveProjectSettingsPatch } from './projectActions';
 import { chatHash, type ShellProject } from './projectsModel';
@@ -230,6 +231,9 @@ function GeneralSection({ project, details, onDetails, onAppearanceSaved, onArch
             ) : (
                 <div className={cn('py-2', MUTED)}>Set default models on the server that owns this project.</div>
             )}
+
+            <div className="my-3 border-t border-[#ececec] dark:border-[#333]" />
+            <ProjectAccountRows projectId={project.workspaceId} baseUrl={project.baseUrl} />
 
             <div className="my-3 border-t border-[#ececec] dark:border-[#333]" />
             <Row label="Continue threads automatically when usage limits reset"

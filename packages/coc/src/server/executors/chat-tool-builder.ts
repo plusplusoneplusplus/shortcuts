@@ -9,7 +9,6 @@ import type { LaunchRalphFn } from '../ralph/ralph-launch-service';
 import type { AskUserToolDeps } from '../llm-tools/ask-user-tool';
 import type { WakeupToolDeps, CronToolDeps } from '../llm-tools/cron-tools';
 import type { CreatePullRequestToolDeps } from '../llm-tools/create-pull-request-tool';
-import type { SentinelTodosToolDeps } from '../llm-tools/sentinel-todos-tool';
 import type { KustoToolsRuntime } from '../kusto/kusto-client-runtime';
 import type { BrowserControlRuntime } from '@plusplusoneplusplus/coc-client';
 import { createBrowserTool, type BrowserToolStateStore } from '../llm-tools/browser-tools';
@@ -32,7 +31,6 @@ import {
     buildFollowUpSuggestionsAddon,
     buildCronToolsAddon,
     buildCreatePullRequestAddon,
-    buildSentinelTodosAddon,
     buildScheduleWakeupAddon,
     buildSearchConversationsAddon,
     buildTavilyWebSearchAddon,
@@ -106,11 +104,6 @@ export interface ChatToolBundleOptions {
      * Ralph) turns — absent → the tool is not offered (ask mode).
      */
     createPullRequest?: CreatePullRequestToolDeps;
-    /**
-     * `sentinel_todos` wiring for a Sentinel chat; absent in other modes
-     * or standalone executors without the server capability.
-     */
-    sentinelTodos?: SentinelTodosToolDeps;
     excludeTools?: string[];
     /** Background scripts omit ask_user and deny gated tools, including saved approvals. */
     unattendedScript?: boolean;
@@ -201,7 +194,6 @@ export function buildChatToolBundle(options: ChatToolBundleOptions): ChatToolBun
             options.sendMessage,
             options.sendToConversationRuntime,
             options.launchRalph,
-            options.sentinelTodos,
         ));
     }
 
@@ -292,10 +284,6 @@ export function buildChatToolBundle(options: ChatToolBundleOptions): ChatToolBun
         addons.push(buildCreatePullRequestAddon(options.createPullRequest));
     }
 
-    if (options.sentinelTodos) {
-        addons.push(buildSentinelTodosAddon(options.sentinelPrOutcomeReview
-            ? { ...options.sentinelTodos, reviewOnly: true } : options.sentinelTodos));
-    }
 
 
     const disabledLlmTools = options.dataDir && options.workspaceId
@@ -303,7 +291,7 @@ export function buildChatToolBundle(options: ChatToolBundleOptions): ChatToolBun
         : undefined;
     const disabledWithContextExclusions = mergeDisabledTools(disabledLlmTools, options.excludeTools);
     const { tools: enabledTools, toolGuidance } = applyLlmToolPreferences(addons, disabledWithContextExclusions);
-    const reviewTools = new Set(['sentinel_todos', 'search_conversations', 'get_conversation',
+    const reviewTools = new Set(['search_conversations', 'get_conversation',
         'tavily_web_search', 'ask_user', 'system_one', 'suggest_follow_ups']);
 
     const approvalRequired = options.dataDir && options.workspaceId

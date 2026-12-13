@@ -1033,8 +1033,8 @@ summaries to diff statistics, including when the base moves with an unchanged he
 or revision metadata is missing. Fresh list-response cache
 hits reuse enriched rows; there is no separate patch-statistics cache.
 The paired-content endpoint reads both snapshots
-from local objects first and falls back to the user's authenticated `gh api` or
-`az devops invoke`; Rust parses supplied patch metadata for decoded original paths
+from local objects first and falls back to the provider REST API
+(`IPullRequestsService.getFileBytes`, connected account); Rust parses supplied patch metadata for decoded original paths
 and file existence. Binary, symlink, and over-10MB files return no text.
 
 PR review suggestions sit behind `pullRequests.suggestions`. The For You filter's

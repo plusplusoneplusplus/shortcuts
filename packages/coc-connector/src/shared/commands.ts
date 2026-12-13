@@ -5,9 +5,8 @@
  * Rules:
  *   - Case-insensitive; the leading `/` is optional except for mode prefixes,
  *     whose free-text body would otherwise swallow ordinary messages.
- *   - `/ask`, `/autopilot`, `/ralph`, and `/sentinel` set chat mode; plain text
- *     leaves it undefined (follow-ups keep the chat's current mode; new chats
- *     start as the sentinel dispatcher).
+ *   - `/ask`, `/autopilot`, and `/ralph` set chat mode; plain text leaves it
+ *     undefined (follow-ups keep the chat's current mode).
  *   - Any other `/word` that is not a command is `invalid` (callers reply with
  *     "Unknown command" + help). Bare `list|select|create` followed by a
  *     command noun (repo/agent/topic) but malformed is also `invalid`;
@@ -17,16 +16,15 @@
  *   - `list topics <ref>` lists a remote repo's chats read-only; `<ref>` is a
  *     `n.m` number from `list remotes` or `name@server`. Bare `list topics`
  *     lists local repos together (last24hours, top5). A trailing `-v` on either form also shows topic ids.
- *   - Platform-limited commands (`list todos`: CoC WhatsApp and Teams) parse and show in
- *     help only when the caller names that platform; elsewhere the text keeps
- *     its old meaning, so no connector advertises a command it cannot handle.
+ *   - Platform-limited commands parse and show in help only when the caller
+ *     names that platform, so no connector advertises a command it cannot handle.
  */
 
 export type MessagingChatMode = 'ask' | 'autopilot' | 'ralph' | 'sentinel';
 export type MessagingPlatform = 'teams' | 'whatsapp';
 
 export type MessagingCommand =
-    | { type: 'list-repos' | 'list-remotes' | 'create-topic' | 'help' | 'quota' | 'git-status' | 'list-todos'; args: '' }
+    | { type: 'list-repos' | 'list-remotes' | 'create-topic' | 'help' | 'quota' | 'git-status'; args: '' }
     | { type: 'select-repo' | 'select-topic'; args: string }
     /**
      * `args` is an optional remote repo ref (`n.m` or `name@server`); empty lists
@@ -40,7 +38,7 @@ export type MessagingCommand =
     | { type: 'chat-explicit'; chatId: string; args: string; mode?: MessagingChatMode }
     | { type: 'invalid'; args: string };
 
-export type MessagingControlCommand = Extract<MessagingCommand, { type: 'list-repos' | 'list-remotes' | 'list-topics' | 'create-topic' | 'help' | 'quota' | 'git-status' | 'select-repo' | 'select-topic' | 'compact' | 'list-todos' }>;
+export type MessagingControlCommand = Extract<MessagingCommand, { type: 'list-repos' | 'list-remotes' | 'list-topics' | 'create-topic' | 'help' | 'quota' | 'git-status' | 'select-repo' | 'select-topic' | 'compact' }>;
 
 export interface MessagingHelpCommandSpec {
     group: string;
@@ -69,7 +67,6 @@ export const MESSAGING_COMMAND_SPECS: readonly CommandSpec[] = [
     { type: 'create-topic', group: 'Topics', pattern: /^create\s+(?:chat\s+)?topic$/i, usage: 'create topic', summary: 'Next message starts a new chat' },
     { type: 'select-topic', group: 'Topics', pattern: /^select\s+(?:chat\s+)?topic\s+(.+)$/i, usage: 'select topic <n|id>', summary: 'Continue an existing chat', example: 'select topic 1' },
     { type: 'compact', group: 'Topics', pattern: /^compact(?:\s+(.+))?$/is, usage: 'compact [instructions]', summary: 'Summarize context: replied-to chat, else selected topic' },
-    { type: 'list-todos', group: 'Topics', pattern: /^(?:list\s+)?todos?$/i, platforms: ['whatsapp', 'teams'], usage: 'list todos', summary: 'Active and 5 latest Done to-do items of the replied-to Sentinel chat, else the selected topic (alias: todo; read-only)' },
     { type: 'help', group: 'Tools', pattern: /^help$/i, usage: 'help', summary: 'Show this help' },
     { type: 'quota', group: 'Tools', pattern: /^quota$/i, usage: 'quota', summary: 'Show AI provider quota' },
 ];
@@ -84,7 +81,6 @@ export const MESSAGING_MODE_SPECS: readonly { mode: MessagingChatMode; summary: 
 const EXPLICIT_CHAT_PATTERN = /^\[([^\]]+)\]\s*(.+)$/s;
 const MODE_PATTERN = new RegExp(`^/(${MESSAGING_MODE_SPECS.map(spec => spec.mode).join('|')})(?:\\s+(.*))?$`, 'is');
 const COMMAND_LIKE_PATTERN = /^(?:list|select|create)\s+(?:repos?|agents?|remotes?|(?:chat\s+)?topics?)\b|^(?:list|select|create)$|^git\s+status\b/i;
-const TODO_COMMAND_LIKE_PATTERN = /^list\s+todos?\b/i;
 
 function supports(spec: { platforms?: readonly MessagingPlatform[] }, platform: MessagingPlatform | undefined): boolean {
     return !spec.platforms || (!!platform && spec.platforms.includes(platform));
@@ -145,7 +141,7 @@ export function formatMessagingHelp(format: MessagingHelpFormat = {}): string {
         ].join('\n') : [
             strong('Chat'),
             'Send plain text to continue the selected chat in its current mode.',
-            'Without a topic, a new sentinel (dispatcher) chat starts.',
+            'Without a topic, a new chat starts.',
             `${code('[chatid] <message>')}\nSend to a specific chat.`,
         ].join('\n'),
         [
@@ -190,8 +186,7 @@ export function parseMessagingCommand(text: string, platform?: MessagingPlatform
         if (fixedChannel && /^\[[^\]]+\]/s.test(message)) return { type: 'invalid', args: value };
         return message ? parseChat(message, mode) : { type: 'chat', args: '', mode };
     }
-    if (value.startsWith('/') || COMMAND_LIKE_PATTERN.test(body)
-        || (!!platform && TODO_COMMAND_LIKE_PATTERN.test(body))) return { type: 'invalid', args: value };
+    if (value.startsWith('/') || COMMAND_LIKE_PATTERN.test(body)) return { type: 'invalid', args: value };
     if (fixedChannel && /^\[[^\]]+\]/s.test(value)) return { type: 'invalid', args: value };
     return parseChat(value);
 }

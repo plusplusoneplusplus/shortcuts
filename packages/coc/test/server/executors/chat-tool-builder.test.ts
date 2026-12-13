@@ -44,7 +44,7 @@ describe('buildChatToolBundle', () => {
         relay.reply(client, { id: request.id, ok: true, result: { elements: [] } });
         expect(await reading).toMatchObject({ resultType: 'success' });
     });
-    it('retains review reads and ledger verdicts but excludes every supplied execution capability', () => {
+    it('retains review reads but excludes every supplied execution capability', () => {
         writeRepoPreferences(tmpDir, WS_ID, { disabledLlmTools: [] });
         const result = buildChatToolBundle({
             dataDir: tmpDir, workspaceId: WS_ID, processId: 'owner', store: makeStore(),
@@ -53,18 +53,13 @@ describe('buildChatToolBundle', () => {
             createPullRequest: {} as never, cronTools: {} as never, scheduleWakeup: {} as never,
             browserRuntime: { getEnabled: () => true, execute: vi.fn() },
             browserState: new BrowserToolStateStore(tmpDir), canvasToolsEnabled: true, kustoToolsEnabled: true,
-            sentinelTodos: { owner: { workspaceId: WS_ID, processId: 'owner' }, service: {
-                list: vi.fn(async () => ({ items: [] })), create: vi.fn(), update: vi.fn(), linkJob: vi.fn(), attachReference: vi.fn(),
-            } as never, triggers: {} as never },
         });
         const names = result.tools.map(tool => tool.name);
-        expect(names).toContain('sentinel_todos');
         expect(names).toContain('search_conversations');
         expect(names).toContain('tavily_web_search');
         expect(names).not.toEqual(expect.arrayContaining(['send_to_conversation', 'create_pull_request']));
         for (const forbidden of ['send_to_conversation', 'create_pull_request', 'cron', 'scheduleWakeup',
             'browser', 'write_canvas', 'extension_canvas', 'kusto_query', 'save_memory']) expect(names).not.toContain(forbidden);
-        expect((result.tools.find(tool => tool.name === 'sentinel_todos')!.parameters as any).properties.action.enum).toEqual(['list', 'update']);
     });
     it('respects the evidence-search opt-out on PR outcome review turns', () => {
         writeRepoPreferences(tmpDir, WS_ID, { disabledLlmTools: ['tavily_web_search'] });

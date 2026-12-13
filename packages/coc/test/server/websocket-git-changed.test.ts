@@ -131,14 +131,14 @@ describe('ServerMessage git-changed type in broadcastProcessEvent', () => {
     });
 });
 
-describe('Workspace category event routing', () => {
+describe('Workspace event routing', () => {
     it('notifies both chats in the owning workspace without notifying another workspace', () => {
         const server = new ProcessWebSocketServer();
         const first = createMockClient('chat-a', 'ws-a');
         const second = createMockClient('chat-b', 'ws-a');
         const other = createMockClient('other', 'ws-b');
         for (const client of [first, second, other]) addClientToServer(server, client);
-        const event = { type: 'sentinel-todo-categories-changed' as const, workspaceId: 'ws-a', revision: 4, timestamp: 1 };
+        const event = { type: 'workspace-topology-changed' as const, workspaceId: 'ws-a', action: 'updated' as const, timestamp: 1 };
         server.broadcastProcessEvent(event);
         expect(first.send).toHaveBeenCalledExactlyOnceWith(JSON.stringify(event));
         expect(second.send).toHaveBeenCalledExactlyOnceWith(JSON.stringify(event));

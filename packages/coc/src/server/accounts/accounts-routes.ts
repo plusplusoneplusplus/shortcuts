@@ -4,6 +4,7 @@
  * GET    /api/accounts                         accounts, rules, bindings, githubSignIn
  * POST   /api/accounts/github/sign-in          { host? } -> sign-in session (device code)
  * POST   /api/accounts/github/token            { token, host? } -> account
+ * POST   /api/accounts/github/import-gh-cli    copy every gh sign-in -> { imported, failed }
  * GET    /api/accounts/ado/cli-accounts        accounts the Azure CLI holds
  * POST   /api/accounts/ado                     { upn, tenant } -> account
  * POST   /api/accounts/ado/sign-in             runs az login --use-device-code -> session
@@ -20,6 +21,7 @@ import type { Route } from '../types';
 import { readJsonBody, send400, send404, send500, sendJson } from '../router';
 import { GitHubAuthError } from '@plusplusoneplusplus/coc-git-providers';
 import { getAccountsService, type AccountsService } from './accounts-service';
+import { readProvidersConfig } from '../providers/providers-config';
 
 function errorMessage(error: unknown): string {
     return error instanceof Error ? error.message : String(error);
@@ -43,7 +45,10 @@ export function registerAccountsRoutes(routes: Route[], dataDir: string, account
 
     routes.push({
         method: 'GET', pattern: '/api/accounts',
-        handler: guard(async (_req, res) => sendJson(res, await service().list())),
+        handler: guard(async (_req, res) => {
+            await service().importLegacyGitHubToken(async () => (await readProvidersConfig(dataDir)).providers.github?.token);
+            sendJson(res, await service().list());
+        }),
     });
 
     routes.push({
@@ -61,6 +66,13 @@ export function registerAccountsRoutes(routes: Route[], dataDir: string, account
             const token = str(body.token);
             if (!token) return send400(res, 'token must be a non-empty string');
             sendJson(res, await service().addGitHubToken(token, str(body.host)?.toLowerCase()));
+        }),
+    });
+
+    routes.push({
+        method: 'POST', pattern: '/api/accounts/github/import-gh-cli',
+        handler: guard(async (_req, res) => {
+            sendJson(res, await service().importGitHubCliAccounts());
         }),
     });
 

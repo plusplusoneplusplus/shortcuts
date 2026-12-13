@@ -124,7 +124,7 @@ export class AdoPullRequestsService {
      */
     async createPullRequest(
         repositoryId: string,
-        pr: Pick<GitPullRequest, 'title' | 'description' | 'sourceRefName' | 'targetRefName'> & { reviewers?: GitPullRequest['reviewers'] },
+        pr: Pick<GitPullRequest, 'title' | 'description' | 'sourceRefName' | 'targetRefName' | 'isDraft'> & { reviewers?: GitPullRequest['reviewers'] },
         project?: string,
     ): Promise<GitPullRequest> {
         const logger = getLogger();
@@ -136,6 +136,7 @@ export class AdoPullRequestsService {
             sourceRefName: pr.sourceRefName,
             targetRefName: pr.targetRefName,
             reviewers: pr.reviewers,
+            ...(pr.isDraft ? { isDraft: true } : {}),
         };
         try {
             const result = await api.createPullRequest(payload, repositoryId, project);
@@ -539,6 +540,26 @@ export class AdoPullRequestsService {
             );
             return '';
         }
+    }
+
+    /** Raw bytes of a file at a commit; rejects when it does not exist. */
+    async getFileBytes(repositoryId: string, filePath: string, commitId: string, project?: string): Promise<Buffer> {
+        const api = await this.getGitApi();
+        const stream = await api.getItemContent(
+            repositoryId,
+            filePath,
+            project,
+            undefined, undefined, false, false, false,
+            { version: commitId, versionType: GitVersionType.Commit },
+        );
+        if (!stream) throw new Error('ADO returned no file content stream');
+        const chunks: Buffer[] = [];
+        await new Promise<void>((resolve, reject) => {
+            stream.on('data', (chunk: Buffer | string) => chunks.push(Buffer.isBuffer(chunk) ? chunk : Buffer.from(chunk)));
+            stream.on('end', resolve);
+            stream.on('error', reject);
+        });
+        return Buffer.concat(chunks);
     }
 
     // ── internals ────────────────────────────────────────────

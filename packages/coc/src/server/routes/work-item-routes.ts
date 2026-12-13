@@ -80,7 +80,7 @@ export interface WorkItemRouteContext {
     getSyncEnabled?: () => boolean;
     /** Base CoC data directory, required to resolve workspace GitHub preferences for GitHub-backed child creation. */
     dataDir?: string;
-    /** Override GitHub transport for testing. Defaults to GhCliGitHubWorkItemIssueTransport. */
+    /** Override GitHub transport for testing. Defaults to AccountsGitHubWorkItemIssueTransport. */
     githubTransport?: GitHubWorkItemIssueTransport;
     /** Override Azure Boards transport for testing. Defaults to AzureBoardsRestWorkItemTransport. */
     azureBoardsTransport?: AzureBoardsWorkItemTransport;

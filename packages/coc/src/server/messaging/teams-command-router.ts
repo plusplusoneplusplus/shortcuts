@@ -29,7 +29,6 @@ import type { MessagingJobOrigin } from './job-notices';
 import { LocalTopicMemory, localTopicsReply, resolveLocalTopic, type LocalTopicQueue } from './local-topics';
 import { IncomingImagesError, MAX_MESSAGING_IMAGES } from './incoming-images';
 import { PendingImages, PendingImagesError, PENDING_IMAGE_TTL_MS, type PendingImageContext, type PendingImageScope } from './pending-images';
-import { listTodosReply, TODOS_NO_TARGET_REPLY, type MessagingTodoReader } from './messaging-todos';
 import { createCache } from '../cache';
 import { TeamsChannelBindingError } from './teams-channel-binding';
 import type { ProjectOrchestratorLookup } from './project-orchestrator';
@@ -90,8 +89,6 @@ export interface TeamsCommandRouterDeps {
     /** Provider quota for the `quota` command. */
     getQuota?: MessagingQuotaSource;
     readGitStatus?: MessagingGitStatusReader;
-    /** Read-only Sentinel to-do ledgers for `list todos`; absent without server ledger infrastructure. */
-    getTodos?: () => MessagingTodoReader | undefined;
     /** Compacts a chat's provider context for the `compact` command. */
     compact?: MessagingCompactor;
     /** Local + remote repo directory for read-only `list remotes` / `list topics <ref>`. */
@@ -452,8 +449,8 @@ export class TeamsCommandRouter {
                     && this.deps.hasThreadCommand?.({ ...msg, replyToMessageId: msg.messageId })) {
                     return;
                 }
-                await this.sendControlReply(command, command.type === 'list-todos' ? await this.selectedTodosReply(userKey)
-                    : await this.handleControlCommand(userKey, command, `${msg.channelId}\0${userKey}`, msg), msg.messageId);
+                await this.sendControlReply(command,
+                    await this.handleControlCommand(userKey, command, `${msg.channelId}\0${userKey}`, msg), msg.messageId);
             }
             if (consumedRoots && !msg.replyToMessageId) {
                 const state = this.userState.get(userKey);
@@ -549,11 +546,6 @@ export class TeamsCommandRouter {
             await this.deps.sendReply('Channel binding is not configured. Configure it in the dashboard or use `/binding set <workspace-id> <sentinel-id>`.', destination);
             return;
         }
-        if (command.type === 'list-todos') {
-            await this.sendControlReply(command, await listTodosReply(this.deps.getTodos?.(), this.deps.store,
-                { workspaceId: target.workspaceId, processId: target.process.id }, escapeTeamsMarkdown), destination);
-            return;
-        }
         if (command.type === 'compact') {
             await this.deps.sendReply(await compactChatReply(this.deps.store, this.deps.compact,
                 { workspaceId: target.workspaceId, processId: target.process.id }, command.args,
@@ -636,18 +628,9 @@ export class TeamsCommandRouter {
         return reply;
     }
 
-    /** Top-level `list todos` reads the sender's selected topic in the selected repo only. */
-    private async selectedTodosReply(userKey: string): Promise<string> {
-        const state = this.userState.get(userKey);
-        const workspace = resolveChatWorkspace(await this.deps.store.getWorkspaces(), state.selectedRepo);
-        if (!workspace || !state.selectedTopic) return TODOS_NO_TARGET_REPLY;
-        return listTodosReply(this.deps.getTodos?.(), this.deps.store,
-            { workspaceId: workspace.id, processId: state.selectedTopic }, escapeTeamsMarkdown);
-    }
-
     private async sendControlReply(command: MessagingControlCommand, text: string, replyToId: string): Promise<void> {
         // The connector's lossless text splitter also fits Teams' Markdown command replies.
-        for (const part of command.type === 'git-status' || command.type === 'list-todos' ? chunkWhatsAppText(text, 3000) : [text]) {
+        for (const part of command.type === 'git-status' ? chunkWhatsAppText(text, 3000) : [text]) {
             await this.deps.sendReply(part, replyToId);
         }
     }
@@ -655,7 +638,7 @@ export class TeamsCommandRouter {
     private async handleThreadCommand(msg: InboundTeamsMessage, command: MessagingControlCommand, silent = false): Promise<void> {
         const root = msg.replyToMessageId!;
         if (silent && (command.type === 'list-repos' || command.type === 'list-topics' || command.type === 'list-remotes'
-            || command.type === 'help' || command.type === 'quota' || command.type === 'git-status' || command.type === 'list-todos')) return;
+            || command.type === 'help' || command.type === 'quota' || command.type === 'git-status')) return;
         // Remote browsing is read-only and never touches the thread's selection.
         const remoteBrowse = command.type === 'list-remotes' || (command.type === 'list-topics' && !!command.args);
         if (command.type === 'list-repos' || command.type === 'help' || command.type === 'quota' || command.type === 'git-status' || remoteBrowse) {
@@ -663,16 +646,6 @@ export class TeamsCommandRouter {
             await this.sendControlReply(command, command.type === 'help' ? formatMessagingHelp(TEAMS_FORMAT)
                 : command.type === 'quota' ? await readQuotaReply(this.deps.getQuota)
                     : await this.handleControlCommand('', command, `${msg.channelId}\0${root}`, msg), root);
-            return;
-        }
-        if (command.type === 'list-todos') {
-            this.deps.recordThreadCommand?.(msg);
-            // A bound thread lists its own chat's ledger, never the sender's selection.
-            const binding = await this.deps.resolveThreadReply?.(msg);
-            await this.sendControlReply(command, binding?.process
-                ? await listTodosReply(this.deps.getTodos?.(), this.deps.store,
-                    { workspaceId: binding.workspaceId, processId: binding.process.id }, escapeTeamsMarkdown)
-                : THREAD_NO_TOPIC_REPLY, root);
             return;
         }
         if (command.type === 'compact') {

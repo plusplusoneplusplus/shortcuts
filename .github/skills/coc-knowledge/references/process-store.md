@@ -31,7 +31,7 @@ between calls.
 directly with no backend check. Mock stores in `packages/coc/test/helpers/` back it
 with a lazily created in-memory database. It returns the shared `NativeDatabase` handle used by queue, cron,
 wakeup, schedule, trigger, turn-performance, chat-binding, task-group, startup
-repair, Sentinel to-do, and route stores. The admin database browser opens `processes.db` by path
+repair, and route stores. The admin database browser opens `processes.db` by path
 through its own short-lived native handle so each request closes what it owns.
 
 ### Conversation search
@@ -170,105 +170,6 @@ for absent/foreign processes and unavailable for owned historical chats without
 captures. Retrieval never initializes providers or MCP servers. The framework-free
 `coc-client` contract and cancellable `processes.getToolInventory` preserve explicit
 pending, unavailable, partial and truncated states; callers select the owner client.
-
-### Sentinel to-do store
-
-`packages/coc/src/server/sentinel-todos/sentinel-todo-store.ts` owns additive
-`sentinel_todo_ledgers`, `sentinel_todo_items`, `sentinel_todo_jobs`,
-`sentinel_todo_references`, `sentinel_todo_dependencies`, `sentinel_todo_evidence`
-and `sentinel_todo_evaluations` and `sentinel_todo_dependency_generations` tables in
-the shared `processes.db`. Workspace and parent process keys isolate repos,
-groups and chats; unique scoped idempotency keys and job identities make replays
-safe. Transactions acquire the database writer before mutation reads and compare
-ledger/item revisions. Item edits, terminal evidence and review acknowledgments
-commit together. Reads use a consistent full-ledger snapshot; the 500-item creation
-capacity is independent of the recent REST/tool/panel presentation budget: all
-unarchived non-Done items are included, then recently updated Done items fill 50
-slots; active counts above 50 stay complete. Archived history follows Done.
-Paging and exact older-item reads never truncate stored records or graph evaluation.
-Structured fields use JSON
-inside SQLite; machine-local items are excluded from export/import and cleared
-transactionally by the to-do wipe domain. `getJobModeProjections` batch-joins local
-job links to compact process mode/owner metadata without transcripts. The service
-checks the execution workspace and uses live first-turn queue mode only when the
-process is absent. Remote ordinary/unknown modes stay omitted; Ralph session
-identity stays Ralph. Mode-change invalidations target exact local linked owners
-without advancing ledger/item revisions.
-
-`references` combines owner-verified conversation attachments with typed external
-`pr`/`email`/`teams`/`slack`/`link` display entries. Conversations retain their scoped table and
-missing-kind compatibility; externals use additive item-column `external_references`
-JSON defaulting to `[]`. Default-on live `features.sentinelTodoExternalReferences`
-gates external projection and authoring. Create/update `externalReferences` replaces
-only external entries; omission preserves, `[]` clears. `detachReference` removes one
-conversation by exact server/workspace/process identity with item CAS; each commit
-rewrites the item's reference rows so orders stay dense and unique. Validation canonicalizes
-supported PRs and deduplicates safe URLs; Teams/Slack require supported HTTPS
-message/channel links without content reads. Metadata never supplies output evidence,
-execution/review authority, monitoring or fulfillment, and leaves user verdicts intact.
-
-Startup drops the retired `sentinel_todo_tag_libraries` and
-`sentinel_todo_tag_assignments` tables; categories replaced tags and their data is
-not migrated.
-
-The internal `setDependencies` command replaces ordered evidence selectors under
-the item revision. A writer-reserved transaction validates same-ledger references,
-self/duplicate edges, archival and reachability before committing edges and
-revisions together. Execution targets do not affect graph ownership. Manual items
-can participate without job authority; dependency edits preserve fulfillment and
-user-verdict bookkeeping. Old records read with empty `dependsOn` arrays.
-Dependency authoring shares the owner-validated service through PUT
-`.../items/:itemId/dependencies` and the Sentinel `set_dependencies` tool, gated by
-default-on `features.sentinelTodoDependencies`. Native
-tracked admission checks readiness while Sentinel follows ordinary user authorization.
-Graph and evidence rows are machine-local and cleared with the ledger wipe.
-Evidence receipts carry actor, receipt ID, recording item revision, timestamp and exact PR output binding
-or phase/reference/SHA-256 artifact acceptance. Rebinding/reacceptance advances
-item and ledger revisions without changing fulfillment. Artifact receipts pin the
-prerequisite's local target workspace, defaulting to the parent. Relative references
-use its checkout; exact absolute references also permit its existing managed
-notes/tasks/outputs roots via `getRepoDataPath`. Foreign roots and remote content
-reject; preview links retain this content workspace on the owning server.
-`evaluateDependencies`
-reads canonical provider status, then rechecks the captured ledger/item revisions
-and current artifact bytes under the native writer mutex. It persists a diagnostic
-snapshot with ledger/item/source/evidence revisions, conjunctive blockers and links,
-never authority or dispatch state.
-Callers re-evaluate before using readiness; stale external-I/O snapshots conflict.
-
-### Sentinel dependency operations
-
-`sentinel-dependency-store.ts` owns machine-local `sentinel_dependency_wakes`,
-`sentinel_dependency_polls`, `sentinel_dependency_admissions` and
-`sentinel_dependency_ralph_starts`. Ledger wipe clears them transactionally;
-snapshot import/export excludes them. Startup migration retains admitted job
-identities and evidence while removing approval settings. Pending wake guidance
-uses ordinary Sentinel conversation authorization.
-
-`SentinelDependencyActions` commits ready evidence and one wake per graph
-generation before `deliverOnce` transports it. Local polling and transport
-recovery share the trigger scheduler; matching owner/item/PR merge rules can own
-transport. Readiness wakes the owning Sentinel for a decision and never launches
-work automatically. Manual items remain tracking-only.
-
-Normally user-authorized dispatch evaluates all prerequisites under the shared
-writer before reserving a durable launch receipt. Owner and concrete local target
-routing remain distinct. Preparation and SDK handoff recheck evidence; handoff
-persists the start. Admission identities and Ralph step-start keys block duplicate
-execution across restart. Queue errors and uncertain acceptance never re-arm work;
-recovery retries transport only. Normal task permissions and Ralph Start approval
-remain enforced by their existing paths.
-
-Graph replacements record exact generations, including identical selectors and
-empty edge sets. Source/upstream item revisions and known ancestor evidence
-invalidate pending wakes and admissions atomically. Started admissions expose
-`dependencyReadiness.requiresReview` and errors without cancellation or changes
-to fulfillment/user verdicts. Started whole-session Ralph continuations retain
-their native session and step identities through later graph edits. Removing
-edges cannot erase existing duplicate guards. Prerequisite-free tracked launches
-reserve no admission or step keys; their iterations and final checks continue only
-while the item has no admission rows or prerequisites and its linked local Ralph job
-matches the session, workspace and parent owner.
 
 ### Chat binding stores
 

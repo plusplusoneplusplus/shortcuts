@@ -90,7 +90,7 @@ export function createWebSocketInfrastructure(
                     if (modeChanged) {
                         processModeSnapshots.set(summary.id, modeSnapshot);
                         try { onProcessModeChanged?.(event.process); }
-                        catch (error) { console.error('[sentinel-todos] Could not invalidate job mode:', error); }
+                        catch (error) { console.error('[websocket] Mode change hook failed:', error); }
                     }
                 }
                 break;

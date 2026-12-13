@@ -106,11 +106,6 @@ export const BUNDLED_SKILLS_REGISTRY: readonly BundledSkill[] = [
         relativePath: 'propose-diff',
     },
     {
-        name: 'todo',
-        description: 'Track a task as a To-do item and start it in a tracked conversation. Use when the user runs /todo <task> or asks to track and start a task.',
-        relativePath: 'todo',
-    },
-    {
         name: 'why',
         description: 'Explain the rationale behind a design, decision, or change.',
         relativePath: 'why',

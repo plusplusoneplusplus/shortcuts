@@ -111,7 +111,7 @@ export function registerWorkItemArea({ routes, config, store, bridge, dataDir, w
         getHierarchyEnabled: getWorkItemsHierarchyEnabled,
     });
     const workItemSyncProviders = [
-        createGitHubWorkItemSyncProviderAdapter(),
+        createGitHubWorkItemSyncProviderAdapter({ dataDir }),
         createAzureBoardsWorkItemSyncProviderAdapter({ dataDir }),
     ];
     registerWorkItemSyncRoutes({

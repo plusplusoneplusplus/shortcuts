@@ -21,7 +21,6 @@ import { createCache } from '../cache';
 import { safeErrorDiagnostics } from './safe-error-diagnostics';
 
 import { LocalTopicMemory, queuedChatTask, type LocalTopicQueue } from './local-topics';
-import { listTodosReply, TODOS_NO_TARGET_REPLY, type MessagingTodoReader } from './messaging-todos';
 
 const WHATSAPP_HELP_FORMAT = { strong: (text: string) => `*${text}*`, platform: 'whatsapp' as const };
 
@@ -61,8 +60,6 @@ export interface WhatsAppRouterDeps {
     /** Mode-prefixed messages to a sentinel start a separate handed-off job. */
     handOff?: MessagingHandOff;
     isOwnMirrorMessage?: (message: InboundWAMessage) => boolean | Promise<boolean>;
-    /** Read-only Sentinel to-do ledgers for `list todos`; absent without server ledger infrastructure. */
-    getTodos?: () => MessagingTodoReader | undefined;
 }
 
 function matchesBinding(task: QueuedTask | undefined, binding: WhatsAppBinding): task is QueuedTask {
@@ -128,22 +125,6 @@ export class WhatsAppCommandRouter {
         }
     }
 
-    /**
-     * `list todos` reads the quoted message's chat when the quote is a known
-     * binding, else the selected topic; it never scans other chats or repos.
-     */
-    private async todosReply(msg: InboundWAMessage): Promise<string> {
-        const workspaces = await this.deps.store.getWorkspaces();
-        const quoted = msg.quotedMessageId ? this.deps.bindings.findMessage(msg.quotedMessageId) : undefined;
-        if (quoted?.releaseState !== undefined) return 'Quoted topic binding is unavailable. Select a topic or create a new one.';
-        const workspaceId = quoted?.workspaceId ?? resolveChatWorkspace(workspaces, this.deps.bindings.selectedRepo)?.id;
-        const processId = quoted ? quoted.processId : workspaceId ? this.deps.bindings.topic(workspaceId) : null;
-        if (!workspaceId || !processId) return TODOS_NO_TARGET_REPLY;
-        // Bindings name local chats only; a chat this server does not hold is never read from another ledger.
-        if (!workspaces.some(ws => ws.id === workspaceId)) return '❌ That chat\'s repo is not on this server. Select a local topic.';
-        return listTodosReply(this.deps.getTodos?.(), this.deps.store, { workspaceId, processId });
-    }
-
     private async handleMessage(msg: InboundWAMessage, signal?: AbortSignal): Promise<void> {
         if (this.disposed || signal?.aborted || !msg.fromMe || !this.deps.groupJid() || msg.chatJid !== this.deps.groupJid()
             || !msg.messageId || this.deps.bindings.isKnownMessage(msg.messageId)) return;
@@ -205,7 +186,7 @@ export class WhatsAppCommandRouter {
                 bindings.recordOutbound(msg.messageId);
                 await react();
                 stage = 'command';
-                const text = command.type === 'list-todos' ? await this.todosReply(msg) : await handleMessagingCommand(command, {
+                const text = await handleMessagingCommand(command, {
                     store: this.deps.store,
                     dataDir: this.deps.dataDir,
                     readGitStatus: this.deps.readGitStatus,
@@ -238,7 +219,7 @@ export class WhatsAppCommandRouter {
                         },
                     },
                 });
-                for (const part of command.type === 'git-status' || command.type === 'list-todos' || command.type === 'list-topics' ? chunkWhatsAppText(text) : [text]) await reply(part);
+                for (const part of command.type === 'git-status' || command.type === 'list-topics' ? chunkWhatsAppText(text) : [text]) await reply(part);
                 return;
             }
             stage = 'chat-routing';

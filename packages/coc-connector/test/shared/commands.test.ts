@@ -91,7 +91,6 @@ describe('parseMessagingCommand', () => {
         }
         expect(parseMessagingCommand('/ask explain this', 'teams', options))
             .toEqual({ type: 'chat', args: 'explain this', mode: 'ask' });
-        expect(parseMessagingCommand('list todos', 'teams', options)).toEqual({ type: 'list-todos', args: '' });
         expect(parseMessagingCommand('list repos', 'teams').type).toBe('list-repos');
     });
 
@@ -173,34 +172,12 @@ describe('parseMessagingCommand', () => {
         expect(MESSAGING_HELP_TEXT).toContain('Unknown /commands');
     });
 
-    describe('list todos (CoC WhatsApp and Teams)', () => {
-        it.each(['list todos', 'list todo', '/list todos', 'LIST TODOS', 'todos', '/todo', ' todo '].flatMap(text =>
-            (['whatsapp', 'teams'] as const).map(platform => [text, platform] as const)))(
-            'parses %j as a read-only control command on %s', (text, platform) => {
-                const command = parseMessagingCommand(text, platform);
-                expect(command).toEqual({ type: 'list-todos', args: '' });
-                expect(isMessagingControlCommand(command)).toBe(true);
-            });
-
-        it('rejects malformed todo commands instead of chatting them', () => {
-            for (const platform of ['whatsapp', 'teams'] as const) {
-                expect(parseMessagingCommand('list todos now', platform).type).toBe('invalid');
-                expect(parseMessagingCommand('/todo add milk', platform).type).toBe('invalid');
-                expect(parseMessagingCommand('todo: buy milk', platform)).toEqual({ type: 'chat', args: 'todo: buy milk' });
-            }
-        });
-
-        it('keeps the old meaning and help for unscoped connectors', () => {
-            expect(parseMessagingCommand('list todos')).toEqual({ type: 'chat', args: 'list todos' });
-            expect(parseMessagingCommand('todo')).toEqual({ type: 'chat', args: 'todo' });
-            expect(parseMessagingCommand('/todo').type).toBe('invalid');
-            expect(formatMessagingHelp()).not.toMatch(/todo/i);
-            expect(MESSAGING_HELP_TEXT).not.toMatch(/todo/i);
-            expect(formatMessagingHelp({ platform: 'whatsapp' })).toContain('list todos\n');
-            expect(formatMessagingHelp({ platform: 'teams' })).toContain('list todos\n');
-            // Ordinary commands still parse on WhatsApp.
-            expect(parseMessagingCommand('list topics', 'whatsapp')).toEqual({ type: 'list-topics', args: '', verbose: false });
-            expect(parseMessagingCommand('help', 'whatsapp').type).toBe('help');
-        });
+    it('treats todo text as ordinary chat on every connector', () => {
+        for (const platform of [undefined, 'whatsapp', 'teams'] as const) {
+            expect(parseMessagingCommand('list todos', platform)).toEqual({ type: 'chat', args: 'list todos' });
+            expect(parseMessagingCommand('todo', platform)).toEqual({ type: 'chat', args: 'todo' });
+            expect(parseMessagingCommand('/todo', platform).type).toBe('invalid');
+            expect(formatMessagingHelp({ platform })).not.toMatch(/todo/i);
+        }
     });
 });

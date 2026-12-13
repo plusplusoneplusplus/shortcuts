@@ -31,7 +31,10 @@ import {
     type ConnectedAccount,
     type PullRequestsServiceOptions,
 } from '@plusplusoneplusplus/coc-git-providers';
+import { readGitHubCredential } from '@plusplusoneplusplus/coc-native';
 import { AccountsStore } from './accounts-store';
+import { listGhCliAccounts, type GhCliAccount } from './gh-cli-import';
+import { readProvidersConfig } from '../providers/providers-config';
 
 /**
  * Client id of CoC's GitHub OAuth App (device flow enabled). Not a secret.
@@ -66,9 +69,16 @@ export interface AccountsServiceDeps {
     runAz?: AzRunner;
     azLogin?: AzLoginRunner;
     clientId?: () => string | undefined;
+    /** Accounts the local GitHub CLI is signed in to (gh-cli import). */
+    listGhAccounts?: () => Promise<GhCliAccount[]>;
+    /** The token gh stored for one account (gh-cli import). */
+    readGhToken?: (account: GhCliAccount) => Promise<string>;
     now?: () => number;
     sleep?: (ms: number) => Promise<void>;
 }
+
+/** A GitHub token and the login it belongs to (unknown for the legacy token). */
+export interface GitHubCredential { host: string; login?: string; token: string }
 
 /** Account as the API returns it: never the token. */
 export type PublicAccount = ConnectedAccount & { isDefault: boolean };
@@ -108,6 +118,8 @@ export class AccountsService {
     private readonly runAz: AzRunner;
     private readonly azLogin: AzLoginRunner;
     private readonly clientId: () => string | undefined;
+    private readonly listGhAccounts: () => Promise<GhCliAccount[]>;
+    private readonly readGhToken: (account: GhCliAccount) => Promise<string>;
     private readonly now: () => number;
     private readonly sleep: (ms: number) => Promise<void>;
 
@@ -117,6 +129,9 @@ export class AccountsService {
         this.runAz = deps.runAz ?? defaultAzRunner;
         this.azLogin = deps.azLogin ?? defaultAzLogin;
         this.clientId = deps.clientId ?? (() => githubClientId());
+        this.listGhAccounts = deps.listGhAccounts ?? (() => listGhCliAccounts());
+        this.readGhToken = deps.readGhToken
+            ?? (async account => (await readGitHubCredential({ source: 'gh-cli', account, timeoutMs: 10_000 })).token);
         this.now = deps.now ?? Date.now;
         this.sleep = deps.sleep ?? (ms => new Promise(resolve => setTimeout(resolve, ms).unref?.()));
     }
@@ -188,6 +203,22 @@ export class AccountsService {
         });
     }
 
+    private legacyChecked = false;
+
+    /**
+     * Once per process: turn the old single GitHub token (providers.json) into
+     * a connected account when no GitHub account exists yet. A token GitHub
+     * rejects is left where it was (it still works as the no-account fallback).
+     */
+    async importLegacyGitHubToken(read: () => Promise<string | undefined>): Promise<void> {
+        if (this.legacyChecked) return;
+        this.legacyChecked = true;
+        if ((await this.store.read()).accounts.some(a => a.provider === 'github')) return;
+        const token = await read().catch(() => undefined);
+        if (!token) return;
+        await this.addGitHubToken(token).catch(() => undefined);
+    }
+
     // -- GitHub ------------------------------------------------------------------
 
     /** Add a pasted token: checks it with GitHub first. */
@@ -198,6 +229,30 @@ export class AccountsService {
             provider: 'github', host, login: user.login, displayName: user.name, avatarUrl: user.avatarUrl,
             source: 'pat', scopes: user.scopes, addedAt: new Date(this.now()).toISOString(),
         }, token);
+    }
+
+    /**
+     * Copy every GitHub CLI sign-in into CoC as a connected account: lists
+     * gh's accounts, reads each token once, and checks it with GitHub. Re-run
+     * it to refresh tokens. CoC never runs `gh` afterwards.
+     */
+    async importGitHubCliAccounts(): Promise<{ imported: ConnectedAccount[]; failed: Array<GhCliAccount & { error: string }> }> {
+        const imported: ConnectedAccount[] = [];
+        const failed: Array<GhCliAccount & { error: string }> = [];
+        for (const account of await this.listGhAccounts()) {
+            try {
+                const token = await this.readGhToken(account);
+                const user = await fetchGitHubUser({ token, host: account.host, fetch: this.fetch });
+                imported.push(await this.save({
+                    id: accountId({ provider: 'github', host: account.host, login: user.login }),
+                    provider: 'github', host: account.host, login: user.login, displayName: user.name, avatarUrl: user.avatarUrl,
+                    source: 'gh-cli', scopes: user.scopes, addedAt: new Date(this.now()).toISOString(),
+                }, token));
+            } catch (error) {
+                failed.push({ ...account, error: error instanceof GitHubAuthError ? error.message : 'Could not read its token from the GitHub CLI sign-in.' });
+            }
+        }
+        return { imported, failed };
     }
 
     /** Start a device-flow sign-in; it completes in the background. */
@@ -344,6 +399,26 @@ export class AccountsService {
         return { account, githubToken: token };
     }
 
+    /**
+     * A GitHub token and the login it belongs to. With `login`, that exact
+     * connected account on `host`; without, the account the resolver picks for
+     * `context`; `undefined` when the resolver picks none.
+     * Throws {@link AccountNotSignedInError} when the chosen account has no token.
+     */
+    async githubCredential(host: string, context: AccountContext, login?: string): Promise<GitHubCredential | undefined> {
+        host = host.toLowerCase();
+        if (login) {
+            const account = (await this.store.read()).accounts
+                .find(a => a.provider === 'github' && a.host === host && a.login.toLowerCase() === login.toLowerCase());
+            if (!account) throw new AccountNotSignedInError(host, login, 'not connected');
+            const token = await this.store.secret(account.id);
+            if (!token) throw new AccountNotSignedInError(host, login, 'its token is missing');
+            return { host, login: account.login, token };
+        }
+        const { account, githubToken } = await this.credentialsFor(context);
+        return account && githubToken ? { host, login: account.login, token: githubToken } : undefined;
+    }
+
     /** Re-check every GitHub account with GitHub; marks revoked ones. */
     async verifyGitHubAccounts(): Promise<void> {
         const { accounts } = await this.store.read();
@@ -391,4 +466,30 @@ export async function pullRequestsServiceOptions(
 ): Promise<PullRequestsServiceOptions> {
     const { githubToken, adoAccount } = await getAccountsService(dataDir).credentialsFor(context);
     return { dataDir, githubToken, adoAccount };
+}
+
+/**
+ * The GitHub token for a remote: the connected account the resolver picks,
+ * else the legacy providers.json token. `undefined` when neither exists.
+ * Throws {@link AccountNotSignedInError} when the chosen account needs sign-in.
+ */
+export async function githubTokenFor(dataDir: string, context: AccountContext): Promise<string | undefined> {
+    const { githubToken } = await getAccountsService(dataDir).credentialsFor(context);
+    return githubToken ?? (await readProvidersConfig(dataDir)).providers.github?.token;
+}
+
+/**
+ * {@link AccountsService.githubCredential} with the legacy providers.json token
+ * as the last resort for github.com. `undefined` when there is no token at all.
+ */
+export async function githubCredentialFor(
+    dataDir: string,
+    host: string,
+    context: AccountContext,
+    login?: string,
+): Promise<GitHubCredential | undefined> {
+    const credential = await getAccountsService(dataDir).githubCredential(host, context, login);
+    if (credential || login || host.toLowerCase() !== 'github.com') return credential;
+    const legacy = (await readProvidersConfig(dataDir)).providers.github?.token;
+    return legacy ? { host: 'github.com', token: legacy } : undefined;
 }

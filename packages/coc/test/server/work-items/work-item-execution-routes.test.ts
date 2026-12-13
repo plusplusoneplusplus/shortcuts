@@ -27,8 +27,8 @@ let testDb: ReturnType<typeof createTestDatabase> | undefined;
 let workspaces: any[] = [];
 
 /** Fake git/gh runner for the shared create-PR service's commits-mode happy path. */
-function fakePrServiceRunner(prUrl: string, onGhCreate?: (options: any) => void) {
-    return vi.fn(async (command: string, args: string[], options: any) => {
+function fakePrServiceRunner() {
+    return vi.fn(async (command: string, args: string[]) => {
         const line = `${command} ${args.join(' ')}`;
         if (line === 'git config --get remote.origin.url') return { stdout: 'https://github.com/example/repo.git\n', stderr: '' };
         if (line === 'git symbolic-ref --quiet --short refs/remotes/origin/HEAD') return { stdout: 'origin/main\n', stderr: '' };
@@ -38,16 +38,20 @@ function fakePrServiceRunner(prUrl: string, onGhCreate?: (options: any) => void)
             return { stdout: args.filter(a => /^[0-9a-f]{40}$/.test(a)).reverse().join('\n'), stderr: '' };
         }
         if (line.startsWith('git rev-parse --verify --quiet refs/')) throw new Error('missing ref');
-        if (line.startsWith('gh pr list')) return { stdout: '[]', stderr: '' };
-        if (line.startsWith('gh pr create')) {
-            onGhCreate?.(options);
-            return { stdout: `${prUrl}\n`, stderr: '' };
-        }
         return { stdout: '', stderr: '' };
     });
 }
 
-function makeServer(enqueue?: any, opts: { dataDir?: string; workflowEnabled?: boolean; gitWorktreeEnabled?: boolean; runCommand?: any } = {}): http.Server {
+/** Provider PR API that opens `prUrl`. */
+function fakePullRequestsApi(prUrl: string) {
+    const id = Number(prUrl.match(/\/pull\/(\d+)/)![1]);
+    return vi.fn(async () => ({
+        listPullRequests: vi.fn().mockResolvedValue([]),
+        createPullRequest: vi.fn().mockResolvedValue({ id, number: id, url: prUrl }),
+    }) as any);
+}
+
+function makeServer(enqueue?: any, opts: { dataDir?: string; workflowEnabled?: boolean; gitWorktreeEnabled?: boolean; runCommand?: any; pullRequestsApi?: any } = {}): http.Server {
     const routes: Route[] = [];
     registerWorkItemRoutes({ routes, workItemStore: store, processStore: mockProcessStore, enqueue });
     registerWorkItemExecutionRoutes({
@@ -59,6 +63,7 @@ function makeServer(enqueue?: any, opts: { dataDir?: string; workflowEnabled?: b
         getWorkflowEnabled: () => opts.workflowEnabled === true,
         getGitWorktreeExecutionEnabled: () => opts.gitWorktreeEnabled === true,
         runCommand: opts.runCommand,
+        pullRequestsApi: opts.pullRequestsApi,
     });
     const handler = createRouter({ routes, spaHtml: '' });
     return http.createServer(handler);
@@ -618,8 +623,11 @@ describe('Work Item Execution Routes', () => {
                 scopeResolver: createWorkItemStorageScopeResolver(mockProcessStore),
             });
             enqueueMock = vi.fn().mockResolvedValue('task-origin');
-            runCommand = fakePrServiceRunner('https://github.com/plusplusoneplusplus/shortcuts/pull/77');
-            server = makeServer(enqueueMock, { dataDir: tmpDir, workflowEnabled: true, runCommand });
+            runCommand = fakePrServiceRunner();
+            server = makeServer(enqueueMock, {
+                dataDir: tmpDir, workflowEnabled: true, runCommand,
+                pullRequestsApi: fakePullRequestsApi('https://github.com/plusplusoneplusplus/shortcuts/pull/77'),
+            });
             await startServer();
         });
 
@@ -940,8 +948,8 @@ describe('Work Item Execution Routes', () => {
                 dataDir: tmpDir, db: sharedTestDatabase(tmpDir),
                 scopeResolver: createWorkItemStorageScopeResolver(mockProcessStore),
             });
-            runCommand = fakePrServiceRunner('https://github.com/example/repo/pull/123');
-            server = makeServer(undefined, { workflowEnabled: true, runCommand });
+            runCommand = fakePrServiceRunner();
+            server = makeServer(undefined, { workflowEnabled: true, runCommand, pullRequestsApi: fakePullRequestsApi('https://github.com/example/repo/pull/123') });
             await startServer();
         });
 
@@ -1085,18 +1093,17 @@ describe('Work Item Execution Routes', () => {
             expect(runCommand).not.toHaveBeenCalled();
         });
 
-        it('returns 400 with the login hint when gh is not logged in', async () => {
+        it('returns 400 with the connect-an-account hint when no GitHub account is connected', async () => {
             await addReviewItem();
-            runCommand.mockImplementation(async (command: string, args: string[]) => {
-                if (command === 'git' && args.join(' ') === 'config --get remote.origin.url') return { stdout: 'https://github.com/example/repo.git\n', stderr: '' };
-                if (command === 'gh') throw new Error('not logged in');
-                return { stdout: '', stderr: '' };
-            });
+            await stopServer();
+            // Real provider API lookup against an empty data directory.
+            server = makeServer(undefined, { workflowEnabled: true, runCommand, dataDir: tmpDir });
+            await startServer();
 
             const res = await request('POST', `/api/workspaces/${REPO_ID}/work-items/wi-submit-pr/submit-pr`, {});
 
             expect(res.status).toBe(400);
-            expect(res.body.error).toContain('gh auth login');
+            expect(res.body.error).toContain('Settings > Accounts');
             expect((await store.getWorkItem('wi-submit-pr', REPO_ID))?.status).toBe('aiDone');
         });
     });

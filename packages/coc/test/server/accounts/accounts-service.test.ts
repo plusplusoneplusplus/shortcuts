@@ -172,4 +172,42 @@ describe('AccountsService', () => {
         await svc.verifyGitHubAccounts();
         expect((await svc.list()).accounts[0].needsSignIn).toBe(true);
     });
+
+    it('imports the old providers.json GitHub token once, only when no GitHub account exists', async () => {
+        const svc = service();
+        const read = vi.fn(async () => 'ghp_pat');
+        await svc.importLegacyGitHubToken(read);
+        await svc.importLegacyGitHubToken(read);
+        expect(read).toHaveBeenCalledTimes(1);
+        expect((await svc.list()).accounts).toEqual([expect.objectContaining({ login: 'me', source: 'pat', isDefault: true })]);
+
+        const other = service();
+        await other.importLegacyGitHubToken(async () => 'nope');
+        expect((await other.list()).accounts).toHaveLength(1);
+    });
+    it('imports every GitHub CLI sign-in it can verify and reports the rest', async () => {
+        const svc = new AccountsService(dataDir, {
+            fetch: fakeGitHub({ users: { gho_a: 'alice' } }),
+            runAz: async () => azList,
+            clientId: () => undefined,
+            now: () => now,
+            listGhAccounts: async () => [{ host: 'github.com', login: 'alice' }, { host: 'github.com', login: 'bob' }, { host: 'ghe.test', login: 'carol' }],
+            readGhToken: async a => {
+                if (a.login === 'carol') throw new Error('keychain locked');
+                return a.login === 'alice' ? 'gho_a' : 'expired';
+            },
+        });
+        const result = await svc.importGitHubCliAccounts();
+        expect(result.imported).toEqual([expect.objectContaining({ id: 'github:github.com:alice', login: 'alice', source: 'gh-cli' })]);
+        expect(result.failed.map(f => f.login)).toEqual(['bob', 'carol']);
+        expect(result.failed[1].error).toBe('Could not read its token from the GitHub CLI sign-in.');
+        expect(JSON.stringify(result)).not.toContain('gho_a');
+        expect(JSON.parse(fs.readFileSync(path.join(dataDir, 'accounts-secrets.json'), 'utf8'))).toEqual({ 'github:github.com:alice': 'gho_a' });
+        expect((await svc.credentialsFor({ remoteUrl: 'https://github.com/acme/app.git' })).githubToken).toBe('gho_a');
+    });
+
+    it('imports nothing when the GitHub CLI was never signed in', async () => {
+        const svc = new AccountsService(dataDir, { fetch: fakeGitHub(), listGhAccounts: async () => [] });
+        expect(await svc.importGitHubCliAccounts()).toEqual({ imported: [], failed: [] });
+    });
 });

@@ -64,7 +64,6 @@ owns hierarchy validation, provider sync, cache invalidation, and broadcasts for
 | `react-tool.ts` | `react` | One emoji reaction on the user message being answered — see below. |
 | `create-pull-request-tool.ts` | `create_pull_request` | Opens a GitHub/ADO PR for the chat's repo or selected writable group member via the shared `git/create-pull-request-service.ts` (commits mode in a temp worktree, or current branch) and writes the chat ↔ PR binding. Autopilot/Ralph write turns only — ask mode and Ralph final-check never receive it (the one intentional ask/autopilot tool-block difference). |
 | `tavily-web-search-tool.ts` | `tavily_web_search` | Live web search via Tavily. Key from `~/.coc/providers.json`. Disabled by default. |
-| `sentinel-todos-tool.ts` | `sentinel_todos` | Sentinel chat to-do ledger bookkeeping — see below. |
 
 ### pad_set
 
@@ -151,118 +150,6 @@ ambiguity. This mode accepts only target/title and optional bounded limit/offset
 workspaceId, query, time filters and summarization are rejected. Failures return
 unavailable without directory/local fallback or transport details.
 
-### sentinel_todos
-
-Offered to every Sentinel chat (first turn and follow-ups): the route layer
-publishes `getSentinelTodos`, which returns the shared `SentinelTodoService`.
-Not in `LLM_TOOL_REGISTRY`. Standalone executors may omit this server capability.
-The owner is the invoking chat (`workspaceId`, `processId`),
-never a tool argument, and the service re-proves Sentinel ownership on every call.
-Actions:
-`list` (all unarchived non-Done items first, then recently updated Done within a
-50-item budget; active counts above 50 stay complete. `includeArchived` adds history
-after Done. `limit` sets the budget, `nextOffset`/`offset` page remaining history, `itemId` reads an exact item;
-internal tracking and graph reads retain the full ledger), `create` (normal items require `completionCondition`,
-optional `idempotencyKey` replay), `update` (requires `itemId` + `expectedRevision`; conflicts
-return `{ code: 'conflict', current }`). With the categories gate enabled, `list`
-includes the workspace `categorySet`; create/update accept one `categoryId`, with
-`null` clearing and omission preserving on update; omission on create lets the server
-auto-pick one (Uncategorized when nothing clearly matches). Moves use item revisions.
-`attach_reference` (`itemId` + `expectedRevision` + `conversationId`,
-optional `conversationWorkspaceId` defaulting to the chat's; saved, queued or running chats and Ralph sessions
-qualify; a reference-only link that never changes status or counts as a job/review). Store deduplication uses
-durable server/workspace/process identity, plus `sessionId` for Ralph session references; omitted `serverIdentity` denotes the ledger's server. Reference records retain
-server/workspace labels and `verified | unverified` state. Local-row migration preserves
-links, order, attribution and ledger revisions without changing the process schema version.
-`conversationTarget: {serverIdentity, workspaceId}`, `conversationTitle` (discovery
-query) and optional `conversationOffset` select a dashboard result page (100-row
-check) for tool attachment. The service re-reads exact owner-scoped dashboard
-evidence through a late-bound relay, matches the process ID, and derives labels,
-title and verified/unverified state. Missing/misattributed/cancelled reads fail
-without local fallback. It re-proves Sentinel ownership before writing. Owner-server
-targets use local validation and canonical omitted identity, preserving deduplication;
-self checks qualify server/workspace/process. Durable remote links use
-`#chat-references/<serverIdentity>/<workspaceId>/<processId>` with encoded segments.
-The REST attachment command remains local-only and rejects remote metadata.
-Creation accepts immutable `type: normal | manual` (default normal);
-manual items require only a title, with optional Notes/Done when. `create`/`update` accept `priority` (`high`/`regular`,
-default `regular`; ledger metadata only, independent of status). `done`/`needs_attention` require a `reason` (also enforced by the store for non-user actors); `done` stores
-it as the reviewed outcome (`recordedBy: 'sentinel'`) unless `outcome` is given. Archive/restore
-arguments are rejected by the tool; the store enforces user-only archive/restore for manual items.
-
-Default-on live `features.sentinelTodoExternalReferences` offers create/update
-`externalReferences` with `{ kind: 'pr' | 'email' | 'teams' | 'slack' | 'link', url, title? }` entries.
-An array replaces external links only, `[]` clears, and omission preserves.
-Output `references` combines these entries with unchanged conversation attachments;
-missing kind identifies a conversation. Shared coc-client validation canonicalizes
-and deduplicates safe URLs; Teams/Slack require supported HTTPS message/channel
-links and never fetch private contents.
-Display references never bind PR outputs, monitor, fulfill dependencies, mark Done
-or authorize work. Native PR verdict-only tools cannot edit them.
-
-With default-on `features.sentinelTodoDependencies` enabled,
-`set_dependencies` replaces all prerequisites using `itemId`, `expectedRevision`
-and typed `dependsOn` edges. `bind_pr_output` explicitly selects one exact produced
-PR with named output slot and tracked-job or owner-selection provenance/reason;
-`accept_artifact` records an actor receipt for exact phase/reference/SHA-256 content.
-`evaluate_dependencies` returns fresh conjunctive readiness, blockers and evidence
-links. The owner stays bound to the invoking Sentinel and the service rechecks the
-live gate. Ordinary create/update cannot author edges or evidence. These commands
-preserve fulfillment and grant no authority; accepted designs remain pending coding
-completion.
-
-The tool reads `dependencyReadiness`. Normally user-authorized
-`send_message` carries owner/item tracking into central enqueue and first
-execution, which evaluate all prerequisites and retain durable duplicate guards.
-Dispatch uses ordinary prompt/mode/provider/model selection. Readiness grants no
-new permissions and never executes items automatically. Manual items remain
-tracking-only; native cross-server admission rejects without local fallback.
-Started work exposes durable review warnings without changing fulfillment.
-Operational receipts and transport recovery are described in
-[process-store.md](process-store.md#sentinel-dependency-operations).
-
-Overtures (Sentinel wake rules) were removed; the tool's former `*_trigger`
-actions are gone and stored rules stay inert.
-
-Sentinel prompt rules have one home per delivery context. Every Sentinel turn's system
-message carries `SENTINEL_JOB_REVIEW_INSTRUCTIONS`, the single home of the shared To-do
-status rules: final-deliverable completion, one item reused across grilling/implementation/review
-with milestones/spec links in notes, intermediate phases pending (`todo` awaiting approval,
-`in_progress` during authorized work), successful grilling back to `todo`, design-only limits,
-shallow result checks, Deferred preservation, and no implementation/retry authority from tracking.
-The addon's `<sentinel_todo_ledger>` guidance and the user-turn `<coc-sentinel-dispatcher>` only
-reach those turns, so they add ledger- and dispatch-specific rules without repeating the shared
-set; review-only guidance (`SENTINEL_PR_OUTCOME_REVIEW_RULES`) likewise omits the completion rules.
-Tool descriptions stay self-contained contracts.
-`sentinel-todos/tools.test.ts` asserts each shared rule appears exactly once per prompt variant.
-Bookkeeping failures are reported, not repaired by relaunch.
-Manual guidance requires clarification before execution and prohibits delegation, job links,
-automatic result reviews, normal-item copies, conversion and handoff. AI may maintain manual
-items; Done reasons explain available evidence against Done when, or title/notes if omitted.
-`list` items carry `jobs[]` links with derived `execution`: live queue state, terminal
-outcome with independent delivery and assessment, or `unavailable` for untracked remote links.
-Tracked remote links qualify destination/request identity and expose pending/failed transfer.
-Admitted remote follow-ups inherit one exact-target registered item; ambiguous, archived,
-Done or user-superseded items remain untouched. Linking rechecks the item revision.
-Verdict updates pass `reviewedJobs` with exact process/terminal-event identities,
-`status` and a reason; the store atomically acknowledges only that evidence under the
-item revision in native SQLite; see [process-store.md](process-store.md#sentinel-to-do-store).
-Notes/priority edits and delivered parent turns never prove assessment.
-User status/reason/outcome/archive decisions supersede already-linked jobs without
-declaring their evidence reviewed; acknowledgment requires exact `reviewedJobs`. Reviewed markers
-survive reload/replay. Delivery commits invalidate the linked ledger without changing its revision.
-
-With the flag on, the Sentinel's `send_message` gains `todoItemId` (via the optional
-`todoTracking` tool option): create mode rejects a missing, foreign, archived, or manual item with
-`code: 'untracked'` before launching, then links the admitted local, Ralph (one whole-session
-link), or remote job and returns `tracking: { status: 'tracked' | 'failed' }`. The store also
-rejects direct manual job links; result recording and review lookup select normal items only. Linked parent
-result reviews quote the item and select status from the overall outcome: `done` only
-for the satisfied final condition, `todo` for pending steps/approval, `in_progress` for
-continuing authorized work, `needs_attention` for failed/cancelled/blocked/incomplete final work.
-Reviews re-read the item, preserve notes/manual user verdicts, and reconcile optimistic
-revision conflicts. Remote evidence is inspected in its owning chat; routing/ownership stays unchanged.
-
 ### create_pull_request
 
 `repositoryWorkspaceId` selects an exact registered repository workspace ID.
@@ -319,8 +206,8 @@ create/post/cancel engine in `send-to-conversation-tool.ts` (internal names keep
   (GitHub/ADO URLs, never local paths) and/or `server` (`local` or a `list_remote_servers` id)
   it starts a sandbox thread through `runtime.projectThreads.start` (`RemoteProjectChats`:
   explicit repos replace the project's members, explicit `serverId` replaces its "Run chats
-  on"). Sandbox threads start only from chats in a project; `workspaceId`, Ralph and
-  `todoItemId` are refused with them. Without them the thread runs in place.
+  on"). Sandbox threads start only from chats in a project; `workspaceId` and Ralph are
+  refused with them. Without them the thread runs in place.
 - `send_message` with `thread` posts a follow-up (engine post mode); `delivery: "queue"`
   (default) maps to `deliveryMode: "enqueue"`, `"steer"` to `steer`. `delivery` without
   `thread`, and `repos`/`server` with `thread`, are errors.
@@ -386,8 +273,7 @@ naming.
 The Sentinel directive and bundled `delegate` skill prefer relevant same-task, same-owner
 follow-ups when reuse preserves tracking and authorization. Follow-ups retain their existing
 provider; Auto preference applies to new chats unless the user requests a particular
-provider/model. Tracked sends with `todoItemId` reject `processId`; agents report unsupported
-reuse and preserve tracking through a fresh explicitly authorized tracked launch.
+provider/model.
 The tool description requests reuse of application-generated `openLink` unchanged.
 coc-client `chat-reference.ts` builds encoded `#chat-references/<serverIdentity>/<workspaceId>/<processId>`
 links for local, remote and Ralph jobs. Server composition supplies installation identity;
@@ -521,7 +407,7 @@ Busy parents defer; parent terminal events and startup recover notices. Stable a
 receipts reconcile transcript/ledger crash windows. Stopped parents receive notices without
 resuming; missing or mis-scoped parents settle failure. Remote outcomes, including cancellation,
 queue exact-owner Sentinel assessment; archived/deleted parents fail without revival.
-Remote review JSON supplies `reviewProcessId` for exact To-do evidence acknowledgment.
+Remote review JSON supplies `reviewProcessId`.
 Ralph reviews require the stable
 whole-session terminal identity, or the separate native spec-ready milestone identity; remote delivery uses separate boundaries. Reused admissions reconcile ledger-write crash windows without new
 realtime intents; parent review completion settles delivery, while review failure/cancellation
@@ -598,7 +484,7 @@ non-Sentinel queue-backed chat reserves a per-request delegated job (`request:<u
 The request ID is the relay request, pending-message and queue task ID; a requested steer is
 queued instead so the turn has its own result. Self-posts, Sentinel targets, non-Sentinel parents
 and direct execution stay untracked. Rejected delivery settles the row as failed. That request's
-terminal result returns as an ordinary delegated review; tracked posts still reject `todoItemId`.
+terminal result returns as an ordinary delegated review.
 
 ### Canvas tools
 

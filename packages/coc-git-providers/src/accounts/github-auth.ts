@@ -9,7 +9,15 @@ export type AccountsFetch = (url: string, init?: {
     headers?: Record<string, string>;
     body?: string;
     signal?: AbortSignal;
-}) => Promise<{ ok: boolean; status: number; headers: { get(name: string): string | null }; json(): Promise<unknown> }>;
+}) => Promise<AccountsFetchResponse>;
+
+export interface AccountsFetchResponse {
+    ok: boolean;
+    status: number;
+    headers: { get(name: string): string | null };
+    json(): Promise<unknown>;
+    text(): Promise<string>;
+}
 
 /** Scopes CoC asks for: clone/push/PRs, org membership for org repos, workflow files. */
 export const DEFAULT_GITHUB_SCOPES = ['repo', 'read:org', 'workflow'];

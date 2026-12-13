@@ -33,39 +33,13 @@ beforeEach(() => {
 // ── Initial load ────────────────────────────────────────────────────────────────
 
 describe('initial load', () => {
-    it('shows "already saved" message when GitHub hasToken is true', async () => {
-        mocks.request.mockResolvedValue({
-            providers: { github: { hasToken: true } },
-        });
+    it('has no GitHub token field (GitHub accounts live in the Accounts section)', async () => {
+        mocks.request.mockResolvedValue({ providers: { github: { hasToken: true } } });
 
         await act(async () => { await renderSection(); });
 
-        await waitFor(() => {
-            expect(screen.getByTestId('github-token-saved')).toBeInTheDocument();
-        });
-        expect(screen.getByText(/A token is already saved/)).toBeInTheDocument();
-    });
-
-    it('does NOT show "already saved" message when GitHub hasToken is false', async () => {
-        mocks.request.mockResolvedValue({
-            providers: { github: { hasToken: false } },
-        });
-
-        await act(async () => { await renderSection(); });
-
-        await waitFor(() => {
-            expect(screen.queryByTestId('github-token-saved')).not.toBeInTheDocument();
-        });
-    });
-
-    it('does NOT show "already saved" message when no GitHub entry in providers', async () => {
-        mocks.request.mockResolvedValue({ providers: {} });
-
-        await act(async () => { await renderSection(); });
-
-        await waitFor(() => {
-            expect(screen.queryByTestId('github-token-saved')).not.toBeInTheDocument();
-        });
+        await waitFor(() => expect(screen.getByTestId('ado-org-url-input')).toBeInTheDocument());
+        expect(screen.queryByTestId('github-token-input')).not.toBeInTheDocument();
     });
 
     it('pre-fills ADO org URL from saved config', async () => {
@@ -110,102 +84,6 @@ describe('initial load', () => {
     });
 });
 
-// ── GitHub save ─────────────────────────────────────────────────────────────────
-
-describe('GitHub save', () => {
-    it('calls PUT /providers/config with correct GitHub body', async () => {
-        mocks.request
-            .mockResolvedValueOnce({ providers: {} })
-            .mockResolvedValueOnce(undefined);
-
-        await act(async () => { await renderSection(); });
-
-        fireEvent.change(screen.getByTestId('github-token-input'), { target: { value: 'ghp_newtoken' } });
-        await act(async () => { fireEvent.click(screen.getByTestId('github-save-button')); });
-
-        await waitFor(() => {
-            const putCall = mocks.request.mock.calls.find(
-                (args: unknown[]) => (args[1] as any)?.method === 'PUT'
-            );
-            expect(putCall).toBeDefined();
-            expect(putCall![1]).toEqual(expect.objectContaining({
-                method: 'PUT',
-                body: { github: { token: 'ghp_newtoken' } },
-            }));
-        });
-    });
-
-    it('shows success message after GitHub save', async () => {
-        mocks.request
-            .mockResolvedValueOnce({ providers: {} })
-            .mockResolvedValueOnce(undefined);
-
-        await act(async () => { await renderSection(); });
-
-        fireEvent.change(screen.getByTestId('github-token-input'), { target: { value: 'ghp_tok' } });
-        await act(async () => { fireEvent.click(screen.getByTestId('github-save-button')); });
-
-        await waitFor(() => expect(screen.getByTestId('github-save-success')).toBeInTheDocument());
-        expect(onSuccess).toHaveBeenCalledWith('GitHub token saved');
-    });
-
-    it('sets hasGithubToken true after successful GitHub save', async () => {
-        mocks.request
-            .mockResolvedValueOnce({ providers: {} })
-            .mockResolvedValueOnce(undefined);
-
-        await act(async () => { await renderSection(); });
-
-        // No "already saved" before save
-        expect(screen.queryByTestId('github-token-saved')).not.toBeInTheDocument();
-
-        fireEvent.change(screen.getByTestId('github-token-input'), { target: { value: 'ghp_tok' } });
-        await act(async () => { fireEvent.click(screen.getByTestId('github-save-button')); });
-
-        // "already saved" should now appear
-        await waitFor(() => expect(screen.getByTestId('github-token-saved')).toBeInTheDocument());
-    });
-
-    it('clears input after successful GitHub save', async () => {
-        mocks.request
-            .mockResolvedValueOnce({ providers: {} })
-            .mockResolvedValueOnce(undefined);
-
-        await act(async () => { await renderSection(); });
-
-        fireEvent.change(screen.getByTestId('github-token-input'), { target: { value: 'ghp_tok' } });
-        await act(async () => { fireEvent.click(screen.getByTestId('github-save-button')); });
-
-        await waitFor(() => {
-            const input = screen.getByTestId('github-token-input') as HTMLInputElement;
-            expect(input.value).toBe('');
-        });
-    });
-
-    it('shows error message when GitHub save fails', async () => {
-        mocks.request
-            .mockResolvedValueOnce({ providers: {} })
-            .mockRejectedValueOnce(new Error('Invalid token'));
-
-        await act(async () => { await renderSection(); });
-
-        fireEvent.change(screen.getByTestId('github-token-input'), { target: { value: 'bad' } });
-        await act(async () => { fireEvent.click(screen.getByTestId('github-save-button')); });
-
-        await waitFor(() => expect(screen.getByTestId('github-save-error')).toBeInTheDocument());
-        expect(screen.getByText(/Invalid token/)).toBeInTheDocument();
-    });
-
-    it('GitHub save button is disabled when token is empty', async () => {
-        mocks.request.mockResolvedValue({ providers: {} });
-
-        await act(async () => { await renderSection(); });
-
-        expect(screen.getByTestId('github-save-button')).toBeDisabled();
-    });
-});
-
-// ── ADO save (org URL only — PAT removed) ───────────────────────────────────────
 
 describe('ADO save', () => {
     it('calls PUT /providers/config with orgUrl only (no token)', async () => {
@@ -266,25 +144,4 @@ describe('ADO save', () => {
     });
 });
 
-// ── Token visibility toggle ─────────────────────────────────────────────────────
-
-describe('token visibility toggle', () => {
-    beforeEach(async () => {
-        mocks.request.mockResolvedValue({ providers: {} });
-    });
-
-    it('GitHub token input defaults to type=password', async () => {
-        await act(async () => { await renderSection(); });
-        expect(screen.getByTestId('github-token-input')).toHaveAttribute('type', 'password');
-    });
-
-    it('toggles GitHub token visibility', async () => {
-        await act(async () => { await renderSection(); });
-        const toggle = screen.getByTestId('github-toggle-visibility');
-        fireEvent.click(toggle);
-        expect(screen.getByTestId('github-token-input')).toHaveAttribute('type', 'text');
-        fireEvent.click(toggle);
-        expect(screen.getByTestId('github-token-input')).toHaveAttribute('type', 'password');
-    });
-});
 

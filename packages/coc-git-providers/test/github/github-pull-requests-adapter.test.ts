@@ -162,6 +162,29 @@ describe('GitHubPullRequestsAdapter', () => {
         adapter = new GitHubPullRequestsAdapter(octokit, { owner: 'owner', repo: 'repo' });
     });
 
+    describe('getFileBytes', () => {
+        it('decodes base64 file content at a commit', async () => {
+            const getContent = vi.fn().mockResolvedValue({ data: { type: 'file', encoding: 'base64', content: Buffer.from('hi\r\n').toString('base64'), size: 4 } });
+            const a = new GitHubPullRequestsAdapter(makeMockOctokit({ repos: { getContent } }), { owner: 'owner', repo: 'repo' });
+            expect(Buffer.from(await a.getFileBytes('', '/src/a.ts', 'sha1')).toString()).toBe('hi\r\n');
+            expect(getContent).toHaveBeenCalledWith({ owner: 'owner', repo: 'repo', path: 'src/a.ts', ref: 'sha1' });
+        });
+
+        it('reads large files through the blob API', async () => {
+            const getContent = vi.fn().mockResolvedValue({ data: { type: 'file', encoding: 'none', content: '', size: 2_000_000, sha: 'blob1' } });
+            const getBlob = vi.fn().mockResolvedValue({ data: { encoding: 'base64', content: Buffer.from([0, 1]).toString('base64') } });
+            const a = new GitHubPullRequestsAdapter(makeMockOctokit({ repos: { getContent }, git: { getBlob } }), { owner: 'owner', repo: 'repo' });
+            expect([...await a.getFileBytes('', 'big.bin', 'sha1')]).toEqual([0, 1]);
+            expect(getBlob).toHaveBeenCalledWith({ owner: 'owner', repo: 'repo', file_sha: 'blob1' });
+        });
+
+        it('rejects directories', async () => {
+            const getContent = vi.fn().mockResolvedValue({ data: [] });
+            const a = new GitHubPullRequestsAdapter(makeMockOctokit({ repos: { getContent } }), { owner: 'owner', repo: 'repo' });
+            await expect(a.getFileBytes('', 'src', 'sha1')).rejects.toThrow('is not a file');
+        });
+    });
+
     describe('listPullRequests', () => {
         it('maps GitHub PR to canonical PullRequest', async () => {
             const prs = await adapter.listPullRequests('repo');

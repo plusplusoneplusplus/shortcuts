@@ -11,7 +11,7 @@
  * - CoC tools that act on the outside world are dropped from the tool bundle.
  *
  * What stays: reading and searching code, web search, artifacts,
- * `send_message` (threads), `sentinel_todos`,
+ * `send_message` (threads),
  * `search_conversations` / `get_conversation`, `project_threads`, `ask_user`
  * and `scheduleWakeup`.
  */

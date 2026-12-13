@@ -76,6 +76,11 @@ export interface IPullRequestsService {
      */
     getReviewedPullRequests?(repositoryId: string, top?: number): Promise<ReviewedPullRequest[]>;
     /**
+     * Raw bytes of a file at a commit. Rejects when the file or commit does
+     * not exist. Optional — not all providers support this.
+     */
+    getFileBytes?(repositoryId: string, filePath: string, commitSha: string): Promise<Uint8Array>;
+    /**
      * Enable or disable auto-merge (GitHub) / auto-complete (ADO) on a pull
      * request. Passing `enabled: false` disables it. Optional — not all
      * providers implement this.

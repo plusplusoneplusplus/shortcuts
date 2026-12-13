@@ -1,5 +1,4 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import type { readGitHubCredential } from '@plusplusoneplusplus/coc-native';
 import * as fs from 'fs/promises';
 import * as os from 'os';
 import * as path from 'path';
@@ -21,7 +20,7 @@ import {
     type GitHubWorkItemIssueTransport,
 } from '../../../src/server/work-items/work-item-sync-github-provider';
 import type { WorkItem } from '../../../src/server/work-items/types';
-import { GhCliGitHubWorkItemIssueTransport } from '../../../src/server/work-items/work-item-sync-github-provider';
+import { AccountsGitHubWorkItemIssueTransport, type GitHubCredentialReader } from '../../../src/server/work-items/work-item-sync-github-provider';
 import { sharedTestDatabase } from '../../helpers/test-database';
 
 const REPO_ID = 'github-poller-test-repo';
@@ -163,13 +162,12 @@ async function primeOriginTreeCache(): Promise<string> {
 }
 
 describe('WorkItemGitHubPullPoller', () => {
-    it('uses native credentials selected by the concrete workspace and rereads account preferences between polls', async () => {
+    it('uses account credentials selected by the concrete workspace and rereads account preferences between polls', async () => {
         const rootIssue = makeIssue(100, 'Polling Epic', { labels: ['coc:type:epic'] });
         await importTree(store, new Map([[100, rootIssue]]));
-        const read = vi.fn<typeof readGitHubCredential>().mockImplementation(async options => {
-            if (options.account === 'active-cli-account') throw new Error('Explicit account required');
-            return { ...options.account, token: 'synthetic-poller-token' };
-        });
+        const read = vi.fn<GitHubCredentialReader>().mockImplementation(async options => ({
+            host: options.host, login: options.login, token: 'synthetic-poller-token',
+        }));
         const raw = { number: 100, title: 'Polling Epic', state: 'open', body: '', labels: ['coc:type:epic'], html_url: rootIssue.htmlUrl };
         const api = vi.fn<typeof fetch>().mockImplementation(async url =>
             Response.json(new URL(String(url)).pathname.endsWith('/issues') ? [raw] : raw),
@@ -178,7 +176,7 @@ describe('WorkItemGitHubPullPoller', () => {
             dataDir: tmpDir,
             processStore: processStore(tmpDir),
             workItemStore: store,
-            transport: new GhCliGitHubWorkItemIssueTransport(api, read),
+            transport: new AccountsGitHubWorkItemIssueTransport({ request: api, readCredential: read }),
         });
         try {
             for (const login of ['account-a', 'account-b']) {
@@ -189,7 +187,7 @@ describe('WorkItemGitHubPullPoller', () => {
                 expect(result.errors).toEqual([]);
                 expect(read).toHaveBeenCalled();
                 expect(read.mock.calls.every(([options]) =>
-                    options.source === 'gh-cli' && options.account.host === 'github.com' && options.account.login === login,
+                    options.host === 'github.com' && options.login === login,
                 )).toBe(true);
             }
         } finally {

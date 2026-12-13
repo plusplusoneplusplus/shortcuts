@@ -70,17 +70,19 @@ metadata.
 
 ### GitHub sync authentication
 
-`workItems.sync.github.login` selects an explicit gh-cli account on the workspace's
-owning server; `host` defaults to `github.com` and explicitly selects enterprise
-remotes. These non-secret preferences belong to the concrete workspace, not the
+Sync uses the owning server's connected GitHub accounts (Settings > Accounts), never
+the `gh` CLI. `workItems.sync.github.login` names one connected account on `host`
+(default `github.com`; set it for enterprise remotes); when unset, the accounts
+resolver picks the account for the repo URL, then the legacy providers.json token for
+github.com. These non-secret preferences belong to the concrete workspace, not the
 shared storage origin. Status, import, conversion, child creation, edits and polling
-carry that selection into `GhCliGitHubWorkItemIssueTransport`.
+carry that selection into `AccountsGitHubWorkItemIssueTransport`.
 
-The transport reads `readGitHubCredential({ source: 'gh-cli', account })` from
-`coc-native` for each REST request and sends its token directly to the selected
-host's HTTPS API (`api.github.com` or enterprise `/api/v3`). Redirects fail; account
-and source fallback, ambient token routing and token caching are excluded. Missing
-selection fails with setup guidance. Auth, network and HTTP errors expose redacted
+The transport reads the credential anew for each REST request (`githubCredentialFor`
+in `accounts/accounts-service.ts`) and sends its token directly to the selected
+host's HTTPS API (`api.github.com` or enterprise `/api/v3`). Redirects fail; a named
+login never falls back to another account, and tokens are not cached. No connected
+account fails with setup guidance. Auth, network and HTTP errors expose redacted
 actionable messages; only an issue API HTTP 404 means the issue is missing.
 
 ## Commit review

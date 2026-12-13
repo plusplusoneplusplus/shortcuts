@@ -1,11 +1,15 @@
 import { describe, expect, it, vi } from 'vitest';
-import { AuthError, NativeAddonLoadError, type readGitHubCredential } from '@plusplusoneplusplus/coc-native';
+import * as fs from 'fs';
+import * as os from 'os';
+import * as path from 'path';
 import {
-    GhCliGitHubWorkItemIssueTransport,
+    AccountsGitHubWorkItemIssueTransport,
     createGitHubWorkItemSyncProviderAdapter,
     type AvailableGitHubWorkItemSyncRepo,
+    type GitHubCredentialReader,
 } from '../../../src/server/work-items/work-item-sync-github-provider';
 import { resolveGitHubWorkItemSyncRepo } from '../../../src/server/work-items/work-item-sync-github-repo';
+import { AccountNotSignedInError, getAccountsService, resetAccountsServicesForTests } from '../../../src/server/accounts/accounts-service';
 
 const repo: AvailableGitHubWorkItemSyncRepo = {
     available: true, provider: 'github', owner: 'example-org', repo: 'example-repo',
@@ -14,15 +18,15 @@ const repo: AvailableGitHubWorkItemSyncRepo = {
 const issue = { number: 12, title: 'Epic', body: 'Description', state: 'open', labels: ['coc:type:epic'] };
 
 function fixture() {
-    const read = vi.fn<typeof readGitHubCredential>().mockResolvedValue({
+    const read = vi.fn<GitHubCredentialReader>().mockResolvedValue({
         host: 'github.com', login: 'account-a', token: 'synthetic-token-a',
     });
     const request = vi.fn<typeof fetch>().mockImplementation(async () => Response.json(issue));
-    return { read, request, transport: new GhCliGitHubWorkItemIssueTransport(request, read) };
+    return { read, request, transport: new AccountsGitHubWorkItemIssueTransport({ request, readCredential: read }) };
 }
 
-describe('native GitHub work-item sync authentication', () => {
-    it('routes every sync operation through fresh SDK credentials and preserves REST fields', async () => {
+describe('GitHub work-item sync authentication (connected accounts)', () => {
+    it('routes every sync operation through fresh account credentials and preserves REST fields', async () => {
         const { read, request, transport } = fixture();
         await transport.getRepository(repo);
         request.mockResolvedValueOnce(Response.json([issue, { ...issue, number: 13, pull_request: {} }]));
@@ -33,9 +37,8 @@ describe('native GitHub work-item sync authentication', () => {
         await transport.updateIssue(repo, 12, { ...input, state: 'closed' });
 
         expect(read).toHaveBeenCalledTimes(5);
-        for (const [options, signal] of read.mock.calls) {
-            expect(options).toEqual({ source: 'gh-cli', account: { host: 'github.com', login: 'account-a' } });
-            expect(signal).toBeInstanceOf(AbortSignal);
+        for (const [options] of read.mock.calls) {
+            expect(options).toEqual({ host: 'github.com', login: 'account-a', url: repo.url });
         }
         for (const [url, options] of request.mock.calls) {
             expect(String(url)).toMatch(/^https:\/\/api\.github\.com\/repos\/example-org\/example-repo/);
@@ -67,9 +70,7 @@ describe('native GitHub work-item sync authentication', () => {
         remote.read.mockResolvedValue({ host: 'github.example', login: 'account-b', token: 'synthetic-token-b' });
         const otherRepo = { ...repo, url: 'https://github.example/example-org/example-repo', login: 'account-b' };
         await Promise.all([local.transport.getRepository(repo), remote.transport.getRepository(otherRepo)]);
-        expect(remote.read).toHaveBeenCalledWith({
-            source: 'gh-cli', account: { host: 'github.example', login: 'account-b' },
-        }, expect.any(AbortSignal));
+        expect(remote.read).toHaveBeenCalledWith({ host: 'github.example', login: 'account-b', url: otherRepo.url });
         expect(remote.request).toHaveBeenCalledWith('https://github.example/api/v3/repos/example-org/example-repo',
             expect.objectContaining({ headers: expect.objectContaining({ Authorization: 'Bearer synthetic-token-b' }) }));
         local.read.mockResolvedValueOnce({ host: 'github.com', login: 'account-a', token: 'rotated-token' });
@@ -80,24 +81,34 @@ describe('native GitHub work-item sync authentication', () => {
 
     it('shares a transport across workspaces without sharing their credential selections', async () => {
         const { read, request, transport } = fixture();
-        read.mockImplementation(async options => {
-            if (options.account === 'active-cli-account') throw new Error('Explicit account required');
-            return { ...options.account, token: `synthetic-${options.account.login}` };
-        });
+        read.mockImplementation(async options => ({ host: options.host, login: options.login, token: `synthetic-${options.login}` }));
         await Promise.all([
             transport.getRepository(repo),
             transport.getRepository({ ...repo, login: 'account-b' }),
         ]);
-        expect(read.mock.calls.map(([options]) => options.account)).toEqual([
-            { host: 'github.com', login: 'account-a' }, { host: 'github.com', login: 'account-b' },
-        ]);
+        expect(read.mock.calls.map(([options]) => options.login)).toEqual(['account-a', 'account-b']);
         expect(request.mock.calls.map(([, options]) => options?.headers)).toEqual([
             expect.objectContaining({ Authorization: 'Bearer synthetic-account-a' }),
             expect.objectContaining({ Authorization: 'Bearer synthetic-account-b' }),
         ]);
     });
 
-    it.each([undefined, '', 'bad account', 'bad\naccount'])('rejects unselected/invalid login %j without invoking auth or HTTP', async login => {
+    it('uses the account the resolver picks when no login is selected', async () => {
+        const { read, request, transport } = fixture();
+        read.mockResolvedValue({ host: 'github.com', login: 'picked', token: 'synthetic-picked' });
+        await transport.getRepository({ ...repo, login: undefined });
+        expect(read).toHaveBeenCalledWith({ host: 'github.com', login: undefined, url: repo.url });
+        expect(request.mock.calls[0][1]?.headers).toMatchObject({ Authorization: 'Bearer synthetic-picked' });
+    });
+
+    it('explains how to connect an account when none is connected', async () => {
+        const { read, request, transport } = fixture();
+        read.mockResolvedValueOnce(undefined);
+        await expect(transport.getRepository(repo)).rejects.toThrow('Settings > Accounts');
+        expect(request).not.toHaveBeenCalled();
+    });
+
+    it.each(['', 'bad account', 'bad\naccount'])('rejects invalid login %j without invoking auth or HTTP', async login => {
         const { read, request, transport } = fixture();
         await expect(transport.getRepository({ ...repo, login })).rejects.toThrow('workItems.sync.github.login');
         expect(read).not.toHaveBeenCalled();
@@ -105,15 +116,13 @@ describe('native GitHub work-item sync authentication', () => {
     });
 
     it.each([
-        new AuthError('LoginRequired'), new AuthError('CliUnavailable'), new AuthError('TimedOut'),
-        new AuthError('AccountMismatch'), new AuthError('StorageDenied'),
-        new NativeAddonLoadError('synthetic-private-path'),
+        new AccountNotSignedInError('github.com', 'account-a', 'its token is missing'),
         new Error('synthetic-secret-in-stderr'),
     ])('surfaces actionable, redacted auth failures without retry/fallback: %s', async error => {
         const { read, request, transport } = fixture();
         read.mockRejectedValueOnce(error);
         await expect(transport.createIssue(repo, { title: 'Epic', body: '', labels: [] }))
-            .rejects.toThrow(/owning server/);
+            .rejects.toThrow(/owning server|Settings > Accounts/);
         expect(read).toHaveBeenCalledTimes(1);
         expect(request).not.toHaveBeenCalled();
         read.mockRejectedValueOnce(error);
@@ -124,8 +133,8 @@ describe('native GitHub work-item sync authentication', () => {
             preferences: { workItems: { sync: { github: { login: 'account-a' } } } },
         });
         expect(status).toMatchObject({ available: false, reason: 'auth-unavailable', auth: { authenticated: false } });
-        expect(status.message).toContain('gh auth login --hostname <host>');
-        expect(JSON.stringify(status)).not.toMatch(/synthetic-private-path|synthetic-secret-in-stderr|synthetic-token/);
+        expect(status.message).toMatch(/Settings > Accounts|connected account/);
+        expect(JSON.stringify(status)).not.toMatch(/synthetic-secret-in-stderr|synthetic-token/);
     });
 
     it.each([
@@ -133,7 +142,7 @@ describe('native GitHub work-item sync authentication', () => {
         { host: 'github.com', login: 'account-b', token: 'synthetic-secret' },
         { host: 'github.com', login: 'account-a', token: '' },
         { host: 'github.com', login: 'account-a', token: 'synthetic-secret\r\nheader' },
-    ])('rejects mismatched or invalid SDK snapshots without sending a request', async credential => {
+    ])('rejects mismatched or invalid credentials without sending a request', async credential => {
         const { read, request, transport } = fixture();
         read.mockResolvedValueOnce(credential);
         await expect(transport.getRepository(repo)).rejects.toThrow('invalid or mismatched credential');
@@ -153,7 +162,7 @@ describe('native GitHub work-item sync authentication', () => {
         request.mockResolvedValueOnce(new Response('private response', { status: 404 }));
         expect(await transport.getIssue(repo, 12)).toBeUndefined();
         read.mockRejectedValueOnce(new Error('404 credential not found synthetic-secret'));
-        await expect(transport.getIssue(repo, 12)).rejects.toThrow('authentication failed');
+        await expect(transport.getIssue(repo, 12)).rejects.toThrow('could not read the connected account');
         request.mockRejectedValueOnce(new Error('404 synthetic-secret-network'));
         await expect(transport.getIssue(repo, 12)).rejects.toThrow('request failed or timed out');
         request.mockResolvedValueOnce(new Response('synthetic-secret-invalid-json'));
@@ -167,5 +176,24 @@ describe('native GitHub work-item sync authentication', () => {
         const second = await resolveGitHubWorkItemSyncRepo({ workspace, preferences: preferences('account-b') });
         expect(first).toMatchObject({ available: true, login: 'account-a', url: repo.url });
         expect(second).toMatchObject({ available: true, login: 'account-b', url: repo.url });
+    });
+
+    it('reads the named connected account from the accounts store by default', async () => {
+        const dataDir = fs.mkdtempSync(path.join(os.tmpdir(), 'coc-wi-sync-acct-'));
+        try {
+            const accounts = getAccountsService(dataDir);
+            await accounts.store.update((file, secrets) => {
+                file.accounts.push({ id: 'github:github.com:account-a', provider: 'github', host: 'github.com', login: 'account-a', source: 'pat', addedAt: 'now' } as never);
+                secrets['github:github.com:account-a'] = 'synthetic-stored';
+            });
+            const request = vi.fn<typeof fetch>().mockImplementation(async () => Response.json(issue));
+            const transport = new AccountsGitHubWorkItemIssueTransport({ dataDir, request });
+            await transport.getRepository(repo);
+            expect(request.mock.calls[0][1]?.headers).toMatchObject({ Authorization: 'Bearer synthetic-stored' });
+            await expect(transport.getRepository({ ...repo, login: 'account-z' })).rejects.toThrow('"account-z"');
+        } finally {
+            resetAccountsServicesForTests();
+            fs.rmSync(dataDir, { recursive: true, force: true });
+        }
     });
 });

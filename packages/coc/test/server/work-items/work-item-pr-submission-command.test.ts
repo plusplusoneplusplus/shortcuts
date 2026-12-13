@@ -25,12 +25,14 @@ let store: SqliteWorkItemStore;
 let runCommand: ReturnType<typeof vi.fn>;
 let broadcast: ReturnType<typeof vi.fn>;
 let ctx: WorkItemExecutionCommandContext;
+let api: { listPullRequests: ReturnType<typeof vi.fn>; createPullRequest: ReturnType<typeof vi.fn>; setAutoMerge: ReturnType<typeof vi.fn> };
+let apiFor: ReturnType<typeof vi.fn>;
 
 const GH_URL = 'https://github.com/example/repo.git';
 const SHA_1 = '1111111111111111111111111111111111111111';
 const SHA_2 = '2222222222222222222222222222222222222222';
 
-/** Default happy-path git/gh responses for the create-PR service; tests override by command. */
+/** Default happy-path git responses for the create-PR service; tests override by command. */
 function makeRunner(overrides: (command: string, args: string[]) => { stdout: string; stderr: string } | undefined = () => undefined) {
     return vi.fn(async (command: string, args: string[]) => {
         const override = overrides(command, args);
@@ -43,8 +45,6 @@ function makeRunner(overrides: (command: string, args: string[]) => { stdout: st
         if (line.startsWith('git rev-list --reverse --topo-order')) return { stdout: `${SHA_1}\n${SHA_2}\n`, stderr: '' };
         // No branch exists yet, locally or on origin.
         if (line.startsWith('git rev-parse --verify --quiet refs/')) throw new Error('missing ref');
-        if (line.startsWith('gh pr list')) return { stdout: '[]', stderr: '' };
-        if (line.startsWith('gh pr create')) return { stdout: 'https://github.com/example/repo/pull/321\n', stderr: '' };
         return { stdout: '', stderr: '' };
     });
 }
@@ -103,7 +103,7 @@ function submit(input: Record<string, unknown> = {}) {
 
 /**
  * Assert the command rejected with `messageFragment`. Pass `status` for the
- * policy failures the command raises as APIErrors; git/gh failures surface as
+ * policy failures the command raises as APIErrors; git and provider failures surface as
  * plain Errors that routes render as 400.
  */
 async function expectFailure(promise: Promise<unknown>, messageFragment: string, status?: number): Promise<void> {
@@ -122,8 +122,15 @@ describe('submitWorkItemPrCommand', () => {
         tmpDir = await fs.mkdtemp(path.join(os.tmpdir(), 'coc-wi-pr-command-'));
         store = new SqliteWorkItemStore({ dataDir: tmpDir, db: sharedTestDatabase(tmpDir) });
         runCommand = makeRunner();
+        api = {
+            listPullRequests: vi.fn().mockResolvedValue([]),
+            createPullRequest: vi.fn().mockResolvedValue({ id: 321, number: 321, url: 'https://github.com/example/repo/pull/321' }),
+            setAutoMerge: vi.fn(),
+        };
+        apiFor = vi.fn(async () => api);
         broadcast = vi.fn();
         ctx = {
+            pullRequestsApi: apiFor as any,
             workItemStore: store,
             processStore: {
                 getWorkspaces: vi.fn().mockResolvedValue([{ id: REPO_ID, rootPath: path.join(tmpDir, 'repo') }]),
@@ -155,13 +162,13 @@ describe('submitWorkItemPrCommand', () => {
         expect(lines).toContain('git push -u origin coc/work-items/pr-command');
         expect(lines.some(l => l.startsWith('git worktree remove --force'))).toBe(true);
         // Work Item PRs never turned auto-merge on.
-        expect(lines.some(l => l.startsWith('gh pr merge'))).toBe(false);
-        const create = runCommand.mock.calls.find(call => call[0] === 'gh' && (call[1] as string[])[1] === 'create')!;
-        const args = create[1] as string[];
-        expect(args[args.indexOf('--base') + 1]).toBe('main');
-        expect(args[args.indexOf('--head') + 1]).toBe('coc/work-items/pr-command');
-        expect(args[args.indexOf('--title') + 1]).toBe('Submit PR item');
-        expect(args[args.indexOf('--body') + 1]).toBe([
+        expect(api.setAutoMerge).not.toHaveBeenCalled();
+        expect(apiFor).toHaveBeenCalledWith(GH_URL);
+        const input = api.createPullRequest.mock.calls[0][1];
+        expect(input.targetBranch).toBe('main');
+        expect(input.sourceBranch).toBe('coc/work-items/pr-command');
+        expect(input.title).toBe('Submit PR item');
+        expect(input.description).toBe([
             'Work Item: #1',
             '',
             'Create a PR from this work item.',
@@ -292,15 +299,11 @@ describe('submitWorkItemPrCommand', () => {
         expect(commandLines()).toContain('git branch -D coc/work-items/pr-command');
     });
 
-    it('fails when gh pr create returns no pull request URL', async () => {
+    it('fails when the provider rejects the new pull request', async () => {
         await addReviewItem();
-        runCommand = makeRunner((command, args) => {
-            if (command === 'gh' && args[1] === 'create') return { stdout: 'created something\n', stderr: '' };
-            return undefined;
-        });
-        ctx.runCommand = runCommand as unknown as WorkItemCommandRunner;
+        api.createPullRequest.mockRejectedValue(new Error('422 Validation Failed'));
 
-        await expectFailure(submit({ branchName: 'coc/work-items/pr-command' }), 'did not return the created pull request');
+        await expectFailure(submit({ branchName: 'coc/work-items/pr-command' }), 'Could not create the pull request: 422 Validation Failed');
         expect((await store.getWorkItem(WORK_ITEM_ID, REPO_ID))?.status).toBe('aiDone');
     });
 
@@ -310,19 +313,16 @@ describe('submitWorkItemPrCommand', () => {
         runCommand = makeRunner((command, args) => {
             const line = `${command} ${args.join(' ')}`;
             if (line === 'git config --get remote.origin.url') return { stdout: `${adoUrl}\n`, stderr: '' };
-            if (line.startsWith('az repos pr list')) return { stdout: '[]', stderr: '' };
-            if (line.startsWith('az repos pr create')) {
-                return { stdout: JSON.stringify({ pullRequestId: 55, repository: { webUrl: adoUrl } }), stderr: '' };
-            }
             return undefined;
         });
         ctx.runCommand = runCommand as unknown as WorkItemCommandRunner;
+        api.createPullRequest.mockResolvedValue({ id: 55, number: 55, url: `${adoUrl}/pullrequest/55` });
 
         const result = await submit({ branchName: 'coc/work-items/pr-command' });
 
         expect(result.prNumber).toBe(55);
         expect(result.prUrl).toBe(`${adoUrl}/pullrequest/55`);
-        expect(commandLines().some(l => l.startsWith('gh '))).toBe(false);
+        expect(apiFor).toHaveBeenCalledWith(adoUrl);
     });
 
     it('rejects items that are not local-only workflow leaves', async () => {
