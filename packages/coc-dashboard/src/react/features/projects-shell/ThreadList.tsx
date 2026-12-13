@@ -11,12 +11,11 @@ import { createContext, useContext, useEffect, useRef, useState } from 'react';
 import { cn } from '../../ui';
 import { ThreadStateDot } from './ThreadStateDot';
 import { RowMenuButton, type RowMenuItem } from './RowMenu';
-import { ThreadPrChip } from './ThreadPrChip';
+import { ThreadPrChip, ThreadPrList, threadPrSource, type ThreadPrData } from './ThreadPrChip';
 import { hasPullRequestsToReview, pinKey, timeAgo, type ShellChat, type ThreadResolution } from './projectsModel';
 import type { RemoteProjectChat, SandboxPullRequestState } from '@plusplusoneplusplus/coc-client';
 import { useReposOptional } from '../../contexts/ReposContext';
-import { findWorkspaceForPr, loadLinkChip, loadPrChip, prChipKey, readLinkChip, useLinkChipsVersion, type PrChipData } from '../../shared/link-chips/linkChipData';
-import { parsePrLinkHref } from '../../shared/link-chips/linkChipModel';
+import { loadLinkChip, readLinkChip, useLinkChipsVersion } from '../../shared/link-chips/linkChipData';
 
 export interface ThreadItem {
     id: string;
@@ -105,27 +104,25 @@ export function withLivePullRequestStates(
 }
 
 function useLivePullRequestStates(items: ThreadItem[]): ThreadItem[] {
-    const repos = useReposOptional()?.repos;
+    const repos = useReposOptional()?.repos ?? [];
     useLinkChipsVersion();
-    const targets = new Map<string, () => Promise<PrChipData>>();
+    const targets = new Map<string, ReturnType<typeof threadPrSource>>();
     for (const item of items) {
         for (const pr of item.pullRequests ?? []) {
             if (pr.state === 'merged' || pr.state === 'closed') continue;
-            const ref = parsePrLinkHref(pr.url);
-            const repo = ref && repos ? findWorkspaceForPr(ref, repos) : null;
-            if (ref && repo) targets.set(prChipKey(ref), () => loadPrChip(ref, repo));
+            const source = threadPrSource({ url: pr.url, name: pr.name }, repos);
+            if (source.key) targets.set(pr.url, source);
         }
     }
-    const keys = [...targets.keys()].sort().join('\n');
+    const keys = [...targets.values()].map(t => t.key).sort().join('\n');
     useEffect(() => {
-        for (const [key, load] of targets) loadLinkChip(key, load);
+        for (const t of targets.values()) loadLinkChip(t.key!, t.load);
         // `targets` is derived from `keys`; reloading on its identity would refetch every render.
     }, [keys]);
     return withLivePullRequestStates(items, url => {
-        const ref = parsePrLinkHref(url);
-        if (!ref || !targets.has(prChipKey(ref))) return undefined;
-        const entry = readLinkChip<PrChipData>(prChipKey(ref));
-        return entry.status === 'ready' ? entry.value.state : undefined;
+        const key = targets.get(url)?.key;
+        const entry = key ? readLinkChip<ThreadPrData>(key) : null;
+        return entry?.status === 'ready' ? entry.value.state : undefined;
     });
 }
 
@@ -443,7 +440,7 @@ function ThreadRowOutputs({ item, onOpenArtifact }: { item: ThreadItem; onOpenAr
         <div className="-mt-1 flex flex-col gap-1 pb-2 pr-2" data-testid="projects-thread-outputs">
             {prs.length > 0 && (
                 <div className="flex min-w-0 flex-wrap items-center gap-x-3 gap-y-0.5">
-                    {prs.map(pr => <ThreadPrChip key={pr.key} pr={pr.ref} />)}
+                    <ThreadPrList prs={prs} />
                 </div>
             )}
             {artifacts.length > 0 && (
