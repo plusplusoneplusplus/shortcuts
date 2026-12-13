@@ -944,6 +944,7 @@ export class SqliteProcessStore implements ProcessStore {
             compaction_json?: string | null;
             bot_control_json?: string | null;
             thread_resolution_json?: string | null;
+            last_reply_preview?: string | null;
             folder_id?: string | null;
         };
 
@@ -979,6 +980,8 @@ export class SqliteProcessStore implements ProcessStore {
             if (resolution && typeof resolution.resolved === 'boolean' && typeof resolution.at === 'string') {
                 entry.resolution = { resolved: resolution.resolved, at: resolution.at };
             }
+            const lastReplyPreview = computeMessagePreview(row.last_reply_preview?.replace(/`([^`\n]+)`/g, '$1'), 200);
+            if (lastReplyPreview) entry.lastReplyPreview = lastReplyPreview;
             if (row.folder_id != null) entry.folderId = row.folder_id;
             entries.push(entry);
         }

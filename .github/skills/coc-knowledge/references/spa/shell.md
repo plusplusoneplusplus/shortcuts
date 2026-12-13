@@ -239,8 +239,15 @@ hidden. It is laid out like the Claude app and is UI only:
   dot turns into a checkbox on hover; selected rows get a bulk Resolve (stopped
   threads only) / Archive (local chats only) bar. It lists the project's
   chats and their threads without the orchestrator itself, plus the project's
-  sandbox threads with PR chips coloured by state (open green, draft grey,
-  merged purple, closed red); a thread opens inside the panel with "Open full
+  sandbox threads. A row's second line is its status line: the start of the
+  latest reply (`summary.lastReplyPreview` via `projectsModel.statusLine`),
+  else the prompt or "Started by". Under it, `ThreadPrChip` shows each PR (a
+  sandbox thread's `pullRequests`, a local chat's PR chat bindings from
+  `useThreadPrBindings`) with its state icon (a sandbox PR's stored
+  `state` until live detail loads), `#n` and CI line ("Checks
+  running", "N checks failing", "Checks passing"; detail + checks through the
+  link chip cache, refreshed each minute), and an artifacts count chip lists
+  the chat's artifacts (`processId`) in a menu that opens one in the panel; a thread opens inside the panel with "Open full
   width", a sandbox thread as `RemoteChatPane`) and
   Context (repos with Attach/Detach, and "Move this chat" for local chats via
   `processes.move`).

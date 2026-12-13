@@ -36,6 +36,7 @@ import { ContentSearchOverlayHost } from '../repo-detail/content-search/ContentS
 import type { ContentSearchOverlayMatch } from '../repo-detail/content-search/ContentSearchOverlay';
 import { openContentSearchMatch } from '../repo-detail/content-search/contentSearchOpen';
 import { ArtifactStrip, useArtifacts } from './ArtifactStrip';
+import { useThreadPrBindings } from './useThreadPrBindings';
 import { AttachDialog } from './ProjectDialogs';
 import { ProjectGitNavigator } from './ProjectGitNavigator';
 import { ThreadStageBadge, ThreadStateBadge } from './ThreadStateDot';
@@ -59,6 +60,7 @@ import {
     isThreadResolved,
     isUnread,
     seenStampFor,
+    statusLine,
     summaryStageInput,
     taskWorkspaceId,
     threadStage,
@@ -342,6 +344,9 @@ function sandboxChatTitle(chat: { title?: string; promptPreview?: string }): str
 }
 
 function subtitleFor(summary: ShellChat['summary'], title: string, parentTitle?: string): string {
+    // The live status line: what the thread said last.
+    const status = statusLine(summary.lastReplyPreview);
+    if (status) return status;
     if (parentTitle) return `Started by ${parentTitle}`;
     const preview = (summary.promptPreview ?? '').trim();
     return preview && preview !== title ? preview : '';
@@ -411,7 +416,7 @@ function ThreadsPane({ scope, chats, taskId }: { scope: ChatScope; chats: ShellC
     useEffect(() => setOpenMeta(null), [openId]);
     const project = scope.kind === 'project' ? scope.project : null;
     const group = scopeHasThreads(scope);
-    const { orchestratorId, threadsState, markThread } = useGroupMembers(group ? project : null, chats.length);
+    const { orchestratorId, threadsState, markThread, members } = useGroupMembers(group ? project : null, chats.length);
     const sandbox = useRemoteProjectChats(group && project ? project.workspaceId : null, project?.baseUrl);
     const [resolutions, markChat] = useChatResolutions();
     // Renames and archives show at once, ahead of the next chat list refresh.
@@ -439,6 +444,15 @@ function ThreadsPane({ scope, chats, taskId }: { scope: ChatScope; chats: ShellC
     const artifactWorkspace = baseUrl ? null : scope.kind === 'project' ? scope.project.workspaceId : taskId ? GLOBAL_WORKSPACE_ID : null;
     const refreshKey = items.map(i => `${i.id}:${i.state}:${i.activityAt ?? ''}`).join('|');
     const artifacts = useArtifacts(artifactWorkspace, group ? undefined : taskId ?? undefined, refreshKey) ?? [];
+    // PR chat bindings live under the repos' origins: the project's member repos, and the chats' own repos.
+    const prRepos = useMemo(() => [...new Set([...(members ?? []).map(m => m.workspaceId), ...owners])], [members, owners]);
+    const prBindings = useThreadPrBindings(prRepos, refreshKey, !baseUrl);
+    // Each row's outputs: its bound PRs and its artifacts (newest first, as listed).
+    const rows = items.map(item => {
+        const boundPrs = item.linkId ? undefined : prBindings.get(item.id);
+        const own = artifactWorkspace ? artifacts.filter(a => a.processId === item.id).map(a => ({ id: a.id, title: a.title })) : [];
+        return boundPrs || own.length ? { ...item, ...(boundPrs ? { boundPrs } : {}), ...(own.length ? { artifacts: own } : {}) } : item;
+    });
 
     const back = () => setOpenId(null);
     const local = !baseUrl;
@@ -455,6 +469,7 @@ function ThreadsPane({ scope, chats, taskId }: { scope: ChatScope; chats: ShellC
     const actions: ThreadActions = {
         onOpen: id => { setOpenId(id); if (summaries.has(id)) markRead(id, true); },
         onMarkRead: markRead,
+        onOpenArtifact: (id, title) => setOpenArtifact({ id, title }),
         ...(local ? {
             onMark: (id: string, resolved: boolean) => (id.startsWith('sandbox:') ? markThread(id, resolved) : markChat(id, resolved)),
             onPopOut: (id: string) => openChatPopOut({ taskId: id, workspaceId: taskWorkspaceId(chats, id, scopeWorkspace(scope)), sourceSelectionId: selection, markPoppedOut, addToast: toast?.addToast }),
@@ -515,7 +530,7 @@ function ThreadsPane({ scope, chats, taskId }: { scope: ChatScope; chats: ShellC
                 ? <div className="px-3 py-3 text-[12.5px] text-[#616161] dark:text-[#a0a0a0]" data-testid="projects-panel-threads">
                     {group ? 'No threads in this project yet.' : 'This chat has not started any threads.'}
                   </div>
-                : <ThreadList items={items} taskId={taskId} actions={actions} />}
+                : <ThreadList items={rows} taskId={taskId} actions={actions} />}
         </div>
         </>
     );
