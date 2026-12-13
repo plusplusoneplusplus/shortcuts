@@ -285,7 +285,7 @@ describe('mode-invariant tool block', () => {
         expect(autopilotTools).toEqual(askTools);
     });
 
-    it('registers list_workspaces with send_to_conversation in both ask and autopilot', async () => {
+    it('registers list_workspaces with send_message in both ask and autopilot', async () => {
         const opts = () => makeOptions({ getEnqueueChat: () => vi.fn().mockResolvedValue('task-x') });
         const askStore = createMockProcessStore();
         await new ChatExecutor(askStore, opts()).execute(makeChatTask('ask', 'task-lw-ask'), 'Hello');
@@ -295,7 +295,7 @@ describe('mode-invariant tool block', () => {
         await new AutopilotExecutor(autoStore, opts()).execute(makeChatTask('autopilot', 'task-lw-auto'), 'Hello');
         const autopilotTools = sortedToolNames(1);
 
-        expect(askTools).toEqual(expect.arrayContaining(['list_workspaces', 'send_to_conversation']));
+        expect(askTools).toEqual(expect.arrayContaining(['list_workspaces', 'send_message']));
         expect(autopilotTools).toEqual(askTools);
     });
 

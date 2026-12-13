@@ -1066,7 +1066,7 @@ export function ChatListPane({
         return filteredHistory.filter(passesScope);
     }, [activeTab, filteredHistory, isTaskItem, passesScope]);
 
-    // AC-03: group chats that spawned others (via `send_to_conversation`) into
+    // AC-03: group chats that spawned others (via `send_message`) into
     // recursive trees by `parentProcessId`, behind a default-ON toggle. Built
     // from the flat running/queued/history list. The root + descendants are hidden from the flat list and
     // re-rendered inside a <SpawnedTreeRow>. When the toggle is off, the view is

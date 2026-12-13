@@ -59,7 +59,7 @@ export type SettingsSection = typeof SETTINGS_SECTION_VALUES[number];
 export type CopilotSection = SettingsSection;
 
 export type SkillsSubTab = 'installed' | 'gallery' | 'config';
-export type AdminSubTab = 'settings' | 'providers' | 'data' | 'server' | 'prompts' | 'database' | 'agents' | 'messaging' | 'whatsapp' | 'browser' | 'sandboxes' | 'voice';
+export type AdminSubTab = 'settings' | 'providers' | 'data' | 'server' | 'prompts' | 'database' | 'agents' | 'messaging' | 'whatsapp' | 'browser' | 'sandboxes' | 'voice' | 'plugins';
 
 export type PrDetailTab = 'overview' | 'files' | 'commits' | 'checks';
 
@@ -225,7 +225,7 @@ export interface ProcessHistoryItem {
     workItemId?: string;
     turnCount: number;
     lastActivityAt?: number;
-    /** Originating chat's process id when spawned via `send_to_conversation`. */
+    /** Originating chat's process id when spawned via `send_message`. */
     parentProcessId?: string;
     seenAt?: string;
 }

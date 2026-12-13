@@ -457,16 +457,15 @@ describe('Features card UI metadata', () => {
         expect(FEATURE_SETTING_TABS).not.toContain('sentinel');
     });
 
-    it('retires finished Sentinel rollout flags and keeps their capability signals', () => {
+    it('retires finished Sentinel rollout flags and their capability signals', () => {
         for (const key of ['sentinelNextSteps', 'sentinelTargetAutocomplete', 'sentinelAdditionalInstructions', 'sentinelTodoInlineNotes']) {
             expect(getAdminSettingDefinition(`features.${key}`)).toBeUndefined();
             expect(key in DEFAULT_CONFIG.features).toBe(false);
         }
         const features = buildRuntimeFeatures(mergeConfig(DEFAULT_CONFIG, {}));
-        expect(features.sentinelNextStepsEnabled).toBe(true);
-        expect(features.sentinelTargetAutocompleteEnabled).toBe(true);
-        expect('sentinelAdditionalInstructionsEnabled' in features).toBe(false);
-        expect('sentinelTodoInlineNotesEnabled' in features).toBe(false);
+        for (const key of ['sentinelNextSteps', 'sentinelTargetAutocomplete', 'sentinelAdditionalInstructions', 'sentinelTodoInlineNotes']) {
+            expect(`${key}Enabled` in features).toBe(false);
+        }
     });
 
     it('exposes tool scripting as a live, default-on toggle', () => {

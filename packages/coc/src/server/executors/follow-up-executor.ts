@@ -1,4 +1,3 @@
-import { withSentinelTargetContext } from '@plusplusoneplusplus/coc-client';
 /**
  * Follow-Up Executor
  *
@@ -55,7 +54,6 @@ import { resolveContinuationMode } from './continuation-mode';
 import { readNoteContent } from './note-chat-executor';
 import { suppressesPlanSaveGuidance } from './auto-folder-utils';
 import { buildChatTurnSystemMessage } from './chat-turn-system-message';
-import { resolveAdditionalInstructionsBlock, withAdditionalInstructions } from '../processes/sentinel-additional-instructions';
 import {
     buildChatModeDirective,
     buildFollowUpChatModeDisplayBlock,
@@ -501,7 +499,6 @@ export class FollowUpExecutor extends ChatBaseExecutor {
                 processId,
                 query: message,
                 followUpSuggestions: this.followUpSuggestions,
-                sentinelNextSteps: currentMode === 'sentinel',
                 enqueueChat: this.runtime.getEnqueueChat?.(),
                 launchRalph: this.runtime.getLaunchRalph?.(),
                 sendMessage: this.runtime.getSendMessage?.(),
@@ -552,7 +549,6 @@ export class FollowUpExecutor extends ChatBaseExecutor {
                 workingDirectory,
                 provider: sessionProvider,
                 globalSystemPrompt: this.resolveGlobalSystemPrompt(),
-                sentinel: currentMode === 'sentinel',
                 toolGuidance: chatCtx.toolGuidance,
                 askUserAvailable: this.askUserSurvivedFiltering(filteredTools),
                 notePath,
@@ -611,14 +607,7 @@ export class FollowUpExecutor extends ChatBaseExecutor {
                 : undefined;
             // Order-independent with the decoration above: the directive
             // prepends, the repo-group listing appends.
-            // A Sentinel context (re)build — the turns that carry the directive —
-            // also carries the latest saved additional instructions. Ordinary
-            // turns send neither, so saved edits wait for the next boundary.
-            const additionalInstructions = modeDirective && currentMode === 'sentinel'
-                ? await resolveAdditionalInstructionsBlock(this.store, processId)
-                : undefined;
-            const modeMessage = prependChatModeDirective(
-                decorated.prompt, withAdditionalInstructions(modeDirective, additionalInstructions));
+            const modeMessage = prependChatModeDirective(decorated.prompt, modeDirective);
             const selectedStyle = options?.chatStyle ?? recordedChatStyle(process.metadata);
             const styleEligible = currentMode !== 'ralph' && this.runtime.getChatStyleSelectorEnabled?.() === true;
             const styleBlock = styleEligible ? buildChatStyleBlock(selectedStyle) : undefined;
@@ -719,7 +708,7 @@ export class FollowUpExecutor extends ChatBaseExecutor {
             const sendOptions = {
                 ...buildChatTurnSendOptions({
                     dataDir: this.dataDir ?? path.join(os.homedir(), '.coc'),
-                    prompt: currentMode === 'sentinel' ? withSentinelTargetContext(followUpMessage) : followUpMessage,
+                    prompt: followUpMessage,
                     agentMode,
                     policy,
                     workingDirectory,

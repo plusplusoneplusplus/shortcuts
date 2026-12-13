@@ -1,7 +1,7 @@
-import type { SentinelTodoPrIdentity } from './contracts/sentinel-todos';
+import type { PrIdentity } from './contracts/triggers';
 
 /** Parse a supported PR web URL without provider I/O or workspace assumptions. */
-export function parsePullRequestUrl(input: string): SentinelTodoPrIdentity | null {
+export function parsePullRequestUrl(input: string): PrIdentity | null {
   let url: URL;
   try { url = new URL(input.trim()); } catch { return null; }
   if (url.protocol !== 'https:' || url.username || url.password || url.port) return null;

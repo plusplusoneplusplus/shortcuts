@@ -13,7 +13,7 @@ import * as os from 'os';
 import * as path from 'path';
 
 import { DEFAULT_AGENT_INSTRUCTIONS, GLOBAL_SYSTEM_PROMPT_TAG } from '../../../src/server/executors/system-message-builder';
-import { SENTINEL_COMPLETION_GUIDANCE, SENTINEL_JOB_REVIEW_INSTRUCTIONS } from '@plusplusoneplusplus/coc-client';
+import { SENTINEL_JOB_REVIEW_INSTRUCTIONS } from '@plusplusoneplusplus/coc-client';
 import {
     buildChatTurnSystemMessage,
     buildCodexAskUserDiscoveryBlock,
@@ -40,20 +40,6 @@ function input(overrides: Partial<ChatTurnSystemMessageInput> = {}): ChatTurnSys
 // ============================================================================
 
 describe('buildChatTurnSystemMessage', () => {
-    it.each(['copilot', 'claude', 'codex', 'opencode'] as const)(
-        'always appends mandatory Sentinel rules after configurable prompts for %s', async provider => {
-            for (const globalSystemPrompt of [undefined, '', 'Custom dispatcher instructions']) {
-                const result = await buildChatTurnSystemMessage(input({
-                    provider, sentinel: true, globalSystemPrompt, toolGuidance: 'CUSTOM-TOOL-GUIDANCE',
-                }));
-                expect(result!.mode).toBe('append');
-                expect(result!.content.endsWith(SENTINEL_JOB_REVIEW_INSTRUCTIONS)).toBe(true);
-                expect(result!.content).toContain(SENTINEL_COMPLETION_GUIDANCE);
-                expect(result!.content.split(SENTINEL_JOB_REVIEW_INSTRUCTIONS)).toHaveLength(2);
-                if (globalSystemPrompt) expect(result!.content).toContain(globalSystemPrompt);
-            }
-        },
-    );
 
     it('preserves the complete review contract in the central runtime instructions', () => {
         for (const requirement of [
@@ -315,9 +301,6 @@ describe('mode invariance', () => {
             expect(askTurn!.content).toContain('SHARED-INSTRUCTIONS');
             expect(askTurn!.content).not.toContain('ASK-ONLY-INSTRUCTIONS');
             expect(askTurn!.content).not.toContain('AUTOPILOT-ONLY-INSTRUCTIONS');
-            const sentinelTurn = await buildChatTurnSystemMessage({ ...shared, sentinel: true });
-            expect(sentinelTurn!.content).toContain('SHARED-INSTRUCTIONS');
-            expect(sentinelTurn!.content.endsWith(SENTINEL_JOB_REVIEW_INSTRUCTIONS)).toBe(true);
         } finally {
             fs.rmSync(repoDir, { recursive: true, force: true });
         }

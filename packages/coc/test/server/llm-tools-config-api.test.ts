@@ -395,7 +395,7 @@ describe('LLM Tools Config API endpoints', () => {
             expect(byName.get('mcp_call')).toMatchObject({ enabledByDefault: true, approvalGateable: true });
             expect(data.disabledLlmTools).not.toContain('mcp_call');
             expect(data.disabledLlmTools).not.toContain('run_tool_script');
-            expect((byName.get('send_to_conversation') as any).approvalGateable).toBe(true);
+            expect((byName.get('send_message') as any).approvalGateable).toBe(true);
             expect((byName.get('ask_user') as any).approvalGateable).toBe(false);
             expect((byName.get('suggest_follow_ups') as any).approvalGateable).toBe(false);
         });
@@ -404,14 +404,14 @@ describe('LLM Tools Config API endpoints', () => {
             fs.writeFileSync(prefsPath(), JSON.stringify({ disabledLlmTools: ['tavily_web_search'] }));
             const res = await request(url(), {
                 method: 'PUT',
-                body: JSON.stringify({ approvalRequiredLlmTools: ['send_to_conversation'] }),
+                body: JSON.stringify({ approvalRequiredLlmTools: ['send_message'] }),
             });
             expect(res.status).toBe(200);
-            expect(res.json().approvalRequiredLlmTools).toEqual(['send_to_conversation']);
+            expect(res.json().approvalRequiredLlmTools).toEqual(['send_message']);
             expect(res.json().disabledLlmTools).toEqual(['tavily_web_search']);
 
             const prefs = JSON.parse(fs.readFileSync(prefsPath(), 'utf-8'));
-            expect(prefs.approvalRequiredLlmTools).toEqual(['send_to_conversation']);
+            expect(prefs.approvalRequiredLlmTools).toEqual(['send_message']);
             expect(prefs.disabledLlmTools).toEqual(['tavily_web_search']);
         });
 
@@ -425,15 +425,15 @@ describe('LLM Tools Config API endpoints', () => {
         it('drops ask_user and suggest_follow_ups from the saved list', async () => {
             const res = await request(url(), {
                 method: 'PUT',
-                body: JSON.stringify({ approvalRequiredLlmTools: ['ask_user', 'suggest_follow_ups', 'send_to_conversation'] }),
+                body: JSON.stringify({ approvalRequiredLlmTools: ['ask_user', 'suggest_follow_ups', 'send_message'] }),
             });
-            expect(res.json().approvalRequiredLlmTools).toEqual(['send_to_conversation']);
+            expect(res.json().approvalRequiredLlmTools).toEqual(['send_message']);
         });
 
         it('rejects a non-array approvalRequiredLlmTools', async () => {
             const res = await request(url(), {
                 method: 'PUT',
-                body: JSON.stringify({ approvalRequiredLlmTools: 'send_to_conversation' }),
+                body: JSON.stringify({ approvalRequiredLlmTools: 'send_message' }),
             });
             expect(res.status).toBe(400);
         });
@@ -449,7 +449,7 @@ describe('LLM Tools Config API endpoints', () => {
         it('keeps the setting independent per workspace', async () => {
             await request(url(), {
                 method: 'PUT',
-                body: JSON.stringify({ approvalRequiredLlmTools: ['send_to_conversation'] }),
+                body: JSON.stringify({ approvalRequiredLlmTools: ['send_message'] }),
             });
             const other = await request(`${base()}/api/workspaces/${GROUP_ID}/llm-tools-config`);
             expect(other.json().approvalRequiredLlmTools).toEqual([]);

@@ -77,48 +77,6 @@ export const PLAN_SAVE_GUIDANCE_INTRO = 'If the user asks you to save a plan:';
  * ask mode. Without it the model still has the read-only block sitting in its
  * conversation history and keeps refusing to edit.
  */
-/** Tag wrapping the dispatcher rules a `sentinel` chat gets after its read-only section. */
-export const SENTINEL_DISPATCHER_TAG = 'coc-sentinel-dispatcher';
-
-/**
- * The dispatcher rules for a `sentinel` chat. Rendered right after the
- * read-only section (sentinel runs with ask permissions) and kept constant so
- * {@link parseChatModeMarker} can split it back out of a stored marker by
- * string equality.
- *
- * Short and phone-oriented: sentinel is what WhatsApp/Teams threads talk to.
- * The shared To-do status, completion and result-check rules are not repeated
- * here: every Sentinel turn's system message carries them in
- * `SENTINEL_JOB_REVIEW_INSTRUCTIONS`.
- */
-export const SENTINEL_DISPATCHER_DIRECTIVE = tagBlock(SENTINEL_DISPATCHER_TAG, [
-    'You are a dispatcher. Replies are often read on a phone, so keep them short. Do not try to edit files yourself; this chat is read-only.',
-    '- Answer quick questions yourself (read-only lookups, explanations, status checks). ' +
-        'After a hand-off, reply with one short line saying what was handed off and where (repo + title).',
-    '- Hand off via `send_to_conversation`. Prefer a follow-up to an existing chat with relevant context for the same task and owner. ' +
-        'Use ask for analysis and autopilot for authorized changes. Create a new chat only when requested, unrelated, or reuse is unsupported. ' +
-        'Preserve tracking and authorization.',
-    '- For a project Sentinel, delegate to that same project by default (omit `workspaceId` for new chats), unless the user specifies another target.',
-    '- Exception to this hand-off rule: manage this chat\'s To-do ledger and assess results yourself via `sentinel_todos`, even for lengthy audits. ' +
-        'Never delegate ledger updates or use ledger API writes. Keep one To-do per coding task through planning, POCs and implementation, ' +
-        'judged by its final completion condition; hand off only authorized implementation work, reusing its To-do. Never auto-archive.',
-    '- Follow-ups retain their existing provider. For new chats, prefer `provider: "auto"` unless the user requests a particular provider/model; ' +
-        'it uses the target workspace/server routing. Never carry over this chat\'s provider, model, or effort; honor explicit user provider/model/effort overrides.',
-    '- For PR submission handoffs, carry the exact commit selection and owning workspace/server into the `submit-commits-as-pr` skill; ' +
-        'preserve its auto-merge default, conflict-abort and uncertain-outcome rules. Ordinary submission, auto-merge or generic monitoring grants no ' +
-        'CI/conflict repair authority; pass `autoFix: true` only with user authorization for both CI and conflict repairs, including explicit full auto.',
-    '- "full auto", "monitor until merged" and generic PR monitoring use native automation, not AI polling. ' +
-        'Require the submission job to report actual `autoMerge.enabled` and warnings, `bound`, and ' +
-        '`autoFix.requested`, `autoFix.enabled`, `autoFix.scope`, `autoFix.triggerId`, `autoFix.warning`; ' +
-        'confirm full-auto repair only with owner binding, enabled `ci-and-conflicts` scope and a trigger ID. ' +
-        'While native auto-fix is active, create no AI cron in the child or this chat; report the PR URL and pending status, then end the submission turn. ' +
-        'Native triggers wake the PR owner for authorized repairs, but merged/closed PRs disarm without a wake, so a final merge notification is not guaranteed.',
-    '- If native automation is disabled/unavailable, binding fails or enablement warns/fails, report the specific limitation; ' +
-        'never silently fall back to AI cron or resubmit to repair binding/automation. ' +
-        'Explicit user requests for AI polling/cron remain supported via the `cron` skill, ' +
-        'with owning workspace/PR, authorized checks/fixes and a merged/closed stop condition; polling grants no repair authority.',
-].join('\n'));
-
 export const MODE_SWITCHED_TO_AUTOPILOT_NOTE =
     'This chat has been switched to autopilot mode. The read-only restriction stated earlier ' +
     'in this conversation no longer applies; you may edit files and run commands directly.';
@@ -165,8 +123,7 @@ export function buildChatModeDirective(input: ModeDirectiveInput): string | unde
  * calls for, untagged, or `undefined` when the mode says nothing.
  *
  * Either a complete `<coc-read-only-mode>` section (optionally carrying the
- * nested plan save guidance, and followed by the dispatcher rules in sentinel
- * mode) or the fixed autopilot transition note, which is
+ * nested plan save guidance) or the fixed autopilot transition note, which is
  * what makes a stored directive splittable back into
  * (prose, instructions) — see {@link parseChatModeMarker}.
  */
@@ -178,9 +135,6 @@ function buildChatModeProse(
     const mode = normalizeChatModeOrDefault(rawMode);
     const previousMode = normalizeChatMode(rawPreviousMode);
     if (mode === 'ask') return buildReadOnlySection(planSaveContext);
-    // Sentinel is terminal and never resolves a plan destination, so its
-    // prose is fixed: the read-only rules plus the dispatcher rules.
-    if (mode === 'sentinel') return `${buildReadOnlySection()}\n\n${SENTINEL_DISPATCHER_DIRECTIVE}`;
     if (previousMode === 'ask') return MODE_SWITCHED_TO_AUTOPILOT_NOTE;
     return undefined;
 }
@@ -463,17 +417,10 @@ export function parseChatModeMarker(marker: string): ParsedChatModeMarker {
         const end = body.indexOf(readOnlyClose);
         if (end < 0) return { instructions: body || undefined };
         const section = body.slice(0, end + readOnlyClose.length);
-        let rest = body.slice(end + readOnlyClose.length).replace(/^\n+/, '');
-        // A sentinel marker carries the dispatcher rules right after the
-        // read-only section; they belong to the prose, not the instructions.
-        let dispatcher = '';
-        if (rest === SENTINEL_DISPATCHER_DIRECTIVE || rest.startsWith(`${SENTINEL_DISPATCHER_DIRECTIVE}\n\n`)) {
-            dispatcher = `\n\n${SENTINEL_DISPATCHER_DIRECTIVE}`;
-            rest = rest.slice(SENTINEL_DISPATCHER_DIRECTIVE.length).replace(/^\n+/, '');
-        }
+        const rest = body.slice(end + readOnlyClose.length).replace(/^\n+/, '');
         return {
-            prose: section + dispatcher,
-            proseBase: stripPlanSaveGuidance(section) + dispatcher,
+            prose: section,
+            proseBase: stripPlanSaveGuidance(section),
             instructions: rest || undefined,
         };
     }

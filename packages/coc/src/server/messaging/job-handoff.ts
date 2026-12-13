@@ -6,7 +6,7 @@
  * separate job in the sentinel's workspace with that mode and the message
  * body as its prompt, with no sentinel turn. The job records the thread as its
  * `messagingOrigin` and is tracked in the notice ledger, exactly like a job the
- * sentinel hands off with `send_to_conversation`, so it gets completion
+ * sentinel hands off with `send_message`, so it gets completion
  * notices, reply-to-notice routing and `ask_user` relay. A `/sentinel` prefix
  * or no prefix keeps the message on the sentinel.
  *

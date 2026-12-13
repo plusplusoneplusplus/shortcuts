@@ -95,16 +95,22 @@ export const LLM_TOOL_REGISTRY: readonly LlmToolMeta[] = [
         readOnly: true,
     },
     {
-        name: 'send_to_conversation',
-        label: 'Send to Conversation',
-        description: 'Posts into an existing conversation, starts a new one, or explicitly cancels local work with action: cancel and processId.',
+        name: 'send_message',
+        label: 'Send Message',
+        description: 'Starts a thread (in place, or in a fresh sandbox here or on a remote server) or posts a follow-up into an existing one.',
         // Starts jobs; fan-out from a loop is easy to misuse.
+        enabledByDefault: true, scriptable: false,
+    },
+    {
+        name: 'cancel_thread',
+        label: 'Cancel Thread',
+        description: 'Stops a local thread\'s queued or running work, keeping its history.',
         enabledByDefault: true, scriptable: false,
     },
     {
         name: 'list_workspaces',
         label: 'List Workspaces',
-        description: 'Lists local and remote repos (and projects) with their IDs, for targeting Send to Conversation.',
+        description: 'Lists local and remote repos (and projects) with their IDs, for targeting Send Message.',
         enabledByDefault: true,
     },
     {
@@ -113,6 +119,12 @@ export const LLM_TOOL_REGISTRY: readonly LlmToolMeta[] = [
         description: 'Lists this computer and the registered remote CoC servers with their connection and sandbox capacity.',
         enabledByDefault: true,
         readOnly: true,
+    },
+    {
+        name: 'add_sandbox_repo',
+        label: 'Add Sandbox Repo',
+        description: 'In a project sandbox, checks out another of the project\'s repos on the same branch when the task needs it.',
+        enabledByDefault: true,
     },
     {
         name: 'ask_user',

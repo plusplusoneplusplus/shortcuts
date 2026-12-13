@@ -1,4 +1,3 @@
-import { withSentinelTargetContext } from '@plusplusoneplusplus/coc-client';
 /**
  * Chat Mode Base Executor
  *
@@ -54,7 +53,7 @@ import {
 import { toForwardSlashes } from '@plusplusoneplusplus/coc-core/platform/path-utils';
 import { advanceActiveProviderSession, activeProviderSessionUpdate, turnProviderAttribution, resolveRecordedProvider } from '../processes/active-provider-session';
 import type { ChatMode, ChatPayload, ChatProvider, PrClassificationPayload } from '../tasks/task-types';
-import { normalizeChatMode, normalizeChatModeOrDefault } from '../tasks/task-types';
+import { normalizeChatModeOrDefault } from '../tasks/task-types';
 import { saveImagesToTempFiles, cleanupTempDir, rehydrateImagesIfNeeded } from './image-store';
 import { BaseExecutor } from './base-executor';
 import {
@@ -74,7 +73,6 @@ import type { AskUserToolDeps } from '../llm-tools/ask-user-tool';
 import type { SendToConversationRuntimeOptions } from '../llm-tools/send-to-conversation-tool';
 import { buildChatTurnSystemMessage } from './chat-turn-system-message';
 import { buildChatModeDirective, loadChatModeInstructions, persistChatModeContextOnUserTurn, prependChatModeDirective } from './chat-mode-directive';
-import { resolveAdditionalInstructionsBlock, withAdditionalInstructions } from '../processes/sentinel-additional-instructions';
 import { resolveChatTurnPolicy } from './chat-turn-policy-resolver';
 import { assertIncomingImageFiles, assertChatImageTransport, assertCopilotImageModel, cleanupChatAttachmentTempDir, getChatImageAttachments } from './chat-image-policy';
 import { buildChatTurnSendOptions, buildMcpOAuthHandler } from './chat-turn-runner';
@@ -184,7 +182,7 @@ export interface ChatModeExecutorOptions {
     /** Active AI provider. Used to detect provider mismatches on follow-up resume. */
     provider?: 'copilot' | 'codex' | 'claude' | 'opencode' | 'freehand';
     /**
-     * Late-bound runtime capabilities (cron, `send_to_conversation`, MCP OAuth,
+     * Late-bound runtime capabilities (cron, `send_message`, MCP OAuth,
      * the WebSocket server, the global system prompt, provider routing, the
      * turn-performance store and the shared abort registry).
      *
@@ -411,7 +409,6 @@ export abstract class ChatBaseExecutor extends BaseExecutor {
 
     /** The owner chat's capabilities as an unattended background turn would get them. */
     private buildOwnerScriptTools(owner: AIProcess, workspaceId: string, dataDir: string): OwnerScriptTools {
-        const mode = owner.metadata?.mode as ChatMode | undefined;
         const provider = resolveRecordedProvider(owner) ?? this.provider;
         const workingDirectory = owner.workingDirectory ?? this.defaultWorkingDirectory;
         const cron = this.buildCronToolDeps(owner.id);
@@ -419,7 +416,6 @@ export abstract class ChatBaseExecutor extends BaseExecutor {
             dataDir, store: this.store,
             workspaceId, processId: owner.id, workingDirectory,
             followUpSuggestions: this.followUpSuggestions,
-            sentinelNextSteps: normalizeChatMode(mode) === 'sentinel',
             enqueueChat: this.runtime.getEnqueueChat?.(),
             launchRalph: this.runtime.getLaunchRalph?.(),
             sendMessage: this.runtime.getSendMessage?.(),
@@ -768,7 +764,7 @@ export abstract class ChatBaseExecutor extends BaseExecutor {
      * evaluated at call time, so the schema stays byte-identical.
      */
     /**
-     * `send_to_conversation` runtime for one turn. A turn a WhatsApp/Teams
+     * `send_message` runtime for one turn. A turn a WhatsApp/Teams
      * connector started (located through the ask_user relay's connector
      * receipts) records its origin on chats it hands off, so they post
      * completion notices back. Mirrored desktop turns use their captured,
@@ -928,7 +924,6 @@ export abstract class ChatBaseExecutor extends BaseExecutor {
             workingDirectory: input.workingDirectory,
             provider: payload.provider ?? this.provider,
             globalSystemPrompt: this.resolveGlobalSystemPrompt(),
-            sentinel: normalizeChatMode(payload.mode) === 'sentinel',
             toolGuidance: input.toolGuidance,
             askUserAvailable: input.askUserAvailable,
             notePath: payload.context?.noteChat?.notePath,
@@ -984,7 +979,6 @@ export abstract class ChatBaseExecutor extends BaseExecutor {
             processId,
             query: prompt,
             followUpSuggestions: this.followUpSuggestions,
-            sentinelNextSteps: isAsk && normalizeChatMode(payload.mode) === 'sentinel',
             enqueueChat: this.runtime.getEnqueueChat?.(),
             launchRalph: this.runtime.getLaunchRalph?.(),
             sendMessage: this.runtime.getSendMessage?.(),
@@ -1055,25 +1049,17 @@ export abstract class ChatBaseExecutor extends BaseExecutor {
         // the plan-file exception those rules already carve out. Grilling turns
         // and artifact-bound chats resolve to `undefined` so the model never
         // holds two competing save targets.
-        // A sentinel chat runs on the ask path (same permissions and tools) but
-        // its directive adds the dispatcher rules, so it names its own mode.
-        const directiveMode: ChatMode = isAsk && normalizeChatMode(payload.mode) === 'sentinel' ? 'sentinel' : mode;
         const modeDirective = buildChatModeDirective({
-            mode: directiveMode,
-            modeInstructions: await loadChatModeInstructions(workingDirectory, directiveMode),
+            mode,
+            modeInstructions: await loadChatModeInstructions(workingDirectory, mode),
             planSaveContext: suppressesPlanSaveGuidance({ payload: task.payload })
                 ? undefined
                 : autoFolderContext,
         });
         await persistChatModeContextOnUserTurn(this.store, processId, modeDirective);
-        // Initial Sentinel context also carries the chat's saved additional
-        // instructions (kept out of the recorded marker).
-        const additionalInstructions = directiveMode === 'sentinel'
-            ? await resolveAdditionalInstructionsBlock(this.store, processId)
-            : undefined;
         const effectivePrompt = prependChatModeDirective(
             ctx.browserPrompt ? `${ctx.browserPrompt}\n\n${grilledPrompt}` : grilledPrompt,
-            withAdditionalInstructions(modeDirective, additionalInstructions));
+            modeDirective);
 
         return {
             agentMode: (isAsk ? 'interactive' : 'autopilot') as AgentMode,
@@ -1272,7 +1258,6 @@ export abstract class ChatBaseExecutor extends BaseExecutor {
             await assertIncomingImageFiles(payloadRecord.attachments, payloadImages, preBuiltTempDir,
                 this.dataDir ?? path.join(os.homedir(), '.coc'), payload.workspaceId, turnAbort.signal);
             assertChatImageTransport(taskProvider, attachments, workingDirectory);
-            if (chatMode === 'sentinel') effectivePrompt = withSentinelTargetContext(effectivePrompt);
             // Rewrite large prompts to file-path references
             const effectiveDataDir = this.dataDir ?? path.join(os.homedir(), '.coc');
             const wsId = payload.workspaceId;

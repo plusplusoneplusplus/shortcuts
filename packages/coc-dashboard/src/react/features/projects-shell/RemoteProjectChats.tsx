@@ -13,7 +13,7 @@
 
 import type { ChatHeaderMetadata } from '../chat/conversation/ChatMetadataButton';
 import { useCallback, useEffect, useMemo, useState, type ComponentProps } from 'react';
-import { LOCAL_SANDBOX_SERVER_ID, type ProjectRunOn, type ProjectSandboxSetup, type RemoteProjectChat, type RemoteServer, type SandboxApplyResult, type SandboxPullRequestResult, type SandboxPullRequestsResponse } from '@plusplusoneplusplus/coc-client';
+import { LOCAL_SANDBOX_SERVER_ID, type ProjectRunOn, type ProjectSandboxSetup, type RemoteProjectChat, type RemoteServer, type SandboxApplyResult, type SandboxPullRequestResult, type SandboxPullRequestsResponse, type SandboxRepo } from '@plusplusoneplusplus/coc-client';
 import { getCocClientFor, getSpaCocClient, getSpaCocClientErrorMessage } from '../../api/cocClient';
 import { buildRemoteCloneKey } from '../../repos/cloneIdentity';
 import {
@@ -431,8 +431,8 @@ function SandboxMoreMenu({ items, disabled }: { items: Array<{ label: string; te
  * something does.
  */
 function SandboxActions({ project, chat, onChanged, header }: { project: ShellProject; chat: RemoteProjectChat; onChanged: () => void; header: ReactNode }) {
-    const [busy, setBusy] = useState<'pr' | 'apply' | 'discard' | null>(null);
-    const [summary, setSummary] = useState<(SandboxResultSummary & { kind: 'pr' | 'apply' }) | null>(null);
+    const [busy, setBusy] = useState<'pr' | 'apply' | 'discard' | 'add' | null>(null);
+    const [summary, setSummary] = useState<(SandboxResultSummary & { kind: 'pr' | 'apply' | 'add' }) | null>(null);
     const [error, setError] = useState<string | null>(null);
     const [forceOffer, setForceOffer] = useState(false);
     const remote = getCocClientFor(chat.baseUrl);
@@ -469,6 +469,21 @@ function SandboxActions({ project, chat, onChanged, header }: { project: ShellPr
             setBusy(null);
         }
     };
+    const addRepo = async (name: string) => {
+        setBusy('add');
+        setError(null);
+        setSummary(null);
+        try {
+            const res = await remote.request<{ repo: SandboxRepo }>(`${sandboxPath}/repos`, { method: 'POST', body: { repo: name } });
+            const setup = res.repo.setup;
+            setSummary({ kind: 'add', done: `Added ${res.repo.name}`, problems: setup && !setup.ok ? [`${res.repo.name}'s setup command failed; ask the chat to finish the setup`] : [] });
+            onChanged();
+        } catch (err) {
+            setError(getSpaCocClientErrorMessage(err, `Could not add ${name}.`));
+        } finally {
+            setBusy(null);
+        }
+    };
     const discard = async (force: boolean) => {
         setBusy('discard');
         setError(null);
@@ -485,10 +500,11 @@ function SandboxActions({ project, chat, onChanged, header }: { project: ShellPr
         }
     };
     const menu = [
+        ...(chat.availableRepos ?? []).map(name => ({ label: `Add ${name}`, testId: `projects-sandbox-add-${name}`, title: `Check out ${name} in this sandbox, on the same branch`, onSelect: () => void addRepo(name) })),
         ...(isLocalSandboxChat(chat) ? [{ label: 'Apply to my folders', testId: 'projects-sandbox-apply', title: "Squash this chat's commits into your own folders' current branches", onSelect: () => void apply() }] : []),
         { label: 'Discard sandbox', testId: 'projects-sandbox-discard', danger: true, onSelect: () => void discard(false) },
     ];
-    const status = busy === 'apply' ? 'Applying…' : busy === 'discard' ? 'Discarding…' : null;
+    const status = busy === 'apply' ? 'Applying…' : busy === 'discard' ? 'Discarding…' : busy === 'add' ? 'Adding repo…' : null;
     return (
         <div className="flex flex-none flex-col border-b border-[#e0e0e0] dark:border-[#2b2b2b]" data-testid="projects-sandbox-actions">
             <div className="flex min-w-0 items-center gap-2 px-4 py-1.5 text-[12px] text-[#616161] dark:text-[#a0a0a0]">
@@ -510,7 +526,7 @@ function SandboxActions({ project, chat, onChanged, header }: { project: ShellPr
                 </details>
             ))}
             {summary && (
-                <div role="status" data-testid={summary.kind === 'pr' ? 'projects-sandbox-pr-results' : 'projects-sandbox-apply-results'}
+                <div role="status" data-testid={`projects-sandbox-${summary.kind === 'pr' ? 'pr' : summary.kind === 'apply' ? 'apply' : 'add'}-results`}
                     className={`flex items-start gap-1.5 px-4 pb-1.5 text-[12px] ${summary.problems.length ? 'text-[#c2410c] dark:text-[#f0a060]' : 'text-[#616161] dark:text-[#a0a0a0]'}`}>
                     <span aria-hidden="true">{summary.problems.length ? '⚠' : '✓'}</span>
                     <span className="min-w-0 flex-1">{[summary.done, ...summary.problems].filter(Boolean).join(' · ')}</span>

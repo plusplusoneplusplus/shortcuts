@@ -7,7 +7,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 import type { AIProcess } from '@plusplusoneplusplus/forge';
 import { CompactUnsupportedError } from '@plusplusoneplusplus/coc-agent-sdk';
 import { APIError } from '../../../src/server/errors';
-import { compactGuardError, compactProcess, SENTINEL_COMPACTION_INSTRUCTIONS } from '../../../src/server/processes/compact-process';
+import { compactGuardError, compactProcess } from '../../../src/server/processes/compact-process';
 
 const compactSession = vi.fn();
 const requestedProviders: string[] = [];
@@ -106,11 +106,6 @@ describe('compactProcess', () => {
         expect(compactSession).toHaveBeenCalledWith('sess-1', undefined);
         expect(outcome.tokensBefore).toBeUndefined();
         expect(outcome.tokensAfter).toBeUndefined();
-    });
-
-    it('preserves the exact Sentinel instruction including its Unicode apostrophe', () => {
-        expect(SENTINEL_COMPACTION_INSTRUCTIONS).toBe('Preserve Sentinel’s active goals, unresolved asks, decisions, blockers and next actions. Retain explicit authorizations, their scope, cancellations and superseding instructions. Keep exact owner/workspace/conversation IDs and to-do/job IDs, links and status. Distinguish proposed, authorized, attempted, completed, failed and cancelled work. Never infer permission or success; remove stale details and duplication.');
-        expect(SENTINEL_COMPACTION_INSTRUCTIONS.charCodeAt('Preserve Sentinel'.length)).toBe(0x2019);
     });
 
     it.each([undefined, 'ask', 'autopilot', 'ralph', 'unknown'])('does not infer Sentinel from autoCompact.enabled (mode=%s)', async mode => {

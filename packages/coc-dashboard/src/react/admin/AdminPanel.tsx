@@ -55,6 +55,7 @@ import { AdminSubtabRow } from './AdminSubtabRow';
 import { TeamsIc3StatusCard } from './TeamsIc3StatusCard';
 import { SandboxDiskCard } from './SandboxDiskCard';
 import { PhonePairingCard } from './PhonePairingCard';
+import { SandboxListCard } from './SandboxListCard';
 import type { FeatureSettingTab } from '@plusplusoneplusplus/coc-client';
 
 const GUARDED_FEATURE_TABS: { tab: FeatureSettingTab; label: string }[] = [
@@ -78,6 +79,7 @@ import { useDreamsAdminConfig } from './useDreamsAdminConfig';
 import { useServerRuntime } from './useServerRuntime';
 import { useAdminSaveShortcut, type AdminSaveShortcutTarget } from './useAdminSaveShortcut';
 import { DataOperationsPanel } from './DataOperationsPanel';
+import { PluginsPanel } from './plugins/PluginsPanel';
 import { VoiceModelsCard } from './VoiceModelsCard';
 import { ServerRuntimePanel } from './ServerRuntimePanel';
 
@@ -994,7 +996,7 @@ export function AdminPanel() {
                             )}
 
                             {/* ── Sandboxes ── registry settings on tab 'sandboxes'. */}
-                            {activeTab === 'sandboxes' && !configLoading && !configError && <>{renderSandboxSettings()}<SandboxDiskCard /></>}
+                            {activeTab === 'sandboxes' && !configLoading && !configError && <>{renderSandboxSettings()}<SandboxDiskCard /><SandboxListCard /></>}
                             {/* ── Voice ── enable toggle + engine, then the
                                 one-click model downloads and picker. */}
                             {activeTab === 'voice' && (
@@ -1003,6 +1005,9 @@ export function AdminPanel() {
                                     <VoiceModelsCard addToast={addToast} />
                                 </>
                             )}
+
+                            {/* ── Plugins ── marketplaces, installs, global on/off. */}
+                            {activeTab === 'plugins' && <PluginsPanel addToast={addToast} />}
 
                             {/* ── Data tab ── */}
                             {activeTab === 'data' && (

@@ -1647,7 +1647,7 @@ describe('settings section hash routing', () => {
 
 describe('admin sub-tab deep-link parsing', () => {
     it('VALID_ADMIN_SUB_TABS contains all admin tabs', () => {
-        expect(VALID_ADMIN_SUB_TABS).toEqual(new Set(['settings', 'providers', 'data', 'server', 'prompts', 'database', 'agents', 'whatsapp', 'browser', 'sandboxes', 'voice']));
+        expect(VALID_ADMIN_SUB_TABS).toEqual(new Set(['settings', 'providers', 'data', 'server', 'prompts', 'database', 'agents', 'whatsapp', 'browser', 'sandboxes', 'voice', 'plugins']));
     });
 
     it('returns "settings" for #admin/settings', () => {

@@ -33,10 +33,6 @@ import { ProcessLifecycleRunner } from '../../../src/server/executors/process-li
 import { pendingMessageTask } from '../../../src/server/processes/queued-pending-message';
 import { compactProcess } from '../../../src/server/processes/compact-process';
 import { CLITaskExecutor } from '../../../src/server/queue/queue-executor-bridge';
-import {
-    ADDITIONAL_INSTRUCTIONS_TAG,
-    saveAdditionalInstructions,
-} from '../../../src/server/processes/sentinel-additional-instructions';
 import { writeRepoPreferences } from '../../../src/server/preferences-handler';
 import { normalizeChatModeOrDefault } from '../../../src/server/tasks/task-types';
 import {
@@ -2441,10 +2437,6 @@ describe('FollowUpExecutor chat-mode directive injection', () => {
         expect(sentPrompt(0)).toContain(READ_ONLY_SYSTEM_MESSAGE.trim());
     });
 });
-
-// ============================================================================
-// Sentinel additional instructions on context boundaries
-// ============================================================================
 
 describe('FollowUpExecutor chat style lifecycle', () => {
     let store: ReturnType<typeof createMockProcessStore>;

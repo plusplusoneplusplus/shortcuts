@@ -135,21 +135,21 @@ export interface ExecutorRuntimeCapabilities {
     /**
      * In-process enqueue capability bound at the route layer (where the queue
      * router and global state live). Powers the create mode of
-     * `send_to_conversation`; absent → the tool is not offered.
+     * `send_message`; absent → the tool is not offered.
      */
     readonly getEnqueueChat?: () => EnqueueChatFn | undefined;
     /**
      * In-process follow-up delivery bound at the route layer. Powers the post
-     * mode of `send_to_conversation` — posting into an existing conversation.
+     * mode of `send_message` — posting into an existing conversation.
      */
     readonly getSendMessage?: () => SendMessageFn | undefined;
     /**
      * In-process Ralph launch bound at the route layer (same path as
-     * `POST /api/ralph-launch`). Powers `send_to_conversation` create mode with
+     * `POST /api/ralph-launch`). Powers `send_message` create mode with
      * `mode: "ralph"`; absent → that mode reports it is unavailable.
      */
     readonly getLaunchRalph?: () => LaunchRalphFn | undefined;
-    /** Provider/tier helpers and the local + remote workspace directory for `send_to_conversation` / `list_workspaces`. */
+    /** Provider/tier helpers and the local + remote workspace directory for `send_message` / `list_workspaces`. */
     readonly getSendToConversationRuntime?: () => SendToConversationRuntimeOptions | undefined;
     /** Shared decision service; powers the `system_one` tool. Absent → the tool is not offered. */
     readonly getDecisionService?: () => DecisionService | undefined;

@@ -35,8 +35,11 @@ import { createCanvasTools } from '../llm-tools/canvas-tools';
 import { createKustoTools } from '../llm-tools/kusto-tools';
 import type { KustoToolsRuntime } from '../kusto/kusto-client-runtime';
 import { createSystemOneTool, type SystemOneToolDeps } from '../llm-tools/system-one-tool';
-import { createSendToConversationTool, type EnqueueChatFn, type SendMessageFn, type SendToConversationRuntimeOptions } from '../llm-tools/send-to-conversation-tool';
+import { createSendMessageTools } from '../llm-tools/send-message-tool';
+import { type EnqueueChatFn, type SendMessageFn, type SendToConversationRuntimeOptions } from '../llm-tools/send-to-conversation-tool';
 import { createListWorkspacesTool } from '../llm-tools/list-workspaces-tool';
+import { createAddSandboxRepoTool, type SandboxReposCapability } from '../llm-tools/add-sandbox-repo-tool';
+import { readSandboxRecordByWorkspace } from '../sandboxes/sandbox-service';
 import { createListRemoteServersTool } from '../llm-tools/list-remote-servers-tool';
 import { createWorkspaceDirectory, type WorkspaceDirectory } from '../servers/workspace-directory';
 import type { LaunchRalphFn } from '../ralph/ralph-launch-service';
@@ -45,7 +48,7 @@ import { filterDisabledLlmTools } from '../llm-tools/llm-tool-registry';
 import type { CronToolDeps } from '../llm-tools/cron-tools';
 import { createCronTool, createScheduleWakeupTool } from '../llm-tools/cron-tools';
 import { createSearchConversationsTool } from '../llm-tools/search-conversations-tool';
-import { createSuggestFollowUpsTool, SENTINEL_NEXT_STEPS_GUIDANCE } from '../llm-tools/suggest-follow-ups-tool';
+import { createSuggestFollowUpsTool } from '../llm-tools/suggest-follow-ups-tool';
 import { createTavilyWebSearchTool } from '../llm-tools/tavily-web-search-tool';
 import { createCreatePullRequestTool, type CreatePullRequestToolDeps } from '../llm-tools/create-pull-request-tool';
 import { createQueryPullRequestTool, type QueryPullRequestToolDeps } from '../llm-tools/query-pull-request-tool';
@@ -348,23 +351,21 @@ export function prependSelectedSkillsDirective(
 // ============================================================================
 
 /**
- * Builds follow-up suggestion tools with mode-specific schemas. Opted-in Sentinel
- * turns receive compact optional-action guidance; ordinary turns use the tool
- * description alone. Disabled tools carry no guidance.
+ * Builds the follow-up suggestion tool. The tool description carries its
+ * guidance, so there is no prompt suffix; disabled tools add nothing.
  *
  * @param _count   Unused; retained to keep the positional signature stable.
  */
 export function buildFollowUpSuggestionsAddon(
     enabled: boolean,
     _count: number,
-    sentinelNextSteps = false,
 ): { tools: Tool<any>[]; suffix: string } {
     if (!enabled) {
         return { tools: [], suffix: '' };
     }
     return {
-        tools: [createSuggestFollowUpsTool(sentinelNextSteps)],
-        suffix: sentinelNextSteps ? tagGuidanceSuffix('sentinel_next_steps', SENTINEL_NEXT_STEPS_GUIDANCE) : '',
+        tools: [createSuggestFollowUpsTool()],
+        suffix: '',
     };
 }
 
@@ -411,8 +412,8 @@ export function buildSearchConversationsAddon(
 // ============================================================================
 
 /**
- * Builds the tools array for the dual-mode `send_to_conversation` tool and its
- * read-only companion `list_workspaces` (repo discovery). `send_to_conversation`
+ * Builds the tools array for the dual-mode `send_message` tool and its
+ * read-only companion `list_workspaces` (repo discovery). `send_message`
  * lets an agent either spawn a brand-new chat (fire-and-forget, through the same
  * in-process queue path `POST /api/queue` uses) or post a message into an
  * existing conversation (through the same delivery path
@@ -446,10 +447,10 @@ export function buildSendToConversationAddon(
     }
 
     // One directory backs both tools so `list_workspaces` ids always resolve in
-    // `send_to_conversation`. Without the route-layer directory, local only.
+    // `send_message`. Without the route-layer directory, local only.
     const directory = runtime?.workspaceDirectory ?? createWorkspaceDirectory({ store });
     const toolRuntime = { ...runtime, workspaceDirectory: directory };
-    const { tool } = createSendToConversationTool({
+    const { sendMessage: sendMessageTool, cancelThread } = createSendMessageTools({
         store, workspaceId, enqueueChat, sendMessage, launchRalph, parentProcessId, runtime: toolRuntime,
     });
     const { tool: listTool } = createListWorkspacesTool({
@@ -457,9 +458,18 @@ export function buildSendToConversationAddon(
     });
 
     const serverTools = runtime?.listServers ? [createListRemoteServersTool(runtime.listServers).tool] : [];
+    const sandboxTools = buildAddSandboxRepoTools(store, workspaceId, runtime?.sandboxRepos);
 
     // No prose suffix — the tool descriptions carry their own guidance.
-    return { tools: [tool, listTool, ...serverTools], suffix: '' };
+    return { tools: [sendMessageTool, cancelThread, listTool, ...serverTools, ...sandboxTools], suffix: '' };
+}
+
+/** `add_sandbox_repo`, for a chat in a sandbox that still has repos to add. */
+function buildAddSandboxRepoTools(store: ProcessStore, workspaceId: string | undefined, sandboxRepos: SandboxReposCapability | undefined): Tool<any>[] {
+    if (!sandboxRepos || !workspaceId) {return [];}
+    const record = readSandboxRecordByWorkspace(store, workspaceId);
+    const available = record?.status === 'ready' ? record.available ?? [] : [];
+    return available.length > 0 ? [createAddSandboxRepoTool({ workspaceId, available, sandboxRepos })] : [];
 }
 
 // ============================================================================

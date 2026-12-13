@@ -30,7 +30,7 @@ Follow [root instructions](../../AGENTS.md). Load [coc-knowledge](../../.github/
 - Page-origin repo rows use identity observed through that client's health read. A registry alias or URL is not an owner.
 - Remote create and post go to the destination's own API. Output never carries paths, URLs, or credentials. Admission errors expose `dispatchState`: `not-started`, `rejected`, or `uncertain`. Timeouts, HTTP 408/5xx, and lost replies stay uncertain and forbid blind resubmit.
 - Remote delegation is sender-only. The destination never calls the origin. `originServerIdentity` is a label, not authority. The first claim binds a SHA-256 of the origin's per-request secret. Secrets travel only in POST bodies. The destination hashes the execution envelope before any await.
-- `search_conversations` and `send_to_conversation` keep durable server identity, connection alias, and raw workspace id apart. Dashboard source requires an exact `target`. Relay failure never falls back to the local store.
+- `search_conversations` and `send_message` keep durable server identity, connection alias, and raw workspace id apart. Dashboard source requires an exact `target`. Relay failure never falls back to the local store.
 - Implement plans on the source. Execute and own PR gates on the target.
 
 ## Runtime
@@ -56,7 +56,7 @@ Sentinel is retired and its code is being deleted. `normalizeChatMode('sentinel'
 
 Coda, Refrains, Overtures (Sentinel wake rules), PR outcome reviews, the desktop-to-phone mirror and the To-do ledger (with its dependencies, `sentinel_todos` tool, `/todo` bundled skill and phone `list todos` command) are deleted; their SQLite tables and stored trigger rows stay untouched and inert. REST, SQL, tools, and flags keep the wire words.
 
-- `send_to_conversation` create defaults to `ask` and prefers `provider: "auto"` unless the user names a provider. Disabled Auto uses the parent's concrete provider after target validation. No silent substitution.
+- `send_message` create defaults to `ask` and prefers `provider: "auto"` unless the user names a provider. Disabled Auto uses the parent's concrete provider after target validation. No silent substitution.
 - Delegated jobs belong to the parent workspace. The first terminal result wins. Child output cannot change routing. Record the relationship before queue execution.
 - Result reviews use `ProcessMessageDeliveryService.deliverOnce` with a stable receipt. Never steer. Stopped parents are rejected. Cancellation notices are display-only and do not resume a stopped parent.
 

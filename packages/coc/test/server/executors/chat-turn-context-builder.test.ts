@@ -72,7 +72,7 @@ describe('buildChatTurnContext', () => {
         const list = vi.fn().mockResolvedValue([]);
         const ctx = await buildChatTurnContext({
             store, workspaceId: 'group-p', processId: 'orch', excludeTools: ['tavily_web_search'],
-            sendToConversationRuntime: { projectThreads: { start: vi.fn(), list } },
+            sendToConversationRuntime: { projectThreads: { start: vi.fn(), list }, projectInstructions: { read: vi.fn(), write: vi.fn() } },
         });
         expect(ctx.excludedTools).toEqual(expect.arrayContaining(['bash', 'edit', 'Bash', 'Edit', 'Write', 'Task']));
         expect(ctx.excludedTools).not.toContain('send_to_conversation');
@@ -81,13 +81,18 @@ describe('buildChatTurnContext', () => {
         expect(bundleInput.excludeTools).not.toContain('send_to_conversation');
         expect(bundleInput.includeToolScripting).toBe(false);
         expect(ctx.tools.map(t => t.name)).toContain('project_threads');
+        expect(ctx.tools.map(t => t.name)).toContain('update_project_instructions');
         expect(ctx.toolGuidance).toContain('project\'s orchestrator');
     });
 
     it('leaves an ordinary Sentinel chat\'s tools alone', async () => {
         const store = { ...makeStore(), getProcess: vi.fn().mockResolvedValue({ id: 's', metadata: { mode: 'sentinel' } }) };
-        const ctx = await buildChatTurnContext({ store, workspaceId: 'group-p', processId: 's' });
+        const ctx = await buildChatTurnContext({
+            store, workspaceId: 'group-p', processId: 's',
+            sendToConversationRuntime: { projectInstructions: { read: vi.fn(), write: vi.fn() } },
+        });
         expect(ctx.excludedTools).toEqual([]);
+        expect(ctx.tools.map(t => t.name)).not.toContain('update_project_instructions');
         expect(ctx.tools.map(t => t.name)).not.toContain('project_threads');
     });
 
