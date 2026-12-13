@@ -44,7 +44,7 @@ import { AttachDialog } from './ProjectDialogs';
 import { ProjectGitNavigator } from './ProjectGitNavigator';
 import { ThreadStageBadge, ThreadStateBadge } from './ThreadStateDot';
 import { ThreadPanelHeader, closeOnEscape } from './ThreadPanelHeader';
-import { ThreadList, type ThreadActions, type ThreadItem } from './ThreadList';
+import { ThreadList, ThreadOutputsBar, type ThreadActions, type ThreadItem } from './ThreadList';
 import { useSeenMap } from './useSeenMap';
 import { deleteSeenEntry, patchSeenState } from '../../hooks/preferences/seenStateApi';
 import { ToastContext } from '../../contexts/ToastContext';
@@ -57,6 +57,7 @@ import { DateDivider } from '../chat/conversation/DateDivider';
 import { detachFromProject, PROJECT_SETTINGS_SAVED_EVENT } from './projectActions';
 import { RemoteStatusDot } from '../remote-shell/RemoteStatusDot';
 import { ProjectFilesPanel } from './ProjectFilesPanel';
+import { historyStepsToLeave } from '../../hooks/ui/useHistoryStep';
 import {
     GLOBAL_WORKSPACE_ID,
     chatHash,
@@ -551,7 +552,7 @@ function usePanelThread(): [string | null, (id: string | null) => void] {
         if (id === current) return;
         if (id === null && pushed.current === current) {
             pushed.current = null;
-            window.history.back();
+            window.history.go(historyStepsToLeave());
             return;
         }
         pushed.current = id;
@@ -565,16 +566,32 @@ function usePanelThread(): [string | null, (id: string | null) => void] {
  * beside the project chat: one header row, then the live transcript and
  * composer. File links cover the thread there, with ‹ back.
  */
-function SideThread({ item, scope, chats, onClose }: { item: ThreadItem; scope: ChatScope; chats: ShellChat[]; onClose: () => void }) {
+function SideThread({ item, scope, chats, artifactWorkspace, onClose }: { item: ThreadItem; scope: ChatScope; chats: ShellChat[]; artifactWorkspace?: string | null; onClose: () => void }) {
     const [meta, setMeta] = useState<ChatHeaderMetadata | null>(null);
+    // One of the thread's artifacts, opened from its outputs bar over the chat.
+    const [artifact, setArtifact] = useState<{ id: string; title: string } | null>(null);
     const project = scope.kind === 'project' ? scope.project : null;
     const selection = scopeSelection(scope);
     return (
         <div className="flex min-h-0 flex-1 flex-col outline-none" data-testid="projects-panel-thread" tabIndex={-1}
             onKeyDown={event => closeOnEscape(event, onClose)}>
             <ThreadPanelHeader title={item.title} stage={itemStage(item)} failed={item.state === 'failed'} meta={meta} onClose={onClose}
+                outputs={<ThreadOutputsBar item={item} onOpenArtifact={artifactWorkspace ? (id, title) => setArtifact({ id, title }) : undefined} />}
                 href={threadHash(selection, item)} />
-            <div className="flex min-h-0 flex-1 flex-col">
+            {artifact && artifactWorkspace && (
+                <div className="flex min-h-0 flex-1 flex-col" data-testid="projects-panel-thread-artifact">
+                    <div className="flex flex-none items-center gap-2 border-b border-[#e0e0e0] px-2 py-1.5 text-[12.5px] dark:border-[#2b2b2b]">
+                        <button type="button" onClick={() => setArtifact(null)} aria-label="Back to thread" data-testid="projects-panel-thread-artifact-back"
+                            className="rounded-md px-1.5 text-[16px] leading-none text-[#616161] hover:bg-[#ececec] dark:hover:bg-[#2a2d2e]">‹</button>
+                        <span className="min-w-0 flex-1 truncate font-medium">{artifact.title}</span>
+                    </div>
+                    <div className="flex min-h-0 flex-1 flex-col">
+                        <CanvasPanel key={`${artifactWorkspace}|${artifact.id}`} workspaceId={artifactWorkspace} routingRef={null} canvasId={artifact.id} liveEvent={null} />
+                    </div>
+                </div>
+            )}
+            {/* Hidden, not unmounted, under an artifact so the chat keeps its place. */}
+            <div className={artifact && artifactWorkspace ? 'hidden' : 'flex min-h-0 flex-1 flex-col'}>
                 {/* The panel hosts the main area's chat, so this thread keeps its own surfaces. */}
                 <UnifiedPanelHostProvider host={null}>
                     {item.linkId && project
@@ -1019,7 +1036,7 @@ export function ProjectView({ scope, chats, chatsTruncated, taskId, choices, rem
     const sideThread = useMemo(() => (sideItem ? {
         id: sideItem.id,
         title: sideItem.title,
-        content: <SideThread item={sideItem} scope={scope} chats={chats} onClose={closeSide} />,
+        content: <SideThread item={sideItem} scope={scope} chats={chats} artifactWorkspace={threads?.artifactWorkspace} onClose={closeSide} />,
         onClose: closeSide,
     } : undefined), [sideItem, scope, chats, closeSide]);
     // On a project's landing page the orchestrator is the open chat, so its

@@ -272,13 +272,17 @@ hidden. It is laid out like the Claude app and is UI only:
   the chat's artifacts (`processId`) in a menu that opens one in place. A row
   opens its thread in the main area. Open in side panel shows a thread beside
   the main area as the panel's first tab (a host tab, `SideThread`):
-  `ThreadPanelHeader` (Close, stage, "i", Open in main area), then the chat (a
-  sandbox thread as `RemoteChatPane embedded`); it is the hash's `?thread=<id>`
+  `ThreadPanelHeader` (Close, stage, "i", Open in main area) with its artifacts
+  as an outputs bar (`ThreadOutputsBar`, one opens over the chat with ‹ back),
+  then the chat (a sandbox thread as `RemoteChatPane embedded`); it is the hash's `?thread=<id>`
   (`projectsModel.panelThreadFromHash`/`withPanelThread`), so Back, Forward and
-  reloads follow it, and Close steps back over the entry it pushed; side
-  threads pass `fileLinksCover` to `ChatDetail`, so a file link opens over the
+  reloads follow it, and Close steps back over the entry it pushed
+  (`history.go(historyStepsToLeave())`, past a file step's entry); side threads
+  pass `fileLinksCover` to `ChatDetail`, so a file link opens over the
   conversation with ‹ back to the same spot and "Open beside" for the side
-  column.
+  column; the covering file holds a same-URL history entry
+  (`hooks/ui/useHistoryStep`), so Back and Escape close the file before the
+  thread.
 - The Context page (group projects first show `ProjectFilesPanel`: an Instructions card
   whose Edit opens project settings, Pinned files with Unpin and a drop zone
   that pins dragged rows or uploads and pins OS files, and the Project files

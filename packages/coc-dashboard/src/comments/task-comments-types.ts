@@ -7,7 +7,7 @@
  */
 
 // Re-export anchor/selection types from forge
-export type { CommentSelection, CommentAnchor } from '@plusplusoneplusplus/forge/editor/types';
+export type { CommentSelection, CommentAnchor } from '@plusplusoneplusplus/coc-shared/editor/types';
 
 import type { CommentCategory } from './comment-constants';
 import { ALL_COMMENT_CATEGORIES, resolveCommentCategory } from './comment-constants';
@@ -53,7 +53,7 @@ export interface TaskComment {
     id: string;
     taskId: string;
     /** Selection range in the file */
-    selection: import('@plusplusoneplusplus/forge/editor/types').CommentSelection;
+    selection: import('@plusplusoneplusplus/coc-shared/editor/types').CommentSelection;
     selectedText: string;
     /** User's comment content */
     comment: string;
@@ -65,7 +65,7 @@ export interface TaskComment {
     author?: string;
     category?: TaskCommentCategory;
     /** Optional anchor for robust location tracking after content changes */
-    anchor?: import('@plusplusoneplusplus/forge/editor/types').CommentAnchor;
+    anchor?: import('@plusplusoneplusplus/coc-shared/editor/types').CommentAnchor;
     /** Threaded replies to this comment */
     replies?: TaskCommentReply[];
     /** AI-generated clarification response */

@@ -22,7 +22,8 @@ import * as os from 'os';
 import * as path from 'path';
 import { afterAll, describe, expect, it } from 'vitest';
 
-import { computeRemoteHash, detectRemoteUrl, getRemoteUrl, resolveCanonicalOriginId } from '../../src/git/remote';
+import { computeRemoteHash, detectRemoteUrl, getRemoteUrl } from '../../src/git/remote';
+import { resolveCanonicalOriginId } from '@plusplusoneplusplus/coc-shared/git/origin-id';
 
 const repos: string[] = [];
 

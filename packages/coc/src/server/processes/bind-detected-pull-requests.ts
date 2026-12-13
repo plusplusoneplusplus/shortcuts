@@ -18,16 +18,13 @@ import {
     getLogger,
     LogCategory,
 } from '@plusplusoneplusplus/coc-core';
-import {
-    resolveCanonicalOriginId,
-    type ConversationTurn,
-    type WorkspaceInfo,
-} from '@plusplusoneplusplus/forge';
+import { type ConversationTurn, type WorkspaceInfo } from '@plusplusoneplusplus/forge';
+import { resolveCanonicalOriginId } from '@plusplusoneplusplus/coc-shared';
 import {
     collectToolCallsFromTurns,
     detectPullRequestsInToolGroup,
     syntheticRemoteUrlForDetectedPr,
-} from '@plusplusoneplusplus/forge/git/pull-request-detection';
+} from '@plusplusoneplusplus/coc-shared/git/pull-request-detection';
 import { resolveWorkspaceRemoteUrl, resolveWorkspaceOriginId } from '../repos/origin-scope';
 import { PullRequestChatBindingStore } from './pull-request-chat-binding-store';
 import { bareTaskIdForProcess } from './record-pull-request-binding';

@@ -56,6 +56,7 @@
     "@plusplusoneplusplus/coc-client": "^0.1.0",
     "@plusplusoneplusplus/coc-connector": "^0.1.0",
     "@plusplusoneplusplus/coc-core": "^0.1.0",
+    "@plusplusoneplusplus/coc-shared": "^0.1.0",
     "@plusplusoneplusplus/coc-mcp-oauth": "^0.1.0",
     "@plusplusoneplusplus/coc-git-providers": "^0.1.0",
     "@plusplusoneplusplus/coc-sandboxes": "^0.1.0",

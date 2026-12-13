@@ -2,7 +2,7 @@ import {
     DEFAULT_HTML_EMBED_HEIGHT,
     MAX_HTML_EMBED_HEIGHT,
     MIN_HTML_EMBED_HEIGHT,
-} from '@plusplusoneplusplus/forge/editor/rendering';
+} from '@plusplusoneplusplus/coc-shared/editor/rendering';
 import { getSpaApiUrl, getSpaCocClient } from '../api/cocClient';
 
 function clampHeight(value: number): number {

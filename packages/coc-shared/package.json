@@ -1,0 +1,154 @@
+{
+  "name": "@plusplusoneplusplus/coc-shared",
+  "version": "0.1.0",
+  "description": "Browser-safe CoC logic shared by the dashboard and the server: markdown parsing and rendering, comment anchors, git remote identity and PR detection, SSE frame parsing, model reasoning. Imports no Node built-ins, so it stays TypeScript when the server moves to Rust.",
+  "main": "dist/index.js",
+  "types": "dist/index.d.ts",
+  "typesVersions": {
+    "*": {
+      "editor/types": [
+        "dist/editor/types.d.ts"
+      ],
+      "editor/anchor": [
+        "dist/editor/anchor.d.ts"
+      ],
+      "editor/anchor-types": [
+        "dist/editor/anchor-types.d.ts"
+      ],
+      "editor/rendering": [
+        "dist/editor/rendering/index.d.ts"
+      ],
+      "editor/parsing": [
+        "dist/editor/parsing/index.d.ts"
+      ],
+      "utils/text-matching": [
+        "dist/utils/text-matching.d.ts"
+      ],
+      "git/normalize-url": [
+        "dist/git/normalize-url.d.ts"
+      ],
+      "git/repo-identity": [
+        "dist/git/repo-identity.d.ts"
+      ],
+      "git/origin-id": [
+        "dist/git/origin-id.d.ts"
+      ],
+      "git/sha256": [
+        "dist/git/sha256.d.ts"
+      ],
+      "git/pull-request-detection": [
+        "dist/git/pull-request-detection.d.ts"
+      ],
+      "history-paging": [
+        "dist/history-paging.d.ts"
+      ],
+      "sse": [
+        "dist/sse.d.ts"
+      ],
+      "models/types": [
+        "dist/models/types.d.ts"
+      ],
+      "models/model-info": [
+        "dist/models/model-info.d.ts"
+      ],
+      "models/model-reasoning": [
+        "dist/models/model-reasoning.d.ts"
+      ]
+    }
+  },
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "default": "./dist/index.js"
+    },
+    "./editor/types": {
+      "types": "./dist/editor/types.d.ts",
+      "default": "./dist/editor/types.js"
+    },
+    "./editor/anchor": {
+      "types": "./dist/editor/anchor.d.ts",
+      "default": "./dist/editor/anchor.js"
+    },
+    "./editor/anchor-types": {
+      "types": "./dist/editor/anchor-types.d.ts",
+      "default": "./dist/editor/anchor-types.js"
+    },
+    "./editor/rendering": {
+      "types": "./dist/editor/rendering/index.d.ts",
+      "default": "./dist/editor/rendering/index.js"
+    },
+    "./editor/parsing": {
+      "types": "./dist/editor/parsing/index.d.ts",
+      "default": "./dist/editor/parsing/index.js"
+    },
+    "./utils/text-matching": {
+      "types": "./dist/utils/text-matching.d.ts",
+      "default": "./dist/utils/text-matching.js"
+    },
+    "./git/normalize-url": {
+      "types": "./dist/git/normalize-url.d.ts",
+      "default": "./dist/git/normalize-url.js"
+    },
+    "./git/repo-identity": {
+      "types": "./dist/git/repo-identity.d.ts",
+      "default": "./dist/git/repo-identity.js"
+    },
+    "./git/origin-id": {
+      "types": "./dist/git/origin-id.d.ts",
+      "default": "./dist/git/origin-id.js"
+    },
+    "./git/sha256": {
+      "types": "./dist/git/sha256.d.ts",
+      "default": "./dist/git/sha256.js"
+    },
+    "./git/pull-request-detection": {
+      "types": "./dist/git/pull-request-detection.d.ts",
+      "default": "./dist/git/pull-request-detection.js"
+    },
+    "./history-paging": {
+      "types": "./dist/history-paging.d.ts",
+      "default": "./dist/history-paging.js"
+    },
+    "./sse": {
+      "types": "./dist/sse.d.ts",
+      "default": "./dist/sse.js"
+    },
+    "./models/types": {
+      "types": "./dist/models/types.d.ts",
+      "default": "./dist/models/types.js"
+    },
+    "./models/model-info": {
+      "types": "./dist/models/model-info.d.ts",
+      "default": "./dist/models/model-info.js"
+    },
+    "./models/model-reasoning": {
+      "types": "./dist/models/model-reasoning.d.ts",
+      "default": "./dist/models/model-reasoning.js"
+    }
+  },
+  "files": [
+    "dist"
+  ],
+  "publishConfig": {
+    "access": "public"
+  },
+  "license": "MIT",
+  "scripts": {
+    "build": "tsc",
+    "test": "vitest",
+    "test:run": "vitest run",
+    "coverage": "vitest run --coverage"
+  },
+  "dependencies": {
+    "@plusplusoneplusplus/coc-core": "^0.1.0"
+  },
+  "devDependencies": {
+    "@types/node": "^20.0.0",
+    "@vitest/coverage-v8": "^4.1.10",
+    "typescript": "^5.3.0",
+    "vitest": "^4.1.10"
+  },
+  "engines": {
+    "node": ">=24"
+  }
+}

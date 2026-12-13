@@ -13,8 +13,8 @@ import {
     needsRelocationCheck,
     batchRelocateAnchors,
     BaseAnchorData,
-    AnchorRelocationResult
-} from '../../src/editor';
+    AnchorRelocationResult,
+} from '../../src/editor/anchor';
 
 // ---------------------------------------------------------------------------
 // Helpers

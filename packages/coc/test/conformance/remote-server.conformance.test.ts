@@ -1,0 +1,88 @@
+import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { Code } from '@connectrpc/connect';
+import { RemoteServerKind, RemoteServerService } from '@plusplusoneplusplus/coc-api';
+import { conformanceTargets, type ConformanceTarget } from './targets';
+import { expectCode, uniqueLabel } from './helpers';
+
+/** A URL nothing listens on, so health checks fail fast without the network. */
+const DEAD_URL = 'http://127.0.0.1:9';
+
+describe.each(conformanceTargets())('RemoteServerService ($name)', (factory) => {
+    let t: ConformanceTarget;
+    beforeAll(async () => { t = await factory.start(); });
+    afterAll(async () => { await t?.close(); });
+
+    it('starts with no remote servers on a fresh data directory', async () => {
+        if (!t.isolated) return;
+        const { servers } = await t.client(RemoteServerService).listRemoteServers({});
+        expect(servers).toEqual([]);
+    });
+
+    it('adds, lists, renames and removes a URL server', async () => {
+        const client = t.client(RemoteServerService);
+        const label = uniqueLabel('conformance');
+        const { server } = await client.addRemoteServer({ kind: RemoteServerKind.URL, label, address: DEAD_URL });
+        try {
+            expect(server?.id).toBeTruthy();
+            expect(server?.label).toBe(label);
+            expect(server?.kind).toBe(RemoteServerKind.URL);
+            expect(server?.address).toBe(DEAD_URL);
+
+            const listed = (await client.listRemoteServers({})).servers.find(s => s.id === server!.id);
+            expect(listed?.label).toBe(label);
+
+            const renamed = `${label}-renamed`;
+            const { server: updated } = await client.updateRemoteServer({
+                server: { ...server!, label: renamed, address: 'http://ignored.invalid' },
+                updateMask: { paths: ['label'] },
+            });
+            expect(updated?.label).toBe(renamed);
+            expect(updated?.address).toBe(DEAD_URL);
+            expect((await client.listRemoteServers({})).servers.find(s => s.id === server!.id)?.label).toBe(renamed);
+        } finally {
+            await client.removeRemoteServer({ id: server!.id });
+        }
+        expect((await client.listRemoteServers({})).servers.some(s => s.id === server!.id)).toBe(false);
+    });
+
+    it('reports an unreachable server as offline rather than failing the call', async () => {
+        const client = t.client(RemoteServerService);
+        const tested = await client.testRemoteServer({ kind: RemoteServerKind.URL, address: DEAD_URL });
+        expect(tested.online).toBe(false);
+        expect(tested.error).not.toBe('');
+
+        const { server } = await client.addRemoteServer({ kind: RemoteServerKind.URL, label: uniqueLabel('health'), address: DEAD_URL });
+        try {
+            const { health } = await client.getRemoteServerHealth({ id: server!.id });
+            expect(health?.serverId || server!.id).toBe(server!.id);
+            expect(health?.online).toBe(false);
+        } finally {
+            await client.removeRemoteServer({ id: server!.id });
+        }
+    });
+
+    it('requires a kind to add or test a server', async () => {
+        const client = t.client(RemoteServerService);
+        await expectCode(client.addRemoteServer({ label: 'x', address: DEAD_URL }), Code.InvalidArgument);
+        await expectCode(client.testRemoteServer({ address: DEAD_URL }), Code.InvalidArgument);
+    });
+
+    it('rejects update masks it cannot apply', async () => {
+        const client = t.client(RemoteServerService);
+        const { server } = await client.addRemoteServer({ kind: RemoteServerKind.URL, label: uniqueLabel('mask'), address: DEAD_URL });
+        try {
+            await expectCode(client.updateRemoteServer({ server: { ...server!, id: 'renamed-id' }, updateMask: { paths: ['label'] } }), Code.NotFound);
+            await expectCode(client.updateRemoteServer({ server: server!, updateMask: { paths: ['id'] } }), Code.InvalidArgument);
+            await expectCode(client.updateRemoteServer({ updateMask: { paths: ['label'] } }), Code.InvalidArgument);
+        } finally {
+            await client.removeRemoteServer({ id: server!.id });
+        }
+    });
+
+    it('answers not_found for an unknown id and invalid_argument for an empty one', async () => {
+        const client = t.client(RemoteServerService);
+        await expectCode(client.removeRemoteServer({ id: 'no-such-server' }), Code.NotFound);
+        await expectCode(client.getRemoteServerHealth({ id: 'no-such-server' }), Code.NotFound);
+        await expectCode(client.removeRemoteServer({ id: '' }), Code.InvalidArgument);
+    });
+});

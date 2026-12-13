@@ -4,7 +4,7 @@ import {
     buildDiffAIPrompt,
     DEFAULT_AI_COMMANDS,
 } from '../../src/server/tasks/comments/diff-comments-ai';
-import type { DiffComment } from '@plusplusoneplusplus/forge';
+import type { DiffComment } from '@plusplusoneplusplus/coc-shared';
 
 function makeDiffComment(overrides: Partial<DiffComment> = {}): DiffComment {
     return {

@@ -46,7 +46,10 @@ import {
     type PrDetailLike,
 } from './prChatAssociation';
 import { detectCommitsInToolGroup, type ToolCallLike } from './commitDetection';
-import { collectToolCallsFromTurns, type ToolCallBearingTurn } from '@plusplusoneplusplus/forge/git/pull-request-detection';
+import {
+    collectToolCallsFromTurns,
+    type ToolCallBearingTurn,
+} from '@plusplusoneplusplus/coc-shared/git/pull-request-detection';
 import { PR_STATUS_POLL_INTERVAL_MS, shouldPollPrStatusItems } from './prStatusFreshness';
 import type { PrAutoMergeInfo, PrStatusCardItem, PrStatusCardPr } from './PrStatusCard';
 import { applyCachedPrStatusRow, prStatusRowCacheKey, readPrStatusRow, rememberPrStatusRow } from './prStatusRowCache';
