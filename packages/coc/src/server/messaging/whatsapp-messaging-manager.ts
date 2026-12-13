@@ -47,7 +47,6 @@ export class WhatsAppMessagingManager {
     private reconnectHandler: (() => Promise<void> | void) | null = null;
     private disposeHandler: (() => void) | null = null;
     private connectionResetHandler: (() => void) | null = null;
-    private mirrorDisconnectHandler: (() => void | Promise<void>) | null = null;
     private inboundLifetime = new AbortController();
     private readonly createBot: BotFactory;
     private readonly pendingStarts = new Set<Promise<void>>();
@@ -93,7 +92,6 @@ export class WhatsAppMessagingManager {
 
     getMirrorAccountKey(): string | undefined { return this.bot?.getMirrorAccountKey?.(); }
 
-    setMirrorDisconnectHandler(handler: () => void | Promise<void>): void { this.mirrorDisconnectHandler = handler; }
 
     setMessageHandler(handler: (message: InboundWAMessage, signal?: AbortSignal) => Promise<void>): void {
         this.messageHandler = handler;
@@ -144,7 +142,6 @@ export class WhatsAppMessagingManager {
 
     async connect(repair = false): Promise<void> {
         if (!this.config.enabled) throw new Error('WhatsApp integration is disabled');
-        const mirrorStop = repair ? Promise.resolve().then(() => this.mirrorDisconnectHandler?.()) : undefined;
         const generation = ++this.generation;
         this.resetConnection();
         const oldBot = this.bot;
@@ -153,7 +150,7 @@ export class WhatsAppMessagingManager {
         this.error = null;
         this.qr = null;
         try {
-            await Promise.all([oldBot?.stop(), mirrorStop]);
+            await oldBot?.stop();
             await Promise.allSettled([...this.pendingStarts]);
             if (generation !== this.generation || !this.config.enabled) return;
             if (repair) {
@@ -227,17 +224,16 @@ export class WhatsAppMessagingManager {
         }
     }
 
-    disconnectForShutdown(): Promise<void> { return this.disconnect(true); }
+    disconnectForShutdown(): Promise<void> { return this.disconnect(); }
 
-    async disconnect(preserveMirror = false): Promise<void> {
-        const mirrorStop = !preserveMirror ? Promise.resolve().then(() => this.mirrorDisconnectHandler?.()) : undefined;
+    async disconnect(): Promise<void> {
         ++this.generation;
         this.resetConnection();
         const bot = this.bot;
         this.bot = null;
         this.status = 'disconnected';
         this.qr = null;
-        await Promise.all([bot?.stop(), mirrorStop]);
+        await bot?.stop();
     }
 
     private connectedBot(): Bot {

@@ -5,7 +5,6 @@ import type { ProcessStore } from '@plusplusoneplusplus/forge';
 import { DELEGATED_JOBS_FILE } from '../../delegation/delegated-job-store';
 import { REMOTE_DELEGATION_REQUESTS_FILE } from '../../delegation/remote-delegation-request-store';
 import { REMOTE_DELEGATION_ADMISSIONS_FILE } from '../../delegation/remote-delegation-admission-store';
-import { SENTINEL_MIRROR_OUTBOX_FILE } from '../../messaging/sentinel-mirror-outbox';
 import { TEAMS_CHANNEL_BINDINGS_FILE } from '../../messaging/teams-channel-binding';
 import { EMPTY_COLLECT_RESULT, type StorageSnapshotDomain } from './types';
 import { getErrorMessage, listRepoFiles } from './snapshot-fs';
@@ -81,6 +80,9 @@ const OPTIONAL_SENTINEL_TODO_TABLES = [
 const SENTINEL_TODO_TABLES = [
     'sentinel_todo_jobs', 'sentinel_todo_items', 'sentinel_todo_ledgers',
 ] as const;
+
+/** Per-repo JSON ledger left by the removed Sentinel mirror. */
+const SENTINEL_MIRROR_OUTBOX_FILE = 'sentinel-mirror-outbox.json';
 
 const SENTINEL_MIRROR_TABLES = [
     'sentinel_mirror_receipts', 'sentinel_mirror_deliveries', 'sentinel_mirror_requests', 'sentinel_mirror_imports',

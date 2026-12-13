@@ -20,7 +20,6 @@ import { SqliteProcessStore, toQueueProcessId } from '@plusplusoneplusplus/forge
 import type { InboundTeamsMessage } from '@plusplusoneplusplus/coc-connector/teams';
 import { TeamsMessagingManager } from '../../src/server/messaging/teams-messaging-manager';
 import { WhatsAppMessagingManager } from '../../src/server/messaging/whatsapp-messaging-manager';
-import { SentinelMirrorService } from '../../src/server/messaging/sentinel-mirror-service';
 import { MessagingJobNotices } from '../../src/server/messaging/job-notices';
 import { DelegatedJobResults } from '../../src/server/delegation/delegated-job-results';
 import { RemoteDelegationResults } from '../../src/server/delegation/remote-delegation-results';
@@ -634,17 +633,9 @@ describe('registerAllRoutes', () => {
         expect(JSON.parse(res.body)).toMatchObject({ code, partial: false, removedEntries: 0 });
     });
 
-    it.each([true, false])('subscribes messaging workers to queue lifecycle events with mirror projections (%s)', async hasMirrorProjections => {
+    it('subscribes messaging workers to queue lifecycle events', async () => {
         const queueFacade = makeQueueFacade();
         const store = makeStore();
-        if (hasMirrorProjections) {
-            store.getProcessOwnerProjection = vi.fn().mockResolvedValue(undefined);
-            store.hasRelayRequestAdmission = vi.fn().mockResolvedValue(false);
-            store.hasRelayReceiptTurn = vi.fn().mockResolvedValue(false);
-            store.getRelayRequestProjection = vi.fn().mockResolvedValue({ found: false, pending: false, closed: false });
-        }
-        const start = vi.spyOn(SentinelMirrorService.prototype, 'start');
-        const dispose = vi.spyOn(SentinelMirrorService.prototype, 'dispose');
         const shutdown = vi.spyOn(WhatsAppMessagingManager.prototype, 'setDisposeHandler');
         const opts = makeOpts({ queueFacade, store, dataDir: tmpDir });
         registerAllRoutes([], opts);
@@ -667,15 +658,11 @@ describe('registerAllRoutes', () => {
                 // One server-owned reaction coordinator survives native reconfiguration.
                 'taskCompleted', 'taskFailed', 'taskCancelled',
                 'taskCompleted', 'taskFailed', 'taskCancelled',
-                ...(hasMirrorProjections ? ['taskCompleted', 'taskFailed', 'taskCancelled'] : []),
             ]);
-            expect(start).toHaveBeenCalledTimes(hasMirrorProjections ? 1 : 0);
-            expect(opts.runtimeConfigService?.onChange).toHaveBeenCalledWith(expect.any(Function));
         } finally {
             shutdown.mock.calls[0][0]();
             await Promise.resolve();
         }
-        expect(dispose).toHaveBeenCalledTimes(hasMirrorProjections ? 1 : 0);
     });
 
     it('restores outbound receipts before result recovery can schedule connector sends', async () => {
