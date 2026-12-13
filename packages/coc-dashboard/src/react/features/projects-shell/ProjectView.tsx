@@ -665,7 +665,12 @@ function ResourcePanel({ scope, taskId, panelChatId = taskId, layoutWidth, sideT
     const workspaceId = scopeWorkspace(scope);
     const project = scope.kind === 'project' ? scope.project : null;
     const { members } = useGroupMembers(project);
-    const targets = useMemo(() => (project?.kind === 'group' && members ? repoGroupDockTargets(workspaceId, members) : undefined), [project?.kind, members, workspaceId]);
+    // A project's own folder holds only its settings, so the panel browses its
+    // repos and folders; with none attached (or none reachable) it has no files.
+    const targets = useMemo(() => (project?.kind === 'group' && members
+        ? repoGroupDockTargets(workspaceId, members).filter(target => target.workspaceId !== workspaceId)
+        : undefined), [project?.kind, members, workspaceId]);
+    const noFiles = !!targets && !targets.some(target => !target.disabled);
     // Dragging it wider stops where the chat on the left would get narrower
     // than its minimum, measured against the real row, not the classic layout.
     const dock = useWorkspaceDock(workspaceId, targets, PROJECT_PANEL_INITIAL_WIDTH, layoutWidth);
@@ -699,6 +704,8 @@ function ResourcePanel({ scope, taskId, panelChatId = taskId, layoutWidth, sideT
                 hostTabs={hostTabs}
                 workspaceRootPath={project?.kind === 'repo' ? project.rootPath : undefined}
                 targets={targets}
+                filesPlaceholder={noFiles ? 'Attach a repo or folder to browse files.' : undefined}
+                explorerDeepLink={false}
                 repoGroup={project?.kind === 'group' ? {
                     id: workspaceId,
                     name: project.name,
