@@ -328,6 +328,8 @@ export interface ProcessIndexEntry {
     archived?: boolean;
     /** Projects look: the chat's last Resolve / Reopen (`metadata.threadResolution`). */
     resolution?: { resolved: boolean; at: string };
+    /** Summaries only: cleaned start of the latest non-empty assistant reply (~200 chars), the row's status line. */
+    lastReplyPreview?: string;
     /** Chat mode used by list visibility filters. */
     mode?: string;
     /** Work-item owner used to keep work-item chats out of the Chats tab. */

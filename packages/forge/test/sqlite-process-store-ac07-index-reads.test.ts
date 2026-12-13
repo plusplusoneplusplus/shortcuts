@@ -6,6 +6,7 @@ import { SqliteProcessStore } from '../src/sqlite-process-store';
 import { SqliteTaskGroupStore, CHAT_FOLDER_GROUP_TYPE } from '../src/task-group-store';
 import type { ProcessFilter, ProcessIndexEntry } from '../src/process-store';
 import type { AIProcess } from '../src/ai/process-types';
+import { computeMessagePreview } from '../src/utils/message-preview';
 
 const stores: SqliteProcessStore[] = [];
 const dirs: string[] = [];
@@ -26,14 +27,17 @@ type IndexRow = {
     end_time: string | null; prompt_preview: string | null; error: string | null;
     parent_process_id: string | null; title: string | null; custom_title: string | null;
     last_message_preview: string | null; last_event_at: string | null; pinned_at: string | null;
-    archived: number; compaction_json: string | null; bot_control_json?: string | null; thread_resolution_json?: string | null; pending_ask_user_count?: number | null;
+    archived: number; compaction_json: string | null; bot_control_json?: string | null; thread_resolution_json?: string | null; last_reply_preview?: string | null; pending_ask_user_count?: number | null;
 };
 const summarySelect = `id, workspace_id, status, type, start_time, end_time, prompt_preview, error,
     parent_process_id, title, custom_title, last_message_preview, last_event_at, pinned_at, archived,
     COALESCE(json_array_length(json_extract(metadata, '$.__pendingAskUser')), 0) AS pending_ask_user_count,
     json_extract(metadata, '$.compaction') AS compaction_json,
     metadata -> '$.botControl' AS bot_control_json,
-    json_extract(metadata, '$.threadResolution') AS thread_resolution_json`;
+    json_extract(metadata, '$.threadResolution') AS thread_resolution_json,
+    (SELECT substr(t.content, 1, 400) FROM conversation_turns t
+     WHERE t.process_id = processes.id AND t.role = 'assistant' AND trim(COALESCE(t.content, '')) <> ''
+     ORDER BY t.turn_index DESC LIMIT 1) AS last_reply_preview`;
 const recentSelect = `id, workspace_id, status, type, start_time, end_time,
     prompt_preview, error, parent_process_id, title, custom_title, last_message_preview,
     last_event_at, pinned_at, archived, json_extract(metadata, '$.compaction') AS compaction_json`;
@@ -68,6 +72,8 @@ function originalEntry(row: IndexRow, summary: boolean): ProcessIndexEntry {
     common.compaction = row.compaction_json ? JSON.parse(row.compaction_json) : undefined;
     if (summary) common.botControl = row.bot_control_json ? JSON.parse(row.bot_control_json) : undefined;
     if (summary && row.thread_resolution_json) common.resolution = JSON.parse(row.thread_resolution_json);
+    const lastReplyPreview = summary ? computeMessagePreview(row.last_reply_preview?.replace(/`([^`\n]+)`/g, '$1'), 200) : undefined;
+    if (lastReplyPreview) common.lastReplyPreview = lastReplyPreview;
     return common;
 }
 
@@ -154,6 +160,14 @@ describe('AC-07 typed summary/recent reads versus original SQL', () => {
             .run('{"state":"active","source":"teams","controllerKey":"teams-bridge","controllerLabel":"Teams bridge"}', 'one');
         db.prepare(`UPDATE processes SET metadata = json_set(metadata, '$.threadResolution', json(?)) WHERE id = ?`)
             .run('{"resolved":true,"at":"2026-03-02T00:00:00.000Z"}', 'three');
+        // Status line: the latest assistant reply with text, skipping a later empty one and user turns.
+        const turn = (role: 'user' | 'assistant', content: string, turnIndex: number) =>
+            store.appendConversationTurn('one', () => ({ role, content, turnIndex, timestamp: new Date('2026-01-02T00:00:00Z') }));
+        await turn('user', 'Fix the build', 0);
+        await turn('assistant', 'Looking at `build.ts`', 1);
+        await turn('assistant', '## Done\n\nThe **build** passes now. ' + 'x'.repeat(500), 2);
+        await turn('assistant', '   ', 3);
+        await turn('user', 'thanks', 4);
         const groups = new SqliteTaskGroupStore(db);
         const timestamp = '2026-01-01T00:00:00Z';
         groups.upsertGroup({ groupId: 'folder', workspaceId: 'ws-a', type: CHAT_FOLDER_GROUP_TYPE,
@@ -197,6 +211,10 @@ describe('AC-07 typed summary/recent reads versus original SQL', () => {
             }), oracle.rows);
         }
         expect(originalSummaries(store, { workspaceId: 'ws-a' }).entries.find(entry => entry.id === 'one')?.folderId).toBe('folder-later');
+        const one = (await store.getProcessSummaries({ workspaceId: 'ws-a' })).entries.find(entry => entry.id === 'one');
+        expect(one?.lastReplyPreview).toMatch(/^## Done The \*\*build\*\* passes now\. x+$/);
+        expect(one?.lastReplyPreview).toHaveLength(200);
+        expect((await store.getProcessSummaries({ workspaceId: 'ws-b' })).entries[0].lastReplyPreview).toBeUndefined();
     });
 
     it('rejects unsupported schema versions for both new reads', async () => {

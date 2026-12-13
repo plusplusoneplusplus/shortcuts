@@ -11,17 +11,17 @@ import { createContext, useContext, useEffect, useRef, useState } from 'react';
 import { cn } from '../../ui';
 import { ThreadStateDot } from './ThreadStateDot';
 import { RowMenuButton, type RowMenuItem } from './RowMenu';
-import { hasPullRequestsToReview, pinKey, prLabel, timeAgo, type ShellChat, type ThreadResolution } from './projectsModel';
+import { ThreadPrChip } from './ThreadPrChip';
+import { hasPullRequestsToReview, pinKey, timeAgo, type ShellChat, type ThreadResolution } from './projectsModel';
 import type { RemoteProjectChat, SandboxPullRequestState } from '@plusplusoneplusplus/coc-client';
 import { useReposOptional } from '../../contexts/ReposContext';
-import { PR_STATE_COLORS, PrStateIcon } from '../../shared/link-chips/LinkChips';
 import { findWorkspaceForPr, loadLinkChip, loadPrChip, prChipKey, readLinkChip, useLinkChipsVersion, type PrChipData } from '../../shared/link-chips/linkChipData';
 import { parsePrLinkHref } from '../../shared/link-chips/linkChipModel';
 
 export interface ThreadItem {
     id: string;
     title: string;
-    /** Second line: the opening prompt, or which chat started this thread. */
+    /** Second line: the latest reply (the live status line), else the opening prompt or which chat started this thread. */
     subtitle: string;
     state: ShellChat['state'];
     activityAt?: string;
@@ -33,6 +33,10 @@ export interface ThreadItem {
     processId?: string;
     /** Pull requests the thread opened (sandbox threads). */
     pullRequests?: RemoteProjectChat['pullRequests'];
+    /** Pull requests bound to a local chat, by repo workspace and number (shown only; they don't move the row's group). */
+    boundPrs?: Array<{ workspaceId: string; number: string }>;
+    /** Artifacts the thread saved, newest first: a count chip on the row that lists them. */
+    artifacts?: Array<{ id: string; title: string }>;
     /** The thread's last Resolve / Reopen. */
     resolution?: ThreadResolution;
     /** Shown under Resolved (see {@link isThreadResolved}). */
@@ -187,6 +191,8 @@ export interface ThreadActions {
     onArchive?: (ids: string[]) => void;
     /** Mark a finished local chat read or unread. */
     onMarkRead?: (id: string, read: boolean) => void;
+    /** Open an artifact shown on a row. */
+    onOpenArtifact?: (id: string, title: string) => void;
 }
 
 /** Sandbox threads live on another server: only Resolve / Reopen applies to them. */
@@ -368,24 +374,20 @@ export function ThreadList({ items: storedItems, taskId, actions }: { items: Thr
                                     {renaming === item.id && actions.onRename
                                         ? <span className="flex min-w-0 flex-1 py-2 pr-2"><RenameField title={item.title} onSubmit={title => actions.onRename!(item.id, title)} onDone={() => setRenaming(null)} /></span>
                                         : (
+                                            <div className="flex min-w-0 flex-1 flex-col">
                                             <button type="button" onClick={() => (selecting ? toggleSelected(item.id) : actions.onOpen(item.id))} data-testid="projects-panel-thread-row"
                                                 className="flex min-w-0 flex-1 items-start gap-2.5 rounded-lg py-2 pr-2 text-left">
                                                 <span className="flex min-w-0 flex-1 flex-col">
                                                     <span className={cn('truncate text-[13px] text-[#1e1e1e] dark:text-[#e0e0e0]', item.unread ? 'font-semibold' : 'font-medium')}>{item.title}</span>
-                                                    {item.subtitle && <span className="truncate text-[12px] text-[#616161] dark:text-[#a0a0a0]">{item.subtitle}</span>}
-                                                    {item.pullRequests?.map(pr => (
-                                                        <span key={pr.url} data-testid="projects-thread-pr" data-state={pr.state ?? 'open'} title={`${prLabel(pr.url)} · ${pr.state ?? 'open'}`}
-                                                            className={cn('mt-0.5 flex min-w-0 items-center gap-1 truncate text-[11.5px]', PR_STATE_COLORS[pr.state ?? 'open'])}>
-                                                            <span className="flex-none"><PrStateIcon state={pr.state ?? 'open'} /></span>
-                                                            <span className="truncate">{prLabel(pr.url)} <span className="text-[#616161] dark:text-[#a0a0a0]">· {pr.name}</span></span>
-                                                        </span>
-                                                    ))}
+                                                    {item.subtitle && <span data-testid="projects-thread-status" className="truncate text-[12px] text-[#616161] dark:text-[#a0a0a0]">{item.subtitle}</span>}
                                                 </span>
                                                 <span className={cn('flex flex-none items-center gap-1.5 text-[11px] text-[#8a8a8a]', menuItems.length > 0 && 'group-hover/thread:invisible')}>
                                                     {item.unread && <span role="img" aria-label="Unread" data-testid="projects-thread-unread" className="h-2 w-2 rounded-full bg-[#0078d4]" />}
                                                     {timeAgo(item.activityAt)}
                                                 </span>
                                             </button>
+                                            <ThreadRowOutputs item={item} onOpenArtifact={actions.onOpenArtifact} />
+                                            </div>
                                         )}
                                     {menuItems.length > 0 && renaming !== item.id && (
                                         <div className="absolute right-0 top-1.5 h-6 w-7">
@@ -421,6 +423,39 @@ export function ThreadList({ items: storedItems, taskId, actions }: { items: Thr
                     )}
                     <button type="button" onClick={clearSelection} aria-label="Clear selection" data-testid="projects-thread-bulk-clear"
                         className="rounded-md px-1.5 py-0.5 hover:bg-white/15">✕</button>
+                </div>
+            )}
+        </div>
+    );
+}
+
+const ARTIFACT_ICON = <svg aria-hidden="true" width="12" height="12" viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.4"><rect x="5" y="2" width="8.5" height="10" rx="1.5" /><path d="M3 5v8a1.5 1.5 0 0 0 1.5 1.5H10" /></svg>;
+
+/** A row's outputs under its status line: its PRs with CI state, and a chip that lists its artifacts. */
+function ThreadRowOutputs({ item, onOpenArtifact }: { item: ThreadItem; onOpenArtifact?: (id: string, title: string) => void }) {
+    const prs = [
+        ...(item.pullRequests ?? []).map(pr => ({ key: pr.url, ref: { url: pr.url, name: pr.name, state: pr.state } })),
+        ...(item.boundPrs ?? []).map(pr => ({ key: `${pr.workspaceId}#${pr.number}`, ref: pr })),
+    ];
+    const artifacts = onOpenArtifact ? item.artifacts ?? [] : [];
+    if (prs.length === 0 && artifacts.length === 0) return null;
+    return (
+        <div className="-mt-1 flex flex-col gap-1 pb-2 pr-2" data-testid="projects-thread-outputs">
+            {prs.length > 0 && (
+                <div className="flex min-w-0 flex-wrap items-center gap-x-3 gap-y-0.5">
+                    {prs.map(pr => <ThreadPrChip key={pr.key} pr={pr.ref} />)}
+                </div>
+            )}
+            {artifacts.length > 0 && (
+                <div className="relative h-5 w-fit">
+                    <RowMenuButton items={artifacts.map(a => ({ id: a.id, label: a.title || 'Untitled' }))} name={`${item.title} artifacts`}
+                        onSelect={id => onOpenArtifact!(id, artifacts.find(a => a.id === id)?.title || 'Untitled')}
+                        buttonTestId="projects-thread-artifacts" menuTestId="projects-thread-artifacts-menu" itemTestIdPrefix="projects-thread-artifact-"
+                        trigger={{
+                            label: artifacts.length === 1 ? '1 artifact' : `${artifacts.length} artifacts`,
+                            className: 'inline-flex h-5 items-center gap-1 rounded-full border border-[#e0e0e0] px-1.5 text-[11px] text-[#616161] hover:bg-[#ececec] dark:border-[#3c3c3c] dark:text-[#a0a0a0] dark:hover:bg-[#2a2d2e]',
+                            content: <>{ARTIFACT_ICON}{artifacts.length}</>,
+                        }} />
                 </div>
             )}
         </div>

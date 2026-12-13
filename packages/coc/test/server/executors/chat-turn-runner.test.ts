@@ -233,6 +233,12 @@ describe('buildChatTurnSendOptions', () => {
         expect(warm.warmKey).toBe('proc-42');
     });
 
+    it('pins the warm client only for a warm orchestrator turn', () => {
+        expect('pinWarm' in buildChatTurnSendOptions(sendInput({ keepWarm: true }))).toBe(false);
+        expect('pinWarm' in buildChatTurnSendOptions(sendInput({ keepWarm: false, pinWarm: true }))).toBe(false);
+        expect(buildChatTurnSendOptions(sendInput({ keepWarm: true, pinWarm: true })).pinWarm).toBe(true);
+    });
+
     it('sends no tools field when the bundle is empty', () => {
         expect(buildChatTurnSendOptions(sendInput({ tools: [] })).tools).toBeUndefined();
     });

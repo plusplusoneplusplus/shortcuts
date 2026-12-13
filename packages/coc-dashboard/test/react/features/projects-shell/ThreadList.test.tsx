@@ -43,8 +43,7 @@ describe('withLivePullRequestStates', () => {
         render(<ThreadList items={[{ ...row, pullRequests: [pr('https://github.com/o/r/pull/1287', 'merged')] }]} taskId={null} actions={{ onOpen: vi.fn() }} />);
         const chip = screen.getByTestId('projects-thread-pr');
         expect(chip.getAttribute('data-state')).toBe('merged');
-        expect(chip.className).toContain('text-[#8250df]');
-        expect(chip.querySelector('svg')).not.toBeNull();
+        expect(chip.querySelector('.text-\\[\\#8250df\\] svg')).not.toBeNull();
         expect(chip.textContent).toContain('#1287');
     });
 
@@ -241,6 +240,34 @@ describe('ThreadList', () => {
         expect(screen.getByTestId('projects-thread-show-more').textContent).toBe('Show less');
         fireEvent.click(screen.getByTestId('projects-thread-show-more'));
         expect(screen.getAllByTestId('projects-panel-thread-item')).toHaveLength(5);
+    });
+
+    it('lists a thread\'s artifacts from its chip and opens the one picked', () => {
+        const onOpenArtifact = vi.fn();
+        const withArtifacts: ThreadItem[] = [{ ...items[0], artifacts: [{ id: 'x1', title: 'Plan' }, { id: 'x2', title: '' }] }];
+        render(<ThreadList items={withArtifacts} taskId={null} actions={{ onOpen: vi.fn(), onOpenArtifact }} />);
+        const chip = screen.getByTestId('projects-thread-artifacts');
+        expect(chip.textContent).toBe('2');
+        expect(chip.getAttribute('aria-label')).toBe('2 artifacts');
+        fireEvent.click(chip);
+        const menu = screen.getByTestId('projects-thread-artifacts-menu');
+        expect(within(menu).getAllByRole('menuitem').map(el => el.textContent)).toEqual(['Plan', 'Untitled']);
+        fireEvent.click(screen.getByTestId('projects-thread-artifact-x2'));
+        expect(onOpenArtifact).toHaveBeenCalledWith('x2', 'Untitled');
+    });
+
+    it('shows PR chips for sandbox and bound PRs, and no artifact chip without an open action', () => {
+        const withPrs: ThreadItem[] = [{
+            ...items[0],
+            pullRequests: [{ name: 'app', url: 'https://github.com/o/r/pull/7' }],
+            boundPrs: [{ workspaceId: 'ws', number: '9' }],
+            artifacts: [{ id: 'x1', title: 'Plan' }],
+        }];
+        render(<ThreadList items={withPrs} taskId={null} actions={{ onOpen: vi.fn() }} />);
+        const prs = screen.getAllByTestId('projects-thread-pr');
+        expect(prs.map(el => el.textContent)).toEqual(['#7', '#9']);
+        expect(prs[0].getAttribute('href')).toBe('https://github.com/o/r/pull/7');
+        expect(screen.queryByTestId('projects-thread-artifacts')).toBeNull();
     });
 
     it('has no Show more for five rows or fewer', () => {

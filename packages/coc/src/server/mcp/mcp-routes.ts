@@ -5,7 +5,8 @@
  * session outlives its request. The endpoint answers 404 while it is switched
  * off (checked per request, so toggling `features.mcpServer` needs no restart)
  * and 403 unless both the peer address and the `Host`/`Origin` headers are
- * loopback, which keeps LAN peers, tunnels and DNS-rebinding pages out.
+ * loopback, which keeps LAN peers and DNS-rebinding pages out. Another CoC
+ * server reaches it through a tunnel's loopback forward (`send_message`).
  */
 
 import type * as http from 'http';
@@ -15,7 +16,7 @@ import { isLoopbackOrigin } from '../shared/cors';
 import { getServerLogger } from '../logging/server-logger';
 import type { RemoteServerSource } from '../servers/workspace-directory';
 import type { ServerListRow } from '../servers/server-list';
-import { createChatToolsServer, type ChatToolsClient, type ChatToolsRemote } from './chat-tools';
+import { createChatToolsServer, type ChatToolsClient, type ChatToolsOptions, type ChatToolsRemote } from './chat-tools';
 
 export const MCP_PATH = '/mcp';
 
@@ -28,6 +29,8 @@ export interface McpRouteOptions {
     getRemotes?: () => ChatToolsRemote[];
     /** This machine and the registered remotes with sandbox capacity (`list_remote_servers`). */
     listServers?: () => Promise<ServerListRow[]>;
+    /** Start a sandbox thread on this server (`send_message` for other CoC servers). */
+    startSandboxThread?: ChatToolsOptions['startSandboxThread'];
 }
 
 /**
@@ -99,7 +102,7 @@ async function handleMcpRequest(req: http.IncomingMessage, res: http.ServerRespo
         return;
     }
 
-    const server = createChatToolsServer(options.getClient(), { getRemotes: options.getRemotes, listServers: options.listServers });
+    const server = createChatToolsServer(options.getClient(), { getRemotes: options.getRemotes, listServers: options.listServers, startSandboxThread: options.startSandboxThread });
     const transport = new StreamableHTTPServerTransport({ sessionIdGenerator: undefined, enableJsonResponse: true });
     res.on('close', () => {
         void transport.close();

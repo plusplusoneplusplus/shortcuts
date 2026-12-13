@@ -289,6 +289,8 @@ export interface PrewarmOptions {
      * context. This is not part of the warm-client key.
      */
     workingDirectory?: string;
+    /** Pin the warm client (no idle TTL); see `SendMessageOptions.pinWarm`. */
+    pinWarm?: boolean;
 }
 
 // ============================================================================
