@@ -241,7 +241,8 @@ hidden. It is laid out like the Claude app and is UI only:
   chats and their threads without the orchestrator itself, plus the project's
   sandbox threads. A row's second line is its status line: the start of the
   latest reply (`summary.lastReplyPreview` via `projectsModel.statusLine`),
-  else the prompt or "Started by". Under it, `ThreadPrChip` shows each PR (a
+  or a sandbox link's problem note (`remoteChatNote`); otherwise the row
+  shows only its title (no "Started by" or "Sandbox on" filler). Under it, `ThreadPrChip` shows each PR (a
   sandbox thread's `pullRequests`, a local chat's PR chat bindings from
   `useThreadPrBindings`) with its state icon (a sandbox PR's stored
   `state` until live detail loads; the same live state also decides the

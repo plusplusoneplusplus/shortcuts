@@ -34,6 +34,7 @@ Use this skill when the user asks you to **implement** a change in the codebase 
    - If the obvious implementation leads to an awkward API, improve the API first.
    - Make the smallest possible code changes to achieve the requested behavior.
    - Prefer existing patterns and utilities already used in the repo.
+   - **UI text shows only what the user doesn't already know.** Don't restate state, conditions or context that the screen already makes plain: who started a thread, where it runs, which section or tab it sits in, a status the icon, group heading or badge already shows, or the title in other words. Leave a line or label empty rather than fill it with filler. Use the words for something new, such as a live status, an error, or a next step the user has to take.
 
 5. **Add comprehensive tests**
    - Add or update tests to cover:
