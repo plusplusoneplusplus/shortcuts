@@ -21,6 +21,7 @@ import { ChatDetail } from '../chat/ChatDetail';
 import { NewChatArea } from '../chat/NewChatArea';
 import { ChatPreferencesProvider } from '../../contexts/ChatPreferencesContext';
 import { getSpaCocClient, getSpaCocClientErrorMessage } from '../../api/cocClient';
+import { moveChat, setChatArchived, setChatResolved } from '../../api/chatUpdates';
 import { LOCAL_SANDBOX_SERVER_ID, type ArtifactSummary, type ProjectRunOn, type ProjectSandboxSetup, type RemoteProjectChat } from '@plusplusoneplusplus/coc-client';
 import { getRepoGroup, updateProjectThreads, type ProjectModels, type ProjectThreadsState, type RepoGroupMember } from '../../repos/repoGroupService';
 import { RemoteChatPane, RemoteChatRows, RemoteComposer, RunOnPicker, SandboxSetupEditor, remoteChatNote, useRemoteProjectChats } from './RemoteProjectChats';
@@ -183,8 +184,7 @@ export function useChatResolutions(): [Record<string, ThreadResolution>, (id: st
     const [marks, setMarks] = useState<Record<string, ThreadResolution>>({});
     const mark = useCallback((id: string, resolved: boolean) => {
         setMarks(prev => ({ ...prev, [id]: { resolved, at: new Date().toISOString() } }));
-        getSpaCocClient().processes.resolve(id, resolved)
-            .then(({ resolution }) => setMarks(prev => ({ ...prev, [id]: resolution })))
+        setChatResolved(id, resolved)
             .catch(() => setMarks(prev => { const next = { ...prev }; delete next[id]; return next; }));
     }, []);
     return [marks, mark];
@@ -208,8 +208,7 @@ export function MoveChat({ scope, taskId, choices, bare = false }: { scope: Chat
         setBusy(true);
         setError(null);
         try {
-            const { process } = await getSpaCocClient().processes.move(taskId, target);
-            window.location.hash = chatHash(target, process.id);
+            window.location.hash = chatHash(target, await moveChat(taskId, target));
         } catch (err) {
             setError(getSpaCocClientErrorMessage(err, 'Could not move the chat.'));
         } finally {
@@ -523,7 +522,7 @@ export function useProjectThreads(scope: ChatScope | null, chats: ShellChat[], t
             onArchive: (ids: string[]) => {
                 setArchived(prev => new Set([...prev, ...ids]));
                 for (const id of ids) {
-                    getSpaCocClient().processes.archive(id, true).catch(err => {
+                    setChatArchived(id, true).catch(err => {
                         setArchived(prev => { const next = new Set(prev); next.delete(id); return next; });
                         toast?.addToast(getSpaCocClientErrorMessage(err, 'Could not archive the thread.'), 'error');
                     });

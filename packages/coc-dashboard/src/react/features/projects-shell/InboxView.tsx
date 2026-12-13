@@ -5,6 +5,7 @@
 
 import { useEffect, useMemo, useState } from 'react';
 import { getSpaCocClient } from '../../api/cocClient';
+import { setChatResolved } from '../../api/chatUpdates';
 import { ThreadStateBadge } from './ThreadStateDot';
 import { listRemoteProjectChats } from '../../repos/repoGroupService';
 import { chatHash, chatTitle, isThreadResolved, remoteChatHash, summaryStageInput, threadState, type ProcessSummaryLike, type ShellProject, type ThreadState } from './projectsModel';
@@ -77,7 +78,7 @@ export function InboxView({ items, projects }: { items: InboxItem[]; projects: S
     const [untraceable, setUntraceable] = useState<ReadonlySet<string>>(() => new Set());
     const resolve = (id: string) => {
         setResolved(prev => new Set(prev).add(id));
-        getSpaCocClient().processes.resolve(id, true).catch(() => {
+        setChatResolved(id, true).catch(() => {
             setResolved(prev => { const next = new Set(prev); next.delete(id); return next; });
         });
     };

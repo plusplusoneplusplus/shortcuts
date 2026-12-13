@@ -8,6 +8,8 @@ import * as http from 'http';
 import * as fs from 'fs';
 import * as os from 'os';
 import * as path from 'path';
+import { Code } from '@connectrpc/connect';
+import { ChatService, createCocClient, createCocTransport } from '@plusplusoneplusplus/coc-api';
 import { SqliteProcessStore, SqliteTaskGroupStore, CHAT_FOLDER_GROUP_TYPE } from '@plusplusoneplusplus/forge';
 import { createExecutionServer } from '../../src/server/index';
 import type { ExecutionServer } from '../../src/server/types';
@@ -158,6 +160,10 @@ describe('Chat Folder REST API', () => {
         return JSON.parse(res.body).folders as ChatFolder[];
     }
 
+    const chats = () => createCocClient(ChatService, createCocTransport({ baseUrl }));
+    const update = (id: string, chat: Record<string, unknown>, paths: string[]) => chats().updateChat({ chat: { id, ...chat }, updateMask: { paths } });
+    const setFolder = (id: string, folderId: string) => update(id, { folderId }, ['folder_id']);
+
     // ── Create / list ──────────────────────────────────────────────────
 
     describe('POST + GET /api/workspaces/:id/chat-folders', () => {
@@ -274,8 +280,8 @@ describe('Chat Folder REST API', () => {
             const folder = await createFolder('Auth rewrite');
             await addProcess('p1');
             await addProcess('p2');
-            await patchJSON(`${baseUrl}/api/processes/p1/folder`, { folderId: folder.id });
-            await patchJSON(`${baseUrl}/api/processes/p2/folder`, { folderId: folder.id });
+            await setFolder('p1', folder.id);
+            await setFolder('p2', folder.id);
 
             const res = await deleteJSON(`${baseUrl}/api/workspaces/${wsId}/chat-folders/${folder.id}`);
             expect(res.status).toBe(200);
@@ -301,108 +307,104 @@ describe('Chat Folder REST API', () => {
         });
     });
 
-    // ── Single move ────────────────────────────────────────────────────
+    // ── Filing a chat (ChatService.UpdateChat folder_id) ─────────────────
 
-    describe('PATCH /api/processes/:id/folder', () => {
-        it('files a process, then re-files it into another folder without leaving two memberships', async () => {
+
+    describe('UpdateChat folder_id', () => {
+        it('files a chat, then re-files it into another folder without leaving two memberships', async () => {
             const a = await createFolder('Auth rewrite');
             const b = await createFolder('Perf: chat list');
             await addProcess('p1');
 
-            let res = await patchJSON(`${baseUrl}/api/processes/p1/folder`, { folderId: a.id });
-            expect(res.status).toBe(200);
-            expect(JSON.parse(res.body)).toEqual({ id: 'p1', folderId: a.id });
-
-            res = await patchJSON(`${baseUrl}/api/processes/p1/folder`, { folderId: b.id });
-            expect(res.status).toBe(200);
+            expect((await setFolder('p1', a.id)).chat?.folderId).toBe(a.id);
+            expect((await setFolder('p1', b.id)).chat?.folderId).toBe(b.id);
             expect(groups.getChildren(wsId, a.id)).toEqual([]);
             expect(groups.getChildren(wsId, b.id).map(c => c.processId)).toEqual(['p1']);
             expect(groups.findMembership(wsId, 'p1', { type: CHAT_FOLDER_GROUP_TYPE })!.groupId).toBe(b.id);
         });
 
-        it('unfiles with folderId: null', async () => {
+        it('unfiles with an empty folder_id', async () => {
             const folder = await createFolder('Auth rewrite');
             await addProcess('p1');
-            await patchJSON(`${baseUrl}/api/processes/p1/folder`, { folderId: folder.id });
+            await setFolder('p1', folder.id);
 
-            const res = await patchJSON(`${baseUrl}/api/processes/p1/folder`, { folderId: null });
-            expect(res.status).toBe(200);
-            expect(JSON.parse(res.body)).toEqual({ id: 'p1', folderId: null });
+            expect((await setFolder('p1', '')).chat?.folderId).toBe('');
             expect(groups.getChildren(wsId, folder.id)).toEqual([]);
         });
 
-        it('is a no-op when the process is already in the target folder', async () => {
+        it('is a no-op when the chat is already in the target folder', async () => {
             const folder = await createFolder('Auth rewrite');
             await addProcess('p1');
-            await patchJSON(`${baseUrl}/api/processes/p1/folder`, { folderId: folder.id });
+            await setFolder('p1', folder.id);
             const linkedAt = groups.getChildren(wsId, folder.id)[0].linkedAt;
 
-            await patchJSON(`${baseUrl}/api/processes/p1/folder`, { folderId: folder.id });
+            await setFolder('p1', folder.id);
             const children = groups.getChildren(wsId, folder.id);
             expect(children).toHaveLength(1);
             expect(children[0].linkedAt).toBe(linkedAt);
         });
 
-        it('surfaces membership as folderId on the process index entry', async () => {
+        it('surfaces membership as folderId on the process index entry and the chat', async () => {
             const folder = await createFolder('Auth rewrite');
             await addProcess('p1');
             await addProcess('p2');
-            await patchJSON(`${baseUrl}/api/processes/p1/folder`, { folderId: folder.id });
+            await setFolder('p1', folder.id);
 
             const { entries } = await store.getProcessSummaries!({ workspaceId: wsId });
             const byId = new Map(entries.map(entry => [entry.id, entry]));
             expect(byId.get('p1')!.folderId).toBe(folder.id);
             expect(byId.get('p2')!.folderId).toBeUndefined();
+            expect((await chats().getChat({ id: 'p1' })).chat?.folderId).toBe(folder.id);
         });
 
-        it('404s on an unknown process, an unknown folder, and a deleted folder', async () => {
+        it('refuses an unknown chat, an unknown folder, and a deleted folder', async () => {
             const folder = await createFolder('Auth rewrite');
             await addProcess('p1');
-            expect((await patchJSON(`${baseUrl}/api/processes/nope/folder`, { folderId: null })).status).toBe(404);
-            expect((await patchJSON(`${baseUrl}/api/processes/p1/folder`, { folderId: 'folder-nope' })).status).toBe(404);
+            await expect(setFolder('nope', '')).rejects.toMatchObject({ code: Code.NotFound });
+            await expect(setFolder('p1', 'folder-nope')).rejects.toMatchObject({ code: Code.NotFound });
 
             // Concurrent delete + move: the folder reference is checked at write time.
             await deleteJSON(`${baseUrl}/api/workspaces/${wsId}/chat-folders/${folder.id}`);
-            expect((await patchJSON(`${baseUrl}/api/processes/p1/folder`, { folderId: folder.id })).status).toBe(404);
+            await expect(setFolder('p1', folder.id)).rejects.toMatchObject({ code: Code.NotFound });
         });
 
-        it('400s on a cross-workspace folder and on an invalid folderId', async () => {
+        it('refuses a folder from another workspace', async () => {
             const foreign = await createFolder('Elsewhere', 'blue', otherWsId);
             await addProcess('p1');
-            const url = `${baseUrl}/api/processes/p1/folder`;
-
-            expect((await patchJSON(url, { folderId: foreign.id })).status).toBe(400);
-            expect((await patchJSON(url, {})).status).toBe(400);
-            expect((await patchJSON(url, { folderId: 42 })).status).toBe(400);
-            expect((await patchJSON(url, { folderId: '' })).status).toBe(400);
+            await expect(setFolder('p1', foreign.id)).rejects.toMatchObject({ code: Code.InvalidArgument });
             expect(groups.findMembership(wsId, 'p1', { type: CHAT_FOLDER_GROUP_TYPE })).toBeUndefined();
+        });
+
+        it('no longer serves the old folder routes', async () => {
+            await addProcess('p1');
+            expect((await patchJSON(`${baseUrl}/api/processes/p1/folder`, { folderId: null })).status).toBe(404);
+            expect((await postJSON(`${baseUrl}/api/processes/folder`, { ids: ['p1'], folderId: null })).status).toBe(404);
         });
     });
 
     // ── Archive interaction (AC-09) ────────────────────────────────────
 
-    describe('archive endpoints leave folder membership alone', () => {
+    describe('archiving leaves folder membership alone', () => {
         it('keeps the membership row through archive and unarchive', async () => {
             const folder = await createFolder('Auth rewrite');
             await addProcess('p1');
-            await patchJSON(`${baseUrl}/api/processes/p1/folder`, { folderId: folder.id });
+            await setFolder('p1', folder.id);
 
-            expect((await patchJSON(`${baseUrl}/api/processes/p1/archive`, { archived: true })).status).toBe(200);
+            await update('p1', { archived: true }, ['archived']);
             expect(groups.getChildren(wsId, folder.id).map(c => c.processId)).toEqual(['p1']);
             expect(groups.findMembership(wsId, 'p1', { type: CHAT_FOLDER_GROUP_TYPE })!.groupId).toBe(folder.id);
 
-            expect((await patchJSON(`${baseUrl}/api/processes/p1/archive`, { archived: false })).status).toBe(200);
+            await update('p1', { archived: false }, ['archived']);
             expect(groups.findMembership(wsId, 'p1', { type: CHAT_FOLDER_GROUP_TYPE })!.groupId).toBe(folder.id);
         });
 
-        it('keeps every membership row through a batch archive of a whole folder', async () => {
+        it('keeps every membership row when a whole folder is archived', async () => {
             const folder = await createFolder('Auth rewrite');
             await addProcess('p1');
             await addProcess('p2');
-            await postJSON(`${baseUrl}/api/processes/folder`, { ids: ['p1', 'p2'], folderId: folder.id });
+            for (const id of ['p1', 'p2']) {await setFolder(id, folder.id);}
 
-            const res = await postJSON(`${baseUrl}/api/processes/archive`, { ids: ['p1', 'p2'] });
-            expect(res.status).toBe(200);
+            for (const id of ['p1', 'p2']) {await update(id, { archived: true }, ['archived']);}
             // The folder survives the archive-all, with both members still filed.
             expect((await listFolders()).map(f => f.id)).toContain(folder.id);
             expect(groups.getChildren(wsId, folder.id).map(c => c.processId).sort()).toEqual(['p1', 'p2']);
@@ -411,80 +413,16 @@ describe('Chat Folder REST API', () => {
             const byId = new Map(entries.map(entry => [entry.id, entry]));
             expect(byId.get('p1')!.folderId).toBe(folder.id);
             expect(byId.get('p2')!.folderId).toBe(folder.id);
-
-            expect((await postJSON(`${baseUrl}/api/processes/unarchive`, { ids: ['p1', 'p2'] })).status).toBe(200);
-            expect(groups.getChildren(wsId, folder.id).map(c => c.processId).sort()).toEqual(['p1', 'p2']);
         });
 
         it('keeps the membership row when pinning auto-unarchives a filed chat', async () => {
             const folder = await createFolder('Auth rewrite');
             await addProcess('p1');
-            await patchJSON(`${baseUrl}/api/processes/p1/folder`, { folderId: folder.id });
-            await patchJSON(`${baseUrl}/api/processes/p1/archive`, { archived: true });
+            await setFolder('p1', folder.id);
+            await update('p1', { archived: true }, ['archived']);
 
-            expect((await patchJSON(`${baseUrl}/api/processes/p1/pin`, { pinned: true })).status).toBe(200);
+            await update('p1', { pinned: true }, ['pinned']);
             expect(groups.findMembership(wsId, 'p1', { type: CHAT_FOLDER_GROUP_TYPE })!.groupId).toBe(folder.id);
-        });
-    });
-
-    // ── Batch move ─────────────────────────────────────────────────────
-
-    describe('POST /api/processes/folder', () => {
-        it('moves a mixed-membership selection into one folder', async () => {
-            const a = await createFolder('Auth rewrite');
-            const b = await createFolder('Perf: chat list');
-            await addProcess('p1');
-            await addProcess('p2');
-            await addProcess('p3');
-            await patchJSON(`${baseUrl}/api/processes/p1/folder`, { folderId: a.id });
-            await patchJSON(`${baseUrl}/api/processes/p2/folder`, { folderId: b.id });
-
-            const res = await postJSON(`${baseUrl}/api/processes/folder`, { ids: ['p1', 'p2', 'p3'], folderId: b.id });
-            expect(res.status).toBe(200);
-            expect(JSON.parse(res.body)).toEqual({ updated: ['p1', 'p2', 'p3'], folderId: b.id });
-            expect(groups.getChildren(wsId, a.id)).toEqual([]);
-            expect(groups.getChildren(wsId, b.id).map(c => c.processId).sort()).toEqual(['p1', 'p2', 'p3']);
-        });
-
-        it('skips ids that no longer exist and reports only the ones it moved', async () => {
-            const folder = await createFolder('Auth rewrite');
-            await addProcess('p1');
-
-            const res = await postJSON(`${baseUrl}/api/processes/folder`, { ids: ['p1', 'gone'], folderId: folder.id });
-            expect(res.status).toBe(200);
-            expect(JSON.parse(res.body).updated).toEqual(['p1']);
-        });
-
-        it('unfiles a batch with folderId: null', async () => {
-            const folder = await createFolder('Auth rewrite');
-            await addProcess('p1');
-            await addProcess('p2');
-            await postJSON(`${baseUrl}/api/processes/folder`, { ids: ['p1', 'p2'], folderId: folder.id });
-
-            const res = await postJSON(`${baseUrl}/api/processes/folder`, { ids: ['p1', 'p2'], folderId: null });
-            expect(res.status).toBe(200);
-            expect(JSON.parse(res.body)).toEqual({ updated: ['p1', 'p2'], folderId: null });
-            expect(groups.getChildren(wsId, folder.id)).toEqual([]);
-        });
-
-        it('rejects a cross-workspace batch without moving any row', async () => {
-            const folder = await createFolder('Auth rewrite');
-            await addProcess('p1');
-            await addProcess('p-other', otherWsId);
-
-            const res = await postJSON(`${baseUrl}/api/processes/folder`, { ids: ['p1', 'p-other'], folderId: folder.id });
-            expect(res.status).toBe(400);
-            expect(groups.getChildren(wsId, folder.id)).toEqual([]);
-        });
-
-        it('400s on a malformed ids array or folderId, and 404s on an unknown folder', async () => {
-            await addProcess('p1');
-            const url = `${baseUrl}/api/processes/folder`;
-            expect((await postJSON(url, { folderId: null })).status).toBe(400);
-            expect((await postJSON(url, { ids: 'p1', folderId: null })).status).toBe(400);
-            expect((await postJSON(url, { ids: [1, 2], folderId: null })).status).toBe(400);
-            expect((await postJSON(url, { ids: ['p1'] })).status).toBe(400);
-            expect((await postJSON(url, { ids: ['p1'], folderId: 'folder-nope' })).status).toBe(404);
         });
     });
 });

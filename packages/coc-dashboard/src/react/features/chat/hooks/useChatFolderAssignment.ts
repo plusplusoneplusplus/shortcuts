@@ -8,7 +8,7 @@
  * seam AC-05's undo uses — and reconciled by the next summaries fetch.
  */
 import { useCallback, useRef } from 'react';
-import { getCocClientForWorkspace } from '../../../repos/cloneRegistry';
+import { chatTargetForWorkspace, setChatsFolder } from '../../../api/chatUpdates';
 import { resolveMoveTargets } from '../chat-folder-assignment';
 
 export interface UseChatFolderAssignmentOptions {
@@ -30,16 +30,6 @@ export interface UseChatFolderAssignmentResult {
     moveToFolder: (ids: readonly string[], folderId: string | null) => Promise<void>;
 }
 
-/**
- * The processes API of the CoC server that owns `workspaceId`. Filing is a write
- * against process ids that only exist on that clone's server, so it must follow
- * the clone rather than the page origin.
- */
-function processesApi(workspaceId: string | undefined): any {
-    const client = getCocClientForWorkspace(workspaceId) as any;
-    return client?.processes;
-}
-
 export function useChatFolderAssignment(
     options: UseChatFolderAssignmentOptions,
 ): UseChatFolderAssignmentResult {
@@ -53,20 +43,13 @@ export function useChatFolderAssignment(
         const before = folderIdByProcessRef.current;
         const targets = resolveMoveTargets(ids, before, folderId);
         if (targets.length === 0) {return;}
-        const api = processesApi(workspaceId);
         // Snapshot the prior placement so a failed write can be rolled back
         // row by row rather than left showing a move that never landed.
         const previous = targets.map(id => ({ id, folderId: before.get(id) ?? null }));
 
         onProcessFoldersChanged?.(targets, folderId);
         try {
-            if (targets.length === 1 && typeof api?.setProcessFolder === 'function') {
-                await api.setProcessFolder(targets[0], folderId);
-            } else if (typeof api?.setProcessFolderBatch === 'function') {
-                await api.setProcessFolderBatch(targets, folderId);
-            } else {
-                return;
-            }
+            await setChatsFolder(targets, folderId, chatTargetForWorkspace(workspaceId));
         } catch {
             for (const entry of previous) {
                 onProcessFoldersChanged?.([entry.id], entry.folderId);

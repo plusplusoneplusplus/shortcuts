@@ -137,7 +137,7 @@ function listFolders(groups: ChatFolderGroupStore, workspaceId: string): ChatFol
  * File `processId` into `folderId`, or unfile it when `folderId` is null.
  * One folder per row: any prior membership is removed first.
  */
-function applyFolder(
+export function applyFolder(
     groups: ChatFolderGroupStore,
     workspaceId: string,
     processId: string,
@@ -181,7 +181,7 @@ export function resolveTargetFolder(
  * The workspace a process belongs to. The canonical home is the metadata
  * envelope; the top-level field is only populated on some in-memory shapes.
  */
-function processWorkspaceId(process: unknown): string {
+export function processWorkspaceId(process: unknown): string {
     const record = process as { workspaceId?: string; metadata?: { workspaceId?: unknown } };
     const fromMetadata = record.metadata?.workspaceId;
     if (typeof fromMetadata === 'string' && fromMetadata.length > 0) return fromMetadata;
@@ -364,88 +364,6 @@ export function registerChatFolderRoutes(
 
             groups.removeGroup(ws.id, folderId);
             sendJSON(res, 200, { deleted: true, unfiled, unfiledGroups });
-        },
-    });
-
-    // PATCH /api/processes/:id/folder — file or unfile one process
-    routes.push({
-        method: 'PATCH',
-        pattern: /^\/api\/processes\/([^/]+)\/folder$/,
-        handler: async (req, res, match) => {
-            const processId = decodeURIComponent(match![1]);
-            const body = await parseBodyOrReject(req, res);
-            if (body === null) return;
-
-            const folderId = parseFolderIdField(body);
-            if (!folderId.ok) {
-                sendJSON(res, 400, { error: folderId.error });
-                return;
-            }
-
-            const process = await store.getProcess(processId);
-            if (!process) {
-                sendJSON(res, 404, { error: 'Process not found' });
-                return;
-            }
-            const workspaceId = processWorkspaceId(process);
-
-            if (folderId.value !== null) {
-                const folder = resolveTargetFolder(groups, workspaceId, folderId.value, res);
-                if (!folder) return;
-            }
-
-            applyFolder(groups, workspaceId, processId, folderId.value);
-            sendJSON(res, 200, { id: processId, folderId: folderId.value });
-        },
-    });
-
-    // POST /api/processes/folder — batch file or unfile
-    routes.push({
-        method: 'POST',
-        pattern: /^\/api\/processes\/folder$/,
-        handler: async (req, res) => {
-            const body = await parseBodyOrReject(req, res);
-            if (body === null) return;
-
-            const ids = (body as any).ids;
-            if (!Array.isArray(ids) || ids.some((id: unknown) => typeof id !== 'string')) {
-                sendJSON(res, 400, { error: 'Body must contain ids: string[]' });
-                return;
-            }
-            const folderId = parseFolderIdField(body);
-            if (!folderId.ok) {
-                sendJSON(res, 400, { error: folderId.error });
-                return;
-            }
-
-            // Ids that no longer exist are skipped — partial success is the
-            // useful behavior when the list refreshed under the user.
-            const targets: Array<{ id: string; workspaceId: string }> = [];
-            for (const id of ids as string[]) {
-                const process = await store.getProcess(id);
-                if (!process) continue;
-                targets.push({ id, workspaceId: processWorkspaceId(process) });
-            }
-
-            // Validate the whole batch before writing anything, so a rejected
-            // batch never lands a partial move.
-            if (folderId.value !== null) {
-                const folder = groups.findGroupAnywhere(folderId.value, { type: CHAT_FOLDER_GROUP_TYPE });
-                if (!folder) {
-                    sendJSON(res, 404, { error: 'Folder not found' });
-                    return;
-                }
-                if (targets.some(target => target.workspaceId !== folder.workspaceId)) {
-                    sendJSON(res, 400, { error: 'Folder belongs to a different workspace' });
-                    return;
-                }
-            }
-
-            for (const target of targets) {
-                applyFolder(groups, target.workspaceId, target.id, folderId.value);
-            }
-
-            sendJSON(res, 200, { updated: targets.map(target => target.id), folderId: folderId.value });
         },
     });
 }
