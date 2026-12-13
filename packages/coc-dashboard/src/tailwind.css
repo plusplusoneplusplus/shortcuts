@@ -2952,6 +2952,17 @@
     border-color: #3c3c3c;
 }
 
+/* Documents (README previews) show images inline like GitHub, so a row of badges stays on one line */
+.markdown-body.md-document img.chat-inline-image,
+.dark .markdown-body.md-document img.chat-inline-image {
+    display: inline;
+    vertical-align: middle;
+    max-height: none;
+    margin: 0;
+    border: 0;
+    border-radius: 0;
+}
+
 .chat-message-content .markdown-body img.chat-inline-image--error,
 .canvas-mermaid-preview .markdown-body img.chat-inline-image--error,
 .markdown-body.md-document img.chat-inline-image--error {
