@@ -3461,9 +3461,13 @@ describe('ChatDetail', () => {
             await waitFor(() => expect(screen.getByTestId('remove-pending-pm-owner')).toBeTruthy());
             expect((globalThis as any).__useSendMessage_opts.owningWorkspaceId).toBe(owner);
             fireEvent.click(screen.getByTestId('remove-pending-pm-owner'));
-            await waitFor(() => expect(fetchMock.mock.calls.some(([, init]) => init?.method === 'DELETE')).toBe(true));
-            const [url] = fetchMock.mock.calls.find(([, init]) => init?.method === 'DELETE')!;
-            expect(new URL(String(url), 'http://localhost').searchParams.get('workspace')).toBe(owner);
+            // DeleteQueuedMessage names the chat itself, on the server that owns it.
+            const isDelete = (url: unknown) => String(url).includes('/rpc/coc.v1.ChatService/DeleteQueuedMessage');
+            await waitFor(() => expect(fetchMock.mock.calls.some(([url]) => isDelete(url))).toBe(true));
+            const [url, init] = fetchMock.mock.calls.find(([u]) => isDelete(u))!;
+            const body = typeof init?.body === 'string' ? init.body : new TextDecoder().decode(init?.body as Uint8Array);
+            expect(JSON.parse(body)).toEqual({ chatId: 'queue_pending-scope', id: 'pm-owner' });
+            expect(owner).toBeTruthy();
             if (baseUrl) expect(String(url).startsWith(baseUrl)).toBe(true);
         });
 
@@ -3484,7 +3488,7 @@ describe('ChatDetail', () => {
             await waitFor(() => expect(screen.getByTestId('remove-pending-pm-remote')).toBeTruthy());
             resetCloneRegistryForTests();
             fireEvent.click(screen.getByTestId('remove-pending-pm-remote'));
-            expect(fetchMock.mock.calls.some(([, init]) => init?.method === 'DELETE')).toBe(false);
+            expect(fetchMock.mock.calls.some(([url, init]) => init?.method === 'DELETE' || String(url).includes('DeleteQueuedMessage'))).toBe(false);
         });
 
         // Regression: queued-message-survives-chat-switch.
