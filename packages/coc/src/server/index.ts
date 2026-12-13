@@ -1051,7 +1051,7 @@ export async function createExecutionServer(options: ExecutionServerOptions = {}
             configFilePath: () => runtimeConfigService.configPath,
         });
         registerProjectService(router, rpcDeps.projects);
-        registerChatService(router, { dataDir, store, getLocalBaseUrl: () => localBaseUrl, pullRequests: createChatPullRequests({ store, dataDir }) });
+        registerChatService(router, { dataDir, store, getLocalBaseUrl: () => localBaseUrl, pullRequests: createChatPullRequests({ store, dataDir }), chatUpdates: rpcDeps.chatUpdates });
         registerDocumentService(router, { store, getLocalBaseUrl: () => localBaseUrl });
         registerScheduleService(router, { dataDir, store, getLocalBaseUrl: () => localBaseUrl });
         registerMessagingService(router, teamsChats);

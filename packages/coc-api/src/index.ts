@@ -22,3 +22,4 @@ export * from './gen/coc/v1/setting_pb';
 export * from './gen/coc/v1/messaging_pb';
 export * from './gen/coc/v1/skill_pb';
 export * from './gen/coc/v1/work_item_pb';
+export * from './tool-output';

@@ -1,5 +1,5 @@
 /**
- * The folder REST surface (AC-02) is the fastest way to put a workspace into a
+ * The folder REST surface (AC-02) plus ChatService.UpdateChat is the fastest way to put a workspace into a
  * known folder state before the SPA loads, so the browser part of a spec can
  * stay focused on the interaction under test rather than on setup clicking.
  *
@@ -53,15 +53,15 @@ export async function listChatFolders(baseURL: string, wsId: string): Promise<Se
     return JSON.parse(res.body).folders as SeededChatFolder[];
 }
 
-/** File one process into a folder (or unfile it with `null`). */
+/** File one process into a folder (or unfile it with `null`) through ChatService.UpdateChat. */
 export async function fileChatInFolder(
     baseURL: string,
     processId: string,
     folderId: string | null,
 ): Promise<void> {
-    const res = await request(`${baseURL}/api/processes/${encodeURIComponent(processId)}/folder`, {
-        method: 'PATCH',
-        body: JSON.stringify({ folderId }),
+    const res = await request(`${baseURL}/rpc/coc.v1.ChatService/UpdateChat`, {
+        method: 'POST',
+        body: JSON.stringify({ chat: { id: processId, folderId: folderId ?? '' }, updateMask: 'folderId' }),
     });
     if (res.status !== 200) {
         throw new Error(`Failed to file ${processId}: ${res.status} ${res.body}`);

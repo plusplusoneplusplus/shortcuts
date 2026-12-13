@@ -168,7 +168,9 @@ vi.mock('../src/react/api/rpc', async (importOriginal) => {
 vi.mock('../src/react/api/settings', async () => {
     type Owner = any;
     // Resolved through the test's own mock of cocClient, when it has one.
-    const { getSpaCocClient } = await import('../src/react/api/cocClient');
+    // Read lazily: many tests mock cocClient without getSpaCocClient, and touching a
+    // missing export on a vitest mock throws.
+    const cocClient = await import('../src/react/api/cocClient');
     const via = (
         owner: Owner | undefined,
         domain: string,
@@ -177,7 +179,7 @@ vi.mock('../src/react/api/settings', async () => {
         path: string,
         init?: { method: string; body?: unknown },
     ): Promise<any> => {
-        const o: Owner = owner ?? getSpaCocClient();
+        const o: Owner = owner ?? cocClient.getSpaCocClient();
         for (const name of methods) {
             const fn = o?.[domain]?.[name];
             if (typeof fn === 'function') {return fn.apply(o[domain], args);}

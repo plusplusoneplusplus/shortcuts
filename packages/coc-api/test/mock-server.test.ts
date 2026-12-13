@@ -739,6 +739,26 @@ describe('mock CoC server: chat parity features', () => {
         expect(await visible({})).not.toContain(moved.id);
     });
 
+    it('pins (which unarchives), files, and moves a chat into a repo with UpdateChat', async () => {
+        const made = (await chats().createChat({ text: 'to file' })).chat!;
+        await idle(made.id);
+        await chats().updateChat({ chat: { id: made.id, archived: true }, updateMask: { paths: ['archived'] } });
+        const pinned = (await chats().updateChat({ chat: { id: made.id, pinned: true, folderId: 'folder-a' }, updateMask: { paths: ['pinned', 'folder_id'] } })).chat!;
+        expect(pinned).toMatchObject({ pinned: true, archived: false, folderId: 'folder-a' });
+        const inRepo = (await chats().updateChat({ chat: { id: made.id, repoId: 'repo-shortcuts' }, updateMask: { paths: ['repo_id'] } })).chat!;
+        expect(inRepo).toMatchObject({ repoId: 'repo-shortcuts', projectId: '', archived: false });
+        expect(inRepo.id).not.toBe(made.id);
+        expect((await chats().getChat({ id: made.id })).chat?.archived).toBe(true);
+        await expect(chats().updateChat({ chat: { id: inRepo.id }, updateMask: { paths: ['project_id', 'repo_id'] } })).rejects.toMatchObject({ code: Code.InvalidArgument });
+    });
+
+    it('keeps updated_at when UpdateChat marks read, pins or renames, so lists do not re-sort', async () => {
+        const before = (await chats().getChat({ id: 'chat-global-2' })).chat!;
+        const after = (await chats().updateChat({ chat: { id: 'chat-global-2', unread: false, pinned: true, title: 'Kept' }, updateMask: { paths: ['unread', 'pinned', 'title'] } })).chat!;
+        expect(after.title).toBe('Kept');
+        expect(after.updatedAt).toEqual(before.updatedAt);
+    });
+
     it('answers several questions at once and retries a usage limit now', async () => {
         await expect(chats().answerQuestion({ chatId: 'chat-coc-icon', answers: [{ questionId: 'q-icon', options: [] }] })).rejects.toMatchObject({ code: Code.InvalidArgument });
         const answered = await chats().answerQuestion({ chatId: 'chat-coc-icon', answers: [{ questionId: 'q-icon', options: ['Glyph'], text: 'in blue' }] });
