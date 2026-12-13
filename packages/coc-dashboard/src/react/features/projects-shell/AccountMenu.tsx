@@ -43,23 +43,26 @@ export interface UsageRow {
     error?: boolean;
 }
 
-/** Turn the quota response into one row per provider (pure, for tests). */
+/**
+ * Turn the quota response into one row per provider (pure, for tests). A
+ * provider that reports no usage at all is left out; Usage details lists it.
+ */
 export function buildUsageRows(quota: AgentProvidersQuotaResponse | null, now: number = Date.now()): UsageRow[] {
     if (!quota) return [];
-    return quota.providers.map(provider => {
+    return quota.providers.flatMap((provider): UsageRow[] => {
         const label = PROVIDER_LABELS[provider.id] ?? provider.id;
-        if (provider.error) return { id: provider.id, label, remainingPercent: null, detail: provider.error, error: true };
+        if (provider.error) return [{ id: provider.id, label, remainingPercent: null, detail: provider.error, error: true }];
         const tightest = getTightestFiniteQuotaType(provider.quotaTypes);
         if (tightest) {
-            return {
+            return [{
                 id: provider.id,
                 label,
                 remainingPercent: getQuotaPercent(tightest.remainingPercentage),
                 detail: `${formatQuotaTypeLabel(tightest.type)} · ${formatResetDate(tightest.resetDate, now)}`,
-            };
+            }];
         }
-        const unlimited = getUnlimitedQuotaTypes(provider.quotaTypes).length > 0;
-        return { id: provider.id, label, remainingPercent: null, detail: unlimited ? 'Unlimited' : 'No data' };
+        if (getUnlimitedQuotaTypes(provider.quotaTypes).length === 0) return [];
+        return [{ id: provider.id, label, remainingPercent: null, detail: 'Unlimited' }];
     });
 }
 
@@ -168,7 +171,7 @@ export function AccountMenuView(props: AccountMenuViewProps) {
                                         )
                                         : <span className="flex-1" />}
                                     <span className={cn('flex-none text-right text-[11px] tabular-nums', row.error ? 'text-[#cf222e] dark:text-[#ff938a]' : 'text-[#8a8a8a]')}>
-                                        {pct !== null ? `${pct}%` : row.error ? 'Error' : row.detail}
+                                        {pct !== null ? `${pct}% left` : row.error ? 'Error' : row.detail}
                                     </span>
                                 </div>
                             );

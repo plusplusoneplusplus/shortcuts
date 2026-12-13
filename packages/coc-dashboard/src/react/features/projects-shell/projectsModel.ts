@@ -246,6 +246,11 @@ export function threadStage(item: StageInput, adoptedAt?: string): ThreadStage {
     }
 }
 
+/** A listed thread's stage, the same one that picks its group in the Threads tab. */
+export function itemStage(item: StageInput & { resolved?: boolean }): ThreadStage {
+    return item.resolved ? 'resolved' : threadStage(item);
+}
+
 /** True when someone marked the chat resolved and it has had no activity since: it leaves Recents. */
 export function isMarkedResolved(summary: ProcessSummaryLike): boolean {
     return summary.resolution?.resolved === true && isThreadResolved(summaryStageInput(summary));

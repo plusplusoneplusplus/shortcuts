@@ -46,6 +46,26 @@ const STAGE_BADGE: Record<ThreadStage, string> = {
     resolved: 'text-[#737373] bg-transparent border border-[#e5e5e5] dark:text-[#a3a3a3] dark:border-[#3c3c3c]',
 };
 
+const STAGE_DOT: Record<ThreadStage, string> = {
+    review: 'bg-[#16a34a]',
+    waiting: 'bg-[#c2410c]',
+    working: 'bg-[#0078d4] animate-pulse',
+    idle: 'border-[1.5px] border-[#a3a3a3] bg-transparent',
+    resolved: 'bg-[#d4d4d4] dark:bg-[#525252]',
+};
+
+/** The dot for a thread's stage, so it always matches the stage's words; a failed run stays red. */
+export function ThreadStageDot({ stage, failed = false, className }: { stage: ThreadStage; failed?: boolean; className?: string }) {
+    return (
+        <span
+            aria-label={failed ? THREAD_STATE_LABELS.failed : THREAD_STAGE_LABELS[stage]}
+            role="img"
+            data-thread-stage={stage}
+            className={cn('inline-block w-2 h-2 rounded-full flex-none', failed ? 'bg-[#dc2626]' : STAGE_DOT[stage], className)}
+        />
+    );
+}
+
 /** A chat's Projects-look stage (Working, Waiting on you, Ready for review, Idle, Resolved). */
 export function ThreadStageBadge({ stage }: { stage: ThreadStage }) {
     return (

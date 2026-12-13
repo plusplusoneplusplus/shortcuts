@@ -144,6 +144,29 @@ describe('PluginsPanel', () => {
         expect(screen.queryByTestId('plugins-install-confirm')).toBeNull();
     });
 
+    it('opens the install confirm right under the clicked row and holds other installs until answered', async () => {
+        const catalog = [
+            { id: 'a@tools', name: 'a', marketplace: 'tools', installed: false, supported: true },
+            { id: 'b@tools', name: 'b', marketplace: 'tools', installed: false, supported: true },
+            { id: 'c@tools', name: 'c', marketplace: 'tools', installed: false, supported: true },
+        ];
+        route({ 'GET /plugins': () => state(), 'GET /plugins/catalog': () => ({ plugins: catalog }) });
+        render(<PluginsPanel addToast={addToast} />);
+        await screen.findByTestId('plugins-panel');
+        fireEvent.click(screen.getByTestId('plugins-view-browse'));
+        const row = await screen.findByTestId('catalog-row-a@tools');
+        fireEvent.click(row.querySelector('[data-testid="catalog-install"]')!);
+        const confirm = screen.getByTestId('plugins-install-confirm');
+        expect(row.nextElementSibling).toBe(confirm);
+        expect(row.querySelector('[data-testid="catalog-install"]')).toBeNull();
+        const others = screen.getAllByTestId('catalog-install') as HTMLButtonElement[];
+        expect(others).toHaveLength(2);
+        expect(others.every(b => b.disabled)).toBe(true);
+        fireEvent.click(screen.getByTestId('plugins-install-cancel'));
+        expect(screen.queryByTestId('plugins-install-confirm')).toBeNull();
+        expect((screen.getAllByTestId('catalog-install') as HTMLButtonElement[]).every(b => !b.disabled)).toBe(true);
+    });
+
     it('asks for a marketplace before browsing when none is added', async () => {
         route({ 'GET /plugins': () => state({ marketplaces: [], plugins: [] }) });
         render(<PluginsPanel addToast={addToast} />);

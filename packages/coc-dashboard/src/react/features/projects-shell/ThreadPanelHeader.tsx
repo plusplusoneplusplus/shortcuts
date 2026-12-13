@@ -1,19 +1,22 @@
 /**
  * ThreadPanelHeader — the one header row of a thread opened inside the
  * Projects panel's Threads tab, as in the Claude app: back to the list, the
- * thread's state and title, the chat's "i" details, a way out to the full-width chat. The embedded chat hides its own header, so
+ * thread's stage and title, the chat's "i" details, a way out to the full-width chat. The embedded chat hides its own header, so
  * the title is never shown twice. Under it, an outputs bar lists the thread's
  * artifacts (its pull requests stay on its row in the list).
  */
 
 import type { KeyboardEvent as ReactKeyboardEvent, ReactNode } from 'react';
 import { ChatMetadataButton, type ChatHeaderMetadata } from '../chat/conversation/ChatMetadataButton';
-import { ThreadStateBadge, ThreadStateDot } from './ThreadStateDot';
-import type { ThreadState } from './projectsModel';
+import { ThreadStageBadge, ThreadStageDot } from './ThreadStateDot';
+import type { ThreadStage } from './projectsModel';
 
 export interface ThreadPanelHeaderProps {
     title: string;
-    state: ThreadState;
+    /** The thread's stage, in the same words as the list's groups. */
+    stage: ThreadStage;
+    /** The last run failed: the dot stays red. */
+    failed?: boolean;
     /** The full-width chat route. */
     href: string;
     /** The embedded chat's header details, once it has loaded. */
@@ -37,16 +40,16 @@ const OPEN_FULL_ICON = (
 
 const ICON_BUTTON = 'flex h-7 w-7 flex-none items-center justify-center rounded-md text-[#616161] no-underline hover:bg-[#ececec] hover:text-[#1e1e1e] dark:text-[#a0a0a0] dark:hover:bg-[#2a2d2e] dark:hover:text-white';
 
-export function ThreadPanelHeader({ title, state, href, meta, onBack, outputs }: ThreadPanelHeaderProps) {
+export function ThreadPanelHeader({ title, stage, failed = false, href, meta, onBack, outputs }: ThreadPanelHeaderProps) {
     return (
         <div className="flex flex-none flex-col gap-0.5 border-b border-[#e0e0e0] px-1.5 py-1.5 dark:border-[#2b2b2b]" data-testid="projects-panel-thread-header">
             <div className="flex min-w-0 items-center gap-1.5">
                 <button type="button" onClick={onBack} aria-label="Back to threads" title="Back to threads (Esc)" data-testid="projects-panel-back" className={ICON_BUTTON}>
                     {BACK_ICON}
                 </button>
-                <ThreadStateDot state={state} />
+                <ThreadStageDot stage={stage} failed={failed} />
                 <span className="min-w-0 flex-1 truncate text-[13px] font-semibold text-[#1e1e1e] dark:text-[#e0e0e0]" title={title} data-testid="projects-panel-thread-title">{title}</span>
-                <ThreadStateBadge state={state} />
+                <ThreadStageBadge stage={stage} />
                 {meta && <ChatMetadataButton {...meta} triggerClassName={ICON_BUTTON} />}
                 <a href={href} aria-label="Open full width" title="Open full width" data-testid="projects-panel-open-full" className={ICON_BUTTON}>
                     {OPEN_FULL_ICON}
