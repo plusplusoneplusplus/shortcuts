@@ -41,9 +41,9 @@ async function startHealthServer(label: string, healthStatus = 200): Promise<Sta
             res.end(JSON.stringify({ version: '1.0.0', commit: 'abc123' }));
             return;
         }
-        if (req.url === '/api/admin/config') {
+        if (req.url === '/rpc/coc.v1.ServerService/GetServer') {
             res.writeHead(200, { 'Content-Type': 'application/json' });
-            res.end(JSON.stringify({ hostname: label }));
+            res.end(JSON.stringify({ server: { name: label } }));
             return;
         }
         res.writeHead(404);

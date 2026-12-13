@@ -1,11 +1,11 @@
 // ============================================================================
-// PTY interface (local mirror of node-pty's IPty)
+// PTY interface (node-pty-shaped IPty)
 // ============================================================================
 
 /**
- * Minimal PTY interface mirroring essential methods from node-pty.
- * Defined locally so types.ts is importable even when node-pty is not installed,
- * and tests can provide lightweight mocks without the real module.
+ * Minimal PTY interface in the shape of node-pty's `IPty`, implemented by
+ * coc-native's `spawnPty`. Defined locally so tests can provide lightweight
+ * mocks without the native addon.
  */
 export interface IPty {
     readonly pid: number;

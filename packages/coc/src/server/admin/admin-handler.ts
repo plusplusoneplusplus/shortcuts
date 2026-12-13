@@ -3,8 +3,9 @@
  * lives in per-domain modules; this file wires them together and preserves the
  * original public export surface for backward compatibility.
  *
+ * Settings (the config file) are SettingService over /rpc.
+ *
  * Domains:
- *   - config    → admin-config-routes.ts
  *   - data      → admin-data-routes.ts (wipe / export / import)
  *   - prompts   → admin-prompt-routes.ts (+ admin-prompt-catalog.ts)
  *   - system    → admin-system-routes.ts (version / restart)
@@ -15,7 +16,6 @@
 
 import type { Route } from '../types';
 import { registerBrowserRoutes } from './admin-browser-routes';
-import { registerConfigRoutes } from './admin-config-routes';
 import { registerDataRoutes } from './admin-data-routes';
 import { registerProviderRoutes } from './admin-provider-routes';
 import { registerPromptRoutes } from './admin-prompt-routes';
@@ -51,7 +51,6 @@ export {
  * Mutates the `routes` array in-place by composing per-domain route modules.
  */
 export function registerAdminRoutes(routes: Route[], options: AdminRouteOptions): void {
-    registerConfigRoutes(routes, options);
     registerDataRoutes(routes, options);
     registerPromptRoutes(routes, options);
     registerSystemRoutes(routes, options);

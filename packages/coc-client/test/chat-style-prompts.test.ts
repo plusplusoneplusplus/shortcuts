@@ -3,7 +3,7 @@
  *
  * The built-in defaults and the override resolution rules live here rather
  * than beside the injector so the admin SPA can import them; these tests pin
- * the validation contract PUT /api/admin/config exposes and the "malformed
+ * the validation contract SettingService.UpdateSettings (SERVER scope) exposes and the "malformed
  * config is ignored, never thrown on" rule injection depends on.
  */
 import { describe, expect, it } from 'vitest';

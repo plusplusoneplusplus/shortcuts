@@ -13,7 +13,7 @@ const { client, events } = vi.hoisted(() => {
             triggers: {
                 list: vi.fn(), pause: vi.fn(), resume: vi.fn(), delete: vi.fn(),
             },
-            processes: { get: vi.fn(), retryUsageLimitNow: vi.fn(), cancelUsageLimitRetry: vi.fn() },
+            processes: { get: vi.fn(), cancelUsageLimitRetry: vi.fn() },
             canvases: { list: async () => [] },
             events: { connect: ({ onMessage }: { onMessage: (message: unknown) => void }) => {
                 events.add(onMessage);
@@ -22,6 +22,12 @@ const { client, events } = vi.hoisted(() => {
         },
     };
 });
+const { retryUsageLimitNow } = vi.hoisted(() => ({ retryUsageLimitNow: vi.fn() }));
+vi.mock('../../../src/react/api/chatUpdates', async importOriginal => ({
+    ...await importOriginal<typeof import('../../../src/react/api/chatUpdates')>(),
+    chatTargetForClient: () => ({ apiBase: '/api' }),
+    retryUsageLimitNow,
+}));
 vi.mock('../../../src/react/api/cocClient', () => ({
     getSpaCocClient: () => client,
     getCocClientFor: () => client,
@@ -79,7 +85,7 @@ beforeEach(() => {
     client.crons.list.mockReset().mockResolvedValue([cron(), cron({ id: 'other', processId: 'another-chat' })]);
     client.triggers.list.mockReset().mockResolvedValue([ciWatch()]);
     client.processes.get.mockReset().mockResolvedValue({ process: { id: CHAT, metadata: { type: 'chat' } } });
-    client.processes.retryUsageLimitNow.mockReset().mockResolvedValue({ ok: true });
+    retryUsageLimitNow.mockReset().mockResolvedValue(undefined);
     client.processes.cancelUsageLimitRetry.mockReset().mockResolvedValue({ ok: true });
     for (const fn of [client.crons.pause, client.crons.resume, client.crons.delete, client.triggers.pause, client.triggers.delete]) {
         fn.mockReset().mockResolvedValue({});
@@ -113,7 +119,7 @@ describe('Automation tab', () => {
         expect(within(row).queryByText('Pause')).toBeNull();
 
         await user.click(within(row).getByTestId('automation-retry-now-usage-limit-retry:usage-retry_1'));
-        expect(client.processes.retryUsageLimitNow).toHaveBeenCalledWith(CHAT);
+        expect(retryUsageLimitNow).toHaveBeenCalledWith(CHAT, expect.anything());
 
         await user.click(within(page).getByTestId('automation-delete-usage-limit-retry:usage-retry_1'));
         await user.click(within(page).getByTestId('automation-confirm-delete-usage-limit-retry:usage-retry_1'));

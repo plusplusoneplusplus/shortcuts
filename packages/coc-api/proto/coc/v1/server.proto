@@ -32,4 +32,8 @@ message Server {
   // Whether chats continue on their own when a provider usage limit resets,
   // for projects that leave Project.usage_limit_auto_retry unset.
   bool usage_limit_auto_retry = 6;
+  // The data directory this process uses (honours --data-dir).
+  string data_dir = 7;
+  // The config file it reads and SettingService writes at SERVER scope.
+  string config_file_path = 8;
 }

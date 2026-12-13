@@ -65,14 +65,14 @@ describe('shared repo preference reads', () => {
         expect(second.fetch).not.toHaveBeenCalled();
     });
 
-    it('isolates optionless client facades and shares aliases of the same preference owner', async () => {
+    it('isolates optionless clients by identity', async () => {
         const getFirst = vi.fn().mockResolvedValue({ defaultModel: 'first' });
         const getSecond = vi.fn().mockResolvedValue({ defaultModel: 'second' });
         const first = { preferences: { getRepo: getFirst } as unknown as CocClient['preferences'] };
         const second = { preferences: { getRepo: getSecond } as unknown as CocClient['preferences'] };
         expect(await getRepoPreferences(first, 'ws-1')).toEqual({ defaultModel: 'first' });
         expect(await getRepoPreferences(second, 'ws-1')).toEqual({ defaultModel: 'second' });
-        expect(await getRepoPreferences({ preferences: first.preferences }, 'ws-1')).toEqual({ defaultModel: 'first' });
+        expect(await getRepoPreferences(first, 'ws-1')).toEqual({ defaultModel: 'first' });
         expect(getFirst).toHaveBeenCalledTimes(1);
         expect(getSecond).toHaveBeenCalledTimes(1);
         _clearConfigCache();

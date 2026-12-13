@@ -1,9 +1,7 @@
 import type {
-  GlobalPreferences,
   EnDevEligibilityStatus,
   LlmToolsConfig,
   LlmToolsConfigUpdate,
-  PerRepoPreferences,
   SkillUsageListResponse,
   SkillUsageQuery,
   SkillUsageResponse,
@@ -29,46 +27,12 @@ function serializeSkillUsageQuery(query?: SkillUsageQuery): CocRequestOptions['q
   };
 }
 
+/**
+ * Skill usage, task settings, LLM tool config and EnDev status. Reading and
+ * writing the preferences themselves is SettingService (coc-api).
+ */
 export class PreferencesClient {
   constructor(private readonly transport: RequestAdapter) {}
-
-  getGlobal(): Promise<GlobalPreferences> {
-    return this.transport.request<GlobalPreferences>('/preferences');
-  }
-
-  replaceGlobal(preferences: GlobalPreferences): Promise<GlobalPreferences> {
-    return this.transport.request<GlobalPreferences>('/preferences', { method: 'PUT', body: { ...preferences } });
-  }
-
-  patchGlobal(preferences: GlobalPreferences): Promise<GlobalPreferences> {
-    return this.updateGlobal(preferences);
-  }
-
-  updateGlobal(preferences: GlobalPreferences): Promise<GlobalPreferences> {
-    return this.transport.request<GlobalPreferences>('/preferences', { method: 'PATCH', body: { ...preferences } });
-  }
-
-  getRepo(workspaceId: string): Promise<PerRepoPreferences> {
-    return this.transport.request<PerRepoPreferences>(repoPreferencesPath(workspaceId));
-  }
-
-  replaceRepo(workspaceId: string, preferences: PerRepoPreferences): Promise<PerRepoPreferences> {
-    return this.transport.request<PerRepoPreferences>(repoPreferencesPath(workspaceId), {
-      method: 'PUT',
-      body: { ...preferences },
-    });
-  }
-
-  patchRepo(workspaceId: string, preferences: PerRepoPreferences): Promise<PerRepoPreferences> {
-    return this.updateRepo(workspaceId, preferences);
-  }
-
-  updateRepo(workspaceId: string, preferences: PerRepoPreferences): Promise<PerRepoPreferences> {
-    return this.transport.request<PerRepoPreferences>(repoPreferencesPath(workspaceId), {
-      method: 'PATCH',
-      body: { ...preferences },
-    });
-  }
 
   recordSkillUsage(workspaceId: string, skillName: string): Promise<SkillUsageResponse> {
     return this.transport.request<SkillUsageResponse>(repoPreferencesPath(workspaceId, '/skill-usage'), {

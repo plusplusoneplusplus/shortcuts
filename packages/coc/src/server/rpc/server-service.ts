@@ -13,6 +13,10 @@ export interface ServerServiceDeps {
     startedAt: Date;
     /** Global `chat.usageLimitAutoRetry` (default on). */
     usageLimitAutoRetry?: () => boolean;
+    /** The data directory this process uses. */
+    dataDir?: string;
+    /** The config file SettingService writes at SERVER scope. */
+    configFilePath?: () => string;
 }
 
 export function registerServerService(router: ConnectRouter, deps: ServerServiceDeps): void {
@@ -26,6 +30,8 @@ export function registerServerService(router: ConnectRouter, deps: ServerService
                     startedAt: timestampFromDate(deps.startedAt),
                     apiVersion: API_VERSION,
                     usageLimitAutoRetry: deps.usageLimitAutoRetry?.() ?? true,
+                    dataDir: deps.dataDir ?? '',
+                    configFilePath: deps.configFilePath?.() ?? '',
                 }),
             });
         },

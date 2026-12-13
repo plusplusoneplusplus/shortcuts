@@ -1,12 +1,13 @@
 /**
  * useRecentSkills — reads and persists recently-used skills from preferences.
  * When wsId is provided, uses per-repo preferences at /api/workspaces/:id/preferences.
- * When wsId is empty/undefined, falls back to global /api/preferences.
+ * When wsId is empty/undefined, falls back to the global user preferences.
  */
 
 import { useState, useEffect, useCallback } from 'react';
 import { getCocClientForWorkspace } from '../../../repos/cloneRegistry';
 import { getRepoPreferences, patchRepoPreferences } from '../../../api/repoPreferences';
+import { getUserPreferences, patchUserPreferences } from '../../../api/settings';
 
 export interface RecentSkillEntry {
     type: 'prompt' | 'skill';
@@ -42,7 +43,7 @@ export function useRecentSkills(wsId?: string): UseRecentSkillsResult {
                 const client = getCocClientForWorkspace(wsId);
                 const prefs = wsId
                     ? await getRepoPreferences(client, wsId)
-                    : await client.preferences.getGlobal();
+                    : await getUserPreferences(client);
                 // Read from legacy key for backwards compatibility
                 if (!cancelled && Array.isArray(prefs.recentFollowPrompts)) {
                     const items: RecentSkillEntry[] = (prefs.recentFollowPrompts as any[])
@@ -80,7 +81,7 @@ export function useRecentSkills(wsId?: string): UseRecentSkillsResult {
             const patchData = { recentFollowPrompts: updated } as any;
             (wsId
                 ? patchRepoPreferences(client, wsId, patchData)
-                : client.preferences.patchGlobal(patchData)
+                : patchUserPreferences(patchData, client)
             ).catch(() => {});
 
             return updated;

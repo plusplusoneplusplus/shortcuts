@@ -1,0 +1,139 @@
+syntax = "proto3";
+
+package coc.v1;
+
+import "google/protobuf/struct.proto";
+
+// SettingService is every setting the server keeps, at every scope, behind
+// one read and one write. Values are JSON (google.protobuf.Value).
+//
+// Keys:
+// - SERVER: the server's config file. Dot paths into the resolved config,
+//   for example "features.mcpServer" or "chat.globalSystemPrompt". Reading
+//   with no keys returns the config's top-level entries.
+// - USER: the user's preferences on this server (theme, recent picks...).
+//   Top-level preference fields.
+// - WORKSPACE, PROJECT: one repo's or one project's preferences, keyed the
+//   same way; scope.id is the workspace or project id.
+// - CHAT: reserved; no chat-scoped settings yet (Unimplemented).
+service SettingService {
+  // ListSettingDefinitions describes the settings that have a known type,
+  // default and place in the dashboard's Settings page.
+  rpc ListSettingDefinitions(ListSettingDefinitionsRequest) returns (ListSettingDefinitionsResponse);
+  // GetSettings reads one scope's values.
+  rpc GetSettings(GetSettingsRequest) returns (GetSettingsResponse);
+  // UpdateSettings merges `values` into one scope and removes `remove_keys`,
+  // then answers like GetSettings with no keys. At SERVER scope a removed key
+  // is written as null, which clears a nullable setting back to its default;
+  // keys must be ListSettingDefinitions keys.
+  rpc UpdateSettings(UpdateSettingsRequest) returns (UpdateSettingsResponse);
+}
+
+enum SettingScopeKind {
+  SETTING_SCOPE_KIND_UNSPECIFIED = 0;
+  SETTING_SCOPE_KIND_SERVER = 1;
+  SETTING_SCOPE_KIND_USER = 2;
+  SETTING_SCOPE_KIND_WORKSPACE = 3;
+  SETTING_SCOPE_KIND_PROJECT = 4;
+  SETTING_SCOPE_KIND_CHAT = 5;
+}
+
+message SettingScope {
+  SettingScopeKind kind = 1;
+  // Workspace, project or chat id; empty for SERVER and USER.
+  string id = 2;
+}
+
+enum SettingSource {
+  SETTING_SOURCE_UNSPECIFIED = 0;
+  SETTING_SOURCE_DEFAULT = 1;
+  SETTING_SOURCE_FILE = 2;
+  // Read from the running server, for example the bound address.
+  SETTING_SOURCE_RUNTIME = 3;
+}
+
+enum SettingRuntime {
+  SETTING_RUNTIME_UNSPECIFIED = 0;
+  // Takes effect at once.
+  SETTING_RUNTIME_LIVE = 1;
+  // Takes effect when the part that reads it reloads.
+  SETTING_RUNTIME_RELOADABLE = 2;
+  SETTING_RUNTIME_RESTART_REQUIRED = 3;
+}
+
+enum SettingType {
+  SETTING_TYPE_UNSPECIFIED = 0;
+  SETTING_TYPE_BOOLEAN = 1;
+  SETTING_TYPE_STRING = 2;
+  SETTING_TYPE_NUMBER = 3;
+  // One of enum_values.
+  SETTING_TYPE_ENUM = 4;
+  // Any JSON the server validates itself.
+  SETTING_TYPE_OTHER = 5;
+}
+
+message SettingDefinition {
+  // Dot-separated, for example "sandboxes.hostEnabled".
+  string key = 1;
+  repeated SettingScopeKind scopes = 2;
+  SettingType type = 3;
+  repeated string enum_values = 4;
+  // Accepts null, which clears it back to the default.
+  bool nullable = 5;
+  google.protobuf.Value default_value = 6;
+  SettingRuntime runtime = 7;
+  // Display; empty when the setting has a page of its own in the dashboard.
+  string label = 8;
+  string hint = 9;
+  // Settings tab it shows on, for example "chat" or "sandboxes".
+  string tab = 10;
+  string group = 11;
+  // Sort key within the group; can be fractional.
+  double order = 12;
+  // "restart", "experimental" or "preview", or empty.
+  string badge = 13;
+  // Shown only while this other boolean setting is on.
+  string depends_on = 14;
+}
+
+message ListSettingDefinitionsRequest {
+  // Only definitions for this scope; unspecified for all.
+  SettingScopeKind scope = 1;
+  // Only definitions on this Settings tab; empty for all.
+  string tab = 2;
+}
+
+message ListSettingDefinitionsResponse {
+  repeated SettingDefinition definitions = 1;
+}
+
+message GetSettingsRequest {
+  SettingScope scope = 1;
+  // Keys to read; empty for all. A missing key is left out of `values`.
+  repeated string keys = 2;
+}
+
+message GetSettingsResponse {
+  map<string, google.protobuf.Value> values = 1;
+  // SERVER only: default value per dot key.
+  map<string, google.protobuf.Value> defaults = 2;
+  // SERVER only: where each dot key's value came from.
+  map<string, SettingSource> sources = 3;
+  // SERVER only: bumps with every write.
+  int64 revision = 4;
+}
+
+message UpdateSettingsRequest {
+  SettingScope scope = 1;
+  map<string, google.protobuf.Value> values = 2;
+  repeated string remove_keys = 3;
+}
+
+message UpdateSettingsResponse {
+  map<string, google.protobuf.Value> values = 1;
+  map<string, google.protobuf.Value> defaults = 2;
+  map<string, SettingSource> sources = 3;
+  int64 revision = 4;
+  // SERVER only: a written setting needs RestartServer to take effect.
+  bool restart_required = 5;
+}

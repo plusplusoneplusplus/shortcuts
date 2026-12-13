@@ -75,3 +75,29 @@ export async function moveChat(id: string, workspaceId: string, target?: ChatRpc
         : await updateChat(id, { repoId: workspaceId }, ['repo_id'], target);
     return chat.id;
 }
+
+async function chatRpc<T>(target: ChatRpcTarget | undefined, run: (client: ReturnType<typeof createRpcClient<typeof ChatService>>) => Promise<T>): Promise<T> {
+    try {
+        return await run(createRpcClient(ChatService, target ?? chatTargetForWorkspace()));
+    } catch (error) {
+        if (error instanceof ConnectError) {throw new Error(error.rawMessage || error.message);}
+        throw error;
+    }
+}
+
+/** Copy a whole chat into a new chat in the same workspace; returns the copy's id. */
+export async function forkChat(id: string, target?: ChatRpcTarget): Promise<string> {
+    const { chat } = await chatRpc(target, c => c.forkChat({ chatId: id }));
+    if (!chat) {throw new Error('the server did not return the fork');}
+    return chat.id;
+}
+
+/** Drop a message waiting in the chat's queue. */
+export async function deleteQueuedMessage(id: string, messageId: string, target?: ChatRpcTarget): Promise<void> {
+    await chatRpc(target, c => c.deleteQueuedMessage({ chatId: id, id: messageId }));
+}
+
+/** Fire the chat's pending usage-limit retry now. */
+export async function retryUsageLimitNow(id: string, target?: ChatRpcTarget): Promise<void> {
+    await chatRpc(target, c => c.retryNow({ chatId: id }));
+}

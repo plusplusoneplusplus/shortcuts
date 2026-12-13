@@ -1,11 +1,10 @@
 import { afterEach, describe, expect, it } from 'vitest';
-import { CocApiError, CocClient, PreferencesClient } from '../../src';
+import { CocApiError, CocClient } from '../../src';
 import {
   startMockServer,
   type MockServer,
   type RecordedRequest,
 } from '../mock-server';
-import { createMockAdapter } from './helpers';
 
 describe('PreferencesClient mock coverage', () => {
   let mock: MockServer | undefined;
@@ -13,124 +12,6 @@ describe('PreferencesClient mock coverage', () => {
   afterEach(async () => {
     await mock?.close();
     mock = undefined;
-  });
-
-  it('reads and updates global preferences without local default merging', async () => {
-    mock = await startMockServer();
-    mock.on('GET', '/api/preferences', { body: { theme: 'dark' } });
-    mock.on('PATCH', '/api/preferences', {
-      body: {
-        theme: 'dark',
-        reposSidebarCollapsed: false,
-        htmlEmbed: { enabled: true },
-      },
-    });
-    const client = createClient(mock);
-
-    await expect(client.preferences.getGlobal()).resolves.toEqual({ theme: 'dark' });
-    await expect(client.preferences.updateGlobal({
-      reposSidebarCollapsed: false,
-      htmlEmbed: { enabled: true },
-    })).resolves.toEqual({
-      theme: 'dark',
-      reposSidebarCollapsed: false,
-      htmlEmbed: { enabled: true },
-    });
-
-    expectGetRequest(mock.requests[0], '/api/preferences');
-    expectJsonRequest(mock.requests[1], 'PATCH', '/api/preferences', {
-      reposSidebarCollapsed: false,
-      htmlEmbed: { enabled: true },
-    });
-  });
-
-  it('replaces global and per-repo preferences with JSON request bodies', async () => {
-    mock = await startMockServer();
-    mock.on('PUT', '/api/preferences', { body: { theme: 'auto', hasSeenWelcome: true } });
-    mock.on('PUT', '/api/workspaces/repo%2Fa/preferences', {
-      body: {
-        lastModel: 'gpt-5.5',
-        lastChatProvider: 'auto',
-        disabledLlmTools: ['tavily_web_search'],
-      },
-    });
-    const client = createClient(mock);
-
-    await expect(client.preferences.replaceGlobal({ theme: 'auto', hasSeenWelcome: true })).resolves.toEqual({
-      theme: 'auto',
-      hasSeenWelcome: true,
-    });
-    await expect(client.preferences.replaceRepo('repo/a', {
-      lastModel: 'gpt-5.5',
-      lastChatProvider: 'auto',
-      disabledLlmTools: ['tavily_web_search'],
-    })).resolves.toEqual({
-      lastModel: 'gpt-5.5',
-      lastChatProvider: 'auto',
-      disabledLlmTools: ['tavily_web_search'],
-    });
-
-    expectJsonRequest(mock.requests[0], 'PUT', '/api/preferences', {
-      theme: 'auto',
-      hasSeenWelcome: true,
-    });
-    expectJsonRequest(mock.requests[1], 'PUT', '/api/workspaces/repo%2Fa/preferences', {
-      lastModel: 'gpt-5.5',
-      lastChatProvider: 'auto',
-      disabledLlmTools: ['tavily_web_search'],
-    });
-  });
-
-  it('reads and updates per-repo preferences with once-encoded workspace IDs', async () => {
-    mock = await startMockServer();
-    mock.on('GET', '/api/workspaces/repo%2Fa/preferences', {
-      body: {
-        lastDepth: 'deep',
-        boundedMemory: { enabled: false },
-      },
-    });
-    mock.on('PATCH', '/api/workspaces/repo%2Fa/preferences', {
-      body: {
-        lastDepth: 'deep',
-        lastSkills: { task: ['impl'] },
-      },
-    });
-    const client = createClient(mock);
-
-    await expect(client.preferences.getRepo('repo/a')).resolves.toEqual({
-      lastDepth: 'deep',
-      boundedMemory: { enabled: false },
-    });
-    await expect(client.preferences.updateRepo('repo/a', {
-      lastSkills: { task: ['impl'] },
-    })).resolves.toEqual({
-      lastDepth: 'deep',
-      lastSkills: { task: ['impl'] },
-    });
-
-    expectGetRequest(mock.requests[0], '/api/workspaces/repo%2Fa/preferences');
-    expectJsonRequest(mock.requests[1], 'PATCH', '/api/workspaces/repo%2Fa/preferences', {
-      lastSkills: { task: ['impl'] },
-    });
-  });
-
-  it('keeps patchGlobal and patchRepo aliases on PATCH endpoints', async () => {
-    const adapter = createMockAdapter({});
-    const client = new PreferencesClient(adapter);
-
-    await client.patchGlobal({ theme: 'light' });
-    await client.patchRepo('repo/a', { lastDepth: 'normal' });
-
-    expect(adapter.calls).toEqual([
-      {
-        path: '/preferences',
-        options: { method: 'PATCH', body: { theme: 'light' } },
-      },
-      {
-        path: '/workspaces/repo%2Fa/preferences',
-        options: { method: 'PATCH', body: { lastDepth: 'normal' } },
-      },
-    ]);
   });
 
   it('records skill usage twice and reads filtered usage without client-side de-duping', async () => {
@@ -227,28 +108,8 @@ describe('PreferencesClient mock coverage', () => {
     });
   });
 
-  it('propagates preference and skill usage errors as CocApiError instances', async () => {
+  it('propagates skill usage errors as CocApiError instances', async () => {
     mock = await startMockServer();
-    mock.on('GET', '/api/workspaces/missing%2Frepo/preferences', {
-      status: 404,
-      body: {
-        error: {
-          message: 'Workspace not found',
-          code: 'WORKSPACE_NOT_FOUND',
-          details: { workspaceId: 'missing/repo' },
-        },
-      },
-    });
-    mock.on('PATCH', '/api/preferences', {
-      status: 400,
-      body: {
-        error: {
-          message: 'Invalid preferences patch',
-          code: 'VALIDATION_FAILED',
-          details: { fieldErrors: { theme: 'Invalid theme' } },
-        },
-      },
-    });
     mock.on('PATCH', '/api/workspaces/repo%2Fa/preferences/skill-usage', {
       status: 400,
       body: {
@@ -260,20 +121,6 @@ describe('PreferencesClient mock coverage', () => {
     });
     const client = createClient(mock);
 
-    await expect(client.preferences.getRepo('missing/repo')).rejects.toMatchObject({
-      name: 'CocApiError',
-      status: 404,
-      message: 'Workspace not found',
-      code: 'WORKSPACE_NOT_FOUND',
-      details: { workspaceId: 'missing/repo' },
-    } satisfies Partial<CocApiError>);
-    await expect(client.preferences.updateGlobal({ theme: 'dark' })).rejects.toMatchObject({
-      name: 'CocApiError',
-      status: 400,
-      message: 'Invalid preferences patch',
-      code: 'VALIDATION_FAILED',
-      details: { fieldErrors: { theme: 'Invalid theme' } },
-    } satisfies Partial<CocApiError>);
     await expect(client.preferences.recordSkillUsage('repo/a', '')).rejects.toMatchObject({
       name: 'CocApiError',
       status: 400,

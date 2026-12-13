@@ -2,7 +2,7 @@
  * usePinnedScopes — global preference store for the scope pins rendered as
  * segments in the `ScopeSlideSwitcher`.
  *
- * Reads/writes `preferences.getGlobal()` / `patchGlobal({ pinnedScopes })`,
+ * Reads/writes `getUserPreferences()` / `patchUserPreferences({ pinnedScopes })`,
  * using the page-origin preferences client. Early clicks replay over the loaded
  * list before persistence, keeping saved pins and the user's latest intent.
  *
@@ -18,7 +18,6 @@
  * same tablist, not containers, so there is no context a pin could belong to.
  */
 import { useCallback, useEffect, useState } from 'react';
-import { getSpaCocClient } from '../../api/cocClient';
 import type { RepoGroup } from '../../repos/repoGrouping';
 import {
     MAX_PINNED_SCOPES,
@@ -30,6 +29,7 @@ import {
     togglePinnedScope,
     type PinnedScopeRef,
 } from './pinnedScopes';
+import { getUserPreferences, patchUserPreferences } from '../../api/settings';
 
 let pins: PinnedScopeRef[] = [];
 let loaded = false;
@@ -44,7 +44,7 @@ function emit(): void {
 
 function ensureLoaded(): void {
     if (loaded || loading) return;
-    loading = getSpaCocClient().preferences.getGlobal()
+    loading = getUserPreferences()
         .then(prefs => { pins = parsePinnedScopes((prefs as { pinnedScopes?: unknown }).pinnedScopes); })
         .catch(() => { pins = []; })
         .finally(() => {
@@ -70,8 +70,7 @@ function mutatePins(mutate: PinMutation): void {
 
 function write(next: PinnedScopeRef[]): void {
     pins = next;
-    getSpaCocClient().preferences
-        .patchGlobal({ pinnedScopes: next.map(serializePinnedScope) } as Record<string, unknown>)
+    patchUserPreferences({ pinnedScopes: next.map(serializePinnedScope) } as Record<string, unknown>)
         .catch(() => {});
     emit();
 }

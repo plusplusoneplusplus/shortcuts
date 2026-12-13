@@ -15,9 +15,11 @@
 
 mod dangerous_command;
 mod git;
+mod mcp_oauth;
 mod notes_fs;
 mod notes_index;
 mod process_store;
+mod pty;
 mod queue_store;
 mod repo_files;
 mod sqlite;

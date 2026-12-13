@@ -3,16 +3,14 @@
  * at 375×812.
  */
 import { test, expect } from '../fixtures/server-fixture';
-import { request, seedWorkspace } from '../fixtures/seed';
+import { seedWorkspace, updateServerSettings } from '../fixtures/seed';
 import { MOBILE } from './viewports';
 
 test.use({ viewport: MOBILE, hasTouch: true });
 
 test.describe('BottomSheet Gestures', () => {
     test('mobile: BottomSheet drag-to-dismiss closes the sheet', async ({ page, serverUrl }) => {
-        const config = await request(`${serverUrl}/api/admin/config`, {
-            method: 'PUT', body: JSON.stringify({ 'dreams.enabled': true }),
-        });
+        const config = await updateServerSettings(serverUrl, { 'dreams.enabled': true });
         expect(config.status).toBe(200);
         await seedWorkspace(serverUrl, 'ws-bsd-1', 'bsd-repo-1');
         await page.goto(`${serverUrl}/#repos`);

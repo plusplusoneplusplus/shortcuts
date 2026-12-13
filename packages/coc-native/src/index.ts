@@ -38,6 +38,16 @@ export { loadWebView2Binary, webview2BinaryCandidates, WEBVIEW2_BINARY_NAME } fr
 export { loadWkWebViewBinary, wkWebViewBinaryCandidates, wkWebViewBinaryName } from './wkwebview';
 
 export { loadNativeRepoFiles, nativeRepoFilesStatus } from './repo-files';
+export { loadNativePty, nativePtyStatus, spawnPty } from './pty';
+export type {
+    NativePtyAddon,
+    NativePtyDisposable,
+    NativePtyEvent,
+    NativePtyExitEvent,
+    NativePtyHandle,
+    NativePtyProcess,
+    NativePtySpawnOptions,
+} from './pty';
 export { loadNativeWatch, nativeWatchStatus } from './watch';
 export type {
     NativeWatchAddon,
@@ -106,6 +116,18 @@ export type {
     NativeGitStatusEntry,
     NativeGitUpstreamConfig,
 } from './git';
+
+export { loadNativeMcpOAuth, nativeMcpOAuthStatus } from './mcp-oauth';
+export type {
+    NativeClaudeMcpOAuthStore,
+    NativeClaudeMcpOAuthStoreOptions,
+    NativeCodexMcpOAuthStore,
+    NativeCodexMcpOAuthStoreOptions,
+    NativeMcpOAuthAddon,
+    NativeMcpOAuthAuthInfo,
+    NativeMcpOAuthCachedAuth,
+    NativeMcpServerHeader,
+} from './mcp-oauth';
 
 export { loadNativeNotesIndex, nativeNotesIndexStatus } from './notes-index';
 export type {
