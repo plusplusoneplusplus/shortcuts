@@ -1,6 +1,7 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { loadNativeGit } from '@plusplusoneplusplus/coc-native';
 import { createPullRequestGit, pullRequestGit } from '../../src/git/pull-request-git';
+import { setGitNetworkEnvProvider } from '../../src/git/network-env';
 import { ensureGitSafeDirectoryAsync } from '../../src/git/safe-directory';
 import { execFileAsync } from '@plusplusoneplusplus/coc-core/platform';
 import { resolveWorkspaceExecutionContext, translatePathForHostFilesystem } from '@plusplusoneplusplus/coc-core/platform';
@@ -157,4 +158,31 @@ it('keeps the exact commands and deadlines when a caller injects its own runner'
     ]);
     expect(native).not.toHaveBeenCalled();
     expect(execFileAsync).not.toHaveBeenCalled();
+});
+
+it('adds the registered network credentials to fetch, push and ls-remote only', async () => {
+    const run = vi.fn().mockResolvedValue('');
+    const git = createPullRequestGit(run);
+    setGitNetworkEnvProvider(async root => (root === repo ? { GIT_CONFIG_COUNT: '1', GIT_CONFIG_KEY_0: 'k', GIT_CONFIG_VALUE_0: 'v' } : undefined));
+    try {
+        await git.fetchBranch(repo, 'main');
+        await git.pushBranch(repo, 'topic');
+        await git.remoteBranchSha(repo, 'topic');
+        await git.status(repo);
+    } finally {
+        setGitNetworkEnvProvider(undefined);
+    }
+    const creds = { GIT_CONFIG_COUNT: '1', GIT_CONFIG_KEY_0: 'k', GIT_CONFIG_VALUE_0: 'v', GIT_TERMINAL_PROMPT: '0' };
+    expect(run.mock.calls.map(call => call[2]?.env)).toEqual([creds, creds, creds, undefined]);
+});
+
+it('fails a push when the credential provider fails, instead of using other credentials', async () => {
+    const run = vi.fn().mockResolvedValue('');
+    setGitNetworkEnvProvider(async () => { throw new Error('account "work" is not signed in'); });
+    try {
+        await expect(createPullRequestGit(run).pushBranch(repo, 'topic')).rejects.toThrow('not signed in');
+    } finally {
+        setGitNetworkEnvProvider(undefined);
+    }
+    expect(run).not.toHaveBeenCalled();
 });

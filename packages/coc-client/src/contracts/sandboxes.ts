@@ -195,8 +195,12 @@ export interface SandboxHostAuth {
     /** Lowercased host, e.g. `github.com` or `dev.azure.com`. */
     host: string;
     ok: boolean;
-    /** Which sign-in it uses: `gh`, `az`, or `git` (the machine's own Git credentials). */
-    how?: 'gh' | 'az' | 'git';
+    /**
+     * Which sign-in it uses: `account` (a connected account in Settings >
+     * Accounts), `az` (the active Azure CLI account), or `git` (the machine's
+     * own Git credentials). `gh` is from servers before connected accounts.
+     */
+    how?: 'account' | 'gh' | 'az' | 'git';
 }
 
 /**

@@ -42,6 +42,7 @@ vi.mock('@plusplusoneplusplus/coc-native', async (importOriginal) => {
 });
 
 import { BranchService } from '../../src/git/branch-service';
+import { setGitNetworkEnvProvider } from '../../src/git/network-env';
 import { setLogger, nullLogger } from '@plusplusoneplusplus/coc-core/logger';
 
 const roots: string[] = [];
@@ -156,6 +157,23 @@ describe('the git commands this service runs', () => {
             expect(calls.length, subcommand).toBeGreaterThan(0);
             expect(calls[0].options?.timeout, subcommand).toBe(600_000);
         }
+    });
+
+    it('adds the registered network credentials to fetch, pull and push only', async () => {
+        const { work } = makeClone();
+        setGitNetworkEnvProvider(async () => ({ GIT_CONFIG_COUNT: '1', GIT_CONFIG_KEY_0: 'http.extraheader', GIT_CONFIG_VALUE_0: 'X-Test: 1' }));
+        try {
+            await service.fetch(work);
+            await service.pull(work);
+            await service.push(work);
+            await service.createBranch(work, 'feature-creds', false);
+        } finally {
+            setGitNetworkEnvProvider(undefined);
+        }
+        for (const subcommand of ['fetch', 'pull', 'push']) {
+            expect(callsFor(subcommand)[0].options?.env, subcommand).toMatchObject({ GIT_CONFIG_VALUE_0: 'X-Test: 1', GIT_TERMINAL_PROMPT: '0' });
+        }
+        expect(callsFor('branch')[0].options?.env).toEqual({ GIT_TERMINAL_PROMPT: '0' });
     });
 
     it('leaves everything else on the default timeout', async () => {
