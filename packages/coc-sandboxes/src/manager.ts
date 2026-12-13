@@ -512,6 +512,44 @@ export class SandboxManager {
     }
 
     /**
+     * Bring back a sandbox that was removed for good, from git: each writable
+     * repo's branch is taken from the clone cache, or from the remote when it
+     * was pushed (e.g. for a pull request). Refused with 410 when a branch is
+     * gone from both, since its work cannot be recovered. Then it restores
+     * like a parked sandbox.
+     */
+    async revive(id: string): Promise<SandboxInfo> {
+        const record = this.options.records.get(id);
+        if (!record) {throw new SandboxError(404, `Sandbox "${id}" not found`);}
+        if (record.status !== 'removed') {throw new SandboxError(409, 'Only a removed sandbox can be brought back');}
+        const location = path.dirname(record.rootPath);
+        const missing: string[] = [];
+        for (const repo of record.repos) {
+            const parsed = parseSandboxRepoUrl(repo.url);
+            if (!parsed.ok) {throw new SandboxError(400, parsed.error);}
+            const clone = await this.ensureClone(location, parsed.value).catch(() => clonePath(location, repo.url));
+            if (repo.readOnly) {continue;}
+            const has = async (ref: string) => (await this.git(['rev-parse', '--verify', '--quiet', `${ref}^{commit}`], clone).catch(() => '')).trim() !== '';
+            if (await has(`refs/heads/${record.branch}`)) {continue;}
+            if (await has(`refs/remotes/origin/${record.branch}`)) {
+                await this.withCloneLock(clone, () => this.git(['branch', record.branch, `refs/remotes/origin/${record.branch}`], clone));
+                continue;
+            }
+            missing.push(repo.name);
+        }
+        if (missing.length) {
+            throw new SandboxError(410, `This chat's sandbox was deleted and its branch ${record.branch} is gone from ${missing.join(', ')} (it was never pushed). Start a new chat to continue.`);
+        }
+        this.save({ ...record, status: 'parked', parkedAt: this.now(), updatedAt: this.now() });
+        try {
+            return await this.restore(id);
+        } catch (error) {
+            this.save({ ...record, updatedAt: this.now() });
+            throw error;
+        }
+    }
+
+    /**
      * Hourly upkeep. A ready or failed sandbox idle for `idleDays` days, or
      * whose threads are all resolved, is released: parked when it holds work,
      * removed otherwise. Busy sandboxes are left alone. A sandbox parked for

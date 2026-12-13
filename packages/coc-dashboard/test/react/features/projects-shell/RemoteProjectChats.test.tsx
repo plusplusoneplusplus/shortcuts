@@ -71,7 +71,7 @@ describe('remoteChatNote / remoteChatLabel', () => {
         expect(remoteChatNote(chat({ state: 'failed', error: 'clone failed' }))).toBe('Could not start: clone failed');
         expect(remoteChatNote(chat({ state: 'uncertain' }))).toMatch(/did not confirm/);
         expect(remoteChatNote(chat({ online: false }))).toBe('Build box is offline.');
-        expect(remoteChatNote(chat({ sandboxStatus: 'removed' }))).toBe('The sandbox was removed.');
+        expect(remoteChatNote(chat({ sandboxStatus: 'removed' }))).toBe('The sandbox was deleted. Sending a message brings it back from its pushed branch, if it was pushed.');
         expect(remoteChatNote(chat({ sandboxStatus: 'parked', branch: 'coc/fix-1' }))).toBe('The sandbox is closed; its work is kept on coc/fix-1. Send a message to continue and it comes back.');
         expect(remoteChatNote(chat())).toBeNull();
         expect(remoteChatLabel(chat({ state: 'preparing' }))).toBe('preparing');

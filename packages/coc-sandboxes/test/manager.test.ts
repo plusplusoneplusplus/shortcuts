@@ -219,6 +219,28 @@ describe('SandboxManager', () => {
         expect(fs.existsSync(sandbox.repos[0].path)).toBe(true);
     });
 
+    it('brings a removed sandbox back from its pushed branch, and refuses when the branch is gone', async () => {
+        const pushed = await ready('pushed');
+        const repo = pushed.repos[0];
+        fs.writeFileSync(path.join(repo.path, 'work.txt'), 'kept');
+        git(repo.path, 'add', '-A');
+        git(repo.path, '-c', 'user.email=t@t', '-c', 'user.name=T', '-c', 'commit.gpgsign=false', 'commit', '-q', '-m', 'work');
+        git(repo.path, 'push', '-q', 'origin', `HEAD:refs/heads/${pushed.branch}`);
+        expect((await manager.release(pushed.id, { force: true })).status).toBe('removed');
+        await expect(manager.restore(pushed.id)).rejects.toMatchObject({ status: 404 });
+
+        const revived = await manager.revive(pushed.id);
+        expect(revived.status).toBe('ready');
+        expect(fs.readFileSync(path.join(repo.path, 'work.txt'), 'utf-8')).toBe('kept');
+        expect(git(repo.path, 'branch', '--show-current').trim()).toBe(pushed.branch);
+
+        const lost = await ready('lost');
+        await manager.release(lost.id, { force: true });
+        await expect(manager.revive(lost.id)).rejects.toMatchObject({ status: 410 });
+        expect(manager.get(lost.id)?.status).toBe('removed');
+        await expect(manager.revive(revived.id)).rejects.toMatchObject({ status: 409 });
+    });
+
     it('fails sandboxes a previous run left preparing', async () => {
         const stale: SandboxInfo = { id: 'sbold', title: 'old', status: 'preparing', workspaceId: 'sandbox-sbold', rootPath: path.join(manager.sandboxesDir, 'sbold'), branch: 'coc/old-1', repos: [], createdAt: now, updatedAt: now };
         records.set(stale.id, stale);

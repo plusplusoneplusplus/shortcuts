@@ -80,7 +80,7 @@ export function remoteChatNote(chat: RemoteProjectChat): string | null {
     if (chat.state === 'failed') return chat.error ? `Could not start: ${chat.error}` : 'Could not start.';
     if (chat.state === 'uncertain') return `${where} did not confirm the chat. Check it there before trying again.`;
     if (chat.online === false) return `${where} is offline.`;
-    if (chat.sandboxStatus === 'removed') return 'The sandbox was removed.';
+    if (chat.sandboxStatus === 'removed') return 'The sandbox was deleted. Sending a message brings it back from its pushed branch, if it was pushed.';
     if (chat.sandboxStatus === 'parked') return `The sandbox is closed; its work is kept on ${chat.branch ?? 'its branch'}. Send a message to continue and it comes back.`;
     return null;
 }
