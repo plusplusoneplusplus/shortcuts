@@ -8,7 +8,7 @@
 import { useSyncExternalStore } from 'react';
 import {
     ConversationKind, GroupAlerts, MessagingService, MessagingState, createCocClient, createCocTransport,
-    type ChatMessage, type Conversation, type WatchMessagesResponse,
+    type ChatMessage, type Conversation, type MessageSearchHit, type WatchMessagesResponse,
 } from '@plusplusoneplusplus/coc-api';
 import { getRawApiBase } from '../../utils/config';
 
@@ -41,6 +41,11 @@ export interface MessagingSnapshot {
     doNotDisturb: boolean;
     /** Last failure of a user action, shown above the composer. */
     actionError: string;
+    /** Message search over what the server has saved; empty query = no search. */
+    searchQuery: string;
+    searchHits: MessageSearchHit[];
+    searchLoading: boolean;
+    searchError: string;
 }
 
 const TYPING_MS = 6000;
@@ -75,7 +80,9 @@ export class MessagingStore {
         state: MessagingState.UNSPECIFIED, error: '', myName: '', totalUnread: 0, conversations: [], conversationsLoaded: false,
         openChatId: null, messages: [], messagesLoading: false, typing: {}, actionError: '',
         groups: GroupAlerts.MENTIONS_AND_REPLIES, doNotDisturb: false,
+        searchQuery: '', searchHits: [], searchLoading: false, searchError: '',
     };
+    private searchGeneration = 0;
     private readonly listeners = new Set<() => void>();
     private users = 0;
     private abort?: AbortController;
@@ -115,6 +122,23 @@ export class MessagingStore {
             if (open?.unread && this.snapshot.messages.length) {this.markOpenChatRead();}
         } catch (error) {
             this.set({ conversationsLoaded: true, error: errorText(error) });
+        }
+    }
+
+    /** Searches saved messages; the latest call wins. An empty query clears the search. */
+    async search(query: string): Promise<void> {
+        const generation = ++this.searchGeneration;
+        const trimmed = query.trim();
+        if (!trimmed) {
+            this.set({ searchQuery: '', searchHits: [], searchLoading: false, searchError: '' });
+            return;
+        }
+        this.set({ searchQuery: trimmed, searchLoading: true, searchError: '' });
+        try {
+            const { hits } = await this.client.searchMessages({ query: trimmed, limit: 50 });
+            if (generation === this.searchGeneration) {this.set({ searchHits: hits, searchLoading: false });}
+        } catch (error) {
+            if (generation === this.searchGeneration) {this.set({ searchHits: [], searchLoading: false, searchError: errorText(error) });}
         }
     }
 
