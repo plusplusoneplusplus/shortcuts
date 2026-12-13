@@ -11,6 +11,8 @@ export interface ProviderServiceDeps {
     getDefaultProvider: () => string;
     /** This server's own REST base URL; model settings go through its /api/agent-providers routes. */
     getLocalBaseUrl?: () => string;
+    /** Tests: how long a built provider list is served before a background refresh. */
+    providersFreshMs?: number;
 }
 
 /** A catalog model as GET /api/agent-providers/:provider/models lists it. */
@@ -43,6 +45,9 @@ export function toModel(m: CatalogModel): Model {
     });
 }
 
+/** How long a built provider list is served before a background refresh. */
+export const PROVIDERS_FRESH_MS = 30_000;
+
 const EFFORT_NAMES: Record<string, string> = { minimal: 'Minimal', low: 'Low', medium: 'Medium', high: 'High', xhigh: 'Extra high', max: 'Max' };
 
 /** ProviderService over the agent-provider status and model catalog the admin page uses. Turned-off providers are left out. */
@@ -55,8 +60,24 @@ export function registerProviderService(router: ConnectRouter, deps: ProviderSer
         if (!provider) {throw new ConnectError('provider is required', Code.InvalidArgument);}
         return `/api/agent-providers/${encodeURIComponent(provider)}/models`;
     };
-    const impl: ServiceImpl<typeof ProviderService> = {
-        async listProviders() {
+    // Building the list reads every provider's status and model catalog (~0.5 s on a
+    // small VM). Answer from the last build and refresh in the background once it is
+    // older than PROVIDERS_FRESH_MS; model setting changes drop it right away.
+    type Providers = Awaited<ReturnType<typeof buildProviders>>;
+    let cached: { at: number; value: Providers } | undefined;
+    let building: Promise<Providers> | undefined;
+    const rebuild = () => building ??= buildProviders().then(value => {
+        cached = { at: Date.now(), value };
+        return value;
+    }).finally(() => { building = undefined; });
+    const providers = async (): Promise<Providers> => {
+        if (!cached) {return rebuild();}
+        if (Date.now() - cached.at > (deps.providersFreshMs ?? PROVIDERS_FRESH_MS)) {rebuild().catch(() => { /* keep the last answer */ });}
+        return cached.value;
+    };
+    const invalidate = () => { cached = undefined; };
+
+    async function buildProviders() {
             const { providers } = await buildAgentProvidersResponse(deps.agentProviders);
             const enabled = providers.filter(p => p.enabled);
             const result = await Promise.all(enabled.map(async p => {
@@ -74,7 +95,12 @@ export function registerProviderService(router: ConnectRouter, deps: ProviderSer
                     })),
                 });
             }));
-            return { providers: result, defaultProvider: deps.getDefaultProvider() };
+            return result;
+    }
+
+    const impl: ServiceImpl<typeof ProviderService> = {
+        async listProviders() {
+            return { providers: await providers(), defaultProvider: deps.getDefaultProvider() };
         },
 
         async listModels(req) {
@@ -84,6 +110,7 @@ export function registerProviderService(router: ConnectRouter, deps: ProviderSer
 
         async setEnabledModels(req) {
             const { enabledModels } = await call<{ enabledModels?: string[] }>(`${modelsPath(req.provider)}/enabled`, 'PUT', { enabledModels: req.modelIds });
+            invalidate();
             return { modelIds: enabledModels ?? req.modelIds };
         },
 
@@ -95,6 +122,7 @@ export function registerProviderService(router: ConnectRouter, deps: ProviderSer
         async setModelEffort(req) {
             const { reasoningEfforts } = await call<{ reasoningEfforts?: Record<string, string> }>(
                 `${modelsPath(req.provider)}/reasoning-efforts`, 'PUT', { modelId: req.modelId, effort: req.effort });
+            invalidate();
             return { efforts: reasoningEfforts ?? {} };
         },
     };

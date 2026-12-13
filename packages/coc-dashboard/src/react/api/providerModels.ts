@@ -6,7 +6,7 @@
  * cache and their model mapping stay as they were.
  */
 
-import { ConnectError } from '@connectrpc/connect';
+import { Code, ConnectError } from '@connectrpc/connect';
 import { ProviderService, type Model } from '@plusplusoneplusplus/coc-api';
 import { createRpcClient } from './rpc';
 import { getApiBase } from '../utils/config';
@@ -60,31 +60,56 @@ export function toCatalogModel(m: Model): CatalogModel {
     };
 }
 
-async function call<T>(target: ProviderRpcTarget | undefined, run: (client: ReturnType<typeof clientFor>) => Promise<T>): Promise<T> {
+/**
+ * Run an RPC; on a server too old to have it (HTTP 404, which Connect reports as
+ * Unimplemented) quietly use the REST route that server still has instead.
+ */
+async function call<T>(
+    target: ProviderRpcTarget | undefined,
+    run: (client: ReturnType<typeof clientFor>) => Promise<T>,
+    legacy: (rest: <R>(path: string, init?: { method: string; body: unknown }) => Promise<R>) => Promise<T>,
+): Promise<T> {
     try {
         return await run(clientFor(target));
     } catch (error) {
+        if (error instanceof ConnectError && error.code === Code.Unimplemented) {return legacy((path, init) => legacyRest(target, path, init));}
         if (error instanceof ConnectError) {throw new Error(error.rawMessage || error.message);}
         throw error;
     }
 }
+
+/** A REST call to `/api<path>` on the target's server (servers older than API 17). */
+async function legacyRest<R>(target: ProviderRpcTarget | undefined, path: string, init?: { method: string; body: unknown }): Promise<R> {
+    const base = (target ?? providerTargetFor()).apiBase.replace(/\/+$/, '');
+    const url = `${/\/api$/.test(base) ? base : `${base}/api`}${path}`;
+    const doFetch = target?.fetch ?? ((u: string, i?: RequestInit) => fetch(u, i));
+    const response = await doFetch(url, init ? { method: init.method, headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(init.body) } : undefined);
+    if (!response.ok) {throw new Error(`${init?.method ?? 'GET'} ${path} failed: ${response.status}`);}
+    return await response.json() as R;
+}
+
+const restPath = (provider: string, suffix = '') => `/agent-providers/${encodeURIComponent(provider)}/models${suffix}`;
 
 function clientFor(target: ProviderRpcTarget | undefined) {
     return createRpcClient(ProviderService, target ?? providerTargetFor());
 }
 
 export async function listProviderModels(provider: string, target?: ProviderRpcTarget): Promise<{ provider: string; models: CatalogModel[] }> {
-    return call(target, async c => ({ provider, models: (await c.listModels({ provider })).models.map(toCatalogModel) }));
+    return call(target, async c => ({ provider, models: (await c.listModels({ provider })).models.map(toCatalogModel) }),
+        rest => rest(restPath(provider)));
 }
 
 export async function setEnabledModels(provider: string, modelIds: string[], target?: ProviderRpcTarget): Promise<{ provider: string; enabledModels: string[] }> {
-    return call(target, async c => ({ provider, enabledModels: (await c.setEnabledModels({ provider, modelIds })).modelIds }));
+    return call(target, async c => ({ provider, enabledModels: (await c.setEnabledModels({ provider, modelIds })).modelIds }),
+        rest => rest(restPath(provider, '/enabled'), { method: 'PUT', body: { enabledModels: modelIds } }));
 }
 
 export async function getModelEfforts(provider: string, target?: ProviderRpcTarget): Promise<{ provider: string; reasoningEfforts: Record<string, string> }> {
-    return call(target, async c => ({ provider, reasoningEfforts: (await c.listModelEfforts({ provider })).efforts }));
+    return call(target, async c => ({ provider, reasoningEfforts: (await c.listModelEfforts({ provider })).efforts }),
+        rest => rest(restPath(provider, '/reasoning-efforts')));
 }
 
 export async function setModelEffort(provider: string, modelId: string, effort: string, target?: ProviderRpcTarget): Promise<{ provider: string; reasoningEfforts: Record<string, string> }> {
-    return call(target, async c => ({ provider, reasoningEfforts: (await c.setModelEffort({ provider, modelId, effort })).efforts }));
+    return call(target, async c => ({ provider, reasoningEfforts: (await c.setModelEffort({ provider, modelId, effort })).efforts }),
+        rest => rest(restPath(provider, '/reasoning-efforts'), { method: 'PUT', body: { modelId, effort } }));
 }
