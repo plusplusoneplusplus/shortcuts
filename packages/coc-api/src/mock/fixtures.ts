@@ -97,6 +97,9 @@ export function defaultMockData(now: Date = new Date()): MockData {
             ] } } },
             { id: 'p3', kind: { case: 'text', value: 'Started two threads for the iOS app.' } },
         ] }),
+        create(MessageSchema, { id: 'msg-2b', chatId: 'chat-coc-project', role: Role.USER, createdAt: at(8),
+            relatedChat: { chatId: 'chat-coc-old', title: 'Fix the login bug', role: 'from_thread' },
+            parts: [{ id: 'p1', kind: { case: 'text', value: 'The login fix is merged in PR 1290.' } }] }),
         create(MessageSchema, { id: 'msg-3', chatId: 'chat-coc-icon', role: Role.ASSISTANT, createdAt: at(5), parts: [
             { id: 'p1', kind: { case: 'question', value: { id: 'q-icon', text: 'Which icon style?', options: ['Monogram', 'Glyph'], recommended: 0, allowText: true } } },
         ] }),

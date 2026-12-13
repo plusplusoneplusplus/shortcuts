@@ -1,5 +1,6 @@
 /**
- * Tests the REST API endpoints for pinning and archiving processes.
+ * Tests pinning, archiving and resolving chats through ChatService.UpdateChat,
+ * and the pinned-list REST route.
  * Uses a real SqliteProcessStore for integration testing.
  */
 
@@ -8,6 +9,8 @@ import * as http from 'http';
 import * as fs from 'fs';
 import * as os from 'os';
 import * as path from 'path';
+import { Code } from '@connectrpc/connect';
+import { ChatService, ChatState, createCocClient, createCocTransport } from '@plusplusoneplusplus/coc-api';
 import { SqliteProcessStore } from '@plusplusoneplusplus/forge';
 import { createExecutionServer } from '../../src/server/index';
 import type { ExecutionServer } from '../../src/server/types';
@@ -50,22 +53,6 @@ function request(
 
 function getJSON(url: string) {
     return request(url);
-}
-
-function patchJSON(url: string, data: unknown) {
-    return request(url, {
-        method: 'PATCH',
-        body: JSON.stringify(data),
-        headers: { 'Content-Type': 'application/json' },
-    });
-}
-
-function postJSON(url: string, data: unknown) {
-    return request(url, {
-        method: 'POST',
-        body: JSON.stringify(data),
-        headers: { 'Content-Type': 'application/json' },
-    });
 }
 
 // ============================================================================
@@ -114,40 +101,41 @@ describe('Pin & Archive REST API', () => {
         });
     }
 
-    describe('PATCH /api/processes/:id/resolve', () => {
+    const chats = () => createCocClient(ChatService, createCocTransport({ baseUrl }));
+    const update = (id: string, chat: Record<string, unknown>, paths: string[]) => chats().updateChat({ chat: { id, ...chat }, updateMask: { paths } });
+
+    describe('UpdateChat state (resolve)', () => {
         it('stores the mark on the chat, keeps its metadata, and lists it in summaries', async () => {
             await addProcess('chat-1');
-            const res = await patchJSON(`${baseUrl}/api/processes/chat-1/resolve`, { resolved: true });
-            expect(res.status).toBe(200);
-            const { resolution } = JSON.parse(res.body);
-            expect(resolution.resolved).toBe(true);
+            await update('chat-1', { state: ChatState.DONE }, ['state']);
             const stored = await store.getProcess('chat-1');
+            const resolution = (stored?.metadata as { threadResolution?: { resolved: boolean } }).threadResolution;
+            expect(resolution?.resolved).toBe(true);
             expect(stored?.metadata).toEqual(expect.objectContaining({ workspaceId: wsId, threadResolution: resolution }));
 
             const summaries = JSON.parse((await getJSON(`${baseUrl}/api/processes/summaries?workspace=${wsId}`)).body).summaries;
             expect(summaries.find((s: any) => s.id === 'chat-1').resolution).toEqual(resolution);
 
-            const reopened = JSON.parse((await patchJSON(`${baseUrl}/api/processes/chat-1/resolve`, { resolved: false })).body);
-            expect(reopened.resolution.resolved).toBe(false);
+            await update('chat-1', { state: ChatState.IDLE }, ['state']);
+            expect(((await store.getProcess('chat-1'))?.metadata as { threadResolution?: { resolved: boolean } }).threadResolution?.resolved).toBe(false);
         });
 
-        it('rejects a missing flag and 404s an unknown chat', async () => {
+        it('rejects other states and an unknown chat', async () => {
             await addProcess('chat-2');
-            expect((await patchJSON(`${baseUrl}/api/processes/chat-2/resolve`, {})).status).toBe(400);
-            expect((await patchJSON(`${baseUrl}/api/processes/nope/resolve`, { resolved: true })).status).toBe(404);
+            await expect(update('chat-2', { state: ChatState.WORKING }, ['state'])).rejects.toMatchObject({ code: Code.InvalidArgument });
+            await expect(update('nope', { state: ChatState.DONE }, ['state'])).rejects.toMatchObject({ code: Code.NotFound });
         });
     });
 
     // ── Pin tests ──────────────────────────────────────────────────────
 
-    describe('PATCH /api/processes/:id/pin', () => {
+    describe('UpdateChat pinned', () => {
         it('persists independent parent and child pins without crossing workspaces or changing their relationship', async () => {
             await addProcess('parent');
             await addProcess('child', wsId, 'parent');
             await addProcess('other-parent', 'ws-other');
             for (const id of ['parent', 'child', 'other-parent']) {
-                const response = await patchJSON(`${baseUrl}/api/processes/${id}/pin`, { pinned: true });
-                expect(response.status).toBe(200);
+                await update(id, { pinned: true }, ['pinned']);
             }
 
             // A fresh database reader sees durable pins, independently of UI state.
@@ -160,133 +148,56 @@ describe('Pin & Archive REST API', () => {
                 restored.close();
             }
 
-            const response = await patchJSON(`${baseUrl}/api/processes/parent/pin`, { pinned: false });
-            expect(response.status).toBe(200);
+            await update('parent', { pinned: false }, ['pinned']);
             expect(store.getPinnedProcesses(wsId).map(p => p.id)).toEqual(['child']);
             expect((await store.getProcess('child'))?.parentProcessId).toBe('parent');
             expect(store.getPinnedProcesses('ws-other').map(p => p.id)).toEqual(['other-parent']);
         });
 
-        it('pins a process and returns pinnedAt timestamp', async () => {
+        it('pins a chat and returns it pinned', async () => {
             await addProcess('p1');
-            const res = await patchJSON(`${baseUrl}/api/processes/p1/pin`, { pinned: true });
-            expect(res.status).toBe(200);
-
-            const body = JSON.parse(res.body);
-            expect(body.id).toBe('p1');
-            expect(body.pinnedAt).toBeTruthy();
-
-            // Verify in store
-            const proc = await store.getProcess('p1');
-            expect(proc!.pinnedAt).toBeTruthy();
+            const { chat } = await update('p1', { pinned: true }, ['pinned']);
+            expect(chat?.pinned).toBe(true);
+            expect((await store.getProcess('p1'))!.pinnedAt).toBeTruthy();
         });
 
-        it('auto-unarchives an archived process when pinning', async () => {
+        it('auto-unarchives an archived chat when pinning', async () => {
             await addProcess('p-arch');
             store.archiveProcess('p-arch');
-
-            const res = await patchJSON(`${baseUrl}/api/processes/p-arch/pin`, { pinned: true });
-            expect(res.status).toBe(200);
-
-            const body = JSON.parse(res.body);
-            expect(body.pinnedAt).toBeTruthy();
-            expect(body.archived).toBe(false);
-
-            // Verify in store: pinned and no longer archived
+            const { chat } = await update('p-arch', { pinned: true }, ['pinned']);
+            expect(chat).toMatchObject({ pinned: true, archived: false });
             const proc = await store.getProcess('p-arch');
             expect(proc!.pinnedAt).toBeTruthy();
             expect(proc!.archived).toBeUndefined();
         });
 
-        it('unpins a process when pinned: false', async () => {
+        it('unpins a chat', async () => {
             await addProcess('p2');
             store.pinProcess('p2', new Date().toISOString());
-
-            const res = await patchJSON(`${baseUrl}/api/processes/p2/pin`, { pinned: false });
-            expect(res.status).toBe(200);
-
-            const body = JSON.parse(res.body);
-            expect(body.pinnedAt).toBeNull();
-
-            const proc = await store.getProcess('p2');
-            expect(proc!.pinnedAt).toBeUndefined();
+            const { chat } = await update('p2', { pinned: false }, ['pinned']);
+            expect(chat?.pinned).toBe(false);
+            expect((await store.getProcess('p2'))!.pinnedAt).toBeUndefined();
         });
     });
 
     // ── Archive tests ──────────────────────────────────────────────────
 
-    describe('PATCH /api/processes/:id/archive', () => {
-        it('archives a process', async () => {
+    describe('UpdateChat archived', () => {
+        it('archives and unarchives a chat', async () => {
             await addProcess('a1');
-            const res = await patchJSON(`${baseUrl}/api/processes/a1/archive`, { archived: true });
-            expect(res.status).toBe(200);
-
-            const body = JSON.parse(res.body);
-            expect(body.archived).toBe(true);
-
-            const proc = await store.getProcess('a1');
-            expect(proc!.archived).toBe(true);
-        });
-
-        it('unarchives a process when archived: false', async () => {
-            await addProcess('a2');
-            store.archiveProcess('a2');
-
-            const res = await patchJSON(`${baseUrl}/api/processes/a2/archive`, { archived: false });
-            expect(res.status).toBe(200);
-
-            const body = JSON.parse(res.body);
-            expect(body.archived).toBe(false);
+            expect((await update('a1', { archived: true }, ['archived'])).chat?.archived).toBe(true);
+            expect((await store.getProcess('a1'))!.archived).toBe(true);
+            expect((await update('a1', { archived: false }, ['archived'])).chat?.archived).toBe(false);
+            expect((await store.getProcess('a1'))!.archived).toBeUndefined();
         });
     });
 
-    // ── Batch archive tests ────────────────────────────────────────────
-
-    describe('POST /api/processes/archive', () => {
-        it('batch archives multiple processes', async () => {
-            await addProcess('ba1');
-            await addProcess('ba2');
-            await addProcess('ba3');
-
-            const res = await postJSON(`${baseUrl}/api/processes/archive`, { ids: ['ba1', 'ba2'] });
-            expect(res.status).toBe(200);
-
-            const body = JSON.parse(res.body);
-            expect(body.archived).toEqual(['ba1', 'ba2']);
-
-            const p1 = await store.getProcess('ba1');
-            const p2 = await store.getProcess('ba2');
-            const p3 = await store.getProcess('ba3');
-            expect(p1!.archived).toBe(true);
-            expect(p2!.archived).toBe(true);
-            expect(p3!.archived).toBeUndefined();
-        });
-
-        it('returns 400 for invalid body', async () => {
-            const res = await postJSON(`${baseUrl}/api/processes/archive`, { ids: 'not-array' });
-            expect(res.status).toBe(400);
-        });
-    });
-
-    // ── Batch unarchive tests ──────────────────────────────────────────
-
-    describe('POST /api/processes/unarchive', () => {
-        it('batch unarchives multiple processes', async () => {
-            await addProcess('bu1');
-            await addProcess('bu2');
-            store.archiveProcesses(['bu1', 'bu2']);
-
-            const res = await postJSON(`${baseUrl}/api/processes/unarchive`, { ids: ['bu1', 'bu2'] });
-            expect(res.status).toBe(200);
-
-            const body = JSON.parse(res.body);
-            expect(body.unarchived).toEqual(['bu1', 'bu2']);
-
-            const p1 = await store.getProcess('bu1');
-            const p2 = await store.getProcess('bu2');
-            expect(p1!.archived).toBeUndefined();
-            expect(p2!.archived).toBeUndefined();
-        });
+    it('no longer serves the old pin, archive and resolve routes', async () => {
+        await addProcess('old');
+        for (const [method, url] of [['PATCH', '/api/processes/old/pin'], ['PATCH', '/api/processes/old/archive'], ['PATCH', '/api/processes/old/resolve'], ['POST', '/api/processes/archive'], ['POST', '/api/processes/unarchive']]) {
+            const res = await request(`${baseUrl}${url}`, { method, body: '{}', headers: { 'Content-Type': 'application/json' } });
+            expect(res.status, `${method} ${url}`).toBe(404);
+        }
     });
 
     // ── GET pinned processes ───────────────────────────────────────────
