@@ -804,6 +804,13 @@ export interface WhisperGroupChunk {
     summary: WhisperSummary;
 }
 
+/** Tool calls that never render as a tool row (reactions, the checklist card, follow-up chips): nothing to summarize. */
+function isHiddenChunk(chunk: ToolChunk, toolById: Map<string, ToolLike>): boolean {
+    if (chunk.kind !== 'tool' || !chunk.toolId) return false;
+    const tool = toolById.get(chunk.toolId);
+    return !!tool && (normalizeToolName(tool.toolName) === 'suggest_follow_ups' || isReactToolName(tool.toolName) || isChecklistToolName(tool.toolName));
+}
+
 /**
  * Partitions an array of chunks into a single collapsed Whisper summary group
  * plus the "tail" items (the final assistant message + any task_complete tool
@@ -874,7 +881,7 @@ export function filterWhisperChunks(
     for (let i = 0; i < chunks.length; i++) {
         if (tailIndices.has(i)) {
             tail.push(chunks[i]);
-        } else {
+        } else if (!isHiddenChunk(chunks[i], toolById)) {
             preceding.push(chunks[i]);
         }
     }

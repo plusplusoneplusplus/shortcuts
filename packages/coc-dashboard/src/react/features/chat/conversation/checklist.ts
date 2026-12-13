@@ -20,7 +20,8 @@ function safeParse(value: string): any {
 
 /** A completed call's checklist, or null when the call failed or its arguments don't parse. */
 export function checklistFromCall(call: ClientToolCall | undefined): Checklist | null {
-    if (!call || !isChecklistToolName(call.toolName) || call.status !== 'completed') return null;
+    // Stored transcripts name the tool `name`; live events and rendered calls use `toolName`.
+    if (!call || !isChecklistToolName(call.toolName ?? (call as { name?: string }).name) || call.status !== 'completed') return null;
     const args = typeof call.args === 'string' ? safeParse(call.args) : call.args;
     if (!Array.isArray(args?.steps)) return null;
     const steps: ChecklistStep[] = [];

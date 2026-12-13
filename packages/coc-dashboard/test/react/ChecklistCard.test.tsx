@@ -30,6 +30,9 @@ describe('checklist model', () => {
             .toEqual({ title: 'Fix', steps: [{ text: 'A', status: 'done' }] });
         expect(checklistFromCall(call({ steps: steps('done') }, { status: 'failed' }))).toBeNull();
         expect(checklistFromCall(call({ steps: [] }))).toBeNull();
+        // Stored transcripts carry the tool's name as `name`.
+        const stored = { id: 's', name: 'update_checklist', args: { steps: steps('done') }, status: 'completed' } as unknown as ClientToolCall;
+        expect(checklistFromCall(stored)?.steps).toHaveLength(1);
     });
 
     it('takes the latest list across the transcript', () => {

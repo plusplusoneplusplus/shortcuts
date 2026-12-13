@@ -847,6 +847,22 @@ describe('groupConsecutiveToolChunks — agent grouping', () => {
 // ---------------------------------------------------------------------------
 
 describe('filterWhisperChunks', () => {
+    it('leaves hidden calls (react, update_checklist, suggest_follow_ups) out of the summary', () => {
+        const chunks = [
+            { kind: 'tool', key: 'k-c', toolId: 'c' },
+            { kind: 'tool', key: 'k-r', toolId: 'r' },
+            { kind: 'content', key: 'm', html: '<p>Opened the PR.</p>' },
+        ];
+        const toolById = makeMap([
+            ['c', { toolName: 'update_checklist', status: 'completed' }],
+            ['r', { toolName: 'mcp__coc_llm_tools__react', status: 'completed' }],
+        ]);
+        expect(filterWhisperChunks(chunks as any, toolById).map(c => c.kind)).toEqual(['content']);
+        const withEdit = [{ kind: 'tool', key: 'k-e', toolId: 'e' }, ...chunks];
+        const summary = (filterWhisperChunks(withEdit as any, new Map([...toolById, ['e', { toolName: 'edit', status: 'completed' }]]))[0] as WhisperGroupChunk).summary;
+        expect(summary.toolCallCount).toBe(1);
+    });
+
     describe('subagent summary', () => {
         const summaryOf = (chunks: any[], toolById: Map<string, any>) =>
             (filterWhisperChunks(chunks, toolById)[0] as WhisperGroupChunk).summary;
