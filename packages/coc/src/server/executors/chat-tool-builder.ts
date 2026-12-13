@@ -15,6 +15,7 @@ import { createBrowserTool, type BrowserToolStateStore } from '../llm-tools/brow
 import { DEFAULT_DISABLED_LLM_TOOLS, filterDisabledLlmTools, isScriptableLlmTool } from '../llm-tools/llm-tool-registry';
 import { createRunToolScriptTool } from '../llm-tools/run-tool-script-tool';
 import { createReactTool } from '../llm-tools/react-tool';
+import { createChecklistTool } from '../llm-tools/checklist-tool';
 import { McpScriptScope, createExcludedMcpToolFilter } from '../llm-tools/mcp-script-tools';
 import { readApprovalRequiredLlmTools, readEffectiveDisabledLlmTools } from '../preferences-handler';
 import { applyLlmToolApprovalGate, type LlmToolApprovalRecord } from './llm-tool-approval-gate';
@@ -200,8 +201,8 @@ export function buildChatToolBundle(options: ChatToolBundleOptions): ChatToolBun
         : undefined;
     if (askUser) {
         addons.push(askUser);
-        // Reactions only mean something when a person is reading the chat.
-        if (!options.sentinelPrOutcomeReview) addons.push({ tools: [createReactTool()], suffix: '' });
+        // Reactions and the progress checklist only mean something when a person is reading the chat.
+        if (!options.sentinelPrOutcomeReview) addons.push({ tools: [createReactTool(), createChecklistTool()], suffix: '' });
     }
 
     if (options.includeTavilyWebSearch !== false) {

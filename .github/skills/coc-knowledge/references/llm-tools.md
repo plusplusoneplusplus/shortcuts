@@ -9,7 +9,7 @@ tools per invocation; conversation-level tool data is explicitly owner-qualified
 
 `llm-tool-registry.ts` owns `LLM_TOOL_REGISTRY`, the list of user-toggleable tools. Each entry
 has `name`, `label`, `description`, `enabledByDefault`, and optional `scriptable` (default true;
-false for `ask_user`, `suggest_follow_ups`, `react`, `create_pull_request`, `send_message`, `cancel_thread`,
+false for `ask_user`, `suggest_follow_ups`, `react`, `update_checklist`, `create_pull_request`, `send_message`, `cancel_thread`,
 `browser`, `pad_set`). Exports: `DEFAULT_DISABLED_LLM_TOOLS`, `getEffectiveDefaultDisabledTools()`,
 `filterDisabledLlmTools()`, `isScriptableLlmTool()` (unregistered tools are never scriptable).
 The folder has no barrel `index.ts`; import each tool module directly.
@@ -62,6 +62,7 @@ owns hierarchy validation, provider sync, cache invalidation, and broadcasts for
 | `get-conversation-tool.ts` | `get_conversation` | Full transcript by processId, compacted to a token budget via 5 progressive levels. Supports `fromTurn`/`toTurn` paging. |
 | `suggest-follow-ups-tool.ts` | `suggest_follow_ups` | Emits follow-up action suggestions after an AI response. |
 | `react-tool.ts` | `react` | One emoji reaction on the user message being answered — see below. |
+| `checklist-tool.ts` | `update_checklist` | The AI's progress checklist for multi-step work — see below. |
 | `create-pull-request-tool.ts` | `create_pull_request` | Opens a GitHub/ADO PR for the chat's repo or selected writable group member via the shared `git/create-pull-request-service.ts` (commits mode in a temp worktree, or current branch) and writes the chat ↔ PR binding. Autopilot/Ralph write turns only — ask mode and Ralph final-check never receive it (the one intentional ask/autopilot tool-block difference). |
 | `tavily-web-search-tool.ts` | `tavily_web_search` | Live web search via Tavily. Key from `~/.coc/providers.json`. Disabled by default. |
 
@@ -119,6 +120,15 @@ on by default, never scriptable or approval-gated. Nothing is stored: the dashbo
 `conversation/reactions.ts` reads completed `react` calls (bare or MCP-prefixed names) from the
 assistant turns after a user turn, last one wins, renders a pill under that user bubble, and
 hides the tool call in the reply.
+
+### update_checklist
+
+`{ title?, steps: [{ text, status: done | in_progress | pending }] }`, 1 to 30 steps of 1 to 200
+characters; each call replaces the whole list. Offered alongside `react` (same conditions), on by
+default, never scriptable or approval-gated. Nothing is stored: `conversation/checklist.ts` reads
+the latest completed call from the transcript and `ConversationArea` renders it once after the
+turns as `ChecklistCard` ("N of M done", done steps struck through, long lists folded around the
+current step behind "Show N more"); the call itself is hidden in the reply.
 
 ### search_conversations
 

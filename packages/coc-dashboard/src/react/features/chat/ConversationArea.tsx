@@ -1,5 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { getUserTurnReaction } from './conversation/reactions';
+import { latestChecklist } from './conversation/checklist';
+import { ChecklistCard } from './conversation/ChecklistCard';
 import { Spinner } from '../../ui';
 import { ConversationTurnBubble } from './conversation/ConversationTurnBubble';
 import { projectSteeringSections } from './conversation/steeringSections';
@@ -302,6 +304,8 @@ export function ConversationArea({
 }: ConversationAreaProps) {
     const [showArchived, setShowArchived] = useState(false);
     const turnsInOrder = useMemo(() => [...turns].sort(compareConversationTurns), [turns]);
+    // The AI's progress checklist (update_checklist): the latest list, shown once after the turns.
+    const checklist = useMemo(() => latestChecklist(turnsInOrder), [turnsInOrder]);
     const unreadTurnIndex = useUnreadDivider(taskId ? `${sourceBaseUrl ?? ''}|${taskId}` : undefined, turnsInOrder, !loading);
     const containerRef = useRef<HTMLDivElement>(null);
     const latestTurns = useRef(turns);
@@ -649,6 +653,7 @@ export function ConversationArea({
                                 );
                             });
                         })()}
+                        {checklist && <ChecklistCard checklist={checklist} />}
                         {(isCompacting || compactionQueued) && (
                             <CompactionBubble instructions={compactInstructions} queued={compactionQueued} onCancel={onCancelCompaction} />
                         )}

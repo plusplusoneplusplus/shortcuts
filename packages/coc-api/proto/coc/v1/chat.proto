@@ -11,6 +11,9 @@ import "google/protobuf/timestamp.proto";
 // client can merge streamed updates in place.
 service ChatService {
   rpc ListChats(ListChatsRequest) returns (ListChatsResponse);
+  // SearchChats finds chats whose title or message text matches the query,
+  // best match first, with the matching message and a snippet of it.
+  rpc SearchChats(SearchChatsRequest) returns (SearchChatsResponse);
   rpc GetChat(GetChatRequest) returns (GetChatResponse);
   // CreateChat starts a chat with its first message and returns the chat.
   rpc CreateChat(CreateChatRequest) returns (CreateChatResponse);
@@ -79,6 +82,37 @@ message Chat {
   google.protobuf.Timestamp updated_at = 14;
   // Set while a question is waiting on the user.
   Question pending_question = 15;
+  // Pull requests this chat opened, newest first.
+  repeated PullRequest pull_requests = 16;
+}
+
+enum PullRequestState {
+  PULL_REQUEST_STATE_UNSPECIFIED = 0;
+  PULL_REQUEST_STATE_OPEN = 1;
+  PULL_REQUEST_STATE_DRAFT = 2;
+  PULL_REQUEST_STATE_MERGED = 3;
+  PULL_REQUEST_STATE_CLOSED = 4;
+}
+
+// The combined result of a pull request's CI checks.
+enum ChecksState {
+  // Not known yet, or the pull request has no checks.
+  CHECKS_STATE_UNSPECIFIED = 0;
+  CHECKS_STATE_PENDING = 1;
+  CHECKS_STATE_PASSING = 2;
+  CHECKS_STATE_FAILING = 3;
+}
+
+message PullRequest {
+  int32 number = 1;
+  string url = 2;
+  string title = 3;
+  // UNSPECIFIED until the server has read it from GitHub or Azure DevOps.
+  PullRequestState state = 4;
+  // Only read while the pull request is open or a draft.
+  ChecksState checks = 5;
+  // owner/repo on GitHub, org/project/repo on Azure DevOps.
+  string repo = 6;
 }
 
 enum Role {
@@ -181,6 +215,34 @@ message ListChatsRequest {
   string page_token = 5;
   // Chats in every project and outside any project, in one list.
   bool all_projects = 6;
+}
+
+message SearchChatsRequest {
+  string query = 1;
+  // Empty = every chat, in every project and outside any project.
+  string project_id = 2;
+  // Default 20, at most 100.
+  int32 limit = 3;
+}
+
+message SearchChatsResponse {
+  repeated ChatSearchResult results = 1;
+}
+
+message ChatSearchResult {
+  Chat chat = 1;
+  // The message that matched; empty when only the title matched.
+  string message_id = 2;
+  // A short plain-text excerpt around the match.
+  string snippet = 3;
+  // Where the query matched in the snippet.
+  repeated TextRange highlights = 4;
+}
+
+// A range of text, counted in Unicode code points.
+message TextRange {
+  int32 start = 1;
+  int32 length = 2;
 }
 
 message ListChatsResponse {
