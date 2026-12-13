@@ -153,7 +153,7 @@ export type SendMessageFn = (input: {
     messagingOrigin?: MessagingJobOrigin;
     /** The invoking chat, shown on the posted turn as its sender. Display-only. */
     relayFrom?: ChatRelaySource;
-}) => Promise<{ turnIndex: number; resultDelivery?: TrackedResultDelivery }>;
+}) => Promise<{ turnIndex: number; delivery?: 'steered' | 'queued'; resultDelivery?: TrackedResultDelivery }>;
 
 /** Post mode: this request's terminal result returns to the invoking Sentinel. */
 export interface TrackedResultDelivery {
@@ -247,6 +247,8 @@ export interface SendToConversationSuccess {
     openLink?: string;
     /** Post mode only: appended user-turn index. */
     turnIndex?: number;
+    /** Post mode only: `steered` joined the running turn; `queued` runs after it (or starts now when idle). */
+    delivery?: 'steered' | 'queued';
     /** Ralph mode only: the launched Ralph session id. */
     sessionId?: string;
     /** Cancel only: false means the conversation was already terminal. */
@@ -523,6 +525,7 @@ export function createSendToConversationTool(options: SendToConversationToolOpti
                         return {
                             processId: result.processId,
                             turnIndex: result.turnIndex,
+                            ...(result.delivery ? { delivery: result.delivery } : {}),
                             openLink: buildDashboardChatReference(result.serverIdentity, target.workspaceId, result.processId),
                             resultDelivery: result.resultDelivery ?? { status: 'unavailable', reason: 'The remote follow-up was admitted, but automatic result return to the originating conversation '
                                 + '(including WhatsApp/Teams) is unavailable. Use openLink to inspect its outcome; do not send a duplicate follow-up.' },
@@ -682,7 +685,7 @@ async function postToExistingConversation(params: {
         const openLink = buildDashboardChatReference(params.serverIdentity, target.metadata?.workspaceId, target.id);
         const relayFrom = await resolveRelaySender(store, parentProcessId, callerWorkspaceId);
         const targetTitle = relayChatTitle(target);
-        const { turnIndex, resultDelivery } = await sendMessage({
+        const { turnIndex, delivery, resultDelivery } = await sendMessage({
             processId,
             content,
             ...(mode ? { mode } : {}),
@@ -697,6 +700,7 @@ async function postToExistingConversation(params: {
             processId,
             openLink,
             turnIndex,
+            ...(delivery ? { delivery } : {}),
             ...(resultDelivery ? { resultDelivery } : {}),
             ...(targetTitle ? { title: targetTitle } : {}),
             ...(isOrchestratorMetadata(target) ? { orchestrator: true as const } : {}),

@@ -56,7 +56,8 @@ const NONTERMINAL_STATUSES: Set<string> = new Set(['queued', 'running', 'cancell
 const VALID_EFFORTS = new Set(['low', 'medium', 'high', 'xhigh']);
 
 /** Delivery modes accepted from the client. */
-const VALID_DELIVERY_MODES = ['immediate', 'enqueue'];
+/** `steer` is the tool-facing name for `immediate`. */
+const VALID_DELIVERY_MODES = ['immediate', 'enqueue', 'steer'];
 
 function carriesDeliveryId(context: unknown, deliveryId: string, triggerId?: string): boolean {
     return typeof context === 'object' && context !== null
@@ -150,13 +151,13 @@ export function normalizeFollowUpInput(
     const normalizedMode = normalizeChatMode(body.mode);
     const mode: string | undefined = normalizedMode === 'ralph' ? undefined : normalizedMode;
 
-    // Delivery mode (immediate | enqueue), default to 'enqueue'.
+    // Delivery mode (immediate | enqueue; steer = immediate), default to 'enqueue'.
     if (body.deliveryMode !== undefined && body.deliveryMode !== null) {
         if (typeof body.deliveryMode !== 'string' || !VALID_DELIVERY_MODES.includes(body.deliveryMode)) {
             return { ok: false, error: `Invalid deliveryMode: must be one of ${VALID_DELIVERY_MODES.join(', ')}` };
         }
     }
-    const deliveryMode: 'immediate' | 'enqueue' = body.deliveryMode === 'immediate' ? 'immediate' : 'enqueue';
+    const deliveryMode: 'immediate' | 'enqueue' = body.deliveryMode === 'immediate' || body.deliveryMode === 'steer' ? 'immediate' : 'enqueue';
 
     // Selected skills: de-dup non-empty strings.
     const requestedSkillNames = Array.isArray(body.skillNames) ? body.skillNames as unknown[] : undefined;

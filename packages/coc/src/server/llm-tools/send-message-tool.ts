@@ -6,8 +6,11 @@
  *   `server` (project chats only) it runs in a fresh sandbox made by that
  *   machine's sandbox manager; otherwise it runs in place, in the caller's
  *   checkout (or an explicit registered `workspaceId`).
- * - `send_message` with `thread` posts a follow-up, queued after the current
- *   turn (`delivery: "queue"`, default) or joining it (`"steer"`).
+ * - `send_message` with `thread` posts a follow-up. By default it steers: it
+ *   joins the target's running turn (`delivery: "steer"`), or starts a turn
+ *   when the target is idle. Providers that cannot steer (Codex, OpenCode,
+ *   ACP) queue it instead. A follow-up that changes mode, model or effort
+ *   defaults to `"queue"`, since those only apply to a fresh turn.
  * - `cancel_thread` stops a thread's running turn and keeps its history.
  *
  * Both are thin front ends over the create/post/cancel engine in
@@ -16,6 +19,7 @@
  */
 
 import { defineTool } from '@plusplusoneplusplus/coc-agent-sdk';
+import { defaultFollowUpDelivery } from '../processes/follow-up-delivery';
 import {
     createSendToConversationTool,
     type SendToConversationArgs,
@@ -29,9 +33,10 @@ export const CANCEL_THREAD_TOOL_NAME = 'cancel_thread';
 export interface SendMessageArgs extends Omit<SendToConversationArgs, 'action' | 'processId' | 'deliveryMode'> {
     /** Thread to continue (a chat id, or `remote:<serverId>:<id>` with its remote `workspaceId`). Omit to start a new thread. */
     thread?: string;
-    /** Follow-ups only: `queue` (default) runs after the current turn; `steer` joins it. */
+    /** Follow-ups only: `steer` (default) joins the running turn; `queue` runs after it. */
     delivery?: 'queue' | 'steer';
 }
+
 
 export interface CancelThreadArgs {
     thread?: string;
@@ -59,8 +64,8 @@ export function createSendMessageTools(options: SendToConversationToolOptions) {
         description:
             'Start a thread or continue one. Without `thread`, starts a new fire-and-forget thread: in place (your own checkout, or a registered `workspaceId`), '
             + 'or, from a chat in a project, in a fresh sandbox when you pass `repos` (GitHub or Azure DevOps URLs) and/or `server` (`local` or an id from `list_remote_servers`; '
-            + 'default: the project\'s "Run chats on"). With `thread`, posts a follow-up: `delivery: "queue"` (default) runs after the current turn, `"steer"` joins it. '
-            + 'Returns `{ thread, openLink, turnIndex? }`, or `{ threadId, state }` for a sandbox thread still preparing (`project_threads` reports its chat). '
+            + 'default: the project\'s "Run chats on"). With `thread`, posts a follow-up that steers into the running turn by default (`delivery: "queue"` waits for it to end; '
+            + 'changing mode, model or effortTier queues unless you pass steer). Returns `{ thread, openLink, turnIndex?, delivery? }` (`delivery`: steered or queued), or `{ threadId, state }` for a sandbox thread still preparing (`project_threads` reports its chat). '
             + 'Supply a short, task-specific `title` for new threads. `mode: "ralph"` starts a Ralph goal loop in place; `entryPoint: "grill"` interviews first. '
             + 'Prefer `provider: "auto"` unless a provider/model was requested. `resultDelivery.status: "tracked"` reports back later. '
             + 'Do not promise an automatic return or start a duplicate job. Stop a thread with `cancel_thread`. Failures return errors.',
@@ -69,7 +74,7 @@ export function createSendMessageTools(options: SendToConversationToolOptions) {
             properties: {
                 thread: { type: 'string', description: 'Thread to continue: exact chat id (queue_<taskId> included); remote follow-ups also need the remote workspaceId. Omit to start a new thread.' },
                 content: { type: 'string', description: 'The message, or the Ralph goal. Concise Markdown: Task, Context, Deliverable, Constraints. Ask for reports as Outcome, Findings, Evidence, Gaps.' },
-                delivery: { type: 'string', enum: ['queue', 'steer'], description: 'Follow-ups: queue (default) or steer into the running turn.' },
+                delivery: { type: 'string', enum: ['queue', 'steer'], description: 'Follow-ups: steer (default) joins the running turn; queue runs after it. Providers that cannot steer queue.' },
                 repos: {
                     type: 'array',
                     description: 'New thread in a fresh sandbox: repos to check out, GitHub or Azure DevOps URLs (never local paths). Project chats only.',
@@ -106,10 +111,12 @@ export function createSendMessageTools(options: SendToConversationToolOptions) {
             if (thread !== undefined && (rest.repos !== undefined || rest.server !== undefined)) {
                 return { error: 'repos and server only apply to a new thread; omit thread.' };
             }
+            const followUpDelivery = thread === undefined ? undefined
+                : delivery ?? defaultFollowUpDelivery({ mode: rest.mode, model: rest.model, effort: rest.effortTier });
             return run({
                 ...rest,
                 ...(thread !== undefined ? { processId: thread } : {}),
-                ...(delivery !== undefined ? { deliveryMode: DELIVERY[delivery] } : {}),
+                ...(followUpDelivery !== undefined ? { deliveryMode: DELIVERY[followUpDelivery] } : {}),
             }, invocation);
         },
     });

@@ -16,6 +16,7 @@
  */
 
 import { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
+import { defaultFollowUpDelivery } from '../processes/follow-up-delivery';
 import type { CallToolResult } from '@modelcontextprotocol/sdk/types.js';
 import { CocApiError, type CreateSandboxRequest, type RemoteProjectChat, type SandboxInfo, type StartRemoteProjectChatRequest } from '@plusplusoneplusplus/coc-client';
 import type {
@@ -146,14 +147,15 @@ export function createChatToolsServer(client: ChatToolsClient, options: ChatTool
     const startProjectThread = options.startProjectThread;
     server.registerTool('send_message', {
         title: 'Send message',
-        description: 'Start a thread or continue one. With `thread`, posts a follow-up (`delivery`: queue, the default, runs after the current turn; steer joins it). '
+        description: 'Start a thread or continue one. With `thread`, posts a follow-up (`delivery`: steer, the default, joins the running turn; queue runs after it. '
+            + 'Changing mode, model or reasoningEffort queues unless you pass steer; providers that cannot steer queue). '
             + 'Without it, starts a new thread: in `workspaceId` (in place, local or remote), in a fresh sandbox of `project` (its repos, or `repos`; '
             + 'on `server` or the project\'s "Run chats on"), or, with `repos` alone, in a fresh sandbox on this server. '
             + 'New threads return right away; use get_chat with waitSeconds to wait for the reply. A sandbox start retried with the same `requestId` within 24 hours returns the same thread.',
         inputSchema: {
             content: z.string().min(1).describe('The message.'),
             thread: z.string().optional().describe('Chat id to continue (local, or remote:<serverId>:<id>). Omit to start a new thread.'),
-            delivery: z.enum(['queue', 'steer']).optional().describe('Follow-ups only.'),
+            delivery: z.enum(['queue', 'steer']).optional().describe('Follow-ups only. Default steer.'),
             workspaceId: z.string().optional().describe('New thread in place: workspace id from list_workspaces, local or remote.'),
             project: z.string().optional().describe('New sandbox thread for this project (its id on this server).'),
             server: z.string().optional().describe('With project: `local` or a server id from list_remote_servers.'),
@@ -182,7 +184,9 @@ export function createChatToolsServer(client: ChatToolsClient, options: ChatTool
             const target = route(args.thread);
             const response = await target.client.processes.sendMessage(target.id, {
                 content: args.content,
-                ...(args.delivery === 'steer' ? { deliveryMode: 'steer' as const } : {}),
+                // `immediate` (not `steer`): older servers only accept immediate/enqueue.
+                deliveryMode: (args.delivery ?? defaultFollowUpDelivery({ mode: args.mode, model: args.model, effort: args.reasoningEffort })) === 'steer'
+                    ? 'immediate' as const : 'enqueue' as const,
                 ...(args.mode ? { mode: args.mode } : {}),
                 ...(args.model ? { model: args.model } : {}),
                 ...(args.reasoningEffort ? { reasoningEffort: args.reasoningEffort } : {}),
