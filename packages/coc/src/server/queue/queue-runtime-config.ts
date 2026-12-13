@@ -62,6 +62,11 @@ export interface QueueSensitiveInputConfig {
 }
 
 /** Ralph final-check loop policy. */
+export interface QueuePluginsConfig {
+    /** `plugins.enabled`: chats load CoC-managed plugins and no native ones. */
+    enabled: boolean;
+}
+
 export interface QueueRalphFinalCheckPolicy {
     readonly maxGapFixLoops: number;
 }
@@ -89,6 +94,8 @@ export interface QueueRuntimeConfig {
     getDangerousCommandGuard(): QueueDangerousCommandGuardConfig;
     /** `ask_user` sensitive-input policy for the next turn built and each call. */
     getSensitiveInput(): QueueSensitiveInputConfig;
+    /** Plugin policy for the next turn built. */
+    getPlugins(): QueuePluginsConfig;
 }
 
 // ============================================================================
@@ -128,6 +135,7 @@ function readFromSnapshot(config: ResolvedCLIConfig): {
     ralphFinalCheck: QueueRalphFinalCheckPolicy;
     dangerousCommandGuard: QueueDangerousCommandGuardConfig;
     sensitiveInput: QueueSensitiveInputConfig;
+    plugins: QueuePluginsConfig;
 } {
     return {
         timeoutMs: resolveDefaultTimeoutMs(config.timeout),
@@ -143,6 +151,7 @@ function readFromSnapshot(config: ResolvedCLIConfig): {
         },
         dangerousCommandGuard: config.dangerousCommandGuard,
         sensitiveInput: { enabled: config.features.sensitiveInput === true },
+        plugins: { enabled: config.plugins?.enabled === true },
     };
 }
 
@@ -176,6 +185,7 @@ export function createQueueRuntimeConfig(source: QueueConfigSource): QueueRuntim
         getRalphFinalCheckPolicy: () => readFromSnapshot(source.config).ralphFinalCheck,
         getDangerousCommandGuard: () => readFromSnapshot(source.config).dangerousCommandGuard,
         getSensitiveInput: () => readFromSnapshot(source.config).sensitiveInput,
+        getPlugins: () => readFromSnapshot(source.config).plugins,
     });
 }
 
@@ -199,6 +209,7 @@ export function createFixedQueueRuntimeConfig(overrides: {
     ralphFinalCheck?: QueueRalphFinalCheckPolicy;
     dangerousCommandGuard?: QueueDangerousCommandGuardConfig;
     sensitiveInput?: QueueSensitiveInputConfig;
+    plugins?: QueuePluginsConfig;
 } = {}): QueueRuntimeConfig {
     const file = overrides.config;
     const timeoutMs = overrides.defaultTimeoutMs
@@ -231,6 +242,10 @@ export function createFixedQueueRuntimeConfig(overrides: {
         enabled: file?.features?.sensitiveInput ?? DEFAULT_CONFIG.features.sensitiveInput,
     };
 
+    const plugins: QueuePluginsConfig = overrides.plugins ?? {
+        enabled: file?.plugins?.enabled ?? DEFAULT_CONFIG.plugins.enabled,
+    };
+
     return Object.freeze({
         getDefaultTimeoutMs: () => timeoutMs,
         getDefaultIdleTimeoutMs: () => idleTimeoutMs,
@@ -240,6 +255,7 @@ export function createFixedQueueRuntimeConfig(overrides: {
         getRalphFinalCheckPolicy: () => ralphFinalCheck,
         getDangerousCommandGuard: () => dangerousCommandGuard,
         getSensitiveInput: () => sensitiveInput,
+        getPlugins: () => plugins,
     });
 }
 

@@ -171,6 +171,11 @@ export interface ChatTurnSendOptionsInput {
     skillDirectories?: string[];
     disabledSkills?: string[];
     /**
+     * CoC-managed plugin folders (`plugins.enabled` on). Omitted leaves the
+     * provider's own plugin loading untouched.
+     */
+    pluginDirectories?: string[];
+    /**
      * Resolved per-repo MCP allow-list. When present it is sent with
      * `loadDefaultMcpConfig: false` so disabled servers/tools never reach the
      * agent; `undefined` preserves the SDK's default config load.
@@ -242,6 +247,7 @@ export function buildChatTurnSendOptions(input: ChatTurnSendOptionsInput): SendM
             : {}),
         skillDirectories: input.skillDirectories,
         disabledSkills: input.disabledSkills,
+        ...(input.pluginDirectories ? { pluginDirectories: input.pluginDirectories } : {}),
         ...(input.mcpServers ? { mcpServers: input.mcpServers, loadDefaultMcpConfig: false } : {}),
         onPermissionRequest: input.approvePermissions ? approveAllPermissions : undefined,
         onSessionCreated: input.onSessionCreated,

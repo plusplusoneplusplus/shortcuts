@@ -243,6 +243,8 @@ Compaction runs outside the active-session map: `abortSession()`, `cleanup()` an
 
 ### Skills and directories
 
+`SendMessageOptions.pluginDirectories` (host-managed plugins) makes a session load exactly those folders and no natively installed CLI plugins; omitted keeps the provider's own loading. Claude: `plugins: [{type:'local',path}]` plus flag-level `settings` with `enabledPlugins: {id: false}` for every id in `<CLAUDE_CONFIG_DIR or ~/.claude>/plugins/installed_plugins.json` and the user/project/local `enabledPlugins`, and `syncClaudeAiPlugins: false` (`claude-plugins.ts`). Copilot: session `pluginDirectories`, then `session.rpc.options.update({ installedPlugins: [] })`; a rejected update fails the turn. Codex ignores it.
+
 Codex thread options expose no `skillDirectories`/`disabledSkills`. CoC maps resolved skill directories and caller `additionalDirectories` to Codex `additionalDirectories`, always appending `~/.coc` (only when not already present, compared case-insensitively on Windows); caller paths are preserved verbatim. Selected skills stay path-based: resolved `SKILL.md` paths go into the `<selected_skills>` directive rather than inlined bodies.
 
 ### Permissions

@@ -88,6 +88,79 @@ describe('CopilotSDKService - Skills Passthrough', () => {
     });
 
     // ========================================================================
+    // sendMessage — pluginDirectories
+    // ========================================================================
+
+    it('mounts host plugin folders and drops natively installed plugins', async () => {
+        const update = vi.fn().mockResolvedValue({ success: true });
+        const mockSession = {
+            sessionId: 'plugins-test',
+            sendAndWait: vi.fn().mockResolvedValue({ data: { content: 'response' } }),
+            disconnect: vi.fn().mockResolvedValue(undefined),
+            rpc: { options: { update } },
+        };
+
+        const { MockCopilotClient, mockClient } = createMockSDKModule(mockSession);
+        createSdkClientMock.mockImplementation((opts: any) => new MockCopilotClient(opts));
+        (service as any).availabilityCache = { available: true, sdkPath: '/fake/sdk' };
+
+        await service.sendMessage({
+            prompt: 'Use plugins',
+            workingDirectory: '/test',
+            timeoutMs: 60000,
+            loadDefaultMcpConfig: false,
+            pluginDirectories: ['/plugins/a'],
+        });
+
+        expect(mockClient.createSession.mock.calls[0][0].pluginDirectories).toEqual(['/plugins/a']);
+        expect(update).toHaveBeenCalledWith({ installedPlugins: [] });
+    });
+
+    it('leaves Copilot plugins alone when pluginDirectories is omitted', async () => {
+        const update = vi.fn().mockResolvedValue({ success: true });
+        const mockSession = {
+            sessionId: 'no-plugins-test',
+            sendAndWait: vi.fn().mockResolvedValue({ data: { content: 'response' } }),
+            disconnect: vi.fn().mockResolvedValue(undefined),
+            rpc: { options: { update } },
+        };
+
+        const { MockCopilotClient, mockClient } = createMockSDKModule(mockSession);
+        createSdkClientMock.mockImplementation((opts: any) => new MockCopilotClient(opts));
+        (service as any).availabilityCache = { available: true, sdkPath: '/fake/sdk' };
+
+        await service.sendMessage({ prompt: 'No plugins', workingDirectory: '/test', timeoutMs: 60000, loadDefaultMcpConfig: false });
+
+        expect(mockClient.createSession.mock.calls[0][0]).not.toHaveProperty('pluginDirectories');
+        expect(update).not.toHaveBeenCalled();
+    });
+
+    it('fails the turn when native plugins cannot be turned off', async () => {
+        const mockSession = {
+            sessionId: 'plugins-reject-test',
+            sendAndWait: vi.fn().mockResolvedValue({ data: { content: 'response' } }),
+            disconnect: vi.fn().mockResolvedValue(undefined),
+            rpc: { options: { update: vi.fn().mockResolvedValue({ success: false }) } },
+        };
+
+        const { MockCopilotClient } = createMockSDKModule(mockSession);
+        createSdkClientMock.mockImplementation((opts: any) => new MockCopilotClient(opts));
+        (service as any).availabilityCache = { available: true, sdkPath: '/fake/sdk' };
+
+        const result = await service.sendMessage({
+            prompt: 'Use plugins',
+            workingDirectory: '/test',
+            timeoutMs: 60000,
+            loadDefaultMcpConfig: false,
+            pluginDirectories: [],
+        });
+
+        expect(result.success).toBe(false);
+        expect(result.error).toContain('natively installed Copilot plugins');
+        expect(mockSession.sendAndWait).not.toHaveBeenCalled();
+    });
+
+    // ========================================================================
     // sendMessage — disabledSkills
     // ========================================================================
 

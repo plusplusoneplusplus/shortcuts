@@ -2272,6 +2272,33 @@ describe('ClaudeSDKService.sendMessage', () => {
         );
     });
 
+    it('loads host plugin folders and turns synced plugins off when pluginDirectories is set', async () => {
+        queryFn.mockReturnValueOnce(makeMessages([
+            { type: 'result', subtype: 'success' },
+        ]));
+
+        await svc.sendMessage({ prompt: 'test', pluginDirectories: ['/plugins/a', '/plugins/b'] });
+
+        const options = queryFn.mock.calls[0][0].options;
+        expect(options.plugins).toEqual([
+            { type: 'local', path: '/plugins/a' },
+            { type: 'local', path: '/plugins/b' },
+        ]);
+        expect(options.settings).toEqual(expect.objectContaining({ syncClaudeAiPlugins: false }));
+    });
+
+    it('leaves plugin loading alone when pluginDirectories is omitted', async () => {
+        queryFn.mockReturnValueOnce(makeMessages([
+            { type: 'result', subtype: 'success' },
+        ]));
+
+        await svc.sendMessage({ prompt: 'test' });
+
+        const options = queryFn.mock.calls[0][0].options;
+        expect(options).not.toHaveProperty('plugins');
+        expect(options).not.toHaveProperty('settings');
+    });
+
     it('always grants access to ~/.coc and the system temp dir via additionalDirectories', async () => {
         queryFn.mockReturnValueOnce(makeMessages([
             { type: 'result', subtype: 'success' },
