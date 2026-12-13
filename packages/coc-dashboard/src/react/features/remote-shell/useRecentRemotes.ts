@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
-import { getSpaCocClient } from '../../api/cocClient';
 import { groupKey, type RepoGroup } from '../../repos/repoGrouping';
+import { getUserPreferences, patchUserPreferences } from '../../api/settings';
 
 export const RECENT_REMOTE_LIMIT = 4;
 export const MAX_RECENT_REMOTES = 8;
@@ -54,7 +54,7 @@ export function useRecentRemotes(groups: readonly RepoGroup[]): {
 
     useEffect(() => {
         let cancelled = false;
-        getSpaCocClient().preferences.getGlobal()
+        getUserPreferences()
             .then(prefs => {
                 if (cancelled) return;
                 setStoredKeys(Array.isArray(prefs.recentRemotes)
@@ -78,7 +78,7 @@ export function useRecentRemotes(groups: readonly RepoGroup[]): {
     const recordUse = useCallback((key: string) => {
         setStoredKeys(prev => {
             const next = mergeRecentRemoteUse(prev, key);
-            getSpaCocClient().preferences.patchGlobal({ recentRemotes: next }).catch(() => {});
+            patchUserPreferences({ recentRemotes: next }).catch(() => {});
             return next;
         });
     }, []);

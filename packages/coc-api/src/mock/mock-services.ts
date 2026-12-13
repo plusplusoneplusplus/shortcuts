@@ -34,7 +34,9 @@ import { SandboxService } from '../gen/coc/v1/sandbox_pb';
 import { createMockSandboxService, defaultMockSandboxes } from './mock-sandboxes';
 import { RemoteServerService } from '../gen/coc/v1/remote_server_pb';
 import { AdminService } from '../gen/coc/v1/admin_pb';
-import { createMockAdminService, defaultMockLogs, defaultMockSettings } from './mock-admin';
+import { createMockAdminService, defaultMockLogs } from './mock-admin';
+import { createMockSettingService, defaultMockSettingDefinitions } from './mock-settings';
+import { SettingService } from '../gen/coc/v1/setting_pb';
 import { createMockRemoteServerService, defaultMockRemoteServers } from './mock-remote-servers';
 
 
@@ -271,7 +273,7 @@ export function createMockServices(options: MockServiceOptions = {}) {
     };
 
     const server: ServiceImpl<typeof ServerService> = {
-        getServer: () => ({ server: create(ServerSchema, { name: options.name ?? 'Mock CoC', version: 'mock', identity: 'mock-server', startedAt, apiVersion: API_VERSION, usageLimitAutoRetry: true }) }),
+        getServer: () => ({ server: create(ServerSchema, { name: options.name ?? 'Mock CoC', version: 'mock', identity: 'mock-server', startedAt, apiVersion: API_VERSION, usageLimitAutoRetry: true, dataDir: '/mock/.coc', configFilePath: '/mock/.coc/config.yaml' }) }),
     };
 
     const project: ServiceImpl<typeof ProjectService> = {
@@ -787,7 +789,8 @@ export function createMockServices(options: MockServiceOptions = {}) {
     const skills = createMockSkillService(defaultMockSkills());
     const sandboxes = createMockSandboxService(defaultMockSandboxes());
     const remoteServers = createMockRemoteServerService(defaultMockRemoteServers());
-    const admin = createMockAdminService(defaultMockSettings(), defaultMockLogs());
+    const admin = createMockAdminService(defaultMockLogs());
+    const settings = createMockSettingService(defaultMockSettingDefinitions());
     const plugins = createMockPluginService(defaultMockPlugins());
 
     const routes = (router: ConnectRouter) => {
@@ -807,8 +810,9 @@ export function createMockServices(options: MockServiceOptions = {}) {
         router.service(SandboxService, sandboxes);
         router.service(RemoteServerService, remoteServers);
         router.service(AdminService, admin);
+        router.service(SettingService, settings);
         router.service(PluginService, plugins);
     };
 
-    return { store, messaging: messagingState, routes, services: [ServerService, ProjectService, ProviderService, ChatService, DeviceService, DocumentService, ScheduleService, RepoService, GitService, PullRequestService, WorkItemService, SkillService, SandboxService, RemoteServerService, AdminService, PluginService, MessagingService] };
+    return { store, messaging: messagingState, routes, services: [ServerService, ProjectService, ProviderService, ChatService, DeviceService, DocumentService, ScheduleService, RepoService, GitService, PullRequestService, WorkItemService, SkillService, SandboxService, RemoteServerService, AdminService, SettingService, PluginService, MessagingService] };
 }
