@@ -38,7 +38,7 @@ import { openContentSearchMatch } from '../repo-detail/content-search/contentSea
 import { ArtifactStrip, useArtifacts } from './ArtifactStrip';
 import { AttachDialog } from './ProjectDialogs';
 import { ProjectGitNavigator } from './ProjectGitNavigator';
-import { ThreadStageBadge, ThreadStateBadge, ThreadStateDot } from './ThreadStateDot';
+import { ThreadStageBadge, ThreadStateBadge } from './ThreadStateDot';
 import { ThreadPanelHeader, backOnEscape } from './ThreadPanelHeader';
 import { ThreadList, type ThreadActions, type ThreadItem } from './ThreadList';
 import { ToastContext } from '../../contexts/ToastContext';
