@@ -37,7 +37,6 @@ import { normalizeRelativeNotePath, noteSectionPath } from '../notes/note-chat-b
 import { isChatPayload, isDreamRunPayload, isInheritedLensChatMode, normalizeChatMode, resolveChatProvider, VALID_CHAT_PROVIDERS, type ChatPayload, type ChatProvider, type DreamRunPayload } from '../tasks/task-types';
 import { isAutoProviderRoutingRequested } from '../tasks/auto-provider-routing';
 import type { AutoProviderResolutionResult } from '@plusplusoneplusplus/coc-client';
-import { MirrorAttachmentError, type MirrorUploadSource } from '../messaging/sentinel-mirror-attachments';
 import { readEffectiveDisabledLlmTools } from '../preferences-handler';
 import { claimRepoGroupOrchestrator, isRepoGroupWorkspaceId } from '../workspaces/repo-group-workspace';
 
@@ -53,20 +52,6 @@ export function registerQueueEnqueueRoutes(routes: Route[], ctx: QueueRouteConte
     const enqueue = (input: CreateTaskInput) => {
         const dispatch = (input: CreateTaskInput) => enqueueViaBridge(input, bridge, state, globalWorkspaceRootPath, store);
         return ctx.enqueueDelegation ? ctx.enqueueDelegation(input, dispatch) : dispatch(input);
-    };
-    const enqueueDesktopTask = async (input: CreateTaskInput, content?: string, uploads?: MirrorUploadSource): Promise<string> => {
-        const service = ctx.getSentinelMirror?.();
-        const mirror = await service?.captureTask(input, content, uploads);
-        let taskId: string;
-        try {
-            taskId = await enqueue(input);
-        } catch (error) {
-            if (!mirror) throw error;
-            if (await service!.rejected(mirror)) throw new Error('Sentinel mirror submission was not accepted.');
-            taskId = input.id!;
-        }
-        if (mirror) service!.accepted(mirror);
-        return taskId;
     };
 
     /**
@@ -163,24 +148,20 @@ export function registerQueueEnqueueRoutes(routes: Route[], ctx: QueueRouteConte
             return;
         }
 
-        const mirrorContent = (validation.input!.payload as Record<string, unknown>).prompt;
-        const uploadPayload = validation.input!.payload as Record<string, unknown>;
-        const mirrorUploads = { attachments: uploadPayload.attachments, images: uploadPayload.images };
         // For brand-new chat tasks, the SPA sends raw data-URL attachments on
         // payload.attachments. Decode them to temp files now so the executor
         // (which only knows how to read payload.images and SDK-form attachments)
         // and the lifecycle runner (which renders the initial user turn from
         // payload.images) both see the right shapes.
-        let decodedTempDir: string | undefined;
         try {
-            decodedTempDir = decodeChatPayloadAttachments(validation.input!.payload as Record<string, unknown>);
+            decodeChatPayloadAttachments(validation.input!.payload as Record<string, unknown>);
         } catch (err) {
             const message = err instanceof Error ? err.message : 'Failed to process attachments';
             return sendError(res, 400, message);
         }
 
         try {
-            const taskId = await enqueueDesktopTask(validation.input!, typeof mirrorContent === 'string' ? mirrorContent : undefined, mirrorUploads);
+            const taskId = await enqueue(validation.input!);
             const task = bridge.findManagerForTask(taskId)?.getTask(taskId);
             const inp = validation.input!;
             process.stderr.write(`[Queue] enqueue task=${taskId} type=${inp.type} priority=${inp.priority} repoId=${inp.repoId || '-'}\n`);
@@ -188,7 +169,6 @@ export function registerQueueEnqueueRoutes(routes: Route[], ctx: QueueRouteConte
             await claimProjectOrchestrator(inp, taskId, ctx);
             sendJSON(res, 201, { task: task ? serializeTask(task) : { id: taskId } });
         } catch (err) {
-            if (decodedTempDir && err instanceof MirrorAttachmentError) fs.rmSync(decodedTempDir, { recursive: true, force: true });
             const message = err instanceof Error ? err.message : 'Failed to enqueue task';
             return sendError(res, 400, message);
         }
@@ -431,17 +411,8 @@ export function registerQueueEnqueueRoutes(routes: Route[], ctx: QueueRouteConte
 
                 try {
                     await prepareTaskForEnqueue(validation.input!, ctx);
-                    const payload = validation.input!.payload as Record<string, unknown>;
-                    const content = typeof payload.prompt === 'string' ? payload.prompt : undefined;
-                    const uploads = { attachments: payload.attachments, images: payload.images };
-                    const decoded = decodeChatPayloadAttachments(payload);
-                    let taskId: string;
-                    try {
-                        taskId = await enqueueDesktopTask(validation.input!, content, uploads);
-                    } catch (error) {
-                        if (decoded && error instanceof MirrorAttachmentError) fs.rmSync(decoded, { recursive: true, force: true });
-                        throw error;
-                    }
+                    decodeChatPayloadAttachments(validation.input!.payload as Record<string, unknown>);
+                    const taskId = await enqueue(validation.input!);
                     const task = bridge.findManagerForTask(taskId)?.getTask(taskId);
 
                     successResults.push({

@@ -173,7 +173,7 @@ export function ProjectsShell({ onAdminOpen }: { onAdminOpen: () => void }) {
     } else if (route.kind === 'artifacts') {
         main = <ArtifactsView sources={localSources} />;
     } else if (route.kind === 'search') {
-        main = <SearchView projects={allProjects} />;
+        main = <SearchView />;
     } else if (route.kind === 'scheduled') {
         main = <ScheduledView sources={localSources} />;
     } else if (route.kind === 'projects') {

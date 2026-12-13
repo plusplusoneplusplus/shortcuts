@@ -73,6 +73,8 @@ import { createQueueRuntimeConfig } from './queue/queue-runtime-config';
 import { autoUpdateBundledSkills, autoInstallDefaultSkills, autoInstallMyWorkSkills, DEFAULT_SKILLS_SETTINGS } from '@plusplusoneplusplus/forge';
 import { createCLIAIInvoker } from '../ai-invoker';
 import { shortenHostname } from './core/hostname-utils';
+import { createRpcHandler } from './rpc/rpc-handler';
+import { readCocVersion, registerServerService } from './rpc/server-service';
 import { gitInfoCache } from './git/git-info-cache';
 import { NotesGitTimerManager } from './notes/git/notes-git-timer-manager';
 import { DevTunnelConnector } from './servers/devtunnel-connector';
@@ -330,13 +332,13 @@ export async function createExecutionServer(options: ExecutionServerOptions = {}
     const toolInventoryStore = new ConversationToolInventoryStore(store.getDatabase());
 
     // Forward declaration — the in-process enqueue capability for the opt-in
-    // `send_to_conversation` tool is bound at the route layer (where the queue
+    // `send_message` tool is bound at the route layer (where the queue
     // global state + provider-default resolution live), which runs after the
     // queue infra (and its executors) are created. The late-bound getter passed
     // to createQueueInfrastructure reads this once routes finish registering.
     let enqueueChatCapability: import('./llm-tools/send-to-conversation-tool').EnqueueChatFn | undefined;
     // Forward declaration — the in-process follow-up delivery capability for the
-    // post mode of `send_to_conversation`. Bound at the route layer (where the
+    // post mode of `send_message`. Bound at the route layer (where the
     // store + queue bridge live) after the queue infra is created; the late-bound
     // getter passed to createQueueInfrastructure reads this once routes register.
     let sendMessageCapability: import('./llm-tools/send-to-conversation-tool').SendMessageFn | undefined;
@@ -344,7 +346,7 @@ export async function createExecutionServer(options: ExecutionServerOptions = {}
     let browserState: import('./llm-tools/browser-tools').BrowserToolStateStore | undefined;
     let sendToConversationRuntime: import('./llm-tools/send-to-conversation-tool').SendToConversationRuntimeOptions | undefined;
     // Forward declaration — the in-process Ralph launch behind
-    // `send_to_conversation` mode "ralph", bound at the route layer.
+    // `send_message` mode "ralph", bound at the route layer.
     let launchRalphCapability: import('./ralph/ralph-launch-service').LaunchRalphFn | undefined;
     // Forward declaration — the WhatsApp/Teams ask_user question relay, bound at
     // the route layer where the connectors are created.
@@ -540,13 +542,13 @@ export async function createExecutionServer(options: ExecutionServerOptions = {}
         () => triggerInfra ? {
             manager: triggerInfra.triggerManager, createTrigger: triggerInfra.createTrigger,
         } : undefined,
-        // Late-bound enqueue capability for the `send_to_conversation` tool;
+        // Late-bound enqueue capability for the `send_message` tool;
         // bound at the route layer below, read here once routes register.
         () => enqueueChatCapability,
         // Late-bound follow-up delivery capability for the post mode of
-        // `send_to_conversation`; bound at the route layer below.
+        // `send_message`; bound at the route layer below.
         () => sendMessageCapability,
-        // Runtime provider/tier helpers for `send_to_conversation`.
+        // Runtime provider/tier helpers for `send_message`.
         () => sendToConversationRuntime,
         // Live read of the chat-style experiment flag. Checked as each new
         // conversation starts, so turning the feature off immediately stops
@@ -1004,8 +1006,16 @@ export async function createExecutionServer(options: ExecutionServerOptions = {}
         getRemotes: createRemoteChatToolsSource(remoteServerRuntime),
         listServers: sendToConversationRuntime?.listServers ? () => sendToConversationRuntime!.listServers!() : undefined,
     });
+    const handleRpc = createRpcHandler(router => {
+        registerServerService(router, {
+            getName: () => runtimeConfigService.config.serve?.serverName || shortenHostname(rawHostname),
+            version: readCocVersion(),
+            identity: serverIdentity,
+            startedAt: new Date(),
+        });
+    });
     const server = http.createServer((req, res) => {
-        if (!handleMcp(req, res)) {
+        if (!handleMcp(req, res) && !handleRpc(req, res)) {
             handler(req, res);
         }
     });

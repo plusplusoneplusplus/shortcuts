@@ -10,7 +10,7 @@
  *
  * A remote repo's files are not on this machine, so the block grants nothing:
  * it names the repo, its server and its `remote:<serverId>:<workspaceId>`
- * workspace id, which `send_to_conversation`, `list_workspaces` and
+ * workspace id, which `send_message`, `list_workspaces` and
  * `get_conversation` already accept. No paths, URLs or hosts are included.
  *
  * The handle is parsed from the prompt rather than sent as a separate field so
@@ -102,7 +102,7 @@ export async function resolveRemoteRepoRefsBlock(
 
     return tagBlock(REMOTE_REPO_REFS_TAG, [
         'The user referenced these repos on remote CoC servers. Their files are not on this machine, so do not look for them locally.',
-        'To work in one, call send_to_conversation with its workspace_id (start a chat there, or post to an existing one); use list_workspaces and get_conversation to look around.',
+        'To work in one, call send_message with its workspace_id (start a chat there, or post to an existing one); use list_workspaces and get_conversation to look around.',
         ...lines,
     ].join('\n'));
 }

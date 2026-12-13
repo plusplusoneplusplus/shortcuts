@@ -216,14 +216,14 @@ export interface ChatContext {
     taskGroup?: TaskGroupRef;
     /**
      * The originating chat's processId for a conversation spawned via the
-     * `send_to_conversation` tool. Persisted onto the spawned process's
+     * `send_message` tool. Persisted onto the spawned process's
      * top-level `AIProcess.parentProcessId` (NOT a TaskGroupRef) so spawned
      * conversations form a parent→child tree in the chat list.
      */
     spawnedFromProcessId?: string;
     /**
      * WhatsApp/Teams origin of the turn that handed this chat off via
-     * `send_to_conversation`; denormalized onto `metadata.messagingOrigin`.
+     * `send_message`; denormalized onto `metadata.messagingOrigin`.
      */
     messagingOrigin?: MessagingJobOrigin;
     /** Auto provider selection details captured before execution. */

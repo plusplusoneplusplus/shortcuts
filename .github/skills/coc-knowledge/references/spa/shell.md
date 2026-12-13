@@ -68,12 +68,19 @@ per-segment encode/decode helpers in `layout/routePath.ts`, re-exported from
 `layout/Router`.
 
 `layout/quick-switcher/QuickSwitcher` (mounted in `App`, behind the live
-`features.quickSwitcher` flag, off by default) opens a "Go to" dialog on
-Ctrl+K / Cmd+K. It ranks visible workspaces from the dashboard topology, up to
-200 recent local chats (`processes.summaries`) and fixed dashboard pages with
-`quickSwitcherModel.ts`, then sets the item's hash. The key is ignored inside
-inputs, contenteditable, Monaco, ProseMirror and terminals, which bind it
-themselves.
+`features.quickSwitcher` flag) opens the shared Search CoC palette on Ctrl+K /
+Cmd+K or `OPEN_QUICK_SWITCHER_EVENT`. Search controls in the Projects sidebar
+open it without changing routes; `#search` deep links render the same dialog.
+Category filters cover chats, projects/repos and actions. Empty queries group
+pending questions and recent failures, recent visits/chats, shell-valid actions,
+and remaining workspaces. Data comes from topology, browser visit history, and up
+to 200 local chat summaries. Queries of two or more characters also call
+`processes.search` after 250ms, deduplicate chat hits, and render safe marked
+snippets. Superseded reads are aborted and ignored. Chat search is local to the
+page server; remote workspaces keep their qualified selection IDs for navigation.
+The dialog traps/restores focus, supports arrows/Enter/Escape, and reports loading,
+empty and read errors while retaining available navigation. The global shortcut
+leaves inputs, contenteditable, Monaco, ProseMirror and terminals to their own bindings.
 
 `Router` observes `queueState.selectedTaskIdByRepo` on the repos view and keeps
 up to 50 chat visits in memory through `layout/chatSelectionHistory.ts`, keyed
@@ -180,9 +187,8 @@ off by default) makes `App` render `features/projects-shell/ProjectsShell`
 instead of TopBar, Router and GlobalStatusDock; BottomNav and MobileScopeBar are
 hidden. It is laid out like the Claude app and is UI only:
 
-- Sidebar (`ProjectSidebar`): New chat, Search (`#search`: chats whose title or
-  opening prompt match, from `processes.summaries`, then full-text
-  `processes.search` hits with snippets; one row per chat), Projects (`#projects` card grid), Artifacts (`#artifacts`: every local
+- Sidebar (`ProjectSidebar`): New chat, Search (the shared global palette;
+  `#search` remains a deep link), Projects (`#projects` card grid), Artifacts (`#artifacts`: every local
   project's and global chat's artifacts, searchable, opened in `CanvasPanel`
   beside the list), Scheduled (`#scheduled`: the same sources' schedules, active
   first by next run, with Run now and Pause/Resume), Inbox; then Pinned (projects and global chats pinned from

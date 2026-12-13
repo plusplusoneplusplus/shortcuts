@@ -10,7 +10,7 @@ and writer protocol are in [ralph.md](ralph.md); everything after the first iter
 `POST /api/ralph-launch` (`packages/coc/src/server/routes/ralph-launch-routes.ts`) starts
 an execution-phase session from an already-written goal spec. The route is a thin adapter
 over `launchRalphSession` (`packages/coc/src/server/ralph/ralph-launch-service.ts`), which
-`send_to_conversation` mode `ralph` also uses via the `getLaunchRalph` runtime capability. The SPA
+`send_message` mode `ralph` also uses via the `getLaunchRalph` runtime capability. The SPA
 `shared/RalphLaunchDialog.tsx` serves both goal-file launches from Notes (read-only preview)
 and direct-goal launches from New Chat (editable review prefilled from the composer,
 carrying its workspace-scoped provider/model/reasoning-effort selection). The New Chat
@@ -28,7 +28,7 @@ them, with optional `config.model`, onto the first queued Ralph task.
 
 ## Native Grilling and Start Approval
 
-Composer Ralph interviews and `send_to_conversation` create mode with
+Composer Ralph interviews and `send_message` create mode with
 `mode: "ralph", entryPoint: "grill"` share `buildRalphGrillingSubmission` and server-owned
 `prepareRalphGrilling` admission. They queue Ask with the `grill-me` skill and a real
 `context.ralph` grilling identity. Composer attachments, other skills and AI choices

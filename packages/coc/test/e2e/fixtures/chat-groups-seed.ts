@@ -138,7 +138,7 @@ export async function seedRalphSession(
 
 /**
  * Seed a spawned sub-conversation tree: a root chat plus descendants linked via
- * `parentProcessId` (same path a real `send_to_conversation` create takes). The
+ * `parentProcessId` (same path a real `send_message` create takes). The
  * default shape is root → [child-1 → grandchild, child-2]. Returns the ids in
  * pre-order (root, child-1, grandchild, child-2).
  */

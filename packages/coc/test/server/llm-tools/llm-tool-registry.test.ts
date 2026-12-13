@@ -23,7 +23,7 @@ describe('isScriptableLlmTool', () => {
     });
 
     it('excludes interactive, side-channel and outward-facing tools', () => {
-        for (const name of ['ask_user', 'suggest_follow_ups', 'create_pull_request', 'send_to_conversation', 'browser']) {
+        for (const name of ['ask_user', 'suggest_follow_ups', 'create_pull_request', 'send_message', 'browser']) {
             expect(isScriptableLlmTool(name)).toBe(false);
         }
     });
@@ -63,7 +63,7 @@ describe('LLM_TOOL_REGISTRY', () => {
         expect(names).toContain('search_conversations');
         expect(names).toContain('get_conversation');
         expect(names).toContain('ask_user');
-        expect(names).toContain('send_to_conversation');
+        expect(names).toContain('send_message');
         expect(names).not.toContain('get_work_item');
         expect(names).not.toContain('create_update_work_item');
         expect(names).not.toContain('create_work_item');
@@ -93,12 +93,12 @@ describe('LLM_TOOL_REGISTRY', () => {
         expect(tavily!.enabledByDefault).toBe(false);
     });
 
-    it('send_to_conversation is enabled by default', () => {
-        const entry = LLM_TOOL_REGISTRY.find(t => t.name === 'send_to_conversation');
+    it('send_message is enabled by default', () => {
+        const entry = LLM_TOOL_REGISTRY.find(t => t.name === 'send_message');
         expect(entry).toBeDefined();
         expect(entry!.enabledByDefault).toBe(true);
-        // Exactly one registry entry named send_to_conversation.
-        expect(LLM_TOOL_REGISTRY.filter(t => t.name === 'send_to_conversation')).toHaveLength(1);
+        // Exactly one registry entry named send_message.
+        expect(LLM_TOOL_REGISTRY.filter(t => t.name === 'send_message')).toHaveLength(1);
     });
 
     it('all other tools are enabled by default', () => {
@@ -115,8 +115,8 @@ describe('DEFAULT_DISABLED_LLM_TOOLS', () => {
         expect(DEFAULT_DISABLED_LLM_TOOLS).toContain('tavily_web_search');
     });
 
-    it('does not contain the enabled-by-default send_to_conversation tool', () => {
-        expect(DEFAULT_DISABLED_LLM_TOOLS).not.toContain('send_to_conversation');
+    it('does not contain the enabled-by-default send_message tool', () => {
+        expect(DEFAULT_DISABLED_LLM_TOOLS).not.toContain('send_message');
     });
 
     it('does not contain enabled-by-default tools', () => {

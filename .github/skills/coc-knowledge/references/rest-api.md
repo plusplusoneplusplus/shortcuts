@@ -33,6 +33,14 @@ Flag-gated domains return unavailable/not-found behavior when the flag is off; s
 
 Execution routes (`/execute`, `/api/ralph-launch`, `/api/processes/:id/ralph-start`) accept `worktree: { enabled: true, baseRef? }` when `features.gitWorktreeExecution` is on. Omitting it keeps in-place execution; a malformed value returns `400`. See [Git Worktrees](#git-worktrees).
 
+## Connect RPC (`/rpc/*`)
+
+The API is moving to Protobuf services served with Connect RPC; REST areas are deleted as their callers move. Protos live in `packages/coc-api/proto/coc/v1/` and `buf generate` writes TypeScript to `packages/coc-api/src/gen/` (committed; CI checks it is current). The server mounts them with `createRpcHandler` (`packages/coc/src/server/rpc/`) at `POST /rpc/<package>.<Service>/<Method>` (Connect JSON or binary). Clients use `createCocTransport` + `createCocClient` from `@plusplusoneplusplus/coc-api`.
+
+| Service | Methods | Notes |
+|---------|---------|-------|
+| `coc.v1.ServerService` | `GetServer` | Name (configured server name or short host name), version, install identity, start time |
+
 ## Global Endpoints
 
 | Method | Path | Description |

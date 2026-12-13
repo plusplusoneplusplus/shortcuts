@@ -35,12 +35,11 @@ export function registerQueueRoutes(
         browserControlEnabled?: () => boolean;
         validateProvider?: (provider: ChatProvider) => Promise<void>;
         botManagedConversationsEnabled?: () => boolean;
-        getSentinelMirror?: QueueRouteContext['getSentinelMirror'];
         enqueueDelegation?: QueueRouteContext['enqueueDelegation'];
         /**
          * Shared global queue state. When supplied (by the route layer), the HTTP
          * enqueue path and any in-process enqueue capability (e.g. the
-         * `send_to_conversation` tool) observe the same global pause flags. When
+         * `send_message` tool) observe the same global pause flags. When
          * omitted, a fresh state is created (default for tests / standalone use).
          */
         state?: QueueGlobalState;
@@ -66,7 +65,6 @@ export function registerQueueRoutes(
         getEffortTiersForProvider: options.getEffortTiersForProvider,
         validateProvider: options.validateProvider,
         botManagedConversationsEnabled: options.botManagedConversationsEnabled,
-        getSentinelMirror: options.getSentinelMirror,
         enqueueDelegation: options.enqueueDelegation,
     };
     registerQueueEnqueueRoutes(routes, ctx);
