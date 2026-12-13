@@ -1,6 +1,6 @@
 import { create, type MessageInitShape } from '@bufbuild/protobuf';
 import { timestampFromDate } from '@bufbuild/protobuf/wkt';
-import { ChatKind, ChatSchema, ChatState, MessageSchema, Role, ToolCallStatus, ChecklistItemStatus, type Chat, type Message } from '../gen/coc/v1/chat_pb';
+import { ChatKind, ChatMode, ChatSchema, ChatState, MessageSchema, Role, ToolCallStatus, ChecklistItemStatus, type Chat, type Message } from '../gen/coc/v1/chat_pb';
 import { ModelChoiceSchema } from '../gen/coc/v1/common_pb';
 import { ChecksState, PullRequestState } from '../gen/coc/v1/pull_request_pb';
 import { DocumentKind, DocumentSchema, type Document } from '../gen/coc/v1/document_pb';
@@ -62,7 +62,7 @@ export function defaultMockData(now: Date = new Date()): MockData {
 
     const chat = (init: MessageInitShape<typeof ChatSchema> & { id: string; title: string; minutesAgo: number }) => {
         const { minutesAgo, ...rest } = init;
-        return create(ChatSchema, { kind: ChatKind.CHAT, state: ChatState.IDLE, model: sonnet, createdAt: at(minutesAgo + 30), updatedAt: at(minutesAgo), ...rest });
+        return create(ChatSchema, { kind: ChatKind.CHAT, state: ChatState.IDLE, model: sonnet, mode: ChatMode.AUTOPILOT, contextPercent: 12, createdAt: at(minutesAgo + 30), updatedAt: at(minutesAgo), ...rest });
     };
     const chats = [
         chat({ id: 'chat-coc-project', kind: ChatKind.PROJECT_CHAT, projectId: 'proj-coc', title: 'CoC', preview: 'Started two threads for the iOS app.', minutesAgo: 2 }),
@@ -78,7 +78,8 @@ export function defaultMockData(now: Date = new Date()): MockData {
         chat({ id: 'chat-coc-old', kind: ChatKind.THREAD, projectId: 'proj-coc', parentChatId: 'chat-coc-project', title: 'Fix the login bug', state: ChatState.DONE, minutesAgo: 600,
             pullRequests: [{ number: 1290, url: 'https://github.com/example/shortcuts/pull/1290', title: 'Fix the login bug', state: PullRequestState.MERGED, repo: 'example/shortcuts', repoId: 'repo-shortcuts' }] }),
         chat({ id: 'chat-global-1', title: 'Plan a trip to Kyoto', pinned: true, preview: 'Here is a 4-day plan.', minutesAgo: 30 }),
-        chat({ id: 'chat-global-2', title: 'Explain Connect RPC', state: ChatState.FAILED, statusLine: 'Usage limit reached', minutesAgo: 240 }),
+        chat({ id: 'chat-global-2', title: 'Explain Connect RPC', state: ChatState.FAILED, statusLine: 'Usage limit reached', minutesAgo: 240, mode: ChatMode.ASK,
+            usageLimit: { resetsAt: at(-90), retryAt: at(-91), message: 'Usage limit reached. It resets in 1h 30m.', attempt: 1 } }),
     ];
 
     const messages = [

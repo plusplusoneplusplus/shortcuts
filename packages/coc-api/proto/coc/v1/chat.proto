@@ -26,6 +26,16 @@ service ChatService {
   // SendMessage adds a user message; the reply arrives through WatchChat.
   rpc SendMessage(SendMessageRequest) returns (SendMessageResponse);
   rpc AnswerQuestion(AnswerQuestionRequest) returns (AnswerQuestionResponse);
+  // DeleteQueuedMessage drops a message waiting for the current turn to end.
+  rpc DeleteQueuedMessage(DeleteQueuedMessageRequest) returns (DeleteQueuedMessageResponse);
+  // RetryLastTurn rewinds the last user message and sends it again.
+  rpc RetryLastTurn(RetryLastTurnRequest) returns (RetryLastTurnResponse);
+  // EditMessage rewinds the chat to a user message and sends new text in its place.
+  rpc EditMessage(EditMessageRequest) returns (EditMessageResponse);
+  // ForkChat copies a chat into a new one.
+  rpc ForkChat(ForkChatRequest) returns (ForkChatResponse);
+  // RetryNow sends a chat that waits for a usage limit to reset right away.
+  rpc RetryNow(RetryNowRequest) returns (RetryNowResponse);
   // WatchChats streams changes to chats matching the filter: first every
   // matching chat, then `synced`, then each chat again whenever it changes,
   // and removals. Idle streams get a heartbeat every 15 seconds.
@@ -85,6 +95,72 @@ message Chat {
   Question pending_question = 15;
   // Pull requests this chat opened, newest first.
   repeated PullRequest pull_requests = 16;
+  // The fields below are read from the whole chat, so GetChat, CreateChat,
+  // SendMessage and WatchChat fill them; list rows may leave them unset.
+  ChatMode mode = 17;
+  // Archived chats are hidden from lists unless include_archived.
+  bool archived = 18;
+  // Messages sent while a turn ran, waiting for it to end, oldest first.
+  repeated QueuedMessage queued = 19;
+  // Set while the chat waits for a provider usage limit to reset.
+  UsageLimit usage_limit = 20;
+  // How full the model's context window is, 0 to 100; 0 when unknown.
+  int32 context_percent = 21;
+}
+
+enum ChatMode {
+  CHAT_MODE_UNSPECIFIED = 0;
+  // Answers and asks before changing things.
+  CHAT_MODE_ASK = 1;
+  // Works on its own.
+  CHAT_MODE_AUTOPILOT = 2;
+  // Plans, then works through the plan in a loop.
+  CHAT_MODE_RALPH = 3;
+}
+
+// How a message sent while a turn runs is delivered.
+enum DeliveryMode {
+  // Same as QUEUE.
+  DELIVERY_MODE_UNSPECIFIED = 0;
+  // Waits for the running turn to end (see Chat.queued).
+  DELIVERY_MODE_QUEUE = 1;
+  // Joins the running turn now, where the provider supports it; otherwise queued.
+  DELIVERY_MODE_STEER = 2;
+}
+
+message QueuedMessage {
+  string id = 1;
+  string text = 2;
+  google.protobuf.Timestamp created_at = 3;
+  ChatMode mode = 4;
+}
+
+message UsageLimit {
+  // When the provider says the limit resets; unset when it didn't say.
+  google.protobuf.Timestamp resets_at = 1;
+  // When the chat will be sent "continue" again.
+  google.protobuf.Timestamp retry_at = 2;
+  string message = 3;
+  // 1 for the first wait, counting up while the limit keeps being hit.
+  int32 attempt = 4;
+}
+
+// A file sent with a user message: images go to the model as images, text
+// files as text, others as files. At most 10 per message, 10 MB each.
+message Attachment {
+  string name = 1;
+  string mime_type = 2;
+  int64 size_bytes = 3;
+  // The bytes, on send. On read, set for images only.
+  bytes data = 4;
+}
+
+message Usage {
+  int64 input_tokens = 1;
+  int64 output_tokens = 2;
+  // Input tokens read from the provider's cache.
+  int64 cached_tokens = 3;
+  int64 duration_ms = 4;
 }
 
 enum Role {
@@ -101,6 +177,10 @@ message Message {
   google.protobuf.Timestamp created_at = 5;
   // True while the assistant is still writing this message.
   bool streaming = 6;
+  // User messages: the files sent with it.
+  repeated Attachment attachments = 7;
+  // Assistant messages: tokens and time the turn took, once it ends.
+  Usage usage = 8;
 }
 
 message Part {
@@ -162,6 +242,8 @@ message Question {
   bool allow_text = 5;
   // Set once answered.
   string answer = 6;
+  // More than one option can be picked.
+  bool multiple = 7;
 }
 
 message ArtifactRef {
@@ -190,6 +272,7 @@ message ListChatsRequest {
   // Only chats in these states; empty = all. An inbox is
   // all_projects with NEEDS_YOU, FAILED and WORKING.
   repeated ChatState states = 7;
+  bool include_archived = 8;
 }
 
 message SearchChatsRequest {
@@ -238,6 +321,9 @@ message CreateChatRequest {
   ModelChoice model = 4;
   // Optional; generated from the text when empty.
   string title = 5;
+  repeated Attachment attachments = 6;
+  // Unset = autopilot.
+  ChatMode mode = 7;
 }
 
 message CreateChatResponse {
@@ -247,9 +333,11 @@ message CreateChatResponse {
 }
 
 message UpdateChatRequest {
-  // id plus the fields to change: title, pinned, unread, or state (only
-  // DONE to resolve, IDLE to reopen). To switch models, pass model on the
-  // next SendMessage.
+  // id plus the fields to change: title, pinned, unread, state (only DONE
+  // to resolve, IDLE to reopen), archived, or project_id (moves the chat;
+  // empty = out of any project). Moving copies the chat with its messages
+  // into the project and archives the old one, so the response's chat has a
+  // new id. To switch models, pass model on the next SendMessage.
   Chat chat = 1;
   google.protobuf.FieldMask update_mask = 2;
 }
@@ -291,6 +379,10 @@ message SendMessageRequest {
   ModelChoice model = 3;
   // Retries with the same key return the first result instead of sending twice.
   string idempotency_key = 4;
+  repeated Attachment attachments = 5;
+  DeliveryMode delivery = 6;
+  // Unset keeps the chat's mode.
+  ChatMode mode = 7;
 }
 
 message SendMessageResponse {
@@ -300,8 +392,19 @@ message SendMessageResponse {
 
 message AnswerQuestionRequest {
   string chat_id = 1;
+  // One question: question_id and answer (an option or free text).
   string question_id = 2;
   string answer = 3;
+  // Or several at once, for questions asked together; used when set.
+  repeated Answer answers = 4;
+}
+
+message Answer {
+  string question_id = 1;
+  // Picked options, as Question.options spells them.
+  repeated string options = 2;
+  // Typed text, for questions that allow it.
+  string text = 3;
 }
 
 message AnswerQuestionResponse {
@@ -316,6 +419,7 @@ message WatchChatsRequest {
   bool all_projects = 4;
   // Only chats in these states; empty = all.
   repeated ChatState states = 5;
+  bool include_archived = 6;
 }
 
 message WatchChatsResponse {
@@ -348,10 +452,62 @@ message WatchChatResponse {
     PartUpdate part = 3;
     // Sent every 15 seconds while nothing else is sent.
     bool heartbeat = 4;
+    // A message removed by EditMessage or RetryLastTurn.
+    string removed_message_id = 5;
   }
 }
 
 message PartUpdate {
   string message_id = 1;
   Part part = 2;
+}
+
+message DeleteQueuedMessageRequest {
+  string chat_id = 1;
+  // QueuedMessage.id.
+  string id = 2;
+}
+
+message DeleteQueuedMessageResponse {
+  Chat chat = 1;
+}
+
+message RetryLastTurnRequest {
+  string chat_id = 1;
+}
+
+message RetryLastTurnResponse {
+  // The user message, sent again.
+  Message message = 1;
+  Chat chat = 2;
+}
+
+message EditMessageRequest {
+  string chat_id = 1;
+  // A user message; it and everything after it are replaced.
+  string message_id = 2;
+  string text = 3;
+}
+
+message EditMessageResponse {
+  Message message = 1;
+  Chat chat = 2;
+}
+
+message ForkChatRequest {
+  string chat_id = 1;
+  // Fork up to and including this message; empty = the whole chat.
+  string message_id = 2;
+}
+
+message ForkChatResponse {
+  Chat chat = 1;
+}
+
+message RetryNowRequest {
+  string chat_id = 1;
+}
+
+message RetryNowResponse {
+  Chat chat = 1;
 }

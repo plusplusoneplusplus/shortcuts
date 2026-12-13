@@ -2,8 +2,8 @@ import { clone, create } from '@bufbuild/protobuf';
 import { timestampFromDate, type FieldMask } from '@bufbuild/protobuf/wkt';
 import { Code, ConnectError, type ConnectRouter, type ServiceImpl } from '@connectrpc/connect';
 import {
-    ChatKind, ChatSchema, ChatService, ChatState, MessageSchema, PartSchema, Role,
-    type Chat, type Message, type WatchChatResponse, type WatchChatsResponse,
+    AttachmentSchema, ChatKind, ChatMode, ChatSchema, ChatService, ChatState, DeliveryMode, MessageSchema, PartSchema, QueuedMessageSchema, Role, UsageSchema,
+    type Attachment, type Chat, type Message, type WatchChatResponse, type WatchChatsResponse,
 } from '../gen/coc/v1/chat_pb';
 import { ProjectSchema, ProjectService, RepoSchema, type Project, type WatchProjectsResponse } from '../gen/coc/v1/project_pb';
 import { DeviceSchema, DeviceService, PairingMode, PairingPayloadSchema, type Device } from '../gen/coc/v1/device_pb';
@@ -48,7 +48,7 @@ export interface MockServiceOptions {
     workItems?: Record<string, WorkItem[]>;
 }
 
-type StoreEvent = { chat?: Chat; removedChatId?: string; message?: Message; project?: Project; removedProjectId?: string };
+type StoreEvent = { chat?: Chat; removedChatId?: string; message?: Message; removedMessage?: Message; project?: Project; removedProjectId?: string };
 type Listener = (event: StoreEvent) => void;
 
 /** In-memory CoC state with change listeners, shared by every mock service. */
@@ -115,8 +115,9 @@ function applyMask<T extends object>(target: T, source: T, mask: FieldMask | und
     }
 }
 
-function matches(chat: Chat, filter: { projectId: string; kinds: ChatKind[]; includeDone: boolean; allProjects: boolean; states: ChatState[] }): boolean {
+function matches(chat: Chat, filter: { projectId: string; kinds: ChatKind[]; includeDone: boolean; allProjects: boolean; states: ChatState[]; includeArchived: boolean }): boolean {
     return (filter.allProjects || chat.projectId === filter.projectId)
+        && (filter.includeArchived || !chat.archived)
         && (filter.kinds.length === 0 || filter.kinds.includes(chat.kind))
         && (filter.states.length === 0 || filter.states.includes(chat.state))
         && (filter.includeDone || chat.state !== ChatState.DONE);
@@ -171,6 +172,30 @@ async function* watch<T>(
 
 const sleep = (ms: number) => new Promise(resolve => setTimeout(resolve, ms));
 
+/** The server's limits on files sent with one message. */
+const MAX_ATTACHMENTS = 10;
+const MAX_ATTACHMENT_BYTES = 10 * 1024 * 1024;
+
+/** Attachments as a user message keeps them: sizes filled in, bytes only for images. */
+function keptAttachments(attachments: Attachment[]): Attachment[] {
+    if (attachments.length > MAX_ATTACHMENTS) {throw new ConnectError(`at most ${MAX_ATTACHMENTS} attachments per message`, Code.InvalidArgument);}
+    return attachments.map(a => {
+        if (!a.name) {throw new ConnectError('an attachment needs a name', Code.InvalidArgument);}
+        if (a.data.length > MAX_ATTACHMENT_BYTES) {throw new ConnectError(`${a.name} is over 10 MB`, Code.InvalidArgument);}
+        const mimeType = a.mimeType || 'application/octet-stream';
+        return create(AttachmentSchema, { name: a.name, mimeType, sizeBytes: BigInt(a.data.length), data: mimeType.startsWith('image/') ? a.data : new Uint8Array() });
+    });
+}
+
+function userMessage(store: MockStore, chatId: string, text: string, attachments: Attachment[] = []): Message {
+    return create(MessageSchema, {
+        id: store.id('msg'), chatId, role: Role.USER, createdAt: timestampFromDate(new Date()),
+        parts: [{ id: 'p1', kind: { case: 'text', value: text } }], attachments,
+    });
+}
+
+const textOf = (m: Message) => m.parts.map(p => p.kind.case === 'text' ? p.kind.value : '').join('');
+
 /** Streams a canned assistant reply word by word, the way a real turn streams. */
 async function reply(store: MockStore, chat: Chat, prompt: string, delayMs: number): Promise<void> {
     store.touch(chat, { state: ChatState.WORKING, statusLine: 'Thinking' });
@@ -186,7 +211,9 @@ async function reply(store: MockStore, chat: Chat, prompt: string, delayMs: numb
         store.emit({ message });
     }
     message.streaming = false;
+    message.usage = create(UsageSchema, { inputTokens: BigInt(1200 + prompt.length), outputTokens: BigInt(words.length * 2), cachedTokens: 800n, durationMs: BigInt(words.length * delayMs) });
     store.emit({ message });
+    chat.contextPercent = Math.min(100, chat.contextPercent + 3);
     const text = message.parts[0].kind.case === 'text' ? message.parts[0].kind.value : '';
     store.touch(chat, { state: chat.state === ChatState.WORKING ? ChatState.IDLE : chat.state, statusLine: '', preview: text.slice(0, 120) });
 }
@@ -198,7 +225,30 @@ export function createMockServices(options: MockServiceOptions = {}) {
     const heartbeatMs = options.heartbeatMs ?? 15_000;
     const changedProject = (p: Project) => { store.emit({ project: p }); return p; };
     const startedAt = timestampFromDate(new Date());
-    const startReply = (chat: Chat, text: string) => { void reply(store, chat, text, delayMs); };
+    /** Replies, then sends the next queued message, as the server drains its queue. */
+    const startReply = (chat: Chat, text: string) => {
+        void reply(store, chat, text, delayMs).then(() => {
+            const next = chat.queued.shift();
+            if (!next || !store.data.chats.includes(chat)) {return;}
+            const message = userMessage(store, chat.id, next.text);
+            store.data.messages.push(message);
+            store.emit({ message });
+            if (next.mode) {chat.mode = next.mode;}
+            store.touch(chat, { preview: next.text.slice(0, 120) });
+            startReply(chat, next.text);
+        });
+    };
+    /** Removes a chat's messages from `from` on, as a rewind does. */
+    const rewindFrom = (chat: Chat, from: Message) => {
+        const all = store.data.messages.filter(m => m.chatId === chat.id);
+        const gone = all.slice(all.indexOf(from));
+        store.data.messages = store.data.messages.filter(m => !gone.includes(m));
+        for (const m of gone) {store.emit({ removedMessage: m });}
+    };
+    const lastUser = (chatId: string) => [...store.data.messages].reverse().find(m => m.chatId === chatId && m.role === Role.USER);
+    const idleOrThrow = (chat: Chat) => {
+        if (chat.state === ChatState.WORKING) {throw new ConnectError('the chat is working; stop it first', Code.FailedPrecondition);}
+    };
 
     const server: ServiceImpl<typeof ServerService> = {
         getServer: () => ({ server: create(ServerSchema, { name: options.name ?? 'Mock CoC', version: 'mock', identity: 'mock-server', startedAt, apiVersion: API_VERSION, usageLimitAutoRetry: true }) }),
@@ -293,13 +343,14 @@ export function createMockServices(options: MockServiceOptions = {}) {
             const kind = project && !req.repoId ? (project.projectChatId ? ChatKind.THREAD : ChatKind.PROJECT_CHAT) : ChatKind.CHAT;
             const created = create(ChatSchema, {
                 id: store.id('chat'), kind, state: ChatState.IDLE, title: req.title || req.text.slice(0, 60),
-                projectId: req.projectId, repoId: req.repoId, model: req.model,
+                projectId: req.projectId, repoId: req.repoId, model: req.model, mode: req.mode || ChatMode.AUTOPILOT,
                 parentChatId: kind === ChatKind.THREAD ? project?.projectChatId ?? '' : '',
                 preview: req.text.slice(0, 120), createdAt: now, updatedAt: now,
             });
+            const attachments = keptAttachments(req.attachments);
             if (project && kind === ChatKind.PROJECT_CHAT) {project.projectChatId = created.id;}
             store.data.chats.push(created);
-            const message = create(MessageSchema, { id: store.id('msg'), chatId: created.id, role: Role.USER, createdAt: now, parts: [{ id: 'p1', kind: { case: 'text', value: req.text } }] });
+            const message = userMessage(store, created.id, req.text, attachments);
             store.data.messages.push(message);
             store.emit({ chat: created });
             store.emit({ message });
@@ -312,7 +363,20 @@ export function createMockServices(options: MockServiceOptions = {}) {
             if (req.updateMask?.paths.includes('state') && ![ChatState.DONE, ChatState.IDLE].includes(req.chat.state)) {
                 throw new ConnectError('state can only be set to DONE or IDLE', Code.InvalidArgument);
             }
-            applyMask(target, req.chat, req.updateMask, ['title', 'pinned', 'unread', 'state']);
+            const paths = req.updateMask?.paths ?? [];
+            if (paths.includes('project_id') && req.chat.projectId !== target.projectId) {
+                // Like the server: a copy in the new place, and the old chat archived.
+                if (req.chat.projectId) {store.project(req.chat.projectId);}
+                const moved = create(ChatSchema, { ...clone(ChatSchema, target), id: store.id('chat'), projectId: req.chat.projectId,
+                    kind: req.chat.projectId ? ChatKind.THREAD : ChatKind.CHAT, parentChatId: req.chat.projectId ? store.project(req.chat.projectId).projectChatId : '',
+                    repoId: req.chat.projectId ? '' : target.repoId, state: ChatState.IDLE });
+                store.data.chats.push(moved);
+                for (const m of store.data.messages.filter(x => x.chatId === target.id)) {store.data.messages.push(create(MessageSchema, { ...clone(MessageSchema, m), chatId: moved.id }));}
+                applyMask(moved, req.chat, { $typeName: 'google.protobuf.FieldMask', paths: paths.filter(p => p !== 'project_id' && p !== 'archived') } as FieldMask, ['title', 'pinned', 'unread', 'state']);
+                store.touch(target, { archived: true });
+                return { chat: store.touch(moved) };
+            }
+            applyMask(target, req.chat, req.updateMask, ['title', 'pinned', 'unread', 'state', 'archived', 'projectId']);
             return { chat: store.touch(target) };
         },
         deleteChat: (req) => {
@@ -337,26 +401,104 @@ export function createMockServices(options: MockServiceOptions = {}) {
             if (previous) {return previous;}
             const target = store.chat(req.chatId);
             if (!req.text.trim()) {throw new ConnectError('text is required', Code.InvalidArgument);}
-            const message = create(MessageSchema, { id: store.id('msg'), chatId: target.id, role: Role.USER, createdAt: timestampFromDate(new Date()), parts: [{ id: 'p1', kind: { case: 'text', value: req.text } }] });
+            const attachments = keptAttachments(req.attachments);
+            if (req.model) {target.model = req.model;}
+            if (target.state === ChatState.WORKING && req.delivery !== DeliveryMode.STEER) {
+                // Busy: wait for the running turn, like the server's queue.
+                const queued = create(QueuedMessageSchema, { id: store.id('queued'), text: req.text, createdAt: timestampFromDate(new Date()), mode: req.mode });
+                target.queued.push(queued);
+                const result = { message: create(MessageSchema, { id: queued.id, chatId: target.id, role: Role.USER, createdAt: queued.createdAt, parts: [{ id: 'p1', kind: { case: 'text', value: req.text } }], attachments }), chat: store.touch(target) };
+                store.rememberSent(req.idempotencyKey, result);
+                return result;
+            }
+            const message = userMessage(store, target.id, req.text, attachments);
             store.data.messages.push(message);
             store.emit({ message });
-            if (req.model) {target.model = req.model;}
+            if (req.mode) {target.mode = req.mode;}
             const result = { message, chat: store.touch(target, { preview: req.text.slice(0, 120) }) };
             store.rememberSent(req.idempotencyKey, result);
-            startReply(target, req.text);
+            // A steer joins the running turn; otherwise a new turn starts.
+            if (target.state !== ChatState.WORKING) {startReply(target, req.text);}
             return result;
         },
         answerQuestion: (req) => {
             const target = store.chat(req.chatId);
-            if (target.pendingQuestion?.id !== req.questionId) {throw new ConnectError(`question ${req.questionId} is not waiting`, Code.FailedPrecondition);}
+            const answers = req.answers.length > 0
+                ? req.answers.map(a => ({ id: a.questionId, text: [...a.options, a.text].filter(Boolean).join(', ') }))
+                : [{ id: req.questionId, text: req.answer }];
+            for (const a of answers) {
+                if (target.pendingQuestion?.id !== a.id) {throw new ConnectError(`question ${a.id} is not waiting`, Code.FailedPrecondition);}
+                if (!a.text) {throw new ConnectError(`question ${a.id} needs an answer`, Code.InvalidArgument);}
+            }
             for (const m of store.data.messages.filter(x => x.chatId === target.id)) {
                 for (const part of m.parts) {
-                    if (part.kind.case === 'question' && part.kind.value.id === req.questionId) { part.kind.value.answer = req.answer; store.emit({ message: m }); }
+                    const hit = part.kind.case === 'question' ? answers.find(a => part.kind.case === 'question' && a.id === part.kind.value.id) : undefined;
+                    if (hit && part.kind.case === 'question') { part.kind.value.answer = hit.text; store.emit({ message: m }); }
                 }
             }
             const answered = store.touch(target, { pendingQuestion: undefined, unread: false });
-            startReply(answered, req.answer);
+            startReply(answered, answers.map(a => a.text).join('; '));
             return { chat: answered };
+        },
+        deleteQueuedMessage: (req) => {
+            const target = store.chat(req.chatId);
+            const at = target.queued.findIndex(q => q.id === req.id);
+            if (at < 0) {throw new ConnectError(`queued message ${req.id} not found`, Code.NotFound);}
+            target.queued.splice(at, 1);
+            return { chat: store.touch(target) };
+        },
+        retryLastTurn: (req) => {
+            const target = store.chat(req.chatId);
+            idleOrThrow(target);
+            const last = lastUser(target.id);
+            if (!last) {throw new ConnectError('the chat has no message to retry', Code.FailedPrecondition);}
+            rewindFrom(target, last);
+            const message = userMessage(store, target.id, textOf(last), last.attachments);
+            store.data.messages.push(message);
+            store.emit({ message });
+            const chat = store.touch(target, { usageLimit: undefined });
+            startReply(chat, textOf(last));
+            return { message, chat };
+        },
+        editMessage: (req) => {
+            const target = store.chat(req.chatId);
+            idleOrThrow(target);
+            if (!req.text.trim()) {throw new ConnectError('text is required', Code.InvalidArgument);}
+            const original = store.data.messages.find(m => m.chatId === target.id && m.id === req.messageId);
+            if (!original) {throw new ConnectError(`message ${req.messageId} not found`, Code.NotFound);}
+            if (original.role !== Role.USER) {throw new ConnectError('only your own messages can be edited', Code.InvalidArgument);}
+            rewindFrom(target, original);
+            const message = userMessage(store, target.id, req.text, original.attachments);
+            store.data.messages.push(message);
+            store.emit({ message });
+            const chat = store.touch(target, { preview: req.text.slice(0, 120) });
+            startReply(chat, req.text);
+            return { message, chat };
+        },
+        forkChat: (req) => {
+            const source = store.chat(req.chatId);
+            const all = store.data.messages.filter(m => m.chatId === source.id);
+            const end = req.messageId ? all.findIndex(m => m.id === req.messageId) : all.length - 1;
+            if (end < 0 && req.messageId) {throw new ConnectError(`message ${req.messageId} not found`, Code.NotFound);}
+            const now = timestampFromDate(new Date());
+            const forked = create(ChatSchema, { ...clone(ChatSchema, source), id: store.id('chat'), title: `${source.title} (fork)`, state: ChatState.IDLE,
+                kind: source.kind === ChatKind.PROJECT_CHAT ? ChatKind.THREAD : source.kind, parentChatId: source.kind === ChatKind.PROJECT_CHAT ? source.id : source.parentChatId,
+                pinned: false, queued: [], usageLimit: undefined, pendingQuestion: undefined, pullRequests: [], createdAt: now, updatedAt: now });
+            store.data.chats.push(forked);
+            for (const m of all.slice(0, end + 1)) {store.data.messages.push(create(MessageSchema, { ...clone(MessageSchema, m), id: store.id('msg'), chatId: forked.id }));}
+            store.emit({ chat: forked });
+            return { chat: forked };
+        },
+        retryNow: (req) => {
+            const target = store.chat(req.chatId);
+            if (!target.usageLimit) {throw new ConnectError('the chat is not waiting for a usage limit', Code.FailedPrecondition);}
+            const prompt = 'Continue where you left off.';
+            const message = userMessage(store, target.id, prompt);
+            store.data.messages.push(message);
+            store.emit({ message });
+            const chat = store.touch(target, { usageLimit: undefined, state: ChatState.IDLE, statusLine: '' });
+            startReply(chat, prompt);
+            return { chat };
         },
         watchChats(req, context) {
             const sent = new Set<string>();
@@ -389,6 +531,10 @@ export function createMockServices(options: MockServiceOptions = {}) {
                 },
                 (e) => {
                     if (e.chat?.id === target.id) {return { event: { case: 'chat', value: e.chat } } as WatchChatResponse;}
+                    if (e.removedMessage?.chatId === target.id) {
+                        sentMessages.delete(e.removedMessage.id);
+                        return { event: { case: 'removedMessageId', value: e.removedMessage.id } } as WatchChatResponse;
+                    }
                     if (e.message?.chatId !== target.id) {return undefined;}
                     if (!sentMessages.has(e.message.id) || !e.message.streaming) {return sendMessage(e.message);}
                     const part = e.message.parts[e.message.parts.length - 1];

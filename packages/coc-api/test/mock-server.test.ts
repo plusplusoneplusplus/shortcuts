@@ -12,6 +12,7 @@ import { ChangeStage, FileStatus, RepoService } from '../src';
 import { AutoMergeState, CheckState, PullRequestFilter, PullRequestService } from '../src';
 import { RunState, WorkItemService, WorkItemStatus, WorkItemType } from '../src';
 import { SkillService, SkillSource } from '../src';
+import { ChatMode, DeliveryMode, Role } from '../src';
 import { SandboxCapacityState, SandboxPullRequestOutcome, SandboxService, SandboxState } from '../src';
 import { RemoteServerKind, RemoteServerService, RemoteServerStatus } from '../src';
 import { AdminService, LogLevel, SettingRuntime, SettingSource } from '../src';
@@ -534,5 +535,106 @@ describe('mock CoC server', () => {
         expect(logs.entries[0].fields).toEqual({ line: 5 });
         expect((await admin.listLogs({ query: 'line 2', limit: 5 })).entries.map(e => e.message)).toEqual(['mock log line 2']);
         await admin.restartServer({});
+    });
+});
+
+describe('mock CoC server: chat parity features', () => {
+    let server: MockCocServer;
+    const chats = () => createCocClient(ChatService, createCocTransport({ baseUrl: server.url }));
+    const text = (m: { parts: { kind: { case?: string; value?: unknown } }[] }) => m.parts.map(p => p.kind.case === 'text' ? p.kind.value : '').join('');
+    const idle = async (id: string) => expect.poll(async () => (await chats().getChat({ id })).chat?.state, { timeout: 5000 }).toBe(ChatState.IDLE);
+
+    beforeAll(async () => { server = await startMockCocServer({ port: 0, replyDelayMs: 20 }); });
+    afterAll(() => server.close());
+
+    it('keeps attachments, images with their bytes, and rejects oversize ones', async () => {
+        const png = new Uint8Array([137, 80, 78, 71]);
+        const made = await chats().createChat({ text: 'look', mode: ChatMode.ASK, attachments: [
+            { name: 'shot.png', mimeType: 'image/png', data: png }, { name: 'notes.txt', mimeType: 'text/plain', data: new TextEncoder().encode('hi') },
+        ] });
+        expect(made.chat?.mode).toBe(ChatMode.ASK);
+        expect(made.message?.attachments.map(a => [a.name, a.sizeBytes, a.data.length])).toEqual([['shot.png', 4n, 4], ['notes.txt', 2n, 0]]);
+        const big = new Uint8Array(10 * 1024 * 1024 + 1);
+        await expect(chats().sendMessage({ chatId: made.chat!.id, text: 'x', attachments: [{ name: 'big.bin', data: big }] })).rejects.toMatchObject({ code: Code.InvalidArgument });
+        await idle(made.chat!.id);
+        const { messages } = await chats().listMessages({ chatId: made.chat!.id });
+        expect(messages.at(-1)?.usage?.outputTokens).toBeGreaterThan(0n);
+    });
+
+    it('queues messages sent while working, drops one, steers another, then drains', async () => {
+        const made = await chats().createChat({ text: 'one two three four five six seven eight' });
+        const id = made.chat!.id;
+        const q1 = await chats().sendMessage({ chatId: id, text: 'queued first' });
+        await chats().sendMessage({ chatId: id, text: 'queued second', mode: ChatMode.RALPH });
+        const working = (await chats().getChat({ id })).chat!;
+        expect(working.queued.map(q => q.text)).toEqual(['queued first', 'queued second']);
+        const after = await chats().deleteQueuedMessage({ chatId: id, id: q1.message!.id });
+        expect(after.chat?.queued.map(q => q.text)).toEqual(['queued second']);
+        await chats().sendMessage({ chatId: id, text: 'steer now', delivery: DeliveryMode.STEER });
+        await idle(id);
+        await expect.poll(async () => (await chats().getChat({ id })).chat?.queued.length, { timeout: 5000 }).toBe(0);
+        await idle(id);
+        const { messages } = await chats().listMessages({ chatId: id });
+        expect(messages.filter(m => m.role === Role.USER).map(text)).toEqual(['one two three four five six seven eight', 'steer now', 'queued second']);
+        expect((await chats().getChat({ id })).chat?.mode).toBe(ChatMode.RALPH);
+    });
+
+    it('retries, edits with a removal event, and forks at a message', async () => {
+        const made = await chats().createChat({ text: 'first' });
+        const id = made.chat!.id;
+        await idle(id);
+        const retried = await chats().retryLastTurn({ chatId: id });
+        expect(text(retried.message!)).toBe('first');
+        await idle(id);
+        let { messages } = await chats().listMessages({ chatId: id });
+        expect(messages.map(m => m.role)).toEqual([Role.USER, Role.ASSISTANT]);
+
+        const controller = new AbortController();
+        const removed: string[] = [];
+        const reading = (async () => {
+            try {
+                for await (const res of chats().watchChat({ chatId: id }, { signal: controller.signal })) {
+                    if (res.event.case === 'removedMessageId') {removed.push(res.event.value);}
+                }
+            } catch (err) { if (!(err instanceof ConnectError && err.code === Code.Canceled)) {throw err;} }
+        })();
+        await new Promise(r => setTimeout(r, 50));
+        const edited = await chats().editMessage({ chatId: id, messageId: messages[0].id, text: 'second try' });
+        expect(text(edited.message!)).toBe('second try');
+        await expect.poll(() => removed.sort()).toEqual(messages.map(m => m.id).sort());
+        controller.abort();
+        await reading;
+        await idle(id);
+        await expect(chats().editMessage({ chatId: id, messageId: 'nope', text: 'x' })).rejects.toMatchObject({ code: Code.NotFound });
+
+        ({ messages } = await chats().listMessages({ chatId: id }));
+        const fork = await chats().forkChat({ chatId: id, messageId: messages[0].id });
+        expect(fork.chat?.id).not.toBe(id);
+        expect((await chats().listMessages({ chatId: fork.chat!.id })).messages.map(text)).toEqual(['second try']);
+    });
+
+    it('archives and moves chats, and lists archived ones only when asked', async () => {
+        const made = (await chats().createChat({ text: 'to move' })).chat!;
+        await idle(made.id);
+        const moved = (await chats().updateChat({ chat: { id: made.id, projectId: 'proj-coc' }, updateMask: { paths: ['project_id'] } })).chat!;
+        expect(moved).toMatchObject({ projectId: 'proj-coc', kind: ChatKind.THREAD });
+        expect(moved.id).not.toBe(made.id);
+        expect((await chats().getChat({ id: made.id })).chat?.archived).toBe(true);
+        const visible = async (req: object) => (await chats().listChats({ allProjects: true, includeDone: true, ...req })).chats.map(c => c.id);
+        expect(await visible({})).not.toContain(made.id);
+        expect(await visible({ includeArchived: true })).toContain(made.id);
+        await chats().updateChat({ chat: { id: moved.id, archived: true }, updateMask: { paths: ['archived'] } });
+        expect(await visible({})).not.toContain(moved.id);
+    });
+
+    it('answers several questions at once and retries a usage limit now', async () => {
+        await expect(chats().answerQuestion({ chatId: 'chat-coc-icon', answers: [{ questionId: 'q-icon', options: [] }] })).rejects.toMatchObject({ code: Code.InvalidArgument });
+        const answered = await chats().answerQuestion({ chatId: 'chat-coc-icon', answers: [{ questionId: 'q-icon', options: ['Glyph'], text: 'in blue' }] });
+        expect(answered.chat?.pendingQuestion).toBeUndefined();
+        const waiting = (await chats().getChat({ id: 'chat-global-2' })).chat!;
+        expect(waiting.usageLimit?.attempt).toBe(1);
+        const retried = await chats().retryNow({ chatId: 'chat-global-2' });
+        expect(retried.chat?.usageLimit).toBeUndefined();
+        await expect(chats().retryNow({ chatId: 'chat-global-2' })).rejects.toMatchObject({ code: Code.FailedPrecondition });
     });
 });
