@@ -10,6 +10,7 @@ import { ChatKind, ChatMode, CommandKind, ChatService, ChatState, DeliveryMode, 
 import type { AIProcess, ConversationTurn, ProcessIndexEntry, ProcessStore } from '@plusplusoneplusplus/forge';
 import { createRpcHandler } from '../../src/server/rpc/rpc-handler';
 import { registerChatService, turnToMessage } from '../../src/server/rpc/chat-service';
+import type { ChatActions } from '../../src/server/processes/chat-actions';
 import { ChatUpdateError, type ChatUpdates } from '../../src/server/processes/chat-updates';
 
 const GLOBAL = 'global-workspace-00';
@@ -180,8 +181,17 @@ describe('Connect RPC: ChatService', () => {
                 return `${id}-moved`;
             },
         };
+        const chatActions: ChatActions = {
+            fork: async id => {
+                updates.push(['fork', id]);
+                addProcess({ id: `${id}-fork`, workspaceId: GLOBAL, title: 'Trip plan (fork)' });
+                return processes.get(`${id}-fork`)!;
+            },
+            deleteQueued: async (id, messageId) => { updates.push(['deleteQueued', id, messageId]); },
+            retryUsageLimitNow: async id => { updates.push(['retryNow', id]); return id === 'g1'; },
+        };
         const handleRpc = createRpcHandler(router => registerChatService(router, {
-            dataDir: tmpDir, store, getLocalBaseUrl: () => restUrl, pollMs: 10, heartbeatMs: 1000, searchWarmupMs: -1, chatUpdates,
+            dataDir: tmpDir, store, getLocalBaseUrl: () => restUrl, pollMs: 10, heartbeatMs: 1000, searchWarmupMs: -1, chatUpdates, chatActions,
             pullRequests: {
                 refresh: async () => {},
                 forChat: id => id === 't1' ? [create(PullRequestSchema, { number: 7, url: 'https://github.com/o/r/pull/7', state: PullRequestState.OPEN, checks: ChecksState.PASSING, repo: 'o/r' })] : [],
@@ -380,7 +390,7 @@ describe('Connect RPC: ChatService', () => {
         it('deletes a queued message, and refuses an unknown one', async () => {
             processes.get('t1')!.pendingMessages = [{ id: 'pm-1', content: 'Later', createdAt: '2026-12-12T22:31:00Z' }] as AIProcess['pendingMessages'];
             await chats().deleteQueuedMessage({ chatId: 't1', id: 'pm-1' });
-            expect(rest.map(r => [r.method, r.url])).toEqual([['DELETE', '/api/processes/t1/pending-messages/pm-1']]);
+            expect(updates).toEqual([['deleteQueued', 't1', 'pm-1']]);
             await expect(chats().deleteQueuedMessage({ chatId: 't1', id: 'pm-2' })).rejects.toMatchObject({ code: Code.NotFound });
         });
 
@@ -420,10 +430,6 @@ describe('Connect RPC: ChatService', () => {
         });
 
         it('forks a whole chat or at its last message, but not at an earlier one', async () => {
-            restReplies['POST /api/processes/g1/fork'] = () => {
-                addProcess({ id: 'g1-fork', workspaceId: GLOBAL, title: 'Trip plan (fork)' });
-                return { status: 201, body: { process: { id: 'g1-fork' } } };
-            };
             expect((await chats().forkChat({ chatId: 'g1' })).chat?.id).toBe('g1-fork');
             expect((await chats().forkChat({ chatId: 'g1', messageId: 't1' })).chat?.id).toBe('g1-fork');
             await expect(chats().forkChat({ chatId: 'g1', messageId: 't0' })).rejects.toMatchObject({ code: Code.Unimplemented });
@@ -431,8 +437,7 @@ describe('Connect RPC: ChatService', () => {
 
         it('retries a usage limit now, and says when nothing is waiting', async () => {
             await chats().retryNow({ chatId: 'g1' });
-            expect(rest.map(r => [r.method, r.url])).toEqual([['POST', '/api/processes/g1/usage-limit-retry/now']]);
-            restReplies['POST /api/processes/g2/usage-limit-retry/now'] = () => ({ status: 404, body: { error: 'No pending usage-limit retry' } });
+            expect(updates).toEqual([['retryNow', 'g1']]);
             await expect(chats().retryNow({ chatId: 'g2' })).rejects.toMatchObject({ code: Code.FailedPrecondition });
         });
 
