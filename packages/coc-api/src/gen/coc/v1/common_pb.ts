@@ -10,7 +10,7 @@ import type { Message } from "@bufbuild/protobuf";
  * Describes the file coc/v1/common.proto.
  */
 export const file_coc_v1_common: GenFile = /*@__PURE__*/
-  fileDesc("ChNjb2MvdjEvY29tbW9uLnByb3RvEgZjb2MudjEiTAoLTW9kZWxDaG9pY2USEAoIcHJvdmlkZXIYASABKAkSDQoFbW9kZWwYAiABKAkSDgoGZWZmb3J0GAMgASgJEgwKBGF1dG8YBCABKAhiBnByb3RvMw");
+  fileDesc("ChNjb2MvdjEvY29tbW9uLnByb3RvEgZjb2MudjEiTAoLTW9kZWxDaG9pY2USEAoIcHJvdmlkZXIYASABKAkSDQoFbW9kZWwYAiABKAkSDgoGZWZmb3J0GAMgASgJEgwKBGF1dG8YBCABKAgiKgoJVGV4dFJhbmdlEg0KBXN0YXJ0GAEgASgFEg4KBmxlbmd0aBgCIAEoBWIGcHJvdG8z");
 
 /**
  * A provider, model and effort choice, as the composer's model picker makes it.
@@ -53,4 +53,28 @@ export type ModelChoice = Message<"coc.v1.ModelChoice"> & {
  */
 export const ModelChoiceSchema: GenMessage<ModelChoice> = /*@__PURE__*/
   messageDesc(file_coc_v1_common, 0);
+
+/**
+ * A range of text, counted in Unicode code points.
+ *
+ * @generated from message coc.v1.TextRange
+ */
+export type TextRange = Message<"coc.v1.TextRange"> & {
+  /**
+   * @generated from field: int32 start = 1;
+   */
+  start: number;
+
+  /**
+   * @generated from field: int32 length = 2;
+   */
+  length: number;
+};
+
+/**
+ * Describes the message coc.v1.TextRange.
+ * Use `create(TextRangeSchema)` to create a new message.
+ */
+export const TextRangeSchema: GenMessage<TextRange> = /*@__PURE__*/
+  messageDesc(file_coc_v1_common, 1);
 
