@@ -37,7 +37,7 @@ vi.mock('../../src/react/hooks/ui/useMarkdownPreview', () => ({
 }));
 
 /* ── Mock anchor creation ── */
-vi.mock('@plusplusoneplusplus/forge/editor/anchor', () => ({
+vi.mock('@plusplusoneplusplus/coc-shared/editor/anchor', () => ({
     createAnchorData: vi.fn(() => ({ text: '', prefixLines: [], suffixLines: [] })),
     DEFAULT_ANCHOR_MATCH_CONFIG: {},
 }));

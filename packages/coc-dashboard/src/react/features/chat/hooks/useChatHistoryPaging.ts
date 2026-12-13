@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
-import { PAGE_TURNS } from '@plusplusoneplusplus/forge/history-paging';
+import { PAGE_TURNS } from '@plusplusoneplusplus/coc-shared/history-paging';
 import type { CocClient, ConversationTurn, ProcessDetailResponse } from '@plusplusoneplusplus/coc-client';
 import type { ClientConversationTurn } from '../../../types/dashboard';
 

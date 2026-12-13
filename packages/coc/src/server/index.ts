@@ -34,7 +34,7 @@ import {
     nativeNotesIndexStatus,
 } from '@plusplusoneplusplus/coc-native';
 import type { ProcessStore } from '@plusplusoneplusplus/forge';
-import type { ModelInfo } from '@plusplusoneplusplus/coc-agent-sdk';
+import type { ModelInfo } from '@plusplusoneplusplus/coc-shared';
 import { warmWslDistroCache } from '@plusplusoneplusplus/coc-core/platform';
 import { registerGitNetworkCredentials } from './accounts/git-credentials';
 import { startAgentGitCredentials } from './accounts/git-credential-helper';

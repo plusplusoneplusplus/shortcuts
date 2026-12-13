@@ -1,6 +1,7 @@
 import { create } from '@bufbuild/protobuf';
 import { ChecksState, PullRequestSchema, PullRequestState, type PullRequest } from '@plusplusoneplusplus/coc-api';
-import { resolveCanonicalOriginId, type ProcessStore } from '@plusplusoneplusplus/forge';
+import { type ProcessStore } from '@plusplusoneplusplus/forge';
+import { resolveCanonicalOriginId } from '@plusplusoneplusplus/coc-shared';
 import { bareTaskIdForProcess } from '../processes/record-pull-request-binding';
 import {
     createPrChecksFetcher, createPrStatusFetcher, parsePullRequestUrl,

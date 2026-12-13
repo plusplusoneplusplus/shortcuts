@@ -8,7 +8,7 @@ import {
 } from '../../src/react/features/chat/conversation/prChatAssociation';
 import { resolveCanonicalOriginId } from '../../src/react/repos/originScope';
 import type { ClientConversationTurn, ClientToolCall } from '../../src/react/types/dashboard';
-import type { DetectedPullRequest } from '@plusplusoneplusplus/forge/git/pull-request-detection';
+import type { DetectedPullRequest } from '@plusplusoneplusplus/coc-shared/git/pull-request-detection';
 
 const WS = 'ws-1';
 

@@ -6,7 +6,8 @@ import { describe, it, expect, beforeEach } from 'vitest';
 import { normalizeToolResult } from '@plusplusoneplusplus/coc-agent-sdk';
 import { createCreatePullRequestTool } from '../../src/server/llm-tools/create-pull-request-tool';
 import { NativeDatabase as Database } from '@plusplusoneplusplus/coc-native';
-import { initializeDatabase, resolveCanonicalOriginId, type ConversationTurn, type WorkspaceInfo } from '@plusplusoneplusplus/forge';
+import { initializeDatabase, type ConversationTurn, type WorkspaceInfo } from '@plusplusoneplusplus/forge';
+import { resolveCanonicalOriginId } from '@plusplusoneplusplus/coc-shared';
 import {
     bindDetectedPullRequestsForProcess,
     bareTaskIdForProcess,

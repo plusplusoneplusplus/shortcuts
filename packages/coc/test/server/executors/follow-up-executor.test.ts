@@ -15,7 +15,7 @@ import * as fs from 'fs';
 import * as os from 'os';
 import * as path from 'path';
 import type { AIProcess, WorkspaceInfo } from '@plusplusoneplusplus/forge';
-import type { ModelInfo } from '@plusplusoneplusplus/coc-agent-sdk';
+import type { ModelInfo } from '@plusplusoneplusplus/coc-shared';
 import { modelMetadataStore, READ_ONLY_SYSTEM_MESSAGE, setHomeDirectoryOverride, clearMcpConfigCache, sdkServiceRegistry } from '@plusplusoneplusplus/coc-agent-sdk';
 import { DEFAULT_AI_IDLE_TIMEOUT_MS } from '@plusplusoneplusplus/coc-workflow/config/defaults';
 import { TaskQueueManager } from '@plusplusoneplusplus/forge';

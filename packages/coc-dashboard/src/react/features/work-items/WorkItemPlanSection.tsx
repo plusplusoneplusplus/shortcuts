@@ -31,7 +31,7 @@ import type { TaskComment, CommentSelection, TaskCommentCategory } from '../../.
 import {
     createAnchorData,
     DEFAULT_ANCHOR_MATCH_CONFIG,
-} from '@plusplusoneplusplus/forge/editor/anchor';
+} from '@plusplusoneplusplus/coc-shared/editor/anchor';
 import type { WorkItemPlanVersionComparison } from '@plusplusoneplusplus/coc-client';
 import { extractDocumentContext } from '../../utils/document-context';
 import { DASHBOARD_AI_COMMANDS } from '../../shared/ai-commands';

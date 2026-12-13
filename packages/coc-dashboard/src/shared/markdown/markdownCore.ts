@@ -19,8 +19,11 @@ import { escapeHtmlText as escapeHtml } from '@plusplusoneplusplus/tiptap-kit/ht
 import { htmlLineBreakMarkedExtension } from '../htmlLineBreaks';
 import { parseCanvasLink } from '../../react/shared/canvasLink';
 import { parseFilePathRef, recoverDashboardFileHref } from '../../react/shared/file-path-utils';
-import { renderCodeBlock, renderMermaidContainer } from '@plusplusoneplusplus/forge/editor/parsing';
-import { DEFAULT_HTML_EMBED_HEIGHT, isEmbeddableHtmlPath } from '@plusplusoneplusplus/forge/editor/rendering';
+import { renderCodeBlock, renderMermaidContainer } from '@plusplusoneplusplus/coc-shared/editor/parsing';
+import {
+    DEFAULT_HTML_EMBED_HEIGHT,
+    isEmbeddableHtmlPath,
+} from '@plusplusoneplusplus/coc-shared/editor/rendering';
 import { isHiddenContentTag, sanitizeHtmlFragment, type ResolveImageSrc } from './safeHtml';
 
 export interface MarkdownFlavor {

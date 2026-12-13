@@ -7,7 +7,8 @@ import * as os from 'os';
 import * as path from 'path';
 import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
 import { NativeDatabase as Database } from '@plusplusoneplusplus/coc-native';
-import { initializeDatabase, resolveCanonicalOriginId, type WorkspaceInfo } from '@plusplusoneplusplus/forge';
+import { initializeDatabase, type WorkspaceInfo } from '@plusplusoneplusplus/forge';
+import { resolveCanonicalOriginId } from '@plusplusoneplusplus/coc-shared';
 import { createCreatePullRequestTool } from '../../../src/server/llm-tools/create-pull-request-tool';
 import {
     CreatePullRequestError,

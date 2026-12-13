@@ -5,7 +5,7 @@ import { CanvasBodyRenderer } from '../../src/react/features/canvas/components/C
 import { UnifiedPanelHostProvider } from '../../src/react/features/repo-detail/unified-right-panel/unifiedPanelHost';
 import '../../src/react/shared/file-path/file-path-preview';
 
-vi.mock('@plusplusoneplusplus/forge/editor/rendering', () => import('../../../forge/src/editor/rendering'));
+vi.mock('@plusplusoneplusplus/coc-shared/editor/rendering', () => import('@plusplusoneplusplus/coc-shared/editor/rendering'));
 
 const OPEN_EVENT = 'coc-open-browser-url';
 const ROUTE = 'remote:server-b:member';

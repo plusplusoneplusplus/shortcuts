@@ -13,7 +13,7 @@ vi.mock('../../src/sdk-service-registry', () => ({
 }));
 
 import { modelMetadataStore } from '../../src/model-metadata-store';
-import { ModelInfo } from '../../src/model-info';
+import { ModelInfo } from '@plusplusoneplusplus/coc-shared/models/model-info';
 
 const makeModel = (id: string, maxContextWindow: number): ModelInfo => ({
     id,
