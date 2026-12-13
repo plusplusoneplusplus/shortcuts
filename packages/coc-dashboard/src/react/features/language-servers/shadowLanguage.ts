@@ -59,12 +59,20 @@ export interface ShadowMonaco {
     editor: {
         setModelLanguage(model: never, languageId: string): void;
         setModelMarkers(model: never, owner: string, markers: never[]): void;
+        /**
+         * Optional so structural fakes stay small; the real namespace has both.
+         * Used to drop worker markers that land after the switch.
+         */
+        onDidChangeMarkers?(listener: (uris: readonly unknown[]) => void): { dispose(): void };
+        getModelMarkers?(filter: { owner?: string; resource?: unknown }): readonly unknown[];
     };
 }
 
 /** The slice of a text model this module uses. */
 export interface ShadowModel {
     getLanguageId(): string;
+    /** Monaco's `model.uri`; compared with `toString()`. */
+    uri?: { toString(): string };
 }
 
 const registered = new Set<string>();
@@ -112,8 +120,27 @@ export function applyShadowLanguage(
 
     monaco.editor.setModelLanguage(model as never, id);
     monaco.editor.setModelMarkers(model as never, base, []);
+
+    // The worker may already be validating this model: Monaco's TypeScript
+    // diagnostics adapter checks only `isDisposed()` before publishing, so a
+    // check started while the model was still `typescript` lands after the
+    // switch. The worker has no tsconfig and no files, so those markers say
+    // every import is missing (TS2792) and nothing would ever clear them.
+    // While the model is shadowed, any marker under the base owner is stale.
+    const key = model.uri?.toString();
+    const listener = key && monaco.editor.onDidChangeMarkers
+        ? monaco.editor.onDidChangeMarkers((uris) => {
+            if (model.getLanguageId() !== id) return;
+            if (!uris.some(uri => String(uri) === key)) return;
+            const stale = monaco.editor.getModelMarkers?.({ owner: base, resource: model.uri }) ?? [];
+            if (stale.length > 0) monaco.editor.setModelMarkers(model as never, base, []);
+        })
+        : undefined;
     return {
         languageId: id,
-        revert: () => { monaco.editor.setModelLanguage(model as never, base); },
+        revert: () => {
+            listener?.dispose();
+            monaco.editor.setModelLanguage(model as never, base);
+        },
     };
 }
