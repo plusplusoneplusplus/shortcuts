@@ -137,8 +137,8 @@ use the shared toast. Owner changes revoke retained actions and delayed results.
 
 All read-only Markdown is one engine, `shared/markdown/markdownCore.ts` (`createMarkdown`
 with a flavor; only the Tiptap notes editor is separate). It owns GFM, KaTeX math, raw HTML
-escaping (`shared/htmlLineBreaks.ts` lets only attribute-free `<br>`, `<br/>`, `<br />`
-through), mermaid containers, script-URL blocking, local-link classes
+handling (escaped in chat and safe text, where `shared/htmlLineBreaks.ts` lets only
+attribute-free `<br>`, `<br/>`, `<br />` through; documents use `safeHtml`), mermaid containers, script-URL blocking, local-link classes
 (`md-local-file-link--html|--source`, a trailing browser/code icon) and embeds. Flavors:
 - Chat (`chatMarkdownToHtml`, user and assistant turns, canvases): `breaks`, compact code
   blocks highlighted after mount, `linkifyFilePaths` outside code, embeds, `inert` for
@@ -149,8 +149,15 @@ through), mermaid containers, script-URL blocking, local-link classes
   `md-table` tables with a copy button, GitHub-style heading ids with `.md-anchor-link`
   scroll handling in `file-path-preview.ts`, file-path links, and
   `data-line-start`/`data-line-end` raw-file lines on every top-level block (line-range
-  highlight, Attach-as-context and review comments use them). Hosts add `md-document` next
-  to `markdown-body` for the semantic element styles.
+  highlight, Attach-as-context and review comments use them). Raw HTML keeps a safe subset
+  (`shared/markdown/safeHtml.ts`: README-style `p`/`h1`-`h6` with `align`, `img`,
+  `picture`/`source`, `a`, `details`, tables, inline styling; tags rebuilt one by one with
+  allowed attributes and safe URLs, other tags dropped with their text, script-like
+  elements with their content); raw HTML blocks sit in a stamped `div.md-html-block`.
+  Relative images (Markdown and HTML) load through the host's `resolveImage`
+  (`workspaceImageResolver` in `file-viewer/workspacePreview.ts`, the
+  `/workspaces/:id/files/image` route, relative paths resolved against the workspace
+  root). Hosts add `md-document` next to `markdown-body` for the semantic element styles.
 - Safe (`shared/markdown/safeMarkdown.ts`: Ask User questions, pull request descriptions):
   URLs limited to http(s), mailto, anchors and relative paths, plain code, `breaks`
   optional.

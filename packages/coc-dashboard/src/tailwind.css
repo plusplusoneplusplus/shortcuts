@@ -28,6 +28,15 @@
         -webkit-app-region: no-drag;
     }
 
+    /* Composer placeholder: the contenteditable has no native one. An empty
+       editor may hold a lone <br>, which still counts as empty. */
+    [data-rich-input][data-placeholder]:is(:empty, :has(> br:only-child))::before {
+        content: attr(data-placeholder);
+        color: #8a8a8a;
+        pointer-events: none;
+        position: absolute;
+    }
+
     .scrollbar-hide {
         -ms-overflow-style: none;
         scrollbar-width: none;
@@ -2917,6 +2926,12 @@
     margin: 0.8rem 0;
 }
 
+/* Images written as raw HTML in documents (README logos, badges, screenshots) */
+.markdown-body.md-document img {
+    max-width: 100%;
+    height: auto;
+}
+
 /* Inline images from LLM markdown */
 .chat-message-content .markdown-body img.chat-inline-image,
 .canvas-mermaid-preview .markdown-body img.chat-inline-image,
@@ -2935,6 +2950,17 @@
 .dark .canvas-mermaid-preview .markdown-body img.chat-inline-image,
 .dark .markdown-body.md-document img.chat-inline-image {
     border-color: #3c3c3c;
+}
+
+/* Documents (README previews) show images inline like GitHub, so a row of badges stays on one line */
+.markdown-body.md-document img.chat-inline-image,
+.dark .markdown-body.md-document img.chat-inline-image {
+    display: inline;
+    vertical-align: middle;
+    max-height: none;
+    margin: 0;
+    border: 0;
+    border-radius: 0;
 }
 
 .chat-message-content .markdown-body img.chat-inline-image--error,

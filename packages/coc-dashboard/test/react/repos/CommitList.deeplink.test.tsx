@@ -96,12 +96,14 @@ describe('CommitList — deep-link auto-expansion', () => {
         );
 
         // File list should appear after the API resolves
+        // The container renders while the files are still loading, so wait for
+        // the tree itself rather than asserting it right after the container.
         await waitFor(() => {
             expect(screen.getByTestId(`commit-files-${COMMIT_A.shortHash}`)).toBeTruthy();
+            expect(screen.getByTestId('file-tree-dir-src')).toBeTruthy();
         });
 
         // Files should be visible (tree view shows basenames + folder)
-        expect(screen.getByTestId('file-tree-dir-src')).toBeTruthy();
         expect(screen.getByTestId('commit-file-src/foo.ts')).toBeTruthy();
         expect(screen.getByTestId('commit-file-src/bar.ts')).toBeTruthy();
 
@@ -236,12 +238,14 @@ describe('CommitList — deep-link auto-expansion', () => {
         );
 
         // File list should appear after the API resolves
+        // The container renders while the files are still loading, so wait for
+        // the tree itself rather than asserting it right after the container.
         await waitFor(() => {
             expect(screen.getByTestId(`commit-files-${COMMIT_A.shortHash}`)).toBeTruthy();
+            expect(screen.getByTestId('file-tree-dir-src')).toBeTruthy();
         });
 
         // Files should be visible (tree view shows basenames + folder)
-        expect(screen.getByTestId('file-tree-dir-src')).toBeTruthy();
         expect(screen.getByTestId('commit-file-src/foo.ts')).toBeTruthy();
         expect(screen.getByTestId('commit-file-src/bar.ts')).toBeTruthy();
 

@@ -28,7 +28,7 @@ import { useWebSocket } from './hooks/useWebSocket';
 import { fetchApi } from './hooks/useApi';
 import { getCocClientFor } from './api/cocClient';
 import { workspaceReadSource } from './api/workspaceReads';
-import { getCocClientForWorkspace } from './repos/cloneRegistry';
+import { getCocClientForWorkspace, resolveCloneRoute, subscribeCloneBaseUrl } from './repos/cloneRegistry';
 import { getWorkspaceIdFromSelectionId } from './repos/cloneIdentity';
 import { RemoteCloneEventBridge } from './features/remote-shell/RemoteCloneEventBridge';
 import { ToastContainer, useToast } from './ui';
@@ -344,9 +344,20 @@ function AppInner() {
         ? shellRouteSelectionId(shellHash)
         : (typeof appState.selectedRepoId === 'string' && appState.selectedRepoId ? appState.selectedRepoId : null);
 
+    // A remote selection's server is registered only once the remote repos
+    // load, which on a cold load comes after the first render. Re-run the
+    // report when its route resolves, and never send a remote id to this
+    // server in the meantime (it 404s, and the remote isn't told).
+    const [selectionRouteVersion, setSelectionRouteVersion] = useState(0);
+    useEffect(() => {
+        if (!activeSelectionId) return;
+        return subscribeCloneBaseUrl(activeSelectionId, () => setSelectionRouteVersion(v => v + 1));
+    }, [activeSelectionId]);
+
     useEffect(() => {
         const clientId = getDashboardClientId();
         const workspaceId = activeSelectionId;
+        if (workspaceId && resolveCloneRoute(workspaceId).kind === 'unresolved-remote') return;
 
         const report = () => {
             // Route to the selected clone's server (AC-07): a remote clone's
@@ -365,7 +376,7 @@ function AppInner() {
         if (!workspaceId) return;
         const intervalId = window.setInterval(report, ACTIVE_WORKSPACE_REPORT_INTERVAL_MS);
         return () => window.clearInterval(intervalId);
-    }, [activeSelectionId]);
+    }, [activeSelectionId, selectionRouteVersion]);
 
     // Admin opens as an overlay dialog over the current view. The hash stays the
     // source of truth — `useAdminDialogRoute` derives "open" from it, so deep

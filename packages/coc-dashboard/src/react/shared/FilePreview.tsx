@@ -7,6 +7,7 @@
  * For unknown/plain files, uses row-based line rendering with word wrap.
  */
 
+import { workspaceImageResolver } from './file-viewer/workspacePreview';
 import { useState, useRef, useCallback, useEffect, type ReactNode } from 'react';
 import ReactDOM from 'react-dom';
 import { escapeHtml } from '../utils/format';
@@ -244,7 +245,11 @@ export function FilePreview({ filePath, wsId, children }: FilePreviewProps) {
 
         if (isMarkdownFile(filePreview.fileName, filePreview.language)) {
             const mdContent = filePreview.lines.join('\n');
-            const html = renderMarkdown(mdContent, { stripFrontmatter: true });
+            const target = resolveTarget();
+            const html = renderMarkdown(mdContent, {
+                stripFrontmatter: true,
+                resolveImage: isSourceCanvasResolveError(target) ? undefined : workspaceImageResolver(target.wsId, target.path),
+            });
             return (
                 <div
                     ref={contentRef}

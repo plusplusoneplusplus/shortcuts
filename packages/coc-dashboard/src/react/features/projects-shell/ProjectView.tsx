@@ -60,6 +60,7 @@ import {
     findChatForTask,
     isThreadResolved,
     isUnread,
+    itemStage,
     seenStampFor,
     statusLine,
     summaryStageInput,
@@ -507,7 +508,7 @@ function ThreadsPane({ scope, chats, chatsTruncated = false, taskId }: { scope: 
     const threadView = open && (
         <div className="flex min-h-0 flex-1 flex-col outline-none" data-testid="projects-panel-thread" tabIndex={-1}
             onKeyDown={event => backOnEscape(event, back)}>
-            <ThreadPanelHeader title={open.title} state={open.state} meta={openMeta} onBack={back}
+            <ThreadPanelHeader title={open.title} stage={itemStage(open)} failed={open.state === 'failed'} meta={openMeta} onBack={back}
                 outputs={<ThreadOutputsBar item={open} onOpenArtifact={actions.onOpenArtifact} />}
                 href={open.linkId ? remoteChatHash(selection, open.linkId, open.processId) : chatHash(selection, open.id)} />
             <div className="flex min-h-0 flex-1 flex-col">
@@ -708,6 +709,56 @@ function NewChatPane({ scope, chats, choices }: { scope: ChatScope; chats: Shell
     const localGroup = project && project.kind === 'group' && !project.baseUrl ? project : null;
     const { runOn, models } = useGroupMembers(localGroup);
     const remote = useRemoteProjectChats(localGroup ? localGroup.workspaceId : null);
+    // The chat list: a project's few recent chats, or all of a repo's (searchable).
+    const chatList = project && (recent.length > 0 || (isRepo && (query || resolved.length > 0))) ? (
+            <div className="mt-2 flex w-full max-w-[640px] flex-col gap-1 text-left" data-testid="projects-landing-chats">
+                <div className="flex items-center gap-2 px-1 text-[11.5px] font-medium text-[#616161] dark:text-[#a0a0a0]">
+                    <span className="flex-1">{isRepo ? `Chats · ${chats.length}` : 'Recent chats in this project'}</span>
+                    {isRepo && (
+                        <input type="search" value={query} onChange={e => setQuery(e.target.value)} placeholder="Search chats" aria-label="Search chats"
+                            data-testid="projects-repo-chat-search"
+                            className="w-48 rounded-md border border-[#e0e0e0] bg-white px-2 py-0.5 text-[12px] font-normal outline-none focus:border-[#0078d4] dark:border-[#3c3c3c] dark:bg-[#252526]" />
+                    )}
+                </div>
+                {isRepo && matched.length === 0 && <div className="px-1 py-2 text-[12.5px] text-[#616161] dark:text-[#a0a0a0]">No chats match.</div>}
+                {recent.map((chat, index) => {
+                    const stage = stageOf(chat);
+                    const finished = chat.state === 'done' || chat.state === 'failed';
+                    return (
+                        <div key={chat.summary.id} className="contents">
+                            {isRepo && index === open.length && <div className="px-1 pt-2 text-[11.5px] font-medium text-[#616161] dark:text-[#a0a0a0]">Resolved</div>}
+                            <div className="group/chat flex items-center gap-1">
+                                <a href={chatHash(project.selectionId, chat.summary.id)} data-testid="projects-landing-chat"
+                                    className={cn('flex min-w-0 flex-1 items-center gap-2 rounded-lg border border-[#e0e0e0] px-3 py-2 text-[13px] text-[#1e1e1e] no-underline hover:border-[#a0a0a0] dark:border-[#3c3c3c] dark:text-[#cccccc]',
+                                        stage === 'resolved' && 'opacity-70')}>
+                                    <span className="min-w-0 flex-1 truncate">{chat.title}</span>
+                                    {chat.threads.length > 0 && <span className="text-[11px] text-[#8a8a8a]">{chat.threads.length} thread{chat.threads.length === 1 ? '' : 's'}</span>}
+                                    {isRepo ? <ThreadStageBadge stage={stage} /> : <ThreadStateBadge state={chat.state} />}
+                                    <span className="w-8 text-right text-[11px] text-[#8a8a8a]">{timeAgo(chat.summary.activityAt ?? chat.summary.startTime)}</span>
+                                </a>
+                                {isRepo && finished && !project.baseUrl && (
+                                    <button type="button" data-testid="projects-chat-resolve" onClick={() => markChat(chat.summary.id, stage !== 'resolved')}
+                                        className="flex-none rounded-md border border-[#d4d4d4] bg-white px-1.5 text-[11px] text-[#616161] opacity-0 hover:border-[#a0a0a0] focus:opacity-100 group-hover/chat:opacity-100 dark:border-[#3c3c3c] dark:bg-[#252526] dark:text-[#a0a0a0]">
+                                        {stage === 'resolved' ? 'Reopen' : 'Resolve'}
+                                    </button>
+                                )}
+                            </div>
+                        </div>
+                    );
+                })}
+                {isRepo && resolved.length > 0 && (
+                    <button type="button" onClick={() => setShowResolved(v => !v)} data-testid="projects-repo-resolved-toggle"
+                        className="self-start px-1 py-1 text-[11.5px] text-[#616161] hover:underline dark:text-[#a0a0a0]">
+                        {showResolved ? 'Hide resolved' : `Show resolved · ${resolved.length}`}
+                    </button>
+                )}
+                {isRepo && open.length + (showResolved ? resolved.length : 0) > recent.length && (
+                    <div className="px-1 py-1 text-[11.5px] text-[#8a8a8a]">Showing the newest {recent.length} of {open.length + (showResolved ? resolved.length : 0)}. Search to find older chats.</div>
+                )}
+            </div>
+    ) : null;
+    // A repo with chats lists them where the empty-chat hero would be, down to the composer.
+    const repoList = isRepo && chatList !== null;
     return (
         <div className="flex h-full min-w-0 flex-1 flex-col" data-testid="projects-new-chat-view">
             <div className="flex flex-none flex-col items-center gap-2 px-5 pb-3 pt-8 text-center">
@@ -716,66 +767,16 @@ function NewChatPane({ scope, chats, choices }: { scope: ChatScope; chats: Shell
                     {project ? project.name : 'What should we work on?'}
                 </h1>
                 {project?.archived && <div className="text-[12px] text-[#8a8a8a]" data-testid="projects-archived-note">Archived. Unarchive it from its ⋯ menu in the sidebar.</div>}
-                {project && (project.kind === 'repo' || project.serverLabel) && (
+                {project?.serverLabel && (
                     <div className="flex items-center gap-1.5 text-[12.5px] text-[#616161] dark:text-[#a0a0a0]">
-                        <span>{project.kind === 'repo' ? 'Repo' : 'Project'}{project.serverLabel ? ' on' : ''}</span>
-                        {project.serverLabel && (
-                            <>
-                                <RemoteStatusDot serverId={project.serverId} label={project.serverLabel} testId="project-remote-status"
-                                    fallbackStatus={project.connection} fallbackBaseUrl={project.baseUrl} />
-                                <span>{project.serverLabel}</span>
-                            </>
-                        )}
+                        <span>on</span>
+                        <RemoteStatusDot serverId={project.serverId} label={project.serverLabel} testId="project-remote-status"
+                            fallbackStatus={project.connection} fallbackBaseUrl={project.baseUrl} />
+                        <span>{project.serverLabel}</span>
                     </div>
                 )}
                 <ProjectChip scope={scope} choices={choices} />
-                {project && (recent.length > 0 || (isRepo && (query || resolved.length > 0))) && (
-                    <div className={cn('mt-2 flex w-full max-w-[640px] flex-col gap-1 text-left', isRepo && 'max-h-[45vh] overflow-y-auto')} data-testid="projects-landing-chats">
-                        <div className="flex items-center gap-2 px-1 text-[11.5px] font-medium text-[#616161] dark:text-[#a0a0a0]">
-                            <span className="flex-1">{isRepo ? `Chats · ${chats.length}` : 'Recent chats in this project'}</span>
-                            {isRepo && (
-                                <input type="search" value={query} onChange={e => setQuery(e.target.value)} placeholder="Search chats" aria-label="Search chats"
-                                    data-testid="projects-repo-chat-search"
-                                    className="w-48 rounded-md border border-[#e0e0e0] bg-white px-2 py-0.5 text-[12px] font-normal outline-none focus:border-[#0078d4] dark:border-[#3c3c3c] dark:bg-[#252526]" />
-                            )}
-                        </div>
-                        {isRepo && matched.length === 0 && <div className="px-1 py-2 text-[12.5px] text-[#616161] dark:text-[#a0a0a0]">No chats match.</div>}
-                        {recent.map((chat, index) => {
-                            const stage = stageOf(chat);
-                            const finished = chat.state === 'done' || chat.state === 'failed';
-                            return (
-                                <div key={chat.summary.id} className="contents">
-                                    {isRepo && index === open.length && <div className="px-1 pt-2 text-[11.5px] font-medium text-[#616161] dark:text-[#a0a0a0]">Resolved</div>}
-                                    <div className="group/chat flex items-center gap-1">
-                                        <a href={chatHash(project.selectionId, chat.summary.id)} data-testid="projects-landing-chat"
-                                            className={cn('flex min-w-0 flex-1 items-center gap-2 rounded-lg border border-[#e0e0e0] px-3 py-2 text-[13px] text-[#1e1e1e] no-underline hover:border-[#a0a0a0] dark:border-[#3c3c3c] dark:text-[#cccccc]',
-                                                stage === 'resolved' && 'opacity-70')}>
-                                            <span className="min-w-0 flex-1 truncate">{chat.title}</span>
-                                            {chat.threads.length > 0 && <span className="text-[11px] text-[#8a8a8a]">{chat.threads.length} thread{chat.threads.length === 1 ? '' : 's'}</span>}
-                                            {isRepo ? <ThreadStageBadge stage={stage} /> : <ThreadStateBadge state={chat.state} />}
-                                            <span className="w-8 text-right text-[11px] text-[#8a8a8a]">{timeAgo(chat.summary.activityAt ?? chat.summary.startTime)}</span>
-                                        </a>
-                                        {isRepo && finished && !project.baseUrl && (
-                                            <button type="button" data-testid="projects-chat-resolve" onClick={() => markChat(chat.summary.id, stage !== 'resolved')}
-                                                className="flex-none rounded-md border border-[#d4d4d4] bg-white px-1.5 text-[11px] text-[#616161] opacity-0 hover:border-[#a0a0a0] focus:opacity-100 group-hover/chat:opacity-100 dark:border-[#3c3c3c] dark:bg-[#252526] dark:text-[#a0a0a0]">
-                                                {stage === 'resolved' ? 'Reopen' : 'Resolve'}
-                                            </button>
-                                        )}
-                                    </div>
-                                </div>
-                            );
-                        })}
-                        {isRepo && resolved.length > 0 && (
-                            <button type="button" onClick={() => setShowResolved(v => !v)} data-testid="projects-repo-resolved-toggle"
-                                className="self-start px-1 py-1 text-[11.5px] text-[#616161] hover:underline dark:text-[#a0a0a0]">
-                                {showResolved ? 'Hide resolved' : `Show resolved · ${resolved.length}`}
-                            </button>
-                        )}
-                        {isRepo && open.length + (showResolved ? resolved.length : 0) > recent.length && (
-                            <div className="px-1 py-1 text-[11.5px] text-[#8a8a8a]">Showing the newest {recent.length} of {open.length + (showResolved ? resolved.length : 0)}. Search to find older chats.</div>
-                        )}
-                    </div>
-                )}
+                {!repoList && chatList}
                 {localGroup && remote.chats && <RemoteChatRows project={localGroup} chats={remote.chats} />}
             </div>
             <div className="flex min-h-0 flex-1 flex-col">
@@ -785,7 +786,8 @@ function NewChatPane({ scope, chats, choices }: { scope: ChatScope; chats: Shell
                             ? 'this computer'
                             : remote.chats?.find(c => c.serverId === runOn.serverId)?.serverLabel ?? runOn.serverId} />
                     : <NewChatArea key={scopeSelection(scope)} workspaceId={scopeWorkspace(scope)} sourceSelectionId={scopeSelection(scope)}
-                        defaultAiSelection={models?.threads} />}
+                        defaultAiSelection={models?.threads}
+                        {...(repoList ? { hero: () => <div className="flex justify-center px-5 pb-3">{chatList}</div> } : {})} />}
             </div>
         </div>
     );

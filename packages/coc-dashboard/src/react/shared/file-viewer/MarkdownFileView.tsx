@@ -5,6 +5,7 @@
  * delegated to Monaco in raw mode. The `source-canvas-*` test ids are
  * historical: the chat canvas is still the only host that enables this view.
  */
+import type { ResolveImageSrc } from '../../../shared/markdown/safeHtml';
 import { useEffect, useRef, useState } from 'react';
 import { useMarkdownPreview } from '../../hooks/ui/useMarkdownPreview';
 import { MonacoFileEditor } from './MonacoFileEditor';
@@ -25,12 +26,14 @@ export function isMarkdownFile(fileName: string, language?: string): boolean {
     return MARKDOWN_EXTENSIONS.has(ext);
 }
 
-export function MarkdownFileView({ content, range, codeTestId }: {
+export function MarkdownFileView({ content, range, codeTestId, resolveImage }: {
     content: string;
     /** Referenced line range to highlight + scroll to, if any. */
     range?: LineRange | null;
     /** Test id for the raw-mode Monaco container. */
     codeTestId?: string;
+    /** Loads relative images in the rendered view. */
+    resolveImage?: ResolveImageSrc;
 }) {
     const [raw, setRaw] = useState(false);
     const containerRef = useRef<HTMLDivElement>(null);
@@ -39,6 +42,7 @@ export function MarkdownFileView({ content, range, codeTestId }: {
         containerRef,
         viewMode: 'review',
         stripFrontmatter: true,
+        resolveImage,
     });
 
     // Highlight + scroll the blocks covering the referenced lines once the html

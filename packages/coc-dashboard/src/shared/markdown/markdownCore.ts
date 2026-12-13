@@ -12,7 +12,7 @@
  *  - `renderSafeMarkdown` (text CoC did not write: Ask User questions, PR
  *    descriptions) — every URL sanitized, plain code.
  */
-import { Marked } from 'marked';
+import { Marked, type Token, type Tokens } from 'marked';
 import { parseTargetHref } from '@plusplusoneplusplus/coc-client';
 import { mathMarkedExtension } from '@plusplusoneplusplus/tiptap-kit/math';
 import { escapeHtmlText as escapeHtml } from '@plusplusoneplusplus/tiptap-kit/html';
@@ -21,6 +21,7 @@ import { parseCanvasLink } from '../../react/shared/canvasLink';
 import { parseFilePathRef, recoverDashboardFileHref } from '../../react/shared/file-path-utils';
 import { renderCodeBlock, renderMermaidContainer } from '@plusplusoneplusplus/forge/editor/parsing';
 import { DEFAULT_HTML_EMBED_HEIGHT, isEmbeddableHtmlPath } from '@plusplusoneplusplus/forge/editor/rendering';
+import { isHiddenContentTag, sanitizeHtmlFragment, type ResolveImageSrc } from './safeHtml';
 
 export interface MarkdownFlavor {
     /** Single newlines break lines (chat) instead of joining a paragraph (GitHub). */
@@ -42,6 +43,14 @@ export interface MarkdownFlavor {
     inert?: boolean;
     /** Raw HTML blocks keep their line structure as `<br>` (chat). */
     htmlNewlinesAsBreaks?: boolean;
+    /**
+     * Raw HTML keeps a safe subset (paragraphs, headings, images, links,
+     * picture/source, details, tables, inline styling); other tags are
+     * dropped with their text kept. Without it raw HTML is shown escaped.
+     */
+    safeHtml?: boolean;
+    /** Maps a relative image path to a loadable URL (Markdown and HTML images). */
+    resolveImage?: ResolveImageSrc;
     /** Image links to local `.html` files render as live embeds. */
     htmlEmbeds?: boolean;
     /** `excalidraw://` links render as diagram embeds. */
@@ -126,6 +135,35 @@ function highlight(code: string, language: string): string {
 let svgFenceIndex = 0;
 
 /**
+ * Inline raw HTML arrives one tag per token, so the text inside an inline
+ * `<script>…</script>` would survive as plain text. Drop everything between
+ * such an opening tag and its closing tag.
+ */
+function dropHiddenInlineContent(token: Token): void {
+    if (token.type === 'table') {
+        const table = token as Tokens.Table;
+        for (const cell of [...table.header, ...table.rows.flat()]) dropHiddenContent(cell.tokens);
+    }
+    dropHiddenContent((token as { tokens?: Token[] }).tokens);
+}
+
+function dropHiddenContent(children: Token[] | undefined): void {
+    if (!children?.some(child => child.type === 'html')) return;
+    let closing: RegExp | null = null;
+    for (let i = 0; i < children.length; i++) {
+        const child = children[i];
+        if (closing) {
+            const done = child.type === 'html' && closing.test(child.raw.trim());
+            children.splice(i--, 1);
+            if (done) closing = null;
+            continue;
+        }
+        const open = child.type === 'html' ? /^<([a-z][\w-]*)\b[^>]*?(\/?)>$/i.exec(child.raw.trim()) : null;
+        if (open && !open[2] && isHiddenContentTag(open[1])) closing = new RegExp(`^</${open[1]}\\s*>$`, 'i');
+    }
+}
+
+/**
  * A `marked` instance for one flavor. Heading-id and block counters live on the
  * instance, so create one per document when `headingIds` is on.
  */
@@ -167,6 +205,7 @@ export function createMarkdown(flavor: MarkdownFlavor): Marked {
                     + `<pre class="code-block-content"><code${classAttr}>${source}</code></pre></div>\n`;
             },
             html(raw: string): string {
+                if (flavor.safeHtml && !inert) return sanitizeHtmlFragment(raw, flavor.resolveImage);
                 const escaped = escapeHtml(raw);
                 return flavor.htmlNewlinesAsBreaks ? escaped.replace(/\n/g, '<br>') : escaped;
             },
@@ -225,10 +264,14 @@ export function createMarkdown(flavor: MarkdownFlavor): Marked {
                 if (/^https?:\/\/|^data:image\//i.test(url)) {
                     return `<img src="${escapeAttr(url)}" alt="${alt}"${titleAttr} class="chat-inline-image" loading="lazy" onerror="this.onerror=null;this.classList.add('chat-inline-image--error');this.alt='\\u26A0\\uFE0F Image failed to load';">`;
                 }
+                const resolved = flavor.resolveImage?.(url);
+                if (resolved) return `<img src="${escapeAttr(resolved)}" alt="${alt}"${titleAttr} class="chat-inline-image" loading="lazy">`;
                 return `<img data-local-path="${escapeAttr(url)}" alt="${alt}"${titleAttr} class="chat-inline-image">`;
             },
         },
     }).use(mathMarkedExtension, htmlLineBreakMarkedExtension);
+
+    if (flavor.safeHtml && !inert) marked.use({ walkTokens: dropHiddenInlineContent });
 
     if (flavor.canvasEmbeds && !inert) {
         // Tokenize prose only: code spans/fences and link attributes stay literal.

@@ -175,4 +175,44 @@ describe('applyShadowLanguage', () => {
         expect(applyShadowLanguage(monaco, model)).toBeNull();
         expect(monaco.recorded.languageChanges).toHaveLength(1);
     });
+
+    it('drops worker markers that arrive after the switch (in-flight TS2792 check)', () => {
+        const store = new Map<string, unknown[]>();
+        const listeners: ((uris: readonly unknown[]) => void)[] = [];
+        const monaco = fakeMonaco();
+        const setMarkers = (model: { uri: { toString(): string } }, owner: string, markers: unknown[]) => {
+            store.set(`${model.uri.toString()}|${owner}`, markers);
+            for (const listener of [...listeners]) listener([model.uri]);
+        };
+        monaco.editor.setModelMarkers = (model, owner, markers) => {
+            monaco.recorded.markers.push({ model, owner, markers });
+            setMarkers(model as never, owner, markers);
+        };
+        monaco.editor.onDidChangeMarkers = (listener) => {
+            listeners.push(listener);
+            return { dispose: () => { listeners.splice(listeners.indexOf(listener), 1); } };
+        };
+        monaco.editor.getModelMarkers = ({ owner, resource }) =>
+            (store.get(`${String(resource)}|${owner}`) ?? []) as unknown[];
+        registerShadowLanguages(monaco, DEFINITIONS);
+        const uri = { toString: () => 'inmemory://model/1' };
+        const model = Object.assign(new FakeModel('typescript'), { uri });
+
+        const shadow = applyShadowLanguage(monaco, model);
+        expect(shadow).not.toBeNull();
+
+        // The worker's validation, started before the switch, publishes late.
+        setMarkers(model, 'typescript', [{ code: '2792', message: "Cannot find module './x'." }]);
+        expect(store.get('inmemory://model/1|typescript')).toEqual([]);
+
+        // The language server's own markers are untouched.
+        setMarkers(model, 'coc-lsp', [{ code: '2304' }]);
+        expect(store.get('inmemory://model/1|coc-lsp')).toEqual([{ code: '2304' }]);
+
+        // Once reverted, the worker owns the model again and its markers stay.
+        shadow!.revert();
+        setMarkers(model, 'typescript', [{ code: '2792' }]);
+        expect(store.get('inmemory://model/1|typescript')).toEqual([{ code: '2792' }]);
+        expect(listeners).toHaveLength(0);
+    });
 });

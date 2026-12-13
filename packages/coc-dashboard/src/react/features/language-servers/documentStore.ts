@@ -547,7 +547,16 @@ export class LanguageDocumentStore {
     // ========================================================================
 
     private update(record: DocumentRecord, text: string, changes?: DocumentContentChange[]): void {
-        if (record.closed || text === record.text) {
+        if (record.closed) {
+            return;
+        }
+        // Same text with a change list is still an edit the server has not seen:
+        // Monaco can apply several edits (an EditContext insert arrives as its
+        // first character, then the rest) before it emits the first change
+        // event, so every event reports the final text. Dropping the later
+        // events would leave the server with only the first character.
+        const incremental = changes !== undefined && changes.length > 0;
+        if (text === record.text && !incremental) {
             return;
         }
         record.text = text;

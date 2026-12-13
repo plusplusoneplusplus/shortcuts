@@ -8,10 +8,10 @@
 
 import { createContext, useContext, useEffect, useRef, useState } from 'react';
 import { cn } from '../../ui';
-import { ThreadStateDot } from './ThreadStateDot';
+import { ThreadStageDot } from './ThreadStateDot';
 import { RowMenuButton, type RowMenuItem } from './RowMenu';
 import { ThreadPrList, threadPrSource, type ThreadPrData } from './ThreadPrChip';
-import { hasPullRequestsToReview, pinKey, timeAgo, type ShellChat, type ThreadResolution } from './projectsModel';
+import { hasPullRequestsToReview, itemStage, pinKey, timeAgo, type ShellChat, type ThreadResolution } from './projectsModel';
 import type { RemoteProjectChat, SandboxPullRequestState } from '@plusplusoneplusplus/coc-client';
 import { useReposOptional } from '../../contexts/ReposContext';
 import { loadLinkChip, readLinkChip, useLinkChipsVersion } from '../../shared/link-chips/linkChipData';
@@ -343,7 +343,7 @@ export function ThreadList({ items: storedItems, taskId, actions, moreResolved =
                                 <div key={item.id} data-testid="projects-panel-thread-item"
                                     className={cn('group/thread relative flex items-start rounded-lg hover:bg-[#ececec] dark:hover:bg-[#2a2d2e]',
                                         item.id === taskId && 'bg-[#e8e8e8] dark:bg-[#2f2f33]')}>
-                                    <span className="mt-2 flex h-5 w-7 flex-none items-center justify-center"><ThreadStateDot state={item.state} /></span>
+                                    <span className="mt-2 flex h-5 w-7 flex-none items-center justify-center"><ThreadStageDot stage={itemStage(item)} failed={item.state === 'failed'} /></span>
                                     {renaming === item.id && actions.onRename
                                         ? <span className="flex min-w-0 flex-1 py-2 pr-2"><RenameField title={item.title} onSubmit={title => actions.onRename!(item.id, title)} onDone={() => setRenaming(null)} /></span>
                                         : (

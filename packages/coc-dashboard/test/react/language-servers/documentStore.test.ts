@@ -246,6 +246,24 @@ describe('LanguageDocumentStore', () => {
             });
         });
 
+        it('forwards every ranged change even when Monaco reports the final text on each', () => {
+            // An EditContext insert of "ab" applies both characters before the
+            // first change event fires, so both events carry the final text.
+            const view = store.open({ path: 'a.ts', text: '' });
+            const attachment = client.get('a.ts');
+            attachment.attach({ state: readyState({ textDocumentSync: 2 }) });
+
+            const at = (character: number) => ({ start: { line: 0, character }, end: { line: 0, character } });
+            view.update('ab', [{ range: at(0), rangeLength: 0, text: 'a' }]);
+            view.update('ab', [{ range: at(1), rangeLength: 0, text: 'b' }]);
+
+            const changes = attachment.notifications.filter((n) => n.method === 'textDocument/didChange');
+            expect(changes.map((n) => n.params)).toEqual([
+                { textDocument: { uri: 'coc-file://ws-1/a.ts', version: 2 }, contentChanges: [{ range: at(0), rangeLength: 0, text: 'a' }] },
+                { textDocument: { uri: 'coc-file://ws-1/a.ts', version: 3 }, contentChanges: [{ range: at(1), rangeLength: 0, text: 'b' }] },
+            ]);
+        });
+
         it('ignores an update that does not change the text', () => {
             const view = store.open({ path: 'a.ts', text: 'a' });
             client.get('a.ts').attach();

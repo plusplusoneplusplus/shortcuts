@@ -120,6 +120,8 @@ const WELCOME_RESET_PROGRESS = { hasRunWorkflow: false, hasUsedChat: false, sett
 
 export function AdminPanel() {
     const { toasts, addToast, removeToast } = useToast();
+    // Stable, so panels that load on mount don't refetch on every AdminPanel render.
+    const toastError = useCallback((msg: string) => addToast(msg, 'error'), [addToast]);
     const { state, dispatch } = useApp();
     const { updateOnboarding } = useOnboardingPreferences();
     // Server-owned reads/writes go to the Admin target; see adminTarget.tsx.
@@ -611,7 +613,7 @@ export function AdminPanel() {
             {/* ── Providers (credentials) ── */}
             {sub === 'providers' && (
                 <AccountsSection
-                    onError={msg => addToast(msg, 'error')}
+                    onError={toastError}
                     onSuccess={msg => addToast(msg, 'success')}
                 />
             )}
@@ -619,7 +621,7 @@ export function AdminPanel() {
                 <section className="ar-card" data-testid="settings-providers">
                     <div style={{ padding: 4 }}>
                         <ProviderTokensSection
-                            onError={msg => addToast(msg, 'error')}
+                            onError={toastError}
                             onSuccess={msg => addToast(msg, 'success')}
                         />
                     </div>
@@ -1043,7 +1045,7 @@ export function AdminPanel() {
                             {activeTab === 'prompts' && (
                                 <section className="ar-card">
                                     <div style={{ padding: 16 }}>
-                                        <PromptsPanel onError={msg => addToast(msg, 'error')} />
+                                        <PromptsPanel onError={toastError} />
                                     </div>
                                 </section>
                             )}

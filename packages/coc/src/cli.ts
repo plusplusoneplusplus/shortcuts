@@ -6,7 +6,7 @@
 import { Command } from 'commander';
 import { executeQueueCancel, executeQueueList, executeQueueStatus, executeQueueSubmit } from './commands/queue';
 import { resolveServeOptions, resolveWipeDataOptions } from './commands/options-resolver';
-import { resolveConfig } from './config';
+import { resolveConfig, setConfigFilePathOverride } from './config';
 import { setColorEnabled } from './logger';
 import { executeSkillList, executeSkillInstallBundled, executeSkillInstall, executeSkillDelete, executeSkillCheckUpdates } from './commands/skills';
 import {
@@ -53,7 +53,8 @@ export function createProgram(): Command {
         .description('Start the CoC (Copilot Of Copilot) web server')
         .option('-p, --port <number>', 'Port number', (v: string) => parseInt(v, 10))
         .option('-H, --host <string>', 'Bind address')
-        .option('-d, --data-dir <path>', 'Data directory for process storage')
+        .option('-d, --data-dir <path>', 'Data directory for process storage (its config.yaml is used unless --config is given)')
+        .option('-c, --config <path>', 'Config file (default: <data-dir>/config.yaml with --data-dir, else ~/.coc/config.yaml)')
         .option('--no-open', 'Don\'t auto-open browser')
         .option('--theme <theme>', 'UI theme: auto, light, dark')
         .option('--drain-timeout <seconds>', 'Max wait for queue drain on shutdown (default: infinite)', (v: string) => parseInt(v, 10))
@@ -68,11 +69,15 @@ export function createProgram(): Command {
         .option('--container-agent-name <name>', 'Agent name for container registration (default: hostname)')
         .option('--mcp', 'Serve the local MCP endpoint at /mcp (Streamable HTTP) for this run', false)
         .action(async (opts: Record<string, unknown>) => {
+            // Settle the config file before anything reads it, so a separate
+            // data dir never reads or rewrites ~/.coc/config.yaml.
+            const { executeServe, resolveServeConfigPath } = await import('./commands/serve');
+            const configPath = resolveServeConfigPath(opts);
+            if (configPath) setConfigFilePathOverride(configPath);
             const config = resolveConfig();
             applyGlobalOptions(opts);
             const options = resolveServeOptions(opts, config);
 
-            const { executeServe } = await import('./commands/serve');
             const exitCode = await executeServe(options);
             process.exit(exitCode);
         });
