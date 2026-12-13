@@ -41,7 +41,7 @@ const PROVIDER_TAB_LABELS: Record<AgentProvider, string> = { copilot: 'Copilot',
 
 export function ProviderModelsSection({ provider, available, unavailableMessage, allProviders, onProviderChange }: ProviderModelsSectionProps) {
     const adminServer = useAdminServer();
-    const providerOwner = useMemo(() => adminServer.isRemote ? { baseUrl: adminServer.cacheScope, client: adminServer.client } : undefined, [adminServer]);
+    const providerOwner = useMemo(() => adminServer.isRemote ? { baseUrl: adminServer.cacheScope, client: adminServer.client, target: { apiBase: adminServer.apiBase, fetch: adminServer.fetch } } : undefined, [adminServer]);
     const { models, loading, error, saving, reload, toggleModel, reasoningEfforts, setReasoningEffort } = useProviderModelConfig(provider, providerOwner);
     const [search, setSearch] = useState('');
     const [capFilter, setCapFilter] = useState<CapFilter>('all');
