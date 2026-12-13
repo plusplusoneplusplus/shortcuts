@@ -61,6 +61,25 @@ describe('Connect RPC: ServerService', () => {
         expect(rpcLookalike.status).toBe(418);
     });
 
+    it('answers CORS preflight for loopback origins and allows the Connect headers', async () => {
+        const { baseUrl } = await start();
+        const res = await fetch(`${baseUrl}/rpc/coc.v1.ServerService/GetServer`, {
+            method: 'OPTIONS',
+            headers: { origin: 'http://127.0.0.1:5173', 'access-control-request-method': 'POST' },
+        });
+        expect(res.status).toBe(204);
+        expect(res.headers.get('access-control-allow-origin')).toBe('http://127.0.0.1:5173');
+        expect(res.headers.get('access-control-allow-headers')).toContain('Connect-Protocol-Version');
+    });
+
+    it('does not reflect non-loopback origins', async () => {
+        const { baseUrl } = await start();
+        const res = await fetch(`${baseUrl}/rpc/coc.v1.ServerService/GetServer`, {
+            method: 'POST', headers: { origin: 'http://evil.example', 'content-type': 'application/json' }, body: '{}',
+        });
+        expect(res.headers.get('access-control-allow-origin')).toBeNull();
+    });
+
     it('answers unknown methods with a Connect error', async () => {
         const { baseUrl } = await start();
         const res = await fetch(`${baseUrl}/rpc/coc.v1.ServerService/Nope`, {
