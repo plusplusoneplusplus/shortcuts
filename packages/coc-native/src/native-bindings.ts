@@ -40,13 +40,6 @@ export declare class GitPatchStore {
   dispose(): void
 }
 
-/** One acquisition, one cancellation scope. No cached provider or token state. */
-export declare class NativeClaudeCredentialRequest {
-  constructor(options: ClaudeCredentialOptions)
-  acquire(): Promise<ClaudeCredentialSnapshot>
-  cancel(): void
-}
-
 export declare class NativeDatabaseHandle {
   constructor(path: string, options?: NativeDatabaseOptions | undefined | null)
   exec(sql: string): void
@@ -66,89 +59,12 @@ export declare class NativeDatabaseHandle {
   upsertStreamingTurn(processId: string, content: string, streaming: boolean, timeline: string, timestamp: string): Promise<void>
 }
 
-/** One request, one cancellation token; never a cached provider or shared cancellation scope. */
-export declare class NativeGitHubCredentialRequest {
-  static copilotCliConfig(configPath: string, account?: GitHubAccount | undefined | null, timeoutMs?: number | undefined | null): NativeGitHubCredentialRequest
-  static ghCli(account: GitHubAccount, timeoutMs?: number | undefined | null): NativeGitHubCredentialRequest
-  read(): Promise<GitHubCredentialSnapshot>
-  cancel(): void
-}
-
-/** A provider-neutral session. The constructor currently selects WhatsApp. */
-export declare class NativeMessagingConnector {
-  constructor(options: NativeWhatsAppConnectorOptions, callback: (arg: NativeMessagingEvent) => Promise<undefined>)
-  get provider(): string
-  get generation(): number
-  getStatus(): MessagingConnectorStatus
-  isConnected(): boolean
-  getLastError(): string | null
-  /** Opaque paired-account identity, revoked synchronously on stop/disposal. */
-  getMirrorAccountKey(): string | null
-  start(requestId: number): Promise<undefined>
-  stop(): Promise<undefined>
-  send(requestId: number, target: string, text: string, options?: MessagingSendOptions | undefined | null): Promise<string>
-  listTargets(requestId: number): Promise<Array<MessagingTarget>>
-  resolveTarget(requestId: number, specJson: string): Promise<string>
-  sendMedia(requestId: number, target: string, media: MessagingOutboundMedia, options?: MessagingSendOptions | undefined | null): Promise<string>
-  react(requestId: number, target: string, messageId: string, reaction: string): Promise<undefined>
-  cancel(requestId: number): void
-  dispose(): void
-}
-
-export declare class NativeMessagingImage {
-  get mimeType(): string
-  download(requestId: number, maxBytes: number, timeoutMs?: number | undefined | null): Promise<Buffer>
-  cancel(requestId: number): void
-}
-
-/** Exchange only: no account discovery, credential store or token cache. */
-export declare class NativeMicrosoftOAuthRefreshRequest {
-  constructor(options: MicrosoftOAuthRefreshOptions, timeoutMs?: number | undefined | null)
-  exchange(refreshToken: string): Promise<MicrosoftOAuthRefreshResponse>
-  cancel(): void
-}
-
-export declare class NativeMicrosoftOAuthSignIn {
-  constructor(options: MicrosoftOAuthOptions, expectedAccount?: MicrosoftAccount | undefined | null, timeoutMs?: number | undefined | null)
-  beginBrowser(): Promise<MicrosoftSignInInstructions>
-  beginDevice(): Promise<MicrosoftSignInInstructions>
-  wait(): Promise<MicrosoftSignInResult>
-  cancel(): void
-  dispose(): void
-}
-
-export declare class NativeMicrosoftTokenProvider {
-  static oauth(optionsValue: MicrosoftOAuthOptions, account: MicrosoftAccount, policy: MicrosoftProviderPolicy): NativeMicrosoftTokenProvider
-  static azureCli(optionsValue: MicrosoftAzureCliOptions, policy: MicrosoftProviderPolicy): NativeMicrosoftTokenProvider
-  static azureCliActive(optionsValue: MicrosoftActiveAzureCliOptions, policy: MicrosoftProviderPolicy): NativeMicrosoftTokenProvider
-  getToken(forceRefresh?: boolean | undefined | null): Promise<MicrosoftToken>
-  invalidate(): Promise<void>
-  deleteCredentials(): Promise<undefined>
-  cancelOutstanding(): void
-  dispose(): void
-}
-
 export declare class NativeStatementHandle {
   allWithStats(values?: Array<number | string | Buffer | null>, names?: string[]): NativeSqliteReadStats
   run(values?: Array<number | string | Buffer | null>, names?: string[]): NativeRunResult
   get(values?: Array<number | string | Buffer | null>, names?: string[]): Record<string, number | string | Buffer | null> | null
   all(values?: Array<number | string | Buffer | null>, names?: string[]): Array<Record<string, number | string | Buffer | null>>
   iterate(values?: Array<number | string | Buffer | null>, names?: string[]): Array<Record<string, number | string | Buffer | null>>
-}
-
-/** Native-owned continuation: no URL, token or cross-session reconstruction. */
-export declare class NativeTeamsIc3Cursor {
-
-}
-
-/** Account-pinned IC3 access; connection alone does not establish live authorization. */
-export declare class NativeTeamsIc3Session {
-  constructor(options: TeamsIc3SessionOptions, credentials: (arg: TeamsIc3CredentialRequest) => Promise<TeamsIc3Credential>)
-  /** Pins trusted provider metadata without making a Teams request. */
-  connect(credential: TeamsIc3Credential): TeamsIc3Account
-  dispose(): void
-  request(requestId: number, request: TeamsIc3Request, timeoutMs?: number | undefined | null): Promise<TeamsIc3Result>
-  cancel(requestId: number): void
 }
 
 export declare class NativeWatchService {
@@ -271,24 +187,6 @@ export declare function buildNotesIndex(root: string, options?: NotesIndexBuildO
 
 /** Construct a batch of remote patches on a worker; authentication stays in transport. */
 export declare function buildRemoteGitPatch(files: Array<RemotePatchInput>): Promise<string>
-
-export interface ClaudeCredentialOptions {
-  homeDir: string
-  coordinationDirectory: string
-  credentialsFile?: string
-  skipKeychain?: boolean
-  forceRefresh?: boolean
-  timeoutMs?: number
-}
-
-/** Refresh secrets stay in Rust; JS receives only the access credential and metadata. */
-export interface ClaudeCredentialSnapshot {
-  accessToken: string
-  expiresAt?: number
-  scopes: Array<string>
-  subscriptionType?: string
-  rateLimitTier?: string
-}
 
 export declare function composeGitWorkingTreePatch(outputs: Array<string>, maxLines?: number | undefined | null, headings?: boolean | undefined | null): Promise<PatchResult>
 
@@ -565,17 +463,6 @@ export declare function gitGlobalConfigAdd(key: string, value: string, options?:
 export declare function gitGlobalConfigGetAll(key: string, options?: GitExecOptions | undefined | null): Promise<string[]>
 
 export declare function gitHistory(repoRoot: string, args: Array<string>): Promise<GitLogCommit[]>
-
-export interface GitHubAccount {
-  host: string
-  login: string
-}
-
-export interface GitHubCredentialSnapshot {
-  host: string
-  login: string
-  token: string
-}
 
 /**
  * Read a page of the branch list, in git's own `refname` order.
@@ -886,84 +773,6 @@ export declare function gitValidateRef(repoRoot: string, rev: string): Promise<s
  */
 export declare function matchDangerousCommand(command: string): DangerousCommandVerdict
 
-export interface MessagingOutboundMedia {
-  bytes: Buffer
-  filename: string
-  mimeType: string
-  caption?: string
-}
-
-export interface MicrosoftAccount {
-  id: string
-  tenant: string
-}
-
-export interface MicrosoftActiveAzureCliOptions {
-  namespace: string
-  resource: string
-}
-
-export interface MicrosoftAzureCliOptions {
-  namespace: string
-  account: MicrosoftAccount
-  subscription: string
-  resource: string
-}
-
-export interface MicrosoftOAuthOptions {
-  namespace: string
-  authority: string
-  clientId: string
-  scopes: Array<string>
-  target: string
-  resource?: string
-  coordinationDirectory: string
-}
-
-export interface MicrosoftOAuthRefreshOptions {
-  authority: string
-  clientId: string
-  scopes: Array<string>
-  resource?: string
-}
-
-export interface MicrosoftOAuthRefreshResponse {
-  accessToken: string
-  tokenType: string
-  /** Lifetime in seconds, as reported by the token endpoint. */
-  expiresIn: number
-  scope?: string
-  refreshToken?: string
-}
-
-export interface MicrosoftProviderPolicy {
-  refresh: string
-  expiryMarginSeconds?: number
-  timeoutMs?: number
-}
-
-export interface MicrosoftSignInInstructions {
-  authorizationUrl?: string
-  userCode?: string
-  verificationUri?: string
-  expiresAt: number
-}
-
-export interface MicrosoftSignInResult {
-  account: MicrosoftAccount
-  token: MicrosoftToken
-}
-
-export interface MicrosoftToken {
-  accessToken: string
-  tokenType: string
-  expiresAt: number
-  source: string
-  target: string
-  account: MicrosoftAccount
-  grantedScopes?: Array<string>
-}
-
 export interface NativeConversationSearchFilter {
   workspaceId?: string
   statuses?: Array<string>
@@ -995,27 +804,6 @@ export interface NativeConversationSearchPage {
 
 export interface NativeDatabaseOptions {
   readonly?: boolean
-}
-
-export interface NativeMessagingEvent {
-  generation: number
-  kind: string
-  message?: NativeMessagingMessage
-  status?: MessagingConnectorStatus
-  pairing?: MessagingPairingChallenge
-  error?: MessagingFailure
-}
-
-export interface NativeMessagingMessage {
-  conversationId: string
-  messageId: string
-  replyToId?: string
-  text: string
-  senderName?: string
-  senderId?: string
-  images: Array<NativeMessagingImage>
-  /** Provider metadata serialized as JSON; never media keys or credentials. */
-  rawJson?: string
 }
 
 export interface NativeProcessReadFilter {
@@ -1068,13 +856,6 @@ export interface NativeWatchSubscriptionOptions {
   extensions: Array<string>
   respectGitignore: boolean
   debounceMs: number
-}
-
-export interface NativeWhatsAppConnectorOptions {
-  sessionDir: string
-  deviceName?: string
-  receiveImages?: boolean
-  printQr?: boolean
 }
 
 /** Which regime a content read or write runs under. */
@@ -1389,101 +1170,6 @@ export interface SearchContentOptions {
   contextLines?: number
 }
 
-export interface TeamsIc3Account {
-  tenantId: string
-  userId: string
-}
-
-export interface TeamsIc3Chat {
-  chatId: string
-  kind: string
-  /** Chat topic. Untrusted provider text; one-on-one chats usually have none. */
-  title?: string
-  /** RFC 3339 time of the newest message or the chat's last update. */
-  lastActivity?: string
-  /** The account's read position: messages up to this id are read. */
-  readUpTo?: string
-  /** True when the newest message is from someone else and after `readUpTo`. */
-  unread?: boolean
-  /** Newest user message, when IC3 includes it. */
-  lastMessage?: TeamsIc3Message
-}
-
-export interface TeamsIc3ChatPage {
-  items: Array<TeamsIc3Chat>
-  next?: NativeTeamsIc3Cursor
-  rawCount: number
-}
-
-export type TeamsIc3Content =
-  | { type: 'text', value: string }
-  | { type: 'html', value: string }
-
-/** Trusted provider metadata. Tokens remain transient; this is not JWT validation. */
-export interface TeamsIc3Credential {
-  token: string
-  expiresAtMs: number
-  tenantId: string
-  userId: string
-  displayName?: string
-}
-
-export interface TeamsIc3CredentialRequest {
-  requestId: number
-  purpose: string
-  forceRefresh: boolean
-}
-
-export interface TeamsIc3HistoryPage {
-  items: Array<TeamsIc3Message>
-  next?: NativeTeamsIc3Cursor
-  rawCount: number
-}
-
-export interface TeamsIc3Message {
-  chatId: string
-  chatKind?: string
-  rootMessageId?: string
-  messageId: string
-  createdAt: string
-  modifiedAt: string
-  deleted: boolean
-  authorKind: string
-  authorId?: string
-  text: string
-  textTruncated: boolean
-  untrustedHtml?: string
-  htmlTruncated: boolean
-  mentionedUserIds?: Array<string>
-}
-
-export type TeamsIc3Request =
-  | { kind: 'listChats', cursor?: NativeTeamsIc3Cursor }
-  | { kind: 'readMessages', conversationId: string, threadRootId?: string, cursor?: NativeTeamsIc3Cursor }
-  | { kind: 'sendMessage', conversationId: string, threadRootId?: string, content: TeamsIc3Content }
-  | { kind: 'setReaction', conversationId: string, messageId: string, reaction: string }
-  | { kind: 'editMessage', conversationId: string, messageId: string, content: TeamsIc3Content }
-  | { kind: 'deleteMessage', conversationId: string, messageId: string }
-  | { kind: 'removeReaction', conversationId: string, messageId: string, reaction: string }
-  | { kind: 'sendTyping', conversationId: string }
-  | { kind: 'markRead', conversationId: string, upToMessageId: string }
-
-export type TeamsIc3Result =
-  | { kind: 'chats', page: TeamsIc3ChatPage }
-  | { kind: 'messages', page: TeamsIc3HistoryPage }
-  | { kind: 'sent', messageId: string }
-  | { kind: 'reactionSet' }
-  | { kind: 'messageEdited' }
-  | { kind: 'messageDeleted' }
-  | { kind: 'reactionRemoved' }
-  | { kind: 'typingSent' }
-  | { kind: 'readMarked' }
-
-export interface TeamsIc3SessionOptions {
-  region: string
-  timeoutMs?: number
-}
-
 /** Which files one `list` call walks. */
 export interface TranscriptListOptions {
   /** Directories to walk recursively. Missing directories list nothing. */
@@ -1733,78 +1419,4 @@ export interface WatchBatch {
   subscriptionId: number
   paths: Array<string>
   rescan: boolean
-}
-export declare const enum MessagingConnectorStatus {
-  Disconnected = 'disconnected',
-  Connecting = 'connecting',
-  Authenticating = 'authenticating',
-  Pairing = 'pairing',
-  Connected = 'connected',
-  Busy = 'busy',
-  Error = 'error'
-}
-
-export declare const enum MessagingDelivery {
-  NotAttempted = 'NotAttempted',
-  Rejected = 'Rejected',
-  Unknown = 'Unknown'
-}
-
-export declare const enum MessagingErrorCode {
-  Disconnected = 'Disconnected',
-  Configuration = 'Configuration',
-  Authentication = 'Authentication',
-  Permission = 'Permission',
-  NotFound = 'NotFound',
-  RateLimited = 'RateLimited',
-  Rejected = 'Rejected',
-  Protocol = 'Protocol',
-  Network = 'Network',
-  Invalid = 'Invalid',
-  SizeLimit = 'SizeLimit',
-  Unsupported = 'Unsupported',
-  Storage = 'Storage',
-  Connection = 'Connection',
-  Timeout = 'Timeout',
-  Cancelled = 'Cancelled',
-  Closed = 'Closed',
-  Send = 'Send',
-  Read = 'Read',
-  Download = 'Download'
-}
-
-/** Safe failure evidence; never contains provider responses, URLs, or credentials. */
-export interface MessagingFailure {
-  code: MessagingErrorCode
-  delivery: MessagingDelivery
-  retryable: boolean
-  retryAfterMs?: number
-}
-
-export interface MessagingMention {
-  id: string
-  displayName: string
-}
-
-export interface MessagingPairingChallenge {
-  kind: string
-  code: string
-}
-
-export interface MessagingSendOptions {
-  replyToId?: string
-  mentions?: Array<MessagingMention>
-}
-
-export interface MessagingTarget {
-  id: string
-  name: string
-}
-
-/** Allowlisted WhatsApp routing evidence, never an SDK message or media key. */
-export interface MessagingWhatsAppMetadata {
-  chatJid: string
-  participantJid?: string
-  fromMe: boolean
-  senderJid: string
 }

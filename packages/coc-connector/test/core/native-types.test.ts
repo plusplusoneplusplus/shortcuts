@@ -1,6 +1,6 @@
 import { expectTypeOf, it } from 'vitest';
 import type * as Native from '@plusplusoneplusplus/coc-native';
-import type * as Bindings from '../../../coc-native/src/native-bindings';
+import type * as Bindings from '../../../coc-native/sdks/messaging-sdk/node/src/native-bindings';
 import type {
     ConnectorStatus, ImageDownloadOptions, InboundImage, InboundMessage,
     MessagingConnector, MessagingConnectorOptions, MessagingTarget, SendOptions,

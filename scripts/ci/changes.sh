@@ -60,7 +60,7 @@ if [ "${1:-}" = pull_request ]; then
     if ! grep -qE '(^|/)(package\.json|package-lock\.json|Cargo\.toml|Cargo\.lock)$|^scripts/ci-npm-audit\.sh$|^\.github/workflows/ci\.yml$' <<<"$files"; then
         deps_changed=false
     fi
-    if ! grep -qE '^(packages/coc-native/rust/|scripts/ci/native-rust-checks\.sh$|\.github/workflows/ci\.yml$)' <<<"$code"; then
+    if ! grep -qE '^(packages/coc-native/rust/|packages/coc-native/sdks/addon/|scripts/ci/native-rust-checks\.sh$|\.github/workflows/ci\.yml$)' <<<"$code"; then
         rust_changed=false
     fi
     if ! grep -qE '^(packages/monaco-kit/|scripts/ci/changes\.sh$|\.github/workflows/ci\.yml$)|(^|/)(package\.json|package-lock\.json)$' <<<"$code"; then

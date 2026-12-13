@@ -198,6 +198,41 @@ export const SKILL_CACHE_TTL_MS = 60_000;
 /** Per-workspace skill list cache. Keyed by workspace id. Exported for testing and global invalidation. */
 export const skillCache = new Map<string, SkillCacheEntry>();
 
+/** Cold loads in flight, by workspace id, so concurrent first requests share one scan. */
+const skillLoads = new Map<string, Promise<SkillInfo[]>>();
+
+/**
+ * A workspace's skills from {@link skillCache}: served at once when cached
+ * (a stale entry refreshes in the background), else loaded once and cached.
+ * Concurrent cold requests for one workspace share a single scan.
+ */
+export async function getCachedWorkspaceSkills(
+    ws: WorkspaceInfo,
+    dataDir: string | undefined,
+    store: ProcessStore,
+    options?: LoadSkillsOptions,
+): Promise<SkillInfo[]> {
+    const cached = skillCache.get(ws.id);
+    if (cached) {
+        if (Date.now() - cached.lastUpdated > SKILL_CACHE_TTL_MS && !cached.refreshing) {
+            cached.refreshing = true;
+            loadSkillsForWorkspace(ws, dataDir, store, options)
+                .then(skills => skillCache.set(ws.id, { skills, refreshing: false, lastUpdated: Date.now() }))
+                .catch(() => { cached.refreshing = false; });
+        }
+        return cached.skills;
+    }
+    let load = skillLoads.get(ws.id);
+    if (!load) {
+        load = loadSkillsForWorkspace(ws, dataDir, store, options);
+        skillLoads.set(ws.id, load);
+        load.then(skills => {
+            if (!skillCache.has(ws.id)) skillCache.set(ws.id, { skills, refreshing: false, lastUpdated: Date.now() });
+        }, () => { /* the caller sees the error */ }).finally(() => skillLoads.delete(ws.id));
+    }
+    return load;
+}
+
 // ============================================================================
 // Parsing helpers
 // ============================================================================
@@ -306,6 +341,55 @@ export function listInstalledSkills(installPath: string): SkillInfo[] {
     }
 
     return skills;
+}
+
+/**
+ * Async {@link listInstalledSkills}: the same result, read without blocking the
+ * event loop. Skill folders can sit on slow storage (OneDrive, network shares),
+ * where a synchronous scan stalls every other request on the server.
+ */
+export async function readInstalledSkills(installPath: string): Promise<SkillInfo[]> {
+    let entries: fs.Dirent[];
+    try {
+        entries = await fs.promises.readdir(installPath, { withFileTypes: true });
+    } catch {
+        return [];
+    }
+    const skills = await Promise.all(entries.filter(entry => entry.isDirectory()).map(async (entry): Promise<SkillInfo | null> => {
+        const skillDir = path.join(installPath, entry.name);
+        let content: string;
+        try {
+            content = await fs.promises.readFile(path.join(skillDir, 'SKILL.md'), 'utf-8');
+        } catch (err) {
+            // Missing SKILL.md: not a skill. Unreadable: listed without details, like the sync reader.
+            if ((err as NodeJS.ErrnoException).code === 'ENOENT') return null;
+            content = '';
+        }
+        const skill: SkillInfo = { name: entry.name };
+        if (content) applyParsedSkill(skill, parseSkillMd(content));
+        const [references, scripts] = await Promise.all([
+            readDirectoryFiles(path.join(skillDir, 'references')),
+            readDirectoryFiles(path.join(skillDir, 'scripts')),
+        ]);
+        skill.references = references;
+        skill.scripts = scripts;
+        return skill;
+    }));
+    return skills.filter((skill): skill is SkillInfo => skill !== null);
+}
+
+async function readDirectoryFiles(dirPath: string): Promise<string[]> {
+    try {
+        const entries = await fs.promises.readdir(dirPath, { withFileTypes: true });
+        const files = await Promise.all(entries.map(async entry => {
+            if (entry.isFile()) return entry.name;
+            if (!entry.isSymbolicLink()) return null;
+            try { return (await fs.promises.stat(path.join(dirPath, entry.name))).isFile() ? entry.name : null; } catch { return null; }
+        }));
+        return files.filter((name): name is string => name !== null).sort();
+    } catch {
+        return [];
+    }
 }
 
 export function getSkillDetail(installPath: string, skillName: string): SkillInfo | null {
@@ -418,7 +502,7 @@ export async function loadSkillsForWorkspace(
     const id = ws.id;
     const installPath = getSkillsInstallPath(ws.rootPath);
     const sourceInstallPath = getSkillsSourcePath(ws.rootPath);
-    const localSkills = listInstalledSkills(installPath);
+    const localSkills = await readInstalledSkills(installPath);
     for (const skill of localSkills) {
         skill.source = 'repo';
         skill.folderPath = sourceInstallPath;
@@ -433,7 +517,7 @@ export async function loadSkillsForWorkspace(
     for (const member of await resolveRepoGroupMemberSkillRoots(store, dataDir, id)) {
         const memberInstallPath = getSkillsInstallPath(member.rootPath);
         const memberSourcePath = getSkillsSourcePath(member.rootPath);
-        for (const skill of listInstalledSkills(memberInstallPath)) {
+        for (const skill of await readInstalledSkills(memberInstallPath)) {
             if (memberNames.has(skill.name)) continue;
             skill.source = 'repo-group-member';
             skill.sourceRepoId = member.workspaceId;
@@ -450,7 +534,7 @@ export async function loadSkillsForWorkspace(
     const globalSkills: SkillInfo[] = [];
     if (dataDir) {
         const globalSkillsPath = path.join(dataDir, 'skills');
-        const globals = listInstalledSkills(globalSkillsPath);
+        const globals = await readInstalledSkills(globalSkillsPath);
         for (const skill of globals) {
             if (localNames.has(skill.name)) continue;
             skill.source = 'global';
@@ -472,7 +556,7 @@ export async function loadSkillsForWorkspace(
         const sourceCandidates = expandSkillFolderCandidates(resolved.sourcePath);
         const installCandidates = expandSkillFolderCandidates(resolved.installPath);
         for (let i = 0; i < sourceCandidates.length; i++) {
-            for (const skill of listInstalledSkills(installCandidates[i])) {
+            for (const skill of await readInstalledSkills(installCandidates[i])) {
                 if (localNames.has(skill.name) || globalNames.has(skill.name) || globalExtraNames.has(skill.name)) {
                     continue;
                 }
@@ -508,7 +592,7 @@ export async function loadSkillsForWorkspace(
                     break;
                 }
             }
-            for (const skill of listInstalledSkills(installCandidates[i])) {
+            for (const skill of await readInstalledSkills(installCandidates[i])) {
                 if (
                     localNames.has(skill.name)
                     || globalNames.has(skill.name)
@@ -536,7 +620,7 @@ export async function loadSkillsForWorkspace(
     const seenNames = new Set([...localNames, ...globalNames, ...globalExtraSkills.map(s => s.name), ...extraSkills.map(s => s.name)]);
     if (options?.autoDetectDefaultFolders !== false) {
         for (const oneDriveSkillsDir of await resolveDefaultOneDriveSkillDirs(os.homedir())) {
-            for (const skill of listInstalledSkills(oneDriveSkillsDir)) {
+            for (const skill of await readInstalledSkills(oneDriveSkillsDir)) {
                 if (seenNames.has(skill.name)) continue;
                 seenNames.add(skill.name);
                 skill.source = 'extra-folder';
@@ -550,12 +634,10 @@ export async function loadSkillsForWorkspace(
     if (dataDir) {
         try {
             const repoPrefsPath = getRepoDataPath(dataDir, id, 'preferences.json');
-            if (fs.existsSync(repoPrefsPath)) {
-                const raw = JSON.parse(fs.readFileSync(repoPrefsPath, 'utf-8'));
-                const usageMap = raw?.skillUsageMap;
-                if (usageMap && typeof usageMap === 'object') {
-                    skills = sortSkillsByUsage(skills, usageMap);
-                }
+            const raw = JSON.parse(await fs.promises.readFile(repoPrefsPath, 'utf-8'));
+            const usageMap = raw?.skillUsageMap;
+            if (usageMap && typeof usageMap === 'object') {
+                skills = sortSkillsByUsage(skills, usageMap);
             }
         } catch {
             // ignore — fall back to unsorted
@@ -594,27 +676,8 @@ export function registerSkillRoutes(
         handler: async (_req, res, match) => {
             const ws = await resolveWorkspaceOrFail(store, match!, res);
             if (!ws) return;
-            const wsId = ws.id;
             const folderOptions = readOptions();
-
-            const cached = skillCache.get(wsId);
-            if (cached) {
-                // Cache hit: serve immediately, trigger async background refresh if stale
-                const skills = await filterVisibleSkillsForWorkspace(cached.skills, ws, dataDir);
-                sendJSON(res, 200, { skills: toSkillSummaries(skills) });
-                const stale = Date.now() - cached.lastUpdated > SKILL_CACHE_TTL_MS;
-                if (stale && !cached.refreshing) {
-                    cached.refreshing = true;
-                    loadSkillsForWorkspace(ws, dataDir, store, folderOptions)
-                        .then(skills => skillCache.set(wsId, { skills, refreshing: false, lastUpdated: Date.now() }))
-                        .catch(() => { cached.refreshing = false; });
-                }
-                return;
-            }
-
-            // Cache miss: load synchronously, populate cache, then respond
-            const rawSkills = await loadSkillsForWorkspace(ws, dataDir, store, folderOptions);
-            skillCache.set(wsId, { skills: rawSkills, refreshing: false, lastUpdated: Date.now() });
+            const rawSkills = await getCachedWorkspaceSkills(ws, dataDir, store, folderOptions);
             const skills = await filterVisibleSkillsForWorkspace(rawSkills, ws, dataDir);
             sendJSON(res, 200, { skills: toSkillSummaries(skills) });
         },

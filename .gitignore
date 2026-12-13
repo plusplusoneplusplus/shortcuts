@@ -150,6 +150,7 @@ esbuild-check.css
 
 # Native file index (Rust) — build output and CI-injected binaries
 packages/coc-native/rust/target/
+packages/coc-native/sdks/addon/target/
 packages/coc-native/prebuilt/
 packages/coc-native/*.node
 # The stdio language server built alongside the addon, triple-qualified the

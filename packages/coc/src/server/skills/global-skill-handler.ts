@@ -13,7 +13,7 @@ import { parseBodyOrReject } from '../shared/handler-utils';
 import { handleAPIError, notFound, badRequest } from '../errors';
 import { loadConfigFile, writeConfigFile, getConfigFilePath } from '../../config';
 import { type CLIConfig } from '@plusplusoneplusplus/coc-client';
-import { sortSkillsByUsage, listInstalledSkills, getSkillDetail, skillCache, loadSkillsForWorkspace, filterVisibleSkillsForWorkspace, toSkillSummaries } from './skill-handler';
+import { sortSkillsByUsage, listInstalledSkills, getSkillDetail, skillCache, getCachedWorkspaceSkills, filterVisibleSkillsForWorkspace, toSkillSummaries } from './skill-handler';
 import { createSkillRouteHandlers } from './skill-route-handlers';
 import { resolveEffectiveSkillPaths, resolveRepoGroupMemberSkillRoots } from '../executors/skill-config-resolver';
 import { getEffectiveEnDevExtraSkillFolders } from '../endev/endev-detector';
@@ -361,7 +361,7 @@ export function registerGlobalSkillRoutes(
             }
 
             const folderCfg = readGlobalSkillFolderConfig(configAccess);
-            const allSkills = await loadSkillsForWorkspace(ws, dataDir, store, folderCfg);
+            const allSkills = await getCachedWorkspaceSkills(ws, dataDir, store, folderCfg);
             const visibleSkills = await filterVisibleSkillsForWorkspace(allSkills, ws, dataDir);
             const globalSkills = visibleSkills.filter(s => s.source === 'global');
             const repoSkills = visibleSkills.filter(s => s.source === 'repo');

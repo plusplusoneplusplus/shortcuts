@@ -1,9 +1,5 @@
 [workspace]
 members = ["core", "lsp", "napi", "skiff"]
-# The auth SDK and the messaging SDK (Teams, WhatsApp) are git submodules from
-# their own repos (auth-sdk, messaging-sdk). They build as path dependencies of the
-# addon but are tested in their own repos, so they are not workspace members.
-exclude = ["sdks"]
 resolver = "2"
 
 [workspace.package]
@@ -15,8 +11,3 @@ publish = false
 [profile.release]
 lto = true
 codegen-units = 1
-
-# messaging-sdk's teams crate depends on auth-sdk by git tag; build it against the auth-sdk
-# submodule so the addon links one copy of `auth`.
-[patch."https://github.com/plusplusoneplusplus/auth-sdk"]
-auth = { path = "sdks/auth-sdk" }

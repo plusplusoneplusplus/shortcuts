@@ -85,38 +85,43 @@ fi
 build_coc() {
     echo ""
     echo -e "\033[36m=== Installing dependencies ===\033[0m"
+    local status
     pushd "$REPO_ROOT" > /dev/null
-    if ! npm install; then
-        echo -e "\033[31mnpm install failed with exit code $?.\033[0m"
+    npm install || {
+        status=$?
+        echo -e "\033[31mnpm install failed with exit code $status.\033[0m"
         popd > /dev/null
         return 1
-    fi
+    }
     # The Rust addon is not part of `coc:link` (coc-native's `build` is plain
     # tsc on purpose). Without this the loop would restart onto a stale — or on
     # a fresh clone, absent — `.node`, and the server dies on first native use.
     # Exits 0 quietly when the addon is already newer than rust/.
     echo -e "\033[36m=== Ensuring native addon is up to date ===\033[0m"
-    if ! npm run ensure:native; then
-        echo -e "\033[31mNative addon build failed with exit code $?.\033[0m"
+    npm run ensure:native || {
+        status=$?
+        echo -e "\033[31mNative addon build failed with exit code $status.\033[0m"
         popd > /dev/null
         return 1
-    fi
+    }
     echo -e "\033[36m=== Building coc packages ===\033[0m"
     if npm run coc:link; then
         # Re-run npm install after coc:link because npm link inside workspace packages
         # (packages/forge, packages/coc) triggers a workspace tree re-evaluation that
         # prunes optional peer dependencies (@openai/codex-sdk, @anthropic-ai/claude-agent-sdk)
         # from root node_modules. A second install restores them from the local cache.
-        if ! npm install; then
-            echo -e "\033[31mPost-link npm install failed with exit code $?.\033[0m"
+        npm install || {
+            status=$?
+            echo -e "\033[31mPost-link npm install failed with exit code $status.\033[0m"
             popd > /dev/null
             return 1
-        fi
+        }
         echo -e "\033[32mBuild succeeded.\033[0m"
         popd > /dev/null
         return 0
     else
-        echo -e "\033[31mBuild failed with exit code $?.\033[0m"
+        status=$?
+        echo -e "\033[31mBuild failed with exit code $status.\033[0m"
         popd > /dev/null
         return 1
     fi

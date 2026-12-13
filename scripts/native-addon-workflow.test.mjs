@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
 import { existsSync, readFileSync } from "node:fs";
 import test from "node:test";
+import { tmpdir } from "node:os";
 import { expandedSteps, jobText, loadAction, loadWorkflow } from "./ci/workflow.mjs";
 
 const ci = readFileSync(new URL("../.github/workflows/ci.yml", import.meta.url), "utf8");
@@ -83,7 +84,8 @@ test("the coc-native job verifies both binaries after the suite and before the u
     const verify = job.indexOf("ls packages/coc-native/coc-symbols-lsp.*");
     const upload = job.indexOf("uses: actions/upload-artifact@v4");
     assert.notEqual(verify, -1, "coc-native must verify the symbols server exists");
-    assert.match(job, /ls packages\/coc-native\/\*\.node/, "coc-native must verify the addon exists");
+    assert.match(job, /ls packages\/coc-native\/coc-native\.\*\.node/, "coc-native must verify the addon exists");
+    assert.match(job, /ls packages\/coc-native\/coc-native-sdks\.\*\.node/, "coc-native must verify the SDK addon exists");
     assert.ok(tests < verify, "the verification must run after the suite that can delete a binary");
     assert.ok(verify < upload, "the verification must run before the upload");
 });
@@ -312,6 +314,57 @@ test('both serve loops refresh the addon before building the packages', () => {
     }
 });
 
+const serveLoopScript = readFileSync(new URL('./coc-serve-loop.sh', import.meta.url), 'utf8');
+const buildFunction = serveLoopScript.slice(serveLoopScript.indexOf('build_coc() {'), serveLoopScript.indexOf('\n# ── Dev Tunnel host process'));
+const haveBash = spawnSync('bash', ['--version']).status === 0;
+
+// Exercise only the build function. npm is a shell stub: no installs, links,
+// services or retries run, and each phase has a distinct failure status.
+for (const [phase, message] of [
+    [1, 'npm install failed'],
+    [2, 'Native addon build failed'],
+    [3, 'Build failed'],
+    [4, 'Post-link npm install failed'],
+]) {
+    test(`build loop reports the real failure status for phase ${phase}`, { skip: !haveBash }, () => {
+        const status = 20 + phase;
+        const result = spawnSync('bash', ['-s'], {
+            encoding: 'utf8',
+            env: { ...process.env, REPO_ROOT: tmpdir() },
+            input: `set -euo pipefail
+${buildFunction}
+calls=0
+npm() {
+    calls=$((calls + 1))
+    if [[ "$calls" == ${phase} ]]; then return ${status}; fi
+    return 0
+}
+if build_coc; then exit 99; else rc=$?; fi
+[[ "$rc" == 1 && "$calls" == ${phase} ]]
+`,
+        });
+        assert.equal(result.status, 0, result.stdout + result.stderr);
+        assert.ok(result.stdout.includes(`${message} with exit code ${status}.`), result.stdout);
+        assert.ok(!result.stdout.includes('Build succeeded.'), result.stdout);
+    });
+}
+
+test('build loop completes all four phases on success', { skip: !haveBash }, () => {
+    const result = spawnSync('bash', ['-s'], {
+        encoding: 'utf8',
+        env: { ...process.env, REPO_ROOT: tmpdir() },
+        input: `set -euo pipefail
+${buildFunction}
+calls=0
+npm() { calls=$((calls + 1)); }
+build_coc
+[[ "$calls" == 4 ]]
+`,
+    });
+    assert.equal(result.status, 0, result.stdout + result.stderr);
+    assert.ok(result.stdout.includes('Build succeeded.'), result.stdout);
+});
+
 test('the Windows service installer builds the addon before registering a build-skipping task', () => {
     const script = readFileSync(new URL('./Manage-CoCService.ps1', import.meta.url), 'utf8');
     const initialBuild = script.indexOf('=== Running initial build ===');
@@ -354,12 +407,14 @@ test('the coc-native TypeScript build stays free of the Rust toolchain', () => {
 });
 
 // The auth SDK and the messaging SDK (Teams, WhatsApp) live in their own repos
-// (auth-sdk, messaging-sdk) and arrive as submodules under rust/sdks/. Their own
-// CI tests every feature set; here they only build as the addon's dependencies.
-test('native SDKs are submodules built as addon dependencies, tested in their own repos', () => {
+// (auth-sdk, messaging-sdk), with their N-API bindings, and arrive as
+// submodules under sdks/. Their own CI tests them. CoC links both sets of
+// bindings into a separate addon (sdks/addon/, coc-native-sdks.<triple>.node)
+// that builds and caches apart from the main addon.
+test('native SDKs are submodules linked into their own addon, tested in their own repos', () => {
     const modules = readFileSync(new URL('../.gitmodules', import.meta.url), 'utf8');
     for (const repo of ['auth-sdk', 'messaging-sdk']) {
-        assert.ok(modules.includes(`path = packages/coc-native/rust/sdks/${repo}\n`), `${repo} submodule path`);
+        assert.ok(modules.includes(`path = packages/coc-native/sdks/${repo}\n`), `${repo} submodule path`);
         assert.ok(modules.includes(`url = https://github.com/plusplusoneplusplus/${repo}.git`), `${repo} submodule url`);
     }
     for (const old of ['teams-sdk', 'whatsapp-sdk']) {
@@ -371,17 +426,43 @@ test('native SDKs are submodules built as addon dependencies, tested in their ow
     }
     const workspace = readFileSync(new URL('Cargo.toml', rustRoot), 'utf8');
     assert.match(workspace, /^members = \["core", "lsp", "napi", "skiff"\]$/m);
-    assert.match(workspace, /^exclude = \["sdks"\]$/m);
+    assert.doesNotMatch(workspace, /sdks|auth-sdk/, 'the main addon no longer builds the SDKs');
+    const mainAddon = readFileSync(new URL('napi/Cargo.toml', rustRoot), 'utf8');
+    assert.doesNotMatch(mainAddon, /sdks\/|^(auth|teams|whatsapp|messaging-connector) = /m);
+    const mainLock = readFileSync(new URL('Cargo.lock', rustRoot), 'utf8');
+    assert.doesNotMatch(mainLock, /^name = "(auth|teams|whatsapp|messaging-connector)"$/m);
+
+    const addonRoot = new URL('../packages/coc-native/sdks/addon/', import.meta.url);
+    const addon = readFileSync(new URL('Cargo.toml', addonRoot), 'utf8');
+    assert.match(addon, /^\[workspace\]$/m, 'its own workspace, apart from rust/');
+    assert.match(addon, /^auth-node = \{ path = "\.\.\/auth-sdk\/node" \}$/m);
+    assert.match(addon, /^messaging-node = \{ path = "\.\.\/messaging-sdk\/node" \}$/m);
     // messaging-sdk's teams crate pins auth-sdk by git tag; the patch keeps one copy of `auth`.
-    assert.match(workspace, /^\[patch\."https:\/\/github\.com\/plusplusoneplusplus\/auth-sdk"\]\r?\nauth = \{ path = "sdks\/auth-sdk" \}$/m);
-    const addon = readFileSync(new URL('napi/Cargo.toml', rustRoot), 'utf8');
-    assert.match(addon, /^teams = \{ path = "\.\.\/sdks\/messaging-sdk\/crates\/teams", default-features = false \}$/m);
-    assert.match(addon, /^auth = \{ path = "\.\.\/sdks\/auth-sdk", default-features = false \}$/m);
-    assert.match(addon, /^whatsapp = \{ path = "\.\.\/sdks\/messaging-sdk\/crates\/whatsapp" \}$/m);
-    assert.match(addon, /^messaging-connector = \{ path = "\.\.\/sdks\/messaging-sdk\/crates\/messaging-connector", features = \["napi"\] \}$/m);
-    const lock = readFileSync(new URL('Cargo.lock', rustRoot), 'utf8');
+    assert.match(addon, /^\[patch\."https:\/\/github\.com\/plusplusoneplusplus\/auth-sdk"\]\r?\nauth = \{ path = "\.\.\/auth-sdk" \}$/m);
+    const lib = readFileSync(new URL('src/lib.rs', addonRoot), 'utf8');
+    assert.match(lib, /auth_node::link/);
+    assert.match(lib, /messaging_node::link/);
+    const lock = readFileSync(new URL('Cargo.lock', addonRoot), 'utf8');
     assert.match(lock, /^name = "auth"\r?\nversion = "[^"]+"\r?\ndependencies/m, 'auth resolves to the submodule path, not a git source');
     assert.equal((lock.match(/^name = "auth"$/gm) ?? []).length, 1);
+
+    const pkg = JSON.parse(readFileSync(new URL('../packages/coc-native/package.json', import.meta.url), 'utf8'));
+    assert.equal(pkg.scripts['build:native:core'], 'node scripts/build-native.mjs');
+    assert.equal(pkg.scripts['build:native:sdks'], 'node scripts/build-native-sdks.mjs');
+    assert.equal(pkg.scripts['build:native'], 'node scripts/build-native.mjs && node scripts/build-native-sdks.mjs');
+
+    // CI builds each addon only when its own inputs change.
+    const native = jobBlock(ci, 'coc-native');
+    assert.match(native, /run: npm run build:native:core -w packages\/coc-native/);
+    assert.match(native, /if: steps\.sdks-cache\.outputs\.cache-hit != 'true'\n\s+run: npm run build:native:sdks -w packages\/coc-native/);
+    const caches = stepsOf('coc-native').filter((step) => String(step.uses).startsWith('actions/cache@'));
+    const main = caches.find((step) => step.id === 'native-cache');
+    const sdks = caches.find((step) => step.id === 'sdks-cache');
+    assert.ok(main && sdks);
+    assert.doesNotMatch(main.with.key, /sdks/, 'an SDK bump does not rebuild the main addon');
+    assert.ok(!main.with.path.split('\n').includes('packages/coc-native/*.node'), 'the main cache never restores a stale SDK addon');
+    assert.match(sdks.with.key, /packages\/coc-native\/sdks\/\*\*/);
+    assert.doesNotMatch(sdks.with.key, /coc-native\/rust/, 'a change to CoC\'s Rust does not rebuild the SDKs');
 
     assert.ok(gateResults().needs.includes('native-rust-checks'));
     const checkout = stepsOf('native-rust-checks').find((step) => String(step.uses).startsWith('actions/checkout'));
@@ -390,10 +471,12 @@ test('native SDKs are submodules built as addon dependencies, tested in their ow
     assert.doesNotMatch(job, /-p (auth|teams|whatsapp|messaging-connector)\b/);
     const release = readFileSync(new URL('../.github/workflows/release.yml', import.meta.url), 'utf8');
     assert.doesNotMatch(jobBlock(release, 'build-native'), /cargo test [^\n]*-p (auth|teams)\b/);
+    assert.match(jobBlock(release, 'build-native'), /coc-native-sdks\.\$\{\{ matrix\.triple \}\}\.node/);
 
     const security = jobBlock(ci, 'dependency-security');
     assert.ok(security.includes('cargo audit --file packages/coc-native/rust/Cargo.lock'));
-    assert.equal((security.match(/cargo audit --file /g) ?? []).length, 1);
+    assert.ok(security.includes('cargo audit --file packages/coc-native/sdks/addon/Cargo.lock'));
+    assert.equal((security.match(/cargo audit --file /g) ?? []).length, 2);
 });
 
 test('native lockfile excludes serde_json releases with JSON validation vulnerabilities', () => {
@@ -504,7 +587,7 @@ test("coc-native reuses binaries built from the same sources", () => {
         assert.ok(!cache.with.key.includes(input), `a change to ${input} must not rebuild the Rust`);
     }
     const paths = cache.with.path.trim().split("\n");
-    for (const binary of ["*.node", "coc-symbols-lsp.*", "skiff.*.exe", "skiff.darwin-*", "rust/target/debug/skiff"]) {
+    for (const binary of ["coc-native.*.node", "coc-symbols-lsp.*", "skiff.*.exe", "skiff.darwin-*", "rust/target/debug/skiff"]) {
         assert.ok(paths.includes(`packages/coc-native/${binary}`), `the native cache must hold ${binary}`);
     }
 
@@ -518,14 +601,21 @@ test("coc-native reuses binaries built from the same sources", () => {
     }
 
     const miss = "steps.native-cache.outputs.cache-hit != 'true'";
+    const sdksMiss = "steps.sdks-cache.outputs.cache-hit != 'true'";
     const untested = `${miss} || steps.native-tested.outputs.cache-hit != 'true'`;
     const gated = steps.slice(steps.indexOf(tested) + 1, steps.indexOf(named("Verify both native binaries survived the suite")));
     assert.deepEqual(gated.map((step) => step.name), ["Build the debug browser helper", "Install dependencies",
-        "Build the addon", "Build the Intel WKWebView helper", "Check the generated bindings are current", "Run N-API boundary and parity tests"]);
+        "Build the addon", "Build the SDK addon", "Build the Intel WKWebView helper", "Check the generated bindings are current",
+        "Run N-API boundary and parity tests"]);
     for (const step of gated) {
-        const runsWhenUntested = ["Install dependencies", "Run N-API boundary and parity tests"].includes(step.name);
-        if (runsWhenUntested) assert.equal(step.if, untested, `${step.name} must run whenever this tree is untested`);
-        else assert.ok(step.if?.startsWith(miss), `${step.name} must be skipped on a binary cache hit`);
+        if (step.name === "Install dependencies") {
+            assert.equal(step.if, `${miss} || ${sdksMiss} || steps.native-tested.outputs.cache-hit != 'true'`,
+                "dependencies install whenever either addon builds or the tree is untested");
+        } else if (step.name === "Run N-API boundary and parity tests") {
+            assert.equal(step.if, untested, `${step.name} must run whenever this tree is untested`);
+        } else if (step.name === "Build the SDK addon") {
+            assert.equal(step.if, sdksMiss, "the SDK addon builds only on its own cache miss");
+        } else assert.ok(step.if?.startsWith(miss), `${step.name} must be skipped on a binary cache hit`);
     }
     for (const name of ["Verify both native binaries survived the suite", "Upload the native binaries"]) {
         assert.equal(named(name).if, undefined, `${name} must run on a cache hit too`);
