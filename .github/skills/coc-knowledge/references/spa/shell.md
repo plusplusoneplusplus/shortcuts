@@ -276,8 +276,14 @@ hidden. It is laid out like the Claude app and is UI only:
   that pins dragged rows or uploads and pins OS files, and the Project files
   browser over `/api/repo-groups/:id/files` with breadcrumbs, New folder,
   Upload/drop, a row ⋯ menu (Open, Pin, Download, Rename, Delete), a 15 s and
-  on-focus refresh, and a storage line; then repos with Attach/Detach, and
-  "Move this chat" for local chats via `processes.move`).
+  on-focus refresh, and a storage line; then `ProjectContextPanel` over
+  `/api/repo-groups/:id/context`: folder and repo rows (kind, branch,
+  read-only, note, clone status, polled every 2 s while cloning) with a row ⋯
+  menu (read-only, branch, note, Open on web, Clone now, Remove) and
+  "+ Add context" (folder via `AttachDialog`, GitHub and Azure DevOps pickers
+  over `/api/context-repos/*`, or any repo URL); repo projects keep Attach;
+  then run-on, sandbox setup, and "Move this chat" for local chats via
+  `processes.move`).
 - Sidebar project rows say "Running" (spinner) while the project has chats
   running or queued: `ProjectActivityFeed` per group project reads the group
   chat feed's counts (`useRepoGroupChatFeed`, page size 1, live on process and
