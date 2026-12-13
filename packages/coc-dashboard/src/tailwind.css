@@ -2917,6 +2917,12 @@
     margin: 0.8rem 0;
 }
 
+/* Images written as raw HTML in documents (README logos, badges, screenshots) */
+.markdown-body.md-document img {
+    max-width: 100%;
+    height: auto;
+}
+
 /* Inline images from LLM markdown */
 .chat-message-content .markdown-body img.chat-inline-image,
 .canvas-mermaid-preview .markdown-body img.chat-inline-image,

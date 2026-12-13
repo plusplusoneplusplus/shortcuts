@@ -9,8 +9,10 @@
  *  - Fenced code goes through forge's `renderCodeBlock` with highlight.js
  *    (line numbers, copy, collapse); `mermaid` fences become diagram
  *    containers that `useMermaid` renders after mount.
- *  - Raw HTML is escaped; only a bare `<br>` survives. Math renders through
- *    KaTeX.
+ *  - Raw HTML keeps a safe subset (README-style centered paragraphs,
+ *    headings, images, picture/source, links, details, tables); other tags
+ *    are dropped with their text kept. Relative image paths load through
+ *    `resolveImage` when the host gives one. Math renders through KaTeX.
  *  - Tables get the shared `md-table` styling and a copy-as-Markdown button.
  *  - Headings get GitHub-style ids; `#anchor` links scroll to them through the
  *    delegated `.md-anchor-link` handler instead of touching the router hash.
@@ -24,6 +26,7 @@
 import type { Token, Tokens } from 'marked';
 import { linkifyFilePaths } from '../../react/shared/file-path-utils';
 import { createMarkdown, escapeAttr } from './markdownCore';
+import type { ResolveImageSrc } from './safeHtml';
 
 export { headingSlug } from './markdownCore';
 
@@ -32,6 +35,8 @@ export interface RenderMarkdownOptions {
     stripFrontmatter?: boolean;
     /** Render image links to local `.html` files as live HTML embeds. */
     htmlEmbedEnabled?: boolean;
+    /** Maps a relative image path in the document to a loadable URL; without it such images stay hidden. */
+    resolveImage?: ResolveImageSrc;
 }
 
 const FRONTMATTER_PATTERN = /^---\r?\n[\s\S]*?\r?\n---(?:\r?\n|$)/;
@@ -64,8 +69,14 @@ export function renderMarkdown(content: string, options: RenderMarkdownOptions =
         text = text.slice(frontmatter[0].length);
     }
 
-    const marked = createMarkdown({ breaks: false, code: 'document', headingIds: true, htmlEmbeds: options.htmlEmbedEnabled === true });
+    const marked = createMarkdown({
+        breaks: false, code: 'document', headingIds: true, safeHtml: true,
+        htmlEmbeds: options.htmlEmbedEnabled === true, resolveImage: options.resolveImage,
+    });
     const tokens = marked.lexer(text);
+    // `parse()` runs the flavor's token hooks; lexing and parsing by block has to run them itself.
+    const walk = marked.defaults.walkTokens;
+    if (walk) marked.walkTokens(tokens, walk);
     const parts: string[] = [];
     for (const token of tokens as Token[]) {
         const raw = token.raw ?? '';
@@ -77,6 +88,8 @@ export function renderMarkdown(content: string, options: RenderMarkdownOptions =
         const single = Object.assign([token], { links: tokens.links });
         let html = marked.parser(single);
         if (token.type === 'table') html = renderTableBlock(token as Tokens.Table, html);
+        // A raw HTML block may sanitize down to bare text; wrap it so it can carry its lines.
+        if (token.type === 'html') html = `<div class="md-html-block">${html.trim()}</div>`;
         if (token.type !== 'code') html = linkifyFilePaths(html);
         parts.push(stampLines(html.trim(), start, end));
     }
