@@ -10,6 +10,7 @@ import { ChatKind, ChatMode, CommandKind, ChatService, ChatState, DeliveryMode, 
 import type { AIProcess, ConversationTurn, ProcessIndexEntry, ProcessStore } from '@plusplusoneplusplus/forge';
 import { createRpcHandler } from '../../src/server/rpc/rpc-handler';
 import { registerChatService, turnToMessage } from '../../src/server/rpc/chat-service';
+import { ChatUpdateError, type ChatUpdates } from '../../src/server/processes/chat-updates';
 
 const GLOBAL = 'global-workspace-00';
 const PROJECT = 'group-app';
@@ -55,6 +56,14 @@ describe('turnToMessage', () => {
         expect(message.parts.map(p => p.kind.value)).toEqual(['Fix the bug']);
         expect(message.role).toBe(Role.USER);
     });
+
+    it('drops the server-injected style, mode and skills blocks from a user turn', () => {
+        const stored = '<chat-style>\nSelected style: Direct.\nBe brief.\n</chat-style>\n<coc-chat-mode>ask</coc-chat-mode>\nFix the bug';
+        expect(turnToMessage('p1', turn(0, 'user', stored)).parts.map(p => p.kind.value)).toEqual(['Fix the bug']);
+        // Assistant text is never rewritten.
+        expect(turnToMessage('p1', turn(1, 'assistant', '<chat-style>x</chat-style> ok')).parts.map(p => p.kind.value))
+            .toEqual(['<chat-style>x</chat-style> ok']);
+    });
 });
 
 describe('Connect RPC: ChatService', () => {
@@ -67,6 +76,8 @@ describe('Connect RPC: ChatService', () => {
     let restServer: http.Server;
     /** Canned REST answers for a test, keyed by `METHOD url`; they may also change the fake store. */
     let restReplies: Record<string, () => { status?: number; body: unknown }>;
+    /** UpdateChat writes, as `[op, id, value]`. */
+    let updates: unknown[][];
     let rpcServer: http.Server;
     let baseUrl: string;
 
@@ -152,8 +163,25 @@ describe('Connect RPC: ChatService', () => {
         await new Promise<void>(resolve => restServer.listen(0, '127.0.0.1', resolve));
         const restUrl = `http://127.0.0.1:${(restServer.address() as AddressInfo).port}`;
 
+        updates = [];
+        const chatUpdates: ChatUpdates = {
+            setPinned: async (id, pinned) => { updates.push(['pinned', id, pinned]); },
+            setArchived: async (id, archived) => { updates.push(['archived', id, archived]); },
+            setResolved: async (id, resolved) => { updates.push(['resolved', id, resolved]); },
+            setFolder: async (id, folderId) => {
+                if (folderId === 'folder-elsewhere') {throw new ChatUpdateError(400, 'the folder belongs to a different workspace');}
+                updates.push(['folder', id, folderId]);
+            },
+            folderOf: (_ws, id) => id === 'g1' ? 'folder-1' : undefined,
+            move: async (id, workspaceId) => {
+                updates.push(['move', id, workspaceId]);
+                if (id === 'g1') {throw new ChatUpdateError(409, 'wait for the chat to finish before moving it');}
+                addProcess({ id: `${id}-moved`, workspaceId, title: 'Failing', parentProcessId: 'orch' });
+                return `${id}-moved`;
+            },
+        };
         const handleRpc = createRpcHandler(router => registerChatService(router, {
-            dataDir: tmpDir, store, getLocalBaseUrl: () => restUrl, pollMs: 10, heartbeatMs: 1000, searchWarmupMs: -1,
+            dataDir: tmpDir, store, getLocalBaseUrl: () => restUrl, pollMs: 10, heartbeatMs: 1000, searchWarmupMs: -1, chatUpdates,
             pullRequests: {
                 refresh: async () => {},
                 forChat: id => id === 't1' ? [create(PullRequestSchema, { number: 7, url: 'https://github.com/o/r/pull/7', state: PullRequestState.OPEN, checks: ChecksState.PASSING, repo: 'o/r' })] : [],
@@ -272,9 +300,8 @@ describe('Connect RPC: ChatService', () => {
         await chats().updateChat({ chat: { id: 't1', title: 'Renamed', pinned: true, state: ChatState.DONE }, updateMask: { paths: ['title', 'pinned', 'state'] } });
         expect(rest.map(r => [r.method, r.url, r.body])).toEqual([
             ['PATCH', '/api/processes/t1', { customTitle: 'Renamed' }],
-            ['PATCH', '/api/processes/t1/pin', { pinned: true }],
-            ['POST', `/api/repo-groups/${PROJECT}/threads`, { threadId: 't1', resolved: true }],
         ]);
+        expect(updates).toEqual([['pinned', 't1', true], ['resolved', 't1', true]]);
         await expect(chats().updateChat({ chat: { id: 't1' }, updateMask: { paths: ['kind'] } })).rejects.toMatchObject({ code: Code.InvalidArgument });
     });
 
@@ -411,17 +438,33 @@ describe('Connect RPC: ChatService', () => {
 
         it('archives a chat and moves one to a project, following its new id', async () => {
             await chats().updateChat({ chat: { id: 'g1', archived: true }, updateMask: { paths: ['archived'] } });
-            expect(rest.map(r => [r.method, r.url, r.body])).toEqual([['PATCH', '/api/processes/g1/archive', { archived: true }]]);
+            expect(updates).toEqual([['archived', 'g1', true]]);
+            expect(rest).toEqual([]);
 
-            rest.length = 0;
-            restReplies['POST /api/processes/g2/move'] = () => {
-                addProcess({ id: 'g2-moved', workspaceId: PROJECT, title: 'Failing', parentProcessId: 'orch' });
-                return { status: 201, body: { process: { id: 'g2-moved' } } };
-            };
-            const { chat } = await chats().updateChat({ chat: { id: 'g2', projectId: PROJECT }, updateMask: { paths: ['project_id'] } });
-            expect(rest.map(r => [r.method, r.url, r.body])).toEqual([['POST', '/api/processes/g2/move', { workspaceId: PROJECT }]]);
+            updates.length = 0;
+            const { chat } = await chats().updateChat({ chat: { id: 'g2', projectId: PROJECT, pinned: true }, updateMask: { paths: ['project_id', 'pinned'] } });
+            // The other fields apply to the copy.
+            expect(updates).toEqual([['move', 'g2', PROJECT], ['pinned', 'g2-moved', true]]);
             expect(chat).toMatchObject({ id: 'g2-moved', projectId: PROJECT });
             await expect(chats().updateChat({ chat: { id: 'g1', projectId: 'group-nope' }, updateMask: { paths: ['project_id'] } })).rejects.toMatchObject({ code: Code.NotFound });
+            await expect(chats().updateChat({ chat: { id: 'g1', projectId: PROJECT }, updateMask: { paths: ['project_id'] } })).rejects.toMatchObject({ code: Code.FailedPrecondition });
+
+            updates.length = 0;
+            const inRepo = (await chats().updateChat({ chat: { id: 't-old', repoId: 'ws-repo' }, updateMask: { paths: ['repo_id'] } })).chat;
+            expect(updates).toEqual([['move', 't-old', 'ws-repo']]);
+            expect(inRepo?.id).toBe('t-old-moved');
+            await expect(chats().updateChat({ chat: { id: 'g1' }, updateMask: { paths: ['project_id', 'repo_id'] } })).rejects.toMatchObject({ code: Code.InvalidArgument });
+        });
+
+        it('files a chat into a folder, unfiles it, resolves a plain chat, and reports its folder', async () => {
+            expect((await chats().getChat({ id: 'g1' })).chat?.folderId).toBe('folder-1');
+            expect((await chats().getChat({ id: 'g2' })).chat?.folderId).toBe('');
+            await chats().updateChat({ chat: { id: 'g2', folderId: 'folder-2' }, updateMask: { paths: ['folder_id'] } });
+            await chats().updateChat({ chat: { id: 'g2', folderId: '' }, updateMask: { paths: ['folder_id'] } });
+            await chats().updateChat({ chat: { id: 'g2', state: ChatState.DONE }, updateMask: { paths: ['state'] } });
+            expect(updates).toEqual([['folder', 'g2', 'folder-2'], ['folder', 'g2', null], ['resolved', 'g2', true]]);
+            await expect(chats().updateChat({ chat: { id: 'g2', folderId: 'folder-elsewhere' }, updateMask: { paths: ['folder_id'] } })).rejects.toMatchObject({ code: Code.InvalidArgument });
+            await expect(chats().updateChat({ chat: { id: 'g2', state: ChatState.WORKING }, updateMask: { paths: ['state'] } })).rejects.toMatchObject({ code: Code.InvalidArgument });
         });
 
         it('lists archived chats only when asked', async () => {

@@ -20,6 +20,12 @@ vi.mock('../../../src/react/api/cocClient', () => ({
     },
 }));
 
+// Unpin is ChatService.UpdateChat on the owner's server; record it with that server's target.
+vi.mock('../../../src/react/api/chatUpdates', async importOriginal => ({
+    ...(await importOriginal<object>()),
+    setChatPinned: (...args: unknown[]) => pinMutation(...args),
+}));
+
 vi.mock('../../../src/react/hooks/ui/useBreakpoint', () => ({
     useBreakpoint: () => ({ isMobile: false }),
 }));
@@ -44,9 +50,8 @@ const addToast = vi.fn();
 const ownerClients = new Map<string, CocClient>();
 function client(baseUrl?: string): CocClient {
     const result = {
-        options: { baseUrl },
+        options: { baseUrl: baseUrl ?? '', apiBasePath: '/api', fetch: vi.fn() },
         workspaces: { pinned: (id: string) => pinned(id) },
-        processes: { pin: vi.fn((...args: unknown[]) => pinMutation(...args)) },
     } as unknown as CocClient;
     if (baseUrl) ownerClients.set(baseUrl, result);
     return result;
@@ -111,7 +116,6 @@ beforeEach(() => {
     ];
     pinned = vi.fn(async () => ({ entries: serverEntries }));
     pinMutation = vi.fn(async (id: string) => { serverEntries = serverEntries.filter(row => row.id !== id); });
-    vi.mocked(localClient.processes.pin).mockClear();
     ownerClients.clear();
     addToast.mockClear();
     localStorage.clear();
@@ -146,18 +150,18 @@ describe('collapsed-rail pinned jobs', () => {
         tick(200);
         fireEvent.click(screen.getByRole('button', { name: 'Unpin job: Beyond the loaded page' }));
         await flush();
-        expect(cocClient.processes.pin).toHaveBeenCalledWith('queue_old', false, { workspace: workspaceId });
+        expect(pinMutation).toHaveBeenCalledWith('queue_old', false, expect.objectContaining({ apiBase: `${baseUrl ?? ''}/api` }));
         expect(pin()).toHaveAccessibleName('2 pinned jobs');
         expect(screen.queryByRole('link', { name: 'Open job: Beyond the loaded page' })).toBeNull();
         fireEvent.click(screen.getByRole('button', { name: 'Unpin job: Loaded queue_a' }));
         await flush();
-        expect(cocClient.processes.pin).toHaveBeenCalledWith('queue_a', false, { workspace: workspaceId });
+        expect(pinMutation).toHaveBeenCalledWith('queue_a', false, expect.objectContaining({ apiBase: `${baseUrl ?? ''}/api` }));
         expect(screen.getByTestId('main-pin-state')).not.toHaveTextContent('queue_a');
         expect(pin()).toHaveAccessibleName('1 pinned job');
         expect(screen.getByRole('dialog')).toHaveTextContent('Pinned jobs (1)');
         expect(screen.getByTestId('split-workspace-left')).toHaveClass('hidden');
         expect(onOpen).not.toHaveBeenCalled();
-        if (baseUrl) expect(localClient.processes.pin).not.toHaveBeenCalled();
+        if (baseUrl) expect(pinMutation.mock.calls.some(call => (call[2] as { apiBase: string }).apiBase === '/api')).toBe(false);
     });
 
     it('uses the canonical process id for a running queue row and keeps Open available while unpinning', async () => {
@@ -172,7 +176,7 @@ describe('collapsed-rail pinned jobs', () => {
         fireEvent.click(button);
         fireEvent.click(button);
         expect(pinMutation).toHaveBeenCalledTimes(1);
-        expect(pinMutation).toHaveBeenCalledWith('queue_run', false, { workspace: 'ws-alpha' });
+        expect(pinMutation).toHaveBeenCalledWith('queue_run', false, expect.objectContaining({ apiBase: '/api' }));
         expect(button).toHaveAttribute('aria-disabled', 'true');
         expect(button).toHaveAttribute('aria-busy', 'true');
         expect(screen.getByRole('link', { name: 'Open job: Live' })).toBeTruthy();
