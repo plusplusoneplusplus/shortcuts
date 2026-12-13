@@ -23,6 +23,7 @@ import './admin-redesign.css';
 import { DbBrowserSection } from './DbBrowserSection';
 import { PromptsPanel } from './PromptsPanel';
 import { ProviderTokensSection } from './ProviderTokensSection';
+import { AccountsSection } from './accounts/AccountsSection';
 import { SettingsCard } from './SettingsCard';
 import { BrowserSectionNav, DesktopBrowserPreferences } from './DesktopBrowserPreferences';
 import { DesktopExecutablePaths } from './DesktopExecutablePaths';
@@ -605,6 +606,12 @@ export function AdminPanel() {
             )}
 
             {/* ── Providers (credentials) ── */}
+            {sub === 'providers' && (
+                <AccountsSection
+                    onError={msg => addToast(msg, 'error')}
+                    onSuccess={msg => addToast(msg, 'success')}
+                />
+            )}
             {sub === 'providers' && (
                 <section className="ar-card" data-testid="settings-providers">
                     <div style={{ padding: 4 }}>

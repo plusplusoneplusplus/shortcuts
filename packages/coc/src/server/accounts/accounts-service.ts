@@ -188,6 +188,22 @@ export class AccountsService {
         });
     }
 
+    private legacyChecked = false;
+
+    /**
+     * Once per process: turn the old single GitHub token (providers.json) into
+     * a connected account when no GitHub account exists yet. A token GitHub
+     * rejects is left where it was (it still works as the no-account fallback).
+     */
+    async importLegacyGitHubToken(read: () => Promise<string | undefined>): Promise<void> {
+        if (this.legacyChecked) return;
+        this.legacyChecked = true;
+        if ((await this.store.read()).accounts.some(a => a.provider === 'github')) return;
+        const token = await read().catch(() => undefined);
+        if (!token) return;
+        await this.addGitHubToken(token).catch(() => undefined);
+    }
+
     // -- GitHub ------------------------------------------------------------------
 
     /** Add a pasted token: checks it with GitHub first. */
