@@ -9,10 +9,10 @@
 
 import { createContext, useContext, useEffect, useRef, useState } from 'react';
 import { cn } from '../../ui';
-import { ThreadStateDot } from './ThreadStateDot';
+import { ThreadStageDot } from './ThreadStateDot';
 import { RowMenuButton, type RowMenuItem } from './RowMenu';
 import { ThreadPrChip } from './ThreadPrChip';
-import { hasPullRequestsToReview, pinKey, timeAgo, type ShellChat, type ThreadResolution } from './projectsModel';
+import { hasPullRequestsToReview, itemStage, pinKey, timeAgo, type ShellChat, type ThreadResolution } from './projectsModel';
 import type { RemoteProjectChat, SandboxPullRequestState } from '@plusplusoneplusplus/coc-client';
 import { useReposOptional } from '../../contexts/ReposContext';
 import { findWorkspaceForPr, loadLinkChip, loadPrChip, prChipKey, readLinkChip, useLinkChipsVersion, type PrChipData } from '../../shared/link-chips/linkChipData';
@@ -369,7 +369,7 @@ export function ThreadList({ items: storedItems, taskId, actions }: { items: Thr
                                         <input type="checkbox" checked={isSelected} onChange={() => toggleSelected(item.id)} aria-label={`Select ${item.title}`}
                                             data-testid="projects-thread-select"
                                             className={cn('h-3.5 w-3.5 cursor-pointer accent-[#0078d4]', !selecting && 'opacity-0 group-hover/thread:opacity-100 focus-visible:opacity-100')} />
-                                        {!selecting && <span className="pointer-events-none absolute inset-0 flex items-center justify-center group-hover/thread:opacity-0"><ThreadStateDot state={item.state} /></span>}
+                                        {!selecting && <span className="pointer-events-none absolute inset-0 flex items-center justify-center group-hover/thread:opacity-0"><ThreadStageDot stage={itemStage(item)} failed={item.state === 'failed'} /></span>}
                                     </label>
                                     {renaming === item.id && actions.onRename
                                         ? <span className="flex min-w-0 flex-1 py-2 pr-2"><RenameField title={item.title} onSubmit={title => actions.onRename!(item.id, title)} onDone={() => setRenaming(null)} /></span>

@@ -59,6 +59,11 @@ describe('buildUsageRows', () => {
         expect(rows[3]).toMatchObject({ detail: 'Not signed in', error: true });
     });
 
+    it('leaves out a provider that reports no usage', () => {
+        const rows = buildUsageRows({ ...quota, providers: [...quota.providers, { id: 'gemini', quotaTypes: [] } as any] }, NOW);
+        expect(rows.map(r => r.id)).not.toContain('gemini');
+    });
+
     it('returns no rows before quota loads', () => {
         expect(buildUsageRows(null)).toEqual([]);
     });
@@ -90,7 +95,8 @@ describe('AccountMenuView', () => {
         const rows = within(menu).getAllByTestId('projects-account-usage-row');
         expect(rows.map(r => r.getAttribute('data-provider'))).toEqual(['claude', 'copilot', 'codex', 'opencode']);
         // One tight row per provider: name, bar of what's left, percent; reset info in the tooltip.
-        expect(rows[0].textContent).toBe('Claude38%');
+        // "left", so a full bar never reads as used up.
+        expect(rows[0].textContent).toBe('Claude38% left');
         expect(rows[0].getAttribute('title')).toMatch(/^38% left · 5h · Reset /);
         expect((within(rows[0]).getByTestId('projects-account-usage-bar') as HTMLElement).style.width).toBe('38%');
         expect(rows[2].textContent).toBe('CodexUnlimited');
