@@ -563,8 +563,11 @@ jobs:
           if-no-files-found: warn
           retention-days: 7
 
-      # The dashboard suite (packages/coc-dashboard) shards the same way.
+      # The dashboard suite (packages/coc-dashboard) shards the same way. It is
+      # jsdom UI code with nothing OS-specific, so it runs on Linux only: the
+      # Windows copy cost ~22 runner-minutes per PR run on a 20-runner budget.
       - name: Run dashboard tests (shard ${{ matrix.shard }}/5)
+        if: matrix.os == 'ubuntu-latest'
         working-directory: packages/coc-dashboard
         run: npm run test:run -- --shard=${{ matrix.shard }}/5
 
