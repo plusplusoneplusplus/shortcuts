@@ -91,6 +91,15 @@ function isCommitCreatingCommand(command: string): boolean {
     return COMMIT_CREATING_SUBCOMMANDS.some(cmd => hasGitSubcommand(command, cmd));
 }
 
+/** How many commit-creating git invocations the command holds (at least 1 when it creates commits). */
+function countCommitCreatingInvocations(command: string): number {
+    let count = 0;
+    for (const cmd of COMMIT_CREATING_SUBCOMMANDS) {
+        count += command.match(new RegExp(String.raw`\bgit(?:\s+${GIT_GLOBAL_OPTION})*\s+${cmd}\b`, 'g'))?.length ?? 0;
+    }
+    return Math.max(count, 1);
+}
+
 /**
  * True when the command contains a `git ... commit ... --amend` invocation.
  * The tail is bounded by shell chaining operators so that an unrelated commit
@@ -177,6 +186,10 @@ export function detectCommitsInToolGroup(toolCalls: ToolCallLike[]): DetectedCom
         if (!isShell && !isAgent) continue;
 
         let allowCompactOneline = false;
+        // Compact `hash subject` lines name new commits only up to this many
+        // times per result: a chained `git log --oneline -3` also lists the
+        // commits the branch was already on.
+        let onelineBudget = Number.POSITIVE_INFINITY;
         let allowVerificationOutput = false;
         let commandIsAmend = false;
         if (isShell) {
@@ -206,6 +219,13 @@ export function detectCommitsInToolGroup(toolCalls: ToolCallLike[]): DetectedCom
             }
 
             allowCompactOneline = createsCommit || allowVerificationOutput;
+            if (allowCompactOneline) {
+                // A `[branch hash] subject` line already names each commit, so
+                // compact lines next to it only repeat or list older commits.
+                onelineBudget = tc.result.split(/\r?\n/).some(line => GIT_COMMIT_RE.test(line))
+                    ? 0
+                    : createsCommit ? countCommitCreatingInvocations(command) : 1;
+            }
             if (createsCommit && successfulResult) {
                 postCommitVerificationBudget = POST_COMMIT_VERIFICATION_WINDOW;
             } else if (postCommitVerificationBudget > 0) {
@@ -223,7 +243,7 @@ export function detectCommitsInToolGroup(toolCalls: ToolCallLike[]): DetectedCom
             let subject: string;
             if (match) {
                 [, branch, hash, subject] = match;
-            } else if (allowCompactOneline) {
+            } else if (allowCompactOneline && onelineBudget > 0) {
                 const trimmedLine = lines[i].trim();
                 const onelineMatch = GIT_ONELINE_COMMIT_RE.exec(trimmedLine);
                 if (onelineMatch) {
@@ -240,6 +260,7 @@ export function detectCommitsInToolGroup(toolCalls: ToolCallLike[]): DetectedCom
                 continue;
             }
 
+            if (!match) onelineBudget--;
             const { shortHash, fullHash } = normalizeCommitHash(hash);
             if (hasSeenCommitHash(seenHashes, shortHash, fullHash)) continue;
             rememberCommitHash(seenHashes, shortHash, fullHash);
