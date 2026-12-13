@@ -43,7 +43,7 @@ import {
     isServersEnabled,
 } from '../utils/config';
 import { readEffortTierSettingsTarget } from './openConfiguration';
-import { getServerEndpoint } from '../utils/serverRegistry';
+import { getServerEndpoint, fetchRemoteServers } from '../utils/serverRegistry';
 
 // ── Transport seam ──────────────────────────────────────────────────────────
 
@@ -393,7 +393,7 @@ function EnabledAdminTargetProvider({ children }: { children: ReactNode }) {
     // Registry discovery always asks the connected server, never the target.
     const listServers = useCallback(async (): Promise<RemoteServer[] | null> => {
         try {
-            const list = await getSpaCocClient().servers.list();
+            const list = await fetchRemoteServers();
             setServers(list);
             setMachinesError(null);
             return list;

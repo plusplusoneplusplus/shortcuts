@@ -16,6 +16,11 @@ const mockServersList = vi.fn();
 const mockGroupSearch = vi.fn();
 const clientForCalls: (string | undefined)[] = [];
 
+// The registry is read over RPC now; answer it from the same fake list.
+vi.mock('../../../src/react/utils/serverRegistry', async (importOriginal) => ({
+    ...(await importOriginal<typeof import('../../../src/react/utils/serverRegistry')>()),
+    fetchRemoteServers: () => mockServersList(),
+}));
 vi.mock('../../../src/react/api/cocClient', () => ({
     getCocClientFor: (baseUrl?: string) => {
         clientForCalls.push(baseUrl);

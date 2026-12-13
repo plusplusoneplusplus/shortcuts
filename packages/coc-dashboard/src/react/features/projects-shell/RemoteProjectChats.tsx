@@ -11,6 +11,7 @@
  *     and a ⋯ menu with Apply and Discard (sent to that server).
  */
 
+import { fetchRemoteServers } from '../../utils/serverRegistry';
 import type { ChatHeaderMetadata } from '../chat/conversation/ChatMetadataButton';
 import { useCallback, useEffect, useMemo, useState, type ComponentProps } from 'react';
 import { LOCAL_SANDBOX_SERVER_ID, type ProjectRunOn, type ProjectSandboxSetup, type RemoteProjectChat, type RemoteServer, type SandboxApplyResult, type SandboxPullRequestResult, type SandboxPullRequestsResponse, type SandboxRepo } from '@plusplusoneplusplus/coc-client';
@@ -65,7 +66,7 @@ function useRemoteServers(): RemoteServer[] | null {
     const [servers, setServers] = useState<RemoteServer[] | null>(null);
     useEffect(() => {
         let live = true;
-        getSpaCocClient().servers.list()
+        fetchRemoteServers()
             .then(list => { if (live) setServers(list); })
             .catch(() => { if (live) setServers([]); });
         return () => { live = false; };

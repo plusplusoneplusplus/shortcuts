@@ -1,3 +1,4 @@
+import { fetchRemoteServers, getServerHealth } from '../utils/serverRegistry';
 import {
     CocApiError,
     CocNetworkError,
@@ -151,7 +152,7 @@ export interface RemoteWorkspaceTargetSourcesResult {
 }
 
 export async function listRemoteWorkspaceTargetSources(): Promise<RemoteWorkspaceTargetSourcesResult> {
-    const servers = await getSpaCocClient().servers.list();
+    const servers = await fetchRemoteServers();
     const results = await Promise.all(servers.map(loadRemoteWorkspaceTargetSource));
     return {
         sources: results.flatMap(result => result.source ? [result.source] : []),
@@ -162,7 +163,7 @@ export async function listRemoteWorkspaceTargetSources(): Promise<RemoteWorkspac
 async function loadRemoteWorkspaceTargetSource(server: RemoteServer): Promise<{ source?: RemoteWorkspaceTargetSource; warning?: string }> {
     const serverLabel = server.label || server.id;
     try {
-        const health = await getSpaCocClient().servers.getHealth(server.id);
+        const health = await getServerHealth(server);
         if (health.status !== 'online' || !health.effectiveUrl) {
             return { warning: `${serverLabel}: ${health.error || 'remote CoC is offline'}` };
         }

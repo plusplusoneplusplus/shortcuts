@@ -512,7 +512,12 @@ describe('mock CoC server', () => {
         const added = (await rs.addRemoteServer({ kind: RemoteServerKind.SSH, label: 'Box', address: 'box', localPort: 4100 })).server!;
         const on = (await rs.connectRemoteServer({ id: added.id })).server!;
         expect(on).toMatchObject({ status: RemoteServerStatus.ONLINE, effectiveUrl: 'http://127.0.0.1:4100' });
-        await rs.restartRemoteServer({ id: added.id });
+        expect((await rs.restartRemoteServer({ id: added.id })).message).not.toBe('');
+        expect((await rs.reconnectRemoteServer({ id: added.id })).server?.status).toBe(RemoteServerStatus.ONLINE);
+        const health = (await rs.getRemoteServerHealth({ id: added.id })).health!;
+        expect(health).toMatchObject({ serverId: added.id, online: true, version: '1.2.0' });
+        expect(health.uptimeSeconds).toBeGreaterThan(0n);
+        expect(added.addedAt).toBeDefined();
         const renamed = await rs.updateRemoteServer({ server: { id: added.id, label: 'Big box' }, updateMask: { paths: ['label'] } });
         expect(renamed.server).toMatchObject({ label: 'Big box', address: 'box' });
         expect((await rs.disconnectRemoteServer({ id: added.id })).server?.status).toBe(RemoteServerStatus.IDLE);

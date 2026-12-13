@@ -1,4 +1,5 @@
 import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
+vi.unmock('../../../src/react/api/rpc');
 import {
     addRemoteServer,
     getServerEndpoint,
@@ -12,12 +13,25 @@ import {
 const LEGACY_REGISTRY_KEY = 'coc-remote-servers';
 const MIGRATION_DONE_KEY = 'coc-remote-servers-api-migrated';
 
-function jsonResponse(body: unknown, status = 200): Response {
-    return {
-        ok: status >= 200 && status < 300,
-        status,
-        json: () => Promise.resolve(body),
-    } as unknown as Response;
+const RPC = '/rpc/coc.v1.RemoteServerService/';
+
+/** A Connect unary JSON answer (or a Connect error when status is not 2xx). */
+function connectResponse(body: unknown, status = 200): Response {
+    return new Response(JSON.stringify(body), { status, headers: { 'content-type': 'application/json' } });
+}
+
+const at = (ms: number) => new Date(ms).toISOString();
+const PROTO_A = {
+    id: 'a', label: 'A', kind: 'REMOTE_SERVER_KIND_URL', address: 'http://a.example.com',
+    status: 'REMOTE_SERVER_STATUS_IDLE', addedAt: at(1), updatedAt: at(1),
+};
+const SERVER_A: RemoteServer = { id: 'a', kind: 'url', label: 'A', url: 'http://a.example.com', addedAt: 1, updatedAt: 1, status: 'idle' };
+
+const bodyText = (body: unknown) => typeof body === 'string' ? body : body ? new TextDecoder().decode(body as Uint8Array) : '{}';
+
+/** The RPC method and decoded request body of each fetch call. */
+function rpcCalls(fetchMock: ReturnType<typeof vi.fn>): Array<[string, unknown]> {
+    return fetchMock.mock.calls.map(([url, init]) => [String(url).replace(/^.*\/coc\.v1\.RemoteServerService\//, ''), JSON.parse(bodyText(init?.body))]);
 }
 
 describe('serverRegistry API client', () => {
@@ -25,7 +39,7 @@ describe('serverRegistry API client', () => {
 
     beforeEach(() => {
         localStorage.clear();
-        fetchMock = vi.fn().mockResolvedValue(jsonResponse([]));
+        fetchMock = vi.fn().mockImplementation(() => Promise.resolve(connectResponse({})));
         vi.stubGlobal('fetch', fetchMock);
     });
 
@@ -35,36 +49,34 @@ describe('serverRegistry API client', () => {
         vi.restoreAllMocks();
     });
 
-    it('lists remote servers from the backend after migration is marked complete', async () => {
+    it('lists remote servers over RPC after migration is marked complete', async () => {
         localStorage.setItem(MIGRATION_DONE_KEY, 'true');
-        const servers: RemoteServer[] = [
-            { id: 'a', kind: 'url', label: 'A', url: 'http://a.example.com', addedAt: 1, updatedAt: 1 },
-        ];
-        fetchMock.mockResolvedValueOnce(jsonResponse(servers));
+        fetchMock.mockResolvedValueOnce(connectResponse({ servers: [PROTO_A] }));
 
-        await expect(listRemoteServers()).resolves.toEqual(servers);
-        expect(fetchMock).toHaveBeenCalledWith('/api/servers', expect.any(Object));
+        await expect(listRemoteServers()).resolves.toEqual([SERVER_A]);
+        expect(String(fetchMock.mock.calls[0][0])).toContain(`${RPC}ListRemoteServers`);
     });
 
-    it('adds, updates, removes, and tests through backend routes', async () => {
+    it('adds, updates, removes, and tests through the RPC service', async () => {
         localStorage.setItem(MIGRATION_DONE_KEY, 'true');
-        const created = { id: 'a', kind: 'url', label: 'A', url: 'http://a.example.com', addedAt: 1, updatedAt: 1 };
         fetchMock
-            .mockResolvedValueOnce(jsonResponse(created, 201))
-            .mockResolvedValueOnce(jsonResponse({ ...created, label: 'B' }))
-            .mockResolvedValueOnce(jsonResponse({ ok: true }))
-            .mockResolvedValueOnce(jsonResponse({ serverId: 'test', kind: 'url', status: 'online', lastChecked: 1 }));
+            .mockResolvedValueOnce(connectResponse({ server: PROTO_A }))
+            .mockResolvedValueOnce(connectResponse({ server: { ...PROTO_A, label: 'B' } }))
+            .mockResolvedValueOnce(connectResponse({}))
+            .mockResolvedValueOnce(connectResponse({
+                online: true, health: { serverId: 'test', online: true, kind: 'REMOTE_SERVER_KIND_URL', checkedAt: at(1) },
+            }));
 
-        await expect(addRemoteServer({ kind: 'url', label: 'A', url: 'http://a.example.com' })).resolves.toEqual(created);
+        await expect(addRemoteServer({ kind: 'url', label: 'A', url: 'http://a.example.com' })).resolves.toEqual(SERVER_A);
         await expect(updateRemoteServer('a', { label: 'B' })).resolves.toMatchObject({ label: 'B' });
         await expect(removeRemoteServer('a')).resolves.toBeUndefined();
         await expect(testRemoteServer({ kind: 'url', label: 'A', url: 'http://a.example.com' })).resolves.toMatchObject({ status: 'online' });
 
-        expect(fetchMock.mock.calls.map(call => [call[0], call[1]?.method ?? 'GET'])).toEqual([
-            ['/api/servers', 'POST'],
-            ['/api/servers/a', 'PATCH'],
-            ['/api/servers/a', 'DELETE'],
-            ['/api/servers/test', 'POST'],
+        expect(rpcCalls(fetchMock)).toEqual([
+            ['AddRemoteServer', { kind: 'REMOTE_SERVER_KIND_URL', label: 'A', address: 'http://a.example.com' }],
+            ['UpdateRemoteServer', { server: { id: 'a', label: 'B' }, updateMask: 'label' }],
+            ['RemoveRemoteServer', { id: 'a' }],
+            ['TestRemoteServer', { kind: 'REMOTE_SERVER_KIND_URL', address: 'http://a.example.com' }],
         ]);
     });
 
@@ -72,20 +84,18 @@ describe('serverRegistry API client', () => {
         localStorage.setItem(LEGACY_REGISTRY_KEY, JSON.stringify([
             { id: 'old', label: 'Old Box', url: 'http://old.example.com/', addedAt: 1 },
         ]));
+        const migrated = { ...PROTO_A, id: 'new', label: 'Old Box', address: 'http://old.example.com' };
         fetchMock
-            .mockResolvedValueOnce(jsonResponse([]))
-            .mockResolvedValueOnce(jsonResponse({ id: 'new', kind: 'url', label: 'Old Box', url: 'http://old.example.com', addedAt: 2, updatedAt: 2 }, 201))
-            .mockResolvedValueOnce(jsonResponse([{ id: 'new', kind: 'url', label: 'Old Box', url: 'http://old.example.com', addedAt: 2, updatedAt: 2 }]));
+            .mockResolvedValueOnce(connectResponse({ servers: [] }))
+            .mockResolvedValueOnce(connectResponse({ server: migrated }))
+            .mockResolvedValueOnce(connectResponse({ servers: [migrated] }));
 
         const servers = await listRemoteServers();
 
         expect(servers).toHaveLength(1);
-        expect(fetchMock.mock.calls[1][0]).toBe('/api/servers');
-        expect(JSON.parse(fetchMock.mock.calls[1][1].body)).toEqual({
-            kind: 'url',
-            label: 'Old Box',
-            url: 'http://old.example.com',
-        });
+        expect(rpcCalls(fetchMock)[1]).toEqual([
+            'AddRemoteServer', { kind: 'REMOTE_SERVER_KIND_URL', label: 'Old Box', address: 'http://old.example.com' },
+        ]);
         expect(localStorage.getItem(LEGACY_REGISTRY_KEY)).not.toBeNull();
         expect(localStorage.getItem(MIGRATION_DONE_KEY)).toBe('true');
     });
@@ -95,8 +105,8 @@ describe('serverRegistry API client', () => {
             { label: 'Old Box', url: 'http://old.example.com' },
         ]));
         fetchMock
-            .mockResolvedValueOnce(jsonResponse([]))
-            .mockResolvedValueOnce(jsonResponse({ error: 'nope' }, 500));
+            .mockResolvedValueOnce(connectResponse({ servers: [] }))
+            .mockResolvedValueOnce(connectResponse({ code: 'internal', message: 'nope' }, 500));
 
         await expect(listRemoteServers()).rejects.toThrow('nope');
         expect(localStorage.getItem(MIGRATION_DONE_KEY)).toBeNull();

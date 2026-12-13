@@ -10,6 +10,11 @@ import type { RemoteProjectChat } from '@plusplusoneplusplus/coc-client';
 
 const serversList = vi.fn();
 const request = vi.fn();
+// The registry is read over RPC now; answer it from the same fake list.
+vi.mock('../../../../src/react/utils/serverRegistry', async (importOriginal) => ({
+    ...(await importOriginal<typeof import('../../../../src/react/utils/serverRegistry')>()),
+    fetchRemoteServers: () => serversList(),
+}));
 vi.mock('../../../../src/react/api/cocClient', () => ({
     getSpaCocClient: () => ({ servers: { list: serversList }, request }),
     getCocClientFor: () => ({ request }),
