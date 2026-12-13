@@ -1,0 +1,223 @@
+syntax = "proto3";
+
+package coc.v1;
+
+import "google/protobuf/field_mask.proto";
+import "google/protobuf/timestamp.proto";
+
+// AutomationService: saved prompts (or scripts) that run on triggers: a cron
+// schedule, repo events, an API call, or by hand. One resource with the
+// standard verbs replaces the old schedule routes and ScheduleService.
+service AutomationService {
+  rpc ListAutomations(ListAutomationsRequest) returns (ListAutomationsResponse);
+  rpc GetAutomation(GetAutomationRequest) returns (GetAutomationResponse);
+  rpc CreateAutomation(CreateAutomationRequest) returns (CreateAutomationResponse);
+  // Changes the fields named in update_mask (see UpdateAutomationRequest).
+  rpc UpdateAutomation(UpdateAutomationRequest) returns (UpdateAutomationResponse);
+  rpc DeleteAutomation(DeleteAutomationRequest) returns (DeleteAutomationResponse);
+  // Starts a run now, whether or not the automation is enabled.
+  rpc RunAutomation(RunAutomationRequest) returns (RunAutomationResponse);
+  // Past runs, newest first.
+  rpc ListAutomationRuns(ListAutomationRunsRequest) returns (ListAutomationRunsResponse);
+}
+
+enum AutomationState {
+  AUTOMATION_STATE_UNSPECIFIED = 0;
+  AUTOMATION_STATE_ACTIVE = 1;
+  AUTOMATION_STATE_PAUSED = 2;
+  // Stopped after a failure (on_failure_stop).
+  AUTOMATION_STATE_STOPPED = 3;
+}
+
+enum AutomationSource {
+  AUTOMATION_SOURCE_UNSPECIFIED = 0;
+  // Saved on this server.
+  AUTOMATION_SOURCE_USER = 1;
+  // Defined in the repo (.github/schedules/).
+  AUTOMATION_SOURCE_REPO = 2;
+}
+
+message CronTrigger {
+  // Five-field cron expression.
+  string expression = 1;
+  // The expression in words, e.g. "Every day at 09:00". Read-only.
+  string text = 2;
+}
+
+message RepoEventFilter {
+  string field = 1;
+  string op = 2;
+  // One value, or several for one_of / not_one_of.
+  repeated string values = 3;
+}
+
+message RepoEventTrigger {
+  // pull_request, issue, release, workflow_run...
+  string event = 1;
+  // Empty = every action.
+  repeated string actions = 2;
+  repeated RepoEventFilter filters = 3;
+}
+
+// An API trigger: a bearer token may fire the automation over HTTP. Read-only
+// here; tokens are made in the dashboard.
+message ApiTrigger {
+  google.protobuf.Timestamp created_at = 1;
+}
+
+message AutomationTrigger {
+  oneof kind {
+    CronTrigger cron = 1;
+    RepoEventTrigger repo_event = 2;
+    ApiTrigger api = 3;
+  }
+}
+
+enum AutomationActionKind {
+  AUTOMATION_ACTION_KIND_UNSPECIFIED = 0;
+  AUTOMATION_ACTION_KIND_PROMPT = 1;
+  AUTOMATION_ACTION_KIND_SCRIPT = 2;
+}
+
+enum AutomationChatPolicy {
+  AUTOMATION_CHAT_POLICY_UNSPECIFIED = 0;
+  // Every run starts a new chat.
+  AUTOMATION_CHAT_POLICY_NEW_PER_RUN = 1;
+  // Repo-event runs for the same PR or issue continue one chat.
+  AUTOMATION_CHAT_POLICY_ONE_PER_ITEM = 2;
+}
+
+message AutomationAction {
+  AutomationActionKind kind = 1;
+  // The prompt, or the script to run.
+  string prompt = 2;
+  // Empty = the server default.
+  string provider = 3;
+  string model = 4;
+  // "ask" or "autopilot".
+  string mode = 5;
+  string output_folder = 6;
+  AutomationChatPolicy chat_policy = 7;
+  map<string, string> params = 8;
+}
+
+enum AutomationRunStatus {
+  AUTOMATION_RUN_STATUS_UNSPECIFIED = 0;
+  AUTOMATION_RUN_STATUS_RUNNING = 1;
+  AUTOMATION_RUN_STATUS_SUCCEEDED = 2;
+  AUTOMATION_RUN_STATUS_FAILED = 3;
+  // The server was off when the run was due.
+  AUTOMATION_RUN_STATUS_MISSED = 4;
+}
+
+message AutomationRun {
+  string id = 1;
+  AutomationRunStatus status = 2;
+  // cron, api, event or manual.
+  string trigger = 3;
+  google.protobuf.Timestamp started_at = 4;
+  google.protobuf.Timestamp finished_at = 5;
+  // The chat the run started, when it started one.
+  string chat_id = 6;
+  string error = 7;
+  // One line about what fired it, e.g. the start of an API payload.
+  string summary = 8;
+  int64 duration_ms = 9;
+  // The queue task that ran it, when it was queued.
+  string task_id = 10;
+}
+
+message Automation {
+  // Opaque; pass it back as is.
+  string id = 1;
+  string name = 2;
+  // Where it lives: a project, or a repo (exactly one is set).
+  string project_id = 3;
+  string repo_id = 4;
+  // Empty = runs only by hand.
+  repeated AutomationTrigger triggers = 5;
+  AutomationAction action = 6;
+  AutomationState state = 7;
+  // Stop (state STOPPED) after a failed run instead of notifying.
+  bool on_failure_stop = 8;
+  AutomationSource source = 9;
+  google.protobuf.Timestamp created_at = 10;
+  // Read-only: true while a run is in progress.
+  bool running = 11;
+  // Read-only: unset when not active or no cron trigger.
+  google.protobuf.Timestamp next_run_at = 12;
+  // Read-only: the latest run, unset when it has never run.
+  AutomationRun last_run = 13;
+}
+
+message ListAutomationsRequest {
+  // A project's automations, and its repos' unless project_only. Neither
+  // set = every automation on the server.
+  string project_id = 1;
+  // One repo's automations.
+  string repo_id = 2;
+  bool project_only = 3;
+  // Leave out last_run (one history read per automation).
+  bool skip_last_run = 4;
+}
+
+message ListAutomationsResponse {
+  repeated Automation automations = 1;
+}
+
+message GetAutomationRequest {
+  string id = 1;
+}
+
+message GetAutomationResponse {
+  Automation automation = 1;
+}
+
+message CreateAutomationRequest {
+  // Exactly one: where the automation lives.
+  string project_id = 1;
+  string repo_id = 2;
+  // name, triggers (cron and repo events; api is read-only), action, state,
+  // on_failure_stop. Everything else is ignored.
+  Automation automation = 3;
+}
+
+message CreateAutomationResponse {
+  Automation automation = 1;
+}
+
+message UpdateAutomationRequest {
+  // automation.id is required. Paths: name, triggers (replaces cron and repo
+  // events; api is kept), action (whole action), state, on_failure_stop.
+  Automation automation = 1;
+  google.protobuf.FieldMask update_mask = 2;
+}
+
+message UpdateAutomationResponse {
+  Automation automation = 1;
+}
+
+message DeleteAutomationRequest {
+  string id = 1;
+}
+
+message DeleteAutomationResponse {}
+
+message RunAutomationRequest {
+  string id = 1;
+  // Optional context for this run, passed to the agent as untrusted data.
+  string text = 2;
+}
+
+message RunAutomationResponse {
+  Automation automation = 1;
+  AutomationRun run = 2;
+}
+
+message ListAutomationRunsRequest {
+  string id = 1;
+}
+
+message ListAutomationRunsResponse {
+  repeated AutomationRun runs = 1;
+}

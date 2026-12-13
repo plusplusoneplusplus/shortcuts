@@ -213,6 +213,19 @@ describe('unified panel file-tree column', () => {
         expect(screen.getByTestId('mock-explorer').textContent).toContain(`explorer:${WS}:true`);
     });
 
+    it('never deep-links when the host keeps its page in the hash', () => {
+        writeUnifiedTreeState(WS, { open: true, width: 220 });
+        renderPanel({ explorerDeepLink: false });
+        expect(screen.getByTestId('mock-explorer').textContent).toContain(`explorer:${WS}:false`);
+    });
+
+    it('shows the placeholder instead of the tree when there are no files to browse', () => {
+        writeUnifiedTreeState(WS, { open: true, width: 220 });
+        renderPanel({ filesPlaceholder: 'Attach a repo or folder to browse files.' });
+        expect(screen.getByTestId('unified-panel-no-files').textContent).toBe('Attach a repo or folder to browse files.');
+        expect(screen.queryByTestId('mock-explorer')).toBeNull();
+    });
+
     it('opens a file picked in the tree as a tab owned by the target repo', async () => {
         writeUnifiedTreeState(WS, { open: true, width: 220 });
         const member = 'ws-member';

@@ -1,11 +1,11 @@
 /**
  * Manages server-side PTY terminal sessions. Each session wraps a
- * node-pty process and tracks dimensions, activity timestamps, and
+ * native (coc-native, Rust `portable-pty`) PTY process and tracks dimensions, activity timestamps, and
  * workspace association.
  *
  * Features:
  *   - Platform-aware shell detection (PowerShell on Windows, $SHELL on Unix)
- *   - Graceful handling when node-pty is not installed (optional dep)
+ *   - Graceful handling when the native PTY capability cannot be loaded
  *   - Sessions never expire on their own: there is no idle reaper. A PTY
  *     lives until the shell exits or someone explicitly destroys it.
  *   - Max concurrent sessions limit
@@ -18,8 +18,8 @@ import {
     getWslExecutablePath,
     resolveWorkspaceExecutionContext,
 } from '@plusplusoneplusplus/coc-core/platform';
+import { nativePtyStatus, spawnPty } from '@plusplusoneplusplus/coc-native';
 import * as fs from 'fs';
-import { getServerLogger } from '../logging/server-logger';
 import * as path from 'path';
 import type { IPty, TerminalSession, TerminalSessionInfo } from './types';
 import {
@@ -84,9 +84,9 @@ export interface TerminalSessionManagerOptions {
     dataDir?: string;
     /** Debounce for the output-driven disk flush (default: 5000 ms) */
     persistDebounceMs?: number;
-    /** Override node-pty module for testing (default: require('node-pty')) */
+    /** Override the PTY module for testing (default: coc-native's `spawnPty`) */
     // eslint-disable-next-line @typescript-eslint/no-explicit-any
-    nodePtyModule?: { spawn: (...args: any[]) => IPty } | null;
+    ptyModule?: { spawn: (...args: any[]) => IPty } | null;
 }
 
 // ============================================================================
@@ -184,10 +184,8 @@ export class TerminalSessionManager {
     private readonly onData?: (sessionId: string, data: string) => void;
     private readonly onExit?: (sessionId: string, exitCode: number, signal?: number) => void;
     // eslint-disable-next-line @typescript-eslint/no-explicit-any
-    private nodePty: { spawn: (...args: any[]) => IPty } | null = null;
-    private nodePtyError: string | null = null;
-    /** Set once the bundled conpty.dll fails to spawn, so later sessions skip it. */
-    private bundledConptyFailed = false;
+    private ptyModule: { spawn: (...args: any[]) => IPty } | null = null;
+    private ptyError: string | null = null;
     private readonly persistence: TerminalPersistence | null;
     private readonly persistDebounceMs: number;
     /** Pending debounced flushes, keyed by session id. */
@@ -213,10 +211,10 @@ export class TerminalSessionManager {
         this.onData = options?.onData;
         this.onExit = options?.onExit;
 
-        if (options?.nodePtyModule !== undefined) {
-            this.nodePty = options.nodePtyModule;
+        if (options?.ptyModule !== undefined) {
+            this.ptyModule = options.ptyModule;
         } else {
-            this.loadNodePty();
+            this.loadPtyModule();
         }
     }
 
@@ -224,23 +222,23 @@ export class TerminalSessionManager {
     // Availability
     // --------------------------------------------------------------------
 
-    private loadNodePty(): void {
+    private loadPtyModule(): void {
         try {
-            // Dynamic require — node-pty is an optional dependency
-            // eslint-disable-next-line @typescript-eslint/no-require-imports
-            this.nodePty = require('node-pty');
+            const status = nativePtyStatus();
+            if (!status.loaded) throw new Error(status.reason ?? 'native PTY capability unavailable');
+            this.ptyModule = { spawn: spawnPty };
         } catch (err: unknown) {
-            this.nodePty = null;
-            this.nodePtyError = err instanceof Error ? err.message : String(err);
+            this.ptyModule = null;
+            this.ptyError = err instanceof Error ? err.message : String(err);
         }
     }
 
     isAvailable(): boolean {
-        return this.nodePty !== null;
+        return this.ptyModule !== null;
     }
 
     getUnavailableReason(): string | null {
-        return this.nodePtyError;
+        return this.ptyError;
     }
 
     // --------------------------------------------------------------------
@@ -248,8 +246,8 @@ export class TerminalSessionManager {
     // --------------------------------------------------------------------
 
     createSession(workspaceId: string, rootPath: string, cols = DEFAULT_COLS, rows = DEFAULT_ROWS): TerminalSession {
-        if (!this.nodePty) {
-            throw new Error(`Terminal is not available: ${this.nodePtyError ?? 'node-pty not installed'}`);
+        if (!this.ptyModule) {
+            throw new Error(`Terminal is not available: ${this.ptyError ?? 'native PTY not loaded'}`);
         }
         if (this.liveSize >= this.options.maxSessions) {
             throw new Error(
@@ -259,7 +257,7 @@ export class TerminalSessionManager {
         }
 
         const { shell, args } = this.detectShell(rootPath);
-        const pty = this.spawnPty(shell, args, {
+        const pty = this.ptyModule.spawn(shell, args, {
             name: 'xterm-256color',
             cols,
             rows,
@@ -579,26 +577,6 @@ export class TerminalSessionManager {
     // --------------------------------------------------------------------
     // Private
     // --------------------------------------------------------------------
-
-    /**
-     * On Windows, prefer the conpty.dll bundled with node-pty over the inbox
-     * one: inbox ConPTY drops ED3 (`ESC[3J`), so `cls` leaves the old output
-     * in xterm's scrollback. If the bundled DLL cannot be loaded, fall back to
-     * the inbox ConPTY rather than failing to open the terminal.
-     */
-    private spawnPty(shell: string, args: string[], opts: Record<string, any>): IPty {
-        const nodePty = this.nodePty!;
-        if (this.options.platform !== 'win32' || this.bundledConptyFailed) {
-            return nodePty.spawn(shell, args, opts);
-        }
-        try {
-            return nodePty.spawn(shell, args, { ...opts, useConptyDll: true });
-        } catch (err) {
-            this.bundledConptyFailed = true;
-            getServerLogger().warn({ err }, 'Bundled conpty.dll unavailable; using inbox ConPTY');
-            return nodePty.spawn(shell, args, opts);
-        }
-    }
 
     private detectShell(rootPath: string): { shell: string; args: string[] } {
         if (this.options.platform === 'win32') {

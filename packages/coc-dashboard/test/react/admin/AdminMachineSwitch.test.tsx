@@ -26,6 +26,7 @@ import { AdminDialog } from '../../../src/react/admin/AdminDialog';
 import { useAdminFeatureSettings } from '../../../src/react/admin/useAdminFeatureSettings';
 import { DASHBOARD_CONFIG_UPDATED_EVENT } from '../../../src/react/utils/config';
 import { renderWithProviders } from '../test-utils';
+import { getServerConfig, updateServerConfig } from '../../../src/react/api/settings';
 
 const A = 'http://127.0.0.1:5001';
 const B = 'http://127.0.0.1:5002';
@@ -90,11 +91,11 @@ function ConfigProbe({ onWrite }: { onWrite?: (save: () => Promise<void>) => voi
     const admin = useAdminServer();
     const [name, setName] = useState('loading');
     useEffect(() => {
-        admin.client.admin.getConfig()
+        getServerConfig(admin.client)
             .then((data: any) => setName(data?.resolved?.serve?.serverName ?? 'none'))
             .catch(() => setName('error'));
     }, [admin]);
-    onWrite?.(async () => { await admin.client.admin.updateConfig({ 'serve.serverName': 'renamed' }); });
+    onWrite?.(async () => { await updateServerConfig({ 'serve.serverName': 'renamed' }, admin.client); });
     return <div data-testid="probe">{name}|{admin.isRemote ? 'remote' : 'local'}</div>;
 }
 
@@ -107,7 +108,7 @@ function DraftCard({ id, label, fail = false }: { id: string; label: string; fai
     const save = async () => {
         setSaving(true);
         try {
-            await admin.client.admin.updateConfig({ [id]: value });
+            await updateServerConfig({ [id]: value }, admin.client);
             if (!fail) setSaved(value);
         } catch {
             // card shows its own error; stays dirty

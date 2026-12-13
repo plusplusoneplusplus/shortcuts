@@ -14,7 +14,7 @@
 #   build — runs on the BUILD platform (native speed): npm ci + `npm run build
 #           -w packages/coc`. Output (dist/, SPA bundle) is arch-independent.
 #   deps  — runs on the TARGET platform: `npm ci --omit=dev` so native addons
-#           (better-sqlite3, node-pty) and per-arch agent runtimes
+#           (better-sqlite3) and per-arch agent runtimes
 #           (@github/copilot-sdk-linux-*, @openai/codex-linux-*) match the image arch.
 #   final — slim runtime: build output + target-arch node_modules + git/gh/tini.
 ARG NODE_VERSION=24
@@ -90,7 +90,7 @@ COPY packages/coc-git-providers/package.json packages/coc-git-providers/
 COPY packages/coc-sandboxes/package.json packages/coc-sandboxes/
 COPY packages/coc-native/package.json      packages/coc-native/
 COPY packages/monaco-kit/package.json      packages/monaco-kit/
-# Production deps only; optional deps (agent CLI binaries, node-pty) are kept.
+# Production deps only; optional deps (agent CLI binaries) are kept.
 RUN --mount=type=cache,target=/root/.npm npm ci --omit=dev
 
 # ---------- runtime ----------

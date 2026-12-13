@@ -5,7 +5,7 @@
  * API interception keeps the tests independent of a real Git repository.
  */
 import { test, expect, type Page } from './fixtures/server-fixture';
-import { request, seedWorkspace } from './fixtures/seed';
+import { request, seedWorkspace, patchUserSettings } from './fixtures/seed';
 import { gotoWorkspace } from './fixtures/remote-shell';
 import { useClassicDiffEngine } from './fixtures/diff-engine';
 
@@ -173,12 +173,9 @@ async function openBranchRangeOverview(
     page: Page, serverUrl: string, wsId: string, opts: MockOptions = {},
 ): Promise<void> {
     await seedWorkspace(serverUrl, wsId, `${wsId}-repo`);
-    await request(`${serverUrl}/api/preferences`, {
-        method: 'PATCH',
-        body: JSON.stringify({
-            hasSeenWelcome: true,
-            onboardingProgress: { dismissed: true, hasCompletedTour: true },
-        }),
+    await patchUserSettings(serverUrl, {
+        hasSeenWelcome: true,
+        onboardingProgress: { dismissed: true, hasCompletedTour: true },
     });
     await mockGitRoutes(page, wsId, opts);
     await gotoWorkspace(page, serverUrl, wsId, 'git');

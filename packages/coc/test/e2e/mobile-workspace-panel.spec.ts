@@ -17,7 +17,7 @@ import * as os from 'os';
 import * as path from 'path';
 import { test, expect, safeRmSync } from './fixtures/server-fixture';
 import type { Page } from '@playwright/test';
-import { request, seedProcess, seedWorkspace } from './fixtures/seed';
+import { seedProcess, seedWorkspace, patchUserSettings } from './fixtures/seed';
 import { createMultiCommitRepo } from './fixtures/git-fixtures';
 
 /** iPhone 14/15-class viewport — the narrowest shape the layout targets. */
@@ -48,12 +48,9 @@ async function openMobileWorkspace(page: Page, serverUrl: string): Promise<strin
         type: 'chat',
         status: 'completed',
     });
-    await request(`${serverUrl}/api/preferences`, {
-        method: 'PATCH',
-        body: JSON.stringify({
-            hasSeenWelcome: true,
-            onboardingProgress: { dismissed: true, hasCompletedTour: true },
-        }),
+    await patchUserSettings(serverUrl, {
+        hasSeenWelcome: true,
+        onboardingProgress: { dismissed: true, hasCompletedTour: true },
     });
 
     await page.goto(`${serverUrl}/#repos/${workspaceId}`);

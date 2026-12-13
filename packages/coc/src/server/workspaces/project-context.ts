@@ -28,6 +28,8 @@ import {
     isSafeBranchName,
     mutateRepoGroup,
     readRepoGroup,
+    redactUrlCredentials,
+    repoUrlHasCredentials,
     resolveRepoGroupMembers,
     type ProjectRemoteRepo,
     type RepoGroupFile,
@@ -79,6 +81,9 @@ const ADO_HOST = 'dev.azure.com';
 
 /** Parse a repo URL a user typed or a picker returned. Throws {@link RepoGroupValidationError}. */
 export function parseContextRepoUrl(url: string): ParsedContextRepo {
+    if (repoUrlHasCredentials(url)) {
+        throw new RepoGroupValidationError('Remove the user name and password from the URL: CoC signs in with your connected account');
+    }
     const parsed = parseSandboxRepoUrl(url);
     if (!parsed.ok) throw new RepoGroupValidationError(parsed.error);
     let { host, segments } = parsed.value;
@@ -103,6 +108,9 @@ export function parseContextRepoUrl(url: string): ParsedContextRepo {
     }
     const key = [host, ...segments].join('/').toLowerCase();
     const name = segments.join('/');
+    if (host === 'github.com' && segments.length !== 2) {
+        throw new RepoGroupValidationError('GitHub repo URLs look like https://github.com/owner/repo');
+    }
     if (host === 'github.com' || (segments.length === 2 && /github/.test(host))) {
         return { kind: 'github', host, segments, name, key, webUrl: `https://${host}/${segments.join('/')}` };
     }
@@ -117,6 +125,18 @@ function tryParse(url: string | undefined): ParsedContextRepo | undefined {
 /** Folder CoC clones a repo into: `<dataDir>/clones/<host>/<path>`. */
 export function managedClonePath(dataDir: string, repo: ParsedContextRepo): string {
     return path.join(dataDir, 'clones', repo.host, ...repo.segments);
+}
+
+/** Remove `dir` and its parents while they are empty, stopping at `stopAt` (kept). */
+function removeEmptyParents(dir: string, stopAt: string): void {
+    for (let current = dir; isInside(current, stopAt); current = path.dirname(current)) {
+        try {
+            if (fs.readdirSync(current).length > 0) return;
+            fs.rmdirSync(current);
+        } catch {
+            return;
+        }
+    }
 }
 
 function isInside(child: string, parent: string): boolean {
@@ -483,15 +503,17 @@ export class ProjectRepoClones {
                 throw new Error(`${dest} exists and is not a git clone`);
             }
             fs.mkdirSync(path.dirname(dest), { recursive: true });
-            const header = await (this.deps.authHeader ?? (u => gitAuthHeader(this.dataDir, { remoteUrl: u, projectId: groupId })))(url, groupId);
-            const group = readRepoGroup(this.dataDir, groupId);
-            const branch = group?.remoteRepos?.find(e => e.url === url)?.branch;
-            const args = ['clone', ...(branch ? ['--branch', branch] : []), '--', url, dest];
             try {
+                const header = await (this.deps.authHeader ?? (u => gitAuthHeader(this.dataDir, { remoteUrl: u, projectId: groupId })))(url, groupId);
+                const group = readRepoGroup(this.dataDir, groupId);
+                const branch = group?.remoteRepos?.find(e => e.url === url)?.branch;
+                const args = ['clone', ...(branch ? ['--branch', branch] : []), '--', url, dest];
                 await (this.deps.clone ?? defaultClone)(args, path.dirname(dest), gitHeaderEnv(url, header));
             } catch (err) {
                 fs.rmSync(dest, { recursive: true, force: true });
-                throw err;
+                removeEmptyParents(path.dirname(dest), path.join(this.dataDir, 'clones'));
+                // Git and the network can echo a URL back; never pass credentials on.
+                throw new Error(redactUrlCredentials(err instanceof Error ? err.message : String(err)));
             }
         }
         const existing = workspaces.find(ws => path.resolve(ws.rootPath) === path.resolve(dest));

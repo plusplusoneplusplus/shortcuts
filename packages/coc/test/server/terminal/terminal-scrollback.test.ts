@@ -51,7 +51,7 @@ const mockSpawn = vi.fn(() => {
 });
 
 function createManager(): TerminalSessionManager {
-    return new TerminalSessionManager({ nodePtyModule: { spawn: mockSpawn } } as any);
+    return new TerminalSessionManager({ ptyModule: { spawn: mockSpawn } } as any);
 }
 
 /** A bare session object, enough to exercise appendToScrollback directly. */

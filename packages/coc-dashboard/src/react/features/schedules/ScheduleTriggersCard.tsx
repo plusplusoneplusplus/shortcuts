@@ -6,6 +6,7 @@ import { getApiBase } from '../../utils/config';
 import { useCocClient } from '../../repos/cloneRouting';
 import type { Schedule } from './scheduleTypes';
 import { RepoEventTriggerEditor } from './RepoEventTriggerEditor';
+import { schedulesApi } from '../../api/automations';
 
 const SKIP_REASON_LABELS: Record<string, string> = {
     filtered: 'filters did not match',
@@ -69,7 +70,7 @@ export function ScheduleTriggersCard({ schedule, workspaceId, onChanged }: Sched
     const toggleChatPolicy = useCallback(async () => {
         setPolicyBusy(true);
         try {
-            await client.schedules.update(workspaceId, schedule.id, { chatPolicy: onePerItem ? 'new-per-run' : 'one-per-item' });
+            await schedulesApi(client).update(workspaceId, schedule.id, { chatPolicy: onePerItem ? 'new-per-run' : 'one-per-item' });
             onChanged();
         } finally {
             setPolicyBusy(false);
@@ -77,7 +78,7 @@ export function ScheduleTriggersCard({ schedule, workspaceId, onChanged }: Sched
     }, [client, workspaceId, schedule.id, onePerItem, onChanged]);
 
     const saveEvents = useCallback(async (next: RepoEventTrigger[]) => {
-        await client.schedules.update(workspaceId, schedule.id, { events: next });
+        await schedulesApi(client).update(workspaceId, schedule.id, { events: next });
         setEditingEvents(false);
         onChanged();
     }, [client, workspaceId, schedule.id, onChanged]);

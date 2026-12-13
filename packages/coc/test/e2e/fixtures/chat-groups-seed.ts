@@ -12,11 +12,11 @@
  *
  * The Ralph feature flag defaults off and the shared E2E server config keeps
  * it off, so callers must first
- * `enableGroupFeatures()` (a live PUT /api/admin/config) before loading the SPA.
+ * `enableGroupFeatures()` (a live server-scope settings write) before loading the SPA.
  * The spawned-tree view is default-on and needs no flag.
  */
 
-import { request, seedProcess } from './seed';
+import { seedProcess, updateServerSettings } from './seed';
 
 /** Deterministic ISO timestamp `offsetMinutes` after a fixed base instant. */
 const BASE_MS = Date.UTC(2026, 0, 1, 12, 0, 0);
@@ -30,11 +30,8 @@ export function seededIso(offsetMinutes: number): string {
  * the SPA's next GET /api/config/runtime — call this BEFORE `page.goto`.
  */
 export async function enableGroupFeatures(baseURL: string): Promise<void> {
-    const res = await request(`${baseURL}/api/admin/config`, {
-        method: 'PUT',
-        body: JSON.stringify({
-            'ralph.enabled': true,
-        }),
+    const res = await updateServerSettings(baseURL, {
+        'ralph.enabled': true,
     });
     if (res.status !== 200) {
         throw new Error(`Failed to enable group features: ${res.status} ${res.body}`);

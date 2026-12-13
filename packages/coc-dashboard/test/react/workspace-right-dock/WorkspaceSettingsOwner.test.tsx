@@ -15,6 +15,7 @@ import { WorkspaceSettingsProvider, WorkspaceSettingsSlot } from '../../../src/r
 import { getSpaCocClientErrorMessage } from '../../../src/react/api/cocClient';
 import { RepoGroupSettingsTab } from '../../../src/react/repos/RepoGroupSettingsTab';
 import type { RepoData } from '../../../src/react/repos/repoGrouping';
+import { getWorkspaceSettings, patchWorkspaceSettings } from '../../../src/react/api/settings';
 
 const WS = 'ws-shared';
 const REMOTE = 'remote:server-a:ws-shared';
@@ -74,7 +75,7 @@ describe('Settings concrete owner', () => {
         await client.workspaces.getMcpConfig(WS);
         await client.workspaces.updateInstruction(WS, 'base', { content: 'Draft' });
         await client.skills.getWorkspaceConfig(WS);
-        await client.preferences.patchRepo(WS, { defaultModel: 'example-model' });
+        await patchWorkspaceSettings(WS, { defaultModel: 'example-model' }, client);
         await client.preferences.updateTaskSettings(WS, { folderPaths: ['plans'] });
         await client.preferences.getLlmToolsConfig(WS);
         await client.languageServers.get(WS);
@@ -97,7 +98,7 @@ describe('Settings concrete owner', () => {
         const { client } = createWorkspaceSettingsClient(REMOTE);
         registerCloneBaseUrls([{ workspaceId: WS, serverId: 'server-b', baseUrl: OTHER }]);
         expect(() => createWorkspaceSettingsClient(REMOTE)).toThrow('unavailable');
-        await expect(client.preferences.getRepo(WS)).rejects.toMatchObject({ cause: expect.objectContaining({ message: expect.stringMatching(/connection changed/) }) });
+        await expect(getWorkspaceSettings(WS, client)).rejects.toMatchObject({ cause: expect.objectContaining({ message: expect.stringMatching(/connection changed/) }) });
         registerCloneBaseUrls([{ workspaceId: WS, serverId: 'server-a', baseUrl: OTHER }]);
         await expect(client.workspaces.updateInstruction(WS, 'base', { content: 'Pending' })).rejects.toMatchObject({ cause: expect.objectContaining({ message: expect.stringMatching(/connection changed/) }) });
         expect(network).not.toHaveBeenCalled();

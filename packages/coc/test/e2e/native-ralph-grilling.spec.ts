@@ -3,14 +3,14 @@ import os from 'node:os';
 import path from 'node:path';
 import type { Tool } from '@plusplusoneplusplus/coc-agent-sdk';
 import { test, expect, safeRmSync } from './fixtures/server-fixture';
-import { request, seedWorkspace, seedQueueTask } from './fixtures/seed';
+import { request, seedWorkspace, seedQueueTask, updateServerSettings } from './fixtures/seed';
 
 test('delegated native questions and goal review survive refresh, with no execution before confirmation', async ({ serverUrl, mockAI, page }) => {
     const root = fs.mkdtempSync(path.join(os.tmpdir(), 'native-grill-browser-'));
     const workspaceId = `native-grill-${Date.now().toString(36)}`;
     try {
         await seedWorkspace(serverUrl, workspaceId, 'Native grill', root);
-        const config = await request(`${serverUrl}/api/admin/config`, { method: 'PUT', body: JSON.stringify({ 'ralph.enabled': true }) });
+        const config = await updateServerSettings(serverUrl, { 'ralph.enabled': true });
         expect(config.status).toBe(200);
         let child: { thread: string; sessionId: string } | undefined;
         mockAI.mockSendMessage.mockImplementation(async (opts: { prompt?: string; tools?: Tool<unknown>[] }) => {

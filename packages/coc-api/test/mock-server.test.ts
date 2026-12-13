@@ -7,7 +7,7 @@ import {
     API_VERSION, ChatKind, ChatService, ChatState, ProjectService, ProviderService, ServerService, createCocClient, createCocTransport,
     type WatchChatsResponse,
 } from '../src';
-import { ChecksState, DeviceService, DocumentKind, DocumentService, PairingMode, PullRequestState, ScheduleRunStatus, ScheduleService, decodePairingQr } from '../src';
+import { ChecksState, DeviceService, DocumentKind, DocumentService, PairingMode, PullRequestState, AutomationRunStatus, AutomationService, AutomationState, decodePairingQr } from '../src';
 import { ChangeStage, FileStatus, GitService, RepoService } from '../src';
 import { AutoMergeState, CheckState, PullRequestFilter, PullRequestService } from '../src';
 import { RunState, WorkItemService, WorkItemStatus, WorkItemType } from '../src';
@@ -16,7 +16,7 @@ import { SkillService, SkillSource } from '../src';
 import { ChatMode, DeliveryMode, Role } from '../src';
 import { SandboxCapacityState, SandboxPullRequestOutcome, SandboxService, SandboxState } from '../src';
 import { RemoteServerKind, RemoteServerService, RemoteServerStatus } from '../src';
-import { AdminService, LogLevel, SettingRuntime, SettingSource } from '../src';
+import { AdminService, LogLevel, SettingScopeKind, SettingService, SettingSource } from '../src';
 import { fromJson, toJson } from '@bufbuild/protobuf';
 import { ValueSchema } from '@bufbuild/protobuf/wkt';
 import { createMockServices, startMockCocServer, type MockCocServer } from '../src/mock';
@@ -367,17 +367,26 @@ describe('mock CoC server', () => {
         ]);
     });
 
-    it('lists, toggles and runs schedules', async () => {
-        const schedules = client(ScheduleService);
-        expect((await schedules.listSchedules({ projectId: 'proj-coc' })).schedules.map(s => s.id)).toEqual(['sched-standup', 'sched-deps']);
-        expect((await schedules.listSchedules({})).schedules).toHaveLength(3);
-        const off = await schedules.updateSchedule({ id: 'sched-standup', enabled: false });
-        expect(off.schedule).toMatchObject({ enabled: false });
-        expect(off.schedule?.nextRunAt).toBeUndefined();
-        const run = await schedules.runSchedule({ id: 'sched-deps' });
-        expect(run.run?.status).toBe(ScheduleRunStatus.RUNNING);
-        expect(run.schedule).toMatchObject({ running: true });
-        await expect(schedules.runSchedule({ id: 'nope' })).rejects.toMatchObject({ code: Code.NotFound });
+    it('lists, creates, updates, runs and deletes automations', async () => {
+        const automations = client(AutomationService);
+        expect((await automations.listAutomations({ projectId: 'proj-coc' })).automations.map(a => a.id)).toEqual(['auto-standup', 'auto-deps']);
+        expect((await automations.listAutomations({ projectId: 'proj-coc', projectOnly: true })).automations).toEqual([]);
+        expect((await automations.listAutomations({})).automations).toHaveLength(3);
+        const off = await automations.updateAutomation({ automation: { id: 'auto-standup', state: AutomationState.PAUSED }, updateMask: { paths: ['state'] } });
+        expect(off.automation).toMatchObject({ state: AutomationState.PAUSED });
+        expect(off.automation?.nextRunAt).toBeUndefined();
+        await expect(automations.updateAutomation({ automation: { id: 'auto-standup' }, updateMask: { paths: ['running'] } })).rejects.toMatchObject({ code: Code.InvalidArgument });
+        const run = await automations.runAutomation({ id: 'auto-deps', text: 'now' });
+        expect(run.run?.status).toBe(AutomationRunStatus.RUNNING);
+        expect(run.automation).toMatchObject({ running: true });
+        expect((await automations.listAutomationRuns({ id: 'auto-deps' })).runs[0].id).toBe(run.run?.id);
+        await expect(automations.runAutomation({ id: 'nope' })).rejects.toMatchObject({ code: Code.NotFound });
+        const made = (await automations.createAutomation({ repoId: 'repo-blog', automation: {
+            name: 'Weekly post', triggers: [{ kind: { case: 'cron', value: { expression: '0 9 * * 1' } } }], action: { prompt: 'Draft a post' } } })).automation!;
+        expect(made).toMatchObject({ repoId: 'repo-blog', state: AutomationState.ACTIVE });
+        await expect(automations.createAutomation({ automation: { name: 'x', action: { prompt: 'y' } } })).rejects.toMatchObject({ code: Code.InvalidArgument });
+        await automations.deleteAutomation({ id: made.id });
+        await expect(automations.getAutomation({ id: made.id })).rejects.toMatchObject({ code: Code.NotFound });
     });
     it('filters chats by state for an inbox across projects', async () => {
         const chats = client(ChatService);
@@ -603,18 +612,40 @@ describe('mock CoC server', () => {
         await rs.removeRemoteServer({ id: added.id });
         await expect(rs.connectRemoteServer({ id: added.id })).rejects.toMatchObject({ code: Code.NotFound });
     });
-    it('lists and updates settings, reads logs and restarts', async () => {
-        const admin = client(AdminService);
-        const sbx = await admin.listSettings({ tab: 'sandboxes' });
-        expect(sbx.settings.map(s => s.key)).toEqual(['sandboxes.hostEnabled', 'sandboxes.maxSandboxes']);
+    it('reads and writes settings at every scope', async () => {
+        const settings = client(SettingService);
         const v = (json: Parameters<typeof fromJson<typeof ValueSchema>>[1]) => fromJson(ValueSchema, json);
-        await expect(admin.updateSettings({ values: { 'theme': v('neon') } })).rejects.toMatchObject({ code: Code.InvalidArgument });
-        const done = await admin.updateSettings({ values: { 'theme': v('light'), 'serve.port': v(4100) } });
+        const json = (m: { [k: string]: Parameters<typeof toJson<typeof ValueSchema>>[1] }) => Object.fromEntries(Object.entries(m).map(([k, x]) => [k, toJson(ValueSchema, x)]));
+        const sbx = await settings.listSettingDefinitions({ tab: 'sandboxes' });
+        expect(sbx.definitions.map(d => d.key)).toEqual(['sandboxes.hostEnabled', 'sandboxes.maxSandboxes']);
+        const server = { kind: SettingScopeKind.SERVER };
+        const before = await settings.getSettings({ scope: server, keys: ['theme', 'serve.port'] });
+        expect(json(before.values)).toEqual({ theme: 'dark', 'serve.port': 4000 });
+        expect(before.sources.theme).toBe(SettingSource.FILE);
+        await expect(settings.updateSettings({ scope: server, values: { theme: v('neon') } })).rejects.toMatchObject({ code: Code.InvalidArgument });
+        await expect(settings.updateSettings({ scope: server, values: { nope: v(1) } })).rejects.toMatchObject({ code: Code.InvalidArgument });
+        const done = await settings.updateSettings({ scope: server, values: { theme: v('light'), 'serve.port': v(4100) } });
         expect(done.restartRequired).toBe(true);
-        expect(done.revision).toBe(sbx.revision + 1n);
-        const theme = done.settings.find(s => s.key === 'theme')!;
-        expect([toJson(ValueSchema, theme.value!), theme.source]).toEqual(['light', SettingSource.FILE]);
-        expect(done.settings.find(s => s.key === 'serve.port')?.runtime).toBe(SettingRuntime.RESTART_REQUIRED);
+        expect(done.revision).toBe(before.revision + 1n);
+        expect(toJson(ValueSchema, done.values.serve!)).toEqual({ port: 4100 });
+        await expect(settings.updateSettings({ scope: server, removeKeys: ['theme'] })).rejects.toMatchObject({ code: Code.InvalidArgument });
+        await settings.updateSettings({ scope: server, values: { defaultModel: v('gpt-5') } });
+        const cleared = await settings.updateSettings({ scope: server, removeKeys: ['defaultModel'] });
+        expect([toJson(ValueSchema, cleared.values.defaultModel!), cleared.sources.defaultModel]).toEqual([null, SettingSource.DEFAULT]);
+
+        const user = { kind: SettingScopeKind.USER };
+        await settings.updateSettings({ scope: user, values: { theme: v('dark'), recentSkills: v(['a']) } });
+        const prefs = await settings.updateSettings({ scope: user, values: { theme: v('light') }, removeKeys: ['recentSkills'] });
+        expect(json(prefs.values)).toEqual({ theme: 'light' });
+        const ws = { kind: SettingScopeKind.WORKSPACE, id: 'repo-1' };
+        await settings.updateSettings({ scope: ws, values: { filesViewMode: v('tree') } });
+        expect(json((await settings.getSettings({ scope: ws })).values)).toEqual({ filesViewMode: 'tree' });
+        expect(json((await settings.getSettings({ scope: { kind: SettingScopeKind.WORKSPACE, id: 'repo-2' } })).values)).toEqual({});
+        await expect(settings.getSettings({ scope: { kind: SettingScopeKind.WORKSPACE } })).rejects.toMatchObject({ code: Code.InvalidArgument });
+        await expect(settings.getSettings({ scope: { kind: SettingScopeKind.CHAT, id: 'c' } })).rejects.toMatchObject({ code: Code.Unimplemented });
+    });
+    it('reads logs and restarts', async () => {
+        const admin = client(AdminService);
         const logs = await admin.listLogs({ minLevel: LogLevel.WARN });
         expect(logs.entries.map(e => e.level)).toEqual([LogLevel.ERROR, LogLevel.WARN]);
         expect(logs.entries[0].fields).toEqual({ line: 5 });

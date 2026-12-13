@@ -3,6 +3,7 @@ import { useCocClient } from '../../../repos/cloneRouting';
 import { getRepoPreferences, patchRepoPreferences } from '../../../api/repoPreferences';
 import { getSpaCocClientErrorMessage } from '../../../api/cocClient';
 import { useRequestScope } from '../../../hooks/useRequestScope';
+import { getUserPreferences, patchUserPreferences } from '../../../api/settings';
 
 export function usePreferenceTemplates<T extends { id: string }>(
     wsId: string | undefined,
@@ -25,7 +26,7 @@ export function usePreferenceTemplates<T extends { id: string }>(
         const initial = templatesRef.current;
         void (async () => {
             try {
-                const prefs = wsId ? await getRepoPreferences(client, wsId) : await client.preferences.getGlobal();
+                const prefs = wsId ? await getRepoPreferences(client, wsId) : await getUserPreferences(client);
                 if (!cancelled && isCurrent() && templatesRef.current === initial) {
                     const saved: unknown = prefs[key];
                     const entries = Array.isArray(saved) ? saved.filter(isTemplate) : [];
@@ -53,7 +54,7 @@ export function usePreferenceTemplates<T extends { id: string }>(
         void (async () => {
             try {
                 if (wsId) await patchRepoPreferences(client, wsId, patch);
-                else await client.preferences.patchGlobal(patch);
+                else await patchUserPreferences(patch, client);
             } catch (err) {
                 if (isCurrent()) setError(getSpaCocClientErrorMessage(err, 'Failed to save templates'));
             }

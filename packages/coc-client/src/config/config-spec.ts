@@ -6,7 +6,7 @@
  *   - CLIConfig / ResolvedCLIConfig types and DEFAULT_CONFIG    (config.ts)
  *   - the config-file zod schema                                (config/schema.ts)
  *   - ADMIN_SETTING_DEFINITIONS: leaves with `runtime` set      (config/admin-setting-definitions.ts)
- *     → PUT /api/admin/config validation + merge, runtime dashboard flags,
+ *     → SettingService (SERVER scope) validation + merge, runtime dashboard flags,
  *       the admin Features card UI
  *   - resolved-config merge + per-field source tracking         (config/namespace-registry.ts)
  *
