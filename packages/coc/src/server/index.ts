@@ -837,7 +837,7 @@ export async function createExecutionServer(options: ExecutionServerOptions = {}
     // fetch/pull/push run by CoC send the connected account for the repo.
     const disposeGitNetworkCredentials = registerGitNetworkCredentials(dataDir, store);
     // Agents' own git commands ask `coc git-credential` for the same account.
-    const disposeAgentGitCredentials = startAgentGitCredentials(dataDir, store,
+    const disposeAgentGitCredentials = await startAgentGitCredentials(dataDir, store,
         error => getServerLogger().warn({ error }, 'Could not set up the Git credential helper'));
     for (const ws of allWorkspaces) {
         await scheduleManager.registerWorkspacePath(ws.id, ws.rootPath);

@@ -164,15 +164,23 @@ export async function applyAgentGitCredentials(dataDir: string, cli = cocCliPath
 }
 
 /**
- * Server start: write the roots map, apply the helper, and re-apply both
- * whenever accounts change. Returns a disposer.
+ * Server start: write the roots map and apply the helper (awaited, so nothing
+ * is still writing into the data dir once startup returns), then re-apply
+ * both whenever accounts change. Without a connected GitHub account nothing
+ * is written. Returns a disposer.
  */
-export function startAgentGitCredentials(dataDir: string, store: Pick<ProcessStore, 'getWorkspaces'>, onError: (error: unknown) => void = () => undefined): () => void {
-    const refresh = () => {
-        void writeGitRootsMap(dataDir, store).then(() => applyAgentGitCredentials(dataDir)).catch(onError);
+export async function startAgentGitCredentials(dataDir: string, store: Pick<ProcessStore, 'getWorkspaces'>, onError: (error: unknown) => void = () => undefined): Promise<() => void> {
+    const refresh = async () => {
+        try {
+            const hasGitHub = (await getAccountsService(dataDir).list()).accounts.some(a => a.provider === 'github');
+            if (hasGitHub) await writeGitRootsMap(dataDir, store);
+            await applyAgentGitCredentials(dataDir);
+        } catch (error) {
+            onError(error);
+        }
     };
-    refresh();
-    return onAccountsChanged(dataDir, refresh);
+    await refresh();
+    return onAccountsChanged(dataDir, () => { void refresh(); });
 }
 
 /** Test hook: forget what {@link applyAgentGitCredentials} saw. */

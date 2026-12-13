@@ -9,6 +9,7 @@ import {
     credentialForRequest,
     parseCredentialRequest,
     resetAgentGitCredentialsForTests,
+    startAgentGitCredentials,
     runGitCredentialHelper,
     writeGitRootsMap,
 } from '../../../src/server/accounts/git-credential-helper';
@@ -106,5 +107,17 @@ describe('git credential helper for agents', () => {
 
         await applyAgentGitCredentials(dataDir, path.join(dataDir, 'missing.js'), env);
         expect(env.GIT_CONFIG_COUNT).toBe('1');
+    });
+    it('writes nothing into the data dir at startup without a connected GitHub account', async () => {
+        const dispose = await startAgentGitCredentials(dataDir, store);
+        dispose();
+        expect(fs.readdirSync(dataDir)).toEqual([]);
+    });
+
+    it('writes the roots map at startup when a GitHub account is connected', async () => {
+        writeAccounts({ accounts: [gh('me')], defaults: { 'github.com': 'me' } }, { 'github:github.com:me': 'ghp_me' });
+        const dispose = await startAgentGitCredentials(dataDir, store);
+        dispose();
+        expect(JSON.parse(fs.readFileSync(path.join(dataDir, 'accounts-git-roots.json'), 'utf8'))).toEqual([{ root, repoId: 'ws-app' }]);
     });
 });
