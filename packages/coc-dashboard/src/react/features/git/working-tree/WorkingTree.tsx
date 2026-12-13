@@ -17,6 +17,7 @@ import { FlatFileList, FileTreeView, buildFileTree, compactFolders, STATUS_COLOR
 import type { FileChange, FileNode } from '../diff/FileTree';
 import { useFilesViewMode } from '../hooks/useFilesViewMode';
 import { CommitMessageModal, type CommitScope } from './CommitMessageModal';
+import { gitRun } from '../../../api/gitRun';
 
 // ─────────────────────────────────────────────────────────────────────────────
 // Types
@@ -444,13 +445,13 @@ export function WorkingTree({ workspaceId, attachmentDestinationId, repoRoot, on
         try {
             let result: { success: boolean; error?: string };
             if (action === 'stage') {
-                result = await cloneClient.git.stageFile(workspaceId, filePath);
+                result = await gitRun(cloneClient).stageFile(workspaceId, filePath);
             } else if (action === 'unstage') {
-                result = await cloneClient.git.unstageFile(workspaceId, filePath);
+                result = await gitRun(cloneClient).unstageFile(workspaceId, filePath);
             } else if (action === 'discard') {
-                result = await cloneClient.git.discardFile(workspaceId, filePath);
+                result = await gitRun(cloneClient).discardFile(workspaceId, filePath);
             } else {
-                result = await cloneClient.git.deleteUntrackedFile(workspaceId, filePath);
+                result = await gitRun(cloneClient).deleteUntrackedFile(workspaceId, filePath);
             }
             if (result.success === false) throw new Error(result.error || `${action} failed`);
             await fetchChanges();
@@ -466,7 +467,7 @@ export function WorkingTree({ workspaceId, attachmentDestinationId, repoRoot, on
         setStagingAll(true);
         setActionError(null);
         try {
-            const result = await cloneClient.git.stageFiles(workspaceId, files.map(f => f.filePath));
+            const result = await gitRun(cloneClient).stageFiles(workspaceId, files.map(f => f.filePath));
             if (result.success === false) {
                 throw new Error(result.errors?.join(', ') || 'Stage failed');
             }
@@ -483,7 +484,7 @@ export function WorkingTree({ workspaceId, attachmentDestinationId, repoRoot, on
         setStagingAll(true);
         setActionError(null);
         try {
-            const result = await cloneClient.git.unstageFiles(workspaceId, files.map(f => f.filePath));
+            const result = await gitRun(cloneClient).unstageFiles(workspaceId, files.map(f => f.filePath));
             if (result.success === false) {
                 throw new Error(result.errors?.join(', ') || 'Unstage failed');
             }
@@ -503,7 +504,7 @@ export function WorkingTree({ workspaceId, attachmentDestinationId, repoRoot, on
         setDiscardingAll(true);
         setActionError(null);
         try {
-            const result = await cloneClient.git.discardAllChanges(workspaceId);
+            const result = await gitRun(cloneClient).discardAllChanges(workspaceId);
             if (result.success === false) {
                 setActionError(result.errors?.length ? result.errors.join('; ') : 'Discard all failed');
             }
@@ -535,7 +536,7 @@ export function WorkingTree({ workspaceId, attachmentDestinationId, repoRoot, on
         [cloneClient, workspaceId],
     );
     const commitWorkingTree = useCallback(async (message: string) => {
-        await cloneClient.git.commitWorkingTree(workspaceId, message);
+        await gitRun(cloneClient).commitWorkingTree(workspaceId, message);
         setCommitDialogScope(null);
         setActionError(null);
         await fetchChanges();

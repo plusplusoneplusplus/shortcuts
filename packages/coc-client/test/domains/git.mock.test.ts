@@ -70,32 +70,26 @@ describe('GitClient mock server contract', () => {
     expectGetRequest(mock.requests[2], '/api/workspaces/repo%2Fa/git/branch-range/diff');
   });
 
-  it('calls branch, working-tree, and binding routes through encoded workspace paths', async () => {
+  it('reads branch, working-tree, and binding routes through encoded workspace paths', async () => {
     mock = await startMockServer();
     mock.on('GET', '/api/workspaces/repo%2Fa/git/branches', {
       body: { local: { branches: [{ name: 'feature/a', isCurrent: false, isRemote: false }], totalCount: 1, hasMore: false } },
     });
-    mock.on('POST', '/api/workspaces/repo%2Fa/git/branches/switch', { body: { success: true } });
     mock.on('GET', '/api/workspaces/repo%2Fa/git/changes', {
       body: { changes: [{ filePath: 'src/app.ts', status: 'M', stage: 'unstaged', repositoryRoot: 'repo', repositoryName: 'repo' }], repoState: { operation: 'none', conflictFiles: [] } },
     });
-    mock.on('POST', '/api/workspaces/repo%2Fa/git/changes/stage', { body: { success: true } });
     mock.on('GET', '/api/workspaces/repo%2Fa/commit-chat-bindings/abc123', { body: { commitHash: 'abc123', taskId: 'task-1' } });
     const client = createClient(mock);
 
     await expect(client.git.listBranches('repo/a', { type: 'local', search: 'feature/a' })).resolves.toEqual({
       local: { branches: [{ name: 'feature/a', isCurrent: false, isRemote: false }], totalCount: 1, hasMore: false },
     });
-    await expect(client.git.switchBranch('repo/a', 'feature/a')).resolves.toEqual({ success: true });
     await expect(client.git.getWorkingTreeChanges('repo/a')).resolves.toMatchObject({ changes: [{ filePath: 'src/app.ts' }] });
-    await expect(client.git.stageFile('repo/a', 'src/app.ts')).resolves.toEqual({ success: true });
     await expect(client.git.getCommitChatBinding('repo/a', 'abc123')).resolves.toEqual({ commitHash: 'abc123', taskId: 'task-1' });
 
     expectGetRequest(mock.requests[0], '/api/workspaces/repo%2Fa/git/branches', { type: 'local', search: 'feature/a' });
-    expectPostRequest(mock.requests[1], '/api/workspaces/repo%2Fa/git/branches/switch', { name: 'feature/a' });
-    expectGetRequest(mock.requests[2], '/api/workspaces/repo%2Fa/git/changes');
-    expectPostRequest(mock.requests[3], '/api/workspaces/repo%2Fa/git/changes/stage', { filePath: 'src/app.ts' });
-    expectGetRequest(mock.requests[4], '/api/workspaces/repo%2Fa/commit-chat-bindings/abc123');
+    expectGetRequest(mock.requests[1], '/api/workspaces/repo%2Fa/git/changes');
+    expectGetRequest(mock.requests[2], '/api/workspaces/repo%2Fa/commit-chat-bindings/abc123');
   });
 
   it('exports and applies commit patches through typed patch-transfer routes', async () => {

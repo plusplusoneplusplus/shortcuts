@@ -1,15 +1,14 @@
 /**
- * Endpoints for listing working-tree changes, staging, unstaging, discarding,
- * reverting one status row,
- * batch stage/unstage, deleting untracked files, per-file working-tree diffs, and
- * both full-text sides of a working-tree file.
+ * Working-tree reads: the change list, AI commit message, per-file diffs and
+ * both full-text sides of a working-tree file. Staging, discarding, reverting
+ * and committing are `GitService.Run` (`../rpc/git-service.ts`).
  */
 
 import { WorkingTreeService, BranchService, loadWorkingTreePatch } from '@plusplusoneplusplus/forge';
 import { NativeAddonLoadError } from '@plusplusoneplusplus/coc-native';
-import { internalError, badRequest, handleAPIError, missingFields, notFound } from '../errors';
+import { internalError, badRequest, handleAPIError, notFound } from '../errors';
 import { gitCache } from '../git/git-cache';
-import { gitCharToStatus, gitStatusToChar, patchContentResponse } from '../git/git-response';
+import { gitStatusToChar, patchContentResponse } from '../git/git-response';
 import {
     WORKING_TREE_CONTENT_STAGES,
     createWorkingTreeContentIO,
@@ -26,7 +25,7 @@ import { createLocalPatchRoute, DIFF_LINE_LIMIT } from './api-shared';
 import { createRoute, asBool } from './route-utils';
 
 export function registerGitWorkingTreeRoutes(ctx: ApiRouteContext): void {
-    const { routes, store, getWsServer, dataDir } = ctx;
+    const { routes, store, dataDir } = ctx;
     const workingTreeService = new WorkingTreeService();
     const branchService = new BranchService();
 
@@ -80,150 +79,6 @@ export function registerGitWorkingTreeRoutes(ctx: ApiRouteContext): void {
         },
     }));
 
-    // POST /api/workspaces/:id/git/changes/stage — Stage a file
-    routes.push(createRoute({
-        method: 'POST',
-        pattern: /^\/api\/workspaces\/([^/]+)\/git\/changes\/stage$/,
-        handler: async ({ req, res, match }) => {
-            const ws = await resolveWorkspaceOrFail(store, match, res);
-            if (!ws) return;
-            const id = ws.id;
-
-            const body = await parseBodyOrReject(req, res);
-            if (body === null) return;
-            if (typeof body.filePath !== 'string') return void handleAPIError(res, missingFields(['filePath']));
-
-            const result = await workingTreeService.stageFile(ws.rootPath, body.filePath);
-            getWsServer?.()?.broadcastGitChanged(id, 'stage');
-            return result;
-        },
-    }));
-
-    // POST /api/workspaces/:id/git/changes/unstage — Unstage a file
-    routes.push(createRoute({
-        method: 'POST',
-        pattern: /^\/api\/workspaces\/([^/]+)\/git\/changes\/unstage$/,
-        handler: async ({ req, res, match }) => {
-            const ws = await resolveWorkspaceOrFail(store, match, res);
-            if (!ws) return;
-            const id = ws.id;
-
-            const body = await parseBodyOrReject(req, res);
-            if (body === null) return;
-            if (typeof body.filePath !== 'string') return void handleAPIError(res, missingFields(['filePath']));
-
-            const result = await workingTreeService.unstageFile(ws.rootPath, body.filePath);
-            getWsServer?.()?.broadcastGitChanged(id, 'unstage');
-            return result;
-        },
-    }));
-
-    // POST /api/workspaces/:id/git/changes/discard — Discard unstaged changes
-    routes.push(createRoute({
-        method: 'POST',
-        pattern: /^\/api\/workspaces\/([^/]+)\/git\/changes\/discard$/,
-        handler: async ({ req, res, match }) => {
-            const ws = await resolveWorkspaceOrFail(store, match, res);
-            if (!ws) return;
-            const id = ws.id;
-
-            const body = await parseBodyOrReject(req, res);
-            if (body === null) return;
-            if (typeof body.filePath !== 'string') return void handleAPIError(res, missingFields(['filePath']));
-
-            const result = await workingTreeService.discardChanges(ws.rootPath, body.filePath);
-            getWsServer?.()?.broadcastGitChanged(id, 'discard');
-            return result;
-        },
-    }));
-
-    // POST /api/workspaces/:id/git/changes/revert — Revert one status row after a fresh status check
-    routes.push(createRoute({
-        method: 'POST',
-        pattern: /^\/api\/workspaces\/([^/]+)\/git\/changes\/revert$/,
-        handler: async ({ req, res, match }) => {
-            const ws = await resolveWorkspaceOrFail(store, match, res);
-            if (!ws) return;
-
-            const body = await parseBodyOrReject(req, res);
-            if (body === null) return;
-            const stages = WORKING_TREE_CONTENT_STAGES as readonly string[];
-            const isRow = (row: any) => row && typeof row.filePath === 'string' && stages.includes(row.stage)
-                && typeof row.status === 'string' && (row.originalPath === undefined || typeof row.originalPath === 'string');
-            if (typeof body.filePath !== 'string' || !stages.includes(body.stage) || !Array.isArray(body.expected) || !body.expected.every(isRow)) {
-                return void handleAPIError(res, missingFields(['filePath', 'stage', 'expected']));
-            }
-            const paths = [body.filePath, ...body.expected.flatMap((row: any) => [row.filePath, row.originalPath ?? []].flat())];
-            if (paths.some(p => !resolveWorkingTreePath(ws.rootPath, p))) {
-                return void handleAPIError(res, badRequest('Path is outside the workspace'));
-            }
-
-            const result = await workingTreeService.revertChange(ws.rootPath, {
-                filePath: body.filePath,
-                stage: body.stage,
-                expected: body.expected.map((row: any) => ({
-                    filePath: row.filePath, stage: row.stage, status: gitCharToStatus(row.status) as any,
-                    ...(row.originalPath ? { originalPath: row.originalPath } : {}),
-                })),
-            });
-            if (result.success) getWsServer?.()?.broadcastGitChanged(ws.id, 'revert');
-            return result;
-        },
-    }));
-
-    // POST /api/workspaces/:id/git/changes/stage-batch — Stage multiple files at once
-    routes.push(createRoute({
-        method: 'POST',
-        pattern: /^\/api\/workspaces\/([^/]+)\/git\/changes\/stage-batch$/,
-        handler: async ({ req, res, match }) => {
-            const ws = await resolveWorkspaceOrFail(store, match, res);
-            if (!ws) return;
-            const id = ws.id;
-
-            const body = await parseBodyOrReject(req, res);
-            if (body === null) return;
-            if (!Array.isArray(body.filePaths)) return void handleAPIError(res, missingFields(['filePaths']));
-
-            const result = await workingTreeService.stageFiles(ws.rootPath, body.filePaths);
-            getWsServer?.()?.broadcastGitChanged(id, 'stage-batch');
-            return result;
-        },
-    }));
-
-    // POST /api/workspaces/:id/git/changes/unstage-batch — Unstage multiple files at once
-    routes.push(createRoute({
-        method: 'POST',
-        pattern: /^\/api\/workspaces\/([^/]+)\/git\/changes\/unstage-batch$/,
-        handler: async ({ req, res, match }) => {
-            const ws = await resolveWorkspaceOrFail(store, match, res);
-            if (!ws) return;
-            const id = ws.id;
-
-            const body = await parseBodyOrReject(req, res);
-            if (body === null) return;
-            if (!Array.isArray(body.filePaths)) return void handleAPIError(res, missingFields(['filePaths']));
-
-            const result = await workingTreeService.unstageFiles(ws.rootPath, body.filePaths);
-            getWsServer?.()?.broadcastGitChanged(id, 'unstage-batch');
-            return result;
-        },
-    }));
-
-    // POST /api/workspaces/:id/git/changes/discard-all — Discard ALL working-tree changes
-    routes.push(createRoute({
-        method: 'POST',
-        pattern: /^\/api\/workspaces\/([^/]+)\/git\/changes\/discard-all$/,
-        handler: async ({ res, match }) => {
-            const ws = await resolveWorkspaceOrFail(store, match, res);
-            if (!ws) return;
-            const id = ws.id;
-
-            const result = await workingTreeService.discardAll(ws.rootPath);
-            getWsServer?.()?.broadcastGitChanged(id, 'discard-all');
-            return result;
-        },
-    }));
-
     // POST /api/workspaces/:id/git/commit-message/generate — AI commit message for
     // what a commit would take now: staged files if any are staged, else everything.
     routes.push(createRoute({
@@ -248,46 +103,6 @@ export function registerGitWorkingTreeRoutes(ctx: ApiRouteContext): void {
                 return void sendJSON(res, result.unavailable ? 503 : 502, { error: result.error, ...summary });
             }
             return { message: result.message, ...summary };
-        },
-    }));
-
-    // POST /api/workspaces/:id/git/commit — Commit with the given message (smart commit:
-    // staged files only when anything is staged, otherwise all changes incl. untracked).
-    routes.push(createRoute({
-        method: 'POST',
-        pattern: /^\/api\/workspaces\/([^/]+)\/git\/commit$/,
-        handler: async ({ req, res, match }) => {
-            const ws = await resolveWorkspaceOrFail(store, match, res);
-            if (!ws) return;
-            const body = await parseBodyOrReject(req, res);
-            if (body === null) return;
-            if (typeof body.message !== 'string' || !body.message.trim()) {
-                return void handleAPIError(res, missingFields(['message']));
-            }
-
-            const result = await workingTreeService.commitChanges(ws.rootPath, body.message);
-            if (!result.success) {
-                return void handleAPIError(res, badRequest(result.error || 'Commit failed'));
-            }
-            gitCache.invalidateMutable(ws.id);
-            getWsServer?.()?.broadcastGitChanged(ws.id, 'commit');
-            return { hash: result.hash, mode: result.mode, fileCount: result.fileCount };
-        },
-    }));
-
-    // DELETE /api/workspaces/:id/git/changes/untracked — Delete an untracked file
-    routes.push(createRoute({
-        method: 'DELETE',
-        pattern: /^\/api\/workspaces\/([^/]+)\/git\/changes\/untracked$/,
-        handler: async ({ req, res, match }) => {
-            const ws = await resolveWorkspaceOrFail(store, match, res);
-            if (!ws) return;
-
-            const body = await parseBodyOrReject(req, res);
-            if (body === null) return;
-            if (typeof body.filePath !== 'string') return void handleAPIError(res, missingFields(['filePath']));
-
-            return await workingTreeService.deleteUntrackedFile(ws.rootPath, body.filePath);
         },
     }));
 
