@@ -253,7 +253,7 @@ policies. See [LLM tools](llm-tools.md#create_pull_request) for polling invarian
 |--------|------|-------------|
 | POST | `/api/workspaces/:workspaceId/triggers` | Create/reuse owner PR monitor with `{ processId, event: { type: 'condition-monitor', monitor: 'ci-failure', originId, prId, repairScope?, pollIntervalMs? } }`; unbound owner → `409` |
 | POST | `/api/workspaces/:workspaceId/triggers/repair` | One manual CI repair using the same writer; does not authorize conflicts or arm polling; competing/ambiguous writer → `409` |
-| GET | `/api/workspaces/:workspaceId/triggers` | List monitor scope, persisted repair status and in-flight writer state; `?include=sentinel` adds every chat's listed Sentinel rules (same filter as the Sentinel list) for the repo Automations system watchers |
+| GET | `/api/workspaces/:workspaceId/triggers` | List monitor scope, persisted repair status and in-flight writer state; triggers bound to (legacy) Sentinel To-dos are never listed |
 | PATCH/DELETE | `/api/workspaces/:workspaceId/triggers/:triggerId` | Pause/resume/disarm; preserves admitted repair ownership until completion |
 
 ## Task Groups

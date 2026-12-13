@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { TriggersClient, type CreateTriggerRequest, type CreateSentinelOvertureRequest, type Trigger } from '../../src';
+import { TriggersClient, type CreateTriggerRequest, type Trigger } from '../../src';
 import { createMockAdapter } from './helpers';
 
 function makeTrigger(overrides: Partial<Trigger> = {}): Trigger {
@@ -28,23 +28,6 @@ function makeTrigger(overrides: Partial<Trigger> = {}): Trigger {
 }
 
 describe('TriggersClient', () => {
-  it('serializes date authoring, capabilities and confirmed catch-up on the exact owner path', async () => {
-    const adapter = createMockAdapter({ trigger: makeTrigger(), dateTime: true });
-    const client = new TriggersClient(adapter);
-    const input = { itemId: 'item', instruction: 'Review only', event: {
-      type: 'date-time' as const, firesAt: '2027-01-01T12:00:00.000Z', timeZone: 'UTC', localTime: '2027-01-01T12:00',
-    } };
-    await client.sentinelTodoCapabilities('owner/clone', 'sentinel/id');
-    await client.createSentinelTodo('owner/clone', 'sentinel/id', { ...input, idempotencyKey: 'draft' });
-    await client.editSentinelTodo('owner/clone', 'sentinel/id', 'rule/id', { ...input, expectedRevision: 2 });
-    await client.resumeSentinelTodo('owner/clone', 'sentinel/id', 'rule/id', 3, true);
-    expect(adapter.calls).toMatchObject([
-      { path: '/workspaces/owner%2Fclone/sentinel-todos/sentinel%2Fid/triggers/capabilities' },
-      { path: '/workspaces/owner%2Fclone/sentinel-todos/sentinel%2Fid/triggers', options: { body: input } },
-      { path: '/workspaces/owner%2Fclone/sentinel-todos/sentinel%2Fid/triggers/rule%2Fid', options: { body: { ...input, expectedRevision: 2 } } },
-      { path: '/workspaces/owner%2Fclone/sentinel-todos/sentinel%2Fid/triggers/rule%2Fid/resume', options: { body: { expectedRevision: 3, confirmed: true } } },
-    ]);
-  });
   it('carries explicit scope upgrades and serializes manual repairs on the owning server route', async () => {
     const trigger = makeTrigger();
     const adapter = createMockAdapter({ trigger });
@@ -118,30 +101,4 @@ describe('TriggersClient', () => {
     await expect(client.listAll()).resolves.toEqual([]);
   });
 
-  it('routes all Sentinel rule operations to the qualified owner with revisions and confirmation', async () => {
-    const trigger = makeTrigger();
-    const preview = { pr: { url: 'https://github.com/example/repo/pull/1' }, snapshot: { title: 'PR', status: 'open' } };
-    const adapter = createMockAdapter({ trigger, triggers: [trigger], deleted: true, ...preview });
-    const client = new TriggersClient(adapter);
-    const input = {
-      itemId: 'item-1', prUrl: preview.pr.url, instruction: 'Ship', workspaceId: 'picked', originId: 'origin',
-    };
-    await expect(client.listSentinelTodo('owner/repo', 'sentinel/chat')).resolves.toEqual([trigger]);
-    await expect(client.previewSentinelTodo('owner/repo', 'sentinel/chat', { prUrl: input.prUrl })).resolves.toMatchObject(preview);
-    await expect(client.createSentinelTodo('owner/repo', 'sentinel/chat', { ...input, idempotencyKey: 'draft-1' })).resolves.toEqual(trigger);
-    await expect(client.editSentinelTodo('owner/repo', 'sentinel/chat', 'rule/1', { ...input, expectedRevision: 2 })).resolves.toEqual(trigger);
-    await client.pauseSentinelTodo('owner/repo', 'sentinel/chat', 'rule/1', 3);
-    await client.resumeSentinelTodo('owner/repo', 'sentinel/chat', 'rule/1', 4);
-    await client.runSentinelTodoNow('owner/repo', 'sentinel/chat', 'rule/1', 5);
-    await expect(client.removeSentinelTodo('owner/repo', 'sentinel/chat', 'rule/1', 6)).resolves.toMatchObject({ deleted: true });
-    const base = '/workspaces/owner%2Frepo/sentinel-todos/sentinel%2Fchat/triggers';
-    expect(adapter.calls.map(call => call.path)).toEqual([
-      base, `${base}/preview`, base, `${base}/rule%2F1`, `${base}/rule%2F1/pause`,
-      `${base}/rule%2F1/resume`, `${base}/rule%2F1/run-now`, `${base}/rule%2F1`,
-    ]);
-    expect(adapter.calls[3].options).toEqual({ method: 'PATCH', body: { ...input, expectedRevision: 2 } });
-    expect(adapter.calls[2].options).toEqual({ method: 'POST', body: { ...input, idempotencyKey: 'draft-1' } });
-    expect(adapter.calls[6].options).toEqual({ method: 'POST', body: { expectedRevision: 5, confirmed: true } });
-    expect(adapter.calls[7].options).toEqual({ method: 'DELETE', body: { expectedRevision: 6 } });
-  });
 });
