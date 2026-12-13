@@ -336,6 +336,12 @@ export declare function decodeKeychainValue(value: string): string
 export declare function deleteNotesEntry(root: string, path: string, options: NotesEntryOptions): Promise<NotesDeleteResult>
 
 /**
+ * A short English summary of `expr`, or `expr` unchanged when it has no
+ * common shape. Never throws.
+ */
+export declare function describeCronExpression(expr: string): string
+
+/**
  * Run `git -C <repoRoot> <args>` and resolve with its trimmed stdout.
  *
  * No shell is involved, so arguments containing spaces need no quoting. A
@@ -1067,6 +1073,13 @@ export interface NativeWatchSubscriptionOptions {
   debounceMs: number
 }
 
+/**
+ * The first minute after `afterMs` that `expr` matches in the IANA zone
+ * `timeZone` (UTC when unknown), as epoch milliseconds, or `null` when
+ * nothing matches within 366 days. Throws as `validateCronExpression` does.
+ */
+export declare function nextCronTimeMs(expr: string, afterMs: number, timeZone: string): number | null
+
 /** Which regime a content read or write runs under. */
 export interface NotesContentOptions {
   /** The managed default root, with the absolute-path escape hatch. */
@@ -1436,6 +1449,16 @@ export interface TranscriptStoreStats {
   /** Files the metadata cache holds now. */
   cachedFiles: number
 }
+
+/**
+ * Throw when `expr` is not a five-field cron expression; return otherwise.
+ *
+ * The message is the one the TypeScript `parseCron` threw
+ * (`Invalid cron expression: expected 5 fields, got N`), plus
+ * `Invalid cron expression: step must be positive` for a zero step the
+ * TypeScript never returned from.
+ */
+export declare function validateCronExpression(expr: string): void
 
 /**
  * Autosave one note through a `.tmp` sibling and a rename, so no reader ever
