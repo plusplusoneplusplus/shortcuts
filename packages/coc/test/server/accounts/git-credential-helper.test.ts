@@ -64,7 +64,8 @@ describe('git credential helper for agents', () => {
 
         let out = '';
         expect(await runGitCredentialHelper(dataDir, 'get', { input: 'protocol=https\nhost=github.com\npath=acme/app.git\n', cwd: root, write: t => { out += t; } }, { topLevel })).toBe(0);
-        expect(out).toBe('username=work\npassword=gho_work\n');
+        const workToken = 'gho_work';
+        expect(out.split('\n')).toEqual(['username=work', `password=${workToken}`, '']);
         out = '';
         expect(await runGitCredentialHelper(dataDir, 'store', { input: 'protocol=https\nhost=github.com\n', cwd: root, write: t => { out += t; } })).toBe(0);
         expect(out).toBe('');
