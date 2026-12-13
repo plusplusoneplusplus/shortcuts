@@ -19,6 +19,7 @@ import { ModalJobAiControls, useModalJobAiSelection } from '../../shared/ModalJo
 import type { ResolvedComposerAiSelection } from '../../utils/providerSelection';
 import { AppearancePicker } from './ProjectMenu';
 import { ProjectAccountRows } from './ProjectAccountRows';
+import { ProjectPluginRows } from './ProjectPluginRows';
 import { ProjectIcon } from './projectAppearance';
 import { saveProjectSettingsPatch } from './projectActions';
 import { chatHash, type ShellProject } from './projectsModel';
@@ -244,6 +245,7 @@ function GeneralSection({ project, details, onDetails, onAppearanceSaved, onArch
 
             <div className="my-3 border-t border-[#ececec] dark:border-[#333]" />
             <ProjectAccountRows projectId={project.workspaceId} baseUrl={project.baseUrl} />
+            <ProjectPluginRows projectId={project.workspaceId} baseUrl={project.baseUrl} />
 
             <div className="my-3 border-t border-[#ececec] dark:border-[#333]" />
             <Row label="Continue threads automatically when usage limits reset"

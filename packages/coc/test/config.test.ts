@@ -1718,7 +1718,7 @@ timeout: 300
                   "parallel": 12,
                   "persist": false,
                   "plugins": {
-                    "enabled": false,
+                    "enabled": true,
                   },
                   "pullRequests": {
                     "autoClassifyTeam": true,

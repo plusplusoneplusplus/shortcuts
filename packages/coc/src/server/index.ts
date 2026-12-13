@@ -70,6 +70,7 @@ import { coerceChatStyle, setChatStylePromptOverridesProvider } from './executor
 import { buildRuntimeFeatures } from './config/runtime-config-handler';
 import { RuntimeConfigService } from '../config/runtime-config-service';
 import { createQueueRuntimeConfig } from './queue/queue-runtime-config';
+import { registerPluginUpdateJob } from './plugins';
 import { autoUpdateBundledSkills, autoInstallDefaultSkills, autoInstallMyWorkSkills, DEFAULT_SKILLS_SETTINGS } from '@plusplusoneplusplus/forge';
 import { createCLIAIInvoker } from '../ai-invoker';
 import { shortenHostname } from './core/hostname-utils';
@@ -707,6 +708,7 @@ export async function createExecutionServer(options: ExecutionServerOptions = {}
 
     const heapMonitor = new HeapMonitor(resolvedConfig.monitoring.heapCheck);
     heapMonitor.start(backgroundScheduler);
+    registerPluginUpdateJob(backgroundScheduler, dataDir, () => runtimeConfigService.config.plugins?.enabled === true);
 
     // Auto-update stale globally-installed bundled skills (non-blocking on errors)
     if (resolvedConfig.skills.autoUpdate) {

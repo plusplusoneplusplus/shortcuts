@@ -202,13 +202,13 @@ describe('QueueRuntimeConfig — live updates', () => {
         expect(queueConfig.getSensitiveInput()).toEqual({ enabled: true });
     });
 
-    it('re-reads plugins.enabled after an admin edit (default off)', async () => {
+    it('re-reads plugins.enabled after an admin edit (default on)', async () => {
         const queueConfig = createQueueRuntimeConfig(service);
-        expect(queueConfig.getPlugins()).toEqual({ enabled: false });
-
-        await service.updateConfig({ 'plugins.enabled': true });
-
         expect(queueConfig.getPlugins()).toEqual({ enabled: true });
+
+        await service.updateConfig({ 'plugins.enabled': false });
+
+        expect(queueConfig.getPlugins()).toEqual({ enabled: false });
     });
 
     it('re-reads the Ralph final-check loop cap after an admin edit', async () => {
@@ -292,7 +292,7 @@ describe('createFixedQueueRuntimeConfig', () => {
         expect(DEFAULT_QUEUE_RUNTIME_CONFIG.getAskUser())
             .toEqual(DEFAULT_CONFIG.chat.askUser);
         expect(DEFAULT_QUEUE_RUNTIME_CONFIG.getSensitiveInput()).toEqual({ enabled: false });
-        expect(DEFAULT_QUEUE_RUNTIME_CONFIG.getPlugins()).toEqual({ enabled: false });
+        expect(DEFAULT_QUEUE_RUNTIME_CONFIG.getPlugins()).toEqual({ enabled: true });
         expect(DEFAULT_QUEUE_RUNTIME_CONFIG.getRalphFinalCheckPolicy().maxGapFixLoops)
             .toBe(DEFAULT_CONFIG.ralph.finalCheck.maxGapFixLoops);
         // No global folders are invented for a caller that supplied no config.
