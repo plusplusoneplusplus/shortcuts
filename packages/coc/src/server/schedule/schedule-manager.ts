@@ -24,7 +24,8 @@ import type { SqliteScheduleRunPersistence } from './sqlite-schedule-run-persist
 import { loadRepoSchedulesAsync, getRepoScheduleDir } from './repo-schedule-loader';
 import { repoOnBlockError, toOnBlock } from './repo-schedule-on';
 import type { RepoScheduleOverrideStore } from './repo-schedule-overrides';
-import { parseCron, nextCronTime, slugifyName } from '@plusplusoneplusplus/coc-client';
+import { slugifyName } from '@plusplusoneplusplus/coc-client';
+import { nextCronTime, validateCronExpression } from '@plusplusoneplusplus/coc-native';
 import { BackgroundScheduler } from './background-scheduler';
 
 const SCHEDULE_JOB_PREFIX = 'schedule:';
@@ -101,9 +102,9 @@ function normalizeScheduleUpdates(updates: ScheduleUpdates): ScheduleUpdates {
     return { ...updates, mode: normalizeScheduleMode(updates.mode) };
 }
 
-// Re-export cron utilities for backward compatibility
-export { parseCron, nextCronTime, describeCron, slugifyName } from '@plusplusoneplusplus/coc-client';
-export type { CronFields } from '@plusplusoneplusplus/coc-client';
+// Cron parsing and timing are native (coc-native's cron capability).
+export { describeCron, nextCronTime, validateCronExpression } from '@plusplusoneplusplus/coc-native';
+export { slugifyName } from '@plusplusoneplusplus/coc-client';
 
 // Re-export shared types for backward compatibility
 export type {
@@ -233,7 +234,7 @@ export class ScheduleManager extends EventEmitter {
      * Create a new schedule.
      */
     async addSchedule(repoId: string, entry: Omit<ScheduleEntry, 'id' | 'createdAt'>): Promise<ScheduleEntry> {
-        if (entry.cron) parseCron(entry.cron);
+        if (entry.cron) validateCronExpression(entry.cron);
 
         const schedule: ScheduleEntry = {
             ...entry,
@@ -267,7 +268,7 @@ export class ScheduleManager extends EventEmitter {
      * Used for server-managed schedules whose IDs must survive restart.
      */
     async setSchedule(repoId: string, entry: ScheduleEntry): Promise<ScheduleEntry> {
-        if (entry.cron) parseCron(entry.cron);
+        if (entry.cron) validateCronExpression(entry.cron);
 
         const existing = this.schedules.get(repoId)?.get(entry.id);
         const schedule: ScheduleEntry = {
@@ -315,7 +316,7 @@ export class ScheduleManager extends EventEmitter {
             // Apply non-status field updates and write back to YAML
             const { status: _status, ...fieldUpdates } = normalizedUpdates;
             if (Object.keys(fieldUpdates).length > 0) {
-                if (fieldUpdates.cron) parseCron(fieldUpdates.cron);
+                if (fieldUpdates.cron) validateCronExpression(fieldUpdates.cron);
                 const onError = fieldUpdates.events !== undefined ? repoOnBlockError(fieldUpdates.events ?? []) : null;
                 if (onError) throw new Error(onError);
                 applyScheduleUpdates(repoSchedule, fieldUpdates);
@@ -347,7 +348,7 @@ export class ScheduleManager extends EventEmitter {
         if (!schedule) return undefined;
 
         if (normalizedUpdates.cron && normalizedUpdates.cron !== schedule.cron) {
-            parseCron(normalizedUpdates.cron);
+            validateCronExpression(normalizedUpdates.cron);
         }
 
         applyScheduleUpdates(schedule, normalizedUpdates);
