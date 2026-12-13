@@ -43,6 +43,27 @@ pub enum TeamsIc3Request {
         message_id: String,
         reaction: String,
     },
+    EditMessage {
+        conversation_id: String,
+        message_id: String,
+        content: TeamsIc3Content,
+    },
+    DeleteMessage {
+        conversation_id: String,
+        message_id: String,
+    },
+    RemoveReaction {
+        conversation_id: String,
+        message_id: String,
+        reaction: String,
+    },
+    SendTyping {
+        conversation_id: String,
+    },
+    MarkRead {
+        conversation_id: String,
+        up_to_message_id: String,
+    },
 }
 #[napi(discriminant = "kind", discriminant_case = "camelCase", object_from_js = false)]
 pub enum TeamsIc3Result {
@@ -50,12 +71,29 @@ pub enum TeamsIc3Result {
     Messages { page: TeamsIc3HistoryPage },
     Sent { message_id: String },
     ReactionSet {},
+    MessageEdited {},
+    MessageDeleted {},
+    ReactionRemoved {},
+    TypingSent {},
+    ReadMarked {},
 }
 
 enum Request {
     Read(Collection, Option<teams::Cursor>),
     Send(MessageTarget, MessageBody),
     React(ChatId, MessageId, ReactionKey),
+    Edit(ChatId, MessageId, MessageBody),
+    Delete(ChatId, MessageId),
+    Unreact(ChatId, MessageId, ReactionKey),
+    Typing(ChatId),
+    MarkRead(ChatId, MessageId),
+}
+
+fn body(content: TeamsIc3Content) -> MessageBody {
+    match content {
+        TeamsIc3Content::Text { value } => MessageBody::text(value),
+        TeamsIc3Content::Html { value } => MessageBody::html(value),
+    }
 }
 impl Request {
     fn new(request: TeamsIc3Request, read: &RequestState) -> teams::Result<Self> {
@@ -77,10 +115,7 @@ impl Request {
                         conversation_id: ChatId::new(conversation_id)?,
                         thread_root_id: thread_root_id.map(MessageId::new).transpose()?,
                     },
-                    match content {
-                        TeamsIc3Content::Text { value } => MessageBody::text(value),
-                        TeamsIc3Content::Html { value } => MessageBody::html(value),
-                    },
+                    body(content),
                 ))
             }
             TeamsIc3Request::SetReaction { conversation_id, message_id, reaction } => {
@@ -88,6 +123,32 @@ impl Request {
                     ChatId::new(conversation_id)?,
                     MessageId::new(message_id)?,
                     ReactionKey::new(reaction)?,
+                ))
+            }
+            TeamsIc3Request::EditMessage { conversation_id, message_id, content } => {
+                return Ok(Self::Edit(
+                    ChatId::new(conversation_id)?,
+                    MessageId::new(message_id)?,
+                    body(content),
+                ))
+            }
+            TeamsIc3Request::DeleteMessage { conversation_id, message_id } => {
+                return Ok(Self::Delete(ChatId::new(conversation_id)?, MessageId::new(message_id)?))
+            }
+            TeamsIc3Request::RemoveReaction { conversation_id, message_id, reaction } => {
+                return Ok(Self::Unreact(
+                    ChatId::new(conversation_id)?,
+                    MessageId::new(message_id)?,
+                    ReactionKey::new(reaction)?,
+                ))
+            }
+            TeamsIc3Request::SendTyping { conversation_id } => {
+                return Ok(Self::Typing(ChatId::new(conversation_id)?))
+            }
+            TeamsIc3Request::MarkRead { conversation_id, up_to_message_id } => {
+                return Ok(Self::MarkRead(
+                    ChatId::new(conversation_id)?,
+                    MessageId::new(up_to_message_id)?,
                 ))
             }
         };
@@ -204,7 +265,27 @@ impl Request {
                         .set_reaction(&chat, &message, &reaction, &credential, &state.ctx)
                         .await
                         .map(|_| TeamsIc3Result::ReactionSet {}),
-                    _ => unreachable!(),
+                    Request::Edit(chat, message, body) => client
+                        .edit_message(&chat, &message, body, &credential, &state.ctx)
+                        .await
+                        .map(|_| TeamsIc3Result::MessageEdited {}),
+                    Request::Delete(chat, message) => client
+                        .delete_message(&chat, &message, &credential, &state.ctx)
+                        .await
+                        .map(|_| TeamsIc3Result::MessageDeleted {}),
+                    Request::Unreact(chat, message, reaction) => client
+                        .remove_reaction(&chat, &message, &reaction, &credential, &state.ctx)
+                        .await
+                        .map(|_| TeamsIc3Result::ReactionRemoved {}),
+                    Request::Typing(chat) => client
+                        .send_typing(&chat, &credential, &state.ctx)
+                        .await
+                        .map(|_| TeamsIc3Result::TypingSent {}),
+                    Request::MarkRead(chat, up_to) => client
+                        .set_read_position(&chat, &up_to, &credential, &state.ctx)
+                        .await
+                        .map(|_| TeamsIc3Result::ReadMarked {}),
+                    Request::Read(..) => unreachable!(),
                 }
             }
         }

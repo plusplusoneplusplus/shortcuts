@@ -1397,6 +1397,16 @@ export interface TeamsIc3Account {
 export interface TeamsIc3Chat {
   chatId: string
   kind: string
+  /** Chat topic. Untrusted provider text; one-on-one chats usually have none. */
+  title?: string
+  /** RFC 3339 time of the newest message or the chat's last update. */
+  lastActivity?: string
+  /** The account's read position: messages up to this id are read. */
+  readUpTo?: string
+  /** True when the newest message is from someone else and after `readUpTo`. */
+  unread?: boolean
+  /** Newest user message, when IC3 includes it. */
+  lastMessage?: TeamsIc3Message
 }
 
 export interface TeamsIc3ChatPage {
@@ -1452,12 +1462,22 @@ export type TeamsIc3Request =
   | { kind: 'readMessages', conversationId: string, threadRootId?: string, cursor?: NativeTeamsIc3Cursor }
   | { kind: 'sendMessage', conversationId: string, threadRootId?: string, content: TeamsIc3Content }
   | { kind: 'setReaction', conversationId: string, messageId: string, reaction: string }
+  | { kind: 'editMessage', conversationId: string, messageId: string, content: TeamsIc3Content }
+  | { kind: 'deleteMessage', conversationId: string, messageId: string }
+  | { kind: 'removeReaction', conversationId: string, messageId: string, reaction: string }
+  | { kind: 'sendTyping', conversationId: string }
+  | { kind: 'markRead', conversationId: string, upToMessageId: string }
 
 export type TeamsIc3Result =
   | { kind: 'chats', page: TeamsIc3ChatPage }
   | { kind: 'messages', page: TeamsIc3HistoryPage }
   | { kind: 'sent', messageId: string }
   | { kind: 'reactionSet' }
+  | { kind: 'messageEdited' }
+  | { kind: 'messageDeleted' }
+  | { kind: 'reactionRemoved' }
+  | { kind: 'typingSent' }
+  | { kind: 'readMarked' }
 
 export interface TeamsIc3SessionOptions {
   region: string

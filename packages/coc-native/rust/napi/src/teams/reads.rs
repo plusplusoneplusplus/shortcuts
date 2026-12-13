@@ -28,6 +28,16 @@ pub struct NativeTeamsIc3Cursor {
 pub struct TeamsIc3Chat {
     pub chat_id: String,
     pub kind: String,
+    /// Chat topic. Untrusted provider text; one-on-one chats usually have none.
+    pub title: Option<String>,
+    /// RFC 3339 time of the newest message or the chat's last update.
+    pub last_activity: Option<String>,
+    /// The account's read position: messages up to this id are read.
+    pub read_up_to: Option<String>,
+    /// True when the newest message is from someone else and after `readUpTo`.
+    pub unread: Option<bool>,
+    /// Newest user message, when IC3 includes it.
+    pub last_message: Option<TeamsIc3Message>,
 }
 
 #[napi(object)]
@@ -150,7 +160,15 @@ impl RequestState {
                 let Conversation::Chat(id) = chat.reference.conversation() else {
                     return Err(teams::Error::new(ErrorCode::Protocol));
                 };
-                Ok(TeamsIc3Chat { chat_id: id.as_str().to_owned(), kind: chat_kind(chat.kind) })
+                Ok(TeamsIc3Chat {
+                    chat_id: id.as_str().to_owned(),
+                    kind: chat_kind(chat.kind),
+                    title: chat.title,
+                    last_activity: chat.last_activity.map(|time| time.to_rfc3339()),
+                    read_up_to: chat.read_up_to.map(|id| id.as_str().to_owned()),
+                    unread: chat.unread,
+                    last_message: chat.last_message.map(|message| publish_message(id, message)),
+                })
             })
             .collect::<teams::Result<Vec<_>>>()?;
         self.check()?;
@@ -167,42 +185,40 @@ impl RequestState {
         page: Page<MessageDetail>,
     ) -> teams::Result<TeamsIc3HistoryPage> {
         self.check()?;
-        let items = page
-            .items
-            .into_iter()
-            .map(|message| {
-                let metadata = message.metadata;
-                let (kind, id) = match metadata.author {
-                    Some(Author::User(id)) => ("user", Some(id.as_str().to_owned())),
-                    Some(Author::Application(id)) => ("application", Some(id)),
-                    None => ("unknown", None),
-                };
-                TeamsIc3Message {
-                    chat_id: chat.as_str().to_owned(),
-                    chat_kind: message.chat_kind.map(chat_kind),
-                    root_message_id: message.root_message_id.map(|id| id.as_str().to_owned()),
-                    message_id: metadata.reference.id().as_str().to_owned(),
-                    created_at: metadata.created_at.to_rfc3339(),
-                    modified_at: metadata.modified_at.to_rfc3339(),
-                    deleted: metadata.deleted,
-                    author_kind: kind.into(),
-                    author_id: id,
-                    text: message.text,
-                    text_truncated: message.text_truncated,
-                    untrusted_html: message.untrusted_html,
-                    html_truncated: message.html_truncated,
-                    mentioned_user_ids: message
-                        .mentioned_users
-                        .map(|users| users.into_iter().map(String::from).collect()),
-                }
-            })
-            .collect();
+        let items = page.items.into_iter().map(|message| publish_message(&chat, message)).collect();
         self.check()?;
         Ok(TeamsIc3HistoryPage {
             items,
             next: self.continuation(Collection::History(chat), page.next),
             raw_count: page.raw_count as u32,
         })
+    }
+}
+
+fn publish_message(chat: &ChatId, message: MessageDetail) -> TeamsIc3Message {
+    let metadata = message.metadata;
+    let (kind, id) = match metadata.author {
+        Some(Author::User(id)) => ("user", Some(id.as_str().to_owned())),
+        Some(Author::Application(id)) => ("application", Some(id)),
+        None => ("unknown", None),
+    };
+    TeamsIc3Message {
+        chat_id: chat.as_str().to_owned(),
+        chat_kind: message.chat_kind.map(chat_kind),
+        root_message_id: message.root_message_id.map(|id| id.as_str().to_owned()),
+        message_id: metadata.reference.id().as_str().to_owned(),
+        created_at: metadata.created_at.to_rfc3339(),
+        modified_at: metadata.modified_at.to_rfc3339(),
+        deleted: metadata.deleted,
+        author_kind: kind.into(),
+        author_id: id,
+        text: message.text,
+        text_truncated: message.text_truncated,
+        untrusted_html: message.untrusted_html,
+        html_truncated: message.html_truncated,
+        mentioned_user_ids: message
+            .mentioned_users
+            .map(|users| users.into_iter().map(String::from).collect()),
     }
 }
 

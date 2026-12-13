@@ -415,3 +415,29 @@ async fn sdk_body_bounds_survive_the_native_projection() {
     assert!(page.items[0].untrusted_html.is_none());
     assert!(page.items[0].html_truncated);
 }
+
+#[tokio::test]
+async fn chat_list_publishes_summary_title_read_position_unread_and_last_message() {
+    let mut row = chat("group", "Chat");
+    row["threadProperties"]["topic"] = json!("Synthetic topic");
+    row["properties"] = json!({"consumptionhorizon": "1767225600000;1767225600000;1767225600000"});
+    let mut last = message("group", "1767229200000", "8:orgid:other-user");
+    last["originalarrivaltime"] = json!("2026-01-01T01:00:00Z");
+    last["version"] = json!("1767229200000");
+    row["lastMessage"] = last;
+    let (owner, _) =
+        setup(vec![json!({"conversations": [row, chat("plain", "OneToOneChat")]})], false);
+    let request = read(&owner);
+    let page = request.publish_chats(request.chats(None).await.unwrap()).unwrap();
+    let summary = &page.items[0];
+    assert_eq!(summary.title.as_deref(), Some("Synthetic topic"));
+    assert_eq!(summary.read_up_to.as_deref(), Some("1767225600000"));
+    assert_eq!(summary.unread, Some(true));
+    assert!(summary.last_activity.as_deref().unwrap().starts_with("2026-01-01T01:00:00"));
+    let last = summary.last_message.as_ref().unwrap();
+    assert_eq!((&*last.chat_id, &*last.message_id), ("group", "1767229200000"));
+    assert_eq!(last.chat_kind.as_deref(), Some("group"));
+    assert_eq!(last.author_id.as_deref(), Some("other-user"));
+    let plain = &page.items[1];
+    assert!(plain.title.is_none() && plain.last_message.is_none() && plain.read_up_to.is_none());
+}
