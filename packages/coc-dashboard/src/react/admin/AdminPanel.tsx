@@ -54,6 +54,7 @@ import { TabFeatureSettingsCard } from './FeatureSettingsCard';
 import { AdminSubtabRow } from './AdminSubtabRow';
 import { TeamsIc3StatusCard } from './TeamsIc3StatusCard';
 import { SandboxDiskCard } from './SandboxDiskCard';
+import { PhonePairingCard } from './PhonePairingCard';
 import { SandboxListCard } from './SandboxListCard';
 import type { FeatureSettingTab } from '@plusplusoneplusplus/coc-client';
 
@@ -1036,6 +1037,7 @@ export function AdminPanel() {
                             )}
                             {/* Desktop installation setting: renders only with the desktop bridge. */}
                             {activeTab === 'server' && <DesktopExecutablePaths />}
+                            {activeTab === 'server' && <PhonePairingCard />}
 
                             {/* ── Prompts tab ── */}
                             {activeTab === 'prompts' && (

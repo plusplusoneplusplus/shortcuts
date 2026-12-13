@@ -1,0 +1,222 @@
+import * as fs from 'fs';
+import * as http from 'http';
+import * as os from 'os';
+import * as path from 'path';
+import type { AddressInfo } from 'net';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { Code, ConnectError } from '@connectrpc/connect';
+import type { DescService } from '@bufbuild/protobuf';
+import { ProjectService, ProviderService, createCocClient, createCocTransport } from '@plusplusoneplusplus/coc-api';
+import type { ProcessStore, WorkspaceInfo } from '@plusplusoneplusplus/forge';
+import { RuntimeConfigService } from '../../src/config/runtime-config-service';
+import { createRpcHandler } from '../../src/server/rpc/rpc-handler';
+import { registerProjectService, type ProjectServiceDeps } from '../../src/server/rpc/project-service';
+import { registerProviderService } from '../../src/server/rpc/provider-service';
+import { readRepoGroup } from '../../src/server/workspaces/repo-group-workspace';
+
+/** The workspace registry slice repo groups use, in memory. */
+function memoryStore(): ProcessStore {
+    const workspaces = new Map<string, WorkspaceInfo>();
+    return {
+        getWorkspaces: async () => [...workspaces.values()],
+        registerWorkspace: async (ws: WorkspaceInfo) => { workspaces.set(ws.id, ws); },
+        updateWorkspace: async (id: string, patch: Partial<WorkspaceInfo>) => {
+            const ws = workspaces.get(id);
+            if (ws) {
+                workspaces.set(id, { ...ws, ...patch });
+            }
+            return ws ? workspaces.get(id) : undefined;
+        },
+        removeWorkspace: async (id: string) => workspaces.delete(id),
+    } as unknown as ProcessStore;
+}
+
+describe('Connect RPC: ProjectService and ProviderService', () => {
+    let tmpDir: string;
+    let store: ProcessStore;
+    let server: http.Server;
+    let baseUrl: string;
+    let deps: ProjectServiceDeps;
+
+    async function addRepo(id: string, name: string, remoteUrl?: string) {
+        const rootPath = path.join(tmpDir, 'src', name);
+        fs.mkdirSync(rootPath, { recursive: true });
+        await store.registerWorkspace({ id, name, rootPath, ...(remoteUrl ? { remoteUrl } : {}) });
+    }
+
+    const client = <T extends DescService>(service: T) => createCocClient(service, createCocTransport({ baseUrl }));
+
+    beforeEach(async () => {
+        tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'coc-rpc-projects-'));
+        store = memoryStore();
+        await addRepo('ws-app', 'app', 'https://github.com/o/app');
+        await addRepo('ws-docs', 'docs');
+        deps = {
+            dataDir: tmpDir, store,
+            onProjectCreated: vi.fn(), onProjectChanged: vi.fn(),
+            watchIntervalMs: 10, heartbeatMs: 300,
+            remoteServers: { list: () => [
+                { id: 'srv-box', label: 'Build box', status: 'online' },
+                { id: 'srv-down', label: '', status: 'failed' },
+            ] as unknown as ReturnType<NonNullable<ProjectServiceDeps['remoteServers']>['list']> },
+        };
+        const runtimeConfigService = new RuntimeConfigService({ fileConfig: { codex: { enabled: true }, claude: { enabled: false } } });
+        const handleRpc = createRpcHandler(router => {
+            registerProjectService(router, deps);
+            registerProviderService(router, {
+                agentProviders: {
+                    runtimeConfigService,
+                    getCodexAvailability: async () => ({ available: false, error: 'Codex SDK is not installed.' }),
+                    getClaudeAvailability: async () => ({ available: false }),
+                    getOpenCodeAvailability: async () => ({ available: false }),
+                    loadConfigFile: () => undefined, writeConfigFile: () => undefined, getConfigFilePath: () => '',
+                },
+                getDefaultProvider: () => 'copilot',
+            });
+        });
+        server = http.createServer((req, res) => { if (!handleRpc(req, res)) { res.writeHead(404); res.end(); } });
+        await new Promise<void>(resolve => server.listen(0, '127.0.0.1', resolve));
+        baseUrl = `http://127.0.0.1:${(server.address() as AddressInfo).port}`;
+    });
+
+    afterEach(async () => {
+        server.closeAllConnections();
+        await new Promise<void>(resolve => server.close(() => resolve()));
+        fs.rmSync(tmpDir, { recursive: true, force: true });
+    });
+
+    it('creates a project from known repos, with icon and color', async () => {
+        const { project } = await client(ProjectService).createProject({ name: 'My App', repoIds: ['ws-app', 'ws-docs'], icon: 'code', color: 'blue' });
+        expect(project).toMatchObject({ name: 'My App', icon: 'code', color: 'blue', pinned: false });
+        expect(project!.id).toMatch(/^group-/);
+        expect(project!.repos.map(r => [r.id, r.name, r.remoteUrl, r.missing])).toEqual([
+            ['ws-app', 'app', 'https://github.com/o/app', false],
+            ['ws-docs', 'docs', '', false],
+        ]);
+        expect(deps.onProjectCreated).toHaveBeenCalledTimes(1);
+        expect(deps.onProjectChanged).toHaveBeenCalledWith(project!.id, 'added');
+    });
+
+    it('rejects an unknown repo, a bad icon and an empty name without creating anything', async () => {
+        const projects = client(ProjectService);
+        await expect(projects.createProject({ name: 'X', repoIds: ['nope'] })).rejects.toMatchObject({ code: Code.InvalidArgument });
+        await expect(projects.createProject({ name: 'X', repoIds: ['ws-app'], icon: 'Bad Icon' })).rejects.toMatchObject({ code: Code.InvalidArgument });
+        await expect(projects.createProject({ name: ' ', repoIds: ['ws-app'] })).rejects.toMatchObject({ code: Code.InvalidArgument });
+        expect((await projects.listProjects({})).projects).toEqual([]);
+    });
+
+    it('updates only the masked fields, stores pins in the project, and lists pinned first', async () => {
+        const projects = client(ProjectService);
+        const a = (await projects.createProject({ name: 'Alpha', repoIds: ['ws-app'] })).project!;
+        const b = (await projects.createProject({ name: 'Beta', repoIds: ['ws-docs'] })).project!;
+        const { project } = await projects.updateProject({
+            project: { id: a.id, name: 'Alpha 2', color: 'red', pinned: true, threadModel: { provider: 'claude', model: 'opus', effort: 'high' } },
+            updateMask: { paths: ['name', 'pinned', 'thread_model'] },
+        });
+        expect(project).toMatchObject({ name: 'Alpha 2', color: '', pinned: true });
+        expect(project!.threadModel).toMatchObject({ provider: 'claude', model: 'opus', effort: 'high', auto: false });
+        expect(readRepoGroup(tmpDir, a.id)?.pinnedAt).toBeTruthy();
+        expect(readRepoGroup(tmpDir, a.id)?.models?.threads).toEqual({ provider: 'claude', model: 'opus', reasoningEffort: 'high' });
+
+        const listed = await projects.listProjects({});
+        expect(listed.projects.map(p => p.id)).toEqual([a.id, b.id]);
+        const page1 = await projects.listProjects({ pageSize: 1 });
+        expect(page1.projects.map(p => p.id)).toEqual([a.id]);
+        expect((await projects.listProjects({ pageSize: 1, pageToken: page1.nextPageToken })).projects.map(p => p.id)).toEqual([b.id]);
+    });
+
+    it('serves the settings sheet: repos to add, environments, auto-continue and where chats run', async () => {
+        const projects = client(ProjectService);
+        await store.registerWorkspace({ id: 'global-workspace-00', name: 'Global', rootPath: tmpDir });
+        await store.registerWorkspace({ id: 'my_work', name: 'my_work', rootPath: tmpDir, virtual: true } as Parameters<ProcessStore['registerWorkspace']>[0]);
+        const a = (await projects.createProject({ name: 'Alpha', repoIds: ['ws-app'] })).project!;
+        expect((await projects.listRepos({})).repos.map(r => [r.id, r.name, r.remoteUrl])).toEqual([
+            ['ws-app', 'app', 'https://github.com/o/app'],
+            ['ws-docs', 'docs', ''],
+        ]);
+        expect((await projects.listEnvironments({})).environments.map(e => [e.id, e.name, e.available])).toEqual([
+            ['', 'This computer', true],
+            ['local', 'Sandbox on this computer', true],
+            ['srv-box', 'Build box', true],
+            ['srv-down', 'srv-down', false],
+        ]);
+        expect(a.usageLimitAutoRetry).toBeUndefined();
+        expect(a.environmentId).toBe('');
+
+        const { project } = await projects.updateProject({
+            project: { id: a.id, usageLimitAutoRetry: false, environmentId: 'srv-box' },
+            updateMask: { paths: ['usage_limit_auto_retry', 'environment_id'] },
+        });
+        expect(project).toMatchObject({ usageLimitAutoRetry: false, environmentId: 'srv-box' });
+        expect(readRepoGroup(tmpDir, a.id)).toMatchObject({ usageLimitAutoRetry: false, runOn: { serverId: 'srv-box' } });
+
+        const cleared = await projects.updateProject({ project: { id: a.id }, updateMask: { paths: ['usage_limit_auto_retry', 'environment_id'] } });
+        expect(cleared.project?.usageLimitAutoRetry).toBeUndefined();
+        expect(cleared.project?.environmentId).toBe('');
+        expect(readRepoGroup(tmpDir, a.id)?.runOn).toBeUndefined();
+        await expect(projects.updateProject({ project: { id: a.id, environmentId: 'nope' }, updateMask: { paths: ['environment_id'] } }))
+            .rejects.toMatchObject({ code: Code.InvalidArgument });
+    });
+
+    it('archives out of the default list and refuses unknown mask paths', async () => {
+        const projects = client(ProjectService);
+        const a = (await projects.createProject({ name: 'Old', repoIds: ['ws-app'] })).project!;
+        await projects.updateProject({ project: { id: a.id, archivedAt: { seconds: 1n } }, updateMask: { paths: ['archived_at'] } });
+        expect((await projects.listProjects({})).projects).toEqual([]);
+        expect((await projects.listProjects({ includeArchived: true })).projects[0].archivedAt).toBeDefined();
+        await expect(projects.updateProject({ project: { id: a.id }, updateMask: { paths: ['project_chat_id'] } }))
+            .rejects.toMatchObject({ code: Code.InvalidArgument });
+        await expect(projects.updateProject({ project: { id: a.id }, updateMask: { paths: [] } }))
+            .rejects.toMatchObject({ code: Code.InvalidArgument });
+    });
+
+    it('answers NotFound for unknown and deleted projects', async () => {
+        const projects = client(ProjectService);
+        const a = (await projects.createProject({ name: 'Gone', repoIds: ['ws-app'] })).project!;
+        await projects.deleteProject({ id: a.id });
+        expect(deps.onProjectChanged).toHaveBeenCalledWith(a.id, 'removed');
+        await expect(projects.getProject({ id: a.id })).rejects.toMatchObject({ code: Code.NotFound });
+        await expect(projects.getProject({ id: 'ws-app' })).rejects.toMatchObject({ code: Code.NotFound });
+        await expect(projects.deleteProject({ id: a.id })).rejects.toMatchObject({ code: Code.NotFound });
+        await expect(projects.updateProject({ project: { id: 'group-none', name: 'x' }, updateMask: { paths: ['name'] } }))
+            .rejects.toMatchObject({ code: Code.NotFound });
+    });
+
+    it('WatchProjects streams the list, synced, changes, removals and heartbeats', async () => {
+        const projects = client(ProjectService);
+        const a = (await projects.createProject({ name: 'Alpha', repoIds: ['ws-app'] })).project!;
+        const controller = new AbortController();
+        const events: string[] = [];
+        const reading = (async () => {
+            try {
+                for await (const res of projects.watchProjects({}, { signal: controller.signal })) {
+                    events.push(res.event.case === 'project' ? `project:${res.event.value.name}` : String(res.event.case));
+                    if (res.event.case === 'heartbeat' && events.includes('removedProjectId')) {
+                        controller.abort();
+                    }
+                }
+            } catch (err) {
+                if (!(err instanceof ConnectError && err.code === Code.Canceled)) {
+                    throw err;
+                }
+            }
+        })();
+        await expect.poll(() => events.includes('synced')).toBe(true);
+        await projects.updateProject({ project: { id: a.id, name: 'Alpha 2' }, updateMask: { paths: ['name'] } });
+        await expect.poll(() => events.includes('project:Alpha 2')).toBe(true);
+        await projects.deleteProject({ id: a.id });
+        await reading;
+        expect(events).toEqual(['project:Alpha', 'synced', 'project:Alpha 2', 'removedProjectId', 'heartbeat']);
+    });
+
+    it('lists turned-on providers with their models, and the default provider', async () => {
+        const { providers, defaultProvider } = await client(ProviderService).listProviders({});
+        expect(defaultProvider).toBe('copilot');
+        expect(providers.map(p => p.id)).toEqual(['copilot', 'codex']);
+        const copilot = providers[0];
+        expect(copilot.available).toBe(true);
+        expect(copilot.models.length).toBeGreaterThan(0);
+        expect(copilot.models.every(m => m.id && m.name)).toBe(true);
+        expect(providers[1]).toMatchObject({ available: false, unavailableReason: 'Codex SDK is not installed.', models: [] });
+    });
+});
