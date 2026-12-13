@@ -7,12 +7,14 @@ import { renderMarkdown } from '../../../../src/shared/markdown/renderMarkdown';
 const parse = (flavor: Parameters<typeof createMarkdown>[0], src: string) => createMarkdown(flavor).parse(src) as string;
 
 describe('markdownCore flavors', () => {
-    it('shares raw HTML escaping across chat, safe and document output', () => {
+    it('escapes raw HTML in chat and safe text, and drops scripts in documents', () => {
         const src = '<script>alert(1)</script>\n\ntext';
-        for (const html of [chatMarkdownToHtml(src), renderSafeMarkdown(src), renderMarkdown(src)]) {
+        for (const html of [chatMarkdownToHtml(src), renderSafeMarkdown(src)]) {
             expect(html).not.toContain('<script>');
             expect(html).toContain('&lt;script&gt;');
         }
+        expect(renderMarkdown(src)).not.toContain('script');
+        expect(renderMarkdown(src)).toContain('text');
     });
 
     it('never emits script links in any flavor', () => {

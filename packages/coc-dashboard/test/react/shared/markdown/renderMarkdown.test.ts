@@ -107,11 +107,53 @@ describe('renderMarkdown', () => {
         expect(container?.querySelector('.md-table-copy-btn')?.getAttribute('data-table-markdown')).toBe(src);
     });
 
-    it('escapes raw HTML', () => {
-        const html = renderMarkdown('<img src=x onerror=alert(1)>\n\ntext <b>bold</b>');
-        expect(html).not.toContain('<img src=x');
-        expect(html).not.toContain('<b>');
-        expect(html).toContain('&lt;b&gt;');
+    it('keeps a safe subset of raw HTML and drops the rest', () => {
+        const root = dom(renderMarkdown('<img src=x onerror=alert(1)>\n\ntext <b>bold</b> <span onclick="x()">s</span><script>alert(1)</script>'));
+        expect(root.innerHTML).not.toContain('onerror');
+        expect(root.innerHTML).not.toContain('onclick');
+        expect(root.querySelector('script')).toBeNull();
+        expect(root.querySelector('img')).toBeNull();
+        expect(root.querySelector('b')?.textContent).toBe('bold');
+    });
+
+    it('renders a README header: centered logo, heading and badges', () => {
+        const src = [
+            '<p align="center">',
+            '  <img src="packages/app/icon.png" alt="Logo" width="128" />',
+            '</p>',
+            '',
+            '<h1 align="center">App</h1>',
+            '',
+            '<p align="center"><a href="https://example.com"><img src="https://img.shields.io/x.svg" alt="badge"></a></p>',
+            '',
+            'Body',
+        ].join('\n');
+        const root = dom(renderMarkdown(src, { resolveImage: path => `/img?path=${path}` }));
+        expect(root.textContent).not.toContain('<p');
+        const logo = root.querySelector('p[align="center"] img');
+        expect(logo?.getAttribute('src')).toBe('/img?path=packages/app/icon.png');
+        expect(logo?.getAttribute('width')).toBe('128');
+        const heading = root.querySelector('h1[align="center"]');
+        expect(heading?.textContent).toBe('App');
+        expect(heading?.closest('[data-line-start]')?.getAttribute('data-line-start')).toBe('5');
+        const link = root.querySelector('a[href="https://example.com"]');
+        expect(link?.getAttribute('rel')).toBe('noopener noreferrer');
+        expect(link?.querySelector('img')?.getAttribute('src')).toBe('https://img.shields.io/x.svg');
+        expect(root.querySelector('[data-line-start="9"]')?.textContent).toBe('Body');
+    });
+
+    it('resolves relative Markdown and picture/source images through resolveImage', () => {
+        const src = '![shot](docs/a.png)\n\n<picture><source media="(prefers-color-scheme: dark)" srcset="docs/dark.png"><img src="docs/light.png" alt="x"></picture>';
+        const root = dom(renderMarkdown(src, { resolveImage: path => `/img/${path}` }));
+        expect(root.querySelector('img[alt="shot"]')?.getAttribute('src')).toBe('/img/docs/a.png');
+        expect(root.querySelector('source')?.getAttribute('srcset')).toBe('/img/docs/dark.png');
+        expect(root.querySelector('picture img')?.getAttribute('src')).toBe('/img/docs/light.png');
+    });
+
+    it('shows the alt text for a relative HTML image when no resolver is given', () => {
+        const root = dom(renderMarkdown('<p><img src="a.png" alt="Logo"></p>'));
+        expect(root.querySelector('img')).toBeNull();
+        expect(root.textContent).toBe('Logo');
     });
 
     it('gives headings unique GitHub-style ids and renders in-page links as anchor links', () => {
