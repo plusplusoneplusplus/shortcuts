@@ -27,6 +27,7 @@ describe('accountsModel', () => {
         expect(projectBinding(state, 'p', 'github.com')).toBe('me');
         expect(projectBinding(state, 'p', 'dev.azure.com')).toBe('');
         expect(sourceLabel(acct('ado', 'dev.azure.com', 'a'))).toBe('Azure CLI');
+        expect(sourceLabel({ ...acct('github', 'github.com', 'g'), source: 'gh-cli' })).toBe('Imported from GitHub CLI');
         expect(secondsLeft(5_000, 10_000)).toBe(0);
     });
 });

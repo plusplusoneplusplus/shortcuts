@@ -35,7 +35,7 @@ import {
 import { resolveGitHubWorkItemSyncRepo, type GitHubWorkItemSyncRepo } from './work-item-sync-github-repo';
 import { githubIssueContentRevision } from './work-item-sync-github-issue';
 import {
-    GhCliGitHubWorkItemIssueTransport,
+    AccountsGitHubWorkItemIssueTransport,
     githubWorkItemSyncErrorMessage,
     createGitHubIssueForLocalChild,
     parentReferenceForGitHubMirrorChild,
@@ -95,7 +95,7 @@ export interface WorkItemCommandContext {
     getHierarchyEnabled?: () => boolean;
     /** Returns true when remote work-item provider integration is enabled. Defaults to true. */
     getSyncEnabled?: () => boolean;
-    /** Override GitHub transport for testing. Defaults to GhCliGitHubWorkItemIssueTransport. */
+    /** Override GitHub transport for testing. Defaults to AccountsGitHubWorkItemIssueTransport. */
     githubTransport?: GitHubWorkItemIssueTransport;
     /** Override Azure Boards transport for testing. Defaults to AzureBoardsRestWorkItemTransport. */
     azureBoardsTransport?: AzureBoardsWorkItemTransport;
@@ -568,7 +568,7 @@ async function resolveAvailableGitHubRepo(
     if (!repo.available) {
         throw githubRepoUnavailableError(repo);
     }
-    const transport = ctx.githubTransport ?? new GhCliGitHubWorkItemIssueTransport();
+    const transport = ctx.githubTransport ?? new AccountsGitHubWorkItemIssueTransport({ dataDir: ctx.dataDir });
     try {
         await transport.getRepository(repo);
     } catch (error) {
@@ -634,7 +634,7 @@ async function pushNewGitHubBackedChildIfNeeded(
     }
 
     const repo = await resolveAvailableGitHubRepo(ctx, repoId);
-    const transport = ctx.githubTransport ?? new GhCliGitHubWorkItemIssueTransport();
+    const transport = ctx.githubTransport ?? new AccountsGitHubWorkItemIssueTransport({ dataDir: ctx.dataDir });
     const result = await createGitHubIssueForLocalChild({
         repo,
         transport,
@@ -780,7 +780,7 @@ async function pushGitHubBackedUpdateIfNeeded(
     }
 
     const repo = await resolveAvailableGitHubRepo(ctx, repoId);
-    const transport = ctx.githubTransport ?? new GhCliGitHubWorkItemIssueTransport();
+    const transport = ctx.githubTransport ?? new AccountsGitHubWorkItemIssueTransport({ dataDir: ctx.dataDir });
     const remote = await transport.getIssue(repo, issueNumber);
     if (!remote) {
         throw githubProviderError(

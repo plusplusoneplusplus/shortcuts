@@ -699,6 +699,10 @@ export class FollowUpExecutor extends ChatBaseExecutor {
                 workspaceId: wsId,
                 workingDirectory,
             });
+            // A review-only turn loads no plugins (they can bring MCP servers
+            // and hooks), but still keeps native CLI plugins off.
+            const chatPlugins = await this.resolveChatPluginDirectories(sessionProvider, wsId, processId);
+            const pluginDirectories = reviewOnly && chatPlugins ? [] : chatPlugins;
 
             let strictResumeMismatch = false;
             // Everything that is not continuation-specific comes from the
@@ -733,6 +737,7 @@ export class FollowUpExecutor extends ChatBaseExecutor {
                     excludedTools: chatCtx.excludedTools,
                     skillDirectories,
                     disabledSkills,
+                    ...(pluginDirectories ? { pluginDirectories } : {}),
                     mcpServers: reviewOnly ? {} : resolvedMcpServers,
                     approvePermissions: this.approvePermissions,
                     // Ask/sentinel only, and interactive only: a cron/wakeup/trigger

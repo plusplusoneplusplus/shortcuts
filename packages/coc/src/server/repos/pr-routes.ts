@@ -76,7 +76,6 @@ import { withPatchRequest } from '../routes/api-shared';
 import {
     loadPullRequestFileContent,
     PullRequestFileContentError,
-    type PullRequestFileCliRunner,
 } from '../git/pull-request-file-content';
 
 // ============================================================================
@@ -1186,10 +1185,6 @@ export interface PullRequestAutoClassificationOptions {
     getEnabled?: () => boolean;
 }
 
-export interface PullRequestFileContentOptions {
-    runCommand?: PullRequestFileCliRunner;
-}
-
 interface TriggerTeamAutoClassificationOptions {
     dataDir: string;
     store: ProcessStore;
@@ -1246,7 +1241,6 @@ export function registerPrRoutes(
     store?: ProcessStore,
     aiService?: ISDKService,
     autoClassification?: PullRequestAutoClassificationOptions,
-    fileContent?: PullRequestFileContentOptions,
 ): void {
     const svc = service ?? new RepoTreeService(dataDir, undefined, store);
     const reviewProgress = store ? new ReviewProgressStore(store.getDatabase(), dataDir) : undefined;
@@ -1568,13 +1562,12 @@ export function registerPrRoutes(
         );
         const content = await loadPullRequestFileContent({
             repoRoot: options.repo.localPath,
-            remoteUrl: options.repo.remoteUrl ?? '',
             originId: options.cacheScopeId,
             prId: options.prId,
             filePath: options.filePath,
             pullRequest,
             getProviderDiff: () => prSvc.getDiff!(options.repoId, options.prId),
-            runCommand: fileContent?.runCommand,
+            readFile: prSvc.getFileBytes ? (filePath, sha) => prSvc.getFileBytes!(options.repoId, filePath, sha) : undefined,
         });
         sendJson(res, content);
     }

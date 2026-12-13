@@ -78,6 +78,7 @@ import { resolveAdditionalInstructionsBlock, withAdditionalInstructions } from '
 import { resolveChatTurnPolicy } from './chat-turn-policy-resolver';
 import { assertIncomingImageFiles, assertChatImageTransport, assertCopilotImageModel, cleanupChatAttachmentTempDir, getChatImageAttachments } from './chat-image-policy';
 import { buildChatTurnSendOptions, buildMcpOAuthHandler } from './chat-turn-runner';
+import { chatPluginDirectories } from '../plugins';
 import { resolveChatMcpServersForWorkspace } from './mcp-tool-enforcement';
 import { resolveRepoGroupChatContext, appendRepoGroupContext, persistRepoGroupContextOnUserTurn } from '../workspaces/repo-group-chat-context';
 import { resolveRemoteRepoRefsBlock, appendRemoteRepoRefs } from '../workspaces/remote-repo-refs';
@@ -259,6 +260,24 @@ export abstract class ChatBaseExecutor extends BaseExecutor {
     protected get defaultIdleTimeoutMs(): number { return this.queueConfig.getDefaultIdleTimeoutMs(); }
     protected get followUpSuggestions(): { enabled: boolean; count: number } { return this.queueConfig.getFollowUpSuggestions(); }
     protected get askUser(): { enabled: boolean } { return this.queueConfig.getAskUser(); }
+    /**
+     * CoC-managed plugin folders for a chat turn, or `undefined` while the
+     * `plugins.enabled` flag is off (the provider then loads as before).
+     * Project = the chat's workspace; chat = its process id.
+     */
+    protected async resolveChatPluginDirectories(
+        provider: ChatProvider,
+        workspaceId: string | undefined,
+        processId: string,
+    ): Promise<string[] | undefined> {
+        if (!this.queueConfig.getPlugins().enabled) return undefined;
+        return chatPluginDirectories(
+            this.dataDir ?? path.join(os.homedir(), '.coc'),
+            provider,
+            { projectId: workspaceId, chatId: processId },
+            err => getLogger().warn(LogCategory.AI, `[ChatModeExecutor] Could not read CoC plugins; loading none: ${err instanceof Error ? err.message : String(err)}`),
+        );
+    }
     /** The `dangerousCommandGuard.enabled` admin flag, read per turn. */
     protected get dangerousCommandGuardEnabled(): boolean { return this.queueConfig.getDangerousCommandGuard().enabled; }
     protected readonly resolveSkillConfigFn: (wsId: string | undefined, workDir?: string) => Promise<{ skillDirectories?: string[]; disabledSkills?: string[] }>;
@@ -1340,6 +1359,7 @@ export abstract class ChatBaseExecutor extends BaseExecutor {
                 workspaceId: payload.workspaceId,
                 workingDirectory,
             });
+            const pluginDirectories = await this.resolveChatPluginDirectories(taskProvider, payload.workspaceId, processId);
 
             // Everything that is not first-turn-specific comes from the shared
             // builder; a first turn adds only its attachments. `timeoutMs` is
@@ -1366,6 +1386,7 @@ export abstract class ChatBaseExecutor extends BaseExecutor {
                     excludedTools,
                     skillDirectories,
                     disabledSkills,
+                    ...(pluginDirectories ? { pluginDirectories } : {}),
                     mcpServers: resolvedMcpServers,
                     approvePermissions: this.approvePermissions,
                     ...(dangerousCommandGuard ? { dangerousCommandGuard } : {}),

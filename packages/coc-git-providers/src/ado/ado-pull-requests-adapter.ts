@@ -471,6 +471,7 @@ export class AdoPullRequestsAdapter implements IPullRequestsService {
                 sourceRefName: `refs/heads/${input.sourceBranch}`,
                 targetRefName: `refs/heads/${input.targetBranch}`,
                 reviewers: (input.reviewerIds ?? []).map(id => ({ id })),
+                ...(input.isDraft ? { isDraft: true } : {}),
             },
             this.project,
         );
@@ -778,18 +779,27 @@ export class AdoPullRequestsAdapter implements IPullRequestsService {
         }
     }
 
+    async getFileBytes(repositoryId: string, filePath: string, commitSha: string): Promise<Uint8Array> {
+        return this.service.getFileBytes(this.repo ?? repositoryId, `/${filePath.replace(/^\/+/, '')}`, commitSha, this.project);
+    }
+
     async setAutoMerge(
         repositoryId: string,
         pullRequestId: number | string,
         enabled: boolean,
-        _opts?: { mergeMethod?: string },
+        opts?: { mergeMethod?: string },
     ): Promise<void> {
         const logger = getLogger();
         const effectiveRepo = this.repo ?? repositoryId;
         logger.info(LogCategory.ADO, `setAutoMerge: repo=${effectiveRepo} id=${pullRequestId} enabled=${enabled}`);
         const currentUserId = enabled ? await this.getCurrentUserId() : undefined;
+        // GitPullRequestMergeStrategy: 1 noFastForward (merge), 2 squash, 3 rebase.
+        const mergeStrategy = { merge: 1, squash: 2, rebase: 3 }[opts?.mergeMethod?.toLowerCase() ?? ''];
         const update: Record<string, unknown> = enabled
-            ? { autoCompleteSetBy: currentUserId ? { id: currentUserId } : undefined }
+            ? {
+                autoCompleteSetBy: currentUserId ? { id: currentUserId } : undefined,
+                ...(mergeStrategy ? { completionOptions: { mergeStrategy } } : {}),
+            }
             : { autoCompleteSetBy: null };
         this.forgetPullRequest(pullRequestId);
         // eslint-disable-next-line @typescript-eslint/no-explicit-any

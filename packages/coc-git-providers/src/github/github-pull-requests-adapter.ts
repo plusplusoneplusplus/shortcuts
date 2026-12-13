@@ -649,6 +649,23 @@ export class GitHubPullRequestsAdapter implements IPullRequestsService {
         return results;
     }
 
+    async getFileBytes(_repositoryId: string, filePath: string, commitSha: string): Promise<Uint8Array> {
+        const { data } = await this.octokit.repos.getContent({
+            owner: this.owner,
+            repo: this.repo,
+            path: filePath.replace(/^\/+/, ''),
+            ref: commitSha,
+        });
+        const file = data as { type?: string; content?: string; encoding?: string; sha?: string; size?: number };
+        if (Array.isArray(data) || file.type !== 'file') throw new Error(`${filePath} is not a file at ${commitSha}`);
+        if (file.encoding === 'base64' && typeof file.content === 'string' && (file.content || !file.size)) {
+            return Buffer.from(file.content, 'base64');
+        }
+        // Files over 1 MB come back without content; the blob API serves up to 100 MB.
+        const { data: blob } = await this.octokit.git.getBlob({ owner: this.owner, repo: this.repo, file_sha: file.sha! });
+        return Buffer.from(blob.content, blob.encoding === 'base64' ? 'base64' : 'utf8');
+    }
+
     async setAutoMerge(
         _repositoryId: string,
         pullRequestId: number | string,

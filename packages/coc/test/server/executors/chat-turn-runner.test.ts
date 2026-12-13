@@ -243,6 +243,12 @@ describe('buildChatTurnSendOptions', () => {
         expect(buildChatTurnSendOptions(sendInput({ excludedTools: ['write'] })).excludedTools).toEqual(['write']);
     });
 
+    it('forwards CoC plugin folders only when resolved, keeping an empty list', () => {
+        expect('pluginDirectories' in buildChatTurnSendOptions(sendInput())).toBe(false);
+        expect(buildChatTurnSendOptions(sendInput({ pluginDirectories: [] })).pluginDirectories).toEqual([]);
+        expect(buildChatTurnSendOptions(sendInput({ pluginDirectories: ['/p'] })).pluginDirectories).toEqual(['/p']);
+    });
+
     it('pairs a resolved MCP allow-list with loadDefaultMcpConfig: false', () => {
         const withoutList = buildChatTurnSendOptions(sendInput());
         expect('mcpServers' in withoutList).toBe(false);

@@ -4,6 +4,7 @@
  * GET    /api/accounts                         accounts, rules, bindings, githubSignIn
  * POST   /api/accounts/github/sign-in          { host? } -> sign-in session (device code)
  * POST   /api/accounts/github/token            { token, host? } -> account
+ * POST   /api/accounts/github/import-gh-cli    copy every gh sign-in -> { imported, failed }
  * GET    /api/accounts/ado/cli-accounts        accounts the Azure CLI holds
  * POST   /api/accounts/ado                     { upn, tenant } -> account
  * POST   /api/accounts/ado/sign-in             runs az login --use-device-code -> session
@@ -65,6 +66,13 @@ export function registerAccountsRoutes(routes: Route[], dataDir: string, account
             const token = str(body.token);
             if (!token) return send400(res, 'token must be a non-empty string');
             sendJson(res, await service().addGitHubToken(token, str(body.host)?.toLowerCase()));
+        }),
+    });
+
+    routes.push({
+        method: 'POST', pattern: '/api/accounts/github/import-gh-cli',
+        handler: guard(async (_req, res) => {
+            sendJson(res, await service().importGitHubCliAccounts());
         }),
     });
 

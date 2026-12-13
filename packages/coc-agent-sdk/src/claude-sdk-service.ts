@@ -59,6 +59,7 @@ import * as os from 'os';
 import * as path from 'path';
 import * as readline from 'readline';
 import { acquireClaudeCredential } from '@plusplusoneplusplus/coc-native';
+import { buildClaudePluginQueryOptions } from './claude-plugins';
 
 // ============================================================================
 // @anthropic-ai/claude-agent-sdk type stubs
@@ -465,6 +466,10 @@ interface ClaudeQueryOptions {
          * settings (and their hooks) — used by the credential-refresh probe.
          */
         settingSources?: Array<'user' | 'project' | 'local'>;
+        /** Local plugin folders for this session (`--plugin-dir`). */
+        plugins?: Array<{ type: 'local'; path: string }>;
+        /** Flag-level settings; outrank user, project and local settings. */
+        settings?: Record<string, unknown>;
     };
 }
 
@@ -1284,6 +1289,9 @@ export class ClaudeSDKService implements ISDKService {
                     ...(disallowedTools.length > 0 ? { disallowedTools } : {}),
                     ...(options.sessionId ? { resume: options.sessionId } : { sessionId }),
                     ...(canUseTool ? { canUseTool } : {}),
+                    ...(options.pluginDirectories
+                        ? buildClaudePluginQueryOptions(options.pluginDirectories, options.workingDirectory)
+                        : {}),
                     hooks: { PostToolUse: [{ hooks: [stopAfterClaudeFollowUps] }] },
                     ...permissionOptions,
                 },

@@ -1,7 +1,7 @@
 /**
  * Factory for the `create_pull_request` LLM tool.
  *
- * Creates a GitHub (`gh`) or Azure DevOps (`az repos`) pull request for the
+ * Creates a GitHub or Azure DevOps pull request (provider REST APIs) for the
  * calling chat's repo or selected group member through the shared create-PR service, then writes the
  * chat ↔ PR binding for the calling process. The shared PR detector also reads
  * successful results for the live composer and task-completion binding backstop.
@@ -70,19 +70,19 @@ function hasCommits(commits: string | string[] | undefined): commits is string |
 }
 
 export function createCreatePullRequestTool(deps: CreatePullRequestToolDeps): { tool: Tool<CreatePullRequestArgs> } {
-    const run = deps.createPullRequest ?? ((input: CreatePullRequestInput) => defaultCreatePullRequest(input));
+    const run = deps.createPullRequest ?? ((input: CreatePullRequestInput) => defaultCreatePullRequest(input, { dataDir: deps.dataDir }));
 
     const tool = defineTool<CreatePullRequestArgs>(CREATE_PULL_REQUEST_TOOL_NAME, {
         description:
-            'Create a pull request for this chat\'s repo or a selected project member (GitHub via `gh`, Azure DevOps via `az repos`; the provider '
+            'Create a pull request for this chat\'s repo or a selected project member (GitHub or Azure DevOps; the provider '
             + 'comes from the origin remote). Pass `repositoryWorkspaceId` as the exact member workspace ID for projects; '
             + 'multiple members require an explicit selection. Names and paths are not selectors. Use this ONLY when the user explicitly asks to create, open, or submit a '
-            + 'PR — never on your own initiative. Do not run `gh pr create` / `az repos pr create` yourself; this tool '
+            + 'PR — never on your own initiative. Do not open PRs any other way (CLI or API); this tool '
             + 'is what links the PR to the chat. Two modes: pass `commits` (a SHA, a list of SHAs, or `A..B`) to '
             + 'cherry-pick those commits onto a fresh branch off origin/<base> in a temporary worktree (your checkout '
             + 'is untouched; any conflict aborts the whole run and reports the conflicting SHA — do NOT try to resolve '
             + 'it); or omit `commits` to open a PR from the current branch (pushed if needed). If the branch already '
-            + 'has an open PR, that PR is returned. Uses the user\'s existing gh/az login.',
+            + 'has an open PR, that PR is returned. Uses the account connected in CoC for the remote.',
         parameters: {
             type: 'object',
             properties: {

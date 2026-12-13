@@ -5,7 +5,7 @@ import {
     type GitHubWorkItemSyncRepo,
 } from './work-item-sync-github-repo';
 import {
-    GhCliGitHubWorkItemIssueTransport,
+    AccountsGitHubWorkItemIssueTransport,
     deleteGitHubEpicMirrorTree,
     importGitHubEpicTreeAsWorkItems,
     type AvailableGitHubWorkItemSyncRepo,
@@ -111,7 +111,7 @@ export class WorkItemGitHubPullPoller {
     private readonly scheduler: WorkspacePullPollScheduler<WorkItemGitHubPullWorkspaceResult>;
 
     constructor(private readonly options: WorkItemGitHubPullPollerOptions) {
-        this.transport = options.transport ?? new GhCliGitHubWorkItemIssueTransport();
+        this.transport = options.transport ?? new AccountsGitHubWorkItemIssueTransport({ dataDir: options.dataDir });
         this.now = options.now;
         this.logError = options.logError ?? (message => process.stderr.write(`${message}\n`));
         this.scheduler = new WorkspacePullPollScheduler<WorkItemGitHubPullWorkspaceResult>(

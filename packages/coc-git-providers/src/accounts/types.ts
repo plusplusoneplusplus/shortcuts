@@ -15,6 +15,8 @@ export type AccountSource =
     | 'oauth'
     /** A personal access token pasted by the user. */
     | 'pat'
+    /** A token copied once from a GitHub CLI (`gh`) sign-in; CoC never runs `gh` afterwards. */
+    | 'gh-cli'
     /** An Azure CLI account (`az login`); tokens come from the CLI cache. */
     | 'azure-cli';
 

@@ -238,7 +238,7 @@ export class SandboxService {
         if (record.status !== 'ready') {throw new SandboxError(409, 'The sandbox is not ready');}
         const title = typeof request.title === 'string' && request.title.trim() ? request.title.trim().slice(0, 200) : record.title;
         const body = typeof request.body === 'string' ? request.body : undefined;
-        const createPr = this.options.createPr ?? ((input: CreatePullRequestInput) => createPullRequest(input));
+        const createPr = this.options.createPr ?? ((input: CreatePullRequestInput) => createPullRequest(input, { dataDir: this.options.dataDir }));
 
         const results: SandboxPullRequestResult[] = [];
         const repos: SandboxRepo[] = [];

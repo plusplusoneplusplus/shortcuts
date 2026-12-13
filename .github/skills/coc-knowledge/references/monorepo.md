@@ -212,7 +212,7 @@ conversion; untruncated responses omit truncation metadata. Host commit/range/co
 come from a per-root Rust `GitPatchStore` keyed by resolved object IDs; the benchmark
 shares its range files and summaries.
 
-CoC PR submission injects Forge `pullRequestGit` separately from `gh`/`az`.
+CoC PR submission injects Forge `pullRequestGit` separately from the provider REST API (`pullRequestsApi`).
 Host operations use Rust; WSL uses `runGitViaWsl` with argv `env` overrides.
 Default branch: symbolic origin HEAD, remote HEAD (15s, no prompt), then `main`.
 Fetch/push: 600s, no prompt. Provider CLIs use the caller's checkout.

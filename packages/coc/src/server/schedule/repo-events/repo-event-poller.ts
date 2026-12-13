@@ -70,8 +70,8 @@ function fetchRepoItems(source: RepoSource, kind: RepoEventKind, options: ListOp
 }
 
 const SIGN_IN_HINTS: Record<RepoSourceProvider, string> = {
-    github: 'GitHub is not signed in on this server (Admin > Providers)',
-    ado: 'Azure DevOps is not signed in on this server (run az login)',
+    github: 'No GitHub account is connected for this repo on this server (Settings > Accounts)',
+    ado: 'No Azure DevOps account is signed in for this repo on this server (Settings > Accounts)',
 };
 
 export interface RepoEventPollerDeps {
@@ -81,8 +81,8 @@ export interface RepoEventPollerDeps {
     listSchedules: () => Array<{ repoId: string; schedule: ScheduleEntry }>;
     fireEvent: (repoId: string, scheduleId: string, fire: ScheduleFire) => Promise<ScheduleFireResult>;
     resolveRepo: (repoId: string) => Promise<RepoResolution>;
-    /** The provider's token, or undefined when it is not signed in. */
-    getToken: (provider: RepoSourceProvider) => Promise<string | undefined>;
+    /** The token for this repo's account, or undefined when it is not signed in. */
+    getToken: (source: RepoSource, repoId: string) => Promise<string | undefined>;
     fetch?: typeof fetch;
     intervalMs?: number;
     now?: () => number;
@@ -192,7 +192,7 @@ export class RepoEventPoller {
             });
             return;
         }
-        const token = await this.deps.getToken(source.provider);
+        const token = await this.deps.getToken(source, repoId);
         if (!token) {
             this.statuses.set(repoId, { state: 'unavailable', repo, reason: SIGN_IN_HINTS[source.provider] });
             return;

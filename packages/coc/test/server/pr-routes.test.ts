@@ -20,7 +20,7 @@ import type { CommentThread } from '@plusplusoneplusplus/forge';
 import type { ProviderPullRequest, Reviewer } from '@plusplusoneplusplus/coc-git-providers';
 import type { ProviderPullRequestCheck, ProviderPullRequestCommit } from '@plusplusoneplusplus/coc-git-providers';
 import { safeRm } from '../helpers/safe-rm';
-import { clearPullRequestFileContentCache, type PullRequestFileCliRunner } from '../../src/server/git/pull-request-file-content';
+import { clearPullRequestFileContentCache } from '../../src/server/git/pull-request-file-content';
 
 vi.mock('@plusplusoneplusplus/coc-native', async importOriginal => {
     const actual = await importOriginal<typeof import('@plusplusoneplusplus/coc-native')>();
@@ -165,10 +165,9 @@ function makeServer(
     dir: string,
     autoClassification?: Parameters<typeof registerPrRoutes>[5],
     aiService?: Parameters<typeof registerPrRoutes>[4],
-    fileContent?: Parameters<typeof registerPrRoutes>[6],
 ): http.Server {
     const routes: Route[] = [];
-    registerPrRoutes(routes, dir, undefined, processStore, aiService, autoClassification, fileContent);
+    registerPrRoutes(routes, dir, undefined, processStore, aiService, autoClassification);
     const handler = createRouter({ routes, spaHtml: '' });
     return http.createServer(handler);
 }
@@ -191,10 +190,9 @@ async function stopServer(): Promise<void> {
 async function restartServer(
     autoClassification?: Parameters<typeof registerPrRoutes>[5],
     aiService?: Parameters<typeof registerPrRoutes>[4],
-    fileContent?: Parameters<typeof registerPrRoutes>[6],
 ): Promise<void> {
     await stopServer();
-    server = makeServer(dataDir, autoClassification, aiService, fileContent);
+    server = makeServer(dataDir, autoClassification, aiService);
     await startServer();
 }
 
@@ -2144,17 +2142,14 @@ describe('GET /api/origins/:originId/pull-requests/:prId/files/:path/content', (
         '+head',
     ].join('\n');
 
-    it('uses the selected clone and injected CLI runner for provider fallback', async () => {
+    it('uses the selected clone and the provider file API as fallback', async () => {
         const repoPath = path.join(tmpDir, 'content-clone');
         fs.mkdirSync(repoPath, { recursive: true });
         await initGitRepo(repoPath);
-        const runCommand = vi.fn<PullRequestFileCliRunner>(async (_command, args) => ({
-            stdout: Buffer.from(args.includes(`ref=${baseSha}`) ? 'base\r\n' : 'head\r\n'),
-            stderr: '',
-        }));
+        const getFileBytes = vi.fn(async (_repo: string, _file: string, sha: string) => Buffer.from(sha === baseSha ? 'base\r\n' : 'head\r\n'));
+        (mockSvc as { getFileBytes?: unknown }).getFileBytes = getFileBytes;
         (mockSvc.getPullRequest as ReturnType<typeof vi.fn>).mockResolvedValue({ ...mockPr, baseSha, headSha });
         (mockSvc.getDiff as ReturnType<typeof vi.fn>).mockResolvedValue(providerDiff);
-        await restartServer(undefined, undefined, { runCommand });
         mockResolveRepo.mockResolvedValue({ ...mockRepoInfo, localPath: repoPath });
 
         const res = await fetch(originPullRequestsUrl(`/42/files/${encodeURIComponent('src/foo.ts')}/content`));
@@ -2166,7 +2161,8 @@ describe('GET /api/origins/:originId/pull-requests/:prId/files/:path/content', (
             binary: false,
             tooLarge: false,
         });
-        expect(runCommand).toHaveBeenCalledTimes(2);
+        expect(getFileBytes).toHaveBeenCalledTimes(2);
+        expect(getFileBytes).toHaveBeenCalledWith(REPO_ID, 'src/foo.ts', baseSha);
         expect(mockResolveRepo).toHaveBeenCalledWith(REPO_ID);
     });
 
@@ -2174,19 +2170,18 @@ describe('GET /api/origins/:originId/pull-requests/:prId/files/:path/content', (
         const repoPath = path.join(tmpDir, 'content-failure-clone');
         fs.mkdirSync(repoPath, { recursive: true });
         await initGitRepo(repoPath);
-        const runCommand = vi.fn<PullRequestFileCliRunner>(async () => {
-            throw new Error('gh unavailable');
+        (mockSvc as { getFileBytes?: unknown }).getFileBytes = vi.fn(async () => {
+            throw new Error('404 Not Found');
         });
         (mockSvc.getPullRequest as ReturnType<typeof vi.fn>).mockResolvedValue({ ...mockPr, baseSha, headSha });
         (mockSvc.getDiff as ReturnType<typeof vi.fn>).mockResolvedValue(providerDiff);
-        await restartServer(undefined, undefined, { runCommand });
         mockResolveRepo.mockResolvedValue({ ...mockRepoInfo, localPath: repoPath });
 
         const res = await fetch(originPullRequestsUrl(`/42/files/${encodeURIComponent('src/foo.ts')}/content`));
         expect(res.status).toBe(502);
         expect(await res.json()).toMatchObject({
             code: 'content-unavailable',
-            error: expect.stringContaining('gh unavailable'),
+            error: expect.stringContaining('404 Not Found'),
         });
     });
 });
