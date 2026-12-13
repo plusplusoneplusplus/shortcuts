@@ -174,6 +174,9 @@ const args = process.argv.slice(2);
 const logPath = process.env.FAKE_COC_LOG;
 if (logPath) {
   fs.appendFileSync(logPath, args.join('\\t') + '\\n');
+  if (process.env.COC_DEVTUNNEL_ID) {
+    fs.appendFileSync(logPath, ['tunnel-env', process.env.COC_DEVTUNNEL_ID, process.env.COC_DEVTUNNEL_URL || ''].join('\\t') + '\\n');
+  }
 }
 setTimeout(() => process.exit(Number(process.env.FAKE_COC_EXIT_CODE || 0)), Number(process.env.FAKE_COC_SLEEP_MS || 0));
 `,
@@ -606,6 +609,8 @@ if ($errors.Count -gt 0) {
       expect(output).toContain('Dev tunnel URL: https://fake.devtunnels.ms');
       expect(readLogLines(fake.cocLogPath)).toContain('serve\t--no-open\t--port\t51234\t--host\t127.0.0.1');
       expect(readDevTunnelLog(fake.logPath)).toEqual(['port\tlist\texisting-coc', 'host\texisting-coc']);
+      // The server learns which tunnel shares it, for phone pairing.
+      expect(readLogLines(fake.cocLogPath)).toContain('tunnel-env\texisting-coc\thttps://fake.devtunnels.ms');
     } finally {
       fake.cleanup();
     }
@@ -622,6 +627,7 @@ if ($errors.Count -gt 0) {
       expect(output).toContain('Dev tunnel URL: https://fake.devtunnels.ms:53910');
       expect(output).not.toContain('Dev tunnel URL: https://fake.devtunnels.ms:4000');
       expect(readLogLines(fake.cocLogPath)).toContain('serve\t--no-open\t--port\t53910\t--host\t127.0.0.1');
+      expect(readLogLines(fake.cocLogPath)).toContain('tunnel-env\texisting-coc\thttps://fake.devtunnels.ms:53910');
       expect(readDevTunnelLog(fake.logPath)).toEqual(['port\tlist\texisting-coc', 'host\texisting-coc']);
     } finally {
       fake.cleanup();
@@ -831,6 +837,7 @@ describeBash('CoC service bash script behavior', () => {
       expect(output).toContain("Using dev tunnel 'existing-coc' configured HTTP port 51234.");
       expect(output).toContain('Dev tunnel URL: https://fake.devtunnels.ms');
       expect(readLogLines(fake.cocLogPath)).toContain('serve\t--no-open\t--port\t51234\t--host\t127.0.0.1');
+      expect(readLogLines(fake.cocLogPath)).toContain('tunnel-env\texisting-coc\thttps://fake.devtunnels.ms');
       expect(readDevTunnelLog(fake.logPath)).toEqual(['port\tlist\texisting-coc', 'host\texisting-coc']);
     } finally {
       fake.cleanup();
@@ -848,6 +855,7 @@ describeBash('CoC service bash script behavior', () => {
       expect(output).toContain('Dev tunnel URL: https://fake.devtunnels.ms:53910');
       expect(output).not.toContain('Dev tunnel URL: https://fake.devtunnels.ms:4000');
       expect(readLogLines(fake.cocLogPath)).toContain('serve\t--no-open\t--port\t53910\t--host\t127.0.0.1');
+      expect(readLogLines(fake.cocLogPath)).toContain('tunnel-env\texisting-coc\thttps://fake.devtunnels.ms:53910');
       expect(readDevTunnelLog(fake.logPath)).toEqual(['port\tlist\texisting-coc', 'host\texisting-coc']);
     } finally {
       fake.cleanup();
