@@ -254,12 +254,11 @@ jobs:
         shell: bash
         run: echo "rustc=$(rustc -V | tr -c '[:alnum:].\n' '-')" >> "$GITHUB_OUTPUT"
 
-      # Everything this job builds and tests is a function of the package's own
-      # files, the one root script its tests import, and the compiler. On a hit
-      # this exact tree was already built and tested on this OS, so the job only
-      # uploads the binaries (and the debug skiff helper the N-API suite spawns).
-      # The cache saves after the job succeeds. Bump the version when the build
-      # environment changes.
+      # The binaries are a function of the Rust sources, the build scripts, the
+      # committed bindings and the compiler. A change that leaves those alone
+      # (TypeScript, tests, configs) restores them instead of a cold 5-14 minute
+      # Rust build. The cache saves after the job succeeds. Bump the version when
+      # the build environment changes.
       - name: Reuse native binaries built from the same sources
         id: native-cache
         uses: actions/cache@v5
@@ -271,7 +270,18 @@ jobs:
             packages/coc-native/skiff.darwin-*
             packages/coc-native/rust/target/debug/skiff
             packages/coc-native/rust/target/debug/skiff.exe
-          key: coc-native-bin-v2-${{ runner.os }}-${{ runner.arch }}-${{ steps.native-key.outputs.rustc }}-${{ hashFiles('packages/coc-native/rust/**', '!packages/coc-native/rust/target/**', 'packages/coc-native/scripts/**', 'packages/coc-native/src/**', 'packages/coc-native/test/**', 'packages/coc-native/package.json', 'packages/coc-native/tsconfig.json', 'packages/coc-native/vitest.config.ts', 'scripts/stage-native-binaries.mjs') }}
+          key: coc-native-bin-v3-${{ runner.os }}-${{ runner.arch }}-${{ steps.native-key.outputs.rustc }}-${{ hashFiles('packages/coc-native/rust/**', '!packages/coc-native/rust/target/**', 'packages/coc-native/scripts/**', 'packages/coc-native/src/native-bindings.ts', 'packages/coc-native/package.json', 'scripts/stage-native-binaries.mjs') }}
+
+      # The N-API suite also depends on the TypeScript wrappers and the tests.
+      # This marker records that the whole package, as it is now, already passed
+      # on this OS; then the job only uploads the binaries.
+      - name: Look up a passing N-API run on the same sources
+        id: native-tested
+        uses: actions/cache/restore@v5
+        with:
+          path: .native-tested
+          lookup-only: true
+          key: coc-native-tested-v1-${{ runner.os }}-${{ runner.arch }}-${{ steps.native-key.outputs.rustc }}-${{ hashFiles('packages/coc-native/rust/**', '!packages/coc-native/rust/target/**', 'packages/coc-native/scripts/**', 'packages/coc-native/src/**', 'packages/coc-native/test/**', 'packages/coc-native/package.json', 'packages/coc-native/tsconfig.json', 'packages/coc-native/vitest.config.ts', 'scripts/stage-native-binaries.mjs') }}
 
       # The N-API suite spawns this debug build; the Rust lint and crate suites
       # run beside this job in native-rust-checks, off the path every test job
@@ -282,7 +292,7 @@ jobs:
         run: cargo build --locked --manifest-path packages/coc-native/rust/Cargo.toml -p skiff
 
       - name: Install dependencies
-        if: steps.native-cache.outputs.cache-hit != 'true'
+        if: steps.native-cache.outputs.cache-hit != 'true' || steps.native-tested.outputs.cache-hit != 'true'
         run: npm ci
 
       - name: Build the addon
@@ -311,7 +321,7 @@ jobs:
           fi
 
       - name: Run N-API boundary and parity tests
-        if: steps.native-cache.outputs.cache-hit != 'true'
+        if: steps.native-cache.outputs.cache-hit != 'true' || steps.native-tested.outputs.cache-hit != 'true'
         run: npm run test:run -w packages/coc-native
 
       # After the suite, which runs the real `buildSymbolsLsp` here and could
@@ -342,6 +352,20 @@ jobs:
             packages/coc-native/skiff.darwin-*
           if-no-files-found: error
           retention-days: 1
+
+      # Only after every step above passed, so a later run on the same sources
+      # can skip the install and the suite.
+      - name: Record the passing N-API run
+        if: steps.native-tested.outputs.cache-hit != 'true'
+        shell: bash
+        run: echo "${{ github.sha }}" > .native-tested
+
+      - name: Save the passing N-API run
+        if: steps.native-tested.outputs.cache-hit != 'true'
+        uses: actions/cache/save@v5
+        with:
+          path: .native-tested
+          key: ${{ steps.native-tested.outputs.cache-primary-key }}
 
 
   # coc-native's consumers wait on this instead of on coc-native. GitHub
