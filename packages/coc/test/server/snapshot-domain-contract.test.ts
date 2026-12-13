@@ -34,7 +34,6 @@ import { createPreferencesDomain } from '../../src/server/storage/snapshot/prefe
 import { createScheduleDomain } from '../../src/server/storage/snapshot/schedule-domain';
 import { createGitOpsDomain } from '../../src/server/storage/snapshot/git-ops-domain';
 import { createSentinelMirrorOutboxDomain, createSentinelTodosDomain } from '../../src/server/storage/snapshot/delegated-jobs-domain';
-import { SENTINEL_MIRROR_OUTBOX_FILE, SentinelMirrorOutbox } from '../../src/server/messaging/sentinel-mirror-outbox';
 import { TEAMS_CHANNEL_BINDINGS_FILE } from '../../src/server/messaging/teams-channel-binding';
 import { createDocumentsDomain } from '../../src/server/storage/snapshot/documents-domain';
 import { DocumentCollection } from '../../src/server/storage/document-collection';
@@ -286,7 +285,7 @@ describe('snapshot domain behavior', () => {
 
     it('sentinel-mirror-outbox: receipts stay machine-local and participate in explicit wipe', async () => {
         const domain = createSentinelMirrorOutboxDomain();
-        const file = path.join(dataDir, 'repos', 'repo-1', SENTINEL_MIRROR_OUTBOX_FILE);
+        const file = path.join(dataDir, 'repos', 'repo-1', 'sentinel-mirror-outbox.json');
         writeJSON(file, [{ content: 'Private delivery intent' }]);
         const ctx = { dataDir, store };
         expect(await domain.collect(ctx)).toEqual({ data: {}, metadata: {}, warnings: [] });
@@ -303,37 +302,23 @@ describe('snapshot domain behavior', () => {
         expect(fs.existsSync(file)).toBe(false);
     });
 
-    it('sentinel-mirror-outbox: SQLite ledger rows are never exported and are cleared by wipe', async () => {
+    it('sentinel-mirror-outbox: legacy SQLite ledger rows are never exported and are cleared by wipe', async () => {
         const domain = createSentinelMirrorOutboxDomain();
-        const outbox = new SentinelMirrorOutbox(dataDir);
-        try {
-            const row = outbox.stage({
-                workspaceId: 'repo-1', processId: 'sentinel', requestId: 'request', role: 'user', content: 'Private delivery intent',
-                destination: { connector: 'whatsapp', chatKey: 'group', bindingId: 'binding' },
-            });
-            outbox.accept('repo-1', row.eventId);
-            outbox.importLegacy('repo-1');
-            const db = store.getDatabase();
-            for (const suffix of ['requests', 'deliveries']) {
-                db.exec(`INSERT INTO sentinel_mirror_${suffix}_baileys_archive SELECT * FROM sentinel_mirror_${suffix}`);
-            }
-            db.exec(`INSERT INTO sentinel_mirror_receipts_baileys_archive
-                VALUES ('archived', 0, 'old-outbound', 'whatsapp', 'old-group', NULL, 'date')`);
-            const ctx = { dataDir, store };
-            expect(await domain.collect(ctx)).toEqual({ data: {}, metadata: {}, warnings: [] });
-            await domain.restoreReplace(emptyPayload(), ctx, createImportResult());
-            expect(outbox.list('repo-1')).toHaveLength(1);
-            const result = { errors: [] as string[] };
-            await domain.executeWipe(ctx, (await domain.planWipe(ctx)).plan, result);
-            expect(result.errors).toEqual([]);
-            expect(outbox.list('repo-1')).toEqual([]);
-            expect(outbox.activeRequests(0, 10)).toEqual([]);
-            expect(outbox.isImported('repo-1')).toBe(false);
-            for (const suffix of ['requests', 'deliveries', 'receipts']) {
-                expect(db.prepare(`SELECT * FROM sentinel_mirror_${suffix}_baileys_archive`).all()).toEqual([]);
-            }
-            expect(db.prepare('SELECT id FROM sentinel_mirror_migrations').all()).toEqual([{ id: 'native-whatsapp-v1' }]);
-        } finally { outbox.close(); }
+        const db = store.getDatabase();
+        db.prepare('INSERT INTO sentinel_mirror_imports VALUES (?, ?, ?)').run('repo-1', 'date', 1);
+        db.prepare('INSERT INTO sentinel_mirror_receipts VALUES (?, ?, ?, ?, ?, ?, ?)')
+            .run('event', 0, 'outbound', 'whatsapp', 'group', null, 'date');
+        db.prepare('INSERT INTO sentinel_mirror_receipts_baileys_archive VALUES (?, ?, ?, ?, ?, ?, ?)')
+            .run('archived', 0, 'old-outbound', 'whatsapp', 'old-group', null, 'date');
+        const tables = ['sentinel_mirror_imports', 'sentinel_mirror_receipts', 'sentinel_mirror_receipts_baileys_archive'];
+        const ctx = { dataDir, store };
+        expect(await domain.collect(ctx)).toEqual({ data: {}, metadata: {}, warnings: [] });
+        await domain.restoreReplace(emptyPayload(), ctx, createImportResult());
+        for (const table of tables) expect(db.prepare(`SELECT * FROM ${table}`).all()).toHaveLength(1);
+        const result = { errors: [] as string[] };
+        await domain.executeWipe(ctx, (await domain.planWipe(ctx)).plan, result);
+        expect(result.errors).toEqual([]);
+        for (const table of tables) expect(db.prepare(`SELECT * FROM ${table}`).all()).toEqual([]);
     });
 
     it('queue: counts file + rows and executeWipe deletes the queue file', async () => {

@@ -452,122 +452,12 @@ partial output and raw exceptions stay out of relay messages.
 Receipt files use `atomicWriteJsonUnique`; transport and delivery formatting
 remain connector-specific.
 
-### Desktop Sentinel mirror
+### Removed desktop mirror
 
-`features.sentinelDesktopMirror` is live/default-off in Integrations. The
-`messaging/sentinel-mirror-service.ts` worker captures explicit dashboard
-single/bulk queue, follow-up and pending admissions, including buffered writes.
-Server-owned request IDs persist through queue/pending/user records; restart
-reconciles exact workspace/process/request proof. Connector inputs, reviews,
-queue retries and historical transcripts never create intents.
-
-Binding hydration precedes capture. Active receipts and opaque account pins fix
-the destination; selection and rebinding cannot redirect it. WhatsApp
-`admissionPending` excludes provisional bindings until exact admission proof promotes
-them, retaining accepted work after write/observer failure. Deleted owners cannot
-send; process-less admission requires an exact live request and canonical queued
-initial owner. Dashboard transport routing keeps clone/group selection separate
-from the loaded owning workspace.
-
-`sentinel-mirror-outbox.ts` keeps the ledger in the shared `processes.db`
-(schema V40, `workspace_id` on every row): `sentinel_mirror_requests` tracks one
-admitted request until its answer is materialized or suppressed (answer state is
-independent of user delivery state); `sentinel_mirror_deliveries` tracks physical
-parts per role with attempt tokens, retry deadlines and captured binding;
-`sentinel_mirror_receipts` keeps compact confirmed outbound IDs.
-
-Scheduler listings
-return typed headers without content, chunks, attachments or receipt hydration.
-Partial indexes cover unfinished requests, per-workspace destination heads,
-in-flight attempts, retries and unreported failures. Loose index seeks page physical
-destinations and select one head per workspace; multipart admission seeks only that
-destination. Additive indexes install idempotently on the existing table layout.
-Every transition is one SQLite transaction with its precondition checked inside
-it; failed writes never advance state.
-
-Legacy `repos/<workspaceId>/sentinel-mirror-outbox.json` ledgers
-import only Teams rows once per workspace (`sentinel_mirror_imports` marker) before scheduling.
-WhatsApp JSON rows remain inactive in the untouched archive. SQLite initialization
-atomically moves WhatsApp requests, deliveries and receipts to matching
-`sentinel_mirror_*_baileys_archive` tables once, using the `native-whatsapp-v1`
-row in `sentinel_mirror_migrations`. Teams rows and import markers stay intact.
-The additive migration keeps schema V42 compatible with native readers. Wipe clears
-archive contents and retains the migration marker; ordinary restarts preserve native rows.
-Unresolved Teams sends become ambiguous, delivered users without answers stay active,
-and staged assistants require a matching captured user. Indexed recovery batches
-atomically admit their durable answer after user acceptance, retaining receipts and quarantining
-attempt evidence. Corrupt files fail visibly and stay intact; JSON is never read
-again. Downgrade to the JSON-only runtime is unsupported after import.
-Ledger rows are machine-local:
-excluded from export/import, cleared (with legacy files) by wipe.
-
-Scheduling is event-driven, with no polling timer: admission, queue terminal events,
-cancellation, connector readiness (`connectorReady`), runtime setting changes,
-workspace removal and one timer for the earliest actionable head retry deadline.
-Offline, quarantined and resume-blocked heads wait for a relevant wake; a due head
-that cannot advance uses bounded backoff, never a zero-delay timer.
-
-Wakes coalesce into a single-flight drain with a dirty marker. Each drain reconciles
-active requests in batches of 32 (yielding between batches) and delivers up to
-four physical destinations concurrently; parts within a destination stay serialized
-and ordered across workspaces.
-
-Disabled workers do nothing (no reads, timers or
-sends) and leave work paused; an already issued send still persists its
-acknowledgement. Captured-origin authorization checks enablement, disposal and
-generation after asynchronous waits and before granting authority. Teams and
-WhatsApp notice transports check the synchronous lifecycle gate immediately before
-each physical dispatch.
-
-Restore pages receipts into connector echo guards; a failed guard re-arms from the
-index on the next drain. Definite failures use durable exponential
-backoff/Retry-After. Native WhatsApp failures additionally require explicit retry
-permission; permanent failures quarantine with their known delivery certainty retained.
-Unknown or unrecorded sends quarantine. Fixed display-only
-notices report known-owner failures once (`reported_failure`).
-
-The mirror receives only the narrow `SentinelMirrorProcessStore` capabilities:
-`getProcessOwnerProjection`, `hasRelayRequestAdmission`, `hasRelayReceiptTurn` and
-`getRelayRequestProjection` (forge `relay-request-projection.ts`; SQLite answers them
-with bounded indexed reads on `idx_turns_relay_request`/`idx_turns_process_role`
-and never selects tool calls, timelines or unrelated turns). Full `getProcess` and
-`getConversationTurns` are not reachable from the mirror. Stores without these
-projections disable mirroring at composition.
-
-`sentinel-mirror-adapters.ts` reuses Teams/WhatsApp formatting and own-ID guards.
-Every part carries the full logical request ID, Desktop role and part number.
-Inbound guards verify self/account/destination/thread/owner and exact attempted
-content before commands/admission/reactions, including after cancellation/restart.
-WhatsApp captures only raw request uploads via `sentinel-mirror-attachments.ts`,
-never SDK paths, prompt references, paste cards or generated artifacts. PNG/JPEG/GIF/WebP
-use native images; other valid MIME files, including audio/video, use documents.
-Batches allow 10 attachments and 10 MiB decoded total; malformed, unsupported or
-oversize uploads reject admission before any part sends. Teams/reference-only inputs
-retain path-free unsupported markers.
-
-Upload bytes, filenames, MIME, sizes and integrity hashes persist inside the existing
-owning outbox's atomic receipt, independently of executor temporary files. Text parts
-precede ordered media filename captions; every part shares stable identity, confirmation
-and retry policy. Confirmed media discard their bytes; delivered/cancelled receipts
-discard remaining bytes. Offline/ambiguous receipts retain unsent bytes for recovery
-or explicit cancellation. Transport uncertainty is not exactly-once delivery and
-never triggers automatic replay. Final answers are bounded by
-their request; pending drain and stale parent terminal state cannot settle them.
-Empty completions require the exact completed task; taskless failures require local evidence.
-
-The question hub resolves connector origins first, then exact captured desktop
-receipts. Private delegation/notice ledgers retain owner/request/binding pins;
-queued child/process provenance strips them. Reviews use only the existing
-`MessagingJobNotices.queueResult` worker, verifying authority before each part and
-waiting for original user/initial assistant confirmation. Source settlement wakes
-desktop result rows. Immutable result chunks and attempted receipt markers guard
-lost-ID echoes; legacy origins and wording retain their existing policy.
-
-Cancellation is request-scoped; consumed pending removals preserve active replies.
-Release, process cancellation and explicit disconnect suppress future delivery;
-graceful shutdown/reconnect retain receipts. Explicit resumes wait through stale
-parent cancellation without reviving old tombstones. Enablement is described in
-[admin config](admin-config.md).
+The Sentinel desktop-to-phone mirror is deleted. Its `sentinel_mirror_*` tables and
+`repos/<workspaceId>/sentinel-mirror-outbox.json` files stay until server data is
+wiped (the `sentinel-mirror-outbox` snapshot domain clears them, never exports them).
+Stored notice jobs pinned to a desktop origin are suppressed, never sent.
 
 `messaging/incoming-images.ts` prepares admitted images through `core/attachment-utils.ts`:
 five images, 10 MB decoded total and 30 seconds per batch. SDK files/history use

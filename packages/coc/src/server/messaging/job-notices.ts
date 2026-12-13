@@ -27,8 +27,7 @@ import { onTaskTerminal } from './chat-target';
 import { RELAY_ANSWER_TEXT, findRequestFailureText, isTerminalStatus, type RelayTerminalStatus } from './relay-answer';
 import { formatTeamsAnswerChunks } from './teams-answer-format';
 import { formatLabeledWhatsAppChunks, formatWhatsAppAnswer } from './whatsapp-answer-format';
-import { mirrorChunkEchoMatches, mirrorEchoText } from './sentinel-mirror-adapters';
-import type { SentinelMirrorEcho } from './sentinel-mirror-service';
+import { chunkEchoMatches, echoText, type ConnectorEcho } from './connector-echo';
 
 export type MessagingConnector = 'whatsapp' | 'teams';
 
@@ -163,10 +162,6 @@ export class MessagingJobNotices {
         delegatedJobs?: Pick<DelegatedJobStore, 'list'>;
         store: Pick<ProcessStore, 'getProcess' | 'getWorkspaces'>;
         queue: Pick<ScheduleQueueEventBus, 'on' | 'off'> & { getAll?: () => QueuedTask[] };
-        authorizeDesktopOrigin?: (
-            origin: MessagingJobOrigin, parent?: { workspaceId: string; processId: string },
-        ) => Promise<MessagingOriginAuthority>;
-        canSendDesktopOrigin?: () => boolean;
         /** The triggering request's own bound origin for an automatic compaction, if any. */
         locateAutoCompactionOrigin?: (proc: AIProcess, turnIndex: number) => Promise<MessagingJobOrigin | undefined>;
         /** Rechecks that origin before each send; `wait` holds notices behind the triggering answer. */
@@ -344,9 +339,9 @@ export class MessagingJobNotices {
         }
     }
 
-    async isOwnDesktopResultMessage(message: SentinelMirrorEcho): Promise<boolean> {
+    async isOwnDesktopResultMessage(message: ConnectorEcho): Promise<boolean> {
         if (message.isSelf === false) return false;
-        const text = mirrorEchoText(message.connector === 'teams' ? message.text.replace(/<[^>]*>/g, ' ') : message.text);
+        const text = echoText(message.connector === 'teams' ? message.text.replace(/<[^>]*>/g, ' ') : message.text);
         const marker = message.connector === 'whatsapp'
             ? /^CoC · Desktop result · Receipt ([A-Za-z0-9_-]{1,256}) · Part ([1-9]\d*)\/([1-9]\d*)(?: |$)/.exec(text)
             : /^CoC · Request ([A-Za-z0-9_-]{1,256}) · Part ([1-9]\d*)\/([1-9]\d*) ?Desktop result(?: |$)/.exec(text);
@@ -367,7 +362,7 @@ export class MessagingJobNotices {
                         || job.origin.threadId !== message.threadId
                         || (message.accountKey && !pin.bindingId.startsWith(`${message.accountKey}:`))
                         || total !== job.resultChunks?.length || part > (job.resultAttemptedPartCount ?? 0)) continue;
-                    if (!mirrorChunkEchoMatches(message.connector, job.resultChunks[part - 1], message.text)) continue;
+                    if (!chunkEchoMatches(message.connector, job.resultChunks[part - 1], message.text)) continue;
                     if (!message.accountKey || message.isSelf !== true) throw new Error('Result sender is unverified');
                     return true;
                 }
@@ -437,7 +432,6 @@ export class MessagingJobNotices {
                     continue;
                 }
                 if (job.origin.desktopMirror || job.autoCompact) {
-                    if (job.origin.desktopMirror) notice.canSend = this.deps.canSendDesktopOrigin;
                     notice.beforeSend = async () => !this.disposed
                         && await this.desktopAuthority(job) === 'ready' && !this.disposed;
                     if (job.result) {
@@ -507,18 +501,8 @@ export class MessagingJobNotices {
                 return 'wait';
             }
         }
-        if (!pin) return 'ready';
-        try {
-            if (!job.result && !this.deps.delegatedJobs?.list(pin.workspaceId).some(row =>
-                row.parent.workspaceId === pin.workspaceId && row.parent.processId === pin.processId
-                && row.child.workspaceId === job.workspaceId && row.child.processId === job.processId
-                && !row.child.serverId && !row.child.requestId && JSON.stringify(row.messagingOrigin) === JSON.stringify(job.origin))) return 'suppress';
-            return await this.deps.authorizeDesktopOrigin?.(job.origin,
-                job.result ? { workspaceId: job.workspaceId, processId: job.processId } : undefined) ?? 'wait';
-        } catch {
-            console.error('[job-notices] Captured desktop destination verification unavailable; delivery paused');
-            return 'wait';
-        }
+        // Desktop-mirror origins came from the removed Sentinel mirror; stored ones never send.
+        return pin ? 'suppress' : 'ready';
     }
 
     /** Only the original ordinary turn shares the parent's result; later child turns keep their notices. */

@@ -2,15 +2,13 @@
  * Destinations for automatic chat compaction notices (`job-notices.ts`).
  *
  * Only the request whose response triggered the compaction decides: its own
- * WhatsApp request receipt, or its desktop-mirror capture while the mirror is
- * enabled. Never the selected group/topic, notice bindings, or a later
+ * WhatsApp request receipt. Never the selected group/topic, notice bindings, or a later
  * binding of the conversation. Each send rechecks that the captured binding is
  * still current, and waits until the triggering answer has been relayed so a
  * notice never lands ahead of it.
  */
 
 import type { AIProcess } from '@plusplusoneplusplus/forge';
-import type { QuestionRelayLocation } from './ask-user-relay';
 import type { MessagingJobOrigin, MessagingOriginAuthority } from './job-notices';
 import type { WhatsAppBindings } from './whatsapp-bindings';
 
@@ -22,11 +20,6 @@ export interface AutoCompactionOriginDeps {
     whatsappGroup: () => string | null | undefined;
     /** Whether the answer relay is sending this request's answer right now. */
     isDeliveringAnswer: (inboundId: string) => boolean;
-    /** Desktop mirror captures; `locate` returns nothing while the mirror is disabled. */
-    mirror?: {
-        locate(request: QuestionRelayLocation): MessagingJobOrigin | undefined;
-        authorize(origin: MessagingJobOrigin, owner: { workspaceId: string; processId: string }): Promise<MessagingOriginAuthority>;
-    };
 }
 
 /** The connector request id of the user turn answered by the response at `turnIndex`. */
@@ -58,15 +51,11 @@ export function createAutoCompactionOrigins(deps: AutoCompactionOriginDeps) {
             if (typeof workspaceId !== 'string' || !requestId) return undefined;
             await deps.ready?.();
             const binding = receipt({ workspaceId, processId: proc.id }, { taskId: requestId });
-            if (binding) return { connector: 'whatsapp', chatKey: binding.groupJid, threadId: binding.inboundId };
-            let captured: MessagingJobOrigin | undefined;
-            try { captured = deps.mirror?.locate({ workspaceId, processId: proc.id, requestId }); }
-            catch { return undefined; }
-            return captured?.connector === 'whatsapp' ? captured : undefined;
+            return binding ? { connector: 'whatsapp', chatKey: binding.groupJid, threadId: binding.inboundId } : undefined;
         },
         async authorize(origin: MessagingJobOrigin, owner: { workspaceId: string; processId: string }): Promise<MessagingOriginAuthority> {
             if (origin.connector !== 'whatsapp') return 'suppress';
-            if (origin.desktopMirror) return deps.mirror ? deps.mirror.authorize(origin, owner) : 'suppress';
+            if (origin.desktopMirror) return 'suppress';
             await deps.ready?.();
             const binding = receipt(owner, { inboundId: origin.threadId });
             if (!binding || !origin.threadId || binding.groupJid !== origin.chatKey) return 'suppress';

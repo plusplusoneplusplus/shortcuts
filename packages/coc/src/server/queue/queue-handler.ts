@@ -35,7 +35,6 @@ export function registerQueueRoutes(
         browserControlEnabled?: () => boolean;
         validateProvider?: (provider: ChatProvider) => Promise<void>;
         botManagedConversationsEnabled?: () => boolean;
-        getSentinelMirror?: QueueRouteContext['getSentinelMirror'];
         enqueueDelegation?: QueueRouteContext['enqueueDelegation'];
         /**
          * Shared global queue state. When supplied (by the route layer), the HTTP
@@ -66,7 +65,6 @@ export function registerQueueRoutes(
         getEffortTiersForProvider: options.getEffortTiersForProvider,
         validateProvider: options.validateProvider,
         botManagedConversationsEnabled: options.botManagedConversationsEnabled,
-        getSentinelMirror: options.getSentinelMirror,
         enqueueDelegation: options.enqueueDelegation,
     };
     registerQueueEnqueueRoutes(routes, ctx);

@@ -46,9 +46,6 @@ import { resolveFollowUpMode } from '../executors/follow-up-mode';
 import { emitMessageQueued, emitPendingMessageAdded, emitMessageSteering } from '../streaming/sse-handler';
 import { cleanupChatAttachmentTempDir } from '../executors/chat-image-policy';
 import type { FileAttachmentMeta } from '../core/attachment-utils';
-import type { SentinelMirrorService } from '../messaging/sentinel-mirror-service';
-import type { SentinelMirrorEntry } from '../messaging/sentinel-mirror-outbox';
-import type { MirrorUploadSource } from '../messaging/sentinel-mirror-attachments';
 import type { SteeringBoundary } from '@plusplusoneplusplus/coc-client';
 
 /** Non-terminal statuses where a task may still be executing (mirrors the route). */
@@ -241,10 +238,6 @@ export function isIdleForProviderSwitch(
 export interface FollowUpMessageInput {
     /** Server-owned remote result assessment; persists its owner guard through buffering. */
     sentinelRemoteResultReview?: boolean;
-    /** Assigned by trusted dashboard HTTP paths only, never copied from a request body. */
-    origin?: 'desktop';
-    mirrorContent?: string;
-    mirrorUploads?: MirrorUploadSource;
     /** AI-facing content (skill tokens preserved). */
     content: string;
     /** Content as shown in the conversation bubble (skills directive prepended). */
@@ -365,7 +358,6 @@ export interface ProcessMessageDeliveryDeps {
     now?: () => Date;
     /** ID provider — injectable for deterministic pending-message IDs in tests. */
     newId?: () => string;
-    sentinelMirror?: SentinelMirrorService;
     /** Aggregate queue snapshot for automation identity reconciliation. */
     listTasks?: () => import('@plusplusoneplusplus/forge').QueuedTask[];
 }
@@ -382,7 +374,6 @@ export class ProcessMessageDeliveryService {
     private readonly admission: ProcessOperationAdmission;
     private readonly now: () => Date;
     private readonly newId: () => string;
-    private readonly sentinelMirror?: SentinelMirrorService;
     private readonly listTasks?: ProcessMessageDeliveryDeps['listTasks'];
 
     constructor(deps: ProcessMessageDeliveryDeps) {
@@ -391,7 +382,6 @@ export class ProcessMessageDeliveryService {
         this.admission = deps.admission ?? processOperationAdmission;
         this.now = deps.now ?? (() => new Date());
         this.newId = deps.newId ?? (() => randomUUID());
-        this.sentinelMirror = deps.sentinelMirror;
         this.listTasks = deps.listTasks;
     }
 
@@ -410,18 +400,8 @@ export class ProcessMessageDeliveryService {
             )) {
                 throw new ProviderSwitchRequiresIdleError();
             }
-            const mirror = input.origin === 'desktop' && typeof currentProc.metadata?.workspaceId === 'string'
-                ? await this.sentinelMirror?.capture(currentProc.metadata.workspaceId, currentProc.id, input.mirrorContent ?? input.displayContent,
-                    input.mirrorUploads ?? input.fileAttachmentMeta?.length ?? input.attachments?.length ?? input.images?.length ?? 0)
-                : undefined;
-            const admittedInput = mirror ? { ...input, relayRequestId: mirror.requestId, requestReceiptId: undefined }
-                : input.requestReceiptId ? { ...input, relayRequestId: input.requestReceiptId } : input;
-            try {
-                return await this.deliverAdmitted(currentProc, admittedInput, undefined, mirror);
-            } catch (error) {
-                if (mirror) await this.sentinelMirror!.rejected(mirror);
-                throw error;
-            }
+            const admittedInput = input.requestReceiptId ? { ...input, relayRequestId: input.requestReceiptId } : input;
+            return await this.deliverAdmitted(currentProc, admittedInput);
         });
     }
 
@@ -475,7 +455,7 @@ export class ProcessMessageDeliveryService {
                 ...(proc.status === 'cancelled' ? { resumeSessionId: binding.sessionId } : {}),
                 relayRequestId: receiptId, requestReceiptId: receiptId,
                 deliveryMode: 'enqueue', pasteExternalized: false,
-            }, receiptId, undefined, { respectQueueBarriers: true }, validate);
+            }, receiptId, { respectQueueBarriers: true }, validate);
         });
     }
 
@@ -592,7 +572,7 @@ export class ProcessMessageDeliveryService {
             return this.deliverAdmitted(proc, {
                 ...input, relayRequestId: receiptId, deliveryMode: 'enqueue', pasteExternalized: false,
                 mode,
-            }, receiptId, undefined, prRepair ? { queuePriority: 'high', respectQueueBarriers: true }
+            }, receiptId, prRepair ? { queuePriority: 'high', respectQueueBarriers: true }
                 : input.respectQueueBarriers ? { respectQueueBarriers: true } : {}, validateAdmission);
         });
     }
@@ -633,7 +613,7 @@ export class ProcessMessageDeliveryService {
             && task.payload.relayRequestId === receiptId;
     }
 
-    private async deliverAdmitted(proc: AIProcess, input: FollowUpMessageInput, reviewReceiptId?: string, mirror?: SentinelMirrorEntry, scheduling: Pick<PendingMessage, 'queuePriority' | 'respectQueueBarriers'> = {},
+    private async deliverAdmitted(proc: AIProcess, input: FollowUpMessageInput, reviewReceiptId?: string, scheduling: Pick<PendingMessage, 'queuePriority' | 'respectQueueBarriers'> = {},
         validateAdmission?: (process: AIProcess | undefined) => void): Promise<DeliveryResult> {
         const id = proc.id;
         const priorStatus = proc.status;
@@ -680,7 +660,7 @@ export class ProcessMessageDeliveryService {
             buffered = true;
             path = 'buffered';
             const pendingMessage = {
-                id: reviewReceiptId ?? mirror?.requestId ?? input.requestReceiptId ?? this.newId(),
+                id: reviewReceiptId ?? input.requestReceiptId ?? this.newId(),
                 ...requestCorrelation,
                 ...scheduling,
                 ...(input.resumeSessionId ? { resumeSessionId: input.resumeSessionId } : {}),
@@ -701,7 +681,6 @@ export class ProcessMessageDeliveryService {
                 createdAt: this.now().toISOString(),
             };
             await this.store.appendPendingMessage(id, pendingMessage);
-            if (mirror) this.sentinelMirror!.accepted(mirror);
             pendingMessageId = pendingMessage.id;
             events.push({ kind: 'pending-message-added', pendingMessage });
             if (compactionPending && this.bridge.enqueue) {
@@ -747,8 +726,8 @@ export class ProcessMessageDeliveryService {
                     // Terminal status (failed or resumable cancelled) or restart fallback → enqueue.
                     const enqueueWsId = (proc.metadata?.workspaceId as string) ?? undefined;
                     taskId = await (this.bridge.enqueueAdmitted ?? this.bridge.enqueue).call(this.bridge, {
-                        ...(reviewReceiptId || mirror || input.requestReceiptId
-                            ? { id: reviewReceiptId ?? mirror?.requestId ?? input.requestReceiptId }
+                        ...(reviewReceiptId || input.requestReceiptId
+                            ? { id: reviewReceiptId ?? input.requestReceiptId }
                             : isQueueProcessId(id) ? { id: toTaskId(id) } : {}),
                         processId: id,
                         type: 'chat',
@@ -785,7 +764,6 @@ export class ProcessMessageDeliveryService {
                             ...(scheduling.respectQueueBarriers ? { respectQueueBarriers: true } : {}) },
                         displayName,
                     }, ...(validateAdmission ? [validateAdmission] as const : []));
-                    if (mirror) this.sentinelMirror!.accepted(mirror);
                     path = 'enqueued';
                 }
             } else {
@@ -794,14 +772,10 @@ export class ProcessMessageDeliveryService {
         } catch (err) {
             // taskAdded observers may throw after durable admission. Retain that
             // exact receipt rather than rolling back accepted work or replaying it.
-            const receiptId = reviewReceiptId ?? mirror?.requestId ?? input.requestReceiptId;
+            const receiptId = reviewReceiptId ?? input.requestReceiptId;
             const accepted = receiptId ? this.bridge.getTask?.(receiptId) : undefined;
             if (accepted && this.isReviewTask(accepted, proc, receiptId!)) {
                 taskId = accepted.id;
-                if (mirror) this.sentinelMirror!.accepted(mirror);
-            } else if (mirror && !await this.sentinelMirror!.rejected(mirror)) {
-                // Pending-message observers can fail after the canonical append, too.
-                path = 'buffered';
             } else {
                 if (err instanceof ReviewDeliveryRejectedError) throw err;
                 await this.store.updateProcess(id, { status: priorStatus as AIProcessStatus }).catch(() => {});
@@ -851,7 +825,6 @@ export class ProcessMessageDeliveryService {
             );
             turnIndex = appendResult?.turn.turnIndex ?? (proc.conversationTurns?.length ?? 0);
             if (steerSucceeded) steeredUserTurn = appendResult?.turn;
-            if (mirror && appendResult) this.sentinelMirror!.accepted(mirror);
         }
         if (path === 'direct-executed') {
             this.bridge.executeFollowUp(id, input.contentWithContext ?? input.content, input.attachments, input.mode,

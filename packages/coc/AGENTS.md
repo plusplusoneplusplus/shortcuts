@@ -54,7 +54,7 @@ Follow [root instructions](../../AGENTS.md). Load [coc-knowledge](../../.github/
 
 Sentinel is retired and its code is being deleted. `normalizeChatMode('sentinel')` returns `ask`, so no chat runs as Sentinel, and every Sentinel background service is off. Don't add Sentinel features.
 
-Coda, Refrains, Overtures (Sentinel wake rules), PR outcome reviews and the To-do ledger (with its dependencies, `sentinel_todos` tool, `/todo` bundled skill and phone `list todos` command) are deleted; their SQLite tables and stored trigger rows stay untouched and inert. REST, SQL, tools, and flags keep the wire words.
+Coda, Refrains, Overtures (Sentinel wake rules), PR outcome reviews, the desktop-to-phone mirror and the To-do ledger (with its dependencies, `sentinel_todos` tool, `/todo` bundled skill and phone `list todos` command) are deleted; their SQLite tables and stored trigger rows stay untouched and inert. REST, SQL, tools, and flags keep the wire words.
 
 - `send_to_conversation` create defaults to `ask` and prefers `provider: "auto"` unless the user names a provider. Disabled Auto uses the parent's concrete provider after target validation. No silent substitution.
 - Delegated jobs belong to the parent workspace. The first terminal result wins. Child output cannot change routing. Record the relationship before queue execution.
@@ -109,7 +109,6 @@ Coda, Refrains, Overtures (Sentinel wake rules), PR outcome reviews and the To-d
 - Teams MCP production auth is the connector's `TeamsOAuthCredential`. No Copilot-cache import. Generic MCP OAuth stays opt-in and does not cover native Teams resources. Settings discovery uses the installation provider's credentials without starting sign-in; absent token files do not establish auth failure. Only typed terminal rejections below HTTP 500 invalidate cache entries.
 - IC3 needs an explicit `amer`, `emea`, or `apac`. Missing region fails before credentials or network. Never guess, fail over, or replay a write. Capture chat kind and thread root before enqueue. Do not infer kind from ids.
 - Outbound compliance is server-wide, default off, and fail-closed. One decision, no output repair, no recheck on transport retry. Blocked text is not marked delivered and has no fallback send.
-- Desktop Sentinel mirror is default off. Stage dashboard submits before canonical admission. The ledger and Baileys archives are machine-local in `processes.db`, excluded from export, and cleared by wipe. A one-time atomic migration archives SQLite WhatsApp rows; its marker survives wipe and restart. JSON mirror archives import only Teams rows; WhatsApp rows stay inactive. At most four destinations run. Disabled workers do no reads. Native WhatsApp mirror retries require explicit permission and definite delivery evidence; quarantine permanent and unknown outcomes. Never read SDK paths, paste references, or another server's files. See [server architecture](../../.github/skills/coc-knowledge/references/server-architecture.md#desktop-sentinel-mirror).
 - MCP status and history expose allowlisted fields only. Never tokens, `env`, headers, full arguments, or provider bodies.
 
 ## Build
