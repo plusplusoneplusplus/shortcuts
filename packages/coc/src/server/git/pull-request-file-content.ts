@@ -1,10 +1,7 @@
-import * as childProcess from 'child_process';
 import * as path from 'path';
 import { execGitAsync, parseFullDiffAsync } from '@plusplusoneplusplus/forge';
-import { ProviderType } from '@plusplusoneplusplus/coc-git-providers';
 import type { ProviderPullRequest } from '@plusplusoneplusplus/coc-git-providers';
 import { badRequest, notFound } from '../errors';
-import { ProviderFactory } from '@plusplusoneplusplus/coc-git-providers';
 import { loadRefFileContent, parseRefFileChanges } from './ref-file-content';
 import {
     isBinaryBuffer,
@@ -14,28 +11,18 @@ import {
 } from './working-tree-file-content';
 import type { WorkingTreeFileContent, WorkingTreeFileSide } from './working-tree-file-content';
 
-const CLI_MAX_BUFFER = MAX_WORKING_TREE_CONTENT_BYTES * 2 + 2 * 1024 * 1024;
-
-export interface PullRequestFileCliResult {
-    stdout: Buffer | string;
-    stderr: Buffer | string;
-}
-
-export type PullRequestFileCliRunner = (
-    command: 'gh' | 'az',
-    args: string[],
-    options: { cwd: string },
-) => Promise<PullRequestFileCliResult>;
+/** Reads a file's bytes at a commit through the provider REST API. */
+export type PullRequestFileReader = (filePath: string, commitSha: string) => Promise<Uint8Array>;
 
 export interface PullRequestFileContentRequest {
     repoRoot: string;
-    remoteUrl: string;
     originId: string;
     prId: string;
     filePath: string;
     pullRequest: ProviderPullRequest;
     getProviderDiff: () => Promise<string>;
-    runCommand?: PullRequestFileCliRunner;
+    /** Provider file reader; absent when the provider cannot serve file content. */
+    readFile?: PullRequestFileReader;
 }
 
 export type PullRequestFileContentFailureCode =
@@ -102,112 +89,9 @@ async function loadFromLocalObjects(
     }
 }
 
-function bufferOf(value: Buffer | string): Buffer {
-    return Buffer.isBuffer(value) ? value : Buffer.from(value, 'utf8');
-}
-
-export function defaultPullRequestFileCliRunner(
-    command: 'gh' | 'az',
-    args: string[],
-    options: { cwd: string },
-): Promise<PullRequestFileCliResult> {
-    const [file, fileArgs] = command === 'az' && process.platform === 'win32'
-        ? [process.env.ComSpec?.trim() || 'cmd.exe', ['/d', '/s', '/c', 'az', ...args]]
-        : [command, args];
-    return new Promise((resolve, reject) => {
-        childProcess.execFile(file, fileArgs, {
-            cwd: options.cwd,
-            encoding: 'buffer',
-            maxBuffer: CLI_MAX_BUFFER,
-            windowsHide: true,
-        }, (error, stdout, stderr) => {
-            if (error) {
-                reject(error);
-                return;
-            }
-            resolve({ stdout: stdout ?? Buffer.alloc(0), stderr: stderr ?? Buffer.alloc(0) });
-        });
-    });
-}
-
-async function fetchGitHubFile(
-    remoteUrl: string,
-    repoRoot: string,
-    ref: string,
-    filePath: string,
-    run: PullRequestFileCliRunner,
-): Promise<ProviderFileContent> {
-    const repo = ProviderFactory.parseGitHubRemote(remoteUrl);
-    if (!repo) throw new PullRequestFileContentError('provider-not-supported', 'Cannot parse GitHub repository remote');
-    const encodedPath = filePath.split('/').map(encodeURIComponent).join('/');
-    const endpoint = `repos/${encodeURIComponent(repo.owner)}/${encodeURIComponent(repo.repo)}/contents/${encodedPath}`;
-    const result = await run('gh', [
-        'api', endpoint,
-        '--method', 'GET',
-        '--raw-field', `ref=${ref}`,
-        '--header', 'Accept: application/vnd.github.raw+json',
-    ], { cwd: repoRoot });
-    const bytes = bufferOf(result.stdout);
+async function fetchProviderFile(read: PullRequestFileReader, ref: string, filePath: string): Promise<ProviderFileContent> {
+    const bytes = Buffer.from(await read(filePath, ref));
     return { bytes, binary: isBinaryBuffer(bytes) };
-}
-
-interface AdoGitItemResponse {
-    content?: unknown;
-    isSymLink?: unknown;
-    contentMetadata?: { isBinary?: unknown };
-}
-
-async function fetchAdoFile(
-    remoteUrl: string,
-    repoRoot: string,
-    ref: string,
-    filePath: string,
-    run: PullRequestFileCliRunner,
-): Promise<ProviderFileContent> {
-    const repo = ProviderFactory.parseAdoRemote(remoteUrl);
-    if (!repo) throw new PullRequestFileContentError('provider-not-supported', 'Cannot parse Azure DevOps repository remote');
-    const result = await run('az', [
-        'devops', 'invoke',
-        '--organization', repo.orgUrl,
-        '--area', 'git',
-        '--resource', 'items',
-        '--route-parameters', `project=${repo.project}`, `repositoryId=${repo.repo}`,
-        '--query-parameters', `path=/${filePath}`, 'includeContent=true', 'includeContentMetadata=true',
-        `versionDescriptor.version=${ref}`, 'versionDescriptor.versionType=commit',
-        '--api-version', '7.1',
-        '--output', 'json',
-    ], { cwd: repoRoot });
-    let parsed: AdoGitItemResponse;
-    try {
-        parsed = JSON.parse(bufferOf(result.stdout).toString('utf8')) as AdoGitItemResponse;
-    } catch {
-        throw new PullRequestFileContentError('content-unavailable', 'Azure DevOps returned an invalid file-content response');
-    }
-    if (typeof parsed.content !== 'string') {
-        throw new PullRequestFileContentError('content-unavailable', 'Azure DevOps did not return file content');
-    }
-    const bytes = Buffer.from(parsed.content, 'utf8');
-    return {
-        bytes,
-        binary: parsed.isSymLink === true || parsed.contentMetadata?.isBinary === true || isBinaryBuffer(bytes),
-    };
-}
-
-function fetchProviderFile(
-    provider: ProviderType,
-    remoteUrl: string,
-    repoRoot: string,
-    ref: string,
-    filePath: string,
-    run: PullRequestFileCliRunner,
-): Promise<ProviderFileContent> {
-    if (provider === ProviderType.GitHub) {
-        return fetchGitHubFile(remoteUrl, repoRoot, ref, filePath, run);
-    }
-    if (provider === ProviderType.ADO) {
-        return fetchAdoFile(remoteUrl, repoRoot, ref, filePath, run);
-    }
-    throw new PullRequestFileContentError('provider-not-supported', 'Pull request file content is not supported for this remote');
 }
 
 function buildProviderResult(
@@ -258,19 +142,14 @@ async function loadFromProvider(
     }
     const file = (await parseFullDiffAsync(diff)).files.find(item => item.path === filePath);
     if (!file) throw notFound('Changed pull-request file');
-    const provider = ProviderFactory.detectProviderType(request.remoteUrl);
-    if (!provider) {
+    const read = request.readFile;
+    if (!read) {
         throw new PullRequestFileContentError('provider-not-supported', 'Pull request file content is not supported for this remote');
     }
-    const run = request.runCommand ?? defaultPullRequestFileCliRunner;
     try {
         const [base, head] = await Promise.all([
-            file.status === 'added'
-                ? Promise.resolve(null)
-                : fetchProviderFile(provider, request.remoteUrl, request.repoRoot, baseSha, file.originalPath ?? filePath, run),
-            file.status === 'deleted'
-                ? Promise.resolve(null)
-                : fetchProviderFile(provider, request.remoteUrl, request.repoRoot, headSha, filePath, run),
+            file.status === 'added' ? Promise.resolve(null) : fetchProviderFile(read, baseSha, file.originalPath ?? filePath),
+            file.status === 'deleted' ? Promise.resolve(null) : fetchProviderFile(read, headSha, filePath),
         ]);
         return buildProviderResult(request.filePath, baseSha, headSha, base, head);
     } catch (error) {

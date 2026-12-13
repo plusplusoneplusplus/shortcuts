@@ -9,14 +9,12 @@ import {
     clearPullRequestFileContentCache,
     loadPullRequestFileContent,
     PullRequestFileContentError,
-    type PullRequestFileCliRunner,
+    type PullRequestFileReader,
 } from '../../src/server/git/pull-request-file-content';
 import { MAX_WORKING_TREE_CONTENT_BYTES } from '../../src/server/git/working-tree-file-content';
 
 const BASE_SHA = '1111111111111111111111111111111111111111';
 const HEAD_SHA = '2222222222222222222222222222222222222222';
-const GITHUB_REMOTE = 'https://github.com/acme/widgets.git';
-const ADO_REMOTE = 'https://dev.azure.com/acme/widgets/_git/api';
 
 const tempDirs: string[] = [];
 
@@ -63,7 +61,6 @@ function request(
 ): Parameters<typeof loadPullRequestFileContent>[0] {
     return {
         repoRoot,
-        remoteUrl: GITHUB_REMOTE,
         originId: 'origin-a',
         prId: '42',
         filePath: 'src/file.ts',
@@ -88,65 +85,43 @@ describe('pull request file content', () => {
         writeRepoFile(repo, 'src/file.ts', 'after\r\n');
         const headSha = commit(repo, 'head');
         const getProviderDiff = vi.fn(async () => '');
-        const runCommand = vi.fn<PullRequestFileCliRunner>();
+        const readFile = vi.fn<PullRequestFileReader>();
 
         const result = await loadPullRequestFileContent(request(repo, {
             pullRequest: pullRequest(baseSha, headSha),
             getProviderDiff,
-            runCommand,
+            readFile,
         }));
 
         expect(result.base).toEqual({ content: 'before\r\n', ref: baseSha, exists: true });
         expect(result.head).toEqual({ content: 'after\r\n', ref: headSha, exists: true });
         expect(getProviderDiff).not.toHaveBeenCalled();
-        expect(runCommand).not.toHaveBeenCalled();
+        expect(readFile).not.toHaveBeenCalled();
     });
 
-    it('falls back to gh for missing local objects', async () => {
+    it('falls back to the provider file API for missing local objects', async () => {
         const repo = tempRepo();
-        const runCommand = vi.fn<PullRequestFileCliRunner>(async (_command, args) => ({
-            stdout: Buffer.from(args.includes(`ref=${BASE_SHA}`) ? 'base\r\n' : 'head\r\n'),
-            stderr: '',
-        }));
+        const readFile = vi.fn<PullRequestFileReader>(async (_file, sha) => Buffer.from(sha === BASE_SHA ? 'base\r\n' : 'head\r\n'));
 
-        const result = await loadPullRequestFileContent(request(repo, { runCommand }));
+        const result = await loadPullRequestFileContent(request(repo, { readFile }));
 
         expect(result.base.content).toBe('base\r\n');
         expect(result.head.content).toBe('head\r\n');
-        expect(runCommand).toHaveBeenCalledTimes(2);
-        expect(runCommand.mock.calls[0][0]).toBe('gh');
-        expect(runCommand.mock.calls[0][1]).toContain('repos/acme/widgets/contents/src/file.ts');
+        expect(readFile.mock.calls).toEqual([['src/file.ts', BASE_SHA], ['src/file.ts', HEAD_SHA]]);
     });
 
-    it('falls back to Azure CLI for missing local objects', async () => {
+    it('reports provider-not-supported when the provider cannot read files', async () => {
         const repo = tempRepo();
-        const runCommand = vi.fn<PullRequestFileCliRunner>(async (_command, args) => ({
-            stdout: JSON.stringify({
-                content: args.includes(`versionDescriptor.version=${BASE_SHA}`) ? 'base\r\n' : 'head\r\n',
-                contentMetadata: { isBinary: false },
-            }),
-            stderr: '',
-        }));
-
-        const result = await loadPullRequestFileContent(request(repo, {
-            remoteUrl: ADO_REMOTE,
-            runCommand,
-        }));
-
-        expect(result.base.content).toBe('base\r\n');
-        expect(result.head.content).toBe('head\r\n');
-        expect(runCommand.mock.calls.every(call => call[0] === 'az')).toBe(true);
-        expect(runCommand.mock.calls[0][1].slice(0, 2)).toEqual(['devops', 'invoke']);
-        expect(runCommand.mock.calls[0][1]).toContain('repositoryId=api');
+        await expect(loadPullRequestFileContent(request(repo))).rejects.toMatchObject({ code: 'provider-not-supported' });
     });
 
     it('returns a typed failure when local and provider reads fail', async () => {
         const repo = tempRepo();
-        const runCommand = vi.fn<PullRequestFileCliRunner>(async () => {
+        const readFile = vi.fn<PullRequestFileReader>(async () => {
             throw new Error('provider unavailable');
         });
 
-        await expect(loadPullRequestFileContent(request(repo, { runCommand }))).rejects.toMatchObject({
+        await expect(loadPullRequestFileContent(request(repo, { readFile }))).rejects.toMatchObject({
             name: 'PullRequestFileContentError',
             code: 'content-unavailable',
         } satisfies Partial<PullRequestFileContentError>);
@@ -155,28 +130,25 @@ describe('pull request file content', () => {
     it('uses the original path for the base side of a renamed file', async () => {
         const repo = tempRepo();
         const paths: string[] = [];
-        const runCommand = vi.fn<PullRequestFileCliRunner>(async (_command, args) => {
-            paths.push(args.find(arg => arg.startsWith('repos/')) ?? '');
-            return { stdout: Buffer.from('same\n'), stderr: '' };
+        const readFile = vi.fn<PullRequestFileReader>(async filePath => {
+            paths.push(filePath);
+            return Buffer.from('same\n');
         });
 
         const result = await loadPullRequestFileContent(request(repo, {
             filePath: 'src/new.ts',
             getProviderDiff: async () => diffFor('src/new.ts', { oldPath: 'src/old.ts' }),
-            runCommand,
+            readFile,
         }));
 
         expect(result.base.content).toBe('same\n');
         expect(result.head.content).toBe('same\n');
-        expect(paths).toEqual([
-            'repos/acme/widgets/contents/src/old.ts',
-            'repos/acme/widgets/contents/src/new.ts',
-        ]);
+        expect(paths).toEqual(['src/old.ts', 'src/new.ts']);
     });
 
     it('decodes quoted rename paths before fetching either snapshot', async () => {
         const repo = tempRepo();
-        const runCommand = vi.fn<PullRequestFileCliRunner>(async () => ({ stdout: Buffer.from('same\n'), stderr: '' }));
+        const readFile = vi.fn<PullRequestFileReader>(async () => Buffer.from('same\n'));
         const result = await loadPullRequestFileContent(request(repo, {
             filePath: 'src/new café.ts',
             getProviderDiff: async () => [
@@ -186,62 +158,56 @@ describe('pull request file content', () => {
                 'rename to "src/new caf\\303\\251.ts"',
                 '',
             ].join('\n'),
-            runCommand,
+            readFile,
         }));
         expect(result.base).toEqual({ content: 'same\n', ref: BASE_SHA, exists: true });
         expect(result.head).toEqual({ content: 'same\n', ref: HEAD_SHA, exists: true });
-        expect(runCommand.mock.calls.map(call => call[1].find(arg => arg.startsWith('repos/')))).toEqual([
-            'repos/acme/widgets/contents/src/old%20caf%C3%A9.ts',
-            'repos/acme/widgets/contents/src/new%20caf%C3%A9.ts',
-        ]);
+        expect(readFile.mock.calls.map(call => call[0])).toEqual(['src/old café.ts', 'src/new café.ts']);
     });
 
     it.each(['added', 'deleted'] as const)('recognizes an empty %s file without fetching its absent side', async status => {
         const repo = tempRepo();
-        const runCommand = vi.fn<PullRequestFileCliRunner>(async () => ({ stdout: Buffer.alloc(0), stderr: '' }));
+        const readFile = vi.fn<PullRequestFileReader>(async () => Buffer.alloc(0));
         const result = await loadPullRequestFileContent(request(repo, {
             getProviderDiff: async () => `diff --git a/src/file.ts b/src/file.ts\n${status === 'added' ? 'new' : 'deleted'} file mode 100644\n`,
-            runCommand,
+            readFile,
         }));
         expect(result.base.exists).toBe(status === 'deleted');
         expect(result.head.exists).toBe(status === 'added');
         expect(result.base.content).toBe('');
         expect(result.head.content).toBe('');
         expect(result.binary).toBe(false);
-        expect(runCommand).toHaveBeenCalledTimes(1);
-        expect(runCommand.mock.calls[0][1]).toContain(`ref=${status === 'added' ? HEAD_SHA : BASE_SHA}`);
+        expect(readFile).toHaveBeenCalledTimes(1);
+        expect(readFile.mock.calls[0][1]).toBe(status === 'added' ? HEAD_SHA : BASE_SHA);
     });
 
     it('loads both text snapshots for a mode-only change', async () => {
         const repo = tempRepo();
-        const runCommand = vi.fn<PullRequestFileCliRunner>(async () => ({ stdout: Buffer.from('text\n'), stderr: '' }));
+        const readFile = vi.fn<PullRequestFileReader>(async () => Buffer.from('text\n'));
         const result = await loadPullRequestFileContent(request(repo, {
             getProviderDiff: async () => 'diff --git a/src/file.ts b/src/file.ts\nold mode 100644\nnew mode 100755\n',
-            runCommand,
+            readFile,
         }));
         expect(result.binary).toBe(false);
         expect(result.base.content).toBe('text\n');
         expect(result.head.content).toBe('text\n');
-        expect(runCommand).toHaveBeenCalledTimes(2);
+        expect(readFile).toHaveBeenCalledTimes(2);
     });
 
     it('propagates unavailable native patch processing before fetching content', async () => {
         const repo = tempRepo();
-        const runCommand = vi.fn<PullRequestFileCliRunner>();
+        const readFile = vi.fn<PullRequestFileReader>();
         const error = new NativeAddonLoadError('Missing patch capability; npm run build:native -w packages/coc-native');
         vi.spyOn(loadNativeGit(), 'parseGitPatch').mockRejectedValueOnce(error);
-        await expect(loadPullRequestFileContent(request(repo, { runCommand }))).rejects.toBe(error);
-        expect(runCommand).not.toHaveBeenCalled();
+        await expect(loadPullRequestFileContent(request(repo, { readFile }))).rejects.toBe(error);
+        expect(readFile).not.toHaveBeenCalled();
     });
 
     it('returns empty content for binary provider files', async () => {
         const repo = tempRepo();
-        const runCommand = vi.fn<PullRequestFileCliRunner>(async () => ({
-            stdout: Buffer.from([0, 1, 2, 3]),
-            stderr: '',
-        }));
+        const readFile = vi.fn<PullRequestFileReader>(async () => Buffer.from([0, 1, 2, 3]));
 
-        const result = await loadPullRequestFileContent(request(repo, { runCommand }));
+        const result = await loadPullRequestFileContent(request(repo, { readFile }));
 
         expect(result.binary).toBe(true);
         expect(result.tooLarge).toBe(false);
@@ -252,9 +218,9 @@ describe('pull request file content', () => {
     it('returns empty content for provider files over the 10MB guard', async () => {
         const repo = tempRepo();
         const bytes = Buffer.alloc(MAX_WORKING_TREE_CONTENT_BYTES + 1, 65);
-        const runCommand = vi.fn<PullRequestFileCliRunner>(async () => ({ stdout: bytes, stderr: '' }));
+        const readFile = vi.fn<PullRequestFileReader>(async () => bytes);
 
-        const result = await loadPullRequestFileContent(request(repo, { runCommand }));
+        const result = await loadPullRequestFileContent(request(repo, { readFile }));
 
         expect(result.tooLarge).toBe(true);
         expect(result.binary).toBe(false);
@@ -264,40 +230,40 @@ describe('pull request file content', () => {
 
     it('handles added and deleted files without fetching the absent side', async () => {
         const repo = tempRepo();
-        const addedRunner = vi.fn<PullRequestFileCliRunner>(async () => ({ stdout: Buffer.from('added\n'), stderr: '' }));
+        const addedReader = vi.fn<PullRequestFileReader>(async () => Buffer.from('added\n'));
         const added = await loadPullRequestFileContent(request(repo, {
             filePath: 'added.ts',
             getProviderDiff: async () => diffFor('added.ts', { status: 'added' }),
-            runCommand: addedRunner,
+            readFile: addedReader,
         }));
         expect(added.base.exists).toBe(false);
         expect(added.head.content).toBe('added\n');
-        expect(addedRunner).toHaveBeenCalledTimes(1);
+        expect(addedReader).toHaveBeenCalledTimes(1);
 
-        const deletedRunner = vi.fn<PullRequestFileCliRunner>(async () => ({ stdout: Buffer.from('deleted\n'), stderr: '' }));
+        const deletedReader = vi.fn<PullRequestFileReader>(async () => Buffer.from('deleted\n'));
         const deleted = await loadPullRequestFileContent(request(repo, {
             filePath: 'deleted.ts',
             getProviderDiff: async () => diffFor('deleted.ts', { status: 'deleted' }),
-            runCommand: deletedRunner,
+            readFile: deletedReader,
         }));
         expect(deleted.base.content).toBe('deleted\n');
         expect(deleted.head.exists).toBe(false);
-        expect(deletedRunner).toHaveBeenCalledTimes(1);
+        expect(deletedReader).toHaveBeenCalledTimes(1);
     });
 
     it('keys the cache by origin, PR id, head SHA, and path', async () => {
         const repo = tempRepo();
-        const runCommand = vi.fn<PullRequestFileCliRunner>(async () => ({ stdout: Buffer.from('text\n'), stderr: '' }));
-        const base = request(repo, { runCommand });
+        const readFile = vi.fn<PullRequestFileReader>(async () => Buffer.from('text\n'));
+        const base = request(repo, { readFile });
 
         await loadPullRequestFileContent(base);
         await loadPullRequestFileContent(base);
-        expect(runCommand).toHaveBeenCalledTimes(2);
+        expect(readFile).toHaveBeenCalledTimes(2);
 
         await loadPullRequestFileContent({ ...base, originId: 'origin-b' });
         await loadPullRequestFileContent({ ...base, prId: '43' });
         await loadPullRequestFileContent({ ...base, pullRequest: pullRequest(BASE_SHA, '3333333333333333333333333333333333333333') });
         await loadPullRequestFileContent({ ...base, filePath: 'src/other.ts', getProviderDiff: async () => diffFor('src/other.ts') });
-        expect(runCommand).toHaveBeenCalledTimes(10);
+        expect(readFile).toHaveBeenCalledTimes(10);
     });
 });

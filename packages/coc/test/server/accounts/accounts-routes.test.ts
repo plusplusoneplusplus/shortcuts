@@ -19,6 +19,8 @@ describe('accounts routes', () => {
             fetch: async () => ({ ok: true, status: 200, headers: { get: () => null }, json: async () => ({ login: 'me' }) }),
             runAz: async () => JSON.stringify([{ id: 's', tenantId: 't', isDefault: true, user: { name: 'a@b.test', type: 'user' } }]),
             clientId: () => undefined,
+            listGhAccounts: async () => [{ host: 'github.com', login: 'me' }],
+            readGhToken: async () => 'gho_cli',
         });
         const routes: Route[] = [];
         registerAccountsRoutes(routes, dataDir, service);
@@ -71,5 +73,11 @@ describe('accounts routes', () => {
         const res = await call('POST', '/api/accounts/github/sign-in', {});
         expect(res.status).toBe(502);
         expect(res.body.error).toMatch(/COC_GITHUB_CLIENT_ID/);
+    });
+    it('imports GitHub CLI sign-ins without returning tokens', async () => {
+        const res = await call('POST', '/api/accounts/github/import-gh-cli', {});
+        expect(res.status).toBe(200);
+        expect(res.body).toEqual({ imported: [expect.objectContaining({ login: 'me', source: 'gh-cli' })], failed: [] });
+        expect(JSON.stringify(res.body)).not.toContain('gho_cli');
     });
 });

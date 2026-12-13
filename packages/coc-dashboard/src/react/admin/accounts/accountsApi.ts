@@ -12,7 +12,7 @@ export interface ConnectedAccountView {
     login: string;
     displayName?: string;
     avatarUrl?: string;
-    source: 'oauth' | 'pat' | 'azure-cli';
+    source: 'oauth' | 'pat' | 'gh-cli' | 'azure-cli';
     tenant?: string;
     scopes?: string[];
     needsSignIn?: boolean;
@@ -47,6 +47,8 @@ export function accountsApi(client: CocClient) {
         list: () => client.request<AccountsState>('/accounts'),
         startGitHubSignIn: (host?: string) => client.request<SignInSession>('/accounts/github/sign-in', { method: 'POST', body: host ? { host } : {} }),
         addGitHubToken: (token: string, host?: string) => client.request<ConnectedAccountView>('/accounts/github/token', { method: 'POST', body: { token, host } }),
+        importGitHubCli: () => client.request<{ imported: ConnectedAccountView[]; failed: Array<{ host: string; login: string; error: string }> }>(
+            '/accounts/github/import-gh-cli', { method: 'POST', body: {} }),
         listAzureCliAccounts: () => client.request<{ accounts: AzureCliAccountView[]; error?: string }>('/accounts/ado/cli-accounts'),
         addAzureCliAccount: (upn: string, tenant: string) => client.request<ConnectedAccountView>('/accounts/ado', { method: 'POST', body: { upn, tenant } }),
         startAzureCliSignIn: () => client.request<SignInSession>('/accounts/ado/sign-in', { method: 'POST', body: {} }),

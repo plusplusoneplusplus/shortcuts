@@ -20,9 +20,9 @@ import {
 import { type WorkItemSyncProviderAdapter } from '../../../src/server/work-items/work-item-sync-provider';
 import { readRepoPreferences, writeRepoPreferences } from '../../../src/server/preferences-handler';
 import { readProvidersConfig, writeProvidersConfig } from '../../../src/server/providers/providers-config';
-import { type readGitHubCredential } from '@plusplusoneplusplus/coc-native';
 import {
-    GhCliGitHubWorkItemIssueTransport,
+    AccountsGitHubWorkItemIssueTransport,
+    type GitHubCredentialReader,
     createGitHubWorkItemSyncProviderAdapter,
     type GitHubWorkItemIssueTransport,
 } from '../../../src/server/work-items/work-item-sync-github-provider';
@@ -268,11 +268,9 @@ describe('Work Item Sync Routes', () => {
         expect(result.body.code).toBe('WORK_ITEM_SYNC_PROVIDER_UNAVAILABLE');
     });
 
-    it('keeps native account selection through status and import on the concrete workspace owner', async () => {
-        const read = vi.fn<typeof readGitHubCredential>().mockImplementation(async options => ({
-            host: options.account === 'active-cli-account' ? '' : options.account.host,
-            login: options.account === 'active-cli-account' ? '' : options.account.login,
-            token: 'synthetic-route-token',
+    it('keeps account selection through status and import on the concrete workspace owner', async () => {
+        const read = vi.fn<GitHubCredentialReader>().mockImplementation(async options => ({
+            host: options.host, login: options.login, token: 'synthetic-route-token',
         }));
         const api = vi.fn<typeof fetch>().mockImplementation(async url => {
             const pathname = new URL(String(url)).pathname;
@@ -286,7 +284,7 @@ describe('Work Item Sync Routes', () => {
             }
             return Response.json({});
         });
-        const transport = new GhCliGitHubWorkItemIssueTransport(api, read);
+        const transport = new AccountsGitHubWorkItemIssueTransport({ request: api, readCredential: read });
         writeRepoPreferences(tmpDir, REPO_ID, {
             workItems: { sync: { github: { host: 'github.example', login: 'account-a' } } },
         });
@@ -302,13 +300,13 @@ describe('Work Item Sync Routes', () => {
 
         const status = await request('GET', `/api/workspaces/${SECOND_REPO_ID}/work-items/sync/status`);
         expect(status.body).toMatchObject({ remoteProvider: 'github', provider: { available: true } });
-        expect(read.mock.calls[0][0]).toEqual({ source: 'gh-cli', account: { host: 'github.example', login: 'account-b' } });
+        expect(read.mock.calls[0][0]).toMatchObject({ host: 'github.example', login: 'account-b' });
         const imported = await request('POST', `/api/workspaces/${REPO_ID}/work-items/import-from-github`, {
             issueUrl: 'https://github.example/example-org/example-repo/issues/12',
         });
         expect(imported.status).toBe(201);
         expect(read.mock.calls.slice(1).every(([options]) =>
-            options.source === 'gh-cli' && options.account.host === 'github.example' && options.account.login === 'account-a',
+            options.host === 'github.example' && options.login === 'account-a',
         )).toBe(true);
         expect(api.mock.calls.every(([url]) => String(url).startsWith('https://github.example/api/v3/repos/'))).toBe(true);
         expect(JSON.stringify(imported.body)).not.toContain('synthetic-route-token');

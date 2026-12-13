@@ -30,6 +30,7 @@ export function sourceLabel(account: ConnectedAccountView): string {
     switch (account.source) {
         case 'oauth': return 'Signed in with GitHub';
         case 'pat': return 'Personal access token';
+        case 'gh-cli': return 'Imported from GitHub CLI';
         case 'azure-cli': return 'Azure CLI';
     }
 }

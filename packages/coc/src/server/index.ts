@@ -697,7 +697,7 @@ export async function createExecutionServer(options: ExecutionServerOptions = {}
             } catch { /* best-effort broadcast */ }
         },
         ciChecksFetcher: createCiChecksFetcher({ dataDir, store }),
-        ciLogFetcher: createCiLogFetcher({ store }),
+        ciLogFetcher: createCiLogFetcher({ dataDir }),
     });
 
     // Cleanup infra is created after the store is ready

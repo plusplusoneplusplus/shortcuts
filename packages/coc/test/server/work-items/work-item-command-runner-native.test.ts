@@ -12,7 +12,7 @@
  *    `Command failed:`.
  *
  * The last block drives a whole Work Item PR submission (through the shared
- * create-PR service) over the shipped runner, with only `gh` canned.
+ * create-PR service) over the shipped runner, with only the provider API canned.
  */
 
 import { describe, expect, it, beforeAll, afterAll } from 'vitest';
@@ -194,13 +194,12 @@ describe('submitWorkItemPullRequest over the shipped runner', () => {
             tempDir: tmpDir,
             runCommand: async (command, args, options) => {
                 seen.push(`${command} ${args.join(' ')}`);
-                if (command === 'gh') {
-                    if (args[1] === 'list') return { stdout: '[]', stderr: '' };
-                    if (args[1] === 'create') return { stdout: `${PR_URL}\n`, stderr: '' };
-                    return { stdout: '', stderr: '' };
-                }
                 return defaultWorkItemCommandRunner(command, args, options);
             },
+            pullRequestsApi: async () => ({
+                listPullRequests: async () => [],
+                createPullRequest: async () => ({ id: 7, number: 7, url: PR_URL }),
+            }) as any,
         });
 
         expect(result).toEqual({ branchName: 'coc/work-items/runner-item', prUrl: PR_URL, prNumber: 7 });

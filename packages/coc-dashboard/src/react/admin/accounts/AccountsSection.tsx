@@ -226,6 +226,26 @@ function GitHubAdd({ api, signInAvailable, onAdded, onError, onSuccess }: {
         }
     };
 
+    const importGhCli = async () => {
+        setBusy(true);
+        try {
+            const { imported, failed } = await api.importGitHubCli();
+            if (imported.length) {
+                await onAdded();
+                onSuccess(`Imported ${imported.map(a => a.login).join(', ')} from the GitHub CLI`);
+            }
+            if (failed.length) {
+                onError(failed.map(f => `${f.login} (${f.host}): ${f.error}`).join(' '));
+            } else if (!imported.length) {
+                onError('No GitHub CLI sign-ins found on this machine. Run `gh auth login` first.');
+            }
+        } catch (err) {
+            onError(getSpaCocClientErrorMessage(err, 'Could not import GitHub CLI sign-ins'));
+        } finally {
+            setBusy(false);
+        }
+    };
+
     return (
         <>
             {session && (
@@ -258,7 +278,10 @@ function GitHubAdd({ api, signInAvailable, onAdded, onError, onSuccess }: {
                 <button type="button" className="ar-btn ar-btn-primary ar-btn-sm" disabled={!signInAvailable || busy || !!session}
                     onClick={signIn} data-testid="github-sign-in">Sign in with GitHub</button>
                 {!tokenOpen && <button type="button" className="ar-btn ar-btn-ghost ar-btn-sm" onClick={() => setTokenOpen(true)} data-testid="github-add-token">Add a token</button>}
-                {!signInAvailable && <span className="ar-hint" data-testid="github-sign-in-unavailable">GitHub sign-in is not set up on this server yet. Add a token instead.</span>}
+                <button type="button" className="ar-btn ar-btn-ghost ar-btn-sm" disabled={busy} onClick={importGhCli}
+                    title="Copy the tokens of the accounts the GitHub CLI (gh) is signed in to on this machine. CoC does not run gh afterwards."
+                    data-testid="github-import-gh-cli">Import from GitHub CLI</button>
+                {!signInAvailable && <span className="ar-hint" data-testid="github-sign-in-unavailable">GitHub sign-in is not set up on this server yet. Import from the GitHub CLI or add a token instead.</span>}
             </div>
         </>
     );

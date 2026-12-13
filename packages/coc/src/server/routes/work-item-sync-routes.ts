@@ -32,7 +32,7 @@ import {
     type AzureBoardsWorkItemTransport,
 } from '../work-items/work-item-sync-azure-boards-provider';
 import {
-    GhCliGitHubWorkItemIssueTransport,
+    AccountsGitHubWorkItemIssueTransport,
     convertLocalEpicTreeToGitHubBacked,
     detachGitHubEpicTreeToLocalOnly,
     importGitHubEpicTreeAsWorkItems,
@@ -68,7 +68,7 @@ export interface WorkItemSyncRouteContext {
     getHierarchyEnabled: () => boolean;
     getSyncEnabled: () => boolean;
     providers?: WorkItemSyncProviderAdapter[];
-    /** Override GitHub transport for testing. Defaults to GhCliGitHubWorkItemIssueTransport. */
+    /** Override GitHub transport for testing. Defaults to AccountsGitHubWorkItemIssueTransport. */
     githubTransport?: GitHubWorkItemIssueTransport;
     /** Override Azure Boards transport for testing. Defaults to AzureBoardsRestWorkItemTransport. */
     azureBoardsTransport?: AzureBoardsWorkItemTransport;
@@ -456,7 +456,7 @@ export function registerWorkItemSyncRoutes(ctx: WorkItemSyncRouteContext): void 
                     );
                 }
 
-                const transport = ctx.githubTransport ?? new GhCliGitHubWorkItemIssueTransport();
+                const transport = ctx.githubTransport ?? new AccountsGitHubWorkItemIssueTransport({ dataDir: ctx.dataDir });
                 const issue = await transport.getIssue(repo, resolvedIssueNumber);
                 if (!issue) {
                     throw notFound(`GitHub issue #${resolvedIssueNumber}`);
@@ -577,7 +577,7 @@ export function registerWorkItemSyncRoutes(ctx: WorkItemSyncRouteContext): void 
                 }
 
                 const { repo } = await resolveAvailableGitHubRepo(workspaceId);
-                const transport = ctx.githubTransport ?? new GhCliGitHubWorkItemIssueTransport();
+                const transport = ctx.githubTransport ?? new AccountsGitHubWorkItemIssueTransport({ dataDir: ctx.dataDir });
                 const result = await convertLocalEpicTreeToGitHubBacked(
                     { workspaceId: storageRepoId, workItemStore: ctx.workItemStore },
                     repo,

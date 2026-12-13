@@ -85,6 +85,32 @@ describe('AccountsSection', () => {
         expect(await screen.findByTestId('accounts-github-empty')).toBeTruthy();
     });
 
+    it('imports GitHub CLI sign-ins and reports the ones it could not use', async () => {
+        let listed = 0;
+        route({
+            'GET /accounts': () => (listed++ ? state({ accounts: [{ ...me, source: 'gh-cli' }] }) : state({ accounts: [], githubSignIn: false })),
+            'POST /accounts/github/import-gh-cli': () => ({ imported: [{ ...me, source: 'gh-cli' }], failed: [{ host: 'github.com', login: 'old', error: 'GitHub rejected the token.' }] }),
+        });
+        render(<AccountsSection onError={onError} onSuccess={onSuccess} />);
+        await screen.findByTestId('github-sign-in-unavailable');
+        await act(async () => { fireEvent.click(screen.getByTestId('github-import-gh-cli')); });
+        await waitFor(() => expect(onSuccess).toHaveBeenCalledWith('Imported me from the GitHub CLI'));
+        expect(onError).toHaveBeenCalledWith('old (github.com): GitHub rejected the token.');
+        expect((await screen.findByTestId('account-row-me')).textContent).toContain('Imported from GitHub CLI');
+    });
+
+    it('says when there are no GitHub CLI sign-ins to import', async () => {
+        route({
+            'GET /accounts': () => state({ accounts: [] }),
+            'POST /accounts/github/import-gh-cli': () => ({ imported: [], failed: [] }),
+        });
+        render(<AccountsSection onError={onError} onSuccess={onSuccess} />);
+        await screen.findByTestId('accounts-github-empty');
+        await act(async () => { fireEvent.click(screen.getByTestId('github-import-gh-cli')); });
+        await waitFor(() => expect(onError).toHaveBeenCalledWith(expect.stringMatching(/No GitHub CLI sign-ins found/)));
+        expect(onSuccess).not.toHaveBeenCalled();
+    });
+
     it('connects an Azure CLI account', async () => {
         route({
             'GET /accounts': () => state({ accounts: [] }),

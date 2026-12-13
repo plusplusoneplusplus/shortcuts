@@ -19,6 +19,7 @@
  * still starts a child process here.
  */
 
+import type { CreatePullRequestDeps } from '../git/create-pull-request-service';
 import { execFile } from 'child_process';
 import { promisify } from 'util';
 import { createPullRequestGit, execGitAsync } from '@plusplusoneplusplus/forge';
@@ -112,8 +113,10 @@ export interface WorkItemExecutionCommandContext {
     getWorkflowEnabled?: () => boolean;
     /** Whether the opt-in Git worktree execution feature flag is on. */
     getGitWorktreeExecutionEnabled?: () => boolean;
-    /** Injected git/`gh` runner. Defaults to {@link defaultWorkItemCommandRunner}. */
+    /** Injected git runner. Defaults to {@link defaultWorkItemCommandRunner}. */
     runCommand?: WorkItemCommandRunner;
+    /** Provider PR API seam (tests). Defaults to the connected-account REST client. */
+    pullRequestsApi?: CreatePullRequestDeps['pullRequestsApi'];
     /** CoC data directory (e.g. ~/.coc). */
     dataDir?: string;
 }

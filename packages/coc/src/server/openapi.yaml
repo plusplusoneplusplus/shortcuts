@@ -223,6 +223,35 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/ErrorResponse'
+  /api/accounts/github/import-gh-cli:
+    post:
+      operationId: importGitHubCliAccounts
+      tags: [providers]
+      summary: Copy every GitHub CLI (gh) sign-in into CoC as connected accounts
+      description: Lists gh's hosts.yml accounts and reads each token once through the native auth SDK (gh config or OS keychain), checks it with GitHub, and saves it. CoC never runs gh afterwards; run again to refresh tokens.
+      responses:
+        '200':
+          description: Imported accounts and the ones that failed
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  imported:
+                    type: array
+                    items:
+                      type: object
+                  failed:
+                    type: array
+                    items:
+                      type: object
+                      properties:
+                        host:
+                          type: string
+                        login:
+                          type: string
+                        error:
+                          type: string
   /api/accounts/ado:
     post:
       operationId: addAzureDevOpsAccount

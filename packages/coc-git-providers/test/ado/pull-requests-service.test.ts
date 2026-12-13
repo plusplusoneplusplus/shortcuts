@@ -23,6 +23,7 @@ function makeMockGitApi(overrides: Record<string, unknown> = {}) {
         getStatuses: vi.fn().mockResolvedValue([]),
         getRefs: vi.fn().mockResolvedValue([]),
         getItemText: vi.fn().mockResolvedValue(null),
+        getItemContent: vi.fn().mockResolvedValue(null),
         ...overrides,
     };
 }
@@ -620,6 +621,17 @@ describe('AdoPullRequestsService', () => {
             .rejects.toThrow('transport failed');
         gitApi.getItemText.mockResolvedValue(Readable.from([]));
         await expect(service.getFileContent('repo-1', '/file', 'sha', 'proj', true)).resolves.toBe('');
+    });
+
+    it('getFileBytes concatenates binary chunks and rejects a missing stream', async () => {
+        gitApi.getItemContent.mockResolvedValue(Readable.from([Buffer.from([0, 1]), Buffer.from([2])]));
+        expect([...await service.getFileBytes('repo-1', '/bin', 'sha', 'proj')]).toEqual([0, 1, 2]);
+        expect(gitApi.getItemContent).toHaveBeenCalledWith(
+            'repo-1', '/bin', 'proj', undefined, undefined, false, false, false,
+            { version: 'sha', versionType: GitVersionType.Commit },
+        );
+        gitApi.getItemContent.mockResolvedValue(null);
+        await expect(service.getFileBytes('repo-1', '/bin', 'sha')).rejects.toThrow('no file content stream');
     });
 
     it('getFileContent passes versionDescriptor with GitVersionType.Commit (value 2)', async () => {
