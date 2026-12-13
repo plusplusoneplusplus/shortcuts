@@ -247,7 +247,9 @@ hidden. It is laid out like the Claude app and is UI only:
   `state` until live detail loads), `#n` and CI line ("Checks
   running", "N checks failing", "Checks passing"; detail + checks through the
   link chip cache, refreshed each minute), and an artifacts count chip lists
-  the chat's artifacts (`processId`) in a menu that opens one in the panel; a thread opens inside the panel with "Open full
+  the chat's artifacts (`processId`) in a menu that opens one in the panel; a thread
+  opened in the panel shows the same PRs and artifacts as an outputs bar under
+  its header (`ThreadOutputsBar`); a thread opens inside the panel with "Open full
   width", a sandbox thread as `RemoteChatPane`) and
   Context (repos with Attach/Detach, and "Move this chat" for local chats via
   `processes.move`).

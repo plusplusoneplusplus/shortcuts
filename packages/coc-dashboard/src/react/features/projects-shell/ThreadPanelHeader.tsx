@@ -1,12 +1,12 @@
 /**
  * ThreadPanelHeader — the one header row of a thread opened inside the
  * Projects panel's Threads tab, as in the Claude app: back to the list, the
- * thread's state and title, its pull requests, the chat's "i" details, and a
- * way out to the full-width chat. The embedded chat hides its own header, so
- * the title is never shown twice.
+ * thread's state and title, the chat's "i" details, a way out to the full-width chat. The embedded chat hides its own header, so
+ * the title is never shown twice. Under it, an outputs bar lists the thread's
+ * pull requests and artifacts.
  */
 
-import type { KeyboardEvent as ReactKeyboardEvent } from 'react';
+import type { KeyboardEvent as ReactKeyboardEvent, ReactNode } from 'react';
 import { ChatMetadataButton, type ChatHeaderMetadata } from '../chat/conversation/ChatMetadataButton';
 import { ThreadStateBadge, ThreadStateDot } from './ThreadStateDot';
 import type { ThreadState } from './projectsModel';
@@ -14,14 +14,13 @@ import type { ThreadState } from './projectsModel';
 export interface ThreadPanelHeaderProps {
     title: string;
     state: ThreadState;
-    pullRequests?: ReadonlyArray<{ name: string; url: string }>;
     /** The full-width chat route. */
     href: string;
     /** The embedded chat's header details, once it has loaded. */
     meta: ChatHeaderMetadata | null;
     onBack: () => void;
-    /** "#123" for a pull request URL. */
-    prLabel: (url: string) => string;
+    /** The thread's outputs (pull requests, artifacts), shown under the title row. */
+    outputs?: ReactNode;
 }
 
 const BACK_ICON = (
@@ -38,7 +37,7 @@ const OPEN_FULL_ICON = (
 
 const ICON_BUTTON = 'flex h-7 w-7 flex-none items-center justify-center rounded-md text-[#616161] no-underline hover:bg-[#ececec] hover:text-[#1e1e1e] dark:text-[#a0a0a0] dark:hover:bg-[#2a2d2e] dark:hover:text-white';
 
-export function ThreadPanelHeader({ title, state, pullRequests, href, meta, onBack, prLabel }: ThreadPanelHeaderProps) {
+export function ThreadPanelHeader({ title, state, href, meta, onBack, outputs }: ThreadPanelHeaderProps) {
     return (
         <div className="flex flex-none flex-col gap-0.5 border-b border-[#e0e0e0] px-1.5 py-1.5 dark:border-[#2b2b2b]" data-testid="projects-panel-thread-header">
             <div className="flex min-w-0 items-center gap-1.5">
@@ -53,16 +52,7 @@ export function ThreadPanelHeader({ title, state, pullRequests, href, meta, onBa
                     {OPEN_FULL_ICON}
                 </a>
             </div>
-            {pullRequests && pullRequests.length > 0 && (
-                <div className="flex flex-wrap gap-x-3 pl-9 text-[11.5px]">
-                    {pullRequests.map(pr => (
-                        <a key={pr.url} href={pr.url} target="_blank" rel="noreferrer" data-testid="projects-panel-thread-pr"
-                            className="truncate text-[#1a7f37] no-underline hover:underline dark:text-[#3fb950]">
-                            ⇄ {prLabel(pr.url)} <span className="text-[#616161] dark:text-[#a0a0a0]">· {pr.name}</span>
-                        </a>
-                    ))}
-                </div>
-            )}
+            {outputs && <div className="pl-9">{outputs}</div>}
         </div>
     );
 }

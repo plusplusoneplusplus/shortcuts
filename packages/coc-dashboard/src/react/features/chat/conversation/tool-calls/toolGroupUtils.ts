@@ -11,6 +11,7 @@ import { isRecord } from '../../../../utils/typeGuards';
 import { getCodexFileChanges, normalizeToolName } from './toolNormalization';
 import { isReactToolName } from '../reactions';
 import { isProjectInstructionsToolName } from './ProjectInstructionsLine';
+import { isChecklistToolName } from '../checklist';
 import { classifyShellCommand, type ShellSemanticFamily } from './shellCommandClassifier';
 
 export type ToolGroupCategory = 'read' | 'write' | 'shell' | 'agent';
@@ -247,7 +248,8 @@ function isNonBreakingTrailingTool(tool: ToolLike | undefined): boolean {
         || name === 'task_complete'
         || name === 'ask_user'
         || isReactToolName(tool.toolName)
-        || isProjectInstructionsToolName(tool.toolName);
+        || isProjectInstructionsToolName(tool.toolName)
+        || isChecklistToolName(tool.toolName);
 }
 
 /**
