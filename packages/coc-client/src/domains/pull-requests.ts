@@ -14,14 +14,10 @@ import type {
   PullRequestChatBinding,
   PullRequestChatBindingListResponse,
   PullRequestChatFreshResponse,
-  PullRequestChecksResponse,
   PullRequestFileDiffContentResponse,
-  PullRequestCommitsResponse,
   PullRequestListQuery,
   PullRequestListResponse,
   PullRequestReviewProgressRecord,
-  PullRequestReviewersResponse,
-  PullRequestThreadsResponse,
   RecentOpenedPullRequestsResponse,
   RecordRecentOpenedPullRequestRequest,
   SavePullRequestReviewProgressRequest,
@@ -57,10 +53,6 @@ type OriginPrProviderOptions = Pick<CocRequestOptions, 'signal'> & {
 };
 
 type OriginPrDetailOptions = OriginPrProviderOptions & {
-  force?: boolean;
-};
-
-type OriginPrReviewersOptions = OriginPrProviderOptions & {
   force?: boolean;
 };
 
@@ -246,36 +238,6 @@ export class PullRequestsClient {
     );
   }
 
-  getThreadsForOrigin(originId: string, prId: string, options: OriginPrProviderOptions): Promise<PullRequestThreadsResponse> {
-    return this.transport.request<PullRequestThreadsResponse>(
-      `/origins/${encodePathSegment(originId)}/pull-requests/${encodePathSegment(prId)}/threads`,
-      {
-        query: serializeOriginPrStateQuery(options),
-        signal: options.signal,
-      },
-    );
-  }
-
-  getReviewersForOrigin(originId: string, prId: string, options: OriginPrReviewersOptions): Promise<PullRequestReviewersResponse> {
-    return this.transport.request<PullRequestReviewersResponse>(
-      `/origins/${encodePathSegment(originId)}/pull-requests/${encodePathSegment(prId)}/reviewers`,
-      {
-        query: serializeOriginPrDetailQuery(options),
-        signal: options.signal,
-      },
-    );
-  }
-
-  getCommitsForOrigin(originId: string, prId: string, options: OriginPrProviderOptions): Promise<PullRequestCommitsResponse> {
-    return this.transport.request<PullRequestCommitsResponse>(
-      `/origins/${encodePathSegment(originId)}/pull-requests/${encodePathSegment(prId)}/commits`,
-      {
-        query: serializeOriginPrStateQuery(options),
-        signal: options.signal,
-      },
-    );
-  }
-
   getDiffForOrigin(originId: string, prId: string, options: OriginPrProviderOptions): Promise<string> {
     const reqOptions: CocRequestOptions = {
       query: serializeOriginPrStateQuery(options),
@@ -321,35 +283,6 @@ export class PullRequestsClient {
     if (options.repoId) query.set('repoId', options.repoId);
     if (options.fullContext === true) query.set('fullContext', 'true');
     return `/api/origins/${encodePathSegment(originId)}/pull-requests/${encodePathSegment(prId)}/diff/files/${encodePathSegment(filePath)}?${query.toString()}`;
-  }
-
-  getChecksForOrigin(originId: string, prId: string, options: OriginPrDetailOptions): Promise<PullRequestChecksResponse> {
-    return this.transport.request<PullRequestChecksResponse>(
-      `/origins/${encodePathSegment(originId)}/pull-requests/${encodePathSegment(prId)}/checks`,
-      {
-        query: serializeOriginPrDetailQuery(options),
-        signal: options.signal,
-      },
-    );
-  }
-
-  setAutoMergeForOrigin(
-    originId: string,
-    prId: string,
-    enabled: boolean,
-    options: OriginPrProviderOptions & { mergeMethod?: string },
-  ): Promise<{ enabled: boolean }> {
-    const body: Record<string, unknown> = { enabled, workspaceId: options.workspaceId };
-    if (options.repoId) body['repoId'] = options.repoId;
-    if (options.mergeMethod) body['mergeMethod'] = options.mergeMethod;
-    return this.transport.request<{ enabled: boolean }>(
-      `/origins/${encodePathSegment(originId)}/pull-requests/${encodePathSegment(prId)}/auto-merge`,
-      {
-        method: 'POST',
-        body,
-        signal: options.signal,
-      },
-    );
   }
 
   // ── Pull-request chat bindings ──────────────────────────────────

@@ -4,6 +4,9 @@ import { mockViewport } from '../../../helpers/viewport-mock';
 import { getReviewChatPlacementStorageKey } from '../../../../src/react/features/git/commits/commitChatPlacement';
 import { extractFileDiffFromCombined } from '../../../../src/react/features/git/diff/diffSource';
 
+// Threads, commits and checks go over PullRequestService: answer them on the test's fetch.
+vi.unmock('../../../../src/react/api/pullRequests');
+
 const panelOwner = vi.hoisted(() => ({ destination: undefined as string | undefined, workspace: undefined as string | undefined }));
 
 const configMocks = vi.hoisted(() => ({
@@ -147,7 +150,59 @@ function detailFallbackResponse(diffText: string, url: string): Response {
     return jsonResponse({ comments: [] });
 }
 
-/** Mock the full PR detail fetch quintet (pr, threads, diff, commits, checks). */
+/** A Connect JSON answer (or error) from PullRequestService. */
+function rpcResponse(body: unknown, status = 200): Response {
+    return new Response(JSON.stringify(body), { status, headers: { 'content-type': 'application/json' } });
+}
+
+const CHECK_STATES: Record<string, string> = {
+    pending: 'CHECK_STATE_PENDING', running: 'CHECK_STATE_RUNNING', success: 'CHECK_STATE_SUCCESS', failure: 'CHECK_STATE_FAILURE',
+    cancelled: 'CHECK_STATE_CANCELLED', skipped: 'CHECK_STATE_SKIPPED', warning: 'CHECK_STATE_WARNING',
+};
+
+/** REST-shaped fixtures as PullRequestService proto JSON. */
+const rpcPerson = (p: any) => (p ? { id: String(p.id ?? ''), name: p.displayName ?? '', login: p.login ?? '' } : undefined);
+const rpcThread = (t: any) => ({
+    id: String(t.id), status: t.status ?? '', resolved: t.status === 'resolved' || t.status === 'closed',
+    path: t.threadContext?.filePath ?? '', startLine: t.threadContext?.startLine ?? t.threadContext?.line ?? 0,
+    endLine: t.threadContext?.endLine ?? t.threadContext?.line ?? 0, onOldSide: t.threadContext?.side === 'left',
+    comments: (t.comments ?? []).map((c: any) => ({ id: String(c.id), author: rpcPerson(c.author), body: c.body, ...(c.createdAt ? { createdAt: c.createdAt } : {}) })),
+});
+const rpcCommit = (c: any) => ({ sha: c.id, shortSha: c.shortId, subject: c.subject, message: c.message, author: rpcPerson(c.author), authoredAt: c.authoredAt });
+const rpcCheck = (c: any) => ({
+    id: c.id, name: c.name, state: CHECK_STATES[c.status] ?? 'CHECK_STATE_UNSPECIFIED', source: c.source,
+    description: c.description ?? '', url: c.detailsUrl ?? '',
+    ...(c.durationMs !== undefined ? { startedAt: new Date(Date.UTC(2024, 0, 1)).toISOString(), completedAt: new Date(Date.UTC(2024, 0, 1) + c.durationMs).toISOString() } : {}),
+});
+
+interface DetailFetch {
+    pr?: any;
+    prError?: { status: number; message: string };
+    threads?: any[];
+    diffText?: string;
+    commits?: any[] | 'error';
+    checks?: any[] | 'error';
+}
+
+/** Answers the PR detail reads by URL: the REST detail and diff, and the PullRequestService RPCs. */
+function mockDetailFetch({ pr, prError, threads = [], diffText = '', commits = [], checks = [] }: DetailFetch) {
+    const failed = () => rpcResponse({ code: 'internal', message: 'boom' }, 500);
+    global.fetch = vi.fn().mockImplementation((input: any) => {
+        const url = String(input);
+        const rpcMethod = url.includes('/rpc/coc.v1.PullRequestService') ? url.split('/').pop() : undefined;
+        if (rpcMethod === 'ListReviewThreads') return Promise.resolve(rpcResponse({ threads: threads.map(rpcThread) }));
+        if (rpcMethod === 'ListPullRequestCommits') return Promise.resolve(commits === 'error' ? failed() : rpcResponse({ commits: commits.map(rpcCommit) }));
+        if (rpcMethod === 'ListPullRequestChecks') return Promise.resolve(checks === 'error' ? failed() : rpcResponse({ checks: checks.map(rpcCheck) }));
+        const path = url.split('?')[0];
+        if (/\/pull-requests\/[^/]+\/diff$/.test(path)) return Promise.resolve(textResponse(diffText));
+        if (/\/pull-requests\/[^/]+$/.test(path)) {
+            return Promise.resolve(prError ? jsonResponse({ message: prError.message }, false, prError.status) : jsonResponse(pr));
+        }
+        return Promise.resolve(detailFallbackResponse(diffText, url));
+    });
+}
+
+/** Mock the full PR detail reads (pr, threads, diff, commits, checks). */
 function mockFetchDetail(
     pr: any,
     threads: any[] = [],
@@ -155,22 +210,11 @@ function mockFetchDetail(
     commits: any[] = [],
     checks: any[] = [],
 ) {
-    global.fetch = vi.fn()
-        .mockResolvedValueOnce(jsonResponse(pr))
-        .mockResolvedValueOnce(jsonResponse({ threads }))
-        .mockResolvedValueOnce(textResponse(diffText))
-        .mockResolvedValueOnce(jsonResponse({ commits }))
-        .mockResolvedValueOnce(jsonResponse({ checks }))
-        .mockImplementation((url: any) => Promise.resolve(detailFallbackResponse(diffText, String(url))));
+    mockDetailFetch({ pr, threads, diffText, commits, checks });
 }
 
 function mockFetchPrError(status = 500, message = 'Server error') {
-    global.fetch = vi.fn()
-        .mockResolvedValueOnce(jsonResponse({ message }, false, status))
-        .mockResolvedValueOnce(jsonResponse({ threads: [] }))
-        .mockResolvedValueOnce(textResponse(''))
-        .mockResolvedValueOnce(jsonResponse({ commits: [] }))
-        .mockResolvedValueOnce(jsonResponse({ checks: [] }));
+    mockDetailFetch({ prError: { status, message } });
 }
 
 const SAMPLE_DIFF = [
@@ -277,11 +321,17 @@ describe('successful render', () => {
             .filter(url => /\/pull-requests\/142(?:[/?]|$)/.test(url));
         expect(urls).toEqual([
             '/origins/gh_octo_repo/pull-requests/142?workspaceId=repo-1&repoId=repo-1',
-            '/origins/gh_octo_repo/pull-requests/142/threads?workspaceId=repo-1&repoId=repo-1',
             '/origins/gh_octo_repo/pull-requests/142/diff?workspaceId=repo-1&repoId=repo-1',
-            '/origins/gh_octo_repo/pull-requests/142/commits?workspaceId=repo-1&repoId=repo-1',
-            '/origins/gh_octo_repo/pull-requests/142/checks?workspaceId=repo-1&repoId=repo-1',
         ]);
+        const rpcCalls = vi.mocked(global.fetch).mock.calls
+            .filter(([input]) => String(input).includes('/rpc/coc.v1.PullRequestService/'))
+            .map(([input, init]) => [String(input).split('/').pop(), JSON.parse(new TextDecoder().decode((init as RequestInit).body as Uint8Array))]);
+        expect(rpcCalls).toEqual(expect.arrayContaining([
+            ['ListReviewThreads', { repoId: 'repo-1', number: 142 }],
+            ['ListPullRequestCommits', { repoId: 'repo-1', number: 142 }],
+            ['ListPullRequestChecks', { repoId: 'repo-1', number: 142 }],
+        ]));
+        expect(rpcCalls).toHaveLength(3);
     });
 
     it('renders branch info', async () => {
@@ -535,15 +585,7 @@ describe('tabs', () => {
             expect(url.searchParams.get('origin')).toBe('gh_octo_repo');
             expect(url.hash).toBe('#popout/git-review/pr/142');
         }
-        global.fetch = vi.fn().mockImplementation((input: string | URL | Request) => {
-            const path = new URL(String(input), 'https://dashboard.example').pathname;
-            if (path.endsWith('/pull-requests/143')) return Promise.resolve(jsonResponse(makePr({ id: 143, number: 143 })));
-            if (path.endsWith('/143/threads')) return Promise.resolve(jsonResponse({ threads: [] }));
-            if (path.endsWith('/143/diff')) return Promise.resolve(textResponse(SAMPLE_DIFF));
-            if (path.endsWith('/143/commits')) return Promise.resolve(jsonResponse({ commits: [] }));
-            if (path.endsWith('/143/checks')) return Promise.resolve(jsonResponse({ checks: [] }));
-            return Promise.resolve(detailFallbackResponse(SAMPLE_DIFF, String(input)));
-        });
+        mockDetailFetch({ pr: makePr({ id: 143, number: 143 }), diffText: SAMPLE_DIFF });
         await act(async () => {
             result!.rerender(<QueueProvider><PullRequestDetail repoId="repo-1" workspaceId="repo-1"
                 remoteUrl="https://github.com/octo/repo.git" prId={143} onBack={mockDispatch}
@@ -683,7 +725,7 @@ describe('tabs', () => {
         expect(screen.getByTestId('file-diff-content').textContent).not.toContain('added one');
     });
 
-    it('switches to the Commits tab and renders real commits from the /commits endpoint', async () => {
+    it('switches to the Commits tab and renders real commits from ListPullRequestCommits', async () => {
         const commits = [
             {
                 id: 'abc1234deadbeef0000000000000000000000000',
@@ -719,7 +761,7 @@ describe('tabs', () => {
         expect(screen.getByTestId('tab-commits').textContent).toContain('2');
     });
 
-    it('renders an empty-state message when the /commits endpoint returns no commits', async () => {
+    it('renders an empty-state message when ListPullRequestCommits returns no commits', async () => {
         mockFetchDetail(makePr());
         await act(async () => { await renderDetail(); });
         await waitFor(() => expect(screen.getByTestId('tab-commits')).toBeInTheDocument());
@@ -728,13 +770,8 @@ describe('tabs', () => {
         expect(screen.queryByTestId('pr-commit-table')).not.toBeInTheDocument();
     });
 
-    it('surfaces an error banner when the /commits endpoint fails', async () => {
-        global.fetch = vi.fn()
-            .mockResolvedValueOnce(jsonResponse(makePr()))
-            .mockResolvedValueOnce(jsonResponse({ threads: [] }))
-            .mockResolvedValueOnce(textResponse(''))
-            .mockResolvedValueOnce(jsonResponse({ error: 'boom' }, false, 500))
-            .mockResolvedValueOnce(jsonResponse({ checks: [] }));
+    it('surfaces an error banner when ListPullRequestCommits fails', async () => {
+        mockDetailFetch({ pr: makePr(), commits: 'error' });
         await act(async () => { await renderDetail(); });
         await waitFor(() => expect(screen.getByTestId('tab-commits')).toBeInTheDocument());
         fireEvent.click(screen.getByTestId('tab-commits'));
@@ -742,7 +779,7 @@ describe('tabs', () => {
         expect(screen.queryByTestId('pr-commit-table')).not.toBeInTheDocument();
     });
 
-    it('renders an empty-state in the Checks tab when /checks returns no checks', async () => {
+    it('renders an empty-state in the Checks tab when ListPullRequestChecks returns no checks', async () => {
         mockFetchDetail(makePr());
         await act(async () => { await renderDetail(); });
         await waitFor(() => expect(screen.getByTestId('tab-checks')).toBeInTheDocument());
@@ -755,7 +792,7 @@ describe('tabs', () => {
         expect(screen.queryByTestId('pr-tab-preview-notice')).not.toBeInTheDocument();
     });
 
-    it('renders real check rows + derived merge readiness when /checks returns data', async () => {
+    it('renders real check rows + derived merge readiness when ListPullRequestChecks returns data', async () => {
         const checks = [
             {
                 id: 'check-1',
@@ -800,13 +837,8 @@ describe('tabs', () => {
         expect(screen.getByTestId('tab-checks').textContent).toContain('1/2');
     });
 
-    it('surfaces an error banner when the /checks endpoint fails', async () => {
-        global.fetch = vi.fn()
-            .mockResolvedValueOnce(jsonResponse(makePr()))
-            .mockResolvedValueOnce(jsonResponse({ threads: [] }))
-            .mockResolvedValueOnce(textResponse(''))
-            .mockResolvedValueOnce(jsonResponse({ commits: [] }))
-            .mockResolvedValueOnce(jsonResponse({ error: 'boom' }, false, 500));
+    it('surfaces an error banner when ListPullRequestChecks fails', async () => {
+        mockDetailFetch({ pr: makePr(), checks: 'error' });
         await act(async () => { await renderDetail(); });
         await waitFor(() => expect(screen.getByTestId('tab-checks')).toBeInTheDocument());
         fireEvent.click(screen.getByTestId('tab-checks'));
