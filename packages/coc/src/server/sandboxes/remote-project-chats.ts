@@ -87,7 +87,7 @@ export interface RemoteProjectChatsOptions {
     /** This server's durable identity, sent as the sandbox origin. */
     serverIdentity: string;
     /** This server's sandboxes, for projects that run on this computer. */
-    sandboxes?: Pick<SandboxService, 'create' | 'get' | 'list' | 'applyToFolders'>;
+    sandboxes?: Pick<SandboxService, 'create' | 'get' | 'list' | 'applyToFolders' | 'remove'>;
     /** Queue a `POST /api/queue` chat body on this server; resolves to the process id. */
     enqueueLocalChat?: (taskSpec: Record<string, unknown>) => Promise<string>;
     scheduler?: BackgroundScheduler;
@@ -117,6 +117,8 @@ interface SandboxHost {
      * their `/mcp` `send_message`; the others use `create` + `startChat`.
      */
     startThread?(body: CreateSandboxRequest): Promise<SandboxInfo | undefined>;
+    /** Delete a removed or failed sandbox's chats and their data (`purge`); refused while it exists. */
+    purge(id: string): Promise<void>;
     /** Base URL the dashboard reads chats from; absent for this server. */
     baseUrl?: string;
 }
@@ -308,6 +310,7 @@ export class RemoteProjectChats {
                         ...(chat.pendingAskUserCount ? { pendingAskUserCount: chat.pendingAskUserCount } : {}),
                         ...(chat.lastReplyPreview ? { lastReplyPreview: chat.lastReplyPreview } : {}),
                         ...(chat.liveStatus ? { liveStatus: chat.liveStatus } : {}),
+                        ...(chat.resolvedAt ? { resolvedAt: chat.resolvedAt } : {}),
                     } : {}),
                     ...otherChatsOf(sandbox, link.processId),
                 });
@@ -345,9 +348,27 @@ export class RemoteProjectChats {
         return this.options.sandboxes.applyToFolders(link.sandboxId, folders, { mode: request.mode === 'merge' ? 'merge' : 'squash' });
     }
 
-    /** Forget a link (the remote sandbox is left alone). */
-    remove(projectId: string, id: string): boolean {
-        return this.links.delete(projectId, id);
+    /**
+     * Forget a link. When its sandbox is gone (deleted, or never made) and no
+     * other link points at it, the host also deletes the sandbox's chats and
+     * their data, which nothing can reach any more. A live or closed sandbox,
+     * or an offline host, is left alone.
+     */
+    async remove(projectId: string, id: string): Promise<boolean> {
+        const link = this.links.get(projectId, id);
+        if (!link) return false;
+        this.links.delete(projectId, id);
+        await this.purgeOrphan(link).catch(() => undefined);
+        return true;
+    }
+
+    private async purgeOrphan(link: StoredLink): Promise<void> {
+        const host = this.host(link.serverId);
+        if (!host?.reachable) return;
+        const shared = this.links.listWorkspaceIds().some(projectId =>
+            this.links.list(projectId).some(other => other.serverId === link.serverId && other.sandboxId === link.sandboxId));
+        // The host refuses (409) while the sandbox still exists, so a live or closed one is never touched.
+        if (!shared) await host.purge(link.sandboxId);
     }
 
     /** Move every preparing link forward once. Safe to call concurrently. */
@@ -456,6 +477,7 @@ export class RemoteProjectChats {
             create: async body => (await this.request(baseUrl!, '/api/sandboxes', { method: 'POST', body }))?.sandbox,
             get: async id => (await this.request(baseUrl!, `/api/sandboxes/${encodeURIComponent(id)}`))?.sandbox,
             list: async origin => (await this.request(baseUrl!, `/api/sandboxes?origin=${encodeURIComponent(origin)}`))?.sandboxes ?? [],
+            purge: async id => { await this.request(baseUrl!, `/api/sandboxes/${encodeURIComponent(id)}?purge=true`, { method: 'DELETE' }); },
             startChat: async body => (await this.options.directory.startRemoteChat({ serverId: server.id, kind: 'queue', body })).processId,
             // Remotes reached through a tunnel arrive on loopback, so their `/mcp` takes the thread.
             ...(server.kind !== 'url' ? { startThread: (body: CreateSandboxRequest) => this.startRemoteThread(baseUrl!, body) } : {}),
@@ -485,14 +507,16 @@ export class RemoteProjectChats {
             create: (body, copy) => sandboxes.create(body, { local: true, copy }),
             get: id => sandboxes.get(id),
             list: origin => sandboxes.list(origin),
+            purge: async id => { await sandboxes.remove(id, { purge: true }); },
             startChat: enqueueLocalChat,
         };
     }
 
-    private async request(baseUrl: string, path: string, init?: { method: 'POST'; body: unknown }): Promise<any> {
+    private async request(baseUrl: string, path: string, init?: { method: 'POST'; body: unknown } | { method: 'DELETE' }): Promise<any> {
         const res = await this.fetchImpl(`${baseUrl}${path}`, {
             signal: AbortSignal.timeout(REQUEST_TIMEOUT_MS),
-            ...(init ? { method: init.method, headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(init.body) } : {}),
+            ...(init?.method === 'POST' ? { method: init.method, headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(init.body) }
+                : init ? { method: init.method } : {}),
         });
         const text = await res.text();
         let body: any;
