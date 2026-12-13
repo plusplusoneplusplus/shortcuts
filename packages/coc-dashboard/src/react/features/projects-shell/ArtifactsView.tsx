@@ -2,7 +2,9 @@
  * ArtifactsView — every artifact the chats on this machine saved, like the
  * Claude app's Artifacts page: global chats' and each local project's or
  * repo's, newest first, searchable. Picking one shows it beside the list, with
- * a link to the chat that made it. Remote projects are left out.
+ * a link to the chat that made it. The open artifact lives in the URL
+ * (`#artifacts/<workspaceId>/<artifactId>`), so Back closes it and it can be
+ * linked or reloaded. Remote projects are left out.
  */
 
 import { useEffect, useMemo, useState } from 'react';
@@ -12,7 +14,7 @@ import { cn } from '../../ui';
 import { CanvasPanel } from '../canvas/CanvasPanel';
 import { artifactKindLabel, sortArtifacts } from './ArtifactStrip';
 import { timeAgo } from './ProjectView';
-import { GLOBAL_WORKSPACE_ID, chatHash } from './projectsModel';
+import { ARTIFACTS_HASH, GLOBAL_WORKSPACE_ID, artifactHash, chatHash, type ArtifactRef } from './projectsModel';
 
 /** A workspace whose artifacts the page lists: Global, or a local project or repo. */
 export interface ArtifactSource { workspaceId: string; selectionId: string; name: string }
@@ -34,10 +36,9 @@ export function filterArtifacts(items: readonly ListedArtifact[], query: string)
         (artifact.title ?? '').toLowerCase().includes(q) || source.name.toLowerCase().includes(q) || artifactKindLabel(artifact).toLowerCase().includes(q));
 }
 
-export function ArtifactsView({ sources }: { sources: ArtifactSource[] }) {
+export function ArtifactsView({ sources, open = null }: { sources: ArtifactSource[]; open?: ArtifactRef | null }) {
     const [items, setItems] = useState<ListedArtifact[] | null>(null);
     const [query, setQuery] = useState('');
-    const [selected, setSelected] = useState<ListedArtifact | null>(null);
     const sourceKey = sources.map(s => s.workspaceId).join('|');
 
     useEffect(() => {
@@ -47,6 +48,19 @@ export function ArtifactsView({ sources }: { sources: ArtifactSource[] }) {
     }, [sourceKey]); // eslint-disable-line react-hooks/exhaustive-deps
 
     const shown = useMemo(() => filterArtifacts(items ?? [], query), [items, query]);
+    // The open artifact comes from the URL. Before the list loads (a reload or
+    // a shared link) it still opens, named by its source alone.
+    const selected = useMemo<ListedArtifact | null>(() => {
+        if (!open) return null;
+        const listed = items?.find(({ artifact, source }) => artifact.id === open.artifactId && source.workspaceId === open.workspaceId);
+        if (listed) return listed;
+        const source = sources.find(s => s.workspaceId === open.workspaceId)
+            ?? { workspaceId: open.workspaceId, selectionId: open.workspaceId, name: '' };
+        return { artifact: { id: open.artifactId } as ArtifactSummary, source };
+    }, [open?.workspaceId, open?.artifactId, items, sourceKey]); // eslint-disable-line react-hooks/exhaustive-deps
+    const select = (entry: ListedArtifact | null) => {
+        location.hash = entry ? artifactHash(entry.source.workspaceId, entry.artifact.id) : ARTIFACTS_HASH;
+    };
 
     return (
         <div className="flex h-full min-h-0" data-testid="projects-artifacts-view">
@@ -70,7 +84,7 @@ export function ArtifactsView({ sources }: { sources: ArtifactSource[] }) {
                             const { artifact, source } = entry;
                             const active = selected?.artifact.id === artifact.id && selected.source.workspaceId === source.workspaceId;
                             return (
-                                <button key={`${source.workspaceId}/${artifact.id}`} type="button" onClick={() => setSelected(entry)} data-testid="projects-artifacts-card"
+                                <button key={`${source.workspaceId}/${artifact.id}`} type="button" onClick={() => select(entry)} data-testid="projects-artifacts-card"
                                     className={cn('flex min-h-[88px] flex-col gap-1 rounded-xl border p-3 text-left hover:border-[#a0a0a0] dark:text-[#e0e0e0]',
                                         active ? 'border-[#0078d4] dark:border-[#3794ff]' : 'border-[#e0e0e0] dark:border-[#3c3c3c]')}>
                                     <span className="line-clamp-2 text-[14px] font-semibold">{artifact.title || 'Untitled'}</span>
@@ -87,7 +101,7 @@ export function ArtifactsView({ sources }: { sources: ArtifactSource[] }) {
             {selected && (
                 <div className="flex min-w-0 flex-1 flex-col" data-testid="projects-artifacts-viewer">
                     <div className="flex h-10 flex-none items-center gap-2 border-b border-[#e0e0e0] px-3 text-[12.5px] dark:border-[#2b2b2b]">
-                        <button type="button" onClick={() => setSelected(null)} aria-label="Back to artifacts" data-testid="projects-artifacts-back"
+                        <button type="button" onClick={() => select(null)} aria-label="Back to artifacts" data-testid="projects-artifacts-back"
                             className="rounded-md px-1.5 text-[16px] leading-none text-[#616161] hover:bg-[#ececec] dark:hover:bg-[#2a2d2e]">‹</button>
                         <span className="min-w-0 flex-1 truncate text-[#616161] dark:text-[#a0a0a0]">{selected.source.name}</span>
                         {selected.artifact.processId && (

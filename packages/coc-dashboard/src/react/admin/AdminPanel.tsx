@@ -50,7 +50,7 @@ import {
 } from './adminNavigation';
 import { useAdminFeatureSettings } from './useAdminFeatureSettings';
 import { useAdminChatStyleSettings } from './useAdminChatStyleSettings';
-import { TabFeatureSettingsCard } from './FeatureSettingsCard';
+import { TabFeatureSettingsCard, dataDirPath } from './FeatureSettingsCard';
 import { AdminSubtabRow } from './AdminSubtabRow';
 import { TeamsIc3StatusCard } from './TeamsIc3StatusCard';
 import { SandboxDiskCard } from './SandboxDiskCard';
@@ -435,6 +435,10 @@ export function AdminPanel() {
         return current === def;
     }, [config?.defaults, resolved, defaults]);
 
+    // Path defaults follow the data dir the server actually runs with.
+    const sandboxesDefault = dataDirPath(config?.dataDir, 'sandboxes');
+    const featurePlaceholders = sandboxesDefault ? { 'sandboxes.location': sandboxesDefault } : undefined;
+
     // Registry toggles placed on a settings tab render in their own section
     // card below that tab's existing card(s).
     const renderTabFeatures = (tab: FeatureSettingTab, title?: string, description?: string, testId?: string) => (
@@ -451,6 +455,7 @@ export function AdminPanel() {
             onCancel={() => features.handleCancelTab(tab)}
             sources={sources}
             isDefaultValue={isDefaultValue}
+            placeholders={featurePlaceholders}
         />
     );
     const renderBrowserFeatures = () => renderTabFeatures(

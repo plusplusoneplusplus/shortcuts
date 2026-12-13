@@ -64,6 +64,31 @@ function attachedMessage(socket: FakeSocket, overrides: Record<string, unknown> 
     };
 }
 
+describe('LanguageServerClient: closing a socket that is still connecting', () => {
+    it('waits for the handshake instead of aborting it, so the browser logs no warning', () => {
+        const client = makeClient();
+        client.attach('src/index.ts');
+        const socket = latest();
+        expect(socket.readyState).toBe(0);
+        client.dispose();
+        // Aborting a connecting WebSocket is what logs "closed before the
+        // connection is established"; the close waits for the open instead.
+        expect(socket.closed).toBeNull();
+        socket.open();
+        expect(socket.closed).toEqual({ code: 1000, reason: 'disposed' });
+        expect(socket.sent).toEqual([]);
+    });
+
+    it('closes an open socket right away', () => {
+        const client = makeClient();
+        client.attach('src/index.ts');
+        const socket = latest();
+        socket.open();
+        client.dispose();
+        expect(socket.closed).toEqual({ code: 1000, reason: 'disposed' });
+    });
+});
+
 describe('LanguageServerClient', () => {
     beforeEach(() => {
         FakeSocket.instances = [];

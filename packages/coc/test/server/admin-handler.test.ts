@@ -427,6 +427,8 @@ describe('Admin Handler', () => {
             expect(body.resolved).toBeDefined();
             expect(body.sources).toBeDefined();
             expect(body.configFilePath).toBeDefined();
+            // The data dir the server runs with, so path defaults can follow --data-dir.
+            expect(body.dataDir).toBe(dataDir);
             expect(body.resolved.model).toBe('gpt-4');
             expect(body.resolved.parallel).toBe(10);
             expect(body.sources.model).toBe('file');

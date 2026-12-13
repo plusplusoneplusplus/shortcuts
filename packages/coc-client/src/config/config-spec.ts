@@ -361,7 +361,7 @@ export const CONFIG_SPEC = {
             value: { kind: 'string' }, default: '', runtime: 'live',
             ui: {
                 tab: 'sandboxes', group: 'sandboxes', order: 10, label: 'Sandbox location',
-                hint: 'Folder where sandboxes and Git worktrees are made, with one shared clone per repo URL under its repos folder. Leave empty to use the sandboxes folder in the CoC data directory (~/.coc/sandboxes). Existing sandboxes stay where they were made.',
+                hint: 'Folder where sandboxes and Git worktrees are made, with one shared clone per repo URL under its repos folder. Leave empty to use the sandboxes folder in the CoC data directory. Existing sandboxes stay where they were made.',
                 control: { type: 'text', placeholder: '~/.coc/sandboxes' }, testId: 'input-sandboxes-location',
             },
         }),
