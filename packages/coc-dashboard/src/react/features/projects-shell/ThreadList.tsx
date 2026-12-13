@@ -11,7 +11,7 @@ import { createContext, useContext, useEffect, useRef, useState } from 'react';
 import { cn } from '../../ui';
 import { ThreadStateDot } from './ThreadStateDot';
 import { RowMenuButton, type RowMenuItem } from './RowMenu';
-import { ThreadPrChip, ThreadPrList, threadPrSource, type ThreadPrData } from './ThreadPrChip';
+import { ThreadPrList, threadPrSource, type ThreadPrData } from './ThreadPrChip';
 import { hasPullRequestsToReview, pinKey, timeAgo, type ShellChat, type ThreadResolution } from './projectsModel';
 import type { RemoteProjectChat, SandboxPullRequestState } from '@plusplusoneplusplus/coc-client';
 import { useReposOptional } from '../../contexts/ReposContext';
@@ -459,17 +459,15 @@ function ThreadRowOutputs({ item, onOpenArtifact }: { item: ThreadItem; onOpenAr
     );
 }
 
-/** An opened thread's outputs bar: its PRs with CI state, then one pill per artifact. Nothing when it has none. */
+/**
+ * An opened thread's outputs bar: one pill per artifact, or nothing. Its pull
+ * requests stay on its row in the list; the opened header leaves them out.
+ */
 export function ThreadOutputsBar({ item, onOpenArtifact }: { item: ThreadItem; onOpenArtifact?: (id: string, title: string) => void }) {
-    const prs = [
-        ...(item.pullRequests ?? []).map(pr => ({ key: pr.url, ref: { url: pr.url, name: pr.name } })),
-        ...(item.boundPrs ?? []).map(pr => ({ key: `${pr.workspaceId}#${pr.number}`, ref: pr })),
-    ];
     const artifacts = onOpenArtifact ? item.artifacts ?? [] : [];
-    if (prs.length === 0 && artifacts.length === 0) return null;
+    if (artifacts.length === 0) return null;
     return (
         <div role="list" aria-label="Outputs" data-testid="projects-thread-outputs-bar" className="flex min-w-0 flex-wrap items-center gap-x-3 gap-y-1 py-0.5">
-            {prs.map(pr => <span role="listitem" key={pr.key} className="min-w-0"><ThreadPrChip pr={pr.ref} /></span>)}
             {artifacts.map(a => (
                 <span role="listitem" key={a.id} className="min-w-0">
                     <button type="button" onClick={() => onOpenArtifact!(a.id, a.title || 'Untitled')} data-testid="projects-thread-outputs-artifact" title={a.title || 'Untitled'}

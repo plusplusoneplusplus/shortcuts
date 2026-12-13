@@ -3,7 +3,7 @@
  * Projects panel's Threads tab, as in the Claude app: back to the list, the
  * thread's state and title, the chat's "i" details, a way out to the full-width chat. The embedded chat hides its own header, so
  * the title is never shown twice. Under it, an outputs bar lists the thread's
- * pull requests and artifacts.
+ * artifacts (its pull requests stay on its row in the list).
  */
 
 import type { KeyboardEvent as ReactKeyboardEvent, ReactNode } from 'react';
@@ -19,7 +19,7 @@ export interface ThreadPanelHeaderProps {
     /** The embedded chat's header details, once it has loaded. */
     meta: ChatHeaderMetadata | null;
     onBack: () => void;
-    /** The thread's outputs (pull requests, artifacts), shown under the title row. */
+    /** The thread's outputs (artifacts), shown under the title row. */
     outputs?: ReactNode;
 }
 
