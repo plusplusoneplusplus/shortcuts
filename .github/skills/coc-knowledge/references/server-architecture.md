@@ -370,6 +370,17 @@ concrete workspace for filesystem/Git/provider execution; storage identity and
 execution identity remain distinct. Repo groups are virtual workspaces whose
 registered members supply execution roots and access policy.
 
+Project chat ownership (`workspaces/project-chat-ownership.ts`): a repo that is
+a member of exactly one project (repo group without `memberChatsInRepos`) has
+its idle chats moved into that project in place (`workspace_id` and
+`metadata.workspaceId` change; working directory unchanged; original kept in
+`metadata.migratedFromWorkspaceId`), along with wakeups, the Chat Pad, side
+notes and artifact/canvas records. Running, queued and bot-controlled chats wait
+for the next pass. A chat goes back to its repo when the repo leaves the
+project, the project is deleted or sets `memberChatsInRepos`. Passes run at
+startup, after project create/update/delete, and every 10 minutes
+(`project-chats:reconcile` job).
+
 ## Messaging
 
 ### Routing and durable delivery

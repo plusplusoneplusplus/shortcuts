@@ -78,6 +78,8 @@ export interface RepoGroupDetails {
     models?: ProjectModels;
     /** Per-project usage-limit auto-retry; absent = the global Chat setting. */
     usageLimitAutoRetry?: boolean;
+    /** True keeps member repos' chats in their repos; absent = they belong to the project. */
+    memberChatsInRepos?: boolean;
 }
 
 /** Longest project instructions, mirrored from the server. */
@@ -257,6 +259,7 @@ export function updateRepoGroup(groupId: string, updates: {
     instructions?: string | null;
     models?: { orchestrator?: ResolvedComposerAiSelection | null; threads?: ResolvedComposerAiSelection | null };
     usageLimitAutoRetry?: boolean | null;
+    memberChatsInRepos?: boolean;
 }, baseUrl?: string, client = getCocClientFor(baseUrl)): Promise<RepoGroupDetails> {
     return client.request(`/repo-groups/${encodeURIComponent(groupId)}`, { method: 'PATCH', body: updates });
 }
