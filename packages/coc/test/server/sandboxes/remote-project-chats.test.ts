@@ -17,7 +17,7 @@ import { createRouter } from '../../../src/server/shared/router';
 import { registerRemoteProjectChatRoutes, registerSandboxRoutes } from '../../../src/server/sandboxes/sandbox-routes';
 import { SandboxService, type SandboxGitRunner } from '../../../src/server/sandboxes/sandbox-service';
 import { RemoteProjectChats } from '../../../src/server/sandboxes/remote-project-chats';
-import { createRepoGroup, readRepoGroup, updateRepoGroup } from '../../../src/server/workspaces/repo-group-workspace';
+import { createRepoGroup, mutateRepoGroup, readRepoGroup, updateRepoGroup } from '../../../src/server/workspaces/repo-group-workspace';
 import { RemoteChatAdmissionError } from '../../../src/server/servers/workspace-directory';
 import type { Route } from '../../../src/server/types';
 import { createMockProcessStore, type MockProcessStore } from '../helpers/mock-process-store';
@@ -232,6 +232,15 @@ describe('remote project chats', () => {
             processId: 'kid', status: 'completed', promptPreview: 'Write the tests', parentProcessId: 'queue_task-1', activityAt: '2026-12-12T10:10:00.000Z',
             lastReplyPreview: 'Tests added.',
         }]);
+    });
+
+    it('checks out repos the project names by URL only, with their branch, though nothing is cloned here', async () => {
+        await updateRepoGroup(localData, localStore, groupId, { members: ['ws-app'] });
+        await mutateRepoGroup(localData, groupId, file => ({ ...file, remoteRepos: [{ url: URL_DOCS, branch: 'main', readOnly: true }] }));
+        const created = (await call(local.url, `/api/repo-groups/${groupId}/remote-chats`, 'POST', { content: 'Go' })).json().chat;
+        const sandbox = (await host.get(created.sandboxId))!;
+        expect(sandbox.repos.map(r => r.url)).toEqual([URL_APP]);
+        expect(sandbox.available?.map(r => [r.url, r.readOnly, r.baseRef])).toEqual([[URL_DOCS, true, 'main']]);
     });
 
     it('sends each repo setup command to the remote but never the local copy list', async () => {

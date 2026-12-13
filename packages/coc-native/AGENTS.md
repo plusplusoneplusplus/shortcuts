@@ -4,6 +4,7 @@ Rust/N-API capabilities for the CoC server. Two binaries: the main addon (`rust/
 
 ## Layout
 
+- `rust/base/` — `coc-base`, the Rust counterpart of `coc-core`: pino-format `tracing` layer, `ErrorCode`/`CocError`, `CancellationToken`, data-dir and path-string helpers. No N-API. Log-line goldens are checked against pino 9; keep them byte-identical. See its README.
 - `rust/core/` — `coc-native-core`. N-API types are behind the `napi` feature. Unit tests live in `tests/`.
 - `rust/napi/` — thin `cdylib`, one `src/<capability>.rs`. Filesystem work returns an `AsyncTask` on libuv.
 - `rust/lsp/` — `coc-symbols-lsp`, stdio, no Node. CoC uses the same `/ws/language-server` transport as clangd.
@@ -164,6 +165,7 @@ Batches dedupe and sort, at most 4,096 paths and 1 MiB of path bytes. Ingress ov
 - `npm run build -w packages/coc-native` — `tsc` only. Required before `coc` compiles.
 - `npm run build:native -w packages/coc-native` — addon, bindings, symbols LSP, and the platform webview helper.
 - `npm run ensure:native` — rebuilds when `rust/` is newer. Not part of `build`.
+- `cargo test --manifest-path packages/coc-native/rust/Cargo.toml -p coc-base`
 - `cargo test --manifest-path packages/coc-native/rust/Cargo.toml -p coc-native-core`
 - `cargo test --manifest-path packages/coc-native/rust/Cargo.toml -p coc-symbols-lsp`
 - `npm run test:run -w packages/coc-native` — binary-backed suites fail when the addon is not built. There is no skip.
