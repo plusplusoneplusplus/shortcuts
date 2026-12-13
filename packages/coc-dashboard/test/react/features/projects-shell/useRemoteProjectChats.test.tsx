@@ -1,0 +1,82 @@
+/**
+ * Tests for the project's sandbox chat list hook on a slow server: refresh
+ * ticks must not throw away a read that is still out, nor pile reads up.
+ */
+
+import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
+import { act, renderHook } from '@testing-library/react';
+
+const listRemoteProjectChats = vi.fn();
+vi.mock('../../../../src/react/repos/repoGroupService', () => ({
+    applySandboxChat: vi.fn(),
+    forgetRemoteProjectChat: vi.fn(),
+    listRemoteProjectChats: (...args: unknown[]) => listRemoteProjectChats(...args),
+    startRemoteProjectChat: vi.fn(),
+    updateProjectThreads: vi.fn(),
+    updateRepoGroup: vi.fn(),
+}));
+vi.mock('../../../../src/react/api/cocClient', () => ({
+    getSpaCocClient: () => ({ servers: { list: vi.fn() }, request: vi.fn() }),
+    getCocClientFor: () => ({ request: vi.fn() }),
+    getSpaCocClientErrorMessage: (err: unknown, fallback: string) => (err instanceof Error ? err.message : fallback),
+}));
+vi.mock('../../../../src/react/features/chat/ChatDetail', () => ({ ChatDetail: () => null }));
+
+import { REMOTE_CHATS_REFRESH_MS, useRemoteProjectChats } from '../../../../src/react/features/projects-shell/RemoteProjectChats';
+
+function slowReads() {
+    const reads: Array<{ resolve: (value: unknown) => void; reject: (err: unknown) => void }> = [];
+    listRemoteProjectChats.mockImplementation(() => new Promise((resolve, reject) => { reads.push({ resolve, reject }); }));
+    return reads;
+}
+
+describe('useRemoteProjectChats on a slow server', () => {
+    beforeEach(() => {
+        listRemoteProjectChats.mockReset();
+        vi.useFakeTimers();
+    });
+    afterEach(() => {
+        vi.useRealTimers();
+    });
+
+    it('keeps a read slower than the refresh interval and shows its chats', async () => {
+        const reads = slowReads();
+        const { result } = renderHook(() => useRemoteProjectChats('group-a', 'http://remote:4000'));
+        expect(reads).toHaveLength(1);
+        expect(listRemoteProjectChats).toHaveBeenCalledWith('group-a', 'http://remote:4000');
+        await act(async () => { await vi.advanceTimersByTimeAsync(REMOTE_CHATS_REFRESH_MS * 4); });
+        // Ticks during the read neither start more reads nor discard this one.
+        expect(reads).toHaveLength(1);
+
+        await act(async () => { reads[0].resolve([{ id: 'rc1' }]); });
+        expect(result.current.chats).toEqual([{ id: 'rc1' }]);
+
+        await act(async () => { await vi.advanceTimersByTimeAsync(REMOTE_CHATS_REFRESH_MS); });
+        expect(reads).toHaveLength(2);
+    });
+
+    it('runs one more read for a reload asked for during a read', async () => {
+        const reads = slowReads();
+        const { result } = renderHook(() => useRemoteProjectChats('group-a'));
+        act(() => { result.current.reload(); result.current.reload(); });
+        expect(reads).toHaveLength(1);
+        await act(async () => { reads[0].resolve([]); });
+        expect(reads).toHaveLength(2);
+    });
+
+    it('reports a failed read and ignores a read for a project no longer shown', async () => {
+        const reads = slowReads();
+        const { result, rerender } = renderHook(({ id }) => useRemoteProjectChats(id), { initialProps: { id: 'group-a' } });
+        await act(async () => { reads[0].reject(new Error('offline')); });
+        expect(result.current.error).toBe('offline');
+
+        await act(async () => { await vi.advanceTimersByTimeAsync(REMOTE_CHATS_REFRESH_MS); });
+        expect(reads).toHaveLength(2);
+        rerender({ id: 'group-b' });
+        expect(reads).toHaveLength(3);
+        await act(async () => { reads[1].resolve([{ id: 'stale' }]); });
+        expect(result.current.chats).toBeNull();
+        await act(async () => { reads[2].resolve([{ id: 'fresh' }]); });
+        expect(result.current.chats).toEqual([{ id: 'fresh' }]);
+    });
+});

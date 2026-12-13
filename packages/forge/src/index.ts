@@ -188,7 +188,7 @@ export {
     CHAT_FOLDER_GROUP_TYPE,
     isTaskGroupStatus,
 } from './task-group-store';
-export { initializeDatabase, SCHEMA_VERSION, MIN_SUPPORTED_SCHEMA_VERSION, UnsupportedSchemaVersionError, getSchemaVersion } from './sqlite-schema';
+export { initializeDatabase, checkpointWal, type WalCheckpointResult, SCHEMA_VERSION, MIN_SUPPORTED_SCHEMA_VERSION, UnsupportedSchemaVersionError, getSchemaVersion } from './sqlite-schema';
 
 // ============================================================================
 // Map-Reduce Framework
