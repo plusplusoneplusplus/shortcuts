@@ -6,6 +6,7 @@ import {
     type AIProcess, type ConversationTurn, type ProcessStore,
 } from '../src/index';
 import { initializeDatabase } from '../src/sqlite-schema';
+import type { NativeProcessStore } from '@plusplusoneplusplus/coc-native';
 
 const directories: string[] = [];
 const stores: SqliteProcessStore[] = [];
@@ -164,20 +165,21 @@ describe('SQLite history isolation', () => {
         await store.addProcess(processFixture());
         const writer = new SqliteProcessStore({ dbPath: path.join(directories.at(-1)!, 'processes.db') });
         stores.push(writer);
-        const statement = (store as unknown as { getProcessStmt: { get: (id: string) => unknown } }).getProcessStmt;
-        const read = statement.get.bind(statement);
-        vi.spyOn(statement, 'get').mockImplementationOnce(id => {
-            const row = read(id);
+        // The native history read is one Rust transaction; inside an enclosing
+        // transaction it shares the snapshot the first read of that transaction took.
+        const native = (store as unknown as { native: NativeProcessStore }).native;
+        const snapshot = store.getDatabase().transaction(() => {
+            native.getProcessRow('history');
             writer.getDatabase().transaction(() => {
-                writer.getDatabase().prepare('DELETE FROM conversation_turns WHERE process_id = ? AND turn_index >= 100').run(id);
-                writer.getDatabase().prepare("UPDATE processes SET title = 'concurrent' WHERE id = ?").run(id);
+                writer.getDatabase().prepare('DELETE FROM conversation_turns WHERE process_id = ? AND turn_index >= 100').run('history');
+                writer.getDatabase().prepare("UPDATE processes SET title = 'concurrent' WHERE id = ?").run('history');
             })();
-            return row;
-        });
-        const snapshot = (await store.getProcessHistory('history'))!;
-        expect(snapshot.process.title).toBeUndefined();
-        expect(snapshot.page).toMatchObject({ totalTurns: 200, historyRevision: 0, oldestTurnIndex: 170 });
-        expect(snapshot.page.turns.at(-1)!.turnIndex).toBe(199);
+            return native.getProcessHistory('history', undefined, 30)!;
+        })();
+        expect(snapshot.process.title).toBeNull();
+        expect(snapshot).toMatchObject({ totalTurns: 200, process: { history_revision: 0 } });
+        expect(snapshot.turns[0]!.turn_index).toBe(170);
+        expect(snapshot.turns.at(-1)!.turn_index).toBe(199);
         const fresh = (await store.getProcessHistory('history'))!;
         expect(fresh.process.title).toBe('concurrent');
         expect(fresh.page.totalTurns).toBe(100);
@@ -189,11 +191,13 @@ describe('SQLite history isolation', () => {
         await store.addProcess(processFixture());
         vi.spyOn(store, 'getProcess').mockRejectedValue(new Error('full hydration'));
         vi.spyOn(store, 'getConversationTurns').mockRejectedValue(new Error('native full hydration'));
-        const fullStatement = (store as unknown as { getTurnsStmt: { all: () => unknown } }).getTurnsStmt;
-        vi.spyOn(fullStatement, 'all').mockImplementation(() => { throw new Error('full statement'); });
-        const prepare = vi.spyOn(store.getDatabase(), 'prepare');
+        const native = (store as unknown as { native: NativeProcessStore }).native;
+        vi.spyOn(native, 'getProcess').mockImplementation(() => { throw new Error('full record'); });
+        vi.spyOn(native, 'getTurnRows').mockImplementation(() => { throw new Error('full turns'); });
+        const history = vi.spyOn(native, 'getProcessHistory');
         expect((await store.getProcessHistory('history'))!.page.turns).toHaveLength(30);
-        expect(prepare.mock.calls.some(([sql]) => sql.includes('ORDER BY turn_index DESC LIMIT ?'))).toBe(true);
+        expect(history).toHaveBeenCalledWith('history', undefined, 30, undefined);
+        expect(history.mock.results[0]!.value.turns).toHaveLength(30);
     });
 
     it('retains tombstones and archives, counts index gaps, and invalidates every direct writer', async () => {
