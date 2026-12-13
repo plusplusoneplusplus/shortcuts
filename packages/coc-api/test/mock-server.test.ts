@@ -438,6 +438,34 @@ describe('mock CoC server', () => {
         await expect(git.run({ repoId: 'repo-shortcuts', op: { case: undefined } })).rejects.toMatchObject({ code: Code.InvalidArgument });
     });
 
+    it('runs git on a repo\'s notes folder: status, history, checkpoints, restore, sync', async () => {
+        const own = await startMockCocServer({ port: 0, replyDelayMs: 0 });
+        const git = createCocClient(GitService, createCocTransport({ baseUrl: own.url }));
+        const at = { repoId: 'repo-shortcuts', notes: true };
+        try {
+            const status = await git.getStatus(at);
+            expect(status).toMatchObject({ uninitialized: false, branch: 'main' });
+            expect(status.changes.map(c => c.path)).toEqual(['Journal/today.md']);
+            expect((await git.diff(at)).files.map(f => f.path)).toEqual(['Journal/today.md']);
+            const fileLog = await git.listCommits({ ...at, path: 'Journal/today.md' });
+            expect(fileLog.commits.map(c => [c.subject, c.checkpoint])).toEqual([['Add the journal', false], ['[v] First draft', true]]);
+            const draft = fileLog.commits[1]!.sha;
+            expect((await git.readRevision({ ...at, sha: draft, path: 'Journal/today.md' })).content).toBe('# Draft\n');
+            const checkpoint = await git.run({ ...at, op: { case: 'commit', value: { message: '[v] Today', paths: ['Journal/today.md'] } } });
+            expect(checkpoint).toMatchObject({ success: true, committed: true, message: '[v] Today' });
+            await expect(git.run({ ...at, op: { case: 'commit', value: { message: '[v] Again', paths: ['Journal/today.md'] } } })).rejects.toMatchObject({ code: Code.InvalidArgument });
+            expect((await git.run({ ...at, op: { case: 'restoreFile', value: { path: 'Journal/today.md', sha: draft } } })).mtimeMs).toBeGreaterThan(0);
+            expect(await git.run({ ...at, op: { case: 'sync', value: {} } })).toMatchObject({ success: true, branch: 'main', committed: true, pushed: true });
+            await git.run({ ...at, op: { case: 'deinit', value: {} } });
+            expect((await git.getStatus(at)).uninitialized).toBe(true);
+            await git.run({ ...at, op: { case: 'init', value: {} } });
+            await expect(git.run({ ...at, op: { case: 'stage', value: { paths: ['x'] } } })).rejects.toMatchObject({ code: Code.InvalidArgument });
+            await expect(git.run({ repoId: 'repo-shortcuts', op: { case: 'sync', value: {} } })).rejects.toMatchObject({ code: Code.InvalidArgument });
+        } finally {
+            await own.close();
+        }
+    });
+
     it('runs git writes: stage, unstage, discard, branches, push, background pull', async () => {
         // Its own server: the test above already committed the staged README.
         const own = await startMockCocServer({ port: 0, replyDelayMs: 0 });

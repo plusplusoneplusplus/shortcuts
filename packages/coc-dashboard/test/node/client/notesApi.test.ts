@@ -1,4 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+vi.unmock('../../../src/react/api/rpc');
+vi.unmock('../../../src/react/api/notesGit');
 import { notesApi } from '../../../src/react/features/notes/notesApi';
 import { resetSpaCocClientForTests } from '../../../src/react/api/cocClient';
 
@@ -63,18 +65,18 @@ describe('notesApi', () => {
         });
     });
 
-    it('uses typed notes git and AI helper routes', async () => {
+    it('sends notes git over GitService and the AI helper and auto-commit over REST', async () => {
         mockFetch
-            .mockResolvedValueOnce(jsonResponse({ initialized: true, branch: 'main', clean: true, staged: [], unstaged: [], untracked: [], totalChanges: 0 }))
+            .mockResolvedValueOnce(jsonResponse({ branch: 'main', changes: [] }))
             .mockResolvedValueOnce(jsonResponse({ taskId: 'task-1' }))
             .mockResolvedValueOnce(jsonResponse({ enabled: true, intervalMs: 900_000 }));
 
-        await notesApi.getGitStatus('repo/a');
+        await expect(notesApi.getGitStatus('repo/a')).resolves.toMatchObject({ initialized: true, branch: 'main', clean: true });
         await notesApi.createWithAI('repo/a', 'Create note');
         await notesApi.enableAutoCommit('repo/a', 900_000);
 
         expect(mockFetch.mock.calls.map(call => call[0])).toEqual([
-            '/api/workspaces/repo%2Fa/notes/git/status',
+            '/rpc/coc.v1.GitService/GetStatus',
             '/api/workspaces/repo%2Fa/notes/ai-create',
             '/api/workspaces/repo%2Fa/notes/git/auto-commit',
         ]);

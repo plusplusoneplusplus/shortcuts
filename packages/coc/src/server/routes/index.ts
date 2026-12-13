@@ -71,7 +71,7 @@ import { RepoTreeService } from '../repos/tree-service';
 import { registerProcessResumeRoutes, registerFreshChatTerminalRoutes } from '../processes/process-resume-handler';
 import { registerWorkspaceSummaryRoutes } from '../workspaces/workspace-summary-handler';
 import { registerTemplateRoutes, registerTemplateWriteRoutes } from '../templates/templates-handler';
-import { registerNotesRoutes, registerNotesWriteRoutes, createNoteCommentKind, registerNotesImageRoutes, registerNotesGitRoutes, registerNotesGitAutoCommitRoutes, registerNotesFilePreviewRoutes, registerNotesAICreateRoutes, registerNotesRootsRoutes, registerPaperAnnotationsRoutes, registerPaperIngestRoutes } from '../notes/notes-handler';
+import { registerNotesRoutes, registerNotesWriteRoutes, createNoteCommentKind, registerNotesImageRoutes, registerNotesGitAutoCommitRoutes, registerNotesFilePreviewRoutes, registerNotesAICreateRoutes, registerNotesRootsRoutes, registerPaperAnnotationsRoutes, registerPaperIngestRoutes } from '../notes/notes-handler';
 import { registerNotesEditsRoutes } from '../notes/notes-edits-handler';
 import { registerReplicateApplyRoutes } from '../templates/replicate-apply-handler';
 import { registerScheduleRoutes } from '../schedule/schedule-handler';
@@ -757,7 +757,6 @@ export function registerAllRoutes(routes: Route[], opts: RegisterRoutesOptions):
     registerNotesRoutes(routes, store, dataDir, opts.notesSearchService);
     registerNotesWriteRoutes(routes, store, dataDir);
     registerNotesImageRoutes(routes, store, dataDir);
-    registerNotesGitRoutes(routes, store, dataDir, notesGitTimerManager);
     registerNotesGitAutoCommitRoutes(routes, store, dataDir, notesGitTimerManager, scheduleManager);
     registerNotesFilePreviewRoutes(routes, store, dataDir);
     registerNotesAICreateRoutes(routes, store, dataDir, bridge);

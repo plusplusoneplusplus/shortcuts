@@ -169,6 +169,18 @@ vi.mock('../src/react/api/gitRun', async (importOriginal) => {
     };
 });
 
+// Notes git goes over GitService (notes: true), but component tests fake it as
+// `client.notes.<op>` (getGitStatus, saveCheckpoint, ...) on the client they hand
+// in. Route `notesGit(client)` to that fake. Tests of api/notesGit itself call
+// `vi.unmock` on it.
+vi.mock('../src/react/api/notesGit', async (importOriginal) => {
+    const actual = await importOriginal<typeof import('../src/react/api/notesGit')>();
+    return {
+        ...actual,
+        notesGit: ((client: { notes: unknown }) => client.notes) as unknown as typeof actual.notesGit,
+    };
+});
+
 // Provider model settings go over ProviderService RPC (api/providerModels), but
 // most tests fake them on the CoC client's agentProviders domain (mocked
 // getSpaCocClient / getCocClientFor, or a stubbed fetch). Route each call there.
