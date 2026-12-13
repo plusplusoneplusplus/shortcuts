@@ -4,6 +4,8 @@
 
 import type { GenEnum, GenFile, GenMessage, GenService } from "@bufbuild/protobuf/codegenv2";
 import { enumDesc, fileDesc, messageDesc, serviceDesc } from "@bufbuild/protobuf/codegenv2";
+import type { TextRange } from "./common_pb";
+import { file_coc_v1_common } from "./common_pb";
 import type { Timestamp } from "@bufbuild/protobuf/wkt";
 import { file_google_protobuf_timestamp } from "@bufbuild/protobuf/wkt";
 import type { Message } from "@bufbuild/protobuf";
@@ -12,7 +14,7 @@ import type { Message } from "@bufbuild/protobuf";
  * Describes the file coc/v1/document.proto.
  */
 export const file_coc_v1_document: GenFile = /*@__PURE__*/
-  fileDesc("ChVjb2MvdjEvZG9jdW1lbnQucHJvdG8SBmNvYy52MSKDAgoIRG9jdW1lbnQSCgoCaWQYASABKAkSIgoEa2luZBgCIAEoDjIULmNvYy52MS5Eb2N1bWVudEtpbmQSDQoFdGl0bGUYAyABKAkSDgoGZm9ybWF0GAQgASgJEhAKCGxhbmd1YWdlGAUgASgJEgwKBHBhdGgYBiABKAkSEgoKcHJvamVjdF9pZBgHIAEoCRIPCgdyZXBvX2lkGAggASgJEg8KB2NoYXRfaWQYCSABKAkSEAoIcmV2aXNpb24YCiABKAkSLgoKdXBkYXRlZF9hdBgLIAEoCzIaLmdvb2dsZS5wcm90b2J1Zi5UaW1lc3RhbXASEAoIZWRpdGFibGUYDCABKAgicAoUTGlzdERvY3VtZW50c1JlcXVlc3QSEgoKcHJvamVjdF9pZBgBIAEoCRIPCgdyZXBvX2lkGAIgASgJEg8KB2NoYXRfaWQYAyABKAkSIgoEa2luZBgEIAEoDjIULmNvYy52MS5Eb2N1bWVudEtpbmQiPAoVTGlzdERvY3VtZW50c1Jlc3BvbnNlEiMKCWRvY3VtZW50cxgBIAMoCzIQLmNvYy52MS5Eb2N1bWVudCIgChJHZXREb2N1bWVudFJlcXVlc3QSCgoCaWQYASABKAkiSgoTR2V0RG9jdW1lbnRSZXNwb25zZRIiCghkb2N1bWVudBgBIAEoCzIQLmNvYy52MS5Eb2N1bWVudBIPCgdjb250ZW50GAIgASgJIksKFVVwZGF0ZURvY3VtZW50UmVxdWVzdBIKCgJpZBgBIAEoCRIPCgdjb250ZW50GAIgASgJEhUKDWJhc2VfcmV2aXNpb24YAyABKAkiPAoWVXBkYXRlRG9jdW1lbnRSZXNwb25zZRIiCghkb2N1bWVudBgBIAEoCzIQLmNvYy52MS5Eb2N1bWVudCKfAQoVQ3JlYXRlRG9jdW1lbnRSZXF1ZXN0EhIKCnByb2plY3RfaWQYASABKAkSDwoHcmVwb19pZBgCIAEoCRIPCgdjaGF0X2lkGAMgASgJEiIKBGtpbmQYBCABKA4yFC5jb2MudjEuRG9jdW1lbnRLaW5kEg0KBXRpdGxlGAUgASgJEgwKBHBhdGgYBiABKAkSDwoHY29udGVudBgHIAEoCSI8ChZDcmVhdGVEb2N1bWVudFJlc3BvbnNlEiIKCGRvY3VtZW50GAEgASgLMhAuY29jLnYxLkRvY3VtZW50KmEKDERvY3VtZW50S2luZBIdChlET0NVTUVOVF9LSU5EX1VOU1BFQ0lGSUVEEAASGgoWRE9DVU1FTlRfS0lORF9BUlRJRkFDVBABEhYKEkRPQ1VNRU5UX0tJTkRfTk9URRACMskCCg9Eb2N1bWVudFNlcnZpY2USTAoNTGlzdERvY3VtZW50cxIcLmNvYy52MS5MaXN0RG9jdW1lbnRzUmVxdWVzdBodLmNvYy52MS5MaXN0RG9jdW1lbnRzUmVzcG9uc2USRgoLR2V0RG9jdW1lbnQSGi5jb2MudjEuR2V0RG9jdW1lbnRSZXF1ZXN0GhsuY29jLnYxLkdldERvY3VtZW50UmVzcG9uc2USTwoOVXBkYXRlRG9jdW1lbnQSHS5jb2MudjEuVXBkYXRlRG9jdW1lbnRSZXF1ZXN0Gh4uY29jLnYxLlVwZGF0ZURvY3VtZW50UmVzcG9uc2USTwoOQ3JlYXRlRG9jdW1lbnQSHS5jb2MudjEuQ3JlYXRlRG9jdW1lbnRSZXF1ZXN0Gh4uY29jLnYxLkNyZWF0ZURvY3VtZW50UmVzcG9uc2ViBnByb3RvMw", [file_google_protobuf_timestamp]);
+  fileDesc("ChVjb2MvdjEvZG9jdW1lbnQucHJvdG8SBmNvYy52MSKDAgoIRG9jdW1lbnQSCgoCaWQYASABKAkSIgoEa2luZBgCIAEoDjIULmNvYy52MS5Eb2N1bWVudEtpbmQSDQoFdGl0bGUYAyABKAkSDgoGZm9ybWF0GAQgASgJEhAKCGxhbmd1YWdlGAUgASgJEgwKBHBhdGgYBiABKAkSEgoKcHJvamVjdF9pZBgHIAEoCRIPCgdyZXBvX2lkGAggASgJEg8KB2NoYXRfaWQYCSABKAkSEAoIcmV2aXNpb24YCiABKAkSLgoKdXBkYXRlZF9hdBgLIAEoCzIaLmdvb2dsZS5wcm90b2J1Zi5UaW1lc3RhbXASEAoIZWRpdGFibGUYDCABKAgicAoUTGlzdERvY3VtZW50c1JlcXVlc3QSEgoKcHJvamVjdF9pZBgBIAEoCRIPCgdyZXBvX2lkGAIgASgJEg8KB2NoYXRfaWQYAyABKAkSIgoEa2luZBgEIAEoDjIULmNvYy52MS5Eb2N1bWVudEtpbmQiPAoVTGlzdERvY3VtZW50c1Jlc3BvbnNlEiMKCWRvY3VtZW50cxgBIAMoCzIQLmNvYy52MS5Eb2N1bWVudCIgChJHZXREb2N1bWVudFJlcXVlc3QSCgoCaWQYASABKAkiSgoTR2V0RG9jdW1lbnRSZXNwb25zZRIiCghkb2N1bWVudBgBIAEoCzIQLmNvYy52MS5Eb2N1bWVudBIPCgdjb250ZW50GAIgASgJIksKFVVwZGF0ZURvY3VtZW50UmVxdWVzdBIKCgJpZBgBIAEoCRIPCgdjb250ZW50GAIgASgJEhUKDWJhc2VfcmV2aXNpb24YAyABKAkiPAoWVXBkYXRlRG9jdW1lbnRSZXNwb25zZRIiCghkb2N1bWVudBgBIAEoCzIQLmNvYy52MS5Eb2N1bWVudCKfAQoVQ3JlYXRlRG9jdW1lbnRSZXF1ZXN0EhIKCnByb2plY3RfaWQYASABKAkSDwoHcmVwb19pZBgCIAEoCRIPCgdjaGF0X2lkGAMgASgJEiIKBGtpbmQYBCABKA4yFC5jb2MudjEuRG9jdW1lbnRLaW5kEg0KBXRpdGxlGAUgASgJEgwKBHBhdGgYBiABKAkSDwoHY29udGVudBgHIAEoCSI8ChZDcmVhdGVEb2N1bWVudFJlc3BvbnNlEiIKCGRvY3VtZW50GAEgASgLMhAuY29jLnYxLkRvY3VtZW50ImwKFlNlYXJjaERvY3VtZW50c1JlcXVlc3QSEgoKcHJvamVjdF9pZBgBIAEoCRIPCgdyZXBvX2lkGAIgASgJEg8KB2NoYXRfaWQYAyABKAkSDQoFcXVlcnkYBCABKAkSDQoFbGltaXQYBSABKAUiWwoXU2VhcmNoRG9jdW1lbnRzUmVzcG9uc2USLQoHcmVzdWx0cxgBIAMoCzIcLmNvYy52MS5Eb2N1bWVudFNlYXJjaFJlc3VsdBIRCgl0cnVuY2F0ZWQYAiABKAgigAEKFERvY3VtZW50U2VhcmNoUmVzdWx0EiIKCGRvY3VtZW50GAEgASgLMhAuY29jLnYxLkRvY3VtZW50EgwKBGxpbmUYAiABKAUSDwoHc25pcHBldBgDIAEoCRIlCgpoaWdobGlnaHRzGAQgAygLMhEuY29jLnYxLlRleHRSYW5nZSIjChVEZWxldGVEb2N1bWVudFJlcXVlc3QSCgoCaWQYASABKAkiGAoWRGVsZXRlRG9jdW1lbnRSZXNwb25zZSphCgxEb2N1bWVudEtpbmQSHQoZRE9DVU1FTlRfS0lORF9VTlNQRUNJRklFRBAAEhoKFkRPQ1VNRU5UX0tJTkRfQVJUSUZBQ1QQARIWChJET0NVTUVOVF9LSU5EX05PVEUQAjLuAwoPRG9jdW1lbnRTZXJ2aWNlEkwKDUxpc3REb2N1bWVudHMSHC5jb2MudjEuTGlzdERvY3VtZW50c1JlcXVlc3QaHS5jb2MudjEuTGlzdERvY3VtZW50c1Jlc3BvbnNlEkYKC0dldERvY3VtZW50EhouY29jLnYxLkdldERvY3VtZW50UmVxdWVzdBobLmNvYy52MS5HZXREb2N1bWVudFJlc3BvbnNlEk8KDlVwZGF0ZURvY3VtZW50Eh0uY29jLnYxLlVwZGF0ZURvY3VtZW50UmVxdWVzdBoeLmNvYy52MS5VcGRhdGVEb2N1bWVudFJlc3BvbnNlEk8KDkNyZWF0ZURvY3VtZW50Eh0uY29jLnYxLkNyZWF0ZURvY3VtZW50UmVxdWVzdBoeLmNvYy52MS5DcmVhdGVEb2N1bWVudFJlc3BvbnNlElIKD1NlYXJjaERvY3VtZW50cxIeLmNvYy52MS5TZWFyY2hEb2N1bWVudHNSZXF1ZXN0Gh8uY29jLnYxLlNlYXJjaERvY3VtZW50c1Jlc3BvbnNlEk8KDkRlbGV0ZURvY3VtZW50Eh0uY29jLnYxLkRlbGV0ZURvY3VtZW50UmVxdWVzdBoeLmNvYy52MS5EZWxldGVEb2N1bWVudFJlc3BvbnNlYgZwcm90bzM", [file_coc_v1_common, file_google_protobuf_timestamp]);
 
 /**
  * @generated from message coc.v1.Document
@@ -314,6 +316,139 @@ export const CreateDocumentResponseSchema: GenMessage<CreateDocumentResponse> = 
   messageDesc(file_coc_v1_document, 8);
 
 /**
+ * @generated from message coc.v1.SearchDocumentsRequest
+ */
+export type SearchDocumentsRequest = Message<"coc.v1.SearchDocumentsRequest"> & {
+  /**
+   * Same scope as ListDocumentsRequest.
+   *
+   * @generated from field: string project_id = 1;
+   */
+  projectId: string;
+
+  /**
+   * @generated from field: string repo_id = 2;
+   */
+  repoId: string;
+
+  /**
+   * @generated from field: string chat_id = 3;
+   */
+  chatId: string;
+
+  /**
+   * @generated from field: string query = 4;
+   */
+  query: string;
+
+  /**
+   * Default 50, at most 200.
+   *
+   * @generated from field: int32 limit = 5;
+   */
+  limit: number;
+};
+
+/**
+ * Describes the message coc.v1.SearchDocumentsRequest.
+ * Use `create(SearchDocumentsRequestSchema)` to create a new message.
+ */
+export const SearchDocumentsRequestSchema: GenMessage<SearchDocumentsRequest> = /*@__PURE__*/
+  messageDesc(file_coc_v1_document, 9);
+
+/**
+ * @generated from message coc.v1.SearchDocumentsResponse
+ */
+export type SearchDocumentsResponse = Message<"coc.v1.SearchDocumentsResponse"> & {
+  /**
+   * Name and title matches first, then text matches.
+   *
+   * @generated from field: repeated coc.v1.DocumentSearchResult results = 1;
+   */
+  results: DocumentSearchResult[];
+
+  /**
+   * There were more matches than limit.
+   *
+   * @generated from field: bool truncated = 2;
+   */
+  truncated: boolean;
+};
+
+/**
+ * Describes the message coc.v1.SearchDocumentsResponse.
+ * Use `create(SearchDocumentsResponseSchema)` to create a new message.
+ */
+export const SearchDocumentsResponseSchema: GenMessage<SearchDocumentsResponse> = /*@__PURE__*/
+  messageDesc(file_coc_v1_document, 10);
+
+/**
+ * @generated from message coc.v1.DocumentSearchResult
+ */
+export type DocumentSearchResult = Message<"coc.v1.DocumentSearchResult"> & {
+  /**
+   * @generated from field: coc.v1.Document document = 1;
+   */
+  document?: Document | undefined;
+
+  /**
+   * 1-based line of a text match; 0 when the name or title matched.
+   *
+   * @generated from field: int32 line = 2;
+   */
+  line: number;
+
+  /**
+   * The matching line, or the title.
+   *
+   * @generated from field: string snippet = 3;
+   */
+  snippet: string;
+
+  /**
+   * @generated from field: repeated coc.v1.TextRange highlights = 4;
+   */
+  highlights: TextRange[];
+};
+
+/**
+ * Describes the message coc.v1.DocumentSearchResult.
+ * Use `create(DocumentSearchResultSchema)` to create a new message.
+ */
+export const DocumentSearchResultSchema: GenMessage<DocumentSearchResult> = /*@__PURE__*/
+  messageDesc(file_coc_v1_document, 11);
+
+/**
+ * @generated from message coc.v1.DeleteDocumentRequest
+ */
+export type DeleteDocumentRequest = Message<"coc.v1.DeleteDocumentRequest"> & {
+  /**
+   * @generated from field: string id = 1;
+   */
+  id: string;
+};
+
+/**
+ * Describes the message coc.v1.DeleteDocumentRequest.
+ * Use `create(DeleteDocumentRequestSchema)` to create a new message.
+ */
+export const DeleteDocumentRequestSchema: GenMessage<DeleteDocumentRequest> = /*@__PURE__*/
+  messageDesc(file_coc_v1_document, 12);
+
+/**
+ * @generated from message coc.v1.DeleteDocumentResponse
+ */
+export type DeleteDocumentResponse = Message<"coc.v1.DeleteDocumentResponse"> & {
+};
+
+/**
+ * Describes the message coc.v1.DeleteDocumentResponse.
+ * Use `create(DeleteDocumentResponseSchema)` to create a new message.
+ */
+export const DeleteDocumentResponseSchema: GenMessage<DeleteDocumentResponse> = /*@__PURE__*/
+  messageDesc(file_coc_v1_document, 13);
+
+/**
  * @generated from enum coc.v1.DocumentKind
  */
 export enum DocumentKind {
@@ -382,6 +517,26 @@ export const DocumentService: GenService<{
     methodKind: "unary";
     input: typeof CreateDocumentRequestSchema;
     output: typeof CreateDocumentResponseSchema;
+  },
+  /**
+   * SearchDocuments finds notes by name and text, and artifacts by title.
+   *
+   * @generated from rpc coc.v1.DocumentService.SearchDocuments
+   */
+  searchDocuments: {
+    methodKind: "unary";
+    input: typeof SearchDocumentsRequestSchema;
+    output: typeof SearchDocumentsResponseSchema;
+  },
+  /**
+   * DeleteDocument deletes a note. Artifacts can't be deleted (FAILED_PRECONDITION).
+   *
+   * @generated from rpc coc.v1.DocumentService.DeleteDocument
+   */
+  deleteDocument: {
+    methodKind: "unary";
+    input: typeof DeleteDocumentRequestSchema;
+    output: typeof DeleteDocumentResponseSchema;
   },
 }> = /*@__PURE__*/
   serviceDesc(file_coc_v1_document, 0);

@@ -56,6 +56,10 @@ describe('Connect RPC: DocumentService', () => {
                 if (req.method === 'POST' && url === `/api/workspaces/${PROJECT}/canvases`) {
                     return send(201, { canvas: { ...artifact('new'), type: 'markdown', title: parsed.title, processId: parsed.processId } });
                 }
+                if (req.method === 'GET' && url === `/api/workspaces/${PROJECT}/notes/search?q=launch`) {
+                    return send(200, { results: [{ path: 'Plans/Launch.md', matches: [{ line: 0, text: 'Launch.md' }, { line: 3, text: 'We launch on Friday' }] }], truncated: false });
+                }
+                if (req.method === 'DELETE' && url === `/api/workspaces/${PROJECT}/notes/path?path=Plans%2FLaunch.md`) {res.writeHead(204); return res.end();}
                 send(404, { error: 'not found' });
             });
         });
@@ -126,6 +130,25 @@ describe('Connect RPC: DocumentService', () => {
         ]);
         expect(note.document?.path).toBe('Ideas/Todo.md');
         await expect(docs().createDocument({ projectId: PROJECT, kind: DocumentKind.NOTE, path: 'x.txt' })).rejects.toMatchObject({ code: Code.InvalidArgument });
+    });
+
+    it('searches artifact titles and notes by name and text', async () => {
+        const found = await docs().searchDocuments({ projectId: PROJECT, query: 'launch' });
+        expect(found.results.map(r => [r.document?.kind, r.document?.path, r.line, r.snippet])).toEqual([
+            [DocumentKind.NOTE, 'Plans/Launch.md', 0, 'Launch'],
+            [DocumentKind.NOTE, 'Plans/Launch.md', 3, 'We launch on Friday'],
+        ]);
+        expect(found.results[1]?.highlights.map(h => [h.start, h.length])).toEqual([[3, 6]]);
+        const titles = await docs().searchDocuments({ projectId: PROJECT, query: 'img' });
+        expect(titles.results.map(r => r.document?.kind)).toEqual([DocumentKind.ARTIFACT]);
+        await expect(docs().searchDocuments({ projectId: PROJECT, query: '' })).rejects.toMatchObject({ code: Code.InvalidArgument });
+    });
+
+    it('deletes a note and refuses to delete an artifact', async () => {
+        await docs().deleteDocument({ id: encodeDocumentId({ kind: 'note', workspaceId: PROJECT, path: 'Plans/Launch.md' }) });
+        expect(rest.at(-1)?.method).toBe('DELETE');
+        await expect(docs().deleteDocument({ id: encodeDocumentId({ kind: 'artifact', workspaceId: PROJECT, artifactId: 'a1' }) }))
+            .rejects.toMatchObject({ code: Code.FailedPrecondition });
     });
 
     it('treats a malformed id as not found', async () => {

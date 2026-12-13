@@ -154,6 +154,19 @@ describe('mock CoC server', () => {
         await expect(docs.createDocument({ kind: DocumentKind.NOTE, path: 'x.txt' })).rejects.toMatchObject({ code: Code.InvalidArgument });
     });
 
+    it('searches notes by name and text, and deletes notes but not artifacts', async () => {
+        const docs = client(DocumentService);
+        await docs.createDocument({ repoId: 'repo-shortcuts', kind: DocumentKind.NOTE, path: 'Ideas/Rocket.md', content: '# Ideas\nA rocket to the moon' });
+        const found = await docs.searchDocuments({ repoId: 'repo-shortcuts', query: 'rocket' });
+        expect(found.results.map(r => [r.document?.path, r.line])).toEqual([['Ideas/Rocket.md', 0], ['Ideas/Rocket.md', 2]]);
+        expect(found.results[1]?.highlights).toEqual([expect.objectContaining({ start: 2, length: 6 })]);
+        const id = found.results[0]!.document!.id;
+        await docs.deleteDocument({ id });
+        await expect(docs.getDocument({ id })).rejects.toMatchObject({ code: Code.NotFound });
+        await expect(docs.deleteDocument({ id: 'doc-plan' })).rejects.toMatchObject({ code: Code.FailedPrecondition });
+        await expect(docs.searchDocuments({ query: ' ' })).rejects.toMatchObject({ code: Code.InvalidArgument });
+    });
+
     it('filters chats by project and kind and hides done ones by default', async () => {
         const chats = client(ChatService);
         const threads = await chats.listChats({ projectId: 'proj-coc', kinds: [ChatKind.THREAD] });
