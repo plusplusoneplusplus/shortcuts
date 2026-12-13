@@ -63,7 +63,15 @@ describe('Connect RPC: ChatService', () => {
 
     function addProcess(entry: Partial<ProcessIndexEntry> & { id: string; workspaceId: string }, extra: Partial<AIProcess> = {}, history: ConversationTurn[] = []) {
         entries.push({ status: 'completed', type: 'chat', startTime: '2026-12-12T20:00:00Z', promptPreview: entry.id, ...entry });
-        processes.set(entry.id, { id: entry.id, type: 'chat', promptPreview: entry.id, fullPrompt: '', status: 'completed', startTime: new Date('2026-12-12T20:00:00Z'), ...extra } as AIProcess);
+        // The process mirrors its index entry, as the real store keeps them in one row.
+        processes.set(entry.id, {
+            id: entry.id, type: 'chat', promptPreview: entry.promptPreview ?? entry.id, fullPrompt: '', status: entry.status ?? 'completed',
+            startTime: new Date(entry.startTime ?? '2026-12-12T20:00:00Z'), title: entry.title, customTitle: entry.customTitle,
+            parentProcessId: entry.parentProcessId, pinnedAt: entry.pinnedAt, archived: entry.archived, lastMessagePreview: entry.lastMessagePreview,
+            lastEventAt: entry.activityAt ? new Date(entry.activityAt) : undefined,
+            ...extra,
+            metadata: { workspaceId: entry.workspaceId, ...(entry.resolution ? { threadResolution: entry.resolution } : {}), ...(extra.metadata ?? {}) },
+        } as AIProcess);
         turns.set(entry.id, history);
     }
 
@@ -191,7 +199,9 @@ describe('Connect RPC: ChatService', () => {
     });
 
     it('gets a chat with its model and pending question, and pages messages newest first', async () => {
+        summaryScopes.length = 0;
         const { chat } = await chats().getChat({ id: 't1' });
+        expect(chat).toMatchObject({ kind: ChatKind.THREAD, state: ChatState.NEEDS_YOU, projectId: PROJECT, parentChatId: 'orch', title: 'Ask me' });
         expect(chat?.pendingQuestion).toMatchObject({ id: 'q1', text: 'Which?', options: ['Option A', 'Option B'] });
         expect((await chats().getChat({ id: 'g1' })).chat?.model).toMatchObject({ provider: 'claude', model: 'opus' });
         const page = await chats().listMessages({ chatId: 'g1', pageSize: 1 });
@@ -200,6 +210,8 @@ describe('Connect RPC: ChatService', () => {
         expect(older.messages.map(m => m.id)).toEqual(['t0']);
         expect(older.nextPageToken).toBe('');
         await expect(chats().getChat({ id: 'nope' })).rejects.toMatchObject({ code: Code.NotFound });
+        // Opening a chat reads only that chat, never the summaries index (a full read took ~35 s on a big server).
+        expect(summaryScopes).toEqual([]);
     });
 
     it('creates a thread in a project that has a project chat, through the queue', async () => {
