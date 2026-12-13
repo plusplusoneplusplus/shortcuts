@@ -38,8 +38,11 @@ import type {
     SandboxChat,
     SandboxInfo,
     SandboxOverviewRow,
+    SandboxPullRequest,
+    SandboxPullRequestState,
     SandboxRepo,
 } from '@plusplusoneplusplus/coc-client';
+import { isPullRequestSettled } from '@plusplusoneplusplus/coc-client';
 import { DocumentCollection } from '../storage/document-collection';
 import { PROJECT_INSTRUCTIONS_MAX_LENGTH } from '../workspaces/repo-group-workspace';
 import { createPullRequest, type CreatePullRequestInput, type CreatePullRequestResult } from '../git/create-pull-request-service';
@@ -78,6 +81,8 @@ export interface SandboxServiceOptions {
     serverLabel?: (serverIdentity: string) => string | undefined;
     /** Opens a pull request from a worktree's current branch (tests replace it). */
     createPr?: (input: CreatePullRequestInput) => Promise<CreatePullRequestResult>;
+    /** Reads a pull request's current state by URL (see {@link SandboxService.refreshPullRequestStates}). */
+    pullRequestState?: (url: string) => Promise<SandboxPullRequestState>;
     now?: () => string;
 }
 
@@ -351,13 +356,50 @@ export class SandboxService {
         return this.manager.sweepIdle(idleDays, record => hosting || record.local === true);
     }
 
+    /**
+     * Re-read every open or draft sandbox PR and save the ones whose state
+     * changed, so a PR merged or closed outside CoC moves its thread out of
+     * "Ready for review". Merged and closed PRs are never read again (a new
+     * Create PRs records a fresh state). Read failures are skipped until the
+     * next run. Returns how many PRs changed.
+     */
+    async refreshPullRequestStates(): Promise<number> {
+        const read = this.options.pullRequestState;
+        if (!read) {return 0;}
+        let changed = 0;
+        for (const record of this.manager.list()) {
+            if (record.status === 'removed' || !record.repos.some(r => r.pullRequest && !isPullRequestSettled(r.pullRequest))) {continue;}
+            let dirty = false;
+            const repos: SandboxRepo[] = [];
+            for (const repo of record.repos) {
+                const pr = repo.pullRequest;
+                if (!pr || isPullRequestSettled(pr)) { repos.push(repo); continue; }
+                let state: SandboxPullRequestState;
+                try { state = await read(pr.url); } catch { repos.push(repo); continue; }
+                if (state === (pr.state ?? 'open')) { repos.push(repo); continue; }
+                repos.push({ ...repo, pullRequest: { ...pr, state, stateAt: this.now() } });
+                dirty = true;
+                changed++;
+            }
+            // Re-read just before saving so a concurrent change (a new PR, removal) is not lost.
+            const latest = this.manager.get(record.id);
+            if (!dirty || !latest || latest.status === 'removed') {continue;}
+            const merged = latest.repos.map(repo => {
+                const next = repos.find(r => r.name === repo.name)?.pullRequest;
+                return next && repo.pullRequest?.url === next.url ? { ...repo, pullRequest: next } : repo;
+            });
+            this.manager.save({ ...latest, repos: merged });
+        }
+        return changed;
+    }
+
     // ------------------------------------------------------------------
 
     private async openPullRequest(
         repo: SandboxRepo,
         options: { title: string; body?: string; draft: boolean },
         createPr: (input: CreatePullRequestInput) => Promise<CreatePullRequestResult>,
-    ): Promise<{ result: SandboxPullRequestResult; pullRequest?: { url: string; id: number } }> {
+    ): Promise<{ result: SandboxPullRequestResult; pullRequest?: SandboxPullRequest }> {
         try {
             if (await this.manager.isDirty(repo)) {return { result: { name: repo.name, outcome: 'uncommitted' } };}
             if (!(await this.manager.hasCommits(repo))) {return { result: { name: repo.name, outcome: 'no-changes' } };}
@@ -370,7 +412,7 @@ export class SandboxService {
             });
             return {
                 result: { name: repo.name, outcome: pr.existing ? 'existing' : 'created', url: pr.url },
-                pullRequest: { url: pr.url, id: pr.id },
+                pullRequest: { url: pr.url, id: pr.id, state: options.draft ? 'draft' : 'open', stateAt: this.now() },
             };
         } catch (error) {
             const message = error instanceof Error ? error.message : String(error);

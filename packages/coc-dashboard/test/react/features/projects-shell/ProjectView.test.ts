@@ -86,6 +86,9 @@ describe('isThreadResolved', () => {
         expect(threadStage(item('failed', '2026-12-12T03:00:00Z'))).toBe('waiting');
         expect(threadStage(item('done', '2026-12-12T03:00:00Z'))).toBe('idle');
         expect(threadStage({ ...item('done', '2026-12-12T03:00:00Z'), pullRequests: [{}] })).toBe('review');
+        // Merged or closed PRs leave nothing to review: the thread is Idle.
+        expect(threadStage({ ...item('done', '2026-12-12T03:00:00Z'), pullRequests: [{ state: 'merged' }, { state: 'draft' }] })).toBe('review');
+        expect(threadStage({ ...item('done', '2026-12-12T03:00:00Z'), pullRequests: [{ state: 'merged' }, { state: 'closed' }] })).toBe('idle');
         expect(threadStage(item('done', '2026-12-11T00:00:00Z'), adoptedAt)).toBe('resolved');
     });
 
@@ -148,6 +151,20 @@ describe('panelThreads with an orchestrator', () => {
         });
         expect(items.at(-1)).toMatchObject({ id: 'sandbox:rc1', linkId: 'rc1', state: 'done', pullRequests: [{ name: 'app' }] });
         expect(groupThreads(items, '')[0]).toMatchObject({ label: 'Ready for review', items: [{ id: 'sandbox:rc1' }] });
+    });
+
+    it('moves a sandbox thread to Idle once its pull requests are merged', () => {
+        const items = panelThreads(withOrchestrator, { kind: 'project', project }, null, {
+            orchestratorId: 'orch',
+            sandbox: [{
+                id: 'rc1', projectId: 'group-p', serverId: 'local', serverLabel: 'This computer', sandboxId: 's', workspaceId: 'sandbox-s',
+                title: 'Rename tab', state: 'started', chatStatus: 'completed', parentProcessId: 'orch', createdAt: '', updatedAt: '2026-12-10T11:00:00Z',
+                pullRequests: [{ name: 'app', url: 'https://example.invalid/o/r/pull/12', state: 'merged' }],
+            }],
+        });
+        const groups = groupThreads(items, '');
+        expect(groups.find(g => g.label === 'Ready for review')).toBeUndefined();
+        expect(groups.find(g => g.label === 'Idle')?.items.map(i => i.id)).toContain('sandbox:rc1');
     });
 
     it('puts a sandbox thread that asks a question under Waiting on you, at its chat\'s last activity', () => {

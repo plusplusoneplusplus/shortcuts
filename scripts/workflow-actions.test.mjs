@@ -70,7 +70,7 @@ test("each action is pinned to the same major across every workflow", () => {
 });
 
 
-test("every workflow checkout initializes the Tiptap source submodules", () => {
+test("every workflow checkout initializes the Rust SDK submodules", () => {
     for (const file of readdirSync(workflowDir).filter(name => /\.ya?ml$/.test(name))) {
         const content = readFileSync(path.join(workflowDir, file), "utf8");
         for (const match of content.matchAll(/^( *)uses: actions\/checkout@[^\n]+\n((?:\n|\1[^\S\n]*[^\n]*\n)*)/gm)) {
@@ -79,21 +79,17 @@ test("every workflow checkout initializes the Tiptap source submodules", () => {
     }
 });
 
-test("Tiptap dependencies resolve to source workspaces rather than registry packages", () => {
+test("Tiptap dependencies come from the npm registry, not source checkouts", () => {
     const root = path.resolve(workflowDir, "../..");
     const lock = JSON.parse(readFileSync(path.join(root, "package-lock.json"), "utf8"));
-    const changesets = JSON.parse(readFileSync(path.join(root, ".changeset/config.json"), "utf8"));
+    const gitmodules = readFileSync(path.join(root, ".gitmodules"), "utf8");
     for (const name of ["tiptap-kit", "tiptap-react", "tiptap-embeds"]) {
         const packageName = `@plusplusoneplusplus/${name}`;
-        assert.deepEqual(lock.packages[`node_modules/${packageName}`], {
-            resolved: `packages/${name}`,
-            link: true,
-        });
-        assert.ok(changesets.ignore.includes(packageName), `${name} releases belong to its own repo`);
-        for (const [location, entry] of Object.entries(lock.packages)) {
-            if (location.endsWith(`/node_modules/${packageName}`)) {
-                assert.equal(entry.link, true, `${location} must not download a published Tiptap package`);
-            }
-        }
+        assert.ok(!gitmodules.includes(`packages/${name}`), `${name} must not be a submodule`);
+        assert.equal(lock.packages[`packages/${name}`], undefined, `${name} must not be a workspace`);
+        const entry = lock.packages[`node_modules/${packageName}`];
+        assert.ok(entry, `${packageName} must be installed`);
+        assert.notEqual(entry.link, true, `${packageName} must not link to a workspace`);
+        assert.match(entry.resolved, /^https:\/\/registry\.npmjs\.org\//);
     }
 });

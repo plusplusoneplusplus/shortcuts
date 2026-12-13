@@ -225,7 +225,7 @@ hidden. It is laid out like the Claude app and is UI only:
   opens `CanvasPanel` in the panel. Then `ThreadList.tsx`: search, a view
   options menu (group by Status, Date or None; sort by date updated or created;
   saved in localStorage `coc-projects-thread-view`), and by default the stage
-  groups Ready for review (done with a PR), Waiting on you (question or
+  groups Ready for review (done with an open or draft PR), Waiting on you (question or
   failed), Working, Idle, Resolved (collapsed). A group shows five rows, then
   Show more / Show less (`GROUP_PAGE_SIZE`). Each row has a ⋯ menu
   (`RowMenu.tsx`, shared with the project menu): Open in new window, Rename
@@ -243,7 +243,8 @@ hidden. It is laid out like the Claude app and is UI only:
   latest reply (`summary.lastReplyPreview` via `projectsModel.statusLine`),
   else the prompt or "Started by". Under it, `ThreadPrChip` shows each PR (a
   sandbox thread's `pullRequests`, a local chat's PR chat bindings from
-  `useThreadPrBindings`) with its state icon, `#n` and CI line ("Checks
+  `useThreadPrBindings`) with its state icon (a sandbox PR's stored
+  `state` until live detail loads), `#n` and CI line ("Checks
   running", "N checks failing", "Checks passing"; detail + checks through the
   link chip cache, refreshed each minute), and an artifacts count chip lists
   the chat's artifacts (`processId`) in a menu that opens one in the panel; a thread opens inside the panel with "Open full
@@ -255,7 +256,8 @@ hidden. It is laid out like the Claude app and is UI only:
   chat feed's counts (`useRepoGroupChatFeed`, page size 1, live on process and
   queue events) and reports to `ProjectsShell` (`runningProjects`).
 - Chat stages (`projectsModel.threadStage`): Working (running/queued), Waiting
-  on you (question or failed), Ready for review (done with a PR), Idle, and
+  on you (question or failed), Ready for review (done with a PR that is not
+  merged or closed, `hasPullRequestsToReview`), Idle, and
   Resolved (`isThreadResolved`): cancelled, or done/failed with no activity
   since the cutoff, which is the chat's own Resolve mark
   (`summary.resolution`, from `metadata.threadResolution` via

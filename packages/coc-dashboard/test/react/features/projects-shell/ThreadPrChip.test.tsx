@@ -68,4 +68,12 @@ describe('ThreadPrChip', () => {
         expect(chip.getAttribute('data-state')).toBe('');
         expect(getForOrigin).not.toHaveBeenCalled();
     });
+
+    it('shows a sandbox PR\'s stored state when live detail is unavailable', () => {
+        render(<ThreadPrChip pr={{ url: 'https://github.com/other/repo/pull/4', name: 'other', state: 'merged' }} />);
+        const chip = screen.getByTestId('projects-thread-pr');
+        expect(chip.getAttribute('data-state')).toBe('merged');
+        expect(chip.getAttribute('title')).toBe('other #4 · Merged');
+        expect(screen.queryByTestId('projects-thread-pr-ci')).toBeNull();
+    });
 });

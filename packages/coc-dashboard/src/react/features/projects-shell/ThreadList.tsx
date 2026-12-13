@@ -12,7 +12,8 @@ import { cn } from '../../ui';
 import { ThreadStateDot } from './ThreadStateDot';
 import { RowMenuButton, type RowMenuItem } from './RowMenu';
 import { ThreadPrChip } from './ThreadPrChip';
-import { pinKey, timeAgo, type ShellChat, type ThreadResolution } from './projectsModel';
+import { hasPullRequestsToReview, pinKey, timeAgo, type ShellChat, type ThreadResolution } from './projectsModel';
+import type { RemoteProjectChat } from '@plusplusoneplusplus/coc-client';
 
 export interface ThreadItem {
     id: string;
@@ -28,7 +29,7 @@ export interface ThreadItem {
     /** For another chat in that sandbox (one the linked chat started): its process id. */
     processId?: string;
     /** Pull requests the thread opened (sandbox threads). */
-    pullRequests?: Array<{ name: string; url: string }>;
+    pullRequests?: RemoteProjectChat['pullRequests'];
     /** Pull requests bound to a local chat, by repo workspace and number (shown only; they don't move the row's group). */
     boundPrs?: Array<{ workspaceId: string; number: string }>;
     /** Artifacts the thread saved, newest first: a count chip on the row that lists them. */
@@ -74,10 +75,10 @@ function safeStorage(): Storage | undefined {
 
 /** The overview's stages, top to bottom. Resolved starts collapsed. */
 export const THREAD_GROUPS: Array<{ label: string; collapsed?: boolean; matches: (item: ThreadItem) => boolean }> = [
-    { label: 'Ready for review', matches: i => !i.resolved && i.state === 'done' && !!i.pullRequests?.length },
+    { label: 'Ready for review', matches: i => !i.resolved && i.state === 'done' && hasPullRequestsToReview(i.pullRequests) },
     { label: 'Waiting on you', matches: i => !i.resolved && (i.state === 'needs-you' || i.state === 'failed') },
     { label: 'Working', matches: i => i.state === 'working' || i.state === 'queued' },
-    { label: 'Idle', matches: i => !i.resolved && i.state === 'done' && !i.pullRequests?.length },
+    { label: 'Idle', matches: i => !i.resolved && i.state === 'done' && !hasPullRequestsToReview(i.pullRequests) },
     { label: 'Resolved', collapsed: true, matches: i => i.state === 'cancelled' || !!i.resolved },
 ];
 
@@ -376,7 +377,7 @@ const ARTIFACT_ICON = <svg aria-hidden="true" width="12" height="12" viewBox="0 
 /** A row's outputs under its status line: its PRs with CI state, and a chip that lists its artifacts. */
 function ThreadRowOutputs({ item, onOpenArtifact }: { item: ThreadItem; onOpenArtifact?: (id: string, title: string) => void }) {
     const prs = [
-        ...(item.pullRequests ?? []).map(pr => ({ key: pr.url, ref: { url: pr.url, name: pr.name } })),
+        ...(item.pullRequests ?? []).map(pr => ({ key: pr.url, ref: { url: pr.url, name: pr.name, state: pr.state } })),
         ...(item.boundPrs ?? []).map(pr => ({ key: `${pr.workspaceId}#${pr.number}`, ref: pr })),
     ];
     const artifacts = onOpenArtifact ? item.artifacts ?? [] : [];

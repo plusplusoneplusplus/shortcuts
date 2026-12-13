@@ -25,6 +25,8 @@ export interface ThreadPrRef {
     name?: string;
     workspaceId?: string;
     number?: string;
+    /** Last known state (a sandbox PR's stored state), shown until live detail loads or when it can't. */
+    state?: PrChipState;
 }
 
 export interface ThreadPrData {
@@ -89,16 +91,17 @@ export function ThreadPrChip({ pr }: { pr: ThreadPrRef }) {
     // Each minute, refresh a stale entry so CI state stays live while the list is open.
     useEffect(() => { if (key && tick > 0) loadLinkChip(key, load); }, [key, tick]);
     const data = entry.status === 'ready' ? entry.value : null;
+    const state = data?.state ?? pr.state ?? null;
     const href = data?.url ?? pr.url;
     // CI matters only while the PR is open.
     const ci = data && (data.state === 'open' || data.state === 'draft') ? ciLabel(data.checks) : null;
     const label = number ? `#${number}` : `${pr.name ?? ''} PR`.trim();
     const title = data
         ? `${data.title} · ${PR_CHIP_STATE_LABELS[data.state]}${ci ? ` · ${ci.text}` : ''}`
-        : pr.name ? `${pr.name} ${label}` : label;
+        : `${pr.name ? `${pr.name} ${label}` : label}${state ? ` · ${PR_CHIP_STATE_LABELS[state]}` : ''}`;
     const body = (
         <>
-            <span className={`flex-none ${data ? PR_STATE_COLORS[data.state] : 'text-[#6e7781] dark:text-[#8b949e]'}`}><PrStateIcon state={data?.state ?? null} /></span>
+            <span className={`flex-none ${state ? PR_STATE_COLORS[state] : 'text-[#6e7781] dark:text-[#8b949e]'}`}><PrStateIcon state={state} /></span>
             <span className="flex-none">{label}</span>
             {ci && <span aria-hidden="true" className="flex-none text-[#8a8a8a]">—</span>}
             {ci && <span data-testid="projects-thread-pr-ci" data-tone={ci.tone} className={`truncate ${CI_TONE[ci.tone]}`}>{ci.text}</span>}
@@ -106,7 +109,7 @@ export function ThreadPrChip({ pr }: { pr: ThreadPrRef }) {
     );
     const className = 'inline-flex min-w-0 max-w-full items-center gap-1 text-[11.5px] text-[#616161] no-underline hover:underline dark:text-[#a0a0a0]';
     return href
-        ? <a href={href} target="_blank" rel="noreferrer" title={title} data-testid="projects-thread-pr" data-state={data?.state ?? ''} className={className}
+        ? <a href={href} target="_blank" rel="noreferrer" title={title} data-testid="projects-thread-pr" data-state={state ?? ''} className={className}
             onClick={event => event.stopPropagation()}>{body}</a>
-        : <span title={title} data-testid="projects-thread-pr" data-state={data?.state ?? ''} className={className}>{body}</span>;
+        : <span title={title} data-testid="projects-thread-pr" data-state={state ?? ''} className={className}>{body}</span>;
 }

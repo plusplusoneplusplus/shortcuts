@@ -10,7 +10,7 @@
  * processes it spawned (`parentProcessId`), at any depth.
  */
 
-import type { RemoteServerRuntimeStatus } from '@plusplusoneplusplus/coc-client';
+import { isPullRequestSettled, type RemoteServerRuntimeStatus, type SandboxPullRequestState } from '@plusplusoneplusplus/coc-client';
 import { getRemoteCloneKey, getWorkspaceSelectionId } from '../../repos/cloneIdentity';
 import { isRepoGroupWorkspaceId, isVirtualWorkspaceId } from '../../repos/virtualWorkspaceIds';
 import { decodeSegment, encodeSegment, hashSegments } from '../../layout/routePath';
@@ -209,7 +209,15 @@ export interface StageInput {
     state: ThreadState;
     activityAt?: string;
     resolution?: ThreadResolution;
-    pullRequests?: readonly unknown[];
+    pullRequests?: ReadonlyArray<{ state?: SandboxPullRequestState }>;
+}
+
+/**
+ * True when a finished chat still has a PR to review: at least one that is
+ * not merged or closed. A chat whose PRs all merged (on GitHub or in CoC) is Idle.
+ */
+export function hasPullRequestsToReview(pullRequests: StageInput['pullRequests']): boolean {
+    return !!pullRequests?.some(pr => !isPullRequestSettled(pr));
 }
 
 /**
@@ -234,7 +242,7 @@ export function threadStage(item: StageInput, adoptedAt?: string): ThreadStage {
     switch (item.state) {
         case 'working': case 'queued': return 'working';
         case 'needs-you': case 'failed': return 'waiting';
-        default: return item.pullRequests?.length ? 'review' : 'idle';
+        default: return hasPullRequestsToReview(item.pullRequests) ? 'review' : 'idle';
     }
 }
 

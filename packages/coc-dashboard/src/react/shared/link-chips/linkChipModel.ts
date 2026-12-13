@@ -94,7 +94,7 @@ export function chatChipInfo(process: ChatChipProcess, pullRequestCount = 0): Ch
         state: stateOf(process),
         ...(activityAt ? { activityAt } : {}),
         ...(resolution ? { resolution } : {}),
-        ...(pullRequestCount > 0 ? { pullRequests: new Array(pullRequestCount).fill(null) } : {}),
+        ...(pullRequestCount > 0 ? { pullRequests: Array.from({ length: pullRequestCount }, () => ({})) } : {}),
     });
     return { stage, label: THREAD_STAGE_LABELS[stage], ...(activityAt ? { activityAt } : {}) };
 }
