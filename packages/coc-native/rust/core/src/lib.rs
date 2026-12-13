@@ -13,6 +13,7 @@ pub mod git;
 pub mod mcp_oauth;
 pub mod notes_fs;
 pub mod notes_index;
+pub mod pty;
 pub mod repo_files;
 pub mod repo_index;
 pub mod sqlite;
