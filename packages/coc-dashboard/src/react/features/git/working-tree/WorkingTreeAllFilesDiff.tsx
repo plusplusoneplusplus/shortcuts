@@ -234,7 +234,7 @@ function WorkingChangesReview(props: WorkingTreeAllFilesDiffProps) {
                 if (change.filePath.endsWith('/')) {
                     return (
                         <div className="git-review-empty" data-testid="working-tree-untracked-folder">
-                            {`${change.filePath} is a folder, so there is no file diff to show. It may be a nested repository.`}
+                            {`${repoRelative(change.filePath, change.repositoryRoot || props.repoRoot || '')} is a folder, so there is no file diff to show. It may be a nested repository.`}
                         </div>
                     );
                 }

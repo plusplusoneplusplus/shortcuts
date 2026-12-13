@@ -131,10 +131,13 @@ function useGroupMembers(project: ShellProject | null, refreshKey: unknown = nul
         setOrchestratorId(null);
         setThreadsState({});
         setSandboxSetup(undefined);
+        setError(null);
     }, [groupId, baseUrl]);
     useEffect(() => {
         if (!groupId) return;
         let live = true;
+        // A retry shows Loading again rather than the last failure.
+        setError(null);
         getRepoGroup(groupId, baseUrl)
             .then(details => {
                 if (!live) return;
@@ -830,11 +833,24 @@ function ProjectChatHeader({ project, menu }: { project: ShellProject; menu?: Pr
  * orchestrator chat (which plans and starts threads but never changes anything
  * itself), or a greeting with ways to begin above the unchanged composer.
  */
-function OrchestratorPane({ project, menu }: { project: ShellProject; menu?: ProjectHeaderMenu }) {
-    const { members, orchestratorId, models, error } = useGroupMembers(project);
+export function OrchestratorPane({ project, menu }: { project: ShellProject; menu?: ProjectHeaderMenu }) {
+    const { members, orchestratorId, models, error, reload } = useGroupMembers(project);
     let body: JSX.Element;
     if (members === null && !error) {
         body = <div className="p-6 text-[13px] text-[#616161] dark:text-[#a0a0a0]" data-testid="projects-orchestrator-loading">Loading…</div>;
+    } else if (members === null) {
+        // The details never loaded, so whether an orchestrator exists is
+        // unknown. Offering the new-orchestrator composer here would start a
+        // second one for a project that already has one.
+        body = (
+            <div className="flex flex-col items-start gap-2 p-6" data-testid="projects-orchestrator-error">
+                <div role="alert" className="text-[13px] text-[#dc2626]">{error}</div>
+                <button type="button" onClick={reload} data-testid="projects-orchestrator-retry"
+                    className="rounded-md border border-[#e0e0e0] px-3 py-1 text-[13px] text-[#333] hover:bg-[#f3f3f3] dark:border-[#3c3c3c] dark:text-[#d0d0d0] dark:hover:bg-[#2a2a2a]">
+                    Retry
+                </button>
+            </div>
+        );
     } else if (orchestratorId) {
         body = (
             <ChatDetail key={`orchestrator|${project.selectionId}|${orchestratorId}`} taskId={orchestratorId} workspaceId={project.workspaceId}

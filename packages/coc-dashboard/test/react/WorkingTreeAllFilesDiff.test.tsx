@@ -326,7 +326,7 @@ describe('WorkingTreeAllFilesDiff shared review', () => {
     it('shows an untracked folder (nested repo) as a named row with no file diff', async () => {
         h.client.git.getWorkingTreeChanges.mockResolvedValue({ changes: [change('packages/tiptap-embeds/', 'untracked', '?')] });
         render(<WorkingTreeAllFilesDiff {...props} filePath="/repo/packages/tiptap-embeds/" stage="untracked" />);
-        expect(await screen.findByTestId('working-tree-untracked-folder')).toHaveTextContent('packages/tiptap-embeds/ is a folder');
+        expect(await screen.findByTestId('working-tree-untracked-folder')).toHaveTextContent(/^packages\/tiptap-embeds\/ is a folder/);
         expect(nav().textContent).toContain('tiptap-embeds/');
         expect(h.panel).not.toHaveBeenCalled();
         expect(h.client.git.getWorkingTreeFileContent).not.toHaveBeenCalled();
