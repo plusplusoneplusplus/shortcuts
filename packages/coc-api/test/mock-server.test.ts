@@ -469,6 +469,9 @@ describe('mock CoC server', () => {
         await expect(items.updateWorkItem({ repoId: 'repo-shortcuts', workItem: { id: made.id }, updateMask: { paths: ['number'] } })).rejects.toMatchObject({ code: Code.InvalidArgument });
         const ran = await items.runWorkItem({ repoId: 'repo-shortcuts', id: made.id });
         expect(ran.workItem?.runs[0]).toMatchObject({ state: RunState.RUNNING });
+        // The run's chat is a real chat in the repo.
+        const runChat = (await client(ChatService).getChat({ id: ran.workItem!.runs[0].chatId })).chat;
+        expect(runChat).toMatchObject({ kind: ChatKind.CHAT, repoId: 'repo-shortcuts', title: made.title });
         expect(ran.workItem?.status).toBe(WorkItemStatus.RUNNING);
         await expect(items.runWorkItem({ repoId: 'repo-shortcuts', id: 'wi-1' })).rejects.toMatchObject({ code: Code.FailedPrecondition });
         await items.deleteWorkItem({ repoId: 'repo-shortcuts', id: made.id });

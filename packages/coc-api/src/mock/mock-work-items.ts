@@ -34,7 +34,14 @@ const FIELD: Record<(typeof UPDATABLE)[number], keyof WorkItem> = {
     plan: 'plan', success_criteria: 'successCriteria', pinned: 'pinned', archived: 'archived',
 };
 
-export function createMockWorkItemService(repos: Record<string, WorkItem[]>): ServiceImpl<typeof WorkItemService> {
+/**
+ * `startRun` starts the chat a run works in and returns its id; the mock server
+ * passes one that creates a real chat, so a run's chat opens like any other.
+ */
+export function createMockWorkItemService(
+    repos: Record<string, WorkItem[]>,
+    startRun: (repoId: string, item: WorkItem) => string = (_repoId, item) => `chat-run-${item.id}-${item.runs.length + 1}`,
+): ServiceImpl<typeof WorkItemService> {
     const list = (repoId: string) => {
         const found = repos[repoId];
         if (!found) {throw new ConnectError(`repo ${repoId} not found`, Code.NotFound);}
@@ -97,7 +104,7 @@ export function createMockWorkItemService(repos: Record<string, WorkItem[]>): Se
                 throw new ConnectError(`${target.id} is a planning container and doesn't run`, Code.FailedPrecondition);
             }
             target.status = WorkItemStatus.RUNNING;
-            target.runs.unshift({ $typeName: 'coc.v1.WorkItemRun', state: RunState.RUNNING, chatId: `chat-run-${target.id}-${target.runs.length + 1}`, startedAt: timestampFromDate(new Date()) });
+            target.runs.unshift({ $typeName: 'coc.v1.WorkItemRun', state: RunState.RUNNING, chatId: startRun(req.repoId, target), startedAt: timestampFromDate(new Date()) });
             return { workItem: touch(target) };
         },
     };

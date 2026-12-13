@@ -538,7 +538,22 @@ export function createMockServices(options: MockServiceOptions = {}) {
 
     const repo = createMockRepoService(options.repos ?? defaultMockRepos());
     const pullRequests = createMockPullRequestService(options.pullRequests ?? defaultMockPullRequests());
-    const workItems = createMockWorkItemService(options.workItems ?? defaultMockWorkItems());
+    // A work item run works in a chat in its repo, as on the real server.
+    const workItems = createMockWorkItemService(options.workItems ?? defaultMockWorkItems(), (repoId, item) => {
+        const now = timestampFromDate(new Date());
+        const text = `Work on WI-${item.number}: ${item.title}\n\n${item.description}`.trim();
+        const runChat = create(ChatSchema, {
+            id: store.id('chat'), kind: ChatKind.CHAT, state: ChatState.WORKING, title: item.title, repoId,
+            preview: text.slice(0, 120), createdAt: now, updatedAt: now,
+        });
+        store.data.chats.push(runChat);
+        const message = create(MessageSchema, { id: store.id('msg'), chatId: runChat.id, role: Role.USER, createdAt: now, parts: [{ id: 'p1', kind: { case: 'text', value: text } }] });
+        store.data.messages.push(message);
+        store.emit({ chat: runChat });
+        store.emit({ message });
+        startReply(runChat, text);
+        return runChat.id;
+    });
     const skills = createMockSkillService(defaultMockSkills());
     const sandboxes = createMockSandboxService(defaultMockSandboxes());
     const remoteServers = createMockRemoteServerService(defaultMockRemoteServers());
