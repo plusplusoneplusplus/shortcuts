@@ -13,6 +13,7 @@
 
 import { isOrchestratorProcess, ORCHESTRATOR_EXCLUDED_BUILT_IN_TOOLS, ORCHESTRATOR_EXCLUDED_LLM_TOOLS, ORCHESTRATOR_GUIDANCE } from './orchestrator-profile';
 import { createProjectThreadsTool } from '../llm-tools/project-threads-tool';
+import { createUpdateProjectInstructionsTool } from '../llm-tools/update-project-instructions-tool';
 import type { CanvasExtensionRuntime } from '../llm-tools/canvas-extension-tools';
 import { discoverCanvasExtensions } from '../canvas-extensions/discovery';
 import { CANVAS_EXTENSION_LLM_TOOL_NAMES } from '../llm-tools/llm-tool-registry';
@@ -236,6 +237,13 @@ export async function buildChatTurnContext(input: ChatTurnContextInput): Promise
             orchestratorProcessId: input.processId,
             store: input.store,
             threads: input.sendToConversationRuntime.projectThreads,
+        }));
+    }
+
+    if (orchestrator && input.workspaceId && input.sendToConversationRuntime?.projectInstructions) {
+        toolBundle.tools.push(createUpdateProjectInstructionsTool({
+            projectId: input.workspaceId,
+            instructions: input.sendToConversationRuntime.projectInstructions,
         }));
     }
 

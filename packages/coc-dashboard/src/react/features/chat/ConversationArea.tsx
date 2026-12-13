@@ -6,6 +6,7 @@ import { projectSteeringSections } from './conversation/steeringSections';
 import { CompactionBubble } from './CompactionBubble';
 import { DateDivider, dateDividerFor } from './conversation/DateDivider';
 import { UnreadDivider, useUnreadDivider } from './conversation/UnreadDivider';
+import { ChatUnreadTurnProvider } from './conversation/tool-calls/ProjectInstructionsLine';
 import { shouldInjectStreamingPlaceholder } from './streaming-placeholder';
 import { useMessageNavigation } from './hooks/useMessageNavigation';
 import { useConversationSearchHighlight } from './hooks/useConversationSearchHighlight';
@@ -349,6 +350,7 @@ export function ConversationArea({
     };
 
     return (
+        <ChatUnreadTurnProvider value={unreadTurnIndex}>
         <div
             ref={containerRef}
             className="relative flex-1 min-h-0 overflow-x-hidden min-w-0 focus:outline-none"
@@ -733,5 +735,6 @@ export function ConversationArea({
                 </div>
             )}
         </div>
+        </ChatUnreadTurnProvider>
     );
 }
