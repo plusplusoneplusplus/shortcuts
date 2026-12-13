@@ -28,6 +28,15 @@
         -webkit-app-region: no-drag;
     }
 
+    /* Composer placeholder: the contenteditable has no native one. An empty
+       editor may hold a lone <br>, which still counts as empty. */
+    [data-rich-input][data-placeholder]:is(:empty, :has(> br:only-child))::before {
+        content: attr(data-placeholder);
+        color: #8a8a8a;
+        pointer-events: none;
+        position: absolute;
+    }
+
     .scrollbar-hide {
         -ms-overflow-style: none;
         scrollbar-width: none;
