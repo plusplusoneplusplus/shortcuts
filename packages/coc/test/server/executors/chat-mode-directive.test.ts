@@ -218,7 +218,6 @@ describe('resolveFirstTurnDirectiveMode', () => {
         // Over-claiming here would put a constraint in the transcript that the
         // model was never told.
         expect(resolveFirstTurnDirectiveMode(chat({ context: { noteChat: { notePath: 'n.md' } } }))).toBeUndefined();
-        expect(resolveFirstTurnDirectiveMode(chat({ context: { noteCreate: { root: 'Notes' } } }))).toBeUndefined();
         expect(resolveFirstTurnDirectiveMode(chat({ context: { taskGeneration: { workspaceId: 'ws' } } }))).toBeUndefined();
         expect(resolveFirstTurnDirectiveMode(chat({ context: { resolveDiffCommentsMulti: true } }))).toBeUndefined();
         expect(resolveFirstTurnDirectiveMode(chat({ mode: 'ralph' }))).toBeUndefined();

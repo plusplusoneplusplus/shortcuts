@@ -246,7 +246,6 @@ describe('chat style on the first turn of a conversation', () => {
         { resolveComments: {} },
         { resolveDiffCommentsMulti: {} },
         { classifyDiff: { repoId: 'workspace', prId: '1', headSha: 'head' } },
-        { noteCreate: {} },
     ])('keeps specialized initial context %j out of style injection', async context => {
         const { process, executedPrompt } = await runTask(chatTask('t-specialized', 'human', { context }));
         expect(executedPrompt).not.toContain('<chat-style>');

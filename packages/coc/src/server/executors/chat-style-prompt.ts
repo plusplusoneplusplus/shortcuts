@@ -7,7 +7,6 @@ import {
     hasClassifyDiffContext,
     hasCommitChatContext,
     hasNoteChatContext,
-    hasNoteCreateContext,
     hasResolveCommentsContext,
     hasResolveDiffCommentsMultiContext,
     hasTaskGenerationContext,
@@ -97,7 +96,6 @@ export function isChatStyleEligiblePayload(payload: Record<string, unknown> | un
         || hasResolveCommentsContext(payload)
         || hasResolveDiffCommentsMultiContext(payload)
         || hasClassifyDiffContext(payload)
-        || hasNoteCreateContext(payload)
         || (payload as ChatPayload).tools?.includes('resolve-comments')
     ) {
         return false;

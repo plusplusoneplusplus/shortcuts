@@ -184,11 +184,6 @@ export interface ChatContext {
          */
         scope?: 'per-note' | 'per-section' | 'per-workspace';
     };
-    /** Note-create preset (AI-generated title + placement for a new note). */
-    noteCreate?: {
-        prompt: string;
-        chatTaskId?: string;
-    };
     /** Inherited Lens Chat mode marker for note-producing AI flows. */
     lensChat?: InheritedLensChatMode;
     /** Schedule-specific metadata. */
@@ -458,10 +453,6 @@ export function hasPullRequestChatContext(payload: Record<string, unknown>): boo
 
 export function hasNoteChatContext(payload: Record<string, unknown>): boolean {
     return isChatPayload(payload) && !!payload.context?.noteChat;
-}
-
-export function hasNoteCreateContext(payload: Record<string, unknown>): boolean {
-    return isChatPayload(payload) && !!payload.context?.noteCreate;
 }
 
 /** Check whether a value is the inherited Lens Chat mode marker. */
