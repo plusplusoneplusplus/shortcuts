@@ -246,6 +246,15 @@ describe('GET /api/repos/:repoId/blob', () => {
         expect(res.status).toBe(404);
     });
 
+    it('returns 400, not 500, for a directory (such as an untracked nested repo)', async () => {
+        seedDefaultRepo();
+        fs.mkdirSync(path.join(repoDir, 'nested'), { recursive: true });
+        const res = await fetch(`${baseUrl}/api/repos/${REPO_ID}/blob?path=${encodeURIComponent('nested/')}`);
+        expect(res.status).toBe(400);
+        const body = await res.json() as any;
+        expect(body.error).toMatch(/not a file/i);
+    });
+
     it('returns 400 for directory traversal', async () => {
         seedDefaultRepo();
         const res = await fetch(`${baseUrl}/api/repos/${REPO_ID}/blob?path=../outside`);
