@@ -112,7 +112,7 @@ describe('local project sandboxes', () => {
 
     afterEach(async () => {
         await new Promise<void>(resolve => server.close(() => resolve()));
-        fs.rmSync(tmp, { recursive: true, force: true });
+        fs.rmSync(tmp, { recursive: true, force: true, maxRetries: 5, retryDelay: 50 });
     });
 
     async function startChat(content: string) {

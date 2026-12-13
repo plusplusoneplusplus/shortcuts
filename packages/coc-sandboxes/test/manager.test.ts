@@ -80,7 +80,8 @@ describe('SandboxManager', () => {
         });
     });
 
-    afterEach(() => {
+    afterEach(async () => {
+        await manager.settleDeletes();
         fs.rmSync(tmp, { recursive: true, force: true });
     });
 
