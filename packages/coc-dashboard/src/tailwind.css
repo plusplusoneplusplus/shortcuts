@@ -2926,8 +2926,10 @@
     margin: 0.8rem 0;
 }
 
-/* Images written as raw HTML in documents (README logos, badges, screenshots) */
+/* Images written as raw HTML in documents (README logos, badges, screenshots): inline like GitHub, so a row of badges stays on one line */
 .markdown-body.md-document img {
+    display: inline;
+    vertical-align: middle;
     max-width: 100%;
     height: auto;
 }
