@@ -15,11 +15,10 @@ import * as path from 'path';
 import type {
     AgentMode,
     Attachment,
-    DeliveryMode,
-    ModelInfo,
     SDKInvocationResult,
     SystemMessageConfig,
 } from '@plusplusoneplusplus/coc-agent-sdk';
+import type { DeliveryMode, ModelInfo } from '@plusplusoneplusplus/coc-shared';
 import type {
     AIProcess,
     AutoFolderContext,
@@ -28,8 +27,9 @@ import type {
     QueuedTask,
     TurnSource,
 } from '@plusplusoneplusplus/forge';
-import type { PermissionHandler, ReasoningEffort } from '@plusplusoneplusplus/coc-agent-sdk';
-import { getSupportedReasoningEfforts } from '@plusplusoneplusplus/coc-agent-sdk/model-reasoning';
+import type { PermissionHandler } from '@plusplusoneplusplus/coc-agent-sdk';
+import type { ReasoningEffort } from '@plusplusoneplusplus/coc-shared';
+import { getSupportedReasoningEfforts } from '@plusplusoneplusplus/coc-shared/models/model-reasoning';
 import type { ChatStyle } from '@plusplusoneplusplus/coc-client';
 import { buildChatStyleBlock, recordedChatStyle, shouldInjectChatStyle, persistChatStyleOnUserTurn } from './chat-style-prompt';
 import { readActiveProviderSession, advanceActiveProviderSession, activeProviderSessionUpdate, turnProviderAttribution } from '../processes/active-provider-session';
@@ -43,11 +43,8 @@ import {
     getLogger,
     LogCategory,
 } from '@plusplusoneplusplus/coc-core';
-import {
-    getModelContextWindow,
-    resolveModelForProvider,
-    resolveReasoningSelection,
-} from '@plusplusoneplusplus/coc-agent-sdk';
+import { getModelContextWindow, resolveModelForProvider } from '@plusplusoneplusplus/coc-agent-sdk';
+import { resolveReasoningSelection } from '@plusplusoneplusplus/coc-shared';
 import { mergeConsecutiveContentItems } from '@plusplusoneplusplus/forge';
 import { buildConversationHandoff, conversationHandoffOmittedHistory } from './conversation-handoff';
 import { resolveContinuationMode } from './continuation-mode';

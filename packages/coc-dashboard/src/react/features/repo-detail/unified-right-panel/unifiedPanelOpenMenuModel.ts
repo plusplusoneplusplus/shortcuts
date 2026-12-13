@@ -27,7 +27,7 @@
  */
 
 import { isRepoGroupWorkspaceId } from '../../../repos/virtualWorkspaceIds';
-import { normalizeRemoteUrl } from '@plusplusoneplusplus/forge/git/normalize-url';
+import { normalizeRemoteUrl } from '@plusplusoneplusplus/coc-shared/git/normalize-url';
 import type { OpenUnifiedTabInput } from './unifiedPanelTabsModel';
 import { canvasPageInput, hasExplicitUrlScheme, normalizeBrowserUrl } from './unifiedBrowserTabs';
 import { formatCocAddress, isCocAddressText, parseCocAddress, type CocAddress } from './unifiedPanelAddresses';

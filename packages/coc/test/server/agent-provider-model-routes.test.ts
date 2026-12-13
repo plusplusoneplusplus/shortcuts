@@ -11,7 +11,7 @@ import type { AgentProvidersRouteContext } from '../../src/server/agent-provider
 import { RuntimeConfigService } from '../../src/config/runtime-config-service';
 import type { Route } from '../../src/server/types';
 import type { CLIConfig } from '@plusplusoneplusplus/coc-client';
-import type { ModelInfo } from '@plusplusoneplusplus/coc-agent-sdk';
+import type { ModelInfo } from '@plusplusoneplusplus/coc-shared';
 import { createMockSDKService } from '../helpers/mock-sdk-service';
 
 // Mock modelMetadataStore from forge

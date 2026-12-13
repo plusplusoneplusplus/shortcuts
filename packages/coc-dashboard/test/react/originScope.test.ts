@@ -7,7 +7,9 @@
  * instead), and the unknown/known-no-remote distinction in the workspace loader.
  */
 import { describe, it, expect } from 'vitest';
-import { resolveCanonicalOriginId as forgeResolveCanonicalOriginId } from '@plusplusoneplusplus/forge/git/origin-id';
+import {
+    resolveCanonicalOriginId as forgeResolveCanonicalOriginId,
+} from '@plusplusoneplusplus/coc-shared/git/origin-id';
 import {
     resolveCanonicalOriginId,
     resolveOriginScope,

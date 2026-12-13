@@ -27,7 +27,15 @@
 
 import { prepareWslImageOptions } from './wsl-image-attachments';
 import { createAnswerFallback } from './answer-fallback';
-import type { SendMessageOptions, MCPServerConfig, MCPLocalServerConfig, ReasoningEffort, SystemMessageConfig, TokenUsage, Attachment } from './types';
+import type {
+    SendMessageOptions,
+    MCPServerConfig,
+    MCPLocalServerConfig,
+    SystemMessageConfig,
+    TokenUsage,
+    Attachment,
+} from './types';
+import type { ReasoningEffort } from '@plusplusoneplusplus/coc-shared';
 import type { ToolEvent } from './types';
 import { serializeToolResultWithImages } from './tool-result-images';
 import { denyAllPermissions } from './types';

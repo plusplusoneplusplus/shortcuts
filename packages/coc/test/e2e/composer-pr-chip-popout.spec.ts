@@ -13,7 +13,7 @@
  */
 import { test, expect } from './fixtures/server-fixture';
 import { request } from './fixtures/seed';
-import { resolveCanonicalOriginId } from '@plusplusoneplusplus/forge';
+import { resolveCanonicalOriginId } from '@plusplusoneplusplus/coc-shared';
 import type { Page } from '@playwright/test';
 import * as fs from 'fs';
 import * as os from 'os';

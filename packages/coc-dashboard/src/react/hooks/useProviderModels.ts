@@ -4,7 +4,10 @@
  * operations from GET /api/agent-providers/:provider/models*.
  */
 import { useState, useEffect, useCallback } from 'react';
-import { getSupportedReasoningEfforts, KNOWN_REASONING_EFFORTS } from '@plusplusoneplusplus/coc-agent-sdk/model-reasoning';
+import {
+    getSupportedReasoningEfforts,
+    KNOWN_REASONING_EFFORTS,
+} from '@plusplusoneplusplus/coc-shared/models/model-reasoning';
 import type { CocClient } from '@plusplusoneplusplus/coc-client';
 import { getCocClientFor, getSpaCocClient, getSpaCocClientErrorMessage } from '../api/cocClient';
 import { getOrFetchConfig, peekConfig, invalidateConfig, configCacheKey } from '../api/staticConfigCache';

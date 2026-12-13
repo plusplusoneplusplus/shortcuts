@@ -3,25 +3,6 @@
  * CoC dashboard and server-side hosts implement these contracts.
  */
 
-// Domain types
-export {
-    CommentStatus,
-    CommentType,
-    CommentSelection,
-    CommentAnchor,
-    MermaidContext,
-    MarkdownComment,
-    isUserComment,
-    CommentsSettings,
-    CommentsConfig,
-    DEFAULT_COMMENTS_SETTINGS,
-    DEFAULT_COMMENTS_CONFIG,
-    DiffCommentSelection,
-    DiffCommentContext,
-    DiffCommentReply,
-    DiffComment,
-} from './types';
-
 // Message protocol
 export {
     // Re-exported reference types
@@ -63,24 +44,3 @@ export {
 export {
     FileStateStore
 } from './file-state-store';
-
-// Rendering primitives
-export * from './rendering';
-
-// Parsing & block renderers
-export * from './parsing';
-
-// Anchor utilities
-export {
-    BaseAnchorData,
-    AnchorRelocationStrategy,
-    AnchorRelocationResult
-} from './anchor-types';
-
-export {
-    extractTextFromSelection,
-    createAnchorData,
-    relocateAnchorPosition,
-    needsRelocationCheck,
-    batchRelocateAnchors
-} from './anchor';

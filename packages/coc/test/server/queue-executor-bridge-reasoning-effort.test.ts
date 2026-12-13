@@ -32,7 +32,7 @@ vi.mock('../../src/config', async (importOriginal) => {
     };
 });
 
-import type { ModelInfo } from '@plusplusoneplusplus/coc-agent-sdk';
+import type { ModelInfo } from '@plusplusoneplusplus/coc-shared';
 import type { QueuedTask } from '@plusplusoneplusplus/forge';
 import { modelMetadataStore } from '@plusplusoneplusplus/coc-agent-sdk';
 import { CLITaskExecutor } from '../../src/server/queue/queue-executor-bridge';

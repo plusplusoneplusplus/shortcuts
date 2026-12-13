@@ -1,37 +1,5 @@
 import type { ServerResponse } from 'node:http';
 
-export interface SseFrame {
-    event?: string;
-    data: string;
-    id?: string;
-}
-
-/** Parse one block. Metadata and comments alone do not dispatch an event. */
-export function parseSseBlock(block: string): SseFrame | null {
-    let event: string | undefined;
-    let id: string | undefined;
-    const data: string[] = [];
-    for (const line of block.split(/\r?\n/)) {
-        if (line.startsWith('event:')) event = line.slice(6).trim();
-        else if (line.startsWith('id:')) id = line.slice(3).trim();
-        // Preserve payload trailing whitespace; retain CoC's trimStart convention.
-        else if (line.startsWith('data:')) data.push(line.slice(5).trimStart());
-    }
-    return data.length ? { event, data: data.join('\n'), id } : null;
-}
-
-/** Parse complete LF/CRLF frames, leaving the incomplete tail for the next chunk. */
-export function parseSseBuffer(buffer: string): { frames: SseFrame[]; rest: string } {
-    const blocks = buffer.split(/\r?\n\r?\n/);
-    const rest = blocks.pop()!;
-    const frames: SseFrame[] = [];
-    for (const block of blocks) {
-        const frame = parseSseBlock(block);
-        if (frame) frames.push(frame);
-    }
-    return { frames, rest };
-}
-
 export const SSE_HEADERS: Readonly<Record<string, string>> = Object.freeze({
     'Content-Type': 'text/event-stream',
     'Cache-Control': 'no-cache',

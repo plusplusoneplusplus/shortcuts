@@ -8,7 +8,10 @@
  * Returns ModelInfo[] for interface compatibility with consumers.
  */
 import { useState, useEffect, useCallback } from 'react';
-import { getSupportedReasoningEfforts, KNOWN_REASONING_EFFORTS } from '@plusplusoneplusplus/coc-agent-sdk/model-reasoning';
+import {
+    getSupportedReasoningEfforts,
+    KNOWN_REASONING_EFFORTS,
+} from '@plusplusoneplusplus/coc-shared/models/model-reasoning';
 import { getCocClientFor, getSpaCocClient, getSpaCocClientErrorMessage } from '../api/cocClient';
 import { getActiveProvider } from '../utils/config';
 import { getOrFetchConfig, peekConfig, invalidateConfig, configCacheKey } from '../api/staticConfigCache';

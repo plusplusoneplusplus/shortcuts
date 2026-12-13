@@ -1,4 +1,6 @@
-import { resolveCanonicalOriginId as resolveForgeCanonicalOriginId } from '@plusplusoneplusplus/forge/git/origin-id';
+import {
+    resolveCanonicalOriginId as resolveForgeCanonicalOriginId,
+} from '@plusplusoneplusplus/coc-shared/git/origin-id';
 import type { RepoData } from './repoGrouping';
 
 export interface OriginScopeInput {
