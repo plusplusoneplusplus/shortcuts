@@ -9,6 +9,7 @@ import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import type { PullRequestCheck } from '@plusplusoneplusplus/coc-client';
 import { useReposOptional } from '../../contexts/ReposContext';
 import { getCocClientForWorkspace } from '../../repos/cloneRegistry';
+import { prReads } from '../../api/pullRequests';
 import { getWorkspaceSelectionId } from '../../repos/cloneIdentity';
 import { resolveRepoOriginScope } from '../../repos/originScope';
 import type { RepoData } from '../../repos/repoGrouping';
@@ -57,10 +58,11 @@ const CI_TONE: Record<CiTone, string> = {
 
 export async function loadThreadPr(repo: RepoData, number: string): Promise<ThreadPrData> {
     const { originId, workspaceId } = resolveRepoOriginScope(repo);
-    const prs = getCocClientForWorkspace(getWorkspaceSelectionId(repo.workspace)).pullRequests;
+    const client = getCocClientForWorkspace(getWorkspaceSelectionId(repo.workspace));
+    const prs = client.pullRequests;
     const [detail, checks] = await Promise.all([
         prs.getForOrigin(originId, number, { workspaceId }),
-        prs.getChecksForOrigin(originId, number, { workspaceId }).catch(() => null),
+        prReads(client).getChecksForOrigin(originId, number, { workspaceId }).catch(() => null),
     ]);
     const pr = mapPrDetailToCardPr(detail);
     const state = prChipState(pr?.status);

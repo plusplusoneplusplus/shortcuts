@@ -11,7 +11,9 @@ import * as path from 'path';
 import { execFile } from 'child_process';
 import { promisify } from 'util';
 import { createRouter } from '../../src/server/shared/router';
-import { registerPrRoutes, clearPrListCache, clearPrDetailCache, clearPrThreadsCache, clearPrCommitsCache, clearPrReviewersCache, clearPrChecksCache, warmPullRequestWorkspaceCache, dedupePrFetch, fetchOriginPullRequestChecksHeadless } from '../../src/server/repos/pr-routes';
+import { Code } from '@connectrpc/connect';
+import { toConnectError } from '../../src/server/rpc/pull-request-service';
+import { registerPrRoutes, type PullRequestActions, clearPrListCache, clearPrDetailCache, clearPrThreadsCache, clearPrCommitsCache, clearPrReviewersCache, clearPrChecksCache, warmPullRequestWorkspaceCache, dedupePrFetch, fetchOriginPullRequestChecksHeadless } from '../../src/server/repos/pr-routes';
 import { legacyPullRequestCoworkerRosterPaths } from '../../src/server/repos/pr-coworker-roster-store';
 import type { Route } from '../../src/server/types';
 import { SqliteProcessStore } from '@plusplusoneplusplus/forge';
@@ -162,13 +164,37 @@ async function initGitRepo(repoPath: string): Promise<void> {
     await git(repoPath, ['config', 'user.name', 'Test User']);
 }
 
+let prActions: PullRequestActions;
+
+const HTTP_STATUS: Partial<Record<Code, number>> = {
+    [Code.InvalidArgument]: 400, [Code.Unauthenticated]: 401, [Code.NotFound]: 404, [Code.Unimplemented]: 501,
+};
+
+/**
+ * Reads a pull request subresource the way PullRequestService does (through the
+ * actions the routes return and its Connect error mapping), answered as a
+ * status plus a JSON body so the cache and error cases read like the old routes.
+ */
+async function readSub(sub: 'threads' | 'reviewers' | 'commits' | 'checks', repoId: string, force = false) {
+    try {
+        const body = sub === 'threads' ? await prActions.threads(repoId, '42')
+            : sub === 'reviewers' ? await prActions.reviewers(repoId, '42', force)
+                : sub === 'commits' ? await prActions.commits(repoId, '42')
+                    : await prActions.checks(repoId, '42', force);
+        return { status: 200, json: async () => body as unknown };
+    } catch (error) {
+        const err = toConnectError(error);
+        return { status: HTTP_STATUS[err.code] ?? 500, json: async () => ({ error: err.rawMessage }) as unknown };
+    }
+}
+
 function makeServer(
     dir: string,
     autoClassification?: Parameters<typeof registerPrRoutes>[5],
     aiService?: Parameters<typeof registerPrRoutes>[4],
 ): http.Server {
     const routes: Route[] = [];
-    registerPrRoutes(routes, dir, undefined, processStore, aiService, autoClassification);
+    prActions = registerPrRoutes(routes, dir, undefined, processStore, aiService, autoClassification);
     const handler = createRouter({ routes, spaHtml: '' });
     return http.createServer(handler);
 }
@@ -1593,17 +1619,13 @@ describe('GET /api/origins/:originId/pull-requests/:prId', () => {
 });
 
 describe('GET /api/origins/:originId/pull-requests/:prId provider subresources', () => {
-    it('serves threads, reviewers, commits, and checks through an explicit workspace', async () => {
-        const query = `workspaceId=${REPO_ID}&repoId=${REPO_ID}`;
-        const threads = await fetch(`${baseUrl}/api/origins/${ORIGIN_ID}/pull-requests/42/threads?${query}`);
-        const reviewers = await fetch(`${baseUrl}/api/origins/${ORIGIN_ID}/pull-requests/42/reviewers?${query}`);
-        const commits = await fetch(`${baseUrl}/api/origins/${ORIGIN_ID}/pull-requests/42/commits?${query}`);
-        const checks = await fetch(`${baseUrl}/api/origins/${ORIGIN_ID}/pull-requests/42/checks?${query}`);
+    it('reads threads, reviewers, commits, and checks through PullRequestService actions', async () => {
+        const threads = await readSub('threads', REPO_ID);
+        const reviewers = await readSub('reviewers', REPO_ID);
+        const commits = await readSub('commits', REPO_ID);
+        const checks = await readSub('checks', REPO_ID);
 
-        expect(threads.status).toBe(200);
-        expect(reviewers.status).toBe(200);
-        expect(commits.status).toBe(200);
-        expect(checks.status).toBe(200);
+        expect([threads.status, reviewers.status, commits.status, checks.status]).toEqual([200, 200, 200, 200]);
         const threadsBody = await threads.json() as { threads: Array<{ id: number }> };
         const reviewersBody = await reviewers.json() as { reviewers: unknown[] };
         const commitsBody = await commits.json() as { commits: Array<{ id: string }> };
@@ -1619,6 +1641,20 @@ describe('GET /api/origins/:originId/pull-requests/:prId provider subresources',
         expect(mockSvc.getReviewers).toHaveBeenCalledWith(REPO_ID, '42');
         expect(mockSvc.getCommits).toHaveBeenCalledWith(REPO_ID, '42');
         expect(mockSvc.getChecks).toHaveBeenCalledWith(REPO_ID, '42');
+    });
+
+    it('no longer serves the replaced REST subresource routes', async () => {
+        const query = `workspaceId=${REPO_ID}&repoId=${REPO_ID}`;
+        for (const sub of ['threads', 'reviewers', 'commits', 'checks']) {
+            const res = await fetch(`${baseUrl}/api/origins/${ORIGIN_ID}/pull-requests/42/${sub}?${query}`);
+            expect(res.status).not.toBe(200);
+        }
+        const autoMerge = await fetch(`${baseUrl}/api/origins/${ORIGIN_ID}/pull-requests/42/auto-merge`, {
+            method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ workspaceId: REPO_ID, enabled: true }),
+        });
+        expect(autoMerge.status).not.toBe(200);
+        expect(mockSvc.getThreads).not.toHaveBeenCalled();
+        expect(mockSvc.getChecks).not.toHaveBeenCalled();
     });
 
     it('serves current combined and per-file diffs through origin routes', async () => {
@@ -1644,29 +1680,27 @@ describe('GET /api/origins/:originId/pull-requests/:prId provider subresources',
         expect(mockSvc.getDiff).toHaveBeenCalledTimes(2);
     });
 
-    it('rejects origin subresource requests without a concrete workspace', async () => {
-        const res = await fetch(`${baseUrl}/api/origins/${ORIGIN_ID}/pull-requests/42/threads`);
-        expect(res.status).toBe(400);
-        await expect(res.text()).resolves.toContain('workspaceId is required');
+    it('rejects subresource reads without a repo or number', async () => {
+        await expect(prActions.threads('', '42')).rejects.toMatchObject({ statusCode: 400 });
+        await expect(prActions.checks(REPO_ID, '')).rejects.toMatchObject({ statusCode: 400 });
         expect(mockSvc.getThreads).not.toHaveBeenCalled();
     });
 
-    it('rejects origin subresource requests when the workspace resolves to another origin', async () => {
-        mockResolveRepo.mockResolvedValueOnce(makeMockRepoInfo(REPO_ID, 'https://github.com/other/repo.git'));
-
-        const res = await fetch(`${baseUrl}/api/origins/${ORIGIN_ID}/pull-requests/42/checks?workspaceId=${REPO_ID}&repoId=${REPO_ID}`);
-
-        expect(res.status).toBe(400);
-        await expect(res.text()).resolves.toContain('not gh_org_repo');
-        expect(mockSvc.getChecks).not.toHaveBeenCalled();
+    it('sets auto-merge through the provider and reports providers without it as unimplemented', async () => {
+        const setAutoMerge = vi.fn().mockResolvedValue(undefined);
+        (mockSvc as Record<string, unknown>).setAutoMerge = setAutoMerge;
+        await prActions.setAutoMerge(REPO_ID, '42', true, 'squash');
+        expect(setAutoMerge).toHaveBeenCalledWith(REPO_ID, '42', true, { mergeMethod: 'squash' });
+        delete (mockSvc as Record<string, unknown>).setAutoMerge;
+        await expect(prActions.setAutoMerge(REPO_ID, '42', true)).rejects.toMatchObject({ statusCode: 501 });
     });
 });
 
-// ── GET /api/origins/:originId/pull-requests/:prId/threads ───────────────────────────
+// ── PullRequestService threads action ───────────────────────────
 
-describe('GET /api/origins/:originId/pull-requests/:prId/threads', () => {
+describe('PullRequestService threads action', () => {
     it('returns threads array on success', async () => {
-        const res = await fetch(originPullRequestsUrl(`/42/threads`, REPO_ID));
+        const res = await readSub('threads', REPO_ID);
         expect(res.status).toBe(200);
         const body = await res.json() as { threads: unknown[] };
         expect(Array.isArray(body.threads)).toBe(true);
@@ -1675,22 +1709,22 @@ describe('GET /api/origins/:originId/pull-requests/:prId/threads', () => {
 
     it('returns 404 when repo not found', async () => {
         mockResolveRepo.mockResolvedValueOnce(null);
-        const res = await fetch(originPullRequestsUrl(`/42/threads`, 'unknown'));
+        const res = await readSub('threads', 'unknown');
         expect(res.status).toBe(404);
     });
 
     it('returns 500 on unexpected error', async () => {
         (mockSvc.getThreads as ReturnType<typeof vi.fn>).mockRejectedValue(new Error('network'));
-        const res = await fetch(originPullRequestsUrl(`/42/threads`, REPO_ID));
+        const res = await readSub('threads', REPO_ID);
         expect(res.status).toBe(500);
     });
 });
 
-// ── GET /api/origins/:originId/pull-requests/:prId/reviewers ─────────────────────────
+// ── PullRequestService reviewers action ─────────────────────────
 
-describe('GET /api/origins/:originId/pull-requests/:prId/reviewers', () => {
+describe('PullRequestService reviewers action', () => {
     it('returns reviewers array on success', async () => {
-        const res = await fetch(originPullRequestsUrl(`/42/reviewers`, REPO_ID));
+        const res = await readSub('reviewers', REPO_ID);
         expect(res.status).toBe(200);
         const body = await res.json() as { reviewers: unknown[] };
         expect(Array.isArray(body.reviewers)).toBe(true);
@@ -1699,22 +1733,22 @@ describe('GET /api/origins/:originId/pull-requests/:prId/reviewers', () => {
 
     it('returns 404 when repo not found', async () => {
         mockResolveRepo.mockResolvedValueOnce(null);
-        const res = await fetch(originPullRequestsUrl(`/42/reviewers`, 'unknown'));
+        const res = await readSub('reviewers', 'unknown');
         expect(res.status).toBe(404);
     });
 
     it('returns 500 on unexpected error', async () => {
         (mockSvc.getReviewers as ReturnType<typeof vi.fn>).mockRejectedValue(new Error('network'));
-        const res = await fetch(originPullRequestsUrl(`/42/reviewers`, REPO_ID));
+        const res = await readSub('reviewers', REPO_ID);
         expect(res.status).toBe(500);
     });
 });
 
-// ── GET /api/origins/:originId/pull-requests/:prId/commits ──────────────────────────
+// ── PullRequestService commits action ──────────────────────────
 
-describe('GET /api/origins/:originId/pull-requests/:prId/commits', () => {
+describe('PullRequestService commits action', () => {
     it('returns commits array on success', async () => {
-        const res = await fetch(originPullRequestsUrl(`/42/commits`, REPO_ID));
+        const res = await readSub('commits', REPO_ID);
         expect(res.status).toBe(200);
         const body = await res.json() as { commits: unknown[] };
         expect(Array.isArray(body.commits)).toBe(true);
@@ -1727,7 +1761,7 @@ describe('GET /api/origins/:originId/pull-requests/:prId/commits', () => {
         delete (svcWithoutCommits as any).getCommits;
         (ProviderFactory.createPullRequestsService as ReturnType<typeof vi.fn>).mockResolvedValue(svcWithoutCommits);
 
-        const res = await fetch(originPullRequestsUrl(`/42/commits`, REPO_ID));
+        const res = await readSub('commits', REPO_ID);
         expect(res.status).toBe(200);
         const body = await res.json() as { commits: unknown[] };
         expect(body.commits).toEqual([]);
@@ -1735,13 +1769,13 @@ describe('GET /api/origins/:originId/pull-requests/:prId/commits', () => {
 
     it('returns 404 when repo not found', async () => {
         mockResolveRepo.mockResolvedValueOnce(null);
-        const res = await fetch(originPullRequestsUrl(`/42/commits`, 'unknown'));
+        const res = await readSub('commits', 'unknown');
         expect(res.status).toBe(404);
     });
 
     it('returns 401 when unconfigured', async () => {
         (ProviderFactory.createPullRequestsService as ReturnType<typeof vi.fn>).mockResolvedValue(null);
-        const res = await fetch(originPullRequestsUrl(`/42/commits`, REPO_ID));
+        const res = await readSub('commits', REPO_ID);
         expect(res.status).toBe(401);
         const body = await res.json() as { error: string };
         expect(body.error).toBe('unconfigured');
@@ -1749,7 +1783,7 @@ describe('GET /api/origins/:originId/pull-requests/:prId/commits', () => {
 
     it('returns 500 on unexpected error', async () => {
         (mockSvc.getCommits as ReturnType<typeof vi.fn>).mockRejectedValue(new Error('network'));
-        const res = await fetch(originPullRequestsUrl(`/42/commits`, REPO_ID));
+        const res = await readSub('commits', REPO_ID);
         expect(res.status).toBe(500);
     });
 });
@@ -1796,11 +1830,11 @@ describe('GET /api/origins/:originId/pull-requests/:prId/diff', () => {
     });
 });
 
-// ── GET /api/origins/:originId/pull-requests/:prId/commits ────────────────────────────
+// ── PullRequestService commits action ────────────────────────────
 
-describe('GET /api/origins/:originId/pull-requests/:prId/commits', () => {
+describe('PullRequestService commits action', () => {
     it('returns commits array on success', async () => {
-        const res = await fetch(originPullRequestsUrl(`/42/commits`, REPO_ID));
+        const res = await readSub('commits', REPO_ID);
         expect(res.status).toBe(200);
         const body = await res.json() as { commits: Array<{ id: string; shortId: string; subject: string }> };
         expect(Array.isArray(body.commits)).toBe(true);
@@ -1814,7 +1848,7 @@ describe('GET /api/origins/:originId/pull-requests/:prId/commits', () => {
         delete (svcWithoutCommits as any).getCommits;
         (ProviderFactory.createPullRequestsService as ReturnType<typeof vi.fn>).mockResolvedValue(svcWithoutCommits);
 
-        const res = await fetch(originPullRequestsUrl(`/42/commits`, REPO_ID));
+        const res = await readSub('commits', REPO_ID);
         expect(res.status).toBe(200);
         const body = await res.json() as { commits: unknown[] };
         expect(body.commits).toEqual([]);
@@ -1822,13 +1856,13 @@ describe('GET /api/origins/:originId/pull-requests/:prId/commits', () => {
 
     it('returns 404 when repo not found', async () => {
         mockResolveRepo.mockResolvedValueOnce(null);
-        const res = await fetch(originPullRequestsUrl(`/42/commits`, 'unknown'));
+        const res = await readSub('commits', 'unknown');
         expect(res.status).toBe(404);
     });
 
     it('returns 401 when unconfigured', async () => {
         (ProviderFactory.createPullRequestsService as ReturnType<typeof vi.fn>).mockResolvedValue(null);
-        const res = await fetch(originPullRequestsUrl(`/42/commits`, REPO_ID));
+        const res = await readSub('commits', REPO_ID);
         expect(res.status).toBe(401);
         const body = await res.json() as { error: string };
         expect(body.error).toBe('unconfigured');
@@ -1836,7 +1870,7 @@ describe('GET /api/origins/:originId/pull-requests/:prId/commits', () => {
 
     it('returns 401 with no-ado-credentials when ADO az CLI fails', async () => {
         (ProviderFactory.createPullRequestsService as ReturnType<typeof vi.fn>).mockResolvedValue({ error: 'no-ado-credentials' });
-        const res = await fetch(originPullRequestsUrl(`/42/commits`, REPO_ID));
+        const res = await readSub('commits', REPO_ID);
         expect(res.status).toBe(401);
         const body = await res.json() as { error: string };
         expect(body.error).toBe('no-ado-credentials');
@@ -1844,7 +1878,7 @@ describe('GET /api/origins/:originId/pull-requests/:prId/commits', () => {
 
     it('returns 500 on unexpected error', async () => {
         (mockSvc.getCommits as ReturnType<typeof vi.fn>).mockRejectedValue(new Error('network'));
-        const res = await fetch(originPullRequestsUrl(`/42/commits`, REPO_ID));
+        const res = await readSub('commits', REPO_ID);
         expect(res.status).toBe(500);
     });
 });
@@ -2483,11 +2517,11 @@ describe('PR patch freshness and workspace isolation', () => {
     });
 });
 
-// ── GET /api/origins/:originId/pull-requests/:prId/checks ─────────────────────────────
+// ── PullRequestService checks action ─────────────────────────────
 
-describe('GET /api/origins/:originId/pull-requests/:prId/checks', () => {
+describe('PullRequestService checks action', () => {
     it('returns checks array on success', async () => {
-        const res = await fetch(originPullRequestsUrl(`/42/checks`, REPO_ID));
+        const res = await readSub('checks', REPO_ID);
         expect(res.status).toBe(200);
         const body = await res.json() as { checks: Array<{ id: string; name: string; status: string; source: string }> };
         expect(Array.isArray(body.checks)).toBe(true);
@@ -2503,7 +2537,7 @@ describe('GET /api/origins/:originId/pull-requests/:prId/checks', () => {
         delete (svcWithoutChecks as any).getChecks;
         (ProviderFactory.createPullRequestsService as ReturnType<typeof vi.fn>).mockResolvedValue(svcWithoutChecks);
 
-        const res = await fetch(originPullRequestsUrl(`/42/checks`, REPO_ID));
+        const res = await readSub('checks', REPO_ID);
         expect(res.status).toBe(200);
         const body = await res.json() as { checks: unknown[] };
         expect(body.checks).toEqual([]);
@@ -2511,13 +2545,13 @@ describe('GET /api/origins/:originId/pull-requests/:prId/checks', () => {
 
     it('returns 404 when repo not found', async () => {
         mockResolveRepo.mockResolvedValueOnce(null);
-        const res = await fetch(originPullRequestsUrl(`/42/checks`, 'unknown'));
+        const res = await readSub('checks', 'unknown');
         expect(res.status).toBe(404);
     });
 
     it('returns 401 when unconfigured', async () => {
         (ProviderFactory.createPullRequestsService as ReturnType<typeof vi.fn>).mockResolvedValue(null);
-        const res = await fetch(originPullRequestsUrl(`/42/checks`, REPO_ID));
+        const res = await readSub('checks', REPO_ID);
         expect(res.status).toBe(401);
         const body = await res.json() as { error: string };
         expect(body.error).toBe('unconfigured');
@@ -2525,7 +2559,7 @@ describe('GET /api/origins/:originId/pull-requests/:prId/checks', () => {
 
     it('returns 401 with no-ado-credentials when ADO az CLI fails', async () => {
         (ProviderFactory.createPullRequestsService as ReturnType<typeof vi.fn>).mockResolvedValue({ error: 'no-ado-credentials' });
-        const res = await fetch(originPullRequestsUrl(`/42/checks`, REPO_ID));
+        const res = await readSub('checks', REPO_ID);
         expect(res.status).toBe(401);
         const body = await res.json() as { error: string };
         expect(body.error).toBe('no-ado-credentials');
@@ -2533,25 +2567,25 @@ describe('GET /api/origins/:originId/pull-requests/:prId/checks', () => {
 
     it('returns 500 on unexpected error', async () => {
         (mockSvc.getChecks as ReturnType<typeof vi.fn>).mockRejectedValue(new Error('network'));
-        const res = await fetch(originPullRequestsUrl(`/42/checks`, REPO_ID));
+        const res = await readSub('checks', REPO_ID);
         expect(res.status).toBe(500);
     });
 });
 
 // ── threads cache tests ───────────────────────────────────────────────────────
 
-describe('threads cache (GET /api/origins/:originId/pull-requests/:prId/threads)', () => {
+describe('threads cache (PullRequestService threads action)', () => {
     it('cache miss calls provider', async () => {
-        const res = await fetch(originPullRequestsUrl(`/42/threads`, REPO_ID));
+        const res = await readSub('threads', REPO_ID);
         expect(res.status).toBe(200);
         expect(mockSvc.getThreads).toHaveBeenCalledTimes(1);
     });
 
     it('cache hit does not call provider', async () => {
-        await fetch(originPullRequestsUrl(`/42/threads`, REPO_ID));
+        await readSub('threads', REPO_ID);
         expect(mockSvc.getThreads).toHaveBeenCalledTimes(1);
 
-        const res2 = await fetch(originPullRequestsUrl(`/42/threads`, REPO_ID));
+        const res2 = await readSub('threads', REPO_ID);
         expect(res2.status).toBe(200);
         const body = await res2.json() as { threads: unknown[] };
         expect(body.threads).toHaveLength(1);
@@ -2565,8 +2599,8 @@ describe('threads cache (GET /api/origins/:originId/pull-requests/:prId/threads)
             { ...mockThread, id: repoId === cloneRepoId ? 2 : 1 },
         ]);
 
-        await fetch(originPullRequestsUrl(`/42/threads`, REPO_ID));
-        const res = await fetch(originPullRequestsUrl(`/42/threads`, cloneRepoId));
+        await readSub('threads', REPO_ID);
+        const res = await readSub('threads', cloneRepoId);
         const body = await res.json() as { threads: Array<{ id: number }> };
 
         expect(res.status).toBe(200);
@@ -2577,12 +2611,12 @@ describe('threads cache (GET /api/origins/:originId/pull-requests/:prId/threads)
     it('expired TTL refetches from provider', async () => {
         vi.useFakeTimers();
         try {
-            await fetch(originPullRequestsUrl(`/42/threads`, REPO_ID));
+            await readSub('threads', REPO_ID);
             expect(mockSvc.getThreads).toHaveBeenCalledTimes(1);
 
             vi.advanceTimersByTime(11 * 60 * 1000); // 11 minutes
 
-            await fetch(originPullRequestsUrl(`/42/threads`, REPO_ID));
+            await readSub('threads', REPO_ID);
             // A stale entry is served while the refresh runs in the background.
             await vi.waitFor(() => expect(mockSvc.getThreads).toHaveBeenCalledTimes(2));
         } finally {
@@ -2591,32 +2625,32 @@ describe('threads cache (GET /api/origins/:originId/pull-requests/:prId/threads)
     });
 
     it('force=true on PR detail evicts threads cache', async () => {
-        await fetch(originPullRequestsUrl(`/42/threads`, REPO_ID));
+        await readSub('threads', REPO_ID);
         expect(mockSvc.getThreads).toHaveBeenCalledTimes(1);
 
         // Force-refresh the detail endpoint
         await fetch(originPullRequestsUrl(`/42?force=true`, REPO_ID));
 
         // Next threads call must hit upstream again
-        await fetch(originPullRequestsUrl(`/42/threads`, REPO_ID));
+        await readSub('threads', REPO_ID);
         expect(mockSvc.getThreads).toHaveBeenCalledTimes(2);
     });
 });
 
 // ── commits cache tests ───────────────────────────────────────────────────────
 
-describe('commits cache (GET /api/origins/:originId/pull-requests/:prId/commits)', () => {
+describe('commits cache (PullRequestService commits action)', () => {
     it('cache miss calls provider', async () => {
-        const res = await fetch(originPullRequestsUrl(`/42/commits`, REPO_ID));
+        const res = await readSub('commits', REPO_ID);
         expect(res.status).toBe(200);
         expect(mockSvc.getCommits).toHaveBeenCalledTimes(1);
     });
 
     it('cache hit does not call provider', async () => {
-        await fetch(originPullRequestsUrl(`/42/commits`, REPO_ID));
+        await readSub('commits', REPO_ID);
         expect(mockSvc.getCommits).toHaveBeenCalledTimes(1);
 
-        const res2 = await fetch(originPullRequestsUrl(`/42/commits`, REPO_ID));
+        const res2 = await readSub('commits', REPO_ID);
         expect(res2.status).toBe(200);
         const body = await res2.json() as { commits: unknown[] };
         expect(body.commits).toHaveLength(1);
@@ -2626,12 +2660,12 @@ describe('commits cache (GET /api/origins/:originId/pull-requests/:prId/commits)
     it('expired TTL refetches from provider', async () => {
         vi.useFakeTimers();
         try {
-            await fetch(originPullRequestsUrl(`/42/commits`, REPO_ID));
+            await readSub('commits', REPO_ID);
             expect(mockSvc.getCommits).toHaveBeenCalledTimes(1);
 
             vi.advanceTimersByTime(31 * 60 * 1000); // 31 minutes
 
-            await fetch(originPullRequestsUrl(`/42/commits`, REPO_ID));
+            await readSub('commits', REPO_ID);
             // A stale entry is served while the refresh runs in the background.
             await vi.waitFor(() => expect(mockSvc.getCommits).toHaveBeenCalledTimes(2));
         } finally {
@@ -2640,30 +2674,30 @@ describe('commits cache (GET /api/origins/:originId/pull-requests/:prId/commits)
     });
 
     it('force=true on PR detail evicts commits cache', async () => {
-        await fetch(originPullRequestsUrl(`/42/commits`, REPO_ID));
+        await readSub('commits', REPO_ID);
         expect(mockSvc.getCommits).toHaveBeenCalledTimes(1);
 
         await fetch(originPullRequestsUrl(`/42?force=true`, REPO_ID));
 
-        await fetch(originPullRequestsUrl(`/42/commits`, REPO_ID));
+        await readSub('commits', REPO_ID);
         expect(mockSvc.getCommits).toHaveBeenCalledTimes(2);
     });
 });
 
 // ── reviewers cache tests ─────────────────────────────────────────────────────
 
-describe('reviewers cache (GET /api/origins/:originId/pull-requests/:prId/reviewers)', () => {
+describe('reviewers cache (PullRequestService reviewers action)', () => {
     it('cache miss calls provider', async () => {
-        const res = await fetch(originPullRequestsUrl(`/42/reviewers`, REPO_ID));
+        const res = await readSub('reviewers', REPO_ID);
         expect(res.status).toBe(200);
         expect(mockSvc.getReviewers).toHaveBeenCalledTimes(1);
     });
 
     it('cache hit does not call provider', async () => {
-        await fetch(originPullRequestsUrl(`/42/reviewers`, REPO_ID));
+        await readSub('reviewers', REPO_ID);
         expect(mockSvc.getReviewers).toHaveBeenCalledTimes(1);
 
-        const res2 = await fetch(originPullRequestsUrl(`/42/reviewers`, REPO_ID));
+        const res2 = await readSub('reviewers', REPO_ID);
         expect(res2.status).toBe(200);
         const body = await res2.json() as { reviewers: unknown[] };
         expect(body.reviewers).toHaveLength(1);
@@ -2673,12 +2707,12 @@ describe('reviewers cache (GET /api/origins/:originId/pull-requests/:prId/review
     it('expired TTL refetches from provider', async () => {
         vi.useFakeTimers();
         try {
-            await fetch(originPullRequestsUrl(`/42/reviewers`, REPO_ID));
+            await readSub('reviewers', REPO_ID);
             expect(mockSvc.getReviewers).toHaveBeenCalledTimes(1);
 
             vi.advanceTimersByTime(31 * 60 * 1000); // 31 minutes
 
-            await fetch(originPullRequestsUrl(`/42/reviewers`, REPO_ID));
+            await readSub('reviewers', REPO_ID);
             // A stale entry is served while the refresh runs in the background.
             await vi.waitFor(() => expect(mockSvc.getReviewers).toHaveBeenCalledTimes(2));
         } finally {
@@ -2687,44 +2721,44 @@ describe('reviewers cache (GET /api/origins/:originId/pull-requests/:prId/review
     });
 
     it('force=true on PR detail evicts reviewers cache', async () => {
-        await fetch(originPullRequestsUrl(`/42/reviewers`, REPO_ID));
+        await readSub('reviewers', REPO_ID);
         expect(mockSvc.getReviewers).toHaveBeenCalledTimes(1);
 
         await fetch(originPullRequestsUrl(`/42?force=true`, REPO_ID));
 
-        await fetch(originPullRequestsUrl(`/42/reviewers`, REPO_ID));
+        await readSub('reviewers', REPO_ID);
         expect(mockSvc.getReviewers).toHaveBeenCalledTimes(2);
     });
 
     it('force=true on the reviewers endpoint itself bypasses the cache', async () => {
-        await fetch(originPullRequestsUrl(`/42/reviewers`, REPO_ID));
+        await readSub('reviewers', REPO_ID);
         expect(mockSvc.getReviewers).toHaveBeenCalledTimes(1);
 
-        await fetch(originPullRequestsUrl(`/42/reviewers`, REPO_ID));
+        await readSub('reviewers', REPO_ID);
         expect(mockSvc.getReviewers).toHaveBeenCalledTimes(1);
 
-        await fetch(originPullRequestsUrl(`/42/reviewers?force=true`, REPO_ID));
+        await readSub('reviewers', REPO_ID, true);
         expect(mockSvc.getReviewers).toHaveBeenCalledTimes(2);
 
-        await fetch(originPullRequestsUrl(`/42/reviewers`, REPO_ID));
+        await readSub('reviewers', REPO_ID);
         expect(mockSvc.getReviewers).toHaveBeenCalledTimes(2);
     });
 });
 
 // ── checks cache tests ────────────────────────────────────────────────────────
 
-describe('checks cache (GET /api/origins/:originId/pull-requests/:prId/checks)', () => {
+describe('checks cache (PullRequestService checks action)', () => {
     it('cache miss calls provider', async () => {
-        const res = await fetch(originPullRequestsUrl(`/42/checks`, REPO_ID));
+        const res = await readSub('checks', REPO_ID);
         expect(res.status).toBe(200);
         expect(mockSvc.getChecks).toHaveBeenCalledTimes(1);
     });
 
     it('cache hit does not call provider', async () => {
-        await fetch(originPullRequestsUrl(`/42/checks`, REPO_ID));
+        await readSub('checks', REPO_ID);
         expect(mockSvc.getChecks).toHaveBeenCalledTimes(1);
 
-        const res2 = await fetch(originPullRequestsUrl(`/42/checks`, REPO_ID));
+        const res2 = await readSub('checks', REPO_ID);
         expect(res2.status).toBe(200);
         const body = await res2.json() as { checks: unknown[] };
         expect(body.checks).toHaveLength(1);
@@ -2734,12 +2768,12 @@ describe('checks cache (GET /api/origins/:originId/pull-requests/:prId/checks)',
     it('expired TTL refetches from provider', async () => {
         vi.useFakeTimers();
         try {
-            await fetch(originPullRequestsUrl(`/42/checks`, REPO_ID));
+            await readSub('checks', REPO_ID);
             expect(mockSvc.getChecks).toHaveBeenCalledTimes(1);
 
             vi.advanceTimersByTime(11 * 60 * 1000); // 11 minutes
 
-            await fetch(originPullRequestsUrl(`/42/checks`, REPO_ID));
+            await readSub('checks', REPO_ID);
             // A stale entry is served while the refresh runs in the background.
             await vi.waitFor(() => expect(mockSvc.getChecks).toHaveBeenCalledTimes(2));
         } finally {
@@ -2748,28 +2782,28 @@ describe('checks cache (GET /api/origins/:originId/pull-requests/:prId/checks)',
     });
 
     it('force=true on PR detail evicts checks cache', async () => {
-        await fetch(originPullRequestsUrl(`/42/checks`, REPO_ID));
+        await readSub('checks', REPO_ID);
         expect(mockSvc.getChecks).toHaveBeenCalledTimes(1);
 
         await fetch(originPullRequestsUrl(`/42?force=true`, REPO_ID));
 
-        await fetch(originPullRequestsUrl(`/42/checks`, REPO_ID));
+        await readSub('checks', REPO_ID);
         expect(mockSvc.getChecks).toHaveBeenCalledTimes(2);
     });
 
     it('force=true on the checks endpoint itself bypasses the cache (AC-05)', async () => {
-        await fetch(originPullRequestsUrl(`/42/checks`, REPO_ID));
+        await readSub('checks', REPO_ID);
         expect(mockSvc.getChecks).toHaveBeenCalledTimes(1);
 
         // A cached call does not re-hit the provider...
-        await fetch(originPullRequestsUrl(`/42/checks`, REPO_ID));
+        await readSub('checks', REPO_ID);
         expect(mockSvc.getChecks).toHaveBeenCalledTimes(1);
 
         // ...but a forced refresh does, then repopulates the cache.
-        await fetch(originPullRequestsUrl(`/42/checks?force=true`, REPO_ID));
+        await readSub('checks', REPO_ID, true);
         expect(mockSvc.getChecks).toHaveBeenCalledTimes(2);
 
-        await fetch(originPullRequestsUrl(`/42/checks`, REPO_ID));
+        await readSub('checks', REPO_ID);
         expect(mockSvc.getChecks).toHaveBeenCalledTimes(2);
     });
 });
@@ -2925,10 +2959,10 @@ describe('PR detail cache (GET /api/origins/:originId/pull-requests/:prId)', () 
 
     it('clearPrDetailCache() also clears threads/commits/reviewers/checks caches', async () => {
         // Warm all sub-endpoint caches
-        await fetch(originPullRequestsUrl(`/42/threads`, REPO_ID));
-        await fetch(originPullRequestsUrl(`/42/commits`, REPO_ID));
-        await fetch(originPullRequestsUrl(`/42/reviewers`, REPO_ID));
-        await fetch(originPullRequestsUrl(`/42/checks`, REPO_ID));
+        await readSub('threads', REPO_ID);
+        await readSub('commits', REPO_ID);
+        await readSub('reviewers', REPO_ID);
+        await readSub('checks', REPO_ID);
         expect(mockSvc.getThreads).toHaveBeenCalledTimes(1);
         expect(mockSvc.getCommits).toHaveBeenCalledTimes(1);
         expect(mockSvc.getReviewers).toHaveBeenCalledTimes(1);
@@ -2937,10 +2971,10 @@ describe('PR detail cache (GET /api/origins/:originId/pull-requests/:prId)', () 
         clearPrDetailCache();
 
         // All sub-endpoint caches must be evicted
-        await fetch(originPullRequestsUrl(`/42/threads`, REPO_ID));
-        await fetch(originPullRequestsUrl(`/42/commits`, REPO_ID));
-        await fetch(originPullRequestsUrl(`/42/reviewers`, REPO_ID));
-        await fetch(originPullRequestsUrl(`/42/checks`, REPO_ID));
+        await readSub('threads', REPO_ID);
+        await readSub('commits', REPO_ID);
+        await readSub('reviewers', REPO_ID);
+        await readSub('checks', REPO_ID);
         expect(mockSvc.getThreads).toHaveBeenCalledTimes(2);
         expect(mockSvc.getCommits).toHaveBeenCalledTimes(2);
         expect(mockSvc.getReviewers).toHaveBeenCalledTimes(2);

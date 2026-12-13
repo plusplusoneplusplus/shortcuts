@@ -1045,6 +1045,7 @@ export async function createExecutionServer(options: ExecutionServerOptions = {}
         registerPullRequestService(router, {
             getLocalBaseUrl: () => localBaseUrl,
             resolveOriginId: originIdResolver(repoTreeService, store),
+            actions: rpcDeps.pullRequestActions,
         });
         registerWorkItemService(router, { getLocalBaseUrl: () => localBaseUrl });
         registerSkillService(router, { getLocalBaseUrl: () => localBaseUrl });
