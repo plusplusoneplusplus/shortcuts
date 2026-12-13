@@ -54,6 +54,14 @@ export const LLM_TOOL_PARAMETER_SCHEMAS: Record<string, Record<string, unknown>>
         properties: { emoji: { type: 'string' } },
         required: ['emoji'],
     },
+    update_checklist: {
+        type: 'object',
+        properties: {
+            title: { type: 'string' },
+            steps: { type: 'array', items: { type: 'object', properties: { text: { type: 'string' }, status: { type: 'string', enum: ['done', 'in_progress', 'pending'] } }, required: ['text', 'status'] } },
+        },
+        required: ['steps'],
+    },
     search_conversations: {
         type: 'object',
         properties: {
