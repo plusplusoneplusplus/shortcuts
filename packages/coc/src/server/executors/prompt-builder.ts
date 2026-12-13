@@ -48,7 +48,7 @@ import { filterDisabledLlmTools } from '../llm-tools/llm-tool-registry';
 import type { CronToolDeps } from '../llm-tools/cron-tools';
 import { createCronTool, createScheduleWakeupTool } from '../llm-tools/cron-tools';
 import { createSearchConversationsTool } from '../llm-tools/search-conversations-tool';
-import { createSuggestFollowUpsTool, SENTINEL_NEXT_STEPS_GUIDANCE } from '../llm-tools/suggest-follow-ups-tool';
+import { createSuggestFollowUpsTool } from '../llm-tools/suggest-follow-ups-tool';
 import { createTavilyWebSearchTool } from '../llm-tools/tavily-web-search-tool';
 import { createCreatePullRequestTool, type CreatePullRequestToolDeps } from '../llm-tools/create-pull-request-tool';
 import { createQueryPullRequestTool, type QueryPullRequestToolDeps } from '../llm-tools/query-pull-request-tool';
@@ -351,23 +351,21 @@ export function prependSelectedSkillsDirective(
 // ============================================================================
 
 /**
- * Builds follow-up suggestion tools with mode-specific schemas. Opted-in Sentinel
- * turns receive compact optional-action guidance; ordinary turns use the tool
- * description alone. Disabled tools carry no guidance.
+ * Builds the follow-up suggestion tool. The tool description carries its
+ * guidance, so there is no prompt suffix; disabled tools add nothing.
  *
  * @param _count   Unused; retained to keep the positional signature stable.
  */
 export function buildFollowUpSuggestionsAddon(
     enabled: boolean,
     _count: number,
-    sentinelNextSteps = false,
 ): { tools: Tool<any>[]; suffix: string } {
     if (!enabled) {
         return { tools: [], suffix: '' };
     }
     return {
-        tools: [createSuggestFollowUpsTool(sentinelNextSteps)],
-        suffix: sentinelNextSteps ? tagGuidanceSuffix('sentinel_next_steps', SENTINEL_NEXT_STEPS_GUIDANCE) : '',
+        tools: [createSuggestFollowUpsTool()],
+        suffix: '',
     };
 }
 

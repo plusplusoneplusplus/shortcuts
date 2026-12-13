@@ -23,7 +23,6 @@ import {
     type AutoCompactSettingsRequest,
     type ProcessAutoCompactState,
 } from '@plusplusoneplusplus/coc-client';
-import { normalizeChatMode } from '../tasks/task-types';
 import { compactProcess, type CompactionQueueBridge } from './compact-process';
 import { processOperationAdmission } from './process-operation-admission';
 import { APIError } from '../errors';
@@ -38,10 +37,6 @@ export type AutoCompactCheckResult =
     | { action: 'failed'; error: string; settlementError?: string };
 
 const UNSUPPORTED_STATE_ERROR = 'Unsupported auto-compact settings. Explicitly configure enabled and thresholdTokens with PUT before resuming.';
-
-export function isSentinelProcess(proc: Pick<AIProcess, 'metadata'> | undefined): boolean {
-    return normalizeChatMode(proc?.metadata?.mode) === 'sentinel';
-}
 
 
 export function readAutoCompact(metadata: GenericProcessMetadata | undefined): ProcessAutoCompactState | undefined {

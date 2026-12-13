@@ -1376,6 +1376,8 @@ export function registerAllRoutes(routes: Route[], opts: RegisterRoutesOptions):
             credentials: createSandboxGitCredentials({ dataDir }),
             pullRequestState: createSandboxPullRequestStateReader({ dataDir }),
             copySource: (sandbox, url) => projectCopySource(store, dataDir, sandbox.origin?.project, url),
+            projectName: projectId => readRepoGroup(dataDir, projectId)?.name,
+            serverLabel: identity => remoteServerRuntime.list().find(server => server.serverIdentity === identity)?.label,
         });
         registerSandboxRoutes(routes, sandboxService);
         sendToConversationRuntime.sandboxRepos = { add: (workspaceId, repo) => sandboxService.addRepoForWorkspace(workspaceId, repo) };

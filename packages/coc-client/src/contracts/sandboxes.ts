@@ -277,6 +277,42 @@ export interface SandboxManagerStatus {
     auth: SandboxHostAuth[];
 }
 
+/** One sandbox on a machine as the Admin > Sandboxes table shows it: what made it and what runs in it. */
+export interface SandboxOverviewRow {
+    id: string;
+    title: string;
+    status: SandboxStatus;
+    branch: string;
+    /** Folder names of the repos checked out. */
+    repos: string[];
+    /** Repos it can still add on demand. */
+    availableRepos?: string[];
+    /** Who made it: this server's own project, or another server (and its project). */
+    usedBy: {
+        local: boolean;
+        /** Requesting server's identity; absent for a sandbox with no origin. */
+        server?: string;
+        /** That server's label in this server's Remote Servers list, when it is registered. */
+        serverLabel?: string;
+        projectId?: string;
+        /** Project name, known for this server's own projects. */
+        projectName?: string;
+    };
+    chats: SandboxChat[];
+    pullRequests?: Array<{ name: string; url: string }>;
+    sizeBytes?: number;
+    createdAt: string;
+    /** Latest chat activity, else the sandbox's own last change. */
+    activityAt: string;
+    parkedAt?: string;
+    error?: string;
+}
+
+/** `GET /api/sandboxes/overview`: every sandbox on this machine, newest activity first. Answers with hosting off. */
+export interface SandboxOverviewResponse {
+    sandboxes: SandboxOverviewRow[];
+}
+
 export interface SandboxListResponse {
     sandboxes: SandboxInfo[];
 }
