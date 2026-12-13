@@ -2,7 +2,7 @@ import type { GitInfoResponse, WorkspaceInfo } from '@plusplusoneplusplus/coc-cl
 import {
     isSameRepoClone,
     resolveRepoIdentity,
-} from '@plusplusoneplusplus/forge/git/repo-identity';
+} from '@plusplusoneplusplus/coc-shared/git/repo-identity';
 import { normalizeRemoteUrl, remoteUrlLabel } from '../../repos/repoGrouping';
 
 export type CrossCloneRemoteStatus = 'same-remote' | 'unknown';

@@ -3,6 +3,7 @@
  * features that extend or wrap the SDK's surface.
  */
 
+import type { DeliveryMode, ReasoningEffort } from '@plusplusoneplusplus/coc-shared/models/types';
 import type { ToolCall } from './tool-call';
 import type { MidTurnTokenUsageCallback } from './mid-turn-usage';
 export interface AIInvocationResult { success: boolean; response?: string; error?: string; }
@@ -174,17 +175,8 @@ export { loadCopilotSdk } from './sdk-esm-loader';
  */
 export type ToolResult = string | ToolResultObject;
 
-/**
- * Reasoning effort level for models that support extended thinking.
- * Not re-exported from the SDK's public API, so kept locally.
- */
-export type ReasoningEffort = 'low' | 'medium' | 'high' | 'xhigh';
-
 // Re-export model types for convenience
 export { AIModel, DEFAULT_MODEL_ID, getActiveModels, getAllModels, getModelCount, getModelDefinition, getModelDescription, getModelLabel, getModelsByTier, isValidModelId, MODEL_REGISTRY, ModelDefinition, VALID_MODELS } from './model-registry';
-
-// Re-export dynamic model info types
-export { ModelBilling, ModelBillingTokenPrices, ModelBillingTokenPricesLongContext, ModelInfo, ModelPolicy } from './model-info';
 
 // Re-export Copilot context-tier helpers
 export { CopilotContextTier, getCopilotContextTierForModel, getCopilotLongContextPromptLimit } from './model-context-tier';
@@ -869,13 +861,6 @@ export interface ProviderCompactionEvent {
  * - `autopilot`: AI executes autonomously
  */
 export type AgentMode = 'interactive' | 'plan' | 'autopilot';
-
-/**
- * Controls when a message is dispatched to the Copilot session.
- * - `immediate` (default): send as soon as the caller invokes the method.
- * - `enqueue`: add to an ordered queue; dispatched when the session is idle.
- */
-export type DeliveryMode = 'immediate' | 'enqueue';
 
 // ============================================================================
 // Read-Only Mode Constants

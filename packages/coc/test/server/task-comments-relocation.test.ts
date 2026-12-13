@@ -13,7 +13,7 @@ import { createExecutionServer } from '../../src/server/index';
 import type { ExecutionServer } from '@plusplusoneplusplus/coc-server';
 import { TaskCommentsManager } from '../../src/server/tasks/comments/task-comments-handler';
 import type { TaskComment, CommentAnchor } from '../../src/server/tasks/comments/task-comments-handler';
-import { createAnchorData, needsRelocationCheck } from '@plusplusoneplusplus/forge';
+import { createAnchorData, needsRelocationCheck } from '@plusplusoneplusplus/coc-shared';
 import { resolveTaskRoot } from '../../src/server/tasks/task-root-resolver';
 import { sharedTestDatabase } from '../helpers/test-database';
 import * as api from '../helpers/comment-urls';

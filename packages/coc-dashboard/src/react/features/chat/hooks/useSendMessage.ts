@@ -10,7 +10,7 @@ import { formatAttachedContext } from './useAttachedContext';
 import type { AttachedContextItem } from './useAttachedContext';
 import type { ClientConversationTurn } from '../../../types/dashboard';
 import type { ChatMode } from '../../../repos/modeConfig';
-import type { DeliveryMode } from '@plusplusoneplusplus/coc-agent-sdk';
+import type { DeliveryMode } from '@plusplusoneplusplus/coc-shared';
 import type { AttachmentPayload, ChatAttachment } from '../../../types/attachments';
 import { CocApiError, type CocClient, type ChatProviderId, type ChatStyle, type ProcessMessageRequest } from '@plusplusoneplusplus/coc-client';
 import { getSpaCocClientErrorMessage } from '../../../api/cocClient';

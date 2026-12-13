@@ -24,7 +24,8 @@
 
 import { createSessionLogger } from './logger';
 import type { ToolCall } from './tool-call';
-import type { Attachment, DeliveryMode, TokenUsage } from './types';
+import type { Attachment, TokenUsage } from './types';
+import type { DeliveryMode } from '@plusplusoneplusplus/coc-shared';
 import { StreamingStateMachine, StreamingState } from './streaming-state-machine';
 import { SessionTimerManager } from './session-timer-manager';
 import { SessionTelemetry } from './session-telemetry';

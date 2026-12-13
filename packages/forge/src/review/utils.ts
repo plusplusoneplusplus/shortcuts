@@ -10,7 +10,7 @@ import type {
     LineRange,
 } from './types';
 import type { DiffSource } from '../diff/types';
-import type { BaseAnchorData } from '../editor/anchor-types';
+import type { BaseAnchorData } from '@plusplusoneplusplus/coc-shared/editor/anchor-types';
 
 // ── Comment creation ─────────────────────────────────────────
 

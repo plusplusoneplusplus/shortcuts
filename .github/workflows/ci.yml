@@ -131,9 +131,10 @@ jobs:
           fetch-depth: 0
       - uses: ./.github/actions/node-deps
 
-      - name: Build coc-core, coc-native, coc-agent-sdk and forge
+      - name: Build coc-core, coc-shared, coc-native, coc-agent-sdk and forge
         run: |
           npm run build -w packages/coc-core
+          npm run build -w packages/coc-shared
           npm run build -w packages/coc-native
           npm run build -w packages/coc-agent-sdk
           npm run build -w packages/forge
@@ -173,6 +174,9 @@ jobs:
 
       - name: Run container messaging regressions
         run: npm run test:run -w packages/coccontainer -- test/messaging test/server/messaging-config.test.ts test/server/messaging-routes.test.ts test/config.test.ts
+
+      - name: Run coc-shared tests
+        run: npm run test:run -w packages/coc-shared
 
       - name: Run forge tests
         working-directory: packages/forge
@@ -475,6 +479,7 @@ jobs:
         run: |
           tar -czf shared-build.tar.gz \
             packages/coc-core/dist \
+            packages/coc-shared/dist \
             packages/coc-native/dist \
             packages/coc-agent-sdk/dist \
             packages/coc-workflow/dist \

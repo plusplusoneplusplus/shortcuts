@@ -10,9 +10,11 @@ import { describe, it, expect } from 'vitest';
 import {
     normalizeRemoteUrl,
     computeRemoteHash,
+} from '../../src/git/remote';
+import {
     resolveCanonicalOrigin,
     resolveCanonicalOriginId,
-} from '../../src/git/remote';
+} from '@plusplusoneplusplus/coc-shared/git/origin-id';
 
 describe('normalizeRemoteUrl', () => {
     it('lowercases the URL', () => {
