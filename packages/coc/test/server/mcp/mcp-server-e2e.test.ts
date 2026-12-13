@@ -47,26 +47,30 @@ describe('CoC MCP server (end to end)', () => {
         }
     }
 
-    it('is off by default and turns on live through the admin setting', async () => {
+    it('is on by default and turns off live through the admin setting', async () => {
         const base = await start();
-        const off = await fetch(`${base}/mcp`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: '{}' });
-        expect(off.status).toBe(404);
+        expect(await listWorkspaces(base)).toEqual(expect.arrayContaining([expect.objectContaining({ id: expect.any(String) })]));
 
         const put = await fetch(`${base}/api/admin/config`, {
             method: 'PUT',
             headers: { 'content-type': 'application/json' },
-            body: JSON.stringify({ 'features.mcpServer': true }),
+            body: JSON.stringify({ 'features.mcpServer': false }),
         });
         expect(put.status).toBe(200);
-        expect((await put.json()).resolved.features.mcpServer).toBe(true);
+        expect((await put.json()).resolved.features.mcpServer).toBe(false);
 
-        expect(await listWorkspaces(base)).toEqual(expect.arrayContaining([expect.objectContaining({ id: expect.any(String) })]));
+        const off = await fetch(`${base}/mcp`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: '{}' });
+        expect(off.status).toBe(404);
     });
 
-    it('serves when started with --mcp, leaving the saved setting off', async () => {
+    it('serves when started with --mcp even with the saved setting off', async () => {
         const base = await start(true);
+        const put = await fetch(`${base}/api/admin/config`, {
+            method: 'PUT',
+            headers: { 'content-type': 'application/json' },
+            body: JSON.stringify({ 'features.mcpServer': false }),
+        });
+        expect(put.status).toBe(200);
         expect(await listWorkspaces(base)).toEqual(expect.arrayContaining([expect.objectContaining({ id: expect.any(String) })]));
-        const config = await (await fetch(`${base}/api/admin/config`)).json();
-        expect(config.resolved.features.mcpServer).toBe(false);
     });
 });

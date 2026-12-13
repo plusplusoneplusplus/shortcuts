@@ -10,8 +10,12 @@
  *      (`local: true`, so the hosting switch doesn't apply),
  *   3. record a link here (`documents` collection `remote-project-chats`, keyed by project),
  *   4. once the sandbox is `ready`, queue the first message in its workspace: on a remote
- *      through the workspace directory's guarded `startRemoteChat` (identity checks, no
- *      blind retry), locally through the normal queue.
+ *      added by URL through the workspace directory's guarded `startRemoteChat` (identity
+ *      checks, no blind retry), locally through the normal queue.
+ *
+ * A remote reached through a tunnel (`devtunnel`, `ssh`) does 2 and 4 itself: one
+ * `send_message` call on its `/mcp` makes the sandbox with the first message, which
+ * the remote queues once it is ready; the link reads the outcome from `sandbox.firstChat`.
  *
  * Every sandbox has its own workspace and so its own queue: a project's chats
  * run side by side, each in its own worktrees.
@@ -27,6 +31,7 @@ import { randomBytes } from 'crypto';
 import type { ProcessStore } from '@plusplusoneplusplus/forge';
 import type {
     ApplySandboxRequest,
+    CreateSandboxRequest,
     SandboxApplyResult,
     RemoteProjectChat,
     SandboxChat,
@@ -44,6 +49,7 @@ import { SandboxError, repoKey, type SandboxCopySource, type SandboxService } fr
 import { parseSandboxRepoUrl } from '@plusplusoneplusplus/coc-sandboxes';
 import { LOCAL_SANDBOX_SERVER_ID } from '@plusplusoneplusplus/coc-client';
 import { findLocalAttachmentPaths, forwardLocalAttachments } from './forward-attachments';
+import { callRemoteMcpTool } from '../servers/remote-mcp-client';
 
 const COLLECTION = 'remote-project-chats';
 const ADVANCE_JOB_ID = 'remote-project-chats:advance';
@@ -69,6 +75,8 @@ interface PendingStart {
 /** Stored link: the public shape plus the first message while it waits. */
 interface StoredLink extends RemoteProjectChat {
     pending?: PendingStart;
+    /** The host queues the first message itself (a thread started over its `/mcp`); read it from `sandbox.firstChat`. */
+    firstChatOnHost?: boolean;
 }
 
 export interface RemoteProjectChatsOptions {
@@ -84,6 +92,8 @@ export interface RemoteProjectChatsOptions {
     enqueueLocalChat?: (taskSpec: Record<string, unknown>) => Promise<string>;
     scheduler?: BackgroundScheduler;
     fetchImpl?: typeof fetch;
+    /** Calls a tool on a remote's `/mcp` (tests replace it). */
+    callMcpTool?: (baseUrl: string, name: string, args: Record<string, unknown>) => Promise<unknown>;
     now?: () => Date;
 }
 
@@ -101,6 +111,12 @@ interface SandboxHost {
     list(origin: string): Promise<SandboxInfo[]>;
     /** Queue a chat body; resolves to the process id. */
     startChat(taskSpec: Record<string, unknown>): Promise<string>;
+    /**
+     * Start a sandbox thread in one call: the host makes the sandbox and queues
+     * `firstChat` once it is ready. Remotes reached through a tunnel do this over
+     * their `/mcp` `send_message`; the others use `create` + `startChat`.
+     */
+    startThread?(body: CreateSandboxRequest): Promise<SandboxInfo | undefined>;
     /** Base URL the dashboard reads chats from; absent for this server. */
     baseUrl?: string;
 }
@@ -205,9 +221,25 @@ export class RemoteProjectChats {
         }
         const title = (request.title?.trim() || content.split('\n')[0]).slice(0, 80);
         const attachmentPaths = serverId === LOCAL_SANDBOX_SERVER_ID ? [] : findLocalAttachmentPaths(content);
+        const linkId = `rc${randomBytes(6).toString('hex')}`;
+        const origin = { server: this.options.serverIdentity, project: projectId, ...(group.instructions ? { instructions: group.instructions } : {}) };
+        const firstChat = (): CreateSandboxRequest['firstChat'] => {
+            const forwarded = attachmentPaths.length > 0 ? forwardLocalAttachments(content, attachmentPaths) : { content, attachments: [] };
+            return {
+                content: forwarded.content, mode,
+                ...(request.provider ? { provider: request.provider } : {}),
+                ...(request.model ? { model: request.model } : {}),
+                ...(typeof request.reasoningEffort === 'string' && request.reasoningEffort ? { reasoningEffort: request.reasoningEffort } : {}),
+                ...(typeof request.effortTier === 'string' && request.effortTier ? { effortTier: request.effortTier } : {}),
+                ...(forwarded.attachments.length > 0 ? { attachments: forwarded.attachments } : {}),
+            };
+        };
         let sandbox: SandboxInfo | undefined;
         try {
-            sandbox = await host.create({ repos: checkout, ...(available.length > 0 ? { available } : {}), title, origin: { server: this.options.serverIdentity, project: projectId, ...(group.instructions ? { instructions: group.instructions } : {}) } }, checkoutCopy);
+            const createBody = { repos: checkout, ...(available.length > 0 ? { available } : {}), title, origin };
+            sandbox = host.startThread
+                ? await host.startThread({ ...createBody, requestId: linkId, firstChat: firstChat() })
+                : await host.create(createBody, checkoutCopy);
         } catch (error) {
             // This server's own limit and validation errors keep their status.
             if (error instanceof SandboxError) throw error;
@@ -217,7 +249,7 @@ export class RemoteProjectChats {
 
         const stamp = this.now().toISOString();
         const link: StoredLink = {
-            id: `rc${randomBytes(6).toString('hex')}`,
+            id: linkId,
             projectId,
             serverId,
             sandboxId: sandbox.id,
@@ -229,14 +261,14 @@ export class RemoteProjectChats {
             createdAt: stamp,
             updatedAt: stamp,
             ...(request.parentProcessId ? { parentProcessId: request.parentProcessId } : {}),
-            pending: {
+            ...(host.startThread ? { firstChatOnHost: true } : { pending: {
                 content, mode,
                 ...(request.provider ? { provider: request.provider } : {}),
                 ...(request.model ? { model: request.model } : {}),
                 ...(typeof request.reasoningEffort === 'string' && request.reasoningEffort ? { reasoningEffort: request.reasoningEffort } : {}),
                 ...(typeof request.effortTier === 'string' && request.effortTier ? { effortTier: request.effortTier } : {}),
                 ...(attachmentPaths.length > 0 ? { attachmentPaths } : {}),
-            },
+            } }),
         };
         this.links.put(projectId, link.id, link);
         void this.advance();
@@ -362,6 +394,17 @@ export class RemoteProjectChats {
             if (expired) await this.finish(link, { state: 'failed', error: 'The sandbox took too long to prepare' });
             return;
         }
+        if (link.firstChatOnHost) {
+            const first = sandbox.firstChat;
+            if (first?.state === 'started' && first.processId) {
+                return this.finish(link, { state: 'started', processId: first.processId, sandboxStatus: 'ready', branch: sandbox.branch });
+            }
+            if (first?.state === 'failed' || !first) {
+                return this.finish(link, { state: 'failed', sandboxStatus: 'ready', error: first?.error ?? `${host.label} did not queue the first message` });
+            }
+            if (expired) await this.finish(link, { state: 'failed', error: `${host.label} did not queue the first message in time` });
+            return;
+        }
         const pending = link.pending;
         if (!pending) return this.finish(link, { state: 'failed', error: 'The first message was lost' });
         // Uploads this server holds go along as attachments; the remote decodes them into its own temp dir.
@@ -412,7 +455,23 @@ export class RemoteProjectChats {
             get: async id => (await this.request(baseUrl!, `/api/sandboxes/${encodeURIComponent(id)}`))?.sandbox,
             list: async origin => (await this.request(baseUrl!, `/api/sandboxes?origin=${encodeURIComponent(origin)}`))?.sandboxes ?? [],
             startChat: async body => (await this.options.directory.startRemoteChat({ serverId: server.id, kind: 'queue', body })).processId,
+            // Remotes reached through a tunnel arrive on loopback, so their `/mcp` takes the thread.
+            ...(server.kind !== 'url' ? { startThread: (body: CreateSandboxRequest) => this.startRemoteThread(baseUrl!, body) } : {}),
         };
+    }
+
+    /** `send_message` on the remote's `/mcp`; one retry with the same requestId is safe (the manager dedupes it). */
+    private async startRemoteThread(baseUrl: string, body: CreateSandboxRequest): Promise<SandboxInfo | undefined> {
+        const call = this.options.callMcpTool ?? callRemoteMcpTool;
+        const { firstChat, ...sandbox } = body;
+        const args: Record<string, unknown> = { ...sandbox, ...firstChat };
+        let result: unknown;
+        try {
+            result = await call(baseUrl, 'send_message', args);
+        } catch {
+            result = await call(baseUrl, 'send_message', args);
+        }
+        return (result as { sandbox?: SandboxInfo } | undefined)?.sandbox;
     }
 
     private localHost(): SandboxHost | undefined {
@@ -442,7 +501,7 @@ export class RemoteProjectChats {
 }
 
 function publicLink(link: StoredLink, serverLabel?: string): RemoteProjectChat {
-    const { pending: _pending, ...rest } = link;
+    const { pending: _pending, firstChatOnHost: _firstChatOnHost, ...rest } = link;
     return { ...rest, ...(serverLabel ? { serverLabel } : {}) };
 }
 

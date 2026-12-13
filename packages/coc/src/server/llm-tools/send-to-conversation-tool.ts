@@ -205,6 +205,8 @@ export interface SendToConversationRuntimeOptions {
     projectInstructions?: import('./update-project-instructions-tool').ProjectInstructionsCapability;
     /** This machine and the registered remotes with sandbox capacity; powers `list_remote_servers`. */
     listServers?: () => Promise<import('../servers/server-list').ServerListRow[]>;
+    /** Start a sandbox thread on this server (sandbox + first chat once ready); powers `/mcp` `send_message` for other servers. */
+    startSandboxThread?: (request: import('@plusplusoneplusplus/coc-client').CreateSandboxRequest) => Promise<import('@plusplusoneplusplus/coc-client').SandboxInfo>;
     /** Adds an available repo to a sandbox; powers `add_sandbox_repo` in sandbox chats. */
     sandboxRepos?: import('./add-sandbox-repo-tool').SandboxReposCapability;
 }
