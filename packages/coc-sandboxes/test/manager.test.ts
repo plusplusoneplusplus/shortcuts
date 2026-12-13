@@ -210,6 +210,15 @@ describe('SandboxManager', () => {
         expect((await manager.release(sandbox.id, { park: true })).status).toBe('removed');
     });
 
+    it("parks even a clean sandbox with park 'always', keeping its branch to restore", async () => {
+        const sandbox = await ready();
+        const parked = await manager.release(sandbox.id, { park: 'always' });
+        expect(parked.status).toBe('parked');
+        expect(fs.existsSync(sandbox.rootPath)).toBe(false);
+        expect((await manager.restore(sandbox.id)).status).toBe('ready');
+        expect(fs.existsSync(sandbox.repos[0].path)).toBe(true);
+    });
+
     it('fails sandboxes a previous run left preparing', async () => {
         const stale: SandboxInfo = { id: 'sbold', title: 'old', status: 'preparing', workspaceId: 'sandbox-sbold', rootPath: path.join(manager.sandboxesDir, 'sbold'), branch: 'coc/old-1', repos: [], createdAt: now, updatedAt: now };
         records.set(stale.id, stale);

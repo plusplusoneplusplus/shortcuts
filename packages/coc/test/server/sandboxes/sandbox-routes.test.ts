@@ -242,6 +242,25 @@ describe('repo sandbox host', () => {
         expect(res.status).toBe(429);
     });
 
+    it('closes (parks) a sandbox keeping its branch and work, and a chat turn brings it back', async () => {
+        const sandbox = await createReady({ repos: [{ url: URL_APP }] });
+        const clone = path.join(dataDir, 'sandboxes', 'repos', 'git.example.test', 'acme', 'app.git');
+        fs.writeFileSync(path.join(sandbox.repos[0].path, 'wip.txt'), 'wip\n');
+
+        const parked = await request(baseUrl, `/api/sandboxes/${sandbox.id}/park`, 'POST');
+        expect(parked.status).toBe(200);
+        expect(parked.json().sandbox.status).toBe('parked');
+        expect(fs.existsSync(sandbox.rootPath)).toBe(false);
+        expect(git(clone, 'branch', '--list', sandbox.branch)).toContain(sandbox.branch);
+        // Closing again is a no-op.
+        expect((await request(baseUrl, `/api/sandboxes/${sandbox.id}/park`, 'POST')).json().sandbox.status).toBe('parked');
+
+        await service.ensureReadyForWorkspace('not-a-sandbox');
+        await service.ensureReadyForWorkspace(sandbox.workspaceId);
+        expect((await request(baseUrl, `/api/sandboxes/${sandbox.id}`)).json().sandbox.status).toBe('ready');
+        expect(fs.readFileSync(path.join(sandbox.repos[0].path, 'wip.txt'), 'utf-8')).toBe('wip\n');
+    });
+
     it('removes a sandbox, refusing while running or dirty unless forced', async () => {
         const sandbox = await createReady({ repos: [{ url: URL_APP }] });
         const clone = path.join(dataDir, 'sandboxes', 'repos', 'git.example.test', 'acme', 'app.git');

@@ -46,6 +46,11 @@ export interface ApiRouteContext {
      * config changes without a server restart. Falls back to startup
      * values when runtimeConfigService is not available.
      */
+    /**
+     * Run before a follow-up turn: makes the chat's workspace usable again
+     * (a parked sandbox is restored). Errors refuse the message.
+     */
+    prepareChatWorkspace?: (workspaceId: string | undefined) => Promise<void>;
     getLiveFeatureFlags?: () => { excalidrawEnabled: boolean; canvasEnabled: boolean; canvasExtensionsEnabled?: boolean; kustoEnabled: boolean; browserControlEnabled?: boolean; llmToolSystemOneEnabled?: boolean; toolScriptingEnabled?: boolean; queryPullRequestToolEnabled?: boolean; chatStyleSelectorEnabled: boolean; chatProviderSwitchingEnabled: boolean; botManagedConversationsEnabled?: boolean; chatPadEnabled?: boolean; defaultChatStyle: ChatStyle };
 }
 

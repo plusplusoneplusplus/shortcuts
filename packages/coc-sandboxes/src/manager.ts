@@ -433,18 +433,19 @@ export class SandboxManager {
      * commits in no pull request) keeps it: uncommitted changes become a
      * snapshot commit, the worktrees and folder go, and each writable repo's
      * branch stays in the clone cache. The sandbox is then `parked` and can be
-     * restored. Anything else is removed for good, branch included; without
+     * restored. `park: 'always'` parks a ready sandbox even when it holds no
+     * work, so its chat can continue later. Anything else is removed for good, branch included; without
      * `force`, a writable worktree with uncommitted changes refuses that.
      * Releasing a parked sandbox removes it for good.
      */
-    async release(id: string, options: { force?: boolean; park?: boolean } = {}): Promise<SandboxInfo> {
+    async release(id: string, options: { force?: boolean; park?: boolean | 'always' } = {}): Promise<SandboxInfo> {
         const record = this.options.records.get(id);
         if (!record || record.status === 'removed') {throw new SandboxError(404, `Sandbox "${id}" not found`);}
         if (this.pending.has(id)) {throw new SandboxError(409, 'The sandbox is still being prepared');}
         if (record.status !== 'parked' && await this.options.activity.isBusy(record)) {throw new SandboxError(409, 'A chat in this sandbox is still running');}
 
         const location = path.dirname(record.rootPath);
-        const park = options.park === true && record.status === 'ready' && await this.hasUnsavedWork(record);
+        const park = record.status === 'ready' && (options.park === 'always' || (options.park === true && await this.hasUnsavedWork(record)));
         if (record.status !== 'parked') {
             for (const repo of record.repos) {
                 if (!fs.existsSync(repo.path)) {continue;}

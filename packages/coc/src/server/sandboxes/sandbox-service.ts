@@ -334,6 +334,28 @@ export class SandboxService {
         return results;
     }
 
+    /**
+     * Put a ready sandbox away to use later: uncommitted changes become a
+     * snapshot commit, the worktrees and folder go, the branch stays. Its
+     * chats keep their history; sending one a message restores the sandbox.
+     */
+    async park(id: string): Promise<SandboxInfo> {
+        const record = this.manager.get(id);
+        this.assertEnabled(record);
+        if (record && record.status !== 'ready' && record.status !== 'parked') {throw new SandboxError(409, 'Only a ready sandbox can be closed');}
+        return this.withChats(record?.status === 'parked' ? record : await this.manager.release(id, { park: 'always' }));
+    }
+
+    /**
+     * Before a turn in a chat whose workspace is a parked sandbox: bring the
+     * sandbox back so the turn has its folders. Anything else is left alone.
+     */
+    async ensureReadyForWorkspace(workspaceId: string | undefined): Promise<void> {
+        if (!workspaceId || !isSandboxWorkspaceId(workspaceId)) {return;}
+        const record = this.manager.get(workspaceId.slice(SANDBOX_WORKSPACE_PREFIX.length));
+        if (record?.status === 'parked') {await this.restore(record.id);}
+    }
+
     /** Bring a parked sandbox back (`ready` again, its branches checked out). */
     async restore(id: string): Promise<SandboxInfo> {
         this.assertEnabled(this.manager.get(id));
