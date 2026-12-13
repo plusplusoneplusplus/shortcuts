@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { MAX_PHRASE_MS, PhraseSegmenter, replaceLiveText } from '../../../src/react/features/chat/voice/live-dictation';
+import { MAX_PHRASE_MS, PhraseSegmenter, replaceLiveText, levelBar, chunkLevels, LEVELS_PER_CHUNK, SILENCE_RMS } from '../../../src/react/features/chat/voice/live-dictation';
 
 const RATE = 16000;
 /** 100 ms of audio at the given level. */
@@ -73,5 +73,26 @@ describe('replaceLiveText', () => {
 
     it('appends instead of replacing when the user edited the end of the draft', () => {
         expect(replaceLiveText('Fix the log! ', ' log', 'login')).toEqual({ draft: 'Fix the log! login', suffix: 'login' });
+    });
+});
+
+describe('waveform levels', () => {
+    it('draws silence as 0 and speech on a clamped log scale', () => {
+        expect(levelBar(0)).toBe(0);
+        expect(levelBar(SILENCE_RMS / 2)).toBe(0);
+        expect(levelBar(Number.NaN)).toBe(0);
+        expect(levelBar(SILENCE_RMS)).toBe(0.15); // quiet speech still shows a bar
+        expect(levelBar(0.1)).toBeCloseTo(2 / 3); // -20 dB
+        expect(levelBar(1)).toBe(1);
+        expect(levelBar(0.03)).toBeLessThan(levelBar(0.1));
+    });
+
+    it('splits a chunk into equal slices, one bar each', () => {
+        const c = new Float32Array(4096);
+        c.fill(0.2, 2048);
+        const levels = chunkLevels(c);
+        expect(levels).toHaveLength(LEVELS_PER_CHUNK);
+        expect(levels[0]).toBe(0);
+        expect(levels[1]).toBeGreaterThan(0.5);
     });
 });
