@@ -16,15 +16,13 @@
  *   7. tool guidance
  *   7b. Codex `ask_user` discovery note (Codex only, when the tool is enabled)
  *   8. note file context
- *   9. required Sentinel job-review rules (terminal dispatcher chats only)
  *
  * **This message is mode-invariant for switchable chats.** It carries no `mode` input:
  * the read-only directive and the mode-specific repo instructions ride the
  * outgoing user turn instead (see `chat-mode-directive.ts`), so toggling the
  * mode pill mid-chat leaves the conversation's cached prefix intact. Do not
  * re-introduce a mode branch here — `chat-turn-system-message.test.ts` asserts
- * byte equality across modes. Terminal Sentinel chats additionally receive the
- * required job-review contract on every request, independent of history.
+ * byte equality across modes.
  *
  * Callers decide *whether* a block applies by passing `undefined`; they do not
  * decide where it lands.
@@ -39,7 +37,6 @@ import type { SystemMessageConfig } from '@plusplusoneplusplus/coc-agent-sdk';
 import type { ChatProvider } from '../tasks/task-types';
 import { buildSourceLocationMarkdownLinkSystemMessage } from './prompt-builder';
 import { systemMessageBuilder } from './system-message-builder';
-import { SENTINEL_JOB_REVIEW_INSTRUCTIONS } from '@plusplusoneplusplus/coc-client';
 
 // ============================================================================
 // Types
@@ -52,8 +49,6 @@ export interface ChatTurnSystemMessageInput {
     provider: ChatProvider;
     /** Admin-configured global system prompt; `undefined` when unset. */
     globalSystemPrompt?: string;
-    /** Terminal dispatcher identity, not a switchable mode or child-output hint. */
-    sentinel?: boolean;
     /** Aggregated tool-guidance prose from the turn's tool bundle. */
     toolGuidance: string;
     /**
@@ -128,6 +123,5 @@ export function buildChatTurnSystemMessage(
         .appendToolGuidance(input.toolGuidance)
         .append(buildCodexAskUserDiscoveryBlock(input.provider, input.askUserAvailable))
         .appendNoteFile(input.notePath)
-        .append(input.sentinel ? SENTINEL_JOB_REVIEW_INSTRUCTIONS : undefined)
         .build();
 }

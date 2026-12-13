@@ -22,15 +22,11 @@ import type { QueueExecutorBridge } from '../core/api-handler';
 import { conversationExecutionAdmission, processOperationAdmission } from './process-operation-admission';
 import { pendingMessageTask } from './queued-pending-message';
 import { APIError, badRequest, internalError } from '../errors';
-import { normalizeChatMode, type ChatProvider } from '../tasks/task-types';
+import { type ChatProvider } from '../tasks/task-types';
 import { readActiveProviderSession, turnProviderAttribution } from './active-provider-session';
 
-export const SENTINEL_COMPACTION_INSTRUCTIONS = 'Preserve Sentinel’s active goals, unresolved asks, decisions, blockers and next actions. Retain explicit authorizations, their scope, cancellations and superseding instructions. Keep exact owner/workspace/conversation IDs and to-do/job IDs, links and status. Distinguish proposed, authorized, attempted, completed, failed and cancelled work. Never infer permission or success; remove stale details and duplication.';
-
-function resolveCompactionInstructions(proc: AIProcess, customInstructions?: string): string | undefined {
-    if (customInstructions?.trim()) return customInstructions;
-    if (normalizeChatMode(proc.metadata?.mode) === 'sentinel') return SENTINEL_COMPACTION_INSTRUCTIONS;
-    return undefined;
+function resolveCompactionInstructions(customInstructions?: string): string | undefined {
+    return customInstructions?.trim() ? customInstructions : undefined;
 }
 
 /** Terminal statuses: the only ones idle enough to compact. */
@@ -177,7 +173,7 @@ async function admitCompaction(
                 if (!bridge.getTask?.(input.id!)) await (bridge.enqueueAdmitted ?? bridge.enqueue).call(bridge, input);
             }
             const taskId = randomUUID();
-            const instructions = resolveCompactionInstructions(current, customInstructions) ?? customInstructions;
+            const instructions = resolveCompactionInstructions(customInstructions) ?? customInstructions;
             try {
                 await (bridge.enqueueAdmitted ?? bridge.enqueue).call(bridge, {
                     id: taskId, processId: current.id, type: 'chat', priority: 'normal',
@@ -219,7 +215,7 @@ async function admitCompaction(
     const guard = compactGuardError(proc);
     if (guard) throw guard;
     const id = proc.id;
-    const instructions = resolveCompactionInstructions(proc, customInstructions);
+    const instructions = resolveCompactionInstructions(customInstructions);
     const activeBinding = readActiveProviderSession(proc);
     const provider = activeBinding.provider as ChatProvider;
 

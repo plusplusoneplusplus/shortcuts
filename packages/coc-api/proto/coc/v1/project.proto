@@ -1,0 +1,164 @@
+syntax = "proto3";
+
+package coc.v1;
+
+import "coc/v1/common.proto";
+import "google/protobuf/field_mask.proto";
+import "google/protobuf/timestamp.proto";
+
+// ProjectService lists and edits projects: a named set of repos with one
+// orchestrator chat (the project chat) and its threads.
+service ProjectService {
+  rpc ListProjects(ListProjectsRequest) returns (ListProjectsResponse);
+  rpc GetProject(GetProjectRequest) returns (GetProjectResponse);
+  rpc CreateProject(CreateProjectRequest) returns (CreateProjectResponse);
+  rpc UpdateProject(UpdateProjectRequest) returns (UpdateProjectResponse);
+  // DeleteProject removes the project. Its chats stay, as chats with no project.
+  rpc DeleteProject(DeleteProjectRequest) returns (DeleteProjectResponse);
+  // ListRepos returns the repos and folders this server knows, for adding
+  // context to a project.
+  rpc ListRepos(ListReposRequest) returns (ListReposResponse);
+  // ListEnvironments returns where a project's chats can run.
+  rpc ListEnvironments(ListEnvironmentsRequest) returns (ListEnvironmentsResponse);
+  // WatchProjects streams the project list: every project first, then
+  // `synced` once, then each project again whole when it changes, and
+  // removals. Idle streams get a heartbeat every 15 seconds.
+  rpc WatchProjects(WatchProjectsRequest) returns (stream WatchProjectsResponse);
+}
+
+message Project {
+  // Opaque id.
+  string id = 1;
+  string name = 2;
+  // Icon and color keys the clients draw; empty = defaults.
+  string icon = 3;
+  string color = 4;
+  bool pinned = 5;
+  // Archived projects are hidden from the default list; nothing is deleted.
+  google.protobuf.Timestamp archived_at = 6;
+  repeated Repo repos = 7;
+  // Rules every chat in the project follows.
+  string instructions = 8;
+  // Default model for the project chat and for the threads it starts.
+  ModelChoice project_chat_model = 9;
+  ModelChoice thread_model = 10;
+  // The project chat's id; empty until the first message.
+  string project_chat_id = 11;
+  // Last activity of any chat in the project.
+  google.protobuf.Timestamp updated_at = 12;
+  // Number of threads waiting on the user.
+  int32 needs_you_count = 13;
+  // Continue threads automatically when a provider's usage limit resets.
+  // Unset = follow the server-wide setting.
+  optional bool usage_limit_auto_retry = 14;
+  // Where new chats run: empty = in the project's own folders on this
+  // server, "local" = a fresh sandbox on this server, otherwise the id of a
+  // remote server from ListEnvironments.
+  string environment_id = 15;
+}
+
+// A repo or folder attached to a project.
+message Repo {
+  string id = 1;
+  string name = 2;
+  // Absolute path on the server; empty when the folder is gone.
+  string root_path = 3;
+  // Remote URL, for example https://github.com/owner/repo; empty for a plain folder.
+  string remote_url = 4;
+  // This project's note about the repo.
+  string description = 5;
+  bool read_only = 6;
+  // True when the folder no longer exists on the server.
+  bool missing = 7;
+}
+
+message ListProjectsRequest {
+  bool include_archived = 1;
+  int32 page_size = 2;
+  string page_token = 3;
+}
+
+message ListProjectsResponse {
+  // Pinned first, then most recently active.
+  repeated Project projects = 1;
+  string next_page_token = 2;
+}
+
+message GetProjectRequest {
+  string id = 1;
+}
+
+message GetProjectResponse {
+  Project project = 1;
+}
+
+message CreateProjectRequest {
+  string name = 1;
+  // Ids of repos already known to the server.
+  repeated string repo_ids = 2;
+  string icon = 3;
+  string color = 4;
+}
+
+message CreateProjectResponse {
+  Project project = 1;
+}
+
+message UpdateProjectRequest {
+  // id plus the fields to change.
+  Project project = 1;
+  // Fields of project to write, for example "name" or "pinned". repos takes
+  // the full list of repo ids in project.repos.
+  google.protobuf.FieldMask update_mask = 2;
+}
+
+message UpdateProjectResponse {
+  Project project = 1;
+}
+
+message DeleteProjectRequest {
+  string id = 1;
+}
+
+message DeleteProjectResponse {}
+
+message WatchProjectsRequest {
+  bool include_archived = 1;
+}
+
+message WatchProjectsResponse {
+  oneof event {
+    // A project, whole. Replaces any earlier copy.
+    Project project = 1;
+    // A project this stream sent before that was deleted, or archived when
+    // include_archived is false.
+    string removed_project_id = 2;
+    // Sent once after the first full set of projects.
+    bool synced = 3;
+    // Sent every 15 seconds while nothing else is sent.
+    bool heartbeat = 4;
+  }
+}
+
+message ListReposRequest {}
+
+message ListReposResponse {
+  // By name.
+  repeated Repo repos = 1;
+}
+
+message Environment {
+  // Value for Project.environment_id.
+  string id = 1;
+  string name = 2;
+  // False when a remote server can't be reached right now.
+  bool available = 3;
+}
+
+message ListEnvironmentsRequest {}
+
+message ListEnvironmentsResponse {
+  // "This server's folders" (empty id) first, then a local sandbox ("local"),
+  // then remote servers.
+  repeated Environment environments = 1;
+}

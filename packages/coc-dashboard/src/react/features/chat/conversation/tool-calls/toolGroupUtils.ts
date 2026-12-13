@@ -10,6 +10,7 @@ import { getApplyPatchText, parseApplyPatchFileChanges } from '../../../../utils
 import { isRecord } from '../../../../utils/typeGuards';
 import { getCodexFileChanges, normalizeToolName } from './toolNormalization';
 import { isReactToolName } from '../reactions';
+import { isProjectInstructionsToolName } from './ProjectInstructionsLine';
 import { classifyShellCommand, type ShellSemanticFamily } from './shellCommandClassifier';
 
 export type ToolGroupCategory = 'read' | 'write' | 'shell' | 'agent';
@@ -245,7 +246,8 @@ function isNonBreakingTrailingTool(tool: ToolLike | undefined): boolean {
         || name === 'report_intent'
         || name === 'task_complete'
         || name === 'ask_user'
-        || isReactToolName(tool.toolName);
+        || isReactToolName(tool.toolName)
+        || isProjectInstructionsToolName(tool.toolName);
 }
 
 /**
@@ -833,7 +835,9 @@ export function filterWhisperChunks(
         }
         if (c.kind === 'tool' && c.toolId) {
             const tool = toolById.get(c.toolId);
-            if (tool && (tool.toolName === 'task_complete' || isVisibleAskUserTool(tool) || isActiveProgressTool(tool))) {
+            // An instructions update is an event row ("Updated project instructions · Manage"), never hidden in the summary.
+            if (tool && (tool.toolName === 'task_complete' || isVisibleAskUserTool(tool) || isActiveProgressTool(tool)
+                || isProjectInstructionsToolName(tool.toolName))) {
                 visibleTailIndices.add(i);
             }
         }

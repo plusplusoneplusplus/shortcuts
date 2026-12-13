@@ -12,9 +12,7 @@ const { client, events } = vi.hoisted(() => {
             crons: { list: vi.fn(), pause: vi.fn(), resume: vi.fn(), delete: vi.fn() },
             triggers: {
                 list: vi.fn(), pause: vi.fn(), resume: vi.fn(), delete: vi.fn(),
-                listSentinelTodo: vi.fn(), pauseSentinelTodo: vi.fn(), resumeSentinelTodo: vi.fn(), removeSentinelTodo: vi.fn(),
             },
-            sentinelTodos: { get: vi.fn(async () => ({ revision: 1, items: [] })) },
             processes: { get: vi.fn(), retryUsageLimitNow: vi.fn(), cancelUsageLimitRetry: vi.fn() },
             canvases: { list: async () => [] },
             events: { connect: ({ onMessage }: { onMessage: (message: unknown) => void }) => {

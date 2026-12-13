@@ -11,7 +11,6 @@ import {
 import { ProcessMessageDeliveryService } from '../../../src/server/processes/process-message-delivery-service';
 import { createMockProcessStore } from '../helpers/mock-process-store';
 import { createMockSDKService } from '../../helpers/mock-sdk-service';
-import { isSentinelProcess } from '../../../src/server/processes/auto-compact';
 
 const sdk = createMockSDKService();
 const compactSession = vi.fn();
@@ -112,7 +111,6 @@ describe('Chat auto-compact lifecycle', () => {
         // A later follow-up response is evaluated again with the same saved setting.
         await respond({ currentTokens: 950, tokenLimit: LIMIT });
         expect(compactTasks()).toHaveLength(2);
-        expect(isSentinelProcess(await current())).toBe(false);
     });
 
     it('stores exact non-round integer thresholds and fires only above them', async () => {

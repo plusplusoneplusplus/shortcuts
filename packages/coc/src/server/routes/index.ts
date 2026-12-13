@@ -9,7 +9,7 @@ import * as path from 'path';
 import { NativeDatabase } from '@plusplusoneplusplus/coc-native';
 import type { BackgroundScheduler } from '../schedule/background-scheduler';
 import type { Route } from '../types';
-import type { ProcessStore, TaskQueueManager, AIInvoker, CreateTaskInput } from '@plusplusoneplusplus/forge';
+import type { ProcessStore, TaskQueueManager, AIInvoker, CreateTaskInput, WorkspaceInfo } from '@plusplusoneplusplus/forge';
 import type { ISDKService } from '@plusplusoneplusplus/coc-agent-sdk';
 import { sdkServiceRegistry, CopilotSDKService, CodexSDKService, ClaudeSDKService, SDK_PROVIDER_CLAUDE, SDK_PROVIDER_CODEX, SDK_PROVIDER_OPENCODE, SDK_PROVIDER_FREEHAND } from '@plusplusoneplusplus/coc-agent-sdk';
 import { toQueueProcessId } from '@plusplusoneplusplus/forge';
@@ -137,12 +137,13 @@ import { registerRalphInputRoutes } from './ralph-input-routes';
 import { registerRalphSubmitRoutes } from './ralph-submit-routes';
 import { registerWorktreeRoutes } from './worktree-routes';
 import { registerRemoteProjectChatRoutes, registerSandboxRoutes } from '../sandboxes/sandbox-routes';
-import { RemoteProjectChats } from '../sandboxes/remote-project-chats';
-import { readRepoGroup } from '../workspaces/repo-group-workspace';
+import { RemoteProjectChats, projectCopySource } from '../sandboxes/remote-project-chats';
+import { readRepoGroup, updateRepoGroup } from '../workspaces/repo-group-workspace';
 import { resolveOwningProject } from '../workspaces/repo-group-chat-context';
 import { SandboxService } from '../sandboxes/sandbox-service';
 import { createServerList } from '../servers/server-list';
 import { createSandboxGitCredentials } from '../sandboxes/sandbox-git-credentials';
+import { createSandboxPullRequestStateReader, SANDBOX_PR_STATE_POLL_MS } from '../sandboxes/sandbox-pr-state';
 import { registerNativeCopilotSessionRoutes } from './native-copilot-session-routes';
 import { NativeCopilotSessionService } from '../native-copilot-sessions/native-copilot-session-service';
 import { createNativeCliSessionProviders } from '../native-copilot-sessions/native-cli-provider-registry';
@@ -161,6 +162,8 @@ import type { TriggerManager, TriggerEventEmit } from '../triggers/trigger-manag
 import { createClaudeMcpOAuthStore, createCodexMcpOAuthStore, registerMcpOauthRoutes } from '../mcp-oauth';
 import type { McpOauthManager } from '../mcp-oauth';
 import { registerAgentProvidersRoutes } from '../agent-providers/agent-providers-routes';
+import type { ProjectServiceDeps } from '../rpc/project-service';
+import type { ProviderServiceDeps } from '../rpc/provider-service';
 import { AgentProvidersQuotaCache } from '../agent-providers/quota-cache';
 import { QuotaPauseWatcher } from '../agent-providers/quota-pause-watcher';
 import { UsageLimitRetryService, type UsageLimitRetryWakeups } from '../agent-providers/usage-limit-retry';
@@ -287,7 +290,7 @@ export interface RegisterRoutesOptions {
     notesSearchService: NotesSearchService;
 }
 
-export function registerAllRoutes(routes: Route[], opts: RegisterRoutesOptions): { teamsMessagingManager: TeamsMessagingManager; whatsappMessagingManager: WhatsAppMessagingManager; workItemGitHubPullPoller: WorkItemGitHubPullPoller; workItemAzureBoardsPullPoller: WorkItemAzureBoardsPullPoller; autoPullManager: AutoPullManager; agentProvidersQuotaCache?: AgentProvidersQuotaCache; quotaPauseWatcher?: QuotaPauseWatcher; activeWorkspaceBackgroundRefresher: ActiveWorkspaceBackgroundRefresher; dreamIdleScheduler: DreamIdleScheduler; repoTreeService: RepoTreeService; startupReady: Promise<void>; teamsIc3OwnCommands?: ReturnType<typeof createTeamsIc3OwnCommandsRuntime>; teamsReactions?: { dispose(): Promise<void> }; canvasMutations: ReturnType<typeof registerCanvasRoutes>; remoteServerRuntime: RemoteServerSource } {
+export function registerAllRoutes(routes: Route[], opts: RegisterRoutesOptions): { teamsMessagingManager: TeamsMessagingManager; whatsappMessagingManager: WhatsAppMessagingManager; workItemGitHubPullPoller: WorkItemGitHubPullPoller; workItemAzureBoardsPullPoller: WorkItemAzureBoardsPullPoller; autoPullManager: AutoPullManager; agentProvidersQuotaCache?: AgentProvidersQuotaCache; quotaPauseWatcher?: QuotaPauseWatcher; activeWorkspaceBackgroundRefresher: ActiveWorkspaceBackgroundRefresher; dreamIdleScheduler: DreamIdleScheduler; repoTreeService: RepoTreeService; startupReady: Promise<void>; teamsIc3OwnCommands?: ReturnType<typeof createTeamsIc3OwnCommandsRuntime>; teamsReactions?: { dispose(): Promise<void> }; canvasMutations: ReturnType<typeof registerCanvasRoutes>; remoteServerRuntime: RemoteServerSource; rpc: { projects: ProjectServiceDeps; providers?: ProviderServiceDeps } } {
     const {
         store, bridge, queueFacade, scheduleManager, repoEventPoller,
         notesGitTimerManager,
@@ -451,7 +454,7 @@ export function registerAllRoutes(routes: Route[], opts: RegisterRoutesOptions):
     const enqueueWithResolvedDefaults = async (input: CreateTaskInput, admissionHeld = false): Promise<string> => {
         await prepareEnqueueTask(input);
         const taskId = await (admissionHeld ? bridge.enqueueAdmitted(input) : bridge.enqueue(input));
-        await claimProjectOrchestrator(input, taskId, { dataDir, store });
+        await claimProjectOrchestrator(input, taskId, { dataDir, store, bridge });
         return taskId;
     };
     const bridgeWithResolvedDefaults = Object.create(bridge) as MultiRepoQueueRouter;
@@ -716,6 +719,20 @@ export function registerAllRoutes(routes: Route[], opts: RegisterRoutesOptions):
         getDashboardDiscovery: () => getWsServer()?.dashboardDiscovery,
         trackMessagingJob: job => jobNotices.track(job),
         projectThreadModel: projectId => readRepoGroup(dataDir, projectId)?.models?.threads,
+        projectInstructions: {
+            read: projectId => {
+                const group = readRepoGroup(dataDir, projectId);
+                if (!group) throw new Error('Project not found');
+                return group.instructions;
+            },
+            write: async (projectId, instructions) => {
+                const updated = await updateRepoGroup(dataDir, store, projectId, { instructions: instructions || null });
+                if (!updated) throw new Error('Project not found');
+                getWsServer()?.broadcastProcessEvent({
+                    type: 'workspace-topology-changed', workspaceId: projectId, action: 'updated', timestamp: Date.now(),
+                });
+            },
+        },
     };
     opts.setSendToConversationRuntime?.(sendToConversationRuntime);
     registerProviderRoutes(routes, dataDir);
@@ -919,6 +936,7 @@ export function registerAllRoutes(routes: Route[], opts: RegisterRoutesOptions):
     }
 
     // Agent providers route — always registered, reads live config + SDK state.
+    let agentProvidersContext: Parameters<typeof registerAgentProvidersRoutes>[1] | undefined;
     if (opts.runtimeConfigService) {
         const agentProvidersCtx: Parameters<typeof registerAgentProvidersRoutes>[1] = {
             runtimeConfigService: opts.runtimeConfigService,
@@ -992,10 +1010,8 @@ export function registerAllRoutes(routes: Route[], opts: RegisterRoutesOptions):
             if (event.type === 'process-updated') usageLimitRetry.onProcessChanged(event.process);
         };
         registerUsageLimitRetryRoutes(routes, usageLimitRetry);
-        registerAgentProvidersRoutes(routes, {
-            ...agentProvidersCtx,
-            quotaCache: agentProvidersQuotaCache,
-        });
+        agentProvidersContext = { ...agentProvidersCtx, quotaCache: agentProvidersQuotaCache };
+        registerAgentProvidersRoutes(routes, agentProvidersContext);
     }
 
     registerMemoryRoutes(routes, dataDir);
@@ -1007,6 +1023,14 @@ export function registerAllRoutes(routes: Route[], opts: RegisterRoutesOptions):
     registerHeapRoutes(routes);
     registerMyWorkRoutes(routes, store, dataDir);
     registerMyLifeRoutes(routes, store, dataDir);
+    const projectExclusiveWriter = () =>
+        (opts.runtimeConfigService?.config ?? opts.resolvedConfig)?.features?.repoGroupExclusiveWriter === true;
+    const onProjectCreated = async (ws: WorkspaceInfo) => {
+        // Match the startup workspace sweep so a freshly created group can
+        // enqueue chats and host schedules without a server restart.
+        bridge.registerRepoId(ws.id, ws.rootPath);
+        await scheduleManager.registerWorkspacePath(ws.id, ws.rootPath);
+    };
     registerRepoGroupRoutes(routes, store, dataDir, {
         getWsServer,
         repoTreeService,
@@ -1017,14 +1041,8 @@ export function registerAllRoutes(routes: Route[], opts: RegisterRoutesOptions):
         }, workspaceId),
         getBotControlEnabled: () => getLiveFeatureFlags().botManagedConversationsEnabled === true,
         safePullDeps: createSafePullDepsFactory({ dataDir, getWsServer }),
-        getExclusiveWriterEnabled: () =>
-            (opts.runtimeConfigService?.config ?? opts.resolvedConfig)?.features?.repoGroupExclusiveWriter === true,
-        onGroupRegistered: async (ws) => {
-            // Match the startup workspace sweep so a freshly created group can
-            // enqueue chats and host schedules without a server restart.
-            bridge.registerRepoId(ws.id, ws.rootPath);
-            await scheduleManager.registerWorkspacePath(ws.id, ws.rootPath);
-        },
+        getExclusiveWriterEnabled: projectExclusiveWriter,
+        onGroupRegistered: onProjectCreated,
     });
 
     const resolveMessagingChatMode = createMessagingChatModeResolver(store, queueFacade);
@@ -1381,9 +1399,14 @@ export function registerAllRoutes(routes: Route[], opts: RegisterRoutesOptions):
             repoLimits: () => sandboxesConfig()?.repoLimits,
             minFreeBytes: () => (sandboxesConfig()?.minFreeGb ?? DEFAULT_CONFIG.sandboxes.minFreeGb) * 1024 ** 3,
             credentials: createSandboxGitCredentials({ dataDir }),
+            pullRequestState: createSandboxPullRequestStateReader({ dataDir }),
+            copySource: (sandbox, url) => projectCopySource(store, dataDir, sandbox.origin?.project, url),
+            projectName: projectId => readRepoGroup(dataDir, projectId)?.name,
+            serverLabel: identity => remoteServerRuntime.list().find(server => server.serverIdentity === identity)?.label,
         });
         registerSandboxRoutes(routes, sandboxService);
         sendToConversationRuntime.startSandboxThread = request => sandboxService.create(request);
+        sendToConversationRuntime.sandboxRepos = { add: (workspaceId, repo) => sandboxService.addRepoForWorkspace(workspaceId, repo) };
         sendToConversationRuntime.listServers = createServerList({
             remoteServers: remoteServerRuntime,
             localStatus: () => sandboxService.status({ forThisServer: true }),
@@ -1398,6 +1421,14 @@ export function registerAllRoutes(routes: Route[], opts: RegisterRoutesOptions):
             // Always on: resolved threads and expired parked sandboxes are handled even with idle cleanup off.
             enabled: () => true,
             run: async () => { await sandboxService.sweepIdle(idleDays()); },
+        });
+        // Sandbox PRs merged or closed outside CoC (e.g. on GitHub) leave
+        // "Ready for review" within a minute; dashboards re-list every 5s.
+        opts.backgroundScheduler?.register({
+            id: 'sandboxes:pr-state',
+            when: { every: SANDBOX_PR_STATE_POLL_MS },
+            enabled: () => true,
+            run: async () => { await sandboxService.refreshPullRequestStates(); },
         });
         // Local projects whose chats run in sandboxes (group.json runOn): on a
         // remote server, or on this one (runOn.serverId 'local').
@@ -1590,5 +1621,14 @@ export function registerAllRoutes(routes: Route[], opts: RegisterRoutesOptions):
 
     return { teamsMessagingManager, whatsappMessagingManager, workItemGitHubPullPoller, workItemAzureBoardsPullPoller, autoPullManager, agentProvidersQuotaCache, quotaPauseWatcher, activeWorkspaceBackgroundRefresher, dreamIdleScheduler, repoTreeService,
         startupReady: Promise.all([remoteResultsReady, remoteReturnReady]).then(() => undefined),
-        teamsIc3OwnCommands, teamsReactions, canvasMutations, remoteServerRuntime };
+        teamsIc3OwnCommands, teamsReactions, canvasMutations, remoteServerRuntime,
+        rpc: {
+            projects: {
+                dataDir, store, onProjectCreated, exclusiveWriter: projectExclusiveWriter, remoteServers: remoteServerRuntime,
+                onProjectChanged: (workspaceId, action) => getWsServer()?.broadcastProcessEvent({
+                    type: 'workspace-topology-changed', workspaceId, action, timestamp: Date.now(),
+                }),
+            },
+            ...(agentProvidersContext ? { providers: { agentProviders: agentProvidersContext, getDefaultProvider: concreteDefaultProvider } } : {}),
+        } };
 }

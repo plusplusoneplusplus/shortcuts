@@ -39,8 +39,12 @@ import type {
     SandboxFirstChat,
     SandboxFirstChatRequest,
     SandboxInfo,
+    SandboxOverviewRow,
+    SandboxPullRequest,
+    SandboxPullRequestState,
     SandboxRepo,
 } from '@plusplusoneplusplus/coc-client';
+import { isPullRequestSettled } from '@plusplusoneplusplus/coc-client';
 import { DocumentCollection } from '../storage/document-collection';
 import { PROJECT_INSTRUCTIONS_MAX_LENGTH } from '../workspaces/repo-group-workspace';
 import { createPullRequest, type CreatePullRequestInput, type CreatePullRequestResult } from '../git/create-pull-request-service';
@@ -68,10 +72,21 @@ export interface SandboxServiceOptions {
     runSetup?: SandboxSetupRunner;
     /** This server's Git sign-ins for clone/fetch (GitHub, Azure DevOps). */
     credentials?: GitCredentialSource;
+    /**
+     * Ignored files to copy into a repo a local sandbox adds on demand, from the
+     * project's own folder for that repo (`sandboxSetup.copy`).
+     */
+    copySource?: (sandbox: SandboxInfo, url: string) => Promise<SandboxCopySource | undefined>;
+    /** Name of one of this server's projects (repo groups), for the overview. */
+    projectName?: (projectId: string) => string | undefined;
+    /** Label of a registered remote server by its identity, for the overview. */
+    serverLabel?: (serverIdentity: string) => string | undefined;
     /** Opens a pull request from a worktree's current branch (tests replace it). */
     createPr?: (input: CreatePullRequestInput) => Promise<CreatePullRequestResult>;
     /** Queue a sandbox thread's first chat in its ready sandbox; resolves to the process id. Absent: create refuses `firstChat`. */
     startChat?: (sandbox: SandboxInfo, request: SandboxFirstChatRequest) => Promise<string>;
+    /** Reads a pull request's current state by URL (see {@link SandboxService.refreshPullRequestStates}). */
+    pullRequestState?: (url: string) => Promise<SandboxPullRequestState>;
     now?: () => string;
 }
 
@@ -222,6 +237,50 @@ export class SandboxService {
     }
 
     /**
+     * Every sandbox on this machine that still exists, for Admin > Sandboxes:
+     * who made it, its repos, chats, PRs and last activity. Newest activity
+     * first. Answers whether or not hosting for other servers is on.
+     */
+    async overview(): Promise<SandboxOverviewRow[]> {
+        const rows = await Promise.all(this.manager.list().filter(record => record.status !== 'removed').map(async record => {
+            const processes = await this.options.store.getAllProcesses({ workspaceId: record.workspaceId, exclude: ['conversation', 'toolCalls'] })
+                .catch(() => []);
+            const chats = processes.map(proc => toSandboxChat(proc));
+            const activityAt = [record.updatedAt, ...chats.map(chat => chat.activityAt)]
+                .filter((value): value is string => typeof value === 'string' && !Number.isNaN(Date.parse(value)))
+                .reduce((latest, value) => Date.parse(value) > Date.parse(latest) ? value : latest, record.updatedAt);
+            const origin = record.origin;
+            const projectName = record.local && origin?.project ? this.options.projectName?.(origin.project) : undefined;
+            const serverLabel = !record.local && origin?.server ? this.options.serverLabel?.(origin.server) : undefined;
+            const prs = record.repos.flatMap(repo => repo.pullRequest ? [{ name: repo.name, url: repo.pullRequest.url }] : []);
+            const row: SandboxOverviewRow = {
+                id: record.id,
+                title: record.title,
+                status: record.status,
+                branch: record.branch,
+                repos: record.repos.map(repo => repo.name),
+                ...(record.available?.length ? { availableRepos: record.available.map(repo => repo.name) } : {}),
+                usedBy: {
+                    local: record.local === true,
+                    ...(origin?.server ? { server: origin.server } : {}),
+                    ...(serverLabel ? { serverLabel } : {}),
+                    ...(origin?.project ? { projectId: origin.project } : {}),
+                    ...(projectName ? { projectName } : {}),
+                },
+                chats,
+                ...(prs.length ? { pullRequests: prs } : {}),
+                ...(record.sizeBytes !== undefined ? { sizeBytes: record.sizeBytes } : {}),
+                createdAt: record.createdAt,
+                activityAt,
+                ...(record.parkedAt ? { parkedAt: record.parkedAt } : {}),
+                ...(record.error ? { error: record.error } : {}),
+            };
+            return row;
+        }));
+        return rows.sort((a, b) => Date.parse(b.activityAt) - Date.parse(a.activityAt));
+    }
+
+    /**
      * Remove a sandbox: its worktrees, its branch, its folder and its hidden
      * workspace. Refused while a chat in it is running, and, without `force`,
      * while a writable worktree has uncommitted changes.
@@ -229,6 +288,25 @@ export class SandboxService {
     async remove(id: string, options: { force?: boolean } = {}): Promise<SandboxInfo> {
         this.assertEnabled(this.manager.get(id));
         return this.manager.release(id, options);
+    }
+
+    /**
+     * Check out one of the sandbox's available repos (folder name or URL) on
+     * its branch. A local sandbox also copies in the project's ignored files for it.
+     */
+    async addRepo(id: string, repo: string): Promise<{ sandbox: SandboxInfo; repo: SandboxRepo; added: boolean }> {
+        const record = this.manager.get(id);
+        this.assertEnabled(record);
+        const entry = record?.available?.find(r => r.name.toLowerCase() === String(repo ?? '').trim().toLowerCase() || r.url === repo);
+        const copy = record?.local && entry && this.options.copySource ? await this.options.copySource(record, entry.url).catch(() => undefined) : undefined;
+        const result = await this.manager.addRepo(id, repo, copy ? { copy } : {});
+        return { ...result, sandbox: await this.withChats(result.sandbox) };
+    }
+
+    /** `addRepo` for the sandbox behind a hidden workspace id (`sandbox-<id>`), as a sandbox chat's tool calls it. */
+    async addRepoForWorkspace(workspaceId: string, repo: string): Promise<{ sandbox: SandboxInfo; repo: SandboxRepo; added: boolean }> {
+        if (!isSandboxWorkspaceId(workspaceId)) {throw new SandboxError(400, 'This chat does not run in a sandbox');}
+        return this.addRepo(workspaceId.slice(SANDBOX_WORKSPACE_PREFIX.length), repo);
     }
 
     /**
@@ -338,13 +416,50 @@ export class SandboxService {
         return this.manager.sweepIdle(idleDays, record => hosting || record.local === true);
     }
 
+    /**
+     * Re-read every open or draft sandbox PR and save the ones whose state
+     * changed, so a PR merged or closed outside CoC moves its thread out of
+     * "Ready for review". Merged and closed PRs are never read again (a new
+     * Create PRs records a fresh state). Read failures are skipped until the
+     * next run. Returns how many PRs changed.
+     */
+    async refreshPullRequestStates(): Promise<number> {
+        const read = this.options.pullRequestState;
+        if (!read) {return 0;}
+        let changed = 0;
+        for (const record of this.manager.list()) {
+            if (record.status === 'removed' || !record.repos.some(r => r.pullRequest && !isPullRequestSettled(r.pullRequest))) {continue;}
+            let dirty = false;
+            const repos: SandboxRepo[] = [];
+            for (const repo of record.repos) {
+                const pr = repo.pullRequest;
+                if (!pr || isPullRequestSettled(pr)) { repos.push(repo); continue; }
+                let state: SandboxPullRequestState;
+                try { state = await read(pr.url); } catch { repos.push(repo); continue; }
+                if (state === (pr.state ?? 'open')) { repos.push(repo); continue; }
+                repos.push({ ...repo, pullRequest: { ...pr, state, stateAt: this.now() } });
+                dirty = true;
+                changed++;
+            }
+            // Re-read just before saving so a concurrent change (a new PR, removal) is not lost.
+            const latest = this.manager.get(record.id);
+            if (!dirty || !latest || latest.status === 'removed') {continue;}
+            const merged = latest.repos.map(repo => {
+                const next = repos.find(r => r.name === repo.name)?.pullRequest;
+                return next && repo.pullRequest?.url === next.url ? { ...repo, pullRequest: next } : repo;
+            });
+            this.manager.save({ ...latest, repos: merged });
+        }
+        return changed;
+    }
+
     // ------------------------------------------------------------------
 
     private async openPullRequest(
         repo: SandboxRepo,
         options: { title: string; body?: string; draft: boolean },
         createPr: (input: CreatePullRequestInput) => Promise<CreatePullRequestResult>,
-    ): Promise<{ result: SandboxPullRequestResult; pullRequest?: { url: string; id: number } }> {
+    ): Promise<{ result: SandboxPullRequestResult; pullRequest?: SandboxPullRequest }> {
         try {
             if (await this.manager.isDirty(repo)) {return { result: { name: repo.name, outcome: 'uncommitted' } };}
             if (!(await this.manager.hasCommits(repo))) {return { result: { name: repo.name, outcome: 'no-changes' } };}
@@ -357,7 +472,7 @@ export class SandboxService {
             });
             return {
                 result: { name: repo.name, outcome: pr.existing ? 'existing' : 'created', url: pr.url },
-                pullRequest: { url: pr.url, id: pr.id },
+                pullRequest: { url: pr.url, id: pr.id, state: options.draft ? 'draft' : 'open', stateAt: this.now() },
             };
         } catch (error) {
             const message = error instanceof Error ? error.message : String(error);

@@ -1,0 +1,140 @@
+syntax = "proto3";
+
+package coc.v1;
+
+import "google/protobuf/timestamp.proto";
+
+// DeviceService pairs phones with this server by QR code and keeps track of
+// them. The server opens a short pairing window and shows a QR code that
+// carries a PairingPayload; the phone scans it, reaches the server over SSH or
+// a Dev Tunnel, and calls RegisterDevice. The phone never signs in anywhere:
+// for Dev Tunnels the server mints and renews its connect tokens.
+service DeviceService {
+  // Opens a pairing window (10 minutes) and returns the QR code's contents.
+  rpc StartPairing(StartPairingRequest) returns (StartPairingResponse);
+  // Closes a pairing window early and removes its one-time SSH key.
+  rpc CancelPairing(CancelPairingRequest) returns (CancelPairingResponse);
+  // Called by the phone with the secret from the QR code. Ends the window.
+  rpc RegisterDevice(RegisterDeviceRequest) returns (RegisterDeviceResponse);
+  // Called by a Dev Tunnel phone before its token expires.
+  rpc RenewTunnelAccess(RenewTunnelAccessRequest) returns (RenewTunnelAccessResponse);
+  rpc ListDevices(ListDevicesRequest) returns (ListDevicesResponse);
+  // Removes a phone: its SSH key leaves authorized_keys and its tunnel token
+  // is no longer renewed (a token already issued lasts until it expires).
+  rpc RemoveDevice(RemoveDeviceRequest) returns (RemoveDeviceResponse);
+}
+
+enum PairingMode {
+  PAIRING_MODE_UNSPECIFIED = 0;
+  PAIRING_MODE_SSH = 1;
+  PAIRING_MODE_DEV_TUNNEL = 2;
+}
+
+message StartPairingRequest {
+  PairingMode mode = 1;
+  // SSH only: the host name or public IP the phone dials. Required.
+  string ssh_host = 2;
+  // SSH only; default 22.
+  int32 ssh_port = 3;
+  // SSH only; default the user this server runs as.
+  string ssh_user = 4;
+}
+
+message StartPairingResponse {
+  string pairing_id = 1;
+  // Text to show as the QR code: "coc-pair:" + base64url(PairingPayload JSON).
+  string qr_text = 2;
+  google.protobuf.Timestamp expires_at = 3;
+}
+
+// What the QR code carries, as protobuf JSON.
+message PairingPayload {
+  int32 version = 1;
+  // Server name and identity (ServerService.GetServer), to label the entry.
+  string server_name = 2;
+  string server_identity = 3;
+  // One-time secret for RegisterDevice.
+  string pairing_secret = 4;
+  google.protobuf.Timestamp expires_at = 5;
+  oneof connection {
+    SshPairing ssh = 6;
+    TunnelPairing tunnel = 7;
+  }
+}
+
+message SshPairing {
+  string host = 1;
+  int32 port = 2;
+  string user = 3;
+  // Accepted host key fingerprints, OpenSSH style ("SHA256:…"). The phone
+  // refuses a host key that isn't listed: no trust-on-first-use prompt.
+  repeated string host_key_fingerprints = 4;
+  // One-time Ed25519 private key (32-byte seed, base64). It may only forward
+  // to the CoC port and is removed once the phone registers its own key or
+  // the window closes.
+  string bootstrap_key = 5;
+  // Port of coc serve on the host, reached as 127.0.0.1:<remote_port>.
+  int32 remote_port = 6;
+}
+
+message TunnelPairing {
+  // https://<code>-<port>.<cluster>.devtunnels.ms
+  string url = 1;
+  // Send as "X-Tunnel-Authorization: tunnel <token>".
+  string token = 2;
+  google.protobuf.Timestamp token_expires_at = 3;
+}
+
+message CancelPairingRequest {
+  string pairing_id = 1;
+}
+
+message CancelPairingResponse {}
+
+message RegisterDeviceRequest {
+  string pairing_secret = 1;
+  // Shown in the server's device list, for example "Yiheng's iPhone".
+  string name = 2;
+  // SSH only: the phone's own public key in authorized_keys form
+  // ("ecdsa-sha2-nistp256 AAAA…" or "ssh-ed25519 AAAA…").
+  string public_key = 3;
+}
+
+message RegisterDeviceResponse {
+  Device device = 1;
+  // Kept by the phone; proves it is this device to RenewTunnelAccess.
+  string device_secret = 2;
+  // Dev Tunnel only: a fresh token.
+  string tunnel_token = 3;
+  google.protobuf.Timestamp tunnel_token_expires_at = 4;
+}
+
+message RenewTunnelAccessRequest {
+  string device_id = 1;
+  string device_secret = 2;
+}
+
+message RenewTunnelAccessResponse {
+  string token = 1;
+  google.protobuf.Timestamp expires_at = 2;
+}
+
+message Device {
+  string id = 1;
+  string name = 2;
+  PairingMode mode = 3;
+  google.protobuf.Timestamp paired_at = 4;
+  google.protobuf.Timestamp last_seen_at = 5;
+}
+
+message ListDevicesRequest {}
+
+message ListDevicesResponse {
+  repeated Device devices = 1;
+}
+
+message RemoveDeviceRequest {
+  string id = 1;
+}
+
+message RemoveDeviceResponse {}

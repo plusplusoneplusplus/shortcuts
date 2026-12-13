@@ -3,7 +3,7 @@ import * as path from 'path';
 import { create } from '@bufbuild/protobuf';
 import { timestampFromDate } from '@bufbuild/protobuf/wkt';
 import type { ConnectRouter } from '@connectrpc/connect';
-import { GetServerResponseSchema, ServerSchema, ServerService } from '@plusplusoneplusplus/coc-api';
+import { API_VERSION, GetServerResponseSchema, ServerSchema, ServerService } from '@plusplusoneplusplus/coc-api';
 
 export interface ServerServiceDeps {
     /** Current display name (configured server name or short host name). */
@@ -11,6 +11,8 @@ export interface ServerServiceDeps {
     version: string;
     identity: string;
     startedAt: Date;
+    /** Global `chat.usageLimitAutoRetry` (default on). */
+    usageLimitAutoRetry?: () => boolean;
 }
 
 export function registerServerService(router: ConnectRouter, deps: ServerServiceDeps): void {
@@ -22,6 +24,8 @@ export function registerServerService(router: ConnectRouter, deps: ServerService
                     version: deps.version,
                     identity: deps.identity,
                     startedAt: timestampFromDate(deps.startedAt),
+                    apiVersion: API_VERSION,
+                    usageLimitAutoRetry: deps.usageLimitAutoRetry?.() ?? true,
                 }),
             });
         },

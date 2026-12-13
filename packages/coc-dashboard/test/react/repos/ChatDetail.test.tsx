@@ -3677,43 +3677,6 @@ describe('ChatDetail — onHeaderMetadataChange', () => {
     });
 });
 
-describe('ChatDetail — Sentinel additional instructions target', () => {
-    const instructionReads = () => fetchMock.mock.calls.filter(([url]) => String(url).includes('/additional-instructions'));
-    const lastTarget = (publish: ReturnType<typeof vi.fn>) => publish.mock.calls.at(-1)?.[0]?.additionalInstructionsTarget;
-
-    it('omits the editor target for a non-Sentinel chat', async () => {
-        const publish = vi.fn();
-        setupStandardFetch(makeTask(), makeProcess({ metadata: { workspaceId: 'ws-owner', mode: 'ask' } }));
-        render(<Wrap><ChatDetail taskId="task-1" workspaceId="ws-owner" hideHeader onHeaderMetadataChange={publish} /></Wrap>);
-        await waitFor(() => expect(publish.mock.calls.at(-1)?.[0]?.toolInventoryTarget).toBeDefined());
-        expect(lastTarget(publish)).toBeUndefined();
-    });
-
-    it('offers the editor target for a Sentinel chat', async () => {
-        const publish = vi.fn();
-        setupStandardFetch(makeTask(), makeProcess({ metadata: { workspaceId: 'ws-owner', mode: 'sentinel' } }));
-        render(<Wrap><ChatDetail taskId="task-1" workspaceId="ws-owner" hideHeader onHeaderMetadataChange={publish} /></Wrap>);
-        await waitFor(() => expect(lastTarget(publish)).toMatchObject({ workspaceId: 'ws-owner', processId: 'proc-1' }));
-    });
-
-    it('routes a group member Sentinel chat to its scoped owner without reading while closed', async () => {
-        const publish = vi.fn();
-        const owner = { workspaceId: 'ws-member', selectionId: 'remote:server-a:ws-member', baseUrl: 'https://owner.example.test' };
-        setupStandardFetch(makeTask(), makeProcess({ metadata: { workspaceId: 'ws-member', mode: 'sentinel' } }));
-        render(<Wrap><WorkspaceOwnerContext.Provider value={owner}>
-            <ChatDetail taskId="task-1" workspaceId="ws-member" sourceSelectionId="remote:server-b:ws-member"
-                sourceBaseUrl="https://other.example.test" hideHeader onHeaderMetadataChange={publish} />
-        </WorkspaceOwnerContext.Provider></Wrap>);
-        await waitFor(() => expect(lastTarget(publish)).toBeDefined());
-        const target = lastTarget(publish);
-        expect(target).toMatchObject({ workspaceId: 'ws-member', processId: 'proc-1' });
-        expect(target.client).toBe(publish.mock.calls.at(-1)![0].toolInventoryTarget.client);
-        expect(instructionReads()).toHaveLength(0);
-        await target.client.processes.getAdditionalInstructions(target.processId, { workspace: target.workspaceId }).catch(() => undefined);
-        expect(String(instructionReads()[0][0])).toBe(`${owner.baseUrl}/api/processes/proc-1/additional-instructions?workspace=ws-member`);
-    });
-});
-
 describe('ChatDetail — tool inventory owner target', () => {
     const inventoryReads = () => fetchMock.mock.calls.filter(([url]) => String(url).includes('/tool-inventory'));
 

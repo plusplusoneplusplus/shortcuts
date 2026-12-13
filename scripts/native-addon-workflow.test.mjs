@@ -481,7 +481,9 @@ test("pull requests run macOS only when native or desktop code changes", () => {
 
 // Most pull requests never touch the Rust, and rebuilding it took 15-40 minutes
 // on the critical path. The binaries are restored from an earlier run with the
-// same inputs; actions/cache saves them only once the whole job succeeded.
+// same Rust inputs; actions/cache saves them only once the whole job succeeded.
+// A change to the TypeScript wrappers or tests reuses them and reruns only the
+// N-API suite; a separate marker skips that too when the whole package passed.
 test("coc-native reuses binaries built from the same sources", () => {
     const steps = stepsOf("coc-native");
     const named = (name) => {
@@ -489,28 +491,51 @@ test("coc-native reuses binaries built from the same sources", () => {
         assert.ok(found, `coc-native has no step named ${name}`);
         return found;
     };
+    const binInputs = ["steps.native-key.outputs.rustc", "'packages/coc-native/rust/**'", "'!packages/coc-native/rust/target/**'",
+        "'packages/coc-native/scripts/**'", "'packages/coc-native/src/native-bindings.ts'", "'packages/coc-native/package.json'",
+        "'scripts/stage-native-binaries.mjs'", "runner.os", "runner.arch"];
     const cache = named("Reuse native binaries built from the same sources");
     assert.equal(cache.id, "native-cache");
     assert.equal(cache.uses, "actions/cache@v5");
-    for (const input of ["steps.native-key.outputs.rustc", "'packages/coc-native/rust/**'", "'!packages/coc-native/rust/target/**'",
-        "'packages/coc-native/scripts/**'", "'packages/coc-native/src/**'", "'packages/coc-native/test/**'", "'packages/coc-native/package.json'",
-        "'packages/coc-native/tsconfig.json'", "'packages/coc-native/vitest.config.ts'", "'scripts/stage-native-binaries.mjs'", "runner.os", "runner.arch"]) {
+    for (const input of binInputs) {
         assert.ok(cache.with.key.includes(input), `the native cache key must cover ${input}`);
+    }
+    for (const input of ["'packages/coc-native/src/**'", "'packages/coc-native/test/**'", "'packages/coc-native/tsconfig.json'", "'packages/coc-native/vitest.config.ts'"]) {
+        assert.ok(!cache.with.key.includes(input), `a change to ${input} must not rebuild the Rust`);
     }
     const paths = cache.with.path.trim().split("\n");
     for (const binary of ["*.node", "coc-symbols-lsp.*", "skiff.*.exe", "skiff.darwin-*", "rust/target/debug/skiff"]) {
         assert.ok(paths.includes(`packages/coc-native/${binary}`), `the native cache must hold ${binary}`);
     }
+
+    const tested = named("Look up a passing N-API run on the same sources");
+    assert.equal(tested.id, "native-tested");
+    assert.equal(tested.uses, "actions/cache/restore@v5");
+    assert.equal(tested.with["lookup-only"], true);
+    for (const input of [...binInputs.filter((input) => !input.includes("native-bindings")), "'packages/coc-native/src/**'", "'packages/coc-native/test/**'",
+        "'packages/coc-native/tsconfig.json'", "'packages/coc-native/vitest.config.ts'"]) {
+        assert.ok(tested.with.key.includes(input), `the tested marker key must cover ${input}`);
+    }
+
     const miss = "steps.native-cache.outputs.cache-hit != 'true'";
-    const gated = steps.slice(steps.indexOf(cache) + 1, steps.indexOf(named("Verify both native binaries survived the suite")));
+    const untested = `${miss} || steps.native-tested.outputs.cache-hit != 'true'`;
+    const gated = steps.slice(steps.indexOf(tested) + 1, steps.indexOf(named("Verify both native binaries survived the suite")));
     assert.deepEqual(gated.map((step) => step.name), ["Build the debug browser helper", "Install dependencies",
         "Build the addon", "Build the Intel WKWebView helper", "Check the generated bindings are current", "Run N-API boundary and parity tests"]);
     for (const step of gated) {
-        assert.ok(step.if?.startsWith(miss), `${step.name} must be skipped on a cache hit`);
+        const runsWhenUntested = ["Install dependencies", "Run N-API boundary and parity tests"].includes(step.name);
+        if (runsWhenUntested) assert.equal(step.if, untested, `${step.name} must run whenever this tree is untested`);
+        else assert.ok(step.if?.startsWith(miss), `${step.name} must be skipped on a binary cache hit`);
     }
     for (const name of ["Verify both native binaries survived the suite", "Upload the native binaries"]) {
         assert.equal(named(name).if, undefined, `${name} must run on a cache hit too`);
     }
+
+    const save = named("Save the passing N-API run");
+    assert.equal(save.uses, "actions/cache/save@v5");
+    assert.equal(save.with.key, "${{ steps.native-tested.outputs.cache-primary-key }}");
+    assert.equal(save.with.path, tested.with.path);
+    assert.ok(steps.indexOf(save) > steps.indexOf(named("Upload the native binaries")), "the marker is saved only after every other step passed");
 });
 
 // The Rust lint and crate suites took about 10 of the native build's minutes,

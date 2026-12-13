@@ -106,7 +106,7 @@ interface SandboxHost {
     /** False while a remote is offline. */
     reachable: boolean;
     /** `copy` (one entry per repo) is honoured only by this server's own sandboxes. */
-    create(body: { repos: SandboxRepoRequest[]; title: string; origin: { server: string; project: string } }, copy: Array<SandboxCopySource | undefined>): Promise<SandboxInfo | undefined>;
+    create(body: { repos: SandboxRepoRequest[]; available?: SandboxRepoRequest[]; title: string; origin: { server: string; project: string } }, copy: Array<SandboxCopySource | undefined>): Promise<SandboxInfo | undefined>;
     get(id: string): Promise<SandboxInfo | undefined>;
     list(origin: string): Promise<SandboxInfo[]>;
     /** Queue a chat body; resolves to the process id. */
@@ -119,6 +119,33 @@ interface SandboxHost {
     startThread?(body: CreateSandboxRequest): Promise<SandboxInfo | undefined>;
     /** Base URL the dashboard reads chats from; absent for this server. */
     baseUrl?: string;
+}
+
+/**
+ * The repos a new project sandbox checks out, and the ones it can add later:
+ * the project's first writable repo (or its first repo) up front, the rest on demand.
+ */
+export function splitSandboxRepos(repos: SandboxRepoRequest[]): { checkout: SandboxRepoRequest[]; available: SandboxRepoRequest[] } {
+    const main = repos.find(repo => !repo.readOnly) ?? repos[0];
+    return main ? { checkout: [main], available: repos.filter(repo => repo !== main) } : { checkout: [], available: [] };
+}
+
+/**
+ * The project's own setup for one of its repos, by URL: the ignored files to
+ * copy in from the project folder (local sandboxes only). Used when a sandbox
+ * adds a repo on demand.
+ */
+export async function projectCopySource(store: ProcessStore, dataDir: string, projectId: string | undefined, url: string): Promise<SandboxCopySource | undefined> {
+    const group = projectId ? readRepoGroup(dataDir, projectId) : undefined;
+    if (!group) return undefined;
+    const key = (u: string) => { const parsed = parseSandboxRepoUrl(u); return parsed.ok ? repoKey(parsed.value) : u.trim(); };
+    const want = key(url);
+    for (const ws of await store.getWorkspaces()) {
+        if (!group.members.includes(ws.id) || !ws.remoteUrl || key(ws.remoteUrl) !== want) continue;
+        const setup = group.sandboxSetup?.[ws.id];
+        return setup?.copy && ws.rootPath ? { from: ws.rootPath, patterns: setup.copy } : undefined;
+    }
+    return undefined;
 }
 
 export class RemoteProjectChats {
@@ -179,6 +206,9 @@ export class RemoteProjectChats {
         }
         if (missing.length > 0) throw new SandboxError(400, `These repos have no remote URL, so they can't run in a sandbox: ${missing.join(', ')}`);
         if (repos.length === 0) throw new SandboxError(400, 'Add a repo to the project first');
+        // Only the main repo is checked out up front; the chat adds the others when it needs them.
+        const { checkout, available } = splitSandboxRepos(repos);
+        const checkoutCopy = checkout.map(repo => copy[repos.indexOf(repo)]);
 
         // A thread that names no model gets the project's default thread model.
         const preset = !request.provider && !request.model && !request.effortTier ? group.models?.threads : undefined;
@@ -206,9 +236,10 @@ export class RemoteProjectChats {
         };
         let sandbox: SandboxInfo | undefined;
         try {
+            const createBody = { repos: checkout, ...(available.length > 0 ? { available } : {}), title, origin };
             sandbox = host.startThread
-                ? await host.startThread({ repos, title, origin, requestId: linkId, firstChat: firstChat() })
-                : await host.create({ repos, title, origin }, copy);
+                ? await host.startThread({ ...createBody, requestId: linkId, firstChat: firstChat() })
+                : await host.create(createBody, checkoutCopy);
         } catch (error) {
             // This server's own limit and validation errors keep their status.
             if (error instanceof SandboxError) throw error;
@@ -269,7 +300,7 @@ export class RemoteProjectChats {
                     ...publicLink(link, host?.label),
                     online: live !== undefined,
                     ...(live && host?.baseUrl ? { baseUrl: host.baseUrl } : {}),
-                    ...(sandbox ? { sandboxStatus: sandbox.status, branch: sandbox.branch, ...pullRequestsOf(sandbox), ...setupFailuresOf(sandbox) } : live ? { sandboxStatus: 'removed' as const } : {}),
+                    ...(sandbox ? { sandboxStatus: sandbox.status, branch: sandbox.branch, ...pullRequestsOf(sandbox), ...setupFailuresOf(sandbox), ...(sandbox.available?.length ? { availableRepos: sandbox.available.map(r => r.name) } : {}) } : live ? { sandboxStatus: 'removed' as const } : {}),
                     ...(chat ? {
                         chatStatus: chat.status,
                         ...(chat.title ? { title: chat.title } : {}),
@@ -487,7 +518,9 @@ function otherChatsOf(sandbox: SandboxInfo | undefined, processId: string | unde
     return others.length > 0 ? { sandboxChats: others } : {};
 }
 
-function pullRequestsOf(sandbox: SandboxInfo): { pullRequests?: Array<{ name: string; url: string }> } {
-    const prs = sandbox.repos.flatMap(repo => repo.pullRequest ? [{ name: repo.name, url: repo.pullRequest.url }] : []);
+function pullRequestsOf(sandbox: SandboxInfo): Pick<RemoteProjectChat, 'pullRequests'> {
+    const prs = sandbox.repos.flatMap(repo => repo.pullRequest
+        ? [{ name: repo.name, url: repo.pullRequest.url, ...(repo.pullRequest.state ? { state: repo.pullRequest.state } : {}) }]
+        : []);
     return prs.length > 0 ? { pullRequests: prs } : {};
 }
