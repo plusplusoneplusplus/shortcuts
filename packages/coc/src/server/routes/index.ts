@@ -188,7 +188,6 @@ import { WhatsAppAnswerRelay, createWhatsAppNoticeTransport, createWhatsAppQuest
 import type { ConnectorEcho } from '../messaging/connector-echo';
 import { MessagingJobNotices } from '../messaging/job-notices';
 import { createAutoCompactionOrigins } from '../messaging/auto-compaction-origins';
-import { createMessagingHandOff } from '../messaging/job-handoff';
 import { AskUserQuestionRelayHub, type AskUserQuestionRelay } from '../messaging/ask-user-relay';
 import { createTeamsIc3OwnCommandLaunch } from '../messaging/teams-ic3-own-command-launch';
 import { createTeamsIc3OwnCommandsRuntime } from '../messaging/teams-ic3-own-commands-runtime';
@@ -520,9 +519,6 @@ export function registerAllRoutes(routes: Route[], opts: RegisterRoutesOptions):
         getTask: taskId => bridge.getTask(taskId),
     };
     const registerSentinelDelegation = createSentinelDelegationEnqueue(sentinelDelegationDeps);
-    // Phone hand-offs are explicit user commands, not Sentinel tool launches,
-    // so they register as delegations without to-do item admission.
-    const registerMessagingHandOff = createSentinelDelegationEnqueue(sentinelDelegationDeps);
     const enqueueSentinelDelegation: ReturnType<typeof createSentinelDelegationEnqueue> = async (input, enqueue) => {
         // Recovery must finish before a new registration can look like an interrupted launch.
         await delegatedResultsRestored;
@@ -1068,17 +1064,6 @@ export function registerAllRoutes(routes: Route[], opts: RegisterRoutesOptions):
             payload: { ...input.payload, ...incomingImageTaskPayload(images) },
         });
     };
-    // Mode-prefixed phone messages to a sentinel start a separate tracked job.
-    const messagingHandOff = createMessagingHandOff({
-        store, queue: queueFacade, jobNotices,
-        // Ordinary command handoffs share durable Sentinel registration. Ralph
-        // grilling needs session-aware registration, separate from this path.
-        enqueue: async input => {
-            if (input.payload.mode === 'ralph') return enqueueWithResolvedDefaults(input);
-            await delegatedResultsRestored;
-            return registerMessagingHandOff(input, enqueueWithResolvedDefaults);
-        },
-    });
     const getMessagingQuota = async () => agentProvidersQuotaCache?.get({ refreshIfStale: true });
 
     // Container default agent session routes (feature-flagged)
@@ -1125,7 +1110,6 @@ export function registerAllRoutes(routes: Route[], opts: RegisterRoutesOptions):
         dataDir,
         questionRelay,
         jobNotices,
-        handOff: messagingHandOff,
         getObservabilityEnabled: () => (opts.runtimeConfigService?.config ?? opts.resolvedConfig)?.features?.teamsBridgeObservability === true,
         getAnswerRelayEnabled: () => ((opts.runtimeConfigService?.config ?? opts.resolvedConfig)?.features?.teamsAiAnswerRelay
             ?? DEFAULT_CONFIG.features.teamsAiAnswerRelay) === true,
@@ -1284,7 +1268,6 @@ export function registerAllRoutes(routes: Route[], opts: RegisterRoutesOptions):
             origin ? taskId => jobNotices.track({ processId: proc.id, workspaceId: proc.metadata!.workspaceId!, origin, taskId }) : undefined),
         remotes: workspaceDirectory,
         questions: questionRelay,
-        handOff: messagingHandOff,
         getTask: taskId => queueFacade.getTask(taskId),
         topicQueue: queueFacade,
         projectOrchestrator,
