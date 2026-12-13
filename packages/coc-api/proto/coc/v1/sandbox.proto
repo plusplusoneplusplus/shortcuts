@@ -40,6 +40,8 @@ message SandboxChat {
   // Set for threads another chat in the sandbox started.
   string parent_chat_id = 5;
   google.protobuf.Timestamp activity_at = 6;
+  // First words of the opening prompt, for a chat with no title yet.
+  string prompt_preview = 7;
 }
 
 message SandboxPullRequest {

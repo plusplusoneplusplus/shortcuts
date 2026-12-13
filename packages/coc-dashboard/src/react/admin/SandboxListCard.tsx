@@ -1,7 +1,10 @@
 import { useEffect, useMemo, useState } from 'react';
-import type { SandboxOverviewResponse, SandboxOverviewRow } from '@plusplusoneplusplus/coc-client';
+import { timestampDate } from '@bufbuild/protobuf/wkt';
+import { Code, ConnectError } from '@connectrpc/connect';
+import { SandboxService, SandboxState, type Sandbox } from '@plusplusoneplusplus/coc-api';
 import { SettingsCard } from './SettingsCard';
 import { useAdminServer } from './adminTarget';
+import { createRpcClient } from '../api/rpc';
 import { formatGb } from './SandboxDiskCard';
 import { formatRelativeTime } from '../utils/format';
 
@@ -10,10 +13,10 @@ const RUNNING = new Set(['queued', 'running', 'cancelling']);
 export type SandboxFilter = 'all' | 'running' | 'ready' | 'parked' | 'failed';
 
 /** The state a sandbox row shows: a running chat wins over the sandbox's own status. */
-export function sandboxRowState(row: SandboxOverviewRow): Exclude<SandboxFilter, 'all'> | 'preparing' {
-    if (row.status === 'ready') {return row.chats.some(chat => RUNNING.has(chat.status)) ? 'running' : 'ready';}
-    if (row.status === 'parked') {return 'parked';}
-    if (row.status === 'failed') {return 'failed';}
+export function sandboxRowState(row: Sandbox): Exclude<SandboxFilter, 'all'> | 'preparing' {
+    if (row.state === SandboxState.READY) {return row.chats.some(chat => RUNNING.has(chat.status)) ? 'running' : 'ready';}
+    if (row.state === SandboxState.PARKED) {return 'parked';}
+    if (row.state === SandboxState.FAILED) {return 'failed';}
     return 'preparing';
 }
 
@@ -25,24 +28,31 @@ const STATE_BADGES: Record<ReturnType<typeof sandboxRowState>, string> = {
 };
 
 /** "Project CoC · this computer", "Project group-x · from laptop", "Server abc (no project)". */
-export function sandboxUsedBy(row: SandboxOverviewRow): string {
-    const { usedBy } = row;
-    const where = usedBy.local ? 'this computer' : usedBy.serverLabel ? `from ${usedBy.serverLabel}` : usedBy.server ? `from ${usedBy.server}` : 'unknown server';
-    if (usedBy.projectId) {return `Project ${usedBy.projectName ?? usedBy.projectId} · ${where}`;}
-    return usedBy.local ? 'This computer (no project)' : `${where.replace(/^from /, 'Server ')} (no project)`;
+export function sandboxUsedBy(row: Sandbox): string {
+    const where = row.local ? 'this computer' : row.serverLabel ? `from ${row.serverLabel}` : row.serverId ? `from ${row.serverId}` : 'unknown server';
+    if (row.projectId) {return `Project ${row.projectName || row.projectId} · ${where}`;}
+    return row.local ? 'This computer (no project)' : `${where.replace(/^from /, 'Server ')} (no project)`;
 }
 
 /** "2 chats: Fix login (running), Add tests" / "Work kept on its branch". */
-export function sandboxChatsLine(row: SandboxOverviewRow): string {
-    if (row.status === 'parked') {return 'Work kept on its branch; restore it to continue';}
-    if (row.chats.length === 0) {return row.status === 'ready' ? 'No chats yet' : '';}
+export function sandboxChatsLine(row: Sandbox): string {
+    if (row.state === SandboxState.PARKED) {return 'Work kept on its branch; restore it to continue';}
+    if (row.chats.length === 0) {return row.state === SandboxState.READY ? 'No chats yet' : '';}
     const names = row.chats.slice(0, 3).map(chat => {
-        const name = chat.title || chat.promptPreview || chat.processId;
-        const note = chat.pendingAskUserCount ? 'waiting on you' : RUNNING.has(chat.status) ? 'running' : '';
+        const name = chat.title || chat.promptPreview || chat.chatId;
+        const note = chat.waitingOnYou ? 'waiting on you' : RUNNING.has(chat.status) ? 'running' : '';
         return note ? `${name} (${note})` : name;
     });
     const more = row.chats.length > 3 ? `, +${row.chats.length - 3} more` : '';
     return `${row.chats.length} ${row.chats.length === 1 ? 'chat' : 'chats'}: ${names.join(', ')}${more}`;
+}
+
+/** What the card says when the list can't load; an old CoC has no SandboxService. */
+function listError(err: unknown): string {
+    if (err instanceof ConnectError && (err.code === Code.Unimplemented || err.code === Code.NotFound)) {
+        return 'This machine runs an older CoC that cannot list its sandboxes.';
+    }
+    return 'Sandbox list unavailable.';
 }
 
 /**
@@ -53,7 +63,8 @@ export function sandboxChatsLine(row: SandboxOverviewRow): string {
  */
 export function SandboxListCard() {
     const server = useAdminServer();
-    const [rows, setRows] = useState<SandboxOverviewRow[] | null>(null);
+    const sandboxes = useMemo(() => createRpcClient(SandboxService, server), [server]);
+    const [rows, setRows] = useState<Sandbox[] | null>(null);
     const [error, setError] = useState<string | null>(null);
     const [filter, setFilter] = useState<SandboxFilter>('all');
     const [refresh, setRefresh] = useState(0);
@@ -65,16 +76,14 @@ export function SandboxListCard() {
         const controller = new AbortController();
         void (async () => {
             try {
-                const response = await server.fetch(`${server.apiBase}/sandboxes/overview`, { cache: 'no-store', signal: controller.signal });
-                if (!response.ok) {throw new Error(response.status === 404 ? 'This machine runs an older CoC that cannot list its sandboxes.' : 'Sandbox list unavailable.');}
-                const body = await response.json() as SandboxOverviewResponse;
+                const body = await sandboxes.listSandboxes({}, { signal: controller.signal });
                 if (!controller.signal.aborted) { setRows(body.sandboxes); setError(null); }
             } catch (err) {
-                if (!controller.signal.aborted) {setError(err instanceof Error ? err.message : 'Sandbox list unavailable.');}
+                if (!controller.signal.aborted) {setError(listError(err));}
             }
         })();
         return () => controller.abort();
-    }, [server, refresh]);
+    }, [sandboxes, refresh]);
 
     const counts = useMemo(() => {
         const out: Record<SandboxFilter, number> = { all: 0, running: 0, ready: 0, parked: 0, failed: 0 };
@@ -87,19 +96,16 @@ export function SandboxListCard() {
     }, [rows]);
     const shown = (rows ?? []).filter(row => filter === 'all' || sandboxRowState(row) === filter);
 
-    const act = async (row: SandboxOverviewRow, kind: 'discard' | 'restore') => {
+    const act = async (row: Sandbox, kind: 'discard' | 'restore') => {
         setBusy(row.id);
         setActionError(null);
         try {
-            const path = `${server.apiBase}/sandboxes/${encodeURIComponent(row.id)}${kind === 'restore' ? '/restore' : '?force=true'}`;
-            const response = await server.fetch(path, { method: kind === 'restore' ? 'POST' : 'DELETE' });
-            if (!response.ok) {
-                const body = await response.json().catch(() => null) as { error?: string; message?: string } | null;
-                throw new Error(body?.error ?? body?.message ?? `Could not ${kind} the sandbox.`);
-            }
+            if (kind === 'restore') {await sandboxes.restoreSandbox({ id: row.id });}
+            else {await sandboxes.deleteSandbox({ id: row.id, force: true });}
             setRefresh(value => value + 1);
         } catch (err) {
-            setActionError(`${row.title}: ${err instanceof Error ? err.message : String(err)}`);
+            const message = err instanceof ConnectError ? err.rawMessage : err instanceof Error ? err.message : String(err);
+            setActionError(`${row.title}: ${message || `Could not ${kind} the sandbox.`}`);
         } finally {
             setBusy(null);
             setConfirm(null);
@@ -137,7 +143,7 @@ export function SandboxListCard() {
                             <tbody>
                                 {shown.map(row => {
                                     const state = sandboxRowState(row);
-                                    const chat = row.chats.find(c => !c.parentProcessId) ?? row.chats[0];
+                                    const chat = row.chats.find(c => !c.parentChatId) ?? row.chats[0];
                                     return (
                                         <tr key={row.id} data-testid="sandbox-row" data-state={state} className="align-top">
                                             <td className="border-b border-[var(--ar-border)] px-2 py-2">
@@ -150,18 +156,18 @@ export function SandboxListCard() {
                                             </td>
                                             <td className="border-b border-[var(--ar-border)] px-2 py-2">
                                                 {row.repos.map(name => <code key={name} className="mr-1">{name}</code>)}
-                                                {row.availableRepos?.length ? <div className="text-[11.5px] text-[var(--ar-text-mute)]">can add {row.availableRepos.join(', ')}</div> : null}
+                                                {row.availableRepos.length ? <div className="text-[11.5px] text-[var(--ar-text-mute)]">can add {row.availableRepos.join(', ')}</div> : null}
                                             </td>
                                             <td className="border-b border-[var(--ar-border)] px-2 py-2">
                                                 <span className={`ar-badge whitespace-nowrap ${STATE_BADGES[state]}`}>{STATE_LABELS[state]}</span>
                                             </td>
-                                            <td className="border-b border-[var(--ar-border)] px-2 py-2 whitespace-nowrap">{row.sizeBytes !== undefined && state !== 'parked' ? formatGb(row.sizeBytes) : '—'}</td>
-                                            <td className="border-b border-[var(--ar-border)] px-2 py-2 whitespace-nowrap">{formatRelativeTime(row.activityAt)}</td>
+                                            <td className="border-b border-[var(--ar-border)] px-2 py-2 whitespace-nowrap">{row.sizeBytes > 0n && state !== 'parked' ? formatGb(Number(row.sizeBytes)) : '—'}</td>
+                                            <td className="border-b border-[var(--ar-border)] px-2 py-2 whitespace-nowrap">{formatRelativeTime(row.activityAt ? timestampDate(row.activityAt).toISOString() : null)}</td>
                                             <td className="border-b border-[var(--ar-border)] px-2 py-2 whitespace-nowrap">
-                                                {chat && !server.isRemote && row.status === 'ready' && (
-                                                    <a href={`#process/${encodeURIComponent(chat.processId)}`} className="mr-3 text-[var(--ar-accent)] hover:underline" data-testid="sandbox-open-chat">Open chat</a>
+                                                {chat && !server.isRemote && row.state === SandboxState.READY && (
+                                                    <a href={`#process/${encodeURIComponent(chat.chatId)}`} className="mr-3 text-[var(--ar-accent)] hover:underline" data-testid="sandbox-open-chat">Open chat</a>
                                                 )}
-                                                {row.status === 'parked' && (
+                                                {row.state === SandboxState.PARKED && (
                                                     <button type="button" className="ar-btn ar-btn-ghost ar-btn-sm" disabled={busy !== null} data-testid="sandbox-restore" onClick={() => void act(row, 'restore')}>Restore</button>
                                                 )}
                                                 {state !== 'running' && state !== 'preparing' && (confirm === row.id
@@ -169,7 +175,7 @@ export function SandboxListCard() {
                                                         {busy === row.id ? 'Removing...' : 'Remove for good?'}
                                                     </button>
                                                     : <button type="button" className="ar-btn ar-btn-ghost ar-btn-sm text-[var(--ar-danger)]" disabled={busy !== null} data-testid="sandbox-discard" onClick={() => setConfirm(row.id)}>
-                                                        {row.status === 'ready' ? 'Discard' : 'Remove'}
+                                                        {row.state === SandboxState.READY ? 'Discard' : 'Remove'}
                                                     </button>)}
                                             </td>
                                         </tr>

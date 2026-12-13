@@ -37,7 +37,7 @@ export function toSandbox(row: SandboxOverviewRow): Sandbox {
         projectId: row.usedBy.projectId ?? '', projectName: row.usedBy.projectName ?? '',
         chats: row.chats.map(c => create(SandboxChatSchema, {
             chatId: c.processId, title: c.title ?? '', status: c.status, waitingOnYou: (c.pendingAskUserCount ?? 0) > 0,
-            parentChatId: c.parentProcessId ?? '', activityAt: time(c.activityAt),
+            parentChatId: c.parentProcessId ?? '', activityAt: time(c.activityAt), promptPreview: c.promptPreview ?? '',
         })),
         pullRequests: (row.pullRequests ?? []).map(p => create(SandboxPullRequestSchema, { repo: p.name, url: p.url })),
         sizeBytes: BigInt(Math.max(0, Math.round(row.sizeBytes ?? 0))),
