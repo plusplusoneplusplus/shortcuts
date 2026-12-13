@@ -52,7 +52,7 @@ import { ProviderFactory } from '@plusplusoneplusplus/coc-git-providers';
 import { clearPrReadInflightForTests, readThroughPrCache } from './pr-read-cache';
 import type { AdoNoCredentialsSentinel } from '@plusplusoneplusplus/coc-git-providers';
 import { readProvidersConfig, type ProvidersFileConfig } from '../providers/providers-config';
-import { execGitAsync, loadComparisonPatch } from '@plusplusoneplusplus/forge';
+import { execGitAsync, gitNetworkEnv, loadComparisonPatch } from '@plusplusoneplusplus/forge';
 import { resolveWorkspaceExecutionContext } from '@plusplusoneplusplus/coc-core/platform';
 import { AuthError, loadNativeGit, NativeAddonLoadError } from '@plusplusoneplusplus/coc-native';
 import type { CreateTaskInput, ProcessStore } from '@plusplusoneplusplus/forge';
@@ -1068,7 +1068,7 @@ async function fetchMissingPrCommits(
     const candidates = buildFetchCandidates(prId, prData, missingBase, missingHead);
     for (const candidate of candidates) {
         try {
-            await runGit(localPath, ['fetch', '--no-tags', '--quiet', remote, candidate], 30_000);
+            await execGitAsync(['fetch', '--no-tags', '--quiet', remote, candidate], localPath, { timeout: 30_000, env: await gitNetworkEnv(localPath) });
         } catch (err) {
             rethrowIfAddonUnavailable(err);
             console.warn(`[pr-full-context] failed to fetch ${candidate}: ${err instanceof Error ? err.message : String(err)}`);
