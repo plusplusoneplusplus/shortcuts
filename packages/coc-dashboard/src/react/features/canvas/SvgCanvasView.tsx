@@ -39,7 +39,7 @@ export function SvgCanvasView({ source, sourceHtml }: SvgCanvasViewProps) {
         () => sanitized.ok ? readSvgDimensions(sanitized.svg) : { width: 800, height: 600 },
         [sanitized],
     );
-    const { containerRef, state, svgTransform, zoomIn, zoomOut, fitToView, zoomLabel } = useZoomPan({
+    const { containerRef, state, cssTransform, zoomIn, zoomOut, fitToView, zoomLabel } = useZoomPan({
         contentWidth: dimensions.width,
         contentHeight: dimensions.height,
         selectableSelector: SELECTABLE_SELECTOR,
@@ -76,9 +76,9 @@ export function SvgCanvasView({ source, sourceHtml }: SvgCanvasViewProps) {
     useEffect(() => {
         const content = hostRef.current?.shadowRoot?.querySelector<HTMLElement>('.svg-canvas-content');
         if (content) {
-            content.style.transform = svgTransform;
+            content.style.transform = cssTransform;
         }
-    }, [svgTransform, sanitized]);
+    }, [cssTransform, sanitized]);
 
     return (
         <div className="flex h-full min-h-[200px] flex-col" data-testid="svg-canvas-view">

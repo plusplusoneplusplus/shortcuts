@@ -1140,6 +1140,11 @@ describe('CanvasPanel', () => {
             const viewport = await screen.findByTestId('svg-canvas-viewport');
             await waitFor(() => expect(Number(viewport.getAttribute('data-scale'))).toBeLessThan(1));
             const fitted = viewport.getAttribute('data-scale');
+            // The fit reaches the drawing: a valid CSS transform with px offsets, not the SVG-attribute form.
+            const content = screen.getByTestId('svg-canvas-shadow-host').shadowRoot!.querySelector<HTMLElement>('.svg-canvas-content')!;
+            expect(content.style.transform).toBe(
+                `translate(${viewport.getAttribute('data-translate-x')}px, ${viewport.getAttribute('data-translate-y')}px) scale(${fitted})`,
+            );
 
             fireEvent.click(screen.getByTestId('svg-canvas-zoom-in'));
             await waitFor(() => expect(viewport.getAttribute('data-scale')).not.toBe(fitted));
