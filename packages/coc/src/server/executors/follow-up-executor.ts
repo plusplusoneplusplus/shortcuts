@@ -856,7 +856,8 @@ export class FollowUpExecutor extends ChatBaseExecutor {
                         const metadata = {
                             ...(current.metadata ?? {}),
                             type: current.metadata?.type ?? 'chat',
-                            model: result.effectiveModel,
+                            // A turn that reports no model keeps the chat's known one.
+                            model: result.effectiveModel ?? current.metadata?.model,
                         };
                         return {
                             status: turnAbort.signal.aborted || current.status === 'cancelling' || current.status === 'cancelled'

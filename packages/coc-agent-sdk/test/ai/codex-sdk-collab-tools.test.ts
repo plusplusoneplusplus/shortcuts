@@ -42,6 +42,25 @@ describe('CodexSDKService collaboration tool capture', () => {
         vi.restoreAllMocks();
     });
 
+    it('reports the model codex ran with when CoC asked for none', async () => {
+        const svc = new CodexSDKService();
+        (svc as unknown as { sdk: unknown }).sdk = { startThread: vi.fn(() => makeThread('thread-default')), resumeThread: vi.fn() };
+        (svc as unknown as { availabilityCache: unknown }).availabilityCache = { available: true };
+        const readRolloutModel = vi.fn(async () => 'gpt-6.1-sol');
+        (svc as unknown as { readRolloutModel: unknown }).readRolloutModel = readRolloutModel;
+        try {
+            const result = await svc.sendMessage({ prompt: 'hi' });
+            expect(result.effectiveModel).toBe('gpt-6.1-sol');
+            expect(readRolloutModel).toHaveBeenCalledWith('thread-default');
+            readRolloutModel.mockClear();
+            const chosen = await svc.sendMessage({ prompt: 'hi', model: 'gpt-5.4-codex' });
+            expect(chosen.effectiveModel).toBe('gpt-5.4-codex');
+            expect(readRolloutModel).not.toHaveBeenCalled();
+        } finally {
+            svc.dispose();
+        }
+    });
+
     it('starts a new paragraph for each agent message around tool calls', async () => {
         const result = await sendWithEvents([
             { type: 'item.completed', item: { id: 'msg-0', type: 'agent_message', text: 'Let me check.' } },

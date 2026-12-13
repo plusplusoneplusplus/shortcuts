@@ -2,7 +2,7 @@ import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import * as fs from 'fs/promises';
 import * as os from 'os';
 import * as path from 'path';
-import { readCodexRolloutContextUsage } from '../../src/codex-rollout-usage';
+import { readCodexRolloutContextUsage, readCodexRolloutModel } from '../../src/codex-rollout-usage';
 
 // ── Fixture helpers ─────────────────────────────────────────────────────────
 
@@ -199,5 +199,34 @@ describe('readCodexRolloutContextUsage', () => {
             cachedPath: path.join(root, 'stale', 'rollout-old-thread-1.jsonl'),
         });
         expect(usage?.currentTokens).toBe(5555);
+    });
+});
+
+describe('readCodexRolloutModel', () => {
+    let dir: string;
+    beforeEach(async () => { dir = await fs.mkdtemp(path.join(os.tmpdir(), 'codex-rollout-model-')); });
+    afterEach(async () => { await fs.rm(dir, { recursive: true, force: true }); });
+
+    const turnContext = (model: string) => JSON.stringify({ timestamp: 't', type: 'turn_context', payload: { cwd: '/w', model } });
+    const write = async (lines: string[]) => {
+        const file = path.join(dir, 'rollout-x.jsonl');
+        await fs.writeFile(file, lines.join('\n') + '\n', 'utf8');
+        return file;
+    };
+
+    it('names the model of the newest turn', async () => {
+        const file = await write([turnContext('gpt-old'), tokenCountLine(info(10, 100)), turnContext('gpt-6.1-sol'), tokenCountLine(info(20, 100))]);
+        expect(await readCodexRolloutModel(file)).toBe('gpt-6.1-sol');
+    });
+
+    it('finds the model at the start when a long turn pushed it out of the tail', async () => {
+        const big = JSON.stringify({ type: 'response_item', payload: { text: 'x'.repeat(80 * 1024) } });
+        const file = await write([turnContext('gpt-6.1-sol'), big, tokenCountLine(info(20, 100))]);
+        expect(await readCodexRolloutModel(file)).toBe('gpt-6.1-sol');
+    });
+
+    it('returns undefined without a turn_context or a file', async () => {
+        expect(await readCodexRolloutModel(await write([tokenCountLine(info(1, 2)), '{bad json']))).toBeUndefined();
+        expect(await readCodexRolloutModel(path.join(dir, 'missing.jsonl'))).toBeUndefined();
     });
 });

@@ -43,7 +43,7 @@ import { cocToolBridgeServer } from './llm-tools/bridge-server';
 import { buildCocLlmToolsHttpMcpConfig, COC_LLM_TOOLS_MCP_SERVER_NAME } from './llm-tools/mcp-config';
 import { isSupportedCodexImagePath } from './image-converter';
 import { getModelContextWindow } from './model-registry';
-import { createCodexCompactionWatcher, locateCodexRollout, readCodexRolloutContextUsage } from './codex-rollout-usage';
+import { createCodexCompactionWatcher, locateCodexRollout, readCodexRolloutContextUsage, readCodexRolloutModel } from './codex-rollout-usage';
 import { createMidTurnUsagePoller, type MidTurnTokenUsage } from './mid-turn-usage';
 import { IdleWatchdog, idleTimeoutErrorMessage } from './idle-watchdog';
 import { resolveCodexExecutablePath } from './codex-exec-path';
@@ -1486,6 +1486,9 @@ export class CodexSDKService implements ISDKService {
             if (tokenUsage && threadId && !abortController.signal.aborted) {
                 tokenUsage = await this.enrichCodexContextUsage(tokenUsage, threadId);
             }
+            // With no model requested codex runs its own default; name it from
+            // the rollout so the turn and the chat's usage are not "unknown".
+            const reportedModel = effectiveModel ?? (threadId ? await this.readRolloutModel(threadId) : undefined);
 
             // Empty chunk signals end-of-stream to the executor's streaming consumer.
             options.onStreamingChunk?.('');
@@ -1495,7 +1498,7 @@ export class CodexSDKService implements ISDKService {
                 response: chunks.join(''),
                 sessionId: threadId,
                 ...(tokenUsage ? { tokenUsage } : {}),
-                effectiveModel,
+                effectiveModel: reportedModel,
                 ...(toolCalls.size > 0 ? { toolCalls: Array.from(toolCalls.values()) } : {}),
             } as IInvocationResult;
         } catch (err) {
@@ -1521,6 +1524,24 @@ export class CodexSDKService implements ISDKService {
             ? idleTimeoutErrorMessage(options.idleTimeoutMs ?? 0)
             : `Request timed out after ${options.timeoutMs ?? 0}ms`;
     }
+
+    /** The model a thread's rollout says codex used. Best effort: never throws. */
+    private async readRolloutModel(threadId: string): Promise<string | undefined> {
+        try {
+            const rolloutPath = await locateCodexRollout(threadId, {
+                sessionsRoot: this.codexSessionsRoot,
+                cachedPath: this.rolloutPathByThread.get(threadId),
+            });
+            if (!rolloutPath) return undefined;
+            this.rolloutPathByThread.set(threadId, rolloutPath);
+            return await this.readRolloutModelFrom(rolloutPath);
+        } catch {
+            return undefined;
+        }
+    }
+
+    /** Held as a field so tests can stub the file read. */
+    private readRolloutModelFrom = readCodexRolloutModel;
 
     /**
      * One mid-turn rollout read. Returns only the context-meter fields, shaped

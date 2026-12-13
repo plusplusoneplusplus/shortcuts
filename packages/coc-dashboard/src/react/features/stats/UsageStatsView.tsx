@@ -276,7 +276,10 @@ export function UsageStatsView() {
                     <table className="w-full text-xs border-collapse">
                         <thead className="sticky top-0 bg-[var(--vscode-editor-background)] z-10">
                             <tr>
-                                <th className={thClass} style={{ width: '110px' }}>Date</th>
+                                <th className={thClass} style={{ width: '110px' }} data-testid="usage-date-header"
+                                    title={data?.timeZone ? `Days in ${data.timeZone}` : 'Days in UTC'}>
+                                    {data?.timeZone ? 'Date' : 'Date (UTC)'}
+                                </th>
                                 <th className={thClass} style={{ width: '200px' }}>Model</th>
                                 <th className={thClass}>Tokens</th>
                             </tr>

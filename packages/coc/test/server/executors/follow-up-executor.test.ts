@@ -1396,6 +1396,27 @@ describe('FollowUpExecutor', () => {
         }));
     });
 
+    it('keeps the known model when a turn reports none', async () => {
+        await store.addProcess(makeProcess({
+            id: 'proc-model-keep',
+            metadata: { type: 'chat', model: 'gpt-6.1-sol' },
+        }));
+        sdkMocks.mockSendMessage.mockResolvedValue({ success: true, response: 'reply' });
+
+        await makeExecutor(store).executeFollowUp('proc-model-keep', 'msg');
+
+        expect((await store.getProcess('proc-model-keep'))?.metadata?.model).toBe('gpt-6.1-sol');
+    });
+
+    it('records the model a turn reports', async () => {
+        await store.addProcess(makeProcess({ id: 'proc-model-reported', metadata: { type: 'chat', provider: 'codex' } }));
+        sdkMocks.mockSendMessage.mockResolvedValue({ success: true, response: 'reply', effectiveModel: 'gpt-6.1-sol' });
+
+        await makeExecutor(store).executeFollowUp('proc-model-reported', 'msg');
+
+        expect((await store.getProcess('proc-model-reported'))?.metadata?.model).toBe('gpt-6.1-sol');
+    });
+
     it('does not update model metadata when model unchanged', async () => {
         const proc = makeProcess({
             id: 'proc-same-model',

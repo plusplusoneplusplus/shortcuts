@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { aggregateTokenUsageStats, normalizeStoredTokenUsage } from '../../src/ai/token-usage-stats';
+import { aggregateTokenUsageStats, normalizeStoredTokenUsage, usageDay, usageModelKey } from '../../src/ai/token-usage-stats';
 import type { SerializedAIProcess } from '../../src/ai/process-types';
 
 function makeProcess(
@@ -82,6 +82,31 @@ describe('aggregateTokenUsageStats', () => {
         expect(result.entries).toHaveLength(2);
         expect(result.entries[0].date).toBe('2024-06-02');
         expect(result.entries[1].date).toBe('2024-06-01');
+    });
+
+    it('files a chat on its provider default under the provider, not "unknown"', () => {
+        const p = { ...makeProcess('2024-06-01T10:00:00.000Z', undefined, {}), metadata: { type: 'chat', provider: 'codex' } } as SerializedAIProcess;
+        const result = aggregateTokenUsageStats([p]);
+        expect(result.models).toEqual(['codex (default model)']);
+        expect(usageModelKey({ metadata: { type: 'chat', provider: 'codex', model: 'gpt-6.1-sol' } } as SerializedAIProcess)).toBe('gpt-6.1-sol');
+    });
+
+    it('buckets days in the viewer time zone when one is given', () => {
+        // 05:53Z on Dec 13 is the evening of Dec 12 in Los Angeles.
+        const p = makeProcess('2026-12-13T05:53:00.000Z', 'gpt-4', {});
+        expect(aggregateTokenUsageStats([p]).entries[0].date).toBe('2026-12-13');
+        const local = aggregateTokenUsageStats([p], { timeZone: 'America/Los_Angeles' });
+        expect(local.entries[0].date).toBe('2026-12-12');
+        expect(local.timeZone).toBe('America/Los_Angeles');
+    });
+
+    it('falls back to UTC for an unknown time zone', () => {
+        const p = makeProcess('2026-12-13T05:53:00.000Z', 'gpt-4', {});
+        const result = aggregateTokenUsageStats([p], { timeZone: 'Not/AZone' });
+        expect(result.entries[0].date).toBe('2026-12-13');
+        expect(result.timeZone).toBeUndefined();
+        expect(usageDay('2026-12-13T05:53:00.000Z')).toBe('2026-12-13');
+        expect(usageDay('2026-12-13T05:53:00.000Z', 'Asia/Tokyo')).toBe('2026-12-13');
     });
 
     it('6. process with no metadata.model appears under "unknown"', () => {
