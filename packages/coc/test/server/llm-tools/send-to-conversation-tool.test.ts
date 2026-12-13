@@ -40,7 +40,7 @@ const invocationStub = {
 };
 
 /** Parent process metadata the handler inherits provider/model/reasoningEffort from. */
-type ParentMeta = { provider?: string; model?: string; reasoningEffort?: string; mode?: string };
+type ParentMeta = { provider?: string; model?: string; reasoningEffort?: string; mode?: string; orchestrator?: boolean };
 
 /** Default parent so the common create-mode success path has a provider to inherit. */
 const DEFAULT_PARENT_ID = 'queue_parent';
@@ -48,7 +48,7 @@ const DEFAULT_PARENT_META: ParentMeta = { provider: 'copilot' };
 
 function makeStore(
     workspaceIds: string[] = ['ws-1'],
-    processes: Record<string, { id: string; metadata?: ParentMeta }> = {},
+    processes: Record<string, { id: string; title?: string; customTitle?: string; promptPreview?: string; metadata?: ParentMeta }> = {},
 ): ProcessStore {
     const store: Partial<ProcessStore> = {
         getWorkspaces: vi.fn().mockResolvedValue(
@@ -74,7 +74,7 @@ interface MakeToolOpts {
     /** Ralph launch capability. Omit to model an unwired ralph mode. */
     launchRalph?: LaunchRalphFn;
     /** Additional process records addressable by post-mode tests. */
-    extraProcesses?: Record<string, { id: string; metadata?: ParentMeta }>;
+    extraProcesses?: Record<string, { id: string; title?: string; customTitle?: string; promptPreview?: string; metadata?: ParentMeta }>;
 }
 
 /** Build a tool wired to a stub enqueue that captures the CreateTaskInput it receives. */
@@ -91,7 +91,7 @@ function makeTool(opts?: MakeToolOpts) {
         queue_existing: { id: 'queue_existing', metadata: {} },
         queue_target: { id: 'queue_target', metadata: {} },
         ...(opts?.extraProcesses ?? {}),
-        ...(parentProcessId ? { [parentProcessId]: { id: parentProcessId, metadata: parentMeta } } : {}),
+        ...(parentProcessId && !opts?.extraProcesses?.[parentProcessId] ? { [parentProcessId]: { id: parentProcessId, metadata: parentMeta } } : {}),
     };
 
     const { tool } = createSendToConversationTool({
@@ -712,6 +712,35 @@ describe('createSendToConversationTool — post mode (processId provided)', () =
         expect(result.turnIndex).toBe(7);
     });
 
+    it('names the sending chat on the delivered turn and the target chat in the result', async () => {
+        const sendMessage = vi.fn(async () => ({ turnIndex: 4 }));
+        const { tool } = makeTool({
+            sendMessage,
+            extraProcesses: {
+                queue_parent: { id: 'queue_parent', customTitle: 'Build the CoC iOS app', metadata: { provider: 'copilot' } },
+                queue_existing: { id: 'queue_existing', title: 'Project chat', metadata: { orchestrator: true } },
+            },
+        });
+        const result = asSuccess(await tool.handler({ processId: 'queue_existing', content: 'PR merged' }, invocationStub));
+        expect(sendMessage.mock.calls[0][0]).toMatchObject({
+            relayFrom: { source: 'chat', chatId: 'queue_parent', workspaceId: 'ws-1', title: 'Build the CoC iOS app', role: 'thread' },
+        });
+        expect(result).toMatchObject({ title: 'Project chat', orchestrator: true });
+    });
+
+    it('marks an orchestrator sender as orchestrator and a plain target without the flag', async () => {
+        const sendMessage = vi.fn(async () => ({ turnIndex: 1 }));
+        const { tool } = makeTool({
+            sendMessage,
+            parentMeta: { provider: 'copilot', orchestrator: true },
+            extraProcesses: { queue_existing: { id: 'queue_existing', promptPreview: 'Fix Safari export\nmore', metadata: {} } },
+        });
+        const result = asSuccess(await tool.handler({ processId: 'queue_existing', content: 'Go' }, invocationStub));
+        expect(sendMessage.mock.calls[0][0].relayFrom).toMatchObject({ chatId: 'queue_parent', role: 'orchestrator' });
+        expect(result.title).toBe('Fix Safari export');
+        expect(result.orchestrator).toBeUndefined();
+    });
+
     it('forwards mode, model, and deliveryMode to sendMessage', async () => {
         const sendMessage = vi.fn(async () => ({ turnIndex: 1 }));
         const { tool } = makeTool({ sendMessage });
@@ -881,6 +910,7 @@ describe('createSendToConversationTool — post mode (processId provided)', () =
             processId: 'queue_existing',
             content: 'hi',
             parentProcessId: DEFAULT_PARENT_ID,
+            relayFrom: { source: 'chat', chatId: DEFAULT_PARENT_ID, workspaceId: 'ws-1', role: 'thread' },
         });
     });
 
