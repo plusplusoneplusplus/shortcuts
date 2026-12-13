@@ -121,7 +121,7 @@ describe('repo sandbox results', () => {
         ]);
         expect(createPr).toHaveBeenCalledTimes(1);
         expect(createPr).toHaveBeenCalledWith({ repoRoot: app.path, title: 'Fix login', body: 'Details', draft: true });
-        expect(updated.repos[0].pullRequest).toEqual({ url: 'https://git.example.test/pr/app', id: 7 });
+        expect(updated.repos[0].pullRequest).toEqual({ url: 'https://git.example.test/pr/app', id: 7, state: 'draft', stateAt: '2026-12-01T00:00:00.000Z' });
         expect(docs.pullRequest).toBeUndefined();
 
         // The base ref goes to the PR; failures are reported per repo.
@@ -132,8 +132,47 @@ describe('repo sandbox results', () => {
         expect(again.results[0]).toEqual({ name: 'app', outcome: 'failed', error: 'gh: not logged in' });
         expect(again.results[1]).toEqual({ name: 'lib', outcome: 'created', url: 'https://git.example.test/pr/lib' });
         // A failed retry keeps the pull request already recorded.
-        expect(again.sandbox.repos[0].pullRequest).toEqual({ url: 'https://git.example.test/pr/app', id: 7 });
+        expect(again.sandbox.repos[0].pullRequest).toEqual({ url: 'https://git.example.test/pr/app', id: 7, state: 'draft', stateAt: '2026-12-01T00:00:00.000Z' });
         expect(createPr).toHaveBeenCalledWith({ repoRoot: lib.path, title: 'Other', base: 'main', draft: false });
+    });
+
+    it('refreshes open sandbox PR states and stops reading merged or closed ones', async () => {
+        const sandbox = await createReady([{ url: URL_APP }, { url: URL_LIB }]);
+        commitIn(sandbox.repos[0].path, 'a.txt');
+        commitIn(sandbox.repos[1].path, 'b.txt');
+        await request(baseUrl, `/api/sandboxes/${sandbox.id}/pr`, 'POST', {});
+
+        // Without a reader nothing is read.
+        expect(await service.refreshPullRequestStates()).toBe(0);
+
+        const states: Record<string, string> = { 'https://git.example.test/pr/app': 'merged', 'https://git.example.test/pr/lib': 'open' };
+        const read = vi.fn(async (url: string) => {
+            if (states[url] === 'error') {throw new Error('offline');}
+            return states[url] as 'open' | 'merged';
+        });
+        const reader = new SandboxService({
+            dataDir: path.join(tmp, 'data'), store, isEnabled: () => true, maxSandboxes: () => 10,
+            pullRequestState: read, now: () => '2026-12-01T01:00:00.000Z',
+        });
+        expect(await reader.refreshPullRequestStates()).toBe(1);
+        let repos = (await reader.get(sandbox.id))!.repos;
+        expect(repos[0].pullRequest).toEqual({ url: 'https://git.example.test/pr/app', id: 7, state: 'merged', stateAt: '2026-12-01T01:00:00.000Z' });
+        expect(repos[1].pullRequest).toMatchObject({ state: 'open', stateAt: '2026-12-01T00:00:00.000Z' });
+
+        // Merged PRs are settled; a read failure leaves the PR as it was.
+        read.mockClear();
+        states['https://git.example.test/pr/lib'] = 'error';
+        expect(await reader.refreshPullRequestStates()).toBe(0);
+        expect(read).toHaveBeenCalledTimes(1);
+        expect(read).toHaveBeenCalledWith('https://git.example.test/pr/lib');
+
+        states['https://git.example.test/pr/lib'] = 'closed';
+        expect(await reader.refreshPullRequestStates()).toBe(1);
+        repos = (await reader.get(sandbox.id))!.repos;
+        expect(repos[1].pullRequest?.state).toBe('closed');
+        read.mockClear();
+        expect(await reader.refreshPullRequestStates()).toBe(0);
+        expect(read).not.toHaveBeenCalled();
     });
 
     it('refuses unknown and unready sandboxes', async () => {

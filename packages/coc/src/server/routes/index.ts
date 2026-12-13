@@ -143,6 +143,7 @@ import { resolveOwningProject } from '../workspaces/repo-group-chat-context';
 import { SandboxService } from '../sandboxes/sandbox-service';
 import { createServerList } from '../servers/server-list';
 import { createSandboxGitCredentials } from '../sandboxes/sandbox-git-credentials';
+import { createSandboxPullRequestStateReader, SANDBOX_PR_STATE_POLL_MS } from '../sandboxes/sandbox-pr-state';
 import { registerNativeCopilotSessionRoutes } from './native-copilot-session-routes';
 import { NativeCopilotSessionService } from '../native-copilot-sessions/native-copilot-session-service';
 import { createNativeCliSessionProviders } from '../native-copilot-sessions/native-cli-provider-registry';
@@ -1398,6 +1399,7 @@ export function registerAllRoutes(routes: Route[], opts: RegisterRoutesOptions):
             repoLimits: () => sandboxesConfig()?.repoLimits,
             minFreeBytes: () => (sandboxesConfig()?.minFreeGb ?? DEFAULT_CONFIG.sandboxes.minFreeGb) * 1024 ** 3,
             credentials: createSandboxGitCredentials({ dataDir }),
+            pullRequestState: createSandboxPullRequestStateReader({ dataDir }),
         });
         registerSandboxRoutes(routes, sandboxService);
         sendToConversationRuntime.listServers = createServerList({
@@ -1414,6 +1416,14 @@ export function registerAllRoutes(routes: Route[], opts: RegisterRoutesOptions):
             // Always on: resolved threads and expired parked sandboxes are handled even with idle cleanup off.
             enabled: () => true,
             run: async () => { await sandboxService.sweepIdle(idleDays()); },
+        });
+        // Sandbox PRs merged or closed outside CoC (e.g. on GitHub) leave
+        // "Ready for review" within a minute; dashboards re-list every 5s.
+        opts.backgroundScheduler?.register({
+            id: 'sandboxes:pr-state',
+            when: { every: SANDBOX_PR_STATE_POLL_MS },
+            enabled: () => true,
+            run: async () => { await sandboxService.refreshPullRequestStates(); },
         });
         // Local projects whose chats run in sandboxes (group.json runOn): on a
         // remote server, or on this one (runOn.serverId 'local').

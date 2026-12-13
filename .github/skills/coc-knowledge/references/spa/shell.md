@@ -223,15 +223,17 @@ hidden. It is laid out like the Claude app and is UI only:
   panel always shows, with Threads (an
   Artifacts strip from `artifacts.list` for the whole local project; a card
   opens `CanvasPanel` in the panel. Then search and
-  stage groups: Ready for review (done with a PR), Waiting on you (question or
-  failed), Working, Idle, Resolved (collapsed). It lists the project's
+  stage groups: Ready for review (done with an open or draft PR), Waiting on
+  you (question or failed), Working, Idle, Resolved (collapsed). It lists the project's
   chats and their threads without the orchestrator itself, plus the project's
-  sandbox threads with PR chips; a thread opens inside the panel with "Open full
+  sandbox threads with PR chips coloured by state (open green, draft grey,
+  merged purple, closed red); a thread opens inside the panel with "Open full
   width", a sandbox thread as `RemoteChatPane`) and
   Context (repos with Attach/Detach, and "Move this chat" for local chats via
   `processes.move`).
 - Chat stages (`projectsModel.threadStage`): Working (running/queued), Waiting
-  on you (question or failed), Ready for review (done with a PR), Idle, and
+  on you (question or failed), Ready for review (done with a PR that is not
+  merged or closed, `hasPullRequestsToReview`), Idle, and
   Resolved (`isThreadResolved`): cancelled, or done/failed with no activity
   since the cutoff, which is the chat's own Resolve mark
   (`summary.resolution`, from `metadata.threadResolution` via

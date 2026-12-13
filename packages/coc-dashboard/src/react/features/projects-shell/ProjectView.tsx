@@ -19,7 +19,7 @@ import { ChatDetail } from '../chat/ChatDetail';
 import { NewChatArea } from '../chat/NewChatArea';
 import { ChatPreferencesProvider } from '../../contexts/ChatPreferencesContext';
 import { getSpaCocClient, getSpaCocClientErrorMessage } from '../../api/cocClient';
-import { LOCAL_SANDBOX_SERVER_ID, type ProjectRunOn, type ProjectSandboxSetup, type RemoteProjectChat } from '@plusplusoneplusplus/coc-client';
+import { LOCAL_SANDBOX_SERVER_ID, type ProjectRunOn, type ProjectSandboxSetup, type RemoteProjectChat, type SandboxPullRequestState } from '@plusplusoneplusplus/coc-client';
 import { getRepoGroup, updateProjectThreads, type ProjectModels, type ProjectThreadsState, type RepoGroupMember } from '../../repos/repoGroupService';
 import { RemoteChatPane, RemoteChatRows, RemoteComposer, RunOnPicker, SandboxSetupEditor, remoteChatNote, useRemoteProjectChats } from './RemoteProjectChats';
 import { cn, Dialog } from '../../ui';
@@ -50,6 +50,7 @@ import {
     GLOBAL_WORKSPACE_ID,
     chatHash,
     findChatForTask,
+    hasPullRequestsToReview,
     isThreadResolved,
     summaryStageInput,
     taskWorkspaceId,
@@ -302,7 +303,7 @@ export interface ThreadItem {
     /** For another chat in that sandbox (one the linked chat started): its process id. */
     processId?: string;
     /** Pull requests the thread opened (sandbox threads). */
-    pullRequests?: Array<{ name: string; url: string }>;
+    pullRequests?: RemoteProjectChat['pullRequests'];
     /** The thread's last Resolve / Reopen. */
     resolution?: ThreadResolution;
     /** Shown under Resolved (see {@link isThreadResolved}). */
@@ -414,10 +415,10 @@ export function panelThreads(chats: readonly ShellChat[], scope: ChatScope, task
 
 /** The overview's stages, top to bottom. Resolved starts collapsed. */
 export const THREAD_GROUPS: Array<{ label: string; collapsed?: boolean; matches: (item: ThreadItem) => boolean }> = [
-    { label: 'Ready for review', matches: i => !i.resolved && i.state === 'done' && !!i.pullRequests?.length },
+    { label: 'Ready for review', matches: i => !i.resolved && i.state === 'done' && hasPullRequestsToReview(i.pullRequests) },
     { label: 'Waiting on you', matches: i => !i.resolved && (i.state === 'needs-you' || i.state === 'failed') },
     { label: 'Working', matches: i => i.state === 'working' || i.state === 'queued' },
-    { label: 'Idle', matches: i => !i.resolved && i.state === 'done' && !i.pullRequests?.length },
+    { label: 'Idle', matches: i => !i.resolved && i.state === 'done' && !hasPullRequestsToReview(i.pullRequests) },
     { label: 'Resolved', collapsed: true, matches: i => i.state === 'cancelled' || !!i.resolved },
 ];
 
@@ -430,6 +431,14 @@ export function groupThreads(items: readonly ThreadItem[], query: string): Array
         .map(g => ({ label: g.label, collapsed: g.collapsed === true, items: matched.filter(g.matches).sort((a, b) => time(b) - time(a)) }))
         .filter(g => g.items.length > 0);
 }
+
+/** A thread row's PR line colour by state, GitHub style. */
+const THREAD_PR_STATE_CLASS: Record<SandboxPullRequestState, string> = {
+    open: 'text-[#1a7f37] dark:text-[#3fb950]',
+    draft: 'text-[#616161] dark:text-[#a0a0a0]',
+    merged: 'text-[#8250df] dark:text-[#a371f7]',
+    closed: 'text-[#cf222e] dark:text-[#f85149]',
+};
 
 /** "#123" for a pull request URL, else the URL's last segment. */
 export function prLabel(url: string): string {
@@ -473,8 +482,8 @@ function ThreadGroups({ items, taskId, onOpen, onMark }: { items: ThreadItem[]; 
                                     <span className="truncate text-[13px] font-medium text-[#1e1e1e] dark:text-[#e0e0e0]">{item.title}</span>
                                     {item.subtitle && <span className="truncate text-[12px] text-[#616161] dark:text-[#a0a0a0]">{item.subtitle}</span>}
                                     {item.pullRequests?.map(pr => (
-                                        <span key={pr.url} data-testid="projects-thread-pr" className="mt-0.5 truncate text-[11.5px] text-[#1a7f37] dark:text-[#3fb950]">
-                                            ⇄ {prLabel(pr.url)} <span className="text-[#616161] dark:text-[#a0a0a0]">· {pr.name}</span>
+                                        <span key={pr.url} data-testid="projects-thread-pr" data-state={pr.state ?? 'open'} className={cn('mt-0.5 truncate text-[11.5px]', THREAD_PR_STATE_CLASS[pr.state ?? 'open'])}>
+                                            ⇄ {prLabel(pr.url)}{pr.state === 'merged' || pr.state === 'closed' ? ` ${pr.state}` : ''} <span className="text-[#616161] dark:text-[#a0a0a0]">· {pr.name}</span>
                                         </span>
                                     ))}
                                 </span>

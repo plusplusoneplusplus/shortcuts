@@ -41,7 +41,7 @@ export interface ProjectThreadRow {
     threadId?: string;
     where: 'project folder' | 'sandbox';
     status: string;
-    pullRequests?: Array<{ name: string; url: string }>;
+    pullRequests?: RemoteProjectChat['pullRequests'];
     error?: string;
 }
 
