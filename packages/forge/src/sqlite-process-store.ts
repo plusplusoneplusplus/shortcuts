@@ -42,7 +42,7 @@ import type { BotControlMetadata, PendingMessage, ActiveProviderSession } from '
 import type { AIBackendType } from './ai/types';
 import type { ProcessOwnerProjection, RelayRequestProjection } from './relay-request-projection';
 import type { TokenUsage } from '@plusplusoneplusplus/coc-agent-sdk';
-import { initializeDatabase } from './sqlite-schema';
+import { checkpointWal, initializeDatabase } from './sqlite-schema';
 import { getLogger } from '@plusplusoneplusplus/coc-core/logger';
 import { computeMessagePreview } from './utils/message-preview';
 
@@ -631,10 +631,36 @@ export class SqliteProcessStore implements ProcessStore {
 
     onProcessChange?: ProcessChangeCallback;
 
+    /**
+     * Fold a WAL left over from an earlier run back into the database and
+     * truncate it. If something else holds the WAL open (another process with
+     * a long read transaction), say so: auto-checkpoints can't make progress
+     * past that reader either, so the WAL keeps growing until it closes.
+     */
+    private checkpointWalOnOpen(): void {
+        const walPath = `${this.dbPath}-wal`;
+        let before = 0;
+        try { before = fs.statSync(walPath).size; } catch { return; }
+        if (before === 0) return;
+        const started = Date.now();
+        try {
+            const result = checkpointWal(this.db);
+            const ms = Date.now() - started;
+            if (result.busy || result.checkpointed < result.log) {
+                getLogger().warn('sqlite-process-store', `WAL checkpoint at startup incomplete (${result.checkpointed}/${result.log} frames, ${before} bytes, ${ms} ms): another connection, likely another process, holds an old read transaction on ${this.dbPath}`);
+            } else {
+                getLogger().info('sqlite-process-store', `WAL checkpointed at startup: ${before} bytes copied back and truncated in ${ms} ms`);
+            }
+        } catch (err) {
+            getLogger().warn('sqlite-process-store', `WAL checkpoint at startup failed: ${err instanceof Error ? err.message : String(err)}`);
+        }
+    }
+
     constructor(options: SqliteProcessStoreOptions) {
         this.dbPath = options.dbPath;
         this.db = new NativeDatabase(options.dbPath);
         initializeDatabase(this.db);
+        this.checkpointWalOnOpen();
 
         // Prepare cached statements
         this.insertProcessStmt = this.db.prepare(`

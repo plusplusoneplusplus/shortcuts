@@ -3,7 +3,7 @@ import { NativeDatabase as Database, type NativeDatabase } from '@plusplusoneplu
 import * as fs from 'fs';
 import * as path from 'path';
 import * as os from 'os';
-import { initializeDatabase, getSchemaVersion, SCHEMA_VERSION, MIN_SUPPORTED_SCHEMA_VERSION, UnsupportedSchemaVersionError } from '../src/sqlite-schema';
+import { initializeDatabase, checkpointWal, getSchemaVersion, SCHEMA_VERSION, MIN_SUPPORTED_SCHEMA_VERSION, UnsupportedSchemaVersionError } from '../src/sqlite-schema';
 
 describe('sqlite-schema', () => {
     let db: NativeDatabase;
@@ -251,6 +251,61 @@ describe('sqlite-schema', () => {
                 fileDb.close();
                 fs.rmSync(tmpDir, { recursive: true, force: true });
             }
+        });
+    });
+
+    describe('checkpointWal', () => {
+        let tmpDir: string;
+        beforeEach(() => { tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'sqlite-wal-test-')); });
+        afterEach(() => { fs.rmSync(tmpDir, { recursive: true, force: true }); });
+
+        function fill(fileDb: NativeDatabase): void {
+            fileDb.pragma('wal_autocheckpoint = 0');
+            const insert = fileDb.prepare('INSERT INTO processes (id, workspace_id, status, start_time, result) VALUES (?, ?, ?, ?, ?)');
+            for (let i = 0; i < 50; i++) insert.run(`p-${i}`, 'ws', 'completed', '2026-01-01', 'x'.repeat(8 * 1024));
+        }
+
+        it('copies the WAL back and truncates it to zero bytes', () => {
+            const dbPath = path.join(tmpDir, 'test.db');
+            const fileDb = new Database(dbPath);
+            try {
+                initializeDatabase(fileDb);
+                fill(fileDb);
+                expect(fs.statSync(`${dbPath}-wal`).size).toBeGreaterThan(400 * 1024);
+                const result = checkpointWal(fileDb);
+                // A completed TRUNCATE resets the WAL, so SQLite reports 0 frames left.
+                expect(result).toEqual({ busy: false, log: 0, checkpointed: 0 });
+                expect(fs.statSync(`${dbPath}-wal`).size).toBe(0);
+            } finally {
+                fileDb.close();
+            }
+        });
+
+        it('reports busy without waiting while another connection holds a read transaction', () => {
+            const dbPath = path.join(tmpDir, 'test.db');
+            const fileDb = new Database(dbPath);
+            const reader = new Database(dbPath);
+            try {
+                initializeDatabase(fileDb);
+                fill(fileDb);
+                reader.exec('BEGIN');
+                reader.prepare('SELECT COUNT(*) AS n FROM processes').get();
+                fileDb.prepare('UPDATE processes SET status = ? WHERE id = ?').run('failed', 'p-1');
+                const result = checkpointWal(fileDb);
+                expect(result.busy).toBe(true);
+                expect(result.checkpointed).toBeLessThan(result.log);
+                expect(fs.statSync(`${dbPath}-wal`).size).toBeGreaterThan(0);
+                reader.exec('COMMIT');
+                expect(checkpointWal(fileDb)).toMatchObject({ busy: false });
+                expect(fs.statSync(`${dbPath}-wal`).size).toBe(0);
+            } finally {
+                reader.close();
+                fileDb.close();
+            }
+        });
+
+        it('reports -1 frames for a database that is not in WAL mode', () => {
+            expect(checkpointWal(db)).toEqual({ busy: false, log: -1, checkpointed: -1 });
         });
     });
 

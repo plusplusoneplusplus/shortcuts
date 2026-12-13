@@ -29,6 +29,34 @@ export function getSchemaVersion(db: NativeDatabase): number {
     return db.pragma<number>('user_version', { simple: true });
 }
 
+/** Result of `PRAGMA wal_checkpoint`: frames in the WAL and how many were copied back. */
+export interface WalCheckpointResult {
+    /** True when another connection blocked the checkpoint (a reader or writer). */
+    busy: boolean;
+    /** Frames in the WAL (0 after a completed TRUNCATE), or -1 when not in WAL mode. */
+    log: number;
+    /** Frames copied into the database file, or -1 when not in WAL mode. */
+    checkpointed: number;
+}
+
+/**
+ * Copy the WAL back into the database file and truncate it to zero bytes.
+ * Auto-checkpoints never shrink the file, and a WAL left large by a past run
+ * makes every read slower, so the process store runs this once when it opens.
+ * Without a busy timeout it never waits: when another connection (usually
+ * another process) holds an old read transaction, it returns `busy` and copies
+ * what it can. Copying a large WAL takes as long as writing those pages.
+ */
+export function checkpointWal(db: NativeDatabase): WalCheckpointResult {
+    const rows = db.pragma<Array<Record<string, unknown>>>('wal_checkpoint(TRUNCATE)');
+    const row = rows[0] ?? {};
+    return {
+        busy: Number(row.busy ?? 0) !== 0,
+        log: Number(row.log ?? -1),
+        checkpointed: Number(row.checkpointed ?? -1),
+    };
+}
+
 /**
  * Run all PRAGMAs, CREATE TABLE, and CREATE INDEX statements inside a
  * transaction.  Every statement uses IF NOT EXISTS so the function is
