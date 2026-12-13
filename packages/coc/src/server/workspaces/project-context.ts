@@ -233,34 +233,61 @@ export async function setProjectContextPin(
     filePath: string,
     pinned: boolean,
 ): Promise<boolean | undefined> {
+    return setProjectContextPins(dataDir, store, groupId, itemId, pins => {
+        const relative = checkPinPath(filePath);
+        const rest = pins.filter(p => p !== relative);
+        return pinned ? [...rest, relative] : rest;
+    });
+}
+
+/**
+ * Replace an item's pinned files with the list `next` returns for the current
+ * pins. Paths are relative to the checkout; new pins in a checkout here must
+ * exist. Same results as {@link setProjectContextPin}.
+ */
+export async function setProjectContextPins(
+    dataDir: string,
+    store: Pick<ProcessStore, 'getWorkspaces'>,
+    groupId: string,
+    itemId: string,
+    next: (current: string[]) => string[],
+): Promise<boolean | undefined> {
     const items = await listProjectContext(dataDir, store, groupId);
     if (!items) return undefined;
     const item = items.find(i => i.id === itemId);
     const key = item && contextPinKey(item);
     if (!item || !key) return false;
-    const relative = normalizeProjectFilePath(filePath.trim());
-    if (!relative) throw new RepoGroupValidationError('Give a file path inside the repo, like docs/plan.md');
-    if (pinned && item.rootPath) {
-        let absolute: string;
-        try {
-            absolute = resolveProjectFilePath(item.rootPath, relative).absolute;
-        } catch (err) {
-            throw new RepoGroupValidationError(err instanceof ProjectFilePathError ? err.message : 'Invalid path');
-        }
-        if (!fs.statSync(absolute, { throwIfNoEntry: false })?.isFile()) throw new RepoGroupValidationError(`${relative} is not a file in ${item.name}`);
-    }
     await mutateRepoGroup(dataDir, groupId, current => {
         const all = { ...(current.repoPins ?? {}) };
-        const mine = (all[key] ?? []).filter(p => p !== relative);
-        if (pinned) mine.push(relative);
+        const before = all[key] ?? [];
+        const mine = [...new Set(next(before).map(checkPinPath))];
+        for (const pin of mine) {
+            if (item.rootPath && !before.includes(pin)) checkPinnedFileExists(item, pin);
+        }
         if (mine.length > 0) all[key] = mine; else delete all[key];
         const total = Object.values(all).reduce((n, list) => n + list.length, 0);
-        if (pinned && total > PROJECT_PINNED_FILES_MAX) {
+        if (mine.length > before.length && total > PROJECT_PINNED_FILES_MAX) {
             throw new RepoGroupValidationError(`A project can pin at most ${PROJECT_PINNED_FILES_MAX} repo files`);
         }
         return { ...current, repoPins: Object.keys(all).length > 0 ? all : undefined };
     });
     return true;
+}
+
+function checkPinPath(filePath: string): string {
+    const relative = normalizeProjectFilePath(filePath.trim());
+    if (!relative) throw new RepoGroupValidationError('Give a file path inside the repo, like docs/plan.md');
+    return relative;
+}
+
+function checkPinnedFileExists(item: ProjectContextItem, relative: string): void {
+    let absolute: string;
+    try {
+        absolute = resolveProjectFilePath(item.rootPath!, relative).absolute;
+    } catch (err) {
+        throw new RepoGroupValidationError(err instanceof ProjectFilePathError ? err.message : 'Invalid path');
+    }
+    if (!fs.statSync(absolute, { throwIfNoEntry: false })?.isFile()) throw new RepoGroupValidationError(`${relative} is not a file in ${item.name}`);
 }
 
 /**
