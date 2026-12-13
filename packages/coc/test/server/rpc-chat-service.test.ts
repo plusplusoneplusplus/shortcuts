@@ -47,6 +47,14 @@ describe('turnToMessage', () => {
         expect(message.parts.map(p => p.kind.value)).toEqual(['Fix the bug']);
         expect(message.role).toBe(Role.USER);
     });
+
+    it('drops the server-injected style, mode and skills blocks from a user turn', () => {
+        const stored = '<chat-style>\nSelected style: Direct.\nBe brief.\n</chat-style>\n<coc-chat-mode>ask</coc-chat-mode>\nFix the bug';
+        expect(turnToMessage('p1', turn(0, 'user', stored)).parts.map(p => p.kind.value)).toEqual(['Fix the bug']);
+        // Assistant text is never rewritten.
+        expect(turnToMessage('p1', turn(1, 'assistant', '<chat-style>x</chat-style> ok')).parts.map(p => p.kind.value))
+            .toEqual(['<chat-style>x</chat-style> ok']);
+    });
 });
 
 describe('Connect RPC: ChatService', () => {

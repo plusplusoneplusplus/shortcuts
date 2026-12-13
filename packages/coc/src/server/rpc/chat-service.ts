@@ -1,4 +1,5 @@
 import { create, equals } from '@bufbuild/protobuf';
+import { stripInjectedUserBlocks } from '../executors/title-generator';
 import { timestampFromDate } from '@bufbuild/protobuf/wkt';
 import { Code, ConnectError, type ConnectRouter, type ServiceImpl } from '@connectrpc/connect';
 import {
@@ -72,7 +73,7 @@ function turnIndexOf(messageId: string): number | undefined {
 
 function queuedOf(process: AIProcess | undefined): QueuedMessage[] {
     return (process?.pendingMessages ?? []).map(m => create(QueuedMessageSchema, {
-        id: m.id, text: m.content, createdAt: ts(m.createdAt), mode: modeOf(m.mode),
+        id: m.id, text: stripInjectedUserBlocks(m.content), createdAt: ts(m.createdAt), mode: modeOf(m.mode),
     }));
 }
 
@@ -208,7 +209,7 @@ export function turnToMessage(chatId: string, turn: ConversationTurn, questions:
             }
         }
     } else {
-        addText(turn.content ?? '');
+        addText(turn.role === 'user' ? stripInjectedUserBlocks(turn.content ?? '') : turn.content ?? '');
     }
     for (const q of questions.filter(x => x.turnIndex === turn.turnIndex)) {
         parts.push(create(PartSchema, { id: `question-${q.questionId}`, kind: { case: 'question', value: questionOf(q) } }));
@@ -298,13 +299,13 @@ export function registerChatService(router: ConnectRouter, deps: ChatServiceDeps
             id: entry.id,
             kind,
             state: chatState(entry, group),
-            title: (entry.customTitle || entry.title || entry.promptPreview || '').trim() || 'Untitled chat',
+            title: stripInjectedUserBlocks(entry.customTitle || entry.title || entry.promptPreview || '') || 'Untitled chat',
             projectId,
             parentChatId: parent,
             repoId: !projectId && entry.workspaceId !== GLOBAL_WORKSPACE_ID ? entry.workspaceId : '',
             model: modelOf(process),
             pinned: !!entry.pinnedAt,
-            preview: (entry.lastMessagePreview ?? '').slice(0, 200),
+            preview: stripInjectedUserBlocks(entry.lastMessagePreview ?? '').slice(0, 200),
             createdAt: ts(entry.startTime),
             updatedAt: ts(entry.activityAt ?? entry.lastEventAt ?? entry.endTime ?? entry.startTime),
             pendingQuestion: pending ? questionOf(pending) : undefined,
