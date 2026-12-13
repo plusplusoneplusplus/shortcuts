@@ -21,7 +21,7 @@ describe('bundled todo skill', () => {
         expect(entry?.relativePath).toBe('todo');
         expect(content).toMatch(/^---\r?\nname: todo\r?\n/);
         expect(content).toContain(`description: ${entry?.description}`);
-        expect(parseBundledSkillVersion('todo')).toBe('0.0.1');
+        expect(parseBundledSkillVersion('todo')).toBe('0.0.2');
     });
 
     it('stays compact', () => {
