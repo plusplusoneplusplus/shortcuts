@@ -72,9 +72,6 @@ vi.mock('../../../src/react/features/chat/hooks/useDraftStore', () => ({
     getDraft: () => null,
 }));
 
-vi.mock('../../../src/react/features/workflow/hooks/useWorkflowProgress', () => ({
-    useWorkflowProgress: () => ({ progress: null }),
-}));
 
 vi.mock('../../../src/react/shared/useAgentProvidersQuota', () => ({
     useAgentProvidersQuota: () => ({ quotaData: null, loading: false, refreshing: false, error: null, refresh: vi.fn() }),

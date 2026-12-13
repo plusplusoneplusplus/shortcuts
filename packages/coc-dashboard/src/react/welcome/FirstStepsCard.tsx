@@ -23,12 +23,6 @@ const STEPS: Step[] = [
         helper: "Ask AI about your codebase — try 'Explain this project'.",
         progressKey: 'hasUsedChat',
     },
-    {
-        id: 'run-workflow',
-        title: 'Run a workflow',
-        helper: 'Define and execute reusable AI pipelines with YAML.',
-        progressKey: 'hasRunWorkflow',
-    },
 ];
 
 export { STEPS };

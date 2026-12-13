@@ -33,11 +33,11 @@ const { mockSchedulesClient, mockModelsClient, mockAgentProvidersClient } = vi.h
 const MOCK_SCHEDULE = {
     id: 'sched-1',
     name: 'Test Schedule',
-    target: 'pipelines/test/pipeline.yaml',
-    targetType: 'prompt' as const,
+    target: 'npm run report',
+    targetType: 'script' as const,
     cron: '0 */2 * * *',
     cronDescription: 'Every 2 hours',
-    params: { pipeline: 'pipelines/test/pipeline.yaml' },
+    params: { label: 'weekly' },
     onFailure: 'notify',
     status: 'active',
     isRunning: false,
@@ -75,9 +75,6 @@ vi.mock('../../src/react/utils/format', () => ({
     formatRelativeTime: (d: string) => d,
 }));
 
-vi.mock('../../src/react/hooks/feature-flags/useWorkflowsEnabled', () => ({
-    useWorkflowsEnabled: () => true,
-}));
 
 function Wrap({ children }: { children: ReactNode }) {
     return (
@@ -282,7 +279,7 @@ describe('Schedule edit mode', () => {
         const [, scheduleId, body] = mockSchedulesClient.update.mock.calls[0];
         expect(scheduleId).toBe('sched-1');
         expect(body.name).toBe('Updated Schedule');
-        expect(body.target).toBe('pipelines/test/pipeline.yaml');
+        expect(body.target).toBe('npm run report');
     });
 
     it('edit form shows params in advanced options', async () => {
@@ -293,7 +290,7 @@ describe('Schedule edit mode', () => {
 
         await waitFor(() => {
             expect(screen.getByTestId('template-params')).toBeTruthy();
-            expect(screen.getByTestId('param-pipeline')).toBeTruthy();
+            expect(screen.getByTestId('param-label')).toBeTruthy();
         });
     });
 
@@ -343,9 +340,8 @@ describe('Schedule duplicate', () => {
 
         await waitFor(() => expect(screen.getByText('New Schedule')).toBeTruthy());
 
-        // Target should be pre-populated as an inferred workflow path.
-        const targetInput = screen.getByTestId('target-workflow-input') as HTMLInputElement;
-        expect(targetInput.value).toBe('pipelines/test/pipeline.yaml');
+        const targetInput = screen.getByTestId('target-input') as HTMLInputElement;
+        expect(targetInput.value).toBe('npm run report');
     });
 
     it('Duplicate shows action cards (create mode)', async () => {
@@ -367,8 +363,8 @@ describe('Schedule duplicate', () => {
 
         await waitFor(() => {
             expect(screen.getByTestId('template-params')).toBeTruthy();
-            const paramInput = screen.getByTestId('param-pipeline') as HTMLInputElement;
-            expect(paramInput.value).toBe('pipelines/test/pipeline.yaml');
+            const paramInput = screen.getByTestId('param-label') as HTMLInputElement;
+            expect(paramInput.value).toBe('weekly');
         });
     });
 

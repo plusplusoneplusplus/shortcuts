@@ -66,7 +66,6 @@ import { registerGenericClassificationRoutes } from '../repos/generic-classifica
 import { registerLogsRoutes } from '../logging/logs-routes';
 import { RepoTreeService } from '../repos/tree-service';
 import { registerProcessResumeRoutes, registerFreshChatTerminalRoutes } from '../processes/process-resume-handler';
-import { registerWorkflowRoutes, registerWorkflowWriteRoutes } from '../workflows/workflows-handler';
 import { registerWorkspaceSummaryRoutes } from '../workspaces/workspace-summary-handler';
 import { registerTemplateRoutes, registerTemplateWriteRoutes } from '../templates/templates-handler';
 import { registerNotesRoutes, registerNotesWriteRoutes, createNoteCommentKind, registerNotesImageRoutes, registerNotesGitRoutes, registerNotesGitAutoCommitRoutes, registerNotesFilePreviewRoutes, registerNotesAICreateRoutes, registerNotesRootsRoutes, registerPaperAnnotationsRoutes, registerPaperIngestRoutes } from '../notes/notes-handler';
@@ -762,15 +761,7 @@ export function registerAllRoutes(routes: Route[], opts: RegisterRoutesOptions):
     registerNotesEditsRoutes(routes, store, dataDir);
     registerNotesRootsRoutes(routes, store, dataDir);
 
-    registerWorkflowRoutes(routes, store);
     registerWorkspaceSummaryRoutes(routes, store, dataDir);
-    registerWorkflowWriteRoutes(routes, store, (workspaceId) => {
-        getWsServer().broadcastProcessEvent({
-            type: 'workflows-changed',
-            workspaceId,
-            timestamp: Date.now(),
-        });
-    }, bridge, resolvedAiService);
     registerTaskGenerationRoutes(routes, store, bridge, resolvedAiService, dataDir, prepareEnqueueTask);
     registerTemplateRoutes(routes, store);
     registerTemplateWriteRoutes(routes, store, (workspaceId) => {

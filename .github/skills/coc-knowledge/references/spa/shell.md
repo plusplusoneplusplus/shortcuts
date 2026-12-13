@@ -1434,7 +1434,7 @@ session ID, phase, and ordered child process IDs).
 ## coc-client integration
 
 The SPA consumes `@plusplusoneplusplus/coc-client` for typed REST transport. Domains:
-admin, processes, queue, schedules, tasks, notes, workflows, memory,
+admin, processes, queue, schedules, tasks, notes, memory,
 skills, preferences, seen-state, work-items, agentProviders, git. The git domain covers
 commit/diff/branch helpers, operation history, the patch-transfer export/apply methods
 behind cross-clone cherry-pick, and the worktree-execution `listWorktrees` /

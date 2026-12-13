@@ -24,7 +24,7 @@ describe('WorkspacesClient', () => {
     await client.reportActiveWorkspace({ clientId: 'dashboard-tab', workspaceId: 'repo/a' });
     await client.discover('C:\\repos');
     await client.browseFolders('C:\\repos', { showHidden: true });
-    await client.summary('repo/a', { folder: 'workflows', showArchived: true });
+    await client.summary('repo/a', { showArchived: true });
     await client.gitInfo('repo/a');
     await client.gitInfoBatch(['repo/a', 'repo/b']);
     await client.getMcpConfig('repo/a');
@@ -69,7 +69,7 @@ describe('WorkspacesClient', () => {
     });
     expect(adapter.calls[4].options?.query).toEqual({ path: 'C:\\repos' });
     expect(adapter.calls[5].options?.query).toEqual({ path: 'C:\\repos', showHidden: true });
-    expect(adapter.calls[6].options?.query).toEqual({ folder: 'workflows', showArchived: true });
+    expect(adapter.calls[6].options?.query).toEqual({ showArchived: true });
     expect(adapter.calls[8].options).toMatchObject({
       method: 'POST',
       body: { workspaceIds: ['repo/a', 'repo/b'] },

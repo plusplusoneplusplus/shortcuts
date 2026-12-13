@@ -1,9 +1,8 @@
 /**
  * Workspace Summary REST API route.
  *
- * Provides a single GET /api/workspaces/:id/summary endpoint that returns
- * both workflows and tasks in one response, replacing the separate
- * GET /workflows and GET /tasks list endpoints.
+ * Provides GET /api/workspaces/:id/summary, which returns the workspace's
+ * task hierarchy.
  */
 
 import * as url from 'url';
@@ -14,8 +13,6 @@ import { getFullTaskHierarchy } from '@plusplusoneplusplus/forge';
 import { sendJSON, sendError } from '../core/api-handler';
 import { resolveWorkspaceOrFail } from '../shared/handler-utils';
 import type { Route } from '../types';
-import { DEFAULT_WORKFLOWS_FOLDER } from '../workflows/workflow-constants';
-import { discoverAndEnrichWorkflows } from '../workflows/workflow-utils';
 import { resolveTaskRoot, resolveAllTaskRoots } from '../tasks/task-root-resolver';
 import { readTasksSettings, buildArchiveFolderNode, mergeTaskFoldersAsVirtualRoot } from '../tasks/tasks-handler-utils';
 import { TaskCacheService, taskCache } from '../tasks/task-cache';
@@ -127,18 +124,11 @@ export function registerWorkspaceSummaryRoutes(routes: Route[], store: ProcessSt
             if (!ws) return;
 
             const parsed = url.parse(req.url || '/', true);
-            const folder = (typeof parsed.query.folder === 'string' && parsed.query.folder)
-                ? parsed.query.folder
-                : DEFAULT_WORKFLOWS_FOLDER;
-            const pipelinesDir = path.resolve(ws.rootPath, folder);
             const includeArchiveFolder = parsed.query.showArchived === 'true';
 
             try {
-                const [workflows, tasks] = await Promise.all([
-                    Promise.resolve(discoverAndEnrichWorkflows(pipelinesDir)),
-                    resolveTasksForWorkspace(dataDir, ws.rootPath, ws.id, includeArchiveFolder),
-                ]);
-                sendJSON(res, 200, { workflows, tasks });
+                const tasks = await resolveTasksForWorkspace(dataDir, ws.rootPath, ws.id, includeArchiveFolder);
+                sendJSON(res, 200, { tasks });
             } catch (err: any) {
                 return sendError(res, 500, 'Failed to fetch workspace summary: ' + (err.message || 'Unknown error'));
             }

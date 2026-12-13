@@ -5,45 +5,8 @@
  */
 
 import type { ResolvedCLIConfig } from '@plusplusoneplusplus/coc-client';
-import type { RunCommandOptions } from './run';
 import type { WipeDataCommandOptions } from './wipe-data';
-import type { OutputFormat } from '../output-formatter';
 import type { ServeCommandOptions } from '../server/types';
-
-/**
- * CLI flags take precedence over config file values.
- */
-export function resolveRunOptions(
-    opts: Record<string, unknown>,
-    config: ResolvedCLIConfig
-): RunCommandOptions {
-    return {
-        model: (opts.model as string) || config.model,
-        parallel: (opts.parallel as number) || config.parallel,
-        output: ((opts.output as string) || config.output) as OutputFormat,
-        outputFile: opts.outputFile as string | undefined,
-        workspaceRoot: opts.workspaceRoot as string | undefined,
-        params: opts.param as Record<string, string>,
-        verbose: Boolean(opts.verbose),
-        dryRun: Boolean(opts.dryRun),
-        timeout: (opts.timeout as number) || config.timeout,
-        noColor: !opts.color,
-        approvePermissions: Boolean(opts.approvePermissions) || config.approvePermissions,
-        persist: (opts.persist as boolean) ?? config.persist,
-        dataDir: config.serve?.dataDir,
-        logLevel: opts.verbose ? 'debug' : (opts.logLevel as string | undefined),
-        logDir: opts.logDir as string | undefined,
-    };
-}
-
-export function resolveListOptions(
-    opts: Record<string, unknown>,
-    config: ResolvedCLIConfig
-): { format: OutputFormat } {
-    return {
-        format: ((opts.output as string) || config.output) as OutputFormat,
-    };
-}
 
 export function resolveServeOptions(
     opts: Record<string, unknown>,

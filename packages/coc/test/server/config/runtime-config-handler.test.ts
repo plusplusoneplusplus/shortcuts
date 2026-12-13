@@ -78,7 +78,7 @@ describe('buildRuntimeDashboardConfig', () => {
         expect(result.features.myLifeEnabled).toBe(false);
         // Registry-driven: the enum default rides along with no per-flag plumbing.
         expect(result.features.defaultChatStyle).toBe('default');
-        expect(result.features.workflowsEnabled).toBe(false);
+        expect(result.features).not.toHaveProperty('workflowsEnabled');
         expect(result.features.pullRequestsEnabled).toBe(false);
         expect(result.features.pullRequestsAutoClassifyTeamEnabled).toBe(false);
         expect(result.features.serversEnabled).toBe(false);

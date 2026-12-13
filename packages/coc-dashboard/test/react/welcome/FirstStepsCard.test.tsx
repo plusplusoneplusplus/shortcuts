@@ -65,13 +65,13 @@ describe('FirstStepsCard', () => {
         vi.restoreAllMocks();
     });
 
-    // 1. Renders card with all 3 steps when onboarding not dismissed
-    it('renders card with all 3 steps', () => {
+    // 1. Renders card with both steps when onboarding not dismissed
+    it('renders card with both steps', () => {
         renderCard();
         expect(screen.getByTestId('first-steps-card')).toBeTruthy();
         expect(screen.getByTestId('first-step-add-repo')).toBeTruthy();
         expect(screen.getByTestId('first-step-use-chat')).toBeTruthy();
-        expect(screen.getByTestId('first-step-run-workflow')).toBeTruthy();
+        expect(screen.queryByTestId('first-step-run-workflow')).toBeNull();
         expect(screen.queryByTestId('first-step-open-wiki')).toBeNull();
         expect(screen.getByTestId('first-steps-progress').textContent).toBe(
             `0 of ${STEPS.length} complete`,
@@ -81,17 +81,15 @@ describe('FirstStepsCard', () => {
     // 2. Shows completed steps with checkmark and strikethrough
     it('shows completed steps with checkmark', () => {
         renderCard({
-            prefs: { onboardingProgress: { hasUsedChat: true } },
             workspaces: [{ id: 'w1', path: '/repo' }],
         });
-        // Step 1 (add-repo) done via workspaces, step 2 (use-chat) done
+        // Step 1 (add-repo) done via workspaces, step 2 (use-chat) not yet
         const step1 = screen.getByTestId('first-step-add-repo');
         const step2 = screen.getByTestId('first-step-use-chat');
         expect(step1.textContent).toContain('✓');
-        expect(step2.textContent).toContain('✓');
-        // Progress = 2 of 3 (add-repo + hasUsedChat)
+        expect(step2.textContent).not.toContain('✓');
         expect(screen.getByTestId('first-steps-progress').textContent).toBe(
-            '2 of 3 complete',
+            '1 of 2 complete',
         );
     });
 
@@ -103,9 +101,8 @@ describe('FirstStepsCard', () => {
         // Step 1 done (workspaces exist), step 2 is first incomplete → active
         const step2 = screen.getByTestId('first-step-use-chat');
         expect(step2.className).toContain('bg-');
-        // Step 3 should not be active (step 2 not done)
-        const step3 = screen.getByTestId('first-step-run-workflow');
-        expect(step3.className).not.toContain('bg-');
+        const step1 = screen.getByTestId('first-step-add-repo');
+        expect(step1.className).not.toContain('bg-');
     });
 
     // 4. "+ Add Repository" button calls onAddRepo
@@ -134,13 +131,12 @@ describe('FirstStepsCard', () => {
         expect(body.onboardingProgress.dismissed).toBe(true);
     });
 
-    // 7. Celebration state when all 3 steps complete
+    // 7. Celebration state when all steps complete
     it('shows celebration when all steps are complete', () => {
         renderCard({
             prefs: {
                 onboardingProgress: {
                     hasUsedChat: true,
-                    hasRunWorkflow: true,
                 },
             },
             workspaces: [{ id: 'w1', path: '/repo' }],
@@ -166,7 +162,6 @@ describe('FirstStepsCard', () => {
                     prefs={{
                         onboardingProgress: {
                             hasUsedChat: true,
-                            hasRunWorkflow: true,
                         },
                     }}
                     workspaces={[{ id: 'w1', path: '/repo' }]}
@@ -197,34 +192,28 @@ describe('FirstStepsCard', () => {
         const step1 = screen.getByTestId('first-step-add-repo');
         expect(step1.textContent).toContain('✓');
         expect(screen.getByTestId('first-steps-progress').textContent).toBe(
-            '1 of 3 complete',
+            '1 of 2 complete',
         );
     });
 
     // 10. Helper text shown only for incomplete steps
     it('shows helper text only for incomplete steps', () => {
         renderCard({
-            prefs: { onboardingProgress: { hasUsedChat: true } },
             workspaces: [{ id: 'w1', path: '/repo' }],
         });
         // Step 1 (add-repo) done → no helper
         const step1 = screen.getByTestId('first-step-add-repo');
         expect(step1.textContent).not.toContain('Register a local git repository');
-        // Step 2 (use-chat) done → no helper
+        // Step 2 (use-chat) not done → shows helper
         const step2 = screen.getByTestId('first-step-use-chat');
-        expect(step2.textContent).not.toContain('Ask AI about your codebase');
-        // Step 3 (run-workflow) not done → shows helper
-        const step3 = screen.getByTestId('first-step-run-workflow');
-        expect(step3.textContent).toContain('Define and execute reusable AI pipelines');
+        expect(step2.textContent).toContain('Ask AI about your codebase');
     });
 
-    // 11. No action button for steps 2 and 3
+    // 11. No action button for step 2
     it('renders an action button only for step 1', () => {
         renderCard();
         expect(screen.getByTestId('first-steps-add-repo')).toBeTruthy();
         expect(screen.queryByTestId('first-steps-open-wiki')).toBeNull();
-        // Steps 2 and 3 should not have action buttons
         expect(screen.queryByTestId('first-steps-use-chat')).toBeNull();
-        expect(screen.queryByTestId('first-steps-run-workflow')).toBeNull();
     });
 });

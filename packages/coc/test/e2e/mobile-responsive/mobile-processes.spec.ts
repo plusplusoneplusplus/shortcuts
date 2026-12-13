@@ -131,38 +131,4 @@ test.describe('Mobile Processes', () => {
         const count = await page.locator('[data-task-id]').count();
         expect(count).toBeGreaterThanOrEqual(1);
     });
-
-    test('mobile: tapping run-workflow task with repoId redirects to repo workflow detail', async ({ page, serverUrl }) => {
-        await seedWorkspace(serverUrl, 'ws-rw-1', 'rw-repo-1');
-        // Seed a chat task first so [data-task-id] is guaranteed to appear in the list
-        await seedQueueTask(serverUrl, {
-            type: 'chat',
-            displayName: 'Chat Anchor Task',
-            repoId: 'ws-rw-1',
-        });
-        const task = await seedQueueTask(serverUrl, {
-            type: 'run-workflow',
-            displayName: 'Workflow Redirect Task',
-            repoId: 'ws-rw-1',
-        });
-
-        await page.goto(`${serverUrl}/#repos/ws-rw-1/activity`);
-        await expect(page.locator('[data-task-id]').first()).toBeVisible({ timeout: 10000 });
-
-        // Tap the run-workflow task
-        const taskItem = page.locator('[data-task-id]').filter({ hasText: 'Workflow Redirect Task' });
-        if (await taskItem.count() > 0) {
-            await taskItem.first().tap();
-            // The app should redirect to #repos/{repoId}/workflow/{processId}
-            await page.waitForTimeout(500);
-            expect(page.url()).toMatch(/#repos\/ws-rw-1\/workflow\//);
-        } else {
-            // Task may render with different display — fall back to first task
-            await page.locator('[data-task-id]').first().tap();
-            await page.waitForTimeout(500);
-            // Redirect should happen if the first task is the run-workflow one
-        }
-        // suppress unused variable warning
-        void task;
-    });
 });

@@ -3,13 +3,8 @@
 /**
  * CoC (Copilot of Copilot) CLI Entry Point
  *
- * Standalone CLI tool for executing YAML-based AI pipelines.
- * Uses @plusplusoneplusplus/coc-workflow for pipeline execution.
- *
  * Usage:
- *   coc run <path>       Execute a pipeline
- *   coc validate <path>  Validate a pipeline YAML
- *   coc list [dir]       List pipeline packages
+ *   coc serve            Start the CoC server and dashboard
  */
 
 import { createProgram, EXIT_CODES } from './cli';

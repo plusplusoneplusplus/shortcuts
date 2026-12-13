@@ -123,9 +123,6 @@ vi.mock('../../../src/react/repos/repoGrouping', () => ({
     countTasks: () => 0,
 }));
 
-vi.mock('../../../src/react/features/workflow/workflow-api', () => ({
-    fetchWorkflows: vi.fn().mockResolvedValue([]),
-}));
 
 vi.mock('../../../src/react/repos/AddRepoDialog', () => ({
     AddRepoDialog: () => null,
@@ -143,9 +140,6 @@ vi.mock('../../../src/react/features/repo-detail/RepoInfoTab', () => ({
     RepoInfoTab: () => null,
 }));
 
-vi.mock('../../../src/react/features/templates/TemplatesTab', () => ({
-    TemplatesTab: () => null,
-}));
 
 vi.mock('../../../src/react/features/schedules/RepoSchedulesTab', () => ({
     RepoSchedulesTab: () => null,

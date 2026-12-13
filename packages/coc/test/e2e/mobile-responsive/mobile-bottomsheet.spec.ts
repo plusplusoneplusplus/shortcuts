@@ -11,7 +11,7 @@ test.use({ viewport: MOBILE, hasTouch: true });
 test.describe('BottomSheet Gestures', () => {
     test('mobile: BottomSheet drag-to-dismiss closes the sheet', async ({ page, serverUrl }) => {
         const config = await request(`${serverUrl}/api/admin/config`, {
-            method: 'PUT', body: JSON.stringify({ 'workflows.enabled': true }),
+            method: 'PUT', body: JSON.stringify({ 'dreams.enabled': true }),
         });
         expect(config.status).toBe(200);
         await seedWorkspace(serverUrl, 'ws-bsd-1', 'bsd-repo-1');
