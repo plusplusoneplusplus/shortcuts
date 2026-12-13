@@ -22,11 +22,14 @@ import * as path from 'path';
 import { computeWorkspaceId, execGitAsync, type ProcessStore, type WorkspaceInfo } from '@plusplusoneplusplus/forge';
 import { parseSandboxRepoUrl } from '@plusplusoneplusplus/coc-sandboxes';
 import { gitAuthHeader, gitHeaderEnv } from '../accounts/git-credentials';
+import { ProjectFilePathError, resolveProjectFilePath } from './project-files';
 import {
+    PROJECT_PINNED_FILES_MAX,
     REPO_GROUP_DESCRIPTION_MAX_LENGTH,
     RepoGroupValidationError,
     isSafeBranchName,
     mutateRepoGroup,
+    normalizeProjectFilePath,
     readRepoGroup,
     redactUrlCredentials,
     repoUrlHasCredentials,
@@ -64,6 +67,8 @@ export interface ProjectContextItem {
     missing?: boolean;
     /** The computer a folder lives on. */
     machine?: string;
+    /** Files pinned from this item for every chat, relative to its checkout. */
+    pinnedFiles?: string[];
 }
 
 export interface ParsedContextRepo {
@@ -201,7 +206,73 @@ export async function listProjectContext(
             ...(state?.error ? { checkoutError: state.error } : {}),
         });
     }
-    return items;
+    return items.map(item => {
+        const pins = group.repoPins?.[contextPinKey(item) ?? ''];
+        return pins?.length ? { ...item, pinnedFiles: pins } : item;
+    });
+}
+
+/** Where an item's pins are stored: its repo identity (kept across linking), or `ws:<id>` for a folder. */
+export function contextPinKey(item: Pick<ProjectContextItem, 'url' | 'workspaceId'>): string | undefined {
+    const repo = tryParse(item.url);
+    if (repo) return repo.key;
+    return item.workspaceId ? `ws:${item.workspaceId}` : undefined;
+}
+
+/**
+ * Pin or unpin a file from one of the project's repos or folders. The path is
+ * relative to the checkout; pinning a file in a checkout here requires it to
+ * exist. `false` when the item is not in the project, `undefined` when the
+ * project does not exist.
+ */
+export async function setProjectContextPin(
+    dataDir: string,
+    store: Pick<ProcessStore, 'getWorkspaces'>,
+    groupId: string,
+    itemId: string,
+    filePath: string,
+    pinned: boolean,
+): Promise<boolean | undefined> {
+    const items = await listProjectContext(dataDir, store, groupId);
+    if (!items) return undefined;
+    const item = items.find(i => i.id === itemId);
+    const key = item && contextPinKey(item);
+    if (!item || !key) return false;
+    const relative = normalizeProjectFilePath(filePath.trim());
+    if (!relative) throw new RepoGroupValidationError('Give a file path inside the repo, like docs/plan.md');
+    if (pinned && item.rootPath) {
+        let absolute: string;
+        try {
+            absolute = resolveProjectFilePath(item.rootPath, relative).absolute;
+        } catch (err) {
+            throw new RepoGroupValidationError(err instanceof ProjectFilePathError ? err.message : 'Invalid path');
+        }
+        if (!fs.statSync(absolute, { throwIfNoEntry: false })?.isFile()) throw new RepoGroupValidationError(`${relative} is not a file in ${item.name}`);
+    }
+    await mutateRepoGroup(dataDir, groupId, current => {
+        const all = { ...(current.repoPins ?? {}) };
+        const mine = (all[key] ?? []).filter(p => p !== relative);
+        if (pinned) mine.push(relative);
+        if (mine.length > 0) all[key] = mine; else delete all[key];
+        const total = Object.values(all).reduce((n, list) => n + list.length, 0);
+        if (pinned && total > PROJECT_PINNED_FILES_MAX) {
+            throw new RepoGroupValidationError(`A project can pin at most ${PROJECT_PINNED_FILES_MAX} repo files`);
+        }
+        return { ...current, repoPins: Object.keys(all).length > 0 ? all : undefined };
+    });
+    return true;
+}
+
+/**
+ * The chat context lines for files pinned from the project's repos: absolute
+ * paths where the item has a checkout, else the repo name and path.
+ */
+export function repoPinsContextSection(items: readonly ProjectContextItem[]): string | undefined {
+    const lines = items.flatMap(item => (item.pinnedFiles ?? []).map(pin =>
+        item.rootPath ? `- ${path.join(item.rootPath, ...pin.split('/'))}` : `- ${item.name}: ${pin}`));
+    return lines.length > 0
+        ? `Pinned repo files (the user pinned these for every chat; read them before you start):\n${lines.join('\n')}`
+        : undefined;
 }
 
 export interface AddProjectRepoInput {
@@ -372,16 +443,26 @@ export async function updateProjectContextItem(
 }
 
 /** Take an item out of the project. Clones stay on disk. `false` when the item is not in the project. */
-export async function removeProjectContextItem(dataDir: string, groupId: string, itemId: string): Promise<boolean | undefined> {
+export async function removeProjectContextItem(
+    dataDir: string,
+    groupId: string,
+    itemId: string,
+    workspaces: readonly WorkspaceInfo[] = [],
+): Promise<boolean | undefined> {
     let found = false;
     const updated = await mutateRepoGroup(dataDir, groupId, current => {
         const item = findItem(current, itemId);
         if (!item) return undefined;
         found = true;
+        const url = item.entry?.url ?? workspaces.find(ws => ws.id === item.memberId)?.remoteUrl;
+        const key = contextPinKey({ url, workspaceId: item.memberId });
+        const repoPins = { ...(current.repoPins ?? {}) };
+        if (key) delete repoPins[key];
         return {
             ...current,
             members: item.memberId ? current.members.filter(id => id !== item.memberId) : current.members,
             remoteRepos: (current.remoteRepos ?? []).filter(e => e !== item.entry),
+            repoPins: Object.keys(repoPins).length > 0 ? repoPins : undefined,
         };
     });
     if (!updated) return undefined;
