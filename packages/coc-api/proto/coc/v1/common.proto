@@ -13,3 +13,9 @@ message ModelChoice {
   // Let the server pick the provider for each turn.
   bool auto = 4;
 }
+
+// A range of text, counted in Unicode code points.
+message TextRange {
+  int32 start = 1;
+  int32 length = 2;
+}

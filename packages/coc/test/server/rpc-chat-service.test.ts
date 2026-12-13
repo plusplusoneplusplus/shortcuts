@@ -169,6 +169,8 @@ describe('Connect RPC: ChatService', () => {
         expect(all.chats.map(c => [c.id, c.state])).toEqual([['t1', ChatState.NEEDS_YOU], ['t-old', ChatState.DONE]]);
         const everywhere = await chats().listChats({ allProjects: true });
         expect(everywhere.chats.map(c => c.id).sort()).toEqual(['g1', 'g2', 'orch', 't1']);
+        const inbox = await chats().listChats({ allProjects: true, states: [ChatState.NEEDS_YOU, ChatState.FAILED, ChatState.WORKING] });
+        expect(inbox.chats.map(c => c.id).sort()).toEqual(['g2', 't1']);
     });
 
     it('gets a chat with its model and pending question, and pages messages newest first', async () => {

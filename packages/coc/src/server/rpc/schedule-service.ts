@@ -6,6 +6,7 @@ import {
     type Schedule, type ScheduleRun,
 } from '@plusplusoneplusplus/coc-api';
 import type { ProcessStore } from '@plusplusoneplusplus/forge';
+import { loopbackJson as rest } from './loopback';
 import { isRepoGroupWorkspaceId, resolveRepoGroupMembers } from '../workspaces/repo-group-workspace';
 
 export interface ScheduleServiceDeps {
@@ -47,23 +48,6 @@ export function decodeScheduleId(id: string): { workspaceId: string; scheduleId:
         }
     } catch { /* fall through */ }
     throw new ConnectError(`schedule ${id} not found`, Code.NotFound);
-}
-
-async function rest<T>(baseUrl: string, pathname: string, method = 'GET', body?: unknown): Promise<T> {
-    const res = await fetch(`${baseUrl}${pathname}`, {
-        method,
-        headers: body === undefined ? undefined : { 'content-type': 'application/json' },
-        body: body === undefined ? undefined : JSON.stringify(body),
-    });
-    const text = await res.text();
-    let json: unknown;
-    try { json = text ? JSON.parse(text) : {}; } catch { json = { error: text }; }
-    if (!res.ok) {
-        const message = (json as { error?: string }).error || `HTTP ${res.status}`;
-        const code = res.status === 404 ? Code.NotFound : res.status === 400 ? Code.InvalidArgument : Code.Internal;
-        throw new ConnectError(message, code);
-    }
-    return json as T;
 }
 
 const ts = (value: string | null | undefined) => {

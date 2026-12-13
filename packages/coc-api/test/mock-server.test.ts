@@ -8,6 +8,7 @@ import {
     type WatchChatsResponse,
 } from '../src';
 import { ChecksState, DeviceService, DocumentKind, DocumentService, PairingMode, PullRequestState, ScheduleRunStatus, ScheduleService, decodePairingQr } from '../src';
+import { ChangeStage, FileStatus, RepoService } from '../src';
 import { createMockServices, startMockCocServer, type MockCocServer } from '../src/mock';
 
 /** Every service the generated code declares, found by scanning src/gen. */
@@ -343,5 +344,62 @@ describe('mock CoC server', () => {
         expect(run.run?.status).toBe(ScheduleRunStatus.RUNNING);
         expect(run.schedule).toMatchObject({ running: true });
         await expect(schedules.runSchedule({ id: 'nope' })).rejects.toMatchObject({ code: Code.NotFound });
+    });
+    it('filters chats by state for an inbox across projects', async () => {
+        const chats = client(ChatService);
+        const all = (await chats.listChats({ allProjects: true, includeDone: true })).chats;
+        const wanted = [ChatState.NEEDS_YOU, ChatState.FAILED, ChatState.WORKING];
+        const inbox = (await chats.listChats({ allProjects: true, includeDone: true, states: wanted })).chats;
+        expect(inbox.length).toBeGreaterThan(0);
+        expect(inbox.every(c => wanted.includes(c.state))).toBe(true);
+        expect(inbox).toHaveLength(all.filter(c => wanted.includes(c.state)).length);
+    });
+
+    it('browses, searches and reads repository files', async () => {
+        const repo = client(RepoService);
+        const root = await repo.listFiles({ repoId: 'repo-shortcuts', path: '' });
+        expect(root.entries.map(e => e.name)).toEqual(['media', 'packages', 'package.json', 'README.md']);
+        expect(root.entries[0]).toMatchObject({ isDir: true });
+        const nested = await repo.listFiles({ repoId: 'repo-shortcuts', path: 'packages/coc-api/' });
+        expect(nested.entries.map(e => e.path)).toEqual(['packages/coc-api/src', 'packages/coc-api/README.md']);
+        await expect(repo.listFiles({ repoId: 'repo-shortcuts', path: 'nope' })).rejects.toMatchObject({ code: Code.NotFound });
+        expect((await repo.readFile({ repoId: 'repo-shortcuts', path: 'media/logo.png' })).binary).toBe(true);
+        expect((await repo.readFile({ repoId: 'repo-shortcuts', path: 'README.md' })).content).toContain('#');
+        const found = await repo.findFiles({ repoId: 'repo-shortcuts', query: 'srvidx' });
+        expect(found.files[0]?.path).toBe('packages/coc/src/server/index.ts');
+        expect(found.files[0]?.highlights.length).toBeGreaterThan(0);
+        const text = await repo.searchText({ repoId: 'repo-shortcuts', query: 'listen' });
+        expect(text.matches[0]).toMatchObject({ path: 'packages/coc/src/server/index.ts', line: 3 });
+        expect(text.matches[0]?.highlights[0]).toMatchObject({ length: 6 });
+        await expect(repo.searchText({ repoId: 'repo-shortcuts', query: '' })).rejects.toMatchObject({ code: Code.InvalidArgument });
+    });
+
+    it('reports git status, diffs, history and branches, and commits staged changes', async () => {
+        const repo = client(RepoService);
+        const status = await repo.getStatus({ repoId: 'repo-shortcuts' });
+        expect(status.branch).toBe('main');
+        expect(status.changes.map(c => [c.path, c.status, c.stage])).toEqual([
+            ['README.md', FileStatus.MODIFIED, ChangeStage.STAGED],
+            ['packages/coc/src/server/index.ts', FileStatus.MODIFIED, ChangeStage.UNSTAGED],
+            ['notes.txt', FileStatus.UNTRACKED, ChangeStage.UNTRACKED],
+        ]);
+        const diff = await repo.getDiff({ repoId: 'repo-shortcuts', path: 'packages/coc/src/server/index.ts', source: { case: 'stage', value: ChangeStage.UNSTAGED } });
+        expect(diff.diff).toContain('+  const port = 4000;');
+        const history = await repo.listCommits({ repoId: 'repo-shortcuts', pageSize: 1 });
+        expect(history.commits.map(c => c.subject)).toEqual(['coc-api: RepoService']);
+        expect(history.nextPageToken).toBe('1');
+        const sha = history.commits[0]!.sha;
+        const detail = await repo.getCommit({ repoId: 'repo-shortcuts', sha: sha.slice(0, 7) });
+        expect(detail.files.length).toBeGreaterThan(0);
+        const commitDiff = await repo.getDiff({ repoId: 'repo-shortcuts', path: detail.files[0]!.path, source: { case: 'commitSha', value: sha } });
+        expect(commitDiff.diff).toContain('API_VERSION');
+        expect((await repo.listBranches({ repoId: 'repo-shortcuts' })).branches.every(b => !b.remote)).toBe(true);
+        const made = await repo.commit({ repoId: 'repo-shortcuts', message: 'Update README' });
+        expect(made.fileCount).toBe(1);
+        const after = await repo.getStatus({ repoId: 'repo-shortcuts' });
+        expect(after.changes.map(c => c.path)).toEqual(['packages/coc/src/server/index.ts', 'notes.txt']);
+        expect(after.ahead).toBe(status.ahead + 1);
+        expect((await repo.listCommits({ repoId: 'repo-shortcuts' })).commits[0]?.sha).toBe(made.sha);
+        await expect(repo.commit({ repoId: 'repo-shortcuts', message: ' ' })).rejects.toMatchObject({ code: Code.InvalidArgument });
     });
 });
