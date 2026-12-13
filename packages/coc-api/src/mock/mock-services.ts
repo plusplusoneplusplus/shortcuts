@@ -26,6 +26,8 @@ import { createMockSkillService, defaultMockSkills } from './mock-skills';
 import { SandboxService } from '../gen/coc/v1/sandbox_pb';
 import { createMockSandboxService, defaultMockSandboxes } from './mock-sandboxes';
 import { RemoteServerService } from '../gen/coc/v1/remote_server_pb';
+import { AdminService } from '../gen/coc/v1/admin_pb';
+import { createMockAdminService, defaultMockLogs, defaultMockSettings } from './mock-admin';
 import { createMockRemoteServerService, defaultMockRemoteServers } from './mock-remote-servers';
 
 
@@ -540,6 +542,7 @@ export function createMockServices(options: MockServiceOptions = {}) {
     const skills = createMockSkillService(defaultMockSkills());
     const sandboxes = createMockSandboxService(defaultMockSandboxes());
     const remoteServers = createMockRemoteServerService(defaultMockRemoteServers());
+    const admin = createMockAdminService(defaultMockSettings(), defaultMockLogs());
 
     const routes = (router: ConnectRouter) => {
         router.service(ScheduleService, schedule);
@@ -555,7 +558,8 @@ export function createMockServices(options: MockServiceOptions = {}) {
         router.service(SkillService, skills);
         router.service(SandboxService, sandboxes);
         router.service(RemoteServerService, remoteServers);
+        router.service(AdminService, admin);
     };
 
-    return { store, routes, services: [ServerService, ProjectService, ProviderService, ChatService, DeviceService, DocumentService, ScheduleService, RepoService, PullRequestService, WorkItemService, SkillService, SandboxService, RemoteServerService] };
+    return { store, routes, services: [ServerService, ProjectService, ProviderService, ChatService, DeviceService, DocumentService, ScheduleService, RepoService, PullRequestService, WorkItemService, SkillService, SandboxService, RemoteServerService, AdminService] };
 }

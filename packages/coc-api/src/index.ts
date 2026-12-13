@@ -1,5 +1,6 @@
 export * from './api-version';
 export * from './client';
+export * from './gen/coc/v1/admin_pb';
 export * from './gen/coc/v1/chat_pb';
 export * from './gen/coc/v1/common_pb';
 export * from './gen/coc/v1/device_pb';

@@ -14,6 +14,9 @@ import { RunState, WorkItemService, WorkItemStatus, WorkItemType } from '../src'
 import { SkillService, SkillSource } from '../src';
 import { SandboxCapacityState, SandboxPullRequestOutcome, SandboxService, SandboxState } from '../src';
 import { RemoteServerKind, RemoteServerService, RemoteServerStatus } from '../src';
+import { AdminService, LogLevel, SettingRuntime, SettingSource } from '../src';
+import { fromJson, toJson } from '@bufbuild/protobuf';
+import { ValueSchema } from '@bufbuild/protobuf/wkt';
 import { createMockServices, startMockCocServer, type MockCocServer } from '../src/mock';
 
 /** Every service the generated code declares, found by scanning src/gen. */
@@ -500,5 +503,23 @@ describe('mock CoC server', () => {
         expect((await rs.disconnectRemoteServer({ id: added.id })).server?.status).toBe(RemoteServerStatus.IDLE);
         await rs.removeRemoteServer({ id: added.id });
         await expect(rs.connectRemoteServer({ id: added.id })).rejects.toMatchObject({ code: Code.NotFound });
+    });
+    it('lists and updates settings, reads logs and restarts', async () => {
+        const admin = client(AdminService);
+        const sbx = await admin.listSettings({ tab: 'sandboxes' });
+        expect(sbx.settings.map(s => s.key)).toEqual(['sandboxes.hostEnabled', 'sandboxes.maxSandboxes']);
+        const v = (json: Parameters<typeof fromJson<typeof ValueSchema>>[1]) => fromJson(ValueSchema, json);
+        await expect(admin.updateSettings({ values: { 'theme': v('neon') } })).rejects.toMatchObject({ code: Code.InvalidArgument });
+        const done = await admin.updateSettings({ values: { 'theme': v('light'), 'serve.port': v(4100) } });
+        expect(done.restartRequired).toBe(true);
+        expect(done.revision).toBe(sbx.revision + 1n);
+        const theme = done.settings.find(s => s.key === 'theme')!;
+        expect([toJson(ValueSchema, theme.value!), theme.source]).toEqual(['light', SettingSource.FILE]);
+        expect(done.settings.find(s => s.key === 'serve.port')?.runtime).toBe(SettingRuntime.RESTART_REQUIRED);
+        const logs = await admin.listLogs({ minLevel: LogLevel.WARN });
+        expect(logs.entries.map(e => e.level)).toEqual([LogLevel.ERROR, LogLevel.WARN]);
+        expect(logs.entries[0].fields).toEqual({ line: 5 });
+        expect((await admin.listLogs({ query: 'line 2', limit: 5 })).entries.map(e => e.message)).toEqual(['mock log line 2']);
+        await admin.restartServer({});
     });
 });
