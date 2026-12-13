@@ -35,13 +35,10 @@ interface RemoteResponse {
     queueRepos?: QueueRepoEntry[];
     /** When set, queue.repos() rejects (queue fetch must stay resilient). */
     queueError?: Error;
-    /** Canned `/summary` workflow lists keyed by workspace id. */
-    workflows?: Record<string, unknown[]>;
-    /** Workspace ids whose `/summary` rejects (must degrade to an empty list). */
-    summaryErrors?: string[];
 }
 const remoteResponses = new Map<string, RemoteResponse>();
 const constructedBaseUrls: string[] = [];
+const summaryCalls: string[] = [];
 
 vi.mock('@plusplusoneplusplus/coc-client', async (importOriginal) => {
     const actual = await importOriginal<typeof import('@plusplusoneplusplus/coc-client')>();
@@ -50,7 +47,7 @@ vi.mock('@plusplusoneplusplus/coc-client', async (importOriginal) => {
         readonly workspaces: {
             list: () => Promise<{ workspaces: WorkspaceInfo[] }>;
             gitInfoBatch: (ids: string[]) => Promise<{ results: Record<string, unknown> }>;
-            summary: (workspaceId: string) => Promise<{ workflows: unknown[]; tasks: unknown }>;
+            summary: (workspaceId: string) => Promise<{ tasks: unknown }>;
         };
         readonly queue: {
             repos: () => Promise<{ repos: QueueRepoEntry[] }>;
@@ -66,10 +63,8 @@ vi.mock('@plusplusoneplusplus/coc-client', async (importOriginal) => {
                 },
                 gitInfoBatch: async () => ({ results: resp.gitInfo ?? {} }),
                 summary: async (workspaceId: string) => {
-                    if (resp.summaryErrors?.includes(workspaceId)) {
-                        throw new Error(`summary failed for ${workspaceId}`);
-                    }
-                    return { workflows: resp.workflows?.[workspaceId] ?? [], tasks: null };
+                    summaryCalls.push(workspaceId);
+                    return { tasks: null };
                 },
             };
             this.queue = {
@@ -301,52 +296,17 @@ describe('aggregateRemoteWorkspaces — online merge', () => {
 
 // ── offline-cache fallback ──────────────────────────────────────────────────
 
-describe('aggregateRemoteWorkspaces — remote workflow lists', () => {
-    it('reads each online workspace\'s workflows from its own server, keyed by id and clone key', async () => {
+describe('aggregateRemoteWorkspaces — per-workspace summary', () => {
+    it('loads online workspaces without fetching each workspace summary', async () => {
+        summaryCalls.length = 0;
         serversList.mockResolvedValue([onlineServer('srv-1', 'S1', 'http://127.0.0.1:4000')]);
-        remoteResponses.set('http://127.0.0.1:4000', {
-            workspaces: [ws('w1'), ws('w2')],
-            workflows: {
-                w1: [{ name: 'triage', path: 'p/triage.yaml', isValid: true }],
-                w2: [],
-            },
-        });
-
-        const result = await aggregateRemoteWorkspaces();
-
-        expect(result.workflows.w1).toEqual([{ name: 'triage', path: 'p/triage.yaml', isValid: true }]);
-        expect(result.workflows.w2).toEqual([]);
-        // Also reachable by the clone key, which is what a selected repo row uses.
-        expect(result.workflows['remote:srv-1:w1']).toEqual(result.workflows.w1);
-    });
-
-    it('degrades a failing /summary to an empty list without dropping the server', async () => {
-        serversList.mockResolvedValue([onlineServer('srv-1', 'S1', 'http://127.0.0.1:4000')]);
-        remoteResponses.set('http://127.0.0.1:4000', {
-            workspaces: [ws('w1'), ws('w2')],
-            workflows: { w2: [{ name: 'ok', path: 'p/ok.yaml', isValid: true }] },
-            summaryErrors: ['w1'],
-        });
+        remoteResponses.set('http://127.0.0.1:4000', { workspaces: [ws('w1'), ws('w2')] });
 
         const result = await aggregateRemoteWorkspaces();
 
         expect(result.workspaces.map(w => w.id).sort()).toEqual(['w1', 'w2']);
-        expect(result.workflows.w1).toEqual([]);
-        expect(result.workflows.w2).toHaveLength(1);
-        expect(result.warnings).toHaveLength(0);
-    });
-
-    it('leaves offline (cached) rows with no workflow entry', async () => {
-        serversList.mockResolvedValue([offlineServer('srv-1', 'S1')]);
-        saveRemoteWorkspaceCacheEntry('srv-1', {
-            baseUrl: 'http://127.0.0.1:4000',
-            workspaces: [ws('w1')],
-        });
-
-        const result = await aggregateRemoteWorkspaces();
-
-        expect(result.workspaces.map(w => w.id)).toEqual(['w1']);
-        expect(result.workflows.w1).toBeUndefined();
+        expect(summaryCalls).toEqual([]);
+        expect(result).not.toHaveProperty('workflows');
     });
 });
 
@@ -619,8 +579,8 @@ describe('aggregateRemoteWorkspaces — remote repo groups', () => {
         expect(result.groupWorkspaces[0].remote.serverLabel).toBe('Devbox');
         expect(result.groupWorkspaces[0].baseUrl).toBe('http://127.0.0.1:4000');
         expect(result.groupWorkspaces[0].remote.offline).toBe(false);
-        // Groups get no git-info/workflow fetch — only the repo row does.
-        expect(Object.keys(result.workflows)).not.toContain('group-svc');
+        // Groups get no git-info fetch — only the repo row does.
+        expect(Object.keys(result.gitInfo)).not.toContain('group-svc');
     });
 
     it('routes a remote group id to its server base URL through the clone registry', async () => {

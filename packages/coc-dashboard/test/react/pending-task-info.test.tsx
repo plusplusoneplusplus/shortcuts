@@ -396,31 +396,6 @@ describe('PendingTaskInfoPanel', () => {
         expect(fileLink.getAttribute('data-full-path')).toBe('/home/user/project/src/auth.ts');
     });
 
-    it('renders "Workflow" metadata row when workflowPath is present', async () => {
-        const task = makePendingTask({
-            type: 'run-workflow',
-            payload: {
-                kind: 'run-workflow',
-                workflowPath: '/home/user/project/.vscode/workflows/ci/pipeline.yaml',
-                workingDirectory: '/home/user/project',
-            },
-        });
-        setupFetchForTask(task);
-
-        render(
-            <Wrap>
-                <SeededChatDetail task={task} />
-            </Wrap>
-        );
-
-        await waitFor(() => {
-            expect(screen.getByText('Workflow')).toBeTruthy();
-        });
-        const workflowLink = screen.getByText('~/project/.vscode/workflows/ci/pipeline.yaml');
-        expect(workflowLink).toBeTruthy();
-        expect(workflowLink.getAttribute('data-full-path')).toBe('/home/user/project/.vscode/workflows/ci/pipeline.yaml');
-    });
-
     it('does not render "Plan File", "File", or "Workflow" rows when those fields are absent', async () => {
         const task = makePendingTask({
             payload: {
@@ -446,16 +421,15 @@ describe('PendingTaskInfoPanel', () => {
         expect(screen.queryByText('Workflow')).toBeNull();
     });
 
-    it('renders all three file-path metadata rows when all fields are present', async () => {
+    it('renders both file-path metadata rows when all fields are present', async () => {
         const task = makePendingTask({
             payload: {
                 kind: 'chat',
                 mode: 'autopilot',
-                prompt: 'Run workflow with all paths.',
+                prompt: 'Run with all paths.',
                 workingDirectory: '/home/user/project',
                 planFilePath: '/home/user/project/tasks/spec.plan.md',
                 filePath: '/home/user/project/src/main.ts',
-                workflowPath: '/home/user/project/.vscode/workflows/build.yaml',
             },
         });
         setupFetchForTask(task);
@@ -469,8 +443,8 @@ describe('PendingTaskInfoPanel', () => {
         await waitFor(() => {
             expect(screen.getByText('Plan File')).toBeTruthy();
             expect(screen.getByText('File')).toBeTruthy();
-            expect(screen.getByText('Workflow')).toBeTruthy();
         });
+        expect(screen.queryByText('Workflow')).toBeNull();
     });
 
     it('renders queue position when task is in the queue', async () => {

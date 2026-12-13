@@ -246,6 +246,7 @@ export function registerApiRoutes(
     toolInventoryStore?: ApiRouteContext['toolInventoryStore'],
     createCopilotMcpClient?: ApiRouteContext['createCopilotMcpClient'],
     mcpTokenStore?: ApiRouteContext['mcpTokenStore'],
+    prepareChatWorkspace?: ApiRouteContext['prepareChatWorkspace'],
 ): void {
     // Wrap routes.push to automatically log API mutations (POST/PATCH/DELETE).
     const MUTATION_METHODS = new Set(['POST', 'PATCH', 'DELETE']);
@@ -296,6 +297,7 @@ export function registerApiRoutes(
             db: resolvedDb,
             cronEnabled,
             getLiveFeatureFlags,
+            prepareChatWorkspace,
         };
 
         registerApiWorkspaceRoutes(ctx);

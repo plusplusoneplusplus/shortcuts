@@ -294,22 +294,14 @@ are portaled from the tab, and Running/Queued rows (`RailJobStatuses`, rendered 
 `RailJobOpenerContext`. A row uses it only when `routeId` matches the preview's;
 otherwise its owner-qualified href navigates.
 
-### Activity, workflows, and events
+### Activity and events
 
 The Activity write path `useSendMessage` routes `processes.sendMessage` /
 `promoteToRalph` through `getCocClientForWorkspace(workspaceId)`, and `useChatSSE` opens
 its `EventSource` at `cloneApiBase(workspaceId)`.
 
-`features/workflow/workflow-api.ts` resolves every Workflows (pipelines) call
-(list/content/save/generate/refine/create/delete/run) via
-`getCocClientForWorkspace(workspaceId)`, as does `WorkflowRunHistory`'s `/queue/history`
-read — that route answers 200 with an **empty** list for an unknown `repoId`, so a missed
-route shows "no runs" rather than failing. `runWorkflow` enqueues on the serving host, so
-the returned process exists only there: `WorkflowDetailView` takes a `workspaceId` for
-both the process fetch and the SSE stream URL, built off the routed client's `baseUrl`.
-Remote repo rows get their workflow list from a per-workspace `/summary` fetch in
-`remoteWorkspaceAggregation` (keyed by workspace id and clone key, empty for
-offline/cached rows); the active-task list still comes from the local queue WebSocket.
+Remote repo rows take git-info from the aggregator's batch call; the active-task list
+still comes from the local queue WebSocket.
 
 `RemoteCloneEventBridge` (`features/remote-shell/`, rendered inside `ReposProvider`)
 mirrors the global `/ws` stream per online remote clone and feeds it into App's shared

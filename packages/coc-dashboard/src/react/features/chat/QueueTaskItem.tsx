@@ -5,7 +5,6 @@
 import React from 'react';
 import { Card, cn } from '../../ui';
 import { formatDuration, formatRelativeTime } from '../../utils/format';
-import { useWorkflowProgress } from '../workflow/hooks/useWorkflowProgress';
 import { getDraft } from './hooks/useDraftStore';
 import { useLongPress } from '../../hooks/ui/useLongPress';
 import { getTaskPromptPreview, getTaskTypeIcon } from './chat-list-task-utils';
@@ -26,8 +25,6 @@ export function QueueTaskItem({ task, status, now, selected, isPinned, isAutopil
     const name = task.displayName || task.type || 'Task';
     const icon = getTaskTypeIcon(task);
     const promptPreview = getTaskPromptPreview(task);
-    const showProgress = task.type === 'run-workflow' && status === 'running' && !task.payload?.workItemId;
-    const progress = useWorkflowProgress(showProgress ? (task.processId || task.id) : null);
     const hasDraft = !!getDraft(task.id);
     const isHeld = isAutopilotPaused === true
         && status === 'queued'
@@ -95,19 +92,6 @@ export function QueueTaskItem({ task, status, now, selected, isPinned, isAutopil
             </div>
             {!dense && promptPreview && (
                 <div className="text-[10px] text-[#848484] dark:text-[#bbb] mt-0.5 truncate" title={promptPreview}>{promptPreview}</div>
-            )}
-            {!dense && showProgress && progress && progress.total > 0 && (
-                <div className="mt-1" data-testid="workflow-progress-indicator">
-                    <div className="text-[10px] text-[#0078d4] dark:text-[#3794ff]">
-                        ▶ Map: {progress.completed}/{progress.total}
-                    </div>
-                    <div className="mt-0.5 h-[2px] rounded-full bg-[#e0e0e0] dark:bg-[#474749] overflow-hidden">
-                        <div
-                            className="h-full rounded-full bg-[#0078d4] dark:bg-[#3794ff] transition-[width] duration-300"
-                            style={{ width: `${Math.min(100, (progress.completed / progress.total) * 100)}%` }}
-                        />
-                    </div>
-                </div>
             )}
         </Card>
     );

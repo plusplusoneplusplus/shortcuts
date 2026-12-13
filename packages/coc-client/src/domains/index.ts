@@ -32,7 +32,6 @@ export { TasksClient } from './tasks';
 export { TemplatesClient } from './templates';
 export { WorkItemsClient } from './work-items';
 export { WorkspacesClient } from './workspaces';
-export { WorkflowClient } from './workflows';
 export { CronsClient } from './cron';
 export { TriggersClient } from './triggers';
 export { MyWorkClient } from './my-work';

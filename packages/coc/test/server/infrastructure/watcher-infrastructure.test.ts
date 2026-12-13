@@ -26,11 +26,10 @@ async function setup(existing = true) {
 }
 
 describe('createWatcherInfrastructure', () => {
-    it('uses resolved notes/tasks roots and shares only .vscode for workflows/templates', async () => {
+    it('uses resolved notes/tasks roots and watches only .vscode for templates', async () => {
         const { service, bridge } = await setup();
         expect([...service.subscriptions.values()].map(entry => entry.options.root)).toEqual([
             path.join(dataDir, 'one', 'resolved-tasks'),
-            path.join(workspace.rootPath, '.vscode'),
             path.join(workspace.rootPath, '.vscode'),
             getRepoDataPath(dataDir, 'one', 'notes'),
         ]);
@@ -40,11 +39,10 @@ describe('createWatcherInfrastructure', () => {
     it('broadcasts all consumer events from injected native batches', async () => {
         const { service, wsServer } = await setup();
         service.emit(1, ['a.md']);
-        service.emit(2, ['workflows/a.yaml']);
-        service.emit(3, ['templates/a.yaml']);
-        service.emit(4, ['a.md', 'nested/b.md']);
+        service.emit(2, ['templates/a.yaml']);
+        service.emit(3, ['a.md', 'nested/b.md']);
         expect(wsServer.broadcastProcessEvent.mock.calls.map(([event]) => event.type)).toEqual([
-            'tasks-changed', 'workflows-changed', 'templates-changed', 'notes-changed',
+            'tasks-changed', 'templates-changed', 'notes-changed',
         ]);
         expect(wsServer.broadcastProcessEvent).toHaveBeenLastCalledWith(expect.objectContaining({
             workspaceId: 'one', changedPaths: ['a.md', 'nested/b.md'],
@@ -56,7 +54,7 @@ describe('createWatcherInfrastructure', () => {
         await store.registerWorkspace!(workspace);
         expect(notesSearch.activateWorkspace).toHaveBeenCalledExactlyOnceWith('one');
         expect(watchers.taskWatcher.isWatching('one')).toBe(true);
-        expect(service.subscriptions.size).toBe(4);
+        expect(service.subscriptions.size).toBe(3);
     });
 
     it('removes all workspace subscriptions, including other consumers, without touching another workspace', async () => {
@@ -68,7 +66,6 @@ describe('createWatcherInfrastructure', () => {
         expect([...service.subscriptions.keys()]).toEqual([other]);
         expect(notesSearch.evictWorkspace).toHaveBeenCalledExactlyOnceWith('one');
         expect(watchers.taskWatcher.isWatching('one')).toBe(false);
-        expect(watchers.pipelineWatcher.isWatching('one')).toBe(false);
         expect(watchers.templateWatcher.isWatching('one')).toBe(false);
         expect(watchers.notesWatcher.isWatching('one')).toBe(false);
     });
@@ -76,7 +73,7 @@ describe('createWatcherInfrastructure', () => {
     it('broadcasts full invalidation for rescan batches', async () => {
         const { service, wsServer } = await setup();
         for (const id of service.subscriptions.keys()) service.emit(id, [], true);
-        expect(wsServer.broadcastProcessEvent).toHaveBeenCalledTimes(4);
+        expect(wsServer.broadcastProcessEvent).toHaveBeenCalledTimes(3);
         expect(wsServer.broadcastProcessEvent).toHaveBeenLastCalledWith(expect.objectContaining({
             type: 'notes-changed', workspaceId: 'one', changedPaths: [],
         }));
@@ -88,7 +85,6 @@ describe('createWatcherInfrastructure', () => {
         expect(service.subscriptions.size).toBe(2);
         expect(watchers.taskWatcher.isWatching('one')).toBe(true);
         expect(watchers.notesWatcher.isWatching('one')).toBe(true);
-        expect(watchers.pipelineWatcher.isWatching('one')).toBe(false);
         expect(watchers.templateWatcher.isWatching('one')).toBe(false);
     });
 });

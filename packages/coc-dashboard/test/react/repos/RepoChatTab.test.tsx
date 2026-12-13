@@ -738,7 +738,7 @@ describe('RepoChatTab: task selection', () => {
         expect(location.hash).not.toContain('/activity/');
     });
 
-    it('clicking run-workflow task routes to /workflow/ hash', async () => {
+    it('clicking a run-workflow (work item) task stays on the chat route', async () => {
         const wf = makeRunningTask('wf1', { type: 'run-workflow', processId: 'proc-wf1' });
         setupFetchMock({ running: [wf] });
         await renderTab();
@@ -747,7 +747,7 @@ describe('RepoChatTab: task selection', () => {
             fireEvent.click(screen.getByTestId('task-wf1'));
         });
 
-        expect(location.hash).toContain('/workflow/');
+        expect(location.hash).not.toContain('/workflow/');
         expect(location.hash).toContain('proc-wf1');
     });
 

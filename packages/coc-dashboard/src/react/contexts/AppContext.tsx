@@ -206,12 +206,7 @@ export interface AppContextState {
     currentAgentId: string | null;
     activeRepoSubTab: RepoSubTab;
     reposSidebarCollapsed: boolean;
-    selectedWorkflowName: string | null;
-    selectedWorkflowRunProcessId: string | null;
-    selectedSkillTemplateId: string | null;
-    selectedScriptTemplateId: string | null;
     selectedScheduleId: string | null;
-    selectedWorkflowProcessId: string | null;
     selectedExplorerPath: string | null;
     selectedNotePath: string | null;
     conversationCache: Record<string, ConversationCacheEntry>;
@@ -270,12 +265,7 @@ const initialState: AppContextState = {
     currentAgentId: null,
     activeRepoSubTab: 'chats',
     reposSidebarCollapsed: getInitialSidebarCollapsed(),
-    selectedWorkflowName: null,
-    selectedWorkflowRunProcessId: null,
-    selectedSkillTemplateId: null,
-    selectedScriptTemplateId: null,
     selectedScheduleId: null,
-    selectedWorkflowProcessId: null,
     selectedExplorerPath: null,
     selectedNotePath: null,
     conversationCache: {},
@@ -334,12 +324,7 @@ export type AppAction =
     | { type: 'CACHE_CONVERSATION'; processId: string; turns: any[]; paged?: boolean }
     | { type: 'APPEND_TURN'; processId: string; turn: any }
     | { type: 'INVALIDATE_CONVERSATION'; processId: string }
-    | { type: 'SET_SELECTED_WORKFLOW'; name: string | null }
-    | { type: 'SET_WORKFLOW_RUN_PROCESS'; processId: string | null }
-    | { type: 'SET_SELECTED_SKILL_TEMPLATE'; id: string | null }
-    | { type: 'SET_SELECTED_SCRIPT_TEMPLATE'; id: string | null }
     | { type: 'SET_SELECTED_SCHEDULE'; id: string | null }
-    | { type: 'SET_WORKFLOW_PROCESS'; processId: string | null }
     | { type: 'SET_WS_STATUS'; status: WsStatus }
     | { type: 'SET_EXPLORER_PATH'; path: string | null }
     | { type: 'SET_SELECTED_NOTE_PATH'; notePath: string | null }
@@ -450,7 +435,7 @@ export function appReducer(state: AppContextState, action: AppAction): AppContex
             const lastWorkspaceRepoId = action.id && !isVirtualWorkspaceId(action.id) && !isRepoGroupWorkspaceId(action.id)
                 ? action.id
                 : state.lastWorkspaceRepoId;
-            return { ...state, selectedRepoId: action.id, lastWorkspaceRepoId, repoTabState: savedTabState, activeRepoSubTab: restoredTab, notePathState: savedNoteState, selectedNotePath: restoredNotePath, selectedWorkflowName: null, selectedWorkflowProcessId: null };
+            return { ...state, selectedRepoId: action.id, lastWorkspaceRepoId, repoTabState: savedTabState, activeRepoSubTab: restoredTab, notePathState: savedNoteState, selectedNotePath: restoredNotePath };
         }
         case 'SEED_LAST_WORKSPACE_REPO': {
             // Cold-load restore (AC-03): seed the remembered workspace from
@@ -557,18 +542,8 @@ export function appReducer(state: AppContextState, action: AppAction): AppContex
             }
             return { ...state, conversationCache: cache };
         }
-        case 'SET_SELECTED_WORKFLOW':
-            return { ...state, selectedWorkflowName: action.name };
-        case 'SET_WORKFLOW_RUN_PROCESS':
-            return { ...state, selectedWorkflowRunProcessId: action.processId };
-        case 'SET_SELECTED_SKILL_TEMPLATE':
-            return { ...state, selectedSkillTemplateId: action.id };
-        case 'SET_SELECTED_SCRIPT_TEMPLATE':
-            return { ...state, selectedScriptTemplateId: action.id };
         case 'SET_SELECTED_SCHEDULE':
             return { ...state, selectedScheduleId: action.id };
-        case 'SET_WORKFLOW_PROCESS':
-            return { ...state, selectedWorkflowProcessId: action.processId };
         case 'SET_WS_STATUS':
             return state.wsStatus === action.status ? state : { ...state, wsStatus: action.status };
         case 'SET_EXPLORER_PATH':

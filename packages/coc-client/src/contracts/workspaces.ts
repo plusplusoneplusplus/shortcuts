@@ -369,12 +369,10 @@ export interface GitInfoBatchResponse {
 }
 
 export interface WorkspaceSummaryOptions {
-  folder?: string;
   showArchived?: boolean;
 }
 
 export interface WorkspaceSummaryResponse {
-  workflows: unknown[];
   tasks: unknown;
 }
 

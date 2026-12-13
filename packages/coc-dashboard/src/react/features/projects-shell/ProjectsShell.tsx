@@ -36,7 +36,7 @@ import { MessagesView, useMessagesUnread } from '../messages/MessagesView';
 import { ScheduledView } from './ScheduledView';
 import { SearchView } from './SearchView';
 import { ArtifactsView, GLOBAL_ARTIFACT_SOURCE, type ArtifactSource } from './ArtifactsView';
-import { useProjectChats, useProjectMemberIds } from './useProjectChats';
+import { useProjectChats } from './useProjectChats';
 import { ProjectPinsContext } from './ThreadList';
 import { ProjectActivityFeed } from './ProjectActivityFeed';
 import {
@@ -165,9 +165,9 @@ export function ProjectsShell({ onAdminOpen }: { onAdminOpen: () => void }) {
     const scope: ChatScope | null = global ? { kind: 'global' } : project ? { kind: 'project', project } : null;
 
     const recentsState = useProjectChats(GLOBAL_WORKSPACE_ID, GLOBAL_WORKSPACE_ID);
-    const memberIds = useProjectMemberIds(project);
-    const projectState = useProjectChats(project?.selectionId ?? null, project?.workspaceId ?? null, memberIds);
+    const projectState = useProjectChats(project?.selectionId ?? null, project?.workspaceId ?? null);
     const chats = global ? recentsState.chats : projectState.chats;
+    const chatsTruncated = global ? recentsState.truncated : projectState.truncated;
     // Chats someone resolved leave Recents; they stay in Search and their lists.
     const recents = useMemo(() => recentsState.chats.filter(chat => !isMarkedResolved(chat.summary)), [recentsState.chats]);
     const inbox = useInbox();
@@ -205,7 +205,7 @@ export function ProjectsShell({ onAdminOpen }: { onAdminOpen: () => void }) {
         );
     } else {
         const projectKey = project ? pinKey({ kind: 'project', selectionId: project.selectionId }) : null;
-        main = <ProjectView scope={scope} chats={chats} taskId={route.kind === 'chat' ? route.taskId : null} choices={choices}
+        main = <ProjectView scope={scope} chats={chats} chatsTruncated={chatsTruncated} taskId={route.kind === 'chat' ? route.taskId : null} choices={choices}
             remoteChatId={route.kind === 'remote-chat' ? route.linkId : null}
             remoteChatProcessId={route.kind === 'remote-chat' ? route.processId ?? null : null}
             projectMenu={project && projectKey ? {

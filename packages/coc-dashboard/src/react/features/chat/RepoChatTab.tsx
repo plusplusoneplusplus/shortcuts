@@ -44,7 +44,6 @@ import { ToastContext } from '../../contexts/ToastContext';
 import { setPinOrder } from '../../queue/hooks/pinArchiveApi';
 import { applyPendingChatStamps, applyPendingGroupStamps, stampPinOrder, type PendingPinOrder } from './pin-order-pending';
 import { getGroupPinKey } from './group-pinning';
-import { TaskDefs } from '@plusplusoneplusplus/coc-client';
 import { queueJobHash } from '../../queue/queueJobRoute';
 import { isQueueProcessId, toQueueProcessId, toTaskId } from '../../utils/queue-process-id';
 import { mergeCompactingConversations, isCompactingProcess } from './compacting-conversations';
@@ -752,10 +751,6 @@ export function RepoChatTab({ workspaceId, sourceSelectionId, mode, layout, deta
     }, [rawMarkUnseen, scheduleUnseenRefresh]);
     // Activity-specific selectTask: chat tasks stay inline instead of navigating away
     const selectTask = useCallback((id: string, task?: any) => {
-        if (task?.type === TaskDefs.runWorkflow.kind && !task?.payload?.workItemId && !task?.workItemId) {
-            location.hash = queueJobHash(routeId, task);
-            return;
-        }
         // Derive processId for seen-state, notifications, and URL
         const processId = isQueueProcessId(id) ? id : (task?.processId ?? toQueueProcessId(id));
         if (selectedTaskId === processId) {

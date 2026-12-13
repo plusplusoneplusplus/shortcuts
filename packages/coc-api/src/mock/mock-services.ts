@@ -17,6 +17,8 @@ import { API_VERSION } from '../api-version';
 import { MessagingService } from '../gen/coc/v1/messaging_pb';
 import { createMockMessagingService, MockMessaging } from './mock-messaging';
 import { defaultMockData, type MockData } from './fixtures';
+import { RepoService } from '../gen/coc/v1/repo_pb';
+import { createMockRepoService, defaultMockRepos, type MockRepo } from './mock-repo';
 
 
 export interface MockServiceOptions {
@@ -28,6 +30,8 @@ export interface MockServiceOptions {
     name?: string;
     /** Idle time before a stream sends a heartbeat, ms. Default 15000. */
     heartbeatMs?: number;
+    /** Repository contents keyed by repo id; defaults to {@link defaultMockRepos}. */
+    repos?: Record<string, MockRepo>;
 }
 
 type StoreEvent = { chat?: Chat; removedChatId?: string; message?: Message; project?: Project; removedProjectId?: string };
@@ -97,9 +101,10 @@ function applyMask<T extends object>(target: T, source: T, mask: FieldMask | und
     }
 }
 
-function matches(chat: Chat, filter: { projectId: string; kinds: ChatKind[]; includeDone: boolean; allProjects: boolean }): boolean {
+function matches(chat: Chat, filter: { projectId: string; kinds: ChatKind[]; includeDone: boolean; allProjects: boolean; states: ChatState[] }): boolean {
     return (filter.allProjects || chat.projectId === filter.projectId)
         && (filter.kinds.length === 0 || filter.kinds.includes(chat.kind))
+        && (filter.states.length === 0 || filter.states.includes(chat.state))
         && (filter.includeDone || chat.state !== ChatState.DONE);
 }
 
@@ -498,6 +503,7 @@ export function createMockServices(options: MockServiceOptions = {}) {
 
     const messagingState = new MockMessaging(new Date(), delayMs);
     const messaging = createMockMessagingService(messagingState);
+    const repo = createMockRepoService(options.repos ?? defaultMockRepos());
 
     const routes = (router: ConnectRouter) => {
         router.service(MessagingService, messaging);
@@ -508,7 +514,8 @@ export function createMockServices(options: MockServiceOptions = {}) {
         router.service(ProjectService, project);
         router.service(ProviderService, provider);
         router.service(ChatService, chat);
+        router.service(RepoService, repo);
     };
 
-    return { store, messaging: messagingState, routes, services: [ServerService, ProjectService, ProviderService, ChatService, DeviceService, DocumentService, ScheduleService, MessagingService] };
+    return { store, messaging: messagingState, routes, services: [ServerService, ProjectService, ProviderService, ChatService, DeviceService, DocumentService, ScheduleService, RepoService, MessagingService] };
 }

@@ -11,7 +11,7 @@ test.use({ viewport: MOBILE, hasTouch: true });
 test.describe('MobileTabBar', () => {
     test('mobile: "···" more button opens BottomSheet with overflow tabs', async ({ page, serverUrl }) => {
         const config = await request(`${serverUrl}/api/admin/config`, {
-            method: 'PUT', body: JSON.stringify({ 'workflows.enabled': true }),
+            method: 'PUT', body: JSON.stringify({ 'dreams.enabled': true }),
         });
         expect(config.status).toBe(200);
         await seedWorkspace(serverUrl, 'ws-more-1', 'more-repo-1');
@@ -31,14 +31,14 @@ test.describe('MobileTabBar', () => {
         // The overflow tab list should be present with at least one item
         const moreSheet = page.locator('[data-testid="mobile-tab-more-sheet"]');
         await expect(moreSheet).toBeVisible();
-        await expect(moreSheet.getByTestId('mobile-tab-more-item-workflows')).toBeVisible();
+        await expect(moreSheet.getByTestId('mobile-tab-more-item-dreams')).toBeVisible();
         await expect(moreSheet.getByTestId('mobile-tab-more-item-work-items')).toHaveCount(0);
         await expect(moreSheet.getByTestId('mobile-tab-more-item-pull-requests')).toHaveCount(0);
     });
 
     test('mobile: tapping overflow tab activates it and closes BottomSheet', async ({ page, serverUrl }) => {
         const config = await request(`${serverUrl}/api/admin/config`, {
-            method: 'PUT', body: JSON.stringify({ 'workflows.enabled': true }),
+            method: 'PUT', body: JSON.stringify({ 'dreams.enabled': true }),
         });
         expect(config.status).toBe(200);
         await seedWorkspace(serverUrl, 'ws-more-2', 'more-repo-2');
@@ -51,11 +51,11 @@ test.describe('MobileTabBar', () => {
         await expect(moreBtn).toBeVisible({ timeout: 5000 });
         await moreBtn.tap();
 
-        // Wait for sheet and tap Workflows overflow item
-        const workflowsItem = page.locator('[data-testid="mobile-tab-more-item-workflows"]');
-        await expect(workflowsItem).toBeVisible({ timeout: 5000 });
-        await workflowsItem.tap();
-        await expect(page).toHaveURL(/#repos\/ws-more-2\/workflows$/);
+        // Wait for sheet and tap the Dreams overflow item
+        const dreamsItem = page.locator('[data-testid="mobile-tab-more-item-dreams"]');
+        await expect(dreamsItem).toBeVisible({ timeout: 5000 });
+        await dreamsItem.tap();
+        await expect(page).toHaveURL(/#repos\/ws-more-2\/dreams$/);
         await expect(page.locator('[data-testid="bottomsheet-panel"]')).toBeHidden({ timeout: 5000 });
     });
 

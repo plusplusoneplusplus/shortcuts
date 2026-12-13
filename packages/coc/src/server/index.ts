@@ -86,6 +86,7 @@ import { registerDocumentService } from './rpc/document-service';
 import { registerChatService } from './rpc/chat-service';
 import { createChatPullRequests } from './rpc/chat-pull-requests';
 import { registerScheduleService } from './rpc/schedule-service';
+import { registerRepoService } from './rpc/repo-service';
 import { registerProjectService } from './rpc/project-service';
 import { registerProviderService } from './rpc/provider-service';
 import { gitInfoCache } from './git/git-info-cache';
@@ -128,7 +129,6 @@ interface CloseHandlerDeps {
     outputPruner: { stopListening(): void };
     heapMonitor: { dispose(): void };
     taskWatcher: { closeAll(): void };
-    pipelineWatcher: { closeAll(): void };
     templateWatcher: { closeAll(): void };
     notesWatcher: { closeAll(): void };
     notesSearchService: { dispose(): void };
@@ -173,7 +173,7 @@ interface CloseHandlerDeps {
 
 function buildCloseHandler(deps: CloseHandlerDeps): (opts?: ServerCloseOptions) => Promise<{ drainOutcome?: 'completed' | 'timeout' }> {
     return async (closeOptions) => {
-        const { staleDetector, outputPruner, taskWatcher, pipelineWatcher, templateWatcher, notesWatcher,
+        const { staleDetector, outputPruner, taskWatcher, templateWatcher, notesWatcher,
                 scheduleManager, bridge, queuePersistence, wsServer, activeSockets, server } = deps;
 
         deps.canvasRunsDispose?.();
@@ -185,7 +185,6 @@ function buildCloseHandler(deps: CloseHandlerDeps): (opts?: ServerCloseOptions) 
         outputPruner.stopListening();
         deps.heapMonitor.dispose();
         taskWatcher.closeAll();
-        pipelineWatcher.closeAll();
         templateWatcher.closeAll();
         notesWatcher.closeAll();
         deps.notesSearchPreferencesDispose();
@@ -1045,6 +1044,7 @@ export async function createExecutionServer(options: ExecutionServerOptions = {}
         registerDocumentService(router, { store, getLocalBaseUrl: () => localBaseUrl });
         registerScheduleService(router, { dataDir, store, getLocalBaseUrl: () => localBaseUrl });
         registerMessagingService(router, teamsChats);
+        registerRepoService(router, { getLocalBaseUrl: () => localBaseUrl });
         registerDeviceService(router, {
             dataDir,
             getPort: () => Number(new URL(localBaseUrl).port) || port,
@@ -1107,7 +1107,7 @@ export async function createExecutionServer(options: ExecutionServerOptions = {}
         (workspaceId, change) => explorerWs.sendExplorerChanged(workspaceId, change),
         watchService,
     ));
-    const { taskWatcher, pipelineWatcher, templateWatcher, notesWatcher } =
+    const { taskWatcher, templateWatcher, notesWatcher } =
         await createWatcherInfrastructure(store, dataDir, wsServer, bridge, notesSearchService, watchService);
 
     try {
@@ -1237,7 +1237,7 @@ export async function createExecutionServer(options: ExecutionServerOptions = {}
                 return canvasExtensionHosts.dispose();
             },
             adoDispose: () => { disposeAdoTokenResolver(dataDir); disposeGitNetworkCredentials(); disposeAgentGitCredentials(); },
-            staleDetector, outputPruner, heapMonitor, taskWatcher, pipelineWatcher, templateWatcher, notesWatcher,
+            staleDetector, outputPruner, heapMonitor, taskWatcher, templateWatcher, notesWatcher,
             notesSearchService, watchService,
             notesSearchPreferencesDispose,
             scheduleManager, scheduleInfraDispose, notesGitTimerManager, autoPullManager, bridge, queuePersistence, wsServer,
@@ -1408,8 +1408,6 @@ export type { HeapSnapshot, HeapMonitorConfig } from './admin/heap-monitor';
 /** @internal */ export type { StaleTaskDetectorOptions } from './processes/stale-task-detector';
 /** @internal */ export { TaskWatcher } from './tasks/task-watcher';
 /** @internal */ export type { TasksChangedCallback } from './tasks/task-watcher';
-/** @internal */ export { WorkflowWatcher } from './workflows/workflow-watcher';
-/** @internal */ export type { WorkflowsChangedCallback } from './workflows/workflow-watcher';
 /** @internal */ export { TemplateWatcher } from './templates/template-watcher';
 /** @internal */ export type { TemplatesChangedCallback } from './templates/template-watcher';
 /** @internal */ export { NotesSearchService } from './notes/notes-search-service';
@@ -1425,7 +1423,6 @@ export type { HeapSnapshot, HeapMonitorConfig } from './admin/heap-monitor';
 /** @internal */ export { registerTaskRoutes, registerTaskWriteRoutes } from './tasks/tasks-handler';
 /** @internal */ export { registerTaskGenerationRoutes } from './tasks/task-generation-handler';
 /** @internal */ export { registerTemplateRoutes, registerTemplateWriteRoutes } from './templates/templates-handler';
-/** @internal */ export { registerWorkflowRoutes, registerWorkflowWriteRoutes } from './workflows/workflows-handler';
 /** @internal */ export { registerScheduleRoutes } from './schedule/schedule-handler';
 /** @internal */ export { registerNotesGitAutoCommitRoutes } from './notes/git/notes-git-autocommit-handler';
 /** @internal */ export { registerNotesEditsRoutes } from './notes/notes-edits-handler';

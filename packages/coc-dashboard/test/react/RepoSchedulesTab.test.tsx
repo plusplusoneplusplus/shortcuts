@@ -10,7 +10,7 @@ import { QueueProvider } from '../../src/react/contexts/QueueContext';
 import { ToastProvider } from '../../src/react/contexts/ToastContext';
 import { SCHEDULE_TEMPLATES, describeCron, CRON_EXAMPLES } from '../../src/react/features/schedules/RepoSchedulesTab';
 
-const { mockSchedulesClient, mockModelsClient, mockWorkflowClient, mockAgentProvidersClient } = vi.hoisted(() => ({
+const { mockSchedulesClient, mockModelsClient, mockAgentProvidersClient } = vi.hoisted(() => ({
     mockSchedulesClient: {
         list: vi.fn(),
         history: vi.fn(),
@@ -23,9 +23,6 @@ const { mockSchedulesClient, mockModelsClient, mockWorkflowClient, mockAgentProv
         run: vi.fn(),
     },
     mockModelsClient: {
-        list: vi.fn(),
-    },
-    mockWorkflowClient: {
         list: vi.fn(),
     },
     mockAgentProvidersClient: {
@@ -49,7 +46,6 @@ vi.mock('../../src/react/api/cocClient', () => ({
     getSpaCocClient: () => ({
         schedules: mockSchedulesClient,
         models: mockModelsClient,
-        workflow: mockWorkflowClient,
         agentProviders: mockAgentProvidersClient,
         // AC-07: the tab now reads notes-git status via the clone-aware client.
         notes: { getGitStatus: vi.fn().mockResolvedValue({ initialized: false }) },
@@ -67,9 +63,6 @@ vi.mock('../../src/react/utils/format', () => ({
     formatRelativeTime: (d: string) => d,
 }));
 
-vi.mock('../../src/react/hooks/feature-flags/useWorkflowsEnabled', () => ({
-    useWorkflowsEnabled: () => true,
-}));
 
 function Wrap({ children }: { children: ReactNode }) {
     return (
@@ -105,8 +98,8 @@ async function renderSchedulesTab() {
 // ============================================================================
 
 describe('SCHEDULE_TEMPLATES', () => {
-    it('exports 3 templates', () => {
-        expect(SCHEDULE_TEMPLATES).toHaveLength(3);
+    it('exports 2 templates', () => {
+        expect(SCHEDULE_TEMPLATES).toHaveLength(2);
     });
 
     it('every template has required fields', () => {
@@ -151,7 +144,7 @@ describe('SCHEDULE_TEMPLATES', () => {
 
     it('contains expected template ids', () => {
         const ids = SCHEDULE_TEMPLATES.map(t => t.id);
-        expect(ids).toContain('run-workflow');
+        expect(ids).not.toContain('run-workflow');
         expect(ids).toContain('run-script');
         expect(ids).toContain('notes-auto-commit');
         expect(ids).not.toContain('auto-commit');
@@ -187,7 +180,7 @@ describe('CreateScheduleForm action-card UI', () => {
         fireEvent.click(screen.getByTestId('switch-to-advanced'));
 
         expect(screen.getByTestId('schedule-action-cards')).toBeTruthy();
-        expect(screen.getByTestId('schedule-action-workflow')).toBeTruthy();
+        expect(screen.queryByTestId('schedule-action-workflow')).toBeNull();
         expect(screen.getByTestId('schedule-action-prompt')).toBeTruthy();
         expect(screen.getByTestId('schedule-action-script')).toBeTruthy();
         expect(screen.getByTestId('schedule-action-notes-auto-commit')).toBeTruthy();
@@ -205,19 +198,6 @@ describe('CreateScheduleForm action-card UI', () => {
         // Check name input is pre-filled
         const nameInput = screen.getByPlaceholderText('Name (e.g., Daily Report)') as HTMLInputElement;
         expect(nameInput.value).toBe(tpl.name);
-    });
-
-    it('run-workflow template starts with empty target for dropdown selection', async () => {
-        await renderSchedulesTab();
-        fireEvent.click(screen.getByText('+ New'));
-        fireEvent.click(screen.getByTestId('switch-to-advanced'));
-
-        fireEvent.click(screen.getByTestId('schedule-action-workflow'));
-
-        const nameInput = screen.getByPlaceholderText('Name (e.g., Daily Report)') as HTMLInputElement;
-        expect(nameInput.value).toBe('Run Workflow');
-        // Target should start empty (prompting dropdown selection)
-        // No plain target input should exist — it's replaced by a dropdown/loading
     });
 
     it('clicking a template shows dynamic params fields', async () => {
@@ -333,17 +313,6 @@ describe('CreateScheduleForm action-card UI', () => {
         expect(body.target).toBe('echo hello');
     });
 
-    it('workflow action selects the daily preset', async () => {
-        await renderSchedulesTab();
-        fireEvent.click(screen.getByText('+ New'));
-        fireEvent.click(screen.getByTestId('switch-to-advanced'));
-
-        fireEvent.click(screen.getByTestId('schedule-action-workflow'));
-
-        const dailyPreset = screen.getByTestId('schedule-preset-daily-9');
-        expect(dailyPreset.className).toContain('border-[#0078d4]');
-    });
-
     it('notes auto-commit action selects the 30-minute preset', async () => {
         await renderSchedulesTab();
         fireEvent.click(screen.getByText('+ New'));
@@ -353,235 +322,6 @@ describe('CreateScheduleForm action-card UI', () => {
 
         const preset = screen.getByTestId('schedule-preset-every-30-minutes');
         expect(preset.className).toContain('border-[#0078d4]');
-    });
-});
-
-// ============================================================================
-// Workflow dropdown selector tests
-// ============================================================================
-
-describe('Workflow dropdown selector (target field)', () => {
-    beforeEach(() => {
-        vi.clearAllMocks();
-        mockSchedulesClient.list.mockResolvedValue([]);
-        mockSchedulesClient.history.mockResolvedValue([]);
-        mockSchedulesClient.create.mockResolvedValue({});
-        mockModelsClient.list.mockResolvedValue([]);
-        mockWorkflowClient.list.mockResolvedValue([]);
-        mockFetchApi.mockResolvedValue({ schedules: [] });
-        mockFetch.mockResolvedValue({
-            ok: true,
-            json: () => Promise.resolve({ schedules: [] }),
-        });
-    });
-
-    async function openRunWorkflowTemplate() {
-        await renderSchedulesTab();
-        fireEvent.click(screen.getByText('+ New'));
-        fireEvent.click(screen.getByTestId('switch-to-advanced'));
-        // Set up workflow list mock to return two workflows
-        mockWorkflowClient.list.mockResolvedValue([
-            { name: 'daily-report', path: 'pipelines/daily-report/pipeline.yaml' },
-            { name: 'data-sync', path: 'pipelines/data-sync/pipeline.yaml' },
-        ]);
-        fireEvent.click(screen.getByTestId('schedule-action-workflow'));
-    }
-
-    it('renders a <select> dropdown in the target position when workflows are available', async () => {
-        await openRunWorkflowTemplate();
-
-        await waitFor(() => {
-            const selectEl = screen.getByTestId('target-workflow-select');
-            expect(selectEl.tagName).toBe('SELECT');
-        });
-    });
-
-    it('dropdown contains discovered workflow options', async () => {
-        await openRunWorkflowTemplate();
-
-        await waitFor(() => {
-            expect(screen.getByTestId('target-workflow-select').tagName).toBe('SELECT');
-        });
-
-        const select = screen.getByTestId('target-workflow-select') as HTMLSelectElement;
-        const options = Array.from(select.options).map(o => o.textContent);
-        expect(options).toContain('daily-report');
-        expect(options).toContain('data-sync');
-    });
-
-    it('dropdown includes a disabled placeholder option', async () => {
-        await openRunWorkflowTemplate();
-
-        await waitFor(() => {
-            expect(screen.getByTestId('target-workflow-select').tagName).toBe('SELECT');
-        });
-
-        const select = screen.getByTestId('target-workflow-select') as HTMLSelectElement;
-        const placeholder = Array.from(select.options).find(o => o.disabled);
-        expect(placeholder).toBeTruthy();
-        expect(placeholder!.textContent).toContain('Select a workflow');
-    });
-
-    it('dropdown includes "Other (manual path)" option', async () => {
-        await openRunWorkflowTemplate();
-
-        await waitFor(() => {
-            expect(screen.getByTestId('target-workflow-select').tagName).toBe('SELECT');
-        });
-
-        const select = screen.getByTestId('target-workflow-select') as HTMLSelectElement;
-        const manualOpt = Array.from(select.options).find(o => o.value === '__manual__');
-        expect(manualOpt).toBeTruthy();
-        expect(manualOpt!.textContent).toContain('Other');
-    });
-
-    it('selecting a workflow sets the target value', async () => {
-        await openRunWorkflowTemplate();
-
-        await waitFor(() => {
-            expect(screen.getByTestId('target-workflow-select').tagName).toBe('SELECT');
-        });
-
-        const select = screen.getByTestId('target-workflow-select') as HTMLSelectElement;
-        fireEvent.change(select, { target: { value: 'pipelines/daily-report/pipeline.yaml' } });
-
-        expect(select.value).toBe('pipelines/daily-report/pipeline.yaml');
-    });
-
-    it('selecting "Other" switches to manual text input for target', async () => {
-        await openRunWorkflowTemplate();
-
-        await waitFor(() => {
-            expect(screen.getByTestId('target-workflow-select').tagName).toBe('SELECT');
-        });
-
-        const select = screen.getByTestId('target-workflow-select') as HTMLSelectElement;
-        fireEvent.change(select, { target: { value: '__manual__' } });
-
-        // Should now be an input, not a select
-        await waitFor(() => {
-            const inputEl = screen.getByTestId('target-workflow-input');
-            expect(inputEl.tagName).toBe('INPUT');
-        });
-    });
-
-    it('falls back to text input when no workflows are found', async () => {
-        await renderSchedulesTab();
-        fireEvent.click(screen.getByText('+ New'));
-        fireEvent.click(screen.getByTestId('switch-to-advanced'));
-
-        // Return empty workflows list
-        mockWorkflowClient.list.mockResolvedValue([]);
-
-        fireEvent.click(screen.getByTestId('schedule-action-workflow'));
-
-        await waitFor(() => {
-            const inputEl = screen.getByTestId('target-workflow-input');
-            expect(inputEl.tagName).toBe('INPUT');
-        });
-    });
-
-    it('falls back to text input when workflow fetch fails', async () => {
-        await renderSchedulesTab();
-        fireEvent.click(screen.getByText('+ New'));
-        fireEvent.click(screen.getByTestId('switch-to-advanced'));
-
-        mockWorkflowClient.list.mockRejectedValue(new Error('Internal Server Error'));
-
-        fireEvent.click(screen.getByTestId('schedule-action-workflow'));
-
-        await waitFor(() => {
-            const inputEl = screen.getByTestId('target-workflow-input');
-            expect(inputEl.tagName).toBe('INPUT');
-        });
-    });
-
-    it('shows loading indicator while fetching workflows', async () => {
-        await renderSchedulesTab();
-        fireEvent.click(screen.getByText('+ New'));
-        fireEvent.click(screen.getByTestId('switch-to-advanced'));
-
-        // Make workflow list hang indefinitely
-        mockWorkflowClient.list.mockReturnValue(new Promise(() => {}));
-
-        fireEvent.click(screen.getByTestId('schedule-action-workflow'));
-
-        await waitFor(() => {
-            expect(screen.getByTestId('workflow-loading')).toBeTruthy();
-        });
-    });
-
-    it('deselecting run-workflow template resets manual mode', async () => {
-        await openRunWorkflowTemplate();
-
-        await waitFor(() => {
-            expect(screen.getByTestId('target-workflow-select').tagName).toBe('SELECT');
-        });
-
-        // Switch to manual
-        const select = screen.getByTestId('target-workflow-select') as HTMLSelectElement;
-        fireEvent.change(select, { target: { value: '__manual__' } });
-
-        await waitFor(() => {
-            expect(screen.getByTestId('target-workflow-input').tagName).toBe('INPUT');
-        });
-
-        // Deselect template
-        fireEvent.click(screen.getByTestId('schedule-action-prompt'));
-
-        // Re-select: should be back to dropdown (not stuck in manual)
-        mockWorkflowClient.list.mockResolvedValue([
-            { name: 'daily-report', path: 'pipelines/daily-report/pipeline.yaml' },
-        ]);
-        fireEvent.click(screen.getByTestId('schedule-action-workflow'));
-
-        await waitFor(() => {
-            expect(screen.getByTestId('target-workflow-select').tagName).toBe('SELECT');
-        });
-    });
-
-    it('no PARAMETERS section is shown for run-workflow template', async () => {
-        await openRunWorkflowTemplate();
-
-        await waitFor(() => {
-            expect(screen.getByTestId('target-workflow-select').tagName).toBe('SELECT');
-        });
-
-        // The template-params section should not exist since params is empty
-        expect(screen.queryByTestId('template-params')).toBeNull();
-    });
-
-    it('params.pipeline is set when a workflow is selected from dropdown', async () => {
-        await renderSchedulesTab();
-        fireEvent.click(screen.getByText('+ New'));
-        fireEvent.click(screen.getByTestId('switch-to-advanced'));
-
-        mockWorkflowClient.list.mockResolvedValue([
-            { name: 'daily-report', path: 'pipelines/daily-report/pipeline.yaml' },
-        ]);
-
-        fireEvent.click(screen.getByTestId('schedule-action-workflow'));
-
-        await waitFor(() => {
-            expect(screen.getByTestId('target-workflow-select').tagName).toBe('SELECT');
-        });
-
-        // Select a workflow
-        const select = screen.getByTestId('target-workflow-select') as HTMLSelectElement;
-        fireEvent.change(select, { target: { value: 'pipelines/daily-report/pipeline.yaml' } });
-
-        // Submit by clicking the Create button (type="submit")
-        const createBtn = screen.getByRole('button', { name: 'Create' });
-        fireEvent.click(createBtn);
-
-        // Verify POST body contains params.pipeline
-        await waitFor(() => {
-            expect(mockSchedulesClient.create).toHaveBeenCalled();
-        });
-
-        const [, body] = mockSchedulesClient.create.mock.calls[0];
-        expect(body.params.pipeline).toBe('pipelines/daily-report/pipeline.yaml');
-        expect(body.target).toBe('pipelines/daily-report/pipeline.yaml');
     });
 });
 

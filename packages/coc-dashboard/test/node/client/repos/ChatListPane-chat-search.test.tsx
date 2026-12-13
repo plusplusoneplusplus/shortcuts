@@ -89,9 +89,6 @@ vi.mock('../../../../src/react/hooks/useApi', () => ({
     fetchApi: vi.fn().mockResolvedValue({}),
 }));
 
-vi.mock('../../../../src/react/features/workflow/hooks/useWorkflowProgress', () => ({
-    useWorkflowProgress: () => ({ progress: null }),
-}));
 
 vi.mock('../../../../src/react/features/chat/hooks/useDraftStore', () => ({
     getDraft: () => null,
