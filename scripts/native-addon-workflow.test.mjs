@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
 import { existsSync, readFileSync } from "node:fs";
 import test from "node:test";
+import { tmpdir } from "node:os";
 import { expandedSteps, jobText, loadAction, loadWorkflow } from "./ci/workflow.mjs";
 
 const ci = readFileSync(new URL("../.github/workflows/ci.yml", import.meta.url), "utf8");
@@ -310,6 +311,57 @@ test('both serve loops refresh the addon before building the packages', () => {
         assert.notEqual(link, -1, `${loop} must run npm run coc:link`);
         assert.ok(ensure < link, `${loop} must refresh the addon before coc:link`);
     }
+});
+
+const serveLoopScript = readFileSync(new URL('./coc-serve-loop.sh', import.meta.url), 'utf8');
+const buildFunction = serveLoopScript.slice(serveLoopScript.indexOf('build_coc() {'), serveLoopScript.indexOf('\n# ── Dev Tunnel host process'));
+const haveBash = spawnSync('bash', ['--version']).status === 0;
+
+// Exercise only the build function. npm is a shell stub: no installs, links,
+// services or retries run, and each phase has a distinct failure status.
+for (const [phase, message] of [
+    [1, 'npm install failed'],
+    [2, 'Native addon build failed'],
+    [3, 'Build failed'],
+    [4, 'Post-link npm install failed'],
+]) {
+    test(`build loop reports the real failure status for phase ${phase}`, { skip: !haveBash }, () => {
+        const status = 20 + phase;
+        const result = spawnSync('bash', ['-s'], {
+            encoding: 'utf8',
+            env: { ...process.env, REPO_ROOT: tmpdir() },
+            input: `set -euo pipefail
+${buildFunction}
+calls=0
+npm() {
+    calls=$((calls + 1))
+    if [[ "$calls" == ${phase} ]]; then return ${status}; fi
+    return 0
+}
+if build_coc; then exit 99; else rc=$?; fi
+[[ "$rc" == 1 && "$calls" == ${phase} ]]
+`,
+        });
+        assert.equal(result.status, 0, result.stdout + result.stderr);
+        assert.ok(result.stdout.includes(`${message} with exit code ${status}.`), result.stdout);
+        assert.ok(!result.stdout.includes('Build succeeded.'), result.stdout);
+    });
+}
+
+test('build loop completes all four phases on success', { skip: !haveBash }, () => {
+    const result = spawnSync('bash', ['-s'], {
+        encoding: 'utf8',
+        env: { ...process.env, REPO_ROOT: tmpdir() },
+        input: `set -euo pipefail
+${buildFunction}
+calls=0
+npm() { calls=$((calls + 1)); }
+build_coc
+[[ "$calls" == 4 ]]
+`,
+    });
+    assert.equal(result.status, 0, result.stdout + result.stderr);
+    assert.ok(result.stdout.includes('Build succeeded.'), result.stdout);
 });
 
 test('the Windows service installer builds the addon before registering a build-skipping task', () => {

@@ -457,6 +457,38 @@ describe('ensureNative', () => {
         expect(h.warnings.join('\n')).toMatch(/failed to build/);
     });
 
+    it('keeps all existing artifacts when a rebuild fails with array paths', () => {
+        const h = harness({ binaryPath: [BINARY, LSP], runBuild: () => 101 });
+
+        expect(ensureNative(h.options)).toBe(0);
+        expect(h.warnings.join('\n')).toContain('exit 101');
+        expect(h.warnings.join('\n')).toContain(`${path.basename(BINARY)} / ${path.basename(LSP)}`);
+    });
+
+    it('reports missing array artifacts when cargo is unavailable', () => {
+        const h = harness({
+            binaryPath: [BINARY, LSP],
+            exists: () => false,
+            findCargo: () => null,
+            autoInstallRust: false,
+        });
+
+        expect(ensureNative(h.options)).toBe(1);
+        expect(h.errors.join('\n')).toContain(`${path.basename(BINARY)} / ${path.basename(LSP)}`);
+    });
+
+    it('fails instead of falling back when one array artifact is missing', () => {
+        const h = harness({
+            binaryPath: [BINARY, LSP],
+            exists: (candidate: string) => candidate !== LSP,
+            runBuild: () => 101,
+        });
+
+        expect(ensureNative(h.options)).toBe(1);
+        expect(h.warnings).toEqual([]);
+        expect(h.errors.join('\n')).toContain('exit 101');
+    });
+
     // Nothing to fall back on — the server would die on first native use.
     it('fails when the build fails and no binary exists', () => {
         const h = harness({ exists: () => false, runBuild: () => 101 });
