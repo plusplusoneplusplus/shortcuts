@@ -220,7 +220,8 @@ hidden. It is laid out like the Claude app and is UI only:
   options menu (group by Status, Date or None; sort by date updated or created;
   saved in localStorage `coc-projects-thread-view`), and by default the stage
   groups Ready for review (done with a PR), Waiting on you (question or
-  failed), Working, Idle, Resolved (collapsed). Each row has a ⋯ menu
+  failed), Working, Idle, Resolved (collapsed). A group shows five rows, then
+  Show more / Show less (`GROUP_PAGE_SIZE`). Each row has a ⋯ menu
   (`RowMenu.tsx`, shared with the project menu): Open in new window, Rename
   (`customTitle`), Mark as read/unread, Pin (sidebar pins via
   `ProjectPinsContext`), Resolve/Reopen, Archive; sandbox threads get only

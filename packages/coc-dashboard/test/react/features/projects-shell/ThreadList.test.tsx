@@ -201,6 +201,25 @@ describe('ThreadList', () => {
         expect(readThreadView()).toEqual(DEFAULT_THREAD_VIEW);
     });
 
+    it('shows five rows a group, then Show more and Show less', () => {
+        const many: ThreadItem[] = Array.from({ length: 7 }, (_, i) => ({
+            id: `w${i}`, title: `Working ${i}`, subtitle: '', state: 'working', activityAt: `2026-12-12T1${i}:00:00`,
+        }));
+        render(<ThreadList items={many} taskId={null} actions={{ onOpen: vi.fn() }} />);
+        expect(screen.getAllByTestId('projects-panel-thread-item')).toHaveLength(5);
+        expect(screen.getByText('Working 6')).toBeTruthy();
+        fireEvent.click(screen.getByTestId('projects-thread-show-more'));
+        expect(screen.getAllByTestId('projects-panel-thread-item')).toHaveLength(7);
+        expect(screen.getByTestId('projects-thread-show-more').textContent).toBe('Show less');
+        fireEvent.click(screen.getByTestId('projects-thread-show-more'));
+        expect(screen.getAllByTestId('projects-panel-thread-item')).toHaveLength(5);
+    });
+
+    it('has no Show more for five rows or fewer', () => {
+        setup();
+        expect(screen.queryByTestId('projects-thread-show-more')).toBeNull();
+    });
+
     it('shows no menu or bulk actions for a remote project', () => {
         render(<ThreadList items={items} taskId={null} actions={{ onOpen: vi.fn() }} />);
         expect(screen.queryByTestId('projects-thread-menu-btn')).toBeNull();

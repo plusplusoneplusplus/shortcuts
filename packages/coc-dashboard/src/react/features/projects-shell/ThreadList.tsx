@@ -93,6 +93,9 @@ export function dateGroup(iso: string | undefined, now = Date.now()): typeof DAT
 
 export interface ThreadGroup { label: string; collapsed: boolean; items: ThreadItem[] }
 
+/** Rows a group shows before its "Show more" button. */
+export const GROUP_PAGE_SIZE = 5;
+
 /**
  * Filter by a search query (title or subtitle), sort newest first by the
  * chosen time, and group by stage, by date, or not at all. Empty groups are
@@ -227,6 +230,13 @@ export function ThreadList({ items, taskId, actions }: { items: ThreadItem[]; ta
     const [collapsed, setCollapsed] = useState<Set<string>>(() => new Set(THREAD_GROUPS.filter(g => g.collapsed).map(g => g.label)));
     const [selected, setSelected] = useState<Set<string>>(() => new Set());
     const [renaming, setRenaming] = useState<string | null>(null);
+    // Groups showing every row instead of the first GROUP_PAGE_SIZE.
+    const [expanded, setExpanded] = useState<ReadonlySet<string>>(() => new Set());
+    const showAll = (label: string, all: boolean) => setExpanded(prev => {
+        const next = new Set(prev);
+        if (all) next.add(label); else next.delete(label);
+        return next;
+    });
     const pins = useContext(ProjectPinsContext);
     const groups = groupThreads(items, query, view);
     // Rows that disappear (archived, filtered out by a refresh) leave the selection.
@@ -281,7 +291,7 @@ export function ThreadList({ items, taskId, actions }: { items: ThreadItem[]; ta
                                 <span aria-hidden="true" className="text-[10px]">{collapsed.has(group.label) ? '›' : '⌄'}</span>
                             </button>
                         )}
-                        {!(group.label && collapsed.has(group.label)) && group.items.map(item => {
+                        {!(group.label && collapsed.has(group.label)) && (expanded.has(group.label) ? group.items : group.items.slice(0, GROUP_PAGE_SIZE)).map(item => {
                             const isSelected = selected.has(item.id);
                             const pinned = pins && isLocalChat(item) ? pins.pinned.includes(pinKey({ kind: 'chat', taskId: item.id })) : null;
                             const menuItems = threadMenuItems(item, actions, pinned);
@@ -325,6 +335,12 @@ export function ThreadList({ items, taskId, actions }: { items: ThreadItem[]; ta
                                 </div>
                             );
                         })}
+                        {!(group.label && collapsed.has(group.label)) && group.items.length > GROUP_PAGE_SIZE && (
+                            <button type="button" onClick={() => showAll(group.label, !expanded.has(group.label))} data-testid="projects-thread-show-more"
+                                className="mx-auto block rounded-md px-2 py-1 text-[12.5px] text-[#1e1e1e] hover:bg-[#ececec] dark:text-[#e0e0e0] dark:hover:bg-[#2a2d2e]">
+                                {expanded.has(group.label) ? 'Show less' : 'Show more'}
+                            </button>
+                        )}
                     </div>
                 ))}
             </div>
