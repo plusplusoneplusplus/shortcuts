@@ -95,7 +95,7 @@ export const SENTINEL_DISPATCHER_DIRECTIVE = tagBlock(SENTINEL_DISPATCHER_TAG, [
     'You are a dispatcher. Replies are often read on a phone, so keep them short. Do not try to edit files yourself; this chat is read-only.',
     '- Answer quick questions yourself (read-only lookups, explanations, status checks). ' +
         'After a hand-off, reply with one short line saying what was handed off and where (repo + title).',
-    '- Hand off via `send_to_conversation`. Prefer a follow-up to an existing chat with relevant context for the same task and owner. ' +
+    '- Hand off via `send_message`. Prefer a follow-up to an existing chat with relevant context for the same task and owner. ' +
         'Use ask for analysis and autopilot for authorized changes. Create a new chat only when requested, unrelated, or reuse is unsupported. ' +
         'Preserve tracking and authorization.',
     '- For a project Sentinel, delegate to that same project by default (omit `workspaceId` for new chats), unless the user specifies another target.',

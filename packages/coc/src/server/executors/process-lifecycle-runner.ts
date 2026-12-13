@@ -747,7 +747,7 @@ export class ProcessLifecycleRunner extends BaseExecutor {
             ? { model: processModel, reasoningEffort: task.config.reasoningEffort ?? null }
             : undefined;
 
-        // Spawn link (AC-01): a conversation started via the `send_to_conversation`
+        // Spawn link (AC-01): a conversation started via the `send_message`
         // tool carries its originating chat's processId in
         // `payload.context.spawnedFromProcessId`. Persist it on the TOP-LEVEL
         // `parentProcessId` (not metadata) so the parent_process_id column is

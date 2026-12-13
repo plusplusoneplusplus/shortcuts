@@ -267,6 +267,16 @@ describe('remote project chats', () => {
         expect(res.json().error).toContain(message);
     });
 
+    it('starts on an explicit server with explicit repo URLs instead of the project\'s', async () => {
+        await updateRepoGroup(localData, localStore, groupId, { runOn: null });
+        const created = await chats.start(groupId, { content: 'Go', serverId: 'devbox', repos: [{ url: URL_DOCS, readOnly: true }] });
+        expect(created).toMatchObject({ serverId: 'devbox', state: 'preparing' });
+        const sandbox = (await host.get(created.sandboxId))!;
+        expect(sandbox.repos.map(r => [r.url, r.readOnly])).toEqual([[URL_DOCS, true]]);
+        await host.waitForPrepared(created.sandboxId);
+        await expect(chats.start(groupId, { content: 'Go', serverId: 'nowhere' })).rejects.toThrow("Server 'nowhere' is not registered");
+    });
+
     it('refuses projects that run locally or have repos without a URL', async () => {
         await updateRepoGroup(localData, localStore, groupId, { runOn: null });
         expect((await call(local.url, `/api/repo-groups/${groupId}/remote-chats`, 'POST', { content: 'Go' })).status).toBe(400);

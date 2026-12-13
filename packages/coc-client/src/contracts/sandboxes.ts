@@ -329,6 +329,10 @@ export interface StartRemoteProjectChatRequest {
     title?: string;
     /** Orchestrator chat starting this thread (server-internal callers). */
     parentProcessId?: string;
+    /** Repos to check out instead of the project's members: GitHub or Azure DevOps URLs. */
+    repos?: SandboxRepoRequest[];
+    /** Machine to run on instead of the project's "Run chats on": `local` or a remote server id. */
+    serverId?: string;
 }
 
 export interface RemoteProjectChatsResponse {

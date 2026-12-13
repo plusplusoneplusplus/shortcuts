@@ -12,14 +12,14 @@ test('delegated native questions and goal review survive refresh, with no execut
         await seedWorkspace(serverUrl, workspaceId, 'Native grill', root);
         const config = await request(`${serverUrl}/api/admin/config`, { method: 'PUT', body: JSON.stringify({ 'ralph.enabled': true }) });
         expect(config.status).toBe(200);
-        let child: { processId: string; sessionId: string } | undefined;
+        let child: { thread: string; sessionId: string } | undefined;
         mockAI.mockSendMessage.mockImplementation(async (opts: { prompt?: string; tools?: Tool<unknown>[] }) => {
             if (opts.prompt?.includes('Delegate this native interview')) {
-                const send = opts.tools?.find(tool => tool.name === 'send_to_conversation');
+                const send = opts.tools?.find(tool => tool.name === 'send_message');
                 if (!send?.handler) throw new Error('Delegation tool missing');
                 child = await send.handler({ content: 'Build a native interview', title: 'Native interview', workspaceId,
                     mode: 'ralph', entryPoint: 'grill', provider: 'copilot', model: 'gpt-5.4' },
-                { sessionId: 'parent', toolCallId: 'native-delegate', toolName: 'send_to_conversation', arguments: {} }) as typeof child;
+                { sessionId: 'parent', toolCallId: 'native-delegate', toolName: 'send_message', arguments: {} }) as typeof child;
                 return { success: true, response: 'Interview created', sessionId: 'parent' };
             }
             const ask = opts.tools?.find(tool => tool.name === 'ask_user');
@@ -30,8 +30,8 @@ test('delegated native questions and goal review survive refresh, with no execut
         });
         await seedQueueTask(serverUrl, { type: 'chat', repoId: workspaceId,
             payload: { kind: 'chat', workspaceId, mode: 'ask', prompt: 'Delegate this native interview' } });
-        await expect.poll(() => child?.processId, { timeout: 15_000 }).toBeTruthy();
-        const url = `${serverUrl}/#repos/${encodeURIComponent(workspaceId)}/activity/${child!.processId}`;
+        await expect.poll(() => child?.thread, { timeout: 15_000 }).toBeTruthy();
+        const url = `${serverUrl}/#repos/${encodeURIComponent(workspaceId)}/activity/${child!.thread}`;
         await page.goto(url);
         const question = page.getByTestId('ask-user-inline');
         await expect(question).toBeVisible({ timeout: 15_000 });
@@ -41,7 +41,7 @@ test('delegated native questions and goal review survive refresh, with no execut
         await page.getByTestId('ask-user-text-input').fill('TypeScript');
         await page.getByTestId('ask-user-submit-all-btn').click();
         await expect.poll(async () => {
-            const res = await request(`${serverUrl}/api/processes/${child!.processId}`);
+            const res = await request(`${serverUrl}/api/processes/${child!.thread}`);
             return JSON.parse(res.body).process?.metadata?.ralphGoal?.revision;
         }, { timeout: 15_000 }).toBeTruthy();
         const before = await request(`${serverUrl}/api/queue/history?repoId=${encodeURIComponent(workspaceId)}`);

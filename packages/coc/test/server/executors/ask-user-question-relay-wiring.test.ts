@@ -105,10 +105,10 @@ describe('ask_user question relay wiring', () => {
         options.runtime.getSendToConversationRuntime = () => ({ serverIdentity: 'owning-installation', trackMessagingJob });
         options.runtime.getEnqueueChat = () => enqueue;
         sdkMocks.mockSendMessage.mockImplementation(async (sdkOptions: any) => {
-            const tool = sdkOptions.tools.find((tool: any) => tool.name === 'send_to_conversation');
+            const tool = sdkOptions.tools.find((tool: any) => tool.name === 'send_message');
             expect(await tool.handler({ content: 'delegate this', provider: 'copilot', mode: 'autopilot' }))
                 .toMatchObject({
-                    processId: 'queue_child-task',
+                    thread: 'queue_child-task',
                     openLink: '#chat-references/owning-installation/ws-1/queue_child-task',
                 });
             return { success: true, response: 'Delegated', sessionId: 'session' };

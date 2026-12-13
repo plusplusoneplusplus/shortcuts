@@ -173,7 +173,7 @@ describe('SKILL.md metadata', () => {
             description: entry!.description,
             metadata: {
                 author: 'Yiheng Tao',
-                version: '0.0.6',
+                version: '0.0.7',
             },
         });
 
