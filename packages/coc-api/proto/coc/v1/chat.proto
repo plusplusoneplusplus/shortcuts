@@ -191,6 +191,8 @@ message Message {
   repeated Attachment attachments = 7;
   // Assistant messages: tokens and time the turn took, once it ends.
   Usage usage = 8;
+  // Assistant messages: replies the user can send next, shown as chips.
+  repeated string follow_ups = 9;
 }
 
 message Part {

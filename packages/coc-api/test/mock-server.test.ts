@@ -231,6 +231,11 @@ describe('mock CoC server', () => {
         }
     });
 
+    it('gives assistant messages follow-up suggestions', async () => {
+        const { messages } = await client(ChatService).listMessages({ chatId: 'chat-global-1' });
+        expect(messages.find(m => m.id === 'msg-5')?.followUps).toEqual(['Add a day trip to Nara', 'Suggest places to eat']);
+    });
+
     it('sends at most once per idempotency key', async () => {
         const chats = client(ChatService);
         const a = await chats.sendMessage({ chatId: 'chat-global-2', text: 'retry me', idempotencyKey: 'k1' });

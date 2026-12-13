@@ -42,6 +42,21 @@ describe('turnToMessage', () => {
         expect(message.parts[3].kind.value).toMatchObject({ text: 'Proceed?', options: ['Yes', 'No'] });
     });
 
+    it('turns suggest_follow_ups into follow-up chips, never a tool call', () => {
+        const call = { id: 'f1', name: 'suggest_follow_ups', status: 'running' as const, startTime: new Date(), args: { suggestions: ['Add tests', 'Ship it'] } };
+        const message = turnToMessage('p1', turn(2, 'assistant', 'Done.', {
+            timeline: [
+                { type: 'content', timestamp: new Date(), content: 'Done.' },
+                { type: 'tool-start', timestamp: new Date(), toolCall: call },
+            ],
+        }));
+        expect(message.parts.map(p => p.kind.case)).toEqual(['text']);
+        expect(message.followUps).toEqual(['Add tests', 'Ship it']);
+        // Stored suggestions win over the tool's arguments.
+        expect(turnToMessage('p1', turn(3, 'assistant', 'Hi', { suggestions: ['Saved'] })).followUps).toEqual(['Saved']);
+        expect(turnToMessage('p1', turn(4, 'user', 'Hi', { suggestions: ['x'] })).followUps).toEqual([]);
+    });
+
     it('uses the content when a turn has no timeline', () => {
         const message = turnToMessage('p1', turn(0, 'user', 'Fix the bug'));
         expect(message.parts.map(p => p.kind.value)).toEqual(['Fix the bug']);

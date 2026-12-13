@@ -110,7 +110,7 @@ export function defaultMockData(now: Date = new Date()): MockData {
         create(MessageSchema, { id: 'msg-5', chatId: 'chat-global-1', role: Role.ASSISTANT, createdAt: at(30), parts: [
             { id: 'p1', kind: { case: 'text', value: 'Here is a 4-day plan.\n\n**Day 1:** Higashiyama.' } },
             { id: 'p2', kind: { case: 'artifact', value: { id: 'art-kyoto', title: 'Kyoto plan', mimeType: 'text/markdown' } } },
-        ] }),
+        ], followUps: ['Add a day trip to Nara', 'Suggest places to eat'] }),
     ];
 
     const providers = [

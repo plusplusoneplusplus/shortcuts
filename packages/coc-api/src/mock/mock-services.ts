@@ -216,6 +216,7 @@ async function reply(store: MockStore, chat: Chat, prompt: string, delayMs: numb
         store.emit({ message });
     }
     message.streaming = false;
+    message.followUps = ['Tell me more', 'Make it shorter'];
     message.usage = create(UsageSchema, { inputTokens: BigInt(1200 + prompt.length), outputTokens: BigInt(words.length * 2), cachedTokens: 800n, durationMs: BigInt(words.length * delayMs) });
     store.emit({ message });
     chat.contextPercent = Math.min(100, chat.contextPercent + 3);

@@ -192,10 +192,14 @@ export function turnToMessage(chatId: string, turn: ConversationTurn, questions:
         }
     };
     const timeline = turn.role === 'assistant' ? turn.timeline ?? [] : [];
+    let followUps: string[] = [];
     if (timeline.length > 0) {
         for (const item of timeline) {
             if (item.type === 'content' && item.content) {
                 addText(item.content);
+            } else if (item.toolCall?.name === FOLLOW_UPS_TOOL) {
+                // Rendered as follow-up chips (Message.follow_ups), never as a tool call.
+                followUps = suggestionsOf(item.toolCall.args) ?? followUps;
             } else if (item.toolCall && (item.type === 'tool-start' || item.type === 'tool-complete' || item.type === 'tool-failed')) {
                 const part = toolPart(item.toolCall);
                 const at = toolIndex.get(item.toolCall.id);
@@ -226,7 +230,15 @@ export function turnToMessage(chatId: string, turn: ConversationTurn, questions:
         streaming: turn.streaming === true,
         attachments: turn.role === 'user' ? (turn.images ?? []).map(imageAttachment).filter((a): a is Attachment => !!a) : [],
         usage,
+        followUps: turn.role === 'assistant' ? (turn.suggestions?.length ? turn.suggestions : followUps) : [],
     });
+}
+
+const FOLLOW_UPS_TOOL = 'suggest_follow_ups';
+
+function suggestionsOf(args: unknown): string[] | undefined {
+    const list = (args as { suggestions?: unknown } | undefined)?.suggestions;
+    return Array.isArray(list) ? list.filter((s): s is string => typeof s === 'string' && s.trim() !== '') : undefined;
 }
 
 async function post(baseUrl: string, pathname: string, method: string, body?: unknown): Promise<unknown> {
