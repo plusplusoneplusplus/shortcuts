@@ -1,7 +1,7 @@
 import {
     createAnchorData,
     DEFAULT_ANCHOR_MATCH_CONFIG,
-} from '@plusplusoneplusplus/forge/editor/anchor';
+} from '@plusplusoneplusplus/coc-shared/editor/anchor';
 import { selectionToSource } from './sourceAnchors';
 
 export interface MarkdownReviewSelection {

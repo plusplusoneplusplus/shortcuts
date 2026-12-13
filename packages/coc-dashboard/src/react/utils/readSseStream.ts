@@ -1,4 +1,4 @@
-import { parseSseBuffer, type SseFrame } from '@plusplusoneplusplus/forge/sse';
+import { parseSseBuffer, type SseFrame } from '@plusplusoneplusplus/coc-shared';
 
 /** Decode a fetch body without losing frames or UTF-8 characters across reads. */
 export async function* readSseStream(body: ReadableStream<Uint8Array>): AsyncGenerator<SseFrame> {

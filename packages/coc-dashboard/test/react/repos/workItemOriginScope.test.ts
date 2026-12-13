@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { resolveCanonicalOriginId } from '@plusplusoneplusplus/forge';
+import { resolveCanonicalOriginId } from '@plusplusoneplusplus/coc-shared';
 import {
     resolveRepoWorkItemOriginScope,
     resolveWorkItemOriginId,

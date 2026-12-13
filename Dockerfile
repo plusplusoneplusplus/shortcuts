@@ -43,6 +43,7 @@ COPY packages/devtunnel/package.json       packages/devtunnel/
 COPY packages/coccontainer/package.json    packages/coccontainer/
 COPY packages/coc-connector/package.json   packages/coc-connector/
 COPY packages/coc-mcp-oauth/package.json   packages/coc-mcp-oauth/
+COPY packages/coc-shared/package.json      packages/coc-shared/
 COPY packages/coc-git-providers/package.json packages/coc-git-providers/
 COPY packages/coc-sandboxes/package.json packages/coc-sandboxes/
 COPY packages/coc-native/package.json      packages/coc-native/
@@ -84,6 +85,7 @@ COPY packages/devtunnel/package.json       packages/devtunnel/
 COPY packages/coccontainer/package.json    packages/coccontainer/
 COPY packages/coc-connector/package.json   packages/coc-connector/
 COPY packages/coc-mcp-oauth/package.json   packages/coc-mcp-oauth/
+COPY packages/coc-shared/package.json      packages/coc-shared/
 COPY packages/coc-git-providers/package.json packages/coc-git-providers/
 COPY packages/coc-sandboxes/package.json packages/coc-sandboxes/
 COPY packages/coc-native/package.json      packages/coc-native/

@@ -17,13 +17,13 @@ import * as path from 'path';
 import type {
     AgentMode,
     Attachment,
-    ModelInfo,
     ISDKService,
     SDKInvocationResult,
     SendMessageOptions,
     SystemMessageConfig,
     TokenUsage,
 } from '@plusplusoneplusplus/coc-agent-sdk';
+import type { ModelInfo } from '@plusplusoneplusplus/coc-shared';
 import type {
     AIProcess,
     AutoFolderContext,

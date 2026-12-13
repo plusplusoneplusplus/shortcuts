@@ -1,5 +1,5 @@
 /**
- * The SPA origin adapters over `@plusplusoneplusplus/forge/git/origin-id`.
+ * The SPA origin adapters over `@plusplusoneplusplus/coc-shared/git/origin-id`.
  *
  * Origin IDs are persisted storage keys, so the SPA and the server must agree
  * byte-for-byte. These tests pin that agreement plus the two behaviours the SPA
@@ -7,7 +7,9 @@
  * instead), and the unknown/known-no-remote distinction in the workspace loader.
  */
 import { describe, it, expect } from 'vitest';
-import { resolveCanonicalOriginId as forgeResolveCanonicalOriginId } from '@plusplusoneplusplus/forge/git/origin-id';
+import {
+    resolveCanonicalOriginId as forgeResolveCanonicalOriginId,
+} from '@plusplusoneplusplus/coc-shared/git/origin-id';
 import {
     resolveCanonicalOriginId,
     resolveOriginScope,

@@ -58,27 +58,11 @@ export {
     type WorkingTreeCommitContext,
     type WorkingTreeCommitResult,
 } from './working-tree-service';
-export { normalizeRemoteUrl } from './normalize-url';
-export {
-    resolveRepoIdentity,
-    isSameRepoClone,
-    isSameNormalizedOrigin,
-    type RepoIdentity,
-    type RepoIdentityInput,
-} from './repo-identity';
 export {
     getRemoteUrl,
     computeRemoteHash,
     detectRemoteUrl,
 } from './remote';
-export {
-    resolveCanonicalOrigin,
-    resolveCanonicalOriginId,
-    type CanonicalOriginInput,
-    type CanonicalOriginIdentity,
-    type CanonicalOriginProvider,
-} from './origin-id';
-export { sha256Hex } from './sha256';
 export {
     GitOpsStore,
     GitOpJob,

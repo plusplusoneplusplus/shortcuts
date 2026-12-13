@@ -10,7 +10,7 @@ import {
     buildPromptFromContext,
     type PromptContext,
 } from '@plusplusoneplusplus/forge';
-import type { DiffComment } from '@plusplusoneplusplus/forge';
+import type { DiffComment } from '@plusplusoneplusplus/coc-shared';
 
 /**
  * Build an enriched prompt using a named AI command for a diff comment.

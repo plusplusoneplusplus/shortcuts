@@ -9,7 +9,7 @@
  */
 import { getModelEfforts, listProviderModels, providerTargetFor, setEnabledModels, setModelEffort } from '../api/providerModels';
 import { useState, useEffect, useCallback } from 'react';
-import { getSupportedReasoningEfforts, KNOWN_REASONING_EFFORTS } from '@plusplusoneplusplus/coc-agent-sdk/model-reasoning';
+import { getSupportedReasoningEfforts, KNOWN_REASONING_EFFORTS } from '@plusplusoneplusplus/coc-shared/models/model-reasoning';
 import { getSpaCocClientErrorMessage } from '../api/cocClient';
 import { getActiveProvider } from '../utils/config';
 import { getOrFetchConfig, peekConfig, invalidateConfig, configCacheKey } from '../api/staticConfigCache';

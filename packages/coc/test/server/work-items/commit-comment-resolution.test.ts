@@ -11,7 +11,7 @@ import * as fs from 'fs/promises';
 import * as os from 'os';
 import * as path from 'path';
 import { DiffCommentsManager } from '../../../src/server/tasks/comments/diff-comments-manager';
-import type { DiffCommentContext, DiffComment } from '@plusplusoneplusplus/forge';
+import type { DiffCommentContext, DiffComment } from '@plusplusoneplusplus/coc-shared';
 import { SqliteWorkItemStore } from '../../../src/server/work-items/work-item-store';
 import {
     executeWorkItem,

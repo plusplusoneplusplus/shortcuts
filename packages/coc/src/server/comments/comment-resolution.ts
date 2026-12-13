@@ -17,7 +17,8 @@
  */
 
 import * as path from 'path';
-import type { CreateTaskInput, DiffComment } from '@plusplusoneplusplus/forge';
+import type { CreateTaskInput } from '@plusplusoneplusplus/forge';
+import type { DiffComment } from '@plusplusoneplusplus/coc-shared';
 import type { MultiRepoQueueRouter } from '../queue/multi-repo-queue-router';
 import type { TaskComment } from '../tasks/comments/task-comments-manager';
 import type { NoteComment } from '../notes/notes-comments-types';

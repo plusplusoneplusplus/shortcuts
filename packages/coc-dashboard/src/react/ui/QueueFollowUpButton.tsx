@@ -1,4 +1,4 @@
-import type { DeliveryMode } from '@plusplusoneplusplus/coc-agent-sdk';
+import type { DeliveryMode } from '@plusplusoneplusplus/coc-shared';
 import { cn } from './cn';
 
 export interface QueueFollowUpButtonProps {

@@ -34,7 +34,7 @@ import {
     nativeNotesIndexStatus,
 } from '@plusplusoneplusplus/coc-native';
 import type { ProcessStore } from '@plusplusoneplusplus/forge';
-import type { ModelInfo } from '@plusplusoneplusplus/coc-agent-sdk';
+import type { ModelInfo } from '@plusplusoneplusplus/coc-shared';
 import { warmWslDistroCache } from '@plusplusoneplusplus/coc-core/platform';
 import { registerGitNetworkCredentials } from './accounts/git-credentials';
 import { startAgentGitCredentials } from './accounts/git-credential-helper';
@@ -86,6 +86,7 @@ import { registerChatService } from './rpc/chat-service';
 import { createChatPullRequests } from './rpc/chat-pull-requests';
 import { registerScheduleService } from './rpc/schedule-service';
 import { registerRepoService } from './rpc/repo-service';
+import { registerGitService } from './rpc/git-service';
 import { originIdResolver, registerPullRequestService } from './rpc/pull-request-service';
 import { registerWorkItemService } from './rpc/work-item-service';
 import { registerSkillService } from './rpc/skill-service';
@@ -1032,6 +1033,7 @@ export async function createExecutionServer(options: ExecutionServerOptions = {}
         registerScheduleService(router, { dataDir, store, getLocalBaseUrl: () => localBaseUrl });
         registerMessagingService(router, teamsChats);
         registerRepoService(router, { getLocalBaseUrl: () => localBaseUrl });
+        registerGitService(router, { getLocalBaseUrl: () => localBaseUrl, store, dataDir, getWsServer: () => wsServer });
         registerPullRequestService(router, {
             getLocalBaseUrl: () => localBaseUrl,
             resolveOriginId: originIdResolver(repoTreeService, store),

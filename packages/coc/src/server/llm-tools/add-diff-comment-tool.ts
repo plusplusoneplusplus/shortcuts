@@ -8,7 +8,7 @@
  * commit, parent) is closed over so the AI only provides per-call values.
  */
 
-import type { DiffCommentContext, DiffCommentSelection } from '@plusplusoneplusplus/forge';
+import type { DiffCommentContext, DiffCommentSelection } from '@plusplusoneplusplus/coc-shared';
 import type { Tool } from '@plusplusoneplusplus/coc-agent-sdk';
 import { defineTool } from '@plusplusoneplusplus/coc-agent-sdk';
 import type { DiffCommentsManager } from '../tasks/comments/diff-comments-manager';

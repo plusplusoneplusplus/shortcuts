@@ -49,7 +49,7 @@ import { MODE_BORDER_COLORS, MODE_ICONS, MODE_TOOLTIPS, cycleMode } from '../../
 import type { ChatMode } from '../../repos/modeConfig';
 import type { SkillItem } from './SlashCommandMenu';
 import type { ModelInfo } from '../../hooks/useModels';
-import type { DeliveryMode } from '@plusplusoneplusplus/coc-agent-sdk';
+import type { DeliveryMode } from '@plusplusoneplusplus/coc-shared';
 import {
     cycleConfiguredEffortTier,
     cycleReasoningEffort,

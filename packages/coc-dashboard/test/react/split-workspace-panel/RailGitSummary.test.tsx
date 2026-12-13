@@ -284,7 +284,7 @@ describe('collapsed rail Git summary · repository', () => {
         const reads = client.workspaces.gitInfo.mock.calls.length;
         client.workspaces.gitInfo.mockResolvedValue(info({ branch: 'main' }));
         fireEvent.click(screen.getByTestId('branch-item-main'));
-        await waitFor(() => expect(client.git.switchBranch).toHaveBeenCalledWith('ws-alpha', 'main', { force: false }));
+        await waitFor(() => expect(client.git.switchBranch).toHaveBeenCalledWith('ws-alpha', 'main'));
         await waitFor(() => expect(screen.queryByTestId('branch-picker-modal')).toBeNull());
         await waitFor(() => expect(client.workspaces.gitInfo.mock.calls.length).toBeGreaterThan(reads));
         expect(screen.getByTestId('rail-git-branch')).toHaveTextContent('main');

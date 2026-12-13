@@ -1,5 +1,5 @@
 /**
- * POST /api/workspaces/:id/git/commit-message/generate and POST /api/workspaces/:id/git/commit.
+ * POST /api/workspaces/:id/git/commit-message/generate and GitService.Run commit.
  * WorkingTreeService and the one-shot AI call are mocked.
  */
 
@@ -9,6 +9,8 @@ import { createRouter } from '../../src/server/shared/router';
 import { registerApiRoutes } from '../../src/server/core/api-handler';
 import type { Route } from '../../src/server/types';
 import { createMockProcessStore } from './helpers/mock-process-store';
+import { gitRun, withGitRpc } from './helpers/git-rpc';
+import type { JsonObject } from '@bufbuild/protobuf';
 
 const mockGetCommitContext = vi.fn();
 const mockCommitChanges = vi.fn();
@@ -67,7 +69,9 @@ describe('git commit routes', () => {
         ]);
         const routes: Route[] = [];
         registerApiRoutes(routes, store, undefined, undefined, () => ({ broadcastGitChanged: mockBroadcastGitChanged }) as any);
-        server = http.createServer(createRouter({ routes, spaHtml: '<html></html>' }));
+        server = http.createServer(withGitRpc(createRouter({ routes, spaHtml: '<html></html>' }), {
+            store, getWsServer: () => ({ broadcastGitChanged: mockBroadcastGitChanged }),
+        }));
         await new Promise<void>((resolve) => server.listen(0, '127.0.0.1', resolve));
         port = (server.address() as any).port;
     });
@@ -149,30 +153,32 @@ describe('git commit routes', () => {
         });
     });
 
-    describe('POST /git/commit', () => {
-        it('commits, returns the hash and broadcasts git-changed', async () => {
+    describe('GitService.Run commit', () => {
+        const rpcBase = () => `http://127.0.0.1:${port}`;
+
+        it('commits the trimmed message, answers the sha and broadcasts git-changed', async () => {
             mockCommitChanges.mockResolvedValue({ success: true, hash: 'abc123', mode: 'staged', fileCount: 1 });
 
-            const res = await post(`${base()}/${WS}/git/commit`, { message: 'feat: x\n\nbody', mode: 'staged' });
+            const res = await gitRun(rpcBase(), WS, { commit: { message: '  feat: x\n\nbody \n' } });
 
             expect(res.status).toBe(200);
-            expect(res.json).toEqual({ hash: 'abc123', mode: 'staged', fileCount: 1 });
+            expect(res.run).toMatchObject({ success: true, sha: 'abc123', commitMode: 'staged', fileCount: 1 });
             expect(mockCommitChanges).toHaveBeenCalledWith(ROOT, 'feat: x\n\nbody');
             expect(mockBroadcastGitChanged).toHaveBeenCalledWith(WS, 'commit');
         });
 
-        it('returns git failures as 400 with the error and does not broadcast', async () => {
+        it('answers git failures with the error and does not broadcast', async () => {
             mockCommitChanges.mockResolvedValue({ success: false, error: 'pre-commit hook failed' });
 
-            const res = await post(`${base()}/${WS}/git/commit`, { message: 'feat: x' });
+            const res = await gitRun(rpcBase(), WS, { commit: { message: 'feat: x' } });
 
-            expect(res.status).toBe(400);
-            expect(res.json.error).toMatch(/pre-commit hook failed/);
+            expect(res.run.success).toBe(false);
+            expect(res.run.message).toMatch(/pre-commit hook failed/);
             expect(mockBroadcastGitChanged).not.toHaveBeenCalled();
         });
 
         it.each([[{}], [{ message: '   ' }], [{ message: 42 }]])('rejects a missing or blank message (%j)', async (body) => {
-            const res = await post(`${base()}/${WS}/git/commit`, body);
+            const res = await gitRun(rpcBase(), WS, { commit: body as JsonObject });
             expect(res.status).toBe(400);
             expect(mockCommitChanges).not.toHaveBeenCalled();
         });
