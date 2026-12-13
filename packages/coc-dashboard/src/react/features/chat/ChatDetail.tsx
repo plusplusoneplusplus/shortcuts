@@ -22,6 +22,7 @@ import { useToolInventoryUpdates } from './hooks/useToolInventoryUpdates';
 import { isChatStyle, type ChatStyle, type ProcessAutoCompactState } from '@plusplusoneplusplus/coc-client';
 import { getCocClientForWorkspace, lookupCloneBaseUrl, resolveCloneRoute } from '../../repos/cloneRegistry';
 import { buildRemoteCloneKey, parseRemoteCloneKey } from '../../repos/cloneIdentity';
+import { chatTargetForClient, deleteQueuedMessage, forkChat, retryUsageLimitNow } from '../../api/chatUpdates';
 import { useBrowserControlScope } from '../../shared/file-path/browser-control-scope';
 import { isRemoteWorkspace } from '../../repos/remoteWorkspaceAggregation';
 import { useWorkspaceRemoteUrl } from '../../repos/useWorkspaceRemoteUrl';
@@ -54,8 +55,7 @@ import { deriveOpenCanvasMemory, type OpenCanvasMemory } from './openCanvasMemor
 import { WhisperDiffDock, useWhisperDiffPanelState, useWhisperDiffState, WHISPER_DIFF_EVENT } from './whisper-diff';
 import type { WhisperDiffOpenContext } from './conversation/tool-calls/WhisperCollapsedGroup';
 import { useUnifiedPanelHostForChat } from '../repo-detail/unified-right-panel/unifiedPanelHost';
-import { setWorkspaceDockOpen, useWorkspaceDockToggle } from '../repo-detail/WorkspaceDockToggle';
-import { useUnifiedPanelTree } from '../repo-detail/unified-right-panel/unifiedPanelTree';
+import { usePanelExplorerToggle } from '../repo-detail/unified-right-panel/usePanelExplorerToggle';
 import { openUnifiedPanelTab } from '../repo-detail/unified-right-panel/unifiedPanelOpen';
 import { publishUnifiedCanvasEvent, routeUnifiedCanvasUpdate } from '../repo-detail/unified-right-panel/unifiedCanvasEvents';
 import { publishUnifiedChatCanvasActions, withdrawUnifiedChatCanvasActions, type UnifiedChatCanvasActions } from '../repo-detail/unified-right-panel/unifiedChatCanvasActions';
@@ -213,6 +213,8 @@ export interface ChatDetailProps {
      * existing consumers are unchanged.
      */
     hideHeader?: boolean;
+    /** A link before the header's title, as "<label> / <title>" (a project thread's way back to its project). */
+    headerCrumb?: { label: string; href: string };
     /**
      * Publishes the conversation metadata the built-in header would have
      * rendered, so hosts that pass `hideHeader` can render the shared "i"
@@ -243,7 +245,7 @@ export interface ChatDetailProps {
     fileLinksCover?: boolean;
 }
 
-export function ChatDetail({ taskId, onBack, workspaceId, sourceSelectionId, sourceBaseUrl, isPopOut = false, openNotePath, variant = 'inline', standalone = false, title, hideModeSelector = false, allowedModes, readOnly = false, pendingPrefix, onClearPendingPrefix, onProcessLoaded, onStartFreshSameContext, startingFreshSameContext = false, searchHighlightQuery, targetTurnIndex, hideHeader = false, onHeaderMetadataChange, hidePlanBanners = false, onNotFound, fileLinksCover = false }: ChatDetailProps) {
+export function ChatDetail({ taskId, onBack, workspaceId, sourceSelectionId, sourceBaseUrl, isPopOut = false, openNotePath, variant = 'inline', standalone = false, title, hideModeSelector = false, allowedModes, readOnly = false, pendingPrefix, onClearPendingPrefix, onProcessLoaded, onStartFreshSameContext, startingFreshSameContext = false, searchHighlightQuery, targetTurnIndex, hideHeader = false, headerCrumb, onHeaderMetadataChange, hidePlanBanners = false, onNotFound, fileLinksCover = false }: ChatDetailProps) {
     // Per-clone REST client (AC-07): a remote clone's chat reads/writes go to its
     // own server; a local clone keeps the default origin client. All process/
     // queue/notes/canvas/skill calls below are scoped to this chat's workspace.
@@ -1908,25 +1910,13 @@ export function ChatDetail({ taskId, onBack, workspaceId, sourceSelectionId, sou
 
     // The dock host owns the panel scope (a group id for repo-group chats).
     // Outside that host, keep the source-canvas tree for mobile and embedded chats.
-    const explorerDock = useWorkspaceDockToggle(unifiedPanelHost?.workspaceId ?? '');
-    const explorerTree = useUnifiedPanelTree(unifiedPanelHost?.workspaceId ?? '');
+    const panelExplorer = usePanelExplorerToggle(unifiedPanelHost?.workspaceId ?? '');
     const sourceExplorerOpen = sourceCanvas.isOpen && sourceCanvasFileRef?.kind === 'dir';
-    const explorerOpen = unifiedPanelHost
-        ? explorerDock.isOpen && explorerDock.mode === 'explorer' && explorerTree.state.open
-        : sourceExplorerOpen;
+    const explorerOpen = unifiedPanelHost ? panelExplorer.open : sourceExplorerOpen;
     const canOpenExplorer = !!workspaceId;
     const handleToggleExplorer = useCallback(() => {
         if (unifiedPanelHost) {
-            if (explorerOpen) {
-                explorerTree.setOpen(false);
-            } else {
-                if (!explorerDock.isOpen || explorerDock.mode !== 'explorer') {
-                    explorerDock.selectMode('explorer');
-                }
-                explorerTree.setOpen(true);
-                // A reveal, so a host that owns the panel (the Projects view) shows it.
-                setWorkspaceDockOpen(unifiedPanelHost.workspaceId, true);
-            }
+            panelExplorer.toggle();
             return;
         }
         if (sourceExplorerOpen) {
@@ -1938,7 +1928,7 @@ export function ChatDetail({ taskId, onBack, workspaceId, sourceSelectionId, sou
             kind: 'dir',
             wsId: workspaceId,
         });
-    }, [unifiedPanelHost, explorerOpen, explorerTree, explorerDock, sourceExplorerOpen, sourceCanvas, workspaceRootPath, workspaceId]);
+    }, [unifiedPanelHost, panelExplorer, sourceExplorerOpen, sourceCanvas, workspaceRootPath, workspaceId]);
 
     // Transient read-only whisper diff: a full-height sibling column on desktop,
     // a full-height BottomSheet on mobile. Mutually exclusive with the agent
@@ -2507,16 +2497,12 @@ export function ChatDetail({ taskId, onBack, workspaceId, sourceSelectionId, sou
             setError('The owning server is unavailable. Reconnect it before removing this message.');
             return;
         }
-        const wireWorkspaceId = typeof owningWorkspaceId === 'string'
-            ? parseRemoteCloneKey(owningWorkspaceId)?.workspaceId ?? owningWorkspaceId : undefined;
         let removed: QueuedMessage | undefined;
         setPendingQueue(prev => {
             removed = prev.find(m => m.id === messageId);
             return prev.filter(m => m.id !== messageId);
         });
-        (scopedOwner ? client : getCocClientForWorkspace(routeScope)).processes.deletePendingMessage(
-            processId, messageId, wireWorkspaceId ? { workspace: wireWorkspaceId } : undefined,
-        ).catch(() => {
+        deleteQueuedMessage(processId, messageId, chatTargetForClient(scopedOwner ? client : getCocClientForWorkspace(routeScope))).catch(() => {
             if (removed) {
                 setPendingQueue(prev => (prev.some(m => m.id === messageId) ? prev : [...prev, removed!]));
             }
@@ -2564,9 +2550,9 @@ export function ChatDetail({ taskId, onBack, workspaceId, sourceSelectionId, sou
         if (!processId || forking) return;
         setForking(true);
         try {
-            const data = await client.processes.fork(processId);
-            if (data?.process?.id && workspaceId) {
-                location.hash = '#repos/' + encodeURIComponent(workspaceId) + '/activity/' + encodeURIComponent(data.process.id);
+            const forkedId = await forkChat(processId, chatTargetForClient(client));
+            if (forkedId && workspaceId) {
+                location.hash = '#repos/' + encodeURIComponent(workspaceId) + '/activity/' + encodeURIComponent(forkedId);
             }
         } catch (err: any) {
             console.error('Fork failed:', err);
@@ -2622,7 +2608,7 @@ export function ChatDetail({ taskId, onBack, workspaceId, sourceSelectionId, sou
     const usageLimitRetryBanner = usageLimitRetry && !readOnly ? (
         <UsageLimitRetryBanner
             state={usageLimitRetry}
-            onRetryNow={() => client.processes.retryUsageLimitNow(processId)}
+            onRetryNow={() => retryUsageLimitNow(processId, chatTargetForClient(client))}
             onCancel={() => client.processes.cancelUsageLimitRetry(processId)}
         />
     ) : null;
@@ -2740,6 +2726,7 @@ export function ChatDetail({ taskId, onBack, workspaceId, sourceSelectionId, sou
         <div className="flex-1 flex flex-col min-h-0" data-testid="activity-chat-detail" {...(workspaceId ? { 'data-ws-id': workspaceId } : {})}>
             {!hideHeader && (
                 <ChatHeader
+                    crumb={headerCrumb}
                     task={task}
                     metadataProcess={headerMetadata.metadataProcess}
                     toolInventoryTarget={headerMetadata.toolInventoryTarget}

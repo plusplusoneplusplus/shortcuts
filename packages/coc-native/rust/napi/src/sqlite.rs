@@ -18,8 +18,8 @@ use napi::bindgen_prelude::{AsyncTask, Buffer, Either4, Function, Null, Task, Un
 use napi::{Env, Error, Result, Status};
 use napi_derive::napi;
 
-type JsSqliteValue = Either4<f64, String, Buffer, Null>;
-type JsSqliteRow = HashMap<String, JsSqliteValue>;
+pub(crate) type JsSqliteValue = Either4<f64, String, Buffer, Null>;
+pub(crate) type JsSqliteRow = HashMap<String, JsSqliteValue>;
 
 pub struct UpsertStreamingTurnTask {
     database: Database,
@@ -103,7 +103,7 @@ pub struct NativeProcessReadFilter {
     pub exclude_conversation: Option<bool>,
 }
 
-fn process_read_filter(filter: Option<NativeProcessReadFilter>) -> ProcessFilter {
+pub(crate) fn process_read_filter(filter: Option<NativeProcessReadFilter>) -> ProcessFilter {
     filter
         .map(|filter| ProcessFilter {
             workspace_id: filter.workspace_id,
@@ -350,15 +350,18 @@ impl Task for ConversationSearchTask {
     }
 }
 
-fn to_napi_error(error: SqliteError) -> Error {
-    let message = match error.extended_code() {
-        Some(code) => format!("[sqlite:{code}] {error}"),
-        None => error.to_string(),
+pub(crate) fn to_napi_error(error: SqliteError) -> Error {
+    let message = match (&error, error.extended_code()) {
+        (_, Some(code)) => format!("[sqlite:{code}] {error}"),
+        (SqliteError::SchemaTooOld(version), None) => {
+            format!("[sqlite-schema:too-old:{version}] {error}")
+        }
+        (_, None) => error.to_string(),
     };
     Error::new(Status::GenericFailure, message)
 }
 
-fn to_core_value(value: JsSqliteValue) -> Value {
+pub(crate) fn to_core_value(value: JsSqliteValue) -> Value {
     match value {
         Either4::A(value) if value.fract() == 0.0 => Value::Integer(value as i64),
         Either4::A(value) => Value::Real(value),
@@ -394,11 +397,11 @@ fn parameters(
     }
 }
 
-fn to_js_row(row: Row) -> JsSqliteRow {
+pub(crate) fn to_js_row(row: Row) -> JsSqliteRow {
     row.into_iter().map(|(name, value)| (name, to_js_value(value))).collect()
 }
 
-fn to_js_rows(rows: Vec<Row>) -> Vec<JsSqliteRow> {
+pub(crate) fn to_js_rows(rows: Vec<Row>) -> Vec<JsSqliteRow> {
     rows.into_iter().map(to_js_row).collect()
 }
 
@@ -476,7 +479,7 @@ impl NativeStatementHandle {
 
 #[napi]
 pub struct NativeDatabaseHandle {
-    database: Database,
+    pub(crate) database: Database,
 }
 
 #[napi]

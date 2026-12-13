@@ -1,7 +1,7 @@
 /**
  * useSkillTemplates — reads and persists explicitly saved (model, mode, skills) templates.
  * When wsId is provided, uses per-repo preferences at /api/workspaces/:id/preferences.
- * When wsId is empty/undefined, falls back to global /api/preferences.
+ * When wsId is empty/undefined, falls back to the global user preferences.
  */
 
 import { useCallback } from 'react';

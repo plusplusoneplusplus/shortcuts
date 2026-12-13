@@ -9,7 +9,7 @@ import * as fs from 'fs';
 import * as os from 'os';
 import * as path from 'path';
 import { test, expect, safeRmSync } from './fixtures/server-fixture';
-import { seedQueueTask, seedWorkspace, request } from './fixtures/seed';
+import { seedQueueTask, seedWorkspace, request, updateServerSettings } from './fixtures/seed';
 import { E2E_SERVER_CONFIG_YAML } from './fixtures/e2e-server-config';
 import type { Page } from '@playwright/test';
 import type { Tool } from '@plusplusoneplusplus/coc-agent-sdk';
@@ -96,7 +96,7 @@ test.describe('run_tool_script MCP calls', () => {
             expect(scriptResult).toContain('echo:hi');
 
             // Render tool calls as individual cards rather than whisper-collapsed.
-            await request(`${serverUrl}/api/admin/config`, { method: 'PUT', body: JSON.stringify({ toolCompactness: 0 }) });
+            await updateServerSettings(serverUrl, { toolCompactness: 0 });
             await gotoConversation(page, serverUrl, wsId, task.id as string);
             const scriptCard = page.locator('.tool-call-card[data-tool-id="tc-script"]');
             await expect(scriptCard).toHaveCount(1, { timeout: 10_000 });

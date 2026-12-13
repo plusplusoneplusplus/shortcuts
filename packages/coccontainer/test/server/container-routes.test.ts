@@ -104,16 +104,23 @@ describe('Container routes (characterization + regression)', () => {
         expect(body).toEqual({ notifications: [] });
     });
 
-    it('preferences GET defaults to {}, then PATCH/PUT merge and persist', async () => {
-        expect((await httpRequest(`${containerUrl}/api/preferences`)).body).toEqual({});
-        expect((await httpRequest(`${containerUrl}/api/preferences`, { method: 'PATCH', body: { theme: 'dark' } })).body).toEqual({ theme: 'dark' });
-        expect((await httpRequest(`${containerUrl}/api/preferences`, { method: 'PUT', body: { density: 'compact' } })).body).toEqual({ theme: 'dark', density: 'compact' });
-        expect((await httpRequest(`${containerUrl}/api/preferences`)).body).toEqual({ theme: 'dark', density: 'compact' });
+    it('user settings read as {} until written, then UpdateSettings merges, removes and persists', async () => {
+        const rpc = (method: string, body: unknown) =>
+            httpRequest(`${containerUrl}/rpc/coc.v1.SettingService/${method}`, { method: 'POST', body });
+        const USER = { kind: 'SETTING_SCOPE_KIND_USER' };
+        expect((await rpc('GetSettings', { scope: USER })).body).toEqual({ values: {} });
+        expect((await rpc('UpdateSettings', { scope: USER, values: { theme: 'dark' } })).body).toEqual({ values: { theme: 'dark' } });
+        expect((await rpc('UpdateSettings', { scope: USER, values: { density: 'compact' } })).body).toEqual({ values: { theme: 'dark', density: 'compact' } });
+        expect((await rpc('UpdateSettings', { scope: USER, removeKeys: ['theme'] })).body).toEqual({ values: { density: 'compact' } });
+        expect((await rpc('GetSettings', { scope: USER, keys: ['density', 'missing'] })).body).toEqual({ values: { density: 'compact' } });
     });
 
-    it('preferences with an unsupported method falls through to 404', async () => {
-        const { status } = await httpRequest(`${containerUrl}/api/preferences`, { method: 'DELETE' });
-        expect(status).toBe(404);
+    it('settings at any other scope are unimplemented on the container', async () => {
+        const { status, body } = await httpRequest(`${containerUrl}/rpc/coc.v1.SettingService/GetSettings`, {
+            method: 'POST', body: { scope: { kind: 'SETTING_SCOPE_KIND_SERVER' } },
+        });
+        expect(status).toBe(501);
+        expect(body).toMatchObject({ code: 'unimplemented' });
     });
 
     it('WhatsApp status returns disabled defaults when the bridge is off', async () => {

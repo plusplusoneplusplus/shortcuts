@@ -25,8 +25,8 @@ import { MobileScopeBar } from './layout/MobileScopeBar';
 import { Router } from './layout/Router';
 import { FloatingChatManager } from './layout/FloatingChatManager';
 import { useWebSocket } from './hooks/useWebSocket';
-import { fetchApi } from './hooks/useApi';
 import { getCocClientFor } from './api/cocClient';
+import { getUserPreferences } from './api/settings';
 import { workspaceReadSource } from './api/workspaceReads';
 import { getCocClientForWorkspace, resolveCloneRoute, subscribeCloneBaseUrl } from './repos/cloneRegistry';
 import { getWorkspaceIdFromSelectionId } from './repos/cloneIdentity';
@@ -147,7 +147,7 @@ function AppInner() {
     }, [appDispatch]);
 
     const loadGlobalPreferences = useCallback(async (markFailure: boolean) => {
-        const prefRes = await fetchApi('/preferences').catch(() => null);
+        const prefRes = await getUserPreferences().catch(() => null);
         if (prefRes) {
             applyGlobalPreferences(prefRes);
             return true;

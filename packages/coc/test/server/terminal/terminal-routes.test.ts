@@ -174,7 +174,7 @@ describe('Terminal REST Routes', () => {
             });
         });
 
-        it('returns config enabled but node-pty unavailable when no manager', async () => {
+        it('returns config enabled but native PTY unavailable when no manager', async () => {
             server = createTestServer(store, () => undefined, makeConfig(true));
             await startServer(server);
 
@@ -321,18 +321,18 @@ describe('Terminal REST Routes', () => {
             expect(body.error).toContain('still running');
         });
 
-        it('returns 500 with the create-path error when node-pty is unavailable', async () => {
+        it('returns 500 with the create-path error when the native PTY is unavailable', async () => {
             const exited = makeSession({ id: 'sess-dead', status: 'exited' });
             const mgr = makeMockSessionManager({
                 sessions: [exited],
-                restartSession: () => { throw new Error('Terminal is not available: node-pty not installed'); },
+                restartSession: () => { throw new Error('Terminal is not available: native PTY not loaded'); },
             });
             server = createTestServer(store, () => mgr, makeConfig(true));
             await startServer(server);
 
             const { status, body } = await apiPost(`/api/workspaces/${WORKSPACE.id}/terminals/sess-dead/restart`);
             expect(status).toBe(500);
-            expect(body.error).toContain('node-pty');
+            expect(body.error).toContain('native PTY');
         });
 
         it('returns 404 for an unknown session', async () => {

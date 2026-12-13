@@ -1,5 +1,5 @@
 import { useEffect, useSyncExternalStore } from 'react';
-import { getSpaCocClient } from '../../../api/cocClient';
+import { getUserPreferences, patchUserPreferences } from '../../../api/settings';
 
 /** Global display preference, shared by every diff surface and workspace. */
 function createStore() {
@@ -24,7 +24,7 @@ function createStore() {
             fetched = true;
             const startVersion = version;
             try {
-                const prefs = await getSpaCocClient().preferences.getGlobal();
+                const prefs = await getUserPreferences();
                 if (version === startVersion && typeof prefs.diffWordWrap === 'boolean') {
                     apply(prefs.diffWordWrap);
                 }
@@ -36,7 +36,7 @@ function createStore() {
             // Preserve rapid toggle order on disk, even with slow requests.
             writes = writes.then(async () => {
                 try {
-                    await getSpaCocClient().preferences.patchGlobal({ diffWordWrap: next });
+                    await patchUserPreferences({ diffWordWrap: next });
                 } catch { /* keep the session choice if persistence fails */ }
             });
         },

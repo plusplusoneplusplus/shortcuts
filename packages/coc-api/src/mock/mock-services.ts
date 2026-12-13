@@ -10,7 +10,7 @@ import { ProjectSchema, ProjectService, RepoSchema, type Project, type WatchProj
 import { DeviceSchema, DeviceService, PairingMode, PairingPayloadSchema, type Device } from '../gen/coc/v1/device_pb';
 import { DocumentKind, DocumentService, DocumentSchema, type Document } from '../gen/coc/v1/document_pb';
 import { ModelSchema, ProviderService } from '../gen/coc/v1/provider_pb';
-import { ScheduleRunSchema, ScheduleRunStatus, ScheduleService, type Schedule } from '../gen/coc/v1/schedule_pb';
+import { AutomationRunSchema, AutomationRunStatus, AutomationSchema, AutomationService, AutomationState, type Automation, type AutomationRun } from '../gen/coc/v1/automation_pb';
 import { snippetAround } from '../search';
 import { encodePairingQr } from '../pairing';
 import { ServerSchema, ServerService } from '../gen/coc/v1/server_pb';
@@ -34,7 +34,9 @@ import { SandboxService } from '../gen/coc/v1/sandbox_pb';
 import { createMockSandboxService, defaultMockSandboxes } from './mock-sandboxes';
 import { RemoteServerService } from '../gen/coc/v1/remote_server_pb';
 import { AdminService } from '../gen/coc/v1/admin_pb';
-import { createMockAdminService, defaultMockLogs, defaultMockSettings } from './mock-admin';
+import { createMockAdminService, defaultMockLogs } from './mock-admin';
+import { createMockSettingService, defaultMockSettingDefinitions } from './mock-settings';
+import { SettingService } from '../gen/coc/v1/setting_pb';
 import { createMockRemoteServerService, defaultMockRemoteServers } from './mock-remote-servers';
 
 
@@ -271,7 +273,7 @@ export function createMockServices(options: MockServiceOptions = {}) {
     };
 
     const server: ServiceImpl<typeof ServerService> = {
-        getServer: () => ({ server: create(ServerSchema, { name: options.name ?? 'Mock CoC', version: 'mock', identity: 'mock-server', startedAt, apiVersion: API_VERSION, usageLimitAutoRetry: true }) }),
+        getServer: () => ({ server: create(ServerSchema, { name: options.name ?? 'Mock CoC', version: 'mock', identity: 'mock-server', startedAt, apiVersion: API_VERSION, usageLimitAutoRetry: true, dataDir: '/mock/.coc', configFilePath: '/mock/.coc/config.yaml' }) }),
     };
 
     const project: ServiceImpl<typeof ProjectService> = {
@@ -740,25 +742,58 @@ export function createMockServices(options: MockServiceOptions = {}) {
         },
     };
 
-    const scheduleOf = (id: string): Schedule => {
-        const found = store.data.schedules.find(x => x.id === id);
-        if (!found) {throw new ConnectError(`schedule ${id} not found`, Code.NotFound);}
+    const automationOf = (id: string): Automation => {
+        const found = store.data.automations.find(x => x.id === id);
+        if (!found) {throw new ConnectError(`automation ${id} not found`, Code.NotFound);}
         return found;
     };
-    const schedule: ServiceImpl<typeof ScheduleService> = {
-        listSchedules: (req) => ({ schedules: store.data.schedules.filter(x => !req.projectId || x.projectId === req.projectId) }),
-        updateSchedule: (req) => {
-            const target = scheduleOf(req.id);
-            target.enabled = req.enabled;
-            if (!req.enabled) {target.nextRunAt = undefined;}
-            return { schedule: target };
+    const runs = new Map<string, AutomationRun[]>();
+    const inProject = (a: Automation, projectId: string, projectOnly: boolean) => a.projectId === projectId
+        || (!projectOnly && !!store.data.projects.find(p => p.id === projectId)?.repos.some(r => r.id === a.repoId));
+    const nextAt = (a: Automation) => a.state === AutomationState.ACTIVE && a.triggers.some(t => t.kind.case === 'cron')
+        ? timestampFromDate(new Date(Date.now() + 3_600_000)) : undefined;
+    const automation: ServiceImpl<typeof AutomationService> = {
+        listAutomations: (req) => ({ automations: store.data.automations.filter(a =>
+            req.projectId ? inProject(a, req.projectId, req.projectOnly) : req.repoId ? a.repoId === req.repoId : true) }),
+        getAutomation: (req) => ({ automation: automationOf(req.id) }),
+        createAutomation: (req) => {
+            if (!!req.projectId === !!req.repoId) {throw new ConnectError('set exactly one of project_id and repo_id', Code.InvalidArgument);}
+            if (!req.automation?.name.trim() || !req.automation.action?.prompt.trim()) {throw new ConnectError('name and action.prompt are required', Code.InvalidArgument);}
+            const created = create(AutomationSchema, {
+                ...req.automation, id: store.id('auto'), projectId: req.projectId, repoId: req.repoId,
+                state: req.automation.state || AutomationState.ACTIVE, createdAt: timestampFromDate(new Date()), running: false, lastRun: undefined,
+            });
+            created.nextRunAt = nextAt(created);
+            store.data.automations.push(created);
+            return { automation: created };
         },
-        runSchedule: (req) => {
-            const target = scheduleOf(req.id);
-            const run = create(ScheduleRunSchema, { status: ScheduleRunStatus.RUNNING, startedAt: timestampFromDate(new Date()) });
+        updateAutomation: (req) => {
+            if (!req.automation?.id) {throw new ConnectError('automation.id is required', Code.InvalidArgument);}
+            const target = automationOf(req.automation.id);
+            const triggers = req.updateMask?.paths.includes('triggers')
+                ? [...req.automation.triggers.filter(t => t.kind.case !== 'api'), ...target.triggers.filter(t => t.kind.case === 'api')]
+                : target.triggers;
+            applyMask(target, { ...req.automation, triggers }, req.updateMask, ['name', 'triggers', 'action', 'state', 'onFailureStop']);
+            target.nextRunAt = nextAt(target);
+            return { automation: target };
+        },
+        deleteAutomation: (req) => {
+            automationOf(req.id);
+            store.data.automations = store.data.automations.filter(a => a.id !== req.id);
+            return {};
+        },
+        runAutomation: (req) => {
+            const target = automationOf(req.id);
+            const run = create(AutomationRunSchema, { id: store.id('run'), status: AutomationRunStatus.RUNNING, trigger: 'manual', startedAt: timestampFromDate(new Date()), summary: req.text.slice(0, 120) });
             target.running = true;
             target.lastRun = run;
-            return { schedule: target, run };
+            runs.set(target.id, [run, ...(runs.get(target.id) ?? [])]);
+            return { automation: target, run };
+        },
+        listAutomationRuns: (req) => {
+            const target = automationOf(req.id);
+            const list = runs.get(target.id) ?? [];
+            return { runs: list.length > 0 ? list : target.lastRun ? [target.lastRun] : [] };
         },
     };
 
@@ -787,12 +822,13 @@ export function createMockServices(options: MockServiceOptions = {}) {
     const skills = createMockSkillService(defaultMockSkills());
     const sandboxes = createMockSandboxService(defaultMockSandboxes());
     const remoteServers = createMockRemoteServerService(defaultMockRemoteServers());
-    const admin = createMockAdminService(defaultMockSettings(), defaultMockLogs());
+    const admin = createMockAdminService(defaultMockLogs());
+    const settings = createMockSettingService(defaultMockSettingDefinitions());
     const plugins = createMockPluginService(defaultMockPlugins());
 
     const routes = (router: ConnectRouter) => {
         router.service(MessagingService, messaging);
-        router.service(ScheduleService, schedule);
+        router.service(AutomationService, automation);
         router.service(DocumentService, documents);
         router.service(DeviceService, device);
         router.service(ServerService, server);
@@ -807,8 +843,9 @@ export function createMockServices(options: MockServiceOptions = {}) {
         router.service(SandboxService, sandboxes);
         router.service(RemoteServerService, remoteServers);
         router.service(AdminService, admin);
+        router.service(SettingService, settings);
         router.service(PluginService, plugins);
     };
 
-    return { store, messaging: messagingState, routes, services: [ServerService, ProjectService, ProviderService, ChatService, DeviceService, DocumentService, ScheduleService, RepoService, GitService, PullRequestService, WorkItemService, SkillService, SandboxService, RemoteServerService, AdminService, PluginService, MessagingService] };
+    return { store, messaging: messagingState, routes, services: [ServerService, ProjectService, ProviderService, ChatService, DeviceService, DocumentService, AutomationService, RepoService, GitService, PullRequestService, WorkItemService, SkillService, SandboxService, RemoteServerService, AdminService, SettingService, PluginService, MessagingService] };
 }

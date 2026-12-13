@@ -18,7 +18,7 @@ import * as os from 'os';
 import * as path from 'path';
 import type { Page } from '@playwright/test';
 import { test, expect, safeRmSync } from './fixtures/server-fixture';
-import { request, seedProcess, seedWorkspace } from './fixtures/seed';
+import { request, seedProcess, seedWorkspace, patchUserSettings } from './fixtures/seed';
 import { createMultiCommitRepo } from './fixtures/git-fixtures';
 
 const WS_ID = 'ws-rp-quick-open';
@@ -50,12 +50,9 @@ async function openRightPanel(page: Page, serverUrl: string): Promise<string> {
         type: 'chat',
         status: 'completed',
     });
-    await request(`${serverUrl}/api/preferences`, {
-        method: 'PATCH',
-        body: JSON.stringify({
-            hasSeenWelcome: true,
-            onboardingProgress: { dismissed: true, hasCompletedTour: true },
-        }),
+    await patchUserSettings(serverUrl, {
+        hasSeenWelcome: true,
+        onboardingProgress: { dismissed: true, hasCompletedTour: true },
     });
 
     await page.goto(`${serverUrl}/#repos/${WS_ID}`);
@@ -101,12 +98,9 @@ async function openGroupWithClosedPanel(
         throw new Error(`Failed to create project: ${group.status} ${group.body}`);
     }
     const groupId = JSON.parse(group.body).workspace.id as string;
-    await request(`${serverUrl}/api/preferences`, {
-        method: 'PATCH',
-        body: JSON.stringify({
-            hasSeenWelcome: true,
-            onboardingProgress: { dismissed: true, hasCompletedTour: true },
-        }),
+    await patchUserSettings(serverUrl, {
+        hasSeenWelcome: true,
+        onboardingProgress: { dismissed: true, hasCompletedTour: true },
     });
 
     await page.goto(`${serverUrl}/#repos/${groupId}`);

@@ -39,7 +39,7 @@ function createMockPty(overrides?: Partial<IPty>): MockPty {
 
 const mockSpawn = vi.fn((_shell: string, _args: string[], _opts: any) => createMockPty());
 
-function createMockNodePty() {
+function createMockPtyModule() {
     return { spawn: mockSpawn };
 }
 
@@ -47,8 +47,8 @@ function createMockNodePty() {
 // Tests
 // ============================================================================
 
-function createManager(opts?: Omit<Parameters<typeof TerminalSessionManager['prototype']['constructor']>[0], 'nodePtyModule'> & Record<string, any>): TerminalSessionManager {
-    return new TerminalSessionManager({ ...opts, nodePtyModule: createMockNodePty() } as any);
+function createManager(opts?: Omit<Parameters<typeof TerminalSessionManager['prototype']['constructor']>[0], 'ptyModule'> & Record<string, any>): TerminalSessionManager {
+    return new TerminalSessionManager({ ...opts, ptyModule: createMockPtyModule() } as any);
 }
 
 describe('TerminalSessionManager', () => {
@@ -70,31 +70,30 @@ describe('TerminalSessionManager', () => {
     // ----------------------------------------------------------------
 
     describe('isAvailable()', () => {
-        it('should return true when node-pty is loaded', () => {
+        it('should return true when the PTY module is loaded', () => {
             manager = createManager();
             expect(manager.isAvailable()).toBe(true);
         });
 
-        it('should return false when node-pty is not available', () => {
-            manager = new TerminalSessionManager({ nodePtyModule: null });
+        it('should return false when the PTY module is not available', () => {
+            manager = new TerminalSessionManager({ ptyModule: null });
             expect(manager.isAvailable()).toBe(false);
         });
 
-        it('should return unavailable reason when node-pty fails to load', () => {
-            // When no nodePtyModule override is given and require fails,
-            // loadNodePty captures the error message.
+        it('should return unavailable reason when the native PTY fails to load', () => {
+            // When no ptyModule override is given and the native addon cannot
+            // load, the manager captures the error message.
             manager = new TerminalSessionManager();
-            // node-pty is not installed in this test env, so loadNodePty will fail
             if (!manager.isAvailable()) {
                 expect(manager.getUnavailableReason()).toBeTruthy();
             } else {
-                // If node-pty happens to be installed, reason should be null
+                // With the addon built, reason should be null
                 expect(manager.getUnavailableReason()).toBeNull();
             }
         });
 
-        it('should throw descriptive error when creating session without node-pty', () => {
-            manager = new TerminalSessionManager({ nodePtyModule: null });
+        it('should throw descriptive error when creating session without a PTY module', () => {
+            manager = new TerminalSessionManager({ ptyModule: null });
             expect(() => manager.createSession('ws-abc', '/tmp'))
                 .toThrow('Terminal is not available');
         });
@@ -141,41 +140,6 @@ describe('TerminalSessionManager', () => {
                 [],
                 expect.objectContaining({ cwd: 'C:\\projects' }),
             );
-        });
-
-        // Regression: inbox ConPTY drops ESC[3J, so `cls` left old output in
-        // xterm's scrollback. The bundled conpty.dll passes it through.
-        it('should use the bundled conpty.dll on Windows', () => {
-            manager = createManager({ platform: 'win32' });
-            manager.createSession('ws-abc', 'C:\\projects');
-
-            expect(mockSpawn).toHaveBeenCalledTimes(1);
-            expect(mockSpawn.mock.calls[0][2]).toMatchObject({ useConptyDll: true });
-        });
-
-        it('should not request the bundled conpty.dll on non-Windows platforms', () => {
-            manager = createManager({ platform: 'linux' });
-            manager.createSession('ws-abc', '/tmp');
-
-            expect(mockSpawn.mock.calls[0][2]).not.toHaveProperty('useConptyDll');
-        });
-
-        it('should fall back to inbox ConPTY when the bundled conpty.dll fails, and stop retrying it', () => {
-            mockSpawn.mockImplementation((_shell, _args, opts) => {
-                if (opts.useConptyDll) throw new Error('conpty.dll not found');
-                return createMockPty();
-            });
-            manager = createManager({ platform: 'win32' });
-
-            const session = manager.createSession('ws-abc', 'C:\\projects');
-            expect(session.status).toBe('running');
-            expect(mockSpawn).toHaveBeenCalledTimes(2);
-            expect(mockSpawn.mock.calls[1][2]).not.toHaveProperty('useConptyDll');
-            expect(mockSpawn.mock.calls[1][2]).toMatchObject({ cwd: 'C:\\projects' });
-
-            manager.createSession('ws-abc', 'C:\\projects');
-            expect(mockSpawn).toHaveBeenCalledTimes(3);
-            expect(mockSpawn.mock.calls[2][2]).not.toHaveProperty('useConptyDll');
         });
 
         it('should spawn WSL bash for WSL UNC roots on Windows', () => {

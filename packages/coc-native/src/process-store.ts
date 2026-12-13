@@ -1,0 +1,243 @@
+/**
+ * The process database: schema, migrations and the process store's row
+ * queries, in Rust over a shared {@link NativeDatabase}.
+ *
+ * Every call is synchronous and runs on the database's writer connection, so
+ * it joins an enclosing `NativeDatabase.transaction`. Rows come back as plain
+ * SQLite rows; mapping them to domain objects stays with the caller (forge's
+ * `SqliteProcessStore`). There is no JavaScript fallback.
+ *
+ * These shapes alias `native-bindings.ts`, generated from the `#[napi]` items
+ * in `rust/napi/src/process_store.rs`.
+ */
+
+import { loadNativeAddon, nativeAddonStatus, NativeAddonLoadError } from './loader';
+import type * as Bindings from './native-bindings';
+import {
+    type NativeDatabase,
+    nativeDatabaseHandle,
+    type NativeSqliteRow,
+    normalizeValue,
+    withSqliteError,
+} from './sqlite';
+
+export type NativeProcessRecord = Bindings.NativeProcessRecord;
+export type NativeProcessHistoryPage = Bindings.NativeProcessHistoryPage;
+export type NativeProcessFilter = Bindings.NativeProcessReadFilter;
+export type NativeProcessSchemaInfo = Bindings.NativeProcessSchemaInfo;
+
+/** The exact addon slice the process store requires. */
+export interface NativeProcessStoreAddon {
+    NativeProcessStoreHandle: typeof Bindings.NativeProcessStoreHandle;
+    initializeProcessDatabase: typeof Bindings.initializeProcessDatabase;
+    processSchemaInfo: typeof Bindings.processSchemaInfo;
+}
+
+function isProcessStoreAddon(addon: unknown): addon is NativeProcessStoreAddon {
+    const candidate = addon as NativeProcessStoreAddon | null;
+    return (
+        typeof candidate?.NativeProcessStoreHandle === 'function' &&
+        typeof candidate.initializeProcessDatabase === 'function' &&
+        typeof candidate.processSchemaInfo === 'function'
+    );
+}
+
+/** Throws {@link NativeAddonLoadError} for a missing, unloadable or capability-stale binary. */
+export function loadNativeProcessStore(): NativeProcessStoreAddon {
+    const addon = loadNativeAddon();
+    if (isProcessStoreAddon(addon)) return addon;
+    const { binaryPath } = nativeAddonStatus();
+    throw new NativeAddonLoadError(
+        `@plusplusoneplusplus/coc-native: ${binaryPath} loaded but does not export the process store.\n` +
+            'The binary predates it — rebuild it with `npm run build:native -w packages/coc-native`.',
+    );
+}
+
+/** Thrown by {@link initializeProcessDatabase} for a database below the supported floor. */
+export class NativeSchemaTooOldError extends Error {
+    constructor(readonly version: number, message: string) {
+        super(message);
+        this.name = 'NativeSchemaTooOldError';
+    }
+}
+
+/**
+ * Apply PRAGMAs, tables, indexes, triggers and migrations, then stamp the
+ * current `user_version`. Idempotent. A database older than
+ * `processSchemaInfo().minSupportedVersion` (or unversioned but holding
+ * `processes`) is refused with {@link NativeSchemaTooOldError} before
+ * anything is written.
+ */
+export function initializeProcessDatabase(database: NativeDatabase): void {
+    const handle = nativeDatabaseHandle(database);
+    try {
+        withSqliteError(() => loadNativeProcessStore().initializeProcessDatabase(handle));
+    } catch (error) {
+        const match = error instanceof Error ? error.message.match(/^\[sqlite-schema:too-old:(-?\d+)\] /) : null;
+        if (match) throw new NativeSchemaTooOldError(Number(match[1]), (error as Error).message.slice(match[0].length));
+        throw error;
+    }
+}
+
+/** The schema version the native initializer stamps and the oldest it upgrades. */
+export function processSchemaInfo(): NativeProcessSchemaInfo {
+    return loadNativeProcessStore().processSchemaInfo();
+}
+
+function normalizeRow(row: Record<string, unknown>): NativeSqliteRow {
+    const result: NativeSqliteRow = {};
+    for (const [name, value] of Object.entries(row)) result[name] = normalizeValue(value);
+    return result;
+}
+
+/**
+ * The process store's row queries over one shared database. Values accept
+ * the same shapes as `NativeStatement` parameters: `undefined` binds NULL and
+ * booleans bind 0/1.
+ */
+export class NativeProcessStore {
+    private readonly handle: Bindings.NativeProcessStoreHandle;
+
+    public constructor(database: NativeDatabase) {
+        const databaseHandle = nativeDatabaseHandle(database);
+        this.handle = new (loadNativeProcessStore().NativeProcessStoreHandle)(databaseHandle);
+    }
+
+    /** Insert a process row and its turn rows in one transaction. */
+    public insertProcess(process: Record<string, unknown>, turns: Array<Record<string, unknown>> = []): void {
+        withSqliteError(() => this.handle.insertProcess(normalizeRow(process), turns.map(normalizeRow)));
+    }
+
+    public getProcessRow(id: string): NativeSqliteRow | undefined {
+        return withSqliteError(() => (this.handle.getProcessRow(id) as NativeSqliteRow | null) ?? undefined);
+    }
+
+    public getProcess(id: string): NativeProcessRecord | undefined {
+        return withSqliteError(() => this.handle.getProcess(id) ?? undefined);
+    }
+
+    public getProcessBySdkSessionId(sdkSessionId: string): NativeProcessRecord | undefined {
+        return withSqliteError(() => this.handle.getProcessBySdkSessionId(sdkSessionId) ?? undefined);
+    }
+
+    public getTurnRows(processId: string): NativeSqliteRow[] {
+        return withSqliteError(() => this.handle.getTurnRows(processId) as NativeSqliteRow[]);
+    }
+
+    public getSdkSessionIds(workspaceId: string): string[] {
+        return withSqliteError(() => this.handle.getSdkSessionIds(workspaceId));
+    }
+
+    public getPendingAskUserCounts(processIds: readonly string[]): Bindings.NativePendingAskUserCount[] {
+        return withSqliteError(() => this.handle.getPendingAskUserCounts([...processIds]));
+    }
+
+    /** `undefined` for a missing process or one in another workspace. */
+    public getProcessHistory(
+        id: string,
+        workspaceId: string | undefined,
+        limit: number,
+        beforeTurnIndex?: number,
+    ): NativeProcessHistoryPage | undefined {
+        return withSqliteError(() => this.handle.getProcessHistory(id, workspaceId, limit, beforeTurnIndex) ?? undefined);
+    }
+
+    public countProcesses(filter?: NativeProcessFilter): number {
+        return withSqliteError(() => this.handle.countProcesses(filter));
+    }
+
+    /** Ids newest activity first. */
+    public getProcessIds(filter?: NativeProcessFilter): string[] {
+        return withSqliteError(() => this.handle.getProcessIds(filter));
+    }
+
+    public clearProcesses(filter?: NativeProcessFilter): number {
+        return withSqliteError(() => this.handle.clearProcesses(filter));
+    }
+
+    public deleteProcess(id: string): number {
+        return withSqliteError(() => this.handle.deleteProcess(id));
+    }
+
+    /**
+     * Assign process columns (`{ column: value }`, insertion order kept).
+     * `syncSessionId` also moves the active provider binding's `sessionId`.
+     */
+    public updateProcess(id: string, assignments: Record<string, unknown>, syncSessionId?: string): number {
+        const columns = Object.keys(assignments);
+        const values = columns.map(column => normalizeValue(assignments[column]));
+        return withSqliteError(() => this.handle.updateProcess(id, columns, values, syncSessionId));
+    }
+
+    public setProcessPinned(id: string, pinnedAt: string | null): number {
+        return withSqliteError(() => this.handle.setProcessPinned(id, pinnedAt));
+    }
+
+    public setPinOrder(workspaceId: string, entries: Array<{ id: string; pinnedAt: string }>): string[] {
+        return withSqliteError(() => this.handle.setPinOrder(workspaceId, entries));
+    }
+
+    public setProcessesArchived(ids: string[], archived: boolean): number {
+        return withSqliteError(() => this.handle.setProcessesArchived(ids, archived));
+    }
+
+    public getPinnedProcessRows(workspaceId: string): NativeSqliteRow[] {
+        return withSqliteError(() => this.handle.getPinnedProcessRows(workspaceId) as NativeSqliteRow[]);
+    }
+
+    public setTurnDeleted(processId: string, turnIndex: number, deletedAt: string | null): number {
+        return withSqliteError(() => this.handle.setTurnDeleted(processId, turnIndex, deletedAt));
+    }
+
+    public hardDeleteTurn(processId: string, turnIndex: number): number {
+        return withSqliteError(() => this.handle.hardDeleteTurn(processId, turnIndex));
+    }
+
+    public setTurnPinned(processId: string, turnIndex: number, pinnedAt: string | null): number {
+        return withSqliteError(() => this.handle.setTurnPinned(processId, turnIndex, pinnedAt));
+    }
+
+    public setTurnArchived(processId: string, turnIndex: number, archived: boolean): number {
+        return withSqliteError(() => this.handle.setTurnArchived(processId, turnIndex, archived));
+    }
+
+    public getPinnedTurnRows(processId: string): NativeSqliteRow[] {
+        return withSqliteError(() => this.handle.getPinnedTurnRows(processId) as NativeSqliteRow[]);
+    }
+
+    public updateTurnContent(processId: string, turnIndex: number, content: string): number {
+        return withSqliteError(() => this.handle.updateTurnContent(processId, turnIndex, content));
+    }
+
+    public updateUserTurnField(
+        processId: string,
+        turnIndex: number,
+        field: 'sdk_event_id' | 'repo_group_context' | 'chat_mode_context',
+        value: string,
+    ): number {
+        return withSqliteError(() => this.handle.updateUserTurnField(processId, turnIndex, field, value));
+    }
+
+    /** Copy visible turns (through `upToTurnIndex`) as historical, finished turns. */
+    public copyTurns(targetId: string, sourceId: string, upToTurnIndex?: number): number {
+        return withSqliteError(() => this.handle.copyTurns(targetId, sourceId, upToTurnIndex));
+    }
+
+    public getSeenMap(workspaceId: string): Record<string, string> {
+        const map: Record<string, string> = {};
+        for (const entry of withSqliteError(() => this.handle.getSeenMap(workspaceId))) {
+            if (entry.seenAt != null) map[entry.processId] = entry.seenAt;
+        }
+        return map;
+    }
+
+    /** `seenAt: null` marks the process unseen. One transaction. */
+    public markSeen(entries: Array<{ processId: string; seenAt: string | null }>): void {
+        const native = entries.map(({ processId, seenAt }) => ({ processId, seenAt: seenAt ?? undefined }));
+        withSqliteError(() => this.handle.markSeen(native));
+    }
+
+    public getUnseenCount(workspaceId: string): number {
+        return withSqliteError(() => this.handle.getUnseenCount(workspaceId));
+    }
+}

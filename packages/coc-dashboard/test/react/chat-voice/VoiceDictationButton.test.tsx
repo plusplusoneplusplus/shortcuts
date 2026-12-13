@@ -216,4 +216,39 @@ describe('VoiceDictationButton live preview', () => {
         await new Promise(r => setTimeout(r, 0));
         expect(onTranscript).not.toHaveBeenCalled();
     });
+
+    it('shows a live waveform while recording, then freezes it until transcription ends', async () => {
+        applyRuntimeConfigPatch({ voiceDictationEnabled: true });
+        let resolveTranscribe!: (r: Response) => void;
+        vi.stubGlobal('fetch', vi.fn((url: string) => (url.endsWith('/status')
+            ? Promise.resolve(new Response('{}', { status: 200 }))
+            : new Promise<Response>(r => { resolveTranscribe = r; }))));
+        render(<VoiceDictationButton testIdPrefix="t" onTranscript={() => {}} />);
+        const btn = screen.getByTestId('t-voice-btn');
+        expect(screen.queryByTestId('t-voice-waveform')).toBeNull();
+
+        await act(async () => { fireEvent.click(btn); });
+        const wave = screen.getByTestId('t-voice-waveform');
+        // Before speech: all dots.
+        expect(wave.querySelectorAll('[data-bar="bar"]')).toHaveLength(0);
+        expect(wave.querySelectorAll('[data-bar="dot"]').length).toBeGreaterThan(0);
+        expect(btn.className).not.toContain('animate-pulse');
+
+        act(() => { processor.onaudioprocess!({ inputBuffer: { getChannelData: () => new Float32Array(4000).fill(0.1) } }); });
+        const bars = wave.querySelectorAll('[data-bar="bar"]');
+        expect(bars).toHaveLength(2);
+        // Newest bars sit at the right end, beside the mic.
+        const dots = wave.querySelectorAll('circle, rect');
+        expect(dots[dots.length - 1].getAttribute('data-bar')).toBe('bar');
+
+        await act(async () => { fireEvent.click(btn); });
+        expect(btn.getAttribute('data-state')).toBe('transcribing');
+        expect(wave.getAttribute('data-frozen')).toBe('true');
+        // Audio arriving after the stop does not move the frozen strip.
+        act(() => { processor.onaudioprocess?.({ inputBuffer: { getChannelData: () => new Float32Array(4000).fill(0.1) } }); });
+        expect(wave.querySelectorAll('[data-bar="bar"]')).toHaveLength(2);
+
+        await act(async () => { resolveTranscribe(new Response(JSON.stringify({ text: 'hi' }), { status: 200 })); });
+        await waitFor(() => expect(screen.queryByTestId('t-voice-waveform')).toBeNull());
+    });
 });

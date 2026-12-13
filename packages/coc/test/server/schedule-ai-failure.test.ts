@@ -19,6 +19,7 @@ import { createExecutionServer } from '../../src/server/index';
 import { SqliteProcessStore, initializeDatabase } from '@plusplusoneplusplus/forge';
 import { NativeDatabase as Database } from '@plusplusoneplusplus/coc-native';
 import type { ExecutionServer } from '@plusplusoneplusplus/coc-server';
+import { withScheduleRpc } from './helpers/schedule-rpc';
 
 // ============================================================================
 // Helpers
@@ -58,7 +59,7 @@ function createSucceedingQueueManager() {
     } as any;
 }
 
-function request(
+function rawRequest(
     url: string,
     options: { method?: string; body?: string; headers?: Record<string, string> } = {}
 ): Promise<{ status: number; body: string }> {
@@ -83,6 +84,8 @@ function request(
         req.end();
     });
 }
+
+const request = withScheduleRpc(rawRequest);
 
 function postJSON(url: string, data: unknown) {
     return request(url, { method: 'POST', body: JSON.stringify(data) });

@@ -23,7 +23,6 @@ import type {
   ProcessMetadataPatchRequest,
   PendingProcessMessage,
   PinnedTurnsResponse,
-  ProcessForkResponse,
   ProcessMessageRequest,
   ProcessMessageResponse,
   ProcessOutputQuery,
@@ -169,13 +168,6 @@ export class ProcessesClient {
     });
   }
 
-  deletePendingMessage(processId: string, messageId: string, query?: Pick<ProcessListQuery, 'workspace'>): Promise<void> {
-    return this.transport.request<void>(
-      `/processes/${encodePathSegment(processId)}/pending-messages/${encodePathSegment(messageId)}`,
-      { method: 'DELETE', query },
-    );
-  }
-
   pinTurn(processId: string, turnIndex: number, pinned: boolean): Promise<TurnPinResponse> {
     return this.transport.request<TurnPinResponse>(`/processes/${encodePathSegment(processId)}/turns/${turnIndex}/pin`, {
       method: 'PATCH',
@@ -302,14 +294,6 @@ export class ProcessesClient {
     });
   }
 
-  fork(processId: string, query?: Pick<ProcessListQuery, 'workspace'>): Promise<ProcessForkResponse> {
-    return this.transport.request<ProcessForkResponse>(`/processes/${encodePathSegment(processId)}/fork`, {
-      method: 'POST',
-      query,
-      body: {},
-    });
-  }
-
   /**
    * Compact (summarize) a conversation's live SDK session history to free model
    * context for the next turn. Optional `customInstructions` steer the summary;
@@ -333,11 +317,6 @@ export class ProcessesClient {
 
   cancelCompaction(processId: string, query?: Pick<ProcessListQuery, 'workspace'>): Promise<{ cancelled: boolean }> {
     return this.transport.request(`/processes/${encodePathSegment(processId)}/compact`, { method: 'DELETE', query });
-  }
-
-  /** Fire a chat's pending usage-limit auto-retry now. Rejects with 404 when none is pending. */
-  retryUsageLimitNow(processId: string): Promise<{ ok: true }> {
-    return this.transport.request(`/processes/${encodePathSegment(processId)}/usage-limit-retry/now`, { method: 'POST', body: {} });
   }
 
   /** Cancel a chat's pending usage-limit auto-retry. Rejects with 404 when none is pending. */

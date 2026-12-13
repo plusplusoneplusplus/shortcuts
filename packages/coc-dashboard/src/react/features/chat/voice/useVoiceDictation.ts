@@ -14,7 +14,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { getRawApiBase } from '../../../utils/config';
 import { downsample, encodeWav16 } from './wav-encoder';
-import { PhraseSegmenter } from './live-dictation';
+import { PhraseSegmenter, chunkLevels } from './live-dictation';
 
 export type VoiceDictationState = 'idle' | 'recording' | 'transcribing';
 
@@ -99,6 +99,13 @@ export function useVoiceDictation(callbacks: VoiceDictationCallbacks | ((text: s
     const abortRef = useRef<() => void>(() => {});
     /** Bumped by `cancel`: phrases still transcribing from before are dropped. */
     const generationRef = useRef(0);
+    /** Gets waveform bar heights (0-1) as the microphone delivers audio; no React state, so no re-render per chunk. */
+    const levelListenersRef = useRef(new Set<(levels: number[]) => void>());
+    /** Listen for waveform bar heights while recording; returns the unsubscribe. */
+    const subscribeLevels = useCallback((listener: (levels: number[]) => void) => {
+        levelListenersRef.current.add(listener);
+        return () => { levelListenersRef.current.delete(listener); };
+    }, []);
 
     const release = useCallback((rec: Recorder) => {
         clearTimeout(rec.timer);
@@ -230,7 +237,12 @@ export function useVoiceDictation(callbacks: VoiceDictationCallbacks | ((text: s
             sentAny: false,
         };
         processor.onaudioprocess = (e) => {
-            if (rec.segmenter.push(new Float32Array(e.inputBuffer.getChannelData(0)))) commit(rec);
+            const chunk = new Float32Array(e.inputBuffer.getChannelData(0));
+            if (levelListenersRef.current.size) {
+                const levels = chunkLevels(chunk);
+                levelListenersRef.current.forEach(l => l(levels));
+            }
+            if (rec.segmenter.push(chunk)) commit(rec);
         };
         source.connect(processor);
         processor.connect(context.destination);
@@ -252,5 +264,5 @@ export function useVoiceDictation(callbacks: VoiceDictationCallbacks | ((text: s
         if (rec) release(rec);
     }, [release]);
 
-    return { state, error, downloadPercent, start, stop, cancel, toggle, clearError: () => setError(null) };
+    return { state, error, downloadPercent, start, stop, cancel, toggle, subscribeLevels, clearError: () => setError(null) };
 }

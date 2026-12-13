@@ -4,6 +4,7 @@ Rust/N-API capabilities for the CoC server. Two binaries: the main addon (`rust/
 
 ## Layout
 
+- `rust/base/` — `coc-base`, the Rust counterpart of `coc-core`: pino-format `tracing` layer, `ErrorCode`/`CocError`, `CancellationToken`, data-dir and path-string helpers. No N-API. Log-line goldens are checked against pino 9; keep them byte-identical. See its README.
 - `rust/core/` — `coc-native-core`. N-API types are behind the `napi` feature. Unit tests live in `tests/`.
 - `rust/napi/` — thin `cdylib`, one `src/<capability>.rs`. Filesystem work returns an `AsyncTask` on libuv.
 - `rust/lsp/` — `coc-symbols-lsp`, stdio, no Node. CoC uses the same `/ws/language-server` transport as clangd.
@@ -141,6 +142,23 @@ Read-only. `readCopilotSessionState(dir, id)` reconstructs Copilot `events.jsonl
 - Walks skip symlinks and visit names in byte order (libuv's sorted `readdir`). Snippet windows count UTF-16 code units of the full-string `to_lowercase`.
 - Conversations cross the boundary as JSON text; list metadata as N-API objects.
 
+## MCP OAuth token storage
+
+`rust/core/src/mcp_oauth/` reads the Claude Code, Codex and Copilot SDK MCP OAuth stores for `coc-mcp-oauth`; flows and refresh stay there. Synchronous: the store interface is.
+
+- Pinned to the TypeScript it replaced: `rust/core/tests/fixtures/mcp_oauth/golden.json` (from `generate-golden.cjs`) covers keys, Keychain service/account names, status, secret lookups and the exact bytes `clear` writes. JSON uses `transcripts::json::Json`; rewrites move integer-like keys first, as V8 does.
+- macOS shells out to `/usr/bin/security` so Claude Code's `apple-tool:` Keychain ACL never prompts. Linux searches the Secret Service by `service` and `username` (`dbus-secret-service`, as auth-sdk); locked items are skipped. Windows reads nothing. Every failure is "no secret".
+- A JavaScript `readSecret` is called from Rust; its exception propagates, a non-string answer is no secret. Each store caches lookups 10 s and clears the cache on `clear`.
+
+## Process database
+
+`store::schema` owns the process database's tables, indexes, triggers, migrations and `user_version` (42; floor 39). `store::process` owns `SqliteProcessStore`'s process CRUD, history paging, pin/archive, turn actions, fork turn copy and seen state. forge keeps the row-to-domain mapping, metadata envelopes and the change event bus.
+
+- `initializeProcessDatabase(db)` and `NativeProcessStore` take a `NativeDatabase` and run synchronously on its writer connection, so they join an enclosing `db.transaction`. A database below the floor fails with `NativeSchemaTooOldError` before anything is written.
+- DDL in `store/schema_sql.rs` is byte-identical to the TypeScript it replaced: `sqlite_master` keeps statement text. Parity: `test/fixtures/store/schema-golden.json`, replayed by `rust/core/tests/store_schema.rs` and `test/process-store-schema-parity.test.ts`. A schema change bumps `SCHEMA_VERSION` (and forge's mirror) and updates the golden in the same change.
+- `update_process` and `update_user_turn_field` accept whitelisted columns only.
+- Still in forge: conversation appends, pending messages, truncation, workspaces, workspace rename, storage stats, prompt history/autocomplete and relay projections; `sqlite-queue-store.ts` and `task-group-store.ts`.
+
 ## Filesystem watch batching
 
 `rust/core/src/watch/` is the subscription state machine. One native watcher per canonical root. The last unsubscribe closes it. Filters use extensions, ignored prefixes, and cached nested Git ignore rules. `.git` is excluded. Paths are root-relative and forward-slashed.
@@ -149,11 +167,22 @@ Batches dedupe and sort, at most 4,096 paths and 1 MiB of path bytes. Ingress ov
 
 `NativeWatchService` delivers through one unreferenced TSFN. Active-id gates drop callbacks after disposal. Server consumers share `shared/native-watch-service.ts`. Equal workspace ids on different local servers stay isolated. Tests inject batches. Real filesystem watches live in core.
 
+## PTY
+
+`rust/core/src/pty/` runs the web terminal's shells on `portable-pty` (Unix pty pair, Windows ConPTY). `src/pty.ts` `spawnPty()` is the `node-pty`-shaped `IPty` the server uses; `node-pty` is no longer a dependency.
+
+- Reader, writer and waiter threads per process. `write` only queues. Output decodes as streaming UTF-8 and never splits a character across events. Exit comes last, once, after up to 1s of output drain; nothing follows it.
+- Exit is `{ exitCode, signal }`: on Unix `signal` is the terminating signal or `0`, and `exitCode` is `0` when signalled. Windows has no `signal`.
+- `kill(signal)` defaults to `SIGHUP` on Unix and is a no-op after the exit. Windows terminates the process and ignores the signal.
+- One referenced TSFN per process, released with the exit event, so a running shell keeps Node alive.
+- Env follows `node-pty`: `TERM` from `name`, `PWD` from `cwd`, and parent-terminal variables dropped when the env is `process.env`. ConPTY sideloads a `conpty.dll` only from the DLL search path; none ships, so Windows uses the inbox ConPTY.
+
 ## Build / test
 
 - `npm run build -w packages/coc-native` — `tsc` only. Required before `coc` compiles.
 - `npm run build:native -w packages/coc-native` — addon, bindings, symbols LSP, and the platform webview helper.
 - `npm run ensure:native` — rebuilds when `rust/` is newer. Not part of `build`.
+- `cargo test --manifest-path packages/coc-native/rust/Cargo.toml -p coc-base`
 - `cargo test --manifest-path packages/coc-native/rust/Cargo.toml -p coc-native-core`
 - `cargo test --manifest-path packages/coc-native/rust/Cargo.toml -p coc-symbols-lsp`
 - `npm run test:run -w packages/coc-native` — binary-backed suites fail when the addon is not built. There is no skip.

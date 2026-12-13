@@ -4,7 +4,7 @@ import * as os from 'os';
 import * as path from 'path';
 
 import { test, expect, safeRmSync } from './fixtures/server-fixture';
-import { seedWorkspace, request } from './fixtures/seed';
+import { seedWorkspace, updateServerSettings } from './fixtures/seed';
 import { createMockPullRequest } from './fixtures/pr-fixtures';
 import { setupPrRoutes } from './fixtures/pr-mock';
 import { gotoWorkspace } from './fixtures/remote-shell';
@@ -16,10 +16,7 @@ import { openPrPanel, prPanelHash } from './fixtures/pr-navigation';
 
 /** Enable the Pull Requests feature flag on the running server. */
 async function enablePullRequestsFeature(serverUrl: string): Promise<void> {
-    const res = await request(`${serverUrl}/api/admin/config`, {
-        method: 'PUT',
-        body: JSON.stringify({ 'pullRequests.enabled': true }),
-    });
+    const res = await updateServerSettings(serverUrl, { 'pullRequests.enabled': true });
     if (res.status !== 200) {
         throw new Error(`Failed to enable PR feature: ${res.status} ${res.body}`);
     }
