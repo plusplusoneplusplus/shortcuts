@@ -8,7 +8,7 @@ import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
 import * as fs from 'fs';
 import * as os from 'os';
 import * as path from 'path';
-import { createRepoGroup, readRepoGroup, updateRepoGroup } from '../../src/server/workspaces/repo-group-workspace';
+import { createRepoGroup, mutateRepoGroup, readRepoGroup, updateRepoGroup } from '../../src/server/workspaces/repo-group-workspace';
 import {
     ProjectRepoClones,
     addProjectRepos,
@@ -52,6 +52,8 @@ describe('parseContextRepoUrl', () => {
         expect(parseContextRepoUrl('https://git.example.test/team/tool.git')).toMatchObject({ kind: 'git', name: 'team/tool' });
         expect(() => parseContextRepoUrl('/home/me/repo')).toThrow(/local paths/);
         expect(() => parseContextRepoUrl('https://dev.azure.com/contoso/billing-api')).toThrow(/Azure DevOps/);
+        expect(() => parseContextRepoUrl('https://github.com/acme')).toThrow(/owner\/repo/);
+        expect(() => parseContextRepoUrl('https://github.com/acme/app/tree/main')).toThrow(/owner\/repo/);
     });
 });
 
@@ -203,6 +205,28 @@ describe('project context', () => {
         await clones.ensure(groupId);
         expect(heard.length).toBeGreaterThanOrEqual(2);
         expect(new Set(heard)).toEqual(new Set([groupId]));
+    });
+
+    it('refuses URLs with credentials, and drops stored ones', async () => {
+        for (const url of ['https://user:secret@github.com/acme/app', 'https://token@github.com/acme/app', 'ssh://git:secret@host.example/acme/app', 'https://someone@dev.azure.com/contoso/Platform/_git/billing-api']) {
+            expect(() => parseContextRepoUrl(url)).toThrow(/user name and password/);
+        }
+        expect(parseContextRepoUrl('ssh://git@github.com/acme/app').key).toBe(parseContextRepoUrl(GH).key);
+        expect(parseContextRepoUrl('git@github.com:acme/app.git').kind).toBe('github');
+        await expect(addProjectRepos(dataDir, store, groupId, [{ url: 'https://user:secret@github.com/acme/app' }])).rejects.toThrow(/user name and password/);
+
+        // A hand-edited group.json with credentials never reaches git or the API.
+        await mutateRepoGroup(dataDir, groupId, current => ({ ...current, remoteRepos: [{ url: 'https://user:secret@github.com/acme/app' }, { url: ADO }] }));
+        expect(readRepoGroup(dataDir, groupId)?.remoteRepos).toEqual([{ url: ADO }]);
+    });
+
+    it('redacts credentials in clone errors and leaves no empty clone folders', async () => {
+        clone.mockRejectedValueOnce(new Error("fatal: could not read from 'https://user:secret@github.com/acme/app'"));
+        await addProjectRepos(dataDir, store, groupId, [{ url: GH }]);
+        const failures = await getProjectRepoClones(dataDir, store).ensure(groupId);
+        expect(failures).toEqual([{ name: 'acme/app', error: "fatal: could not read from 'https://***@github.com/acme/app'" }]);
+        expect(fs.existsSync(path.join(dataDir, 'clones', 'github.com'))).toBe(false);
+        expect(fs.existsSync(path.join(dataDir, 'clones'))).toBe(true);
     });
 
     it('clones repos with no checkout before a chat in the project folder, and lists them as members', async () => {
