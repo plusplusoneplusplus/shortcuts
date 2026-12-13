@@ -40,11 +40,31 @@ export interface SandboxOrigin {
 
 export interface CreateSandboxRequest {
     repos: SandboxRepoRequest[];
+    /**
+     * Repos the sandbox can add later, on demand (`POST /api/sandboxes/:id/repos`),
+     * instead of checking them out up front.
+     */
+    available?: SandboxRepoRequest[];
     /** Chat or task title; used for the branch slug and the workspace name. */
     title?: string;
     origin?: SandboxOrigin;
     /** Retry key: a request with the same key within 24 hours returns the sandbox the first one made. */
     requestId?: string;
+}
+
+/** A repo a sandbox can add on demand: checked out on the sandbox's branch when asked. */
+export interface SandboxAvailableRepo {
+    url: string;
+    /** Folder name it will get inside the sandbox root. */
+    name: string;
+    readOnly: boolean;
+    baseRef?: string;
+    setupCommand?: string;
+}
+
+/** Body of `POST /api/sandboxes/:id/repos`: one available repo, by folder name or URL. */
+export interface AddSandboxRepoRequest {
+    repo: string;
 }
 
 /** One repo inside a sandbox. */
@@ -156,6 +176,8 @@ export interface SandboxInfo {
     /** Branch shared by every writable repo. */
     branch: string;
     repos: SandboxRepo[];
+    /** Repos not checked out yet that the sandbox can add on demand. */
+    available?: SandboxAvailableRepo[];
     origin?: SandboxOrigin;
     createdAt: string;
     updatedAt: string;
@@ -307,6 +329,8 @@ export interface RemoteProjectChat {
     pullRequests?: Array<{ name: string; url: string }>;
     /** Repos whose setup command failed in the sandbox, with the end of its output. */
     setupFailures?: Array<{ name: string; output?: string }>;
+    /** Project repos the sandbox has not checked out yet and can add on demand, by folder name. */
+    availableRepos?: string[];
     sandboxStatus?: SandboxStatus;
     chatStatus?: string;
     /** The linked chat's last activity, from the remote's live listing. */

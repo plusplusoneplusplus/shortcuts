@@ -69,8 +69,10 @@ export async function resolveRepoGroupChatContext(
     const effectiveDataDir = dataDir ?? path.join(os.homedir(), '.coc');
     if (isSandboxWorkspaceId(workspaceId)) {
         const instructions = resolveSandboxInstructions(store, effectiveDataDir, workspaceId);
-        return instructions
-            ? { promptBlock: tagBlock(REPO_GROUP_CONTEXT_TAG, instructionsSection(instructions)), additionalDirectories: [], readOnlyDirectories: [] }
+        const available = sandboxAvailableSection(store, workspaceId);
+        const sections = [...(available ? [available] : []), ...(instructions ? [instructionsSection(instructions)] : [])];
+        return sections.length > 0
+            ? { promptBlock: tagBlock(REPO_GROUP_CONTEXT_TAG, sections.join('\n\n')), additionalDirectories: [], readOnlyDirectories: [] }
             : undefined;
     }
     if (!isRepoGroupWorkspaceId(workspaceId)) return undefined;
@@ -98,6 +100,17 @@ export async function resolveRepoGroupChatContext(
         additionalDirectories: policy.writableDirectories,
         readOnlyDirectories: policy.readOnlyDirectories,
     };
+}
+
+/** The project repos a sandbox has not checked out yet, and how to add one. */
+function sandboxAvailableSection(store: ProcessStore, workspaceId: string): string | undefined {
+    const record = readSandboxRecordByWorkspace(store, workspaceId);
+    const available = record?.status === 'ready' ? record.available ?? [] : [];
+    if (available.length === 0) return undefined;
+    const here = record!.repos.map(repo => repo.name).join(', ');
+    const rows = available.map(repo => `- ${repo.name}${repo.readOnly ? ' [read-only]' : ''}: ${repo.url}`).join('\n');
+    return `This sandbox has checked out ${here}. The project's other repos are not checked out yet:\n${rows}\n`
+        + 'Call add_sandbox_repo with a repo\'s name only when the task needs to read or change it; it lands next to the others, on the same branch.';
 }
 
 function instructionsSection(instructions: string): string {

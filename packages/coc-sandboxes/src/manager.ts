@@ -9,6 +9,9 @@
  *   - `<id>/<repo>/`: one worktree per repo, all on the branch
  *     `coc/<slug>-<8hex>` (read-only repos are detached).
  *
+ * Repos listed as `available` are not checked out up front: `addRepo()` checks
+ * one out into the ready sandbox, on its branch, when a chat needs it.
+ *
  * Creating returns at once with status `preparing`; cloning, fetching and
  * worktree creation run in the background (at most `maxPreparing` at once) and
  * end in `ready` or `failed`. A `requestId` makes a retried create return the
@@ -31,7 +34,7 @@ import * as path from 'path';
 import { spawn } from 'child_process';
 import { randomBytes } from 'crypto';
 import { addWorktree, execGitAsync, removeWorktree, worktreeExecutionPath, WORKTREE_TIMEOUT, type WorktreeGitRunner } from '@plusplusoneplusplus/forge';
-import type { CreateSandboxRequest, SandboxCapabilities, SandboxHostAuth, SandboxInfo, SandboxManagerStatus, SandboxRepo } from '@plusplusoneplusplus/coc-client';
+import type { CreateSandboxRequest, SandboxAvailableRepo, SandboxCapabilities, SandboxHostAuth, SandboxInfo, SandboxManagerStatus, SandboxRepo } from '@plusplusoneplusplus/coc-client';
 import { parseSandboxRepoUrl, type ParsedRepoUrl } from './repo-url';
 import { resolveSandboxLocation } from './location';
 import { baseRefError, buildWorktreeBranch } from './refs';
@@ -194,6 +197,8 @@ export class SandboxManager {
     private readonly now: () => string;
     /** Serializes every Git write (clone, fetch, worktree add/remove, branch, snapshot) per shared clone folder. */
     private readonly cloneLocks = new Map<string, Promise<unknown>>();
+    /** Serializes repo additions per sandbox. */
+    private readonly sandboxLocks = new Map<string, Promise<unknown>>();
     /** Background preparations, for tests and shutdown. */
     private readonly pending = new Map<string, Promise<void>>();
     /** Bytes held for checkouts being written now. */
@@ -296,6 +301,7 @@ export class SandboxManager {
             const copy = options.copy?.[index];
             return copy && copy.patterns.length > 0 ? { ...repo, copy } : repo;
         });
+        const available = this.planAvailable(request, planned);
         this.assertCapacity(planned.map(repo => repo.parsed));
 
         const id = `sb${randomBytes(6).toString('hex')}`;
@@ -316,6 +322,7 @@ export class SandboxManager {
                 readOnly: repo.readOnly,
                 ...(repo.baseRef ? { baseRef: repo.baseRef } : {}),
             })),
+            ...(available.length > 0 ? { available: available.map(toAvailableRepo) } : {}),
             ...(options.origin ? { origin: options.origin } : {}),
             ...(options.local ? { local: true } : {}),
             ...(requestId ? { requestId } : {}),
@@ -332,6 +339,69 @@ export class SandboxManager {
     /** Wait for a sandbox's background preparation (tests, shutdown). */
     async waitForPrepared(id: string): Promise<void> {
         await this.pending.get(id);
+    }
+
+    /**
+     * Check out one of a ready sandbox's available repos (by folder name or URL)
+     * into its folder, on the sandbox branch (detached when read-only), then run
+     * its setup. The repo moves from `available` to `repos`. Adding a repo that
+     * is already checked out returns the sandbox unchanged.
+     */
+    async addRepo(id: string, repo: string, options: { copy?: SandboxCopySource } = {}): Promise<{ sandbox: SandboxInfo; repo: SandboxRepo; added: boolean }> {
+        const wanted = typeof repo === 'string' ? repo.trim() : '';
+        if (!wanted) {throw new SandboxError(400, 'repo is required');}
+        return this.withSandboxLock(id, async () => {
+            const record = this.get(id);
+            if (!record || record.status === 'removed') {throw new SandboxError(404, `Sandbox "${id}" not found`);}
+            const matches = (r: { name: string; url: string }) => r.name.toLowerCase() === wanted.toLowerCase() || sameRepoUrl(r.url, wanted);
+            const existing = record.repos.find(matches);
+            if (existing) {return { sandbox: record, repo: existing, added: false };}
+            if (record.status !== 'ready') {throw new SandboxError(409, 'The sandbox is not ready');}
+            const entry = record.available?.find(matches);
+            if (!entry) {
+                const names = (record.available ?? []).map(r => r.name);
+                throw new SandboxError(404, names.length
+                    ? `"${wanted}" is not one of this sandbox's repos; it can add ${names.join(', ')}`
+                    : `"${wanted}" is not one of this sandbox's repos, and it has none left to add`);
+            }
+            const parsed = parseSandboxRepoUrl(entry.url);
+            if (!parsed.ok) {throw new SandboxError(400, parsed.error);}
+            const planned: PlannedRepo = {
+                parsed: parsed.value, name: entry.name, readOnly: entry.readOnly,
+                ...(entry.baseRef ? { baseRef: entry.baseRef } : {}),
+                ...(entry.setupCommand ? { setupCommand: entry.setupCommand } : {}),
+                ...(options.copy && options.copy.patterns.length > 0 ? { copy: options.copy } : {}),
+            };
+            const location = path.dirname(record.rootPath);
+            const clone = await this.ensureClone(location, planned.parsed);
+            const baseSha = await this.resolveBase(clone, planned.baseRef);
+            const sizeBytes = await this.checkoutSize(clone, baseSha);
+            await this.reserveSpace(location, sizeBytes);
+            const target = path.join(record.rootPath, entry.name);
+            try {
+                await this.withCloneLock(clone, () => addWorktree(clone, planned.readOnly
+                    ? { path: target, base: baseSha, detach: true }
+                    : { path: target, base: baseSha, branch: record.branch }, this.worktreeGit));
+            } finally {
+                this.reservedBytes -= sizeBytes;
+            }
+            const added = await this.setUp({
+                url: parsed.value.url, name: entry.name, path: target, readOnly: planned.readOnly,
+                ...(planned.baseRef ? { baseRef: planned.baseRef } : {}), baseSha,
+            }, planned);
+            const latest = this.get(id) ?? record;
+            const rest = (latest.available ?? []).filter(r => r !== entry && r.name !== entry.name);
+            const next: SandboxInfo = {
+                ...latest,
+                repos: [...latest.repos, added],
+                available: rest,
+                ...(latest.sizeBytes !== undefined ? { sizeBytes: latest.sizeBytes + sizeBytes } : {}),
+                updatedAt: this.now(),
+            };
+            if (rest.length === 0) {delete next.available;}
+            this.save(next);
+            return { sandbox: next, repo: added, added: true };
+        });
     }
 
     get(id: string): SandboxInfo | undefined {
@@ -552,6 +622,19 @@ export class SandboxManager {
         await this.git(['-c', 'user.name=CoC', '-c', 'user.email=coc@localhost', '-c', 'commit.gpgsign=false', 'commit', '-q', '--no-verify', '-m', SNAPSHOT_MESSAGE], repo.path);
     }
 
+    /** Runs `fn` alone among repo additions to one sandbox. */
+    private async withSandboxLock<T>(id: string, fn: () => Promise<T>): Promise<T> {
+        const key = `sandbox:${id}`;
+        const previous = this.sandboxLocks.get(key) ?? Promise.resolve();
+        const run = previous.catch(() => undefined).then(fn);
+        this.sandboxLocks.set(key, run);
+        try {
+            return await run;
+        } finally {
+            if (this.sandboxLocks.get(key) === run) {this.sandboxLocks.delete(key);}
+        }
+    }
+
     /** Runs `fn` alone among Git writes to one shared clone. */
     private async withCloneLock<T>(clone: string, fn: () => Promise<T>): Promise<T> {
         const previous = this.cloneLocks.get(clone) ?? Promise.resolve();
@@ -625,17 +708,33 @@ export class SandboxManager {
         const repos = Array.isArray(request?.repos) ? request.repos : undefined;
         if (!repos || repos.length === 0) {throw new SandboxError(400, 'repos must list at least one repo');}
         if (repos.length > MAX_REPOS) {throw new SandboxError(400, `repos may list at most ${MAX_REPOS} repos`);}
+        return this.planRepoList(repos, 'repos', new Set<string>());
+    }
 
-        const used = new Set<string>();
+    /** Repos the sandbox may add later; their folder names never clash with the checked-out ones. */
+    private planAvailable(request: CreateSandboxRequest, planned: PlannedRepo[]): PlannedRepo[] {
+        if (request?.available === undefined || request.available === null) {return [];}
+        if (!Array.isArray(request.available)) {throw new SandboxError(400, 'available must be a list of repos');}
+        if (planned.length + request.available.length > MAX_REPOS) {throw new SandboxError(400, `repos and available may list at most ${MAX_REPOS} repos together`);}
+        const checkedOut = new Set(planned.map(repo => repoKey(repo.parsed)));
+        const used = new Set(planned.map(repo => repo.name.toLowerCase()));
+        const fresh = request.available.filter(repo => {
+            const parsed = parseSandboxRepoUrl(repo?.url);
+            return !parsed.ok || !checkedOut.has(repoKey(parsed.value));
+        });
+        return this.planRepoList(fresh, 'available', used);
+    }
+
+    private planRepoList(repos: NonNullable<CreateSandboxRequest['available']>, label: string, used: Set<string>): PlannedRepo[] {
         return repos.map((repo, index) => {
             const parsed = parseSandboxRepoUrl(repo?.url);
-            if (!parsed.ok) {throw new SandboxError(400, `repos[${index}]: ${parsed.error}`);}
+            if (!parsed.ok) {throw new SandboxError(400, `${label}[${index}]: ${parsed.error}`);}
             let baseRef: string | undefined;
             if (repo.baseRef !== undefined && repo.baseRef !== null && repo.baseRef !== '') {
-                if (typeof repo.baseRef !== 'string') {throw new SandboxError(400, `repos[${index}]: baseRef must be a string`);}
+                if (typeof repo.baseRef !== 'string') {throw new SandboxError(400, `${label}[${index}]: baseRef must be a string`);}
                 const trimmed = repo.baseRef.trim();
                 const error = trimmed ? baseRefError(trimmed) : undefined;
-                if (error) {throw new SandboxError(400, `repos[${index}]: ${error}`);}
+                if (error) {throw new SandboxError(400, `${label}[${index}]: ${error}`);}
                 baseRef = trimmed || undefined;
             }
             let name = parsed.value.name;
@@ -643,8 +742,8 @@ export class SandboxManager {
             used.add(name.toLowerCase());
             let setupCommand: string | undefined;
             if (repo.setupCommand !== undefined && repo.setupCommand !== null) {
-                if (typeof repo.setupCommand !== 'string') {throw new SandboxError(400, `repos[${index}]: setupCommand must be a string`);}
-                if (repo.setupCommand.length > MAX_SETUP_COMMAND) {throw new SandboxError(400, `repos[${index}]: setupCommand is longer than ${MAX_SETUP_COMMAND} characters`);}
+                if (typeof repo.setupCommand !== 'string') {throw new SandboxError(400, `${label}[${index}]: setupCommand must be a string`);}
+                if (repo.setupCommand.length > MAX_SETUP_COMMAND) {throw new SandboxError(400, `${label}[${index}]: setupCommand is longer than ${MAX_SETUP_COMMAND} characters`);}
                 setupCommand = repo.setupCommand.trim() || undefined;
             }
             return { parsed: parsed.value, name, baseRef, readOnly: repo.readOnly === true, ...(setupCommand ? { setupCommand } : {}) };
@@ -882,4 +981,21 @@ async function diskFreeBytes(dir: string): Promise<number | undefined> {
 
 function formatGb(bytes: number): string {
     return `${(bytes / 1024 ** 3).toFixed(bytes < 1024 ** 3 ? 2 : 1)} GB`;
+}
+
+function toAvailableRepo(repo: PlannedRepo): SandboxAvailableRepo {
+    return {
+        url: repo.parsed.url,
+        name: repo.name,
+        readOnly: repo.readOnly,
+        ...(repo.baseRef ? { baseRef: repo.baseRef } : {}),
+        ...(repo.setupCommand ? { setupCommand: repo.setupCommand } : {}),
+    };
+}
+
+/** Whether two repo URLs name the same repo (host, owner and name; case and `.git` ignored). */
+function sameRepoUrl(a: string, b: string): boolean {
+    const left = parseSandboxRepoUrl(a);
+    const right = parseSandboxRepoUrl(b);
+    return left.ok && right.ok && repoKey(left.value) === repoKey(right.value);
 }

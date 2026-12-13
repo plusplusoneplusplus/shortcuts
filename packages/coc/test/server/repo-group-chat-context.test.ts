@@ -303,6 +303,21 @@ describe('repo-group-chat-context', () => {
         expect(resolveOwningProject(store, tmpDir, ws.id)?.instructions).toBe('Live rules.');
     });
 
+    it('tells a sandbox thread which project repos it can still add', async () => {
+        const records = new DocumentCollection<Record<string, unknown>>(store.getDatabase(), 'sandboxes');
+        records.put('_server', 'sbavail', {
+            id: 'sbavail', status: 'ready', origin: { server: 'other' },
+            repos: [{ name: 'shortcuts', url: 'https://github.com/o/shortcuts.git' }],
+            available: [{ name: 'tiptap-kit', url: 'https://github.com/o/tiptap-kit.git', readOnly: true }],
+        });
+        records.put('_server', 'sbprep', { id: 'sbprep', status: 'preparing', origin: { server: 'other' }, repos: [], available: [{ name: 'x', url: 'u', readOnly: false }] });
+        const block = (await resolveRepoGroupChatContext(store, tmpDir, 'sandbox-sbavail'))!.promptBlock;
+        expect(block).toContain('This sandbox has checked out shortcuts.');
+        expect(block).toContain('- tiptap-kit [read-only]: https://github.com/o/tiptap-kit.git');
+        expect(block).toContain('add_sandbox_repo');
+        expect(await resolveRepoGroupChatContext(store, tmpDir, 'sandbox-sbprep')).toBeUndefined();
+    });
+
     it('appendRepoGroupContext appends the block after a blank line, and is identity without context', async () => {
         const ws = await createRepoGroup(tmpDir, store, { name: 'G', members: ['ws-v2-aaa'] });
         const ctx = await resolveRepoGroupChatContext(store, tmpDir, ws.id);
