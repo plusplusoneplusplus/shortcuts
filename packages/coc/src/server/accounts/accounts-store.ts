@@ -41,6 +41,16 @@ function normalize(file: Partial<AccountsFile> | undefined): AccountsFile {
     };
 }
 
+const listeners = new Map<string, Set<() => void>>();
+
+/** Call `listener` after every write to `dataDir`'s accounts (in this process). Returns an unsubscribe. */
+export function onAccountsChanged(dataDir: string, listener: () => void): () => void {
+    const key = path.resolve(dataDir);
+    if (!listeners.has(key)) listeners.set(key, new Set());
+    listeners.get(key)!.add(listener);
+    return () => { listeners.get(key)?.delete(listener); };
+}
+
 export class AccountsStore {
     /** Serializes read-modify-write cycles within this process. */
     private queue: Promise<unknown> = Promise.resolve();
@@ -60,6 +70,9 @@ export class AccountsStore {
             await writeJsonAtomic(path.join(this.dataDir, ACCOUNTS_FILE), file);
             if (JSON.stringify(secrets) !== before) {
                 await writeJsonAtomic(path.join(this.dataDir, SECRETS_FILE), secrets, 0o600);
+            }
+            for (const listener of listeners.get(path.resolve(this.dataDir)) ?? []) {
+                try { listener(); } catch { /* a listener never fails a write */ }
             }
             return result;
         });

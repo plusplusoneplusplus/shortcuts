@@ -22,19 +22,16 @@
 
 import { describe, it, expect, afterEach } from 'vitest';
 import { readFileSync } from 'fs';
-import { resolve } from 'path';
 import { Editor } from '@tiptap/core';
 import { StarterKit } from '@tiptap/starter-kit';
 import { Table } from '@tiptap/extension-table';
 import { TableRow } from '@tiptap/extension-table-row';
 import { TableCell } from '@tiptap/extension-table-cell';
 import { TableHeader } from '@tiptap/extension-table-header';
+import { tiptapDistPath } from '../../helpers/tiptap-package';
 
 const css = readFileSync(
-    resolve(
-        __dirname,
-        '../../../../tiptap-react/src/styles.css',
-    ),
+    tiptapDistPath('tiptap-react', 'styles.css'),
     'utf-8',
 );
 

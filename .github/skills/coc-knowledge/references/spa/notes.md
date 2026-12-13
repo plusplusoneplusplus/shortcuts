@@ -256,7 +256,7 @@ normal `ChatDetail` flow.
 
 `features/notes/editor/NoteEditorToolbar.tsx` is composition only: it decides which
 rows exist (formatting row, find/replace row, contextual table strip) and delegates to
-`@plusplusoneplusplus/tiptap-react/toolbar` (`packages/tiptap-react/src/toolbar/`)
+`@plusplusoneplusplus/tiptap-react/toolbar` (`src/toolbar/` in the tiptap-react repository)
 plus CoC's own `features/notes/editor/toolbar/ToolbarHostActions.tsx`. It re-exports `HIGHLIGHT_COLORS`, `HEADING_LEVELS`,
 `TABLE_PICKER_COLS`, and `TABLE_PICKER_ROWS` so it stays the entry point.
 
@@ -375,10 +375,11 @@ Constraints worth knowing:
 
 ## Tiptap packages
 
-The CoC-independent half of the editor lives in publishable workspaces, so other
-projects can reuse it without the dashboard:
+The CoC-independent half of the editor lives in three npm packages with their own
+repositories (installed built from npm, not workspaces), so other projects can
+reuse it without the dashboard:
 
-- `packages/tiptap-kit` — framework-free extensions and helpers, one subpath per
+- `@plusplusoneplusplus/tiptap-kit` — framework-free extensions and helpers, one subpath per
   area: `/indent` (`IndentExtension` + indent attribute helpers), `/table` (column
   widths, header state, cell background, column wrap, row/column reorder),
   `/text-style` (color palette, font families, font sizes), `/text-anchor`,
@@ -407,7 +408,7 @@ projects can reuse it without the dashboard:
   wrapper is outermost. `noteMarkdown.ts` builds the Notes codec from Quick Ask side
   notes (definition block split out before parsing, rebuilt on save), the embeds'
   map/PDF rules, note links, file-path refs, math and code-fence language aliases.
-- `packages/tiptap-react` — React UI: `/editor` (`RichEditor` shell and
+- `@plusplusoneplusplus/tiptap-react` — React UI: `/editor` (`RichEditor` shell and
   `createRichEditorExtensions`: StarterKit with H1–H6, task lists, links, tables
   with kit cell attributes, highlight, sup/sub, text style, alignment, indent, and
   find/replace last; the host adds `leadingExtensions` (parse precedence over
@@ -422,15 +423,15 @@ projects can reuse it without the dashboard:
   root re-exports every area except `/math` and `/code-block`, which load the
   optional `katex`, `@tiptap/extension-code-block-lowlight`, `lowlight` and
   `highlight.js` peers. Toolbar and TOC style with Tailwind utilities, so a host's Tailwind
-  `content` must scan `tiptap-react/src` (CoC's `tailwind.config.js` does, guarded
-  by `test/scripts/tailwind-content.test.ts`). `/styles.css` ships the shared editor,
+  `content` must scan the installed package's `dist` (CoC's `tailwind.config.js` does,
+  guarded by `test/node/tailwind-content.test.ts`). `/styles.css` ships the shared editor,
   table, indentation, comment, Mermaid, find/replace, code-block picker and image
   resize styles under
   `.rich-editor .ProseMirror`, with `--rich-editor-table-bg-*` palette variables
   on `.rich-editor`, `--rich-editor-table-nowrap-max` for the no-wrap limit,
   and `.dark` theme overrides. CoC imports both package stylesheets before
   `noteEditor.css` and passes `className="rich-editor note-editor"` to keep both scopes.
-- `packages/tiptap-embeds` — media embeds: `/urls` (pure `isEmbeddableMapUrl`,
+- `@plusplusoneplusplus/tiptap-embeds` — media embeds: `/urls` (pure `isEmbeddableMapUrl`,
   `isPdfUrl`, `parseYouTubeVideoId`, `youTubeEmbedUrl`; chat's `mapEmbedMount`
   uses them too), `/youtube` (`YouTubeEmbedDecorationExtension` and the
   `YouTubePopupPlayer` iframe), `/map` (`MapBlock`), `/pdf` (`createPdfBlock`,
@@ -463,10 +464,10 @@ All `@tiptap/*` packages are peers, so the host owns the single Tiptap/ProseMirr
 instance; the lockfile keeps every `@tiptap/*` at the root on one exact version.
 Kit code takes no CoC import (no `notesApi`, contexts, feature flags or `ui/`); what
 needs those stays under `features/notes/editor/` and passes behavior in.
-The SPA bundle resolves the packages through their `exports` into `dist/` (CoC
-prebuild and the CI `build-shared` job build kit, then react and embeds, first);
-CoC's Vitest aliases all three to their `src/`, so mock
-a subpath (`vi.mock('@plusplusoneplusplus/tiptap-kit/table', …)`) with one partial
-`importOriginal` mock per subpath. Package tests live in each source submodule's `test/` and run in the cross-OS
-`forge-test` CI job. React and Embeds tests resolve Kit through its built exports,
-so build Kit before running those suites.
+The SPA bundle and the tests resolve the packages through their `exports` into the
+installed `dist/`. CoC's Vitest configs inline them (`server.deps.inline`) so they
+go through Vite and see `vi.mock`s; mock a subpath
+(`vi.mock('@plusplusoneplusplus/tiptap-kit/table', …)`) with one partial
+`importOriginal` mock per subpath. Tests that read package files (CSS, built
+modules) use `test/helpers/tiptap-package.ts`. The packages' own tests run in
+their repositories' CI.

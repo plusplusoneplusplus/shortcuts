@@ -24,17 +24,13 @@ See [server architecture](server-architecture.md) for CoC internals.
 | `coc-agent-sdk/` | Providers, sessions, streaming, MCP and models; [SDK](sdk-wrapper.md) |
 | `coc-native/` | Rust/N-API capabilities, standalone auth/teams/whatsapp, shared messaging contract with opaque paired-account identity, symbol language server and native WebView2/WKWebView browser helper; [native contracts](../../../../packages/coc-native/AGENTS.md) |
 | `coc-connector/` | CoC/forge-independent messaging facade using native contract types and Teams Azure CLI auth; `/teams` and lazy `/whatsapp` exports; [connector contracts](../../../../packages/coc-connector/AGENTS.md) |
-| `tiptap-kit/`, `tiptap-react/`, `tiptap-embeds/` | Publishable, CoC-independent Tiptap editor packages; [Tiptap packages](spa/notes.md#tiptap-packages) |
 
-### Tiptap source submodules
+### Tiptap packages from npm
 
-`packages/tiptap-kit`, `packages/tiptap-react` and `packages/tiptap-embeds` are
-Git submodules pinned to commits in their standalone repositories. They remain
-npm workspaces: initialize with `git submodule update --init --recursive` before
-installing dependencies or building, including Docker builds. CI checkouts fetch
-submodules recursively. Commit library changes upstream before recording the
-updated pointer in shortcuts. Their releases are owned by the standalone repos;
-shortcuts Changesets ignores these three packages.
+`@plusplusoneplusplus/tiptap-kit`, `tiptap-react` and `tiptap-embeds` live in
+their own repositories and are installed built from npm (not workspaces, not
+submodules). To change one, land and release it upstream, then bump the version
+in `coc` and `coc-dashboard`. See [Tiptap packages](spa/notes.md#tiptap-packages).
 
 ### Node package dependencies
 
@@ -106,15 +102,15 @@ outage, and stderr stays out of the JSON it classifies. Regression tests live in
 Root `build:packages` runs:
 
 ```text
-coc-core -> coc-native -> coc-agent-sdk -> coc-workflow -> forge -> coc-api -> coc-client
--> tiptap-kit -> tiptap-react -> tiptap-embeds -> coc-connector
+coc-core -> coc-native -> coc-agent-sdk -> coc-workflow -> forge -> coc-git-providers
+-> coc-api -> coc-client -> coc-sandboxes -> monaco-kit -> coc-connector -> coc-mcp-oauth
 -> coc -> coccontainer -> coc-desktop
 ```
 
 `coc`'s build runs the `coc-dashboard` build first.
 
 Forge's prebuild builds core, native, SDK, workflow and memory before forge itself.
-CoC's prebuild builds those plus forge, client, connector, tiptap-kit and tiptap-react, then emits build
+CoC's prebuild builds those plus forge, client, connector and the other workspace deps, then emits build
 metadata; CoC's build cleans `dist` and compiles/copies the SPA. coc-desktop's prebuild builds `devtunnel`.
 See `packages/forge/scripts/prebuild.mjs` and `packages/coc/scripts/prebuild.mjs`.
 SDK imports native Git output, so native TypeScript emission must precede SDK.

@@ -31,6 +31,7 @@ import type {
     NativeGitUpstreamConfig,
 } from '@plusplusoneplusplus/coc-native';
 import { execFileAsync } from '@plusplusoneplusplus/coc-core/platform';
+import { gitNetworkEnv } from './network-env';
 import { getLogger } from '@plusplusoneplusplus/coc-core';
 import { createGitExecError, runGitViaWsl, translateWslArgs } from './exec';
 import { ensureGitSafeDirectoryAsync } from './safe-directory';
@@ -192,6 +193,11 @@ export class BranchService {
             );
         }
         return addon.execGit(args, repoRoot, { timeout: toUint32(timeout), env });
+    }
+
+    /** {@link runGit} for a command that talks to a remote: adds the registered network credentials. */
+    private async runNetworkGit(repoRoot: string, args: string[], options: RunGitOptions = {}): Promise<string> {
+        return this.runGit(repoRoot, args, { ...options, env: { ...(await gitNetworkEnv(repoRoot)), ...options.env } });
     }
 
     /**
@@ -865,7 +871,7 @@ export class BranchService {
                     args = ['push', '-u', 'origin', branchName];
                 }
             }
-            await this.runGit(repoRoot, args, { timeout: LONG_OPERATION_TIMEOUT_MS });
+            await this.runNetworkGit(repoRoot, args, { timeout: LONG_OPERATION_TIMEOUT_MS });
             return { success: true };
         } catch (error) {
             const errorMessage = error instanceof Error ? error.message : 'Unknown error';
@@ -885,7 +891,7 @@ export class BranchService {
                 return { success: false, error: 'Cannot determine current branch (detached HEAD?)' };
             }
             const refspec = `${commitHash}:refs/heads/${branchName}`;
-            await this.runGit(repoRoot, ['push', 'origin', refspec], { timeout: LONG_OPERATION_TIMEOUT_MS });
+            await this.runNetworkGit(repoRoot, ['push', 'origin', refspec], { timeout: LONG_OPERATION_TIMEOUT_MS });
             return { success: true };
         } catch (error) {
             const errorMessage = error instanceof Error ? error.message : 'Unknown error';
@@ -900,7 +906,7 @@ export class BranchService {
     async pull(repoRoot: string, rebase: boolean = false): Promise<GitOperationResult> {
         try {
             const args = rebase ? ['pull', '--rebase'] : ['pull'];
-            await this.runGit(repoRoot, args, { timeout: LONG_OPERATION_TIMEOUT_MS });
+            await this.runNetworkGit(repoRoot, args, { timeout: LONG_OPERATION_TIMEOUT_MS });
             return { success: true };
         } catch (error) {
             const errorMessage = error instanceof Error ? error.message : 'Unknown error';
@@ -920,7 +926,7 @@ export class BranchService {
                 args.push('--rebase');
             }
             args.push('--no-tags', '--', remote, remoteRef);
-            await this.runGit(repoRoot, args, { timeout: LONG_OPERATION_TIMEOUT_MS });
+            await this.runNetworkGit(repoRoot, args, { timeout: LONG_OPERATION_TIMEOUT_MS });
             return { success: true };
         } catch (error) {
             const errorMessage = error instanceof Error ? error.message : 'Unknown error';
@@ -955,7 +961,7 @@ export class BranchService {
     async fetch(repoRoot: string, remote?: string): Promise<GitOperationResult> {
         try {
             const args = remote ? ['fetch', remote] : ['fetch', '--all'];
-            await this.runGit(repoRoot, args, { timeout: LONG_OPERATION_TIMEOUT_MS });
+            await this.runNetworkGit(repoRoot, args, { timeout: LONG_OPERATION_TIMEOUT_MS });
             return { success: true };
         } catch (error) {
             const errorMessage = error instanceof Error ? error.message : 'Unknown error';

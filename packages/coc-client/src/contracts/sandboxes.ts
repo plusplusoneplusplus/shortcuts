@@ -79,11 +79,31 @@ export interface SandboxRepo {
     /** Commit the worktree started from (set once prepared). */
     baseSha?: string;
     /** Pull request opened from this repo's sandbox branch. */
-    pullRequest?: { url: string; id: number };
+    pullRequest?: SandboxPullRequest;
     /** Ignored files copied in from the project's own folder (local sandboxes). */
     copied?: string[];
     /** How the setup command went; absent when the repo has none. */
     setup?: SandboxSetupResult;
+}
+
+/**
+ * Where a sandbox pull request stands. The host re-reads open and draft PRs in
+ * the background, so a PR merged or closed outside CoC shows up within a minute.
+ */
+export type SandboxPullRequestState = 'open' | 'draft' | 'merged' | 'closed';
+
+export interface SandboxPullRequest {
+    url: string;
+    id: number;
+    /** Absent on PRs recorded before states were tracked (read as open). */
+    state?: SandboxPullRequestState;
+    /** When `state` was last seen to change. */
+    stateAt?: string;
+}
+
+/** True once a PR is merged or closed: nothing is left to review. */
+export function isPullRequestSettled(pr: { state?: SandboxPullRequestState }): boolean {
+    return pr.state === 'merged' || pr.state === 'closed';
 }
 
 /** Outcome of a repo's setup command; a failure leaves the sandbox usable. */
@@ -217,8 +237,12 @@ export interface SandboxHostAuth {
     /** Lowercased host, e.g. `github.com` or `dev.azure.com`. */
     host: string;
     ok: boolean;
-    /** Which sign-in it uses: `gh`, `az`, or `git` (the machine's own Git credentials). */
-    how?: 'gh' | 'az' | 'git';
+    /**
+     * Which sign-in it uses: `account` (a connected account in Settings >
+     * Accounts), `az` (the active Azure CLI account), or `git` (the machine's
+     * own Git credentials). `gh` is from servers before connected accounts.
+     */
+    how?: 'account' | 'gh' | 'az' | 'git';
 }
 
 /**
@@ -255,6 +279,42 @@ export interface SandboxManagerStatus {
     cachedRepos: Array<{ repo: string; lastFetchAt?: string }>;
     /** Sign-in state for each host in the cache, plus github.com and dev.azure.com. */
     auth: SandboxHostAuth[];
+}
+
+/** One sandbox on a machine as the Admin > Sandboxes table shows it: what made it and what runs in it. */
+export interface SandboxOverviewRow {
+    id: string;
+    title: string;
+    status: SandboxStatus;
+    branch: string;
+    /** Folder names of the repos checked out. */
+    repos: string[];
+    /** Repos it can still add on demand. */
+    availableRepos?: string[];
+    /** Who made it: this server's own project, or another server (and its project). */
+    usedBy: {
+        local: boolean;
+        /** Requesting server's identity; absent for a sandbox with no origin. */
+        server?: string;
+        /** That server's label in this server's Remote Servers list, when it is registered. */
+        serverLabel?: string;
+        projectId?: string;
+        /** Project name, known for this server's own projects. */
+        projectName?: string;
+    };
+    chats: SandboxChat[];
+    pullRequests?: Array<{ name: string; url: string }>;
+    sizeBytes?: number;
+    createdAt: string;
+    /** Latest chat activity, else the sandbox's own last change. */
+    activityAt: string;
+    parkedAt?: string;
+    error?: string;
+}
+
+/** `GET /api/sandboxes/overview`: every sandbox on this machine, newest activity first. Answers with hosting off. */
+export interface SandboxOverviewResponse {
+    sandboxes: SandboxOverviewRow[];
 }
 
 export interface SandboxListResponse {
@@ -326,7 +386,7 @@ export interface RemoteProjectChat {
     baseUrl?: string;
     branch?: string;
     /** Pull requests opened from the sandbox, per repo. */
-    pullRequests?: Array<{ name: string; url: string }>;
+    pullRequests?: Array<{ name: string; url: string; state?: SandboxPullRequestState }>;
     /** Repos whose setup command failed in the sandbox, with the end of its output. */
     setupFailures?: Array<{ name: string; output?: string }>;
     /** Project repos the sandbox has not checked out yet and can add on demand, by folder name. */

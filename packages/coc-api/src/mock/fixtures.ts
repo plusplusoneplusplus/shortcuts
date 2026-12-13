@@ -1,0 +1,105 @@
+import { create, type MessageInitShape } from '@bufbuild/protobuf';
+import { timestampFromDate } from '@bufbuild/protobuf/wkt';
+import { ChatKind, ChatSchema, ChatState, MessageSchema, Role, ToolCallStatus, ChecklistItemStatus, type Chat, type Message } from '../gen/coc/v1/chat_pb';
+import { ModelChoiceSchema } from '../gen/coc/v1/common_pb';
+import { EnvironmentSchema, ProjectSchema, RepoSchema, type Environment, type Project, type Repo } from '../gen/coc/v1/project_pb';
+import { ProviderSchema, type Provider } from '../gen/coc/v1/provider_pb';
+
+/** Everything the mock server serves. Tests may build their own instead. */
+export interface MockData {
+    projects: Project[];
+    /** Every repo the server knows; projects pick theirs from these. */
+    repos: Repo[];
+    /** Where a project's threads can run. */
+    environments: Environment[];
+    chats: Chat[];
+    messages: Message[];
+    providers: Provider[];
+    defaultProvider: string;
+}
+
+const MINUTE = 60_000;
+
+/** A small, fixed data set: two projects, a few chats in each state, and global chats. */
+export function defaultMockData(now: Date = new Date()): MockData {
+    const at = (minutesAgo: number) => timestampFromDate(new Date(now.getTime() - minutesAgo * MINUTE));
+    const sonnet = create(ModelChoiceSchema, { provider: 'claude', model: 'sonnet', effort: 'medium' });
+
+    const repos = [
+        create(RepoSchema, { id: 'repo-shortcuts', name: 'shortcuts', rootPath: '/Users/mock/src/shortcuts', remoteUrl: 'https://github.com/example/shortcuts' }),
+        create(RepoSchema, { id: 'repo-ios', name: 'coc-ios', rootPath: '/Users/mock/src/coc-ios', remoteUrl: 'https://github.com/example/coc-ios' }),
+        create(RepoSchema, { id: 'repo-blog', name: 'blog', rootPath: '/Users/mock/src/blog' }),
+        create(RepoSchema, { id: 'repo-notes', name: 'notes', rootPath: '/Users/mock/src/notes' }),
+    ];
+    const repo = (id: string) => create(RepoSchema, repos.find(r => r.id === id)!);
+    const environments = [
+        create(EnvironmentSchema, { id: '', name: 'This computer', available: true }),
+        create(EnvironmentSchema, { id: 'local', name: 'Sandbox on this computer', available: true }),
+        create(EnvironmentSchema, { id: 'server-devbox', name: 'devbox', available: false }),
+    ];
+
+    const projects = [
+        create(ProjectSchema, {
+            id: 'proj-coc', name: 'CoC', icon: 'code', color: 'blue', pinned: true,
+            repos: [repo('repo-shortcuts'), repo('repo-ios')],
+            usageLimitAutoRetry: true,
+            instructions: 'Design before code. Keep PRs small.',
+            projectChatModel: sonnet, threadModel: sonnet,
+            projectChatId: 'chat-coc-project', updatedAt: at(2), needsYouCount: 1,
+        }),
+        create(ProjectSchema, {
+            id: 'proj-blog', name: 'Blog', icon: 'book', color: 'green',
+            repos: [repo('repo-blog')], environmentId: 'local',
+            updatedAt: at(180),
+        }),
+    ];
+
+    const chat = (init: MessageInitShape<typeof ChatSchema> & { id: string; title: string; minutesAgo: number }) => {
+        const { minutesAgo, ...rest } = init;
+        return create(ChatSchema, { kind: ChatKind.CHAT, state: ChatState.IDLE, model: sonnet, createdAt: at(minutesAgo + 30), updatedAt: at(minutesAgo), ...rest });
+    };
+    const chats = [
+        chat({ id: 'chat-coc-project', kind: ChatKind.PROJECT_CHAT, projectId: 'proj-coc', title: 'CoC', preview: 'Started two threads for the iOS app.', minutesAgo: 2 }),
+        chat({ id: 'chat-coc-api', kind: ChatKind.THREAD, projectId: 'proj-coc', parentChatId: 'chat-coc-project', title: 'Move the API to Protobuf', state: ChatState.WORKING, statusLine: 'Running tests', minutesAgo: 1 }),
+        chat({ id: 'chat-coc-icon', kind: ChatKind.THREAD, projectId: 'proj-coc', parentChatId: 'chat-coc-project', title: 'Add an app icon', state: ChatState.NEEDS_YOU, unread: true, minutesAgo: 5,
+            pendingQuestion: { id: 'q-icon', text: 'Which icon style?', options: ['Monogram', 'Glyph'], recommended: 0, allowText: true } }),
+        chat({ id: 'chat-coc-ci', kind: ChatKind.THREAD, projectId: 'proj-coc', parentChatId: 'chat-coc-project', title: 'Speed up CI', state: ChatState.REVIEW, minutesAgo: 60 }),
+        chat({ id: 'chat-coc-old', kind: ChatKind.THREAD, projectId: 'proj-coc', parentChatId: 'chat-coc-project', title: 'Fix the login bug', state: ChatState.DONE, minutesAgo: 600 }),
+        chat({ id: 'chat-global-1', title: 'Plan a trip to Kyoto', pinned: true, preview: 'Here is a 4-day plan.', minutesAgo: 30 }),
+        chat({ id: 'chat-global-2', title: 'Explain Connect RPC', state: ChatState.FAILED, statusLine: 'Usage limit reached', minutesAgo: 240 }),
+    ];
+
+    const messages = [
+        create(MessageSchema, { id: 'msg-1', chatId: 'chat-coc-project', role: Role.USER, createdAt: at(10),
+            parts: [{ id: 'p1', kind: { case: 'text', value: 'Start the iOS work.' } }] }),
+        create(MessageSchema, { id: 'msg-2', chatId: 'chat-coc-project', role: Role.ASSISTANT, createdAt: at(9), parts: [
+            { id: 'p1', kind: { case: 'toolCall', value: { name: 'start_thread', title: 'Move the API to Protobuf', status: ToolCallStatus.SUCCEEDED } } },
+            { id: 'p2', kind: { case: 'checklist', value: { title: 'iOS app', items: [
+                { text: 'Protos', status: ChecklistItemStatus.DONE },
+                { text: 'Live data', status: ChecklistItemStatus.IN_PROGRESS },
+                { text: 'App icon', status: ChecklistItemStatus.PENDING },
+            ] } } },
+            { id: 'p3', kind: { case: 'text', value: 'Started two threads for the iOS app.' } },
+        ] }),
+        create(MessageSchema, { id: 'msg-3', chatId: 'chat-coc-icon', role: Role.ASSISTANT, createdAt: at(5), parts: [
+            { id: 'p1', kind: { case: 'question', value: { id: 'q-icon', text: 'Which icon style?', options: ['Monogram', 'Glyph'], recommended: 0, allowText: true } } },
+        ] }),
+        create(MessageSchema, { id: 'msg-4', chatId: 'chat-global-1', role: Role.USER, createdAt: at(31),
+            parts: [{ id: 'p1', kind: { case: 'text', value: 'Plan 4 days in Kyoto.' } }] }),
+        create(MessageSchema, { id: 'msg-5', chatId: 'chat-global-1', role: Role.ASSISTANT, createdAt: at(30), parts: [
+            { id: 'p1', kind: { case: 'text', value: 'Here is a 4-day plan.\n\n**Day 1:** Higashiyama.' } },
+            { id: 'p2', kind: { case: 'artifact', value: { id: 'art-kyoto', title: 'Kyoto plan', mimeType: 'text/markdown' } } },
+        ] }),
+    ];
+
+    const providers = [
+        create(ProviderSchema, { id: 'claude', name: 'Claude', available: true, defaultModel: 'sonnet', models: [
+            { id: 'sonnet', name: 'Sonnet', defaultEffort: 'medium', efforts: [{ id: 'low', name: 'Low' }, { id: 'medium', name: 'Medium' }, { id: 'high', name: 'High' }] },
+            { id: 'opus', name: 'Opus', defaultEffort: 'high', efforts: [{ id: 'medium', name: 'Medium' }, { id: 'high', name: 'High' }] },
+        ] }),
+        create(ProviderSchema, { id: 'copilot', name: 'Copilot', available: true, defaultModel: 'gpt-5', models: [{ id: 'gpt-5', name: 'GPT-5' }] }),
+        create(ProviderSchema, { id: 'codex', name: 'Codex', available: false, unavailableReason: 'Not signed in' }),
+    ];
+
+    return { projects, repos, environments, chats, messages, providers, defaultProvider: 'claude' };
+}

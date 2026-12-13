@@ -608,11 +608,12 @@ export function normalizeOrchestratorRequest(payload: ChatPayload): void {
 }
 
 /** Record a queued orchestrator chat on its project, unless the project already has a live one. */
-export async function claimProjectOrchestrator(input: CreateTaskInput, taskId: string, ctx: Pick<QueueRouteContext, 'dataDir' | 'store'>): Promise<void> {
+export async function claimProjectOrchestrator(input: CreateTaskInput, taskId: string, ctx: Pick<QueueRouteContext, 'dataDir' | 'store'> & { bridge?: Pick<QueueRouteContext['bridge'], 'findManagerForTask'> }): Promise<void> {
     const payload = input.payload;
     if (!ctx.dataDir || !ctx.store || !isChatPayload(payload) || payload.processId || payload.context?.orchestrator !== true || !payload.workspaceId) return;
     try {
-        await claimRepoGroupOrchestrator(ctx.dataDir, ctx.store, payload.workspaceId, toQueueProcessId(taskId));
+        const isQueued = (processId: string) => isQueueProcessId(processId) && !!ctx.bridge?.findManagerForTask(toTaskId(processId))?.getTask(toTaskId(processId));
+        await claimRepoGroupOrchestrator(ctx.dataDir, ctx.store, payload.workspaceId, toQueueProcessId(taskId), isQueued);
     } catch (err) {
         getLogger().warn(LogCategory.AI, `Could not record the project orchestrator: ${err instanceof Error ? err.message : String(err)}`);
     }

@@ -1,0 +1,43 @@
+syntax = "proto3";
+
+package coc.v1;
+
+// ProviderService lists the AI providers a chat can use.
+service ProviderService {
+  rpc ListProviders(ListProvidersRequest) returns (ListProvidersResponse);
+}
+
+message Provider {
+  // Id used in ModelChoice.provider, for example "claude".
+  string id = 1;
+  string name = 2;
+  // False when the provider is installed but signed out or turned off.
+  bool available = 3;
+  // Why it isn't available, for display.
+  string unavailable_reason = 4;
+  repeated Model models = 5;
+  // Model a new chat gets when none is picked; empty when the provider
+  // chooses its own default (the chat then reports what it ran on).
+  string default_model = 6;
+}
+
+message Model {
+  string id = 1;
+  string name = 2;
+  // Effort levels this model accepts, lowest first; empty = none.
+  repeated Effort efforts = 3;
+  string default_effort = 4;
+}
+
+message Effort {
+  string id = 1;
+  string name = 2;
+}
+
+message ListProvidersRequest {}
+
+message ListProvidersResponse {
+  repeated Provider providers = 1;
+  // The server's default choice for a new chat.
+  string default_provider = 2;
+}

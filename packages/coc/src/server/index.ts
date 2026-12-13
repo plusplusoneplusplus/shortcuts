@@ -35,6 +35,8 @@ import {
 import type { ProcessStore } from '@plusplusoneplusplus/forge';
 import type { ModelInfo } from '@plusplusoneplusplus/coc-agent-sdk';
 import { warmWslDistroCache } from '@plusplusoneplusplus/coc-core/platform';
+import { registerGitNetworkCredentials } from './accounts/git-credentials';
+import { startAgentGitCredentials } from './accounts/git-credential-helper';
 import { disposeAdoTokenResolver, ProviderFactory, ProviderType, warmAdoAccessToken } from '@plusplusoneplusplus/coc-git-providers';
 import { CopilotSDKService, sdkServiceRegistry, SDK_PROVIDER_COPILOT, SDK_PROVIDER_CODEX, SDK_PROVIDER_CLAUDE, SDK_PROVIDER_OPENCODE, SDK_PROVIDER_FREEHAND, modelMetadataStore, registerCodexSDKService, registerClaudeSDKService, registerOpenCodeSDKService, registerFreehandSDKService } from '@plusplusoneplusplus/coc-agent-sdk';
 import { cleanupAllStalePasteFiles, SqliteProcessStore } from '@plusplusoneplusplus/forge';
@@ -75,6 +77,10 @@ import { createCLIAIInvoker } from '../ai-invoker';
 import { shortenHostname } from './core/hostname-utils';
 import { createRpcHandler } from './rpc/rpc-handler';
 import { readCocVersion, registerServerService } from './rpc/server-service';
+import { registerDeviceService } from './rpc/device-service';
+import { registerChatService } from './rpc/chat-service';
+import { registerProjectService } from './rpc/project-service';
+import { registerProviderService } from './rpc/provider-service';
 import { gitInfoCache } from './git/git-info-cache';
 import { NotesGitTimerManager } from './notes/git/notes-git-timer-manager';
 import { DevTunnelConnector } from './servers/devtunnel-connector';
@@ -834,6 +840,11 @@ export async function createExecutionServer(options: ExecutionServerOptions = {}
     // Eagerly register all known workspaces with the schedule manager so repo
     // schedules start timers immediately — not lazily on first HTTP request.
     const allWorkspaces = await store.getWorkspaces();
+    // fetch/pull/push run by CoC send the connected account for the repo.
+    const disposeGitNetworkCredentials = registerGitNetworkCredentials(dataDir, store);
+    // Agents' own git commands ask `coc git-credential` for the same account.
+    const disposeAgentGitCredentials = await startAgentGitCredentials(dataDir, store,
+        error => getServerLogger().warn({ error }, 'Could not set up the Git credential helper'));
     for (const ws of allWorkspaces) {
         await scheduleManager.registerWorkspacePath(ws.id, ws.rootPath);
     }
@@ -864,7 +875,7 @@ export async function createExecutionServer(options: ExecutionServerOptions = {}
 
     let localBaseUrl = formatLocalBaseUrl(host, port);
     const routes: Route[] = [];
-    const { teamsMessagingManager, whatsappMessagingManager, workItemGitHubPullPoller, workItemAzureBoardsPullPoller, autoPullManager, agentProvidersQuotaCache, quotaPauseWatcher, activeWorkspaceBackgroundRefresher, dreamIdleScheduler, repoTreeService, startupReady, teamsIc3OwnCommands, teamsReactions, canvasMutations, remoteServerRuntime } = registerAllRoutes(routes, {
+    const { teamsMessagingManager, whatsappMessagingManager, workItemGitHubPullPoller, workItemAzureBoardsPullPoller, autoPullManager, agentProvidersQuotaCache, quotaPauseWatcher, activeWorkspaceBackgroundRefresher, dreamIdleScheduler, repoTreeService, startupReady, teamsIc3OwnCommands, teamsReactions, canvasMutations, remoteServerRuntime, rpc: rpcDeps } = registerAllRoutes(routes, {
         store, bridge, queueFacade, scheduleManager, repoEventPoller, backgroundScheduler,
         notesGitTimerManager,
         dataDir, configPath: options.configPath,
@@ -1012,7 +1023,19 @@ export async function createExecutionServer(options: ExecutionServerOptions = {}
             version: readCocVersion(),
             identity: serverIdentity,
             startedAt: new Date(),
+            usageLimitAutoRetry: () => runtimeConfigService.config.chat?.usageLimitAutoRetry ?? true,
         });
+        registerProjectService(router, rpcDeps.projects);
+        registerChatService(router, { dataDir, store, getLocalBaseUrl: () => localBaseUrl });
+        registerDeviceService(router, {
+            dataDir,
+            getPort: () => Number(new URL(localBaseUrl).port) || port,
+            getServer: () => ({ name: runtimeConfigService.config.serve?.serverName || shortenHostname(rawHostname), identity: serverIdentity }),
+            scheduler: backgroundScheduler,
+        });
+        if (rpcDeps.providers) {
+            registerProviderService(router, rpcDeps.providers);
+        }
     });
     const server = http.createServer((req, res) => {
         if (!handleMcp(req, res) && !handleRpc(req, res)) {
@@ -1194,7 +1217,7 @@ export async function createExecutionServer(options: ExecutionServerOptions = {}
                 unsubscribeCanvasExtensionsConfig();
                 return canvasExtensionHosts.dispose();
             },
-            adoDispose: () => disposeAdoTokenResolver(dataDir),
+            adoDispose: () => { disposeAdoTokenResolver(dataDir); disposeGitNetworkCredentials(); disposeAgentGitCredentials(); },
             staleDetector, outputPruner, heapMonitor, taskWatcher, pipelineWatcher, templateWatcher, notesWatcher,
             notesSearchService, watchService,
             notesSearchPreferencesDispose,
