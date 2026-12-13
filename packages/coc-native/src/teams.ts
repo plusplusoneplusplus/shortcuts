@@ -14,9 +14,26 @@ export type TeamsIc3Cursor = Bindings.NativeTeamsIc3Cursor;
 export type TeamsIc3Chat = Readonly<Bindings.TeamsIc3Chat>;
 export type TeamsIc3Message = Readonly<Bindings.TeamsIc3Message>;
 export type TeamsIc3Request = Bindings.TeamsIc3Request;
+/** Which result each request kind resolves to. */
+interface TeamsIc3ResultKinds {
+    listChats: 'chats';
+    readMessages: 'messages';
+    sendMessage: 'sent';
+    setReaction: 'reactionSet';
+    editMessage: 'messageEdited';
+    deleteMessage: 'messageDeleted';
+    removeReaction: 'reactionRemoved';
+    sendTyping: 'typingSent';
+    markRead: 'readMarked';
+}
 export type TeamsIc3Result<K extends TeamsIc3Request['kind']> = Extract<Bindings.TeamsIc3Result, {
-    kind: K extends 'listChats' ? 'chats' : K extends 'readMessages' ? 'messages' : K extends 'sendMessage' ? 'sent' : 'reactionSet';
+    kind: TeamsIc3ResultKinds[K];
 }>;
+
+/** Request kinds that change provider state; an interrupted one may have been delivered. */
+const writeKinds: ReadonlySet<TeamsIc3Request['kind']> = new Set<TeamsIc3Request['kind']>([
+    'sendMessage', 'setReaction', 'editMessage', 'deleteMessage', 'removeReaction', 'sendTyping', 'markRead',
+]);
 export type TeamsIc3Page<T> = Readonly<{ items: readonly T[]; next?: TeamsIc3Cursor; rawCount: number }>;
 
 export type NativeTeamsDelivery = 'NotAttempted' | 'Rejected' | 'Unknown';
@@ -110,7 +127,7 @@ export class TeamsIc3Session {
         signal?: AbortSignal; timeoutMs?: number;
     } = {}): Promise<TeamsIc3Result<K>> {
         return this.run(id => this.native.request(id, request, options.timeoutMs), options,
-            request.kind === 'sendMessage' || request.kind === 'setReaction') as Promise<TeamsIc3Result<K>>;
+            writeKinds.has(request.kind)) as Promise<TeamsIc3Result<K>>;
     }
 
     private async run<T>(dispatch: (id: number, signal: AbortSignal) => Promise<T> | T, options: { signal?: AbortSignal; timeoutMs?: number }, write = false): Promise<T> {
