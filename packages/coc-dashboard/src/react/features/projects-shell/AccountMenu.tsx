@@ -40,7 +40,15 @@ export interface UsageRow {
     remainingPercent: number | null;
     /** e.g. "5h · Reset 2026-12-12 14:00 · 2h 10m left", "Unlimited", or the error. */
     detail: string;
-    error?: boolean;
+    /** Short reason shown in place of usage when the lookup failed ("Not signed in", "Unavailable"). */
+    error?: string;
+}
+
+const AUTH_ERROR = /sign(ed)? ?in|log(ged)? ?in|auth|credential|token|401|403|forbidden/i;
+
+/** A quota error as a short reason the user can act on; the full message stays in the tooltip. */
+export function usageErrorReason(message: string): string {
+    return AUTH_ERROR.test(message) ? 'Not signed in' : 'Unavailable';
 }
 
 /**
@@ -51,7 +59,7 @@ export function buildUsageRows(quota: AgentProvidersQuotaResponse | null, now: n
     if (!quota) return [];
     return quota.providers.flatMap((provider): UsageRow[] => {
         const label = PROVIDER_LABELS[provider.id] ?? provider.id;
-        if (provider.error) return [{ id: provider.id, label, remainingPercent: null, detail: provider.error, error: true }];
+        if (provider.error) return [{ id: provider.id, label, remainingPercent: null, detail: provider.error, error: usageErrorReason(provider.error) }];
         const tightest = getTightestFiniteQuotaType(provider.quotaTypes);
         if (tightest) {
             return [{
@@ -157,11 +165,9 @@ export function AccountMenuView(props: AccountMenuViewProps) {
                         )}
                         {rows.map(row => {
                             const pct = row.remainingPercent;
-                            const dim = pct === null && !row.error;
-                            return (
-                                <div key={row.id} title={pct !== null ? `${pct}% left · ${row.detail}` : row.detail}
-                                    className={cn('flex h-[22px] items-center gap-2 px-2 text-[12px]', dim && 'text-[#8a8a8a]')}
-                                    data-testid="projects-account-usage-row" data-provider={row.id}>
+                            const dim = pct === null;
+                            const content = (
+                                <>
                                     <span className="w-14 flex-none truncate">{row.label}</span>
                                     {pct !== null
                                         ? (
@@ -170,11 +176,27 @@ export function AccountMenuView(props: AccountMenuViewProps) {
                                             </span>
                                         )
                                         : <span className="flex-1" />}
-                                    <span className={cn('flex-none text-right text-[11px] tabular-nums', row.error ? 'text-[#cf222e] dark:text-[#ff938a]' : 'text-[#8a8a8a]')}>
-                                        {pct !== null ? `${pct}% left` : row.error ? 'Error' : row.detail}
+                                    <span className="flex-none text-right text-[11px] tabular-nums text-[#8a8a8a]">
+                                        {pct !== null ? `${pct}% left` : row.error ? `${row.error} ›` : row.detail}
                                     </span>
-                                </div>
+                                </>
                             );
+                            const rowClass = cn('flex h-[22px] w-full items-center gap-2 px-2 text-left text-[12px]', dim && 'text-[#8a8a8a]');
+                            const title = pct !== null ? `${pct}% left · ${row.detail}` : row.detail;
+                            return row.error
+                                ? (
+                                    <button key={row.id} type="button" role="menuitem" title={title}
+                                        className={cn(rowClass, 'rounded-md hover:bg-[#e8e8e8] dark:hover:bg-[#2a2d2e]')}
+                                        data-testid="projects-account-usage-row" data-provider={row.id} onClick={act(() => onNavigate('#admin/agents'))}>
+                                        {content}
+                                    </button>
+                                )
+                                : (
+                                    <div key={row.id} title={title} className={rowClass}
+                                        data-testid="projects-account-usage-row" data-provider={row.id}>
+                                        {content}
+                                    </div>
+                                );
                         })}
                     </div>
                     <div className={SEP} />
