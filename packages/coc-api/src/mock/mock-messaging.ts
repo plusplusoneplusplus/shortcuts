@@ -1,0 +1,211 @@
+import { create } from '@bufbuild/protobuf';
+import { timestampFromDate, timestampDate } from '@bufbuild/protobuf/wkt';
+import { Code, ConnectError, type ServiceImpl } from '@connectrpc/connect';
+import {
+    ChatMessageSchema, ConversationKind, ConversationReadSchema, MessageDeletedSchema, ReconcileSchema, ConversationSchema, GroupAlerts, MessagingNotificationSchema, MessagingProvider,
+    MessagingService, MessagingState, NotifyPolicySchema,
+    type ChatMessage, type Conversation, type NotifyPolicy, type WatchMessagesResponse,
+} from '../gen/coc/v1/messaging_pb';
+
+const ME = 'user-me';
+const MINUTE = 60_000;
+const PAGE = 20;
+
+type Event = WatchMessagesResponse['event'];
+
+/**
+ * Teams chats for the mock server: a few chats with history, and a reply from
+ * the other person a moment after each message sent to a one-on-one chat, so
+ * a client can see live messages and notifications without Teams.
+ */
+export class MockMessaging {
+    readonly conversations: Conversation[];
+    readonly messages: ChatMessage[];
+    policy: NotifyPolicy = create(NotifyPolicySchema, { groups: GroupAlerts.MENTIONS_AND_REPLIES });
+    private readonly unread = new Map<string, number>();
+    private readonly listeners = new Set<(event: Event) => void>();
+    private nextId = 1;
+
+    constructor(now: Date = new Date(), private readonly replyDelayMs = 60) {
+        const at = (minutesAgo: number) => timestampFromDate(new Date(now.getTime() - minutesAgo * MINUTE));
+        const msg = (conversationId: string, id: string, minutesAgo: number, senderId: string, senderName: string, text: string) =>
+            create(ChatMessageSchema, { id, conversationId, senderId, senderName, fromMe: senderId === ME, sentAt: at(minutesAgo), text });
+        this.messages = [
+            msg('19:alex@unq.gbl.spaces', '1001', 30, 'user-alex', 'Alex Kim', 'Are we still on for the review?'),
+            msg('19:alex@unq.gbl.spaces', '1002', 28, ME, 'Me', 'Yes, 3pm works.'),
+            msg('19:alex@unq.gbl.spaces', '1003', 5, 'user-alex', 'Alex Kim', 'Great, sending the invite now.'),
+            msg('19:design@thread.v2', '2001', 120, 'user-sam', 'Sam Lee', 'New mocks are in the doc.'),
+            msg('19:design@thread.v2', '2002', 90, ME, 'Me', 'Looks good, one comment on the header.'),
+            msg('19:standup@thread.v2', '3001', 600, 'user-alex', 'Alex Kim', 'Notes from today are posted.'),
+            msg('48:notes', '4001', 1440, ME, 'Me', 'Remember to renew the cert.'),
+        ];
+        const last = (id: string) => this.messages.filter(m => m.conversationId === id).at(-1);
+        const conversation = (id: string, kind: ConversationKind, title: string, unread: boolean) => create(ConversationSchema, {
+            id, kind, title, unread, lastMessage: last(id), lastActivityAt: last(id)?.sentAt,
+        });
+        this.conversations = [
+            conversation('19:alex@unq.gbl.spaces', ConversationKind.DIRECT, '', true),
+            conversation('19:design@thread.v2', ConversationKind.GROUP, 'Design review', false),
+            conversation('19:standup@thread.v2', ConversationKind.MEETING, 'Daily standup', false),
+            conversation('48:notes', ConversationKind.SELF, '', false),
+        ];
+        this.unread.set('19:alex@unq.gbl.spaces', 1);
+    }
+
+    conversation(id: string): Conversation {
+        const found = this.conversations.find(c => c.id === id);
+        if (!found) {throw new ConnectError(`conversation ${id} not found`, Code.NotFound);}
+        return found;
+    }
+
+    message(conversationId: string, id: string): ChatMessage {
+        const found = this.messages.find(m => m.conversationId === conversationId && m.id === id);
+        if (!found) {throw new ConnectError(`message ${id} not found`, Code.NotFound);}
+        return found;
+    }
+
+    totalUnread(): number {
+        return [...this.unread.values()].reduce((a, b) => a + b, 0);
+    }
+
+    subscribe(listener: (event: Event) => void): () => void {
+        this.listeners.add(listener);
+        return () => this.listeners.delete(listener);
+    }
+
+    emit(event: Event): void {
+        for (const listener of [...this.listeners]) {listener(event);}
+    }
+
+    add(conversationId: string, senderId: string, senderName: string, text: string, threadRootId = ''): ChatMessage {
+        const conversation = this.conversation(conversationId);
+        const message = create(ChatMessageSchema, {
+            id: String(5000 + this.nextId++), conversationId, threadRootId, senderId, senderName, fromMe: senderId === ME,
+            sentAt: timestampFromDate(new Date()), text,
+        });
+        this.messages.push(message);
+        conversation.lastMessage = message;
+        conversation.lastActivityAt = message.sentAt;
+        this.emit({ case: 'messageAdded', value: message });
+        if (message.fromMe) {
+            this.clear(conversationId);
+            if (conversation.kind === ConversationKind.DIRECT) {
+                setTimeout(() => this.incoming(conversationId, `Got it: ${text}`), this.replyDelayMs).unref?.();
+            }
+        }
+        return message;
+    }
+
+    private incoming(conversationId: string, text: string): void {
+        const message = this.add(conversationId, 'user-alex', 'Alex Kim', text);
+        const conversation = this.conversation(conversationId);
+        conversation.unread = true;
+        const unread = (this.unread.get(conversationId) ?? 0) + 1;
+        this.unread.set(conversationId, unread);
+        if (conversation.muted || this.policy.doNotDisturb) {return;}
+        this.emit({ case: 'notify', value: create(MessagingNotificationSchema, {
+            conversationId, messageId: message.id, title: conversation.title, senderName: message.senderName,
+            preview: text.slice(0, 140), reason: 'direct', unread, sentAt: message.sentAt,
+        }) });
+    }
+
+    clear(conversationId: string): void {
+        this.conversation(conversationId).unread = false;
+        if (this.unread.delete(conversationId)) {
+            this.emit({ case: 'cleared', value: create(ConversationReadSchema, { conversationId }) });
+        }
+    }
+}
+
+function page<T>(items: T[], token: string): { items: T[]; next: string } {
+    const start = token ? Number(token) : 0;
+    if (!Number.isInteger(start) || start < 0) {throw new ConnectError('invalid page token', Code.InvalidArgument);}
+    const next = start + PAGE < items.length ? String(start + PAGE) : '';
+    return { items: items.slice(start, start + PAGE), next };
+}
+
+function required(value: string, name: string): string {
+    if (!value) {throw new ConnectError(`${name} is required`, Code.InvalidArgument);}
+    return value;
+}
+
+export function createMockMessagingService(state: MockMessaging): ServiceImpl<typeof MessagingService> {
+    const newest = (a: ChatMessage, b: ChatMessage) =>
+        (b.sentAt ? timestampDate(b.sentAt).getTime() : 0) - (a.sentAt ? timestampDate(a.sentAt).getTime() : 0);
+    return {
+        getMessagingStatus: () => ({
+            state: MessagingState.READY,
+            account: { provider: MessagingProvider.TEAMS, userId: ME, displayName: 'Mock User' },
+            notifyPolicy: state.policy,
+        }),
+        listConversations: (req) => {
+            const sorted = [...state.conversations].sort((a, b) =>
+                (b.lastActivityAt ? timestampDate(b.lastActivityAt).getTime() : 0) - (a.lastActivityAt ? timestampDate(a.lastActivityAt).getTime() : 0));
+            const { items, next } = page(sorted, req.pageToken);
+            return { conversations: items, nextPageToken: next };
+        },
+        listChatMessages: (req) => {
+            state.conversation(required(req.conversationId, 'conversation_id'));
+            const all = state.messages
+                .filter(m => m.conversationId === req.conversationId)
+                .filter(m => !req.threadRootId || m.id === req.threadRootId || m.threadRootId === req.threadRootId)
+                .sort(newest);
+            const { items, next } = page(all, req.pageToken);
+            return { messages: items, nextPageToken: next };
+        },
+        sendChatMessage: (req) => {
+            required(req.text, 'text');
+            const message = state.add(required(req.conversationId, 'conversation_id'), ME, 'Me', req.text, req.threadRootId);
+            return { messageId: message.id };
+        },
+        editChatMessage: (req) => {
+            const message = state.message(required(req.conversationId, 'conversation_id'), required(req.messageId, 'message_id'));
+            if (!message.fromMe) {throw new ConnectError('only your own messages can be edited', Code.PermissionDenied);}
+            message.text = req.text;
+            message.editedAt = timestampFromDate(new Date());
+            state.emit({ case: 'messageEdited', value: message });
+            return {};
+        },
+        deleteChatMessage: (req) => {
+            const message = state.message(required(req.conversationId, 'conversation_id'), required(req.messageId, 'message_id'));
+            if (!message.fromMe) {throw new ConnectError('only your own messages can be deleted', Code.PermissionDenied);}
+            message.deleted = true;
+            message.text = '';
+            state.emit({ case: 'messageDeleted', value: create(MessageDeletedSchema, { conversationId: message.conversationId, messageId: message.id }) });
+            return {};
+        },
+        setReaction: (req) => { state.message(required(req.conversationId, 'conversation_id'), required(req.messageId, 'message_id')); required(req.reaction, 'reaction'); return {}; },
+        removeReaction: (req) => { state.message(required(req.conversationId, 'conversation_id'), required(req.messageId, 'message_id')); required(req.reaction, 'reaction'); return {}; },
+        sendTyping: (req) => { state.conversation(required(req.conversationId, 'conversation_id')); return {}; },
+        markRead: (req) => {
+            state.message(required(req.conversationId, 'conversation_id'), required(req.messageId, 'message_id'));
+            state.clear(req.conversationId);
+            return {};
+        },
+        viewConversation: (req) => { state.clear(required(req.conversationId, 'conversation_id')); return {}; },
+        setConversationMuted: (req) => { state.conversation(required(req.conversationId, 'conversation_id')).muted = req.muted; return {}; },
+        updateNotifyPolicy: (req) => {
+            state.policy = create(NotifyPolicySchema, {
+                groups: req.notifyPolicy?.groups || GroupAlerts.MENTIONS_AND_REPLIES,
+                doNotDisturb: req.notifyPolicy?.doNotDisturb ?? false,
+            });
+            return { notifyPolicy: state.policy };
+        },
+        async *watchMessages(_req, context) {
+            const queue: Event[] = [{ case: 'reconcile', value: create(ReconcileSchema, { reason: 'startup' }) }];
+            let wake: (() => void) | undefined;
+            const unsubscribe = state.subscribe(event => { queue.push(event); wake?.(); });
+            const aborted = new Promise<void>(resolve => context.signal.addEventListener('abort', () => resolve(), { once: true }));
+            try {
+                while (!context.signal.aborted) {
+                    while (queue.length > 0) {
+                        yield { event: queue.shift()!, totalUnread: state.totalUnread() } as WatchMessagesResponse;
+                    }
+                    await Promise.race([new Promise<void>(resolve => { wake = resolve; }), aborted]);
+                }
+            } finally {
+                unsubscribe();
+            }
+        },
+    };
+}

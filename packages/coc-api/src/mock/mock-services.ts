@@ -14,6 +14,8 @@ import { snippetAround } from '../search';
 import { encodePairingQr } from '../pairing';
 import { ServerSchema, ServerService } from '../gen/coc/v1/server_pb';
 import { API_VERSION } from '../api-version';
+import { MessagingService } from '../gen/coc/v1/messaging_pb';
+import { createMockMessagingService, MockMessaging } from './mock-messaging';
 import { defaultMockData, type MockData } from './fixtures';
 
 
@@ -494,7 +496,11 @@ export function createMockServices(options: MockServiceOptions = {}) {
         },
     };
 
+    const messagingState = new MockMessaging(new Date(), delayMs);
+    const messaging = createMockMessagingService(messagingState);
+
     const routes = (router: ConnectRouter) => {
+        router.service(MessagingService, messaging);
         router.service(ScheduleService, schedule);
         router.service(DocumentService, documents);
         router.service(DeviceService, device);
@@ -504,5 +510,5 @@ export function createMockServices(options: MockServiceOptions = {}) {
         router.service(ChatService, chat);
     };
 
-    return { store, routes, services: [ServerService, ProjectService, ProviderService, ChatService, DeviceService, DocumentService, ScheduleService] };
+    return { store, messaging: messagingState, routes, services: [ServerService, ProjectService, ProviderService, ChatService, DeviceService, DocumentService, ScheduleService, MessagingService] };
 }
