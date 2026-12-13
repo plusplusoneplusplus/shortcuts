@@ -1,10 +1,11 @@
 import { create, type MessageInitShape } from '@bufbuild/protobuf';
 import { timestampFromDate } from '@bufbuild/protobuf/wkt';
-import { ChatKind, ChatSchema, ChatState, MessageSchema, Role, ToolCallStatus, ChecklistItemStatus, type Chat, type Message } from '../gen/coc/v1/chat_pb';
+import { ChatKind, ChatSchema, ChatState, ChecksState, MessageSchema, PullRequestState, Role, ToolCallStatus, ChecklistItemStatus, type Chat, type Message } from '../gen/coc/v1/chat_pb';
 import { ModelChoiceSchema } from '../gen/coc/v1/common_pb';
 import { DocumentKind, DocumentSchema, type Document } from '../gen/coc/v1/document_pb';
 import { EnvironmentSchema, ProjectSchema, RepoSchema, type Environment, type Project, type Repo } from '../gen/coc/v1/project_pb';
 import { ProviderSchema, type Provider } from '../gen/coc/v1/provider_pb';
+import { ScheduleRunStatus, ScheduleSchema, type Schedule } from '../gen/coc/v1/schedule_pb';
 
 /** Everything the mock server serves. Tests may build their own instead. */
 export interface MockData {
@@ -18,6 +19,7 @@ export interface MockData {
     providers: Provider[];
     /** Documents with their content. */
     documents: { document: Document; content: string }[];
+    schedules: Schedule[];
     defaultProvider: string;
 }
 
@@ -63,11 +65,17 @@ export function defaultMockData(now: Date = new Date()): MockData {
     };
     const chats = [
         chat({ id: 'chat-coc-project', kind: ChatKind.PROJECT_CHAT, projectId: 'proj-coc', title: 'CoC', preview: 'Started two threads for the iOS app.', minutesAgo: 2 }),
-        chat({ id: 'chat-coc-api', kind: ChatKind.THREAD, projectId: 'proj-coc', parentChatId: 'chat-coc-project', title: 'Move the API to Protobuf', state: ChatState.WORKING, statusLine: 'Running tests', minutesAgo: 1 }),
+        chat({ id: 'chat-coc-api', kind: ChatKind.THREAD, projectId: 'proj-coc', parentChatId: 'chat-coc-project', title: 'Move the API to Protobuf', state: ChatState.WORKING, statusLine: 'Running tests', minutesAgo: 1,
+            pullRequests: [{ number: 1312, url: 'https://github.com/example/shortcuts/pull/1312', title: 'coc-api: chat search, PR badges and schedules', state: PullRequestState.OPEN, checks: ChecksState.PENDING, repo: 'example/shortcuts' }] }),
         chat({ id: 'chat-coc-icon', kind: ChatKind.THREAD, projectId: 'proj-coc', parentChatId: 'chat-coc-project', title: 'Add an app icon', state: ChatState.NEEDS_YOU, unread: true, minutesAgo: 5,
             pendingQuestion: { id: 'q-icon', text: 'Which icon style?', options: ['Monogram', 'Glyph'], recommended: 0, allowText: true } }),
-        chat({ id: 'chat-coc-ci', kind: ChatKind.THREAD, projectId: 'proj-coc', parentChatId: 'chat-coc-project', title: 'Speed up CI', state: ChatState.REVIEW, minutesAgo: 60 }),
-        chat({ id: 'chat-coc-old', kind: ChatKind.THREAD, projectId: 'proj-coc', parentChatId: 'chat-coc-project', title: 'Fix the login bug', state: ChatState.DONE, minutesAgo: 600 }),
+        chat({ id: 'chat-coc-ci', kind: ChatKind.THREAD, projectId: 'proj-coc', parentChatId: 'chat-coc-project', title: 'Speed up CI', state: ChatState.REVIEW, minutesAgo: 60,
+            pullRequests: [
+                { number: 1306, url: 'https://github.com/example/shortcuts/pull/1306', title: 'ci: cache the native build', state: PullRequestState.OPEN, checks: ChecksState.FAILING, repo: 'example/shortcuts' },
+                { number: 1300, url: 'https://github.com/example/shortcuts/pull/1300', title: 'ci: split the test jobs', state: PullRequestState.MERGED, repo: 'example/shortcuts' },
+            ] }),
+        chat({ id: 'chat-coc-old', kind: ChatKind.THREAD, projectId: 'proj-coc', parentChatId: 'chat-coc-project', title: 'Fix the login bug', state: ChatState.DONE, minutesAgo: 600,
+            pullRequests: [{ number: 1290, url: 'https://github.com/example/shortcuts/pull/1290', title: 'Fix the login bug', state: PullRequestState.MERGED, repo: 'example/shortcuts' }] }),
         chat({ id: 'chat-global-1', title: 'Plan a trip to Kyoto', pinned: true, preview: 'Here is a 4-day plan.', minutesAgo: 30 }),
         chat({ id: 'chat-global-2', title: 'Explain Connect RPC', state: ChatState.FAILED, statusLine: 'Usage limit reached', minutesAgo: 240 }),
     ];
@@ -117,7 +125,24 @@ export function defaultMockData(now: Date = new Date()): MockData {
         doc({ id: 'note-launch', kind: DocumentKind.NOTE, title: 'Launch', path: 'Plans/Launch.md', repoId: 'repo-shortcuts' },
             '# Launch\n\nShip it on Friday.\n', 300),
         doc({ id: 'doc-kyoto', title: 'Kyoto itinerary', chatId: 'chat-global-1' }, '# Kyoto\n\nDay 1: Fushimi Inari.\n', 30),
+        doc({ id: 'doc-page', title: 'Status page', projectId: 'proj-coc', format: 'html' },
+            '<!DOCTYPE html>\n<html><body><h1>CoC status</h1><p>All systems normal.</p></body></html>\n', 40),
+        doc({ id: 'doc-logo', title: 'Logo', projectId: 'proj-coc', format: 'svg' },
+            '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64"><circle cx="32" cy="32" r="28" fill="#3b82f6"/></svg>\n', 45),
+        doc({ id: 'doc-photo', title: 'Screenshot', projectId: 'proj-coc', format: 'image', editable: false },
+            'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==', 50),
     ];
 
-    return { projects, repos, environments, chats, messages, providers, documents, defaultProvider: 'claude' };
+    const schedules = [
+        create(ScheduleSchema, { id: 'sched-standup', title: 'Morning summary', cron: '0 9 * * 1-5', cronText: 'At 09:00, Monday through Friday',
+            nextRunAt: at(-60), projectId: 'proj-coc', repoId: 'repo-shortcuts', enabled: true, target: 'Summarize yesterday\'s merged PRs.',
+            lastRun: { status: ScheduleRunStatus.SUCCEEDED, startedAt: at(1440), finishedAt: at(1438), chatId: 'chat-coc-old' } }),
+        create(ScheduleSchema, { id: 'sched-deps', title: 'Update dependencies', cron: '0 3 * * 0', cronText: 'At 03:00, only on Sunday',
+            projectId: 'proj-coc', repoId: 'repo-ios', enabled: false, target: 'Update Swift packages and open a PR.',
+            lastRun: { status: ScheduleRunStatus.FAILED, startedAt: at(10080), finishedAt: at(10075), error: 'Build failed' } }),
+        create(ScheduleSchema, { id: 'sched-journal', title: 'Daily journal prompt', cron: '0 21 * * *', cronText: 'At 21:00',
+            nextRunAt: at(-600), enabled: true, target: 'Ask me how my day went.' }),
+    ];
+
+    return { projects, repos, environments, chats, messages, providers, documents, schedules, defaultProvider: 'claude' };
 }

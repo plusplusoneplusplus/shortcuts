@@ -9,6 +9,8 @@ import { ProjectSchema, ProjectService, RepoSchema, type Project, type WatchProj
 import { DeviceSchema, DeviceService, PairingMode, PairingPayloadSchema, type Device } from '../gen/coc/v1/device_pb';
 import { DocumentKind, DocumentService, DocumentSchema, type Document } from '../gen/coc/v1/document_pb';
 import { ProviderService } from '../gen/coc/v1/provider_pb';
+import { ScheduleRunSchema, ScheduleRunStatus, ScheduleService, type Schedule } from '../gen/coc/v1/schedule_pb';
+import { snippetAround } from '../search';
 import { encodePairingQr } from '../pairing';
 import { ServerSchema, ServerService } from '../gen/coc/v1/server_pb';
 import { API_VERSION } from '../api-version';
@@ -246,6 +248,22 @@ export function createMockServices(options: MockServiceOptions = {}) {
             const { items, next } = page(all, req.pageSize, req.pageToken);
             return { chats: items, nextPageToken: next };
         },
+        searchChats: (req) => {
+            const query = req.query.trim();
+            if (!query) {return { results: [] };}
+            const limit = Math.min(req.limit > 0 ? req.limit : 20, 100);
+            const results = store.data.chats.filter(c => !req.projectId || c.projectId === req.projectId).sort(byRecent).flatMap(c => {
+                const title = snippetAround(c.title, query);
+                if (title) {return [{ chat: c, messageId: '', ...title }];}
+                for (const m of store.data.messages.filter(x => x.chatId === c.id).reverse()) {
+                    const text = m.parts.map(p => p.kind.case === 'text' ? p.kind.value : '').join(' ');
+                    const hit = snippetAround(text, query);
+                    if (hit) {return [{ chat: c, messageId: m.id, ...hit }];}
+                }
+                return [];
+            });
+            return { results: results.slice(0, limit) };
+        },
         getChat: (req) => ({ chat: store.chat(req.id) }),
         createChat: (req) => {
             if (!req.text.trim()) {throw new ConnectError('text is required', Code.InvalidArgument);}
@@ -454,7 +472,30 @@ export function createMockServices(options: MockServiceOptions = {}) {
         },
     };
 
+    const scheduleOf = (id: string): Schedule => {
+        const found = store.data.schedules.find(x => x.id === id);
+        if (!found) {throw new ConnectError(`schedule ${id} not found`, Code.NotFound);}
+        return found;
+    };
+    const schedule: ServiceImpl<typeof ScheduleService> = {
+        listSchedules: (req) => ({ schedules: store.data.schedules.filter(x => !req.projectId || x.projectId === req.projectId) }),
+        updateSchedule: (req) => {
+            const target = scheduleOf(req.id);
+            target.enabled = req.enabled;
+            if (!req.enabled) {target.nextRunAt = undefined;}
+            return { schedule: target };
+        },
+        runSchedule: (req) => {
+            const target = scheduleOf(req.id);
+            const run = create(ScheduleRunSchema, { status: ScheduleRunStatus.RUNNING, startedAt: timestampFromDate(new Date()) });
+            target.running = true;
+            target.lastRun = run;
+            return { schedule: target, run };
+        },
+    };
+
     const routes = (router: ConnectRouter) => {
+        router.service(ScheduleService, schedule);
         router.service(DocumentService, documents);
         router.service(DeviceService, device);
         router.service(ServerService, server);
@@ -463,5 +504,5 @@ export function createMockServices(options: MockServiceOptions = {}) {
         router.service(ChatService, chat);
     };
 
-    return { store, routes, services: [ServerService, ProjectService, ProviderService, ChatService, DeviceService, DocumentService] };
+    return { store, routes, services: [ServerService, ProjectService, ProviderService, ChatService, DeviceService, DocumentService, ScheduleService] };
 }

@@ -5,6 +5,8 @@ export * from './gen/coc/v1/common_pb';
 export * from './gen/coc/v1/device_pb';
 export * from './gen/coc/v1/document_pb';
 export * from './pairing';
+export * from './search';
 export * from './gen/coc/v1/project_pb';
 export * from './gen/coc/v1/provider_pb';
+export * from './gen/coc/v1/schedule_pb';
 export * from './gen/coc/v1/server_pb';
