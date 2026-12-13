@@ -54,3 +54,27 @@ export async function isOrchestratorProcess(store: ProcessStore, processId: stri
         return false;
     }
 }
+
+/** The slice of the SDK service registry needed to release warm clients. */
+export interface WarmClientProviders {
+    getProviderNames(): string[];
+    get(name: string): { evictWarm?(options: { warmKey: string }): Promise<void> } | undefined;
+}
+
+/**
+ * Orchestrator turns pin their warm provider client (no idle TTL), so nothing
+ * would ever stop it once the chat is gone. Stop it when an orchestrator chat
+ * is deleted or archived, on every provider (the chat may have switched).
+ * Best-effort and fire-and-forget: never throws.
+ */
+export function releaseOrchestratorWarmClients(
+    event: Parameters<NonNullable<ProcessStore['onProcessChange']>>[0],
+    providers: WarmClientProviders,
+): void {
+    const process = event.process;
+    if (!process || (process.metadata as { orchestrator?: unknown } | undefined)?.orchestrator !== true) return;
+    if (event.type !== 'process-removed' && !(event.type === 'process-updated' && process.archived)) return;
+    for (const name of providers.getProviderNames()) {
+        void providers.get(name)?.evictWarm?.({ warmKey: process.id }).catch(() => undefined);
+    }
+}

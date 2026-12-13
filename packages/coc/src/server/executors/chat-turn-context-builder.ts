@@ -119,6 +119,11 @@ export interface ChatTurnContext {
      * Pass as `excludedTools` to `aiService.sendMessage(...)` when non-empty.
      */
     excludedTools: string[];
+    /**
+     * Whether this turn runs a project orchestrator chat. Orchestrators pin
+     * their warm provider client (no idle TTL) so they never go cold.
+     */
+    orchestrator: boolean;
     /** Ask-user addon handles (defined when askUser.enabled is true). */
     askUser?: ChatToolBundle['askUser'];
     /** Gated `mcp_list_tools` / `mcp_call` for top-level owner scripts; closed by `dispose`. */
@@ -302,6 +307,7 @@ export async function buildChatTurnContext(input: ChatTurnContextInput): Promise
         tools: toolBundle.tools,
         toolGuidance: toolBundle.toolGuidance + canvasCatalog + (orchestrator ? `\n\n${ORCHESTRATOR_GUIDANCE}` : ''),
         excludedTools,
+        orchestrator,
         askUser: toolBundle.askUser,
         scriptMcpTools: toolBundle.scriptMcpTools,
         dispose: () => {

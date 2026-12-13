@@ -162,6 +162,23 @@ describe('POST /api/processes/:id/prewarm', () => {
         expect(mockPrewarm).toHaveBeenCalledWith({ warmKey: 'proc-cop', workingDirectory: '/tmp/project' });
     });
 
+    it('pins the warm client for a project orchestrator chat', async () => {
+        await store.addProcess({
+            id: 'proc-orch',
+            type: 'chat',
+            status: 'completed',
+            startTime: new Date(),
+            promptPreview: 'hi',
+            workingDirectory: '/tmp/project',
+            metadata: { type: 'chat', provider: 'copilot', orchestrator: true },
+        } as any);
+
+        const res = await request(baseUrl, '/api/processes/proc-orch/prewarm', { method: 'POST', body: '{}' });
+
+        expect(res.status).toBe(200);
+        expect(mockPrewarm).toHaveBeenCalledWith({ warmKey: 'proc-orch', workingDirectory: '/tmp/project', pinWarm: true });
+    });
+
     it('routes to the codex service when the conversation provider is codex', async () => {
         await store.addProcess({
             id: 'proc-codex',

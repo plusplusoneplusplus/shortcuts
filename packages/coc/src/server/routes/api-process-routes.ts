@@ -1198,7 +1198,12 @@ export function registerApiProcessRoutes(ctx: ApiRouteContext): void {
             }
 
             try {
-                await service.prewarm({ warmKey: proc.id, workingDirectory: proc.workingDirectory });
+                await service.prewarm({
+                    warmKey: proc.id,
+                    workingDirectory: proc.workingDirectory,
+                    // A project orchestrator stays warm once warmed (no idle TTL).
+                    ...(proc.metadata?.orchestrator === true ? { pinWarm: true } : {}),
+                });
             } catch {
                 // Best-effort: a warm-start failure must never surface to the user
                 // or block the follow-up they are about to send.
