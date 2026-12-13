@@ -1,9 +1,11 @@
 /**
  * Persists queue tasks and per-repo queue state in the existing SQLite
- * database. All methods use the synchronous coc-native SQLite handle.
+ * database. The queries run in Rust (coc-native's `NativeQueueStore`),
+ * synchronously on the shared connection; this class maps tasks to rows and
+ * back.
  */
 
-import type { NativeDatabase } from '@plusplusoneplusplus/coc-native';
+import { type NativeDatabase, NativeQueueStore } from '@plusplusoneplusplus/coc-native';
 import type { QueuedTask, QueueStatus, PauseReason, QueueItem, PauseMarker, PauseDurationHours, PauseScope, TaskDelayMinutes, RepoGateState } from './queue/types';
 
 // ============================================================================
@@ -208,6 +210,20 @@ function jsonToRepoGate(value: string | null | undefined): RepoGateState | undef
     return value === null || value === undefined ? undefined : JSON.parse(value) as RepoGateState;
 }
 
+function rowToRepoState(row: RepoStateRow): QueueRepoState {
+    return {
+        isPaused: row.is_paused === 1,
+        pauseReason: jsonToPauseReason(row.pause_reason),
+        queuePaused: row.queue_paused === 1,
+        queuePausedUntil: row.queue_paused_until ?? undefined,
+        autopilotPaused: row.autopilot_paused === 1,
+        autopilotPausedUntil: row.autopilot_paused_until ?? undefined,
+        taskDelayMinutes: row.task_delay_minutes ?? undefined,
+        autopilotTaskDelayMinutes: row.autopilot_task_delay_minutes ?? undefined,
+        prGate: jsonToRepoGate(row.pr_gate),
+    };
+}
+
 // ============================================================================
 // SqliteQueueStore
 // ============================================================================
@@ -217,53 +233,24 @@ export interface SqliteQueueStoreOptions {
 }
 
 export class SqliteQueueStore {
-    private readonly db: NativeDatabase;
+    /** Queue row queries, in Rust over the shared database. */
+    private readonly native: NativeQueueStore;
 
     constructor(db: NativeDatabase) {
-        this.db = db;
+        this.native = new NativeQueueStore(db);
     }
 
     // ── queue_tasks ──────────────────────────────────────────────────
 
     /** INSERT OR REPLACE a task row. Serializes payload/config/result to JSON. */
     upsertQueueTask(task: QueuedTask, queuePosition?: number): void {
-        const row = taskToRow(task, queuePosition);
-        const stmt = this.db.prepare(`
-            INSERT OR REPLACE INTO queue_tasks
-                (id, repo_id, folder_path, type, priority, status,
-                 created_at, started_at, completed_at, display_name,
-                 process_id, error, retry_count, concurrency_mode,
-                 frozen, frozen_until, admitted, kind, queue_position, duration_hours, scope,
-                 payload, config, result, bot_control)
-            VALUES
-                (@id, @repo_id, @folder_path, @type, @priority, @status,
-                 @created_at, @started_at, @completed_at, @display_name,
-                 @process_id, @error, @retry_count, @concurrency_mode,
-                 @frozen, @frozen_until, @admitted, @kind, @queue_position, @duration_hours, @scope,
-                 @payload, @config, @result, @bot_control)
-        `);
-        stmt.run(row);
+        this.native.upsertQueueTask({ ...taskToRow(task, queuePosition) });
     }
 
     /** INSERT OR REPLACE any queued item row, including pause markers. */
     upsertQueueItem(item: QueueItem, repoId: string, queuePosition?: number): void {
         if ((item as PauseMarker).kind === 'pause-marker') {
-            const row = pauseMarkerToRow(item as PauseMarker, repoId, queuePosition);
-            const stmt = this.db.prepare(`
-                INSERT OR REPLACE INTO queue_tasks
-                    (id, repo_id, folder_path, type, priority, status,
-                     created_at, started_at, completed_at, display_name,
-                     process_id, error, retry_count, concurrency_mode,
-                     frozen, frozen_until, admitted, kind, queue_position, duration_hours, scope,
-                     payload, config, result, bot_control)
-                VALUES
-                    (@id, @repo_id, @folder_path, @type, @priority, @status,
-                     @created_at, @started_at, @completed_at, @display_name,
-                     @process_id, @error, @retry_count, @concurrency_mode,
-                     @frozen, @frozen_until, @admitted, @kind, @queue_position, @duration_hours, @scope,
-                     @payload, @config, @result, @bot_control)
-            `);
-            stmt.run(row);
+            this.native.upsertQueueTask({ ...pauseMarkerToRow(item as PauseMarker, repoId, queuePosition) });
             return;
         }
         this.upsertQueueTask(item as QueuedTask, queuePosition);
@@ -271,7 +258,7 @@ export class SqliteQueueStore {
 
     /** DELETE a single task by id. No-op if not found. */
     removeQueueTask(id: string): void {
-        this.db.prepare('DELETE FROM queue_tasks WHERE id = ?').run(id);
+        this.native.removeQueueTask(id);
     }
 
     /**
@@ -281,29 +268,7 @@ export class SqliteQueueStore {
      * Returns deserialized QueuedTask[].
      */
     getQueueTasks(repoId?: string, statuses?: QueueStatus[]): QueuedTask[] {
-        const clauses: string[] = [];
-        const params: Record<string, unknown> = {};
-
-        if (repoId !== undefined) {
-            clauses.push('repo_id = @repoId');
-            params.repoId = repoId;
-        }
-
-        if (statuses !== undefined && statuses.length > 0) {
-            const placeholders = statuses.map((_, i) => `@s${i}`);
-            clauses.push(`status IN (${placeholders.join(', ')})`);
-            statuses.forEach((s, i) => { params[`s${i}`] = s; });
-        }
-
-        clauses.push("(kind IS NULL OR kind = 'task')");
-
-        let sql = 'SELECT * FROM queue_tasks';
-        if (clauses.length > 0) {
-            sql += ' WHERE ' + clauses.join(' AND ');
-        }
-        sql += ' ORDER BY CASE WHEN queue_position IS NULL THEN 1 ELSE 0 END, queue_position ASC, created_at ASC';
-
-        const rows = this.db.prepare(sql).all(params) as QueueTaskRow[];
+        const rows = this.native.getQueueTaskRows(repoId, statuses, true) as unknown as QueueTaskRow[];
         return rows.map(rowToTask);
     }
 
@@ -311,27 +276,7 @@ export class SqliteQueueStore {
      * SELECT queued items with optional filters. Includes pause markers.
      */
     getQueueItems(repoId?: string, statuses?: QueueStatus[]): QueueItem[] {
-        const clauses: string[] = [];
-        const params: Record<string, unknown> = {};
-
-        if (repoId !== undefined) {
-            clauses.push('repo_id = @repoId');
-            params.repoId = repoId;
-        }
-
-        if (statuses !== undefined && statuses.length > 0) {
-            const placeholders = statuses.map((_, i) => `@s${i}`);
-            clauses.push(`status IN (${placeholders.join(', ')})`);
-            statuses.forEach((s, i) => { params[`s${i}`] = s; });
-        }
-
-        let sql = 'SELECT * FROM queue_tasks';
-        if (clauses.length > 0) {
-            sql += ' WHERE ' + clauses.join(' AND ');
-        }
-        sql += ' ORDER BY CASE WHEN queue_position IS NULL THEN 1 ELSE 0 END, queue_position ASC, created_at ASC';
-
-        const rows = this.db.prepare(sql).all(params) as QueueTaskRow[];
+        const rows = this.native.getQueueTaskRows(repoId, statuses, false) as unknown as QueueTaskRow[];
         return rows.map(rowToQueueItem);
     }
 
@@ -340,45 +285,20 @@ export class SqliteQueueStore {
      * Otherwise deletes all tasks.
      */
     clearQueueTasks(repoId?: string): void {
-        if (repoId !== undefined) {
-            this.db.prepare('DELETE FROM queue_tasks WHERE repo_id = ?').run(repoId);
-        } else {
-            this.db.prepare('DELETE FROM queue_tasks').run();
-        }
+        this.native.clearQueueTasks(repoId);
     }
 
     // ── queue_repo_state ────────────────────────────────────────────
 
     /** SELECT queue_repo_state for a repo. Returns undefined if not found. */
     getQueueRepoState(repoId: string): QueueRepoState | undefined {
-        const row = this.db.prepare(
-            'SELECT * FROM queue_repo_state WHERE repo_id = ?',
-        ).get(repoId) as RepoStateRow | undefined;
-
-        if (!row) return undefined;
-
-        return {
-            isPaused: row.is_paused === 1,
-            pauseReason: jsonToPauseReason(row.pause_reason),
-            queuePaused: row.queue_paused === 1,
-            queuePausedUntil: row.queue_paused_until ?? undefined,
-            autopilotPaused: row.autopilot_paused === 1,
-            autopilotPausedUntil: row.autopilot_paused_until ?? undefined,
-            taskDelayMinutes: row.task_delay_minutes ?? undefined,
-            autopilotTaskDelayMinutes: row.autopilot_task_delay_minutes ?? undefined,
-            prGate: jsonToRepoGate(row.pr_gate),
-        };
+        const row = this.native.getQueueRepoStateRow(repoId) as unknown as RepoStateRow | undefined;
+        return row ? rowToRepoState(row) : undefined;
     }
 
     /** INSERT OR REPLACE queue_repo_state. Serializes pauseReason to JSON. */
     setQueueRepoState(repoId: string, isPaused: boolean, pauseReason?: PauseReason): void {
-        this.db.prepare(`
-            INSERT INTO queue_repo_state (repo_id, is_paused, pause_reason)
-            VALUES (?, ?, ?)
-            ON CONFLICT(repo_id) DO UPDATE SET
-                is_paused = excluded.is_paused,
-                pause_reason = excluded.pause_reason
-        `).run(repoId, isPaused ? 1 : 0, pauseReasonToJson(pauseReason));
+        this.native.setQueueRepoState(repoId, isPaused, pauseReasonToJson(pauseReason));
     }
 
     /** Persist manager-level queue and autopilot pause state for this repo queue. */
@@ -393,69 +313,33 @@ export class SqliteQueueStore {
             autopilotTaskDelayMinutes?: TaskDelayMinutes;
         }
     ): void {
-        this.db.prepare(`
-            INSERT INTO queue_repo_state (
-                repo_id,
-                queue_paused,
-                queue_paused_until,
-                autopilot_paused,
-                autopilot_paused_until,
-                task_delay_minutes,
-                autopilot_task_delay_minutes
-            )
-            VALUES (?, ?, ?, ?, ?, ?, ?)
-            ON CONFLICT(repo_id) DO UPDATE SET
-                queue_paused = excluded.queue_paused,
-                queue_paused_until = excluded.queue_paused_until,
-                autopilot_paused = excluded.autopilot_paused,
-                autopilot_paused_until = excluded.autopilot_paused_until,
-                task_delay_minutes = excluded.task_delay_minutes,
-                autopilot_task_delay_minutes = excluded.autopilot_task_delay_minutes
-        `).run(
-            repoId,
-            state.queuePaused ? 1 : 0,
-            state.queuePausedUntil ?? null,
-            state.autopilotPaused ? 1 : 0,
-            state.autopilotPausedUntil ?? null,
-            state.taskDelayMinutes ?? null,
-            state.autopilotTaskDelayMinutes ?? null,
-        );
+        this.native.setQueueControlState(repoId, {
+            queuePaused: state.queuePaused,
+            queuePausedUntil: state.queuePausedUntil,
+            autopilotPaused: state.autopilotPaused,
+            autopilotPausedUntil: state.autopilotPausedUntil,
+            taskDelayMinutes: state.taskDelayMinutes,
+            autopilotTaskDelayMinutes: state.autopilotTaskDelayMinutes,
+        });
     }
 
     /** Persist or clear the active implement-plan chain gate for a repository. */
     setRepoGateState(repoId: string, gate?: RepoGateState): void {
-        this.db.prepare(`
-            INSERT INTO queue_repo_state (repo_id, pr_gate)
-            VALUES (?, ?)
-            ON CONFLICT(repo_id) DO UPDATE SET
-                pr_gate = excluded.pr_gate
-        `).run(repoId, repoGateToJson(gate));
+        this.native.setRepoGateState(repoId, repoGateToJson(gate));
     }
 
     /** DELETE queue_repo_state row for a repo. No-op if not found. */
     removeQueueRepoState(repoId: string): void {
-        this.db.prepare('DELETE FROM queue_repo_state WHERE repo_id = ?').run(repoId);
+        this.native.removeQueueRepoState(repoId);
     }
 
     /** SELECT all queue_repo_state rows. Returns a Map keyed by repoId. */
     getAllQueueRepoStates(): Map<string, QueueRepoState> {
-        const rows = this.db.prepare('SELECT * FROM queue_repo_state').all() as RepoStateRow[];
+        const rows = this.native.getAllQueueRepoStateRows() as unknown as RepoStateRow[];
         const map = new Map<string, QueueRepoState>();
-
         for (const row of rows) {
-            map.set(row.repo_id, {
-                isPaused: row.is_paused === 1,
-                pauseReason: jsonToPauseReason(row.pause_reason),
-                queuePaused: row.queue_paused === 1,
-                queuePausedUntil: row.queue_paused_until ?? undefined,
-                autopilotPaused: row.autopilot_paused === 1,
-                autopilotPausedUntil: row.autopilot_paused_until ?? undefined,
-                taskDelayMinutes: row.task_delay_minutes ?? undefined,
-                autopilotTaskDelayMinutes: row.autopilot_task_delay_minutes ?? undefined,
-                prGate: jsonToRepoGate(row.pr_gate),
-            });
+            map.set(row.repo_id, rowToRepoState(row));
         }
-
         return map;
     }
 }
