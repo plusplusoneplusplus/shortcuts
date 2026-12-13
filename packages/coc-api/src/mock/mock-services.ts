@@ -22,6 +22,9 @@ import { createMockPullRequestService, defaultMockPullRequests, type MockPullReq
 import { WorkItemService, type WorkItem } from '../gen/coc/v1/work_item_pb';
 import { createMockWorkItemService, defaultMockWorkItems } from './mock-work-items';
 import { SkillService } from '../gen/coc/v1/skill_pb';
+import { commandsFor } from '../commands';
+import { PluginService } from '../gen/coc/v1/plugin_pb';
+import { createMockPluginService, defaultMockPlugins } from './mock-plugins';
 import { createMockSkillService, defaultMockSkills } from './mock-skills';
 import { SandboxService } from '../gen/coc/v1/sandbox_pb';
 import { createMockSandboxService, defaultMockSandboxes } from './mock-sandboxes';
@@ -246,6 +249,12 @@ export function createMockServices(options: MockServiceOptions = {}) {
         for (const m of gone) {store.emit({ removedMessage: m });}
     };
     const lastUser = (chatId: string) => [...store.data.messages].reverse().find(m => m.chatId === chatId && m.role === Role.USER);
+    /** Skills named in a message must be ones the chat's repo can use. */
+    const skillsOrThrow = (repoId: string, names: string[]) => {
+        const known = new Set(skills.visible(repoId).filter(x => x.enabled).map(x => x.name));
+        const unknown = names.filter(n => !known.has(n));
+        if (unknown.length > 0) {throw new ConnectError(`unknown skill ${unknown.join(', ')}`, Code.InvalidArgument);}
+    };
     const idleOrThrow = (chat: Chat) => {
         if (chat.state === ChatState.WORKING) {throw new ConnectError('the chat is working; stop it first', Code.FailedPrecondition);}
     };
@@ -339,6 +348,7 @@ export function createMockServices(options: MockServiceOptions = {}) {
         createChat: (req) => {
             if (!req.text.trim() && req.attachments.length === 0) {throw new ConnectError('text or an attachment is required', Code.InvalidArgument);}
             const project = req.projectId ? store.project(req.projectId) : undefined;
+            skillsOrThrow(req.repoId, req.skills);
             const now = timestampFromDate(new Date());
             const kind = project && !req.repoId ? (project.projectChatId ? ChatKind.THREAD : ChatKind.PROJECT_CHAT) : ChatKind.CHAT;
             const created = create(ChatSchema, {
@@ -401,6 +411,7 @@ export function createMockServices(options: MockServiceOptions = {}) {
             if (previous) {return previous;}
             const target = store.chat(req.chatId);
             if (!req.text.trim() && req.attachments.length === 0) {throw new ConnectError('text or an attachment is required', Code.InvalidArgument);}
+            skillsOrThrow(target.repoId, req.skills);
             const attachments = keptAttachments(req.attachments);
             if (req.model) {target.model = req.model;}
             if (target.state === ChatState.WORKING && req.delivery !== DeliveryMode.STEER) {
@@ -504,6 +515,20 @@ export function createMockServices(options: MockServiceOptions = {}) {
             const chat = store.touch(target, { usageLimit: undefined, state: ChatState.IDLE, statusLine: '' });
             startReply(chat, prompt);
             return { chat };
+        },
+        listCommands: (req) => {
+            const repoId = req.chatId ? store.chat(req.chatId).repoId : req.repoId;
+            return { commands: commandsFor(skills.visible(repoId)) };
+        },
+        compactChat: (req) => {
+            const target = store.chat(req.chatId);
+            idleOrThrow(target);
+            const text = req.instructions.trim() ? `Compacted the conversation, focusing on: ${req.instructions.trim()}` : 'Compacted the conversation.';
+            const message = create(MessageSchema, { id: store.id('msg'), chatId: target.id, role: Role.ASSISTANT, createdAt: timestampFromDate(new Date()),
+                parts: [{ id: 'p1', kind: { case: 'text', value: text } }] });
+            store.data.messages.push(message);
+            store.emit({ message });
+            return { chat: store.touch(target, { contextPercent: Math.min(target.contextPercent, 3) || 3 }) };
         },
         watchChats(req, context) {
             const sent = new Set<string>();
@@ -709,6 +734,7 @@ export function createMockServices(options: MockServiceOptions = {}) {
     const sandboxes = createMockSandboxService(defaultMockSandboxes());
     const remoteServers = createMockRemoteServerService(defaultMockRemoteServers());
     const admin = createMockAdminService(defaultMockSettings(), defaultMockLogs());
+    const plugins = createMockPluginService(defaultMockPlugins());
 
     const routes = (router: ConnectRouter) => {
         router.service(ScheduleService, schedule);
@@ -725,7 +751,8 @@ export function createMockServices(options: MockServiceOptions = {}) {
         router.service(SandboxService, sandboxes);
         router.service(RemoteServerService, remoteServers);
         router.service(AdminService, admin);
+        router.service(PluginService, plugins);
     };
 
-    return { store, routes, services: [ServerService, ProjectService, ProviderService, ChatService, DeviceService, DocumentService, ScheduleService, RepoService, PullRequestService, WorkItemService, SkillService, SandboxService, RemoteServerService, AdminService] };
+    return { store, routes, services: [ServerService, ProjectService, ProviderService, ChatService, DeviceService, DocumentService, ScheduleService, RepoService, PullRequestService, WorkItemService, SkillService, SandboxService, RemoteServerService, AdminService, PluginService] };
 }

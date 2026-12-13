@@ -1,0 +1,75 @@
+syntax = "proto3";
+
+package coc.v1;
+
+// PluginService covers installed agent plugins (skills, agents, commands, MCP
+// servers bundled for Claude, Copilot or Codex) and where they are on.
+// A plugin is on for a chat when the chat's own setting says so, else the
+// project's, else the global one; with no setting anywhere it is on.
+service PluginService {
+  // ListPlugins lists installed plugins. Pass project_id and/or chat_id to get
+  // `enabled` for that chat or project and their own settings.
+  rpc ListPlugins(ListPluginsRequest) returns (ListPluginsResponse);
+  // SetPluginEnabled turns a plugin on or off at one scope, or clears that
+  // scope's setting (PLUGIN_SETTING_UNSPECIFIED) so it inherits.
+  rpc SetPluginEnabled(SetPluginEnabledRequest) returns (SetPluginEnabledResponse);
+}
+
+// A setting at one scope. UNSPECIFIED means none: inherit from the wider scope.
+enum PluginSetting {
+  PLUGIN_SETTING_UNSPECIFIED = 0;
+  PLUGIN_SETTING_ON = 1;
+  PLUGIN_SETTING_OFF = 2;
+}
+
+enum PluginScope {
+  PLUGIN_SCOPE_UNSPECIFIED = 0;
+  PLUGIN_SCOPE_GLOBAL = 1;
+  PLUGIN_SCOPE_PROJECT = 2;
+  PLUGIN_SCOPE_CHAT = 3;
+}
+
+message Plugin {
+  // `plugin@marketplace`.
+  string id = 1;
+  string name = 2;
+  string description = 3;
+  string version = 4;
+  string marketplace = 5;
+  // Providers that can load it: claude, copilot, codex.
+  repeated string providers = 6;
+  // On for the project/chat asked about (globally when neither was given).
+  bool enabled = 7;
+  PluginSetting global_setting = 8;
+  PluginSetting project_setting = 9;
+  PluginSetting chat_setting = 10;
+  // What it brings, by name.
+  repeated string skills = 11;
+  repeated string commands = 12;
+  repeated string agents = 13;
+  repeated string mcp_servers = 14;
+}
+
+message ListPluginsRequest {
+  string project_id = 1;
+  string chat_id = 2;
+}
+
+message ListPluginsResponse {
+  repeated Plugin plugins = 1;
+}
+
+message SetPluginEnabledRequest {
+  string plugin_id = 1;
+  PluginScope scope = 2;
+  // The project id for PLUGIN_SCOPE_PROJECT, the chat id for PLUGIN_SCOPE_CHAT.
+  string scope_id = 3;
+  PluginSetting setting = 4;
+  // Optional context for the returned plugin's `enabled`, as in ListPlugins.
+  string project_id = 5;
+  string chat_id = 6;
+}
+
+message SetPluginEnabledResponse {
+  Plugin plugin = 1;
+}

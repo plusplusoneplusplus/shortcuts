@@ -11,6 +11,7 @@ import { ChecksState, DeviceService, DocumentKind, DocumentService, PairingMode,
 import { ChangeStage, FileStatus, RepoService } from '../src';
 import { AutoMergeState, CheckState, PullRequestFilter, PullRequestService } from '../src';
 import { RunState, WorkItemService, WorkItemStatus, WorkItemType } from '../src';
+import { CommandKind, PluginScope, PluginService, PluginSetting } from '../src';
 import { SkillService, SkillSource } from '../src';
 import { ChatMode, DeliveryMode, Role } from '../src';
 import { SandboxCapacityState, SandboxPullRequestOutcome, SandboxService, SandboxState } from '../src';
@@ -669,5 +670,49 @@ describe('mock CoC server: chat parity features', () => {
         const retried = await chats().retryNow({ chatId: 'chat-global-2' });
         expect(retried.chat?.usageLimit).toBeUndefined();
         await expect(chats().retryNow({ chatId: 'chat-global-2' })).rejects.toMatchObject({ code: Code.FailedPrecondition });
+    });
+});
+
+describe('mock CoC server: plugins and slash commands', () => {
+    let server: MockCocServer;
+    const transport = () => createCocTransport({ baseUrl: server.url });
+    const chats = () => createCocClient(ChatService, transport());
+    const plugins = () => createCocClient(PluginService, transport());
+
+    beforeAll(async () => { server = await startMockCocServer({ port: 0, replyDelayMs: 20 }); });
+    afterAll(() => server.close());
+
+    it('lists two plugins with chat > project > global enablement, and sets or clears a chat override', async () => {
+        const global = await plugins().listPlugins({});
+        expect(global.plugins.map(p => [p.id, p.enabled, p.globalSetting])).toEqual([
+            ['code-review@claude-plugins', true, PluginSetting.UNSPECIFIED],
+            ['github-tools@acme-plugins', false, PluginSetting.OFF],
+        ]);
+        const inProject = await plugins().listPlugins({ projectId: 'proj-coc', chatId: 'chat-coc-api' });
+        expect(inProject.plugins.map(p => [p.enabled, p.projectSetting])).toEqual([[true, PluginSetting.UNSPECIFIED], [true, PluginSetting.ON]]);
+
+        const off = await plugins().setPluginEnabled({ pluginId: 'github-tools@acme-plugins', scope: PluginScope.CHAT, scopeId: 'chat-coc-api', setting: PluginSetting.OFF, projectId: 'proj-coc' });
+        expect([off.plugin?.enabled, off.plugin?.chatSetting, off.plugin?.projectSetting]).toEqual([false, PluginSetting.OFF, PluginSetting.ON]);
+        const cleared = await plugins().setPluginEnabled({ pluginId: 'github-tools@acme-plugins', scope: PluginScope.CHAT, scopeId: 'chat-coc-api', projectId: 'proj-coc' });
+        expect([cleared.plugin?.enabled, cleared.plugin?.chatSetting]).toEqual([true, PluginSetting.UNSPECIFIED]);
+        await expect(plugins().setPluginEnabled({ pluginId: 'nope', scope: PluginScope.GLOBAL })).rejects.toMatchObject({ code: Code.NotFound });
+        await expect(plugins().setPluginEnabled({ pluginId: 'code-review@claude-plugins', scope: PluginScope.PROJECT })).rejects.toMatchObject({ code: Code.InvalidArgument });
+    });
+
+    it('lists built-in commands then enabled skills, sends a skill, and compacts', async () => {
+        const { commands } = await chats().listCommands({ repoId: 'repo-shortcuts' });
+        expect(commands.map(c => [c.name, c.kind, c.builtin])).toEqual([
+            ['compact', CommandKind.COMPACT, true], ['model', CommandKind.MODEL, true],
+            ['draft', CommandKind.SKILL, false], ['impl', CommandKind.SKILL, false], ['terse-replies', CommandKind.SKILL, false],
+        ]);
+        expect((await chats().listCommands({ chatId: 'chat-global-1' })).commands.map(c => c.name)).not.toContain('impl');
+
+        const made = await chats().createChat({ text: 'Spec the inbox', skills: ['draft'] });
+        await expect(chats().sendMessage({ chatId: made.chat!.id, text: 'x', skills: ['nope'] })).rejects.toMatchObject({ code: Code.InvalidArgument });
+        await expect.poll(async () => (await chats().getChat({ id: made.chat!.id })).chat?.state, { timeout: 5000 }).toBe(ChatState.IDLE);
+        const compacted = await chats().compactChat({ chatId: made.chat!.id, instructions: 'keep the open questions' });
+        expect(compacted.chat?.contextPercent).toBeLessThanOrEqual(3);
+        const { messages } = await chats().listMessages({ chatId: made.chat!.id });
+        expect(messages.at(-1)?.parts[0].kind.value).toBe('Compacted the conversation, focusing on: keep the open questions');
     });
 });

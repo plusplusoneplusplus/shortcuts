@@ -91,6 +91,7 @@ import { registerSkillService } from './rpc/skill-service';
 import { registerSandboxService } from './rpc/sandbox-service';
 import { registerRemoteServerService } from './rpc/remote-server-service';
 import { registerAdminService } from './rpc/admin-service';
+import { registerPluginService } from './rpc/plugin-service';
 import { registerProjectService } from './rpc/project-service';
 import { registerProviderService } from './rpc/provider-service';
 import { gitInfoCache } from './git/git-info-cache';
@@ -1054,6 +1055,7 @@ export async function createExecutionServer(options: ExecutionServerOptions = {}
         registerSandboxService(router, { getLocalBaseUrl: () => localBaseUrl });
         registerRemoteServerService(router, { getLocalBaseUrl: () => localBaseUrl });
         registerAdminService(router, { getLocalBaseUrl: () => localBaseUrl });
+        registerPluginService(router, { getLocalBaseUrl: () => localBaseUrl });
         registerDeviceService(router, {
             dataDir,
             getPort: () => Number(new URL(localBaseUrl).port) || port,

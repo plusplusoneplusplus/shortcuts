@@ -6,7 +6,7 @@ import type { AddressInfo } from 'net';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { Code, ConnectError } from '@connectrpc/connect';
 import { create } from '@bufbuild/protobuf';
-import { ChatKind, ChatMode, ChatService, ChatState, DeliveryMode, ChecksState, PullRequestSchema, PullRequestState, Role, ToolCallStatus, createCocClient, createCocTransport } from '@plusplusoneplusplus/coc-api';
+import { ChatKind, ChatMode, CommandKind, ChatService, ChatState, DeliveryMode, ChecksState, PullRequestSchema, PullRequestState, Role, ToolCallStatus, createCocClient, createCocTransport } from '@plusplusoneplusplus/coc-api';
 import type { AIProcess, ConversationTurn, ProcessIndexEntry, ProcessStore } from '@plusplusoneplusplus/forge';
 import { createRpcHandler } from '../../src/server/rpc/rpc-handler';
 import { registerChatService, turnToMessage } from '../../src/server/rpc/chat-service';
@@ -418,6 +418,34 @@ describe('Connect RPC: ChatService', () => {
             expect(rest).toEqual([]);
             await chats().answerQuestion({ chatId: 't1', answers: [{ questionId: 'q1', options: ['Option A'] }, { questionId: 'q2', options: ['X', 'Y'] }] });
             expect(rest[0].body).toEqual({ batchId: 'b1', answers: [{ questionId: 'q1', answer: 'a' }, { questionId: 'q2', answer: ['x', 'y'] }] });
+        });
+
+        it('lists built-in commands then enabled skills of the chat\'s repo', async () => {
+            addProcess({ id: 'r1', workspaceId: 'repo-x' });
+            restReplies['GET /api/workspaces/repo-x/skills'] = () => ({ body: { skills: [{ name: 'impl', description: 'Implement', source: 'repo' }, { name: 'draft', source: 'global' }, { name: 'compact', source: 'global' }, { name: 'off', source: 'global' }] } });
+            restReplies['GET /api/skills/config'] = () => ({ body: { globalDisabledSkills: ['off'] } });
+            restReplies['GET /api/workspaces/repo-x/skills-config'] = () => ({ body: { disabledSkills: [] } });
+            const { commands } = await chats().listCommands({ chatId: 'r1' });
+            expect(commands.map(c => [c.name, c.kind, c.builtin])).toEqual([
+                ['compact', CommandKind.COMPACT, true], ['model', CommandKind.MODEL, true], ['draft', CommandKind.SKILL, false], ['impl', CommandKind.SKILL, false],
+            ]);
+        });
+
+        it('sends skills as skillNames, and as context skills on a new chat', async () => {
+            await chats().sendMessage({ chatId: 'g1', text: 'Spec it', skills: ['draft'] });
+            expect(rest.find(r => r.url === '/api/processes/g1/message')?.body).toMatchObject({ content: 'Spec it', skillNames: ['draft'] });
+            rest.length = 0;
+            await chats().createChat({ text: 'Spec it', skills: ['draft'] });
+            expect(rest[0].body).toMatchObject({ payload: { context: { skills: ['draft'] } } });
+        });
+
+        it('compacts a chat with instructions, and says when it can\'t', async () => {
+            await chats().compactChat({ chatId: 'g1', instructions: ' keep todos ' });
+            expect(rest.map(r => [r.method, r.url, r.body])).toEqual([['POST', '/api/processes/g1/compact', { customInstructions: 'keep todos' }]]);
+            restReplies['POST /api/processes/g2/compact'] = () => ({ status: 422, body: { error: 'Provider does not support compaction' } });
+            await expect(chats().compactChat({ chatId: 'g2' })).rejects.toMatchObject({ code: Code.FailedPrecondition });
+            restReplies['POST /api/processes/g2/compact'] = () => ({ status: 400, body: { error: 'No session' } });
+            await expect(chats().compactChat({ chatId: 'g2' })).rejects.toMatchObject({ code: Code.FailedPrecondition });
         });
 
         it('WatchChat sends removals when a rewind drops messages', async () => {

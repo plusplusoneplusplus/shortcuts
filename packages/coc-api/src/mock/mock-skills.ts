@@ -17,7 +17,8 @@ export function defaultMockSkills(): Record<string, Skill[]> {
     };
 }
 
-export function createMockSkillService(skills: Record<string, Skill[]>): ServiceImpl<typeof SkillService> {
+/** The mock skill service, plus `visible(repoId)`: the skills a chat in that repo sees, with their on/off state. */
+export function createMockSkillService(skills: Record<string, Skill[]>): ServiceImpl<typeof SkillService> & { visible(repoId: string): Skill[] } {
     const off = new Map<string, Set<string>>();
     const disabled = (repoId: string) => new Set([...(off.get('') ?? []), ...(repoId ? off.get(repoId) ?? [] : [])]);
     const all = (repoId: string) => {
@@ -36,6 +37,7 @@ export function createMockSkillService(skills: Record<string, Skill[]>): Service
         return found;
     };
     return {
+        visible: (repoId: string) => all(repoId).map(s => view(repoId, s, false)),
         listSkills: (req) => ({ skills: all(req.repoId).map(s => view(req.repoId, s, false)) }),
         getSkill: (req) => ({ skill: view(req.repoId, find(req.repoId, req.name), true) }),
         deleteSkill: (req) => {

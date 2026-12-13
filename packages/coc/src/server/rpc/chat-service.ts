@@ -2,6 +2,7 @@ import { create, equals } from '@bufbuild/protobuf';
 import { timestampFromDate } from '@bufbuild/protobuf/wkt';
 import { Code, ConnectError, type ConnectRouter, type ServiceImpl } from '@connectrpc/connect';
 import {
+    commandsFor,
     AttachmentSchema, ChatKind, ChatMode, ChatSchema, ChatSearchResultSchema, ChatService, ChatState, DeliveryMode, MessageSchema, ModelChoiceSchema, PartSchema,
     PartUpdateSchema, QueuedMessageSchema, QuestionSchema, Role, ToolCallStatus, UsageLimitSchema, UsageSchema,
     snippetAround, snippetFromMarked,
@@ -13,6 +14,7 @@ import { isQueueProcessId, toQueueProcessId, toTaskId, type AIProcess, type Conv
 import { GLOBAL_WORKSPACE_ID } from '../workspaces/global-workspace';
 import { isRepoGroupWorkspaceId, readRepoGroup, type RepoGroupFile } from '../workspaces/repo-group-workspace';
 import type { ChatPullRequests } from './chat-pull-requests';
+import { listSkillsFor } from './skill-service';
 
 export interface ChatServiceDeps {
     dataDir: string;
@@ -237,7 +239,7 @@ async function post(baseUrl: string, pathname: string, method: string, body?: un
     if (!res.ok) {
         let message = text;
         try { message = (JSON.parse(text) as { error?: string }).error ?? text; } catch { /* plain text */ }
-        const code = res.status === 404 ? Code.NotFound : res.status === 400 ? Code.InvalidArgument : res.status === 409 ? Code.FailedPrecondition : Code.Internal;
+        const code = res.status === 404 ? Code.NotFound : res.status === 400 ? Code.InvalidArgument : res.status === 409 || res.status === 422 ? Code.FailedPrecondition : Code.Internal;
         throw new ConnectError(message || `HTTP ${res.status}`, code);
     }
     try { return text ? JSON.parse(text) : undefined; } catch { return undefined; }
@@ -390,7 +392,7 @@ export function registerChatService(router: ConnectRouter, deps: ChatServiceDeps
 
     /** Sends a follow-up and answers with the user message as stored (or as queued) and the chat. */
     async function send(chatId: string, text: string, options: {
-        model?: ModelChoice; mode?: ChatMode; delivery?: DeliveryMode; attachments?: ReturnType<typeof attachmentsPayload>; images?: string[];
+        model?: ModelChoice; mode?: ChatMode; delivery?: DeliveryMode; attachments?: ReturnType<typeof attachmentsPayload>; images?: string[]; skills?: string[];
     }): Promise<{ message: Message; chat: Chat }> {
         const before = new Set(((await load(chatId)).process.pendingMessages ?? []).map(m => m.id));
         const result = await post(base(), `/api/processes/${encodeURIComponent(chatId)}/message`, 'POST', {
@@ -402,6 +404,7 @@ export function registerChatService(router: ConnectRouter, deps: ChatServiceDeps
             deliveryMode: options.delivery === DeliveryMode.STEER ? 'immediate' : 'enqueue',
             ...(options.attachments?.length ? { attachments: options.attachments } : {}),
             ...(options.images?.length ? { images: options.images } : {}),
+            ...(options.skills?.length ? { skillNames: options.skills } : {}),
         }) as { turnIndex?: number } | undefined;
         const { chat, process } = await load(chatId);
         const queued = chat.queued.find(q => !before.has(q.id));
@@ -469,6 +472,7 @@ export function registerChatService(router: ConnectRouter, deps: ChatServiceDeps
             const context = {
                 ...((modelPayload.context as Record<string, unknown> | undefined) ?? {}),
                 ...(group && !req.repoId && !orchestrator ? { orchestrator: true } : {}),
+                ...(req.skills.length > 0 ? { skills: req.skills } : {}),
             };
             delete modelPayload.context;
             const result = await post(base(), '/api/queue', 'POST', {
@@ -567,7 +571,7 @@ export function registerChatService(router: ConnectRouter, deps: ChatServiceDeps
             if (!req.text.trim() && req.attachments.length === 0) {throw new ConnectError('text or an attachment is required', Code.InvalidArgument);}
             await load(req.chatId);
             const result = await send(req.chatId, req.text, {
-                model: req.model, mode: req.mode, delivery: req.delivery, attachments: attachmentsPayload(req.attachments),
+                model: req.model, mode: req.mode, delivery: req.delivery, attachments: attachmentsPayload(req.attachments), skills: req.skills,
             });
             if (key) {
                 recentSends.set(key, result);
@@ -647,6 +651,23 @@ export function registerChatService(router: ConnectRouter, deps: ChatServiceDeps
                 if (err instanceof ConnectError && err.code === Code.NotFound) {
                     throw new ConnectError('the chat is not waiting for a usage limit', Code.FailedPrecondition);
                 }
+                throw err;
+            }
+            return { chat: (await load(req.chatId)).chat };
+        },
+
+        async listCommands(req) {
+            const repoId = req.chatId ? (await load(req.chatId)).chat.repoId : req.repoId;
+            return { commands: commandsFor(await listSkillsFor(base(), repoId)) };
+        },
+
+        async compactChat(req) {
+            await load(req.chatId);
+            try {
+                await post(base(), `/api/processes/${encodeURIComponent(req.chatId)}/compact`, 'POST', req.instructions.trim() ? { customInstructions: req.instructions.trim() } : {});
+            } catch (err) {
+                // 400: no provider session yet; 422: the provider can't compact.
+                if (err instanceof ConnectError && err.code === Code.InvalidArgument) {throw new ConnectError(err.rawMessage, Code.FailedPrecondition);}
                 throw err;
             }
             return { chat: (await load(req.chatId)).chat };

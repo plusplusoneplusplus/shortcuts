@@ -33,22 +33,30 @@ const name = (value: string) => {
     return encodeURIComponent(value);
 };
 
+const repoPath = (repoId: string) => `/api/workspaces/${encodeURIComponent(repoId)}`;
+const skillsPath = (repoId: string) => repoId ? `${repoPath(repoId)}/skills` : '/api/skills';
+
+/** Skill names turned off for the repo and everywhere. */
+async function disabledSkills(baseUrl: string, repoId: string): Promise<Set<string>> {
+    const global = await loopbackJson<{ globalDisabledSkills?: string[] }>(baseUrl, '/api/skills/config');
+    const own = repoId ? await loopbackJson<{ disabledSkills?: string[] }>(baseUrl, `${repoPath(repoId)}/skills-config`) : {};
+    return new Set([...(global.globalDisabledSkills ?? []), ...(own.disabledSkills ?? [])]);
+}
+
+/** The skills a repo's chats see (global ones for an empty repo id), with their on/off state. */
+export async function listSkillsFor(baseUrl: string, repoId: string): Promise<Skill[]> {
+    const [{ skills }, off] = await Promise.all([loopbackJson<{ skills: SkillJson[] }>(baseUrl, skillsPath(repoId)), disabledSkills(baseUrl, repoId)]);
+    return skills.map(s => toSkill(s, !off.has(s.name)));
+}
+
 export function createSkillService(deps: SkillServiceDeps): ServiceImpl<typeof SkillService> {
     const call = <T>(pathname: string, method = 'GET', body?: unknown) => loopbackJson<T>(deps.getLocalBaseUrl(), pathname, method, body);
-    const repo = (repoId: string) => `/api/workspaces/${encodeURIComponent(repoId)}`;
-    const skillsPath = (repoId: string) => repoId ? `${repo(repoId)}/skills` : '/api/skills';
-
-    /** Skill names turned off for the repo and everywhere. */
-    async function disabled(repoId: string): Promise<Set<string>> {
-        const global = await call<{ globalDisabledSkills?: string[] }>('/api/skills/config');
-        const own = repoId ? await call<{ disabledSkills?: string[] }>(`${repo(repoId)}/skills-config`) : {};
-        return new Set([...(global.globalDisabledSkills ?? []), ...(own.disabledSkills ?? [])]);
-    }
+    const repo = repoPath;
+    const disabled = (repoId: string) => disabledSkills(deps.getLocalBaseUrl(), repoId);
 
     return {
         async listSkills(req) {
-            const [{ skills }, off] = await Promise.all([call<{ skills: SkillJson[] }>(skillsPath(req.repoId)), disabled(req.repoId)]);
-            return { skills: skills.map(s => toSkill(s, !off.has(s.name))) };
+            return { skills: await listSkillsFor(deps.getLocalBaseUrl(), req.repoId) };
         },
 
         async getSkill(req) {

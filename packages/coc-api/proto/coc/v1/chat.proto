@@ -36,6 +36,12 @@ service ChatService {
   rpc ForkChat(ForkChatRequest) returns (ForkChatResponse);
   // RetryNow sends a chat that waits for a usage limit to reset right away.
   rpc RetryNow(RetryNowRequest) returns (RetryNowResponse);
+  // ListCommands lists the composer's slash commands for a chat (or a new chat
+  // in a project or repo): built-in commands, then the skills it can use.
+  rpc ListCommands(ListCommandsRequest) returns (ListCommandsResponse);
+  // CompactChat summarizes the chat's model context in place (the /compact
+  // command). The transcript is kept and a notice is added.
+  rpc CompactChat(CompactChatRequest) returns (CompactChatResponse);
   // WatchChats streams changes to chats matching the filter: first every
   // matching chat, then `synced`, then each chat again whenever it changes,
   // and removals. Idle streams get a heartbeat every 15 seconds.
@@ -328,6 +334,8 @@ message CreateChatRequest {
   repeated Attachment attachments = 6;
   // Unset = autopilot.
   ChatMode mode = 7;
+  // Skills to use for this message (slash commands of kind SKILL), by name.
+  repeated string skills = 8;
 }
 
 message CreateChatResponse {
@@ -387,6 +395,8 @@ message SendMessageRequest {
   DeliveryMode delivery = 6;
   // Unset keeps the chat's mode.
   ChatMode mode = 7;
+  // Skills to use for this message (slash commands of kind SKILL), by name.
+  repeated string skills = 8;
 }
 
 message SendMessageResponse {
@@ -513,5 +523,49 @@ message RetryNowRequest {
 }
 
 message RetryNowResponse {
+  Chat chat = 1;
+}
+
+// How the app runs a slash command.
+enum CommandKind {
+  COMMAND_KIND_UNSPECIFIED = 0;
+  // Send the message with the command's name in SendMessage/CreateChat
+  // `skills`, and the rest of the text as the message.
+  COMMAND_KIND_SKILL = 1;
+  // Call CompactChat; the rest of the text is its instructions.
+  COMMAND_KIND_COMPACT = 2;
+  // Open the model picker; the choice goes in the next message's `model`.
+  COMMAND_KIND_MODEL = 3;
+}
+
+message Command {
+  // Without the slash, e.g. "compact".
+  string name = 1;
+  string description = 2;
+  // Hint for what follows the name, e.g. "[instructions]"; empty if nothing.
+  string args_hint = 3;
+  CommandKind kind = 4;
+  // True for CoC's own commands; false for a skill.
+  bool builtin = 5;
+}
+
+message ListCommandsRequest {
+  // An existing chat, or (for a new chat) the project or repo it will be in.
+  string chat_id = 1;
+  string project_id = 2;
+  string repo_id = 3;
+}
+
+message ListCommandsResponse {
+  repeated Command commands = 1;
+}
+
+message CompactChatRequest {
+  string chat_id = 1;
+  // Optional focus for the summary.
+  string instructions = 2;
+}
+
+message CompactChatResponse {
   Chat chat = 1;
 }
