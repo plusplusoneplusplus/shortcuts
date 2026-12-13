@@ -103,6 +103,7 @@ import { useNewChatSessionDrop } from './hooks/useNewChatSessionDrop';
 import { useActivityScope } from './hooks/useActivityScope';
 import { buildChatListContextMenuItems, type ChatListContextMenuState, type GroupPinMenuTarget } from './chat-list-context-menu';
 import { useChatListSectionVisibility, platformShortcutLabel } from './hooks/useChatListSectionVisibility';
+import { SnippetText } from '../../layout/quick-switcher/SnippetText';
 export { TASK_TYPE_LABELS, SESSION_CATEGORY_LABELS, isAutomationTask, isScheduledTask, taskInScope, taskMatchesSearch, getTaskTypeIcon, getTaskModeKey, getTaskModeLabel, getTaskPromptPreview } from './chat-list-task-utils';
 export type { ActivityScope } from './chat-list-task-utils';
 export { RALPH_SESSION_RANGE_ID_PREFIX, getRalphSessionRangeId, getRalphSessionSubIds, resolveGroupSelectionState, buildHistoryRangeRows, resolveHistoryRangeSelection } from './chat-list-history-range';
@@ -2788,8 +2789,9 @@ export function ChatListPane({
                                                 <div
                                                     className="px-3 pb-1 -mt-px text-[10px] truncate text-[#848484] dark:text-[#bbb] [&_mark]:bg-yellow-200 [&_mark]:dark:bg-yellow-700/50 [&_mark]:text-inherit [&_mark]:rounded-sm [&_mark]:px-px"
                                                     data-testid="chat-search-snippet"
-                                                    dangerouslySetInnerHTML={{ __html: task._searchSnippet }}
-                                                />
+                                                >
+                                                    <SnippetText snippet={task._searchSnippet} />
+                                                </div>
                                             )}
                                         </React.Fragment>
                                     ))}
@@ -3538,8 +3540,9 @@ export function ChatListPane({
                                         <div
                                             className="px-3 pb-1 -mt-px text-[10px] truncate text-[#848484] dark:text-[#bbb] [&_mark]:bg-yellow-200 [&_mark]:dark:bg-yellow-700/50 [&_mark]:text-inherit [&_mark]:rounded-sm [&_mark]:px-px"
                                             data-testid="search-snippet"
-                                            dangerouslySetInnerHTML={{ __html: task._searchSnippet }}
-                                        />
+                                        >
+                                            <SnippetText snippet={task._searchSnippet} />
+                                        </div>
                                     )}
                                 </React.Fragment>
                             ))}
