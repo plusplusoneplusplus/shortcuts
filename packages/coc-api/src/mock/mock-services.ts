@@ -1,4 +1,5 @@
 import { clone, create } from '@bufbuild/protobuf';
+import { limitPartToolOutput, limitToolOutputs } from '../tool-output';
 import { timestampFromDate, type FieldMask } from '@bufbuild/protobuf/wkt';
 import { Code, ConnectError, type ConnectRouter, type ServiceImpl } from '@connectrpc/connect';
 import {
@@ -94,6 +95,13 @@ export class MockStore {
 
     touch(chat: Chat, changes: Partial<Chat> = {}): Chat {
         Object.assign(chat, changes, { updatedAt: timestampFromDate(new Date()) });
+        this.emit({ chat });
+        return chat;
+    }
+
+    /** Field changes that are not activity (read, pin, rename...): `updatedAt` stays, so lists don't re-sort. */
+    change(chat: Chat, changes: Partial<Chat> = {}): Chat {
+        Object.assign(chat, changes);
         this.emit({ chat });
         return chat;
     }
@@ -428,7 +436,7 @@ export function createMockServices(options: MockServiceOptions = {}) {
             }
             applyMask(target, req.chat, req.updateMask, ['title', 'pinned', 'unread', 'state', 'archived', 'projectId', 'folderId']);
             // Like the server: a pinned chat is always visible.
-            return { chat: store.touch(target, paths.includes('pinned') && target.pinned ? { archived: false } : {}) };
+            return { chat: store.change(target, paths.includes('pinned') && target.pinned ? { archived: false } : {}) };
         },
         deleteChat: (req) => {
             store.chat(req.id);
@@ -445,7 +453,7 @@ export function createMockServices(options: MockServiceOptions = {}) {
             store.chat(req.chatId);
             const newestFirst = store.data.messages.filter(m => m.chatId === req.chatId).reverse();
             const { items, next } = page(newestFirst, req.pageSize, req.pageToken);
-            return { messages: items.reverse(), nextPageToken: next };
+            return { messages: items.reverse().map(m => limitToolOutputs(m, req.toolOutputMaxBytes)), nextPageToken: next };
         },
         sendMessage: (req) => {
             const previous = store.sentFor(req.idempotencyKey);
@@ -589,7 +597,7 @@ export function createMockServices(options: MockServiceOptions = {}) {
         watchChat(req, context) {
             const target = store.chat(req.chatId);
             const sentMessages = new Set<string>();
-            const sendMessage = (m: Message): WatchChatResponse => { sentMessages.add(m.id); return { event: { case: 'message', value: m } } as WatchChatResponse; };
+            const sendMessage = (m: Message): WatchChatResponse => { sentMessages.add(m.id); return { event: { case: 'message', value: limitToolOutputs(m, req.toolOutputMaxBytes) } } as WatchChatResponse; };
             return watch(store, context.signal, heartbeatMs, { event: { case: 'heartbeat', value: true } } as WatchChatResponse,
                 () => {
                     const first: WatchChatResponse[] = [{ event: { case: 'chat', value: target } } as WatchChatResponse];
@@ -609,7 +617,7 @@ export function createMockServices(options: MockServiceOptions = {}) {
                     if (e.message?.chatId !== target.id) {return undefined;}
                     if (!sentMessages.has(e.message.id) || !e.message.streaming) {return sendMessage(e.message);}
                     const part = e.message.parts[e.message.parts.length - 1];
-                    return { event: { case: 'part', value: { messageId: e.message.id, part } } } as WatchChatResponse;
+                    return { event: { case: 'part', value: { messageId: e.message.id, part: limitPartToolOutput(part, req.toolOutputMaxBytes) } } } as WatchChatResponse;
                 });
         },
     };

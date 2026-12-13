@@ -383,6 +383,8 @@ message ListMessagesRequest {
   int32 page_size = 2;
   // Pages go from newest to oldest; messages in a page are oldest first.
   string page_token = 3;
+  // Cap on each tool call's output, in UTF-8 bytes. Unset = full output; 0 = no output.
+  optional int32 tool_output_max_bytes = 4;
 }
 
 message ListMessagesResponse {
@@ -460,6 +462,8 @@ message WatchChatRequest {
   string chat_id = 1;
   // Messages after this one are sent first; empty = only new changes.
   string after_message_id = 2;
+  // Cap on each tool call's output in sent messages and parts, as in ListMessagesRequest.
+  optional int32 tool_output_max_bytes = 3;
 }
 
 message WatchChatResponse {

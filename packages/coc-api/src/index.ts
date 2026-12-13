@@ -20,3 +20,4 @@ export * from './gen/coc/v1/server_pb';
 export * from './gen/coc/v1/messaging_pb';
 export * from './gen/coc/v1/skill_pb';
 export * from './gen/coc/v1/work_item_pb';
+export * from './tool-output';

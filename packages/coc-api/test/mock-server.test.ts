@@ -690,6 +690,13 @@ describe('mock CoC server: chat parity features', () => {
         await expect(chats().updateChat({ chat: { id: inRepo.id }, updateMask: { paths: ['project_id', 'repo_id'] } })).rejects.toMatchObject({ code: Code.InvalidArgument });
     });
 
+    it('keeps updated_at when UpdateChat marks read, pins or renames, so lists do not re-sort', async () => {
+        const before = (await chats().getChat({ id: 'chat-global-2' })).chat!;
+        const after = (await chats().updateChat({ chat: { id: 'chat-global-2', unread: false, pinned: true, title: 'Kept' }, updateMask: { paths: ['unread', 'pinned', 'title'] } })).chat!;
+        expect(after.title).toBe('Kept');
+        expect(after.updatedAt).toEqual(before.updatedAt);
+    });
+
     it('answers several questions at once and retries a usage limit now', async () => {
         await expect(chats().answerQuestion({ chatId: 'chat-coc-icon', answers: [{ questionId: 'q-icon', options: [] }] })).rejects.toMatchObject({ code: Code.InvalidArgument });
         const answered = await chats().answerQuestion({ chatId: 'chat-coc-icon', answers: [{ questionId: 'q-icon', options: ['Glyph'], text: 'in blue' }] });

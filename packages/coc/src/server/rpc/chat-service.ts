@@ -6,7 +6,7 @@ import {
     commandsFor,
     AttachmentSchema, ChatKind, ChatMode, ChatSchema, ChatSearchResultSchema, ChatService, ChatState, DeliveryMode, MessageSchema, ModelChoiceSchema, PartSchema,
     PartUpdateSchema, QueuedMessageSchema, QuestionSchema, Role, ToolCallStatus, UsageLimitSchema, UsageSchema,
-    snippetAround, snippetFromMarked,
+    snippetAround, snippetFromMarked, limitToolOutputs, limitPartToolOutput,
     type Answer, type Attachment, type Chat, type ChatSearchResult, type Message, type ModelChoice, type Part, type Question, type QueuedMessage, type UsageLimit,
     type WatchChatResponse, type WatchChatsResponse,
 } from '@plusplusoneplusplus/coc-api';
@@ -577,7 +577,7 @@ export function registerChatService(router: ConnectRouter, deps: ChatServiceDeps
             const { process } = await load(req.chatId);
             const before = req.pageToken ? Number.parseInt(req.pageToken, 10) : undefined;
             const { messages, next } = await messagesPage(process, req.pageSize > 0 ? req.pageSize : PAGE_SIZE, Number.isFinite(before) ? before : undefined);
-            return { messages, nextPageToken: next };
+            return { messages: messages.map(m => limitToolOutputs(m, req.toolOutputMaxBytes)), nextPageToken: next };
         },
 
         async sendMessage(req) {
@@ -726,7 +726,12 @@ export function registerChatService(router: ConnectRouter, deps: ChatServiceDeps
         },
 
         async *watchChat(req, context): AsyncGenerator<WatchChatResponse> {
-            const event = (e: WatchChatResponse['event']) => ({ event: e }) as WatchChatResponse;
+            const limit = req.toolOutputMaxBytes;
+            const event = (e: WatchChatResponse['event']) => ({
+                event: e.case === 'message' ? { case: 'message', value: limitToolOutputs(e.value, limit) }
+                    : e.case === 'part' && e.value.part ? { case: 'part', value: { ...e.value, part: limitPartToolOutput(e.value.part, limit) } }
+                        : e,
+            }) as WatchChatResponse;
             const first = await load(req.chatId);
             let chat = first.chat;
             const sentMessages = new Map<string, Message>();
