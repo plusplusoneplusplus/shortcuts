@@ -10,6 +10,11 @@
  */
 import React from 'react';
 import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
+const setChatsFolder = vi.hoisted(() => vi.fn(async (_ids: readonly string[], _folderId: string | null, _target?: { apiBase: string }) => {}));
+vi.mock('../../../src/react/api/chatUpdates', async importOriginal => ({
+    ...await importOriginal<typeof import('../../../src/react/api/chatUpdates')>(),
+    setChatsFolder,
+}));
 import { render, screen, act, fireEvent, cleanup } from '@testing-library/react';
 import { applyRuntimeConfigPatch } from '../../../src/react/utils/config';
 
@@ -44,15 +49,11 @@ const updateChatFolder = vi.fn(async (_ws: string, folderId: string, body: any) 
     folder: { ...FOLDERS[0], id: folderId, ...body },
 }));
 const deleteChatFolder = vi.fn(async () => ({ deleted: true, unfiled: [] as string[] }));
-const setProcessFolderBatch = vi.fn(async (ids: string[], folderId: string | null) => ({ updated: ids, folderId }));
-const setProcessFolder = vi.fn(async (id: string, folderId: string | null) => ({ id, folderId }));
 
 // A remote SSH clone's server: reached only through `getCocClientFor(baseUrl)`
 // once the clone registry maps the workspace to its forwarded origin.
 const remoteListChatFolders = vi.fn(async () => ({ folders: [] as any[] }));
 const remoteSummaries = vi.fn(async () => ({ summaries: [] as any[] }));
-const remoteSetProcessFolder = vi.fn(async (id: string, folderId: string | null) => ({ id, folderId }));
-const remoteSetProcessFolderBatch = vi.fn(async (ids: string[], folderId: string | null) => ({ updated: ids, folderId }));
 
 vi.mock('../../../src/react/api/cocClient', () => ({
     getSpaCocClient: () => ({
@@ -63,8 +64,6 @@ vi.mock('../../../src/react/api/cocClient', () => ({
             createChatFolder: (...args: any[]) => (createChatFolder as any)(...args),
             updateChatFolder: (...args: any[]) => (updateChatFolder as any)(...args),
             deleteChatFolder: (...args: any[]) => (deleteChatFolder as any)(...args),
-            setProcessFolderBatch: (...args: any[]) => (setProcessFolderBatch as any)(...args),
-            setProcessFolder: (...args: any[]) => (setProcessFolder as any)(...args),
         },
     }),
     getCocClientFor: (_baseUrl?: string) => ({
@@ -72,8 +71,6 @@ vi.mock('../../../src/react/api/cocClient', () => ({
         processes: {
             listChatFolders: (...args: any[]) => (remoteListChatFolders as any)(...args),
             summaries: (...args: any[]) => (remoteSummaries as any)(...args),
-            setProcessFolder: (...args: any[]) => (remoteSetProcessFolder as any)(...args),
-            setProcessFolderBatch: (...args: any[]) => (remoteSetProcessFolderBatch as any)(...args),
         },
     }),
     toSpaCocRequestOptions: (options?: unknown) => options ?? {},
@@ -273,6 +270,7 @@ describe.each([
     ['Activity', undefined],
 ])('ChatListPane — pinned reorder drag (%s)', (_label, activeTab) => {
     beforeEach(() => {
+    setChatsFolder.mockClear();
         vi.clearAllMocks();
         localStorage.clear();
         mockProcesses = [];
