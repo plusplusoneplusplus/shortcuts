@@ -2304,7 +2304,8 @@ function TurnBubble({ turn, logicalTurn = turn, taskId, onRetry, onContinueInter
                         const isTopLevelRelayChunk = (c: (typeof displayChunks)[number] | undefined) =>
                             !!c && c.kind === 'tool' && !!c.toolId
                             && !assistantRender.toolParentById.has(c.toolId)
-                            && isRelayToolName(assistantRender.toolById.get(c.toolId)?.toolName);
+                            && isRelayToolName(assistantRender.toolById.get(c.toolId)?.toolName)
+                            && relayItemFromToolCall(assistantRender.toolById.get(c.toolId)!) !== null;
                         for (let chunkIndex = 0; chunkIndex < displayChunks.length; chunkIndex++) {
                             const chunk = displayChunks[chunkIndex];
                             if (isTopLevelRelayChunk(chunk)) {

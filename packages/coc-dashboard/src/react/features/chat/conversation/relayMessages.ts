@@ -74,11 +74,16 @@ interface RelayToolCallLike {
     result?: unknown;
     status?: string;
     error?: string;
+    approvalOutcome?: string;
 }
 
-/** A `send_message` / `cancel_thread` call as a relay item, or null for any other tool. */
+/**
+ * A `send_message` / `cancel_thread` call as a relay item, or null for any
+ * other tool. A call the user denied was never sent: it keeps its tool card
+ * and approval badge.
+ */
 export function relayItemFromToolCall(call: RelayToolCallLike): RelayItem | null {
-    if (!isRelayToolName(call.toolName)) return null;
+    if (!isRelayToolName(call.toolName) || call.approvalOutcome === 'deny') return null;
     const name = bareCocToolName(call.toolName ?? '');
     const args = parseObject(call.args) ?? {};
     const result = parseObject(call.result) ?? {};

@@ -47,6 +47,7 @@ describe('relay model', () => {
         expect(item?.error).toBe('No slot');
         expect(relayItemFromToolCall({ toolName: 'cancel_thread', args: { thread: 'x' } })?.kind).toBe('stopped');
         expect(relayItemFromToolCall({ toolName: 'bash' })).toBeNull();
+        expect(relayItemFromToolCall({ toolName: 'send_message', status: 'failed', approvalOutcome: 'deny' })).toBeNull();
     });
 
     it('reads a turn another chat posted, and leaves typed turns alone', () => {
