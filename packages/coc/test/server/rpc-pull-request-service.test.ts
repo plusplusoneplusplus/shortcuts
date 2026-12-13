@@ -84,7 +84,7 @@ describe('Connect RPC: PullRequestService', () => {
             autoMerge: { enabled: true, state: 'blocked', mergeMethod: 'squash', blockedReason: 'failing-checks' },
         }) };
         const { pullRequest } = await client().getPullRequest({ repoId: 'ws1', number: 3 });
-        expect(pullRequest).toMatchObject({ description: '## Body', headSha: 'h', mergeability: Mergeability.CONFLICTING });
+        expect(pullRequest).toMatchObject({ repoId: 'ws1', description: '## Body', headSha: 'h', mergeability: Mergeability.CONFLICTING });
         expect(pullRequest?.reviewers.map(r => [r.person?.name, r.vote, r.required])).toEqual([['Rev', ReviewVote.APPROVED, true]]);
         expect(pullRequest?.autoMerge).toMatchObject({ state: AutoMergeState.BLOCKED, mergeMethod: 'squash', blockedReason: 'failing-checks' });
         await expect(client().getPullRequest({ repoId: 'ws1', number: 0 })).rejects.toMatchObject({ code: Code.InvalidArgument });

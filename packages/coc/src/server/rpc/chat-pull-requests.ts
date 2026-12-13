@@ -88,18 +88,19 @@ export function createChatPullRequests(deps: ChatPullRequestsDeps): ChatPullRequ
         } catch {
             return; // No bindings table yet.
         }
-        const remotes = new Map<string, string>();
+        const remotes = new Map<string, { remoteUrl: string; repoId: string }>();
         for (const ws of await deps.store.getWorkspaces()) {
-            if (ws.remoteUrl) {remotes.set(resolveCanonicalOriginId({ remoteUrl: ws.remoteUrl, workspaceId: ws.id }), ws.remoteUrl);}
+            const origin = ws.remoteUrl ? resolveCanonicalOriginId({ remoteUrl: ws.remoteUrl, workspaceId: ws.id }) : '';
+            if (ws.remoteUrl && !remotes.has(origin)) {remotes.set(origin, { remoteUrl: ws.remoteUrl, repoId: ws.id });}
         }
         const next = new Map<string, string[]>();
         for (const row of rows) {
             const remote = remotes.get(row.scope);
-            const url = remote ? pullRequestUrlFor(remote, row.pr_id) : undefined;
+            const url = remote ? pullRequestUrlFor(remote.remoteUrl, row.pr_id) : undefined;
             const identity = url ? parsePullRequestUrl(url) : undefined;
             if (!url || !identity) {continue;}
             if (!known.has(url)) {
-                known.set(url, { identity, readAt: -Infinity, pr: create(PullRequestSchema, { number: identity.number, url, repo: identity.repoPath }) });
+                known.set(url, { identity, readAt: -Infinity, pr: create(PullRequestSchema, { number: identity.number, url, repo: identity.repoPath, repoId: remote!.repoId }) });
             }
             const list = next.get(row.task_id) ?? [];
             if (!list.includes(url)) {list.push(url);}

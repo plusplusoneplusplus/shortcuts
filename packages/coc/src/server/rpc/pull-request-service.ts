@@ -81,12 +81,12 @@ function repoOf(url: string): string {
 }
 
 /** Summary fields always; the detail fields only when `detail`. */
-export function toPullRequest(pr: PullRequestJson, detail: boolean): PullRequest {
+export function toPullRequest(pr: PullRequestJson, detail: boolean, repoId = ''): PullRequest {
     const url = pr.url ?? '';
     const out = create(PullRequestSchema, {
         number: pr.number, url, title: pr.title, state: state(pr), repo: repoOf(url), author: person(pr.author),
         sourceBranch: pr.sourceBranch ?? '', targetBranch: pr.targetBranch ?? '',
-        createdAt: ts(pr.createdAt), updatedAt: ts(pr.updatedAt), labels: pr.labels ?? [],
+        createdAt: ts(pr.createdAt), updatedAt: ts(pr.updatedAt), labels: pr.labels ?? [], repoId,
     });
     if (detail) {
         out.description = pr.description ?? '';
@@ -176,7 +176,7 @@ export function createPullRequestService(deps: PullRequestServiceDeps): ServiceI
             });
             if (req.refresh) {q.set('force', 'true');}
             const result = await get<{ pullRequests: PullRequestJson[] }>(`${b.path}?${q}`);
-            let all = result.pullRequests.map(pr => toPullRequest(pr, false));
+            let all = result.pullRequests.map(pr => toPullRequest(pr, false, req.repoId));
             if (filter === 'merged') {all = all.filter(pr => pr.state === PullRequestState.MERGED);}
             if (filter === 'closed') {all = all.filter(pr => pr.state === PullRequestState.CLOSED);}
             if (req.query) {
@@ -192,7 +192,7 @@ export function createPullRequestService(deps: PullRequestServiceDeps): ServiceI
 
         async getPullRequest(req) {
             const pr = await get<PullRequestJson>(await one(req.repoId, req.number, '', req.refresh ? '&force=true' : ''));
-            return { pullRequest: toPullRequest(pr, true) };
+            return { pullRequest: toPullRequest(pr, true, req.repoId) };
         },
 
         async listPullRequestCommits(req) {

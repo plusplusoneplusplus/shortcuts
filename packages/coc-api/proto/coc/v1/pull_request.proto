@@ -107,6 +107,9 @@ message PullRequest {
   google.protobuf.Timestamp created_at = 10;
   google.protobuf.Timestamp updated_at = 11;
   repeated string labels = 12;
+  // The CoC repo to pass as repo_id to the other PullRequestService calls;
+  // empty when no repo on this server has the pull request's remote.
+  string repo_id = 13;
 
   // Detail fields.
   // Markdown.

@@ -27,7 +27,7 @@ export function defaultMockPullRequests(now: Date = new Date()): Record<string, 
     const other = { id: 'u2', name: 'Other Dev', login: 'other-dev' };
     const fileDiff = '--- a/packages/coc-api/src/index.ts\n+++ b/packages/coc-api/src/index.ts\n@@ -1,2 +1,2 @@\n export * from \'./client\';\n-export const API_VERSION = 5;\n+export const API_VERSION = 6;\n';
     const pr = (number: number, title: string, state: PullRequestState, checks: ChecksState, minutesAgo: number, author = me) => create(PullRequestSchema, {
-        number, title, state, checks, url: `https://github.com/example/shortcuts/pull/${number}`, repo: 'example/shortcuts',
+        number, title, state, checks, url: `https://github.com/example/shortcuts/pull/${number}`, repo: 'example/shortcuts', repoId: 'repo-shortcuts',
         author, sourceBranch: `feature/${number}`, targetBranch: 'main', createdAt: at(minutesAgo), updatedAt: at(minutesAgo / 2),
         description: `## ${title}\n\nMock pull request.`, headSha: `${number}`.padEnd(40, 'a'), baseSha: 'b'.repeat(40),
         mergeability: state === PullRequestState.OPEN ? Mergeability.MERGEABLE : Mergeability.UNSPECIFIED,
@@ -54,6 +54,13 @@ export function defaultMockPullRequests(now: Date = new Date()): Record<string, 
                 pullRequest: pr(1310, 'Fix the Windows path join', PullRequestState.OPEN, ChecksState.FAILING, 300, other),
                 mine: false, commits: [], checks: [create(CheckSchema, { id: 'ck3', name: 'Windows tests', state: CheckState.FAILURE })], threads: [], diffs: {},
             },
+            // The PRs the mock chats show as badges (fixtures.ts), so every badge opens.
+            { pullRequest: pr(1312, 'coc-api: chat search, PR badges and schedules', PullRequestState.OPEN, ChecksState.PENDING, 90), mine: true, commits: [], checks: [], threads: [], diffs: {} },
+            {
+                pullRequest: pr(1306, 'ci: cache the native build', PullRequestState.OPEN, ChecksState.FAILING, 400),
+                mine: true, commits: [], checks: [create(CheckSchema, { id: 'ck4', name: 'Native build', state: CheckState.FAILURE })], threads: [], diffs: {},
+            },
+            { pullRequest: pr(1290, 'Fix the login bug', PullRequestState.MERGED, ChecksState.UNSPECIFIED, 3000), mine: true, commits: [], checks: [], threads: [], diffs: {} },
             {
                 pullRequest: pr(1300, 'ci: split the test jobs', PullRequestState.MERGED, ChecksState.UNSPECIFIED, 2000),
                 mine: true, commits: [], checks: [], threads: [], diffs: {},

@@ -423,12 +423,22 @@ describe('mock CoC server', () => {
         expect((await repo.listCommits({ repoId: 'repo-shortcuts' })).commits[0]?.sha).toBe(made.sha);
         await expect(repo.commit({ repoId: 'repo-shortcuts', message: ' ' })).rejects.toMatchObject({ code: Code.InvalidArgument });
     });
+    it('opens every chat PR badge through GetPullRequest', async () => {
+        const { chats } = await client(ChatService).listChats({ allProjects: true, includeDone: true });
+        const badges = chats.flatMap(c => c.pullRequests);
+        expect(badges.length).toBeGreaterThan(0);
+        for (const badge of badges) {
+            expect(badge.repoId, `badge ${badge.number}`).not.toBe('');
+            const { pullRequest } = await client(PullRequestService).getPullRequest({ repoId: badge.repoId, number: badge.number });
+            expect([pullRequest?.title, pullRequest?.state]).toEqual([badge.title, badge.state]);
+        }
+    });
     it('lists pull requests by filter and owner, and reads one with its checks, threads and diff', async () => {
         const prs = client(PullRequestService);
         const open = await prs.listPullRequests({ repoId: 'repo-shortcuts' });
-        expect(open.pullRequests.map(p => p.number)).toEqual([1316, 1310]);
+        expect(open.pullRequests.map(p => p.number)).toEqual([1316, 1310, 1312, 1306]);
         expect(open.pullRequests[0]?.description).toBe('');
-        expect((await prs.listPullRequests({ repoId: 'repo-shortcuts', mine: true, filter: PullRequestFilter.ALL })).pullRequests.map(p => p.number)).toEqual([1316, 1300]);
+        expect((await prs.listPullRequests({ repoId: 'repo-shortcuts', mine: true, filter: PullRequestFilter.ALL })).pullRequests.map(p => p.number)).toEqual([1316, 1312, 1306, 1290, 1300]);
         expect((await prs.listPullRequests({ repoId: 'repo-shortcuts', query: 'windows' })).pullRequests.map(p => p.number)).toEqual([1310]);
         const detail = await prs.getPullRequest({ repoId: 'repo-shortcuts', number: 1316 });
         expect(detail.pullRequest?.description).toContain('Mock pull request');
