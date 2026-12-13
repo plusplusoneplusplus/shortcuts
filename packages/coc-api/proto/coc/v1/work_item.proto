@@ -1,0 +1,177 @@
+syntax = "proto3";
+
+package coc.v1;
+
+import "coc/v1/common.proto";
+import "google/protobuf/field_mask.proto";
+import "google/protobuf/timestamp.proto";
+
+// WorkItemService covers a repo's work items: the tasks, bugs, goals and
+// planning containers (epics, features, PBIs) CoC tracks, plans and runs.
+// Every call names the repo by the id ProjectService.ListRepos returns.
+service WorkItemService {
+  // ListWorkItems is pinned first, then newest first.
+  rpc ListWorkItems(ListWorkItemsRequest) returns (ListWorkItemsResponse);
+  rpc GetWorkItem(GetWorkItemRequest) returns (GetWorkItemResponse);
+  rpc CreateWorkItem(CreateWorkItemRequest) returns (CreateWorkItemResponse);
+  // UpdateWorkItem writes the fields named in update_mask.
+  rpc UpdateWorkItem(UpdateWorkItemRequest) returns (UpdateWorkItemResponse);
+  rpc DeleteWorkItem(DeleteWorkItemRequest) returns (DeleteWorkItemResponse);
+  // RunWorkItem starts an AI run of the item's plan (or description) in a new chat.
+  rpc RunWorkItem(RunWorkItemRequest) returns (RunWorkItemResponse);
+}
+
+enum WorkItemType {
+  WORK_ITEM_TYPE_UNSPECIFIED = 0;
+  WORK_ITEM_TYPE_TASK = 1;
+  WORK_ITEM_TYPE_BUG = 2;
+  WORK_ITEM_TYPE_GOAL = 3;
+  // Planning containers: they hold other items and don't run.
+  WORK_ITEM_TYPE_EPIC = 4;
+  WORK_ITEM_TYPE_FEATURE = 5;
+  WORK_ITEM_TYPE_PBI = 6;
+}
+
+enum WorkItemStatus {
+  WORK_ITEM_STATUS_UNSPECIFIED = 0;
+  WORK_ITEM_STATUS_CREATED = 1;
+  WORK_ITEM_STATUS_DRAFTING = 2;
+  WORK_ITEM_STATUS_PLANNING = 3;
+  WORK_ITEM_STATUS_READY = 4;
+  WORK_ITEM_STATUS_RUNNING = 5;
+  // The AI finished; waiting for the user to review.
+  WORK_ITEM_STATUS_AI_DONE = 6;
+  WORK_ITEM_STATUS_AI_FAILED = 7;
+  WORK_ITEM_STATUS_DONE = 8;
+  WORK_ITEM_STATUS_FAILED = 9;
+}
+
+enum WorkItemPriority {
+  WORK_ITEM_PRIORITY_UNSPECIFIED = 0;
+  WORK_ITEM_PRIORITY_LOW = 1;
+  WORK_ITEM_PRIORITY_NORMAL = 2;
+  WORK_ITEM_PRIORITY_HIGH = 3;
+}
+
+enum RunState {
+  RUN_STATE_UNSPECIFIED = 0;
+  RUN_STATE_RUNNING = 1;
+  RUN_STATE_COMPLETED = 2;
+  RUN_STATE_FAILED = 3;
+  RUN_STATE_CANCELLED = 4;
+}
+
+// One AI run of a work item.
+message WorkItemRun {
+  RunState state = 1;
+  // The chat doing the work; ChatService.GetChat opens it.
+  string chat_id = 2;
+  google.protobuf.Timestamp started_at = 3;
+  google.protobuf.Timestamp completed_at = 4;
+}
+
+message WorkItem {
+  // Opaque; unique within the repo.
+  string id = 1;
+  // Shown as WI-<number>; 0 when it has none.
+  int32 number = 2;
+  string repo_id = 3;
+  string title = 4;
+  // Markdown.
+  string description = 5;
+  WorkItemType type = 6;
+  WorkItemStatus status = 7;
+  WorkItemPriority priority = 8;
+  repeated string tags = 9;
+  // The containing epic, feature or PBI; empty at the top.
+  string parent_id = 10;
+  // The current plan, Markdown; empty until one is written.
+  string plan = 11;
+  // For goals: what "done" means, Markdown.
+  string success_criteria = 12;
+  bool pinned = 13;
+  bool archived = 14;
+  google.protobuf.Timestamp created_at = 15;
+  google.protobuf.Timestamp updated_at = 16;
+  google.protobuf.Timestamp completed_at = 17;
+  // Runs, newest first.
+  repeated WorkItemRun runs = 18;
+  // The GitHub issue or Azure Boards item it mirrors, when it does.
+  string external_url = 19;
+}
+
+message ListWorkItemsRequest {
+  string repo_id = 1;
+  // Empty = every status.
+  repeated WorkItemStatus statuses = 2;
+  // UNSPECIFIED = every type.
+  WorkItemType type = 3;
+  // Matches titles and descriptions.
+  string query = 4;
+  // Default 50, at most 200.
+  int32 page_size = 5;
+  string page_token = 6;
+}
+
+message ListWorkItemsResponse {
+  repeated WorkItem work_items = 1;
+  string next_page_token = 2;
+  // Every match, across pages.
+  int32 total = 3;
+}
+
+message GetWorkItemRequest {
+  string repo_id = 1;
+  string id = 2;
+}
+
+message GetWorkItemResponse {
+  WorkItem work_item = 1;
+}
+
+message CreateWorkItemRequest {
+  string repo_id = 1;
+  string title = 2;
+  string description = 3;
+  // UNSPECIFIED = task.
+  WorkItemType type = 4;
+  WorkItemPriority priority = 5;
+  repeated string tags = 6;
+  string parent_id = 7;
+}
+
+message CreateWorkItemResponse {
+  WorkItem work_item = 1;
+}
+
+message UpdateWorkItemRequest {
+  string repo_id = 1;
+  // id plus the fields to change.
+  WorkItem work_item = 2;
+  // title, description, status, priority, tags, parent_id, plan,
+  // success_criteria, pinned or archived.
+  google.protobuf.FieldMask update_mask = 3;
+}
+
+message UpdateWorkItemResponse {
+  WorkItem work_item = 1;
+}
+
+message DeleteWorkItemRequest {
+  string repo_id = 1;
+  string id = 2;
+}
+
+message DeleteWorkItemResponse {}
+
+message RunWorkItemRequest {
+  string repo_id = 1;
+  string id = 2;
+  // Empty = the repo's default model.
+  ModelChoice model = 3;
+}
+
+message RunWorkItemResponse {
+  // With the new run first in runs.
+  WorkItem work_item = 1;
+}
