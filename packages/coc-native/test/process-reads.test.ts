@@ -79,6 +79,10 @@ describe('pooled native process reads', () => {
                     title TEXT, custom_title TEXT, last_message_preview TEXT, last_event_at TEXT,
                     pinned_at TEXT, archived INTEGER, metadata TEXT
                 );
+                CREATE TABLE conversation_turns (process_id TEXT, turn_index INTEGER, role TEXT, content TEXT);
+                INSERT INTO conversation_turns VALUES
+                    ('one', 0, 'user', 'question'), ('one', 1, 'assistant', 'Fixed the build'),
+                    ('one', 2, 'assistant', ''), ('one', 3, 'user', 'thanks');
                 CREATE TABLE task_groups (workspace_id TEXT, group_id TEXT, type TEXT);
                 CREATE TABLE task_group_members (
                     id INTEGER PRIMARY KEY, workspace_id TEXT, group_id TEXT, process_id TEXT, linked_at TEXT
@@ -110,6 +114,8 @@ describe('pooled native process reads', () => {
                 .toBe(JSON.stringify(control));
             expect((await db.getProcessSummaries({ workspaceId: 'ws-b' })).rows[0].bot_control_json).toBeNull();
             expect((await db.getProcessSummaries({ workspaceId: 'ws-b' })).rows[0].folder_id).toBeNull();
+            expect((await db.getProcessSummaries({ workspaceId: 'ws-a' })).rows[0].last_reply_preview).toBe('Fixed the build');
+            expect((await db.getProcessSummaries({ workspaceId: 'ws-b' })).rows[0].last_reply_preview).toBeNull();
             expect((await db.getProcessSummaries({ workspaceId: 'ws-a' })).rows[0].thread_resolution_json).toBeNull();
             db.prepare("UPDATE processes SET metadata = json_set(metadata, '$.threadResolution', json(?)) WHERE id = 'one'")
                 .run('{"resolved":true,"at":"2026-02-03T00:00:00.000Z"}');

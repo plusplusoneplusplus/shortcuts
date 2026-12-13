@@ -184,6 +184,8 @@ export interface ProcessSummaryLike {
     pendingAskUserCount?: number;
     /** The chat's last Resolve / Reopen (Projects look). */
     resolution?: ThreadResolution;
+    /** Cleaned start of the latest assistant reply (summaries only). */
+    lastReplyPreview?: string;
 }
 
 /** A Resolve or Reopen mark: `at` is when it was set; later activity reopens a resolved chat. */
@@ -508,4 +510,17 @@ export function seenStampFor(summary: Pick<ProcessSummaryLike, 'status' | 'endTi
 export function isUnread(summary: Pick<ProcessSummaryLike, 'id' | 'status' | 'endTime'>, seen: Readonly<Record<string, string>>): boolean {
     const stamp = seenStampFor(summary);
     return stamp !== null && seen[summary.id] !== stamp;
+}
+
+/**
+ * A thread row's status line: the start of its latest reply, without the
+ * markdown markers a preview keeps (headings, bold, a leading bullet or quote).
+ */
+export function statusLine(preview: string | undefined): string {
+    return (preview ?? '')
+        .replace(/(\*\*|__)/g, '')
+        .replace(/(^|\s)#{1,6}\s+/g, '$1')
+        .replace(/^\s*(?:[-*>]|\d+\.)\s+/, '')
+        .replace(/\s+/g, ' ')
+        .trim();
 }

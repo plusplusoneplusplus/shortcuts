@@ -32,6 +32,15 @@ describe('panelThreads', () => {
         expect(items[1].subtitle).toBe('Started by Add retry');
     });
 
+    it('shows the latest reply as the status line, ahead of the prompt or parent', () => {
+        const live = buildChats([
+            { id: 'c1', title: 'Add retry', promptPreview: 'Add retry to checkout', lastReplyPreview: '## Done **Retry** added', status: 'completed', startTime: '2026-12-10T10:00:00Z' },
+            { id: 't1', title: 'Write tests', lastReplyPreview: 'Running the suite', status: 'running', parentProcessId: 'c1', startTime: '2026-12-10T10:05:00Z' },
+        ]);
+        const items = panelThreads(live, { kind: 'project', project }, null);
+        expect(items.map(i => i.subtitle)).toEqual(['Done Retry added', 'Running the suite']);
+    });
+
     it('lists only the open global chat\'s started threads', () => {
         expect(panelThreads(chats, { kind: 'global' }, 't1').map(i => i.id)).toEqual(['t1']);
         expect(panelThreads(chats, { kind: 'global' }, 'c2')).toEqual([]);
