@@ -12,7 +12,7 @@ import type { Message } from "@bufbuild/protobuf";
  * Describes the file coc/v1/server.proto.
  */
 export const file_coc_v1_server: GenFile = /*@__PURE__*/
-  fileDesc("ChNjb2MvdjEvc2VydmVyLnByb3RvEgZjb2MudjEiEgoQR2V0U2VydmVyUmVxdWVzdCIzChFHZXRTZXJ2ZXJSZXNwb25zZRIeCgZzZXJ2ZXIYASABKAsyDi5jb2MudjEuU2VydmVyIn4KBlNlcnZlchIMCgRuYW1lGAEgASgJEg8KB3ZlcnNpb24YAiABKAkSEAoIaWRlbnRpdHkYAyABKAkSLgoKc3RhcnRlZF9hdBgEIAEoCzIaLmdvb2dsZS5wcm90b2J1Zi5UaW1lc3RhbXASEwoLYXBpX3ZlcnNpb24YBSABKAUyUQoNU2VydmVyU2VydmljZRJACglHZXRTZXJ2ZXISGC5jb2MudjEuR2V0U2VydmVyUmVxdWVzdBoZLmNvYy52MS5HZXRTZXJ2ZXJSZXNwb25zZWIGcHJvdG8z", [file_google_protobuf_timestamp]);
+  fileDesc("ChNjb2MvdjEvc2VydmVyLnByb3RvEgZjb2MudjEiEgoQR2V0U2VydmVyUmVxdWVzdCIzChFHZXRTZXJ2ZXJSZXNwb25zZRIeCgZzZXJ2ZXIYASABKAsyDi5jb2MudjEuU2VydmVyIp4BCgZTZXJ2ZXISDAoEbmFtZRgBIAEoCRIPCgd2ZXJzaW9uGAIgASgJEhAKCGlkZW50aXR5GAMgASgJEi4KCnN0YXJ0ZWRfYXQYBCABKAsyGi5nb29nbGUucHJvdG9idWYuVGltZXN0YW1wEhMKC2FwaV92ZXJzaW9uGAUgASgFEh4KFnVzYWdlX2xpbWl0X2F1dG9fcmV0cnkYBiABKAgyUQoNU2VydmVyU2VydmljZRJACglHZXRTZXJ2ZXISGC5jb2MudjEuR2V0U2VydmVyUmVxdWVzdBoZLmNvYy52MS5HZXRTZXJ2ZXJSZXNwb25zZWIGcHJvdG8z", [file_google_protobuf_timestamp]);
 
 /**
  * @generated from message coc.v1.GetServerRequest
@@ -84,6 +84,14 @@ export type Server = Message<"coc.v1.Server"> & {
    * @generated from field: int32 api_version = 5;
    */
   apiVersion: number;
+
+  /**
+   * Whether chats continue on their own when a provider usage limit resets,
+   * for projects that leave Project.usage_limit_auto_retry unset.
+   *
+   * @generated from field: bool usage_limit_auto_retry = 6;
+   */
+  usageLimitAutoRetry: boolean;
 };
 
 /**

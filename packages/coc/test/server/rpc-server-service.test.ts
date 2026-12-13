@@ -40,6 +40,7 @@ describe('Connect RPC: ServerService', () => {
         expect(info?.identity).toBe('id-123');
         expect(timestampDate(info!.startedAt!).toISOString()).toBe(startedAt.toISOString());
         expect(info?.apiVersion).toBe(API_VERSION);
+        expect(info?.usageLimitAutoRetry).toBe(true);
     });
 
     it('speaks plain Connect JSON over HTTP POST', async () => {

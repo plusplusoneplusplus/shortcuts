@@ -29,4 +29,7 @@ message Server {
   // RPC is added, so clients can tell which features a server supports
   // without parsing the CoC version.
   int32 api_version = 5;
+  // Whether chats continue on their own when a provider usage limit resets,
+  // for projects that leave Project.usage_limit_auto_retry unset.
+  bool usage_limit_auto_retry = 6;
 }

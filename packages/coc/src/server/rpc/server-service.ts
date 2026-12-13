@@ -11,6 +11,8 @@ export interface ServerServiceDeps {
     version: string;
     identity: string;
     startedAt: Date;
+    /** Global `chat.usageLimitAutoRetry` (default on). */
+    usageLimitAutoRetry?: () => boolean;
 }
 
 export function registerServerService(router: ConnectRouter, deps: ServerServiceDeps): void {
@@ -23,6 +25,7 @@ export function registerServerService(router: ConnectRouter, deps: ServerService
                     identity: deps.identity,
                     startedAt: timestampFromDate(deps.startedAt),
                     apiVersion: API_VERSION,
+                    usageLimitAutoRetry: deps.usageLimitAutoRetry?.() ?? true,
                 }),
             });
         },

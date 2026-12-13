@@ -1015,6 +1015,7 @@ export async function createExecutionServer(options: ExecutionServerOptions = {}
             version: readCocVersion(),
             identity: serverIdentity,
             startedAt: new Date(),
+            usageLimitAutoRetry: () => runtimeConfigService.config.chat?.usageLimitAutoRetry ?? true,
         });
         registerProjectService(router, rpcDeps.projects);
         registerChatService(router, { dataDir, store, getLocalBaseUrl: () => localBaseUrl });
