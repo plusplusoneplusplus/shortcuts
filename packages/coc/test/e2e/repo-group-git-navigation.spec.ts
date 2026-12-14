@@ -157,7 +157,14 @@ test.describe('Project Git navigation', () => {
 
             await expect(page.getByTestId(`commit-files-${shortHash}`)).toBeVisible({ timeout: 20_000 });
             await expect(page.getByTestId('commit-files-loading')).toBeHidden({ timeout: 20_000 });
-            await page.locator('[data-testid^="commit-file-"]').first().click();
+            // Scope to this commit's file rows: the Branch changes view the
+            // member lands on has its own file list, and the list root shares
+            // the `commit-file-` prefix.
+            await page
+                .getByTestId(`commit-files-${shortHash}`)
+                .locator('[data-testid^="commit-file-"]:not([data-testid="commit-file-list"]):not([data-testid^="commit-file-comment-badge"])')
+                .first()
+                .click();
 
             await expect(page.getByTestId('file-diff-header')).toBeVisible({ timeout: 20_000 });
             await expect(page.getByTestId('repo-group-view')).toHaveAttribute('data-workspace', groupId);
@@ -186,8 +193,15 @@ test.describe('Project Git navigation', () => {
             // Back through B's file, commit overview and history, then A's file.
             await pageNavButton(page, 'Back').click();
             await expect(gitAddress(page)).toHaveValue(new RegExp(`^coc://git/member/${NAME_B}/${hashB}[0-9a-f]*$`));
+            // B landed on Branch changes, which may auto-select its first
+            // file (one more step); either way Back reaches B's Branch
+            // changes and then A's file.
             await pageNavButton(page, 'Back').click();
-            await expect(gitAddress(page)).toHaveValue(`coc://git/member/${NAME_B}/branch-range`);
+            await expect(gitAddress(page)).toHaveValue(new RegExp(`^coc://git/member/${NAME_B}/branch-range(/[^/]+)?$`));
+            if ((await gitAddress(page).inputValue()) !== `coc://git/member/${NAME_B}/branch-range`) {
+                await pageNavButton(page, 'Back').click();
+                await expect(gitAddress(page)).toHaveValue(`coc://git/member/${NAME_B}/branch-range`);
+            }
             await pageNavButton(page, 'Back').click();
             await expect(gitAddress(page)).toHaveValue(fileAddressA);
             await expect(hostedMember(page)).toHaveAttribute('data-member', memberA, { timeout: 20_000 });
