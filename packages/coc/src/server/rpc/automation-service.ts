@@ -13,12 +13,15 @@ import { isRepoGroupWorkspaceId, resolveRepoGroupMembers } from '../workspaces/r
 import { describeCron, nextCronTime, type ScheduleEntry, type ScheduleManager, type ScheduleRunRecord } from '../schedule/schedule-manager';
 import { normalizeScheduleMode, parseScheduleCreateBody, parseScheduleUpdateBody } from '../schedule/schedule-request-parser';
 import { repoOnBlockError } from '../schedule/repo-schedule-on';
+import { isChatAutomationKey, type ChatAutomations } from './chat-automations';
 
 export interface AutomationServiceDeps {
     dataDir: string;
     store: Pick<ProcessStore, 'getWorkspaces'>;
     manager: Pick<ScheduleManager, 'getSchedules' | 'getSchedule' | 'addSchedule' | 'updateSchedule' | 'removeSchedule'
         | 'removeRepoSchedule' | 'triggerRun' | 'getRunHistory' | 'isRunning' | 'registerWorkspacePath'>;
+    /** A chat's own loops and pull request watches. */
+    chats?: ChatAutomations;
 }
 
 /** The workspace and schedule an automation id names; NotFound when it isn't one. */
@@ -155,6 +158,18 @@ export function registerAutomationService(router: ConnectRouter, deps: Automatio
         });
     }
 
+    /** The chat automation an id names, or undefined for a schedule id. */
+    function chatKey(id: string): { workspaceId: string; key: string } | undefined {
+        const { workspaceId, scheduleId } = decodeId(id);
+        if (!isChatAutomationKey(scheduleId)) {return undefined;}
+        if (!deps.chats) {throw new ConnectError(`automation ${id} not found`, Code.NotFound);}
+        return { workspaceId, key: scheduleId };
+    }
+
+    function notForChats(id: string, verb: string): void {
+        if (chatKey(id)) {throw new ConnectError(`a chat automation can't ${verb}`, Code.FailedPrecondition);}
+    }
+
     async function find(id: string): Promise<{ workspaceId: string; entry: ScheduleEntry }> {
         const { workspaceId, scheduleId } = decodeId(id);
         await ensureLoaded(workspaceId);
@@ -174,14 +189,21 @@ export function registerAutomationService(router: ConnectRouter, deps: Automatio
             } else {
                 workspaceIds = (await deps.store.getWorkspaces()).map(w => w.id);
             }
+            const scoped = !!(req.projectId || req.repoId);
+            const chats = (req.chatId || req.includeChats) && deps.chats
+                ? deps.chats.list(scoped ? [...new Set(workspaceIds)] : undefined, req.chatId)
+                : [];
+            if (req.chatId) {return { automations: chats };}
             const lists = await Promise.all([...new Set(workspaceIds)].map(async workspaceId => {
                 await ensureLoaded(workspaceId).catch(() => { /* unreadable folder: user schedules only */ });
                 return manager.getSchedules(workspaceId).map(s => toAutomation(workspaceId, s, !req.skipLastRun));
             }));
-            return { automations: lists.flat() };
+            return { automations: [...lists.flat(), ...chats] };
         },
 
         async getAutomation(req) {
+            const chat = chatKey(req.id);
+            if (chat) {return { automation: await deps.chats!.get(chat.workspaceId, chat.key, req.id) };}
             const { workspaceId, entry } = await find(req.id);
             return { automation: toAutomation(workspaceId, entry, true) };
         },
@@ -189,6 +211,11 @@ export function registerAutomationService(router: ConnectRouter, deps: Automatio
         async createAutomation(req) {
             if (!!req.projectId === !!req.repoId) {throw new ConnectError('set exactly one of project_id and repo_id', Code.InvalidArgument);}
             if (!req.automation) {throw new ConnectError('automation is required', Code.InvalidArgument);}
+            if (req.chatId) {
+                if (!deps.chats) {throw new ConnectError('chat automations are off on this server', Code.Unimplemented);}
+                return { automation: await deps.chats.create(req) };
+            }
+            if (req.runOnce) {throw new ConnectError('run_once needs chat_id', Code.InvalidArgument);}
             const workspaceId = req.projectId || req.repoId;
             const parsed = parseScheduleCreateBody(scheduleBody(req.automation, undefined));
             if (!parsed.ok) {throw new ConnectError(parsed.error, Code.InvalidArgument);}
@@ -207,6 +234,11 @@ export function registerAutomationService(router: ConnectRouter, deps: Automatio
             const paths = req.updateMask?.paths ?? [];
             const unknown = paths.filter(p => !UPDATABLE.has(p));
             if (paths.length === 0 || unknown.length > 0) {throw new ConnectError(`can't update ${unknown.join(', ') || 'nothing'}`, Code.InvalidArgument);}
+            const chat = chatKey(req.automation.id);
+            if (chat) {
+                if (paths.some(p => p !== 'state')) {throw new ConnectError('a chat automation takes only state', Code.InvalidArgument);}
+                return { automation: await deps.chats!.setState(chat.workspaceId, chat.key, req.automation.id, req.automation.state) };
+            }
             const { workspaceId, entry } = await find(req.automation.id);
             const parsed = parseScheduleUpdateBody(scheduleBody(req.automation, paths));
             if (!parsed.ok) {throw new ConnectError(parsed.error, Code.InvalidArgument);}
@@ -220,6 +252,11 @@ export function registerAutomationService(router: ConnectRouter, deps: Automatio
         },
 
         async deleteAutomation(req) {
+            const chat = chatKey(req.id);
+            if (chat) {
+                await deps.chats!.remove(chat.workspaceId, chat.key, req.id);
+                return {};
+            }
             const { workspaceId, entry } = await find(req.id);
             try {
                 const removed = entry.source === 'repo'
@@ -235,6 +272,7 @@ export function registerAutomationService(router: ConnectRouter, deps: Automatio
         },
 
         async runAutomation(req) {
+            notForChats(req.id, 'run by hand');
             const { workspaceId, entry } = await find(req.id);
             let run: ScheduleRunRecord;
             try {
@@ -247,6 +285,7 @@ export function registerAutomationService(router: ConnectRouter, deps: Automatio
         },
 
         async listAutomationRuns(req) {
+            if (chatKey(req.id)) {return { runs: [] };}
             const { workspaceId, entry } = await find(req.id);
             return { runs: manager.getRunHistory(workspaceId, entry.id).map(toAutomationRun) };
         },

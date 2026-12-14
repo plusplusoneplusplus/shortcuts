@@ -15,6 +15,7 @@ import {
 } from '../repo-detail/unified-right-panel/chatAutomationModel';
 import { runAutomationAction } from '../repo-detail/unified-right-panel/useChatAutomation';
 import { AutomationRow, type AutomationRowActions } from '../repo-detail/unified-right-panel/UnifiedAutomationTab';
+import { triggersApi } from '../../api/chatAutomations';
 
 /** Polling backstop for missed socket events, while the window is visible. */
 const POLL_MS = 30_000;
@@ -41,7 +42,7 @@ export function SystemWatchersSection({ workspaceId }: { workspaceId: string }) 
     const load = useCallback(async () => {
         const seq = ++sequence.current;
         try {
-            const next = await client.triggers.list(workspaceId);
+            const next = await triggersApi(client).list(workspaceId);
             if (seq !== sequence.current) return;
             setTriggers(next);
             setError(null);

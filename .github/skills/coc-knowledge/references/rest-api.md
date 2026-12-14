@@ -286,12 +286,7 @@ authorizes CI only; explicit `ci-and-conflicts` upgrades a matching monitor with
 resetting history. Repairs share durable PR writer admission and never bypass merge
 policies. See [LLM tools](llm-tools.md#create_pull_request) for polling invariants.
 
-| Method | Path | Description |
-|--------|------|-------------|
-| POST | `/api/workspaces/:workspaceId/triggers` | Create/reuse owner PR monitor with `{ processId, event: { type: 'condition-monitor', monitor: 'ci-failure', originId, prId, repairScope?, pollIntervalMs? } }`; unbound owner → `409` |
-| POST | `/api/workspaces/:workspaceId/triggers/repair` | One manual CI repair using the same writer; does not authorize conflicts or arm polling; competing/ambiguous writer → `409` |
-| GET | `/api/workspaces/:workspaceId/triggers` | List monitor scope, persisted repair status and in-flight writer state; triggers bound to (legacy) Sentinel To-dos are never listed |
-| PATCH/DELETE | `/api/workspaces/:workspaceId/triggers/:triggerId` | Pause/resume/disarm; preserves admitted repair ownership until completion |
+These PR watches are served by `AutomationService` as chat automations (`rpc/chat-automations.ts` over `triggers/trigger-ops.ts`), not REST: `CreateAutomation{ chat_id, automation.triggers = [pull_request] }` creates or reuses the chat's watch (`fix_conflicts` = `ci-and-conflicts`); with `run_once` it sends one manual CI repair without conflict authority or polling. `UpdateAutomation` mask `state` pauses/resumes, `DeleteAutomation` disarms (a watch with a fix in flight is kept, disarmed, until it lands). Bound (legacy Sentinel) triggers are never listed. Dashboard: `triggersApi(client)` in `api/chatAutomations.ts`.
 
 ## Task Groups
 
