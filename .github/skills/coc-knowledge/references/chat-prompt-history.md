@@ -28,15 +28,11 @@ Scope and privacy: history is workspace-scoped, so a prompt sent in repo A never
 
 The list is fetched lazily on the first arrow press and cached **60 s** in the browser, shared across all three inputs, so repeated Up presses and switching between inputs on the same workspace cost nothing. The first press swallows the keystroke and kicks off the fetch in the background; the next press picks up the results. The backing SQL is a single `UNION ALL` over indexed columns on `processes` and `conversation_turns`, capped to a small fetch budget.
 
-## REST API
+## RPC
 
-```
-GET /api/prompt-history?workspaceId=<id>&limit=<n>
-```
+`ChatService.ListRecentPrompts { project_id, limit }` returns `{ prompts: ["most recent", …, "oldest"] }`. An empty `project_id` returns no prompts. `limit` defaults to `50` and is capped at `200`.
 
-`workspaceId` is required — missing or empty returns `{ items: [] }`. `limit` defaults to `50`, clamped to `[1, 200]`. Response is `{ "items": ["most recent", …, "oldest"] }`.
-
-The handler is fail-safe: a thrown exception, a missing store method, or a non-array response all collapse to `{ "items": [] }`, so a history hiccup cannot break typing.
+The handler is fail-safe: a thrown exception, a missing store method, or a non-array response all collapse to an empty list, so a history hiccup cannot break typing.
 
 ## Configuration
 
@@ -46,7 +42,7 @@ The feature is on by default and has no preferences. The 60 s cache TTL and 50-i
 
 - `packages/forge/src/process-store.ts` — `getRecentUserPrompts` interface
 - `packages/forge/src/sqlite-process-store.ts` — `UNION ALL` of initial prompts and user follow-up turns; archive filter and dedup
-- `packages/coc/src/server/processes/prompt-history-handler.ts` — `GET /api/prompt-history`
-- `packages/coc-client/src/domains/prompt-history.ts` — typed client
+- `packages/coc/src/server/rpc/chat-groups.ts` — `ChatService.ListRecentPrompts` (default 50, at most 200; any failure answers an empty list)
+- `.../coc-dashboard/src/react/api/chatGroups.ts` — `promptHistoryApi(client)`
 - `.../coc-dashboard/src/react/hooks/useChatPromptHistory.ts` — lazy fetch, 60 s cache, draft preservation, edit-exits-history, edge-cursor gating
 - `.../coc-dashboard/src/react/queue/EnqueueDialog.tsx`, `.../features/chat/NewChatArea.tsx`, `.../features/chat/FollowUpInputArea.tsx`
