@@ -136,7 +136,8 @@ function useLivePullRequestStates(items: ThreadItem[]): ThreadItem[] {
 /** The overview's stages, top to bottom. Resolved starts collapsed. */
 export const THREAD_GROUPS: Array<{ label: string; collapsed?: boolean; matches: (item: ThreadItem) => boolean }> = [
     { label: 'Ready for review', matches: i => !i.resolved && i.state === 'done' && hasPullRequestsToReview(i.pullRequests) },
-    { label: 'Waiting on you', matches: i => !i.resolved && (i.state === 'needs-you' || i.state === 'failed') },
+    { label: 'Failed', matches: i => !i.resolved && i.state === 'failed' },
+    { label: 'Waiting on you', matches: i => !i.resolved && i.state === 'needs-you' },
     { label: 'Working', matches: i => (i.state === 'working' || i.state === 'queued') && !isStalledByOfflineHost(i) },
     { label: 'Offline', matches: isStalledByOfflineHost },
     { label: 'Idle', matches: i => !i.resolved && i.state === 'done' && !hasPullRequestsToReview(i.pullRequests) },

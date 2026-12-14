@@ -24,7 +24,10 @@ import type { CreateTaskInput } from '@plusplusoneplusplus/forge';
 import { createMockSDKService } from '../../helpers/mock-sdk-service';
 import { createMockProcessStore } from '../../helpers/mock-process-store';
 
-const sdkMocks = createMockSDKService();
+const sdkMocks = createMockSDKService({
+    listModelsResult: ['gpt-6-luna', 'gpt-6.1-terra', 'gpt-6.1-sol', 'gpt-6-astra', 'haiku', 'sonnet', 'opus', 'fable']
+        .map(id => ({ id, name: id, supportedReasoningEfforts: ['low', 'medium', 'high', 'xhigh'] })),
+});
 
 vi.mock('@plusplusoneplusplus/coc-agent-sdk', async (importOriginal) => {
     const actual = await importOriginal<typeof import('@plusplusoneplusplus/coc-agent-sdk')>();

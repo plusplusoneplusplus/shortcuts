@@ -168,6 +168,8 @@ export interface ChatDetailProps {
     workspaceId?: string;
     /** Clone-qualified dashboard identity for launches and editor attachment routing. */
     sourceSelectionId?: string;
+    /** The host owns navigation when this chat is shown inside a project thread. */
+    onOpenProcess?: (processId: string) => void;
     /** Pop-out fallback for source routing when no server registry id is present. */
     sourceBaseUrl?: string;
     /** When true (i.e., rendered inside a pop-out window), hides the pop-out button. */
@@ -250,7 +252,7 @@ export interface ChatDetailProps {
     fileLinksCover?: boolean;
 }
 
-export function ChatDetail({ taskId, onBack, workspaceId, sourceSelectionId, sourceBaseUrl, isPopOut = false, openNotePath, variant = 'inline', standalone = false, title, hideModeSelector = false, allowedModes, readOnly = false, pendingPrefix, onClearPendingPrefix, onProcessLoaded, onStartFreshSameContext, startingFreshSameContext = false, searchHighlightQuery, targetTurnIndex, hideHeader = false, onHeaderMetadataChange, hidePlanBanners = false, onNotFound, fileLinksCover = false }: ChatDetailProps) {
+export function ChatDetail({ taskId, onBack, workspaceId, sourceSelectionId, sourceBaseUrl, onOpenProcess, isPopOut = false, openNotePath, variant = 'inline', standalone = false, title, hideModeSelector = false, allowedModes, readOnly = false, pendingPrefix, onClearPendingPrefix, onProcessLoaded, onStartFreshSameContext, startingFreshSameContext = false, searchHighlightQuery, targetTurnIndex, hideHeader = false, onHeaderMetadataChange, hidePlanBanners = false, onNotFound, fileLinksCover = false }: ChatDetailProps) {
     // Per-clone REST client (AC-07): a remote clone's chat reads/writes go to its
     // own server; a local clone keeps the default origin client. All process/
     // queue/notes/canvas/skill calls below are scoped to this chat's workspace.
@@ -2553,13 +2555,17 @@ export function ChatDetail({ taskId, onBack, workspaceId, sourceSelectionId, sou
     }, [processId, forking, workspaceId]);
 
     const openChatProcess = useCallback((targetProcessId: string) => {
+        if (onOpenProcess) {
+            onOpenProcess(targetProcessId);
+            return;
+        }
         if (!standalone) {
-            queueDispatch({ type: 'SELECT_QUEUE_TASK', id: targetProcessId, repoId: workspaceId });
+            queueDispatch({ type: 'SELECT_QUEUE_TASK', id: targetProcessId, repoId: sourceSelectionId ?? workspaceId });
         }
         if (workspaceId) {
-            location.hash = '#repos/' + encodeURIComponent(workspaceId) + '/activity/' + encodeURIComponent(targetProcessId);
+            location.hash = '#repos/' + encodeURIComponent(sourceSelectionId ?? workspaceId) + '/activity/' + encodeURIComponent(targetProcessId);
         }
-    }, [standalone, workspaceId, queueDispatch]);
+    }, [standalone, workspaceId, sourceSelectionId, onOpenProcess, queueDispatch]);
 
     // Re-run a failed task from its original payload in a new chat, optionally
     // on another provider. Enqueues a fresh copy server-side and navigates to it.
@@ -2577,7 +2583,7 @@ export function ChatDetail({ taskId, onBack, workspaceId, sourceSelectionId, sou
         } finally {
             setRetryingTask(false);
         }
-    }, [retryingTask, bareTaskId, openChatProcess]);
+    }, [retryingTask, bareTaskId, client, openChatProcess]);
     const handleRetrySameTask = useCallback(() => { void handleRetryTask(); }, [handleRetryTask]);
 
     // User follow-ups after the first message; a restart re-sends only the first.

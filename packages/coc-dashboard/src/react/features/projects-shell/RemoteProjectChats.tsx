@@ -606,10 +606,11 @@ export function RemoteSandboxChat({ taskId, workspaceId, baseUrl, selectionId, c
     );
 }
 
-export function RemoteChatPane({ project, linkId, processId, embedded = false, onHeaderMetadataChange, onRemoved }: {
+export function RemoteChatPane({ project, linkId, processId, embedded = false, onHeaderMetadataChange, onRemoved, onOpenProcess }: {
     project: ShellProject;
     /** After Remove from project: the host closes the thread. Default: go to the project. */
     onRemoved?: () => void;
+    onOpenProcess?: (processId: string) => void;
     linkId: string;
     /** Another chat in the link's sandbox (a thread the linked chat started); default the linked chat. */
     processId?: string | null;
@@ -617,7 +618,10 @@ export function RemoteChatPane({ project, linkId, processId, embedded = false, o
     embedded?: boolean;
     onHeaderMetadataChange?: (meta: ChatHeaderMetadata | null) => void;
 }) {
-    const chatProps = embedded ? { standalone: true, hideHeader: true, onHeaderMetadataChange, fileLinksCover: true } : {};
+    const chatProps = {
+        onOpenProcess: onOpenProcess ?? ((id: string) => { window.location.hash = remoteChatHash(project.selectionId, linkId, id); }),
+        ...(embedded ? { standalone: true, hideHeader: true, onHeaderMetadataChange, fileLinksCover: true } : {}),
+    };
     const { chats, error, reload } = useRemoteProjectChats(project.workspaceId, project.baseUrl);
     const chat = chats?.find(c => c.id === linkId) ?? null;
     const [forgetError, setForgetError] = useState<string | null>(null);

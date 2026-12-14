@@ -41,6 +41,7 @@ export function ThreadStateBadge({ state }: { state: ThreadState }) {
 
 const STAGE_BADGE: Record<ThreadStage, string> = {
     review: 'text-[#15803d] bg-[#f0fdf4] dark:text-[#86efac] dark:bg-[#052e16]',
+    failed: 'text-[#dc2626] bg-[#fef2f2] dark:text-[#fca5a5] dark:bg-[#450a0a]',
     waiting: 'text-[#9a3412] bg-[#fff7ed] dark:text-[#fdba74] dark:bg-[#431407]',
     working: 'text-[#4a3bcc] bg-[#f2f1fd] dark:text-[#93c5fd] dark:bg-[#172554]',
     idle: 'text-[#525252] bg-[#f4f4f5] dark:text-[#d4d4d4] dark:bg-[#2d2d2d]',
@@ -49,6 +50,7 @@ const STAGE_BADGE: Record<ThreadStage, string> = {
 
 const STAGE_DOT: Record<ThreadStage, string> = {
     review: 'bg-[#16a34a]',
+    failed: 'bg-[#dc2626]',
     waiting: 'bg-[#c2410c]',
     working: 'bg-[#5b4bdb] animate-pulse',
     idle: 'border-[1.5px] border-[#a3a3a3] bg-transparent',
@@ -85,7 +87,7 @@ export function ThreadStageDot({ stage, failed = false, host, className }: { sta
     );
 }
 
-/** A chat's Projects-look stage (Working, Waiting on you, Ready for review, Idle, Resolved). */
+/** A chat's Projects-look stage (Working, Waiting on you, Failed, Ready for review, Idle, Resolved). */
 export function ThreadStageBadge({ stage }: { stage: ThreadStage }) {
     return (
         <span data-thread-stage={stage} className={cn('inline-flex flex-none items-center rounded-full px-2 py-px text-[11px] font-semibold', STAGE_BADGE[stage])}>
