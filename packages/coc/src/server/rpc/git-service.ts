@@ -23,6 +23,13 @@ import { gitCharToStatus } from '../git/git-response';
 import { resolveWorkingTreePath } from '../git/working-tree-file-content';
 import { gitReadOps } from '../git/git-read-ops';
 import type { AutoPullStatus } from '../git/auto-pull-manager';
+import { GitPatchTransferService } from '../git/git-patch-transfer-service';
+import { GitRebaseReorderService, type RebaseReorderQueueBridge } from '../git/git-rebase-reorder-service';
+import { generateCommitMessage } from '../git/commit-message-generator';
+import { createCommitChatOps, type CommitChatOps } from '../git/commit-chat-ops';
+import { resolveDefaultModel } from '../preferences/repository';
+import { createWorktreeOps } from '../worktree/worktree-ops';
+import type { WorktreeMetadata } from '@plusplusoneplusplus/coc-client';
 import { NotesGitError, notesGitOps } from '../notes/git/notes-git-ops';
 import type { NotesGitTimerManager } from '../notes/git/notes-git-timer-manager';
 
@@ -35,7 +42,14 @@ export interface GitServiceDeps {
     notesGitTimerManager?: NotesGitTimerManager;
     /** Answers GetStatus.auto_pull; left out when absent. */
     autoPullManager?: { getStatus(workspaceId: string): AutoPullStatus };
+    /** Queue that runs Run{rebase_reorder}'s AI task; the op is refused without it. */
+    bridge?: RebaseReorderQueueBridge;
+    /** The opt-in git worktree execution flag behind ListWorktrees and Run{remove_worktree}. */
+    getGitWorktreeExecutionEnabled?: () => boolean;
 }
+
+/** One patch source commit in the git-op metadata shape the patch transfer records. */
+interface PatchCommitMeta { hash: string; subject?: string; author?: { name?: string; email?: string; date?: string } }
 
 type RunAnswer = MessageInitShape<typeof RunResponseSchema>;
 
@@ -131,6 +145,16 @@ export function createGitService(deps: GitServiceDeps): ServiceImpl<typeof GitSe
     const runner = new GitOperationRunner({ gitOpsStore, getWsServer: deps.getWsServer });
     const broadcast = (ws: WorkspaceInfo, reason: string) => deps.getWsServer?.()?.broadcastGitChanged(ws.id, reason);
     const changed = (ws: WorkspaceInfo, reason: string) => { runner.invalidateCache(ws.id); runner.broadcast(ws.id, reason); };
+    const patchTransfer = new GitPatchTransferService({ branchService: branches, store: deps.store, runner });
+    const rebaseReorder = new GitRebaseReorderService({ runner, bridge: deps.bridge });
+    const worktrees = createWorktreeOps({ store: deps.store, dataDir: deps.dataDir, getGitWorktreeExecutionEnabled: deps.getGitWorktreeExecutionEnabled });
+    let commitChatOps: CommitChatOps | undefined;
+    const commitChats = () => (commitChatOps ??= createCommitChatOps({ store: deps.store, db: deps.store.getDatabase() }));
+    /** The chat bound to a commit; undefined when none or the store has no bindings table. */
+    const boundChat = (workspaceId: string, sha: string | undefined): string | undefined => {
+        if (!sha || !/^[a-f0-9]{4,40}$/.test(sha)) {return undefined;}
+        try { return commitChats().get(workspaceId, sha); } catch { return undefined; }
+    };
 
     const workspace = async (id: string): Promise<WorkspaceInfo> => {
         required(id, 'repo_id');
@@ -173,6 +197,35 @@ export function createGitService(deps: GitServiceDeps): ServiceImpl<typeof GitSe
                 default: throw new ConnectError('op is required', Code.InvalidArgument);
             }
         });
+    }
+
+    async function applyPatch(ws: WorkspaceInfo, op: Extract<RunRequest['op'], { case: 'applyPatch' }>['value']): Promise<RunAnswer> {
+        const src = op.source;
+        const commits: PatchCommitMeta[] = (src?.commits ?? []).map(c => ({
+            hash: c.sha,
+            ...(c.subject ? { subject: c.subject } : {}),
+            author: { name: c.author || undefined, email: c.authorEmail || undefined, date: c.authoredAt ? new Date(Number(c.authoredAt.seconds) * 1000).toISOString() : undefined },
+        }));
+        const { status, payload } = await patchTransfer.applyPatch(ws, {
+            patch: { format: 'format-patch', body: op.patch },
+            stashAndContinue: op.stash,
+            ...(src?.serverId ? { sourceServer: { id: src.serverId, ...(src.serverLabel ? { label: src.serverLabel } : {}) } } : {}),
+            ...(src?.repoId ? { sourceWorkspace: { id: src.repoId, ...(src.repoName ? { name: src.repoName } : {}) } } : {}),
+            ...(commits.length ? { sourceCommit: commits[0], sourceCommits: commits } : {}),
+            ...(src ? { normalizedSourceRemoteUrl: src.normalizedRemoteUrl || null, sourceRepoName: src.repoSlug || undefined } : {}),
+        });
+        const p = payload as Record<string, any>;
+        if (status === 200) {
+            return {
+                success: true, sha: p.newCommitHash ?? '', targetBranch: p.targetBranch ?? '', stashed: p.stashed === true,
+                appliedCount: p.appliedCount ?? commits.length, jobId: p.operation?.id ?? '',
+            };
+        }
+        return {
+            success: false, message: String(p.error ?? 'Patch apply failed'), dirty: p.dirty === true, conflicts: p.conflicts === true,
+            stashed: p.stashed === true, appliedCount: p.appliedCount ?? 0, code: typeof p.code === 'string' ? p.code : '',
+            conflictPaths: Array.isArray(p.conflictFiles) ? p.conflictFiles : [],
+        };
     }
 
     async function run(ws: WorkspaceInfo, op: RunRequest['op']): Promise<RunAnswer> {
@@ -408,6 +461,35 @@ export function createGitService(deps: GitServiceDeps): ServiceImpl<typeof GitSe
                 changed(ws, `${operation}-abort`);
                 return { success: true };
             }
+            case 'rebaseReorder': {
+                const { jobId, taskId } = await rebaseReorder.start(ws, op.value.shas);
+                return { success: true, jobId, taskId };
+            }
+            case 'applyPatch':
+                return applyPatch(ws, op.value);
+            case 'generateMessage': {
+                const context = await workingTree.getCommitContext(root);
+                const summary = { commitMode: context.mode, fileCount: context.files.length };
+                if (context.files.length === 0) {return { success: false, message: 'Nothing to commit', ...summary };}
+                const model = op.value.model.trim() || (deps.dataDir ? resolveDefaultModel(deps.dataDir, ws.id, 'quickAsk') : undefined);
+                const result = await generateCommitMessage(root, context, { model });
+                if (!result.success) {throw new ConnectError(result.error ?? 'Could not write a commit message', result.unavailable ? Code.Unavailable : Code.Internal);}
+                return { success: true, generatedMessage: result.message, ...summary };
+            }
+            case 'bindChat':
+                commitChats().bind(ws.id, op.value.sha, op.value.chatId);
+                return { success: true, chatId: op.value.chatId };
+            case 'unbindChat':
+                commitChats().unbind(ws.id, op.value);
+                return { success: true };
+            case 'rebindChat':
+                return { success: true, chatId: await commitChats().rebind(ws.id, op.value.oldSha, op.value.newSha) };
+            case 'freshChat':
+                return { success: true, chatId: (await commitChats().fresh(ws.id, op.value)) ?? '' };
+            case 'removeWorktree': {
+                const removed = await worktrees.remove(ws.id, op.value);
+                return { success: true, worktree: toWorktree(removed.worktree), alreadyRemoved: removed.alreadyCleaned };
+            }
             default:
                 throw new ConnectError('op is required', Code.InvalidArgument);
         }
@@ -572,8 +654,9 @@ export function createGitService(deps: GitServiceDeps): ServiceImpl<typeof GitSe
                 ]);
                 if (commitRead.status === 'rejected') {throw commitRead.reason;}
                 if (filesRead.status === 'rejected') {throw filesRead.reason;}
+                const chatId = boundChat(ws.id, commitRead.value.hash) ?? boundChat(ws.id, req.sha) ?? '';
                 return {
-                    commit: create(CommitSchema, { ...toCommit(commitRead.value), authorEmail: commitRead.value.authorEmail }),
+                    commit: create(CommitSchema, { ...toCommit(commitRead.value), authorEmail: commitRead.value.authorEmail, chatId }),
                     files: filesRead.value.files.map((f: { path: string; oldPath?: string; status: string; additions?: number; deletions?: number }) =>
                         toFileChange({ filePath: f.path, oldPath: f.oldPath, status: f.status, stage: '', additions: f.additions, deletions: f.deletions })),
                 };
@@ -650,6 +733,33 @@ export function createGitService(deps: GitServiceDeps): ServiceImpl<typeof GitSe
             };
         },
 
+        async exportPatch(req) {
+            const ws = await workspace(req.repoId);
+            if (req.shas.length === 0) {throw new ConnectError('shas is required', Code.InvalidArgument);}
+            return withConnectErrors(async () => {
+                const out = await patchTransfer.exportPatch(ws, { hashes: req.shas }) as {
+                    sourceWorkspace: { id: string; name?: string }; sourceCommits: PatchCommitMeta[];
+                    normalizedSourceRemoteUrl: string | null; sourceRepoName: string; patch: { body: string };
+                };
+                return {
+                    patch: out.patch.body,
+                    source: {
+                        repoId: out.sourceWorkspace.id, repoName: out.sourceWorkspace.name ?? '',
+                        normalizedRemoteUrl: out.normalizedSourceRemoteUrl ?? '', repoSlug: out.sourceRepoName,
+                        commits: out.sourceCommits.map(c => ({
+                            sha: c.hash, subject: c.subject ?? '', author: c.author?.name ?? '', authorEmail: c.author?.email ?? '',
+                            authoredAt: ts(c.author?.date),
+                        })),
+                    },
+                };
+            });
+        },
+
+        async listWorktrees(req) {
+            const ws = await workspace(req.repoId);
+            return { worktrees: (await worktrees.list(ws.id)).map(toWorktree) };
+        },
+
         async readRevision(req) {
             if (!req.notes) {throw new ConnectError('ReadRevision is only on notes for now; use FileService.GetFile', Code.InvalidArgument);}
             return notes(req.repoId, async ops => ({ content: await ops.readRevision(req.sha, req.path) }));
@@ -665,6 +775,14 @@ export function createGitService(deps: GitServiceDeps): ServiceImpl<typeof GitSe
                 throw connectError(err);
             }
         },
+    };
+}
+
+function toWorktree(w: WorktreeMetadata) {
+    return {
+        id: w.id, path: w.path, branch: w.branch, baseRef: w.baseRef ?? '', baseSha: w.baseSha, createdAt: ts(w.createdAt),
+        sourceDirty: w.sourceDirty, sourceDirtyWarning: w.sourceDirtyWarning ?? '', chatId: w.processId ?? '',
+        ralphSessionId: w.ralphSessionId ?? '', status: w.status, cleanedAt: ts(w.cleanedAt),
     };
 }
 

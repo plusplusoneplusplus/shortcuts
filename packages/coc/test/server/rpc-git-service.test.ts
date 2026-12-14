@@ -11,6 +11,8 @@ import { createRpcHandler } from '../../src/server/rpc/rpc-handler';
 import { registerGitService } from '../../src/server/rpc/git-service';
 import { gitCache } from '../../src/server/git/git-cache';
 import { createMockProcessStore } from './helpers/mock-process-store';
+import { NativeDatabase } from '@plusplusoneplusplus/coc-native';
+import { initializeDatabase } from '@plusplusoneplusplus/forge';
 
 function git(cwd: string, ...args: string[]): string {
     return execFileSync('git', args, { cwd, encoding: 'utf-8', env: { ...process.env, GIT_AUTHOR_NAME: 'Dev', GIT_AUTHOR_EMAIL: 'dev@example.com', GIT_COMMITTER_NAME: 'Dev', GIT_COMMITTER_EMAIL: 'dev@example.com' } }).trim();
@@ -21,6 +23,7 @@ describe('Connect RPC: GitService', () => {
     let repo: string;
     let rpcServer: http.Server;
     let baseUrl: string;
+    let store: ReturnType<typeof createMockProcessStore>;
 
     beforeEach(async () => {
         tmp = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'rpc-git-')));
@@ -37,8 +40,11 @@ describe('Connect RPC: GitService', () => {
         git(repo, 'push', '-u', 'origin', 'main');
         git(remote, 'symbolic-ref', 'HEAD', 'refs/heads/main');
         git(repo, 'remote', 'set-head', 'origin', 'main');
-        const store = createMockProcessStore();
+        store = createMockProcessStore();
         (store.getWorkspaces as any).mockResolvedValue([{ id: 'ws1', name: 'Repo', rootPath: repo }]);
+        const db = new NativeDatabase(':memory:');
+        initializeDatabase(db);
+        (store as any).getDatabase = () => db;
         const handleRpc = createRpcHandler(router => registerGitService(router, { store, dataDir: tmp }));
         rpcServer = http.createServer((req, res) => { if (!handleRpc(req, res)) { res.writeHead(404); res.end(); } });
         await new Promise<void>(resolve => rpcServer.listen(0, '127.0.0.1', resolve));
@@ -140,5 +146,50 @@ describe('Connect RPC: GitService', () => {
         await expect(client().run({ repoId: 'ws1' })).rejects.toMatchObject({ code: Code.InvalidArgument });
         await expect(client().run({ repoId: 'ws1', op: { case: 'commit', value: { message: ' ' } } })).rejects.toMatchObject({ code: Code.InvalidArgument });
         await expect(client().run({ repoId: 'ws1', op: { case: 'discard', value: { paths: [] } } })).rejects.toMatchObject({ code: Code.InvalidArgument });
+    });
+
+    it('binds a chat to a commit, shows it on GetCommit, moves it and clears it', async () => {
+        const c = client();
+        const head = git(repo, 'rev-parse', 'HEAD');
+        const first = git(repo, 'rev-parse', 'HEAD~1');
+        expect((await c.getCommit({ repoId: 'ws1', sha: head, skipFiles: true })).commit?.chatId).toBe('');
+        expect(await c.run({ repoId: 'ws1', op: { case: 'bindChat', value: { sha: head, chatId: 'task-1' } } })).toMatchObject({ success: true, chatId: 'task-1' });
+        expect((await c.getCommit({ repoId: 'ws1', sha: head, skipFiles: true })).commit?.chatId).toBe('task-1');
+        expect((await c.run({ repoId: 'ws1', op: { case: 'rebindChat', value: { oldSha: head, newSha: first } } })).chatId).toBe('task-1');
+        expect((await c.getCommit({ repoId: 'ws1', sha: first, skipFiles: true })).commit?.chatId).toBe('task-1');
+        await expect(c.run({ repoId: 'ws1', op: { case: 'rebindChat', value: { oldSha: head, newSha: first } } })).rejects.toMatchObject({ code: Code.NotFound });
+        await expect(c.run({ repoId: 'ws1', op: { case: 'bindChat', value: { sha: 'zz', chatId: 'x' } } })).rejects.toMatchObject({ code: Code.InvalidArgument });
+        await c.run({ repoId: 'ws1', op: { case: 'unbindChat', value: first } });
+        expect((await c.getCommit({ repoId: 'ws1', sha: first, skipFiles: true })).commit?.chatId).toBe('');
+        await expect(c.run({ repoId: 'ws1', op: { case: 'freshChat', value: first } })).rejects.toMatchObject({ code: Code.NotFound });
+    });
+
+    it('exports commits as a patch and applies it to another clone of the same repo', async () => {
+        const c = client();
+        const head = git(repo, 'rev-parse', 'HEAD');
+        const exported = await c.exportPatch({ repoId: 'ws1', shas: [head] });
+        expect(exported.patch).toContain('Subject: [PATCH] second');
+        expect(exported.source).toMatchObject({ repoId: 'ws1', repoName: 'Repo', commits: [{ sha: head, subject: 'second' }] });
+        // A second clone, one commit behind, takes the patch.
+        const other = path.join(tmp, 'other');
+        git(tmp, 'clone', path.join(tmp, 'remote.git'), other);
+        git(other, 'reset', '--hard', 'HEAD~1');
+        (store.getWorkspaces as any).mockResolvedValue([{ id: 'ws1', name: 'Repo', rootPath: repo }, { id: 'ws2', name: 'Other', rootPath: other }]);
+        const applied = await c.run({ repoId: 'ws2', op: { case: 'applyPatch', value: { patch: exported.patch, source: exported.source } } });
+        expect(applied).toMatchObject({ success: true, targetBranch: 'main', appliedCount: 1, stashed: false });
+        expect(git(other, 'log', '-1', '--format=%s')).toBe('second');
+        expect((await c.getOperation({ repoId: 'ws2', id: applied.jobId })).operation?.kind).toBe('cherry-pick-transfer');
+        // No source identity: refused before anything changes.
+        const refused = await c.run({ repoId: 'ws2', op: { case: 'applyPatch', value: { patch: exported.patch } } });
+        expect(refused).toMatchObject({ success: false, code: 'repo-mismatch' });
+    });
+
+    it('refuses a commit message with nothing to commit, lists no worktrees while off, and needs a queue to reorder', async () => {
+        const c = client();
+        expect(await c.run({ repoId: 'ws1', op: { case: 'generateMessage', value: {} } })).toMatchObject({ success: false, message: 'Nothing to commit', fileCount: 0 });
+        expect((await c.listWorktrees({ repoId: 'ws1' })).worktrees).toEqual([]);
+        await expect(c.run({ repoId: 'ws1', op: { case: 'removeWorktree', value: 'wt-1' } })).rejects.toMatchObject({ code: Code.InvalidArgument });
+        await expect(c.run({ repoId: 'ws1', op: { case: 'rebaseReorder', value: { shas: [] } } })).rejects.toMatchObject({ code: Code.InvalidArgument });
+        await expect(c.run({ repoId: 'ws1', op: { case: 'rebaseReorder', value: { shas: [git(repo, 'rev-parse', 'HEAD')] } } })).rejects.toMatchObject({ code: Code.Aborted });
     });
 });

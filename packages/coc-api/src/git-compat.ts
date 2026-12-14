@@ -6,12 +6,58 @@
  * for a branch with nothing to compare. Lets the dashboard move onto the RPC
  * without changing its git shapes. Browser-safe.
  */
-import type { Client } from '@connectrpc/connect';
-import { timestampDate, type Timestamp } from '@bufbuild/protobuf/wkt';
+import { Code, ConnectError, type Client } from '@connectrpc/connect';
+import { timestampDate, timestampFromDate, type Timestamp } from '@bufbuild/protobuf/wkt';
 import {
     ChangeStage, CompareBase, FileStatus,
-    type Commit, type DiffResponse, type FileChange, type GitService, type Operation,
+    type Commit, type DiffResponse, type FileChange, type GitService, type Operation, type PatchSource, type Worktree,
 } from './gen/coc/v1/git_pb';
+
+/**
+ * A refused git write with the REST error body (`error`, `dirty`, `conflicts`,
+ * `code`, ...) and status, so callers that read `err.status` / `err.body`
+ * keep working.
+ */
+export class GitRunError extends Error {
+    constructor(readonly status: number, readonly body: Record<string, unknown>) {
+        super(String(body.error ?? 'Git operation failed'));
+        this.name = 'GitRunError';
+    }
+}
+
+/** REST git-op metadata for a patch commit. */
+interface PatchCommitJson { hash: string; subject?: string; author?: { name?: string; email?: string; date?: string } }
+interface PatchSourceJson {
+    sourceServer?: { id: string; label?: string };
+    sourceWorkspace?: { id: string; name?: string };
+    sourceCommit?: PatchCommitJson;
+    sourceCommits?: PatchCommitJson[];
+    normalizedSourceRemoteUrl?: string | null;
+    sourceRepoName?: string;
+}
+
+const patchCommitJson = (c: PatchSource['commits'][number]): PatchCommitJson => ({
+    hash: c.sha,
+    ...(c.subject ? { subject: c.subject } : {}),
+    author: {
+        ...(c.author ? { name: c.author } : {}),
+        ...(c.authorEmail ? { email: c.authorEmail } : {}),
+        ...(c.authoredAt ? { date: iso(c.authoredAt) } : {}),
+    },
+});
+
+export function worktreeJson(repoId: string, w: Worktree) {
+    return {
+        id: w.id, workspaceId: repoId, path: w.path, branch: w.branch,
+        ...(w.baseRef ? { baseRef: w.baseRef } : {}),
+        baseSha: w.baseSha, createdAt: iso(w.createdAt), sourceDirty: w.sourceDirty,
+        ...(w.sourceDirtyWarning ? { sourceDirtyWarning: w.sourceDirtyWarning } : {}),
+        ...(w.chatId ? { processId: w.chatId } : {}),
+        ...(w.ralphSessionId ? { ralphSessionId: w.ralphSessionId } : {}),
+        status: w.status as 'active' | 'cleaned',
+        ...(w.cleanedAt ? { cleanedAt: iso(w.cleanedAt) } : {}),
+    };
+}
 
 export type GitRangeBase = 'default-branch' | 'upstream';
 export type GitChangeStage = 'staged' | 'unstaged' | 'untracked';
@@ -255,6 +301,127 @@ export function createGitFacade(rpc: Client<typeof GitService>) {
         async getOperation(repoId: string, jobId: string) {
             const r = await rpc.getOperation({ repoId, id: jobId });
             return operationJson(repoId, r.operation!);
+        },
+
+        // ---- writes ----
+
+        /** Commits as one format-patch mailbox (oldest first), in the REST export shape. */
+        async exportCommitPatches(repoId: string, hashes: string[]) {
+            const r = await rpc.exportPatch({ repoId, shas: hashes });
+            const src = r.source;
+            const commits = (src?.commits ?? []).map(patchCommitJson);
+            return {
+                sourceWorkspace: { id: src?.repoId || repoId, ...(src?.repoName ? { name: src.repoName } : {}) },
+                sourceCommit: commits[0],
+                sourceCommits: commits,
+                normalizedSourceRemoteUrl: src?.normalizedRemoteUrl || null,
+                sourceRepoName: src?.repoSlug ?? '',
+                patch: { format: 'format-patch' as const, body: r.patch },
+            };
+        },
+
+        /**
+         * Apply a format-patch to this repo. A refusal throws GitRunError with
+         * the REST body (`dirty`, `conflicts`, `code: 'repo-mismatch'`, `appliedCount`).
+         */
+        async applyCommitPatch(repoId: string, req: PatchSourceJson & { patch: { body: string }; stashAndContinue?: boolean }) {
+            const commits = req.sourceCommits ?? (req.sourceCommit ? [req.sourceCommit] : []);
+            const r = await rpc.run({
+                repoId,
+                op: {
+                    case: 'applyPatch',
+                    value: {
+                        patch: req.patch.body,
+                        stash: req.stashAndContinue === true,
+                        source: {
+                            serverId: req.sourceServer?.id ?? '', serverLabel: req.sourceServer?.label ?? '',
+                            repoId: req.sourceWorkspace?.id ?? '', repoName: req.sourceWorkspace?.name ?? '',
+                            normalizedRemoteUrl: req.normalizedSourceRemoteUrl ?? '', repoSlug: req.sourceRepoName ?? '',
+                            commits: commits.map(c => ({
+                                sha: c.hash, subject: c.subject ?? '', author: c.author?.name ?? '', authorEmail: c.author?.email ?? '',
+                                ...(c.author?.date ? { authoredAt: timestampFromDate(new Date(c.author.date)) } : {}),
+                            })),
+                        },
+                    },
+                },
+            });
+            if (!r.success) {
+                throw new GitRunError(r.code ? 400 : 409, {
+                    error: r.message,
+                    ...(r.dirty ? { dirty: true } : {}),
+                    ...(r.conflicts ? { conflicts: true } : {}),
+                    ...(r.code ? { code: r.code } : {}),
+                    ...(r.stashed ? { stashed: true } : {}),
+                    ...(r.appliedCount ? { appliedCount: r.appliedCount } : {}),
+                    ...(r.conflictPaths.length ? { conflictFiles: r.conflictPaths } : {}),
+                });
+            }
+            const operation = r.jobId ? await rpc.getOperation({ repoId, id: r.jobId }).then(o => o.operation, () => undefined) : undefined;
+            return {
+                success: true as const,
+                targetWorkspace: { id: repoId },
+                targetBranch: r.targetBranch || null,
+                targetHead: r.sha,
+                newCommitHash: r.sha,
+                stashed: r.stashed,
+                appliedCount: r.appliedCount,
+                operation: operation ? operationJson(repoId, operation) : { id: r.jobId, workspaceId: repoId, op: 'cherry-pick-transfer', status: 'success', startedAt: '' },
+            };
+        },
+
+        /** AI-driven reorder of unpushed commits (oldest first); follow `jobId` with getOperation. */
+        async rebaseReorder(repoId: string, commits: string[]) {
+            const r = await rpc.run({ repoId, op: { case: 'rebaseReorder', value: { shas: commits } } });
+            return { jobId: r.jobId, taskId: r.taskId };
+        },
+
+        /** AI commit message for what a commit would take now; "Nothing to commit" throws GitRunError 400. */
+        async generateCommitMessage(repoId: string, req: { model?: string } = {}) {
+            const r = await rpc.run({ repoId, op: { case: 'generateMessage', value: { model: req.model ?? '' } } });
+            const summary = { mode: (r.commitMode || 'staged') as 'staged' | 'all', fileCount: r.fileCount };
+            if (!r.success) {throw new GitRunError(400, { error: r.message, ...summary });}
+            return { message: r.generatedMessage, ...summary };
+        },
+
+        /** The chat bound to a commit; GitRunError 404 when none. */
+        async getCommitChatBinding(repoId: string, commitHash: string) {
+            let chatId = '';
+            try {
+                chatId = (await rpc.getCommit({ repoId, sha: commitHash, skipFiles: true })).commit?.chatId ?? '';
+            } catch (err) {
+                if (!(err instanceof ConnectError && err.code === Code.NotFound)) {throw err;}
+            }
+            if (!chatId) {throw new GitRunError(404, { error: 'Binding not found' });}
+            return { commitHash, taskId: chatId };
+        },
+
+        async createCommitChatBinding(repoId: string, commitHash: string, taskId: string) {
+            await rpc.run({ repoId, op: { case: 'bindChat', value: { sha: commitHash, chatId: taskId } } });
+            return { commitHash, taskId };
+        },
+
+        async deleteCommitChatBinding(repoId: string, commitHash: string) {
+            await rpc.run({ repoId, op: { case: 'unbindChat', value: commitHash } });
+        },
+
+        async rebindCommitChatBinding(repoId: string, oldHash: string, newHash: string) {
+            const r = await rpc.run({ repoId, op: { case: 'rebindChat', value: { oldSha: oldHash, newSha: newHash } } });
+            return { oldHash, newHash, taskId: r.chatId };
+        },
+
+        async startFreshCommitChat(repoId: string, commitHash: string) {
+            const r = await rpc.run({ repoId, op: { case: 'freshChat', value: commitHash } });
+            return { commitHash, archivedTaskId: r.chatId || null };
+        },
+
+        async listWorktrees(repoId: string) {
+            const r = await rpc.listWorktrees({ repoId });
+            return { worktrees: r.worktrees.map(w => worktreeJson(repoId, w)) };
+        },
+
+        async cleanupWorktree(repoId: string, worktreeId: string) {
+            const r = await rpc.run({ repoId, op: { case: 'removeWorktree', value: worktreeId } });
+            return { worktree: worktreeJson(repoId, r.worktree!), alreadyCleaned: r.alreadyRemoved };
         },
     };
 }

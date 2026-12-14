@@ -126,6 +126,7 @@ import { registerRalphResumeRoutes } from './ralph-resume-routes';
 import { registerRalphInputRoutes } from './ralph-input-routes';
 import { registerRalphSubmitRoutes } from './ralph-submit-routes';
 import { registerWorktreeRoutes } from './worktree-routes';
+import type { GitServiceDeps } from '../rpc/git-service';
 import { registerRemoteProjectChatRoutes, registerSandboxRoutes } from '../sandboxes/sandbox-routes';
 import { RemoteProjectChats, projectCopySource } from '../sandboxes/remote-project-chats';
 import { readRepoGroup, updateRepoGroup } from '../workspaces/repo-group-workspace';
@@ -297,6 +298,7 @@ export interface RpcRouteDeps {
     dreams: DreamOps;
     stats: StatsOps;
     promptSuggestions: PromptSuggestionOps;
+    gitWrites: Pick<GitServiceDeps, 'bridge' | 'getGitWorktreeExecutionEnabled'>;
 }
 
 export function registerAllRoutes(routes: Route[], opts: RegisterRoutesOptions): { teamsMessagingManager: TeamsMessagingManager; whatsappMessagingManager: WhatsAppMessagingManager; workItemGitHubPullPoller: WorkItemGitHubPullPoller; workItemAzureBoardsPullPoller: WorkItemAzureBoardsPullPoller; autoPullManager: AutoPullManager; agentProvidersQuotaCache?: AgentProvidersQuotaCache; quotaPauseWatcher?: QuotaPauseWatcher; activeWorkspaceBackgroundRefresher: ActiveWorkspaceBackgroundRefresher; dreamIdleScheduler: DreamIdleScheduler; repoTreeService: RepoTreeService; startupReady: Promise<void>; teamsIc3OwnCommands?: ReturnType<typeof createTeamsIc3OwnCommandsRuntime>; teamsReactions?: { dispose(): Promise<void> }; canvasMutations: ReturnType<typeof registerCanvasRoutes>; remoteServerRuntime: RemoteServerSource; rpc: RpcRouteDeps } {
@@ -1516,6 +1518,7 @@ export function registerAllRoutes(routes: Route[], opts: RegisterRoutesOptions):
         startupReady: Promise.all([remoteResultsReady, remoteReturnReady]).then(() => undefined),
         teamsIc3OwnCommands, teamsReactions, canvasMutations, remoteServerRuntime,
         rpc: {
+            gitWrites: { bridge, getGitWorktreeExecutionEnabled },
             dreams: dreamOps,
             stats: statsOps,
             promptSuggestions,
