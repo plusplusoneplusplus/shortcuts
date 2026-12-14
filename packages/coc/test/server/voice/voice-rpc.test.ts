@@ -1,0 +1,181 @@
+import { describe, it, expect, afterEach, vi } from 'vitest';
+import * as http from 'http';
+import * as fs from 'fs';
+import * as os from 'os';
+import * as path from 'path';
+import type { AddressInfo } from 'net';
+import { Code, ConnectError } from '@connectrpc/connect';
+import { ServerService, createCocClient, createCocTransport } from '@plusplusoneplusplus/coc-api';
+import { createRpcHandler } from '../../../src/server/rpc/rpc-handler';
+import { registerServerService } from '../../../src/server/rpc/server-service';
+import { createVoiceOps, isWav, type VoiceConfig, type VoiceOpsDeps } from '../../../src/server/voice/voice-ops';
+import type { WhisperServerPool } from '../../../src/server/voice/whisper-server';
+import { whisperModelPath } from '../../../src/server/voice/whisper-cpp';
+
+let server: http.Server | undefined;
+let dataDir: string | undefined;
+
+afterEach(async () => {
+    await new Promise<void>(resolve => (server ? server.close(() => resolve()) : resolve()));
+    server = undefined;
+    if (dataDir) fs.rmSync(dataDir, { recursive: true, force: true });
+});
+
+type Client = ReturnType<typeof createCocClient<typeof ServerService>>;
+
+async function startWith(deps: Omit<VoiceOpsDeps, 'dataDir'>): Promise<Client> {
+    dataDir = fs.mkdtempSync(path.join(os.tmpdir(), 'coc-voice-rpc-'));
+    const voice = createVoiceOps({ dataDir, ...deps });
+    const handleRpc = createRpcHandler(router => registerServerService(router, {
+        getName: () => 'devbox', version: '1.0.0', identity: 'id', startedAt: new Date(), voice,
+    }));
+    server = http.createServer((req, res) => {
+        if (!handleRpc(req, res)) { res.writeHead(404); res.end(); }
+    });
+    await new Promise<void>(resolve => server!.listen(0, '127.0.0.1', () => resolve()));
+    const baseUrl = `http://127.0.0.1:${(server!.address() as AddressInfo).port}`;
+    return createCocClient(ServerService, createCocTransport({ baseUrl }));
+}
+
+function start(
+    config: VoiceConfig,
+    transcribe?: (wav: Buffer, cfg: VoiceConfig) => Promise<string>,
+    fetchImpl?: typeof fetch,
+    serverPool?: WhisperServerPool,
+): Promise<Client> {
+    return startWith({ getConfig: () => config, transcribe, fetchImpl, serverPool });
+}
+
+async function codeOf(work: Promise<unknown>): Promise<Code | undefined> {
+    try {
+        await work;
+        return undefined;
+    } catch (err) {
+        return ConnectError.from(err).code;
+    }
+}
+
+function wav(bytes = 64): Buffer {
+    const b = Buffer.alloc(bytes);
+    b.write('RIFF', 0, 'ascii');
+    b.write('WAVE', 8, 'ascii');
+    return b;
+}
+
+describe('isWav', () => {
+    it('accepts a RIFF/WAVE header only', () => {
+        expect(isWav(wav())).toBe(true);
+        expect(isWav(Buffer.from('not audio at all, definitely not a wav header....'))).toBe(false);
+    });
+});
+
+describe('voice over ServerService', () => {
+    it('rejects transcription while the feature is disabled', async () => {
+        const client = await start({ enabled: false }, async () => 'unused');
+        expect(await codeOf(client.transcribeVoice({ audio: wav() }))).toBe(Code.FailedPrecondition);
+    });
+
+    it('rejects audio that is not WAV', async () => {
+        const client = await start({ enabled: true }, async () => 'unused');
+        expect(await codeOf(client.transcribeVoice({ audio: Buffer.alloc(64, 1) }))).toBe(Code.InvalidArgument);
+    });
+
+    it('returns the transcript', async () => {
+        let received = 0;
+        const client = await start({ enabled: true }, async (clip) => { received = clip.length; return 'hello'; });
+        expect(await client.transcribeVoice({ audio: wav(128) })).toMatchObject({ text: 'hello' });
+        expect(received).toBe(128);
+    });
+
+    it('reports a transcription failure as Internal', async () => {
+        const client = await start({ enabled: true }, async () => { throw new Error('boom'); });
+        expect(await codeOf(client.transcribeVoice({ audio: wav() }))).toBe(Code.Internal);
+    });
+
+    it('reports status with an install hint when whisper.cpp is missing', async () => {
+        const client = await start({ enabled: true, engine: 'whisper-cpp', model: 'tiny.en', whisperPath: path.join(os.tmpdir(), 'no-such-whisper') });
+        const { voice } = await client.getVoice({});
+        expect(voice).toMatchObject({ enabled: true, engine: 'whisper-cpp', ready: false, model: 'tiny.en', modelDownloaded: false });
+        expect(voice?.problem).toMatch(/whisper\.cpp was not found/);
+    });
+
+    it('lists models, downloads one in the background and deletes it', async () => {
+        const fakeFetch = (async () => new Response(new Uint8Array([1, 2, 3]))) as unknown as typeof fetch;
+        const client = await start({ enabled: true, model: 'large-v3-turbo', whisperPath: path.join(os.tmpdir(), 'no-such-whisper') }, undefined, fakeFetch);
+        const { voice } = await client.getVoice({});
+        expect(voice?.model).toBe('large-v3-turbo');
+        expect(voice?.problem).toMatch(/whisper\.cpp was not found/);
+        expect(voice?.models.find(m => m.id === 'large-v3-turbo')).toMatchObject({ downloaded: false, recommended: true });
+
+        await client.installVoice({ model: 'tiny' });
+        await vi.waitFor(async () => {
+            const now = (await client.getVoice({})).voice;
+            expect(now?.models.find(m => m.id === 'tiny')).toMatchObject({ downloaded: true, sizeBytes: 3n });
+        });
+
+        const after = (await client.deleteVoiceModel({ model: 'tiny' })).voice;
+        expect(after?.models.find(m => m.id === 'tiny')?.downloaded).toBe(false);
+    });
+
+    it('rejects unknown models', async () => {
+        const client = await start({ enabled: true });
+        expect(await codeOf(client.installVoice({ model: 'huge' }))).toBe(Code.InvalidArgument);
+        expect(await codeOf(client.deleteVoiceModel({ model: 'huge' }))).toBe(Code.InvalidArgument);
+    });
+
+    it('starts a one-click whisper.cpp install and reports it', async () => {
+        let finish!: () => void;
+        const client = await startWith({
+            getConfig: () => ({ enabled: true, whisperPath: path.join(os.tmpdir(), 'no-such-whisper') }),
+            installDeps: { platform: 'darwin', findBrew: () => 'brew', run: () => new Promise<void>(r => { finish = r; }) },
+        });
+        const started = await client.installVoice({});
+        expect(started.voice?.install).toMatchObject({ status: 'running' });
+        expect(await codeOf(client.installVoice({}))).toBe(Code.AlreadyExists);
+        finish();
+        await vi.waitFor(async () => {
+            expect((await client.getVoice({})).voice?.install?.status).toBe('done');
+        });
+    });
+});
+
+describe('voice over ServerService: live dictation', () => {
+    it('reports live support when whisper-server sits next to whisper-cli', async () => {
+        const bin = fs.mkdtempSync(path.join(os.tmpdir(), 'coc-voice-bin-'));
+        try {
+            const cli = path.join(bin, 'whisper-cli');
+            fs.writeFileSync(cli, '');
+            const client = await start({ enabled: true, whisperPath: cli });
+            expect((await client.getVoice({})).voice?.live).toBe(false);
+            fs.writeFileSync(path.join(bin, 'whisper-server'), '');
+            expect((await client.getVoice({})).voice?.live).toBe(true);
+        } finally {
+            fs.rmSync(bin, { recursive: true, force: true });
+        }
+    });
+
+    it('never reports live support for Foundry Local', async () => {
+        const client = await start({ enabled: false, engine: 'foundry-local' });
+        expect((await client.getVoice({})).voice?.live).toBe(false);
+    });
+});
+
+describe('voice over ServerService: warm whisper-server', () => {
+    it('transcribes on the warm server when whisper-server is installed', async () => {
+        const bin = fs.mkdtempSync(path.join(os.tmpdir(), 'coc-voice-bin-'));
+        try {
+            const cli = path.join(bin, 'whisper-cli');
+            fs.writeFileSync(cli, '');
+            fs.writeFileSync(path.join(bin, 'whisper-server'), '');
+            const transcribe = vi.fn(async () => 'warm text');
+            const client = await start({ enabled: true, whisperPath: cli, model: 'tiny.en' }, undefined, undefined, { transcribe } as unknown as WhisperServerPool);
+            const model = whisperModelPath(dataDir!, 'tiny.en');
+            fs.mkdirSync(path.dirname(model), { recursive: true });
+            fs.writeFileSync(model, '');
+            expect((await client.transcribeVoice({ audio: wav() })).text).toBe('warm text');
+            expect(transcribe).toHaveBeenCalledWith({ binary: path.join(bin, 'whisper-server'), modelPath: model, language: 'en' }, expect.any(Buffer));
+        } finally {
+            fs.rmSync(bin, { recursive: true, force: true });
+        }
+    });
+});

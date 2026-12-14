@@ -151,6 +151,7 @@ export function registerRpcServices(router: ConnectRouter, ctx: RpcServerContext
         ...ctx.server,
         dataDir: ctx.dataDir,
         stats: deps.stats,
+        voice: deps.voice,
     });
 
     registerSettingService(router, {
