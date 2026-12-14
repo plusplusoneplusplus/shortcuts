@@ -46,6 +46,30 @@ message Provider {
   string install_status = 9;
   // Why the last install failed, when install_status is "install-failed".
   string install_error = 10;
+  // Account quota; set only when ListProvidersRequest.quota is set and the
+  // server checks this provider's quota.
+  optional ProviderQuota quota = 11;
+}
+
+// A provider account's quota, from the server's quota cache.
+message ProviderQuota {
+  repeated QuotaSnapshot snapshots = 1;
+  // Set when the quota could not be read.
+  string error = 2;
+}
+
+// One quota category, for example "chat" or "premium_interactions".
+message QuotaSnapshot {
+  string type = 1;
+  bool unlimited = 2;
+  double used_requests = 3;
+  double entitlement_requests = 4;
+  // 0.0-1.0 share of the quota left.
+  double remaining_percentage = 5;
+  bool usage_allowed_with_exhausted_quota = 6;
+  double overage = 7;
+  // ISO 8601 reset time; empty when unknown.
+  string reset_date = 8;
 }
 
 message Model {
@@ -76,12 +100,20 @@ message ListProvidersRequest {
   bool include_disabled = 1;
   // Read status only (no model lists, no cache): what the admin page polls.
   bool status_only = 2;
+  // Also answer each provider's account quota (Provider.quota) from the
+  // server's quota cache, refreshed in the background when stale.
+  bool quota = 3;
+  // With quota: read every provider's quota live now (and update the cache).
+  bool refresh_quota = 4;
 }
 
 message ListProvidersResponse {
   repeated Provider providers = 1;
   // The server's default choice for a new chat.
   string default_provider = 2;
+  // With ListProvidersRequest.quota: ISO 8601 time of the quota read the
+  // answer came from; empty before the first read.
+  string quota_updated_at = 3;
 }
 
 message ListModelsRequest {

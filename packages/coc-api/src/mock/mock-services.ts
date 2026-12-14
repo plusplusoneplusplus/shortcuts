@@ -1,7 +1,7 @@
 import { clone, create } from '@bufbuild/protobuf';
 import { limitPartToolOutput, limitToolOutputs } from '../tool-output';
 import { findAttachment, withAttachmentRefs } from '../attachments';
-import { timestampFromDate, type FieldMask } from '@bufbuild/protobuf/wkt';
+import { timestampDate, timestampFromDate, type FieldMask } from '@bufbuild/protobuf/wkt';
 import { Code, ConnectError, type ConnectRouter, type ServiceImpl } from '@connectrpc/connect';
 import {
     AttachmentSchema, AutoCompactSchema, ChatPadSchema, CompactState, ChatKind, ChatMode, ChatSchema, ChatService, ChatState, DeliveryMode, MessageSchema, PartSchema, QueuedMessageSchema, Role, UsageSchema,
@@ -10,7 +10,7 @@ import {
 import { ProjectSchema, ProjectService, RepoGitSchema, RepoSchema, type Project, type Repo, type WatchProjectsResponse } from '../gen/coc/v1/project_pb';
 import { DeviceSchema, DeviceService, PairingMode, PairingPayloadSchema, type Device } from '../gen/coc/v1/device_pb';
 import { DocumentKind, DocumentService, DocumentSchema, type Document } from '../gen/coc/v1/document_pb';
-import { EffortTierSchema, ModelSchema, ProviderSchema, ProviderService, type EffortTier } from '../gen/coc/v1/provider_pb';
+import { EffortTierSchema, ModelSchema, ProviderQuotaSchema, ProviderSchema, ProviderService, type EffortTier } from '../gen/coc/v1/provider_pb';
 import { AutomationRunSchema, AutomationRunStatus, AutomationSchema, AutomationService, AutomationState, type Automation, type AutomationRun } from '../gen/coc/v1/automation_pb';
 import { snippetAround } from '../search';
 import { encodePairingQr } from '../pairing';
@@ -464,8 +464,13 @@ export function createMockServices(options: MockServiceOptions = {}) {
         listProviders: (req) => ({
             providers: store.data.providers.map(p => create(ProviderSchema, {
                 ...clone(ProviderSchema, p), enabled: true, ...(req.statusOnly ? { models: [] } : {}),
+                // The mock's account quota: Copilot only, like a server with Codex and Claude off.
+                ...(req.quota && p.id === 'copilot' ? { quota: create(ProviderQuotaSchema, { snapshots: [
+                    { type: 'premium_interactions', usedRequests: 120, entitlementRequests: 300, remainingPercentage: 0.6 },
+                ] }) } : {}),
             })),
             defaultProvider: store.data.defaultProvider,
+            ...(req.quota ? { quotaUpdatedAt: timestampDate(startedAt).toISOString() } : {}),
         }),
         listModels: (req) => {
             const off = disabledModels.get(req.provider) ?? new Set<string>();

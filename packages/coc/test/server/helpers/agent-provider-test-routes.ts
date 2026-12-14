@@ -5,7 +5,10 @@
  * check the same logic. Connect error codes map back to the old statuses.
  */
 
-import { Code, ConnectError } from '@connectrpc/connect';
+import { Code, ConnectError, createClient, createRouterTransport } from '@connectrpc/connect';
+import { ProviderService, createProviderQuotaFacade } from '@plusplusoneplusplus/coc-api';
+import { registerProviderService } from '../../../src/server/rpc/provider-service';
+import { AgentProvidersQuotaCache } from '../../../src/server/agent-providers/quota-cache';
 import type { Route } from '../../../src/server/types';
 import { sendJson } from '../../../src/server/shared/router';
 import {
@@ -15,7 +18,6 @@ import {
     getProviderModelSettings,
     listProviderModelsWithEnabled,
     queryProviderModel,
-    registerAgentProvidersRoutes,
     replaceProviderEffortTiers,
     setProviderEnabledModels,
     setProviderModelEffort,
@@ -41,9 +43,28 @@ function readBody(req: import('http').IncomingMessage): Promise<Record<string, u
 
 const providerOf = (match: RegExpMatchArray | null | undefined) => decodeURIComponent(match?.[1] ?? '');
 
+/**
+ * The old `GET /api/agent-providers/quota` route, for tests only, answered by
+ * ProviderService.ListProviders (`quota`) through the dashboard's facade. One
+ * quota cache per registration, like the server's.
+ */
+export function registerProviderQuotaTestRoute(routes: Route[], ctx: AgentProvidersRouteContext): void {
+    const agentProviders = { ...ctx, quotaCache: ctx.quotaCache ?? new AgentProvidersQuotaCache(ctx) };
+    const transport = createRouterTransport(router => registerProviderService(router, { agentProviders, getDefaultProvider: () => 'copilot' }));
+    const quota = createProviderQuotaFacade(createClient(ProviderService, transport));
+    routes.push({
+        method: 'GET',
+        pattern: '/api/agent-providers/quota',
+        handler: async (req, res) => {
+            const url = new URL(req.url ?? '/api/agent-providers/quota', 'http://localhost');
+            sendJson(res, await quota.getAgentProvidersQuota({ force: url.searchParams.get('force') === '1' }));
+        },
+    });
+}
+
 /** Registers the quota route plus REST-shaped test routes over the provider ops. */
 export function registerAgentProviderTestRoutes(routes: Route[], ctx: AgentProvidersRouteContext): void {
-    registerAgentProvidersRoutes(routes, ctx);
+    registerProviderQuotaTestRoute(routes, ctx);
     const route = (method: string, pattern: RegExp | string, run: (provider: string, body: Record<string, unknown>) => Promise<unknown>) => {
         routes.push({
             method,

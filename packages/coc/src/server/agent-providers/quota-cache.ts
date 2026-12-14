@@ -1,7 +1,7 @@
 /**
  * Agent-provider quota cache.
  *
- * Keeps the expensive provider quota lookups behind GET /api/agent-providers/quota
+ * Keeps the expensive provider quota lookups behind ProviderService.ListProviders (`quota`)
  * single-flighted and periodically refreshed.
  */
 

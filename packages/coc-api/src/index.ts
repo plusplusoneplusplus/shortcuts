@@ -47,4 +47,5 @@ export * from './canvases-compat';
 export * from './llm-tools-compat';
 export * from './chat-settings-compat';
 export * from './chat-list-compat';
+export * from './provider-quota-compat';
 export { startMockCocServer, type MockCocServer, type MockCocServerOptions } from './mock/start';

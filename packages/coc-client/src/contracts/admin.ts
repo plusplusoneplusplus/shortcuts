@@ -385,7 +385,7 @@ export interface ProviderQuotaType {
   resetDate?: string;
 }
 
-/** Quota information for one provider returned by GET /api/agent-providers/quota. */
+/** Quota information for one provider (server quota cache; ProviderService.ListProviders `quota`). */
 export interface ProviderQuotaResult {
   id: AgentProviderId;
   quotaTypes: ProviderQuotaType[];
@@ -393,17 +393,11 @@ export interface ProviderQuotaResult {
   error?: string;
 }
 
-/** Response from GET /api/agent-providers/quota. */
+/** The server quota cache's answer (ProviderService.ListProviders `quota` on the wire). */
 export interface AgentProvidersQuotaResponse {
   providers: ProviderQuotaResult[];
   /** ISO 8601 timestamp for the cache refresh that produced this response, or null before any refresh. */
   lastUpdated: string | null;
-}
-
-/** Query options for GET /api/agent-providers/quota. */
-export interface AgentProvidersQuotaOptions {
-  /** Force a live provider refresh and update the server cache. */
-  force?: boolean;
 }
 
 /** Manual addition to the owning server's persistent browser approval list. */
