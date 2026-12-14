@@ -6,7 +6,7 @@ import { useCallback, useEffect, useRef, useState, type KeyboardEvent } from 're
 import type { AskUserResponseRequest } from '@plusplusoneplusplus/coc-client';
 import { useCocClient } from '../../repos/cloneRouting';
 import type { AskUserBatch, AskUserQuestion } from './hooks/useChatSSE';
-import { textareaAnswerError, isDraftEdited } from '@plusplusoneplusplus/coc-client';
+import { CocApiError, textareaAnswerError, isDraftEdited } from '@plusplusoneplusplus/coc-client';
 import { AskUserMarkdown } from './AskUserMarkdown';
 import { DangerousCommandApprovalCard } from './DangerousCommandApprovalCard';
 import { LlmToolApprovalCard } from './LlmToolApprovalCard';
@@ -194,8 +194,14 @@ export function AskUserInline({ batch, processId, onAnswered, workspaceId }: Ask
             responseAcceptedRef.current = true;
             clearAskUserDraft(processId, batch.batchId);
             onAnswered();
-        } catch {
-            // The running AI session owns timeout/cleanup if the response cannot be delivered.
+        } catch (err) {
+            // 404: nothing waits for this batch any more (answered elsewhere or
+            // cancelled), so close the card. Other failures keep it for a retry.
+            if (err instanceof CocApiError && err.status === 404) {
+                responseAcceptedRef.current = true;
+                clearAskUserDraft(processId, batch.batchId);
+                onAnswered();
+            }
         } finally {
             setSecrets({});
             submittingRef.current = false;

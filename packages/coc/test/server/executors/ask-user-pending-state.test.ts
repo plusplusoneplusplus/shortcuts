@@ -172,3 +172,84 @@ describe('CLITaskExecutor ask-user pending state', () => {
         expect(store.processes.get(processId)?.pendingAskUser).toBeUndefined();
     });
 });
+
+describe('chat turn end with an open ask_user question', () => {
+    const question = {
+        batchId: 'b-open',
+        questionId: 'q-open',
+        question: 'Open PRs for every finished fix?',
+        type: 'select' as const,
+        turnIndex: 3,
+        index: 0,
+        batchSize: 1,
+    };
+
+    async function setup(opts: { hasPending: boolean; pending?: any[] }) {
+        const store = createMockProcessStore();
+        const processId = 'queue_turn_end';
+        await store.addProcess({
+            id: processId,
+            type: 'chat',
+            status: 'running',
+            startTime: new Date(),
+            promptPreview: 'test',
+            fullPrompt: 'test',
+            pendingAskUser: opts.pending ?? [question],
+        });
+        const executor = makeExecutor(store);
+        const followUp = (executor as any).executors.followUpExecutor;
+        const cancelAll = vi.fn();
+        followUp.setAskUserHandles(processId, {
+            askApproval: vi.fn(),
+            answerQuestion: vi.fn(),
+            skipQuestion: vi.fn(),
+            answerQuestions: vi.fn(),
+            cancelAll,
+            hasPending: vi.fn(() => opts.hasPending),
+        });
+        const finish = (controller = new AbortController()) =>
+            followUp.finalizeChatTurn(processId, { controller, logLabel: '[test]' });
+        return { store, processId, cancelAll, finish };
+    }
+
+    it('keeps the question (detached) when the turn ends on its own before the answer', async () => {
+        const { store, processId, cancelAll, finish } = await setup({ hasPending: true });
+
+        await finish();
+
+        expect(cancelAll).toHaveBeenCalled();
+        expect(store.processes.get(processId)?.pendingAskUser).toEqual([{ ...question, detached: true }]);
+        expect(store.emitProcessEvent).not.toHaveBeenCalledWith(processId, { type: 'ask-user-cleared' });
+    });
+
+    it('clears the question and tells the page when the turn is stopped', async () => {
+        const { store, processId, finish } = await setup({ hasPending: true });
+        const controller = new AbortController();
+        controller.abort();
+
+        await finish(controller);
+
+        expect(store.processes.get(processId)?.pendingAskUser).toBeUndefined();
+        expect(store.emitProcessEvent).toHaveBeenCalledWith(processId, { type: 'ask-user-cleared' });
+    });
+
+    it('drops approval prompts, which only gate the ended turn', async () => {
+        const approval = { ...question, questionId: 'q-approval', approval: { kind: 'llm-tool' } };
+        const { store, processId, finish } = await setup({ hasPending: true, pending: [approval] });
+
+        await finish();
+
+        expect(store.processes.get(processId)?.pendingAskUser).toBeUndefined();
+        expect(store.emitProcessEvent).toHaveBeenCalledWith(processId, { type: 'ask-user-cleared' });
+    });
+
+    it("leaves an earlier turn's detached question alone", async () => {
+        const detached = { ...question, detached: true };
+        const { store, processId, finish } = await setup({ hasPending: false, pending: [detached] });
+
+        await finish();
+
+        expect(store.processes.get(processId)?.pendingAskUser).toEqual([detached]);
+        expect(store.emitProcessEvent).not.toHaveBeenCalledWith(processId, { type: 'ask-user-cleared' });
+    });
+});

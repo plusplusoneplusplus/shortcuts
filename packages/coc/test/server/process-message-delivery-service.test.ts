@@ -1009,6 +1009,12 @@ describe('isIdleForProviderSwitch', () => {
             pendingAskUser: [{ question: 'which one?' }],
         })).toBe(false);
     });
+    it('is idle when the only ask_user batch is detached from an ended turn', () => {
+        expect(isIdleForProviderSwitch({
+            status: 'completed',
+            pendingAskUser: [{ question: 'which one?', detached: true }],
+        })).toBe(true);
+    });
     it('ignores an empty pendingAskUser list', () => {
         expect(isIdleForProviderSwitch({ status: 'completed', pendingAskUser: [] })).toBe(true);
     });

@@ -104,7 +104,7 @@ export interface HookStepEvent {
 }
 
 export interface ProcessOutputEvent {
-    type: 'chunk' | 'complete' | 'provider-session' | 'tool-start' | 'tool-complete' | 'tool-failed' | 'tool-progress' | 'permission-request' | 'pipeline-phase' | 'pipeline-progress' | 'item-process' | 'suggestions' | 'token-usage' | 'message-queued' | 'message-steering' | 'hook-step' | 'background-tasks' | 'pending-message-added' | 'note-file-edit' | 'ask-user' | 'mcp-oauth-required' | 'mcp-oauth-completed' | 'compaction' | 'goal-check';
+    type: 'chunk' | 'complete' | 'provider-session' | 'tool-start' | 'tool-complete' | 'tool-failed' | 'tool-progress' | 'permission-request' | 'pipeline-phase' | 'pipeline-progress' | 'item-process' | 'suggestions' | 'token-usage' | 'message-queued' | 'message-steering' | 'hook-step' | 'background-tasks' | 'pending-message-added' | 'note-file-edit' | 'ask-user' | 'ask-user-cleared' | 'mcp-oauth-required' | 'mcp-oauth-completed' | 'compaction' | 'goal-check';
     /** Binding reported by the provider executing the assistant turn at turnIndex. */
     activeProviderSession?: ActiveProviderSession;
     /** Partial output text (for 'chunk' events). */

@@ -1755,6 +1755,10 @@ export function ChatDetail({ taskId, onBack, workspaceId, sourceSelectionId, sou
         },
         onSendComplete,
         onAskUserBatch: setPendingAskUserBatch,
+        onAskUserCleared: () => {
+            setPendingAskUserBatch(null);
+            setProcessDetails((prev: any) => prev?.pendingAskUser ? { ...prev, pendingAskUser: undefined } : prev);
+        },
         onMcpOAuthRequired: mcpOAuth.add,
         onMcpOAuthCompleted: mcpOAuth.completed,
         onPadUpdated: chatPad.applyUpdate,

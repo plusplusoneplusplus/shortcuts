@@ -24,7 +24,7 @@ import { buildSensitiveInputReceipt, parseSensitiveInputReceipt, SENSITIVE_INPUT
  * proceed (session unresumable / provider rejects). Surfaced via AC-05.
  */
 export const ASK_USER_RESUME_FAILED_MESSAGE =
-    "We couldn't resume this conversation after the server restarted. Start a new turn to continue.";
+    "We couldn't resume this conversation with your answer. Start a new turn to continue.";
 
 const NEEDS_CONTEXT_GUIDANCE =
     'The user needs more context before they can answer; provide the missing context and ask a revised version of this question again if the answer is still needed.';
@@ -119,6 +119,25 @@ export function buildPendingAskUserAnswerRecord(
     return { batchId, answers: entries, submittedAt };
 }
 
+/**
+ * Whether a tool call is still waiting on any of these questions. Detached
+ * questions outlived the turn that asked them, so nothing is blocked on them.
+ */
+export function hasLiveAskUser(pending: readonly PendingAskUserQuestion[] | undefined): boolean {
+    return !!pending?.some(question => !question.detached);
+}
+
+/**
+ * The questions to keep when a turn ends while they are still open: every
+ * ask_user question, marked detached. Approval prompts gate a tool call of
+ * the ended turn, so they are dropped.
+ */
+export function detachOpenAskUserQuestions(pending: readonly PendingAskUserQuestion[] | undefined): PendingAskUserQuestion[] {
+    return (pending ?? [])
+        .filter(question => !(question as { approval?: unknown }).approval)
+        .map(question => ({ ...question, detached: true }));
+}
+
 function formatEntryAnswer(answer: string | string[]): string {
     return Array.isArray(answer) ? answer.join('; ') : answer;
 }
@@ -144,8 +163,8 @@ function formatEntry(entry: PendingAskUserAnswerEntry, index: number): string {
 export function buildAskUserResumeMessage(record: PendingAskUserAnswer): string {
     const body = record.answers.map((entry, index) => formatEntry(entry, index)).join('\n');
     return (
-        'The server restarted while you were waiting for the user to answer questions you asked ' +
-        'via the ask_user tool. The answers are below. Continue your turn as if these answers had ' +
+        'Your earlier turn ended (or the server restarted) before the user answered the questions ' +
+        'you asked via the ask_user tool. The answers are below. Continue your turn as if these answers had ' +
         'been returned to ask_user normally — do not call ask_user again for these same questions.\n\n' +
         `${body}\n\n` +
         'Continue.'

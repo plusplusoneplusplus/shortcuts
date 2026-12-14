@@ -40,7 +40,7 @@ import { createFixedQueueRuntimeConfig } from './queue-runtime-config';
 import type { QueueRuntimeConfig } from './queue-runtime-config';
 import type { AutoProviderResolutionResult } from '@plusplusoneplusplus/coc-client';
 import type { AskUserAnswerInput, AskUserAnswerValue } from '../llm-tools/ask-user-tool';
-import { ASK_USER_RESUME_FAILED_MESSAGE, buildAskUserResumeMessage, buildPendingAskUserAnswerRecord } from '../llm-tools/ask-user-resume';
+import { ASK_USER_RESUME_FAILED_MESSAGE, buildAskUserResumeMessage, buildPendingAskUserAnswerRecord, hasLiveAskUser } from '../llm-tools/ask-user-resume';
 import { buildAskUserResumeTaskInput } from '../processes/resume-pending-ask-user-answers';
 import type { DreamRunExecutor } from '../dreams/dream-runner';
 import { EMPTY_EXECUTOR_RUNTIME } from '../executors/executor-runtime-contracts';
@@ -917,11 +917,14 @@ export class CLITaskExecutor extends BaseExecutor implements TaskExecutor {
         const handles = this.executors.getAskUserHandles(processId);
         const proc = await this.store.getProcess(processId);
         const pendingBatchId = proc?.pendingAskUser?.[0]?.batchId;
+        // A detached batch outlived its turn: no resolver waits on it, even
+        // when a later turn's handles are registered.
+        const detached = proc?.pendingAskUser?.[0]?.detached === true;
 
         // Live fast path (AC-07): the in-memory resolver is still present (no
         // restart). Resolve the awaiting Promise directly; a batchId mismatch or
         // an already-answered batch still returns false (→ 404). No resume task.
-        if (handles) {
+        if (handles && !detached) {
             if (pendingBatchId !== batchId) return false;
             const resolved = handles.answerQuestions(answers);
             if (resolved) {
@@ -930,8 +933,9 @@ export class CLITaskExecutor extends BaseExecutor implements TaskExecutor {
             return resolved;
         }
 
-        // Post-restart path (AC-01/AC-02): the live handles are gone (executor
-        // torn down by a restart) but the persisted batch matches. Persist the
+        // Resume path (AC-01/AC-02): the live handles are gone (executor torn
+        // down by a restart) or the batch is detached, but the persisted batch
+        // matches. Persist the
         // answer durably, clear the pending question (so the UI stops showing it
         // and it can't be double-submitted), and enqueue a resume task.
         //
@@ -968,6 +972,11 @@ export class CLITaskExecutor extends BaseExecutor implements TaskExecutor {
             new Date().toISOString(),
         );
         if (!record) return false;
+        // Skipping a detached batch needs no turn: nothing is waiting on it.
+        if (proc.pendingAskUser?.[0]?.detached && record.answers.every(entry => entry.skipped)) {
+            await this.store.updateProcess(proc.id, { pendingAskUser: undefined });
+            return true;
+        }
         if (!this.queueManager) return false;
 
         // Persist the durable answer and clear the live question atomically so a
@@ -1027,7 +1036,8 @@ export class CLITaskExecutor extends BaseExecutor implements TaskExecutor {
         try {
             // executeFollowUp resumes via the persisted sdkSessionId and, on a
             // non-strict failure, marks the process failed without throwing.
-            await this.executeFollowUp(processId, synthesized, undefined, 'ask');
+            // Keep the chat's own mode (an orchestrator runs in its own mode).
+            await this.executeFollowUp(processId, synthesized, undefined, normalizeChatMode(proc.metadata?.mode) ?? 'ask');
         } finally {
             const after = await this.store.getProcess(processId);
             // Consume the durable answer in all cases. On failure, replace the
@@ -1049,7 +1059,7 @@ export class CLITaskExecutor extends BaseExecutor implements TaskExecutor {
             const proc = await this.store.getProcess(processId);
             if (!proc || proc.metadata?.workspaceId !== workspaceId || !this.queueManager
                 || !['completed', 'failed'].includes(proc.status)) return;
-            if (proc.pendingAskUser?.length || proc.pendingAskUserAnswer) return;
+            if (hasLiveAskUser(proc.pendingAskUser) || proc.pendingAskUserAnswer) return;
             // Queue state wins over a stale terminal process snapshot. Recovery
             // admits only the head; subsequent turns use the normal lifecycle drain.
             if (this.queueManager.getAll().some(task => task.processId === processId
