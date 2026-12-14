@@ -917,8 +917,6 @@ export async function createExecutionServer(options: ExecutionServerOptions = {}
         syncEngines,
         getTurnPerformanceStore: () => turnPerformanceInfra?.turnPerformanceStore,
         toolInventoryStore,
-        nativeCopilotSessionDbPath: options.nativeCopilotSessionDbPath,
-        nativeCopilotSessionStateDir: options.nativeCopilotSessionStateDir,
         setEnqueueChat: (fn) => { enqueueChatCapability = fn; },
         setSendMessage: (fn) => { sendMessageCapability = fn; },
         setBrowserControl: (getRuntime, state) => { getBrowserRuntime = getRuntime; browserState = state; },

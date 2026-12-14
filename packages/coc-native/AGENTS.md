@@ -134,7 +134,7 @@ No JavaScript fallback. Root resolution and `localeCompare` sorting stay in Node
 
 ## Agent CLI transcripts
 
-Read-only. `readCopilotSessionState(dir, id)` reconstructs Copilot `events.jsonl`; `TranscriptStore` (`claude` or `codex`) walks a store, caches list metadata by mtime and size (LRU, default 2,000 files), reads one conversation, and scans `snippets`. Workspace scoping, filters, dedupe, sorting and paging stay in `packages/coc/src/server/native-copilot-sessions/`.
+Read-only. `readCopilotSessionState(dir, id)` reconstructs Copilot `events.jsonl`; `TranscriptStore` (`claude` or `codex`) walks a store, caches list metadata by mtime and size (LRU, default 2,000 files), reads one conversation, and scans `snippets`. No CoC server code calls these since the CLI Sessions browser was removed; the Rust `transcripts::json` helpers are shared by other modules.
 
 - Output is pinned to the TypeScript parsers it replaced: `test/fixtures/transcripts/golden.json`. A deliberate output change updates the golden in the same change; add a corpus file for every new edge case.
 - Values use `transcripts::json::Json`, not `serde_json::Value`: insertion-ordered keys and `Number.prototype.toString` printing keep stringified tool results identical to `JSON.stringify`. `float_roundtrip` keeps number parsing exact.

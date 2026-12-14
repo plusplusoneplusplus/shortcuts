@@ -109,7 +109,6 @@ export interface AdminResolvedConfig {
     commitChatLens?: boolean;
     commitChatLensDormantMode?: 'ghost' | 'pill';
     autoAgentProviderRouting?: boolean;
-    nativeCliSessions?: boolean;
     teamsBridgeObservability?: boolean;
     teamsAiAnswerRelay?: boolean;
     teamsMessageReaction?: boolean;
@@ -201,7 +200,6 @@ export interface AdminConfigUpdate {
   'features.commitChatLens'?: boolean;
   'features.commitChatLensDormantMode'?: 'ghost' | 'pill';
   'features.autoAgentProviderRouting'?: boolean;
-  'features.nativeCliSessions'?: boolean;
   'features.teamsBridgeObservability'?: boolean;
   'features.teamsAiAnswerRelay'?: boolean;
   'features.teamsMessageReaction'?: boolean;
@@ -268,7 +266,6 @@ export interface RuntimeDashboardConfig {
     effortLevelsEnabled: boolean;
     /** Ask-mode dangerous shell command approval gate (feature flag, default off). */
     dangerousCommandGuardEnabled: boolean;
-    nativeCliSessionsEnabled: boolean;
     teamsBridgeObservabilityEnabled: boolean;
     teamsAiAnswerRelayEnabled: boolean;
     teamsMessageReactionEnabled: boolean;

@@ -1236,7 +1236,7 @@ describe('AdminPanel', () => {
             chat: ['toggle-chat-followup-enabled', 'toggle-chat-askuser-enabled', 'toggle-quick-ask-sidenotes-enabled', 'toggle-chat-style-selector-enabled'],
             editors: ['toggle-arxiv-paper-ingest-enabled'],
             integrations: ['toggle-kusto-enabled'],
-            features: ['toggle-focused-diff-enabled', 'toggle-native-cli-sessions-enabled'],
+            features: ['toggle-focused-diff-enabled'],
         } as const;
 
         it('renders every UI-only control exactly once, on Appearance, and keeps functional settings on their tabs', async () => {

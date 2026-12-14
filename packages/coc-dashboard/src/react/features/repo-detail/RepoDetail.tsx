@@ -22,7 +22,6 @@ import { WorkspaceSettingsApiProvider } from '../repo-settings/workspaceSettings
 import { ExplorerPanel } from './explorer/ExplorerPanel';
 import { TerminalView } from '../terminal/TerminalView';
 import { DreamsPanel } from '../dreams/DreamsPanel';
-import { NativeCliSessionsPanel } from '../native-copilot-sessions/NativeCopilotSessionsPanel';
 import { AddRepoDialog } from '../../repos/AddRepoDialog';
 import { ErrorBoundary } from '../../ui/ErrorBoundary';
 
@@ -41,7 +40,6 @@ import { RepoRailGitView } from './RailGitSummary';
 import { useRepoRailGit } from './useRailGitSummary';
 import { useTerminalEnabled } from '../../hooks/feature-flags/useTerminalEnabled';
 import { useDreamsEnabled } from '../../hooks/feature-flags/useDreamsEnabled';
-import { useNativeCliSessionsEnabled } from '../../hooks/feature-flags/useNativeCliSessionsEnabled';
 import { useShowPlanDepTab } from '../../hooks/feature-flags/useShowPlanDepTab';
 import { UnifiedRightPanel } from './unified-right-panel/UnifiedRightPanel';
 import { UnifiedPanelHostProvider } from './unified-right-panel/unifiedPanelHost';
@@ -85,9 +83,6 @@ function isRepoSubTabVisible(
     const visibleKeys = new Set(visibleSubTabs.map(t => t.key));
     if (tab === 'chats' || tab === 'activity') {
         return visibleKeys.has('chats') || visibleKeys.has('activity');
-    }
-    if (tab === 'copilot-sessions') {
-        return visibleKeys.has('cli-sessions') || visibleKeys.has('copilot-sessions');
     }
     return visibleKeys.has(tab);
 }
@@ -142,7 +137,6 @@ export function RepoDetail({ repo, repos, onRefresh, chromeless = false }: RepoD
     const refreshSidebarGit = useCallback(() => railGitStatus.refresh(true), [railGitStatus.refresh]);
     const terminalEnabled = useTerminalEnabled();
     const dreamsEnabled = useDreamsEnabled();
-    const nativeCliSessionsEnabled = useNativeCliSessionsEnabled();
     const showPlanDepTab = useShowPlanDepTab();
     const schedulesInScheduledSlideEnabled = useSchedulesInScheduledSlideEnabled();
     // Split "Workspace" panel: which of the
@@ -700,7 +694,7 @@ export function RepoDetail({ repo, repos, onRefresh, chromeless = false }: RepoD
                             />
                     </div>
                 ) : (
-                    <div className={cn("flex flex-col flex-1 min-h-0 min-w-0", contentSubTab === 'activity' || contentSubTab === 'chats' || contentSubTab === 'schedules' || contentSubTab === 'explorer' || contentSubTab === 'terminal' || contentSubTab === 'dreams' || contentSubTab === 'cli-sessions' || contentSubTab === 'copilot-sessions' ? "overflow-hidden" : "overflow-y-auto")}>
+                    <div className={cn("flex flex-col flex-1 min-h-0 min-w-0", contentSubTab === 'activity' || contentSubTab === 'chats' || contentSubTab === 'schedules' || contentSubTab === 'explorer' || contentSubTab === 'terminal' || contentSubTab === 'dreams' ? "overflow-hidden" : "overflow-y-auto")}>
                             <div style={{ display: (contentSubTab === 'activity' || contentSubTab === 'chats') ? undefined : 'none' }} className="flex flex-col flex-1 min-h-0 min-w-0 overflow-hidden">
                                 <SplitWorkspacePanel
                                     workspaceId={ws.id}
@@ -794,11 +788,6 @@ export function RepoDetail({ repo, repos, onRefresh, chromeless = false }: RepoD
                         {dreamsEnabled && (
                             <div style={{ display: contentSubTab === 'dreams' ? undefined : 'none' }} className="flex flex-col flex-1 min-h-0 min-w-0 overflow-hidden">
                                 {wasVisited('dreams') && <DreamsPanel key={ws.id} workspaceId={ws.id} originId={workItemOriginId} />}
-                            </div>
-                        )}
-                        {nativeCliSessionsEnabled && (
-                            <div style={{ display: (contentSubTab === 'cli-sessions' || contentSubTab === 'copilot-sessions') ? undefined : 'none' }} className="flex flex-col flex-1 min-h-0 min-w-0 overflow-hidden">
-                                {(wasVisited('cli-sessions') || wasVisited('copilot-sessions')) && <NativeCliSessionsPanel key={ws.id} workspaceId={ws.id} />}
                             </div>
                         )}
                     </div>

@@ -112,7 +112,6 @@ vi.mock('../../../src/react/utils/config', () => ({
     isRailStatusActionsEnabled: () => false,
     isMyWorkEnabled: () => false,
     isPullRequestsEnabled: () => false,
-    isNativeCliSessionsEnabled: () => false,
 
     isSchedulesInScheduledSlideEnabled: () => false,
     isFeatureEnabled: () => false,

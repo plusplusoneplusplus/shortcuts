@@ -142,10 +142,6 @@ import { SandboxService } from '../sandboxes/sandbox-service';
 import { createServerList } from '../servers/server-list';
 import { createSandboxGitCredentials } from '../sandboxes/sandbox-git-credentials';
 import { createSandboxPullRequestStateReader, SANDBOX_PR_STATE_POLL_MS } from '../sandboxes/sandbox-pr-state';
-import { registerNativeCopilotSessionRoutes } from './native-copilot-session-routes';
-import { NativeCopilotSessionService } from '../native-copilot-sessions/native-copilot-session-service';
-import { createNativeCliSessionProviders } from '../native-copilot-sessions/native-cli-provider-registry';
-import { registerNativeCliSessionRoutes } from './native-cli-session-routes';
 import { registerDecisionRoutes } from '../decisions/decision-routes';
 import { createDecisionService, type DecisionService } from '../decisions/decision-service';
 import { DreamIdleScheduler } from '../dreams/dream-idle-scheduler';
@@ -260,10 +256,6 @@ export interface RegisterRoutesOptions {
     /** Late-bound accessor for the turn-performance metric store (TTFT/TPS stats route). */
     getTurnPerformanceStore?: () => TurnPerformanceStore | undefined;
     toolInventoryStore?: import('./api-shared').ApiRouteContext['toolInventoryStore'];
-    /** Native Copilot CLI session store path override (for tests). */
-    nativeCopilotSessionDbPath?: string;
-    /** Native Copilot CLI `session-state` base directory override (for tests). */
-    nativeCopilotSessionStateDir?: string;
     /**
      * Publish the bound in-process enqueue capability back to the server layer so
      * the late-bound getter passed to the queue infrastructure (created before
@@ -1452,39 +1444,6 @@ export function registerAllRoutes(routes: Route[], opts: RegisterRoutesOptions):
             list: projectId => remoteProjectChats.list(projectId),
         };
     }
-
-    // Legacy Native Copilot CLI session routes: read-only compatibility aliases
-    // over the server user's native Copilot store. They share the unified
-    // `features.nativeCliSessions` live guard so there is one operational switch
-    // for the CLI Sessions surface.
-    const getNativeCopilotSessionsEnabled = opts.runtimeConfigService
-        ? () => opts.runtimeConfigService!.config.features?.nativeCliSessions ?? false
-        : () => opts.resolvedConfig?.features?.nativeCliSessions ?? false;
-    const nativeCopilotSessionService = new NativeCopilotSessionService({
-        dbPath: opts.nativeCopilotSessionDbPath,
-        sessionStateDir: opts.nativeCopilotSessionStateDir,
-    });
-    registerNativeCopilotSessionRoutes({
-        routes,
-        store,
-        getEnabled: getNativeCopilotSessionsEnabled,
-        service: nativeCopilotSessionService,
-    });
-
-    const getNativeCliSessionsEnabled = opts.runtimeConfigService
-        ? () => opts.runtimeConfigService!.config.features?.nativeCliSessions ?? false
-        : () => opts.resolvedConfig?.features?.nativeCliSessions ?? false;
-    // Built from the shared provider descriptor contract, so the dashboard tab
-    // list and this registry can never disagree about which providers exist.
-    const nativeCliSessionProviders = createNativeCliSessionProviders({
-        copilotService: nativeCopilotSessionService,
-    });
-    registerNativeCliSessionRoutes({
-        routes,
-        store,
-        getEnabled: getNativeCliSessionsEnabled,
-        providers: nativeCliSessionProviders,
-    });
 
     // Quick Ask side-notes: per-process AI lookups on assistant chat turns.
     // Guarded by the live `features.quickAskSidenotes` admin flag (default off).

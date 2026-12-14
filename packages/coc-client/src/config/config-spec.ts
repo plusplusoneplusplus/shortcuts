@@ -946,15 +946,6 @@ export const CONFIG_SPEC = {
         }),
         /** Auto agent provider routing in Admin -> AI Provider. Disabled by default. */
         autoAgentProviderRouting: bool({ default: false, runtime: 'restartRequired', runtimeFlag: 'autoAgentProviderRoutingEnabled' }),
-        /** Read-only native Copilot/Codex/Claude CLI sessions tab. Disabled by default. */
-        nativeCliSessions: bool({
-            default: false, runtime: 'live', runtimeFlag: 'nativeCliSessionsEnabled',
-            ui: {
-                group: 'dashboard', order: 60, label: 'Native CLI sessions', badge: 'experimental',
-                hint: 'Read-only CLI Sessions tab that lists native Copilot, Codex, and Claude Code sessions for the active workspace.',
-                testId: 'toggle-native-cli-sessions-enabled',
-            },
-        }),
         teamsBridgeObservability: bool({
             default: false, runtime: 'live', runtimeFlag: 'teamsBridgeObservabilityEnabled',
             ui: {
