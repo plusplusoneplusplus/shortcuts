@@ -34,6 +34,7 @@ import { BrowserToolStateStore } from '../llm-tools/browser-tools';
 import { createSendMessageCapability } from '../processes/send-message-capability';
 import { DelegatedJobStore } from '../delegation/delegated-job-store';
 import { RemoteDelegationRequestStore } from '../delegation/remote-delegation-request-store';
+import { createThreadRunReporter } from '../sandboxes/thread-run-reports';
 import { registerRemoteDelegationRoutes } from '../delegation/remote-delegation-routes';
 import { RemoteDelegationAdmissionStore } from '../delegation/remote-delegation-admission-store';
 import { RemoteDelegationResults } from '../delegation/remote-delegation-results';
@@ -1432,6 +1433,12 @@ export function registerAllRoutes(routes: Route[], opts: RegisterRoutesOptions):
             scheduler: opts.backgroundScheduler,
             sandboxes: sandboxService,
             enqueueLocalChat: enqueueChatSpec,
+            // Each finished run of a thread a chat started goes back to that chat.
+            reportRun: createThreadRunReporter({
+                store,
+                delivery: new ProcessMessageDeliveryService({ store, bridge: bridgeWithResolvedDefaults }),
+                recoverPendingMessages: (workspaceId, processId) => bridge.recoverPendingMessages(workspaceId, processId),
+            }),
         });
         registerRemoteProjectChatRoutes(routes, remoteProjectChats);
         // A project orchestrator's new threads start in the project's sandboxes.

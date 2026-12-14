@@ -94,6 +94,19 @@ describe('send_message', () => {
         expect(enqueueChat).not.toHaveBeenCalled();
     });
 
+    it('says a sandbox thread reports back only when the server watches it for results', async () => {
+        const watched = vi.fn().mockResolvedValue({ ...thread, report: { state: 'watching' } });
+        const tracked = await makeTools({ workspaceId: 'group-p', runtime: { projectThreads: { start: watched, list: vi.fn() } } })
+            .sendMessage.handler!({ content: 'Fix the bug', server: 'devbox' }, invocation);
+        expect(tracked).toMatchObject({ threadId: 'rc1', resultDelivery: { status: 'tracked', jobId: 'rc1' }, note: expect.stringContaining('reports back') });
+
+        const unwatched = vi.fn().mockResolvedValue(thread);
+        const plain = await makeTools({ workspaceId: 'group-p', runtime: { projectThreads: { start: unwatched, list: vi.fn() } } })
+            .sendMessage.handler!({ content: 'Fix the bug', server: 'devbox' }, invocation);
+        expect(plain).not.toHaveProperty('resultDelivery');
+        expect((plain as { note: string }).note).not.toContain('reports back');
+    });
+
     it('refuses sandbox threads outside a project and invalid sandbox arguments', async () => {
         const start = vi.fn().mockResolvedValue(undefined);
         const inProject = makeTools({ workspaceId: 'group-p', runtime: { projectThreads: { start, list: vi.fn() } } }).sendMessage;

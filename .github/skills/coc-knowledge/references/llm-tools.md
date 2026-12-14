@@ -222,6 +222,21 @@ create/post/cancel engine in `send-to-conversation-tool.ts` (internal names keep
   explicit repos replace the project's members, explicit `serverId` replaces its "Run chats
   on"). Sandbox threads start only from chats in a project; `workspaceId` and Ralph are
   refused with them. Without them the thread runs in place.
+  A sandbox thread started by a chat reports back to it: the link records `parentProcessId`
+  and `report: { state: 'watching' }` (new links only; never backfilled), and the result says
+  `resultDelivery: { status: 'tracked', jobId: <link id> }`. The `remote-project-chats:report`
+  background job (every 10 s while any thread is watched) pulls each host's
+  `GET /api/sandboxes?origin=` listing (sender-only, local or remote alike); each newly finished
+  run of the linked chat (key: its status and `endTime`), or a failed start, is read
+  (`GET /api/processes/:id?turnsLimit=4` on a remote) and handed to `sandboxes/thread-run-reports.ts`.
+  That queues one turn in the parent via `deliverOnce` with a receipt hashed from the exact
+  parent, link, chat and run (`THREAD_RESULT_INSTRUCTIONS` + `THREAD_RESULT_PREFIX` + JSON; links
+  built from the owning server identity; the dashboard shows it as "Result from ‹thread›").
+  Cancelled runs and stopped parents get a display-only notice; a busy parent defers a notice;
+  another project's, archived or missing parent fails the run. Transient errors retry 30 times,
+  then `report.state` is `failed` with a reason (also on `project_threads` rows); a removed
+  sandbox or resolved thread stops watching. Chats a thread starts inside its sandbox and
+  in-place threads are not reported.
 - `send_message` with `thread` posts a follow-up (engine post mode); `delivery: "steer"`
   maps to `deliveryMode: "steer"` (immediate), `"queue"` to `enqueue`. Omitted, it steers
   unless the follow-up sets `mode`, `model` or `effortTier` (those need a fresh turn, so it

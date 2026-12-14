@@ -697,6 +697,7 @@ export function toSandboxChat(proc: AIProcess): SandboxChat {
         ...(proc.promptPreview ? { promptPreview: proc.promptPreview } : {}),
         ...(proc.parentProcessId ? { parentProcessId: proc.parentProcessId } : {}),
         ...(activity ? { activityAt: activity instanceof Date ? activity.toISOString() : String(activity) } : {}),
+        ...(proc.endTime ? { endTime: proc.endTime instanceof Date ? proc.endTime.toISOString() : String(proc.endTime) } : {}),
         ...(asked > 0 ? { pendingAskUserCount: asked } : {}),
         ...(isResolvedThread(proc) ? { resolvedAt: threadResolutionOf(proc)!.at! } : {}),
     };

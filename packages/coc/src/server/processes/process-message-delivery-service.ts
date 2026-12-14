@@ -337,6 +337,9 @@ export function emitDeliveryEvents(store: ProcessStore, processId: string, event
 /** A permanent routing/admission rejection; transient storage errors remain retryable. */
 export class ReviewDeliveryRejectedError extends Error {}
 
+/** The parent chat was stopped; server-owned messages never resume it. */
+export class ReviewParentStoppedError extends ReviewDeliveryRejectedError {}
+
 /** Definitive rejection before a tracked remote follow-up enters durable delivery. */
 export class RemoteFollowUpRejectedError extends ReviewDeliveryRejectedError {}
 
@@ -567,7 +570,7 @@ export class ProcessMessageDeliveryService {
                 };
             }
             if (proc.status === 'cancelled' || proc.status === 'cancelling') {
-                throw new ReviewDeliveryRejectedError('Review parent has been stopped');
+                throw new ReviewParentStoppedError('Review parent has been stopped');
             }
             const mode = prRepair ? 'autopilot' : await resolveFollowUpMode(this.store, processId);
             if (validateAdmission) {

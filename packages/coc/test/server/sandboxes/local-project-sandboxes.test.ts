@@ -21,6 +21,11 @@ import { LOCAL_SANDBOX_LABEL, RemoteProjectChats, projectCopySource } from '../.
 import { createRepoGroup, readRepoGroup, updateRepoGroup } from '../../../src/server/workspaces/repo-group-workspace';
 import type { Route } from '../../../src/server/types';
 import { createMockProcessStore, type MockProcessStore } from '../helpers/mock-process-store';
+import { TaskQueueManager, type CreateTaskInput } from '@plusplusoneplusplus/forge';
+import { THREAD_RESULT_PREFIX } from '@plusplusoneplusplus/coc-client';
+import type { QueueExecutorBridge } from '../../../src/server/core/api-handler';
+import { ProcessMessageDeliveryService } from '../../../src/server/processes/process-message-delivery-service';
+import { createThreadRunReporter } from '../../../src/server/sandboxes/thread-run-reports';
 
 function git(cwd: string, ...args: string[]): string {
     return execFileSync('git', ['-C', cwd, ...args], { encoding: 'utf-8' }).replace(/\r?\n$/, '');
@@ -178,6 +183,45 @@ describe('local project sandboxes', () => {
         expect(thread.parentProcessId).toBe('queue_orch');
         const listed = (await call(baseUrl, `/api/repo-groups/${groupId}/remote-chats`)).json().chats;
         expect(listed.find((c: { id: string }) => c.id === thread.id)).toMatchObject({ parentProcessId: 'queue_orch' });
+    });
+
+    it('hands a finished local sandbox thread back to the orchestrator that started it, once per run', async () => {
+        // The same pieces the server wires: this computer's sandboxes, the reporter and the real delivery service.
+        const queue = new TaskQueueManager();
+        const bridge = { enqueue: vi.fn(async (input: CreateTaskInput) => queue.enqueue(input)), getTask: (id: string) => queue.getTask(id),
+            findTaskByProcessId: (id: string) => queue.getAll().find(task => task.processId === id) } as unknown as QueueExecutorBridge;
+        await store.addProcess({ id: 'queue_orch', type: 'chat', status: 'completed', startTime: new Date(), promptPreview: 'Orchestrate',
+            workingDirectory: tmp, metadata: { workspaceId: groupId, type: 'chat', mode: 'ask', orchestrator: true } } as never);
+        const reporting = new RemoteProjectChats({
+            dataDir, store, remoteServers: { list: () => [] }, directory: { startRemoteChat: vi.fn() },
+            serverIdentity: 'local-identity', sandboxes: service, enqueueLocalChat,
+            reportRun: createThreadRunReporter({ store, delivery: new ProcessMessageDeliveryService({ store, bridge }) }),
+        });
+        const thread = await reporting.start(groupId, { content: 'Fix the login bug', parentProcessId: 'queue_orch' });
+        await service.waitForPrepared(thread.sandboxId);
+        await reporting.advance();
+        await reporting.advance();
+        const sandbox = (await service.get(thread.sandboxId))!;
+        const processId = (await reporting.list(groupId)).find(link => link.id === thread.id)!.processId!;
+        await store.addProcess({ id: processId, type: 'chat', status: 'completed', startTime: new Date(), endTime: new Date('2026-12-12T01:00:00Z'),
+            promptPreview: 'Fix the login bug', workingDirectory: sandbox.rootPath, metadata: { workspaceId: sandbox.workspaceId, type: 'chat' },
+            conversationTurns: [
+                { role: 'user', content: 'Fix the login bug', timestamp: new Date(), turnIndex: 0, timeline: [] },
+                { role: 'assistant', content: 'Fixed it; tests pass.', timestamp: new Date(), turnIndex: 1, timeline: [] },
+            ] } as never);
+
+        await reporting.report();
+        await reporting.report();
+        const tasks = queue.getAll().filter(task => task.processId === 'queue_orch');
+        expect(tasks).toHaveLength(1);
+        const prompt = tasks[0].payload.prompt as string;
+        const json = JSON.parse(prompt.slice(prompt.indexOf(THREAD_RESULT_PREFIX) + THREAD_RESULT_PREFIX.length));
+        expect(json).toMatchObject({
+            title: 'Fix the login bug', outcome: 'completed', summary: 'Fixed it; tests pass.', branch: sandbox.branch,
+            thread: { serverIdentity: 'local-identity', workspaceId: sandbox.workspaceId, processId, threadId: thread.id, server: LOCAL_SANDBOX_LABEL },
+            links: [`#chat-references/local-identity/${sandbox.workspaceId}/${processId}`],
+        });
+        expect((await reporting.list(groupId)).find(link => link.id === thread.id)?.report).toMatchObject({ state: 'reported' });
     });
 
     it('keeps refusing other servers while hosting is off', async () => {

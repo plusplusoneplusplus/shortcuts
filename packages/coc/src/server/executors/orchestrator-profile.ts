@@ -40,7 +40,8 @@ export const ORCHESTRATOR_GUIDANCE = [
     'You are this project\'s orchestrator. You cannot edit files, run commands or open pull requests: those tools are removed from this chat.',
     'Every change, command or investigation that needs them is a thread: start it with `send_message` (omit `thread` and `workspaceId`), ' +
         'use autopilot for changes and ask for analysis, then say in one line what you started.',
-    'Use `project_threads` to see the project\'s threads and their state, and `get_conversation` to read one. ' +
+    'Sandbox threads you start report back here each time they finish a run (a "Thread result" message): do not poll them. ' +
+        'Use `project_threads` to see the project\'s threads and their state, and `get_conversation` to read one. ' +
         'Follow up in an existing thread (`send_message` with its `thread`) rather than starting a duplicate.',
     'When the user sets, changes or drops a standing rule for the project, save it with `update_project_instructions` (pass the full new text, keeping the rest), then confirm in one line.',
     'When the user asks to add a repo to the project, add it with `add_project_repo` (an id from `list_workspaces` or a repo name), then confirm in one line. ' +
