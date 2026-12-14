@@ -1,3 +1,4 @@
+import type { ChatActivityWatch } from './chat-activity';
 import { create, equals, type JsonObject } from '@bufbuild/protobuf';
 import { stripInjectedUserBlocks } from '../executors/title-generator';
 import { chatDisplayTitle } from '@plusplusoneplusplus/coc-shared/chat/visible-prompt-text';
@@ -72,6 +73,8 @@ export interface ChatServiceDeps {
     promptSuggestions?: PromptSuggestionOps;
     /** Pin, archive, rewind and question answers; UpdateMessage, DeleteMessage, AnswerQuestion, RetryLastTurn and EditMessage are Unimplemented without it. */
     turnActions?: TurnActions;
+    /** Live activity streams (WatchChat with `activity`); Unimplemented without it. */
+    activity?: ChatActivityWatch;
 }
 
 const UPDATE_ERROR_CODES: Record<ChatUpdateError['status'], Code> = { 400: Code.InvalidArgument, 404: Code.NotFound, 409: Code.FailedPrecondition };
@@ -1148,6 +1151,11 @@ export function registerChatService(router: ConnectRouter, deps: ChatServiceDeps
         },
 
         async *watchChat(req, context): AsyncGenerator<WatchChatResponse> {
+            if (req.activity) {
+                if (!deps.activity) {throw new ConnectError('chat activity streams are not available on this server', Code.Unimplemented);}
+                yield* deps.activity(req, context.signal);
+                return;
+            }
             const limit = req.toolOutputMaxBytes;
             const event = (e: WatchChatResponse['event']) => ({
                 event: e.case === 'message' ? { case: 'message', value: withAttachmentRefs(limitToolOutputs(e.value, limit, req.keepToolNames), req.omitAttachmentData) }

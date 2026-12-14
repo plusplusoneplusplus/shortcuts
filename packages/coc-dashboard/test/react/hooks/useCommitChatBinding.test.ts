@@ -7,7 +7,8 @@
 
 import { act, renderHook, waitFor } from '@testing-library/react';
 import { describe, it, expect, beforeEach, vi } from 'vitest';
-import { GitClient, type CocRequestOptions, type RequestAdapter } from '@plusplusoneplusplus/coc-client';
+import type { CocRequestOptions, RequestAdapter } from '@plusplusoneplusplus/coc-client';
+import { RestGitClient } from '../../helpers/rest-git-client';
 
 interface RequestCall {
     path: string;
@@ -127,7 +128,7 @@ describe('useCommitChatBinding', () => {
             expect(result.current.startingFresh).toBe(false);
         });
 
-        it('uses the real GitClient fresh-commit method so the action reaches the workspace-scoped fresh endpoint', async () => {
+        it('uses the REST-era fresh-commit method so the action reaches the workspace-scoped fresh endpoint', async () => {
             const calls: RequestCall[] = [];
             const adapter: RequestAdapter = {
                 request: async (requestPath, options) => {
@@ -138,7 +139,7 @@ describe('useCommitChatBinding', () => {
                     return { commitHash: 'abc/123', taskId: 'task-existing' } as never;
                 },
             };
-            mockClient.git = new GitClient(adapter);
+            mockClient.git = new RestGitClient(adapter);
 
             const { result } = renderHook(() => useCommitChatBinding({
                 workspaceId: 'ws/one',

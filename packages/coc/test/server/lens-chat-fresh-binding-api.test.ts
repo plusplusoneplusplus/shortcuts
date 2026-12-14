@@ -8,6 +8,7 @@ import { registerWorkItemChatRoutes } from '../../src/server/routes/api-work-ite
 import type { ApiRouteContext } from '../../src/server/routes/api-shared';
 import type { Route } from '../../src/server/types';
 import { createMockProcessStore } from './helpers/mock-process-store';
+import { registerGitRestRoutes } from './helpers/git-rest-routes';
 import type { MockProcessStore } from './helpers/mock-process-store';
 
 vi.mock('child_process', function () { return ({
@@ -88,6 +89,8 @@ describe('Lens chat fresh binding API endpoints', () => {
         registerApiRoutes(routes, store, undefined, undefined, undefined, db);
         // Work item chat bindings are served only by WorkItemService; mount their handlers directly.
         registerWorkItemChatRoutes({ routes, store, db } as unknown as ApiRouteContext);
+        // Commit chat bindings are served only by GitService; the helper answers the old URLs over it.
+        registerGitRestRoutes(routes, { store, db });
         const handleRequest = createRouter({ routes, spaHtml: '<html></html>' });
         server = http.createServer(handleRequest);
         await new Promise<void>((resolve) => server.listen(0, '127.0.0.1', resolve));
