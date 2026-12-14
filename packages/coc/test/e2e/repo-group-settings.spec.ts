@@ -25,6 +25,7 @@ import { test, expect } from './fixtures/server-fixture';
 import { openWorkspacePanel } from './fixtures/remote-shell';
 import { seedWorkspace, request, patchUserSettings } from './fixtures/seed';
 import type { Page } from '@playwright/test';
+import { routeMcpConfig } from './fixtures/mcp-rpc';
 
 // ---------------------------------------------------------------------------
 // Helpers
@@ -72,9 +73,9 @@ async function seedGroup(serverUrl: string): Promise<string> {
     return JSON.parse(res.body).workspace.id as string;
 }
 
-/** Stub GET mcp-config for one workspace; let PUT/POST hit the real server. */
+/** Stub the MCP config read for one workspace; let writes hit the real server. */
 async function mockMcpConfigGet(page: Page, workspaceId: string, config: McpConfigResponse): Promise<void> {
-    await page.route(`**/api/workspaces/${workspaceId}/mcp-config`, async (route, req) => {
+    await routeMcpConfig(page, workspaceId, async (route, req) => {
         if (req.method() === 'GET') {
             return route.fulfill({
                 status: 200,

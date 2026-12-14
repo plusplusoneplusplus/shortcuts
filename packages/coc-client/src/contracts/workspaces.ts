@@ -168,15 +168,6 @@ export interface UpdateWorkspaceMcpConfigRequest {
   enabledMcpTools?: Record<string, string[]> | null;
 }
 
-/**
- * The canonical MCP policy AFTER the patch was applied, so a client can adopt
- * the server's view rather than re-deriving it from its own optimistic state.
- */
-export interface UpdateWorkspaceMcpConfigResponse {
-  workspace: WorkspaceInfo;
-  enabledMcpServers: string[] | null;
-  enabledMcpTools: Record<string, string[]> | null;
-}
 
 /** A single tool reported by an MCP server's live `tools/list`. */
 export interface McpDiscoveredTool {

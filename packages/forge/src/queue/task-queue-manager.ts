@@ -2,9 +2,26 @@
  * Manages a queue of tasks with priority-based ordering.
  *
  * In-memory storage only - queue resets when process restarts.
+ *
+ * The scheduling decisions (insertion position, which item runs next,
+ * same-conversation dependency links, cooldown deadlines, gate promotion and
+ * expiry sweeps) run in Rust: coc-native's queue scheduler. This class owns
+ * the task objects, which callers hold and mutate by reference, plus the
+ * running set, history, events and rollback; it projects the fields those
+ * decisions read on every call and applies the answers.
  */
 
 import { EventEmitter } from 'events';
+import {
+    queueGateSuccessor,
+    queueInsertIndex,
+    queuePickNext,
+    queuePlanProcessAdmission,
+    queueSweepExpiries,
+    queueTaskDelayUntil,
+    type NativeQueueSchedulerEntry,
+    type NativeQueueSchedulerPickContext,
+} from '@plusplusoneplusplus/coc-native';
 import type { BotControlMetadata } from '../ai/process-interfaces';
 import {
     QueuedTask,
@@ -23,7 +40,6 @@ import {
     DEFAULT_QUEUE_MANAGER_OPTIONS,
     MAX_PAUSE_DURATION_HOURS,
     MAX_TASK_DELAY_MINUTES,
-    comparePriority,
     generateTaskId,
     isValidPauseDurationHours,
     isValidTaskDelayMinutes,
@@ -120,24 +136,26 @@ export class TaskQueueManager extends EventEmitter {
 
         const repoId = this.resolveTaskRepoId(task);
         const successors = new Map<QueuedTask, QueuedTask['config']>();
-        const sameProcess = (previous: QueuedTask) => (previous.processId ?? previous.payload.processId
-            ?? (previous.type === 'chat' ? `queue_${previous.id}` : undefined)) === task.processId;
-        if (task.processId && options?.beforeQueuedProcessTasks) {
-            const queued = this.getQueued().filter(sameProcess);
-            const queuedIds = new Set(queued.map(previous => previous.id));
-            const running = [...this.running.values()].find(sameProcess);
-            task.config = { ...task.config, processPredecessorId: running?.id };
-            for (const head of queued.filter(previous => !queuedIds.has(previous.config.processPredecessorId ?? ''))) {
+        const beforeQueued = !!options?.beforeQueuedProcessTasks;
+        const hasPredecessorKey = 'processPredecessorId' in task.config;
+        if (task.processId && (beforeQueued || !hasPredecessorKey)) {
+            // Dependencies retain admission order even when priority or UI reordering changes queue position.
+            this.sweepExpiries();
+            const plan = queuePlanProcessAdmission(
+                this.projectQueue(),
+                [...this.running.values()].map(running => this.project(running)),
+                task.processId,
+                hasPredecessorKey,
+                beforeQueued,
+            );
+            if (plan.setPredecessor) {
+                task.config = { ...task.config, processPredecessorId: plan.predecessorId ?? undefined };
+            }
+            for (const index of plan.heads) {
+                const head = this.queue[index] as QueuedTask;
                 successors.set(head, head.config);
                 head.config = { ...head.config, processPredecessorId: task.id };
             }
-        } else if (task.processId && !('processPredecessorId' in task.config)) {
-            const predecessors = [...this.running.values(), ...this.getQueued()]
-                .filter(sameProcess);
-            // Dependencies retain admission order even when priority or UI reordering changes queue position.
-            const referenced = new Set(predecessors.map(previous => previous.config?.processPredecessorId));
-            const last = predecessors.reverse().find(previous => !referenced.has(previous.id));
-            if (last) task.config = { ...task.config, processPredecessorId: last.id };
         }
         const hadGate = repoId !== undefined && this.repoGates.has(repoId);
         this.insertTask(task);
@@ -183,30 +201,17 @@ export class TaskQueueManager extends EventEmitter {
             return undefined;
         }
 
-        for (let i = 0; i < this.queue.length; i++) {
-            const item = this.queue[i];
-            if (isPauseMarker(item)) {
-                // Markers are always eligible — return and consume
-                this.queue.splice(i, 1);
-                this.emitChange('pause-marker-removed', undefined, item);
-                this.emit('pause-marker-removed', item.id);
-                return item;
-            }
-            const task = item as QueuedTask;
-            if (task.processId && (this.runningProcessIds.has(task.processId)
-                || Array.from(this.executionReservations.values()).includes(task.processId))) continue;
-            const predecessor = task.config?.processPredecessorId && this.getTask(task.config.processPredecessorId);
-            if (predecessor && (predecessor.status === 'queued' || predecessor.status === 'running')) continue;
-            if (task.frozen) continue;
-            if (!this.isAllowedByRepoGate(task)) continue;
-            if (this.getTaskRepoId && this.pausedRepos.size > 0) {
-                const repoId = this.getTaskRepoId(task);
-                if (repoId && this.pausedRepos.has(repoId)) continue;
-            }
-            this.queue.splice(i, 1);
-            return task;
+        const index = queuePickNext(this.projectQueue(), this.pickContext(), 'dequeue');
+        if (index === undefined) {
+            return undefined;
         }
-        return undefined;
+        const [item] = this.queue.splice(index, 1);
+        if (isPauseMarker(item)) {
+            // Markers are always eligible — return and consume
+            this.emitChange('pause-marker-removed', undefined, item);
+            this.emit('pause-marker-removed', item.id);
+        }
+        return item;
     }
 
     /**
@@ -219,32 +224,14 @@ export class TaskQueueManager extends EventEmitter {
      */
     peek(): QueueItem | undefined {
         this.sweepExpiries();
-        // A queue-wide cooldown holds everything back, like a pause.
-        if (this.getTaskDelayUntil('all') !== undefined) {
+        if (this.queue.length === 0) {
             return undefined;
         }
-        for (const item of this.queue) {
-            if (isPauseMarker(item)) {
-                return item;
-            }
-            const task = item as QueuedTask;
-            if (task.processId && (this.runningProcessIds.has(task.processId)
-                || Array.from(this.executionReservations.values()).includes(task.processId))) continue;
-            const predecessor = task.config?.processPredecessorId && this.getTask(task.config.processPredecessorId);
-            if (predecessor && (predecessor.status === 'queued' || predecessor.status === 'running')) continue;
-            if (task.frozen) continue;
-            if (!this.isAllowedByRepoGate(task)) continue;
-            if (this.getTaskRepoId && this.pausedRepos.size > 0) {
-                const repoId = this.getTaskRepoId(task);
-                if (repoId && this.pausedRepos.has(repoId)) continue;
-            }
-            if (this.autopilotPaused && this.isExclusiveFn?.(task) && !task.admitted) continue;
-            // An autopilot cooldown holds only autopilot/ralph work, so ask and
-            // script tasks queued behind it keep flowing.
-            if (this.isExclusiveFn?.(task) && this.getTaskDelayUntil('autopilot') !== undefined) continue;
-            return task;
-        }
-        return undefined;
+        // A queue-wide cooldown holds everything back, like a pause; an
+        // autopilot cooldown holds only autopilot/ralph work, so ask and
+        // script tasks queued behind it keep flowing.
+        const index = queuePickNext(this.projectQueue(), this.pickContext(), 'peek');
+        return index === undefined ? undefined : this.queue[index];
     }
 
     // ========================================================================
@@ -1091,20 +1078,11 @@ export class TaskQueueManager extends EventEmitter {
      * next task is considered, so idle time counts toward the wait.
      */
     getTaskDelayUntil(scope: PauseScope, now = Date.now()): number | undefined {
-        const minutes = this.taskDelayMinutes.get(scope);
-        const lastEnd = this.lastTaskEndAt.get(scope);
-        if (minutes === undefined || lastEnd === undefined) {
+        const delay = this.delayOf(scope);
+        if (delay.minutes === undefined || delay.lastEndAt === undefined) {
             return undefined;
         }
-        const hasQueuedTaskInScope = this.queue.some(item =>
-            !isPauseMarker(item)
-            && (scope === 'all' || this.isExclusiveFn?.(item))
-        );
-        if (!hasQueuedTaskInScope) {
-            return undefined;
-        }
-        const until = lastEnd + minutes * 60_000;
-        return until > now ? until : undefined;
+        return queueTaskDelayUntil(this.projectQueue(), scope, delay, now);
     }
 
     /**
@@ -1251,17 +1229,9 @@ export class TaskQueueManager extends EventEmitter {
         this.emitChange('repo-gate-released');
         this.emit('repo-gate-released', repoId, active);
 
-        const next = this.queue.find(item => {
-            if (isPauseMarker(item)) {
-                return false;
-            }
-            const task = item as QueuedTask;
-            return this.resolveTaskRepoId(task) === repoId
-                && task.config?.prGate?.chainId !== undefined
-                && task.config.prGate.chainId !== active.chainId;
-        }) as QueuedTask | undefined;
-        if (next) {
-            this.activateGateFromTask(next);
+        const next = queueGateSuccessor(this.projectQueue(), repoId, active.chainId);
+        if (next !== undefined) {
+            this.activateGateFromTask(this.queue[next] as QueuedTask);
         }
         return true;
     }
@@ -1499,115 +1469,84 @@ export class TaskQueueManager extends EventEmitter {
         return true;
     }
 
-    private isAllowedByRepoGate(task: QueuedTask): boolean {
-        const repoId = this.resolveTaskRepoId(task);
-        if (!repoId) {
-            return true;
-        }
-        const gate = this.repoGates.get(repoId);
-        return gate === undefined || task.config?.prGate?.chainId === gate.chainId;
-    }
-
     /**
-     * Route a task to the correct insertion method based on exclusivity and
-     * Ralph-session continuation status.
-     *
-     * Priority:
-     *  1. If the task is a Ralph-session continuation, insert it before the
-     *     first exclusive task that does not belong to the same session, so the
-     *     session chain is not interrupted by unrelated exclusive backlog.
-     *  2. Non-exclusive tasks jump before the first exclusive task so they are
-     *     not blocked behind an exclusive-limiter backlog.
-     *  3. All other exclusive tasks use standard priority insertion.
+     * Route a newly admitted (or requeued-from-history) task to its position:
+     * queue barriers, then session continuations ahead of unrelated exclusive
+     * work, then non-exclusive tasks ahead of the exclusive backlog, then
+     * priority order.
      */
     private insertTask(task: QueuedTask): void {
-        if (task.config.respectQueueBarriers) {
-            this.insertByPriority(task);
-        } else if (task.continuationOfSessionId) {
-            this.insertAsContinuation(task, task.continuationOfSessionId);
-        } else if (this.isExclusiveFn && !this.isExclusiveFn(task)) {
-            this.insertBeforeFirstExclusive(task);
-        } else {
-            this.insertByPriority(task);
-        }
+        this.queue.splice(queueInsertIndex(this.projectQueue(), this.project(task), true), 0, task);
     }
 
     /**
-     * Insert a Ralph-session continuation task before the first exclusive task
-     * in the queue that does not belong to the same session.
-     *
-     * This keeps the same-session chain (next iteration → final check →
-     * gap-fix loop) ahead of unrelated exclusive work already in the queue,
-     * without starving that unrelated work once the session terminates.
-     *
-     * Falls back to standard priority insertion when no unrelated exclusive
-     * task is present (i.e. the queue is empty or all queued exclusive tasks
-     * already belong to this session).
-     */
-    private insertAsContinuation(task: QueuedTask, sessionId: string): void {
-        const idx = this.queue.findIndex(item => {
-            if (isPauseMarker(item)) return false;
-            const t = item as QueuedTask;
-            if (t.frozen) return false;
-            const isExclusive = !this.isExclusiveFn || this.isExclusiveFn(t);
-            return isExclusive && t.continuationOfSessionId !== sessionId;
-        });
-        if (idx === -1) {
-            this.insertByPriority(task);
-        } else {
-            this.queue.splice(idx, 0, task);
-        }
-    }
-
-    /**
-     * Insert a non-exclusive task right before the first exclusive task in the
-     * queue so it is not blocked behind the exclusive-limiter backlog.
-     * Falls back to insertByPriority if there are no exclusive tasks ahead.
-     * Pause markers are treated as transparent (not exclusive).
-     */
-    private insertBeforeFirstExclusive(task: QueuedTask): void {
-        if (!this.isExclusiveFn) {
-            this.insertByPriority(task);
-            return;
-        }
-        const idx = this.queue.findIndex(
-            item => !isPauseMarker(item) && this.isExclusiveFn!(item as QueuedTask)
-        );
-        if (idx === -1) {
-            // No exclusive tasks in queue — standard priority insertion
-            this.insertByPriority(task);
-        } else {
-            this.queue.splice(idx, 0, task);
-        }
-    }
-
-    /**
-     * Insert a task into the queue maintaining priority order.
-     * Uses a linear scan because pause markers can interrupt the sorted order.
-     * With respectQueueBarriers, insertion starts after the last pause marker.
-     * Otherwise markers are transparent — the task is inserted before
-     * the first task with strictly lower priority, which may place it before or
-     * after existing markers.
+     * Insert a task by priority (FIFO within a priority). Markers are
+     * transparent, except that a task with respectQueueBarriers never goes
+     * ahead of the last pause marker.
      */
     private insertByPriority(task: QueuedTask): void {
-        let insertAt = this.queue.length;
-        let start = 0;
-        if (task.config.respectQueueBarriers) {
-            for (let i = this.queue.length - 1; i >= 0; i--) {
-                if (isPauseMarker(this.queue[i])) {
-                    start = i + 1;
-                    break;
-                }
-            }
+        this.queue.splice(queueInsertIndex(this.projectQueue(), this.project(task), false), 0, task);
+    }
+
+    /** The fields the Rust scheduler reads from one queue item. */
+    private project(item: QueueItem): NativeQueueSchedulerEntry {
+        if (isPauseMarker(item)) {
+            return { marker: true, id: item.id };
         }
-        for (let i = start; i < this.queue.length; i++) {
-            const item = this.queue[i];
-            if (!isPauseMarker(item) && comparePriority(task, item as QueuedTask) < 0) {
-                insertAt = i;
-                break;
-            }
+        const task = item as QueuedTask;
+        const config = task.config as QueuedTask['config'] | undefined;
+        const entry: NativeQueueSchedulerEntry = {
+            id: task.id,
+            frozen: !!task.frozen,
+            admitted: !!task.admitted,
+            respectBarriers: !!config?.respectQueueBarriers,
+        };
+        if (typeof task.priority === 'string') entry.priority = task.priority;
+        if (typeof task.createdAt === 'number') entry.createdAt = task.createdAt;
+        if (typeof task.processId === 'string' && task.processId) entry.processId = task.processId;
+        const owner = task.processId ?? task.payload?.processId
+            ?? (task.type === 'chat' ? `queue_${task.id}` : undefined);
+        if (typeof owner === 'string') entry.ownerProcessId = owner;
+        const predecessorId = config?.processPredecessorId;
+        if (typeof predecessorId === 'string') entry.predecessorId = predecessorId;
+        if (predecessorId) {
+            const status = this.getTask(predecessorId)?.status;
+            if (typeof status === 'string') entry.predecessorStatus = status;
         }
-        this.queue.splice(insertAt, 0, task);
+        if (typeof task.frozenUntil === 'number') entry.frozenUntil = task.frozenUntil;
+        if (this.isExclusiveFn) entry.exclusive = !!this.isExclusiveFn(task);
+        const injectedRepoId = this.getTaskRepoId?.(task);
+        const repoId = injectedRepoId ?? task.repoId;
+        if (typeof repoId === 'string' && repoId) entry.repoId = repoId;
+        if (this.pausedRepos.size > 0 && typeof injectedRepoId === 'string' && injectedRepoId) {
+            entry.pausedRepoId = injectedRepoId;
+        }
+        const chainId = config?.prGate?.chainId;
+        if (typeof chainId === 'string') entry.chainId = chainId;
+        if (typeof task.continuationOfSessionId === 'string' && task.continuationOfSessionId) {
+            entry.continuationOf = task.continuationOfSessionId;
+        }
+        return entry;
+    }
+
+    private projectQueue(): NativeQueueSchedulerEntry[] {
+        return this.queue.map(item => this.project(item));
+    }
+
+    private delayOf(scope: PauseScope): { minutes?: number; lastEndAt?: number } {
+        return { minutes: this.taskDelayMinutes.get(scope), lastEndAt: this.lastTaskEndAt.get(scope) };
+    }
+
+    private pickContext(): NativeQueueSchedulerPickContext {
+        return {
+            busyProcessIds: [...this.runningProcessIds, ...this.executionReservations.values()],
+            pausedRepos: [...this.pausedRepos],
+            repoGates: Array.from(this.repoGates, ([repoId, gate]) => ({ repoId, chainId: gate.chainId })),
+            autopilotPaused: this.autopilotPaused,
+            allDelay: this.delayOf('all'),
+            autopilotDelay: this.delayOf('autopilot'),
+            now: Date.now(),
+        };
     }
 
     /**
@@ -1630,39 +1569,32 @@ export class TaskQueueManager extends EventEmitter {
         return typeof until === 'number' && Number.isFinite(until) ? until : undefined;
     }
 
-    private clearExpiredTimedPauses(now = Date.now()): void {
-        if (this.paused && this.pausedUntil !== undefined && this.pausedUntil <= now) {
-            this.resume();
-        }
-        if (this.autopilotPaused && this.autopilotPausedUntil !== undefined && this.autopilotPausedUntil <= now) {
-            this.resumeAutopilot();
-        }
-    }
-
     /**
-     * Clear timed freezes whose expiry has passed. The task is unfrozen in
-     * place, so it keeps its queue position. No timers are involved — this is
-     * swept lazily from the read paths below.
+     * Lazy sweep of everything that expires on a wall-clock deadline: timed
+     * queue/autopilot pauses, then timed per-task freezes (unfrozen in place,
+     * keeping their position). No timers are involved — this runs from the
+     * read paths.
      */
-    private clearExpiredFreezes(now = Date.now()): void {
-        for (const item of this.queue) {
-            if (isPauseMarker(item)) continue;
-            const task = item as QueuedTask;
-            if (!task.frozen || task.frozenUntil === undefined) continue;
-            if (task.frozenUntil > now) continue;
+    private sweepExpiries(now = Date.now()): void {
+        const timedPause = (this.paused && this.pausedUntil !== undefined)
+            || (this.autopilotPaused && this.autopilotPausedUntil !== undefined);
+        if (!timedPause && !this.queue.some(item => !isPauseMarker(item) && item.frozen && item.frozenUntil !== undefined)) {
+            return;
+        }
+        const sweep = queueSweepExpiries(this.projectQueue(), {
+            paused: this.paused,
+            pausedUntil: this.pausedUntil,
+            autopilotPaused: this.autopilotPaused,
+            autopilotPausedUntil: this.autopilotPausedUntil,
+        }, now);
+        const thawed = sweep.unfreeze.map(index => this.queue[index] as QueuedTask);
+        if (sweep.resume) this.resume();
+        if (sweep.resumeAutopilot) this.resumeAutopilot();
+        for (const task of thawed) {
             task.frozen = false;
             task.frozenUntil = undefined;
             this.emitChange('unfrozen', task);
         }
-    }
-
-    /**
-     * Lazy sweep of everything that expires on a wall-clock deadline: timed
-     * queue/autopilot pauses and timed per-task freezes.
-     */
-    private sweepExpiries(now = Date.now()): void {
-        this.clearExpiredTimedPauses(now);
-        this.clearExpiredFreezes(now);
     }
 
     /**

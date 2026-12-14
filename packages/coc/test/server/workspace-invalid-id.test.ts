@@ -20,6 +20,7 @@ import { SqliteProcessStore } from '@plusplusoneplusplus/forge';
 import type { ExecutionServer } from '@plusplusoneplusplus/coc-server';
 import { withScheduleRpc } from './helpers/schedule-rpc';
 import { commentRequest } from '../helpers/comment-rpc-request';
+import { mcpRequest } from './helpers/mcp-rpc-routes';
 
 // ============================================================================
 // Helpers
@@ -135,8 +136,8 @@ describe('Invalid Workspace ID → 404 NOT 500', () => {
         expect(res.status).not.toBe(500);
     });
 
-    it('GET /api/workspaces/:id/mcp-config → 404', async () => {
-        await assert404('GET', `${server.url}/api/workspaces/${nonexistent}/mcp-config`);
+    it('MCP servers (ExtensionService) for an unknown repo → 404', async () => {
+        expect((await mcpRequest(`${server.url}/api/workspaces/${nonexistent}/mcp-config`)).status).toBe(404);
     });
 
     it('GET file comments for nonexistent workspace → 200 with empty array or 404 (not 500)', async () => {

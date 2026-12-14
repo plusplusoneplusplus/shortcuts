@@ -2119,6 +2119,129 @@ export declare function processGitPatch(raw: string, maxLines?: number | undefin
  */
 export declare function processSchemaInfo(): NativeProcessSchemaInfo
 
+/**
+ * The queue index of the task whose chain takes `repoId`'s gate after
+ * `releasedChain` lets go, or `null`.
+ */
+export declare function queueGateSuccessor(queue: Array<QueueSchedulerEntry>, repoId: string, releasedChain: string): number | null
+
+/**
+ * Where a task goes. `admission` routes a newly admitted task (barriers,
+ * session continuations, the non-exclusive fast path); otherwise priority
+ * order alone, as a re-sort or a retry uses.
+ */
+export declare function queueInsertIndex(queue: Array<QueueSchedulerEntry>, task: QueueSchedulerEntry, admission: boolean): number
+
+/**
+ * The index of the item that runs next, or `null`. `mode` is `peek` (holds
+ * back cooldowns and paused autopilot work) or `dequeue`.
+ */
+export declare function queuePickNext(queue: Array<QueueSchedulerEntry>, ctx: QueueSchedulerPickContext, mode: string): number | null
+
+/**
+ * Plan the dependency links of a task joining conversation `processId`.
+ * `hasPredecessorKey` is whether its config already has the key;
+ * `beforeQueued` inserts it ahead of the conversation's queued tasks.
+ */
+export declare function queuePlanProcessAdmission(queue: Array<QueueSchedulerEntry>, running: Array<QueueSchedulerEntry>, processId: string, hasPredecessorKey: boolean, beforeQueued: boolean): QueueSchedulerAdmission
+
+/** Which same-conversation task a newly admitted one waits for. */
+export interface QueueSchedulerAdmission {
+  /**
+   * Whether `config.processPredecessorId` is written (to `predecessorId`,
+   * `undefined` when absent).
+   */
+  setPredecessor: boolean
+  predecessorId?: string
+  /** Queue indexes of tasks that now wait for the new task. */
+  heads: Array<number>
+}
+
+/** A cooldown's configured minutes and the end of the last task in scope. */
+export interface QueueSchedulerDelay {
+  minutes?: number
+  lastEndAt?: number
+}
+
+/** One queue item. A pause marker sets only `marker` and `id`. */
+export interface QueueSchedulerEntry {
+  marker?: boolean
+  id: string
+  /** `high`, `normal` or `low`; anything else, or none, ranks as `NaN`. */
+  priority?: string
+  /** Epoch ms; absent is `NaN`. */
+  createdAt?: number
+  /** `task.processId` when a non-empty string. */
+  processId?: string
+  /**
+   * The conversation the task executes in (`processId ?? payload.processId
+   * ?? 'queue_' + id` for chat), when a string.
+   */
+  ownerProcessId?: string
+  /** `config.processPredecessorId`. */
+  predecessorId?: string
+  /** Status of the task `predecessorId` names, when the manager holds it. */
+  predecessorStatus?: string
+  frozen?: boolean
+  frozenUntil?: number
+  admitted?: boolean
+  /** The manager's `isExclusive` answer; absent without a classifier. */
+  exclusive?: boolean
+  /** `getTaskRepoId(task) ?? task.repoId`, when non-empty. */
+  repoId?: string
+  /** `getTaskRepoId(task)`, when non-empty: what a repository pause matches. */
+  pausedRepoId?: string
+  /** `config.prGate.chainId`. */
+  chainId?: string
+  /** `continuationOfSessionId`, when non-empty. */
+  continuationOf?: string
+  /** `config.respectQueueBarriers`. */
+  respectBarriers?: boolean
+}
+
+/** A repository held by an implement-plan chain. */
+export interface QueueSchedulerGate {
+  repoId: string
+  chainId: string
+}
+
+/** The queue's timed pauses. */
+export interface QueueSchedulerPauses {
+  paused: boolean
+  pausedUntil?: number
+  autopilotPaused: boolean
+  autopilotPausedUntil?: number
+}
+
+/** Everything besides the queue that decides whether an item may start. */
+export interface QueueSchedulerPickContext {
+  /** Conversations a running task or an unsettled execution still owns. */
+  busyProcessIds: Array<string>
+  pausedRepos: Array<string>
+  repoGates: Array<QueueSchedulerGate>
+  autopilotPaused: boolean
+  allDelay: QueueSchedulerDelay
+  autopilotDelay: QueueSchedulerDelay
+  now: number
+}
+
+/** What expired. */
+export interface QueueSchedulerSweep {
+  resume: boolean
+  resumeAutopilot: boolean
+  /** Queue indexes of tasks whose timed freeze ended. */
+  unfreeze: Array<number>
+}
+
+/** Timed queue and autopilot pauses and timed freezes that expired by `now`. */
+export declare function queueSweepExpiries(queue: Array<QueueSchedulerEntry>, pauses: QueueSchedulerPauses, now: number): QueueSchedulerSweep
+
+/**
+ * When the `scope` (`all` or `autopilot`) cooldown elapses, or `null` when
+ * nothing is held back.
+ */
+export declare function queueTaskDelayUntil(queue: Array<QueueSchedulerEntry>, scope: string, delay: QueueSchedulerDelay, now: number): number | null
+
 /** A file match with the complete native ordering tuple. */
 export interface RankedFileMatch {
   path: string
