@@ -33,7 +33,7 @@ export function DevToolsPanel() {
                 placeholder="Filter tools…"
                 aria-label="Filter tools"
                 data-testid="dev-tools-filter"
-                className="w-full h-8 px-2 rounded border border-[#d0d7de] dark:border-[#3c3c3c] bg-white dark:bg-[#1e1e1e] text-sm text-[#1e1e1e] dark:text-[#cccccc] placeholder:text-[#848484] focus:outline-none focus:border-[#0078d4]"
+                className="w-full h-8 px-2 rounded border border-[#d0d7de] dark:border-[#3c3c3c] bg-white dark:bg-[#1e1e1e] text-sm text-[#1e1e1e] dark:text-[#cccccc] placeholder:text-[#848484] focus:outline-none focus:border-[#5b4bdb]"
             />
             {visible.length === 0 ? (
                 <p className="text-xs text-[#656d76] dark:text-[#999]" data-testid="dev-tools-empty">

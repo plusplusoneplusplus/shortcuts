@@ -89,7 +89,7 @@ function CanvasEmbedOpenAction({
     return (
         <button
             type="button"
-            className="shrink-0 rounded px-1.5 py-1 text-[11px] text-[#657188] hover:bg-[#eef1f6] hover:text-[#172033] focus-visible:outline focus-visible:outline-2 focus-visible:outline-[#007acc] dark:text-[#a0a0a0] dark:hover:bg-[#2d2d2d] dark:hover:text-[#cccccc]"
+            className="shrink-0 rounded px-1.5 py-1 text-[11px] text-[#657188] hover:bg-[#eef1f6] hover:text-[#172033] focus-visible:outline focus-visible:outline-2 focus-visible:outline-[#5b4bdb] dark:text-[#a0a0a0] dark:hover:bg-[#2d2d2d] dark:hover:text-[#cccccc]"
             onClick={() => openUnifiedPanelTab(host.workspaceId, input)}
             data-testid="canvas-embed-open-in-panel"
             title="Open as a tab in the right panel"
@@ -158,7 +158,7 @@ function CanvasEmbedContent({ workspaceId, canvasId, disclosureState }: CanvasEm
             <div className={`flex w-full items-center gap-2 bg-[#f7f9fc] px-3 py-1 text-xs text-[#172033] dark:bg-[#252526] dark:text-[#cccccc] ${expanded ? 'border-b border-[#dce3ee] dark:border-[#3c3c3c]' : ''}`}>
                 <button
                     type="button"
-                    className={`flex min-w-0 items-center gap-2 rounded py-1 text-left hover:opacity-80 focus-visible:outline focus-visible:outline-2 focus-visible:outline-[#007acc] ${isKusto && expanded ? 'max-w-[45%]' : 'flex-1'}`}
+                    className={`flex min-w-0 items-center gap-2 rounded py-1 text-left hover:opacity-80 focus-visible:outline focus-visible:outline-2 focus-visible:outline-[#5b4bdb] ${isKusto && expanded ? 'max-w-[45%]' : 'flex-1'}`}
                     onClick={() => {
                         setUserExpanded(!expanded);
                         disclosureState?.onChange(!expanded);

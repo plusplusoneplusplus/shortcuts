@@ -23,7 +23,7 @@ import { useAdminServer } from '../../admin/adminTarget';
 import { skillsApi } from '../../api/skills';
 
 const SOURCE_BADGES: Record<EffectiveSkillPathSource, { label: string; className: string }> = {
-    'managed-global': { label: 'Managed', className: 'bg-[#0078d4]/15 text-[#0078d4]' },
+    'managed-global': { label: 'Managed', className: 'bg-[#5b4bdb]/15 text-[#5b4bdb]' },
     'configured': { label: 'Configured', className: 'bg-[#8b5cf6]/15 text-[#8b5cf6]' },
     'auto-detected': { label: 'Auto-detected', className: 'bg-[#0ca678]/15 text-[#0ca678]' },
     'repo': { label: 'Repo', className: 'bg-[#d9822b]/15 text-[#d9822b]' },
@@ -177,12 +177,12 @@ export function SkillsConfigPanel() {
                     {globalExtraFolders.map(folder => (
                         <span
                             key={folder}
-                            className="inline-flex items-center gap-1 px-2 py-1 text-xs rounded-full bg-[#0078d4]/10 text-[#0078d4] border border-[#0078d4]/30 font-mono"
+                            className="inline-flex items-center gap-1 px-2 py-1 text-xs rounded-full bg-[#5b4bdb]/10 text-[#5b4bdb] border border-[#5b4bdb]/30 font-mono"
                         >
                             {folder}
                             <button
                                 onClick={() => handleRemoveExtraFolder(folder)}
-                                className="hover:text-[#005a9e] ml-0.5"
+                                className="hover:text-[#4a3bcc] ml-0.5"
                                 title="Remove folder"
                             >
                                 ✕
@@ -203,7 +203,7 @@ export function SkillsConfigPanel() {
                         className="flex-1 text-sm px-2 py-1.5 border border-[#e0e0e0] dark:border-[#3c3c3c] rounded bg-white dark:bg-[#1e1e1e] text-[#1e1e1e] dark:text-[#cccccc] font-mono"
                     />
                     <button
-                        className="text-xs px-3 py-1.5 bg-[#0078d4] text-white rounded disabled:opacity-50"
+                        className="text-xs px-3 py-1.5 bg-[#5b4bdb] text-white rounded disabled:opacity-50"
                         disabled={!newExtraFolder.trim()}
                         onClick={handleAddExtraFolder}
                     >

@@ -19,6 +19,13 @@ service AutomationService {
   rpc RunAutomation(RunAutomationRequest) returns (RunAutomationResponse);
   // Past runs, newest first.
   rpc ListAutomationRuns(ListAutomationRunsRequest) returns (ListAutomationRunsResponse);
+  // Dreams: the built-in automation that reads a repo's finished chats and
+  // suggests improvements as cards. Runs by hand with RunAutomation on the
+  // response's automation_id; turned on per repo (SettingService) and for the
+  // server (dreams.enabled), else FailedPrecondition.
+  rpc ListDreamCards(ListDreamCardsRequest) returns (ListDreamCardsResponse);
+  // Reviews a card: approve, dismiss, convert or supersede it.
+  rpc UpdateDreamCard(UpdateDreamCardRequest) returns (UpdateDreamCardResponse);
 }
 
 enum AutomationState {
@@ -265,4 +272,78 @@ message ListAutomationRunsRequest {
 
 message ListAutomationRunsResponse {
   repeated AutomationRun runs = 1;
+}
+
+message DreamSourceRange {
+  string chat_id = 1;
+  int32 start_turn_index = 2;
+  int32 end_turn_index = 3;
+}
+
+// What a card was turned into.
+message DreamConversion {
+  // skill-hardening-task, note, memory, work-item or other.
+  string artifact_type = 1;
+  string artifact_id = 2;
+  string artifact_url = 3;
+  google.protobuf.Timestamp created_at = 4;
+}
+
+message DreamCard {
+  string id = 1;
+  string repo_id = 2;
+  // The dream run that found it.
+  string run_id = 3;
+  // skill-or-prompt-improvement, user-workflow-suggestion or product-improvement.
+  string category = 4;
+  // candidate, visible, approved, dismissed, converted or superseded.
+  string status = 5;
+  repeated DreamSourceRange source_ranges = 6;
+  string observed_pattern = 7;
+  string why_it_matters = 8;
+  string recommendation = 9;
+  string expected_impact = 10;
+  // 0 to 1.
+  double confidence = 11;
+  string dedup_fingerprint = 12;
+  string not_already_covered_rationale = 13;
+  string critic_rationale = 14;
+  string dedup_rationale = 15;
+  string superseded_by_card_id = 16;
+  DreamConversion conversion = 17;
+  google.protobuf.Timestamp created_at = 18;
+  google.protobuf.Timestamp updated_at = 19;
+  google.protobuf.Timestamp visible_at = 20;
+  google.protobuf.Timestamp approved_at = 21;
+  google.protobuf.Timestamp dismissed_at = 22;
+  google.protobuf.Timestamp converted_at = 23;
+  google.protobuf.Timestamp superseded_at = 24;
+}
+
+message ListDreamCardsRequest {
+  string repo_id = 1;
+  // Also list candidate and superseded cards.
+  bool include_hidden = 2;
+  // Only these statuses. Empty = all shown ones.
+  repeated string statuses = 3;
+}
+
+message ListDreamCardsResponse {
+  repeated DreamCard cards = 1;
+  // Pass to RunAutomation to run dreams for this repo now. The run's task_id
+  // is the queued dream task.
+  string automation_id = 2;
+}
+
+message UpdateDreamCardRequest {
+  // card.id and card.repo_id are required. The only path is status, set to:
+  // approved; dismissed (dedup_rationale optional); converted (conversion
+  // with artifact_type and artifact_id); superseded (dedup_rationale required,
+  // superseded_by_card_id optional).
+  DreamCard card = 1;
+  google.protobuf.FieldMask update_mask = 2;
+}
+
+message UpdateDreamCardResponse {
+  DreamCard card = 1;
 }

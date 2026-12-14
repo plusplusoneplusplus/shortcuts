@@ -1119,8 +1119,8 @@ function AuthenticateButton({
                     fontWeight: 500,
                     borderRadius: 999,
                     border: '1px solid var(--mcp-border, #d0d7de)',
-                    background: flow?.phase === 'failed' ? 'var(--mcp-danger-bg, #ffebe9)' : 'var(--mcp-accent-bg, rgba(0, 120, 212, 0.08))',
-                    color: flow?.phase === 'failed' ? 'var(--mcp-danger, #cf222e)' : 'var(--mcp-accent, #0078d4)',
+                    background: flow?.phase === 'failed' ? 'var(--mcp-danger-bg, #ffebe9)' : 'var(--mcp-accent-bg, rgba(91, 75, 219, 0.08))',
+                    color: flow?.phase === 'failed' ? 'var(--mcp-danger, #cf222e)' : 'var(--mcp-accent, #5b4bdb)',
                     cursor: disabled ? 'default' : 'pointer',
                     opacity: disabled && flow?.phase !== 'authorizing' ? 0.7 : 1,
                 }}
@@ -1132,7 +1132,7 @@ function AuthenticateButton({
                     href={flow.authorizationUrl}
                     target="_blank"
                     rel="noopener noreferrer"
-                    style={{ fontSize: 11, color: 'var(--mcp-accent, #0078d4)' }}
+                    style={{ fontSize: 11, color: 'var(--mcp-accent, #5b4bdb)' }}
                 >
                     Open again ↗
                 </a>

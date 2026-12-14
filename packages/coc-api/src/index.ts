@@ -36,3 +36,4 @@ export * from './mcp-compat';
 export * from './prompts-compat';
 export * from './document-ids';
 export * from './canvases-compat';
+export { startMockCocServer, type MockCocServer, type MockCocServerOptions } from './mock/start';

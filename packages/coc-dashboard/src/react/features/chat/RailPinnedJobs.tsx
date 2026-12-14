@@ -179,7 +179,7 @@ export function RailPinnedJobs({ workspaceId, routeId, client, running, history,
                                 title="Unpin job"
                                 aria-disabled={busy}
                                 aria-busy={busy}
-                                className="flex h-6 w-6 flex-shrink-0 items-center justify-center rounded text-[#656d76] hover:bg-[#f3f3f3] focus-visible:outline focus-visible:outline-[#007acc] aria-disabled:opacity-50 dark:text-[#aaa] dark:hover:bg-[#333]"
+                                className="flex h-6 w-6 flex-shrink-0 items-center justify-center rounded text-[#656d76] hover:bg-[#f3f3f3] focus-visible:outline focus-visible:outline-[#5b4bdb] aria-disabled:opacity-50 dark:text-[#aaa] dark:hover:bg-[#333]"
                                 onClick={event => {
                                     event.preventDefault();
                                     event.stopPropagation();

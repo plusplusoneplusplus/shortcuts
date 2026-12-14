@@ -208,7 +208,7 @@ function SubmenuItem({
                 className={`w-full text-left px-3 py-1.5 text-xs transition-colors flex items-center justify-between ${
                     item.disabled
                         ? 'text-[#a0a0a0] dark:text-[#5a5a5a] cursor-default'
-                        : 'text-[#1e1e1e] dark:text-[#cccccc] hover:bg-[#0078d4]/10 dark:hover:bg-[#3794ff]/10 cursor-pointer'
+                        : 'text-[#1e1e1e] dark:text-[#cccccc] hover:bg-[#5b4bdb]/10 dark:hover:bg-[#8577f5]/10 cursor-pointer'
                 }`}
                 disabled={item.disabled}
                 role="menuitem"
@@ -294,7 +294,7 @@ function SubmenuItem({
                                 className={`w-full text-left px-3 py-1.5 text-xs transition-colors ${
                                     child.disabled
                                         ? 'text-[#a0a0a0] dark:text-[#5a5a5a] cursor-default'
-                                        : 'text-[#1e1e1e] dark:text-[#cccccc] hover:bg-[#0078d4]/10 dark:hover:bg-[#3794ff]/10 cursor-pointer'
+                                        : 'text-[#1e1e1e] dark:text-[#cccccc] hover:bg-[#5b4bdb]/10 dark:hover:bg-[#8577f5]/10 cursor-pointer'
                                 }`}
                                 onClick={(e) => {
                                     e.stopPropagation();
@@ -429,7 +429,7 @@ export function ContextMenu({ position, items, onClose }: ContextMenuProps) {
                                             ? 'text-[#a0a0a0] dark:text-[#5a5a5a] cursor-default'
                                             : entry.item.destructive
                                                 ? 'text-[#d32f2f] dark:text-[#f48771] hover:bg-red-500/10 cursor-pointer'
-                                                : 'text-[#1e1e1e] dark:text-[#cccccc] hover:bg-[#0078d4]/10 dark:hover:bg-[#3794ff]/10 cursor-pointer'
+                                                : 'text-[#1e1e1e] dark:text-[#cccccc] hover:bg-[#5b4bdb]/10 dark:hover:bg-[#8577f5]/10 cursor-pointer'
                                     }`}
                                     onClick={() => {
                                         if (!entry.item.disabled) {
@@ -493,7 +493,7 @@ export function ContextMenu({ position, items, onClose }: ContextMenuProps) {
                                 ? 'text-[#a0a0a0] dark:text-[#5a5a5a] cursor-default'
                                 : item.destructive
                                     ? 'text-[#d32f2f] dark:text-[#f48771] hover:bg-red-500/10 cursor-pointer'
-                                    : 'text-[#1e1e1e] dark:text-[#cccccc] hover:bg-[#0078d4]/10 dark:hover:bg-[#3794ff]/10 cursor-pointer'
+                                    : 'text-[#1e1e1e] dark:text-[#cccccc] hover:bg-[#5b4bdb]/10 dark:hover:bg-[#8577f5]/10 cursor-pointer'
                         }`}
                         onClick={(e) => {
                             e.stopPropagation();

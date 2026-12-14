@@ -258,7 +258,7 @@ describe('LogsView — level filter', () => {
         seedAllLevels();
         const warnBtn = document.querySelector('[data-testid="level-filter-warn"]') as HTMLElement;
         fireEvent.click(warnBtn);
-        expect(warnBtn.className).toContain('bg-[#0078d4]');
+        expect(warnBtn.className).toContain('bg-[#5b4bdb]');
     });
 });
 
@@ -382,7 +382,7 @@ describe('LogsView — pause/resume', () => {
         render(<LogsView />);
         const btn = document.querySelector('[data-testid="pause-btn"]') as HTMLElement;
         fireEvent.click(btn);
-        expect(btn.className).toContain('bg-[#0078d4]');
+        expect(btn.className).toContain('bg-[#5b4bdb]');
     });
 
     it('still appends entries when paused (auto-scroll stops, not ingestion)', () => {

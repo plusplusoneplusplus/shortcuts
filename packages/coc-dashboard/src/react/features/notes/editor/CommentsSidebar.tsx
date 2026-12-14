@@ -56,7 +56,7 @@ export function CommentsSidebar({ comments, selectedThreadId, onThreadSelect, on
                     </span>
                     <span
                         data-testid="comments-count-badge"
-                        className="inline-flex ml-1.5 px-1.5 py-0.5 rounded-full text-[10px] bg-[#0078d4]/10 text-[#0078d4]"
+                        className="inline-flex ml-1.5 px-1.5 py-0.5 rounded-full text-[10px] bg-[#5b4bdb]/10 text-[#5b4bdb]"
                     >
                         {comments.totalCount}
                     </span>
@@ -64,7 +64,7 @@ export function CommentsSidebar({ comments, selectedThreadId, onThreadSelect, on
                 {onResolveWithAI && comments.openCount > 0 && (
                     <button
                         data-testid="resolve-with-ai-btn"
-                        className="text-[10px] px-2 py-0.5 rounded-full bg-[#0078d4]/10 text-[#0078d4] hover:bg-[#0078d4]/20 transition-colors disabled:opacity-50 disabled:cursor-not-allowed"
+                        className="text-[10px] px-2 py-0.5 rounded-full bg-[#5b4bdb]/10 text-[#5b4bdb] hover:bg-[#5b4bdb]/20 transition-colors disabled:opacity-50 disabled:cursor-not-allowed"
                         disabled={comments.resolveWithAILoading}
                         onMouseDown={e => {
                             e.preventDefault();
@@ -87,7 +87,7 @@ export function CommentsSidebar({ comments, selectedThreadId, onThreadSelect, on
                         data-testid={`filter-${tab.name}`}
                         className={
                             comments.filter === tab.name
-                                ? 'text-[10px] px-2 py-0.5 rounded-full transition-colors bg-[#0078d4] text-white'
+                                ? 'text-[10px] px-2 py-0.5 rounded-full transition-colors bg-[#5b4bdb] text-white'
                                 : 'text-[10px] px-2 py-0.5 rounded-full transition-colors text-[#616161] dark:text-[#999] hover:bg-black/[0.04] dark:hover:bg-white/[0.04]'
                         }
                         onMouseDown={e => {
@@ -112,7 +112,7 @@ export function CommentsSidebar({ comments, selectedThreadId, onThreadSelect, on
                 <div className="px-3 py-2" data-testid="comments-error">
                     <span className="text-xs text-red-500 dark:text-red-400">{comments.error}</span>
                     <button
-                        className="ml-2 text-xs text-[#0078d4] underline"
+                        className="ml-2 text-xs text-[#5b4bdb] underline"
                         onMouseDown={e => {
                             e.preventDefault();
                             comments.reload();

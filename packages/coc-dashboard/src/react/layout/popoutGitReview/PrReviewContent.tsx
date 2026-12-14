@@ -150,7 +150,7 @@ export function PrReviewContent({ workspaceId, repoId, prId, originId, onTitleLo
                     <div className="flex flex-wrap items-center gap-2 mb-2 text-xs text-[#616161] dark:text-[#aaa]">
                         {pr.author?.displayName && <span>{pr.author.displayName}</span>}
                         {pr.sourceBranch && <span className="font-mono break-all">{pr.sourceBranch} → {pr.targetBranch}</span>}
-                        {pr.url && <a href={pr.url} target="_blank" rel="noopener noreferrer" className="text-[#0078d4] hover:underline">Open in browser</a>}
+                        {pr.url && <a href={pr.url} target="_blank" rel="noopener noreferrer" className="text-[#5b4bdb] hover:underline">Open in browser</a>}
                     </div>
                     <PrDescription description={getPullRequestReviewSummaryText(pr) || 'No PR description provided.'} />
                 </div>

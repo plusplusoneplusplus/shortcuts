@@ -198,14 +198,14 @@ export function BrowserDemoReview({ demoId, client, onClose }: BrowserDemoReview
                     </span>
                     {preview ? <>
                         <button type="button" className={button} disabled={pending} onClick={() => setPreview(false)}>Back</button>
-                        <button type="button" className={`${button} bg-[#0078d4] text-white hover:bg-[#106ebe]`} disabled={!canSend}
+                        <button type="button" className={`${button} bg-[#5b4bdb] text-white hover:bg-[#4a3bcc]`} disabled={!canSend}
                             onClick={() => { void send(); }}>{pending ? 'Sending…' : error ? 'Retry send' : 'Send demo'}</button>
                     </> : <>
                         <button type="button" className={button} disabled={pending} onClick={() => setConfirmDiscard(true)}>Discard</button>
                         <button type="button" className={button} disabled={pending || !inView}
                             title={!inView ? 'Open the recording chat to continue.' : undefined}
                             onClick={() => { void resume(); }}>Resume recording</button>
-                        <button type="button" className={`${button} bg-[#0078d4] text-white hover:bg-[#106ebe]`} disabled={!canSend}
+                        <button type="button" className={`${button} bg-[#5b4bdb] text-white hover:bg-[#4a3bcc]`} disabled={!canSend}
                             onClick={() => setPreview(true)}>Send to chat…</button>
                     </>}
                 </>}

@@ -669,7 +669,7 @@ function TurnReferenceCard({ reference, onGoTo }: { reference: TurnReference; on
                 {onGoTo && (
                     <button
                         type="button"
-                        className="shrink-0 rounded px-1 text-[11px] text-[#0078d4] dark:text-[#3794ff] opacity-0 group-hover/ref:opacity-100 focus-visible:opacity-100 hover:underline focus-visible:outline focus-visible:outline-2 focus-visible:outline-[#0078d4] disabled:opacity-60"
+                        className="shrink-0 rounded px-1 text-[11px] text-[#5b4bdb] dark:text-[#8577f5] opacity-0 group-hover/ref:opacity-100 focus-visible:opacity-100 hover:underline focus-visible:outline focus-visible:outline-2 focus-visible:outline-[#5b4bdb] disabled:opacity-60"
                         onClick={() => void goTo()}
                         disabled={status === 'pending'}
                         aria-label={`Go to quoted ${source.toLowerCase()}`}
@@ -1251,7 +1251,7 @@ export function formatShortTimestamp(date: Date): string {
 }
 
 /** Compact metrics disclose exact values outside the single-row header flow. */
-const BAR_BUTTON = 'inline-flex h-7 w-7 items-center justify-center rounded-md text-[#616161] hover:bg-[#f0f0f0] hover:text-[#1e1e1e] focus-visible:outline focus-visible:outline-2 focus-visible:outline-[#0078d4] dark:text-[#a6a6a6] dark:hover:bg-[#333] dark:hover:text-[#e0e0e0]';
+const BAR_BUTTON = 'inline-flex h-7 w-7 items-center justify-center rounded-md text-[#616161] hover:bg-[#f0f0f0] hover:text-[#1e1e1e] focus-visible:outline focus-visible:outline-2 focus-visible:outline-[#5b4bdb] dark:text-[#a6a6a6] dark:hover:bg-[#333] dark:hover:text-[#e0e0e0]';
 const MENU_ITEM = 'block w-full px-3 py-1 text-left hover:bg-[#f0f0f0] disabled:cursor-not-allowed disabled:opacity-50 dark:hover:bg-[#333]';
 /** Context-menu actions the ⋯ menu repeats; Copy lives on the bar itself. */
 const BAR_OWNED_MENU_LABELS = new Set(['Open link', 'Copy URL', 'Copy', 'Copy as HTML']);
@@ -1937,7 +1937,7 @@ function TurnBubble({ turn, logicalTurn = turn, taskId, onRetry, onContinueInter
                             className={cn(BAR_BUTTON, 'bubble-json-toggle-btn w-auto px-1.5 text-[11px] font-medium')}
                             title={viewMode === 'json' ? 'Switch to rendered markdown' : 'Switch to JSON tree view'}
                             onClick={() => setViewMode(v => v === 'json' ? 'rendered' : 'json')}
-                            style={viewMode === 'json' ? { color: '#0078d4' } : undefined}
+                            style={viewMode === 'json' ? { color: '#5b4bdb' } : undefined}
                             data-testid="json-toggle-btn"
                         >
                             {viewMode === 'json' ? 'JSON' : 'Rendered'}
@@ -2167,7 +2167,7 @@ function TurnBubble({ turn, logicalTurn = turn, taskId, onRetry, onContinueInter
                             {turn.skillNames.map(skill => (
                                 <span
                                     key={skill}
-                                    className="inline-flex items-center px-1.5 py-0.5 rounded text-[10px] font-mono bg-[#dceeff] dark:bg-[#0d2a42] text-[#005a9e] dark:text-[#7bbef3] border border-[#b3d7ff] dark:border-[#2a4a66]"
+                                    className="inline-flex items-center px-1.5 py-0.5 rounded text-[10px] font-mono bg-[#e5e2fb] dark:bg-[#0d2a42] text-[#4a3bcc] dark:text-[#8577f5] border border-[#cdc7f8] dark:border-[#2a4a66]"
                                     title={`Skill invoked: ${skill}`}
                                 >
                                     /{skill}
@@ -2244,7 +2244,7 @@ function TurnBubble({ turn, logicalTurn = turn, taskId, onRetry, onContinueInter
                     )}
                     {isUser && needsLazyImages && imageLoadState === 'idle' && (
                         <button
-                            className="text-[11px] text-[#848484] hover:text-[#005a9e] dark:hover:text-[#7bbef3] cursor-pointer bg-transparent border-none p-0"
+                            className="text-[11px] text-[#848484] hover:text-[#4a3bcc] dark:hover:text-[#8577f5] cursor-pointer bg-transparent border-none p-0"
                             data-testid="load-images-btn"
                             onClick={handleLoadImages}
                         >
@@ -2437,7 +2437,7 @@ function TurnBubble({ turn, logicalTurn = turn, taskId, onRetry, onContinueInter
                     )}
                     {!isUser && turn.streaming && (
                         <div className="streaming-indicator inline-flex select-none items-center gap-1.5 text-[11.5px] text-[#848484]" role="status">
-                            <span aria-hidden="true" className="h-1.5 w-1.5 animate-pulse rounded-full bg-[#d97757]" />
+                            <span aria-hidden="true" className="h-1.5 w-1.5 animate-pulse rounded-full bg-[#5b4bdb] dark:bg-[#8577f5]" />
                             Responding…
                         </div>
                     )}

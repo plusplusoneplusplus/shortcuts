@@ -180,7 +180,7 @@ export function RepoGitDetailPane({
                 <div className="flex flex-col gap-1 overflow-y-auto">
                     {view.commits.map(c => (
                         <div key={c.hash} className="flex items-center gap-2 text-xs py-1 border-b border-[#e0e0e0] dark:border-[#3c3c3c]">
-                            <span className="font-mono text-[#0078d4] dark:text-[#3794ff] flex-shrink-0">{c.shortHash}</span>
+                            <span className="font-mono text-[#5b4bdb] dark:text-[#8577f5] flex-shrink-0">{c.shortHash}</span>
                             <span className="text-[#1e1e1e] dark:text-[#ccc] truncate">{c.subject}</span>
                         </div>
                     ))}

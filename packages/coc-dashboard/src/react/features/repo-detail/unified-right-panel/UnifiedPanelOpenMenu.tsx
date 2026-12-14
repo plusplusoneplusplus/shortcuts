@@ -606,7 +606,7 @@ export function UnifiedPanelOpenMenu({
                     // default, which is black and unreadable on the dark popover.
                     const rowClass = cn(
                         'flex w-full items-center gap-2 px-2.5 py-1.5 text-left text-xs text-[#1f1f1f] dark:text-[#cccccc]',
-                        selected ? 'bg-[#0078d4]/10 dark:bg-[#0078d4]/25' : 'hover:bg-[#f0f0f0] dark:hover:bg-[#37373d]',
+                        selected ? 'bg-[#5b4bdb]/10 dark:bg-[#5b4bdb]/25' : 'hover:bg-[#f0f0f0] dark:hover:bg-[#37373d]',
                     );
                     if (item.type === 'file') {
                         const matched = splitIndices(item.file.path, item.file.indices ?? []);
@@ -828,7 +828,7 @@ export function UnifiedPanelOpenMenu({
                                 onClick={() => void openExtension(extension)}
                                 className={cn(
                                     'flex w-full items-center gap-2 px-2.5 py-1.5 text-left text-xs text-[#1f1f1f] dark:text-[#cccccc]',
-                                    index === flyout.cursor ? 'bg-[#0078d4]/10 dark:bg-[#0078d4]/25' : 'hover:bg-[#f0f0f0] dark:hover:bg-[#37373d]',
+                                    index === flyout.cursor ? 'bg-[#5b4bdb]/10 dark:bg-[#5b4bdb]/25' : 'hover:bg-[#f0f0f0] dark:hover:bg-[#37373d]',
                                 )}
                                 data-testid={`unified-panel-open-menu-extension-${extension.extensionKey}`}
                             >
