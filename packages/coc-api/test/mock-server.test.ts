@@ -358,6 +358,14 @@ describe('mock CoC server', () => {
         }
     });
 
+    it('has a thread whose latest assistant message carries a TodoWrite todo list', async () => {
+        const { messages } = await client(ChatService).listMessages({ chatId: 'chat-coc-api' });
+        const last = messages.filter(m => m.role === Role.ASSISTANT).at(-1)!;
+        const call = last.parts.find(p => p.kind.case === 'toolCall')!.kind.value as { name: string; inputJson: string };
+        expect(call.name).toBe('TodoWrite');
+        expect(JSON.parse(call.inputJson).todos.map((t: { status: string }) => t.status)).toEqual(['completed', 'in_progress', 'pending']);
+    });
+
     it('answers NotFound for unknown ids', async () => {
         await expect(client(ChatService).getChat({ id: 'nope' })).rejects.toMatchObject({ code: Code.NotFound });
     });
