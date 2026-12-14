@@ -1,5 +1,7 @@
 # REST API
 
+> The REST routes are being replaced by Connect services (`packages/coc-api/proto/coc/v1/`). Migration PRs don't edit this file, so it may list routes that are gone; the coc-client removal PR rewrites it.
+
 Single-file endpoint lookup catalog. Route registration: `packages/coc/src/server/routes/index.ts` (Dreams wiring in `routes/dream-wiring.ts`; work item handlers in `routes/work-item-wiring.ts` are not HTTP routes, see [Work Items](#work-items)); typed clients: `packages/coc-client/src/`.
 
 ## Conventions
