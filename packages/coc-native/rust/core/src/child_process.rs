@@ -1,5 +1,5 @@
 //! Spawning, supervising and tree-killing CLI children (`devtunnel`, ACP
-//! agents).
+//! agents, `codex app-server`).
 //!
 //! On Unix each child leads its own process group, so a kill reaches anything
 //! it started (a wrapper script's real binary, an agent's MCP servers) and no

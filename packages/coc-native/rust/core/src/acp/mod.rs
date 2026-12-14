@@ -8,10 +8,11 @@
 //!
 //! - [`wire`]: line framing, inbound classification and outbound encoding,
 //!   sans IO.
-//! - [`connection`]: the agent process: spawn (own process group on Unix, no
-//!   window on Windows), request ids and their responses, agent→client
-//!   requests answered by the caller, close-on-exit with the stderr tail, and
-//!   dispose with a whole-tree kill.
+//! - [`connection`]: ACP's [`crate::jsonrpc_stdio::Protocol`]: the shared
+//!   connection (spawn in its own process group on Unix, no window on
+//!   Windows, request ids and their responses, agent→client requests answered
+//!   by the caller, close-on-exit with the stderr tail, dispose with a
+//!   whole-tree kill) with ACP's framing, classification and close reasons.
 //!
 //! What a turn means (initialize, session/new, prompts, permissions, usage)
 //! stays in TypeScript: it is provider policy around caller callbacks.
@@ -19,5 +20,5 @@
 pub mod connection;
 pub mod wire;
 
-pub use connection::{AcpConnection, AcpError, AcpEvent, AcpSpawnOptions};
+pub use connection::{Acp, AcpConnection, AcpError, AcpEvent, AcpSpawnOptions};
 pub use wire::RpcError;

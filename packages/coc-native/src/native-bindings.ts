@@ -152,6 +152,35 @@ export declare class NativeAcpConnection {
   dispose(): void
 }
 
+/** A `codex app-server --listen stdio://` child speaking JSON-RPC on stdio. */
+export declare class NativeCodexAppServerConnection {
+  /**
+   * Spawn the app-server. Events arrive in batches (one per stdout read)
+   * through `onEvents`, which is held until the `closed` event or
+   * `dispose()`. Throws Node's spawn message when the program cannot start
+   * (`spawn <command> ENOENT`).
+   */
+  constructor(options: CodexAppServerConnectionOptions, onEvents: (arg: Array<CodexAppServerWireEvent>) => void)
+  get pid(): number
+  /**
+   * Why the connection closed, once it has (natively; the `closed` event
+   * may still be on its way).
+   */
+  get closedReason(): string | null
+  /**
+   * Send a request and return its id, whose outcome is a `response` event
+   * (or the `closed` event). `null` when already closed.
+   */
+  request(method: string, paramsJson?: string | undefined | null): number | null
+  /** Send a notification; a no-op once closed. */
+  notify(method: string, paramsJson?: string | undefined | null): void
+  /**
+   * Close (no `closed` event follows), release the callback and kill the
+   * server's process tree if it is still running.
+   */
+  dispose(): void
+}
+
 export declare class NativeDatabaseHandle {
   constructor(path: string, options?: NativeDatabaseOptions | undefined | null)
   exec(sql: string): void
@@ -589,6 +618,48 @@ export interface ClaudeMcpOAuthStoreOptions {
 
 /** Delete every metadata/token file pair for `serverUrl`; whether any went. */
 export declare function clearCopilotMcpServerAuth(cacheDir: string, serverUrl: string): boolean
+
+/**
+ * How to launch `codex`: `command [...prefixArgs, 'app-server', '--listen',
+ * 'stdio://']`. `env` is the whole environment; omitted, the server
+ * inherits this process's.
+ */
+export interface CodexAppServerConnectionOptions {
+  command: string
+  prefixArgs: Array<string>
+  env?: Record<string, string>
+}
+
+/** A JSON-RPC error the app-server answered with. */
+export interface CodexAppServerWireError {
+  /** `error.code` as JSON text, when present (any JSON value). */
+  code?: string
+  /** `String(error.message ?? 'Codex app-server error')`. */
+  message: string
+}
+
+/**
+ * One thing the app-server did, in wire order.
+ *
+ * - `notification`: `method`, `params` (JSON text; absent when the server
+ *   sent none).
+ * - `request`: `id` and `method` (both JSON text), `params`; already refused
+ *   on the wire with `-32601`, reported for logging.
+ * - `response`: `requestId` (from `request()`), then `result` (JSON text;
+ *   absent when the server sent none) or `error`.
+ * - `closed`: `reason`; the server exited and every pending request failed.
+ *   Last and once; never sent after `dispose()`.
+ */
+export interface CodexAppServerWireEvent {
+  kind: string
+  method?: string
+  params?: string
+  id?: string
+  requestId?: number
+  result?: string
+  error?: CodexAppServerWireError
+  reason?: string
+}
 
 /** Resolved Codex store inputs. */
 export interface CodexMcpOAuthStoreOptions {

@@ -1,0 +1,649 @@
+{
+  "basic": {
+    "agent": [
+      {
+        "await": 1
+      },
+      {
+        "out": "{\"jsonrpc\":\"2.0\",\"id\":1,\"result\":{\"userAgent\":\"fake\"}}\n"
+      },
+      {
+        "await": 3
+      },
+      {
+        "out": "{\"jsonrpc\":\"2.0\",\"method\":\"thread/started\",\"params\":{\"thread\":{\"id\":\"thread-1\"}}}\n{\"jsonrpc\":\"2.0\",\"id\":2,\"result\":{\"thread\":{\"id\":\"thread-1\"},\"z\":1,\"a\":[1.5,100]}}\n"
+      },
+      {
+        "await": 4
+      },
+      {
+        "sleep": 30
+      },
+      {
+        "exit": 0
+      }
+    ],
+    "client": [
+      {
+        "start": true,
+        "tag": "start"
+      },
+      {
+        "settle": true
+      },
+      {
+        "request": "thread/start",
+        "tag": "thread",
+        "params": {
+          "approvalPolicy": "never",
+          "sandbox": "danger-full-access"
+        }
+      },
+      {
+        "settle": true
+      },
+      {
+        "notify": "bye",
+        "params": {}
+      },
+      {
+        "exit": true
+      },
+      {
+        "alive": true
+      }
+    ]
+  },
+  "framing": {
+    "agent": [
+      {
+        "await": 1
+      },
+      {
+        "out": "{\"jsonrpc\":\"2.0\",\"id\":1,\"result\":{\"userAgent\":\"fake\"}}\n"
+      },
+      {
+        "await": 3
+      },
+      {
+        "out": "{\"jsonrpc\":\"2.0\",\"meth"
+      },
+      {
+        "sleep": 30
+      },
+      {
+        "out": "od\":\"n/split\",\"params\":{\"n\":1}}\r\n{\"jsonrpc\":"
+      },
+      {
+        "sleep": 30
+      },
+      {
+        "out": "\"2.0\",\"method\":\"n/split\",\"params\":{\"n\":2}}\r{\"method\":\"n/cr\",\"params\":{\"n\":3}}\n\n  \t\n"
+      },
+      {
+        "out": "not json at all\n[1,2]\n\"str\"\n42\ntrue\n{\"jsonrpc\":\"2.0\",\"id\":99,\"result\":{}}\n{\"jsonrpc\":\"2.0\",\"id\":\"1\",\"result\":{\"wrong\":true}}\n   {\"jsonrpc\":\"2.0\",\"method\":\"n/padded\",\"params\":{\"k\":1}}  \t\n{\"jsonrpc\":\"2.0\",\"method\":\"n/params-null\",\"params\":null}\n{\"jsonrpc\":\"2.0\",\"method\":\"n/params-array\",\"params\":[1,\"a\"]}\n{\"jsonrpc\":\"2.0\",\"method\":\"n/params-string\",\"params\":\"x\"}\n{\"jsonrpc\":\"2.0\",\"method\":\"n/no-params\"}\n{\"method\":\"n/dup\",\"params\":{\"a\":1},\"params\":{\"b\":2,\"a\":{\"z\":1,\"y\":[1.5,100,1e21]}}}\n{\"jsonrpc\":\"2.0\",\"method\":\"\",\"params\":{\"empty\":true}}\n﻿{\"jsonrpc\":\"2.0\",\"method\":\"n/bom\",\"params\":{}}\n{\"jsonrpc\":\"2.0\",\"method\":\"n/trailing\"} x\n"
+      },
+      {
+        "out": "{\"jsonrpc\":\"2.0\",\"id\":2.0,\"result\":null}\n"
+      },
+      {
+        "await": 4
+      },
+      {
+        "out": "{\"jsonrpc\":\"2.0\",\"id\":3}\n"
+      },
+      {
+        "await": 5
+      },
+      {
+        "out": "{\"jsonrpc\":\"2.0\",\"id\":4,\"result\":false,\"method\":\"\"}\n"
+      },
+      {
+        "await": 6
+      },
+      {
+        "out": "{\"jsonrpc\":\"2.0\",\"id\":5,\"result\":\"text\"}\n"
+      },
+      {
+        "await": 7
+      },
+      {
+        "sleep": 30
+      },
+      {
+        "exit": 0
+      }
+    ],
+    "client": [
+      {
+        "start": true,
+        "tag": "start"
+      },
+      {
+        "settle": true
+      },
+      {
+        "request": "r1",
+        "tag": "r1",
+        "params": {}
+      },
+      {
+        "settle": true
+      },
+      {
+        "request": "r2",
+        "tag": "r2"
+      },
+      {
+        "settle": true
+      },
+      {
+        "request": "r3",
+        "tag": "r3",
+        "params": {
+          "s": "quote \" backslash \\ nl \n tab \t ctl \u0001 é"
+        }
+      },
+      {
+        "settle": true
+      },
+      {
+        "request": "r4",
+        "tag": "r4",
+        "params": [
+          1,
+          null
+        ]
+      },
+      {
+        "settle": true
+      },
+      {
+        "notify": "done",
+        "params": {}
+      },
+      {
+        "exit": true
+      }
+    ]
+  },
+  "errors": {
+    "agent": [
+      {
+        "await": 1
+      },
+      {
+        "out": "{\"jsonrpc\":\"2.0\",\"id\":1,\"result\":{\"userAgent\":\"fake\"}}\n"
+      },
+      {
+        "await": 10
+      },
+      {
+        "out": "{\"jsonrpc\":\"2.0\",\"id\":3,\"result\":{\"second\":true}}\n{\"jsonrpc\":\"2.0\",\"method\":\"item/started\",\"params\":{\"threadId\":\"t\"}}\n{\"jsonrpc\":\"2.0\",\"id\":2,\"error\":{\"code\":-32600,\"message\":\"expected active turn id `turn-1` but found `None`\",\"data\":{\"x\":1}}}\n{\"jsonrpc\":\"2.0\",\"id\":4,\"error\":{}}\n{\"jsonrpc\":\"2.0\",\"id\":5,\"error\":{\"code\":-1,\"message\":null}}\n{\"jsonrpc\":\"2.0\",\"id\":6,\"error\":null,\"result\":{\"ok\":1}}\n"
+      },
+      {
+        "out": "{\"jsonrpc\":\"2.0\",\"id\":7,\"error\":\"text error\"}\n{\"jsonrpc\":\"2.0\",\"id\":8,\"error\":0,\"result\":[1]}\n{\"jsonrpc\":\"2.0\",\"id\":9,\"error\":{\"code\":\"E1\",\"message\":42}}\n"
+      },
+      {
+        "await": 11
+      },
+      {
+        "sleep": 30
+      },
+      {
+        "exit": 0
+      }
+    ],
+    "client": [
+      {
+        "start": true,
+        "tag": "start"
+      },
+      {
+        "settle": true
+      },
+      {
+        "request": "m1",
+        "tag": "m1",
+        "params": {
+          "i": 1
+        }
+      },
+      {
+        "request": "m2",
+        "tag": "m2",
+        "params": {
+          "i": 2
+        }
+      },
+      {
+        "request": "m3",
+        "tag": "m3",
+        "params": {
+          "i": 3
+        }
+      },
+      {
+        "request": "m4",
+        "tag": "m4",
+        "params": {
+          "i": 4
+        }
+      },
+      {
+        "request": "m5",
+        "tag": "m5",
+        "params": {
+          "i": 5
+        }
+      },
+      {
+        "request": "m6",
+        "tag": "m6",
+        "params": {
+          "i": 6
+        }
+      },
+      {
+        "request": "m7",
+        "tag": "m7",
+        "params": {
+          "i": 7
+        }
+      },
+      {
+        "request": "m8",
+        "tag": "m8",
+        "params": {
+          "i": 8
+        }
+      },
+      {
+        "settle": true
+      },
+      {
+        "notify": "done",
+        "params": {}
+      },
+      {
+        "exit": true
+      }
+    ]
+  },
+  "server-requests": {
+    "agent": [
+      {
+        "await": 1
+      },
+      {
+        "out": "{\"jsonrpc\":\"2.0\",\"id\":1,\"result\":{\"userAgent\":\"fake\"}}\n"
+      },
+      {
+        "await": 2
+      },
+      {
+        "out": "{\"jsonrpc\":\"2.0\",\"id\":0,\"method\":\"item/commandExecution/requestApproval\",\"params\":{\"threadId\":\"t\"}}\n{\"jsonrpc\":\"2.0\",\"id\":\"req-α\",\"method\":\"item/tool/requestUserInput\"}\n{\"jsonrpc\":\"2.0\",\"id\":null,\"method\":\"n/null-id\",\"params\":{}}\n{\"jsonrpc\":\"2.0\",\"id\":5.0,\"method\":\"item/tool/call\",\"params\":null}\n{\"jsonrpc\":\"2.0\",\"id\":{\"b\": 1, \"a\" : [2.50, 1e2]},\"method\":\"obj/id\"}\n{\"jsonrpc\":\"2.0\",\"id\":7,\"method\":7}\n{\"jsonrpc\":\"2.0\",\"id\":8,\"method\":{\"m\":1}}\n{\"jsonrpc\":\"2.0\",\"id\":9,\"method\":[\"a\",null,1]}\n{\"jsonrpc\":\"2.0\",\"id\":10,\"method\":true}\n{\"jsonrpc\":\"2.0\",\"method\":\"n/after\",\"params\":{\"k\":\"v\"}}\n"
+      },
+      {
+        "await": 11
+      },
+      {
+        "sleep": 30
+      },
+      {
+        "exit": 0
+      }
+    ],
+    "client": [
+      {
+        "start": true,
+        "tag": "start"
+      },
+      {
+        "settle": true
+      },
+      {
+        "exit": true
+      }
+    ]
+  },
+  "exit-stderr": {
+    "agent": [
+      {
+        "await": 1
+      },
+      {
+        "out": "{\"jsonrpc\":\"2.0\",\"id\":1,\"result\":{\"userAgent\":\"fake\"}}\n"
+      },
+      {
+        "await": 3
+      },
+      {
+        "err": "warning: noisy\n"
+      },
+      {
+        "err": "  fatal: boom\n"
+      },
+      {
+        "out": "{\"jsonrpc\":\"2.0\",\"method\":\"turn/started\",\"params\":{\"last\":true}}\n"
+      },
+      {
+        "sleep": 50
+      },
+      {
+        "exit": 3
+      }
+    ],
+    "client": [
+      {
+        "start": true,
+        "tag": "start"
+      },
+      {
+        "settle": true
+      },
+      {
+        "request": "turn/start",
+        "tag": "turn",
+        "params": {
+          "threadId": "t"
+        }
+      },
+      {
+        "exit": true
+      },
+      {
+        "alive": true
+      },
+      {
+        "request": "after",
+        "tag": "after",
+        "params": {}
+      },
+      {
+        "settle": true
+      }
+    ]
+  },
+  "stderr-tail": {
+    "agent": [
+      {
+        "errRepeat": [
+          "e",
+          3000
+        ]
+      },
+      {
+        "err": "END é \n"
+      },
+      {
+        "sleep": 50
+      },
+      {
+        "exit": 1
+      }
+    ],
+    "client": [
+      {
+        "start": true,
+        "tag": "start"
+      },
+      {
+        "exit": true
+      },
+      {
+        "settle": true
+      }
+    ]
+  },
+  "signal": {
+    "platforms": [
+      "unix"
+    ],
+    "agent": [
+      {
+        "await": 1
+      },
+      {
+        "out": "{\"jsonrpc\":\"2.0\",\"id\":1,\"result\":{\"userAgent\":\"fake\"}}\n"
+      },
+      {
+        "await": 3
+      },
+      {
+        "sleep": 20
+      },
+      {
+        "signal": "SIGKILL"
+      }
+    ],
+    "client": [
+      {
+        "start": true,
+        "tag": "start"
+      },
+      {
+        "settle": true
+      },
+      {
+        "request": "turn/start",
+        "tag": "turn",
+        "params": {}
+      },
+      {
+        "exit": true
+      },
+      {
+        "settle": true
+      }
+    ]
+  },
+  "close": {
+    "agent": [
+      {
+        "await": 1
+      },
+      {
+        "hang": true
+      }
+    ],
+    "client": [
+      {
+        "start": true,
+        "tag": "start"
+      },
+      {
+        "sleep": 200
+      },
+      {
+        "alive": true
+      },
+      {
+        "close": true
+      },
+      {
+        "alive": true
+      },
+      {
+        "request": "later",
+        "tag": "later",
+        "params": {}
+      },
+      {
+        "notify": "cancel",
+        "params": {}
+      },
+      {
+        "settle": true
+      },
+      {
+        "close": true
+      }
+    ]
+  },
+  "timeout": {
+    "agent": [
+      {
+        "await": 1
+      },
+      {
+        "out": "{\"jsonrpc\":\"2.0\",\"id\":1,\"result\":{\"userAgent\":\"fake\"}}\n"
+      },
+      {
+        "await": 3
+      },
+      {
+        "sleep": 300
+      },
+      {
+        "out": "{\"jsonrpc\":\"2.0\",\"id\":2,\"result\":{\"late\":true}}\n"
+      },
+      {
+        "await": 4
+      },
+      {
+        "out": "{\"jsonrpc\":\"2.0\",\"id\":3,\"result\":{\"onTime\":true}}\n"
+      },
+      {
+        "await": 5
+      },
+      {
+        "sleep": 30
+      },
+      {
+        "exit": 0
+      }
+    ],
+    "client": [
+      {
+        "start": true,
+        "tag": "start"
+      },
+      {
+        "settle": true
+      },
+      {
+        "request": "turn/interrupt",
+        "tag": "slow",
+        "params": {},
+        "timeoutMs": 100
+      },
+      {
+        "settle": true
+      },
+      {
+        "sleep": 400
+      },
+      {
+        "request": "quick",
+        "tag": "quick",
+        "params": {},
+        "timeoutMs": 0
+      },
+      {
+        "settle": true
+      },
+      {
+        "notify": "done",
+        "params": {}
+      },
+      {
+        "exit": true
+      }
+    ]
+  },
+  "spawn-failure": {
+    "command": "codex-fake-no-such-app-server",
+    "agent": [],
+    "client": [
+      {
+        "start": true,
+        "tag": "start"
+      },
+      {
+        "settle": true
+      },
+      {
+        "exit": true
+      },
+      {
+        "alive": true
+      }
+    ]
+  },
+  "big-and-utf8": {
+    "agent": [
+      {
+        "await": 1
+      },
+      {
+        "out": "{\"jsonrpc\":\"2.0\",\"id\":1,\"result\":{\"userAgent\":\"fake\"}}\n"
+      },
+      {
+        "await": 3
+      },
+      {
+        "outFill": [
+          "{\"jsonrpc\":\"2.0\",\"method\":\"n/big\",\"params\":{\"text\":\"",
+          "x",
+          70000,
+          "\"}}\n"
+        ]
+      },
+      {
+        "outHex": "7b226a736f6e727063223a22322e30222c226d6574686f64223a226e2f75746638222c22706172616d73223a7b2274223a2268c3a96c6c6f20e4b896e7958c20f09f"
+      },
+      {
+        "sleep": 30
+      },
+      {
+        "outHex": "8e89227d7d0a7b226a736f6e727063223a22322e30222c226d6574686f64223a226e2f626164222c22706172616d73223a7b2274223a2261ffc362227d7d0a"
+      },
+      {
+        "out": "{\"jsonrpc\":\"2.0\",\"id\":2,\"result\":{\"done\":true}}\n"
+      },
+      {
+        "await": 4
+      },
+      {
+        "sleep": 30
+      },
+      {
+        "exit": 0
+      }
+    ],
+    "client": [
+      {
+        "start": true,
+        "tag": "start"
+      },
+      {
+        "settle": true
+      },
+      {
+        "request": "go",
+        "tag": "go",
+        "params": {
+          "text": {
+            "$repeat": [
+              "y",
+              70000
+            ]
+          }
+        }
+      },
+      {
+        "settle": true
+      },
+      {
+        "notify": "bye",
+        "params": {
+          "emoji": "🎉"
+        }
+      },
+      {
+        "exit": true
+      }
+    ]
+  }
+}

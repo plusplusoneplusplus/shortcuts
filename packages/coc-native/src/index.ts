@@ -47,6 +47,13 @@ export type {
     NativeAdoRateLimit,
     NativeAdoRestClientOptions,
 } from './ado';
+export { CodexAppServerConnection, loadNativeCodexAppServer, nativeCodexAppServerStatus } from './codex-app-server';
+export type {
+    CodexAppServerLogger,
+    CodexAppServerSpawnSpec,
+    NativeCodexAppServerAddon,
+    NativeCodexAppServerWireEvent,
+} from './codex-app-server';
 export { GitHubGraphqlResponseError, GitHubRequestError, loadNativeGitHub, NativeGitHubRestClient } from './github';
 export type {
     GitHubRequestErrorKind,

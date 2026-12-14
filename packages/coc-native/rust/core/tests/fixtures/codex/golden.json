@@ -1,0 +1,541 @@
+{
+  "basic": {
+    "events": [
+      [
+        "thread/started",
+        {
+          "thread": {
+            "id": "thread-1"
+          }
+        }
+      ]
+    ],
+    "settled": [
+      [
+        "resolved",
+        "start",
+        "<undefined>"
+      ],
+      [
+        "resolved",
+        "thread",
+        {
+          "thread": {
+            "id": "thread-1"
+          },
+          "z": 1,
+          "a": [
+            1.5,
+            100
+          ]
+        }
+      ]
+    ],
+    "exit": "Codex app-server exited (exit code 0)",
+    "alive": [
+      false
+    ],
+    "logs": [],
+    "received": [
+      "{\"jsonrpc\":\"2.0\",\"id\":1,\"method\":\"initialize\",\"params\":{\"clientInfo\":{\"name\":\"coc\",\"title\":\"Copilot of Copilot\",\"version\":\"0.1.0\"},\"capabilities\":null}}",
+      "{\"jsonrpc\":\"2.0\",\"method\":\"initialized\",\"params\":{}}",
+      "{\"jsonrpc\":\"2.0\",\"id\":2,\"method\":\"thread/start\",\"params\":{\"approvalPolicy\":\"never\",\"sandbox\":\"danger-full-access\"}}",
+      "{\"jsonrpc\":\"2.0\",\"method\":\"bye\",\"params\":{}}"
+    ]
+  },
+  "framing": {
+    "events": [
+      [
+        "n/split",
+        {
+          "n": 1
+        }
+      ],
+      [
+        "n/split",
+        {
+          "n": 2
+        }
+      ],
+      [
+        "n/cr",
+        {
+          "n": 3
+        }
+      ],
+      [
+        "n/padded",
+        {
+          "k": 1
+        }
+      ],
+      [
+        "n/params-null",
+        null
+      ],
+      [
+        "n/params-array",
+        [
+          1,
+          "a"
+        ]
+      ],
+      [
+        "n/params-string",
+        "x"
+      ],
+      [
+        "n/no-params",
+        "<undefined>"
+      ],
+      [
+        "n/dup",
+        {
+          "b": 2,
+          "a": {
+            "z": 1,
+            "y": [
+              1.5,
+              100,
+              1e+21
+            ]
+          }
+        }
+      ]
+    ],
+    "settled": [
+      [
+        "resolved",
+        "start",
+        "<undefined>"
+      ],
+      [
+        "resolved",
+        "r1",
+        null
+      ],
+      [
+        "resolved",
+        "r2",
+        "<undefined>"
+      ],
+      [
+        "resolved",
+        "r3",
+        false
+      ],
+      [
+        "resolved",
+        "r4",
+        "text"
+      ]
+    ],
+    "exit": "Codex app-server exited (exit code 0)",
+    "alive": [],
+    "logs": [],
+    "received": [
+      "{\"jsonrpc\":\"2.0\",\"id\":1,\"method\":\"initialize\",\"params\":{\"clientInfo\":{\"name\":\"coc\",\"title\":\"Copilot of Copilot\",\"version\":\"0.1.0\"},\"capabilities\":null}}",
+      "{\"jsonrpc\":\"2.0\",\"method\":\"initialized\",\"params\":{}}",
+      "{\"jsonrpc\":\"2.0\",\"id\":2,\"method\":\"r1\",\"params\":{}}",
+      "{\"jsonrpc\":\"2.0\",\"id\":3,\"method\":\"r2\"}",
+      "{\"jsonrpc\":\"2.0\",\"id\":4,\"method\":\"r3\",\"params\":{\"s\":\"quote \\\" backslash \\\\ nl \\n tab \\t ctl \\u0001 é\"}}",
+      "{\"jsonrpc\":\"2.0\",\"id\":5,\"method\":\"r4\",\"params\":[1,null]}",
+      "{\"jsonrpc\":\"2.0\",\"method\":\"done\",\"params\":{}}"
+    ]
+  },
+  "errors": {
+    "events": [
+      [
+        "item/started",
+        {
+          "threadId": "t"
+        }
+      ]
+    ],
+    "settled": [
+      [
+        "resolved",
+        "start",
+        "<undefined>"
+      ],
+      [
+        "resolved",
+        "m2",
+        {
+          "second": true
+        }
+      ],
+      [
+        "rejected",
+        "m1",
+        "expected active turn id `turn-1` but found `None`",
+        -32600
+      ],
+      [
+        "rejected",
+        "m3",
+        "Codex app-server error",
+        "<undefined>"
+      ],
+      [
+        "rejected",
+        "m4",
+        "Codex app-server error",
+        -1
+      ],
+      [
+        "resolved",
+        "m5",
+        {
+          "ok": 1
+        }
+      ],
+      [
+        "rejected",
+        "m6",
+        "Codex app-server error",
+        "<undefined>"
+      ],
+      [
+        "resolved",
+        "m7",
+        [
+          1
+        ]
+      ],
+      [
+        "rejected",
+        "m8",
+        "42",
+        "E1"
+      ]
+    ],
+    "exit": "Codex app-server exited (exit code 0)",
+    "alive": [],
+    "logs": [],
+    "received": [
+      "{\"jsonrpc\":\"2.0\",\"id\":1,\"method\":\"initialize\",\"params\":{\"clientInfo\":{\"name\":\"coc\",\"title\":\"Copilot of Copilot\",\"version\":\"0.1.0\"},\"capabilities\":null}}",
+      "{\"jsonrpc\":\"2.0\",\"method\":\"initialized\",\"params\":{}}",
+      "{\"jsonrpc\":\"2.0\",\"id\":2,\"method\":\"m1\",\"params\":{\"i\":1}}",
+      "{\"jsonrpc\":\"2.0\",\"id\":3,\"method\":\"m2\",\"params\":{\"i\":2}}",
+      "{\"jsonrpc\":\"2.0\",\"id\":4,\"method\":\"m3\",\"params\":{\"i\":3}}",
+      "{\"jsonrpc\":\"2.0\",\"id\":5,\"method\":\"m4\",\"params\":{\"i\":4}}",
+      "{\"jsonrpc\":\"2.0\",\"id\":6,\"method\":\"m5\",\"params\":{\"i\":5}}",
+      "{\"jsonrpc\":\"2.0\",\"id\":7,\"method\":\"m6\",\"params\":{\"i\":6}}",
+      "{\"jsonrpc\":\"2.0\",\"id\":8,\"method\":\"m7\",\"params\":{\"i\":7}}",
+      "{\"jsonrpc\":\"2.0\",\"id\":9,\"method\":\"m8\",\"params\":{\"i\":8}}",
+      "{\"jsonrpc\":\"2.0\",\"method\":\"done\",\"params\":{}}"
+    ]
+  },
+  "server-requests": {
+    "events": [
+      [
+        "n/after",
+        {
+          "k": "v"
+        }
+      ]
+    ],
+    "settled": [
+      [
+        "resolved",
+        "start",
+        "<undefined>"
+      ]
+    ],
+    "exit": "Codex app-server exited (exit code 0)",
+    "alive": [],
+    "logs": [
+      [
+        {
+          "method": "item/commandExecution/requestApproval"
+        },
+        "Codex app-server request refused"
+      ],
+      [
+        {
+          "method": "item/tool/requestUserInput"
+        },
+        "Codex app-server request refused"
+      ],
+      [
+        {
+          "method": "n/null-id"
+        },
+        "Codex app-server request refused"
+      ],
+      [
+        {
+          "method": "item/tool/call"
+        },
+        "Codex app-server request refused"
+      ],
+      [
+        {
+          "method": "obj/id"
+        },
+        "Codex app-server request refused"
+      ],
+      [
+        {
+          "method": 7
+        },
+        "Codex app-server request refused"
+      ],
+      [
+        {
+          "method": {
+            "m": 1
+          }
+        },
+        "Codex app-server request refused"
+      ],
+      [
+        {
+          "method": [
+            "a",
+            null,
+            1
+          ]
+        },
+        "Codex app-server request refused"
+      ],
+      [
+        {
+          "method": true
+        },
+        "Codex app-server request refused"
+      ]
+    ],
+    "received": [
+      "{\"jsonrpc\":\"2.0\",\"id\":1,\"method\":\"initialize\",\"params\":{\"clientInfo\":{\"name\":\"coc\",\"title\":\"Copilot of Copilot\",\"version\":\"0.1.0\"},\"capabilities\":null}}",
+      "{\"jsonrpc\":\"2.0\",\"method\":\"initialized\",\"params\":{}}",
+      "{\"jsonrpc\":\"2.0\",\"id\":0,\"error\":{\"code\":-32601,\"message\":\"CoC does not handle item/commandExecution/requestApproval\"}}",
+      "{\"jsonrpc\":\"2.0\",\"id\":\"req-α\",\"error\":{\"code\":-32601,\"message\":\"CoC does not handle item/tool/requestUserInput\"}}",
+      "{\"jsonrpc\":\"2.0\",\"id\":null,\"error\":{\"code\":-32601,\"message\":\"CoC does not handle n/null-id\"}}",
+      "{\"jsonrpc\":\"2.0\",\"id\":5,\"error\":{\"code\":-32601,\"message\":\"CoC does not handle item/tool/call\"}}",
+      "{\"jsonrpc\":\"2.0\",\"id\":{\"b\":1,\"a\":[2.5,100]},\"error\":{\"code\":-32601,\"message\":\"CoC does not handle obj/id\"}}",
+      "{\"jsonrpc\":\"2.0\",\"id\":7,\"error\":{\"code\":-32601,\"message\":\"CoC does not handle 7\"}}",
+      "{\"jsonrpc\":\"2.0\",\"id\":8,\"error\":{\"code\":-32601,\"message\":\"CoC does not handle [object Object]\"}}",
+      "{\"jsonrpc\":\"2.0\",\"id\":9,\"error\":{\"code\":-32601,\"message\":\"CoC does not handle a,,1\"}}",
+      "{\"jsonrpc\":\"2.0\",\"id\":10,\"error\":{\"code\":-32601,\"message\":\"CoC does not handle true\"}}"
+    ]
+  },
+  "exit-stderr": {
+    "events": [
+      [
+        "turn/started",
+        {
+          "last": true
+        }
+      ]
+    ],
+    "settled": [
+      [
+        "resolved",
+        "start",
+        "<undefined>"
+      ],
+      [
+        "rejected",
+        "turn",
+        "Codex app-server exited (exit code 3): warning: noisy\n  fatal: boom",
+        "<undefined>"
+      ],
+      [
+        "rejected",
+        "after",
+        "Codex app-server exited (exit code 3): warning: noisy\n  fatal: boom",
+        "<undefined>"
+      ]
+    ],
+    "exit": "Codex app-server exited (exit code 3): warning: noisy\n  fatal: boom",
+    "alive": [
+      false
+    ],
+    "logs": [],
+    "received": [
+      "{\"jsonrpc\":\"2.0\",\"id\":1,\"method\":\"initialize\",\"params\":{\"clientInfo\":{\"name\":\"coc\",\"title\":\"Copilot of Copilot\",\"version\":\"0.1.0\"},\"capabilities\":null}}",
+      "{\"jsonrpc\":\"2.0\",\"method\":\"initialized\",\"params\":{}}",
+      "{\"jsonrpc\":\"2.0\",\"id\":2,\"method\":\"turn/start\",\"params\":{\"threadId\":\"t\"}}"
+    ]
+  },
+  "stderr-tail": {
+    "events": [],
+    "settled": [
+      [
+        "rejected",
+        "start",
+        {
+          "$long": 539,
+          "head": "Codex app-server",
+          "tail": "eeeeeeeeeeeEND é"
+        },
+        "<undefined>"
+      ]
+    ],
+    "exit": {
+      "$long": 539,
+      "head": "Codex app-server",
+      "tail": "eeeeeeeeeeeEND é"
+    },
+    "alive": [],
+    "logs": [],
+    "received": [
+      "{\"jsonrpc\":\"2.0\",\"id\":1,\"method\":\"initialize\",\"params\":{\"clientInfo\":{\"name\":\"coc\",\"title\":\"Copilot of Copilot\",\"version\":\"0.1.0\"},\"capabilities\":null}}"
+    ]
+  },
+  "signal": {
+    "events": [],
+    "settled": [
+      [
+        "resolved",
+        "start",
+        "<undefined>"
+      ],
+      [
+        "rejected",
+        "turn",
+        "Codex app-server exited",
+        "<undefined>"
+      ]
+    ],
+    "exit": "Codex app-server exited",
+    "alive": [],
+    "logs": [],
+    "received": [
+      "{\"jsonrpc\":\"2.0\",\"id\":1,\"method\":\"initialize\",\"params\":{\"clientInfo\":{\"name\":\"coc\",\"title\":\"Copilot of Copilot\",\"version\":\"0.1.0\"},\"capabilities\":null}}",
+      "{\"jsonrpc\":\"2.0\",\"method\":\"initialized\",\"params\":{}}",
+      "{\"jsonrpc\":\"2.0\",\"id\":2,\"method\":\"turn/start\",\"params\":{}}"
+    ]
+  },
+  "close": {
+    "events": [],
+    "settled": [
+      [
+        "rejected",
+        "later",
+        "Codex app-server closed",
+        "<undefined>"
+      ],
+      [
+        "rejected",
+        "start",
+        "Codex app-server closed",
+        "<undefined>"
+      ]
+    ],
+    "exit": "Codex app-server closed",
+    "alive": [
+      true,
+      false
+    ],
+    "logs": [],
+    "received": [
+      "{\"jsonrpc\":\"2.0\",\"id\":1,\"method\":\"initialize\",\"params\":{\"clientInfo\":{\"name\":\"coc\",\"title\":\"Copilot of Copilot\",\"version\":\"0.1.0\"},\"capabilities\":null}}"
+    ]
+  },
+  "timeout": {
+    "events": [],
+    "settled": [
+      [
+        "resolved",
+        "start",
+        "<undefined>"
+      ],
+      [
+        "rejected",
+        "slow",
+        "Codex app-server turn/interrupt timed out",
+        "<undefined>"
+      ],
+      [
+        "resolved",
+        "quick",
+        {
+          "onTime": true
+        }
+      ]
+    ],
+    "exit": "Codex app-server exited (exit code 0)",
+    "alive": [],
+    "logs": [],
+    "received": [
+      "{\"jsonrpc\":\"2.0\",\"id\":1,\"method\":\"initialize\",\"params\":{\"clientInfo\":{\"name\":\"coc\",\"title\":\"Copilot of Copilot\",\"version\":\"0.1.0\"},\"capabilities\":null}}",
+      "{\"jsonrpc\":\"2.0\",\"method\":\"initialized\",\"params\":{}}",
+      "{\"jsonrpc\":\"2.0\",\"id\":2,\"method\":\"turn/interrupt\",\"params\":{}}",
+      "{\"jsonrpc\":\"2.0\",\"id\":3,\"method\":\"quick\",\"params\":{}}",
+      "{\"jsonrpc\":\"2.0\",\"method\":\"done\",\"params\":{}}"
+    ]
+  },
+  "spawn-failure": {
+    "events": [],
+    "settled": [
+      [
+        "rejected",
+        "start",
+        "spawn codex-fake-no-such-app-server ENOENT",
+        "ENOENT"
+      ]
+    ],
+    "exit": "spawn codex-fake-no-such-app-server ENOENT",
+    "alive": [
+      false
+    ],
+    "logs": [],
+    "received": []
+  },
+  "big-and-utf8": {
+    "events": [
+      [
+        "n/big",
+        {
+          "text": {
+            "$long": 70000,
+            "head": "xxxxxxxxxxxxxxxx",
+            "tail": "xxxxxxxxxxxxxxxx"
+          }
+        }
+      ],
+      [
+        "n/utf8",
+        {
+          "t": "héllo 世界 🎉"
+        }
+      ],
+      [
+        "n/bad",
+        {
+          "t": "a��b"
+        }
+      ]
+    ],
+    "settled": [
+      [
+        "resolved",
+        "start",
+        "<undefined>"
+      ],
+      [
+        "resolved",
+        "go",
+        {
+          "done": true
+        }
+      ]
+    ],
+    "exit": "Codex app-server exited (exit code 0)",
+    "alive": [],
+    "logs": [],
+    "received": [
+      "{\"jsonrpc\":\"2.0\",\"id\":1,\"method\":\"initialize\",\"params\":{\"clientInfo\":{\"name\":\"coc\",\"title\":\"Copilot of Copilot\",\"version\":\"0.1.0\"},\"capabilities\":null}}",
+      "{\"jsonrpc\":\"2.0\",\"method\":\"initialized\",\"params\":{}}",
+      {
+        "$long": 70059,
+        "head": "{\"jsonrpc\":\"2.0\"",
+        "tail": "yyyyyyyyyyyyy\"}}"
+      },
+      "{\"jsonrpc\":\"2.0\",\"method\":\"bye\",\"params\":{\"emoji\":\"🎉\"}}"
+    ]
+  }
+}
