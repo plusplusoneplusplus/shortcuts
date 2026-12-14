@@ -239,10 +239,6 @@ export interface NoteFilePreviewResponse {
   type: 'note' | 'file';
 }
 
-export interface CreateNoteWithAIResponse {
-  taskId: string;
-}
-
 export interface InheritedLensChatMode {
   inherited: true;
   source: 'features.commitChatLens';
@@ -339,12 +335,3 @@ export interface CreateNoteChatRequest {
 
 export type CreateNoteChatResponse = EnqueueTaskResponse;
 
-export interface NoteEditSnapshot {
-  editId: string;
-  notePath: string;
-  preEditContent: string;
-  postEditContent?: string;
-  timestamp: string;
-  turnIndex: number;
-  tooLarge?: boolean;
-}

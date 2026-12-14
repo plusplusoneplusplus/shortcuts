@@ -18,6 +18,8 @@
  * even when hosting for other servers (`sandboxes.hostEnabled`) is off.
  */
 
+import * as fs from 'fs';
+import * as path from 'path';
 import type { AIProcess, ProcessStore } from '@plusplusoneplusplus/forge';
 import {
     SandboxError,
@@ -43,11 +45,13 @@ import type {
     SandboxPullRequest,
     SandboxPullRequestState,
     SandboxRepo,
+    SandboxRepoRequest,
 } from '@plusplusoneplusplus/coc-client';
 import { isPullRequestSettled } from '@plusplusoneplusplus/coc-client';
 import { DocumentCollection } from '../storage/document-collection';
 import { PROJECT_INSTRUCTIONS_MAX_LENGTH } from '../workspaces/repo-group-workspace';
 import { createPullRequest, type CreatePullRequestInput, type CreatePullRequestResult } from '../git/create-pull-request-service';
+import { environmentRepoKey, type EnvironmentStore } from '../environments/environment-store';
 import { writeSandboxPrText, type SandboxPrText } from './sandbox-pr-text';
 
 export { SandboxError, matchesCopyPattern, parseRepoLimits, repoKey } from '@plusplusoneplusplus/coc-sandboxes';
@@ -56,6 +60,8 @@ export type { SandboxCopySource, SandboxGitRunner, SandboxSetupRunner } from '@p
 export interface SandboxServiceOptions {
     dataDir: string;
     store: ProcessStore;
+    /** Delete one chat for good (queue history and process store); default: the process store only. */
+    deleteChat?: (processId: string, workspaceId: string) => Promise<unknown>;
     isEnabled: () => boolean;
     maxSandboxes: () => number;
     /** Default maximum sandboxes per repo URL (`sandboxes.maxPerRepo`). */
@@ -71,6 +77,8 @@ export interface SandboxServiceOptions {
     git?: SandboxGitRunner;
     /** Runs a repo's setup command in its worktree (tests replace it). */
     runSetup?: SandboxSetupRunner;
+    /** This server's environments, for `CreateSandboxRequest.environmentId`. */
+    environments?: Pick<EnvironmentStore, 'get' | 'processEnv'>;
     /** This server's Git sign-ins for clone/fetch (GitHub, Azure DevOps). */
     credentials?: GitCredentialSource;
     /**
@@ -160,6 +168,7 @@ export class SandboxService {
             location: options.location,
             git: options.git,
             runSetup: options.runSetup,
+            setupEnv: async sandbox => sandbox.environmentId ? options.environments?.processEnv(sandbox.environmentId) : undefined,
             credentials: options.credentials,
             authHosts: ['github.com', 'dev.azure.com'],
             now: options.now,
@@ -205,6 +214,9 @@ export class SandboxService {
         const firstChat = rawFirstChat === undefined ? undefined : sanitizeFirstChat(rawFirstChat);
         if (firstChat && !this.options.startChat) {throw new SandboxError(400, 'This server cannot start chats in sandboxes');}
         const origin = sandboxRequest.origin ? sanitizeOrigin(sandboxRequest.origin) : undefined;
+        if (sandboxRequest.environmentId !== undefined) {
+            Object.assign(sandboxRequest, await this.withEnvironmentSetup(sandboxRequest));
+        }
         const sandbox = await this.manager.acquire(sandboxRequest, {
             ...(origin ? { origin } : {}),
             ...(options.local ? { local: true, copy: options.copy } : {}),
@@ -218,6 +230,22 @@ export class SandboxService {
             this.firstChatWaits.set(sandbox.id, wait);
         }
         return this.withFirstChat(sandbox);
+    }
+
+    /** Fill repos that name no setup command from the environment's per-repo setup. */
+    private async withEnvironmentSetup(request: Omit<CreateSandboxRequest, 'firstChat'>): Promise<Pick<CreateSandboxRequest, 'repos' | 'available' | 'environmentId'>> {
+        const id = typeof request.environmentId === 'string' ? request.environmentId.trim() : '';
+        if (!id) return { repos: request.repos, available: request.available, environmentId: undefined };
+        const environment = await this.options.environments?.get(id);
+        if (!environment) throw new SandboxError(400, `Environment '${id}' does not exist on this server`);
+        const fill = (repos: SandboxRepoRequest[] | undefined) => Array.isArray(repos)
+            ? repos.map(repo => {
+                if (!repo || typeof repo !== 'object' || typeof repo.url !== 'string' || repo.setupCommand) return repo;
+                const command = environment.repos[environmentRepoKey(repo.url)]?.command;
+                return command ? { ...repo, setupCommand: command } : repo;
+            })
+            : repos;
+        return { repos: fill(request.repos) as SandboxRepoRequest[], available: fill(request.available), environmentId: id };
     }
 
     /** Wait for a sandbox's background preparation (tests, shutdown). */
@@ -288,11 +316,37 @@ export class SandboxService {
      * workspace. Refused while a chat in it is running, and, without `force`,
      * while a writable worktree has uncommitted changes.
      */
-    async remove(id: string, options: { force?: boolean } = {}): Promise<SandboxInfo> {
-        this.assertEnabled(this.manager.get(id));
+    async remove(id: string, options: { force?: boolean; purge?: boolean } = {}): Promise<SandboxInfo> {
+        const record = this.manager.get(id);
+        this.assertEnabled(record);
+        if (options.purge) {
+            if (!record) {throw new SandboxError(404, `Sandbox "${id}" not found`);}
+            if (record.status !== 'removed' && record.status !== 'failed') {throw new SandboxError(409, 'Only a deleted or failed sandbox\'s chats can be purged');}
+            if (await this.activity.isBusy(record)) {throw new SandboxError(409, 'A chat in this sandbox is still running');}
+            const removed = record.status === 'removed' ? record : await this.manager.release(id, { force: true });
+            await this.purgeChats(removed);
+            return removed;
+        }
         const removed = await this.manager.release(id, options);
         await this.resolveChats(removed);
         return removed;
+    }
+
+    /**
+     * Once nothing links to a removed sandbox's chats any more (its project
+     * dropped the thread), delete them: their processes, and the workspace's
+     * data folder (`<dataDir>/repos/sandbox-<id>`: outputs, caches). Without
+     * this they would stay on the host for good.
+     */
+    private async purgeChats(record: SandboxInfo): Promise<void> {
+        const store = this.options.store;
+        const processes = await store.getAllProcesses({ workspaceId: record.workspaceId, exclude: ['conversation', 'toolCalls'] }).catch(() => []);
+        // The queue keeps a finished task in its history too, and serves it by id; drop both.
+        const deleteChat = this.options.deleteChat ?? (processId => store.removeProcess(processId));
+        for (const proc of processes) {await deleteChat(proc.id, record.workspaceId).catch(() => undefined);}
+        this.firstChats.delete(RECORDS_KEY, record.id);
+        await store.removeWorkspace(record.workspaceId).catch(() => false);
+        await fs.promises.rm(path.join(this.options.dataDir, 'repos', record.workspaceId), { recursive: true, force: true }).catch(() => undefined);
     }
 
     /**
@@ -610,7 +664,9 @@ export class SandboxService {
 
     private async withChats(record: SandboxInfo): Promise<SandboxInfo> {
         record = this.withFirstChat(record);
-        if (record.status !== 'ready') {return record;}
+        // A closed or deleted sandbox's chats keep their history (and come back
+        // with it), so they are listed too: their rows must not read as running.
+        if (record.status === 'preparing' || record.status === 'failed') {return record;}
         const processes = await this.options.store.getAllProcesses({ workspaceId: record.workspaceId, exclude: ['conversation', 'toolCalls'] })
             .catch(() => []);
         const chats = await this.withStatusLines(record.workspaceId, processes.map(proc => toSandboxChat(proc)));
@@ -619,8 +675,12 @@ export class SandboxService {
 }
 
 /** A chat the user resolved (Projects look) and that has not run since. */
+function threadResolutionOf(proc: AIProcess): { resolved?: boolean; at?: string } | undefined {
+    return (proc.metadata as { threadResolution?: { resolved?: boolean; at?: string } } | undefined)?.threadResolution;
+}
+
 function isResolvedThread(proc: AIProcess): boolean {
-    const resolution = (proc.metadata as { threadResolution?: { resolved?: boolean; at?: string } } | undefined)?.threadResolution;
+    const resolution = threadResolutionOf(proc);
     if (resolution?.resolved !== true || !resolution.at) {return false;}
     const last = proc.lastEventAt ?? proc.endTime ?? proc.startTime;
     return !last || new Date(last).getTime() <= Date.parse(resolution.at);
@@ -638,6 +698,7 @@ export function toSandboxChat(proc: AIProcess): SandboxChat {
         ...(proc.parentProcessId ? { parentProcessId: proc.parentProcessId } : {}),
         ...(activity ? { activityAt: activity instanceof Date ? activity.toISOString() : String(activity) } : {}),
         ...(asked > 0 ? { pendingAskUserCount: asked } : {}),
+        ...(isResolvedThread(proc) ? { resolvedAt: threadResolutionOf(proc)!.at! } : {}),
     };
 }
 

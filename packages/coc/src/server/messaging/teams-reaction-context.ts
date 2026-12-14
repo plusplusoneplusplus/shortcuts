@@ -51,6 +51,7 @@ export async function collectTeamsReactionContext(
                     authorKind: item.authorKind, authorId: item.authorId,
                     text: item.text, untrustedHtml: item.untrustedHtml,
                     deleted: item.deleted, textTruncated: item.textTruncated, htmlTruncated: item.htmlTruncated,
+                    attachments: [],
                 };
                 const encoded = JSON.stringify(message);
                 const previous = messages.get(message.messageId);

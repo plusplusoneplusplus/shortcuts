@@ -108,6 +108,8 @@ export interface RemoteChatPostResult {
     processId: string;
     /** -1 means buffered; the destination appends the user turn when it drains. */
     turnIndex: number;
+    /** What the destination did with a plain follow-up: joined the running turn, or queued it. */
+    delivery?: 'steered' | 'queued';
     resultDelivery?: import('../llm-tools/send-to-conversation-tool').TrackedResultDelivery | import('../delegation/remote-delegation-return').UnavailableRemoteResult;
 }
 
@@ -757,7 +759,9 @@ export function createWorkspaceDirectory(options: WorkspaceDirectoryOptions): Wo
             } catch {
                 throw new RemoteChatAdmissionError('Remote follow-up admission is uncertain: owner or acknowledgment unavailable. Do not send a duplicate follow-up.', 'uncertain');
             }
-            return { serverIdentity, processId: request.processId, turnIndex: body.turnIndex, ...(resultDelivery ? { resultDelivery } : {}) };
+            return { serverIdentity, processId: request.processId, turnIndex: body.turnIndex,
+                ...(body.delivery === 'steered' || body.delivery === 'queued' ? { delivery: body.delivery } : {}),
+                ...(resultDelivery ? { resultDelivery } : {}) };
         },
     };
 }

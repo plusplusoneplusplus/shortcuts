@@ -4,7 +4,7 @@
  */
 
 import { EventEmitter } from 'events';
-import { ConcurrencyLimiter, CancellationError } from '@plusplusoneplusplus/coc-workflow';
+import { ConcurrencyLimiter, CancellationError } from '../runtime/concurrency-limiter';
 import { TaskQueueManager } from './task-queue-manager';
 import {
     QueuedTask,

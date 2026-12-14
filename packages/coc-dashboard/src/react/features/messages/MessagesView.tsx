@@ -6,7 +6,7 @@
  */
 
 import { useEffect, useMemo, useRef, useState, type KeyboardEvent } from 'react';
-import { GroupAlerts, MessagingState, type ChatMessage, type Conversation } from '@plusplusoneplusplus/coc-api';
+import { GroupAlerts, MessagingState, type ChatMessage, type Conversation, type MessageSearchHit } from '@plusplusoneplusplus/coc-api';
 import { cn } from '../../ui';
 import { messagesChatHash, MESSAGES_HASH } from '../projects-shell/projectsModel';
 import {
@@ -15,6 +15,7 @@ import {
 
 const MUTED_TEXT = 'text-[#616161] dark:text-[#a0a0a0]';
 const TYPING_THROTTLE_MS = 3000;
+const SEARCH_DEBOUNCE_MS = 250;
 
 export function formatChatTime(ms: number, now = Date.now()): string {
     if (!ms) {return '';}
@@ -191,6 +192,50 @@ function NotReady({ state, error }: { state: MessagingState; error: string }) {
     return <div data-testid="messages-not-ready" className={cn('m-auto max-w-[420px] p-6 text-center text-[13px]', MUTED_TEXT)}>{text}</div>;
 }
 
+/** A search snippet with its matches in bold; ranges count Unicode code points. */
+export function Highlighted({ text, ranges }: { text: string; ranges: { start: number; length: number }[] }) {
+    const chars = Array.from(text);
+    const parts: { text: string; hit: boolean }[] = [];
+    let at = 0;
+    for (const r of [...ranges].sort((a, b) => a.start - b.start)) {
+        if (r.start < at || r.length <= 0 || r.start + r.length > chars.length) {continue;}
+        if (r.start > at) {parts.push({ text: chars.slice(at, r.start).join(''), hit: false });}
+        parts.push({ text: chars.slice(r.start, r.start + r.length).join(''), hit: true });
+        at = r.start + r.length;
+    }
+    if (at < chars.length) {parts.push({ text: chars.slice(at).join(''), hit: false });}
+    return <>{parts.map((p, i) => p.hit ? <mark key={i} className="bg-transparent font-bold text-inherit">{p.text}</mark> : <span key={i}>{p.text}</span>)}</>;
+}
+
+function SearchHitRow({ hit, conversation }: { hit: MessageSearchHit; conversation: Conversation | undefined }) {
+    const sentAt = hit.sentAt ? Number(hit.sentAt.seconds) * 1000 : 0;
+    return (
+        <a href={messagesChatHash(hit.conversationId)} data-testid="messages-search-hit"
+            className="flex flex-col gap-0.5 rounded-lg px-2.5 py-2 text-[13px] text-[#1e1e1e] no-underline hover:bg-[#f0f0f0] dark:text-[#cccccc] dark:hover:bg-[#2a2a2a]">
+            <span className="flex items-center gap-1.5">
+                <span className="min-w-0 flex-1 truncate font-medium">{conversation ? conversationTitle(conversation) : 'Chat'}</span>
+                <span className={cn('shrink-0 text-[11px]', MUTED_TEXT)}>{formatChatTime(sentAt)}</span>
+            </span>
+            <span className={cn('line-clamp-2 text-[12px]', MUTED_TEXT)}><Highlighted text={hit.snippet} ranges={hit.highlights} /></span>
+        </a>
+    );
+}
+
+function SearchBox({ store }: { store: MessagingStore }) {
+    const [text, setText] = useState('');
+    useEffect(() => {
+        const timer = setTimeout(() => void store.search(text), text.trim() ? SEARCH_DEBOUNCE_MS : 0);
+        return () => clearTimeout(timer);
+    }, [text, store]);
+    return (
+        <div className="px-3 pb-2">
+            <input type="search" data-testid="messages-search" value={text} placeholder="Search messages" aria-label="Search messages"
+                onChange={e => setText(e.target.value)} onKeyDown={e => { if (e.key === 'Escape') {setText('');} }}
+                className="w-full rounded-md border border-[#d0d0d0] bg-transparent px-2.5 py-1 text-[13px] outline-none focus:border-[#0078d4] dark:border-[#4a4a4a]" />
+        </div>
+    );
+}
+
 export function MessagesView({ chatId, store = getMessagingStore(), isMobile = false }: { chatId: string | null; store?: MessagingStore; isMobile?: boolean }) {
     const s = useMessaging(store);
     const bottom = useRef<HTMLDivElement>(null);
@@ -220,11 +265,24 @@ export function MessagesView({ chatId, store = getMessagingStore(), isMobile = f
                     <NotificationSettings store={store} groups={s.groups} doNotDisturb={s.doNotDisturb} />
                 </span>
             </div>
+            <SearchBox store={store} />
+            {s.searchQuery ? (
+                <div className="min-h-0 flex-1 overflow-y-auto px-2 pb-2" data-testid="messages-search-results">
+                    {s.searchLoading && s.searchHits.length === 0 && <div className={cn('px-2 py-3 text-[13px]', MUTED_TEXT)}>Searching…</div>}
+                    {!s.searchLoading && s.searchHits.length === 0 && (
+                        <div className={cn('px-2 py-3 text-[13px]', MUTED_TEXT)}>{s.searchError || 'No saved messages match.'}</div>
+                    )}
+                    {s.searchHits.map(h => (
+                        <SearchHitRow key={`${h.conversationId}/${h.messageId}`} hit={h} conversation={s.conversations.find(c => c.id === h.conversationId)} />
+                    ))}
+                </div>
+            ) : (
             <div className="min-h-0 flex-1 overflow-y-auto px-2 pb-2" data-testid="messages-list">
                 {!s.conversationsLoaded && <div className={cn('px-2 py-3 text-[13px]', MUTED_TEXT)}>Loading chats…</div>}
                 {s.conversationsLoaded && s.conversations.length === 0 && <div className={cn('px-2 py-3 text-[13px]', MUTED_TEXT)}>{s.error || 'No chats yet.'}</div>}
                 {s.conversations.map(c => <ConversationRow key={c.id} conversation={c} active={c.id === chatId} />)}
             </div>
+            )}
         </div>
     );
 

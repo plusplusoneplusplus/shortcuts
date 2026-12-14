@@ -31,7 +31,7 @@ function makeStub(baseUrl: string): StubClient {
     return {
         baseUrl,
         explorer: {
-            tree: vi.fn(async () => ({ baseUrl })),
+            tree: vi.fn(async () => ({ baseUrl, entries: [], truncated: false })),
             writeBlob: vi.fn(async () => ({ success: true, baseUrl })),
             readTrustedBlob: vi.fn(async () => ({ baseUrl })),
         },

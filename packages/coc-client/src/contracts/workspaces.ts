@@ -408,18 +408,6 @@ export interface MyWorkSyncResponse {
   followUpCount: number;
 }
 
-export interface MyLifeSyncRequest {
-  goals?: string[];
-  entries?: Record<string, string[]>;
-}
-
-export interface MyLifeSyncResponse {
-  synced: boolean;
-  date: string;
-  goalCount: number;
-  entryCount: number;
-}
-
 export interface MyWorkSummaryResponse {
   generated: boolean;
   path: string;
@@ -449,14 +437,6 @@ export interface TerminalRestartResponse {
   /** True when the recorded cwd was gone and the workspace root was used */
   cwdFallback?: boolean;
   notice?: string;
-}
-
-export interface MyLifeSummaryResponse {
-  generated: boolean;
-  path: string;
-  completedCount: number;
-  inProgressCount: number;
-  journalCount: number;
 }
 
 // ============================================================================

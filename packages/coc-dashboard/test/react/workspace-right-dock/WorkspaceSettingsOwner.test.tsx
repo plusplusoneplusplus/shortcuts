@@ -71,7 +71,7 @@ describe('Settings concrete owner', () => {
     it('routes every settings domain through one pinned owner, independently of the active bare-id alias', async () => {
         const { client } = createWorkspaceSettingsClient(REMOTE);
         setActiveCloneForRouting('remote:server-b:ws-shared');
-        const notes = createNotesApi(() => client.notes);
+        const notes = createNotesApi(() => client);
         await client.workspaces.getMcpConfig(WS);
         await client.workspaces.updateInstruction(WS, 'base', { content: 'Draft' });
         await client.skills.getWorkspaceConfig(WS);

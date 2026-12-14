@@ -51,7 +51,7 @@ import {
     resolveLegacyPathOnlySelectionId,
     rewriteRepoHashSelectionId,
 } from '../repos/cloneIdentity';
-import { setActiveCloneForRouting } from '../repos/cloneRegistry';
+import { registerLocalWorkspaceIds, setActiveCloneForRouting } from '../repos/cloneRegistry';
 import { getCocClientFor } from '../api/cocClient';
 import { workspaceReadSource } from '../api/workspaceReads';
 import { useRepoGroupAggregatedChatsEnabled } from '../hooks/feature-flags/useRepoGroupAggregatedChatsEnabled';
@@ -315,6 +315,9 @@ export function ReposProvider({ children }: { children: ReactNode }) {
 
             // Update global workspace list
             dispatch({ type: 'WORKSPACES_LOADED', workspaces });
+            // A bare id this server owns routes local even when a remote server
+            // has a workspace with the same id (project ids are name slugs).
+            registerLocalWorkspaceIds(workspaces.map((ws: any) => ws?.id).filter((id: unknown): id is string => typeof id === 'string'));
 
             // Per-workspace: fetch summary only; derive process stats from global data
             const enriched: RepoData[] = await Promise.all(

@@ -24,6 +24,23 @@ service ProjectService {
   // `synced` once, then each project again whole when it changes, and
   // removals. Idle streams get a heartbeat every 15 seconds.
   rpc WatchProjects(WatchProjectsRequest) returns (stream WatchProjectsResponse);
+
+  // Context: the folders and GitHub / Azure DevOps / git repos a project's
+  // chats work on. Every change returns the project's whole list.
+  rpc ListContextItems(ListContextItemsRequest) returns (ListContextItemsResponse);
+  // CreateContextItems adds repos by URL. A repo already in the project is
+  // skipped; one already cloned on this server is linked to that clone.
+  // Folders are added with UpdateProject `repos`.
+  rpc CreateContextItems(CreateContextItemsRequest) returns (CreateContextItemsResponse);
+  rpc UpdateContextItem(UpdateContextItemRequest) returns (UpdateContextItemResponse);
+  // DeleteContextItem takes the item out of the project. Clones stay on disk.
+  rpc DeleteContextItem(DeleteContextItemRequest) returns (DeleteContextItemResponse);
+  // CloneContextItem starts cloning a repo with no checkout here and answers
+  // once the clone started; the item's checkout shows how it ends.
+  rpc CloneContextItem(CloneContextItemRequest) returns (CloneContextItemResponse);
+  // ListRemoteRepos lists what a connected account can reach, for the Add
+  // context pickers. FAILED_PRECONDITION when no account is signed in.
+  rpc ListRemoteRepos(ListRemoteReposRequest) returns (ListRemoteReposResponse);
 }
 
 message Project {
@@ -55,6 +72,10 @@ message Project {
   // server, "local" = a fresh sandbox on this server, otherwise the id of a
   // remote server from ListEnvironments.
   string environment_id = 15;
+  // Saved environment (EnvironmentService) every chat in the project uses:
+  // its setup prepares this server's sandboxes and its variables and secrets
+  // reach the agent. Empty = none.
+  string saved_environment_id = 16;
 }
 
 // A repo or folder attached to a project.
@@ -161,4 +182,158 @@ message ListEnvironmentsResponse {
   // "This server's folders" (empty id) first, then a local sandbox ("local"),
   // then remote servers.
   repeated Environment environments = 1;
+}
+
+enum ContextKind {
+  CONTEXT_KIND_UNSPECIFIED = 0;
+  CONTEXT_KIND_FOLDER = 1;
+  CONTEXT_KIND_GITHUB = 2;
+  CONTEXT_KIND_ADO = 3;
+  // Any other git URL.
+  CONTEXT_KIND_GIT = 4;
+}
+
+// Where a repo's checkout on this server stands. Folders are always OWN.
+enum CheckoutState {
+  CHECKOUT_STATE_UNSPECIFIED = 0;
+  // The user's own clone or folder.
+  CHECKOUT_STATE_OWN = 1;
+  // A clone CoC made.
+  CHECKOUT_STATE_MANAGED = 2;
+  // Not cloned yet; cloned on first use.
+  CHECKOUT_STATE_NONE = 3;
+  CHECKOUT_STATE_CLONING = 4;
+  CHECKOUT_STATE_FAILED = 5;
+}
+
+message ContextItem {
+  // A repo id, or "repo:<key>" for a repo with no checkout here.
+  string id = 1;
+  ContextKind kind = 2;
+  // "owner/repo", "org/project/repo", or the folder name.
+  string name = 3;
+  // Empty for folders with no remote.
+  string url = 4;
+  // Browser link; empty for folders and plain git URLs.
+  string web_url = 5;
+  // Empty: the repo's default branch.
+  string branch = 6;
+  // The checkout's repo id; empty while not cloned.
+  string workspace_id = 7;
+  string root_path = 8;
+  bool read_only = 9;
+  string note = 10;
+  CheckoutState checkout = 11;
+  string checkout_error = 12;
+  // The folder is gone.
+  bool missing = 13;
+  // The computer a folder lives on.
+  string machine = 14;
+  // Files pinned for every chat, relative to the checkout.
+  repeated string pinned_files = 15;
+}
+
+message ListContextItemsRequest {
+  string project_id = 1;
+}
+
+message ListContextItemsResponse {
+  repeated ContextItem items = 1;
+}
+
+message NewContextRepo {
+  string url = 1;
+  // Empty: the default branch.
+  string branch = 2;
+  bool read_only = 3;
+  string note = 4;
+}
+
+message CreateContextItemsRequest {
+  string project_id = 1;
+  // 1 to 50.
+  repeated NewContextRepo repos = 2;
+}
+
+message CreateContextItemsResponse {
+  repeated ContextItem items = 1;
+}
+
+message UpdateContextItemRequest {
+  string project_id = 1;
+  reserved 2;
+  reserved "item_id";
+  // id plus the fields to change.
+  ContextItem item = 3;
+  // "branch", "read_only", "note" or "pinned_files" (the whole list; a file
+  // in a checkout here must exist).
+  google.protobuf.FieldMask update_mask = 4;
+}
+
+message UpdateContextItemResponse {
+  repeated ContextItem items = 1;
+}
+
+message DeleteContextItemRequest {
+  string project_id = 1;
+  string item_id = 2;
+}
+
+message DeleteContextItemResponse {
+  repeated ContextItem items = 1;
+}
+
+message CloneContextItemRequest {
+  string project_id = 1;
+  string item_id = 2;
+}
+
+message CloneContextItemResponse {
+  repeated ContextItem items = 1;
+}
+
+message ListRemoteReposRequest {
+  // The account's login; empty uses the host's default account.
+  string login = 1;
+  oneof source {
+    GitHubRepoQuery github = 2;
+    AdoRepoQuery ado = 3;
+    AdoOrgsQuery ado_orgs = 4;
+    AdoProjectsQuery ado_projects = 5;
+  }
+}
+
+message GitHubRepoQuery {
+  // Empty: github.com.
+  string host = 1;
+  // Substring of owner/repo; an exact owner/repo also finds a repo the
+  // account reaches but does not own.
+  string query = 2;
+}
+
+message AdoRepoQuery {
+  string org = 1;
+  string project = 2;
+  string query = 3;
+}
+
+message AdoOrgsQuery {}
+
+message AdoProjectsQuery {
+  string org = 1;
+}
+
+message RemoteEntry {
+  ContextKind kind = 1;
+  // owner/repo, an Azure DevOps repo, organization or project name.
+  string name = 2;
+  // Clone URL; empty for organizations and projects.
+  string url = 3;
+  string web_url = 4;
+  string default_branch = 5;
+  bool private = 6;
+}
+
+message ListRemoteReposResponse {
+  repeated RemoteEntry entries = 1;
 }

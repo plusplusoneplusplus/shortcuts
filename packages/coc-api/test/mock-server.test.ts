@@ -17,6 +17,7 @@ import { ChatMode, DeliveryMode, Role } from '../src';
 import { SandboxCapacityState, SandboxPullRequestOutcome, SandboxService, SandboxState } from '../src';
 import { RemoteServerKind, RemoteServerService, RemoteServerStatus } from '../src';
 import { AdminService, LogLevel, SettingScopeKind, SettingService, SettingSource } from '../src';
+import { CheckoutState, ContextKind } from '../src';
 import { fromJson, toJson } from '@bufbuild/protobuf';
 import { ValueSchema } from '@bufbuild/protobuf/wkt';
 import { createMockServices, startMockCocServer, type MockCocServer } from '../src/mock';
@@ -447,6 +448,34 @@ describe('mock CoC server', () => {
         await expect(git.run({ repoId: 'repo-shortcuts', op: { case: undefined } })).rejects.toMatchObject({ code: Code.InvalidArgument });
     });
 
+    it('runs git on a repo\'s notes folder: status, history, checkpoints, restore, sync', async () => {
+        const own = await startMockCocServer({ port: 0, replyDelayMs: 0 });
+        const git = createCocClient(GitService, createCocTransport({ baseUrl: own.url }));
+        const at = { repoId: 'repo-shortcuts', notes: true };
+        try {
+            const status = await git.getStatus(at);
+            expect(status).toMatchObject({ uninitialized: false, branch: 'main' });
+            expect(status.changes.map(c => c.path)).toEqual(['Journal/today.md']);
+            expect((await git.diff(at)).files.map(f => f.path)).toEqual(['Journal/today.md']);
+            const fileLog = await git.listCommits({ ...at, path: 'Journal/today.md' });
+            expect(fileLog.commits.map(c => [c.subject, c.checkpoint])).toEqual([['Add the journal', false], ['[v] First draft', true]]);
+            const draft = fileLog.commits[1]!.sha;
+            expect((await git.readRevision({ ...at, sha: draft, path: 'Journal/today.md' })).content).toBe('# Draft\n');
+            const checkpoint = await git.run({ ...at, op: { case: 'commit', value: { message: '[v] Today', paths: ['Journal/today.md'] } } });
+            expect(checkpoint).toMatchObject({ success: true, committed: true, message: '[v] Today' });
+            await expect(git.run({ ...at, op: { case: 'commit', value: { message: '[v] Again', paths: ['Journal/today.md'] } } })).rejects.toMatchObject({ code: Code.InvalidArgument });
+            expect((await git.run({ ...at, op: { case: 'restoreFile', value: { path: 'Journal/today.md', sha: draft } } })).mtimeMs).toBeGreaterThan(0);
+            expect(await git.run({ ...at, op: { case: 'sync', value: {} } })).toMatchObject({ success: true, branch: 'main', committed: true, pushed: true });
+            await git.run({ ...at, op: { case: 'deinit', value: {} } });
+            expect((await git.getStatus(at)).uninitialized).toBe(true);
+            await git.run({ ...at, op: { case: 'init', value: {} } });
+            await expect(git.run({ ...at, op: { case: 'stage', value: { paths: ['x'] } } })).rejects.toMatchObject({ code: Code.InvalidArgument });
+            await expect(git.run({ repoId: 'repo-shortcuts', op: { case: 'sync', value: {} } })).rejects.toMatchObject({ code: Code.InvalidArgument });
+        } finally {
+            await own.close();
+        }
+    });
+
     it('runs git writes: stage, unstage, discard, branches, push, background pull', async () => {
         // Its own server: the test above already committed the staged README.
         const own = await startMockCocServer({ port: 0, replyDelayMs: 0 });
@@ -821,5 +850,72 @@ describe('mock CoC server: plugins and slash commands', () => {
         expect(compacted.chat?.contextPercent).toBeLessThanOrEqual(3);
         const { messages } = await chats().listMessages({ chatId: made.chat!.id });
         expect(messages.at(-1)?.parts[0].kind.value).toBe('Compacted the conversation, focusing on: keep the open questions');
+    });
+});
+
+describe('mock CoC server: project context', () => {
+    let server: MockCocServer;
+    const projects = () => createCocClient(ProjectService, createCocTransport({ baseUrl: server.url }));
+
+    beforeAll(async () => { server = await startMockCocServer({ port: 0, replyDelayMs: 0 }); });
+    afterAll(() => server.close());
+
+    it('lists, adds, updates, clones and deletes context items', async () => {
+        const api = projects();
+        const start = (await api.listContextItems({ projectId: 'proj-coc' })).items;
+        expect(start.map(i => i.id)).toEqual(['repo-shortcuts', 'repo-ios', 'repo:dev.azure.com/example/platform/infra']);
+        expect(start[0].pinnedFiles).toEqual(['AGENTS.md']);
+
+        const added = (await api.createContextItems({ projectId: 'proj-coc', repos: [
+            { url: 'https://github.com/example/website', branch: 'dev' },
+            { url: 'https://github.com/example/shortcuts' },
+        ] })).items;
+        const site = added.find(i => i.url === 'https://github.com/example/website')!;
+        expect(added).toHaveLength(4);
+        expect(site).toMatchObject({ kind: ContextKind.GITHUB, name: 'example/website', branch: 'dev', checkout: CheckoutState.NONE });
+
+        const pinned = (await api.updateContextItem({
+            projectId: 'proj-coc', item: { id: site.id, branch: '', pinnedFiles: ['docs/plan.md'] }, updateMask: { paths: ['branch', 'pinned_files'] },
+        })).items.find(i => i.id === site.id)!;
+        expect(pinned).toMatchObject({ branch: '', pinnedFiles: ['docs/plan.md'] });
+
+        const cloned = (await api.cloneContextItem({ projectId: 'proj-coc', itemId: site.id })).items.find(i => i.id === site.id)!;
+        expect(cloned.checkout).toBe(CheckoutState.MANAGED);
+
+        expect((await api.deleteContextItem({ projectId: 'proj-coc', itemId: site.id })).items).toHaveLength(3);
+    });
+
+    it('answers errors with the right codes', async () => {
+        const api = projects();
+        const code = (p: Promise<unknown>) => p.then(() => Code.OK, (err: ConnectError) => err.code);
+        expect(await code(api.listContextItems({ projectId: 'nope' }))).toBe(Code.NotFound);
+        expect(await code(api.deleteContextItem({ projectId: 'proj-coc', itemId: 'nope' }))).toBe(Code.NotFound);
+        expect(await code(api.createContextItems({ projectId: 'proj-coc', repos: [{ url: 'https://me:secret@github.com/a/b' }] }))).toBe(Code.InvalidArgument);
+        expect(await code(api.updateContextItem({ projectId: 'proj-coc', item: { id: 'repo-ios' }, updateMask: { paths: ['name'] } }))).toBe(Code.InvalidArgument);
+        expect(await code(api.listRemoteRepos({ login: 'signed-out', source: { case: 'adoOrgs', value: {} } }))).toBe(Code.FailedPrecondition);
+    });
+
+    it('lists remote repos for the pickers', async () => {
+        const api = projects();
+        const gh = await api.listRemoteRepos({ source: { case: 'github', value: { query: 'coc' } } });
+        expect(gh.entries.map(e => e.name)).toEqual(['example/coc-ios']);
+        const orgs = await api.listRemoteRepos({ source: { case: 'adoOrgs', value: {} } });
+        const projs = await api.listRemoteRepos({ source: { case: 'adoProjects', value: { org: orgs.entries[0].name } } });
+        const repos = await api.listRemoteRepos({ source: { case: 'ado', value: { org: 'example', project: projs.entries[1].name } } });
+        expect(repos.entries.map(e => e.url)).toEqual(['https://dev.azure.com/example/platform/_git/infra', 'https://dev.azure.com/example/platform/_git/pipelines']);
+    });
+});
+
+describe('mock EnvironmentService', () => {
+    it('lists, creates, updates and deletes saved environments', async () => {
+        const { createMockEnvironmentService, defaultMockEnvironments } = await import('../src/mock/mock-environments');
+        const svc = createMockEnvironmentService(defaultMockEnvironments()) as any;
+        expect((await svc.listSavedEnvironments({})).environments.map((e: any) => e.name)).toEqual(['Node app']);
+        const { environment } = await svc.createSavedEnvironment({ environment: { name: 'Py', repos: [], variables: {} }, secrets: { KEY: 'v' } });
+        expect(environment.secretNames).toEqual(['KEY']);
+        const { environment: updated } = await svc.updateSavedEnvironment({ environment: { id: environment.id, name: 'Python' }, updateMask: { paths: ['name'] }, setSecrets: {}, removeSecrets: ['KEY'] });
+        expect(updated).toMatchObject({ name: 'Python', secretNames: [] });
+        await svc.deleteSavedEnvironment({ id: environment.id });
+        expect(() => svc.getSavedEnvironment({ id: environment.id })).toThrow(/not found/);
     });
 });

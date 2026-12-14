@@ -45,6 +45,32 @@ describe('send_message', () => {
         expect(deliver).toHaveBeenCalledWith(expect.objectContaining({ processId: 'queue_target', content: 'also do X', deliveryMode: 'steer' }));
     });
 
+    it('steers follow-ups by default and reports how the target took it', async () => {
+        const { sendMessage, deliver } = makeTools();
+        deliver.mockResolvedValueOnce({ turnIndex: 4, delivery: 'steered' });
+        const result = await sendMessage.handler!({ thread: 'queue_target', content: 'also do X' }, invocation) as any;
+        expect(result).toMatchObject({ thread: 'queue_target', turnIndex: 4, delivery: 'steered' });
+        expect(deliver).toHaveBeenCalledWith(expect.objectContaining({ processId: 'queue_target', deliveryMode: 'steer' }));
+    });
+
+    it('queues a follow-up by default when it changes mode, model or effort, or when asked', async () => {
+        const { sendMessage, deliver } = makeTools();
+        await sendMessage.handler!({ thread: 'queue_target', content: 'x', mode: 'ask' }, invocation);
+        expect(deliver).toHaveBeenLastCalledWith(expect.objectContaining({ deliveryMode: 'enqueue' }));
+        await sendMessage.handler!({ thread: 'queue_target', content: 'x', model: 'gpt-x' }, invocation);
+        expect(deliver).toHaveBeenLastCalledWith(expect.objectContaining({ deliveryMode: 'enqueue' }));
+        await sendMessage.handler!({ thread: 'queue_target', content: 'x', delivery: 'queue' }, invocation);
+        expect(deliver).toHaveBeenLastCalledWith(expect.objectContaining({ deliveryMode: 'enqueue' }));
+        await sendMessage.handler!({ thread: 'queue_target', content: 'x', mode: 'ask', delivery: 'steer' }, invocation);
+        expect(deliver).toHaveBeenLastCalledWith(expect.objectContaining({ deliveryMode: 'steer' }));
+    });
+
+    it('sends no delivery mode when starting a new thread', async () => {
+        const { sendMessage, enqueueChat } = makeTools();
+        await sendMessage.handler!({ content: 'Review the plan', title: 'Review' }, invocation);
+        expect(JSON.stringify(enqueueChat.mock.calls[0][0])).not.toContain('deliveryMode');
+    });
+
     it('rejects delivery without a thread, and repos/server with a thread', async () => {
         const { sendMessage, enqueueChat } = makeTools();
         expect(await sendMessage.handler!({ content: 'x', delivery: 'steer' }, invocation)).toMatchObject({ error: expect.stringContaining('follow-ups only') });

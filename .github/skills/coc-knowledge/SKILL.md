@@ -2,9 +2,9 @@
 name: coc-knowledge
 description: >-
   Comprehensive reference for CoC (Copilot of Copilot) architecture — server,
-  memory system, LLM tools, SDK wrapper, process store, workflow engine, and
+  memory system, LLM tools, SDK wrapper, process store, Ralph, and
   dashboard SPA. Use whenever the user asks anything related to CoC (Copilot of
-  Copilot), forge, coc-client, the CoC server, dashboard, workflow engine,
+  Copilot), forge, coc-client, the CoC server, dashboard,
   memory system, LLM tools, process store, or any of their subsystems. Also use
   whenever you need background knowledge to answer a question, plan a change, or
   ground your reasoning in this codebase — read the relevant reference file(s) under
@@ -14,7 +14,7 @@ description: >-
 
 # CoC Codebase Knowledge
 
-CoC is a standalone Node.js CLI + HTTP server for executing YAML-based AI workflows.
+CoC is a standalone Node.js CLI + HTTP server for AI chats and queued agent work.
 Its core packages are `coc` and `forge`, plus a shared client library (`coc-client`).
 
 ## Architecture Index
@@ -36,7 +36,6 @@ Its core packages are `coc` and `forge`, plus a shared client library (`coc-clie
 | LLM Tools | [llm-tools.md](references/llm-tools.md) | Tool registry, per-invocation factories, permissions, web search |
 | SDK Wrapper | [sdk-wrapper.md](references/sdk-wrapper.md) | `coc-agent-sdk` package: Copilot + Codex providers, `ISDKService`, `SDKServiceRegistry`, session lifecycle, streaming state machine, MCP config, model registry |
 | Process Store | [process-store.md](references/process-store.md) | SQLite schema, FTS5 search, seen-state, pin/archive, prompt autocomplete |
-| Workflow Engine | [workflow-engine.md](references/workflow-engine.md) | DAG executor, compiler, node types, concurrency, skill resolution |
 | REST API | [rest-api.md](references/rest-api.md) | Endpoint catalog organized by domain |
 | Streaming & Real-Time | [streaming-architecture.md](references/streaming-architecture.md) | SSE, WebSocket, ProcessStore event channels, container relay |
 | Dashboard SPA · Shell | [spa/shell.md](references/spa/shell.md) | Entry point, module tree, routing, contexts, hooks, pop-outs, feature flags, coc-client |

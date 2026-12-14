@@ -17,7 +17,7 @@ import * as path from 'path';
 import type { AIProcess, WorkspaceInfo } from '@plusplusoneplusplus/forge';
 import type { ModelInfo } from '@plusplusoneplusplus/coc-shared';
 import { modelMetadataStore, READ_ONLY_SYSTEM_MESSAGE, setHomeDirectoryOverride, clearMcpConfigCache, sdkServiceRegistry } from '@plusplusoneplusplus/coc-agent-sdk';
-import { DEFAULT_AI_IDLE_TIMEOUT_MS } from '@plusplusoneplusplus/coc-workflow/config/defaults';
+import { DEFAULT_AI_IDLE_TIMEOUT_MS } from '@plusplusoneplusplus/coc-agent-sdk';
 import { TaskQueueManager } from '@plusplusoneplusplus/forge';
 import { createFixedQueueRuntimeConfig } from '../../../src/server/queue/queue-runtime-config';
 import {
@@ -145,7 +145,6 @@ const mockReadNoteContent = vi.fn().mockResolvedValue(undefined);
 vi.mock('../../../src/server/executors/note-chat-executor', async importOriginal => ({
     ...await importOriginal<typeof import('../../../src/server/executors/note-chat-executor')>(),
     readNoteContent: (...args: any[]) => mockReadNoteContent(...args),
-    appendNoteEditSnapshot: vi.fn().mockResolvedValue(undefined),
     SNAPSHOT_SIZE_LIMIT: 200_000,
 }));
 

@@ -276,6 +276,11 @@ describe('SlashCommandMenu (redesigned card)', () => {
         expect(cron?.args).toBe('[interval] <prompt>');
     });
 
+    it('META_SKILL_ITEMS includes goal with a <condition> args hint', () => {
+        const goal = META_SKILL_ITEMS.find(s => s.name === 'goal');
+        expect(goal).toMatchObject({ kind: 'builtin', args: '<condition>' });
+    });
+
     it('META_SKILL_ITEMS includes compact with description and [instructions] args', () => {
         const compact = META_SKILL_ITEMS.find(s => s.name === 'compact');
         expect(compact).toBeDefined();

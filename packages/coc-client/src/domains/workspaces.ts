@@ -12,9 +12,6 @@ import type {
   McpServerCreateRequest,
   McpServerDetail,
   McpServerUpdateRequest,
-  MyLifeSummaryResponse,
-  MyLifeSyncRequest,
-  MyLifeSyncResponse,
   MyWorkSummaryResponse,
   MyWorkSyncRequest,
   MyWorkSyncResponse,
@@ -426,14 +423,6 @@ export class WorkspacesClient {
 
   generateMyWorkSummary(): Promise<MyWorkSummaryResponse> {
     return this.transport.request<MyWorkSummaryResponse>('/my-work/generate-summary', { method: 'POST' });
-  }
-
-  syncMyLife(request: MyLifeSyncRequest = {}): Promise<MyLifeSyncResponse> {
-    return this.transport.request<MyLifeSyncResponse>('/my-life/sync', { method: 'POST', body: { ...request } });
-  }
-
-  generateMyLifeSummary(): Promise<MyLifeSummaryResponse> {
-    return this.transport.request<MyLifeSummaryResponse>('/my-life/generate-summary', { method: 'POST' });
   }
 
   listTerminals(workspaceId: string): Promise<TerminalSessionsResponse> {

@@ -41,7 +41,7 @@ import { tagBlock } from '../executors/prompt-tags';
 import { hasProviderCompaction } from '../executors/conversation-context-invalidation';
 import { isRepoGroupWorkspaceId, projectFilesRoot, readRepoGroup, resolveRepoGroupMembers, type RepoGroupFile } from './repo-group-workspace';
 import { projectFilesContextSection } from './project-files';
-import { getProjectRepoClones } from './project-context';
+import { getProjectRepoClones, listProjectContext, repoPinsContextSection } from './project-context';
 import { buildRepoGroupAccessPolicy } from './repo-group-access-policy';
 import { isSandboxWorkspaceId, readSandboxRecordByWorkspace } from '../sandboxes/sandbox-service';
 
@@ -116,11 +116,15 @@ export async function resolveRepoGroupChatContext(
             return description ? `${line} — ${description}` : line;
         })
         .join('\n');
+    const repoPins = group.repoPins
+        ? repoPinsContextSection(await listProjectContext(effectiveDataDir, store, workspaceId) ?? [])
+        : undefined;
     const sections = [
         ...(live.length > 0 ? [`Project "${group.name}" members:\n${listing}`] : []),
         ...(notHere.length > 0 ? [`Project repos not available in this chat:\n${notHere.join('\n')}`] : []),
         ...(group.instructions ? [instructionsSection(group.instructions)] : []),
         projectFilesContextSection(filesRoot, group.pinnedFiles ?? []),
+        ...(repoPins ? [repoPins] : []),
     ];
     return {
         promptBlock: tagBlock(REPO_GROUP_CONTEXT_TAG, sections.join('\n\n')),

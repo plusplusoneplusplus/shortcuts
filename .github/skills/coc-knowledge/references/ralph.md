@@ -4,7 +4,7 @@ Ralph is a CoC server feature for iterative AI execution backed by a small
 file-based session journal. The session store is
 `packages/coc/src/server/ralph/ralph-session-store.ts`.
 
-Portable contracts and pure helpers live in `@plusplusoneplusplus/coc-workflow/ralph`:
+Portable contracts and pure helpers live in `packages/coc/src/server/ralph/portable/`:
 session/final-check/submit record types, signal parsing, progress-section
 parsing/formatting, iteration/final-check/submit prompt builders, result parsers, and
 pure action-decision intents. The CoC server owns all side effects — queue tasks,
@@ -105,7 +105,7 @@ older journal content.
 
 ## Per-Iteration User Prompt
 
-`buildRalphIterationPrompt(...)` (in `@plusplusoneplusplus/coc-workflow/ralph`) builds each iteration's user prompt.
+`buildRalphIterationPrompt(...)` (in `ralph/portable`) builds each iteration's user prompt.
 It opens with the `ultra-ralph` execution-section skill pointer, then surfaces durable
 state **by path only** — `Progress journal: <progress.md>`, optional
 `Context map: <context.md>` with read-first/rewrite-at-end instructions, and the iteration

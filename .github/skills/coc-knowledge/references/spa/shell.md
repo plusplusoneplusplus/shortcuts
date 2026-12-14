@@ -235,7 +235,9 @@ hidden. It is laid out like the Claude app and is UI only:
   Explorer browses only the attached repos and folders (the project's own
   settings folder is not a target; with none attached, `filesPlaceholder` says
   to attach one), and it never writes Explorer routes (`explorerDeepLink`
-  false), so opening a file keeps the main area's page.
+  false), so opening a file keeps the main area's page; file tabs restored
+  from the project's own folder close on load (`closeOwnerFileTabs`, its
+  `files/` kept).
 - A project's threads (`useProjectThreads`, computed once in `ProjectsShell`
   and shared by the sidebar and the Threads page). The Threads page
   (`ThreadsPage`) shows an Artifacts strip from `artifacts.list` for the whole
@@ -295,7 +297,7 @@ hidden. It is laid out like the Claude app and is UI only:
   on-focus refresh, and a storage line; then `ProjectContextPanel` over
   `/api/repo-groups/:id/context`: folder and repo rows (kind, branch,
   read-only, note, clone status, polled every 2 s while cloning) with a row ⋯
-  menu (read-only, branch, note, Open on web, Clone now, Remove) and
+  menu (read-only, branch, note, Pin a file…, Open on web, Clone now, Remove; pinned files list under the row with Unpin) and
   "+ Add context" (folder via `AttachDialog`, GitHub and Azure DevOps pickers
   over `/api/context-repos/*`, or any repo URL); repo projects keep Attach;
   then run-on, sandbox setup, and "Move this chat" for local chats via

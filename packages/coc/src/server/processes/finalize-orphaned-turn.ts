@@ -123,12 +123,13 @@ export function collectResumableFollowUpProcessIds(
  * protected set reflects the re-enqueued work.
  *
  * Returns the count of processes `finalized` (failed/cancelled) and `revived`
- * (reset to queued).
+ * (reset to queued), plus the ids of the processes it failed (restart resume
+ * candidates; cancelled ones and compactions are left out).
  */
 export async function sweepOrphanedRunningProcesses(
     store: ProcessStore,
     options: { error?: string; protectedProcessIds?: ReadonlySet<string> } = {},
-): Promise<{ finalized: number; revived: number }> {
+): Promise<{ finalized: number; revived: number; failedIds: string[] }> {
     const error = options.error ?? 'Process orphaned by server restart';
     const protectedIds = options.protectedProcessIds;
 
@@ -141,11 +142,12 @@ export async function sweepOrphanedRunningProcesses(
             ...cancelling.map(p => ({ id: p.id, status: 'cancelling' })),
         ];
     } catch {
-        return { finalized: 0, revived: 0 };
+        return { finalized: 0, revived: 0, failedIds: [] };
     }
 
     let finalized = 0;
     let revived = 0;
+    const failedIds: string[] = [];
     for (const { id, status } of candidates) {
         const proc = await store.getProcess(id);
         if (proc?.metadata?.compaction?.state === 'running') {
@@ -167,7 +169,8 @@ export async function sweepOrphanedRunningProcesses(
         }
         const finalStatus = status === 'cancelling' ? 'cancelled' : 'failed';
         await finalizeOrphanedProcess(store, id, error, { status: finalStatus });
+        if (finalStatus === 'failed') failedIds.push(id);
         finalized++;
     }
-    return { finalized, revived };
+    return { finalized, revived, failedIds };
 }

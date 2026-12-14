@@ -578,6 +578,14 @@ export interface SendMessageOptions {
     pluginDirectories?: string[];
 
     /**
+     * Extra environment variables for the agent's process and the commands it
+     * runs (a saved CoC environment's variables and secrets), laid over the
+     * server's own environment. Honored by Claude, Codex, Copilot and ACP;
+     * OpenCode shares one server process across chats and ignores it.
+     */
+    environmentVariables?: Record<string, string>;
+
+    /**
      * Handler for permission requests from the Copilot CLI.
      * Without a handler, all permission requests are denied by default.
      */

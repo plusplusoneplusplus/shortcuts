@@ -18,9 +18,6 @@ function props(overrides: Partial<BuildProps> = {}): BuildProps {
         loading: false,
         turns: [{ role: 'user', content: 'hi', timeline: [] } as any],
         isPending: false,
-        resumeSessionId: 'sess-1',
-        onLaunchInteractiveResume: vi.fn(),
-        onCopyResumeCommand: vi.fn(),
         variant: 'inline',
         isPopOut: false,
         isMobile: false,
@@ -47,7 +44,6 @@ describe('buildOverflowItems', () => {
         expect(items.map(i => i.key)).toEqual([
             'pin-conversation', 'fork',
             'copy-html', 'select-turns', 'export-pdf',
-            'resume-cli', 'copy-resume-cli',
             'duration',
         ]);
         expect(items.filter(i => i.info).map(i => i.key)).toEqual(['duration']);
@@ -63,7 +59,7 @@ describe('buildOverflowItems', () => {
     it('adds the window group at narrow tier', () => {
         const items = buildOverflowItems('narrow', props());
         const keys = items.map(i => i.key);
-        expect(keys.indexOf('float')).toBeGreaterThan(keys.indexOf('copy-resume-cli'));
+        expect(keys.indexOf('float')).toBeGreaterThan(keys.indexOf('export-pdf'));
         expect(keys.indexOf('popout')).toBeLessThan(keys.indexOf('duration'));
         expect(items.find(i => i.key === 'popout')?.group).toBe('window');
     });
@@ -74,9 +70,7 @@ describe('buildOverflowItems', () => {
         expect(items.find(i => i.key === 'pin-conversation')?.disabled).toBe(true);
     });
 
-    it('preserves existing conditions (no CLI rows on mobile or while pending)', () => {
-        expect(buildOverflowItems('medium', props({ isMobile: true })).map(i => i.key)).not.toContain('resume-cli');
-        expect(buildOverflowItems('medium', props({ isPending: true })).map(i => i.key)).not.toContain('resume-cli');
+    it('preserves existing conditions (no pin row without a toggle handler)', () => {
         expect(buildOverflowItems('medium', props({ onTogglePin: undefined })).map(i => i.key)).not.toContain('pin-conversation');
     });
 
@@ -107,14 +101,13 @@ describe('overflow menu rendering with real header items', () => {
         expect(rows.map(r => r.textContent)).toEqual([
             'Pin conversation', 'Fork conversation',
             'Copy as HTML', 'Select turns', 'Export as PDF',
-            'Resume in CLI', 'Copy resume command',
         ]);
         for (const row of rows) {
             expect(row.querySelector('svg')).not.toBeNull();
         }
 
         const menu = screen.getByTestId('chat-header-overflow-menu');
-        expect(menu.querySelectorAll('[role="separator"]').length).toBe(2);
+        expect(menu.querySelectorAll('[role="separator"]').length).toBe(1);
         const footer = screen.getByTestId('chat-header-overflow-info');
         expect(footer.textContent).toContain('Duration');
         expect(footer.textContent).not.toMatch(/ctx|opus/);

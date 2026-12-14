@@ -2,8 +2,7 @@
  * Defines the `TaskStrategy` interface and `TaskStrategyRegistry` used by
  * CLITaskExecutor to dispatch tasks to dedicated strategy implementations.
  *
- * Each strategy is responsible for a single task sub-type (e.g. run-script,
- * replicate-template). Additional strategies will be added in future commits.
+ * Each strategy is responsible for a single task sub-type (e.g. run-script). Additional strategies will be added in future commits.
  */
 
 import type { QueuedTask } from '@plusplusoneplusplus/forge';

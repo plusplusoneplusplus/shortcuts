@@ -1,24 +1,25 @@
 import { parseRemoteCloneKey } from './cloneIdentity';
 
 /**
- * Canonical ids for the client-side virtual scopes (My Work / My Life).
+ * Canonical ids for the client-side virtual scopes (My Work).
  *
  * Kept in a small pure module so low-level modules — e.g. the AppContext
- * reducer, which cannot import `MyWorkView`/`MyLifeView` without a cycle (those
+ * reducer, which cannot import `MyWorkView` without a cycle (those
  * views import `useApp` from AppContext) — can test whether a selection is a
- * virtual scope. `MyWorkView`/`MyLifeView` re-export these ids so there is a
+ * virtual scope. `MyWorkView` re-exports these ids so there is a
  * single source of truth.
  */
 
 export const MY_WORK_WORKSPACE_ID = 'my_work';
-export const MY_LIFE_WORKSPACE_ID = 'my_life';
+/** The retired My Life workspace: old installs still have it, so keep it hidden. */
+const RETIRED_MY_LIFE_WORKSPACE_ID = 'my_life';
 
 export const VIRTUAL_WORKSPACE_IDS: ReadonlySet<string> = new Set([
     MY_WORK_WORKSPACE_ID,
-    MY_LIFE_WORKSPACE_ID,
+    RETIRED_MY_LIFE_WORKSPACE_ID,
 ]);
 
-/** True when the id is one of the virtual scopes (My Work / My Life). */
+/** True when the id is one of the virtual scopes (My Work). */
 export function isVirtualWorkspaceId(id: string | null | undefined): boolean {
     return typeof id === 'string' && VIRTUAL_WORKSPACE_IDS.has(id);
 }

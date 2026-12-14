@@ -60,6 +60,14 @@ unicode-normalization = "0.1"
 # instead of mirroring each one in the binding crate. Off for the LSP binary.
 napi = { version = "3", default-features = false, features = ["napi5"], optional = true }
 napi-derive = { version = "3", optional = true }
+# The GitHub REST client. Same HTTP/TLS stack as the SDK addon (auth-sdk and
+# the teams crate): reqwest 0.12 on rustls with webpki roots, no OpenSSL.
+reqwest = { version = "0.12", default-features = false, features = ["rustls-tls"] }
+
+[dev-dependencies]
+# Already in the tree under napi's `tokio_rt`; the GitHub client tests drive
+# the async client against a std `TcpListener` fixture server.
+tokio = { version = "1", features = ["macros", "rt-multi-thread"] }
 
 [target.'cfg(unix)'.dependencies]
 # `kill(2)` with an arbitrary signal for PTY children.

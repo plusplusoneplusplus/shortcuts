@@ -221,7 +221,7 @@ describe('POST /api/processes/:id/message', () => {
             mode: 'autopilot' as const, deliveryMode: 'enqueue' as const };
         const first = await directory.postRemoteChat!({ ...input, content: 'First requested turn' });
         const second = await directory.postRemoteChat!({ ...input, content: 'Second requested turn' });
-        expect(first).toEqual({ serverIdentity: 'destination-owner', processId: 'remote-child', turnIndex: -1 });
+        expect(first).toEqual({ serverIdentity: 'destination-owner', processId: 'remote-child', turnIndex: -1, delivery: 'queued' });
         expect(second.turnIndex).toBe(-1);
         const proc = await store.getProcess('remote-child', 'destination');
         expect(proc?.pendingMessages?.map(message => message.content)).toEqual(['First requested turn', 'Second requested turn']);

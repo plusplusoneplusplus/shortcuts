@@ -119,7 +119,7 @@ function resolveAccessibleDirectories(options: SendMessageOptions): string[] {
 export class RequestRunner {
     constructor(
         private readonly isAvailable: () => Promise<SDKAvailabilityResult>,
-        private readonly createClient: (cwd?: string) => Promise<CopilotClient>,
+        private readonly createClient: (cwd?: string, env?: Record<string, string>) => Promise<CopilotClient>,
         private readonly sessionManager: SessionManager,
         private readonly defaultTimeoutMs: number = DEFAULT_AI_TIMEOUT_MS,
         private readonly defaultIdleTimeoutMs: number = DEFAULT_AI_IDLE_TIMEOUT_MS,
@@ -219,7 +219,7 @@ export class RequestRunner {
             }
             options = await prepareWslImageOptions(options);
             throwIfAborted();
-            client = options.client ?? await this.createClient(options.workingDirectory);
+            client = options.client ?? await this.createClient(options.workingDirectory, options.environmentVariables);
             throwIfAborted();
             const preparedAttachments = this.prepareAttachments(options.attachments, options.workingDirectory);
 

@@ -24,6 +24,8 @@ export interface ProjectContextItem {
     checkoutError?: string;
     missing?: boolean;
     machine?: string;
+    /** Files pinned from this item for every chat, relative to its checkout. */
+    pinnedFiles?: string[];
 }
 
 export interface RemoteRepoSummary {
@@ -69,6 +71,11 @@ export async function updateProjectContextItem(groupId: string, itemId: string, 
 
 export async function removeProjectContextItem(groupId: string, itemId: string, baseUrl?: string): Promise<ProjectContextItem[]> {
     return (await getCocClientFor(baseUrl).request<Items>(contextPath(groupId, `/${encodeURIComponent(itemId)}`), { method: 'DELETE' })).items;
+}
+
+/** Pin or unpin a file from a repo or folder (path relative to its checkout). */
+export async function pinProjectContextFile(groupId: string, itemId: string, filePath: string, pinned: boolean, baseUrl?: string): Promise<ProjectContextItem[]> {
+    return (await getCocClientFor(baseUrl).request<Items>(contextPath(groupId, `/${encodeURIComponent(itemId)}/pin`), { method: 'POST', body: { path: filePath, pinned } })).items;
 }
 
 /** Starts cloning a repo that has no checkout on the project's server. */

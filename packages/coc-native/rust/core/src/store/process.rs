@@ -7,8 +7,14 @@
 //! enclosing TypeScript transaction and keeps that transaction atomic.
 //! Rows cross back as raw SQLite rows; TypeScript maps them to domain objects.
 
-use crate::sqlite::process_reads::{where_clause, ProcessFilter};
-use crate::sqlite::{Database, Error, Parameters, Result, Row, Value};
+use super::sql::{
+    assignments as checked_assignments, insert_sql, integer, named, placeholders, positional, text,
+    text_column,
+};
+use crate::sqlite::process_reads::{
+    where_clause, ProcessFilter, FULL_PROCESS_COLUMNS, FULL_PROCESS_FROM,
+};
+use crate::sqlite::{Database, Error, Result, Row, Value};
 
 /// Columns `insert_process` writes, in the TypeScript statement's order.
 pub const PROCESS_INSERT_COLUMNS: [&str; 34] = [
@@ -117,7 +123,33 @@ const PROCESS_UPDATE_COLUMNS: [&str; 31] = [
 /// User-turn text columns `update_user_turn_field` may assign.
 const USER_TURN_FIELDS: [&str; 3] = ["sdk_event_id", "repo_group_context", "chat_mode_context"];
 
-const PROCESS_BY_ID: &str = "SELECT * FROM processes WHERE id = ?";
+/// Process columns stored in `process_results`, not the `processes` row.
+const RESULT_COLUMNS: [&str; 2] = ["result", "structured_result"];
+
+fn process_by(condition: &str) -> String {
+    format!("SELECT {FULL_PROCESS_COLUMNS} FROM {FULL_PROCESS_FROM} WHERE {condition}")
+}
+
+/// Write the given result columns of one process; others keep their value.
+fn upsert_results(database: &Database, id: &str, values: &[(&str, Value)]) -> Result<()> {
+    if values.is_empty() {
+        return Ok(());
+    }
+    let columns = values.iter().map(|(column, _)| *column).collect::<Vec<_>>();
+    let updates =
+        columns.iter().map(|column| format!("{column} = excluded.{column}")).collect::<Vec<_>>();
+    let sql = format!(
+        "INSERT INTO process_results (process_id, {}) VALUES (?, {}) \
+         ON CONFLICT(process_id) DO UPDATE SET {}",
+        columns.join(", "),
+        placeholders(columns.len()),
+        updates.join(", ")
+    );
+    let mut bound = vec![text(id)];
+    bound.extend(values.iter().map(|(_, value)| value.clone()));
+    database.prepare(sql).run(&positional(bound))?;
+    Ok(())
+}
 const TURNS_BY_PROCESS: &str =
     "SELECT * FROM conversation_turns WHERE process_id = ? ORDER BY turn_index";
 
@@ -138,61 +170,31 @@ pub struct HistoryPage {
     pub has_more: bool,
 }
 
-fn text(value: &str) -> Value {
-    Value::Text(value.to_owned())
-}
-
-fn positional(values: Vec<Value>) -> Parameters {
-    Parameters::Positional(values)
-}
-
-fn placeholders(count: usize) -> String {
-    vec!["?"; count].join(", ")
-}
-
-fn named(columns: &[&str], row: &Row) -> Parameters {
-    Parameters::Named(
-        columns
-            .iter()
-            .map(|column| ((*column).to_owned(), row.get(*column).cloned().unwrap_or(Value::Null)))
-            .collect(),
-    )
-}
-
-fn insert_sql(table: &str, columns: &[&str]) -> String {
-    let values = columns.iter().map(|column| format!("@{column}")).collect::<Vec<_>>();
-    format!("INSERT INTO {table} ({}) VALUES ({})", columns.join(", "), values.join(", "))
-}
-
-fn integer(row: &Row, column: &str) -> Option<i64> {
-    match row.get(column) {
-        Some(Value::Integer(value)) => Some(*value),
-        Some(Value::Real(value)) => Some(*value as i64),
-        _ => None,
-    }
-}
-
-fn text_column<'a>(row: &'a Row, column: &str) -> Option<&'a str> {
-    match row.get(column) {
-        Some(Value::Text(value)) => Some(value),
-        _ => None,
-    }
-}
-
 /// Insert a process and its turns in one transaction. Missing columns bind
 /// NULL; unknown keys are ignored.
 pub fn insert_process(database: &Database, process: &Row, turns: &[Row]) -> Result<()> {
+    let mut row = process.clone();
+    let results = RESULT_COLUMNS
+        .iter()
+        .filter_map(|column| match row.remove(*column) {
+            Some(Value::Null) | None => None,
+            Some(value) => Some((*column, value)),
+        })
+        .collect::<Vec<_>>();
     database.transaction(|| {
         database
-            .prepare(insert_sql("processes", &PROCESS_INSERT_COLUMNS))
-            .run(&named(&PROCESS_INSERT_COLUMNS, process))?;
+            .prepare(insert_sql("INSERT", "processes", &PROCESS_INSERT_COLUMNS))
+            .run(&named(&PROCESS_INSERT_COLUMNS, &row))?;
+        let id = text_column(&row, "id").unwrap_or_default();
+        upsert_results(database, id, &results)?;
         insert_turns(database, turns)
     })
 }
 
 /// Insert turns as given; each row carries its own `process_id`.
 pub fn insert_turns(database: &Database, turns: &[Row]) -> Result<()> {
-    let statement = database.prepare(insert_sql("conversation_turns", &TURN_INSERT_COLUMNS));
+    let statement =
+        database.prepare(insert_sql("INSERT", "conversation_turns", &TURN_INSERT_COLUMNS));
     for turn in turns {
         statement.run(&named(&TURN_INSERT_COLUMNS, turn))?;
     }
@@ -201,7 +203,7 @@ pub fn insert_turns(database: &Database, turns: &[Row]) -> Result<()> {
 
 /// The process row alone.
 pub fn get_process_row(database: &Database, id: &str) -> Result<Option<Row>> {
-    database.prepare(PROCESS_BY_ID).get(&positional(vec![text(id)]))
+    database.prepare(process_by("processes.id = ?")).get(&positional(vec![text(id)]))
 }
 
 /// Every turn of a process, soft-deleted ones included.
@@ -227,7 +229,7 @@ pub fn get_process_by_sdk_session_id(
     sdk_session_id: &str,
 ) -> Result<Option<ProcessRecord>> {
     let row = database
-        .prepare("SELECT * FROM processes WHERE sdk_session_id = ? LIMIT 1")
+        .prepare(process_by("processes.sdk_session_id = ? LIMIT 1"))
         .get(&positional(vec![text(sdk_session_id)]))?;
     with_turns(database, row)
 }
@@ -368,16 +370,35 @@ pub fn update_process(
     assignments: &[(String, Value)],
     sync_session_id: Option<&str>,
 ) -> Result<u64> {
-    let mut clauses = Vec::new();
-    let mut values = Vec::new();
-    for (column, value) in assignments {
-        if !PROCESS_UPDATE_COLUMNS.contains(&column.as_str()) {
-            return Err(Error::InvalidArgument(format!(
-                "process column `{column}` cannot be updated"
-            )));
-        }
-        clauses.push(format!("{column} = ?"));
-        values.push(value.clone());
+    let (row_assignments, results): (Vec<_>, Vec<_>) = assignments
+        .iter()
+        .cloned()
+        .partition(|(column, _)| !RESULT_COLUMNS.contains(&column.as_str()));
+    let (mut clauses, mut values) =
+        checked_assignments(&PROCESS_UPDATE_COLUMNS, "process", &row_assignments)?;
+    if !results.is_empty() {
+        return database.transaction(|| {
+            let changes = if clauses.is_empty() && sync_session_id.is_none() {
+                let exists = database
+                    .prepare("SELECT 1 FROM processes WHERE id = ?")
+                    .get(&positional(vec![text(id)]))?
+                    .is_some();
+                u64::from(exists)
+            } else {
+                update_process(database, id, &row_assignments, sync_session_id)?
+            };
+            if changes > 0 {
+                let results = results
+                    .iter()
+                    .map(|(column, value)| {
+                        let column = RESULT_COLUMNS.iter().find(|c| **c == column.as_str());
+                        (*column.expect("partitioned on RESULT_COLUMNS"), value.clone())
+                    })
+                    .collect::<Vec<_>>();
+                upsert_results(database, id, &results)?;
+            }
+            Ok(changes)
+        });
     }
     if let Some(session_id) = sync_session_id {
         clauses.push(

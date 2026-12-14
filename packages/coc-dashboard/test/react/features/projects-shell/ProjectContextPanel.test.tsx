@@ -11,6 +11,7 @@ const service = vi.hoisted(() => ({
     updateProjectContextItem: vi.fn(),
     removeProjectContextItem: vi.fn(),
     cloneProjectContextItem: vi.fn(),
+    pinProjectContextFile: vi.fn(),
     listGitHubRepos: vi.fn(),
     listAdoOrganizations: vi.fn(),
     listAdoProjects: vi.fn(),
@@ -127,6 +128,22 @@ describe('ProjectContextPanel', () => {
         fireEvent.change(screen.getByTestId('projects-context-edit-input'), { target: { value: '  ' } });
         fireEvent.click(screen.getByTestId('projects-context-edit-save'));
         await waitFor(() => expect(service.updateProjectContextItem).toHaveBeenLastCalledWith('group-a', repo.id, { note: null }, undefined));
+    });
+
+    it('pins a file from a repo and unpins it from the row', async () => {
+        service.pinProjectContextFile
+            .mockResolvedValueOnce([folder, { ...repo, pinnedFiles: ['docs/plan.md'] }])
+            .mockResolvedValueOnce([folder, repo]);
+        render(<ProjectContextPanel project={project} canEdit />);
+        await screen.findAllByTestId('projects-context-item');
+        openRowMenu(repo.id, 'pin');
+        fireEvent.change(screen.getByTestId('projects-context-edit-input'), { target: { value: ' docs/plan.md ' } });
+        fireEvent.click(screen.getByTestId('projects-context-edit-save'));
+        expect((await screen.findByTestId('projects-context-pin')).textContent).toContain('docs/plan.md');
+        expect(service.pinProjectContextFile).toHaveBeenCalledWith('group-a', repo.id, 'docs/plan.md', true, undefined);
+        fireEvent.click(screen.getByTestId('projects-context-unpin'));
+        await waitFor(() => expect(screen.queryByTestId('projects-context-pin')).toBeNull());
+        expect(service.pinProjectContextFile).toHaveBeenLastCalledWith('group-a', repo.id, 'docs/plan.md', false, undefined);
     });
 
     it('reloads while a repo clones, then tells the tab the members changed', async () => {

@@ -182,9 +182,10 @@ test("the Rust target cache is saved from main only", () => {
 
 test("desktop browser control builds its server contracts and runs the live relay workflow on every platform", () => {
     const job = jobBlock(ci, "coc-desktop-test");
-    const server = job.indexOf("npm run build -w packages/coc\n");
+    const server = job.indexOf("name: Unpack the server build output");
     const desktop = job.indexOf("working-directory: packages/coc-desktop");
     assert.ok(server >= 0 && server < desktop, "server/client contracts and SPA artifacts must exist before desktop fixtures");
+    assert.match(jobBlock(ci, "build-server"), /npm run build -w packages\/coc\n/, "build-server must build the server, SPA and contracts");
     for (const name of ["browser-control-page", "browser-control-relay", "browser-control-workflow"]) {
         assert.equal(job.split(`test/e2e/${name}.e2e.test.ts`).length - 1, 2,
             `${name} must run in both the headless Linux and native macOS/Windows selectors`);
@@ -208,7 +209,9 @@ test("Windows desktop CI launches the real app against a late-ready forked serve
     assert.equal(smoke.env.COC_DESKTOP_STARTUP_SMOKE, "1");
     assert.equal(smoke.env.COC_DESKTOP_STARTUP_SMOKE_DIR, "${{ runner.temp }}/coc-desktop-startup-smoke");
     const download = steps.findIndex((step) => step.with?.name === "coc-native-${{ matrix.os }}");
-    const builds = steps.findIndex((step) => /npm run build -w packages\/coc\n[^]*npm run build -w packages\/coc-desktop/.test(step.run ?? ""));
+    const builds = steps.findIndex((step) => step.name === "Unpack the server build output");
+    assert.ok(stepsOf("build-server").some((step) => /npm run build -w packages\/coc\n[^]*npm run build -w packages\/coc-desktop/.test(step.run ?? "")),
+        "build-server must build the server, SPA and desktop");
     assert.ok(download >= 0 && download < at, "the addon must be downloaded before the startup smoke");
     assert.ok(builds >= 0 && builds < at, "the server, SPA and desktop must be built before the startup smoke");
     const upload = steps[at + 1];
@@ -747,7 +750,11 @@ test("draft pull requests skip the full-tier jobs, and marking one ready runs th
         assert.equal(jobOf(name).if, "${{ !cancelled() && needs.native-ready.result == 'success' && github.event_name != 'push' && needs.changes.outputs.full == 'true' }}", name);
         assert.ok(needsOf(name).includes("changes"), `${name} must wait for the tier choice`);
     }
-    for (const name of Object.keys(ciWorkflow.jobs).filter((name) => !FULL_TIER.includes(name))) {
+    // build-server only feeds the full tier, so it skips drafts with it; it does
+    // not wait for native-ready, so it builds beside the Rust addon.
+    assert.equal(jobOf("build-server").if, "${{ !cancelled() && github.event_name != 'push' && needs.changes.outputs.full == 'true' }}");
+    assert.deepEqual(needsOf("build-server"), ["changes"]);
+    for (const name of Object.keys(ciWorkflow.jobs).filter((name) => !FULL_TIER.includes(name) && name !== "build-server")) {
         assert.doesNotMatch(jobOf(name).if ?? "", /outputs\.full/, `${name} belongs to the fast tier`);
     }
     assert.match(gateResults().env.SKIPS_ALLOWED, /needs\.changes\.outputs\.full != 'true'/);

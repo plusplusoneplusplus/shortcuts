@@ -2,8 +2,8 @@
 // @generated from file coc/v1/project.proto (package coc.v1, syntax proto3)
 /* eslint-disable */
 
-import type { GenFile, GenMessage, GenService } from "@bufbuild/protobuf/codegenv2";
-import { fileDesc, messageDesc, serviceDesc } from "@bufbuild/protobuf/codegenv2";
+import type { GenEnum, GenFile, GenMessage, GenService } from "@bufbuild/protobuf/codegenv2";
+import { enumDesc, fileDesc, messageDesc, serviceDesc } from "@bufbuild/protobuf/codegenv2";
 import type { ModelChoice } from "./common_pb";
 import { file_coc_v1_common } from "./common_pb";
 import type { FieldMask, Timestamp } from "@bufbuild/protobuf/wkt";
@@ -14,7 +14,7 @@ import type { Message } from "@bufbuild/protobuf";
  * Describes the file coc/v1/project.proto.
  */
 export const file_coc_v1_project: GenFile = /*@__PURE__*/
-  fileDesc("ChRjb2MvdjEvcHJvamVjdC5wcm90bxIGY29jLnYxIsoDCgdQcm9qZWN0EgoKAmlkGAEgASgJEgwKBG5hbWUYAiABKAkSDAoEaWNvbhgDIAEoCRINCgVjb2xvchgEIAEoCRIOCgZwaW5uZWQYBSABKAgSLwoLYXJjaGl2ZWRfYXQYBiABKAsyGi5nb29nbGUucHJvdG9idWYuVGltZXN0YW1wEhsKBXJlcG9zGAcgAygLMgwuY29jLnYxLlJlcG8SFAoMaW5zdHJ1Y3Rpb25zGAggASgJEi8KEnByb2plY3RfY2hhdF9tb2RlbBgJIAEoCzITLmNvYy52MS5Nb2RlbENob2ljZRIpCgx0aHJlYWRfbW9kZWwYCiABKAsyEy5jb2MudjEuTW9kZWxDaG9pY2USFwoPcHJvamVjdF9jaGF0X2lkGAsgASgJEi4KCnVwZGF0ZWRfYXQYDCABKAsyGi5nb29nbGUucHJvdG9idWYuVGltZXN0YW1wEhcKD25lZWRzX3lvdV9jb3VudBgNIAEoBRIjChZ1c2FnZV9saW1pdF9hdXRvX3JldHJ5GA4gASgISACIAQESFgoOZW52aXJvbm1lbnRfaWQYDyABKAlCGQoXX3VzYWdlX2xpbWl0X2F1dG9fcmV0cnkigAEKBFJlcG8SCgoCaWQYASABKAkSDAoEbmFtZRgCIAEoCRIRCglyb290X3BhdGgYAyABKAkSEgoKcmVtb3RlX3VybBgEIAEoCRITCgtkZXNjcmlwdGlvbhgFIAEoCRIRCglyZWFkX29ubHkYBiABKAgSDwoHbWlzc2luZxgHIAEoCCJWChNMaXN0UHJvamVjdHNSZXF1ZXN0EhgKEGluY2x1ZGVfYXJjaGl2ZWQYASABKAgSEQoJcGFnZV9zaXplGAIgASgFEhIKCnBhZ2VfdG9rZW4YAyABKAkiUgoUTGlzdFByb2plY3RzUmVzcG9uc2USIQoIcHJvamVjdHMYASADKAsyDy5jb2MudjEuUHJvamVjdBIXCg9uZXh0X3BhZ2VfdG9rZW4YAiABKAkiHwoRR2V0UHJvamVjdFJlcXVlc3QSCgoCaWQYASABKAkiNgoSR2V0UHJvamVjdFJlc3BvbnNlEiAKB3Byb2plY3QYASABKAsyDy5jb2MudjEuUHJvamVjdCJTChRDcmVhdGVQcm9qZWN0UmVxdWVzdBIMCgRuYW1lGAEgASgJEhAKCHJlcG9faWRzGAIgAygJEgwKBGljb24YAyABKAkSDQoFY29sb3IYBCABKAkiOQoVQ3JlYXRlUHJvamVjdFJlc3BvbnNlEiAKB3Byb2plY3QYASABKAsyDy5jb2MudjEuUHJvamVjdCJpChRVcGRhdGVQcm9qZWN0UmVxdWVzdBIgCgdwcm9qZWN0GAEgASgLMg8uY29jLnYxLlByb2plY3QSLwoLdXBkYXRlX21hc2sYAiABKAsyGi5nb29nbGUucHJvdG9idWYuRmllbGRNYXNrIjkKFVVwZGF0ZVByb2plY3RSZXNwb25zZRIgCgdwcm9qZWN0GAEgASgLMg8uY29jLnYxLlByb2plY3QiIgoURGVsZXRlUHJvamVjdFJlcXVlc3QSCgoCaWQYASABKAkiFwoVRGVsZXRlUHJvamVjdFJlc3BvbnNlIjAKFFdhdGNoUHJvamVjdHNSZXF1ZXN0EhgKEGluY2x1ZGVfYXJjaGl2ZWQYASABKAgiiQEKFVdhdGNoUHJvamVjdHNSZXNwb25zZRIiCgdwcm9qZWN0GAEgASgLMg8uY29jLnYxLlByb2plY3RIABIcChJyZW1vdmVkX3Byb2plY3RfaWQYAiABKAlIABIQCgZzeW5jZWQYAyABKAhIABITCgloZWFydGJlYXQYBCABKAhIAEIHCgVldmVudCISChBMaXN0UmVwb3NSZXF1ZXN0IjAKEUxpc3RSZXBvc1Jlc3BvbnNlEhsKBXJlcG9zGAEgAygLMgwuY29jLnYxLlJlcG8iOgoLRW52aXJvbm1lbnQSCgoCaWQYASABKAkSDAoEbmFtZRgCIAEoCRIRCglhdmFpbGFibGUYAyABKAgiGQoXTGlzdEVudmlyb25tZW50c1JlcXVlc3QiRQoYTGlzdEVudmlyb25tZW50c1Jlc3BvbnNlEikKDGVudmlyb25tZW50cxgBIAMoCzITLmNvYy52MS5FbnZpcm9ubWVudDLzBAoOUHJvamVjdFNlcnZpY2USSQoMTGlzdFByb2plY3RzEhsuY29jLnYxLkxpc3RQcm9qZWN0c1JlcXVlc3QaHC5jb2MudjEuTGlzdFByb2plY3RzUmVzcG9uc2USQwoKR2V0UHJvamVjdBIZLmNvYy52MS5HZXRQcm9qZWN0UmVxdWVzdBoaLmNvYy52MS5HZXRQcm9qZWN0UmVzcG9uc2USTAoNQ3JlYXRlUHJvamVjdBIcLmNvYy52MS5DcmVhdGVQcm9qZWN0UmVxdWVzdBodLmNvYy52MS5DcmVhdGVQcm9qZWN0UmVzcG9uc2USTAoNVXBkYXRlUHJvamVjdBIcLmNvYy52MS5VcGRhdGVQcm9qZWN0UmVxdWVzdBodLmNvYy52MS5VcGRhdGVQcm9qZWN0UmVzcG9uc2USTAoNRGVsZXRlUHJvamVjdBIcLmNvYy52MS5EZWxldGVQcm9qZWN0UmVxdWVzdBodLmNvYy52MS5EZWxldGVQcm9qZWN0UmVzcG9uc2USQAoJTGlzdFJlcG9zEhguY29jLnYxLkxpc3RSZXBvc1JlcXVlc3QaGS5jb2MudjEuTGlzdFJlcG9zUmVzcG9uc2USVQoQTGlzdEVudmlyb25tZW50cxIfLmNvYy52MS5MaXN0RW52aXJvbm1lbnRzUmVxdWVzdBogLmNvYy52MS5MaXN0RW52aXJvbm1lbnRzUmVzcG9uc2USTgoNV2F0Y2hQcm9qZWN0cxIcLmNvYy52MS5XYXRjaFByb2plY3RzUmVxdWVzdBodLmNvYy52MS5XYXRjaFByb2plY3RzUmVzcG9uc2UwAWIGcHJvdG8z", [file_coc_v1_common, file_google_protobuf_field_mask, file_google_protobuf_timestamp]);
+  fileDesc("ChRjb2MvdjEvcHJvamVjdC5wcm90bxIGY29jLnYxIugDCgdQcm9qZWN0EgoKAmlkGAEgASgJEgwKBG5hbWUYAiABKAkSDAoEaWNvbhgDIAEoCRINCgVjb2xvchgEIAEoCRIOCgZwaW5uZWQYBSABKAgSLwoLYXJjaGl2ZWRfYXQYBiABKAsyGi5nb29nbGUucHJvdG9idWYuVGltZXN0YW1wEhsKBXJlcG9zGAcgAygLMgwuY29jLnYxLlJlcG8SFAoMaW5zdHJ1Y3Rpb25zGAggASgJEi8KEnByb2plY3RfY2hhdF9tb2RlbBgJIAEoCzITLmNvYy52MS5Nb2RlbENob2ljZRIpCgx0aHJlYWRfbW9kZWwYCiABKAsyEy5jb2MudjEuTW9kZWxDaG9pY2USFwoPcHJvamVjdF9jaGF0X2lkGAsgASgJEi4KCnVwZGF0ZWRfYXQYDCABKAsyGi5nb29nbGUucHJvdG9idWYuVGltZXN0YW1wEhcKD25lZWRzX3lvdV9jb3VudBgNIAEoBRIjChZ1c2FnZV9saW1pdF9hdXRvX3JldHJ5GA4gASgISACIAQESFgoOZW52aXJvbm1lbnRfaWQYDyABKAkSHAoUc2F2ZWRfZW52aXJvbm1lbnRfaWQYECABKAlCGQoXX3VzYWdlX2xpbWl0X2F1dG9fcmV0cnkigAEKBFJlcG8SCgoCaWQYASABKAkSDAoEbmFtZRgCIAEoCRIRCglyb290X3BhdGgYAyABKAkSEgoKcmVtb3RlX3VybBgEIAEoCRITCgtkZXNjcmlwdGlvbhgFIAEoCRIRCglyZWFkX29ubHkYBiABKAgSDwoHbWlzc2luZxgHIAEoCCJWChNMaXN0UHJvamVjdHNSZXF1ZXN0EhgKEGluY2x1ZGVfYXJjaGl2ZWQYASABKAgSEQoJcGFnZV9zaXplGAIgASgFEhIKCnBhZ2VfdG9rZW4YAyABKAkiUgoUTGlzdFByb2plY3RzUmVzcG9uc2USIQoIcHJvamVjdHMYASADKAsyDy5jb2MudjEuUHJvamVjdBIXCg9uZXh0X3BhZ2VfdG9rZW4YAiABKAkiHwoRR2V0UHJvamVjdFJlcXVlc3QSCgoCaWQYASABKAkiNgoSR2V0UHJvamVjdFJlc3BvbnNlEiAKB3Byb2plY3QYASABKAsyDy5jb2MudjEuUHJvamVjdCJTChRDcmVhdGVQcm9qZWN0UmVxdWVzdBIMCgRuYW1lGAEgASgJEhAKCHJlcG9faWRzGAIgAygJEgwKBGljb24YAyABKAkSDQoFY29sb3IYBCABKAkiOQoVQ3JlYXRlUHJvamVjdFJlc3BvbnNlEiAKB3Byb2plY3QYASABKAsyDy5jb2MudjEuUHJvamVjdCJpChRVcGRhdGVQcm9qZWN0UmVxdWVzdBIgCgdwcm9qZWN0GAEgASgLMg8uY29jLnYxLlByb2plY3QSLwoLdXBkYXRlX21hc2sYAiABKAsyGi5nb29nbGUucHJvdG9idWYuRmllbGRNYXNrIjkKFVVwZGF0ZVByb2plY3RSZXNwb25zZRIgCgdwcm9qZWN0GAEgASgLMg8uY29jLnYxLlByb2plY3QiIgoURGVsZXRlUHJvamVjdFJlcXVlc3QSCgoCaWQYASABKAkiFwoVRGVsZXRlUHJvamVjdFJlc3BvbnNlIjAKFFdhdGNoUHJvamVjdHNSZXF1ZXN0EhgKEGluY2x1ZGVfYXJjaGl2ZWQYASABKAgiiQEKFVdhdGNoUHJvamVjdHNSZXNwb25zZRIiCgdwcm9qZWN0GAEgASgLMg8uY29jLnYxLlByb2plY3RIABIcChJyZW1vdmVkX3Byb2plY3RfaWQYAiABKAlIABIQCgZzeW5jZWQYAyABKAhIABITCgloZWFydGJlYXQYBCABKAhIAEIHCgVldmVudCISChBMaXN0UmVwb3NSZXF1ZXN0IjAKEUxpc3RSZXBvc1Jlc3BvbnNlEhsKBXJlcG9zGAEgAygLMgwuY29jLnYxLlJlcG8iOgoLRW52aXJvbm1lbnQSCgoCaWQYASABKAkSDAoEbmFtZRgCIAEoCRIRCglhdmFpbGFibGUYAyABKAgiGQoXTGlzdEVudmlyb25tZW50c1JlcXVlc3QiRQoYTGlzdEVudmlyb25tZW50c1Jlc3BvbnNlEikKDGVudmlyb25tZW50cxgBIAMoCzITLmNvYy52MS5FbnZpcm9ubWVudCK7AgoLQ29udGV4dEl0ZW0SCgoCaWQYASABKAkSIQoEa2luZBgCIAEoDjITLmNvYy52MS5Db250ZXh0S2luZBIMCgRuYW1lGAMgASgJEgsKA3VybBgEIAEoCRIPCgd3ZWJfdXJsGAUgASgJEg4KBmJyYW5jaBgGIAEoCRIUCgx3b3Jrc3BhY2VfaWQYByABKAkSEQoJcm9vdF9wYXRoGAggASgJEhEKCXJlYWRfb25seRgJIAEoCBIMCgRub3RlGAogASgJEicKCGNoZWNrb3V0GAsgASgOMhUuY29jLnYxLkNoZWNrb3V0U3RhdGUSFgoOY2hlY2tvdXRfZXJyb3IYDCABKAkSDwoHbWlzc2luZxgNIAEoCBIPCgdtYWNoaW5lGA4gASgJEhQKDHBpbm5lZF9maWxlcxgPIAMoCSItChdMaXN0Q29udGV4dEl0ZW1zUmVxdWVzdBISCgpwcm9qZWN0X2lkGAEgASgJIj4KGExpc3RDb250ZXh0SXRlbXNSZXNwb25zZRIiCgVpdGVtcxgBIAMoCzITLmNvYy52MS5Db250ZXh0SXRlbSJOCg5OZXdDb250ZXh0UmVwbxILCgN1cmwYASABKAkSDgoGYnJhbmNoGAIgASgJEhEKCXJlYWRfb25seRgDIAEoCBIMCgRub3RlGAQgASgJIlYKGUNyZWF0ZUNvbnRleHRJdGVtc1JlcXVlc3QSEgoKcHJvamVjdF9pZBgBIAEoCRIlCgVyZXBvcxgCIAMoCzIWLmNvYy52MS5OZXdDb250ZXh0UmVwbyJAChpDcmVhdGVDb250ZXh0SXRlbXNSZXNwb25zZRIiCgVpdGVtcxgBIAMoCzITLmNvYy52MS5Db250ZXh0SXRlbSKRAQoYVXBkYXRlQ29udGV4dEl0ZW1SZXF1ZXN0EhIKCnByb2plY3RfaWQYASABKAkSIQoEaXRlbRgDIAEoCzITLmNvYy52MS5Db250ZXh0SXRlbRIvCgt1cGRhdGVfbWFzaxgEIAEoCzIaLmdvb2dsZS5wcm90b2J1Zi5GaWVsZE1hc2tKBAgCEANSB2l0ZW1faWQiPwoZVXBkYXRlQ29udGV4dEl0ZW1SZXNwb25zZRIiCgVpdGVtcxgBIAMoCzITLmNvYy52MS5Db250ZXh0SXRlbSI/ChhEZWxldGVDb250ZXh0SXRlbVJlcXVlc3QSEgoKcHJvamVjdF9pZBgBIAEoCRIPCgdpdGVtX2lkGAIgASgJIj8KGURlbGV0ZUNvbnRleHRJdGVtUmVzcG9uc2USIgoFaXRlbXMYASADKAsyEy5jb2MudjEuQ29udGV4dEl0ZW0iPgoXQ2xvbmVDb250ZXh0SXRlbVJlcXVlc3QSEgoKcHJvamVjdF9pZBgBIAEoCRIPCgdpdGVtX2lkGAIgASgJIj4KGENsb25lQ29udGV4dEl0ZW1SZXNwb25zZRIiCgVpdGVtcxgBIAMoCzITLmNvYy52MS5Db250ZXh0SXRlbSLdAQoWTGlzdFJlbW90ZVJlcG9zUmVxdWVzdBINCgVsb2dpbhgBIAEoCRIpCgZnaXRodWIYAiABKAsyFy5jb2MudjEuR2l0SHViUmVwb1F1ZXJ5SAASIwoDYWRvGAMgASgLMhQuY29jLnYxLkFkb1JlcG9RdWVyeUgAEigKCGFkb19vcmdzGAQgASgLMhQuY29jLnYxLkFkb09yZ3NRdWVyeUgAEjAKDGFkb19wcm9qZWN0cxgFIAEoCzIYLmNvYy52MS5BZG9Qcm9qZWN0c1F1ZXJ5SABCCAoGc291cmNlIi4KD0dpdEh1YlJlcG9RdWVyeRIMCgRob3N0GAEgASgJEg0KBXF1ZXJ5GAIgASgJIjsKDEFkb1JlcG9RdWVyeRILCgNvcmcYASABKAkSDwoHcHJvamVjdBgCIAEoCRINCgVxdWVyeRgDIAEoCSIOCgxBZG9PcmdzUXVlcnkiHwoQQWRvUHJvamVjdHNRdWVyeRILCgNvcmcYASABKAkihQEKC1JlbW90ZUVudHJ5EiEKBGtpbmQYASABKA4yEy5jb2MudjEuQ29udGV4dEtpbmQSDAoEbmFtZRgCIAEoCRILCgN1cmwYAyABKAkSDwoHd2ViX3VybBgEIAEoCRIWCg5kZWZhdWx0X2JyYW5jaBgFIAEoCRIPCgdwcml2YXRlGAYgASgIIj8KF0xpc3RSZW1vdGVSZXBvc1Jlc3BvbnNlEiQKB2VudHJpZXMYASADKAsyEy5jb2MudjEuUmVtb3RlRW50cnkqiQEKC0NvbnRleHRLaW5kEhwKGENPTlRFWFRfS0lORF9VTlNQRUNJRklFRBAAEhcKE0NPTlRFWFRfS0lORF9GT0xERVIQARIXChNDT05URVhUX0tJTkRfR0lUSFVCEAISFAoQQ09OVEVYVF9LSU5EX0FETxADEhQKEENPTlRFWFRfS0lORF9HSVQQBCqzAQoNQ2hlY2tvdXRTdGF0ZRIeChpDSEVDS09VVF9TVEFURV9VTlNQRUNJRklFRBAAEhYKEkNIRUNLT1VUX1NUQVRFX09XThABEhoKFkNIRUNLT1VUX1NUQVRFX01BTkFHRUQQAhIXChNDSEVDS09VVF9TVEFURV9OT05FEAMSGgoWQ0hFQ0tPVVRfU1RBVEVfQ0xPTklORxAEEhkKFUNIRUNLT1VUX1NUQVRFX0ZBSUxFRBAFMoYJCg5Qcm9qZWN0U2VydmljZRJJCgxMaXN0UHJvamVjdHMSGy5jb2MudjEuTGlzdFByb2plY3RzUmVxdWVzdBocLmNvYy52MS5MaXN0UHJvamVjdHNSZXNwb25zZRJDCgpHZXRQcm9qZWN0EhkuY29jLnYxLkdldFByb2plY3RSZXF1ZXN0GhouY29jLnYxLkdldFByb2plY3RSZXNwb25zZRJMCg1DcmVhdGVQcm9qZWN0EhwuY29jLnYxLkNyZWF0ZVByb2plY3RSZXF1ZXN0Gh0uY29jLnYxLkNyZWF0ZVByb2plY3RSZXNwb25zZRJMCg1VcGRhdGVQcm9qZWN0EhwuY29jLnYxLlVwZGF0ZVByb2plY3RSZXF1ZXN0Gh0uY29jLnYxLlVwZGF0ZVByb2plY3RSZXNwb25zZRJMCg1EZWxldGVQcm9qZWN0EhwuY29jLnYxLkRlbGV0ZVByb2plY3RSZXF1ZXN0Gh0uY29jLnYxLkRlbGV0ZVByb2plY3RSZXNwb25zZRJACglMaXN0UmVwb3MSGC5jb2MudjEuTGlzdFJlcG9zUmVxdWVzdBoZLmNvYy52MS5MaXN0UmVwb3NSZXNwb25zZRJVChBMaXN0RW52aXJvbm1lbnRzEh8uY29jLnYxLkxpc3RFbnZpcm9ubWVudHNSZXF1ZXN0GiAuY29jLnYxLkxpc3RFbnZpcm9ubWVudHNSZXNwb25zZRJOCg1XYXRjaFByb2plY3RzEhwuY29jLnYxLldhdGNoUHJvamVjdHNSZXF1ZXN0Gh0uY29jLnYxLldhdGNoUHJvamVjdHNSZXNwb25zZTABElUKEExpc3RDb250ZXh0SXRlbXMSHy5jb2MudjEuTGlzdENvbnRleHRJdGVtc1JlcXVlc3QaIC5jb2MudjEuTGlzdENvbnRleHRJdGVtc1Jlc3BvbnNlElsKEkNyZWF0ZUNvbnRleHRJdGVtcxIhLmNvYy52MS5DcmVhdGVDb250ZXh0SXRlbXNSZXF1ZXN0GiIuY29jLnYxLkNyZWF0ZUNvbnRleHRJdGVtc1Jlc3BvbnNlElgKEVVwZGF0ZUNvbnRleHRJdGVtEiAuY29jLnYxLlVwZGF0ZUNvbnRleHRJdGVtUmVxdWVzdBohLmNvYy52MS5VcGRhdGVDb250ZXh0SXRlbVJlc3BvbnNlElgKEURlbGV0ZUNvbnRleHRJdGVtEiAuY29jLnYxLkRlbGV0ZUNvbnRleHRJdGVtUmVxdWVzdBohLmNvYy52MS5EZWxldGVDb250ZXh0SXRlbVJlc3BvbnNlElUKEENsb25lQ29udGV4dEl0ZW0SHy5jb2MudjEuQ2xvbmVDb250ZXh0SXRlbVJlcXVlc3QaIC5jb2MudjEuQ2xvbmVDb250ZXh0SXRlbVJlc3BvbnNlElIKD0xpc3RSZW1vdGVSZXBvcxIeLmNvYy52MS5MaXN0UmVtb3RlUmVwb3NSZXF1ZXN0Gh8uY29jLnYxLkxpc3RSZW1vdGVSZXBvc1Jlc3BvbnNlYgZwcm90bzM", [file_coc_v1_common, file_google_protobuf_field_mask, file_google_protobuf_timestamp]);
 
 /**
  * @generated from message coc.v1.Project
@@ -117,6 +117,15 @@ export type Project = Message<"coc.v1.Project"> & {
    * @generated from field: string environment_id = 15;
    */
   environmentId: string;
+
+  /**
+   * Saved environment (EnvironmentService) every chat in the project uses:
+   * its setup prepares this server's sandboxes and its variables and secrets
+   * reach the agent. Empty = none.
+   *
+   * @generated from field: string saved_environment_id = 16;
+   */
+  savedEnvironmentId: string;
 };
 
 /**
@@ -557,6 +566,629 @@ export const ListEnvironmentsResponseSchema: GenMessage<ListEnvironmentsResponse
   messageDesc(file_coc_v1_project, 18);
 
 /**
+ * @generated from message coc.v1.ContextItem
+ */
+export type ContextItem = Message<"coc.v1.ContextItem"> & {
+  /**
+   * A repo id, or "repo:<key>" for a repo with no checkout here.
+   *
+   * @generated from field: string id = 1;
+   */
+  id: string;
+
+  /**
+   * @generated from field: coc.v1.ContextKind kind = 2;
+   */
+  kind: ContextKind;
+
+  /**
+   * "owner/repo", "org/project/repo", or the folder name.
+   *
+   * @generated from field: string name = 3;
+   */
+  name: string;
+
+  /**
+   * Empty for folders with no remote.
+   *
+   * @generated from field: string url = 4;
+   */
+  url: string;
+
+  /**
+   * Browser link; empty for folders and plain git URLs.
+   *
+   * @generated from field: string web_url = 5;
+   */
+  webUrl: string;
+
+  /**
+   * Empty: the repo's default branch.
+   *
+   * @generated from field: string branch = 6;
+   */
+  branch: string;
+
+  /**
+   * The checkout's repo id; empty while not cloned.
+   *
+   * @generated from field: string workspace_id = 7;
+   */
+  workspaceId: string;
+
+  /**
+   * @generated from field: string root_path = 8;
+   */
+  rootPath: string;
+
+  /**
+   * @generated from field: bool read_only = 9;
+   */
+  readOnly: boolean;
+
+  /**
+   * @generated from field: string note = 10;
+   */
+  note: string;
+
+  /**
+   * @generated from field: coc.v1.CheckoutState checkout = 11;
+   */
+  checkout: CheckoutState;
+
+  /**
+   * @generated from field: string checkout_error = 12;
+   */
+  checkoutError: string;
+
+  /**
+   * The folder is gone.
+   *
+   * @generated from field: bool missing = 13;
+   */
+  missing: boolean;
+
+  /**
+   * The computer a folder lives on.
+   *
+   * @generated from field: string machine = 14;
+   */
+  machine: string;
+
+  /**
+   * Files pinned for every chat, relative to the checkout.
+   *
+   * @generated from field: repeated string pinned_files = 15;
+   */
+  pinnedFiles: string[];
+};
+
+/**
+ * Describes the message coc.v1.ContextItem.
+ * Use `create(ContextItemSchema)` to create a new message.
+ */
+export const ContextItemSchema: GenMessage<ContextItem> = /*@__PURE__*/
+  messageDesc(file_coc_v1_project, 19);
+
+/**
+ * @generated from message coc.v1.ListContextItemsRequest
+ */
+export type ListContextItemsRequest = Message<"coc.v1.ListContextItemsRequest"> & {
+  /**
+   * @generated from field: string project_id = 1;
+   */
+  projectId: string;
+};
+
+/**
+ * Describes the message coc.v1.ListContextItemsRequest.
+ * Use `create(ListContextItemsRequestSchema)` to create a new message.
+ */
+export const ListContextItemsRequestSchema: GenMessage<ListContextItemsRequest> = /*@__PURE__*/
+  messageDesc(file_coc_v1_project, 20);
+
+/**
+ * @generated from message coc.v1.ListContextItemsResponse
+ */
+export type ListContextItemsResponse = Message<"coc.v1.ListContextItemsResponse"> & {
+  /**
+   * @generated from field: repeated coc.v1.ContextItem items = 1;
+   */
+  items: ContextItem[];
+};
+
+/**
+ * Describes the message coc.v1.ListContextItemsResponse.
+ * Use `create(ListContextItemsResponseSchema)` to create a new message.
+ */
+export const ListContextItemsResponseSchema: GenMessage<ListContextItemsResponse> = /*@__PURE__*/
+  messageDesc(file_coc_v1_project, 21);
+
+/**
+ * @generated from message coc.v1.NewContextRepo
+ */
+export type NewContextRepo = Message<"coc.v1.NewContextRepo"> & {
+  /**
+   * @generated from field: string url = 1;
+   */
+  url: string;
+
+  /**
+   * Empty: the default branch.
+   *
+   * @generated from field: string branch = 2;
+   */
+  branch: string;
+
+  /**
+   * @generated from field: bool read_only = 3;
+   */
+  readOnly: boolean;
+
+  /**
+   * @generated from field: string note = 4;
+   */
+  note: string;
+};
+
+/**
+ * Describes the message coc.v1.NewContextRepo.
+ * Use `create(NewContextRepoSchema)` to create a new message.
+ */
+export const NewContextRepoSchema: GenMessage<NewContextRepo> = /*@__PURE__*/
+  messageDesc(file_coc_v1_project, 22);
+
+/**
+ * @generated from message coc.v1.CreateContextItemsRequest
+ */
+export type CreateContextItemsRequest = Message<"coc.v1.CreateContextItemsRequest"> & {
+  /**
+   * @generated from field: string project_id = 1;
+   */
+  projectId: string;
+
+  /**
+   * 1 to 50.
+   *
+   * @generated from field: repeated coc.v1.NewContextRepo repos = 2;
+   */
+  repos: NewContextRepo[];
+};
+
+/**
+ * Describes the message coc.v1.CreateContextItemsRequest.
+ * Use `create(CreateContextItemsRequestSchema)` to create a new message.
+ */
+export const CreateContextItemsRequestSchema: GenMessage<CreateContextItemsRequest> = /*@__PURE__*/
+  messageDesc(file_coc_v1_project, 23);
+
+/**
+ * @generated from message coc.v1.CreateContextItemsResponse
+ */
+export type CreateContextItemsResponse = Message<"coc.v1.CreateContextItemsResponse"> & {
+  /**
+   * @generated from field: repeated coc.v1.ContextItem items = 1;
+   */
+  items: ContextItem[];
+};
+
+/**
+ * Describes the message coc.v1.CreateContextItemsResponse.
+ * Use `create(CreateContextItemsResponseSchema)` to create a new message.
+ */
+export const CreateContextItemsResponseSchema: GenMessage<CreateContextItemsResponse> = /*@__PURE__*/
+  messageDesc(file_coc_v1_project, 24);
+
+/**
+ * @generated from message coc.v1.UpdateContextItemRequest
+ */
+export type UpdateContextItemRequest = Message<"coc.v1.UpdateContextItemRequest"> & {
+  /**
+   * @generated from field: string project_id = 1;
+   */
+  projectId: string;
+
+  /**
+   * id plus the fields to change.
+   *
+   * @generated from field: coc.v1.ContextItem item = 3;
+   */
+  item?: ContextItem | undefined;
+
+  /**
+   * "branch", "read_only", "note" or "pinned_files" (the whole list; a file
+   * in a checkout here must exist).
+   *
+   * @generated from field: google.protobuf.FieldMask update_mask = 4;
+   */
+  updateMask?: FieldMask | undefined;
+};
+
+/**
+ * Describes the message coc.v1.UpdateContextItemRequest.
+ * Use `create(UpdateContextItemRequestSchema)` to create a new message.
+ */
+export const UpdateContextItemRequestSchema: GenMessage<UpdateContextItemRequest> = /*@__PURE__*/
+  messageDesc(file_coc_v1_project, 25);
+
+/**
+ * @generated from message coc.v1.UpdateContextItemResponse
+ */
+export type UpdateContextItemResponse = Message<"coc.v1.UpdateContextItemResponse"> & {
+  /**
+   * @generated from field: repeated coc.v1.ContextItem items = 1;
+   */
+  items: ContextItem[];
+};
+
+/**
+ * Describes the message coc.v1.UpdateContextItemResponse.
+ * Use `create(UpdateContextItemResponseSchema)` to create a new message.
+ */
+export const UpdateContextItemResponseSchema: GenMessage<UpdateContextItemResponse> = /*@__PURE__*/
+  messageDesc(file_coc_v1_project, 26);
+
+/**
+ * @generated from message coc.v1.DeleteContextItemRequest
+ */
+export type DeleteContextItemRequest = Message<"coc.v1.DeleteContextItemRequest"> & {
+  /**
+   * @generated from field: string project_id = 1;
+   */
+  projectId: string;
+
+  /**
+   * @generated from field: string item_id = 2;
+   */
+  itemId: string;
+};
+
+/**
+ * Describes the message coc.v1.DeleteContextItemRequest.
+ * Use `create(DeleteContextItemRequestSchema)` to create a new message.
+ */
+export const DeleteContextItemRequestSchema: GenMessage<DeleteContextItemRequest> = /*@__PURE__*/
+  messageDesc(file_coc_v1_project, 27);
+
+/**
+ * @generated from message coc.v1.DeleteContextItemResponse
+ */
+export type DeleteContextItemResponse = Message<"coc.v1.DeleteContextItemResponse"> & {
+  /**
+   * @generated from field: repeated coc.v1.ContextItem items = 1;
+   */
+  items: ContextItem[];
+};
+
+/**
+ * Describes the message coc.v1.DeleteContextItemResponse.
+ * Use `create(DeleteContextItemResponseSchema)` to create a new message.
+ */
+export const DeleteContextItemResponseSchema: GenMessage<DeleteContextItemResponse> = /*@__PURE__*/
+  messageDesc(file_coc_v1_project, 28);
+
+/**
+ * @generated from message coc.v1.CloneContextItemRequest
+ */
+export type CloneContextItemRequest = Message<"coc.v1.CloneContextItemRequest"> & {
+  /**
+   * @generated from field: string project_id = 1;
+   */
+  projectId: string;
+
+  /**
+   * @generated from field: string item_id = 2;
+   */
+  itemId: string;
+};
+
+/**
+ * Describes the message coc.v1.CloneContextItemRequest.
+ * Use `create(CloneContextItemRequestSchema)` to create a new message.
+ */
+export const CloneContextItemRequestSchema: GenMessage<CloneContextItemRequest> = /*@__PURE__*/
+  messageDesc(file_coc_v1_project, 29);
+
+/**
+ * @generated from message coc.v1.CloneContextItemResponse
+ */
+export type CloneContextItemResponse = Message<"coc.v1.CloneContextItemResponse"> & {
+  /**
+   * @generated from field: repeated coc.v1.ContextItem items = 1;
+   */
+  items: ContextItem[];
+};
+
+/**
+ * Describes the message coc.v1.CloneContextItemResponse.
+ * Use `create(CloneContextItemResponseSchema)` to create a new message.
+ */
+export const CloneContextItemResponseSchema: GenMessage<CloneContextItemResponse> = /*@__PURE__*/
+  messageDesc(file_coc_v1_project, 30);
+
+/**
+ * @generated from message coc.v1.ListRemoteReposRequest
+ */
+export type ListRemoteReposRequest = Message<"coc.v1.ListRemoteReposRequest"> & {
+  /**
+   * The account's login; empty uses the host's default account.
+   *
+   * @generated from field: string login = 1;
+   */
+  login: string;
+
+  /**
+   * @generated from oneof coc.v1.ListRemoteReposRequest.source
+   */
+  source: {
+    /**
+     * @generated from field: coc.v1.GitHubRepoQuery github = 2;
+     */
+    value: GitHubRepoQuery;
+    case: "github";
+  } | {
+    /**
+     * @generated from field: coc.v1.AdoRepoQuery ado = 3;
+     */
+    value: AdoRepoQuery;
+    case: "ado";
+  } | {
+    /**
+     * @generated from field: coc.v1.AdoOrgsQuery ado_orgs = 4;
+     */
+    value: AdoOrgsQuery;
+    case: "adoOrgs";
+  } | {
+    /**
+     * @generated from field: coc.v1.AdoProjectsQuery ado_projects = 5;
+     */
+    value: AdoProjectsQuery;
+    case: "adoProjects";
+  } | { case: undefined; value?: undefined };
+};
+
+/**
+ * Describes the message coc.v1.ListRemoteReposRequest.
+ * Use `create(ListRemoteReposRequestSchema)` to create a new message.
+ */
+export const ListRemoteReposRequestSchema: GenMessage<ListRemoteReposRequest> = /*@__PURE__*/
+  messageDesc(file_coc_v1_project, 31);
+
+/**
+ * @generated from message coc.v1.GitHubRepoQuery
+ */
+export type GitHubRepoQuery = Message<"coc.v1.GitHubRepoQuery"> & {
+  /**
+   * Empty: github.com.
+   *
+   * @generated from field: string host = 1;
+   */
+  host: string;
+
+  /**
+   * Substring of owner/repo; an exact owner/repo also finds a repo the
+   * account reaches but does not own.
+   *
+   * @generated from field: string query = 2;
+   */
+  query: string;
+};
+
+/**
+ * Describes the message coc.v1.GitHubRepoQuery.
+ * Use `create(GitHubRepoQuerySchema)` to create a new message.
+ */
+export const GitHubRepoQuerySchema: GenMessage<GitHubRepoQuery> = /*@__PURE__*/
+  messageDesc(file_coc_v1_project, 32);
+
+/**
+ * @generated from message coc.v1.AdoRepoQuery
+ */
+export type AdoRepoQuery = Message<"coc.v1.AdoRepoQuery"> & {
+  /**
+   * @generated from field: string org = 1;
+   */
+  org: string;
+
+  /**
+   * @generated from field: string project = 2;
+   */
+  project: string;
+
+  /**
+   * @generated from field: string query = 3;
+   */
+  query: string;
+};
+
+/**
+ * Describes the message coc.v1.AdoRepoQuery.
+ * Use `create(AdoRepoQuerySchema)` to create a new message.
+ */
+export const AdoRepoQuerySchema: GenMessage<AdoRepoQuery> = /*@__PURE__*/
+  messageDesc(file_coc_v1_project, 33);
+
+/**
+ * @generated from message coc.v1.AdoOrgsQuery
+ */
+export type AdoOrgsQuery = Message<"coc.v1.AdoOrgsQuery"> & {
+};
+
+/**
+ * Describes the message coc.v1.AdoOrgsQuery.
+ * Use `create(AdoOrgsQuerySchema)` to create a new message.
+ */
+export const AdoOrgsQuerySchema: GenMessage<AdoOrgsQuery> = /*@__PURE__*/
+  messageDesc(file_coc_v1_project, 34);
+
+/**
+ * @generated from message coc.v1.AdoProjectsQuery
+ */
+export type AdoProjectsQuery = Message<"coc.v1.AdoProjectsQuery"> & {
+  /**
+   * @generated from field: string org = 1;
+   */
+  org: string;
+};
+
+/**
+ * Describes the message coc.v1.AdoProjectsQuery.
+ * Use `create(AdoProjectsQuerySchema)` to create a new message.
+ */
+export const AdoProjectsQuerySchema: GenMessage<AdoProjectsQuery> = /*@__PURE__*/
+  messageDesc(file_coc_v1_project, 35);
+
+/**
+ * @generated from message coc.v1.RemoteEntry
+ */
+export type RemoteEntry = Message<"coc.v1.RemoteEntry"> & {
+  /**
+   * @generated from field: coc.v1.ContextKind kind = 1;
+   */
+  kind: ContextKind;
+
+  /**
+   * owner/repo, an Azure DevOps repo, organization or project name.
+   *
+   * @generated from field: string name = 2;
+   */
+  name: string;
+
+  /**
+   * Clone URL; empty for organizations and projects.
+   *
+   * @generated from field: string url = 3;
+   */
+  url: string;
+
+  /**
+   * @generated from field: string web_url = 4;
+   */
+  webUrl: string;
+
+  /**
+   * @generated from field: string default_branch = 5;
+   */
+  defaultBranch: string;
+
+  /**
+   * @generated from field: bool private = 6;
+   */
+  private: boolean;
+};
+
+/**
+ * Describes the message coc.v1.RemoteEntry.
+ * Use `create(RemoteEntrySchema)` to create a new message.
+ */
+export const RemoteEntrySchema: GenMessage<RemoteEntry> = /*@__PURE__*/
+  messageDesc(file_coc_v1_project, 36);
+
+/**
+ * @generated from message coc.v1.ListRemoteReposResponse
+ */
+export type ListRemoteReposResponse = Message<"coc.v1.ListRemoteReposResponse"> & {
+  /**
+   * @generated from field: repeated coc.v1.RemoteEntry entries = 1;
+   */
+  entries: RemoteEntry[];
+};
+
+/**
+ * Describes the message coc.v1.ListRemoteReposResponse.
+ * Use `create(ListRemoteReposResponseSchema)` to create a new message.
+ */
+export const ListRemoteReposResponseSchema: GenMessage<ListRemoteReposResponse> = /*@__PURE__*/
+  messageDesc(file_coc_v1_project, 37);
+
+/**
+ * @generated from enum coc.v1.ContextKind
+ */
+export enum ContextKind {
+  /**
+   * @generated from enum value: CONTEXT_KIND_UNSPECIFIED = 0;
+   */
+  UNSPECIFIED = 0,
+
+  /**
+   * @generated from enum value: CONTEXT_KIND_FOLDER = 1;
+   */
+  FOLDER = 1,
+
+  /**
+   * @generated from enum value: CONTEXT_KIND_GITHUB = 2;
+   */
+  GITHUB = 2,
+
+  /**
+   * @generated from enum value: CONTEXT_KIND_ADO = 3;
+   */
+  ADO = 3,
+
+  /**
+   * Any other git URL.
+   *
+   * @generated from enum value: CONTEXT_KIND_GIT = 4;
+   */
+  GIT = 4,
+}
+
+/**
+ * Describes the enum coc.v1.ContextKind.
+ */
+export const ContextKindSchema: GenEnum<ContextKind> = /*@__PURE__*/
+  enumDesc(file_coc_v1_project, 0);
+
+/**
+ * Where a repo's checkout on this server stands. Folders are always OWN.
+ *
+ * @generated from enum coc.v1.CheckoutState
+ */
+export enum CheckoutState {
+  /**
+   * @generated from enum value: CHECKOUT_STATE_UNSPECIFIED = 0;
+   */
+  UNSPECIFIED = 0,
+
+  /**
+   * The user's own clone or folder.
+   *
+   * @generated from enum value: CHECKOUT_STATE_OWN = 1;
+   */
+  OWN = 1,
+
+  /**
+   * A clone CoC made.
+   *
+   * @generated from enum value: CHECKOUT_STATE_MANAGED = 2;
+   */
+  MANAGED = 2,
+
+  /**
+   * Not cloned yet; cloned on first use.
+   *
+   * @generated from enum value: CHECKOUT_STATE_NONE = 3;
+   */
+  NONE = 3,
+
+  /**
+   * @generated from enum value: CHECKOUT_STATE_CLONING = 4;
+   */
+  CLONING = 4,
+
+  /**
+   * @generated from enum value: CHECKOUT_STATE_FAILED = 5;
+   */
+  FAILED = 5,
+}
+
+/**
+ * Describes the enum coc.v1.CheckoutState.
+ */
+export const CheckoutStateSchema: GenEnum<CheckoutState> = /*@__PURE__*/
+  enumDesc(file_coc_v1_project, 1);
+
+/**
  * ProjectService lists and edits projects: a named set of repos with one
  * orchestrator chat (the project chat) and its threads.
  *
@@ -637,6 +1269,69 @@ export const ProjectService: GenService<{
     methodKind: "server_streaming";
     input: typeof WatchProjectsRequestSchema;
     output: typeof WatchProjectsResponseSchema;
+  },
+  /**
+   * Context: the folders and GitHub / Azure DevOps / git repos a project's
+   * chats work on. Every change returns the project's whole list.
+   *
+   * @generated from rpc coc.v1.ProjectService.ListContextItems
+   */
+  listContextItems: {
+    methodKind: "unary";
+    input: typeof ListContextItemsRequestSchema;
+    output: typeof ListContextItemsResponseSchema;
+  },
+  /**
+   * CreateContextItems adds repos by URL. A repo already in the project is
+   * skipped; one already cloned on this server is linked to that clone.
+   * Folders are added with UpdateProject `repos`.
+   *
+   * @generated from rpc coc.v1.ProjectService.CreateContextItems
+   */
+  createContextItems: {
+    methodKind: "unary";
+    input: typeof CreateContextItemsRequestSchema;
+    output: typeof CreateContextItemsResponseSchema;
+  },
+  /**
+   * @generated from rpc coc.v1.ProjectService.UpdateContextItem
+   */
+  updateContextItem: {
+    methodKind: "unary";
+    input: typeof UpdateContextItemRequestSchema;
+    output: typeof UpdateContextItemResponseSchema;
+  },
+  /**
+   * DeleteContextItem takes the item out of the project. Clones stay on disk.
+   *
+   * @generated from rpc coc.v1.ProjectService.DeleteContextItem
+   */
+  deleteContextItem: {
+    methodKind: "unary";
+    input: typeof DeleteContextItemRequestSchema;
+    output: typeof DeleteContextItemResponseSchema;
+  },
+  /**
+   * CloneContextItem starts cloning a repo with no checkout here and answers
+   * once the clone started; the item's checkout shows how it ends.
+   *
+   * @generated from rpc coc.v1.ProjectService.CloneContextItem
+   */
+  cloneContextItem: {
+    methodKind: "unary";
+    input: typeof CloneContextItemRequestSchema;
+    output: typeof CloneContextItemResponseSchema;
+  },
+  /**
+   * ListRemoteRepos lists what a connected account can reach, for the Add
+   * context pickers. FAILED_PRECONDITION when no account is signed in.
+   *
+   * @generated from rpc coc.v1.ProjectService.ListRemoteRepos
+   */
+  listRemoteRepos: {
+    methodKind: "unary";
+    input: typeof ListRemoteReposRequestSchema;
+    output: typeof ListRemoteReposResponseSchema;
   },
 }> = /*@__PURE__*/
   serviceDesc(file_coc_v1_project, 0);

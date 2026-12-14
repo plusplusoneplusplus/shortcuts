@@ -1,7 +1,7 @@
-import * as azdev from 'azure-devops-node-api';
 import { getLogger, LogCategory } from '@plusplusoneplusplus/coc-core';
 import type { AdoClientOptions, AdoConnectionResult } from './types';
 import { resolveAdoAccessToken } from './ado-token-resolver';
+import { createAdoConnection } from './rest-client';
 
 const ENV_ORG_URL = 'AZURE_DEVOPS_ORG_URL';
 
@@ -33,9 +33,8 @@ export class AdoConnectionFactory {
 
         try {
             const resolved = await resolveAdoAccessToken({ dataDir: options?.dataDir });
-            const authHandler = azdev.getBearerHandler(resolved.token);
             logger.info(LogCategory.ADO, 'Using native Azure CLI bearer token authentication');
-            const connection = new azdev.WebApi(orgUrl, authHandler);
+            const connection = createAdoConnection({ orgUrl, token: resolved.token });
             logger.info(LogCategory.ADO, `Connected to Azure DevOps at ${orgUrl}`);
             return { connected: true, connection, account: resolved.account };
         } catch (err) {
