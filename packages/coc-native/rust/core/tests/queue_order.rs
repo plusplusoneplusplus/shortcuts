@@ -96,10 +96,10 @@ fn state_with(d: &Value) -> TaskQueueState {
     for item in order["running"].as_array().unwrap() {
         o.set_running(entry(item), s(&item["status"]));
     }
-    let history = order["history"].as_array().unwrap();
-    o.set_history_statuses(
-        history.iter().map(|h| (s(&h["id"]).unwrap(), s(&h["status"]).unwrap())).collect(),
-    );
+    // The reachable statuses, newest first, as history entries.
+    for h in order["history"].as_array().unwrap().iter().rev() {
+        o.history_mut().add(h["id"].as_str().unwrap(), s(&h["status"]));
+    }
     state
 }
 

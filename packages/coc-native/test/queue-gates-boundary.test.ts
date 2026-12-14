@@ -98,14 +98,12 @@ describe('task queue repository gates', () => {
         expect(state.releaseRepoGate('r1')).toBeUndefined();
         expect(state.updateRepoGate('r1', 'c1', undefined, {})).toBeUndefined();
         expect(state.activateRepoGate('', 'c1', 't1')).toBeUndefined();
-        const queue = [
-            { id: 'a', repoId: 'r1', chainId: 'c2', frozen: false, admitted: false, respectBarriers: false },
-            { id: 'b', repoId: 'r1', chainId: 'c1', frozen: false, admitted: false, respectBarriers: false },
-        ];
-        expect(state.pickNext(queue, 'peek', 0)).toBe(0);
+        state.pushQueued({ id: 'a', repoId: 'r1', chainId: 'c2', frozen: false, admitted: false, respectBarriers: false }, 'queued');
+        state.pushQueued({ id: 'b', repoId: 'r1', chainId: 'c1', frozen: false, admitted: false, respectBarriers: false }, 'queued');
+        expect(state.pickQueued('peek', 0)?.index).toBe(0);
         expect(state.activateRepoGate('r1', 'c1', 'b')).toEqual({ chainId: 'c1', implementTaskId: 'b' });
         expect(state.hasRepoGate('r1')).toBe(true);
-        expect(state.pickNext(queue, 'peek', 0)).toBe(1);
+        expect(state.pickQueued('peek', 0)?.index).toBe(1);
         state.reset();
         expect(state.repoGates().size).toBe(0);
     });

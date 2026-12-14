@@ -5,14 +5,21 @@
  * `rust/core/tests/queue_state.rs` over `golden.json`; forge's
  * `task-queue-state-parity.test.ts` replays the scenarios end to end. Here
  * every recorded state operation crosses the wrapper: snapshots in and out,
- * camelCase fields, absent optionals, `undefined` for no answer.
+ * camelCase fields, absent optionals, `undefined` for no answer. Decisions
+ * the old manager made over a queue run over that queue loaded into the
+ * stored order.
  */
 
 import * as fs from 'fs';
 import * as path from 'path';
 import { describe, expect, it } from 'vitest';
 
-import { NativeTaskQueueState, nativeQueueStateStatus, type NativeQueueStateSnapshot } from '../src/queue-state';
+import {
+    NativeTaskQueueState,
+    nativeQueueStateStatus,
+    type NativeQueueSchedulerEntry,
+    type NativeQueueStateSnapshot,
+} from '../src/queue-state';
 
 interface Transition {
     op: string;
@@ -20,7 +27,7 @@ interface Transition {
     before: NativeQueueStateSnapshot;
     after: NativeQueueStateSnapshot;
     result: unknown;
-    queue?: never[];
+    queue?: NativeQueueSchedulerEntry[];
     gates?: { repoId: string; chainId: string }[];
     now?: number;
 }
@@ -34,8 +41,17 @@ const transitions: Transition[] = golden.transitions;
 /** Drop `undefined` members, as the golden's JSON does. */
 const plain = (value: unknown) => JSON.parse(JSON.stringify(value ?? null));
 
+/** The recorded queue, loaded into the state's stored order; keys map back to indexes. */
+function loadQueue(state: NativeTaskQueueState, t: Transition): (key: number) => number {
+    state.clearQueued();
+    for (const entry of t.queue!) state.pushQueued(entry, undefined);
+    const keys = state.queuedKeys();
+    return key => keys.indexOf(key);
+}
+
 function apply(state: NativeTaskQueueState, t: Transition): unknown {
     const [a, b] = t.args as [never, never];
+    const indexOf = t.queue ? loadQueue(state, t) : undefined;
     switch (t.op) {
         case 'pause': return state.pause(a ?? undefined);
         case 'resume': return state.resume();
@@ -46,8 +62,8 @@ function apply(state: NativeTaskQueueState, t: Transition): unknown {
         case 'pauseRepo': return state.pauseRepo(a);
         case 'resumeRepo': return state.resumeRepo(a);
         case 'setTaskDelayMinutes': return state.setTaskDelayMinutes(a, b);
-        case 'skipTaskDelay': return state.skipTaskDelay(a, t.queue!, t.now!);
-        case 'taskDelayUntil': return state.taskDelayUntil(a, t.queue!, t.now!);
+        case 'skipTaskDelay': return state.skipQueuedTaskDelay(a, t.now!);
+        case 'taskDelayUntil': return state.queuedTaskDelayUntil(a, t.now!);
         case 'recordTaskEnd': return state.recordTaskEnd(a, b);
         case 'reset': return state.reset();
         case 'taskStarted': return state.taskStarted(a);
@@ -57,11 +73,14 @@ function apply(state: NativeTaskQueueState, t: Transition): unknown {
         case 'pickNext': {
             // The gates the pick read, restored into the state that holds them.
             for (const { repoId, chainId } of t.gates!) state.restoreRepoGate(repoId, { chainId, implementTaskId: '' });
-            const index = state.pickNext(t.queue!, a, t.now!);
+            const index = state.pickQueued(a, t.now!)?.index;
             for (const { repoId } of t.gates!) state.releaseRepoGate(repoId);
             return index;
         }
-        case 'sweep': return { ...state.sweep(t.queue!, t.now!) };
+        case 'sweep': {
+            const sweep = state.sweepQueued(t.now!);
+            return { ...sweep, unfreeze: sweep.unfreeze.map(indexOf!) };
+        }
         default: throw new Error(`unknown op ${t.op}`);
     }
 }
@@ -87,8 +106,8 @@ describe('task queue state', () => {
         expect(state.pausedUntil()).toBeUndefined();
         expect(state.autopilotPausedUntil()).toBeUndefined();
         expect(state.taskDelayMinutes('all')).toBeUndefined();
-        expect(state.taskDelayUntil('all', [], 0)).toBeUndefined();
-        expect(state.pickNext([], 'peek', 0)).toBeUndefined();
+        expect(state.queuedTaskDelayUntil('all', 0)).toBeUndefined();
+        expect(state.pickQueued('peek', 0)).toBeUndefined();
         expect(state.pause(Number.POSITIVE_INFINITY)).toBe(true);
         expect(state.pausedUntil()).toBeUndefined();
         expect(state.hasTimedPause()).toBe(false);
@@ -106,7 +125,7 @@ describe('task queue state', () => {
 
     it('rejects an unknown mode or scope', () => {
         const state = new NativeTaskQueueState();
-        expect(() => state.pickNext([], 'next' as 'peek', 0)).toThrow(/unknown pick mode 'next'/);
+        expect(() => state.pickQueued('next' as 'peek', 0)).toThrow(/unknown pick mode 'next'/);
         expect(() => state.setTaskDelayMinutes('repo' as 'all', 1)).toThrow(/unknown task delay scope 'repo'/);
     });
 });

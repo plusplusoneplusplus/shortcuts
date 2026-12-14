@@ -7,23 +7,25 @@
  * same-conversation dependency links, cooldown deadlines, gate promotion and
  * expiry sweeps) run in Rust, in a `NativeTaskQueueState` from coc-native,
  * which also holds the state they read: pauses and their deadlines,
- * cooldowns, drain mode, paused repositories, busy conversations, repository
- * gates, and the queue order and running set as each task's scheduling
- * fields and status. This class owns the task objects, which callers hold and
- * mutate by reference, keyed by the key each queued item got in the native
- * order; it re-syncs an item there whenever it changes a field the scheduler
- * reads. It also keeps history, pause reasons, events and rollback.
+ * cooldowns, drain mode, paused repositories and their pause reasons, busy
+ * conversations, repository gates, the queue order and running set as each
+ * task's scheduling fields and status, and the history's order, statuses and
+ * cap. This class owns the task objects, which callers hold and mutate by
+ * reference, keyed by the key each queued item or history entry got in the
+ * native state; it re-syncs an item there whenever it changes a field the
+ * scheduler reads. It also keeps events and rollback.
  *
  * Fields callers change directly on a task object are not seen until the
  * manager syncs that task again. The executor binds a running task to its
  * process that way (`processId`), so the running set is re-read when an
  * admission plans its dependency links, the one decision that reads it.
+ * History listings and counts read the native history's statuses, so a
+ * history task's id or status changes through `updateTask`.
  */
 
 import { EventEmitter } from 'events';
 import {
     NativeTaskQueueState,
-    type NativeQueueHistoryStatus,
     type NativeQueueItemKind,
     type NativeQueueSchedulerEntry,
 } from '@plusplusoneplusplus/coc-native';
@@ -81,26 +83,27 @@ export class TaskQueueManager extends EventEmitter {
     private keys = new WeakMap<QueueItem, number>();
     /** Currently running tasks; `state` holds their fields in the same order. */
     private running: Map<string, QueuedTask> = new Map();
-    /** History of completed/failed/cancelled tasks */
-    private history: QueuedTask[] = [];
-    /** The history statuses last handed to `state`, as JSON. */
-    private historyStatusesJson = '[]';
+    /**
+     * History of completed/failed/cancelled tasks, by the key the native
+     * history gave them. The order (newest first), each entry's id and
+     * status, and trimming to `maxHistorySize` live in `state`.
+     */
+    private history = new Map<number, QueuedTask>();
     /**
      * Scheduling state, in Rust: the queue and autopilot pauses and their
      * deadlines, cooldowns between tasks (setting and the last task end per
      * scope), drain mode, paused repositories, the conversations running
      * tasks and unsettled executions own, the active implement-plan chain
-     * gate (with its PR progress) for each repository, and the queue order,
-     * running set and reachable history statuses. Mutators answer whether
-     * anything changed; events are emitted here only then.
+     * gate (with its PR progress) for each repository, why each repository
+     * was paused, the queue order and running set, and the history.
+     * Mutators answer whether anything changed; events are emitted here only
+     * then.
      */
     private readonly state = new NativeTaskQueueState();
     /** Callbacks waiting for the queue to become idle */
     private idleResolvers: Array<() => void> = [];
     /** Configuration options */
     private readonly options: Required<Omit<TaskQueueManagerOptions, 'getTaskRepoId' | 'isExclusive'>>;
-    /** Per-repo pause reason (present when paused due to task failure). */
-    private pauseReasons = new Map<string, PauseReason>();
     /** Function to extract repo ID from a task (injected) */
     private readonly getTaskRepoId?: (task: QueuedTask) => string | undefined;
     /** Optional function to classify a task as exclusive (for non-exclusive fast-path insertion) */
@@ -112,6 +115,9 @@ export class TaskQueueManager extends EventEmitter {
         this.options = { ...DEFAULT_QUEUE_MANAGER_OPTIONS, ...rest };
         this.getTaskRepoId = getTaskRepoId;
         this.isExclusiveFn = isExclusive;
+        // Compared and sliced as `history.length > maxHistorySize` and
+        // `slice(0, maxHistorySize)` read it.
+        this.state.configureHistory(!!this.options.keepHistory, Number(this.options.maxHistorySize));
     }
 
     // ========================================================================
@@ -260,7 +266,7 @@ export class TaskQueueManager extends EventEmitter {
         return [
             ...this.queuedTasks(),
             ...Array.from(this.running.values()),
-            ...this.history,
+            ...this.historyTasks(),
         ];
     }
 
@@ -303,28 +309,28 @@ export class TaskQueueManager extends EventEmitter {
      * Get completed tasks from history
      */
     getCompleted(): QueuedTask[] {
-        return this.history.filter(t => t.status === 'completed');
+        return this.historyTasks('completed');
     }
 
     /**
      * Get failed tasks from history
      */
     getFailed(): QueuedTask[] {
-        return this.history.filter(t => t.status === 'failed');
+        return this.historyTasks('failed');
     }
 
     /**
      * Get cancelled tasks from history
      */
     getCancelled(): QueuedTask[] {
-        return this.history.filter(t => t.status === 'cancelled');
+        return this.historyTasks('cancelled');
     }
 
     /**
      * Get history (completed + failed + cancelled)
      */
     getHistory(): QueuedTask[] {
-        return [...this.history];
+        return this.historyTasks();
     }
 
     /**
@@ -344,10 +350,10 @@ export class TaskQueueManager extends EventEmitter {
         const stats: QueueStats = {
             queued: taskCount,
             running: this.running.size,
-            completed: this.history.filter(t => t.status === 'completed').length,
-            failed: this.history.filter(t => t.status === 'failed').length,
-            cancelled: this.history.filter(t => t.status === 'cancelled').length,
-            total: taskCount + this.running.size + this.history.length,
+            completed: this.state.historyCount('completed'),
+            failed: this.state.historyCount('failed'),
+            cancelled: this.state.historyCount('cancelled'),
+            total: taskCount + this.running.size + this.state.historyCount(),
             isPaused: state.paused,
             pausedUntil: state.pausedUntil,
             isDraining: state.draining,
@@ -366,8 +372,9 @@ export class TaskQueueManager extends EventEmitter {
             stats.autopilotTaskDelayUntil = this.getTaskDelayUntil('autopilot');
         }
         // Attach the first available pause reason (single-repo manager → at most one).
-        if (this.pauseReasons.size > 0) {
-            stats.pauseReason = this.pauseReasons.values().next().value;
+        const pauseReason = this.state.pauseReasons<PauseReason>().values().next();
+        if (!pauseReason.done) {
+            stats.pauseReason = pauseReason.value;
         }
         return stats;
     }
@@ -387,7 +394,8 @@ export class TaskQueueManager extends EventEmitter {
         const running = this.running.get(id);
         if (running) return running;
 
-        return this.history.find(t => t.id === id);
+        const key = this.state.findHistory(id);
+        return key === undefined ? undefined : this.history.get(key);
     }
 
     /**
@@ -425,11 +433,11 @@ export class TaskQueueManager extends EventEmitter {
             return true;
         }
 
-        const historyIndex = this.history.findIndex(t => t.id === id);
-        if (historyIndex !== -1) {
-            const task = this.history[historyIndex];
+        const historyKey = this.state.findHistory(id);
+        if (historyKey !== undefined) {
+            const task = this.history.get(historyKey) as QueuedTask;
             Object.assign(task, updates);
-            this.syncHistory();
+            this.syncHistory(historyKey, task);
             this.emitChange('updated', task);
             this.emit('taskUpdated', task, updates);
             return true;
@@ -648,18 +656,16 @@ export class TaskQueueManager extends EventEmitter {
      * @returns true if the task was found in history and moved to the queue
      */
     requeueFromHistory(id: string): boolean {
-        const index = this.history.findIndex(t => t.id === id);
-        if (index === -1) {
+        const task = this.takeHistory(id);
+        if (!task) {
             return false;
         }
 
-        const [task] = this.history.splice(index, 1);
         task.status = 'queued';
         task.startedAt = undefined;
         task.completedAt = undefined;
         task.result = undefined;
         task.error = undefined;
-        this.syncHistory();
         this.insertTask(task);
 
         this.emitChange('updated', task);
@@ -701,9 +707,9 @@ export class TaskQueueManager extends EventEmitter {
      */
     reActivate(id: string): boolean {
         // Try history first (original path)
-        const histIndex = this.history.findIndex(t => t.id === id);
-        if (histIndex !== -1) {
-            const [task] = this.history.splice(histIndex, 1);
+        const fromHistory = this.takeHistory(id);
+        if (fromHistory) {
+            const task = fromHistory;
             task.status = 'running';
             task.startedAt = Date.now();
             task.completedAt = undefined;
@@ -711,7 +717,6 @@ export class TaskQueueManager extends EventEmitter {
             task.error = undefined;
             this.running.set(id, task);
             this.syncRunning(task);
-            this.syncHistory();
             if (task.processId) this.state.taskStarted(task.processId);
 
             this.emitChange('updated', task);
@@ -1107,10 +1112,7 @@ export class TaskQueueManager extends EventEmitter {
      * Tasks from this repo will remain in queue but won't be dequeued.
      */
     pauseRepo(repoId: string, reason?: PauseReason): void {
-        if (this.state.pauseRepo(repoId)) {
-            if (reason) {
-                this.pauseReasons.set(repoId, reason);
-            }
+        if (this.state.pauseRepo(repoId, reason ? reason : undefined)) {
             this.emitChange('repo-paused');
             this.emit('repo-paused', repoId);
         }
@@ -1121,7 +1123,6 @@ export class TaskQueueManager extends EventEmitter {
      */
     resumeRepo(repoId: string): void {
         if (this.state.resumeRepo(repoId)) {
-            this.pauseReasons.delete(repoId);
             this.emitChange('repo-resumed');
             this.emit('repo-resumed', repoId);
         }
@@ -1145,7 +1146,7 @@ export class TaskQueueManager extends EventEmitter {
      * Get the pause reason for a specific repository (if any).
      */
     getPauseReason(repoId: string): PauseReason | undefined {
-        return this.pauseReasons.get(repoId);
+        return this.state.pauseReason<PauseReason>(repoId);
     }
 
     // ========================================================================
@@ -1299,8 +1300,8 @@ export class TaskQueueManager extends EventEmitter {
      * Clear history
      */
     clearHistory(): void {
-        this.history = [];
-        this.syncHistory();
+        this.state.clearHistory();
+        this.history.clear();
         this.emitChange('cleared');
     }
 
@@ -1309,10 +1310,8 @@ export class TaskQueueManager extends EventEmitter {
      * @returns true if the entry was found and removed, false otherwise.
      */
     removeHistoryEntry(taskId: string): boolean {
-        const index = this.history.findIndex(t => t.id === taskId);
-        if (index === -1) { return false; }
-        const [task] = this.history.splice(index, 1);
-        this.syncHistory();
+        const task = this.takeHistory(taskId);
+        if (!task) { return false; }
         this.emitChange('removed', task);
         return true;
     }
@@ -1378,10 +1377,10 @@ export class TaskQueueManager extends EventEmitter {
     reset(): void {
         this.items.clear();
         this.running.clear();
-        this.history = [];
-        this.historyStatusesJson = '[]';
-        // Pause reasons are left as they were, as before the state moved; the
-        // state's reset clears the repository gates and the native order.
+        this.history.clear();
+        // The state's reset clears the repository gates, the native order and
+        // the history; pause reasons are left as they were, as before the
+        // state moved.
         this.state.reset();
         // Resolve any pending idle waiters since there's nothing left
         const resolvers = this.idleResolvers;
@@ -1529,28 +1528,31 @@ export class TaskQueueManager extends EventEmitter {
     private syncTask(task: QueuedTask): void {
         if (this.keyOf(task) !== undefined) this.syncQueued(task);
         else if (this.running.get(task.id) === task) this.syncRunning(task);
-        else if (this.history.includes(task)) this.syncHistory();
-    }
-
-    /**
-     * Hand the native order the history statuses a predecessor lookup can
-     * reach that hold a successor back: per id, the newest entry's status
-     * when it is `queued` or `running`. Pushed only when they change.
-     */
-    private syncHistory(): void {
-        const seen = new Set<string>();
-        const statuses: NativeQueueHistoryStatus[] = [];
-        for (const task of this.history) {
-            if (seen.has(task.id)) continue;
-            seen.add(task.id);
-            if (task.status === 'queued' || task.status === 'running') {
-                statuses.push({ id: task.id, status: task.status });
+        else {
+            for (const [key, entry] of this.history) {
+                if (entry === task) this.syncHistory(key, task);
             }
         }
-        const json = JSON.stringify(statuses);
-        if (json === this.historyStatusesJson) return;
-        this.historyStatusesJson = json;
-        this.state.setHistoryStatuses(statuses);
+    }
+
+    /** History tasks with `status` (all when omitted), newest first. */
+    private historyTasks(status?: string): QueuedTask[] {
+        return this.state.historyKeys(status).map(key => this.history.get(key) as QueuedTask);
+    }
+
+    /** Re-read a history task's id and status into the native history. */
+    private syncHistory(key: number, task: QueuedTask): void {
+        this.state.syncHistory(key, String(task.id), statusOf(task));
+    }
+
+    /** Remove and return the newest history task with `id`. */
+    private takeHistory(id: string): QueuedTask | undefined {
+        const key = this.state.findHistory(id);
+        if (key === undefined) return undefined;
+        const task = this.history.get(key) as QueuedTask;
+        this.state.removeHistory(key);
+        this.history.delete(key);
+        return task;
     }
 
     /**
@@ -1597,17 +1599,12 @@ export class TaskQueueManager extends EventEmitter {
      * Add a task to history, respecting max history size
      */
     private addToHistory(task: QueuedTask): void {
-        if (!this.options.keepHistory) {
+        const added = this.state.addHistory(String(task.id), statusOf(task));
+        if (!added) {
             return;
         }
-
-        this.history.unshift(task);
-
-        // Trim history if needed
-        if (this.history.length > this.options.maxHistorySize) {
-            this.history = this.history.slice(0, this.options.maxHistorySize);
-        }
-        this.syncHistory();
+        this.history.set(added.key, task);
+        for (const key of added.trimmed) this.history.delete(key);
     }
 
     private normalizePauseUntil(until: number | undefined): number | undefined {

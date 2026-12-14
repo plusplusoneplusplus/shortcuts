@@ -13,10 +13,12 @@
 //!
 //! A pick reads the status of the task a queued item waits for
 //! (`predecessor_id`) from here: the first queued task with that id, else
-//! the running one, else the history statuses the manager reports (only
-//! `queued` or `running` ones can hold anything back). Pinned to the
-//! TypeScript it replaced by `tests/fixtures/queue_order/golden.json`.
+//! the running one, else the newest history entry with that id (only a
+//! `queued` or `running` one can hold anything back; see [`QueueHistory`]).
+//! Pinned to the TypeScript it replaced by
+//! `tests/fixtures/queue_order/golden.json`.
 
+use super::history::QueueHistory;
 use crate::queue_scheduler::{admission_insert_index, priority_insert_index, QueueEntry};
 
 /// What a lookup by id matches.
@@ -47,16 +49,14 @@ impl ItemKind {
 }
 
 /// The queued items in order, the running tasks in start order, and the
-/// history statuses that can hold a successor back. See the module docs.
+/// history. See the module docs.
 #[derive(Clone, Debug, Default, PartialEq)]
 pub struct QueueOrder {
     entries: Vec<QueueEntry>,
     /// Parallel to `entries`: each item's key and status.
     slots: Vec<(u32, Option<String>)>,
     running: Vec<(QueueEntry, Option<String>)>,
-    /// `(taskId, status)` for history tasks whose newest entry is `queued`
-    /// or `running`.
-    history: Vec<(String, String)>,
+    history: QueueHistory,
     next_key: u32,
 }
 
@@ -201,13 +201,12 @@ impl QueueOrder {
         self.running.len() != before
     }
 
-    pub fn history_statuses(&self) -> &[(String, String)] {
+    pub fn history(&self) -> &QueueHistory {
         &self.history
     }
 
-    /// The history statuses that can hold a successor back.
-    pub fn set_history_statuses(&mut self, statuses: Vec<(String, String)>) {
-        self.history = statuses;
+    pub fn history_mut(&mut self) -> &mut QueueHistory {
+        &mut self.history
     }
 
     /// The status a lookup of task `id` finds: queued first, then running,
@@ -219,7 +218,7 @@ impl QueueOrder {
         if let Some((_, status)) = self.running.iter().find(|(e, _)| e.id == id) {
             return status.clone();
         }
-        self.history.iter().find(|(h, _)| h == id).map(|(_, status)| status.clone())
+        self.history.reachable_status(id).map(str::to_owned)
     }
 
     /// Fill each queued task's `predecessor_status` from the order, as the
@@ -309,7 +308,7 @@ mod tests {
         order.push(waiting("p"), None);
         order.resolve_predecessors();
         assert_eq!(order.entries()[0].predecessor_status, None);
-        order.set_history_statuses(vec![("p".into(), "queued".into())]);
+        order.history_mut().add("p", Some("queued".into()));
         order.resolve_predecessors();
         assert_eq!(order.entries()[0].predecessor_status.as_deref(), Some("queued"));
         order.set_running(task("p"), Some("cancelled".into()));
