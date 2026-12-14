@@ -13,7 +13,6 @@ describe('WorkspacesClient', () => {
     await client.reportActiveWorkspace({ clientId: 'dashboard-tab', workspaceId: 'repo/a' });
     await client.discover('C:\\repos');
     await client.browseFolders('C:\\repos', { showHidden: true });
-    await client.summary('repo/a', { showArchived: true });
     await client.getInstructions('repo/a');
     await client.updateInstruction('repo/a', 'ask', { content: 'Ask carefully' });
     await client.deleteInstruction('repo/a', 'ask');
@@ -25,7 +24,6 @@ describe('WorkspacesClient', () => {
       '/workspaces/active',
       '/workspaces/discover',
       '/fs/browse',
-      '/workspaces/repo%2Fa/summary',
       '/workspaces/repo%2Fa/instructions',
       '/workspaces/repo%2Fa/instructions/ask',
       '/workspaces/repo%2Fa/instructions/ask',
@@ -36,12 +34,11 @@ describe('WorkspacesClient', () => {
     });
     expect(adapter.calls[4].options?.query).toEqual({ path: 'C:\\repos' });
     expect(adapter.calls[5].options?.query).toEqual({ path: 'C:\\repos', showHidden: true });
-    expect(adapter.calls[6].options?.query).toEqual({ showArchived: true });
-    expect(adapter.calls[8].options).toMatchObject({
+    expect(adapter.calls[7].options).toMatchObject({
       method: 'PUT',
       body: { content: 'Ask carefully' },
     });
-    expect(adapter.calls[9].options).toMatchObject({ method: 'DELETE' });
+    expect(adapter.calls[8].options).toMatchObject({ method: 'DELETE' });
   });
 
   it('encodes workspace IDs with special characters once', async () => {
@@ -53,209 +50,5 @@ describe('WorkspacesClient', () => {
     expect(adapter.calls.map(c => c.path)).toEqual([
       '/workspaces/repo%2Fa%20space%2F%E9%9B%AA%25done/instructions/plan',
     ]);
-  });
-
-  it('serializes Ralph resume AI overrides', async () => {
-    const adapter = createMockAdapter({});
-    const client = new WorkspacesClient(adapter);
-
-    await client.resumeRalphSession('repo/a', 'sess/1', {
-      provider: 'claude',
-      config: {
-        model: 'claude-sonnet-4.6',
-        reasoningEffort: 'high',
-        effortTier: 'low',
-      },
-    });
-
-    expect(adapter.calls).toHaveLength(1);
-    expect(adapter.calls[0]).toEqual({
-      path: '/workspaces/repo%2Fa/ralph-sessions/sess%2F1/resume',
-      options: {
-        method: 'POST',
-        body: {
-          provider: 'claude',
-          config: {
-            model: 'claude-sonnet-4.6',
-            reasoningEffort: 'high',
-            effortTier: 'low',
-          },
-        },
-      },
-    });
-  });
-
-  it('keeps Ralph resume body empty when no overrides are provided', async () => {
-    const adapter = createMockAdapter({});
-    const client = new WorkspacesClient(adapter);
-
-    await client.resumeRalphSession('repo/a', 'sess/1');
-
-    expect(adapter.calls[0]).toEqual({
-      path: '/workspaces/repo%2Fa/ralph-sessions/sess%2F1/resume',
-      options: { method: 'POST' },
-    });
-  });
-
-  it('serializes Ralph input answers, note, and AI overrides', async () => {
-    const adapter = createMockAdapter({});
-    const client = new WorkspacesClient(adapter);
-
-    await client.submitRalphInput('repo/a', 'sess/1', {
-      answers: ['keep', ['a', 'b']],
-      note: 'ship it',
-      provider: 'claude',
-      config: { model: 'claude-sonnet-4.6' },
-    });
-
-    expect(adapter.calls[0]).toEqual({
-      path: '/workspaces/repo%2Fa/ralph-sessions/sess%2F1/input',
-      options: {
-        method: 'POST',
-        body: {
-          answers: ['keep', ['a', 'b']],
-          note: 'ship it',
-          provider: 'claude',
-          config: { model: 'claude-sonnet-4.6' },
-        },
-      },
-    });
-  });
-
-  it('omits empty note and AI overrides from Ralph input', async () => {
-    const adapter = createMockAdapter({});
-    const client = new WorkspacesClient(adapter);
-
-    await client.submitRalphInput('repo/a', 'sess/1', { answers: ['yes'], note: '' });
-
-    expect(adapter.calls[0]).toEqual({
-      path: '/workspaces/repo%2Fa/ralph-sessions/sess%2F1/input',
-      options: { method: 'POST', body: { answers: ['yes'] } },
-    });
-  });
-
-  it('posts Ralph stop without a body', async () => {
-    const adapter = createMockAdapter({});
-    const client = new WorkspacesClient(adapter);
-
-    await client.stopRalphSession('repo/a', 'sess/1');
-
-    expect(adapter.calls[0]).toEqual({
-      path: '/workspaces/repo%2Fa/ralph-sessions/sess%2F1/stop',
-      options: { method: 'POST' },
-    });
-  });
-
-  it('serializes Ralph resume Auto routing without a concrete provider', async () => {
-    const adapter = createMockAdapter({});
-    const client = new WorkspacesClient(adapter);
-
-    await client.resumeRalphSession('repo/a', 'sess/1', {
-      autoProviderRouting: true,
-      config: { effortTier: 'medium' },
-    });
-
-    expect(adapter.calls[0]).toEqual({
-      path: '/workspaces/repo%2Fa/ralph-sessions/sess%2F1/resume',
-      options: {
-        method: 'POST',
-        body: {
-          config: { effortTier: 'medium' },
-          autoProviderRouting: true,
-        },
-      },
-    });
-  });
-
-  it('serializes Ralph continue AI overrides alongside additionalIterations', async () => {
-    const adapter = createMockAdapter({});
-    const client = new WorkspacesClient(adapter);
-
-    await client.continueRalphSession('repo/a', 'sess/1', {
-      additionalIterations: 20,
-      provider: 'claude',
-      config: {
-        model: 'claude-sonnet-4.6',
-        reasoningEffort: 'high',
-        effortTier: 'low',
-      },
-    });
-
-    expect(adapter.calls).toHaveLength(1);
-    expect(adapter.calls[0]).toEqual({
-      path: '/workspaces/repo%2Fa/ralph-sessions/sess%2F1/continue',
-      options: {
-        method: 'POST',
-        body: {
-          additionalIterations: 20,
-          provider: 'claude',
-          config: {
-            model: 'claude-sonnet-4.6',
-            reasoningEffort: 'high',
-            effortTier: 'low',
-          },
-        },
-      },
-    });
-  });
-
-  it('serializes Ralph continue Auto routing without a concrete provider', async () => {
-    const adapter = createMockAdapter({});
-    const client = new WorkspacesClient(adapter);
-
-    await client.continueRalphSession('repo/a', 'sess/1', {
-      additionalIterations: 5,
-      autoProviderRouting: true,
-      config: { effortTier: 'medium' },
-    });
-
-    expect(adapter.calls[0]).toEqual({
-      path: '/workspaces/repo%2Fa/ralph-sessions/sess%2F1/continue',
-      options: {
-        method: 'POST',
-        body: {
-          additionalIterations: 5,
-          config: { effortTier: 'medium' },
-          autoProviderRouting: true,
-        },
-      },
-    });
-  });
-
-  it('keeps the Ralph continue body minimal when no overrides are provided', async () => {
-    const adapter = createMockAdapter({});
-    const client = new WorkspacesClient(adapter);
-
-    await client.continueRalphSession('repo/a', 'sess/1', { additionalIterations: 20 });
-
-    expect(adapter.calls[0]).toEqual({
-      path: '/workspaces/repo%2Fa/ralph-sessions/sess%2F1/continue',
-      options: {
-        method: 'POST',
-        body: { additionalIterations: 20 },
-      },
-    });
-  });
-
-  it('submits a completed Ralph session as a PR with an empty POST body', async () => {
-    const adapter = createMockAdapter({
-      submitted: true,
-      sessionId: 'sess/1',
-      taskId: 'task-9',
-      submitIndex: 2,
-    });
-    const client = new WorkspacesClient(adapter);
-
-    const response = await client.submitRalphPr('repo/a', 'sess/1');
-
-    expect(adapter.calls).toHaveLength(1);
-    expect(adapter.calls[0]).toEqual({
-      path: '/workspaces/repo%2Fa/ralph-sessions/sess%2F1/submit-pr',
-      options: { method: 'POST' },
-    });
-    expect(response.submitted).toBe(true);
-    expect(response.sessionId).toBe('sess/1');
-    expect(response.taskId).toBe('task-9');
-    expect(response.submitIndex).toBe(2);
   });
 });

@@ -12,6 +12,7 @@ import { getSpaCocClient, getSpaCocClientErrorMessage } from '../api/cocClient';
 import type { EnqueueTaskRequest } from '@plusplusoneplusplus/coc-client';
 import { ModalJobAiControls, useModalJobAiSelection } from './ModalJobAiControls';
 import { mergeAutoProviderRoutingContext } from '../utils/providerSelection';
+import { tasksFiles } from '../api/tasksFiles';
 
 export interface UpdateDocumentDialogProps {
     wsId: string;
@@ -24,7 +25,7 @@ const DEFAULT_TASKS_FOLDER = '.vscode/tasks';
 
 async function getTasksFolderPath(wsId: string): Promise<string> {
     try {
-        const data = await getSpaCocClient().tasks.getSettings(wsId);
+        const data = await tasksFiles(getSpaCocClient()).getSettings(wsId);
         return typeof data.folderPath === 'string' ? data.folderPath : DEFAULT_TASKS_FOLDER;
     } catch {
         return DEFAULT_TASKS_FOLDER;

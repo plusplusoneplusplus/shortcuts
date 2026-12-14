@@ -6,6 +6,7 @@
 
 import { getSpaCocClient, getSpaCocClientErrorMessage } from '../../api/cocClient';
 import { CocApiError } from '@plusplusoneplusplus/coc-client';
+import { tasksFiles } from '../../api/tasksFiles';
 
 export interface FolderActionsResult {
     renameFolder:    (folderPath: string, newName: string) => Promise<void>;
@@ -33,7 +34,7 @@ export interface FolderActionsOptions {
 }
 
 export function useFolderActions(wsId: string, options?: FolderActionsOptions): FolderActionsResult {
-    const tasks = getSpaCocClient().tasks;
+    const tasks = tasksFiles(getSpaCocClient());
 
     return {
         renameFolder: (folderPath, newName) =>

@@ -52,10 +52,16 @@ describe('member ancillary reads', () => {
         expect(wrong).not.toHaveBeenCalled();
     });
     it('routes source tree and lazy children through the same concrete owner', async () => {
-        const read = vi.spyOn(getCocClientFor(owner.baseUrl).explorer, 'tree').mockResolvedValue({ entries: [] } as never);
+        // The tree is a FileService ListFiles call on the owner's server.
+        const calls: Array<{ url: string; body: string }> = [];
+        vi.spyOn(globalThis, 'fetch').mockImplementation(async (input, init) => {
+            calls.push({ url: String(input), body: new TextDecoder().decode(init?.body as Uint8Array) });
+            return new Response(JSON.stringify({ files: [] }), { status: 200, headers: { 'Content-Type': 'application/json' } });
+        });
         const { result } = renderHook(() => useSourceCanvasTree({ fullPath: '/owner-root', wsId: 'member', kind: 'dir' }), { wrapper });
         await waitFor(() => expect(result.current.status).toBe('success'));
-        expect(read.mock.calls[0][0]).toBe('member');
+        expect(calls[0].url).toBe('https://owner.test/rpc/coc.v1.FileService/ListFiles');
+        expect(JSON.parse(calls[0].body).root).toEqual({ kind: 'ROOT_KIND_REPO', id: 'member' });
     });
     it('hydrates quick-ask side notes on the owner with raw wire workspace identity', async () => {
         const request = vi.spyOn(getCocClientFor(owner.baseUrl), 'request').mockResolvedValue({ sidenotes: [] });

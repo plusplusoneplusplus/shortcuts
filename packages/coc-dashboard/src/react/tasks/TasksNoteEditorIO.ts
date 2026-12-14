@@ -17,6 +17,7 @@ import { translateSpaCocClientError } from '../api/cocClient';
 import { getCocClientForWorkspace, remoteCloneApiBase } from '../repos/cloneRegistry';
 import { type NoteEditorIO } from '../features/notes/editor/NoteEditorIO';
 import { workspacePreviewClient, workspaceFileApiBase } from '../shared/file-viewer/workspacePreview';
+import { tasksFiles } from '../api/tasksFiles';
 
 async function withConflictError<T>(request: Promise<T>): Promise<T> {
     try {
@@ -63,14 +64,14 @@ export function createTasksNoteEditorIO(routingRef?: string | null): NoteEditorI
     return {
         async loadContent(workspaceId, path, root?) {
             const res = await withSpaErrors(
-                client(workspaceId).tasks.getContent(workspaceId, path, root ? { folder: root } : undefined),
+                tasksFiles(client(workspaceId)).getContent(workspaceId, path, root ? { folder: root } : undefined),
             );
             return { content: res.content, path: res.path, mtime: res.mtime };
         },
 
         async saveContent(workspaceId, path, markdown, expectedMtime?, root?) {
             const res = await withConflictError(
-                client(workspaceId).tasks.writeContent(workspaceId, {
+                tasksFiles(client(workspaceId)).writeContent(workspaceId, {
                     path,
                     content: markdown,
                     expectedMtime,

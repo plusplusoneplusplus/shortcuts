@@ -298,7 +298,7 @@ hidden. It is laid out like the Claude app and is UI only:
   Context (group projects first show `ProjectFilesPanel`: an Instructions card
   whose Edit opens project settings, Pinned files with Unpin and a drop zone
   that pins dragged rows or uploads and pins OS files, and the Project files
-  browser over `/api/repo-groups/:id/files` with breadcrumbs, New folder,
+  browser over FileService's `PROJECT_FILES` root (`api/files.ts`) with breadcrumbs, New folder,
   Upload/drop, a row ⋯ menu (Open, Pin, Download, Rename, Delete), a 15 s and
   on-focus refresh, and a storage line; then `ProjectContextPanel` over the
   ProjectService context RPCs (`projectContextService.ts`): folder and repo rows (kind, branch,
@@ -1487,7 +1487,7 @@ session ID, phase, and ordered child process IDs).
 
 The SPA consumes `@plusplusoneplusplus/coc-client` for typed REST transport. Domains:
 admin, processes, queue, schedules, tasks, notes, memory,
-skills, preferences, seen-state, work-items, agentProviders, git. The git domain covers
+skills, preferences, seen-state, agentProviders, git (work items are on `WorkItemService` through `api/workItems.ts`). The git domain covers
 commit/diff/branch helpers, operation history, the patch-transfer export/apply methods
 behind cross-clone cherry-pick, and the worktree-execution `listWorktrees` /
 `cleanupWorktree` helpers — see [git-and-prs.md](git-and-prs.md).

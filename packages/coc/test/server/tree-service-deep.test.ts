@@ -1,5 +1,5 @@
 /**
- * Tests for RepoTreeService.listDirectoryDeep and the depth param on the /tree route.
+ * Tests for RepoTreeService.listDirectoryDeep and the depth param of a repo tree listing (FileService).
  */
 
 import { describe, it, expect, beforeEach, afterEach } from 'vitest';
@@ -11,6 +11,7 @@ import { RepoTreeService } from '../../src/server/repos/tree-service';
 import { createRouter } from '../../src/server/shared/router';
 import { registerRepoRoutes } from '../../src/server/repos/repo-routes';
 import type { Route } from '../../src/server/types';
+import { fetchWithRepoFiles, repoFilesRpc } from './helpers/file-rpc';
 
 // ── Shared fixtures ───────────────────────────────────────────────────────────
 
@@ -141,9 +142,14 @@ describe('RepoTreeService.listDirectoryDeep', () => {
 
 // ── Route-level depth param tests ─────────────────────────────────────────────
 
+// The tree is FileService's REPO root now; the old route URL is answered over it.
+let currentService: RepoTreeService;
+const fetch = fetchWithRepoFiles(() => repoFilesRpc({ tree: currentService }));
+
 function makeServer(dir: string): http.Server {
     const routes: Route[] = [];
-    registerRepoRoutes(routes, dir);
+    currentService = new RepoTreeService(dir);
+    registerRepoRoutes(routes, dir, currentService);
     const handler = createRouter({ routes, spaHtml: '' });
     return http.createServer(handler);
 }

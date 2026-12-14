@@ -39,6 +39,7 @@ import {
     type SettingsNavGroup,
     SettingsShell,
 } from './SettingsShell';
+import { tasksFiles } from '../../api/tasksFiles';
 import { repoGitApi } from '../../api/repoGit';
 
 interface RepoSettingsTabProps {
@@ -287,7 +288,7 @@ export function RepoSettingsTab({ workspaceId, repo, dockStatusFooter = false, n
     useEffect(() => { void fetchProcesses(); }, [fetchProcesses]);
 
     useEffect(() => {
-        client.preferences.getTaskSettings(ws.id)
+        tasksFiles(client).getSettings(ws.id)
             .then(res => setTasksFolder(res?.taskRootPath || res?.folderPath || null))
             .catch(() => setTasksFolder(null));
     }, [ws.id, client]);

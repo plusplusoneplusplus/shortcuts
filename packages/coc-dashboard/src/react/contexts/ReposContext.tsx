@@ -25,7 +25,6 @@ import { getAgentApiBase } from '../hooks/useApi';
 import {
     getWorkspaceGitInfo,
     getWorkspaceGitInfoBatch,
-    getWorkspaceSummary,
     listProcessSummaries,
     listQueueRepos,
     listWorkspaces,
@@ -52,7 +51,8 @@ import {
     rewriteRepoHashSelectionId,
 } from '../repos/cloneIdentity';
 import { registerLocalWorkspaceIds, setActiveCloneForRouting } from '../repos/cloneRegistry';
-import { getCocClientFor } from '../api/cocClient';
+import { getCocClientFor, getSpaCocClient } from '../api/cocClient';
+import { tasksFiles } from '../api/tasksFiles';
 import { getServerInfo } from '../api/server';
 import { workspaceReadSource } from '../api/workspaceReads';
 import { useRepoGroupAggregatedChatsEnabled } from '../hooks/feature-flags/useRepoGroupAggregatedChatsEnabled';
@@ -61,6 +61,7 @@ import { isRepoGroupWorkspaceId } from '../repos/virtualWorkspaceIds';
 
 import type { RepoData } from '../repos/repoGrouping';
 import type { AggregatedRemoteWorkspaces, RemoteWorkspaceInfo } from '../repos/remoteWorkspaceAggregation';
+import { ralphSessions } from '../api/ralphSessions';
 import { repoGitApi, repoGitApiAt } from '../api/repoGit';
 
 type GitInfoBatchTrigger = 'initial-topology-load' | 'topology-change' | 'reconnect' | 'manual-refresh';
@@ -202,7 +203,7 @@ export function ReposProvider({ children }: { children: ReactNode }) {
                 const client = isRemoteWorkspace(repo.workspace)
                     ? getCocClientFor(repo.workspace.baseUrl)
                     : getCocClientFor();
-                const { count } = await client.workspaces.ralphAttention(repo.workspace.id);
+                const { count } = await ralphSessions(client).ralphAttention(repo.workspace.id);
                 if (attentionRequestsRef.current[key] === request) {
                     setRalphAttentionCounts(prev => ({ ...prev, [key]: count }));
                 }
@@ -324,7 +325,7 @@ export function ReposProvider({ children }: { children: ReactNode }) {
             // Per-workspace: fetch summary only; derive process stats from global data
             const enriched: RepoData[] = await Promise.all(
                 visibleWorkspaces.map(async (ws: any) => {
-                    const summaryRes = await getWorkspaceSummary(ws.id).catch(() => null);
+                    const taskTree = await tasksFiles(getSpaCocClient()).getTree(ws.id).catch(() => null);
 
                     // Derive process stats by filtering global summaries
                     const wsProcesses = allSummaries.filter((p: any) => p.workspaceId === ws.id);
@@ -340,7 +341,7 @@ export function ReposProvider({ children }: { children: ReactNode }) {
                         gitInfo: { isGitRepo: !!ws.isGitRepo, branch: null, dirty: false },
                         gitInfoLoading: true,
                         stats,
-                        taskCount: countTasks(summaryRes?.tasks ?? null),
+                        taskCount: countTasks(taskTree),
                     };
                 })
             );

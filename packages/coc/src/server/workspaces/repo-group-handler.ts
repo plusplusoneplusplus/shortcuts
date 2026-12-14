@@ -653,7 +653,7 @@ export function registerRepoGroupRoutes(
         },
     });
 
-    registerProjectFilesRoutes(routes, dataDir, id => broadcast(id, 'updated'));
+    registerProjectFilesRoutes(routes, dataDir);
     return {
         async addMember(groupId, workspaceId, options = {}) {
             const current = readRepoGroup(dataDir, groupId);

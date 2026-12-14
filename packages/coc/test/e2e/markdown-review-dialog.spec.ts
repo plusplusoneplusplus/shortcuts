@@ -91,15 +91,6 @@ async function setupAndNavigate(
         }),
     );
 
-    // Mock tasks endpoint
-    await page.route('**/api/workspaces/*/tasks*', (route) =>
-        route.fulfill({
-            status: 200,
-            body: JSON.stringify({ tasks: [] }),
-            contentType: 'application/json',
-        }),
-    );
-
     await gotoConversation(page, serverUrl, wsId, taskId);
     await waitForBubbles(page, 2);
 

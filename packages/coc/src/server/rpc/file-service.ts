@@ -1,9 +1,11 @@
 /**
  * FileService: files in a Root (repo checkout, notes, project files) behind one
- * set of verbs. Each root goes through this server's own REST routes for now,
- * like the other first-step services; the routes go once the dashboard moves.
+ * set of verbs. Repo roots run on the repo's native file index
+ * (`RepoTreeService`), project files on `createProjectFileOps` and notes on
+ * `NotesFileOps`.
  */
 
+import * as fs from 'fs';
 import { create, type MessageInitShape } from '@bufbuild/protobuf';
 import { timestampFromDate } from '@bufbuild/protobuf/wkt';
 import { Code, ConnectError, type ConnectRouter, type ServiceImpl } from '@connectrpc/connect';
@@ -12,14 +14,83 @@ import {
     type File, type FileSearchResultSchema, type Root,
 } from '@plusplusoneplusplus/coc-api';
 import { loopbackJson } from './loopback';
+import type { RepoTreeService } from '../repos/tree-service';
+import { CONTENT_SEARCH_MAX_RESULTS } from '../repos/types';
+import { ProjectFileNotFoundError, ProjectFilePathError, ProjectNotFoundError, type ProjectFileOps } from '../workspaces/project-file-ops';
+import { projectFileMimeType, type ProjectFileEntry } from '../workspaces/project-files';
+import { RepoGroupValidationError } from '../workspaces/repo-group-workspace';
+import { createTaskFiles } from './task-files';
+import type { TasksFileOps } from '../tasks/tasks-file-ops';
 import { NotesConflictError, NotesOpError, type NotesFileOps } from '../notes/notes-file-ops';
 import type { TreeNode } from '../notes/notes-tree';
 
 export interface FileServiceDeps {
-    /** This server's own REST base URL; repo and project-file calls go through its routes. */
+    /** This server's own REST base URL. */
     getLocalBaseUrl: () => string;
+    /** Task roots (ROOT_KIND_TASKS); without it they are Unimplemented. */
+    tasks?: TasksFileOps;
     /** Notes roots. */
     notes: NotesFileOps;
+    /** Repo roots: the shared native file index and the Explorer delete switch. */
+    repos: { tree: RepoTreeService; isDeleteEnabled: () => boolean };
+    /** Project files roots. */
+    projectFiles: ProjectFileOps;
+}
+
+const messageOf = (err: unknown) => err instanceof Error ? err.message : String(err);
+
+/** Runs a repo index call, turning its errors into Connect codes the way the old routes did. */
+async function repoCall<T>(work: () => Promise<T>): Promise<T> {
+    try {
+        return await work();
+    } catch (err) {
+        if (err instanceof ConnectError) {throw err;}
+        const message = messageOf(err);
+        const code = (err as { code?: unknown } | null)?.code;
+        if (code === 'InvalidArg' || /Path traversal|^Not a file/i.test(message)) {throw new ConnectError(message, Code.InvalidArgument);}
+        if (code === 'TRACKED_CONTENT_SEARCH_UNAVAILABLE') {throw new ConnectError(message, Code.FailedPrecondition);}
+        if (/not found|does not exist/i.test(message)) {throw new ConnectError(message, Code.NotFound);}
+        throw new ConnectError(message, Code.Internal);
+    }
+}
+
+/** Explorer deletion: the native error code picks the Connect code (and stays in the message's reason). */
+async function deleteCall(work: () => Promise<void>): Promise<void> {
+    try {
+        await work();
+    } catch (err) {
+        const error = err as { code?: string; message?: string };
+        const message = error?.message ?? String(err);
+        const code = error?.code === 'INVALID_DELETE_PATH' || err instanceof URIError ? Code.InvalidArgument
+            : error?.code === 'ENTRY_NOT_FOUND' || message.startsWith('Repo not found:') ? Code.NotFound
+                : error?.code === 'ENTRY_CHANGED' || error?.code === 'Closing' ? Code.Aborted
+                    : Code.Internal;
+        throw new ConnectError(message, code);
+    }
+}
+
+function projectError(err: unknown, conflict: Code): ConnectError | unknown {
+    if (err instanceof ProjectNotFoundError || err instanceof ProjectFileNotFoundError) {return new ConnectError(err.message, Code.NotFound);}
+    if (err instanceof ProjectFilePathError || err instanceof RepoGroupValidationError) {
+        return new ConnectError(err.message, /already exists/i.test(err.message) ? conflict : Code.InvalidArgument);
+    }
+    return err;
+}
+
+function projectCall<T>(work: () => T, conflict: Code = Code.InvalidArgument): T {
+    try {
+        return work();
+    } catch (err) {
+        throw projectError(err, conflict);
+    }
+}
+
+async function projectCallAsync<T>(work: () => Promise<T>, conflict: Code = Code.InvalidArgument): Promise<T> {
+    try {
+        return await work();
+    } catch (err) {
+        throw projectError(err, conflict);
+    }
 }
 
 /** Runs a notes operation, turning its status into a Connect code (409 into `conflict`, Aborted for a stale write). */
@@ -73,7 +144,7 @@ function rangesOf(text: string, needle: string): { start: number; length: number
 }
 
 interface RootOps {
-    list(path: string, recursive: boolean): Promise<{ files: File[]; truncated: boolean; rootPath?: string }>;
+    list(path: string, recursive: boolean, depth: number): Promise<{ files: File[]; truncated: boolean; rootPath?: string; storage?: { usedBytes: bigint; freeBytes?: bigint } }>;
     get(path: string): Promise<{ file: File; content: string; binary: boolean; mimeType: string }>;
     create(path: string, isDir: boolean, content: string, binary: boolean): Promise<File>;
     write(path: string, content: string, binary: boolean, baseRevision: string): Promise<File>;
@@ -81,17 +152,28 @@ interface RootOps {
     pin?(path: string, pinned: boolean): Promise<File>;
     order?(path: string, order: string[]): Promise<File>;
     remove(path: string): Promise<void>;
-    search(req: { query: string; content: boolean; path: string; caseSensitive: boolean; wholeWord: boolean; regex: boolean; limit: number }): Promise<{ results: SearchResult[]; truncated: boolean }>;
+    search(req: {
+        query: string; content: boolean; path: string; caseSensitive: boolean; wholeWord: boolean; regex: boolean; limit: number;
+        trackedOnly: boolean; includeUntracked: boolean; include: readonly string[]; exclude: readonly string[];
+    }): Promise<{ results: SearchResult[]; truncated: boolean }>;
 }
 
 export function createFileService(deps: FileServiceDeps): ServiceImpl<typeof FileService> {
     const call = <T>(pathname: string, method = 'GET', body?: unknown) => loopbackJson<T>(deps.getLocalBaseUrl(), pathname, method, body);
 
-    function repoRoot(id: string): RootOps {
-        const base = `/api/repos/${encodeURIComponent(id)}`;
-        interface Entry { name: string; type: 'dir' | 'file'; size?: number; path: string }
+    function repoRoot(id: string, showIgnored: boolean): RootOps {
+        const repos = deps.repos;
+        type Entry = { name: string; type: 'dir' | 'file'; size?: number; path: string; children?: Entry[] };
         const toFile = (e: Entry) => file({ path: e.path, name: e.name, isDir: e.type === 'dir', size: BigInt(e.size ?? 0) });
-        const read = (path: string) => call<{ content: string; encoding: 'utf-8' | 'base64'; mimeType: string }>(`${base}/blob${query({ path })}`);
+        const flatten = (entries: Entry[]): File[] => entries.flatMap(e => [toFile(e), ...flatten(e.children ?? [])]);
+        const known = async (path = '') => {
+            if (path.split(/[\\/]/).includes('..')) {throw new ConnectError('Invalid path: directory traversal not allowed', Code.InvalidArgument);}
+            if (!await repos.tree.resolveRepoRoot(id)) {throw new ConnectError(`Unknown repo: ${id}`, Code.NotFound);}
+        };
+        const read = async (path: string) => {
+            await known(path);
+            return repoCall(() => repos.tree.readBlob(id, path));
+        };
         const exists = async (path: string) => read(path).then(() => true, (err: unknown) => {
             if (err instanceof ConnectError && err.code === Code.NotFound) {return false;}
             if (err instanceof ConnectError && err.code === Code.InvalidArgument) {return true;} // a folder
@@ -99,14 +181,20 @@ export function createFileService(deps: FileServiceDeps): ServiceImpl<typeof Fil
         });
         const write = async (path: string, content: string, binary: boolean) => {
             if (binary) {throw new ConnectError('repo files are written as text', Code.InvalidArgument);}
-            await call(`${base}/blob${query({ path })}`, 'PUT', { content });
+            await known(path);
+            await repoCall(() => repos.tree.writeBlob(id, path, content));
             return file({ path, name: nameOf(path), size: BigInt(Buffer.byteLength(content)) });
         };
         return {
-            async list(path, recursive) {
-                if (recursive) {throw new ConnectError('recursive listing is for notes and project files', Code.InvalidArgument);}
-                const result = await call<{ entries: Entry[]; truncated?: boolean }>(`${base}/tree${query({ path: path || undefined })}`);
-                return { files: result.entries.map(toFile), truncated: result.truncated ?? false };
+            async list(path, recursive, depth) {
+                await known(path);
+                if (recursive) {
+                    const result = await repoCall(() => repos.tree.listFilesRecursive(id, path || '.', { showIgnored }));
+                    return { files: result.files.map(f => file({ path: f, name: nameOf(f) })), truncated: result.truncated };
+                }
+                const levels = Math.min(Math.max(depth || 1, 1), 5);
+                const result = await repoCall(() => repos.tree.listDirectoryDeep(id, path || '.', levels, { showIgnored }));
+                return { files: flatten(result.entries as Entry[]), truncated: result.truncated };
             },
             async get(path) {
                 const blob = await read(path);
@@ -126,29 +214,37 @@ export function createFileService(deps: FileServiceDeps): ServiceImpl<typeof Fil
                 throw new ConnectError('repo files can\'t be moved here; use GitService', Code.InvalidArgument);
             },
             async remove(path) {
-                await call(`${base}/entry${query({ path })}`, 'DELETE');
+                if (!repos.isDeleteEnabled()) {throw new ConnectError('Explorer deletion is disabled on this server', Code.PermissionDenied);}
+                if (!await repos.tree.resolveDeletionRoot(id)) {throw new ConnectError('Unknown or non-physical workspace', Code.NotFound);}
+                await deleteCall(() => repos.tree.deleteEntry(id, path));
             },
             async search(req) {
+                await known(req.path);
                 if (!req.content) {
-                    const limit = Math.min(req.limit > 0 ? req.limit : 50, 500);
-                    const result = await call<{ results: Array<{ path: string; indices?: number[] }>; truncated?: boolean }>(`${base}/search${query({ q: req.query, path: req.path || undefined, limit })}`);
+                    const limit = Math.min(req.limit > 0 ? req.limit : 50, 200);
+                    const result = await repoCall(() => repos.tree.searchFiles(id, req.query, { limit, showIgnored, path: req.path || undefined }));
                     return {
-                        results: result.results.map(r => ({ path: r.path, line: 0, text: nameOf(r.path), highlights: codePointRangesOf(r.path, r.indices ?? []) })),
-                        truncated: result.truncated ?? false,
+                        results: result.results.map(r => ({ path: r.path, line: 0, text: nameOf(r.path), highlights: codePointRangesOf(r.path, r.indices ?? []), score: r.score })),
+                        truncated: result.truncated,
                     };
                 }
-                const limit = Math.min(req.limit > 0 ? req.limit : 200, 500);
-                const result = await call<{ matches: Array<{ path: string; line: number; text: string; startColumn: number; endColumn: number }>; truncated?: boolean }>(
-                    `${base}/search/content${query({ q: req.query, path: req.path || undefined, caseSensitive: req.caseSensitive, wholeWord: req.wholeWord, regex: req.regex, limit })}`);
-                // The route returns one row per hit; a line with several hits becomes one result.
+                const limit = Math.min(req.limit > 0 ? req.limit : CONTENT_SEARCH_MAX_RESULTS, CONTENT_SEARCH_MAX_RESULTS);
+                const result = await repoCall(() => repos.tree.searchContent(id, req.query, {
+                    path: req.path || '.', caseSensitive: req.caseSensitive, wholeWord: req.wholeWord, regex: req.regex, showIgnored,
+                    fileScope: req.trackedOnly ? 'tracked' : undefined, includeUntracked: req.includeUntracked,
+                    include: req.include.length > 0 ? [...req.include] : undefined, exclude: req.exclude.length > 0 ? [...req.exclude] : undefined, limit,
+                }));
+                // The index returns one row per hit; a line with several hits becomes one result
+                // (a piece of a multi-line match stays its own).
                 const byLine = new Map<string, SearchResult>();
                 for (const m of result.matches) {
-                    const key = `${m.path}\n${m.line}`;
-                    const entry: SearchResult = byLine.get(key) ?? { path: m.path, line: m.line, text: m.text, highlights: [] };
+                    const key = `${m.path}\n${m.line}\n${m.group ?? ''}`;
+                    const entry: SearchResult = byLine.get(key)
+                        ?? { path: m.path, line: m.line, text: m.text, highlights: [], before: m.before ?? [], after: m.after ?? [], group: m.group };
                     entry.highlights.push(codePointRange(m.text, m.startColumn, m.endColumn));
                     byLine.set(key, entry);
                 }
-                return { results: [...byLine.values()], truncated: result.truncated ?? false };
+                return { results: [...byLine.values()], truncated: result.truncated };
             },
         };
     }
@@ -230,80 +326,72 @@ export function createFileService(deps: FileServiceDeps): ServiceImpl<typeof Fil
     }
 
     function projectFilesRoot(id: string): RootOps {
-        const base = `/api/repo-groups/${encodeURIComponent(id)}/files`;
-        interface Entry { path: string; name: string; type: 'file' | 'folder'; size?: number; modifiedAt: string }
-        interface Listing { entries: Entry[]; pinnedFiles: string[] }
-        const toFile = (e: Entry, pinned: string[]) => file({
+        const ops = deps.projectFiles;
+        const toFile = (e: ProjectFileEntry, pinned: readonly string[]) => file({
             path: e.path, name: e.name, isDir: e.type === 'folder', size: BigInt(e.size ?? 0),
             revision: e.type === 'folder' ? '' : e.modifiedAt, updatedAt: timestamp(e.modifiedAt), pinned: pinned.includes(e.path),
         });
-        const listing = (path: string) => call<Listing>(`${base}${query({ path })}`);
-        const entryOf = async (path: string) => {
-            const parent = await listing(parentOf(path));
-            const entry = parent.entries.find(e => e.path === path);
-            return entry ? toFile(entry, parent.pinnedFiles) : undefined;
+        const entryOf = (path: string) => {
+            const found = projectCall(() => ops.entry(id, path));
+            return found ? toFile(found.entry, found.pinned ? [found.entry.path] : []) : undefined;
         };
-        const mustEntry = async (path: string) => {
-            const found = await entryOf(path);
+        const mustEntry = (path: string) => {
+            const found = entryOf(path);
             if (!found) {throw new ConnectError(`${path} not found`, Code.NotFound);}
             return found;
         };
-        const put = async (path: string, content: string, binary: boolean) => {
-            const contentBase64 = binary ? content : Buffer.from(content, 'utf8').toString('base64');
-            await call(`${base}/content`, 'PUT', { path, contentBase64 });
-            return mustEntry(path);
+        const put = (path: string, content: string, binary: boolean) => {
+            const written = projectCall(() => ops.write(id, path, binary ? Buffer.from(content, 'base64') : Buffer.from(content, 'utf8')));
+            return mustEntry(written.path);
         };
-        const walk = async (path: string): Promise<File[]> => {
-            const here = await listing(path);
-            const files = here.entries.map(e => toFile(e, here.pinnedFiles));
-            const nested = await Promise.all(files.map(f => f.isDir ? walk(f.path) : Promise.resolve([])));
-            return files.flatMap((f, i) => [f, ...nested[i]]);
+        const walk = (path: string) => {
+            const all = projectCall(() => ops.walk(id, path));
+            return all.entries.map(e => toFile(e, all.pinnedFiles));
         };
         return {
             async list(path, recursive) {
-                if (recursive) {return { files: await walk(path), truncated: false };}
-                const here = await listing(path);
-                return { files: here.entries.map(e => toFile(e, here.pinnedFiles)), truncated: false };
+                if (recursive) {return { files: walk(path), truncated: false };}
+                const here = projectCall(() => ops.list(id, path));
+                return {
+                    files: here.entries.map(e => toFile(e, here.pinnedFiles)), truncated: false, rootPath: here.root,
+                    storage: { usedBytes: BigInt(here.storage.usedBytes), freeBytes: here.storage.freeBytes === undefined ? undefined : BigInt(here.storage.freeBytes) },
+                };
             },
             async get(path) {
-                const found = await mustEntry(path);
+                const found = mustEntry(path);
                 if (found.isDir) {throw new ConnectError(`${path} is a folder`, Code.InvalidArgument);}
-                const res = await fetch(`${deps.getLocalBaseUrl()}${base}/content${query({ path })}`);
-                if (!res.ok) {throw new ConnectError(`HTTP ${res.status} reading ${path}`, res.status === 404 ? Code.NotFound : Code.Internal);}
-                const mimeType = (res.headers.get('content-type') ?? 'application/octet-stream').split(';')[0].trim();
-                const bytes = Buffer.from(await res.arrayBuffer());
+                const { absolute } = projectCall(() => ops.read(id, path));
+                const mimeType = projectFileMimeType(absolute);
+                const bytes = await fs.promises.readFile(absolute);
                 const binary = !TEXT_TYPES.test(mimeType);
                 return { file: found, content: binary ? bytes.toString('base64') : bytes.toString('utf8'), binary, mimeType };
             },
             async create(path, isDir, content, binary) {
-                if (await entryOf(path)) {throw new ConnectError(`${path} already exists`, Code.AlreadyExists);}
-                if (isDir) {
-                    await call(`${base}/folder`, 'POST', { path });
-                    return mustEntry(path);
-                }
+                if (entryOf(path)) {throw new ConnectError(`${path} already exists`, Code.AlreadyExists);}
+                if (isDir) {return mustEntry(projectCall(() => ops.createFolder(id, path)).path);}
                 return put(path, content, binary);
             },
             async write(path, content, binary, baseRevision) {
-                if (baseRevision && (await mustEntry(path)).revision !== baseRevision) {
+                if (baseRevision && mustEntry(path).revision !== baseRevision) {
                     throw new ConnectError(`${path} changed since revision ${baseRevision}`, Code.Aborted);
                 }
                 return put(path, content, binary);
             },
             async move(path, to) {
-                await call(`${base}/move`, 'POST', { from: path, to });
-                return mustEntry(to);
+                const moved = await projectCallAsync(() => ops.move(id, path, to), Code.AlreadyExists);
+                return mustEntry(moved.to);
             },
             async pin(path, pinned) {
-                await call(`${base}/pin`, 'POST', { path, pinned });
+                await projectCallAsync(() => ops.pin(id, path, pinned));
                 return mustEntry(path);
             },
             async remove(path) {
-                await call(`${base}${query({ path })}`, 'DELETE');
+                await projectCallAsync(() => ops.remove(id, path));
             },
             async search(req) {
                 if (req.content) {throw new ConnectError('project files are searched by name', Code.InvalidArgument);}
                 const limit = Math.min(req.limit > 0 ? req.limit : 50, 500);
-                const results = (await walk(clean(req.path))).filter(f => !f.isDir).flatMap(f => {
+                const results = walk(clean(req.path)).filter(f => !f.isDir).flatMap(f => {
                     const highlights = rangesOf(f.name, req.query);
                     return highlights.length > 0 ? [{ path: f.path, line: 0, text: f.name, highlights }] : [];
                 });
@@ -315,27 +403,42 @@ export function createFileService(deps: FileServiceDeps): ServiceImpl<typeof Fil
     /** Notes keep absolute paths (plans and skill files outside the notes folder); other roots are relative. */
     const pathIn = (root: Root | undefined, p: string) => (root?.kind === RootKind.NOTES && isAbsolutePath(p) ? p : clean(p));
 
-    function opsFor(root: Root | undefined): RootOps {
+    function opsFor(root: Root | undefined, showIgnored = false): RootOps {
         const id = required(root?.id, 'root.id');
         switch (root?.kind) {
-            case RootKind.REPO: return repoRoot(id);
+            case RootKind.REPO: return repoRoot(id, showIgnored);
             case RootKind.NOTES: return notesRoot(id, root.name);
             case RootKind.PROJECT_FILES: return projectFilesRoot(id);
             default: throw new ConnectError('root.kind is required', Code.InvalidArgument);
         }
     }
 
+    const taskFiles = deps.tasks ? createTaskFiles(deps.tasks) : undefined;
+    const tasksOf = (root: Root | undefined) => {
+        if (root?.kind !== RootKind.TASKS) {return undefined;}
+        if (!taskFiles) {throw new ConnectError('task roots are not served here', Code.Unimplemented);}
+        return taskFiles;
+    };
+
     return {
-        async listFiles(req) {
-            return opsFor(req.root).list(clean(req.path), req.recursive);
+        async listFiles(req, ctx) {
+            const tasks = tasksOf(req.root);
+            if (tasks) {return tasks.listFiles(req, ctx);}
+            return opsFor(req.root, req.showIgnored).list(clean(req.path), req.recursive, req.depth);
         },
-        async getFile(req) {
+        async getFile(req, ctx) {
+            const tasks = tasksOf(req.root);
+            if (tasks) {return tasks.getFile(req, ctx);}
             return opsFor(req.root).get(required(pathIn(req.root, req.path), 'path'));
         },
-        async createFile(req) {
+        async createFile(req, ctx) {
+            const tasks = tasksOf(req.root);
+            if (tasks) {return tasks.createFile(req, ctx);}
             return { file: await opsFor(req.root).create(required(clean(req.path), 'path'), req.isDir, req.content, req.binary) };
         },
-        async updateFile(req) {
+        async updateFile(req, ctx) {
+            const tasks = tasksOf(req.root);
+            if (tasks) {return tasks.updateFile(req, ctx);}
             const ops = opsFor(req.root);
             const mask = req.updateMask?.paths ?? [];
             // A notes folder order may name the root itself ("").
@@ -355,12 +458,16 @@ export function createFileService(deps: FileServiceDeps): ServiceImpl<typeof Fil
             if (mask.includes('order')) {result = await ops.order!(path, [...(req.file?.order ?? [])]);}
             return { file: result };
         },
-        async deleteFile(req) {
+        async deleteFile(req, ctx) {
+            const tasks = tasksOf(req.root);
+            if (tasks) {return tasks.deleteFile(req, ctx);}
             await opsFor(req.root).remove(required(clean(req.path), 'path'));
             return {};
         },
-        async searchFiles(req) {
-            return opsFor(req.root).search({ ...req, query: required(req.query, 'query') });
+        async searchFiles(req, ctx) {
+            const tasks = tasksOf(req.root);
+            if (tasks) {return tasks.searchFiles(req, ctx);}
+            return opsFor(req.root, req.showIgnored).search({ ...req, query: required(req.query, 'query') });
         },
     };
 }

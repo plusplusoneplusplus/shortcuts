@@ -4,6 +4,7 @@ package coc.v1;
 
 import "coc/v1/common.proto";
 import "coc/v1/pull_request.proto";
+import "coc/v1/ralph.proto";
 import "coc/v1/turn.proto";
 import "coc/v1/queue.proto";
 import "google/protobuf/field_mask.proto";
@@ -62,6 +63,11 @@ service ChatService {
   // CompactChat summarizes the chat's model context in place (the /compact
   // command). The transcript is kept and a notice is added.
   rpc CompactChat(CompactChatRequest) returns (CompactChatResponse);
+  // Ralph sessions: the journal, the repo's sessions (attention count), and
+  // continue / new loop / resume / answer / stop / submit PR / cap changes.
+  rpc GetRalphSession(GetRalphSessionRequest) returns (GetRalphSessionResponse);
+  rpc ListRalphSessions(ListRalphSessionsRequest) returns (ListRalphSessionsResponse);
+  rpc RunRalphAction(RunRalphActionRequest) returns (RunRalphActionResponse);
   // GetQueue reads a repo's queue (or every repo's): waiting and running
   // chats, pause markers, stats and optionally history and per-repo counts.
   rpc GetQueue(GetQueueRequest) returns (GetQueueResponse);

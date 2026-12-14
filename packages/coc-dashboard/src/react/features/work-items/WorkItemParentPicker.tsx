@@ -11,6 +11,7 @@ import { ALLOWED_PARENT_TYPES } from '@plusplusoneplusplus/coc-client';
 import { TYPE_LABELS } from './WorkItemHierarchyNode';
 import type { WorkItemTypeLabel } from './WorkItemHierarchyNode';
 import { resolveWorkItemOriginId } from './workItemOriginScope';
+import { workItemsApi } from '../../api/workItems';
 
 const TYPE_PREFIX: Record<WorkItemTypeLabel, string> = {
     epic: 'E',
@@ -76,7 +77,7 @@ export function WorkItemParentPicker({
         try {
             const results: ParentCandidate[] = [];
             for (const parentType of validParentTypes) {
-                const resp = await cloneClient.workItems.listForOrigin(workItemOriginId, {
+                const resp = await workItemsApi(cloneClient).listForOrigin(workItemOriginId, {
                     type: parentType,
                     q: searchQuery || undefined,
                     limit: 50,
@@ -125,7 +126,7 @@ export function WorkItemParentPicker({
         setSaving(true);
         setError(null);
         try {
-            await cloneClient.workItems.updateForOrigin(workItemOriginId, itemId, { parentId: selectedId ?? undefined }, { workspaceId });
+            await workItemsApi(cloneClient).updateForOrigin(workItemOriginId, itemId, { parentId: selectedId ?? undefined }, { workspaceId });
             onParentChanged(selectedId);
             onClose();
         } catch (err: any) {
@@ -139,7 +140,7 @@ export function WorkItemParentPicker({
         setSaving(true);
         setError(null);
         try {
-            await cloneClient.workItems.updateForOrigin(workItemOriginId, itemId, { parentId: null }, { workspaceId });
+            await workItemsApi(cloneClient).updateForOrigin(workItemOriginId, itemId, { parentId: null }, { workspaceId });
             onParentChanged(null);
             onClose();
         } catch (err: any) {

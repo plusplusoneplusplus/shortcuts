@@ -814,6 +814,10 @@ export function createMockServices(options: MockServiceOptions = {}) {
             const pauseMarkerId = req.addPauseMarker ? store.id('marker') : '';
             return { queue: create(QueueSchema, { repoId: req.repoId, stats: queue.stats() }), pauseMarkerId, cleared: 0, failed: 0 };
         },
+        // The mock keeps no Ralph sessions: every repo lists none.
+        getRalphSession: (req) => { throw new ConnectError(`Ralph session ${req.sessionId} not found`, Code.NotFound); },
+        listRalphSessions: () => ({ sessions: [] }),
+        runRalphAction: (req) => { throw new ConnectError(`Ralph session ${req.sessionId} not found`, Code.NotFound); },
         watchChats(req, context) {
             const sent = new Set<string>();
             const send = (c: Chat): WatchChatsResponse => { sent.add(c.id); return { event: { case: 'chat', value: c } } as WatchChatsResponse; };
