@@ -39,6 +39,7 @@ export * from './repo-chat-list-compat';
 export * from './skills-compat';
 export * from './mcp-compat';
 export * from './prompts-compat';
+export * from './llm-tools-compat';
 export * from './chat-settings-compat';
 export * from './chat-list-compat';
 export { startMockCocServer, type MockCocServer, type MockCocServerOptions } from './mock/start';

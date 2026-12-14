@@ -12,23 +12,11 @@ import { BranchService } from '@plusplusoneplusplus/forge';
 import { resolvePathForHostFilesystem } from '@plusplusoneplusplus/coc-core/platform';
 import type { Route } from '../types';
 import { sendJSON } from '../core/api-handler';
-import { setStaticConfigCacheHeaders } from '../shared/router';
 import { handleAPIError, missingFields, notFound, badRequest } from '../errors';
 import { gitCache } from '../git/git-cache';
 import { gitInfoCache, type GitInfoResult } from '../git/git-info-cache';
 import { resolveWorkspaceOrFail, parseBodyOrReject } from '../shared/handler-utils';
 import type { ApiRouteContext } from './api-shared';
-import {
-    readApprovalRequiredLlmTools,
-    toApprovalPreferences,
-    readEffectiveDisabledLlmTools,
-    readRepoPreferences,
-    writeRepoPreferences,
-    validatePerRepoPreferences,
-} from '../preferences-handler';
-import { getEffectiveDefaultDisabledTools, getEffectiveLlmToolRegistry, isLlmToolApprovalGateable, type LlmToolMeta } from '../llm-tools/llm-tool-registry';
-import { withToolParameterMetadata } from '../llm-tools/llm-tool-parameter-schemas';
-import { DEFAULT_CONFIG } from '../../config';
 import { resolveHostCopyPath } from '../host-copy-path';
 import { detectWslWorkspace } from '../wsl-workspace';
 import { isNativeWslEnvironment } from '../endev/endev-detector';
@@ -375,85 +363,4 @@ export function registerApiWorkspaceRoutes(ctx: Omit<ApiRouteContext, 'gitOpsSto
             sendJSON(res, 200, { results });
         },
     });
-
-    // GET /api/workspaces/:id/llm-tools-config — Get LLM tool registry, disabled and approval-required state
-    routes.push({
-        method: 'GET',
-        pattern: /^\/api\/workspaces\/([^/]+)\/llm-tools-config$/,
-        handler: async (_req, res, match) => {
-            const ws = await resolveWorkspaceOrFail(store, match!, res);
-            if (!ws) return;
-            // Static config — short-lived private cache (both branches below are 200s).
-            setStaticConfigCacheHeaders(res);
-            const liveFlags = ctx.getLiveFeatureFlags?.() ?? { excalidrawEnabled: false, canvasEnabled: false, canvasExtensionsEnabled: false, kustoEnabled: false, llmToolSystemOneEnabled: DEFAULT_CONFIG.LLMToolSystemOne.enabled, chatStyleSelectorEnabled: false, chatProviderSwitchingEnabled: false };
-            const effectiveRegistry = buildSettingsToolList(getEffectiveLlmToolRegistry({ cronEnabled: ctx.cronEnabled, canvasEnabled: liveFlags.canvasEnabled, canvasExtensionsEnabled: liveFlags.canvasExtensionsEnabled, kustoEnabled: liveFlags.kustoEnabled, browserControlEnabled: ctx.getLiveFeatureFlags?.().browserControlEnabled, llmToolSystemOneEnabled: liveFlags.llmToolSystemOneEnabled ?? DEFAULT_CONFIG.LLMToolSystemOne.enabled, toolScriptingEnabled: ctx.getLiveFeatureFlags?.()?.toolScriptingEnabled ?? DEFAULT_CONFIG.features.toolScripting, queryPullRequestToolEnabled: ctx.getLiveFeatureFlags?.()?.queryPullRequestToolEnabled ?? DEFAULT_CONFIG.features.queryPullRequestTool, chatPadEnabled: ctx.getLiveFeatureFlags?.()?.chatPadEnabled === true }));
-            const conversationRetrievalAvailable = typeof ctx.store.searchConversations === 'function';
-            if (!ctx.dataDir) {
-                sendJSON(res, 200, {
-                    tools: effectiveRegistry,
-                    disabledLlmTools: getEffectiveDefaultDisabledTools(),
-                    approvalRequiredLlmTools: [],
-                    conversationRetrievalAvailable,
-                });
-                return;
-            }
-            sendJSON(res, 200, {
-                tools: effectiveRegistry,
-                disabledLlmTools: readEffectiveDisabledLlmTools(ctx.dataDir, ws.id),
-                approvalRequiredLlmTools: readApprovalRequiredLlmTools(ctx.dataDir, ws.id),
-                conversationRetrievalAvailable,
-            });
-        },
-    });
-
-    // PUT /api/workspaces/:id/llm-tools-config — Save disabled and/or approval-required LLM tool lists.
-    // Each list is optional; at least one must be present. Omitted lists are left unchanged.
-    routes.push({
-        method: 'PUT',
-        pattern: /^\/api\/workspaces\/([^/]+)\/llm-tools-config$/,
-        handler: async (req, res, match) => {
-            const ws = await resolveWorkspaceOrFail(store, match!, res);
-            if (!ws) return;
-            if (!ctx.dataDir) {
-                return handleAPIError(res, badRequest('dataDir not configured'));
-            }
-            const body = await parseBodyOrReject(req, res);
-            if (body === null) return;
-            const hasDisabled = Object.prototype.hasOwnProperty.call(body, 'disabledLlmTools');
-            const hasApproval = Object.prototype.hasOwnProperty.call(body, 'approvalRequiredLlmTools');
-            if (!hasDisabled && !hasApproval) {
-                return handleAPIError(res, missingFields(['disabledLlmTools']));
-            }
-            for (const field of ['disabledLlmTools', 'approvalRequiredLlmTools'] as const) {
-                if (!Object.prototype.hasOwnProperty.call(body, field)) continue;
-                if (!Array.isArray(body[field])) {
-                    return handleAPIError(res, badRequest(`\`${field}\` must be an array of strings`));
-                }
-                if (body[field].some((e: any) => typeof e !== 'string')) {
-                    return handleAPIError(res, badRequest(`\`${field}\` items must be strings`));
-                }
-            }
-            const existing = readRepoPreferences(ctx.dataDir, ws.id);
-            const merged = validatePerRepoPreferences({
-                ...existing,
-                ...(hasDisabled ? { disabledLlmTools: body.disabledLlmTools } : {}),
-                ...(hasApproval ? toApprovalPreferences(body.approvalRequiredLlmTools) : {}),
-            });
-            writeRepoPreferences(ctx.dataDir, ws.id, merged);
-            sendJSON(res, 200, {
-                tools: buildSettingsToolList(getEffectiveLlmToolRegistry({ cronEnabled: ctx.cronEnabled, canvasEnabled: ctx.getLiveFeatureFlags?.()?.canvasEnabled ?? false, canvasExtensionsEnabled: ctx.getLiveFeatureFlags?.()?.canvasExtensionsEnabled ?? false, kustoEnabled: ctx.getLiveFeatureFlags?.()?.kustoEnabled ?? false, browserControlEnabled: ctx.getLiveFeatureFlags?.().browserControlEnabled, llmToolSystemOneEnabled: ctx.getLiveFeatureFlags?.()?.llmToolSystemOneEnabled ?? DEFAULT_CONFIG.LLMToolSystemOne.enabled, toolScriptingEnabled: ctx.getLiveFeatureFlags?.()?.toolScriptingEnabled ?? DEFAULT_CONFIG.features.toolScripting, queryPullRequestToolEnabled: ctx.getLiveFeatureFlags?.()?.queryPullRequestToolEnabled ?? DEFAULT_CONFIG.features.queryPullRequestTool, chatPadEnabled: ctx.getLiveFeatureFlags?.()?.chatPadEnabled === true })),
-                disabledLlmTools: merged.disabledLlmTools ?? getEffectiveDefaultDisabledTools(),
-                approvalRequiredLlmTools: readApprovalRequiredLlmTools(ctx.dataDir, ws.id),
-                conversationRetrievalAvailable: typeof ctx.store.searchConversations === 'function',
-            });
-        },
-    });
-}
-
-/** Registry entries for the settings UI: parameter summaries plus approval gateability. */
-function buildSettingsToolList(registry: readonly LlmToolMeta[]): LlmToolMeta[] {
-    return withToolParameterMetadata(registry).map(tool => ({
-        ...tool,
-        approvalGateable: isLlmToolApprovalGateable(tool.name),
-    }));
 }
