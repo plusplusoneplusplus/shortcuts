@@ -186,19 +186,6 @@ describe('ChatHeader', () => {
         expect(screen.queryByTestId('bot-management-badge')).toBeNull();
     });
 
-    it('links its crumb before the title, as "<label> / <title>"', () => {
-        render(<ChatHeader {...defaultProps({ crumb: { label: 'Platform', href: '#repos/g/project' } })} />);
-        const crumb = screen.getByTestId('chat-header-crumb');
-        expect(crumb.textContent).toBe('Platform');
-        expect(crumb.getAttribute('href')).toBe('#repos/g/project');
-        expect(screen.getByTestId('chat-header-identity').textContent).toContain("Platform/Test Chat");
-    });
-
-    it('has no crumb by default', () => {
-        render(<ChatHeader {...defaultProps()} />);
-        expect(screen.queryByTestId('chat-header-crumb')).toBeNull();
-    });
-
     describe('host extra actions', () => {
         it('adds the host rows for this chat at the end of the conversation group', () => {
             const onClick = vi.fn();

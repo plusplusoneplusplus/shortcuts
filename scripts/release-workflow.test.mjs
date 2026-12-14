@@ -66,8 +66,8 @@ test("release workflow builds the native addon on all six supported targets", ()
     }
 });
 
-// The auth and Teams SDKs are tested in their own repos (submodules under
-// rust/sdks/); release tests only the crates that live here.
+// The auth and messaging SDKs and the skiff browser helper are tested in their
+// own repos (submodules under sdks/); release tests only the crates that live here.
 test("release runs the in-repo Rust suites once before building the addon", () => {
     const job = jobBlock("build-native");
     const commands = [...job.matchAll(/^\s+run: (cargo test [^\n]+)/gm)].map(match => match[1]);
@@ -76,7 +76,7 @@ test("release runs the in-repo Rust suites once before building the addon", () =
     assert.match(command, /--locked\b/);
     assert.match(command, /--manifest-path packages\/coc-native\/rust\/Cargo\.toml\b/);
     assert.deepEqual([...command.matchAll(/-p (\S+)/g)].map(match => match[1]).sort(),
-        ["coc-native-core", "skiff"]);
+        ["coc-native-core"]);
     assert.doesNotMatch(command, /--all-features|--no-default-features|--features/);
     assert.ok(job.indexOf(command) < job.indexOf("npm run build:native -w packages/coc-native"));
 });
