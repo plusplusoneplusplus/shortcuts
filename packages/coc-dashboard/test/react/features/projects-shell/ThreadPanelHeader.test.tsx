@@ -29,6 +29,19 @@ describe('ThreadPanelHeader', () => {
         expect(screen.getByTestId('projects-panel-open-full').getAttribute('href')).toBe('#repos/p/chats/t1');
     });
 
+    it('gives an embedded chat a slot for its actions in the same row', () => {
+        const actionsRef = vi.fn();
+        render(<ThreadPanelHeader title="T" stage="idle" href="#x" meta={null} onBack={vi.fn()} actionsRef={actionsRef} />);
+        const slot = screen.getByTestId('projects-panel-thread-actions');
+        expect(actionsRef).toHaveBeenCalledWith(slot);
+        expect(slot.parentElement).toBe(screen.getByTestId('projects-panel-thread-title').parentElement);
+    });
+
+    it('has no actions slot unless asked', () => {
+        render(<ThreadPanelHeader title="T" stage="idle" href="#x" meta={null} onBack={vi.fn()} />);
+        expect(screen.queryByTestId('projects-panel-thread-actions')).toBeNull();
+    });
+
     it('labels a failed thread consistently in its badge and dot', () => {
         render(<ThreadPanelHeader title="T" stage="failed" failed href="#x" meta={null} onBack={vi.fn()} />);
         expect(screen.getByText('Failed')).toBeTruthy();
