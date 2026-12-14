@@ -16,11 +16,11 @@
  */
 
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { CocApiError } from '@plusplusoneplusplus/coc-client';
 import type { Canvas, CocClient } from '@plusplusoneplusplus/coc-client';
 import { AUTOSAVE_DELAY_MS, type SaveState } from '../canvas-panel-model';
 import { forgetCanvas, readCachedCanvas, rememberCanvas } from '../canvasRecordCache';
 import type { CanvasUpdatedEvent } from '../../chat/hooks/useChatSSE';
+import { canvasesApi, isRecordConflict, recordErrorStatus } from '../../../api/canvases';
 
 export interface UseCanvasRecordOptions {
     client: CocClient;
@@ -67,15 +67,15 @@ export interface CanvasRecord {
 
 /** True when the server says the canvas is gone or off-limits, not merely unreachable. */
 function isDefinitiveLoadError(err: unknown): boolean {
-    return err instanceof CocApiError && (err.status === 404 || err.status === 401 || err.status === 403);
+    const status = recordErrorStatus(err);
+    return status === 404 || status === 401 || status === 403;
 }
 
 /** A load failure the user can act on: a missing or forbidden canvas says so. */
 function canvasLoadErrorMessage(err: unknown): string {
-    if (err instanceof CocApiError) {
-        if (err.status === 404) return 'Canvas not found in this workspace';
-        if (err.status === 401 || err.status === 403) return 'You do not have access to this canvas';
-    }
+    const status = recordErrorStatus(err);
+    if (status === 404) return 'Canvas not found in this workspace';
+    if (status === 401 || status === 403) return 'You do not have access to this canvas';
     return 'Failed to load canvas';
 }
 
@@ -110,7 +110,7 @@ export function useCanvasRecord({ client, workspaceId, canvasId, liveEvent, relo
 
     const reload = useCallback(async () => {
         try {
-            applyLoaded(await client.canvases.get(workspaceId, canvasId));
+            applyLoaded(await canvasesApi(client).get(workspaceId, canvasId));
         } catch (err) {
             if (isDefinitiveLoadError(err)) forgetCanvas(workspaceId, canvasId);
             setLoadError(canvasLoadErrorMessage(err));
@@ -138,7 +138,7 @@ export function useCanvasRecord({ client, workspaceId, canvasId, liveEvent, relo
         }
         setLoading(false);
         let cancelled = false;
-        client.canvases.get(workspaceId, canvasId)
+        canvasesApi(client).get(workspaceId, canvasId)
             .then(loaded => {
                 if (cancelled) return;
                 if (!dirtyRef.current) applyLoaded(loaded);
@@ -189,7 +189,7 @@ export function useCanvasRecord({ client, workspaceId, canvasId, liveEvent, relo
         const savedDraft = draftRef.current;
         setSaveState('saving');
         try {
-            const saved = await client.canvases.save(
+            const saved = await canvasesApi(client).save(
                 workspaceId, canvasId, { content: savedDraft, expectedRevision: current.revision },
             );
             setCanvas({ ...saved, content: savedDraft });
@@ -199,7 +199,7 @@ export function useCanvasRecord({ client, workspaceId, canvasId, liveEvent, relo
             setSaveState('saved');
             return true;
         } catch (err) {
-            if (err instanceof CocApiError && err.status === 409) {
+            if (isRecordConflict(err)) {
                 setSaveState('conflict');
             } else {
                 setSaveState('error');

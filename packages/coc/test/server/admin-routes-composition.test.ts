@@ -12,8 +12,7 @@ import * as os from 'os';
 import * as path from 'path';
 import { registerAdminRoutes } from '../../src/server/admin/admin-handler';
 import { registerDataRoutes } from '../../src/server/admin/admin-data-routes';
-import { registerSystemRoutes } from '../../src/server/admin/admin-system-routes';
-import { registerStorageRoutes } from '../../src/server/admin/admin-storage-routes';
+import { createAdminDataOps } from '../../src/server/admin/admin-data-ops';
 import { registerProviderRoutes } from '../../src/server/admin/admin-provider-routes';
 import { registerBrowserRoutes } from '../../src/server/admin/admin-browser-routes';
 import { SqliteProcessStore } from '@plusplusoneplusplus/forge';
@@ -25,16 +24,10 @@ function routeKey(r: Route): string {
 }
 
 const EXPECTED_ROUTES = [
-    'GET /api/admin/data/wipe-token',
-    'GET /api/admin/data/stats',
-    'DELETE /api/admin/data',
     'GET /api/admin/export',
     'GET /api/admin/import-token',
     'POST /api/admin/import/preview',
     'POST /api/admin/import',
-    'GET /api/admin/version',
-    'POST /api/admin/restart',
-    'GET /api/admin/storage/status',
     'GET /api/admin/providers/availability',
     'GET /api/admin/browser-approved-sites',
     'POST /api/admin/browser-approved-sites',
@@ -67,9 +60,7 @@ describe('Admin Routes Composition', () => {
         registerAdminRoutes(composed, options);
 
         const perDomain: Route[] = [];
-        registerDataRoutes(perDomain, options);
-        registerSystemRoutes(perDomain, options);
-        registerStorageRoutes(perDomain, options);
+        registerDataRoutes(perDomain, options, createAdminDataOps(options));
         registerProviderRoutes(perDomain, options);
         registerBrowserRoutes(perDomain, options);
 
@@ -79,9 +70,7 @@ describe('Admin Routes Composition', () => {
 
     it('each domain module owns a disjoint slice of the route set', () => {
         const domains: Array<[string, (r: Route[], o: AdminRouteOptions) => void, number]> = [
-            ['data', registerDataRoutes, 7],
-            ['system', registerSystemRoutes, 2],
-            ['storage', registerStorageRoutes, 1],
+            ['data', (r, o) => registerDataRoutes(r, o, createAdminDataOps(o)), 4],
             ['provider', registerProviderRoutes, 1],
             ['browser', registerBrowserRoutes, 3],
         ];

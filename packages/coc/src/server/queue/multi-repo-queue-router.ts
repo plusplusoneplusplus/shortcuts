@@ -22,6 +22,7 @@ import {
     toQueueProcessId,
     isQueueProcessId,
     toTaskId,
+    getProcessInfo,
 } from '@plusplusoneplusplus/forge';
 import {
     sdkServiceRegistry,
@@ -112,7 +113,7 @@ export class MultiRepoQueueRouter extends EventEmitter {
                 void processOperationAdmission.runExclusive(task.processId, async () => {
                     const deferred = task.payload.deferredMessage as { id: string } | undefined;
                     if (deferred) await this.store.removePendingMessage(task.processId!, deferred.id);
-                    const proc = await this.store.getProcess(task.processId!);
+                    const proc = await getProcessInfo(this.store, task.processId!);
                     if (task.payload.kind === 'compact' && proc?.metadata?.compaction?.taskId === task.id
                         && proc.metadata.compaction.state === 'queued') {
                         await this.store.updateProcess(proc.id, { metadata: { ...autoCompactCancelledMetadata(proc.metadata, task.id), compaction: {
@@ -391,11 +392,11 @@ export class MultiRepoQueueRouter extends EventEmitter {
      * Searches across all per-repo bridges for the process.
      */
     async executeFollowUp(processId: string, message: string, attachments?: Attachment[], mode?: string, deliveryMode?: string, images?: string[], selectedSkillNames?: string[], model?: string, turnSource?: TurnSource, reasoningEffort?: 'low' | 'medium' | 'high' | 'xhigh', strictResumeSessionId?: string, options?: FollowUpTurnOptions): Promise<void> {
-        const proc = await this.store.getProcess(processId);
+        const proc = await getProcessInfo(this.store, processId);
         if (proc) {
             // Public direct follow-ups share queue admission; executor-internal follow-ups stay local.
             const taskId = await processOperationAdmission.runExclusive(processId, async () => {
-                const current = await this.store.getProcess(processId) ?? proc;
+                const current = await getProcessInfo(this.store, processId) ?? proc;
                 const pending = { id: randomUUID(), content: message, createdAt: new Date().toISOString(),
                     attachments, images, skillNames: selectedSkillNames, model, mode, reasoningEffort,
                     provider: options?.requestedProvider ?? readActiveProviderSession(current).provider,
@@ -452,7 +453,7 @@ export class MultiRepoQueueRouter extends EventEmitter {
      * neither is available.
      */
     private async resolveRootPathForProcess(processId: string): Promise<string | undefined> {
-        const proc = await this.store.getProcess(processId);
+        const proc = await getProcessInfo(this.store, processId);
         if (!proc) return undefined;
 
         const workingDirectory = (proc as any).workingDirectory as string | undefined;

@@ -5,7 +5,7 @@
  * URL format: `/diagram/<workspaceId>/<canvasId>`
  *
  * Excalidraw diagrams are canvases, so this reads the scene straight from the
- * canvas store (`GET /api/workspaces/:wsId/canvases/:canvasId`) — the legacy
+ * canvas store (DocumentService `GetDocument`) — the legacy
  * `/api/diagrams` endpoint was removed in the canvas cutover. It renders a
  * full-viewport read-only Excalidraw canvas with pan/zoom; a top bar shows the
  * canvas title and a back button.
@@ -14,7 +14,9 @@
 import React, { useEffect, useState, useCallback, useMemo, useRef } from 'react';
 import { Excalidraw } from '@excalidraw/excalidraw';
 import { ThemeProvider } from '../../layout/ThemeProvider';
-import { getApiBase, isExcalidrawEnabled, isCanvasEnabled } from '../../utils/config';
+import { isExcalidrawEnabled, isCanvasEnabled } from '../../utils/config';
+import { canvasesApi, recordErrorStatus } from '../../api/canvases';
+import { getSpaCocClient } from '../../api/cocClient';
 import { SHOW_EXCALIDRAW_DIAGRAMS } from '../../featureFlags';
 import { parseSceneContent, buildViewerInitialData, type ExcalidrawScene } from './diagram-scene';
 
@@ -49,9 +51,6 @@ export function parseDiagramViewerRoute(pathname: string): DiagramViewerParams |
 
 // ── Helpers ────────────────────────────────────────────────────────────────────
 
-function canvasApiUrl(wsId: string, canvasId: string): string {
-    return `${getApiBase()}/workspaces/${encodeURIComponent(wsId)}/canvases/${encodeURIComponent(canvasId)}`;
-}
 
 // ── Viewer content ─────────────────────────────────────────────────────────────
 
@@ -105,25 +104,16 @@ function DiagramViewerContent({ params }: { params: DiagramViewerParams }) {
         let cancelled = false;
         setState('loading');
 
-        fetch(canvasApiUrl(params.workspaceId, params.canvasId))
-            .then(async (res) => {
+        canvasesApi(getSpaCocClient()).get(params.workspaceId, params.canvasId)
+            .then((canvas) => {
                 if (cancelled) return;
-                if (res.status === 404) {
-                    throw new Error('Diagram not found');
-                }
-                if (!res.ok) {
-                    throw new Error(`HTTP ${res.status}`);
-                }
-                const data = await res.json();
-                if (cancelled) return;
-                const canvas = data?.canvas;
-                setSceneData(parseSceneContent(canvas?.content));
-                setTitle(typeof canvas?.title === 'string' ? canvas.title : '');
+                setSceneData(parseSceneContent(canvas.content));
+                setTitle(typeof canvas.title === 'string' ? canvas.title : '');
                 setState('loaded');
             })
             .catch((err) => {
                 if (cancelled) return;
-                setErrorMsg(err?.message || 'Failed to load diagram');
+                setErrorMsg(recordErrorStatus(err) === 404 ? 'Diagram not found' : err?.message || 'Failed to load diagram');
                 setState('error');
             });
 

@@ -1015,7 +1015,8 @@ describe('feature toggle settings-tab placement', () => {
         'features.chatScopedBrowserTabs': 'browser',
         'features.browserFavorites': 'browser',
         'features.browserSearchEngine': 'browser',
-        // Connectors → Teams
+        // Connectors → Teams (Messages on/off card first)
+        'features.teamsMessages': 'teamsMessages',
         'features.teamsBridgeObservability': 'teams',
         'features.teamsAiAnswerRelay': 'teams',
         'features.teamsMessageReaction': 'teams',
@@ -1125,9 +1126,10 @@ describe('feature toggle settings-tab placement', () => {
     // Teams-only feature settings live on Connectors → Teams; moving them must
     // not change their keys, defaults, live runtime or badges.
     it('keeps exactly the Teams-only settings on the Teams page with unchanged contracts', () => {
-        const teamsDefs = uiDefs.filter(d => getFeatureSettingTab(d) === 'teams');
+        const teamsDefs = uiDefs.filter(d => getFeatureSettingTab(d) === 'teams' || getFeatureSettingTab(d) === 'teamsMessages');
         // Order is not part of the contract: rows render by ui.order (asserted per group elsewhere).
         expect(sortRowsByKey(teamsDefs.map(d => [d.key, d.default, d.runtime, d.runtimeFlag, d.ui!.badge]))).toEqual(sortRowsByKey([
+            ['features.teamsMessages', true, 'live', undefined, undefined],
             ['features.teamsBridgeObservability', false, 'live', 'teamsBridgeObservabilityEnabled', 'experimental'],
             ['features.teamsAiAnswerRelay', true, 'live', 'teamsAiAnswerRelayEnabled', 'experimental'],
             ['features.teamsMessageReaction', false, 'live', 'teamsMessageReactionEnabled', 'experimental'],

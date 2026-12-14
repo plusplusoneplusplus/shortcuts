@@ -176,6 +176,8 @@ interface SourceState {
     running: OwnedTask[];
     queued: OwnedTask[];
     history?: AIProcess[];
+    /** Every process the history read returned, reused for the unread badge. */
+    rows?: AIProcess[];
     hits?: Map<string, string>;
 }
 
@@ -309,6 +311,7 @@ export async function buildRepoGroupChatFeed(
                 workspaceId: state.source.workspaceId,
                 status: ['running', 'queued', ...TERMINAL_STATUSES], exclude: ['conversation'],
             });
+            state.rows = processes;
             const queueRows = new Map([...state.running, ...state.queued].map(task => [activeProcessId(task), task]));
             for (const proc of processes) {
                 if (!eligibleProcess(proc.type, proc.metadata)) continue;
@@ -564,9 +567,13 @@ async function countFeed(
         if (unread === undefined || !state.source.available) continue;
         try {
             const seen = store.getSeenMap!(state.source.workspaceId);
-            const rows = await store.getAllProcesses({
-                workspaceId: state.source.workspaceId, status: ['completed', 'failed'], exclude: ['conversation'],
-            });
+            // Reuse the history read: a second full read of a project with
+            // thousands of chats doubled this request's cost.
+            const rows = state.rows
+                ? state.rows.filter(proc => proc.status === 'completed' || proc.status === 'failed')
+                : await store.getAllProcesses({
+                    workspaceId: state.source.workspaceId, status: ['completed', 'failed'], exclude: ['conversation'],
+                });
             unread += new Set(rows.filter(proc => !proc.archived && eligibleProcess(proc.type, proc.metadata)
                 && proc.endTime && seen[proc.id] !== new Date(proc.endTime).toISOString()).map(proc => proc.id)).size;
         } catch (err) {

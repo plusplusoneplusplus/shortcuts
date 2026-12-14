@@ -1,5 +1,6 @@
 import type { Page, Route } from '@playwright/test';
-import { resolveCanonicalOriginId } from '@plusplusoneplusplus/coc-shared';
+import { create, toBinary } from '@bufbuild/protobuf';
+import { PullRequestAccessErrorSchema } from '@plusplusoneplusplus/coc-api';
 import type {
     CommentThread,
     PullRequest,
@@ -20,7 +21,7 @@ export interface PrMockOptions {
     prDetail?: PullRequest;
     threads?: CommentThread[];
     reviewers?: Reviewer[];
-    /** Body for GET /pull-requests/:id/diff (text/plain). Defaults to empty. */
+    /** Whole diff answered by PullRequestService.GetPullRequestDiff. Defaults to empty. */
     diff?: string;
     /** Commits answered by PullRequestService.ListPullRequestCommits. Defaults to `MOCK_PR_COMMITS`. */
     commits?: PullRequestCommit[];
@@ -50,95 +51,92 @@ export async function setupPrRoutes(
         remoteUrl = '',
     } = options;
 
-    const originId = resolveCanonicalOriginId({ workspaceId: repoId, remoteUrl });
-    const aggregateOriginId = resolveCanonicalOriginId({ workspaceId: '__all' });
-    const bases = [
-        `${serverUrl}/api/origins/${encodeURIComponent(originId)}/pull-requests`,
-        `${serverUrl}/api/origins/${encodeURIComponent(aggregateOriginId)}/pull-requests`,
-    ];
-
-    // Threads, reviewers, commits and checks are PullRequestService RPCs.
+    // Every pull request read is a PullRequestService RPC.
     const rpcPattern = (method: string) => `${serverUrl}/rpc/coc.v1.PullRequestService/${method}`;
-    const rpcPatterns = ['ListReviewThreads', 'ListReviewers', 'ListPullRequestCommits', 'ListPullRequestChecks'].map(rpcPattern);
-    const diffPatterns      = bases.map(base => `${base}/**/diff**`);
-    const baseUrls = bases.map(base => new URL(base));
-    const collectionSegments = new Set([
-        'recent-opened',
-    ]);
-    const detailPattern = (url: URL) => {
-        return baseUrls.some(baseUrl => {
-            if (url.origin !== baseUrl.origin) return false;
-            const prefix = `${baseUrl.pathname}/`;
-            if (!url.pathname.startsWith(prefix)) return false;
-            const rest = decodeURIComponent(url.pathname.slice(prefix.length));
-            return rest.length > 0 && !rest.includes('/') && !collectionSegments.has(rest);
-        });
-    };
-    const listPatterns = bases.map(base => `${base}?*`);
-
-    const unconfiguredBody = {
-        error: 'unconfigured',
-        detected: detectedProvider,
-        remoteUrl,
-    };
+    const methods = [
+        'ListReviewThreads', 'ListReviewers', 'ListPullRequestCommits', 'ListPullRequestChecks',
+        'ListPullRequests', 'GetPullRequest', 'GetPullRequestDiff',
+    ];
+    const rpcPatterns = methods.map(rpcPattern);
 
     const fulfillRpc = (route: Route, body: unknown) => unconfigured
-        ? route.fulfill({ status: 401, json: { code: 'unauthenticated', message: 'unconfigured' } })
+        ? route.fulfill({ status: 401, json: unconfiguredError(detectedProvider, remoteUrl) })
         : route.fulfill({ status: 200, json: body });
     await page.route(rpcPattern('ListReviewThreads'), route => fulfillRpc(route, { threads: threads.map(toRpcThread) }));
     await page.route(rpcPattern('ListReviewers'), route => fulfillRpc(route, { reviewers: reviewers.map(toRpcReviewer) }));
     await page.route(rpcPattern('ListPullRequestCommits'), route => fulfillRpc(route, { commits: commits.map(toRpcCommit) }));
     await page.route(rpcPattern('ListPullRequestChecks'), route => fulfillRpc(route, { checks: checks.map(toRpcCheck) }));
+    await page.route(rpcPattern('GetPullRequestDiff'), route => fulfillRpc(route, { diff }));
+    await page.route(rpcPattern('GetPullRequest'), route => fulfillRpc(route, { pullRequest: toRpcPullRequest(prDetail, repoId) }));
 
-    const diffHandler = (route: Route) => {
-        if (unconfigured) {
-            return route.fulfill({ status: 401, json: unconfiguredBody });
-        }
-        return route.fulfill({
-            status: 200,
-            headers: { 'content-type': 'text/plain' },
-            body: diff,
+    // List: the filter narrows server-side; open (and all) answer every provided PR
+    // to match initial-load test expectations.
+    await page.route(rpcPattern('ListPullRequests'), (route) => {
+        const req = (route.request().postDataJSON() ?? {}) as { filter?: string; pageSize?: number; pageToken?: string };
+        const status = (req.filter ?? 'PULL_REQUEST_FILTER_OPEN').replace('PULL_REQUEST_FILTER_', '').toLowerCase();
+        const filtered = status === 'open' || status === 'all' || status === 'unspecified'
+            ? pullRequests
+            : pullRequests.filter(pr => pr.status === status);
+        const skip = Number(req.pageToken || '0') || 0;
+        const size = req.pageSize && req.pageSize > 0 ? req.pageSize : 25;
+        const page = filtered.slice(skip, skip + size);
+        return fulfillRpc(route, {
+            pullRequests: page.map(pr => toRpcPullRequest(pr, repoId)),
+            nextPageToken: skip + size < filtered.length ? String(skip + size) : '',
         });
-    };
-    for (const pattern of diffPatterns) await page.route(pattern, diffHandler);
-
-    // single PR detail — must come after sub-resources, before list
-    await page.route(detailPattern, (route) => {
-        if (unconfigured) {
-            return route.fulfill({ status: 401, json: unconfiguredBody });
-        }
-        return route.fulfill({ status: 200, json: prDetail });
     });
-
-    // list (filter by status query param to simulate server-side filtering;
-    //       'open' returns all provided PRs to match initial-load test expectations)
-    const listHandler = (route: Route) => {
-        if (unconfigured) {
-            return route.fulfill({ status: 401, json: unconfiguredBody });
-        }
-        const url = new URL(route.request().url());
-        const statusParam = url.searchParams.get('status');
-        const topRaw = Number(url.searchParams.get('top') ?? '0');
-        const skipRaw = Number(url.searchParams.get('skip') ?? '0');
-        const top = Number.isFinite(topRaw) && topRaw > 0 ? Math.floor(topRaw) : undefined;
-        const skip = Number.isFinite(skipRaw) && skipRaw > 0 ? Math.floor(skipRaw) : 0;
-        const filtered =
-            !statusParam || statusParam === 'open' || statusParam === 'all'
-                ? pullRequests
-                : pullRequests.filter(pr => pr.status === statusParam);
-        const page = top === undefined ? filtered.slice(skip) : filtered.slice(skip, skip + top);
-        return route.fulfill({
-            status: 200,
-            json: { pullRequests: page, total: filtered.length },
-        });
-    };
-    for (const pattern of listPatterns) await page.route(pattern, listHandler);
 
     return async () => {
         for (const pattern of rpcPatterns) await page.unroute(pattern);
-        for (const pattern of diffPatterns) await page.unroute(pattern);
-        await page.unroute(detailPattern);
-        for (const pattern of listPatterns) await page.unroute(pattern);
+    };
+}
+
+/**
+ * The Connect error PullRequestService answers when the repo has no provider
+ * sign-in: Unauthenticated with a PullRequestAccessError detail.
+ */
+export function unconfiguredError(detected: 'github' | 'ado' | null, remoteUrl: string) {
+    const detail = create(PullRequestAccessErrorSchema, { reason: 'unconfigured', detected: detected ?? '', remoteUrl });
+    return {
+        code: 'unauthenticated',
+        message: 'unconfigured',
+        details: [{ type: PullRequestAccessErrorSchema.typeName, value: Buffer.from(toBinary(PullRequestAccessErrorSchema, detail)).toString('base64').replace(/=+$/, '') }],
+    };
+}
+
+const RPC_STATES: Record<string, string> = {
+    open: 'PULL_REQUEST_STATE_OPEN', draft: 'PULL_REQUEST_STATE_DRAFT', merged: 'PULL_REQUEST_STATE_MERGED',
+    closed: 'PULL_REQUEST_STATE_CLOSED', abandoned: 'PULL_REQUEST_STATE_CLOSED',
+};
+
+/** A REST-shaped fixture pull request as PullRequestService proto JSON. */
+export function toRpcPullRequest(pr: PullRequest, repoId: string) {
+    const p = pr as PullRequest & Record<string, any>;
+    return {
+        number: Number(p.number ?? p.id),
+        providerId: String(p.id ?? p.number ?? ''),
+        url: p.url ?? '',
+        title: p.title ?? '',
+        state: p.isDraft ? 'PULL_REQUEST_STATE_DRAFT' : RPC_STATES[p.status] ?? 'PULL_REQUEST_STATE_OPEN',
+        author: toRpcPerson(p.author),
+        sourceBranch: p.sourceBranch ?? '',
+        targetBranch: p.targetBranch ?? '',
+        ...(p.createdAt ? { createdAt: p.createdAt } : {}),
+        ...(p.updatedAt ? { updatedAt: p.updatedAt } : {}),
+        ...(p.mergedAt ? { mergedAt: p.mergedAt } : {}),
+        ...(p.closedAt ? { closedAt: p.closedAt } : {}),
+        labels: (p.labels ?? []).map((l: unknown) => typeof l === 'string' ? l : (l as { name?: string }).name ?? ''),
+        repoId,
+        description: p.description ?? '',
+        reviewers: (p.reviewers ?? []).map(toRpcReviewer),
+        ...(p.mergeability?.state ? { mergeability: `MERGEABILITY_${String(p.mergeability.state).toUpperCase()}` } : {}),
+        ...(p.autoMerge?.enabled ? { autoMerge: {
+            state: `AUTO_MERGE_STATE_${String(p.autoMerge.state ?? 'armed').toUpperCase()}`,
+            mergeMethod: p.autoMerge.mergeMethod ?? '', blockedReason: p.autoMerge.blockedReason ?? '',
+        } } : {}),
+        ...(p.headSha ? { headSha: p.headSha } : {}),
+        ...(p.baseSha ? { baseSha: p.baseSha } : {}),
+        ...(p.diffStats ? { diffStats: p.diffStats } : {}),
     };
 }
 

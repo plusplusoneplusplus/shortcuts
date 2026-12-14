@@ -463,8 +463,8 @@ export function usePrChatStatusItems(options: UsePrChatStatusItemsOptions): UseP
                     ),
                 );
             }
-            return getCocClientForWorkspace(repoId)
-                .pullRequests.getForOrigin(association.originId, association.prId, {
+            return prReads(getCocClientForWorkspace(repoId))
+                .getForOrigin(association.originId, association.prId, {
                     workspaceId: association.workspaceId ?? repoId,
                     ...(force ? { force: true } : {}),
                 })
@@ -599,9 +599,9 @@ export function usePrChatStatusItems(options: UsePrChatStatusItemsOptions): UseP
                     const { originId: chatOriginId } = scope;
                     let bindings: PrChatBindingLike[] = [];
                     try {
-                        const response = await client.pullRequests.listChatBindingsForOrigin(
+                        const response = await prReads(client).listChatBindingsForOrigin(
                             chatOriginId,
-                            taskId ? { taskId } : undefined,
+                            { workspaceId: scope.workspaceId, ...(taskId ? { taskId } : {}) },
                         );
                         bindings = bindingsFromResponse(response.bindings);
                     } catch {
@@ -614,7 +614,7 @@ export function usePrChatStatusItems(options: UsePrChatStatusItemsOptions): UseP
                     // Persist newly detected member PRs so trimmed history can recover them.
                     if (taskId) {
                         for (const pending of detectedPrsNeedingBinding(detected, bindings, scope.workspaceId, chatOriginId)) {
-                            client.pullRequests.createChatBindingForOrigin(pending.originId, pending.prId, taskId)
+                            prReads(client).createChatBindingForOrigin(pending.originId, pending.prId, taskId, { workspaceId: scope.workspaceId })
                                 .catch(() => { /* best-effort persistence */ });
                         }
                     }
@@ -685,7 +685,7 @@ export function usePrChatStatusItems(options: UsePrChatStatusItemsOptions): UseP
                     // highest precision — a coc-submitted PR is always in here.
                     let candidates: AuthoredCandidate[] = [];
                     try {
-                        const response = await client.pullRequests.listChatBindingsForOrigin(chatOriginId);
+                        const response = await prReads(client).listChatBindingsForOrigin(chatOriginId, { workspaceId: scope.workspaceId });
                         candidates = Object.entries(response.bindings ?? {})
                             .sort((a, b) => String(b[1]?.createdAt ?? '').localeCompare(String(a[1]?.createdAt ?? '')))
                             .map(([prId]) => ({ prId }));
@@ -700,7 +700,7 @@ export function usePrChatStatusItems(options: UsePrChatStatusItemsOptions): UseP
                     if (!matchedPrId && isCurrent()) {
                         let openCandidates: AuthoredCandidate[] = [];
                         try {
-                            const response = await client.pullRequests.listForOrigin(chatOriginId, {
+                            const response = await prReads(client).listForOrigin(chatOriginId, {
                                 workspaceId: scope.workspaceId,
                                 status: 'open',
                                 top: MAX_AUTHORED_CANDIDATES,

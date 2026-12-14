@@ -1,5 +1,6 @@
 import { clone, create } from '@bufbuild/protobuf';
 import { limitPartToolOutput, limitToolOutputs } from '../tool-output';
+import { findAttachment, withAttachmentRefs } from '../attachments';
 import { timestampFromDate, type FieldMask } from '@bufbuild/protobuf/wkt';
 import { Code, ConnectError, type ConnectRouter, type ServiceImpl } from '@connectrpc/connect';
 import {
@@ -339,7 +340,7 @@ export function createMockServices(options: MockServiceOptions = {}) {
     /** The router the routes registered on, for Server.methods. */
     let served: ConnectRouter | undefined;
     const server: ServiceImpl<typeof ServerService> = {
-        getServer: () => ({ server: create(ServerSchema, { name: options.name ?? 'Mock CoC', version: 'mock', identity: 'mock-server', startedAt, apiVersion: API_VERSION, usageLimitAutoRetry: true, dataDir: '/mock/.coc', configFilePath: '/mock/.coc/config.yaml', methods: served ? servedMethods(served) : [] }) }),
+        getServer: () => ({ server: create(ServerSchema, { name: options.name ?? 'Mock CoC', version: 'mock', identity: 'mock-server', startedAt, apiVersion: API_VERSION, usageLimitAutoRetry: true, dataDir: '/mock/.coc', configFilePath: '/mock/.coc/config.yaml', dashboardBuild: 'mock-build', chatCount: BigInt(store.data.chats.length), commit: 'mock', methods: served ? servedMethods(served) : [] }) }),
         // The mock keeps no usage history: empty aggregates.
         getTokenUsage: (req) => ({ days: [], models: [], generatedAt: timestampFromDate(new Date()), timeZone: req.timeZone }),
         getTurnPerformance: (req) => ({ groups: [], groupBy: req.groupBy.length > 0 ? req.groupBy : ['provider'], days: req.days || undefined, totalEvents: 0,
@@ -580,7 +581,15 @@ export function createMockServices(options: MockServiceOptions = {}) {
             store.chat(req.chatId);
             const newestFirst = store.data.messages.filter(m => m.chatId === req.chatId).reverse();
             const { items, next } = page(newestFirst, req.pageSize, req.pageToken);
-            return { messages: items.reverse().map(m => limitToolOutputs(m, req.toolOutputMaxBytes)), nextPageToken: next };
+            return { messages: items.reverse().map(m => withAttachmentRefs(limitToolOutputs(m, req.toolOutputMaxBytes, req.keepToolNames), req.omitAttachmentData)), nextPageToken: next };
+        },
+        getAttachment: (req) => {
+            store.chat(req.chatId);
+            const message = store.data.messages.find(m => m.chatId === req.chatId && m.id === req.messageId);
+            if (!message) {throw new ConnectError(`message ${req.messageId} not found`, Code.NotFound);}
+            const attachment = findAttachment(message, req.attachmentId);
+            if (!attachment) {throw new ConnectError(`attachment ${req.attachmentId} not found`, Code.NotFound);}
+            return { attachment };
         },
         sendMessage: (req) => {
             const previous = store.sentFor(req.idempotencyKey);
@@ -743,7 +752,7 @@ export function createMockServices(options: MockServiceOptions = {}) {
         watchChat(req, context) {
             const target = store.chat(req.chatId);
             const sentMessages = new Set<string>();
-            const sendMessage = (m: Message): WatchChatResponse => { sentMessages.add(m.id); return { event: { case: 'message', value: limitToolOutputs(m, req.toolOutputMaxBytes) } } as WatchChatResponse; };
+            const sendMessage = (m: Message): WatchChatResponse => { sentMessages.add(m.id); return { event: { case: 'message', value: withAttachmentRefs(limitToolOutputs(m, req.toolOutputMaxBytes, req.keepToolNames), req.omitAttachmentData) } } as WatchChatResponse; };
             return watch(store, context.signal, heartbeatMs, { event: { case: 'heartbeat', value: true } } as WatchChatResponse,
                 () => {
                     const first: WatchChatResponse[] = [{ event: { case: 'chat', value: target } } as WatchChatResponse];
@@ -763,7 +772,7 @@ export function createMockServices(options: MockServiceOptions = {}) {
                     if (e.message?.chatId !== target.id) {return undefined;}
                     if (!sentMessages.has(e.message.id) || !e.message.streaming) {return sendMessage(e.message);}
                     const part = e.message.parts[e.message.parts.length - 1];
-                    return { event: { case: 'part', value: { messageId: e.message.id, part: limitPartToolOutput(part, req.toolOutputMaxBytes) } } } as WatchChatResponse;
+                    return { event: { case: 'part', value: { messageId: e.message.id, part: limitPartToolOutput(part, req.toolOutputMaxBytes, req.keepToolNames) } } } as WatchChatResponse;
                 });
         },
     };
@@ -832,26 +841,44 @@ export function createMockServices(options: MockServiceOptions = {}) {
         return !d.projectId && !d.repoId;
     };
     const documents: ServiceImpl<typeof DocumentService> = {
-        listDocuments: (req) => ({
-            documents: store.data.documents.map(d => d.document)
-                .filter(d => inScope(d, req) && (req.kind === DocumentKind.UNSPECIFIED || d.kind === req.kind))
-                .sort((a, b) => Number((b.updatedAt?.seconds ?? 0n) - (a.updatedAt?.seconds ?? 0n))),
-        }),
+        listDocuments: (req) => {
+            // The mock keeps no history: a document's only version is its latest.
+            if (req.versionsOf) {
+                const entry = documentEntry(req.versionsOf);
+                if (entry.document.kind === DocumentKind.NOTE) {throw new ConnectError('notes have no saved versions', Code.InvalidArgument);}
+                return { documents: [entry.document] };
+            }
+            const kindOk = (d: Document) => req.kind === DocumentKind.UNSPECIFIED ? d.kind !== DocumentKind.CANVAS : d.kind === req.kind;
+            return {
+                documents: store.data.documents.map(d => d.document)
+                    .filter(d => inScope(d, req) && kindOk(d))
+                    .sort((a, b) => Number((b.updatedAt?.seconds ?? 0n) - (a.updatedAt?.seconds ?? 0n))),
+            };
+        },
         getDocument: (req) => {
             const entry = documentEntry(req.id);
+            if (req.revision && req.revision !== entry.document.revision) {throw new ConnectError(`version ${req.revision} not found`, Code.NotFound);}
             return { document: entry.document, content: entry.content };
         },
         updateDocument: (req) => {
             const entry = documentEntry(req.id);
-            if (!entry.document.editable) {throw new ConnectError('this document can only be viewed', Code.FailedPrecondition);}
+            const paths = req.updateMask?.paths.length ? req.updateMask.paths : ['content'];
+            const unknown = paths.find(p => p !== 'content' && p !== 'title');
+            if (unknown) {throw new ConnectError(`can't update ${unknown}`, Code.InvalidArgument);}
+            if (paths.includes('content') && entry.document.format === 'image') {throw new ConnectError('this document can only be viewed', Code.FailedPrecondition);}
+            if (paths.includes('title') && entry.document.kind === DocumentKind.NOTE) {throw new ConnectError('rename a note with FileService', Code.InvalidArgument);}
             if (req.baseRevision && req.baseRevision !== entry.document.revision) {
                 throw new ConnectError(`document changed: now at revision ${entry.document.revision}`, Code.Aborted);
             }
-            entry.content = req.content;
-            entry.document = create(DocumentSchema, { ...entry.document, revision: String(Number(entry.document.revision) + 1), updatedAt: timestampFromDate(new Date()) });
+            if (paths.includes('content')) {entry.content = req.content;}
+            entry.document = create(DocumentSchema, {
+                ...entry.document, ...(paths.includes('title') ? { title: req.title } : {}),
+                revision: String(Number(entry.document.revision) + 1), updatedAt: timestampFromDate(new Date()), lastEditor: 'user',
+            });
             return { document: entry.document };
         },
         createDocument: (req) => {
+            if (req.kind === DocumentKind.CANVAS) {throw new ConnectError('Kusto is turned off', Code.FailedPrecondition);}
             const note = req.kind === DocumentKind.NOTE;
             if (note && !/\.md$/.test(req.path)) {throw new ConnectError('a note needs a path ending in .md', Code.InvalidArgument);}
             const document = create(DocumentSchema, {
@@ -882,6 +909,11 @@ export function createMockServices(options: MockServiceOptions = {}) {
             if (entry.document.kind !== DocumentKind.NOTE) {throw new ConnectError('only notes can be deleted', Code.FailedPrecondition);}
             store.data.documents.splice(store.data.documents.indexOf(entry), 1);
             return {};
+        },
+        runDocument: (req) => {
+            const entry = documentEntry(req.id);
+            if (entry.document.format !== 'kusto') {throw new ConnectError('only Kusto canvases run', Code.InvalidArgument);}
+            throw new ConnectError('Kusto is turned off', Code.FailedPrecondition);
         },
     };
 

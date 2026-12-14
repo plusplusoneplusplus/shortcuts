@@ -9,6 +9,7 @@ import { registerApiWorkspaceRoutes } from '../../../src/server/routes/api-works
 import { prepareTaskForEnqueue } from '../../../src/server/routes/queue-enqueue';
 import { writeRepoPreferences } from '../../../src/server/preferences-handler';
 import type { Route } from '../../../src/server/types';
+import { registerLlmToolsRpcRoutes } from '../helpers/llm-tools-rpc-routes';
 import { registerChatSettingsTestRoutes } from '../helpers/chat-settings-routes';
 import type { ApiRouteContext } from '../../../src/server/routes/api-shared';
 
@@ -34,6 +35,7 @@ describe('browser mode live config and durable owner-scoped activation', () => {
                 chatProviderSwitchingEnabled: false, defaultChatStyle: 'default' }) };
         registerApiProcessRoutes(ctx);
         registerApiWorkspaceRoutes(ctx);
+        registerLlmToolsRpcRoutes(routes, { store, dataDir: dir, getLiveFeatureFlags: ctx.getLiveFeatureFlags });
         server = http.createServer(createRouter({ routes, spaHtml: '' }));
         await new Promise<void>(resolve => server.listen(0, '127.0.0.1', resolve));
         baseUrl = `http://127.0.0.1:${(server.address() as import('net').AddressInfo).port}`;

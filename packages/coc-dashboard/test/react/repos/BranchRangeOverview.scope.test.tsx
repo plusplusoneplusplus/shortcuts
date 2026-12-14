@@ -37,7 +37,6 @@ describe('real branch comparison scope', () => {
         const second = review.mock.calls.at(-1)![0];
         expect(second.comparisonKey).not.toBe(first.comparisonKey);
         expect(second.source.cacheKey).not.toBe(first.source.cacheKey);
-        expect(second.source.fileDiffUrl('src/app.ts')).not.toBe(first.source.fileDiffUrl('src/app.ts'));
     });
     it('invalidates reviewed comparison identity when only the resolved base changes', () => {
         const view = render(<BranchRangeOverview workspaceId="ws" range={{ ...range, baseSha: 'base-one', headSha: 'head' }} files={files} />);
@@ -45,7 +44,7 @@ describe('real branch comparison scope', () => {
         view.rerender(<BranchRangeOverview workspaceId="ws" range={{ ...range, baseSha: 'base-two', headSha: 'head' }} files={files} />);
         const second = review.mock.calls.at(-1)![0];
         expect(second.comparisonKey).not.toBe(first.comparisonKey);
-        expect(second.source.fileDiffUrl('src/app.ts')).not.toBe(first.source.fileDiffUrl('src/app.ts'));
+        expect(second.source.cacheKey).not.toBe(first.source.cacheKey);
     });
     it('gives the header row and its native selects dark-mode text colors', () => {
         render(<BranchRangeOverview workspaceId="ws" range={range} files={files} onBaseModeChange={vi.fn()} />);

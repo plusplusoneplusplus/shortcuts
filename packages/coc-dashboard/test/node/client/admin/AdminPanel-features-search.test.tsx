@@ -222,6 +222,22 @@ describe('AdminPanel — Workspace Features search', () => {
         });
     });
 
+    it('shows the Messages on/off card above the Teams connection and saves it', async () => {
+        render(<AdminPanel />);
+        await gotoTeamsPage();
+        const card = await screen.findByTestId('admin-teams-messages-card');
+        const teamsFeatures = screen.getByTestId('settings-tab-features-teams');
+        expect(card.compareDocumentPosition(teamsFeatures) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+        const toggle = within(card).getByTestId('toggle-teams-messages-enabled') as HTMLInputElement;
+        expect(toggle.checked).toBe(true);
+        fireEvent.click(toggle);
+        fireEvent.click(within(card).getByRole('button', { name: 'Save' }));
+        await waitFor(() => {
+            expect(putPayloads()).toHaveLength(1);
+            expect(putPayloads()[0]['features.teamsMessages']).toBe(false);
+        });
+    });
+
     it('retains compliance drafts and reports validation and server save errors on the Teams page', async () => {
         render(<AdminPanel />);
         await gotoTeamsPage();

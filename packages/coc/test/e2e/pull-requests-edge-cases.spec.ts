@@ -6,7 +6,7 @@ import * as path from 'path';
 import { test, expect, safeRmSync } from './fixtures/server-fixture';
 import { seedWorkspace, updateServerSettings } from './fixtures/seed';
 import { createMockPullRequest } from './fixtures/pr-fixtures';
-import { setupPrRoutes } from './fixtures/pr-mock';
+import { setupPrRoutes, unconfiguredError } from './fixtures/pr-mock';
 import { gotoWorkspace } from './fixtures/remote-shell';
 import { openPrPanel, prPanelHash } from './fixtures/pr-navigation';
 import { routeRepoGit } from './fixtures/repo-git-rpc';
@@ -56,13 +56,11 @@ async function openPrTab(page: any, serverUrl: string, wsId: string): Promise<vo
 }
 
 function isOriginPullRequestRoute(url: string): boolean {
-    const pathname = new URL(url).pathname;
-    return pathname.startsWith('/api/origins/') && pathname.includes('/pull-requests');
+    return new URL(url).pathname.startsWith('/rpc/coc.v1.PullRequestService/');
 }
 
 function isOriginPullRequestListRoute(url: string): boolean {
-    const pathname = new URL(url).pathname;
-    return pathname.startsWith('/api/origins/') && pathname.endsWith('/pull-requests');
+    return new URL(url).pathname === '/rpc/coc.v1.PullRequestService/ListPullRequests';
 }
 
 // ---------------------------------------------------------------------------
@@ -89,11 +87,7 @@ test.describe('Pull Requests — unconfigured provider', () => {
             route.fulfill({
                 status: 401,
                 contentType: 'application/json',
-                body: JSON.stringify({
-                    error: 'unconfigured',
-                    detected: 'github',
-                    remoteUrl: 'https://github.com/example/repo',
-                }),
+                body: JSON.stringify(unconfiguredError('github', 'https://github.com/example/repo')),
             });
         });
 
@@ -116,11 +110,7 @@ test.describe('Pull Requests — unconfigured provider', () => {
             route.fulfill({
                 status: 401,
                 contentType: 'application/json',
-                body: JSON.stringify({
-                    error: 'unconfigured',
-                    detected: 'github',
-                    remoteUrl: 'https://github.com/example/repo',
-                }),
+                body: JSON.stringify(unconfiguredError('github', 'https://github.com/example/repo')),
             });
         });
 
@@ -225,7 +215,7 @@ test.describe('Pull Requests — cache edge cases', () => {
             route.fulfill({
                 status: 500,
                 contentType: 'application/json',
-                body: JSON.stringify({ message: 'Internal server error' }),
+                body: JSON.stringify({ code: 'internal', message: 'Internal server error' }),
             });
         });
         try {
