@@ -548,6 +548,12 @@ export declare function deleteNotesEntry(root: string, path: string, options: No
 export declare function deriveDevTunnelPublicUrl(knownUrl?: string | undefined | null, port?: number | undefined | null): string | null
 
 /**
+ * A short English summary of `expr`, or `expr` unchanged when it has no
+ * common shape. Never throws.
+ */
+export declare function describeCronExpression(expr: string): string
+
+/**
  * Every place the CLI is looked for, in order: each `PATH` directory, then
  * `~/.coc/bin`. `windows` selects `devtunnel.exe` and the `;` delimiter.
  */
@@ -647,12 +653,6 @@ export interface DevTunnelSpawnError {
 }
 
 export declare function devTunnelUrlMatchesPort(url: string, port: number): boolean
-
-/**
- * A short English summary of `expr`, or `expr` unchanged when it has no
- * common shape. Never throws.
- */
-export declare function describeCronExpression(expr: string): string
 
 /**
  * Run `git -C <repoRoot> <args>` and resolve with its trimmed stdout.
