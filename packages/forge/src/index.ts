@@ -69,6 +69,7 @@ export {
     SessionCategory,
     ProcessCompactionState,
     GoalCheckEvent,
+    USER_STOP_INTERRUPTION_REASON,
     GenericProcessMetadata,
     GenericGroupMetadata,
     TypedProcessOptions,

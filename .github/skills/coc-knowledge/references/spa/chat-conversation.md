@@ -131,7 +131,8 @@ bounded transcript of the rounds, answering `met`, `not_met` or `impossible` as 
 `not_met` sends a continuation into the same session; the rounds merge into one assistant
 turn (text, tool calls, token usage). There is no round cap; two checker failures in a
 row end the loop. Stop ends the turn at once, also mid-check (the loop stops waiting for
-the checker), and writes a phase-`error` row with no reason ("Goal stopped"). A terminal
+the checker), and writes a phase-`error` row with no reason ("Goal stopped") the moment the
+abort fires, while the live stream is still open. A terminal
 SSE status clears the reply's `streaming` flag, so a stopped turn drops "Responding…". Each check is a `goal-check` timeline item
 (`GoalCheckEvent`, upserted by id, streamed as the `goal-check` SSE event) that
 `GoalCheckNotices` renders as rows under the reply.

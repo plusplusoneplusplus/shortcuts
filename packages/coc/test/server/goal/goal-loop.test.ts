@@ -196,6 +196,27 @@ describe('runGoalRounds', () => {
         expect(t.events.at(-1)).toEqual({ id: 'goal-2', round: 2, phase: 'error' });
     });
 
+    it('writes the stopped row as soon as Stop lands, before the reply returns', async () => {
+        const controller = new AbortController();
+        const t = setup([], []);
+        let release!: () => void;
+        t.sendMessage.mockImplementationOnce(() => new Promise(resolve => { release = () => resolve({ success: false, error: 'aborted' } as SDKInvocationResult); }));
+        const run = runGoalRounds({ condition: 'c', sendOptions: baseOptions, aiService: { sendMessage: t.sendMessage } as never, check: t.check, onGoalCheck: t.onGoalCheck, signal: controller.signal });
+        controller.abort();
+        expect(t.events).toEqual([{ id: 'goal-1', round: 1, phase: 'error' }]);
+        release();
+        await run;
+        expect(t.events).toHaveLength(1);
+    });
+
+    it('writes no stopped row once the goal has ended', async () => {
+        const controller = new AbortController();
+        const t = setup([round('a')], [verdict('met', 'ok')]);
+        await runGoalRounds({ condition: 'c', sendOptions: baseOptions, aiService: { sendMessage: t.sendMessage } as never, check: t.check, onGoalCheck: t.onGoalCheck, signal: controller.signal });
+        controller.abort();
+        expect(t.events.map(e => e.phase)).toEqual(['checking', 'met']);
+    });
+
     it('stops waiting for a check that never answers once the turn is stopped', async () => {
         const controller = new AbortController();
         const t = setup([round('a')], []);

@@ -45,6 +45,7 @@ import {
 import {
     mergeConsecutiveContentItems,
     toQueueProcessId,
+    USER_STOP_INTERRUPTION_REASON,
 } from '@plusplusoneplusplus/forge';
 import { DEFAULT_CHAT_STYLE, isChatStyle, type ChatStyle } from '@plusplusoneplusplus/coc-client';
 import {
@@ -1182,7 +1183,7 @@ export class ProcessLifecycleRunner extends BaseExecutor {
                                     turnIndex,
                                     timeline: partialTimeline,
                                     interrupted: true,
-                                    interruptionReason: errorMsg,
+                                    interruptionReason: wasCancelled ? USER_STOP_INTERRUPTION_REASON : errorMsg,
                                     ...(partialSuggestions ? { suggestions: partialSuggestions } : {}),
                                 }),
                                 {
