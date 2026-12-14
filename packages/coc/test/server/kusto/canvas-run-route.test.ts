@@ -5,6 +5,7 @@ import * as os from 'os';
 import * as path from 'path';
 import { createRouter } from '../../../src/server/shared/router';
 import { registerCanvasRoutes } from '../../../src/server/canvas/canvas-routes';
+import { registerCanvasWireRoutes } from '../../helpers/canvas-wire-routes';
 import { CanvasStore } from '../../../src/server/canvas/canvas-store';
 import type { Route } from '../../../src/server/types';
 import type { ProcessWebSocketServer } from '../../../src/server/streaming/websocket';
@@ -81,9 +82,9 @@ async function build(kustoEnabled: boolean, factory: KustoClientFactory = okFact
     const broadcastProcessEvent = vi.fn();
     const emitProcessEvent = vi.spyOn(processStore, 'emitProcessEvent');
     const routes: Route[] = [];
-    registerCanvasRoutes(routes, dataDir,
+    registerCanvasWireRoutes(routes, registerCanvasRoutes(routes, dataDir,
         () => ({ broadcastProcessEvent } as unknown as ProcessWebSocketServer),
-        processStore, () => enabled.value, () => runner, () => false);
+        processStore, () => enabled.value, () => runner, () => false));
     return { dataDir, store, processStore, runner, enabled, emitProcessEvent,
         handler: createRouter({ routes, spaHtml: '' }), broadcastProcessEvent };
 }
@@ -146,7 +147,8 @@ describe('POST /canvases/:id/run', () => {
         const response = await request(ctx.handler, 'POST', `/api/workspaces/${WS}/canvases/${id}/run`, {});
         expect(response.status).toBe(409);
         expect(response.body).toEqual({
-            error: 'revision-conflict', currentRevision: edited!.revision, canvas: edited!,
+            // The store's internal ordering counter (`seq`) never crosses the RPC.
+            error: 'revision-conflict', currentRevision: edited!.revision, canvas: (({ seq: _seq, ...rest }) => rest)(edited!),
         });
         expect(ctx.store.getCanvas(WS, id)).toEqual(edited!);
         expect(ctx.broadcastProcessEvent).not.toHaveBeenCalled();

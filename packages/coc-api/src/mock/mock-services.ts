@@ -835,26 +835,44 @@ export function createMockServices(options: MockServiceOptions = {}) {
         return !d.projectId && !d.repoId;
     };
     const documents: ServiceImpl<typeof DocumentService> = {
-        listDocuments: (req) => ({
-            documents: store.data.documents.map(d => d.document)
-                .filter(d => inScope(d, req) && (req.kind === DocumentKind.UNSPECIFIED || d.kind === req.kind))
-                .sort((a, b) => Number((b.updatedAt?.seconds ?? 0n) - (a.updatedAt?.seconds ?? 0n))),
-        }),
+        listDocuments: (req) => {
+            // The mock keeps no history: a document's only version is its latest.
+            if (req.versionsOf) {
+                const entry = documentEntry(req.versionsOf);
+                if (entry.document.kind === DocumentKind.NOTE) {throw new ConnectError('notes have no saved versions', Code.InvalidArgument);}
+                return { documents: [entry.document] };
+            }
+            const kindOk = (d: Document) => req.kind === DocumentKind.UNSPECIFIED ? d.kind !== DocumentKind.CANVAS : d.kind === req.kind;
+            return {
+                documents: store.data.documents.map(d => d.document)
+                    .filter(d => inScope(d, req) && kindOk(d))
+                    .sort((a, b) => Number((b.updatedAt?.seconds ?? 0n) - (a.updatedAt?.seconds ?? 0n))),
+            };
+        },
         getDocument: (req) => {
             const entry = documentEntry(req.id);
+            if (req.revision && req.revision !== entry.document.revision) {throw new ConnectError(`version ${req.revision} not found`, Code.NotFound);}
             return { document: entry.document, content: entry.content };
         },
         updateDocument: (req) => {
             const entry = documentEntry(req.id);
-            if (!entry.document.editable) {throw new ConnectError('this document can only be viewed', Code.FailedPrecondition);}
+            const paths = req.updateMask?.paths.length ? req.updateMask.paths : ['content'];
+            const unknown = paths.find(p => p !== 'content' && p !== 'title');
+            if (unknown) {throw new ConnectError(`can't update ${unknown}`, Code.InvalidArgument);}
+            if (paths.includes('content') && entry.document.format === 'image') {throw new ConnectError('this document can only be viewed', Code.FailedPrecondition);}
+            if (paths.includes('title') && entry.document.kind === DocumentKind.NOTE) {throw new ConnectError('rename a note with FileService', Code.InvalidArgument);}
             if (req.baseRevision && req.baseRevision !== entry.document.revision) {
                 throw new ConnectError(`document changed: now at revision ${entry.document.revision}`, Code.Aborted);
             }
-            entry.content = req.content;
-            entry.document = create(DocumentSchema, { ...entry.document, revision: String(Number(entry.document.revision) + 1), updatedAt: timestampFromDate(new Date()) });
+            if (paths.includes('content')) {entry.content = req.content;}
+            entry.document = create(DocumentSchema, {
+                ...entry.document, ...(paths.includes('title') ? { title: req.title } : {}),
+                revision: String(Number(entry.document.revision) + 1), updatedAt: timestampFromDate(new Date()), lastEditor: 'user',
+            });
             return { document: entry.document };
         },
         createDocument: (req) => {
+            if (req.kind === DocumentKind.CANVAS) {throw new ConnectError('Kusto is turned off', Code.FailedPrecondition);}
             const note = req.kind === DocumentKind.NOTE;
             if (note && !/\.md$/.test(req.path)) {throw new ConnectError('a note needs a path ending in .md', Code.InvalidArgument);}
             const document = create(DocumentSchema, {
@@ -885,6 +903,11 @@ export function createMockServices(options: MockServiceOptions = {}) {
             if (entry.document.kind !== DocumentKind.NOTE) {throw new ConnectError('only notes can be deleted', Code.FailedPrecondition);}
             store.data.documents.splice(store.data.documents.indexOf(entry), 1);
             return {};
+        },
+        runDocument: (req) => {
+            const entry = documentEntry(req.id);
+            if (entry.document.format !== 'kusto') {throw new ConnectError('only Kusto canvases run', Code.InvalidArgument);}
+            throw new ConnectError('Kusto is turned off', Code.FailedPrecondition);
         },
     };
 

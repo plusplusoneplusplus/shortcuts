@@ -39,6 +39,8 @@ export * from './repo-chat-list-compat';
 export * from './skills-compat';
 export * from './mcp-compat';
 export * from './prompts-compat';
+export * from './document-ids';
+export * from './canvases-compat';
 export * from './llm-tools-compat';
 export * from './chat-settings-compat';
 export * from './chat-list-compat';

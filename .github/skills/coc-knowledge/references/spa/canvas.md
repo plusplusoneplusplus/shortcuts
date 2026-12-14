@@ -44,7 +44,7 @@ The routed client is passed into every kernel **explicitly** — that is what ke
 clone workspaces hitting the workspace-owning server, and every canvas call in this file
 (record load/save, versions, comments, export, run, extension reopen/reload, embeds, source previews) goes through it (see
 [clone-routing.md](clone-routing.md)). The right panel's `+` menu discovers linked
-canvases via `client.canvases.list(workspaceId, { processId })` and opens each as its own
+canvases via `canvasesApi(client).list(workspaceId, { processId })` and opens each as its own
 tab; the tab strip is the canvas switcher, so the header's in-panel switcher only appears
 for a host that passes `availableCanvases`. `ChatDetail` no longer lists canvases at all —
 it only routes live `canvas-updated` SSE events (`useChatSSE`'s `onCanvasUpdated`) to the
@@ -63,7 +63,7 @@ textarea). Tables share response [wrapping controls and styles](chat-conversatio
 The viewer is keyed by workspace, routing ref and canvas id; content/history revisions
 retain per-table wrap choices, while owner/document changes or remount reset them.
 Wrapping is display-only and never triggers autosave.
-Edits autosave debounced through `client.canvases.save(...)` carrying `expectedRevision`;
+Edits autosave debounced through `canvasesApi(client).save(...)` carrying `expectedRevision`;
 HTTP 409 surfaces a conflict, and a live AI update arriving over unsaved local edits is
 held rather than clobbering the draft. The header revision chip steps through the canvas
 versions API, showing older snapshots read-only and restoring one as a new revision
@@ -494,7 +494,7 @@ columns as toggle chips (`aria-pressed`, swatch matches the plotted series), and
 Split-by select. The panel passes its explicit `routingRef` into `KustoView`;
 Run, chart saves and Ask AI resolve through that owner route (`null` means page
 origin), while request payloads retain raw workspace IDs. Inline views without
-an explicit route use workspace ownership. Run executes server-side via `client.canvases.run(...)` with no AI turn;
+an explicit route use workspace ownership. Run executes server-side via `canvasesApi(client).run(...)` with no AI turn;
 Shift/Ctrl/Cmd+Enter in the editor also runs (`isRunShortcut`). When linked to a chat (and
 not compact or read-only), the Ask AI toggle opens a one-line prompt that sends a follow-up
 naming `kusto_query`.
@@ -506,7 +506,7 @@ It owns persistence, not SDK construction or execution transport. Built-in Run u
 and without MCP or extension identity. The fixed script passes resolved inputs as
 state, validates the complete tool result and honors owner preferences/approval.
 This internal path needs no optional canvas host/script flags. The route remains
-`client.canvases.run`'s UI transport and has no SDK factory or execution fallback;
+`canvasesApi(client).run`'s UI transport (DocumentService `RunDocument`) and has no SDK factory or execution fallback;
 `kusto_query` supplies its shared executor directly as a canvas-producing convenience.
 Run requires the stored conversation to be a live, unarchived chat in the exact
 workspace. Its pre-persistence guard rechecks that owner, live Kusto enablement and
