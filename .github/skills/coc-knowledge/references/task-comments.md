@@ -75,15 +75,14 @@ record looks like:
 }
 ```
 
-## REST route
+## CommentService
 
-Task, diff, note and artifact comments are served by one route family,
-`/api/workspaces/:id/comments?kind=file|diff|note|artifact&key=...` (see
-[rest-api.md](rest-api.md#comments)); the dashboard calls it through
-`client.comments`. Kinds plug in through `CommentKindHandler` in
-`server/comments/comment-routes.ts` by reading and writing a target's comment
-list; the routes own validation, CRUD, reply add/edit/delete, Ask AI and change
-notifications once. The notes editor keeps a note comment as a thread
+Task, diff, note and artifact comments are served by the Connect
+`CommentService` (see [rest-api.md](rest-api.md#comments)); the dashboard calls
+it through `commentsApi(client)` (`src/react/api/comments.ts`). Kinds plug in
+through `CommentKindHandler` in `server/comments/comment-ops.ts` by reading and
+writing a target's comment list; `createCommentOps` owns validation, CRUD,
+reply add/edit/delete, Ask AI and change notifications once. The notes editor keeps a note comment as a thread
 (`features/notes/noteCommentsApi.ts`): the comment is the first message, replies
 follow, and deleting the first message deletes the comment.
 

@@ -1,5 +1,5 @@
 /**
- * Note comments: the `note` kind of the shared comment routes
+ * Note comments: the `note` kind of CommentService
  * (`server/comments/comment-ops.ts`). The target key is the note path; an
  * optional `root` query parameter picks a notes root (multi-root notes).
  *

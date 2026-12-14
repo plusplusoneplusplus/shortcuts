@@ -217,7 +217,7 @@ export function registerCanvasRoutes(
     return mutations;
 }
 
-/** Detail, save and versions for one scope; see {@link RecordScope}. Comments use the shared comment route (`kind=artifact`). */
+/** Detail, save and versions for one scope; see {@link RecordScope}. Comments go over CommentService (`kind=artifact`). */
 function registerRecordRoutes(routes: Route[], store: CanvasStore, mutations: CanvasMutationService, scope: RecordScope): void {
     const detailPattern = scopePattern(scope.segment, '');
     const versionsPattern = scopePattern(scope.segment, '/versions');

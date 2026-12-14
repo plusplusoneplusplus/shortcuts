@@ -1053,8 +1053,8 @@ describe('Task Comments Resolve AI Routes', () => {
         } as any;
 
         const { createTaskCommentKind } = await import('../../src/server/tasks/comments/task-comments-handler');
-        const { registerCommentRoutes } = await import('../../src/server/comments/comment-ops');
-        registerCommentRoutes(routes, [createTaskCommentKind(tmpDir, mockBridge, { getDatabase: () => sharedTestDatabase(tmpDir), getWorkspaces: async () => [] } as any)]);
+        const { registerCommentRpc } = await import('../helpers/comment-rpc-request');
+        registerCommentRpc(routes, [createTaskCommentKind(tmpDir, mockBridge, { getDatabase: () => sharedTestDatabase(tmpDir), getWorkspaces: async () => [] } as any)]);
 
         httpServer = http.createServer(async (req, res) => {
             const url = (req.url || '').split('?')[0];

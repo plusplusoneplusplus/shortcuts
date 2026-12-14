@@ -1,5 +1,5 @@
 /**
- * Diff comments: the `diff` kind of the shared comment routes
+ * Diff comments: the `diff` kind of CommentService
  * (`server/comments/comment-ops.ts`). The target key is the diff storage
  * key, sha256 of the diff context (see `hashDiffContext`).
  */

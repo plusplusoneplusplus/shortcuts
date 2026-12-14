@@ -1,5 +1,5 @@
 /**
- * Artifact and canvas comments through the shared comment routes (`kind=artifact`).
+ * Artifact and canvas comments over CommentService (`kind=artifact`).
  */
 
 import { describe, it, expect, beforeEach, afterEach } from 'vitest';
@@ -7,36 +7,24 @@ import * as fs from 'fs';
 import * as http from 'http';
 import * as os from 'os';
 import * as path from 'path';
-import { createRouter } from '../../../src/server/shared/router';
-import { registerCommentRoutes } from '../../../src/server/comments/comment-ops';
 import { createArtifactCommentKind } from '../../../src/server/canvas/canvas-comments-handler';
 import { CanvasStore } from '../../../src/server/canvas/canvas-store';
 import type { Route } from '../../../src/server/types';
 import { commentsUrl, commentUrl, commentActionUrl } from '../../helpers/comment-urls';
+import { commentRequest, registerCommentRpc } from '../../helpers/comment-rpc-request';
 
 const WS = 'artifact-comments-ws';
 
-function request(handler: ReturnType<typeof createRouter>, method: string, url: string, body?: unknown): Promise<{ status: number; body: any }> {
+function request(handler: http.RequestListener, method: string, url: string, body?: unknown): Promise<{ status: number; body: any }> {
     return new Promise((resolve, reject) => {
         const server = http.createServer(handler);
         server.listen(0, '127.0.0.1', () => {
             const address = server.address();
             if (!address || typeof address === 'string') return server.close(() => reject(new Error('Server did not bind')));
-            const payload = body === undefined ? undefined : JSON.stringify(body);
-            const req = http.request({
-                hostname: '127.0.0.1', port: address.port, path: url, method,
-                headers: payload ? { 'Content-Type': 'application/json', 'Content-Length': Buffer.byteLength(payload) } : undefined,
-            }, res => {
-                const chunks: Buffer[] = [];
-                res.on('data', c => chunks.push(c));
-                res.on('end', () => server.close(() => {
-                    const text = Buffer.concat(chunks).toString('utf8');
-                    resolve({ status: res.statusCode ?? 0, body: text ? JSON.parse(text) : undefined });
-                }));
-            });
-            req.on('error', error => server.close(() => reject(error)));
-            if (payload) req.write(payload);
-            req.end();
+            // Comment URLs run over CommentService (the REST comment routes are gone).
+            commentRequest(`http://127.0.0.1:${address.port}${url}`, { method, body: body === undefined ? undefined : JSON.stringify(body) })
+                .then(res => server.close(() => resolve({ status: res.status, body: res.body ? JSON.parse(res.body) : undefined })))
+                .catch(error => server.close(() => reject(error)));
         });
     });
 }
@@ -44,14 +32,18 @@ function request(handler: ReturnType<typeof createRouter>, method: string, url: 
 describe('artifact comments (kind=artifact)', () => {
     let dataDir: string;
     let store: CanvasStore;
-    let handler: ReturnType<typeof createRouter>;
+    let handler: http.RequestListener;
 
     beforeEach(() => {
         dataDir = fs.mkdtempSync(path.join(os.tmpdir(), 'coc-artifact-comments-'));
         store = new CanvasStore(dataDir);
         const routes: Route[] = [];
-        registerCommentRoutes(routes, [createArtifactCommentKind(dataDir, store)]);
-        handler = createRouter({ routes, spaHtml: '' });
+        registerCommentRpc(routes, [createArtifactCommentKind(dataDir, store)]);
+        handler = (req, res) => {
+            const route = routes.find(r => (!r.method || r.method === req.method) && (req.url ?? '').split('?')[0].match(r.pattern));
+            if (route) { void route.handler(req, res, (req.url ?? '').split('?')[0].match(route.pattern)!); return; }
+            res.writeHead(404); res.end();
+        };
     });
 
     afterEach(() => {

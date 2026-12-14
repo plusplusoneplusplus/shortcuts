@@ -1,5 +1,5 @@
 /**
- * Artifact comments: the `artifact` kind of the shared comment routes
+ * Artifact comments: the `artifact` kind of CommentService
  * (`server/comments/comment-ops.ts`). The target key is the record id of an
  * artifact or canvas; comments live in the record's `comments.json` (see
  * `CanvasCommentRepository`), so they move and are deleted with the record.

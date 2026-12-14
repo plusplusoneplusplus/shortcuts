@@ -1115,8 +1115,8 @@ describe('Diff Comments WebSocket Broadcasts', () => {
         } as any;
 
         const { createDiffCommentKind } = await import('../../src/server/tasks/comments/diff-comments-handler');
-        const { registerCommentRoutes } = await import('../../src/server/comments/comment-ops');
-        registerCommentRoutes(routes, [createDiffCommentKind(tmpDir, {} as any, testStore(tmpDir), () => mockWsServer)]);
+        const { registerCommentRpc } = await import('../helpers/comment-rpc-request');
+        registerCommentRpc(routes, [createDiffCommentKind(tmpDir, {} as any, testStore(tmpDir), () => mockWsServer)]);
 
         httpServer = http.createServer(async (req, res) => {
             const url = (req.url || '').split('?')[0];
@@ -1246,8 +1246,8 @@ describe('Diff Comments WebSocket Broadcasts', () => {
         // Re-register routes with getWsServer returning undefined
         const localRoutes: import('@plusplusoneplusplus/coc-server').Route[] = [];
         const { createDiffCommentKind } = await import('../../src/server/tasks/comments/diff-comments-handler');
-        const { registerCommentRoutes } = await import('../../src/server/comments/comment-ops');
-        registerCommentRoutes(localRoutes, [createDiffCommentKind(tmpDir, {} as any, testStore(tmpDir), () => undefined)]);
+        const { registerCommentRpc } = await import('../helpers/comment-rpc-request');
+        registerCommentRpc(localRoutes, [createDiffCommentKind(tmpDir, {} as any, testStore(tmpDir), () => undefined)]);
 
         const localServer = http.createServer(async (req, res) => {
             const url = (req.url || '').split('?')[0];
@@ -1279,8 +1279,8 @@ describe('Diff Comments WebSocket Broadcasts', () => {
     it('does not broadcast when getWsServer is not provided', async () => {
         const localRoutes: import('@plusplusoneplusplus/coc-server').Route[] = [];
         const { createDiffCommentKind } = await import('../../src/server/tasks/comments/diff-comments-handler');
-        const { registerCommentRoutes } = await import('../../src/server/comments/comment-ops');
-        registerCommentRoutes(localRoutes, [createDiffCommentKind(tmpDir, {} as any, testStore(tmpDir))]);
+        const { registerCommentRpc } = await import('../helpers/comment-rpc-request');
+        registerCommentRpc(localRoutes, [createDiffCommentKind(tmpDir, {} as any, testStore(tmpDir))]);
 
         const localServer = http.createServer(async (req, res) => {
             const url = (req.url || '').split('?')[0];
@@ -1340,8 +1340,8 @@ describe('Diff Comments Resolve AI Routes', () => {
         } as any;
 
         const { createDiffCommentKind } = await import('../../src/server/tasks/comments/diff-comments-handler');
-        const { registerCommentRoutes } = await import('../../src/server/comments/comment-ops');
-        registerCommentRoutes(routes, [createDiffCommentKind(tmpDir, mockBridge, testStore(tmpDir), () => undefined)]);
+        const { registerCommentRpc } = await import('../helpers/comment-rpc-request');
+        registerCommentRpc(routes, [createDiffCommentKind(tmpDir, mockBridge, testStore(tmpDir), () => undefined)]);
 
         httpServer = http.createServer(async (req, res) => {
             const url = (req.url || '').split('?')[0];

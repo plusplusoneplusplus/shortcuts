@@ -107,7 +107,10 @@ describe('Note comments (kind=note)', { timeout: 30_000 }, () => {
         expect(c).toMatchObject({ comment: 'Tighten this', selectedText: 'hello', status: 'open', anchor: ANCHOR });
 
         const stored = JSON.parse(fs.readFileSync(coLocated('sub/page.md'), 'utf-8'));
-        expect(stored).toEqual({ version: 2, comments: [c] });
+        // The RPC always answers a replies list; the sidecar stores none until a reply.
+        const { replies, ...storedShape } = c;
+        expect(replies).toEqual([]);
+        expect(stored).toEqual({ version: 2, comments: [storedShape] });
         expect(await getAll('sub/page.md')).toEqual([c]);
     });
 

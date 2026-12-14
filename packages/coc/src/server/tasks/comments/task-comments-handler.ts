@@ -1,5 +1,5 @@
 /**
- * Task file comments: the `file` kind of the shared comment routes
+ * Task file comments: the `file` kind of CommentService
  * (`server/comments/comment-ops.ts`). The target key is the task path.
  * Comments are stored by TaskCommentsManager in the SQLite `documents`
  * table (collection `tasks-comments`, one record per sha256(filePath)).

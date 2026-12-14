@@ -131,8 +131,8 @@ export interface CanvasVersion extends CanvasVersionMeta {
 export type CanvasCommentStatus = 'open' | 'sent' | 'resolved';
 
 /**
- * A comment on a canvas or artifact record (`kind=artifact` on the shared
- * comment route), stored in the record's `comments.json`.
+ * A comment on a canvas or artifact record (`kind=artifact` on
+ * CommentService), stored in the record's `comments.json`.
  */
 export interface CanvasComment {
     id: string;

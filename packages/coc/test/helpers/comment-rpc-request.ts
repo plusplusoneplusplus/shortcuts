@@ -12,6 +12,10 @@ import { Code, ConnectError } from '@connectrpc/connect';
 import {
     CommentService, commentTarget, commentToRecord, createCocClient, createCocTransport, encodeCommentId, replyToRecord,
 } from '@plusplusoneplusplus/coc-api';
+import { createCommentOps, type CommentKindHandler } from '../../src/server/comments/comment-ops';
+import { createRpcHandler } from '../../src/server/rpc/rpc-handler';
+import { registerCommentService } from '../../src/server/rpc/comment-service';
+import type { Route } from '../../src/server/types';
 
 export interface CommentWireResponse {
     status: number;
@@ -94,15 +98,8 @@ export async function commentRequest(url: string, options: { method?: string; bo
         if (sub) {return json(404, { error: 'Not found' });}
         if (method === 'GET') {return json(200, { comment: commentToRecord((await rpc.getComment({ id: idOf(commentId) })).comment!) });}
         if (method === 'PATCH') {
-            const fields = Object.keys(body).filter(f => !IMMUTABLE.includes(f));
-            const res = await rpc.updateComment({
-                comment: { id: idOf(commentId), data: body as never },
-                updateMask: { paths: fields.length ? fields.map(f => `data.${f}`) : ['data.updatedAt'] },
-            }).catch(err => {
-                // An empty PATCH only touched updatedAt on the old route.
-                if (!fields.length && err instanceof ConnectError && err.code === Code.InvalidArgument) {return rpc.getComment({ id: idOf(commentId) });}
-                throw err;
-            });
+            const data = Object.fromEntries(Object.entries(body).filter(([f]) => !IMMUTABLE.includes(f)));
+            const res = await rpc.updateComment({ comment: { id: idOf(commentId), data: data as never }, updateMask: { paths: ['data'] } });
             return json(200, { comment: commentToRecord(res.comment!) });
         }
         if (method === 'DELETE') { await rpc.deleteComment({ id: idOf(commentId) }); return json(204); }
@@ -111,4 +108,19 @@ export async function commentRequest(url: string, options: { method?: string; bo
         if (err instanceof ConnectError) {return json(STATUS[err.code] ?? 500, { error: err.rawMessage });}
         throw err;
     }
+}
+
+/**
+ * Serve CommentService for the given kinds from a test's own route table (a
+ * catch-all `/rpc/` route), where tests used to register the comment routes.
+ */
+export function registerCommentRpc(routes: Route[], kinds: Array<CommentKindHandler<any>>): void {
+    const handleRpc = createRpcHandler(router => registerCommentService(router, createCommentOps(kinds)));
+    routes.push({
+        method: 'POST',
+        pattern: /^\/rpc\//,
+        handler: async (req, res) => {
+            if (!handleRpc(req, res)) { res.writeHead(404); res.end(); }
+        },
+    });
 }
