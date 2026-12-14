@@ -69,7 +69,6 @@ describe('Config', () => {
                 restartAutoResume: true,
             });
             expect(DEFAULT_CONFIG.terminal).toEqual({ enabled: true });
-            expect(DEFAULT_CONFIG.pullRequests.autoClassifyTeam).toBe(false);
             expect(DEFAULT_CONFIG.browserControl).toEqual({ enabled: false, framesEnabled: true, richPasteEnabled: true, backgroundEnabled: true, navigationApprovalEnabled: true, humanTakeoverEnabled: false, cursorOverlayEnabled: true, demoRecordingEnabled: false, annotationEnabled: true });
             expect(DEFAULT_CONFIG).not.toHaveProperty('sentinel');
             expect(DEFAULT_CONFIG.canvasExtensions).toEqual({ enabled: false, singletonPerSession: true });
@@ -1056,8 +1055,6 @@ timeout: 300
                 '  todayView: true',
                 'pullRequests:',
                 '  enabled: true',
-                '  suggestions: true',
-                '  autoClassifyTeam: true',
                 'servers:',
                 '  enabled: true',
                 'sandboxes:',
@@ -1412,8 +1409,6 @@ timeout: 300
                 '  todayView: true',
                 'pullRequests:',
                 '  enabled: true',
-                '  suggestions: true',
-                '  autoClassifyTeam: true',
                 'servers:',
                 '  enabled: true',
                 'ralph:',
@@ -1690,9 +1685,7 @@ timeout: 300
                     "enabled": true,
                   },
                   "pullRequests": {
-                    "autoClassifyTeam": true,
                     "enabled": true,
-                    "suggestions": true,
                   },
                   "queue": {
                     "historyLimit": 25,
@@ -1897,9 +1890,7 @@ timeout: 300
                   "parallel": "file",
                   "persist": "file",
                   "plugins.enabled": "default",
-                  "pullRequests.autoClassifyTeam": "file",
                   "pullRequests.enabled": "file",
-                  "pullRequests.suggestions": "file",
                   "ralph.enabled": "file",
                   "ralph.finalCheck.maxGapFixLoops": "default",
                   "sandboxes.hostEnabled": "default",
@@ -1995,7 +1986,6 @@ timeout: 300
             expect(defaults['dreams.confidenceThreshold']).toBe(DEFAULT_CONFIG.dreams.confidenceThreshold);
             expect(defaults['dreams.timeoutMs']).toBe(DEFAULT_CONFIG.dreams.timeoutMs);
             expect(defaults['features.focusedDiff']).toBe(DEFAULT_CONFIG.features.focusedDiff);
-            expect(defaults['pullRequests.autoClassifyTeam']).toBe(DEFAULT_CONFIG.pullRequests.autoClassifyTeam);
             expect(defaults['effortLevels.enabled']).toBe(DEFAULT_CONFIG.effortLevels.enabled);
         });
 

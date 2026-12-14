@@ -3,12 +3,6 @@
  */
 
 import { AttentionGroup } from './pr-attention-groups';
-import {
-    authorMatchesPrTeamRosterEntry,
-    filterPullRequestsByPrTeamRoster,
-    getPrTeamIdentityKey,
-    pullRequestMatchesPrTeamRoster,
-} from '@plusplusoneplusplus/coc-client';
 
 export type PrStatus = 'open' | 'closed' | 'merged' | 'draft';
 
@@ -19,22 +13,6 @@ export interface PrIdentity {
     displayName?: string;
     email?: string;
     avatarUrl?: string;
-}
-
-export interface PrCoworkerRosterEntry {
-    id: string;
-    displayName: string;
-    email?: string;
-    avatarUrl?: string;
-    addedAt: string;
-}
-
-export interface PrCoworkerRosterCandidate {
-    id: string;
-    displayName: string;
-    email?: string;
-    avatarUrl?: string;
-    prCount: number;
 }
 
 export interface Reviewer {
@@ -165,84 +143,6 @@ export interface PullRequest {
     diffStats?: PullRequestDiffStats;
     /** Auto-merge configuration and state. */
     autoMerge?: PullRequestAutoMerge;
-}
-
-function stringifyIdentityId(id: string | number | undefined): string {
-    if (id === undefined || id === null) return '';
-    return String(id).trim();
-}
-
-function normalizeOptionalIdentityField(value: string | undefined): string | undefined {
-    const trimmed = value?.trim();
-    return trimmed ? trimmed : undefined;
-}
-
-export function getCoworkerRosterIdentityKey(identity: Pick<PrIdentity, 'id' | 'displayName'>): string {
-    return getPrTeamIdentityKey(identity);
-}
-
-export function buildCoworkerRosterCandidates(
-    pullRequests: readonly Pick<PullRequest, 'author'>[],
-): PrCoworkerRosterCandidate[] {
-    const byKey = new Map<string, PrCoworkerRosterCandidate>();
-
-    for (const pr of pullRequests) {
-        const author = pr.author;
-        const displayName = author?.displayName?.trim();
-        if (!author || !displayName) continue;
-
-        const key = getCoworkerRosterIdentityKey(author);
-        if (!key) continue;
-
-        const existing = byKey.get(key);
-        if (existing) {
-            existing.prCount += 1;
-            existing.email ??= normalizeOptionalIdentityField(author.email);
-            existing.avatarUrl ??= normalizeOptionalIdentityField(author.avatarUrl);
-            continue;
-        }
-
-        const email = normalizeOptionalIdentityField(author.email);
-        const avatarUrl = normalizeOptionalIdentityField(author.avatarUrl);
-        byKey.set(key, {
-            id: stringifyIdentityId(author.id),
-            displayName,
-            ...(email ? { email } : {}),
-            ...(avatarUrl ? { avatarUrl } : {}),
-            prCount: 1,
-        });
-    }
-
-    return [...byKey.values()].sort((a, b) => {
-        const leftName = a.displayName.toLowerCase();
-        const rightName = b.displayName.toLowerCase();
-        if (leftName < rightName) return -1;
-        if (leftName > rightName) return 1;
-        if (a.id < b.id) return -1;
-        if (a.id > b.id) return 1;
-        return 0;
-    });
-}
-
-export function authorMatchesCoworkerRosterEntry(
-    author: PrIdentity | undefined,
-    entry: Pick<PrCoworkerRosterEntry, 'id' | 'displayName'>,
-): boolean {
-    return authorMatchesPrTeamRosterEntry(author, entry);
-}
-
-export function pullRequestMatchesCoworkerRoster(
-    pr: Pick<PullRequest, 'author'>,
-    roster: readonly Pick<PrCoworkerRosterEntry, 'id' | 'displayName'>[],
-): boolean {
-    return pullRequestMatchesPrTeamRoster(pr, roster);
-}
-
-export function filterPullRequestsByCoworkerRoster<T extends Pick<PullRequest, 'author'>>(
-    pullRequests: readonly T[],
-    roster: readonly Pick<PrCoworkerRosterEntry, 'id' | 'displayName'>[],
-): T[] {
-    return filterPullRequestsByPrTeamRoster(pullRequests, roster);
 }
 
 export interface StatusBadge {

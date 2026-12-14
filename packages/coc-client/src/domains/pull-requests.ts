@@ -2,15 +2,9 @@ import type {
   ClassificationBatchStatusQuery,
   ClassificationBatchStatusResponse,
   ClassificationStatusResponse,
-  AddPullRequestCoworkerRosterEntryRequest,
   ClassifyDiffRequest,
   ClassifyDiffResponse,
   ProviderConfigRequest,
-  PullRequestCoworkerCandidateSearchQuery,
-  PullRequestCoworkerCandidateSearchResponse,
-  PullRequestCoworkerRosterResponse,
-  PrReviewHistoryResponse,
-  PrSuggestionsResponse,
   PullRequestChatBinding,
   PullRequestChatBindingListResponse,
   PullRequestChatFreshResponse,
@@ -22,8 +16,6 @@ import type {
   RecordRecentOpenedPullRequestRequest,
   SavePullRequestReviewProgressRequest,
   SanitizedProviderConfigResponse,
-  TeamPrAutoClassificationRequest,
-  TeamPrAutoClassificationResponse,
 } from '../contracts';
 import type { CocRequestOptions, NormalizedCocClientOptions, RequestAdapter } from '../types';
 import { encodePathSegment } from '../url';
@@ -97,18 +89,6 @@ function serializeClassificationBatchStatusQuery(query: ClassificationBatchStatu
   };
 }
 
-function serializeCoworkerCandidateQuery(query: PullRequestCoworkerCandidateSearchQuery): CocRequestOptions['query'] {
-  return {
-    workspaceId: query.workspaceId,
-    repoId: query.repoId,
-    query: query.query,
-    status: query.status,
-    scope: query.scope,
-    top: query.top,
-    includeRoster: query.includeRoster === true ? 'true' : undefined,
-  };
-}
-
 export class PullRequestsClient {
   constructor(
     private readonly transport: RequestAdapter,
@@ -179,60 +159,6 @@ export class PullRequestsClient {
       {
         method: 'DELETE',
         query: serializeOriginPrStateQuery(options),
-        signal: options?.signal,
-      },
-    );
-  }
-
-  listCoworkerRosterForOrigin(originId: string, options?: OriginPrStateOptions): Promise<PullRequestCoworkerRosterResponse> {
-    return this.transport.request<PullRequestCoworkerRosterResponse>(
-      `/origins/${encodePathSegment(originId)}/pull-requests/coworker-roster`,
-      {
-        query: serializeOriginPrStateQuery(options),
-        signal: options?.signal,
-      },
-    );
-  }
-
-  addCoworkerToRosterForOrigin(
-    originId: string,
-    entry: AddPullRequestCoworkerRosterEntryRequest,
-    options?: OriginPrStateOptions,
-  ): Promise<PullRequestCoworkerRosterResponse> {
-    return this.transport.request<PullRequestCoworkerRosterResponse>(
-      `/origins/${encodePathSegment(originId)}/pull-requests/coworker-roster`,
-      {
-        method: 'POST',
-        body: withOriginPrStateBody({ ...entry }, options),
-        signal: options?.signal,
-      },
-    );
-  }
-
-  removeCoworkerFromRosterForOrigin(
-    originId: string,
-    coworkerKey: string,
-    options?: OriginPrStateOptions,
-  ): Promise<PullRequestCoworkerRosterResponse> {
-    return this.transport.request<PullRequestCoworkerRosterResponse>(
-      `/origins/${encodePathSegment(originId)}/pull-requests/coworker-roster/${encodePathSegment(coworkerKey)}`,
-      {
-        method: 'DELETE',
-        query: serializeOriginPrStateQuery(options),
-        signal: options?.signal,
-      },
-    );
-  }
-
-  searchCoworkerCandidatesForOrigin(
-    originId: string,
-    query: PullRequestCoworkerCandidateSearchQuery & { workspaceId: string; repoId?: string },
-    options?: Pick<CocRequestOptions, 'signal'>,
-  ): Promise<PullRequestCoworkerCandidateSearchResponse> {
-    return this.transport.request<PullRequestCoworkerCandidateSearchResponse>(
-      `/origins/${encodePathSegment(originId)}/pull-requests/coworker-candidates`,
-      {
-        query: serializeCoworkerCandidateQuery(query),
         signal: options?.signal,
       },
     );
@@ -391,22 +317,6 @@ export class PullRequestsClient {
     );
   }
 
-  /** Trigger bounded Team PR auto-classification under a canonical origin. */
-  autoClassifyTeamForOrigin(
-    originId: string,
-    body: TeamPrAutoClassificationRequest,
-    options?: OriginPrStateOptions,
-  ): Promise<TeamPrAutoClassificationResponse> {
-    return this.transport.request<TeamPrAutoClassificationResponse>(
-      `/origins/${encodePathSegment(originId)}/pull-requests/team-auto-classification`,
-      {
-        method: 'POST',
-        body: withOriginPrStateBody({ ...body }, options),
-        signal: options?.signal,
-      },
-    );
-  }
-
   /** Get persisted PR pop-out reviewer progress for a canonical origin. */
   getReviewProgressForOrigin(
     originId: string,
@@ -438,43 +348,6 @@ export class PullRequestsClient {
       {
         method: 'PUT',
         body: withOriginPrStateBody({ ...body }, options),
-        signal: options?.signal,
-      },
-    );
-  }
-
-  // ── PR review suggestions ──────────────────────────────────────
-
-  /** Get cached PR suggestions under a canonical origin. */
-  getSuggestionsForOrigin(originId: string, options?: OriginPrStateOptions): Promise<PrSuggestionsResponse> {
-    return this.transport.request<PrSuggestionsResponse>(
-      `/origins/${encodePathSegment(originId)}/pull-requests/suggestions`,
-      {
-        query: serializeOriginPrStateQuery(options),
-        signal: options?.signal,
-      },
-    );
-  }
-
-  /** Refresh the cached review history under a canonical origin using a selected workspace. */
-  refreshReviewHistoryForOrigin(originId: string, options?: OriginPrStateOptions): Promise<PrReviewHistoryResponse> {
-    return this.transport.request<PrReviewHistoryResponse>(
-      `/origins/${encodePathSegment(originId)}/pull-requests/review-history/refresh`,
-      {
-        method: 'POST',
-        query: serializeOriginPrStateQuery(options),
-        signal: options?.signal,
-      },
-    );
-  }
-
-  /** Refresh PR suggestions by re-ranking origin-scoped review history via LLM. */
-  refreshSuggestionsForOrigin(originId: string, options?: OriginPrStateOptions): Promise<PrSuggestionsResponse> {
-    return this.transport.request<PrSuggestionsResponse>(
-      `/origins/${encodePathSegment(originId)}/pull-requests/suggestions/refresh`,
-      {
-        method: 'POST',
-        query: serializeOriginPrStateQuery(options),
         signal: options?.signal,
       },
     );
