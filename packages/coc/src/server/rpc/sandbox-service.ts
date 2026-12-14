@@ -1,48 +1,36 @@
-import { create } from '@bufbuild/protobuf';
-import { timestampFromDate } from '@bufbuild/protobuf/wkt';
 import { Code, ConnectError, type ConnectRouter, type ServiceImpl } from '@connectrpc/connect';
 import {
-    SandboxCapacityState, SandboxChatSchema, SandboxPullRequestOutcome, SandboxPullRequestResultSchema, SandboxPullRequestSchema,
-    SandboxSchema, SandboxService, SandboxState, type Sandbox,
+    applyModeJson, applyResultMessage, capacityMessage, closeCheckMessage, createSandboxRequestJson, pullRequestResultMessage,
+    sandboxMessage, sandboxOverviewMessage, sandboxThreadMessage, SandboxService,
 } from '@plusplusoneplusplus/coc-api';
-import type { SandboxManagerStatus, SandboxOverviewRow, SandboxPullRequestsResponse } from '@plusplusoneplusplus/coc-client';
-import { loopbackJson } from './loopback';
+import type { CreateSandboxRequest, SandboxInfo, StartRemoteProjectChatRequest } from '@plusplusoneplusplus/coc-client';
+import { SandboxError, type SandboxService as SandboxHost } from '../sandboxes/sandbox-service';
+import type { RemoteProjectChats } from '../sandboxes/remote-project-chats';
 
+/**
+ * The sandbox host and the project-thread links, once the server made them
+ * (both need a data dir and a process store). Filled in after routes are
+ * registered, so the handlers read it on every call.
+ */
 export interface SandboxServiceDeps {
-    /** This server's own REST base URL; every call goes through its sandbox routes. */
-    getLocalBaseUrl: () => string;
+    host?: SandboxHost;
+    threads?: RemoteProjectChats;
 }
 
-const STATE: Record<string, SandboxState> = {
-    preparing: SandboxState.PREPARING, ready: SandboxState.READY, failed: SandboxState.FAILED, parked: SandboxState.PARKED,
-};
-const CAPACITY: Record<SandboxManagerStatus['state'], SandboxCapacityState> = {
-    'ok': SandboxCapacityState.OK, 'full': SandboxCapacityState.FULL, 'low-disk': SandboxCapacityState.LOW_DISK, 'hosting-off': SandboxCapacityState.OFF,
-};
-const OUTCOME: Record<string, SandboxPullRequestOutcome> = {
-    'created': SandboxPullRequestOutcome.CREATED, 'existing': SandboxPullRequestOutcome.EXISTING, 'no-changes': SandboxPullRequestOutcome.NO_CHANGES,
-    'uncommitted': SandboxPullRequestOutcome.UNCOMMITTED, 'failed': SandboxPullRequestOutcome.FAILED,
+const CODE: Record<number, Code> = {
+    400: Code.InvalidArgument, 403: Code.PermissionDenied, 404: Code.NotFound, 409: Code.FailedPrecondition,
+    429: Code.ResourceExhausted, 502: Code.Unavailable, 503: Code.Unavailable, 507: Code.ResourceExhausted,
 };
 
-const time = (iso?: string) => {
-    const ms = iso ? Date.parse(iso) : NaN;
-    return Number.isFinite(ms) ? timestampFromDate(new Date(ms)) : undefined;
-};
-
-export function toSandbox(row: SandboxOverviewRow): Sandbox {
-    return create(SandboxSchema, {
-        id: row.id, title: row.title, state: STATE[row.status] ?? SandboxState.UNSPECIFIED, branch: row.branch,
-        repos: row.repos, availableRepos: row.availableRepos ?? [],
-        local: row.usedBy.local, serverId: row.usedBy.server ?? '', serverLabel: row.usedBy.serverLabel ?? '',
-        projectId: row.usedBy.projectId ?? '', projectName: row.usedBy.projectName ?? '',
-        chats: row.chats.map(c => create(SandboxChatSchema, {
-            chatId: c.processId, title: c.title ?? '', status: c.status, waitingOnYou: (c.pendingAskUserCount ?? 0) > 0,
-            parentChatId: c.parentProcessId ?? '', activityAt: time(c.activityAt), promptPreview: c.promptPreview ?? '',
-        })),
-        pullRequests: (row.pullRequests ?? []).map(p => create(SandboxPullRequestSchema, { repo: p.name, url: p.url })),
-        sizeBytes: BigInt(Math.max(0, Math.round(row.sizeBytes ?? 0))),
-        createdAt: time(row.createdAt), activityAt: time(row.activityAt), parkedAt: time(row.parkedAt), error: row.error ?? '',
-    });
+/** A SandboxError's HTTP status becomes its Connect code; anything else is Internal. */
+async function run<T>(work: () => Promise<T>): Promise<T> {
+    try {
+        return await work();
+    } catch (error) {
+        if (error instanceof ConnectError) {throw error;}
+        if (error instanceof SandboxError) {throw new ConnectError(error.message, CODE[error.status] ?? Code.Internal);}
+        throw new ConnectError(error instanceof Error ? error.message : String(error), Code.Internal);
+    }
 }
 
 const sandboxId = (id: string) => {
@@ -51,58 +39,107 @@ const sandboxId = (id: string) => {
 };
 
 export function createSandboxService(deps: SandboxServiceDeps): ServiceImpl<typeof SandboxService> {
-    const call = <T>(pathname: string, method = 'GET', body?: unknown) => loopbackJson<T>(deps.getLocalBaseUrl(), pathname, method, body);
-    const overview = async () => (await call<{ sandboxes: SandboxOverviewRow[] }>('/api/sandboxes/overview')).sandboxes;
-    /** The overview row is what carries who uses a sandbox, so answers after a change re-read it. */
-    const reread = async (id: string) => {
-        const row = (await overview()).find(r => r.id === id);
-        if (!row) {throw new ConnectError(`sandbox ${id} not found`, Code.NotFound);}
-        return toSandbox(row);
+    const host = () => {
+        if (!deps.host) {throw new ConnectError('This server does not host sandboxes', Code.Unavailable);}
+        return deps.host;
+    };
+    /** Reads another server's sandboxes: only while hosting is on. */
+    const hosting = () => {
+        const h = host();
+        if (!h.enabled) {throw new ConnectError('This server does not host sandboxes', Code.PermissionDenied);}
+        return h;
+    };
+    const threads = () => {
+        if (!deps.threads) {throw new ConnectError('Sandbox threads are unavailable on this server', Code.Unavailable);}
+        return deps.threads;
+    };
+    const projectId = (id: string) => {
+        if (!id) {throw new ConnectError('a project id is required', Code.InvalidArgument);}
+        return id;
+    };
+
+    /** A full sandbox plus who uses it (server label, project name), as the Admin list shows it. */
+    const full = async (info: SandboxInfo) => {
+        const message = sandboxMessage(info);
+        const row = (await host().overview().catch(() => [])).find(r => r.id === info.id);
+        if (row) {
+            message.serverLabel = row.usedBy.serverLabel ?? '';
+            message.projectName = row.usedBy.projectName ?? '';
+            message.activityAt = sandboxOverviewMessage(row).activityAt;
+        }
+        return message;
     };
 
     return {
-        async listSandboxes() {
-            return { sandboxes: (await overview()).map(toSandbox) };
-        },
+        listSandboxes: req => run(async () => req.origin
+            ? { sandboxes: (await hosting().list(req.origin)).map(sandboxMessage) }
+            : { sandboxes: (await host().overview()).map(sandboxOverviewMessage) }),
 
-        async getSandboxCapacity() {
-            const s = await call<SandboxManagerStatus>('/api/sandboxes/status');
+        getSandboxCapacity: () => run(async () => capacityMessage(await host().status())),
+
+        createSandbox: req => run(async () => ({
+            sandbox: sandboxMessage(await host().create(createSandboxRequestJson(req) as CreateSandboxRequest)),
+        })),
+
+        getSandbox: req => run(async () => {
+            const id = sandboxId(req.id);
+            const sandbox = await hosting().get(id);
+            if (!sandbox || sandbox.status === 'removed') {throw new ConnectError('Sandbox not found', Code.NotFound);}
             return {
-                state: CAPACITY[s.state] ?? SandboxCapacityState.UNSPECIFIED,
-                max: s.capacity.max, active: s.capacity.active, preparing: s.capacity.preparing, parked: s.capacity.parked,
-                maxPerRepo: s.perRepo.default, location: s.disk.location,
-                freeBytes: BigInt(Math.max(0, Math.round(s.disk.freeBytes ?? 0))), minFreeBytes: BigInt(Math.round(s.disk.minFreeBytes)),
+                sandbox: sandboxMessage(sandbox),
+                closeCheck: req.closeCheck ? closeCheckMessage(await host().closeCheck(id)) : undefined,
             };
-        },
+        }),
 
-        async restoreSandbox(req) {
-            const id = sandboxId(req.id);
-            await call(`/api/sandboxes/${id}/restore`, 'POST');
-            return { sandbox: await reread(id) };
-        },
+        restoreSandbox: req => run(async () => ({ sandbox: await full(await host().restore(sandboxId(req.id))) })),
 
-        async addSandboxRepo(req) {
-            const id = sandboxId(req.id);
+        addSandboxRepo: req => run(async () => {
             if (!req.repo) {throw new ConnectError('a repo is required', Code.InvalidArgument);}
-            await call(`/api/sandboxes/${id}/repos`, 'POST', { repo: req.repo });
-            return { sandbox: await reread(id) };
-        },
+            return { sandbox: await full((await host().addRepo(sandboxId(req.id), req.repo)).sandbox) };
+        }),
 
-        async createSandboxPullRequests(req) {
-            const id = sandboxId(req.id);
-            const { results } = await call<SandboxPullRequestsResponse>(`/api/sandboxes/${id}/pr`, 'POST', {});
-            return {
-                results: results.map(r => create(SandboxPullRequestResultSchema, {
-                    repo: r.name, outcome: OUTCOME[r.outcome] ?? SandboxPullRequestOutcome.UNSPECIFIED, url: r.url ?? '', error: r.error ?? '',
-                })),
+        createSandboxPullRequests: req => run(async () => {
+            const { sandbox, results } = await host().createPullRequests(sandboxId(req.id), {
+                ...(req.title ? { title: req.title } : {}), ...(req.body ? { body: req.body } : {}), ...(req.draft ? { draft: true } : {}),
+            });
+            return { sandbox: sandboxMessage(sandbox), results: results.map(pullRequestResultMessage) };
+        }),
+
+        parkSandbox: req => run(async () => ({
+            sandbox: sandboxMessage(await host().park(sandboxId(req.id), { stopChats: req.stopChats })),
+        })),
+
+        deleteSandbox: req => run(async () => ({
+            sandbox: sandboxMessage(await host().remove(sandboxId(req.id), { force: req.force, purge: req.purge })),
+        })),
+
+        listSandboxThreads: req => run(async () => ({
+            threads: (await threads().list(projectId(req.projectId))).map(sandboxThreadMessage),
+        })),
+
+        createSandboxThread: req => run(async () => {
+            const body: StartRemoteProjectChatRequest = {
+                content: req.content,
+                ...(req.mode === 'ask' || req.mode === 'autopilot' ? { mode: req.mode } : {}),
+                ...(req.provider ? { provider: req.provider } : {}), ...(req.model ? { model: req.model } : {}),
+                ...(req.reasoningEffort ? { reasoningEffort: req.reasoningEffort } : {}),
+                ...(req.effortTier ? { effortTier: req.effortTier } : {}), ...(req.title ? { title: req.title } : {}),
             };
-        },
+            return { thread: sandboxThreadMessage(await threads().start(projectId(req.projectId), body)) };
+        }),
 
-        async deleteSandbox(req) {
-            const id = sandboxId(req.id);
-            await call(`/api/sandboxes/${id}${req.force ? '?force=true' : ''}`, 'DELETE');
+        applySandboxThread: req => run(async () => {
+            const mode = applyModeJson(req.mode);
+            const results = await threads().apply(projectId(req.projectId), sandboxId(req.id), mode ? { mode } : {});
+            return { results: results.map(applyResultMessage) };
+        }),
+
+        deleteSandboxThread: req => run(async () => {
+            if (!await threads().remove(projectId(req.projectId), sandboxId(req.id))) {
+                throw new ConnectError('Remote chat not found', Code.NotFound);
+            }
             return {};
-        },
+        }),
     };
 }
 
