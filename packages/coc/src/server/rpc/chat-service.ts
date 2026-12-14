@@ -21,6 +21,7 @@ import type { ChatActions } from '../processes/chat-actions';
 import type { SkillOps } from '../skills/skill-ops';
 import type { QueueOps } from '../queue/queue-ops';
 import { chatQueueOf, getQueue, isChatQueuePath, queueCall, queueTaskIdOf, updateChatQueue, updateQueue } from './queue-rpc';
+import type { PromptSuggestionOps } from '../processes/prompt-suggestion-ops';
 
 export interface ChatServiceDeps {
     /** Delay before the startup search warm-up; negative turns it off (tests). Default 15 s. */
@@ -43,6 +44,8 @@ export interface ChatServiceDeps {
     skills?: Pick<SkillOps, 'list'>;
     /** Queue reads and controls for GetQueue, UpdateQueue and UpdateChat's queue.* paths; those are Unimplemented without it. */
     queue?: QueueOps;
+    /** Inline prompt completion for CompletePrompt; it answers no completion without it. */
+    promptSuggestions?: PromptSuggestionOps;
 }
 
 const UPDATE_ERROR_CODES: Record<ChatUpdateError['status'], Code> = { 400: Code.InvalidArgument, 404: Code.NotFound, 409: Code.FailedPrecondition };
@@ -751,6 +754,12 @@ export function registerChatService(router: ConnectRouter, deps: ChatServiceDeps
 
         getQueue: (req) => getQueue(queueOps(), req),
         updateQueue: (req) => updateQueue(queueOps(), req),
+        async completePrompt(req) {
+            const result = await deps.promptSuggestions?.complete({
+                prefix: req.prefix, workspaceId: req.projectId, processId: req.chatId, surface: req.surface, mode: req.mode,
+            });
+            return { completion: result?.completion ?? '', source: result?.source ?? '', historySource: result?.historySource ?? '' };
+        },
 
         async compactChat(req) {
             await load(req.chatId);
