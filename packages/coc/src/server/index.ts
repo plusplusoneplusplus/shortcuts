@@ -87,7 +87,7 @@ import { createEventService, EventService } from '@plusplusoneplusplus/coc-api';
 import { createChatPullRequests } from './rpc/chat-pull-requests';
 import { registerAutomationService } from './rpc/automation-service';
 import { createChatAutomations } from './rpc/chat-automations';
-import { registerRepoService } from './rpc/repo-service';
+import { registerFileService } from './rpc/file-service';
 import { registerGitService } from './rpc/git-service';
 import { originIdResolver, registerPullRequestService } from './rpc/pull-request-service';
 import { registerWorkItemService } from './rpc/work-item-service';
@@ -1042,7 +1042,7 @@ export async function createExecutionServer(options: ExecutionServerOptions = {}
         router.service(EventService, createEventService({
             watchChats: chatRpc.watchChats, watchChat: chatRpc.watchChat, watchProjects: projectRpc.watchProjects, watchMessages: messagingRpc.watchMessages,
         }));
-        registerRepoService(router, { getLocalBaseUrl: () => localBaseUrl });
+        registerFileService(router, { getLocalBaseUrl: () => localBaseUrl });
         registerGitService(router, { getLocalBaseUrl: () => localBaseUrl, store, dataDir, getWsServer: () => wsServer, notesGitTimerManager });
         registerPullRequestService(router, {
             getLocalBaseUrl: () => localBaseUrl,

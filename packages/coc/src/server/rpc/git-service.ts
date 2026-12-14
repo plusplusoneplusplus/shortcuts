@@ -529,7 +529,7 @@ export function createGitService(deps: GitServiceDeps): ServiceImpl<typeof GitSe
         },
 
         async readRevision(req) {
-            if (!req.notes) {throw new ConnectError('ReadRevision is only on notes for now; use RepoService.ReadFile', Code.InvalidArgument);}
+            if (!req.notes) {throw new ConnectError('ReadRevision is only on notes for now; use FileService.GetFile', Code.InvalidArgument);}
             return notes(req.repoId, async ops => ({ content: await ops.readRevision(req.sha, req.path) }));
         },
 

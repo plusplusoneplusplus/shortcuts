@@ -17,7 +17,7 @@ export * from './gen/coc/v1/event_pb';
 export * from './gen/coc/v1/provider_pb';
 export * from './gen/coc/v1/pull_request_pb';
 export * from './gen/coc/v1/remote_server_pb';
-export * from './gen/coc/v1/repo_pb';
+export * from './gen/coc/v1/file_pb';
 export * from './gen/coc/v1/git_pb';
 export * from './gen/coc/v1/sandbox_pb';
 export * from './gen/coc/v1/automation_pb';

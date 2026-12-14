@@ -21,9 +21,10 @@ import { EventService } from '../gen/coc/v1/event_pb';
 import { createEventService } from '../events';
 import { createMockMessagingService, MockMessaging } from './mock-messaging';
 import { defaultMockData, type MockData } from './fixtures';
-import { RepoService } from '../gen/coc/v1/repo_pb';
+import { FileService } from '../gen/coc/v1/file_pb';
+import { createMockFileService } from './mock-files';
 import { GitService } from '../gen/coc/v1/git_pb';
-import { createMockGitService, createMockRepoService, defaultMockRepos, type MockRepo } from './mock-repo';
+import { createMockGitService, defaultMockRepos, type MockRepo } from './mock-repo';
 import { PullRequestService } from '../gen/coc/v1/pull_request_pb';
 import { createMockPullRequestService, defaultMockPullRequests, type MockPullRequest } from './mock-pull-requests';
 import { WorkItemService, type WorkItem } from '../gen/coc/v1/work_item_pb';
@@ -813,7 +814,7 @@ export function createMockServices(options: MockServiceOptions = {}) {
     const messagingState = new MockMessaging(new Date(), delayMs);
     const messaging = createMockMessagingService(messagingState);
     const repos = options.repos ?? defaultMockRepos();
-    const repo = createMockRepoService(repos);
+    const files = createMockFileService(repos);
     const git = createMockGitService(repos);
     const pullRequests = createMockPullRequestService(options.pullRequests ?? defaultMockPullRequests());
     // A work item run works in a chat in its repo, as on the real server.
@@ -854,7 +855,7 @@ export function createMockServices(options: MockServiceOptions = {}) {
         router.service(ProjectService, project);
         router.service(ProviderService, provider);
         router.service(ChatService, chat);
-        router.service(RepoService, repo);
+        router.service(FileService, files);
         router.service(GitService, git);
         router.service(PullRequestService, pullRequests);
         router.service(WorkItemService, workItems);
@@ -868,5 +869,5 @@ export function createMockServices(options: MockServiceOptions = {}) {
         router.service(EventService, events);
     };
 
-    return { store, messaging: messagingState, routes, services: [ServerService, ProjectService, ProviderService, ChatService, DeviceService, DocumentService, AutomationService, RepoService, GitService, PullRequestService, WorkItemService, SandboxService, RemoteServerService, AdminService, SettingService, ExtensionService, EnvironmentService, CommentService, MessagingService, EventService] };
+    return { store, messaging: messagingState, routes, services: [ServerService, ProjectService, ProviderService, ChatService, DeviceService, DocumentService, AutomationService, FileService, GitService, PullRequestService, WorkItemService, SandboxService, RemoteServerService, AdminService, SettingService, ExtensionService, EnvironmentService, CommentService, MessagingService, EventService] };
 }
