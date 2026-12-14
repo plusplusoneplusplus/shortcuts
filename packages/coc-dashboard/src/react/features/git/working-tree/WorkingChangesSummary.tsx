@@ -8,6 +8,7 @@ import { useEffect, useState } from 'react';
 import type { GitWorkingTreeChangesResponse } from '@plusplusoneplusplus/coc-client';
 import { useWorkspaceOwner } from '../../../repos/workspaceOwnerContext';
 import { useCocClient } from '../../../repos/cloneRouting';
+import { gitApi } from '../../../api/git';
 
 /** Distinct changed paths; a file both staged and unstaged counts once, capped untracked files use the server total. */
 export function countWorkingChangeFiles(data: Pick<GitWorkingTreeChangesResponse, 'changes' | 'untrackedTotal'>): number {
@@ -29,7 +30,7 @@ export function WorkingChangesSummary({ workspaceId, attachmentDestinationId }: 
 
     useEffect(() => {
         let live = true;
-        client.git.getWorkingTreeChanges(workspaceId)
+        gitApi(client).getWorkingTreeChanges(workspaceId)
             .then(data => { if (live) setText(formatWorkingChangesSummary(countWorkingChangeFiles(data))); })
             .catch(() => { if (live) setText(null); });
         return () => { live = false; };

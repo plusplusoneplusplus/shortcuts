@@ -2,7 +2,7 @@ import { create, type MessageInitShape } from '@bufbuild/protobuf';
 import { timestampFromDate } from '@bufbuild/protobuf/wkt';
 import { Code, ConnectError, type ServiceImpl } from '@connectrpc/connect';
 import {
-    BranchSchema, ChangeStage, CommitSchema, FileChangeSchema, FileStatus, GitService, ResetMode,
+    BranchSchema, ChangeStage, CommitSchema, CompareBase, FileChangeSchema, FileStatus, GitService, ResetMode,
     RunResponseSchema, type Branch, type Commit, type FileChange, type RunRequest,
 } from '../gen/coc/v1/git_pb';
 
@@ -236,7 +236,7 @@ export function createMockGitService(repos: Record<string, MockRepo>): ServiceIm
                 return { branch: 'main', changes: [...n.changes.keys()].map(path => create(FileChangeSchema, { path, status: FileStatus.MODIFIED, stage: ChangeStage.UNSTAGED })) };
             }
             const r = repo(req.repoId);
-            return { branch: r.branch, upstream: r.upstream, ahead: r.ahead, behind: r.behind, changes: r.changes, operation: r.operation ?? '' };
+            return { branch: r.branch, upstream: r.upstream, ahead: r.ahead, behind: r.behind, changes: req.skipChanges ? [] : r.changes, operation: r.operation ?? '', rootPath: `/mock/${req.repoId}` };
         },
         diff(req) {
             if (req.notes) {
@@ -279,7 +279,38 @@ export function createMockGitService(repos: Record<string, MockRepo>): ServiceIm
             return { content };
         },
         listBranches(req) {
-            return { branches: repo(req.repoId).branches.filter(b => b.remote === req.remote) };
+            const all = repo(req.repoId).branches.filter(b => b.remote === req.remote && (!req.query || b.name.includes(req.query)));
+            const start = Number.parseInt(req.pageToken || '0', 10) || 0;
+            const end = start + Math.min(req.pageSize > 0 ? req.pageSize : 100, 500);
+            return { branches: all.slice(start, end), nextPageToken: end < all.length ? String(end) : '', totalCount: all.length };
+        },
+        compare(req) {
+            const r = repo(req.repoId);
+            const base = req.base === CompareBase.UPSTREAM ? CompareBase.UPSTREAM : CompareBase.DEFAULT_BRANCH;
+            const unpushed = r.commits.slice(0, r.ahead);
+            if (!unpushed.length) {return { onBase: true, branch: r.branch, base, baseRef: r.upstream };}
+            const files = unpushed.flatMap(c => c.files);
+            return {
+                branch: r.branch, base, baseRef: r.upstream, headRef: 'HEAD',
+                headSha: unpushed[0].commit.sha, baseSha: r.commits[r.ahead]?.commit.sha ?? '', mergeBase: r.commits[r.ahead]?.commit.sha ?? '',
+                commitCount: unpushed.length, fileCount: files.length, files, commits: unpushed.map(c => c.commit),
+                additions: files.reduce((n, f) => n + f.additions, 0), deletions: files.reduce((n, f) => n + f.deletions, 0),
+            };
+        },
+        blame(req) {
+            const r = repo(req.repoId);
+            const text = r.files[need(req.path, 'path')];
+            const head = r.commits[0]?.commit;
+            if (text === undefined || !head) {return {};}
+            return {
+                lines: text.replace(/\n$/, '').split('\n').map(line => ({ sha: head.sha, text: line })),
+                commits: [create(CommitSchema, { ...head, file: create(FileChangeSchema, { path: req.path }) })],
+            };
+        },
+        getOperation(req) {
+            repo(req.repoId);
+            if (!req.id) {return {};}
+            return { operation: { id: req.id, kind: 'pull', status: 'success', startedAt: timestampFromDate(new Date()), finishedAt: timestampFromDate(new Date()) } };
         },
         run(req: RunRequest): Answer {
             if (req.notes) {return mockNotesRun(notes(req.repoId), req.op, shaFor);}
