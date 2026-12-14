@@ -15,6 +15,7 @@ pub mod queue;
 pub mod relay;
 pub mod schema;
 mod schema_sql;
+mod search_index;
 mod sql;
 pub mod task_group;
 pub mod workspace;
