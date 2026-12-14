@@ -1560,6 +1560,9 @@ export function registerAllRoutes(routes: Route[], opts: RegisterRoutesOptions):
                 onRepoChanged: (workspaceId, action) => {
                     getWsServer()?.broadcastProcessEvent({ type: 'workspace-topology-changed', workspaceId, action, timestamp: Date.now() });
                 },
+                onProjectsReordered: () => {
+                    getWsServer()?.broadcastProcessEvent({ type: 'project-order-changed', timestamp: Date.now() });
+                },
             },
             ...(agentProvidersContext ? { providers: {
                 agentProviders: agentProvidersContext,

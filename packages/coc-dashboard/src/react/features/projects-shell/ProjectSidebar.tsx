@@ -10,7 +10,7 @@
  * remembered in localStorage. Double-click the edge to reset it.
  */
 
-import { useState, type ReactNode, type KeyboardEvent } from 'react';
+import { useState, type DragEvent, type ReactNode, type KeyboardEvent } from 'react';
 import { cn } from '../../ui';
 import { useQuickSwitcherEnabled } from '../../hooks/feature-flags/useQuickSwitcherEnabled';
 import { openQuickSwitcher } from '../../layout/quick-switcher/quickSwitcherEvents';
@@ -31,6 +31,7 @@ import {
     chatHash,
     pinKey,
     projectHash,
+    reorderIds,
     resolvePinned,
     type ProjectSection,
     type ShellChat,
@@ -64,6 +65,12 @@ export interface ProjectSidebarProps {
     /** Selection ids of projects with chats running or queued. */
     runningProjects?: ReadonlySet<string>;
     onTogglePin: (key: string) => void;
+    /**
+     * A project was dragged (or moved with Alt+Up/Down) within its list: the
+     * list's projects and their new order, by selection id. Only projects whose
+     * server keeps an order (`sortOrder` set) can move. Without it, rows don't drag.
+     */
+    onReorderProjects?: (projects: ShellProject[], newOrder: string[]) => void;
     onNewProject: () => void;
     /** Archived projects, listed under a collapsed Archived section. */
     archived?: ShellProject[];
@@ -141,7 +148,7 @@ function readOpen(key: string): boolean {
 }
 
 export function ProjectSidebar({
-    projectSections, repos, recents, route, activeSelectionId, inboxCount, messagesUnread = null, pinned, runningProjects, onTogglePin,
+    projectSections, repos, recents, route, activeSelectionId, inboxCount, messagesUnread = null, pinned, runningProjects, onTogglePin, onReorderProjects,
     onNewProject, footer, className, macTitleBar = false, titleBarNav, archived = [], onProjectAction, onRenameProject,
 }: ProjectSidebarProps) {
     const quickSwitcherEnabled = useQuickSwitcherEnabled();
@@ -178,6 +185,62 @@ export function ProjectSidebar({
             return !open;
         });
     };
+    // Drag to reorder: a row moves only within its own list (Pinned per server, or one server's section).
+    const [dragging, setDragging] = useState<{ list: string; id: string } | null>(null);
+    const [dropAt, setDropAt] = useState<{ id: string; position: 'above' | 'below' } | null>(null);
+    const endDrag = () => { setDragging(null); setDropAt(null); };
+    /** Props that make a row draggable within `list` (the projects of one list, in order). */
+    const reorderProps = (listKey: string, list: ShellProject[], project: ShellProject) => {
+        if (!onReorderProjects || project.sortOrder === undefined || list.length < 2) {return {};}
+        const ids = list.map(p => p.selectionId);
+        const move = (next: string[] | null) => { if (next) {onReorderProjects(list, next);} };
+        return {
+            draggable: true,
+            'data-reorderable': 'true',
+            onDragStart: (e: DragEvent<HTMLDivElement>) => {
+                e.dataTransfer.effectAllowed = 'move';
+                setDragging({ list: listKey, id: project.selectionId });
+            },
+            onDragOver: (e: DragEvent<HTMLDivElement>) => {
+                if (!dragging || dragging.list !== listKey) {return;}
+                e.preventDefault();
+                e.dataTransfer.dropEffect = 'move';
+                const rect = e.currentTarget.getBoundingClientRect();
+                const position = e.clientY < rect.top + rect.height / 2 ? 'above' : 'below';
+                if (dropAt?.id !== project.selectionId || dropAt.position !== position) {setDropAt({ id: project.selectionId, position });}
+            },
+            onDrop: (e: DragEvent<HTMLDivElement>) => {
+                if (!dragging || dragging.list !== listKey) {return;}
+                e.preventDefault();
+                const rect = e.currentTarget.getBoundingClientRect();
+                move(reorderIds(ids, dragging.id, project.selectionId, e.clientY < rect.top + rect.height / 2 ? 'above' : 'below'));
+                endDrag();
+            },
+            onDragEnd: endDrag,
+            onKeyDown: (e: KeyboardEvent<HTMLDivElement>) => {
+                if (!e.altKey || (e.key !== 'ArrowUp' && e.key !== 'ArrowDown')) {return;}
+                const at = ids.indexOf(project.selectionId);
+                const target = ids[e.key === 'ArrowUp' ? at - 1 : at + 1];
+                if (!target) {return;}
+                e.preventDefault();
+                move(reorderIds(ids, project.selectionId, target, e.key === 'ArrowUp' ? 'above' : 'below'));
+            },
+        };
+    };
+    /** The line that shows where a dragged row will land. */
+    const dropLine = (project: ShellProject) => dropAt?.id === project.selectionId && dragging && dragging.id !== project.selectionId ? (
+        <span aria-hidden="true" data-testid="projects-drop-line"
+            className={cn('pointer-events-none absolute inset-x-1 z-10 h-0.5 rounded-full bg-[#5b4bdb] dark:bg-[#8577f5]', dropAt.position === 'above' ? '-top-px' : '-bottom-px')} />
+    ) : null;
+    const draggingClass = (project: ShellProject) => dragging?.id === project.selectionId && 'opacity-50';
+    // Pinned projects, one list per server.
+    const pinnedProjectLists = new Map<string, ShellProject[]>();
+    for (const entry of pinnedEntries) {
+        if (entry.kind !== 'project' || entry.project.pinned !== true) {continue;}
+        const listKey = `pinned:${entry.project.baseUrl ?? ''}`;
+        pinnedProjectLists.set(listKey, [...(pinnedProjectLists.get(listKey) ?? []), entry.project]);
+    }
+
     const toggleRepos = persistToggle(REPOS_OPEN_KEY, setReposOpen);
     const toggleArchived = persistToggle(ARCHIVED_OPEN_KEY, setArchivedOpen);
 
@@ -264,8 +327,13 @@ export function ProjectSidebar({
                 {pinnedEntries.length > 0 && (
                     <div data-testid="projects-pinned">
                         <div className={HEADING}><span>Pinned</span></div>
-                        {pinnedEntries.map(entry => (
-                            <div key={entry.key} className="group relative">
+                        {pinnedEntries.map(entry => {
+                            const listKey = entry.kind === 'project' ? `pinned:${entry.project.baseUrl ?? ''}` : '';
+                            const list = pinnedProjectLists.get(listKey);
+                            return (
+                            <div key={entry.key} className={cn('group relative', entry.kind === 'project' && draggingClass(entry.project))}
+                                {...(entry.kind === 'project' && list ? reorderProps(listKey, list, entry.project) : {})}>
+                                {entry.kind === 'project' && dropLine(entry.project)}
                                 {entry.kind === 'project' ? projectRow(entry.project, 'projects-pinned-row') : (
                                     <>
                                         <a href={chatHash(GLOBAL_WORKSPACE_ID, entry.chat.summary.id)} data-testid="projects-pinned-row"
@@ -277,7 +345,8 @@ export function ProjectSidebar({
                                     </>
                                 )}
                             </div>
-                        ))}
+                            );
+                        })}
                     </div>
                 )}
                 <div className={HEADING}>
@@ -303,7 +372,9 @@ export function ProjectSidebar({
                                 </div>
                             )}
                             {section.projects.map(project => (
-                                <div key={project.selectionId} className="group relative">
+                                <div key={project.selectionId} className={cn('group relative', draggingClass(project))}
+                                    {...reorderProps(`section:${section.label}`, section.projects, project)}>
+                                    {dropLine(project)}
                                     {projectRow(project, 'projects-project-row',
                                         project.offline ? <span className="ml-auto text-[11px] text-[#616161]">offline</span> : undefined)}
                                 </div>

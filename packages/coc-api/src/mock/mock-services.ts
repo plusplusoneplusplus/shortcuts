@@ -14,6 +14,7 @@ import { EffortTierSchema, ModelSchema, ProviderQuotaSchema, ProviderSchema, Pro
 import { AutomationRunSchema, AutomationRunStatus, AutomationSchema, AutomationService, AutomationState, type Automation, type AutomationRun } from '../gen/coc/v1/automation_pb';
 import { snippetAround } from '../search';
 import { encodePairingQr } from '../pairing';
+import { MAX_REORDER_PROJECTS, ProjectReorderError, applyProjectReorder, moveProjectToFront, sortProjectsByOrder } from '../project-order';
 import { ServerSchema, ServerService } from '../gen/coc/v1/server_pb';
 import { API_VERSION } from '../api-version';
 import { servedMethods } from '../methods';
@@ -320,7 +321,19 @@ export function createMockServices(options: MockServiceOptions = {}) {
     const store = new MockStore(options.data ?? defaultMockData());
     const delayMs = options.replyDelayMs ?? 60;
     const heartbeatMs = options.heartbeatMs ?? 15_000;
-    const changedProject = (p: Project) => { store.emit({ project: p }); return p; };
+    const changedProject = (p: Project) => { restampProjects(p.id); store.emit({ project: p }); return p; };
+    /** The saved project order (ReorderProjects), as the real server keeps it. */
+    let projectOrder: string[] = [];
+    /** Recompute every sort_order; projects whose place moved (other than `skip`) are sent again. */
+    const restampProjects = (skip?: string) => {
+        sortProjectsByOrder(store.data.projects, projectOrder).forEach((p, i) => {
+            if (p.sortOrder === i) {return;}
+            p.sortOrder = i;
+            if (p.id !== skip) {store.emit({ project: p });}
+        });
+    };
+    restampProjects();
+    const bySortOrder = (a: Project, b: Project) => a.sortOrder - b.sortOrder;
     const startedAt = timestampFromDate(new Date());
     const queues = new Map<string, MockQueueControls>();
     const mockQueue = (repoId: string) => { let q = queues.get(repoId); if (!q) {q = new MockQueueControls(); queues.set(repoId, q);} return q; };
@@ -375,7 +388,7 @@ export function createMockServices(options: MockServiceOptions = {}) {
         ...createMockProjectContext(defaultMockContext(store.data.projects), id => store.project(id)),
         ...createMockChatList(() => store.data.chats),
         listProjects: (req) => {
-            const all = store.data.projects.filter(p => req.includeArchived || !p.archivedAt).sort(byRecent);
+            const all = store.data.projects.filter(p => req.includeArchived || !p.archivedAt).sort(bySortOrder);
             const { items, next } = page(all, req.pageSize, req.pageToken);
             return { projects: items, nextPageToken: next };
         },
@@ -394,7 +407,12 @@ export function createMockServices(options: MockServiceOptions = {}) {
             if (req.updateMask?.paths.includes('environment_id') && !store.data.environments.some(e => e.id === req.project!.environmentId)) {
                 throw new ConnectError(`unknown environment ${req.project.environmentId}`, Code.InvalidArgument);
             }
+            const wasPinned = target.pinned;
             applyMask(target, req.project, req.updateMask, ['name', 'icon', 'color', 'pinned', 'archivedAt', 'repos', 'instructions', 'projectChatModel', 'threadModel', 'usageLimitAutoRetry', 'environmentId']);
+            if (target.pinned !== wasPinned) {
+                // A pin or unpin lands the project on top of its new section.
+                projectOrder = moveProjectToFront(sortProjectsByOrder(store.data.projects, projectOrder).map(p => p.id), target.id);
+            }
             target.updatedAt = timestampFromDate(new Date());
             return { project: changedProject(target) };
         },
@@ -407,7 +425,7 @@ export function createMockServices(options: MockServiceOptions = {}) {
                 return { event: { case: 'removedProjectId', value: id } } as WatchProjectsResponse;
             };
             return watch(store, context.signal, heartbeatMs, { event: { case: 'heartbeat', value: true } } as WatchProjectsResponse,
-                () => [...store.data.projects.filter(visible).sort(byRecent).map(send), { event: { case: 'synced', value: true } } as WatchProjectsResponse],
+                () => [...store.data.projects.filter(visible).sort(bySortOrder).map(send), { event: { case: 'synced', value: true } } as WatchProjectsResponse],
                 (e) => {
                     if (e.removedProjectId) {return removed(e.removedProjectId);}
                     if (!e.project) {return undefined;}
@@ -442,10 +460,23 @@ export function createMockServices(options: MockServiceOptions = {}) {
             return {};
         },
         listEnvironments: () => ({ environments: store.data.environments }),
+        reorderProjects: (req) => {
+            if (req.projectIds.length > MAX_REORDER_PROJECTS) {throw new ConnectError(`at most ${MAX_REORDER_PROJECTS} projects`, Code.InvalidArgument);}
+            const current = sortProjectsByOrder(store.data.projects, projectOrder).map(p => p.id);
+            try {
+                projectOrder = applyProjectReorder(current, req.projectIds);
+            } catch (err) {
+                if (err instanceof ProjectReorderError) {throw new ConnectError(err.message, Code.InvalidArgument);}
+                throw err;
+            }
+            restampProjects();
+            return { projects: store.data.projects.filter(p => !p.archivedAt).sort(bySortOrder) };
+        },
         deleteProject: (req) => {
             store.project(req.id);
             store.data.projects = store.data.projects.filter(p => p.id !== req.id);
             store.emit({ removedProjectId: req.id });
+            restampProjects();
             for (const chat of store.data.chats.filter(c => c.projectId === req.id)) {
                 store.emit({ removedChatId: chat.id });
                 store.touch(chat, { projectId: '', kind: ChatKind.CHAT, parentChatId: '' });
