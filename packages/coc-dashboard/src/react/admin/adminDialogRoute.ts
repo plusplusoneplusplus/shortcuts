@@ -41,7 +41,7 @@ export function isAdminShellHash(hash: string | null | undefined): boolean {
 
 /**
  * Where closing the dialog should land. Restores the last non-admin hash the
- * user was on; a cold deep link (`#admin/database/...` pasted into a fresh tab)
+ * user was on; a cold deep link (`#admin/data` pasted into a fresh tab)
  * has no such hash, so it falls back to the app default instead of a blank screen.
  */
 export function resolveAdminCloseHash(previous: string | null | undefined): string {

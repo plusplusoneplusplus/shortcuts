@@ -1,24 +1,14 @@
 /**
- * Adds endpoint to launch an interactive Copilot CLI resume session
- * from an existing process/session ID.
+ * Adds the endpoint that launches a fresh interactive agent CLI session
+ * in a terminal.
  */
 
 import { spawn, type SpawnOptions } from 'child_process';
-import * as fs from 'fs';
-import * as path from 'path';
-import type { ProcessStore } from '@plusplusoneplusplus/forge';
-import { resolveWorkspaceExecutionContextAsync, translatePathForHostFilesystemAsync } from '@plusplusoneplusplus/coc-core/platform';
+import { translatePathForHostFilesystemAsync } from '@plusplusoneplusplus/coc-core/platform';
 import { sendError, sendJSON, parseBody } from '../core/api-handler';
 import type { Route } from '../types';
-import { readActiveProviderSession } from './active-provider-session';
 
 export type ResumeProvider = 'copilot' | 'codex' | 'claude' | 'opencode' | 'freehand';
-
-export interface LaunchResumeInput {
-    sessionId: string;
-    workingDirectory: string;
-    provider?: ResumeProvider;
-}
 
 export interface LaunchResumeResult {
     launched: boolean;
@@ -26,8 +16,6 @@ export interface LaunchResumeResult {
     terminal?: string;
     reason?: string;
 }
-
-export type ResumeCommandLauncher = (input: LaunchResumeInput) => Promise<LaunchResumeResult>;
 
 /** Normalize an arbitrary value to a concrete resume provider, defaulting to copilot. */
 function normalizeResumeProvider(value: unknown): ResumeProvider {
@@ -38,33 +26,10 @@ function normalizeResumeProvider(value: unknown): ResumeProvider {
         : 'copilot';
 }
 
-/** Return the validated provider, or undefined when the value is not a known provider. */
-function asResumeProvider(value: unknown): ResumeProvider | undefined {
-    return value === 'copilot' || value === 'codex' || value === 'claude' || value === 'opencode' || value === 'freehand' ? value : undefined;
-}
-
 function toNonEmptyString(value: unknown): string | undefined {
     if (typeof value !== 'string') return undefined;
     const trimmed = value.trim();
     return trimmed.length > 0 ? trimmed : undefined;
-}
-
-function parseSessionIdFromResult(result: unknown): string | undefined {
-    if (typeof result !== 'string') return undefined;
-    const trimmed = result.trim();
-    if (!trimmed) return undefined;
-    try {
-        const parsed = JSON.parse(trimmed) as { sessionId?: unknown };
-        return toNonEmptyString(parsed?.sessionId);
-    } catch {
-        return undefined;
-    }
-}
-
-export function extractProcessSessionId(processRecord: any): string | undefined {
-    return toNonEmptyString(processRecord?.sdkSessionId)
-        || toNonEmptyString(processRecord?.sessionId)
-        || parseSessionIdFromResult(processRecord?.result);
 }
 
 function quotePosix(value: string): string {
@@ -73,48 +38,6 @@ function quotePosix(value: string): string {
 
 function quoteWindows(value: string): string {
     return `"${value.replace(/"/g, '""')}"`;
-}
-
-/**
- * Bare, paste-ready resume invocation (no `cd`) for the given provider.
- * `quotedSessionId` must already be shell-quoted for the target platform.
- */
-function buildResumeInvocation(provider: ResumeProvider, quotedSessionId: string): string {
-    if (provider === 'codex') {
-        return `codex resume ${quotedSessionId} --dangerously-bypass-approvals-and-sandbox`;
-    }
-    if (provider === 'claude') {
-        return `claude --dangerously-skip-permissions --resume ${quotedSessionId}`;
-    }
-    if (provider === 'opencode') {
-        return `opencode --resume ${quotedSessionId}`;
-    }
-    if (provider === 'freehand') {
-        return `freehand --resume ${quotedSessionId}`;
-    }
-    return `copilot --yolo --resume ${quotedSessionId}`;
-}
-
-/** Bare provider resume invocation with the session ID shell-quoted for the platform. */
-function buildBareResumeCommand(
-    sessionId: string,
-    provider: ResumeProvider = 'copilot',
-    platform: NodeJS.Platform = process.platform
-): string {
-    const quote = platform === 'win32' ? quoteWindows : quotePosix;
-    return buildResumeInvocation(provider, quote(sessionId));
-}
-
-function buildResumeCommand(
-    sessionId: string,
-    workingDirectory: string,
-    platform: NodeJS.Platform = process.platform,
-    provider: ResumeProvider = 'copilot'
-): string {
-    if (platform === 'win32') {
-        return `cd /d ${quoteWindows(workingDirectory)} && ${buildResumeInvocation(provider, quoteWindows(sessionId))}`;
-    }
-    return `cd ${quotePosix(workingDirectory)} && ${buildResumeInvocation(provider, quotePosix(sessionId))}`;
 }
 
 function escapeAppleScriptString(value: string): string {
@@ -145,47 +68,6 @@ function spawnDetached(command: string, args: string[], extraOptions?: SpawnOpti
         child.once('spawn', finishResolve);
         child.once('error', finishReject);
     });
-}
-
-async function resolveWorkingDirectory(store: ProcessStore, processRecord: any): Promise<string> {
-    const candidates: string[] = [];
-
-    const processWorkingDir = toNonEmptyString(processRecord?.workingDirectory);
-    if (processWorkingDir) {
-        candidates.push(processWorkingDir);
-    }
-
-    const payloadWorkingDir = toNonEmptyString(processRecord?.payload?.workingDirectory);
-    if (payloadWorkingDir) {
-        candidates.push(payloadWorkingDir);
-    }
-
-    const workspaceId = toNonEmptyString(processRecord?.metadata?.workspaceId);
-    if (workspaceId) {
-        const workspaces = await store.getWorkspaces();
-        const workspace = workspaces.find((ws) => ws.id === workspaceId);
-        if (workspace?.rootPath) {
-            candidates.push(workspace.rootPath);
-        }
-    }
-
-    candidates.push(process.cwd());
-
-    for (const candidate of candidates) {
-        try {
-            const executionContext = await resolveWorkspaceExecutionContextAsync(candidate);
-            const resolved = executionContext.kind === 'wsl'
-                ? await translatePathForHostFilesystemAsync(candidate, executionContext)
-                : path.resolve(candidate);
-            if (fs.existsSync(resolved) && fs.statSync(resolved).isDirectory()) {
-                return resolved;
-            }
-        } catch {
-            // Skip invalid directories and try the next candidate.
-        }
-    }
-
-    return process.cwd();
 }
 
 async function tryLinuxTerminalLaunchers(
@@ -232,50 +114,6 @@ async function tryLinuxTerminalLaunchers(
             ? `No supported terminal launcher found (${lastError.message}).`
             : 'No supported terminal launcher found.',
     };
-}
-
-export async function launchResumeCommandInTerminal(input: LaunchResumeInput): Promise<LaunchResumeResult> {
-    const platform = process.platform;
-    const provider = normalizeResumeProvider(input.provider);
-    const terminalWorkingDirectory = platform === 'win32'
-        ? await translatePathForHostFilesystemAsync(input.workingDirectory)
-        : input.workingDirectory;
-    const command = buildResumeCommand(input.sessionId, terminalWorkingDirectory, platform, provider);
-
-    if (platform === 'darwin') {
-        const scriptBody = escapeAppleScriptString(command);
-        await spawnDetached('osascript', [
-            '-e',
-            'tell application "Terminal" to activate',
-            '-e',
-            `tell application "Terminal" to do script "${scriptBody}"`,
-        ]);
-
-        return {
-            launched: true,
-            command,
-            terminal: 'Terminal',
-        };
-    }
-
-    if (platform === 'win32') {
-        // Use `start /D` to set the working directory instead of `cd /d ... &&`.
-        // The `&&` approach fails because the outer `cmd.exe /c` interprets `&&`
-        // as its own command separator, so `start` only receives the `cd /d` part.
-        // `windowsVerbatimArguments` prevents Node.js from C-runtime-escaping quotes.
-        const resumeCmd = buildResumeInvocation(provider, quoteWindows(input.sessionId));
-        const startLine = `/c start "" /D ${quoteWindows(terminalWorkingDirectory)} powershell.exe -NoExit -Command ${resumeCmd}`;
-        await spawnDetached('cmd.exe', [startLine], { windowsVerbatimArguments: true });
-        return {
-            launched: true,
-            command,
-            terminal: 'powershell',
-        };
-    }
-
-    // Linux / Unix-like environments.
-    const posixCommand = buildResumeCommand(input.sessionId, input.workingDirectory, 'linux', provider);
-    return tryLinuxTerminalLaunchers(posixCommand);
 }
 
 export interface LaunchFreshChatInput {
@@ -379,93 +217,6 @@ export function registerFreshChatTerminalRoutes(
                 });
             } catch (error: any) {
                 return sendError(res, 500, error?.message || 'Failed to launch chat terminal');
-            }
-        },
-    });
-}
-
-/**
- * POST /api/processes/:id/resume-cli
- * Launch Copilot CLI in an interactive terminal using persisted session ID.
- */
-export function registerProcessResumeRoutes(
-    routes: Route[],
-    store: ProcessStore,
-    launcher: ResumeCommandLauncher = launchResumeCommandInTerminal,
-    options?: { getDefaultProvider?: () => MaybePromise<ResumeProvider> }
-): void {
-    routes.push({
-        method: 'POST',
-        pattern: /^\/api\/processes\/([^/]+)\/resume-cli$/,
-        handler: async (req, res, match) => {
-            const id = decodeURIComponent(match![1]);
-            const processRecord = await store.getProcess(id);
-            if (!processRecord) {
-                return sendError(res, 404, 'Process not found');
-            }
-
-            const activeBinding = processRecord.activeProviderSession
-                ? readActiveProviderSession(processRecord)
-                : undefined;
-            const sessionId = activeBinding?.sessionId ?? (
-                activeBinding ? undefined : extractProcessSessionId(processRecord)
-            );
-            if (!sessionId) {
-                return sendError(res, 409, 'Process has no resumable session ID');
-            }
-
-            let body: { launch?: unknown } = {};
-            try {
-                body = (await parseBody(req)) as { launch?: unknown };
-            } catch {
-                // Empty/invalid body is fine — launch defaults to true.
-            }
-            const launch = body?.launch !== false;
-
-            // A stored active binding is authoritative. Legacy records retain
-            // metadata/default provider resolution alongside their projected
-            // session-id fallbacks.
-            let provider = activeBinding
-                ? asResumeProvider(activeBinding.provider)
-                : asResumeProvider(processRecord?.metadata?.provider);
-            if (!provider) {
-                provider = normalizeResumeProvider(await options?.getDefaultProvider?.());
-            }
-
-            const workingDirectory = await resolveWorkingDirectory(store, processRecord);
-
-            if (!launch) {
-                const command = buildBareResumeCommand(sessionId, provider);
-                process.stderr.write(`[Process] resume-cli id=${id} sessionId=${sessionId} provider=${provider} launched=false (copy)\n`);
-                return sendJSON(res, 200, {
-                    processId: id,
-                    sessionId,
-                    workingDirectory,
-                    provider,
-                    launched: false,
-                    command,
-                });
-            }
-
-            try {
-                const result = await launcher({ sessionId, workingDirectory, provider });
-                process.stderr.write(`[Process] resume-cli id=${id} sessionId=${sessionId} provider=${provider} launched=${result.launched}\n`);
-                return sendJSON(res, 200, {
-                    processId: id,
-                    sessionId,
-                    workingDirectory,
-                    provider,
-                    launched: result.launched,
-                    terminal: result.terminal,
-                    reason: result.reason,
-                    command: result.command,
-                });
-            } catch (error: any) {
-                return sendError(
-                    res,
-                    500,
-                    error?.message || 'Failed to launch interactive resume command'
-                );
             }
         },
     });

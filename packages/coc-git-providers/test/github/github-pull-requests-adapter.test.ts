@@ -1,7 +1,7 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { GitHubPullRequestsAdapter, mapGitHubAutoMerge } from '../../src/github/github-pull-requests-adapter';
 import type { GitHubPullRequest } from '../../src/github/types';
-import type { Octokit } from '@octokit/rest';
+import type { GitHubRestApi as Octokit } from '../../src/github/rest-client';
 
 // ── fixtures ─────────────────────────────────────────────────
 

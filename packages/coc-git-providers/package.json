@@ -24,10 +24,10 @@
   "dependencies": {
     "@plusplusoneplusplus/coc-core": "^0.1.0",
     "@plusplusoneplusplus/coc-native": "*",
-    "@octokit/rest": "^22.0.1",
     "azure-devops-node-api": "^17.0.0"
   },
   "devDependencies": {
+    "@octokit/rest": "^22.0.1",
     "@plusplusoneplusplus/forge": "*",
     "@types/node": "^20.0.0",
     "@vitest/coverage-v8": "^4.1.10",

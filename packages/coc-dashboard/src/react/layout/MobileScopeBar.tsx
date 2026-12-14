@@ -27,7 +27,6 @@ import { findRepoBySelectionId } from '../repos/cloneIdentity';
 import { groupReposByRemote } from '../repos/repoGrouping';
 import { resolveRepoGroupDisplayName } from '../repos/repoGroupName';
 import {
-    MY_LIFE_WORKSPACE_ID,
     MY_WORK_WORKSPACE_ID,
     isRepoGroupWorkspaceId,
 } from '../repos/virtualWorkspaceIds';
@@ -80,9 +79,6 @@ function MobileScopeBarBody() {
         const unseen = unseenCounts[scopeId] ?? 0;
         if (scopeId === MY_WORK_WORKSPACE_ID) {
             return { icon: '💼', isGroup: false, name: 'My Work', color: '#848484', cloneCount: 1, unseen };
-        }
-        if (scopeId === MY_LIFE_WORKSPACE_ID) {
-            return { icon: '🏠', isGroup: false, name: 'My Life', color: '#848484', cloneCount: 1, unseen };
         }
         if (isRepoGroupWorkspaceId(scopeId)) {
             return {

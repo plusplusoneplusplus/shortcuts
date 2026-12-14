@@ -7,8 +7,12 @@
 //! enclosing TypeScript transaction and keeps that transaction atomic.
 //! Rows cross back as raw SQLite rows; TypeScript maps them to domain objects.
 
+use super::sql::{
+    assignments as checked_assignments, insert_sql, integer, named, placeholders, positional, text,
+    text_column,
+};
 use crate::sqlite::process_reads::{where_clause, ProcessFilter};
-use crate::sqlite::{Database, Error, Parameters, Result, Row, Value};
+use crate::sqlite::{Database, Error, Result, Row, Value};
 
 /// Columns `insert_process` writes, in the TypeScript statement's order.
 pub const PROCESS_INSERT_COLUMNS: [&str; 34] = [
@@ -138,53 +142,12 @@ pub struct HistoryPage {
     pub has_more: bool,
 }
 
-fn text(value: &str) -> Value {
-    Value::Text(value.to_owned())
-}
-
-fn positional(values: Vec<Value>) -> Parameters {
-    Parameters::Positional(values)
-}
-
-fn placeholders(count: usize) -> String {
-    vec!["?"; count].join(", ")
-}
-
-fn named(columns: &[&str], row: &Row) -> Parameters {
-    Parameters::Named(
-        columns
-            .iter()
-            .map(|column| ((*column).to_owned(), row.get(*column).cloned().unwrap_or(Value::Null)))
-            .collect(),
-    )
-}
-
-fn insert_sql(table: &str, columns: &[&str]) -> String {
-    let values = columns.iter().map(|column| format!("@{column}")).collect::<Vec<_>>();
-    format!("INSERT INTO {table} ({}) VALUES ({})", columns.join(", "), values.join(", "))
-}
-
-fn integer(row: &Row, column: &str) -> Option<i64> {
-    match row.get(column) {
-        Some(Value::Integer(value)) => Some(*value),
-        Some(Value::Real(value)) => Some(*value as i64),
-        _ => None,
-    }
-}
-
-fn text_column<'a>(row: &'a Row, column: &str) -> Option<&'a str> {
-    match row.get(column) {
-        Some(Value::Text(value)) => Some(value),
-        _ => None,
-    }
-}
-
 /// Insert a process and its turns in one transaction. Missing columns bind
 /// NULL; unknown keys are ignored.
 pub fn insert_process(database: &Database, process: &Row, turns: &[Row]) -> Result<()> {
     database.transaction(|| {
         database
-            .prepare(insert_sql("processes", &PROCESS_INSERT_COLUMNS))
+            .prepare(insert_sql("INSERT", "processes", &PROCESS_INSERT_COLUMNS))
             .run(&named(&PROCESS_INSERT_COLUMNS, process))?;
         insert_turns(database, turns)
     })
@@ -192,7 +155,8 @@ pub fn insert_process(database: &Database, process: &Row, turns: &[Row]) -> Resu
 
 /// Insert turns as given; each row carries its own `process_id`.
 pub fn insert_turns(database: &Database, turns: &[Row]) -> Result<()> {
-    let statement = database.prepare(insert_sql("conversation_turns", &TURN_INSERT_COLUMNS));
+    let statement =
+        database.prepare(insert_sql("INSERT", "conversation_turns", &TURN_INSERT_COLUMNS));
     for turn in turns {
         statement.run(&named(&TURN_INSERT_COLUMNS, turn))?;
     }
@@ -368,17 +332,8 @@ pub fn update_process(
     assignments: &[(String, Value)],
     sync_session_id: Option<&str>,
 ) -> Result<u64> {
-    let mut clauses = Vec::new();
-    let mut values = Vec::new();
-    for (column, value) in assignments {
-        if !PROCESS_UPDATE_COLUMNS.contains(&column.as_str()) {
-            return Err(Error::InvalidArgument(format!(
-                "process column `{column}` cannot be updated"
-            )));
-        }
-        clauses.push(format!("{column} = ?"));
-        values.push(value.clone());
-    }
+    let (mut clauses, mut values) =
+        checked_assignments(&PROCESS_UPDATE_COLUMNS, "process", assignments)?;
     if let Some(session_id) = sync_session_id {
         clauses.push(
             "active_provider_session = CASE WHEN active_provider_session IS NULL THEN NULL \

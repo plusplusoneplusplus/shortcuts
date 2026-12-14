@@ -403,6 +403,8 @@ export async function handleProcessStream(
             });
         } else if (event.type === 'compaction' && event.compaction) {
             writeNamedEvent(res, 'compaction', event.compaction);
+        } else if (event.type === 'goal-check' && event.goalCheck) {
+            writeNamedEvent(res, 'goal-check', event.goalCheck);
         } else if (event.type === 'mcp-oauth-required' && event.mcpOAuth) {
             writeNamedEvent(res, 'mcp-oauth-required', event.mcpOAuth);
         } else if (event.type === 'mcp-oauth-completed' && event.mcpOAuth) {

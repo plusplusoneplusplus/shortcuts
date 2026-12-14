@@ -45,9 +45,6 @@ vi.mock('../../src/react/contexts/ReposContext', () => ({
 vi.mock('../../src/react/hooks/feature-flags/useMyWorkEnabled', () => ({
     useMyWorkEnabled: () => true,
 }));
-vi.mock('../../src/react/hooks/feature-flags/useMyLifeEnabled', () => ({
-    useMyLifeEnabled: () => true,
-}));
 vi.mock('../../src/react/hooks/feature-flags/usePinnedScopesEnabled', () => ({
     usePinnedScopesEnabled: () => mockPinnedScopesEnabled,
 }));
@@ -83,7 +80,7 @@ const AI_GROUP_PIN = 'group:group-ai-repos';
 /** Render, then wait for the async preference load to land the pin segments. */
 async function renderWithPins(props: { repo?: any; repos: any[] }, expectPins = true) {
     render(<ScopeSlideSwitcher {...props} />);
-    if (expectPins) await waitFor(() => expect(screen.getAllByTestId('scope-segment').length).toBeGreaterThan(3));
+    if (expectPins) await waitFor(() => expect(screen.getAllByTestId('scope-segment').length).toBeGreaterThan(2));
     else await waitFor(() => expect(screen.getByTestId('scope-switcher')).toBeTruthy());
 }
 
@@ -119,7 +116,7 @@ describe('pinned segments — rendering and placement', () => {
     it('renders pins between the virtual scopes and the workspace chip, in stored order', async () => {
         await renderWithPins({ repo: mockRepos[2], repos: mockRepos });
 
-        expect(segments().map(el => el.getAttribute('data-scope'))).toEqual(['work', 'life', 'pin', 'pin', 'workspace']);
+        expect(segments().map(el => el.getAttribute('data-scope'))).toEqual(['work', 'pin', 'pin', 'workspace']);
         expect(pinSegments().map(el => el.getAttribute('data-pin-id'))).toEqual([SHORTCUTS_PIN, AI_GROUP_PIN]);
         expect(pinSegment(SHORTCUTS_PIN)!.textContent).toContain('shortcuts');
         expect(pinSegment(AI_GROUP_PIN)!.textContent).toContain('ai-repos');
@@ -484,7 +481,6 @@ describe('pinned segments — reorder and unpin', () => {
         await renderWithPins({ repo: mockRepos[2], repos: mockRepos });
 
         expect(segment('work')!.querySelector('[data-testid="scope-segment-popout"]')).toBeTruthy();
-        expect(segment('life')!.querySelector('[data-testid="scope-segment-popout"]')).toBeTruthy();
         expect(segment('workspace')!.querySelector('[data-testid="scope-segment-popout"]')).toBeTruthy();
     });
 

@@ -25,13 +25,11 @@ import { VirtualWorkspaceShellHeader } from '../features/remote-shell/VirtualWor
 import { useScopeSwitcherEnabled } from '../hooks/feature-flags/useScopeSwitcherEnabled';
 import { useScopeNavigation } from '../hooks/useScopeNavigation';
 import { MY_WORK_WORKSPACE_ID, getMyWorkHeaderConfig } from '../repos/MyWorkView';
-import { MY_LIFE_WORKSPACE_ID, MY_LIFE_HEADER_CONFIG } from '../repos/MyLifeView';
 import { getRepoGroupHeaderConfig } from '../repos/RepoGroupView';
 import { resolveRepoGroupDisplayName } from '../repos/repoGroupName';
 import { isRepoGroupWorkspaceId } from '../repos/virtualWorkspaceIds';
 import { useMyWorkEnabled } from '../hooks/feature-flags/useMyWorkEnabled';
 import { useMyWorkTodayViewEnabled } from '../hooks/feature-flags/useMyWorkTodayViewEnabled';
-import { useMyLifeEnabled } from '../hooks/feature-flags/useMyLifeEnabled';
 import { RepoManagementPopover } from '../repos/RepoManagementPopover';
 import { findRepoBySelectionId, parseRemoteCloneKey } from '../repos/cloneIdentity';
 import { useBreakpoint } from '../hooks/ui/useBreakpoint';
@@ -59,7 +57,6 @@ export function TopBar({ onAdminOpen }: TopBarProps = {}) {
     const brandTooltip = hostname ? `Copilot of Copilot @ ${hostname}` : 'Copilot of Copilot';
     const myWorkEnabled = useMyWorkEnabled();
     const todayViewEnabled = useMyWorkTodayViewEnabled();
-    const myLifeEnabled = useMyLifeEnabled();
     // Locked pop-out window (AC-02): when set, this window is pinned to one scope,
     // so every cross-scope switcher (segmented switcher, My Work / My Life toggles,
     // classic repo tab strip, identity chip) is hidden. The in-scope tab clusters
@@ -75,7 +72,7 @@ export function TopBar({ onAdminOpen }: TopBarProps = {}) {
         location.hash = '#repos';
     }, [dispatch]);
 
-    const { goToMyWork, goToMyLife } = useScopeNavigation();
+    const { goToMyWork } = useScopeNavigation();
 
     const toggleRepoManagement = useCallback(() => {
         if (state.activeTab !== 'repos') {
@@ -133,16 +130,14 @@ export function TopBar({ onAdminOpen }: TopBarProps = {}) {
         );
     }, [isOnReposTab, state.selectedRepoId, state.workspaces, remoteGroupWorkspaces]);
 
-    // Virtual workspaces (My Work / My Life / repo groups) have no real repo, so
+    // Virtual workspaces (My Work / repo groups) have no real repo, so
     // they never hit `showRemoteHeader`. Give them the same single-row shell via
     // a dedicated header that renders their identity + sub-tabs + actions instead
     // of the repo-picker / clone-switcher clusters.
     const virtualHeaderConfig =
         myWorkEnabled && isOnReposTab && state.selectedRepoId === MY_WORK_WORKSPACE_ID
             ? getMyWorkHeaderConfig(todayViewEnabled)
-            : myLifeEnabled && isOnReposTab && state.selectedRepoId === MY_LIFE_WORKSPACE_ID
-                ? MY_LIFE_HEADER_CONFIG
-                : groupHeaderConfig;
+            : groupHeaderConfig;
     const showVirtualHeader = !isMobile && !!virtualHeaderConfig;
 
     // In the remote-first shell the status cluster (connection / notifications /
@@ -200,22 +195,6 @@ export function TopBar({ onAdminOpen }: TopBarProps = {}) {
                         onClick={goToMyWork}
                     >
                         💼
-                    </button>
-                )}
-                {myLifeEnabled && !showScopeSwitcher && !isWindowLocked && (
-                    <button
-                        id="my-life-toggle"
-                        className={
-                            `h-7 w-7 flex-shrink-0 inline-flex items-center justify-center rounded touch-target ` +
-                            (isOnReposTab && state.selectedRepoId === MY_LIFE_WORKSPACE_ID
-                                ? 'bg-[#0078d4] text-white'
-                                : 'hover:bg-black/[0.05] dark:hover:bg-white/[0.08]')
-                        }
-                        aria-label="My Life"
-                        title="My Life"
-                        onClick={goToMyLife}
-                    >
-                        🏠
                     </button>
                 )}
                 {showScopeSwitcher && (

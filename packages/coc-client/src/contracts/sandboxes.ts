@@ -209,6 +209,8 @@ export interface SandboxChat {
     lastReplyPreview?: string;
     /** What the running chat is doing now (its intent or current todo step). */
     liveStatus?: string;
+    /** When the chat was resolved (closing its sandbox resolves it), if it has not run since. */
+    resolvedAt?: string;
 }
 
 export interface SandboxInfo {
@@ -428,6 +430,8 @@ export interface RemoteProjectChat {
     /** The linked chat's latest reply and live status, for its thread row. */
     lastReplyPreview?: string;
     liveStatus?: string;
+    /** When the linked chat was resolved on its server (e.g. its sandbox was closed), if it has not run since. */
+    resolvedAt?: string;
     /** Other chats running in the same sandbox, such as threads the linked chat started. */
     sandboxChats?: SandboxChat[];
     /** The project orchestrator chat that started this thread, when one did. */

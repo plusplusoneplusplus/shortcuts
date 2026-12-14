@@ -205,29 +205,16 @@ describe('WorkspacesClient mock server contract', () => {
     mock.on('POST', '/api/my-work/generate-summary', {
       body: { generated: true, path: 'Weekly/2026-W18.md', completedCount: 1, inProgressCount: 2, waitingOnCount: 3 },
     });
-    mock.on('POST', '/api/my-life/sync', {
-      body: { synced: true, date: 'May 2', goalCount: 1, entryCount: 2 },
-    });
-    mock.on('POST', '/api/my-life/generate-summary', {
-      body: { generated: true, path: 'Weekly/2026-W18.md', completedCount: 1, inProgressCount: 2, journalCount: 3 },
-    });
     const client = createClient(mock);
 
     await expect(client.repos.syncMyWork({ actionItems: ['Ship'], followUps: { Team: ['Review'] } })).resolves.toMatchObject({ actionItemCount: 1 });
     await expect(client.repos.generateMyWorkSummary()).resolves.toMatchObject({ waitingOnCount: 3 });
-    await expect(client.repos.syncMyLife({ goals: ['Read'], entries: { Journal: ['Note'] } })).resolves.toMatchObject({ goalCount: 1 });
-    await expect(client.repos.generateMyLifeSummary()).resolves.toMatchObject({ journalCount: 3 });
 
     expectJsonRequest(mock.requests[0], 'POST', '/api/my-work/sync', {
       actionItems: ['Ship'],
       followUps: { Team: ['Review'] },
     });
     expectEmptyJsonRequest(mock.requests[1], 'POST', '/api/my-work/generate-summary');
-    expectJsonRequest(mock.requests[2], 'POST', '/api/my-life/sync', {
-      goals: ['Read'],
-      entries: { Journal: ['Note'] },
-    });
-    expectEmptyJsonRequest(mock.requests[3], 'POST', '/api/my-life/generate-summary');
   });
 
   it('propagates workspace error envelopes as CocApiError instances', async () => {

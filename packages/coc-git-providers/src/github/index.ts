@@ -12,3 +12,5 @@ export type {
     GitHubCombinedStatusItem,
     GitHubCombinedStatusResponse,
 } from './types';
+export { createGitHubRestApi } from './rest-client';
+export type { GitHubRestApi, GitHubRestParams, GitHubRestResponse } from './rest-client';

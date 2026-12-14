@@ -30,6 +30,15 @@ export type { NativeAddon, NativeAddonStatus } from './types';
 
 // Auth (Microsoft, Claude, GitHub), Teams and WhatsApp: from the SDK repos.
 export * from './sdks';
+export { GitHubRequestError, loadNativeGitHub, NativeGitHubRestClient } from './github';
+export type {
+    GitHubRequestErrorKind,
+    GitHubRestResponse,
+    NativeGitHubAddon,
+    NativeGitHubRestClientOptions,
+    NativeGitHubRestRateLimit,
+    NativeGitHubRestRequest,
+} from './github';
 export { loadNativeTranscripts, NativeTranscriptStore, readCopilotSessionState } from './transcripts';
 export type {
     NativeTranscriptFormat, NativeTranscriptMetadata, NativeTranscriptsAddon, NativeTranscriptStoreStats,
@@ -169,8 +178,23 @@ export type {
     NativeProcessHistoryPage,
     NativeProcessRecord,
     NativeProcessSchemaInfo,
+    NativePromptAutocompleteQuery,
+    NativePromptAutocompleteRows,
+    NativePromptCompletion,
     NativeProcessStoreAddon,
+    NativeRelayProjection,
+    NativeStorageCounts,
 } from './process-store';
+export { loadNativeQueueStore, NativeQueueStore } from './queue-store';
+export type { NativeQueueControlState, NativeQueueStoreAddon } from './queue-store';
+export { loadNativeTaskGroupStore, NativeTaskGroupStore } from './task-group-store';
+export type {
+    NativeTaskGroupChildLink,
+    NativeTaskGroupFilter,
+    NativeTaskGroupList,
+    NativeTaskGroupRows,
+    NativeTaskGroupStoreAddon,
+} from './task-group-store';
 export type {
     NativeNotesContentOptions,
     NativeNotesCreatedEntry,

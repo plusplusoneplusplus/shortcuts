@@ -63,7 +63,6 @@ function makeProps(): FollowUpInputAreaProps {
         isActiveGeneration: false,
         isCancelling: false,
         error: null,
-        resumeFeedback: null,
         suggestions: [],
         followUpInput: '',
         setFollowUpInput: vi.fn(),

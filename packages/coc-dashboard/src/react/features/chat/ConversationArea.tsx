@@ -131,16 +131,6 @@ export interface ConversationAreaProps {
      * ChatDetail instead of leaking into every bubble.
      */
     renderInlineTurnEditor?: (turnIndex: number) => React.ReactNode;
-    /** Note edit snapshots from process.metadata.noteEdits — passed to ConversationTurnBubble for NoteEditCard. */
-    noteEdits?: Array<{
-        editId: string;
-        notePath: string;
-        preEditContent: string;
-        postEditContent?: string;
-        timestamp: string;
-        turnIndex: number;
-        tooLarge?: boolean;
-    }>;
     /** Process ID — needed for NoteEditCard undo API call. */
     processId?: string;
     /**
@@ -273,7 +263,6 @@ export function ConversationArea({
     onEditTurn,
     editTurnDisabledReason,
     renderInlineTurnEditor,
-    noteEdits,
     processId,
     openNotePath,
     processType,
@@ -452,8 +441,7 @@ export function ConversationArea({
                                                 inlineEditor={turn.turnIndex != null ? renderInlineTurnEditor?.(turn.turnIndex) : undefined}
                                                 onContinueInterrupted={() => continueInterruptedTurn(turn.interruptionReason)}
                                                 interruptedAction={restartAction}
-                                                noteEdits={noteEdits}
-                                                processId={processId}
+                                                                                                processId={processId}
                                                 openNotePath={openNotePath}
                                                 processType={processType}
                                                 provider={provider}
@@ -631,8 +619,7 @@ export function ConversationArea({
                                                     inlineEditor={renderInlineTurnEditor?.(idx)}
                                                     onContinueInterrupted={() => continueInterruptedTurn(turn.interruptionReason)}
                                                 interruptedAction={restartAction}
-                                                    noteEdits={noteEdits}
-                                                    processId={processId}
+                                                                                                        processId={processId}
                                                     openNotePath={openNotePath}
                                                     processType={processType}
                                                     provider={turnProvider}

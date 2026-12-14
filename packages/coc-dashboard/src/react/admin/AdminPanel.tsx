@@ -20,7 +20,6 @@ import { getLinkHandlersMeta } from '../utils/link-handler';
 import { patchGlobalPreferences } from '../utils/preferencesApi';
 import { FeatureTip } from '../welcome/FeatureTip';
 import './admin-redesign.css';
-import { DbBrowserSection } from './DbBrowserSection';
 import { PromptsPanel } from './PromptsPanel';
 import { ProviderTokensSection } from './ProviderTokensSection';
 import { AccountsSection } from './accounts/AccountsSection';
@@ -1064,13 +1063,6 @@ export function AdminPanel() {
                                 </section>
                             )}
 
-                            {activeTab === 'database' && (
-                                <section className="ar-card">
-                                    <div style={{ padding: 16 }}>
-                                        <DbBrowserSection />
-                                    </div>
-                                </section>
-                            )}
 
                             {activeTab === 'agents' && isContainerMode() && (
                                 <Suspense fallback={<div className="ar-section ar-hstack ar-muted"><Spinner size="sm" /> Loading…</div>}>

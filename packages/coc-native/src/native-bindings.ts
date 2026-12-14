@@ -40,6 +40,22 @@ export declare class CodexMcpOAuthStore {
   clear(serverUrl: string, serverName?: string | undefined | null): boolean
 }
 
+/**
+ * A GitHub REST client with Octokit's request and error semantics. Tokens
+ * are the caller's; nothing is cached or persisted.
+ */
+export declare class GitHubRestClient {
+  constructor(options: GitHubRestClientOptions)
+  /**
+   * The request Octokit would send for `route` (an Octokit method name such
+   * as `pulls.list`, or `"METHOD /path/{var}"`) and `params` (JSON object
+   * text), with the token redacted. Sends nothing.
+   */
+  prepare(route: string, params?: string | undefined | null): GitHubRestRequest
+  /** Send one request. HTTP and network failures resolve with `ok: false`. */
+  request(route: string, params?: string | undefined | null): Promise<GitHubRestResult>
+}
+
 /** A single-use, handle-bound patch request for host execution or external transport. */
 export declare class GitPatchRequest {
   /** Execute a host patch with cancellation retained after worker submission. */
@@ -124,6 +140,43 @@ export declare class NativeProcessStoreHandle {
   getSeenMap(workspaceId: string): Array<NativeSeenEntry>
   markSeen(entries: Array<NativeSeenEntry>): void
   getUnseenCount(workspaceId: string): number
+  /**
+   * The index for a turn about to be appended; `filterStreaming` first
+   * drops live streaming placeholders and reuses the assistant one's index.
+   */
+  claimTurnIndex(processId: string, filterStreaming: boolean): number
+  insertTurns(turns: Array<Record<string, number | string | Buffer | null>>): void
+  /** Stamp `last_event_at`; `preview` also replaces `last_message_preview`. */
+  touchProcess(processId: string, lastEventAt: string, preview?: string | undefined | null): number
+  /** Assign `last_event_at` and `last_message_preview`, `null` included. */
+  setLastActivity(processId: string, lastEventAt?: string | undefined | null, preview?: string | undefined | null): number
+  /** Hard-delete turns from `fromTurnIndex` on; returns them in order. */
+  truncateTurns(processId: string, fromTurnIndex: number): Array<Record<string, number | string | Buffer | null>>
+  registerWorkspace(workspace: Record<string, number | string | Buffer | null>): void
+  getWorkspaceRows(): Array<Record<string, number | string | Buffer | null>>
+  getWorkspaceRow(id: string): Record<string, number | string | Buffer | null> | null
+  removeWorkspace(id: string): number
+  clearWorkspaces(): number
+  /** Assign `columns[i] = values[i]`; unknown columns (and `id`) are rejected. */
+  updateWorkspace(id: string, columns: string[], values: Array<number | string | Buffer | null>): number
+  /**
+   * Re-key every reference to a workspace; false (nothing changed) for an
+   * unknown old id or a taken new one.
+   */
+  renameWorkspaceId(oldId: string, newId: string): boolean
+  storageCounts(): NativeStorageCounts
+  /**
+   * `likePattern` is escaped with `\`; candidates must be longer than
+   * `minLength` characters.
+   */
+  bestPromptCompletion(likePattern: string, minLength: number): NativePromptCompletion | null
+  promptAutocompleteRows(query: NativePromptAutocompleteQuery): NativePromptAutocompleteRows
+  recentUserPrompts(workspaceId: string, limit: number): Array<string>
+  /** `id`, `status`, `error`, `owner` and `mode`. */
+  getProcessOwnerRow(id: string): Record<string, number | string | Buffer | null> | null
+  hasRelayRequestAdmission(processId: string, relayRequestId: string): boolean
+  hasRelayReceiptTurn(processId: string, relayRequestId: string): boolean
+  getRelayRequestProjection(processId: string, relayRequestId: string): NativeRelayProjection
 }
 
 export declare class NativePty {
@@ -143,12 +196,52 @@ export declare class NativePty {
   kill(signal?: number | undefined | null): void
 }
 
+/** The queue store's queries over one shared `NativeDatabaseHandle`. */
+export declare class NativeQueueStoreHandle {
+  constructor(database: NativeDatabaseHandle)
+  /** Insert or replace a task or pause-marker row. */
+  upsertQueueTask(row: Record<string, number | string | Buffer | null>): void
+  removeQueueTask(id: string): number
+  /** Rows in queue order; `tasksOnly` leaves out pause markers. */
+  getQueueTaskRows(repoId: string | undefined | null, statuses: Array<string> | undefined | null, tasksOnly: boolean): Array<Record<string, number | string | Buffer | null>>
+  clearQueueTasks(repoId?: string | undefined | null): number
+  getQueueRepoStateRow(repoId: string): Record<string, number | string | Buffer | null> | null
+  getAllQueueRepoStateRows(): Array<Record<string, number | string | Buffer | null>>
+  /** `pauseReason` is JSON. */
+  setQueueRepoState(repoId: string, isPaused: boolean, pauseReason?: string | undefined | null): void
+  setQueueControlState(repoId: string, state: NativeQueueControlState): void
+  /** `gate` is JSON; `null` clears it. */
+  setRepoGateState(repoId: string, gate?: string | undefined | null): void
+  removeQueueRepoState(repoId: string): number
+}
+
 export declare class NativeStatementHandle {
   allWithStats(values?: Array<number | string | Buffer | null>, names?: string[]): NativeSqliteReadStats
   run(values?: Array<number | string | Buffer | null>, names?: string[]): NativeRunResult
   get(values?: Array<number | string | Buffer | null>, names?: string[]): Record<string, number | string | Buffer | null> | null
   all(values?: Array<number | string | Buffer | null>, names?: string[]): Array<Record<string, number | string | Buffer | null>>
   iterate(values?: Array<number | string | Buffer | null>, names?: string[]): Array<Record<string, number | string | Buffer | null>>
+}
+
+/** The task-group store's queries over one shared `NativeDatabaseHandle`. */
+export declare class NativeTaskGroupStoreHandle {
+  constructor(database: NativeDatabaseHandle)
+  /**
+   * Insert a group or update it, keeping `created_at` and, where the new
+   * value is `null`, its title, origin process and extra.
+   */
+  upsertGroup(row: Record<string, number | string | Buffer | null>): void
+  getGroup(workspaceId: string, groupId: string): NativeTaskGroupRows | null
+  getMemberRows(workspaceId: string, groupId: string): Array<Record<string, number | string | Buffer | null>>
+  findGroupAnywhere(groupId: string, groupType?: string | undefined | null): Record<string, number | string | Buffer | null> | null
+  listGroups(workspaceId: string, filter?: NativeTaskGroupFilter | undefined | null): NativeTaskGroupList
+  /** Record or refresh a child link (one transaction). */
+  linkChild(workspaceId: string, groupId: string, link: NativeTaskGroupChildLink): void
+  unlinkChild(workspaceId: string, groupId: string, processId: string): number
+  findMembership(workspaceId: string, processId: string, groupType?: string | undefined | null): Record<string, number | string | Buffer | null> | null
+  /** Oldest link first, so the last entry for a process is its latest. */
+  listMemberships(workspaceId: string, groupType?: string | undefined | null): Array<NativeTaskGroupMembership>
+  removeGroup(workspaceId: string, groupId: string): boolean
 }
 
 export declare class NativeWatchService {
@@ -582,6 +675,86 @@ export declare function gitGlobalConfigGetAll(key: string, options?: GitExecOpti
 
 export declare function gitHistory(repoRoot: string, args: Array<string>): Promise<GitLogCommit[]>
 
+/** How a `GitHubRestClient` talks to GitHub. */
+export interface GitHubRestClientOptions {
+  /**
+   * The access token, from the caller's account resolution. Omit for
+   * unauthenticated requests.
+   */
+  token?: string
+  /**
+   * Defaults to `https://api.github.com`; `https://<host>/api/v3` for
+   * GitHub Enterprise Server.
+   */
+  baseUrl?: string
+  /** Defaults to `coc-native/<version>`. */
+  userAgent?: string
+  /** Whole-request deadline in milliseconds. Default: none, as Octokit. */
+  timeoutMs?: number
+}
+
+/** Why a request failed, alongside Octokit's `status` and `message`. */
+export interface GitHubRestError {
+  /** Octokit's `RequestError.message`. */
+  message: string
+  /**
+   * `unauthorized`, `forbidden`, `not-found`, `rate-limited`,
+   * `not-modified`, `http` or `network` (no response; status 500).
+   */
+  kind: string
+  /** The request with its token redacted. */
+  request: GitHubRestRequest
+  rateLimit?: GitHubRestRateLimit
+}
+
+/** GitHub's rate-limit headers on a failed response. */
+export interface GitHubRestRateLimit {
+  limit?: number
+  remaining?: number
+  /** Epoch seconds when the window resets. */
+  reset?: number
+  used?: number
+  resource?: string
+  retryAfterSeconds?: number
+}
+
+/**
+ * The request as sent (`prepare`), or as a failed request carries it, with
+ * the token redacted.
+ */
+export interface GitHubRestRequest {
+  method: string
+  url: string
+  /** Lowercase header names. */
+  headers: Record<string, string>
+  body?: string
+}
+
+/** One response, or one failure. */
+export interface GitHubRestResult {
+  /**
+   * `false` for every status Octokit throws on (304, 400 and up) and for
+   * network failures.
+   */
+  ok: boolean
+  /** HTTP status; 500 for a network failure, as Octokit reports it. */
+  status: number
+  /** Whether a response arrived (`false` only for network failures). */
+  hasResponse: boolean
+  /** The final URL after redirects. */
+  url: string
+  /** Lowercase names; repeated headers joined with `", "`. */
+  headers: Record<string, string>
+  /**
+   * `empty`, `json` (in `text`, valid JSON), `text`, or `binary` (in
+   * `bytes`).
+   */
+  dataKind: string
+  text?: string
+  bytes?: Buffer
+  error?: GitHubRestError
+}
+
 /**
  * Read a page of the branch list, in git's own `refname` order.
  *
@@ -1009,6 +1182,28 @@ export interface NativeProcessWithTurns {
   turns?: Array<Record<string, number | string | Buffer | null>>
 }
 
+export interface NativePromptAutocompleteQuery {
+  /** Escaped with `\`. */
+  likePattern: string
+  workspaceId?: string
+  processId?: string
+  limit: number
+  includeGlobalHistory: boolean
+}
+
+/** Rows of `text`, `source`, `workspaceId`, `processId` and `timestamp`. */
+export interface NativePromptAutocompleteRows {
+  exactPrefixMatches: Array<Record<string, number | string | Buffer | null>>
+  recentWorkspacePrompts: Array<Record<string, number | string | Buffer | null>>
+  recentProcessTurns: Array<Record<string, number | string | Buffer | null>>
+}
+
+export interface NativePromptCompletion {
+  text: string
+  /** `initial` or `follow-up`. */
+  source: string
+}
+
 /**
  * One PTY event. `kind` is `"data"` (with `data`) or `"exit"` (with
  * `exitCode`, and `signal` on Unix, `0` for a normal exit).
@@ -1031,6 +1226,15 @@ export interface NativePtySpawnOptions {
   rows: number
 }
 
+export interface NativeQueueControlState {
+  queuePaused: boolean
+  queuePausedUntil?: number
+  autopilotPaused: boolean
+  autopilotPausedUntil?: number
+  taskDelayMinutes?: number
+  autopilotTaskDelayMinutes?: number
+}
+
 export interface NativeRecentProcessFilter {
   workspaceId?: string
   since?: string
@@ -1038,6 +1242,20 @@ export interface NativeRecentProcessFilter {
   excludeProcessId?: string
   limit?: number
   offset?: number
+}
+
+export interface NativeRelayFailure {
+  interrupted: boolean
+  interruptionReason?: string
+  content: string
+}
+
+export interface NativeRelayProjection {
+  found: boolean
+  pending: boolean
+  closed: boolean
+  answer?: string
+  failure?: NativeRelayFailure
 }
 
 export interface NativeRunResult {
@@ -1055,6 +1273,46 @@ export interface NativeSqliteReadStats {
   rows: Array<Record<string, number | string | Buffer | null>>
   vmSteps: number
   fullScanSteps: number
+}
+
+export interface NativeStorageCounts {
+  processes: number
+  workspaces: number
+}
+
+export interface NativeTaskGroupChildLink {
+  role: string
+  taskId?: string
+  processId?: string
+  itemKey?: string
+  memberIndex?: number
+  linkedAt: string
+}
+
+export interface NativeTaskGroupFilter {
+  type?: string
+  statuses?: Array<string>
+  includeHidden?: boolean
+}
+
+/**
+ * A workspace's matching group rows, most recently updated first, and all
+ * its member rows (empty when no group matched).
+ */
+export interface NativeTaskGroupList {
+  groups: Array<Record<string, number | string | Buffer | null>>
+  members: Array<Record<string, number | string | Buffer | null>>
+}
+
+export interface NativeTaskGroupMembership {
+  processId: string
+  groupId: string
+}
+
+/** A group row and its member rows (by `member_index`, then `id`). */
+export interface NativeTaskGroupRows {
+  group: Record<string, number | string | Buffer | null>
+  members: Array<Record<string, number | string | Buffer | null>>
 }
 
 export interface NativeWatchSubscriptionOptions {

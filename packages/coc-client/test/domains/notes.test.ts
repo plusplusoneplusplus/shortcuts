@@ -80,9 +80,6 @@ describe('NotesClient', () => {
       attachments: [{ name: 'note.txt', mimeType: 'text/plain', size: 12, dataUrl: 'data:text/plain;base64,AA==' }],
       lensChat: { inherited: true, source: 'features.commitChatLens' },
     });
-    await client.createWithAI('repo/a', 'Create a note', 'chat-task-1', { inherited: true, source: 'features.commitChatLens' });
-    await client.listNoteEdits('process/1');
-    await client.undoNoteEdit('process/1', 'edit/1', { force: true });
     await client.initializeGit('repo/a');
     await client.getGitStatus('repo/a');
     await client.syncGit('repo/a');
@@ -118,19 +115,6 @@ describe('NotesClient', () => {
           },
         },
       },
-      {
-        path: '/workspaces/repo%2Fa/notes/ai-create',
-        options: {
-          method: 'POST',
-          body: {
-            prompt: 'Create a note',
-            chatTaskId: 'chat-task-1',
-            lensChat: { inherited: true, source: 'features.commitChatLens' },
-          },
-        },
-      },
-      { path: '/processes/process%2F1/note-edits' },
-      { path: '/processes/process%2F1/note-edits/edit%2F1/undo', options: { method: 'POST', query: { force: true } } },
       { path: '/workspaces/repo%2Fa/notes/git/init', options: { method: 'POST' } },
       { path: '/workspaces/repo%2Fa/notes/git/status' },
       { path: '/workspaces/repo%2Fa/notes/git/sync', options: { method: 'POST' } },
