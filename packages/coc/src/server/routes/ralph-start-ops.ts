@@ -1,11 +1,11 @@
 /**
- * POST /api/processes/:id/ralph-start — validate a completed grilling-phase
+ * Start from an interview (ChatService.StartRalph `interview`; was POST
+ * /api/processes/:id/ralph-start) — validate a completed grilling-phase
  * process, initialize the per-session journal, and enqueue the first Ralph
  * execution task.
  */
 
-import { sendJSON, sendError, parseBody } from '../core/api-handler';
-import type { Route } from '../types';
+import { RalphOpError } from '../ralph/ralph-op-error';
 import type { MultiRepoQueueRouter } from '../queue/multi-repo-queue-router';
 import type { ProcessStore, CreateTaskInput } from '@plusplusoneplusplus/forge';
 import { toQueueProcessId, isQueueProcessId, toTaskId } from '@plusplusoneplusplus/forge';
@@ -32,33 +32,19 @@ export interface QueueRalphRouteContext {
     getGitWorktreeExecutionEnabled?: () => boolean;
 }
 
-export function registerRalphRoutes(routes: Route[], ctx: QueueRalphRouteContext): void {
+export function createRalphStartOps(ctx: QueueRalphRouteContext) {
     const { bridge, store, dataDir, getGitWorktreeExecutionEnabled } = ctx;
 
-    // ------------------------------------------------------------------
-    // POST /api/processes/:id/ralph-start
-    //
-    // Validates that the referenced process is a completed grilling-phase
-    // Ralph session, then enqueues the first Ralph execution task.
-    // ------------------------------------------------------------------
-    routes.push({
-        method: 'POST',
-        pattern: /^\/api\/processes\/([^/]+)\/ralph-start$/,
-        handler: async (req, res, match) => {
-            const rawId = match?.[1] ? decodeURIComponent(match[1]) : undefined;
-            if (!rawId) return sendError(res, 400, 'Missing process ID');
+    return {
+        /** Validate a completed grilling-phase chat, then enqueue the first Ralph execution task. */
+        async startFromInterview(rawId: string, body: any = {}): Promise<Record<string, unknown>> {
+            if (!rawId) throw new RalphOpError(400, 'Missing process ID');
 
             return processOperationAdmission.runExclusive(isQueueProcessId(rawId) ? rawId : toQueueProcessId(rawId), async () => {
-                let body: any;
-                try {
-                    body = await parseBody(req);
-                } catch {
-                    return sendError(res, 400, 'Invalid JSON');
-                }
 
                 const goalSpec = typeof body.goalSpec === 'string' ? body.goalSpec.trim() : '';
                 if (!goalSpec) {
-                    return sendError(res, 400, 'Missing or empty field: goalSpec');
+                    throw new RalphOpError(400, 'Missing or empty field: goalSpec');
                 }
 
                 const workspaceId = typeof body.workspaceId === 'string' && body.workspaceId
@@ -66,7 +52,7 @@ export function registerRalphRoutes(routes: Route[], ctx: QueueRalphRouteContext
                     : undefined;
                 const aiSelection = parseRalphAiSelection(body);
                 if ('error' in aiSelection) {
-                    return sendError(res, 400, aiSelection.error);
+                    throw new RalphOpError(400, aiSelection.error);
                 }
                 const { provider, model, reasoningEffort, effortTier, autoProviderRouting } = aiSelection.value;
 
@@ -75,7 +61,7 @@ export function registerRalphRoutes(routes: Route[], ctx: QueueRalphRouteContext
                 // existing behavior.
                 const worktree = parseWorktreeExecutionRequest(body.worktree);
                 if (!worktree.ok) {
-                    return sendError(res, 400, worktree.error);
+                    throw new RalphOpError(400, worktree.error);
                 }
 
                 // Resolve process (handle queue_ prefix vs bare UUID)
@@ -84,50 +70,50 @@ export function registerRalphRoutes(routes: Route[], ctx: QueueRalphRouteContext
                     proc = await store.getProcess(toTaskId(rawId), workspaceId);
                 }
                 if (!proc) {
-                    return sendError(res, 404, 'Process not found');
+                    throw new RalphOpError(404, 'Process not found');
                 }
 
                 // Validate: must be completed
                 if (proc.status !== 'completed') {
-                    return sendError(res, 400, 'Process is not completed');
+                    throw new RalphOpError(400, 'Process is not completed');
                 }
 
                 // Validate: must be grilling phase
                 const procPayload = (proc as any).payload as Record<string, any> | undefined;
                 const ralphCtx = getRalphContext(proc);
                 if (!ralphCtx || ralphCtx.phase !== 'grilling') {
-                    return sendError(res, 400, 'Process is not in grilling phase');
+                    throw new RalphOpError(400, 'Process is not in grilling phase');
                 }
                 if (!ralphCtx.sessionId) {
-                    return sendError(res, 400, 'Process is missing Ralph session ID');
+                    throw new RalphOpError(400, 'Process is missing Ralph session ID');
                 }
 
                 const owner = proc.metadata?.workspaceId ?? procPayload?.workspaceId;
-                if (workspaceId && owner && workspaceId !== owner) return sendError(res, 409, 'Ralph grilling workspace owner mismatch');
+                if (workspaceId && owner && workspaceId !== owner) throw new RalphOpError(409, 'Ralph grilling workspace owner mismatch');
                 const wsId = typeof owner === 'string' ? owner : workspaceId;
                 const grilling = dataDir && wsId ? new RalphGrillingStore(dataDir) : undefined;
                 const state = grilling && wsId ? await grilling.read(wsId, ralphCtx.sessionId) : undefined;
                 if (state) {
-                    if (ctx.getRalphEnabled?.() === false && !state.start) return sendError(res, 403, 'Ralph is disabled (ralph.enabled)');
-                    if (state.processId !== proc.id) return sendError(res, 409, 'Ralph grilling conversation owner mismatch');
+                    if (ctx.getRalphEnabled?.() === false && !state.start) throw new RalphOpError(403, 'Ralph is disabled (ralph.enabled)');
+                    if (state.processId !== proc.id) throw new RalphOpError(409, 'Ralph grilling conversation owner mismatch');
                     if (state.start && state.start.status !== 'rejected') {
                         if (state.start.targetKey) {
-                            if (state.start.execution) return sendJSON(res, 200, {
+                            if (state.start.execution) return ({
                                 processId: state.start.execution.processId, sessionId: state.start.execution.sessionId,
                                 workspaceId: state.start.execution.workspaceId,
                             });
-                            return sendError(res, 409, 'Start approval belongs to another target; recover admission on that approved target');
+                            throw new RalphOpError(409, 'Start approval belongs to another target; recover admission on that approved target');
                         }
                         const accepted = state.start.status === 'admitted' || !!bridge.getTask?.(state.start.taskId);
-                        if (!accepted) return sendError(res, 409, 'Start admission is uncertain; inspect the session before retrying');
+                        if (!accepted) throw new RalphOpError(409, 'Start admission is uncertain; inspect the session before retrying');
                         if (state.start.status !== 'admitted') { state.start.status = 'admitted'; await grilling!.write(state); }
-                        return sendJSON(res, 200, { processId: toQueueProcessId(state.start.taskId), sessionId: ralphCtx.sessionId });
+                        return ({ processId: toQueueProcessId(state.start.taskId), sessionId: ralphCtx.sessionId });
                     }
                     if (!state.goal || body.goalRevision !== state.goal.revision || !await grilling!.validatedGoal(state)) {
-                        return sendError(res, 409, 'Goal spec is missing, invalid or stale; synthesize and review the current goal before Start');
+                        throw new RalphOpError(409, 'Goal spec is missing, invalid or stale; synthesize and review the current goal before Start');
                     }
-                    if (!isValidRalphGoal(goalSpec)) return sendError(res, 400, 'Reviewed spec requires a non-empty ## Goal section');
-                    if (proc.pendingAskUser) return sendError(res, 409, 'Answer the pending interview questions before Start');
+                    if (!isValidRalphGoal(goalSpec)) throw new RalphOpError(400, 'Reviewed spec requires a non-empty ## Goal section');
+                    if (proc.pendingAskUser) throw new RalphOpError(409, 'Answer the pending interview questions before Start');
                 }
 
                 const workingDirectory: string | undefined =
@@ -159,7 +145,7 @@ export function registerRalphRoutes(routes: Route[], ctx: QueueRalphRouteContext
                     goalSpec,
                 });
                 if (!worktreeResult.ok) {
-                    return sendError(res, 400, worktreeResult.error);
+                    throw new RalphOpError(400, worktreeResult.error);
                 }
                 const worktreeMetadata = worktreeResult.worktree;
                 const executionWorkingDirectory = worktreeResult.workingDirectory ?? workingDirectory;
@@ -231,12 +217,12 @@ export function registerRalphRoutes(routes: Route[], ctx: QueueRalphRouteContext
                     taskId = task.id;
                 }
                 if (state) { state.start!.taskId = taskId; state.start!.status = 'admitted'; await grilling!.write(state); }
-                sendJSON(res, 200, {
+                return ({
                     processId: toQueueProcessId(taskId), sessionId: ralphCtx.sessionId,
                     ...(worktreeMetadata ? { worktree: worktreeMetadata } : {}),
                     ...(worktreeResult.warning ? { worktreeWarning: worktreeResult.warning } : {}),
                 });
             });
         },
-    });
+    };
 }

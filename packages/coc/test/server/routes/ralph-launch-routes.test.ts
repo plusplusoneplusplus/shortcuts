@@ -9,7 +9,7 @@ import * as os from 'os';
 import * as pathMod from 'path';
 import { execFileSync } from 'child_process';
 import { createRouter } from '../../../src/server/shared/router';
-import { registerRalphLaunchRoutes } from '../../../src/server/routes/ralph-launch-routes';
+import { registerRalphLaunchRoutes } from '../helpers/ralph-op-routes';
 import type { Route } from '../../../src/server/types';
 import { createMockProcessStore } from '../helpers/mock-process-store';
 
