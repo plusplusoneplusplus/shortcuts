@@ -1187,7 +1187,7 @@ export class ProcessLifecycleRunner extends BaseExecutor {
                                 processId,
                                 (turnIndex) => ({
                                     role: 'assistant' as const,
-                                    content: partialContent || `Error: ${errorMsg}`,
+                                    content: partialContent || (wasCancelled ? '' : `Error: ${errorMsg}`),
                                     timestamp: new Date(),
                                     turnIndex,
                                     timeline: partialTimeline,

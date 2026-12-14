@@ -1502,7 +1502,7 @@ export abstract class ChatBaseExecutor extends BaseExecutor {
                         processId,
                         (turnIndex) => ({
                             role: 'assistant' as const,
-                            content: partial.content || `Error: ${errorMsg}`,
+                            content: partial.content || (turnAbort.signal.aborted ? '' : `Error: ${errorMsg}`),
                             timestamp: new Date(),
                             turnIndex,
                             timeline: partial.timeline,
