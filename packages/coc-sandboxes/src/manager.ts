@@ -60,7 +60,8 @@ export interface GitCredentialSource {
 }
 
 /** Runs `command` through the shell in `cwd`; `output` is the tail of stdout and stderr. */
-export type SandboxSetupRunner = (command: string, cwd: string) => Promise<{ ok: boolean; output: string }>;
+/** `env` holds the sandbox environment's variables, laid over this server's own. */
+export type SandboxSetupRunner = (command: string, cwd: string, env?: Record<string, string>) => Promise<{ ok: boolean; output: string }>;
 
 /** Where a sandbox repo copies ignored files from. */
 export interface SandboxCopySource {
@@ -115,6 +116,8 @@ export interface SandboxManagerOptions {
     credentials?: GitCredentialSource;
     /** Hosts always reported in `status().auth`, besides those in the cache. */
     authHosts?: string[];
+    /** Variables for a sandbox's setup commands (its environment's), or undefined for none. */
+    setupEnv?: (sandbox: SandboxInfo) => Promise<Record<string, string> | undefined>;
     /** Runs once the worktrees are made and set up, before the sandbox is `ready`; a throw fails it. */
     onPrepared?: (sandbox: SandboxInfo) => Promise<void>;
     /** Runs after a sandbox's folder is deleted, before its record says `removed`. */
@@ -150,10 +153,10 @@ const SNAPSHOT_MESSAGE = 'coc: snapshot before cleanup';
 /** Folder under the sandbox location where removed sandboxes wait to be deleted. */
 const TRASH_DIR = '.trash';
 
-const defaultRunSetup: SandboxSetupRunner = (command, cwd) => new Promise(resolve => {
+const defaultRunSetup: SandboxSetupRunner = (command, cwd, env) => new Promise(resolve => {
     let output = '';
     const keep = (chunk: Buffer) => { output = (output + chunk.toString()).slice(-SETUP_OUTPUT_CHARS * 2); };
-    const child = spawn(command, [], { shell: true, cwd, env: process.env, windowsHide: true });
+    const child = spawn(command, [], { shell: true, cwd, env: env ? { ...process.env, ...env } : process.env, windowsHide: true });
     const timer = setTimeout(() => {
         output += `\nStopped after ${SETUP_TIMEOUT_MS / 60000} minutes`;
         child.kill();
@@ -332,6 +335,7 @@ export class SandboxManager {
             ...(options.origin ? { origin: options.origin } : {}),
             ...(options.local ? { local: true } : {}),
             ...(requestId ? { requestId } : {}),
+            ...(typeof request.environmentId === 'string' && request.environmentId.trim() ? { environmentId: request.environmentId.trim() } : {}),
             createdAt: now,
             updatedAt: now,
         };
@@ -394,7 +398,7 @@ export class SandboxManager {
             const added = await this.setUp({
                 url: parsed.value.url, name: entry.name, path: target, readOnly: planned.readOnly,
                 ...(planned.baseRef ? { baseRef: planned.baseRef } : {}), baseSha,
-            }, planned);
+            }, planned, record);
             const latest = this.get(id) ?? record;
             const rest = (latest.available ?? []).filter(r => r !== entry && r.name !== entry.name);
             const next: SandboxInfo = {
@@ -462,8 +466,10 @@ export class SandboxManager {
             await this.discardFolder(record, present.map(repo => clonePath(location, repo.url)));
             await this.options.onRemoved?.(record);
         }
+        // Its checkout is gone, so it holds no disk space any more.
+        const { sizeBytes: _sizeBytes, ...kept } = record;
         if (park) {
-            const parked: SandboxInfo = { ...record, status: 'parked', parkedAt: this.now(), updatedAt: this.now() };
+            const parked: SandboxInfo = { ...kept, status: 'parked', parkedAt: this.now(), updatedAt: this.now() };
             this.save(parked);
             return parked;
         }
@@ -473,7 +479,7 @@ export class SandboxManager {
             if (!fs.existsSync(clone)) {continue;}
             await this.withCloneLock(clone, () => this.git(['branch', '-D', record.branch], clone)).catch(() => undefined);
         }
-        const removed: SandboxInfo = { ...record, status: 'removed', updatedAt: this.now() };
+        const removed: SandboxInfo = { ...kept, status: 'removed', updatedAt: this.now() };
         this.save(removed);
         return removed;
     }
@@ -495,12 +501,15 @@ export class SandboxManager {
         this.assertCapacity(parsed);
         const location = path.dirname(record.rootPath);
         await fs.promises.mkdir(record.rootPath, { recursive: true });
+        let sizeBytes = 0;
         try {
             for (const repo of record.repos) {
                 const clone = clonePath(location, repo.url);
                 const target = worktreeExecutionPath(clone, repo.path);
-                const args = repo.readOnly ? ['worktree', 'add', '--detach', target, repo.baseSha ?? 'HEAD'] : ['worktree', 'add', target, record.branch];
+                const ref = repo.readOnly ? (repo.baseSha ?? 'HEAD') : record.branch;
+                const args = repo.readOnly ? ['worktree', 'add', '--detach', target, ref] : ['worktree', 'add', target, ref];
                 await this.withCloneLock(clone, () => this.git(args, clone, { timeout: WORKTREE_TIMEOUT }));
+                sizeBytes += await this.checkoutSize(clone, ref).catch(() => 0);
             }
             await this.options.onPrepared?.(record);
         } catch (error) {
@@ -508,7 +517,7 @@ export class SandboxManager {
             throw new SandboxError(500, `Restoring the sandbox failed: ${message.slice(0, 2000)}`);
         }
         const { parkedAt: _parkedAt, ...rest } = record;
-        const restored: SandboxInfo = { ...rest, status: 'ready', updatedAt: this.now() };
+        const restored: SandboxInfo = { ...rest, status: 'ready', sizeBytes, updatedAt: this.now() };
         this.save(restored);
         return restored;
     }
@@ -924,7 +933,7 @@ export class SandboxManager {
                 this.reservedBytes -= sizeBytes;
             }
             for (const [index, repo] of planned.entries()) {
-                repos[index] = await this.setUp(repos[index], repo);
+                repos[index] = await this.setUp(repos[index], repo, sandbox);
             }
             sandbox = { ...sandbox, sizeBytes };
             await this.options.onPrepared?.(sandbox);
@@ -938,7 +947,7 @@ export class SandboxManager {
     }
 
     /** Copy the repo's ignored files in, then run its setup command. Failures are recorded, not thrown. */
-    private async setUp(repo: SandboxRepo, planned: PlannedRepo): Promise<SandboxRepo> {
+    private async setUp(repo: SandboxRepo, planned: PlannedRepo, sandbox: SandboxInfo): Promise<SandboxRepo> {
         let next = repo;
         let copyError: string | undefined;
         if (planned.copy) {
@@ -949,7 +958,8 @@ export class SandboxManager {
             }
         }
         if (planned.setupCommand) {
-            const result = await this.runSetup(planned.setupCommand, repo.path)
+            const env = await this.options.setupEnv?.(sandbox).catch(() => undefined);
+            const result = await this.runSetup(planned.setupCommand, repo.path, env)
                 .catch(error => ({ ok: false, output: error instanceof Error ? error.message : String(error) }));
             const output = [copyError, result.output.trim()].filter(Boolean).join('\n').slice(-SETUP_OUTPUT_CHARS);
             next = { ...next, setup: { command: planned.setupCommand, ok: result.ok && !copyError, ...(output ? { output } : {}) } };

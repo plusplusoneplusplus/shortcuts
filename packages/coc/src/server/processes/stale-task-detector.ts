@@ -10,7 +10,7 @@
  */
 
 import { TaskQueueManager } from '@plusplusoneplusplus/forge';
-import { DEFAULT_AI_TIMEOUT_MS } from '@plusplusoneplusplus/coc-workflow/config/defaults';
+import { DEFAULT_AI_TIMEOUT_MS } from '@plusplusoneplusplus/coc-agent-sdk';
 import type { ProcessStore } from '@plusplusoneplusplus/forge';
 import { finalizeOrphanedProcess } from './finalize-orphaned-turn';
 import type { BackgroundScheduler } from '../schedule/background-scheduler';

@@ -1,4 +1,3 @@
-import type { IWorkItemTrackingApi } from 'azure-devops-node-api/WorkItemTrackingApi';
 import type {
     WorkItem,
     WorkItemExpand,
@@ -7,7 +6,7 @@ import type {
     CommentList,
 } from 'azure-devops-node-api/interfaces/WorkItemTrackingInterfaces';
 import type * as VSSInterfaces from 'azure-devops-node-api/interfaces/common/VSSInterfaces';
-import type { WebApi } from 'azure-devops-node-api';
+import type { AdoConnection, AdoWorkItemTrackingApi } from './rest-client';
 
 /** Patch operation type for JSON Patch documents. */
 export type PatchOp = 'add' | 'replace' | 'remove';
@@ -33,7 +32,7 @@ const MAX_BULK_IDS = 200;
  * operations: fetch, create, update, WIQL query, and comments.
  */
 export class AdoWorkItemsService {
-    constructor(private readonly connection: WebApi) {}
+    constructor(private readonly connection: Pick<AdoConnection, 'getWorkItemTrackingApi'>) {}
 
     // ── fetch ────────────────────────────────────────────────
 
@@ -142,7 +141,7 @@ export class AdoWorkItemsService {
 
     // ── internals ────────────────────────────────────────────
 
-    private async getClient(): Promise<IWorkItemTrackingApi> {
+    private async getClient(): Promise<AdoWorkItemTrackingApi> {
         try {
             return await this.connection.getWorkItemTrackingApi();
         } catch (err) {

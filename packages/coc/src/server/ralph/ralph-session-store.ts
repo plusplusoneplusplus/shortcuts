@@ -14,7 +14,7 @@ import {
     formatHumanInputSection,
     formatProgressSection,
     parseProgressSections as parsePortableProgressSections,
-} from '@plusplusoneplusplus/coc-workflow/ralph';
+} from './portable';
 import { getRepoDataPath } from '../paths';
 import type {
     ParsedProgressSection,
@@ -26,7 +26,7 @@ import type {
     RalphSessionRecord,
     RalphSubmitRecord,
 } from './types';
-import type { RalphInputRequest } from '@plusplusoneplusplus/coc-workflow/ralph';
+import type { RalphInputRequest } from './portable';
 
 const SESSIONS_DIR = 'ralph-sessions';
 const PROGRESS_FILE = 'progress.md';

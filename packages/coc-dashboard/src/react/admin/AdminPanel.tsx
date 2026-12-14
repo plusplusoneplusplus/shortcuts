@@ -20,7 +20,6 @@ import { getLinkHandlersMeta } from '../utils/link-handler';
 import { patchGlobalPreferences } from '../utils/preferencesApi';
 import { FeatureTip } from '../welcome/FeatureTip';
 import './admin-redesign.css';
-import { DbBrowserSection } from './DbBrowserSection';
 import { PromptsPanel } from './PromptsPanel';
 import { ProviderTokensSection } from './ProviderTokensSection';
 import { AccountsSection } from './accounts/AccountsSection';
@@ -56,6 +55,7 @@ import { TeamsIc3StatusCard } from './TeamsIc3StatusCard';
 import { SandboxDiskCard } from './SandboxDiskCard';
 import { PhonePairingCard } from './PhonePairingCard';
 import { SandboxListCard } from './SandboxListCard';
+import { EnvironmentsCard } from './EnvironmentsCard';
 import type { FeatureSettingTab } from '@plusplusoneplusplus/coc-client';
 
 const GUARDED_FEATURE_TABS: { tab: FeatureSettingTab; label: string }[] = [
@@ -1029,7 +1029,7 @@ export function AdminPanel() {
                             )}
 
                             {/* ── Sandboxes ── registry settings on tab 'sandboxes'. */}
-                            {activeTab === 'sandboxes' && !configLoading && !configError && <>{renderSandboxSettings()}<SandboxDiskCard /><SandboxListCard /></>}
+                            {activeTab === 'sandboxes' && !configLoading && !configError && <>{renderSandboxSettings()}<EnvironmentsCard /><SandboxDiskCard /><SandboxListCard /></>}
                             {/* ── Voice ── enable toggle + engine, then the
                                 one-click model downloads and picker. */}
                             {activeTab === 'voice' && (
@@ -1064,13 +1064,6 @@ export function AdminPanel() {
                                 </section>
                             )}
 
-                            {activeTab === 'database' && (
-                                <section className="ar-card">
-                                    <div style={{ padding: 16 }}>
-                                        <DbBrowserSection />
-                                    </div>
-                                </section>
-                            )}
 
                             {activeTab === 'agents' && isContainerMode() && (
                                 <Suspense fallback={<div className="ar-section ar-hstack ar-muted"><Spinner size="sm" /> Loading…</div>}>

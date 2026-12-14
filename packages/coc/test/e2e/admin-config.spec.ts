@@ -74,6 +74,13 @@ async function routeServerConfig(
     });
 }
 
+// The GetServer route forwards to the real server with route.fetch(); one still
+// in flight when a test ends would fail the shard outside any test. Drop the
+// routes and ignore their late errors in teardown.
+test.afterEach(async ({ page }) => {
+    await page.unrouteAll({ behavior: 'ignoreErrors' });
+});
+
 const MOCK_CONFIG_RESPONSE = {
     resolved: {
         model: 'gpt-4',

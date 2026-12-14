@@ -330,6 +330,7 @@ fn process_search_uses_pooled_reads_and_rejects_unsupported_versions() {
     database.exec("
         PRAGMA journal_mode=WAL;
         PRAGMA user_version=38;
+             CREATE TABLE process_results (process_id TEXT PRIMARY KEY, result TEXT, structured_result TEXT);
         CREATE TABLE processes (id TEXT PRIMARY KEY, archived INTEGER, workspace_id TEXT, status TEXT,
           type TEXT, last_event_at TEXT, title TEXT, prompt_preview TEXT, start_time TEXT);
         CREATE TABLE conversation_turns (id INTEGER PRIMARY KEY, process_id TEXT, turn_index INTEGER,
@@ -353,10 +354,10 @@ fn process_search_uses_pooled_reads_and_rejects_unsupported_versions() {
     assert!(page.results[0].rank.is_finite());
     database.pragma("user_version = 42").unwrap();
     assert_eq!(search_conversations(&database, "search", &filter).unwrap().total, 1);
-    database.pragma("user_version = 43").unwrap();
+    database.pragma("user_version = 44").unwrap();
     assert!(matches!(
         search_conversations(&database, "search", &filter),
-        Err(Error::UnsupportedVersion(43))
+        Err(Error::UnsupportedVersion(44))
     ));
 }
 
@@ -366,6 +367,7 @@ fn json_process_rows_escape_column_names_once_for_every_row() {
     database
         .exec(
             "PRAGMA user_version=38;
+             CREATE TABLE process_results (process_id TEXT PRIMARY KEY, result TEXT, structured_result TEXT);
              CREATE TABLE processes (id TEXT, workspace_id TEXT, last_event_at TEXT);
              INSERT INTO processes VALUES
                ('one', 'ws-a', '2026-01-01'), ('empty', 'ws-a', '2026-01-02');
@@ -387,7 +389,7 @@ fn json_process_rows_escape_column_names_once_for_every_row() {
     assert_eq!(
         get_all_processes_json(&database, &ProcessFilter::default()).unwrap(),
         format!(
-            r#"[{{"process":{{"id":"empty","last_event_at":"2026-01-02","workspace_id":"ws-a"}},"turns":[]}},{{"process":{{"id":"one","last_event_at":"2026-01-01","workspace_id":"ws-a"}},"turns":{rows}}}]"#
+            r#"[{{"process":{{"id":"empty","last_event_at":"2026-01-02","result":null,"structured_result":null,"workspace_id":"ws-a"}},"turns":[]}},{{"process":{{"id":"one","last_event_at":"2026-01-01","result":null,"structured_result":null,"workspace_id":"ws-a"}},"turns":{rows}}}]"#
         )
     );
     let parsed: serde_json::Value = serde_json::from_str(&rows).unwrap();
@@ -415,6 +417,7 @@ fn process_reads_filter_and_group_turns_on_the_read_pool() {
         .exec(
             "
         PRAGMA journal_mode=WAL; PRAGMA user_version=38;
+             CREATE TABLE process_results (process_id TEXT PRIMARY KEY, result TEXT, structured_result TEXT);
         CREATE TABLE processes (
           id TEXT PRIMARY KEY, workspace_id TEXT, parent_process_id TEXT, status TEXT,
           type TEXT, start_time TEXT, last_event_at TEXT, end_time TEXT, prompt_preview TEXT,
@@ -630,31 +633,31 @@ fn process_reads_filter_and_group_turns_on_the_read_pool() {
         &RecentFilter { limit: 10, ..RecentFilter::default() }
     )
     .is_ok());
-    database.pragma("user_version = 43").unwrap();
-    assert!(matches!(get_conversation_turns(&database, "one"), Err(Error::UnsupportedVersion(43))));
+    database.pragma("user_version = 44").unwrap();
+    assert!(matches!(get_conversation_turns(&database, "one"), Err(Error::UnsupportedVersion(44))));
     assert!(matches!(
         get_conversation_turns_json(&database, "one"),
-        Err(Error::UnsupportedVersion(43))
+        Err(Error::UnsupportedVersion(44))
     ));
-    assert!(matches!(get_all_processes(&database, &filter), Err(Error::UnsupportedVersion(43))));
+    assert!(matches!(get_all_processes(&database, &filter), Err(Error::UnsupportedVersion(44))));
     assert!(matches!(
         get_process_summaries(&database, &filter),
-        Err(Error::UnsupportedVersion(43))
+        Err(Error::UnsupportedVersion(44))
     ));
     assert!(matches!(
         get_process_summaries_json(&database, &filter),
-        Err(Error::UnsupportedVersion(43))
+        Err(Error::UnsupportedVersion(44))
     ));
     assert!(matches!(
         list_recent_processes(&database, &RecentFilter { limit: 10, ..RecentFilter::default() }),
-        Err(Error::UnsupportedVersion(43))
+        Err(Error::UnsupportedVersion(44))
     ));
     assert!(matches!(
         list_recent_processes_json(
             &database,
             &RecentFilter { limit: 10, ..RecentFilter::default() }
         ),
-        Err(Error::UnsupportedVersion(43))
+        Err(Error::UnsupportedVersion(44))
     ));
 }
 
@@ -666,6 +669,7 @@ fn get_all_processes_batches_turns_without_changing_process_or_turn_order() {
         .exec(
             "
         PRAGMA journal_mode=WAL; PRAGMA user_version=38;
+             CREATE TABLE process_results (process_id TEXT PRIMARY KEY, result TEXT, structured_result TEXT);
         CREATE TABLE processes (
             id TEXT PRIMARY KEY, workspace_id TEXT, last_event_at TEXT
         );
@@ -775,6 +779,7 @@ fn streaming_turn_write_is_atomic_and_uses_the_writer_transaction() {
         .exec(
             "
         PRAGMA journal_mode=WAL; PRAGMA user_version=38;
+             CREATE TABLE process_results (process_id TEXT PRIMARY KEY, result TEXT, structured_result TEXT);
         CREATE TABLE processes (id TEXT PRIMARY KEY);
         INSERT INTO processes VALUES ('one');
         CREATE TABLE conversation_turns (
@@ -821,8 +826,8 @@ fn streaming_turn_write_is_atomic_and_uses_the_writer_transaction() {
 
     database.pragma("user_version = 42").unwrap();
     assert!(upsert_streaming_turn(&database, &input).is_ok());
-    database.pragma("user_version = 43").unwrap();
-    assert!(matches!(upsert_streaming_turn(&database, &input), Err(Error::UnsupportedVersion(43))));
+    database.pragma("user_version = 44").unwrap();
+    assert!(matches!(upsert_streaming_turn(&database, &input), Err(Error::UnsupportedVersion(44))));
     database.pragma("user_version = 38").unwrap();
     input.process_id = "missing".into();
     assert!(upsert_streaming_turn(&database, &input).is_err());
@@ -837,6 +842,7 @@ fn summary_page_computes_per_row_columns_only_for_the_page() {
         .exec(
             "
         PRAGMA journal_mode=WAL; PRAGMA user_version=38;
+             CREATE TABLE process_results (process_id TEXT PRIMARY KEY, result TEXT, structured_result TEXT);
         CREATE TABLE processes (
           id TEXT PRIMARY KEY, workspace_id TEXT, parent_process_id TEXT, status TEXT,
           type TEXT, start_time TEXT, last_event_at TEXT, end_time TEXT, prompt_preview TEXT,
@@ -943,6 +949,7 @@ fn process_pages_read_in_activity_order_with_limit_and_offset() {
     database
         .exec(
             "PRAGMA journal_mode=WAL; PRAGMA user_version=38;
+             CREATE TABLE process_results (process_id TEXT PRIMARY KEY, result TEXT, structured_result TEXT);
              CREATE TABLE processes (id TEXT PRIMARY KEY, workspace_id TEXT, last_event_at TEXT, result TEXT);
              CREATE TABLE conversation_turns (id INTEGER PRIMARY KEY, process_id TEXT, turn_index INTEGER, content TEXT);",
         )

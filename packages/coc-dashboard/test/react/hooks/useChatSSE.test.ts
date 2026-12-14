@@ -670,6 +670,37 @@ describe('useChatSSE', () => {
         });
     });
 
+    it('keeps one live timeline item per goal check, updated in place', () => {
+        let turns: ClientConversationTurn[] = [{ role: 'user', content: '/goal tests pass', turnIndex: 0, timeline: [] }];
+        renderHook(() => useChatSSE(makeOptions({
+            setTurnsAndRef: next => { turns = typeof next === 'function' ? next(turns) : next; },
+        })));
+        act(() => MockEventSource.last._emit('goal-check', { id: 'goal-1', round: 1, phase: 'checking' }));
+        act(() => MockEventSource.last._emit('goal-check', { id: 'goal-1', round: 1, phase: 'not_met', reason: 'lint fails' }));
+        act(() => MockEventSource.last._emit('goal-check', { round: 2, phase: 'met' }));
+
+        const reply = turns.at(-1)!;
+        expect(reply).toMatchObject({ role: 'assistant', streaming: true });
+        expect(reply.timeline).toHaveLength(1);
+        expect(reply.timeline![0]).toMatchObject({
+            type: 'goal-check',
+            goalCheck: { id: 'goal-1', round: 1, phase: 'not_met', reason: 'lint fails' },
+        });
+    });
+
+    it('ends the streaming reply when the run is stopped', () => {
+        let turns: ClientConversationTurn[] = [
+            { role: 'user', content: '/goal tests pass', turnIndex: 0, timeline: [] },
+            { role: 'assistant', content: 'working', turnIndex: 1, streaming: true, timeline: [] },
+        ];
+        renderHook(() => useChatSSE(makeOptions({
+            setTurnsAndRef: next => { turns = typeof next === 'function' ? next(turns) : next; },
+        })));
+        act(() => MockEventSource.last._emit('status', { status: 'cancelled' }));
+
+        expect(turns.at(-1)).toMatchObject({ role: 'assistant', streaming: false });
+    });
+
     // ── tool-progress ─────────────────────────────────────────────────────
     //
     // Progress must land on the existing running row: same name, args, parent,

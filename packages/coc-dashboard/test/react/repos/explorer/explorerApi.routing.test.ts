@@ -32,6 +32,7 @@ describe('explorerApi clone routing', () => {
     beforeEach(() => {
         vi.clearAllMocks();
         mocks.resolve.mockReturnValue({ kind: 'remote', baseUrl: 'https://owner.invalid' });
+        mocks.tree.mockResolvedValue({ entries: [], truncated: false });
         mocks.getClient.mockReturnValue({
             explorer: {
                 tree: mocks.tree,
@@ -60,6 +61,21 @@ describe('explorerApi clone routing', () => {
 
         expect(mocks.getClient).toHaveBeenCalledTimes(9);
         expect(mocks.getClient.mock.calls.every(([ref]) => ref === ROUTING_REF)).toBe(true);
+    });
+
+    it('leaves Git metadata folders out of tree listings at every depth', async () => {
+        mocks.tree.mockResolvedValueOnce({
+            truncated: false,
+            entries: [
+                { name: '.git', type: 'dir', path: '.git', children: [{ name: 'HEAD', type: 'file', path: '.git/HEAD' }] },
+                { name: '.github', type: 'dir', path: '.github' },
+                { name: 'vendor', type: 'dir', path: 'vendor', children: [{ name: '.git', type: 'dir', path: 'vendor/.git' }, { name: 'a.ts', type: 'file', path: 'vendor/a.ts' }] },
+                { name: '.git', type: 'file', path: '.git-file' },
+            ],
+        });
+        const { entries } = await explorerApi.tree(WORKSPACE_ID, { path: '/', depth: 2 });
+        expect(entries.map(e => e.path)).toEqual(['.github', 'vendor', '.git-file']);
+        expect(entries[1].children?.map(e => e.path)).toEqual(['vendor/a.ts']);
     });
 
     it('never dispatches deletion locally when a concrete remote owner is unresolved', async () => {

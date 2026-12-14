@@ -38,6 +38,21 @@ const cloneBaseUrlByKey = new Map<string, string>();
 const cloneKeysByWorkspace = new Map<string, Set<string>>();
 let activeCloneKey: string | null = null;
 let activeLocalWorkspaceId: string | null = null;
+/**
+ * Ids of the workspaces THIS server owns (local repos, groups, virtual ids).
+ * Project ids are name slugs (`group-coc`), so a remote server can own the same
+ * id. A bare id that is also local resolves local unless the open view selected
+ * that remote clone: a bare id never silently routes a local project's reads to
+ * a remote server.
+ */
+const localWorkspaceIds = new Set<string>();
+/**
+ * The project the Projects look has open (its hash selection id). That look
+ * routes from the hash and never sets `selectedRepoId`, so ReposContext's
+ * `setActiveCloneForRouting` never sees it; this is its own route hint.
+ */
+let shellRemoteCloneKey: string | null = null;
+let shellLocalWorkspaceId: string | null = null;
 
 interface CloneRouteSubscription {
     ref: string | CloneRegistryLookup | null | undefined;
@@ -99,6 +114,48 @@ export function registerCloneBaseUrls(entries: Iterable<CloneRegistryEntry>): vo
     notifyCloneRouteSubscriptions();
 }
 
+/**
+ * Record the ids the local server owns (full replace). ReposContext calls this
+ * with every refresh of the local workspace list.
+ */
+export function registerLocalWorkspaceIds(ids: Iterable<string>): void {
+    localWorkspaceIds.clear();
+    for (const id of ids) if (id) localWorkspaceIds.add(id);
+    notifyCloneRouteSubscriptions();
+}
+
+/**
+ * Route hint from the Projects look: the open project's selection id (a remote
+ * clone key, or a bare local id), or null when no project is open.
+ */
+export function setProjectRouteForRouting(selectionId: string | null | undefined): void {
+    const parsed = parseRemoteCloneKey(selectionId);
+    const remoteKey = parsed ? buildRemoteCloneKey(parsed.serverId, parsed.workspaceId) : null;
+    const localId = parsed ? null : selectionId ?? null;
+    if (remoteKey === shellRemoteCloneKey && localId === shellLocalWorkspaceId) return;
+    shellRemoteCloneKey = remoteKey;
+    shellLocalWorkspaceId = localId;
+    notifyCloneRouteSubscriptions();
+}
+
+/**
+ * How a BARE workspace id routes: an explicit local selection, the selected
+ * remote clone among its keys, else local when this server owns the id, else
+ * its only remote clone. `undefined` = ambiguous between several remotes.
+ */
+function resolveBareWorkspaceId(id: string): { kind: 'local' } | { kind: 'remote'; key: string } | undefined {
+    const keys = cloneKeysByWorkspace.get(id);
+    // The Projects look's open project wins: it is what is on screen.
+    if (shellLocalWorkspaceId === id) return { kind: 'local' };
+    if (shellRemoteCloneKey && keys?.has(shellRemoteCloneKey)) return { kind: 'remote', key: shellRemoteCloneKey };
+    if (activeLocalWorkspaceId === id) return { kind: 'local' };
+    if (!keys || keys.size === 0) return { kind: 'local' };
+    if (activeCloneKey && keys.has(activeCloneKey)) return { kind: 'remote', key: activeCloneKey };
+    if (localWorkspaceIds.has(id)) return { kind: 'local' };
+    if (keys.size === 1) return { kind: 'remote', key: [...keys][0] };
+    return undefined;
+}
+
 export function setActiveCloneForRouting(selectionId: string | null | undefined): void {
     const parsed = parseRemoteCloneKey(selectionId);
     activeCloneKey = parsed ? buildRemoteCloneKey(parsed.serverId, parsed.workspaceId) : null;
@@ -155,16 +212,8 @@ export function lookupCloneBaseUrl(ref: string | CloneRegistryLookup | null | un
     if (parsed) {
         return cloneBaseUrlByKey.get(buildRemoteCloneKey(parsed.serverId, parsed.workspaceId));
     }
-    if (activeLocalWorkspaceId === ref) return undefined;
-    const keys = cloneKeysByWorkspace.get(ref);
-    if (!keys || keys.size === 0) return undefined;
-    if (activeCloneKey && keys.has(activeCloneKey)) {
-        return cloneBaseUrlByKey.get(activeCloneKey);
-    }
-    if (keys.size === 1) {
-        return cloneBaseUrlByKey.get([...keys][0]);
-    }
-    return undefined;
+    const route = resolveBareWorkspaceId(ref);
+    return route?.kind === 'remote' ? cloneBaseUrlByKey.get(route.key) : undefined;
 }
 
 /**
@@ -181,9 +230,7 @@ export function resolveCloneRoute(
 
     if (typeof ref === 'string') {
         if (parseRemoteCloneKey(ref)) return { kind: 'unresolved-remote' };
-        if (activeLocalWorkspaceId === ref) return { kind: 'local' };
-        const keys = cloneKeysByWorkspace.get(ref);
-        return keys && keys.size > 0 ? { kind: 'unresolved-remote' } : { kind: 'local' };
+        return resolveBareWorkspaceId(ref)?.kind === 'local' ? { kind: 'local' } : { kind: 'unresolved-remote' };
     }
 
     if (
@@ -320,5 +367,8 @@ export function resetCloneRegistryForTests(): void {
     cloneKeysByWorkspace.clear();
     activeCloneKey = null;
     activeLocalWorkspaceId = null;
+    localWorkspaceIds.clear();
+    shellRemoteCloneKey = null;
+    shellLocalWorkspaceId = null;
     notifyCloneRouteSubscriptions();
 }

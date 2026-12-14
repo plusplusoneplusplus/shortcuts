@@ -11,6 +11,7 @@ import { LOCAL_SANDBOX_SERVER_ID } from '@plusplusoneplusplus/coc-client';
 import type { ProcessStore, WorkspaceInfo } from '@plusplusoneplusplus/forge';
 import type { RemoteServerSource } from '../servers/workspace-directory';
 import { GLOBAL_WORKSPACE_ID } from '../workspaces/global-workspace';
+import { EnvironmentStore } from '../environments/environment-store';
 import {
     REPO_GROUP_FILE_NAME, RepoGroupValidationError, createRepoGroup, deleteRepoGroup, isProjectAppearanceKey, isRepoGroupWorkspaceId,
     readRepoGroup, resolveRepoGroupMembers, updateRepoGroup,
@@ -35,7 +36,7 @@ export interface ProjectServiceDeps {
 }
 
 /** Fields UpdateProject may write, by proto field name. */
-const UPDATABLE = new Set(['name', 'icon', 'color', 'pinned', 'archived_at', 'repos', 'instructions', 'project_chat_model', 'thread_model', 'usage_limit_auto_retry', 'environment_id']);
+const UPDATABLE = new Set(['name', 'icon', 'color', 'pinned', 'archived_at', 'repos', 'instructions', 'project_chat_model', 'thread_model', 'usage_limit_auto_retry', 'environment_id', 'saved_environment_id']);
 
 function toModelChoice(choice: RepoGroupModelChoice | undefined): ModelChoice | undefined {
     if (!choice) {return undefined;}
@@ -66,6 +67,15 @@ function groupMtime(dataDir: string, id: string): Date | undefined {
     } catch {
         return undefined;
     }
+}
+
+/** A saved environment id to store, after checking it exists; `null` detaches. */
+async function checkSavedEnvironment(dataDir: string, id: string): Promise<string | null> {
+    if (!id) return null;
+    if (!(await new EnvironmentStore(dataDir).get(id))) {
+        throw new ConnectError(`environment ${id} not found`, Code.InvalidArgument);
+    }
+    return id;
 }
 
 function rethrow(err: unknown): never {
@@ -105,6 +115,7 @@ export function registerProjectService(router: ConnectRouter, deps: ProjectServi
             threadModel: toModelChoice(file.models?.threads),
             usageLimitAutoRetry: file.usageLimitAutoRetry,
             environmentId: file.runOn?.serverId ?? '',
+            savedEnvironmentId: file.environmentId ?? '',
             projectChatId: file.orchestratorProcessId ?? '',
             updatedAt: updated ? timestampFromDate(updated) : undefined,
         });
@@ -210,6 +221,7 @@ export function registerProjectService(router: ConnectRouter, deps: ProjectServi
                     ...(models ? { models } : {}),
                     ...(has('usage_limit_auto_retry') ? { usageLimitAutoRetry: input.usageLimitAutoRetry ?? null } : {}),
                     ...(has('environment_id') ? { runOn: input.environmentId ? { serverId: input.environmentId } : null } : {}),
+                    ...(has('saved_environment_id') ? { environmentId: await checkSavedEnvironment(dataDir, input.savedEnvironmentId) } : {}),
                 }, { exclusiveWriter: deps.exclusiveWriter?.() === true });
                 if (!updated) {throw new ConnectError(`project ${input.id} not found`, Code.NotFound);}
             } catch (err) {

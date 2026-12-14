@@ -30,7 +30,6 @@ export type ResolvedConfigNamespaceValues = Pick<
     | 'logging'
     | 'terminal'
     | 'myWork'
-    | 'myLife'
     | 'pullRequests'
     | 'servers'
     | 'ralph'

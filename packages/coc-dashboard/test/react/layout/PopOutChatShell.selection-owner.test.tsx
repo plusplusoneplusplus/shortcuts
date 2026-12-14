@@ -95,7 +95,7 @@ describe('PopOutChatShell selection ownership', () => {
         expect(connections.map(connection => connection.baseUrl)).toEqual(endpoint ? [endpoint] : []);
     });
 
-    it('relays exact-owner inventory invalidations and reconnects, replacing and closing the remote transport', () => {
+    it('relays exact-owner process messages and reconnects, replacing and closing the remote transport', () => {
         setOwner('remote:server-a:ws-1', 'https://clone-a.example.test');
         const messageListener = vi.fn();
         const connectListener = vi.fn();
@@ -103,7 +103,7 @@ describe('PopOutChatShell selection ownership', () => {
         window.addEventListener('coc-remote-ws-connect', connectListener);
         const view = render(<PopOutChatShell />);
         const first = connections[0];
-        const message = { type: 'tool-inventory-changed', workspaceId: 'ws-1',
+        const message = { type: 'process-updated', workspaceId: 'ws-1',
             processId: 'proc-1', turnId: 'next-turn', state: 'pending' };
         first.options.onMessage(message);
         first.options.onOpen?.();

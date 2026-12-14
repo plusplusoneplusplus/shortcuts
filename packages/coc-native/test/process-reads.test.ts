@@ -17,6 +17,7 @@ describe('pooled native process reads', () => {
         try {
             db.exec(`
                 PRAGMA journal_mode=WAL; PRAGMA user_version=38;
+                CREATE TABLE process_results (process_id TEXT PRIMARY KEY, result TEXT, structured_result TEXT);
                 CREATE TABLE processes (
                     id TEXT, workspace_id TEXT, parent_process_id TEXT, status TEXT,
                     type TEXT, start_time TEXT, last_event_at TEXT
@@ -45,7 +46,7 @@ describe('pooled native process reads', () => {
                 process: {
                     id: 'one', workspace_id: 'ws-a', parent_process_id: null,
                     status: 'completed', type: 'chat', start_time: '2026-01-01',
-                    last_event_at: '2026-01-02',
+                    last_event_at: '2026-01-02', result: null, structured_result: null,
                 },
                 turns: [
                     { id: 2, process_id: 'one', turn_index: 0, content: 'first' },
@@ -73,6 +74,7 @@ describe('pooled native process reads', () => {
         try {
             db.exec(`
                 PRAGMA journal_mode=WAL; PRAGMA user_version=38;
+                CREATE TABLE process_results (process_id TEXT PRIMARY KEY, result TEXT, structured_result TEXT);
                 CREATE TABLE processes (
                     id TEXT, workspace_id TEXT, parent_process_id TEXT, status TEXT, type TEXT,
                     start_time TEXT, end_time TEXT, prompt_preview TEXT, error TEXT,

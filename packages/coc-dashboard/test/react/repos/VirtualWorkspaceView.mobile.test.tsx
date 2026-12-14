@@ -1,12 +1,12 @@
 /**
- * My Work / My Life mobile chrome.
+ * My Work mobile chrome.
  *
- * Both virtual workspaces used to render `VirtualWorkspaceInlineHeader` at every
- * width. On mobile they now render `VirtualWorkspaceMobileTabBar` instead, so
- * they get the same back-to-scope-list affordance a repo group has.
+ * The My Work virtual workspace used to render `VirtualWorkspaceInlineHeader` at every
+ * width. On mobile they now render `VirtualWorkspaceMobileTabBar`  instead, so
+ * it gets the same back-to-scope-list affordance a repo group has.
  *
- * `RepoGroupView` picked up jsdom coverage for that swap; My Work and My Life
- * did not, and the only thing still asserting their mobile header was a sharded
+ * `RepoGroupView` picked up jsdom coverage for that swap; My Work
+ * did not, and the only thing still asserting its mobile header was a sharded
  * Playwright spec — which kept pointing at the removed inline header and went
  * red instead of catching anything. These tests pin the same contract the e2e
  * walks (`<prefix>-mobile-header`, the back button, which tabs are pinned, and
@@ -86,12 +86,9 @@ vi.mock('../../../src/react/features/my-work/MyWorkTodayTab', () => ({
 vi.mock('../../../src/react/repos/repositoryService', () => ({
     syncMyWork: vi.fn(async () => ({ actionItemCount: 0, followUpCount: 0 })),
     generateMyWorkSummary: vi.fn(async () => ({ path: null })),
-    syncMyLife: vi.fn(async () => ({ actionItemCount: 0 })),
-    generateMyLifeSummary: vi.fn(async () => ({ path: null })),
 }));
 
 import { MyWorkView } from '../../../src/react/repos/MyWorkView';
-import { MyLifeView } from '../../../src/react/repos/MyLifeView';
 
 /** `data-tab` of every button on the mobile tab bar, in render order. */
 function barTabs(): (string | null)[] {
@@ -170,57 +167,6 @@ describe('MyWorkView mobile chrome', () => {
         render(<MyWorkView />);
 
         fireEvent.click(screen.getByTestId('my-work-name-back'));
-        expect(mockDispatch).toHaveBeenCalledWith({ type: 'SET_SELECTED_REPO', id: null });
-        expect(location.hash).toBe('');
-    });
-});
-
-describe('MyLifeView mobile chrome', () => {
-    it('renders the mobile tab bar with a back affordance instead of the inline header', () => {
-        mockBreakpoint = 'mobile';
-        render(<MyLifeView />);
-
-        expect(screen.getByTestId('my-life-mobile-header')).toBeTruthy();
-        expect(screen.getByTestId('my-life-name-back')).toBeTruthy();
-        expect(screen.queryByTestId('my-life-header')).toBeNull();
-    });
-
-    it('leaves the virtual header to the TopBar on desktop', () => {
-        render(<MyLifeView />);
-
-        expect(screen.queryByTestId('my-life-header')).toBeNull();
-        expect(screen.queryByTestId('my-life-mobile-header')).toBeNull();
-    });
-
-    it('pins Notes / Activity / Git and folds Schedules and Settings behind `···`', () => {
-        mockBreakpoint = 'mobile';
-        render(<MyLifeView />);
-
-        expect(barTabs()).toEqual(['notes', 'activity', 'git', 'more']);
-
-        fireEvent.click(screen.getByTestId('mobile-tab-more-btn'));
-        expect(screen.getByTestId('mobile-tab-more-item-schedules')).toBeTruthy();
-        expect(screen.getByTestId('mobile-tab-more-item-settings')).toBeTruthy();
-    });
-
-    it('moves the Sync and Generate actions into the `···` sheet', () => {
-        mockBreakpoint = 'mobile';
-        render(<MyLifeView />);
-
-        expect(screen.queryByTestId('my-life-sync-btn')).toBeNull();
-        expect(screen.queryByTestId('my-life-generate-btn')).toBeNull();
-
-        fireEvent.click(screen.getByTestId('mobile-tab-more-btn'));
-        expect(screen.getByTestId('mobile-tab-action-0').textContent).toContain('Sync');
-        expect(screen.getByTestId('mobile-tab-action-1').textContent).toContain('Generate Summary');
-    });
-
-    it('clears the selection and returns to the scope list from the back button', () => {
-        mockBreakpoint = 'mobile';
-        location.hash = '#repos/my_life/notes';
-        render(<MyLifeView />);
-
-        fireEvent.click(screen.getByTestId('my-life-name-back'));
         expect(mockDispatch).toHaveBeenCalledWith({ type: 'SET_SELECTED_REPO', id: null });
         expect(location.hash).toBe('');
     });

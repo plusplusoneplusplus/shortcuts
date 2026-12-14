@@ -5,6 +5,7 @@
  * `GitOperationRunner`) directly. There are no per-op REST routes for writes.
  */
 
+import * as path from 'path';
 import { create } from '@bufbuild/protobuf';
 import { timestampFromDate } from '@bufbuild/protobuf/wkt';
 import { Code, ConnectError, type ConnectRouter, type ServiceImpl } from '@connectrpc/connect';
@@ -21,6 +22,8 @@ import { GitOperationRunner, type GitChangeBroadcaster } from '../git/git-operat
 import { gitCharToStatus } from '../git/git-response';
 import { resolveWorkingTreePath } from '../git/working-tree-file-content';
 import { loopbackJson } from './loopback';
+import { NotesGitError, notesGitOps } from '../notes/git/notes-git-ops';
+import type { NotesGitTimerManager } from '../notes/git/notes-git-timer-manager';
 
 export interface GitServiceDeps {
     /** This server's own REST base URL; the reads go through its git routes. */
@@ -29,6 +32,8 @@ export interface GitServiceDeps {
     /** Where background git jobs are recorded, so the git ops feed can follow them. */
     dataDir?: string;
     getWsServer?: () => GitChangeBroadcaster | undefined;
+    /** Stopped around notes sync and reset-from-origin so auto-commit can't race them. */
+    notesGitTimerManager?: NotesGitTimerManager;
 }
 
 type RunAnswer = MessageInitShape<typeof RunResponseSchema>;
@@ -67,6 +72,13 @@ const required = (value: string, name: string) => {
     if (!value || !value.trim()) {throw new ConnectError(`${name} is required`, Code.InvalidArgument);}
     return value;
 };
+
+/** `p` relative to `root` with `/`, when it lies under it; else `p` unchanged. */
+export function repoRelative(root: string, p: string): string {
+    if (!path.isAbsolute(p)) {return p.replace(/\\/g, '/');}
+    const rel = path.relative(root, p);
+    return rel && !rel.startsWith('..') && !path.isAbsolute(rel) ? rel.split(path.sep).join('/') : p;
+}
 
 /** Encodes a repo-relative path for a `/files/<path>/diff` route segment, keeping its slashes. */
 const filePath = (p: string) => p.split('/').map(encodeURIComponent).join('/');
@@ -129,6 +141,42 @@ export function createGitService(deps: GitServiceDeps): ServiceImpl<typeof GitSe
         return ws;
     };
 
+    /** The notes folder of a repo: its own git repo, answered by notes-git-ops. */
+    const notes = async <T>(repoId: string, work: (ops: ReturnType<typeof notesGitOps>) => Promise<T>): Promise<T> => {
+        const ws = await workspace(repoId);
+        if (!deps.dataDir) {throw new ConnectError('notes git is not available on this server', Code.Unimplemented);}
+        try {
+            return await work(notesGitOps(deps.dataDir, ws.id, deps.notesGitTimerManager));
+        } catch (err) {
+            if (err instanceof NotesGitError) {
+                const code = { 400: Code.InvalidArgument, 403: Code.PermissionDenied, 404: Code.NotFound, 409: Code.FailedPrecondition, 500: Code.Internal }[err.status];
+                throw new ConnectError(err.message, code);
+            }
+            throw err;
+        }
+    };
+    const notesOnly = new Set(['init', 'deinit', 'sync', 'resetFromOrigin', 'restoreFile']);
+    const notesOps = new Set([...notesOnly, 'commit']);
+
+    async function runNotes(repoId: string, op: RunRequest['op']): Promise<RunAnswer> {
+        if (!op.case || !notesOps.has(op.case)) {throw new ConnectError(`${op.case ?? 'op'} is not supported on notes`, Code.InvalidArgument);}
+        return notes(repoId, async ops => {
+            switch (op.case) {
+                case 'init': await ops.init(); return { success: true };
+                case 'deinit': await ops.deinit(); return { success: true };
+                case 'sync': { const r = await ops.sync(); return { success: true, ...r }; }
+                case 'resetFromOrigin': { const r = await ops.resetFromOrigin(); return { success: true, branch: r.branch }; }
+                case 'restoreFile': { const r = await ops.restoreFile(op.value.path, op.value.sha); return { success: true, mtimeMs: r.mtimeMs }; }
+                case 'commit': {
+                    const message = op.value.message.trim() ? op.value.message : undefined;
+                    const r = await ops.commit(message, op.value.paths);
+                    return { success: true, committed: r.committed, sha: r.hash ?? '', message: r.message ?? '' };
+                }
+                default: throw new ConnectError('op is required', Code.InvalidArgument);
+            }
+        });
+    }
+
     async function run(ws: WorkspaceInfo, op: RunRequest['op']): Promise<RunAnswer> {
         const root = ws.rootPath;
         if (op.case === 'stage' || op.case === 'unstage' || op.case === 'discard' || op.case === 'deleteUntracked') {
@@ -136,6 +184,11 @@ export function createGitService(deps: GitServiceDeps): ServiceImpl<typeof GitSe
             if (paths.some(p => !p.trim()) || ((op.case === 'discard' || op.case === 'deleteUntracked') && paths.length === 0)) {
                 throw new ConnectError('paths must be non-empty', Code.InvalidArgument);
             }
+            // Repo-relative (or absolute inside the repo) paths, made absolute
+            // here: the kernel reads a relative path against the server's cwd.
+            const resolved = paths.map(p => resolveWorkingTreePath(root, p));
+            if (resolved.some(p => !p)) {throw new ConnectError('Path is outside the workspace', Code.InvalidArgument);}
+            op.value.paths = resolved as string[];
         }
         switch (op.case) {
             case 'stage': {
@@ -364,6 +417,25 @@ export function createGitService(deps: GitServiceDeps): ServiceImpl<typeof GitSe
 
     return {
         async getStatus(req) {
+            if (req.notes) {
+                return notes(req.repoId, async ops => {
+                    const st = await ops.status();
+                    const rows = (paths: string[], stage: ChangeStage, status: FileStatus) => paths.map(path => create(FileChangeSchema, { path, stage, status }));
+                    return {
+                        branch: st.branch,
+                        upstream: st.hasUpstream && st.branch ? `origin/${st.branch}` : '',
+                        ahead: st.ahead ?? 0,
+                        behind: st.behind ?? 0,
+                        changes: [
+                            ...rows(st.staged, ChangeStage.STAGED, FileStatus.MODIFIED),
+                            ...rows(st.unstaged, ChangeStage.UNSTAGED, FileStatus.MODIFIED),
+                            ...rows(st.untracked, ChangeStage.UNTRACKED, FileStatus.UNTRACKED),
+                        ],
+                        uninitialized: !st.initialized,
+                    };
+                });
+            }
+            const ws = await workspace(req.repoId);
             const [branch, changes] = await Promise.all([
                 get<{ name: string; isDetached: boolean; detachedHash?: string; ahead: number; behind: number; trackingBranch?: string }>(`${git(req.repoId)}/branch-status`),
                 get<{ changes: ChangeJson[]; repoState?: { operation?: string }; untrackedTruncated?: boolean }>(`${git(req.repoId)}/changes`),
@@ -375,13 +447,24 @@ export function createGitService(deps: GitServiceDeps): ServiceImpl<typeof GitSe
                 upstream: branch.trackingBranch ?? '',
                 ahead: branch.ahead,
                 behind: branch.behind,
-                changes: changes.changes.map(toFileChange),
+                // The changes route answers absolute paths; the API's are repo-relative.
+                changes: changes.changes.map(c => toFileChange({
+                    ...c, filePath: repoRelative(ws.rootPath, c.filePath), oldPath: c.oldPath && repoRelative(ws.rootPath, c.oldPath),
+                })),
                 untrackedTruncated: changes.untrackedTruncated ?? false,
                 operation: operation && operation !== 'none' ? operation : '',
             };
         },
 
         async diff(req) {
+            if (req.notes) {
+                return notes(req.repoId, async ops => {
+                    const result = await ops.diff(req.source.case === 'commitSha' ? req.source.value : undefined);
+                    const files = result.files.map(f => ({ path: f.path, status: STATUS[f.status] ?? FileStatus.MODIFIED, diff: f.diff }));
+                    if (!req.path) {return { files };}
+                    return { diff: files.find(f => f.path === req.path)?.diff ?? '' };
+                });
+            }
             const path = filePath(required(req.path, 'path'));
             let result: { diff: string; truncated?: boolean };
             if (req.source.case === 'commitSha') {
@@ -399,6 +482,22 @@ export function createGitService(deps: GitServiceDeps): ServiceImpl<typeof GitSe
         },
 
         async listCommits(req) {
+            if (req.notes) {
+                return notes(req.repoId, async ops => {
+                    const limit = Math.min(req.pageSize > 0 ? req.pageSize : 50, 200);
+                    if (req.path) {
+                        const versions = await ops.fileLog(req.path, limit);
+                        return { commits: versions.map(v => create(CommitSchema, { sha: v.hash, shortSha: v.shortHash, subject: v.message, committedAt: ts(v.date), checkpoint: v.isNamedCheckpoint })) };
+                    }
+                    const offset = Number.parseInt(req.pageToken || '0', 10) || 0;
+                    const entries = await ops.log(Math.min(limit, 100) + 1, offset);
+                    const page = entries.slice(0, Math.min(limit, 100));
+                    return {
+                        commits: page.map(e => create(CommitSchema, { sha: e.hash, shortSha: e.shortHash, subject: e.message, committedAt: ts(e.date), filesChanged: e.filesChanged })),
+                        nextPageToken: entries.length > page.length ? String(offset + page.length) : '',
+                    };
+                });
+            }
             const limit = Math.min(req.pageSize > 0 ? req.pageSize : 50, 200);
             const skip = Number.parseInt(req.pageToken || '0', 10) || 0;
             const result = await get<{ commits: CommitJson[]; unpushedCount: number }>(
@@ -413,14 +512,25 @@ export function createGitService(deps: GitServiceDeps): ServiceImpl<typeof GitSe
 
         async getCommit(req) {
             if (!/^[a-f0-9]{4,40}$/.test(req.sha)) {throw new ConnectError(`commit ${req.sha} not found`, Code.NotFound);}
-            const [commit, files] = await Promise.all([
+            // Both read at once, but the commit's own answer decides the error:
+            // the files route answers 400, not 404, for a commit it can't find.
+            const [commitRead, filesRead] = await Promise.allSettled([
                 get<CommitJson>(`${git(req.repoId)}/commits/${req.sha}`),
                 get<{ files: Array<{ path: string; oldPath?: string; status: string; additions?: number; deletions?: number }> }>(`${git(req.repoId)}/commits/${req.sha}/files`),
             ]);
+            if (commitRead.status === 'rejected') {throw commitRead.reason;}
+            if (filesRead.status === 'rejected') {throw filesRead.reason;}
+            const commit = commitRead.value;
+            const files = filesRead.value;
             return {
                 commit: toCommit(commit),
                 files: files.files.map(f => toFileChange({ filePath: f.path, oldPath: f.oldPath, status: f.status, stage: '', additions: f.additions, deletions: f.deletions })),
             };
+        },
+
+        async readRevision(req) {
+            if (!req.notes) {throw new ConnectError('ReadRevision is only on notes for now; use RepoService.ReadFile', Code.InvalidArgument);}
+            return notes(req.repoId, async ops => ({ content: await ops.readRevision(req.sha, req.path) }));
         },
 
         async listBranches(req) {
@@ -435,6 +545,8 @@ export function createGitService(deps: GitServiceDeps): ServiceImpl<typeof GitSe
         },
 
         async run(req) {
+            if (req.notes) {return runNotes(req.repoId, req.op);}
+            if (req.op.case && notesOnly.has(req.op.case)) {throw new ConnectError(`${req.op.case} is only for notes`, Code.InvalidArgument);}
             const ws = await workspace(req.repoId);
             try {
                 return await run(ws, req.op);

@@ -27,7 +27,6 @@ function createMockRuntimeConfigService(overrides: Partial<ResolvedCLIConfig> = 
         terminal: { enabled: true },
         notes: { enabled: true },
         myWork: { enabled: false },
-        myLife: { enabled: false },
         workflows: { enabled: false },
         pullRequests: { enabled: false },
         servers: { enabled: false },
@@ -75,7 +74,6 @@ describe('buildRuntimeDashboardConfig', () => {
         expect(result.features).not.toHaveProperty('notesEnabled');
         expect(result.features).not.toHaveProperty('panelSettingsEnabled');
         expect(result.features.myWorkEnabled).toBe(false);
-        expect(result.features.myLifeEnabled).toBe(false);
         // Registry-driven: the enum default rides along with no per-flag plumbing.
         expect(result.features.defaultChatStyle).toBe('default');
         expect(result.features).not.toHaveProperty('workflowsEnabled');

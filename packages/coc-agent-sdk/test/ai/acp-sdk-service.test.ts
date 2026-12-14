@@ -127,6 +127,12 @@ describe('AcpSDKService.sendMessage', () => {
         expect(info.prompt).toBe('INFO');
     });
 
+    it('starts the agent with the chat environment variables', async () => {
+        const result = await service()
+            .sendMessage({ prompt: 'INFO', systemMessage: { mode: 'append', content: 'Be brief.' }, environmentVariables: { MOCK_ACP_SYSTEM_PROMPT: '1' } });
+        expect(JSON.parse(result.response!).systemPrompt).toBe('Be brief.');
+    });
+
     it('prepends the system message to the first prompt otherwise', async () => {
         const result = await service().sendMessage({ prompt: 'INFO', systemMessage: { mode: 'append', content: 'Be brief.' } });
         const info = JSON.parse(result.response!);

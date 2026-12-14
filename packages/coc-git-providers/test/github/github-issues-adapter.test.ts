@@ -1,6 +1,6 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { GitHubIssuesAdapter } from '../../src/github/github-issues-adapter';
-import type { Octokit } from '@octokit/rest';
+import type { GitHubRestApi as Octokit } from '../../src/github/rest-client';
 
 // ── fixtures ─────────────────────────────────────────────────
 

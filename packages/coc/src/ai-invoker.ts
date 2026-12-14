@@ -10,12 +10,12 @@ import {
     approveAllPermissions,
     denyAllPermissions,
 } from '@plusplusoneplusplus/coc-agent-sdk';
-import { DEFAULT_AI_TIMEOUT_MS } from '@plusplusoneplusplus/coc-workflow/config/defaults';
+import { DEFAULT_AI_TIMEOUT_MS } from '@plusplusoneplusplus/coc-agent-sdk';
 import type {
     AIInvoker,
     AIInvokerOptions,
     AIInvokerResult,
-} from '@plusplusoneplusplus/coc-workflow';
+} from '@plusplusoneplusplus/forge';
 import type {
     Attachment,
     MCPServerConfig,

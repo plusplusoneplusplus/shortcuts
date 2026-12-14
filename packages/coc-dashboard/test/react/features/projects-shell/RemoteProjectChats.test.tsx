@@ -256,12 +256,16 @@ describe('RemoteChatPane', () => {
         expect(screen.queryByTestId('chat-detail')).toBeNull();
     });
 
-    it('lets a failed chat be removed from the project', async () => {
+    it('lets a failed chat be removed from the project, staying on the project and refreshing its lists', async () => {
         request.mockImplementation((_path: string, opts?: { method?: string }) =>
             Promise.resolve(opts?.method === 'DELETE' ? undefined : { chats: [chat({ state: 'failed', error: 'no access' })] }));
         render(<RemoteChatPane project={project} linkId="rc1" />);
+        const changed = vi.fn();
+        window.addEventListener('coc:remote-project-chats-changed', changed);
         fireEvent.click(await screen.findByTestId('projects-remote-forget'));
-        await waitFor(() => expect(window.location.hash).toBe('#repos/group-a/chats'));
+        await waitFor(() => expect(window.location.hash).toBe('#repos/group-a/project'));
+        expect(changed).toHaveBeenCalledTimes(1);
+        window.removeEventListener('coc:remote-project-chats-changed', changed);
         expect(request).toHaveBeenCalledWith('/repo-groups/group-a/remote-chats/rc1', { method: 'DELETE' });
     });
 
