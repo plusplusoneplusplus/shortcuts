@@ -15,6 +15,7 @@
 
 mod ado;
 mod dangerous_command;
+mod devtunnel;
 mod git;
 mod github;
 mod mcp_oauth;

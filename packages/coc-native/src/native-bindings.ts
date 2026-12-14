@@ -123,6 +123,18 @@ export declare class NativeDatabaseHandle {
   upsertStreamingTurn(processId: string, content: string, streaming: boolean, timeline: string, timestamp: string): Promise<void>
 }
 
+/** A running `devtunnel host` child. */
+export declare class NativeDevTunnelHost {
+  /**
+   * Spawn `cliPath args…`. Output and the exit (last, once) arrive through
+   * `onEvent`. Throws when the program cannot be started.
+   */
+  constructor(cliPath: string, args: Array<string>, onEvent: (arg: DevTunnelHostEvent) => void)
+  get pid(): number
+  /** Kill the whole process tree. Best-effort; a no-op after the exit. */
+  kill(): void
+}
+
 /** The process store's queries over one shared `NativeDatabaseHandle`. */
 export declare class NativeProcessStoreHandle {
   constructor(database: NativeDatabaseHandle)
@@ -461,6 +473,8 @@ export declare function buildNotesIndex(root: string, options?: NotesIndexBuildO
 /** Construct a batch of remote patches on a worker; authentication stays in transport. */
 export declare function buildRemoteGitPatch(files: Array<RemotePatchInput>): Promise<string>
 
+export declare function canonicalDevTunnelPublicUrl(url: string): string | null
+
 /**
  * Resolved Claude Code store inputs; path joining and environment defaults
  * stay in Node.
@@ -490,6 +504,9 @@ export interface CodexMcpOAuthStoreOptions {
 }
 
 export declare function composeGitWorkingTreePatch(outputs: Array<string>, maxLines?: number | undefined | null, headings?: boolean | undefined | null): Promise<PatchResult>
+
+/** Reconnect delay for attempt `index`, jittered ±20% by `random` in `[0, 1)`. */
+export declare function computeDevTunnelBackoffMs(index: number, random: number): number
 
 /**
  * Create a notebook, section, or page. `kind` is `notebook`, `section` or
@@ -521,8 +538,115 @@ export interface DangerousCommandVerdict {
  */
 export declare function decodeKeychainValue(value: string): string
 
+/** `<computer-name>-<suffix>` (suffix default `coc`). */
+export declare function defaultDevTunnelId(computerName: string, suffix?: string | undefined | null): string
+
 /** Delete an entry, its comments sidecar, and its place in the parent's order. */
 export declare function deleteNotesEntry(root: string, path: string, options: NotesEntryOptions): Promise<NotesDeleteResult>
+
+/** The cached URL with `port` swapped in (kept when absent). */
+export declare function deriveDevTunnelPublicUrl(knownUrl?: string | undefined | null, port?: number | undefined | null): string | null
+
+/**
+ * Every place the CLI is looked for, in order: each `PATH` directory, then
+ * `~/.coc/bin`. `windows` selects `devtunnel.exe` and the `;` delimiter.
+ */
+export declare function devTunnelCliCandidates(pathValue: string, homeDir: string, windows: boolean): Array<string>
+
+/** The captured result of one `devtunnel` invocation. */
+export interface DevTunnelCliResult {
+  /** Exit code; `-1` when the process produced none. */
+  exitCode: number
+  stdout: string
+  stderr: string
+  spawnError?: DevTunnelSpawnError
+}
+
+/**
+ * The file's bytes for a valid config given as JSON text, or the
+ * validation error.
+ */
+export interface DevTunnelConfigFormat {
+  text?: string
+  error?: string
+}
+
+/** A validated `desktop-devtunnel.json`, or the reason it is not one. */
+export interface DevTunnelConfigParse {
+  tunnelId?: string
+  enabled?: boolean
+  version?: number
+  publicUrl?: string
+  /** Set when the text is not a valid config; the other fields are absent. */
+  error?: string
+}
+
+/**
+ * The outcome of reconciling the HTTP binding: `ok` with `port`, or a
+ * failure `category` with a concise `message` and bounded `detail`.
+ */
+export interface DevTunnelConfigureResult {
+  ok: boolean
+  port?: number
+  category?: string
+  message?: string
+  detail?: string
+}
+
+/** The default user-facing message for a failure category. */
+export declare function devTunnelErrorMessage(category: string): string
+
+/**
+ * One host event. `kind` is `"output"` (with `data`) or `"exit"` (with
+ * `code`, or `signal` such as `"SIGKILL"` on Unix).
+ */
+export interface DevTunnelHostEvent {
+  kind: string
+  data?: string
+  code?: number
+  signal?: string
+}
+
+/** The canonical URL for `port` in `devtunnel port list` output. */
+export declare function devTunnelPortListUrl(output: string, port: number): string | null
+
+/** A public URL's parts. */
+export interface DevTunnelPublicUrlParts {
+  code: string
+  port: number
+  cluster: string
+}
+
+/**
+ * Given the results of the commands run so far, the next reconcile command
+ * or the outcome: create-or-reuse the tunnel, then keep exactly one HTTP
+ * binding on `port`.
+ */
+export declare function devTunnelReconcileStep(tunnelId: string, port: number, results: Array<DevTunnelCliResult>): DevTunnelReconcileStep
+
+/** The next reconcile step: `args` to run, or the final `result`. */
+export interface DevTunnelReconcileStep {
+  args?: Array<string>
+  result?: DevTunnelConfigureResult
+}
+
+/**
+ * The single HTTP port in a `port list` result; `null` when the call failed
+ * or there is not exactly one.
+ */
+export declare function devTunnelSingleHttpPort(result: DevTunnelCliResult): number | null
+
+/** Why a command produced no exit code (Node's `execFile` error). */
+export interface DevTunnelSpawnError {
+  /**
+   * `ENOENT`, `EACCES`, `ERR_CHILD_PROCESS_STDIO_MAXBUFFER`; absent for a
+   * timeout or a signal.
+   */
+  code?: string
+  message: string
+}
+
+export declare function devTunnelUrlMatchesPort(url: string, port: number): boolean
 
 /**
  * Run `git -C <repoRoot> <args>` and resolve with its trimmed stdout.
@@ -555,6 +679,8 @@ export interface FileMatchRanking {
   /** Position in the index snapshot, used for stable within-repo ties. */
   snapshotIndex: number
 }
+
+export declare function formatDevTunnelConfig(json?: string | undefined | null): DevTunnelConfigFormat
 
 /** One branch as the branch list renders it. */
 export interface GitBranchEntry {
@@ -1607,6 +1733,23 @@ export declare function openRemoteGitPatchStore(workspaceId: string, root: strin
  */
 export declare function openRepoFiles(root: string, ttlMs?: number | undefined | null): RepoFiles
 
+/** Parse and validate the file's text (`invalid JSON` is an error too). */
+export declare function parseDevTunnelConfigText(text: string): DevTunnelConfigParse
+
+/**
+ * Validate a value given as JSON text (`JSON.stringify(value)`); `null` or
+ * absent text is "not a JSON object".
+ */
+export declare function parseDevTunnelConfigValue(json?: string | undefined | null): DevTunnelConfigParse
+
+/** Connected hosts reported by `devtunnel show <id>`. */
+export declare function parseDevTunnelHostConnections(output: string): number | null
+
+/** The unique HTTP ports in `devtunnel port list` output (JSON or table). */
+export declare function parseDevTunnelHttpPorts(output: string): Array<number>
+
+export declare function parseDevTunnelPublicUrl(url: string): DevTunnelPublicUrlParts | null
+
 /**
  * Parse `--porcelain=v2 --branch` text produced somewhere else.
  *
@@ -1711,6 +1854,13 @@ export interface RepoReplaceOptions {
 }
 
 /**
+ * A duration in milliseconds from its environment variable's raw value.
+ * `setting` is `cli-timeout`, `url-timeout`, `restart-interval` or
+ * `liveness-interval`.
+ */
+export declare function resolveDevTunnelDurationMs(setting: string, raw?: string | undefined | null): number
+
+/**
  * Resolve a client path under one selected non-default Notes root.
  *
  * Resolves with the union rather than rejecting: this is the containment check
@@ -1718,6 +1868,12 @@ export interface RepoReplaceOptions {
  * the result.
  */
 export declare function resolveSafeNotesPath(root: string, path: string, options?: NotesSafePathOptions | undefined | null): Promise<NotesSafePathResult>
+
+/**
+ * Run `devtunnel args…`, killing its tree after `timeoutMs`. Never rejects:
+ * a missing binary, a timeout or a non-zero exit is in the result.
+ */
+export declare function runDevTunnelCli(cliPath: string, args: Array<string>, timeoutMs: number): Promise<DevTunnelCliResult>
 
 /**
  * Query modes, scoping and caps for one content search.
@@ -1751,6 +1907,9 @@ export interface SearchContentOptions {
   /** Lines of context on each side of a match. Defaults to 1. */
   contextLines?: number
 }
+
+/** The public URL for `port` in captured `devtunnel host` output. */
+export declare function selectDevTunnelUrl(text: string, port: number): string | null
 
 /** Which files one `list` call walks. */
 export interface TranscriptListOptions {

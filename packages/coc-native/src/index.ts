@@ -66,6 +66,15 @@ export type {
     NativePtyProcess,
     NativePtySpawnOptions,
 } from './pty';
+export { loadNativeDevTunnel, nativeDevTunnelStatus } from './devtunnel';
+export type {
+    NativeDevTunnelAddon,
+    NativeDevTunnelCliResult,
+    NativeDevTunnelConfigParse,
+    NativeDevTunnelConfigureResult,
+    NativeDevTunnelHostEvent,
+    NativeDevTunnelPublicUrlParts,
+} from './devtunnel';
 export { loadNativeWatch, nativeWatchStatus } from './watch';
 export type {
     NativeWatchAddon,
