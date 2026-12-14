@@ -737,12 +737,16 @@ export function InitialChatComposer({
 
     // Persist draft to localStorage on input/mode/model changes (debounced)
     const saveTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+    // A page reload can land inside the debounce window, so pagehide saves at once.
     useEffect(() => {
+        const save = () => setDraft(draftStorageKey, input, selectedMode, modelCommand.modelOverride, effortOverride);
         if (saveTimerRef.current) clearTimeout(saveTimerRef.current);
-        saveTimerRef.current = setTimeout(() => {
-            setDraft(draftStorageKey, input, selectedMode, modelCommand.modelOverride, effortOverride);
-        }, 300);
-        return () => { if (saveTimerRef.current) clearTimeout(saveTimerRef.current); };
+        saveTimerRef.current = setTimeout(save, 300);
+        window.addEventListener('pagehide', save);
+        return () => {
+            if (saveTimerRef.current) clearTimeout(saveTimerRef.current);
+            window.removeEventListener('pagehide', save);
+        };
     }, [draftStorageKey, input, selectedMode, modelCommand.modelOverride, effortOverride]);
 
     // Fetch skills when workspaceId changes

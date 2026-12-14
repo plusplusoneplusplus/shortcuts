@@ -21,7 +21,7 @@ import {
 } from './shared/router';
 import { getDefaultCorsPolicy, applyCorsHeaders } from './shared/cors';
 import { isCompressibleType, sendAsset } from './shared/compressed-assets';
-import { DASHBOARD_ASSET_PATH, getDashboardAsset } from './spa/html-template';
+import { DASHBOARD_ASSET_PATH, getDashboardAsset, getDashboardBuildId } from './spa/html-template';
 import type { CorsPolicy } from './shared/cors';
 
 // ============================================================================
@@ -136,6 +136,9 @@ export function createRequestHandler(
                     nativeNotesIndex: nativeNotesIndexStatus(),
                     nativeContentSearch: nativeRepoFiles,
                     nativeGit: nativeGitStatus(),
+                    // Lets an open dashboard tab notice that the server now
+                    // serves different code than the tab loaded.
+                    dashboardBuild: getDashboardBuildId(),
                 });
             },
         },

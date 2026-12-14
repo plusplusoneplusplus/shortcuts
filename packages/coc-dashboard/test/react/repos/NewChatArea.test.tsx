@@ -632,6 +632,16 @@ describe('NewChatArea', () => {
         expect(getBrowserAnnotationChips(f.owner)[0].image).toBe(f.image);
     });
 
+    it('saves the unsent draft on pagehide without waiting for the debounce', () => {
+        render(<NewChatArea workspaceId="ws-1" />);
+        fireEvent.change(screen.getByTestId('new-chat-input'), { target: { value: 'Typed just before reload' } });
+        mockDraftStore.setDraft.mockClear();
+        act(() => { window.dispatchEvent(new Event('pagehide')); });
+        expect(mockDraftStore.setDraft).toHaveBeenCalledTimes(1);
+        expect(mockDraftStore.setDraft.mock.calls[0][0]).toBe('new-chat:ws-1');
+        expect(mockDraftStore.setDraft.mock.calls[0][1]).toBe('Typed just before reload');
+    });
+
     it('removes a first-message chip and its original pin', async () => {
         const f = annotationFixture();
         await f.session.start();

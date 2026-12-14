@@ -51,6 +51,8 @@ interface DashboardConfig {
     commitChatLensDormantMode?: 'ghost' | 'pill' | 'ghost-then-pill';
     containerDefaultAgentEnabled?: boolean;
     bindAddress?: string;
+    /** Content hash of the dashboard bundle this page loaded. */
+    buildId?: string;
     /** Whether the Codex SDK provider is enabled (feature flag). */
     codexEnabled?: boolean;
     /** Whether the OpenCode SDK provider is enabled (feature flag). */
@@ -730,6 +732,16 @@ export function getDefaultProvider(): 'copilot' | 'codex' | 'claude' | 'opencode
 /** Returns the currently active provider (alias for getDefaultProvider). */
 export function getActiveProvider(): 'copilot' | 'codex' | 'claude' | 'opencode' | 'freehand' {
     return getDefaultProvider();
+}
+
+/**
+ * Build id of the dashboard code this page loaded (`buildId` in the embedded
+ * bootstrap config). Read from the bootstrap config only: runtime config
+ * reloads describe the server, not the code running in this tab.
+ */
+export function getPageBuildId(): string | undefined {
+    const buildId = getBootstrapConfig().buildId;
+    return typeof buildId === 'string' && buildId ? buildId : undefined;
 }
 
 /** Returns the raw bind address the server is listening on (e.g., '0.0.0.0'), if known. */

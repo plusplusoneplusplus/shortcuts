@@ -2191,6 +2191,14 @@ export function ChatDetail({ taskId, onBack, workspaceId, sourceSelectionId, sou
         };
     }, [client, taskId, conversationStateKey, getOwnerProcess, pagingEnabled, loadVersion]); // eslint-disable-line react-hooks/exhaustive-deps
 
+    // A page reload skips effect cleanups, so save the follow-up draft on
+    // pagehide too; otherwise reloading (e.g. after a server update) drops it.
+    useEffect(() => {
+        const saveOnPageHide = () => setDraft(conversationStateKey, followUpInputRef.current, selectedModeRef.current);
+        window.addEventListener('pagehide', saveOnPageHide);
+        return () => window.removeEventListener('pagehide', saveOnPageHide);
+    }, [conversationStateKey]);
+
     // Sync mode selector with the loaded task's mode. Depends on the task
     // object (not just its id): a freshly enqueued chat's first snapshot may
     // be a synthetic process with no mode yet, so the sync must retry when a
