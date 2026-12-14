@@ -684,6 +684,15 @@ describe('RepoChatTab: data fetching', () => {
 // ═══════════════════════════════════════════════════════════════════════
 
 describe('RepoChatTab: task selection', () => {
+    it('restores the latest completed execution instead of an earlier failed run', async () => {
+        const original = makeHistoryTask('first', { processId: 'queue_first', status: 'failed', createdAt: 1, startedAt: 2, completedAt: 100 });
+        const resumed = makeHistoryTask('resume', { processId: 'queue_first', createdAt: 3, startedAt: 4, completedAt: 5 });
+        setupFetchMock({ history: [original, resumed] });
+        await renderTabWithDeepLink('queue_first');
+        await waitFor(() => {
+            expect(mockDetailPane.mock.calls.at(-1)?.[0]?.selectedTask).toMatchObject({ id: 'resume', status: 'completed' });
+        });
+    });
     it('clicking a task updates selectedTaskId in list and detail panes', async () => {
         const r1 = makeRunningTask('r1');
         setupFetchMock({ running: [r1] });
