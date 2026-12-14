@@ -131,9 +131,10 @@ function applyMask<T extends object>(target: T, source: T, mask: FieldMask | und
     }
 }
 
-function matches(chat: Chat, filter: { projectId: string; kinds: ChatKind[]; includeDone: boolean; allProjects: boolean; states: ChatState[]; includeArchived: boolean }): boolean {
+function matches(chat: Chat, filter: { projectId: string; kinds: ChatKind[]; includeDone: boolean; allProjects: boolean; states: ChatState[]; includeArchived: boolean; pinnedOnly?: boolean }): boolean {
     return (filter.allProjects || chat.projectId === filter.projectId)
         && (filter.includeArchived || !chat.archived)
+        && (!filter.pinnedOnly || chat.pinned)
         && (filter.kinds.length === 0 || filter.kinds.includes(chat.kind))
         && (filter.states.length === 0 || filter.states.includes(chat.state))
         && (filter.includeDone || chat.state !== ChatState.DONE);
