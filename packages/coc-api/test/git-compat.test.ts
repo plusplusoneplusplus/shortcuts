@@ -1,5 +1,5 @@
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
-import { GitService, createCocClient, createCocTransport, createGitFacade, joinRoot } from '../src';
+import { GitRunError, GitService, createCocClient, createCocTransport, createGitFacade, joinRoot } from '../src';
 import { startMockCocServer, type MockCocServer } from '../src/mock';
 
 describe('git facade over GitService', () => {
@@ -37,6 +37,32 @@ describe('git facade over GitService', () => {
         expect(branches.local?.branches.some(b => b.isCurrent)).toBe(true);
         expect(await git().getLatestOperation('repo-shortcuts')).toBeNull();
         expect(await git().getOperation('repo-shortcuts', 'job-1')).toMatchObject({ id: 'job-1', workspaceId: 'repo-shortcuts', op: 'pull' });
+    });
+
+    it('binds, moves and clears a commit chat', async () => {
+        const [head, older] = (await git().listCommits('repo-shortcuts', { limit: 2 })).commits;
+        await expect(git().getCommitChatBinding('repo-shortcuts', head.hash)).rejects.toMatchObject({ status: 404 });
+        await git().createCommitChatBinding('repo-shortcuts', head.hash, 'task-1');
+        expect(await git().getCommitChatBinding('repo-shortcuts', head.hash)).toEqual({ commitHash: head.hash, taskId: 'task-1' });
+        expect(await git().rebindCommitChatBinding('repo-shortcuts', head.hash, older.hash)).toEqual({ oldHash: head.hash, newHash: older.hash, taskId: 'task-1' });
+        expect(await git().startFreshCommitChat('repo-shortcuts', older.hash)).toEqual({ commitHash: older.hash, archivedTaskId: 'task-1' });
+        await expect(git().getCommitChatBinding('repo-shortcuts', older.hash)).rejects.toBeInstanceOf(GitRunError);
+    });
+
+    it('exports patches with their source and applies them, and writes commit messages', async () => {
+        const [head] = (await git().listCommits('repo-shortcuts', { limit: 1 })).commits;
+        const exported = await git().exportCommitPatches('repo-shortcuts', [head.hash]);
+        expect(exported).toMatchObject({ sourceWorkspace: { id: 'repo-shortcuts' }, sourceCommit: { hash: head.hash }, patch: { format: 'format-patch' } });
+        // The mock tree has changes, so applying without stash is refused as dirty.
+        const refused = await git().applyCommitPatch('repo-shortcuts', { ...exported }).catch(e => e);
+        expect(refused).toBeInstanceOf(GitRunError);
+        expect(refused).toMatchObject({ status: 409, body: { dirty: true } });
+        const applied = await git().applyCommitPatch('repo-shortcuts', { ...exported, stashAndContinue: true });
+        expect(applied).toMatchObject({ success: true, stashed: true, appliedCount: 1 });
+        const msg = await git().generateCommitMessage('repo-shortcuts');
+        expect(msg.message).toContain('README.md');
+        expect(await git().rebaseReorder('repo-shortcuts', [head.hash])).toMatchObject({ jobId: expect.any(String), taskId: expect.any(String) });
+        expect(await git().listWorktrees('repo-shortcuts')).toEqual({ worktrees: [] });
     });
 
     it('joins paths with the root\'s own separator', () => {

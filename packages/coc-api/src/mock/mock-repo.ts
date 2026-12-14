@@ -22,6 +22,8 @@ export interface MockRepo {
     rootPath?: string;
     /** A stopped merge or rebase ('merge' | 'rebase'); empty when none. */
     operation?: string;
+    /** Chat bound to a commit, by full sha. */
+    chatBindings?: Record<string, string>;
 }
 
 /** A repo with one commit and a clean tree, for repos the fixtures give no contents. */
@@ -270,7 +272,8 @@ export function createMockGitService(repos: Record<string, MockRepo>): ServiceIm
         getCommit(req) {
             const found = repo(req.repoId).commits.find(c => c.commit.sha.startsWith(req.sha) && req.sha.length >= 4);
             if (!found) {throw new ConnectError(`commit ${req.sha} not found`, Code.NotFound);}
-            return { commit: found.commit, files: found.files };
+            const chatId = repo(req.repoId).chatBindings?.[found.commit.sha] ?? '';
+            return { commit: chatId ? create(CommitSchema, { ...found.commit, chatId }) : found.commit, files: req.skipFiles ? [] : found.files };
         },
         readRevision(req) {
             if (!req.notes) {throw new ConnectError('ReadRevision is only on notes for now; use FileService.GetFile', Code.InvalidArgument);}
@@ -306,6 +309,21 @@ export function createMockGitService(repos: Record<string, MockRepo>): ServiceIm
                 lines: text.replace(/\n$/, '').split('\n').map(line => ({ sha: head.sha, text: line })),
                 commits: [create(CommitSchema, { ...head, file: create(FileChangeSchema, { path: req.path }) })],
             };
+        },
+        exportPatch(req) {
+            const r = repo(req.repoId);
+            if (req.shas.length === 0) {throw new ConnectError('shas is required', Code.InvalidArgument);}
+            const commits = req.shas.map(sha => {
+                const found = r.commits.find(c => c.commit.sha.startsWith(sha) && sha.length >= 4);
+                if (!found) {throw new ConnectError(`commit ${sha} not found`, Code.NotFound);}
+                return { sha: found.commit.sha, subject: found.commit.subject, author: found.commit.author, authoredAt: found.commit.committedAt };
+            });
+            const patch = commits.map(c => `From ${c.sha} Mon Sep 17 00:00:00 2001\nSubject: [PATCH] ${c.subject}\n\n`).join('');
+            return { patch, source: { repoId: req.repoId, repoName: req.repoId, commits, repoSlug: req.repoId.toLowerCase() } };
+        },
+        listWorktrees(req) {
+            repo(req.repoId);
+            return { worktrees: [] };
         },
         getOperation(req) {
             repo(req.repoId);
@@ -435,6 +453,44 @@ export function createMockGitService(repos: Record<string, MockRepo>): ServiceIm
                 case 'reword':
                 case 'dropCommit':
                     return job();
+                case 'rebaseReorder':
+                    if (op.value.shas.length === 0) {throw new ConnectError('shas is required', Code.InvalidArgument);}
+                    return { ...job(), taskId: `task-${Date.now()}` };
+                case 'applyPatch': {
+                    if (!op.value.patch.trim()) {throw new ConnectError('Missing or invalid format-patch payload', Code.InvalidArgument);}
+                    if (r.changes.some(c => c.stage !== ChangeStage.UNTRACKED) && !op.value.stash) {
+                        return { success: false, dirty: true, message: 'Target workspace has uncommitted changes' };
+                    }
+                    const count = op.value.source?.commits.length || 1;
+                    return ok({ sha: r.commits[0]?.commit.sha ?? '', targetBranch: r.branch, stashed: op.value.stash, appliedCount: count, jobId: `job-${Date.now()}` });
+                }
+                case 'generateMessage': {
+                    const files = r.changes.some(c => c.stage === ChangeStage.STAGED) ? r.changes.filter(c => c.stage === ChangeStage.STAGED) : r.changes;
+                    if (files.length === 0) {return { success: false, message: 'Nothing to commit' };}
+                    return ok({ generatedMessage: `Update ${files.map(f => f.path).join(', ')}`, fileCount: files.length, commitMode: files === r.changes ? 'all' : 'staged' });
+                }
+                case 'bindChat': {
+                    const found = r.commits.find(c => c.commit.sha.startsWith(need(op.value.sha, 'sha')));
+                    (r.chatBindings ??= {})[found?.commit.sha ?? op.value.sha] = need(op.value.chatId, 'chat_id');
+                    return ok({ chatId: op.value.chatId });
+                }
+                case 'unbindChat':
+                case 'freshChat': {
+                    const key = Object.keys(r.chatBindings ?? {}).find(k => k.startsWith(need(op.value, 'sha')));
+                    const chatId = key ? r.chatBindings![key] : '';
+                    if (key) {delete r.chatBindings![key];}
+                    return ok({ chatId: op.case === 'freshChat' ? chatId : '' });
+                }
+                case 'rebindChat': {
+                    const key = Object.keys(r.chatBindings ?? {}).find(k => k.startsWith(need(op.value.oldSha, 'old_sha')));
+                    if (!key) {throw new ConnectError('Binding not found', Code.NotFound);}
+                    const chatId = r.chatBindings![key];
+                    delete r.chatBindings![key];
+                    r.chatBindings![need(op.value.newSha, 'new_sha')] = chatId;
+                    return ok({ chatId });
+                }
+                case 'removeWorktree':
+                    throw new ConnectError(`Worktree "${op.value}" not found`, Code.NotFound);
                 default:
                     throw new ConnectError('op is required', Code.InvalidArgument);
             }

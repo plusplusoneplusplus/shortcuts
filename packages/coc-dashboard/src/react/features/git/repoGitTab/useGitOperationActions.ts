@@ -37,7 +37,7 @@ export async function rebindCommitChat(
 ): Promise<void> {
     if (oldHash === newHash) return;
     try {
-        await getCocClientForWorkspace(workspaceId).git.rebindCommitChatBinding(workspaceId, oldHash, newHash);
+        await gitApi(getCocClientForWorkspace(workspaceId)).rebindCommitChatBinding(workspaceId, oldHash, newHash);
     } catch {
         // Best-effort — binding may not exist; ignore errors
     }
@@ -359,7 +359,7 @@ export function useGitOperationActions({
         const reorderedUnpushed = pendingReorder.slice(0, unpushedCount);
         const commitHashes = [...reorderedUnpushed].reverse().map(c => c.hash);
         try {
-            const resp = await cloneClient.git.rebaseReorder(workspaceId, commitHashes);
+            const resp = await gitApi(cloneClient).rebaseReorder(workspaceId, commitHashes);
             showToast('Reorder started');
             setPendingReorder(null);
             // Poll for completion — reorder is terminal only on explicit success/failed

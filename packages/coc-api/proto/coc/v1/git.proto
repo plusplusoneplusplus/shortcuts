@@ -33,6 +33,12 @@ service GitService {
   rpc GetOperation(GetOperationRequest) returns (GetOperationResponse);
   // ReadRevision is one file's text at a commit.
   rpc ReadRevision(ReadRevisionRequest) returns (ReadRevisionResponse);
+  // ExportPatch is commits as one format-patch mailbox, oldest first, with the
+  // repo identity Run{apply_patch} on another clone checks.
+  rpc ExportPatch(ExportPatchRequest) returns (ExportPatchResponse);
+  // ListWorktrees is the worktrees CoC created for a repo, newest first
+  // (empty while git worktree execution is off).
+  rpc ListWorktrees(ListWorktreesRequest) returns (ListWorktreesResponse);
   // Run does one git write. A failed git command answers success=false with
   // its message; a bad request is InvalidArgument; conflicts and a dirty tree
   // are FailedPrecondition unless the op reports them in its answer.
@@ -198,6 +204,8 @@ message Commit {
   string author_email = 10;
   // ListCommits with a path, and Blame: the file in this commit.
   FileChange file = 11;
+  // GetCommit: the chat bound to this commit (Run{bind_chat}), if any.
+  string chat_id = 12;
 }
 
 message ListCommitsRequest {
@@ -399,8 +407,111 @@ message RunRequest {
     Empty reset_from_origin = 30;
     // Notes: write a file's content at a commit back into the notes folder.
     RestoreFileOp restore_file = 31;
+    // Background: AI-driven reorder of unpushed commits into this order
+    // (oldest first). The answer carries job_id and task_id.
+    Shas rebase_reorder = 32;
+    // Apply a format-patch from ExportPatch (cherry-pick across clones).
+    ApplyPatchOp apply_patch = 33;
+    // AI-write a message for what a commit would take now (staged, else all);
+    // changes nothing. The answer carries generated_message.
+    GenerateMessageOp generate_message = 34;
+    // Bind a chat to a commit (replaces any earlier binding).
+    BindChatOp bind_chat = 35;
+    // Drop the commit's chat binding.
+    string unbind_chat = 36;
+    // Move a binding to the commit's new sha after an amend or rebase.
+    RebindChatOp rebind_chat = 37;
+    // Archive the commit's bound chat and drop the binding.
+    string fresh_chat = 38;
+    // Remove a CoC-created worktree checkout by id (never forced; the branch stays).
+    string remove_worktree = 39;
   }
   bool notes = 40;
+}
+
+message Shas {
+  repeated string shas = 1;
+}
+
+message PatchCommit {
+  string sha = 1;
+  string subject = 2;
+  string author = 3;
+  string author_email = 4;
+  google.protobuf.Timestamp authored_at = 5;
+}
+
+// Where a patch came from; apply_patch refuses one from another repository.
+message PatchSource {
+  string server_id = 1;
+  string server_label = 2;
+  string repo_id = 3;
+  string repo_name = 4;
+  // Oldest first.
+  repeated PatchCommit commits = 5;
+  string normalized_remote_url = 6;
+  // Lowercased, ".git" stripped; matches clones without a remote.
+  string repo_slug = 7;
+}
+
+message ApplyPatchOp {
+  // The format-patch mailbox from ExportPatch.
+  string patch = 1;
+  // Stash the target's changes first instead of refusing a dirty tree.
+  bool stash = 2;
+  PatchSource source = 3;
+}
+
+message GenerateMessageOp {
+  // Empty = the repo's default quick model.
+  string model = 1;
+}
+
+message BindChatOp {
+  string sha = 1;
+  string chat_id = 2;
+}
+
+message RebindChatOp {
+  string old_sha = 1;
+  string new_sha = 2;
+}
+
+message ExportPatchRequest {
+  string repo_id = 1;
+  // Oldest first.
+  repeated string shas = 2;
+}
+
+message ExportPatchResponse {
+  string patch = 1;
+  // PatchSource for Run{apply_patch}; server fields are left for the caller.
+  PatchSource source = 2;
+}
+
+message ListWorktreesRequest {
+  string repo_id = 1;
+}
+
+message ListWorktreesResponse {
+  repeated Worktree worktrees = 1;
+}
+
+message Worktree {
+  string id = 1;
+  string path = 2;
+  string branch = 3;
+  string base_ref = 4;
+  string base_sha = 5;
+  google.protobuf.Timestamp created_at = 6;
+  bool source_dirty = 7;
+  string source_dirty_warning = 8;
+  // The chat or Ralph session that runs in it.
+  string chat_id = 9;
+  string ralph_session_id = 10;
+  // "active" or "cleaned".
+  string status = 11;
+  google.protobuf.Timestamp cleaned_at = 12;
 }
 
 message RestoreFileOp {
@@ -531,4 +642,21 @@ message RunResponse {
   bool pushed = 16;
   // restore_file: the file's new modification time, ms since the epoch.
   double mtime_ms = 17;
+  // rebase_reorder: the queue task doing the reorder.
+  string task_id = 18;
+  // apply_patch: the target's changes were stashed first.
+  bool stashed = 19;
+  // apply_patch: commits that landed (all, or those before a conflict).
+  int32 applied_count = 20;
+  // A dirty tree refused the op (apply_patch without stash).
+  bool dirty = 21;
+  // Machine-readable refusal: "repo-mismatch" (apply_patch from another repo).
+  string code = 22;
+  // generate_message: the message.
+  string generated_message = 23;
+  // bind_chat, rebind_chat: the bound chat; fresh_chat: the archived one.
+  string chat_id = 24;
+  // remove_worktree: the record after removal; already_removed when it was.
+  Worktree worktree = 25;
+  bool already_removed = 26;
 }
