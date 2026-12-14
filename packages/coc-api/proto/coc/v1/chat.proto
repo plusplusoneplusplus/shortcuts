@@ -454,7 +454,8 @@ message CreateChatResponse {
 
 message UpdateChatRequest {
   // id plus the fields to change: title, pinned (pinning also unarchives),
-  // state (only DONE to resolve, IDLE to reopen), archived, folder_id (empty
+  // unread (false = read now), state (only DONE to resolve, IDLE to reopen),
+  // archived, folder_id (empty
   // takes it out of its folder), project_id (moves the chat into a project;
   // empty = out of any project) or repo_id (moves it into a repo). Moving
   // copies the chat with its messages and archives the old one, so the
