@@ -55,7 +55,7 @@ describe('resolveSandboxInboxHref', () => {
 });
 
 describe('InboxView', () => {
-    const items = [{ summary: summary('queue_1', 'sandbox-gone'), state: 'failed' as const }];
+    const items = [{ key: 'queue_1', title: 'Chat queue_1', summary: summary('queue_1', 'sandbox-gone'), state: 'failed' as const }];
 
     it('opens a traced sandbox chat in its project', async () => {
         mockListRemoteProjectChats.mockResolvedValue([{ id: 'link1', sandboxId: 'gone', workspaceId: 'sandbox-gone', processId: 'queue_1' }]);

@@ -178,7 +178,8 @@ export function ProjectsShell({ onAdminOpen }: { onAdminOpen: () => void }) {
     const chatsTruncated = global ? recentsState.truncated : projectState.truncated;
     // Chats someone resolved leave Recents; they stay in Search and their lists.
     const recents = useMemo(() => recentsState.chats.filter(chat => !isMarkedResolved(chat.summary)), [recentsState.chats]);
-    const inbox = useInbox();
+    // Local projects' sandbox threads join the Inbox, wherever they run; opening the Inbox reads again at once.
+    const inbox = useInbox(allProjects, route.kind === 'inbox');
     const inboxCount = inbox.filter(item => item.state === 'needs-you' || item.state === 'failed').length;
     const messagesUnread = useMessagesUnread();
 
