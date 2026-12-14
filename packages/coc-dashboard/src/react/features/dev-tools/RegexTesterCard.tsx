@@ -46,7 +46,7 @@ export function RegexTesterCard() {
                             data-testid={`regex-flag-${option.flag}`}
                             className={`w-7 h-7 rounded text-[11px] font-mono border ${
                                 flags.includes(option.flag)
-                                    ? 'border-[#0078d4] text-[#0078d4]'
+                                    ? 'border-[#5b4bdb] text-[#5b4bdb]'
                                     : 'border-[#e0e0e0] dark:border-[#3c3c3c] text-[#656d76] dark:text-[#999]'
                             }`}
                         >

@@ -362,7 +362,7 @@ export function RepoDetail({ repo, repos, onRefresh, chromeless = false }: RepoD
     function headerContextDropClass(mode: 'task' | 'ask'): string {
         return cn(
             'rounded-md transition-[box-shadow,background-color]',
-            headerContextDropTarget === mode && 'ring-2 ring-[#0969da] ring-offset-1 ring-offset-white dark:ring-[#3794ff] dark:ring-offset-[#1e1e1e] bg-[#ddf4ff]/60 dark:bg-[#3794ff]/15',
+            headerContextDropTarget === mode && 'ring-2 ring-[#5b4bdb] ring-offset-1 ring-offset-white dark:ring-[#8577f5] dark:ring-offset-[#1e1e1e] bg-[#eeecfc]/60 dark:bg-[#8577f5]/15',
         );
     }
 
@@ -491,7 +491,7 @@ export function RepoDetail({ repo, repos, onRefresh, chromeless = false }: RepoD
                                         className={cn(
                                             'repo-sub-tab relative inline-flex items-center gap-1.5 min-h-[26px] px-2.5 rounded-md text-[13px] whitespace-nowrap shrink-0 transition-colors',
                                             isActive
-                                                ? 'active bg-[#ddf4ff] dark:bg-[#3794ff]/20 text-[#0969da] dark:text-[#79c0ff] font-bold ring-1 ring-inset ring-[#0969da]/30 dark:ring-[#3794ff]/40'
+                                                ? 'active bg-[#eeecfc] dark:bg-[#8577f5]/20 text-[#5b4bdb] dark:text-[#79c0ff] font-bold ring-1 ring-inset ring-[#5b4bdb]/30 dark:ring-[#8577f5]/40'
                                                 : 'font-semibold text-[#656d76] dark:text-[#999] hover:text-[#1f2328] dark:hover:text-[#cccccc] hover:bg-[#f6f8fa] dark:hover:bg-[#2a2a2a]'
                                         )}
                                         onClick={() => switchSubTab(t.key)}
@@ -504,22 +504,22 @@ export function RepoDetail({ repo, repos, onRefresh, chromeless = false }: RepoD
                                             </span>
                                         )}
                                         {t.key === 'tasks' && taskCount > 0 && (
-                                            <span className="ml-1 inline-flex items-center justify-center min-w-[18px] h-[17px] text-[10px] font-mono bg-[#0078d4] text-white px-1 py-px rounded-full">{taskCount}</span>
+                                            <span className="ml-1 inline-flex items-center justify-center min-w-[18px] h-[17px] text-[10px] font-mono bg-[#5b4bdb] text-white px-1 py-px rounded-full">{taskCount}</span>
                                         )}
                                         {t.key === 'chats' && queueRunningCount > 0 && (
                                             <span className="ml-1 inline-flex items-center justify-center min-w-[18px] h-[17px] text-[10px] font-mono bg-[#16825d] text-white px-1 py-px rounded-full" data-testid="activity-running-badge" title="Running">{queueRunningCount}</span>
                                         )}
                                         {t.key === 'chats' && queueQueuedCount > 0 && (
-                                            <span className="ml-1 inline-flex items-center justify-center min-w-[18px] h-[17px] text-[10px] font-mono bg-[#0078d4] text-white px-1 py-px rounded-full" data-testid="activity-queued-badge" title="Queued">{queueQueuedCount}</span>
+                                            <span className="ml-1 inline-flex items-center justify-center min-w-[18px] h-[17px] text-[10px] font-mono bg-[#5b4bdb] text-white px-1 py-px rounded-full" data-testid="activity-queued-badge" title="Queued">{queueQueuedCount}</span>
                                         )}
                                         {t.key === 'activity' && queueRunningCount > 0 && (
                                             <span className="ml-1 inline-flex items-center justify-center min-w-[18px] h-[17px] text-[10px] font-mono bg-[#16825d] text-white px-1 py-px rounded-full" data-testid="activity-running-badge" title="Running">{queueRunningCount}</span>
                                         )}
                                         {t.key === 'activity' && queueQueuedCount > 0 && (
-                                            <span className="ml-1 inline-flex items-center justify-center min-w-[18px] h-[17px] text-[10px] font-mono bg-[#0078d4] text-white px-1 py-px rounded-full" data-testid="activity-queued-badge" title="Queued">{queueQueuedCount}</span>
+                                            <span className="ml-1 inline-flex items-center justify-center min-w-[18px] h-[17px] text-[10px] font-mono bg-[#5b4bdb] text-white px-1 py-px rounded-full" data-testid="activity-queued-badge" title="Queued">{queueQueuedCount}</span>
                                         )}
                                         {isActive && (
-                                            <span className="absolute left-1.5 right-1.5 -bottom-[2px] h-[3px] rounded-sm bg-[#0969da] dark:bg-[#3794ff]" />
+                                            <span className="absolute left-1.5 right-1.5 -bottom-[2px] h-[3px] rounded-sm bg-[#5b4bdb] dark:bg-[#8577f5]" />
                                         )}
                                     </button>
                                 </Fragment>
@@ -646,7 +646,7 @@ export function RepoDetail({ repo, repos, onRefresh, chromeless = false }: RepoD
                                     aria-haspopup="menu"
                                     title="More actions"
                                     data-testid="repo-overflow-toggle-btn"
-                                    className="inline-flex items-center justify-center h-[26px] w-[31px] rounded-md border border-[#d0d7de] dark:border-[#3c3c3c] bg-[#f6f8fa] dark:bg-[#2a2a2a] text-[#656d76] dark:text-[#999] hover:bg-[#eaeef2] dark:hover:bg-[#333] focus-visible:outline focus-visible:outline-2 focus-visible:outline-[#0969da]"
+                                    className="inline-flex items-center justify-center h-[26px] w-[31px] rounded-md border border-[#d0d7de] dark:border-[#3c3c3c] bg-[#f6f8fa] dark:bg-[#2a2a2a] text-[#656d76] dark:text-[#999] hover:bg-[#eaeef2] dark:hover:bg-[#333] focus-visible:outline focus-visible:outline-2 focus-visible:outline-[#5b4bdb]"
                                 >
                                     <span className="text-[15px] leading-none -mt-1" aria-hidden>…</span>
                                 </button>

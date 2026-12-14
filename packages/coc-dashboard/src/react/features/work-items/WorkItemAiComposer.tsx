@@ -317,7 +317,7 @@ export function WorkItemAiComposer({
                     {mode === 'create' ? 'Describe what you want to build' : 'What would you like to improve?'}
                 </label>
                 <textarea
-                    className="flex-1 min-h-[80px] rounded border border-[#c8c8c8] dark:border-[#555] bg-white dark:bg-[#1e1e1e] text-sm text-[#1e1e1e] dark:text-[#cccccc] p-2 resize-none focus:outline-none focus:ring-1 focus:ring-[#0078d4]"
+                    className="flex-1 min-h-[80px] rounded border border-[#c8c8c8] dark:border-[#555] bg-white dark:bg-[#1e1e1e] text-sm text-[#1e1e1e] dark:text-[#cccccc] p-2 resize-none focus:outline-none focus:ring-1 focus:ring-[#5b4bdb]"
                     value={prompt}
                     onChange={e => setPrompt(e.target.value)}
                     placeholder={mode === 'create'
@@ -350,7 +350,7 @@ export function WorkItemAiComposer({
                         <div key={i} className="space-y-0.5">
                             <p className="text-xs text-[#3c3c3c] dark:text-[#ccc]">{q}</p>
                             <textarea
-                                className="w-full rounded border border-[#c8c8c8] dark:border-[#555] bg-white dark:bg-[#1e1e1e] text-xs text-[#1e1e1e] dark:text-[#cccccc] p-1.5 resize-none focus:outline-none focus:ring-1 focus:ring-[#0078d4]"
+                                className="w-full rounded border border-[#c8c8c8] dark:border-[#555] bg-white dark:bg-[#1e1e1e] text-xs text-[#1e1e1e] dark:text-[#cccccc] p-1.5 resize-none focus:outline-none focus:ring-1 focus:ring-[#5b4bdb]"
                                 rows={2}
                                 value={clarifyAnswers[i] ?? ''}
                                 onChange={e => {
@@ -436,7 +436,7 @@ export function WorkItemAiComposer({
                                     className={cn(
                                         'px-3 py-1.5 text-xs font-medium rounded-t transition-colors',
                                         activeTab === tab.id
-                                            ? 'border-b-2 border-[#0078d4] text-[#0078d4] dark:text-[#3794ff]'
+                                            ? 'border-b-2 border-[#5b4bdb] text-[#5b4bdb] dark:text-[#8577f5]'
                                             : 'text-[#848484] hover:text-[#3c3c3c] dark:hover:text-[#ccc]',
                                     )}
                                     onClick={() => setActiveTab(tab.id)}
@@ -456,7 +456,7 @@ export function WorkItemAiComposer({
                                     <label className="block text-xs font-medium text-[#848484] dark:text-[#999] mb-1">Title *</label>
                                     <input
                                         type="text"
-                                        className="w-full rounded border border-[#c8c8c8] dark:border-[#555] bg-white dark:bg-[#1e1e1e] text-sm text-[#1e1e1e] dark:text-[#cccccc] p-2 focus:outline-none focus:ring-1 focus:ring-[#0078d4]"
+                                        className="w-full rounded border border-[#c8c8c8] dark:border-[#555] bg-white dark:bg-[#1e1e1e] text-sm text-[#1e1e1e] dark:text-[#cccccc] p-2 focus:outline-none focus:ring-1 focus:ring-[#5b4bdb]"
                                         value={draftWorkItem.title}
                                         onChange={e => setDraftWorkItem(d => ({ ...d, title: e.target.value }))}
                                         disabled={phase === 'saving'}
@@ -466,7 +466,7 @@ export function WorkItemAiComposer({
                                 <div>
                                     <label className="block text-xs font-medium text-[#848484] dark:text-[#999] mb-1">Description</label>
                                     <textarea
-                                        className="w-full rounded border border-[#c8c8c8] dark:border-[#555] bg-white dark:bg-[#1e1e1e] text-sm text-[#1e1e1e] dark:text-[#cccccc] p-2 resize-none focus:outline-none focus:ring-1 focus:ring-[#0078d4]"
+                                        className="w-full rounded border border-[#c8c8c8] dark:border-[#555] bg-white dark:bg-[#1e1e1e] text-sm text-[#1e1e1e] dark:text-[#cccccc] p-2 resize-none focus:outline-none focus:ring-1 focus:ring-[#5b4bdb]"
                                         rows={4}
                                         value={draftWorkItem.description}
                                         onChange={e => setDraftWorkItem(d => ({ ...d, description: e.target.value }))}
@@ -478,7 +478,7 @@ export function WorkItemAiComposer({
                                     <div>
                                         <label className="block text-xs font-medium text-[#848484] dark:text-[#999] mb-1">Priority</label>
                                         <select
-                                            className="w-full rounded border border-[#c8c8c8] dark:border-[#555] bg-white dark:bg-[#1e1e1e] text-sm text-[#1e1e1e] dark:text-[#cccccc] p-2 focus:outline-none focus:ring-1 focus:ring-[#0078d4]"
+                                            className="w-full rounded border border-[#c8c8c8] dark:border-[#555] bg-white dark:bg-[#1e1e1e] text-sm text-[#1e1e1e] dark:text-[#cccccc] p-2 focus:outline-none focus:ring-1 focus:ring-[#5b4bdb]"
                                             value={draftWorkItem.priority}
                                             onChange={e => setDraftWorkItem(d => ({ ...d, priority: e.target.value as 'high' | 'normal' | 'low' }))}
                                             disabled={phase === 'saving'}
@@ -492,7 +492,7 @@ export function WorkItemAiComposer({
                                     <div>
                                         <label className="block text-xs font-medium text-[#848484] dark:text-[#999] mb-1">Type</label>
                                         <select
-                                            className="w-full rounded border border-[#c8c8c8] dark:border-[#555] bg-white dark:bg-[#1e1e1e] text-sm text-[#1e1e1e] dark:text-[#cccccc] p-2 focus:outline-none focus:ring-1 focus:ring-[#0078d4]"
+                                            className="w-full rounded border border-[#c8c8c8] dark:border-[#555] bg-white dark:bg-[#1e1e1e] text-sm text-[#1e1e1e] dark:text-[#cccccc] p-2 focus:outline-none focus:ring-1 focus:ring-[#5b4bdb]"
                                             value={draftWorkItem.type}
                                             onChange={e => setDraftWorkItem(d => ({ ...d, type: e.target.value }))}
                                             disabled={phase === 'saving'}
@@ -511,7 +511,7 @@ export function WorkItemAiComposer({
                                     <label className="block text-xs font-medium text-[#848484] dark:text-[#999] mb-1">Tags</label>
                                     <input
                                         type="text"
-                                        className="w-full rounded border border-[#c8c8c8] dark:border-[#555] bg-white dark:bg-[#1e1e1e] text-sm text-[#1e1e1e] dark:text-[#cccccc] p-2 focus:outline-none focus:ring-1 focus:ring-[#0078d4]"
+                                        className="w-full rounded border border-[#c8c8c8] dark:border-[#555] bg-white dark:bg-[#1e1e1e] text-sm text-[#1e1e1e] dark:text-[#cccccc] p-2 focus:outline-none focus:ring-1 focus:ring-[#5b4bdb]"
                                         value={draftWorkItem.tags}
                                         onChange={e => setDraftWorkItem(d => ({ ...d, tags: e.target.value }))}
                                         placeholder="Comma-separated tags"
@@ -523,7 +523,7 @@ export function WorkItemAiComposer({
                                     <div>
                                         <label className="block text-xs font-medium text-[#848484] dark:text-[#999] mb-1">Success Criteria</label>
                                         <textarea
-                                            className="w-full rounded border border-[#c8c8c8] dark:border-[#555] bg-white dark:bg-[#1e1e1e] text-sm text-[#1e1e1e] dark:text-[#cccccc] p-2 resize-none focus:outline-none focus:ring-1 focus:ring-[#0078d4]"
+                                            className="w-full rounded border border-[#c8c8c8] dark:border-[#555] bg-white dark:bg-[#1e1e1e] text-sm text-[#1e1e1e] dark:text-[#cccccc] p-2 resize-none focus:outline-none focus:ring-1 focus:ring-[#5b4bdb]"
                                             rows={3}
                                             value={draftWorkItem.successCriteria}
                                             onChange={e => setDraftWorkItem(d => ({ ...d, successCriteria: e.target.value }))}
@@ -541,7 +541,7 @@ export function WorkItemAiComposer({
                                     Goal / Plan (markdown)
                                 </label>
                                 <textarea
-                                    className="w-full rounded border border-[#c8c8c8] dark:border-[#555] bg-white dark:bg-[#1e1e1e] text-sm text-[#1e1e1e] dark:text-[#cccccc] p-2 resize-none font-mono focus:outline-none focus:ring-1 focus:ring-[#0078d4]"
+                                    className="w-full rounded border border-[#c8c8c8] dark:border-[#555] bg-white dark:bg-[#1e1e1e] text-sm text-[#1e1e1e] dark:text-[#cccccc] p-2 resize-none font-mono focus:outline-none focus:ring-1 focus:ring-[#5b4bdb]"
                                     rows={14}
                                     value={draftGoal}
                                     onChange={e => setDraftGoal(e.target.value)}
@@ -563,7 +563,7 @@ export function WorkItemAiComposer({
                                         <div className="flex items-center gap-2">
                                             <input
                                                 type="text"
-                                                className="flex-1 rounded border border-[#c8c8c8] dark:border-[#555] bg-white dark:bg-[#1e1e1e] text-sm text-[#1e1e1e] dark:text-[#cccccc] p-1.5 focus:outline-none focus:ring-1 focus:ring-[#0078d4]"
+                                                className="flex-1 rounded border border-[#c8c8c8] dark:border-[#555] bg-white dark:bg-[#1e1e1e] text-sm text-[#1e1e1e] dark:text-[#cccccc] p-1.5 focus:outline-none focus:ring-1 focus:ring-[#5b4bdb]"
                                                 value={task.title}
                                                 onChange={e => {
                                                     const next = [...draftChildTasks];
@@ -586,7 +586,7 @@ export function WorkItemAiComposer({
                                         </div>
                                         <input
                                             type="text"
-                                            className="w-full rounded border border-[#c8c8c8] dark:border-[#555] bg-white dark:bg-[#1e1e1e] text-xs text-[#1e1e1e] dark:text-[#cccccc] p-1.5 focus:outline-none focus:ring-1 focus:ring-[#0078d4]"
+                                            className="w-full rounded border border-[#c8c8c8] dark:border-[#555] bg-white dark:bg-[#1e1e1e] text-xs text-[#1e1e1e] dark:text-[#cccccc] p-1.5 focus:outline-none focus:ring-1 focus:ring-[#5b4bdb]"
                                             value={task.description}
                                             onChange={e => {
                                                 const next = [...draftChildTasks];

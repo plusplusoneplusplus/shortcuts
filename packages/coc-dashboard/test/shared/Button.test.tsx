@@ -78,7 +78,7 @@ describe('Button', () => {
     it('applies primary variant classes by default', () => {
         render(<Button>Default</Button>);
         const button = screen.getByText('Default').closest('button')!;
-        expect(button.className).toContain('bg-[#0078d4]');
+        expect(button.className).toContain('bg-[#5b4bdb]');
     });
 
     it('applies md size classes by default', () => {

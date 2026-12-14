@@ -116,7 +116,7 @@ describe('RepoTabStrip agent pill highlight (container mode)', () => {
 
         const pills = screen.getAllByTestId('agent-pill');
         // Only the dev4 pill should have the active highlight class
-        const highlightedPills = pills.filter(p => p.className.includes('bg-[#0078d4]'));
+        const highlightedPills = pills.filter(p => p.className.includes('bg-[#5b4bdb]'));
         expect(highlightedPills).toHaveLength(1);
         expect(highlightedPills[0].textContent).toContain('dev4');
     });
@@ -140,7 +140,7 @@ describe('RepoTabStrip agent pill highlight (container mode)', () => {
         );
 
         const pills = screen.getAllByTestId('agent-pill');
-        const highlightedPills = pills.filter(p => p.className.includes('bg-[#0078d4]'));
+        const highlightedPills = pills.filter(p => p.className.includes('bg-[#5b4bdb]'));
         expect(highlightedPills).toHaveLength(0);
     });
 
@@ -164,7 +164,7 @@ describe('RepoTabStrip agent pill highlight (container mode)', () => {
         );
 
         const pills = screen.getAllByTestId('agent-pill');
-        const highlightedPills = pills.filter(p => p.className.includes('bg-[#0078d4]'));
+        const highlightedPills = pills.filter(p => p.className.includes('bg-[#5b4bdb]'));
         expect(highlightedPills).toHaveLength(1);
         expect(highlightedPills[0].textContent).toContain('dev2');
     });
@@ -190,7 +190,7 @@ describe('RepoTabStrip agent pill highlight (container mode)', () => {
 
         const pills = screen.getAllByTestId('agent-pill');
         // dev2 has the repo but is not current agent, dev4 is current but doesn't have the repo
-        const highlightedPills = pills.filter(p => p.className.includes('bg-[#0078d4]'));
+        const highlightedPills = pills.filter(p => p.className.includes('bg-[#5b4bdb]'));
         expect(highlightedPills).toHaveLength(0);
     });
 

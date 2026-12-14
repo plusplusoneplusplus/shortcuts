@@ -440,10 +440,10 @@ export function QuickAskTurnLayer({
                             return (
                                 <span
                                     key={note.id}
-                                    className="inline-flex items-center gap-1 h-[22px] px-2 rounded-full border border-dashed border-[#3794ff]/50 text-[11px] text-[#848484]"
+                                    className="inline-flex items-center gap-1 h-[22px] px-2 rounded-full border border-dashed border-[#8577f5]/50 text-[11px] text-[#848484]"
                                     data-testid="quick-ask-chip-asking"
                                 >
-                                    <span className="w-2.5 h-2.5 rounded-full border-2 border-[#3794ff]/40 border-t-[#3794ff] animate-spin" />
+                                    <span className="w-2.5 h-2.5 rounded-full border-2 border-[#8577f5]/40 border-t-[#8577f5] animate-spin" />
                                     asking…
                                 </span>
                             );
@@ -458,8 +458,8 @@ export function QuickAskTurnLayer({
                                     'inline-flex items-center gap-1 h-[22px] px-2 rounded-full border text-[11px] transition-transform hover:-translate-y-px',
                                     note.status === 'error'
                                         ? 'border-red-500/40 bg-red-500/10 text-red-600 dark:text-red-400'
-                                        : 'border-[#3794ff]/35 bg-[#3794ff]/[0.12] text-[#3794ff]',
-                                    isOpen && 'ring-1 ring-[#3794ff]/50',
+                                        : 'border-[#8577f5]/35 bg-[#8577f5]/[0.12] text-[#8577f5]',
+                                    isOpen && 'ring-1 ring-[#8577f5]/50',
                                 )}
                                 title={note.anchor.selectedText}
                             >

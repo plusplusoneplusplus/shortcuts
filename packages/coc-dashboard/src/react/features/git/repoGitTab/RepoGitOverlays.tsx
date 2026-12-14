@@ -79,7 +79,7 @@ export function RepoGitOverlays(props: RepoGitOverlaysProps) {
             )}
             {props.toast && (
                 <div
-                    className="fixed bottom-4 right-4 z-[10010] px-4 py-2.5 rounded-md shadow-lg text-xs text-white bg-[#0078d4] dark:bg-[#1a6bbf] max-w-xs flex items-center gap-2"
+                    className="fixed bottom-4 right-4 z-[10010] px-4 py-2.5 rounded-md shadow-lg text-xs text-white bg-[#5b4bdb] dark:bg-[#1a6bbf] max-w-xs flex items-center gap-2"
                     data-testid="enqueue-toast"
                 >
                     <span className="flex-1">{props.toast}</span>

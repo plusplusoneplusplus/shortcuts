@@ -221,7 +221,7 @@ describe('TaskTreeItem — comment count badge', () => {
         renderItem({ item: makeDocument(), commentCount: 0 });
         const li = screen.getByTestId('task-tree-item-task');
         // The only text should be icon + name, no extra badge numbers
-        expect(li.querySelectorAll('.bg-\\[\\#0078d4\\].text-white.rounded-full')).toHaveLength(0);
+        expect(li.querySelectorAll('.bg-\\[\\#5b4bdb\\].text-white.rounded-full')).toHaveLength(0);
     });
 });
 

@@ -209,8 +209,7 @@ test.describe('Notes page — inline PDF embed', () => {
             // (`data-pdf-collapsed=\"true\"`); match the quote-free substring.
             const collapsePut = page.waitForRequest(
                 (req) =>
-                    req.method() === 'PUT' &&
-                    /\/notes\/content(\?|$)/.test(req.url()) &&
+                    /\/rpc\/coc\.v1\.FileService\/UpdateFile$/.test(req.url()) &&
                     (req.postData() ?? '').includes('data-pdf-collapsed'),
                 { timeout: 20_000 },
             );
@@ -249,8 +248,7 @@ test.describe('Notes page — inline PDF embed', () => {
             // appears in the expanded `![…](…)` form (not the collapsed raw div).
             const expandPut = page.waitForRequest(
                 (req) =>
-                    req.method() === 'PUT' &&
-                    /\/notes\/content(\?|$)/.test(req.url()) &&
+                    /\/rpc\/coc\.v1\.FileService\/UpdateFile$/.test(req.url()) &&
                     (req.postData() ?? '').includes('Survey.pdf](.attachments/sample.pdf)'),
                 { timeout: 20_000 },
             );
@@ -296,8 +294,7 @@ test.describe('Notes page — inline PDF embed', () => {
             // embed pointing at the deterministic uploaded attachment path.
             const putRequest = page.waitForRequest(
                 (req) =>
-                    req.method() === 'PUT' &&
-                    /\/notes\/content(\?|$)/.test(req.url()) &&
+                    /\/rpc\/coc\.v1\.FileService\/UpdateFile$/.test(req.url()) &&
                     (req.postData() ?? '').includes(MOCK_UPLOADED_PDF_PATH),
                 { timeout: 20_000 },
             );

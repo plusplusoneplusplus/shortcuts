@@ -37,7 +37,7 @@ export function RepoGroupAccessStatus({ access, readOnly, conflicts = [], server
                     <span key={`${writer.writerGroupId}:${writer.writerWorkspaceId}:${index}`}>
                         {writer.reason === 'unresolved-membership' ? 'Possible writer (unresolved)' : 'Writer'}: {writer.writerGroupName}
                         {' · '}
-                        <a className="underline text-[#0078d4]" href={`#repos/${encodeURIComponent(selectionId)}`}
+                        <a className="underline text-[#5b4bdb]" href={`#repos/${encodeURIComponent(selectionId)}`}
                             onClick={() => openWriterSettings(selectionId)}>
                             Open writer project
                         </a>

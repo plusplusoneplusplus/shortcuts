@@ -175,8 +175,8 @@ export function RunSkillPanel({
                                         type="button"
                                         className={`fp-item inline-flex items-center gap-1 px-2 py-1 text-xs rounded-full border transition-colors ${
                                             isActive
-                                                ? 'bg-[#0078d4] text-white border-[#0078d4]'
-                                                : 'bg-white dark:bg-[#3c3c3c] text-[#1e1e1e] dark:text-[#cccccc] border-[#e0e0e0] dark:border-[#555] hover:border-[#0078d4]'
+                                                ? 'bg-[#5b4bdb] text-white border-[#5b4bdb]'
+                                                : 'bg-white dark:bg-[#3c3c3c] text-[#1e1e1e] dark:text-[#cccccc] border-[#e0e0e0] dark:border-[#555] hover:border-[#5b4bdb]'
                                         }`}
                                         data-name={s.name}
                                         disabled={isDisabled}
@@ -193,7 +193,7 @@ export function RunSkillPanel({
                         {visibleSelectedSkills.length > 0 && (
                             <button
                                 type="button"
-                                className="w-full px-3 py-1.5 text-xs font-medium text-white bg-[#0078d4] rounded hover:bg-[#006cc1] disabled:opacity-50"
+                                className="w-full px-3 py-1.5 text-xs font-medium text-white bg-[#5b4bdb] rounded hover:bg-[#006cc1] disabled:opacity-50"
                                 disabled={isDisabled}
                                 onClick={() => onSubmitSkills(visibleSelectedSkills)}
                                 data-testid="fp-submit-skills"

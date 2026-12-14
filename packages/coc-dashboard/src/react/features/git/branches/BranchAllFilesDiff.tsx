@@ -158,7 +158,7 @@ export function BranchAllFilesDiff({ workspaceId, files, onFileSelect, scrollToF
                                 <span className="text-[#d32f2f] text-xs flex-shrink-0">−{file.deletions}</span>
                             </button>
                             <button
-                                className="text-[11px] text-[#0078d4] dark:text-[#3794ff] hover:underline flex-shrink-0 ml-1"
+                                className="text-[11px] text-[#5b4bdb] dark:text-[#8577f5] hover:underline flex-shrink-0 ml-1"
                                 onClick={() => onFileSelect(file.path)}
                                 title="Open full diff"
                                 data-testid={`branch-all-file-open-${file.path}`}
@@ -200,7 +200,7 @@ export function BranchAllFilesDiff({ workspaceId, files, onFileSelect, scrollToF
                                         </div>
                                         {isTruncated && (
                                             <button
-                                                className="mt-1 text-xs text-[#0078d4] dark:text-[#3794ff] hover:underline"
+                                                className="mt-1 text-xs text-[#5b4bdb] dark:text-[#8577f5] hover:underline"
                                                 onClick={() => showFullDiff(file.path)}
                                                 data-testid={`branch-all-file-show-full-${file.path}`}
                                             >

@@ -6,7 +6,7 @@ import { useCallback, useEffect, useRef, useState, type KeyboardEvent } from 're
 import type { AskUserResponseRequest } from '@plusplusoneplusplus/coc-client';
 import { useCocClient } from '../../repos/cloneRouting';
 import type { AskUserBatch, AskUserQuestion } from './hooks/useChatSSE';
-import { textareaAnswerError, isDraftEdited } from '@plusplusoneplusplus/coc-client';
+import { CocApiError, textareaAnswerError, isDraftEdited } from '@plusplusoneplusplus/coc-client';
 import { AskUserMarkdown } from './AskUserMarkdown';
 import { DangerousCommandApprovalCard } from './DangerousCommandApprovalCard';
 import { LlmToolApprovalCard } from './LlmToolApprovalCard';
@@ -47,10 +47,10 @@ const CUSTOM_OPTION_VALUE = '__ask_user_custom__';
  * border. The radio sits on the first line.
  */
 const OPTION_ROW_CLASS = 'flex w-full min-w-0 items-start gap-2 cursor-pointer group rounded px-1.5 py-[3px] hover:bg-black/[0.03] dark:hover:bg-white/5';
-const OPTION_ROW_SELECTED_CLASS = 'bg-[#0078d4]/10';
-const OPTION_INPUT_CLASS = 'h-3 w-3 shrink-0 mt-1 accent-[#0078d4]';
+const OPTION_ROW_SELECTED_CLASS = 'bg-[#5b4bdb]/10';
+const OPTION_INPUT_CLASS = 'h-3 w-3 shrink-0 mt-1 accent-[#5b4bdb]';
 const OPTION_TEXT_CLASS = 'min-w-0 flex-1 [overflow-wrap:anywhere]';
-const OPTION_LABEL_CLASS = 'min-w-0 text-[13px] leading-5 text-[#1e1e1e] dark:text-[#cccccc] group-hover:text-[#0078d4]';
+const OPTION_LABEL_CLASS = 'min-w-0 text-[13px] leading-5 text-[#1e1e1e] dark:text-[#cccccc] group-hover:text-[#5b4bdb]';
 const OPTION_DESCRIPTION_CLASS = 'min-w-0 ml-2 text-[11px] leading-5 text-[#848484] ask-user-markdown ask-user-markdown--description';
 
 function optionRowClass(selected: boolean): string {
@@ -194,8 +194,14 @@ export function AskUserInline({ batch, processId, onAnswered, workspaceId }: Ask
             responseAcceptedRef.current = true;
             clearAskUserDraft(processId, batch.batchId);
             onAnswered();
-        } catch {
-            // The running AI session owns timeout/cleanup if the response cannot be delivered.
+        } catch (err) {
+            // 404: nothing waits for this batch any more (answered elsewhere or
+            // cancelled), so close the card. Other failures keep it for a retry.
+            if (err instanceof CocApiError && err.status === 404) {
+                responseAcceptedRef.current = true;
+                clearAskUserDraft(processId, batch.batchId);
+                onAnswered();
+            }
         } finally {
             setSecrets({});
             submittingRef.current = false;
@@ -215,7 +221,7 @@ export function AskUserInline({ batch, processId, onAnswered, workspaceId }: Ask
     };
 
     return (
-        <div className="mx-2 my-3 overflow-hidden rounded-md border border-[#0078d4]/30 bg-[#f0f6ff] dark:bg-[#1a2332] px-2.5 py-2 shadow-sm" data-testid="ask-user-inline">
+        <div className="mx-2 my-3 overflow-hidden rounded-md border border-[#5b4bdb]/30 bg-[#f0f6ff] dark:bg-[#1a2332] px-2.5 py-2 shadow-sm" data-testid="ask-user-inline">
             <div className="flex flex-wrap items-center gap-2 mb-1.5">
                 <span className="text-xs">🤖</span>
                 <p className="text-xs font-semibold text-[#1e1e1e] dark:text-[#e0e0e0]">The AI needs your input</p>
@@ -227,7 +233,7 @@ export function AskUserInline({ batch, processId, onAnswered, workspaceId }: Ask
                 <button
                     onClick={() => void submitAll(false)}
                     disabled={submissionDisabled || !canSubmitAll}
-                    className="px-2.5 py-1 text-xs font-medium rounded bg-[#0078d4] text-white hover:bg-[#106ebe] disabled:opacity-50 transition-colors"
+                    className="px-2.5 py-1 text-xs font-medium rounded bg-[#5b4bdb] text-white hover:bg-[#4a3bcc] disabled:opacity-50 transition-colors"
                     data-testid="ask-user-submit-all-btn"
                 >
                     {batch.questions.length === 1 ? 'Submit' : 'Submit all'}
@@ -291,7 +297,7 @@ export function AskUserInline({ batch, processId, onAnswered, workspaceId }: Ask
                                             value={state.disposition}
                                             onChange={e => updateQuestion(question.questionId, { disposition: e.target.value as AskUserQuestionDisposition })}
                                             disabled={submissionDisabled}
-                                            className="max-w-[9rem] cursor-pointer rounded border border-transparent bg-transparent px-1 py-0 text-[11px] text-[#848484] hover:border-[#d4d4d4] hover:text-[#1e1e1e] dark:hover:border-[#3e3e3e] dark:hover:text-[#cccccc] focus:outline-none focus:ring-2 focus:ring-[#0078d4]"
+                                            className="max-w-[9rem] cursor-pointer rounded border border-transparent bg-transparent px-1 py-0 text-[11px] text-[#848484] hover:border-[#d4d4d4] hover:text-[#1e1e1e] dark:hover:border-[#3e3e3e] dark:hover:text-[#cccccc] focus:outline-none focus:ring-2 focus:ring-[#5b4bdb]"
                                             data-testid="ask-user-question-disposition"
                                         >
                                             <option value="answer">Answer</option>
@@ -317,7 +323,7 @@ export function AskUserInline({ batch, processId, onAnswered, workspaceId }: Ask
                                 onKeyDown={handleReplyKeyDown}
                                 maxLength={300}
                                 placeholder="Optional note about what context you need..."
-                                className="w-full px-2 py-1 text-[13px] rounded border border-[#d4d4d4] dark:border-[#3e3e3e] bg-white dark:bg-[#1e1e1e] text-[#1e1e1e] dark:text-[#cccccc] focus:outline-none focus:ring-2 focus:ring-[#0078d4]"
+                                className="w-full px-2 py-1 text-[13px] rounded border border-[#d4d4d4] dark:border-[#3e3e3e] bg-white dark:bg-[#1e1e1e] text-[#1e1e1e] dark:text-[#cccccc] focus:outline-none focus:ring-2 focus:ring-[#5b4bdb]"
                                 data-testid="ask-user-deferred-note-input"
                             />
                         </div>
@@ -389,7 +395,7 @@ export function AskUserInline({ batch, processId, onAnswered, workspaceId }: Ask
                                             disabled={inputDisabled}
                                             placeholder="Type your answer..."
                                             autoFocus
-                                            className="mt-1 w-full px-2 py-1 text-[13px] rounded border border-[#d4d4d4] dark:border-[#3e3e3e] bg-white dark:bg-[#1e1e1e] text-[#1e1e1e] dark:text-[#cccccc] focus:outline-none focus:ring-2 focus:ring-[#0078d4]"
+                                            className="mt-1 w-full px-2 py-1 text-[13px] rounded border border-[#d4d4d4] dark:border-[#3e3e3e] bg-white dark:bg-[#1e1e1e] text-[#1e1e1e] dark:text-[#cccccc] focus:outline-none focus:ring-2 focus:ring-[#5b4bdb]"
                                             onKeyDown={handleReplyKeyDown}
                                             data-testid="ask-user-custom-input"
                                         />
@@ -456,7 +462,7 @@ export function AskUserInline({ batch, processId, onAnswered, workspaceId }: Ask
                                         onChange={e => updateQuestion(question.questionId, { value: e.target.value })}
                                         disabled={inputDisabled}
                                         aria-label={question.question}
-                                        className="w-full resize-y overflow-y-auto px-2 py-1 text-[13px] leading-5 rounded border border-[#d4d4d4] dark:border-[#3e3e3e] bg-white dark:bg-[#1e1e1e] text-[#1e1e1e] dark:text-[#cccccc] focus:outline-none focus:ring-2 focus:ring-[#0078d4]"
+                                        className="w-full resize-y overflow-y-auto px-2 py-1 text-[13px] leading-5 rounded border border-[#d4d4d4] dark:border-[#3e3e3e] bg-white dark:bg-[#1e1e1e] text-[#1e1e1e] dark:text-[#cccccc] focus:outline-none focus:ring-2 focus:ring-[#5b4bdb]"
                                         style={{ minHeight: 96, maxHeight: 336 }}
                                         onKeyDown={event => {
                                             if (event.ctrlKey || event.metaKey) handleReplyKeyDown(event);
@@ -465,7 +471,7 @@ export function AskUserInline({ batch, processId, onAnswered, workspaceId }: Ask
                                     />
                                     {isDraftEdited(typeof state.value === 'string' ? state.value : '', question.defaultValue) && (
                                         <button type="button" disabled={inputDisabled}
-                                            className="text-xs text-[#0078d4] hover:underline"
+                                            className="text-xs text-[#5b4bdb] hover:underline"
                                             onClick={() => updateQuestion(question.questionId, { value: initialValue(question) })}>
                                             Reset to draft
                                         </button>
@@ -483,7 +489,7 @@ export function AskUserInline({ batch, processId, onAnswered, workspaceId }: Ask
                                     onChange={e => updateQuestion(question.questionId, { value: e.target.value })}
                                     disabled={inputDisabled}
                                     placeholder="Type your answer..."
-                                    className="mt-1 w-full px-2 py-1 text-[13px] rounded border border-[#d4d4d4] dark:border-[#3e3e3e] bg-white dark:bg-[#1e1e1e] text-[#1e1e1e] dark:text-[#cccccc] focus:outline-none focus:ring-2 focus:ring-[#0078d4]"
+                                    className="mt-1 w-full px-2 py-1 text-[13px] rounded border border-[#d4d4d4] dark:border-[#3e3e3e] bg-white dark:bg-[#1e1e1e] text-[#1e1e1e] dark:text-[#cccccc] focus:outline-none focus:ring-2 focus:ring-[#5b4bdb]"
                                     onKeyDown={handleReplyKeyDown}
                                     data-testid="ask-user-text-input"
                                 />
@@ -501,7 +507,7 @@ export function AskUserInline({ batch, processId, onAnswered, workspaceId }: Ask
                                         maxLength={65536}
                                         placeholder={`Paste cookies for ${question.sinkArgs?.domain ?? 'the site'}...`}
                                         aria-label={`Cookies for ${question.sinkArgs?.domain ?? 'the site'}`}
-                                        className="w-full px-2 py-1 text-[13px] font-mono rounded border border-[#d4d4d4] dark:border-[#3e3e3e] bg-white dark:bg-[#1e1e1e] text-[#1e1e1e] dark:text-[#cccccc] focus:outline-none focus:ring-2 focus:ring-[#0078d4]"
+                                        className="w-full px-2 py-1 text-[13px] font-mono rounded border border-[#d4d4d4] dark:border-[#3e3e3e] bg-white dark:bg-[#1e1e1e] text-[#1e1e1e] dark:text-[#cccccc] focus:outline-none focus:ring-2 focus:ring-[#5b4bdb]"
                                         onKeyDown={handleReplyKeyDown}
                                         data-testid="ask-user-sensitive-input"
                                     />
@@ -524,7 +530,7 @@ export function AskUserInline({ batch, processId, onAnswered, workspaceId }: Ask
                                             checked={state.value === true}
                                             onChange={() => updateQuestion(question.questionId, { value: true })}
                                             disabled={inputDisabled}
-                                            className="accent-[#0078d4]"
+                                            className="accent-[#5b4bdb]"
                                             data-testid={question.type === 'yes-no' ? 'ask-user-yes-radio' : 'ask-user-confirm-radio'}
                                         />
                                         {question.type === 'yes-no' ? 'Yes' : 'Confirm'}
@@ -536,7 +542,7 @@ export function AskUserInline({ batch, processId, onAnswered, workspaceId }: Ask
                                             checked={state.value === false}
                                             onChange={() => updateQuestion(question.questionId, { value: false })}
                                             disabled={inputDisabled}
-                                            className="accent-[#0078d4]"
+                                            className="accent-[#5b4bdb]"
                                             data-testid={question.type === 'yes-no' ? 'ask-user-no-radio' : 'ask-user-cancel-radio'}
                                         />
                                         {question.type === 'yes-no' ? 'No' : 'Cancel'}

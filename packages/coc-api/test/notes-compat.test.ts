@@ -1,0 +1,46 @@
+import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { FileService, NotesConflict, createCocClient, createCocTransport, createNotesFilesFacade } from '../src';
+import { startMockCocServer, type MockCocServer } from '../src/mock';
+
+describe('notes facade over FileService', () => {
+    let server: MockCocServer;
+    const notes = () => createNotesFilesFacade(createCocClient(FileService, createCocTransport({ baseUrl: server.url })));
+
+    beforeAll(async () => { server = await startMockCocServer({ port: 0, replyDelayMs: 0 }); });
+    afterAll(async () => { await server.close(); });
+
+    it('rebuilds the nested tree of notebooks, sections and pages', async () => {
+        await notes().createNode('repo-shortcuts', 'Plans/Q1', 'section');
+        const { tree, rootId } = await notes().getTree('repo-shortcuts');
+        expect(rootId).toBe('default');
+        const plans = tree.find(n => n.path === 'Plans');
+        expect(plans).toMatchObject({ type: 'notebook' });
+        expect(plans?.children?.map(c => [c.path, c.type])).toEqual(expect.arrayContaining([
+            ['Plans/Q1', 'section'], ['Plans/Launch.md', 'page'], ['Plans/Ideas.md', 'page'],
+        ]));
+        expect(tree.find(n => n.path === 'Plans/Launch.md')).toBeUndefined();
+    });
+
+    it('reads and saves with the mtime, and turns a stale save into a conflict with the note as it is now', async () => {
+        const read = await notes().getContent('repo-shortcuts', 'Plans/Ideas.md');
+        expect(read).toMatchObject({ path: 'Plans/Ideas.md', content: expect.stringContaining('# Ideas') });
+        const saved = await notes().saveContent('repo-shortcuts', 'Plans/Ideas.md', '# Ideas v2', read.mtime);
+        expect(saved).toMatchObject({ path: 'Plans/Ideas.md', updated: true });
+        const stale = notes().saveContent('repo-shortcuts', 'Plans/Ideas.md', '# Mine', read.mtime);
+        await expect(stale).rejects.toBeInstanceOf(NotesConflict);
+        await expect(stale).rejects.toMatchObject({ status: 409, currentContent: '# Ideas v2', currentMtime: saved.mtime });
+    });
+
+    it('renames, orders, deletes and searches names and text together', async () => {
+        await notes().saveContent('repo-shortcuts', 'Journal/2026-12-14.md', '# Monday\n\nShipped the launch plan.');
+        expect(await notes().renameNode('repo-shortcuts', 'Journal/2026-12-14.md', 'Journal/monday.md')).toEqual({
+            oldPath: 'Journal/2026-12-14.md', newPath: 'Journal/monday.md',
+        });
+        expect(await notes().reorder('repo-shortcuts', '', ['Journal', 'Plans'])).toEqual({ parentPath: '', order: ['Journal', 'Plans'] });
+        const found = await notes().search('repo-shortcuts', 'launch');
+        expect(found.results.map(r => r.path)).toEqual(expect.arrayContaining(['Plans/Launch.md', 'Journal/monday.md']));
+        expect(found.results.find(r => r.path === 'Plans/Launch.md')?.matches[0]?.line).toBe(0);
+        await notes().deleteNode('repo-shortcuts', 'Journal/monday.md');
+        await expect(notes().getContent('repo-shortcuts', 'Journal/monday.md')).rejects.toMatchObject({ code: expect.any(Number) });
+    });
+});

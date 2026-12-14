@@ -98,8 +98,7 @@ test.describe('Notes page — inline PDF embed resize', () => {
             // request carrying the serialized height is not missed.
             const putRequest = page.waitForRequest(
                 (req) =>
-                    req.method() === 'PUT' &&
-                    /\/notes\/content(\?|$)/.test(req.url()) &&
+                    /\/rpc\/coc\.v1\.FileService\/UpdateFile$/.test(req.url()) &&
                     (req.postData() ?? '').includes('data-pdf-height'),
                 { timeout: 20_000 },
             );

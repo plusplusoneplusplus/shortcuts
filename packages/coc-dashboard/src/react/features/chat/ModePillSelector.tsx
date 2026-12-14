@@ -122,7 +122,7 @@ export function ModePillSelector({
                         title={opt.title ?? MODE_TOOLTIPS[opt.value]}
                         className={cn(
                             'inline-flex items-center gap-1 rounded-[3px] px-2 py-[2px] text-[11px] leading-tight font-medium cursor-pointer transition-colors -tracking-[0.005em]',
-                            'focus:outline-none focus-visible:ring-2 focus-visible:ring-[#0078d4]/50',
+                            'focus:outline-none focus-visible:ring-2 focus-visible:ring-[#5b4bdb]/50',
                             selected
                                 ? 'bg-[#f3f3f3] dark:bg-[#2a2a2a] text-[#1e1e1e] dark:text-[#cccccc] shadow-[inset_0_0_0_1px_#d0d0d0] dark:shadow-[inset_0_0_0_1px_#4a4a4a]'
                                 : 'text-[#5a5a5a] dark:text-[#999999] hover:text-[#1e1e1e] dark:hover:text-[#cccccc]',
@@ -152,7 +152,7 @@ export function ModePillSelector({
                         title={activeWorkflowOption?.title ?? 'Workflow modes'}
                         className={cn(
                             'inline-flex items-center gap-1 rounded-[3px] px-2 py-[2px] text-[11px] leading-tight font-medium cursor-pointer transition-colors -tracking-[0.005em]',
-                            'focus:outline-none focus-visible:ring-2 focus-visible:ring-[#0078d4]/50',
+                            'focus:outline-none focus-visible:ring-2 focus-visible:ring-[#5b4bdb]/50',
                             activeWorkflowOption
                                 ? 'bg-[#f3f3f3] dark:bg-[#2a2a2a] text-[#1e1e1e] dark:text-[#cccccc] shadow-[inset_0_0_0_1px_#d0d0d0] dark:shadow-[inset_0_0_0_1px_#4a4a4a]'
                                 : 'text-[#5a5a5a] dark:text-[#999999] hover:text-[#1e1e1e] dark:hover:text-[#cccccc]',

@@ -284,6 +284,15 @@ describe('useChatSSE', () => {
         expect(onAskUserBatch).toHaveBeenCalledWith({ batchId: 'batch-2', questions: [q1, q2] });
     });
 
+    it('reports when the server clears the pending ask-user questions', () => {
+        const onAskUserCleared = vi.fn();
+        renderHook(() => useChatSSE(makeOptions({ onAskUserCleared })));
+        act(() => {
+            MockEventSource.latest().emit('ask-user-cleared', {});
+        });
+        expect(onAskUserCleared).toHaveBeenCalledTimes(1);
+    });
+
     it('calls setTask to mark completed on "done" event', () => {
         const setTask = vi.fn();
         renderHook(() => useChatSSE(makeOptions({ setTask })));

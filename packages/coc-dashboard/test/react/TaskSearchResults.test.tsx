@@ -149,7 +149,7 @@ describe('TaskSearchResults', () => {
 
         const row = screen.getByTestId('search-result-clean');
         // No badge content — only icon + name
-        expect(row.querySelector('.bg-\\[\\#0078d4\\]')).toBeNull();
+        expect(row.querySelector('.bg-\\[\\#5b4bdb\\]')).toBeNull();
     });
 
     it('shows status icon for a document with status', () => {

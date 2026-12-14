@@ -29,17 +29,17 @@ export function FeatureTip({ tipId, className }: FeatureTipProps) {
             data-testid={`feature-tip-${tipId}`}
             className={cn(
                 'flex items-start gap-2 px-3 py-2 rounded-md',
-                'bg-[#0078d4]/10 dark:bg-[#0078d4]/15',
-                'border border-[#0078d4]/20 dark:border-[#0078d4]/30',
+                'bg-[#5b4bdb]/10 dark:bg-[#5b4bdb]/15',
+                'border border-[#5b4bdb]/20 dark:border-[#5b4bdb]/30',
                 'transition-opacity duration-300',
                 visible ? 'opacity-100' : 'opacity-0',
                 className,
             )}
         >
-            <span className="text-[#0078d4] text-base leading-none mt-0.5 shrink-0" aria-hidden="true">💡</span>
+            <span className="text-[#5b4bdb] text-base leading-none mt-0.5 shrink-0" aria-hidden="true">💡</span>
 
             <div className="flex-1 min-w-0">
-                <span className="text-sm font-medium text-[#0078d4] dark:text-[#3794ff]">{tip.title}</span>
+                <span className="text-sm font-medium text-[#5b4bdb] dark:text-[#8577f5]">{tip.title}</span>
                 <span className="text-sm text-[#1e1e1e] dark:text-[#cccccc] ml-1">{tip.body}</span>
             </div>
 

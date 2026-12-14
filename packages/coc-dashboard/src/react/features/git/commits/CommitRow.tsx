@@ -54,7 +54,7 @@ export function SwipeableCommitRow({ commitHash, shortHash, activeRowId, onRevea
                     <button
                         type="button"
                         className="flex-1 flex items-center justify-center text-white text-[11px] font-medium"
-                        style={{ backgroundColor: '#0078d4' }}
+                        style={{ backgroundColor: '#5b4bdb' }}
                         onClick={() => onSwipeAction?.('review', commitHash)}
                         data-testid={`commit-swipe-review-${shortHash}`}
                     >
@@ -134,7 +134,7 @@ export function CommitRow({
                 role="option"
                 aria-selected={isSelected}
                 data-hash={commit.hash}
-                className={`commit-row w-full grid grid-cols-[14px_minmax(0,1fr)_auto] items-start gap-2 px-3 py-1 text-left transition-colors border-b border-[#e0e0e0] dark:border-[#3c3c3c] ${isSelected ? 'bg-blue-50 dark:bg-blue-900/20 shadow-[inset_3px_0_0_#0078d4] dark:shadow-[inset_3px_0_0_#3794ff]' : 'hover:bg-[#f0f0f0] dark:hover:bg-[#2a2d2e]'}${isFixup ? ' opacity-70' : ''}${isContextDragSource ? ' cursor-grab active:cursor-grabbing hover:ring-1 hover:ring-sky-300 dark:hover:ring-sky-700' : ''}`}
+                className={`commit-row w-full grid grid-cols-[14px_minmax(0,1fr)_auto] items-start gap-2 px-3 py-1 text-left transition-colors border-b border-[#e0e0e0] dark:border-[#3c3c3c] ${isSelected ? 'bg-blue-50 dark:bg-blue-900/20 shadow-[inset_3px_0_0_#5b4bdb] dark:shadow-[inset_3px_0_0_#8577f5]' : 'hover:bg-[#f0f0f0] dark:hover:bg-[#2a2d2e]'}${isFixup ? ' opacity-70' : ''}${isContextDragSource ? ' cursor-grab active:cursor-grabbing hover:ring-1 hover:ring-sky-300 dark:hover:ring-sky-700' : ''}`}
                 onClick={(e) => handleCommitClick(commit, e)}
                 onDoubleClick={() => onDoubleClick?.(commit)}
                 draggable={isContextDragSource}
@@ -155,7 +155,7 @@ export function CommitRow({
                 {/* Graph column: dot + connector line down to the next commit */}
                 <span className="flex flex-col items-center self-stretch pt-1 leading-none">
                     <span
-                        className={`text-[10px] flex-shrink-0 ${isUnpushed ? 'text-[#f57c00] dark:text-[#ffb74d]' : isMerge ? 'text-[#8250df] dark:text-[#a371f7]' : 'text-[#0078d4] dark:text-[#3794ff]'}`}
+                        className={`text-[10px] flex-shrink-0 ${isUnpushed ? 'text-[#f57c00] dark:text-[#ffb74d]' : isMerge ? 'text-[#8250df] dark:text-[#a371f7]' : 'text-[#5b4bdb] dark:text-[#8577f5]'}`}
                         style={groupColor ? { color: groupColor } : undefined}
                         data-testid={groupColor ? `fixup-dot-${commit.shortHash}` : undefined}
                         aria-hidden="true"
@@ -183,7 +183,7 @@ export function CommitRow({
                     )}
                     {isMobileSelecting && (
                         <span
-                            className="text-[13px] flex-shrink-0 text-[#0078d4] dark:text-[#3794ff]"
+                            className="text-[13px] flex-shrink-0 text-[#5b4bdb] dark:text-[#8577f5]"
                             aria-hidden="true"
                             data-testid={`commit-mobile-select-indicator-${commit.shortHash}`}
                         >

@@ -1,4 +1,5 @@
-import { describe, expect, it, vi } from 'vitest';
+import { sdkServiceRegistry } from '@plusplusoneplusplus/coc-agent-sdk';
+import { describe, expect, it, vi, beforeEach } from 'vitest';
 import type { CreateTaskInput } from '@plusplusoneplusplus/forge';
 import type { StoredEffortTiersMap } from '@plusplusoneplusplus/coc-agent-sdk';
 import {
@@ -487,4 +488,11 @@ describe('normalizeOrchestratorRequest', () => {
         expect(payload.mode).toBe('ask');
         expect(payload.context).toEqual({ skills: ['s'] });
     });
+});
+
+// These tests exercise tier persistence with a deterministic destination catalog.
+beforeEach(() => {
+    vi.spyOn(sdkServiceRegistry, 'getOrThrow').mockReturnValue({
+        listModels: async () => ['haiku', 'sonnet', 'opus', 'fable'].map(id => ({ id, supportedReasoningEfforts: ['medium', 'high'] })),
+    } as any);
 });

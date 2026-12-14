@@ -203,7 +203,7 @@ function InputDialog({
                 <label className="text-xs text-[#616161] dark:text-[#999]">{label}</label>
                 <input
                     type="text"
-                    className="w-full px-2 py-1.5 text-sm rounded border border-[#e0e0e0] dark:border-[#3c3c3c] bg-white dark:bg-[#3c3c3c] text-[#1e1e1e] dark:text-[#cccccc] focus:outline-none focus:border-[#0078d4]"
+                    className="w-full px-2 py-1.5 text-sm rounded border border-[#e0e0e0] dark:border-[#3c3c3c] bg-white dark:bg-[#3c3c3c] text-[#1e1e1e] dark:text-[#cccccc] focus:outline-none focus:border-[#5b4bdb]"
                     value={name}
                     onChange={e => setName(e.target.value)}
                     onKeyDown={handleKeyDown}
@@ -327,7 +327,7 @@ export function AddCommentDialog({ open, quotedText, onConfirm, onClose }: AddCo
             <div className="flex flex-col gap-3">
                 {displayQuote && (
                     <div
-                        className="text-xs italic text-[#666] dark:text-[#999] border-l-2 border-[#0078d4] pl-2 py-0.5 truncate"
+                        className="text-xs italic text-[#666] dark:text-[#999] border-l-2 border-[#5b4bdb] pl-2 py-0.5 truncate"
                         data-testid="add-comment-dialog-quote"
                         title={quotedText}
                     >
@@ -336,7 +336,7 @@ export function AddCommentDialog({ open, quotedText, onConfirm, onClose }: AddCo
                 )}
                 <textarea
                     ref={textareaRef}
-                    className="w-full px-2 py-1.5 text-sm rounded border border-[#e0e0e0] dark:border-[#3c3c3c] bg-white dark:bg-[#3c3c3c] text-[#1e1e1e] dark:text-[#cccccc] focus:outline-none focus:border-[#0078d4] resize-none"
+                    className="w-full px-2 py-1.5 text-sm rounded border border-[#e0e0e0] dark:border-[#3c3c3c] bg-white dark:bg-[#3c3c3c] text-[#1e1e1e] dark:text-[#cccccc] focus:outline-none focus:border-[#5b4bdb] resize-none"
                     rows={4}
                     placeholder="Add a comment…"
                     value={text}

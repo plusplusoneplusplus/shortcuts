@@ -22,6 +22,7 @@ import { currentChecklistStep, isChecklistToolName } from '@plusplusoneplusplus/
 import { getLogger, LogCategory } from '@plusplusoneplusplus/coc-core';
 import { mergeConsecutiveContentItems } from '@plusplusoneplusplus/forge';
 import { OutputFileManager } from '../processes/output-file-manager';
+import { detachOpenAskUserQuestions, hasLiveAskUser } from '../llm-tools/ask-user-resume';
 import type { LlmToolApprovalRecord } from './llm-tool-approval-gate';
 import { TurnPerformanceTracker } from './turn-performance-tracker';
 import type { TurnPerformanceRecorder, TurnSettlementContext } from './turn-performance-tracker';
@@ -121,6 +122,20 @@ export abstract class BaseExecutor {
 
     protected async clearPendingAskUser(processId: string): Promise<void> {
         await this.store.updateProcess(processId, { pendingAskUser: undefined });
+    }
+
+    /**
+     * Settle the persisted questions when a turn ends: keep this turn's
+     * still-open ask_user questions as detached when `keepOpen`, otherwise
+     * clear them. Questions an earlier turn left detached stay until answered.
+     * Tells open pages when the card should go away.
+     */
+    protected async settlePendingAskUserAtTurnEnd(processId: string, keepOpen: boolean): Promise<void> {
+        const pending = (await this.store.getProcess(processId))?.pendingAskUser;
+        if (!hasLiveAskUser(pending)) return;
+        const kept = keepOpen ? detachOpenAskUserQuestions(pending) : [];
+        await this.store.updateProcess(processId, { pendingAskUser: kept.length > 0 ? kept : undefined });
+        if (kept.length === 0) this.store.emitProcessEvent(processId, { type: 'ask-user-cleared' });
     }
 
     /**

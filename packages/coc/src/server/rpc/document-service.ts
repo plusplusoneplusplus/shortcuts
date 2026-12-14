@@ -5,11 +5,14 @@ import { DocumentKind, DocumentSchema, DocumentService, snippetAround, type Docu
 import type { ProcessStore } from '@plusplusoneplusplus/forge';
 import { GLOBAL_WORKSPACE_ID } from '../workspaces/global-workspace';
 import { isRepoGroupWorkspaceId } from '../workspaces/repo-group-workspace';
+import type { NotesFileOps } from '../notes/notes-file-ops';
+import { notesCall } from './file-service';
 
 export interface DocumentServiceDeps {
     store: ProcessStore;
-    /** This server's own REST base URL; reads and writes go through its artifact and notes routes. */
+    /** This server's own REST base URL; artifact reads and writes go through its artifact routes. */
     getLocalBaseUrl: () => string;
+    notes: NotesFileOps;
 }
 
 /** What an opaque document id points at. */
@@ -48,13 +51,7 @@ interface ArtifactJson {
     content?: string;
 }
 
-interface NoteTreeNode {
-    name: string;
-    path: string;
-    type: 'notebook' | 'section' | 'page';
-    children?: NoteTreeNode[];
-    lastModifiedAt?: string;
-}
+import type { TreeNode as NoteTreeNode } from '../notes/notes-tree';
 
 async function rest<T>(baseUrl: string, pathname: string, method = 'GET', body?: unknown): Promise<{ status: number; json: T }> {
     const res = await fetch(`${baseUrl}${pathname}`, {
@@ -120,8 +117,8 @@ export function registerDocumentService(router: ConnectRouter, deps: DocumentSer
     });
 
     async function readNote(workspaceId: string, notePath: string): Promise<{ document: Document; content: string }> {
-        const { json } = await rest<{ content: string; mtime: number }>(base(), `/api/workspaces/${ws(workspaceId)}/notes/content?path=${encodeURIComponent(notePath)}`);
-        return { document: fromNote(workspaceId, notePath, json.mtime), content: json.content };
+        const note = await notesCall(() => deps.notes.read(workspaceId, notePath));
+        return { document: fromNote(workspaceId, notePath, note.mtime), content: note.content };
     }
 
     async function readArtifact(workspaceId: string, artifactId: string): Promise<ArtifactJson> {
@@ -139,8 +136,8 @@ export function registerDocumentService(router: ConnectRouter, deps: DocumentSer
                 documents.push(...json.artifacts.filter((a): a is ArtifactJson => !!a).map(fromArtifact));
             }
             if (req.kind !== DocumentKind.ARTIFACT && !scope.chatId) {
-                const tree = await rest<{ tree?: NoteTreeNode[] }>(base(), `/api/workspaces/${ws(scope.workspaceId)}/notes/tree`).catch(() => ({ json: { tree: [] } }));
-                documents.push(...flattenPages(tree.json.tree ?? []).map(n => fromNote(scope.workspaceId, n.path, undefined, n.lastModifiedAt)));
+                const tree = await deps.notes.tree(scope.workspaceId).catch(() => ({ tree: [] as NoteTreeNode[] }));
+                documents.push(...flattenPages(tree.tree).map(n => fromNote(scope.workspaceId, n.path, undefined, n.lastModifiedAt)));
             }
             const time = (d: Document) => Number(d.updatedAt?.seconds ?? 0n);
             return { documents: documents.sort((a, b) => time(b) - time(a)) };
@@ -157,11 +154,8 @@ export function registerDocumentService(router: ConnectRouter, deps: DocumentSer
             const ref = decodeDocumentId(req.id);
             if (ref.kind === 'note') {
                 const expectedMtime = req.baseRevision ? Number(req.baseRevision) : undefined;
-                const { status, json } = await rest<{ mtime?: number; currentMtime?: number }>(base(), `/api/workspaces/${ws(ref.workspaceId)}/notes/content`, 'PUT', {
-                    path: ref.path, content: req.content, ...(Number.isFinite(expectedMtime) ? { expectedMtime } : {}),
-                });
-                if (status === 409) {throw new ConnectError(`document changed: now at revision ${json.currentMtime ?? ''}`, Code.Aborted);}
-                return { document: fromNote(ref.workspaceId, ref.path, json.mtime) };
+                const written = await notesCall(() => deps.notes.write(ref.workspaceId, ref.path, req.content, Number.isFinite(expectedMtime) ? expectedMtime : undefined));
+                return { document: fromNote(ref.workspaceId, ref.path, written.mtime) };
             }
             const current = await readArtifact(ref.workspaceId, ref.artifactId);
             if (!EDITABLE_FORMATS.has(current.kind)) {throw new ConnectError('this document can only be viewed', Code.FailedPrecondition);}
@@ -179,9 +173,9 @@ export function registerDocumentService(router: ConnectRouter, deps: DocumentSer
                 if (scope.chatId) {throw new ConnectError('notes belong to a project or repo, not a chat', Code.InvalidArgument);}
                 const notePath = req.path.trim().replace(/^\/+/, '');
                 if (!/\.md$/i.test(notePath)) {throw new ConnectError('a note needs a path ending in .md', Code.InvalidArgument);}
-                await rest(base(), `/api/workspaces/${ws(scope.workspaceId)}/notes/page`, 'POST', { path: notePath, type: 'page' });
+                await notesCall(() => deps.notes.create(scope.workspaceId, notePath, 'page'));
                 if (req.content) {
-                    await rest(base(), `/api/workspaces/${ws(scope.workspaceId)}/notes/content`, 'PUT', { path: notePath, content: req.content });
+                    await notesCall(() => deps.notes.write(scope.workspaceId, notePath, req.content));
                 }
                 return { document: (await readNote(scope.workspaceId, notePath)).document };
             }
@@ -207,10 +201,9 @@ export function registerDocumentService(router: ConnectRouter, deps: DocumentSer
             const byText: DocumentSearchResult[] = [];
             let truncated = false;
             if (!scope.chatId) {
-                const notes = await rest<{ results?: { path: string; matches: { line: number; text: string }[] }[]; truncated?: boolean }>(base(),
-                    `/api/workspaces/${ws(scope.workspaceId)}/notes/search?q=${encodeURIComponent(query)}`).catch(() => ({ json: { results: [], truncated: false } }));
-                truncated = notes.json.truncated ?? false;
-                for (const r of notes.json.results ?? []) {
+                const notes = await deps.notes.search(scope.workspaceId, query).catch(() => ({ results: [], truncated: false }));
+                truncated = notes.truncated;
+                for (const r of notes.results) {
                     const document = fromNote(scope.workspaceId, r.path, undefined);
                     for (const m of r.matches) {
                         (m.line === 0 ? byName : byText).push(...result(document, m.line, m.line === 0 ? document.title : m.text));
@@ -224,7 +217,7 @@ export function registerDocumentService(router: ConnectRouter, deps: DocumentSer
         async deleteDocument(req) {
             const ref = decodeDocumentId(req.id);
             if (ref.kind !== 'note') {throw new ConnectError('only notes can be deleted', Code.FailedPrecondition);}
-            await rest(base(), `/api/workspaces/${ws(ref.workspaceId)}/notes/path?path=${encodeURIComponent(ref.path)}`, 'DELETE');
+            await notesCall(() => deps.notes.remove(ref.workspaceId, ref.path));
             return {};
         },
     };

@@ -126,7 +126,7 @@ export function RestartWithProviderButton({
         setConfirmTarget(provider);
     };
     const targetLabel = confirmTarget ? getProviderLabel(confirmTarget) : '';
-    const segment = 'px-2.5 py-1 text-[12px] font-medium leading-none text-white bg-[#0e639c] hover:bg-[#1177bb] disabled:opacity-50 disabled:cursor-not-allowed';
+    const segment = 'px-2.5 py-1 text-[12px] font-medium leading-none text-white bg-[#4a3bcc] hover:bg-[#6a5ce0] disabled:opacity-50 disabled:cursor-not-allowed';
 
     return (
         <div ref={rootRef} className={cn('relative inline-flex', className)} data-testid="restart-with-provider">

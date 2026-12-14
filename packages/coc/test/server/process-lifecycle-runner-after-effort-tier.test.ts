@@ -1,4 +1,5 @@
-import { describe, expect, it } from 'vitest';
+import { sdkServiceRegistry } from '@plusplusoneplusplus/coc-agent-sdk';
+import { describe, expect, it, vi, beforeEach } from 'vitest';
 import type { QueuedTask } from '@plusplusoneplusplus/forge';
 import { ProcessLifecycleRunner } from '../../src/server/executors/process-lifecycle-runner';
 import { createMockProcessStore } from './helpers/mock-process-store';
@@ -110,4 +111,11 @@ describe('ProcessLifecycleRunner persisted metadata.afterEffortTier', () => {
         const process = await store.getProcess('queue_chat-model-only');
         expect(process?.metadata?.afterCustomModelEffort).toBeUndefined();
     });
+});
+
+// These tests exercise tier persistence with a deterministic destination catalog.
+beforeEach(() => {
+    vi.spyOn(sdkServiceRegistry, 'getOrThrow').mockReturnValue({
+        listModels: async () => ['haiku', 'sonnet', 'opus', 'fable'].map(id => ({ id, supportedReasoningEfforts: ['medium', 'high'] })),
+    } as any);
 });

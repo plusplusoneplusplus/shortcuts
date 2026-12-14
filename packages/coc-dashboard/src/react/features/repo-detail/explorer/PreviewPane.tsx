@@ -296,7 +296,7 @@ export function PreviewPane({ editingScope, repoId, routingRef, definitionPrevie
                     )}
                     {isDirty && !isTrusted && (
                         <button
-                            className="text-[10px] px-2 py-0.5 rounded bg-[#0078d4] text-white hover:bg-[#106ebe] disabled:opacity-50 transition-colors shadow-sm"
+                            className="text-[10px] px-2 py-0.5 rounded bg-[#5b4bdb] text-white hover:bg-[#4a3bcc] disabled:opacity-50 transition-colors shadow-sm"
                             onClick={session.handleSave}
                             disabled={isSaving || deleting}
                             data-testid="save-btn"
@@ -329,9 +329,9 @@ export function PreviewPane({ editingScope, repoId, routingRef, definitionPrevie
                                     type="button"
                                     aria-pressed={(mode === 'Rendered') === markdown.showRendered}
                                     onClick={mode === 'Rendered' ? markdown.showRenderedView : markdown.showRaw}
-                                    className={`rounded px-2 py-0.5 focus-visible:outline focus-visible:outline-2 focus-visible:outline-[#0078d4] ${
+                                    className={`rounded px-2 py-0.5 focus-visible:outline focus-visible:outline-2 focus-visible:outline-[#5b4bdb] ${
                                         (mode === 'Rendered') === markdown.showRendered
-                                            ? 'bg-[#0078d4] text-white'
+                                            ? 'bg-[#5b4bdb] text-white'
                                             : 'text-[#555] hover:bg-black/5 dark:text-[#ccc] dark:hover:bg-white/10'
                                     }`}
                                 >
