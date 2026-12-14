@@ -134,13 +134,6 @@ describe('404 — process not found', () => {
         expect((body as any).code).toBe('NOT_FOUND');
     });
 
-    it('DELETE /api/processes/:id returns 404 for nonexistent id', async () => {
-        const { status, body } = await apiRequest(baseUrl, '/api/processes/nonexistent-id', {
-            method: 'DELETE',
-        });
-        expect(status).toBe(404);
-        expect((body as any).code).toBe('NOT_FOUND');
-    });
 });
 
 // ============================================================================

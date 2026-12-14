@@ -85,6 +85,7 @@ import {
     type ShellProject,
     withPanelThread,
 } from './projectsModel';
+import { chatSettings } from '../../api/chatSettings';
 
 // Moved helpers, re-exported for existing importers.
 export { prLabel, timeAgo } from './projectsModel';
@@ -303,6 +304,7 @@ export function ContextTab({ scope, taskId, choices }: { scope: ChatScope; taskI
 
 /** A sandbox link's state as a thread state. */
 export function sandboxThreadState(chat: Pick<RemoteProjectChat, 'state' | 'chatStatus' | 'pendingAskUserCount' | 'sandboxStatus'>): ShellChat['state'] {
+    if (chat.chatStatus) return sandboxChatState(chat.chatStatus, chat.pendingAskUserCount);
     if (chat.state === 'preparing') return 'queued';
     if (chat.state === 'failed' || chat.state === 'uncertain') return 'failed';
     // Nothing runs in a closed or deleted sandbox; an older server lists no chat status for one.
@@ -312,7 +314,7 @@ export function sandboxThreadState(chat: Pick<RemoteProjectChat, 'state' | 'chat
 
 /** A chat's state from a sandbox listing: its status, or Needs you while it waits on a question. */
 export function sandboxChatState(status: string | undefined, pendingAskUserCount?: number): ShellChat['state'] {
-    if ((pendingAskUserCount ?? 0) > 0) return 'needs-you';
+    if ((status === 'running' || status === 'cancelling') && (pendingAskUserCount ?? 0) > 0) return 'needs-you';
     switch (status) {
         case 'queued': return 'queued';
         case 'failed': return 'failed';
@@ -555,7 +557,7 @@ export function ThreadsPane({ scope, chats, chatsTruncated = false, chatsLoad, t
             onMark: (id: string, resolved: boolean) => (id.startsWith('sandbox:') ? markThread(id, resolved) : markChat(id, resolved)),
             onPopOut: (id: string) => openChatPopOut({ taskId: id, workspaceId: taskWorkspaceId(chats, id, scopeWorkspace(scope)), sourceSelectionId: selection, markPoppedOut, addToast: toast?.addToast }),
             onRename: async (id: string, title: string) => {
-                await getSpaCocClient().processes.update(id, { customTitle: title });
+                await chatSettings(getSpaCocClient()).update(id, { customTitle: title });
                 setTitles(prev => ({ ...prev, [id]: title }));
             },
             onArchive: (ids: string[]) => {

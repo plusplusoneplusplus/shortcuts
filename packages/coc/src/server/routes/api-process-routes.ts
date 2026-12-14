@@ -5,7 +5,6 @@
  */
 
 import * as url from 'url';
-import type * as http from 'http';
 import { projectRalphGrillingMetadata } from '../ralph/grilling-state';
 import * as fs from 'fs';
 import * as os from 'os';
@@ -29,8 +28,8 @@ import {
     sendJSON, parseBody, parseQueryParams, parseIncludeFields, stripExcludedFields,
 } from '../core/api-handler';
 import type { QueueExecutorBridge } from '../core/api-handler';
-import { handleAPIError, missingFields, notFound, badRequest, conflict, internalError, APIError } from '../errors';
-import { handleProcessStream, emitPendingMessageAdded, emitPadUpdated } from '../streaming/sse-handler';
+import { handleAPIError, missingFields, notFound, badRequest, internalError, APIError } from '../errors';
+import { handleProcessStream, emitPendingMessageAdded } from '../streaming/sse-handler';
 import { saveImagesToTempFiles, isImageDataUrl } from '../core/image-utils';
 import { processMessageAttachments } from '../core/attachment-utils';
 import { parseBodyOrReject } from '../shared/handler-utils';
@@ -57,7 +56,6 @@ import {
 import type { FollowUpMessageInput } from '../processes/process-message-delivery-service';
 import type { ApiRouteContext } from './api-shared';
 import { createRoute, asString } from './route-utils';
-import { ChatPadStore, PadValidationError, type ReplacePadInput } from '../pad/pad-store';
 import { buildMetadataProcess, buildJobPreviewProcess } from '../processes/process-metadata-read-model';
 import type { AskUserAnswerInput, AskUserAnswerValue } from '../llm-tools/ask-user-tool';
 import { textareaAnswerError } from '@plusplusoneplusplus/coc-client';
@@ -68,9 +66,6 @@ import { readActiveProviderSession } from '../processes/active-provider-session'
 import { recordProviderSwitchServerTelemetry } from '../provider-switch-telemetry';
 import { processOperationAdmission } from '../processes/process-operation-admission';
 import { pendingMessageTask } from '../processes/queued-pending-message';
-import { cancelQueuedCompaction, compactProcess } from '../processes/compact-process';
-import { parseAutoCompactSettings, resumeAutoCompact, saveAutoCompactSettings } from '../processes/auto-compact';
-import { cancelConversation } from '../processes/cancel-conversation';
 import { projectProcessBotControl, projectProcessIndexBotControl } from '../processes/bot-control-read-model';
 import { parseChatHistoryQuery, readChatHistory } from '../processes/chat-history-read-model';
 import { readEffectiveDisabledLlmTools } from '../preferences-handler';
@@ -121,31 +116,6 @@ function normalizeAskUserRouteAnswer(answer: AskUserRouteAnswer): AskUserAnswerI
 
 function isRecord(value: unknown): value is Record<string, unknown> {
     return typeof value === 'object' && value !== null && !Array.isArray(value);
-}
-
-function parseMetadataPatch(
-    value: unknown,
-): { set: Record<string, unknown>; unset: string[] } | { error: string } {
-    if (!isRecord(value)) {
-        return { error: 'metadataPatch must be an object' };
-    }
-
-    const setValue = value.set;
-    const unsetValue = value.unset;
-    const set = setValue === undefined ? {} : setValue;
-    if (!isRecord(set)) {
-        return { error: 'metadataPatch.set must be an object when provided' };
-    }
-
-    if (unsetValue !== undefined && !Array.isArray(unsetValue)) {
-        return { error: 'metadataPatch.unset must be an array of field names when provided' };
-    }
-    const unset = unsetValue === undefined ? [] : unsetValue;
-    if (unset.some(item => typeof item !== 'string' || item.trim().length === 0)) {
-        return { error: 'metadataPatch.unset must contain only non-empty field names' };
-    }
-
-    return { set, unset };
 }
 
 /**
@@ -230,50 +200,6 @@ export function registerApiProcessRoutes(ctx: ApiRouteContext): void {
         proc, ctx.getLiveFeatureFlags?.().botManagedConversationsEnabled === true,
     );
 
-    // Pad ownership comes from the resolved process, never from a client-supplied
-    // storage path. Use the canonical ID so queue_ aliases share one pad.
-    const padStore = dataDir ? new ChatPadStore(store.getDatabase(), dataDir) : undefined;
-    const resolvePadTarget = async (req: http.IncomingMessage, res: http.ServerResponse, rawId: string) => {
-        if (!padStore || ctx.getLiveFeatureFlags?.().chatPadEnabled !== true) {
-            handleAPIError(res, new APIError(404, 'Chat Pad is disabled.', 'CHAT_PAD_DISABLED'));
-            return undefined;
-        }
-        const proc = await resolveProcess(store, decodeURIComponent(rawId), parseQueryParams(req.url || '/').workspaceId);
-        if (!proc || !proc.metadata?.workspaceId) {
-            handleAPIError(res, notFound('Process'));
-            return undefined;
-        }
-        return { processId: proc.id, workspaceId: proc.metadata.workspaceId };
-    };
-    routes.push(createRoute({
-        method: 'GET', pattern: /^\/api\/processes\/([^/]+)\/pad$/,
-        handler: async ({ req, res, match }) => {
-            const target = await resolvePadTarget(req, res, match[1]);
-            if (!target) return;
-            return padStore!.getPad(target.workspaceId, target.processId);
-        },
-    }));
-    routes.push(createRoute({
-        method: 'PUT', pattern: /^\/api\/processes\/([^/]+)\/pad$/,
-        handler: async ({ req, res, match }) => {
-            const target = await resolvePadTarget(req, res, match[1]);
-            if (!target) return;
-            const body = await parseBodyOrReject(req, res);
-            if (res.headersSent) return;
-            try {
-                const result = padStore!.replacePad(target.workspaceId, target.processId, body as ReplacePadInput);
-                if (!result.ok) {
-                    sendJSON(res, 409, { error: 'Chat Pad has changed. Reload before saving.', code: 'revision-conflict', ...result.pad });
-                    return;
-                }
-                emitPadUpdated(store, target.processId, { ...result.pad, editor: 'user', changedRowIds: [] });
-                return result.pad;
-            } catch (error) {
-                if (error instanceof PadValidationError) return void handleAPIError(res, badRequest(error.message));
-                throw error;
-            }
-        },
-    }));
 
     // GET /api/processes/summaries — Lightweight index-only process list (no file I/O per process)
     routes.push(createRoute({
@@ -578,7 +504,8 @@ export function registerApiProcessRoutes(ctx: ApiRouteContext): void {
         },
     }));
 
-    // PATCH /api/processes/:id — Partial update
+    // PATCH /api/processes/:id — Raw field writes (status, result, error, endTime,
+    // structuredResult, sdkSessionId, conversationTurns) for imports and test seeding.
     routes.push(createRoute({
         method: 'PATCH',
         pattern: /^\/api\/processes\/([^/]+)$/,
@@ -596,11 +523,9 @@ export function registerApiProcessRoutes(ctx: ApiRouteContext): void {
             const body = await parseBodyOrReject(req, res);
             if (body === null) return;
 
-            if ('botControl' in body || (isRecord(body.metadata) && 'botControl' in body.metadata)) {
-                return void handleAPIError(res, badRequest('Bot control is managed by integration bindings'));
-            }
-            if (body.metadata !== undefined && body.metadataPatch !== undefined) {
-                return void handleAPIError(res, badRequest('metadata and metadataPatch cannot be provided together'));
+            // Titles and metadata change through ChatService.UpdateChat.
+            if (body.customTitle !== undefined || body.metadata !== undefined || body.metadataPatch !== undefined || 'botControl' in body) {
+                return void handleAPIError(res, badRequest('customTitle and metadata change through ChatService.UpdateChat'));
             }
 
             const updates: Partial<AIProcess> = {};
@@ -609,203 +534,13 @@ export function registerApiProcessRoutes(ctx: ApiRouteContext): void {
             if (body.error !== undefined) { updates.error = body.error; }
             if (body.endTime !== undefined) { updates.endTime = new Date(body.endTime); }
             if (body.structuredResult !== undefined) { updates.structuredResult = body.structuredResult; }
-            if (body.metadata !== undefined) { updates.metadata = body.metadata; }
-            if (body.metadataPatch !== undefined) {
-                const parsed = parseMetadataPatch(body.metadataPatch);
-                if ('error' in parsed) {
-                    return void handleAPIError(res, badRequest(parsed.error));
-                }
-                if ('botControl' in parsed.set || parsed.unset.includes('botControl')) {
-                    return void handleAPIError(res, badRequest('Bot control is managed by integration bindings'));
-                }
-                if ('autoCompact' in parsed.set || parsed.unset.includes('autoCompact')) {
-                    return void handleAPIError(res, badRequest('Auto-compact is managed by its own endpoint'));
-                }
-                if ('browserMode' in parsed.set && typeof parsed.set.browserMode !== 'boolean') {
-                    return void handleAPIError(res, badRequest('browserMode must be a boolean'));
-                }
-                if (parsed.set.browserMode === true
-                    && (ctx.getLiveFeatureFlags?.().browserControlEnabled !== true
-                        || typeof existing.metadata?.workspaceId !== 'string'
-                        || (ctx.dataDir && readEffectiveDisabledLlmTools(ctx.dataDir, existing.metadata?.workspaceId as string).includes('browser')))) {
-                    return void handleAPIError(res, badRequest('Browser control is disabled'));
-                }
-                const nextMetadata: Record<string, unknown> = { ...(existing.metadata ?? {}) };
-                for (const [key, value] of Object.entries(parsed.set)) {
-                    nextMetadata[key] = value;
-                }
-                for (const key of parsed.unset) {
-                    delete nextMetadata[key];
-                }
-                updates.metadata = nextMetadata as AIProcess['metadata'];
-            }
-            if (updates.metadata !== undefined && existing.metadata?.botControl !== undefined) {
-                if (!isRecord(updates.metadata)
-                    || (updates.metadata.workspaceId !== undefined
-                        && updates.metadata.workspaceId !== existing.metadata.workspaceId)) {
-                    return void handleAPIError(res, badRequest('Cannot change a bot-controlled conversation workspace'));
-                }
-                updates.metadata = {
-                    ...updates.metadata,
-                    workspaceId: existing.metadata.workspaceId,
-                    botControl: existing.metadata.botControl,
-                };
-            }
-            // Full metadata replacement keeps server-owned auto-compact state.
-            if (updates.metadata !== undefined && body.metadataPatch === undefined && isRecord(updates.metadata)) {
-                const next = { ...updates.metadata } as Record<string, unknown>;
-                for (const key of ['autoCompact']) {
-                    if (existing.metadata?.[key] !== undefined) next[key] = existing.metadata[key];
-                    else delete next[key];
-                }
-                updates.metadata = next as AIProcess['metadata'];
-            }
             if (body.sdkSessionId !== undefined) { updates.sdkSessionId = body.sdkSessionId; }
             if (body.conversationTurns !== undefined) { updates.conversationTurns = body.conversationTurns; }
-            if (body.customTitle !== undefined) {
-                const raw = body.customTitle;
-                if (raw !== null && typeof raw !== 'string') {
-                    return void handleAPIError(res, badRequest('customTitle must be a string or null'));
-                }
-                const trimmed = typeof raw === 'string' ? raw.trim() : '';
-                if (trimmed.length > 80) {
-                    return void handleAPIError(res, badRequest('customTitle exceeds 80 characters'));
-                }
-                updates.customTitle = trimmed;
-            }
-
             await store.updateProcess(existing.id, updates);
-
-            // Sync queue task displayName when the user-set custom title changes.
-            if (updates.customTitle !== undefined && isQueueProcessId(existing.id) && bridge) {
-                const displayName = updates.customTitle || existing.title || existing.promptPreview || existing.id;
-                bridge.updateTaskDisplayName?.(existing.id, displayName, { customTitle: updates.customTitle });
-            }
 
             const updated = await store.getProcess(existing.id, wsId);
             return { process: updated ? projectProcess(updated) : undefined };
             });
-        },
-    }));
-
-    // DELETE /api/processes/:id — Remove a single process
-    // @deprecated — does not clean up in-memory queue state or child processes.
-    // Prefer DELETE /api/workspaces/:id/history/:processId instead.
-    routes.push(createRoute({
-        method: 'DELETE',
-        pattern: /^\/api\/processes\/([^/]+)$/,
-        handler: async ({ req, res, match }) => {
-            const id = decodeURIComponent(match[1]);
-            const wsId = parseQueryParams(req.url || '/').workspaceId;
-            const existing = await resolveProcess(store, id, wsId);
-            if (!existing) {
-                return void handleAPIError(res, notFound('Process'));
-            }
-            await store.removeProcess(existing.id);
-            res.writeHead(204);
-            res.end();
-        },
-    }));
-
-    // POST /api/processes/:id/cancel — Cancel a running process
-    routes.push(createRoute({
-        method: 'POST',
-        pattern: /^\/api\/processes\/([^/]+)\/cancel$/,
-        handler: async ({ req, res, match }) => {
-            const id = decodeURIComponent(match[1]);
-            const wsId = parseQueryParams(req.url || '/').workspaceId;
-            const result = await cancelConversation(store, bridge, id, wsId);
-            if (!result.cancelled) {
-                throw new APIError(409, `Process is already in terminal state: ${result.status}`, 'CONFLICT');
-            }
-            const updated = await store.getProcess(result.processId, wsId);
-            return { ...result, process: updated ? projectProcess(updated) : undefined };
-        },
-    }));
-
-    // POST /api/processes/:id/compact — Compact (summarize) the live conversation
-    // to shrink the model's context-window usage on the NEXT turn (AC-04).
-    //
-    // Unlike /rewind, this is non-destructive to CoC's stored transcript: the
-    // provider session's history is summarized in place, but CoC's
-    // conversation_turns are retained and a display-only result is appended.
-    // Busy conversations admit one durable task after already admitted turns.
-    //
-    // Body (optional): { customInstructions?: string } — focuses the summary.
-    //
-    // Guards:
-    //   - unknown process                          → 404
-    //   - process has no SDK session               → 400
-    //   - provider does not support compaction     → 422 COMPACT_UNSUPPORTED
-    routes.push(createRoute({
-        method: 'POST',
-        pattern: /^\/api\/processes\/([^/]+)\/compact$/,
-        handler: async ({ req, res, match }) => {
-            const id = decodeURIComponent(match[1]);
-            const wsId = parseQueryParams(req.url || '/').workspaceId;
-            const proc = await resolveProcess(store, id, wsId);
-            if (!proc) {
-                return void handleAPIError(res, notFound('Process'));
-            }
-
-            // Optional { customInstructions?: string } body. parseBody resolves {}
-            // for an empty body; only invalid JSON rejects (sends its own 400).
-            const body = await parseBodyOrReject(req, res);
-            if (body === null) return;
-            const customInstructions = typeof body.customInstructions === 'string' ? body.customInstructions : undefined;
-            try {
-                return (await compactProcess(store, proc, customInstructions, bridge)).result;
-            } catch (err) {
-                return void handleAPIError(res, err);
-            }
-        },
-    }));
-
-    routes.push(createRoute({
-        method: 'DELETE', pattern: /^\/api\/processes\/([^/]+)\/compact$/,
-        handler: async ({ req, res, match }) => {
-            const proc = await resolveProcess(store, decodeURIComponent(match[1]), parseQueryParams(req.url || '/').workspaceId);
-            if (!proc) return void handleAPIError(res, notFound('Process'));
-            if (!bridge || !await cancelQueuedCompaction(store, proc, bridge)) {
-                return void handleAPIError(res, new APIError(409, 'Compaction is no longer queued.', 'COMPACTION_NOT_QUEUED'));
-            }
-            return { cancelled: true };
-        },
-    }));
-
-    // PUT /api/processes/:id/auto-compact — Save a chat's auto-compact setting
-    // ({ enabled, thresholdTokens }). Any chat mode; Refrain job chats follow
-    // their job and reject (422). The workspace query scopes the write to the
-    // owning workspace. Saving never compacts — the server checks usage after
-    // each persisted response.
-    routes.push(createRoute({
-        method: 'PUT', pattern: /^\/api\/processes\/([^/]+)\/auto-compact$/,
-        handler: async ({ req, res, match }) => {
-            const wsId = parseQueryParams(req.url || '/').workspaceId;
-            const proc = await resolveProcess(store, decodeURIComponent(match[1]), wsId);
-            if (!proc) return void handleAPIError(res, notFound('Process'));
-            const body = await parseBodyOrReject(req, res);
-            if (body === null) return;
-            const settings = parseAutoCompactSettings(body);
-            if (typeof settings === 'string') return void handleAPIError(res, badRequest(settings));
-            const autoCompact = await saveAutoCompactSettings(store, proc.id, proc.metadata?.workspaceId, settings);
-            if (!autoCompact) return void handleAPIError(res, notFound('Process'));
-            return { autoCompact };
-        },
-    }));
-
-    // POST /api/processes/:id/auto-compact/resume — Clear a paused auto-compact
-    // state on any chat, including Refrain job chats. The next persisted
-    // response re-evaluates; nothing compacts now.
-    routes.push(createRoute({
-        method: 'POST', pattern: /^\/api\/processes\/([^/]+)\/auto-compact\/resume$/,
-        handler: async ({ req, res, match }) => {
-            const wsId = parseQueryParams(req.url || '/').workspaceId;
-            const proc = await resolveProcess(store, decodeURIComponent(match[1]), wsId);
-            if (!proc) return void handleAPIError(res, notFound('Process'));
-            const autoCompact = await resumeAutoCompact(store, proc.id, proc.metadata?.workspaceId);
-            if (!autoCompact) return void handleAPIError(res, new APIError(409, 'Auto-compact is not configured for this chat.', 'AUTO_COMPACT_NOT_CONFIGURED'));
-            return { autoCompact };
         },
     }));
 

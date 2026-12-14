@@ -366,7 +366,9 @@ test.describe('Commit-Chat Binding — UI create flow', () => {
             // Wait for both the queue task and binding API calls to complete
             await Promise.all([
                 page.waitForResponse(
-                    resp => resp.url().includes('/commit-chat-bindings') && resp.status() === 201,
+                    resp => resp.url().includes('/rpc/coc.v1.GitService/Run')
+                        && (resp.request().postData() ?? '').includes('bindChat')
+                        && resp.status() === 200,
                 ),
                 sendBtn.click(),
             ]);

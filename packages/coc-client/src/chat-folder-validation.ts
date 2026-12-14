@@ -2,7 +2,7 @@
  * Chat folder validation — the shared, dependency-free rules for a folder's
  * name and color.
  *
- * This module is imported by BOTH the REST handler (`chat-folder-handler.ts`)
+ * This module is imported by BOTH the server (`chat-list-ops.ts`)
  * and the SPA's inline create/rename row, so there is exactly one place that
  * decides what a legal folder name is. The spec requires the same validation
  * client-side and server-side; two copies would drift the first time the limit

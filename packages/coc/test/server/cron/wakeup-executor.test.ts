@@ -67,6 +67,32 @@ describe('WakeupExecutor', () => {
     });
 
     describe('arm & fire', () => {
+        it.each(['completed', 'cancelled', 'running', 'queued'])('does not replay an overdue restart resume for a %s chat', async status => {
+            const w = makeWakeup({ id: 'restart-resume_old', firesAt: new Date(BASE - 1).toISOString() });
+            store.insert(w);
+            processStore.processes.set('proc_1', {
+                id: 'proc_1', status, metadata: { type: 'chat', restartResume: {
+                    interruptedAt: new Date(BASE - 100).toISOString(), firesAt: w.firesAt, attempt: 1, wakeupId: w.id,
+                } },
+            } as never);
+            makeExecutor().armAll();
+            await vi.advanceTimersByTimeAsync(1);
+            expect(executeFollowUp).not.toHaveBeenCalled();
+            expect(store.getById(w.id)?.status).toBe('cancelled');
+        });
+
+        it.each([false, true])('only replays the matching unfinished restart recovery (superseded: %s)', async superseded => {
+            const w = makeWakeup({ id: 'restart-resume_pending', firesAt: new Date(BASE - 1).toISOString() });
+            store.insert(w);
+            processStore.processes.set('proc_1', {
+                id: 'proc_1', status: 'failed', metadata: { type: 'chat', mode: 'ask', restartResume: {
+                    interruptedAt: new Date(BASE - 100).toISOString(), firesAt: w.firesAt, attempt: 1, wakeupId: superseded ? 'restart-resume_new' : w.id,
+                } },
+            } as never);
+            makeExecutor().armAll();
+            await vi.advanceTimersByTimeAsync(1);
+            expect(executeFollowUp).toHaveBeenCalledTimes(superseded ? 0 : 1);
+        });
         it('fires the follow-up after the delay and marks the wakeup fired', async () => {
             const w = makeWakeup({ id: 'w1', model: 'claude-opus-4-8' });
             store.insert(w);

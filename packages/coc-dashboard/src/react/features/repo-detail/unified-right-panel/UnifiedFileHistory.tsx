@@ -16,6 +16,7 @@ import { Button, Spinner } from '../../../ui';
 import { formatRelativeTime } from '../../../utils/format';
 import { FileDiffPanel } from '../../git/diff/FileDiffPanel';
 import { createCommitDiffSource, getGitReviewClient } from '../../git/diff/diffSource';
+import { gitApi } from '../../../api/git';
 
 export const FILE_HISTORY_PAGE_SIZE = 50;
 
@@ -46,8 +47,8 @@ export function UnifiedFileHistory({ workspaceId, routingRef, filePath, onClose 
     const requestRef = useRef(0);
 
     const fetchPage = useCallback(
-        (skip: number) => getGitReviewClient(workspaceId, routingRef)
-            .git.listFileHistory(workspaceId, filePath, { limit: FILE_HISTORY_PAGE_SIZE, skip }),
+        (skip: number) => gitApi(getGitReviewClient(workspaceId, routingRef))
+            .listFileHistory(workspaceId, filePath, { limit: FILE_HISTORY_PAGE_SIZE, skip }),
         [workspaceId, routingRef, filePath],
     );
 

@@ -94,6 +94,18 @@ describe('createWebSocketInfrastructure', () => {
         expect(typeof store.onProcessChange).toBe('function');
     });
 
+    it('preserves recovery lifecycle hooks installed before WebSocket setup', () => {
+        const recovery = vi.fn();
+        store.onProcessChange = recovery;
+        const ws = createWebSocketInfrastructure(server, store, bridge, registry, scheduleManager);
+        const broadcast = vi.spyOn(ws, 'broadcastProcessEvent');
+        const process = { id: 'chat', status: 'completed', startTime: new Date(), metadata: { type: 'chat' } };
+        const event = { type: 'process-updated', process };
+        store.onProcessChange(event);
+        expect(recovery).toHaveBeenCalledWith(event);
+        expect(broadcast).toHaveBeenCalledWith(expect.objectContaining({ type: 'process-updated', process: expect.objectContaining({ status: 'completed' }) }));
+    });
+
     describe('drain event wiring', () => {
         it.each(['drain-start', 'drain-progress', 'drain-complete', 'drain-timeout'] as const)(
             'forwards %s from bridge to wsServer',

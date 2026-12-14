@@ -209,7 +209,7 @@ describe('panelThreads with an orchestrator', () => {
         const localSandbox = expect.objectContaining({ kind: 'local-sandbox' });
         expect(sandboxChildThreads(link)).toEqual([
             { id: 'sandbox:rc1:p2', linkId: 'rc1', processId: 'p2', title: 'Write tests', subtitle: 'Running the suite', state: 'working', activityAt: '2026-12-10T11:30:00Z', location: localSandbox },
-            { id: 'sandbox:rc1:p3', linkId: 'rc1', processId: 'p3', title: 'Check docs', subtitle: 'Which docs?', state: 'needs-you', activityAt: '2026-12-10T11:00:00Z', location: localSandbox },
+            { id: 'sandbox:rc1:p3', linkId: 'rc1', processId: 'p3', title: 'Check docs', subtitle: 'Which docs?', state: 'done', activityAt: '2026-12-10T11:00:00Z', location: localSandbox },
             { id: 'sandbox:rc1:p4', linkId: 'rc1', processId: 'p4', title: 'Untitled chat', subtitle: '', state: 'failed', activityAt: '2026-12-10T11:00:00Z', location: localSandbox },
         ]);
         const items = panelThreads([], { kind: 'project', project }, null, { sandbox: [link] });
@@ -223,6 +223,14 @@ describe('panelThreads with an orchestrator', () => {
 });
 
 describe('sandboxThreadState', () => {
+    it('uses the latest chat state after an earlier link failure and stale question', () => {
+        expect(sandboxThreadState({ state: 'failed', chatStatus: 'completed', pendingAskUserCount: 1 })).toBe('done');
+        expect(sandboxThreadState({ state: 'uncertain', chatStatus: 'running' })).toBe('working');
+        const completed = buildChats([{ id: 'completed', status: 'completed', pendingAskUserCount: 1 }]);
+        const rows = panelThreads(completed, { kind: 'project', project }, null);
+        expect(itemStage(rows[0])).toBe('idle');
+        expect(groupThreads(rows, '').some(group => group.label === 'Waiting on you' && group.items.length > 0)).toBe(false);
+    });
     it('maps link and chat states', () => {
         expect(sandboxThreadState({ state: 'preparing' })).toBe('queued');
         expect(sandboxThreadState({ state: 'failed' })).toBe('failed');
