@@ -16,7 +16,8 @@ service ProjectService {
   // DeleteProject removes the project. Its chats stay, as chats with no project.
   rpc DeleteProject(DeleteProjectRequest) returns (DeleteProjectResponse);
   // ListRepos returns the repos and folders this server knows, for adding
-  // context to a project.
+  // context to a project; with git, each repo's cached git summary (branch,
+  // dirty, ahead/behind), for repo lists and switchers.
   rpc ListRepos(ListReposRequest) returns (ListReposResponse);
   // CreateRepo makes a folder on the server known as a repo; the server picks
   // its id. A folder that is already known answers its existing repo.
@@ -99,6 +100,27 @@ message Repo {
   bool read_only = 6;
   // True when the folder no longer exists on the server.
   bool missing = 7;
+  // Only when ListReposRequest.git is set.
+  RepoGit git = 8;
+}
+
+// A repo's git summary, from a short-lived server cache.
+message RepoGit {
+  // False for a plain folder; the other fields are then empty.
+  bool is_git_repo = 1;
+  // Empty when detached.
+  string branch = 2;
+  bool detached = 3;
+  // Uncommitted changes.
+  bool dirty = 4;
+  // The branch it tracks, for example origin/main; empty when none.
+  string upstream = 5;
+  int32 ahead = 6;
+  int32 behind = 7;
+  // The origin remote URL; empty when none.
+  string remote_url = 8;
+  // The git read failed (the summary is empty); a later list retries.
+  bool error = 9;
 }
 
 message ListProjectsRequest {
@@ -169,7 +191,17 @@ message WatchProjectsResponse {
   }
 }
 
-message ListReposRequest {}
+message ListReposRequest {
+  // Only these ids (any known workspace id, repo groups included), in this
+  // order; unknown ids are left out. Empty = every repo.
+  repeated string ids = 1;
+  // Fill Repo.git.
+  bool git = 2;
+  // Read git now instead of from the cache.
+  bool refresh = 3;
+  // Why the client asks (for server logs), for example "manual-refresh".
+  string trigger = 4;
+}
 
 message ListReposResponse {
   // By name.

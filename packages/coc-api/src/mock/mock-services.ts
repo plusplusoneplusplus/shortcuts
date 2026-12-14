@@ -6,7 +6,7 @@ import {
     AttachmentSchema, ChatKind, ChatMode, ChatSchema, ChatService, ChatState, DeliveryMode, MessageSchema, PartSchema, QueuedMessageSchema, Role, UsageSchema,
     type Attachment, type Chat, type Message, type WatchChatResponse, type WatchChatsResponse,
 } from '../gen/coc/v1/chat_pb';
-import { ProjectSchema, ProjectService, RepoSchema, type Project, type Repo, type WatchProjectsResponse } from '../gen/coc/v1/project_pb';
+import { ProjectSchema, ProjectService, RepoGitSchema, RepoSchema, type Project, type Repo, type WatchProjectsResponse } from '../gen/coc/v1/project_pb';
 import { DeviceSchema, DeviceService, PairingMode, PairingPayloadSchema, type Device } from '../gen/coc/v1/device_pb';
 import { DocumentKind, DocumentService, DocumentSchema, type Document } from '../gen/coc/v1/document_pb';
 import { ModelSchema, ProviderService } from '../gen/coc/v1/provider_pb';
@@ -352,7 +352,13 @@ export function createMockServices(options: MockServiceOptions = {}) {
                     return visible(e.project) ? send(e.project) : removed(e.project.id);
                 });
         },
-        listRepos: () => ({ repos: [...store.data.repos].sort((a, b) => a.name.localeCompare(b.name)) }),
+        listRepos: (req) => {
+            const all = [...store.data.repos].sort((a, b) => a.name.localeCompare(b.name));
+            const picked = req.ids.length ? req.ids.flatMap(id => all.filter(r => r.id === id)) : all;
+            // Mock git summary: every repo is a clean checkout of main.
+            const git = (r: Repo) => create(RepoGitSchema, { isGitRepo: true, branch: 'main', upstream: 'origin/main', remoteUrl: r.remoteUrl });
+            return { repos: req.git ? picked.map(r => ({ ...clone(RepoSchema, r), git: git(r) })) : picked };
+        },
         createRepo: (req) => {
             const rootPath = req.rootPath.trim().replace(/[\\/]+$/, '');
             if (!rootPath) {throw new ConnectError('root_path is required', Code.InvalidArgument);}

@@ -18,6 +18,7 @@ import * as os from 'os';
 import * as path from 'path';
 import { createMockSDKService } from '../helpers/mock-sdk-service';
 import { safeRmSync } from '../helpers/safe-rm';
+import { gitInfoWireRequest, isGitInfoUrl } from './helpers/git-info-rpc';
 
 // ============================================================================
 // Helpers
@@ -28,6 +29,8 @@ function request(
     url: string,
     options: { method?: string; body?: string; headers?: Record<string, string> } = {}
 ): Promise<{ status: number; headers: http.IncomingHttpHeaders; body: string }> {
+    // git-info moved to ProjectService.ListRepos; keep the old wire's scenarios.
+    if (isGitInfoUrl(url)) return gitInfoWireRequest(url, options).then(r => ({ ...r, headers: {} }));
     return new Promise((resolve, reject) => {
         const parsed = new URL(url);
         const req = http.request(

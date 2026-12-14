@@ -284,6 +284,30 @@ export function createWorkspaceDirectory(options: WorkspaceDirectoryOptions): Wo
     const startTimeoutMs = options.startTimeoutMs ?? DEFAULT_START_TIMEOUT_MS;
     const lastKnown = options.lastKnownCache ?? getSharedLastKnownCache();
 
+    /**
+     * A remote repo's git summary over ProjectService.ListRepos (`git`), in the
+     * old git-info shape; servers from before that answer without `git`, so
+     * fall back to their git-info route.
+     */
+    async function readRemoteGitInfo(baseUrl: string, workspaceId: string, signal: AbortSignal): Promise<any> {
+        const listed = await requestJson(`${baseUrl}/rpc/coc.v1.ProjectService/ListRepos`, listTimeoutMs, { method: 'POST', body: { ids: [workspaceId], git: true } }, signal);
+        const repo = Array.isArray(listed?.repos) ? listed.repos.find((r: { id?: string }) => r?.id === workspaceId) : undefined;
+        const git = repo?.git;
+        if (!git || typeof git !== 'object') {
+            return requestJson(`${baseUrl}/api/workspaces/${encodeURIComponent(workspaceId)}/git-info`, listTimeoutMs, undefined, signal);
+        }
+        if (git.error === true) {return undefined;}
+        return {
+            isGitRepo: git.isGitRepo === true,
+            dirty: git.dirty === true,
+            branch: typeof git.branch === 'string' && git.branch ? git.branch : null,
+            detached: git.detached === true,
+            upstream: typeof git.upstream === 'string' && git.upstream ? git.upstream : null,
+            ahead: Number(git.ahead ?? 0),
+            behind: Number(git.behind ?? 0),
+        };
+    }
+
     async function requestJson(
         url: string,
         timeoutMs: number,
@@ -416,7 +440,7 @@ export function createWorkspaceDirectory(options: WorkspaceDirectoryOptions): Wo
                     const ws = Array.isArray(rows) ? rows.find((row: RawWorkspace) => row.id === workspaceId) : undefined;
                     if (!ws || ws.virtual) return { state: 'unavailable' };
                     if (ws.isGitRepo === false) return { state: 'non-git' };
-                    const info = await requestJson(`${binding.effectiveUrl}/api/workspaces/${encodeURIComponent(workspaceId)}/git-info`, listTimeoutMs, undefined, signal);
+                    const info = await readRemoteGitInfo(binding.effectiveUrl, workspaceId, signal);
                     assertCurrentTarget(server.id, binding);
                     signal.throwIfAborted();
                     if (info?.isGitRepo !== true || typeof info.dirty !== 'boolean'

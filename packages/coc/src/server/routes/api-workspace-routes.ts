@@ -34,7 +34,6 @@ import { detectWslWorkspace } from '../wsl-workspace';
 import { isNativeWslEnvironment } from '../endev/endev-detector';
 import { skillCache } from '../skills/skill-handler';
 import { isRepoGroupWorkspaceId, projectAppearance, readRepoGroup } from '../workspaces/repo-group-workspace';
-import { getServerLogger } from '../logging/server-logger';
 import { registerRepoFolder, removeRepoFolder } from '../workspaces/repo-registration';
 
 // Lazy singleton service
@@ -293,86 +292,6 @@ export function registerApiWorkspaceRoutes(ctx: Omit<ApiRouteContext, 'gitOpsSto
                 timestamp: Date.now(),
             });
             sendJSON(res, 200, { workspace: updated });
-        },
-    });
-
-    // GET /api/workspaces/:id/git-info — Git branch and status
-    // Routed through gitInfoCache to avoid blocking the request on a live
-    // `git status`+`git rev-list` subprocess pair on every repo switch.
-    routes.push({
-        method: 'GET',
-        pattern: /^\/api\/workspaces\/([^/]+)\/git-info$/,
-        handler: async (req, res, match) => {
-            const ws = await resolveWorkspaceOrFail(store, match!, res);
-            if (!ws) return;
-            const refresh = url.parse(req.url || '/', true).query.refresh === 'true';
-            try {
-                const data = await gitInfoCache.getOrFetch(ws.id, refresh);
-                sendJSON(res, 200, data);
-            } catch {
-                sendJSON(res, 503, { error: 'Could not read Git status.' });
-            }
-        },
-    });
-
-    // POST /api/git-info/batch — Fetch git-info for multiple workspaces in one round-trip
-    routes.push({
-        method: 'POST',
-        pattern: '/api/git-info/batch',
-        handler: async (req, res) => {
-            const body = await parseBodyOrReject(req, res);
-            if (body === null) return;
-            const { workspaceIds } = body;
-            if (!Array.isArray(workspaceIds)) {
-                return handleAPIError(res, missingFields(['workspaceIds']));
-            }
-
-            const workspaces = await store.getWorkspaces();
-            const knownIds = new Set(workspaces.map(w => w.id));
-
-            const CONCURRENCY = 4;
-            const results: Record<string, any> = {};
-            const outcomes: Record<string, number> = {};
-            let liveFetches = 0;
-            let cacheHits = 0;
-            let gitProcessCount = 0;
-            let gitDurationMs = 0;
-            for (let i = 0; i < workspaceIds.length; i += CONCURRENCY) {
-                const batch = workspaceIds.slice(i, i + CONCURRENCY);
-                await Promise.all(batch.map(async (wsId: string) => {
-                    if (!knownIds.has(wsId)) { results[wsId] = null; return; }
-                    try {
-                        const read = await gitInfoCache.getOrFetchWithOutcome(wsId, body.refresh === true);
-                        results[wsId] = read.data;
-                        outcomes[read.outcome] = (outcomes[read.outcome] ?? 0) + 1;
-                        if (read.outcome === 'hit' || read.outcome === 'inflight' || read.outcome === 'error-retry') cacheHits++;
-                        if (read.gitProcessCount > 0) liveFetches++;
-                        gitProcessCount += read.gitProcessCount;
-                        gitDurationMs += read.gitDurationMs;
-                    } catch {
-                        results[wsId] = null;
-                    }
-                }));
-            }
-
-            const allowedTriggers = new Set(['initial-topology-load', 'remote-topology-load', 'topology-change', 'manual-refresh', 'reconnect']);
-            const trigger = typeof body.trigger === 'string' && allowedTriggers.has(body.trigger)
-                ? body.trigger
-                : 'unspecified';
-            if (liveFetches > 0 || (outcomes['error-retry'] ?? 0) > 0 || Math.random() < 0.1) {
-                getServerLogger().debug({
-                    requestedWorkspaces: workspaceIds.length,
-                    liveFetches,
-                    cacheHits,
-                    gitProcessCount,
-                    gitDurationMs,
-                    outcomes,
-                    trigger,
-                    scope: 'local-server',
-                }, 'Git-info batch summary');
-            }
-
-            sendJSON(res, 200, { results });
         },
     });
 

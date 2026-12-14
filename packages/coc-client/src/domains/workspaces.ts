@@ -120,23 +120,6 @@ export class WorkspacesClient {
     });
   }
 
-  gitInfo(workspaceId: string, options?: { refresh?: boolean }): Promise<GitInfoResponse> {
-    return this.transport.request<GitInfoResponse>(`/workspaces/${encodePathSegment(workspaceId)}/git-info`, {
-      query: options?.refresh ? { refresh: true } : undefined,
-    });
-  }
-
-  gitInfoBatch(
-    workspaceIds: string[],
-    options?: Pick<CocRequestOptions, 'signal'> & { trigger?: string; refresh?: boolean },
-  ): Promise<GitInfoBatchResponse> {
-    return this.transport.request<GitInfoBatchResponse>('/git-info/batch', {
-      method: 'POST',
-      body: { workspaceIds: [...workspaceIds], ...(options?.trigger ? { trigger: options.trigger } : {}), ...(options?.refresh ? { refresh: true } : {}) },
-      signal: options?.signal,
-    });
-  }
-
   getInstructions(workspaceId: string): Promise<WorkspaceInstructionsResponse> {
     return this.transport.request<WorkspaceInstructionsResponse>(`/workspaces/${encodePathSegment(workspaceId)}/instructions`);
   }
