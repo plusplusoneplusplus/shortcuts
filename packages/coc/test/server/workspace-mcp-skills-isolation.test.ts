@@ -15,6 +15,8 @@ import * as path from 'path';
 import { createExecutionServer } from '../../src/server/index';
 import { SqliteProcessStore } from '@plusplusoneplusplus/forge';
 import type { ExecutionServer } from '@plusplusoneplusplus/coc-server';
+import { isSkillUrl, skillRequest } from './helpers/skill-rpc-routes';
+import { skillCache } from '../../src/server/skills/skill-handler';
 
 // ============================================================================
 // Mock loadDefaultMcpConfig (used by api-handler internals)
@@ -39,6 +41,8 @@ function request(
     url: string,
     options: { method?: string; body?: string; headers?: Record<string, string> } = {}
 ): Promise<{ status: number; body: string }> {
+    // Skill routes moved to ExtensionService; run the old wire over the RPC.
+    if (isSkillUrl(url, options.method)) {return skillRequest(url, options).then(r => ({ ...r }));}
     return new Promise((resolve, reject) => {
         const parsed = new URL(url);
         const req = http.request(
@@ -176,6 +180,11 @@ describe('Workspace MCP Config and Skills Config Isolation', () => {
         });
 
         it('A and B can have independent skills configurations', async () => {
+            for (const [dir, name] of [[wsDirA, 'skill-a-only'], [wsDirB, 'skill-b-only']]) {
+                fs.mkdirSync(path.join(dir, '.github', 'skills', name), { recursive: true });
+                fs.writeFileSync(path.join(dir, '.github', 'skills', name, 'SKILL.md'), `# ${name}`);
+            }
+            skillCache.clear();
             await jsonReq(`${server!.url}/api/workspaces/${wsIdA}/skills-config`, 'PUT', {
                 disabledSkills: ['skill-a-only'],
             });

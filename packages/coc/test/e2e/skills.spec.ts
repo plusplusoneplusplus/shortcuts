@@ -40,7 +40,7 @@ async function gotoSkills(page: Page, serverUrl: string): Promise<void> {
  * The CoC server auto-installs `DEFAULT_BUNDLED_SKILLS` asynchronously on
  * startup, which races with tests that need to verify the empty state. We poll
  * briefly for that install to settle, then
- * delete every installed skill via the REST API. Subsequent calls are no-ops
+ * delete every installed skill via ExtensionService. Subsequent calls are no-ops
  * because deletion happens after the auto-install promise has resolved.
  */
 async function clearAllInstalledSkills(page: Page, serverUrl: string): Promise<void> {
@@ -49,13 +49,12 @@ async function clearAllInstalledSkills(page: Page, serverUrl: string): Promise<v
     // installer can complete after our deletion and re-create the skill dirs.
     await page.waitForTimeout(500);
     for (let attempt = 0; attempt < 5; attempt++) {
-        const res = await page.request.get(`${serverUrl}/api/skills`);
+        const res = await page.request.post(`${serverUrl}/rpc/coc.v1.ExtensionService/ListExtensions`, { data: { kinds: ['EXTENSION_KIND_SKILL'] } });
         if (!res.ok()) break;
-        const data = await res.json();
-        const skills: Array<{ name: string }> = Array.isArray(data) ? data : (data.skills ?? []);
+        const skills: Array<{ id: string }> = (await res.json()).extensions ?? [];
         if (skills.length === 0) return;
         for (const s of skills) {
-            await page.request.delete(`${serverUrl}/api/skills/${encodeURIComponent(s.name)}`).catch(() => {});
+            await page.request.post(`${serverUrl}/rpc/coc.v1.ExtensionService/DeleteExtension`, { data: { id: s.id } }).catch(() => {});
         }
         await page.waitForTimeout(150);
     }
@@ -119,9 +118,9 @@ test.describe('SkillsInstalledPanel', () => {
     });
 
     test('S.7 installed panel shows skill list after install', async ({ page, serverUrl }) => {
-        // Install a bundled skill via REST API (skill-for-skills is in the bundled registry)
-        await page.request.post(`${serverUrl}/api/skills/install`, {
-            data: { source: 'bundled', skills: ['skill-for-skills'], replace: true },
+        // Install a bundled skill via ExtensionService (skill-for-skills is in the bundled registry)
+        await page.request.post(`${serverUrl}/rpc/coc.v1.ExtensionService/InstallExtension`, {
+            data: { kind: 'EXTENSION_KIND_SKILL', source: 'bundled', names: ['skill-for-skills'], replace: true },
         });
 
         await gotoSkills(page, serverUrl);
@@ -132,8 +131,8 @@ test.describe('SkillsInstalledPanel', () => {
 
     test('S.8 delete button removes skill with inline confirmation', async ({ page, serverUrl }) => {
         // Install a bundled skill first
-        await page.request.post(`${serverUrl}/api/skills/install`, {
-            data: { source: 'bundled', skills: ['skill-for-skills'], replace: true },
+        await page.request.post(`${serverUrl}/rpc/coc.v1.ExtensionService/InstallExtension`, {
+            data: { kind: 'EXTENSION_KIND_SKILL', source: 'bundled', names: ['skill-for-skills'], replace: true },
         });
 
         await gotoSkills(page, serverUrl);
@@ -238,9 +237,9 @@ test.describe('SkillsConfigPanel', () => {
         // Verify the skill appears in the disabled list
         await expect(page.locator('span').filter({ hasText: 'test-skill' })).toBeVisible({ timeout: 5_000 });
 
-        // Verify via API
-        const res = await page.request.get(`${serverUrl}/api/skills/config`);
-        const cfg = await res.json();
-        expect(cfg.globalDisabledSkills).toContain('test-skill');
+        // Verify via ExtensionService: listed as turned off globally (not installed)
+        const res = await page.request.post(`${serverUrl}/rpc/coc.v1.ExtensionService/ListExtensions`, { data: { kinds: ['EXTENSION_KIND_SKILL'] } });
+        const skills: Array<{ id: string; globalSetting?: string }> = (await res.json()).extensions ?? [];
+        expect(skills.find(s => s.id === 'skill:test-skill')?.globalSetting).toBe('EXTENSION_SETTING_OFF');
     });
 });

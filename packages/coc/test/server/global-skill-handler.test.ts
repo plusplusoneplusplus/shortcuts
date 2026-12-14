@@ -3,7 +3,7 @@ import * as http from 'http';
 import * as path from 'path';
 import * as fs from 'fs';
 import * as os from 'os';
-import { registerGlobalSkillRoutes } from '../../src/server/skills/global-skill-handler';
+import { registerGlobalSkillRoutes } from './helpers/skill-rpc-routes';
 import { createRepoGroup } from '../../src/server/workspaces/repo-group-workspace';
 import { skillCache } from '../../src/server/skills/skill-handler';
 import { loadConfigFile, writeConfigFile } from '../../src/config';

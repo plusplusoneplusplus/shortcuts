@@ -20,8 +20,6 @@ import { loadNativeGit, NativeDatabase } from '@plusplusoneplusplus/coc-native';
 import type { Attachment } from '@plusplusoneplusplus/coc-agent-sdk';
 import type { CreateTaskInput } from '@plusplusoneplusplus/forge';
 import type { Route } from '../types';
-import { registerSkillRoutes } from '../skills/skill-handler';
-import { registerGlobalSkillRoutes } from '../skills/global-skill-handler';
 import type { AskUserAnswerInput, AskUserAnswerValue } from '../llm-tools/ask-user-tool';
 import type { ProcessWebSocketServer } from '../streaming/websocket';
 import { getServerLogger } from '../logging/server-logger';
@@ -309,13 +307,6 @@ export function registerApiRoutes(
         registerPrChatRoutes(ctx);
         registerWorkItemChatRoutes(ctx);
         registerNoteChatBindingRoutes(ctx);
-
-        // Register global skill routes first so /skills/all is matched
-        // before the catch-all /skills/:name pattern in repo skill routes
-        if (dataDir) {
-            registerGlobalSkillRoutes(routes, store, dataDir);
-        }
-        registerSkillRoutes(routes, store, dataDir);
     } finally {
         (routes as any).push = _origPush;
     }

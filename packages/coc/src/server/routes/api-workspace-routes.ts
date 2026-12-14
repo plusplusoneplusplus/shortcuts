@@ -892,56 +892,6 @@ export function registerApiWorkspaceRoutes(ctx: Omit<ApiRouteContext, 'gitOpsSto
         },
     });
 
-    // GET /api/workspaces/:id/skills-config — Get workspace skill list and disabled skills
-    routes.push({
-        method: 'GET',
-        pattern: /^\/api\/workspaces\/([^/]+)\/skills-config$/,
-        handler: async (_req, res, match) => {
-            const ws = await resolveWorkspaceOrFail(store, match!, res);
-            if (!ws) return;
-            const disabledSkills: string[] = ws.disabledSkills ?? [];
-            const extraSkillFolders: string[] = ws.extraSkillFolders ?? [];
-            sendJSON(res, 200, { disabledSkills, extraSkillFolders });
-        },
-    });
-
-    // PUT /api/workspaces/:id/skills-config — Save workspace disabled skills list
-    routes.push({
-        method: 'PUT',
-        pattern: /^\/api\/workspaces\/([^/]+)\/skills-config$/,
-        handler: async (req, res, match) => {
-            const ws = await resolveWorkspaceOrFail(store, match!, res);
-            if (!ws) return;
-            const id = ws.id;
-            const body = await parseBodyOrReject(req, res);
-            if (body === null) return;
-            if (!Object.prototype.hasOwnProperty.call(body, 'disabledSkills')) {
-                return handleAPIError(res, missingFields(['disabledSkills']));
-            }
-            if (!Array.isArray(body.disabledSkills)) {
-                return handleAPIError(res, badRequest('`disabledSkills` must be an array of strings'));
-            }
-            if (body.disabledSkills.some((e: any) => typeof e !== 'string')) {
-                return handleAPIError(res, badRequest('`disabledSkills` items must be strings'));
-            }
-            const wsUpdates: Partial<Omit<WorkspaceInfo, 'id'>> = { disabledSkills: body.disabledSkills };
-            if (Object.prototype.hasOwnProperty.call(body, 'extraSkillFolders')) {
-                if (!Array.isArray(body.extraSkillFolders)) {
-                    return handleAPIError(res, badRequest('`extraSkillFolders` must be an array of strings'));
-                }
-                if (body.extraSkillFolders.some((e: any) => typeof e !== 'string')) {
-                    return handleAPIError(res, badRequest('`extraSkillFolders` items must be strings'));
-                }
-                wsUpdates.extraSkillFolders = body.extraSkillFolders;
-            }
-            const updated = await store.updateWorkspace(id, wsUpdates);
-            if (!updated) {
-                return handleAPIError(res, notFound('Workspace'));
-            }
-            sendJSON(res, 200, { workspace: updated });
-        },
-    });
-
     // GET /api/workspaces/:id/llm-tools-config — Get LLM tool registry, disabled and approval-required state
     routes.push({
         method: 'GET',

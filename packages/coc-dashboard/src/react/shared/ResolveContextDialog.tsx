@@ -12,6 +12,7 @@ import { RichTextInput, type RichTextInputHandle } from './RichTextInput';
 import { useSlashCommands } from '../features/chat/hooks/useSlashCommands';
 import { SlashCommandMenu, type SkillItem } from '../features/chat/SlashCommandMenu';
 import { getCocClientForWorkspace } from '../repos/cloneRegistry';
+import { skillsApi } from '../api/skills';
 
 const SESSION_KEY = 'coc:skipResolveDialog';
 
@@ -41,7 +42,7 @@ export function ResolveContextDialog({
     useEffect(() => {
         if (!open || !wsId) return;
         let cancelled = false;
-        getCocClientForWorkspace(wsId).skills.listAllWorkspace(wsId)
+        skillsApi(getCocClientForWorkspace(wsId)).listAllWorkspace(wsId)
             .then((data) => {
                 if (cancelled) return;
                 setSkills(data?.merged ?? []);

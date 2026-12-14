@@ -8,6 +8,7 @@ import { useQueue } from '../contexts/QueueContext';
 import { useApp } from '../contexts/AppContext';
 import { Dialog, FloatingDialog, Button } from '../ui';
 import { getCocClientForWorkspace, requestForWorkspace } from '../repos/cloneRegistry';
+import { skillsApi } from '../api/skills';
 import { invalidateRepoPreferences } from '../api/repoPreferences';
 import { useReposOptional } from '../contexts/ReposContext';
 import { isRemoteWorkspace } from '../repos/remoteWorkspaceAggregation';
@@ -236,7 +237,7 @@ export function EnqueueDialog() {
         setSkills([]);
         setSelectedSkills([]);
         if (!workspaceId) return;
-        requestForWorkspace<any>(workspaceId, '/workspaces/' + encodeURIComponent(workspaceId) + '/skills/all')
+        skillsApi(getCocClientForWorkspace(workspaceId)).listAllWorkspace(workspaceId)
             .then((data: any) => {
                 if (data?.merged && Array.isArray(data.merged)) {
                     setSkills(data.merged);

@@ -1,6 +1,7 @@
 import { clone, create, type MessageInitShape } from '@bufbuild/protobuf';
 import { Code, ConnectError, type ServiceImpl } from '@connectrpc/connect';
 import { ExtensionKind, ExtensionSchema, ExtensionService, ExtensionSetting, type Extension } from '../gen/coc/v1/extension_pb';
+import { isSkillId, isSkillKind, type MockSkillExtensions } from './mock-skills';
 
 /** Overrides as the real store keeps them: plugin id -> on/off, per scope key. */
 export interface MockPluginEnablement {
@@ -61,7 +62,7 @@ const KINDS: Record<string, ExtensionKind> = { plugin: ExtensionKind.PLUGIN, mar
 const SETTING_PATHS = ['global_setting', 'project_setting', 'chat_setting', 'auto_update'];
 
 /** Same rules as the real server: chat beats project beats global; on by default. */
-export function createMockExtensionService(data: MockExtensions): ServiceImpl<typeof ExtensionService> {
+export function createMockExtensionService(data: MockExtensions, skills: MockSkillExtensions): ServiceImpl<typeof ExtensionService> {
     const e = data.enablement;
     const view = (x: Extension, projectId: string, chatId: string) => {
         const out = clone(ExtensionSchema, x);
@@ -85,12 +86,17 @@ export function createMockExtensionService(data: MockExtensions): ServiceImpl<ty
     };
     return {
         listExtensions: (req) => {
+            const kinds = req.kinds.length ? req.kinds : [ExtensionKind.PLUGIN, ExtensionKind.MARKETPLACE];
             const all = [...data.extensions, ...(req.available ? data.catalog : [])];
-            const wanted = req.kinds.length ? all.filter(x => req.kinds.includes(x.kind)) : all;
-            return { extensions: wanted.map(x => view(x, req.projectId, req.chatId)), autoUpdate: data.autoUpdate };
+            const wanted = all.filter(x => kinds.includes(x.kind));
+            return {
+                extensions: [...wanted.map(x => view(x, req.projectId, req.chatId)), ...skills.list(req)],
+                autoUpdate: data.autoUpdate, autoDetect: skills.autoDetect,
+            };
         },
-        getExtension: (req) => ({ extension: view(find(req.id), req.projectId, req.chatId) }),
+        getExtension: (req) => isSkillId(req.id) ? skills.get(req) : ({ extension: view(find(req.id), req.projectId, req.chatId) }),
         installExtension: (req) => {
+            if (isSkillKind(req.kind)) {return skills.install(req);}
             const source = req.source.trim();
             if (!source) {throw new ConnectError('source is required', Code.InvalidArgument);}
             if (req.kind === ExtensionKind.PLUGIN) {
@@ -122,6 +128,7 @@ export function createMockExtensionService(data: MockExtensions): ServiceImpl<ty
         updateExtension: (req) => {
             const paths = req.updateMask?.paths ?? [];
             if (!paths.length) {throw new ConnectError('update_mask is required', Code.InvalidArgument);}
+            if (req.extension && (isSkillId(req.extension.id) || (!req.extension.id && paths.join() === 'auto_detect'))) {return skills.update(req);}
             const bad = paths.find(p => !SETTING_PATHS.includes(p));
             if (bad) {throw new ConnectError(`cannot update ${bad}`, Code.InvalidArgument);}
             const x = req.extension;
@@ -155,6 +162,7 @@ export function createMockExtensionService(data: MockExtensions): ServiceImpl<ty
             return { extension: view(target, req.projectId, req.chatId) };
         },
         deleteExtension: (req) => {
+            if (isSkillId(req.id)) {return skills.delete(req.id, req.repoId);}
             const target = find(req.id);
             if (target.kind === ExtensionKind.MARKETPLACE) {
                 const plugins = data.extensions.filter(x => x.kind === ExtensionKind.PLUGIN && x.marketplace === target.name);

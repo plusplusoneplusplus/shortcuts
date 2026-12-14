@@ -1,18 +1,23 @@
 /**
  * ExtensionService: installed agent plugins and their marketplaces, straight
- * over the plugin store (`plugins/`). Off (FailedPrecondition) while the
- * `plugins.enabled` flag is off.
+ * over the plugin store (`plugins/`), off (FailedPrecondition) while the
+ * `plugins.enabled` flag is off; and skills and skill folders over
+ * `skills/skill-ops.ts`, always on.
  */
 
 import { create } from '@bufbuild/protobuf';
 import { timestampFromDate } from '@bufbuild/protobuf/wkt';
 import { Code, ConnectError, type ConnectRouter, type ServiceImpl } from '@connectrpc/connect';
-import { ExtensionKind, ExtensionSchema, ExtensionService, ExtensionSetting, type Extension } from '@plusplusoneplusplus/coc-api';
+import {
+    ExtensionKind, ExtensionSchema, ExtensionService, ExtensionSetting, type DeleteExtensionRequest, type Extension, type GetExtensionRequest,
+    type InstallExtensionRequest, type ListExtensionsRequest, type UpdateExtensionRequest,
+} from '@plusplusoneplusplus/coc-api';
 import { AccountNotSignedInError } from '../accounts/accounts-service';
 import {
     getPluginService, PluginInputError, PluginNotFoundError, PluginSourceAccessError,
     type EnablementScope, type InstalledPlugin, type MarketplaceEntry, type MarketplaceRecord, type PluginService as PluginStore,
 } from '../plugins';
+import type { SkillOps } from '../skills/skill-ops';
 
 export interface ExtensionServiceDeps {
     dataDir: string;
@@ -20,6 +25,8 @@ export interface ExtensionServiceDeps {
     isEnabled: () => boolean;
     /** Tests inject a store; otherwise the shared one for dataDir. */
     store?: PluginStore;
+    /** Skills and skill folders. */
+    skills: SkillOps;
 }
 
 type Enablement = Awaited<ReturnType<PluginStore['enablement']>>;
@@ -35,12 +42,16 @@ const time = (iso: string | undefined) => {
 export const pluginExtensionId = (id: string) => `plugin:${id}`;
 export const marketplaceExtensionId = (name: string) => `marketplace:${name}`;
 
+const PREFIX: Record<string, ExtensionKind> = {
+    'plugin': ExtensionKind.PLUGIN, 'marketplace': ExtensionKind.MARKETPLACE, 'skill': ExtensionKind.SKILL, 'skill-folder': ExtensionKind.SKILL_FOLDER,
+};
+const isSkill = (kind: ExtensionKind) => kind === ExtensionKind.SKILL || kind === ExtensionKind.SKILL_FOLDER;
+
 function parseId(id: string): { kind: ExtensionKind; key: string } {
     const at = id.indexOf(':');
-    const prefix = at > 0 ? id.slice(0, at) : '';
+    const kind = at > 0 ? PREFIX[id.slice(0, at)] : undefined;
     const key = id.slice(at + 1);
-    if (prefix === 'plugin' && key) {return { kind: ExtensionKind.PLUGIN, key };}
-    if (prefix === 'marketplace' && key) {return { kind: ExtensionKind.MARKETPLACE, key };}
+    if (kind !== undefined && key) {return { kind, key };}
     throw new ConnectError(`not an extension id: ${id}`, Code.InvalidArgument);
 }
 
@@ -121,8 +132,8 @@ export function createExtensionService(deps: ExtensionServiceDeps): ServiceImpl<
         return marketplaceExtension(m);
     };
 
-    return {
-        listExtensions: guarded(async (s, req) => {
+    const plugins = {
+        listExtensions: guarded(async (s, req: ListExtensionsRequest) => {
             const kinds = req.kinds.length ? req.kinds : KINDS;
             if (req.checkUpdates) {await s.checkUpdates();}
             const extensions: Extension[] = [];
@@ -135,12 +146,12 @@ export function createExtensionService(deps: ExtensionServiceDeps): ServiceImpl<
             return { extensions, autoUpdate: (await s.settings()).autoUpdate };
         }),
 
-        getExtension: guarded(async (s, req) => {
+        getExtension: guarded(async (s, req: GetExtensionRequest) => {
             const { kind, key } = parseId(req.id);
             return { extension: kind === ExtensionKind.PLUGIN ? await pluginView(s, key, req.projectId, req.chatId) : await marketplaceView(s, key) };
         }),
 
-        installExtension: guarded(async (s, req) => {
+        installExtension: guarded(async (s, req: InstallExtensionRequest) => {
             const source = req.source.trim();
             if (!source) {throw new ConnectError('source is required', Code.InvalidArgument);}
             if (req.kind === ExtensionKind.PLUGIN) {
@@ -158,7 +169,7 @@ export function createExtensionService(deps: ExtensionServiceDeps): ServiceImpl<
             throw new ConnectError('kind is required', Code.InvalidArgument);
         }),
 
-        updateExtension: guarded(async (s, req) => {
+        updateExtension: guarded(async (s, req: UpdateExtensionRequest) => {
             const paths = req.updateMask?.paths ?? [];
             if (!paths.length) {throw new ConnectError('update_mask is required', Code.InvalidArgument);}
             const x = req.extension;
@@ -193,7 +204,7 @@ export function createExtensionService(deps: ExtensionServiceDeps): ServiceImpl<
             return { extension: await pluginView(s, key, req.projectId, req.chatId) };
         }),
 
-        deleteExtension: guarded(async (s, req) => {
+        deleteExtension: guarded(async (s, req: DeleteExtensionRequest) => {
             const { kind, key } = parseId(req.id);
             if (kind === ExtensionKind.PLUGIN) {
                 await s.remove(key, { deleteData: req.deleteData });
@@ -207,7 +218,67 @@ export function createExtensionService(deps: ExtensionServiceDeps): ServiceImpl<
             return {};
         }),
     };
+    const skills = deps.skills;
+    const SKILL_PATHS = ['global_setting', 'repo_setting'];
+
+    return {
+        async listExtensions(req) {
+            const kinds = req.kinds.length ? req.kinds : KINDS;
+            const plain = kinds.filter(k => !isSkill(k));
+            const out = plain.length ? await plugins.listExtensions({ ...req, kinds: plain }) : { extensions: [], autoUpdate: false };
+            if (kinds.includes(ExtensionKind.SKILL)) {out.extensions.push(...await skills.list(req.repoId, req.available));}
+            if (kinds.includes(ExtensionKind.SKILL_FOLDER)) {out.extensions.push(...await skills.folders(req.repoId));}
+            return { ...out, autoDetect: skills.autoDetect };
+        },
+
+        async getExtension(req) {
+            const { kind, key } = parseId(req.id);
+            if (kind === ExtensionKind.SKILL) {return skills.get(req.repoId, key, req.filePath);}
+            if (kind === ExtensionKind.SKILL_FOLDER) {return { extension: await skills.getFolder(req.repoId, key) };}
+            return plugins.getExtension(req);
+        },
+
+        async installExtension(req) {
+            if (!isSkill(req.kind)) {return plugins.installExtension(req);}
+            const source = req.source.trim();
+            if (!source) {throw new ConnectError('source is required', Code.InvalidArgument);}
+            if (req.kind === ExtensionKind.SKILL_FOLDER) {return { extension: await skills.addFolder(req.repoId, source) };}
+            return skills.install(req.repoId, { source, names: req.names, replace: req.replace, dryRun: req.dryRun });
+        },
+
+        async updateExtension(req) {
+            const paths = req.updateMask?.paths ?? [];
+            const x = req.extension;
+            if (!x?.id && paths.join() === 'auto_detect') {
+                if (!x || x.autoDetect === ExtensionSetting.UNSPECIFIED) {throw new ConnectError('auto_detect must be ON or OFF', Code.InvalidArgument);}
+                skills.setAutoDetect(x.autoDetect === ExtensionSetting.ON);
+                return {};
+            }
+            const kind = x?.id ? parseId(x.id).kind : undefined;
+            if (kind === undefined || !isSkill(kind)) {return plugins.updateExtension(req);}
+            if (kind === ExtensionKind.SKILL_FOLDER) {throw new ConnectError('a skill folder has nothing to update; delete it and add another', Code.InvalidArgument);}
+            if (!paths.length) {throw new ConnectError('update_mask is required', Code.InvalidArgument);}
+            const bad = paths.find(p => !SKILL_PATHS.includes(p));
+            if (bad) {throw new ConnectError(`cannot update ${bad} of a skill`, Code.InvalidArgument);}
+            if (paths.includes('repo_setting') && !req.repoId) {throw new ConnectError('repo_id is required for repo_setting', Code.InvalidArgument);}
+            const name = parseId(x!.id).key;
+            let extension: Extension | undefined;
+            if (paths.includes('global_setting')) {extension = await skills.setOff('', name, x!.globalSetting === ExtensionSetting.OFF);}
+            if (paths.includes('repo_setting')) {extension = await skills.setOff(req.repoId, name, x!.repoSetting === ExtensionSetting.OFF);}
+            if (req.repoId && !paths.includes('repo_setting')) {extension = (await skills.get(req.repoId, name, '')).extension;}
+            if (extension) {extension.body = ''; extension.relativePath = '';}
+            return { extension };
+        },
+
+        async deleteExtension(req) {
+            const { kind, key } = parseId(req.id);
+            if (kind === ExtensionKind.SKILL) {await skills.delete(req.repoId, key); return {};}
+            if (kind === ExtensionKind.SKILL_FOLDER) {await skills.removeFolder(req.repoId, key); return {};}
+            return plugins.deleteExtension(req);
+        },
+    };
 }
+
 
 export function registerExtensionService(router: ConnectRouter, deps: ExtensionServiceDeps): void {
     router.service(ExtensionService, createExtensionService(deps));
