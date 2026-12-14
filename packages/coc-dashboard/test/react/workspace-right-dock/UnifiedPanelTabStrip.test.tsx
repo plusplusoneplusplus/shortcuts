@@ -1103,6 +1103,22 @@ describe('UnifiedPanelTabStrip', () => {
         expect(onOpenMenu).toHaveBeenCalled();
     });
 
+    it('puts the "+" right after the last tab, before the spacer and the repo picker', () => {
+        renderStrip({
+            onOpenMenu: vi.fn(),
+            leadingControls: <button type="button" data-testid="picker">repo</button>,
+            trailing: <button type="button" data-testid="hide">×</button>,
+        });
+        const row = screen.getByTestId('unified-panel-tab-row');
+        const order = Array.from(screen.getByTestId('unified-panel-tab-strip').children)
+            .map(child => child === row ? 'row' : child.getAttribute('data-testid'))
+            .filter(Boolean);
+        expect(order.slice(0, 5)).toEqual(['row', 'unified-panel-open-menu', 'unified-panel-strip-spacer', 'picker', 'hide']);
+        // The row sizes to its tabs instead of filling the strip.
+        expect(row.className).not.toMatch(/(^|\s)flex-1(\s|$)/);
+        expect(screen.getByTestId('unified-panel-strip-spacer').className).toMatch(/(^|\s)flex-1(\s|$)/);
+    });
+
     it('omits the "+" when the host supplies no menu', () => {
         renderStrip();
         expect(screen.queryByTestId('unified-panel-open-menu')).toBeNull();

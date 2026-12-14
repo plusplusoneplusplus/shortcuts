@@ -20,8 +20,9 @@
  *    readable to anyone who cannot separate the accents.
  *  - **Overflow scrolls, chrome does not.** Tabs are `flex-shrink-0` inside a
  *    scrolling row so labels truncate at a sane width instead of collapsing to
- *    nothing, and the trailing "+" sits outside that row so it stays reachable
- *    no matter how many tabs are open.
+ *    nothing. The row sizes to its tabs, so the "+" sits right after the last
+ *    tab like a browser's new-tab button; it is outside the scrolling row, so
+ *    once the row fills the strip and scrolls, the "+" stays reachable.
  *  - **Browser tabs share one width.** Like a browser's own strip, page tabs
  *    are sized by the strip, not by their titles: each starts at 160px and they
  *    shrink together to 96px before the row scrolls, so long titles ellipsize.
@@ -567,7 +568,8 @@ export function UnifiedPanelTabStrip({
                     {stripTabs.length > 0 && <span aria-hidden="true" className="unified-panel-host-divider ml-1 h-4 w-px bg-[#d0d0d0] dark:bg-[#454545]" />}
                 </div>
             )}
-            <div className="group/strip relative flex min-w-0 flex-1">
+            {/* Sized to its tabs (shrinking to scroll) so the "+" follows the last tab. */}
+            <div className="group/strip relative flex min-w-0 flex-[0_1_auto]" data-testid="unified-panel-tab-row">
             <div
                 ref={listRef}
                 role="tablist"
@@ -820,7 +822,6 @@ export function UnifiedPanelTabStrip({
             )}
             </div>
 
-            {leadingControls}
             {onOpenMenu && (
                 <button
                     type="button"
@@ -839,6 +840,8 @@ export function UnifiedPanelTabStrip({
                 </button>
             )}
 
+            <span aria-hidden="true" className="min-w-0 flex-1" data-testid="unified-panel-strip-spacer" />
+            {leadingControls}
             {trailing}
             <span role="status" aria-live="polite" className="sr-only">{liveMessage}</span>
             {pathTip && (() => {
