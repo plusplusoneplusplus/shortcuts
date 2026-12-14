@@ -233,3 +233,11 @@ Batches dedupe and sort, at most 4,096 paths and 1 MiB of path bytes. Ingress ov
 - Fields follow `parseInt`, and only a wrong field count throws. A zero step over a non-empty range (`*/0`) is rejected. The TypeScript never returned from it.
 - `nextCronTime` replays `Date`'s setter sequence with ECMAScript local-time rules: a skipped wall time takes the offset before the transition, a repeated one its earlier instant. Do not "fix" the walk. The quirks are the contract.
 - The wrapper passes `Intl`'s zone name on every call, so `process.env.TZ` changes apply. Rust resolves it in jiff's bundled tz database on every platform, never host zoneinfo. ICU may name a legacy alias (`Asia/Calcutta`), which the bundle also has. An unknown name is UTC.
+
+## Messaging connector text
+
+`rust/core/src/connector/` is the pure text logic of `coc-connector`'s bot glue: the Teams/WhatsApp command grammar (`parseMessagingCommand`), the spec tables and help layout, and WhatsApp's outbound/question layouts, chunker and `[global]` prefix. Synchronous. `coc-connector`'s `shared/commands.ts` and `whatsapp/message-utils.ts` keep the old names as one-line delegates. Transports, timers (the Teams notification scheduler), image streaming and Graph HTTP stay in TypeScript or the SDK addon.
+
+- Pinned to the TypeScript it replaced: `rust/core/tests/fixtures/connector/golden.json` (from `generate-golden.cjs`, which reads the pre-port files from git) covers parsing per platform and fixed-channel flag, help under every formatter combination, and chunk lengths. `test/connector-boundary.test.ts` replays it through the wrapper, key presence included. Regenerate after a deliberate change.
+- Patterns are the old `RegExp` sources run by `regress` over UTF-16, without its `i` flag: subjects are ASCII-lowercased instead, because `regress` folds U+017F/U+212A onto ASCII and non-unicode JavaScript does not. Trimming uses JavaScript's whitespace set (U+FEFF yes, U+0085 no). Chunk limits count UTF-16 code units.
+- Help crosses as styled segments (`text`, `escape`, `strong`, `code`, with `escapeFallback` for the grouped command layout); the wrapper applies the caller's formatter functions in output order.

@@ -14,6 +14,7 @@
 #![cfg_attr(test, allow(dead_code))]
 
 mod ado;
+mod connector;
 mod cron;
 mod dangerous_command;
 mod devtunnel;
