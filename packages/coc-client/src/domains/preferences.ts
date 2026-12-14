@@ -1,6 +1,4 @@
 import type {
-  LlmToolsConfig,
-  LlmToolsConfigUpdate,
   SkillUsageListResponse,
   SkillUsageQuery,
   SkillUsageResponse,
@@ -67,20 +65,6 @@ export class PreferencesClient {
     return this.transport.request<TaskSettings>(workspacePath(workspaceId, '/tasks/settings'), {
       method: 'PATCH',
       body: { folderPaths: [...settings.folderPaths] },
-    });
-  }
-
-  getLlmToolsConfig(workspaceId: string): Promise<LlmToolsConfig> {
-    return this.transport.request<LlmToolsConfig>(workspacePath(workspaceId, '/llm-tools-config'));
-  }
-
-  updateLlmToolsConfig(workspaceId: string, config: LlmToolsConfigUpdate): Promise<LlmToolsConfig> {
-    return this.transport.request<LlmToolsConfig>(workspacePath(workspaceId, '/llm-tools-config'), {
-      method: 'PUT',
-      body: {
-        ...(config.disabledLlmTools ? { disabledLlmTools: [...config.disabledLlmTools] } : {}),
-        ...(config.approvalRequiredLlmTools ? { approvalRequiredLlmTools: [...config.approvalRequiredLlmTools] } : {}),
-      },
     });
   }
 
