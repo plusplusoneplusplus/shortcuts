@@ -171,7 +171,7 @@ export function NotesChatHeader({
                         type="button"
                         onClick={onPin}
                         aria-label="Pin to side panel"
-                        className="inline-flex h-6 w-6 items-center justify-center rounded text-[#0078d4] hover:bg-black/[0.06] dark:text-[#3794ff] dark:hover:bg-white/[0.08]"
+                        className="inline-flex h-6 w-6 items-center justify-center rounded text-[#5b4bdb] hover:bg-black/[0.06] dark:text-[#8577f5] dark:hover:bg-white/[0.08]"
                         data-testid="notes-chat-pin-btn"
                         title="Pin to side panel"
                     >
@@ -183,7 +183,7 @@ export function NotesChatHeader({
                         type="button"
                         onClick={onMinimize}
                         aria-label="Minimize chat lens"
-                        className="inline-flex h-6 w-6 items-center justify-center rounded text-[#0078d4] hover:bg-black/[0.06] dark:text-[#3794ff] dark:hover:bg-white/[0.08]"
+                        className="inline-flex h-6 w-6 items-center justify-center rounded text-[#5b4bdb] hover:bg-black/[0.06] dark:text-[#8577f5] dark:hover:bg-white/[0.08]"
                         data-testid="notes-chat-minimize-btn"
                         title="Minimize chat lens"
                     >
@@ -194,7 +194,7 @@ export function NotesChatHeader({
                     <button
                         type="button"
                         onClick={onUnpin}
-                        className="rounded px-1.5 py-0.5 text-[11px] font-medium text-[#0078d4] hover:bg-black/[0.06] dark:text-[#3794ff] dark:hover:bg-white/[0.08]"
+                        className="rounded px-1.5 py-0.5 text-[11px] font-medium text-[#5b4bdb] hover:bg-black/[0.06] dark:text-[#8577f5] dark:hover:bg-white/[0.08]"
                         data-testid="notes-chat-unpin-btn"
                         title="Unpin from side panel"
                     >
@@ -210,7 +210,7 @@ export function NotesChatHeader({
                             'inline-flex h-6 w-6 items-center justify-center rounded ' +
                             (isSwitched
                                 ? 'text-[#9a6700] hover:bg-black/[0.06] dark:text-[#d29922] dark:hover:bg-white/[0.08]'
-                                : 'text-[#0078d4] hover:bg-black/[0.06] dark:text-[#3794ff] dark:hover:bg-white/[0.08]')
+                                : 'text-[#5b4bdb] hover:bg-black/[0.06] dark:text-[#8577f5] dark:hover:bg-white/[0.08]')
                         }
                         data-testid="notes-chat-path-ref"
                         data-switched={isSwitched ? 'true' : 'false'}
@@ -257,7 +257,7 @@ export function NotesChatScopeToggle({ scope, onScopeChange, sectionAvailable = 
     const segmentClass = (active: boolean, disabled = false): string =>
         'rounded-full px-1.5 py-px text-[10px] transition-colors '
         + (active
-            ? 'bg-[#0078d4] text-white font-medium'
+            ? 'bg-[#5b4bdb] text-white font-medium'
             : disabled
                 ? 'cursor-not-allowed text-[#b0b0b0] dark:text-[#5a5a5a]'
                 : 'text-[#848484] hover:text-[#333] dark:hover:text-white hover:bg-white/70 dark:hover:bg-[#333]');

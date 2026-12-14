@@ -712,7 +712,7 @@ describe('icon contrast', () => {
         // Hover moves the cursor; the selected row keeps the foreground too.
         const settings = screen.getByTestId('unified-panel-open-settings');
         fireEvent.mouseEnter(settings);
-        expect(settings.className).toContain('bg-[#0078d4]/10');
+        expect(settings.className).toContain('bg-[#5b4bdb]/10');
         expectThemedRow(settings);
     });
 

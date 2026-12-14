@@ -390,7 +390,7 @@ function ToolbarButton({
             onClick={onClick}
             disabled={disabled}
             data-testid={testId}
-            className="h-8 px-2 rounded text-xs border border-[#d0d7de] dark:border-[#3c3c3c] text-[#656d76] dark:text-[#999] hover:text-[#0078d4] hover:border-[#0078d4] disabled:opacity-40 disabled:hover:text-[#656d76] disabled:hover:border-[#d0d7de]"
+            className="h-8 px-2 rounded text-xs border border-[#d0d7de] dark:border-[#3c3c3c] text-[#656d76] dark:text-[#999] hover:text-[#5b4bdb] hover:border-[#5b4bdb] disabled:opacity-40 disabled:hover:text-[#656d76] disabled:hover:border-[#d0d7de]"
         >
             {label}
         </button>

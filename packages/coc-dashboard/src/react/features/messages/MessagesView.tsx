@@ -56,7 +56,7 @@ function ConversationRow({ conversation, active }: { conversation: Conversation;
                 </span>
                 <span className="flex items-center gap-1.5">
                     <span className={cn('min-w-0 flex-1 truncate text-[12px]', conversation.unread ? 'text-[#1e1e1e] dark:text-[#e0e0e0]' : MUTED_TEXT)}>{preview}</span>
-                    {conversation.unread && <span data-testid="messages-unread-dot" aria-label="Unread" className="h-2 w-2 shrink-0 rounded-full bg-[#0078d4]" />}
+                    {conversation.unread && <span data-testid="messages-unread-dot" aria-label="Unread" className="h-2 w-2 shrink-0 rounded-full bg-[#5b4bdb]" />}
                 </span>
             </span>
         </a>
@@ -89,7 +89,7 @@ function MessageRow({ message, store, showSender }: { message: ChatMessage; stor
                             className="w-full resize-none rounded-lg border border-[#c0c0c0] bg-transparent p-2 text-[13px] dark:border-[#4a4a4a]" />
                         <div className="flex justify-end gap-2 text-[12px]">
                             <button type="button" onClick={() => setEditing(false)} className="rounded px-2 py-1 hover:bg-[#eee] dark:hover:bg-[#333]">Cancel</button>
-                            <button type="button" onClick={() => void save()} className="rounded bg-[#0078d4] px-2 py-1 font-semibold text-white">Save</button>
+                            <button type="button" onClick={() => void save()} className="rounded bg-[#5b4bdb] px-2 py-1 font-semibold text-white">Save</button>
                         </div>
                     </div>
                 ) : (
@@ -134,7 +134,7 @@ function Composer({ store, disabled }: { store: MessagingStore; disabled: boolea
     };
     return (
         <div className="border-t border-[#e0e0e0] p-3 dark:border-[#3c3c3c]">
-            <div className="flex items-end gap-2 rounded-xl border border-[#c8c8c8] px-3 py-2 focus-within:border-[#0078d4] dark:border-[#4a4a4a]">
+            <div className="flex items-end gap-2 rounded-xl border border-[#c8c8c8] px-3 py-2 focus-within:border-[#5b4bdb] dark:border-[#4a4a4a]">
                 <textarea data-testid="messages-composer" value={text} disabled={disabled} rows={1} placeholder="Type a message"
                     onChange={event => {
                         setText(event.target.value);
@@ -144,7 +144,7 @@ function Composer({ store, disabled }: { store: MessagingStore; disabled: boolea
                     onKeyDown={onKeyDown}
                     className="max-h-40 min-h-[22px] flex-1 resize-none bg-transparent text-[13px] outline-none" />
                 <button type="button" data-testid="messages-send" disabled={disabled || sending || !text.trim()} onClick={() => void send()}
-                    className="rounded-lg bg-[#0078d4] px-3 py-1 text-[12px] font-semibold text-white disabled:opacity-40">Send</button>
+                    className="rounded-lg bg-[#5b4bdb] px-3 py-1 text-[12px] font-semibold text-white disabled:opacity-40">Send</button>
             </div>
         </div>
     );
@@ -231,7 +231,7 @@ function SearchBox({ store }: { store: MessagingStore }) {
         <div className="px-3 pb-2">
             <input type="search" data-testid="messages-search" value={text} placeholder="Search messages" aria-label="Search messages"
                 onChange={e => setText(e.target.value)} onKeyDown={e => { if (e.key === 'Escape') {setText('');} }}
-                className="w-full rounded-md border border-[#d0d0d0] bg-transparent px-2.5 py-1 text-[13px] outline-none focus:border-[#0078d4] dark:border-[#4a4a4a]" />
+                className="w-full rounded-md border border-[#d0d0d0] bg-transparent px-2.5 py-1 text-[13px] outline-none focus:border-[#5b4bdb] dark:border-[#4a4a4a]" />
         </div>
     );
 }

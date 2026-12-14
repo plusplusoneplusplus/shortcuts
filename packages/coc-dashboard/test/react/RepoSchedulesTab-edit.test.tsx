@@ -224,7 +224,7 @@ describe('Schedule edit mode', () => {
         // Custom interval mode should be detected from cron (0 */2 * * *)
         expect(screen.getByTestId('custom-schedule-panel')).toBeTruthy();
         const intervalBtn = screen.getByText('Interval');
-        expect(intervalBtn.className).toContain('bg-[#0078d4]');
+        expect(intervalBtn.className).toContain('bg-[#5b4bdb]');
     });
 
     it('edit form shows action cards instead of the old template picker', async () => {
@@ -304,7 +304,7 @@ describe('Schedule edit mode', () => {
         await waitFor(() => expect(screen.getByText('Edit Schedule')).toBeTruthy());
 
         const weekdayPreset = screen.getByTestId('schedule-preset-weekdays-9');
-        expect(weekdayPreset.className).toContain('border-[#0078d4]');
+        expect(weekdayPreset.className).toContain('border-[#5b4bdb]');
     });
 });
 

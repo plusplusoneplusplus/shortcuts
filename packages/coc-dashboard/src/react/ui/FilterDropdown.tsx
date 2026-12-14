@@ -82,7 +82,7 @@ export function FilterDropdown({ items, excludedValues, onChange, label = 'Filte
                 className={cn(
                     'text-xs rounded px-2 py-0.5 border transition-colors flex items-center gap-1',
                     activeCount > 0
-                        ? 'border-[#0078d4] dark:border-[#3794ff] text-[#0078d4] dark:text-[#3794ff] bg-[#0078d4]/10 dark:bg-[#3794ff]/10'
+                        ? 'border-[#5b4bdb] dark:border-[#8577f5] text-[#5b4bdb] dark:text-[#8577f5] bg-[#5b4bdb]/10 dark:bg-[#8577f5]/10'
                         : 'border-[#e0e0e0] dark:border-[#474749] text-[#616161] dark:text-[#a0a0a0]',
                 )}
                 data-testid="filter-dropdown-trigger"
@@ -92,7 +92,7 @@ export function FilterDropdown({ items, excludedValues, onChange, label = 'Filte
                 <span>⚙ {label}</span>
                 {activeCount > 0 && (
                     <span
-                        className="rounded-full bg-[#0078d4] dark:bg-[#3794ff] text-white px-1 leading-none text-[10px]"
+                        className="rounded-full bg-[#5b4bdb] dark:bg-[#8577f5] text-white px-1 leading-none text-[10px]"
                         data-testid="filter-dropdown-badge"
                     >
                         {activeCount}
@@ -115,7 +115,7 @@ export function FilterDropdown({ items, excludedValues, onChange, label = 'Filte
                                         type="checkbox"
                                         checked={!parentExcluded}
                                         onChange={() => toggle(item.value, item)}
-                                        className="accent-[#0078d4]"
+                                        className="accent-[#5b4bdb]"
                                         data-testid={`filter-checkbox-${item.value}`}
                                     />
                                     {item.label}
@@ -133,7 +133,7 @@ export function FilterDropdown({ items, excludedValues, onChange, label = 'Filte
                                             checked={!excludedValues.has(child.value) && !parentExcluded}
                                             onChange={() => !parentExcluded && toggle(child.value)}
                                             disabled={parentExcluded}
-                                            className="accent-[#0078d4]"
+                                            className="accent-[#5b4bdb]"
                                             data-testid={`filter-checkbox-${child.value}`}
                                         />
                                         {child.label}
@@ -146,7 +146,7 @@ export function FilterDropdown({ items, excludedValues, onChange, label = 'Filte
                         <button
                             type="button"
                             onClick={selectAll}
-                            className="text-xs text-[#0078d4] dark:text-[#3794ff] hover:underline"
+                            className="text-xs text-[#5b4bdb] dark:text-[#8577f5] hover:underline"
                             data-testid="filter-dropdown-select-all"
                         >
                             Select All

@@ -17,7 +17,7 @@ export function RepositoryBrowseRoots({ browser, disabled, testIdPrefix = 'brows
                     key={root.path}
                     type="button"
                     className={`px-1 py-0.5 rounded border text-[10px] ${browserPath.toLowerCase().startsWith(root.path.toLowerCase())
-                        ? 'border-[#0078d4] text-[#0078d4]'
+                        ? 'border-[#5b4bdb] text-[#5b4bdb]'
                         : 'border-[#d0d0d0] text-[#666] dark:border-[#444] dark:text-[#aaa]'}`}
                     data-testid={browseRoots.length > 0 ? `${testIdPrefix}-${root.label}` : undefined}
                     disabled={disabled}

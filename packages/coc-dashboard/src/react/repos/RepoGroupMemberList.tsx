@@ -244,7 +244,7 @@ export function RepoGroupMemberList({ workspaceId, selectionId = workspaceId, ba
                                     if (skipBlur.current.delete(memberId)) return;
                                     void commit(member);
                                 }}
-                                className="min-w-0 flex-1 px-1.5 py-0.5 rounded border border-transparent bg-transparent text-[#1e1e1e] dark:text-[#cccccc] placeholder:text-[#a0a0a0] dark:placeholder:text-[#6a6a6a] outline-none hover:border-[#e0e0e0] dark:hover:border-[#3c3c3c] focus:border-[#0078d4] focus:bg-white dark:focus:bg-[#1e1e1e]"
+                                className="min-w-0 flex-1 px-1.5 py-0.5 rounded border border-transparent bg-transparent text-[#1e1e1e] dark:text-[#cccccc] placeholder:text-[#a0a0a0] dark:placeholder:text-[#6a6a6a] outline-none hover:border-[#e0e0e0] dark:hover:border-[#3c3c3c] focus:border-[#5b4bdb] focus:bg-white dark:focus:bg-[#1e1e1e]"
                             />
                             <label
                                 className="flex shrink-0 items-center gap-1.5 text-[11px] text-[#616161] dark:text-[#999]"

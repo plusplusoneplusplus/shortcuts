@@ -105,7 +105,7 @@ export function UnifiedPanelGitSwitchSubmenu({ source, onDone, onLayoutChange }:
                         }}
                         className={`${ITEM_CLASS} ${member.stale ? DISABLED_CLASS : ENABLED_CLASS}`}
                     >
-                        <span aria-hidden="true" className="w-3 shrink-0 text-center font-semibold text-[#0078d4] dark:text-[#3794ff]">
+                        <span aria-hidden="true" className="w-3 shrink-0 text-center font-semibold text-[#5b4bdb] dark:text-[#8577f5]">
                             {checked ? '✓' : ''}
                         </span>
                         <span className="min-w-0 truncate">{label}</span>

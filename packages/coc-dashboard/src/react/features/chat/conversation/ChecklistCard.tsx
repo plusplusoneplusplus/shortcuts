@@ -29,7 +29,7 @@ function StepIcon({ status }: { status: ChecklistStep['status'] }) {
         );
     }
     if (status === 'in_progress') {
-        return <span aria-hidden="true" className="h-3.5 w-3.5 flex-none animate-spin rounded-full border-[1.5px] border-[#0078d4] border-t-transparent" />;
+        return <span aria-hidden="true" className="h-3.5 w-3.5 flex-none animate-spin rounded-full border-[1.5px] border-[#5b4bdb] border-t-transparent" />;
     }
     return <span aria-hidden="true" className="h-3.5 w-3.5 flex-none rounded-full border-[1.5px] border-[#a0a0a0]" />;
 }

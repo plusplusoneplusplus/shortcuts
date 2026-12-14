@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from 'react';
 import { browserEngineName, type BrowserDownloadAction, type BrowserDownloadsResult, type BrowserEngine, type DesktopBrowserDownloads } from '../../../shared/file-path/browser-bridge';
 import { Dialog } from '../../../ui/Dialog';
 
-const button = 'rounded-full px-3 py-1.5 text-xs font-medium hover:bg-black/5 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#007acc] disabled:opacity-40 disabled:cursor-not-allowed dark:hover:bg-white/10';
+const button = 'rounded-full px-3 py-1.5 text-xs font-medium hover:bg-black/5 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#5b4bdb] disabled:opacity-40 disabled:cursor-not-allowed dark:hover:bg-white/10';
 function bytes(value: number): string {
     if (value < 1024) { return `${value} B`; }
     if (value < 1024 * 1024) { return `${(value / 1024).toFixed(1)} KB`; }

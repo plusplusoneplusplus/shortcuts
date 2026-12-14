@@ -74,7 +74,7 @@ export function ProgrammerCalculatorCard() {
 
     const bits = bitsOf(value, width);
     const inputClass =
-        'h-8 px-2 rounded border border-[#d0d7de] dark:border-[#3c3c3c] bg-white dark:bg-[#1e1e1e] text-sm text-[#1e1e1e] dark:text-[#cccccc] focus:outline-none focus:border-[#0078d4]';
+        'h-8 px-2 rounded border border-[#d0d7de] dark:border-[#3c3c3c] bg-white dark:bg-[#1e1e1e] text-sm text-[#1e1e1e] dark:text-[#cccccc] focus:outline-none focus:border-[#5b4bdb]';
 
     return (
         <div className="flex flex-col gap-3 pt-2">
@@ -180,7 +180,7 @@ export function ProgrammerCalculatorCard() {
                                             data-testid={`calc-bit-${index}`}
                                             className={`w-5 h-5 rounded-sm text-[11px] font-mono border ${
                                                 on
-                                                    ? 'bg-[#0078d4] border-[#0078d4] text-white'
+                                                    ? 'bg-[#5b4bdb] border-[#5b4bdb] text-white'
                                                     : 'bg-white dark:bg-[#1e1e1e] border-[#e0e0e0] dark:border-[#3c3c3c] text-[#656d76] dark:text-[#999]'
                                             }`}
                                         >

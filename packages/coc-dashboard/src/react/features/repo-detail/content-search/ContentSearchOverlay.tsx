@@ -320,7 +320,7 @@ export function ContentSearchOverlay(props: ContentSearchOverlayProps) {
                         aria-label="Search query"
                         data-testid="content-search-overlay-query"
                         placeholder="Search tracked files"
-                        className="flex-1 min-w-[12rem] resize-none px-2 py-1 text-sm bg-transparent border border-[#c8c8c8] dark:border-[#555555] rounded outline-none focus:border-[#0078d4]"
+                        className="flex-1 min-w-[12rem] resize-none px-2 py-1 text-sm bg-transparent border border-[#c8c8c8] dark:border-[#555555] rounded outline-none focus:border-[#5b4bdb]"
                         value={query}
                         onChange={(event) => onQueryChange(event.target.value)}
                     />
@@ -334,7 +334,7 @@ export function ContentSearchOverlay(props: ContentSearchOverlayProps) {
                             className={cn(
                                 'px-1.5 py-0.5 rounded border border-transparent font-mono text-xs',
                                 controls.modes[mode.id]
-                                    && 'border-[#0078d4] bg-[#e8e8e8] dark:bg-[#37373d]',
+                                    && 'border-[#5b4bdb] bg-[#e8e8e8] dark:bg-[#37373d]',
                             )}
                             onClick={() => onControlsChange?.(current => ({
                                 ...current,
@@ -369,7 +369,7 @@ export function ContentSearchOverlay(props: ContentSearchOverlayProps) {
                         aria-label="Files to include"
                         data-testid="content-search-overlay-include"
                         placeholder="files to include"
-                        className="w-32 px-2 py-0.5 bg-transparent border border-[#c8c8c8] dark:border-[#555555] rounded outline-none focus:border-[#0078d4]"
+                        className="w-32 px-2 py-0.5 bg-transparent border border-[#c8c8c8] dark:border-[#555555] rounded outline-none focus:border-[#5b4bdb]"
                         value={controls.include}
                         onChange={event => {
                             const include = event.target.value;
@@ -381,7 +381,7 @@ export function ContentSearchOverlay(props: ContentSearchOverlayProps) {
                         aria-label="Files to exclude"
                         data-testid="content-search-overlay-exclude"
                         placeholder="files to exclude"
-                        className="w-32 px-2 py-0.5 bg-transparent border border-[#c8c8c8] dark:border-[#555555] rounded outline-none focus:border-[#0078d4]"
+                        className="w-32 px-2 py-0.5 bg-transparent border border-[#c8c8c8] dark:border-[#555555] rounded outline-none focus:border-[#5b4bdb]"
                         value={controls.exclude}
                         onChange={event => {
                             const exclude = event.target.value;
@@ -441,7 +441,7 @@ export function ContentSearchOverlay(props: ContentSearchOverlayProps) {
                             <button
                                 type="button"
                                 data-content-search-action="preview"
-                                className="content-search-overlay-mobile text-sm text-[#005a9e] dark:text-[#75beff] disabled:opacity-50"
+                                className="content-search-overlay-mobile text-sm text-[#4a3bcc] dark:text-[#a69cf8] disabled:opacity-50"
                                 disabled={selected < 0 || !rows[selected]}
                                 onClick={() => setMobileView('preview')}
                             >
@@ -478,7 +478,7 @@ export function ContentSearchOverlay(props: ContentSearchOverlayProps) {
                                 ref={backRef}
                                 type="button"
                                 data-content-search-action="back"
-                                className="content-search-overlay-mobile text-sm text-[#005a9e] dark:text-[#75beff]"
+                                className="content-search-overlay-mobile text-sm text-[#4a3bcc] dark:text-[#a69cf8]"
                                 onClick={() => setMobileView('results')}
                             >
                                 Back
@@ -650,7 +650,7 @@ function renderGroups(args: RenderGroupsArgs): ReactNode[] {
                         {...{ [TOGGLE_ATTRIBUTE]: 'reveal' }}
                         data-testid={`content-search-overlay-reveal-${file.key}`}
                         className={cn(
-                            'w-full py-1 text-left text-xs text-[#005a9e] dark:text-[#75beff] hover:underline',
+                            'w-full py-1 text-left text-xs text-[#4a3bcc] dark:text-[#a69cf8] hover:underline',
                             showRepoLevel ? 'pl-10 pr-2' : 'pl-6 pr-2',
                         )}
                         onClick={() => onReveal(file.key)}

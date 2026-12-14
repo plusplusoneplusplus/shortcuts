@@ -41,11 +41,11 @@ describe('DiffViewToggle', () => {
         const { rerender } = render(<DiffViewToggle mode="split" onChange={() => {}} />);
         const split = screen.getByTestId('diff-view-toggle');
         expect(split.querySelector('svg path')?.getAttribute('d')).toBe('M8 2.5v11');
-        expect(split.className).toContain('bg-[#0078d4]/15');
+        expect(split.className).toContain('bg-[#5b4bdb]/15');
         rerender(<DiffViewToggle mode="unified" onChange={() => {}} />);
         const unified = screen.getByTestId('diff-view-toggle');
         expect(unified.querySelector('svg path')?.getAttribute('d')).toBe('M4.5 5.5h7M4.5 8h7M4.5 10.5h7');
-        expect(unified.className).not.toContain('bg-[#0078d4]/15');
+        expect(unified.className).not.toContain('bg-[#5b4bdb]/15');
     });
 });
 

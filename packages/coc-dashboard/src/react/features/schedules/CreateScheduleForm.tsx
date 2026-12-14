@@ -399,7 +399,7 @@ export function CreateScheduleForm({ workspaceId, onCreated, onCancel, mode: for
                                 className={cn(
                                     'text-left rounded border p-2 transition-colors',
                                     selected
-                                        ? 'border-[#0078d4] bg-[#0078d4]/10 ring-1 ring-[#0078d4]'
+                                        ? 'border-[#5b4bdb] bg-[#5b4bdb]/10 ring-1 ring-[#5b4bdb]'
                                         : 'border-[#d0d0d0] dark:border-[#555] hover:bg-[#f3f3f3] dark:hover:bg-[#2a2a2a]',
                                 )}
                                 onClick={() => selectAction(card.kind)}
@@ -407,7 +407,7 @@ export function CreateScheduleForm({ workspaceId, onCreated, onCancel, mode: for
                             >
                                 <div className="flex items-center justify-between gap-2">
                                     <span className="text-xs font-medium text-[#1e1e1e] dark:text-[#cccccc]">{card.title}</span>
-                                    {selected && <span className="text-[9px] px-1.5 py-0.5 rounded bg-[#0078d4] text-white">Selected</span>}
+                                    {selected && <span className="text-[9px] px-1.5 py-0.5 rounded bg-[#5b4bdb] text-white">Selected</span>}
                                 </div>
                                 <div className="text-[10px] text-[#616161] dark:text-[#999] mt-0.5">{card.description}</div>
                             </button>
@@ -484,7 +484,7 @@ export function CreateScheduleForm({ workspaceId, onCreated, onCancel, mode: for
                             className={cn(
                                 'text-[10px] px-2 py-1 rounded border transition-colors',
                                 schedulePreset === preset.value || (preset.value === 'custom-interval' && schedulePreset === 'custom-cron')
-                                    ? 'border-[#0078d4] bg-[#0078d4]/10 text-[#0078d4] ring-1 ring-[#0078d4]'
+                                    ? 'border-[#5b4bdb] bg-[#5b4bdb]/10 text-[#5b4bdb] ring-1 ring-[#5b4bdb]'
                                     : 'border-[#d0d0d0] dark:border-[#555] text-[#616161] dark:text-[#999] hover:bg-[#f3f3f3] dark:hover:bg-[#2a2a2a]',
                             )}
                             onClick={() => selectPreset(preset.value)}
