@@ -1,6 +1,7 @@
 /**
  * Queue reads and controls (list, stats, history, pause/resume, task delays,
- * pause markers, the PR gate, clear, and per-task move/freeze/admit/fail).
+ * pause markers, the PR gate, clear, and per-task move/freeze/admit/fail),
+ * plus one task's detail, images and resolved prompt, and cancel.
  *
  * ChatService's GetQueue, UpdateQueue and the queue.* paths of UpdateChat call
  * these; the old `/api/queue/*` REST routes for them are gone. Answers keep
@@ -21,10 +22,15 @@ import {
     type QueueRouteContext,
 } from '../routes/queue-shared';
 import { enrichPendingAskUserCounts, readRepoQueueSnapshot, serializeReadItem, serializeReadTask } from '../routes/queue-stats';
-import { processToHistorySummary } from '../shared/process-history-mapper';
+import * as fs from 'fs';
+import { processToHistorySummary, processToTaskDetail } from '../shared/process-history-mapper';
+import { projectBotControl } from '../processes/bot-control-read-model';
+import { ImageBlobStore } from './image-blob-store';
+import { serializeTask } from '../routes/queue-shared';
+import type { QueueEnqueueOps } from '../routes/queue-enqueue';
 
 export class QueueOpError extends Error {
-    constructor(readonly status: 400 | 404 | 409, message: string) {
+    constructor(readonly status: 400 | 404 | 409 | 500, message: string) {
         super(message);
         this.name = 'QueueOpError';
     }
@@ -470,8 +476,90 @@ export function createQueueOps(ctx: QueueRouteContext) {
             const queuedIndex = mgr.getQueueItems().findIndex(item => item.id === taskId && !('kind' in item));
             return { row, position: queuedIndex };
         },
+
+        /** One task as GET /api/queue/:id answered: the tracked task in detail, else its stored process rebuilt (history). */
+        async detail(taskId: string): Promise<{ task: Row }> {
+            const task = managerOfTask(taskId)?.getTask(taskId);
+            if (task) {return { task: await serializeReadTask(ctx, task, botControl(), true) };}
+            if (store) {
+                const proc = await store.getProcess(toQueueProcessId(taskId)) ?? await store.getProcess(taskId);
+                if (proc) {
+                    const serialized = serializeTask(processToTaskDetail(proc) as QueuedTask);
+                    const control = projectBotControl(proc.metadata?.botControl, botControl());
+                    return { task: control ? { ...serialized, botControl: control } : serialized };
+                }
+            }
+            throw new QueueOpError(404, 'Task not found');
+        },
+
+        /** A queued task's externalized image attachments (data URLs); empty when it has none. */
+        async images(taskId: string): Promise<{ images: string[] }> {
+            const task = managerOfTask(taskId)?.getTask(taskId);
+            if (!task) {throw new QueueOpError(404, 'Task not found');}
+            const filePath = (task.payload as { imagesFilePath?: unknown })?.imagesFilePath;
+            if (typeof filePath !== 'string' || !filePath) {return { images: [] };}
+            try {
+                return { images: await ImageBlobStore.loadImages(filePath) };
+            } catch {
+                return { images: [] };
+            }
+        },
+
+        /** The prompt a tracked task will run with: plan/prompt file contents plus its prompt text. */
+        resolvedPrompt(taskId: string): Row {
+            const task = managerOfTask(taskId)?.getTask(taskId);
+            if (!task) {throw new QueueOpError(404, 'Task not found');}
+            return resolveTaskPrompt(taskId, task);
+        },
+
+        /** Cancels a queued or running task (the executor releases its slot and aborts the turn). */
+        cancel(taskId: string): { cancelled: true } {
+            const executor = bridge.findExecutorForTask(taskId);
+            if (executor) {
+                executor.cancelTask(taskId);
+            } else if (!(managerOfTask(taskId)?.cancelTask(taskId) ?? false)) {
+                throw new QueueOpError(404, 'Task not found or not cancellable');
+            }
+            process.stderr.write(`[Queue] cancel task=${taskId}\n`);
+            return { cancelled: true };
+        },
     };
     return ops;
 }
 
-export type QueueOps = ReturnType<typeof createQueueOps>;
+function readIfExists(filePath: string): string | undefined {
+    try {
+        return fs.existsSync(filePath) ? fs.readFileSync(filePath, 'utf-8') : undefined;
+    } catch {
+        return undefined;
+    }
+}
+
+/** The resolved-prompt view of a task: plan and prompt files read, then the parts joined. */
+export function resolveTaskPrompt(taskId: string, task: Pick<QueuedTask, 'type' | 'payload'>): Row {
+    const payload = (task.payload ?? {}) as Record<string, any>;
+    const result: Row = { taskId, type: task.type };
+    const planFilePath: string | undefined = payload.planFilePath
+        ?? (Array.isArray(payload.context?.files) && typeof payload.context.files[0] === 'string' ? payload.context.files[0] : undefined);
+    if (planFilePath) {
+        result.planFilePath = planFilePath;
+        const content = readIfExists(planFilePath);
+        if (content !== undefined) {result.planFileContent = content;}
+    }
+    if (payload.promptFilePath) {
+        result.promptFilePath = payload.promptFilePath;
+        const content = readIfExists(payload.promptFilePath);
+        if (content !== undefined) {result.promptFileContent = content;}
+    }
+    const parts: string[] = [];
+    if (result.planFileContent) {parts.push('=== Plan File ===\n' + result.planFileContent);}
+    if (payload.additionalContext) {parts.push('=== Additional Context ===\n' + payload.additionalContext);}
+    if (payload.promptContent) {parts.push('=== Prompt Content ===\n' + payload.promptContent);}
+    else if (payload.prompt) {parts.push('=== Prompt ===\n' + payload.prompt);}
+    else if (payload.promptTemplate) {parts.push('=== Prompt ===\n' + payload.promptTemplate);}
+    if (parts.length > 0) {result.resolvedPrompt = parts.join('\n\n');}
+    return result;
+}
+
+/** Queue reads and controls plus the chat-creating retry and summarize (registerQueueRoutes builds both). */
+export type QueueOps = ReturnType<typeof createQueueOps> & QueueEnqueueOps;

@@ -22,6 +22,11 @@ export function chatIdOfQueueTask(taskId: string): string {
     return taskId.startsWith('queue_') ? taskId : `queue_${taskId}`;
 }
 
+/** The queue task id behind a queue chat id (`queue_<taskId>`); other ids come back unchanged. */
+export function taskIdOfChat(chatId: string): string {
+    return chatId.startsWith('queue_') ? chatId.slice('queue_'.length) : chatId;
+}
+
 const str = (v: unknown) => (typeof v === 'string' ? v : '');
 const num = (v: unknown) => (typeof v === 'number' && Number.isFinite(v) ? v : undefined);
 const tsOf = (ms: unknown): Timestamp | undefined => (num(ms) !== undefined ? timestampFromMs(ms as number) : undefined);
@@ -50,6 +55,16 @@ export function queueTaskFromRow(row: Row, position = -1): QueueTask {
         position,
         details: jsonClean(row),
     });
+}
+
+/** A queue task read: a chat the server doesn't know answers as the task routes did ("Task not found"). */
+async function taskRead<T>(call: Promise<T>): Promise<T> {
+    try {
+        return await call;
+    } catch (err) {
+        if (err instanceof ConnectError && err.code === Code.NotFound) {throw new ConnectError('Task not found', Code.NotFound);}
+        throw err;
+    }
 }
 
 /** The REST row a QueueTask came from. */
@@ -366,6 +381,52 @@ export function createQueueFacade(rpc: Client<typeof ChatService>) {
         async forceFail(taskId: string, error?: string) {
             await rpc.stopChat({ id: chatIdOfQueueTask(taskId), forceFail: true, reason: error ?? '' });
             return { forceFailed: true, stats: (await this.stats()).stats };
+        },
+
+        /** One task as GET /api/queue/:id answered (`{ task }`); finished chats come from their stored record. */
+        async getTask(taskId: string) {
+            const chat = (await taskRead(rpc.getChat({ id: chatIdOfQueueTask(taskId), includeQueueTask: true }))).chat;
+            if (!chat?.queue) {throw new ConnectError('Task not found', Code.NotFound);}
+            return { task: queueTaskRow(chat.queue) };
+        },
+
+        /** A queued task's image attachments as data URLs. */
+        async images(taskId: string) {
+            const chat = (await taskRead(rpc.getChat({ id: chatIdOfQueueTask(taskId), includeQueueImages: true }))).chat;
+            if (!chat?.queue) {throw new ConnectError('Task not found', Code.NotFound);}
+            return { images: [...chat.queue.images] };
+        },
+
+        /** The prompt a queued task runs with (plan and prompt files read). */
+        async resolvedPrompt(taskId: string) {
+            const chat = (await taskRead(rpc.getChat({ id: chatIdOfQueueTask(taskId), includeResolvedPrompt: true }))).chat;
+            if (!chat?.queue?.resolvedPrompt) {throw new ConnectError('Task not found', Code.NotFound);}
+            return chat.queue.resolvedPrompt as Row;
+        },
+
+        /** Re-runs a failed or cancelled chat as a new one; `provider` restarts it on another provider. */
+        async retry(taskId: string, options: { provider?: string } = {}) {
+            const chat = (await rpc.createChat({ retryChatId: chatIdOfQueueTask(taskId), ...(options.provider ? { model: { provider: options.provider } } : {}) })).chat;
+            return { task: chat?.queue ? queueTaskRow(chat.queue) : { id: taskIdOfChat(chat?.id ?? '') } };
+        },
+
+        /** Starts an Ask chat summarizing up to 20 chats (`{ taskId }` of the new chat). */
+        async summarize(request: { processIds: readonly string[]; workspaceId: string; userPrompt?: string; lensChat?: unknown }) {
+            const ids: unknown = request.processIds;
+            if (!Array.isArray(ids)) {throw new ConnectError('Missing or invalid field: processIds (must be an array)', Code.InvalidArgument);}
+            if (ids.length < 1) {throw new ConnectError('processIds must contain at least 1 item', Code.InvalidArgument);}
+            if (!ids.every(id => typeof id === 'string')) {throw new ConnectError('Each processId must be a non-empty string', Code.InvalidArgument);}
+            if (typeof request.workspaceId !== 'string') {throw new ConnectError('Missing required field: workspaceId', Code.InvalidArgument);}
+            const chat = (await rpc.createChat({
+                projectId: request.workspaceId, text: request.userPrompt ?? '', summarizeChatIds: [...request.processIds], lensChat: Boolean(request.lensChat),
+            })).chat;
+            return { taskId: taskIdOfChat(chat?.id ?? '') };
+        },
+
+        /** Cancels a queued or running chat. */
+        async cancel(taskId: string, options: { reason?: string } = {}) {
+            await rpc.stopChat({ id: chatIdOfQueueTask(taskId), reason: options.reason ?? '' });
+            return { cancelled: true };
         },
 
         async moveToTop(taskId: string) {

@@ -299,19 +299,17 @@ test.describe('Pending Task InfoPanel', () => {
             await gotoQueueTask(page, serverUrl, wsId, secondTask.id as string);
             await expect(page.locator('.pending-task-info')).toBeVisible({ timeout: 5_000 });
 
-            // Intercept DELETE to track the call
+            // Intercept ChatService.StopChat cancelling the queued chat
             let deleteCalled = false;
-            await page.route(`**/api/queue/${secondTask.id}`, async (route) => {
-                if (route.request().method() === 'DELETE') {
-                    deleteCalled = true;
-                    await route.fulfill({
-                        status: 200,
-                        contentType: 'application/json',
-                        body: JSON.stringify({ cancelled: true }),
-                    });
-                } else {
-                    await route.continue();
-                }
+            await page.route('**/rpc/coc.v1.ChatService/StopChat', async (route) => {
+                const body = route.request().postDataJSON() as { id?: string };
+                if (body.id !== `queue_${secondTask.id}`) {return route.continue();}
+                deleteCalled = true;
+                await route.fulfill({
+                    status: 200,
+                    contentType: 'application/json',
+                    body: JSON.stringify({ chat: { id: `queue_${secondTask.id}`, state: 'CHAT_STATE_IDLE' } }),
+                });
             });
 
             // Click Cancel

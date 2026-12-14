@@ -618,7 +618,7 @@ export function RepoChatTab({ workspaceId, sourceSelectionId, mode, layout, deta
                 if (data?.process) return; // found
                 // Not found as process — try queue with derived bare taskId
                 const bareId = isQueueProcessId(selectedTaskId) ? toTaskId(selectedTaskId) : selectedTaskId;
-                return cloneClient.queue.getTask(bareId).then((qData: any) => {
+                return queueApi(cloneClient).getTask(bareId).then((qData: any) => {
                     if (cancelled) return;
                     if (!qData?.task) throw new Error('not found');
                 });

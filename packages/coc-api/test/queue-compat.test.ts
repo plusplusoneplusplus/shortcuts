@@ -60,6 +60,20 @@ describe('createQueueFacade (REST shapes over ChatService)', () => {
         await expect(facade().setTaskDelay({ scope: 'nope', delayMinutes: 1 })).rejects.toThrow(/scope/);
     });
 
+    it('answers an unknown task read as the task routes did', async () => {
+        await expect(facade().getTask('no-such-task')).rejects.toThrow(/Task not found/);
+        await expect(facade().images('no-such-task')).rejects.toThrow(/Task not found/);
+        await expect(facade().resolvedPrompt('no-such-task')).rejects.toThrow(/Task not found/);
+    });
+
+    it('rejects a bad summarize request before calling the server', async () => {
+        const q = facade();
+        await expect(q.summarize({ processIds: undefined as never, workspaceId: 'ws' })).rejects.toThrow(/must be an array/);
+        await expect(q.summarize({ processIds: [], workspaceId: 'ws' })).rejects.toThrow(/at least 1/);
+        await expect(q.summarize({ processIds: [7 as never], workspaceId: 'ws' })).rejects.toThrow(/non-empty string/);
+        await expect(q.summarize({ processIds: ['a'], workspaceId: undefined as never })).rejects.toThrow(/workspaceId/);
+    });
+
     it('answers a pause marker insert with its id', async () => {
         const res = await facade().insertPauseMarker({ afterIndex: 0, repoId: 'repo-a', durationHours: 2 });
         expect(res).toMatchObject({ afterIndex: 0, durationHours: 2 });

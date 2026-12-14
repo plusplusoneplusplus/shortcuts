@@ -1,6 +1,7 @@
 import { describe, it, expect, vi, afterEach } from 'vitest';
 import { Client } from '@modelcontextprotocol/sdk/client/index.js';
 import { InMemoryTransport } from '@modelcontextprotocol/sdk/inMemory.js';
+import { Code, ConnectError } from '@connectrpc/connect';
 import { CocApiError, CocNetworkError } from '@plusplusoneplusplus/coc-client';
 import { createChatToolsServer, type ChatToolsClient, type ChatToolsOptions } from '../../../src/server/mcp/chat-tools';
 
@@ -8,14 +9,17 @@ function apiError(status: number, message = `HTTP ${status}`): CocApiError {
     return new CocApiError({ message, status, statusText: '', url: 'http://127.0.0.1:4000/api/x' });
 }
 
-function makeClient(overrides: Partial<{ [K in keyof ChatToolsClient]: Partial<ChatToolsClient[K]> }> = {}): ChatToolsClient {
+function makeClient(overrides: Partial<{ [K in keyof ChatToolsClient]: Partial<NonNullable<ChatToolsClient[K]>> }> = {}): ChatToolsClient {
     return {
         workspaces: { list: vi.fn(async () => ({ workspaces: [{ id: 'ws1', name: 'Repo', rootPath: '/repo', extra: 1 }] })), ...overrides.workspaces },
         queue: {
             enqueue: vi.fn(async () => ({ task: { id: 't1', status: 'queued' } })),
+            ...overrides.queue,
+        },
+        queueRpc: {
             getTask: vi.fn(async () => ({ task: { id: 't1', status: 'queued', displayName: 'Fix' } })),
             cancel: vi.fn(async () => ({})),
-            ...overrides.queue,
+            ...overrides.queueRpc,
         },
         processes: {
             list: vi.fn(async () => ({ processes: [], total: 0, limit: 20, offset: 0 })),
@@ -152,7 +156,7 @@ describe('CoC MCP chat tools', () => {
         const api = makeClient({ processes: { get: vi.fn(async () => { throw apiError(404); }) } });
         const { json } = await call(api, 'get_chat', { chatId: 'queue_t1' });
         expect(json).toEqual({ chatId: 'queue_t1', title: 'Fix', status: 'queued', messages: [] });
-        expect(api.queue.getTask).toHaveBeenCalledWith('t1');
+        expect(api.queueRpc!.getTask).toHaveBeenCalledWith('t1');
         expect(api.processes.listTurns).not.toHaveBeenCalled();
     });
 
@@ -204,12 +208,12 @@ describe('CoC MCP chat tools', () => {
         const api = makeClient();
         const { json } = await call(api, 'cancel_thread', { thread: 'queue_t1', reason: 'stop' });
         expect(json).toEqual({ thread: 'queue_t1', cancelled: true });
-        expect(api.queue.cancel).toHaveBeenCalledWith('t1', { reason: 'stop' });
+        expect(api.queueRpc!.cancel).toHaveBeenCalledWith('t1', { reason: 'stop' });
         expect(api.stopChat).not.toHaveBeenCalled();
     });
 
     it('cancel_thread falls back to the conversation when the queue task is done', async () => {
-        const api = makeClient({ queue: { cancel: vi.fn(async () => { throw apiError(409); }) } });
+        const api = makeClient({ queueRpc: { cancel: vi.fn(async () => { throw new ConnectError('done', Code.FailedPrecondition); }) } });
         const { json } = await call(api, 'cancel_thread', { thread: 'queue_t1' });
         expect(json).toEqual({ thread: 'queue_t1', cancelled: true, status: 'idle' });
         expect(api.stopChat).toHaveBeenCalledWith('queue_t1');
@@ -218,7 +222,7 @@ describe('CoC MCP chat tools', () => {
     it('cancel_thread cancels a non-queue chat directly', async () => {
         const api = makeClient();
         await call(api, 'cancel_thread', { thread: 'p1' });
-        expect(api.queue.cancel).not.toHaveBeenCalled();
+        expect(api.queueRpc!.cancel).not.toHaveBeenCalled();
         expect(api.stopChat).toHaveBeenCalledWith('p1');
     });
 
@@ -331,11 +335,11 @@ describe('CoC MCP chat tools on remote CoC servers', () => {
 
         const cancelled = await call(local, 'cancel_thread', { thread: `${B}queue_t9` }, options);
         expect(cancelled.json).toEqual({ thread: `${B}queue_t9`, cancelled: true });
-        expect(b.queue.cancel).toHaveBeenCalledWith('t9', undefined);
+        expect(b.queueRpc!.cancel).toHaveBeenCalledWith('t9', undefined);
 
         expect(local.processes.get).not.toHaveBeenCalled();
         expect(local.processes.sendMessage).not.toHaveBeenCalled();
-        expect(local.queue.cancel).not.toHaveBeenCalled();
+        expect(local.queueRpc!.cancel).not.toHaveBeenCalled();
     });
 
     it('search_chats on a remote workspace qualifies results', async () => {

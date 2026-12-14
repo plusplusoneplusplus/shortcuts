@@ -88,23 +88,31 @@ async function mockRunningTaskWithTokens(
     void serverUrl;
     const processId = `queue_${taskId}`;
 
-    // Mock the queue task API to return 'running' status (used for pending tasks
+    // Mock the queue task read (ChatService.GetChat) to return 'running' status (used for pending tasks
     // and as a fallback). The detail page checks processes first when the URL
     // segment is a queue process ID.
-    await page.route(`**/api/queue/${taskId}`, async (route: Route) => {
+    await page.route('**/rpc/coc.v1.ChatService/GetChat', async (route: Route) => {
+        const req = route.request().postDataJSON() as { id?: string; includeQueueTask?: boolean };
+        if (req.id !== processId || !req.includeQueueTask) {return route.fallback();}
         await route.fulfill({
             status: 200,
             contentType: 'application/json',
             body: JSON.stringify({
-                task: {
-                    id: taskId,
-                    processId,
-                    status: 'running',
-                    type: 'chat',
-                    priority: 'normal',
-                    payload: { prompt: 'Token test' },
-                    createdAt: new Date().toISOString(),
-                    updatedAt: new Date().toISOString(),
+                chat: {
+                    id: processId,
+                    queue: {
+                        id: taskId,
+                        details: {
+                            id: taskId,
+                            processId,
+                            status: 'running',
+                            type: 'chat',
+                            priority: 'normal',
+                            payload: { prompt: 'Token test' },
+                            createdAt: new Date().toISOString(),
+                            updatedAt: new Date().toISOString(),
+                        },
+                    },
                 },
             }),
         });

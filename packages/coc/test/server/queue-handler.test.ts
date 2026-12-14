@@ -630,146 +630,6 @@ describe('Queue Handler', () => {
         });
     });
 
-    describe('GET /api/queue/models — Model list', () => {
-        it('should return available model IDs including claude-haiku-4.5', async () => {
-            const srv = await startServer();
-
-            const res = await request(`${srv.url}/api/queue/models`);
-            expect(res.status).toBe(200);
-            const body = JSON.parse(res.body);
-            expect(Array.isArray(body.models)).toBe(true);
-            expect(body.models).toContain('claude-haiku-4.5');
-        });
-
-        // AC-04: short-lived HTTP cache so a cold reload within the TTL skips the round-trip.
-        it('sets a short-lived private Cache-Control header on the 200', async () => {
-            const srv = await startServer();
-
-            const res = await request(`${srv.url}/api/queue/models`);
-            expect(res.status).toBe(200);
-            expect(res.headers['cache-control']).toBe('private, max-age=60');
-        });
-
-        it('should resolve provider from the queue route context', async () => {
-            const routes: any[] = [];
-            let providerLookups = 0;
-            registerQueueRoutes(routes, {} as any, undefined, undefined, {
-                getDefaultProvider: () => {
-                    providerLookups += 1;
-                    return 'copilot';
-                },
-            });
-            const bareServer = http.createServer(createRouter({ routes, spaHtml: '' }));
-            await new Promise<void>((resolve) => bareServer.listen(0, 'localhost', resolve));
-            const address = bareServer.address();
-            const url = `http://localhost:${typeof address === 'object' && address ? address.port : 0}`;
-
-            try {
-                const res = await request(`${url}/api/queue/models`);
-                expect(res.status).toBe(200);
-                const body = JSON.parse(res.body);
-                expect(body.provider).toBe('copilot');
-                expect(providerLookups).toBe(1);
-            } finally {
-                await new Promise<void>((resolve, reject) => {
-                    bareServer.close((err) => err ? reject(err) : resolve());
-                });
-            }
-        });
-
-        it('should await the async default provider resolver for model list routing', async () => {
-            const routes: any[] = [];
-            let providerLookups = 0;
-            registerQueueRoutes(routes, {} as any, undefined, undefined, {
-                resolveDefaultProvider: async () => {
-                    providerLookups += 1;
-                    return {
-                        provider: 'copilot',
-                        selectedByAuto: true,
-                        fallbackUsed: false,
-                        decisions: [],
-                        warnings: [],
-                    };
-                },
-            });
-            const bareServer = http.createServer(createRouter({ routes, spaHtml: '' }));
-            await new Promise<void>((resolve) => bareServer.listen(0, 'localhost', resolve));
-            const address = bareServer.address();
-            const url = `http://localhost:${typeof address === 'object' && address ? address.port : 0}`;
-
-            try {
-                const res = await request(`${url}/api/queue/models`);
-                expect(res.status).toBe(200);
-                const body = JSON.parse(res.body);
-                expect(body.provider).toBe('copilot');
-                expect(providerLookups).toBe(1);
-            } finally {
-                await new Promise<void>((resolve, reject) => {
-                    bareServer.close((err) => err ? reject(err) : resolve());
-                });
-            }
-        });
-
-        it('should include Auto routing metadata in model list responses', async () => {
-            const routes: any[] = [];
-            registerQueueRoutes(routes, {} as any, undefined, undefined, {
-                resolveDefaultProvider: async () => ({
-                    provider: 'copilot',
-                    selectedByAuto: true,
-                    fallbackUsed: true,
-                    warnings: ['Fallback provider was selected without usable quota data.'],
-                    decisions: [{
-                        provider: 'claude',
-                        selected: false,
-                        reason: 'Provider is unavailable.',
-                        normalThreshold: { status: 'not_checked', reason: 'Quota not checked.' },
-                        weeklyGuard: { status: 'not_checked', reason: 'Weekly guard not checked.' },
-                    } as any],
-                    fallback: {
-                        provider: 'copilot',
-                        used: true,
-                        providerEnabled: true,
-                        providerAvailable: true,
-                        reason: "No auto provider rule passed; using fallback provider 'copilot'.",
-                        warnings: ['Fallback provider was selected without usable quota data.'],
-                    },
-                }),
-            });
-            const bareServer = http.createServer(createRouter({ routes, spaHtml: '' }));
-            await new Promise<void>((resolve) => bareServer.listen(0, 'localhost', resolve));
-            const address = bareServer.address();
-            const url = `http://localhost:${typeof address === 'object' && address ? address.port : 0}`;
-
-            try {
-                const res = await request(`${url}/api/queue/models`);
-                expect(res.status).toBe(200);
-                const body = JSON.parse(res.body);
-                expect(body.provider).toBe('copilot');
-                expect(body.autoProviderRouting).toMatchObject({
-                    selectedByAuto: true,
-                    provider: 'copilot',
-                    fallbackUsed: true,
-                    warnings: ['Fallback provider was selected without usable quota data.'],
-                    decisions: [{
-                        provider: 'claude',
-                        selected: false,
-                        reason: 'Provider is unavailable.',
-                    }],
-                    fallback: {
-                        provider: 'copilot',
-                        used: true,
-                        providerEnabled: true,
-                        providerAvailable: true,
-                    },
-                });
-            } finally {
-                await new Promise<void>((resolve, reject) => {
-                    bareServer.close((err) => err ? reject(err) : resolve());
-                });
-            }
-        });
-    });
-
     // ========================================================================
     // Auto-generated display name
     // ========================================================================
@@ -2776,17 +2636,17 @@ describe('Queue Handler', () => {
             expect(res.status).toBe(409);
         });
 
-        it('rejects a provider restart of an orchestrated (ralph) chat with RESTART_UNSUPPORTED', async () => {
+        it('rejects a provider restart of an orchestrated (ralph) chat as unsupported', async () => {
             const srv = await startServer();
             const taskId = await cancelledTask(srv, {
                 payload: { kind: 'chat', mode: 'ralph', prompt: 'iterate', provider: 'claude' },
             });
             const res = await postJSON(`${srv.url}/api/queue/${taskId}/retry`, { provider: 'copilot' });
             expect(res.status).toBe(409);
-            expect(JSON.parse(res.body).code).toBe('RESTART_UNSUPPORTED');
+            expect(JSON.parse(res.body).error).toMatch(/restarted on another provider/);
         });
 
-        it('rejects a provider restart of a non-chat task with RESTART_UNSUPPORTED', async () => {
+        it('rejects a provider restart of a non-chat task as unsupported', async () => {
             const srv = await startServer();
             const taskId = await cancelledTask(srv, {
                 type: 'run-script',
@@ -2794,7 +2654,7 @@ describe('Queue Handler', () => {
             });
             const res = await postJSON(`${srv.url}/api/queue/${taskId}/retry`, { provider: 'copilot' });
             expect(res.status).toBe(409);
-            expect(JSON.parse(res.body).code).toBe('RESTART_UNSUPPORTED');
+            expect(JSON.parse(res.body).error).toMatch(/restarted on another provider/);
         });
 
         it('keeps the repo-group workspace when restarting a group chat on another provider', async () => {

@@ -92,7 +92,7 @@ export function WorkItemExecutionSession({ taskId, workspaceId, onBack }: WorkIt
 
         (async () => {
             try {
-                const queueData = await cloneClient.queue.getTask(taskId);
+                const queueData = await queueApi(cloneClient).getTask(taskId);
                 if (cancelled) return;
                 const loadedTask = queueData?.task ?? null;
                 setTask(loadedTask);
@@ -138,7 +138,7 @@ export function WorkItemExecutionSession({ taskId, workspaceId, onBack }: WorkIt
     // Fetch resolved prompt while task is queued
     useEffect(() => {
         if (!isPending || !taskId) return;
-        cloneClient.queue.resolvedPrompt(taskId)
+        queueApi(cloneClient).resolvedPrompt(taskId)
             .then((data: any) => { if (data) setResolvedPrompt(data); })
             .catch(() => { /* non-fatal */ });
     }, [taskId, isPending, cloneClient]);

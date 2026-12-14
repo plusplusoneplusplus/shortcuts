@@ -1,4 +1,4 @@
-import { create, equals } from '@bufbuild/protobuf';
+import { create, equals, type JsonObject } from '@bufbuild/protobuf';
 import { stripInjectedUserBlocks } from '../executors/title-generator';
 import { chatDisplayTitle } from '@plusplusoneplusplus/coc-shared/chat/visible-prompt-text';
 import { timestampFromDate } from '@bufbuild/protobuf/wkt';
@@ -26,6 +26,7 @@ import type { ChatActions } from '../processes/chat-actions';
 import type { SkillOps } from '../skills/skill-ops';
 import type { QueueOps } from '../queue/queue-ops';
 import { chatQueueOf, getQueue, isChatQueuePath, queueCall, queueTaskIdOf, updateChatQueue, updateQueue } from './queue-rpc';
+import { queueTaskFromRow } from '@plusplusoneplusplus/coc-api';
 import type { RepoChatHistoryOps } from '../processes/repo-chat-history-ops';
 import { historyItemDetail, pinnedEntryDetail } from './chat-list-detail';
 import { listChatGroups, listRecentPrompts, type ChatGroupSource, type RecentPromptsStore } from './chat-groups';
@@ -475,12 +476,7 @@ export function registerChatService(router: ConnectRouter, deps: ChatServiceDeps
     /** A chat still waiting in the queue has a task but no process yet. */
     async function queuedTask(id: string): Promise<boolean> {
         if (!isQueueProcessId(id) || await exists(id)) {return false;}
-        try {
-            await post(base(), `/api/queue/${encodeURIComponent(toTaskId(id))}`, 'GET');
-            return true;
-        } catch {
-            return false;
-        }
+        return Boolean(await deps.queue?.task(toTaskId(id)));
     }
 
     /** Whether a chat exists, without reading its whole transcript. */
@@ -523,6 +519,16 @@ export function registerChatService(router: ConnectRouter, deps: ChatServiceDeps
                 createdAt: queue.createdAt, updatedAt: queue.createdAt, queue,
             });
         }
+    }
+
+    /** The chat a queue op (retry, summarize) just started: its process when it has one, else the queued task. */
+    async function createFromQueue(result: { task: Record<string, unknown> }): Promise<{ chat: Chat }> {
+        const taskId = String(result.task.id ?? '');
+        if (!taskId) {throw new ConnectError('the server did not return the new chat', Code.Internal);}
+        const chat = await loadOrQueued(toQueueProcessId(taskId)).catch(() => create(ChatSchema, { id: toQueueProcessId(taskId), state: ChatState.WORKING }));
+        // The new task as the queue serialized it (payload and config), not the list summary.
+        if (Object.keys(result.task).length > 1) {chat.queue = queueTaskFromRow(result.task, chat.queue?.position ?? -1);}
+        return { chat };
     }
 
     const queueOps = (): QueueOps => {
@@ -691,10 +697,30 @@ export function registerChatService(router: ConnectRouter, deps: ChatServiceDeps
         },
 
         async getChat(req) {
-            return { chat: await loadOrQueued(req.id) };
+            const chat = await loadOrQueued(req.id);
+            const taskId = queueTaskIdOf(req.id);
+            if (taskId && deps.queue && (req.includeQueueTask || req.includeQueueImages || req.includeResolvedPrompt)) {
+                // A finished chat the queue no longer tracks: rebuild its task from the stored record.
+                // The list row is a summary; the detail read carries payload and config.
+                if (req.includeQueueTask) {
+                    const detail = await queueCall(() => queueOps().detail(taskId)).catch(() => undefined);
+                    if (detail) {chat.queue = queueTaskFromRow(detail.task, chat.queue?.position ?? -1);}
+                }
+                if (chat.queue && req.includeQueueImages) {chat.queue.images = (await queueCall(() => queueOps().images(taskId))).images;}
+                if (chat.queue && req.includeResolvedPrompt) {chat.queue.resolvedPrompt = await queueCall(() => queueOps().resolvedPrompt(taskId)) as JsonObject;}
+            }
+            return { chat };
         },
 
         async createChat(req) {
+            if (req.retryChatId) {return createFromQueue(await queueCall(() => queueOps().retry(req.retryChatId, req.model?.provider ? { provider: req.model.provider } : {})));}
+            if (req.summarizeChatIds.length > 0) {
+                const { taskId } = await queueCall(() => queueOps().summarize({
+                    processIds: [...req.summarizeChatIds], workspaceId: req.projectId, userPrompt: req.text || undefined,
+                    ...(req.lensChat ? { lensChat: { inherited: true, source: 'features.commitChatLens' } } : {}),
+                }));
+                return createFromQueue({ task: { id: taskId } });
+            }
             if (!req.text.trim() && req.attachments.length === 0) {throw new ConnectError('text or an attachment is required', Code.InvalidArgument);}
             const group = req.projectId ? groupOf(req.projectId) : undefined;
             if (req.projectId && !group) {throw new ConnectError(`project ${req.projectId} not found`, Code.NotFound);}
@@ -830,7 +856,7 @@ export function registerChatService(router: ConnectRouter, deps: ChatServiceDeps
                 return { chat: await loadOrQueued(req.id).catch(() => create(ChatSchema, { id: req.id, state: ChatState.FAILED })) };
             }
             if (await queuedTask(req.id)) {
-                await post(base(), `/api/queue/${encodeURIComponent(toTaskId(req.id))}`, 'DELETE');
+                await queueCall(() => queueOps().cancel(toTaskId(req.id)));
                 return { chat: (await load(req.id).catch(() => undefined))?.chat ?? create(ChatSchema, { id: req.id, state: ChatState.IDLE }) };
             }
             const { process } = await load(req.id);
