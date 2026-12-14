@@ -191,6 +191,11 @@ vi.mock('../../../src/react/api/cocClient', () => {
     };
 });
 
+const mockSavedEfforts = vi.hoisted(() => ({ value: {} as Record<string, string> }));
+vi.mock('../../../src/react/hooks/useProviderReasoningEfforts', () => ({
+    useProviderReasoningEfforts: () => mockSavedEfforts.value,
+}));
+
 vi.mock('../../../src/react/hooks/useModels', () => ({
     useModels: () => ({ models: [
         { id: 'gpt-5.4', name: 'GPT-5.4', tokenLimit: 128000, enabled: true },
@@ -794,6 +799,22 @@ describe('NewChatArea', () => {
         expect(payload.mode).toBe('ask');
         expect(payload.context).toMatchObject({ orchestrator: true });
         expect(payload.prompt).toContain('Ship the export fix');
+    });
+
+    it.each([
+        ['a regular chat', false, 'high'],
+        ['a project orchestrator', true, undefined],
+    ])('%s sends the effort saved for the model: %s', async (_label, orchestrator, sent) => {
+        mockSavedEfforts.value = { '': 'high', 'gpt-5.4': 'high', 'claude-sonnet-4.6': 'high' };
+        try {
+            render(<NewChatArea workspaceId="group-p" orchestrator={orchestrator} />);
+            const prefix = orchestrator ? 'orchestrator-chat' : 'new-chat';
+            fireEvent.change(screen.getByTestId(`${prefix}-input`), { target: { value: 'Plan the release' } });
+            await act(async () => { fireEvent.click(screen.getByTestId(`${prefix}-send-btn`)); });
+            expect(mockEnqueueTask.mock.calls[0][0].payload.reasoningEffort).toBe(sent);
+        } finally {
+            mockSavedEfforts.value = {};
+        }
     });
 
     it('send button is enabled after typing', () => {

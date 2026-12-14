@@ -259,6 +259,12 @@ export interface InitialChatComposerProps {
     interceptSubmit?: (rawInput: string) => boolean;
     /** Preselected AI pick (a project's default) until the user picks a provider. */
     defaultAiSelection?: ResolvedComposerAiSelection;
+    /**
+     * Send no reasoning effort until the user (or `defaultAiSelection`) picks
+     * one, instead of the effort saved for the model, so the server default for
+     * this chat applies.
+     */
+    ignoreSavedEffort?: boolean;
 }
 
 const PROVIDER_LABELS: Record<ChatProvider, string> = {
@@ -373,6 +379,7 @@ export function NewChatArea({ workspaceId, sourceSelectionId, onBack, orchestrat
                 enableRalphDirectGoal: false,
                 placeholder: 'Message the orchestrator. It plans and starts threads; it never changes files itself.',
                 testIdPrefix: 'orchestrator-chat',
+                ignoreSavedEffort: true,
             } : {})}
         />
     );
@@ -405,6 +412,7 @@ export function InitialChatComposer({
     browserAnnotationOwner,
     interceptSubmit,
     defaultAiSelection,
+    ignoreSavedEffort = false,
 }: InitialChatComposerProps) {
     const annotationChips = useBrowserAnnotationChips(browserAnnotationOwner);
     const [input, setInput] = useState('');
@@ -826,7 +834,7 @@ export function InitialChatComposer({
             // User explicitly picked for this (provider, model) — preserve their choice.
             return;
         }
-        const preferred = reasoningEfforts[currentModelId];
+        const preferred = ignoreSavedEffort ? undefined : reasoningEfforts[currentModelId];
         const derived = deriveEffort(
             preferred,
             effectiveModelInfo?.supportedReasoningEfforts,
@@ -843,7 +851,7 @@ export function InitialChatComposer({
             });
         }
     // eslint-disable-next-line react-hooks/exhaustive-deps
-    }, [autoProviderSelected, selectedProvider, effectiveModelId, reasoningEfforts, _supportedEffortsKey, _capSupportsReasoning]);
+    }, [autoProviderSelected, selectedProvider, effectiveModelId, reasoningEfforts, _supportedEffortsKey, _capSupportsReasoning, ignoreSavedEffort]);
 
     /** Wraps setEffortOverride to record that the user explicitly picked for the
      *  current (provider, model) combo, preventing auto-derive from overwriting. */

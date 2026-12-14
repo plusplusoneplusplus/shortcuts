@@ -788,9 +788,11 @@ sub-agent built-ins to `excludedTools` (Copilot excludes them; Claude passes the
 `disallowedTools`; Codex has no per-tool switch and relies on the read-only prompt),
 drops `browser`, `create_pull_request`, `cron`, `pad_set`, canvas actions, Kusto
 commands, `mcp_call` and `run_tool_script`, skips extension session tools, and adds
-`project_threads` plus orchestrator guidance. Its turns keep their model but run at most `medium` reasoning effort
-(`capOrchestratorReasoningEffort`, first turn and follow-ups): `high`/`xhigh`/`max`
-come down to `medium`; a lower pick or none stays. In create mode without `workspaceId`,
+`project_threads` plus orchestrator guidance. A turn that names no effort runs at
+`ORCHESTRATOR_DEFAULT_REASONING_EFFORT` (`medium`, via `resolveChatTurnPolicy`'s
+`defaultEffort`, ahead of the effort saved for the model; skipped for a model without
+that level), keeping its model; an explicit pick wins. Its new-chat composer sends no
+saved per-model effort (`ignoreSavedEffort`), so the default applies until one is picked. In create mode without `workspaceId`,
 `send_message` from an orchestrator starts the thread through
 `runtime.projectThreads.start` (a fresh project sandbox via `RemoteProjectChats`,
 link `parentProcessId` = the orchestrator) when the project has `runOn`, else

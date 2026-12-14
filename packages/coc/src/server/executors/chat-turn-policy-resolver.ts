@@ -13,6 +13,7 @@
  *           > provider default (undefined)
  *
  *   effort  = explicit per-turn effort
+ *           > caller default (`defaultEffort`, e.g. project orchestrators), when the model takes it
  *           > provider-scoped persisted default (models.providers[p].reasoningEfforts)
  *           > global persisted default — Copilot legacy only (models.reasoningEfforts)
  *           > SDK default (model catalog default, then FALLBACK_REASONING_EFFORT_ORDER)
@@ -66,6 +67,11 @@ export interface ChatTurnModelInput {
 export interface ChatTurnPolicyInput extends ChatTurnModelInput {
     /** Explicit per-turn effort override; wins over any persisted preference. */
     requestedEffort: RequestedReasoningEffort;
+    /**
+     * Effort for a turn that names none, ahead of the persisted per-model
+     * preference. Skipped when the model does not take it.
+     */
+    defaultEffort?: RequestedReasoningEffort;
     /** Resolves catalog metadata for the resolved model (provider-aware). */
     getModelMetadata: (modelId: string | undefined) => Promise<ModelInfo | undefined>;
     /**
@@ -164,20 +170,29 @@ export function resolvePersistedReasoningEffort(
 export async function resolveChatTurnPolicy(input: ChatTurnPolicyInput): Promise<ChatTurnPolicy> {
     const modelId = resolveChatTurnModel(input);
 
-    let requestedEffort: RequestedReasoningEffort = input.requestedEffort;
-    if (!requestedEffort) {
-        const persisted = resolvePersistedReasoningEffort(input.provider, modelId);
-        if (persisted) requestedEffort = persisted as NonNullable<RequestedReasoningEffort>;
-    }
-
     const modelMetadata = await input.getModelMetadata(modelId);
 
-    let selection: ReturnType<typeof resolveReasoningSelection>;
-    try {
-        selection = resolveReasoningSelection({ modelId, requestedEffort, model: modelMetadata });
-    } catch (err) {
-        if (!input.onReasoningSelectionError) throw err;
-        selection = input.onReasoningSelectionError(err, { modelId, requestedEffort, modelMetadata });
+    let selection: ReturnType<typeof resolveReasoningSelection> | undefined;
+    if (!input.requestedEffort && input.defaultEffort) {
+        try {
+            selection = resolveReasoningSelection({ modelId, requestedEffort: input.defaultEffort, model: modelMetadata });
+        } catch {
+            // The model has no such level: resolve as if there were no default.
+        }
+    }
+
+    if (!selection) {
+        let requestedEffort: RequestedReasoningEffort = input.requestedEffort;
+        if (!requestedEffort) {
+            const persisted = resolvePersistedReasoningEffort(input.provider, modelId);
+            if (persisted) requestedEffort = persisted as NonNullable<RequestedReasoningEffort>;
+        }
+        try {
+            selection = resolveReasoningSelection({ modelId, requestedEffort, model: modelMetadata });
+        } catch (err) {
+            if (!input.onReasoningSelectionError) throw err;
+            selection = input.onReasoningSelectionError(err, { modelId, requestedEffort, modelMetadata });
+        }
     }
 
     // Copilot long-context tier: requested only when the selected Copilot

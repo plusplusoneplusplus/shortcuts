@@ -219,6 +219,65 @@ describe('resolveChatTurnPolicy', () => {
         expect(policy.reasoningEffort).toBe('low');
     });
 
+    it('uses the caller default ahead of the persisted preference when the turn names no effort', async () => {
+        mockLoadConfigFile.mockReturnValue({
+            models: { providers: { copilot: { reasoningEfforts: { 'gpt-5': 'high' } } } },
+        });
+
+        const policy = await resolveChatTurnPolicy({
+            provider: 'copilot',
+            requestedModel: 'gpt-5',
+            defaultModelMode: 'ask',
+            requestedEffort: undefined,
+            defaultEffort: 'low',
+            getModelMetadata: async () => copilotModel(),
+        });
+
+        expect(policy.reasoningEffort).toBe('low');
+    });
+
+    it('lets an explicit per-turn effort win over the caller default', async () => {
+        const policy = await resolveChatTurnPolicy({
+            provider: 'copilot',
+            requestedModel: 'gpt-5',
+            defaultModelMode: 'followUp',
+            requestedEffort: 'high',
+            defaultEffort: 'low',
+            getModelMetadata: async () => copilotModel(),
+        });
+
+        expect(policy.reasoningEffort).toBe('high');
+    });
+
+    it('skips a caller default the model does not take, without failing the turn', async () => {
+        mockLoadConfigFile.mockReturnValue({
+            models: { providers: { copilot: { reasoningEfforts: { 'gpt-5': 'high' } } } },
+        });
+        const onReasoningSelectionError = vi.fn();
+
+        const withPreference = await resolveChatTurnPolicy({
+            provider: 'copilot',
+            requestedModel: 'gpt-5',
+            defaultModelMode: 'ask',
+            requestedEffort: undefined,
+            defaultEffort: 'medium',
+            getModelMetadata: async () => copilotModel(),
+            onReasoningSelectionError,
+        });
+        const withoutLevels = await resolveChatTurnPolicy({
+            provider: 'claude',
+            requestedModel: undefined,
+            defaultModelMode: 'ask',
+            requestedEffort: undefined,
+            defaultEffort: 'medium',
+            getModelMetadata: noMetadata,
+        });
+
+        expect(withPreference.reasoningEffort).toBe('high');
+        expect(withoutLevels.reasoningEffort).toBeUndefined();
+        expect(onReasoningSelectionError).not.toHaveBeenCalled();
+    });
+
     it('exposes the pre-selection model separately so sub-agents run the model the user picked', async () => {
         const policy = await resolveChatTurnPolicy({
             provider: 'copilot',

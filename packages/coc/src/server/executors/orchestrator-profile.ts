@@ -45,19 +45,11 @@ export const ORCHESTRATOR_GUIDANCE = [
 ].join('\n');
 
 /**
- * Reasoning effort an orchestrator turn runs at most. It plans and routes
- * rather than writes code, so it keeps its model but thinks less: a higher
- * pick comes down to it; a lower pick, or none (the model's own default, and
- * the only safe choice for a model without effort levels), stays.
+ * Reasoning effort a project orchestrator turn runs at when the turn names
+ * none. It plans and routes rather than writes code, so it keeps its model but
+ * thinks less by default; an explicit pick still wins.
  */
-export const ORCHESTRATOR_MAX_REASONING_EFFORT = 'medium';
-
-const ABOVE_ORCHESTRATOR_EFFORT: ReadonlySet<string> = new Set(['high', 'xhigh', 'max']);
-
-/** Cap a turn's requested reasoning effort for a project orchestrator. */
-export function capOrchestratorReasoningEffort<T extends string>(effort: T | undefined): T | typeof ORCHESTRATOR_MAX_REASONING_EFFORT | undefined {
-    return effort !== undefined && ABOVE_ORCHESTRATOR_EFFORT.has(effort) ? ORCHESTRATOR_MAX_REASONING_EFFORT : effort;
-}
+export const ORCHESTRATOR_DEFAULT_REASONING_EFFORT = 'medium';
 
 /** Whether `processId` is a project orchestrator. Never throws. */
 export async function isOrchestratorProcess(store: ProcessStore, processId: string | undefined, workspaceId?: string): Promise<boolean> {

@@ -1483,18 +1483,19 @@ describe('FollowUpExecutor', () => {
     });
 
     it.each([
-        ['high', 'medium'],
-        ['medium', 'medium'],
-        ['low', 'low'],
-    ] as const)('runs a project orchestrator turn picked at %s effort at %s, keeping its model', async (picked, sent) => {
-        const id = `proc-orchestrator-${picked}`;
+        ['no pick', undefined, ['low', 'medium', 'high'], 'medium'],
+        ['an explicit high pick', 'high', ['low', 'medium', 'high'], 'high'],
+        ['an explicit low pick', 'low', ['low', 'medium', 'high'], 'low'],
+        ['no pick on a model without medium', undefined, ['low', 'high'], 'high'],
+    ] as const)('runs a project orchestrator turn with %s at %s effort, keeping its model', async (_label, picked, efforts, sent) => {
+        const id = `proc-orchestrator-${_label.replace(/ /g, '-')}`;
         await store.addProcess(makeProcess({
             id,
             sdkSessionId: `sess-${id}`,
             metadata: { type: 'chat', provider: 'claude', model: 'claude-sonnet-4.6', orchestrator: true },
         }));
         sdkMocks.mockListModels.mockResolvedValue([
-            makeModelInfo('claude-sonnet-4.6', ['low', 'medium', 'high'], 'medium'),
+            makeModelInfo('claude-sonnet-4.6', [...efforts], 'high'),
         ]);
 
         const executor = makeExecutor(store);
