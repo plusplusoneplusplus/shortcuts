@@ -27,6 +27,7 @@ import { getCommitsCache, setCommitsCache, clearCommitsCache } from '../hooks/us
 import { useBranchRangeBaseMode } from '../hooks/useBranchRangeBaseMode';
 import { reconcileSelectionAfterRefresh, selectedCommitHashOf } from './selectionModel';
 import type { GitRepoStateInfo, RefreshSelectionOptions, RightPanelView } from './types';
+import { gitApi } from '../../../api/git';
 
 /** Commits requested per page; also the "there may be more" threshold. */
 export { COMMIT_PAGE_SIZE } from '../commits/outgoingCommits';
@@ -156,7 +157,7 @@ export function useRepoGitData({ workspaceId, selection, onInitialLoad }: UseRep
 
     const fetchRepoState = useCallback(() => {
         const request = ++repoStateRequestRef.current;
-        cloneClient.git.getRepoState(workspaceId)
+        gitApi(cloneClient).getRepoState(workspaceId)
             .then(data => { if (request === repoStateRequestRef.current) setRepoState(data); })
             .catch(() => { if (request === repoStateRequestRef.current) setRepoState(null); });
     }, [workspaceId, cloneClient]);
@@ -178,7 +179,7 @@ export function useRepoGitData({ workspaceId, selection, onInitialLoad }: UseRep
                 }
             }
         }
-        return cloneClient.git.listCommits(workspaceId, {
+        return gitApi(cloneClient).listCommits(workspaceId, {
             limit: COMMIT_PAGE_SIZE,
             skip: skipOffset > 0 ? skipOffset : undefined,
             refresh,
@@ -233,7 +234,7 @@ export function useRepoGitData({ workspaceId, selection, onInitialLoad }: UseRep
                 return Promise.resolve(cached.data);
             }
         }
-        return cloneClient.git.getBranchRange(workspaceId, { refresh, base: mode })
+        return gitApi(cloneClient).getBranchRange(workspaceId, { refresh, base: mode })
             .then(data => {
                 if (request !== branchRequestRef.current) return null;
                 if (data.onDefaultBranch) {

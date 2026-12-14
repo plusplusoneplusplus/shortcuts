@@ -34,6 +34,7 @@ import { useCocClient } from '../../repos/cloneRouting';
 import { getSpaCocClientErrorMessage } from '../../api/cocClient';
 import { RALPH_MULTI_LOOP } from '../../featureFlags';
 import { ModalJobAiControls, type ResolvedModalJobAiSelection, useModalJobAiSelection } from '../../shared/ModalJobAiControls';
+import { gitApi } from '../../api/git';
 
 /** Combined view fetched from the server. */
 export interface RalphSessionView {
@@ -927,7 +928,7 @@ export function RalphWorkflowPane(props: RalphWorkflowPaneProps): React.ReactEle
                             try {
                                 const res = onCleanupWorktree
                                     ? await onCleanupWorktree(worktree.id)
-                                    : await cloneClient.git.cleanupWorktree(workspaceId, worktree.id);
+                                    : await gitApi(cloneClient).cleanupWorktree(workspaceId, worktree.id);
                                 setWorktreeCleaned(res.worktree);
                             } catch (err) {
                                 setWorktreeCleanupError(

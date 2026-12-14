@@ -20,9 +20,8 @@ export interface GitRpcDeps {
 export function withGitRpc(
     rest: (req: http.IncomingMessage, res: http.ServerResponse) => void,
     deps: GitRpcDeps,
-    getBaseUrl: () => string = () => 'http://127.0.0.1:0',
 ): (req: http.IncomingMessage, res: http.ServerResponse) => void {
-    const rpc = createRpcHandler(router => registerGitService(router, { ...deps, getLocalBaseUrl: getBaseUrl }));
+    const rpc = createRpcHandler(router => registerGitService(router, deps));
     return (req, res) => {
         if (!rpc(req, res)) {rest(req, res);}
     };

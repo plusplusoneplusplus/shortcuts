@@ -10,6 +10,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import type { GitFileBlameResponse } from '@plusplusoneplusplus/coc-client';
 import { getGitReviewClient } from '../../git/diff/diffSource';
+import { gitApi } from '../../../api/git';
 
 export type FileBlameState =
     | { status: 'off' }
@@ -38,7 +39,7 @@ export function useFileBlame({ enabled, workspaceId, routingRef, filePath }: Use
             setState({ status: 'error', message: reason instanceof Error ? reason.message : String(reason), retry: load });
         };
         try {
-            getGitReviewClient(workspaceId, routingRef).git.getFileBlame(workspaceId, filePath).then(
+            gitApi(getGitReviewClient(workspaceId, routingRef)).getFileBlame(workspaceId, filePath).then(
                 blame => { if (request === requestRef.current) setState({ status: 'loaded', blame }); },
                 fail,
             );
