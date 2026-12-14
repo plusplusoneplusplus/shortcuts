@@ -58,7 +58,7 @@ export function useProjectChats(selectionId: string | null, workspaceId: string 
             pending = true;
             setLoading(true);
             processes
-                .summaries({ workspace: workspaceId, limit: PROJECT_CHATS_LIMIT }, { signal: controller.signal })
+                .summaries({ workspace: workspaceId, archived: false, limit: PROJECT_CHATS_LIMIT }, { signal: controller.signal })
                 .then(page => {
                     if (controller.signal.aborted || current.current !== selectionId) return;
                     setChats(buildChats(page.summaries as unknown as ProcessSummaryLike[]));

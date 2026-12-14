@@ -67,6 +67,7 @@ pub struct NativeConversationSearchFilter {
     pub until: Option<String>,
     pub limit: Option<i32>,
     pub offset: Option<i32>,
+    pub include_archived: Option<bool>,
 }
 
 #[napi(object)]
@@ -101,6 +102,7 @@ pub struct NativeProcessReadFilter {
     pub limit: Option<i32>,
     pub offset: Option<i32>,
     pub exclude_conversation: Option<bool>,
+    pub archived: Option<bool>,
 }
 
 pub(crate) fn process_read_filter(filter: Option<NativeProcessReadFilter>) -> ProcessFilter {
@@ -115,6 +117,7 @@ pub(crate) fn process_read_filter(filter: Option<NativeProcessReadFilter>) -> Pr
             limit: filter.limit.map(i64::from),
             offset: filter.offset.map(i64::from),
             exclude_conversation: filter.exclude_conversation.unwrap_or(false),
+            archived: filter.archived,
         })
         .unwrap_or_default()
 }
@@ -142,6 +145,7 @@ pub struct NativeRecentProcessFilter {
     pub exclude_process_id: Option<String>,
     pub limit: Option<i32>,
     pub offset: Option<i32>,
+    pub include_archived: Option<bool>,
 }
 
 fn recent_filter(filter: Option<NativeRecentProcessFilter>) -> RecentFilter {
@@ -153,6 +157,7 @@ fn recent_filter(filter: Option<NativeRecentProcessFilter>) -> RecentFilter {
             exclude_process_id: filter.exclude_process_id,
             limit: filter.limit.unwrap_or(10).clamp(1, 100) as i64,
             offset: filter.offset.unwrap_or(0).max(0) as i64,
+            include_archived: filter.include_archived.unwrap_or(false),
         })
         .unwrap_or_else(|| RecentFilter { limit: 10, ..RecentFilter::default() })
 }
@@ -533,6 +538,7 @@ impl NativeDatabaseHandle {
                 until: filter.until,
                 limit: filter.limit.unwrap_or(50) as i64,
                 offset: filter.offset.unwrap_or(0) as i64,
+                include_archived: filter.include_archived.unwrap_or(false),
             })
             .unwrap_or_else(|| SearchFilter { limit: 50, ..SearchFilter::default() });
         AsyncTask::new(ConversationSearchTask { database: self.database.clone(), query, filter })
@@ -600,6 +606,7 @@ impl NativeDatabaseHandle {
                 limit: filter.limit.map(i64::from),
                 offset: filter.offset.map(i64::from),
                 exclude_conversation: false,
+                archived: filter.archived,
             })
             .unwrap_or_default();
         AsyncTask::new(ProcessSummariesTask { database: self.database.clone(), filter })

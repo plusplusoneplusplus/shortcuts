@@ -39,8 +39,9 @@ through its own short-lived native handle so each request closes what it owns.
 `searchConversations` runs through a typed Rust `AsyncTask` on the SQLite read
 pool, whose connections each cap SQLite's memory map at 64 MiB. Rust validates
 `user_version` against the process schema, sanitizes FTS5
-terms, and returns `<mark>` snippets (48 tokens) in BM25 rank order. Archived
-processes and interrupted turns are excluded; other filters and pagination
+terms, and returns `<mark>` snippets (48 tokens) in BM25 rank order. Interrupted
+turns are excluded, and archived processes too unless `SearchFilter.includeArchived`
+(likewise `listRecentProcesses({ includeArchived })`); other filters and pagination
 retain the ProcessStore interface. The TypeScript wrapper maps native rows to
 `ConversationSearchResult` and reports malformed FTS syntax as an empty result.
 
@@ -274,6 +275,12 @@ unauthorized links are omitted without discarding valid provenance.
   and blocks the event loop. Additive indexes like this one are created idempotently without
   a schema version bump, preserving the Rust reader's version contract. Callers read a
   workspace's seen map once per request, never per row.
+- **Archived filter** — `ProcessFilter.archived` (`false` unarchived only, `true` archived
+  only, absent both) applies to summaries, counts and full reads. Rust writes it as a literal
+  `archived = 0/1`, not a bound parameter, so the planner can use the partial index
+  `idx_processes_ws_unarchived_activity (workspace_id, last_event_at DESC) WHERE archived = 0`:
+  unarchived chat pages and their `COUNT(*)` never visit archived rows, however many a
+  project has archived.
 - **Context window tracking** — `tokenLimit`, `currentTokens`, and optional `systemTokens` /
   `toolDefinitionsTokens` / `conversationTokens` persist on the process record for snapshot
   replay.

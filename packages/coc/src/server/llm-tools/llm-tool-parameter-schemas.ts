@@ -79,6 +79,7 @@ export const LLM_TOOL_PARAMETER_SCHEMAS: Record<string, Record<string, unknown>>
             limit: { type: 'number' },
             offset: { type: 'number' },
             summarize: { type: 'boolean' },
+            include_archived: { type: 'boolean' },
         },
         required: [],
     },

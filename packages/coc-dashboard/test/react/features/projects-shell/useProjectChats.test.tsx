@@ -31,7 +31,7 @@ describe('useProjectChats', () => {
         await waitFor(() => expect(result.current.chats.map(c => c.summary.id)).toEqual(['g1', 'm1']));
         expect(result.current.chats[1].threads.map(t => t.summary.id)).toEqual(['m1t']);
         expect(summaries).toHaveBeenCalledTimes(1);
-        expect(summaries.mock.calls[0][0]).toEqual({ workspace: 'group-a', limit: PROJECT_CHATS_LIMIT });
+        expect(summaries.mock.calls[0][0]).toEqual({ workspace: 'group-a', archived: false, limit: PROJECT_CHATS_LIMIT });
         expect(result.current.truncated).toBe(false);
     });
 

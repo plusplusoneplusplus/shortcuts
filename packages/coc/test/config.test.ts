@@ -67,6 +67,7 @@ describe('Config', () => {
                 askUser: { enabled: true },
                 usageLimitAutoRetry: true,
                 restartAutoResume: true,
+                resolvedThreadArchive: { enabled: true, days: 30 },
             });
             expect(DEFAULT_CONFIG.terminal).toEqual({ enabled: true });
             expect(DEFAULT_CONFIG.pullRequests.autoClassifyTeam).toBe(false);
@@ -1042,6 +1043,9 @@ timeout: 300
                 '    enabled: false',
                 '  usageLimitAutoRetry: false',
                 '  restartAutoResume: false',
+                '  resolvedThreadArchive:',
+                '    enabled: false',
+                '    days: 14',
                 '  globalSystemPrompt: Always be concise.',
                 'serve:',
                 '  port: 9000',
@@ -1530,6 +1534,10 @@ timeout: 300
                       "count": 4,
                       "enabled": false,
                     },
+                    "resolvedThreadArchive": {
+                      "days": 30,
+                      "enabled": true,
+                    },
                     "restartAutoResume": false,
                     "usageLimitAutoRetry": false,
                   },
@@ -1807,6 +1815,8 @@ timeout: 300
                   "chat.followUpSuggestions.count": "file",
                   "chat.followUpSuggestions.enabled": "file",
                   "chat.globalSystemPrompt": "default",
+                  "chat.resolvedThreadArchive.days": "default",
+                  "chat.resolvedThreadArchive.enabled": "default",
                   "chat.restartAutoResume": "file",
                   "chat.usageLimitAutoRetry": "file",
                   "claude.enabled": "default",

@@ -13,6 +13,7 @@ pub struct SearchFilter {
     pub until: Option<String>,
     pub limit: i64,
     pub offset: i64,
+    pub include_archived: bool,
 }
 
 #[derive(Debug, PartialEq)]
@@ -74,11 +75,11 @@ pub fn search_conversations(
         if sanitized.is_empty() {
             return Ok(SearchPage { results: vec![], total: 0 });
         }
-        let mut predicates = vec![
-            "conversation_search MATCH ?".to_string(),
-            "p.archived = 0".to_string(),
-            "ct.interrupted = 0".to_string(),
-        ];
+        let mut predicates =
+            vec!["conversation_search MATCH ?".to_string(), "ct.interrupted = 0".to_string()];
+        if !filter.include_archived {
+            predicates.push("p.archived = 0".to_string());
+        }
         let mut values = vec![rusqlite::types::Value::Text(sanitized)];
         if let Some(workspace) = &filter.workspace_id {
             predicates.push("p.workspace_id = ?".into());

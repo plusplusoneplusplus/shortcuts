@@ -182,3 +182,12 @@ describe('parseQueryParams — exclude fields', () => {
         expect(filter.exclude).toBeUndefined();
     });
 });
+
+describe('parseQueryParams — archived', () => {
+    it('maps ?archived=false / true to the archived filter and ignores other values', () => {
+        expect(parseQueryParams('http://x/api/processes/summaries?archived=false').archived).toBe(false);
+        expect(parseQueryParams('http://x/api/processes/summaries?archived=true').archived).toBe(true);
+        expect(parseQueryParams('http://x/api/processes/summaries?archived=1').archived).toBeUndefined();
+        expect(parseQueryParams('http://x/api/processes/summaries').archived).toBeUndefined();
+    });
+});

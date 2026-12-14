@@ -32,7 +32,7 @@ describe('project_threads', () => {
 
     it('lists every project chat except the orchestrator, whoever started it, plus sandbox threads', async () => {
         const rows = await listProjectThreads({ projectId: 'group-p', orchestratorProcessId: 'orch', store, threads, readMarks });
-        expect(store.getProcessSummaries).toHaveBeenCalledWith({ workspaceId: 'group-p' });
+        expect(store.getProcessSummaries).toHaveBeenCalledWith({ workspaceId: 'group-p', archived: false });
         expect(threads.list).toHaveBeenCalledWith('group-p');
         expect(rows).toEqual([
             { title: 'Add login test', processId: 'queue_a', startedBy: 'the orchestrator', where: 'project folder', status: 'running', resolved: false },

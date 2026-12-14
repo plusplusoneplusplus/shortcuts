@@ -67,6 +67,8 @@ export interface SearchFilter {
     until?: Date;
     limit?: number;
     offset?: number;
+    /** Also match archived processes. Default false. */
+    includeArchived?: boolean;
 }
 
 export interface PromptAutocompleteHistoryItem {
@@ -287,6 +289,8 @@ export interface ProcessFilter {
     until?: Date;
     limit?: number;
     offset?: number;
+    /** `false`: unarchived processes only; `true`: archived only; absent: both. */
+    archived?: boolean;
     /**
      * Fields to exclude from the response.
      * Currently supported:
@@ -714,6 +718,8 @@ export interface ProcessStore {
         limit?: number;
         offset?: number;
         excludeProcessId?: string;
+        /** Also list archived processes. Default false. */
+        includeArchived?: boolean;
     }): Promise<ProcessIndexEntry[]>;
 
     /**

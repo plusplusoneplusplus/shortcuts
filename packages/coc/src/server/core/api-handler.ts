@@ -178,6 +178,10 @@ export function parseQueryParams(reqUrl: string): ProcessFilter {
         }
     }
 
+    if (query.archived === 'true' || query.archived === 'false') {
+        filter.archived = query.archived === 'true';
+    }
+
     if (typeof query.exclude === 'string' && query.exclude) {
         const excludeFields = query.exclude
             .split(',')

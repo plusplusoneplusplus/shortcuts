@@ -599,6 +599,7 @@ function nativeProcessFilter(filter: ProcessFilter | undefined): NativeProcessFi
         processType: filter.type,
         since: filter.since?.toISOString(),
         until: filter.until?.toISOString(),
+        archived: filter.archived,
     };
 }
 
@@ -929,6 +930,7 @@ export class SqliteProcessStore implements ProcessStore {
             limit: filter?.limit,
             offset: filter?.offset,
             excludeConversation,
+            archived: filter?.archived,
         });
         const results: AIProcess[] = [];
         for (const entry of rows) {
@@ -970,6 +972,7 @@ export class SqliteProcessStore implements ProcessStore {
             until: filter?.until?.toISOString(),
             limit: filter?.limit,
             offset: filter?.offset,
+            archived: filter?.archived,
         });
 
         type SummaryRow = ProcessRow & {
@@ -1603,6 +1606,7 @@ export class SqliteProcessStore implements ProcessStore {
                 until: filter?.until?.toISOString(),
                 limit: filter?.limit,
                 offset: filter?.offset,
+                includeArchived: filter?.includeArchived,
             });
             if (page.total === 0) return empty;
             return {
@@ -1853,6 +1857,7 @@ export class SqliteProcessStore implements ProcessStore {
         limit?: number;
         offset?: number;
         excludeProcessId?: string;
+        includeArchived?: boolean;
     }): Promise<ProcessIndexEntry[]> {
         const rows = await this.db.listRecentProcesses({
             workspaceId: options.workspaceId || undefined,
@@ -1861,6 +1866,7 @@ export class SqliteProcessStore implements ProcessStore {
             until: options.until?.toISOString(),
             limit: options.limit,
             offset: options.offset,
+            includeArchived: options.includeArchived,
         });
 
         const entries: ProcessIndexEntry[] = [];
