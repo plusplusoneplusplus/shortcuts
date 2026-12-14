@@ -448,7 +448,7 @@ export function registerChatService(router: ConnectRouter, deps: ChatServiceDeps
 
     /** A chat still waiting in the queue has a task but no process yet. */
     async function queuedTask(id: string): Promise<boolean> {
-        if (!isQueueProcessId(id) || await store.getProcess(id)) {return false;}
+        if (!isQueueProcessId(id) || await exists(id)) {return false;}
         try {
             await post(base(), `/api/queue/${encodeURIComponent(toTaskId(id))}`, 'GET');
             return true;
@@ -457,8 +457,16 @@ export function registerChatService(router: ConnectRouter, deps: ChatServiceDeps
         }
     }
 
+    /** Whether a chat exists, without reading its whole transcript. */
+    async function exists(id: string): Promise<boolean> {
+        if (typeof store.getProcessHistory === 'function') {
+            return !!(await store.getProcessHistory(id, undefined, { limit: 1 }));
+        }
+        return !!(await store.getProcess(id));
+    }
+
     async function isLive(id: string): Promise<boolean> {
-        return !!(await store.getProcess(id)) || await queuedTask(id);
+        return await exists(id) || await queuedTask(id);
     }
 
     async function load(id: string): Promise<{ chat: Chat; process: AIProcess }> {

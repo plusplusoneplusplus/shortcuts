@@ -1006,3 +1006,127 @@ fn process_pages_read_in_activity_order_with_limit_and_offset() {
     assert_eq!(json[0]["process"]["id"], "p-0");
     assert_eq!(json[0]["turns"], serde_json::json!([]));
 }
+
+#[test]
+fn synchronous_reads_use_the_read_pool_while_another_thread_holds_the_writer() {
+    use std::sync::mpsc;
+    use std::time::{Duration, Instant};
+
+    let directory = tempdir().unwrap();
+    let path = directory.path().join("busy-writer.db");
+    let database = Database::open(&path, false).unwrap();
+    database
+        .exec(
+            "PRAGMA journal_mode=WAL; CREATE TABLE items (id INTEGER PRIMARY KEY, name TEXT);
+             INSERT INTO items (name) VALUES ('committed')",
+        )
+        .unwrap();
+
+    // Another thread opens a write transaction and keeps the writer.
+    let (started, wait_started) = mpsc::channel();
+    let (release, wait_release) = mpsc::channel::<()>();
+    let writer = database.clone();
+    let holder = std::thread::spawn(move || {
+        writer
+            .transaction(|| {
+                writer
+                    .prepare("INSERT INTO items (name) VALUES ('uncommitted')")
+                    .run(&Parameters::None)?;
+                started.send(()).unwrap();
+                wait_release.recv().unwrap();
+                Ok(())
+            })
+            .unwrap();
+    });
+    wait_started.recv().unwrap();
+
+    // Reads return at once and see only committed rows.
+    let begin = Instant::now();
+    let rows =
+        database.prepare("SELECT name FROM items ORDER BY id").all(&Parameters::None).unwrap();
+    let first =
+        database.prepare("  select count(*) AS n FROM items").get(&Parameters::None).unwrap();
+    assert!(begin.elapsed() < Duration::from_secs(2), "read waited for the writer");
+    assert_eq!(rows.len(), 1);
+    assert_eq!(rows[0]["name"], Value::Text("committed".into()));
+    assert_eq!(first.unwrap()["n"], Value::Integer(1));
+
+    release.send(()).unwrap();
+    holder.join().unwrap();
+    let rows = database.prepare("SELECT name FROM items").all(&Parameters::None).unwrap();
+    assert_eq!(rows.len(), 2);
+}
+
+#[test]
+fn reads_inside_this_threads_transaction_see_its_own_writes() {
+    let directory = tempdir().unwrap();
+    let database = Database::open(directory.path().join("own-tx.db"), false).unwrap();
+    database.exec("PRAGMA journal_mode=WAL; CREATE TABLE items (id INTEGER PRIMARY KEY)").unwrap();
+    database
+        .transaction(|| {
+            database.prepare("INSERT INTO items DEFAULT VALUES").run(&Parameters::None)?;
+            let count =
+                database.prepare("SELECT count(*) AS n FROM items").get(&Parameters::None)?;
+            assert_eq!(count.unwrap()["n"], Value::Integer(1));
+            Ok(())
+        })
+        .unwrap();
+}
+
+#[test]
+fn writes_through_get_still_wait_for_the_writer() {
+    use std::sync::mpsc;
+    use std::time::Duration;
+
+    let directory = tempdir().unwrap();
+    let database = Database::open(directory.path().join("returning.db"), false).unwrap();
+    database.exec("PRAGMA journal_mode=WAL; CREATE TABLE items (id INTEGER PRIMARY KEY)").unwrap();
+    let (started, wait_started) = mpsc::channel();
+    let writer = database.clone();
+    let holder = std::thread::spawn(move || {
+        writer
+            .transaction(|| {
+                started.send(()).unwrap();
+                std::thread::sleep(Duration::from_millis(200));
+                Ok(())
+            })
+            .unwrap();
+    });
+    wait_started.recv().unwrap();
+    let row = database
+        .prepare("INSERT INTO items DEFAULT VALUES RETURNING id")
+        .get(&Parameters::None)
+        .unwrap();
+    assert_eq!(row.unwrap()["id"], Value::Integer(1));
+    holder.join().unwrap();
+}
+
+#[test]
+fn process_database_checkpoints_the_wal_in_the_background() {
+    use coc_native_core::store::schema;
+    use std::time::{Duration, Instant};
+
+    let directory = tempdir().unwrap();
+    let path = directory.path().join("checkpoint.db");
+    let database = Database::open(&path, false).unwrap();
+    schema::initialize(&database).unwrap();
+    // Initializing twice starts one thread.
+    schema::initialize(&database).unwrap();
+    let auto = database.pragma("wal_autocheckpoint").unwrap();
+    assert_eq!(auto[0]["wal_autocheckpoint"], Value::Integer(0));
+
+    database
+        .exec("CREATE TABLE filler (body TEXT); INSERT INTO filler SELECT hex(randomblob(2000)) FROM (WITH RECURSIVE n(x) AS (SELECT 1 UNION ALL SELECT x+1 FROM n WHERE x < 500) SELECT x FROM n)")
+        .unwrap();
+    let deadline = Instant::now() + Duration::from_secs(15);
+    loop {
+        // Only the background thread copies pages into the main file now.
+        let main_size = fs::metadata(&path).unwrap().len();
+        if main_size > 500 * 2000 {
+            break;
+        }
+        assert!(Instant::now() < deadline, "the WAL was never checkpointed");
+        std::thread::sleep(Duration::from_millis(200));
+    }
+    database.close().unwrap();
+}
