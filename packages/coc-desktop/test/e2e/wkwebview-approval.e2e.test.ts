@@ -8,7 +8,7 @@ import { createRequire } from 'node:module';
 import { fileURLToPath } from 'node:url';
 
 const here = path.dirname(fileURLToPath(import.meta.url));
-// The real helper: an explicit path, else the local debug build (`cargo build -p skiff`),
+// The real helper: an explicit path, else the local debug build (the debug skiff build in coc-native/rust/target),
 // else the binary `build:native` stages (CI's artifact).
 const helper = process.env.COC_WKWEBVIEW_PATH || [
     path.join(here, '../../../coc-native/rust/target/debug/skiff'),
