@@ -78,6 +78,7 @@ export async function resolveRepoGroupChatContext(
         const files = localSandboxProjectFiles(store, effectiveDataDir, workspaceId);
         const sections = [
             ...(available ? [available] : []),
+            ...(sandboxHasWritableRepo(store, workspaceId) ? [SANDBOX_PULL_REQUESTS_SECTION] : []),
             ...(instructions ? [instructionsSection(instructions)] : []),
             ...(files ? [files.section] : []),
         ];
@@ -132,6 +133,16 @@ export async function resolveRepoGroupChatContext(
         additionalDirectories: policy.writableDirectories,
         readOnlyDirectories: policy.readOnlyDirectories,
     };
+}
+
+/** How a sandbox chat opens PRs, and what happens to the sandbox once they merge. */
+export const SANDBOX_PULL_REQUESTS_SECTION = 'This chat runs in a sandbox. When you open a pull request, use the create_pull_request tool, '
+    + 'never `gh pr create`, the provider API or a web page: the tool links the PR to this thread. Once every PR from this '
+    + 'sandbox has merged or closed and the thread is idle, CoC closes the sandbox to free its slot (the branch is kept, '
+    + 'and a new message brings it back).';
+
+function sandboxHasWritableRepo(store: ProcessStore, workspaceId: string): boolean {
+    return (readSandboxRecordByWorkspace(store, workspaceId)?.repos ?? []).some(repo => !repo.readOnly);
 }
 
 /** The project repos a sandbox has not checked out yet, and how to add one. */
