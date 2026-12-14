@@ -4,11 +4,12 @@ import { create, fromJson, type MessageInitShape } from '@bufbuild/protobuf';
 import { timestampFromDate, ValueSchema } from '@bufbuild/protobuf/wkt';
 import { Code, ConnectError, type ConnectRouter } from '@connectrpc/connect';
 import {
-    API_VERSION, GetServerResponseSchema, ServerSchema, ServerService, servedMethods,
+    API_VERSION, GetServerResponseSchema, ServerSchema, ServerService, servedMethods, VoiceSchema, type Voice,
     type DistributionSchema, type GetTokenUsageResponseSchema, type GetTurnPerformanceResponseSchema, type TokenUsageSchema,
 } from '@plusplusoneplusplus/coc-api';
 import type { TokenUsageStatsResponse, TurnPerformanceStatsResponse } from '@plusplusoneplusplus/forge';
 import { InvalidGroupByError, type StatsOps } from '../admin/stats-ops';
+import { VoiceOpError, type VoiceModelsResponse, type VoiceOps, type VoiceStatus } from '../voice/voice-ops';
 
 type ForgeTokenUsage = TokenUsageStatsResponse['entries'][number]['dayTotal'];
 type ForgeDistribution = TurnPerformanceStatsResponse['groups'][number]['ttftMs'];
@@ -31,6 +32,8 @@ export interface ServerServiceDeps {
     chatCount?: () => Promise<number>;
     /** Token usage and turn performance aggregates. */
     stats?: StatsOps;
+    /** Voice dictation (voice/voice-ops.ts); the voice RPCs are Unimplemented without it. */
+    voice?: VoiceOps;
 }
 
 /** The commit this build was made from ("dev" when build-info.ts was not generated). */
@@ -147,6 +150,86 @@ export function registerServerService(router: ConnectRouter, deps: ServerService
                 throw error;
             }
         },
+
+        async getVoice() {
+            const ops = voiceOps();
+            return { voice: toVoice(await ops.status(), ops.models()) };
+        },
+
+        async installVoice(req) {
+            const ops = voiceOps();
+            const models = voiceCall(() => ops.install(req.model));
+            return { voice: toVoice(await ops.status(), models) };
+        },
+
+        async deleteVoiceModel(req) {
+            const ops = voiceOps();
+            const models = voiceCall(() => ops.deleteModel(req.model));
+            return { voice: toVoice(await ops.status(), models) };
+        },
+
+        async transcribeVoice(req) {
+            const ops = voiceOps();
+            try {
+                return { text: await ops.transcribe(Buffer.from(req.audio)) };
+            } catch (error) {
+                throw voiceError(error);
+            }
+        },
+    });
+
+    function voiceOps(): VoiceOps {
+        if (!deps.voice) {throw new ConnectError('voice dictation is not available on this server', Code.Unimplemented);}
+        return deps.voice;
+    }
+}
+
+const VOICE_CODES: Record<VoiceOpError['kind'], Code> = {
+    disabled: Code.FailedPrecondition,
+    invalid: Code.InvalidArgument,
+    busy: Code.AlreadyExists,
+    downloading: Code.FailedPrecondition,
+    engine: Code.Unavailable,
+    failed: Code.Internal,
+};
+
+function voiceError(error: unknown): unknown {
+    return error instanceof VoiceOpError ? new ConnectError(error.message, VOICE_CODES[error.kind]) : error;
+}
+
+function voiceCall<T>(work: () => T): T {
+    try {
+        return work();
+    } catch (error) {
+        throw voiceError(error);
+    }
+}
+
+/** Status and the model catalog as one Voice. */
+export function toVoice(status: VoiceStatus, models: VoiceModelsResponse): Voice {
+    const bytes = (n: number | undefined) => BigInt(n ?? 0);
+    return create(VoiceSchema, {
+        enabled: status.enabled,
+        engine: status.engine,
+        ready: status.ready,
+        live: status.live,
+        model: status.model ?? '',
+        modelDownloaded: status.modelDownloaded ?? false,
+        ...(status.download ? { download: { receivedBytes: bytes(status.download.receivedBytes), totalBytes: bytes(status.download.totalBytes) } } : {}),
+        problem: status.problem ?? models.problem ?? '',
+        binary: models.binary ?? '',
+        installer: models.installer,
+        homebrewInstallCommand: models.homebrewInstallCommand ?? '',
+        ...(models.install ? { install: {
+            status: models.install.status, step: models.install.step,
+            receivedBytes: bytes(models.install.receivedBytes), totalBytes: bytes(models.install.totalBytes), error: models.install.error ?? '',
+        } } : {}),
+        models: models.models.map(m => ({
+            id: m.id, sizeMb: m.sizeMB, englishOnly: m.englishOnly, note: m.note, recommended: m.recommended, downloaded: m.downloaded,
+            sizeBytes: bytes(m.sizeBytes),
+            ...(m.download ? { download: { receivedBytes: bytes(m.download.receivedBytes), totalBytes: bytes(m.download.totalBytes) } } : {}),
+            error: m.error ?? '',
+        })),
     });
 }
 

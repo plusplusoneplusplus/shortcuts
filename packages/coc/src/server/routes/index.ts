@@ -52,7 +52,7 @@ import { createTasksFileOps, type TasksFileOps } from '../tasks/tasks-file-ops';
 import { registerTaskGenerationRoutes } from '../tasks/task-generation-handler';
 import { registerPromptRoutes } from '../prompts/prompt-handler';
 import { registerLanguageServerRoutes } from '../language-servers';
-import { registerVoiceRoutes } from '../voice/voice-routes';
+import { createVoiceOps, type VoiceOps } from '../voice/voice-ops';
 import { registerAdminRoutes, type AdminDataOps } from '../admin/admin-handler';
 import { createTaskCommentKind } from '../tasks/comments/task-comments-handler';
 import { createDiffCommentKind } from '../tasks/comments/diff-comments-handler';
@@ -306,6 +306,7 @@ export interface RpcRouteDeps {
     stats: StatsOps;
     tasks: TasksFileOps;
     turnActions: TurnActions;
+    voice: VoiceOps;
     workItems: WorkItemOps;
 }
 
@@ -767,7 +768,7 @@ export function registerAllRoutes(routes: Route[], opts: RegisterRoutesOptions):
 
     registerTaskGenerationRoutes(routes, store, bridge, resolvedAiService, dataDir, prepareEnqueueTask);
     registerPromptRoutes(routes, store);
-    registerVoiceRoutes(routes, {
+    const voiceOps = createVoiceOps({
         dataDir,
         getConfig: () => (opts.runtimeConfigService?.config ?? opts.resolvedConfig)?.voice,
     });
@@ -1559,6 +1560,7 @@ export function registerAllRoutes(routes: Route[], opts: RegisterRoutesOptions):
             tasks: taskOps,
             pullRequestActions,
             workItems: workItemArea.ops,
+            voice: voiceOps,
             queue: queueOps,
             chatGroups: taskGroupService,
             repoFiles: { tree: repoTreeService, isDeleteEnabled: () => (opts.runtimeConfigService?.config ?? opts.resolvedConfig)?.features?.explorerDelete !== false },
