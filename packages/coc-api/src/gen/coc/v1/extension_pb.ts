@@ -12,7 +12,7 @@ import type { JsonObject, Message } from "@bufbuild/protobuf";
  * Describes the file coc/v1/extension.proto.
  */
 export const file_coc_v1_extension: GenFile = /*@__PURE__*/
-  fileDesc("ChZjb2MvdjEvZXh0ZW5zaW9uLnByb3RvEgZjb2MudjEiVAoNSW5zdGFsbFJlc3VsdBIMCgRuYW1lGAEgASgJEiUKBmFjdGlvbhgCIAEoDjIVLmNvYy52MS5JbnN0YWxsQWN0aW9uEg4KBnJlYXNvbhgDIAEoCSK1CQoJRXh0ZW5zaW9uEgoKAmlkGAEgASgJEiMKBGtpbmQYAiABKA4yFS5jb2MudjEuRXh0ZW5zaW9uS2luZBIMCgRuYW1lGAMgASgJEhMKC2Rlc2NyaXB0aW9uGAQgASgJEg8KB3ZlcnNpb24YBSABKAkSDgoGc291cmNlGAYgASgJEhEKCWluc3RhbGxlZBgHIAEoCBIRCglzdXBwb3J0ZWQYCCABKAgSLgoKdXBkYXRlZF9hdBgJIAEoCzIaLmdvb2dsZS5wcm90b2J1Zi5UaW1lc3RhbXASEwoLbWFya2V0cGxhY2UYCiABKAkSEAoIY2F0ZWdvcnkYCyABKAkSEQoJcHJvdmlkZXJzGAwgAygJEg8KB2VuYWJsZWQYDSABKAgSMAoOZ2xvYmFsX3NldHRpbmcYDiABKA4yGC5jb2MudjEuRXh0ZW5zaW9uU2V0dGluZxIxCg9wcm9qZWN0X3NldHRpbmcYDyABKA4yGC5jb2MudjEuRXh0ZW5zaW9uU2V0dGluZxIuCgxjaGF0X3NldHRpbmcYECABKA4yGC5jb2MudjEuRXh0ZW5zaW9uU2V0dGluZxIOCgZza2lsbHMYESADKAkSEAoIY29tbWFuZHMYEiADKAkSDgoGYWdlbnRzGBMgAygJEhMKC21jcF9zZXJ2ZXJzGBQgAygJEg0KBWhvb2tzGBUgASgIEhMKC2xzcF9zZXJ2ZXJzGBsgASgIEhAKCHByb2dyYW1zGBwgASgIEhYKDnVwZGF0ZV92ZXJzaW9uGBYgASgJEhwKFHVwZGF0ZV9uZWVkc19jb25maXJtGBcgASgIEi0KC2F1dG9fdXBkYXRlGBggASgOMhguY29jLnYxLkV4dGVuc2lvblNldHRpbmcSFAoMcGx1Z2luX2NvdW50GBkgASgFEhQKDGZldGNoZWRfd2l0aBgaIAEoCRIjCgZvcmlnaW4YHSABKA4yEy5jb2MudjEuU2tpbGxPcmlnaW4SFgoOb3JpZ2luX3JlcG9faWQYHiABKAkSGAoQb3JpZ2luX3JlcG9fbmFtZRgfIAEoCRIuCgxyZXBvX3NldHRpbmcYICABKA4yGC5jb2MudjEuRXh0ZW5zaW9uU2V0dGluZxIMCgRwYXRoGCEgASgJEgwKBGJvZHkYIiABKAkSEgoKcmVmZXJlbmNlcxgjIAMoCRIPCgdzY3JpcHRzGCQgAygJEhUKDXJlbGF0aXZlX3BhdGgYJSABKAkSEQoJdmFyaWFibGVzGCYgAygJEg4KBm91dHB1dBgnIAMoCRIwCg1mb2xkZXJfc3RhdHVzGCggASgOMhkuY29jLnYxLlNraWxsRm9sZGVyU3RhdHVzEhMKC3NraWxsX2NvdW50GCkgASgFEgwKBG5vdGUYKiABKAkSDgoGZ2xvYmFsGCsgASgIEhIKCmNvbmZpZ3VyZWQYLCABKAkSLQoLYXV0b19kZXRlY3QYLSABKA4yGC5jb2MudjEuRXh0ZW5zaW9uU2V0dGluZxIeCgNtY3AYLiABKAsyES5jb2MudjEuTWNwU2VydmVyEiUKCm1jcF9wb2xpY3kYLyABKAsyES5jb2MudjEuTWNwUG9saWN5Ii8KCU1jcE1lbWJlchIUCgx3b3Jrc3BhY2VfaWQYASABKAkSDAoEbmFtZRgCIAEoCSJaCgdNY3BUb29sEgwKBG5hbWUYASABKAkSEwoLZGVzY3JpcHRpb24YAiABKAkSLAoMaW5wdXRfc2NoZW1hGAMgASgLMhYuZ29vZ2xlLnByb3RvYnVmLlZhbHVlIt8ECglNY3BTZXJ2ZXISEQoJdHJhbnNwb3J0GAEgASgJEg8KB2NvbW1hbmQYAiABKAkSCwoDdXJsGAMgASgJEgwKBGFyZ3MYBCADKAkSJwoDZW52GAUgAygLMhouY29jLnYxLk1jcFNlcnZlci5FbnZFbnRyeRISCgp0b29sX3Njb3BlGAYgASgJEg4KBnNvdXJjZRgHIAEoCRIVCg1vdmVycmlkZGVuX2J5GAggASgJEhEKCWVmZmVjdGl2ZRgJIAEoCBIOCgZzdGF0dXMYCiABKAkSEwoLYXV0aF9zdGF0dXMYCyABKAkSFwoPYXV0aF9leHBpcmVzX2F0GAwgASgDEiEKBm1lbWJlchgNIAEoCzIRLmNvYy52MS5NY3BNZW1iZXISJgoLc2hhcmVkX3dpdGgYDiADKAsyES5jb2MudjEuTWNwTWVtYmVyEiQKCWNvbmZsaWN0cxgPIAMoCzIRLmNvYy52MS5NY3BNZW1iZXISEAoIZW52X2tleXMYECADKAkSKQoIcmF3X2pzb24YESABKAsyFy5nb29nbGUucHJvdG9idWYuU3RydWN0EhgKEGRpc2NvdmVyeV9zdGF0dXMYEiABKAkSHgoFdG9vbHMYEyADKAsyDy5jb2MudjEuTWNwVG9vbBIXCg9kaXNjb3ZlcnlfZXJyb3IYFCABKAkSHAoUZGlzY292ZXJ5X2Vycm9yX2tpbmQYFSABKAkSEwoLc2VydmVyX25hbWUYFiABKAkaKgoIRW52RW50cnkSCwoDa2V5GAEgASgJEg0KBXZhbHVlGAIgASgJOgI4ASIdCgxNY3BUb29sTmFtZXMSDQoFbmFtZXMYASADKAki4QEKCU1jcFBvbGljeRIaChJzZXJ2ZXJzX3Jlc3RyaWN0ZWQYASABKAgSFwoPZW5hYmxlZF9zZXJ2ZXJzGAIgAygJEhgKEHRvb2xzX3Jlc3RyaWN0ZWQYAyABKAgSOgoNZW5hYmxlZF90b29scxgEIAMoCzIjLmNvYy52MS5NY3BQb2xpY3kuRW5hYmxlZFRvb2xzRW50cnkaSQoRRW5hYmxlZFRvb2xzRW50cnkSCwoDa2V5GAEgASgJEiMKBXZhbHVlGAIgASgLMhQuY29jLnYxLk1jcFRvb2xOYW1lczoCOAEi7AEKCU1jcFNvdXJjZRINCgVzY29wZRgBIAEoCRITCgtjb25maWdfcGF0aBgCIAEoCRITCgtmaWxlX2V4aXN0cxgDIAEoCBIPCgdzdWNjZXNzGAQgASgIEg0KBWVycm9yGAUgASgJEiIKB3NlcnZlcnMYBiADKAsyES5jb2MudjEuRXh0ZW5zaW9uEiEKBm1lbWJlchgHIAEoCzIRLmNvYy52MS5NY3BNZW1iZXISDQoFc3RhbGUYCCABKAgSFAoMc3RhbGVfcmVhc29uGAkgASgJEhoKEmRpc2FibGVkX2J5X21lbWJlchgKIAMoCSLGAQoVTGlzdEV4dGVuc2lvbnNSZXF1ZXN0EiQKBWtpbmRzGAEgAygOMhUuY29jLnYxLkV4dGVuc2lvbktpbmQSEgoKcHJvamVjdF9pZBgCIAEoCRIPCgdjaGF0X2lkGAMgASgJEhEKCWF2YWlsYWJsZRgEIAEoCBIVCg1jaGVja191cGRhdGVzGAUgASgIEg8KB3JlcG9faWQYBiABKAkSDwoHcmVmcmVzaBgHIAEoCBIWCg5kaXNjb3Zlcl90b29scxgIIAEoCCLTAQoWTGlzdEV4dGVuc2lvbnNSZXNwb25zZRIlCgpleHRlbnNpb25zGAEgAygLMhEuY29jLnYxLkV4dGVuc2lvbhITCgthdXRvX3VwZGF0ZRgCIAEoCBITCgthdXRvX2RldGVjdBgDIAEoCBIlCgptY3BfcG9saWN5GAQgASgLMhEuY29jLnYxLk1jcFBvbGljeRImCgttY3Bfc291cmNlcxgFIAMoCzIRLmNvYy52MS5NY3BTb3VyY2USGQoRbWNwX21lbWJlcnNfZXJyb3IYBiABKAkiagoTR2V0RXh0ZW5zaW9uUmVxdWVzdBIKCgJpZBgBIAEoCRISCgpwcm9qZWN0X2lkGAIgASgJEg8KB2NoYXRfaWQYAyABKAkSDwoHcmVwb19pZBgEIAEoCRIRCglmaWxlX3BhdGgYBSABKAkiZQoUR2V0RXh0ZW5zaW9uUmVzcG9uc2USJAoJZXh0ZW5zaW9uGAEgASgLMhEuY29jLnYxLkV4dGVuc2lvbhIUCgxmaWxlX2NvbnRlbnQYAiABKAkSEQoJZmlsZV9zaXplGAMgASgDIrYBChdJbnN0YWxsRXh0ZW5zaW9uUmVxdWVzdBIjCgRraW5kGAEgASgOMhUuY29jLnYxLkV4dGVuc2lvbktpbmQSDgoGc291cmNlGAIgASgJEg8KB3JlcG9faWQYAyABKAkSDQoFbmFtZXMYBCADKAkSDwoHcmVwbGFjZRgFIAEoCBIPCgdkcnlfcnVuGAYgASgIEiQKCWV4dGVuc2lvbhgHIAEoCzIRLmNvYy52MS5FeHRlbnNpb24ijwEKGEluc3RhbGxFeHRlbnNpb25SZXNwb25zZRIkCglleHRlbnNpb24YASABKAsyES5jb2MudjEuRXh0ZW5zaW9uEiUKCmV4dGVuc2lvbnMYAiADKAsyES5jb2MudjEuRXh0ZW5zaW9uEiYKB3Jlc3VsdHMYAyADKAsyFS5jb2MudjEuSW5zdGFsbFJlc3VsdCKlAQoWVXBkYXRlRXh0ZW5zaW9uUmVxdWVzdBIkCglleHRlbnNpb24YASABKAsyES5jb2MudjEuRXh0ZW5zaW9uEi8KC3VwZGF0ZV9tYXNrGAIgASgLMhouZ29vZ2xlLnByb3RvYnVmLkZpZWxkTWFzaxISCgpwcm9qZWN0X2lkGAMgASgJEg8KB2NoYXRfaWQYBCABKAkSDwoHcmVwb19pZBgFIAEoCSI/ChdVcGRhdGVFeHRlbnNpb25SZXNwb25zZRIkCglleHRlbnNpb24YASABKAsyES5jb2MudjEuRXh0ZW5zaW9uIlkKFkRlbGV0ZUV4dGVuc2lvblJlcXVlc3QSCgoCaWQYASABKAkSDQoFZm9yY2UYAiABKAgSEwoLZGVsZXRlX2RhdGEYAyABKAgSDwoHcmVwb19pZBgEIAEoCSIZChdEZWxldGVFeHRlbnNpb25SZXNwb25zZSrEAQoNRXh0ZW5zaW9uS2luZBIeChpFWFRFTlNJT05fS0lORF9VTlNQRUNJRklFRBAAEhkKFUVYVEVOU0lPTl9LSU5EX1BMVUdJThABEh4KGkVYVEVOU0lPTl9LSU5EX01BUktFVFBMQUNFEAISGAoURVhURU5TSU9OX0tJTkRfU0tJTEwQAxIfChtFWFRFTlNJT05fS0lORF9TS0lMTF9GT0xERVIQBBIdChlFWFRFTlNJT05fS0lORF9NQ1BfU0VSVkVSEAUqlwIKC1NraWxsT3JpZ2luEhwKGFNLSUxMX09SSUdJTl9VTlNQRUNJRklFRBAAEhcKE1NLSUxMX09SSUdJTl9HTE9CQUwQARIVChFTS0lMTF9PUklHSU5fUkVQTxACEhgKFFNLSUxMX09SSUdJTl9CVU5ETEVEEAMSHAoYU0tJTExfT1JJR0lOX0xJTktFRF9SRVBPEAQSHQoZU0tJTExfT1JJR0lOX1BST0pFQ1RfUkVQTxAFEh0KGVNLSUxMX09SSUdJTl9FWFRSQV9GT0xERVIQBhIkCiBTS0lMTF9PUklHSU5fR0xPQkFMX0VYVFJBX0ZPTERFUhAHEh4KGlNLSUxMX09SSUdJTl9BVVRPX0RFVEVDVEVEEAgqwAEKEVNraWxsRm9sZGVyU3RhdHVzEiMKH1NLSUxMX0ZPTERFUl9TVEFUVVNfVU5TUEVDSUZJRUQQABIhCh1TS0lMTF9GT0xERVJfU1RBVFVTX0FWQUlMQUJMRRABEiEKHVNLSUxMX0ZPTERFUl9TVEFUVVNfTk9fU0tJTExTEAISHwobU0tJTExfRk9MREVSX1NUQVRVU19NSVNTSU5HEAMSHwobU0tJTExfRk9MREVSX1NUQVRVU19TS0lQUEVEEAQqoQEKDUluc3RhbGxBY3Rpb24SHgoaSU5TVEFMTF9BQ1RJT05fVU5TUEVDSUZJRUQQABIcChhJTlNUQUxMX0FDVElPTl9JTlNUQUxMRUQQARIbChdJTlNUQUxMX0FDVElPTl9SRVBMQUNFRBACEhoKFklOU1RBTExfQUNUSU9OX1NLSVBQRUQQAxIZChVJTlNUQUxMX0FDVElPTl9GQUlMRUQQBCpqChBFeHRlbnNpb25TZXR0aW5nEiEKHUVYVEVOU0lPTl9TRVRUSU5HX1VOU1BFQ0lGSUVEEAASGAoURVhURU5TSU9OX1NFVFRJTkdfT04QARIZChVFWFRFTlNJT05fU0VUVElOR19PRkYQAjKtAwoQRXh0ZW5zaW9uU2VydmljZRJPCg5MaXN0RXh0ZW5zaW9ucxIdLmNvYy52MS5MaXN0RXh0ZW5zaW9uc1JlcXVlc3QaHi5jb2MudjEuTGlzdEV4dGVuc2lvbnNSZXNwb25zZRJJCgxHZXRFeHRlbnNpb24SGy5jb2MudjEuR2V0RXh0ZW5zaW9uUmVxdWVzdBocLmNvYy52MS5HZXRFeHRlbnNpb25SZXNwb25zZRJVChBJbnN0YWxsRXh0ZW5zaW9uEh8uY29jLnYxLkluc3RhbGxFeHRlbnNpb25SZXF1ZXN0GiAuY29jLnYxLkluc3RhbGxFeHRlbnNpb25SZXNwb25zZRJSCg9VcGRhdGVFeHRlbnNpb24SHi5jb2MudjEuVXBkYXRlRXh0ZW5zaW9uUmVxdWVzdBofLmNvYy52MS5VcGRhdGVFeHRlbnNpb25SZXNwb25zZRJSCg9EZWxldGVFeHRlbnNpb24SHi5jb2MudjEuRGVsZXRlRXh0ZW5zaW9uUmVxdWVzdBofLmNvYy52MS5EZWxldGVFeHRlbnNpb25SZXNwb25zZWIGcHJvdG8z", [file_google_protobuf_field_mask, file_google_protobuf_struct, file_google_protobuf_timestamp]);
+  fileDesc("ChZjb2MvdjEvZXh0ZW5zaW9uLnByb3RvEgZjb2MudjEiVAoNSW5zdGFsbFJlc3VsdBIMCgRuYW1lGAEgASgJEiUKBmFjdGlvbhgCIAEoDjIVLmNvYy52MS5JbnN0YWxsQWN0aW9uEg4KBnJlYXNvbhgDIAEoCSLVCQoJRXh0ZW5zaW9uEgoKAmlkGAEgASgJEiMKBGtpbmQYAiABKA4yFS5jb2MudjEuRXh0ZW5zaW9uS2luZBIMCgRuYW1lGAMgASgJEhMKC2Rlc2NyaXB0aW9uGAQgASgJEg8KB3ZlcnNpb24YBSABKAkSDgoGc291cmNlGAYgASgJEhEKCWluc3RhbGxlZBgHIAEoCBIRCglzdXBwb3J0ZWQYCCABKAgSLgoKdXBkYXRlZF9hdBgJIAEoCzIaLmdvb2dsZS5wcm90b2J1Zi5UaW1lc3RhbXASEwoLbWFya2V0cGxhY2UYCiABKAkSEAoIY2F0ZWdvcnkYCyABKAkSEQoJcHJvdmlkZXJzGAwgAygJEg8KB2VuYWJsZWQYDSABKAgSMAoOZ2xvYmFsX3NldHRpbmcYDiABKA4yGC5jb2MudjEuRXh0ZW5zaW9uU2V0dGluZxIxCg9wcm9qZWN0X3NldHRpbmcYDyABKA4yGC5jb2MudjEuRXh0ZW5zaW9uU2V0dGluZxIuCgxjaGF0X3NldHRpbmcYECABKA4yGC5jb2MudjEuRXh0ZW5zaW9uU2V0dGluZxIOCgZza2lsbHMYESADKAkSEAoIY29tbWFuZHMYEiADKAkSDgoGYWdlbnRzGBMgAygJEhMKC21jcF9zZXJ2ZXJzGBQgAygJEg0KBWhvb2tzGBUgASgIEhMKC2xzcF9zZXJ2ZXJzGBsgASgIEhAKCHByb2dyYW1zGBwgASgIEhYKDnVwZGF0ZV92ZXJzaW9uGBYgASgJEhwKFHVwZGF0ZV9uZWVkc19jb25maXJtGBcgASgIEi0KC2F1dG9fdXBkYXRlGBggASgOMhguY29jLnYxLkV4dGVuc2lvblNldHRpbmcSFAoMcGx1Z2luX2NvdW50GBkgASgFEhQKDGZldGNoZWRfd2l0aBgaIAEoCRIjCgZvcmlnaW4YHSABKA4yEy5jb2MudjEuU2tpbGxPcmlnaW4SFgoOb3JpZ2luX3JlcG9faWQYHiABKAkSGAoQb3JpZ2luX3JlcG9fbmFtZRgfIAEoCRIuCgxyZXBvX3NldHRpbmcYICABKA4yGC5jb2MudjEuRXh0ZW5zaW9uU2V0dGluZxIMCgRwYXRoGCEgASgJEgwKBGJvZHkYIiABKAkSEgoKcmVmZXJlbmNlcxgjIAMoCRIPCgdzY3JpcHRzGCQgAygJEhUKDXJlbGF0aXZlX3BhdGgYJSABKAkSEQoJdmFyaWFibGVzGCYgAygJEg4KBm91dHB1dBgnIAMoCRIwCg1mb2xkZXJfc3RhdHVzGCggASgOMhkuY29jLnYxLlNraWxsRm9sZGVyU3RhdHVzEhMKC3NraWxsX2NvdW50GCkgASgFEgwKBG5vdGUYKiABKAkSDgoGZ2xvYmFsGCsgASgIEhIKCmNvbmZpZ3VyZWQYLCABKAkSLQoLYXV0b19kZXRlY3QYLSABKA4yGC5jb2MudjEuRXh0ZW5zaW9uU2V0dGluZxIeCgNtY3AYLiABKAsyES5jb2MudjEuTWNwU2VydmVyEiUKCm1jcF9wb2xpY3kYLyABKAsyES5jb2MudjEuTWNwUG9saWN5Eh4KBnByb21wdBgwIAEoCzIOLmNvYy52MS5Qcm9tcHQiNQoGUHJvbXB0Eg0KBWdyb3VwGAEgASgJEg4KBnNvdXJjZRgCIAEoCRIMCgR0ZXh0GAMgASgJIi8KCU1jcE1lbWJlchIUCgx3b3Jrc3BhY2VfaWQYASABKAkSDAoEbmFtZRgCIAEoCSJaCgdNY3BUb29sEgwKBG5hbWUYASABKAkSEwoLZGVzY3JpcHRpb24YAiABKAkSLAoMaW5wdXRfc2NoZW1hGAMgASgLMhYuZ29vZ2xlLnByb3RvYnVmLlZhbHVlIt8ECglNY3BTZXJ2ZXISEQoJdHJhbnNwb3J0GAEgASgJEg8KB2NvbW1hbmQYAiABKAkSCwoDdXJsGAMgASgJEgwKBGFyZ3MYBCADKAkSJwoDZW52GAUgAygLMhouY29jLnYxLk1jcFNlcnZlci5FbnZFbnRyeRISCgp0b29sX3Njb3BlGAYgASgJEg4KBnNvdXJjZRgHIAEoCRIVCg1vdmVycmlkZGVuX2J5GAggASgJEhEKCWVmZmVjdGl2ZRgJIAEoCBIOCgZzdGF0dXMYCiABKAkSEwoLYXV0aF9zdGF0dXMYCyABKAkSFwoPYXV0aF9leHBpcmVzX2F0GAwgASgDEiEKBm1lbWJlchgNIAEoCzIRLmNvYy52MS5NY3BNZW1iZXISJgoLc2hhcmVkX3dpdGgYDiADKAsyES5jb2MudjEuTWNwTWVtYmVyEiQKCWNvbmZsaWN0cxgPIAMoCzIRLmNvYy52MS5NY3BNZW1iZXISEAoIZW52X2tleXMYECADKAkSKQoIcmF3X2pzb24YESABKAsyFy5nb29nbGUucHJvdG9idWYuU3RydWN0EhgKEGRpc2NvdmVyeV9zdGF0dXMYEiABKAkSHgoFdG9vbHMYEyADKAsyDy5jb2MudjEuTWNwVG9vbBIXCg9kaXNjb3ZlcnlfZXJyb3IYFCABKAkSHAoUZGlzY292ZXJ5X2Vycm9yX2tpbmQYFSABKAkSEwoLc2VydmVyX25hbWUYFiABKAkaKgoIRW52RW50cnkSCwoDa2V5GAEgASgJEg0KBXZhbHVlGAIgASgJOgI4ASIdCgxNY3BUb29sTmFtZXMSDQoFbmFtZXMYASADKAki4QEKCU1jcFBvbGljeRIaChJzZXJ2ZXJzX3Jlc3RyaWN0ZWQYASABKAgSFwoPZW5hYmxlZF9zZXJ2ZXJzGAIgAygJEhgKEHRvb2xzX3Jlc3RyaWN0ZWQYAyABKAgSOgoNZW5hYmxlZF90b29scxgEIAMoCzIjLmNvYy52MS5NY3BQb2xpY3kuRW5hYmxlZFRvb2xzRW50cnkaSQoRRW5hYmxlZFRvb2xzRW50cnkSCwoDa2V5GAEgASgJEiMKBXZhbHVlGAIgASgLMhQuY29jLnYxLk1jcFRvb2xOYW1lczoCOAEi7AEKCU1jcFNvdXJjZRINCgVzY29wZRgBIAEoCRITCgtjb25maWdfcGF0aBgCIAEoCRITCgtmaWxlX2V4aXN0cxgDIAEoCBIPCgdzdWNjZXNzGAQgASgIEg0KBWVycm9yGAUgASgJEiIKB3NlcnZlcnMYBiADKAsyES5jb2MudjEuRXh0ZW5zaW9uEiEKBm1lbWJlchgHIAEoCzIRLmNvYy52MS5NY3BNZW1iZXISDQoFc3RhbGUYCCABKAgSFAoMc3RhbGVfcmVhc29uGAkgASgJEhoKEmRpc2FibGVkX2J5X21lbWJlchgKIAMoCSLGAQoVTGlzdEV4dGVuc2lvbnNSZXF1ZXN0EiQKBWtpbmRzGAEgAygOMhUuY29jLnYxLkV4dGVuc2lvbktpbmQSEgoKcHJvamVjdF9pZBgCIAEoCRIPCgdjaGF0X2lkGAMgASgJEhEKCWF2YWlsYWJsZRgEIAEoCBIVCg1jaGVja191cGRhdGVzGAUgASgIEg8KB3JlcG9faWQYBiABKAkSDwoHcmVmcmVzaBgHIAEoCBIWCg5kaXNjb3Zlcl90b29scxgIIAEoCCLTAQoWTGlzdEV4dGVuc2lvbnNSZXNwb25zZRIlCgpleHRlbnNpb25zGAEgAygLMhEuY29jLnYxLkV4dGVuc2lvbhITCgthdXRvX3VwZGF0ZRgCIAEoCBITCgthdXRvX2RldGVjdBgDIAEoCBIlCgptY3BfcG9saWN5GAQgASgLMhEuY29jLnYxLk1jcFBvbGljeRImCgttY3Bfc291cmNlcxgFIAMoCzIRLmNvYy52MS5NY3BTb3VyY2USGQoRbWNwX21lbWJlcnNfZXJyb3IYBiABKAkiagoTR2V0RXh0ZW5zaW9uUmVxdWVzdBIKCgJpZBgBIAEoCRISCgpwcm9qZWN0X2lkGAIgASgJEg8KB2NoYXRfaWQYAyABKAkSDwoHcmVwb19pZBgEIAEoCRIRCglmaWxlX3BhdGgYBSABKAkiZQoUR2V0RXh0ZW5zaW9uUmVzcG9uc2USJAoJZXh0ZW5zaW9uGAEgASgLMhEuY29jLnYxLkV4dGVuc2lvbhIUCgxmaWxlX2NvbnRlbnQYAiABKAkSEQoJZmlsZV9zaXplGAMgASgDIrYBChdJbnN0YWxsRXh0ZW5zaW9uUmVxdWVzdBIjCgRraW5kGAEgASgOMhUuY29jLnYxLkV4dGVuc2lvbktpbmQSDgoGc291cmNlGAIgASgJEg8KB3JlcG9faWQYAyABKAkSDQoFbmFtZXMYBCADKAkSDwoHcmVwbGFjZRgFIAEoCBIPCgdkcnlfcnVuGAYgASgIEiQKCWV4dGVuc2lvbhgHIAEoCzIRLmNvYy52MS5FeHRlbnNpb24ijwEKGEluc3RhbGxFeHRlbnNpb25SZXNwb25zZRIkCglleHRlbnNpb24YASABKAsyES5jb2MudjEuRXh0ZW5zaW9uEiUKCmV4dGVuc2lvbnMYAiADKAsyES5jb2MudjEuRXh0ZW5zaW9uEiYKB3Jlc3VsdHMYAyADKAsyFS5jb2MudjEuSW5zdGFsbFJlc3VsdCKlAQoWVXBkYXRlRXh0ZW5zaW9uUmVxdWVzdBIkCglleHRlbnNpb24YASABKAsyES5jb2MudjEuRXh0ZW5zaW9uEi8KC3VwZGF0ZV9tYXNrGAIgASgLMhouZ29vZ2xlLnByb3RvYnVmLkZpZWxkTWFzaxISCgpwcm9qZWN0X2lkGAMgASgJEg8KB2NoYXRfaWQYBCABKAkSDwoHcmVwb19pZBgFIAEoCSI/ChdVcGRhdGVFeHRlbnNpb25SZXNwb25zZRIkCglleHRlbnNpb24YASABKAsyES5jb2MudjEuRXh0ZW5zaW9uIlkKFkRlbGV0ZUV4dGVuc2lvblJlcXVlc3QSCgoCaWQYASABKAkSDQoFZm9yY2UYAiABKAgSEwoLZGVsZXRlX2RhdGEYAyABKAgSDwoHcmVwb19pZBgEIAEoCSIZChdEZWxldGVFeHRlbnNpb25SZXNwb25zZSrfAQoNRXh0ZW5zaW9uS2luZBIeChpFWFRFTlNJT05fS0lORF9VTlNQRUNJRklFRBAAEhkKFUVYVEVOU0lPTl9LSU5EX1BMVUdJThABEh4KGkVYVEVOU0lPTl9LSU5EX01BUktFVFBMQUNFEAISGAoURVhURU5TSU9OX0tJTkRfU0tJTEwQAxIfChtFWFRFTlNJT05fS0lORF9TS0lMTF9GT0xERVIQBBIdChlFWFRFTlNJT05fS0lORF9NQ1BfU0VSVkVSEAUSGQoVRVhURU5TSU9OX0tJTkRfUFJPTVBUEAYqlwIKC1NraWxsT3JpZ2luEhwKGFNLSUxMX09SSUdJTl9VTlNQRUNJRklFRBAAEhcKE1NLSUxMX09SSUdJTl9HTE9CQUwQARIVChFTS0lMTF9PUklHSU5fUkVQTxACEhgKFFNLSUxMX09SSUdJTl9CVU5ETEVEEAMSHAoYU0tJTExfT1JJR0lOX0xJTktFRF9SRVBPEAQSHQoZU0tJTExfT1JJR0lOX1BST0pFQ1RfUkVQTxAFEh0KGVNLSUxMX09SSUdJTl9FWFRSQV9GT0xERVIQBhIkCiBTS0lMTF9PUklHSU5fR0xPQkFMX0VYVFJBX0ZPTERFUhAHEh4KGlNLSUxMX09SSUdJTl9BVVRPX0RFVEVDVEVEEAgqwAEKEVNraWxsRm9sZGVyU3RhdHVzEiMKH1NLSUxMX0ZPTERFUl9TVEFUVVNfVU5TUEVDSUZJRUQQABIhCh1TS0lMTF9GT0xERVJfU1RBVFVTX0FWQUlMQUJMRRABEiEKHVNLSUxMX0ZPTERFUl9TVEFUVVNfTk9fU0tJTExTEAISHwobU0tJTExfRk9MREVSX1NUQVRVU19NSVNTSU5HEAMSHwobU0tJTExfRk9MREVSX1NUQVRVU19TS0lQUEVEEAQqoQEKDUluc3RhbGxBY3Rpb24SHgoaSU5TVEFMTF9BQ1RJT05fVU5TUEVDSUZJRUQQABIcChhJTlNUQUxMX0FDVElPTl9JTlNUQUxMRUQQARIbChdJTlNUQUxMX0FDVElPTl9SRVBMQUNFRBACEhoKFklOU1RBTExfQUNUSU9OX1NLSVBQRUQQAxIZChVJTlNUQUxMX0FDVElPTl9GQUlMRUQQBCpqChBFeHRlbnNpb25TZXR0aW5nEiEKHUVYVEVOU0lPTl9TRVRUSU5HX1VOU1BFQ0lGSUVEEAASGAoURVhURU5TSU9OX1NFVFRJTkdfT04QARIZChVFWFRFTlNJT05fU0VUVElOR19PRkYQAjKtAwoQRXh0ZW5zaW9uU2VydmljZRJPCg5MaXN0RXh0ZW5zaW9ucxIdLmNvYy52MS5MaXN0RXh0ZW5zaW9uc1JlcXVlc3QaHi5jb2MudjEuTGlzdEV4dGVuc2lvbnNSZXNwb25zZRJJCgxHZXRFeHRlbnNpb24SGy5jb2MudjEuR2V0RXh0ZW5zaW9uUmVxdWVzdBocLmNvYy52MS5HZXRFeHRlbnNpb25SZXNwb25zZRJVChBJbnN0YWxsRXh0ZW5zaW9uEh8uY29jLnYxLkluc3RhbGxFeHRlbnNpb25SZXF1ZXN0GiAuY29jLnYxLkluc3RhbGxFeHRlbnNpb25SZXNwb25zZRJSCg9VcGRhdGVFeHRlbnNpb24SHi5jb2MudjEuVXBkYXRlRXh0ZW5zaW9uUmVxdWVzdBofLmNvYy52MS5VcGRhdGVFeHRlbnNpb25SZXNwb25zZRJSCg9EZWxldGVFeHRlbnNpb24SHi5jb2MudjEuRGVsZXRlRXh0ZW5zaW9uUmVxdWVzdBofLmNvYy52MS5EZWxldGVFeHRlbnNpb25SZXNwb25zZWIGcHJvdG8z", [file_google_protobuf_field_mask, file_google_protobuf_struct, file_google_protobuf_timestamp]);
 
 /**
  * @generated from message coc.v1.InstallResult
@@ -338,6 +338,13 @@ export type Extension = Message<"coc.v1.Extension"> & {
    * @generated from field: coc.v1.McpPolicy mcp_policy = 47;
    */
   mcpPolicy?: McpPolicy | undefined;
+
+  /**
+   * Prompts (name = title).
+   *
+   * @generated from field: coc.v1.Prompt prompt = 48;
+   */
+  prompt?: Prompt | undefined;
 };
 
 /**
@@ -346,6 +353,39 @@ export type Extension = Message<"coc.v1.Extension"> & {
  */
 export const ExtensionSchema: GenMessage<Extension> = /*@__PURE__*/
   messageDesc(file_coc_v1_extension, 1);
+
+/**
+ * @generated from message coc.v1.Prompt
+ */
+export type Prompt = Message<"coc.v1.Prompt"> & {
+  /**
+   * Where it is used, for grouping ("Pipeline", "UI", ...).
+   *
+   * @generated from field: string group = 1;
+   */
+  group: string;
+
+  /**
+   * The source file that defines it, for display.
+   *
+   * @generated from field: string source = 2;
+   */
+  source: string;
+
+  /**
+   * The prompt's text.
+   *
+   * @generated from field: string text = 3;
+   */
+  text: string;
+};
+
+/**
+ * Describes the message coc.v1.Prompt.
+ * Use `create(PromptSchema)` to create a new message.
+ */
+export const PromptSchema: GenMessage<Prompt> = /*@__PURE__*/
+  messageDesc(file_coc_v1_extension, 2);
 
 /**
  * @generated from message coc.v1.McpMember
@@ -367,7 +407,7 @@ export type McpMember = Message<"coc.v1.McpMember"> & {
  * Use `create(McpMemberSchema)` to create a new message.
  */
 export const McpMemberSchema: GenMessage<McpMember> = /*@__PURE__*/
-  messageDesc(file_coc_v1_extension, 2);
+  messageDesc(file_coc_v1_extension, 3);
 
 /**
  * @generated from message coc.v1.McpTool
@@ -396,7 +436,7 @@ export type McpTool = Message<"coc.v1.McpTool"> & {
  * Use `create(McpToolSchema)` to create a new message.
  */
 export const McpToolSchema: GenMessage<McpTool> = /*@__PURE__*/
-  messageDesc(file_coc_v1_extension, 3);
+  messageDesc(file_coc_v1_extension, 4);
 
 /**
  * @generated from message coc.v1.McpServer
@@ -549,7 +589,7 @@ export type McpServer = Message<"coc.v1.McpServer"> & {
  * Use `create(McpServerSchema)` to create a new message.
  */
 export const McpServerSchema: GenMessage<McpServer> = /*@__PURE__*/
-  messageDesc(file_coc_v1_extension, 4);
+  messageDesc(file_coc_v1_extension, 5);
 
 /**
  * @generated from message coc.v1.McpToolNames
@@ -566,7 +606,7 @@ export type McpToolNames = Message<"coc.v1.McpToolNames"> & {
  * Use `create(McpToolNamesSchema)` to create a new message.
  */
 export const McpToolNamesSchema: GenMessage<McpToolNames> = /*@__PURE__*/
-  messageDesc(file_coc_v1_extension, 5);
+  messageDesc(file_coc_v1_extension, 6);
 
 /**
  * A repo's MCP policy. Unrestricted = everything on.
@@ -605,7 +645,7 @@ export type McpPolicy = Message<"coc.v1.McpPolicy"> & {
  * Use `create(McpPolicySchema)` to create a new message.
  */
 export const McpPolicySchema: GenMessage<McpPolicy> = /*@__PURE__*/
-  messageDesc(file_coc_v1_extension, 6);
+  messageDesc(file_coc_v1_extension, 7);
 
 /**
  * One MCP config file as the repo sees it.
@@ -681,7 +721,7 @@ export type McpSource = Message<"coc.v1.McpSource"> & {
  * Use `create(McpSourceSchema)` to create a new message.
  */
 export const McpSourceSchema: GenMessage<McpSource> = /*@__PURE__*/
-  messageDesc(file_coc_v1_extension, 7);
+  messageDesc(file_coc_v1_extension, 8);
 
 /**
  * @generated from message coc.v1.ListExtensionsRequest
@@ -742,7 +782,7 @@ export type ListExtensionsRequest = Message<"coc.v1.ListExtensionsRequest"> & {
  * Use `create(ListExtensionsRequestSchema)` to create a new message.
  */
 export const ListExtensionsRequestSchema: GenMessage<ListExtensionsRequest> = /*@__PURE__*/
-  messageDesc(file_coc_v1_extension, 8);
+  messageDesc(file_coc_v1_extension, 9);
 
 /**
  * @generated from message coc.v1.ListExtensionsResponse
@@ -791,7 +831,7 @@ export type ListExtensionsResponse = Message<"coc.v1.ListExtensionsResponse"> & 
  * Use `create(ListExtensionsResponseSchema)` to create a new message.
  */
 export const ListExtensionsResponseSchema: GenMessage<ListExtensionsResponse> = /*@__PURE__*/
-  messageDesc(file_coc_v1_extension, 9);
+  messageDesc(file_coc_v1_extension, 10);
 
 /**
  * @generated from message coc.v1.GetExtensionRequest
@@ -831,7 +871,7 @@ export type GetExtensionRequest = Message<"coc.v1.GetExtensionRequest"> & {
  * Use `create(GetExtensionRequestSchema)` to create a new message.
  */
 export const GetExtensionRequestSchema: GenMessage<GetExtensionRequest> = /*@__PURE__*/
-  messageDesc(file_coc_v1_extension, 10);
+  messageDesc(file_coc_v1_extension, 11);
 
 /**
  * @generated from message coc.v1.GetExtensionResponse
@@ -858,7 +898,7 @@ export type GetExtensionResponse = Message<"coc.v1.GetExtensionResponse"> & {
  * Use `create(GetExtensionResponseSchema)` to create a new message.
  */
 export const GetExtensionResponseSchema: GenMessage<GetExtensionResponse> = /*@__PURE__*/
-  messageDesc(file_coc_v1_extension, 11);
+  messageDesc(file_coc_v1_extension, 12);
 
 /**
  * @generated from message coc.v1.InstallExtensionRequest
@@ -913,7 +953,7 @@ export type InstallExtensionRequest = Message<"coc.v1.InstallExtensionRequest"> 
  * Use `create(InstallExtensionRequestSchema)` to create a new message.
  */
 export const InstallExtensionRequestSchema: GenMessage<InstallExtensionRequest> = /*@__PURE__*/
-  messageDesc(file_coc_v1_extension, 12);
+  messageDesc(file_coc_v1_extension, 13);
 
 /**
  * @generated from message coc.v1.InstallExtensionResponse
@@ -944,7 +984,7 @@ export type InstallExtensionResponse = Message<"coc.v1.InstallExtensionResponse"
  * Use `create(InstallExtensionResponseSchema)` to create a new message.
  */
 export const InstallExtensionResponseSchema: GenMessage<InstallExtensionResponse> = /*@__PURE__*/
-  messageDesc(file_coc_v1_extension, 13);
+  messageDesc(file_coc_v1_extension, 14);
 
 /**
  * @generated from message coc.v1.UpdateExtensionRequest
@@ -984,7 +1024,7 @@ export type UpdateExtensionRequest = Message<"coc.v1.UpdateExtensionRequest"> & 
  * Use `create(UpdateExtensionRequestSchema)` to create a new message.
  */
 export const UpdateExtensionRequestSchema: GenMessage<UpdateExtensionRequest> = /*@__PURE__*/
-  messageDesc(file_coc_v1_extension, 14);
+  messageDesc(file_coc_v1_extension, 15);
 
 /**
  * @generated from message coc.v1.UpdateExtensionResponse
@@ -1003,7 +1043,7 @@ export type UpdateExtensionResponse = Message<"coc.v1.UpdateExtensionResponse"> 
  * Use `create(UpdateExtensionResponseSchema)` to create a new message.
  */
 export const UpdateExtensionResponseSchema: GenMessage<UpdateExtensionResponse> = /*@__PURE__*/
-  messageDesc(file_coc_v1_extension, 15);
+  messageDesc(file_coc_v1_extension, 16);
 
 /**
  * @generated from message coc.v1.DeleteExtensionRequest
@@ -1037,7 +1077,7 @@ export type DeleteExtensionRequest = Message<"coc.v1.DeleteExtensionRequest"> & 
  * Use `create(DeleteExtensionRequestSchema)` to create a new message.
  */
 export const DeleteExtensionRequestSchema: GenMessage<DeleteExtensionRequest> = /*@__PURE__*/
-  messageDesc(file_coc_v1_extension, 16);
+  messageDesc(file_coc_v1_extension, 17);
 
 /**
  * @generated from message coc.v1.DeleteExtensionResponse
@@ -1050,7 +1090,7 @@ export type DeleteExtensionResponse = Message<"coc.v1.DeleteExtensionResponse"> 
  * Use `create(DeleteExtensionResponseSchema)` to create a new message.
  */
 export const DeleteExtensionResponseSchema: GenMessage<DeleteExtensionResponse> = /*@__PURE__*/
-  messageDesc(file_coc_v1_extension, 17);
+  messageDesc(file_coc_v1_extension, 18);
 
 /**
  * @generated from enum coc.v1.ExtensionKind
@@ -1085,6 +1125,11 @@ export enum ExtensionKind {
    * @generated from enum value: EXTENSION_KIND_MCP_SERVER = 5;
    */
   MCP_SERVER = 5,
+
+  /**
+   * @generated from enum value: EXTENSION_KIND_PROMPT = 6;
+   */
+  PROMPT = 6,
 }
 
 /**
@@ -1272,11 +1317,11 @@ export const ExtensionSettingSchema: GenEnum<ExtensionSetting> = /*@__PURE__*/
 /**
  * ExtensionService covers what extends chats: agent plugins and the
  * marketplaces they come from, skills and the folders skills are read from,
- * and MCP servers (templates and prompts move here next). One resource, the
- * usual verbs, plus Install.
+ * MCP servers, and the server's built-in prompts. One resource, the usual
+ * verbs, plus Install.
  *
  * Ids say the kind: "plugin:<plugin@marketplace>", "marketplace:<name>",
- * "skill:<name>", "skill-folder:<path>", "mcp:<name>".
+ * "skill:<name>", "skill-folder:<path>", "mcp:<name>", "prompt:<id>".
  * A plugin is on for a chat when the chat's own setting says so, else the
  * project's, else the global one; with no setting anywhere it is on.
  *
@@ -1291,6 +1336,9 @@ export const ExtensionSettingSchema: GenEnum<ExtensionSetting> = /*@__PURE__*/
  * and, for a project, its member repos' (a repo's own definition wins over a
  * global one of the same name). The repo's MCP policy (which servers and
  * which of their tools are on) comes back with the list as `mcp_policy`.
+ *
+ * Prompts are the server's built-in prompt texts (no repo_id), read-only:
+ * List and Get only.
  *
  * @generated from service coc.v1.ExtensionService
  */

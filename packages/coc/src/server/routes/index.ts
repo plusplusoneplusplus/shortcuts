@@ -73,7 +73,6 @@ import { registerLogsRoutes } from '../logging/logs-routes';
 import { RepoTreeService } from '../repos/tree-service';
 import { registerFreshChatTerminalRoutes } from '../processes/process-resume-handler';
 import { registerWorkspaceSummaryRoutes } from '../workspaces/workspace-summary-handler';
-import { registerTemplateRoutes, registerTemplateWriteRoutes } from '../templates/templates-handler';
 import { registerNotesRoutes, registerNotesWriteRoutes, createNoteCommentKind, registerNotesImageRoutes, registerNotesGitAutoCommitRoutes, registerNotesFilePreviewRoutes, registerNotesRootsRoutes, registerPaperIngestRoutes } from '../notes/notes-handler';
 import { registerScheduleRoutes } from '../schedule/schedule-handler';
 import { registerStatsRoutes } from '../admin/stats-handler';
@@ -778,14 +777,6 @@ export function registerAllRoutes(routes: Route[], opts: RegisterRoutesOptions):
 
     registerWorkspaceSummaryRoutes(routes, store, dataDir);
     registerTaskGenerationRoutes(routes, store, bridge, resolvedAiService, dataDir, prepareEnqueueTask);
-    registerTemplateRoutes(routes, store);
-    registerTemplateWriteRoutes(routes, store, (workspaceId) => {
-        getWsServer().broadcastProcessEvent({
-            type: 'templates-changed',
-            workspaceId,
-            timestamp: Date.now(),
-        });
-    });
     registerPromptRoutes(routes, store);
     registerVoiceRoutes(routes, {
         dataDir,
