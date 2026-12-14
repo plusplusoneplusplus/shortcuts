@@ -335,6 +335,7 @@ export function createMockGitService(repos: Record<string, MockRepo>): ServiceIm
             if (req.op.case === 'init' || req.op.case === 'deinit' || req.op.case === 'sync' || req.op.case === 'resetFromOrigin' || req.op.case === 'restoreFile') {
                 throw new ConnectError(`${req.op.case} is only for notes`, Code.InvalidArgument);
             }
+            if (req.op.case === 'clone') {return mockClone(req.op.value);}
             const r = repo(req.repoId);
             const op = req.op;
             if (op.case === 'stage' || op.case === 'unstage' || op.case === 'discard' || op.case === 'deleteUntracked') {
@@ -496,4 +497,13 @@ export function createMockGitService(repos: Record<string, MockRepo>): ServiceIm
             }
         },
     };
+}
+
+/** Run{clone} on the mock: checks the request like the real server and reports where the clone would land (nothing is cloned). */
+function mockClone(op: { url: string; parentDir: string; dirName: string }): MessageInitShape<typeof RunResponseSchema> {
+    const url = op.url.trim();
+    const parentDir = op.parentDir.trim();
+    if (!url || !parentDir) {throw new ConnectError('url and parent_dir are required', Code.InvalidArgument);}
+    const dir = op.dirName.trim() || url.replace(/[?#].*$/, '').replace(/[\/\\]+$/, '').split(/[\/\\:]/).pop()!.replace(/\.git$/, '');
+    return { success: true, clonedPath: `${parentDir.replace(/[\/\\]+$/, '')}/${dir}` };
 }

@@ -419,6 +419,12 @@ export function createGitFacade(rpc: Client<typeof GitService>) {
             return { worktrees: r.worktrees.map(w => worktreeJson(repoId, w)) };
         },
 
+        /** Clone a URL into a folder on the server (POST /git/clone shape); the clone is not added as a repo. */
+        async cloneRepository(request: { url: string; parentDir: string; dirName?: string }) {
+            const r = await rpc.run({ repoId: '', op: { case: 'clone', value: { url: request.url, parentDir: request.parentDir, dirName: request.dirName ?? '' } } });
+            return { clonedPath: r.clonedPath };
+        },
+
         async cleanupWorktree(repoId: string, worktreeId: string) {
             const r = await rpc.run({ repoId, op: { case: 'removeWorktree', value: worktreeId } });
             return { worktree: worktreeJson(repoId, r.worktree!), alreadyCleaned: r.alreadyRemoved };

@@ -43,7 +43,7 @@ vi.mock('@plusplusoneplusplus/coc-native', async (importOriginal) => {
 
 import { execGitAsync, loadComparisonPatch, getRemoteUrl } from '@plusplusoneplusplus/forge';
 import { readGitOriginRemote } from '../../src/server/work-items/work-item-sync-github-repo';
-import { cloneRepository } from '../../src/server/routes/api-git-clone-routes';
+import { cloneRepository } from '../../src/server/git/git-clone';
 import { getFullContextFileDiff } from '../../src/server/repos/pr-routes';
 import { hostRepoPath } from '../helpers/host-repo-path';
 
