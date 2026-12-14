@@ -151,7 +151,7 @@ export class CopilotSDKService implements ISDKService {
         if (this.transformTransport === 'direct') this.httpClient = new CopilotHttpClient(config.direct);
         this.requestRunner = new RequestRunner(
             () => this.isAvailable(),
-            (cwd) => this.createClient(cwd),
+            (cwd, env) => this.createClient(cwd, env),
             this.sessionManager,
             CopilotSDKService.DEFAULT_TIMEOUT_MS,
             CopilotSDKService.DEFAULT_IDLE_TIMEOUT_MS,
@@ -253,12 +253,13 @@ export class CopilotSDKService implements ISDKService {
         return isStreamDestroyedError(errorMessage);
     }
 
-    public async createClient(cwd?: string): Promise<CopilotClient> {
+    public async createClient(cwd?: string, env?: Record<string, string>): Promise<CopilotClient> {
         if (this.disposed) throw new Error('CopilotSDKService has been disposed');
         const gitHubToken = await resolveCliStoredToken(() => createSdkClient());
         if (this.disposed) throw new Error('CopilotSDKService has been disposed');
         return createSdkClient({
             workingDirectory: cwd,
+            ...(env && Object.keys(env).length > 0 ? { env } : {}),
             entra: { clientId: DEFAULT_MICROSOFT_CLIENT_ID },
             ...(gitHubToken ? { gitHubToken } : {}),
         });
@@ -457,7 +458,7 @@ export class CopilotSDKService implements ISDKService {
             registry: this.warmRegistry,
             key,
             pin: options.pinWarm === true,
-            factory: this.buildWarmFactory(options.workingDirectory),
+            factory: this.buildWarmFactory(options.workingDirectory, options.environmentVariables),
             logger: aiLog,
             coldFallback: () => this.requestRunner.send(options),
             run: async (handle, warmHit) => {
@@ -483,9 +484,9 @@ export class CopilotSDKService implements ISDKService {
      * identical client under the same key — guaranteeing a prewarmed process is
      * reused by the next send rather than duplicated.
      */
-    private buildWarmFactory(workingDirectory?: string): WarmClientFactory {
+    private buildWarmFactory(workingDirectory?: string, env?: Record<string, string>): WarmClientFactory {
         return async () => {
-            const client = await this.createClient(workingDirectory);
+            const client = await this.createClient(workingDirectory, env);
             // Spawn/connect the process eagerly so the warm client is truly warm
             // (start() is idempotent and is otherwise lazily called by the first
             // createSession()).
@@ -515,7 +516,7 @@ export class CopilotSDKService implements ISDKService {
         const availability = await this.isAvailable();
         if (!availability.available) return;
         const key = makeWarmKey(COPILOT_PROVIDER, options.warmKey);
-        await this.warmRegistry.prewarm(key, this.buildWarmFactory(options.workingDirectory), { pin: options.pinWarm === true });
+        await this.warmRegistry.prewarm(key, this.buildWarmFactory(options.workingDirectory, options.environmentVariables), { pin: options.pinWarm === true });
     }
 
     /**

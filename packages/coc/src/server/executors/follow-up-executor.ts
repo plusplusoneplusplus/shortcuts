@@ -74,6 +74,7 @@ import { buildChatTurnContext } from './chat-turn-context-builder';
 import type { ChatTurnContext } from './chat-turn-context-builder';
 import { resolveChatMcpServersForWorkspace } from './mcp-tool-enforcement';
 import { shouldInjectRepoGroupContext } from '../workspaces/repo-group-chat-context';
+import { checkGoalWithChatModel, parseGoalCommand, runGoalRounds } from '../goal/goal-loop';
 // ============================================================================
 // Types
 // ============================================================================
@@ -679,6 +680,7 @@ export class FollowUpExecutor extends ChatBaseExecutor {
             // and hooks), but still keeps native CLI plugins off.
             const chatPlugins = await this.resolveChatPluginDirectories(sessionProvider, wsId, processId);
             const pluginDirectories = reviewOnly && chatPlugins ? [] : chatPlugins;
+            const environmentVariables = await this.resolveChatEnvironmentVariables(wsId);
 
             let strictResumeMismatch = false;
             // Everything that is not continuation-specific comes from the
@@ -715,6 +717,7 @@ export class FollowUpExecutor extends ChatBaseExecutor {
                     skillDirectories,
                     disabledSkills,
                     ...(pluginDirectories ? { pluginDirectories } : {}),
+                    ...(environmentVariables ? { environmentVariables } : {}),
                     mcpServers: reviewOnly ? {} : resolvedMcpServers,
                     approvePermissions: this.approvePermissions,
                     // Ask/sentinel only, and interactive only: a cron/wakeup/trigger
@@ -792,7 +795,17 @@ export class FollowUpExecutor extends ChatBaseExecutor {
             };
 
             let result: SDKInvocationResult;
-            result = await followUpAiService.sendMessage(sendOptions)
+            const goalCondition = parseGoalCommand(message);
+            result = await (goalCondition
+                ? runGoalRounds({
+                    condition: goalCondition,
+                    sendOptions,
+                    aiService: followUpAiService,
+                    check: checkGoalWithChatModel(followUpAiService, policy.modelId),
+                    signal: turnAbort.signal,
+                    onGoalCheck: this.buildGoalCheckHandler(processId),
+                })
+                : followUpAiService.sendMessage(sendOptions))
                 .finally(() => inventoryCapture?.dispose()) as SDKInvocationResult;
             await this.settleSteering(processId);
 

@@ -120,6 +120,22 @@ from the active binding. Compaction labels its display-only result turn with the
 provider and segment. Legacy CLI-resume records retain their metadata/default-provider
 and historical session-id fallbacks.
 
+### Goal turns
+
+A user message that starts with `/goal <condition>` (after server-injected blocks) runs
+as one turn of rounds (`server/goal/goal-loop.ts`, wrapped around `sendMessage` in both
+the first-turn and follow-up executors). The outgoing `/goal` token becomes a goal
+directive so no provider runs its own `/goal`. After each round the chat's own provider
+and model judge the condition through `invokeOneShotAI` (tool-less, fresh session) from a
+bounded transcript of the rounds, answering `met`, `not_met` or `impossible` as JSON.
+`not_met` sends a continuation into the same session; the rounds merge into one assistant
+turn (text, tool calls, token usage). There is no round cap; two checker failures in a
+row end the loop. Stop ends the turn at once, also mid-check (the loop stops waiting for
+the checker), and writes a phase-`error` row with no reason ("Goal stopped"). A terminal
+SSE status clears the reply's `streaming` flag, so a stopped turn drops "Responding…". Each check is a `goal-check` timeline item
+(`GoalCheckEvent`, upserted by id, streamed as the `goal-check` SSE event) that
+`GoalCheckNotices` renders as rows under the reply.
+
 ### Conversation compaction
 
 `metadata.compaction` carries queued/running/completed/failed/cancelled state and the durable

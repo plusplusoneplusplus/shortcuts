@@ -11,6 +11,7 @@ import type { ChatHistoryPage } from './useChatHistoryPaging';
 import { finishBrowserControlActivity } from '../../../shared/file-path/browser-control-activity';
 import { applyAcceptedSteering, reconcileSteering } from '../conversation/reconcileSteering';
 import { upsertCompactionTimelineItem } from '../conversation/providerCompaction';
+import { upsertGoalCheckTimelineItem } from '../conversation/goalChecks';
 
 type SetTurnsAndRef = (next: ClientConversationTurn[] | ((prev: ClientConversationTurn[]) => ClientConversationTurn[])) => void;
 type SetPendingQueue = (updater: ((prev: QueuedMessage[]) => QueuedMessage[]) | QueuedMessage[]) => void;
@@ -425,12 +426,14 @@ export function useChatSSE({
             setProcessDetails?.(prev => prev && NON_TERMINAL.has(prev.status)
                 ? { ...prev, status: finalStatus, endTime: prev.endTime ?? new Date().toISOString() }
                 : prev);
-            // Stamp costTimeMs on the last assistant turn before server refresh
+            // Stamp costTimeMs on the last assistant turn before server refresh,
+            // and end its streaming state: no more events arrive once the run is
+            // terminal, so a stopped turn must not keep showing "Responding…".
             setTurnsAndRef(prev => {
                 for (let i = prev.length - 1; i >= 0; i--) {
                     if (prev[i].role === 'assistant') {
                         const updated = [...prev];
-                        updated[i] = { ...updated[i], costTimeMs };
+                        updated[i] = { ...updated[i], costTimeMs, streaming: false };
                         return updated;
                     }
                 }
@@ -523,6 +526,25 @@ export function useChatSSE({
                         ...last,
                         streaming: true,
                         timeline: upsertCompactionTimelineItem(last.timeline || [], compaction),
+                    };
+                    return [...turns];
+                });
+            } catch { /* ignore */ }
+        });
+
+        // `/goal` checks between rounds: one item per check id on the streaming
+        // assistant turn, updated in place as the check settles.
+        es.addEventListener('goal-check', (event: Event) => {
+            try {
+                const goalCheck = JSON.parse((event as MessageEvent).data);
+                if (!goalCheck?.id) return;
+                setTurnsAndRef((prev) => {
+                    const { turns, assistantIndex } = ensureAssistantTurn(prev);
+                    const last = turns[assistantIndex];
+                    turns[assistantIndex] = {
+                        ...last,
+                        streaming: true,
+                        timeline: upsertGoalCheckTimelineItem(last.timeline || [], goalCheck),
                     };
                     return [...turns];
                 });

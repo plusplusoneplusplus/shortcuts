@@ -87,6 +87,22 @@ describe('CopilotSDKService - Skills Passthrough', () => {
         expect(sessionOpts.skillDirectories).toEqual(['/workspace/.github/skills']);
     });
 
+    it('starts the Copilot client with the chat environment variables', async () => {
+        const mockSession = {
+            sessionId: 'env-test',
+            sendAndWait: vi.fn().mockResolvedValue({ data: { content: 'response' } }),
+            disconnect: vi.fn().mockResolvedValue(undefined),
+        };
+        const { MockCopilotClient } = createMockSDKModule(mockSession);
+        createSdkClientMock.mockImplementation((opts: any) => new MockCopilotClient(opts));
+        (service as any).availabilityCache = { available: true, sdkPath: '/fake/sdk' };
+
+        await service.sendMessage({ prompt: 'hi', workingDirectory: '/test', timeoutMs: 60000, environmentVariables: { COC_TEST_STAGE: 'ci' } });
+
+        const clientOpts = createSdkClientMock.mock.calls.at(-1)![0];
+        expect(clientOpts.env).toEqual({ COC_TEST_STAGE: 'ci' });
+    });
+
     // ========================================================================
     // sendMessage — pluginDirectories
     // ========================================================================

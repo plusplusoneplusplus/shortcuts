@@ -61,7 +61,6 @@
     "@plusplusoneplusplus/coc-git-providers": "^0.1.0",
     "@plusplusoneplusplus/coc-sandboxes": "^0.1.0",
     "@plusplusoneplusplus/coc-native": "^0.1.0",
-    "@plusplusoneplusplus/coc-workflow": "^0.1.0",
     "@plusplusoneplusplus/forge": "^1.2.0",
     "@tanstack/react-table": "^8.21.3",
     "@tanstack/react-virtual": "^3.14.13",

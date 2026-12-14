@@ -110,10 +110,10 @@ function requiredBuildWorkspaces(pkg) {
     return [...list.groups.body.matchAll(/@plusplusoneplusplus\/([\w-]+)/g)].map((m) => m[1]);
 }
 
-// build-shared has two build steps, but packs six directories: `npm run build`
+// build-shared has three build steps, but packs five directories: `npm run build`
 // in packages/forge runs forge's prebuild first, which builds coc-core,
-// coc-native, coc-agent-sdk and coc-workflow. That is load-bearing and easy to
-// lose -- if forge ever drops its prebuild, the tarball would ship four empty
+// coc-native and coc-agent-sdk. That is load-bearing and easy to
+// lose -- if forge ever drops its prebuild, the tarball would ship three empty
 // slots and every coc-test shard would fail on a runner. Tie the packed list to
 // what the job can actually produce.
 test("every packed path is something a step in the job produces", () => {

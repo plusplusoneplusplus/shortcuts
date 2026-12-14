@@ -291,6 +291,15 @@ describe('useSlashCommands', () => {
             expect(parsed.prompt).toBe('');
         });
 
+        it('keeps /goal in the prompt and never sends it as a skill', () => {
+            const withGoal: SkillItem[] = [...skillsWithMeta, { name: 'goal', args: '<condition>', kind: 'builtin' }];
+            const { result } = renderHook(() => useSlashCommands(withGoal, ALL_FEATURES));
+            const parsed = result.current.parseAndExtract('/goal all tests pass');
+            expect(parsed.skills).not.toContain('goal');
+            expect(parsed.metaCommands).toEqual([]);
+            expect(parsed.prompt).toBe('/goal all tests pass');
+        });
+
         it('turns /canvas into the selected canvas skill and preserves the request', () => {
             const { result } = renderHook(() => useSlashCommands(skillsWithMeta, ALL_FEATURES));
             const parsed = result.current.parseAndExtract('/canvas build a revenue dashboard');

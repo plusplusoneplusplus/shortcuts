@@ -1,0 +1,93 @@
+syntax = "proto3";
+
+package coc.v1;
+
+import "google/protobuf/field_mask.proto";
+import "google/protobuf/timestamp.proto";
+
+// EnvironmentService manages saved environments: per-repo setup steps for
+// fresh sandboxes, plus variables and secrets that setup steps and the
+// agent's process get. Projects and sandboxes refer to one by id
+// (Project.saved_environment_id). Secret values are write-only: they are
+// listed by name and never returned.
+service EnvironmentService {
+  rpc ListSavedEnvironments(ListSavedEnvironmentsRequest) returns (ListSavedEnvironmentsResponse);
+  rpc GetSavedEnvironment(GetSavedEnvironmentRequest) returns (GetSavedEnvironmentResponse);
+  rpc CreateSavedEnvironment(CreateSavedEnvironmentRequest) returns (CreateSavedEnvironmentResponse);
+  rpc UpdateSavedEnvironment(UpdateSavedEnvironmentRequest) returns (UpdateSavedEnvironmentResponse);
+  rpc DeleteSavedEnvironment(DeleteSavedEnvironmentRequest) returns (DeleteSavedEnvironmentResponse);
+}
+
+// How a fresh checkout of one repo is prepared.
+message RepoSetup {
+  // Repo URL; stored by host/owner/repo, so any clone URL form matches.
+  string repo_url = 1;
+  // Run in the checkout once it exists, e.g. `npm ci`.
+  string command = 2;
+  // Ignored files to copy from the project's own folder (local sandboxes only).
+  repeated string copy = 3;
+}
+
+message SavedEnvironment {
+  // `env_` + hex.
+  string id = 1;
+  string name = 2;
+  repeated RepoSetup repos = 3;
+  // Plain variables.
+  map<string, string> variables = 4;
+  // Names of the secrets; values are never returned.
+  repeated string secret_names = 5;
+  google.protobuf.Timestamp created_at = 6;
+  google.protobuf.Timestamp updated_at = 7;
+  // Projects that use it, by id.
+  repeated string project_ids = 8;
+}
+
+message ListSavedEnvironmentsRequest {}
+
+message ListSavedEnvironmentsResponse {
+  // By name.
+  repeated SavedEnvironment environments = 1;
+}
+
+message GetSavedEnvironmentRequest {
+  string id = 1;
+}
+
+message GetSavedEnvironmentResponse {
+  SavedEnvironment environment = 1;
+}
+
+message CreateSavedEnvironmentRequest {
+  // name is required; repos and variables are optional. id, secret_names and
+  // the times are ignored.
+  SavedEnvironment environment = 1;
+  // Secret values by name.
+  map<string, string> secrets = 2;
+}
+
+message CreateSavedEnvironmentResponse {
+  SavedEnvironment environment = 1;
+}
+
+message UpdateSavedEnvironmentRequest {
+  // id plus the fields named in update_mask: name, repos (replaces the whole
+  // list), variables (replaces the whole map).
+  SavedEnvironment environment = 1;
+  google.protobuf.FieldMask update_mask = 2;
+  // Secrets to set, by name. Not covered by update_mask.
+  map<string, string> set_secrets = 3;
+  // Secret names to remove.
+  repeated string remove_secrets = 4;
+}
+
+message UpdateSavedEnvironmentResponse {
+  SavedEnvironment environment = 1;
+}
+
+message DeleteSavedEnvironmentRequest {
+  // Projects that use it are detached.
+  string id = 1;
+}
+
+message DeleteSavedEnvironmentResponse {}

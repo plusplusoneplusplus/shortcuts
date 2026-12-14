@@ -12,7 +12,7 @@ afterEach(async () => {
     await Promise.all(directories.splice(0).map(directory => fs.rm(directory, { recursive: true, force: true })));
 });
 
-describe('provider compaction timeline items', () => {
+describe('provider compaction and goal-check timeline items', () => {
     it('survive streaming upserts, the final turn, reopening and JSON serialization', async () => {
         const directory = path.resolve('.test-artifacts', `compaction-${randomUUID()}`);
         directories.push(directory);
@@ -25,6 +25,7 @@ describe('provider compaction timeline items', () => {
             { type: 'compaction', timestamp, compaction: {
                 id: 'a1', phase: 'completed', trigger: 'threshold', execution: 'background', tokensBefore: 160000, tokensAfter: 40000,
             } },
+            { type: 'goal-check', timestamp, goalCheck: { id: 'goal-1', round: 1, phase: 'not_met', reason: 'lint fails' } },
         ];
         try {
             await store.addProcess({ id: 'p', type: 'chat', status: 'running',

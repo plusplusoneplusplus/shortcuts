@@ -95,6 +95,7 @@ import { registerRemoteServerService } from './rpc/remote-server-service';
 import { registerAdminService } from './rpc/admin-service';
 import { registerSettingService } from './rpc/setting-service';
 import { registerPluginService } from './rpc/plugin-service';
+import { registerEnvironmentService } from './rpc/environment-service';
 import { registerProjectService } from './rpc/project-service';
 import { registerProviderService } from './rpc/provider-service';
 import { gitInfoCache } from './git/git-info-cache';
@@ -1040,7 +1041,7 @@ export async function createExecutionServer(options: ExecutionServerOptions = {}
         registerAutomationService(router, { dataDir, store, manager: scheduleManager });
         registerMessagingService(router, teamsChats);
         registerRepoService(router, { getLocalBaseUrl: () => localBaseUrl });
-        registerGitService(router, { getLocalBaseUrl: () => localBaseUrl, store, dataDir, getWsServer: () => wsServer });
+        registerGitService(router, { getLocalBaseUrl: () => localBaseUrl, store, dataDir, getWsServer: () => wsServer, notesGitTimerManager });
         registerPullRequestService(router, {
             getLocalBaseUrl: () => localBaseUrl,
             resolveOriginId: originIdResolver(repoTreeService, store),
@@ -1052,6 +1053,7 @@ export async function createExecutionServer(options: ExecutionServerOptions = {}
         registerAdminService(router, { getLocalBaseUrl: () => localBaseUrl });
         registerSettingService(router, { ...rpcDeps.preferences, runtimeConfig: runtimeConfigService });
         registerPluginService(router, { getLocalBaseUrl: () => localBaseUrl });
+        registerEnvironmentService(router, { dataDir, store, onProjectChanged: rpcDeps.projects.onProjectChanged });
         registerDeviceService(router, {
             dataDir,
             getPort: () => Number(new URL(localBaseUrl).port) || port,

@@ -115,8 +115,10 @@ describe('AC-07 original SQL versus pooled native reads', () => {
                     title, custom_title, last_message_preview, token_limit, current_tokens,
                     cumulative_token_usage, stale, data_file_path, archived, pinned_at,
                     seen_at, last_event_at`
-                : '*';
-            const sql = `SELECT ${select} FROM processes ${conditions.length ? `WHERE ${conditions.join(' AND ')}` : ''}
+                : `processes.*, process_results.result AS result, process_results.structured_result AS structured_result`;
+            // Results live in process_results since schema v43.
+            const sql = `SELECT ${select} FROM processes LEFT JOIN process_results ON process_results.process_id = processes.id
+                ${conditions.length ? `WHERE ${conditions.join(' AND ')}` : ''}
                 ORDER BY last_event_at DESC${filter.limit !== undefined ? ' LIMIT ?' : ''}
                 ${filter.offset !== undefined ? ' OFFSET ?' : ''}`;
             if (filter.limit !== undefined) params.push(filter.limit);

@@ -21,10 +21,13 @@ import {
     hasWorkspaceRouteForBaseUrl,
     lookupCloneBaseUrl,
     registerCloneBaseUrls,
+    registerLocalWorkspaceIds,
     remoteCloneApiBase,
     resolveCloneRoute,
     resetCloneRegistryForTests,
     setActiveCloneForRouting,
+    setProjectRouteForRouting,
+    subscribeCloneBaseUrl,
 } from '../../../src/react/repos/cloneRegistry';
 import { buildRemoteCloneKey } from '../../../src/react/repos/cloneIdentity';
 import {
@@ -236,5 +239,60 @@ describe('cloneWsUrlForWorkspace', () => {
         registerCloneBaseUrls([{ workspaceId: 'remote-1', baseUrl: 'http://127.0.0.1:4000' }]);
         expect(cloneWsUrlForWorkspace('/ws/terminal?workspaceId=remote-1', 'remote-1'))
             .toBe('ws://127.0.0.1:4000/ws/terminal?workspaceId=remote-1');
+    });
+});
+
+describe('a bare project id that exists locally AND on a remote server', () => {
+    // Regression: the local "CoC" project (group-coc) loaded its orchestrator chat
+    // from ubuntu-arm once that server created its own group-coc project, because
+    // the Projects look never set an active route and the only registered clone
+    // key for the bare id was the remote one.
+    const REMOTE = 'http://127.0.0.1:4001';
+    const remoteKey = buildRemoteCloneKey('ubuntu-arm', 'group-coc');
+    beforeEach(() => {
+        registerCloneBaseUrls([{ workspaceId: 'group-coc', serverId: 'ubuntu-arm', baseUrl: REMOTE }]);
+    });
+
+    it('routes local when this server owns the id and nothing selected the remote', () => {
+        registerLocalWorkspaceIds(['group-coc', 'ws-local']);
+        expect(lookupCloneBaseUrl('group-coc')).toBeUndefined();
+        expect(resolveCloneRoute('group-coc')).toEqual({ kind: 'local' });
+        expect(cloneApiBase('group-coc')).toBe('/api');
+        expect(getCocClientForWorkspace('group-coc')).toBe(getSpaCocClient());
+    });
+
+    it('still routes a remote-only id to its server', () => {
+        registerLocalWorkspaceIds(['ws-local']);
+        expect(lookupCloneBaseUrl('group-coc')).toBe(REMOTE);
+    });
+
+    it('routes local when the Projects look has the local project open, before local ids load', () => {
+        setProjectRouteForRouting('group-coc');
+        expect(lookupCloneBaseUrl('group-coc')).toBeUndefined();
+        expect(resolveCloneRoute('group-coc')).toEqual({ kind: 'local' });
+    });
+
+    it('routes remote when the Projects look has the remote project open', () => {
+        registerLocalWorkspaceIds(['group-coc']);
+        setProjectRouteForRouting(remoteKey);
+        expect(lookupCloneBaseUrl('group-coc')).toBe(REMOTE);
+        setProjectRouteForRouting(null);
+        expect(lookupCloneBaseUrl('group-coc')).toBeUndefined();
+    });
+
+    it('a selected remote clone (classic look) still wins over the local id', () => {
+        registerLocalWorkspaceIds(['group-coc']);
+        setActiveCloneForRouting(remoteKey);
+        expect(lookupCloneBaseUrl('group-coc')).toBe(REMOTE);
+    });
+
+    it('notifies subscribers when the open project changes the route', () => {
+        registerLocalWorkspaceIds(['group-coc']);
+        const seen: Array<string | undefined> = [];
+        const unsubscribe = subscribeCloneBaseUrl('group-coc', baseUrl => seen.push(baseUrl));
+        setProjectRouteForRouting(remoteKey);
+        setProjectRouteForRouting('group-coc');
+        unsubscribe();
+        expect(seen).toEqual([REMOTE, undefined]);
     });
 });

@@ -21,7 +21,6 @@
     "@plusplusoneplusplus/coc-client": "^0.1.0",
     "@plusplusoneplusplus/coc-core": "^0.1.0",
     "@plusplusoneplusplus/coc-shared": "^0.1.0",
-    "@plusplusoneplusplus/coc-workflow": "^0.1.0",
     "@plusplusoneplusplus/forge": "^1.2.0",
     "@plusplusoneplusplus/monaco-kit": "^0.1.0",
     "@plusplusoneplusplus/tiptap-embeds": "^0.1.0",

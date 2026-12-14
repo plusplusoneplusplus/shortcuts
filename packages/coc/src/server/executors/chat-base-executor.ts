@@ -77,6 +77,7 @@ import { resolveChatTurnPolicy } from './chat-turn-policy-resolver';
 import { assertIncomingImageFiles, assertChatImageTransport, assertCopilotImageModel, cleanupChatAttachmentTempDir, getChatImageAttachments } from './chat-image-policy';
 import { buildChatTurnSendOptions, buildMcpOAuthHandler } from './chat-turn-runner';
 import { chatPluginDirectories } from '../plugins';
+import { resolveChatEnvironmentVariables } from '../environments/chat-environment';
 import { resolveChatMcpServersForWorkspace } from './mcp-tool-enforcement';
 import { resolveRepoGroupChatContext, appendRepoGroupContext, persistRepoGroupContextOnUserTurn } from '../workspaces/repo-group-chat-context';
 import { resolveRemoteRepoRefsBlock, appendRemoteRepoRefs } from '../workspaces/remote-repo-refs';
@@ -85,6 +86,7 @@ import { createToolCallLedger } from './tool-call-ledger';
 import type { SystemOneAddonDeps } from './prompt-builder';
 import type { CreatePullRequestToolDeps } from '../llm-tools/create-pull-request-tool';
 import { OwnerScriptUnavailableError, runScriptWithOwnerTools, type OwnerScriptRunner, type OwnerScriptTools } from './owner-script-runner';
+import { checkGoalWithChatModel, parseGoalCommand, runGoalRounds } from '../goal/goal-loop';
 /** Log prefix for every line this executor writes. */
 const CHAT_EXECUTOR_LOG_LABEL = '[ChatModeExecutor]';
 
@@ -277,6 +279,11 @@ export abstract class ChatBaseExecutor extends BaseExecutor {
             { projectId: workspaceId, chatId: processId },
             err => getLogger().warn(LogCategory.AI, `[ChatModeExecutor] Could not read CoC plugins; loading none: ${err instanceof Error ? err.message : String(err)}`),
         );
+    }
+    /** The chat's saved-environment variables (sandbox's environment, else its project's). */
+    protected async resolveChatEnvironmentVariables(workspaceId: string | undefined): Promise<Record<string, string> | undefined> {
+        if (!this.dataDir) return undefined;
+        return resolveChatEnvironmentVariables(this.store, this.dataDir, workspaceId);
     }
     /** The `dangerousCommandGuard.enabled` admin flag, read per turn. */
     protected get dangerousCommandGuardEnabled(): boolean { return this.queueConfig.getDangerousCommandGuard().enabled; }
@@ -1348,6 +1355,7 @@ export abstract class ChatBaseExecutor extends BaseExecutor {
                 workingDirectory,
             });
             const pluginDirectories = await this.resolveChatPluginDirectories(taskProvider, payload.workspaceId, processId);
+            const environmentVariables = await this.resolveChatEnvironmentVariables(payload.workspaceId);
 
             // Everything that is not first-turn-specific comes from the shared
             // builder; a first turn adds only its attachments. `timeoutMs` is
@@ -1376,6 +1384,7 @@ export abstract class ChatBaseExecutor extends BaseExecutor {
                     skillDirectories,
                     disabledSkills,
                     ...(pluginDirectories ? { pluginDirectories } : {}),
+                    ...(environmentVariables ? { environmentVariables } : {}),
                     mcpServers: resolvedMcpServers,
                     approvePermissions: this.approvePermissions,
                     ...(dangerousCommandGuard ? { dangerousCommandGuard } : {}),
@@ -1418,7 +1427,17 @@ export abstract class ChatBaseExecutor extends BaseExecutor {
             };
 
             let result: SDKInvocationResult;
-            result = await effectiveAiService.sendMessage(sendOptions)
+            const goalCondition = parseGoalCommand(prompt);
+            result = await (goalCondition
+                ? runGoalRounds({
+                    condition: goalCondition,
+                    sendOptions,
+                    aiService: effectiveAiService,
+                    check: checkGoalWithChatModel(effectiveAiService, policy.modelId),
+                    signal: turnAbort.signal,
+                    onGoalCheck: this.buildGoalCheckHandler(processId),
+                })
+                : effectiveAiService.sendMessage(sendOptions))
                 .finally(() => inventoryCapture?.dispose()) as SDKInvocationResult;
             await this.settleSteering(processId);
 

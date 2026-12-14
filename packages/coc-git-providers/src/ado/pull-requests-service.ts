@@ -1,4 +1,3 @@
-import type { IGitApi } from 'azure-devops-node-api/GitApi';
 import type {
     GitCommitRef,
     GitPullRequest,
@@ -17,8 +16,8 @@ import {
     VersionControlChangeType,
     GitVersionType,
     PullRequestStatus,
-} from 'azure-devops-node-api/interfaces/GitInterfaces';
-import type { WebApi } from 'azure-devops-node-api';
+} from './contracts';
+import type { AdoConnection, AdoGitApi } from './rest-client';
 import { getLogger, LogCategory } from '@plusplusoneplusplus/coc-core';
 
 export type { GitPullRequest, GitPullRequestSearchCriteria, GitPullRequestCommentThread };
@@ -61,13 +60,13 @@ export class AdoPullRequestNotFoundError extends Error {
 }
 
 /**
- * Ergonomic wrapper around `IGitApi` for common pull-request
+ * Ergonomic wrapper around the SDK's `IGitApi` surface for common pull-request
  * operations: list, get, create, update, threads, and reviewers.
  */
 export class AdoPullRequestsService {
-    private gitApi: IGitApi | null = null;
+    private gitApi: AdoGitApi | null = null;
 
-    constructor(private readonly connection: WebApi) {}
+    constructor(private readonly connection: Pick<AdoConnection, 'getGitApi'>) {}
 
     // ── query ────────────────────────────────────────────────
 
@@ -564,7 +563,7 @@ export class AdoPullRequestsService {
 
     // ── internals ────────────────────────────────────────────
 
-    private async getGitApi(): Promise<IGitApi> {
+    private async getGitApi(): Promise<AdoGitApi> {
         if (this.gitApi) { return this.gitApi; }
         const logger = getLogger();
         try {

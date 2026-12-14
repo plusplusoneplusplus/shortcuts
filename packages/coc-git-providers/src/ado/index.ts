@@ -34,4 +34,5 @@ export {
     type GitCommitRef,
 } from './pull-requests-service';
 export { AdoPullRequestsAdapter, type AdoCurrentUserId } from './ado-pull-requests-adapter';
+export { createAdoConnection, type AdoConnection, type AdoGitApi, type AdoWorkItemTrackingApi } from './rest-client';
 export { AdoWorkItemsAdapter } from './ado-work-items-adapter';

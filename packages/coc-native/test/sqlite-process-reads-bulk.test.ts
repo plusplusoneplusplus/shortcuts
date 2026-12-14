@@ -13,7 +13,7 @@ afterEach(() => {
 });
 
 describe('batched process reads', () => {
-    it.each([38, 39, 42])('preserves SQLite values and workspace filtering with schema %s', async version => {
+    it.each([38, 39, 42, 43])('preserves SQLite values and workspace filtering with schema %s', async version => {
         const directory = fs.mkdtempSync(path.join(process.cwd(), '.native-process-reads-'));
         directories.push(directory);
         const database = new NativeDatabase(path.join(directory, 'processes.db'));
@@ -22,22 +22,24 @@ describe('batched process reads', () => {
             PRAGMA journal_mode=WAL; PRAGMA user_version=${version};
             CREATE TABLE processes (
                 id TEXT PRIMARY KEY, workspace_id TEXT, last_event_at TEXT,
-                result BLOB, token_limit INTEGER, metadata TEXT, current_tokens REAL
+                token_limit INTEGER, metadata TEXT, current_tokens REAL
             );
+            CREATE TABLE process_results (process_id TEXT PRIMARY KEY, result BLOB, structured_result TEXT);
             CREATE TABLE conversation_turns (
                 id INTEGER PRIMARY KEY, process_id TEXT, turn_index INTEGER, content BLOB
             );
             CREATE INDEX idx_turns_process_id ON conversation_turns(process_id, turn_index);
         `);
         const blob = Buffer.from([0, 127, 255]);
-        database.prepare('INSERT INTO processes VALUES (?, ?, ?, ?, ?, ?, ?)').run(
-            'first', 'ws-a', '2026-01-01', blob, 42, '{"value":null}', 1.25,
+        database.prepare('INSERT INTO processes VALUES (?, ?, ?, ?, ?, ?)').run(
+            'first', 'ws-a', '2026-01-01', 42, '{"value":null}', 1.25,
         );
-        database.prepare('INSERT INTO processes VALUES (?, ?, ?, ?, ?, ?, ?)').run(
-            'second', 'ws-a', '2026-01-02', null, Number.POSITIVE_INFINITY, null, null,
+        database.prepare('INSERT INTO process_results (process_id, result) VALUES (?, ?)').run('first', blob);
+        database.prepare('INSERT INTO processes VALUES (?, ?, ?, ?, ?, ?)').run(
+            'second', 'ws-a', '2026-01-02', Number.POSITIVE_INFINITY, null, null,
         );
-        database.prepare('INSERT INTO processes VALUES (?, ?, ?, ?, ?, ?, ?)').run(
-            'other', 'ws-b', '2026-01-03', null, null, null, null,
+        database.prepare('INSERT INTO processes VALUES (?, ?, ?, ?, ?, ?)').run(
+            'other', 'ws-b', '2026-01-03', null, null, null,
         );
         database.prepare('UPDATE processes SET token_limit = 9223372036854775807 WHERE id = ?').run('first');
         const insertTurn = database.prepare('INSERT INTO conversation_turns (process_id, turn_index, content) VALUES (?, ?, ?)');
@@ -47,7 +49,9 @@ describe('batched process reads', () => {
 
         const entries = await database.getAllProcesses({ workspaceId: 'ws-a' });
         const expected = database.prepare(
-            'SELECT * FROM processes WHERE workspace_id = ? ORDER BY last_event_at DESC',
+            `SELECT processes.*, process_results.result, process_results.structured_result
+             FROM processes LEFT JOIN process_results ON process_results.process_id = processes.id
+             WHERE workspace_id = ? ORDER BY last_event_at DESC`,
         ).all<NativeSqliteRow>('ws-a');
         expect(entries.map(({ process }) => process)).toEqual(expected);
         expect(entries[0].turns).toEqual([]);

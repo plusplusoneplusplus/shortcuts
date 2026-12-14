@@ -10,7 +10,7 @@ use super::schema_sql as sql;
 use crate::sqlite::{Database, Error, Parameters, Result, Value};
 
 /// The schema every database is stamped with after [`initialize`].
-pub const SCHEMA_VERSION: i64 = 42;
+pub const SCHEMA_VERSION: i64 = 43;
 
 /// Oldest schema this build upgrades: databases written by CoC releases from
 /// 1 October 2026 (v3.5.x) onward. Older steps were squashed into the CREATE
@@ -152,6 +152,12 @@ fn migrate(database: &Database, version_before: i64) -> Result<()> {
     // Chat list pages, within one workspace and across all of them.
     database.exec(sql::PROCESSES_ACTIVITY_INDEXES)?;
     database.exec(sql::SENTINEL_MIRROR_DELIVERY_INDEXES)?;
+    database.exec(sql::PROCESS_RESULTS)?;
+    // Runs inside this transaction: an interrupted start rolls the whole move
+    // back and the next start does it again.
+    if version_before < 43 {
+        database.exec(sql::MOVE_PROCESS_RESULTS)?;
+    }
 
     archive_baileys_mirrors(database)?;
     database.pragma(&format!("user_version = {SCHEMA_VERSION}"))?;

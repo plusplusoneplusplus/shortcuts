@@ -26,6 +26,13 @@ describe('parseSlashCommands', () => {
         expect(result.prompt).toBe('analyze auth');
     });
 
+    it('leaves /goal in the prompt for the server to run as a goal turn', () => {
+        const result = parseSlashCommands('/goal all tests pass', ['impl']);
+        expect(result.prompt).toBe('/goal all tests pass');
+        expect(result.metaCommands).toEqual([]);
+        expect(isMetaCommand('goal')).toBe(false);
+    });
+
     it('ignores unknown /tokens', () => {
         const result = parseSlashCommands('/notaskill do something', AVAILABLE_SKILLS);
         expect(result.skills).toEqual([]);

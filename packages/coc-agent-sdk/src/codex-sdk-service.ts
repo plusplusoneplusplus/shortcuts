@@ -483,6 +483,8 @@ interface CodexConstructorOptions {
      * resolution, which points inside `app.asar` and fails to spawn (`ENOTDIR`).
      */
     codexPathOverride?: string;
+    /** Whole environment for the Codex CLI process (the SDK stops inheriting `process.env`). */
+    env?: Record<string, string>;
 }
 
 /** Constructs a Codex client. The published SDK accepts optional `CodexOptions`. */
@@ -759,10 +761,17 @@ export class CodexSDKService implements ISDKService {
         baseClient?: CodexClient,
     ): Promise<{ client: CodexClient; cleanup: () => void }> {
         const tools = options.tools;
-        if (!tools || tools.length === 0 || !this.codexCtor) {
+        const env = options.environmentVariables && Object.keys(options.environmentVariables).length > 0
+            ? codexProcessEnv(options.environmentVariables)
+            : undefined;
+        if (!this.codexCtor || ((!tools || tools.length === 0) && !env)) {
             // No tools: reuse the warm base client when one was acquired for this
             // turn, otherwise the shared singleton. Either carries no MCP config.
             return { client: baseClient ?? this.sdk!, cleanup: () => {} };
+        }
+        if (!tools || tools.length === 0) {
+            // Environment variables only: a fresh client launched with them.
+            return { client: new this.codexCtor(this.resolveCodexConstructorOptions({ env })), cleanup: () => {} };
         }
 
         const runtime = new CocToolRuntime(tools, { sessionId: options.sessionId });
@@ -781,6 +790,7 @@ export class CodexSDKService implements ISDKService {
                         [COC_LLM_TOOLS_MCP_SERVER_NAME]: serverConfig,
                     },
                 },
+                ...(env ? { env } : {}),
             }),
         );
         return {
@@ -2450,6 +2460,18 @@ function emptyCodexTokenUsage(): TokenUsage {
 
 function codexUsageNumber(value: number | undefined): number {
     return typeof value === 'number' && Number.isFinite(value) ? value : 0;
+}
+
+/**
+ * The Codex SDK stops inheriting `process.env` once `env` is given, so the
+ * server's own environment is copied first and the extra variables win.
+ */
+export function codexProcessEnv(extra: Record<string, string>): Record<string, string> {
+    const env: Record<string, string> = {};
+    for (const [key, value] of Object.entries(process.env)) {
+        if (typeof value === 'string') env[key] = value;
+    }
+    return { ...env, ...extra };
 }
 
 /**
