@@ -10,6 +10,7 @@ import {
     statusLine,
     buildChats,
     buildProjectSections,
+    chatTitle,
     chatHash,
     findChatForTask,
     findProject,
@@ -150,6 +151,22 @@ describe('buildChats', () => {
         expect(findChatForTask(chats, 'a1x')?.thread?.summary.id).toBe('a1x');
         expect(findChatForTask(chats, 'b')?.thread).toBeNull();
         expect(findChatForTask(chats, 'nope')).toBeNull();
+    });
+});
+
+describe('chatTitle', () => {
+    const STYLE_BLOCK = '<chat-style>\nSelected style: Direct.\nLead with the answer or action, then only what the user needs.\n</chat-style>';
+    // promptPreview is cut at 80 characters, so an old preview ends inside the block.
+    const cutPreview = `${STYLE_BLOCK}\n\nFix the title`.substring(0, 77) + '...';
+
+    it('never shows the hidden style block of a stopped chat', () => {
+        expect(chatTitle({ id: 'x', status: 'cancelled', promptPreview: cutPreview })).toBe('Untitled chat');
+        expect(chatTitle({ id: 'x', status: 'cancelled', promptPreview: `${STYLE_BLOCK}\n\nFix the title` })).toBe('Fix the title');
+    });
+
+    it('prefers custom and generated titles over the prompt', () => {
+        expect(chatTitle({ id: 'x', customTitle: 'Mine', title: 'Generated', promptPreview: 'Prompt' })).toBe('Mine');
+        expect(chatTitle({ id: 'x', title: 'Generated', promptPreview: cutPreview })).toBe('Generated');
     });
 });
 

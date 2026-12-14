@@ -91,6 +91,7 @@ import {
     serializeTaskGroupMetadata,
 } from '../tasks/task-types';
 import { deriveScriptTitle } from './title-generator';
+import { visiblePromptText } from '@plusplusoneplusplus/coc-shared/chat/visible-prompt-text';
 import { BaseExecutor } from './base-executor';
 import { EMPTY_EXECUTOR_RUNTIME } from './executor-runtime-contracts';
 import type { LifecycleRuntime } from './executor-runtime-contracts';
@@ -757,10 +758,13 @@ export class ProcessLifecycleRunner extends BaseExecutor {
             ? task.payload.context?.spawnedFromProcessId
             : undefined;
 
+        // The preview feeds title fallbacks, so it holds only the user's own
+        // text; `fullPrompt` keeps the style block for the transcript chips.
+        const previewText = visiblePromptText(displayPrompt);
         const process: AIProcess = {
             id: processId,
             type: task.type,
-            promptPreview: displayPrompt.length > 80 ? displayPrompt.substring(0, 77) + '...' : displayPrompt,
+            promptPreview: previewText.length > 80 ? previewText.substring(0, 77) + '...' : previewText,
             fullPrompt: displayPrompt,
             status: 'running',
             startTime: new Date(),
@@ -1224,6 +1228,19 @@ export class ProcessLifecycleRunner extends BaseExecutor {
                 }
             } catch (err) {
                 logger.warn(LogCategory.AI, `[QueueExecutor] Failed to update failed process status for ${processId}: ${err instanceof Error ? err.message : String(err)}`);
+            }
+
+            // A stopped or failed first turn still needs a title. The stop
+            // route may already have marked the process cancelled, so this
+            // runs whatever the status is; the title service skips titled
+            // and in-flight processes.
+            if (!isRunScriptPayload(task.payload as Record<string, unknown>)) {
+                try {
+                    const turns = (await this.store.getProcess(processId))?.conversationTurns ?? [];
+                    setTimeout(() => this.onGenerateTitle(processId, turns), 0);
+                } catch (err) {
+                    logger.debug(LogCategory.AI, `[QueueExecutor] Failed to read turns for title of ${processId}: ${err instanceof Error ? err.message : String(err)}`);
+                }
             }
 
             return {

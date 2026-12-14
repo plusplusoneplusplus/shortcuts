@@ -2860,6 +2860,15 @@ describe('ChatListPane', () => {
             expect(screen.getByText('A'.repeat(47) + '…')).toBeTruthy();
         });
 
+        it('shows the user text, not the hidden style block, for a stopped untitled chat', () => {
+            const prompt = '<chat-style>\nSelected style: Direct.\nLead with the answer.\n</chat-style>\n\nFix the login bug';
+            renderPane({
+                history: [makeHistoryTask({ displayName: undefined, title: undefined, status: 'cancelled', prompt })],
+            });
+            expect(screen.getByText('Fix the login bug')).toBeTruthy();
+            expect(screen.queryByText(/Selected style/)).toBeNull();
+        });
+
         it('does not surface prompts that match the skill-only pattern', () => {
             renderPane({
                 history: [makeHistoryTask({ displayName: undefined, title: undefined, prompt: 'Use the deploy skill.' })],

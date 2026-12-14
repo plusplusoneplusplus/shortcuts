@@ -1,3 +1,4 @@
+import { chatDisplayTitle } from '@plusplusoneplusplus/coc-shared/chat/visible-prompt-text';
 import type { DashboardChatQuery, DashboardChatSearchResult } from '@plusplusoneplusplus/coc-client';
 import { getCocClientFor } from '../../api/cocClient';
 import { getDashboardTopology } from './topology';
@@ -68,7 +69,11 @@ export async function searchDashboardChats(query: DashboardChatQuery, signal: Ab
                 || (entry.title !== undefined && typeof entry.title !== 'string')
                 || (entry.promptPreview !== undefined && typeof entry.promptPreview !== 'string')) throw unavailable();
             ids.add(entry.id);
-            const title = entry.customTitle || entry.title || entry.promptPreview || '';
+            const title = chatDisplayTitle({
+                customTitle: entry.customTitle as string | undefined,
+                title: entry.title as string | undefined,
+                promptPreview: entry.promptPreview as string | undefined,
+            });
             if (entry.workspaceId !== target.workspaceId || entry.type !== 'chat' || entry.archived) continue;
             if (title.length > 4096) throw unavailable();
             conversations.push({ processId: entry.id, title });

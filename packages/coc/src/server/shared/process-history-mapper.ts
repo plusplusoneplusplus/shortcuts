@@ -11,6 +11,7 @@ import { isQueueProcessId, toTaskId } from '@plusplusoneplusplus/forge';
 import { readCommitChatContext } from '@plusplusoneplusplus/coc-client';
 import type { BotControlPresentation } from '@plusplusoneplusplus/coc-client';
 import { projectBotControl } from '../processes/bot-control-read-model';
+import { chatDisplayTitle } from '@plusplusoneplusplus/coc-shared/chat/visible-prompt-text';
 
 export interface HistorySummary {
     id: string;
@@ -102,10 +103,7 @@ export function processToHistorySummary(proc: AIProcess, botControlEnabled = fal
         ? new Date(proc.endTime).getTime()
         : null;
 
-    const displayName = proc.customTitle
-        || proc.title
-        || proc.promptPreview
-        || proc.id;
+    const displayName = chatDisplayTitle(proc) || proc.id;
     const dreamPayload = buildDreamPayload(proc);
     const botControl = projectBotControl(proc.metadata?.botControl, botControlEnabled);
 
@@ -207,7 +205,7 @@ export function processToTaskDetail(proc: AIProcess): Partial<QueuedTask> {
                 }
                 : {}),
         } as any,
-        displayName: proc.customTitle || proc.title || proc.promptPreview || proc.id,
+        displayName: chatDisplayTitle(proc) || proc.id,
         processId: proc.id,
         repoId: proc.metadata?.workspaceId,
         createdAt: proc.startTime ? new Date(proc.startTime).getTime() : Date.now(),
@@ -262,7 +260,7 @@ export function processToQueuedTask(proc: AIProcess): Partial<QueuedTask> {
                 }
                 : {}),
         } as any,
-        displayName: proc.customTitle || proc.title || proc.promptPreview || proc.id,
+        displayName: chatDisplayTitle(proc) || proc.id,
         processId: proc.id,
         repoId: proc.metadata?.workspaceId,
         createdAt: Date.now(),

@@ -7,6 +7,7 @@
  * useSendMessage, useQueuedTaskPoll, and useChatWindowActions.
  */
 
+import { visiblePromptText } from '@plusplusoneplusplus/coc-shared/chat/visible-prompt-text';
 import { formatQuotedReply } from './quick-ask/quickReply';
 import { useChatMcpOAuthPrompts } from './hooks/useChatMcpOAuthPrompts';
 import { useEffect, useLayoutEffect, useRef, useState, useMemo, useCallback } from 'react';
@@ -152,6 +153,7 @@ function chatTaskFromProcess(taskId: string, processId: string, process: AIProce
         title: process.title,
         customTitle: process.customTitle,
         lastMessagePreview: process.lastMessagePreview,
+        promptPreview: process.promptPreview,
         displayName: process.customTitle || process.title,
     };
 }
@@ -829,7 +831,10 @@ export function ChatDetail({ taskId, onBack, workspaceId, sourceSelectionId, sou
         publishChatAutomationChat(chatChangesScopeId, taskId, { ownerWorkspaceId: automationOwnerWorkspaceId, processId });
         return () => withdrawChatAutomationChat(chatChangesScopeId, taskId);
     }, [chatChangesScopeId, taskId, automationOwnerWorkspaceId, processId]);
-    const chatTitle: string | undefined = (task?.customTitle as string | undefined) || title || task?.title || task?.displayName;
+    // Same order as the sidebar: a chat stopped before it got a title shows the
+    // user's own prompt text, never the hidden style block.
+    const chatTitle: string | undefined = (task?.customTitle as string | undefined) || title || task?.title || task?.displayName
+        || visiblePromptText(task?.promptPreview || task?.prompt) || undefined;
 
     // Hosted file links use the workspace panel. Async group/folder resolution
     // belongs to the initiating chat; a later selection must not claim it.

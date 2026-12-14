@@ -121,8 +121,9 @@ export class TitleGenerationService {
         const firstUserContent = (turns ?? []).find(t => t?.role === 'user')?.content ?? '';
         if (!stripInjectedUserBlocks(firstUserContent)) return;
 
+        // A chat stopped before the reply still gets a title from the user's
+        // text alone; the reply only sharpens the title when there is one.
         const firstAssistantContent = (turns ?? []).find(t => t?.role === 'assistant')?.content ?? '';
-        if (!firstAssistantContent) return;
 
         if (this.inFlightByProcessId.has(processId)) return;
 
@@ -146,15 +147,22 @@ export class TitleGenerationService {
         }
 
         const truncatedUser = stripInjectedUserBlocks(firstUserContent).substring(0, 400);
-        const truncatedAssistant = firstAssistantContent.substring(0, 400);
+        const truncatedAssistant = firstAssistantContent.trim().substring(0, 400);
 
-        const prompt = [
-            'Summarise the following conversation as a short title (max 8 words, no punctuation).',
-            'Focus on what was actually done or discussed, not on the instruction itself.',
-            '',
-            `User: "${truncatedUser}"`,
-            `Assistant: "${truncatedAssistant}"`,
-        ].join('\n');
+        const prompt = truncatedAssistant
+            ? [
+                'Summarise the following conversation as a short title (max 8 words, no punctuation).',
+                'Focus on what was actually done or discussed, not on the instruction itself.',
+                '',
+                `User: "${truncatedUser}"`,
+                `Assistant: "${truncatedAssistant}"`,
+            ].join('\n')
+            : [
+                'Summarise the following request as a short title (max 8 words, no punctuation).',
+                'Focus on what the user is asking about, not on the instruction itself.',
+                '',
+                `User: "${truncatedUser}"`,
+            ].join('\n');
 
         const title = await this.generateTitle(prompt);
         if (!title) return;

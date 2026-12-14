@@ -1,5 +1,6 @@
 import { create, equals } from '@bufbuild/protobuf';
 import { stripInjectedUserBlocks } from '../executors/title-generator';
+import { chatDisplayTitle } from '@plusplusoneplusplus/coc-shared/chat/visible-prompt-text';
 import { timestampFromDate } from '@bufbuild/protobuf/wkt';
 import { Code, ConnectError, type ConnectRouter, type ServiceImpl } from '@connectrpc/connect';
 import {
@@ -312,7 +313,7 @@ export function registerChatService(router: ConnectRouter, deps: ChatServiceDeps
             id: entry.id,
             kind,
             state: chatState(entry, group),
-            title: stripInjectedUserBlocks(entry.customTitle || entry.title || entry.promptPreview || '') || 'Untitled chat',
+            title: chatDisplayTitle(entry) || 'Untitled chat',
             projectId,
             parentChatId: parent,
             repoId: !projectId && entry.workspaceId !== GLOBAL_WORKSPACE_ID ? entry.workspaceId : '',

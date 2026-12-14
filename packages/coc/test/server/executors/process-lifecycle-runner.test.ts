@@ -232,7 +232,7 @@ describe('ProcessLifecycleRunner — selected_skills directive in stored turns',
         expect(userTurn?.content).toContain('Fix the bug');
     });
 
-    it('stores directive in promptPreview and fullPrompt', async () => {
+    it('stores directive in fullPrompt but keeps promptPreview to the user text', async () => {
         const task = makeTask({
             payload: {
                 kind: 'chat',
@@ -248,7 +248,8 @@ describe('ProcessLifecycleRunner — selected_skills directive in stored turns',
 
         expect(proc?.fullPrompt).toContain('<selected_skills>');
         expect(proc?.fullPrompt).toContain('go-deep');
-        expect(proc?.promptPreview).toContain('<selected_skills>');
+        // The preview feeds title fallbacks, so hidden blocks stay out of it.
+        expect(proc?.promptPreview).toBe('Fix the bug');
     });
 
     it('does not alter turn content when no skills are selected', async () => {
@@ -512,6 +513,71 @@ describe('ProcessLifecycleRunner — cancellation detection', () => {
             content: 'late result after cancel',
         });
         expect(drainFn).not.toHaveBeenCalled();
+    });
+});
+
+describe('ProcessLifecycleRunner — title after a stopped first turn', () => {
+    async function flushTimers() {
+        for (let i = 0; i < 5; i++) await new Promise(resolve => setTimeout(resolve, 0));
+    }
+
+    it('asks for a title when the user stops the chat before any reply', async () => {
+        const store = createMockProcessStore();
+        const onTitle = vi.fn();
+        const runner = new ProcessLifecycleRunner(store as any, '/data-dir', onTitle);
+        const cancelledTasks = new Set<string>();
+        const task = makeTask();
+        await runner.run(task, makeOpts({
+            cancelledTasks,
+            executeByTypeFn: vi.fn(async () => {
+                cancelledTasks.add(task.id);
+                throw new Error('Session aborted');
+            }),
+        }));
+        await flushTimers();
+
+        expect((await store.getProcess('queue_task-1'))?.status).toBe('cancelled');
+        expect(onTitle).toHaveBeenCalledTimes(1);
+        const [processId, turns] = onTitle.mock.calls[0];
+        expect(processId).toBe('queue_task-1');
+        expect(turns.find((t: any) => t.role === 'user')?.content).toContain('Hello world');
+        expect(turns.some((t: any) => t.role === 'assistant' && t.content)).toBe(false);
+    });
+
+    it('asks for a title even when the stop route already marked the chat cancelled', async () => {
+        const store = createMockProcessStore();
+        const onTitle = vi.fn();
+        const runner = new ProcessLifecycleRunner(store as any, '/data-dir', onTitle);
+        const task = makeTask();
+        await runner.run(task, makeOpts({
+            executeByTypeFn: vi.fn(async () => {
+                await store.updateProcess('queue_task-1', { status: 'cancelled', endTime: new Date() });
+                throw new Error('Session aborted');
+            }),
+        }));
+        await flushTimers();
+
+        expect(onTitle).toHaveBeenCalledTimes(1);
+        expect(onTitle.mock.calls[0][0]).toBe('queue_task-1');
+    });
+
+    it('asks for a title once when a stopped turn returns a partial reply', async () => {
+        const store = createMockProcessStore();
+        const onTitle = vi.fn();
+        const runner = new ProcessLifecycleRunner(store as any, '/data-dir', onTitle);
+        const cancelledTasks = new Set<string>();
+        const task = makeTask();
+        await runner.run(task, makeOpts({
+            cancelledTasks,
+            executeByTypeFn: vi.fn(async () => {
+                cancelledTasks.add(task.id);
+                return { response: '' };
+            }),
+        }));
+        await flushTimers();
+
+        expect((await store.getProcess('queue_task-1'))?.status).toBe('cancelled');
+        expect(onTitle).toHaveBeenCalledTimes(1);
     });
 });
 
