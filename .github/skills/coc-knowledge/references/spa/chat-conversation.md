@@ -252,7 +252,8 @@ plan file + deduped pinned created files as `.file-path-link` rows under `data-w
 
 `buildOverflowItems` emits grouped rows — conversation (Pin/Unpin, Show pad, same-context
 chat, Fork) → export (HTML, Select turns, PDF) → CLI (Resume, copy command)
-→ window (narrow-tier Float/Pop out) — with `ChatMenuIcons` SVG glyphs. Duration and
+→ window (narrow-tier Float/Pop out) → cleanup (Archive/Unarchive, Delete…) — with
+`ChatMenuIcons` SVG glyphs. Duration and
 model/context usage are `info` items rendered as a muted, non-actionable footer.
 `ChatHeaderOverflowMenu` is a `role="menu"` portal with separators between groups,
 roving arrow/Home/End focus, Escape/Tab returning focus to the trigger, outside-click
@@ -261,6 +262,16 @@ the process loads (hidden for read-only chats): `useConversationPin` starts from
 persisted `pinnedAt`, follows list-side pin changes for the same process, and mutates via
 the list provider's `setChatPinned` (or the clone-routed `pinArchiveApi` with the chat's
 workspace when no provider is mounted), rolling back and toasting on failure.
+Archive/Unarchive uses the same pattern (`useConversationArchive` in the same module,
+persisted `process.archived`, list `setChatArchived`) and shows wherever Pin does.
+Delete… shows only when the host passes `ChatDetail.onChatDeleted` (the classic
+`RepoChatTab` clears the selection via `leaveMissingChat`; the Projects look routes to
+`newChatHash`); orchestrator, lens and sandbox-link chats pass none. It opens
+`DeleteChatConfirmDialog` (states that the chat, its history and the chats it started go,
+and files/branches/commits/PRs stay; offers Archive instead), then calls
+`repoChatList(client).deleteHistory` (`ChatService.DeleteChat`) on the chat's owning
+client and keeps the dialog open with the server error on refusal. Both cleanup rows stay
+disabled while the chat is running or queued, matching the list's context menu.
 
 The folder action uses `useUnifiedPanelHostForChat(taskId)` to open the hosted
 workspace right panel in Explorer mode with its navigator tree visible. Its

@@ -1,18 +1,19 @@
 /**
- * useConversationPin — pin state and toggle for the chat header's
- * "Pin conversation" action.
+ * useConversationPin / useConversationArchive — pin and archive state and
+ * toggles for the chat header's ⋯ menu.
  *
- * State starts from the persisted `pinnedAt` on the process and follows the
- * chat list's pin state (`ChatPreferencesContext`) whenever the list pins or
- * unpins this chat. Mutations go through the list's own `setChatPinned` when a
- * provider is present (so the Pinned section updates at once) and otherwise
- * through the same clone-routed `pinArchiveApi` helper, using the chat's owning
- * workspace so remote clones and repo groups land on their own server.
+ * State starts from the persisted `pinnedAt` / `archived` on the process and
+ * follows the chat list's state (`ChatPreferencesContext`) whenever the list
+ * changes this chat. Mutations go through the list's own `setChatPinned` /
+ * `setChatArchived` when a provider is present (so the list sections update at
+ * once) and otherwise through the same clone-routed `pinArchiveApi` helpers,
+ * using the chat's owning workspace so remote clones and repo groups land on
+ * their own server.
  */
 
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { useOptionalChatPrefs } from '../../../contexts/chatPrefsConsumer';
-import { pinProcess, unpinProcess } from '../../../queue/hooks/pinArchiveApi';
+import { useOptionalChatPrefs, type ChatPrefsAPI } from '../../../contexts/chatPrefsConsumer';
+import { archiveProcess, pinProcess, unarchiveProcess, unpinProcess } from '../../../queue/hooks/pinArchiveApi';
 
 export interface UseConversationPinOptions {
     /** Process id of the conversation (the id the pin endpoint and list rows use). */
@@ -33,53 +34,100 @@ export interface UseConversationPinResult {
     togglePin: () => void;
 }
 
-export function useConversationPin({ processId, workspaceId, persistedPinned, onError }: UseConversationPinOptions): UseConversationPinResult {
+export interface UseConversationArchiveOptions {
+    processId: string | null | undefined;
+    workspaceId?: string;
+    /** Persisted archive state from the process record; `undefined` while unknown. */
+    persistedArchived: boolean | undefined;
+    onError?: (error: unknown, archived: boolean) => void;
+}
+
+export interface UseConversationArchiveResult {
+    available: boolean;
+    isArchived: boolean;
+    pending: boolean;
+    toggleArchive: () => void;
+}
+
+interface FlagSpec {
+    processId: string | null | undefined;
+    workspaceId?: string;
+    persisted: boolean | undefined;
+    onError?: (error: unknown, value: boolean) => void;
+    listIds: (prefs: ChatPrefsAPI) => Set<string>;
+    setOnList: (prefs: ChatPrefsAPI, id: string, value: boolean) => Promise<void>;
+    setDirect: (id: string, value: boolean, workspaceId?: string) => Promise<void>;
+}
+
+function useConversationFlag({ processId, workspaceId, persisted, onError, listIds, setOnList, setDirect }: FlagSpec) {
     const prefs = useOptionalChatPrefs();
     const id = processId ?? '';
-    const listPinned = prefs?.loaded && id ? prefs.pinnedChatIds.has(id) : undefined;
+    const listValue = prefs?.loaded && id ? listIds(prefs).has(id) : undefined;
 
     // Local value set by our own toggle or by a list-side change, scoped to the id.
-    const [override, setOverride] = useState<{ id: string; pinned: boolean } | null>(null);
+    const [override, setOverride] = useState<{ id: string; value: boolean } | null>(null);
     const [pendingId, setPendingId] = useState<string | null>(null);
 
-    // Follow list-side pin changes for the same conversation. Switching
+    // Follow list-side changes for the same conversation. Switching
     // conversations or the list's first load (a page that may not include this
-    // chat) is not a pin change.
-    const lastListRef = useRef<{ id: string; pinned: boolean | undefined }>({ id, pinned: listPinned });
+    // chat) is not a change.
+    const lastListRef = useRef<{ id: string; value: boolean | undefined }>({ id, value: listValue });
     useEffect(() => {
         const last = lastListRef.current;
-        lastListRef.current = { id, pinned: listPinned };
-        if (last.id !== id || last.pinned === undefined || listPinned === undefined || last.pinned === listPinned) return;
-        setOverride({ id, pinned: listPinned });
-    }, [id, listPinned]);
+        lastListRef.current = { id, value: listValue };
+        if (last.id !== id || last.value === undefined || listValue === undefined || last.value === listValue) return;
+        setOverride({ id, value: listValue });
+    }, [id, listValue]);
 
-    const isPinned = override?.id === id
-        ? override.pinned
-        : Boolean(listPinned) || Boolean(persistedPinned);
+    const value = override?.id === id
+        ? override.value
+        : Boolean(listValue) || Boolean(persisted);
 
     const onErrorRef = useRef(onError);
     onErrorRef.current = onError;
 
-    const togglePin = useCallback(() => {
+    const toggle = useCallback(() => {
         if (!id || pendingId === id) return;
-        const next = !isPinned;
-        setOverride({ id, pinned: next });
+        const next = !value;
+        setOverride({ id, value: next });
         setPendingId(id);
-        const request = prefs
-            ? prefs.setChatPinned(id, next)
-            : (next ? pinProcess : unpinProcess)(id, workspaceId);
+        const request = prefs ? setOnList(prefs, id, next) : setDirect(id, next, workspaceId);
         request
             .catch((err: unknown) => {
-                setOverride({ id, pinned: !next });
+                setOverride({ id, value: !next });
                 onErrorRef.current?.(err, next);
             })
             .finally(() => setPendingId(current => (current === id ? null : current)));
-    }, [id, isPinned, pendingId, prefs, workspaceId]);
+    }, [id, value, pendingId, prefs, workspaceId, setOnList, setDirect]);
 
     return {
-        available: Boolean(id) && (persistedPinned !== undefined || listPinned !== undefined),
-        isPinned,
+        available: Boolean(id) && (persisted !== undefined || listValue !== undefined),
+        value,
         pending: pendingId === id,
-        togglePin,
+        toggle,
     };
+}
+
+const pinnedIds = (prefs: ChatPrefsAPI) => prefs.pinnedChatIds;
+const setPinnedOnList = (prefs: ChatPrefsAPI, id: string, value: boolean) => prefs.setChatPinned(id, value);
+const setPinnedDirect = (id: string, value: boolean, workspaceId?: string) => (value ? pinProcess : unpinProcess)(id, workspaceId);
+
+export function useConversationPin({ processId, workspaceId, persistedPinned, onError }: UseConversationPinOptions): UseConversationPinResult {
+    const flag = useConversationFlag({
+        processId, workspaceId, persisted: persistedPinned, onError,
+        listIds: pinnedIds, setOnList: setPinnedOnList, setDirect: setPinnedDirect,
+    });
+    return { available: flag.available, isPinned: flag.value, pending: flag.pending, togglePin: flag.toggle };
+}
+
+const archivedIds = (prefs: ChatPrefsAPI) => prefs.archivedChatIds;
+const setArchivedOnList = (prefs: ChatPrefsAPI, id: string, value: boolean) => prefs.setChatArchived(id, value);
+const setArchivedDirect = (id: string, value: boolean, workspaceId?: string) => (value ? archiveProcess : unarchiveProcess)(id, workspaceId);
+
+export function useConversationArchive({ processId, workspaceId, persistedArchived, onError }: UseConversationArchiveOptions): UseConversationArchiveResult {
+    const flag = useConversationFlag({
+        processId, workspaceId, persisted: persistedArchived, onError,
+        listIds: archivedIds, setOnList: setArchivedOnList, setDirect: setArchivedDirect,
+    });
+    return { available: flag.available, isArchived: flag.value, pending: flag.pending, toggleArchive: flag.toggle };
 }

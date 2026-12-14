@@ -41,6 +41,8 @@ export interface ChatPrefsAPI {
      * that read persisted pin state from the process itself (the chat header).
      */
     setChatPinned: (taskId: string, pinned: boolean) => Promise<void>;
+    /** Archive or unarchive with the same rollback-and-reject contract as `setChatPinned`. */
+    setChatArchived: (taskId: string, archived: boolean) => Promise<void>;
     archiveChat: (taskId: string) => void;
     unarchiveChat: (taskId: string) => void;
     archiveChats: (taskIds: string[]) => void;
@@ -88,6 +90,20 @@ export function useOptionalChatPrefs(): ChatPrefsAPI | null {
         }
     }, [dispatch, state.pinnedIds, state.archivedIds, workspaceId, client]);
 
+    const setChatArchived = useCallback(async (taskId: string, archived: boolean) => {
+        const requestScope = scope.current;
+        const wasArchived = state.archivedIds.includes(taskId);
+        dispatch({ type: archived ? 'ARCHIVE' : 'UNARCHIVE', taskId });
+        try {
+            if (client) await (archived ? apiArchiveProcess : apiUnarchiveProcess)(taskId, workspaceId, client);
+            else await (archived ? apiArchiveProcess : apiUnarchiveProcess)(taskId, workspaceId);
+            if (scope.current === requestScope) dispatch({ type: archived ? 'ARCHIVE' : 'UNARCHIVE', taskId });
+        } catch (err) {
+            if (scope.current === requestScope && wasArchived !== archived) dispatch({ type: wasArchived ? 'ARCHIVE' : 'UNARCHIVE', taskId });
+            throw err;
+        }
+    }, [dispatch, state.archivedIds, workspaceId, client]);
+
     const pinChat = useCallback((taskId: string) => {
         if (state.pinnedIds.includes(taskId)) return;
         setChatPinned(taskId, true).catch(() => {});
@@ -132,6 +148,7 @@ export function useOptionalChatPrefs(): ChatPrefsAPI | null {
         pinChat,
         unpinChat,
         setChatPinned,
+        setChatArchived,
         archiveChat,
         unarchiveChat,
         archiveChats,
