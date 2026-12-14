@@ -2325,6 +2325,8 @@ export const ChatService: GenService<{
    * WatchChats streams changes to chats matching the filter: first every
    * matching chat, then `synced`, then each chat again whenever it changes,
    * and removals. Idle streams get a heartbeat every 15 seconds.
+   * Deprecated: subscribe through EventService.Watch instead; this RPC goes
+   * away once clients have moved.
    *
    * @generated from rpc coc.v1.ChatService.WatchChats
    */
@@ -2339,6 +2341,8 @@ export const ChatService: GenService<{
    * Chat first, then each Message whole the first time it is sent, then
    * PartUpdates for that message while a reply streams. Idle streams get a
    * heartbeat every 15 seconds.
+   * Deprecated: subscribe through EventService.Watch instead; this RPC goes
+   * away once clients have moved.
    *
    * @generated from rpc coc.v1.ChatService.WatchChat
    */

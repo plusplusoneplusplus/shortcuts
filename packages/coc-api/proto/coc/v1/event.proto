@@ -1,0 +1,77 @@
+syntax = "proto3";
+
+package coc.v1;
+
+import "coc/v1/chat.proto";
+import "coc/v1/messaging.proto";
+import "coc/v1/project.proto";
+
+// EventService is the one live-update stream. A client opens Watch with the
+// subscriptions it needs (the chat list, one open chat, the project list,
+// Teams messages) and gets every change on that one stream, tagged with the
+// subscription it belongs to. To change what it watches, a client opens a new
+// stream; it may keep several open (for example one for lists and one for the
+// chat on screen).
+service EventService {
+  rpc Watch(WatchRequest) returns (stream WatchResponse);
+}
+
+message WatchRequest {
+  // At least one, at most 32, each with a distinct id.
+  repeated Subscription subscriptions = 1;
+}
+
+message Subscription {
+  // Chosen by the client and echoed on every event for this subscription.
+  string id = 1;
+  oneof target {
+    // Chats matching a ListChats-style filter.
+    WatchChatsRequest chats = 2;
+    // One chat: its record, messages and streamed parts.
+    WatchChatRequest chat = 3;
+    // The project list.
+    WatchProjectsRequest projects = 4;
+    // Teams messages and notifications.
+    WatchMessagesRequest messages = 5;
+  }
+}
+
+message WatchResponse {
+  // The subscription this event belongs to; empty for stream-wide heartbeats.
+  string subscription_id = 1;
+  oneof event {
+    // A chat, whole. Replaces any earlier copy.
+    Chat chat = 2;
+    // A chat a chats subscription sent before that was deleted or no longer
+    // matches its filter.
+    string removed_chat_id = 3;
+    // A new or changed message of a chat subscription, whole.
+    Message message = 4;
+    // A streamed change to one part of a message this subscription already sent.
+    PartUpdate part = 5;
+    // A message removed by EditMessage or RetryLastTurn.
+    string removed_message_id = 6;
+    // A project, whole. Replaces any earlier copy.
+    Project project = 7;
+    // A project a projects subscription sent before that was deleted, or
+    // archived when include_archived is false.
+    string removed_project_id = 8;
+    // A Teams messages event, as WatchMessages sends it.
+    WatchMessagesResponse messaging = 9;
+    // Sent once per chats or projects subscription after its first full set.
+    bool synced = 10;
+    // Sent on the stream (no subscription id) first, and every 15 seconds
+    // while nothing else is sent.
+    bool heartbeat = 11;
+    // The subscription stopped (its chat was deleted, or it failed). Other
+    // subscriptions on the stream keep going.
+    SubscriptionEnded ended = 12;
+  }
+}
+
+message SubscriptionEnded {
+  // Empty when the subscription ended normally (its chat was deleted);
+  // otherwise a Connect error code name such as "not_found".
+  string code = 1;
+  string message = 2;
+}
