@@ -48,6 +48,7 @@ import { scanTurnForArtifacts } from '../../../utils/conversationScan';
 import { ScriptTerminalBlock } from './ScriptTerminalBlock';
 import { CompactionSummaryDisclosure } from './CompactionSummaryDisclosure';
 import { ProviderCompactionNotices } from './ProviderCompactionNotices';
+import { GoalCheckNotices } from './GoalCheckNotices';
 import { InjectedBlockChips } from './InjectedBlockChips';
 import { RepoGroupContextDisclosure } from './RepoGroupContextDisclosure';
 import { extractInjectedBlocks, projectChatModeContextForDisplay } from './injectedBlocks';
@@ -2393,6 +2394,9 @@ function TurnBubble({ turn, logicalTurn = turn, taskId, onRetry, onContinueInter
                     })()}
                     {!isUser && (
                         <ProviderCompactionNotices timeline={turn.timeline} streaming={!!turn.streaming} />
+                    )}
+                    {!isUser && (
+                        <GoalCheckNotices timeline={turn.timeline} streaming={!!turn.streaming} />
                     )}
                     {!isUser && turn.compactionSummary && (
                         <CompactionSummaryDisclosure summary={turn.compactionSummary} wsId={wsId} />

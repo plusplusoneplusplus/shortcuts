@@ -68,6 +68,7 @@ export {
     AIProcessType,
     SessionCategory,
     ProcessCompactionState,
+    GoalCheckEvent,
     GenericProcessMetadata,
     GenericGroupMetadata,
     TypedProcessOptions,
