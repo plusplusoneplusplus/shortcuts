@@ -188,6 +188,15 @@ checks fetcher reads the PR through the sandbox repo for the monitored origin
 (never a registered workspace). Remote-hosted sandboxes behave the same on the host
 that runs the chat. `repository` is rejected outside sandbox chats.
 
+A push or provider call that the remote refuses for credentials (HTTP 401/403,
+"Permission to … denied", "Authentication failed", "Resource not accessible by …",
+ADO TF401027/TF401019) fails with `not-authorized` (`isAuthRefusal` /
+`notAuthorizedMessage` in `git/create-pull-request-service.ts`). The message keeps
+the remote's text, names the permissions the CoC account needs (fine-grained GitHub
+token: Contents and Pull requests Read and write; ADO: Code Read & write), and tells
+the agent to report it rather than hand the PR to another chat. The tool description
+says the same for every failure.
+
 The `submit-commits-as-pr` skill calls this tool with a nonempty exact commit SHA
 array, oldest first, and explicit `autoMerge: true` unless the user disables it.
 PR-body guidance lives in the skill and tool's `body` schema.
