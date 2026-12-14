@@ -5,8 +5,9 @@
  * resume. Below them, "From chats" lists what chats scheduled for themselves:
  * pending one-time wake-ups (e.g. an orchestrator asked to keep you updated)
  * and repeating loops, each with a link to its chat. Wake-ups can be
- * cancelled; loops paused, resumed or stopped. Remote projects are left out;
- * editing stays in the classic look.
+ * cancelled; loops paused, resumed or stopped. Remote projects are left out.
+ * "New schedule" adds one to a local project or repo with the same forms a
+ * repo's Schedules tab uses; editing stays in the classic look.
  */
 
 import { useCallback, useEffect, useMemo, useState } from 'react';
@@ -17,7 +18,9 @@ import type { ArtifactSource } from './ArtifactsView';
 import { schedulesApi } from '../../api/automations';
 import { cronsApi, wakeupsApi, type ChatWakeup } from '../../api/chatAutomations';
 import { formatCronInterval } from '../repo-detail/unified-right-panel/chatAutomationModel';
-import { chatHash } from './projectsModel';
+import { chatHash, type ProjectKind } from './projectsModel';
+import { PromptScheduleForm } from '../schedules/PromptScheduleForm';
+import { CreateScheduleForm } from '../schedules/CreateScheduleForm';
 
 export interface ListedSchedule { schedule: Schedule; source: ArtifactSource }
 
@@ -104,12 +107,64 @@ export function timeUntil(iso: string | null | undefined, now = Date.now()): str
 
 const REFRESH_MS = 30_000;
 
+/** A local project or repo a new schedule can be added to. */
+export interface ScheduleTarget { workspaceId: string; name: string; kind: ProjectKind }
+
+const fieldClass = 'rounded-md border border-[#d4d4d4] bg-white px-2 py-1 text-[13px] dark:border-[#3c3c3c] dark:bg-[#1e1e1e]';
+
+/**
+ * Pick a project or repo, then fill in the same forms a repo's Schedules tab
+ * uses (prompt first, "Advanced" for scripts). The forms validate, save
+ * through the workspace's own server and show their own errors.
+ */
+export function NewSchedulePanel({ targets, onCreated, onCancel }: {
+    targets: readonly ScheduleTarget[];
+    onCreated: (target: ScheduleTarget) => void;
+    onCancel: () => void;
+}) {
+    const [workspaceId, setWorkspaceId] = useState(targets.length === 1 ? targets[0].workspaceId : '');
+    const [form, setForm] = useState<'prompt' | 'advanced'>('prompt');
+    const target = targets.find(t => t.workspaceId === workspaceId) ?? null;
+    const projects = targets.filter(t => t.kind === 'group');
+    const repos = targets.filter(t => t.kind === 'repo');
+    const option = (t: ScheduleTarget) => <option key={t.workspaceId} value={t.workspaceId}>{t.name}</option>;
+    const created = () => { if (target) {onCreated(target);} };
+
+    return (
+        <section className="flex flex-col gap-3 rounded-xl border border-[#e0e0e0] px-4 py-4 dark:border-[#3c3c3c]" data-testid="projects-scheduled-new">
+            <h2 className="m-0 text-[15px] font-semibold">New schedule</h2>
+            <label className="flex flex-wrap items-center gap-2 text-[13px]">
+                <span>Add to</span>
+                <select className={fieldClass} value={workspaceId} data-testid="projects-scheduled-new-target"
+                    onChange={e => { setWorkspaceId(e.target.value); setForm('prompt'); }}>
+                    <option value="" disabled>Choose a project or repo…</option>
+                    {projects.length > 0 && <optgroup label="Projects">{projects.map(option)}</optgroup>}
+                    {repos.length > 0 && <optgroup label="Repos">{repos.map(option)}</optgroup>}
+                </select>
+            </label>
+            {!target && (
+                <div className="flex justify-end">
+                    <button type="button" className="rounded-md border border-[#d4d4d4] px-2 py-0.5 text-[12px] hover:border-[#a0a0a0] dark:border-[#3c3c3c]" onClick={onCancel} data-testid="projects-scheduled-new-cancel">Cancel</button>
+                </div>
+            )}
+            {/* Keyed by workspace: the forms' defaults (like the output folder) come from it. */}
+            {target && form === 'prompt' && (
+                <PromptScheduleForm key={target.workspaceId} workspaceId={target.workspaceId} onCreated={created} onCancel={onCancel} onAdvanced={() => setForm('advanced')} />
+            )}
+            {target && form === 'advanced' && (
+                <CreateScheduleForm key={target.workspaceId} workspaceId={target.workspaceId} onCreated={created} onCancel={onCancel} />
+            )}
+        </section>
+    );
+}
+
 const STATUS_STYLE: Record<string, string> = {
     active: 'bg-[#e6f4ea] text-[#137333] dark:bg-[#1e3a26] dark:text-[#81c995]',
     paused: 'bg-[#fef7e0] text-[#b06000] dark:bg-[#3a2f12] dark:text-[#fdd663]',
 };
 
-export function ScheduledView({ sources }: { sources: ArtifactSource[] }) {
+export function ScheduledView({ sources, targets = [] }: { sources: ArtifactSource[]; targets?: readonly ScheduleTarget[] }) {
+    const [creating, setCreating] = useState(false);
     const [items, setItems] = useState<ListedSchedule[] | null>(null);
     const [busy, setBusy] = useState<string | null>(null);
     const [error, setError] = useState<string | null>(null);
@@ -174,26 +229,42 @@ export function ScheduledView({ sources }: { sources: ArtifactSource[] }) {
         }
     }, [reload]);
 
+    const onCreated = useCallback((target: ScheduleTarget) => {
+        setCreating(false); setError(null);
+        setNotice(`Added a schedule to ${target.name}.`);
+        void reload();
+    }, [reload]);
+
     const counts = useMemo(() => ({ active: (items ?? []).filter(i => i.schedule.status === 'active').length, total: items?.length ?? 0 }), [items]);
     const button = 'rounded-md border border-[#d4d4d4] px-2 py-0.5 text-[12px] hover:border-[#a0a0a0] disabled:opacity-50 dark:border-[#3c3c3c]';
 
     return (
         <div className="h-full overflow-y-auto" data-testid="projects-scheduled-view">
             <div className="mx-auto flex max-w-[960px] flex-col gap-4 px-4 py-6 md:px-8">
-                <h1 className="m-0 text-[24px] font-semibold">Scheduled</h1>
+                <div className="flex items-center justify-between gap-3 min-h-[36px]">
+                    <h1 className="m-0 text-[24px] font-semibold">Scheduled</h1>
+                    {!creating && (
+                        <button type="button" disabled={targets.length === 0} title={targets.length === 0 ? 'Add a project or repo first' : undefined}
+                            onClick={() => { setCreating(true); setNotice(null); }}
+                            className="rounded-lg bg-[#5b4bdb] px-3 py-1.5 text-[13px] font-semibold text-white hover:bg-[#4a3bc4] disabled:opacity-50" data-testid="projects-scheduled-new-button">
+                            New schedule
+                        </button>
+                    )}
+                </div>
                 <p className="m-0 text-[13px] text-[#616161] dark:text-[#a0a0a0]">
                     Prompts and scripts that run on a schedule or by API, and what chats scheduled for themselves, from every project and repo on this machine.
                     {items && counts.total > 0 && ` ${counts.active} of ${counts.total} active.`}
                 </p>
                 {error && <div role="alert" className="rounded-lg border border-[#fecaca] bg-[#fef2f2] px-3 py-2 text-[12.5px] text-[#b91c1c]">{error}</div>}
                 {notice && <div role="status" className="text-[12.5px] text-[#137333] dark:text-[#81c995]">{notice}</div>}
+                {creating && <NewSchedulePanel targets={targets} onCreated={onCreated} onCancel={() => setCreating(false)} />}
                 {items === null && <div className="text-[13px] text-[#616161]">Loading…</div>}
                 {items !== null && items.length === 0 && followUps !== null && followUps.length > 0 && (
                     <div className="text-[13px] text-[#616161] dark:text-[#a0a0a0]">No schedules yet.</div>
                 )}
                 {items !== null && items.length === 0 && followUps !== null && followUps.length === 0 && (
                     <div className="rounded-xl border border-dashed border-[#d4d4d4] px-6 py-10 text-center text-[13px] text-[#616161] dark:border-[#3c3c3c]">
-                        Nothing scheduled yet. Ask a chat to run something on a schedule, or add one from a repo's Schedules tab in the classic look.
+                        Nothing scheduled yet. Click New schedule to run a prompt or script on a timer, or ask a chat to run something on a schedule.
                     </div>
                 )}
                 {items !== null && items.length > 0 && (

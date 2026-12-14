@@ -15,8 +15,7 @@ import * as os from 'os';
 import * as path from 'path';
 import { execGitAsync } from '@plusplusoneplusplus/forge';
 import { createRouter } from '../../src/server/shared/router';
-import { registerApiGitRoutes } from '../../src/server/routes/api-git-routes';
-import { deriveDefaultCloneDirectoryName } from '../../src/server/routes/api-git-clone-routes';
+import { deriveDefaultCloneDirectoryName, registerGitCloneRoutes } from '../../src/server/routes/api-git-clone-routes';
 import type { Route } from '../../src/server/types';
 import { createMockProcessStore } from '../helpers/mock-process-store';
 
@@ -64,7 +63,7 @@ describe('Git clone API routes', () => {
 
     beforeAll(async () => {
         const routes: Route[] = [];
-        registerApiGitRoutes({
+        registerGitCloneRoutes({
             routes,
             store: createMockProcessStore(),
             gitOpsStore: {} as any,

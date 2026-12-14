@@ -1,8 +1,9 @@
 import { useEffect, useRef, useCallback } from 'react';
-import { cloneApiBase, lookupCloneBaseUrl } from '../../../repos/cloneRegistry';
+import { lookupCloneBaseUrl } from '../../../repos/cloneRegistry';
 import { useCocClient } from '../../../repos/cloneRouting';
 import { useWorkspaceOwner } from '../../../repos/workspaceOwnerContext';
 import { getCocClientFor } from '../../../api/cocClient';
+import { openChatStream, type ChatStream } from '../../../api/chatStream';
 import type { ClientConversationTurn } from '../../../types/dashboard';
 import type { QueuedMessage } from '../../../utils/chatUtils';
 import { readBotControl } from '../../../utils/botControl';
@@ -162,7 +163,7 @@ export function useChatSSE({
     onCanvasUpdated,
     onPadUpdated,
 }: UseChatSSEOptions): { stopStreaming: () => void } {
-    const eventSourceRef = useRef<EventSource | null>(null);
+    const eventSourceRef = useRef<ChatStream | null>(null);
     const snapshotCallback = useRef(onConversationSnapshot);
     snapshotCallback.current = onConversationSnapshot;
     const askUserBatchesRef = useRef<Map<string, Map<number, AskUserQuestion>>>(new Map());
@@ -184,13 +185,9 @@ export function useChatSSE({
             eventSourceRef.current = null;
         }
         if (!taskId || task?.status !== 'running' || !processId) return;
-        if (typeof EventSource === 'undefined') return;
-
-        const es = new EventSource(sourceBaseUrl
-            ? getCocClientFor(sourceBaseUrl).processes.streamUrl(processId, { workspace: workspaceId })
-            : owner
-            ? client.processes.streamUrl(processId, { workspace: owner.workspaceId })
-            : `${cloneApiBase(workspaceId)}/processes/${encodeURIComponent(processId)}/stream`);
+        const es = openChatStream(sourceBaseUrl ? getCocClientFor(sourceBaseUrl) : client, processId, {
+            workspace: sourceBaseUrl ? workspaceId : owner?.workspaceId ?? workspaceId,
+        });
         eventSourceRef.current = es;
         setIsStreaming(true);
         const sseStartTime = Date.now();

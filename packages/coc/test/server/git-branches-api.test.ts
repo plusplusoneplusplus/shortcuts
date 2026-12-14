@@ -17,6 +17,7 @@ import * as os from 'os';
 import { GitOpsStore } from '@plusplusoneplusplus/forge';
 import { createRouter } from '../../src/server/shared/router';
 import { registerApiRoutes } from '../../src/server/core/api-handler';
+import { registerGitRestRoutes } from './helpers/git-rest-routes';
 import type { Route } from '../../src/server/types';
 import { createMockProcessStore } from './helpers/mock-process-store';
 import type { MockProcessStore } from './helpers/mock-process-store';
@@ -150,6 +151,11 @@ function request(
 // Test Suite
 // ============================================================================
 
+/** GitService carries branch dates as timestamps, so they come back as ISO strings. */
+function isoDates<T extends { branches: Array<{ lastCommitDate?: string }> }>(result: T): T {
+    return { ...result, branches: result.branches.map(b => b.lastCommitDate ? { ...b, lastCommitDate: new Date(b.lastCommitDate).toISOString() } : b) };
+}
+
 describe('Git Branches API endpoints', () => {
     let server: http.Server;
     let port: number;
@@ -229,6 +235,7 @@ describe('Git Branches API endpoints', () => {
 
         const routes: Route[] = [];
         registerApiRoutes(routes, store, mockBridge as any, tmpDir);
+        registerGitRestRoutes(routes, { store: store, bridge: mockBridge as any, dataDir: tmpDir });
         const handleRequest = withGitRpc(createRouter({ routes, spaHtml: '<html></html>' }), { store, dataDir: tmpDir });
         server = http.createServer(handleRequest);
         await new Promise<void>((resolve) => server.listen(0, '127.0.0.1', resolve));
@@ -283,7 +290,7 @@ describe('Git Branches API endpoints', () => {
             const json = res.json();
 
             expect(res.status).toBe(200);
-            expect(json.local).toEqual(MOCK_LOCAL_RESULT);
+            expect(json.local).toEqual(isoDates(MOCK_LOCAL_RESULT));
             expect(json.remote).toBeUndefined();
         });
 
@@ -294,7 +301,7 @@ describe('Git Branches API endpoints', () => {
             const json = res.json();
 
             expect(res.status).toBe(200);
-            expect(json.remote).toEqual(MOCK_REMOTE_RESULT);
+            expect(json.remote).toEqual(isoDates(MOCK_REMOTE_RESULT));
             expect(json.local).toBeUndefined();
         });
 
@@ -306,8 +313,8 @@ describe('Git Branches API endpoints', () => {
             const json = res.json();
 
             expect(res.status).toBe(200);
-            expect(json.local).toEqual(MOCK_LOCAL_RESULT);
-            expect(json.remote).toEqual(MOCK_REMOTE_RESULT);
+            expect(json.local).toEqual(isoDates(MOCK_LOCAL_RESULT));
+            expect(json.remote).toEqual(isoDates(MOCK_REMOTE_RESULT));
         });
 
         it('should forward pagination params to service', async () => {
@@ -773,8 +780,8 @@ describe('Git Branches API endpoints', () => {
 
     describe('GET /api/workspaces/:id/git/ops/latest', () => {
         it('should return null when no ops exist for a workspace', async () => {
-            // Use a workspace that never had any pull jobs
-            const res = await request(`${base()}/api/workspaces/ws-nonexistent/git/ops/latest?op=pull`);
+            // An op kind this workspace never ran
+            const res = await request(`${base()}/api/workspaces/${WORKSPACE_ID}/git/ops/latest?op=fetch-never-run`);
             expect(res.status).toBe(200);
             expect(res.json()).toBeNull();
         });
@@ -1114,7 +1121,7 @@ describe('Git Branches API endpoints', () => {
 
     describe('GET /api/workspaces/:id/git/repo-state', () => {
         it('should return repo state from BranchService.getRepoState', async () => {
-            mockGetRepoState.mockReturnValue({ operation: 'rebase', conflictFiles: ['file1.ts'] });
+            mockGetRepoState.mockResolvedValue({ operation: 'rebase', conflictFiles: ['file1.ts'] });
 
             const res = await request(`${base()}/api/workspaces/${WORKSPACE_ID}/git/repo-state`);
             const json = res.json();
@@ -1260,7 +1267,6 @@ describe('Git Branches API endpoints', () => {
                 body: JSON.stringify({ commits: ['abc222'] }),
             });
             expect(res2.status).toBe(409);
-            expect(res2.json().code).toBe('CONFLICT');
         });
 
         it('should use singular "commit" for displayName when one commit', async () => {

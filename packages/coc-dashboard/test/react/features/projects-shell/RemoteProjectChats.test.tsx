@@ -395,6 +395,60 @@ describe('RemoteChatPane', () => {
     });
 });
 
+describe('RemoteChatPane in the thread panel header', () => {
+    beforeEach(() => { request.mockReset(); window.location.hash = ''; });
+    afterEach(() => { vi.unstubAllGlobals(); });
+
+    /** The panel header row with its actions slot, `width` px wide. */
+    function headerSlot(width: number): HTMLDivElement {
+        const row = document.createElement('div');
+        row.getBoundingClientRect = () => ({ width } as DOMRect);
+        const slot = document.createElement('div');
+        slot.dataset.testid = 'header-slot';
+        row.appendChild(slot);
+        document.body.appendChild(row);
+        return slot;
+    }
+
+    it('puts the sandbox actions into the header row instead of a second row, without repeating the location', async () => {
+        request.mockResolvedValue({ chats: [chat({ pullRequests: [{ name: 'app', url: 'https://github.com/o/app/pull/1' }] })] });
+        const slot = headerSlot(800);
+        render(<RemoteChatPane project={project} linkId="rc1" embedded headerActions={slot} />);
+        await screen.findByTestId('chat-detail');
+        expect(slot).toContainElement(screen.getByTestId('projects-sandbox-pr'));
+        expect(slot).toContainElement(screen.getByTestId('projects-sandbox-pr-link'));
+        expect(slot).toContainElement(screen.getByTestId('projects-sandbox-more'));
+        expect(screen.queryByTestId('projects-remote-chat-location')).toBeNull();
+        slot.parentElement?.remove();
+    });
+
+    it('folds Create PRs and the PR chips into the ⋯ menu when the header is narrow', async () => {
+        vi.stubGlobal('ResizeObserver', class { observe() {} disconnect() {} });
+        request.mockResolvedValue({ chats: [chat({ pullRequests: [{ name: 'app', url: 'https://github.com/o/app/pull/1' }] })] });
+        const slot = headerSlot(320);
+        render(<RemoteChatPane project={project} linkId="rc1" embedded headerActions={slot} />);
+        await screen.findByTestId('chat-detail');
+        await waitFor(() => expect(screen.queryByTestId('projects-sandbox-pr')).toBeNull());
+        expect(screen.queryByTestId('projects-sandbox-pr-link')).toBeNull();
+        const open = vi.fn();
+        vi.stubGlobal('open', open);
+        fireEvent.click(screen.getByTestId('projects-sandbox-more'));
+        expect(screen.getByTestId('projects-sandbox-pr')).toHaveTextContent('Update PRs');
+        fireEvent.click(screen.getByTestId('projects-sandbox-pr-link'));
+        expect(open).toHaveBeenCalledWith('https://github.com/o/app/pull/1', '_blank', 'noopener,noreferrer');
+        slot.parentElement?.remove();
+    });
+
+    it('puts Remove from project into the header row for a failed chat', async () => {
+        request.mockResolvedValue({ chats: [chat({ state: 'failed', error: 'no access' })] });
+        const slot = headerSlot(800);
+        render(<RemoteChatPane project={project} linkId="rc1" embedded headerActions={slot} />);
+        expect(slot).toContainElement(await screen.findByTestId('projects-remote-forget'));
+        expect(screen.queryByTestId('projects-remote-chat-location')).toBeNull();
+        slot.parentElement?.remove();
+    });
+});
+
 describe('summarizePullRequests / summarizeApply', () => {
     it('counts opened and updated PRs and never mentions repos without commits', () => {
         expect(summarizePullRequests([
