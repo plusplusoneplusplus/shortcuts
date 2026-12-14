@@ -5,7 +5,7 @@
  *   ChatMode = 'ask' | 'autopilot' | 'ralph'
  *
  * All former AI task types (follow-prompt, ai-clarification, code-review,
- * resolve-comments, task-generation, replicate-template, custom) are now
+ * resolve-comments, task-generation, custom) are now
  * expressed as `type: 'chat'` with the appropriate mode and context.
  *
  * ----------------------------------------------------------------------------
@@ -132,13 +132,6 @@ export interface ChatContext {
         mode?: 'from-feature';
         images?: string[];
     };
-    /** Commit replication preset. */
-    replication?: {
-        commitHash: string;
-        templateName: string;
-        hints?: string[];
-        model?: string;
-    };
     /** Resolve-comments preset (server-side comment resolution data). */
     resolveComments?: {
         documentUri: string;
@@ -190,11 +183,6 @@ export interface ChatContext {
          * `maybeBindNoteChat` at enqueue.
          */
         scope?: 'per-note' | 'per-section' | 'per-workspace';
-    };
-    /** Note-create preset (AI-generated title + placement for a new note). */
-    noteCreate?: {
-        prompt: string;
-        chatTaskId?: string;
     };
     /** Inherited Lens Chat mode marker for note-producing AI flows. */
     lensChat?: InheritedLensChatMode;
@@ -455,10 +443,6 @@ export function hasResolveDiffCommentsMultiContext(payload: Record<string, unkno
     return isChatPayload(payload) && !!payload.context?.resolveDiffCommentsMulti;
 }
 
-export function hasReplicationContext(payload: Record<string, unknown>): boolean {
-    return isChatPayload(payload) && !!payload.context?.replication;
-}
-
 export function hasCommitChatContext(payload: Record<string, unknown>): boolean {
     return isChatPayload(payload) && !!payload.context?.commitChat;
 }
@@ -469,10 +453,6 @@ export function hasPullRequestChatContext(payload: Record<string, unknown>): boo
 
 export function hasNoteChatContext(payload: Record<string, unknown>): boolean {
     return isChatPayload(payload) && !!payload.context?.noteChat;
-}
-
-export function hasNoteCreateContext(payload: Record<string, unknown>): boolean {
-    return isChatPayload(payload) && !!payload.context?.noteCreate;
 }
 
 /** Check whether a value is the inherited Lens Chat mode marker. */

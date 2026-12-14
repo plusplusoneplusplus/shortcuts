@@ -38,7 +38,7 @@ import { prependSelectedSkillsDirective } from '../executors/prompt-builder';
 import { recordedChatStyle } from '../executors/chat-style-prompt';
 import { buildFollowUpChatModeDisplayBlock, prependChatModeDirective } from '../executors/chat-mode-directive';
 import { resolveFollowUpMode } from '../executors/follow-up-mode';
-import { isChatStyle, type ChatStyle, type ConversationToolInventoryResponse } from '@plusplusoneplusplus/coc-client';
+import { isChatStyle, type ChatStyle } from '@plusplusoneplusplus/coc-client';
 import {
     normalizeChatMode,
     normalizeChatModeOrDefault,
@@ -444,31 +444,6 @@ export function registerApiProcessRoutes(ctx: ApiRouteContext): void {
 
             const { results, total } = await store.searchConversations(q, searchFilter);
             return { results, total, query: q, limit: searchFilter.limit, offset: searchFilter.offset };
-        },
-    }));
-
-    // GET /api/processes/:id/tool-inventory — Lazy, owner-scoped startup snapshot
-    routes.push(createRoute({
-        method: 'GET',
-        pattern: /^\/api\/processes\/([^/]+)\/tool-inventory$/,
-        handler: ({ query, match }): ConversationToolInventoryResponse => {
-            const workspaceId = asString(query.workspace);
-            if (!workspaceId?.trim() || Array.isArray(query.workspace)) {
-                throw badRequest('workspace is required for tool inventory');
-            }
-            if (!ctx.toolInventoryStore) throw internalError('Tool inventory storage unavailable');
-            const id = decodeURIComponent(match[1]);
-            const inventory = ctx.toolInventoryStore.getForProcess(workspaceId, id)
-                ?? (isQueueProcessId(id)
-                    ? ctx.toolInventoryStore.getForProcess(workspaceId, toTaskId(id))
-                    : undefined);
-            if (!inventory) throw notFound('Process');
-            if (inventory.state === 'unavailable') return inventory;
-            const { turnId, turnIndex, provider, startedAt } = inventory.turn;
-            const turn = { turnId, turnIndex, provider, startedAt };
-            return inventory.state === 'pending'
-                ? { state: 'pending', turn }
-                : { state: 'captured', turn, snapshot: inventory.snapshot };
         },
     }));
 
@@ -1049,71 +1024,6 @@ export function registerApiProcessRoutes(ctx: ApiRouteContext): void {
             });
         },
     });
-
-    // POST /api/processes/:id/prewarm — Pre-warm this process's provider client
-    //
-    // Fired when the user starts typing a follow-up (see FollowUpInputArea). Warms
-    // this process's provider client WITHOUT creating a session, so this
-    // process's next send reuses a live client. Best-effort and side-effect-light:
-    // it never creates a session, never mutates the process record, and never
-    // returns an error for a warm-start failure — warming is a latency optimization,
-    // not a hard dependency.
-    routes.push(createRoute({
-        method: 'POST',
-        pattern: /^\/api\/processes\/([^/]+)\/prewarm$/,
-        handler: async ({ req, res, match }) => {
-            const id = decodeURIComponent(match[1]);
-            const wsId = parseQueryParams(req.url || '/').workspaceId;
-            const proc = await resolveProcess(store, id, wsId);
-            if (!proc) {
-                return void handleAPIError(res, notFound('Process'));
-            }
-
-            const body = await parseBodyOrReject(req, res);
-            if (body === null) return;
-            const requestedProvider = body.provider === undefined
-                ? undefined
-                : resolveChatProvider(body.provider);
-            if (body.provider !== undefined && !requestedProvider) {
-                return void handleAPIError(res, new APIError(400, 'Provider must be a concrete enabled provider.', 'INVALID_PROVIDER'));
-            }
-            const activeProvider = readActiveProviderSession(proc).provider as ChatProvider;
-            const provider = requestedProvider ?? activeProvider;
-            if (provider !== activeProvider && ctx.getLiveFeatureFlags?.().chatProviderSwitchingEnabled !== true) {
-                return void handleAPIError(res, new APIError(
-                    400,
-                    'Switching providers in an existing conversation is not enabled on this server.',
-                    'PROVIDER_SWITCHING_DISABLED',
-                ));
-            }
-
-            const { sdkServiceRegistry } = await import('@plusplusoneplusplus/coc-agent-sdk');
-            const service = sdkServiceRegistry.get(provider);
-            // Providers that cannot stay warm (Claude) — or that aren't registered
-            // — fall back transparently: prewarm becomes a no-op, never an error.
-            if (!service || typeof service.prewarm !== 'function') {
-                return { warming: false, provider, reason: 'unsupported' };
-            }
-
-            try {
-                const environmentVariables = ctx.dataDir
-                    ? await resolveChatEnvironmentVariables(store, ctx.dataDir, proc.metadata?.workspaceId as string | undefined)
-                    : undefined;
-                await service.prewarm({
-                    warmKey: proc.id,
-                    workingDirectory: proc.workingDirectory,
-                    ...(environmentVariables ? { environmentVariables } : {}),
-                    // A project orchestrator stays warm once warmed (no idle TTL).
-                    ...(proc.metadata?.orchestrator === true ? { pinWarm: true } : {}),
-                });
-            } catch {
-                // Best-effort: a warm-start failure must never surface to the user
-                // or block the follow-up they are about to send.
-                return { warming: false, provider, reason: 'error' };
-            }
-            return { warming: true, provider };
-        },
-    }));
 
     // POST /api/processes/:id/note — Retarget a Notes chat at a different note
     //

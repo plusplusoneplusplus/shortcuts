@@ -82,7 +82,7 @@ test.describe('Admin Panel (008)', () => {
         expect(byLabel.Knowledge).toEqual(['Skills', 'Dreams']);
         expect(byLabel.Connections).toEqual(['Teams', 'WhatsApp']);
         expect(byLabel.Operations).toEqual(['Usage & Costs', 'Logs', 'Server', 'Backup & Reset']);
-        expect(byLabel['Developer / Internals']).toEqual(['System Prompts', 'Database Browser', 'Advanced']);
+        expect(byLabel['Developer / Internals']).toEqual(['System Prompts', 'Advanced']);
 
         await page.getByTestId('stats-toggle').click();
         await expect(page.locator('.ar-breadcrumb')).toContainText('Operations');
@@ -109,7 +109,8 @@ test.describe('Admin Panel (008)', () => {
         expect(byLabel.Knowledge).not.toContain('tool:memory');
         expect(byLabel.Connections).toEqual(['admin:messaging', 'admin:whatsapp']);
         expect(byLabel.Operations).toEqual(expect.arrayContaining(['tool:stats', 'tool:logs', 'admin:data']));
-        expect(byLabel['Developer / Internals']).toEqual(expect.arrayContaining(['admin:prompts', 'admin:database', 'settings:advanced']));
+        expect(byLabel['Developer / Internals']).toEqual(expect.arrayContaining(['admin:prompts', 'settings:advanced']));
+        expect(byLabel['Developer / Internals']).not.toContain('admin:database');
 
         await picker.selectOption('settings:configure');
         await expect(page.locator('.ar-breadcrumb')).toContainText('Configure');

@@ -86,6 +86,7 @@ import { createToolCallLedger } from './tool-call-ledger';
 import type { SystemOneAddonDeps } from './prompt-builder';
 import type { CreatePullRequestToolDeps } from '../llm-tools/create-pull-request-tool';
 import { OwnerScriptUnavailableError, runScriptWithOwnerTools, type OwnerScriptRunner, type OwnerScriptTools } from './owner-script-runner';
+import { checkGoalWithChatModel, parseGoalCommand, runGoalRounds } from '../goal/goal-loop';
 /** Log prefix for every line this executor writes. */
 const CHAT_EXECUTOR_LOG_LABEL = '[ChatModeExecutor]';
 
@@ -1426,7 +1427,17 @@ export abstract class ChatBaseExecutor extends BaseExecutor {
             };
 
             let result: SDKInvocationResult;
-            result = await effectiveAiService.sendMessage(sendOptions)
+            const goalCondition = parseGoalCommand(prompt);
+            result = await (goalCondition
+                ? runGoalRounds({
+                    condition: goalCondition,
+                    sendOptions,
+                    aiService: effectiveAiService,
+                    check: checkGoalWithChatModel(effectiveAiService, policy.modelId),
+                    signal: turnAbort.signal,
+                    onGoalCheck: this.buildGoalCheckHandler(processId),
+                })
+                : effectiveAiService.sendMessage(sendOptions))
                 .finally(() => inventoryCapture?.dispose()) as SDKInvocationResult;
             await this.settleSteering(processId);
 

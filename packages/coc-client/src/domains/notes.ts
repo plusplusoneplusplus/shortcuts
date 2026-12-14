@@ -2,11 +2,9 @@ import type {
   CreateNoteChatRequest,
   CreateNoteChatResponse,
   CreateNoteNodeResponse,
-  CreateNoteWithAIResponse,
   NoteChatBindingResponse,
   NoteChatBindingsResponse,
   NoteContentResponse,
-  NoteEditSnapshot,
   NoteFileContentAtRevisionResponse,
   NoteFileLogResponse,
   NoteFilePreviewResponse,
@@ -41,10 +39,6 @@ function workspaceNotesPath(workspaceId: string, suffix = ''): string {
 
 function notesGitPath(workspaceId: string, suffix = ''): string {
   return workspaceNotesPath(workspaceId, `/git${suffix}`);
-}
-
-function processNoteEditsPath(processId: string, suffix = ''): string {
-  return `/processes/${encodePathSegment(processId)}/note-edits${suffix}`;
 }
 
 function compactQuery(query: Record<string, QueryPrimitive | undefined>): CocRequestOptions['query'] {
@@ -195,21 +189,6 @@ export class NotesClient {
     });
   }
 
-  createWithAI(
-    workspaceId: string,
-    prompt: string,
-    chatTaskId?: string,
-    lensChat?: { inherited: true; source: 'features.commitChatLens' },
-  ): Promise<CreateNoteWithAIResponse> {
-    return this.transport.request<CreateNoteWithAIResponse>(workspaceNotesPath(workspaceId, '/ai-create'), {
-      method: 'POST',
-      body: {
-        prompt,
-        ...(chatTaskId ? { chatTaskId } : {}),
-        ...(lensChat ? { lensChat } : {}),
-      },
-    });
-  }
 
   /**
    * Retarget an existing Notes chat at a different note. Rewrites the process's
@@ -223,19 +202,6 @@ export class NotesClient {
     );
   }
 
-  listNoteEdits(processId: string): Promise<NoteEditSnapshot[]> {
-    return this.transport.request<NoteEditSnapshot[]>(processNoteEditsPath(processId));
-  }
-
-  undoNoteEdit(processId: string, editId: string, options?: { force?: boolean }): Promise<{ success: boolean }> {
-    return this.transport.request<{ success: boolean }>(
-      processNoteEditsPath(processId, `/${encodePathSegment(editId)}/undo`),
-      {
-        method: 'POST',
-        query: compactQuery({ force: options?.force }),
-      },
-    );
-  }
 
   initializeGit(workspaceId: string): Promise<{ initialized: boolean }> {
     return this.transport.request<{ initialized: boolean }>(notesGitPath(workspaceId, '/init'), { method: 'POST' });

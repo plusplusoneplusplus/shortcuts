@@ -503,49 +503,6 @@ export function NotesSidebar({ workspaceId, selectedPath, onSelectPage, onNoteRe
         }
     }, [findCurrentNotebook, openDialog]);
 
-    const handleNewPageWithAI = useCallback(() => {
-        setAddDropdownOpen(false);
-        openDialog('create-page-ai', ROOT_NODE);
-    }, [openDialog]);
-
-    const handleAICreateNote = useCallback(async (prompt: string) => {
-        try {
-            const res = await notesApi.createWithAI(workspaceId, prompt);
-            const taskId = res?.taskId;
-            if (!taskId) return;
-
-            // Poll the process for completion and navigate to the new note
-            const processId = `queue_${taskId}`;
-            const pollInterval = setInterval(async () => {
-                try {
-                    const procRes = await getSpaCocClient().processes.get(processId);
-                    const proc = procRes?.process ?? procRes;
-                    const status = proc?.status;
-                    if (status === 'completed') {
-                        clearInterval(pollInterval);
-                        const noteCreate = proc?.metadata?.noteCreate;
-                        if (noteCreate?.path) {
-                            await refresh();
-                            onSelectPage(noteCreate.path);
-                            onNoteCreated?.(noteCreate.path);
-                        } else {
-                            await refresh();
-                        }
-                    } else if (status === 'failed' || status === 'cancelled') {
-                        clearInterval(pollInterval);
-                    }
-                } catch {
-                    clearInterval(pollInterval);
-                }
-            }, 2000);
-
-            // Safety timeout after 2 minutes
-            setTimeout(() => clearInterval(pollInterval), 120_000);
-        } catch {
-            // Error handled silently — the dialog already closed
-        }
-    }, [workspaceId, refresh, onSelectPage, onNoteCreated]);
-
     const handleCreateNode = useCallback(async (parentPath: string, name: string, type: 'notebook' | 'section' | 'page') => {
         const created = await createNode(parentPath, name, type);
         if (type === 'page') {
@@ -1200,20 +1157,6 @@ export function NotesSidebar({ workspaceId, selectedPath, onSelectPage, onNoteRe
                             >
                                 📄 New Page
                             </button>
-                            <button
-                                className={`w-full text-left px-3 py-1.5 text-xs ${
-                                    isDefaultRoot
-                                        ? 'text-[#1f2328] dark:text-[#cccccc] hover:bg-[#f6f8fa] dark:hover:bg-[#2a2d2e]'
-                                        : 'text-[#8c959f] dark:text-[#555] cursor-not-allowed'
-                                }`}
-                                onClick={handleNewPageWithAI}
-                                disabled={!isDefaultRoot}
-                                data-testid="add-note-ai-create"
-                                role="menuitem"
-                                title={!isDefaultRoot ? 'New Page with AI is available only in the managed Notes collection' : undefined}
-                            >
-                                🤖 New Page with AI…
-                            </button>
                         </div>
                     )}
                 </div>
@@ -1454,7 +1397,6 @@ export function NotesSidebar({ workspaceId, selectedPath, onSelectPage, onNoteRe
                 onRenameNode={handleRenameNode}
                 onDeleteNode={handleDeleteNode}
                 onDeleteNodes={handleBulkDelete}
-                onAICreateNote={handleAICreateNote}
                 setSubmitting={setSubmitting}
             />
         </div>

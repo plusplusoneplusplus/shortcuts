@@ -23,11 +23,9 @@ import { ToastContext } from '../../contexts/ToastContext';
 import { isHidden as isHiddenTask } from '../../queue/hooks/useRepoQueueStats';
 import { openScopePopOut } from '../scope-window/scopeWindow';
 import { useMyWorkEnabled } from '../../hooks/feature-flags/useMyWorkEnabled';
-import { useMyLifeEnabled } from '../../hooks/feature-flags/useMyLifeEnabled';
 import { usePinnedScopesEnabled } from '../../hooks/feature-flags/usePinnedScopesEnabled';
 import { useScopeNavigation } from '../../hooks/useScopeNavigation';
 import { MY_WORK_WORKSPACE_ID } from '../../repos/MyWorkView';
-import { MY_LIFE_WORKSPACE_ID } from '../../repos/MyLifeView';
 import { isRepoGroupWorkspaceId } from '../../repos/virtualWorkspaceIds';
 import { resolveRepoGroupDisplayName } from '../../repos/repoGroupName';
 import { getRepoSelectionId, isRepoSelected } from '../../repos/cloneIdentity';
@@ -48,22 +46,20 @@ export interface ScopeSlideSwitcherProps {
 /**
  * Segment identity for the ref map and the thumb.
  *
- * This started as the closed union `'work' | 'life' | 'workspace'`, which N
+ * This started as the closed union `'work' | 'workspace'`, which N
  * user-defined pins cannot fit: a pin's key is only known at runtime. It is now
  * an open string, with pins keyed by their serialized `PinnedScopeRef` (already
  * unique and stable across reorders), and the accent lookup split off into
  * `ScopeAccent` below so it stays a closed set.
  */
 type ScopeKey = string;
-type FixedScopeKey = 'work' | 'life' | 'workspace';
+type FixedScopeKey = 'work' | 'workspace';
 
 // `group` has no segment of its own unless it is pinned — otherwise it borrows
-// the workspace segment, so it needs an accent distinct from work's blue and
-// life's purple to stay readable as "a repo group, not the repo underneath".
+// the workspace segment, so it needs an accent distinct from work's blue to stay readable as "a repo group, not the repo underneath".
 type ScopeAccent = FixedScopeKey | 'group';
 const SCOPE_ACCENTS: Record<ScopeAccent, string> = {
     work: '#0969da',
-    life: '#8957e5',
     workspace: '#656d76',
     group: '#1a7f37',
 };
@@ -84,9 +80,8 @@ export function ScopeSlideSwitcher({ repo, repos }: ScopeSlideSwitcherProps) {
     const { remoteGroupWorkspaces, badgeCounts, badgePartial, unseenCounts: processUnseenCounts } = useRepos();
     const unseenCounts = badgeCounts ?? processUnseenCounts;
     const myWorkEnabled = useMyWorkEnabled();
-    const myLifeEnabled = useMyLifeEnabled();
     const pinnedScopesEnabled = usePinnedScopesEnabled();
-    const { goToMyWork, goToMyLife } = useScopeNavigation();
+    const { goToMyWork } = useScopeNavigation();
     const { selectClone } = useShellNavigation();
     const prefetchHandlersFor = useRepoHoverPrefetch();
     const { pins, move: movePin, toggle: togglePin } = usePinnedScopes();
@@ -213,8 +208,7 @@ export function ScopeSlideSwitcher({ repo, repos }: ScopeSlideSwitcherProps) {
     }, [repo, repos, groups]);
 
     const virtualScopeActive =
-        (myWorkEnabled && isOnReposTab && state.selectedRepoId === MY_WORK_WORKSPACE_ID)
-        || (myLifeEnabled && isOnReposTab && state.selectedRepoId === MY_LIFE_WORKSPACE_ID);
+        myWorkEnabled && isOnReposTab && state.selectedRepoId === MY_WORK_WORKSPACE_ID;
 
     // Care-point: a pinned scope that is currently selected must own the thumb,
     // otherwise the workspace segment would light up for a scope it is not
@@ -235,9 +229,7 @@ export function ScopeSlideSwitcher({ repo, repos }: ScopeSlideSwitcherProps) {
     const fixedScope: FixedScopeKey =
         myWorkEnabled && isOnReposTab && state.selectedRepoId === MY_WORK_WORKSPACE_ID
             ? 'work'
-            : myLifeEnabled && isOnReposTab && state.selectedRepoId === MY_LIFE_WORKSPACE_ID
-                ? 'life'
-                : 'workspace';
+            : 'workspace';
     const activeScope: ScopeKey = activePin ? activePin.id : fixedScope;
     const workspaceSegmentActive = fixedScope === 'workspace' && !activePin;
     const activeAccent: ScopeAccent = activePin
@@ -301,7 +293,7 @@ export function ScopeSlideSwitcher({ repo, repos }: ScopeSlideSwitcherProps) {
             if (el) ro.observe(el);
         }
         return () => ro.disconnect();
-    }, [measure, myWorkEnabled, myLifeEnabled, repos, pinSignature]);
+    }, [measure, myWorkEnabled, repos, pinSignature]);
 
     const segmentClass = (active: boolean) =>
         'relative z-[1] inline-flex items-center gap-1 h-[26px] px-2 rounded-md text-[12.5px] whitespace-nowrap shrink-0 transition-colors ' +
@@ -445,7 +437,6 @@ export function ScopeSlideSwitcher({ repo, repos }: ScopeSlideSwitcherProps) {
                 />
             )}
             {myWorkEnabled && renderVirtualSegment('work', 'my-work-toggle', '💼', 'My Work', goToMyWork, MY_WORK_WORKSPACE_ID)}
-            {myLifeEnabled && renderVirtualSegment('life', 'my-life-toggle', '🏠', 'My Life', goToMyLife, MY_LIFE_WORKSPACE_ID)}
             {pinSegments.length > 0 && (
                 // Below `lg` the pins are dropped entirely so identity + the
                 // virtual scopes keep their room in a narrow header.

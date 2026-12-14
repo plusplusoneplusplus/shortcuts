@@ -30,7 +30,6 @@ import {
 import { getEffectiveDefaultDisabledTools, getEffectiveLlmToolRegistry, isLlmToolApprovalGateable, type LlmToolMeta } from '../llm-tools/llm-tool-registry';
 import { withToolParameterMetadata } from '../llm-tools/llm-tool-parameter-schemas';
 import { DEFAULT_CONFIG } from '../../config';
-import { detectEnDevEligibility } from '../endev/endev-detector';
 import { resolveHostCopyPath } from '../host-copy-path';
 import { disposeLanguageServersForWorkspace } from '../language-servers/active';
 import { detectWslWorkspace } from '../wsl-workspace';
@@ -655,42 +654,6 @@ export function registerApiWorkspaceRoutes(ctx: Omit<ApiRouteContext, 'gitOpsSto
                 }
             }
             sendJSON(res, 200, { servers });
-        },
-    });
-
-    // GET /api/workspaces/:id/endev/status — Detect or read cached EnDev xDPU eligibility
-    routes.push({
-        method: 'GET',
-        pattern: /^\/api\/workspaces\/([^/]+)\/endev\/status$/,
-        handler: async (req, res, match) => {
-            const ws = await resolveWorkspaceOrFail(store, match!, res);
-            if (!ws) return;
-            if (!ctx.dataDir) {
-                return handleAPIError(res, badRequest('dataDir is required for EnDev detection'));
-            }
-            const parsed = url.parse(req.url || '/', true);
-            const forceRefresh = parsed.query.forceRefresh === 'true' || parsed.query.refresh === 'true';
-            const status = await detectEnDevEligibility(ctx.dataDir, ws, { forceRefresh });
-            if (forceRefresh) {
-                skillCache.delete(ws.id);
-            }
-            sendJSON(res, 200, status);
-        },
-    });
-
-    // POST /api/workspaces/:id/endev/revalidate — Force EnDev xDPU eligibility revalidation
-    routes.push({
-        method: 'POST',
-        pattern: /^\/api\/workspaces\/([^/]+)\/endev\/revalidate$/,
-        handler: async (_req, res, match) => {
-            const ws = await resolveWorkspaceOrFail(store, match!, res);
-            if (!ws) return;
-            if (!ctx.dataDir) {
-                return handleAPIError(res, badRequest('dataDir is required for EnDev detection'));
-            }
-            const status = await detectEnDevEligibility(ctx.dataDir, ws, { forceRefresh: true });
-            skillCache.delete(ws.id);
-            sendJSON(res, 200, status);
         },
     });
 

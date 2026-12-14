@@ -145,7 +145,6 @@ const mockReadNoteContent = vi.fn().mockResolvedValue(undefined);
 vi.mock('../../../src/server/executors/note-chat-executor', async importOriginal => ({
     ...await importOriginal<typeof import('../../../src/server/executors/note-chat-executor')>(),
     readNoteContent: (...args: any[]) => mockReadNoteContent(...args),
-    appendNoteEditSnapshot: vi.fn().mockResolvedValue(undefined),
     SNAPSHOT_SIZE_LIMIT: 200_000,
 }));
 

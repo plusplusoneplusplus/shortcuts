@@ -58,7 +58,6 @@ describe('loadRuntimeConfig', () => {
                 features: {
                     terminalEnabled: true,
                     myWorkEnabled: false,
-                    myLifeEnabled: false,
                     pullRequestsEnabled: false,
                     pullRequestsAutoClassifyTeamEnabled: true,
                     serversEnabled: false,
@@ -210,7 +209,6 @@ describe('loadRuntimeConfig', () => {
                 features: {
                     terminalEnabled: true,
                     myWorkEnabled: false,
-                    myLifeEnabled: false,
                     pullRequestsEnabled: false,
                     serversEnabled: false,
                     ralphEnabled: false,
@@ -241,7 +239,6 @@ describe('loadRuntimeConfig', () => {
                 features: {
                     terminalEnabled: true,
                     myWorkEnabled: false,
-                    myLifeEnabled: false,
                     pullRequestsEnabled: false,
                     serversEnabled: false,
                     ralphEnabled: false,
@@ -274,7 +271,6 @@ describe('loadRuntimeConfig', () => {
                 features: {
                     terminalEnabled: true,
                     myWorkEnabled: false,
-                    myLifeEnabled: false,
                     pullRequestsEnabled: false,
                     serversEnabled: false,
                     ralphEnabled: true,

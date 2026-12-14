@@ -27,7 +27,6 @@ const mockCreateNode = vi.fn();
 const mockRenameNode = vi.fn();
 const mockDeleteNode = vi.fn();
 const mockRemoveRoot = vi.fn();
-const mockCreateWithAI = vi.fn();
 const mockGetGitStatus = vi.fn().mockResolvedValue({ initialized: false });
 const mockGetContent = vi.fn();
 const mockSaveContent = vi.fn();
@@ -41,7 +40,6 @@ vi.mock('../../src/react/features/notes/notesApi', () => ({
         renameNode: (...args: any[]) => mockRenameNode(...args),
         deleteNode: (...args: any[]) => mockDeleteNode(...args),
         removeRoot: (...args: any[]) => mockRemoveRoot(...args),
-        createWithAI: (...args: any[]) => mockCreateWithAI(...args),
         getGitStatus: (...args: any[]) => mockGetGitStatus(...args),
         getContent: (...args: any[]) => mockGetContent(...args),
         saveContent: (...args: any[]) => mockSaveContent(...args),
@@ -853,7 +851,7 @@ describe('NotesSidebar', () => {
 
     // ── Add dropdown tests ────────────────────────────────────────────────
 
-    it('renders add dropdown with 3 options when + button is clicked', async () => {
+    it('renders add dropdown with 2 options when + button is clicked', async () => {
         const { findByTestId, queryByTestId } = renderSidebar();
         await findByTestId('notes-tree');
 
@@ -864,12 +862,11 @@ describe('NotesSidebar', () => {
         const addBtn = await findByTestId('add-note-btn');
         fireEvent.click(addBtn);
 
-        // Dropdown should appear with 3 options
+        // Dropdown should appear with 2 options
         const dropdown = await findByTestId('add-note-dropdown');
         expect(dropdown).toBeTruthy();
         expect(queryByTestId('add-note-new-notebook')).toBeTruthy();
         expect(queryByTestId('add-note-new-page')).toBeTruthy();
-        expect(queryByTestId('add-note-ai-create')).toBeTruthy();
     });
 
     it('"New Page" is disabled when no notebook is selected', async () => {
@@ -894,22 +891,6 @@ describe('NotesSidebar', () => {
         expect(newPageBtn.disabled).toBe(false);
     });
 
-    it('"New Page with AI" opens the AI create dialog', async () => {
-        const { findByTestId } = renderSidebar();
-        await findByTestId('notes-tree');
-
-        const addBtn = await findByTestId('add-note-btn');
-        fireEvent.click(addBtn);
-
-        const aiBtn = await findByTestId('add-note-ai-create');
-        fireEvent.click(aiBtn);
-
-        await waitFor(() => {
-            const dialog = document.querySelector('[data-testid="dialog-overlay"]');
-            expect(dialog).toBeTruthy();
-            expect(dialog!.textContent).toContain('Create Note with AI');
-        });
-    });
 
     it('dropdown closes when clicking outside', async () => {
         const { findByTestId, queryByTestId } = renderSidebar();
@@ -926,54 +907,6 @@ describe('NotesSidebar', () => {
         });
     });
 
-    it('AI create polls process with queue_ prefix (not queue-)', async () => {
-        // Regression test: process IDs use queue_ prefix, not queue-
-        const onCreated = vi.fn();
-        const onSelect = vi.fn();
-        const processIds: string[] = [];
-
-        mockCreateWithAI.mockResolvedValue({ taskId: 'abc-123' });
-        mockGetProcess.mockImplementation(async (processId: string) => {
-            processIds.push(processId);
-            if (processId === 'queue_abc-123') {
-                return {
-                    process: {
-                        status: 'completed',
-                        metadata: { noteCreate: { path: 'Notebook1/My Note.md', title: 'My Note', notebook: 'Notebook1' } },
-                    },
-                };
-            };
-            return {};
-        });
-
-        const { findByTestId } = render(
-            <NotesSidebar workspaceId="ws1" selectedPath={null} onSelectPage={onSelect} onNoteCreated={onCreated} />,
-        );
-        await findByTestId('notes-tree');
-
-        // Open dropdown and click AI create
-        const addBtn = await findByTestId('add-note-btn');
-        fireEvent.click(addBtn);
-        const aiBtn = await findByTestId('add-note-ai-create');
-        fireEvent.click(aiBtn);
-
-        // Fill in the dialog and submit
-        await waitFor(() => {
-            expect(document.querySelector('[data-testid="ai-create-note-textarea"]')).toBeTruthy();
-        });
-        const textarea = document.querySelector('[data-testid="ai-create-note-textarea"]') as HTMLTextAreaElement;
-        fireEvent.change(textarea, { target: { value: 'My test note' } });
-        const confirmBtn = document.querySelector('[data-testid="ai-create-note-confirm"]') as HTMLButtonElement;
-        fireEvent.click(confirmBtn);
-
-        // Wait for the 2s poll interval to fire and the process request to complete
-        await waitFor(() => {
-            expect(processIds.includes('queue_abc-123')).toBe(true);
-        }, { timeout: 5000 });
-
-        // Verify no call with wrong prefix (queue- hyphen)
-        expect(processIds.includes('queue-abc-123')).toBe(false);
-    });
 
     // ── Root management in the section headers ───────────────────────────
 
@@ -1064,22 +997,6 @@ describe('NotesSidebar', () => {
         expect(mockRemoveRoot).not.toHaveBeenCalled();
     });
 
-    it('keeps default-root-only AI creation unavailable with a clear reason in external collections', async () => {
-        const { findByTestId, queryByTestId } = renderSidebar(null, vi.fn(), {
-            isDefaultRoot: false,
-            roots: ROOTS,
-            selectedRootId: 'task:primary',
-            onSelectRoot: vi.fn(),
-        });
-        await findByTestId('notes-tree-task:primary');
-
-        fireEvent.click(await findByTestId('add-note-btn'));
-        const aiCreate = await findByTestId('add-note-ai-create');
-        expect(aiCreate).toBeDisabled();
-        expect(aiCreate.getAttribute('title')).toContain('managed Notes collection');
-        fireEvent.click(aiCreate);
-        expect(queryByTestId('ai-create-note-textarea')).toBeNull();
-    });
 
     it('falls back to the default root when the active additional root is removed', async () => {
         const onSelectRoot = vi.fn();

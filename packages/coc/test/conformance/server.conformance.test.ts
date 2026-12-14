@@ -2,13 +2,14 @@ import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { timestampDate } from '@bufbuild/protobuf/wkt';
 import { API_VERSION, ServerService } from '@plusplusoneplusplus/coc-api';
 import { conformanceTargets, type ConformanceTarget } from './targets';
+import { itUnlessGap } from './helpers';
 
 describe.each(conformanceTargets())('ServerService ($name)', (factory) => {
     let t: ConformanceTarget;
     beforeAll(async () => { t = await factory.start(); });
     afterAll(async () => { await t?.close(); });
 
-    it('describes the server', async () => {
+    itUnlessGap(factory, 'serverIdentity')('describes the server', async () => {
         const { server } = await t.client(ServerService).getServer({});
         expect(server).toBeDefined();
         expect(server!.name).not.toBe('');

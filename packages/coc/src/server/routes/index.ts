@@ -69,20 +69,15 @@ import { registerPrRoutes, warmPullRequestWorkspaceCache } from '../repos/pr-rou
 import { registerGenericClassificationRoutes } from '../repos/generic-classification-handler';
 import { registerLogsRoutes } from '../logging/logs-routes';
 import { RepoTreeService } from '../repos/tree-service';
-import { registerProcessResumeRoutes, registerFreshChatTerminalRoutes } from '../processes/process-resume-handler';
+import { registerFreshChatTerminalRoutes } from '../processes/process-resume-handler';
 import { registerWorkspaceSummaryRoutes } from '../workspaces/workspace-summary-handler';
 import { registerTemplateRoutes, registerTemplateWriteRoutes } from '../templates/templates-handler';
-import { registerNotesRoutes, registerNotesWriteRoutes, createNoteCommentKind, registerNotesImageRoutes, registerNotesGitRoutes, registerNotesGitAutoCommitRoutes, registerNotesFilePreviewRoutes, registerNotesAICreateRoutes, registerNotesRootsRoutes, registerPaperAnnotationsRoutes, registerPaperIngestRoutes } from '../notes/notes-handler';
-import { registerNotesEditsRoutes } from '../notes/notes-edits-handler';
-import { registerReplicateApplyRoutes } from '../templates/replicate-apply-handler';
+import { registerNotesRoutes, registerNotesWriteRoutes, createNoteCommentKind, registerNotesImageRoutes, registerNotesGitRoutes, registerNotesGitAutoCommitRoutes, registerNotesFilePreviewRoutes, registerNotesRootsRoutes, registerPaperAnnotationsRoutes, registerPaperIngestRoutes } from '../notes/notes-handler';
 import { registerScheduleRoutes } from '../schedule/schedule-handler';
 import { registerStatsRoutes } from '../admin/stats-handler';
 import type { TurnPerformanceStore } from '../storage/turn-performance-store';
-import { registerDbBrowserRoutes } from '../admin/db-browser-handler';
 import { registerHeapRoutes } from '../admin/heap-monitor';
 import { registerSeenStateRoutes } from '../processes/seen-state-handler';
-import { registerWhatsNewRoutes } from '../whats-new/whats-new-handler';
-import { WhatsNewService } from '../whats-new/whats-new-service';
 import { registerPromptSuggestionRoutes } from '../processes/prompt-suggestion-handler';
 import { registerPromptHistoryRoutes } from '../processes/prompt-history-handler';
 import { registerGroupPinRoutes } from '../processes/group-pin-handler';
@@ -107,7 +102,6 @@ import type { NotesGitTimerManager } from '../notes/git/notes-git-timer-manager'
 import { registerWorkspaceHistoryRoutes, tryDeleteHistoryEntry } from './api-workspace-history-routes';
 import { registerTerminalRoutes } from '../terminal/terminal-routes';
 import { registerMyWorkRoutes } from '../workspaces/my-work-handler';
-import { registerMyLifeRoutes } from '../workspaces/my-life-handler';
 import { resolveWorkspaceMcp } from '../workspaces/workspace-mcp-resolver';
 import { registerRepoGroupRoutes } from '../workspaces/repo-group-handler';
 import { readRepoQueueSnapshot } from './queue-stats';
@@ -734,9 +728,6 @@ export function registerAllRoutes(routes: Route[], opts: RegisterRoutesOptions):
         // __dirname at runtime = dist/server/routes/; package root is 3 levels up.
         cocInstallDir: path.join(__dirname, '../../..'),
     });
-    registerProcessResumeRoutes(routes, store, undefined, {
-        getDefaultProvider: resolveConcreteDefaultProvider,
-    });
     registerFreshChatTerminalRoutes(routes, undefined, {
         getProvider: resolveConcreteDefaultProvider,
     });
@@ -768,8 +759,6 @@ export function registerAllRoutes(routes: Route[], opts: RegisterRoutesOptions):
     registerNotesGitRoutes(routes, store, dataDir, notesGitTimerManager);
     registerNotesGitAutoCommitRoutes(routes, store, dataDir, notesGitTimerManager, scheduleManager);
     registerNotesFilePreviewRoutes(routes, store, dataDir);
-    registerNotesAICreateRoutes(routes, store, dataDir, bridge);
-    registerNotesEditsRoutes(routes, store, dataDir);
     registerNotesRootsRoutes(routes, store, dataDir);
 
     registerWorkspaceSummaryRoutes(routes, store, dataDir);
@@ -782,7 +771,6 @@ export function registerAllRoutes(routes: Route[], opts: RegisterRoutesOptions):
             timestamp: Date.now(),
         });
     });
-    registerReplicateApplyRoutes(routes, store);
     registerPromptRoutes(routes, store);
     registerVoiceRoutes(routes, {
         dataDir,
@@ -791,7 +779,6 @@ export function registerAllRoutes(routes: Route[], opts: RegisterRoutesOptions):
     registerPreferencesRoutes(routes, dataDir);
     registerLanguageServerRoutes(routes, dataDir);
     registerSeenStateRoutes(routes, store as any);
-    registerWhatsNewRoutes(routes, new WhatsNewService({ dataDir }));
     registerPromptSuggestionRoutes(routes, store as any, dataDir, resolvedAiService);
     registerPromptHistoryRoutes(routes, store as any);
     registerGroupPinRoutes(routes, store, dataDir);
@@ -1006,10 +993,8 @@ export function registerAllRoutes(routes: Route[], opts: RegisterRoutesOptions):
     registerLogsRoutes(routes);
     registerInstructionRoutes(routes, store);
     registerStatsRoutes(routes, store, opts.getTurnPerformanceStore);
-    registerDbBrowserRoutes(routes, store, dataDir);
     registerHeapRoutes(routes);
     registerMyWorkRoutes(routes, store, dataDir);
-    registerMyLifeRoutes(routes, store, dataDir);
     const projectExclusiveWriter = () =>
         (opts.runtimeConfigService?.config ?? opts.resolvedConfig)?.features?.repoGroupExclusiveWriter === true;
     const onProjectCreated = async (ws: WorkspaceInfo) => {
