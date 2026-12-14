@@ -4,10 +4,9 @@
  * cooldown between tasks elapses, which chain takes a released repository
  * gate, and which timed pauses and freezes expired.
  *
- * Pure functions over a projection of the queue that forge's
- * `TaskQueueManager` builds on each call; the manager keeps the task
- * objects, the running set, history, events and rollback, and applies the
- * answers. Pinned to the TypeScript they replaced by
+ * Pure functions over a projection of the queue the caller passes. forge's
+ * `TaskQueueManager` makes the same decisions over the order stored in its
+ * `NativeTaskQueueState` (`queue-state.ts`) instead. Pinned to the TypeScript they replaced by
  * `rust/core/tests/fixtures/queue_scheduler/golden.json`. There is no
  * JavaScript fallback.
  *

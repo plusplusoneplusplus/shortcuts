@@ -4,18 +4,21 @@
 //!
 //! It also holds the repository gates ([`RepoGates`], in [`gates`]): which
 //! implement-plan chain each repository lets through, with the chain's PR
-//! progress.
+//! progress; and the queue order and running set ([`QueueOrder`], in
+//! [`order`]): each queued and running task's scheduling fields and status.
 //!
 //! forge's `TaskQueueManager` holds one [`TaskQueueState`] per queue. The
 //! manager keeps the task objects (callers hold and mutate them by
-//! reference), the queue order, the running set, history, pause reasons
-//! (persisted metadata), and the change events; it asks this state whether a
-//! call changed anything before emitting. The decisions that read the state
-//! ([`pick_next`], [`task_delay_until`], [`sweep_expiries`]) take their
-//! context from here, gates included, so the manager no longer rebuilds it on
-//! every pick. Pinned to the TypeScript it replaced by
-//! `tests/fixtures/queue_state/golden.json` and
-//! `tests/fixtures/queue_gates/golden.json`.
+//! reference) keyed by the order's keys, history, pause reasons (persisted
+//! metadata), and the change events; it re-syncs an item here whenever it
+//! changes a field the scheduler reads, and asks this state whether a call
+//! changed anything before emitting. The decisions ([`pick_next`],
+//! [`task_delay_until`], [`sweep_expiries`], admission links, insertion and
+//! gate promotion) read the stored order and their context from here, so the
+//! manager no longer projects the queue on every call. Pinned to the
+//! TypeScript it replaced by `tests/fixtures/queue_state/golden.json`,
+//! `tests/fixtures/queue_gates/golden.json` and
+//! `tests/fixtures/queue_order/golden.json`.
 //!
 //! Collections keep JavaScript's `Set` and `Map` insertion order: a re-added
 //! repository goes last, a re-reserved task keeps its place.
@@ -25,12 +28,15 @@
 //! [`sweep_expiries`]: crate::queue_scheduler::sweep_expiries
 
 pub mod gates;
+pub mod order;
 
 pub use gates::{GateField, PrGateProgress, RepoGate, RepoGateUpdate, RepoGates};
+pub use order::{ItemKind, QueueOrder};
 
 use crate::queue_scheduler::{
-    pick_next, sweep_expiries, task_delay_until, DelayScope, ExpirySweep, PickContext, PickMode,
-    QueueEntry, TaskDelay, TimedPauses,
+    gate_successor, pick_next, plan_process_admission, sweep_expiries, task_delay_until,
+    AdmissionPlan, DelayScope, ExpirySweep, PickContext, PickMode, QueueEntry, TaskDelay,
+    TimedPauses,
 };
 
 /// Everything the state holds, in a plain form for tests and introspection.
@@ -57,11 +63,13 @@ pub struct QueueStateSnapshot {
     pub execution_reservations: Vec<(String, String)>,
 }
 
-/// The queue's scheduling state and repository gates. See the module docs.
+/// The queue's scheduling state, repository gates and order. See the
+/// module docs.
 #[derive(Clone, Debug, Default, PartialEq)]
 pub struct TaskQueueState {
     s: QueueStateSnapshot,
     gates: RepoGates,
+    order: QueueOrder,
 }
 
 /// A finite instant, or `None`: a non-finite deadline means a manual pause.
@@ -74,9 +82,9 @@ impl TaskQueueState {
         Self::default()
     }
 
-    /// A state holding `snapshot`, without gates.
+    /// A state holding `snapshot`, without gates or queued work.
     pub fn from_snapshot(snapshot: QueueStateSnapshot) -> Self {
-        Self { s: snapshot, gates: RepoGates::default() }
+        Self { s: snapshot, ..Self::default() }
     }
 
     /// The scheduling state; the gates have their own accessors.
@@ -84,15 +92,15 @@ impl TaskQueueState {
         self.s.clone()
     }
 
-    /// Replace the scheduling state with `snapshot`; the gates stay.
+    /// Replace the scheduling state with `snapshot`; the gates and the
+    /// order stay.
     pub fn restore(&mut self, snapshot: QueueStateSnapshot) {
         self.s = snapshot;
     }
 
-    /// Back to a fresh queue's state, gates included.
+    /// Back to a fresh queue's state, gates and order included.
     pub fn reset(&mut self) {
-        self.s = QueueStateSnapshot::default();
-        self.gates.clear();
+        *self = Self::default();
     }
 
     pub fn gates(&self) -> &RepoGates {
@@ -101,6 +109,14 @@ impl TaskQueueState {
 
     pub fn gates_mut(&mut self) -> &mut RepoGates {
         &mut self.gates
+    }
+
+    pub fn order(&self) -> &QueueOrder {
+        &self.order
+    }
+
+    pub fn order_mut(&mut self) -> &mut QueueOrder {
+        &mut self.order
     }
 
     // ---- queue-wide pause ----------------------------------------------
@@ -356,13 +372,68 @@ impl TaskQueueState {
     /// the manager resumes through [`Self::resume`] and
     /// [`Self::resume_autopilot`] so it can emit the events.
     pub fn sweep(&self, queue: &[QueueEntry], now: f64) -> ExpirySweep {
-        let pauses = TimedPauses {
+        sweep_expiries(queue, self.timed_pauses(), now)
+    }
+
+    fn timed_pauses(&self) -> TimedPauses {
+        TimedPauses {
             paused: self.s.paused,
             paused_until: self.s.paused_until,
             autopilot_paused: self.s.autopilot_paused,
             autopilot_paused_until: self.s.autopilot_paused_until,
-        };
-        sweep_expiries(queue, pauses, now)
+        }
+    }
+
+    // ---- decisions over the stored order ---------------------------------
+
+    /// The index of the queued item that runs next; predecessor statuses
+    /// come from the order.
+    pub fn pick_queued(&mut self, mode: PickMode, now: f64) -> Option<usize> {
+        self.order.resolve_predecessors();
+        pick_next(self.order.entries(), &self.pick_context(now), mode)
+    }
+
+    /// Which timed pauses and freezes (queue indexes) expired by `now`.
+    pub fn sweep_queued(&self, now: f64) -> ExpirySweep {
+        sweep_expiries(self.order.entries(), self.timed_pauses(), now)
+    }
+
+    /// When the scope's cooldown elapses over the queue, or `None`.
+    pub fn queued_task_delay_until(&self, scope: DelayScope, now: f64) -> Option<f64> {
+        self.task_delay_until(self.order.entries(), scope, now)
+    }
+
+    /// Release the scope's pending cooldown over the queue. Whether one was
+    /// pending.
+    pub fn skip_queued_task_delay(&mut self, scope: DelayScope, now: f64) -> bool {
+        if self.queued_task_delay_until(scope, now).is_none() {
+            return false;
+        }
+        *self.last_end_mut(scope) = None;
+        true
+    }
+
+    /// The dependency links for a task joining conversation `process_id`
+    /// (heads are queue indexes), read from the queue and the running set.
+    pub fn plan_queued_admission(
+        &self,
+        process_id: &str,
+        has_predecessor_key: bool,
+        before_queued: bool,
+    ) -> AdmissionPlan {
+        plan_process_admission(
+            self.order.entries(),
+            &self.order.running_entries(),
+            process_id,
+            has_predecessor_key,
+            before_queued,
+        )
+    }
+
+    /// The queue index of the task whose chain takes `repo_id`'s released
+    /// gate.
+    pub fn queued_gate_successor(&self, repo_id: &str, released_chain: &str) -> Option<usize> {
+        gate_successor(self.order.entries(), repo_id, released_chain)
     }
 }
 

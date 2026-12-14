@@ -3,12 +3,13 @@
 //! when a cooldown between tasks elapses, which gated chain is promoted when a
 //! repository gate is released, and which timed pauses and freezes expired.
 //!
-//! Pure functions over a projection of the queue. forge's `TaskQueueManager`
-//! owns the task objects (callers hold and mutate them by reference), the
-//! running set, history, the change events and their rollback; it projects the
-//! fields these decisions read on every call, so a projection can never go
-//! stale, and applies the answer. Pinned to the TypeScript it replaced by
+//! Pure functions over the fields of each queue item. forge's
+//! `TaskQueueManager` reaches them through [`TaskQueueState`]'s stored queue
+//! order, which it keeps in sync with the task objects it owns, and applies
+//! the answer. Pinned to the TypeScript it replaced by
 //! `tests/fixtures/queue_scheduler/golden.json`.
+//!
+//! [`TaskQueueState`]: crate::queue_state::TaskQueueState
 //!
 //! Numbers follow JavaScript: an unknown priority or a missing `createdAt` is
 //! `NaN`, and every comparison with `NaN` is false, as in the old

@@ -355,16 +355,20 @@ export declare class NativeTaskGroupStoreHandle {
 
 /**
  * The scheduling state of one task queue: pauses, cooldowns, drain mode,
- * paused repositories, busy conversations and repository gates. Task
- * objects and pause reasons stay with the manager.
+ * paused repositories, busy conversations, repository gates, and the queue
+ * order and running set. Task objects and pause reasons stay with the
+ * manager.
  */
 export declare class NativeTaskQueueStateHandle {
   constructor()
   /** Everything the state holds. */
   snapshot(): QueueStateSnapshot
-  /** Replace the scheduling state with `snapshot`; the gates stay. */
+  /**
+   * Replace the scheduling state with `snapshot`; the gates and the order
+   * stay.
+   */
   restore(snapshot: QueueStateSnapshot): void
-  /** Back to a fresh queue's state, gates included. */
+  /** Back to a fresh queue's state, gates and order included. */
   reset(): void
   /** Pause the queue, until `until` when finite. Whether anything changed. */
   pause(until?: number | undefined | null): boolean
@@ -450,6 +454,75 @@ export declare class NativeTaskQueueStateHandle {
   releaseRepoGate(repoId: string, chainId?: string | undefined | null): RepoGateRecord | null
   /** Which timed pauses and freezes expired by `now`. Nothing is applied. */
   sweep(queue: Array<QueueSchedulerEntry>, now: number): QueueSchedulerSweep
+  /** Every queued item's key, in order. */
+  queuedKeys(): Array<number>
+  /** Queued items, pause markers included. */
+  queuedLength(): number
+  /** Queued tasks, pause markers excluded. */
+  queuedTaskCount(): number
+  /** The first queued item with `id`; `kind` is `task`, `marker` or `any`. */
+  findQueued(id: string, kind: string): QueueOrderSlot | null
+  /** Append an item; its key. */
+  pushQueued(item: QueueSchedulerEntry, status?: string | undefined | null): number
+  /**
+   * Insert a task where the scheduler puts it: admission routing
+   * (`route`) or priority order alone. Its key.
+   */
+  insertQueued(item: QueueSchedulerEntry, status: string | undefined | null, route: boolean): number
+  /** Insert an item at `index`, clamped to the end; its key. */
+  insertQueuedAt(index: number, item: QueueSchedulerEntry, status?: string | undefined | null): number
+  /** Whether the item with `key` was queued and is now removed. */
+  removeQueued(key: number): boolean
+  /**
+   * Move the item at `from` to `to`, clamped to the end. Whether `from`
+   * was in range.
+   */
+  moveQueued(from: number, to: number): boolean
+  /**
+   * Replace the fields and status of the item with `key`, which keeps its
+   * place. Whether it was queued.
+   */
+  syncQueued(key: number, item: QueueSchedulerEntry, status?: string | undefined | null): boolean
+  /** Empty the queue; the keys it held, in order. */
+  clearQueued(): Array<number>
+  /** Every queued task loses its admission. */
+  clearQueuedAdmissions(): void
+  /** The queued items in order, with keys and statuses. */
+  queuedItems(): Array<QueueOrderItem>
+  /** Set a running task by id; one that runs already is replaced in place. */
+  setRunning(item: QueueSchedulerEntry, status?: string | undefined | null): void
+  /** Whether a task with `id` was running and is now removed. */
+  deleteRunning(id: string): boolean
+  /** The running tasks in start order, with statuses. */
+  runningItems(): Array<QueueOrderItem>
+  /**
+   * History statuses that can hold a successor back: per id, the newest
+   * history entry's status when it is `queued` or `running`.
+   */
+  setHistoryStatuses(statuses: Array<QueueHistoryStatus>): void
+  /** The history statuses set last. */
+  historyStatuses(): Array<QueueHistoryStatus>
+  /**
+   * The queued item that runs next, or `null`. `mode` is `peek` or
+   * `dequeue`; nothing is removed.
+   */
+  pickQueued(mode: string, now: number): QueueOrderSlot | null
+  /**
+   * Which timed pauses and freezes of queued tasks expired by `now`.
+   * Nothing is applied.
+   */
+  sweepQueued(now: number): QueueOrderSweep
+  /** When the scope's cooldown elapses over the queue, or `null`. */
+  queuedTaskDelayUntil(scopeName: string, now: number): number | null
+  /**
+   * Release the scope's pending cooldown over the queue. Whether one was
+   * pending.
+   */
+  skipQueuedTaskDelay(scopeName: string, now: number): boolean
+  /** The dependency links for a task joining conversation `processId`. */
+  planQueuedAdmission(processId: string, hasPredecessorKey: boolean, beforeQueued: boolean): QueueOrderAdmission
+  /** The key of the queued task whose chain takes `repoId`'s released gate. */
+  queuedGateSuccessor(repoId: string, releasedChain: string): number | null
 }
 
 export declare class NativeWatchService {
@@ -2224,12 +2297,54 @@ export declare function processSchemaInfo(): NativeProcessSchemaInfo
  */
 export declare function queueGateSuccessor(queue: Array<QueueSchedulerEntry>, repoId: string, releasedChain: string): number | null
 
+/** A history task's status that can hold a successor back. */
+export interface QueueHistoryStatus {
+  id: string
+  status: string
+}
+
 /**
  * Where a task goes. `admission` routes a newly admitted task (barriers,
  * session continuations, the non-exclusive fast path); otherwise priority
  * order alone, as a re-sort or a retry uses.
  */
 export declare function queueInsertIndex(queue: Array<QueueSchedulerEntry>, task: QueueSchedulerEntry, admission: boolean): number
+
+/** Which same-conversation task a newly admitted one waits for. */
+export interface QueueOrderAdmission {
+  /**
+   * Whether `config.processPredecessorId` is written (to `predecessorId`,
+   * `undefined` when absent).
+   */
+  setPredecessor: boolean
+  predecessorId?: string
+  /** Keys of queued tasks that now wait for the new task, in queue order. */
+  heads: Array<number>
+}
+
+/**
+ * A queued or running item as the order holds it. `key` is absent for a
+ * running task (running tasks are named by id).
+ */
+export interface QueueOrderItem {
+  key?: number
+  status?: string
+  entry: QueueSchedulerEntry
+}
+
+/** A queued item: its key and its index in the queue. */
+export interface QueueOrderSlot {
+  key: number
+  index: number
+}
+
+/** What expired by `now`; nothing is applied. */
+export interface QueueOrderSweep {
+  resume: boolean
+  resumeAutopilot: boolean
+  /** Keys of queued tasks whose timed freeze ended, in queue order. */
+  unfreeze: Array<number>
+}
 
 /**
  * The index of the item that runs next, or `null`. `mode` is `peek` (holds

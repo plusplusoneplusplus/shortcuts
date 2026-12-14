@@ -1,9 +1,11 @@
 //! N-API bindings for the task queue's scheduling decisions.
 //!
-//! Synchronous: each decision is a scan of a queue projection forge's
-//! `TaskQueueManager` builds on the call, cheaper than an `AsyncTask` round
-//! trip, and the TypeScript it replaced was synchronous. Indexes are positions
-//! in the projected queue; instants are epoch-millisecond `f64`s.
+//! Synchronous: each decision is a scan of a queue projection the caller
+//! passes, cheaper than an `AsyncTask` round trip, and the TypeScript it
+//! replaced was synchronous. forge's `TaskQueueManager` makes the same
+//! decisions over the order stored in its `NativeTaskQueueStateHandle`.
+//! Indexes are positions in the projected queue; instants are
+//! epoch-millisecond `f64`s.
 
 use coc_native_core::queue_scheduler::{
     self as core, DelayScope, PickContext, PickMode, QueueEntry, TaskDelay, TimedPauses,
@@ -46,7 +48,7 @@ pub struct QueueSchedulerEntry {
     pub respect_barriers: Option<bool>,
 }
 
-fn entry(e: QueueSchedulerEntry) -> QueueEntry {
+pub(crate) fn entry(e: QueueSchedulerEntry) -> QueueEntry {
     QueueEntry {
         marker: e.marker.unwrap_or(false),
         id: e.id,
@@ -65,6 +67,31 @@ fn entry(e: QueueSchedulerEntry) -> QueueEntry {
         chain_id: e.chain_id,
         continuation_of: e.continuation_of,
         respect_barriers: e.respect_barriers.unwrap_or(false),
+    }
+}
+
+/// An entry as the manager projects it: a marker carries only `marker` and
+/// `id`, a task its flags and the fields it has.
+pub(crate) fn dto(e: &QueueEntry) -> QueueSchedulerEntry {
+    let flag = |v: bool| (!e.marker).then_some(v);
+    QueueSchedulerEntry {
+        marker: e.marker.then_some(true),
+        id: e.id.clone(),
+        priority: e.priority.clone(),
+        created_at: e.created_at,
+        process_id: e.process_id.clone(),
+        owner_process_id: e.owner_process_id.clone(),
+        predecessor_id: e.predecessor_id.clone(),
+        predecessor_status: None,
+        frozen: flag(e.frozen),
+        frozen_until: e.frozen_until,
+        admitted: flag(e.admitted),
+        exclusive: e.exclusive,
+        repo_id: e.repo_id.clone(),
+        paused_repo_id: e.paused_repo_id.clone(),
+        chain_id: e.chain_id.clone(),
+        continuation_of: e.continuation_of.clone(),
+        respect_barriers: flag(e.respect_barriers),
     }
 }
 
