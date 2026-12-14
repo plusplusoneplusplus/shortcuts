@@ -1,4 +1,6 @@
 import * as fs from 'fs';
+import { createDelegationMethods } from './delegation-rpc';
+import type { RemoteDelegationOps } from '../delegation/remote-delegation-ops';
 import * as path from 'path';
 import { create, fromJson, type MessageInitShape } from '@bufbuild/protobuf';
 import { timestampFromDate, ValueSchema } from '@bufbuild/protobuf/wkt';
@@ -31,6 +33,8 @@ export interface ServerServiceDeps {
     chatCount?: () => Promise<number>;
     /** Token usage and turn performance aggregates. */
     stats?: StatsOps;
+    /** Remote delegation admission (destination side). */
+    delegation?: RemoteDelegationOps;
 }
 
 /** The commit this build was made from ("dev" when build-info.ts was not generated). */
@@ -113,6 +117,7 @@ export function toTurnPerformanceResponse(r: TurnPerformanceStatsResponse): Mess
 
 export function registerServerService(router: ConnectRouter, deps: ServerServiceDeps): void {
     router.service(ServerService, {
+        ...createDelegationMethods(deps.delegation),
         async getServer() {
             const chatCount = await deps.chatCount?.() ?? 0;
             return create(GetServerResponseSchema, {

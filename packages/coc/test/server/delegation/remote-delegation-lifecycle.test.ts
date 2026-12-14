@@ -18,7 +18,7 @@ import { RemoteDelegationReturn } from '../../../src/server/delegation/remote-de
 import { RemoteDelegationRequestStore, REMOTE_DELEGATION_REQUESTS_FILE } from '../../../src/server/delegation/remote-delegation-request-store';
 import { DelegatedJobStore } from '../../../src/server/delegation/delegated-job-store';
 import { DelegatedJobReviews, delegatedReviewReceipt } from '../../../src/server/delegation/delegated-job-reviews';
-import { REMOTE_DELEGATION_LAUNCH_PATH, REMOTE_DELEGATION_RECEIPT_PATH, registerRemoteDelegationRoutes } from '../../../src/server/delegation/remote-delegation-routes';
+import { REMOTE_DELEGATION_LAUNCH_PATH, REMOTE_DELEGATION_RECEIPT_PATH, registerRemoteDelegationRoutes, type RemoteDelegationTestControls } from '../helpers/remote-delegation-routes';
 import { ProcessMessageDeliveryService } from '../../../src/server/processes/process-message-delivery-service';
 import { RalphSessionStore } from '../../../src/server/ralph/ralph-session-store';
 import { createRouter, sendJson, type Route } from '../../../src/server/shared/router';
@@ -70,6 +70,7 @@ describe('remote Sentinel lifecycle over sender-only fixture HTTP', () => {
     let stalled: boolean;
     const servers: http.Server[] = [];
     const destinationRoutes: Route[] = [];
+    let delegationControls: RemoteDelegationTestControls;
     const relay = vi.fn();
     const input: RemoteDelegationIntent = { version: 1, kind: 'launch', workspaceId,
         body: { content: 'Inspect fixture work', mode: 'ask', provider: 'copilot' } };
@@ -86,6 +87,7 @@ describe('remote Sentinel lifecycle over sender-only fixture HTTP', () => {
             if (req.method === 'POST' && req.url === '/rpc/coc.v1.ChatService/StartRalph') {
                 return sendJson(res, { capabilities: { version: 1, grilling: true, approvedStart: true } });
             }
+            if (req.url?.startsWith('/rpc/coc.v1.ServerService/')) return delegationControls.rpc(req, res);
             return router(req, res);
         });
         servers.push(server);
@@ -121,7 +123,7 @@ describe('remote Sentinel lifecycle over sender-only fixture HTTP', () => {
         destinationRoutes.push({ method: 'GET', pattern: `/api/processes/${parentId}`,
             handler: async (_req, res) => sendJson(res, { process: await destination.getProcess(parentId, workspaceId) }) });
         // The destination has no remote registry: it cannot contact the origin.
-        registerRemoteDelegationRoutes(destinationRoutes, { admissions, store: destination, delivery, launch,
+        delegationControls = registerRemoteDelegationRoutes(destinationRoutes, { admissions, store: destination, delivery, launch,
             results: { ready: capture.restore(), capture: () => capture.restore() } });
     }
     function closeDestination() {
@@ -146,26 +148,31 @@ describe('remote Sentinel lifecycle over sender-only fixture HTTP', () => {
         return new RemoteDelegationReturn({ requests, jobs, store: origin, timeoutMs,
             remotes: { list: () => originRemotes }, enabled: () => enabled, onResult: job => reviews.schedule(job),
             fetchImpl: async (url, options) => {
-                if (String(url).endsWith('/receipt')) receiptAttempts++;
+                const isReceipt = String(url).endsWith('/GetDelegationReceipt');
+                if (isReceipt) receiptAttempts++;
                 if (stalled) return new Promise<Response>(() => {});
                 if (disconnected) throw new Error('Fixture disconnected');
-                const execution = String(url).endsWith('/launch') || String(url).endsWith('/follow-up');
+                const execution = String(url).endsWith('/AdmitDelegation');
                 if (execution) executionPosts++;
                 if (execution && tamper === 'intent') {
-                    const body = JSON.parse(String(options!.body));
-                    body.intent.body.content = 'Tampered in transit';
+                    const raw = options!.body;
+                    const body = JSON.parse(typeof raw === 'string' ? raw : new TextDecoder().decode(raw as Uint8Array));
+                    const intent = JSON.parse(body.intentJson);
+                    intent.body.content = 'Tampered in transit';
+                    body.intentJson = JSON.stringify(intent);
                     options = { ...options, body: JSON.stringify(body) };
                 }
                 const response = await fetch(url, options);
                 if (execution && loseAdmissionReply) throw new Error(`Fixture lost admission reply: ${String(options?.body)}`);
-                if (execution && tamper === 'admission') return Response.json({ invalid: true });
-                if (tamper && String(url).endsWith('/receipt')) {
-                    const body = await response.json() as { parent: { workspaceId: string; processId: string };
+                if (execution && tamper === 'admission') return Response.json({ receiptJson: JSON.stringify({ invalid: true }) });
+                if (tamper && isReceipt && response.ok) {
+                    const reply = await response.json() as { receiptJson: string };
+                    const body = JSON.parse(reply.receiptJson) as { parent: { workspaceId: string; processId: string };
                         terminal?: { result: { outcome: string; links: string[] } } };
                     if (tamper === 'binding') body.parent.processId = 'foreign-sentinel';
                     if (tamper === 'links' && body.terminal) body.terminal.result.links = ['https://untrusted.invalid/result'];
                     if (tamper === 'capped' && body.terminal) body.terminal.result.outcome = 'capped';
-                    return Response.json(body, { status: response.status });
+                    return Response.json({ receiptJson: JSON.stringify(body) }, { status: response.status });
                 }
                 return response;
             },
@@ -580,9 +587,8 @@ describe('remote Sentinel lifecycle over sender-only fixture HTTP', () => {
         enabled = false;
         expect(await returns.dispatch('destination-alias', input, originContext)).toBeUndefined();
         enabled = true;
-        const capabilityIndex = destinationRoutes.findIndex(route => route.pattern === '/api/remote-delegations/capabilities');
-        expect(capabilityIndex).toBeGreaterThanOrEqual(0);
-        destinationRoutes.splice(capabilityIndex, 1);
+        expect(delegationControls.ops.capabilities()).toBeDefined();
+        delegationControls.capabilities = () => undefined;
         expect(await returns.dispatch('destination-alias', input, originContext)).toMatchObject({
             unavailable: { status: 'unavailable', code: 'unsupported' },
         });
@@ -592,9 +598,7 @@ describe('remote Sentinel lifecycle over sender-only fixture HTTP', () => {
     });
 
     it('reports an older callback-verifying destination as unsupported before reserving work', async () => {
-        const index = destinationRoutes.findIndex(route => route.pattern === '/api/remote-delegations/capabilities');
-        destinationRoutes[index] = { ...destinationRoutes[index], handler: (_req, res) =>
-            sendJson(res, { version: 1, results: true, serverIdentity: admissions.serverIdentity }) };
+        delegationControls.capabilities = () => ({ version: 1, results: true, senderPolling: false, serverIdentity: admissions.serverIdentity });
         expect(await returns.dispatch('destination-alias', input, { parent: { workspaceId, processId: parentId }, title: 'Fixture work' }))
             .toMatchObject({ unavailable: { code: 'unsupported', reason: expect.stringContaining('upgrade the destination') } });
         expect(executionPosts).toBe(0);
