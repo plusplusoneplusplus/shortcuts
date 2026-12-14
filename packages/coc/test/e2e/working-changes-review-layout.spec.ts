@@ -27,6 +27,8 @@ test.beforeAll(async () => {
                 export const isRetryableFallback = () => false;
                 export const resolveDiffEngineSelection = () => ({ engine: 'legacy', fallback: null });
             ` }));
+            // Git reads go to the fixture client's fake, not GitService.
+            builder.onLoad({ filter: /[/\\]api[/\\]git\.ts$/ }, () => ({ loader: 'ts', contents: `export const gitApi = client => client.git;` }));
             builder.onLoad({ filter: /[/\\]QueueContext\.tsx$/ }, () => ({ loader: 'ts', contents: `export const useQueue = () => ({ dispatch() {}, state: {} }); export const useQueueOptional = () => null;` }));
             builder.onLoad({ filter: /[/\\]useDiffComments\.ts$/ }, () => ({ loader: 'ts', contents: `export const useDiffComments = () => ({ comments: [], aiLoadingIds: new Set(), aiErrors: new Map(), resolvingIds: new Set(), deletingIds: new Set(), runRelocation() {} });` }));
             builder.onLoad({ filter: /[/\\]cloneRouting\.ts$/ }, () => ({ loader: 'ts', contents: `

@@ -44,6 +44,7 @@ import { adaptSearchResults } from '../../utils/search-adapter';
 import type { PinOrderEntry, ProcessGroupPin, ProcessGroupPinType, ProcessHistoryItem } from '@plusplusoneplusplus/coc-client';
 import { ToastContext } from '../../contexts/ToastContext';
 import { setPinOrder } from '../../queue/hooks/pinArchiveApi';
+import { chatListApi, type ChatListApi } from '../../api/chatList';
 import { applyPendingChatStamps, applyPendingGroupStamps, stampPinOrder, type PendingPinOrder } from './pin-order-pending';
 import { getGroupPinKey } from './group-pinning';
 import { queueJobHash } from '../../queue/queueJobRoute';
@@ -386,8 +387,9 @@ export function RepoChatTab({ workspaceId, sourceSelectionId, mode, layout, deta
         const failed = (error: unknown) => { errors.push(error); return null; };
         try {
             const client = cloneClient;
-            const groupPinsRequest = typeof client.processes.listGroupPins === 'function'
-                ? client.processes.listGroupPins(workspaceId).catch(failed)
+            const chatList = chatListApi(client) as Partial<ChatListApi>;
+            const groupPinsRequest = typeof chatList.listGroupPins === 'function'
+                ? chatList.listGroupPins(workspaceId).catch(failed)
                 : Promise.resolve(null);
             const [queueData, historyData, groupPinsData] = await Promise.all([
                 readWorkspaceQueue(client, workspaceId, refresh).catch(failed),
@@ -942,7 +944,7 @@ export function RepoChatTab({ workspaceId, sourceSelectionId, mode, layout, deta
             return pinned ? [{ type, groupId, pinnedAt: nextPinnedAt }, ...remaining] : remaining;
         });
         try {
-            const result = await cloneClient.processes.pinGroup(workspaceId, type, groupId, pinned);
+            const result = await chatListApi(cloneClient).pinGroup(workspaceId, type, groupId, pinned);
             setGroupPins(prev => {
                 const remaining = prev.filter(pin => !(pin.type === type && pin.groupId === groupId));
                 return result.pin ? [result.pin, ...remaining] : remaining;

@@ -13,6 +13,7 @@ import { useCallback, useState } from 'react';
 import type { CleanupWorktreeResponse } from '@plusplusoneplusplus/coc-client';
 import { useCocClient } from '../repos/cloneRouting';
 import { getSpaCocClientErrorMessage } from '../api/cocClient';
+import { gitApi } from '../api/git';
 
 export interface WorktreeCleanupState {
     /** Id of the worktree whose cleanup is in flight, or `null` when idle. */
@@ -53,7 +54,7 @@ export function useWorktreeCleanup(workspaceId: string): WorktreeCleanupState {
                 return next;
             });
             try {
-                return await cocClient.git.cleanupWorktree(workspaceId, worktreeId);
+                return await gitApi(cocClient).cleanupWorktree(workspaceId, worktreeId);
             } catch (err) {
                 const message = getSpaCocClientErrorMessage(err, 'Failed to clean up worktree');
                 setErrors(prev => ({ ...prev, [worktreeId]: message }));
