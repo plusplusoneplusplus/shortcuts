@@ -723,9 +723,18 @@ export function registerChatService(router: ConnectRouter, deps: ChatServiceDeps
         },
 
         async getChat(req) {
-            const res: { chat: Chat; children?: Chat[] } = fullReads?.wantsDetail(req) ? await fullReads.getChat(req) : { chat: await loadOrQueued(req.id) };
-            const chat = res.chat;
             const taskId = queueTaskIdOf(req.id);
+            let res: { chat: Chat; children?: Chat[] };
+            try {
+                res = fullReads?.wantsDetail(req) ? await fullReads.getChat(req) : { chat: await loadOrQueued(req.id) };
+            } catch (err) {
+                // A task stored under its bare id (no queue_ process): the queue detail still finds it.
+                const detail = taskId && deps.queue && req.includeQueueTask && err instanceof ConnectError && err.code === Code.NotFound
+                    ? await queueCall(() => queueOps().detail(taskId)).catch(() => undefined) : undefined;
+                if (!detail) {throw err;}
+                return { chat: create(ChatSchema, { id: req.id, queue: queueTaskFromRow(detail.task) }) };
+            }
+            const chat = res.chat;
             if (taskId && deps.queue && (req.includeQueueTask || req.includeQueueImages || req.includeResolvedPrompt)) {
                 // The list row is a summary; the detail read carries payload and config (and
                 // rebuilds a finished task from its stored record).
