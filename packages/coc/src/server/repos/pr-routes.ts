@@ -12,23 +12,13 @@
  * GET  /api/origins/:originId/pull-requests/recent-opened    — list recently opened PRs
  * POST /api/origins/:originId/pull-requests/recent-opened    — record a recently opened PR
  * DELETE /api/origins/:originId/pull-requests/recent-opened/:prNumber — remove stale recent PR
- * GET  /api/origins/:originId/pull-requests/coworker-candidates — search Team roster coworker candidates through an explicit workspace
- * GET  /api/origins/:originId/pull-requests/coworker-roster  — list Team roster coworkers
- * POST /api/origins/:originId/pull-requests/coworker-roster  — add/update a Team roster coworker
- * DELETE /api/origins/:originId/pull-requests/coworker-roster/:coworkerKey — remove a Team roster coworker
  * GET  /api/origins/:originId/pull-requests/:prId/review-progress — get reviewer progress
  * PUT  /api/origins/:originId/pull-requests/:prId/review-progress — save reviewer progress
- * GET  /api/origins/:originId/pull-requests/review-history — get cached review history
- * POST /api/origins/:originId/pull-requests/review-history/refresh — fetch/cache review history through a selected workspace
- * GET  /api/origins/:originId/pull-requests/suggestions — get cached suggestions
- * POST /api/origins/:originId/pull-requests/suggestions/refresh — rank/cache suggestions through a selected workspace
- * POST /api/origins/:originId/pull-requests/team-auto-classification — enqueue bounded Team PR classifications through a selected workspace
  */
 
 import * as url from 'url';
 import type { Route } from '../types';
 import { parsePullRequestUrl } from '../triggers/pr-status-fetcher';
-import type { MultiRepoQueueRouter } from '../queue/multi-repo-queue-router';
 import { sendJson, send404, send400, send500, readJsonBody } from '../router';
 import { RepoTreeService } from './tree-service';
 import {
@@ -39,12 +29,6 @@ import {
     RecentOpenedPullRequestStore,
     validateRecentOpenedPullRequestInput,
 } from './recent-opened-pr-store';
-import {
-    PullRequestCoworkerRosterStore,
-    type PullRequestCoworkerRosterEntry,
-    validatePullRequestCoworkerRosterInput,
-} from './pr-coworker-roster-store';
-import { authorMatchesPrTeamRosterEntry, filterPullRequestsByPrTeamRoster, getPrTeamIdentityKey } from '@plusplusoneplusplus/coc-client';
 import { sortPullRequestsByCreatedDesc } from '@plusplusoneplusplus/coc-client';
 import { ProviderFactory } from '@plusplusoneplusplus/coc-git-providers';
 import { resolveCanonicalOriginId } from '@plusplusoneplusplus/coc-shared';
@@ -54,14 +38,8 @@ import { readProvidersConfig, type ProvidersFileConfig } from '../providers/prov
 import { execGitAsync, gitNetworkEnv, loadComparisonPatch } from '@plusplusoneplusplus/forge';
 import { resolveWorkspaceExecutionContext } from '@plusplusoneplusplus/coc-core/platform';
 import { AuthError, loadNativeGit, NativeAddonLoadError } from '@plusplusoneplusplus/coc-native';
-import type { CreateTaskInput, ProcessStore } from '@plusplusoneplusplus/forge';
+import type { ProcessStore } from '@plusplusoneplusplus/forge';
 import type { IPullRequestsService, ProviderPullRequest, ProviderPullRequestAutoMerge, ProviderPullRequestCheck, ProviderPullRequestStatus } from '@plusplusoneplusplus/coc-git-providers';
-import type { ISDKService } from '@plusplusoneplusplus/coc-agent-sdk';
-import { readReviewHistoryCache, fetchAndCacheReviewHistory, readSuggestionsCache, rankAndCacheSuggestions, toPrMetadata } from './pr-suggestions';
-import {
-    autoClassifyTeamPullRequests,
-    type TeamAutoClassifiablePullRequest,
-} from './pr-team-auto-classification';
 import {
     resolvePullRequestOriginStorageScope,
     resolvePullRequestStorageScope,
@@ -239,47 +217,6 @@ async function resolvePrStorageScopeForRoute(
     });
 }
 
-function parseTeamAutoClassificationPullRequests(raw: unknown): TeamAutoClassifiablePullRequest[] | string {
-    if (!raw || typeof raw !== 'object' || Array.isArray(raw)) {
-        return 'Body must be an object';
-    }
-    const pullRequests = (raw as Record<string, unknown>).pullRequests;
-    if (!Array.isArray(pullRequests)) {
-        return 'pullRequests must be an array';
-    }
-    if (pullRequests.length > 200) {
-        return 'pullRequests must contain at most 200 entries';
-    }
-
-    const parsed: TeamAutoClassifiablePullRequest[] = [];
-    for (const [index, value] of pullRequests.entries()) {
-        if (!value || typeof value !== 'object' || Array.isArray(value)) {
-            return `pullRequests[${index}] must be an object`;
-        }
-        const item = value as Record<string, unknown>;
-        const author = item.author && typeof item.author === 'object' && !Array.isArray(item.author)
-            ? item.author as Record<string, unknown>
-            : undefined;
-        const number = typeof item.number === 'number' || typeof item.number === 'string'
-            ? item.number
-            : undefined;
-        const status = typeof item.status === 'string' ? item.status : undefined;
-        const headSha = typeof item.headSha === 'string' ? item.headSha : undefined;
-        const authorId = typeof author?.id === 'number' || typeof author?.id === 'string'
-            ? author.id
-            : undefined;
-        const displayName = typeof author?.displayName === 'string' ? author.displayName : undefined;
-
-        parsed.push({
-            ...(number !== undefined ? { number } : {}),
-            ...(status !== undefined ? { status } : {}),
-            ...(headSha !== undefined ? { headSha } : {}),
-            ...(author ? { author: { ...(authorId !== undefined ? { id: authorId } : {}), ...(displayName !== undefined ? { displayName } : {}) } } : {}),
-        });
-    }
-    return parsed;
-}
-
 function parsePositiveIntegerPathSegment(raw: string): number | null {
     if (!/^\d+$/.test(raw)) return null;
     const number = Number(raw);
@@ -292,14 +229,6 @@ function parsePositiveIntegerPathSegment(raw: string): number | null {
 
 const PR_LIST_TTL_MS = 60 * 60 * 1000;
 const PR_LIST_FETCH_TOP = 100;
-const PR_TEAM_PER_MEMBER_TOP = 25;
-const PR_TEAM_CACHE_TTL_MS = 5 * 60 * 1000;
-const PR_COWORKER_CANDIDATE_TTL_MS = 2 * 60 * 1000;
-const PR_COWORKER_CANDIDATE_MIN_QUERY_LENGTH = 2;
-const PR_COWORKER_CANDIDATE_FETCH_PAGE_SIZE = 100;
-const PR_COWORKER_CANDIDATE_MAX_RESULTS = 50;
-const PR_COWORKER_CANDIDATE_MAX_PROVIDER_PAGES = 20;
-
 interface PrCacheEntry {
     data: any[];
     fetchedAt: number;
@@ -308,38 +237,8 @@ interface PrCacheEntry {
 
 const prListCache = new Map<string, PrCacheEntry>();
 
-interface PullRequestCoworkerCandidate {
-    id: string;
-    displayName: string;
-    login?: string;
-    email?: string;
-    avatarUrl?: string;
-    prCount: number;
-    isInRoster?: boolean;
-}
-
-interface PrCoworkerCandidateCacheEntry {
-    candidates: PullRequestCoworkerCandidate[];
-    fetchedAt: number;
-    expiresAt: number;
-    scannedPullRequests: number;
-    truncated: boolean;
-}
-
-const prCoworkerCandidateCache = new Map<string, PrCoworkerCandidateCacheEntry>();
-
 function makePrCacheKey(cacheScopeId: string, status: string, scope: string): string {
     return `${cacheScopeId}|${status}|${scope}`;
-}
-
-function makePrCoworkerCandidateCacheKey(
-    repoId: string,
-    workspaceId: string,
-    normalizedQuery: string,
-    status: string,
-    scope: string,
-): string {
-    return `${repoId}|${workspaceId}|${status}|${scope}|${normalizedQuery}`;
 }
 
 export class PullRequestRouteError extends Error {
@@ -427,94 +326,12 @@ async function refreshPullRequestListCache(
     return entry;
 }
 
-// Team scope cache (per-workspace/repo, shorter TTL since it combines per-member fetches)
-const teamScopeCache = new Map<string, PrCacheEntry>();
-
-function makeTeamScopeCacheKey(repoId: string, workspaceId: string, status: string): string {
-    return `team|${repoId}|${workspaceId}|${status}`;
-}
-
-/**
- * Fetch PRs for all team roster members by making per-member queries, then
- * merge with any matching PRs from the all-scope cache. Deduplicates by PR
- * number to produce a complete list of team member PRs.
- */
-async function fetchTeamScopePullRequests(
-    dataDir: string,
-    svc: RepoTreeService,
-    repoId: string,
-    workspaceId: string,
-    status: string,
-    roster: readonly { id: string; displayName: string }[],
-    allScopePrs: readonly any[],
-): Promise<any[]> {
-    if (roster.length === 0) return [];
-
-    const cacheKey = makeTeamScopeCacheKey(repoId, workspaceId, status);
-    const cached = teamScopeCache.get(cacheKey);
-    if (cached && cached.expiresAt > Date.now()) {
-        return cached.data;
-    }
-
-    // Start with team members found in the all-scope cache
-    const rosterFiltered = filterPullRequestsByPrTeamRoster(allScopePrs, roster);
-    const seenNumbers = new Set<number | string>(
-        rosterFiltered.map((pr: any) => getPullRequestProviderId(pr)).filter((id): id is number | string => id != null),
-    );
-
-    // Fetch per-member PRs for members that might have PRs outside top 100
-    let prSvc: IPullRequestsService;
-    try {
-        prSvc = await resolvePullRequestsService(dataDir, svc, repoId);
-    } catch {
-        // If we can't resolve the service, return what we have from the cache
-        return rosterFiltered;
-    }
-
-    const perMemberResults: any[] = [];
-    for (const member of roster) {
-        // Prefer login (works with GitHub Search API), fall back to id (works with ADO creatorId)
-        const authorId = (member as any).login || member.id || undefined;
-        if (!authorId) continue;
-
-        try {
-            const memberPrs = await prSvc.listPullRequests(repoId, {
-                status,
-                top: PR_TEAM_PER_MEMBER_TOP,
-                authorId,
-            });
-            for (const pr of memberPrs) {
-                const prId = getPullRequestProviderId(pr);
-                if (prId && !seenNumbers.has(prId)) {
-                    seenNumbers.add(prId);
-                    perMemberResults.push(pr);
-                }
-            }
-        } catch {
-            // Best-effort: skip members whose per-author query fails
-        }
-    }
-
-    // Merge: cached matches first (usually more enriched with diff stats), then the
-    // supplementary per-member results. Final ordering is applied by the list route.
-    const merged = [...rosterFiltered, ...perMemberResults];
-
-    // Cache the merged team results with a shorter TTL
-    const fetchedAt = Date.now();
-    teamScopeCache.set(cacheKey, { data: merged, fetchedAt, expiresAt: fetchedAt + PR_TEAM_CACHE_TTL_MS });
-    return merged;
-}
-
 export interface WarmPullRequestWorkspaceCacheOptions {
     dataDir: string;
     workspaceId: string;
     repoId: string;
     store?: ProcessStore;
-    bridge?: MultiRepoQueueRouter;
     service?: RepoTreeService;
-    suggestionsEnabled?: boolean;
-    autoClassifyTeamEnabled?: boolean;
-    prepareTaskForEnqueue?: (input: CreateTaskInput) => Promise<void>;
 }
 
 export async function warmPullRequestWorkspaceCache(options: WarmPullRequestWorkspaceCacheOptions): Promise<void> {
@@ -522,25 +339,6 @@ export async function warmPullRequestWorkspaceCache(options: WarmPullRequestWork
     const repo = await svc.resolveRepo(options.repoId);
     const prStorageScope = await resolvePrStorageScopeForRoute(svc, options.store, options.repoId, options.workspaceId, repo);
     await refreshPullRequestListCache(options.dataDir, svc, options.repoId, options.workspaceId, prStorageScope.storageOriginId, 'open', 'mine');
-    if (options.autoClassifyTeamEnabled === true && options.bridge && options.store) {
-        const allOpen = await refreshPullRequestListCache(options.dataDir, svc, options.repoId, options.workspaceId, prStorageScope.storageOriginId, 'open', 'all');
-        await triggerTeamAutoClassification({
-            dataDir: options.dataDir,
-            store: options.store,
-            roster: new PullRequestCoworkerRosterStore(options.store.getDatabase(), options.dataDir)
-                .list(options.workspaceId, options.repoId, prStorageScope),
-            bridge: options.bridge,
-            repoTreeService: svc,
-            prepareTaskForEnqueue: options.prepareTaskForEnqueue,
-            workspaceId: options.workspaceId,
-            repoId: options.repoId,
-            pullRequests: allOpen.data,
-            storageScope: prStorageScope,
-        });
-    }
-    if (options.suggestionsEnabled) {
-        readSuggestionsCache(options.dataDir, options.workspaceId, options.repoId, prStorageScope);
-    }
 }
 
 /**
@@ -642,130 +440,6 @@ export async function fetchOriginPullRequestChecksHeadless(
 /** Clear all cached PR list entries. Exported for testing. */
 export function clearPrListCache(): void {
     prListCache.clear();
-    prCoworkerCandidateCache.clear();
-    teamScopeCache.clear();
-}
-
-function normalizeCandidateSearchQuery(raw: unknown): string {
-    return typeof raw === 'string' ? raw.trim() : '';
-}
-
-function parseCandidateTop(raw: unknown): number {
-    const value = typeof raw === 'string' && raw.trim() ? Number(raw) : PR_COWORKER_CANDIDATE_MAX_RESULTS;
-    if (!Number.isFinite(value) || value <= 0) return PR_COWORKER_CANDIDATE_MAX_RESULTS;
-    return Math.min(Math.floor(value), PR_COWORKER_CANDIDATE_MAX_RESULTS);
-}
-
-function normalizeAuthorIdentity(author: any): { id: string; displayName: string; login?: string; email?: string; avatarUrl?: string } | undefined {
-    if (!author || typeof author !== 'object') return undefined;
-    const id = author.id === undefined || author.id === null ? '' : String(author.id).trim();
-    const displayName = typeof author.displayName === 'string' ? author.displayName.trim() : '';
-    if (!displayName) return undefined;
-
-    const login = typeof author.login === 'string' && author.login.trim() ? author.login.trim() : undefined;
-    const email = typeof author.email === 'string' && author.email.trim() ? author.email.trim() : undefined;
-    const avatarUrl = typeof author.avatarUrl === 'string' && author.avatarUrl.trim() ? author.avatarUrl.trim() : undefined;
-    return {
-        id,
-        displayName,
-        ...(login ? { login } : {}),
-        ...(email ? { email } : {}),
-        ...(avatarUrl ? { avatarUrl } : {}),
-    };
-}
-
-function authorIdentityMatchesQuery(
-    author: { id: string; displayName: string; email?: string },
-    normalizedQuery: string,
-): boolean {
-    return (
-        author.displayName.toLowerCase().includes(normalizedQuery) ||
-        author.id.toLowerCase().includes(normalizedQuery) ||
-        (author.email?.toLowerCase().includes(normalizedQuery) ?? false)
-    );
-}
-
-function buildPrPageSignature(prs: ProviderPullRequest[]): string {
-    if (prs.length === 0) return 'empty';
-    const first = getPullRequestProviderId(prs[0]);
-    const last = getPullRequestProviderId(prs[prs.length - 1]);
-    return `${prs.length}:${first ?? '(missing)'}:${last ?? '(missing)'}`;
-}
-
-async function searchPullRequestCoworkerCandidateCache(
-    repoId: string,
-    workspaceId: string,
-    normalizedQuery: string,
-    status: string,
-    scope: 'mine' | 'all',
-    prSvc: IPullRequestsService,
-): Promise<PrCoworkerCandidateCacheEntry> {
-    const cacheKey = makePrCoworkerCandidateCacheKey(repoId, workspaceId, normalizedQuery, status, scope);
-    const cached = prCoworkerCandidateCache.get(cacheKey);
-    if (cached && cached.expiresAt > Date.now()) {
-        return cached;
-    }
-
-    const byKey = new Map<string, PullRequestCoworkerCandidate>();
-    const pageSignatures = new Set<string>();
-    let scannedPullRequests = 0;
-    let truncated = false;
-
-    for (let page = 0; page < PR_COWORKER_CANDIDATE_MAX_PROVIDER_PAGES; page++) {
-        const skip = page * PR_COWORKER_CANDIDATE_FETCH_PAGE_SIZE;
-        const prs = await prSvc.listPullRequests(repoId, {
-            status,
-            top: PR_COWORKER_CANDIDATE_FETCH_PAGE_SIZE,
-            skip,
-            scope,
-        });
-        scannedPullRequests += prs.length;
-
-        const signature = buildPrPageSignature(prs);
-        if (pageSignatures.has(signature)) break;
-        pageSignatures.add(signature);
-
-        for (const pr of prs) {
-            const author = normalizeAuthorIdentity(pr.author);
-            if (!author || !authorIdentityMatchesQuery(author, normalizedQuery)) continue;
-
-            const key = getPrTeamIdentityKey(author);
-            const existing = byKey.get(key);
-            if (existing) {
-                existing.prCount += 1;
-                if (!existing.login && author.login) existing.login = author.login;
-                if (!existing.email && author.email) existing.email = author.email;
-                if (!existing.avatarUrl && author.avatarUrl) existing.avatarUrl = author.avatarUrl;
-            } else {
-                byKey.set(key, { ...author, prCount: 1 });
-            }
-        }
-
-        if (byKey.size >= PR_COWORKER_CANDIDATE_MAX_RESULTS) {
-            truncated = true;
-            break;
-        }
-        if (prs.length < PR_COWORKER_CANDIDATE_FETCH_PAGE_SIZE) {
-            break;
-        }
-        if (page === PR_COWORKER_CANDIDATE_MAX_PROVIDER_PAGES - 1) {
-            truncated = true;
-        }
-    }
-
-    const fetchedAt = Date.now();
-    const candidates = Array.from(byKey.values())
-        .sort((a, b) => b.prCount - a.prCount || a.displayName.localeCompare(b.displayName))
-        .slice(0, PR_COWORKER_CANDIDATE_MAX_RESULTS);
-    const entry: PrCoworkerCandidateCacheEntry = {
-        candidates,
-        fetchedAt,
-        expiresAt: fetchedAt + PR_COWORKER_CANDIDATE_TTL_MS,
-        scannedPullRequests,
-        truncated,
-    };
-    prCoworkerCandidateCache.set(cacheKey, entry);
-    return entry;
 }
 
 function getPullRequestProviderId(pr: any): number | string | undefined {
@@ -1189,56 +863,6 @@ async function resolvePullRequestDetailForFullContext(
 }
 
 // ============================================================================
-// Auto-classification
-// ============================================================================
-
-export interface PullRequestAutoClassificationOptions {
-    store: ProcessStore;
-    bridge: MultiRepoQueueRouter;
-    prepareTaskForEnqueue?: (input: CreateTaskInput) => Promise<void>;
-    getEnabled?: () => boolean;
-}
-
-interface TriggerTeamAutoClassificationOptions {
-    dataDir: string;
-    store: ProcessStore;
-    roster: readonly PullRequestCoworkerRosterEntry[];
-    bridge: MultiRepoQueueRouter;
-    repoTreeService?: RepoTreeService;
-    prepareTaskForEnqueue?: (input: CreateTaskInput) => Promise<void>;
-    workspaceId: string;
-    repoId: string;
-    pullRequests: readonly TeamAutoClassifiablePullRequest[];
-    storageScope?: PullRequestStorageScope;
-}
-
-async function triggerTeamAutoClassification(options: TriggerTeamAutoClassificationOptions): Promise<void> {
-    try {
-        const result = await autoClassifyTeamPullRequests(options);
-        if (result.errors.length > 0) {
-            const first = result.errors[0];
-            console.warn(
-                `[pr-auto-classify-team] ${result.errors.length} enqueue error(s) for workspace=${options.workspaceId} repo=${options.repoId}; first=${first.identifier ?? '(unknown)'}: ${first.message}`,
-            );
-        }
-    } catch (err) {
-        console.warn(
-            `[pr-auto-classify-team] failed for workspace=${options.workspaceId} repo=${options.repoId}: ${err instanceof Error ? err.message : String(err)}`,
-        );
-    }
-}
-
-function isTeamAutoClassificationEnabled(options?: PullRequestAutoClassificationOptions): boolean {
-    if (!options) return false;
-    try {
-        return options.getEnabled?.() === true;
-    } catch (err) {
-        console.warn(`[pr-auto-classify-team] failed to read config gate: ${err instanceof Error ? err.message : String(err)}`);
-        return false;
-    }
-}
-
-// ============================================================================
 // Registration
 // ============================================================================
 
@@ -1266,16 +890,10 @@ export function registerPrRoutes(
     dataDir: string,
     service?: RepoTreeService,
     store?: ProcessStore,
-    aiService?: ISDKService,
-    autoClassification?: PullRequestAutoClassificationOptions,
 ): PullRequestActions {
     const svc = service ?? new RepoTreeService(dataDir, undefined, store);
     const reviewProgress = store ? new ReviewProgressStore(store.getDatabase(), dataDir) : undefined;
     const recentOpened = store ? new RecentOpenedPullRequestStore(store.getDatabase(), dataDir) : undefined;
-    const coworkerRoster = store ? new PullRequestCoworkerRosterStore(store.getDatabase(), dataDir) : undefined;
-    const listRoster = (workspaceId: string, repoId: string, scope?: PullRequestStorageScopeInput) =>
-        coworkerRoster?.list(workspaceId, repoId, scope) ?? [];
-
     async function sendPullRequestList(
         req: Parameters<Route['handler']>[0],
         res: Parameters<Route['handler']>[1],
@@ -1288,10 +906,7 @@ export function registerPrRoutes(
         const query = url.parse(req.url ?? '', true).query;
         const status = typeof query.status === 'string' ? query.status : 'open';
         const requestedScope = typeof query.scope === 'string' ? query.scope : 'mine';
-        const isTeamScope = requestedScope === 'team';
-        const providerScope: 'mine' | 'all' = isTeamScope
-            ? 'all'
-            : (requestedScope === 'mine' || requestedScope === 'all') ? requestedScope : 'mine';
+        const providerScope: 'mine' | 'all' = requestedScope === 'all' ? 'all' : 'mine';
         const top = Math.min(+(query.top ?? 25), 100);
         const skip = +(query.skip ?? 0);
         const force = query.force === 'true';
@@ -1309,16 +924,9 @@ export function registerPrRoutes(
             entry = await refreshPullRequestListCache(dataDir, svc, options.repoId, options.workspaceId, cacheScopeId, status, providerScope);
         }
 
-        let pool = entry.data;
-        if (isTeamScope) {
-            const roster = listRoster(options.workspaceId, options.repoId, options.storageScope);
-            pool = await fetchTeamScopePullRequests(dataDir, svc, options.repoId, options.workspaceId, status, roster, entry.data);
-        }
-
         // Fixed order: newest-created first, applied before paging so infinite-scroll
         // page boundaries stay stable.
-        pool = sortPullRequestsByCreatedDesc(pool);
-
+        const pool = sortPullRequestsByCreatedDesc(entry.data);
         let page = pool.slice(skip, skip + top);
 
         if (typeof query.author === 'string' && query.author) {
@@ -1333,22 +941,7 @@ export function registerPrRoutes(
             page = page.filter((pr: any) => pr.title.toLowerCase().includes(searchFilter));
         }
 
-        if (isTeamAutoClassificationEnabled(autoClassification)) {
-            await triggerTeamAutoClassification({
-                dataDir,
-                store: autoClassification!.store,
-                roster: listRoster(options.workspaceId, options.repoId, options.storageScope),
-                bridge: autoClassification!.bridge,
-                repoTreeService: svc,
-                prepareTaskForEnqueue: autoClassification!.prepareTaskForEnqueue,
-                workspaceId: options.workspaceId,
-                repoId: options.repoId,
-                pullRequests: page,
-                storageScope: options.storageScope,
-            });
-        }
-
-        sendJson(res, { pullRequests: page, total: isTeamScope ? pool.length : page.length, fetchedAt: entry.fetchedAt });
+        sendJson(res, { pullRequests: page, total: page.length, fetchedAt: entry.fetchedAt });
     }
 
     async function sendPullRequestDetail(
@@ -1659,137 +1252,6 @@ export function registerPrRoutes(
         },
     });
 
-    // -- Origin-scoped Team roster candidates ---------------------------------
-
-    routes.push({
-        method: 'GET',
-        pattern: /^\/api\/origins\/([^/]+)\/pull-requests\/coworker-candidates$/,
-        handler: async (req, res, match) => {
-            try {
-                const originId = parseOriginId(match![1]);
-                if (!originId) return send400(res, 'originId must be a non-empty string');
-
-                const query = url.parse(req.url ?? '', true).query;
-                const rawSearch = normalizeCandidateSearchQuery(query.query);
-                if (rawSearch.length < PR_COWORKER_CANDIDATE_MIN_QUERY_LENGTH) {
-                    return sendJson(res, {
-                        error: `query must be at least ${PR_COWORKER_CANDIDATE_MIN_QUERY_LENGTH} characters`,
-                        minimumQueryLength: PR_COWORKER_CANDIDATE_MIN_QUERY_LENGTH,
-                    }, 400);
-                }
-
-                const scopeResult = await resolveOriginPrRepoScope(req, undefined, originId, svc, store);
-                if (!scopeResult.ok) return sendOriginPrRepoScopeError(res, scopeResult);
-                const { workspaceId, repoId, repo, storageScope } = scopeResult.value;
-                const status = typeof query.status === 'string' && query.status.trim() ? query.status.trim() : 'open';
-                const scope = typeof query.scope === 'string' && (query.scope === 'mine' || query.scope === 'all') ? query.scope : 'all';
-                const top = parseCandidateTop(query.top);
-                const includeRoster = query.includeRoster === 'true';
-                const normalizedQuery = rawSearch.toLowerCase();
-                const prSvc = await serviceForRepo(repo);
-                const cached = await searchPullRequestCoworkerCandidateCache(
-                    repoId,
-                    workspaceId,
-                    normalizedQuery,
-                    status,
-                    scope,
-                    prSvc,
-                );
-                const roster = listRoster(workspaceId, repoId, storageScope);
-                const candidates = cached.candidates
-                    .map(candidate => ({
-                        ...candidate,
-                        isInRoster: roster.some(entry => authorMatchesPrTeamRosterEntry(candidate, entry)),
-                    }))
-                    .filter(candidate => includeRoster || !candidate.isInRoster)
-                    .slice(0, top);
-
-                return sendJson(res, {
-                    candidates,
-                    total: candidates.length,
-                    query: rawSearch,
-                    minimumQueryLength: PR_COWORKER_CANDIDATE_MIN_QUERY_LENGTH,
-                    fetchedAt: cached.fetchedAt,
-                    scannedPullRequests: cached.scannedPullRequests,
-                    truncated: cached.truncated,
-                });
-            } catch (err) {
-                sendProviderBackedPrRouteError(res, err);
-            }
-        },
-    });
-
-    // -- Origin-scoped Team roster --------------------------------------------
-
-    routes.push({
-        method: 'GET',
-        pattern: /^\/api\/origins\/([^/]+)\/pull-requests\/coworker-roster$/,
-        handler: async (req, res, match) => {
-            try {
-                const originId = parseOriginId(match![1]);
-                if (!originId) return send400(res, 'originId must be a non-empty string');
-                const { workspaceId, repoId, storageScope } = await resolveOriginPrStateScope(req, undefined, originId, store);
-                if (!coworkerRoster) return send500(res, 'The Team roster is unavailable without a process store');
-                const entries = coworkerRoster.list(workspaceId, repoId, storageScope);
-                return sendJson(res, { entries });
-            } catch (err) {
-                send500(res, err instanceof Error ? err.message : String(err));
-            }
-        },
-    });
-
-    routes.push({
-        method: 'POST',
-        pattern: /^\/api\/origins\/([^/]+)\/pull-requests\/coworker-roster$/,
-        handler: async (req, res, match) => {
-            try {
-                const originId = parseOriginId(match![1]);
-                if (!originId) return send400(res, 'originId must be a non-empty string');
-
-                let raw: unknown;
-                try {
-                    raw = await readJsonBody<unknown>(req);
-                } catch {
-                    return send400(res, 'Invalid JSON body');
-                }
-
-                const validation = validatePullRequestCoworkerRosterInput(raw);
-                if (!validation.ok) {
-                    return send400(res, validation.error);
-                }
-
-                const { workspaceId, repoId, storageScope } = await resolveOriginPrStateScope(req, raw, originId, store);
-                if (!coworkerRoster) return send500(res, 'The Team roster is unavailable without a process store');
-                const entries = coworkerRoster.add(workspaceId, repoId, validation.entry, undefined, storageScope);
-                return sendJson(res, { entries });
-            } catch (err) {
-                send500(res, err instanceof Error ? err.message : String(err));
-            }
-        },
-    });
-
-    routes.push({
-        method: 'DELETE',
-        pattern: /^\/api\/origins\/([^/]+)\/pull-requests\/coworker-roster\/([^/]+)$/,
-        handler: async (req, res, match) => {
-            try {
-                const originId = parseOriginId(match![1]);
-                if (!originId) return send400(res, 'originId must be a non-empty string');
-                const coworkerKey = decodeURIComponent(match![2]).trim();
-                if (!coworkerKey) {
-                    return send400(res, 'coworkerKey must be a non-empty string');
-                }
-
-                const { workspaceId, repoId, storageScope } = await resolveOriginPrStateScope(req, undefined, originId, store);
-                if (!coworkerRoster) return send500(res, 'The Team roster is unavailable without a process store');
-                const entries = coworkerRoster.remove(workspaceId, repoId, coworkerKey, storageScope);
-                return sendJson(res, { entries });
-            } catch (err) {
-                send500(res, err instanceof Error ? err.message : String(err));
-            }
-        },
-    });
-
     // -- Origin-scoped review progress ----------------------------------------
 
     routes.push({
@@ -1848,170 +1310,6 @@ export function registerPrRoutes(
                     storageScope,
                 );
                 return sendJson(res, stored);
-            } catch (err) {
-                send500(res, err instanceof Error ? err.message : String(err));
-            }
-        },
-    });
-
-    // -- Origin-scoped review history and suggestions --------------------------
-
-    routes.push({
-        method: 'GET',
-        pattern: /^\/api\/origins\/([^/]+)\/pull-requests\/review-history$/,
-        handler: async (req, res, match) => {
-            try {
-                const originId = parseOriginId(match![1]);
-                if (!originId) return send400(res, 'originId must be a non-empty string');
-                const { workspaceId, repoId, storageScope } = await resolveOriginPrStateScope(req, undefined, originId, store);
-                const cached = readReviewHistoryCache(dataDir, workspaceId, repoId, storageScope);
-                return sendJson(res, cached ?? { reviews: [], fetchedAt: null });
-            } catch (err) {
-                send500(res, err instanceof Error ? err.message : String(err));
-            }
-        },
-    });
-
-    routes.push({
-        method: 'POST',
-        pattern: /^\/api\/origins\/([^/]+)\/pull-requests\/review-history\/refresh$/,
-        handler: async (req, res, match) => {
-            try {
-                const originId = parseOriginId(match![1]);
-                if (!originId) return send400(res, 'originId must be a non-empty string');
-                const scopeResult = await resolveOriginPrRepoScope(req, undefined, originId, svc, store);
-                if (!scopeResult.ok) return sendOriginPrRepoScopeError(res, scopeResult);
-                const { workspaceId, repoId, repo, storageScope } = scopeResult.value;
-
-                const cfg = await readProvidersConfig(dataDir);
-                const prSvc = await ProviderFactory.createPullRequestsService(repo.remoteUrl ?? '', cfg,
-                    await pullRequestsServiceOptions(dataDir, { remoteUrl: repo.remoteUrl ?? '', repoId: repo.id }));
-                if (!prSvc || isNoAdoCredentials(prSvc)) {
-                    if (isNoAdoCredentials(prSvc)) {
-                        return sendJson(res, { error: 'no-ado-credentials' }, 401);
-                    }
-                    const detected = ProviderFactory.detectProviderType(repo.remoteUrl ?? '');
-                    return sendJson(res, { error: 'unconfigured', detected, remoteUrl: repo.remoteUrl }, 401);
-                }
-
-                if (typeof prSvc.getReviewedPullRequests !== 'function') {
-                    return sendJson(res, { error: 'Provider does not support review history' }, 501);
-                }
-
-                const cached = await fetchAndCacheReviewHistory(dataDir, workspaceId, prSvc, repoId, undefined, storageScope);
-                return sendJson(res, cached);
-            } catch (err) {
-                if (isAuthError(err)) {
-                    sendJson(res, { error: err instanceof Error ? err.message : String(err) }, 401);
-                } else {
-                    send500(res, err instanceof Error ? err.message : String(err));
-                }
-            }
-        },
-    });
-
-    routes.push({
-        method: 'GET',
-        pattern: /^\/api\/origins\/([^/]+)\/pull-requests\/suggestions$/,
-        handler: async (req, res, match) => {
-            try {
-                const originId = parseOriginId(match![1]);
-                if (!originId) return send400(res, 'originId must be a non-empty string');
-                const { workspaceId, repoId, storageScope } = await resolveOriginPrStateScope(req, undefined, originId, store);
-                const cached = readSuggestionsCache(dataDir, workspaceId, repoId, storageScope);
-                return sendJson(res, cached ?? { suggestions: [], rankedAt: null });
-            } catch (err) {
-                send500(res, err instanceof Error ? err.message : String(err));
-            }
-        },
-    });
-
-    routes.push({
-        method: 'POST',
-        pattern: /^\/api\/origins\/([^/]+)\/pull-requests\/suggestions\/refresh$/,
-        handler: async (req, res, match) => {
-            try {
-                if (!aiService) {
-                    return sendJson(res, { error: 'AI service not available' }, 503);
-                }
-
-                const originId = parseOriginId(match![1]);
-                if (!originId) return send400(res, 'originId must be a non-empty string');
-                const scopeResult = await resolveOriginPrRepoScope(req, undefined, originId, svc, store);
-                if (!scopeResult.ok) return sendOriginPrRepoScopeError(res, scopeResult);
-                const { workspaceId, repoId, repo, storageScope } = scopeResult.value;
-
-                const history = readReviewHistoryCache(dataDir, workspaceId, repoId, storageScope);
-                if (!history || history.reviews.length === 0) {
-                    return sendJson(res, { error: 'No review history cached. Refresh review history first.' }, 400);
-                }
-
-                const cfg = await readProvidersConfig(dataDir);
-                const prSvc = await ProviderFactory.createPullRequestsService(repo.remoteUrl ?? '', cfg,
-                    await pullRequestsServiceOptions(dataDir, { remoteUrl: repo.remoteUrl ?? '', repoId: repo.id }));
-                if (!prSvc || isNoAdoCredentials(prSvc)) {
-                    if (isNoAdoCredentials(prSvc)) {
-                        return sendJson(res, { error: 'no-ado-credentials' }, 401);
-                    }
-                    const detected = ProviderFactory.detectProviderType(repo.remoteUrl ?? '');
-                    return sendJson(res, { error: 'unconfigured', detected, remoteUrl: repo.remoteUrl }, 401);
-                }
-
-                const openPrs = await prSvc.listPullRequests(repoId, { status: 'open', top: 100, scope: 'all' });
-                const prMetadata = openPrs.map(toPrMetadata);
-
-                const cached = await rankAndCacheSuggestions(dataDir, workspaceId, aiService, history, prMetadata, storageScope);
-                return sendJson(res, cached);
-            } catch (err) {
-                if (isAuthError(err)) {
-                    sendJson(res, { error: err instanceof Error ? err.message : String(err) }, 401);
-                } else {
-                    send500(res, err instanceof Error ? err.message : String(err));
-                }
-            }
-        },
-    });
-
-    routes.push({
-        method: 'POST',
-        pattern: /^\/api\/origins\/([^/]+)\/pull-requests\/team-auto-classification$/,
-        handler: async (req, res, match) => {
-            try {
-                if (!isTeamAutoClassificationEnabled(autoClassification)) {
-                    return sendJson(res, { error: 'Pull Requests Team auto-classification is disabled' }, 403);
-                }
-
-                const originId = parseOriginId(match![1]);
-                if (!originId) return send400(res, 'originId must be a non-empty string');
-
-                let raw: unknown;
-                try {
-                    raw = await readJsonBody<unknown>(req);
-                } catch {
-                    return send400(res, 'Invalid JSON body');
-                }
-
-                const validation = parseTeamAutoClassificationPullRequests(raw);
-                if (typeof validation === 'string') {
-                    return send400(res, validation);
-                }
-
-                const scopeResult = await resolveOriginPrRepoScope(req, raw, originId, svc, store);
-                if (!scopeResult.ok) return sendOriginPrRepoScopeError(res, scopeResult);
-                const { workspaceId, repoId, storageScope } = scopeResult.value;
-                const result = await autoClassifyTeamPullRequests({
-                    dataDir,
-                    store: autoClassification!.store,
-                    roster: listRoster(workspaceId, repoId, storageScope),
-                    bridge: autoClassification!.bridge,
-                    repoTreeService: svc,
-                    prepareTaskForEnqueue: autoClassification!.prepareTaskForEnqueue,
-                    workspaceId,
-                    repoId,
-                    pullRequests: validation,
-                    storageScope,
-                });
-                return sendJson(res, result);
             } catch (err) {
                 send500(res, err instanceof Error ? err.message : String(err));
             }

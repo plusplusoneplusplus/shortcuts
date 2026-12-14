@@ -6,8 +6,6 @@ vi.mock('../../../../src/react/features/pull-requests/PullRequestDetail', () => 
 }));
 
 const configMock = vi.hoisted(() => ({
-    pullRequestsSuggestionsEnabled: false,
-    pullRequestsAutoClassifyTeamEnabled: false,
     focusedDiffEnabled: true,
 }));
 
@@ -24,8 +22,6 @@ vi.mock('../../../../src/react/utils/config', () => ({
     isContainerMode: () => false,
     getApiBase: () => '',
     isRalphEnabled: () => false,
-    isPullRequestsSuggestionsEnabled: () => configMock.pullRequestsSuggestionsEnabled,
-    isPullRequestsAutoClassifyTeamEnabled: () => configMock.pullRequestsAutoClassifyTeamEnabled,
     isFocusedDiffEnabled: () => configMock.focusedDiffEnabled,
     getActiveProvider: () => 'copilot',
     getDefaultProvider: () => 'copilot',
@@ -93,13 +89,6 @@ const makeRecentEntry = (overrides: Partial<any> = {}) => ({
     ...overrides,
 });
 
-const makeCoworkerEntry = (overrides: Partial<any> = {}) => ({
-    id: 'coworker-1',
-    displayName: 'Coworker One',
-    addedAt: '2026-01-01T00:00:00.000Z',
-    ...overrides,
-});
-
 function jsonResponse(body: unknown, init: { ok?: boolean; status?: number; statusText?: string } = {}) {
     return {
         ok: init.ok ?? true,
@@ -142,8 +131,6 @@ beforeEach(() => {
     vi.resetAllMocks();
     prefsMocks.getWorkspacePreferences.mockResolvedValue({});
     prefsMocks.patchWorkspacePreferences.mockResolvedValue(undefined);
-    configMock.pullRequestsSuggestionsEnabled = false;
-    configMock.pullRequestsAutoClassifyTeamEnabled = false;
     configMock.focusedDiffEnabled = true;
     mockDispatch.mockReset();
     mockSelectedPrId = null;
@@ -171,7 +158,7 @@ describe('successful fetch', () => {
         expect(screen.getByText('PR Two')).toBeInTheDocument();
     });
 
-    it('loads recent-opened PRs and Team roster through canonical origin routes', async () => {
+    it('loads recent-opened PRs through canonical origin routes', async () => {
         const fetchMock = vi.fn().mockResolvedValue(jsonResponse({ pullRequests: [], entries: [] }));
         global.fetch = fetchMock;
 
@@ -184,14 +171,9 @@ describe('successful fetch', () => {
             String(call[0]).includes('workspaceId=ws-1') &&
             String(call[0]).includes('repoId=repo-1'),
         )).toBe(true));
+        expect(fetchMock.mock.calls.some(call => String(call[0]).includes('coworker-roster'))).toBe(false);
         expect(fetchMock.mock.calls.some(call =>
-            String(call[0]).includes('/origins/gh_org_repo/pull-requests/coworker-roster') &&
-            String(call[0]).includes('workspaceId=ws-1') &&
-            String(call[0]).includes('repoId=repo-1'),
-        )).toBe(true);
-        expect(fetchMock.mock.calls.some(call =>
-            String(call[0]).includes('/repos/repo-1/pull-requests/recent-opened') ||
-            String(call[0]).includes('/repos/repo-1/pull-requests/coworker-roster'),
+            String(call[0]).includes('/repos/repo-1/pull-requests/recent-opened'),
         )).toBe(false);
     });
 
@@ -217,7 +199,7 @@ describe('successful fetch', () => {
         await act(async () => { await renderTab(); });
         expect(screen.getByTestId('pr-queue-filter-all')).toBeInTheDocument();
         expect(screen.getByTestId('pr-queue-filter-mine')).toBeInTheDocument();
-        expect(screen.getByTestId('pr-queue-filter-team')).toBeInTheDocument();
+        expect(screen.queryByTestId('pr-queue-filter-team')).not.toBeInTheDocument();
         expect(screen.getByTestId('pr-queue-filter-blocked')).toBeInTheDocument();
         expect(screen.getByTestId('pr-queue-filter-ready')).toBeInTheDocument();
     });
@@ -285,7 +267,7 @@ describe('queue filter pills', () => {
         await act(async () => { await renderTab(); });
         await waitFor(() => expect(screen.getAllByTestId('pr-row')).toHaveLength(1));
         await waitFor(() => expect((global.fetch as any).mock.calls.some((call: any[]) =>
-            String(call[0]).includes('/coworker-roster'),
+            String(call[0]).includes('/recent-opened'),
         )).toBe(true));
 
         const secondFetch = vi.fn().mockResolvedValue({
@@ -301,485 +283,6 @@ describe('queue filter pills', () => {
         const fetchUrl = secondFetch.mock.calls[0][0] as string;
         expect(fetchUrl).toContain('scope=all');
         expect(screen.getByTestId('pr-queue-filter-all').getAttribute('data-active')).toBe('true');
-    });
-
-    it('selecting the "Team" pill fetches scope=team and shows team-filtered PRs', async () => {
-        const fetchMock = vi.fn()
-            .mockResolvedValueOnce(jsonResponse({
-                pullRequests: [makePr({ id: 1, number: 1, title: 'Mine PR', author: { id: 'me', displayName: 'Me' } })],
-            }))
-            .mockResolvedValueOnce(jsonResponse({ entries: [] }))
-            .mockResolvedValueOnce(jsonResponse({
-                entries: [
-                    makeCoworkerEntry({ id: 'github-123', displayName: 'Bob' }),
-                    makeCoworkerEntry({ id: '', displayName: 'Cara' }),
-                ],
-            }))
-            // Server returns only team PRs when scope=team (server-side filtering)
-            .mockResolvedValueOnce(jsonResponse({
-                pullRequests: [
-                    makePr({ id: 2, number: 2, title: 'Bob PR', author: { id: 'github-123', displayName: 'Robert' } }),
-                    makePr({ id: 3, number: 3, title: 'Cara PR', author: { displayName: 'cara' } }),
-                ],
-            }));
-        global.fetch = fetchMock;
-
-        await act(async () => { await renderTab(); });
-        await waitFor(() => expect(screen.getByTestId('pr-queue-filter-team')).toBeInTheDocument());
-        await waitFor(() => expect(fetchMock).toHaveBeenCalledTimes(3));
-
-        await act(async () => {
-            fireEvent.click(screen.getByTestId('pr-queue-filter-team'));
-        });
-
-        await waitFor(() => expect(fetchMock).toHaveBeenCalledTimes(4));
-        expect(String(fetchMock.mock.calls[3][0])).toContain('scope=team');
-        await waitFor(() => expect(screen.getAllByTestId('pr-row')).toHaveLength(2));
-        expect(screen.getByText('Bob PR')).toBeInTheDocument();
-        expect(screen.getByText('Cara PR')).toBeInTheDocument();
-        expect(screen.getByTestId('pr-queue-filter-team')).toHaveTextContent('2');
-    });
-
-    it('manages the Team roster inline with add, toggle, and remove controls', async () => {
-        let roster = [
-            makeCoworkerEntry({ id: 'github-123', displayName: 'Bob Dev' }),
-        ];
-        const allPrs = [
-            makePr({ id: 2, number: 2, title: 'Bob PR', author: { id: 'github-123', displayName: 'Bob Dev' } }),
-            makePr({ id: 3, number: 3, title: 'Bob Follow-up PR', author: { id: 'github-123', displayName: 'Robert Dev' } }),
-            makePr({ id: 4, number: 4, title: 'Cara PR', author: { displayName: 'Cara Dev' } }),
-            makePr({ id: 5, number: 5, title: 'Stranger PR', author: { id: 'stranger', displayName: 'Stranger Dev' } }),
-        ];
-        const entryKey = (entry: { id?: string; displayName: string }) => (entry.id || entry.displayName).trim().toLowerCase();
-        const fetchMock = vi.fn((input: RequestInfo | URL, init?: RequestInit) => {
-            const url = String(input);
-            const method = init?.method ?? 'GET';
-
-            if (url.includes('/coworker-roster')) {
-                if (method === 'POST') {
-                    const body = JSON.parse(init?.body as string) as { id?: string; displayName: string; email?: string; avatarUrl?: string };
-                    const nextEntry = makeCoworkerEntry({
-                        id: body.id ?? '',
-                        displayName: body.displayName,
-                        ...(body.email ? { email: body.email } : {}),
-                        ...(body.avatarUrl ? { avatarUrl: body.avatarUrl } : {}),
-                    });
-                    roster = [...roster.filter(entry => entryKey(entry) !== entryKey(nextEntry)), nextEntry];
-                    return Promise.resolve(jsonResponse({ entries: roster }));
-                }
-                if (method === 'DELETE') {
-                    const rawKey = decodeURIComponent(url.split('/coworker-roster/')[1].split('?')[0]).toLowerCase();
-                    roster = roster.filter(entry => entryKey(entry) !== rawKey);
-                    return Promise.resolve(jsonResponse({ entries: roster }));
-                }
-                return Promise.resolve(jsonResponse({ entries: roster }));
-            }
-
-            if (url.includes('/recent-opened')) {
-                return Promise.resolve(jsonResponse({ entries: [] }));
-            }
-            if (url.includes('/coworker-candidates')) {
-                return Promise.resolve(jsonResponse({
-                    candidates: [
-                        { id: '', displayName: 'Cara Dev', prCount: 1, isInRoster: false },
-                        { id: 'stranger', displayName: 'Stranger Dev', prCount: 1, isInRoster: false },
-                    ],
-                    total: 2,
-                    query: new URL(url, 'http://localhost').searchParams.get('query') ?? '',
-                    minimumQueryLength: 2,
-                    fetchedAt: Date.now(),
-                    scannedPullRequests: allPrs.length,
-                    truncated: false,
-                }));
-            }
-
-            if (url.includes('scope=team') || url.includes('scope=all')) {
-                return Promise.resolve(jsonResponse({ pullRequests: allPrs }));
-            }
-
-            return Promise.resolve(jsonResponse({
-                pullRequests: [makePr({ id: 1, number: 1, title: 'Mine PR', author: { id: 'me', displayName: 'Me' } })],
-            }));
-        });
-        global.fetch = fetchMock;
-
-        await act(async () => { await renderTab(); });
-        await waitFor(() => expect(fetchMock.mock.calls.some(call => String(call[0]).includes('/coworker-roster'))).toBe(true));
-
-        await act(async () => {
-            fireEvent.click(screen.getByTestId('pr-queue-filter-team'));
-        });
-
-        await waitFor(() => expect(screen.getByTestId('team-roster-toolbar')).toBeInTheDocument());
-        await waitFor(() => expect(screen.getAllByTestId('pr-row')).toHaveLength(2));
-        expect(screen.getByText('Bob PR')).toBeInTheDocument();
-        expect(screen.getByText('Bob Follow-up PR')).toBeInTheDocument();
-
-        const picker = screen.getByTestId('team-coworker-picker') as HTMLInputElement;
-        fireEvent.change(picker, { target: { value: 'ca' } });
-        const caraOption = await screen.findByRole('option', { name: /Cara Dev/ });
-        fireEvent.click(caraOption);
-        await act(async () => {
-            fireEvent.click(screen.getByTestId('team-coworker-add'));
-        });
-
-        await waitFor(() => expect(screen.getAllByTestId('team-coworker-chip')).toHaveLength(2));
-        expect(fetchMock.mock.calls.some(call =>
-            String(call[0]).includes('/coworker-roster') &&
-            call[1]?.method === 'POST' &&
-            JSON.parse(call[1]?.body as string).displayName === 'Cara Dev' &&
-            JSON.parse(call[1]?.body as string).id === ''
-        )).toBe(true);
-        await waitFor(() => expect(screen.getAllByTestId('pr-row')).toHaveLength(3));
-        expect(screen.getByText('Cara PR')).toBeInTheDocument();
-
-        fireEvent.click(screen.getByRole('button', { name: 'Hide Bob Dev in Team filter' }));
-        await waitFor(() => expect(screen.queryByText('Bob PR')).not.toBeInTheDocument());
-        expect(screen.getByText('Cara PR')).toBeInTheDocument();
-        expect(screen.getByTestId('pr-queue-filter-team')).toHaveTextContent('1');
-
-        await act(async () => {
-            fireEvent.click(screen.getByRole('button', { name: 'Remove Cara Dev from Team roster' }));
-        });
-
-        await waitFor(() => expect(screen.getAllByTestId('team-coworker-chip')).toHaveLength(1));
-        expect(fetchMock.mock.calls.some(call =>
-            String(call[0]).includes('/coworker-roster/cara%20dev') &&
-            call[1]?.method === 'DELETE'
-        )).toBe(true);
-        await waitFor(() => expect(screen.getByTestId('no-results')).toHaveTextContent('Choose at least one Team coworker chip'));
-    });
-
-    it('shows an empty Team roster CTA with author search prompt', async () => {
-        const consoleError = vi.spyOn(console, 'error').mockImplementation(() => {});
-        const allPrs = [
-            makePr({ id: 2, number: 2, title: 'Alice PR', author: { id: 'alice-1', displayName: 'Alice Dev' } }),
-            makePr({ id: 3, number: 3, title: 'Casey PR', author: { displayName: 'Casey Dev' } }),
-        ];
-        const fetchMock = vi.fn((input: RequestInfo | URL) => {
-            const url = String(input);
-            if (url.includes('/coworker-roster')) {
-                return Promise.resolve(jsonResponse({ entries: [] }));
-            }
-            if (url.includes('/recent-opened')) {
-                return Promise.resolve(jsonResponse({ entries: [] }));
-            }
-            if (url.includes('scope=team') || url.includes('scope=all')) {
-                return Promise.resolve(jsonResponse({ pullRequests: allPrs }));
-            }
-            return Promise.resolve(jsonResponse({
-                pullRequests: [makePr({ id: 1, number: 1, title: 'Mine PR', author: { id: 'me', displayName: 'Me' } })],
-            }));
-        });
-        global.fetch = fetchMock;
-
-        await act(async () => { await renderTab(); });
-        await waitFor(() => expect(screen.getByTestId('pr-queue-filter-team')).toBeInTheDocument());
-
-        await act(async () => {
-            fireEvent.click(screen.getByTestId('pr-queue-filter-team'));
-        });
-
-        await waitFor(() => expect(screen.getByTestId('team-roster-empty')).toBeInTheDocument());
-        expect(screen.getByTestId('team-roster-empty')).toHaveTextContent('Search repo PR authors across open pull requests to build your Team filter.');
-        expect(screen.getByTestId('no-results')).toHaveTextContent('Search repo PR authors to build your Team filter.');
-        expect(screen.getByTestId('team-coworker-picker')).toHaveAttribute('role', 'combobox');
-        expect(consoleError).not.toHaveBeenCalled();
-        consoleError.mockRestore();
-    });
-
-    it('shows the zero-match Team message when active roster authors are not in the loaded set', async () => {
-        const consoleError = vi.spyOn(console, 'error').mockImplementation(() => {});
-        const fetchMock = vi.fn((input: RequestInfo | URL) => {
-            const url = String(input);
-            if (url.includes('/coworker-roster')) {
-                return Promise.resolve(jsonResponse({
-                    entries: [makeCoworkerEntry({ id: 'bob-1', displayName: 'Bob Dev' })],
-                }));
-            }
-            if (url.includes('/recent-opened')) {
-                return Promise.resolve(jsonResponse({ entries: [] }));
-            }
-            if (url.includes('scope=team') || url.includes('scope=all')) {
-                return Promise.resolve(jsonResponse({
-                    pullRequests: [
-                        makePr({ id: 2, number: 2, title: 'Alice PR', author: { id: 'alice-1', displayName: 'Alice Dev' } }),
-                        makePr({ id: 3, number: 3, title: 'Casey PR', author: { displayName: 'Casey Dev' } }),
-                    ],
-                }));
-            }
-            return Promise.resolve(jsonResponse({
-                pullRequests: [makePr({ id: 1, number: 1, title: 'Mine PR', author: { id: 'me', displayName: 'Me' } })],
-            }));
-        });
-        global.fetch = fetchMock;
-
-        await act(async () => { await renderTab(); });
-        await waitFor(() => expect(screen.getByTestId('pr-queue-filter-team')).toBeInTheDocument());
-
-        await act(async () => {
-            fireEvent.click(screen.getByTestId('pr-queue-filter-team'));
-        });
-
-        await waitFor(() => expect(screen.getByTestId('no-results')).toHaveTextContent('No loaded pull requests are authored by the active Team roster.'));
-        expect(screen.getByTestId('pr-queue-filter-team')).toHaveTextContent('0');
-        expect(consoleError).not.toHaveBeenCalled();
-        consoleError.mockRestore();
-    });
-
-    it('returns to the empty Team roster state after removing the last coworker', async () => {
-        const consoleError = vi.spyOn(console, 'error').mockImplementation(() => {});
-        let roster = [makeCoworkerEntry({ id: 'bob-1', displayName: 'Bob Dev' })];
-        const fetchMock = vi.fn((input: RequestInfo | URL, init?: RequestInit) => {
-            const url = String(input);
-            const method = init?.method ?? 'GET';
-            if (url.includes('/coworker-roster')) {
-                if (method === 'DELETE') {
-                    roster = [];
-                }
-                return Promise.resolve(jsonResponse({ entries: roster }));
-            }
-            if (url.includes('/recent-opened')) {
-                return Promise.resolve(jsonResponse({ entries: [] }));
-            }
-            if (url.includes('scope=team') || url.includes('scope=all')) {
-                return Promise.resolve(jsonResponse({
-                    pullRequests: [
-                        makePr({ id: 2, number: 2, title: 'Bob PR', author: { id: 'bob-1', displayName: 'Bob Dev' } }),
-                        makePr({ id: 3, number: 3, title: 'Alice PR', author: { id: 'alice-1', displayName: 'Alice Dev' } }),
-                    ],
-                }));
-            }
-            return Promise.resolve(jsonResponse({
-                pullRequests: [makePr({ id: 1, number: 1, title: 'Mine PR', author: { id: 'me', displayName: 'Me' } })],
-            }));
-        });
-        global.fetch = fetchMock;
-
-        await act(async () => { await renderTab(); });
-        await waitFor(() => expect(screen.getByTestId('pr-queue-filter-team')).toBeInTheDocument());
-
-        await act(async () => {
-            fireEvent.click(screen.getByTestId('pr-queue-filter-team'));
-        });
-
-        await waitFor(() => expect(screen.getByText('Bob PR')).toBeInTheDocument());
-
-        await act(async () => {
-            fireEvent.click(screen.getByRole('button', { name: 'Remove Bob Dev from Team roster' }));
-        });
-
-        await waitFor(() => expect(screen.getByTestId('team-roster-empty')).toBeInTheDocument());
-        expect(screen.queryByTestId('team-coworker-chip')).not.toBeInTheDocument();
-        expect(screen.getByTestId('no-results')).toHaveTextContent('Search repo PR authors to build your Team filter.');
-        expect(fetchMock.mock.calls.some(call =>
-            String(call[0]).includes('/coworker-roster/bob-1') &&
-            call[1]?.method === 'DELETE'
-        )).toBe(true);
-        expect(consoleError).not.toHaveBeenCalled();
-        consoleError.mockRestore();
-    });
-
-    it('shows disabled Team auto-classification status when the flag is off', async () => {
-        const fetchMock = vi.fn((input: RequestInfo | URL) => {
-            const url = String(input);
-            if (url.includes('/coworker-roster')) {
-                return Promise.resolve(jsonResponse({ entries: [makeCoworkerEntry({ id: 'bob-1', displayName: 'Bob Dev' })] }));
-            }
-            if (url.includes('/recent-opened')) {
-                return Promise.resolve(jsonResponse({ entries: [] }));
-            }
-            if (url.includes('scope=team') || url.includes('scope=all')) {
-                return Promise.resolve(jsonResponse({
-                    pullRequests: [makePr({ id: 2, number: 2, title: 'Bob PR', author: { id: 'bob-1', displayName: 'Bob Dev' }, headSha: 'head-2' })],
-                }));
-            }
-            return Promise.resolve(jsonResponse({ pullRequests: [makePr()] }));
-        });
-        global.fetch = fetchMock;
-
-        await act(async () => { await renderTab(); });
-        await act(async () => { fireEvent.click(screen.getByTestId('pr-queue-filter-team')); });
-
-        await waitFor(() => expect(screen.getByTestId('team-auto-classification-status')).toHaveAttribute('data-status-mode', 'disabled'));
-        expect(screen.getByTestId('team-auto-classification-summary')).toHaveTextContent('Auto-classification is off');
-        expect(screen.queryByTestId('team-auto-classification-button')).not.toBeInTheDocument();
-        expect(fetchMock.mock.calls.some(call => String(call[0]).includes('/classify-diff/batch-status'))).toBe(false);
-    });
-
-    it('shows enabled idle Team auto-classification status when no loaded Team PRs are eligible', async () => {
-        configMock.pullRequestsAutoClassifyTeamEnabled = true;
-        const fetchMock = vi.fn((input: RequestInfo | URL) => {
-            const url = String(input);
-            if (url.includes('/coworker-roster')) {
-                return Promise.resolve(jsonResponse({ entries: [makeCoworkerEntry({ id: 'bob-1', displayName: 'Bob Dev' })] }));
-            }
-            if (url.includes('/recent-opened')) {
-                return Promise.resolve(jsonResponse({ entries: [] }));
-            }
-            if (url.includes('scope=team') || url.includes('scope=all')) {
-                return Promise.resolve(jsonResponse({
-                    pullRequests: [makePr({ id: 2, number: 2, title: 'Alice PR', author: { id: 'alice-1', displayName: 'Alice Dev' }, headSha: 'head-2' })],
-                }));
-            }
-            return Promise.resolve(jsonResponse({ pullRequests: [makePr()] }));
-        });
-        global.fetch = fetchMock;
-
-        await act(async () => { await renderTab(); });
-        await act(async () => { fireEvent.click(screen.getByTestId('pr-queue-filter-team')); });
-
-        await waitFor(() => expect(screen.getByTestId('team-auto-classification-status')).toHaveAttribute('data-status-mode', 'idle'));
-        expect(screen.getByTestId('team-auto-classification-summary')).toHaveTextContent('No loaded Team PRs to classify');
-        expect(screen.getByTestId('team-auto-classification-button')).toBeDisabled();
-        expect(screen.queryByTestId('team-auto-classification-ready-count')).not.toBeInTheDocument();
-    });
-
-    it('shows ready/running/missing counts and row badges without changing Team row order', async () => {
-        configMock.pullRequestsAutoClassifyTeamEnabled = true;
-        const allPrs = [
-            makePr({ id: 2, number: 2, title: 'Ready PR', author: { id: 'bob-1', displayName: 'Bob Dev' }, headSha: 'ready-head' }),
-            makePr({ id: 3, number: 3, title: 'Running PR', author: { id: 'bob-1', displayName: 'Bob Dev' }, headSha: 'running-head' }),
-            makePr({ id: 4, number: 4, title: 'Missing PR', author: { id: 'bob-1', displayName: 'Bob Dev' }, headSha: 'missing-head' }),
-        ];
-        const fetchMock = vi.fn((input: RequestInfo | URL) => {
-            const url = String(input);
-            if (url.includes('/classify-diff/batch-status')) {
-                return Promise.resolve(jsonResponse({
-                    statuses: {
-                        '2:ready-head': 'ready',
-                        '3:running-head': 'running',
-                        '4:missing-head': 'none',
-                    },
-                }));
-            }
-            if (url.includes('/coworker-roster')) {
-                return Promise.resolve(jsonResponse({ entries: [makeCoworkerEntry({ id: 'bob-1', displayName: 'Bob Dev' })] }));
-            }
-            if (url.includes('/recent-opened')) {
-                return Promise.resolve(jsonResponse({ entries: [] }));
-            }
-            if (url.includes('scope=team') || url.includes('scope=all')) {
-                return Promise.resolve(jsonResponse({ pullRequests: allPrs }));
-            }
-            return Promise.resolve(jsonResponse({ pullRequests: [makePr({ id: 1, number: 1, title: 'Mine PR' })] }));
-        });
-        global.fetch = fetchMock;
-
-        await act(async () => { await renderTab(); });
-        await act(async () => { fireEvent.click(screen.getByTestId('pr-queue-filter-team')); });
-
-        await waitFor(() => expect(screen.getByTestId('team-auto-classification-ready-count')).toHaveTextContent('1 cached'));
-        expect(screen.getByTestId('team-auto-classification-running-count')).toHaveTextContent('1 running');
-        expect(screen.getByTestId('team-auto-classification-missing-count')).toHaveTextContent('1 missing');
-        expect(screen.getByTestId('team-auto-classification-status')).toHaveAttribute('data-status-mode', 'running');
-        expect(screen.getByTestId('team-auto-classification-button')).toHaveAccessibleName('Classify Team pull requests now');
-
-        const rows = screen.getAllByTestId('pr-row');
-        // Fixtures share a createdAt, so the newest-first order falls back to number desc.
-        expect(rows.map(row => within(row).getByText(/Ready PR|Running PR|Missing PR/).textContent)).toEqual([
-            'Missing PR',
-            'Running PR',
-            'Ready PR',
-        ]);
-        const badges = screen.getAllByTestId('pr-classification-badge');
-        expect(badges.map(badge => badge.getAttribute('data-classification-status'))).toEqual(['missing', 'running', 'ready']);
-        expect(screen.getByTestId('pr-queue-filter-team')).toHaveTextContent('3');
-    });
-
-    it('updates Team auto-classification status after a refresh observes queued work', async () => {
-        configMock.pullRequestsAutoClassifyTeamEnabled = true;
-        const allPrs = [
-            makePr({ id: 2, number: 2, title: 'Queue me', author: { id: 'bob-1', displayName: 'Bob Dev' }, headSha: 'head-2' }),
-        ];
-        let statusCalls = 0;
-        const fetchMock = vi.fn((input: RequestInfo | URL) => {
-            const url = String(input);
-            if (url.includes('/classify-diff/batch-status')) {
-                statusCalls++;
-                return Promise.resolve(jsonResponse({
-                    statuses: { '2:head-2': statusCalls === 1 ? 'none' : 'running' },
-                }));
-            }
-            if (url.includes('/coworker-roster')) {
-                return Promise.resolve(jsonResponse({ entries: [makeCoworkerEntry({ id: 'bob-1', displayName: 'Bob Dev' })] }));
-            }
-            if (url.includes('/recent-opened')) {
-                return Promise.resolve(jsonResponse({ entries: [] }));
-            }
-            if (url.includes('scope=team') || url.includes('scope=all')) {
-                return Promise.resolve(jsonResponse({ pullRequests: allPrs }));
-            }
-            return Promise.resolve(jsonResponse({ pullRequests: [makePr()] }));
-        });
-        global.fetch = fetchMock;
-
-        await act(async () => { await renderTab(); });
-        await act(async () => { fireEvent.click(screen.getByTestId('pr-queue-filter-team')); });
-        await waitFor(() => expect(screen.getByTestId('team-auto-classification-missing-count')).toHaveTextContent('1 missing'));
-
-        await act(async () => { fireEvent.click(screen.getByTestId('refresh-button')); });
-
-        await waitFor(() => expect(screen.getByTestId('team-auto-classification-running-count')).toHaveTextContent('1 running'));
-        expect(screen.getByTestId('team-auto-classification-status')).toHaveAttribute('data-status-mode', 'running');
-        expect(screen.getByTestId('pr-classification-badge')).toHaveAttribute('data-classification-status', 'running');
-    });
-
-    it('queues Team classifications through the bounded server endpoint when requested manually', async () => {
-        configMock.pullRequestsAutoClassifyTeamEnabled = true;
-        const allPrs = [
-            makePr({ id: 2, number: 2, title: 'Manual queue PR', author: { id: 'bob-1', displayName: 'Bob Dev' }, headSha: 'head-2' }),
-        ];
-        let queued = false;
-        const fetchMock = vi.fn((input: RequestInfo | URL, init?: RequestInit) => {
-            const url = String(input);
-            if (url.includes('/team-auto-classification')) {
-                queued = true;
-                const body = JSON.parse(init?.body as string);
-                expect(init?.method).toBe('POST');
-                expect(url).toContain('/origins/local_ws-1/pull-requests/team-auto-classification');
-                expect(body.workspaceId).toBe('ws-1');
-                expect(body.repoId).toBe('repo-1');
-                expect(body.pullRequests).toHaveLength(1);
-                expect(body.pullRequests[0]).toMatchObject({ number: 2, headSha: 'head-2' });
-                return Promise.resolve(jsonResponse({
-                    eligible: 1,
-                    considered: 1,
-                    skippedMissingHeadSha: 0,
-                    skippedMissingNumber: 0,
-                    ready: 0,
-                    running: 0,
-                    started: 1,
-                    notFound: 0,
-                    errors: [],
-                }));
-            }
-            if (url.includes('/classify-diff/batch-status')) {
-                return Promise.resolve(jsonResponse({
-                    statuses: { '2:head-2': queued ? 'running' : 'none' },
-                }));
-            }
-            if (url.includes('/coworker-roster')) {
-                return Promise.resolve(jsonResponse({ entries: [makeCoworkerEntry({ id: 'bob-1', displayName: 'Bob Dev' })] }));
-            }
-            if (url.includes('/recent-opened')) {
-                return Promise.resolve(jsonResponse({ entries: [] }));
-            }
-            if (url.includes('scope=team') || url.includes('scope=all')) {
-                return Promise.resolve(jsonResponse({ pullRequests: allPrs }));
-            }
-            return Promise.resolve(jsonResponse({ pullRequests: [makePr()] }));
-        });
-        global.fetch = fetchMock;
-
-        await act(async () => { await renderTab(); });
-        await act(async () => { fireEvent.click(screen.getByTestId('pr-queue-filter-team')); });
-        await waitFor(() => expect(screen.getByTestId('team-auto-classification-missing-count')).toHaveTextContent('1 missing'));
-
-        await act(async () => { fireEvent.click(screen.getByTestId('team-auto-classification-button')); });
-
-        await waitFor(() => expect(screen.getByTestId('team-auto-classification-running-count')).toHaveTextContent('1 running'));
-        expect(fetchMock.mock.calls.some(call => String(call[0]).includes('/origins/local_ws-1/pull-requests/team-auto-classification'))).toBe(true);
     });
 
     it('"Mine" stays on scope=mine and does not refetch when re-clicked', async () => {
@@ -836,85 +339,6 @@ describe('queue filter pills', () => {
     });
 });
 
-// ── PR review suggestions ─────────────────────────────────────────────────────
-
-describe('PR review suggestions', () => {
-    it('generates suggestions by refreshing review history before ranking', async () => {
-        configMock.pullRequestsSuggestionsEnabled = true;
-        const fetchMock = vi.fn()
-            .mockResolvedValueOnce(jsonResponse({ pullRequests: [makePr({ id: 1, number: 1, title: 'Suggested PR' })] }))
-            .mockResolvedValueOnce(jsonResponse({ entries: [] }))
-            .mockResolvedValueOnce(jsonResponse({ entries: [] }))
-            .mockResolvedValueOnce(jsonResponse({ suggestions: [], rankedAt: null }))
-            .mockResolvedValueOnce(jsonResponse({ pullRequests: [makePr({ id: 1, number: 1, title: 'Suggested PR' })] }))
-            .mockResolvedValueOnce(jsonResponse({
-                reviews: [{
-                    number: 10,
-                    title: 'Reviewed PR',
-                    author: { id: 'u1', displayName: 'Reviewer' },
-                    filesChanged: ['src/file.ts'],
-                    labels: [],
-                    reviewedAt: '2026-01-01T00:00:00.000Z',
-                    targetBranch: 'main',
-                    url: 'https://example.invalid/pr/10',
-                }],
-                fetchedAt: '2026-01-01T00:00:00.000Z',
-            }))
-            .mockResolvedValueOnce(jsonResponse({ suggestions: [{ prNumber: 1, score: 95 }], rankedAt: '2026-01-01T00:01:00.000Z' }));
-        global.fetch = fetchMock;
-
-        await act(async () => { await renderTab(); });
-        await waitFor(() => expect(screen.getByTestId('pr-queue-filter-foryou')).toBeInTheDocument());
-
-        await act(async () => {
-            fireEvent.click(screen.getByTestId('pr-queue-filter-foryou'));
-        });
-        await waitFor(() => expect(screen.getByTestId('suggestions-empty-state')).toBeInTheDocument());
-
-        await act(async () => {
-            fireEvent.click(screen.getByTestId('generate-suggestions-empty-button'));
-        });
-
-        await waitFor(() => expect(fetchMock).toHaveBeenCalledTimes(7));
-        expect(String(fetchMock.mock.calls[5][0])).toContain('/origins/local_ws-1/pull-requests/review-history/refresh');
-        expect(String(fetchMock.mock.calls[5][0])).toContain('workspaceId=ws-1');
-        expect(String(fetchMock.mock.calls[5][0])).toContain('repoId=repo-1');
-        expect(fetchMock.mock.calls[5][1]?.method).toBe('POST');
-        expect(String(fetchMock.mock.calls[6][0])).toContain('/origins/local_ws-1/pull-requests/suggestions/refresh');
-        expect(String(fetchMock.mock.calls[6][0])).toContain('workspaceId=ws-1');
-        expect(String(fetchMock.mock.calls[6][0])).toContain('repoId=repo-1');
-        expect(fetchMock.mock.calls[6][1]?.method).toBe('POST');
-        await waitFor(() => expect(screen.getByText('Suggested PR')).toBeInTheDocument());
-    });
-
-    it('shows an informational empty-state message when no review history exists', async () => {
-        configMock.pullRequestsSuggestionsEnabled = true;
-        const fetchMock = vi.fn()
-            .mockResolvedValueOnce(jsonResponse({ pullRequests: [makePr({ id: 1, number: 1, title: 'Open PR' })] }))
-            .mockResolvedValueOnce(jsonResponse({ entries: [] }))
-            .mockResolvedValueOnce(jsonResponse({ entries: [] }))
-            .mockResolvedValueOnce(jsonResponse({ suggestions: [], rankedAt: null }))
-            .mockResolvedValueOnce(jsonResponse({ pullRequests: [makePr({ id: 1, number: 1, title: 'Open PR' })] }))
-            .mockResolvedValueOnce(jsonResponse({ reviews: [], fetchedAt: '2026-01-01T00:00:00.000Z' }));
-        global.fetch = fetchMock;
-
-        await act(async () => { await renderTab(); });
-        await waitFor(() => expect(screen.getByTestId('pr-queue-filter-foryou')).toBeInTheDocument());
-
-        await act(async () => {
-            fireEvent.click(screen.getByTestId('pr-queue-filter-foryou'));
-        });
-        await act(async () => {
-            fireEvent.click(screen.getByTestId('generate-suggestions-empty-button'));
-        });
-
-        await waitFor(() => expect(screen.getByTestId('suggestions-info')).toHaveTextContent('No past reviewed PRs found yet'));
-        expect(screen.queryByTestId('suggestions-error')).not.toBeInTheDocument();
-        expect(fetchMock).toHaveBeenCalledTimes(6);
-        expect(fetchMock.mock.calls.some(call => String(call[0]).includes('/suggestions/refresh'))).toBe(false);
-    });
-});
-
 // ── Flat list ──────────────────────────────────────────────────────
 
 describe('flat list', () => {
@@ -947,7 +371,6 @@ describe('load more', () => {
         const secondPage = [makePr({ id: 26, title: 'PR 26' })];
         global.fetch = vi.fn()
             .mockResolvedValueOnce(jsonResponse({ pullRequests: firstPage }))
-            .mockResolvedValueOnce(jsonResponse({ entries: [] }))
             .mockResolvedValueOnce(jsonResponse({ entries: [] }))
             .mockResolvedValueOnce(jsonResponse({ pullRequests: secondPage }));
 
@@ -1313,8 +736,7 @@ describe('open PR by number or URL', () => {
             .mockResolvedValueOnce(jsonResponse({ pullRequests: [] }))
             .mockResolvedValueOnce(jsonResponse({
                 entries: [makeRecentEntry({ number: 42, title: 'Recently reopened PR' })],
-            }))
-            .mockResolvedValueOnce(jsonResponse({ entries: [] }));
+            }));
         global.fetch = fetchMock;
 
         await act(async () => { await renderTab(); });
@@ -1330,7 +752,6 @@ describe('open PR by number or URL', () => {
             .mockResolvedValueOnce(jsonResponse({
                 entries: [makeRecentEntry({ number: 8, title: 'Recent click target' })],
             }))
-            .mockResolvedValueOnce(jsonResponse({ entries: [] }))
             .mockResolvedValueOnce(jsonResponse({ id: 8, number: 8, title: 'Recent click target' }));
         global.fetch = fetchMock;
 
@@ -1341,10 +762,10 @@ describe('open PR by number or URL', () => {
             fireEvent.click(screen.getByTestId('recent-opened-pr-entry'));
         });
 
-        await waitFor(() => expect(fetchMock).toHaveBeenCalledTimes(4));
-        expect(String(fetchMock.mock.calls[3][0])).toContain('/origins/local_ws-1/pull-requests/8');
-        expect(String(fetchMock.mock.calls[3][0])).toContain('workspaceId=ws-1');
-        expect(String(fetchMock.mock.calls[3][0])).toContain('repoId=repo-1');
+        await waitFor(() => expect(fetchMock).toHaveBeenCalledTimes(3));
+        expect(String(fetchMock.mock.calls[2][0])).toContain('/origins/local_ws-1/pull-requests/8');
+        expect(String(fetchMock.mock.calls[2][0])).toContain('workspaceId=ws-1');
+        expect(String(fetchMock.mock.calls[2][0])).toContain('repoId=repo-1');
         expect(window.location.hash).toContain('#repos/repo-1/panel/pull-requests/ws-1/8/overview');
     });
 
@@ -1353,8 +774,7 @@ describe('open PR by number or URL', () => {
             .mockResolvedValueOnce(jsonResponse({ pullRequests: [] }))
             .mockResolvedValueOnce(jsonResponse({
                 entries: [makeRecentEntry({ number: 24, title: 'Collapsed recent PR' })],
-            }))
-            .mockResolvedValueOnce(jsonResponse({ entries: [] }));
+            }));
         global.fetch = fetchMock;
 
         await act(async () => { await renderTab(); });
@@ -1370,8 +790,6 @@ describe('open PR by number or URL', () => {
             // initial list fetch
             .mockResolvedValueOnce(jsonResponse({ pullRequests: [] }))
             // recent-opened fetch
-            .mockResolvedValueOnce(jsonResponse({ entries: [] }))
-            // coworker-roster fetch
             .mockResolvedValueOnce(jsonResponse({ entries: [] }))
             // open-pr validation fetch
             .mockResolvedValueOnce(jsonResponse({
@@ -1394,13 +812,13 @@ describe('open PR by number or URL', () => {
             fireEvent.keyDown(input, { key: 'Enter' });
         });
 
-        await waitFor(() => expect(fetchMock).toHaveBeenCalledTimes(5));
-        expect(String(fetchMock.mock.calls[3][0])).toContain('/origins/local_ws-1/pull-requests/7');
-        expect(String(fetchMock.mock.calls[3][0])).toContain('workspaceId=ws-1');
-        expect(String(fetchMock.mock.calls[3][0])).toContain('repoId=repo-1');
-        expect(String(fetchMock.mock.calls[4][0])).toContain('/origins/local_ws-1/pull-requests/recent-opened');
-        expect(fetchMock.mock.calls[4][1]?.method).toBe('POST');
-        expect(JSON.parse(fetchMock.mock.calls[4][1]?.body as string)).toMatchObject({
+        await waitFor(() => expect(fetchMock).toHaveBeenCalledTimes(4));
+        expect(String(fetchMock.mock.calls[2][0])).toContain('/origins/local_ws-1/pull-requests/7');
+        expect(String(fetchMock.mock.calls[2][0])).toContain('workspaceId=ws-1');
+        expect(String(fetchMock.mock.calls[2][0])).toContain('repoId=repo-1');
+        expect(String(fetchMock.mock.calls[3][0])).toContain('/origins/local_ws-1/pull-requests/recent-opened');
+        expect(fetchMock.mock.calls[3][1]?.method).toBe('POST');
+        expect(JSON.parse(fetchMock.mock.calls[3][1]?.body as string)).toMatchObject({
             workspaceId: 'ws-1',
             repoId: 'repo-1',
             number: 7,
@@ -1418,7 +836,6 @@ describe('open PR by number or URL', () => {
         const fetchMock = vi.fn()
             .mockResolvedValueOnce(jsonResponse({ pullRequests: [] }))
             .mockResolvedValueOnce(jsonResponse({ entries: [] }))
-            .mockResolvedValueOnce(jsonResponse({ entries: [] }))
             .mockResolvedValueOnce(jsonResponse({ id: 12, number: 12, title: 'Button PR' }))
             .mockResolvedValueOnce(jsonResponse({
                 entries: [makeRecentEntry({ number: 12, title: 'Button PR' })],
@@ -1432,10 +849,10 @@ describe('open PR by number or URL', () => {
             fireEvent.click(screen.getByTestId('open-pr-button'));
         });
 
-        await waitFor(() => expect(fetchMock).toHaveBeenCalledTimes(5));
-        expect(String(fetchMock.mock.calls[3][0])).toContain('/origins/local_ws-1/pull-requests/12');
-        expect(String(fetchMock.mock.calls[3][0])).toContain('workspaceId=ws-1');
-        expect(String(fetchMock.mock.calls[3][0])).toContain('repoId=repo-1');
+        await waitFor(() => expect(fetchMock).toHaveBeenCalledTimes(4));
+        expect(String(fetchMock.mock.calls[2][0])).toContain('/origins/local_ws-1/pull-requests/12');
+        expect(String(fetchMock.mock.calls[2][0])).toContain('workspaceId=ws-1');
+        expect(String(fetchMock.mock.calls[2][0])).toContain('repoId=repo-1');
         expect(window.location.hash).toContain('panel/pull-requests/ws-1/12/overview');
     });
 
@@ -1446,7 +863,6 @@ describe('open PR by number or URL', () => {
         ];
         const fetchMock = vi.fn()
             .mockResolvedValueOnce(jsonResponse({ pullRequests: [] }))
-            .mockResolvedValueOnce(jsonResponse({ entries: [] }))
             .mockResolvedValueOnce(jsonResponse({ entries: [] }))
             .mockResolvedValueOnce(jsonResponse({ id: 99, number: 99, title: 'API workspace PR' }))
             .mockResolvedValueOnce(jsonResponse({
@@ -1463,12 +879,12 @@ describe('open PR by number or URL', () => {
             fireEvent.click(screen.getByTestId('open-pr-button'));
         });
 
-        await waitFor(() => expect(fetchMock).toHaveBeenCalledTimes(5));
-        expect(String(fetchMock.mock.calls[3][0])).toContain('/origins/gh_acme_api/pull-requests/99');
-        expect(String(fetchMock.mock.calls[3][0])).toContain('workspaceId=ws-2');
-        expect(String(fetchMock.mock.calls[3][0])).toContain('repoId=ws-2');
-        expect(String(fetchMock.mock.calls[4][0])).toContain('/origins/gh_acme_api/pull-requests/recent-opened');
-        expect(JSON.parse(fetchMock.mock.calls[4][1]?.body as string)).toMatchObject({
+        await waitFor(() => expect(fetchMock).toHaveBeenCalledTimes(4));
+        expect(String(fetchMock.mock.calls[2][0])).toContain('/origins/gh_acme_api/pull-requests/99');
+        expect(String(fetchMock.mock.calls[2][0])).toContain('workspaceId=ws-2');
+        expect(String(fetchMock.mock.calls[2][0])).toContain('repoId=ws-2');
+        expect(String(fetchMock.mock.calls[3][0])).toContain('/origins/gh_acme_api/pull-requests/recent-opened');
+        expect(JSON.parse(fetchMock.mock.calls[3][1]?.body as string)).toMatchObject({
             workspaceId: 'ws-2',
             repoId: 'ws-2',
             number: 99,
@@ -1482,7 +898,6 @@ describe('open PR by number or URL', () => {
     it('opens closed/merged or non-listed PRs (validation succeeds even if missing from list)', async () => {
         const fetchMock = vi.fn()
             .mockResolvedValueOnce(jsonResponse({ pullRequests: [] }))
-            .mockResolvedValueOnce(jsonResponse({ entries: [] }))
             .mockResolvedValueOnce(jsonResponse({ entries: [] }))
             .mockResolvedValueOnce(jsonResponse({ id: 50, number: 50, status: 'merged', title: 'Merged PR' }))
             .mockResolvedValueOnce(jsonResponse({
@@ -1502,7 +917,6 @@ describe('open PR by number or URL', () => {
         const originalHash = window.location.hash;
         const fetchMock = vi.fn()
             .mockResolvedValueOnce(jsonResponse({ pullRequests: [] }))
-            .mockResolvedValueOnce(jsonResponse({ entries: [] }))
             .mockResolvedValueOnce(jsonResponse({ entries: [] }))
             .mockResolvedValueOnce(jsonResponse({ error: 'not found' }, { ok: false, status: 404 }));
         global.fetch = fetchMock;
@@ -1528,7 +942,6 @@ describe('open PR by number or URL', () => {
             .mockResolvedValueOnce(jsonResponse({
                 entries: [makeRecentEntry({ number: 77, title: 'Stale recent PR' })],
             }))
-            .mockResolvedValueOnce(jsonResponse({ entries: [] }))
             .mockResolvedValueOnce(jsonResponse({ error: 'not found' }, { ok: false, status: 404 }))
             .mockResolvedValueOnce(jsonResponse({ entries: [] }));
         global.fetch = fetchMock;
@@ -1542,10 +955,10 @@ describe('open PR by number or URL', () => {
 
         await waitFor(() => expect(screen.getByTestId('open-pr-error')).toHaveTextContent('Pull request #77 not found.'));
         await waitFor(() => expect(screen.queryByTestId('recent-opened-prs')).not.toBeInTheDocument());
-        expect(String(fetchMock.mock.calls[4][0])).toContain('/origins/local_ws-1/pull-requests/recent-opened/77');
-        expect(String(fetchMock.mock.calls[4][0])).toContain('workspaceId=ws-1');
-        expect(String(fetchMock.mock.calls[4][0])).toContain('repoId=repo-1');
-        expect(fetchMock.mock.calls[4][1]?.method).toBe('DELETE');
+        expect(String(fetchMock.mock.calls[3][0])).toContain('/origins/local_ws-1/pull-requests/recent-opened/77');
+        expect(String(fetchMock.mock.calls[3][0])).toContain('workspaceId=ws-1');
+        expect(String(fetchMock.mock.calls[3][0])).toContain('repoId=repo-1');
+        expect(fetchMock.mock.calls[3][1]?.method).toBe('DELETE');
     });
 
     it('removes a recent entry when its remove button is clicked', async () => {
@@ -1554,7 +967,6 @@ describe('open PR by number or URL', () => {
             .mockResolvedValueOnce(jsonResponse({
                 entries: [makeRecentEntry({ number: 63, title: 'Manually removed PR' })],
             }))
-            .mockResolvedValueOnce(jsonResponse({ entries: [] }))
             .mockResolvedValueOnce(jsonResponse({ entries: [] }));
         global.fetch = fetchMock;
 
@@ -1566,10 +978,10 @@ describe('open PR by number or URL', () => {
         });
 
         await waitFor(() => expect(screen.queryByTestId('recent-opened-prs')).not.toBeInTheDocument());
-        expect(String(fetchMock.mock.calls[3][0])).toContain('/origins/local_ws-1/pull-requests/recent-opened/63');
-        expect(String(fetchMock.mock.calls[3][0])).toContain('workspaceId=ws-1');
-        expect(String(fetchMock.mock.calls[3][0])).toContain('repoId=repo-1');
-        expect(fetchMock.mock.calls[3][1]?.method).toBe('DELETE');
+        expect(String(fetchMock.mock.calls[2][0])).toContain('/origins/local_ws-1/pull-requests/recent-opened/63');
+        expect(String(fetchMock.mock.calls[2][0])).toContain('workspaceId=ws-1');
+        expect(String(fetchMock.mock.calls[2][0])).toContain('repoId=repo-1');
+        expect(fetchMock.mock.calls[2][1]?.method).toBe('DELETE');
         // Removing must not attempt to open/validate the PR.
         expect(fetchMock.mock.calls.some(call =>
             /\/pull-requests\/63(\?|$)/.test(String(call[0])),
@@ -1582,7 +994,6 @@ describe('open PR by number or URL', () => {
             .mockResolvedValueOnce(jsonResponse({
                 entries: [makeRecentEntry({ number: 64, title: 'Undeletable PR' })],
             }))
-            .mockResolvedValueOnce(jsonResponse({ entries: [] }))
             .mockResolvedValueOnce(jsonResponse({ error: 'server error' }, { ok: false, status: 500 }));
         global.fetch = fetchMock;
 
@@ -1595,7 +1006,7 @@ describe('open PR by number or URL', () => {
 
         await waitFor(() => expect(screen.getByTestId('open-pr-error')).toBeInTheDocument());
         expect(screen.getByText('Undeletable PR')).toBeInTheDocument();
-        expect(fetchMock.mock.calls[3][1]?.method).toBe('DELETE');
+        expect(fetchMock.mock.calls[2][1]?.method).toBe('DELETE');
     });
 
     it('keeps a recent entry when click validation fails without a confirmed 404', async () => {
@@ -1604,7 +1015,6 @@ describe('open PR by number or URL', () => {
             .mockResolvedValueOnce(jsonResponse({
                 entries: [makeRecentEntry({ number: 88, title: 'Temporarily unavailable PR' })],
             }))
-            .mockResolvedValueOnce(jsonResponse({ entries: [] }))
             .mockResolvedValueOnce(jsonResponse({ error: 'provider failed' }, { ok: false, status: 500 }));
         global.fetch = fetchMock;
 
@@ -1625,7 +1035,6 @@ describe('open PR by number or URL', () => {
     it('shows an inline error for invalid input and does not call the API', async () => {
         const fetchMock = vi.fn()
             .mockResolvedValueOnce(jsonResponse({ pullRequests: [] }))
-            .mockResolvedValueOnce(jsonResponse({ entries: [] }))
             .mockResolvedValueOnce(jsonResponse({ entries: [] }));
         global.fetch = fetchMock;
 
@@ -1634,7 +1043,7 @@ describe('open PR by number or URL', () => {
         await act(async () => { fireEvent.click(screen.getByTestId('open-pr-button')); });
 
         await waitFor(() => expect(screen.getByTestId('open-pr-error')).toBeInTheDocument());
-        expect(fetchMock).toHaveBeenCalledTimes(3); // initial list + recent-opened + roster fetches only
+        expect(fetchMock).toHaveBeenCalledTimes(2); // initial list + recent-opened fetches only
         expect(fetchMock.mock.calls.some(call => String(call[0]).includes('/pull-requests/not'))).toBe(false);
     });
 
@@ -1642,7 +1051,6 @@ describe('open PR by number or URL', () => {
         mockWorkspaces = [{ id: 'ws-1', remoteUrl: 'https://github.com/acme/web.git' }];
         const fetchMock = vi.fn()
             .mockResolvedValueOnce(jsonResponse({ pullRequests: [] }))
-            .mockResolvedValueOnce(jsonResponse({ entries: [] }))
             .mockResolvedValueOnce(jsonResponse({ entries: [] }));
         global.fetch = fetchMock;
 
@@ -1655,13 +1063,12 @@ describe('open PR by number or URL', () => {
         await waitFor(() => expect(screen.getByTestId('open-pr-error')).toBeInTheDocument());
         expect(screen.getByTestId('open-pr-error').textContent).toMatch(/not registered/i);
         // No PR validation request was made.
-        expect(fetchMock).toHaveBeenCalledTimes(3);
+        expect(fetchMock).toHaveBeenCalledTimes(2);
     });
 
     it('does not record a recent entry when validation fails with an auth/provider error', async () => {
         const fetchMock = vi.fn()
             .mockResolvedValueOnce(jsonResponse({ pullRequests: [] }))
-            .mockResolvedValueOnce(jsonResponse({ entries: [] }))
             .mockResolvedValueOnce(jsonResponse({ entries: [] }))
             .mockResolvedValueOnce(jsonResponse({ error: 'unauthorized' }, { ok: false, status: 401 }));
         global.fetch = fetchMock;
@@ -1679,7 +1086,6 @@ describe('open PR by number or URL', () => {
     it('clears the error when the user edits the input again', async () => {
         const fetchMock = vi.fn()
             .mockResolvedValueOnce(jsonResponse({ pullRequests: [] }))
-            .mockResolvedValueOnce(jsonResponse({ entries: [] }))
             .mockResolvedValueOnce(jsonResponse({ entries: [] }));
         global.fetch = fetchMock;
 

@@ -14,7 +14,6 @@ import {
     deriveThreadSeverity,
     findingTagClass,
     getQueueFilterDefinitions,
-    matchesFilter,
     queueDotClass,
     queueDotLabel,
     queueRiskClass,
@@ -363,32 +362,9 @@ describe('queue helpers', () => {
         expect(getQueueFilterDefinitions().map(filter => filter.id)).toEqual([
             'all',
             'mine',
-            'team',
             'blocked',
             'ready',
         ]);
-    });
-
-    it('includes "foryou" filter when suggestionsEnabled is true', () => {
-        expect(getQueueFilterDefinitions({ suggestionsEnabled: true }).map(f => f.id)).toEqual([
-            'all',
-            'mine',
-            'team',
-            'blocked',
-            'ready',
-            'foryou',
-        ]);
-    });
-
-    it('labels the foryou filter as "For You"', () => {
-        const foryou = getQueueFilterDefinitions({ suggestionsEnabled: true }).find(f => f.id === 'foryou');
-        expect(foryou).toBeDefined();
-        expect(foryou!.label).toBe('For You');
-    });
-
-    it('excludes "foryou" filter by default', () => {
-        const ids = getQueueFilterDefinitions().map(f => f.id);
-        expect(ids).not.toContain('foryou');
     });
 
     it('maps filters to the correct server scope', () => {
@@ -396,27 +372,9 @@ describe('queue helpers', () => {
         expect(scopeForFilter('blocked')).toBe('mine');
         expect(scopeForFilter('ready')).toBe('mine');
         expect(scopeForFilter('all')).toBe('all');
-        expect(scopeForFilter('team')).toBe('team');
-        expect(scopeForFilter('foryou')).toBe('all');
     });
 
-    it('matches Team PRs by coworker roster union', () => {
-        const teamPr = makeQueuePr({ author: { id: 'github-123', displayName: 'Teammate' } });
-        const fallbackPr = makeQueuePr({ author: { displayName: 'ADO Teammate' } });
-        const strangerPr = makeQueuePr({ author: { id: 'someone-else', displayName: 'Someone Else' } });
-
-        expect(matchesFilter(teamPr, 'team', {
-            coworkerRoster: [{ id: 'github-123', displayName: 'Different Display' }],
-        })).toBe(true);
-        expect(matchesFilter(fallbackPr, 'team', {
-            coworkerRoster: [{ id: '', displayName: 'ado teammate' }],
-        })).toBe(true);
-        expect(matchesFilter(strangerPr, 'team', {
-            coworkerRoster: [{ id: 'github-123', displayName: 'Teammate' }],
-        })).toBe(false);
-    });
-
-    it('counts Team matches from the loaded PR set', () => {
+    it('counts queue filters from the loaded PR set', () => {
         const counts = buildQueueFilterCounts([
             makeQueuePr({ id: 1, number: 1, author: { id: 'u1', displayName: 'One' } }),
             makeQueuePr({ id: 2, number: 2, author: { id: 'u2', displayName: 'Two' } }),
@@ -428,20 +386,13 @@ describe('queue helpers', () => {
             }),
         ], {
             effectiveScope: 'all',
-            suggestedPrNumbers: new Set([2]),
-            coworkerRoster: [
-                { id: 'u1', displayName: 'One' },
-                { id: '', displayName: 'two' },
-            ],
         });
 
         expect(counts).toMatchObject({
             all: 3,
             mine: 0,
-            team: 2,
             blocked: 1,
             ready: 2,
-            foryou: 1,
         });
     });
 });

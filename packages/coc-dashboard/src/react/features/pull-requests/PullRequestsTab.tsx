@@ -9,8 +9,7 @@ import { routingRefForPanelOwner } from '../repo-detail/unified-right-panel/unif
  * command queue" left rail plus the PR detail / batch panel right pane.
  *
  * The queue is grouped into two sections (Needs review / Ready after
- * checks) and filtered via pills (All / Mine / Team / Blocked / Ready,
- * plus optional For You suggestions).
+ * checks) and filtered via pills (All / Mine / Blocked / Ready).
  * Real PR data drives the list plus queue row file count and
  * deterministic risk badges.
  *
@@ -20,12 +19,7 @@ import { routingRefForPanelOwner } from '../repo-detail/unified-right-panel/unif
 
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { CocApiError } from '@plusplusoneplusplus/coc-client';
-import type {
-    PullRequestCoworkerCandidate,
-    PullRequestCoworkerRosterEntry,
-    PrSuggestion,
-    RecentOpenedPullRequestEntry,
-} from '@plusplusoneplusplus/coc-client';
+import type { RecentOpenedPullRequestEntry } from '@plusplusoneplusplus/coc-client';
 import { getSpaCocClientErrorMessage } from '../../api/cocClient';
 import { useCocClient } from '../../repos/cloneRouting';
 import { resolveCanonicalOriginId } from '../../repos/originScope';
@@ -36,14 +30,8 @@ import { useWorkResourceNavigation } from '../repo-detail/unified-right-panel/wo
 import { buildWorkResourceHash } from '../../layout/workResourceRoute';
 import { useBreakpoint } from '../../hooks/ui/useBreakpoint';
 import { useResizablePanel } from '../../hooks/ui/useResizablePanel';
-import {
-    isFocusedDiffEnabled,
-    isPullRequestsAutoClassifyTeamEnabled,
-    isPullRequestsSuggestionsEnabled,
-} from '../../utils/config';
-import { SHOW_FOCUSED_DIFF } from '../../featureFlags';
 import { PullRequestDetail } from './PullRequestDetail';
-import { PullRequestRow, type PrClassificationBadgeStatus } from './PullRequestRow';
+import { PullRequestRow } from './PullRequestRow';
 import { PrQueueFilters } from './PrQueueFilters';
 import { createPullRequestContextDragPayload } from '../chat/sessionContextDrag';
 
@@ -55,8 +43,6 @@ import {
 import { buildQueueFilterCounts, matchesFilter, scopeForFilter } from './pr-derived-data';
 import type { QueueFilter, QueueFilterCounts } from './pr-derived-data';
 import {
-    getCoworkerRosterIdentityKey,
-    pullRequestMatchesCoworkerRoster,
     type PullRequest,
     type PrStatus,
 } from './pr-utils';
@@ -72,10 +58,6 @@ export interface PullRequestsTabProps {
 }
 
 const PAGE_SIZE = 25;
-const COWORKER_SEARCH_MIN_QUERY_LENGTH = 2;
-const COWORKER_SEARCH_DEBOUNCE_MS = 300;
-const COWORKER_SEARCH_TOP = 20;
-const COWORKER_SEARCH_LISTBOX_ID = 'team-coworker-candidate-results';
 
 interface PrListCacheEntry {
     prs: PullRequest[];
@@ -86,28 +68,8 @@ interface PrListCacheEntry {
 
 const prListCache = new Map<string, PrListCacheEntry>();
 
-type TeamClassificationLookupStatus = 'none' | 'ready' | 'running';
-
-interface TeamClassificationCounts {
-    ready: number;
-    running: number;
-    missing: number;
-}
-
 function getPrSelectionId(pr: PullRequest): string {
     return String(pr.number ?? pr.id);
-}
-
-function getPrClassificationIdentifier(pr: PullRequest): string | undefined {
-    const prNumber = pr.number;
-    const headSha = typeof pr.headSha === 'string' ? pr.headSha.trim() : '';
-    if (!headSha || prNumber == null) return undefined;
-    if (!Number.isSafeInteger(prNumber) || prNumber <= 0) return undefined;
-    return `${prNumber}:${headSha}`;
-}
-
-function pluralize(count: number, singular: string, plural = `${singular}s`): string {
-    return `${count} ${count === 1 ? singular : plural}`;
 }
 
 function formatFetchedAt(ts: number, now: number = Date.now()): string {
@@ -232,36 +194,7 @@ export function PullRequestsTab({ repoId, workspaceId, attachmentDestinationId, 
     const [openPrLoading, setOpenPrLoading] = useState(false);
     const [recentOpenedPrs, setRecentOpenedPrs] = useState<RecentOpenedPullRequestEntry[]>([]);
     const [removingRecentKey, setRemovingRecentKey] = useState<string | null>(null);
-    const [coworkerRoster, setCoworkerRoster] = useState<PullRequestCoworkerRosterEntry[]>([]);
-    const [inactiveCoworkerKeys, setInactiveCoworkerKeys] = useState<Set<string>>(new Set());
-    const [coworkerSearchText, setCoworkerSearchText] = useState('');
-    const [coworkerSearchCandidates, setCoworkerSearchCandidates] = useState<PullRequestCoworkerCandidate[]>([]);
-    const [coworkerSearchLoading, setCoworkerSearchLoading] = useState(false);
-    const [coworkerSearchError, setCoworkerSearchError] = useState<string | null>(null);
-    const [coworkerSearchCompletedQuery, setCoworkerSearchCompletedQuery] = useState<string | null>(null);
-    const [coworkerSearchOpen, setCoworkerSearchOpen] = useState(false);
-    const [selectedCoworkerCandidate, setSelectedCoworkerCandidate] = useState<PullRequestCoworkerCandidate | null>(null);
-    const [coworkerRosterError, setCoworkerRosterError] = useState<string | null>(null);
-    const [coworkerRosterSavingKey, setCoworkerRosterSavingKey] = useState<string | null>(null);
 
-    // ── PR suggestions state ─────────────────────────────────────
-    const suggestionsEnabled = isPullRequestsSuggestionsEnabled();
-    const teamAutoClassificationEnabled = SHOW_FOCUSED_DIFF && isFocusedDiffEnabled() && isPullRequestsAutoClassifyTeamEnabled();
-    const [suggestions, setSuggestions] = useState<PrSuggestion[]>([]);
-    const [suggestionsLoading, setSuggestionsLoading] = useState(false);
-    const [suggestionsStatus, setSuggestionsStatus] = useState<string | null>(null);
-    const [suggestionsInfo, setSuggestionsInfo] = useState<string | null>(null);
-    const [suggestionsError, setSuggestionsError] = useState<string | null>(null);
-    const [suggestionsRankedAt, setSuggestionsRankedAt] = useState<string | null>(null);
-    const [teamClassificationStatuses, setTeamClassificationStatuses] = useState<Record<string, TeamClassificationLookupStatus>>({});
-    const [teamClassificationLoading, setTeamClassificationLoading] = useState(false);
-    const [teamClassificationQueueing, setTeamClassificationQueueing] = useState(false);
-    const [teamClassificationError, setTeamClassificationError] = useState<string | null>(null);
-
-    const suggestedPrNumbers = useMemo(
-        () => new Set(suggestions.map(s => s.prNumber)),
-        [suggestions],
-    );
 
     // Live ticker: refresh the "Updated X min ago" label every 30 s.
     useEffect(() => {
@@ -284,8 +217,6 @@ export function PullRequestsTab({ repoId, workspaceId, attachmentDestinationId, 
 
     const skipRef = useRef(0);
     const abortRef = useRef<AbortController | null>(null);
-    const coworkerSearchAbortRef = useRef<AbortController | null>(null);
-    const coworkerSearchRequestRef = useRef(0);
 
     const effectiveScope = scopeForFilter(activeFilter);
 
@@ -402,420 +333,20 @@ export function PullRequestsTab({ repoId, workspaceId, attachmentDestinationId, 
         return () => { cancelled = true; };
     }, [repoId, workspaceId, originId, cloneClient]);
 
-    useEffect(() => {
-        let cancelled = false;
-        setCoworkerRoster([]);
-        setInactiveCoworkerKeys(new Set());
-        setCoworkerSearchText('');
-        setCoworkerSearchLoading(false);
-        setCoworkerSearchError(null);
-        setCoworkerSearchCompletedQuery(null);
-        setCoworkerSearchOpen(false);
-        setSelectedCoworkerCandidate(null);
-        setCoworkerRosterError(null);
-        cloneClient.pullRequests.listCoworkerRosterForOrigin(originId, { workspaceId, repoId })
-            .then(data => {
-                if (!cancelled) {
-                    setCoworkerRoster(data.entries ?? []);
-                }
-            })
-            .catch(err => {
-                if (!cancelled) {
-                    console.warn('Failed to load pull request Team roster', err);
-                }
-            });
-        return () => { cancelled = true; };
-    }, [repoId, workspaceId, originId, cloneClient]);
-
-    useEffect(() => {
-        const rosterKeys = new Set(coworkerRoster.map(getCoworkerRosterIdentityKey));
-        setInactiveCoworkerKeys(prev => {
-            let changed = false;
-            const next = new Set<string>();
-            for (const key of prev) {
-                if (rosterKeys.has(key)) {
-                    next.add(key);
-                } else {
-                    changed = true;
-                }
-            }
-            return changed ? next : prev;
-        });
-    }, [coworkerRoster]);
-
-    // Fetch cached suggestions on mount when feature is enabled.
-    useEffect(() => {
-        if (!suggestionsEnabled) return;
-        cloneClient.pullRequests.getSuggestionsForOrigin(originId, { workspaceId, repoId })
-            .then(data => {
-                setSuggestions(data.suggestions ?? []);
-                setSuggestionsRankedAt(data.rankedAt ?? null);
-            })
-            .catch(() => { /* non-fatal */ });
-    }, [repoId, workspaceId, originId, suggestionsEnabled, cloneClient]);
-
-    const handleRefreshSuggestions = useCallback(() => {
-        if (suggestionsLoading) return;
-        setSuggestionsLoading(true);
-        setSuggestionsInfo(null);
-        setSuggestionsError(null);
-        setSuggestionsStatus('Fetching review history...');
-        const client = cloneClient.pullRequests;
-        client.refreshReviewHistoryForOrigin(originId, { workspaceId, repoId })
-            .then(history => {
-                if ((history.reviews ?? []).length === 0) {
-                    setSuggestions([]);
-                    setSuggestionsRankedAt(null);
-                    setSuggestionsStatus(null);
-                    setSuggestionsInfo('No past reviewed PRs found yet. Suggestions need review history to learn from.');
-                    return null;
-                }
-                setSuggestionsStatus('Ranking open PRs...');
-                return client.refreshSuggestionsForOrigin(originId, { workspaceId, repoId });
-            })
-            .then(data => {
-                if (!data) return;
-                setSuggestions(data.suggestions ?? []);
-                setSuggestionsRankedAt(data.rankedAt ?? null);
-                setSuggestionsStatus('Updated just now');
-            })
-            .catch(err => {
-                setSuggestionsStatus(null);
-                setSuggestionsInfo(null);
-                setSuggestionsError(getSpaCocClientErrorMessage(err, 'Failed to generate PR suggestions.'));
-            })
-            .finally(() => setSuggestionsLoading(false));
-    }, [repoId, workspaceId, originId, suggestionsLoading, cloneClient]);
-
     const filteredBySearch = useMemo(() => {
         if (!searchText) return prs;
         const query = searchText.toLowerCase();
         return prs.filter(pr => pr.title.toLowerCase().includes(query));
     }, [prs, searchText]);
 
-    const activeCoworkerRoster = useMemo(
-        () => coworkerRoster.filter(entry => !inactiveCoworkerKeys.has(getCoworkerRosterIdentityKey(entry))),
-        [coworkerRoster, inactiveCoworkerKeys],
-    );
-
-    const coworkerFilterRoster = activeFilter === 'team' ? activeCoworkerRoster : coworkerRoster;
-
-    const coworkerRosterKeys = useMemo(
-        () => new Set(coworkerRoster.map(getCoworkerRosterIdentityKey)),
-        [coworkerRoster],
-    );
-
-    const addableCoworkerCandidates = useMemo(
-        () => coworkerSearchCandidates.filter(candidate => !coworkerRosterKeys.has(getCoworkerRosterIdentityKey(candidate))),
-        [coworkerSearchCandidates, coworkerRosterKeys],
-    );
-
-    const selectedCoworkerCandidateKey = selectedCoworkerCandidate
-        ? getCoworkerRosterIdentityKey(selectedCoworkerCandidate)
-        : '';
-
-    const trimmedCoworkerSearchText = coworkerSearchText.trim();
-
-    const coworkerSearchListVisible =
-        coworkerSearchOpen &&
-        !coworkerSearchLoading &&
-        !coworkerSearchError &&
-        trimmedCoworkerSearchText.length >= COWORKER_SEARCH_MIN_QUERY_LENGTH &&
-        addableCoworkerCandidates.length > 0;
-
-    const coworkerSearchStatusText = useMemo(() => {
-        if (coworkerRosterSavingKey === 'add') {
-            return 'Adding selected coworker to the Team roster...';
-        }
-        if (coworkerSearchError) {
-            return coworkerSearchError;
-        }
-        if (trimmedCoworkerSearchText.length === 0) {
-            return 'Search repo PR authors across open pull requests.';
-        }
-        if (trimmedCoworkerSearchText.length < COWORKER_SEARCH_MIN_QUERY_LENGTH) {
-            return `Type at least ${COWORKER_SEARCH_MIN_QUERY_LENGTH} characters to search repo PR authors.`;
-        }
-        if (coworkerSearchLoading) {
-            return 'Searching repo PR authors...';
-        }
-        if (selectedCoworkerCandidate) {
-            return `Selected ${selectedCoworkerCandidate.displayName}. Click Add to save this coworker.`;
-        }
-        if (coworkerSearchCompletedQuery === trimmedCoworkerSearchText) {
-            if (addableCoworkerCandidates.length === 0) {
-                return 'No matching repo PR authors found.';
-            }
-            return `Showing ${pluralize(addableCoworkerCandidates.length, 'repo PR author candidate')}.`;
-        }
-        return 'Search will start after you pause typing.';
-    }, [
-        addableCoworkerCandidates.length,
-        coworkerRosterSavingKey,
-        coworkerSearchCompletedQuery,
-        coworkerSearchError,
-        coworkerSearchLoading,
-        selectedCoworkerCandidate,
-        trimmedCoworkerSearchText,
-    ]);
-
-    const teamAutoClassificationPrs = useMemo(
-        () => coworkerRoster.length === 0
-            ? []
-            : prs.filter(pr => pr.status === 'open' && pullRequestMatchesCoworkerRoster(pr, coworkerRoster)),
-        [prs, coworkerRoster],
-    );
-
-    const teamAutoClassificationIdentifiers = useMemo(() => {
-        const seen = new Set<string>();
-        const identifiers: string[] = [];
-        for (const pr of teamAutoClassificationPrs) {
-            const identifier = getPrClassificationIdentifier(pr);
-            if (!identifier || seen.has(identifier)) continue;
-            seen.add(identifier);
-            identifiers.push(identifier);
-        }
-        return identifiers;
-    }, [teamAutoClassificationPrs]);
-
-    const teamAutoClassificationIdentifiersKey = useMemo(
-        () => teamAutoClassificationIdentifiers.join(','),
-        [teamAutoClassificationIdentifiers],
-    );
-
-    const teamAutoClassificationSkippedMissingHeadSha = useMemo(
-        () => teamAutoClassificationPrs.filter(pr => pr.number != null && !getPrClassificationIdentifier(pr)).length,
-        [teamAutoClassificationPrs],
-    );
-
-    const teamClassificationCounts = useMemo<TeamClassificationCounts>(() => {
-        const counts: TeamClassificationCounts = { ready: 0, running: 0, missing: 0 };
-        for (const identifier of teamAutoClassificationIdentifiers) {
-            const status = teamClassificationStatuses[identifier] ?? 'none';
-            if (status === 'ready') counts.ready++;
-            else if (status === 'running') counts.running++;
-            else counts.missing++;
-        }
-        return counts;
-    }, [teamAutoClassificationIdentifiers, teamClassificationStatuses]);
-
-    const teamClassificationBadgeByPrId = useMemo(() => {
-        const badges = new Map<string, PrClassificationBadgeStatus>();
-        if (!teamAutoClassificationEnabled) return badges;
-        for (const pr of teamAutoClassificationPrs) {
-            const identifier = getPrClassificationIdentifier(pr);
-            if (!identifier) continue;
-            const status = teamClassificationStatuses[identifier] ?? 'none';
-            badges.set(getPrSelectionId(pr), status === 'none' ? 'missing' : status);
-        }
-        return badges;
-    }, [teamAutoClassificationEnabled, teamAutoClassificationPrs, teamClassificationStatuses]);
-
-    const teamClassificationMode = !teamAutoClassificationEnabled
-        ? 'disabled'
-        : teamClassificationQueueing
-            ? 'queueing'
-            : teamClassificationCounts.running > 0
-                ? 'running'
-                : teamClassificationCounts.ready > 0 && teamClassificationCounts.missing === 0
-                    ? 'ready'
-                    : 'idle';
-
-    const teamClassificationSummary = useMemo(() => {
-        if (!teamAutoClassificationEnabled) {
-            return 'Auto-classification is off in settings.';
-        }
-        if (teamClassificationQueueing) {
-            return 'Queueing Team classifications...';
-        }
-        if (teamClassificationLoading && teamAutoClassificationIdentifiers.length > 0) {
-            return 'Checking classification status...';
-        }
-        if (teamAutoClassificationPrs.length === 0) {
-            return coworkerRoster.length === 0
-                ? 'Add Team roster entries to enable auto-classification.'
-                : 'No loaded Team PRs to classify.';
-        }
-        if (teamClassificationCounts.running > 0) {
-            return `${pluralize(teamClassificationCounts.running, 'Team PR')} currently classifying.`;
-        }
-        if (teamClassificationCounts.missing > 0) {
-            return `${pluralize(teamClassificationCounts.missing, 'Team PR')} missing classification.`;
-        }
-        if (teamClassificationCounts.ready > 0) {
-            return `${pluralize(teamClassificationCounts.ready, 'cached classification')} available.`;
-        }
-        if (teamAutoClassificationSkippedMissingHeadSha > 0) {
-            return `${pluralize(teamAutoClassificationSkippedMissingHeadSha, 'Team PR')} waiting for a head SHA.`;
-        }
-        return 'Auto-classification idle.';
-    }, [
-        coworkerRoster.length,
-        teamAutoClassificationEnabled,
-        teamAutoClassificationIdentifiers.length,
-        teamAutoClassificationPrs.length,
-        teamAutoClassificationSkippedMissingHeadSha,
-        teamClassificationCounts.missing,
-        teamClassificationCounts.ready,
-        teamClassificationCounts.running,
-        teamClassificationLoading,
-        teamClassificationQueueing,
-    ]);
-
-    const loadTeamClassificationStatuses = useCallback(async () => {
-        if (!teamAutoClassificationEnabled) {
-            setTeamClassificationStatuses({});
-            setTeamClassificationLoading(false);
-            setTeamClassificationError(null);
-            return;
-        }
-        if (teamAutoClassificationIdentifiers.length === 0) {
-            setTeamClassificationStatuses({});
-            setTeamClassificationLoading(false);
-            setTeamClassificationError(null);
-            return;
-        }
-
-        setTeamClassificationLoading(true);
-        setTeamClassificationError(null);
-        try {
-            const data = await cloneClient.pullRequests.getClassificationBatchStatusForOrigin(originId, {
-                type: 'pr',
-                identifiers: teamAutoClassificationIdentifiers,
-                workspaceId,
-                repoId,
-            });
-            setTeamClassificationStatuses(data.statuses ?? {});
-        } catch (err) {
-            console.warn('Failed to load Team PR classification status', err);
-            setTeamClassificationError(getSpaCocClientErrorMessage(err, 'Failed to load Team classification status.'));
-        } finally {
-            setTeamClassificationLoading(false);
-        }
-    }, [repoId, originId, teamAutoClassificationEnabled, teamAutoClassificationIdentifiers, teamAutoClassificationIdentifiersKey, workspaceId, cloneClient]);
-
-    useEffect(() => {
-        void loadTeamClassificationStatuses();
-    }, [loadTeamClassificationStatuses]);
-
-    const handleClassifyTeamNow = useCallback(async () => {
-        if (!teamAutoClassificationEnabled || teamClassificationQueueing || teamAutoClassificationPrs.length === 0) return;
-
-        setTeamClassificationQueueing(true);
-        setTeamClassificationError(null);
-        try {
-            const result = await cloneClient.pullRequests.autoClassifyTeamForOrigin(originId, {
-                workspaceId,
-                repoId,
-                pullRequests: teamAutoClassificationPrs,
-            });
-            if (result.errors.length > 0) {
-                setTeamClassificationError(result.errors[0]?.message ?? 'Some Team classifications could not be queued.');
-            }
-            await loadTeamClassificationStatuses();
-        } catch (err) {
-            console.warn('Failed to queue Team PR classifications', err);
-            setTeamClassificationError(getSpaCocClientErrorMessage(err, 'Failed to queue Team classifications.'));
-        } finally {
-            setTeamClassificationQueueing(false);
-        }
-    }, [
-        loadTeamClassificationStatuses,
-        repoId,
-        originId,
-        teamAutoClassificationEnabled,
-        teamAutoClassificationPrs,
-        teamClassificationQueueing,
-        workspaceId,
-        cloneClient,
-    ]);
-
-    useEffect(() => {
-        if (!selectedCoworkerCandidateKey) return;
-        if (!coworkerRosterKeys.has(selectedCoworkerCandidateKey)) return;
-        setSelectedCoworkerCandidate(null);
-    }, [coworkerRosterKeys, selectedCoworkerCandidateKey]);
-
-    useEffect(() => {
-        coworkerSearchRequestRef.current += 1;
-        const requestId = coworkerSearchRequestRef.current;
-
-        if (coworkerSearchAbortRef.current) {
-            coworkerSearchAbortRef.current.abort();
-            coworkerSearchAbortRef.current = null;
-        }
-
-        if (activeFilter !== 'team' || queueCollapsed) {
-            setCoworkerSearchLoading(false);
-            return;
-        }
-
-        const query = trimmedCoworkerSearchText;
-        if (query.length < COWORKER_SEARCH_MIN_QUERY_LENGTH) {
-            setCoworkerSearchCandidates([]);
-            setCoworkerSearchLoading(false);
-            setCoworkerSearchError(null);
-            setCoworkerSearchCompletedQuery(null);
-            return;
-        }
-
-        setCoworkerSearchCandidates([]);
-        setCoworkerSearchLoading(false);
-        setCoworkerSearchError(null);
-        setCoworkerSearchCompletedQuery(null);
-
-        const controller = new AbortController();
-        coworkerSearchAbortRef.current = controller;
-        const timer = window.setTimeout(() => {
-            if (requestId !== coworkerSearchRequestRef.current) return;
-            setCoworkerSearchLoading(true);
-            cloneClient.pullRequests.searchCoworkerCandidatesForOrigin(
-                originId,
-                {
-                    workspaceId,
-                    repoId,
-                    query,
-                    status: STATUS_FILTER,
-                    scope: 'all',
-                    top: COWORKER_SEARCH_TOP,
-                },
-                { signal: controller.signal },
-            )
-                .then(data => {
-                    if (requestId !== coworkerSearchRequestRef.current) return;
-                    setCoworkerSearchCandidates(data.candidates ?? []);
-                    setCoworkerSearchCompletedQuery(query);
-                })
-                .catch(err => {
-                    if (err instanceof Error && err.name === 'AbortError') return;
-                    if (requestId !== coworkerSearchRequestRef.current) return;
-                    setCoworkerSearchError(getSpaCocClientErrorMessage(err, 'Failed to search repo PR authors.'));
-                    setCoworkerSearchCompletedQuery(query);
-                })
-                .finally(() => {
-                    if (coworkerSearchAbortRef.current === controller) {
-                        coworkerSearchAbortRef.current = null;
-                    }
-                    if (requestId === coworkerSearchRequestRef.current) {
-                        setCoworkerSearchLoading(false);
-                    }
-                });
-        }, COWORKER_SEARCH_DEBOUNCE_MS);
-
-        return () => {
-            window.clearTimeout(timer);
-            controller.abort();
-        };
-    }, [activeFilter, queueCollapsed, repoId, originId, trimmedCoworkerSearchText, workspaceId, cloneClient]);
-
     const filteredByPill = useMemo(
-        () => filteredBySearch.filter(pr => matchesFilter(pr, activeFilter, { suggestedPrNumbers, coworkerRoster: coworkerFilterRoster })),
-        [filteredBySearch, activeFilter, suggestedPrNumbers, coworkerFilterRoster],
+        () => filteredBySearch.filter(pr => matchesFilter(pr, activeFilter)),
+        [filteredBySearch, activeFilter],
     );
 
     const filterCounts: QueueFilterCounts = useMemo(() => {
-        return buildQueueFilterCounts(filteredBySearch, { effectiveScope, suggestedPrNumbers, coworkerRoster: coworkerFilterRoster });
-    }, [filteredBySearch, effectiveScope, suggestedPrNumbers, coworkerFilterRoster]);
+        return buildQueueFilterCounts(filteredBySearch, { effectiveScope });
+    }, [filteredBySearch, effectiveScope]);
 
     const selectedPrs = useMemo(
         () => prs.filter(pr => selectedPrIds.has(getPrSelectionId(pr))),
@@ -843,82 +374,6 @@ export function PullRequestsTab({ repoId, workspaceId, attachmentDestinationId, 
     function handleFilterChange(next: QueueFilter) {
         setActiveFilter(next);
     }
-
-    function handleToggleCoworker(entry: Pick<PullRequestCoworkerRosterEntry, 'id' | 'displayName'>) {
-        const key = getCoworkerRosterIdentityKey(entry);
-        if (!key) return;
-        setInactiveCoworkerKeys(prev => {
-            const next = new Set(prev);
-            if (next.has(key)) {
-                next.delete(key);
-            } else {
-                next.add(key);
-            }
-            return next;
-        });
-    }
-
-    function handleSelectCoworkerCandidate(candidate: PullRequestCoworkerCandidate) {
-        setSelectedCoworkerCandidate(candidate);
-        setCoworkerSearchText(candidate.displayName);
-        setCoworkerSearchOpen(false);
-        setCoworkerSearchError(null);
-        if (coworkerRosterError) setCoworkerRosterError(null);
-    }
-
-    const handleAddCoworker = useCallback(async () => {
-        if (!selectedCoworkerCandidate) {
-            setCoworkerRosterError('Select a coworker from searched repo PR authors.');
-            return;
-        }
-
-        setCoworkerRosterSavingKey('add');
-        setCoworkerRosterError(null);
-        try {
-            const data = await cloneClient.pullRequests.addCoworkerToRosterForOrigin(originId, {
-                id: selectedCoworkerCandidate.id,
-                displayName: selectedCoworkerCandidate.displayName,
-                ...(selectedCoworkerCandidate.login ? { login: selectedCoworkerCandidate.login } : {}),
-                ...(selectedCoworkerCandidate.email ? { email: selectedCoworkerCandidate.email } : {}),
-                ...(selectedCoworkerCandidate.avatarUrl ? { avatarUrl: selectedCoworkerCandidate.avatarUrl } : {}),
-            }, { workspaceId, repoId });
-            setCoworkerRoster(data.entries ?? []);
-            setSelectedCoworkerCandidate(null);
-            setCoworkerSearchText('');
-            setCoworkerSearchCandidates([]);
-            setCoworkerSearchCompletedQuery(null);
-            setCoworkerSearchOpen(false);
-        } catch (err) {
-            setCoworkerRosterError(getSpaCocClientErrorMessage(err, 'Failed to add coworker to Team roster.'));
-        } finally {
-            setCoworkerRosterSavingKey(null);
-        }
-    }, [repoId, selectedCoworkerCandidate, workspaceId, originId, cloneClient]);
-
-    const handleRemoveCoworker = useCallback(async (entry: Pick<PullRequestCoworkerRosterEntry, 'id' | 'displayName'>) => {
-        const key = getCoworkerRosterIdentityKey(entry);
-        if (!key) {
-            setCoworkerRosterError('Cannot remove a coworker without an identity key.');
-            return;
-        }
-
-        setCoworkerRosterSavingKey(`remove:${key}`);
-        setCoworkerRosterError(null);
-        try {
-            const data = await cloneClient.pullRequests.removeCoworkerFromRosterForOrigin(originId, key, { workspaceId, repoId });
-            setCoworkerRoster(data.entries ?? []);
-            setInactiveCoworkerKeys(prev => {
-                if (!prev.has(key)) return prev;
-                const next = new Set(prev);
-                next.delete(key);
-                return next;
-            });
-        } catch (err) {
-            setCoworkerRosterError(getSpaCocClientErrorMessage(err, 'Failed to remove coworker from Team roster.'));
-        } finally {
-            setCoworkerRosterSavingKey(null);
-        }
-    }, [repoId, workspaceId, originId, cloneClient]);
 
     function handleToggleBatchMode() {
         setBatchMode(prev => {
@@ -1302,270 +757,7 @@ export function PullRequestsTab({ repoId, workspaceId, attachmentDestinationId, 
                         active={activeFilter}
                         counts={filterCounts}
                         onChange={handleFilterChange}
-                        suggestionsEnabled={suggestionsEnabled}
                     />
-                )}
-
-                {!queueCollapsed && activeFilter === 'team' && (
-                    <div
-                        className="flex shrink-0 flex-col gap-1.5 border-b border-blue-100 bg-blue-50/70 px-2.5 py-2 text-[11px] text-blue-900 dark:border-blue-900/60 dark:bg-blue-950/30 dark:text-blue-100"
-                        data-testid="team-roster-toolbar"
-                    >
-                        <div className="flex items-center justify-between gap-2">
-                            <div className="min-w-0">
-                                <span className="font-semibold">Team roster</span>
-                                <span className="ml-1 text-blue-700/80 dark:text-blue-200/80">
-                                    {activeCoworkerRoster.length} of {coworkerRoster.length} active
-                                </span>
-                            </div>
-                        </div>
-
-                        {coworkerRoster.length === 0 ? (
-                            <div className="rounded-md border border-dashed border-blue-200 bg-white/70 px-2 py-1 text-blue-800 dark:border-blue-800 dark:bg-blue-950/40 dark:text-blue-100" data-testid="team-roster-empty">
-                                Search repo PR authors across open pull requests to build your Team filter.
-                            </div>
-                        ) : (
-                            <div className="flex flex-wrap gap-1" data-testid="team-coworker-chips">
-                                {coworkerRoster.map(entry => {
-                                    const key = getCoworkerRosterIdentityKey(entry);
-                                    const isActive = !inactiveCoworkerKeys.has(key);
-                                    const isRemoving = coworkerRosterSavingKey === `remove:${key}`;
-                                    return (
-                                        <span
-                                            key={key}
-                                            className={cn(
-                                                'inline-flex max-w-full items-center overflow-hidden rounded-full border text-[11px] font-semibold',
-                                                isActive
-                                                    ? 'border-blue-300 bg-white text-blue-800 dark:border-blue-700 dark:bg-blue-950/60 dark:text-blue-100'
-                                                    : 'border-gray-300 bg-white/70 text-gray-500 opacity-75 dark:border-gray-700 dark:bg-gray-900/60 dark:text-gray-400',
-                                            )}
-                                            data-testid="team-coworker-chip"
-                                            data-active={isActive}
-                                        >
-                                            <button
-                                                type="button"
-                                                onClick={() => handleToggleCoworker(entry)}
-                                                aria-pressed={isActive}
-                                                aria-label={`${isActive ? 'Hide' : 'Show'} ${entry.displayName} in Team filter`}
-                                                className="inline-flex min-w-0 items-center gap-1 px-2 py-0.5"
-                                                disabled={isRemoving}
-                                            >
-                                                {entry.avatarUrl && (
-                                                    <img
-                                                        src={entry.avatarUrl}
-                                                        alt=""
-                                                        className="h-4 w-4 rounded-full"
-                                                    />
-                                                )}
-                                                <span className="truncate">{entry.displayName}</span>
-                                            </button>
-                                            <button
-                                                type="button"
-                                                onClick={() => { void handleRemoveCoworker(entry); }}
-                                                disabled={isRemoving}
-                                                aria-label={`Remove ${entry.displayName} from Team roster`}
-                                                className="border-l border-current/20 px-1.5 py-0.5 hover:bg-blue-100 disabled:cursor-not-allowed disabled:opacity-60 dark:hover:bg-blue-900/40"
-                                                data-testid="team-coworker-remove"
-                                            >
-                                                {isRemoving ? '...' : 'x'}
-                                            </button>
-                                        </span>
-                                    );
-                                })}
-                            </div>
-                        )}
-
-                        <div
-                            className={cn(
-                                'flex items-center justify-between gap-2 rounded-md border bg-white/80 px-2 py-1 dark:bg-blue-950/40',
-                                teamClassificationMode === 'disabled'
-                                    ? 'border-gray-200 text-gray-600 dark:border-gray-700 dark:text-gray-300'
-                                    : teamClassificationMode === 'queueing' || teamClassificationMode === 'running'
-                                        ? 'border-blue-300 text-blue-900 dark:border-blue-700 dark:text-blue-100'
-                                        : teamClassificationMode === 'ready'
-                                            ? 'border-emerald-200 text-emerald-800 dark:border-emerald-800 dark:text-emerald-100'
-                                            : 'border-blue-200 text-blue-800 dark:border-blue-800 dark:text-blue-100',
-                            )}
-                            data-testid="team-auto-classification-status"
-                            data-status-mode={teamClassificationMode}
-                            role="status"
-                            aria-live="polite"
-                        >
-                            <div className="min-w-0">
-                                <div className="font-semibold">Team AI classification</div>
-                                <div className="truncate text-[10px]" data-testid="team-auto-classification-summary">
-                                    {teamClassificationSummary}
-                                </div>
-                                {teamAutoClassificationEnabled && teamAutoClassificationIdentifiers.length > 0 && (
-                                    <div className="mt-0.5 flex flex-wrap gap-1 text-[10px]">
-                                        <span data-testid="team-auto-classification-ready-count">{teamClassificationCounts.ready} cached</span>
-                                        <span data-testid="team-auto-classification-running-count">{teamClassificationCounts.running} running</span>
-                                        <span data-testid="team-auto-classification-missing-count">{teamClassificationCounts.missing} missing</span>
-                                    </div>
-                                )}
-                                {teamClassificationError && (
-                                    <div className="mt-0.5 text-[10px] text-red-600 dark:text-red-300" data-testid="team-auto-classification-error">
-                                        {teamClassificationError}
-                                    </div>
-                                )}
-                            </div>
-                            {teamAutoClassificationEnabled && (
-                                <button
-                                    type="button"
-                                    onClick={() => { void handleClassifyTeamNow(); }}
-                                    disabled={
-                                        teamClassificationQueueing ||
-                                        teamAutoClassificationIdentifiers.length === 0 ||
-                                        teamClassificationCounts.missing === 0
-                                    }
-                                    aria-label="Classify Team pull requests now"
-                                    className="inline-flex h-[24px] shrink-0 items-center rounded-md border border-blue-300 bg-white px-2 text-[11px] font-semibold text-blue-700 hover:bg-blue-100 disabled:cursor-not-allowed disabled:opacity-50 dark:border-blue-700 dark:bg-blue-950/40 dark:text-blue-100 dark:hover:bg-blue-900/50"
-                                    data-testid="team-auto-classification-button"
-                                >
-                                    {teamClassificationQueueing ? 'Queueing...' : 'Classify now'}
-                                </button>
-                            )}
-                        </div>
-
-                        <div className="flex flex-col gap-1">
-                            <div className="text-[10px] text-blue-700/80 dark:text-blue-200/80">
-                                Type a few characters to search repo PR authors, not just currently loaded rows.
-                            </div>
-                            <div className="flex items-start gap-1.5">
-                                <div className="relative min-w-0 flex-1">
-                                    <input
-                                        type="text"
-                                        role="combobox"
-                                        aria-autocomplete="list"
-                                        aria-controls={COWORKER_SEARCH_LISTBOX_ID}
-                                        aria-expanded={coworkerSearchListVisible}
-                                        aria-describedby="team-coworker-search-status"
-                                        value={coworkerSearchText}
-                                        onChange={e => {
-                                            setCoworkerSearchText(e.target.value);
-                                            setSelectedCoworkerCandidate(null);
-                                            setCoworkerSearchOpen(true);
-                                            setCoworkerSearchCandidates([]);
-                                            setCoworkerSearchCompletedQuery(null);
-                                            if (coworkerSearchError) setCoworkerSearchError(null);
-                                            if (coworkerRosterError) setCoworkerRosterError(null);
-                                        }}
-                                        onFocus={() => setCoworkerSearchOpen(true)}
-                                        onKeyDown={e => {
-                                            if (e.key === 'Escape') {
-                                                setCoworkerSearchOpen(false);
-                                                return;
-                                            }
-                                            if (e.key !== 'Enter') return;
-                                            e.preventDefault();
-                                            if (selectedCoworkerCandidate) {
-                                                void handleAddCoworker();
-                                            } else if (addableCoworkerCandidates.length > 0) {
-                                                handleSelectCoworkerCandidate(addableCoworkerCandidates[0]);
-                                            }
-                                        }}
-                                        disabled={coworkerRosterSavingKey === 'add'}
-                                        placeholder="Search repo PR authors..."
-                                        aria-label="Search repo PR authors to add a Team coworker"
-                                        className="w-full rounded-md border border-blue-200 bg-white px-1.5 py-0.5 text-[11px] text-blue-900 outline-none placeholder:text-blue-400 focus:border-blue-500 focus:ring-2 focus:ring-blue-500/30 disabled:cursor-not-allowed disabled:opacity-60 dark:border-blue-800 dark:bg-blue-950/60 dark:text-blue-100 dark:placeholder:text-blue-300/60"
-                                        data-testid="team-coworker-picker"
-                                    />
-                                    {coworkerSearchListVisible && (
-                                        <div
-                                            id={COWORKER_SEARCH_LISTBOX_ID}
-                                            role="listbox"
-                                            className="absolute z-20 mt-1 max-h-44 w-full overflow-y-auto rounded-md border border-blue-200 bg-white py-1 shadow-lg dark:border-blue-800 dark:bg-gray-950"
-                                            data-testid="team-coworker-results"
-                                        >
-                                            {addableCoworkerCandidates.map(candidate => {
-                                                const key = getCoworkerRosterIdentityKey(candidate);
-                                                return (
-                                                    <button
-                                                        key={key}
-                                                        type="button"
-                                                        role="option"
-                                                        aria-selected={selectedCoworkerCandidateKey === key}
-                                                        onMouseDown={e => e.preventDefault()}
-                                                        onClick={() => handleSelectCoworkerCandidate(candidate)}
-                                                        className="flex w-full min-w-0 items-center gap-1.5 px-2 py-1 text-left text-[11px] text-blue-900 hover:bg-blue-50 dark:text-blue-100 dark:hover:bg-blue-900/40"
-                                                        data-testid="team-coworker-option"
-                                                    >
-                                                        {candidate.avatarUrl && (
-                                                            <img
-                                                                src={candidate.avatarUrl}
-                                                                alt=""
-                                                                className="h-4 w-4 shrink-0 rounded-full"
-                                                            />
-                                                        )}
-                                                        <span className="min-w-0 flex-1 truncate">
-                                                            {candidate.displayName}
-                                                        </span>
-                                                        <span className="shrink-0 text-[10px] text-blue-600 dark:text-blue-300">
-                                                            {pluralize(candidate.prCount, 'PR')}
-                                                        </span>
-                                                    </button>
-                                                );
-                                            })}
-                                        </div>
-                                    )}
-                                </div>
-                                <button
-                                    type="button"
-                                    onClick={() => { void handleAddCoworker(); }}
-                                    disabled={!selectedCoworkerCandidate || coworkerRosterSavingKey != null}
-                                    className="inline-flex h-[24px] shrink-0 items-center rounded-md border border-blue-300 bg-white px-2 text-[11px] font-semibold text-blue-700 hover:bg-blue-100 disabled:cursor-not-allowed disabled:opacity-50 dark:border-blue-700 dark:bg-blue-950/40 dark:text-blue-100 dark:hover:bg-blue-900/50"
-                                    data-testid="team-coworker-add"
-                                >
-                                    {coworkerRosterSavingKey === 'add' ? 'Adding...' : 'Add'}
-                                </button>
-                            </div>
-                            <div
-                                id="team-coworker-search-status"
-                                className={cn(
-                                    'text-[10px]',
-                                    coworkerSearchError
-                                        ? 'text-red-700 dark:text-red-300'
-                                        : 'text-blue-700/80 dark:text-blue-200/80',
-                                )}
-                                role={coworkerSearchError ? 'alert' : 'status'}
-                                aria-live="polite"
-                                data-testid="team-coworker-search-status"
-                            >
-                                {coworkerSearchStatusText}
-                            </div>
-                        </div>
-
-                        {coworkerRosterError && (
-                            <div className="text-[11px] text-red-700 dark:text-red-300" role="alert" data-testid="team-roster-error">
-                                {coworkerRosterError}
-                            </div>
-                        )}
-                    </div>
-                )}
-
-                {!queueCollapsed && suggestionsEnabled && activeFilter === 'foryou' && (
-                    <div
-                        className="flex items-center justify-between gap-2 border-b border-yellow-100 bg-yellow-50 px-2.5 py-1 text-[11px] text-yellow-800 dark:border-yellow-800 dark:bg-yellow-900/20 dark:text-yellow-200"
-                        data-testid="suggestions-toolbar"
-                    >
-                        <div className="min-w-0">
-                            <span className="font-medium">AI-suggested PRs</span>
-                            <span className="ml-1 text-yellow-700/80 dark:text-yellow-200/80" data-testid="suggestions-status">
-                                {suggestionsLoading
-                                    ? suggestionsStatus
-                                    : suggestionsStatus ?? (suggestionsRankedAt ? 'Updated' : 'Generate suggestions to rank open PRs')}
-                            </span>
-                        </div>
-                        <button
-                            type="button"
-                            onClick={handleRefreshSuggestions}
-                            disabled={suggestionsLoading}
-                            className="text-xs font-semibold text-yellow-700 hover:underline disabled:cursor-not-allowed disabled:opacity-50 dark:text-yellow-300"
-                            data-testid="refresh-suggestions-button"
-                        >
-                            {suggestionsLoading ? 'Generating...' : suggestions.length > 0 ? 'Refresh' : 'Generate suggestions'}
-                        </button>
-                    </div>
                 )}
 
                 {!queueCollapsed && batchMode && selectedPrIds.size > 0 && (
@@ -1602,18 +794,6 @@ export function PullRequestsTab({ repoId, workspaceId, attachmentDestinationId, 
                     </div>
                 )}
 
-                {!queueCollapsed && suggestionsEnabled && activeFilter === 'foryou' && suggestionsError && (
-                    <div className="border-b border-red-100 bg-red-50 px-3 py-2 text-xs text-red-700 dark:border-red-900/60 dark:bg-red-950/30 dark:text-red-300" data-testid="suggestions-error">
-                        {suggestionsError}
-                    </div>
-                )}
-
-                {!queueCollapsed && suggestionsEnabled && activeFilter === 'foryou' && suggestionsInfo && (
-                    <div className="border-b border-yellow-100 bg-yellow-50 px-3 py-2 text-xs text-yellow-800 dark:border-yellow-800 dark:bg-yellow-900/20 dark:text-yellow-200" data-testid="suggestions-info">
-                        {suggestionsInfo}
-                    </div>
-                )}
-
                 {!queueCollapsed && loading && prs.length === 0 && (
                     <div className="flex items-center justify-center py-8" data-testid="loading-spinner">
                         <span className="text-sm text-gray-500">Loading pull requests…</span>
@@ -1636,39 +816,14 @@ export function PullRequestsTab({ repoId, workspaceId, attachmentDestinationId, 
                                     }
                                     batchMode={batchMode && !queueCollapsed}
                                     compact={queueCollapsed}
-                                    isSuggested={suggestionsEnabled && suggestedPrNumbers.has(pr.number ?? 0)}
                                     sessionContextPayload={sessionContextPayload}
-                                    classificationStatus={teamClassificationBadgeByPrId.get(getPrSelectionId(pr))}
                                 />
                             );
                         })
                     )}
-                    {!queueCollapsed && !loading && !error && !unconfigured && suggestionsEnabled && activeFilter === 'foryou' && prs.length > 0 && filteredByPill.length === 0 && suggestions.length === 0 && (
-                        <div className="m-3 rounded-lg border border-yellow-200 bg-yellow-50 p-3 text-sm text-yellow-900 dark:border-yellow-800 dark:bg-yellow-900/20 dark:text-yellow-100" data-testid="suggestions-empty-state">
-                            <div className="font-semibold">Find PRs for you</div>
-                            <div className="mt-1 text-xs text-yellow-800 dark:text-yellow-200">
-                                CoC can suggest open PRs based on your past review history.
-                            </div>
-                            <button
-                                type="button"
-                                onClick={handleRefreshSuggestions}
-                                disabled={suggestionsLoading}
-                                className="mt-2 rounded-md border border-yellow-300 bg-white px-2 py-1 text-xs font-semibold text-yellow-800 hover:bg-yellow-100 disabled:cursor-not-allowed disabled:opacity-50 dark:border-yellow-700 dark:bg-yellow-950/40 dark:text-yellow-100 dark:hover:bg-yellow-900/40"
-                                data-testid="generate-suggestions-empty-button"
-                            >
-                                {suggestionsLoading ? 'Generating...' : 'Generate suggestions'}
-                            </button>
-                        </div>
-                    )}
-                    {!queueCollapsed && !loading && !error && !unconfigured && !(suggestionsEnabled && activeFilter === 'foryou' && suggestions.length === 0) && prs.length > 0 && filteredByPill.length === 0 && (
+                    {!queueCollapsed && !loading && !error && !unconfigured && prs.length > 0 && filteredByPill.length === 0 && (
                         <div className="px-4 py-6 text-center text-sm text-gray-500" data-testid="no-results">
-                            {activeFilter === 'team'
-                                ? coworkerRoster.length === 0
-                                    ? 'Search repo PR authors to build your Team filter.'
-                                    : activeCoworkerRoster.length === 0
-                                        ? 'Choose at least one Team coworker chip to show matching pull requests.'
-                                        : 'No loaded pull requests are authored by the active Team roster.'
-                                : 'No pull requests match your filters.'}
+                            No pull requests match your filters.
                         </div>
                     )}
                     {!queueCollapsed && !loading && !error && !unconfigured && prs.length === 0 && (

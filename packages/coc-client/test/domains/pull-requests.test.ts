@@ -172,110 +172,6 @@ describe('PullRequestsClient', () => {
     ]);
   });
 
-  it('lists, adds, and removes Team coworker roster entries with origin scope', async () => {
-    const adapter = createMockAdapter({ entries: [] });
-    const client = new PullRequestsClient(adapter);
-    const controller = new AbortController();
-
-    await client.listCoworkerRosterForOrigin('gh_owner_repo', {
-      workspaceId: 'ws/a',
-      repoId: 'repo/a',
-      signal: controller.signal,
-    });
-    await client.addCoworkerToRosterForOrigin('gh_owner_repo', {
-      id: '123',
-      displayName: 'Mona Dev',
-      email: 'mona@example.invalid',
-      avatarUrl: 'https://avatars.example.invalid/u/123',
-    }, {
-      workspaceId: 'ws/a',
-      repoId: 'repo/a',
-      signal: controller.signal,
-    });
-    await client.removeCoworkerFromRosterForOrigin('gh_owner_repo', 'Pat Dev', {
-      workspaceId: 'ws/a',
-      repoId: 'repo/a',
-      signal: controller.signal,
-    });
-
-    expect(adapter.calls).toEqual([
-      {
-        path: '/origins/gh_owner_repo/pull-requests/coworker-roster',
-        options: { query: { workspaceId: 'ws/a', repoId: 'repo/a' }, signal: controller.signal },
-      },
-      {
-        path: '/origins/gh_owner_repo/pull-requests/coworker-roster',
-        options: {
-          method: 'POST',
-          body: {
-            workspaceId: 'ws/a',
-            repoId: 'repo/a',
-            id: '123',
-            displayName: 'Mona Dev',
-            email: 'mona@example.invalid',
-            avatarUrl: 'https://avatars.example.invalid/u/123',
-          },
-          signal: controller.signal,
-        },
-      },
-      {
-        path: '/origins/gh_owner_repo/pull-requests/coworker-roster/Pat%20Dev',
-        options: { method: 'DELETE', query: { workspaceId: 'ws/a', repoId: 'repo/a' }, signal: controller.signal },
-      },
-    ]);
-  });
-
-  it('encodes displayName fallback keys when removing Team roster entries by origin', async () => {
-    const adapter = createMockAdapter({ entries: [] });
-    const client = new PullRequestsClient(adapter);
-
-    await client.removeCoworkerFromRosterForOrigin('gh_owner_repo', 'Pat Dev', {
-      workspaceId: 'ws/a',
-      repoId: 'repo/a',
-    });
-
-    expect(adapter.calls).toEqual([
-      {
-        path: '/origins/gh_owner_repo/pull-requests/coworker-roster/Pat%20Dev',
-        options: { method: 'DELETE', query: { workspaceId: 'ws/a', repoId: 'repo/a' }, signal: undefined },
-      },
-    ]);
-  });
-
-  it('searches Team coworker candidates with workspace scope and bounded query options', async () => {
-    const adapter = createMockAdapter({ candidates: [] });
-    const client = new PullRequestsClient(adapter);
-    const controller = new AbortController();
-
-    await client.searchCoworkerCandidatesForOrigin('gh_owner_repo', {
-      workspaceId: 'ws/a',
-      repoId: 'repo/a',
-      query: 'mo',
-      status: 'open',
-      scope: 'all',
-      top: 25,
-      includeRoster: true,
-    }, { signal: controller.signal });
-
-    expect(adapter.calls).toEqual([
-      {
-        path: '/origins/gh_owner_repo/pull-requests/coworker-candidates',
-        options: {
-          query: {
-            workspaceId: 'ws/a',
-            repoId: 'repo/a',
-            query: 'mo',
-            status: 'open',
-            scope: 'all',
-            top: 25,
-            includeRoster: 'true',
-          },
-          signal: controller.signal,
-        },
-      },
-    ]);
-  });
-
   it('omits force query param when not true', async () => {
     const adapter = createMockAdapter({});
     const client = new PullRequestsClient(adapter);
@@ -297,7 +193,6 @@ describe('PullRequestsClient', () => {
 
     await client.listForOrigin('gh_owner_repo', { workspaceId: 'ws1', repoId: 'r1', status: 'open' }, { signal: controller.signal });
     await client.getForOrigin('gh_owner_repo', '10', options);
-    await client.searchCoworkerCandidatesForOrigin('gh_owner_repo', { workspaceId: 'ws1', repoId: 'r1', query: 'mo' }, { signal: controller.signal });
     await client.getDiffForOrigin('gh_owner_repo', '10', options);
 
     for (const call of adapter.calls) {
@@ -313,7 +208,6 @@ describe('PullRequestsClient', () => {
 
     await client.listForOrigin('gh_owner_repo', { workspaceId: 'ws1', repoId: 'r1' });
     await client.getForOrigin('gh_owner_repo', '1', options);
-    await client.searchCoworkerCandidatesForOrigin('gh_owner_repo', { workspaceId: 'ws1', repoId: 'r1', query: 'mo' });
     await client.getDiffForOrigin('gh_owner_repo', '1', options);
 
     for (const call of adapter.calls) {
@@ -497,37 +391,6 @@ describe('PullRequestsClient', () => {
     ]);
   });
 
-  it('autoClassifyTeamForOrigin sends POST with origin metadata and loaded PR payload', async () => {
-    const adapter = createMockAdapter({ started: 1 });
-    const client = new PullRequestsClient(adapter);
-
-    await client.autoClassifyTeamForOrigin('gh_owner_repo', {
-      pullRequests: [
-        { number: 42, status: 'open', headSha: 'abc123', author: { id: 'u1', displayName: 'Mona Dev' } },
-      ],
-    }, {
-      workspaceId: 'ws/a',
-      repoId: 'repo/a',
-    });
-
-    expect(adapter.calls).toEqual([
-      {
-        path: '/origins/gh_owner_repo/pull-requests/team-auto-classification',
-        options: {
-          method: 'POST',
-          body: {
-            workspaceId: 'ws/a',
-            repoId: 'repo/a',
-            pullRequests: [
-              { number: 42, status: 'open', headSha: 'abc123', author: { id: 'u1', displayName: 'Mona Dev' } },
-            ],
-          },
-          signal: undefined,
-        },
-      },
-    ]);
-  });
-
   it('gets and saves review progress through origin routes', async () => {
     const adapter = createMockAdapter({ reviewedFiles: [], visitedFiles: [] });
     const client = new PullRequestsClient(adapter);
@@ -600,104 +463,4 @@ describe('PullRequestsClient', () => {
 
   // ── PR suggestions ──────────────────────────────────────────
 
-  it('getSuggestionsForOrigin sends GET to origin suggestions endpoint', async () => {
-    const adapter = createMockAdapter({ suggestions: [], rankedAt: null });
-    const client = new PullRequestsClient(adapter);
-
-    await client.getSuggestionsForOrigin('gh_owner_repo', {
-      workspaceId: 'ws/a',
-      repoId: 'repo/a',
-    });
-
-    expect(adapter.calls).toEqual([
-      {
-        path: '/origins/gh_owner_repo/pull-requests/suggestions',
-        options: {
-          query: {
-            workspaceId: 'ws/a',
-            repoId: 'repo/a',
-          },
-          signal: undefined,
-        },
-      },
-    ]);
-  });
-
-  it('refreshSuggestionsForOrigin sends POST to origin suggestions/refresh endpoint', async () => {
-    const adapter = createMockAdapter({ suggestions: [{ prNumber: 1, score: 90 }], rankedAt: '2026-01-01' });
-    const client = new PullRequestsClient(adapter);
-
-    await client.refreshSuggestionsForOrigin('gh_owner_repo', {
-      workspaceId: 'ws/a',
-      repoId: 'repo/a',
-    });
-
-    expect(adapter.calls).toEqual([
-      {
-        path: '/origins/gh_owner_repo/pull-requests/suggestions/refresh',
-        options: {
-          method: 'POST',
-          query: {
-            workspaceId: 'ws/a',
-            repoId: 'repo/a',
-          },
-          signal: undefined,
-        },
-      },
-    ]);
-  });
-
-  it('refreshReviewHistoryForOrigin sends POST to origin review-history/refresh endpoint', async () => {
-    const adapter = createMockAdapter({ reviews: [], fetchedAt: '2026-01-01' });
-    const client = new PullRequestsClient(adapter);
-
-    await client.refreshReviewHistoryForOrigin('gh_owner_repo', {
-      workspaceId: 'ws/a',
-      repoId: 'repo/a',
-    });
-
-    expect(adapter.calls).toEqual([
-      {
-        path: '/origins/gh_owner_repo/pull-requests/review-history/refresh',
-        options: {
-          method: 'POST',
-          query: {
-            workspaceId: 'ws/a',
-            repoId: 'repo/a',
-          },
-          signal: undefined,
-        },
-      },
-    ]);
-  });
-
-  it('getSuggestionsForOrigin forwards abort signal', async () => {
-    const adapter = createMockAdapter({ suggestions: [], rankedAt: null });
-    const client = new PullRequestsClient(adapter);
-    const controller = new AbortController();
-
-    await client.getSuggestionsForOrigin('gh_owner_repo', { workspaceId: 'ws1', signal: controller.signal });
-
-    expect(adapter.calls[0].options?.signal).toBe(controller.signal);
-  });
-
-  it('refreshSuggestionsForOrigin forwards abort signal', async () => {
-    const adapter = createMockAdapter({ suggestions: [], rankedAt: null });
-    const client = new PullRequestsClient(adapter);
-    const controller = new AbortController();
-
-    await client.refreshSuggestionsForOrigin('gh_owner_repo', { workspaceId: 'ws1', signal: controller.signal });
-
-    expect(adapter.calls[0].options?.signal).toBe(controller.signal);
-  });
-
-  it('refreshReviewHistoryForOrigin forwards abort signal', async () => {
-    const adapter = createMockAdapter({ reviews: [], fetchedAt: null });
-    const client = new PullRequestsClient(adapter);
-    const controller = new AbortController();
-
-    await client.refreshReviewHistoryForOrigin('gh_owner_repo', { workspaceId: 'ws1', signal: controller.signal });
-
-    expect(adapter.calls[0].options?.signal).toBe(controller.signal);
-  });
 });

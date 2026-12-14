@@ -1196,7 +1196,6 @@ features default off.
 | Flag | Accessor | Default |
 |---|---|---|
 | `workItems.sync.enabled` | — | Usable sync UI only when `workItems.hierarchy.enabled` is also true |
-| `pullRequests.autoClassifyTeam` | `pullRequestsAutoClassifyTeamEnabled` | off |
 | `features.gitWorktreeExecution` | `isGitWorktreeExecutionEnabled()` | off |
 | `features.explorerEditorTabs` | `isExplorerEditorTabsEnabled()` | on |
 | `features.schedulerDelayHint` | `isSchedulerDelayHintEnabled()` | on |

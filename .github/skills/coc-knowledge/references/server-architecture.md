@@ -348,8 +348,8 @@ table (`storage/document-collection.ts`: collection, workspace id, id, JSON) ins
 their own JSON files. Group pins (`group-pins`), group folder assignments (`group-folders`)
 and the machine-global remote server registry (`remote-servers`) and Teams bridge attempt
 history (`teams-attempts`, one record per attempt) use it, with workspace id `''` for global records.
-PR review progress (`review-progress`), recently opened PRs (`recent-opened-prs`, newest 10 per
-scope) and the PR Team roster (`pr-coworker-roster`) key records by PR storage id (origin id); PR
+PR review progress (`review-progress`) and recently opened PRs (`recent-opened-prs`, newest 10 per
+scope) key records by PR storage id (origin id); PR
 route handlers build these stores from the process store's database. The delegated-job ledger
 (`delegated-jobs`) keeps each parent workspace's whole ledger in one record so every read
 re-validates all rows; its legacy file is imported only when valid, otherwise reads fail closed.

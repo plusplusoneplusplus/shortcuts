@@ -630,18 +630,7 @@ export function registerAllRoutes(routes: Route[], opts: RegisterRoutesOptions):
     repoTreeService.trackWorkspaces(store);
     registerRepoRoutes(routes, dataDir, repoTreeService, undefined, () =>
         (opts.runtimeConfigService?.config ?? opts.resolvedConfig)?.features?.explorerDelete !== false);
-    const isPullRequestTeamAutoClassificationEnabled = (): boolean => {
-        const config = opts.runtimeConfigService?.config ?? opts.resolvedConfig;
-        return config?.pullRequests?.enabled === true
-            && config.pullRequests?.autoClassifyTeam === true
-            && config.features?.focusedDiff === true;
-    };
-    const pullRequestActions = registerPrRoutes(routes, dataDir, repoTreeService, store, resolvedAiService, {
-        store,
-        bridge,
-        prepareTaskForEnqueue: prepareEnqueueTask,
-        getEnabled: isPullRequestTeamAutoClassificationEnabled,
-    });
+    const pullRequestActions = registerPrRoutes(routes, dataDir, repoTreeService, store);
     // Focused-diff classification routes — always registered so the feature
     // can be toggled live via admin config. The SPA gates the UI based on
     // runtime config; having the routes present when disabled is harmless.
@@ -1523,11 +1512,7 @@ export function registerAllRoutes(routes: Route[], opts: RegisterRoutesOptions):
                         workspaceId,
                         repoId: workspaceId,
                         store,
-                        bridge,
                         service: repoTreeService,
-                        suggestionsEnabled: config.pullRequests?.suggestions === true,
-                        autoClassifyTeamEnabled: isPullRequestTeamAutoClassificationEnabled(),
-                        prepareTaskForEnqueue: prepareEnqueueTask,
                     })
                     : Promise.resolve(),
                 warmWorkItemWorkspaceCache({

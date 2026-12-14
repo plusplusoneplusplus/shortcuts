@@ -937,9 +937,7 @@ exported and unit-tested but are mounted nowhere.
 
 The right-panel add-tab menu opens the existing PR queue/detail screen for one
 concrete owner. Panel-local selection and owner-qualified routes follow
-[shell routing](shell.md#workspace-panel-resources). Enabled by default via `pullRequests.enabled`. Admin → Configure → Features exposes
-`pullRequests.suggestions` and `pullRequests.autoClassifyTeam`, both disabled by
-default, through runtime config helpers.
+[shell routing](shell.md#workspace-panel-resources). Enabled by default via `pullRequests.enabled`.
 
 List load, refresh, and open-by-number validation use
 `client.pullRequests.listForOrigin` / `getForOrigin` against
@@ -949,17 +947,8 @@ origin.
 
 ### Queue rail and filters
 
-Filters: All, Mine, Team, Blocked, Ready, plus the optional For You pill.
-
-**Team** reads the origin-scoped coworker roster through `coc-client` and requests
-`scope=team`. The server fetches provider `scope=all`, supplements with best-effort
-per-roster-member queries (`login` when present, otherwise provider id), filters by the
-roster **before** pagination, and returns the filtered total. Roster chips toggle for
-transient in-session narrowing, are removed through the roster API, or are extended via
-a debounced combobox searching repo PR authors at
-`/api/origins/:originId/pull-requests/coworker-candidates`. The count badge reflects
-the server-filtered loaded set, so roster matches beyond the current page appear after
-Load more.
+Filters: All, Mine, Blocked, Ready. All and Mine map to provider `scope=all` / `scope=mine`;
+Blocked and Ready narrow the loaded Mine list client-side.
 
 The rail's open-by-number/URL input validates through the origin PR detail API, records
 opens at `/api/origins/:originId/pull-requests/recent-opened`, and lists them in a
@@ -976,30 +965,17 @@ rather than mock data.
 
 The PR list route is backed by a server-side cache that can be proactively warmed for
 the active workspace. Background warming reuses the tab's provider list and diff-stat
-enrichment path, refreshes the default `open`/`mine` list without clearing stale data
-on failure, and reads cached suggestions when PR suggestions are enabled.
+enrichment path and refreshes the default `open`/`mine` list without clearing stale data
+on failure.
 
-### Team auto-classification
-
-With Pull Requests, focused diff, and Team auto-classification all enabled, PR list
-load/refresh and active-workspace background warming ask the server to enqueue at most
-**10** missing low-priority classifications for loaded open Team PRs having a
-`headSha`, skipping cached or running ones via the origin-scoped classify-diff store
-and pending markers, and reading the origin-scoped Team roster.
+### Diff classification
 
 PR file-list and pop-out classify controls build classification keys from the selected
 workspace, repo, and canonical origin, then trigger and poll
 `/api/origins/:originId/classify-diff`, so on-demand classifications share state across
-same-origin clones. The Team toolbar reads
-`/api/origins/:originId/classify-diff/batch-status` for loaded Team PR identifiers and
-shows disabled/idle/queueing/running/ready status plus cached/running/missing counts,
-adding row-level badges without changing filters, grouping, ordering, or risk tiers.
-Its classify-now action posts to
-`/api/origins/:originId/pull-requests/team-auto-classification` with workspace/repo
-metadata, so manual requests share the server cap and skip logic instead of
-client-side POST loops.
+same-origin clones.
 
-### Detail, pop-outs, and suggestions
+### Detail and pop-outs
 
 The detail overview renders a deterministic review-summary card from the PR
 description, parsed/provider diff stats, checks, reviewers, and comment threads, with
@@ -1036,10 +1012,3 @@ The paired-content endpoint reads both snapshots
 from local objects first and falls back to the provider REST API
 (`IPullRequestsService.getFileBytes`, connected account); Rust parses supplied patch metadata for decoded original paths
 and file existence. Binary, symlink, and over-10MB files return no text.
-
-PR review suggestions sit behind `pullRequests.suggestions`. The For You filter's
-generate/refresh action first refreshes origin-scoped review history via
-`/api/origins/:originId/pull-requests/review-history/refresh`, then ranks open PRs via
-`/api/origins/:originId/pull-requests/suggestions/refresh` and caches the result under
-the same origin. The UI shows inline progress, empty-state guidance, and recovery
-messages for missing review history or provider errors.

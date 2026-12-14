@@ -319,24 +319,6 @@ export const CONFIG_SPEC = {
                 testId: 'toggle-pull-requests-enabled',
             },
         }),
-        /** AI-suggested reviews: surfaces a ranked "For You" section in the PR queue. Disabled by default. */
-        suggestions: bool({
-            default: false, runtime: 'live', runtimeFlag: 'pullRequestsSuggestionsEnabled',
-            ui: {
-                group: 'devTools', order: 40, label: 'PR Review Suggestions', dependsOn: 'pullRequests.enabled',
-                hint: "AI-ranked suggestions for which open PRs to review, based on your review history. Adds a 'For You' filter pill to the PR queue.",
-                testId: 'toggle-pull-requests-suggestions-enabled',
-            },
-        }),
-        /** Automatically classify open Team PR diffs. Disabled by default. */
-        autoClassifyTeam: bool({
-            default: false, runtime: 'live', runtimeFlag: 'pullRequestsAutoClassifyTeamEnabled',
-            ui: {
-                group: 'devTools', order: 50, label: 'Auto-classify Team PRs', dependsOn: 'pullRequests.enabled',
-                hint: 'Automatically queues lightweight diff classification for open Pull Requests tab Team roster PRs.',
-                testId: 'toggle-pull-requests-auto-classify-team-enabled',
-            },
-        }),
     },
     /** Servers configuration (multi-server connection manager). */
     servers: {

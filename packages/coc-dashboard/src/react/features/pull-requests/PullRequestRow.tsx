@@ -18,8 +18,6 @@ import { deriveQueueRisk, formatTimestamp } from './pr-utils';
 import type { PullRequest, QueueRiskBadge } from './pr-utils';
 import { type PullRequestContextDragPayload, writePointerContextDragData } from '../chat/sessionContextDrag';
 
-export type PrClassificationBadgeStatus = 'ready' | 'running' | 'missing';
-
 interface PullRequestRowProps {
     pr: PullRequest;
     onClick: () => void;
@@ -43,12 +41,8 @@ interface PullRequestRowProps {
      * derived from real diff stats.
      */
     risk?: QueueRiskBadge;
-    /** When true, show a ⭐ badge indicating this PR is AI-suggested for the user. */
-    isSuggested?: boolean;
     /** Pointer-only context payload used by chat/task composer drag targets. */
     sessionContextPayload?: PullRequestContextDragPayload | null;
-    /** Lightweight Team auto-classification status for this loaded PR. */
-    classificationStatus?: PrClassificationBadgeStatus;
 }
 
 const RISK_LABEL: Record<QueueRiskBadge, string> = {
@@ -56,24 +50,6 @@ const RISK_LABEL: Record<QueueRiskBadge, string> = {
     med: 'Med',
     high: 'High',
     unknown: 'N/A',
-};
-
-const CLASSIFICATION_BADGE: Record<PrClassificationBadgeStatus, { label: string; ariaLabel: string; className: string }> = {
-    ready: {
-        label: 'AI ready',
-        ariaLabel: 'AI classification ready',
-        className: 'border-emerald-200 bg-emerald-50 text-emerald-700 dark:border-emerald-800 dark:bg-emerald-950/40 dark:text-emerald-200',
-    },
-    running: {
-        label: 'AI running',
-        ariaLabel: 'AI classification running',
-        className: 'border-blue-200 bg-blue-50 text-blue-700 dark:border-blue-800 dark:bg-blue-950/40 dark:text-blue-200',
-    },
-    missing: {
-        label: 'AI missing',
-        ariaLabel: 'AI classification missing',
-        className: 'border-gray-200 bg-gray-50 text-gray-600 dark:border-gray-700 dark:bg-gray-800 dark:text-gray-300',
-    },
 };
 
 function deriveDotState(pr: PullRequest, risk: QueueRiskBadge): QueueDotState {
@@ -93,9 +69,7 @@ export function PullRequestRow({
     compact,
     dotState,
     risk,
-    isSuggested,
     sessionContextPayload,
-    classificationStatus,
 }: PullRequestRowProps) {
     const effectiveRisk: QueueRiskBadge = risk ?? deriveQueueRisk(pr.diffStats);
     const effectiveDot: QueueDotState = dotState ?? deriveDotState(pr, effectiveRisk);
@@ -191,13 +165,6 @@ export function PullRequestRow({
                     className="pr-title block truncate text-[12px] font-semibold leading-[1.25] text-gray-900 dark:text-gray-100"
                     title={pr.title}
                 >
-                    {isSuggested && (
-                        <span
-                            className="pr-suggested-badge mr-0.5 text-yellow-500"
-                            data-testid="pr-suggested-badge"
-                            aria-label="Suggested for you"
-                        >⭐</span>
-                    )}
                     {pr.title}
                 </span>
                 <div className="pr-meta mt-px flex items-center gap-1 text-[11px] leading-[1.3] text-gray-500 dark:text-gray-400">
@@ -217,20 +184,6 @@ export function PullRequestRow({
                 </div>
             </div>
             <div className="flex flex-col items-end gap-1">
-                {classificationStatus && (
-                    <span
-                        className={cn(
-                            'inline-flex h-[18px] max-w-[74px] items-center rounded-full border px-1.5 text-[10px] font-semibold leading-none',
-                            CLASSIFICATION_BADGE[classificationStatus].className,
-                        )}
-                        data-testid="pr-classification-badge"
-                        data-classification-status={classificationStatus}
-                        aria-label={CLASSIFICATION_BADGE[classificationStatus].ariaLabel}
-                        title={CLASSIFICATION_BADGE[classificationStatus].ariaLabel}
-                    >
-                        {CLASSIFICATION_BADGE[classificationStatus].label}
-                    </span>
-                )}
                 <span
                     className={cn(
                         'pr-risk inline-flex h-[18px] min-w-[38px] items-center justify-center rounded-full px-1.5 text-[10px] font-bold uppercase tracking-normal leading-none',
