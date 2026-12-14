@@ -1351,7 +1351,7 @@ function InterruptedTurnBanner({ reason, onContinue, action }: { reason?: string
                 </div>
                 <div className="text-[12.5px] leading-snug text-[#2c2f33] dark:text-[#cccccc]">
                     {stopped
-                        ? 'You stopped this turn before it finished. Its partial reply is kept below; send a follow-up to continue.'
+                        ? 'You stopped this turn before it finished. Anything it wrote is kept; send a follow-up to continue.'
                         : 'This turn timed out before completion. The transcript and tool history below are preserved for display and audit; send a new follow-up to continue or retry.'}
                 </div>
                 {reason && !stopped && (

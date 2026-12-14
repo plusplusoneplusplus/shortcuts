@@ -947,17 +947,20 @@ export class FollowUpExecutor extends ChatBaseExecutor {
             }
 
             const partial = this.capturePartialTurn(processId);
+            // A reply the user stopped is kept (even empty) with the Stopped
+            // marker, never as an "Error: … aborted" line.
+            const keepPartial = partial.hasPartial || turnAbort.signal.aborted;
 
             await this.appendFinalConversationTurn(
                 processId,
                 (turnIndex) => {
                     return {
                         role: 'assistant' as const,
-                        content: partial.hasPartial ? partial.content : `Error: ${errorMsg}`,
+                        content: keepPartial ? partial.content : `Error: ${errorMsg}`,
                         timestamp: new Date(),
                         turnIndex,
                         timeline: partial.hasPartial ? partial.timeline : [],
-                        ...(partial.hasPartial ? { interrupted: true, interruptionReason: turnAbort.signal.aborted ? USER_STOP_INTERRUPTION_REASON : errorMsg } : {}),
+                        ...(keepPartial ? { interrupted: true, interruptionReason: turnAbort.signal.aborted ? USER_STOP_INTERRUPTION_REASON : errorMsg } : {}),
                         ...(partial.hasPartial && partial.suggestions ? { suggestions: partial.suggestions } : {}),
                         ...(turnSource ? { turnSource } : {}),
                         ...turnProviderAttribution(sessionProvider, turnSegmentId),

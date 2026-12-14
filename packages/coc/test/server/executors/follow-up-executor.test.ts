@@ -886,6 +886,27 @@ describe('FollowUpExecutor', () => {
         expect(lastTurn?.interruptionReason).toBe(USER_STOP_INTERRUPTION_REASON);
     });
 
+    it('keeps a reply stopped before any output as an empty Stopped turn, not an error line', async () => {
+        const inFlightTurns = new Map<string, any>();
+        sdkMocks.mockSendMessage.mockImplementation(async () => {
+            inFlightTurns.get('proc-stop-empty')!.controller.abort();
+            throw new Error('Copilot SDK error: Request aborted');
+        });
+        const proc = makeProcess({ id: 'proc-stop-empty' });
+        await store.addProcess(proc);
+
+        const executor = makeExecutor(store, { inFlightTurns } as any);
+        await executor.executeFollowUp('proc-stop-empty', 'msg');
+
+        const updated = store.processes.get('proc-stop-empty');
+        const lastTurn = updated?.conversationTurns?.at(-1);
+        expect(updated?.status).toBe('cancelled');
+        expect(lastTurn?.role).toBe('assistant');
+        expect(lastTurn?.content).toBe('');
+        expect(lastTurn?.interrupted).toBe(true);
+        expect(lastTurn?.interruptionReason).toBe(USER_STOP_INTERRUPTION_REASON);
+    });
+
     it('preserves partial streamed output as an interrupted turn when sendMessage times out', async () => {
         sdkMocks.mockSendMessage.mockImplementation(async (opts: any) => {
             opts.onStreamingChunk('Partial answer before timeout');
