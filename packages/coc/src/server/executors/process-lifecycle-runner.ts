@@ -72,6 +72,7 @@ import { cleanupChatAttachmentTempDir } from './chat-image-policy';
 import { buildLiveConversationCostEstimate } from '../processes/process-metadata-read-model';
 import { finalizeOrphanedProcess } from '../processes/finalize-orphaned-turn';
 import { turnProviderAttribution } from '../processes/active-provider-session';
+import { recordDetectedSandboxPullRequests } from '../sandboxes/sandbox-pr-record';
 import { bindDetectedPullRequestsForProcess } from '../processes/bind-detected-pull-requests';
 import type { FollowUpTurnOptions } from './follow-up-executor';
 import {
@@ -1276,6 +1277,13 @@ export class ProcessLifecycleRunner extends BaseExecutor {
                 processId,
                 (task.payload as any)?.workspaceId as string | undefined,
                 this.dataDir,
+            );
+            // A sandbox chat's PRs also go on its sandbox, whose host tracks
+            // their state and closes the sandbox once they merge or close.
+            await recordDetectedSandboxPullRequests(
+                this.store,
+                processId,
+                (task.payload as any)?.workspaceId as string | undefined,
             );
         }
     }

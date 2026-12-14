@@ -1388,11 +1388,16 @@ export function registerAllRoutes(routes: Route[], opts: RegisterRoutesOptions):
         });
         // Sandbox PRs merged or closed outside CoC (e.g. on GitHub) leave
         // "Ready for review" within a minute; dashboards re-list every 5s.
+        // Then sandboxes whose PRs have all merged or closed, and whose
+        // threads are idle, are closed (branch kept) so they free their slot.
         opts.backgroundScheduler?.register({
             id: 'sandboxes:pr-state',
             when: { every: SANDBOX_PR_STATE_POLL_MS },
             enabled: () => true,
-            run: async () => { await sandboxService.refreshPullRequestStates(); },
+            run: async () => {
+                await sandboxService.refreshPullRequestStates();
+                await sandboxService.releaseFinished();
+            },
         });
         // Local projects whose chats run in sandboxes (group.json runOn): on a
         // remote server, or on this one (runOn.serverId 'local').
