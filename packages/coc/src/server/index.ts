@@ -1388,7 +1388,7 @@ export { createDiffCommentKind, DiffCommentsManager } from './tasks/comments/dif
 export { createCommentOps } from './comments/comment-ops';
 
 // Preferences
-export { registerPreferencesRoutes, readPreferences, writePreferences, validatePreferences } from './preferences-handler';
+export { readPreferences, writePreferences, validatePreferences } from './preferences-handler';
 export type { UserPreferences } from './preferences-handler';
 
 // Prompts

@@ -54,6 +54,7 @@ import { gitPageInput } from '../../src/react/features/repo-detail/unified-right
 import { clearUnifiedPanelState, readUnifiedPanelState, writeUnifiedPanelState } from '../../src/react/features/repo-detail/unified-right-panel/unifiedPanelStore';
 import { EMPTY_UNIFIED_PANEL, activeTabId, openTab } from '../../src/react/features/repo-detail/unified-right-panel/unifiedPanelTabsModel';
 import type { PersistedGitView } from '../../src/react/features/git/repoGitTab/types';
+import { _clearRepoGroupGitViews } from '../../src/react/repos/repoGroupGitMemberSelection';
 
 const GROUP = 'group-frontend';
 const OTHER_GROUP = 'group-backend';
@@ -82,8 +83,14 @@ function tree(groupId: string, members: readonly RepoGroupMember[] | undefined, 
     );
 }
 
+/** The member whose Git list is shown (recent members stay mounted, hidden). */
 function mountedMember(): string | null {
-    return screen.queryByTestId('stub-repo-git-tab')?.getAttribute('data-workspace') ?? null;
+    const shown = document.querySelector('[data-testid^="repo-group-git-member-pane-"][data-shown="true"] [data-testid="stub-repo-git-tab"]');
+    return shown?.getAttribute('data-workspace') ?? null;
+}
+
+function mountedMembers(): string[] {
+    return screen.queryAllByTestId('stub-repo-git-tab').map(el => el.getAttribute('data-workspace') ?? '');
 }
 
 function pickMember(id: string) {
@@ -92,6 +99,7 @@ function pickMember(id: string) {
 }
 
 beforeEach(() => {
+    _clearRepoGroupGitViews();
     localStorage.clear();
     clearUnifiedPanelState();
     panelProps.length = 0;
@@ -171,7 +179,7 @@ describe('member resolution', () => {
 });
 
 describe('changing member', () => {
-    it('points the page at the new member’s history and drops the old view', async () => {
+    it('lands the page on the new member’s Branch changes and drops the old view', async () => {
         openGitPage({ gitMemberId: 'repo-a', view: { type: 'commit-file', hash: 'abc1234', filePath: 'src/a.ts' } });
         render(tree(GROUP, [member('repo-a'), member('repo-b')]));
         await act(async () => {});
@@ -179,9 +187,42 @@ describe('changing member', () => {
         pickMember('repo-b');
         await act(async () => {});
 
-        expect(gitPageUrl()).toBe('coc://git/member/repo-b');
+        expect(gitPageUrl()).toBe('coc://git/member/repo-b/branch-range');
         expect(mountedMember()).toBe('repo-b');
         expect(JSON.parse(localStorage.getItem(MEMBER_STATE_KEY) ?? '{}')[GROUP]).toBe('repo-b');
+    });
+
+    it('returns to what a member last showed, its list still mounted', async () => {
+        openGitPage({ gitMemberId: 'repo-a', view: { type: 'commit-file', hash: 'abc1234', filePath: 'src/a.ts' } });
+        render(tree(GROUP, [member('repo-a'), member('repo-b')]));
+        await act(async () => {});
+
+        fireEvent.click(screen.getByTestId('repo-group-git-member-chip-repo-b'));
+        await act(async () => {});
+        expect(mountedMember()).toBe('repo-b');
+        // repo-a's list stays mounted, hidden, with its own address props frozen.
+        expect(mountedMembers().sort()).toEqual(['repo-a', 'repo-b']);
+        const hiddenA = panelProps.filter(props => props.workspaceId === 'repo-a').at(-1)!;
+        expect(hiddenA.active).toBe(false);
+        expect(hiddenA.onViewChange).toBeUndefined();
+        expect(hiddenA.detailActive).toBe(false);
+        expect(hiddenA.restoreView).toEqual({ type: 'commit-file', hash: 'abc1234', filePath: 'src/a.ts' });
+
+        fireEvent.click(screen.getByTestId('repo-group-git-member-chip-repo-a'));
+        await act(async () => {});
+        expect(gitPageUrl()).toBe('coc://git/member/repo-a/abc1234/src%2Fa.ts');
+        expect(mountedMember()).toBe('repo-a');
+    });
+
+    it('names the shown repo in the Git page tab label', async () => {
+        openGitPage({ gitMemberId: 'repo-a' });
+        render(tree(GROUP, [member('repo-a', { name: 'shortcuts' }), member('repo-b', { name: 'skiff' })]));
+        await act(async () => {});
+        const label = () => readUnifiedPanelState(GROUP).workspaceTabs.find(tab => tab.resourceId === 'coc-git')?.label;
+        expect(label()).toBe('Git · shortcuts');
+        fireEvent.click(screen.getByTestId('repo-group-git-member-chip-repo-b'));
+        await act(async () => {});
+        expect(label()).toBe('Git · skiff');
     });
 
     it('switches the remembered member when no Git page is open', async () => {
@@ -236,7 +277,7 @@ describe('an explicit member the group cannot show', () => {
         pickMember('repo-a');
         await act(async () => {});
 
-        expect(gitPageUrl()).toBe('coc://git/member/repo-a');
+        expect(gitPageUrl()).toBe('coc://git/member/repo-a/branch-range');
         expect(mountedMember()).toBe('repo-a');
     });
 

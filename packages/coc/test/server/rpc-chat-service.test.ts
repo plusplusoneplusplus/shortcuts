@@ -325,6 +325,31 @@ describe('Connect RPC: ChatService', () => {
         expect(summaryScopes).toEqual([]);
     });
 
+    it('lists messages from one history page only, clamping big page sizes', async () => {
+        const real = { getProcess: store.getProcess, getProcessHistory: store.getProcessHistory };
+        const limits: Array<number | undefined> = [];
+        let fullReads = 0;
+        Object.assign(store, {
+            getProcess: async (id: string) => { fullReads++; return real.getProcess.call(store, id); },
+            getProcessHistory: async (id: string, ws: string | undefined, options: { limit?: number; beforeTurnIndex?: number } = {}) => {
+                limits.push(options.limit);
+                return real.getProcessHistory.call(store, id, ws, options);
+            },
+        });
+        try {
+            // A long chat's first page must not read every turn (it cost ~0.5 s on a 3,111-message chat).
+            expect((await chats().listMessages({ chatId: 'g1', pageSize: 1 })).messages.map(m => m.id)).toEqual(['t1']);
+            // The store pages at most 200 turns; 1000 used to fail with an internal error.
+            expect((await chats().listMessages({ chatId: 'g1', pageSize: 1000 })).messages.map(m => m.id)).toEqual(['t0', 't1']);
+            expect((await chats().listMessages({ chatId: 'g1', pageToken: 'junk' })).messages.length).toBe(2);
+            await expect(chats().listMessages({ chatId: 'nope' })).rejects.toMatchObject({ code: Code.NotFound });
+            expect(limits).toEqual([1, 200, 20, 20]);
+            expect(fullReads).toBe(0);
+        } finally {
+            Object.assign(store, real);
+        }
+    });
+
     it('creates a thread in a project that has a project chat, through the queue', async () => {
         const { chat, message } = await chats().createChat({ projectId: PROJECT, text: 'Add tests', model: { provider: 'copilot', model: 'gpt-5', effort: 'high' } });
         expect(rest[0]).toMatchObject({ method: 'POST', url: '/api/queue', body: { type: 'chat', payload: { kind: 'chat', prompt: 'Add tests', workspaceId: PROJECT, provider: 'copilot', model: 'gpt-5', reasoningEffort: 'high' } } });
