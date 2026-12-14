@@ -247,6 +247,14 @@ describe('Connect RPC: ChatService', () => {
         expect(inbox.chats.map(c => c.id).sort()).toEqual(['g2', 't1']);
     });
 
+    it('lists only pinned chats outside any project with pinned_only', async () => {
+        addProcess({ id: 't-pinned', workspaceId: PROJECT, title: 'Pinned thread', parentProcessId: 'orch', pinnedAt: '2026-12-12T21:00:00Z' });
+        const sidebar = await chats().listChats({ pinnedOnly: true, includeDone: true });
+        expect(sidebar.chats.map(c => c.id)).toEqual(['g1']);
+        const everywhere = await chats().listChats({ allProjects: true, pinnedOnly: true, includeDone: true });
+        expect(everywhere.chats.map(c => c.id).sort()).toEqual(['g1', 't-pinned']);
+    });
+
     it('gets a chat with its model and pending question, and pages messages newest first', async () => {
         summaryScopes.length = 0;
         const { chat } = await chats().getChat({ id: 't1' });
