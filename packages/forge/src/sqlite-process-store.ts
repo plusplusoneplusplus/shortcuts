@@ -48,6 +48,7 @@ import { checkpointWal, initializeDatabase, type WalCheckpointResult } from './s
 const WAL_WATCH_MS = 5 * 60 * 1000;
 import { getLogger } from '@plusplusoneplusplus/coc-core/logger';
 import { computeMessagePreview } from './utils/message-preview';
+import { buildPromptPreview, INJECTED_PROMPT_BLOCK_TAGS } from '@plusplusoneplusplus/coc-shared/chat/visible-prompt-text';
 
 const logger = getLogger();
 
@@ -770,7 +771,36 @@ export class SqliteProcessStore implements ProcessStore {
         this.walWatch = setInterval(() => this.watchWal(), WAL_WATCH_MS);
         this.walWatch.unref?.();
 
+        this.repairInjectedPromptPreviews();
         this.native = new NativeProcessStore(this.db);
+    }
+
+    /**
+     * One-time repair for chats saved before previews dropped injected blocks.
+     * Their `prompt_preview` is the 80-character start of the hidden style,
+     * mode or skills block, so an untitled chat showed the block (or
+     * "Untitled chat") instead of what the user typed. Rebuilds those previews
+     * from `full_prompt`. A repaired row no longer starts with a block tag, so
+     * later starts find nothing to do. Never fails the store open.
+     */
+    private repairInjectedPromptPreviews(): void {
+        try {
+            const openTags = INJECTED_PROMPT_BLOCK_TAGS.map(tag => `<${tag}>`);
+            const where = openTags.map(() => 'substr(prompt_preview, 1, ?) = ?').join(' OR ');
+            const rows = this.db
+                .prepare(`SELECT id, full_prompt FROM processes WHERE ${where}`)
+                .all<{ id: string; full_prompt: string | null }>(...openTags.flatMap(tag => [tag.length, tag]));
+            if (rows.length === 0) return;
+            const update = this.db.prepare('UPDATE processes SET prompt_preview = ? WHERE id = ?');
+            this.db.transaction(() => {
+                for (const row of rows) {
+                    update.run(buildPromptPreview(row.full_prompt) || null, row.id);
+                }
+            })();
+            getLogger().info('sqlite-process-store', `Repaired ${rows.length} prompt preview(s) that started with an injected block`);
+        } catch (err) {
+            getLogger().warn('sqlite-process-store', `Prompt preview repair failed: ${err instanceof Error ? err.message : String(err)}`);
+        }
     }
 
     /**

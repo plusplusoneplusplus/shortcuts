@@ -44,3 +44,18 @@ export function chatDisplayTitle(source: ChatTitleSource | null | undefined): st
         || source?.title?.trim()
         || visiblePromptText(source?.promptPreview);
 }
+
+/** Longest stored prompt preview, in characters. */
+export const PROMPT_PREVIEW_MAX_LENGTH = 80;
+
+/**
+ * The stored `promptPreview` for a prompt: the user's own text, cut to
+ * {@link PROMPT_PREVIEW_MAX_LENGTH} characters. Injected blocks never count,
+ * so a long style block can't push the user's words out of the preview.
+ */
+export function buildPromptPreview(prompt: string | null | undefined): string {
+    const text = visiblePromptText(prompt);
+    return text.length > PROMPT_PREVIEW_MAX_LENGTH
+        ? text.substring(0, PROMPT_PREVIEW_MAX_LENGTH - 3) + '...'
+        : text;
+}
