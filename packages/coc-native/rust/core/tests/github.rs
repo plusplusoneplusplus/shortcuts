@@ -9,8 +9,8 @@ use std::sync::{Arc, Mutex};
 use std::thread;
 
 use coc_native_core::github::{
-    error_message, prepare, ErrorKind, GitHubClient, GitHubClientOptions, Json, RequestDefaults,
-    ResponseData,
+    error_message, graphql_error_message, prepare, prepare_graphql, ErrorKind, GitHubClient,
+    GitHubClientOptions, GraphqlError, Json, RequestDefaults, ResponseData,
 };
 
 fn fixture(name: &str) -> String {
@@ -457,4 +457,141 @@ async fn connection_failures_are_status_500_network_errors() {
     assert_eq!((error.status, error.kind), (500, ErrorKind::Network));
     assert!(error.response.is_none());
     assert!(!error.message.is_empty());
+}
+
+// ── GraphQL ──────────────────────────────────────────────────
+
+#[test]
+fn graphql_moves_non_option_keys_into_variables_in_caller_order() {
+    let request = prepare_graphql(
+        "query Q($q: String!) { viewer { login } }",
+        &json(
+            r#"{"q":"is:pr","first":5,"operationName":"Q","after":null,"headers":{"X-Extra":"1"}}"#,
+        ),
+        &defaults(Some("ghp_abc")),
+    )
+    .unwrap();
+    assert_eq!(request.prepared.method, "POST");
+    assert_eq!(request.prepared.url, "https://api.github.com/graphql");
+    assert_eq!(
+        request.prepared.body.as_deref(),
+        Some(
+            r#"{"query":"query Q($q: String!) { viewer { login } }","variables":{"q":"is:pr","first":5,"after":null},"operationName":"Q"}"#
+        )
+    );
+    assert_eq!(
+        request.prepared.headers,
+        vec![
+            ("accept".to_string(), "application/vnd.github.v3+json".to_string()),
+            ("user-agent".to_string(), "test-agent".to_string()),
+            ("x-extra".to_string(), "1".to_string()),
+            ("authorization".to_string(), "token ghp_abc".to_string()),
+            ("content-type".to_string(), "application/json; charset=utf-8".to_string()),
+        ]
+    );
+    // The options `GraphqlResponseError.request` carries keep `headers`.
+    assert_eq!(
+        request.options.get("headers").map(Json::stringify).as_deref(),
+        Some(r#"{"X-Extra":"1"}"#)
+    );
+}
+
+#[test]
+fn graphql_without_variables_sends_only_the_query() {
+    let request = prepare_graphql("{ viewer { login } }", &Json::Null, &defaults(None)).unwrap();
+    assert_eq!(request.prepared.body.as_deref(), Some(r#"{"query":"{ viewer { login } }"}"#));
+    let empty = prepare_graphql("{ x }", &json("{}"), &defaults(None)).unwrap();
+    assert_eq!(empty.prepared.body.as_deref(), Some(r#"{"query":"{ x }"}"#));
+}
+
+#[test]
+fn graphql_on_enterprise_posts_to_api_graphql() {
+    let mut ghes = defaults(None);
+    ghes.base_url = "https://ghe.example/api/v3".to_string();
+    let request = prepare_graphql("{ x }", &Json::Null, &ghes).unwrap();
+    assert_eq!(request.prepared.url, "https://ghe.example/api/graphql");
+    let override_base =
+        prepare_graphql("{ x }", &json(r#"{"baseUrl":"https://h/api/v3/"}"#), &defaults(None))
+            .unwrap();
+    assert_eq!(override_base.prepared.url, "https://h/api/graphql");
+}
+
+#[test]
+fn graphql_rejects_reserved_variable_names() {
+    for key in ["query", "method", "url"] {
+        let error = prepare_graphql("{ x }", &json(&format!(r#"{{"{key}":1}}"#)), &defaults(None))
+            .unwrap_err();
+        assert_eq!(error, format!("[@octokit/graphql] \"{key}\" cannot be used as variable name"));
+    }
+    assert!(prepare_graphql("{ x }", &json("[1]"), &defaults(None)).is_err());
+}
+
+#[test]
+fn graphql_error_messages_match_octokit() {
+    assert_eq!(
+        graphql_error_message(&json(r#"[{"message":"a"},{"type":"X"}]"#)),
+        "Request failed due to following response errors:\n - a\n - undefined"
+    );
+    assert_eq!(
+        graphql_error_message(&json("[]")),
+        "Request failed due to following response errors:\n"
+    );
+}
+
+#[tokio::test]
+async fn graphql_returns_data_errors_and_http_failures() {
+    let (base, recorded) = serve(vec![
+        reply(200, "application/json; charset=utf-8", r#"{"data":{"viewer":{"login":"octocat"}}}"#.to_string()),
+        Scripted {
+            status: 200,
+            headers: vec![("content-type", "application/json".to_string()), ("x-github-request-id", "abc".to_string())],
+            body: r#"{"data":{"search":null},"errors":[{"type":"RATE_LIMITED","message":"API rate limit exceeded"}]}"#.to_string(),
+        },
+        reply(401, "application/json; charset=utf-8", r#"{"message":"Bad credentials","documentation_url":"https://docs.github.com/graphql"}"#.to_string()),
+        reply(200, "text/plain", "ok".to_string()),
+    ]);
+    let client = client(&base);
+    let options = json(r#"{"q":"is:pr","first":1}"#);
+    let success = client.graphql("{ viewer { login } }", &options).await.unwrap().unwrap();
+    assert_eq!(
+        success.data.map(|d| d.stringify()).as_deref(),
+        Some(r#"{"viewer":{"login":"octocat"}}"#)
+    );
+    assert_eq!(success.response.status, 200);
+
+    let Err(GraphqlError::Response(error)) = client.graphql("{ x }", &options).await.unwrap()
+    else {
+        panic!("expected a GraphQL response error");
+    };
+    assert_eq!(
+        error.message,
+        "Request failed due to following response errors:\n - API rate limit exceeded"
+    );
+    assert_eq!(
+        error.request.stringify(),
+        r#"{"query":"{ x }","variables":{"q":"is:pr","first":1}}"#
+    );
+    assert_eq!(
+        error.errors().map(Json::stringify).as_deref(),
+        Some(r#"[{"type":"RATE_LIMITED","message":"API rate limit exceeded"}]"#)
+    );
+    assert_eq!(error.data().map(Json::stringify).as_deref(), Some(r#"{"search":null}"#));
+    assert!(error.headers.contains(&("x-github-request-id".to_string(), "abc".to_string())));
+
+    let Err(GraphqlError::Request(http)) = client.graphql("{ x }", &Json::Null).await.unwrap()
+    else {
+        panic!("expected an HTTP error");
+    };
+    assert_eq!((http.status, http.kind), (401, ErrorKind::Unauthorized));
+    assert_eq!(http.message, "Bad credentials - https://docs.github.com/graphql");
+
+    let text = client.graphql("{ x }", &Json::Null).await.unwrap().unwrap();
+    assert_eq!(text.data, None);
+
+    let recorded = recorded.lock().unwrap();
+    assert_eq!(recorded[0].request_line, "POST /graphql HTTP/1.1");
+    assert_eq!(
+        recorded[0].body,
+        r#"{"query":"{ viewer { login } }","variables":{"q":"is:pr","first":1}}"#
+    );
 }

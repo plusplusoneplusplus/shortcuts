@@ -18,12 +18,13 @@ vi.mock('@plusplusoneplusplus/coc-agent-sdk', async (importOriginal) => ({
     // (the bridge only calls `.get()`, defensively).
     sdkServiceRegistry: { get: () => undefined },
 }));
-vi.mock('@plusplusoneplusplus/coc-git-providers', () => ({
+vi.mock('@plusplusoneplusplus/coc-git-providers', async (importOriginal) => ({
     // The work-items import graph (work-item-commands -> azure-boards provider)
-    // pulls these in at module load. The full mock must stub them or the import
-    // graph throws on a missing export.
+    // and the PR query service pull these in at module load. The full mock must
+    // stub them or the import graph throws on a missing export.
     ADO_RESOURCE_ID: '499b84ac-1321-427f-aa17-267ca6975798',
     resolveAdoAccessTokenValue: vi.fn(),
+    PullRequestStatus: (await importOriginal<typeof import('@plusplusoneplusplus/coc-git-providers')>()).PullRequestStatus,
 }));
 
 vi.mock('fs', async () => {

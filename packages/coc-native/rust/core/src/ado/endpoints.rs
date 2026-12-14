@@ -125,6 +125,15 @@ pub const ENDPOINTS: &[Endpoint] = &[
         &["searchCriteria", "maxCommentLength", "$skip", "$top"],
     ),
     rest(
+        "git.getRepository",
+        "GET",
+        "git",
+        "225f7195-f9c7-4d14-ab28-a83f7ff77e1f",
+        "7.2-preview.2",
+        REPO_ROUTE,
+        &[],
+    ),
+    rest(
         "git.getPullRequestById",
         "GET",
         "git",

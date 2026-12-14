@@ -12,8 +12,8 @@ use std::sync::Arc;
 use std::time::Duration;
 
 use coc_native_core::github::{
-    GitHubClient as CoreClient, GitHubClientOptions, GitHubError, GitHubResponse, Json,
-    PreparedRequest, RateLimit, ResponseData,
+    GitHubClient as CoreClient, GitHubClientOptions, GitHubError, GitHubResponse, GraphqlError,
+    Json, PreparedRequest, RateLimit, ResponseData,
 };
 use napi::bindgen_prelude::{Buffer, Error, Result, Status};
 use napi_derive::napi;
@@ -89,6 +89,33 @@ pub struct GitHubRestResult {
     pub text: Option<String>,
     pub bytes: Option<Buffer>,
     pub error: Option<GitHubRestError>,
+}
+
+/// `GraphqlResponseError`: the server answered with an `errors` member.
+#[napi(object)]
+pub struct GitHubGraphqlResponseError {
+    /// `Request failed due to following response errors:\n - <message>...`
+    pub message: String,
+    /// The request options `graphql()` passed on (`query`, `variables`, ...),
+    /// as JSON text.
+    pub request: String,
+    /// The response headers, lowercase names.
+    pub headers: HashMap<String, String>,
+    /// The whole response body (`{ data, errors }`), as JSON text.
+    pub response: String,
+}
+
+/// One `octokit.graphql` call: its `data`, an HTTP failure, or GraphQL errors.
+#[napi(object)]
+pub struct GitHubGraphqlResult {
+    pub ok: bool,
+    /// The body's `data` member as JSON text; absent where JavaScript would
+    /// read `undefined` (no such member, or a body that is not JSON).
+    pub data: Option<String>,
+    /// The failed HTTP request (`ok: false`), as `request` reports it.
+    pub http_error: Option<GitHubRestResult>,
+    /// The response carried `errors`.
+    pub graphql_error: Option<GitHubGraphqlResponseError>,
 }
 
 fn request_dto(request: &PreparedRequest) -> GitHubRestRequest {
@@ -205,6 +232,63 @@ impl GitHubRestClient {
         let request =
             self.inner.prepare(&route, &params).map_err(|m| Error::new(Status::InvalidArg, m))?;
         Ok(request_dto(&request.redacted()))
+    }
+
+    /// The request `octokit.graphql(query, options)` would send, with the
+    /// token redacted. Sends nothing.
+    #[napi]
+    pub fn prepare_graphql(
+        &self,
+        query: String,
+        options: Option<String>,
+    ) -> Result<GitHubRestRequest> {
+        let options = parse_params(options)?;
+        let request = self
+            .inner
+            .prepare_graphql(&query, &options)
+            .map_err(|m| Error::new(Status::InvalidArg, m))?;
+        Ok(request_dto(&request.prepared.redacted()))
+    }
+
+    /// `octokit.graphql(query, options)`: `POST {baseUrl}/graphql` with
+    /// `{ query, variables }`. HTTP failures and GraphQL `errors` resolve with
+    /// `ok: false`; a forbidden variable name (`query`, `method`, `url`)
+    /// rejects with Octokit's message.
+    #[napi]
+    pub async fn graphql(
+        &self,
+        query: String,
+        options: Option<String>,
+    ) -> Result<GitHubGraphqlResult> {
+        let options = parse_params(options)?;
+        let inner = Arc::clone(&self.inner);
+        let outcome =
+            inner.graphql(&query, &options).await.map_err(|m| Error::new(Status::InvalidArg, m))?;
+        Ok(match outcome {
+            Ok(response) => GitHubGraphqlResult {
+                ok: true,
+                data: response.data.map(|data| data.stringify()),
+                http_error: None,
+                graphql_error: None,
+            },
+            Err(GraphqlError::Request(error)) => GitHubGraphqlResult {
+                ok: false,
+                data: None,
+                http_error: Some(error_result(error)),
+                graphql_error: None,
+            },
+            Err(GraphqlError::Response(error)) => GitHubGraphqlResult {
+                ok: false,
+                data: None,
+                http_error: None,
+                graphql_error: Some(GitHubGraphqlResponseError {
+                    message: error.message,
+                    request: error.request.stringify(),
+                    headers: error.headers.into_iter().collect(),
+                    response: error.response.stringify(),
+                }),
+            },
+        })
     }
 
     /// Send one request. HTTP and network failures resolve with `ok: false`.
