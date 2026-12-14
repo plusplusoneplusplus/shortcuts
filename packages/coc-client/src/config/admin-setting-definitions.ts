@@ -61,7 +61,7 @@ export type AdminSettingValueSpec =
 
 // ── UI specs (admin Features card) ────────────────────────────────────────────
 
-export type FeatureGroupId = 'dashboard' | 'uiGeneral' | 'uiChat' | 'editorFiles' | 'devTools' | 'workItems' | 'aiModes' | 'review' | 'infrastructure' | 'browserAutomation' | 'browserPages' | 'teamsBridge' | 'teamsOwnCommands' | 'teamsReactionDelegation' | 'teamsOutboundCompliance' | 'sandboxes' | 'voice';
+export type FeatureGroupId = 'dashboard' | 'uiGeneral' | 'uiChat' | 'editorFiles' | 'devTools' | 'workItems' | 'aiModes' | 'review' | 'infrastructure' | 'browserAutomation' | 'browserPages' | 'teamsMessages' | 'teamsBridge' | 'teamsOwnCommands' | 'teamsReactionDelegation' | 'teamsOutboundCompliance' | 'sandboxes' | 'voice';
 
 export interface FeatureGroupSpec {
     id: FeatureGroupId;
@@ -82,6 +82,7 @@ export const FEATURE_CARD_GROUPS: readonly FeatureGroupSpec[] = [
     { id: 'infrastructure', heading: 'Infrastructure', testId: 'feature-group-infrastructure' },
     { id: 'browserAutomation', heading: 'AI Browser Control', testId: 'feature-group-browser-automation' },
     { id: 'browserPages', heading: 'Pages & Previews', testId: 'feature-group-browser-pages' },
+    { id: 'teamsMessages', heading: 'Messages', testId: 'feature-group-teams-messages' },
     { id: 'teamsBridge', heading: 'Teams channel bridge', testId: 'feature-group-teams-bridge' },
     { id: 'teamsOwnCommands', heading: 'IC3 @coc own commands', testId: 'feature-group-teams-own-commands' },
     { id: 'teamsReactionDelegation', heading: 'Reaction delegation', testId: 'feature-group-teams-reaction-delegation' },
@@ -93,14 +94,14 @@ export const FEATURE_CARD_GROUPS: readonly FeatureGroupSpec[] = [
 export type AdminSettingBadge = 'restart' | 'experimental' | 'preview';
 
 /**
- * Admin page a registry toggle is rendered on. Every id except `'teams'`,
+ * Admin page a registry toggle is rendered on. Every id except `'teamsMessages'`, `'teams'`,
  * `'browser'`, `'sandboxes'` and `'voice'` mirrors the matching SPA Configure → Settings
- * `SettingsSubTab`; `'teams'` is the Connectors → Teams page, `'browser'` the Admin → Browser
+ * `SettingsSubTab`; `'teamsMessages'` is the Messages on/off card at the top of the Connectors → Teams page, `'teams'` the Teams features card below it, `'browser'` the Admin → Browser
  * page, `'sandboxes'` the Admin → Sandboxes page and `'voice'` the Admin → Voice page. Kept local so this module stays free of SPA imports.
  */
-export type FeatureSettingTab = 'ai' | 'chat' | 'appearance' | 'features' | 'integrations' | 'teams' | 'browser' | 'sandboxes' | 'voice';
+export type FeatureSettingTab = 'ai' | 'chat' | 'appearance' | 'features' | 'integrations' | 'teamsMessages' | 'teams' | 'browser' | 'sandboxes' | 'voice';
 
-export const FEATURE_SETTING_TABS: readonly FeatureSettingTab[] = ['ai', 'chat', 'appearance', 'features', 'integrations', 'teams', 'browser', 'sandboxes', 'voice'];
+export const FEATURE_SETTING_TABS: readonly FeatureSettingTab[] = ['ai', 'chat', 'appearance', 'features', 'integrations', 'teamsMessages', 'teams', 'browser', 'sandboxes', 'voice'];
 
 export interface AdminSettingUiSpec {
     /** Settings tab the row renders on. Defaults to `'features'` when omitted. */
