@@ -100,6 +100,56 @@ describe('useProjectChats on a slow server', () => {
         expect(reads[0].signal.aborted).toBe(false);
     });
 
+    it('is not loaded until the first read lands, then loaded even when empty', async () => {
+        const reads = slowReads();
+        const { result } = renderHook(() => useProjectChats('group-a', 'group-a'));
+        await act(async () => { await vi.advanceTimersByTimeAsync(PROJECT_CHATS_REFRESH_MS * 2); });
+        expect(result.current.loaded).toBe(false);
+        expect(result.current.chats).toEqual([]);
+
+        await act(async () => { reads[0].resolve({ summaries: [], total: 0 }); });
+        expect(result.current.loaded).toBe(true);
+        expect(result.current.chats).toEqual([]);
+    });
+
+    it('stays not loaded after a failed first read, and loads on retry', async () => {
+        const reads: Array<{ resolve: (value: unknown) => void; reject: (err: Error) => void }> = [];
+        summaries.mockImplementation(() => new Promise((resolve, reject) => { reads.push({ resolve, reject }); }));
+        const { result } = renderHook(() => useProjectChats('group-a', 'group-a'));
+        await act(async () => { reads[0].reject(new Error('timed out')); });
+        expect(result.current.loaded).toBe(false);
+        expect(result.current.error).toBe('timed out');
+
+        act(() => { result.current.refresh(); });
+        await act(async () => { reads[1].resolve({ summaries: own, total: own.length }); });
+        expect(result.current.loaded).toBe(true);
+        expect(result.current.error).toBeNull();
+        expect(result.current.chats.map(c => c.summary.id)).toEqual(['g1', 'm1']);
+    });
+
+    it('never shows the previous project\'s list or error after a switch', async () => {
+        const reads = slowReads();
+        const seen: Array<{ id: string; loaded: boolean; chats: string[] }> = [];
+        const { result, rerender } = renderHook(({ id }) => {
+            const state = useProjectChats(id, id);
+            seen.push({ id, loaded: state.loaded, chats: state.chats.map(c => c.summary.id) });
+            return state;
+        }, { initialProps: { id: 'group-a' } });
+        await act(async () => { reads[0].resolve({ summaries: own, total: own.length }); });
+        expect(result.current.loaded).toBe(true);
+
+        seen.length = 0;
+        rerender({ id: 'ws-1' });
+        // Every render for the new project, the very first included, is unloaded and empty.
+        expect(seen.length).toBeGreaterThan(0);
+        expect(seen.every(s => s.id === 'ws-1' && !s.loaded && s.chats.length === 0)).toBe(true);
+        expect(result.current.error).toBeNull();
+
+        await act(async () => { reads[1].resolve({ summaries: [], total: 0 }); });
+        expect(result.current.loaded).toBe(true);
+        expect(result.current.chats).toEqual([]);
+    });
+
     it('aborts the read when the project changes', async () => {
         const reads = slowReads();
         const { rerender } = renderHook(({ id }) => useProjectChats(id, id), { initialProps: { id: 'group-a' } });
