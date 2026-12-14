@@ -11,13 +11,27 @@ import { applyRepoPreferencesLiveEffects, type RepoPreferencesLiveEffectsOptions
 import { applyGlobalPreferencesPatch, applyRepoPreferencesPatch } from '../preferences/merge-policy';
 import { readGlobalPreferences, readPreferences, readRepoPreferences, writePreferences, writeRepoPreferences } from '../preferences/repository';
 import type { GlobalPreferences, PerRepoPreferences } from '../preferences/schema';
+import { tasksCall } from './task-files';
+import type { TasksFileOps } from '../tasks/tasks-file-ops';
 
 export interface SettingServiceDeps extends RepoPreferencesLiveEffectsOptions {
     /** Holds preferences.json and the per-repo preference files. */
     dataDir: string;
     /** The config file behind SERVER scope. */
     runtimeConfig: Pick<RuntimeConfigService, 'getSnapshot' | 'updateConfig' | 'defaults'>;
+    /** WORKSPACE-scope `tasks.*` keys: the repo's task folders. */
+    tasks?: TasksFileOps;
 }
+
+/**
+ * WORKSPACE keys kept in the repo's task settings, not its preferences, and
+ * answered only when asked for by name: `tasks.folderPaths` (extra task
+ * folders, writable), `tasks.hasDefaultFolderPaths` and `tasks.rootPath`
+ * (read-only: folderPaths is the `.vscode/tasks` default; the repo's own task
+ * root).
+ */
+export const TASK_SETTING_KEYS = ['tasks.folderPaths', 'tasks.hasDefaultFolderPaths', 'tasks.rootPath'] as const;
+const isTaskKey = (k: string) => (TASK_SETTING_KEYS as readonly string[]).includes(k);
 
 const SOURCE: Record<string, SettingSource> = { default: SettingSource.DEFAULT, file: SettingSource.FILE, runtime: SettingSource.RUNTIME };
 const RUNTIME: Record<string, SettingRuntime> = {
@@ -86,6 +100,22 @@ export function createSettingService(deps: SettingServiceDeps): ServiceImpl<type
     const readPrefs = (scope: PrefsScope): GlobalPreferences | PerRepoPreferences =>
         scope.kind === 'user' ? readGlobalPreferences(deps.dataDir) : readRepoPreferences(deps.dataDir, scope.id);
 
+    const taskOps = (scope: PrefsScope): TasksFileOps => {
+        if (scope.kind !== 'repo') {throw new ConnectError('tasks.* settings are WORKSPACE settings', Code.InvalidArgument);}
+        if (!deps.tasks) {throw new ConnectError('task settings are not served here', Code.Unimplemented);}
+        return deps.tasks;
+    };
+    const taskValues = async (scope: PrefsScope, keys: string[]): Promise<Record<string, Value>> => {
+        const ops = taskOps(scope);
+        const settings = await tasksCall(() => ops.settings(scope.kind === 'repo' ? scope.id : ''));
+        const all: Record<string, unknown> = {
+            'tasks.folderPaths': settings.folderPaths,
+            'tasks.hasDefaultFolderPaths': settings.hasDefaultFolderPaths,
+            'tasks.rootPath': settings.taskRootPath,
+        };
+        return toValues(keys.map(k => [k, all[k]]));
+    };
+
     return {
         listSettingDefinitions(req) {
             if (req.scope && req.scope !== SettingScopeKind.SERVER) {return { definitions: [] };}
@@ -97,9 +127,13 @@ export function createSettingService(deps: SettingServiceDeps): ServiceImpl<type
             };
         },
 
-        getSettings(req) {
+        async getSettings(req) {
             if (req.scope?.kind === SettingScopeKind.SERVER) {return serverAnswer(deps.runtimeConfig.getSnapshot(), req.keys);}
-            return prefsAnswer(readPrefs(prefsScope(req.scope)), req.keys);
+            const scope = prefsScope(req.scope);
+            const taskKeys = req.keys.filter(isTaskKey);
+            const answer = prefsAnswer(readPrefs(scope), req.keys.filter(k => !isTaskKey(k)));
+            if (taskKeys.length === 0) {return answer;}
+            return { ...answer, values: { ...answer.values, ...await taskValues(scope, taskKeys) } };
         },
 
         async updateSettings(req) {
@@ -120,6 +154,24 @@ export function createSettingService(deps: SettingServiceDeps): ServiceImpl<type
             }
 
             const scope = prefsScope(req.scope);
+            const taskWrites = written.filter(([k]) => isTaskKey(k));
+            if (taskWrites.length > 0 || req.removeKeys.some(isTaskKey)) {
+                const readOnly = [...taskWrites.map(([k]) => k), ...req.removeKeys.filter(isTaskKey)].filter(k => k !== 'tasks.folderPaths');
+                if (readOnly.length) {throw new ConnectError(`read-only settings: ${readOnly.join(', ')}`, Code.InvalidArgument);}
+                const folderPaths = taskWrites.length ? taskWrites[0][1] : [];
+                if (!Array.isArray(folderPaths) || folderPaths.some(p => typeof p !== 'string')) {
+                    throw new ConnectError('tasks.folderPaths must be a list of strings', Code.InvalidArgument);
+                }
+                const ops = taskOps(scope);
+                await tasksCall(() => ops.setFolderPaths(scope.kind === 'repo' ? scope.id : '', folderPaths as string[]));
+                written.splice(0, written.length, ...written.filter(([k]) => !isTaskKey(k)));
+                const rest = req.removeKeys.filter(k => !isTaskKey(k));
+                if (written.length === 0 && rest.length === 0) {
+                    const answer = prefsAnswer(readPrefs(scope), []);
+                    return { ...answer, values: { ...answer.values, ...await taskValues(scope, [...TASK_SETTING_KEYS]) }, restartRequired: false };
+                }
+                req.removeKeys = rest;
+            }
             const values = Object.fromEntries(written);
             if (scope.kind === 'user') {
                 const file = readPreferences(deps.dataDir);

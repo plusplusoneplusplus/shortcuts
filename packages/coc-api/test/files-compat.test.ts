@@ -1,0 +1,53 @@
+import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { create } from '@bufbuild/protobuf';
+import { FileSchema, FileService, createCocClient, createCocTransport, createProjectFilesFacade, createRepoFilesFacade, repoTreeOf } from '../src';
+import { startMockCocServer, type MockCocServer } from '../src/mock';
+
+describe('files compat facades', () => {
+    let server: MockCocServer;
+    const rpc = () => createCocClient(FileService, createCocTransport({ baseUrl: server.url }));
+
+    beforeAll(async () => { server = await startMockCocServer({ port: 0, replyDelayMs: 0 }); });
+    afterAll(async () => { await server.close(); });
+
+    it('rebuilds nested tree entries from a depth-first listing', () => {
+        const f = (path: string, isDir = false) => create(FileSchema, { path, name: path.slice(path.lastIndexOf('/') + 1), isDir, size: 3n });
+        expect(repoTreeOf([f('src', true), f('src/a', true), f('src/a/x.ts'), f('src/b.ts'), f('README.md')], '')).toEqual([
+            { name: 'src', type: 'dir', path: 'src', children: [
+                { name: 'a', type: 'dir', path: 'src/a', children: [{ name: 'x.ts', type: 'file', size: 3, path: 'src/a/x.ts' }] },
+                { name: 'b.ts', type: 'file', size: 3, path: 'src/b.ts' },
+            ] },
+            { name: 'README.md', type: 'file', size: 3, path: 'README.md' },
+        ]);
+    });
+
+    it('answers the old Explorer shapes for a repo', async () => {
+        const repo = createRepoFilesFacade(rpc());
+        const top = await repo.tree('repo-shortcuts', { path: '.' });
+        expect(top.entries.map(e => [e.name, e.type])).toContainEqual(['media', 'dir']);
+        expect((await repo.listFiles('repo-shortcuts')).files).toContain('packages/coc-api/README.md');
+        expect(await repo.readBlob('repo-shortcuts', 'media/logo.png')).toMatchObject({ encoding: 'base64' });
+        const byName = await repo.searchFiles('repo-shortcuts', 'srvidx');
+        expect(byName.results[0]?.path).toBe('packages/coc/src/server/index.ts');
+        expect(byName.results[0]?.indices.length).toBeGreaterThan(0);
+        const byText = await repo.searchContent('repo-shortcuts', 'listen');
+        const hit = byText.matches[0]!;
+        expect(hit.text.slice(hit.startColumn, hit.endColumn).toLowerCase()).toBe('listen');
+        await repo.writeBlob('repo-shortcuts', 'README.md', 'hello');
+        expect((await repo.readBlob('repo-shortcuts', 'README.md')).content).toBe('hello');
+        await expect(repo.deleteEntry('repo-shortcuts', 'README.md')).resolves.toEqual({ success: true });
+    });
+
+    it('lists, writes, pins, moves and deletes project files', async () => {
+        const files = createProjectFilesFacade(rpc());
+        await files.createFolder('proj-coc', 'docs');
+        const written = await files.write('proj-coc', 'docs/a.txt', Buffer.from('hi').toString('base64'));
+        expect(written.entry).toMatchObject({ path: 'docs/a.txt', type: 'file' });
+        expect((await files.pin('proj-coc', 'docs/a.txt', true)).pinnedFiles).toContain('docs/a.txt');
+        expect((await files.move('proj-coc', 'docs/a.txt', 'docs/b.txt')).pinnedFiles).toContain('docs/b.txt');
+        const listed = await files.list('proj-coc', 'docs');
+        expect(listed.entries.map(e => e.path)).toEqual(['docs/b.txt']);
+        expect(listed.pinnedFiles).toContain('docs/b.txt');
+        expect((await files.remove('proj-coc', 'docs/b.txt')).pinnedFiles).not.toContain('docs/b.txt');
+    });
+});

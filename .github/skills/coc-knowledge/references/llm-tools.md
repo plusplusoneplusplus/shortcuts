@@ -38,7 +38,7 @@ via `GET/PUT /api/workspaces/:id/llm-tools-config`. Responses also carry
 session-context attachments can be dropped into composers. Names in `REMOVED_LLM_TOOL_NAMES`
 (`create_bug`, `get_work_item`, `create_update_work_item`) are filtered out of config responses
 and out of preferences when those are rewritten. Work items are managed exclusively through
-`work-item-routes.ts` and the dashboard; the shared `work-items/work-item-commands.ts` service
+`WorkItemService` (`work-item-routes.ts` handlers run in process) and the dashboard; the shared `work-items/work-item-commands.ts` service
 owns hierarchy validation, provider sync, cache invalidation, and broadcasts for that path.
 
 ## Tool Factories

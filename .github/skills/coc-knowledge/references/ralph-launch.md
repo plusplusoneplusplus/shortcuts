@@ -63,7 +63,7 @@ unavailable; this protocol adds no callbacks. Legacy direct launch and unmanaged
 retain their existing contracts.
 
 Work Items can start a Ralph loop through
-`POST /api/workspaces/:workspaceId/work-items/:itemId/execute` with `executionMode='ralph'`,
+`WorkItemService.RunWorkItem` (the `/execute` handler) with `executionMode='ralph'`,
 gated by `workItems.workflow.enabled` and limited to local-only `work-item` and `goal` items.
 Local-only Goals default to Ralph when the mode is omitted; Work Items default to one-shot.
 The executor initializes the repo-scoped journal, enqueues the first iteration with the

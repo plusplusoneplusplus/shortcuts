@@ -14,6 +14,7 @@ import { createExecutionServer } from '../../src/server/index';
 import { SqliteProcessStore } from '@plusplusoneplusplus/forge';
 import type { ExecutionServer } from '@plusplusoneplusplus/coc-server';
 import { resolveTaskRoot } from '../../src/server/tasks/task-root-resolver';
+import { isTasksUrl, tasksRequest } from '../helpers/tasks-rpc-request';
 
 // ============================================================================
 // Helpers
@@ -24,6 +25,8 @@ function request(
     url: string,
     options: { method?: string; body?: string; headers?: Record<string, string> } = {}
 ): Promise<{ status: number; headers: http.IncomingHttpHeaders; body: string }> {
+    // The task routes are gone: run the old wire over FileService + SettingService.
+    if (isTasksUrl(url)) {return tasksRequest(url, options).then(r => ({ headers: {}, ...r }));}
     return new Promise((resolve, reject) => {
         const parsed = new URL(url);
         const req = http.request(
@@ -278,22 +281,8 @@ describe('Tasks Handler', () => {
             expect(res.status).toBe(200);
             const body = JSON.parse(res.body);
 
-            expect(body.enabled).toBe(true);
             expect(path.isAbsolute(body.folderPath)).toBe(true);
-            expect(body.showArchived).toBe(false);
-            expect(body.showFuture).toBe(false);
-            expect(body.sortBy).toBe('name');
-            expect(body.groupRelatedDocuments).toBe(true);
-            expect(body.discovery).toBeDefined();
-            expect(body.discovery.enabled).toBe(false);
-            expect(body.discovery.defaultScope).toBeDefined();
-            expect(body.discovery.defaultScope.includeSourceFiles).toBe(true);
-            expect(body.discovery.defaultScope.includeDocs).toBe(true);
-            expect(body.discovery.defaultScope.includeConfigFiles).toBe(false);
-            expect(body.discovery.defaultScope.includeGitHistory).toBe(false);
-            expect(body.discovery.defaultScope.maxCommits).toBe(50);
-            expect(body.discovery.showRelatedInTree).toBe(true);
-            expect(body.discovery.groupByCategory).toBe(true);
+            expect(body.folderPaths).toEqual([]);
         });
 
         it('should return taskRootPath as an absolute path', async () => {

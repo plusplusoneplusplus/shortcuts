@@ -46,11 +46,13 @@ test.describe('Tasks real-time: API create (015)', () => {
 
         try {
             await navigateToTasksTab(page, serverUrl, repoDir, 'ws-rt-create');
-            const res = await request(`${serverUrl}/api/workspaces/ws-rt-create/tasks`, {
+            const createBody = JSON.stringify({ root: { kind: 'ROOT_KIND_TASKS', id: 'ws-rt-create' }, path: 'api-created-task.md' });
+            const res = await request(`${serverUrl}/rpc/coc.v1.FileService/CreateFile`, {
                 method: 'POST',
-                body: JSON.stringify({ name: 'api-created-task', type: 'file' }),
+                body: createBody,
+                headers: { 'Content-Type': 'application/json', 'Content-Length': String(Buffer.byteLength(createBody)) },
             });
-            expect(res.status).toBe(201);
+            expect(res.status).toBe(200);
 
             // Task tree should re-render with the new task visible (no page refresh)
             await expect(page.locator('[data-testid="task-tree"]')).toContainText('api-created-task', {
@@ -89,14 +91,14 @@ test.describe('Tasks real-time: API delete (015)', () => {
             const taskFile = path.join(taskRoot, 'task-a.md');
             expect(fs.existsSync(taskFile)).toBe(true);
 
-            // DELETE task-a via REST API (triggers file deletion → TaskWatcher → WS broadcast)
-            const deleteBody = JSON.stringify({ path: 'task-a.md' });
-            const res = await request(`${serverUrl}/api/workspaces/ws-rt-delete/tasks`, {
-                method: 'DELETE',
+            // Delete task-a over FileService (triggers file deletion → TaskWatcher → WS broadcast)
+            const deleteBody = JSON.stringify({ root: { kind: 'ROOT_KIND_TASKS', id: 'ws-rt-delete' }, path: 'task-a.md' });
+            const res = await request(`${serverUrl}/rpc/coc.v1.FileService/DeleteFile`, {
+                method: 'POST',
                 body: deleteBody,
-                headers: { 'Content-Length': String(Buffer.byteLength(deleteBody)) },
+                headers: { 'Content-Type': 'application/json', 'Content-Length': String(Buffer.byteLength(deleteBody)) },
             });
-            expect(res.status).toBe(204);
+            expect(res.status).toBe(200);
 
             // task-a should disappear from the miller column (no page refresh)
             await expect(page.locator('.miller-file-row', { hasText: 'task-a' })).toHaveCount(0, {

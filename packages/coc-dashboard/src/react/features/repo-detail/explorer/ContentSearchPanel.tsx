@@ -1,7 +1,7 @@
 /**
  * ContentSearchPanel — the Explorer sidebar's Search view.
  *
- * Types a query, debounces it, calls `GET /api/repos/:id/search/content` through
+ * Types a query, debounces it, calls FileService content search (`SearchFiles`, REPO root) through
  * `explorerApi`, and renders the capped result set grouped by file. Query and
  * toggles are persisted per workspace; results live in memory (see
  * explorerStateStore), so switching to the tree view and back shows the same

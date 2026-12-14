@@ -767,22 +767,6 @@ describe('API Handler', () => {
             }
         });
 
-        it('workspace summary no longer lists workflows', async () => {
-            const srv = await startServer();
-            const wsRoot = fs.mkdtempSync(path.join(os.tmpdir(), 'ws-nopipe-'));
-            fs.mkdirSync(path.join(wsRoot, '.vscode', 'workflows', 'old-pipeline'), { recursive: true });
-            await postJSON(`${srv.url}/api/workspaces`, {
-                id: 'ws-nopipe', name: 'no-pipe', rootPath: wsRoot,
-            });
-
-            const res = await request(`${srv.url}/api/workspaces/ws-nopipe/summary`);
-            expect(res.status).toBe(200);
-            const body = JSON.parse(res.body);
-            expect(body).not.toHaveProperty('workflows');
-            expect(body.tasks).toBeDefined();
-
-            safeRmSync(wsRoot);
-        });
     });
 
     // ========================================================================

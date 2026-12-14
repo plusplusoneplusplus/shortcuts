@@ -116,8 +116,9 @@ export function createMockFileService(
         listFiles(req) {
             const r = rootOf(req.root);
             const dir = clean(req.path);
-            if (req.recursive && req.root?.kind === RootKind.REPO) {throw new ConnectError('recursive listing is for notes and project files', Code.InvalidArgument);}
             if (dir && !isDir(r, dir)) {throw new ConnectError(`folder ${dir} not found`, Code.NotFound);}
+            // A repo's recursive listing is its files only, like the real server's file index.
+            if (req.recursive && req.root?.kind === RootKind.REPO) {return { files: children(r, dir, true).filter(f => !f.isDir) };}
             return { files: children(r, dir, req.recursive) };
         },
         getFile(req) {

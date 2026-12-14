@@ -14,10 +14,8 @@ describe('workspace encoding contract', () => {
     harness = await startContractHarness();
     const workspaceId = 'repo/a';
 
-    const item = await harness.client.workItems.create(workspaceId, { title: 'Encoded workspace' });
-    expect(item.repoId).toBe(workspaceId);
-    await expect(harness.client.workItems.get(workspaceId, item.id)).resolves.toMatchObject({ id: item.id });
-
+    // The route matched (a 404 about the workspace, not an unknown route), so
+    // the encoded slash stayed inside one path segment.
     await expect(harness.client.workspaces.getInstructions(workspaceId)).rejects.toSatisfy((error: unknown) => (
       error instanceof CocApiError
       && error.status === 404
