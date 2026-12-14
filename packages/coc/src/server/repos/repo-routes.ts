@@ -5,7 +5,7 @@
  * GET  /api/repos                        — list all repos
  * GET  /api/repos/:repoId/tree           — list directory entries
  * GET  /api/repos/:repoId/files          — list all files recursively
- * GET  /api/repos/:repoId/search         — fuzzy file-path search
+ * GET  /api/repos/:repoId/search         — fuzzy file-path search (?path= scopes to a folder)
  * GET  /api/repos/:repoId/search/content — full-text search across file contents
  * POST /api/repos/:repoId/search/replace — rewrite matched spans from a search
  * GET  /api/repos/:repoId/blob           — read file content
@@ -301,10 +301,11 @@ export function registerRepoRoutes(routes: Route[], dataDir: string, service?: R
                 const rawLimit = parseInt(String(parsedUrl.query.limit ?? '50'), 10);
                 const limit = isNaN(rawLimit) ? 50 : Math.min(Math.max(rawLimit, 1), 200);
                 const showIgnored = parsedUrl.query.showIgnored === 'true';
+                const folder = typeof parsedUrl.query.path === 'string' ? parsedUrl.query.path : undefined;
 
                 if (!await knownRepoRoot(svc, res, repoId)) return;
 
-                const result = await svc.searchFiles(repoId, q, { limit, showIgnored });
+                const result = await svc.searchFiles(repoId, q, { limit, showIgnored, path: folder });
                 sendJson(res, result);
             } catch (err) {
                 send500(res, err instanceof Error ? err.message : String(err));
