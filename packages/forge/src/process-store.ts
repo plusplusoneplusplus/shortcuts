@@ -12,6 +12,20 @@ import type { ProcessOwnerProjection, RelayRequestProjection } from './relay-req
 import type { NativeDatabase } from '@plusplusoneplusplus/coc-native';
 
 /** Where a forked copy lands, for moving a chat to another workspace. */
+/** The columns {@link ProcessStore.listProcessHeads} returns for one process. */
+export interface ProcessHead {
+    id: string;
+    type: string;
+    status: AIProcessStatus;
+    archived: boolean;
+    pinnedAt?: string;
+    startTime: Date;
+    endTime?: Date;
+    lastEventAt?: Date;
+    /** `metadata` has a `dreamStep` key (dream-cycle steps stay out of chat lists). */
+    hasDreamStep: boolean;
+}
+
 export interface ForkProcessOptions {
     /** Workspace that owns the copy; defaults to the source's. */
     workspaceId?: string;
@@ -395,6 +409,12 @@ export interface ProcessStore {
      * {@link getProcessInfo} to fall back to {@link getProcess}.
      */
     getProcessInfo?(id: string, workspaceId?: string): Promise<AIProcess | undefined>;
+    /**
+     * A few columns of every process in one workspace (optionally only some
+     * statuses), for lists that sort, count and filter many chats but show a
+     * page of them. No JSON is parsed per row. Optional.
+     */
+    listProcessHeads?(filter: { workspaceId: string; status?: AIProcessStatus[] }): Promise<ProcessHead[]>;
     /** Exact workspace ownership when supplied; exclusive cursor, chronological page. */
     getProcessHistory(id: string, workspaceId?: string, options?: ProcessHistoryOptions): Promise<{ process: AIProcess; page: ConversationTurnsPage } | undefined>;
     getAllProcesses(filter?: ProcessFilter): Promise<AIProcess[]>;
