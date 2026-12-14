@@ -10,6 +10,7 @@ import { workspaceReadSource } from '../../api/workspaceReads';
 import { parseRemoteCloneKey } from '../../repos/cloneIdentity';
 import { syncState } from './railGitModel';
 import { cn } from '../../ui';
+import { gitApi } from '../../api/git';
 
 interface Props {
     client: CocClient;
@@ -63,7 +64,7 @@ function OutgoingHistory({ client, workspaceId, ahead, onOpen, onRetry }: {
         let cancelled = false;
         setLoading(true);
         setError(undefined);
-        void client.git.listCommits(workspaceId, {
+        void gitApi(client).listCommits(workspaceId, {
             limit: COMMIT_PAGE_SIZE, skip: skip || undefined, refresh: skip === 0,
         }).then(result => {
             if (cancelled) return;

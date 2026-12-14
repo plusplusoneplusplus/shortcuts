@@ -15,6 +15,7 @@ import { useState, useEffect, useRef, useCallback, useId } from 'react';
 import type { CocClient } from '@plusplusoneplusplus/coc-client';
 import { getCocClientForWorkspace } from '../../../repos/cloneRegistry';
 import { gitRun } from '../../../api/gitRun';
+import { gitApi } from '../../../api/git';
 
 const PAGE_SIZE = 50;
 /** Width of the anchored dropdown variant. */
@@ -99,7 +100,7 @@ export function BranchPickerModal({
             }
             setError(null);
             try {
-                const data = await (client ?? getCocClientForWorkspace(workspaceId)).git.listBranches(workspaceId, {
+                const data = await gitApi(client ?? getCocClientForWorkspace(workspaceId)).listBranches(workspaceId, {
                     type: 'local',
                     limit: PAGE_SIZE,
                     offset: newOffset,

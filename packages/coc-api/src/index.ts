@@ -30,6 +30,7 @@ export * from './events';
 export * from './automation-compat';
 export * from './comment-ids';
 export * from './comments-compat';
+export * from './git-compat';
 export * from './notes-compat';
 export * from './skills-compat';
 export * from './mcp-compat';

@@ -27,6 +27,7 @@ import type { UnifiedPanelTab } from './unifiedPanelTabsModel';
 import { routingRefForPanelOwner } from './unifiedPanelOwnerRouting';
 import { openPanelWorkspaceResource } from './unifiedPanelWorkspaceResources';
 import { parseCocAddress } from './unifiedPanelAddresses';
+import { gitApi } from '../../../api/git';
 
 export interface PanelGitCommitTarget {
     /** Workspace that owns the page: the group selection id, or the repo itself. */
@@ -227,7 +228,7 @@ export function gitTabOpenSource(
         ...(client ? {} : { unavailable: 'Recent commits unavailable: the owning server is not connected.' }),
         loadRecent: async owner => {
             if (!client) throw new Error('The owning server is not connected.');
-            const result = await client.git.listCommits(owner.workspaceId, { limit: GIT_OPEN_RECENT_LIMIT, refresh: true });
+            const result = await gitApi(client).listCommits(owner.workspaceId, { limit: GIT_OPEN_RECENT_LIMIT, refresh: true });
             return result.commits.slice(0, GIT_OPEN_RECENT_LIMIT);
         },
         open: (owner, commit) => {
