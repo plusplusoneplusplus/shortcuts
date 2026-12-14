@@ -66,6 +66,8 @@ message WatchResponse {
     // The subscription stopped (its chat was deleted, or it failed). Other
     // subscriptions on the stream keep going.
     SubscriptionEnded ended = 12;
+    // A chat subscription's live event (WatchChatRequest.activity).
+    ChatActivity activity = 13;
   }
 }
 
