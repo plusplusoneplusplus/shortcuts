@@ -1,5 +1,6 @@
 import { useCallback, useRef, useState } from 'react';
 import { getSpaCocClientErrorMessage } from '../../../api/cocClient';
+import { turnActions } from '../../../api/turnActions';
 import { rewindImagesToAttachments } from '../utils/rewindImages';
 import type { ChatAttachment } from '../../../types/attachments';
 import { REWIND_NO_ANCHOR_TOOLTIP, resolveRewindCapability, type RewindCapability } from './rewindCapability';
@@ -8,18 +9,8 @@ import { REWIND_NO_ANCHOR_TOOLTIP, resolveRewindCapability, type RewindCapabilit
 export { REWIND_NO_ANCHOR_TOOLTIP, resolveRewindCapability };
 export type { RewindCapability };
 
-/** Minimal shape of the rewind response this hook consumes. */
-interface RewindResultLike {
-    restored?: { content?: string; images?: string[] };
-    turnsRemoved?: number;
-}
-
-/** Minimal client surface the hook needs (a subset of the SPA coc client). */
-export interface RewindCapableClient {
-    processes: {
-        rewindTurn: (processId: string, turnIndex: number) => Promise<RewindResultLike>;
-    };
-}
+/** The client whose server holds the chat; the rewind goes over its ChatService. */
+export type RewindCapableClient = Parameters<typeof turnActions>[0];
 
 export interface UseRewindTurnOptions {
     client: RewindCapableClient;
@@ -83,7 +74,7 @@ export function useRewindTurn({ client, processId, restoreComposer, refreshConve
         inFlightRef.current = true;
         setPending(true);
         try {
-            const result = await client.processes.rewindTurn(processId, targetIndex);
+            const result = await turnActions(client).rewindTurn(processId, targetIndex);
             const content = result?.restored?.content ?? '';
             restoreComposer(content, rewindImagesToAttachments(result?.restored?.images));
             await refreshConversation(processId);

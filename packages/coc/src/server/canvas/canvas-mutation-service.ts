@@ -58,6 +58,16 @@ export class CanvasMutationService {
         this.deps = deps;
     }
 
+    /** The record store; reads go straight to it. */
+    get records(): CanvasStore {
+        return this.store;
+    }
+
+    /** The live Kusto feature gate (AC-08): Kusto creates and runs are refused while it is off. */
+    kustoEnabled(): boolean {
+        return this.deps.getKustoEnabled?.() === true;
+    }
+
     /** Manual Kusto canvas creation (AC-07). Always succeeds or throws. */
     createKustoCanvas(workspaceId: string, input: CanvasKustoCreateInput): CanvasRecord {
         const canvas = this.store.createCanvas({

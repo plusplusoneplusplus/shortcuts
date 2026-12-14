@@ -8,19 +8,12 @@
  */
 import { Suspense, lazy, useCallback, useState } from 'react';
 import { getSpaCocClientErrorMessage } from '../api/cocClient';
+import { adminApi } from '../api/server';
 import { Spinner } from '../ui';
 import { AdminRow, AdminSeg } from './adminControls';
 import { useAdminServer } from './adminTarget';
 
 const StorageSection = lazy(() => import('./StorageSection'));
-
-function formatBytes(bytes: number): string {
-    if (bytes === 0) return '0 B';
-    const units = ['B', 'KB', 'MB', 'GB'];
-    const i = Math.min(Math.floor(Math.log(bytes) / Math.log(1024)), units.length - 1);
-    const value = bytes / Math.pow(1024, i);
-    return value.toFixed(i === 0 ? 0 : 1) + ' ' + units[i];
-}
 
 export interface DataOperationsPanelProps {
     addToast: (message: string, type: 'success' | 'error') => void;
@@ -38,7 +31,7 @@ export function DataOperationsPanel({ addToast, onDataChanged }: DataOperationsP
     const [importPreview, setImportPreview] = useState<string | null>(null);
     const [importStatus, setImportStatus] = useState<string>('');
     // Wipe
-    const [wipeToken, setWipeToken] = useState<string | null>(null);
+    const [wipeConfirming, setWipeConfirming] = useState(false);
     const [wipeStatus, setWipeStatus] = useState<string>('');
     const [wipePreview, setWipePreview] = useState<string | null>(null);
 
@@ -130,45 +123,41 @@ export function DataOperationsPanel({ addToast, onDataChanged }: DataOperationsP
 
     const handlePreviewWipe = useCallback(async () => {
         try {
-            const data = await adminServer.client.admin.getDataStats();
-            const lines: string[] = [];
-            if (data.processCount != null) lines.push('Processes: ' + data.processCount);
-            if (data.totalBytes != null) lines.push('Disk: ' + formatBytes(data.totalBytes));
-            setWipePreview(lines.length ? lines.join('\n') : JSON.stringify(data, null, 2));
+            const data = await adminApi(adminServer.client).getDataStats();
+            setWipePreview([
+                'Processes: ' + data.processes,
+                'Workspaces: ' + data.workspaces,
+                'Queue tasks: ' + data.queues,
+                'Schedules: ' + data.schedules,
+                'Git operations: ' + data.gitOps,
+                'Repo preferences: ' + data.repoPreferences,
+            ].join('\n'));
         } catch {
             setWipePreview('Failed to load preview.');
         }
     }, [adminServer]);
 
-    const handleWipeStep1 = useCallback(async () => {
-        setWipeStatus('Requesting confirmation token…');
-        try {
-            const data = await adminServer.client.admin.getWipeToken();
-            if (!data.token) throw new Error('No token received');
-            setWipeToken(data.token);
-            setWipeStatus('');
-        } catch (err: unknown) {
-            const detail = getSpaCocClientErrorMessage(err, '');
-            setWipeStatus(detail ? `Failed to get wipe token: ${detail}` : 'Failed to get wipe token');
-        }
-    }, [adminServer]);
+    const handleWipeStep1 = useCallback(() => {
+        setWipeConfirming(true);
+        setWipeStatus('');
+    }, []);
 
     const handleWipeConfirm = useCallback(async () => {
-        if (!wipeToken) return;
+        if (!wipeConfirming) return;
         setWipeStatus('Wiping data…');
         try {
-            await adminServer.client.admin.wipeData({ token: wipeToken });
+            await adminApi(adminServer.client).wipeData();
             setWipeStatus('Data wiped successfully.');
             addToast('Data wiped', 'success');
-            setWipeToken(null);
+            setWipeConfirming(false);
             onDataChanged();
         } catch (err: unknown) {
             setWipeStatus('Wipe failed: ' + getSpaCocClientErrorMessage(err, 'Network error'));
         }
-    }, [adminServer, wipeToken, addToast, onDataChanged]);
+    }, [adminServer, wipeConfirming, addToast, onDataChanged]);
 
     const handleWipeCancel = useCallback(() => {
-        setWipeToken(null);
+        setWipeConfirming(false);
         setWipeStatus('Cancelled.');
     }, []);
 
@@ -250,7 +239,7 @@ export function DataOperationsPanel({ addToast, onDataChanged }: DataOperationsP
                         hint="Deletes every process, conversation, and workspace. Tokens and preferences are kept."
                     >
                         <button id="admin-preview-wipe" type="button" className="ar-btn ar-btn-ghost ar-btn-sm" onClick={handlePreviewWipe}>Preview</button>
-                        {wipeToken === null ? (
+                        {!wipeConfirming ? (
                             <button id="admin-wipe-btn" type="button" className="ar-btn ar-btn-danger-outline ar-btn-sm" onClick={handleWipeStep1}>Wipe Data</button>
                         ) : (
                             <>

@@ -11,20 +11,21 @@ import { CocClient } from '@plusplusoneplusplus/coc-client';
 
 const coc = new CocClient({ baseUrl: 'http://localhost:4000' });
 const health = await coc.health.get();
-const { items } = await coc.workItems.listForOrigin(originId);
+const processes = await coc.processes.list();
 ```
 
 ## Notes
 
 - Uses global `fetch` (Node.js 24+). In the browser, omit `baseUrl` for same-origin requests. Inject `WebSocket`/`EventSource` constructors where the runtime lacks them.
-- Persistent work-item and pull-request data (history, sync state, bindings, review progress) is addressed by **origin ID**. Queue, provider, AI, and filesystem actions also need a **workspace ID**. IDs are path-encoded.
+- Work items are not here: they are served by the Connect `WorkItemService` (`@plusplusoneplusplus/coc-api`); `WorkItemsApi` types its REST-shaped facade.
+- Persistent pull-request data (history, sync state, bindings, review progress) is addressed by **origin ID**. Queue, provider, AI, and filesystem actions also need a **workspace ID**. IDs are path-encoded.
 - Follow-up routing, queue transitions, and storage paths stay server-authoritative. The client never retries on another server.
 - Errors throw `CocApiError`; `body` keeps the server's error payload.
 - Hand-authored, validated with real-server contract tests rather than generated from OpenAPI (`coc.health` also fetches `/api/openapi.json`).
 
 ## Domains
 
-One property per API area, for example `processes`, `queue`, `schedules`, `workItems`, `pullRequests`, `workspaces` (alias `repos`), `explorer`, `git`, `servers`, `preferences`, `memory`, `notes`, `skills`, `admin`, `canvases`, and `events` (realtime). See `src/client.ts` for the full list.
+One property per API area, for example `processes`, `queue`, `schedules`, `pullRequests`, `workspaces` (alias `repos`), `explorer`, `git`, `servers`, `preferences`, `memory`, `notes`, `skills`, `admin`, `canvases`, and `events` (realtime). See `src/client.ts` for the full list.
 
 ## Examples
 

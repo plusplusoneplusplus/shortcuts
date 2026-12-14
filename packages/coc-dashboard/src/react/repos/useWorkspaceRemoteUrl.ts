@@ -25,6 +25,7 @@ import { useEffect, useMemo, useState } from 'react';
 import { getCocClientForWorkspace } from './cloneRegistry';
 import { resolveWorkspaceRemoteUrl } from './originScope';
 import type { RepoData } from './repoGrouping';
+import { repoGitApi } from '../api/repoGit';
 
 /**
  * Reads a workspace's remote URL out of the repos list (which includes the
@@ -61,8 +62,7 @@ export function clearWorkspaceRemoteUrlProbeCache(): void {
 function probeRemoteUrl(workspaceId: string): Promise<string | null> {
     const cached = remoteUrlProbeCache.get(workspaceId);
     if (cached) return cached;
-    const pending = getCocClientForWorkspace(workspaceId)
-        .workspaces.gitInfo(workspaceId)
+    const pending = repoGitApi(getCocClientForWorkspace(workspaceId)).gitInfo(workspaceId)
         .then(info => (typeof info?.remoteUrl === 'string' ? info.remoteUrl : null))
         .catch((err: unknown) => {
             remoteUrlProbeCache.delete(workspaceId);

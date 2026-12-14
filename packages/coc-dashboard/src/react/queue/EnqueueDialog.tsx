@@ -7,9 +7,9 @@ import { useState, useEffect, useCallback, useMemo, useRef } from 'react';
 import { useQueue } from '../contexts/QueueContext';
 import { useApp } from '../contexts/AppContext';
 import { Dialog, FloatingDialog, Button } from '../ui';
-import { getCocClientForWorkspace, requestForWorkspace } from '../repos/cloneRegistry';
+import { getCocClientForWorkspace } from '../repos/cloneRegistry';
 import { skillsApi } from '../api/skills';
-import { invalidateRepoPreferences } from '../api/repoPreferences';
+import { tasksFiles } from '../api/tasksFiles';
 import { useReposOptional } from '../contexts/ReposContext';
 import { isRemoteWorkspace } from '../repos/remoteWorkspaceAggregation';
 import { usePreferences } from '../hooks/preferences/usePreferences';
@@ -45,6 +45,7 @@ import {
     validateSessionContextAttachmentsForSend,
     validateSessionContextDrop,
 } from '../features/chat/sessionContextDrop';
+import { recordSkillUsage } from '../api/skillUsage';
 
 interface HookEntry {
     id: string;
@@ -222,9 +223,8 @@ export function EnqueueDialog() {
     useEffect(() => {
         setFolders([]);
         if (!workspaceId) return;
-        requestForWorkspace<any>(workspaceId, '/workspaces/' + encodeURIComponent(workspaceId) + '/summary')
-            .then((resp: any) => {
-                const data = resp?.tasks;
+        tasksFiles(getCocClientForWorkspace(workspaceId)).getTree(workspaceId)
+            .then((data) => {
                 if (data && typeof data === 'object') {
                     setFolders(flattenFolders(filterGitMetadataFolders(data)));
                 }
@@ -506,8 +506,7 @@ export function EnqueueDialog() {
             for (const sk of effectiveSkills) {
                 if (sk && workspaceId) {
                     const owner = getCocClientForWorkspace(workspaceId);
-                    owner.preferences.recordSkillUsage(workspaceId, sk)
-                        .then(() => invalidateRepoPreferences(owner, workspaceId)).catch(() => { /* ignore */ });
+                    recordSkillUsage(owner, workspaceId, sk).catch(() => { /* ignore */ });
                 }
             }
             clearAttachments();

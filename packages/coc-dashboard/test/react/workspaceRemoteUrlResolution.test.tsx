@@ -254,7 +254,7 @@ describe('composer PR banner on a remote workspace', () => {
 
         await findByText('Re-render the editor toolbar');
         expect(getByTestId(`composer-pr-chip-view-${GH_ORIGIN}:673`)).toBeTruthy();
-        expect(mocks.pullRequests.listChatBindingsForOrigin).toHaveBeenCalledWith(GH_ORIGIN, { taskId: 't1' });
+        expect(mocks.pullRequests.listChatBindingsForOrigin).toHaveBeenCalledWith(GH_ORIGIN, expect.objectContaining({ taskId: 't1', workspaceId: REMOTE_WS }));
         expect(mocks.pullRequests.getForOrigin).toHaveBeenCalledWith(GH_ORIGIN, '673', { workspaceId: REMOTE_WS });
         // Every call is scoped to the remote clone's own server.
         for (const call of mocks.getCocClientForWorkspace.mock.calls) {

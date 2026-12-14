@@ -114,7 +114,7 @@ describe('composer PR banner for the chat that authored the commits', () => {
         await findByText('Composer file mentions');
         expect(getByTestId(`composer-pr-chip-view-${GH_ORIGIN}:721`)).toBeTruthy();
         // Round 1 of the scan: every PR some chat in this repo opened.
-        expect(mocks.pullRequests.listChatBindingsForOrigin).toHaveBeenCalledWith(GH_ORIGIN);
+        expect(mocks.pullRequests.listChatBindingsForOrigin).toHaveBeenCalledWith(GH_ORIGIN, expect.objectContaining({ workspaceId: expect.any(String) }));
         expect(mocks.pullRequests.getCommitsForOrigin).toHaveBeenCalledWith(GH_ORIGIN, '721', { workspaceId: WS });
         // Binding PK is (workspace, pr): a POST here would steal PR 721 from the
         // queued submit chat that actually opened it.
@@ -161,7 +161,7 @@ describe('composer PR banner for the chat that authored the commits', () => {
         expect(mocks.pullRequests.listForOrigin).not.toHaveBeenCalled();
         // Only the chat's own task-scoped bindings GET, never the repo-wide scan.
         for (const call of mocks.pullRequests.listChatBindingsForOrigin.mock.calls) {
-            expect(call[1]).toEqual({ taskId: 'chat-a' });
+            expect(call[1]).toMatchObject({ taskId: 'chat-a' });
         }
     });
 

@@ -8,6 +8,7 @@
 
 import { useState, useEffect, useCallback } from 'react';
 import { getSpaCocClient, getSpaCocClientErrorMessage } from '../../api/cocClient';
+import { tasksFiles } from '../../api/tasksFiles';
 
 export interface ArchiveUndoResult {
     undoAvailable: boolean;
@@ -22,7 +23,7 @@ export function useArchiveUndo(wsId: string, onUndone?: () => void): ArchiveUndo
 
     // Check undo availability on mount
     useEffect(() => {
-        getSpaCocClient().tasks.getUndoArchiveStatus(wsId)
+        tasksFiles(getSpaCocClient()).getUndoArchiveStatus(wsId)
             .then((data) => { if (data?.available) setUndoAvailable(true); })
             .catch(() => {});
     }, [wsId]);
@@ -30,7 +31,7 @@ export function useArchiveUndo(wsId: string, onUndone?: () => void): ArchiveUndo
     const undoLastArchive = useCallback(async () => {
         setUndoInFlight(true);
         try {
-            await getSpaCocClient().tasks.undoArchive(wsId);
+            await tasksFiles(getSpaCocClient()).undoArchive(wsId);
             setUndoAvailable(false);
             onUndone?.();
         } catch (error) {

@@ -48,6 +48,7 @@ import {
 } from './pr-utils';
 import { sortPullRequestsByCreatedDesc } from '@plusplusoneplusplus/coc-client';
 import { matchWorkspaceForPrUrl, parsePrInput, type WorkspaceLike } from './pr-open-utils';
+import { prReads } from '../../api/pullRequests';
 
 export interface PullRequestsTabProps {
     repoId: string;
@@ -257,7 +258,7 @@ export function PullRequestsTab({ repoId, workspaceId, attachmentDestinationId, 
             skipRef.current = 0;
         }
 
-        cloneClient.pullRequests.listForOrigin(
+        prReads(cloneClient).listForOrigin(
             originId,
             {
                 workspaceId,
@@ -271,7 +272,7 @@ export function PullRequestsTab({ repoId, workspaceId, attachmentDestinationId, 
             { signal: controller.signal },
         )
             .then(data => {
-                const newPrs = (data.pullRequests ?? []) as PullRequest[];
+                const newPrs = (data.pullRequests ?? []) as unknown as PullRequest[];
                 const nextSkip = offset + newPrs.length;
                 const nextHasMore = newPrs.length === PAGE_SIZE;
                 const ts = data.fetchedAt ?? null;
@@ -319,7 +320,7 @@ export function PullRequestsTab({ repoId, workspaceId, attachmentDestinationId, 
     useEffect(() => {
         let cancelled = false;
         setRecentOpenedPrs([]);
-        cloneClient.pullRequests.listRecentOpenedForOrigin(originId, { workspaceId, repoId })
+        prReads(cloneClient).listRecentOpenedForOrigin(originId, { workspaceId, repoId })
             .then(data => {
                 if (!cancelled) {
                     setRecentOpenedPrs(data.entries ?? []);
@@ -401,7 +402,7 @@ export function PullRequestsTab({ repoId, workspaceId, attachmentDestinationId, 
         });
         let pr: unknown;
         try {
-            pr = await cloneClient.pullRequests.getForOrigin(targetOriginId, String(prNumber), {
+            pr = await prReads(cloneClient).getForOrigin(targetOriginId, String(prNumber), {
                 workspaceId: targetWorkspaceId,
                 repoId: targetRepoId,
             });
@@ -429,7 +430,7 @@ export function PullRequestsTab({ repoId, workspaceId, attachmentDestinationId, 
             workspaceId: targetWorkspaceId,
             remoteUrl: targetWorkspace?.remoteUrl ?? (targetWorkspaceId === workspaceId ? remoteUrl : undefined),
         });
-        const data = await cloneClient.pullRequests.recordRecentOpenedForOrigin(
+        const data = await prReads(cloneClient).recordRecentOpenedForOrigin(
             targetOriginId,
             buildRecentOpenedRecord(pr, prNumber),
             { workspaceId: targetWorkspaceId, repoId: targetRepoId },
@@ -440,7 +441,7 @@ export function PullRequestsTab({ repoId, workspaceId, attachmentDestinationId, 
     }, [repoId, workspaceId, remoteUrl, originId, availableWorkspaces, cloneClient]);
 
     const removeRecentOpenedPr = useCallback(async (entry: RecentOpenedPullRequestEntry) => {
-        const data = await cloneClient.pullRequests.removeRecentOpenedForOrigin(
+        const data = await prReads(cloneClient).removeRecentOpenedForOrigin(
             originId,
             entry.number,
             { workspaceId: entry.workspaceId, repoId: entry.repoId },

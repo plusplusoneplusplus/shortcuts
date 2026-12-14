@@ -1,8 +1,10 @@
 import { chatDisplayTitle } from '@plusplusoneplusplus/coc-shared/chat/visible-prompt-text';
 import type { DashboardChatQuery, DashboardChatSearchResult } from '@plusplusoneplusplus/coc-client';
 import { getCocClientFor } from '../../api/cocClient';
+import { getServerInfo } from '../../api/server';
 import { getDashboardTopology } from './topology';
 import { loadDashboardChatCache, saveDashboardChatCache } from './chat-cache';
+import { chatReads } from '../../api/chatReads';
 
 const pageSize = 200;
 const unavailable = () => new Error('Dashboard chat discovery unavailable');
@@ -43,7 +45,7 @@ export async function searchDashboardChats(query: DashboardChatQuery, signal: Ab
     const client = getCocClientFor(route.baseUrl);
     const verify = async () => {
         current();
-        const health = await client.health.get({ signal });
+        const health = await getServerInfo(client, { signal, fields: 'identity' });
         current();
         if (health.serverIdentity !== target.serverIdentity) throw unavailable();
     };
@@ -52,7 +54,7 @@ export async function searchDashboardChats(query: DashboardChatQuery, signal: Ab
     let inventoryTotal: number | undefined;
     for (let scanOffset = 0; ; scanOffset += pageSize) {
         await verify();
-        const page = await client.processes.summaries({
+        const page = await chatReads(client).summaries({
             workspace: target.workspaceId, type: 'chat', archived: false, limit: pageSize, offset: scanOffset,
         }, { signal });
         current();

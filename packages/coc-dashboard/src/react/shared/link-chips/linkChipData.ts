@@ -1,9 +1,8 @@
 /**
  * Link chips — data layer.
  *
- * Loads the chat / PR state a chip shows through the existing REST routes
- * (`GET /processes/:id`, `GET /origins/:origin/pull-requests/:id`,
- * `GET /origins/:origin/pull-request-chat-bindings`) and keeps it in a small
+ * Loads the chat / PR state a chip shows (`GET /processes/:id`, and
+ * PullRequestService GetPullRequest / ListPullRequestChats) and keeps it in a small
  * page-wide cache: entries live for {@link LINK_CHIP_TTL_MS}, concurrent loads
  * of one key share a request, and a failed load is remembered as `error` for
  * the same TTL so a long transcript never retries in a loop.
@@ -27,6 +26,8 @@ import {
     type PrChipState,
     type PrLinkRef,
 } from './linkChipModel';
+import { chatReads } from '../../api/chatReads';
+import { prReads } from '../../api/pullRequests';
 
 export const LINK_CHIP_TTL_MS = 60_000;
 
@@ -118,7 +119,7 @@ function chatClient(ref: ChatLinkRef): { client: CocClient; workspace?: string }
 
 export async function loadChatChip(ref: ChatLinkRef): Promise<ChatChipData> {
     const { client, workspace } = chatClient(ref);
-    const result = await client.processes.get(ref.processId, {
+    const result = await chatReads(client).get(ref.processId, {
         ...(workspace ? { workspace } : {}),
         exclude: ['conversation', 'toolCalls'],
     }, { priority: 'low' });
@@ -146,9 +147,9 @@ export async function loadChatPrCounts(ref: ChatLinkRef, workspaceId: string, re
     const { originId } = resolveRepoOriginScope(repo);
     const selectionId = getWorkspaceSelectionId(repo.workspace);
     const client = getCocClientForWorkspace(selectionId);
-    const response = await client.pullRequests.listChatBindingsForOrigin(originId, { taskId: ref.processId });
+    const response = await prReads(client).listChatBindingsForOrigin(originId, { workspaceId, taskId: ref.processId });
     const prIds = Object.keys(response?.bindings ?? {});
-    const states = await Promise.all(prIds.map(prId => client.pullRequests
+    const states = await Promise.all(prIds.map(prId => prReads(client)
         .getForOrigin(originId, prId, { workspaceId })
         .then(detail => prChipState(mapPrDetailToCardPr(detail)?.status))
         .catch(() => null)));
@@ -175,8 +176,8 @@ export function findWorkspaceForPr(ref: PrLinkRef, repos: readonly RepoData[]): 
 
 export async function loadPrChip(ref: PrLinkRef, repo: RepoData): Promise<PrChipData> {
     const { originId, workspaceId } = resolveRepoOriginScope(repo);
-    const detail = await getCocClientForWorkspace(getWorkspaceSelectionId(repo.workspace))
-        .pullRequests.getForOrigin(originId, String(ref.number), { workspaceId });
+    const detail = await prReads(getCocClientForWorkspace(getWorkspaceSelectionId(repo.workspace)))
+        .getForOrigin(originId, String(ref.number), { workspaceId });
     const pr = mapPrDetailToCardPr(detail);
     const state = prChipState(pr?.status);
     if (!pr || !state) {throw new Error('Pull request details unavailable');}

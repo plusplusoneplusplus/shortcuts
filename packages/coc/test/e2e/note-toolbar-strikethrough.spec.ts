@@ -16,21 +16,16 @@ import { test, expect, safeRmSync, getTaskRoot } from './fixtures/server-fixture
 import { seedWorkspace } from './fixtures/seed';
 import { createRepoFixture, createTasksFixture } from './fixtures/repo-fixtures';
 import { gotoWorkspace } from './fixtures/remote-shell';
+import { routeTaskContent } from './fixtures/tasks-rpc';
 
 const WS_ID = 'ws-strike';
 
-/** Mock the tasks/content endpoint to return a fixed markdown string. */
+/** Mock task file reads to return a fixed markdown string. */
 async function mockTasksContent(
     page: import('@playwright/test').Page,
     content: string,
 ): Promise<void> {
-    await page.route('**/api/workspaces/*/tasks/content*', (route) => {
-        return route.fulfill({
-            status: 200,
-            body: JSON.stringify({ content, path: 'task-a.md', mtime: Date.now() }),
-            contentType: 'application/json',
-        });
-    });
+    await routeTaskContent(page, () => ({ content, mtime: Date.now() }));
 }
 
 /** Navigate to a task file in the NoteEditor. */

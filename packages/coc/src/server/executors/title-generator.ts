@@ -11,7 +11,7 @@
 import type { ConversationTurn, ProcessStore, TaskQueueManager } from '@plusplusoneplusplus/forge';
 import type { ISDKService } from '@plusplusoneplusplus/coc-agent-sdk';
 import { getLogger, LogCategory } from '@plusplusoneplusplus/coc-core';
-import { isQueueProcessId, toTaskId } from '@plusplusoneplusplus/forge';
+import { isQueueProcessId, toTaskId, getProcessInfo } from '@plusplusoneplusplus/forge';
 import { visiblePromptText } from '@plusplusoneplusplus/coc-shared/chat/visible-prompt-text';
 
 const SCRIPT_TITLE_MAX_LEN = 60;
@@ -132,7 +132,7 @@ export class TitleGenerationService {
     }
 
     private async generate(processId: string, firstUserContent: string, firstAssistantContent: string): Promise<void> {
-        const existing = await this.options.store.getProcess(processId);
+        const existing = await getProcessInfo(this.options.store, processId);
         if (existing?.title) {
             this.syncQueueDisplayName(processId, existing.customTitle || existing.title);
             return;
@@ -160,7 +160,7 @@ export class TitleGenerationService {
         if (!title) return;
 
         await this.options.store.updateProcess(processId, { title });
-        const updated = await this.options.store.getProcess(processId);
+        const updated = await getProcessInfo(this.options.store, processId);
         this.syncQueueDisplayName(processId, updated?.customTitle || title);
     }
 

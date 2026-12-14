@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it } from 'vitest';
-import { CocApiError, CocClient, type GitInfoResponse, type WorkspaceInfo } from '../../src';
+import { CocApiError, CocClient, type WorkspaceInfo } from '../../src';
 import {
   mockWorkspace,
   mockWorkspacesResponse,
@@ -14,14 +14,6 @@ describe('WorkspacesClient mock server contract', () => {
   afterEach(async () => {
     await mock?.close();
     mock = undefined;
-  });
-
-  it('requests workspace-scoped Ralph attention with an encoded workspace id', async () => {
-    mock = await startMockServer();
-    mock.on('GET', '/api/workspaces/repo%2Fone/ralph-sessions/attention', { body: { count: 2 } });
-    const client = createClient(mock);
-    await expect(client.workspaces.ralphAttention('repo/one')).resolves.toEqual({ count: 2 });
-    expectGetRequest(mock.requests[0], '/api/workspaces/repo%2Fone/ralph-sessions/attention');
   });
 
   it('returns workspace lists including an empty server result', async () => {
@@ -40,7 +32,7 @@ describe('WorkspacesClient mock server contract', () => {
     expectGetRequest(mock.requests[1], '/api/workspaces');
   });
 
-  it('serializes discovery query parameters and git info paths with null branches', async () => {
+  it('serializes discovery query parameters', async () => {
     mock = await startMockServer();
     const discovery = { repos: [{ path: 'C:\\repos\\repo-a', name: 'repo-a' }] };
     const browse = {
@@ -49,34 +41,15 @@ describe('WorkspacesClient mock server contract', () => {
       entries: [{ name: 'repo-a', type: 'directory', isGitRepo: true }],
       drives: ['C:\\'],
     };
-    const summary = { tasks: { name: 'tasks' } };
-    const gitInfo: GitInfoResponse = {
-      branch: null,
-      dirty: false,
-      isGitRepo: false,
-      remoteUrl: null,
-    };
     mock.on('GET', '/api/workspaces/discover', { body: discovery });
     mock.on('GET', '/api/fs/browse', { body: browse });
-    mock.on('GET', '/api/workspaces/repo%2Fa%20space%25%E9%9B%AA/summary', { body: summary });
-    mock.on('GET', '/api/workspaces/repo%2Fa%20space%25%E9%9B%AA/git-info', { body: gitInfo });
-    mock.on('POST', '/api/git-info/batch', { body: { results: { 'repo/a space%雪': gitInfo } } });
     const client = createClient(mock);
 
     await expect(client.workspaces.discover('C:\\repos with spaces')).resolves.toEqual(discovery);
     await expect(client.workspaces.browseFolders('C:\\repos with spaces', { showHidden: true })).resolves.toEqual(browse);
-    await expect(client.workspaces.summary('repo/a space%雪', { showArchived: true })).resolves.toEqual(summary);
-    await expect(client.workspaces.gitInfo('repo/a space%雪')).resolves.toEqual(gitInfo);
-    await expect(client.workspaces.gitInfoBatch(['repo/a space%雪'], { trigger: 'initial-topology-load' })).resolves.toEqual({ results: { 'repo/a space%雪': gitInfo } });
 
     expectGetRequest(mock.requests[0], '/api/workspaces/discover', { path: 'C:\\repos with spaces' });
     expectGetRequest(mock.requests[1], '/api/fs/browse', { path: 'C:\\repos with spaces', showHidden: 'true' });
-    expectGetRequest(mock.requests[2], '/api/workspaces/repo%2Fa%20space%25%E9%9B%AA/summary', { showArchived: 'true' });
-    expectGetRequest(mock.requests[3], '/api/workspaces/repo%2Fa%20space%25%E9%9B%AA/git-info');
-    expectJsonRequest(mock.requests[4], 'POST', '/api/git-info/batch', {
-      workspaceIds: ['repo/a space%雪'],
-      trigger: 'initial-topology-load',
-    });
   });
 
   it('reports the active dashboard workspace', async () => {
@@ -151,29 +124,6 @@ describe('WorkspacesClient mock server contract', () => {
     });
     expectEmptyRequest(mock.requests[2], 'DELETE', '/api/workspaces/assigned%2Frepo', { archive: 'true' });
     expectEmptyRequest(mock.requests[3], 'DELETE', '/api/workspaces/assigned%2Frepo', { archive: 'false' });
-  });
-
-  it('encodes workspace IDs with slash, space, percent, and unicode as one route segment', async () => {
-    mock = await startMockServer();
-    const ids = ['repo/with/slash', 'repo with space', 'repo%percent', 'repo雪'];
-    const client = createClient(mock);
-    const gitInfo: GitInfoResponse = {
-      branch: 'main',
-      dirty: true,
-      ahead: 1,
-      behind: 2,
-      isGitRepo: true,
-      remoteUrl: 'https://example.invalid/repo.git',
-    };
-
-    for (const id of ids) {
-      mock.on('GET', `/api/workspaces/${encodeURIComponent(id)}/git-info`, { body: gitInfo });
-      await expect(client.workspaces.gitInfo(id)).resolves.toEqual(gitInfo);
-    }
-
-    expect(mock.requests.map(request => request.path)).toEqual(ids.map(id => (
-      `/api/workspaces/${encodeURIComponent(id)}/git-info`
-    )));
   });
 
   it('propagates workspace error envelopes as CocApiError instances', async () => {
@@ -289,63 +239,6 @@ describe('WorkspacesClient mock server contract', () => {
     expectEmptyRequest(mock.requests[0], 'POST', '/api/workspaces/repo%2Fone/terminals/sess-1/restart');
   });
 
-  it('reads Ralph session files through the workspace client', async () => {
-    mock = await startMockServer();
-    const response = {
-      record: {
-        sessionId: 'sess/1',
-        workspaceId: 'repo/one',
-        originalGoal: 'inspect files',
-        maxIterations: 2,
-        currentIteration: 1,
-        phase: 'executing',
-        startedAt: '2026-06-02T00:00:00.000Z',
-        iterations: [],
-      },
-      sections: [{ iteration: 1, signal: 'RALPH_NEXT', timestamp: 't1', body: 'body' }],
-      files: [
-        { name: 'progress.md', content: '# Ralph Session' },
-        { name: 'session.json', content: '{"sessionId":"sess/1"}' },
-      ],
-    };
-    mock.on('GET', '/api/workspaces/repo%2Fone/ralph-sessions/sess%2F1', { body: response });
-    const client = createClient(mock);
-
-    await expect(client.workspaces.ralphSession('repo/one', 'sess/1')).resolves.toEqual(response);
-    expectGetRequest(mock.requests[0], '/api/workspaces/repo%2Fone/ralph-sessions/sess%2F1');
-  });
-
-  it('resumes a Ralph session with AI override controls through the workspace client', async () => {
-    mock = await startMockServer();
-    const response = {
-      resumed: true,
-      sessionId: 'sess/1',
-      workspaceId: 'repo/one',
-      taskId: 'task-1',
-      nextIteration: 4,
-      maxIterations: 10,
-    };
-    mock.on('POST', '/api/workspaces/repo%2Fone/ralph-sessions/sess%2F1/resume', { body: response });
-    const client = createClient(mock);
-
-    await expect(client.workspaces.resumeRalphSession('repo/one', 'sess/1', {
-      provider: 'codex',
-      config: {
-        model: 'gpt-5.3-codex',
-        reasoningEffort: 'high',
-        effortTier: 'medium',
-      },
-    })).resolves.toEqual(response);
-
-    expectJsonRequest(mock.requests[0], 'POST', '/api/workspaces/repo%2Fone/ralph-sessions/sess%2F1/resume', {
-      provider: 'codex',
-      config: {
-        model: 'gpt-5.3-codex',
-        reasoningEffort: 'high',
-        effortTier: 'medium',
-      },
-    });
-  });
 });
 
 function createClient(mock: MockServer): CocClient {

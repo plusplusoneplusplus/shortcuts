@@ -22,6 +22,7 @@
  *   data-testid="composer-ctx-pct"  — percentage label
  */
 
+import { fakeChatProcess, routeChatTurns } from './fixtures/chat-rpc';
 import * as fs from 'fs';
 import * as os from 'os';
 import * as path from 'path';
@@ -112,30 +113,17 @@ async function mockRunningTaskWithTokens(
 
     // Mock the process detail API to make the detail page treat the task as
     // running (the indicator only mounts the EventSource for running tasks).
-    await page.route(`**/api/processes/${processId}**`, async (route: Route) => {
-        const url = route.request().url();
-        // Defer SSE handling to its own mock below
-        if (url.includes('/stream')) {
-            return route.fallback();
-        }
-        await route.fulfill({
-            status: 200,
-            contentType: 'application/json',
-            body: JSON.stringify({
-                process: {
-                    id: processId,
-                    status: 'running',
-                    type: 'chat',
-                    title: 'Token test',
-                    payload: { prompt: 'Token test' },
-                    metadata: {},
-                    conversationTurns: [],
-                    createdAt: new Date().toISOString(),
-                    updatedAt: new Date().toISOString(),
-                },
-            }),
-        });
+    await fakeChatProcess(page, {
+        id: processId,
+        status: 'running',
+        type: 'chat',
+        title: 'Token test',
+        promptPreview: 'Token test',
+        startTime: new Date().toISOString(),
+        payload: { prompt: 'Token test' },
+        metadata: {},
     });
+    await routeChatTurns(page, processId, []);
 
     // Mock the SSE stream with token-usage events
     await page.route(`**/api/processes/${processId}/stream`, async (route: Route) => {

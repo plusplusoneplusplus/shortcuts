@@ -1,7 +1,7 @@
 /**
  * ExcalidrawPreview — read-only Excalidraw canvas for inline chat previews.
  *
- * Reads the scene from the canvas store (`GET /api/workspaces/:wsId/canvases/:id`)
+ * Reads the scene from the canvas store (DocumentService `GetDocument`)
  * and renders it with @excalidraw/excalidraw in view-only mode. Pan/zoom are
  * enabled. Excalidraw diagrams are canvases, so this shares the canvas store and
  * the scene-normalization stack with the side panel.
@@ -10,7 +10,9 @@
 import React, { useEffect, useState, useMemo, useRef } from 'react';
 import { Excalidraw } from '@excalidraw/excalidraw';
 import type { Canvas } from '@plusplusoneplusplus/coc-client';
-import { getApiBase, isCanvasEnabled } from '../utils/config';
+import { isCanvasEnabled } from '../utils/config';
+import { canvasesApi } from '../api/canvases';
+import { getSpaCocClient } from '../api/cocClient';
 import { SHOW_EXCALIDRAW_DIAGRAMS } from '../featureFlags';
 import {
     parseSceneContent,
@@ -49,9 +51,6 @@ const DEFAULT_HEIGHT = 400;
 // Helpers
 // ---------------------------------------------------------------------------
 
-function canvasApiUrl(wsId: string, canvasId: string): string {
-    return `${getApiBase()}/workspaces/${encodeURIComponent(wsId)}/canvases/${encodeURIComponent(canvasId)}`;
-}
 
 // ---------------------------------------------------------------------------
 // Component
@@ -118,17 +117,11 @@ export function ExcalidrawPreview({ workspaceId, canvasId, canvas, height = DEFA
             return;
         }
 
-        fetch(canvasApiUrl(workspaceId, canvasId))
-            .then(async (res) => {
+        canvasesApi(getSpaCocClient()).get(workspaceId, canvasId)
+            .then((canvas) => {
                 if (cancelled) return;
-                if (!res.ok) {
-                    throw new Error(`HTTP ${res.status}`);
-                }
-                const data = await res.json();
-                if (cancelled) return;
-                const canvas = data?.canvas;
-                setSceneData(parseSceneContent(canvas?.content));
-                setTitle(typeof canvas?.title === 'string' ? canvas.title : '');
+                setSceneData(parseSceneContent(canvas.content));
+                setTitle(typeof canvas.title === 'string' ? canvas.title : '');
                 setState('loaded');
             })
             .catch((err) => {

@@ -20,6 +20,7 @@ import type { SkillItem } from './RunSkillPanel';
 import { getSpaCocClient } from '../api/cocClient';
 import { getActiveProvider } from '../utils/config';
 import { skillsApi } from '../api/skills';
+import { tasksFiles } from '../api/tasksFiles';
 
 export interface BulkFollowPromptDialogProps {
     wsId: string;
@@ -36,7 +37,7 @@ const DEFAULT_TASKS_FOLDER = '.vscode/tasks';
 
 async function getTasksFolderPath(wsId: string): Promise<string> {
     try {
-        const data = await getSpaCocClient().tasks.getSettings(wsId);
+        const data = await tasksFiles(getSpaCocClient()).getSettings(wsId);
         return typeof data.folderPath === 'string' ? data.folderPath : DEFAULT_TASKS_FOLDER;
     } catch {
         return DEFAULT_TASKS_FOLDER;

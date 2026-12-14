@@ -23,6 +23,7 @@ import { toQueueProcessId } from '../../utils/queue-process-id';
 import { resolveWorkItemOriginId } from '../work-items/workItemOriginScope';
 import { usePanelWorkspaceResourceOpener } from '../repo-detail/unified-right-panel/unifiedPanelWorkspaceResources';
 import { notesFiles } from '../../api/notesFiles';
+import { workItemsApi } from '../../api/workItems';
 
 type DreamFilterId = 'visible' | 'approved' | 'dismissed' | 'converted' | 'superseded' | 'all';
 type DreamNextActionKind = 'skill-hardening-task' | 'note' | 'work-item-create' | 'work-item-update';
@@ -484,7 +485,7 @@ function NextActionDialog({ card, workspaceId, originId, onClose, onConverted }:
             } else if (actionKind === 'work-item-create') {
                 const title = workItemTitle.trim();
                 if (!title) throw new Error('Work item title is required.');
-                const item = await client.workItems.createForOrigin(workItemOriginId, {
+                const item = await workItemsApi(client).createForOrigin(workItemOriginId, {
                     title,
                     description: workItemDescription.trim() || undefined,
                     type: workItemType,
@@ -501,13 +502,13 @@ function NextActionDialog({ card, workspaceId, originId, onClose, onConverted }:
             } else {
                 const workItemId = existingWorkItemId.trim();
                 if (!workItemId) throw new Error('Existing work item ID is required.');
-                const existing = await client.workItems.getForOrigin(workItemOriginId, workItemId, { workspaceId });
+                const existing = await workItemsApi(client).getForOrigin(workItemOriginId, workItemId, { workspaceId });
                 const appendix = renderWorkItemUpdateAppendix(card);
                 const description = existing.description.trim()
                     ? `${existing.description.trim()}\n\n---\n\n${appendix}`
                     : appendix;
                 const tags = Array.from(new Set([...(existing.tags ?? []), 'dream']));
-                const item = await client.workItems.updateForOrigin(workItemOriginId, workItemId, {
+                const item = await workItemsApi(client).updateForOrigin(workItemOriginId, workItemId, {
                     description,
                     tags,
                 }, { workspaceId });

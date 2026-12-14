@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it } from 'vitest';
-import { CocApiError, CocClient } from '../../src';
+import { CocClient } from '../../src';
 import { startMockServer, type MockServer, type RecordedRequest } from '../mock-server';
 
 describe('AdminClient mock server contract', () => {
@@ -10,68 +10,25 @@ describe('AdminClient mock server contract', () => {
     mock = undefined;
   });
 
-  it('round-trips admin configuration, stats, version, import, wipe, and restart routes', async () => {
+  it('round-trips the export and import routes', async () => {
     mock = await startMockServer();
     const preview = { valid: true, preview: { processCount: 2, workspaceCount: 1 } };
-    mock.on('GET', '/api/admin/data/stats', { body: { processCount: 2, totalBytes: 128 } });
-    mock.on('GET', '/api/admin/version', { body: { version: '1.2.3', commit: 'abc123' } });
     mock.on('POST', '/api/admin/import/preview', { body: preview });
     mock.on('GET', '/api/admin/import-token', { body: { token: 'import-token', expiresIn: 300 } });
     mock.on('POST', '/api/admin/import', { body: { importedProcesses: 1, importedWorkspaces: 1, importedQueueFiles: 0, importedBlobFiles: 0, importedScheduleFiles: 0, importedRepoPreferenceFiles: 0, errors: [] } });
-    mock.on('GET', '/api/admin/data/wipe-token', { body: { token: 'wipe-token', expiresIn: 300 } });
-    mock.on('DELETE', '/api/admin/data', { body: { deletedProcesses: 1, deletedWorkspaces: 1, deletedQueues: 0, deletedSchedules: 0, deletedGitOps: 0, deletedRepoPreferences: 0, deletedPreferences: false, preservedFiles: [], errors: [] } });
-    mock.on('POST', '/api/admin/restart', { body: { message: 'Server is restarting...' } });
     const client = createClient(mock);
 
-    await expect(client.admin.getDataStats()).resolves.toMatchObject({ processCount: 2 });
-    await expect(client.admin.getVersion()).resolves.toEqual({ version: '1.2.3', commit: 'abc123' });
     await expect(client.admin.previewImport({ version: 1 })).resolves.toEqual(preview);
     await expect(client.admin.getImportToken()).resolves.toEqual({ token: 'import-token', expiresIn: 300 });
     await expect(client.admin.importData({ version: 1 }, { token: 'import-token', mode: 'merge' })).resolves.toMatchObject({ importedProcesses: 1 });
-    await expect(client.admin.getWipeToken()).resolves.toEqual({ token: 'wipe-token', expiresIn: 300 });
-    await expect(client.admin.wipeData({ token: 'wipe-token' })).resolves.toMatchObject({ deletedProcesses: 1 });
-    await expect(client.admin.restart()).resolves.toEqual({ message: 'Server is restarting...' });
 
-    expectEmptyRequest(mock.requests[0], 'GET', '/api/admin/data/stats');
-    expect(mock.requests[0].query).toEqual({});
-    expectJsonRequest(mock.requests[2], 'POST', '/api/admin/import/preview', { version: 1 });
-    expectJsonRequest(mock.requests[4], 'POST', '/api/admin/import', { version: 1 }, { confirm: 'import-token', mode: 'merge' });
-    expectEmptyRequest(mock.requests[6], 'DELETE', '/api/admin/data', { confirm: 'wipe-token' });
-    expect(mock.requests[6].query).toEqual({ confirm: 'wipe-token' });
-    expectEmptyRequest(mock.requests[7], 'POST', '/api/admin/restart');
+    expectJsonRequest(mock.requests[0], 'POST', '/api/admin/import/preview', { version: 1 });
+    expectJsonRequest(mock.requests[2], 'POST', '/api/admin/import', { version: 1 }, { confirm: 'import-token', mode: 'merge' });
   });
-
-  it('reads storage status', async () => {
-    mock = await startMockServer();
-    mock.on('GET', '/api/admin/storage/status', { body: { backend: 'sqlite', stats: { processes: 2, workspaces: 1 }, dbPath: 'C:\\coc\\processes.db' } });
-    const client = createClient(mock);
-
-    await expect(client.admin.getStorageStatus()).resolves.toMatchObject({ backend: 'sqlite' });
-
-    expectEmptyRequest(mock.requests[0], 'GET', '/api/admin/storage/status');
-  });
-
-
 });
 
 function createClient(mock: MockServer): CocClient {
   return new CocClient({ baseUrl: mock.url, fetch: globalThis.fetch });
-}
-
-function expectEmptyRequest(
-  request: RecordedRequest,
-  method: string,
-  path: string,
-  query: Record<string, string> = {},
-): void {
-  expect(request).toMatchObject({
-    method,
-    path,
-    query,
-    rawBody: '',
-    body: undefined,
-  });
-  expect(request.headers['content-type']).toBeUndefined();
 }
 
 function expectJsonRequest(

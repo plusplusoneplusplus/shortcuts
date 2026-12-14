@@ -17,6 +17,7 @@ import * as path from 'path';
 import { SqliteProcessStore } from '@plusplusoneplusplus/forge';
 import { createExecutionServer } from '../../src/server/index';
 import type { ExecutionServer } from '../../src/server/types';
+import { isQueueWireRequest, queueRequest } from '../helpers/queue-rpc-request';
 import { repoChatListRequest, isRepoChatListUrl } from '../helpers/repo-chat-list-rpc-request';
 
 // ============================================================================
@@ -27,6 +28,8 @@ function requestHttp(
     url: string,
     options: { method?: string; body?: string; headers?: Record<string, string> } = {}
 ): Promise<{ status: number; headers: http.IncomingHttpHeaders; body: string }> {
+    // The queue read/control routes are gone: run the old wire over ChatService.
+    if (isQueueWireRequest(url, options.method)) {return queueRequest(url, url, options).then(r => Object.assign({ headers: {} }, r));}
     if (isRepoChatListUrl(url)) {return repoChatListRequest(url, options).then(r => ({ headers: {}, ...r })) as never;}
     return new Promise((resolve, reject) => {
         const parsed = new URL(url);

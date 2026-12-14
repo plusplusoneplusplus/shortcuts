@@ -17,7 +17,9 @@ import { RepoGroupSettingsTab } from '../../../src/react/repos/RepoGroupSettings
 import type { RepoData } from '../../../src/react/repos/repoGrouping';
 import { getWorkspaceSettings, patchWorkspaceSettings } from '../../../src/react/api/settings';
 import { skillsApi } from '../../../src/react/api/skills';
+import { tasksFiles } from '../../../src/react/api/tasksFiles';
 import { mcpApi } from '../../../src/react/api/mcp';
+import { llmToolsApi } from '../../../src/react/api/llmTools';
 
 const WS = 'ws-shared';
 const REMOTE = 'remote:server-a:ws-shared';
@@ -27,7 +29,7 @@ const network = vi.fn<typeof fetch>();
 
 beforeEach(() => {
     resetCloneRegistryForTests();
-    network.mockReset().mockImplementation(async () => new Response(JSON.stringify({}), { status: 200 }));
+    network.mockReset().mockImplementation(async () => new Response(JSON.stringify({}), { status: 200, headers: { 'content-type': 'application/json' } }));
     vi.stubGlobal('fetch', network);
     registerCloneBaseUrls([
         { workspaceId: WS, serverId: 'server-a', baseUrl: BASE },
@@ -78,14 +80,14 @@ describe('Settings concrete owner', () => {
         await client.workspaces.updateInstruction(WS, 'base', { content: 'Draft' });
         await skillsApi(client).getWorkspaceConfig(WS);
         await patchWorkspaceSettings(WS, { defaultModel: 'example-model' }, client);
-        await client.preferences.updateTaskSettings(WS, { folderPaths: ['plans'] });
-        await client.preferences.getLlmToolsConfig(WS);
+        await tasksFiles(client).updateSettings(WS, { folderPaths: ['plans'] });
+        await llmToolsApi(client).getLlmToolsConfig(WS);
         await client.languageServers.get(WS);
         await notes.listRoots(WS);
         await notes.enableAutoCommit(WS, 60000);
         await client.sync.getStatus(WS);
         expect(network).toHaveBeenCalledTimes(10);
-        expect(network.mock.calls.every(([url]) => String(url).startsWith(`${BASE}/api/`))).toBe(true);
+        expect(network.mock.calls.every(([url]) => String(url).startsWith(`${BASE}/api/`) || String(url).startsWith(`${BASE}/rpc/`))).toBe(true);
         expect(network.mock.calls.some(([url]) => String(url).includes(encodeURIComponent(REMOTE)))).toBe(false);
     });
 

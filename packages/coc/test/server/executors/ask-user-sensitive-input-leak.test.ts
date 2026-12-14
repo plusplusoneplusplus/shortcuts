@@ -9,6 +9,7 @@
  * or logs.
  */
 
+import { registerTurnActionTestRoutes } from '../helpers/turn-actions-routes';
 import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
 import * as http from 'http';
 import type { QueuedTask } from '@plusplusoneplusplus/forge';
@@ -118,6 +119,7 @@ describe('sensitive-input answer path never carries the secret', () => {
 
         const routes: Route[] = [];
         registerApiProcessRoutes({ routes, store, bridge, dataDir: '/tmp/test-coc', gitOpsStore: {} as any });
+        registerTurnActionTestRoutes(routes, { store, answerAskUserQuestions: (id, batchId, answers) => bridge.answerAskUserQuestions!(id, batchId, answers) });
         server = http.createServer(createRouter({ routes }));
         await new Promise<void>(resolve => server.listen(0, '127.0.0.1', () => resolve()));
         baseUrl = `http://127.0.0.1:${(server.address() as { port: number }).port}`;

@@ -8,7 +8,7 @@ import * as os from 'os';
 import { scanDocumentsRecursively, scanFoldersRecursively, groupTaskDocuments } from '@plusplusoneplusplus/forge';
 import { isWithinDirectory } from '@plusplusoneplusplus/coc-core/platform';
 import { getWslUncRoot } from '@plusplusoneplusplus/coc-core/platform/path-utils';
-import type { ProcessStore, TasksViewerSettings, TaskFolder } from '@plusplusoneplusplus/forge';
+import type { ProcessStore, TaskFolder } from '@plusplusoneplusplus/forge';
 import { getRepoDataPath } from '../paths';
 import { isRepoGroupWorkspaceId, resolveRepoGroupMembers } from '../workspaces/repo-group-workspace';
 
@@ -100,31 +100,6 @@ export async function resolveRepoGroupReadRoots(
             : []
     ));
 }
-
-// ============================================================================
-// Default Settings
-// ============================================================================
-
-export const DEFAULT_SETTINGS: TasksViewerSettings = {
-    enabled: true,
-    folderPath: '.vscode/tasks',
-    showArchived: false,
-    showFuture: false,
-    sortBy: 'name',
-    groupRelatedDocuments: true,
-    discovery: {
-        enabled: false,
-        defaultScope: {
-            includeSourceFiles: true,
-            includeDocs: true,
-            includeConfigFiles: false,
-            includeGitHistory: false,
-            maxCommits: 50,
-        },
-        showRelatedInTree: true,
-        groupByCategory: true,
-    },
-};
 
 // ============================================================================
 // Archive Folder Helper

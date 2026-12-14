@@ -25,6 +25,7 @@ import type {
     WorkItemAiDraftResult,
     WorkItemType,
 } from '@plusplusoneplusplus/coc-client';
+import { workItemsApi } from '../../api/workItems';
 
 // ─── Types ───────────────────────────────────────────────────────────────────
 
@@ -178,7 +179,7 @@ export function WorkItemAiComposer({
             let resp: WorkItemAiGenerationResponse;
 
             if (mode === 'create') {
-                resp = await cloneClient.workItems.aiDraftForOrigin(workItemOriginId, {
+                resp = await workItemsApi(cloneClient).aiDraftForOrigin(workItemOriginId, {
                     prompt: prompt.trim(),
                     type: (itemType as WorkItemType) ?? 'work-item',
                     parentId: parentId ?? undefined,
@@ -186,7 +187,7 @@ export function WorkItemAiComposer({
                     clarificationCount: effectiveClarifyCount,
                 }, { workspaceId });
             } else {
-                resp = await cloneClient.workItems.aiImproveForOrigin(workItemOriginId, existingItem!.id, {
+                resp = await workItemsApi(cloneClient).aiImproveForOrigin(workItemOriginId, existingItem!.id, {
                     prompt: prompt.trim(),
                     targets: ['fields', 'goal', 'childTasks'],
                     clarificationAnswers: clarifyAnswers.length > 0 ? clarifyAnswers : undefined,
@@ -235,7 +236,7 @@ export function WorkItemAiComposer({
                         : `## Tasks\n${checklist}`;
                 }
 
-                const created = await cloneClient.workItems.createForOrigin(workItemOriginId, {
+                const created = await workItemsApi(cloneClient).createForOrigin(workItemOriginId, {
                     title: draftWorkItem.title,
                     description: draftWorkItem.description || undefined,
                     priority: draftWorkItem.priority,
@@ -254,7 +255,7 @@ export function WorkItemAiComposer({
                 if (hierarchyEnabled && draftChildTasks.length > 0) {
                     for (const child of draftChildTasks) {
                         if (!child.title.trim()) continue;
-                        await cloneClient.workItems.createForOrigin(workItemOriginId, {
+                        await workItemsApi(cloneClient).createForOrigin(workItemOriginId, {
                             title: child.title.trim(),
                             description: child.description || undefined,
                             type: (child.type as WorkItemType) || 'work-item',
@@ -268,7 +269,7 @@ export function WorkItemAiComposer({
                 onClose();
             } else {
                 // improve mode — patch the changed fields
-                await cloneClient.workItems.updateForOrigin(workItemOriginId, existingItem!.id, {
+                await workItemsApi(cloneClient).updateForOrigin(workItemOriginId, existingItem!.id, {
                     title: draftWorkItem.title,
                     description: draftWorkItem.description,
                     priority: draftWorkItem.priority,
