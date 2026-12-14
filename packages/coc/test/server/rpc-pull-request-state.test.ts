@@ -189,6 +189,31 @@ describe('chat bindings', () => {
             .toBe(Code.InvalidArgument);
     });
 
+    it('archives the bound chat as is, clears only that repo binding and allows a rebind', async () => {
+        for (const id of ['chat-a', 'chat-b']) {
+            await store.addProcess({
+                id, type: 'chat', status: 'completed', startTime: new Date(), promptPreview: 'old', fullPrompt: 'old',
+                conversationTurns: [
+                    { role: 'user', content: 'old user turn', timestamp: new Date(), turnIndex: 0, timeline: [] },
+                    { role: 'assistant', content: 'old assistant turn', timestamp: new Date(), turnIndex: 1, timeline: [] },
+                ],
+            });
+        }
+        await client().updatePullRequestChat({ repoId: 'a', number: 5, chatId: 'chat-a' });
+        await client().updatePullRequestChat({ repoId: 'b', number: 5, chatId: 'chat-b' });
+
+        expect(await client().updatePullRequestChat({ repoId: 'a', number: 5, archiveBoundChat: true })).toMatchObject({ archivedChatId: 'chat-a' });
+        const archived = await store.getProcess('chat-a');
+        expect(archived?.archived).toBe(true);
+        expect(archived?.conversationTurns).toHaveLength(2);
+        expect((await store.getProcess('chat-b'))?.archived).toBeFalsy();
+        expect((await client().listPullRequestChats({ repoId: 'a', number: 5 })).chats).toEqual([]);
+        expect((await client().listPullRequestChats({ repoId: 'b', number: 5 })).chats.map(c => c.chatId)).toEqual(['chat-b']);
+
+        await client().updatePullRequestChat({ repoId: 'a', number: 5, chatId: 'chat-b' });
+        expect((await client().listPullRequestChats({ repoId: 'a', number: 5 })).chats.map(c => c.chatId)).toEqual(['chat-b']);
+    });
+
     it('unbinds a binding whose chat is gone and answers no archived chat', async () => {
         await client().updatePullRequestChat({ repoId: 'a', number: 4, chatId: 'missing-chat' });
         expect(await client().updatePullRequestChat({ repoId: 'a', number: 4, archiveBoundChat: true })).toMatchObject({ archivedChatId: '' });
