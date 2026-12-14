@@ -11,7 +11,7 @@
  */
 
 import { ConnectError } from '@connectrpc/connect';
-import { ChatService, createChatListFacade } from '@plusplusoneplusplus/coc-api';
+import { ChatService, createRepoChatListFacade } from '@plusplusoneplusplus/coc-api';
 import type { CocClient, ProcessHistoryResponse, WorkspaceHistoryQuery, WorkspacePinnedResponse } from '@plusplusoneplusplus/coc-client';
 import { targetOf } from './notesGit';
 import { createRpcClient } from './rpc';
@@ -26,8 +26,8 @@ async function call<T>(work: () => Promise<T>): Promise<T> {
 }
 
 export function repoChatList(client: CocClient) {
-    let facade: ReturnType<typeof createChatListFacade> | undefined;
-    const list = () => (facade ??= createChatListFacade(createRpcClient(ChatService, targetOf(client))));
+    let facade: ReturnType<typeof createRepoChatListFacade> | undefined;
+    const list = () => (facade ??= createRepoChatListFacade(createRpcClient(ChatService, targetOf(client))));
     return {
         history: (workspaceId: string, query?: WorkspaceHistoryQuery, options?: { signal?: AbortSignal; priority?: string }): Promise<ProcessHistoryResponse> =>
             call(() => list().history(workspaceId, query, options?.signal ? { signal: options.signal } : undefined) as Promise<ProcessHistoryResponse>),

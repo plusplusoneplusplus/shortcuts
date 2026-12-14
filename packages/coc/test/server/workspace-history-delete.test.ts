@@ -16,7 +16,7 @@ import * as path from 'path';
 import { SqliteProcessStore } from '@plusplusoneplusplus/forge';
 import { createExecutionServer } from '../../src/server/index';
 import type { ExecutionServer } from '../../src/server/types';
-import { chatListRequest, isChatListUrl } from '../helpers/chat-list-rpc-request';
+import { repoChatListRequest, isRepoChatListUrl } from '../helpers/repo-chat-list-rpc-request';
 
 // ============================================================================
 // HTTP helpers
@@ -26,7 +26,7 @@ function request(
     url: string,
     options: { method?: string; body?: string; headers?: Record<string, string> } = {}
 ): Promise<{ status: number; headers: http.IncomingHttpHeaders; body: string }> {
-    if (isChatListUrl(url)) {return chatListRequest(url, options).then(r => ({ headers: {}, ...r })) as never;}
+    if (isRepoChatListUrl(url)) {return repoChatListRequest(url, options).then(r => ({ headers: {}, ...r })) as never;}
     return new Promise((resolve, reject) => {
         const parsed = new URL(url);
         const reqHeaders: Record<string, string> = { 'Content-Type': 'application/json', ...options.headers };

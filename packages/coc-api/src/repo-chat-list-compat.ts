@@ -153,7 +153,7 @@ export function pinnedEntryOf(chat: Chat, workspaceId: string): RepoPinnedChatEn
     });
 }
 
-export function createChatListFacade(rpc: Client<typeof ChatService>) {
+export function createRepoChatListFacade(rpc: Client<typeof ChatService>) {
     return {
         async history(workspaceId: string, query: RepoChatHistoryQuery = {}, options?: Pick<CallOptions, 'signal'>): Promise<RepoChatHistoryPage> {
             const limit = Math.min(query.limit ?? 100, 200);
@@ -193,4 +193,4 @@ export function createChatListFacade(rpc: Client<typeof ChatService>) {
     };
 }
 
-export type ChatListFacade = ReturnType<typeof createChatListFacade>;
+export type ChatListFacade = ReturnType<typeof createRepoChatListFacade>;

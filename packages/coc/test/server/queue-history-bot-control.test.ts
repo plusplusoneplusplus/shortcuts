@@ -8,7 +8,7 @@ import type { BotControlSource } from '@plusplusoneplusplus/forge/ai';
 import { CocClient } from '@plusplusoneplusplus/coc-client';
 import { MultiRepoQueueRouter } from '../../src/server/queue/multi-repo-queue-router';
 import { registerQueueRoutes } from '../../src/server/queue/queue-handler';
-import { createChatListOps } from '../../src/server/processes/chat-list-ops';
+import { createRepoChatHistoryOps } from '../../src/server/processes/repo-chat-history-ops';
 import { sendJSON } from '../../src/server/core/api-handler';
 import { createRouter } from '../../src/server/shared/router';
 import { createBotControlMetadata } from '../../src/server/messaging/bot-control-metadata';
@@ -27,8 +27,8 @@ describe('queue and history bot control read boundary', () => {
     async function serve(getEnabled?: () => boolean): Promise<string> {
         const routes: Route[] = [];
         registerQueueRoutes(routes, bridge, store, undefined, { botManagedConversationsEnabled: getEnabled });
-        // The repo history list is ChatService.ListChats over createChatListOps; serve its rows on the old path.
-        const chatList = createChatListOps({ store, bridge, botManagedConversationsEnabled: getEnabled });
+        // The repo history list is ChatService.ListChats over createRepoChatHistoryOps; serve its rows on the old path.
+        const chatList = createRepoChatHistoryOps({ store, bridge, botManagedConversationsEnabled: getEnabled });
         routes.push({
             method: 'GET', pattern: /^\/api\/workspaces\/([^/]+)\/history$/,
             handler: async (_req, res, match) => {

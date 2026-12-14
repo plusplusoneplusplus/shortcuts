@@ -19,7 +19,7 @@ import type { ChatPullRequests } from './chat-pull-requests';
 import { ChatUpdateError, type ChatUpdates } from '../processes/chat-updates';
 import type { ChatActions } from '../processes/chat-actions';
 import type { SkillOps } from '../skills/skill-ops';
-import type { ChatListOps } from '../processes/chat-list-ops';
+import type { RepoChatHistoryOps } from '../processes/repo-chat-history-ops';
 import { historyItemDetail, pinnedEntryDetail } from './chat-list-detail';
 
 export interface ChatServiceDeps {
@@ -42,7 +42,7 @@ export interface ChatServiceDeps {
     /** Skills for ListCommands; it lists only the built-in commands without it. */
     skills?: Pick<SkillOps, 'list'>;
     /** One repo's chat list (ListChats repo_id) and full chat deletes; ListChats repo_id is Unimplemented without it. */
-    chatList?: ChatListOps;
+    repoChatHistory?: RepoChatHistoryOps;
 }
 
 const UPDATE_ERROR_CODES: Record<ChatUpdateError['status'], Code> = { 400: Code.InvalidArgument, 404: Code.NotFound, 409: Code.FailedPrecondition };
@@ -370,7 +370,7 @@ export function registerChatService(router: ConnectRouter, deps: ChatServiceDeps
 
     /** ListChats for one repo, straight from the process store with each row's detail. */
     async function listRepoChats(req: ListChatsRequest): Promise<{ chats: Chat[]; nextPageToken: string }> {
-        const ops = deps.chatList;
+        const ops = deps.repoChatHistory;
         if (!ops) {throw new ConnectError('this server can\'t list a repo\'s chats', Code.Unimplemented);}
         const keep = (chat: Chat) => (req.kinds.length === 0 || req.kinds.includes(chat.kind)) && (req.states.length === 0 || req.states.includes(chat.state))
             && (req.includeArchived || !chat.archived);
@@ -610,13 +610,13 @@ export function registerChatService(router: ConnectRouter, deps: ChatServiceDeps
         },
 
         async deleteChat(req) {
-            if (!deps.chatList) {
+            if (!deps.repoChatHistory) {
                 await load(req.id);
                 await post(base(), `/api/processes/${encodeURIComponent(req.id)}`, 'DELETE');
                 return {};
             }
             // Also removes a finished queue entry that has no process, and the spawned subtree.
-            const outcome = await deps.chatList.delete(req.id);
+            const outcome = await deps.repoChatHistory.delete(req.id);
             if (outcome === 'conflict') {throw new ConnectError('the chat is still running or queued', Code.FailedPrecondition);}
             if (outcome === 'notFound') {throw new ConnectError(`chat ${req.id} not found`, Code.NotFound);}
             return {};

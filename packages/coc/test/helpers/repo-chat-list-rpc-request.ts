@@ -10,7 +10,7 @@
  */
 
 import { Code, ConnectError } from '@connectrpc/connect';
-import { ChatService, createChatListFacade, createCocClient, createCocTransport } from '@plusplusoneplusplus/coc-api';
+import { ChatService, createRepoChatListFacade, createCocClient, createCocTransport } from '@plusplusoneplusplus/coc-api';
 
 export interface ChatListWireResponse {
     status: number;
@@ -20,7 +20,7 @@ export interface ChatListWireResponse {
 const ROUTE = /^\/api\/workspaces\/([^/]+)\/(history|pinned)(?:\/([^/]+))?$/;
 
 /** Whether a URL names one of the old repo history / pinned routes. */
-export function isChatListUrl(url: string): boolean {
+export function isRepoChatListUrl(url: string): boolean {
     return ROUTE.test(new URL(url).pathname);
 }
 
@@ -32,7 +32,7 @@ const STATUS: Partial<Record<Code, number>> = {
 
 const json = (status: number, body?: unknown): ChatListWireResponse => ({ status, body: body === undefined ? '' : JSON.stringify(body) });
 
-export async function chatListRequest(url: string, options: { method?: string; body?: string } = {}): Promise<ChatListWireResponse> {
+export async function repoChatListRequest(url: string, options: { method?: string; body?: string } = {}): Promise<ChatListWireResponse> {
     const parsed = new URL(url);
     const m = ROUTE.exec(parsed.pathname);
     if (!m) {throw new Error(`not a chat list URL: ${url}`);}
@@ -40,7 +40,7 @@ export async function chatListRequest(url: string, options: { method?: string; b
     const route = m[2];
     const id = m[3] ? decodeURIComponent(m[3]) : undefined;
     const method = (options.method ?? 'GET').toUpperCase();
-    const list = createChatListFacade(createCocClient(ChatService, createCocTransport({ baseUrl: parsed.origin })));
+    const list = createRepoChatListFacade(createCocClient(ChatService, createCocTransport({ baseUrl: parsed.origin })));
     try {
         if (method === 'GET' && route === 'history' && !id) {
             const num = (name: string, fallback: number) => {

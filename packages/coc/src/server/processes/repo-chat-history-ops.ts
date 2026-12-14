@@ -97,7 +97,7 @@ export interface ChatListRow {
 
 export type PinnedChatEntry = Omit<ProcessIndexEntry, 'botControl'> & { botControl?: BotControlPresentation; executionMode?: string | null };
 
-export interface ChatListOps {
+export interface RepoChatHistoryOps {
     /** One repo's chats, most recent activity first, without conversation turns. */
     list(workspaceId: string, query: ChatListQuery): Promise<{ rows: ChatListRow[]; hasMore: boolean }>;
     /** One repo's pinned chats, newest pin first. */
@@ -111,11 +111,11 @@ type ChatListStore = ProcessStore & {
     getPinnedProcesses?: (workspaceId: string) => ProcessIndexEntry[];
 };
 
-export function createChatListOps(deps: {
+export function createRepoChatHistoryOps(deps: {
     store: ProcessStore;
     bridge: MultiRepoQueueRouter;
     botManagedConversationsEnabled?: () => boolean;
-}): ChatListOps {
+}): RepoChatHistoryOps {
     const store = deps.store as ChatListStore;
     const botControl = () => deps.botManagedConversationsEnabled?.() === true;
     let bindings: NoteChatBindingStore | undefined;

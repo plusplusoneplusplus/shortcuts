@@ -11,7 +11,7 @@ import {
 } from '@plusplusoneplusplus/coc-api';
 import type { BotControlPresentation } from '@plusplusoneplusplus/coc-client';
 import type { ProcessHistoryItem } from '../shared/process-history-item';
-import type { PinnedChatEntry } from '../processes/chat-list-ops';
+import type { PinnedChatEntry } from '../processes/repo-chat-history-ops';
 
 function ts(value: string | number | undefined): Timestamp | undefined {
     if (value === undefined || value === '') {return undefined;}
