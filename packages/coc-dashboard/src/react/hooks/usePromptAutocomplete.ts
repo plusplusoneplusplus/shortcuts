@@ -19,6 +19,7 @@
 
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { getCocClientFor, getSpaCocClient } from '../api/cocClient';
+import { promptSuggestionsApi } from '../api/promptSuggestions';
 
 export interface UsePromptAutocompleteOptions {
     text: string;
@@ -113,7 +114,7 @@ export function usePromptAutocomplete(
                     // from its own server and never falls back to the local
                     // origin. Local origin (no baseUrl) uses the default client.
                     const client = baseUrl ? getCocClientFor(baseUrl) : getSpaCocClient();
-                    const result = await client.suggestions.promptCompletion({
+                    const result = await promptSuggestionsApi(client).promptCompletion({
                         prefix: text,
                         workspaceId,
                         processId,
