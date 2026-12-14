@@ -215,7 +215,8 @@ describe('POST /api/queue/bulk', () => {
             const listRes = await request(`${srv.url}/api/queue`);
             expect(listRes.status).toBe(200);
             const listBody = JSON.parse(listRes.body);
-            expect(listBody.queued.length).toBeGreaterThanOrEqual(2);
+            // The queue isn't paused, so a task may already have started by the time the list is read.
+            expect(listBody.queued.length + listBody.running.length).toBeGreaterThanOrEqual(2);
         });
     });
 
