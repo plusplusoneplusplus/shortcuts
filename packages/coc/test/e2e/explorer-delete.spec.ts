@@ -164,7 +164,7 @@ test('deletes on the remote owning server and never falls back to a same-id loca
             const node = tree.getByTestId(`tree-node-${name}`);
             await node.click({ button: 'right' });
             await page.getByRole('menuitem', { name: /Delete$/ }).click();
-            const deletion = page.waitForRequest(request => request.method() === 'DELETE' && request.url().includes('/entry?'));
+            const deletion = page.waitForRequest(request => request.method() === 'POST' && request.url().includes('/rpc/coc.v1.FileService/DeleteFile'));
             await page.getByRole('button', { name: 'Delete permanently' }).click();
             expect((await deletion).url().startsWith(secondary.url)).toBe(true);
             await expect(node).toHaveCount(0);
