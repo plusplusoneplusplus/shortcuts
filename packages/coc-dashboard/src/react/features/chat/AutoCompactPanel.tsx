@@ -16,6 +16,7 @@ import { getSpaCocClientErrorMessage } from '../../api/cocClient';
 import { cn } from '../../ui/cn';
 import { formatTokenCount, type ContextAutoCompact, type ContextAutoCompactStatus } from '../../ui/ContextUsagePopover';
 import { formatThresholdInput, parseThresholdInput } from '../../utils/autoCompactThreshold';
+import { chatSettings } from '../../api/chatSettings';
 
 interface CompactionRecord { state?: string; taskId?: string; error?: string }
 
@@ -218,7 +219,7 @@ export function useChatAutoCompact({ available, jobManaged, readOnly, providerUn
         session.saveState = { kind: 'saving' };
         notify();
         try {
-            const { autoCompact } = await client.processes.updateAutoCompact(processId, { enabled: submitted.enabled, thresholdTokens: tokens }, query);
+            const { autoCompact } = await chatSettings(client).updateAutoCompact(processId, { enabled: submitted.enabled, thresholdTokens: tokens }, query);
             if (active.current !== session) return;
             session.saved = autoCompact;
             if (session.draft?.enabled === submitted.enabled && session.draft.threshold === submitted.threshold
@@ -248,7 +249,7 @@ export function useChatAutoCompact({ available, jobManaged, readOnly, providerUn
         try {
             if (kind === 'cancel') await onCancelQueued();
             else {
-                const { autoCompact } = await client.processes.resumeAutoCompact(processId, query);
+                const { autoCompact } = await chatSettings(client).resumeAutoCompact(processId, query);
                 if (active.current === session) onState(autoCompact);
             }
         } catch (error) {

@@ -215,3 +215,32 @@ fn non_ascii_paths_are_searchable_with_utf16_positions() {
     assert_eq!(accented.indices, vec![4, 6, 7, 8]);
     assert_eq!(units.len(), 12);
 }
+
+#[test]
+fn search_under_ranks_only_paths_inside_the_folder() {
+    let matcher = matcher_of(&[
+        "index.ts",
+        "src/index.ts",
+        "src/server/index.ts",
+        "srcx/index.ts",
+        "test/index.test.ts",
+    ]);
+    let under = |folder: &str, limit: usize| -> Vec<String> {
+        let mut hits: Vec<String> = matcher
+            .search_under("index", folder, limit)
+            .into_iter()
+            .map(|h| matcher.snapshot().path_at(h.index).to_string())
+            .collect();
+        hits.sort();
+        hits
+    };
+    // A folder prefix matches whole segments only: `src` excludes `srcx/`.
+    assert_eq!(under("src", 10), vec!["src/index.ts", "src/server/index.ts"]);
+    assert_eq!(under("./src/", 10), vec!["src/index.ts", "src/server/index.ts"]);
+    assert_eq!(under("src/server", 10), vec!["src/server/index.ts"]);
+    // Scoping happens before the cap, so better matches elsewhere can't crowd it out.
+    assert_eq!(under("test", 1), vec!["test/index.test.ts"]);
+    assert_eq!(under("", 10).len(), 5);
+    assert_eq!(under(".", 10).len(), 5);
+    assert!(under("missing", 10).is_empty());
+}

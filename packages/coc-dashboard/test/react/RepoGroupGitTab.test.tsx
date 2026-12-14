@@ -149,15 +149,16 @@ describe('RepoGroupGitTab', () => {
 });
 
 describe('RepoGroupGitTab member picker (AC-02)', () => {
-    it('uses one listbox inside the Git toolbar and switches the hosted panel', () => {
+    it('shows repo chips plus one listbox above the Git list and switches the hosted panel', () => {
         render(<RepoGroupGitTab workspaceId={GROUP_ID} members={[member('repo-a'), member('repo-b')]} />);
 
         const picker = screen.getByTestId('repo-group-git-member-trigger');
         expect(screen.getAllByTestId('repo-group-git-member-trigger')).toHaveLength(1);
         openMemberPicker();
         expect(screen.getAllByRole('option')).toHaveLength(2);
-        expect(screen.queryByRole('tablist', { name: 'Member repositories' })).toBeNull();
-        expect(screen.getByTestId('stub-git-toolbar').contains(picker)).toBe(true);
+        // The chip row sits outside the hosted list, so a switch never remounts it.
+        expect(screen.getByTestId('repo-group-git-member-chips').contains(picker)).toBe(true);
+        expect(screen.getByTestId('stub-repo-git-tab').contains(picker)).toBe(false);
         expect(screen.getByTestId('repo-group-git-member-picker').getAttribute('data-selected-member')).toBe('repo-a');
         expect(screen.getByTestId('stub-repo-git-tab').getAttribute('data-workspace')).toBe('repo-a');
 
@@ -293,17 +294,49 @@ describe('RepoGroupGitTab member picker (AC-02)', () => {
         expect(screen.getByTestId('stub-repo-git-tab').getAttribute('data-workspace')).toBe('repo-b');
     });
 
-    it('preserves keyboard focus when switching remounts the hosted panel', () => {
+    it('keeps the picker and its focus across a switch (it lives outside the hosted panel)', () => {
         render(<RepoGroupGitTab workspaceId={GROUP_ID} members={[member('repo-a'), member('repo-b')]} />);
         const picker = screen.getByTestId('repo-group-git-member-trigger');
         picker.focus();
         selectMember('repo-b');
-        const nextPicker = screen.getByTestId('repo-group-git-member-trigger');
-        expect(nextPicker).not.toBe(picker);
-        expect(document.activeElement).toBe(nextPicker);
+        expect(screen.getByTestId('repo-group-git-member-trigger')).toBe(picker);
+        expect(document.activeElement).toBe(picker);
         selectMember('repo-a');
-        expect(document.activeElement).toBe(screen.getByTestId('repo-group-git-member-trigger'));
+        expect(document.activeElement).toBe(picker);
         expect(screen.getByTestId('stub-repo-git-tab').getAttribute('data-workspace')).toBe('repo-a');
+    });
+
+    it('switches with one click on a repo chip, the selected chip pressed', () => {
+        render(<RepoGroupGitTab workspaceId={GROUP_ID} members={[member('repo-a'), member('repo-b')]} />);
+        expect(screen.getByTestId('repo-group-git-member-chip-repo-a').getAttribute('aria-pressed')).toBe('true');
+        fireEvent.click(screen.getByTestId('repo-group-git-member-chip-repo-b'));
+        expect(screen.getByTestId('stub-repo-git-tab').getAttribute('data-workspace')).toBe('repo-b');
+        expect(screen.getByTestId('repo-group-git-member-chip-repo-b').getAttribute('aria-pressed')).toBe('true');
+        expect(screen.getByTestId('repo-group-git-member-chip-repo-a').getAttribute('aria-pressed')).toBe('false');
+    });
+
+    it('jumps with Alt+digit and cycles with Alt+[ / Alt+]', () => {
+        render(<RepoGroupGitTab workspaceId={GROUP_ID} members={[member('repo-a'), member('repo-b'), member('repo-c')]} />);
+        const root = screen.getByTestId('repo-group-git-tab');
+        fireEvent.keyDown(root, { code: 'Digit3', key: '3', altKey: true });
+        expect(screen.getByTestId('stub-repo-git-tab').getAttribute('data-workspace')).toBe('repo-c');
+        fireEvent.keyDown(root, { code: 'BracketRight', key: ']', altKey: true });
+        expect(screen.getByTestId('stub-repo-git-tab').getAttribute('data-workspace')).toBe('repo-a');
+        fireEvent.keyDown(root, { code: 'BracketLeft', key: '[', altKey: true });
+        expect(screen.getByTestId('stub-repo-git-tab').getAttribute('data-workspace')).toBe('repo-c');
+        // Without Alt the keys belong to the list.
+        fireEvent.keyDown(root, { code: 'Digit1', key: '1' });
+        expect(screen.getByTestId('stub-repo-git-tab').getAttribute('data-workspace')).toBe('repo-c');
+    });
+
+    it('puts members past the chip limit behind a "+N" picker that keeps the selected one a chip', () => {
+        const many = ['m1', 'm2', 'm3', 'm4', 'm5', 'm6', 'm7', 'm8'].map(id => member(id));
+        render(<RepoGroupGitTab workspaceId={GROUP_ID} members={many} />);
+        expect(screen.getAllByTestId(/^repo-group-git-member-chip-/)).toHaveLength(5);
+        expect(screen.getByTestId('repo-group-git-member-label').textContent).toBe('+3');
+        selectMember('m8');
+        expect(screen.getByTestId('repo-group-git-member-chip-m8').getAttribute('aria-pressed')).toBe('true');
+        expect(screen.getAllByTestId(/^repo-group-git-member-chip-/)).toHaveLength(5);
     });
 });
 

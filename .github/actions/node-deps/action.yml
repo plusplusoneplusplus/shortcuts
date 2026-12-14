@@ -3,7 +3,10 @@ description: >-
   Sets up Node.js 24 and restores node_modules (every workspace) from a cache
   keyed by OS, architecture and the lockfile; runs `npm ci` only on a miss. One
   key format everywhere: an OS-only key would restore another architecture's
-  native npm dependencies.
+  native npm dependencies. Pull requests only restore: a copy saved on a pull
+  request is private to it, and at ~900 MB per OS those copies filled the
+  repository's 10 GB cache and evicted main's native binaries within minutes.
+  main saves it (the node-modules-warm job on every push, and the nightly run).
 inputs:
   before-install:
     description: Shell command to run before `npm ci` on a cache miss.
@@ -24,7 +27,7 @@ runs:
         package-manager-cache: false
 
     - id: cache
-      uses: actions/cache@v5
+      uses: actions/cache/restore@v5
       with:
         path: |
           node_modules
@@ -38,3 +41,11 @@ runs:
     - if: steps.cache.outputs.cache-hit != 'true'
       shell: bash
       run: npm ci
+
+    - if: steps.cache.outputs.cache-hit != 'true' && github.event_name != 'pull_request'
+      uses: actions/cache/save@v5
+      with:
+        path: |
+          node_modules
+          packages/*/node_modules
+        key: ${{ steps.cache.outputs.cache-primary-key }}

@@ -23,9 +23,9 @@ function makeClient(overrides: Partial<{ [K in keyof ChatToolsClient]: Partial<C
             listTurns: vi.fn(async () => ({ turns: [{ role: 'user', content: 'hi' }, { role: 'assistant', content: 'hello' }], oldestTurnIndex: 0, hasMore: false, totalTurns: 2, historyRevision: 1 })),
             sendMessage: vi.fn(async () => ({ delivery: 'queued' })),
             search: vi.fn(async () => ({ results: [], total: 0, query: '', limit: 20, offset: 0 })),
-            cancel: vi.fn(async () => ({ process: proc('p1', 'cancelled') })),
             ...overrides.processes,
         },
+        stopChat: vi.fn(async () => ({ state: 'idle' })),
     } as unknown as ChatToolsClient;
 }
 
@@ -205,21 +205,21 @@ describe('CoC MCP chat tools', () => {
         const { json } = await call(api, 'cancel_thread', { thread: 'queue_t1', reason: 'stop' });
         expect(json).toEqual({ thread: 'queue_t1', cancelled: true });
         expect(api.queue.cancel).toHaveBeenCalledWith('t1', { reason: 'stop' });
-        expect(api.processes.cancel).not.toHaveBeenCalled();
+        expect(api.stopChat).not.toHaveBeenCalled();
     });
 
     it('cancel_thread falls back to the conversation when the queue task is done', async () => {
         const api = makeClient({ queue: { cancel: vi.fn(async () => { throw apiError(409); }) } });
         const { json } = await call(api, 'cancel_thread', { thread: 'queue_t1' });
-        expect(json).toEqual({ thread: 'queue_t1', cancelled: true, status: 'cancelled' });
-        expect(api.processes.cancel).toHaveBeenCalledWith('queue_t1');
+        expect(json).toEqual({ thread: 'queue_t1', cancelled: true, status: 'idle' });
+        expect(api.stopChat).toHaveBeenCalledWith('queue_t1');
     });
 
     it('cancel_thread cancels a non-queue chat directly', async () => {
         const api = makeClient();
         await call(api, 'cancel_thread', { thread: 'p1' });
         expect(api.queue.cancel).not.toHaveBeenCalled();
-        expect(api.processes.cancel).toHaveBeenCalledWith('p1');
+        expect(api.stopChat).toHaveBeenCalledWith('p1');
     });
 
     it('returns API failures as tool errors', async () => {

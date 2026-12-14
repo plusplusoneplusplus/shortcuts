@@ -1,5 +1,5 @@
 import { EventEmitter } from 'events';
-import { describe, it, expect, vi } from 'vitest';
+import { describe, it, expect, vi, afterEach } from 'vitest';
 import { SshConnector } from '../../src/connectors/ssh-connector';
 import type { SshRemoteServer, ManagedChildProcess } from '../../src/connectors/types';
 import * as loggerModule from '@plusplusoneplusplus/coc-core/logger';
@@ -19,6 +19,7 @@ function makeServer(overrides?: Partial<SshRemoteServer>): SshRemoteServer {
 
 class FakeChild extends EventEmitter implements ManagedChildProcess {
     killed = false;
+    stderr = new EventEmitter();
     kill(): boolean {
         this.killed = true;
         return true;
@@ -86,6 +87,7 @@ describe('SshConnector', () => {
         expect(connector.getState('srv-1')?.status).toBe('failed');
         expect(connector.getState('srv-1')?.lastError).toMatch(/did not become healthy/);
         expect(child.killed).toBe(true);
+        connector.dispose();
     });
 
     it('binary-not-found: surfaces "ssh binary not found on PATH" when process emits ENOENT error', async () => {
@@ -372,5 +374,233 @@ describe('SshConnector', () => {
         }, { timeout: 2000, interval: 50 });
 
         connector.dispose();
+    });
+});
+
+describe('SshConnector retry state machine', () => {
+    afterEach(() => {
+        vi.useRealTimers();
+    });
+
+    /** Spawns a fresh FakeChild per attempt and records when each attempt started. */
+    function setup(options: { healthy: () => boolean; readinessTimeoutMs?: number }) {
+        vi.useFakeTimers();
+        const children: FakeChild[] = [];
+        const spawnTimes: number[] = [];
+        const processStarter = vi.fn(() => {
+            const child = new FakeChild();
+            children.push(child);
+            spawnTimes.push(Date.now());
+            return child;
+        });
+        const connector = new SshConnector({
+            processStarter,
+            healthChecker: async () => {
+                if (options.healthy()) return true;
+                throw new Error('fetch failed');
+            },
+            readinessTimeoutMs: options.readinessTimeoutMs ?? 100,
+            readinessPollMs: 50,
+            initialReconnectBackoffMs: 1_000,
+            maxReconnectBackoffMs: 4_000,
+        });
+        return { connector, processStarter, children, spawnTimes };
+    }
+
+    it('keeps retrying a failed startup with capped exponential backoff, then recovers', async () => {
+        let healthy = false;
+        const { connector, processStarter, children, spawnTimes } = setup({ healthy: () => healthy });
+        const server = makeServer();
+
+        const first = connector.connect(server);
+        const firstResult = expect(first).rejects.toThrow('SSH tunnel did not become healthy within 100ms: fetch failed');
+        await vi.advanceTimersByTimeAsync(100);
+        await firstResult;
+        expect(connector.getState('srv-1')).toMatchObject({ status: 'failed' });
+        expect(children[0].killed).toBe(true);
+
+        // Retries: +1s, +2s, +4s, then capped at +4s.
+        await vi.advanceTimersByTimeAsync(1_000 + 100 + 2_000 + 100 + 4_000 + 100 + 4_000 + 100);
+        expect(processStarter).toHaveBeenCalledTimes(5);
+        const gaps = spawnTimes.slice(1).map((t, i) => t - spawnTimes[i] - 100);
+        expect(gaps).toEqual([1_000, 2_000, 4_000, 4_000]);
+        expect(vi.getTimerCount()).toBe(1);
+
+        healthy = true;
+        await vi.advanceTimersByTimeAsync(4_000);
+        expect(processStarter).toHaveBeenCalledTimes(6);
+        expect(connector.getState('srv-1')).toMatchObject({
+            status: 'online',
+            effectiveUrl: 'http://127.0.0.1:4000',
+        });
+        expect(connector.getState('srv-1')?.lastError).toBeUndefined();
+        expect(vi.getTimerCount()).toBe(0);
+
+        // Backoff resets after success: the next drop retries after the initial delay.
+        healthy = false;
+        children[5].emit('exit', 255, null);
+        expect(connector.getState('srv-1')?.status).toBe('failed');
+        healthy = true;
+        await vi.advanceTimersByTimeAsync(999);
+        expect(processStarter).toHaveBeenCalledTimes(6);
+        await vi.advanceTimersByTimeAsync(1);
+        expect(connector.getState('srv-1')?.status).toBe('online');
+        expect(processStarter).toHaveBeenCalledTimes(7);
+        connector.dispose();
+    });
+
+    it('fails fast when ssh exits during startup and retries', async () => {
+        const { connector, processStarter, children } = setup({ healthy: () => false, readinessTimeoutMs: 60_000 });
+        const attempt = connector.connect(makeServer());
+        const result = expect(attempt).rejects.toThrow(/ssh process exited unexpectedly with code 255: ssh: connect to host ubuntu-arm port 22: Connection refused/);
+        children[0].stderr.emit('data', 'ssh: connect to host ubuntu-arm port 22: Connection refused\n');
+        children[0].emit('exit', 255, null);
+        await result;
+        expect(connector.getState('srv-1')?.status).toBe('failed');
+
+        await vi.advanceTimersByTimeAsync(1_000);
+        expect(processStarter).toHaveBeenCalledTimes(2);
+        connector.dispose();
+    });
+
+    it('does not retry an ssh auth failure until a manual reconnect', async () => {
+        let healthy = false;
+        const { connector, processStarter, children } = setup({ healthy: () => healthy, readinessTimeoutMs: 60_000 });
+        const server = makeServer();
+        const attempt = connector.connect(server);
+        const result = expect(attempt).rejects.toThrow(/Permission denied \(publickey\)/);
+        children[0].stderr.emit('data', 'user@ubuntu-arm: Permission denied (publickey).\n');
+        children[0].emit('exit', 255, null);
+        await result;
+
+        await vi.advanceTimersByTimeAsync(120_000);
+        expect(processStarter).toHaveBeenCalledTimes(1);
+        expect(vi.getTimerCount()).toBe(0);
+        expect(connector.getState('srv-1')).toMatchObject({ status: 'failed', lastError: expect.stringMatching(/Permission denied/) });
+
+        healthy = true;
+        const reconnect = connector.reconnect(server);
+        await vi.advanceTimersByTimeAsync(0);
+        await expect(reconnect).resolves.toMatchObject({ status: 'online' });
+        expect(processStarter).toHaveBeenCalledTimes(2);
+        connector.dispose();
+    });
+
+    it('does not retry when the ssh binary is missing', async () => {
+        const { connector, processStarter, children } = setup({ healthy: () => false, readinessTimeoutMs: 60_000 });
+        const attempt = connector.connect(makeServer());
+        const result = expect(attempt).rejects.toThrow('ssh binary not found on PATH');
+        children[0].emit('error', Object.assign(new Error('spawn ssh ENOENT'), { code: 'ENOENT' }));
+        await result;
+        await vi.advanceTimersByTimeAsync(120_000);
+        expect(processStarter).toHaveBeenCalledTimes(1);
+        expect(vi.getTimerCount()).toBe(0);
+        connector.dispose();
+    });
+
+    it('deduplicates connects and timers while a retry is pending', async () => {
+        let healthy = false;
+        const { connector, processStarter } = setup({ healthy: () => healthy });
+        const server = makeServer();
+        const failed = Promise.allSettled([connector.connect(server), connector.connect(server)]);
+        await vi.advanceTimersByTimeAsync(100);
+        expect((await failed).every(r => r.status === 'rejected')).toBe(true);
+        expect(processStarter).toHaveBeenCalledTimes(1);
+        expect(vi.getTimerCount()).toBe(1);
+
+        // An explicit connect during the backoff runs now and replaces the timer.
+        const again = Promise.allSettled([connector.connect(server), connector.connect(server), connector.connectConfigured([server])]);
+        expect(processStarter).toHaveBeenCalledTimes(2);
+        await vi.advanceTimersByTimeAsync(100);
+        await again;
+        expect(vi.getTimerCount()).toBe(1);
+
+        healthy = true;
+        await vi.advanceTimersByTimeAsync(10_000);
+        expect(processStarter).toHaveBeenCalledTimes(3);
+        expect(connector.getState('srv-1')?.status).toBe('online');
+        expect(vi.getTimerCount()).toBe(0);
+        connector.dispose();
+    });
+
+    it('manual reconnect during backoff connects now and leaves one retry loop', async () => {
+        const { connector, processStarter } = setup({ healthy: () => false });
+        const server = makeServer();
+        const first = expect(connector.connect(server)).rejects.toThrow();
+        await vi.advanceTimersByTimeAsync(100);
+        await first;
+        await vi.advanceTimersByTimeAsync(1_000 + 100);
+        expect(processStarter).toHaveBeenCalledTimes(2);
+
+        const manual = expect(connector.reconnect(server)).rejects.toThrow();
+        expect(processStarter).toHaveBeenCalledTimes(3);
+        expect(vi.getTimerCount()).toBe(1); // only the health poll of the manual attempt
+        await vi.advanceTimersByTimeAsync(100);
+        await manual;
+
+        // Backoff restarted from the initial delay, with a single timer.
+        expect(vi.getTimerCount()).toBe(1);
+        await vi.advanceTimersByTimeAsync(999);
+        expect(processStarter).toHaveBeenCalledTimes(3);
+        await vi.advanceTimersByTimeAsync(1);
+        expect(processStarter).toHaveBeenCalledTimes(4);
+        connector.dispose();
+    });
+
+    it('disconnect cancels the pending retry and an in-flight attempt', async () => {
+        const { connector, processStarter, children } = setup({ healthy: () => false });
+        const server = makeServer();
+        const first = expect(connector.connect(server)).rejects.toThrow();
+        await vi.advanceTimersByTimeAsync(100);
+        await first;
+        expect(vi.getTimerCount()).toBe(1);
+
+        connector.disconnect('srv-1');
+        expect(vi.getTimerCount()).toBe(0);
+        await vi.advanceTimersByTimeAsync(60_000);
+        expect(processStarter).toHaveBeenCalledTimes(1);
+        expect(connector.getState('srv-1')).toMatchObject({ status: 'idle', lastError: undefined });
+
+        // Disconnect while an attempt is in flight: it stands down without retrying.
+        const second = connector.connect(server).catch(() => undefined);
+        expect(processStarter).toHaveBeenCalledTimes(2);
+        connector.disconnect('srv-1');
+        expect(children[1].killed).toBe(true);
+        await vi.advanceTimersByTimeAsync(60_000);
+        await second;
+        expect(processStarter).toHaveBeenCalledTimes(2);
+        expect(connector.getState('srv-1')?.status).toBe('idle');
+        expect(vi.getTimerCount()).toBe(0);
+        connector.dispose();
+    });
+
+    it('a stale exit after the tunnel dropped and was disconnected does not reschedule', async () => {
+        const { connector, processStarter, children } = setup({ healthy: () => true });
+        const server = makeServer();
+        const online = connector.connect(server);
+        await vi.advanceTimersByTimeAsync(0);
+        await expect(online).resolves.toMatchObject({ status: 'online' });
+
+        connector.disconnect('srv-1');
+        children[0].emit('exit', null, 'SIGTERM');
+        await vi.advanceTimersByTimeAsync(60_000);
+        expect(processStarter).toHaveBeenCalledTimes(1);
+        expect(connector.getState('srv-1')?.status).toBe('idle');
+        expect(vi.getTimerCount()).toBe(0);
+    });
+
+    it('dispose clears retry timers and rejects later connects', async () => {
+        const { connector, processStarter } = setup({ healthy: () => false });
+        const server = makeServer();
+        const first = expect(connector.connect(server)).rejects.toThrow();
+        await vi.advanceTimersByTimeAsync(100);
+        await first;
+        expect(vi.getTimerCount()).toBe(1);
+
+        connector.dispose();
+        expect(vi.getTimerCount()).toBe(0);
+        await vi.advanceTimersByTimeAsync(60_000);
+        expect(processStarter).toHaveBeenCalledTimes(1);
+        await expect(connector.connect(server)).rejects.toThrow('SSH connector is disposed');
     });
 });

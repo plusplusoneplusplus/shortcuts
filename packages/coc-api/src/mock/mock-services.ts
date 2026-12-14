@@ -3,7 +3,7 @@ import { limitPartToolOutput, limitToolOutputs } from '../tool-output';
 import { timestampFromDate, type FieldMask } from '@bufbuild/protobuf/wkt';
 import { Code, ConnectError, type ConnectRouter, type ServiceImpl } from '@connectrpc/connect';
 import {
-    AttachmentSchema, ChatKind, ChatMode, ChatSchema, ChatService, ChatState, DeliveryMode, MessageSchema, PartSchema, QueuedMessageSchema, Role, UsageSchema,
+    AttachmentSchema, AutoCompactSchema, ChatPadSchema, CompactState, ChatKind, ChatMode, ChatSchema, ChatService, ChatState, DeliveryMode, MessageSchema, PartSchema, QueuedMessageSchema, Role, UsageSchema,
     type Attachment, type Chat, type Message, type WatchChatResponse, type WatchChatsResponse,
 } from '../gen/coc/v1/chat_pb';
 import { ProjectSchema, ProjectService, RepoSchema, type Project, type Repo, type WatchProjectsResponse } from '../gen/coc/v1/project_pb';
@@ -280,6 +280,41 @@ function mockReposFor(listed: Repo[], contents: Record<string, MockRepo>): Recor
 }
 
 /** Every CoC service, implemented over one in-memory store. */
+/** UpdateChat masks for chat settings, applied like the server does. */
+const SETTINGS_PATHS = new Set(['metadata', 'auto_compact', 'auto_compact.paused', 'restart_resume', 'usage_limit', 'pad']);
+
+function applyChatSettings(target: Chat, input: Chat, paths: string[], padRevision: bigint): void {
+    if (paths.includes('metadata')) {
+        const next: Record<string, unknown> = { ...(target.metadata ?? {}) };
+        for (const [key, value] of Object.entries(input.metadata ?? {})) {
+            if (['workspaceId', 'botControl', 'autoCompact'].includes(key)) {throw new ConnectError(`metadata.${key} is managed by the server`, Code.InvalidArgument);}
+            if (value === null) {delete next[key];} else {next[key] = value;}
+        }
+        target.metadata = next as Chat['metadata'];
+    }
+    if (paths.includes('auto_compact')) {
+        target.autoCompact = create(AutoCompactSchema, { enabled: !!input.autoCompact?.enabled, thresholdTokens: input.autoCompact?.thresholdTokens ?? 0n });
+    }
+    if (paths.includes('auto_compact.paused') && target.autoCompact) {target.autoCompact.pausedReason = '';}
+    if (paths.includes('restart_resume')) {
+        if (!target.restartResume) {throw new ConnectError('the chat has no pending restart resume', Code.FailedPrecondition);}
+        target.restartResume = undefined;
+    }
+    if (paths.includes('usage_limit')) {
+        if (!target.usageLimit) {throw new ConnectError('the chat has no pending usage-limit retry', Code.FailedPrecondition);}
+        target.usageLimit = undefined;
+    }
+    if (paths.includes('pad')) {
+        const current = target.pad ?? create(ChatPadSchema, {});
+        if (padRevision !== current.revision) {throw new ConnectError('Chat Pad has changed. Reload before saving.', Code.Aborted);}
+        const now = timestampFromDate(new Date());
+        target.pad = create(ChatPadSchema, {
+            rows: (input.pad?.rows ?? []).map((r, i) => ({ id: r.id || `row-${current.revision + 1n}-${i}`, key: r.key, value: r.value, updatedAt: now, updatedBy: 'user' })),
+            note: input.pad?.note ?? '', revision: current.revision + 1n,
+        });
+    }
+}
+
 export function createMockServices(options: MockServiceOptions = {}) {
     const store = new MockStore(options.data ?? defaultMockData());
     const delayMs = options.replyDelayMs ?? 60;
@@ -538,7 +573,9 @@ export function createMockServices(options: MockServiceOptions = {}) {
                 store.touch(target, { archived: true });
                 return { chat: store.touch(moved, moved.pinned ? { archived: false } : {}) };
             }
-            applyMask(target, req.chat, req.updateMask, ['title', 'pinned', 'unread', 'state', 'archived', 'projectId', 'folderId']);
+            applyMask(target, req.chat, { $typeName: 'google.protobuf.FieldMask', paths: paths.filter(p => !SETTINGS_PATHS.has(p)) } as FieldMask,
+                ['title', 'pinned', 'unread', 'state', 'archived', 'projectId', 'folderId']);
+            applyChatSettings(target, req.chat, paths, req.padRevision);
             // Like the server: a pinned chat is always visible.
             return { chat: store.change(target, paths.includes('pinned') && target.pinned ? { archived: false } : {}) };
         },
@@ -693,13 +730,14 @@ export function createMockServices(options: MockServiceOptions = {}) {
         },
         compactChat: (req) => {
             const target = store.chat(req.chatId);
+            if (req.cancel) {throw new ConnectError('Compaction is no longer queued.', Code.FailedPrecondition);}
             idleOrThrow(target);
             const text = req.instructions.trim() ? `Compacted the conversation, focusing on: ${req.instructions.trim()}` : 'Compacted the conversation.';
             const message = create(MessageSchema, { id: store.id('msg'), chatId: target.id, role: Role.ASSISTANT, createdAt: timestampFromDate(new Date()),
                 parts: [{ id: 'p1', kind: { case: 'text', value: text } }] });
             store.data.messages.push(message);
             store.emit({ message });
-            return { chat: store.touch(target, { contextPercent: Math.min(target.contextPercent, 3) || 3 }) };
+            return { chat: store.touch(target, { contextPercent: Math.min(target.contextPercent, 3) || 3 }), state: CompactState.COMPLETED, messagesRemoved: 2, tokensRemoved: 1000n };
         },
         getQueue: (req) => {
             // The mock runs every chat at once: its queues hold nothing, only their controls.

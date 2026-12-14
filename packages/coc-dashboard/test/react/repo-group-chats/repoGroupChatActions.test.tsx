@@ -17,7 +17,7 @@ describe('concrete owner actions', () => {
     it('cancels ordinary tasks and queued follow-ups by task id, but process-only queued jobs by owner-scoped process id', async () => {
         const client = getCocClientFor('https://owner.test');
         const cancelQueue = vi.spyOn(client.queue, 'cancel').mockResolvedValue({});
-        const cancelProcess = vi.spyOn(client.processes, 'cancel').mockImplementation(async (_id, query) => {
+        const cancelProcess = ((client.processes as any).cancel = vi.fn()).mockImplementation(async (_id, query) => {
             if (query?.workspace === 'ws-b') throw new Error('Owner B denied');
             return {} as never;
         });
@@ -51,10 +51,10 @@ describe('concrete owner actions', () => {
             if (options?.query?.workspace === 'ws-b') throw new Error('Owner B denied');
             return {} as never;
         });
-        const remove = vi.spyOn(client.processes, 'delete').mockImplementation(async (_id, query) => {
+        const remove = ((client.processes as any).delete = vi.fn()).mockImplementation(async (_id, query) => {
             if (query?.workspace === 'ws-b') throw new Error('Owner B denied');
         });
-        const cancel = vi.spyOn(client.processes, 'cancel').mockImplementation(async (_id, query) => {
+        const cancel = ((client.processes as any).cancel = vi.fn()).mockImplementation(async (_id, query) => {
             if (query?.workspace === 'ws-b') throw new Error('Owner B denied');
             return {} as never;
         });
