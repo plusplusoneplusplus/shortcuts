@@ -19,7 +19,6 @@ export { PromptHistoryClient } from './prompt-history';
 export { PullRequestsClient } from './pull-requests';
 export { QueueClient, type QueueRetryOptions } from './queue';
 export { SchedulesClient } from './schedules';
-export { SeenStateClient } from './seen-state';
 export { ServersClient } from './servers';
 export { StatsClient } from './stats';
 export { SuggestionsClient } from './suggestions';

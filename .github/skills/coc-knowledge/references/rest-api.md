@@ -246,13 +246,6 @@ Disabled-by-default `features.gitWorktreeExecution`. The target server creates i
 | PATCH | `/api/processes/:id/turns/:idx/restore` | Restore deleted turn |
 | PATCH | `/api/processes/:id/turns/:idx/pin` | Pin a turn |
 | PATCH | `/api/processes/:id/turns/:idx/archive` | Archive a turn |
-| GET | `/api/workspaces/:id/group-pins` | Parent-group pins, newest first |
-| PATCH | `/api/workspaces/:id/group-pins/:type/:groupId` | Pin/unpin group only; child metadata untouched |
-| PUT | `/api/workspaces/:id/pin-order` | Reorder already-pinned chats/groups in this workspace; 1–500 unique entries, others skipped |
-| GET | `/api/workspaces/:id/chat-folders` | Folders in manual order |
-| POST | `/api/workspaces/:id/chat-folders` | Create at top; validate name/color |
-| PATCH | `/api/workspaces/:id/chat-folders/:folderId` | Rename/recolor/reorder folder; run-group IDs → `404` |
-| DELETE | `/api/workspaces/:id/chat-folders/:folderId` | Delete folder and unfile chats, retaining conversations |
 | PATCH | `/api/processes/:id/folder` | File one process into a folder, or unfile with `folderId: null`. One folder per process. `400` when the folder belongs to another workspace |
 | POST | `/api/processes/folder` | Batch file/unfile. Body `{ ids, folderId }`; ids that no longer exist are skipped and omitted from `updated` |
 
@@ -590,11 +583,10 @@ Origin `/execute`, `/submit-pr`, `/ai-review`, `/resolve-comments` require same-
 
 ## Seen State
 
+Chat folders, group pins and folders, pin order and seen state are ProjectService RPCs (`ListChatFolders`, `CreateChatFolder`, `UpdateChatFolder`, `DeleteChatFolder`, `ListChatGroups`, `UpdateChatGroup`, `GetChatList`, `UpdateChatList`; `server/rpc/chat-list-service.ts` over `processes/chat-list-ops.ts`), and ChatService.UpdateChat `unread` marks one chat unread. There are no REST routes for them; the dashboard uses `chatListApi(client)` (`api/chatList.ts`).
+
 | Method | Path | Description |
 |--------|------|-------------|
-| GET/PATCH | `/api/workspaces/:id/seen-state` | Get / update seen state |
-| DELETE | `/api/workspaces/:id/seen-state/:processId` | Clear process seen state |
-| GET | `/api/workspaces/:id/seen-state/count` | Unseen count |
 | GET | `/api/workspaces/:id/history` | Terminal process history (`limit` ≤200, `offset`, `type`) with injected `seenAt`; `unseen=true` pages over rows whose seen stamp differs from their completion time (older servers ignore it and return every row) |
 
 ## LLM Tools

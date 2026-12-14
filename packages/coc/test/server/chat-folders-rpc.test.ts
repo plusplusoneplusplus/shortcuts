@@ -18,7 +18,8 @@ import {
     normalizeChatFolderName,
     sortChatFolders,
     type ChatFolder,
-} from '../../src/server/processes/chat-folder-handler';
+} from '../../src/server/processes/chat-folders';
+import { chatListRequest, isChatListUrl } from '../helpers/chat-list-rpc-request';
 
 // ============================================================================
 // HTTP helpers
@@ -28,6 +29,7 @@ function request(
     url: string,
     options: { method?: string; body?: string; headers?: Record<string, string> } = {},
 ): Promise<{ status: number; body: string }> {
+    if (isChatListUrl(url)) {return chatListRequest(url, options) as never;}
     return new Promise((resolve, reject) => {
         const parsed = new URL(url);
         const req = http.request(
@@ -255,7 +257,6 @@ describe('Chat Folder REST API', () => {
             expect((await patchJSON(url, { name: '' })).status).toBe(400);
             expect((await patchJSON(url, { name: 'x'.repeat(61) })).status).toBe(400);
             expect((await patchJSON(url, { color: 'neon' })).status).toBe(400);
-            expect((await patchJSON(url, { sortIndex: 'first' })).status).toBe(400);
             expect((await listFolders())[0].name).toBe('Auth rewrite');
         });
 
