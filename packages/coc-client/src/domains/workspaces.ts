@@ -7,9 +7,6 @@ import type {
   DiscoverWorkspacesResponse,
   GitInfoBatchResponse,
   GitInfoResponse,
-  MyWorkSummaryResponse,
-  MyWorkSyncRequest,
-  MyWorkSyncResponse,
   RalphContinueRequest,
   RalphContinueResponse,
   RalphNewLoopResponse,
@@ -282,14 +279,6 @@ export class WorkspacesClient {
       `/workspaces/${encodePathSegment(workspaceId)}/ralph-sessions/${encodePathSegment(sessionId)}/submit-pr`,
       { method: 'POST' },
     );
-  }
-
-  syncMyWork(request: MyWorkSyncRequest = {}): Promise<MyWorkSyncResponse> {
-    return this.transport.request<MyWorkSyncResponse>('/my-work/sync', { method: 'POST', body: { ...request } });
-  }
-
-  generateMyWorkSummary(): Promise<MyWorkSummaryResponse> {
-    return this.transport.request<MyWorkSummaryResponse>('/my-work/generate-summary', { method: 'POST' });
   }
 
   listTerminals(workspaceId: string): Promise<TerminalSessionsResponse> {

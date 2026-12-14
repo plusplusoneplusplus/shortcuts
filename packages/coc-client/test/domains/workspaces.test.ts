@@ -30,8 +30,6 @@ describe('WorkspacesClient', () => {
     await client.getInstructions('repo/a');
     await client.updateInstruction('repo/a', 'ask', { content: 'Ask carefully' });
     await client.deleteInstruction('repo/a', 'ask');
-    await client.syncMyWork({ actionItems: ['Review PR'] });
-    await client.generateMyWorkSummary();
 
     expect(adapter.calls.map(c => c.path)).toEqual([
       '/workspaces',
@@ -46,8 +44,6 @@ describe('WorkspacesClient', () => {
       '/workspaces/repo%2Fa/instructions',
       '/workspaces/repo%2Fa/instructions/ask',
       '/workspaces/repo%2Fa/instructions/ask',
-      '/my-work/sync',
-      '/my-work/generate-summary',
     ]);
     expect(adapter.calls[3].options).toMatchObject({
       method: 'POST',
@@ -65,10 +61,6 @@ describe('WorkspacesClient', () => {
       body: { content: 'Ask carefully' },
     });
     expect(adapter.calls[11].options).toMatchObject({ method: 'DELETE' });
-    expect(adapter.calls[12].options).toMatchObject({
-      method: 'POST',
-      body: { actionItems: ['Review PR'] },
-    });
   });
 
   it('encodes workspace IDs with special characters once', async () => {

@@ -4,15 +4,15 @@
 
 import type { GenFile, GenMessage, GenService } from "@bufbuild/protobuf/codegenv2";
 import { fileDesc, messageDesc, serviceDesc } from "@bufbuild/protobuf/codegenv2";
-import type { Timestamp } from "@bufbuild/protobuf/wkt";
-import { file_google_protobuf_timestamp } from "@bufbuild/protobuf/wkt";
+import type { Timestamp, Value } from "@bufbuild/protobuf/wkt";
+import { file_google_protobuf_struct, file_google_protobuf_timestamp } from "@bufbuild/protobuf/wkt";
 import type { Message } from "@bufbuild/protobuf";
 
 /**
  * Describes the file coc/v1/server.proto.
  */
 export const file_coc_v1_server: GenFile = /*@__PURE__*/
-  fileDesc("ChNjb2MvdjEvc2VydmVyLnByb3RvEgZjb2MudjEiEgoQR2V0U2VydmVyUmVxdWVzdCIzChFHZXRTZXJ2ZXJSZXNwb25zZRIeCgZzZXJ2ZXIYASABKAsyDi5jb2MudjEuU2VydmVyItsBCgZTZXJ2ZXISDAoEbmFtZRgBIAEoCRIPCgd2ZXJzaW9uGAIgASgJEhAKCGlkZW50aXR5GAMgASgJEi4KCnN0YXJ0ZWRfYXQYBCABKAsyGi5nb29nbGUucHJvdG9idWYuVGltZXN0YW1wEhMKC2FwaV92ZXJzaW9uGAUgASgFEh4KFnVzYWdlX2xpbWl0X2F1dG9fcmV0cnkYBiABKAgSEAoIZGF0YV9kaXIYByABKAkSGAoQY29uZmlnX2ZpbGVfcGF0aBgIIAEoCRIPCgdtZXRob2RzGAkgAygJMlEKDVNlcnZlclNlcnZpY2USQAoJR2V0U2VydmVyEhguY29jLnYxLkdldFNlcnZlclJlcXVlc3QaGS5jb2MudjEuR2V0U2VydmVyUmVzcG9uc2ViBnByb3RvMw", [file_google_protobuf_timestamp]);
+  fileDesc("ChNjb2MvdjEvc2VydmVyLnByb3RvEgZjb2MudjEiEgoQR2V0U2VydmVyUmVxdWVzdCIzChFHZXRTZXJ2ZXJSZXNwb25zZRIeCgZzZXJ2ZXIYASABKAsyDi5jb2MudjEuU2VydmVyItsBCgZTZXJ2ZXISDAoEbmFtZRgBIAEoCRIPCgd2ZXJzaW9uGAIgASgJEhAKCGlkZW50aXR5GAMgASgJEi4KCnN0YXJ0ZWRfYXQYBCABKAsyGi5nb29nbGUucHJvdG9idWYuVGltZXN0YW1wEhMKC2FwaV92ZXJzaW9uGAUgASgFEh4KFnVzYWdlX2xpbWl0X2F1dG9fcmV0cnkYBiABKAgSEAoIZGF0YV9kaXIYByABKAkSGAoQY29uZmlnX2ZpbGVfcGF0aBgIIAEoCRIPCgdtZXRob2RzGAkgAygJIm4KElRva2VuQ29zdEJyZWFrZG93bhIRCglpbnB1dF91c2QYASABKAESGAoQY2FjaGVkX2lucHV0X3VzZBgCIAEoARIXCg9jYWNoZV93cml0ZV91c2QYAyABKAESEgoKb3V0cHV0X3VzZBgEIAEoASKOBAoKVG9rZW5Vc2FnZRIUCgxpbnB1dF90b2tlbnMYASABKAMSFQoNb3V0cHV0X3Rva2VucxgCIAEoAxIZChFjYWNoZV9yZWFkX3Rva2VucxgDIAEoAxIaChJjYWNoZV93cml0ZV90b2tlbnMYBCABKAMSFAoMdG90YWxfdG9rZW5zGAUgASgDEhIKCnR1cm5fY291bnQYBiABKAUSEQoEY29zdBgHIAEoAUgAiAEBEhwKD2FjdHVhbF91c2RfY29zdBgIIAEoAUgBiAEBEh8KEmVzdGltYXRlZF91c2RfY29zdBgJIAEoAUgCiAEBEh8KEmRpc3BsYXllZF91c2RfY29zdBgKIAEoAUgDiAEBEiEKGWRpc3BsYXllZF91c2RfY29zdF9zb3VyY2UYCyABKAkSMgoOY29zdF9icmVha2Rvd24YDCABKAsyGi5jb2MudjEuVG9rZW5Db3N0QnJlYWtkb3duEhYKDnByaWNpbmdfc291cmNlGA0gASgJEhsKE3ByaWNpbmdfdW5hdmFpbGFibGUYDiABKAgSGAoLZHVyYXRpb25fbXMYDyABKANIBIgBAUIHCgVfY29zdEISChBfYWN0dWFsX3VzZF9jb3N0QhUKE19lc3RpbWF0ZWRfdXNkX2Nvc3RCFQoTX2Rpc3BsYXllZF91c2RfY29zdEIOCgxfZHVyYXRpb25fbXMivgEKD0RhaWx5VG9rZW5Vc2FnZRIMCgRkYXRlGAEgASgJEjYKCGJ5X21vZGVsGAIgAygLMiQuY29jLnYxLkRhaWx5VG9rZW5Vc2FnZS5CeU1vZGVsRW50cnkSIQoFdG90YWwYAyABKAsyEi5jb2MudjEuVG9rZW5Vc2FnZRpCCgxCeU1vZGVsRW50cnkSCwoDa2V5GAEgASgJEiEKBXZhbHVlGAIgASgLMhIuY29jLnYxLlRva2VuVXNhZ2U6AjgBIjcKFEdldFRva2VuVXNhZ2VSZXF1ZXN0EgwKBGRheXMYASABKAUSEQoJdGltZV96b25lGAIgASgJIpMBChVHZXRUb2tlblVzYWdlUmVzcG9uc2USJQoEZGF5cxgBIAMoCzIXLmNvYy52MS5EYWlseVRva2VuVXNhZ2USDgoGbW9kZWxzGAIgAygJEjAKDGdlbmVyYXRlZF9hdBgDIAEoCzIaLmdvb2dsZS5wcm90b2J1Zi5UaW1lc3RhbXASEQoJdGltZV96b25lGAQgASgJIrcBCgxEaXN0cmlidXRpb24SEAoDcDUwGAEgASgBSACIAQESEAoDcDkwGAIgASgBSAGIAQESEAoDcDk5GAMgASgBSAKIAQESEQoEbWVhbhgEIAEoAUgDiAEBEhAKA21pbhgFIAEoAUgEiAEBEhAKA21heBgGIAEoAUgFiAEBEgkKAW4YByABKAVCBgoEX3A1MEIGCgRfcDkwQgYKBF9wOTlCBwoFX21lYW5CBgoEX21pbkIGCgRfbWF4IrYCChRUdXJuUGVyZm9ybWFuY2VHcm91cBIyCgNrZXkYASADKAsyJS5jb2MudjEuVHVyblBlcmZvcm1hbmNlR3JvdXAuS2V5RW50cnkSEgoKdHVybl9jb3VudBgCIAEoBRIlCgd0dGZ0X21zGAMgASgLMhQuY29jLnYxLkRpc3RyaWJ1dGlvbhIsCg50cHNfZ2VuZXJhdGlvbhgEIAEoCzIULmNvYy52MS5EaXN0cmlidXRpb24SJgoIdHBzX3dhbGwYBSABKAsyFC5jb2MudjEuRGlzdHJpYnV0aW9uEhUKDW91dHB1dF90b2tlbnMYBiABKAMaQgoIS2V5RW50cnkSCwoDa2V5GAEgASgJEiUKBXZhbHVlGAIgASgLMhYuZ29vZ2xlLnByb3RvYnVmLlZhbHVlOgI4ASJlChlHZXRUdXJuUGVyZm9ybWFuY2VSZXF1ZXN0EgwKBGRheXMYASABKAUSEAoIZ3JvdXBfYnkYAiADKAkSFwoPZmlyc3RfdHVybl9vbmx5GAMgASgIEg8KB2NoYXRfaWQYBCABKAkiogIKGkdldFR1cm5QZXJmb3JtYW5jZVJlc3BvbnNlEiwKBmdyb3VwcxgBIAMoCzIcLmNvYy52MS5UdXJuUGVyZm9ybWFuY2VHcm91cBIQCghncm91cF9ieRgCIAMoCRIRCgRkYXlzGAMgASgFSACIAQESFAoMdG90YWxfZXZlbnRzGAQgASgFEh4KFmV4Y2x1ZGVkX25vbl9jb21wbGV0ZWQYBSABKAUSHwoXZXhjbHVkZWRfbm9fZmlyc3RfdG9rZW4YBiABKAUSHwoXZXhjbHVkZWRfbm9fdG9rZW5fdXNhZ2UYByABKAUSMAoMZ2VuZXJhdGVkX2F0GAggASgLMhouZ29vZ2xlLnByb3RvYnVmLlRpbWVzdGFtcEIHCgVfZGF5czL8AQoNU2VydmVyU2VydmljZRJACglHZXRTZXJ2ZXISGC5jb2MudjEuR2V0U2VydmVyUmVxdWVzdBoZLmNvYy52MS5HZXRTZXJ2ZXJSZXNwb25zZRJMCg1HZXRUb2tlblVzYWdlEhwuY29jLnYxLkdldFRva2VuVXNhZ2VSZXF1ZXN0Gh0uY29jLnYxLkdldFRva2VuVXNhZ2VSZXNwb25zZRJbChJHZXRUdXJuUGVyZm9ybWFuY2USIS5jb2MudjEuR2V0VHVyblBlcmZvcm1hbmNlUmVxdWVzdBoiLmNvYy52MS5HZXRUdXJuUGVyZm9ybWFuY2VSZXNwb25zZWIGcHJvdG8z", [file_google_protobuf_struct, file_google_protobuf_timestamp]);
 
 /**
  * @generated from message coc.v1.GetServerRequest
@@ -124,6 +124,424 @@ export const ServerSchema: GenMessage<Server> = /*@__PURE__*/
   messageDesc(file_coc_v1_server, 2);
 
 /**
+ * @generated from message coc.v1.TokenCostBreakdown
+ */
+export type TokenCostBreakdown = Message<"coc.v1.TokenCostBreakdown"> & {
+  /**
+   * @generated from field: double input_usd = 1;
+   */
+  inputUsd: number;
+
+  /**
+   * @generated from field: double cached_input_usd = 2;
+   */
+  cachedInputUsd: number;
+
+  /**
+   * @generated from field: double cache_write_usd = 3;
+   */
+  cacheWriteUsd: number;
+
+  /**
+   * @generated from field: double output_usd = 4;
+   */
+  outputUsd: number;
+};
+
+/**
+ * Describes the message coc.v1.TokenCostBreakdown.
+ * Use `create(TokenCostBreakdownSchema)` to create a new message.
+ */
+export const TokenCostBreakdownSchema: GenMessage<TokenCostBreakdown> = /*@__PURE__*/
+  messageDesc(file_coc_v1_server, 3);
+
+/**
+ * @generated from message coc.v1.TokenUsage
+ */
+export type TokenUsage = Message<"coc.v1.TokenUsage"> & {
+  /**
+   * @generated from field: int64 input_tokens = 1;
+   */
+  inputTokens: bigint;
+
+  /**
+   * @generated from field: int64 output_tokens = 2;
+   */
+  outputTokens: bigint;
+
+  /**
+   * @generated from field: int64 cache_read_tokens = 3;
+   */
+  cacheReadTokens: bigint;
+
+  /**
+   * @generated from field: int64 cache_write_tokens = 4;
+   */
+  cacheWriteTokens: bigint;
+
+  /**
+   * @generated from field: int64 total_tokens = 5;
+   */
+  totalTokens: bigint;
+
+  /**
+   * @generated from field: int32 turn_count = 6;
+   */
+  turnCount: number;
+
+  /**
+   * Non-USD billing units, such as Copilot premium requests.
+   *
+   * @generated from field: optional double cost = 7;
+   */
+  cost?: number | undefined;
+
+  /**
+   * Provider-reported USD cost.
+   *
+   * @generated from field: optional double actual_usd_cost = 8;
+   */
+  actualUsdCost?: number | undefined;
+
+  /**
+   * USD cost estimated from published per-token prices.
+   *
+   * @generated from field: optional double estimated_usd_cost = 9;
+   */
+  estimatedUsdCost?: number | undefined;
+
+  /**
+   * actual_usd_cost when known, else estimated_usd_cost.
+   *
+   * @generated from field: optional double displayed_usd_cost = 10;
+   */
+  displayedUsdCost?: number | undefined;
+
+  /**
+   * native, estimated or mixed.
+   *
+   * @generated from field: string displayed_usd_cost_source = 11;
+   */
+  displayedUsdCostSource: string;
+
+  /**
+   * @generated from field: coc.v1.TokenCostBreakdown cost_breakdown = 12;
+   */
+  costBreakdown?: TokenCostBreakdown | undefined;
+
+  /**
+   * @generated from field: string pricing_source = 13;
+   */
+  pricingSource: string;
+
+  /**
+   * Some models had no price entry.
+   *
+   * @generated from field: bool pricing_unavailable = 14;
+   */
+  pricingUnavailable: boolean;
+
+  /**
+   * @generated from field: optional int64 duration_ms = 15;
+   */
+  durationMs?: bigint | undefined;
+};
+
+/**
+ * Describes the message coc.v1.TokenUsage.
+ * Use `create(TokenUsageSchema)` to create a new message.
+ */
+export const TokenUsageSchema: GenMessage<TokenUsage> = /*@__PURE__*/
+  messageDesc(file_coc_v1_server, 4);
+
+/**
+ * @generated from message coc.v1.DailyTokenUsage
+ */
+export type DailyTokenUsage = Message<"coc.v1.DailyTokenUsage"> & {
+  /**
+   * YYYY-MM-DD in the response's time zone.
+   *
+   * @generated from field: string date = 1;
+   */
+  date: string;
+
+  /**
+   * @generated from field: map<string, coc.v1.TokenUsage> by_model = 2;
+   */
+  byModel: { [key: string]: TokenUsage };
+
+  /**
+   * @generated from field: coc.v1.TokenUsage total = 3;
+   */
+  total?: TokenUsage | undefined;
+};
+
+/**
+ * Describes the message coc.v1.DailyTokenUsage.
+ * Use `create(DailyTokenUsageSchema)` to create a new message.
+ */
+export const DailyTokenUsageSchema: GenMessage<DailyTokenUsage> = /*@__PURE__*/
+  messageDesc(file_coc_v1_server, 5);
+
+/**
+ * @generated from message coc.v1.GetTokenUsageRequest
+ */
+export type GetTokenUsageRequest = Message<"coc.v1.GetTokenUsageRequest"> & {
+  /**
+   * Only the last n days; 0 = all time.
+   *
+   * @generated from field: int32 days = 1;
+   */
+  days: number;
+
+  /**
+   * IANA zone the days follow; empty = UTC.
+   *
+   * @generated from field: string time_zone = 2;
+   */
+  timeZone: string;
+};
+
+/**
+ * Describes the message coc.v1.GetTokenUsageRequest.
+ * Use `create(GetTokenUsageRequestSchema)` to create a new message.
+ */
+export const GetTokenUsageRequestSchema: GenMessage<GetTokenUsageRequest> = /*@__PURE__*/
+  messageDesc(file_coc_v1_server, 6);
+
+/**
+ * @generated from message coc.v1.GetTokenUsageResponse
+ */
+export type GetTokenUsageResponse = Message<"coc.v1.GetTokenUsageResponse"> & {
+  /**
+   * Newest day first.
+   *
+   * @generated from field: repeated coc.v1.DailyTokenUsage days = 1;
+   */
+  days: DailyTokenUsage[];
+
+  /**
+   * Every model seen, sorted.
+   *
+   * @generated from field: repeated string models = 2;
+   */
+  models: string[];
+
+  /**
+   * @generated from field: google.protobuf.Timestamp generated_at = 3;
+   */
+  generatedAt?: Timestamp | undefined;
+
+  /**
+   * The zone the days are in; empty = UTC.
+   *
+   * @generated from field: string time_zone = 4;
+   */
+  timeZone: string;
+};
+
+/**
+ * Describes the message coc.v1.GetTokenUsageResponse.
+ * Use `create(GetTokenUsageResponseSchema)` to create a new message.
+ */
+export const GetTokenUsageResponseSchema: GenMessage<GetTokenUsageResponse> = /*@__PURE__*/
+  messageDesc(file_coc_v1_server, 7);
+
+/**
+ * Distribution of one metric; the optional fields are unset when n is 0.
+ *
+ * @generated from message coc.v1.Distribution
+ */
+export type Distribution = Message<"coc.v1.Distribution"> & {
+  /**
+   * @generated from field: optional double p50 = 1;
+   */
+  p50?: number | undefined;
+
+  /**
+   * @generated from field: optional double p90 = 2;
+   */
+  p90?: number | undefined;
+
+  /**
+   * @generated from field: optional double p99 = 3;
+   */
+  p99?: number | undefined;
+
+  /**
+   * @generated from field: optional double mean = 4;
+   */
+  mean?: number | undefined;
+
+  /**
+   * @generated from field: optional double min = 5;
+   */
+  min?: number | undefined;
+
+  /**
+   * @generated from field: optional double max = 6;
+   */
+  max?: number | undefined;
+
+  /**
+   * @generated from field: int32 n = 7;
+   */
+  n: number;
+};
+
+/**
+ * Describes the message coc.v1.Distribution.
+ * Use `create(DistributionSchema)` to create a new message.
+ */
+export const DistributionSchema: GenMessage<Distribution> = /*@__PURE__*/
+  messageDesc(file_coc_v1_server, 8);
+
+/**
+ * @generated from message coc.v1.TurnPerformanceGroup
+ */
+export type TurnPerformanceGroup = Message<"coc.v1.TurnPerformanceGroup"> & {
+  /**
+   * One entry per group_by dimension (a string or a number).
+   *
+   * @generated from field: map<string, google.protobuf.Value> key = 1;
+   */
+  key: { [key: string]: Value };
+
+  /**
+   * @generated from field: int32 turn_count = 2;
+   */
+  turnCount: number;
+
+  /**
+   * @generated from field: coc.v1.Distribution ttft_ms = 3;
+   */
+  ttftMs?: Distribution | undefined;
+
+  /**
+   * @generated from field: coc.v1.Distribution tps_generation = 4;
+   */
+  tpsGeneration?: Distribution | undefined;
+
+  /**
+   * @generated from field: coc.v1.Distribution tps_wall = 5;
+   */
+  tpsWall?: Distribution | undefined;
+
+  /**
+   * @generated from field: int64 output_tokens = 6;
+   */
+  outputTokens: bigint;
+};
+
+/**
+ * Describes the message coc.v1.TurnPerformanceGroup.
+ * Use `create(TurnPerformanceGroupSchema)` to create a new message.
+ */
+export const TurnPerformanceGroupSchema: GenMessage<TurnPerformanceGroup> = /*@__PURE__*/
+  messageDesc(file_coc_v1_server, 9);
+
+/**
+ * @generated from message coc.v1.GetTurnPerformanceRequest
+ */
+export type GetTurnPerformanceRequest = Message<"coc.v1.GetTurnPerformanceRequest"> & {
+  /**
+   * Only turns started in the last n days; 0 = all time.
+   *
+   * @generated from field: int32 days = 1;
+   */
+  days: number;
+
+  /**
+   * provider, model, workspace, turnIndex... Empty = provider. Unknown names
+   * are InvalidArgument.
+   *
+   * @generated from field: repeated string group_by = 2;
+   */
+  groupBy: string[];
+
+  /**
+   * Only each chat's first turn.
+   *
+   * @generated from field: bool first_turn_only = 3;
+   */
+  firstTurnOnly: boolean;
+
+  /**
+   * Only this chat's turns.
+   *
+   * @generated from field: string chat_id = 4;
+   */
+  chatId: string;
+};
+
+/**
+ * Describes the message coc.v1.GetTurnPerformanceRequest.
+ * Use `create(GetTurnPerformanceRequestSchema)` to create a new message.
+ */
+export const GetTurnPerformanceRequestSchema: GenMessage<GetTurnPerformanceRequest> = /*@__PURE__*/
+  messageDesc(file_coc_v1_server, 10);
+
+/**
+ * @generated from message coc.v1.GetTurnPerformanceResponse
+ */
+export type GetTurnPerformanceResponse = Message<"coc.v1.GetTurnPerformanceResponse"> & {
+  /**
+   * @generated from field: repeated coc.v1.TurnPerformanceGroup groups = 1;
+   */
+  groups: TurnPerformanceGroup[];
+
+  /**
+   * @generated from field: repeated string group_by = 2;
+   */
+  groupBy: string[];
+
+  /**
+   * The day window; unset = all time.
+   *
+   * @generated from field: optional int32 days = 3;
+   */
+  days?: number | undefined;
+
+  /**
+   * @generated from field: int32 total_events = 4;
+   */
+  totalEvents: number;
+
+  /**
+   * Errored or cancelled turns, left out of every group.
+   *
+   * @generated from field: int32 excluded_non_completed = 5;
+   */
+  excludedNonCompleted: number;
+
+  /**
+   * Finished turns with no first output (time to first token unknown).
+   *
+   * @generated from field: int32 excluded_no_first_token = 6;
+   */
+  excludedNoFirstToken: number;
+
+  /**
+   * Finished turns with no token counts (tokens per second unknown).
+   *
+   * @generated from field: int32 excluded_no_token_usage = 7;
+   */
+  excludedNoTokenUsage: number;
+
+  /**
+   * @generated from field: google.protobuf.Timestamp generated_at = 8;
+   */
+  generatedAt?: Timestamp | undefined;
+};
+
+/**
+ * Describes the message coc.v1.GetTurnPerformanceResponse.
+ * Use `create(GetTurnPerformanceResponseSchema)` to create a new message.
+ */
+export const GetTurnPerformanceResponseSchema: GenMessage<GetTurnPerformanceResponse> = /*@__PURE__*/
+  messageDesc(file_coc_v1_server, 11);
+
+/**
  * ServerService describes the CoC server a client is talking to.
  *
  * @generated from service coc.v1.ServerService
@@ -138,6 +556,26 @@ export const ServerService: GenService<{
     methodKind: "unary";
     input: typeof GetServerRequestSchema;
     output: typeof GetServerResponseSchema;
+  },
+  /**
+   * Tokens and cost per day and model, across every chat on the server.
+   *
+   * @generated from rpc coc.v1.ServerService.GetTokenUsage
+   */
+  getTokenUsage: {
+    methodKind: "unary";
+    input: typeof GetTokenUsageRequestSchema;
+    output: typeof GetTokenUsageResponseSchema;
+  },
+  /**
+   * Time to first token and tokens per second of finished turns, grouped.
+   *
+   * @generated from rpc coc.v1.ServerService.GetTurnPerformance
+   */
+  getTurnPerformance: {
+    methodKind: "unary";
+    input: typeof GetTurnPerformanceRequestSchema;
+    output: typeof GetTurnPerformanceResponseSchema;
   },
 }> = /*@__PURE__*/
   serviceDesc(file_coc_v1_server, 0);
