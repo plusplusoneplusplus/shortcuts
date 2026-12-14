@@ -213,3 +213,12 @@ Batches dedupe and sort, at most 4,096 paths and 1 MiB of path bytes. Ingress ov
 - `cargo test --manifest-path packages/coc-native/rust/Cargo.toml -p coc-native-core`
 - `cargo test --manifest-path packages/coc-native/rust/Cargo.toml -p coc-symbols-lsp`
 - `npm run test:run -w packages/coc-native` — binary-backed suites fail when the addon is not built. There is no skip.
+
+## Cron
+
+`rust/core/src/cron/` validates five-field cron expressions, finds the next firing minute and writes the dashboard summary for `ScheduleManager`, the schedule routes and the automation RPC. Synchronous. Timers, queueing and persistence stay in TypeScript. `coc-client`'s `cron-utils.ts` keeps the TypeScript original for the browser.
+
+- Pinned to that TypeScript: `rust/core/tests/fixtures/cron/golden.json` (from `generate-golden.cjs`, one Node child per `TZ`) covers validation messages, descriptions and next-fire times around every 2024–2026 DST transition in 18 zones. `packages/coc/test/server/schedule-cron-native-parity.test.ts` also compares the two live. Regenerate the golden after a deliberate change.
+- Fields follow `parseInt`, and only a wrong field count throws. A zero step over a non-empty range (`*/0`) is rejected. The TypeScript never returned from it.
+- `nextCronTime` replays `Date`'s setter sequence with ECMAScript local-time rules: a skipped wall time takes the offset before the transition, a repeated one its earlier instant. Do not "fix" the walk. The quirks are the contract.
+- The wrapper passes `Intl`'s zone name on every call, so `process.env.TZ` changes apply. Rust resolves it in jiff's bundled tz database on every platform, never host zoneinfo. ICU may name a legacy alias (`Asia/Calcutta`), which the bundle also has. An unknown name is UTC.
