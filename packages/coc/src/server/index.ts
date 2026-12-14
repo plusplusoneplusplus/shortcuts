@@ -85,6 +85,7 @@ import { registerDocumentService } from './rpc/document-service';
 import { registerChatService } from './rpc/chat-service';
 import { createChatPullRequests } from './rpc/chat-pull-requests';
 import { registerAutomationService } from './rpc/automation-service';
+import { createChatAutomations } from './rpc/chat-automations';
 import { registerRepoService } from './rpc/repo-service';
 import { registerGitService } from './rpc/git-service';
 import { originIdResolver, registerPullRequestService } from './rpc/pull-request-service';
@@ -1038,7 +1039,7 @@ export async function createExecutionServer(options: ExecutionServerOptions = {}
         registerProjectService(router, rpcDeps.projects);
         registerChatService(router, { dataDir, store, getLocalBaseUrl: () => localBaseUrl, pullRequests: createChatPullRequests({ store, dataDir }), chatUpdates: rpcDeps.chatUpdates, chatActions: rpcDeps.chatActions });
         registerDocumentService(router, { store, getLocalBaseUrl: () => localBaseUrl });
-        registerAutomationService(router, { dataDir, store, manager: scheduleManager });
+        registerAutomationService(router, { dataDir, store, manager: scheduleManager, chats: createChatAutomations(rpcDeps.chatAutomations) });
         registerMessagingService(router, teamsChats);
         registerRepoService(router, { getLocalBaseUrl: () => localBaseUrl });
         registerGitService(router, { getLocalBaseUrl: () => localBaseUrl, store, dataDir, getWsServer: () => wsServer, notesGitTimerManager });
@@ -1371,8 +1372,8 @@ export { ScheduleManager, parseCron, nextCronTime, describeCron } from './schedu
 export type { ScheduleEntry, ScheduleRunRecord, ScheduleStatus, ScheduleOnFailure, ScheduleChangeEvent } from './schedule/schedule-manager';
 
 // Crons
-export { CronStore, CronExecutor, registerCronRoutes } from './cron';
-export type { CronEntry, CronStatus, CronChangeEvent, CronEventEmit, CronExecutorDeps, CronRouteContext } from './cron';
+export { CronStore, CronExecutor } from './cron';
+export type { CronEntry, CronStatus, CronChangeEvent, CronEventEmit, CronExecutorDeps, CronOpsContext } from './cron';
 export { createCronInfrastructure } from './infrastructure/cron-infrastructure';
 export type { CronInfrastructure, CronInfrastructureOptions } from './infrastructure/cron-infrastructure';
 

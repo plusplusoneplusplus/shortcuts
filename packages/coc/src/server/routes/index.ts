@@ -149,10 +149,9 @@ import { registerNativeCliSessionRoutes } from './native-cli-session-routes';
 import { registerDecisionRoutes } from '../decisions/decision-routes';
 import { createDecisionService, type DecisionService } from '../decisions/decision-service';
 import { DreamIdleScheduler } from '../dreams/dream-idle-scheduler';
-import { registerCronRoutes } from '../cron/cron-handler';
 import type { CronStore } from '../cron/cron-store';
 import type { CronExecutor, CronEventEmit } from '../cron/cron-executor';
-import { registerTriggerRoutes } from '../triggers/trigger-handler';
+import type { ChatAutomationDeps } from '../rpc/chat-automations';
 import { createPrRepairOwnerValidator } from '../triggers/pr-repair-owner';
 import { createProcessWorkspaceResolver } from '../processes/process-workspace-resolver';
 import type { TriggerStore } from '../triggers/trigger-store';
@@ -302,6 +301,7 @@ export interface RpcRouteDeps {
     chatUpdates: ChatUpdates;
     chatActions: ChatActions;
     preferences: Omit<SettingServiceDeps, 'runtimeConfig'>;
+    chatAutomations: ChatAutomationDeps;
 }
 
 export function registerAllRoutes(routes: Route[], opts: RegisterRoutesOptions): { teamsMessagingManager: TeamsMessagingManager; whatsappMessagingManager: WhatsAppMessagingManager; workItemGitHubPullPoller: WorkItemGitHubPullPoller; workItemAzureBoardsPullPoller: WorkItemAzureBoardsPullPoller; autoPullManager: AutoPullManager; agentProvidersQuotaCache?: AgentProvidersQuotaCache; quotaPauseWatcher?: QuotaPauseWatcher; activeWorkspaceBackgroundRefresher: ActiveWorkspaceBackgroundRefresher; dreamIdleScheduler: DreamIdleScheduler; repoTreeService: RepoTreeService; startupReady: Promise<void>; teamsIc3OwnCommands?: ReturnType<typeof createTeamsIc3OwnCommandsRuntime>; teamsReactions?: { dispose(): Promise<void> }; canvasMutations: ReturnType<typeof registerCanvasRoutes>; remoteServerRuntime: RemoteServerSource; rpc: RpcRouteDeps } {
@@ -864,25 +864,23 @@ export function registerAllRoutes(routes: Route[], opts: RegisterRoutesOptions):
     // trigger create verification).
     const resolveProcessWorkspaceId = createProcessWorkspaceResolver(bridge, store);
 
-    if (opts.cronStore && opts.cronExecutor) {
-        registerCronRoutes(routes, {
+    // A chat's loops (crons) and pull request watches (triggers) are served by
+    // AutomationService; these are the contexts it works with.
+    const chatAutomations: ChatAutomationDeps = {
+        crons: opts.cronStore && opts.cronExecutor ? {
             store: opts.cronStore,
             executor: opts.cronExecutor,
             emit: opts.cronEmit,
             resolveWorkspaceId: resolveProcessWorkspaceId,
-        });
-    }
-
-    // Trigger routes (generic event → action framework).
-    if (opts.triggerStore && opts.triggerManager) {
-        registerTriggerRoutes(routes, {
+        } : undefined,
+        triggers: opts.triggerStore && opts.triggerManager ? {
             store: opts.triggerStore,
             manager: opts.triggerManager,
             emit: opts.triggerEmit,
             resolveWorkspaceId: resolveProcessWorkspaceId,
             validatePrOwner: createPrRepairOwnerValidator(store, resolveProcessWorkspaceId),
-        });
-    }
+        } : undefined,
+    };
 
     // MCP OAuth routes (feature-flagged via mcpOauth.enabled)
     if (opts.mcpOauthManager) {
@@ -1616,6 +1614,7 @@ export function registerAllRoutes(routes: Route[], opts: RegisterRoutesOptions):
         rpc: {
             chatUpdates,
             chatActions,
+            chatAutomations,
             projects: {
                 dataDir, store, onProjectCreated, exclusiveWriter: projectExclusiveWriter, remoteServers: remoteServerRuntime,
                 onProjectChanged: (workspaceId, action) => getWsServer()?.broadcastProcessEvent({
