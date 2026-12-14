@@ -66,6 +66,7 @@ describe('Config', () => {
                 followUpSuggestions: { enabled: true, count: 3 },
                 askUser: { enabled: true },
                 usageLimitAutoRetry: true,
+                restartAutoResume: true,
             });
             expect(DEFAULT_CONFIG.terminal).toEqual({ enabled: true });
             expect(DEFAULT_CONFIG.pullRequests.autoClassifyTeam).toBe(false);
@@ -1041,6 +1042,7 @@ timeout: 300
                 '  askUser:',
                 '    enabled: false',
                 '  usageLimitAutoRetry: false',
+                '  restartAutoResume: false',
                 '  globalSystemPrompt: Always be concise.',
                 'serve:',
                 '  port: 9000',
@@ -1385,6 +1387,7 @@ timeout: 300
                 '  askUser:',
                 '    enabled: true',
                 '  usageLimitAutoRetry: false',
+                '  restartAutoResume: false',
                 'serve:',
                 '  port: 8081',
                 '  host: 127.0.0.1',
@@ -1532,6 +1535,7 @@ timeout: 300
                       "count": 4,
                       "enabled": false,
                     },
+                    "restartAutoResume": false,
                     "usageLimitAutoRetry": false,
                   },
                   "claude": {
@@ -1811,6 +1815,7 @@ timeout: 300
                   "chat.followUpSuggestions.count": "file",
                   "chat.followUpSuggestions.enabled": "file",
                   "chat.globalSystemPrompt": "default",
+                  "chat.restartAutoResume": "file",
                   "chat.usageLimitAutoRetry": "file",
                   "claude.enabled": "default",
                   "codex.enabled": "default",
