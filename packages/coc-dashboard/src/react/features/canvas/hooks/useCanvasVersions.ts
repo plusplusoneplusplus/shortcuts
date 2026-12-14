@@ -8,9 +8,9 @@
  */
 
 import { useCallback, useEffect, useState } from 'react';
-import { CocApiError } from '@plusplusoneplusplus/coc-client';
 import type { Canvas, CanvasVersion, CanvasVersionMeta, CocClient } from '@plusplusoneplusplus/coc-client';
 import type { SaveState } from '../canvas-panel-model';
+import { canvasesApi, isRecordConflict } from '../../../api/canvases';
 
 export interface UseCanvasVersionsOptions {
     client: CocClient;
@@ -54,7 +54,7 @@ export function useCanvasVersions({
 
     useEffect(() => {
         if (loadNonce === 0 || canvas?.type === 'copilot-extension') return;
-        client.canvases.listVersions(workspaceId, canvasId)
+        canvasesApi(client).listVersions(workspaceId, canvasId)
             .then(setVersions)
             .catch(() => { /* version history is best-effort */ });
     }, [workspaceId, canvasId, loadNonce]);
@@ -68,7 +68,7 @@ export function useCanvasVersions({
             setViewingVersion(null);
             return;
         }
-        client.canvases.getVersion(workspaceId, canvasId, meta.revision)
+        canvasesApi(client).getVersion(workspaceId, canvasId, meta.revision)
             .then(setViewingVersion)
             .catch(() => { /* keep current view on fetch failure */ });
     }, [workspaceId, canvasId, canvas]);
@@ -80,17 +80,17 @@ export function useCanvasVersions({
         if (!current || current.type === 'copilot-extension' || !viewingVersion || restoring) return;
         setRestoring(true);
         try {
-            const saved = await client.canvases.save(workspaceId, canvasId, {
+            const saved = await canvasesApi(client).save(workspaceId, canvasId, {
                 content: viewingVersion.content,
                 expectedRevision: current.revision,
             });
             adoptSaved(saved);
             setViewingVersion(null);
-            client.canvases.listVersions(workspaceId, canvasId)
+            canvasesApi(client).listVersions(workspaceId, canvasId)
                 .then(setVersions)
                 .catch(() => { /* best-effort */ });
         } catch (err) {
-            setSaveState(err instanceof CocApiError && err.status === 409 ? 'conflict' : 'error');
+            setSaveState(isRecordConflict(err) ? 'conflict' : 'error');
         } finally {
             setRestoring(false);
         }

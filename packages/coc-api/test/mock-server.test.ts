@@ -168,7 +168,12 @@ describe('mock CoC server', () => {
         const updated = await docs.updateDocument({ id: 'doc-plan', content: '# New', baseRevision: document!.revision });
         expect(updated.document?.revision).toBe('2');
         await expect(docs.updateDocument({ id: 'doc-plan', content: '# Stale', baseRevision: '1' })).rejects.toMatchObject({ code: Code.Aborted });
-        await expect(docs.updateDocument({ id: 'doc-diagram', content: '{}' })).rejects.toMatchObject({ code: Code.FailedPrecondition });
+        await expect(docs.updateDocument({ id: 'doc-photo', content: 'x' })).rejects.toMatchObject({ code: Code.FailedPrecondition });
+        const renamed = await docs.updateDocument({ id: 'doc-diagram', title: 'Layers', updateMask: { paths: ['title'] } });
+        expect(renamed.document).toMatchObject({ title: 'Layers', revision: '2' });
+        expect((await docs.getDocument({ id: 'doc-diagram' })).content).toBe('{"elements":[]}');
+        expect((await docs.listDocuments({ versionsOf: 'doc-plan' })).documents.map(d => d.revision)).toEqual(['2']);
+        await expect(docs.runDocument({ id: 'doc-plan' })).rejects.toMatchObject({ code: Code.InvalidArgument });
         const note = await docs.createDocument({ repoId: 'repo-shortcuts', kind: DocumentKind.NOTE, path: 'Ideas/Todo.md', content: '# Todo' });
         expect(note.document).toMatchObject({ kind: DocumentKind.NOTE, title: 'Todo', path: 'Ideas/Todo.md' });
         await expect(docs.createDocument({ kind: DocumentKind.NOTE, path: 'x.txt' })).rejects.toMatchObject({ code: Code.InvalidArgument });

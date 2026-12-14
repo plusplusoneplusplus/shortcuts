@@ -34,3 +34,5 @@ export * from './notes-compat';
 export * from './skills-compat';
 export * from './mcp-compat';
 export * from './prompts-compat';
+export * from './document-ids';
+export * from './canvases-compat';

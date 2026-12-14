@@ -1,4 +1,4 @@
-import { AdminClient, AgentProvidersClient, ArtifactsClient, CanvasesClient, DecisionsClient, DreamsClient, ExplorerClient, GitClient, HealthClient, LanguageServersClient, MemoryClient, MyWorkClient, NotesClient, PreferencesClient, ProcessesClient, PromptHistoryClient, PullRequestsClient, QueueClient, SchedulesClient, SeenStateClient, ServersClient, StatsClient, SuggestionsClient, SyncClient, TaskGroupsClient, TasksClient, WorkItemsClient, WorkspacesClient } from './domains';
+import { AdminClient, AgentProvidersClient, CanvasesClient, DecisionsClient, DreamsClient, ExplorerClient, GitClient, HealthClient, LanguageServersClient, MemoryClient, MyWorkClient, NotesClient, PreferencesClient, ProcessesClient, PromptHistoryClient, PullRequestsClient, QueueClient, SchedulesClient, SeenStateClient, ServersClient, StatsClient, SuggestionsClient, SyncClient, TaskGroupsClient, TasksClient, WorkItemsClient, WorkspacesClient } from './domains';
 import { HttpTransport, normalizeOptions } from './http';
 import { EventsClient } from './realtime';
 import type { CocClientOptions, CocRequestOptions, NormalizedCocClientOptions } from './types';
@@ -7,7 +7,6 @@ export class CocClient {
   readonly options: NormalizedCocClientOptions;
   readonly admin: AdminClient;
   readonly agentProviders: AgentProvidersClient;
-  readonly artifacts: ArtifactsClient;
   readonly canvases: CanvasesClient;
   readonly decisions: DecisionsClient;
   readonly dreams: DreamsClient;
@@ -43,7 +42,6 @@ export class CocClient {
     this.transport = new HttpTransport(this.options);
     this.admin = new AdminClient(this.transport, this.options);
     this.agentProviders = new AgentProvidersClient(this.transport);
-    this.artifacts = new ArtifactsClient(this.transport);
     this.canvases = new CanvasesClient(this.transport);
     this.decisions = new DecisionsClient(this.transport);
     this.dreams = new DreamsClient(this.transport);
