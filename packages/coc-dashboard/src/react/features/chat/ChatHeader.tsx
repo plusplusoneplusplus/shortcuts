@@ -10,7 +10,7 @@ import { useBreakpoint } from '../../hooks/ui/useBreakpoint';
 import { useContainerWidth, type ContainerWidthTier } from './hooks/useContainerWidth';
 import { useFloatingChats } from '../../contexts/FloatingChatsContext';
 import { ChatHeaderOverflowMenu, type OverflowMenuItem } from './ChatHeaderOverflowMenu';
-import { useChatHeaderExtraActions, withExtraActions } from './ChatHeaderExtraActions';
+import { useChatHeaderAccessory, useChatHeaderExtraActions, withExtraActions } from './ChatHeaderExtraActions';
 import type { ClientConversationTurn } from '../../types/dashboard';
 import { CronBadge } from './CronBadge';
 import { ProviderBadge, getTaskProviderBadgeProvider } from './ProviderBadge';
@@ -357,6 +357,7 @@ export function ChatHeader({
     const providerBadgeProvider = orchestrator ? undefined : getTaskProviderBadgeProvider(task);
 
     const extraActions = useChatHeaderExtraActions();
+    const accessory = useChatHeaderAccessory();
     const overflowItems = useMemo(() => withExtraActions(buildOverflowItems(tier, {
         task,
         loading,
@@ -440,6 +441,7 @@ export function ChatHeader({
                     startingFreshSameContext={startingFreshSameContext}
                     extraRows={metadataExtraRows}
                 />
+                {accessory}
                 {task && !orchestrator && (
                     <ChatStatusPill
                         data-testid="badge"

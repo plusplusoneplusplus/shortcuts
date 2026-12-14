@@ -1,0 +1,100 @@
+/**
+ * RunLocationIcon — one small icon saying where a chat runs, with the machine
+ * named in its hover tip:
+ *
+ *   - laptop (grey):  this computer, in the project's folder
+ *   - box (grey):     this computer, in the chat's own sandbox
+ *   - cloud (blue):   a remote server, in the project's folder there
+ *   - box (blue):     a remote server, in the chat's own sandbox
+ *
+ * Shown in chat headers and beside the time on Threads tab rows.
+ */
+
+import { useRef } from 'react';
+import { LOCAL_SANDBOX_SERVER_ID, type RemoteProjectChat } from '@plusplusoneplusplus/coc-client';
+import { HoverTip, useHoverTip } from '../../ui/HoverTip';
+import { cn } from '../../ui/cn';
+import { getHostname } from '../../utils/config';
+import type { ShellProject } from './projectsModel';
+
+export type RunLocationKind = 'local' | 'local-sandbox' | 'remote' | 'remote-sandbox';
+
+export interface RunLocation {
+    kind: RunLocationKind;
+    /** The machine's display name (this computer's short hostname, or the remote's label). */
+    machine: string;
+    /** The sandbox's branch, when known. */
+    branch?: string;
+}
+
+type ProjectHost = Pick<ShellProject, 'baseUrl' | 'serverLabel' | 'serverId'>;
+
+function localName(): string {
+    try { return getHostname()?.trim() || ''; } catch { return ''; }
+}
+
+/** Where a chat in the project's own folder runs: this computer, or the server that owns the project. */
+export function projectRunLocation(project: ProjectHost | null | undefined): RunLocation {
+    if (project?.baseUrl) return { kind: 'remote', machine: project.serverLabel ?? project.serverId ?? 'a remote server' };
+    return { kind: 'local', machine: localName() };
+}
+
+/**
+ * Where a project's sandbox chat runs. A "local" sandbox is local to the
+ * server that owns the project, so in a remote project it is that remote.
+ */
+export function sandboxRunLocation(project: ProjectHost | null | undefined, chat: Pick<RemoteProjectChat, 'serverId' | 'serverLabel' | 'branch'>): RunLocation {
+    const branch = chat.branch ? { branch: chat.branch } : {};
+    if (chat.serverId === LOCAL_SANDBOX_SERVER_ID) {
+        return project?.baseUrl
+            ? { kind: 'remote-sandbox', machine: project.serverLabel ?? project.serverId ?? 'a remote server', ...branch }
+            : { kind: 'local-sandbox', machine: localName(), ...branch };
+    }
+    return { kind: 'remote-sandbox', machine: chat.serverLabel ?? chat.serverId, ...branch };
+}
+
+/** The tip: a heading naming the machine, and a line saying folder or sandbox (with its branch). */
+export function runLocationTip(location: RunLocation): { heading: string; line: string } {
+    const remote = location.kind === 'remote' || location.kind === 'remote-sandbox';
+    const heading = remote
+        ? `Runs on ${location.machine}`
+        : location.machine ? `Runs on this computer (${location.machine})` : 'Runs on this computer';
+    const sandbox = location.kind === 'local-sandbox' || location.kind === 'remote-sandbox';
+    const line = sandbox
+        ? `In its own sandbox${location.branch ? ` · ${location.branch}` : ''}`
+        : 'In the project folder';
+    return { heading, line };
+}
+
+const LAPTOP = <g><rect x="3" y="3.5" width="10" height="7" rx="1" /><path d="M1.5 12.5h13" /></g>;
+const CLOUD = <path d="M4.5 12.5h7.2a2.8 2.8 0 0 0 .4-5.6A4 4 0 0 0 4.4 6.2a3.2 3.2 0 0 0 .1 6.3z" />;
+const BOX = <g><path d="M8 1.8 13.5 4.6v6.8L8 14.2 2.5 11.4V4.6z" /><path d="M2.5 4.6 8 7.4l5.5-2.8M8 7.4v6.8" /></g>;
+
+const GLYPHS: Record<RunLocationKind, JSX.Element> = { 'local': LAPTOP, 'local-sandbox': BOX, 'remote': CLOUD, 'remote-sandbox': BOX };
+
+export function RunLocationIcon({ location, size = 13, className, focusable = false, testId = 'run-location-icon' }: {
+    location: RunLocation;
+    size?: number;
+    className?: string;
+    /** Headers make it keyboard-focusable; rows sit inside a button and leave it out of the tab order. */
+    focusable?: boolean;
+    testId?: string;
+}) {
+    const ref = useRef<HTMLSpanElement>(null);
+    const hover = useHoverTip(ref);
+    const tip = runLocationTip(location);
+    const remote = location.kind === 'remote' || location.kind === 'remote-sandbox';
+    return (
+        <span {...hover.containerProps} className="inline-flex flex-none">
+            <span ref={ref} role="img" aria-label={`${tip.heading}. ${tip.line}`} aria-describedby={hover.describedBy}
+                tabIndex={focusable ? 0 : undefined} data-testid={testId} data-kind={location.kind}
+                className={cn('inline-flex flex-none items-center justify-center rounded outline-none focus-visible:ring-1 focus-visible:ring-[#0078d4]',
+                    remote ? 'text-[#0b5cad] dark:text-[#7ab8ff]' : 'text-[#6b6b6b] dark:text-[#a0a0a0]', className)}>
+                <svg aria-hidden="true" width={size} height={size} viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.3" strokeLinejoin="round">
+                    {GLYPHS[location.kind]}
+                </svg>
+            </span>
+            <HoverTip hover={hover} heading={tip.heading} lines={[tip.line]} data-testid="run-location-tip" />
+        </span>
+    );
+}
