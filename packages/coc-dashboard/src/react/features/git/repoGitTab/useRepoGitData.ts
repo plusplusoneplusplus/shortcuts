@@ -24,7 +24,9 @@ import type { BranchRangeInfo } from '../branches/BranchChanges';
 import { clearCacheForHash } from '../hooks/useCommitDiffCache';
 import { getBranchRangeCache, setBranchRangeCache, clearBranchRangeCache } from '../hooks/useBranchRangeCache';
 import { getCommitsCache, setCommitsCache, clearCommitsCache } from '../hooks/useCommitsCache';
-import { useBranchRangeBaseMode } from '../hooks/useBranchRangeBaseMode';
+import { loadBranchRangeBaseMode, useBranchRangeBaseMode } from '../hooks/useBranchRangeBaseMode';
+import type { CachedBranchRange } from '../hooks/useBranchRangeCache';
+import { branchRangeCacheEntry, commitsCacheEntry } from './gitDataCacheEntries';
 import { reconcileSelectionAfterRefresh, selectedCommitHashOf } from './selectionModel';
 import type { GitRepoStateInfo, RefreshSelectionOptions, RightPanelView } from './types';
 
@@ -109,13 +111,20 @@ export function useRepoGitData({ workspaceId, selection, onInitialLoad }: UseRep
     // AC-07: ALL Git tab data targets the selected clone's server.
     const cloneClient = useCocClient(workspaceId);
 
-    const [commits, setCommits] = useState<GitCommitItem[]>([]);
+    // A repo whose first page and branch range are already cached (visited
+    // before, or prefetched) draws them on the first render: no spinner flash.
+    const [initialCache] = useState(() => {
+        const cachedCommits = getCommitsCache(workspaceId);
+        const cachedRange = getBranchRangeCache(workspaceId, loadBranchRangeBaseMode(workspaceId));
+        return cachedCommits && cachedRange ? { commits: cachedCommits, range: cachedRange } : null;
+    });
+    const [commits, setCommits] = useState<GitCommitItem[]>(() => initialCache?.commits.commits ?? []);
     const [skip, setSkip] = useState(0);
-    const [hasMore, setHasMore] = useState(true);
+    const [hasMore, setHasMore] = useState(() => initialCache?.commits.hasMore ?? true);
     const [isLoadingMore, setIsLoadingMore] = useState(false);
-    const [unpushedCount, setUnpushedCount] = useState(0);
-    const [commitsUpstream, setCommitsUpstream] = useState<string | null>(null);
-    const [loading, setLoading] = useState(true);
+    const [unpushedCount, setUnpushedCount] = useState(() => initialCache?.commits.unpushedCount ?? 0);
+    const [commitsUpstream, setCommitsUpstream] = useState<string | null>(() => initialCache?.commits.upstream ?? null);
+    const [loading, setLoading] = useState(() => initialCache === null);
     const [refreshing, setRefreshing] = useState(false);
     const [error, setError] = useState<string | null>(null);
     const [retryKey, setRetryKey] = useState(0);
@@ -128,14 +137,14 @@ export function useRepoGitData({ workspaceId, selection, onInitialLoad }: UseRep
 
     // Branch-range state (lifted from BranchChanges)
     const [baseMode, setBaseMode] = useBranchRangeBaseMode(workspaceId);
-    const [branchRangeData, setBranchRangeData] = useState<BranchRangeInfo | null>(null);
-    const [branchRangeFiles, setBranchRangeFiles] = useState<any[]>([]);
+    const [branchRangeData, setBranchRangeData] = useState<BranchRangeInfo | null>(() => initialCache?.range.data ?? null);
+    const [branchRangeFiles, setBranchRangeFiles] = useState<any[]>(() => initialCache?.range.files ?? []);
     /** Base ref the server resolved, kept even when there is no range to show. */
-    const [resolvedBaseRef, setResolvedBaseRef] = useState<string | null>(null);
-    const [onDefaultBranch, setOnDefaultBranch] = useState(false);
-    const [branchName, setBranchName] = useState<string>('');
-    const [ahead, setAhead] = useState(0);
-    const [behind, setBehind] = useState(0);
+    const [resolvedBaseRef, setResolvedBaseRef] = useState<string | null>(() => initialCache?.range.baseRef ?? null);
+    const [onDefaultBranch, setOnDefaultBranch] = useState(() => initialCache?.range.onDefaultBranch ?? false);
+    const [branchName, setBranchName] = useState<string>(() => initialCache?.range.branchName ?? '');
+    const [ahead, setAhead] = useState(() => initialCache?.range.ahead ?? 0);
+    const [behind, setBehind] = useState(() => initialCache?.range.behind ?? 0);
 
     const commitRequestRef = useRef(0);
     const branchRequestRef = useRef(0);
@@ -161,13 +170,13 @@ export function useRepoGitData({ workspaceId, selection, onInitialLoad }: UseRep
             .catch(() => { if (request === repoStateRequestRef.current) setRepoState(null); });
     }, [workspaceId, cloneClient]);
 
-    const fetchCommits = useCallback((refresh = false, skipOffset = 0, search = '') => {
+    const fetchCommits = useCallback((refresh = false, skipOffset = 0, search = '', revalidate = false) => {
         const request = ++commitRequestRef.current;
         // For the initial page with no search, check/update the client-side cache.
         if (skipOffset === 0 && !search) {
             if (refresh) {
                 clearCommitsCache(workspaceId);
-            } else {
+            } else if (!revalidate) {
                 const cached = getCommitsCache(workspaceId);
                 if (cached) {
                     setCommits(cached.commits);
@@ -196,12 +205,7 @@ export function useRepoGitData({ workspaceId, selection, onInitialLoad }: UseRep
                     const upstream = !search && data.upstream ? data.upstream : null;
                     setCommitsUpstream(upstream);
                     if (!search) {
-                        setCommitsCache(workspaceId, {
-                            commits: loaded,
-                            unpushedCount: data.unpushedCount || 0,
-                            upstream,
-                            hasMore: loaded.length === COMMIT_PAGE_SIZE,
-                        });
+                        setCommitsCache(workspaceId, commitsCacheEntry(data));
                     }
                 }
                 setHasMore(loaded.length === COMMIT_PAGE_SIZE);
@@ -215,78 +219,35 @@ export function useRepoGitData({ workspaceId, selection, onInitialLoad }: UseRep
     const baseModeRef = useRef(baseMode);
     baseModeRef.current = baseMode;
 
-    const fetchBranchRange = useCallback((refresh = false, modeOverride?: GitRangeBaseMode) => {
+    const applyBranchRange = useCallback((entry: CachedBranchRange) => {
+        setBranchRangeData(entry.data);
+        setBranchRangeFiles(entry.files);
+        setBranchName(entry.branchName);
+        setOnDefaultBranch(entry.onDefaultBranch);
+        setAhead(entry.ahead);
+        setBehind(entry.behind);
+        setResolvedBaseRef(entry.baseRef ?? null);
+    }, []);
+
+    const fetchBranchRange = useCallback((refresh = false, modeOverride?: GitRangeBaseMode, revalidate = false) => {
         const request = ++branchRequestRef.current;
         const mode = modeOverride ?? baseModeRef.current;
         if (refresh) {
             clearBranchRangeCache(workspaceId);
-        } else {
+        } else if (!revalidate) {
             const cached = getBranchRangeCache(workspaceId, mode);
             if (cached) {
-                setBranchRangeData(cached.data);
-                setBranchRangeFiles(cached.files);
-                setBranchName(cached.branchName);
-                setOnDefaultBranch(cached.onDefaultBranch);
-                setAhead(cached.ahead);
-                setBehind(cached.behind);
-                setResolvedBaseRef(cached.baseRef ?? null);
+                applyBranchRange(cached);
                 return Promise.resolve(cached.data);
             }
         }
         return cloneClient.git.getBranchRange(workspaceId, { refresh, base: mode })
             .then(data => {
                 if (request !== branchRequestRef.current) return null;
-                if (data.onDefaultBranch) {
-                    setOnDefaultBranch(true);
-                    setBranchRangeData(null);
-                    setBranchRangeFiles([]);
-                    const resolvedBranchName = data.branchName || data.defaultBranch || '';
-                    setBranchName(resolvedBranchName);
-                    setAhead(0);
-                    setBehind(0);
-                    setResolvedBaseRef(data.baseRef ?? null);
-                    setBranchRangeCache(workspaceId, {
-                        data: null, files: [], ahead: 0, behind: 0,
-                        branchName: resolvedBranchName,
-                        onDefaultBranch: true,
-                        baseRef: data.baseRef,
-                        baseModeFallback: data.baseModeFallback,
-                    }, mode);
-                    return null as BranchRangeInfo | null;
-                } else {
-                    setOnDefaultBranch(false);
-                    const rangeInfo: BranchRangeInfo = {
-                        commits: 'commits' in data ? data.commits : undefined,
-                        baseSha: 'baseSha' in data ? data.baseSha : undefined,
-                        headSha: 'headSha' in data ? data.headSha : undefined,
-                        baseRef: data.baseRef,
-                        headRef: data.headRef,
-                        commitCount: data.commitCount,
-                        additions: data.additions,
-                        deletions: data.deletions,
-                        mergeBase: data.mergeBase,
-                        branchName: data.branchName,
-                        fileCount: Array.isArray(data.files) ? data.files.length : 0,
-                        baseMode: data.baseMode,
-                        baseModeFallback: data.baseModeFallback,
-                    };
-                    const files = Array.isArray(data.files) ? data.files : [];
-                    setBranchRangeData(rangeInfo);
-                    setBranchRangeFiles(files);
-                    setBranchName(data.branchName || data.headRef || '');
-                    setAhead(data.commitCount || 0);
-                    setBehind(data.behindCount || 0);
-                    setResolvedBaseRef(data.baseRef ?? null);
-                    setBranchRangeCache(workspaceId, {
-                        data: rangeInfo, files, ahead: data.commitCount || 0,
-                        behind: data.behindCount || 0,
-                        branchName: data.branchName || data.headRef || '',
-                        onDefaultBranch: false,
-                        baseRef: data.baseRef,
-                        baseModeFallback: data.baseModeFallback,
-                    }, mode);
-                    return rangeInfo;
-                }
+                const entry = branchRangeCacheEntry(data);
+                setBranchRangeCache(workspaceId, entry, mode);
+                applyBranchRange(entry);
+                return entry.data;
             })
             .catch(() => {
                 if (request !== branchRequestRef.current) return null;
@@ -294,7 +255,7 @@ export function useRepoGitData({ workspaceId, selection, onInitialLoad }: UseRep
                 setBranchRangeData(null);
                 return null as BranchRangeInfo | null;
             });
-    }, [workspaceId, cloneClient]);
+    }, [workspaceId, cloneClient, applyBranchRange]);
 
     /** Switch the comparison base (vs default branch ⇄ unpushed) and refetch. */
     const setBaseModeAndRefetch = useCallback((mode: GitRangeBaseMode) => {
@@ -405,7 +366,10 @@ export function useRepoGitData({ workspaceId, selection, onInitialLoad }: UseRep
         setRefreshing(false);
         refreshingRef.current = false;
         setRefreshError(null);
-        setLoading(true);
+        // Served from cache: show it at once and re-read in the background, so
+        // a prefetched or long-unvisited repo never stays stale.
+        const fromCache = !!getCommitsCache(workspaceId) && !!getBranchRangeCache(workspaceId, baseModeRef.current);
+        setLoading(!fromCache);
         setIsLoadingMore(false);
         setError(null);
         setSkip(0);
@@ -417,6 +381,10 @@ export function useRepoGitData({ workspaceId, selection, onInitialLoad }: UseRep
                 if (cancelled || request !== commitRequestRef.current) return;
                 markRefreshed();
                 onInitialLoadRef.current?.(loaded);
+                if (fromCache) {
+                    fetchCommits(false, 0, '', true).catch(() => {});
+                    void fetchBranchRange(false, undefined, true);
+                }
             })
             .catch(err => { if (!cancelled && request === commitRequestRef.current) setError(err.message || 'Failed to load commits'); })
             .finally(() => { if (!cancelled) setLoading(false); });

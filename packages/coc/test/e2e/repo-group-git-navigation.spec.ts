@@ -76,7 +76,7 @@ async function openGroupGit(page: Page, serverUrl: string, groupId: string): Pro
     await page.goto(repoHashUrl(serverUrl, groupId, 'git'));
     await expect(page.getByTestId('repo-group-git-tab')).toBeVisible({ timeout: 20_000 });
     await expect(page.getByTestId('git-tab-loading')).toBeHidden({ timeout: 20_000 });
-    await expect(page.locator('[data-testid^="commit-row-"]').first()).toBeVisible({ timeout: 20_000 });
+    await expect(shownCommitRows(page).first()).toBeVisible({ timeout: 20_000 });
 }
 
 /** The Git page's address bar. */
@@ -87,6 +87,14 @@ function gitAddress(page: Page) {
 /** The Git page's own Back / Forward buttons. */
 function pageNavButton(page: Page, name: 'Back' | 'Forward') {
     return page.getByRole('group', { name: 'Page navigation' }).getByRole('button', { name, exact: true });
+}
+
+/**
+ * Commit rows of the member whose list is shown: recently visited members stay
+ * mounted, hidden, so an unscoped locator could find a hidden list's rows.
+ */
+function shownCommitRows(page: Page) {
+    return page.locator('[data-testid^="repo-group-git-member-pane-"][data-shown="true"] [data-testid^="commit-row-"]');
 }
 
 /** The member the hosted panel is currently showing. */
@@ -100,12 +108,12 @@ async function pickMember(page: Page, memberId: string): Promise<void> {
     await expect(page.getByTestId('repo-group-git-member-list')).toBeHidden();
     await expect(hostedMember(page)).toHaveAttribute('data-member', memberId, { timeout: 20_000 });
     await expect(page.getByTestId('git-tab-loading')).toBeHidden({ timeout: 20_000 });
-    await expect(page.locator('[data-testid^="commit-row-"]').first()).toBeVisible({ timeout: 20_000 });
+    await expect(shownCommitRows(page).first()).toBeVisible({ timeout: 20_000 });
 }
 
 /** Click the newest commit row and return its short hash. */
 async function openNewestCommit(page: Page): Promise<string> {
-    const firstRow = page.locator('[data-testid^="commit-row-"]').first();
+    const firstRow = shownCommitRows(page).first();
     await expect(firstRow).toBeVisible({ timeout: 20_000 });
     const shortHash = (await firstRow.getAttribute('data-testid'))!.replace('commit-row-', '');
     await firstRow.click();
@@ -179,7 +187,7 @@ test.describe('Project Git navigation', () => {
             await pageNavButton(page, 'Back').click();
             await expect(gitAddress(page)).toHaveValue(new RegExp(`^coc://git/member/${NAME_B}/${hashB}[0-9a-f]*$`));
             await pageNavButton(page, 'Back').click();
-            await expect(gitAddress(page)).toHaveValue(`coc://git/member/${NAME_B}`);
+            await expect(gitAddress(page)).toHaveValue(`coc://git/member/${NAME_B}/branch-range`);
             await pageNavButton(page, 'Back').click();
             await expect(gitAddress(page)).toHaveValue(fileAddressA);
             await expect(hostedMember(page)).toHaveAttribute('data-member', memberA, { timeout: 20_000 });
@@ -188,7 +196,7 @@ test.describe('Project Git navigation', () => {
             await expect(page.getByTestId('repo-group-view')).toHaveAttribute('data-workspace', groupId);
 
             await pageNavButton(page, 'Forward').click();
-            await expect(gitAddress(page)).toHaveValue(`coc://git/member/${NAME_B}`);
+            await expect(gitAddress(page)).toHaveValue(`coc://git/member/${NAME_B}/branch-range`);
             await expect(hostedMember(page)).toHaveAttribute('data-member', memberB, { timeout: 20_000 });
         } finally {
             safeRmSync(tmpDir);
