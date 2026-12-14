@@ -569,6 +569,8 @@ export class RemoteProjectChats {
         if (!chat) return;
         if (chat.resolvedAt) return this.stopWatching(link, 'The thread was resolved.');
         if (!TERMINAL_CHAT_STATUSES.has(chat.status)) return;
+        // A restart cut this run off and its host resumes it: not the run's outcome yet.
+        if (chat.status === 'failed' && chat.restartResumeAt) return;
         // endTime is set once per finished run; older hosts only report activity.
         const key = `run:${chat.status}:${chat.endTime ?? chat.activityAt ?? ''}`;
         if (key === link.reportKey) return;

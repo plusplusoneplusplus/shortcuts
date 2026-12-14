@@ -219,6 +219,11 @@ export interface SandboxChat {
     liveStatus?: string;
     /** When the chat was resolved (closing its sandbox resolves it), if it has not run since. */
     resolvedAt?: string;
+    /**
+     * A server restart cut off its latest run and a "continue" is scheduled for
+     * this time (ISO): the failed run is not final yet.
+     */
+    restartResumeAt?: string;
 }
 
 export interface SandboxInfo {

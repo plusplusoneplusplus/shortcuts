@@ -158,4 +158,68 @@ describe('queue ops list (GetQueue)', () => {
             expect.arrayContaining([expect.objectContaining({ id: 'repo-two-task' })]),
         );
     });
+
+    describe('running work (busy, drain and update checks)', () => {
+        function opsWith(managers: Map<string, any>, processes: Array<{ id: string; workspaceId?: string }>) {
+            const getAllProcesses = vi.fn(async (filter: { workspaceId?: string; status?: string[] }) => {
+                expect(filter.status).toEqual(['running', 'cancelling']);
+                return processes.filter(p => !filter.workspaceId || p.workspaceId === filter.workspaceId)
+                    .map(p => ({ id: p.id, status: 'running', metadata: { workspaceId: p.workspaceId } }));
+            });
+            const ops = createQueueOps({
+                bridge: {
+                    getManagerByRepoId: vi.fn((repoId: string) => managers.get(repoId)),
+                    registry: { getQueueForRepo: vi.fn(), getAllQueues: vi.fn(() => managers) },
+                } as any,
+                store: { getAllProcesses } as any,
+                globalWorkspaceRootPath: undefined,
+                state: { globalPaused: false, globalAutopilotPaused: false, resumeInProgress: new Set() },
+            });
+            return { ops, getAllProcesses };
+        }
+
+        it('counts a running sandbox chat without a running task, and each chat once', async () => {
+            const sandbox = createQueueManager({ running: [
+                createTask({ id: 'sb-task', repoId: 'sandbox-sb1', status: 'running', processId: 'queue_sb-task' }),
+            ] });
+            const repo = createQueueManager({ running: [
+                // A follow-up task runs an existing chat: same chat as its running process.
+                createTask({ id: 'follow-up', repoId: 'repo-1', status: 'running', payload: { kind: 'chat', prompt: 'more', processId: 'queue_chat-a' } }),
+            ] });
+            const { ops } = opsWith(new Map([['sandbox-sb1', sandbox], ['repo-1', repo]]), [
+                { id: 'queue_sb-task', workspaceId: 'sandbox-sb1' },
+                { id: 'queue_chat-a', workspaceId: 'repo-1' },
+                // Between tasks (or outside the queue): still running work.
+                { id: 'queue_sb-other', workspaceId: 'sandbox-sb2' },
+            ]);
+
+            const { stats } = await ops.stats();
+            expect(stats).toMatchObject({ running: 3, total: 3 });
+            const list = await ops.list();
+            expect(list.stats).toMatchObject({ running: 3 });
+            expect(list.running).toHaveLength(2);
+        });
+
+        it('scopes running work to the asked workspace', async () => {
+            const sandbox = createQueueManager({ running: [
+                createTask({ id: 'sb-task', repoId: 'sandbox-sb1', status: 'running', processId: 'queue_sb-task' }),
+            ] });
+            const { ops, getAllProcesses } = opsWith(new Map([['sandbox-sb1', sandbox]]), [
+                { id: 'queue_sb-task', workspaceId: 'sandbox-sb1' },
+                { id: 'queue_sb-between', workspaceId: 'sandbox-sb1' },
+                { id: 'queue_elsewhere', workspaceId: 'repo-9' },
+            ]);
+
+            expect((await ops.stats({ repoId: 'sandbox-sb1' })).stats.running).toBe(2);
+            expect(getAllProcesses).toHaveBeenCalledWith(expect.objectContaining({ workspaceId: 'sandbox-sb1' }));
+        });
+
+        it('keeps the task count when the store cannot be read', async () => {
+            const repo = createQueueManager({ running: [createTask({ id: 't', status: 'running' })] });
+            const { ops, getAllProcesses } = opsWith(new Map([['repo-1', repo]]), []);
+            getAllProcesses.mockRejectedValueOnce(new Error('closed'));
+            expect((await ops.stats()).stats.running).toBe(1);
+        });
+    });
 });
+

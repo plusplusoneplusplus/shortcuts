@@ -13,4 +13,14 @@ describe('sandbox chat lifecycle status', () => {
         const chat = toSandboxChat({ id: 'chat', status: 'running', pendingAskUser: [{ id: 'current' }], startTime: new Date() } as AIProcess);
         expect(chat.pendingAskUserCount).toBe(1);
     });
+
+    it('shows a pending restart resume only while the interrupted run is still failed', () => {
+        const restartResume = { interruptedAt: '2026-12-14T01:00:01.000Z', firesAt: '2026-12-14T01:00:11.000Z', attempt: 1, wakeupId: 'restart-resume_a' };
+        const failed = toSandboxChat({ id: 'chat', status: 'failed', metadata: { type: 'chat', restartResume }, startTime: new Date() } as AIProcess);
+        expect(failed.restartResumeAt).toBe('2026-12-14T01:00:11.000Z');
+        const fired = toSandboxChat({ id: 'chat', status: 'failed', metadata: { type: 'chat', restartResume: { ...restartResume, fired: true } }, startTime: new Date() } as AIProcess);
+        expect(fired.restartResumeAt).toBeUndefined();
+        const running = toSandboxChat({ id: 'chat', status: 'running', metadata: { type: 'chat', restartResume }, startTime: new Date() } as AIProcess);
+        expect(running.restartResumeAt).toBeUndefined();
+    });
 });
