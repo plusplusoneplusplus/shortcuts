@@ -36,4 +36,9 @@ describe('RestartResumeBanner', () => {
         expect(readPendingRestartResume({ restartResume: { ...state, fired: true } })).toBeUndefined();
         expect(readPendingRestartResume({})).toBeUndefined();
     });
+
+    it.each(['completed', 'cancelled', 'running', 'queued'])('hides persisted recovery when the current status is %s', status => {
+        expect(readPendingRestartResume({ restartResume: state }, status)).toBeUndefined();
+        expect(readPendingRestartResume({ restartResume: state }, 'failed')).toEqual(state);
+    });
 });

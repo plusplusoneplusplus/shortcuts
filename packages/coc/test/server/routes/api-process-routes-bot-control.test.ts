@@ -13,7 +13,8 @@ import type { ApiRouteContext } from '../../../src/server/routes/api-shared';
 import type { Route } from '../../../src/server/types';
 import { createBotControlMetadata } from '../../../src/server/messaging/bot-control-metadata';
 import { processOperationAdmission } from '../../../src/server/processes/process-operation-admission';
-import { registerPinArchiveRoutes } from '../../../src/server/processes/pin-archive-handler';
+import { createRepoChatHistoryOps } from '../../../src/server/processes/repo-chat-history-ops';
+import { sendJSON } from '../../../src/server/core/api-handler';
 
 describe('process REST bot control boundary', () => {
     let dir: string;
@@ -40,7 +41,12 @@ describe('process REST bot control boundary', () => {
             },
             getLiveFeatureFlags,
         });
-        registerPinArchiveRoutes(routes, store, getEnabled);
+        // Pinned rows are ChatService.ListChats (repo_id + pinned_only) over createRepoChatHistoryOps; serve them on the old path.
+        const chatList = createRepoChatHistoryOps({ store, bridge: {} as never, botManagedConversationsEnabled: getEnabled });
+        routes.push({
+            method: 'GET', pattern: /^\/api\/workspaces\/([^/]+)\/pinned$/,
+            handler: async (_req, res, match) => sendJSON(res, 200, { entries: await chatList.pinned(decodeURIComponent(match![1])) }),
+        });
         const server = http.createServer(createRouter({ routes, spaHtml: '' }));
         servers.push(server);
         await new Promise<void>(resolve => server.listen(0, '127.0.0.1', resolve));

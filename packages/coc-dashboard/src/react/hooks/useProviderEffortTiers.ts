@@ -19,6 +19,7 @@
 import { useState, useEffect, useCallback, useRef } from 'react';
 import type { CocClient } from '@plusplusoneplusplus/coc-client';
 import { getCocClientFor, getSpaCocClient, getSpaCocClientErrorMessage } from '../api/cocClient';
+import { agentProvidersApi } from '../api/agentProviders';
 import { getOrFetchConfig, peekConfig, invalidateConfig, configCacheKey } from '../api/staticConfigCache';
 import type { AgentProvider } from './useProviderModels';
 
@@ -124,7 +125,7 @@ export function useProviderEffortTiers(provider: AgentProvider, baseUrl?: string
         setLoading(true);
         setError(null);
         setSaveError(null);
-        getOrFetchConfig(key, () => (client ?? (baseUrl ? getCocClientFor(baseUrl) : getSpaCocClient())).agentProviders.getEffortTiers(provider))
+        getOrFetchConfig(key, () => agentProvidersApi(client ?? (baseUrl ? getCocClientFor(baseUrl) : getSpaCocClient())).getEffortTiers(provider))
             .then((data) => {
                 const normalized = normalizeFromServer(data.effortTiers as ServerTierMap);
                 setRemote(normalized);
@@ -181,7 +182,7 @@ export function useProviderEffortTiers(provider: AgentProvider, baseUrl?: string
                     map[tier] = { model: entry.model, reasoningEffort: entry.reasoningEffort || null };
                 }
             }
-            const response = await (client ?? (baseUrl ? getCocClientFor(baseUrl) : getSpaCocClient())).agentProviders.replaceEffortTiers(provider, map);
+            const response = await agentProvidersApi(client ?? (baseUrl ? getCocClientFor(baseUrl) : getSpaCocClient())).replaceEffortTiers(provider, map);
             // Settings mutation — drop the cached tiers so other mounts refetch (AC-05).
             invalidateConfig(configCacheKey.effortTiers(provider, baseUrl));
             const normalized = normalizeFromServer(response.effortTiers as ServerTierMap);

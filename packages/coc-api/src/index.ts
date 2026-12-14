@@ -33,6 +33,7 @@ export * from './comments-compat';
 export * from './my-work-compat';
 export * from './my-work-timeline';
 export * from './notes-compat';
+export * from './repo-chat-list-compat';
 export * from './skills-compat';
 export * from './mcp-compat';
 export * from './prompts-compat';

@@ -15,6 +15,17 @@ interface MockRoot {
 
 const BINARY = /\.(png|jpe?g|gif|webp|pdf)$/i;
 
+/** Every match of `query` in the raw line, as code-point ranges of that same text. */
+function matchesIn(text: string, query: string, caseSensitive: boolean) {
+    const hay = caseSensitive ? text : text.toLowerCase();
+    const needle = caseSensitive ? query : query.toLowerCase();
+    const ranges = [];
+    for (let i = hay.indexOf(needle); needle && i >= 0; i = hay.indexOf(needle, i + needle.length)) {
+        ranges.push(codePointRange(text, i, i + needle.length));
+    }
+    return ranges;
+}
+
 export function defaultMockNotes(): Record<string, Record<string, string>> {
     return {
         'repo-shortcuts': {
@@ -201,13 +212,7 @@ export function createMockFileService(
             if (req.root?.kind === RootKind.PROJECT_FILES) {throw new ConnectError('project files are searched by name', Code.InvalidArgument);}
             const limit = Math.min(req.limit > 0 ? req.limit : 200, 500);
             const results = entries.filter(([p]) => !BINARY.test(p)).flatMap(([path, content]) => content.split('\n').flatMap((text, i) => {
-                // Ranges in the line itself (snippetAround would collapse whitespace).
-                const hay = req.caseSensitive ? text : text.toLowerCase();
-                const needle = req.caseSensitive ? req.query : req.query.toLowerCase();
-                const highlights = [];
-                for (let at = hay.indexOf(needle); at >= 0 && needle; at = hay.indexOf(needle, at + needle.length)) {
-                    highlights.push(codePointRange(text, at, at + needle.length));
-                }
+                const highlights = matchesIn(text, req.query, req.caseSensitive);
                 return highlights.length > 0 ? [{ path, line: i + 1, text, highlights }] : [];
             }));
             return { results: results.slice(0, limit), truncated: results.length > limit };
