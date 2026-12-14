@@ -74,6 +74,7 @@ import { cancelConversation } from '../processes/cancel-conversation';
 import { projectProcessBotControl, projectProcessIndexBotControl } from '../processes/bot-control-read-model';
 import { parseChatHistoryQuery, readChatHistory } from '../processes/chat-history-read-model';
 import { readEffectiveDisabledLlmTools } from '../preferences-handler';
+import { resolveChatEnvironmentVariables } from '../environments/chat-environment';
 
 /** Valid AIProcessStatus values for validation. */
 const VALID_STATUSES: Set<string> = new Set(['queued', 'running', 'cancelling', 'completed', 'failed', 'cancelled']);

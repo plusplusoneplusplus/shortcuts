@@ -52,6 +52,12 @@ export interface CreateSandboxRequest {
     requestId?: string;
     /** First message to queue in the sandbox once it is ready (a sandbox thread). */
     firstChat?: SandboxFirstChatRequest;
+    /**
+     * One of the HOST server's environments: its per-repo setup fills repos
+     * that name no `setupCommand`, and its variables and secrets are set for
+     * setup commands and the sandbox's chats.
+     */
+    environmentId?: string;
 }
 
 /** The first chat a sandbox thread queues once its sandbox is ready. */
@@ -243,6 +249,8 @@ export interface SandboxInfo {
     firstChat?: SandboxFirstChat;
     /** Made for one of this server's own projects; works even when hosting for other servers is off. */
     local?: boolean;
+    /** The host environment the sandbox uses (see `CreateSandboxRequest.environmentId`). */
+    environmentId?: string;
 }
 
 export interface SandboxCapabilities {

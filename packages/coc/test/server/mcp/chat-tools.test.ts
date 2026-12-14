@@ -177,10 +177,20 @@ describe('CoC MCP chat tools', () => {
         const api = makeClient();
         const { json } = await call(api, 'send_message', { thread: 'queue_t1', content: 'more', mode: 'autopilot', delivery: 'steer' });
         expect(json).toEqual({ thread: 'queue_t1', delivery: 'queued' });
-        expect(api.processes.sendMessage).toHaveBeenCalledWith('queue_t1', { content: 'more', deliveryMode: 'steer', mode: 'autopilot' });
+        expect(api.processes.sendMessage).toHaveBeenCalledWith('queue_t1', { content: 'more', deliveryMode: 'immediate', mode: 'autopilot' });
         const wrong = await call(api, 'send_message', { thread: 'queue_t1', content: 'more', workspaceId: 'ws1' });
         expect(wrong).toMatchObject({ isError: true });
         expect(wrong.text).toContain('only apply to a new thread');
+    });
+
+    it('send_message follow-ups steer by default, and queue when they change a per-turn setting', async () => {
+        const api = makeClient();
+        await call(api, 'send_message', { thread: 'queue_t1', content: 'more' });
+        expect(api.processes.sendMessage).toHaveBeenLastCalledWith('queue_t1', { content: 'more', deliveryMode: 'immediate' });
+        await call(api, 'send_message', { thread: 'queue_t1', content: 'more', model: 'gpt-x' });
+        expect(api.processes.sendMessage).toHaveBeenLastCalledWith('queue_t1', { content: 'more', deliveryMode: 'enqueue', model: 'gpt-x' });
+        await call(api, 'send_message', { thread: 'queue_t1', content: 'more', mode: 'ask', delivery: 'queue' });
+        expect(api.processes.sendMessage).toHaveBeenLastCalledWith('queue_t1', { content: 'more', deliveryMode: 'enqueue', mode: 'ask' });
     });
 
     it('search_chats maps results to chat ids', async () => {
@@ -317,7 +327,7 @@ describe('CoC MCP chat tools on remote CoC servers', () => {
 
         const sent = await call(local, 'send_message', { thread: `${B}queue_t9`, content: 'more' }, options);
         expect(sent.json).toEqual({ thread: `${B}queue_t9`, delivery: 'queued' });
-        expect(b.processes.sendMessage).toHaveBeenCalledWith('queue_t9', { content: 'more' });
+        expect(b.processes.sendMessage).toHaveBeenCalledWith('queue_t9', { content: 'more', deliveryMode: 'immediate' });
 
         const cancelled = await call(local, 'cancel_thread', { thread: `${B}queue_t9` }, options);
         expect(cancelled.json).toEqual({ thread: `${B}queue_t9`, cancelled: true });

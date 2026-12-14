@@ -81,6 +81,11 @@ describe('project context routes', () => {
         const patched = await call(`/api/repo-groups/${groupId}/context/${encodeURIComponent(id)}`, 'PATCH', { branch: 'release' });
         expect(patched.body.items[0]).toMatchObject({ branch: 'release' });
 
+        const pinned = await call(`/api/repo-groups/${groupId}/context/${encodeURIComponent(id)}/pin`, 'POST', { path: 'docs/plan.md', pinned: true });
+        expect(pinned.body.items[0]).toMatchObject({ pinnedFiles: ['docs/plan.md'] });
+        expect((await call(`/api/repo-groups/${groupId}/context/${encodeURIComponent(id)}/pin`, 'POST', { path: 'x.md' })).status).toBe(400);
+        expect((await call(`/api/repo-groups/${groupId}/context/nope/pin`, 'POST', { path: 'x.md', pinned: true })).status).toBe(404);
+
         const cloned = await call(`/api/repo-groups/${groupId}/context/${encodeURIComponent(id)}/clone`, 'POST', {});
         expect(cloned.status).toBe(202);
         await vi.waitFor(async () => {

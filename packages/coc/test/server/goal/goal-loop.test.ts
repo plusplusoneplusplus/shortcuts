@@ -184,7 +184,25 @@ describe('runGoalRounds', () => {
         t.sendMessage.mockImplementationOnce(async () => { controller.abort(); return round('a'); });
         await runGoalRounds({ condition: 'c', sendOptions: baseOptions, aiService: { sendMessage: t.sendMessage } as never, check: t.check, onGoalCheck: t.onGoalCheck, signal: controller.signal });
         expect(t.check).not.toHaveBeenCalled();
-        expect(t.events).toEqual([]);
+        expect(t.events).toEqual([{ id: 'goal-1', round: 1, phase: 'error' }]);
+    });
+
+    it('writes a stopped row when a later round is stopped mid-reply', async () => {
+        const controller = new AbortController();
+        const t = setup([round('a'), { success: false, error: 'aborted' } as SDKInvocationResult], [verdict('not_met', 'more')]);
+        t.sendMessage.mockImplementationOnce(async () => round('a'));
+        t.sendMessage.mockImplementationOnce(async () => { controller.abort(); return { success: false, error: 'aborted' } as SDKInvocationResult; });
+        await runGoalRounds({ condition: 'c', sendOptions: baseOptions, aiService: { sendMessage: t.sendMessage } as never, check: t.check, onGoalCheck: t.onGoalCheck, signal: controller.signal });
+        expect(t.events.at(-1)).toEqual({ id: 'goal-2', round: 2, phase: 'error' });
+    });
+
+    it('stops waiting for a check that never answers once the turn is stopped', async () => {
+        const controller = new AbortController();
+        const t = setup([round('a')], []);
+        t.check.mockImplementationOnce(() => { setTimeout(() => controller.abort(), 0); return new Promise(() => {}); });
+        await runGoalRounds({ condition: 'c', sendOptions: baseOptions, aiService: { sendMessage: t.sendMessage } as never, check: t.check, onGoalCheck: t.onGoalCheck, signal: controller.signal });
+        expect(t.sendMessage).toHaveBeenCalledTimes(1);
+        expect(t.events.at(-1)).toEqual({ id: 'goal-1', round: 1, phase: 'error' });
     });
 
     it('marks the check stopped when the turn is stopped while checking', async () => {
@@ -193,6 +211,6 @@ describe('runGoalRounds', () => {
         t.check.mockImplementationOnce(async () => { controller.abort(); return verdict('not_met', 'x'); });
         await runGoalRounds({ condition: 'c', sendOptions: baseOptions, aiService: { sendMessage: t.sendMessage } as never, check: t.check, onGoalCheck: t.onGoalCheck, signal: controller.signal });
         expect(t.sendMessage).toHaveBeenCalledTimes(1);
-        expect(t.events.at(-1)).toMatchObject({ phase: 'error', reason: 'Stopped.' });
+        expect(t.events.at(-1)).toEqual({ id: 'goal-1', round: 1, phase: 'error' });
     });
 });

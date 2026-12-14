@@ -788,6 +788,43 @@ describe('RequestRunner.send() — streaming path', () => {
         expect(result.response).toBe('streamed');
     });
 
+    it('asks the session for token deltas when a chunk callback is given, and forwards them once', async () => {
+        const { session, dispatchEvent } = createStreamingMockSession();
+        const mockClient = { createSession: vi.fn().mockResolvedValue(session), stop: vi.fn().mockResolvedValue(undefined) };
+        const { runner } = makeRunner({ createClient: vi.fn().mockResolvedValue(mockClient) });
+
+        const chunks: string[] = [];
+        const resultPromise = runner.send({
+            prompt: 'stream test',
+            loadDefaultMcpConfig: false,
+            onStreamingChunk: chunk => chunks.push(chunk),
+        });
+
+        await vi.waitFor(() => expect(session.on).toHaveBeenCalled(), { timeout: 1000 });
+        expect(mockClient.createSession.mock.calls[0][0]).toMatchObject({ streaming: true });
+        dispatchEvent({ type: 'assistant.message_delta', data: { deltaContent: 'stre' } });
+        dispatchEvent({ type: 'assistant.message_delta', data: { deltaContent: 'amed' } });
+        dispatchEvent({ type: 'assistant.message', data: { content: 'streamed', messageId: 'msg-1' } });
+        dispatchEvent({ type: 'session.idle', data: {} });
+
+        const result = await resultPromise;
+        expect(result.success).toBe(true);
+        expect(chunks).toEqual(['stre', 'amed']);
+    });
+
+    it('leaves streaming off without a chunk callback', async () => {
+        const { session, dispatchEvent } = createStreamingMockSession();
+        const mockClient = { createSession: vi.fn().mockResolvedValue(session), stop: vi.fn().mockResolvedValue(undefined) };
+        const { runner } = makeRunner({ createClient: vi.fn().mockResolvedValue(mockClient) });
+
+        const resultPromise = runner.send({ prompt: 'stream test', timeoutMs: 200_000, loadDefaultMcpConfig: false });
+        await vi.waitFor(() => expect(session.on).toHaveBeenCalled(), { timeout: 1000 });
+        expect(mockClient.createSession.mock.calls[0][0]).not.toHaveProperty('streaming');
+        dispatchEvent({ type: 'assistant.message', data: { content: 'done' } });
+        dispatchEvent({ type: 'session.idle', data: {} });
+        await resultPromise;
+    });
+
     it('surfaces the captured user.message event id on the result (rewind anchor — AC-01)', async () => {
         const { session, dispatchEvent } = createStreamingMockSession();
         const mockClient = { createSession: vi.fn().mockResolvedValue(session), stop: vi.fn().mockResolvedValue(undefined) };

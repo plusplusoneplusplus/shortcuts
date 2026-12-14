@@ -90,6 +90,12 @@ export interface RepoGroupFile {
      */
     memberChatsInRepos?: boolean;
     /**
+     * Saved environment (`environments.json`) every chat in the project uses:
+     * its setup steps prepare fresh sandboxes and its variables and secrets
+     * reach the agent. Absent = none.
+     */
+    environmentId?: string;
+    /**
      * Repos added by URL (GitHub, Azure DevOps or any git URL). An entry with
      * `workspaceId` is linked to that member's checkout (the user's own clone
      * or one CoC made); without it the repo has no checkout on this computer
@@ -97,6 +103,12 @@ export interface RepoGroupFile {
      * they move to {@link readOnlyMembers} and {@link descriptions}.
      */
     remoteRepos?: ProjectRemoteRepo[];
+    /**
+     * Files pinned from the project's repos and folders, by item: a repo's
+     * identity key (`parseContextRepoUrl(url).key`, kept across linking) or
+     * `ws:<workspaceId>` for a folder. Paths are relative to the checkout.
+     */
+    repoPins?: Record<string, string[]>;
 }
 
 /** One repo a project names by URL; see {@link RepoGroupFile.remoteRepos}. */
@@ -183,13 +195,14 @@ export function projectAppearance(file: Pick<RepoGroupFile, 'icon' | 'color' | '
 }
 
 /** Project settings fields for the single-project API responses. */
-export function projectSettings(file: Pick<RepoGroupFile, 'instructions' | 'pinnedFiles' | 'models' | 'usageLimitAutoRetry' | 'memberChatsInRepos'>): Pick<RepoGroupFile, 'instructions' | 'pinnedFiles' | 'models' | 'usageLimitAutoRetry' | 'memberChatsInRepos'> {
+export function projectSettings(file: Pick<RepoGroupFile, 'instructions' | 'pinnedFiles' | 'models' | 'usageLimitAutoRetry' | 'memberChatsInRepos' | 'environmentId'>): Pick<RepoGroupFile, 'instructions' | 'pinnedFiles' | 'models' | 'usageLimitAutoRetry' | 'memberChatsInRepos' | 'environmentId'> {
     return {
         ...(file.instructions ? { instructions: file.instructions } : {}),
         ...(file.pinnedFiles?.length ? { pinnedFiles: file.pinnedFiles } : {}),
         ...(file.models ? { models: file.models } : {}),
         ...(typeof file.usageLimitAutoRetry === 'boolean' ? { usageLimitAutoRetry: file.usageLimitAutoRetry } : {}),
         ...(file.memberChatsInRepos ? { memberChatsInRepos: true } : {}),
+        ...(file.environmentId ? { environmentId: file.environmentId } : {}),
     };
 }
 
@@ -394,6 +407,7 @@ function writeGroupFile(dataDir: string, groupId: string, file: RepoGroupFile): 
     const readOnlyMembers = pruneReadOnlyMembers(file.readOnlyMembers, file.members);
     const sandboxSetup = parseSandboxSetup(file.sandboxSetup, file.members);
     const remoteRepos = parseRemoteRepos(file.remoteRepos, file.members);
+    const repoPins = parseRepoPins(file.repoPins);
     const payload: RepoGroupFile = {
         name: file.name,
         members: file.members,
@@ -413,7 +427,9 @@ function writeGroupFile(dataDir: string, groupId: string, file: RepoGroupFile): 
         ...(file.models ? { models: file.models } : {}),
         ...(typeof file.usageLimitAutoRetry === 'boolean' ? { usageLimitAutoRetry: file.usageLimitAutoRetry } : {}),
         ...(file.memberChatsInRepos ? { memberChatsInRepos: true } : {}),
+        ...(file.environmentId ? { environmentId: file.environmentId } : {}),
         ...(remoteRepos ? { remoteRepos } : {}),
+        ...(repoPins ? { repoPins } : {}),
     };
     fs.writeFileSync(groupFilePath(dataDir, groupId), JSON.stringify(payload, null, 2) + '\n', 'utf-8');
 }
@@ -616,6 +632,7 @@ export function readRepoGroup(
         const models = parseModels(parsed.models);
         const rawRemoteRepos = (parsed as { remoteRepos?: unknown }).remoteRepos;
         const remoteRepos = parseRemoteRepos(rawRemoteRepos, members);
+        const repoPins = parseRepoPins((parsed as { repoPins?: unknown }).repoPins);
         scrubRepoUrlCredentials(filePath, parsed, rawRemoteRepos);
         return {
             name: parsed.name,
@@ -636,7 +653,9 @@ export function readRepoGroup(
             ...(models ? { models } : {}),
             ...(typeof parsed.usageLimitAutoRetry === 'boolean' ? { usageLimitAutoRetry: parsed.usageLimitAutoRetry } : {}),
             ...(parsed.memberChatsInRepos === true ? { memberChatsInRepos: true } : {}),
+            ...(isEnvironmentId(parsed.environmentId) ? { environmentId: parsed.environmentId } : {}),
             ...(remoteRepos ? { remoteRepos } : {}),
+            ...(repoPins ? { repoPins } : {}),
         };
     } catch {
         return undefined;
@@ -727,6 +746,19 @@ export interface RepoGroupSettingsUpdate {
     models?: { orchestrator?: RepoGroupModelChoice | null; threads?: RepoGroupModelChoice | null };
     usageLimitAutoRetry?: boolean | null;
     memberChatsInRepos?: boolean;
+    /** `null` (or empty) detaches the environment. */
+    environmentId?: string | null;
+}
+
+/** Environment ids are `env_` + hex (see `environments/environment-store.ts`). */
+export function isEnvironmentId(value: unknown): value is string {
+    return typeof value === 'string' && /^env_[0-9a-f]{6,64}$/.test(value);
+}
+
+function checkEnvironmentId(value: string | null): string | undefined {
+    if (value === null || value === '') return undefined;
+    if (!isEnvironmentId(value)) throw new RepoGroupValidationError('environmentId is not a valid environment id');
+    return value;
 }
 
 export async function updateRepoGroup(
@@ -799,7 +831,9 @@ async function updateRepoGroupUnlocked(
             : updates.usageLimitAutoRetry ?? undefined,
         memberChatsInRepos: updates.memberChatsInRepos === undefined ? current.memberChatsInRepos
             : updates.memberChatsInRepos || undefined,
+        environmentId: updates.environmentId === undefined ? current.environmentId : checkEnvironmentId(updates.environmentId),
         remoteRepos: current.remoteRepos,
+        repoPins: current.repoPins,
     };
     writeGroupFile(dataDir, groupId, next);
     if (next.name !== current.name) {
@@ -880,6 +914,20 @@ export function normalizeProjectFilePath(value: string): string | undefined {
     const parts = value.replace(/\\/g, '/').split('/').filter(part => part !== '' && part !== '.');
     if (parts.length === 0 || parts.some(part => part === '..') || /^[a-zA-Z]:$/.test(parts[0])) return undefined;
     return parts.join('/');
+}
+
+function parseRepoPins(value: unknown): Record<string, string[]> | undefined {
+    if (!value || typeof value !== 'object' || Array.isArray(value)) return undefined;
+    const out: Record<string, string[]> = {};
+    let total = 0;
+    for (const [key, raw] of Object.entries(value as Record<string, unknown>)) {
+        if (!key || key.length > 512) continue;
+        const pins = parsePinnedFiles(raw)?.slice(0, PROJECT_PINNED_FILES_MAX - total);
+        if (!pins?.length) continue;
+        out[key] = pins;
+        total += pins.length;
+    }
+    return total > 0 ? out : undefined;
 }
 
 function parsePinnedFiles(value: unknown): string[] | undefined {

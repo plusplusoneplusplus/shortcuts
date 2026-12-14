@@ -1,5 +1,5 @@
 import type {
-    TeamsIc3Account, TeamsIc3Chat, TeamsIc3Cursor, TeamsIc3LiveEvent, TeamsIc3Message, TeamsIc3NotifyPolicy, TeamsIc3Page,
+    MessageStore, StoreAccount, TeamsIc3SyncReport, TeamsIc3Account, TeamsIc3Chat, TeamsIc3Cursor, TeamsIc3LiveEvent, TeamsIc3Message, TeamsIc3NotifyPolicy, TeamsIc3Page,
     TeamsIc3Request, TeamsIc3Result, TeamsIc3Session,
 } from '@plusplusoneplusplus/coc-native';
 import { Ic3CredentialStore } from './ic3-credential';
@@ -84,6 +84,7 @@ export class Ic3ChatClient {
     async watch(notify: TeamsIc3NotifyPolicy | undefined, onEvent: (event: TeamsIc3LiveEvent) => void,
         signal?: AbortSignal): Promise<void> {
         const session = await this.session(signal);
+        if (this.store) {this.attached(session);}
         session.watch({ notify }, event => {
             if (event.kind === 'stopped') {this.watching = false;}
             onEvent(event);
@@ -110,6 +111,50 @@ export class Ic3ChatClient {
 
     chatViewed(chatId: string): void {
         this.withSession(session => session.chatViewed(chatId));
+    }
+
+    /**
+     * Keeps `store` in step with this account from now on: live events from
+     * {@link watch} land in it, and {@link syncStore} and {@link backfill}
+     * fill it. Re-attached to each new native session.
+     */
+    async attachStore(store: MessageStore, signal?: AbortSignal): Promise<StoreAccount> {
+        this.store = store;
+        const session = await this.session(signal);
+        return this.attached(session);
+    }
+
+    /** Refreshes the chat list and the history of chats that changed into the attached store. */
+    async syncStore(signal?: AbortSignal): Promise<TeamsIc3SyncReport> {
+        return this.credentials.run(async attempt => {
+            const session = this.current = await this.credentials.nativeSession(attempt.signal);
+            this.attached(session);
+            return session.syncOnce({ signal: attempt.signal });
+        }, signal);
+    }
+
+    /** Reads older history of one stored conversation (a store id like `chat/…`); resolves to the messages read. */
+    async backfill(conversationId: string, pages: number, signal?: AbortSignal): Promise<number> {
+        return this.credentials.run(async attempt => {
+            const session = this.current = await this.credentials.nativeSession(attempt.signal);
+            this.attached(session);
+            return session.backfill(conversationId, pages, { signal: attempt.signal });
+        }, signal);
+    }
+
+    private store?: MessageStore;
+    private storeSession?: TeamsIc3Session;
+    private storeAccount?: StoreAccount;
+
+    private attached(session: TeamsIc3Session): StoreAccount {
+        if (!this.store) {
+            throw new TeamsOperationError('no message store is attached', 'ic3', 'configuration', 'not-attempted');
+        }
+        if (this.storeSession !== session || !this.storeAccount) {
+            this.storeAccount = session.attachStore(this.store);
+            this.storeSession = session;
+        }
+        return this.storeAccount;
     }
 
     private current?: TeamsIc3Session;

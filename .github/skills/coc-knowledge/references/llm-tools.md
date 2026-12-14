@@ -222,8 +222,13 @@ create/post/cancel engine in `send-to-conversation-tool.ts` (internal names keep
   explicit repos replace the project's members, explicit `serverId` replaces its "Run chats
   on"). Sandbox threads start only from chats in a project; `workspaceId` and Ralph are
   refused with them. Without them the thread runs in place.
-- `send_message` with `thread` posts a follow-up (engine post mode); `delivery: "queue"`
-  (default) maps to `deliveryMode: "enqueue"`, `"steer"` to `steer`. `delivery` without
+- `send_message` with `thread` posts a follow-up (engine post mode); `delivery: "steer"`
+  maps to `deliveryMode: "steer"` (immediate), `"queue"` to `enqueue`. Omitted, it steers
+  unless the follow-up sets `mode`, `model` or `effortTier` (those need a fresh turn, so it
+  queues): `processes/follow-up-delivery.ts`, shared with the /mcp `send_message`. A steer
+  into a provider that cannot steer (Codex, OpenCode, ACP) is buffered as a pending message;
+  an idle target starts a turn either way. Results carry `delivery: steered | queued`, and
+  the capability emits the same SSE delivery events as `POST /message`. `delivery` without
   `thread`, and `repos`/`server` with `thread`, are errors.
 - `cancel_thread { thread, workspaceId? }` maps to `{ action: "cancel", processId }`.
 - Results rename `processId` to `thread`.

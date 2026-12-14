@@ -6,6 +6,7 @@
  *   POST   /api/repo-groups/:id/context                 { repos: [{ url, branch?, readOnly?, note? }] } -> { items }
  *   PATCH  /api/repo-groups/:id/context/:itemId         { branch?, readOnly?, note? } -> { items }
  *   DELETE /api/repo-groups/:id/context/:itemId         -> { items }
+ *   POST   /api/repo-groups/:id/context/:itemId/pin     { path, pinned } pin a file from the item (path relative to its checkout) -> { items }
  *   POST   /api/repo-groups/:id/context/:itemId/clone   start cloning a repo with no checkout here -> 202 { items }
  *   GET    /api/context-repos/github?host=&login=&q=    { repos }
  *   GET    /api/context-repos/ado/orgs?login=           { organizations }
@@ -27,6 +28,7 @@ import {
     getProjectRepoClones,
     listProjectContext,
     removeProjectContextItem,
+    setProjectContextPin,
     updateProjectContextItem,
     type AddProjectRepoInput,
 } from './project-context';
@@ -156,7 +158,27 @@ export function registerProjectContextRoutes(
         handler: async (_req, res, match) => {
             try {
                 const id = projectId(match![1]);
-                const found = await removeProjectContextItem(dataDir, id, decodeURIComponent(match![2]));
+                const found = await removeProjectContextItem(dataDir, id, decodeURIComponent(match![2]), await store.getWorkspaces());
+                if (!found) throw notFound('Context item');
+                onChanged(id);
+                sendJSON(res, 200, { items: await items(id) });
+            } catch (err) {
+                fail(res, err);
+            }
+        },
+    });
+
+    routes.push({
+        method: 'POST',
+        pattern: new RegExp(`${base}\\/([^/]+)\\/pin$`),
+        handler: async (req, res, match) => {
+            const body = await parseBodyOrReject(req, res);
+            if (body === null) return;
+            try {
+                const id = projectId(match![1]);
+                if (typeof body.path !== 'string') throw new RepoGroupValidationError('path must be a string');
+                if (typeof body.pinned !== 'boolean') throw new RepoGroupValidationError('pinned must be a boolean');
+                const found = await setProjectContextPin(dataDir, store, id, decodeURIComponent(match![2]), body.path, body.pinned);
                 if (!found) throw notFound('Context item');
                 onChanged(id);
                 sendJSON(res, 200, { items: await items(id) });

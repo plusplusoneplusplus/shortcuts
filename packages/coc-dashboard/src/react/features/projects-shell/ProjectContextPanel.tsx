@@ -20,6 +20,7 @@ import {
     listAdoRepos,
     listGitHubRepos,
     listProjectContext,
+    pinProjectContextFile,
     removeProjectContextItem,
     updateProjectContextItem,
     type ProjectContextItem,
@@ -59,6 +60,7 @@ function rowMenuItems(item: ProjectContextItem): RowMenuItem[] {
         { id: 'readOnly', label: item.readOnly ? 'Allow edits' : 'Make read-only' },
         ...(repo ? [{ id: 'branch', label: item.branch ? 'Change branch…' : 'Use another branch…' }] : []),
         { id: 'note', label: item.note ? 'Edit note…' : 'Add note…' },
+        { id: 'pin', label: 'Pin a file…' },
         ...(item.webUrl ? [{ id: 'web', label: 'Open on web' }] : []),
         ...(item.checkout === 'none' || item.checkout === 'failed' ? [{ id: 'clone', label: item.checkout === 'failed' ? 'Retry clone' : 'Clone now' }] : []),
         { id: 'remove', label: 'Remove', danger: true, separatorBefore: true },
@@ -77,7 +79,7 @@ export function ProjectContextPanel({ project, canEdit, onChanged }: {
     const [error, setError] = useState<string | null>(null);
     const [tick, setTick] = useState(0);
     const [adding, setAdding] = useState<RepoSource | 'folder' | null>(null);
-    const [editing, setEditing] = useState<{ item: ProjectContextItem; field: 'branch' | 'note' } | null>(null);
+    const [editing, setEditing] = useState<{ item: ProjectContextItem; field: 'branch' | 'note' | 'pin' } | null>(null);
     const reload = useCallback(() => setTick(t => t + 1), []);
 
     // A new project starts empty rather than showing the last one's items.
@@ -121,7 +123,7 @@ export function ProjectContextPanel({ project, canEdit, onChanged }: {
     const onRowAction = (item: ProjectContextItem, action: string) => {
         switch (action) {
             case 'readOnly': void apply(() => updateProjectContextItem(groupId, item.id, { readOnly: !item.readOnly }, baseUrl), 'Could not update.'); break;
-            case 'branch': case 'note': setEditing({ item, field: action }); break;
+            case 'branch': case 'note': case 'pin': setEditing({ item, field: action }); break;
             case 'web': if (item.webUrl) window.open(item.webUrl, '_blank', 'noopener'); break;
             case 'clone': void apply(() => cloneProjectContextItem(groupId, item.id, baseUrl), 'Could not start the clone.'); break;
             case 'remove': void apply(() => removeProjectContextItem(groupId, item.id, baseUrl), 'Could not remove.'); break;
@@ -146,7 +148,10 @@ export function ProjectContextPanel({ project, canEdit, onChanged }: {
                     Nothing added yet. Chats here run in the project's own folder until you add a folder or repo.
                 </div>
             )}
-            {items?.map(item => <ContextRow key={item.id} item={item} canEdit={canEdit} onAction={action => onRowAction(item, action)} />)}
+            {items?.map(item => (
+                <ContextRow key={item.id} item={item} canEdit={canEdit} onAction={action => onRowAction(item, action)}
+                    onUnpin={pin => void apply(() => pinProjectContextFile(groupId, item.id, pin, false, baseUrl), 'Could not unpin.')} />
+            ))}
             {error && <div role="alert" className="text-[12px] text-[#dc2626]">{error}</div>}
             {canEdit && (
                 <AttachDialog open={adding === 'folder'} project={project} members={memberIds} onClose={() => setAdding(null)}
@@ -161,14 +166,18 @@ export function ProjectContextPanel({ project, canEdit, onChanged }: {
             )}
             {editing && (
                 <EditTextDialog
-                    title={editing.field === 'branch' ? `Branch for ${editing.item.name}` : `Note for ${editing.item.name}`}
-                    label={editing.field === 'branch' ? 'Branch (empty uses the default branch)' : 'Note for chats (empty removes it)'}
-                    initial={(editing.field === 'branch' ? editing.item.branch : editing.item.note) ?? ''}
+                    title={editing.field === 'branch' ? `Branch for ${editing.item.name}` : editing.field === 'pin' ? `Pin a file from ${editing.item.name}` : `Note for ${editing.item.name}`}
+                    label={editing.field === 'branch' ? 'Branch (empty uses the default branch)'
+                        : editing.field === 'pin' ? 'Path in the repo, like docs/plan.md. Every chat reads it first.' : 'Note for chats (empty removes it)'}
+                    initial={editing.field === 'pin' ? '' : (editing.field === 'branch' ? editing.item.branch : editing.item.note) ?? ''}
                     multiline={editing.field === 'note'}
                     onClose={() => setEditing(null)}
                     onSave={async value => {
                         const v = value.trim() || null;
-                        const next = await updateProjectContextItem(groupId, editing.item.id, editing.field === 'branch' ? { branch: v } : { note: v }, baseUrl);
+                        if (editing.field === 'pin' && !v) throw new Error('Enter a file path.');
+                        const next = editing.field === 'pin'
+                            ? await pinProjectContextFile(groupId, editing.item.id, v!, true, baseUrl)
+                            : await updateProjectContextItem(groupId, editing.item.id, editing.field === 'branch' ? { branch: v } : { note: v }, baseUrl);
                         setEditing(null);
                         setItems(next);
                         onChanged?.();
@@ -178,7 +187,7 @@ export function ProjectContextPanel({ project, canEdit, onChanged }: {
     );
 }
 
-function ContextRow({ item, canEdit, onAction }: { item: ProjectContextItem; canEdit: boolean; onAction: (action: string) => void }) {
+function ContextRow({ item, canEdit, onAction, onUnpin }: { item: ProjectContextItem; canEdit: boolean; onAction: (action: string) => void; onUnpin: (pin: string) => void }) {
     const status = contextItemStatus(item);
     const failed = item.checkout === 'failed' || item.missing;
     return (
@@ -193,6 +202,14 @@ function ContextRow({ item, canEdit, onAction }: { item: ProjectContextItem; can
                 </span>
                 {(item.rootPath ?? item.url) && <span className="truncate text-[11px] text-[#616161] dark:text-[#a0a0a0]">{item.rootPath ?? item.url}</span>}
                 {item.note && <span className="text-[11.5px] text-[#444] dark:text-[#c0c0c0]">{item.note}</span>}
+                {item.pinnedFiles?.map(pin => (
+                    <span key={pin} data-testid="projects-context-pin" className="flex items-center gap-1.5 text-[11.5px]">
+                        <span aria-hidden="true">📌</span>
+                        <span className="truncate font-mono">{pin}</span>
+                        {canEdit && <button type="button" onClick={() => onUnpin(pin)} data-testid="projects-context-unpin"
+                            className="text-[11px] text-[#616161] hover:text-[#dc2626]">Unpin</button>}
+                    </span>
+                ))}
                 {status && <span data-testid="projects-context-status" className={cn('text-[11px]', failed ? 'text-[#c2410c]' : 'text-[#616161] dark:text-[#a0a0a0]')}>{status}</span>}
             </span>
             {canEdit && (

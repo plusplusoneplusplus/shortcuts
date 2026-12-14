@@ -692,6 +692,89 @@ describe('ClaudeSDKService.sendMessage', () => {
         expect(result.response).toBe('Let me check.\n\nI found a.txt.');
     });
 
+    describe('token streaming (includePartialMessages)', () => {
+        const start = (id: string) => ({ type: 'stream_event', parent_tool_use_id: null, event: { type: 'message_start', message: { id } } });
+        const delta = (text: string, index = 0, parent: string | null = null) => ({
+            type: 'stream_event', parent_tool_use_id: parent,
+            event: { type: 'content_block_delta', index, delta: { type: 'text_delta', text } },
+        });
+
+        it('asks the SDK for partial messages', async () => {
+            queryFn.mockReturnValueOnce(makeMessages([{ type: 'result', subtype: 'success', result: 'ok' }]));
+            await svc.sendMessage({ prompt: 'q', onStreamingChunk: () => {} });
+            expect(queryFn.mock.calls[0][0].options.includePartialMessages).toBe(true);
+        });
+
+        it('emits text deltas as they arrive and does not repeat the finished message', async () => {
+            queryFn.mockReturnValueOnce(makeMessages([
+                start('m1'),
+                delta('Hel'),
+                delta('lo wor'),
+                delta('ld'),
+                { type: 'assistant', message: { id: 'm1', content: [{ type: 'text', text: 'Hello world' }] } },
+                { type: 'result', subtype: 'success', result: 'Hello world' },
+            ]));
+
+            const chunks: string[] = [];
+            const result = await svc.sendMessage({ prompt: 'q', onStreamingChunk: (c) => { if (c) chunks.push(c); } });
+
+            expect(chunks).toEqual(['Hel', 'lo wor', 'ld']);
+            expect(result.response).toBe('Hello world');
+        });
+
+        it('keeps the paragraph break before streamed text that follows a tool call', async () => {
+            queryFn.mockReturnValueOnce(makeMessages([
+                start('m1'),
+                delta('Let me '),
+                delta('check.'),
+                { type: 'assistant', message: { id: 'm1', content: [{ type: 'text', text: 'Let me check.' }] } },
+                { type: 'assistant', message: { id: 'm1', content: [{ type: 'tool_use', id: 't1', name: 'Bash', input: { command: 'ls' } }] } },
+                { type: 'user', message: { content: [{ type: 'tool_result', tool_use_id: 't1', content: 'a.txt' }] } },
+                start('m2'),
+                delta('I found'),
+                delta(' a.txt.'),
+                { type: 'assistant', message: { id: 'm2', content: [{ type: 'text', text: 'I found a.txt.' }] } },
+                { type: 'result', subtype: 'success', result: 'I found a.txt.' },
+            ]));
+
+            const chunks: string[] = [];
+            const result = await svc.sendMessage({ prompt: 'q', onStreamingChunk: (c) => { if (c) chunks.push(c); } });
+
+            expect(chunks).toEqual(['Let me ', 'check.', '\n\nI found', ' a.txt.']);
+            expect(result.response).toBe('Let me check.\n\nI found a.txt.');
+        });
+
+        it('emits only the unstreamed tail when the deltas stopped short', async () => {
+            queryFn.mockReturnValueOnce(makeMessages([
+                start('m1'),
+                delta('Hello'),
+                { type: 'assistant', message: { id: 'm1', content: [{ type: 'text', text: 'Hello world' }] } },
+                { type: 'result', subtype: 'success', result: 'Hello world' },
+            ]));
+
+            const chunks: string[] = [];
+            const result = await svc.sendMessage({ prompt: 'q', onStreamingChunk: (c) => { if (c) chunks.push(c); } });
+
+            expect(chunks).toEqual(['Hello', ' world']);
+            expect(result.response).toBe('Hello world');
+        });
+
+        it('falls back to the finished message for text that had no deltas, and ignores subagent deltas', async () => {
+            queryFn.mockReturnValueOnce(makeMessages([
+                start('m1'),
+                delta('sub text', 0, 'task-1'),
+                { type: 'assistant', message: { id: 'm1', content: [{ type: 'text', text: 'Done.' }] } },
+                { type: 'result', subtype: 'success', result: 'Done.' },
+            ]));
+
+            const chunks: string[] = [];
+            const result = await svc.sendMessage({ prompt: 'q', onStreamingChunk: (c) => { if (c) chunks.push(c); } });
+
+            expect(chunks).toEqual(['Done.']);
+            expect(result.response).toBe('Done.');
+        });
+    });
+
     describe('answer left only in thinking before suggest_follow_ups', () => {
         const followUps = (id: string) => ({
             type: 'assistant',
@@ -2304,6 +2387,19 @@ describe('ClaudeSDKService.sendMessage', () => {
             { type: 'local', path: '/plugins/b' },
         ]);
         expect(options.settings).toEqual(expect.objectContaining({ syncClaudeAiPlugins: false }));
+    });
+
+    it('runs Claude with the chat environment variables over the server environment', async () => {
+        queryFn.mockReturnValueOnce(makeMessages([{ type: 'result', subtype: 'success' }]));
+        queryFn.mockReturnValueOnce(makeMessages([{ type: 'result', subtype: 'success' }]));
+
+        await svc.sendMessage({ prompt: 'test', environmentVariables: { COC_TEST_STAGE: 'ci' } });
+        await svc.sendMessage({ prompt: 'test' });
+
+        const withEnv = queryFn.mock.calls[0][0].options;
+        expect(withEnv.env).toEqual(expect.objectContaining({ COC_TEST_STAGE: 'ci' }));
+        expect(withEnv.env.PATH).toBe(process.env.PATH);
+        expect(queryFn.mock.calls[1][0].options).not.toHaveProperty('env');
     });
 
     it('leaves plugin loading alone when pluginDirectories is omitted', async () => {

@@ -209,6 +209,20 @@ function mergeRound(total: SDKInvocationResult | undefined, round: SDKInvocation
  * caller settles one assistant turn as usual. A failed round's result is
  * returned as is, for the caller's normal failure path.
  */
+/** Resolve with the promise's value, or with undefined as soon as the signal aborts. */
+function untilAborted<T>(promise: Promise<T>, signal: AbortSignal | undefined): Promise<T | undefined> {
+    if (!signal) {return promise;}
+    if (signal.aborted) {return Promise.resolve(undefined);}
+    return new Promise<T | undefined>((resolve, reject) => {
+        const onAbort = () => resolve(undefined);
+        signal.addEventListener('abort', onAbort, { once: true });
+        promise.then(
+            value => { signal.removeEventListener('abort', onAbort); resolve(value); },
+            err => { signal.removeEventListener('abort', onAbort); reject(err); },
+        );
+    });
+}
+
 export async function runGoalRounds(input: RunGoalRoundsInput): Promise<SDKInvocationResult> {
     const { condition, aiService, onGoalCheck, signal } = input;
     const rounds: string[] = [];
@@ -221,20 +235,23 @@ export async function runGoalRounds(input: RunGoalRoundsInput): Promise<SDKInvoc
     };
 
     for (let round = 1; ; round++) {
+        const id = `goal-${round}`;
+        const stopped = () => onGoalCheck({ id, round, phase: 'error' });
         const result = await aiService.sendMessage(nextOptions) as SDKInvocationResult;
+        if (signal?.aborted) {stopped();}
         if (!result.success) {return total ? { ...mergeRound(total, result), success: false, error: result.error } : result;}
         total = mergeRound(total, result);
         if (signal?.aborted) {return total;}
 
         rounds.push(describeRound(round, result));
-        const id = `goal-${round}`;
         onGoalCheck({ id, round, phase: 'checking' });
 
-        const checked: OneShotAIResult = await input.check(
+        // The checker can't be cancelled, so Stop stops waiting for it.
+        const checked = await untilAborted(input.check(
             buildGoalCheckPrompt(condition, buildGoalTranscript(rounds), previousReason),
-        ).catch((err: unknown) => ({ success: false as const, unavailable: false, error: err instanceof Error ? err.message : String(err) }));
-        if (signal?.aborted) {
-            onGoalCheck({ id, round, phase: 'error', reason: 'Stopped.' });
+        ).catch((err: unknown): OneShotAIResult => ({ success: false as const, unavailable: false, error: err instanceof Error ? err.message : String(err) })), signal);
+        if (!checked || signal?.aborted) {
+            stopped();
             return total;
         }
 

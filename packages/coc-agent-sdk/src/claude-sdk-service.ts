@@ -70,6 +70,7 @@ import * as readline from 'readline';
 import { acquireClaudeCredential } from '@plusplusoneplusplus/coc-native';
 import { buildClaudePluginQueryOptions } from './claude-plugins';
 import { separateTextBlock } from './text-blocks';
+import { ClaudePartialTextStream, type ClaudeStreamEvent } from './claude-partial-text';
 
 // ============================================================================
 // @anthropic-ai/claude-agent-sdk type stubs
@@ -110,6 +111,8 @@ type ClaudeContentBlock = ClaudeTextBlock | ClaudeToolUseBlock | ClaudeToolResul
 interface ClaudeAssistantMessage {
     type: 'assistant';
     message: {
+        /** Messages API message id; the same id as the `stream_event` frames that streamed it. */
+        id?: string;
         content: ClaudeContentBlock[];
         /**
          * Nested SDK stop reason. `'end_turn'` marks a successful terminal
@@ -465,6 +468,8 @@ interface ClaudeQueryOptions {
          * turn — see {@link ClaudeSDKService.compactSession}.
          */
         hooks?: Partial<Record<string, ClaudeHookCallbackMatcher[]>>;
+        /** Emit `stream_event` frames (Messages API deltas) while the model writes. */
+        includePartialMessages?: boolean;
         /**
          * Host permission prompt. Installed only by the dangerous-command guard
          * (see {@link ClaudeSDKService.buildAskModeCanUseTool}); without it the
@@ -1301,6 +1306,7 @@ export class ClaudeSDKService implements ISDKService {
                 options.mcpServers ?? null, (options.tools ?? []).map(tool => tool.name).sort(),
                 options.workingDirectory ?? null, options.additionalDirectories ?? null,
                 options.readOnlyDirectories ?? null, options.pluginDirectories ?? null,
+                options.environmentVariables ?? null,
                 options.dangerousCommandGuard?.enabled === true, claudeExecutable ?? null,
             ]) : '';
             if (liveKey) {
@@ -1415,6 +1421,11 @@ export class ClaudeSDKService implements ISDKService {
                     ...(options.pluginDirectories
                         ? buildClaudePluginQueryOptions(options.pluginDirectories, options.workingDirectory)
                         : {}),
+                    ...(options.environmentVariables && Object.keys(options.environmentVariables).length > 0
+                        ? { env: { ...process.env, ...options.environmentVariables } }
+                        : {}),
+                    // Stream reply text token by token (`stream_event` frames).
+                    includePartialMessages: true,
                     hooks: { PostToolUse: [{ hooks: [stopAfterClaudeFollowUps] }] },
                     ...permissionOptions,
                 },
@@ -1563,6 +1574,7 @@ export class ClaudeSDKService implements ISDKService {
                 }) }
                 : handle;
             const liveReused = !!liveSession && liveSession.handle === handle && liveSession.lastUsedAt > 0;
+            const partialText = new ClaudePartialTextStream();
             for await (const msg of frames) {
                 // Every provider frame counts as activity, whatever its type.
                 watchdog.reset();
@@ -1577,13 +1589,37 @@ export class ClaudeSDKService implements ISDKService {
                     await captureInventory();
                 }
                 if (abortController.signal.aborted) break;
-                if (this.isAssistantMessage(msg)) {
+                if (this.isClaudeStreamEvent(msg)) {
+                    // Token streaming (`includePartialMessages`): main-agent text
+                    // deltas go out as they arrive; the finished message below
+                    // then skips what was already sent.
+                    if (!msg.parent_tool_use_id) {
+                        const text = partialText.onStreamEvent(msg.event, chunks[chunks.length - 1]);
+                        if (text) {
+                            chunks.push(text);
+                            options.onStreamingChunk?.(text);
+                            if (text.trim()) answerFallback.onText();
+                        }
+                    }
+                } else if (this.isAssistantMessage(msg)) {
                     const isMainAgent = !msg.parent_tool_use_id;
                     // Blocks of one message are one reply; only a new message
                     // (text after a tool call) starts a new paragraph.
                     let firstText = true;
                     for (const block of msg.message.content) {
                         if (this.isClaudeTextBlock(block)) {
+                            const streamed = isMainAgent
+                                ? partialText.consumeFinishedText(msg.message.id, block.text)
+                                : { streamed: false as const };
+                            if (streamed.streamed) {
+                                firstText = false;
+                                if (streamed.rest) {
+                                    chunks.push(streamed.rest);
+                                    options.onStreamingChunk?.(streamed.rest);
+                                }
+                                answerFallback.onText();
+                                continue;
+                            }
                             const text = firstText ? separateTextBlock(chunks[chunks.length - 1], block.text) : block.text;
                             firstText = false;
                             chunks.push(text);
@@ -2043,6 +2079,10 @@ export class ClaudeSDKService implements ISDKService {
         if (typeof msg !== 'object' || msg === null) return undefined;
         const sessionId = (msg as Record<string, unknown>).session_id;
         return typeof sessionId === 'string' && sessionId.trim() ? sessionId : undefined;
+    }
+
+    private isClaudeStreamEvent(msg: ClaudeSDKMessage): msg is { type: 'stream_event'; event?: ClaudeStreamEvent; parent_tool_use_id?: string | null } {
+        return typeof msg === 'object' && msg !== null && (msg as Record<string, unknown>).type === 'stream_event';
     }
 
     private isAssistantMessage(msg: ClaudeSDKMessage): msg is ClaudeAssistantMessage {

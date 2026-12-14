@@ -27,6 +27,7 @@
  * leaves the links as last known, flagged offline.
  */
 
+import { EnvironmentStore, environmentRepoKey } from '../environments/environment-store';
 import { randomBytes } from 'crypto';
 import type { ProcessStore } from '@plusplusoneplusplus/forge';
 import type {
@@ -43,6 +44,7 @@ import { DocumentCollection } from '../storage/document-collection';
 import type { BackgroundScheduler } from '../schedule/background-scheduler';
 import { projectFilesRoot, readRepoGroup } from '../workspaces/repo-group-workspace';
 import { resolveProjectFilePath } from '../workspaces/project-files';
+import { listProjectContext } from '../workspaces/project-context';
 import { RemoteChatAdmissionError, type RemoteServerSource, type WorkspaceDirectory } from '../servers/workspace-directory';
 import { buildChatTaskSpec, type SendToConversationEffortTier } from '../llm-tools/send-to-conversation-tool';
 import type { ChatProvider } from '../tasks/task-types';
@@ -107,7 +109,7 @@ interface SandboxHost {
     /** False while a remote is offline. */
     reachable: boolean;
     /** `copy` (one entry per repo) is honoured only by this server's own sandboxes. */
-    create(body: { repos: SandboxRepoRequest[]; available?: SandboxRepoRequest[]; title: string; origin: { server: string; project: string } }, copy: Array<SandboxCopySource | undefined>): Promise<SandboxInfo | undefined>;
+    create(body: { repos: SandboxRepoRequest[]; available?: SandboxRepoRequest[]; title: string; origin: { server: string; project: string }; environmentId?: string }, copy: Array<SandboxCopySource | undefined>): Promise<SandboxInfo | undefined>;
     get(id: string): Promise<SandboxInfo | undefined>;
     list(origin: string): Promise<SandboxInfo[]>;
     /** Queue a chat body; resolves to the process id. */
@@ -184,6 +186,9 @@ export class RemoteProjectChats {
         if (!host.reachable) throw new SandboxError(409, `${host.label} is offline`);
 
         const workspaces = new Map((await this.options.store.getWorkspaces()).map(ws => [ws.id, ws]));
+        // Environments are this server's own: a remote host gets none (its setup comes from sandboxSetup).
+        const environmentId = serverId === LOCAL_SANDBOX_SERVER_ID ? group.environmentId : undefined;
+        const environment = environmentId ? await new EnvironmentStore(this.options.dataDir).get(environmentId) : undefined;
         const repos: SandboxRepoRequest[] = [];
         const copy: Array<SandboxCopySource | undefined> = [];
         // Folders with no remote stay on this computer: the thread is told they are not in its sandbox.
@@ -208,7 +213,8 @@ export class RemoteProjectChats {
                 ...(group.readOnlyMembers?.includes(memberId) ? { readOnly: true } : {}),
                 ...(setup?.command ? { setupCommand: setup.command } : {}),
             });
-            copy.push(setup?.copy && ws?.rootPath ? { from: ws.rootPath, patterns: setup.copy } : undefined);
+            const copyPatterns = setup?.copy ?? environment?.repos[environmentRepoKey(url)]?.copy;
+            copy.push(copyPatterns?.length && ws?.rootPath ? { from: ws.rootPath, patterns: copyPatterns } : undefined);
         }
         // Repos the project names by URL with no checkout on this computer: the sandbox clones them itself.
         for (const entry of request.repos?.length ? [] : group.remoteRepos ?? []) {
@@ -239,8 +245,15 @@ export class RemoteProjectChats {
         // Uploads the message names, and the project's pinned files, go to another server's thread with its first message.
         const forwardPaths = serverId === LOCAL_SANDBOX_SERVER_ID ? []
             : [...findLocalAttachmentPaths(content), ...pinnedProjectFilePaths(this.options.dataDir, projectId, group.pinnedFiles)];
+        // Files pinned from the project's repos, named by repo: the sandbox checks the repos out at its own paths.
+        const repoPins = group.repoPins
+            ? (await listProjectContext(this.options.dataDir, this.options.store, projectId) ?? [])
+                .filter(item => item.url)
+                .flatMap(item => (item.pinnedFiles ?? []).map(pin => `- ${item.name}: ${pin}`))
+            : [];
         const instructions = [
             folders.length > 0 ? `These project folders stay on the project's computer and are not in this sandbox: ${folders.join(', ')}.` : '',
+            repoPins.length > 0 ? `Pinned repo files (read them before you start):\n${repoPins.join('\n')}` : '',
             group.instructions ?? '',
         ].filter(Boolean).join('\n\n');
         const origin = { server: this.options.serverIdentity, project: projectId, ...(instructions ? { instructions } : {}) };
@@ -257,7 +270,7 @@ export class RemoteProjectChats {
         };
         let sandbox: SandboxInfo | undefined;
         try {
-            const createBody = { repos: checkout, ...(available.length > 0 ? { available } : {}), title, origin };
+            const createBody = { repos: checkout, ...(available.length > 0 ? { available } : {}), title, origin, ...(environment ? { environmentId: environment.id } : {}) };
             sandbox = host.startThread
                 ? await host.startThread({ ...createBody, requestId: linkId, firstChat: firstChat() })
                 : await host.create(createBody, checkoutCopy);
