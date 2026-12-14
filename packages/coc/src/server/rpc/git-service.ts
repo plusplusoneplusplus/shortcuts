@@ -34,6 +34,8 @@ export interface GitServiceDeps {
     getWsServer?: () => GitChangeBroadcaster | undefined;
     /** Stopped around notes sync and reset-from-origin so auto-commit can't race them. */
     notesGitTimerManager?: NotesGitTimerManager;
+    /** Reads a working-tree file (an untracked file's diff is its whole text). */
+    readRepoBlob?: (repoId: string, path: string) => Promise<{ content: string; encoding: string }>;
 }
 
 type RunAnswer = MessageInitShape<typeof RunResponseSchema>;
@@ -471,7 +473,10 @@ export function createGitService(deps: GitServiceDeps): ServiceImpl<typeof GitSe
                 result = await get(`${git(req.repoId)}/commits/${encodeURIComponent(req.source.value)}/files/${path}/diff${query({ oldPath: req.oldPath || undefined })}`);
             } else if (req.source.case === 'stage' && req.source.value === ChangeStage.UNTRACKED) {
                 // An untracked file has no patch; show its whole text as added lines.
-                const blob = await get<{ content: string; encoding: string }>(`${repo(req.repoId)}/blob${query({ path: req.path })}`);
+                if (!deps.readRepoBlob) {throw new ConnectError('working-tree reads are not available here', Code.Unimplemented);}
+                const blob = await deps.readRepoBlob(req.repoId, req.path).catch((err: unknown) => {
+                    throw new ConnectError(err instanceof Error ? err.message : String(err), /not found/i.test(String(err)) ? Code.NotFound : Code.Internal);
+                });
                 const lines = blob.encoding === 'base64' ? [] : blob.content.replace(/\n$/, '').split('\n');
                 result = { diff: blob.encoding === 'base64' ? '' : `--- /dev/null\n+++ b/${req.path}\n@@ -0,0 +1,${lines.length} @@\n${lines.map(l => `+${l}`).join('\n')}\n` };
             } else {

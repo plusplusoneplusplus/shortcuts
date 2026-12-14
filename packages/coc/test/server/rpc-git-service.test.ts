@@ -34,7 +34,11 @@ describe('Connect RPC: GitService', () => {
         const restUrl = `http://127.0.0.1:${(restServer.address() as AddressInfo).port}`;
         const store = createMockProcessStore();
         (store.getWorkspaces as any).mockResolvedValue([{ id: 'ws1', name: 'Repo', rootPath: '/test/repo' }]);
-        const handleRpc = createRpcHandler(router => registerGitService(router, { getLocalBaseUrl: () => restUrl, store }));
+        const handleRpc = createRpcHandler(router => registerGitService(router, { getLocalBaseUrl: () => restUrl, store, readRepoBlob: async (repoId, path) => {
+            const hit = routes[`GET /api/repos/${repoId}/blob?path=${path}`];
+            if (!hit) {throw new Error(`File not found: ${path}`);}
+            return hit.json as { content: string; encoding: string };
+        } }));
         rpcServer = http.createServer((req, res) => { if (!handleRpc(req, res)) { res.writeHead(404); res.end(); } });
         await new Promise<void>(resolve => rpcServer.listen(0, '127.0.0.1', resolve));
         baseUrl = `http://127.0.0.1:${(rpcServer.address() as AddressInfo).port}`;

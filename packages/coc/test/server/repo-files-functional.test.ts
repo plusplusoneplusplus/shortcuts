@@ -3,8 +3,9 @@
  * real server: two registered Git repos, a repo group over both, and the
  * workspace lifecycle routes that must retire a repo's native handle.
  *
- * Every request goes through createExecutionServer, so the registry wiring
- * (trackWorkspaces), the REST contracts and the Rust backend are exercised
+ * Every request goes through createExecutionServer (file reads, writes and
+ * searches over its FileService RPC, the rest over REST), so the registry
+ * wiring (trackWorkspaces), the contracts and the Rust backend are exercised
  * together rather than through injected stubs.
  */
 
@@ -19,6 +20,8 @@ import { SqliteProcessStore } from '@plusplusoneplusplus/forge';
 import type { ExecutionServer } from '@plusplusoneplusplus/coc-server';
 import { createRepoGroup } from '../../src/server/workspaces/repo-group-workspace';
 import { safeRmSync } from '../helpers/safe-rm';
+import { FileService, createCocClient, createCocTransport, createRepoFilesFacade } from '@plusplusoneplusplus/coc-api';
+import { repoFilesWire } from './helpers/file-rpc';
 
 vi.mock('@plusplusoneplusplus/coc-agent-sdk', async (importOriginal) => {
     const actual = await importOriginal<typeof import('@plusplusoneplusplus/coc-agent-sdk')>();
@@ -85,16 +88,20 @@ describe('repository files — functional multi-repo walk-through', () => {
     const B = 'ws-functional-b';
     const api = (p: string) => `${server.url}${p}`;
     const repo = (id: string, p: string) => api(`/api/repos/${id}${p}`);
+    /** An old `/api/repos/:id/<file route>` request, answered over FileService. */
+    const fileReq = (id: string, p: string, method = 'GET', data?: { content?: string }) =>
+        repoFilesWire(createRepoFilesFacade(createCocClient(FileService, createCocTransport({ baseUrl: server.url }))), id, p, method, data)
+            .then(r => ({ status: r.status, json: r.body as any }));
     const q = (s: string) => encodeURIComponent(s);
 
     async function search(id: string, query: string, extra = ''): Promise<string[]> {
-        const res = await request(repo(id, `/search?q=${q(query)}${extra}`));
+        const res = await fileReq(id, `/search?q=${q(query)}${extra}`);
         expect(res.status).toBe(200);
         return res.json.results.map((r: { path: string }) => r.path);
     }
 
     async function contentPaths(id: string, query: string, extra = ''): Promise<string[]> {
-        const res = await request(repo(id, `/search/content?q=${q(query)}${extra}`));
+        const res = await fileReq(id, `/search/content?q=${q(query)}${extra}`);
         expect(res.status).toBe(200);
         return [...new Set<string>(res.json.matches.map((m: { path: string }) => m.path))];
     }
@@ -121,42 +128,42 @@ describe('repository files — functional multi-repo walk-through', () => {
 
     it('lists trees, files and blobs per repo with ignore handling', async () => {
         for (const [id, marker] of [[A, 'alphaMarker'], [B, 'bravoMarker']] as const) {
-            const tree = await request(repo(id, '/tree?path=/&depth=2'));
+            const tree = await fileReq(id, '/tree?path=/&depth=2');
             expect(tree.status).toBe(200);
             const names = tree.json.entries.map((e: { name: string }) => e.name);
             // Git keeps directories containing tracked files; ignored untracked dirs stay hidden.
             expect(names).toEqual(['.git', 'build', 'src', '.gitignore', 'notes.txt', 'README.md']);
             const src = tree.json.entries.find((e: { name: string }) => e.name === 'src');
             expect(src.children.map((e: { path: string }) => e.path)).toEqual(['src/main.ts']);
-            const shown = await request(repo(id, '/tree?path=.&showIgnored=true'));
+            const shown = await fileReq(id, '/tree?path=.&showIgnored=true');
             expect(shown.json.entries.map((e: { name: string }) => e.name)).toEqual(['.git', 'build', 'ignored', 'src', '.gitignore', 'notes.txt', 'README.md']);
 
-            const files = await request(repo(id, '/files?path=.'));
+            const files = await fileReq(id, '/files?path=.');
             expect(files.json.files.sort()).toEqual(['.gitignore', 'README.md', 'notes.txt', 'src/main.ts']);
-            const all = await request(repo(id, '/files?path=.&showIgnored=true'));
+            const all = await fileReq(id, '/files?path=.&showIgnored=true');
             expect(all.json.files).toContain('build/out.js');
             expect(all.json.files).toContain('ignored/scratch.txt');
             expect(all.json.files.some((f: string) => f.startsWith('.git/'))).toBe(false);
 
-            const blob = await request(repo(id, '/blob?path=README.md'));
+            const blob = await fileReq(id, '/blob?path=README.md');
             expect(blob.json).toEqual({ content: `# ${marker}\r\nshared-token here\r\n`, encoding: 'utf-8', mimeType: 'text/markdown' });
-            expect((await request(repo(id, '/blob?path=../outside'))).status).toBe(400);
+            expect((await fileReq(id, '/blob?path=../outside')).status).toBe(400);
         }
     });
 
-    it('reads and writes 10 MB source text through REST without crossing workspaces', async () => {
+    it('reads and writes 10 MB source text without crossing workspaces', async () => {
         const content = '😀'.repeat((10 * 1024 * 1024) / 4);
         const relative = 'src/large.ts';
         try {
-            const written = await request(repo(A, `/blob?path=${relative}`), 'PUT', { content });
+            const written = await fileReq(A, `/blob?path=${relative}`, 'PUT', { content });
             expect(written.status).toBe(200);
             expect(fs.readFileSync(path.join(repoA, relative), 'utf-8')).toBe(content);
-            const read = await request(repo(A, `/blob?path=${relative}`));
+            const read = await fileReq(A, `/blob?path=${relative}`);
             expect(read.status).toBe(200);
             expect(read.json).toEqual({ content, encoding: 'utf-8', mimeType: 'application/typescript' });
-            expect((await request(repo(B, `/blob?path=${relative}`))).status).toBe(404);
+            expect((await fileReq(B, `/blob?path=${relative}`)).status).toBe(404);
             fs.appendFileSync(path.join(repoA, relative), 'x');
-            const oversized = await request(repo(A, `/blob?path=${relative}`));
+            const oversized = await fileReq(A, `/blob?path=${relative}`);
             expect(oversized.status).toBe(500);
             expect(oversized.json.error).toBe(`File exceeds maximum size of 10485760 bytes: ${relative}`);
         } finally {
@@ -175,16 +182,16 @@ describe('repository files — functional multi-repo walk-through', () => {
         expect(await contentPaths(A, 'untracked_alphaMarker', '&fileScope=tracked&includeUntracked=true')).toEqual(['notes.txt']);
         expect(await contentPaths(A, 'alpha\\w+ = \\d', '&regex=true')).toEqual(['src/main.ts']);
 
-        const multi = await request(repo(A, `/search/content?q=${q('beta\\n// gamma')}&regex=true`));
+        const multi = await fileReq(A, `/search/content?q=${q('beta\\n// gamma')}&regex=true`);
         expect(multi.json.matches.map((m: any) => [m.line, m.text, m.group])).toEqual([
             [2, '// alpha beta', 0],
             [3, '// gamma', 0],
         ]);
-        expect((await request(repo(A, `/search/content?q=${q('(')}&regex=true`))).status).toBe(400);
+        expect((await fileReq(A, `/search/content?q=${q('(')}&regex=true`)).status).toBe(400);
     });
 
     it('replaces supplied spans and reports stale files untouched', async () => {
-        const res = await request(repo(B, `/search/content?q=shared-token`));
+        const res = await fileReq(B, `/search/content?q=shared-token`);
         const hits = res.json.matches as Array<{ path: string; line: number; text: string; startColumn: number; endColumn: number }>;
         expect(hits.map(h => h.path)).toEqual(['README.md', 'notes.txt']);
         // notes.txt changes after the search, so its target no longer matches.
@@ -208,7 +215,7 @@ describe('repository files — functional multi-repo walk-through', () => {
             await search(id, 'main');
             await search(id, 'main', '&showIgnored=true');
         }
-        const put = await request(repo(A, '/blob?path=src/freshlyWritten.ts'), 'PUT', { content: 'export {};\n' });
+        const put = await fileReq(A, '/blob?path=src/freshlyWritten.ts', 'PUT', { content: 'export {};\n' });
         expect(put.json).toEqual({ success: true });
         expect(await search(A, 'freshlyWritten')).toEqual(['src/freshlyWritten.ts']);
         expect(await search(A, 'freshlyWritten', '&showIgnored=true')).toEqual(['src/freshlyWritten.ts']);
@@ -258,7 +265,7 @@ describe('repository files — functional multi-repo walk-through', () => {
         for (const extra of ['', '&showIgnored=true']) {
             expect(await search(B, 'main', extra)).toEqual([]);
             expect(await search(B, 'only-in-charlie', extra)).toEqual(['only-in-charlie.txt']);
-            const files = await request(repo(B, `/files?path=.${extra}`));
+            const files = await fileReq(B, `/files?path=.${extra}`);
             expect(files.status).toBe(200);
             expect(files.json.files).toEqual(['only-in-charlie.txt']);
             expect(await search(A, 'main', extra)).toEqual(['src/main.ts']);
@@ -268,7 +275,7 @@ describe('repository files — functional multi-repo walk-through', () => {
         expect(await search(A, 'main')).toEqual(['src/main.ts']);
         expect((await request(api(`/api/workspaces/${A}`), 'DELETE')).status).toBeLessThan(300);
         for (const p of ['/search?q=main', '/files?path=.', '/tree?path=.', '/blob?path=README.md', '/search/content?q=alphaMarker']) {
-            const res = await request(repo(A, p));
+            const res = await fileReq(A, p);
             expect(res.status, p).toBe(404);
             expect(res.json.error, p).toBe(`Unknown repo: ${A}`);
         }

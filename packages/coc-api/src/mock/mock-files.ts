@@ -2,7 +2,7 @@ import { create } from '@bufbuild/protobuf';
 import { timestampFromDate } from '@bufbuild/protobuf/wkt';
 import { Code, ConnectError, type ServiceImpl } from '@connectrpc/connect';
 import { FileSchema, FileService, RootKind, type File, type Root } from '../gen/coc/v1/file_pb';
-import { snippetAround } from '../search';
+import { codePointRange } from '../search';
 import { fuzzy, type MockRepo } from './mock-repo';
 
 /** One root's files in the mock: text (or base64 for binary paths) by path, plus empty folders and metadata. */
@@ -105,8 +105,9 @@ export function createMockFileService(
         listFiles(req) {
             const r = rootOf(req.root);
             const dir = clean(req.path);
-            if (req.recursive && req.root?.kind === RootKind.REPO) {throw new ConnectError('recursive listing is for notes and project files', Code.InvalidArgument);}
             if (dir && !isDir(r, dir)) {throw new ConnectError(`folder ${dir} not found`, Code.NotFound);}
+            // A repo's recursive listing is its files only, like the real server's file index.
+            if (req.recursive && req.root?.kind === RootKind.REPO) {return { files: children(r, dir, true).filter(f => !f.isDir) };}
             return { files: children(r, dir, req.recursive) };
         },
         getFile(req) {
@@ -200,8 +201,14 @@ export function createMockFileService(
             if (req.root?.kind === RootKind.PROJECT_FILES) {throw new ConnectError('project files are searched by name', Code.InvalidArgument);}
             const limit = Math.min(req.limit > 0 ? req.limit : 200, 500);
             const results = entries.filter(([p]) => !BINARY.test(p)).flatMap(([path, content]) => content.split('\n').flatMap((text, i) => {
-                const hit = req.caseSensitive ? (text.includes(req.query) ? snippetAround(text, req.query, 10_000) : undefined) : snippetAround(text, req.query, 10_000);
-                return hit ? [{ path, line: i + 1, text, highlights: hit.highlights }] : [];
+                // Ranges in the line itself (snippetAround would collapse whitespace).
+                const hay = req.caseSensitive ? text : text.toLowerCase();
+                const needle = req.caseSensitive ? req.query : req.query.toLowerCase();
+                const highlights = [];
+                for (let at = hay.indexOf(needle); at >= 0 && needle; at = hay.indexOf(needle, at + needle.length)) {
+                    highlights.push(codePointRange(text, at, at + needle.length));
+                }
+                return highlights.length > 0 ? [{ path, line: i + 1, text, highlights }] : [];
             }));
             return { results: results.slice(0, limit), truncated: results.length > limit };
         },

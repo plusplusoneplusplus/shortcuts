@@ -13,6 +13,12 @@ import { registerRepoRoutes } from '../../src/server/repos/repo-routes';
 import { RepoTreeService } from '../../src/server/repos/tree-service';
 import type { Route } from '../../src/server/types';
 import { safeRmSync } from '../helpers/safe-rm';
+import { fetchWithRepoFiles, repoFilesRpc } from './helpers/file-rpc';
+
+// Repo file reads, writes and searches are FileService's REPO root now; the
+// old route URLs below are answered over it against the server's service.
+let currentService: RepoTreeService;
+const fetch = fetchWithRepoFiles(() => repoFilesRpc({ tree: currentService }));
 
 // Partially mock child_process: intercept only OS reveal commands (explorer.exe,
 // open -R, xdg-open) used by the reveal route, forwarding all other spawn calls
@@ -47,7 +53,8 @@ const REPO_NAME = 'test-repo';
 
 function makeServer(dir: string, service?: RepoTreeService): http.Server {
     const routes: Route[] = [];
-    registerRepoRoutes(routes, dir, service);
+    currentService = service ?? new RepoTreeService(dir);
+    registerRepoRoutes(routes, dir, currentService);
     const handler = createRouter({ routes, spaHtml: '' });
     return http.createServer(handler);
 }
@@ -448,7 +455,7 @@ describe('GET /api/repos/:repoId/search', () => {
         expect(body.results.length).toBeLessThanOrEqual(3);
     });
 
-    it('clamps limit below 1 to 1', async () => {
+    it('treats limit 0 as the default (50)', async () => {
         seedDefaultRepo();
         for (let i = 0; i < 5; i++) {
             fs.writeFileSync(path.join(repoDir, `a${i}.ts`), '');
@@ -457,7 +464,7 @@ describe('GET /api/repos/:repoId/search', () => {
         const res = await fetch(`${baseUrl}/api/repos/${REPO_ID}/search?q=a&limit=0`);
         expect(res.status).toBe(200);
         const body = await res.json() as any;
-        expect(body.results.length).toBeLessThanOrEqual(1);
+        expect(body.results.length).toBe(5);
     });
 
     it('clamps limit above 200 to 200', async () => {
@@ -520,35 +527,6 @@ describe('GET /api/repos/:repoId/search/content', () => {
             expect(Array.isArray(match.before)).toBe(true);
             expect(Array.isArray(match.after)).toBe(true);
         }
-    });
-
-    it('does not write a search result after the client disconnects', async () => {
-        seedDefaultRepo();
-        let resolveSearch!: (result: { matches: []; truncated: false }) => void;
-        let markSearchStarted!: () => void;
-        const searchStarted = new Promise<void>(resolve => { markSearchStarted = resolve; });
-        const service = {
-            resolveRepoRoot: vi.fn(async () => repoDir),
-            searchContent: vi.fn(() => {
-                markSearchStarted();
-                return new Promise<{ matches: []; truncated: false }>(resolve => { resolveSearch = resolve; });
-            }),
-        } as unknown as RepoTreeService;
-        await replaceServer(service);
-
-        let serverResponse: http.ServerResponse | undefined;
-        server.once('request', (_request, response) => { serverResponse = response; });
-        const request = http.get(`${baseUrl}/api/repos/${REPO_ID}/search/content?q=needle`);
-        request.on('error', () => {});
-        await searchStarted;
-
-        const serverResponseClosed = new Promise<void>(resolve => serverResponse!.once('close', resolve));
-        request.destroy();
-        await serverResponseClosed;
-        resolveSearch({ matches: [], truncated: false });
-        await new Promise<void>(resolve => setImmediate(resolve));
-
-        expect(serverResponse?.headersSent).toBe(false);
     });
 
     it('returns 400 when q is missing', async () => {
@@ -753,20 +731,9 @@ describe('GET /api/repos/:repoId/search/content', () => {
 
         expect(res.status).toBe(409);
         expect(await res.json()).toMatchObject({
-            code: 'TRACKED_CONTENT_SEARCH_UNAVAILABLE',
+            code: 'FailedPrecondition',
             error: expect.stringMatching(/git-tracked search is unavailable/i),
         });
-    });
-
-    it('rejects unsupported file scopes', async () => {
-        seedSearchableRepo();
-
-        const res = await fetch(
-            `${baseUrl}/api/repos/${REPO_ID}/search/content?q=needle&fileScope=filesystem`,
-        );
-
-        expect(res.status).toBe(400);
-        expect(await res.json()).toMatchObject({ error: expect.stringMatching(/fileScope/i) });
     });
 
     it('filters by include and exclude globs', async () => {

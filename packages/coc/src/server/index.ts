@@ -1042,8 +1042,8 @@ export async function createExecutionServer(options: ExecutionServerOptions = {}
         router.service(EventService, createEventService({
             watchChats: chatRpc.watchChats, watchChat: chatRpc.watchChat, watchProjects: projectRpc.watchProjects, watchMessages: messagingRpc.watchMessages,
         }));
-        registerFileService(router, { getLocalBaseUrl: () => localBaseUrl });
-        registerGitService(router, { getLocalBaseUrl: () => localBaseUrl, store, dataDir, getWsServer: () => wsServer, notesGitTimerManager });
+        registerFileService(router, { getLocalBaseUrl: () => localBaseUrl, repos: rpcDeps.repoFiles, projectFiles: rpcDeps.projectFiles });
+        registerGitService(router, { getLocalBaseUrl: () => localBaseUrl, store, dataDir, getWsServer: () => wsServer, notesGitTimerManager, readRepoBlob: (repoId, path) => repoTreeService.readBlob(repoId, path) });
         registerPullRequestService(router, {
             getLocalBaseUrl: () => localBaseUrl,
             resolveOriginId: originIdResolver(repoTreeService, store),

@@ -87,8 +87,8 @@ test('blocks real unsaved Monaco edits and preserves the buffer after an API fai
     expect(fs.readFileSync(path.join(root, 'file.ts'), 'utf8')).toBe('const fixture = 1;\n');
     await activePane.getByTestId('discard-btn').click();
     await expect(activePane.getByTestId('dirty-indicator')).toHaveCount(0);
-    await page.route('**/api/repos/*/entry?*', route => route.fulfill({
-        status: 500, contentType: 'application/json', body: JSON.stringify({ error: 'Fixture permission denied' }),
+    await page.route('**/rpc/coc.v1.FileService/DeleteFile', route => route.fulfill({
+        status: 500, contentType: 'application/json', body: JSON.stringify({ code: 'internal', message: 'Fixture permission denied' }),
     }));
     await node.click({ button: 'right' });
     await page.getByRole('menuitem', { name: /Delete$/ }).click();
