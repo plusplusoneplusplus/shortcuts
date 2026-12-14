@@ -78,18 +78,14 @@ import { registerScheduleRoutes } from '../schedule/schedule-handler';
 import { createStatsOps, type StatsOps } from '../admin/stats-ops';
 import type { TurnPerformanceStore } from '../storage/turn-performance-store';
 import { registerHeapRoutes } from '../admin/heap-monitor';
-import { registerSeenStateRoutes } from '../processes/seen-state-handler';
 import { createPromptSuggestionOps, type PromptSuggestionOps } from '../processes/prompt-suggestion-ops';
-import { registerGroupPinRoutes } from '../processes/group-pin-handler';
 import { TaskGroupService } from '../task-groups/task-group-service';
 import { syncRalphSessionToTaskGroup } from '../task-groups/feature-sync';
 import { registerRalphSessionChangeListener } from '../ralph/ralph-session-store';
-import { registerPinOrderRoutes } from '../processes/pin-order-handler';
-import { registerChatFolderRoutes } from '../processes/chat-folder-handler';
 import { createChatUpdates, type ChatUpdates, type ChatUpdateStore } from '../processes/chat-updates';
 import { createChatActions, type ChatActions } from '../processes/chat-actions';
 import { GroupFolderStore } from '../processes/group-folder-store';
-import { registerGroupFolderRoutes } from '../processes/group-folder-handler';
+import { createChatListOps, type ChatListStore } from '../processes/chat-list-ops';
 import { registerTurnActionRoutes } from '../processes/turn-actions-handler';
 import type { AutoPullManager } from '../git/auto-pull-manager';
 import { createAutoPullManager } from '../git/auto-pull-service';
@@ -752,9 +748,7 @@ export function registerAllRoutes(routes: Route[], opts: RegisterRoutesOptions):
     });
     registerPreferencesRoutes(routes, dataDir);
     registerLanguageServerRoutes(routes, dataDir);
-    registerSeenStateRoutes(routes, store as any);
     const promptSuggestions = createPromptSuggestionOps(store, dataDir, resolvedAiService);
-    registerGroupPinRoutes(routes, store, dataDir);
     const taskGroupService = TaskGroupService.fromProcessStore(store);
     registerRalphSessionChangeListener(dataDir, record => {
         try {
@@ -767,10 +761,9 @@ export function registerAllRoutes(routes: Route[], opts: RegisterRoutesOptions):
             });
         }
     });
-    registerPinOrderRoutes(routes, store, dataDir);
     const chatFolderStore = taskGroupService.getChatFolderStore();
     const groupFolderStore = new GroupFolderStore(store.getDatabase(), dataDir);
-    registerChatFolderRoutes(routes, store, chatFolderStore, groupFolderStore);
+    const chatListOps = createChatListOps({ store: store as unknown as ChatListStore, dataDir, folders: chatFolderStore, groupFolders: groupFolderStore });
     const chatUpdates = createChatUpdates({ store: store as unknown as ChatUpdateStore, folders: chatFolderStore, getWsServer });
     let usageLimitRetryForActions: { retryNow(processId: string): Promise<boolean> } | undefined;
     const chatActions = createChatActions({
@@ -778,7 +771,6 @@ export function registerAllRoutes(routes: Route[], opts: RegisterRoutesOptions):
         cancelQueuedTask: taskId => (bridge as { cancelQueuedTask?: (id: string) => unknown }).cancelQueuedTask?.(taskId),
         getUsageLimitRetry: () => usageLimitRetryForActions,
     });
-    registerGroupFolderRoutes(routes, store, chatFolderStore, groupFolderStore);
     registerTurnActionRoutes(routes, store as any, getWsServer);
     const repoChatHistory = createRepoChatHistoryOps({ store, bridge, botManagedConversationsEnabled: () => getLiveFeatureFlags().botManagedConversationsEnabled === true });
     const commentOps = createCommentOps([
@@ -1536,7 +1528,7 @@ export function registerAllRoutes(routes: Route[], opts: RegisterRoutesOptions):
             chatGroups: taskGroupService,
             extensions: { dataDir, isEnabled: () => (opts.runtimeConfigService?.config ?? opts.resolvedConfig)?.plugins?.enabled === true, skills: createSkillOps({ store, dataDir }), mcp: createMcpExtensions(createMcpConfigOps({ store, dataDir, createCopilotMcpClient, mcpTokenStore })) },
             projects: {
-                dataDir, store, onProjectCreated, exclusiveWriter: projectExclusiveWriter, remoteServers: remoteServerRuntime,
+                dataDir, store, onProjectCreated, exclusiveWriter: projectExclusiveWriter, remoteServers: remoteServerRuntime, chatList: chatListOps,
                 onProjectChanged: (workspaceId, action) => {
                     getWsServer()?.broadcastProcessEvent({ type: 'workspace-topology-changed', workspaceId, action, timestamp: Date.now() });
                     void reconcileChats();

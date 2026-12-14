@@ -79,6 +79,7 @@ export function defaultMockRepos(now: Date = new Date()): Record<string, MockRep
         'repo-shortcuts': {
             files: {
                 'README.md': '# shortcuts\n\nCoC lives here.\n',
+                'notes.txt': 'Scratch notes, not committed yet.\n',
                 'package.json': '{\n  "name": "shortcuts",\n  "private": true\n}\n',
                 'packages/coc-api/README.md': '# coc-api\n\nProtos and generated clients.\n',
                 'packages/coc-api/src/index.ts': "export * from './client';\nexport const API_VERSION = 5;\n",

@@ -605,6 +605,7 @@ export function registerChatService(router: ConnectRouter, deps: ChatServiceDeps
                 if (paths.includes('archived')) {await updates.setArchived(chatId, input.archived);}
                 if (paths.includes('title')) {await post(base(), `/api/processes/${encodeURIComponent(chatId)}`, 'PATCH', { customTitle: input.title.trim() || null });}
                 if (paths.includes('pinned')) {await updates.setPinned(chatId, input.pinned);}
+                if (paths.includes('unread')) {await updates.setUnread(chatId, input.unread);}
                 if (paths.includes('folder_id')) {await updates.setFolder(chatId, input.folderId || null);}
                 // The mark lives on the chat itself, in or out of a project; it wins over a project's older thread marks.
                 if (paths.includes('state')) {await updates.setResolved(chatId, input.state === ChatState.DONE);}
