@@ -22,6 +22,7 @@ import {
     type RailGitRead,
     type RepoRailGitInput,
 } from './railGitModel';
+import { gitApi } from '../../api/git';
 
 const IDLE: RailGitRead<never> = { loading: true, failed: false };
 const UNAVAILABLE: RailGitRead<never> = { loading: false, failed: true };
@@ -86,7 +87,7 @@ export function useRepoRailGit({ client, routingRef, enabled, workspaceId }: Own
         });
         const results = await Promise.allSettled([
             readWorkspaceGitInfo(client, workspaceId, refresh),
-            refresh ? client.git.getWorkingTreeChanges(workspaceId, { refresh: true }) : client.git.getWorkingTreeChanges(workspaceId),
+            refresh ? gitApi(client).getWorkingTreeChanges(workspaceId, { refresh: true }) : gitApi(client).getWorkingTreeChanges(workspaceId),
         ]);
         const [info, tree] = results;
         if (current === generation.current) {

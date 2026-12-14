@@ -26,7 +26,7 @@ import {
     type TaskGroupStatus,
     type TaskGroupSummaryRecord,
 } from '@plusplusoneplusplus/forge';
-import type { ChatFolderGroupStore } from '../processes/chat-folder-handler';
+import type { ChatFolderGroupStore } from '../processes/chat-folders';
 
 export interface CreateTaskGroupInput {
     workspaceId: string;

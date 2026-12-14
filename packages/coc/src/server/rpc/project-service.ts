@@ -12,6 +12,8 @@ import type { ProcessStore, WorkspaceInfo } from '@plusplusoneplusplus/forge';
 import type { RemoteServerSource } from '../servers/workspace-directory';
 import type { RemoteRepoListingDeps } from '../workspaces/remote-repo-listing';
 import { createProjectContextMethods } from './project-context-service';
+import { createChatListMethods } from './chat-list-service';
+import type { ChatListOps } from '../processes/chat-list-ops';
 import { GLOBAL_WORKSPACE_ID } from '../workspaces/global-workspace';
 import { EnvironmentStore } from '../environments/environment-store';
 import { registerRepoFolder, removeRepoFolder } from '../workspaces/repo-registration';
@@ -40,6 +42,8 @@ export interface ProjectServiceDeps {
     onRepoChanged?: (repoId: string, action: 'added' | 'removed') => void;
     /** Account fetch overrides for ListRemoteRepos (tests). */
     listingDeps?: RemoteRepoListingDeps;
+    /** Chat folders, group pins, pin order and read state (chat-list RPCs). */
+    chatList?: ChatListOps;
 }
 
 /** Fields UpdateProject may write, by proto field name. */
@@ -169,6 +173,7 @@ export function registerProjectService(router: ConnectRouter, deps: ProjectServi
 
     const impl: ServiceImpl<typeof ProjectService> = {
         ...createProjectContextMethods(deps),
+        ...createChatListMethods(deps.chatList),
         async listProjects(req) {
             const projects = await listAll(req.includeArchived);
             const start = Number.parseInt(req.pageToken || '0', 10) || 0;

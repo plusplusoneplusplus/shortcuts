@@ -114,16 +114,20 @@ const server = createServer((req, res) => {
         }));
         return;
     }
-    if (req.method === 'POST' && req.url.startsWith('/api/processes/') && req.url.includes('/cancel')) {
-        const url = new URL(req.url, 'http://127.0.0.1');
-        const processId = decodeURIComponent(url.pathname.split('/')[3]);
-        const workspaceId = url.searchParams.get('workspace');
-        cancellations.push({ processId, workspaceId });
-        turnControllers.get(processId)?.abort(new Error('Fixture conversation turn cancelled'));
-        ws.browserControl.finishProcess(workspaceId, processId);
-        ws.broadcastProcessEvent({ type: 'process-updated', process: { id: processId, workspaceId, status: 'cancelled' } });
-        res.setHeader('content-type', 'application/json');
-        res.end(JSON.stringify({ process: { id: processId, workspaceId, status: 'cancelled' } }));
+    // The dashboard stops a chat through ChatService.StopChat (Connect JSON); chat ids are global.
+    if (req.method === 'POST' && req.url.split('?')[0].endsWith('/rpc/coc.v1.ChatService/StopChat')) {
+        let body = '';
+        req.on('data', chunk => { body += chunk; });
+        req.on('end', () => {
+            const processId = JSON.parse(body || '{}').id;
+            const workspaceId = processes.get(processId)?.workspaceId;
+            cancellations.push({ processId, workspaceId });
+            turnControllers.get(processId)?.abort(new Error('Fixture conversation turn cancelled'));
+            ws.browserControl.finishProcess(workspaceId, processId);
+            ws.broadcastProcessEvent({ type: 'process-updated', process: { id: processId, workspaceId, status: 'cancelled' } });
+            res.setHeader('content-type', 'application/json');
+            res.end(JSON.stringify({ chat: { id: processId, state: 'CHAT_STATE_IDLE' } }));
+        });
         return;
     }
     if (req.url.startsWith('/large')) res.setHeader('content-security-policy', "default-src 'none'; script-src 'unsafe-inline'; require-trusted-types-for 'script'");

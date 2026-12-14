@@ -1,5 +1,5 @@
 /**
- * The folder REST surface (AC-02) plus ChatService.UpdateChat is the fastest way to put a workspace into a
+ * ProjectService's chat-folder RPCs plus ChatService.UpdateChat is the fastest way to put a workspace into a
  * known folder state before the SPA loads, so the browser part of a spec can
  * stay focused on the interaction under test rather than on setup clicking.
  *
@@ -27,16 +27,16 @@ export async function enableChatFolders(baseURL: string): Promise<void> {
     }
 }
 
-/** Create one folder via the REST API. Returns its id. */
+/** Create one folder through ProjectService.CreateChatFolder. Returns its id. */
 export async function createChatFolder(
     baseURL: string,
     wsId: string,
     name: string,
     color = 'purple',
 ): Promise<string> {
-    const res = await request(`${baseURL}/api/workspaces/${encodeURIComponent(wsId)}/chat-folders`, {
+    const res = await request(`${baseURL}/rpc/coc.v1.ProjectService/CreateChatFolder`, {
         method: 'POST',
-        body: JSON.stringify({ name, color }),
+        body: JSON.stringify({ scopeId: wsId, folder: { name, color } }),
     });
     if (res.status !== 200 && res.status !== 201) {
         throw new Error(`Failed to create chat folder: ${res.status} ${res.body}`);
@@ -46,11 +46,15 @@ export async function createChatFolder(
 
 /** The folders a workspace currently has, in the server's own order. */
 export async function listChatFolders(baseURL: string, wsId: string): Promise<SeededChatFolder[]> {
-    const res = await request(`${baseURL}/api/workspaces/${encodeURIComponent(wsId)}/chat-folders`);
+    const res = await request(`${baseURL}/rpc/coc.v1.ProjectService/ListChatFolders`, {
+        method: 'POST',
+        body: JSON.stringify({ scopeId: wsId }),
+    });
     if (res.status !== 200) {
         throw new Error(`Failed to list chat folders: ${res.status} ${res.body}`);
     }
-    return JSON.parse(res.body).folders as SeededChatFolder[];
+    // Connect JSON leaves out default values (sortIndex 0).
+    return (JSON.parse(res.body).folders ?? []).map((f: Partial<SeededChatFolder>) => ({ sortIndex: 0, ...f })) as SeededChatFolder[];
 }
 
 /** File one process into a folder (or unfile it with `null`) through ChatService.UpdateChat. */

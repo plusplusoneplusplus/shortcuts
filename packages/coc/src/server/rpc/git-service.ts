@@ -1,8 +1,8 @@
 /**
- * GitService: git on a repo. Reads go through this server's own git routes
- * (status, changes, history, branches, diffs); every write is one `Run` call
- * that drives the git kernel (`BranchService`, `WorkingTreeService`,
- * `GitOperationRunner`) directly. There are no per-op REST routes for writes.
+ * GitService: git on a repo. Reads (status, changes, history, blame, compare,
+ * branches, diffs) run `git/git-read-ops.ts`, shared with the git REST
+ * routes; every write is one `Run` call that drives the git kernel
+ * (`BranchService`, `WorkingTreeService`, `GitOperationRunner`) directly.
  */
 
 import * as path from 'path';
@@ -10,10 +10,10 @@ import { create } from '@bufbuild/protobuf';
 import { timestampFromDate } from '@bufbuild/protobuf/wkt';
 import { Code, ConnectError, type ConnectRouter, type ServiceImpl } from '@connectrpc/connect';
 import {
-    BranchSchema, ChangeStage, CommitSchema, FileChangeSchema, FileStatus, GitService, ResetMode,
+    BranchSchema, ChangeStage, CommitSchema, CompareBase, FileChangeSchema, FileStatus, GitService, ResetMode,
     type Commit, type FileChange, type RunRequest, type RunResponseSchema,
 } from '@plusplusoneplusplus/coc-api';
-import type { MessageInitShape } from '@bufbuild/protobuf';
+import type { JsonObject, MessageInitShape } from '@bufbuild/protobuf';
 import { BranchService, GitOpsStore, WorkingTreeService, type ProcessStore, type WorkspaceInfo } from '@plusplusoneplusplus/forge';
 import { execGitArgsAsync } from '../core/api-handler';
 import { APIError } from '../errors';
@@ -21,26 +21,41 @@ import { gitCache } from '../git/git-cache';
 import { GitOperationRunner, type GitChangeBroadcaster } from '../git/git-operation-runner';
 import { gitCharToStatus } from '../git/git-response';
 import { resolveWorkingTreePath } from '../git/working-tree-file-content';
-import { loopbackJson } from './loopback';
+import { gitReadOps } from '../git/git-read-ops';
+import type { AutoPullStatus } from '../git/auto-pull-manager';
+import { GitPatchTransferService } from '../git/git-patch-transfer-service';
+import { GitRebaseReorderService, type RebaseReorderQueueBridge } from '../git/git-rebase-reorder-service';
+import { generateCommitMessage } from '../git/commit-message-generator';
+import { createCommitChatOps, type CommitChatOps } from '../git/commit-chat-ops';
+import { resolveDefaultModel } from '../preferences/repository';
+import { createWorktreeOps } from '../worktree/worktree-ops';
+import type { WorktreeMetadata } from '@plusplusoneplusplus/coc-client';
 import { NotesGitError, notesGitOps } from '../notes/git/notes-git-ops';
 import type { NotesGitTimerManager } from '../notes/git/notes-git-timer-manager';
 
 export interface GitServiceDeps {
-    /** This server's own REST base URL; the reads go through its git routes. */
-    getLocalBaseUrl: () => string;
     store: ProcessStore;
     /** Where background git jobs are recorded, so the git ops feed can follow them. */
     dataDir?: string;
     getWsServer?: () => GitChangeBroadcaster | undefined;
     /** Stopped around notes sync and reset-from-origin so auto-commit can't race them. */
     notesGitTimerManager?: NotesGitTimerManager;
+    /** Answers GetStatus.auto_pull; left out when absent. */
+    autoPullManager?: { getStatus(workspaceId: string): AutoPullStatus };
+    /** Queue that runs Run{rebase_reorder}'s AI task; the op is refused without it. */
+    bridge?: RebaseReorderQueueBridge;
+    /** The opt-in git worktree execution flag behind ListWorktrees and Run{remove_worktree}. */
+    getGitWorktreeExecutionEnabled?: () => boolean;
 }
+
+/** One patch source commit in the git-op metadata shape the patch transfer records. */
+interface PatchCommitMeta { hash: string; subject?: string; author?: { name?: string; email?: string; date?: string } }
 
 type RunAnswer = MessageInitShape<typeof RunResponseSchema>;
 
 interface ChangeJson { filePath: string; oldPath?: string; status: string; stage: string; additions?: number; deletions?: number; isBinary?: boolean }
-interface CommitJson { hash: string; shortHash: string; subject: string; author: string; date: string; parentHashes: string[]; body?: string }
-interface BranchJson { name: string; isCurrent: boolean; isRemote: boolean; lastCommitSubject?: string; lastCommitDate?: string }
+interface CommitJson { hash: string; shortHash: string; subject: string; author: string; authorEmail?: string; date: string; parentHashes: string[]; body?: string }
+interface BranchJson { name: string; isCurrent: boolean; isRemote: boolean; remoteName?: string; lastCommitSubject?: string; lastCommitDate?: string }
 
 const STATUS: Record<string, FileStatus> = {
     M: FileStatus.MODIFIED, A: FileStatus.ADDED, D: FileStatus.DELETED, R: FileStatus.RENAMED,
@@ -59,15 +74,6 @@ const ts = (value: string | undefined) => {
     return date && Number.isFinite(date.getTime()) ? timestampFromDate(date) : undefined;
 };
 
-const query = (params: Record<string, string | number | boolean | undefined>) => {
-    const q = new URLSearchParams();
-    for (const [key, value] of Object.entries(params)) {
-        if (value !== undefined && value !== '' && value !== false) {q.set(key, String(value));}
-    }
-    const text = q.toString();
-    return text ? `?${text}` : '';
-};
-
 const required = (value: string, name: string) => {
     if (!value || !value.trim()) {throw new ConnectError(`${name} is required`, Code.InvalidArgument);}
     return value;
@@ -79,9 +85,6 @@ export function repoRelative(root: string, p: string): string {
     const rel = path.relative(root, p);
     return rel && !rel.startsWith('..') && !path.isAbsolute(rel) ? rel.split(path.sep).join('/') : p;
 }
-
-/** Encodes a repo-relative path for a `/files/<path>/diff` route segment, keeping its slashes. */
-const filePath = (p: string) => p.split('/').map(encodeURIComponent).join('/');
 
 export function toFileChange(c: ChangeJson): FileChange {
     return create(FileChangeSchema, {
@@ -113,6 +116,8 @@ function outcome(result: { success?: boolean; error?: string; message?: string; 
     };
 }
 
+const baseMode = (base: CompareBase): 'default-branch' | 'upstream' => base === CompareBase.UPSTREAM ? 'upstream' : 'default-branch';
+
 /** REST-style kernel errors become Connect codes; 409 (an op of that kind is already running) is Aborted. */
 function connectError(err: unknown): unknown {
     if (err instanceof ConnectError || !(err instanceof APIError)) {return err;}
@@ -123,16 +128,33 @@ function connectError(err: unknown): unknown {
     return new ConnectError(err.message, code);
 }
 
+/** Runs a read, turning the ops' REST-style errors into Connect codes. */
+async function withConnectErrors<T>(work: () => Promise<T>): Promise<T> {
+    try {
+        return await work();
+    } catch (err) {
+        throw connectError(err);
+    }
+}
+
 export function createGitService(deps: GitServiceDeps): ServiceImpl<typeof GitService> {
-    const get = <T>(pathname: string) => loopbackJson<T>(deps.getLocalBaseUrl(), pathname);
-    const repo = (id: string) => `/api/repos/${encodeURIComponent(required(id, 'repo_id'))}`;
-    const git = (id: string) => `/api/workspaces/${encodeURIComponent(required(id, 'repo_id'))}/git`;
+    const reads = gitReadOps();
     const branches = new BranchService();
     const workingTree = new WorkingTreeService();
     const gitOpsStore = new GitOpsStore({ dataDir: deps.dataDir });
     const runner = new GitOperationRunner({ gitOpsStore, getWsServer: deps.getWsServer });
     const broadcast = (ws: WorkspaceInfo, reason: string) => deps.getWsServer?.()?.broadcastGitChanged(ws.id, reason);
     const changed = (ws: WorkspaceInfo, reason: string) => { runner.invalidateCache(ws.id); runner.broadcast(ws.id, reason); };
+    const patchTransfer = new GitPatchTransferService({ branchService: branches, store: deps.store, runner });
+    const rebaseReorder = new GitRebaseReorderService({ runner, bridge: deps.bridge });
+    const worktrees = createWorktreeOps({ store: deps.store, dataDir: deps.dataDir, getGitWorktreeExecutionEnabled: deps.getGitWorktreeExecutionEnabled });
+    let commitChatOps: CommitChatOps | undefined;
+    const commitChats = () => (commitChatOps ??= createCommitChatOps({ store: deps.store, db: deps.store.getDatabase() }));
+    /** The chat bound to a commit; undefined when none or the store has no bindings table. */
+    const boundChat = (workspaceId: string, sha: string | undefined): string | undefined => {
+        if (!sha || !/^[a-f0-9]{4,40}$/.test(sha)) {return undefined;}
+        try { return commitChats().get(workspaceId, sha); } catch { return undefined; }
+    };
 
     const workspace = async (id: string): Promise<WorkspaceInfo> => {
         required(id, 'repo_id');
@@ -175,6 +197,35 @@ export function createGitService(deps: GitServiceDeps): ServiceImpl<typeof GitSe
                 default: throw new ConnectError('op is required', Code.InvalidArgument);
             }
         });
+    }
+
+    async function applyPatch(ws: WorkspaceInfo, op: Extract<RunRequest['op'], { case: 'applyPatch' }>['value']): Promise<RunAnswer> {
+        const src = op.source;
+        const commits: PatchCommitMeta[] = (src?.commits ?? []).map(c => ({
+            hash: c.sha,
+            ...(c.subject ? { subject: c.subject } : {}),
+            author: { name: c.author || undefined, email: c.authorEmail || undefined, date: c.authoredAt ? new Date(Number(c.authoredAt.seconds) * 1000).toISOString() : undefined },
+        }));
+        const { status, payload } = await patchTransfer.applyPatch(ws, {
+            patch: { format: 'format-patch', body: op.patch },
+            stashAndContinue: op.stash,
+            ...(src?.serverId ? { sourceServer: { id: src.serverId, ...(src.serverLabel ? { label: src.serverLabel } : {}) } } : {}),
+            ...(src?.repoId ? { sourceWorkspace: { id: src.repoId, ...(src.repoName ? { name: src.repoName } : {}) } } : {}),
+            ...(commits.length ? { sourceCommit: commits[0], sourceCommits: commits } : {}),
+            ...(src ? { normalizedSourceRemoteUrl: src.normalizedRemoteUrl || null, sourceRepoName: src.repoSlug || undefined } : {}),
+        });
+        const p = payload as Record<string, any>;
+        if (status === 200) {
+            return {
+                success: true, sha: p.newCommitHash ?? '', targetBranch: p.targetBranch ?? '', stashed: p.stashed === true,
+                appliedCount: p.appliedCount ?? commits.length, jobId: p.operation?.id ?? '',
+            };
+        }
+        return {
+            success: false, message: String(p.error ?? 'Patch apply failed'), dirty: p.dirty === true, conflicts: p.conflicts === true,
+            stashed: p.stashed === true, appliedCount: p.appliedCount ?? 0, code: typeof p.code === 'string' ? p.code : '',
+            conflictPaths: Array.isArray(p.conflictFiles) ? p.conflictFiles : [],
+        };
     }
 
     async function run(ws: WorkspaceInfo, op: RunRequest['op']): Promise<RunAnswer> {
@@ -410,6 +461,35 @@ export function createGitService(deps: GitServiceDeps): ServiceImpl<typeof GitSe
                 changed(ws, `${operation}-abort`);
                 return { success: true };
             }
+            case 'rebaseReorder': {
+                const { jobId, taskId } = await rebaseReorder.start(ws, op.value.shas);
+                return { success: true, jobId, taskId };
+            }
+            case 'applyPatch':
+                return applyPatch(ws, op.value);
+            case 'generateMessage': {
+                const context = await workingTree.getCommitContext(root);
+                const summary = { commitMode: context.mode, fileCount: context.files.length };
+                if (context.files.length === 0) {return { success: false, message: 'Nothing to commit', ...summary };}
+                const model = op.value.model.trim() || (deps.dataDir ? resolveDefaultModel(deps.dataDir, ws.id, 'quickAsk') : undefined);
+                const result = await generateCommitMessage(root, context, { model });
+                if (!result.success) {throw new ConnectError(result.error ?? 'Could not write a commit message', result.unavailable ? Code.Unavailable : Code.Internal);}
+                return { success: true, generatedMessage: result.message, ...summary };
+            }
+            case 'bindChat':
+                commitChats().bind(ws.id, op.value.sha, op.value.chatId);
+                return { success: true, chatId: op.value.chatId };
+            case 'unbindChat':
+                commitChats().unbind(ws.id, op.value);
+                return { success: true };
+            case 'rebindChat':
+                return { success: true, chatId: await commitChats().rebind(ws.id, op.value.oldSha, op.value.newSha) };
+            case 'freshChat':
+                return { success: true, chatId: (await commitChats().fresh(ws.id, op.value)) ?? '' };
+            case 'removeWorktree': {
+                const removed = await worktrees.remove(ws.id, op.value);
+                return { success: true, worktree: toWorktree(removed.worktree), alreadyRemoved: removed.alreadyCleaned };
+            }
             default:
                 throw new ConnectError('op is required', Code.InvalidArgument);
         }
@@ -436,27 +516,41 @@ export function createGitService(deps: GitServiceDeps): ServiceImpl<typeof GitSe
                 });
             }
             const ws = await workspace(req.repoId);
-            const [branch, changes] = await Promise.all([
-                get<{ name: string; isDetached: boolean; detachedHash?: string; ahead: number; behind: number; trackingBranch?: string }>(`${git(req.repoId)}/branch-status`),
-                get<{ changes: ChangeJson[]; repoState?: { operation?: string }; untrackedTruncated?: boolean }>(`${git(req.repoId)}/changes`),
-            ]);
-            const operation = changes.repoState?.operation;
-            return {
-                branch: branch.isDetached ? '' : branch.name,
-                detachedSha: branch.isDetached ? branch.detachedHash ?? '' : '',
-                upstream: branch.trackingBranch ?? '',
-                ahead: branch.ahead,
-                behind: branch.behind,
-                // The changes route answers absolute paths; the API's are repo-relative.
-                changes: changes.changes.map(c => toFileChange({
-                    ...c, filePath: repoRelative(ws.rootPath, c.filePath), oldPath: c.oldPath && repoRelative(ws.rootPath, c.oldPath),
-                })),
-                untrackedTruncated: changes.untrackedTruncated ?? false,
-                operation: operation && operation !== 'none' ? operation : '',
-            };
+            return withConnectErrors(async () => {
+                const [branch, changes] = await Promise.all([
+                    req.skipBranch ? undefined : reads.branchStatus(ws),
+                    req.skipChanges ? reads.repoState(ws).then(repoState => ({ changes: [], repoState })) : reads.changes(ws, { refresh: req.refresh }),
+                ]);
+                const { operation, conflictFiles } = changes.repoState;
+                const auto = deps.autoPullManager?.getStatus(ws.id);
+                return {
+                    branch: branch && !branch.isDetached ? branch.name : '',
+                    detachedSha: branch?.isDetached ? branch.detachedHash ?? '' : '',
+                    upstream: branch?.trackingBranch ?? '',
+                    ahead: branch?.ahead ?? 0,
+                    behind: branch?.behind ?? 0,
+                    dirty: branch?.hasUncommittedChanges ?? false,
+                    // The change list is absolute; the API's paths are repo-relative.
+                    changes: changes.changes.map(c => toFileChange({
+                        ...c, filePath: repoRelative(ws.rootPath, c.filePath), oldPath: c.oldPath && repoRelative(ws.rootPath, c.oldPath),
+                    })),
+                    untrackedTruncated: 'untrackedTruncated' in changes && changes.untrackedTruncated === true,
+                    untrackedTotal: 'untrackedTotal' in changes ? changes.untrackedTotal ?? 0 : 0,
+                    operation: operation && operation !== 'none' ? operation : '',
+                    conflictPaths: conflictFiles ?? [],
+                    rootPath: ws.rootPath,
+                    ...(auto ? {
+                        autoPull: {
+                            enabled: auto.enabled, intervalMinutes: auto.intervalMinutes ?? 0,
+                            nextRunAt: ts(auto.nextRunAt), lastRunAt: ts(auto.lastRunAt),
+                            outcome: auto.outcome ?? '', message: auto.message ?? '',
+                        },
+                    } : {}),
+                };
+            });
         },
 
-        async diff(req) {
+        async diff(req, ctx) {
             if (req.notes) {
                 return notes(req.repoId, async ops => {
                     const result = await ops.diff(req.source.case === 'commitSha' ? req.source.value : undefined);
@@ -465,20 +559,45 @@ export function createGitService(deps: GitServiceDeps): ServiceImpl<typeof GitSe
                     return { diff: files.find(f => f.path === req.path)?.diff ?? '' };
                 });
             }
-            const path = filePath(required(req.path, 'path'));
-            let result: { diff: string; truncated?: boolean };
-            if (req.source.case === 'commitSha') {
-                result = await get(`${git(req.repoId)}/commits/${encodeURIComponent(req.source.value)}/files/${path}/diff${query({ oldPath: req.oldPath || undefined })}`);
-            } else if (req.source.case === 'stage' && req.source.value === ChangeStage.UNTRACKED) {
-                // An untracked file has no patch; show its whole text as added lines.
-                const blob = await get<{ content: string; encoding: string }>(`${repo(req.repoId)}/blob${query({ path: req.path })}`);
-                const lines = blob.encoding === 'base64' ? [] : blob.content.replace(/\n$/, '').split('\n');
-                result = { diff: blob.encoding === 'base64' ? '' : `--- /dev/null\n+++ b/${req.path}\n@@ -0,0 +1,${lines.length} @@\n${lines.map(l => `+${l}`).join('\n')}\n` };
-            } else {
-                const stage = req.source.case === 'stage' && req.source.value === ChangeStage.STAGED ? 'staged' : undefined;
-                result = await get(`${git(req.repoId)}/changes/files/${path}/diff${query({ stage })}`);
-            }
-            return { diff: result.diff, truncated: result.truncated ?? false };
+            const ws = await workspace(req.repoId);
+            const signal = ctx.signal;
+            const source = req.source;
+            const stage = source.case === 'stage' ? STAGE_NAME[source.value] : undefined;
+            if (source.case === 'stage' && !stage) {throw new ConnectError('stage must be STAGED, UNSTAGED or UNTRACKED', Code.InvalidArgument);}
+            if (!source.case) {throw new ConnectError('stage, commit_sha or compare is required', Code.InvalidArgument);}
+            const base = source.case === 'compare' ? baseMode(source.value) : 'default-branch';
+            return withConnectErrors(async () => {
+                if (req.sides) {
+                    const path = required(req.path, 'path');
+                    const content = source.case === 'commitSha' ? await reads.commitFileDiffContent(ws, source.value, path)
+                        : source.case === 'compare' ? await reads.branchRangeFileDiffContent(ws, path, base)
+                        : await reads.workingTreeFileContent(ws, path, stage);
+                    return {
+                        base: content.base, head: content.head, binary: content.binary, tooLarge: content.tooLarge,
+                        language: content.language, headMatchesWorkingCopy: content.modifiedMatchesWorkingCopy === true,
+                    };
+                }
+                let result: { diff: string; truncated?: boolean; totalLines?: number };
+                if (source.case === 'commitSha') {
+                    result = req.path
+                        ? await reads.commitFileDiff(ws, source.value, req.path, { full: req.full, oldPath: req.oldPath || undefined }, signal)
+                        : await reads.commitDiff(ws, source.value, signal);
+                } else if (source.case === 'compare') {
+                    result = req.path
+                        ? await reads.branchRangeFileDiff(ws, req.path, { full: req.full, baseMode: base }, signal)
+                        : await reads.branchRangeDiff(ws, base, signal);
+                } else if (stage === 'untracked') {
+                    // An untracked file has no patch; show its whole text as added lines.
+                    const path = required(req.path, 'path');
+                    const content = await reads.workingTreeFileContent(ws, path, 'untracked');
+                    const rel = repoRelative(ws.rootPath, path);
+                    const lines = content.binary || content.tooLarge ? [] : content.head.content.replace(/\n$/, '').split('\n');
+                    result = { diff: lines.length ? `--- /dev/null\n+++ b/${rel}\n@@ -0,0 +1,${lines.length} @@\n${lines.map(l => `+${l}`).join('\n')}\n` : '' };
+                } else {
+                    result = await reads.workingTreeFileDiff(ws, required(req.path, 'path'), { stage, full: req.full }, signal);
+                }
+                return { diff: result.diff, truncated: result.truncated ?? false, totalLines: result.totalLines ?? 0 };
+            });
         },
 
         async listCommits(req) {
@@ -498,50 +617,152 @@ export function createGitService(deps: GitServiceDeps): ServiceImpl<typeof GitSe
                     };
                 });
             }
+            const ws = await workspace(req.repoId);
             const limit = Math.min(req.pageSize > 0 ? req.pageSize : 50, 200);
             const skip = Number.parseInt(req.pageToken || '0', 10) || 0;
-            const result = await get<{ commits: CommitJson[]; unpushedCount: number }>(
-                `${git(req.repoId)}/commits${query({ limit: limit + 1, skip, search: req.query || undefined })}`);
-            const more = result.commits.length > limit;
-            return {
-                commits: result.commits.slice(0, limit).map(toCommit),
-                nextPageToken: more ? String(skip + limit) : '',
-                unpushedCount: result.unpushedCount,
-            };
+            return withConnectErrors(async () => {
+                if (req.path) {
+                    const page = await reads.fileHistory(ws, req.path, { limit, skip: Math.min(skip, 10_000) });
+                    return {
+                        commits: page.commits.map(c => create(CommitSchema, {
+                            ...toCommit({ ...c, parentHashes: [] }), authorEmail: c.authorEmail ?? '',
+                            file: toFileChange({ filePath: c.path, oldPath: c.oldPath, status: c.status, stage: '' }),
+                        })),
+                        nextPageToken: page.hasMore ? String(skip + limit) : '',
+                    };
+                }
+                if (req.refresh) {gitCache.invalidateMutable(ws.id);}
+                const result = await reads.listCommits(ws, { limit: limit + 1, skip, search: req.query || undefined });
+                return {
+                    commits: result.commits.slice(0, limit).map(c => create(CommitSchema, { ...toCommit(c), authorEmail: c.authorEmail ?? '' })),
+                    nextPageToken: result.commits.length > limit ? String(skip + limit) : '',
+                    unpushedCount: result.unpushedCount,
+                    upstream: result.upstream ?? '',
+                };
+            });
         },
 
         async getCommit(req) {
             if (!/^[a-f0-9]{4,40}$/.test(req.sha)) {throw new ConnectError(`commit ${req.sha} not found`, Code.NotFound);}
-            // Both read at once, but the commit's own answer decides the error:
-            // the files route answers 400, not 404, for a commit it can't find.
-            const [commitRead, filesRead] = await Promise.allSettled([
-                get<CommitJson>(`${git(req.repoId)}/commits/${req.sha}`),
-                get<{ files: Array<{ path: string; oldPath?: string; status: string; additions?: number; deletions?: number }> }>(`${git(req.repoId)}/commits/${req.sha}/files`),
-            ]);
-            if (commitRead.status === 'rejected') {throw commitRead.reason;}
-            if (filesRead.status === 'rejected') {throw filesRead.reason;}
-            const commit = commitRead.value;
-            const files = filesRead.value;
+            const ws = await workspace(req.repoId);
+            return withConnectErrors(async () => {
+                // Both read at once, but the commit's own answer decides the error:
+                // the files read answers 400, not 404, for a commit it can't find.
+                const [commitRead, filesRead] = await Promise.allSettled([
+                    reads.getCommit(ws, req.sha),
+                    req.skipFiles ? Promise.resolve({ files: [] }) : reads.commitFiles(ws, req.sha),
+                ]);
+                if (commitRead.status === 'rejected') {throw commitRead.reason;}
+                if (filesRead.status === 'rejected') {throw filesRead.reason;}
+                const chatId = boundChat(ws.id, commitRead.value.hash) ?? boundChat(ws.id, req.sha) ?? '';
+                return {
+                    commit: create(CommitSchema, { ...toCommit(commitRead.value), authorEmail: commitRead.value.authorEmail, chatId }),
+                    files: filesRead.value.files.map((f: { path: string; oldPath?: string; status: string; additions?: number; deletions?: number }) =>
+                        toFileChange({ filePath: f.path, oldPath: f.oldPath, status: f.status, stage: '', additions: f.additions, deletions: f.deletions })),
+                };
+            });
+        },
+
+        async compare(req, ctx) {
+            const ws = await workspace(req.repoId);
+            return withConnectErrors(async () => {
+                const range = await reads.branchRange(ws, { refresh: req.refresh, baseMode: baseMode(req.base) }, ctx.signal);
+                const base = range.baseMode === 'upstream' ? CompareBase.UPSTREAM : CompareBase.DEFAULT_BRANCH;
+                if (range.onDefaultBranch) {
+                    return { onBase: true, branch: range.branchName ?? '', baseRef: range.baseRef ?? '', base, baseFallback: range.baseModeFallback === true };
+                }
+                return {
+                    branch: range.branchName ?? '', baseRef: range.baseRef, headRef: range.headRef,
+                    baseSha: range.baseSha ?? '', headSha: range.headSha ?? '', mergeBase: range.mergeBase ?? '',
+                    commitCount: range.commitCount ?? 0, additions: range.additions ?? 0, deletions: range.deletions ?? 0, fileCount: range.fileCount ?? range.files?.length ?? 0,
+                    files: (range.files ?? []).map((f: { path: string; oldPath?: string; status: string; additions?: number; deletions?: number }) =>
+                        toFileChange({ filePath: f.path, oldPath: f.oldPath, status: f.status, stage: '', additions: f.additions, deletions: f.deletions })),
+                    commits: (range.commits ?? []).map((c: CommitJson) => create(CommitSchema, { ...toCommit(c), authorEmail: c.authorEmail ?? '' })),
+                    base, baseFallback: range.baseModeFallback === true,
+                };
+            });
+        },
+
+        async blame(req) {
+            const ws = await workspace(req.repoId);
+            return withConnectErrors(async () => {
+                const blame = await reads.blame(ws, required(req.path, 'path'));
+                return {
+                    lines: blame.lines.map(l => ({ sha: l.hash, text: l.text })),
+                    commits: Object.values(blame.commits).map(c => create(CommitSchema, {
+                        ...toCommit({ ...c, parentHashes: [] }), authorEmail: c.authorEmail ?? '',
+                        file: toFileChange({ filePath: c.path, status: '', stage: '' }),
+                    })),
+                };
+            });
+        },
+
+        async listBranches(req) {
+            const ws = await workspace(req.repoId);
+            const limit = Math.min(req.pageSize > 0 ? req.pageSize : 100, 500);
+            const offset = Number.parseInt(req.pageToken || '0', 10) || 0;
+            return withConnectErrors(async () => {
+                const type = req.remote ? 'remote' : 'local';
+                const result = await reads.branches(ws, { type, limit, offset, search: req.query || undefined });
+                const page = (result as Partial<Record<'local' | 'remote', { branches: BranchJson[]; totalCount: number; hasMore: boolean }>>)[type];
+                const branchList = page?.branches ?? [];
+                return {
+                    branches: branchList.map(b => create(BranchSchema, {
+                        name: b.name, current: b.isCurrent, remote: b.isRemote, remoteName: b.remoteName ?? '',
+                        lastCommitSubject: b.lastCommitSubject ?? '', lastCommitAt: ts(b.lastCommitDate),
+                    })),
+                    totalCount: page?.totalCount ?? branchList.length,
+                    nextPageToken: page?.hasMore ? String(offset + branchList.length) : '',
+                };
+            });
+        },
+
+        async getOperation(req) {
+            const ws = await workspace(req.repoId);
+            const job = req.id ? await gitOpsStore.getById(ws.id, req.id) : await gitOpsStore.getLatest(ws.id, (req.kind || undefined) as any);
+            if (!job) {
+                if (req.id) {throw new ConnectError(`git operation ${req.id} not found`, Code.NotFound);}
+                return {};
+            }
             return {
-                commit: toCommit(commit),
-                files: files.files.map(f => toFileChange({ filePath: f.path, oldPath: f.oldPath, status: f.status, stage: '', additions: f.additions, deletions: f.deletions })),
+                operation: {
+                    id: job.id, kind: job.op, status: job.status, startedAt: ts(job.startedAt), finishedAt: ts(job.finishedAt),
+                    output: job.output ?? '', error: job.error ?? '',
+                    ...(job.metadata ? { metadata: JSON.parse(JSON.stringify(job.metadata)) as JsonObject } : {}),
+                },
             };
+        },
+
+        async exportPatch(req) {
+            const ws = await workspace(req.repoId);
+            if (req.shas.length === 0) {throw new ConnectError('shas is required', Code.InvalidArgument);}
+            return withConnectErrors(async () => {
+                const out = await patchTransfer.exportPatch(ws, { hashes: req.shas }) as {
+                    sourceWorkspace: { id: string; name?: string }; sourceCommits: PatchCommitMeta[];
+                    normalizedSourceRemoteUrl: string | null; sourceRepoName: string; patch: { body: string };
+                };
+                return {
+                    patch: out.patch.body,
+                    source: {
+                        repoId: out.sourceWorkspace.id, repoName: out.sourceWorkspace.name ?? '',
+                        normalizedRemoteUrl: out.normalizedSourceRemoteUrl ?? '', repoSlug: out.sourceRepoName,
+                        commits: out.sourceCommits.map(c => ({
+                            sha: c.hash, subject: c.subject ?? '', author: c.author?.name ?? '', authorEmail: c.author?.email ?? '',
+                            authoredAt: ts(c.author?.date),
+                        })),
+                    },
+                };
+            });
+        },
+
+        async listWorktrees(req) {
+            const ws = await workspace(req.repoId);
+            return { worktrees: (await worktrees.list(ws.id)).map(toWorktree) };
         },
 
         async readRevision(req) {
             if (!req.notes) {throw new ConnectError('ReadRevision is only on notes for now; use FileService.GetFile', Code.InvalidArgument);}
             return notes(req.repoId, async ops => ({ content: await ops.readRevision(req.sha, req.path) }));
-        },
-
-        async listBranches(req) {
-            const type = req.remote ? 'remote' : 'local';
-            const result = await get<Partial<Record<'local' | 'remote', { branches: BranchJson[] }>>>(`${git(req.repoId)}/branches${query({ type, limit: 500 })}`);
-            return {
-                branches: (result[type]?.branches ?? []).map(b => create(BranchSchema, {
-                    name: b.name, current: b.isCurrent, remote: b.isRemote,
-                    lastCommitSubject: b.lastCommitSubject ?? '', lastCommitAt: ts(b.lastCommitDate),
-                })),
-            };
         },
 
         async run(req) {
@@ -554,6 +775,14 @@ export function createGitService(deps: GitServiceDeps): ServiceImpl<typeof GitSe
                 throw connectError(err);
             }
         },
+    };
+}
+
+function toWorktree(w: WorktreeMetadata) {
+    return {
+        id: w.id, path: w.path, branch: w.branch, baseRef: w.baseRef ?? '', baseSha: w.baseSha, createdAt: ts(w.createdAt),
+        sourceDirty: w.sourceDirty, sourceDirtyWarning: w.sourceDirtyWarning ?? '', chatId: w.processId ?? '',
+        ralphSessionId: w.ralphSessionId ?? '', status: w.status, cleanedAt: ts(w.cleanedAt),
     };
 }
 

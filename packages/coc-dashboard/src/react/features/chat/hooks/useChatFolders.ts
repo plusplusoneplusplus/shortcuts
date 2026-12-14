@@ -11,6 +11,7 @@
  */
 import { useState, useEffect, useCallback, useRef } from 'react';
 import { getCocClientForWorkspace } from '../../../repos/cloneRegistry';
+import { chatListApi } from '../../../api/chatList';
 import type { ChatFolder } from '@plusplusoneplusplus/coc-client';
 
 export interface UseChatFoldersResult {
@@ -43,12 +44,13 @@ export function useChatFolders(workspaceId: string | undefined, enabled: boolean
         // The list must come from the server that owns the workspace; a remote
         // clone's ids do not exist on the page-origin server.
         const client = getCocClientForWorkspace(workspaceId) as any;
-        if (typeof client?.processes?.listChatFolders !== 'function') {
+        const api = client ? chatListApi(client) as any : undefined;
+        if (typeof api?.listChatFolders !== 'function') {
             setFolders(EMPTY_FOLDERS);
             return;
         }
         setLoading(true);
-        client.processes.listChatFolders(workspaceId)
+        api.listChatFolders(workspaceId)
             .then((res: { folders?: ChatFolder[] }) => {
                 if (!mountedRef.current) {return;}
                 setFolders(Array.isArray(res?.folders) ? res.folders : EMPTY_FOLDERS);

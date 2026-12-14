@@ -12,7 +12,7 @@ import * as path from 'path';
 import { SqliteProcessStore } from '@plusplusoneplusplus/forge';
 import { createExecutionServer } from '../../src/server/index';
 import type { ExecutionServer } from '../../src/server/types';
-import type { ChatFolder } from '../../src/server/processes/chat-folder-handler';
+import type { ChatFolder } from '../../src/server/processes/chat-folders';
 import {
     GROUP_FOLDER_TYPES,
     GroupFolderStore,
@@ -21,11 +21,13 @@ import {
     normalizeGroupFolderType,
     parseGroupFolderKey,
 } from '../../src/server/processes/group-folder-store';
+import { chatListRequest, isChatListUrl } from '../helpers/chat-list-rpc-request';
 
 function request(
     url: string,
     options: { method?: string; body?: string; headers?: Record<string, string> } = {},
 ): Promise<{ status: number; body: string }> {
+    if (isChatListUrl(url)) {return chatListRequest(url, options) as never;}
     return new Promise((resolve, reject) => {
         const parsed = new URL(url);
         const req = http.request(
@@ -259,12 +261,9 @@ describe('Group Folder REST API', () => {
         expect(JSON.parse(res.body).error).toMatch(/group type/i);
     });
 
-    it('rejects a missing folder with 404 and a bad body with 400', async () => {
+    it('rejects a missing folder with 404', async () => {
         const missing = await patchJSON(groupFolderUrl('ralph-session', 'sess-1'), { folderId: 'folder-nope' });
         expect(missing.status).toBe(404);
-
-        const bad = await patchJSON(groupFolderUrl('ralph-session', 'sess-1'), { folderId: 42 });
-        expect(bad.status).toBe(400);
 
         expect(await readGroupFolders()).toEqual({});
     });

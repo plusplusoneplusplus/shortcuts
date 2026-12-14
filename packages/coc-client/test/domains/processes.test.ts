@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { AUTO_COMPACT_THRESHOLD_DEFAULT, CocClient, ProcessesClient } from '../../src';
+import { CocClient, ProcessesClient } from '../../src';
 import { createMockAdapter } from './helpers';
 
 describe('ProcessesClient', () => {
@@ -72,65 +72,6 @@ describe('ProcessesClient', () => {
     expect(urls.every(url => url.startsWith('https://owner.example/api/processes/p'))).toBe(true);
   });
 
-  it('preserves queued compaction responses and scopes cancellation to its workspace', async () => {
-    const adapter = createMockAdapter({ state: 'queued', taskId: 'compact-task' });
-    const client = new ProcessesClient(adapter, new CocClient({ fetch: (() => Promise.resolve(new Response('{}'))) as typeof fetch }).options);
-    await expect(client.compact('proc/1', 'keep decisions', { workspace: 'remote/workspace' }))
-      .resolves.toEqual({ state: 'queued', taskId: 'compact-task' });
-    await client.cancelCompaction('proc/1', { workspace: 'remote/workspace' });
-    expect(adapter.calls[1]).toMatchObject({ path: '/processes/proc%2F1/compact',
-      options: { method: 'DELETE', query: { workspace: 'remote/workspace' } } });
-  });
-
-  it('scopes auto-compact settings and resume to the owning workspace', async () => {
-    const autoCompact = { enabled: true, thresholdTokens: 700000 };
-    const adapter = createMockAdapter({ autoCompact });
-    const client = new ProcessesClient(adapter, new CocClient({ fetch: (() => Promise.resolve(new Response('{}'))) as typeof fetch }).options);
-    await expect(client.updateAutoCompact('proc/1', { enabled: true, thresholdTokens: 700000 }, { workspace: 'remote/ws' }))
-      .resolves.toEqual({ autoCompact });
-    await client.resumeAutoCompact('proc/1', { workspace: 'remote/ws' });
-    expect(adapter.calls[0]).toMatchObject({ path: '/processes/proc%2F1/auto-compact',
-      options: { method: 'PUT', query: { workspace: 'remote/ws' }, body: { enabled: true, thresholdTokens: 700000 } } });
-    expect(adapter.calls[1]).toMatchObject({ path: '/processes/proc%2F1/auto-compact/resume',
-      options: { method: 'POST', query: { workspace: 'remote/ws' } } });
-  });
-
-  it('scopes Chat Pad reads and saves to the owning workspace', async () => {
-    const pad = { rows: [{ id: 'r1', key: 'Region', value: 'westus', updatedAt: 't', updatedBy: 'ai' as const }], note: '', revision: 2 };
-    const adapter = createMockAdapter(pad);
-    const client = new ProcessesClient(adapter, new CocClient().options);
-    await expect(client.getPad('proc/1', { workspace: 'remote/ws' })).resolves.toEqual(pad);
-    await client.updatePad('proc/1', { rows: [{ id: 'r1', key: 'Region', value: 'eastus' }], note: 'n', expectedRevision: 2 }, { workspace: 'remote/ws' });
-    expect(adapter.calls[0]).toEqual({ path: '/processes/proc%2F1/pad', options: { query: { workspace: 'remote/ws' } } });
-    expect(adapter.calls[1]).toMatchObject({ path: '/processes/proc%2F1/pad',
-      options: { method: 'PUT', query: { workspace: 'remote/ws' },
-        body: { rows: [{ id: 'r1', key: 'Region', value: 'eastus' }], note: 'n', expectedRevision: 2 } } });
-  });
-
-  it('uses a 700000-token default without enabling auto-compact', async () => {
-    const adapter = createMockAdapter({ autoCompact: { enabled: false, thresholdTokens: AUTO_COMPACT_THRESHOLD_DEFAULT } });
-    const client = new ProcessesClient(adapter, new CocClient().options);
-    await client.updateAutoCompact('s', { enabled: false, thresholdTokens: AUTO_COMPACT_THRESHOLD_DEFAULT });
-    expect(adapter.calls[0].options?.body).toEqual({ enabled: false, thresholdTokens: 700000 });
-  });
-
-  it('surfaces unsupported-state and persistence errors without fallback requests', async () => {
-    const calls: string[] = [];
-    const client = new CocClient({ fetch: (async (input: RequestInfo | URL) => {
-      const url = String(input);
-      calls.push(url);
-      const resume = url.endsWith('/resume');
-      return new Response(JSON.stringify({
-        error: resume ? 'Explicitly configure thresholdTokens with PUT' : 'Internal server error',
-        code: resume ? 'AUTO_COMPACT_UNSUPPORTED_STATE' : 'INTERNAL_ERROR',
-      }), { status: resume ? 409 : 500, headers: { 'Content-Type': 'application/json' } });
-    }) as typeof fetch });
-    await expect(client.processes.resumeAutoCompact('s')).rejects.toMatchObject({ code: 'AUTO_COMPACT_UNSUPPORTED_STATE' });
-    await expect(client.processes.updateAutoCompact('s', { enabled: false, thresholdTokens: 700000 }))
-      .rejects.toMatchObject({ code: 'INTERNAL_ERROR' });
-    expect(calls).toHaveLength(2);
-  });
-
   it('serializes list filters and gets process details', async () => {
     const adapter = createMockAdapter({ processes: [] });
     const client = new ProcessesClient(adapter, new CocClient({ fetch: (() => Promise.resolve(new Response('{}'))) as typeof fetch }).options);
@@ -141,8 +82,6 @@ describe('ProcessesClient', () => {
     await client.pinTurn('proc/1', 3, true);
     await client.archiveTurn('proc/1', 3, false);
     await client.pinnedTurns('proc/1');
-    await client.listGroupPins('repo/a');
-    await client.pinGroup('repo/a', 'ralph-session', 'ralph/1', true);
     await client.rewindTurn('proc/1', 3, { workspace: 'repo/a' });
 
     expect(adapter.calls[0]).toMatchObject({
@@ -158,35 +97,11 @@ describe('ProcessesClient', () => {
       '/processes/proc%2F1/turns/3/pin',
       '/processes/proc%2F1/turns/3/archive',
       '/processes/proc%2F1/turns/pinned',
-      '/workspaces/repo%2Fa/group-pins',
-      '/workspaces/repo%2Fa/group-pins/ralph-session/ralph%2F1',
       '/processes/proc%2F1/turns/3/rewind',
     ]);
     expect(adapter.calls[3].options).toMatchObject({ method: 'PATCH', body: { pinned: true } });
     expect(adapter.calls[4].options).toMatchObject({ method: 'PATCH', body: { archived: false } });
-    expect(adapter.calls[7].options).toMatchObject({ method: 'PATCH', body: { pinned: true } });
-    expect(adapter.calls[8].options).toMatchObject({ method: 'POST', query: { workspace: 'repo/a' }, body: {} });
-  });
-
-  it('serializes chat-folder CRUD and membership requests', async () => {
-    const adapter = createMockAdapter({});
-    const client = new ProcessesClient(adapter, new CocClient({ fetch: (() => Promise.resolve(new Response('{}'))) as typeof fetch }).options);
-
-    await client.listChatFolders('repo/a');
-    await client.createChatFolder('repo/a', { name: 'Auth rewrite', color: 'purple' });
-    await client.updateChatFolder('repo/a', 'folder/1', { name: 'Auth', sortIndex: 2 });
-    await client.deleteChatFolder('repo/a', 'folder/1');
-
-    expect(adapter.calls.map(c => c.path)).toEqual([
-      '/workspaces/repo%2Fa/chat-folders',
-      '/workspaces/repo%2Fa/chat-folders',
-      '/workspaces/repo%2Fa/chat-folders/folder%2F1',
-      '/workspaces/repo%2Fa/chat-folders/folder%2F1',
-    ]);
-    expect(adapter.calls[0].options?.method ?? 'GET').toBe('GET');
-    expect(adapter.calls[1].options).toMatchObject({ method: 'POST', body: { name: 'Auth rewrite', color: 'purple' } });
-    expect(adapter.calls[2].options).toMatchObject({ method: 'PATCH', body: { name: 'Auth', sortIndex: 2 } });
-    expect(adapter.calls[3].options).toMatchObject({ method: 'DELETE' });
+    expect(adapter.calls[6].options).toMatchObject({ method: 'POST', query: { workspace: 'repo/a' }, body: {} });
   });
 
   it('encodes process IDs once in detail paths and stream URLs', async () => {

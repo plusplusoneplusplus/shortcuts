@@ -39,6 +39,7 @@ import {
 } from '../../shared/WorktreeLaunchControls';
 import { isGitWorktreeExecutionEnabled } from '../../utils/config';
 import { useRalphSessionView } from './useRalphSessionView';
+import { chatSettings } from '../../api/chatSettings';
 
 /**
  * Pointer persisted onto the **source** chat's process metadata
@@ -339,7 +340,7 @@ export function RalphStartPanel({
                 };
                 if (canPersistSourceMetadata) {
                     try {
-                        await sourceClient.processes.patchMetadata(processId, {
+                        await chatSettings(sourceClient).patchMetadata(processId, {
                             set: { ralphLaunchedSession: pointer },
                         });
                     } catch (persistErr) {
