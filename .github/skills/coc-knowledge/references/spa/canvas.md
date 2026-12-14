@@ -114,7 +114,7 @@ writes discard late UI results after a server/workspace/canvas change; a batch i
 `copyImageToClipboard` copies a preview image as an `image/png` bitmap;
 `copySelectionWithInlineImages` (`utils/format.ts`) inlines images in a copied selection as
 base64 `data:` URIs in the `text/html` clipboard flavor so they survive an external paste.
-Markdown export can save to Notes, writing `canvases/<slug>.md` via `notes.saveContent`.
+Markdown export can save to Notes, writing `canvases/<slug>.md` via `notesFiles(client).saveContent` (FileService).
 
 ## Canvas types
 

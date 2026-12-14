@@ -1,0 +1,132 @@
+/**
+ * The REST notes client's file calls (`client.notes.getTree`, `getContent`,
+ * `saveContent`, ... in coc-client) over FileService with a NOTES root,
+ * keeping the REST answers: a nested tree of notebooks, sections and pages,
+ * mtimes as numbers, search hits grouped by note. Lets the dashboard move onto
+ * the RPC without changing its notes shapes. Browser-safe.
+ */
+import { Code, ConnectError, type Client } from '@connectrpc/connect';
+import { timestampDate } from '@bufbuild/protobuf/wkt';
+import { RootKind, type File, type FileService } from './gen/coc/v1/file_pb';
+
+export type NotesNodeType = 'notebook' | 'section' | 'page';
+
+export interface NotesTreeNode {
+    name: string;
+    path: string;
+    type: NotesNodeType;
+    children?: NotesTreeNode[];
+    lastModifiedAt?: string;
+}
+
+export interface NotesSearchHits {
+    results: Array<{ path: string; matches: Array<{ line: number; text: string }> }>;
+    truncated: boolean;
+}
+
+/** A save based on a stale mtime; carries the note as it is now (the old REST 409 body). */
+export class NotesConflict extends Error {
+    readonly status = 409;
+    readonly reason = 'mtime_mismatch';
+    constructor(readonly currentMtime: number, readonly currentContent: string) {
+        super('conflict');
+        this.name = 'NotesConflict';
+    }
+}
+
+const parentOf = (p: string) => (p.includes('/') ? p.slice(0, p.lastIndexOf('/')) : '');
+const mtimeOf = (f: File | undefined) => (f?.revision ? Number(f.revision) : 0);
+
+/** Rebuilds the nested notes tree from a depth-first recursive listing. */
+export function notesTreeOf(files: readonly File[]): NotesTreeNode[] {
+    const top: NotesTreeNode[] = [];
+    const folders = new Map<string, NotesTreeNode>();
+    for (const f of files) {
+        const parent = parentOf(f.path);
+        const siblings = parent ? folders.get(parent)?.children : top;
+        if (!siblings) {continue;}
+        const node: NotesTreeNode = f.isDir
+            ? { name: f.name, path: f.path, type: parent ? 'section' : 'notebook', children: [] }
+            : { name: f.name, path: f.path, type: 'page', ...(f.updatedAt ? { lastModifiedAt: timestampDate(f.updatedAt).toISOString() } : {}) };
+        if (f.isDir) {folders.set(f.path, node);}
+        siblings.push(node);
+    }
+    return top;
+}
+
+export function createNotesFilesFacade(rpc: Client<typeof FileService>) {
+    const root = (ws: string, name?: string) => ({ kind: RootKind.NOTES, id: ws, name: name ?? '' });
+
+    return {
+        async getTree(ws: string, rootName?: string) {
+            const res = await rpc.listFiles({ root: root(ws, rootName), recursive: true });
+            return {
+                tree: notesTreeOf(res.files),
+                notesRoot: res.rootPath,
+                systemFolders: res.files.filter(f => f.system).map(f => f.path),
+                rootId: rootName || 'default',
+            };
+        },
+
+        async getContent(ws: string, path: string, rootName?: string) {
+            const res = await rpc.getFile({ root: root(ws, rootName), path });
+            return { content: res.content, path, mtime: mtimeOf(res.file) };
+        },
+
+        /** Saves a note; with `expectedMtime`, a changed note throws {@link NotesConflict}. */
+        async saveContent(ws: string, path: string, content: string, expectedMtime?: number, rootName?: string) {
+            try {
+                const res = await rpc.updateFile({
+                    root: root(ws, rootName), path, content, updateMask: { paths: ['content'] },
+                    baseRevision: expectedMtime === undefined ? '' : String(expectedMtime),
+                });
+                return { path, updated: true, mtime: mtimeOf(res.file) };
+            } catch (err) {
+                if (err instanceof ConnectError && err.code === Code.Aborted) {
+                    const now = await rpc.getFile({ root: root(ws, rootName), path });
+                    throw new NotesConflict(mtimeOf(now.file), now.content);
+                }
+                throw err;
+            }
+        },
+
+        async createNode(ws: string, path: string, type: NotesNodeType, rootName?: string) {
+            const res = await rpc.createFile({ root: root(ws, rootName), path, isDir: type !== 'page' });
+            return { path: res.file?.path ?? path, type };
+        },
+
+        async renameNode(ws: string, oldPath: string, newPath: string, rootName?: string) {
+            const res = await rpc.updateFile({ root: root(ws, rootName), path: oldPath, file: { path: newPath }, updateMask: { paths: ['path'] } });
+            return { oldPath, newPath: res.file?.path ?? newPath };
+        },
+
+        async deleteNode(ws: string, path: string, rootName?: string): Promise<void> {
+            await rpc.deleteFile({ root: root(ws, rootName), path });
+        },
+
+        async reorder(ws: string, parentPath: string, order: string[], rootName?: string) {
+            await rpc.updateFile({ root: root(ws, rootName), path: parentPath, file: { order }, updateMask: { paths: ['order'] } });
+            return { parentPath, order: [...order] };
+        },
+
+        /** Name and content matches, grouped by note (line 0 = the note's name). */
+        async search(ws: string, query: string, rootName?: string): Promise<NotesSearchHits> {
+            const [names, content] = await Promise.all([
+                rpc.searchFiles({ root: root(ws, rootName), query }),
+                rpc.searchFiles({ root: root(ws, rootName), query, content: true }),
+            ]);
+            const byPath = new Map<string, Array<{ line: number; text: string }>>();
+            for (const r of [...names.results, ...content.results]) {
+                const list = byPath.get(r.path) ?? [];
+                list.push({ line: r.line, text: r.text });
+                byPath.set(r.path, list);
+            }
+            return {
+                results: [...byPath].map(([path, matches]) => ({ path, matches: matches.sort((a, b) => a.line - b.line) })),
+                truncated: names.truncated || content.truncated,
+            };
+        },
+    };
+}
+
+export type NotesFilesFacade = ReturnType<typeof createNotesFilesFacade>;
