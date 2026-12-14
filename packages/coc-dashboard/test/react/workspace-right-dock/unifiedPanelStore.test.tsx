@@ -20,6 +20,7 @@ import {
     closeBrowserPanelView,
     writeUnifiedPanelState,
     closeDeletedExplorerTabs,
+    closeOwnerFileTabs,
 } from '../../../src/react/features/repo-detail/unified-right-panel/unifiedPanelStore';
 import { useUnifiedPanelTabs, type UnifiedPanelTabsApi } from '../../../src/react/features/repo-detail/unified-right-panel/useUnifiedPanelTabs';
 import {
@@ -93,6 +94,17 @@ describe('unifiedPanelStore', () => {
             expect(Object.values(state.activeByScope).every(id =>
                 Object.values(state.chatTabs).flat().some(tab => tab.id === id))).toBe(true);
         }
+    });
+
+    it('closes one owner\'s file tabs in a scope except the paths it keeps', () => {
+        let state = openTab(EMPTY_UNIFIED_PANEL, { kind: 'file', ownerWorkspaceId: 'group-p', chatId: null, resourceId: 'group.json', label: 'group.json' });
+        state = openTab(state, { kind: 'file', ownerWorkspaceId: 'group-p', chatId: 'c1', resourceId: 'files/notes.md', label: 'notes.md' });
+        state = openTab(state, { kind: 'file', ownerWorkspaceId: 'member', chatId: null, resourceId: 'group.json', label: 'group.json' });
+        writeUnifiedPanelState('group-p', state);
+        closeOwnerFileTabs('group-p', 'group-p', path => path.startsWith('files/'));
+        const next = readUnifiedPanelState('group-p');
+        const files = [...next.workspaceTabs, ...Object.values(next.chatTabs).flat()].map(tab => `${tab.ownerWorkspaceId}:${tab.resourceId}`);
+        expect(files.sort()).toEqual(['group-p:files/notes.md', 'member:group.json']);
     });
 
     it('closes native browser views across cached inactive workspaces without removing other tabs', () => {

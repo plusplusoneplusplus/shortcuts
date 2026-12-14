@@ -607,15 +607,18 @@ export async function createExecutionServer(options: ExecutionServerOptions = {}
     // createQueueInfrastructure) point their payload.processId back at the
     // original conversation, so those processes are recoverable — revive them
     // to 'queued' rather than mark them failed.
+    // Chats the sweep failed; routes schedule a "continue" resume for them.
+    let restartInterruptedProcessIds: string[] = [];
     try {
         const resumableProcessIds = collectResumableFollowUpProcessIds([
             ...queueFacade.getQueued(),
             ...queueFacade.getRunning(),
         ]);
-        const { finalized, revived } = await sweepOrphanedRunningProcesses(store, {
+        const { finalized, revived, failedIds } = await sweepOrphanedRunningProcesses(store, {
             error: 'Process orphaned by server restart',
             protectedProcessIds: resumableProcessIds,
         });
+        restartInterruptedProcessIds = failedIds;
         if (finalized > 0 || revived > 0) {
             process.stderr.write(
                 `[ExecutionServer] Startup recovery: finalized ${finalized} orphaned in-flight process(es), revived ${revived} to pending\n`,
@@ -918,6 +921,7 @@ export async function createExecutionServer(options: ExecutionServerOptions = {}
             enqueue: createEnqueueWakeup({ store: cronInfra.wakeupStore, executor: cronInfra.wakeupExecutor }),
             cancel: (wakeupId) => cronInfra!.wakeupExecutor.cancel(wakeupId),
         } : undefined,
+        restartInterruptedProcessIds,
         triggerStore: triggerInfra?.triggerStore,
         triggerManager: triggerInfra?.triggerManager,
         triggerEmit: triggerInfra?.emit,

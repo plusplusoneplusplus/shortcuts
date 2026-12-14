@@ -466,8 +466,10 @@ export class SandboxManager {
             await this.discardFolder(record, present.map(repo => clonePath(location, repo.url)));
             await this.options.onRemoved?.(record);
         }
+        // Its checkout is gone, so it holds no disk space any more.
+        const { sizeBytes: _sizeBytes, ...kept } = record;
         if (park) {
-            const parked: SandboxInfo = { ...record, status: 'parked', parkedAt: this.now(), updatedAt: this.now() };
+            const parked: SandboxInfo = { ...kept, status: 'parked', parkedAt: this.now(), updatedAt: this.now() };
             this.save(parked);
             return parked;
         }
@@ -477,7 +479,7 @@ export class SandboxManager {
             if (!fs.existsSync(clone)) {continue;}
             await this.withCloneLock(clone, () => this.git(['branch', '-D', record.branch], clone)).catch(() => undefined);
         }
-        const removed: SandboxInfo = { ...record, status: 'removed', updatedAt: this.now() };
+        const removed: SandboxInfo = { ...kept, status: 'removed', updatedAt: this.now() };
         this.save(removed);
         return removed;
     }
@@ -499,12 +501,15 @@ export class SandboxManager {
         this.assertCapacity(parsed);
         const location = path.dirname(record.rootPath);
         await fs.promises.mkdir(record.rootPath, { recursive: true });
+        let sizeBytes = 0;
         try {
             for (const repo of record.repos) {
                 const clone = clonePath(location, repo.url);
                 const target = worktreeExecutionPath(clone, repo.path);
-                const args = repo.readOnly ? ['worktree', 'add', '--detach', target, repo.baseSha ?? 'HEAD'] : ['worktree', 'add', target, record.branch];
+                const ref = repo.readOnly ? (repo.baseSha ?? 'HEAD') : record.branch;
+                const args = repo.readOnly ? ['worktree', 'add', '--detach', target, ref] : ['worktree', 'add', target, ref];
                 await this.withCloneLock(clone, () => this.git(args, clone, { timeout: WORKTREE_TIMEOUT }));
+                sizeBytes += await this.checkoutSize(clone, ref).catch(() => 0);
             }
             await this.options.onPrepared?.(record);
         } catch (error) {
@@ -512,7 +517,7 @@ export class SandboxManager {
             throw new SandboxError(500, `Restoring the sandbox failed: ${message.slice(0, 2000)}`);
         }
         const { parkedAt: _parkedAt, ...rest } = record;
-        const restored: SandboxInfo = { ...rest, status: 'ready', updatedAt: this.now() };
+        const restored: SandboxInfo = { ...rest, status: 'ready', sizeBytes, updatedAt: this.now() };
         this.save(restored);
         return restored;
     }

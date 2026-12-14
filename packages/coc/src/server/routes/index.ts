@@ -104,7 +104,7 @@ import { createAutoPullManager } from '../git/auto-pull-service';
 import { createSafePullDepsFactory } from '../git/safe-pull';
 import { registerGitAutoPullRoutes } from './api-git-auto-pull-routes';
 import type { NotesGitTimerManager } from '../notes/git/notes-git-timer-manager';
-import { registerWorkspaceHistoryRoutes } from './api-workspace-history-routes';
+import { registerWorkspaceHistoryRoutes, tryDeleteHistoryEntry } from './api-workspace-history-routes';
 import { registerTerminalRoutes } from '../terminal/terminal-routes';
 import { registerMyWorkRoutes } from '../workspaces/my-work-handler';
 import { registerMyLifeRoutes } from '../workspaces/my-life-handler';
@@ -173,6 +173,8 @@ import { AgentProvidersQuotaCache } from '../agent-providers/quota-cache';
 import { QuotaPauseWatcher } from '../agent-providers/quota-pause-watcher';
 import { UsageLimitRetryService, type UsageLimitRetryWakeups } from '../agent-providers/usage-limit-retry';
 import { registerUsageLimitRetryRoutes } from '../agent-providers/usage-limit-retry-routes';
+import { RestartResumeService } from '../agent-providers/restart-resume';
+import { registerRestartResumeRoutes } from '../agent-providers/restart-resume-routes';
 import {
     resolveAutoAgentProvider,
     type AutoProviderAvailabilityMap,
@@ -246,6 +248,8 @@ export interface RegisterRoutesOptions {
     cronExecutor?: CronExecutor;
     /** Durable wakeups for usage-limit auto-retry; undefined when Cron & Wakeups is off. */
     usageLimitRetryWakeups?: UsageLimitRetryWakeups;
+    /** Chats the startup sweep failed mid-turn; each gets a "continue" resume. */
+    restartInterruptedProcessIds?: readonly string[];
     triggerStore?: TriggerStore;
     triggerManager?: TriggerManager;
     triggerEmit?: TriggerEventEmit;
@@ -981,6 +985,18 @@ export function registerAllRoutes(routes: Route[], opts: RegisterRoutesOptions):
         };
         usageLimitRetryForActions = usageLimitRetry;
         registerUsageLimitRetryRoutes(routes, usageLimitRetry);
+        const restartResume = new RestartResumeService({
+            store,
+            getWakeups: () => opts.usageLimitRetryWakeups,
+            isEnabled: () => runtimeConfig.config.chat?.restartAutoResume ?? true,
+        });
+        const previousResumeProcessChange = store.onProcessChange;
+        store.onProcessChange = event => {
+            previousResumeProcessChange?.(event);
+            if (event.type === 'process-updated') restartResume.onProcessChanged(event.process);
+        };
+        registerRestartResumeRoutes(routes, restartResume);
+        void restartResume.scheduleInterrupted(opts.restartInterruptedProcessIds ?? []);
         agentProvidersContext = { ...agentProvidersCtx, quotaCache: agentProvidersQuotaCache };
         registerAgentProvidersRoutes(routes, agentProvidersContext);
     }
@@ -1353,6 +1369,7 @@ export function registerAllRoutes(routes: Route[], opts: RegisterRoutesOptions):
             dataDir,
             store,
             environments: new EnvironmentStore(dataDir),
+            deleteChat: (processId, workspaceId) => tryDeleteHistoryEntry(processId, store, bridge, workspaceId, undefined),
             // A sandbox thread's first chat (another server's send_message over /mcp).
             startChat: (sandbox, request) => {
                 const taskSpec = buildChatTaskSpec({
