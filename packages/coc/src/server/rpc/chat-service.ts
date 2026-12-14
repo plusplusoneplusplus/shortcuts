@@ -16,7 +16,7 @@ import { readAutoCompact } from '../processes/auto-compact';
 import { PadConflictError, type ChatSettingsOps } from '../processes/chat-settings-ops';
 import type { ChatPad as StoredPad } from '../pad/pad-store';
 import { APIError } from '../errors';
-import { isQueueProcessId, toQueueProcessId, toTaskId, type AIProcess, type ConversationTurn, type PendingAskUserQuestion, type ProcessIndexEntry, type ProcessStore, type ToolCall } from '@plusplusoneplusplus/forge';
+import { getProcessInfo, isQueueProcessId, toQueueProcessId, toTaskId, type AIProcess, type ConversationTurn, type PendingAskUserQuestion, type ProcessIndexEntry, type ProcessStore, type ToolCall } from '@plusplusoneplusplus/forge';
 import { GLOBAL_WORKSPACE_ID } from '../workspaces/global-workspace';
 import { isRepoGroupWorkspaceId, readRepoGroup, type RepoGroupFile } from '../workspaces/repo-group-workspace';
 import type { ChatPullRequests } from './chat-pull-requests';
@@ -448,7 +448,7 @@ export function registerChatService(router: ConnectRouter, deps: ChatServiceDeps
 
     /** A chat still waiting in the queue has a task but no process yet. */
     async function queuedTask(id: string): Promise<boolean> {
-        if (!isQueueProcessId(id) || await store.getProcess(id)) {return false;}
+        if (!isQueueProcessId(id) || await exists(id)) {return false;}
         try {
             await post(base(), `/api/queue/${encodeURIComponent(toTaskId(id))}`, 'GET');
             return true;
@@ -457,8 +457,13 @@ export function registerChatService(router: ConnectRouter, deps: ChatServiceDeps
         }
     }
 
+    /** Whether a chat exists, without reading its whole transcript. */
+    async function exists(id: string): Promise<boolean> {
+        return !!(await getProcessInfo(store, id));
+    }
+
     async function isLive(id: string): Promise<boolean> {
-        return !!(await store.getProcess(id)) || await queuedTask(id);
+        return await exists(id) || await queuedTask(id);
     }
 
     async function load(id: string): Promise<{ chat: Chat; process: AIProcess }> {

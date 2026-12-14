@@ -46,6 +46,7 @@ import {
     mergeConsecutiveContentItems,
     toQueueProcessId,
     USER_STOP_INTERRUPTION_REASON,
+    getProcessInfo,
 } from '@plusplusoneplusplus/forge';
 import { DEFAULT_CHAT_STYLE, isChatStyle, type ChatStyle } from '@plusplusoneplusplus/coc-client';
 import {
@@ -483,7 +484,7 @@ export class ProcessLifecycleRunner extends BaseExecutor {
                 const payload = task.payload as unknown as ChatPayload;
                 task.processId = payload.processId;
                 try {
-                    const current = await this.store.getProcess(payload.processId!);
+                    const current = await getProcessInfo(this.store, payload.processId!);
                     if (current?.status !== 'cancelling' && current?.status !== 'cancelled') {
                         await this.store.updateProcess(payload.processId!, { status: 'completed' });
                     }
@@ -616,7 +617,7 @@ export class ProcessLifecycleRunner extends BaseExecutor {
                 const followUpProcess = await this.store.getProcess(followUpPayload.processId!);
                 if (followUpProcess && this.dataDir) await reconcileRalphGoal(followUpProcess, { dataDir: this.dataDir, store: this.store });
                 const responded = !!opts.onResponseCompleted && !opts.cancelledTasks.has(task.id)
-                    && (await this.store.getProcess(followUpPayload.processId!))?.status === 'completed';
+                    && (await getProcessInfo(this.store, followUpPayload.processId!))?.status === 'completed';
                 if (responded) await opts.onResponseCompleted!(followUpPayload.processId!);
                 // Drain pending messages after the response boundary
                 if (opts.onDrainPendingMessages) {
@@ -947,7 +948,7 @@ export class ProcessLifecycleRunner extends BaseExecutor {
 
             // A reply the user stopped is kept with a "Stopped" marker.
             const userStopped = opts.cancelledTasks.has(task.id)
-                || (await this.store.getProcess(processId))?.status === 'cancelling';
+                || (await getProcessInfo(this.store, processId))?.status === 'cancelling';
 
             try {
                 const tokenUsage = (result as any)?.tokenUsage;
@@ -1134,7 +1135,7 @@ export class ProcessLifecycleRunner extends BaseExecutor {
                         ?? deriveScriptTitle((scriptPayload.script as string | undefined) ?? '');
                     void (async () => {
                         try {
-                            const existing = await this.store.getProcess(processId);
+                            const existing = await getProcessInfo(this.store, processId);
                             if (!existing?.title) {
                                 await this.store.updateProcess(processId, { title: titleText });
                             }
@@ -1160,7 +1161,8 @@ export class ProcessLifecycleRunner extends BaseExecutor {
             logger.debug(LogCategory.AI, `[QueueExecutor] Task ${task.id} failed in ${duration}ms: ${errorMsg}`);
 
             try {
-                const currentProcess = await this.store.getProcess(
+                const currentProcess = await getProcessInfo(
+                    this.store,
                     processId,
                     (task.payload as any)?.workspaceId as string | undefined,
                 );

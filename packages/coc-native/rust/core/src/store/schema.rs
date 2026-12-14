@@ -61,6 +61,9 @@ pub fn schema_version(database: &Database) -> Result<i64> {
     }
 }
 
+/// How often the background thread checkpoints the process database's WAL.
+const WAL_CHECKPOINT_INTERVAL: std::time::Duration = std::time::Duration::from_secs(2);
+
 /// Apply PRAGMAs, create every table, index and trigger, run the migrations
 /// above [`MIN_SUPPORTED_SCHEMA_VERSION`], and stamp [`SCHEMA_VERSION`].
 ///
@@ -75,6 +78,9 @@ pub fn initialize(database: &Database) -> Result<()> {
     // limit the file stays at its high-water mark (1.4 GB seen in the field).
     database.pragma("journal_size_limit = 67108864")?;
     database.pragma("foreign_keys = ON")?;
+    // Checkpoints run on their own thread, never inside a commit that holds
+    // the writer the Node main thread's statements wait on.
+    database.checkpoint_in_background(WAL_CHECKPOINT_INTERVAL)?;
 
     let version_before = schema_version(database)?;
     if version_before < MIN_SUPPORTED_SCHEMA_VERSION
