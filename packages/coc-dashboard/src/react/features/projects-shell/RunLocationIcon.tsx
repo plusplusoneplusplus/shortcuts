@@ -88,7 +88,7 @@ export function RunLocationIcon({ location, size = 13, className, focusable = fa
         <span {...hover.containerProps} className="inline-flex flex-none">
             <span ref={ref} role="img" aria-label={`${tip.heading}. ${tip.line}`} aria-describedby={hover.describedBy}
                 tabIndex={focusable ? 0 : undefined} data-testid={testId} data-kind={location.kind}
-                className={cn('inline-flex flex-none items-center justify-center rounded outline-none focus-visible:ring-1 focus-visible:ring-[#0078d4]',
+                className={cn('inline-flex flex-none items-center justify-center rounded outline-none focus-visible:ring-1 focus-visible:ring-[#5b4bdb]',
                     remote ? 'text-[#0b5cad] dark:text-[#7ab8ff]' : 'text-[#6b6b6b] dark:text-[#a0a0a0]', className)}>
                 <svg aria-hidden="true" width={size} height={size} viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.3" strokeLinejoin="round">
                     {GLYPHS[location.kind]}

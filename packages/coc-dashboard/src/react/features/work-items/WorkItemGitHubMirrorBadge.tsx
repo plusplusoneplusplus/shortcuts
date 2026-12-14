@@ -32,7 +32,7 @@ export function WorkItemGitHubMirrorBadge({ mirror, compact = false, asLink = fa
                 href={mirror.issueUrl}
                 target="_blank"
                 rel="noreferrer"
-                className={cn(badgeClass, 'hover:border-[#0969da] hover:text-[#0969da] dark:hover:text-[#58a6ff]')}
+                className={cn(badgeClass, 'hover:border-[#5b4bdb] hover:text-[#5b4bdb] dark:hover:text-[#8577f5]')}
                 title={title}
                 data-testid={testId}
             >
@@ -76,7 +76,7 @@ export function WorkItemAzureBoardsMirrorBadge({ mirror, compact = false, asLink
                 href={mirror.workItemUrl}
                 target="_blank"
                 rel="noreferrer"
-                className={cn(badgeClass, 'hover:border-[#0969da] hover:text-[#0969da] dark:hover:text-[#58a6ff]')}
+                className={cn(badgeClass, 'hover:border-[#5b4bdb] hover:text-[#5b4bdb] dark:hover:text-[#8577f5]')}
                 title={title}
                 data-testid={testId}
             >

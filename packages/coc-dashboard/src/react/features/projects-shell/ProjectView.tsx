@@ -784,7 +784,7 @@ function NewChatPane({ scope, chats, choices }: { scope: ChatScope; chats: Shell
                     {isRepo && (
                         <input type="search" value={query} onChange={e => setQuery(e.target.value)} placeholder="Search chats" aria-label="Search chats"
                             data-testid="projects-repo-chat-search"
-                            className="w-48 rounded-md border border-[#e0e0e0] bg-white px-2 py-0.5 text-[12px] font-normal outline-none focus:border-[#0078d4] dark:border-[#3c3c3c] dark:bg-[#252526]" />
+                            className="w-48 rounded-md border border-[#e0e0e0] bg-white px-2 py-0.5 text-[12px] font-normal outline-none focus:border-[#5b4bdb] dark:border-[#3c3c3c] dark:bg-[#252526]" />
                     )}
                 </div>
                 {isRepo && matched.length === 0 && <div className="px-1 py-2 text-[12.5px] text-[#616161] dark:text-[#a0a0a0]">No chats match.</div>}

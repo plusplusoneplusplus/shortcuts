@@ -2616,7 +2616,7 @@ export function ChatDetail({ taskId, onBack, workspaceId, sourceSelectionId, sou
             {restartedFrom && (
                 <button
                     type="button"
-                    className="text-[#0078d4] hover:underline"
+                    className="text-[#5b4bdb] hover:underline"
                     onClick={() => openChatProcess(restartedFrom)}
                     data-testid="restarted-from-link"
                 >
@@ -2626,7 +2626,7 @@ export function ChatDetail({ taskId, onBack, workspaceId, sourceSelectionId, sou
             {restartedAs?.processId && (
                 <button
                     type="button"
-                    className="text-[#0078d4] hover:underline"
+                    className="text-[#5b4bdb] hover:underline"
                     onClick={() => openChatProcess(restartedAs.processId!)}
                     data-testid="restarted-as-link"
                 >

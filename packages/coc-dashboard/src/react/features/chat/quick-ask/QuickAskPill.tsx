@@ -95,7 +95,7 @@ export function QuickAskPill({ rect, onAsk, onDismiss, onAttach, onReply, onRepl
                 data-testid="quick-ask-pill"
                 onMouseDown={e => e.preventDefault()}
                 onClick={onAsk}
-                className="inline-flex items-center gap-1 px-2.5 h-full text-[#3794ff] hover:bg-[#2d2d2e]"
+                className="inline-flex items-center gap-1 px-2.5 h-full text-[#8577f5] hover:bg-[#2d2d2e]"
                 title="Ask AI about the selected text (Cmd/Ctrl+J)"
             >
                 <span aria-hidden="true">✨</span>

@@ -262,7 +262,7 @@ function TasksPanelInner({ wsId, repos, onOpenGenerateDialog, initialNavState, o
 
             {statusFilter.length > 0 && (
                 <div
-                    className="bg-[#0078d4]/5 dark:bg-[#3794ff]/5 border-b border-[#0078d4]/20 dark:border-[#3794ff]/20 px-3 py-1 text-xs text-[#616161] dark:text-[#9d9d9d] flex items-center gap-2"
+                    className="bg-[#5b4bdb]/5 dark:bg-[#8577f5]/5 border-b border-[#5b4bdb]/20 dark:border-[#8577f5]/20 px-3 py-1 text-xs text-[#616161] dark:text-[#9d9d9d] flex items-center gap-2"
                     data-testid="task-status-filter-banner"
                 >
                     <span>Filtered by:</span>
@@ -271,7 +271,7 @@ function TasksPanelInner({ wsId, repos, onOpenGenerateDialog, initialNavState, o
                         return pill ? <span key={s}>{pill.icon} {pill.label}</span> : null;
                     })}
                     <button
-                        className="ml-auto text-[#0078d4] dark:text-[#3794ff] hover:underline text-xs"
+                        className="ml-auto text-[#5b4bdb] dark:text-[#8577f5] hover:underline text-xs"
                         onClick={() => setStatusFilter([])}
                         data-testid="task-filter-clear"
                     >

@@ -193,7 +193,7 @@ export function RailHoverPreview({ controls, scopeLabel, hoverEnabled, onExpand,
                     className={cn(
                         'relative flex items-center justify-center rounded-md border transition-colors',
                         control.sizeClassName ?? 'h-7 w-7',
-                        'focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#007acc]/50',
+                        'focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#5b4bdb]/50',
                         control.className,
                     )}
                     onPointerEnter={event => {
@@ -280,7 +280,7 @@ export function RailHoverPreview({ controls, scopeLabel, hoverEnabled, onExpand,
                             </div>
                             <div className="flex flex-shrink-0 items-center gap-2">
                                 {current.headerActions}
-                                <button type="button" aria-label={current.closeLabel ?? 'Close job preview'} className="h-[22px] w-[22px] flex-shrink-0 rounded text-xs text-[#848484] hover:bg-[#f3f3f3] focus-visible:outline focus-visible:outline-[#007acc] dark:hover:bg-[#333]" onClick={() => dismiss(true)}>x</button>
+                                <button type="button" aria-label={current.closeLabel ?? 'Close job preview'} className="h-[22px] w-[22px] flex-shrink-0 rounded text-xs text-[#848484] hover:bg-[#f3f3f3] focus-visible:outline focus-visible:outline-[#5b4bdb] dark:hover:bg-[#333]" onClick={() => dismiss(true)}>x</button>
                             </div>
                         </header>
                         <ul>{current.renderRows(close, focusAfterRemoval)}</ul>
@@ -308,7 +308,7 @@ export function RailPreviewRow({ title, meta, href, onOpen, action }: RowProps) 
                 <div className="mt-1 flex flex-wrap items-center gap-1 text-[10px] text-[#656d76] dark:text-[#aaa]">{meta}</div>
             </div>
             {href && <a href={href} aria-label={`Open job: ${title}`}
-                className="flex-shrink-0 rounded border border-[#d0d7de] px-1.5 py-0.5 text-[10px] text-[#1878c8] hover:bg-[#eaf4ff] focus-visible:outline focus-visible:outline-[#007acc] dark:border-[#3c3c3c] dark:text-[#3794ff] dark:hover:bg-[#19384f]"
+                className="flex-shrink-0 rounded border border-[#d0d7de] px-1.5 py-0.5 text-[10px] text-[#5b4bdb] hover:bg-[#f2f1fd] focus-visible:outline focus-visible:outline-[#5b4bdb] dark:border-[#3c3c3c] dark:text-[#8577f5] dark:hover:bg-[#2b2752]"
                 onClick={onOpen}>Open job</a>}
             {action}
         </li>

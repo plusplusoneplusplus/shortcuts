@@ -41,7 +41,7 @@ const TONE_CLASS: Record<RailGitTone, string> = {
     muted: 'text-[#656d76] dark:text-[#aaa]',
 };
 const TILE_CLASS = 'border-[#e5e5e5] bg-transparent hover:bg-[#e8e8e8] dark:border-[#3c3c3c] dark:hover:bg-[#2d2d2d]';
-const COMPACT_ACTION_CLASS = 'rounded border border-[#d0d7de] px-1.5 py-0.5 text-[10px] text-[#1878c8] hover:bg-[#eaf4ff] focus-visible:outline focus-visible:outline-[#007acc] dark:border-[#3c3c3c] dark:text-[#3794ff] dark:hover:bg-[#19384f]';
+const COMPACT_ACTION_CLASS = 'rounded border border-[#d0d7de] px-1.5 py-0.5 text-[10px] text-[#5b4bdb] hover:bg-[#f2f1fd] focus-visible:outline focus-visible:outline-[#5b4bdb] dark:border-[#3c3c3c] dark:text-[#8577f5] dark:hover:bg-[#2b2752]';
 const ACTION_CLASS = cn(COMPACT_ACTION_CLASS, 'mt-1.5 mr-1');
 const ROW_CLASS = 'border-b border-[#e5e5e5] px-3 py-2 text-[11px] last:border-0 dark:border-[#3c3c3c]';
 const GROUP_ROW_CLASS = 'border-b border-[#e5e5e5] px-2 py-1 text-[11px] last:border-0 dark:border-[#3c3c3c]';
@@ -197,7 +197,7 @@ function RepoPreviewBody({ workspaceId, routingRef, client, canSwitch, input, ti
     const go = (action: () => void) => () => { dismiss(); action(); };
     return <>
         <li className={ROW_CLASS}>
-            <button ref={branchButton} type="button" className="w-full text-left break-all font-mono text-xs font-medium hover:text-[#1878c8] focus-visible:outline"
+            <button ref={branchButton} type="button" className="w-full text-left break-all font-mono text-xs font-medium hover:text-[#5b4bdb] focus-visible:outline"
                 data-testid="rail-git-branch" aria-label={`Switch branch: ${tiles.branch.text}`} aria-expanded={pickerOpen} aria-haspopup="dialog"
                 disabled={!canSwitch} onClick={() => setPickerOpen(open => !open)}>{tiles.branch.text} ▾</button>
             {pickerOpen && <BranchPickerModal workspaceId={workspaceId} client={client} currentBranch={input.info.data?.branch ?? ''}
