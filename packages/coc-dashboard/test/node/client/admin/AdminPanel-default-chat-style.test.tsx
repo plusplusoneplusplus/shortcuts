@@ -482,14 +482,13 @@ describe('AdminPanel — single Chat tab', () => {
         expect(putBodies().some(b => b['features.chatStylePrompts']?.direct === 'MY DIRECT')).toBe(true);
     });
 
-    it('keeps the Chat Style card off other tabs, including Editors', async () => {
+    it('keeps the Chat Style card off other tabs', async () => {
         await openChatTab();
-        for (const sub of ['ai', 'appearance', 'editors', 'features', 'integrations']) {
+        for (const sub of ['ai', 'appearance', 'features', 'integrations']) {
             fireEvent.click(screen.getByTestId(`settings-subtab-${sub}`));
             await waitFor(() => expect(screen.getByTestId(`settings-subtab-${sub}`).getAttribute('aria-selected')).toBe('true'));
             expect(screen.queryByTestId('settings-chat-style')).toBeNull();
             expect(screen.queryByTestId('settings-chat')).toBeNull();
-            if (sub === 'editors') expect(screen.getByTestId('settings-tab-features-editors')).toBeTruthy();
         }
     });
 });

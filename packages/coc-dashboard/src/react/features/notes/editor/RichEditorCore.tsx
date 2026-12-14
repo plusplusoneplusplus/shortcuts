@@ -73,19 +73,6 @@ export interface RichEditorCoreProps {
      */
     workspaceId?: string;
     /**
-     * Goal 2: current note path — persistence target for answered paper
-     * annotations. Passed live (this editor instance survives note switches).
-     */
-    notePath?: string | null;
-    /** Goal 2: current notes root id, if any. */
-    noteRoot?: string;
-    /**
-     * Goal 3 (AC-03): open the Notes chat grounded on an embedded paper's full
-     * extracted text. Invoked from a PDF embed's "💬 Chat about this paper" button
-     * with the `.papers/<id>.txt` sidecar relpath. Undefined hides the button.
-     */
-    onChatAboutPaper?: (paperTextRelPath: string) => void;
-    /**
      * paper-link-embed (AC-03/AC-04): resolve a decorated paper link to a
      * pdf.js-loadable target ({url,label}). For arXiv the host ingests + caches
      * the PDF (`.papers/<id>.pdf`); for a direct `.pdf` it echoes the href. Wires
@@ -115,21 +102,12 @@ export function RichEditorCore({
     handlePaste,
     handleDrop,
     workspaceId,
-    notePath,
-    noteRoot,
-    onChatAboutPaper,
     resolvePaperSource,
     scrollContainerRef,
 }: RichEditorCoreProps) {
     // The extension config is captured once by `useEditor`, but the note
     // path/root, callbacks and link context change on navigation and
     // re-render — so extensions read them through refs at call time.
-    const notePathRef = useRef(notePath);
-    notePathRef.current = notePath;
-    const noteRootRef = useRef(noteRoot);
-    noteRootRef.current = noteRoot;
-    const onChatAboutPaperRef = useRef(onChatAboutPaper);
-    onChatAboutPaperRef.current = onChatAboutPaper;
     const resolvePaperSourceRef = useRef(resolvePaperSource);
     resolvePaperSourceRef.current = resolvePaperSource;
     const onCommentActivatedRef = useRef(onCommentActivated);
@@ -181,10 +159,6 @@ export function RichEditorCore({
                 PdfBlock.configure({
                     onRequestFullWindow: (request: PdfFullWindowRequest) => setPopupPdf(request),
                     workspaceId,
-                    getNotePath: () => notePathRef.current,
-                    getNoteRoot: () => noteRootRef.current,
-                    onChatAboutPaper: (paperTextRelPath: string) =>
-                        onChatAboutPaperRef.current?.(paperTextRelPath),
                 }),
                 MermaidBlock,
                 MathInline,
@@ -248,8 +222,6 @@ export function RichEditorCore({
                 pdf={popupPdf}
                 onClose={() => setPopupPdf(null)}
                 workspaceId={workspaceId}
-                notePath={notePath}
-                noteRoot={noteRoot}
             />
             {resolvePaperSource && (
                 <PaperPopupDialog
@@ -257,8 +229,6 @@ export function RichEditorCore({
                     resolveSource={stableResolvePaper}
                     onClose={() => setPopupPaper(null)}
                     workspaceId={workspaceId}
-                    notePath={notePath}
-                    noteRoot={noteRoot}
                 />
             )}
         </RichEditor>

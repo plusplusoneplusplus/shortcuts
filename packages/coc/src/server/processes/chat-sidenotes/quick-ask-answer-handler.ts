@@ -20,7 +20,6 @@
  * selection is required for that path.
  */
 
-import type { ProcessStore } from '@plusplusoneplusplus/forge';
 import type { Route } from '../../shared/router';
 import { sendJSON, sendError, parseQueryParams } from '../../core/api-handler';
 import { parseBodyOrReject } from '../../shared/handler-utils';
@@ -30,7 +29,6 @@ import { buildSideNotePrompt, buildRegionAskPrompt } from './chat-sidenotes-prom
 import { invokeSideNoteAI, invokeSideNoteVisionAI } from './chat-sidenotes-ai';
 import type { SideNoteVisionInvoke } from './chat-sidenotes-ai';
 import type { SideNoteAIInvoke } from './chat-sidenotes-handler';
-import { readPaperText } from '../../notes/paper-text-read';
 import { isImageDataUrl, saveImagesToTempFiles, cleanupTempDir } from '../../core/image-utils';
 
 /** Minimum selectable length that produces an answer (parity with the persisted route). */
@@ -77,16 +75,10 @@ export interface QuickAskAnswerRouteOptions {
     invokeAI?: SideNoteAIInvoke;
     /** Vision invoker override for region-crop asks (defaults to the CLI vision invoker). */
     invokeVision?: SideNoteVisionInvoke;
-    /**
-     * Process store, used only to resolve the notes root for the optional
-     * whole-paper grounding path (Goal 3, AC-04). When absent, `useFullPaper`
-     * requests silently degrade to the cheap selection-only grounding.
-     */
-    store?: ProcessStore;
 }
 
 export function registerQuickAskAnswerRoutes(opts: QuickAskAnswerRouteOptions): void {
-    const { routes, dataDir, getEnabled, store } = opts;
+    const { routes, dataDir, getEnabled } = opts;
     const invokeAI: SideNoteAIInvoke = opts.invokeAI ?? invokeSideNoteAI;
     const invokeVision: SideNoteVisionInvoke = opts.invokeVision ?? invokeSideNoteVisionAI;
 
@@ -158,22 +150,6 @@ export function registerQuickAskAnswerRoutes(opts: QuickAskAnswerRouteOptions): 
             const question = typeof body.question === 'string' && body.question.trim()
                 ? body.question.trim() : undefined;
 
-            // Optional whole-paper grounding (Goal 3, AC-04). Default stays the
-            // cheap selection-only path; only when the client opts in AND the
-            // cached text sidecar is readable do we ground on the full paper.
-            let paperText: string | undefined;
-            if (body.useFullPaper === true && typeof body.paperPath === 'string' && store) {
-                const root = typeof body.root === 'string' ? body.root : undefined;
-                const text = await readPaperText({
-                    dataDir,
-                    store,
-                    workspaceId,
-                    root,
-                    paperPath: body.paperPath,
-                });
-                paperText = text ?? undefined;
-            }
-
             // Ordered prior turns for a follow-up (Goal quick-ask-follow-up,
             // AC-01). Stateless: the client re-sends the whole thread each time;
             // absent/malformed history degrades to the one-shot answer.
@@ -185,7 +161,6 @@ export function registerQuickAskAnswerRoutes(opts: QuickAskAnswerRouteOptions): 
                 contextBefore,
                 contextAfter,
                 question,
-                paperText,
                 history,
             });
 
@@ -197,7 +172,6 @@ export function registerQuickAskAnswerRoutes(opts: QuickAskAnswerRouteOptions): 
             sendJSON(res, 200, {
                 answer: aiResult.response,
                 model,
-                usedFullPaper: paperText !== undefined,
             });
         },
     });
