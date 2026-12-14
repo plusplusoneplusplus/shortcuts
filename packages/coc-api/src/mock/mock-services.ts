@@ -40,6 +40,8 @@ import { AdminService } from '../gen/coc/v1/admin_pb';
 import { createMockAdminService, defaultMockLogs } from './mock-admin';
 import { createMockSettingService, defaultMockSettingDefinitions } from './mock-settings';
 import { SettingService } from '../gen/coc/v1/setting_pb';
+import { CommentService } from '../gen/coc/v1/comment_pb';
+import { createMockCommentService } from './mock-comments';
 import { createMockRemoteServerService, defaultMockRemoteServers } from './mock-remote-servers';
 import { createMockProjectContext, defaultMockContext } from './mock-project-context';
 
@@ -248,6 +250,8 @@ export function createMockServices(options: MockServiceOptions = {}) {
     const startedAt = timestampFromDate(new Date());
     /** Replies, then sends the next queued message, as the server drains its queue. */
     const startReply = (chat: Chat, text: string) => {
+        // A new turn ends any usage-limit wait, as UsageLimitRetryService does.
+        if (chat.usageLimit) {store.touch(chat, { usageLimit: undefined });}
         void reply(store, chat, text, delayMs).then(() => {
             const next = chat.queued.shift();
             if (!next || !store.data.chats.includes(chat)) {return;}
@@ -834,6 +838,7 @@ export function createMockServices(options: MockServiceOptions = {}) {
     const settings = createMockSettingService(defaultMockSettingDefinitions());
     const plugins = createMockPluginService(defaultMockPlugins());
     const environments = createMockEnvironmentService(defaultMockEnvironments());
+    const comments = createMockCommentService();
 
     const routes = (router: ConnectRouter) => {
         served = router;
@@ -856,7 +861,8 @@ export function createMockServices(options: MockServiceOptions = {}) {
         router.service(SettingService, settings);
         router.service(PluginService, plugins);
         router.service(EnvironmentService, environments);
+        router.service(CommentService, comments);
     };
 
-    return { store, messaging: messagingState, routes, services: [ServerService, ProjectService, ProviderService, ChatService, DeviceService, DocumentService, AutomationService, RepoService, GitService, PullRequestService, WorkItemService, SkillService, SandboxService, RemoteServerService, AdminService, SettingService, PluginService, EnvironmentService, MessagingService] };
+    return { store, messaging: messagingState, routes, services: [ServerService, ProjectService, ProviderService, ChatService, DeviceService, DocumentService, AutomationService, RepoService, GitService, PullRequestService, WorkItemService, SkillService, SandboxService, RemoteServerService, AdminService, SettingService, PluginService, EnvironmentService, CommentService, MessagingService] };
 }

@@ -1,0 +1,147 @@
+syntax = "proto3";
+
+package coc.v1;
+
+import "google/protobuf/field_mask.proto";
+import "google/protobuf/struct.proto";
+import "google/protobuf/timestamp.proto";
+
+// CommentService covers review comments on every kind of target: task files
+// ("file"), diffs ("diff"), notes ("note") and artifacts ("artifact"). A
+// target is (kind, key) in one repo or project; key is the target's own id (a
+// task file path, a diff storage key, a note path...). Some kinds take extra
+// target parameters (a note's root) in params. A reply is a comment whose
+// parent_id is set.
+service CommentService {
+  // ListComments lists one target's comments, each with its replies. Without
+  // key, every comment of the kind in the workspace, where the kind supports it
+  // (diff), filtered by params.
+  rpc ListComments(ListCommentsRequest) returns (ListCommentsResponse);
+  rpc GetComment(GetCommentRequest) returns (GetCommentResponse);
+  // CreateComment adds a comment, or with parent_id a reply. A diff comment
+  // takes its target from data, so key may be empty.
+  rpc CreateComment(CreateCommentRequest) returns (CreateCommentResponse);
+  // UpdateComment changes the masked fields: "data.<field>" for a comment
+  // (id, created_at and replies can't change), "text" for a reply.
+  rpc UpdateComment(UpdateCommentRequest) returns (UpdateCommentResponse);
+  // DeleteComment deletes a comment with its replies, or one reply.
+  rpc DeleteComment(DeleteCommentRequest) returns (DeleteCommentResponse);
+  // CountComments counts comments per target of a kind (or, with totals, the
+  // kind's own totals, e.g. diff comments per commit).
+  rpc CountComments(CountCommentsRequest) returns (CountCommentsResponse);
+  // AskCommentAI asks AI about a comment and adds its answer as a reply.
+  rpc AskCommentAI(AskCommentAIRequest) returns (AskCommentAIResponse);
+  // ResolveComments starts a Resolve with AI chat for open comments.
+  rpc ResolveComments(ResolveCommentsRequest) returns (ResolveCommentsResponse);
+}
+
+// Where comments live: exactly one of repo_id and project_id, the kind, and
+// the target key.
+message CommentTarget {
+  string repo_id = 1;
+  string project_id = 2;
+  // file, diff, note or artifact.
+  string kind = 3;
+  string key = 4;
+  // Kind-specific target parameters, e.g. a note's root.
+  map<string, string> params = 5;
+}
+
+message Comment {
+  // Opaque; pass it back as is.
+  string id = 1;
+  // The reply's comment, for a reply.
+  string parent_id = 2;
+  CommentTarget target = 3;
+  // The kind's own record: text, author, status, anchors and selection, as
+  // the kind stores it (without id, timestamps and replies).
+  google.protobuf.Struct data = 4;
+  google.protobuf.Timestamp created_at = 5;
+  google.protobuf.Timestamp updated_at = 6;
+  repeated Comment replies = 7;
+  // Replies only.
+  string author = 8;
+  string text = 9;
+  bool is_ai = 10;
+}
+
+message ListCommentsRequest {
+  CommentTarget target = 1;
+}
+
+message ListCommentsResponse {
+  repeated Comment comments = 1;
+}
+
+message GetCommentRequest {
+  string id = 1;
+}
+
+message GetCommentResponse {
+  Comment comment = 1;
+}
+
+message CreateCommentRequest {
+  // For a new comment.
+  CommentTarget target = 1;
+  // For a reply: the comment it answers (target is ignored).
+  string parent_id = 2;
+  // A new comment: the kind's create fields. A reply: author, text.
+  google.protobuf.Struct data = 3;
+}
+
+message CreateCommentResponse {
+  Comment comment = 1;
+}
+
+message UpdateCommentRequest {
+  // comment.id is required.
+  Comment comment = 1;
+  google.protobuf.FieldMask update_mask = 2;
+}
+
+message UpdateCommentResponse {
+  Comment comment = 1;
+}
+
+message DeleteCommentRequest {
+  string id = 1;
+}
+
+message DeleteCommentResponse {}
+
+message CountCommentsRequest {
+  // kind and repo_id/project_id; params filter. key is ignored.
+  CommentTarget target = 1;
+  bool totals = 2;
+}
+
+message CountCommentsResponse {
+  map<string, int64> counts = 1;
+}
+
+message AskCommentAIRequest {
+  string id = 1;
+  // The kind's Ask AI fields, e.g. question, mode.
+  google.protobuf.Struct data = 2;
+}
+
+message AskCommentAIResponse {
+  // The AI's reply, and the comment with it.
+  Comment reply = 1;
+  Comment comment = 2;
+  // The raw answer text.
+  string answer = 3;
+}
+
+message ResolveCommentsRequest {
+  // A target, or no key for every target the request body names.
+  CommentTarget target = 1;
+  // The kind's resolve fields (comment ids, instructions...).
+  google.protobuf.Struct data = 2;
+}
+
+message ResolveCommentsResponse {
+  // What the kind answers, e.g. the chat it started.
+  google.protobuf.Struct result = 1;
+}

@@ -72,6 +72,8 @@ export interface CommentKindHandler<C extends BaseComment> {
     list?(target: CommentTarget): Promise<C[]>;
     /** Every comment in the workspace, filtered by the query. Omit when unsupported. */
     listAll?(wsId: string, query: URLSearchParams): Promise<C[]>;
+    /** The target key a comment from `listAll` lives under. Required with `listAll`. */
+    keyOf?(comment: C): string;
     /** Create a comment from a request body; returns the new comment and its target key. `key` is the query key, if any. */
     create(wsId: string, key: string | undefined, query: URLSearchParams, body: any): Promise<CommentResult<{ comment: C; key: string }>>;
     /** Prompt for an Ask AI request (Clarify, Go Deeper, custom question). */
@@ -112,35 +114,31 @@ function sendFailure(res: http.ServerResponse, err: unknown, fallback: string): 
     else sendError(res, 500, fallback);
 }
 
-/** Register the shared comment routes for the given kinds. */
-export function registerCommentRoutes(routes: Route[], kinds: Array<CommentKindHandler<any>>): void {
+/** Answer for a request error raised by an operation. */
+export class CommentOpError extends CommentRequestError {}
+
+const fail = (status: number, message: string): never => { throw new CommentOpError(status, message); };
+
+/**
+ * Comment operations for the given kinds, shared by the REST routes and
+ * CommentService. Each throws {@link CommentRequestError} with an HTTP-style
+ * status for client errors.
+ */
+export function createCommentOps(kinds: Array<CommentKindHandler<any>>) {
     const byKind = new Map(kinds.map(k => [k.kind, k]));
 
-    /** Parse workspace, kind and (optionally required) key; sends the error and returns null when invalid. */
-    function parse(req: http.IncomingMessage, res: http.ServerResponse, wsId: string, keyRequired: boolean):
-        { handler: CommentKindHandler<any>; key: string | undefined; query: URLSearchParams } | null {
-        if (!isValidWorkspaceId(wsId)) {
-            sendError(res, 400, 'Invalid workspace ID');
-            return null;
-        }
-        const query = new URL(req.url ?? '', 'http://x').searchParams;
-        const handler = byKind.get(query.get('kind') ?? '');
-        if (!handler) {
-            sendError(res, 400, `Invalid or missing kind (expected ${[...byKind.keys()].join(', ')})`);
-            return null;
-        }
-        const key = query.get('key') ?? undefined;
+    /** Validate workspace, kind and (optionally required) key. */
+    function resolveTarget(wsId: string, kind: string, key: string | undefined, query: URLSearchParams, keyRequired: boolean):
+        { handler: CommentKindHandler<any>; target: CommentTarget; key: string | undefined } {
+        if (!isValidWorkspaceId(wsId)) fail(400, 'Invalid workspace ID');
+        const handler = byKind.get(kind);
+        if (!handler) return fail(400, `Invalid or missing kind (expected ${[...byKind.keys()].join(', ')})`);
         if (key === undefined ? keyRequired : !handler.isValidKey(key)) {
-            sendError(res, 400, key === undefined ? 'Missing required query parameter: key' : 'Invalid key');
-            return null;
+            fail(400, key === undefined ? 'Missing required query parameter: key' : 'Invalid key');
         }
-        return { handler, key, query };
+        return { handler, target: { wsId, key: key ?? '', query }, key };
     }
 
-    /**
-     * Read-modify-write one comment of a target. `change` returns the reply
-     * body (or a 404 message as a string) after mutating `comments` in place.
-     */
     /** Change a target's comments through the kind's `update`, or `read` then `write`. */
     async function apply(handler: CommentKindHandler<any>, target: CommentTarget, change: (comments: BaseComment[]) => BaseComment[] | null): Promise<void> {
         if (handler.update) return handler.update(target, change);
@@ -148,14 +146,14 @@ export function registerCommentRoutes(routes: Route[], kinds: Array<CommentKindH
         if (next) await handler.write(target, next);
     }
 
-    /** Change one comment; returns the change's result and the updated comment, or an error message. */
+    /** Change one comment; returns the change's result and the updated comment. 404 when missing. */
     async function mutate<T>(
         handler: CommentKindHandler<any>,
         target: CommentTarget,
         commentId: string,
         change: (comments: BaseComment[], index: number) => T | string,
-    ): Promise<{ result: T; comment?: BaseComment } | string> {
-        let out: { result: T; comment?: BaseComment } | string = 'Comment not found';
+    ): Promise<{ result: T; comment: BaseComment }> {
+        let out: { result: T; comment: BaseComment } | string = 'Comment not found';
         await apply(handler, target, current => {
             const comments = [...current];
             const index = comments.findIndex(c => c.id === commentId);
@@ -168,157 +166,241 @@ export function registerCommentRoutes(routes: Route[], kinds: Array<CommentKindH
             out = { result, comment: comments[index] };
             return comments;
         });
-        return out;
+        if (typeof out === 'string') fail(404, out);
+        return out as unknown as { result: T; comment: BaseComment };
     }
 
-    function route(method: string, pattern: RegExp, keyRequired: boolean,
-        run: (h: CommentKindHandler<any>, t: CommentTarget, req: http.IncomingMessage, res: http.ServerResponse, match: RegExpMatchArray, key: string | undefined) => Promise<void>,
+    const requireText = (text: unknown): string => {
+        if (!text || typeof text !== 'string' || !text.trim()) fail(400, 'Missing required field: text');
+        return text as string;
+    };
+
+    return {
+        resolveTarget,
+
+        /** The target key of a comment `list` returned without a key (see `keyOf`). */
+        keyOf(kind: string, comment: BaseComment): string {
+            return byKind.get(kind)?.keyOf?.(comment) ?? '';
+        },
+
+        async counts(wsId: string, kind: string, query: URLSearchParams): Promise<Record<string, number>> {
+            const { handler } = resolveTarget(wsId, kind, undefined, query, false);
+            if (!handler.counts) fail(400, `Counts are not available for ${handler.kind} comments`);
+            return handler.counts!(wsId, query);
+        },
+
+        async totals(wsId: string, kind: string, query: URLSearchParams): Promise<Record<string, number>> {
+            const { handler } = resolveTarget(wsId, kind, undefined, query, false);
+            if (!handler.totals) fail(400, `Totals are not available for ${handler.kind} comments`);
+            return handler.totals!(wsId, query);
+        },
+
+        async resolve(wsId: string, kind: string, key: string | undefined, query: URLSearchParams, body: any): Promise<Record<string, unknown>> {
+            const { handler } = resolveTarget(wsId, kind, key, query, false);
+            const result = await handler.resolve(wsId, key, query, body ?? {});
+            if (isError(result)) fail(result.status ?? 400, result.error);
+            return result as Record<string, unknown>;
+        },
+
+        async list(wsId: string, kind: string, key: string | undefined, query: URLSearchParams): Promise<BaseComment[]> {
+            const { handler, target } = resolveTarget(wsId, kind, key, query, false);
+            if (key !== undefined) return (handler.list ?? handler.read).call(handler, target);
+            if (!handler.listAll) fail(400, 'Missing required query parameter: key');
+            return handler.listAll!(wsId, query);
+        },
+
+        async create(wsId: string, kind: string, key: string | undefined, query: URLSearchParams, body: any): Promise<{ comment: BaseComment; key: string }> {
+            const { handler, target } = resolveTarget(wsId, kind, key, query, false);
+            const result = await handler.create(wsId, key, query, body ?? {});
+            if (isError(result)) fail(result.status ?? 400, result.error);
+            const made = result as { comment: BaseComment; key: string };
+            handler.onChange?.({ ...target, key: made.key }, { action: 'added', comment: made.comment });
+            return made;
+        },
+
+        async get(wsId: string, kind: string, key: string, query: URLSearchParams, commentId: string): Promise<BaseComment> {
+            const { handler, target } = resolveTarget(wsId, kind, key, query, true);
+            const comment = (await handler.read(target)).find((c: BaseComment) => c.id === commentId);
+            return comment ?? fail(404, 'Comment not found');
+        },
+
+        async update(wsId: string, kind: string, key: string, query: URLSearchParams, commentId: string, body: Record<string, unknown>): Promise<BaseComment> {
+            const { handler, target } = resolveTarget(wsId, kind, key, query, true);
+            const updates = Object.fromEntries(Object.entries(body ?? {}).filter(([k]) => !IMMUTABLE_FIELDS.includes(k)));
+            const out = await mutate(handler, target, commentId, (comments, i) => {
+                comments[i] = { ...comments[i], ...updates, updatedAt: new Date().toISOString() };
+                return true;
+            });
+            handler.onChange?.(target, { action: 'updated', comment: out.comment });
+            return out.comment;
+        },
+
+        async delete(wsId: string, kind: string, key: string, query: URLSearchParams, commentId: string): Promise<void> {
+            const { handler, target } = resolveTarget(wsId, kind, key, query, true);
+            let found = false;
+            await apply(handler, target, comments => {
+                const remaining = comments.filter(c => c.id !== commentId);
+                found = remaining.length < comments.length;
+                return found ? remaining : null;
+            });
+            if (!found) fail(404, 'Comment not found');
+            handler.onChange?.(target, { action: 'deleted', commentId });
+        },
+
+        async addReply(wsId: string, kind: string, key: string, query: URLSearchParams, commentId: string, body: any): Promise<{ reply: BaseReply; comment: BaseComment }> {
+            const { handler, target } = resolveTarget(wsId, kind, key, query, true);
+            const text = requireText(body?.text);
+            const out = await mutate(handler, target, commentId, (comments, i) => {
+                const now = new Date().toISOString();
+                const reply: BaseReply = { id: crypto.randomUUID(), author: body.author || 'Anonymous', text, createdAt: now, ...(body.isAI ? { isAI: true } : {}) };
+                comments[i] = { ...comments[i], replies: [...(comments[i].replies ?? []), reply], updatedAt: now };
+                return reply;
+            });
+            handler.onChange?.(target, { action: 'updated', comment: out.comment });
+            return { reply: out.result, comment: out.comment };
+        },
+
+        async updateReply(wsId: string, kind: string, key: string, query: URLSearchParams, commentId: string, replyId: string, textIn: unknown): Promise<{ reply: BaseReply; comment: BaseComment }> {
+            const { handler, target } = resolveTarget(wsId, kind, key, query, true);
+            const text = requireText(textIn);
+            const out = await mutate(handler, target, commentId, (comments, i) => {
+                const replies = comments[i].replies ?? [];
+                const r = replies.findIndex(x => x.id === replyId);
+                if (r === -1) return 'Reply not found';
+                const now = new Date().toISOString();
+                const reply = { ...replies[r], text, updatedAt: now };
+                comments[i] = { ...comments[i], replies: replies.map((x, j) => j === r ? reply : x), updatedAt: now };
+                return reply;
+            });
+            handler.onChange?.(target, { action: 'updated', comment: out.comment });
+            return { reply: out.result, comment: out.comment };
+        },
+
+        async deleteReply(wsId: string, kind: string, key: string, query: URLSearchParams, commentId: string, replyId: string): Promise<void> {
+            const { handler, target } = resolveTarget(wsId, kind, key, query, true);
+            const out = await mutate(handler, target, commentId, (comments, i) => {
+                const replies = comments[i].replies ?? [];
+                if (!replies.some(x => x.id === replyId)) return 'Reply not found';
+                comments[i] = { ...comments[i], replies: replies.filter(x => x.id !== replyId), updatedAt: new Date().toISOString() };
+                return true;
+            });
+            handler.onChange?.(target, { action: 'updated', comment: out.comment });
+        },
+
+        async askAI(wsId: string, kind: string, key: string, query: URLSearchParams, commentId: string, body: any): Promise<{ aiResponse: string; reply: BaseReply; comment: BaseComment }> {
+            const { handler, target } = resolveTarget(wsId, kind, key, query, true);
+            const comment = (await handler.read(target)).find((c: BaseComment) => c.id === commentId);
+            if (!comment) fail(404, 'Comment not found');
+            const aiResult = await invokeOneShotAI(handler.askAIPrompt(comment, { ...body, question: body?.question || DEFAULT_QUESTION }));
+            if (!aiResult.success) fail(aiResult.unavailable ? 503 : 502, aiResult.error);
+            const aiResponse = (aiResult as { response: string }).response;
+            const out = await mutate(handler, target, commentId, (comments, i) => {
+                const now = new Date().toISOString();
+                const reply: BaseReply = { id: crypto.randomUUID(), author: 'AI', text: aiResponse, createdAt: now, isAI: true };
+                comments[i] = { ...comments[i], aiResponse, replies: [...(comments[i].replies ?? []), reply], updatedAt: now } as BaseComment;
+                return reply;
+            });
+            handler.onChange?.(target, { action: 'updated', comment: out.comment });
+            return { aiResponse, reply: out.result, comment: out.comment };
+        },
+    };
+}
+
+export type CommentOps = ReturnType<typeof createCommentOps>;
+
+/** Register the shared comment routes for the given kinds (thin HTTP wrappers over {@link createCommentOps}). */
+export function registerCommentRoutes(routes: Route[], kinds: Array<CommentKindHandler<any>>): CommentOps {
+    const ops = createCommentOps(kinds);
+
+    function route(method: string, pattern: RegExp,
+        run: (q: { ws: string; kind: string; key: string | undefined; query: URLSearchParams }, req: http.IncomingMessage, res: http.ServerResponse, match: RegExpMatchArray) => Promise<void>,
         fallback: string): void {
         routes.push({
             method,
             pattern,
             handler: async (req, res, match) => {
-                const wsId = match![1];
-                const p = parse(req, res, wsId, keyRequired);
-                if (!p) return;
+                const query = new URL(req.url ?? '', 'http://x').searchParams;
                 try {
-                    await run(p.handler, { wsId, key: p.key ?? '', query: p.query }, req, res, match!, p.key);
+                    await run({ ws: match![1], kind: query.get('kind') ?? '', key: query.get('key') ?? undefined, query }, req, res, match!);
                 } catch (err) {
                     sendFailure(res, err, fallback);
                 }
             },
         });
     }
+    const body = async (req: http.IncomingMessage, res: http.ServerResponse) => parseBodyOrReject(req, res);
+    const keyOf = (q: { key: string | undefined }) => q.key as string;
 
-    route('GET', countsPattern, false, async (h, t, _req, res) => {
-        if (!h.counts) return sendError(res, 400, `Counts are not available for ${h.kind} comments`);
-        sendJSON(res, 200, { counts: await h.counts(t.wsId, t.query) });
+    route('GET', countsPattern, async (q, _req, res) => {
+        sendJSON(res, 200, { counts: await ops.counts(q.ws, q.kind, q.query) });
     }, 'Failed to retrieve comment counts');
 
-    route('GET', totalsPattern, false, async (h, t, _req, res) => {
-        if (!h.totals) return sendError(res, 400, `Totals are not available for ${h.kind} comments`);
-        sendJSON(res, 200, { totals: await h.totals(t.wsId, t.query) });
+    route('GET', totalsPattern, async (q, _req, res) => {
+        sendJSON(res, 200, { totals: await ops.totals(q.ws, q.kind, q.query) });
     }, 'Failed to retrieve comment totals');
 
-    route('POST', resolvePattern, false, async (h, t, req, res, _m, key) => {
-        const body = await parseBodyOrReject(req, res);
-        if (body === null) return;
-        const result = await h.resolve(t.wsId, key, t.query, body);
-        if (isError(result)) return sendError(res, result.status ?? 400, result.error);
-        sendJSON(res, 202, result);
+    route('POST', resolvePattern, async (q, req, res) => {
+        ops.resolveTarget(q.ws, q.kind, q.key, q.query, false);
+        const b = await body(req, res);
+        if (b === null) return;
+        sendJSON(res, 202, await ops.resolve(q.ws, q.kind, q.key, q.query, b));
     }, 'Failed to start Resolve with AI');
 
-    route('GET', collectionPattern, false, async (h, t, _req, res, _m, key) => {
-        if (key !== undefined) return sendJSON(res, 200, { comments: await (h.list ?? h.read).call(h, t) });
-        if (!h.listAll) return sendError(res, 400, 'Missing required query parameter: key');
-        sendJSON(res, 200, { comments: await h.listAll(t.wsId, t.query) });
+    route('GET', collectionPattern, async (q, _req, res) => {
+        sendJSON(res, 200, { comments: await ops.list(q.ws, q.kind, q.key, q.query) });
     }, 'Failed to retrieve comments');
 
-    route('POST', collectionPattern, false, async (h, t, req, res, _m, key) => {
-        const body = await parseBodyOrReject(req, res);
-        if (body === null) return;
-        const result = await h.create(t.wsId, key, t.query, body);
-        if (isError(result)) return sendError(res, result.status ?? 400, result.error);
-        h.onChange?.({ ...t, key: result.key }, { action: 'added', comment: result.comment });
-        sendJSON(res, 201, { comment: result.comment });
+    route('POST', collectionPattern, async (q, req, res) => {
+        ops.resolveTarget(q.ws, q.kind, q.key, q.query, false);
+        const b = await body(req, res);
+        if (b === null) return;
+        sendJSON(res, 201, { comment: (await ops.create(q.ws, q.kind, q.key, q.query, b)).comment });
     }, 'Failed to create comment');
 
-    route('GET', itemPattern, true, async (h, t, _req, res, match) => {
-        const comment = (await h.read(t)).find((c: BaseComment) => c.id === match[2]);
-        if (!comment) return sendError(res, 404, 'Comment not found');
-        sendJSON(res, 200, { comment });
+    route('GET', itemPattern, async (q, _req, res, match) => {
+        sendJSON(res, 200, { comment: await ops.get(q.ws, q.kind, keyOf(q), q.query, match[2]) });
     }, 'Failed to retrieve comment');
 
-    route('PATCH', itemPattern, true, async (h, t, req, res, match) => {
-        const body = await parseBodyOrReject(req, res);
-        if (body === null) return;
-        const updates = Object.fromEntries(Object.entries(body ?? {}).filter(([k]) => !IMMUTABLE_FIELDS.includes(k)));
-        const out = await mutate(h, t, match[2], (comments, i) => {
-            comments[i] = { ...comments[i], ...updates, updatedAt: new Date().toISOString() };
-            return true;
-        });
-        if (typeof out === 'string') return sendError(res, 404, out);
-        h.onChange?.(t, { action: 'updated', comment: out.comment });
-        sendJSON(res, 200, { comment: out.comment });
+    route('PATCH', itemPattern, async (q, req, res, match) => {
+        ops.resolveTarget(q.ws, q.kind, q.key, q.query, true);
+        const b = await body(req, res);
+        if (b === null) return;
+        sendJSON(res, 200, { comment: await ops.update(q.ws, q.kind, keyOf(q), q.query, match[2], b) });
     }, 'Failed to update comment');
 
-    route('DELETE', itemPattern, true, async (h, t, _req, res, match) => {
-        let found = false;
-        await apply(h, t, comments => {
-            const remaining = comments.filter(c => c.id !== match[2]);
-            found = remaining.length < comments.length;
-            return found ? remaining : null;
-        });
-        if (!found) return sendError(res, 404, 'Comment not found');
-        h.onChange?.(t, { action: 'deleted', commentId: match[2] });
+    route('DELETE', itemPattern, async (q, _req, res, match) => {
+        await ops.delete(q.ws, q.kind, keyOf(q), q.query, match[2]);
         res.writeHead(204);
         res.end();
     }, 'Failed to delete comment');
 
-    route('POST', repliesPattern, true, async (h, t, req, res, match) => {
-        const body = await parseBodyOrReject(req, res);
-        if (body === null) return;
-        if (!body.text || typeof body.text !== 'string' || !body.text.trim()) return sendError(res, 400, 'Missing required field: text');
-        const out = await mutate(h, t, match[2], (comments, i) => {
-            const now = new Date().toISOString();
-            const reply: BaseReply = { id: crypto.randomUUID(), author: body.author || 'Anonymous', text: body.text, createdAt: now, ...(body.isAI ? { isAI: true } : {}) };
-            comments[i] = { ...comments[i], replies: [...(comments[i].replies ?? []), reply], updatedAt: now };
-            return reply;
-        });
-        if (typeof out === 'string') return sendError(res, 404, out);
-        h.onChange?.(t, { action: 'updated', comment: out.comment });
-        sendJSON(res, 201, { reply: out.result });
+    route('POST', repliesPattern, async (q, req, res, match) => {
+        ops.resolveTarget(q.ws, q.kind, q.key, q.query, true);
+        const b = await body(req, res);
+        if (b === null) return;
+        sendJSON(res, 201, { reply: (await ops.addReply(q.ws, q.kind, keyOf(q), q.query, match[2], b)).reply });
     }, 'Failed to add reply');
 
-    route('PATCH', replyPattern, true, async (h, t, req, res, match) => {
-        const body = await parseBodyOrReject(req, res);
-        if (body === null) return;
-        if (!body.text || typeof body.text !== 'string' || !body.text.trim()) return sendError(res, 400, 'Missing required field: text');
-        const out = await mutate(h, t, match[2], (comments, i) => {
-            const replies = comments[i].replies ?? [];
-            const r = replies.findIndex(x => x.id === match[3]);
-            if (r === -1) return 'Reply not found';
-            const now = new Date().toISOString();
-            const reply = { ...replies[r], text: body.text, updatedAt: now };
-            comments[i] = { ...comments[i], replies: replies.map((x, j) => j === r ? reply : x), updatedAt: now };
-            return reply;
-        });
-        if (typeof out === 'string') return sendError(res, 404, out);
-        h.onChange?.(t, { action: 'updated', comment: out.comment });
-        sendJSON(res, 200, { reply: out.result });
+    route('PATCH', replyPattern, async (q, req, res, match) => {
+        ops.resolveTarget(q.ws, q.kind, q.key, q.query, true);
+        const b = await body(req, res);
+        if (b === null) return;
+        sendJSON(res, 200, { reply: (await ops.updateReply(q.ws, q.kind, keyOf(q), q.query, match[2], match[3], b.text)).reply });
     }, 'Failed to update reply');
 
-    route('DELETE', replyPattern, true, async (h, t, _req, res, match) => {
-        const out = await mutate(h, t, match[2], (comments, i) => {
-            const replies = comments[i].replies ?? [];
-            if (!replies.some(x => x.id === match[3])) return 'Reply not found';
-            comments[i] = { ...comments[i], replies: replies.filter(x => x.id !== match[3]), updatedAt: new Date().toISOString() };
-            return true;
-        });
-        if (typeof out === 'string') return sendError(res, 404, out);
-        h.onChange?.(t, { action: 'updated', comment: out.comment });
+    route('DELETE', replyPattern, async (q, _req, res, match) => {
+        await ops.deleteReply(q.ws, q.kind, keyOf(q), q.query, match[2], match[3]);
         res.writeHead(204);
         res.end();
     }, 'Failed to delete reply');
 
-    route('POST', askAiPattern, true, async (h, t, req, res, match) => {
-        const body = await parseBodyOrReject(req, res);
-        if (body === null) return;
-        const comment = (await h.read(t)).find((c: BaseComment) => c.id === match[2]);
-        if (!comment) return sendError(res, 404, 'Comment not found');
-
-        const aiResult = await invokeOneShotAI(h.askAIPrompt(comment, { ...body, question: body.question || DEFAULT_QUESTION }));
-        if (!aiResult.success) return sendError(res, aiResult.unavailable ? 503 : 502, aiResult.error);
-        const aiResponse = aiResult.response;
-
-        const out = await mutate(h, t, match[2], (comments, i) => {
-            const now = new Date().toISOString();
-            const reply: BaseReply = { id: crypto.randomUUID(), author: 'AI', text: aiResponse, createdAt: now, isAI: true };
-            comments[i] = { ...comments[i], aiResponse, replies: [...(comments[i].replies ?? []), reply], updatedAt: now } as BaseComment;
-            return reply;
-        });
-        if (typeof out === 'string') return sendError(res, 404, out);
-        h.onChange?.(t, { action: 'updated', comment: out.comment });
-        sendJSON(res, 200, { aiResponse, reply: out.result });
+    route('POST', askAiPattern, async (q, req, res, match) => {
+        ops.resolveTarget(q.ws, q.kind, q.key, q.query, true);
+        const b = await body(req, res);
+        if (b === null) return;
+        const out = await ops.askAI(q.ws, q.kind, keyOf(q), q.query, match[2], b);
+        sendJSON(res, 200, { aiResponse: out.aiResponse, reply: out.reply });
     }, 'Failed to process AI request');
+
+    return ops;
 }
