@@ -4,6 +4,7 @@
  */
 
 import { createChatReadOps, type ChatReadOps } from '../processes/chat-read-ops';
+import { createChatActivityWatch, type ChatActivityWatch } from '../rpc/chat-activity';
 import { EnvironmentStore } from '../environments/environment-store';
 import { getOrCreateServerIdentity } from '../servers/server-identity';
 import * as fs from 'fs';
@@ -303,6 +304,7 @@ export interface RpcRouteDeps {
     pullRequestActions: PullRequestActions;
     extensions: ExtensionServiceDeps;
     chatReads: ChatReadOps;
+    chatActivity: ChatActivityWatch;
     dreams: DreamOps;
     stats: StatsOps;
     promptSuggestions: PromptSuggestionOps;
@@ -1537,6 +1539,7 @@ export function registerAllRoutes(routes: Route[], opts: RegisterRoutesOptions):
         teamsIc3OwnCommands, teamsReactions, canvasMutations, remoteServerRuntime,
         rpc: {
             chatReads: createChatReadOps({ store, bridge, dataDir, botControlEnabled: () => getLiveFeatureFlags().botManagedConversationsEnabled === true }),
+            chatActivity: createChatActivityWatch({ store, botManagedConversationsEnabled: () => getLiveFeatureFlags().botManagedConversationsEnabled === true }),
             dreams: dreamOps,
             stats: statsOps,
             promptSuggestions,

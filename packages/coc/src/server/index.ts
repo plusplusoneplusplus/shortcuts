@@ -1037,7 +1037,7 @@ export async function createExecutionServer(options: ExecutionServerOptions = {}
             stats: rpcDeps.stats,
         });
         const projectRpc = registerProjectService(router, rpcDeps.projects);
-        const chatRpc = registerChatService(router, { dataDir, store, getLocalBaseUrl: () => localBaseUrl, pullRequests: createChatPullRequests({ store, dataDir }), chatUpdates: rpcDeps.chatUpdates, chatActions: rpcDeps.chatActions, skills: rpcDeps.extensions.skills, promptSuggestions: rpcDeps.promptSuggestions, reads: rpcDeps.chatReads });
+        const chatRpc = registerChatService(router, { dataDir, store, getLocalBaseUrl: () => localBaseUrl, pullRequests: createChatPullRequests({ store, dataDir }), chatUpdates: rpcDeps.chatUpdates, chatActions: rpcDeps.chatActions, skills: rpcDeps.extensions.skills, promptSuggestions: rpcDeps.promptSuggestions, reads: rpcDeps.chatReads, activity: rpcDeps.chatActivity });
         registerDocumentService(router, { store, getLocalBaseUrl: () => localBaseUrl, notes: notesFileOps });
         registerAutomationService(router, { dataDir, store, manager: scheduleManager, chats: createChatAutomations(rpcDeps.chatAutomations), dreams: rpcDeps.dreams });
         const messagingRpc = registerMessagingService(router, teamsChats);

@@ -82,3 +82,50 @@ export async function routeChatTurns(page: Page, match: ChatMatch, turns: TurnIn
         await route.fulfill({ status: 200, contentType: 'application/json', json: toJson(ListMessagesResponseSchema, answer) });
     });
 }
+
+// ---------------------------------------------------------------------------
+// Live chat activity (EventService.Watch with a chat `activity` subscription),
+// which replaced the `/api/processes/:id/stream` SSE route.
+// ---------------------------------------------------------------------------
+
+/** URL glob of the one live-update stream. */
+export const WATCH_ROUTE = '**/rpc/coc.v1.EventService/Watch';
+
+/** The chat subscription of a Watch request (its body is one enveloped JSON message), if any. */
+export function watchedChat(route: Route): { chatId: string; warmOnly: boolean } | undefined {
+    const raw = route.request().postDataBuffer();
+    if (!raw || raw.length < 5) {return undefined;}
+    try {
+        const body = JSON.parse(raw.subarray(5).toString('utf8'));
+        const chat = body.subscriptions?.find((s: any) => s.chat?.activity)?.chat;
+        return chat ? { chatId: chat.chatId, warmOnly: chat.warmOnly === true } : undefined;
+    } catch { return undefined; }
+}
+
+/** A Connect JSON server-stream body carrying these chat activity events (and an end frame when `end`). */
+export function chatActivityBody(events: { kind: string; data: Record<string, unknown> }[], end = true): Buffer {
+    const frame = (flags: number, body: unknown) => {
+        const json = Buffer.from(JSON.stringify(body), 'utf8');
+        const head = Buffer.alloc(5);
+        head[0] = flags;
+        head.writeUInt32BE(json.length, 1);
+        return Buffer.concat([head, json]);
+    };
+    return Buffer.concat([
+        frame(0, { heartbeat: true }),
+        ...events.map(e => frame(0, { subscriptionId: 'chat', activity: e })),
+        ...(end ? [frame(2, {})] : []),
+    ]);
+}
+
+/** Answer the main (not warm-only) activity stream of matching chats with these events. */
+export async function routeChatActivity(page: Page, match: ChatMatch, events: { kind: string; data: Record<string, unknown> }[]): Promise<void> {
+    await page.route(WATCH_ROUTE, async route => {
+        const chat = watchedChat(route);
+        if (!chat || chat.warmOnly || !matches(match, chat.chatId)) {
+            await route.fallback();
+            return;
+        }
+        await route.fulfill({ status: 200, contentType: 'application/connect+json', body: chatActivityBody(events, false) });
+    });
+}

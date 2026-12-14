@@ -53,6 +53,14 @@ The browser opens `EventSource("GET /api/processes/{processId}/stream")`; the se
 and status for ONE process. It closes when the process completes or the browser navigates away.
 Under HTTP/1.1 each SSE is its own TCP connection; under HTTP/2 they multiplex.
 
+The dashboard now reads this stream over RPC: `api/chatStream.ts` `openChatStream` opens
+`EventService.Watch` with a chat subscription `{activity: true}` (`warmOnly` for the warm dot)
+and returns an EventSource-like object, so `useChatSSE` / `useWarmClientStatus` keep their
+`addEventListener(kind, …)` handlers. Each `ChatActivity {kind, data}` is one SSE event. Both
+transports run `streamChatActivity` (`streaming/sse-handler.ts`) through a sink, so the events
+match; `rpc/chat-activity.ts` adapts the sink to the RPC stream. The SSE route stays until the
+chat REST reads are deleted.
+
 `chunk` events carry token-sized deltas. Each provider asks for them: Claude sets
 `includePartialMessages` and `ClaudePartialTextStream` turns main-agent `stream_event` text
 deltas into chunks, then skips the finished message's already-streamed text. Copilot sessions get
