@@ -43,8 +43,13 @@ export interface CodexAppServerThreadOptions {
 
 type CodexAppServerInput = string | Array<{ type: 'text'; text: string } | { type: 'local_image'; path: string }>;
 
-/** Exec-style events, as `@openai/codex-sdk` streams them. */
+/**
+ * Exec-style events, as `@openai/codex-sdk` streams them, plus
+ * `agent_message.delta`: app-server's token-by-token reply text, which exec
+ * never reports (it only sends the completed agent_message).
+ */
 export type CodexAppServerEvent =
+    | { type: 'agent_message.delta'; item_id: string; delta: string }
     | { type: 'thread.started'; thread_id: string }
     | { type: 'turn.completed'; usage?: { input_tokens?: number; cached_input_tokens?: number; output_tokens?: number; reasoning_output_tokens?: number } }
     | { type: 'turn.failed'; error?: { message?: string } }
@@ -444,6 +449,11 @@ export class CodexAppServerClient {
                         break;
                     case 'item/completed':
                         yield { type: 'item.completed', item: toExecItem(params.item) };
+                        break;
+                    case 'item/agentMessage/delta':
+                        if (typeof params.delta === 'string' && params.delta && typeof params.itemId === 'string') {
+                            yield { type: 'agent_message.delta', item_id: params.itemId, delta: params.delta };
+                        }
                         break;
                     case 'turn/plan/updated': {
                         const items = (Array.isArray(params.plan) ? params.plan : [])

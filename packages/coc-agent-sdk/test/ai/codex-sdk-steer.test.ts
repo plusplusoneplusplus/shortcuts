@@ -63,6 +63,22 @@ describe('CodexSDKService steering', () => {
         });
     }
 
+    it('streams reply text token by token without repeating completed messages', async () => {
+        svc = makeService();
+        const streamed: string[] = [];
+        const result = await svc.sendMessage({
+            prompt: 'stream please',
+            workingDirectory: os.tmpdir(),
+            onStreamingChunk: (chunk) => { streamed.push(chunk); },
+        });
+        expect(result.success).toBe(true);
+        // Deltas arrive as they are; the second message gets a block
+        // separator and only the tail its deltas missed; the unstreamed final
+        // message comes whole.
+        expect(streamed.filter(c => c !== '')).toEqual(['Hel', 'lo', '\n\nWorld', '!', '\n\ndone']);
+        expect(result.response).toBe('Hello\n\nWorld!\n\ndone');
+    });
+
     it('refuses to steer an unknown session', async () => {
         svc = makeService();
         expect(await svc.steerSession('nope', 'x')).toBe(false);

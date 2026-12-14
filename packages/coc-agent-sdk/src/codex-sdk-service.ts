@@ -229,7 +229,9 @@ interface CodexItemEvent {
     };
 }
 
-type CodexThreadEvent = CodexThreadStartedEvent | CodexTurnCompletedEvent | CodexTurnFailedEvent | CodexErrorEvent | CodexItemEvent;
+/** Reply text streamed token by token (app-server only). */
+interface CodexAgentMessageDeltaEvent { type: 'agent_message.delta'; item_id: string; delta: string }
+type CodexThreadEvent = CodexThreadStartedEvent | CodexTurnCompletedEvent | CodexTurnFailedEvent | CodexErrorEvent | CodexItemEvent | CodexAgentMessageDeltaEvent;
 type CodexToolPhase = 'started' | 'updated' | 'completed';
 interface NormalizedCodexToolItem {
     id: string;
@@ -1464,6 +1466,8 @@ export class CodexSDKService implements ISDKService {
             if (thread.id) notifySessionCreated(thread.id);
 
             const chunks: string[] = [];
+            /** Reply text already streamed per agent_message item id. */
+            const streamedAgentMessages = new Map<string, string>();
             let tokenUsage: TokenUsage | undefined;
             await fileChangeDiffTracker.initialize();
             await compactionWatcher.begin(Boolean(options.sessionId));
@@ -1513,9 +1517,34 @@ export class CodexSDKService implements ISDKService {
                     await this.handleCodexToolItem(event.item, 'updated', options, toolCalls, startedToolCalls, completedToolCalls, fileChangeDiffTracker);
                     continue;
                 }
+                if (event.type === 'agent_message.delta') {
+                    // app-server streams reply text token by token. The first
+                    // delta of an item gets the same block separator a
+                    // completed agent_message would.
+                    const streamedItem = streamedAgentMessages.get(event.item_id);
+                    const text = streamedItem === undefined
+                        ? separateTextBlock(chunks[chunks.length - 1], event.delta)
+                        : event.delta;
+                    streamedAgentMessages.set(event.item_id, (streamedItem ?? '') + event.delta);
+                    chunks.push(text);
+                    options.onStreamingChunk?.(text);
+                    continue;
+                }
                 if (event.type === 'item.completed') {
                     if ((event.item?.type === 'agent_message' || event.item?.type === 'agentMessage') && event.item.text) {
-                        const text = separateTextBlock(chunks[chunks.length - 1], event.item.text);
+                        const finalText = String(event.item.text);
+                        const streamedText = event.item.id ? streamedAgentMessages.get(String(event.item.id)) : undefined;
+                        if (streamedText !== undefined) {
+                            // Already streamed as deltas: emit only a tail the
+                            // deltas missed, never the whole message again.
+                            if (finalText.startsWith(streamedText) && finalText.length > streamedText.length) {
+                                const tail = finalText.slice(streamedText.length);
+                                chunks.push(tail);
+                                options.onStreamingChunk?.(tail);
+                            }
+                            continue;
+                        }
+                        const text = separateTextBlock(chunks[chunks.length - 1], finalText);
                         chunks.push(text);
                         options.onStreamingChunk?.(text);
                         continue;

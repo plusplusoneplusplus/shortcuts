@@ -111,6 +111,17 @@ describe('CodexAppServerClient', () => {
         expect(out[out.length - 1].type).toBe('turn.completed');
     });
 
+    it('forwards agentMessage deltas as agent_message.delta events', async () => {
+        const thread = makeClient().startThread({ workingDirectory: os.tmpdir() });
+        const { events } = await thread.runStreamed('stream');
+        const seen = (await collect(events)).filter(e => e.type === 'agent_message.delta');
+        expect(seen).toEqual([
+            { type: 'agent_message.delta', item_id: expect.any(String), delta: 'Hel' },
+            { type: 'agent_message.delta', item_id: expect.any(String), delta: 'lo' },
+            { type: 'agent_message.delta', item_id: expect.any(String), delta: 'World' },
+        ]);
+    });
+
     it('reports a failed turn as turn.failed', async () => {
         const out = await collect((await makeClient().startThread().runStreamed('fail please')).events);
         expect(out[out.length - 1]).toEqual({ type: 'turn.failed', error: { message: 'model refused' } });

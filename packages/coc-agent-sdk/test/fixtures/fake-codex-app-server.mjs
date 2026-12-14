@@ -16,6 +16,14 @@ const active = new Map(); // threadId -> turnId (held turns)
 const loaded = new Set();
 const textOf = (input) => input.filter(p => p.type === 'text').map(p => p.text).join(' ');
 
+/** An agentMessage streamed as deltas; `text` may be longer than the deltas. */
+function streamMessage(threadId, turnId, deltas, text) {
+    const id = `msg-${++itemSeq}`;
+    notify('item/started', { threadId, turnId, item: { type: 'agentMessage', id, text: '' } });
+    for (const delta of deltas) notify('item/agentMessage/delta', { threadId, turnId, itemId: id, delta });
+    notify('item/completed', { threadId, turnId, item: { type: 'agentMessage', id, text } });
+}
+
 function finish(threadId, turnId, text) {
     const id = `msg-${++itemSeq}`;
     notify('item/started', { threadId, turnId, item: { type: 'agentMessage', id, text: '' } });
@@ -59,6 +67,12 @@ readline.createInterface({ input: process.stdin }).on('line', (line) => {
                 notify('item/started', { threadId, turnId, item: { ...item, status: 'inProgress' } });
                 notify('item/completed', { threadId, turnId, item });
                 notify('turn/plan/updated', { threadId, turnId, explanation: null, plan: [{ step: 'write a.txt', status: 'completed' }, { step: 'test', status: 'pending' }] });
+            }
+            if (text.includes('stream')) {
+                streamMessage(threadId, turnId, ['Hel', 'lo'], 'Hello');
+                // The completed text carries a tail the deltas missed.
+                streamMessage(threadId, turnId, ['World'], 'World!');
+                return finish(threadId, turnId, 'done');
             }
             if (text.includes('wait')) { active.set(threadId, turnId); return; }
             return finish(threadId, turnId, `echo: ${text}`);
