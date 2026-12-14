@@ -64,6 +64,7 @@ const GUARDED_FEATURE_TABS: { tab: FeatureSettingTab; label: string }[] = [
     { tab: 'appearance', label: 'Interface features' },
     { tab: 'features', label: 'Workspace features' },
     { tab: 'integrations', label: 'Integration features' },
+    { tab: 'teamsMessages', label: 'Messages setting' },
     { tab: 'teams', label: 'Teams features' },
     { tab: 'browser', label: 'Browser features' },
     { tab: 'sandboxes', label: 'Sandbox settings' },
@@ -294,7 +295,7 @@ export function AdminPanel() {
     const dreamsTarget: AdminSaveShortcutTarget = { dirty: dreams.dreamsDirty, saving: dreams.dreamsSaving, onSave: dreams.handleSaveDreams };
     const saveShortcutTargets: AdminSaveShortcutTarget[] | null = searching
         // Search results span every section, so Ctrl/Cmd+S saves them all.
-        ? [...Object.values(settingsSaveTargets).flat(), featureTarget('browser'), featureTarget('sandboxes'), featureTarget('voice'), featureTarget('teams'), dreamsTarget, { dirty: serverRuntime.serverNameDirty, saving: serverRuntime.serverNameSaving, onSave: serverRuntime.handleSaveServerName }]
+        ? [...Object.values(settingsSaveTargets).flat(), featureTarget('browser'), featureTarget('sandboxes'), featureTarget('voice'), featureTarget('teamsMessages'), featureTarget('teams'), dreamsTarget, { dirty: serverRuntime.serverNameDirty, saving: serverRuntime.serverNameSaving, onSave: serverRuntime.handleSaveServerName }]
         : activeTab === 'settings' && !isToolEmbedded && settingsSubTab !== 'advanced'
             ? settingsSaveTargets[settingsSubTab]
             : activeTab === 'server' && !isToolEmbedded
@@ -303,7 +304,7 @@ export function AdminPanel() {
                 // desktop browser preferences save immediately; Ctrl/Cmd+S only
                 // saves those pages' registry feature toggles.
                 : activeTab === 'messaging' && !isToolEmbedded
-                    ? [featureTarget('teams')]
+                    ? [featureTarget('teamsMessages'), featureTarget('teams')]
                     : activeTab === 'browser' && !isToolEmbedded
                         ? [featureTarget('browser')]
                         : activeTab === 'sandboxes' && !isToolEmbedded
@@ -493,6 +494,12 @@ export function AdminPanel() {
         'voice',
         'Voice dictation',
         'Turn on the mic button and pick the transcription engine.',
+    );
+    const renderMessagesToggle = () => renderTabFeatures(
+        'teamsMessages',
+        'Messages',
+        'Turn the Teams chats Messages view on or off for this server. When off, CoC does not sync or watch your Teams chats.',
+        'admin-teams-messages-card',
     );
     const renderTeamsFeatures = () => renderTabFeatures(
         'teams',
@@ -921,6 +928,7 @@ export function AdminPanel() {
                                         {renderVoiceFeatures()}
                                     </AdminSearchSection>
                                     <AdminSearchSection label={getAdminTabLabel('messaging', isContainerMode())} data-testid="admin-settings-search-section-teams">
+                                        {renderMessagesToggle()}
                                         {renderTeamsFeatures()}
                                     </AdminSearchSection>
                                     <AdminSearchSection label="Dreams" data-testid="admin-settings-search-section-dreams">
@@ -1103,6 +1111,8 @@ export function AdminPanel() {
                                     <IMSettingsSection />
                                 </Suspense>
                             )}
+                            {/* Messages on/off sits above the connection card so it's the first thing on the page. */}
+                            {activeTab === 'messaging' && !configLoading && !configError && renderMessagesToggle()}
                             {activeTab === 'messaging' && !isContainerMode() && (
                                 <Suspense fallback={<div className="ar-section ar-hstack ar-muted"><Spinner size="sm" /> Loading…</div>}>
                                     <TeamsConnectionCard>

@@ -1024,7 +1024,9 @@ export async function createExecutionServer(options: ExecutionServerOptions = {}
         startProjectThread: sendToConversationRuntime?.projectThreads
             ? request => sendToConversationRuntime!.projectThreads!.start({ ...request, mode: request.mode === 'ask' ? 'ask' : 'autopilot' }) : undefined,
     });
-    const teamsChats = new TeamsChatsRuntime({ teams: teamsMessagingManager, dataDir });
+    const teamsMessagesEnabled = () => runtimeConfigService.config.features?.teamsMessages !== false;
+    const teamsChats = new TeamsChatsRuntime({ teams: teamsMessagingManager, dataDir, enabled: teamsMessagesEnabled() });
+    runtimeConfigService.onChange(() => teamsChats.setEnabled(teamsMessagesEnabled()));
     const notesFileOps = createNotesFileOps({ store, dataDir, searchService: notesSearchService });
     const handleRpc = createRpcHandler(router => {
         registerServerService(router, {
