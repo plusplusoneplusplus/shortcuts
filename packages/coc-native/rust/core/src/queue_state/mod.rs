@@ -1,24 +1,27 @@
 //! The task queue's scheduling state: the queue-wide and autopilot pauses and
 //! their deadlines, the cooldowns between tasks, drain mode, paused
-//! repositories, and which conversations running or still-settling tasks own.
+//! repositories and why each was paused, and which conversations running or
+//! still-settling tasks own.
 //!
 //! It also holds the repository gates ([`RepoGates`], in [`gates`]): which
 //! implement-plan chain each repository lets through, with the chain's PR
-//! progress; and the queue order and running set ([`QueueOrder`], in
-//! [`order`]): each queued and running task's scheduling fields and status.
+//! progress; the queue order and running set ([`QueueOrder`], in [`order`]):
+//! each queued and running task's scheduling fields and status; and the
+//! history ([`QueueHistory`], in [`history`]): finished tasks' ids and
+//! statuses, newest first, trimmed to the manager's cap.
 //!
 //! forge's `TaskQueueManager` holds one [`TaskQueueState`] per queue. The
 //! manager keeps the task objects (callers hold and mutate them by
-//! reference) keyed by the order's keys, history, pause reasons (persisted
-//! metadata), and the change events; it re-syncs an item here whenever it
-//! changes a field the scheduler reads, and asks this state whether a call
-//! changed anything before emitting. The decisions ([`pick_next`],
-//! [`task_delay_until`], [`sweep_expiries`], admission links, insertion and
-//! gate promotion) read the stored order and their context from here, so the
-//! manager no longer projects the queue on every call. Pinned to the
-//! TypeScript it replaced by `tests/fixtures/queue_state/golden.json`,
-//! `tests/fixtures/queue_gates/golden.json` and
-//! `tests/fixtures/queue_order/golden.json`.
+//! reference) keyed by the order's and history's keys, and the change
+//! events; it re-syncs an item here whenever it changes a field the
+//! scheduler reads, and asks this state whether a call changed anything
+//! before emitting. The decisions ([`pick_next`], [`task_delay_until`],
+//! [`sweep_expiries`], admission links, insertion and gate promotion) read
+//! the stored order and their context from here. Pinned to the TypeScript
+//! it replaced by `tests/fixtures/queue_state/golden.json`,
+//! `tests/fixtures/queue_gates/golden.json`,
+//! `tests/fixtures/queue_order/golden.json` and
+//! `tests/fixtures/queue_history/golden.json`.
 //!
 //! Collections keep JavaScript's `Set` and `Map` insertion order: a re-added
 //! repository goes last, a re-reserved task keeps its place.
@@ -28,9 +31,11 @@
 //! [`sweep_expiries`]: crate::queue_scheduler::sweep_expiries
 
 pub mod gates;
+pub mod history;
 pub mod order;
 
 pub use gates::{GateField, PrGateProgress, RepoGate, RepoGateUpdate, RepoGates};
+pub use history::{HistoryAdd, HistoryEntry, QueueHistory};
 pub use order::{ItemKind, QueueOrder};
 
 use crate::queue_scheduler::{
@@ -63,13 +68,15 @@ pub struct QueueStateSnapshot {
     pub execution_reservations: Vec<(String, String)>,
 }
 
-/// The queue's scheduling state, repository gates and order. See the
-/// module docs.
+/// The queue's scheduling state, repository gates, order and history. See
+/// the module docs.
 #[derive(Clone, Debug, Default, PartialEq)]
 pub struct TaskQueueState {
     s: QueueStateSnapshot,
     gates: RepoGates,
     order: QueueOrder,
+    /// `(repoId, reason)` in `Map` order; the reason is the caller's JSON.
+    pause_reasons: Vec<(String, String)>,
 }
 
 /// A finite instant, or `None`: a non-finite deadline means a manual pause.
@@ -98,9 +105,14 @@ impl TaskQueueState {
         self.s = snapshot;
     }
 
-    /// Back to a fresh queue's state, gates and order included.
+    /// Back to a fresh queue's state, gates, order and history included.
+    /// The history's cap and the pause reasons stay, as the manager's
+    /// `reset()` left them.
     pub fn reset(&mut self) {
-        *self = Self::default();
+        let (keep, max_size) = self.order.history().limits();
+        let pause_reasons = std::mem::take(&mut self.pause_reasons);
+        *self = Self { pause_reasons, ..Self::default() };
+        self.order.history_mut().configure(keep, max_size);
     }
 
     pub fn gates(&self) -> &RepoGates {
@@ -117,6 +129,14 @@ impl TaskQueueState {
 
     pub fn order_mut(&mut self) -> &mut QueueOrder {
         &mut self.order
+    }
+
+    pub fn history(&self) -> &QueueHistory {
+        self.order.history()
+    }
+
+    pub fn history_mut(&mut self) -> &mut QueueHistory {
+        self.order.history_mut()
     }
 
     // ---- queue-wide pause ----------------------------------------------
@@ -284,20 +304,45 @@ impl TaskQueueState {
 
     // ---- paused repositories ---------------------------------------------
 
-    /// Hold a repository's tasks. Whether it was not paused already.
-    pub fn pause_repo(&mut self, repo_id: &str) -> bool {
+    /// Hold a repository's tasks, recording `reason` (JSON) when it was not
+    /// paused already. Whether it was not paused already: pausing again
+    /// keeps the first reason.
+    pub fn pause_repo(&mut self, repo_id: &str, reason: Option<&str>) -> bool {
         if self.is_repo_paused(repo_id) {
             return false;
         }
         self.s.paused_repos.push(repo_id.to_owned());
+        if let Some(reason) = reason {
+            match self.pause_reasons.iter_mut().find(|(r, _)| r == repo_id) {
+                Some((_, slot)) => *slot = reason.to_owned(),
+                None => self.pause_reasons.push((repo_id.to_owned(), reason.to_owned())),
+            }
+        }
         true
     }
 
-    /// Release a repository. Whether it was paused.
+    /// Release a repository and drop its pause reason. Whether it was
+    /// paused; a reason outliving its pause (after [`Self::reset`]) stays
+    /// until the repository is paused and resumed again.
     pub fn resume_repo(&mut self, repo_id: &str) -> bool {
         let before = self.s.paused_repos.len();
         self.s.paused_repos.retain(|r| r != repo_id);
-        self.s.paused_repos.len() != before
+        let changed = self.s.paused_repos.len() != before;
+        if changed {
+            self.pause_reasons.retain(|(r, _)| r != repo_id);
+        }
+        changed
+    }
+
+    /// Why the repository was paused, as the caller's JSON.
+    pub fn pause_reason(&self, repo_id: &str) -> Option<&str> {
+        self.pause_reasons.iter().find(|(r, _)| r == repo_id).map(|(_, reason)| reason.as_str())
+    }
+
+    /// Every pause reason, in `Map` order: the first is the one `getStats()`
+    /// reports.
+    pub fn pause_reasons(&self) -> &[(String, String)] {
+        &self.pause_reasons
     }
 
     pub fn is_repo_paused(&self, repo_id: &str) -> bool {
@@ -457,11 +502,11 @@ mod tests {
     #[test]
     fn collections_keep_javascript_insertion_order() {
         let mut s = TaskQueueState::new();
-        assert!(s.pause_repo("b"));
-        assert!(s.pause_repo("a"));
-        assert!(!s.pause_repo("b"));
+        assert!(s.pause_repo("b", None));
+        assert!(s.pause_repo("a", None));
+        assert!(!s.pause_repo("b", None));
         assert!(s.resume_repo("b"));
-        assert!(s.pause_repo("b"));
+        assert!(s.pause_repo("b", None));
         assert_eq!(s.paused_repos(), ["a", "b"]);
         s.begin_execution("t1", "p1");
         s.begin_execution("t2", "p2");
@@ -501,5 +546,26 @@ mod tests {
         s.gates_mut().activate("r", "c", "t");
         s.reset();
         assert_eq!(s, TaskQueueState::new());
+    }
+
+    #[test]
+    fn pause_reasons_keep_the_first_and_survive_reset() {
+        let mut s = TaskQueueState::new();
+        s.history_mut().configure(true, 2.0);
+        assert!(s.pause_repo("r1", Some("1")));
+        assert!(!s.pause_repo("r1", Some("ignored")));
+        assert!(s.pause_repo("r2", Some("2")));
+        assert_eq!(s.pause_reason("r1"), Some("1"));
+        s.history_mut().add("t", None);
+        s.reset();
+        assert!(s.paused_repos().is_empty());
+        assert!(s.history().is_empty());
+        assert_eq!(s.history().limits(), (true, 2.0));
+        assert_eq!(s.pause_reasons().len(), 2);
+        // Not paused, so nothing is resumed and the reason stays.
+        assert!(!s.resume_repo("r1"));
+        assert!(s.pause_repo("r1", None));
+        assert!(s.resume_repo("r1"));
+        assert_eq!(s.pause_reasons(), [("r2".to_owned(), "2".to_owned())]);
     }
 }

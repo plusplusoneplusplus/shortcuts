@@ -1,19 +1,22 @@
 /**
  * The task queue's scheduling state: the queue-wide and autopilot pauses and
- * their deadlines, cooldowns between tasks, drain mode, paused repositories,
- * the conversations running or still-settling tasks own, the repository
- * gates (which implement-plan chain each repository lets through, with its PR
- * progress), and the queue order and running set (each item's scheduling
- * fields and status).
+ * their deadlines, cooldowns between tasks, drain mode, paused repositories
+ * and why each was paused, the conversations running or still-settling tasks
+ * own, the repository gates (which implement-plan chain each repository lets
+ * through, with its PR progress), the queue order and running set (each
+ * item's scheduling fields and status), and the history (each finished
+ * task's id and status, newest first, trimmed to the manager's cap).
  *
  * forge's `TaskQueueManager` holds one {@link NativeTaskQueueState}. The
- * manager keeps the task objects, keyed by the key each queued item gets
- * here, plus history, pause reasons and the change events; it re-syncs an
- * item whenever it changes a field the scheduler reads. Mutators answer
- * whether anything changed so it emits only then. Pinned to the TypeScript it
+ * manager keeps the task objects, keyed by the key each queued item or
+ * history entry gets here, and the change events; it re-syncs an item
+ * whenever it changes a field the scheduler reads. Mutators answer whether
+ * anything changed so it emits only then. Pinned to the TypeScript it
  * replaced by `rust/core/tests/fixtures/queue_state/golden.json`,
- * `queue_gates/golden.json` and `queue_order/golden.json`. There is no
- * JavaScript fallback.
+ * `queue_gates/golden.json`, `queue_order/golden.json` and
+ * `queue_history/golden.json`. There is no JavaScript fallback.
+ *
+ * Pause reasons are stored as JSON and come back as fresh copies.
  *
  * Gates come back as plain objects shaped as the manager's records were:
  * their own keys in the order they were first set, a key assigned
@@ -25,12 +28,11 @@
 
 import { loadNativeAddon, nativeAddonStatus, NativeAddonLoadError } from './loader';
 import type * as Bindings from './native-bindings';
-import type {
-    NativeQueueDelayScope,
-    NativeQueueSchedulerEntry,
-    NativeQueueSchedulerSweep,
-} from './queue-scheduler';
 import type { NativeAddonStatus } from './types';
+
+/** One queue item's scheduling fields. A pause marker sets only `marker` and `id`. */
+export type NativeQueueSchedulerEntry = Bindings.QueueSchedulerEntry;
+export type NativeQueueDelayScope = 'all' | 'autopilot';
 
 export type NativeQueueStateSnapshot = Bindings.QueueStateSnapshot;
 export type NativeQueueStateReservation = Bindings.QueueStateReservation;
@@ -38,6 +40,8 @@ export type NativeQueueStateReservation = Bindings.QueueStateReservation;
 export type NativeQueueOrderSlot = Bindings.QueueOrderSlot;
 export type NativeQueueOrderItem = Bindings.QueueOrderItem;
 export type NativeQueueHistoryStatus = Bindings.QueueHistoryStatus;
+export type NativeQueueHistoryItem = Bindings.QueueHistoryItem;
+export type NativeQueueHistoryAdd = Bindings.QueueHistoryAdd;
 export type NativeQueueOrderAdmission = Bindings.QueueOrderAdmission;
 export type NativeQueueOrderSweep = Bindings.QueueOrderSweep;
 /** What a lookup by id matches. */
@@ -68,10 +72,10 @@ export interface NativeQueueStateAddon {
     NativeTaskQueueStateHandle: typeof Bindings.NativeTaskQueueStateHandle;
 }
 
-/** The handle, from a binary new enough to hold the queue order. */
+/** The handle, from a binary new enough to hold the history. */
 function isQueueStateAddon(addon: unknown): addon is NativeQueueStateAddon {
     const handle = (addon as NativeQueueStateAddon | null)?.NativeTaskQueueStateHandle;
-    return typeof handle === 'function' && typeof handle.prototype?.pickQueued === 'function';
+    return typeof handle === 'function' && typeof handle.prototype?.addHistory === 'function';
 }
 
 /** Throws {@link NativeAddonLoadError} for a missing, unloadable or capability-stale binary. */
@@ -131,7 +135,7 @@ export class NativeTaskQueueState {
         this.handle.restore(snapshot);
     }
 
-    /** Back to a fresh queue's state, gates included. */
+    /** Back to a fresh queue's state, gates, order and history included; the history's cap and the pause reasons stay. */
     public reset(): void {
         this.handle.reset();
     }
@@ -189,16 +193,6 @@ export class NativeTaskQueueState {
         return this.handle.taskDelayArmed(scope);
     }
 
-    /** When the scope's cooldown elapses over `queue`, or `undefined`. */
-    public taskDelayUntil(scope: NativeQueueDelayScope, queue: NativeQueueSchedulerEntry[], now: number): number | undefined {
-        return opt(this.handle.taskDelayUntil(scope, queue, now));
-    }
-
-    /** Release a pending cooldown. Whether one was pending. */
-    public skipTaskDelay(scope: NativeQueueDelayScope, queue: NativeQueueSchedulerEntry[], now: number): boolean {
-        return this.handle.skipTaskDelay(scope, queue, now);
-    }
-
     /** A task ended at `now`; `exclusive` also starts the autopilot clock. */
     public recordTaskEnd(now: number, exclusive: boolean): void {
         this.handle.recordTaskEnd(now, exclusive);
@@ -216,12 +210,16 @@ export class NativeTaskQueueState {
         return this.handle.isDraining();
     }
 
-    /** Whether the repository was newly paused. */
-    public pauseRepo(repoId: string): boolean {
-        return this.handle.pauseRepo(repoId);
+    /**
+     * Whether the repository was newly paused; only then is `reason`
+     * recorded (as `JSON.stringify` writes it), replacing a reason that
+     * outlived a reset.
+     */
+    public pauseRepo(repoId: string, reason?: unknown): boolean {
+        return this.handle.pauseRepo(repoId, reason === undefined ? undefined : JSON.stringify(reason));
     }
 
-    /** Whether the repository was paused. */
+    /** Whether the repository was paused; only then is its reason dropped. */
     public resumeRepo(repoId: string): boolean {
         return this.handle.resumeRepo(repoId);
     }
@@ -233,6 +231,17 @@ export class NativeTaskQueueState {
     /** In pause order. */
     public pausedRepos(): string[] {
         return this.handle.pausedRepos();
+    }
+
+    /** A copy of why the repository was paused. */
+    public pauseReason<T = unknown>(repoId: string): T | undefined {
+        const reason = this.handle.pauseReason(repoId);
+        return reason === null ? undefined : (JSON.parse(reason) as T);
+    }
+
+    /** Copies of every pause reason, in `Map` order. */
+    public pauseReasons<T = unknown>(): Map<string, T> {
+        return new Map(this.handle.pauseReasons().map(({ repoId, reason }) => [repoId, JSON.parse(reason) as T]));
     }
 
     public taskStarted(processId: string): void {
@@ -249,11 +258,6 @@ export class NativeTaskQueueState {
 
     public endExecution(taskId: string): void {
         this.handle.endExecution(taskId);
-    }
-
-    /** The index of the item that runs next, or `undefined`; the state's gates hold back other chains. */
-    public pickNext(queue: NativeQueueSchedulerEntry[], mode: 'peek' | 'dequeue', now: number): number | undefined {
-        return opt(this.handle.pickNext(queue, mode, now));
     }
 
     /** A copy of the repository's gate. */
@@ -297,11 +301,6 @@ export class NativeTaskQueueState {
     /** Remove the gate if `chainId` (when given) is its chain. The released gate, or `undefined`. */
     public releaseRepoGate(repoId: string, chainId?: string): NativeRepoGate | undefined {
         return fromRecord(this.handle.releaseRepoGate(repoId, chainId));
-    }
-
-    /** Which timed pauses and freezes expired by `now`. Nothing is applied. */
-    public sweep(queue: NativeQueueSchedulerEntry[], now: number): NativeQueueSchedulerSweep {
-        return this.handle.sweep(queue, now);
     }
 
     // ---- queue order ------------------------------------------------------
@@ -386,11 +385,54 @@ export class NativeTaskQueueState {
         return this.handle.runningItems();
     }
 
-    /** Per id, the newest history entry's status when it is `queued` or `running`. */
-    public setHistoryStatuses(statuses: NativeQueueHistoryStatus[]): void {
-        this.handle.setHistoryStatuses(statuses);
+    // ---- history -----------------------------------------------------------
+
+    /** Whether finished tasks are kept, and the cap, read as `Number(maxHistorySize)` (`NaN` never trims). */
+    public configureHistory(keep: boolean, maxSize: number): void {
+        this.handle.configureHistory(keep, maxSize);
     }
 
+    /** Record a finished task as the newest entry and trim to the cap; `undefined` when history is off. */
+    public addHistory(id: string, status: string | undefined): NativeQueueHistoryAdd | undefined {
+        return opt(this.handle.addHistory(id, status));
+    }
+
+    /** The key of the newest entry with `id`. */
+    public findHistory(id: string): number | undefined {
+        return opt(this.handle.findHistory(id));
+    }
+
+    /** Whether the entry with `key` was in history and is now removed. */
+    public removeHistory(key: number): boolean {
+        return this.handle.removeHistory(key);
+    }
+
+    /** Replace an entry's id and status in place. Whether it was there. */
+    public syncHistory(key: number, id: string, status: string | undefined): boolean {
+        return this.handle.syncHistory(key, id, status);
+    }
+
+    /** Empty the history; the keys it held, newest first. */
+    public clearHistory(): number[] {
+        return this.handle.clearHistory();
+    }
+
+    /** The keys of the entries with `status` (all when omitted), newest first. */
+    public historyKeys(status?: string): number[] {
+        return this.handle.historyKeys(status);
+    }
+
+    /** How many entries have `status` (all when omitted). */
+    public historyCount(status?: string): number {
+        return this.handle.historyCount(status);
+    }
+
+    /** The entries, newest first. */
+    public historyItems(): NativeQueueHistoryItem[] {
+        return this.handle.historyItems();
+    }
+
+    /** Per id, the newest history entry's status when it is `queued` or `running`. */
     public historyStatuses(): NativeQueueHistoryStatus[] {
         return this.handle.historyStatuses();
     }

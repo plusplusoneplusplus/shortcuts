@@ -93,7 +93,7 @@ fn apply(state: &mut TaskQueueState, t: &Value) -> Value {
         "resumeAutopilot" => json!(state.resume_autopilot()),
         "enterDrainMode" => json!(state.enter_drain_mode()),
         "exitDrainMode" => json!(state.exit_drain_mode()),
-        "pauseRepo" => json!(state.pause_repo(args[0].as_str().unwrap())),
+        "pauseRepo" => json!(state.pause_repo(args[0].as_str().unwrap(), None)),
         "resumeRepo" => json!(state.resume_repo(args[0].as_str().unwrap())),
         "setTaskDelayMinutes" => {
             json!(state.set_task_delay_minutes(scope(&args[0]), args[1].as_f64()))

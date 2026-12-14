@@ -1,14 +1,16 @@
-//! N-API binding for the task queue's scheduling state, repository gates
-//! and order: one `NativeTaskQueueStateHandle` per forge `TaskQueueManager`.
+//! N-API binding for the task queue's scheduling state, repository gates,
+//! order, history and pause reasons: one `NativeTaskQueueStateHandle` per
+//! forge `TaskQueueManager`.
 //!
 //! Synchronous, like the TypeScript it replaced. Mutators answer whether
 //! anything changed, so the manager emits its events only then. Entries are
-//! the projection the queue scheduler takes; instants are epoch-millisecond
+//! the fields the queue's decisions read; instants are epoch-millisecond
 //! `f64`s; a scope is `all` or `autopilot`. Gates cross as
 //! [`RepoGateRecord`]s, whose `keys` carry the JavaScript object's own keys
 //! in order; the TypeScript wrapper rebuilds the object from them. Queued
-//! items are named by the key the order gave them (`u32`), positions by
-//! their index in the queue, markers included.
+//! items and history entries are named by the key the order or history gave
+//! them (`u32`), queue positions by their index in the queue, markers
+//! included. Pause reasons cross as the caller's JSON text.
 
 use coc_native_core::queue_scheduler::{DelayScope, PickMode};
 use coc_native_core::queue_state::{
@@ -18,9 +20,7 @@ use coc_native_core::queue_state::{
 use napi::Result;
 use napi_derive::napi;
 
-use crate::queue_scheduler::{
-    dto, entries, entry, invalid, QueueSchedulerEntry, QueueSchedulerSweep,
-};
+use crate::queue_scheduler::{dto, entry, invalid, QueueSchedulerEntry};
 
 fn scope(name: &str) -> Result<DelayScope> {
     DelayScope::from_name(name).ok_or_else(|| invalid(format!("unknown task delay scope '{name}'")))
@@ -59,6 +59,29 @@ pub struct QueueOrderItem {
 pub struct QueueHistoryStatus {
     pub id: String,
     pub status: String,
+}
+
+/// A history entry: its key, the task's id and its status.
+#[napi(object)]
+pub struct QueueHistoryItem {
+    pub key: u32,
+    pub id: String,
+    pub status: Option<String>,
+}
+
+/// What adding a finished task did: its key, and the keys trimmed off the
+/// oldest end (the new key among them when the cap keeps nothing).
+#[napi(object)]
+pub struct QueueHistoryAdd {
+    pub key: u32,
+    pub trimmed: Vec<u32>,
+}
+
+/// Why a repository was paused: the caller's JSON.
+#[napi(object)]
+pub struct QueuePauseReason {
+    pub repo_id: String,
+    pub reason: String,
 }
 
 /// Which same-conversation task a newly admitted one waits for.
@@ -284,9 +307,9 @@ impl From<RepoGateUpdateRecord> for RepoGateUpdate {
 }
 
 /// The scheduling state of one task queue: pauses, cooldowns, drain mode,
-/// paused repositories, busy conversations, repository gates, and the queue
-/// order and running set. Task objects and pause reasons stay with the
-/// manager.
+/// paused repositories and their pause reasons, busy conversations,
+/// repository gates, the queue order and running set, and the history.
+/// Task objects stay with the manager.
 #[napi]
 pub struct NativeTaskQueueStateHandle {
     inner: TaskQueueState,
@@ -318,7 +341,8 @@ impl NativeTaskQueueStateHandle {
         self.inner.restore(snapshot.into());
     }
 
-    /// Back to a fresh queue's state, gates and order included.
+    /// Back to a fresh queue's state, gates, order and history included;
+    /// the history's cap and the pause reasons stay.
     #[napi]
     pub fn reset(&mut self) {
         self.inner.reset();
@@ -396,29 +420,6 @@ impl NativeTaskQueueStateHandle {
         Ok(self.inner.task_delay_armed(scope(&scope_name)?))
     }
 
-    /// When the scope's cooldown elapses over `queue`, or `null`.
-    #[napi]
-    pub fn task_delay_until(
-        &self,
-        scope_name: String,
-        queue: Vec<QueueSchedulerEntry>,
-        now: f64,
-    ) -> Result<Option<f64>> {
-        Ok(self.inner.task_delay_until(&entries(queue), scope(&scope_name)?, now))
-    }
-
-    /// Release a pending cooldown. Whether one was pending.
-    #[napi]
-    pub fn skip_task_delay(
-        &mut self,
-        scope_name: String,
-        queue: Vec<QueueSchedulerEntry>,
-        now: f64,
-    ) -> Result<bool> {
-        let scope = scope(&scope_name)?;
-        Ok(self.inner.skip_task_delay(&entries(queue), scope, now))
-    }
-
     /// A task ended at `now`; `exclusive` also starts the autopilot clock.
     #[napi]
     pub fn record_task_end(&mut self, now: f64, exclusive: bool) {
@@ -442,13 +443,14 @@ impl NativeTaskQueueStateHandle {
         self.inner.is_draining()
     }
 
-    /// Whether the repository was newly paused.
+    /// Whether the repository was newly paused; only then is `reason` (JSON)
+    /// recorded.
     #[napi]
-    pub fn pause_repo(&mut self, repo_id: String) -> bool {
-        self.inner.pause_repo(&repo_id)
+    pub fn pause_repo(&mut self, repo_id: String, reason: Option<String>) -> bool {
+        self.inner.pause_repo(&repo_id, reason.as_deref())
     }
 
-    /// Whether the repository was paused.
+    /// Whether the repository was paused; only then is its reason dropped.
     #[napi]
     pub fn resume_repo(&mut self, repo_id: String) -> bool {
         self.inner.resume_repo(&repo_id)
@@ -463,6 +465,24 @@ impl NativeTaskQueueStateHandle {
     #[napi]
     pub fn paused_repos(&self) -> Vec<String> {
         self.inner.paused_repos().to_vec()
+    }
+
+    /// Why the repository was paused (JSON), or `null`.
+    #[napi]
+    pub fn pause_reason(&self, repo_id: String) -> Option<String> {
+        self.inner.pause_reason(&repo_id).map(str::to_owned)
+    }
+
+    /// Every pause reason, in `Map` order.
+    #[napi]
+    pub fn pause_reasons(&self) -> Vec<QueuePauseReason> {
+        let reasons = self.inner.pause_reasons().iter();
+        reasons
+            .map(|(repo_id, reason)| QueuePauseReason {
+                repo_id: repo_id.clone(),
+                reason: reason.clone(),
+            })
+            .collect()
     }
 
     /// A task of conversation `processId` started running.
@@ -486,19 +506,6 @@ impl NativeTaskQueueStateHandle {
     #[napi]
     pub fn end_execution(&mut self, task_id: String) {
         self.inner.end_execution(&task_id);
-    }
-
-    /// The index of the item that runs next, or `null`. `mode` is `peek` or
-    /// `dequeue`; the state's gates hold back other chains' tasks.
-    #[napi]
-    pub fn pick_next(
-        &self,
-        queue: Vec<QueueSchedulerEntry>,
-        mode: String,
-        now: f64,
-    ) -> Result<Option<u32>> {
-        let mode = pick_mode(&mode)?;
-        Ok(self.inner.pick_next(&entries(queue), mode, now).map(|i| i as u32))
     }
 
     /// A copy of the repository's gate, or `null`.
@@ -568,17 +575,6 @@ impl NativeTaskQueueStateHandle {
     ) -> Option<RepoGateRecord> {
         let gate = self.inner.gates_mut().release(&repo_id, chain_id.as_deref());
         gate.as_ref().map(Into::into)
-    }
-
-    /// Which timed pauses and freezes expired by `now`. Nothing is applied.
-    #[napi]
-    pub fn sweep(&self, queue: Vec<QueueSchedulerEntry>, now: f64) -> QueueSchedulerSweep {
-        let sweep = self.inner.sweep(&entries(queue), now);
-        QueueSchedulerSweep {
-            resume: sweep.resume,
-            resume_autopilot: sweep.resume_autopilot,
-            unfreeze: sweep.unfreeze.into_iter().map(|i| i as u32).collect(),
-        }
     }
 
     // ---- queue order -----------------------------------------------------
@@ -713,22 +709,74 @@ impl NativeTaskQueueStateHandle {
             .collect()
     }
 
-    /// History statuses that can hold a successor back: per id, the newest
-    /// history entry's status when it is `queued` or `running`.
+    // ---- history -----------------------------------------------------------
+
+    /// Whether finished tasks are kept, and the cap (`Number(maxHistorySize)`:
+    /// `NaN` never trims, anything else trims as `slice(0, maxSize)`).
     #[napi]
-    pub fn set_history_statuses(&mut self, statuses: Vec<QueueHistoryStatus>) {
-        let statuses = statuses.into_iter().map(|h| (h.id, h.status)).collect();
-        self.inner.order_mut().set_history_statuses(statuses);
+    pub fn configure_history(&mut self, keep: bool, max_size: f64) {
+        self.inner.history_mut().configure(keep, max_size);
     }
 
-    /// The history statuses set last.
+    /// Record a finished task as the newest entry and trim to the cap; `null`
+    /// when history is off.
+    #[napi]
+    pub fn add_history(&mut self, id: String, status: Option<String>) -> Option<QueueHistoryAdd> {
+        let added = self.inner.history_mut().add(&id, status)?;
+        Some(QueueHistoryAdd { key: added.key, trimmed: added.trimmed })
+    }
+
+    /// The key of the newest entry with `id`, or `null`.
+    #[napi]
+    pub fn find_history(&self, id: String) -> Option<u32> {
+        self.inner.history().find(&id)
+    }
+
+    /// Whether the entry with `key` was in history and is now removed.
+    #[napi]
+    pub fn remove_history(&mut self, key: u32) -> bool {
+        self.inner.history_mut().remove(key)
+    }
+
+    /// Replace an entry's id and status in place. Whether it was there.
+    #[napi]
+    pub fn sync_history(&mut self, key: u32, id: String, status: Option<String>) -> bool {
+        self.inner.history_mut().sync(key, &id, status)
+    }
+
+    /// Empty the history; the keys it held, newest first.
+    #[napi]
+    pub fn clear_history(&mut self) -> Vec<u32> {
+        self.inner.history_mut().clear()
+    }
+
+    /// The keys of the entries with `status` (all when absent), newest first.
+    #[napi]
+    pub fn history_keys(&self, status: Option<String>) -> Vec<u32> {
+        self.inner.history().keys(status.as_deref())
+    }
+
+    /// How many entries have `status` (all when absent).
+    #[napi]
+    pub fn history_count(&self, status: Option<String>) -> u32 {
+        self.inner.history().count(status.as_deref()) as u32
+    }
+
+    /// The entries, newest first.
+    #[napi]
+    pub fn history_items(&self) -> Vec<QueueHistoryItem> {
+        let entries = self.inner.history().entries().iter();
+        entries
+            .map(|e| QueueHistoryItem { key: e.key, id: e.id.clone(), status: e.status.clone() })
+            .collect()
+    }
+
+    /// History statuses that can hold a successor back: per id, the newest
+    /// entry's status when it is `queued` or `running`.
     #[napi]
     pub fn history_statuses(&self) -> Vec<QueueHistoryStatus> {
-        let order = self.inner.order();
-        let statuses = order.history_statuses().iter();
-        statuses
-            .map(|(id, status)| QueueHistoryStatus { id: id.clone(), status: status.clone() })
-            .collect()
+        let statuses = self.inner.history().reachable_statuses().into_iter();
+        statuses.map(|(id, status)| QueueHistoryStatus { id, status }).collect()
     }
 
     /// The queued item that runs next, or `null`. `mode` is `peek` or

@@ -13,8 +13,11 @@ import * as fs from 'fs';
 import * as path from 'path';
 import { describe, expect, it } from 'vitest';
 
-import { NativeTaskQueueState, type NativeQueueSchedulerEntry } from '../src/queue-state';
-import type { NativeQueueDelayScope } from '../src/queue-scheduler';
+import {
+    NativeTaskQueueState,
+    type NativeQueueDelayScope,
+    type NativeQueueSchedulerEntry,
+} from '../src/queue-state';
 
 type Entry = NativeQueueSchedulerEntry & { status?: string };
 interface Decision {
@@ -40,7 +43,8 @@ function load(d: Decision): NativeTaskQueueState {
     for (const [repoId, chainId, taskId] of d.gates ?? []) state.activateRepoGate(repoId, chainId, taskId);
     for (const item of d.order.queue) state.pushQueued(...split(item));
     for (const item of d.order.running) state.setRunning(...split(item));
-    state.setHistoryStatuses(d.order.history);
+    // The reachable history statuses, newest first, as history entries.
+    for (const { id, status } of [...d.order.history].reverse()) state.addHistory(id, status);
     return state;
 }
 
@@ -130,7 +134,7 @@ describe('task queue order', () => {
         const state = new NativeTaskQueueState();
         const waiter = state.pushQueued(task('w', { processId: 'p', predecessorId: 'a' }), 'queued');
         expect(state.pickQueued('peek', 0)).toEqual({ key: waiter, index: 0 });
-        state.setHistoryStatuses([{ id: 'a', status: 'running' }]);
+        state.addHistory('a', 'running');
         expect(state.historyStatuses()).toEqual([{ id: 'a', status: 'running' }]);
         expect(state.pickQueued('peek', 0)).toBeUndefined();
         state.setRunning(task('a'), 'completed');

@@ -278,34 +278,18 @@ export type {
     NativeRelayProjection,
     NativeStorageCounts,
 } from './process-store';
-export {
-    loadNativeQueueScheduler,
-    nativeQueueSchedulerStatus,
-    queueGateSuccessor,
-    queueInsertIndex,
-    queuePickNext,
-    queuePlanProcessAdmission,
-    queueSweepExpiries,
-    queueTaskDelayUntil,
-} from './queue-scheduler';
-export type {
-    NativeQueueDelayScope,
-    NativeQueueSchedulerAddon,
-    NativeQueueSchedulerAdmission,
-    NativeQueueSchedulerDelay,
-    NativeQueueSchedulerEntry,
-    NativeQueueSchedulerPauses,
-    NativeQueueSchedulerPickContext,
-    NativeQueueSchedulerSweep,
-} from './queue-scheduler';
 export { loadNativeQueueState, NativeTaskQueueState, nativeQueueStateStatus } from './queue-state';
 export type {
+    NativeQueueDelayScope,
+    NativeQueueHistoryAdd,
+    NativeQueueHistoryItem,
     NativeQueueHistoryStatus,
     NativeQueueItemKind,
     NativeQueueOrderAdmission,
     NativeQueueOrderItem,
     NativeQueueOrderSlot,
     NativeQueueOrderSweep,
+    NativeQueueSchedulerEntry,
     NativeQueueStateAddon,
     NativeQueueStateReservation,
     NativeQueueStateSnapshot,
