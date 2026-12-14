@@ -40,7 +40,7 @@ export interface ChatServiceDeps {
 
 const UPDATE_ERROR_CODES: Record<ChatUpdateError['status'], Code> = { 400: Code.InvalidArgument, 404: Code.NotFound, 409: Code.FailedPrecondition };
 
-type Filter = { projectId: string; kinds: ChatKind[]; states?: ChatState[]; includeDone: boolean; allProjects: boolean; includeArchived?: boolean };
+type Filter = { projectId: string; kinds: ChatKind[]; states?: ChatState[]; includeDone: boolean; allProjects: boolean; includeArchived?: boolean; pinnedOnly?: boolean };
 
 const MODE_NAMES: Record<ChatMode, string | undefined> = {
     [ChatMode.UNSPECIFIED]: undefined, [ChatMode.ASK]: 'ask', [ChatMode.AUTOPILOT]: 'autopilot', [ChatMode.RALPH]: 'ralph',
@@ -353,7 +353,7 @@ export function registerChatService(router: ConnectRouter, deps: ChatServiceDeps
             entries = await summaries(workspaceFor(filter.projectId));
         }
         const groups = new Map<string, RepoGroupFile | undefined>();
-        const chats = entries.filter(e => filter.includeArchived || !e.archived).map(e => {
+        const chats = entries.filter(e => (filter.includeArchived || !e.archived) && (!filter.pinnedOnly || !!e.pinnedAt)).map(e => {
             if (!groups.has(e.workspaceId)) {groups.set(e.workspaceId, groupOf(e.workspaceId));}
             return toChat(e, groups.get(e.workspaceId));
         }).filter(c => matches(c, filter));

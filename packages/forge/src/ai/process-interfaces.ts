@@ -218,6 +218,9 @@ export interface SerializedTimelineItem {
     eventOffset?: number;
 }
 
+/** `interruptionReason` of a partial assistant turn the user stopped (not a timeout or failure). */
+export const USER_STOP_INTERRUPTION_REASON = 'Stopped by user';
+
 export interface ConversationTurn {
     /** Role of the speaker */
     role: 'user' | 'assistant';
@@ -235,7 +238,7 @@ export interface ConversationTurn {
     streaming?: boolean;
     /** True when an assistant turn was preserved after the generation failed mid-stream. */
     interrupted?: boolean;
-    /** Human-readable failure reason for an interrupted assistant turn. */
+    /** Human-readable failure reason for an interrupted assistant turn ({@link USER_STOP_INTERRUPTION_REASON} when the user stopped it). */
     interruptionReason?: string;
     /** Tool calls executed during this turn (typically assistant turns only) */
     toolCalls?: ToolCall[];

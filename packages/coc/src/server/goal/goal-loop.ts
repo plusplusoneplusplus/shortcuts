@@ -224,7 +224,36 @@ function untilAborted<T>(promise: Promise<T>, signal: AbortSignal | undefined): 
 }
 
 export async function runGoalRounds(input: RunGoalRoundsInput): Promise<SDKInvocationResult> {
-    const { condition, aiService, onGoalCheck, signal } = input;
+    const { signal } = input;
+    // Stop writes the "Goal stopped" row the moment it lands, while the run's
+    // live stream is still open, not once the aborted reply or check returns.
+    let round = 1;
+    let ended = false;
+    const markStopped = () => {
+        if (ended) {return;}
+        ended = true;
+        input.onGoalCheck({ id: `goal-${round}`, round, phase: 'error' });
+    };
+    if (signal?.aborted) {markStopped();}
+    signal?.addEventListener('abort', markStopped, { once: true });
+    const onGoalCheck = (event: GoalCheckEvent) => {
+        if (ended) {return;}
+        if (event.phase !== 'checking' && event.phase !== 'not_met') {ended = true;}
+        input.onGoalCheck(event);
+    };
+    try {
+        return await runRounds(input, onGoalCheck, r => { round = r; });
+    } finally {
+        signal?.removeEventListener('abort', markStopped);
+    }
+}
+
+async function runRounds(
+    input: RunGoalRoundsInput,
+    onGoalCheck: (event: GoalCheckEvent) => void,
+    setRound: (round: number) => void,
+): Promise<SDKInvocationResult> {
+    const { condition, aiService, signal } = input;
     const rounds: string[] = [];
     let total: SDKInvocationResult | undefined;
     let previousReason: string | undefined;
@@ -235,10 +264,9 @@ export async function runGoalRounds(input: RunGoalRoundsInput): Promise<SDKInvoc
     };
 
     for (let round = 1; ; round++) {
+        setRound(round);
         const id = `goal-${round}`;
-        const stopped = () => onGoalCheck({ id, round, phase: 'error' });
         const result = await aiService.sendMessage(nextOptions) as SDKInvocationResult;
-        if (signal?.aborted) {stopped();}
         if (!result.success) {return total ? { ...mergeRound(total, result), success: false, error: result.error } : result;}
         total = mergeRound(total, result);
         if (signal?.aborted) {return total;}
@@ -250,10 +278,7 @@ export async function runGoalRounds(input: RunGoalRoundsInput): Promise<SDKInvoc
         const checked = await untilAborted(input.check(
             buildGoalCheckPrompt(condition, buildGoalTranscript(rounds), previousReason),
         ).catch((err: unknown): OneShotAIResult => ({ success: false as const, unavailable: false, error: err instanceof Error ? err.message : String(err) })), signal);
-        if (!checked || signal?.aborted) {
-            stopped();
-            return total;
-        }
+        if (!checked || signal?.aborted) {return total;}
 
         let parsed = checked.success ? parseGoalVerdict(checked.response) : undefined;
         if (!checked.success) {
