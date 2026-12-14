@@ -20,9 +20,35 @@ service PullRequestService {
   rpc ListReviewers(ListReviewersRequest) returns (ListReviewersResponse);
   // ListReviewThreads is the pull request's comment threads, general and on lines.
   rpc ListReviewThreads(ListReviewThreadsRequest) returns (ListReviewThreadsResponse);
-  // GetPullRequestDiff is the unified diff of the whole pull request, or of one file.
+  // GetPullRequestDiff is the unified diff of the whole pull request, or of
+  // one file; with `sides`, that file's two full texts instead.
   rpc GetPullRequestDiff(GetPullRequestDiffRequest) returns (GetPullRequestDiffResponse);
   rpc SetAutoMerge(SetAutoMergeRequest) returns (SetAutoMergeResponse);
+  // ListPullRequestChats is which chat each pull request of a repo is bound to
+  // (the chat that opened it, or its review chat). Local, never reads the provider.
+  rpc ListPullRequestChats(ListPullRequestChatsRequest) returns (ListPullRequestChatsResponse);
+  // UpdatePullRequestChat binds a pull request to a chat, or unbinds it.
+  rpc UpdatePullRequestChat(UpdatePullRequestChatRequest) returns (UpdatePullRequestChatResponse);
+  // GetReviewProgress is which files the user reviewed at one head commit.
+  rpc GetReviewProgress(GetReviewProgressRequest) returns (ReviewProgress);
+  rpc UpdateReviewProgress(UpdateReviewProgressRequest) returns (ReviewProgress);
+  // ListRecentPullRequests is the pull requests the user opened by number, newest first.
+  rpc ListRecentPullRequests(ListRecentPullRequestsRequest) returns (ListRecentPullRequestsResponse);
+  // UpdateRecentPullRequests adds one to, or removes one from, that list.
+  rpc UpdateRecentPullRequests(UpdateRecentPullRequestsRequest) returns (ListRecentPullRequestsResponse);
+}
+
+// Error detail on Unauthenticated answers when the repo's provider has no
+// usable credentials, so a client can offer to set them up.
+message PullRequestAccessError {
+  // unconfigured, no-ado-credentials or account-not-signed-in.
+  string reason = 1;
+  // GitHub or ADO, for unconfigured.
+  string detected = 2;
+  string remote_url = 3;
+  // For account-not-signed-in.
+  string host = 4;
+  string login = 5;
 }
 
 enum PullRequestState {
@@ -121,6 +147,19 @@ message PullRequest {
   AutoMerge auto_merge = 23;
   string head_sha = 24;
   string base_sha = 25;
+
+  // The provider's own id (equal to number on GitHub and Azure DevOps).
+  string provider_id = 26;
+  google.protobuf.Timestamp merged_at = 27;
+  google.protobuf.Timestamp closed_at = 28;
+  // ListPullRequests only, when the server could read the diff.
+  DiffStats diff_stats = 29;
+}
+
+message DiffStats {
+  int32 additions = 1;
+  int32 deletions = 2;
+  int32 changed_files = 3;
 }
 
 enum PullRequestFilter {
@@ -149,6 +188,8 @@ message ListPullRequestsRequest {
 message ListPullRequestsResponse {
   repeated PullRequest pull_requests = 1;
   string next_page_token = 2;
+  // When the server read this list from the provider (it caches it for a while).
+  google.protobuf.Timestamp fetched_at = 3;
 }
 
 message GetPullRequestRequest {
@@ -266,10 +307,37 @@ message GetPullRequestDiffRequest {
   int32 number = 2;
   // One file's diff; empty = the whole pull request.
   string path = 3;
+  // With path: the whole file as context, read from the local clone.
+  bool full_context = 4;
+  // With path: both full texts of the file in `sides` instead of a diff.
+  bool sides = 5;
 }
 
 message GetPullRequestDiffResponse {
   string diff = 1;
+  // full_context was asked but only the hunks could be served; reason says why.
+  bool full_context_unavailable = 2;
+  string full_context_unavailable_reason = 3;
+  PullRequestFileSides sides = 4;
+}
+
+message PullRequestFileSide {
+  // The commit this side was read at.
+  string ref = 1;
+  string content = 2;
+  // False (with empty content) for an added file's base or a deleted file's head.
+  bool exists = 3;
+}
+
+message PullRequestFileSides {
+  string path = 1;
+  string file_name = 2;
+  string language = 3;
+  PullRequestFileSide base = 4;
+  PullRequestFileSide head = 5;
+  // When binary or too_large is set, neither side carries content.
+  bool binary = 6;
+  bool too_large = 7;
 }
 
 message SetAutoMergeRequest {
@@ -281,3 +349,83 @@ message SetAutoMergeRequest {
 }
 
 message SetAutoMergeResponse {}
+
+message PullRequestChat {
+  int32 number = 1;
+  string chat_id = 2;
+  google.protobuf.Timestamp created_at = 3;
+}
+
+message ListPullRequestChatsRequest {
+  string repo_id = 1;
+  // Only this chat's pull requests.
+  string chat_id = 2;
+  // Only this pull request's binding; 0 = all.
+  int32 number = 3;
+}
+
+message ListPullRequestChatsResponse {
+  repeated PullRequestChat chats = 1;
+}
+
+message UpdatePullRequestChatRequest {
+  string repo_id = 1;
+  int32 number = 2;
+  // The chat to bind; empty unbinds.
+  string chat_id = 3;
+  // Unbind and archive the chat that was bound, to start over (chat_id must be empty).
+  bool archive_bound_chat = 4;
+}
+
+message UpdatePullRequestChatResponse {
+  // The chat archive_bound_chat archived; empty when there was none.
+  string archived_chat_id = 1;
+}
+
+message ReviewProgress {
+  string repo_id = 1;
+  int32 number = 2;
+  string head_sha = 3;
+  repeated string reviewed_files = 4;
+  repeated string visited_files = 5;
+  string last_selected_file = 6;
+  google.protobuf.Timestamp updated_at = 7;
+}
+
+message GetReviewProgressRequest {
+  string repo_id = 1;
+  int32 number = 2;
+  string head_sha = 3;
+}
+
+message UpdateReviewProgressRequest {
+  // repo_id, number and head_sha say which; the lists and last_selected_file replace the stored ones.
+  ReviewProgress progress = 1;
+}
+
+message RecentPullRequest {
+  // The repo it was opened in.
+  string repo_id = 1;
+  int32 number = 2;
+  string title = 3;
+  string url = 4;
+  google.protobuf.Timestamp opened_at = 5;
+}
+
+message ListRecentPullRequestsRequest {
+  string repo_id = 1;
+}
+
+message ListRecentPullRequestsResponse {
+  repeated RecentPullRequest pull_requests = 1;
+}
+
+message UpdateRecentPullRequestsRequest {
+  string repo_id = 1;
+  oneof change {
+    // Opened: add it, or move it to the top (repo_id and opened_at are ignored).
+    RecentPullRequest add = 2;
+    // Remove this number.
+    int32 remove = 3;
+  }
+}

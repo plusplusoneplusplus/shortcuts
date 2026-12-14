@@ -27,6 +27,7 @@ import {
     type PrChipState,
     type PrLinkRef,
 } from './linkChipModel';
+import { prReads } from '../../api/pullRequests';
 
 export const LINK_CHIP_TTL_MS = 60_000;
 
@@ -146,9 +147,9 @@ export async function loadChatPrCounts(ref: ChatLinkRef, workspaceId: string, re
     const { originId } = resolveRepoOriginScope(repo);
     const selectionId = getWorkspaceSelectionId(repo.workspace);
     const client = getCocClientForWorkspace(selectionId);
-    const response = await client.pullRequests.listChatBindingsForOrigin(originId, { taskId: ref.processId });
+    const response = await prReads(client).listChatBindingsForOrigin(originId, { workspaceId, taskId: ref.processId });
     const prIds = Object.keys(response?.bindings ?? {});
-    const states = await Promise.all(prIds.map(prId => client.pullRequests
+    const states = await Promise.all(prIds.map(prId => prReads(client)
         .getForOrigin(originId, prId, { workspaceId })
         .then(detail => prChipState(mapPrDetailToCardPr(detail)?.status))
         .catch(() => null)));
@@ -175,8 +176,8 @@ export function findWorkspaceForPr(ref: PrLinkRef, repos: readonly RepoData[]): 
 
 export async function loadPrChip(ref: PrLinkRef, repo: RepoData): Promise<PrChipData> {
     const { originId, workspaceId } = resolveRepoOriginScope(repo);
-    const detail = await getCocClientForWorkspace(getWorkspaceSelectionId(repo.workspace))
-        .pullRequests.getForOrigin(originId, String(ref.number), { workspaceId });
+    const detail = await prReads(getCocClientForWorkspace(getWorkspaceSelectionId(repo.workspace)))
+        .getForOrigin(originId, String(ref.number), { workspaceId });
     const pr = mapPrDetailToCardPr(detail);
     const state = prChipState(pr?.status);
     if (!pr || !state) {throw new Error('Pull request details unavailable');}

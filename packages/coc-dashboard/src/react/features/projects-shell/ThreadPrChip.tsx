@@ -59,7 +59,7 @@ const CI_TONE: Record<CiTone, string> = {
 export async function loadThreadPr(repo: RepoData, number: string): Promise<ThreadPrData> {
     const { originId, workspaceId } = resolveRepoOriginScope(repo);
     const client = getCocClientForWorkspace(getWorkspaceSelectionId(repo.workspace));
-    const prs = client.pullRequests;
+    const prs = prReads(client);
     const [detail, checks] = await Promise.all([
         prs.getForOrigin(originId, number, { workspaceId }),
         prReads(client).getChecksForOrigin(originId, number, { workspaceId }).catch(() => null),

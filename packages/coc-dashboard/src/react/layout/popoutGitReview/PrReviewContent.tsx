@@ -27,6 +27,7 @@ import { PopOutReviewChatLens, PopOutReviewChatSidePanel } from './PopOutReviewC
 import { popOutDiffPanelProps, usePopOutReviewModel } from './usePopOutReviewModel';
 import type { FileChange } from '../../features/git/diff/FileTree';
 import type { ReviewChatTarget } from '../../features/git/commits/commitChatPlacement';
+import { prReads } from '../../api/pullRequests';
 
 export interface PrReviewContentProps {
     workspaceId: string;
@@ -95,8 +96,8 @@ export function PrReviewContent({ workspaceId, repoId, prId, originId, onTitleLo
         const client = getCocClientForWorkspace(attachmentDestinationId === workspaceId ? null : attachmentDestinationId ?? workspaceId);
 
         Promise.all([
-            client.pullRequests.getForOrigin(progressOriginId, prId, { workspaceId, repoId }) as Promise<PullRequest>,
-            client.pullRequests.getDiffForOrigin(progressOriginId, prId, { workspaceId, repoId }),
+            prReads(client).getForOrigin(progressOriginId, prId, { workspaceId, repoId }) as unknown as Promise<PullRequest>,
+            prReads(client).getDiffForOrigin(progressOriginId, prId, { workspaceId, repoId }),
         ])
             .then(([prData, diffText]) => {
                 if (cancelled) return;
