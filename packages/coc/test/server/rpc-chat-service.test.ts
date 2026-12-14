@@ -82,6 +82,8 @@ describe('Connect RPC: ChatService', () => {
     let updates: unknown[][];
     let rpcServer: http.Server;
     let baseUrl: string;
+    /** Extension slash commands run, as `[workspace, chat, name, args]`. */
+    const commandRuns: unknown[][] = [];
 
     function addProcess(entry: Partial<ProcessIndexEntry> & { id: string; workspaceId: string }, extra: Partial<AIProcess> = {}, history: ConversationTurn[] = []) {
         entries.push({ status: 'completed', type: 'chat', startTime: '2026-12-12T20:00:00Z', promptPreview: entry.id, ...entry });
@@ -195,6 +197,13 @@ describe('Connect RPC: ChatService', () => {
             const impl = registerChatService(router, {
             dataDir: tmpDir, store, getLocalBaseUrl: () => restUrl, pollMs: 10, heartbeatMs: 1000, searchWarmupMs: -1, chatUpdates, chatActions,
             skills: { list: async repoId => skillsByRepo[repoId] ?? [] },
+            canvasExtensions: {
+                runCommand: async (ws, chatId, name, args) => {
+                    commandRuns.push([ws, chatId, name, args]);
+                    if (name === 'broken') {throw new Error('Command failed: broken');}
+                    return name === 'kusto';
+                },
+            },
             pullRequests: {
                 refresh: async () => {},
                 forChat: id => id === 't1' ? [create(PullRequestSchema, { number: 7, url: 'https://github.com/o/r/pull/7', state: PullRequestState.OPEN, checks: ChecksState.PASSING, repo: 'o/r' })] : [],
@@ -529,6 +538,15 @@ describe('Connect RPC: ChatService', () => {
             await expect(chats().compactChat({ chatId: 'g2' })).rejects.toMatchObject({ code: Code.FailedPrecondition });
             restReplies['POST /api/processes/g2/compact'] = () => ({ status: 400, body: { error: 'No session' } });
             await expect(chats().compactChat({ chatId: 'g2' })).rejects.toMatchObject({ code: Code.FailedPrecondition });
+        });
+
+        it('runs Copilot extension slash commands in the chat\'s workspace', async () => {
+            expect(await chats().runCommand({ chatId: 'g1', name: 'kusto', args: 'q' })).toMatchObject({ handled: true });
+            expect(await chats().runCommand({ chatId: 'g1', name: 'other' })).toMatchObject({ handled: false });
+            expect(commandRuns.slice(-2)).toEqual([[GLOBAL, 'g1', 'kusto', 'q'], [GLOBAL, 'g1', 'other', '']]);
+            await expect(chats().runCommand({ chatId: 'g1', name: 'broken' })).rejects.toMatchObject({ code: Code.FailedPrecondition, rawMessage: 'Command failed: broken' });
+            await expect(chats().runCommand({ chatId: 'g1', name: '' })).rejects.toMatchObject({ code: Code.InvalidArgument });
+            await expect(chats().runCommand({ chatId: 'missing', name: 'kusto' })).rejects.toMatchObject({ code: Code.NotFound });
         });
 
         it('WatchChat sends removals when a rewind drops messages', async () => {

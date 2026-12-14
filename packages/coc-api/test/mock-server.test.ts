@@ -174,6 +174,8 @@ describe('mock CoC server', () => {
         expect((await docs.getDocument({ id: 'doc-diagram' })).content).toBe('{"elements":[]}');
         expect((await docs.listDocuments({ versionsOf: 'doc-plan' })).documents.map(d => d.revision)).toEqual(['2']);
         await expect(docs.runDocument({ id: 'doc-plan' })).rejects.toMatchObject({ code: Code.InvalidArgument });
+        await expect(docs.openDocument({ id: 'doc-plan' })).rejects.toMatchObject({ code: Code.NotFound });
+        await expect(docs.openDocument({ chatId: 'chat-global-1' })).rejects.toMatchObject({ code: Code.InvalidArgument });
         const note = await docs.createDocument({ repoId: 'repo-shortcuts', kind: DocumentKind.NOTE, path: 'Ideas/Todo.md', content: '# Todo' });
         expect(note.document).toMatchObject({ kind: DocumentKind.NOTE, title: 'Todo', path: 'Ideas/Todo.md' });
         await expect(docs.createDocument({ kind: DocumentKind.NOTE, path: 'x.txt' })).rejects.toMatchObject({ code: Code.InvalidArgument });
@@ -925,6 +927,10 @@ describe('mock CoC server: extensions and slash commands', () => {
             ['draft', CommandKind.SKILL, false], ['impl', CommandKind.SKILL, false], ['terse-replies', CommandKind.SKILL, false],
         ]);
         expect((await chats().listCommands({ chatId: 'chat-global-1' })).commands.map(c => c.name)).not.toContain('impl');
+        expect(await chats().runCommand({ chatId: 'chat-global-1', name: 'kusto' })).toMatchObject({ handled: false });
+        await expect(chats().runCommand({ chatId: 'nope', name: 'kusto' })).rejects.toMatchObject({ code: Code.NotFound });
+        const canvasExtensions = await createCocClient(ExtensionService, transport()).listExtensions({ kinds: [ExtensionKind.CANVAS_EXTENSION], repoId: 'repo-shortcuts' });
+        expect(canvasExtensions.extensions).toEqual([]);
 
         const made = await chats().createChat({ text: 'Spec the inbox', skills: ['draft'] });
         await expect(chats().sendMessage({ chatId: made.chat!.id, text: 'x', skills: ['nope'] })).rejects.toMatchObject({ code: Code.InvalidArgument });

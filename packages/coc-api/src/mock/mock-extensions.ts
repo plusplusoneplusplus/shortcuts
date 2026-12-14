@@ -93,6 +93,8 @@ export function createMockExtensionService(
         listExtensions: (req) => {
             const kinds = req.kinds.length ? req.kinds : [ExtensionKind.PLUGIN, ExtensionKind.MARKETPLACE];
             if (kinds.includes(ExtensionKind.MCP_SERVER)) {return mcp.list(req);}
+            // Canvas extensions are off in the mock.
+            if (kinds.includes(ExtensionKind.CANVAS_EXTENSION)) {return { extensions: [], autoUpdate: false };}
             if (kinds.includes(ExtensionKind.PROMPT)) {
                 if (kinds.length > 1) {throw new ConnectError('list prompts on their own', Code.InvalidArgument);}
                 return { extensions: prompts.list(), autoUpdate: false };

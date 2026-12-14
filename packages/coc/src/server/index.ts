@@ -97,6 +97,7 @@ import { registerRemoteServerService } from './rpc/remote-server-service';
 import { registerAdminService } from './rpc/admin-service';
 import { registerSettingService } from './rpc/setting-service';
 import { registerExtensionService } from './rpc/extension-service';
+import { createCanvasExtensionOps } from './canvas-extensions/canvas-extension-ops';
 import { registerEnvironmentService } from './rpc/environment-service';
 import { registerCommentService } from './rpc/comment-service';
 import { registerProjectService } from './rpc/project-service';
@@ -1036,8 +1037,9 @@ export async function createExecutionServer(options: ExecutionServerOptions = {}
             configFilePath: () => runtimeConfigService.configPath,
         });
         const projectRpc = registerProjectService(router, rpcDeps.projects);
-        const chatRpc = registerChatService(router, { dataDir, store, getLocalBaseUrl: () => localBaseUrl, pullRequests: createChatPullRequests({ store, dataDir }), chatUpdates: rpcDeps.chatUpdates, chatActions: rpcDeps.chatActions, skills: rpcDeps.extensions.skills });
-        registerDocumentService(router, { store, canvases: canvasMutations, notes: notesFileOps });
+        const canvasExtensions = createCanvasExtensionOps({ dataDir, processStore: store, runtime: canvasExtensionRuntime });
+        const chatRpc = registerChatService(router, { dataDir, store, getLocalBaseUrl: () => localBaseUrl, pullRequests: createChatPullRequests({ store, dataDir }), chatUpdates: rpcDeps.chatUpdates, chatActions: rpcDeps.chatActions, skills: rpcDeps.extensions.skills, canvasExtensions });
+        registerDocumentService(router, { store, canvases: canvasMutations, notes: notesFileOps, canvasExtensions });
         registerAutomationService(router, { dataDir, store, manager: scheduleManager, chats: createChatAutomations(rpcDeps.chatAutomations) });
         const messagingRpc = registerMessagingService(router, teamsChats);
         router.service(EventService, createEventService({
@@ -1055,7 +1057,7 @@ export async function createExecutionServer(options: ExecutionServerOptions = {}
         registerRemoteServerService(router, { getLocalBaseUrl: () => localBaseUrl });
         registerAdminService(router, { getLocalBaseUrl: () => localBaseUrl });
         registerSettingService(router, { ...rpcDeps.preferences, runtimeConfig: runtimeConfigService });
-        registerExtensionService(router, rpcDeps.extensions);
+        registerExtensionService(router, { ...rpcDeps.extensions, canvasExtensions });
         registerEnvironmentService(router, { dataDir, store, onProjectChanged: rpcDeps.projects.onProjectChanged });
         registerCommentService(router, rpcDeps.comments);
         registerDeviceService(router, {

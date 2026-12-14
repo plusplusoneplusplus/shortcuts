@@ -12,7 +12,8 @@ import "google/protobuf/timestamp.proto";
 // verbs, plus Install.
 //
 // Ids say the kind: "plugin:<plugin@marketplace>", "marketplace:<name>",
-// "skill:<name>", "skill-folder:<path>", "mcp:<name>", "prompt:<id>".
+// "skill:<name>", "skill-folder:<path>", "mcp:<name>", "prompt:<id>",
+// "canvas-extension:<key>".
 // A plugin is on for a chat when the chat's own setting says so, else the
 // project's, else the global one; with no setting anywhere it is on.
 //
@@ -107,6 +108,11 @@ enum ExtensionKind {
   EXTENSION_KIND_SKILL_FOLDER = 4;
   EXTENSION_KIND_MCP_SERVER = 5;
   EXTENSION_KIND_PROMPT = 6;
+  // Copilot extensions that open canvases ("canvas-extension:<key>"),
+  // discovered for repo_id; listed only when asked by kind, and empty while
+  // canvas extensions are turned off. List only: open one with
+  // DocumentService.OpenDocument.
+  EXTENSION_KIND_CANVAS_EXTENSION = 7;
 }
 
 // Where a skill, or a skill folder, comes from.
