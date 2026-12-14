@@ -35,7 +35,7 @@ describe('SendButton — default state (ctrlHeld=false)', () => {
     it('applies blue background', () => {
         render(<SendButton {...defaultProps()} />);
         const btn = screen.getByTestId('activity-chat-send-btn');
-        expect(btn.className).toContain('bg-[#0078d4]');
+        expect(btn.className).toContain('bg-[#5b4bdb]');
     });
 
     it('fires onSend("enqueue") on click', () => {

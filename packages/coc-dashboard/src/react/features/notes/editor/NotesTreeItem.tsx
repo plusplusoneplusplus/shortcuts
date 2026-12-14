@@ -135,7 +135,7 @@ export function NotesTreeItem({
             {/* Drop indicator line — before */}
             {showBeforeIndicator && (
                 <div
-                    className="absolute left-0 right-0 top-0 h-0.5 bg-[#0969da] z-10 pointer-events-none"
+                    className="absolute left-0 right-0 top-0 h-0.5 bg-[#5b4bdb] z-10 pointer-events-none"
                     data-testid="drop-indicator-before"
                 />
             )}
@@ -144,10 +144,10 @@ export function NotesTreeItem({
                     'relative grid items-center gap-1.5 pr-2 py-[3px] min-h-[26px] cursor-pointer text-[13px] transition-colors',
                     'grid-cols-[14px_16px_minmax(0,1fr)_auto]',
                     'hover:bg-[#d0d7de]/[0.34] dark:hover:bg-white/[0.06]',
-                    selected && 'bg-[#ddf4ff] dark:bg-[#0078d4]/20 text-[#1f2328] dark:text-[#cccccc]',
-                    selected && 'shadow-[inset_3px_0_0_#0969da] dark:shadow-[inset_3px_0_0_#3794ff]',
-                    !selected && isMultiSelected && 'bg-[#ddf4ff] dark:bg-[#0078d4]/20 text-[#1f2328] dark:text-[#cccccc]',
-                    showInsideFolderHighlight && 'ring-1 ring-inset ring-[#0969da] bg-[#0969da]/10',
+                    selected && 'bg-[#eeecfc] dark:bg-[#5b4bdb]/20 text-[#1f2328] dark:text-[#cccccc]',
+                    selected && 'shadow-[inset_3px_0_0_#5b4bdb] dark:shadow-[inset_3px_0_0_#8577f5]',
+                    !selected && isMultiSelected && 'bg-[#eeecfc] dark:bg-[#5b4bdb]/20 text-[#1f2328] dark:text-[#cccccc]',
+                    showInsideFolderHighlight && 'ring-1 ring-inset ring-[#5b4bdb] bg-[#5b4bdb]/10',
                     folder && 'font-semibold',
                     draggable && 'select-none',
                     isCut && 'opacity-50',
@@ -223,7 +223,7 @@ export function NotesTreeItem({
                         <NoteChatInProgressIndicator />
                     ) : hasUpdate ? (
                         <span
-                            className="h-2 w-2 rounded-full bg-[#0969da] dark:bg-[#3794ff]"
+                            className="h-2 w-2 rounded-full bg-[#5b4bdb] dark:bg-[#8577f5]"
                             data-testid="note-update-indicator"
                             title="Updated since last viewed"
                             aria-label="Updated since last viewed"
@@ -245,7 +245,7 @@ export function NotesTreeItem({
             {/* Drop indicator line — after */}
             {showAfterIndicator && (
                 <div
-                    className="absolute left-0 right-0 bottom-0 h-0.5 bg-[#0969da] z-10 pointer-events-none"
+                    className="absolute left-0 right-0 bottom-0 h-0.5 bg-[#5b4bdb] z-10 pointer-events-none"
                     data-testid="drop-indicator-after"
                 />
             )}
@@ -303,7 +303,7 @@ function NoteChatInProgressIndicator() {
                 <span
                     key={i}
                     aria-hidden="true"
-                    className="h-1.5 w-1.5 rounded-full bg-[#0969da] dark:bg-[#3794ff] animate-bounce"
+                    className="h-1.5 w-1.5 rounded-full bg-[#5b4bdb] dark:bg-[#8577f5] animate-bounce"
                     style={{ animationDelay: `${i * 150}ms` }}
                 />
             ))}
@@ -352,7 +352,7 @@ function InlineRenameInput({ initialValue, onCommit, onCancel }: InlineRenameInp
             type="text"
             value={value}
             data-testid="notes-inline-rename-input"
-            className="w-full min-w-0 px-1 py-0 text-[13px] leading-tight rounded-sm border border-[#0969da] dark:border-[#3794ff] bg-white dark:bg-[#3c3c3c] text-[#1f2328] dark:text-[#cccccc] focus:outline-none"
+            className="w-full min-w-0 px-1 py-0 text-[13px] leading-tight rounded-sm border border-[#5b4bdb] dark:border-[#8577f5] bg-white dark:bg-[#3c3c3c] text-[#1f2328] dark:text-[#cccccc] focus:outline-none"
             onChange={e => setValue(e.target.value)}
             onKeyDown={e => {
                 e.stopPropagation();

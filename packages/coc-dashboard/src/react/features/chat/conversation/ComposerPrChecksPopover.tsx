@@ -107,7 +107,7 @@ const CATEGORIES = [
         id: 'pending',
         label: 'In progress',
         glyph: '●',
-        glyphClass: 'text-[#0969da] dark:text-[#58a6ff]',
+        glyphClass: 'text-[#5b4bdb] dark:text-[#8577f5]',
         emptyText: 'No checks in progress.',
     },
     {
@@ -146,7 +146,7 @@ function CheckboxMark({ checked, className }: { checked: boolean; className?: st
             className={cn(
                 'inline-flex h-3.5 w-3.5 shrink-0 items-center justify-center rounded border',
                 checked
-                    ? 'border-[#0969da] bg-[#0969da] dark:border-[#58a6ff] dark:bg-[#1f6feb]'
+                    ? 'border-[#5b4bdb] bg-[#5b4bdb] dark:border-[#8577f5] dark:bg-[#5b4bdb]'
                     : 'border-[#8c959f] bg-white dark:border-[#6e7681] dark:bg-[#0d1117]',
                 className,
             )}
@@ -267,7 +267,7 @@ export function ComposerPrChecksPopover({
                         href={openHref}
                         target="_blank"
                         rel="noopener noreferrer"
-                        className="inline-flex h-5 w-5 items-center justify-center rounded text-[#57606a] hover:bg-black/[0.05] hover:text-[#0969da] dark:text-[#8b949e] dark:hover:bg-white/[0.08] dark:hover:text-[#58a6ff]"
+                        className="inline-flex h-5 w-5 items-center justify-center rounded text-[#57606a] hover:bg-black/[0.05] hover:text-[#5b4bdb] dark:text-[#8b949e] dark:hover:bg-white/[0.08] dark:hover:text-[#8577f5]"
                         title="Open pull request"
                         data-testid={`composer-pr-chip-popover-open-${itemKey}`}
                         onClick={onClose}
@@ -303,7 +303,7 @@ export function ComposerPrChecksPopover({
                                     'flex w-full items-center justify-between rounded px-1 py-0.5 text-[11px]',
                                     'cursor-pointer border-none text-left',
                                     active
-                                        ? 'bg-[#ddf4ff] font-medium dark:bg-[#388bfd]/25'
+                                        ? 'bg-[#eeecfc] font-medium dark:bg-[#8577f5]/25'
                                         : 'bg-transparent hover:bg-black/[0.04] dark:hover:bg-white/[0.06]',
                                 )}
                             >
@@ -352,7 +352,7 @@ export function ComposerPrChecksPopover({
                                         href={row.detailsUrl}
                                         target="_blank"
                                         rel="noopener noreferrer"
-                                        className="text-[#0969da] hover:underline dark:text-[#58a6ff]"
+                                        className="text-[#5b4bdb] hover:underline dark:text-[#8577f5]"
                                         data-testid="composer-pr-chip-checks-failed-link"
                                         onClick={onClose}
                                     >
@@ -425,8 +425,8 @@ export function ComposerPrChecksPopover({
                             onClick={() => autoFix!.onFixNow()}
                             className={cn(
                                 'shrink-0 inline-flex items-center gap-1 h-[24px] px-2 rounded-md text-[11px] font-medium cursor-pointer border-none',
-                                'bg-[#0969da] text-white hover:bg-[#0a5cc2] dark:bg-[#1f6feb] dark:hover:bg-[#388bfd]',
-                                'disabled:cursor-default disabled:opacity-60 disabled:hover:bg-[#0969da] dark:disabled:hover:bg-[#1f6feb]',
+                                'bg-[#5b4bdb] text-white hover:bg-[#4a3bcc] dark:bg-[#5b4bdb] dark:hover:bg-[#8577f5]',
+                                'disabled:cursor-default disabled:opacity-60 disabled:hover:bg-[#5b4bdb] dark:disabled:hover:bg-[#5b4bdb]',
                             )}
                         >
                             Fix now
@@ -435,7 +435,7 @@ export function ComposerPrChecksPopover({
                     {autoFix!.ciOnly && (
                         <button type="button" disabled={Boolean(autoFix!.disabledReason) || autoFix!.busy}
                             onClick={autoFix!.onUpgrade}
-                            className="text-left text-[11px] text-[#0969da] dark:text-[#58a6ff]"
+                            className="text-left text-[11px] text-[#5b4bdb] dark:text-[#8577f5]"
                             title="Explicitly authorize merge-conflict resolution, commits and pushes to this existing PR">
                             Authorize CI &amp; conflicts
                         </button>

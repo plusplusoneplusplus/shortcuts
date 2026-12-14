@@ -131,7 +131,7 @@ export function WorkspaceIdentityChip({ repo, repos, onSwitchBack, groupIdentity
                 className={
                     'flex-shrink-0 inline-flex items-center justify-center w-6 h-6 rounded '
                     + (pinned
-                        ? 'text-[#0969da] dark:text-[#79c0ff]'
+                        ? 'text-[#5b4bdb] dark:text-[#79c0ff]'
                         : 'text-[#848484] dark:text-[#777] disabled:opacity-30')
                     + ' hover:bg-black/[0.06] dark:hover:bg-white/[0.10]'
                 }
@@ -366,7 +366,7 @@ export function WorkspaceIdentityChip({ repo, repos, onSwitchBack, groupIdentity
                                 key={action.key}
                                 data-testid={action.testId}
                                 role="menuitem"
-                                className="w-full flex items-center gap-2 text-left px-2 py-1.5 rounded-md text-xs text-[#1e1e1e] dark:text-[#cccccc] hover:bg-[#0078d4]/10 dark:hover:bg-[#3794ff]/10"
+                                className="w-full flex items-center gap-2 text-left px-2 py-1.5 rounded-md text-xs text-[#1e1e1e] dark:text-[#cccccc] hover:bg-[#5b4bdb]/10 dark:hover:bg-[#8577f5]/10"
                                 onClick={action.onClick}
                             >
                                 <FooterActionIcon icon={action.icon} />

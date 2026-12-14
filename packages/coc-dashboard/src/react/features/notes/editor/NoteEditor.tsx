@@ -1378,7 +1378,7 @@ export function NoteEditor({
                                 <button
                                     type="button"
                                     aria-pressed={viewMode === 'rich'}
-                                    className={`w-7 h-full flex items-center justify-center transition-colors focus-visible:outline focus-visible:outline-2 focus-visible:outline-[#0078d4] ${
+                                    className={`w-7 h-full flex items-center justify-center transition-colors focus-visible:outline focus-visible:outline-2 focus-visible:outline-[#5b4bdb] ${
                                         viewMode === 'rich'
                                             ? 'bg-white dark:bg-[#3c3c3c] text-[#1a1a1a] dark:text-[#eee] shadow-sm active'
                                             : 'bg-transparent text-[#888] dark:text-[#999] hover:bg-[#e8e8e8] dark:hover:bg-[#333]'
@@ -1396,7 +1396,7 @@ export function NoteEditor({
                                 <button
                                     type="button"
                                     aria-pressed={viewMode === 'source'}
-                                    className={`relative w-7 h-full flex items-center justify-center transition-colors focus-visible:outline focus-visible:outline-2 focus-visible:outline-[#0078d4] ${
+                                    className={`relative w-7 h-full flex items-center justify-center transition-colors focus-visible:outline focus-visible:outline-2 focus-visible:outline-[#5b4bdb] ${
                                         viewMode === 'source'
                                             ? 'bg-white dark:bg-[#3c3c3c] text-[#1a1a1a] dark:text-[#eee] shadow-sm active'
                                             : 'bg-transparent text-[#888] dark:text-[#999] hover:bg-[#e8e8e8] dark:hover:bg-[#333]'
@@ -1413,7 +1413,7 @@ export function NoteEditor({
                                     {sourceDirty && viewMode === 'source' && (
                                         <span
                                             aria-hidden="true"
-                                            className="absolute top-0.5 right-0.5 w-1.5 h-1.5 rounded-full bg-[#0078d4]"
+                                            className="absolute top-0.5 right-0.5 w-1.5 h-1.5 rounded-full bg-[#5b4bdb]"
                                             data-testid="note-mode-source-dirty"
                                         />
                                     )}

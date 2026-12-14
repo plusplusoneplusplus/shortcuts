@@ -312,7 +312,7 @@ export function WorkItemSection({ workspaceId, originId, onSelectWorkItem, selec
                         className={cn(
                             'ml-auto text-[10px] px-1.5 py-0.5 rounded transition-colors',
                             showArchived
-                                ? 'bg-[#0078d4]/10 text-[#0078d4] dark:text-[#3794ff]'
+                                ? 'bg-[#5b4bdb]/10 text-[#5b4bdb] dark:text-[#8577f5]'
                                 : 'text-[#848484] hover:text-[#333] dark:hover:text-[#eee]',
                         )}
                         onClick={() => setShowArchived(v => !v)}
@@ -332,7 +332,7 @@ export function WorkItemSection({ workspaceId, originId, onSelectWorkItem, selec
                     value={searchInput}
                     onChange={e => onSearchChange(e.target.value)}
                     placeholder="Search work items… (Ctrl+F)"
-                    className="w-full text-xs px-2 py-1.5 rounded border border-[#d0d0d0] dark:border-[#555] bg-white dark:bg-[#2d2d2d] text-[#333] dark:text-[#ddd] placeholder-[#999] dark:placeholder-[#777] focus:outline-none focus:ring-1 focus:ring-[#0078d4]"
+                    className="w-full text-xs px-2 py-1.5 rounded border border-[#d0d0d0] dark:border-[#555] bg-white dark:bg-[#2d2d2d] text-[#333] dark:text-[#ddd] placeholder-[#999] dark:placeholder-[#777] focus:outline-none focus:ring-1 focus:ring-[#5b4bdb]"
                     data-testid="work-item-search-input"
                 />
                 {searchInput && (
@@ -393,9 +393,9 @@ export function WorkItemSection({ workspaceId, originId, onSelectWorkItem, selec
                                                 className={cn(
                                                     'p-2 cursor-pointer',
                                                     sessionContextPayload && 'cursor-grab active:cursor-grabbing hover:ring-1 hover:ring-sky-300 dark:hover:ring-sky-700',
-                                                    selectedWorkItemId === item.id && 'ring-2 ring-[#0078d4]',
+                                                    selectedWorkItemId === item.id && 'ring-2 ring-[#5b4bdb]',
                                                     item.archivedAt && 'opacity-50',
-                                                    highlightedWorkItemId === item.id && 'animate-pulse ring-2 ring-[#0078d4]/50',
+                                                    highlightedWorkItemId === item.id && 'animate-pulse ring-2 ring-[#5b4bdb]/50',
                                                 )}
                                                 onClick={() => onSelectWorkItem(item.id)}
                                                 onContextMenu={(e) => handleContextMenu(e, item)}

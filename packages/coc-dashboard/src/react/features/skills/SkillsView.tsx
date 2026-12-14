@@ -40,7 +40,7 @@ export function SkillsView() {
                             className={cn(
                                 'text-left px-4 py-2 text-sm transition-colors border-l-2',
                                 activeSubTab === id
-                                    ? 'border-[#0078d4] text-[#0078d4] font-medium bg-white dark:bg-[#1e1e1e]'
+                                    ? 'border-[#5b4bdb] text-[#5b4bdb] font-medium bg-white dark:bg-[#1e1e1e]'
                                     : 'border-transparent text-[#616161] dark:text-[#999999] hover:text-[#1e1e1e] dark:hover:text-[#cccccc] hover:bg-[#e8e8e8] dark:hover:bg-[#2a2a2a]',
                             )}
                             data-subtab={id}

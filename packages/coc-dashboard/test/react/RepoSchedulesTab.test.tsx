@@ -321,7 +321,7 @@ describe('CreateScheduleForm action-card UI', () => {
         fireEvent.click(screen.getByTestId('schedule-action-notes-auto-commit'));
 
         const preset = screen.getByTestId('schedule-preset-every-30-minutes');
-        expect(preset.className).toContain('border-[#0078d4]');
+        expect(preset.className).toContain('border-[#5b4bdb]');
     });
 });
 
@@ -425,8 +425,8 @@ describe('Split-panel layout', () => {
             const rows = screen.getAllByRole('option');
             const firstRow = rows.find(r => r.textContent?.includes(MOCK_SCHEDULE.name));
             expect(firstRow?.getAttribute('aria-selected')).toBe('true');
-            expect(firstRow?.className).toContain('bg-[#ddf4ff]');
-            expect(firstRow?.className).toContain('shadow-[inset_0_0_0_1px_#b6e3ff]');
+            expect(firstRow?.className).toContain('bg-[#eeecfc]');
+            expect(firstRow?.className).toContain('shadow-[inset_0_0_0_1px_#cdc7f8]');
         });
 
         // Click the second schedule; it should gain the class and first should lose it
@@ -436,11 +436,11 @@ describe('Split-panel layout', () => {
             const rows = screen.getAllByRole('option');
             const secondRow = rows.find(r => r.textContent?.includes(MOCK_SCHEDULE_2.name));
             expect(secondRow?.getAttribute('aria-selected')).toBe('true');
-            expect(secondRow?.className).toContain('bg-[#ddf4ff]');
+            expect(secondRow?.className).toContain('bg-[#eeecfc]');
 
             const firstRow = rows.find(r => r.textContent?.includes(MOCK_SCHEDULE.name));
             expect(firstRow?.getAttribute('aria-selected')).toBe('false');
-            expect(firstRow?.className).not.toContain('bg-[#ddf4ff]');
+            expect(firstRow?.className).not.toContain('bg-[#eeecfc]');
         });
     });
 

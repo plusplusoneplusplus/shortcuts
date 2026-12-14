@@ -15,7 +15,7 @@ export function RepositoryServerField({ id, server, onChange, disabled }: {
                 value={server.serverId}
                 onChange={e => onChange(e.target.value)}
                 disabled={disabled}
-                className="px-2 py-1 text-sm rounded border border-[#e0e0e0] dark:border-[#3c3c3c] bg-white dark:bg-[#1e1e1e] text-[#1e1e1e] dark:text-[#cccccc] outline-none focus:border-[#0078d4] disabled:opacity-60"
+                className="px-2 py-1 text-sm rounded border border-[#e0e0e0] dark:border-[#3c3c3c] bg-white dark:bg-[#1e1e1e] text-[#1e1e1e] dark:text-[#cccccc] outline-none focus:border-[#5b4bdb] disabled:opacity-60"
             >
                 {server.choices.map(option => <option key={option.id} value={option.id}>{option.label}</option>)}
             </select>

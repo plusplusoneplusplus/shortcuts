@@ -501,8 +501,8 @@ export function WorkItemPlanSection({
                                 className={cn(
                                     'text-[10px] px-2 py-0.5 rounded border transition-colors',
                                     isSelected
-                                        ? 'bg-[#0078d4] text-white border-[#0078d4]'
-                                        : 'border-[#d0d0d0] dark:border-[#555] text-[#606060] dark:text-[#aaa] hover:border-[#0078d4] hover:text-[#0078d4]'
+                                        ? 'bg-[#5b4bdb] text-white border-[#5b4bdb]'
+                                        : 'border-[#d0d0d0] dark:border-[#555] text-[#606060] dark:text-[#aaa] hover:border-[#5b4bdb] hover:text-[#5b4bdb]'
                                 )}
                                 data-testid={`plan-version-tab-${v.version}`}
                             >

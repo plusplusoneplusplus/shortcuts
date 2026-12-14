@@ -123,8 +123,8 @@ export function ImportFromGitHubDialog({
                                     className={cn(
                                         'rounded-md border px-3 py-2 text-left transition-colors',
                                         active
-                                            ? 'border-[#0969da] bg-[#ddf4ff] text-[#0969da] dark:border-[#0969da] dark:bg-[#0969da]/15 dark:text-[#58a6ff]'
-                                            : 'border-[#d0d7de] dark:border-[#555] text-[#57606a] dark:text-[#9da7b3] hover:border-[#0969da]',
+                                            ? 'border-[#5b4bdb] bg-[#eeecfc] text-[#5b4bdb] dark:border-[#5b4bdb] dark:bg-[#5b4bdb]/15 dark:text-[#8577f5]'
+                                            : 'border-[#d0d7de] dark:border-[#555] text-[#57606a] dark:text-[#9da7b3] hover:border-[#5b4bdb]',
                                     )}
                                     onClick={() => {
                                         setProvider(option.provider);
@@ -147,7 +147,7 @@ export function ImportFromGitHubDialog({
                     </label>
                     <input
                         type="text"
-                        className="w-full rounded border border-[#c8c8c8] dark:border-[#555] bg-white dark:bg-[#1e1e1e] text-sm text-[#1e1e1e] dark:text-[#cccccc] p-2 focus:outline-none focus:ring-1 focus:ring-[#0078d4]"
+                        className="w-full rounded border border-[#c8c8c8] dark:border-[#555] bg-white dark:bg-[#1e1e1e] text-sm text-[#1e1e1e] dark:text-[#cccccc] p-2 focus:outline-none focus:ring-1 focus:ring-[#5b4bdb]"
                         value={remoteInput}
                         onChange={e => setRemoteInput(e.target.value)}
                         placeholder={isGitHub

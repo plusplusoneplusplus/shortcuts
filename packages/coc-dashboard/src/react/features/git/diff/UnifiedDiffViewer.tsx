@@ -195,7 +195,7 @@ export interface SideBySideLine {
 const LINE_CLASSES: Record<LineType, string> = {
     added: 'bg-[#d1f7c4] dark:bg-[#1a4731]',
     removed: 'bg-[#fecaca] dark:bg-[#4c1d1d]',
-    'hunk-header': 'bg-[#dbedff] dark:bg-[#1d3251] text-[#0550ae] dark:text-[#79c0ff]',
+    'hunk-header': 'bg-[#dbedff] dark:bg-[#1d3251] text-[#4a3bcc] dark:text-[#79c0ff]',
     meta: 'text-[#6e7681] dark:text-[#8b949e]',
     context: '',
 };

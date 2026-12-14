@@ -127,7 +127,7 @@ export function splitWorkspaceGitCollapsedStorageKey(workspaceId: string): strin
 }
 
 const DIVIDER_CLASS =
-    'group relative flex items-center justify-center hover:bg-[#007acc]/15 active:bg-[#007acc]/25 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#007acc]/40 transition-colors flex-shrink-0';
+    'group relative flex items-center justify-center hover:bg-[#5b4bdb]/15 active:bg-[#5b4bdb]/25 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#5b4bdb]/40 transition-colors flex-shrink-0';
 
 const CHAT_SPLIT_MIN_HEIGHT = 120;
 const CHAT_SPLIT_MAX_HEIGHT = 1200;
@@ -241,7 +241,7 @@ function SectionHeader({ label, collapsed, onToggle, testId, extra }: SectionHea
                     'text-[10px] font-semibold uppercase tracking-wide leading-none',
                     'text-[#4d566b] dark:text-[#b6bcc9]',
                     'hover:bg-[#d7deec] dark:hover:bg-[#353a46]',
-                    'focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-inset focus-visible:ring-[#007acc]',
+                    'focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-inset focus-visible:ring-[#5b4bdb]',
                     'transition-colors',
                 )}
             >
@@ -454,7 +454,7 @@ export function SplitWorkspacePanel({
                         >
                             <button
                                 type="button"
-                                className="touch-target flex items-center gap-1 rounded px-2 text-sm text-[#0078d4] dark:text-[#3794ff]"
+                                className="touch-target flex items-center gap-1 rounded px-2 text-sm text-[#5b4bdb] dark:text-[#8577f5]"
                                 onClick={() => {
                                     mobilePane.setDetailOpen(false);
                                     if (mobilePane.pane === 'chat') onMobileChatBack?.();
@@ -573,7 +573,7 @@ export function SplitWorkspacePanel({
                     <button
                         ref={expandButtonRef}
                         type="button"
-                        className={`w-7 h-7 flex items-center justify-center rounded text-[#848484] hover:bg-[#e8e8e8] dark:hover:bg-[#2d2d2d]${peeking ? ' bg-[#e8e8e8] text-[#333] ring-1 ring-[#007acc]/40 dark:bg-[#2d2d2d] dark:text-[#ddd]' : ''}`}
+                        className={`w-7 h-7 flex items-center justify-center rounded text-[#848484] hover:bg-[#e8e8e8] dark:hover:bg-[#2d2d2d]${peeking ? ' bg-[#e8e8e8] text-[#333] ring-1 ring-[#5b4bdb]/40 dark:bg-[#2d2d2d] dark:text-[#ddd]' : ''}`}
                         onClick={toggleLeftCollapsed}
                         aria-label={peeking ? 'Keep sidebar open' : 'Expand sidebar'}
                         title={peeking ? 'Keep sidebar open' : 'Expand sidebar'}
@@ -684,7 +684,7 @@ export function SplitWorkspacePanel({
                         className={cn(
                             DIVIDER_CLASS,
                             'h-2 cursor-row-resize border-y border-[#e0e0e0] dark:border-[#333]',
-                            chatHalf.isDragging && 'bg-[#007acc]/20',
+                            chatHalf.isDragging && 'bg-[#5b4bdb]/20',
                         )}
                         onMouseDown={chatHalf.handleMouseDown}
                         onTouchStart={chatHalf.handleTouchStart}
@@ -697,7 +697,7 @@ export function SplitWorkspacePanel({
                         aria-valuenow={chatHalf.width}
                         tabIndex={0}
                     >
-                        <span className="h-px w-full bg-[#c8c8c8] dark:bg-[#5a5a5a] group-hover:h-[2px] group-hover:bg-[#007acc] transition-all" />
+                        <span className="h-px w-full bg-[#c8c8c8] dark:bg-[#5a5a5a] group-hover:h-[2px] group-hover:bg-[#5b4bdb] transition-all" />
                     </div>
                 )}
 
@@ -760,7 +760,7 @@ export function SplitWorkspacePanel({
                         className={cn(
                             DIVIDER_CLASS,
                             'w-2 cursor-col-resize border-x border-[#e0e0e0] dark:border-[#333]',
-                            leftColumn.isDragging && 'bg-[#007acc]/20',
+                            leftColumn.isDragging && 'bg-[#5b4bdb]/20',
                         )}
                         onMouseDown={leftColumn.handleMouseDown}
                         onTouchStart={leftColumn.handleTouchStart}
@@ -773,7 +773,7 @@ export function SplitWorkspacePanel({
                         aria-valuenow={leftColumn.width}
                         tabIndex={0}
                     >
-                        <span className="h-full w-px bg-[#c8c8c8] dark:bg-[#5a5a5a] group-hover:w-[2px] group-hover:bg-[#007acc] transition-all" />
+                        <span className="h-full w-px bg-[#c8c8c8] dark:bg-[#5a5a5a] group-hover:w-[2px] group-hover:bg-[#5b4bdb] transition-all" />
                     </div>
                     {/* `«` collapse chevron — hover-revealed on the inner edge,
                         mirroring the classic chat rail's collapse affordance. */}

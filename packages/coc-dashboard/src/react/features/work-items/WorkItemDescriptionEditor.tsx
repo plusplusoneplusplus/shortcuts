@@ -56,7 +56,7 @@ export function WorkItemDescriptionEditor({ value, onChange, dirty = false, disa
                     content={value}
                     onChange={onChange}
                     readOnly={disabled}
-                    className="w-full min-h-[80px] text-sm p-2 rounded border border-[#c8c8c8] dark:border-[#555] bg-white dark:bg-[#1e1e1e] text-[#1e1e1e] dark:text-[#cccccc] resize-y focus:outline-none focus:ring-1 focus:ring-[#0969da]"
+                    className="w-full min-h-[80px] text-sm p-2 rounded border border-[#c8c8c8] dark:border-[#555] bg-white dark:bg-[#1e1e1e] text-[#1e1e1e] dark:text-[#cccccc] resize-y focus:outline-none focus:ring-1 focus:ring-[#5b4bdb]"
                 />
             ) : (
                 <div

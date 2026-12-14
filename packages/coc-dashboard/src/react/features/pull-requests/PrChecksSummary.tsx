@@ -109,7 +109,7 @@ const SUMMARY_CHIPS: Array<{
 }> = [
     { key: 'failing',   label: 'failing',   toneClass: 'bg-[#ffebe9] text-[#cf222e] dark:bg-[#f85149]/20 dark:text-[#f85149]' },
     { key: 'warning',   label: 'warning',   toneClass: 'bg-yellow-100 text-yellow-800 dark:bg-yellow-900/40 dark:text-yellow-200' },
-    { key: 'pending',   label: 'pending',   toneClass: 'bg-[#ddf4ff] text-[#0969da] dark:bg-[#388bfd]/25 dark:text-[#58a6ff]' },
+    { key: 'pending',   label: 'pending',   toneClass: 'bg-[#eeecfc] text-[#5b4bdb] dark:bg-[#8577f5]/25 dark:text-[#8577f5]' },
     { key: 'passing',   label: 'passing',   toneClass: 'bg-[#dafbe1] text-[#1a7f37] dark:bg-[#238636]/25 dark:text-[#3fb950]' },
     { key: 'skipped',   label: 'skipped',   toneClass: 'bg-gray-100 text-gray-600 dark:bg-gray-800 dark:text-gray-300' },
     { key: 'cancelled', label: 'cancelled', toneClass: 'bg-gray-100 text-gray-600 dark:bg-gray-800 dark:text-gray-300' },
@@ -195,7 +195,7 @@ export function PrChecksCompact({ state, rows, error, onRetry, testId = 'pr-chec
                 {onRetry && (
                     <button
                         type="button"
-                        className="rounded px-1 py-0.5 font-medium text-[#0969da] dark:text-[#58a6ff] hover:bg-black/[0.05] dark:hover:bg-white/[0.08]"
+                        className="rounded px-1 py-0.5 font-medium text-[#5b4bdb] dark:text-[#8577f5] hover:bg-black/[0.05] dark:hover:bg-white/[0.08]"
                         data-testid={`${testId}-retry`}
                         onClick={onRetry}
                     >
@@ -237,7 +237,7 @@ export function PrChecksCompact({ state, rows, error, onRetry, testId = 'pr-chec
                                     href={row.detailsUrl}
                                     target="_blank"
                                     rel="noopener noreferrer"
-                                    className="text-[#0969da] hover:underline dark:text-[#58a6ff]"
+                                    className="text-[#5b4bdb] hover:underline dark:text-[#8577f5]"
                                     data-testid={`${testId}-link`}
                                 >
                                     {row.name}

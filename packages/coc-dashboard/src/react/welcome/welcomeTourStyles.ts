@@ -260,7 +260,7 @@ export const WELCOME_TOUR_STYLES = `
     font-family: 'JetBrains Mono', 'IBM Plex Mono', ui-monospace, Menlo, monospace;
 }
 .welcome-tour__bullet-icon svg { width: 9px; height: 9px; }
-.welcome-tour__bullet-icon--info   { background: #dbeafe; color: #1e60d4; }
+.welcome-tour__bullet-icon--info   { background: #e5e2fb; color: #1e60d4; }
 .welcome-tour__bullet-icon--warn   { background: #fef0c7; color: #b97300; }
 .welcome-tour__bullet-icon--accent { background: #d6f0e2; color: #167c46; }
 
@@ -440,7 +440,7 @@ export const WELCOME_TOUR_STYLES = `
     box-shadow: 0 0 0 3px #d6f0e2;
 }
 .welcome-tour__mode-dot { width: 8px; height: 8px; border-radius: 50%; }
-.welcome-tour__mode-dot--info   { background: #1e60d4; box-shadow: 0 0 0 3px #dbeafe; }
+.welcome-tour__mode-dot--info   { background: #1e60d4; box-shadow: 0 0 0 3px #e5e2fb; }
 .welcome-tour__mode-dot--warn   { background: #b97300; box-shadow: 0 0 0 3px #fef0c7; }
 .welcome-tour__mode-dot--accent { background: #167c46; box-shadow: 0 0 0 3px #d6f0e2; }
 .welcome-tour__mode-name {
@@ -739,7 +739,7 @@ export const WELCOME_TOUR_STYLES = `
     .welcome-tour__bullet { color: #ececec; }
     .welcome-tour__dim { color: #98a0b0; }
     .welcome-tour__bullet-icon { background: rgba(46, 160, 67, 0.18); color: #4cd182; }
-    .welcome-tour__bullet-icon--info { background: rgba(56, 139, 253, 0.18); color: #6cb6ff; }
+    .welcome-tour__bullet-icon--info { background: rgba(133, 119, 245, 0.18); color: #8577f5; }
     .welcome-tour__bullet-icon--warn { background: rgba(187, 128, 9, 0.22); color: #f3c34c; }
     .welcome-tour__bullet-icon--accent { background: rgba(46, 160, 67, 0.18); color: #4cd182; }
     .welcome-tour__foot-note { color: #6b7280; }
@@ -764,12 +764,12 @@ export const WELCOME_TOUR_STYLES = `
     .welcome-tour__hero-meta span b { color: #ececec; }
     .welcome-tour__mode-card { background: #2a2c33; border-color: #3a3d44; }
     .welcome-tour__mode-card--featured { border-color: #4cd182; box-shadow: 0 0 0 3px rgba(46, 160, 67, 0.25); }
-    .welcome-tour__mode-dot--info { background: #6cb6ff; box-shadow: 0 0 0 3px rgba(56, 139, 253, 0.25); }
+    .welcome-tour__mode-dot--info { background: #8577f5; box-shadow: 0 0 0 3px rgba(133, 119, 245, 0.25); }
     .welcome-tour__mode-dot--warn { background: #f3c34c; box-shadow: 0 0 0 3px rgba(187, 128, 9, 0.25); }
     .welcome-tour__mode-dot--accent { background: #4cd182; box-shadow: 0 0 0 3px rgba(46, 160, 67, 0.25); }
     .welcome-tour__mode-name { color: #ececec; }
     .welcome-tour__mode-sub { color: #98a0b0; }
-    .welcome-tour__mode-tag--info { color: #6cb6ff; }
+    .welcome-tour__mode-tag--info { color: #8577f5; }
     .welcome-tour__mode-tag--warn { color: #f3c34c; }
     .welcome-tour__mode-tag--accent { color: #4cd182; }
     .welcome-tour__mode-body { color: #98a0b0; }

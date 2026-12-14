@@ -29,9 +29,9 @@ describe('ThreadPanelHeader', () => {
         expect(screen.getByTestId('projects-panel-open-full').getAttribute('href')).toBe('#repos/p/chats/t1');
     });
 
-    it('keeps a failed thread\'s dot red under its Waiting on you stage', () => {
-        render(<ThreadPanelHeader title="T" stage="waiting" failed href="#x" meta={null} onBack={vi.fn()} />);
-        expect(screen.getByText('Waiting on you')).toBeTruthy();
+    it('labels a failed thread consistently in its badge and dot', () => {
+        render(<ThreadPanelHeader title="T" stage="failed" failed href="#x" meta={null} onBack={vi.fn()} />);
+        expect(screen.getByText('Failed')).toBeTruthy();
         expect(screen.getByRole('img').getAttribute('aria-label')).toBe('Failed');
     });
 

@@ -79,7 +79,7 @@ function ThreadTurn({ turn, index, onRetry }: {
                     className="text-[11px] text-[#1e1e1e] dark:text-[#cccccc]"
                     data-testid="quick-ask-popover-question"
                 >
-                    <span className="font-medium text-[#3794ff]">Q:</span>{' '}
+                    <span className="font-medium text-[#8577f5]">Q:</span>{' '}
                     {turn.question}
                 </div>
             )}
@@ -248,7 +248,7 @@ export function QuickAskSidenotePopover({
                 data-testid="quick-ask-popover-header"
             >
                 <span className="text-[12px]" aria-hidden="true">💡</span>
-                <span className="text-[11px] font-medium text-[#3794ff]">Quick answer</span>
+                <span className="text-[11px] font-medium text-[#8577f5]">Quick answer</span>
                 {note.createdAt && note.status === 'ready' && (
                     <span className="text-[10px] text-[#a0a0a0] ml-auto shrink-0">
                         {new Date(note.createdAt).toLocaleString()}
@@ -267,7 +267,7 @@ export function QuickAskSidenotePopover({
             </div>
 
             {/* Quoted term */}
-            <blockquote className="border-l-2 border-[#3794ff] pl-2 text-[11px] text-[#848484] italic line-clamp-2">
+            <blockquote className="border-l-2 border-[#8577f5] pl-2 text-[11px] text-[#848484] italic line-clamp-2">
                 {note.anchor.selectedText.length > 200
                     ? note.anchor.selectedText.slice(0, 200) + '…'
                     : note.anchor.selectedText}
@@ -280,7 +280,7 @@ export function QuickAskSidenotePopover({
                     className="text-[11px] text-[#1e1e1e] dark:text-[#cccccc]"
                     data-testid="quick-ask-popover-question"
                 >
-                    <span className="font-medium text-[#3794ff]">Q:</span>{' '}
+                    <span className="font-medium text-[#8577f5]">Q:</span>{' '}
                     {note.question}
                 </div>
             )}

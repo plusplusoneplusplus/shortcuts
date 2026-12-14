@@ -2118,7 +2118,7 @@ describe('ChatListPane', () => {
             fireEvent.click(document.querySelector('[data-task-id="h-1"]')!);
             fireEvent.click(document.querySelector('[data-task-id="h-3"]')!, { shiftKey: true });
             const card = document.querySelector('[data-task-id="h-2"]');
-            expect(card!.className).toContain('bg-[#0078d4]/10');
+            expect(card!.className).toContain('bg-[#5b4bdb]/10');
         });
 
         it('selected cards have outline class', () => {

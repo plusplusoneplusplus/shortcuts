@@ -120,7 +120,7 @@ describe('server dropdown', () => {
 
     it('is not rendered in edit mode', () => {
         const repos = [{
-            workspace: { id: 'ws-1', name: 'R', rootPath: '/r', color: '#0078d4' },
+            workspace: { id: 'ws-1', name: 'R', rootPath: '/r', color: '#5b4bdb' },
             gitInfo: { branch: 'main', dirty: false, isGitRepo: true },
         }] as never;
         renderDialog({ editId: 'ws-1', repos });

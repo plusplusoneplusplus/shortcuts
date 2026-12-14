@@ -43,7 +43,7 @@ const TYPE_SHORT: Record<WorkItemTypeLabel, string> = {
 
 const TYPE_PILL_CLASS: Record<WorkItemTypeLabel, string> = {
     epic:        'text-[#8250df] bg-[color-mix(in_srgb,#8250df_10%,white)] border-[color-mix(in_srgb,#8250df_25%,#d0d7de)] dark:bg-purple-900/30 dark:text-purple-300 dark:border-purple-700/40',
-    feature:     'text-[#0969da] bg-[#ddf4ff] border-[color-mix(in_srgb,#0969da_25%,#d0d7de)] dark:bg-blue-900/30 dark:text-blue-300 dark:border-blue-700/40',
+    feature:     'text-[#5b4bdb] bg-[#eeecfc] border-[color-mix(in_srgb,#5b4bdb_25%,#d0d7de)] dark:bg-blue-900/30 dark:text-blue-300 dark:border-blue-700/40',
     pbi:         'text-[#0a7280] bg-[#ddf7fa] border-[#b6e8ef] dark:bg-cyan-900/30 dark:text-cyan-300 dark:border-cyan-700/40',
     'work-item': 'text-[#656d76] bg-[#f6f8fa] border-[#d0d7de] dark:bg-gray-800 dark:text-gray-300 dark:border-gray-600',
     bug:         'text-[#cf222e] bg-[#ffebe9] border-[color-mix(in_srgb,#cf222e_25%,#d0d7de)] dark:bg-red-900/30 dark:text-red-300 dark:border-red-700/40',
@@ -55,7 +55,7 @@ const STATUS_CHIP_CLASS: Record<string, string> = {
     drafting:         'bg-[#fff8c5] text-[#9a6700] border-[color-mix(in_srgb,#9a6700_25%,#d0d7de)] dark:bg-amber-900/20 dark:text-amber-400 dark:border-amber-700/40',
     planning:         'bg-[#fff8c5] text-[#9a6700] border-[color-mix(in_srgb,#9a6700_25%,#d0d7de)] dark:bg-yellow-900/20 dark:text-yellow-400 dark:border-yellow-700/40',
     readyToExecute:   'bg-[#dafbe1] text-[#1a7f37] border-[color-mix(in_srgb,#1a7f37_30%,#d0d7de)] dark:bg-green-900/20 dark:text-green-400 dark:border-green-700/40',
-    executing:        'bg-[#ddf4ff] text-[#0969da] border-[color-mix(in_srgb,#0969da_30%,#d0d7de)] dark:bg-blue-900/20 dark:text-blue-400 dark:border-blue-700/40',
+    executing:        'bg-[#eeecfc] text-[#5b4bdb] border-[color-mix(in_srgb,#5b4bdb_30%,#d0d7de)] dark:bg-blue-900/20 dark:text-blue-400 dark:border-blue-700/40',
     aiDone:           'bg-[color-mix(in_srgb,#8250df_10%,white)] text-[#8250df] border-[color-mix(in_srgb,#8250df_25%,#d0d7de)] dark:bg-purple-900/20 dark:text-purple-400 dark:border-purple-700/40',
     aiFailed:         'bg-[#fff8c5] text-[#9a6700] border-[color-mix(in_srgb,#9a6700_25%,#d0d7de)] dark:bg-orange-900/20 dark:text-orange-400 dark:border-orange-700/40',
     done:             'bg-[#dafbe1] text-[#1a7f37] border-[color-mix(in_srgb,#1a7f37_30%,#d0d7de)] dark:bg-emerald-900/20 dark:text-emerald-400 dark:border-emerald-700/40',
@@ -132,9 +132,9 @@ export function WorkItemHierarchyNode({
                     'group w-full grid items-center gap-[5px] rounded-[5px] border border-transparent text-left relative',
                     'min-h-[30px] py-[3px] text-[12px] transition-colors cursor-pointer',
                     selected
-                        ? 'bg-[#ddf4ff] dark:bg-[#0969da]/20 border-[color-mix(in_srgb,#0969da_42%,#d0d7de)] dark:border-[#0969da]/40 min-h-[44px]'
+                        ? 'bg-[#eeecfc] dark:bg-[#5b4bdb]/20 border-[color-mix(in_srgb,#5b4bdb_42%,#d0d7de)] dark:border-[#5b4bdb]/40 min-h-[44px]'
                         : 'hover:bg-[#f6f8fa] dark:hover:bg-[#2a2d2e] hover:border-[#eaeef2] dark:hover:border-[#3c3c3c]',
-                    highlighted && 'animate-pulse ring-2 ring-[#0078d4]/50',
+                    highlighted && 'animate-pulse ring-2 ring-[#5b4bdb]/50',
                     sessionContextPayload && 'cursor-grab active:cursor-grabbing hover:ring-1 hover:ring-sky-300 dark:hover:ring-sky-700',
                 )}
                 style={{
@@ -234,7 +234,7 @@ export function WorkItemHierarchyNode({
                 {/* Mobile add-child button — containers only, always visible on mobile */}
                 {isMobile && isContainer && (
                     <button
-                        className="shrink-0 w-5 h-5 flex items-center justify-center rounded text-[11px] font-bold text-[#0969da] bg-[#0969da]/10 hover:bg-[#0969da]/20 active:bg-[#0969da]/30"
+                        className="shrink-0 w-5 h-5 flex items-center justify-center rounded text-[11px] font-bold text-[#5b4bdb] bg-[#5b4bdb]/10 hover:bg-[#5b4bdb]/20 active:bg-[#5b4bdb]/30"
                         onClick={e => { e.stopPropagation(); onAddChild?.(node); }}
                         data-testid={`hierarchy-node-add-child-${item.id}`}
                         aria-label="Add child"

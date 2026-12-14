@@ -59,7 +59,7 @@ type FixedScopeKey = 'work' | 'workspace';
 // the workspace segment, so it needs an accent distinct from work's blue to stay readable as "a repo group, not the repo underneath".
 type ScopeAccent = FixedScopeKey | 'group';
 const SCOPE_ACCENTS: Record<ScopeAccent, string> = {
-    work: '#0969da',
+    work: '#5b4bdb',
     workspace: '#656d76',
     group: '#1a7f37',
 };
@@ -475,7 +475,7 @@ export function ScopeSlideSwitcher({ repo, repos }: ScopeSlideSwitcherProps) {
                 >
                     <button
                         data-testid="scope-switcher-context-open-window"
-                        className="w-full text-left px-3 py-1.5 text-xs text-[#1e1e1e] dark:text-[#cccccc] hover:bg-[#0078d4]/10 dark:hover:bg-[#3794ff]/10 cursor-pointer"
+                        className="w-full text-left px-3 py-1.5 text-xs text-[#1e1e1e] dark:text-[#cccccc] hover:bg-[#5b4bdb]/10 dark:hover:bg-[#8577f5]/10 cursor-pointer"
                         role="menuitem"
                         onClick={() => {
                             const id = menu.workspaceId;
@@ -496,7 +496,7 @@ export function ScopeSlideSwitcher({ repo, repos }: ScopeSlideSwitcherProps) {
                         <button
                             data-testid="scope-pin-move-left"
                             data-pin-id={menu.pin.id}
-                            className="w-full text-left px-3 py-1.5 text-xs text-[#1e1e1e] dark:text-[#cccccc] hover:bg-[#0078d4]/10 dark:hover:bg-[#3794ff]/10 cursor-pointer"
+                            className="w-full text-left px-3 py-1.5 text-xs text-[#1e1e1e] dark:text-[#cccccc] hover:bg-[#5b4bdb]/10 dark:hover:bg-[#8577f5]/10 cursor-pointer"
                             role="menuitem"
                             onClick={() => {
                                 const ref = menu.pin!.ref;
@@ -511,7 +511,7 @@ export function ScopeSlideSwitcher({ repo, repos }: ScopeSlideSwitcherProps) {
                         <button
                             data-testid="scope-pin-move-right"
                             data-pin-id={menu.pin.id}
-                            className="w-full text-left px-3 py-1.5 text-xs text-[#1e1e1e] dark:text-[#cccccc] hover:bg-[#0078d4]/10 dark:hover:bg-[#3794ff]/10 cursor-pointer"
+                            className="w-full text-left px-3 py-1.5 text-xs text-[#1e1e1e] dark:text-[#cccccc] hover:bg-[#5b4bdb]/10 dark:hover:bg-[#8577f5]/10 cursor-pointer"
                             role="menuitem"
                             onClick={() => {
                                 const ref = menu.pin!.ref;
@@ -532,7 +532,7 @@ export function ScopeSlideSwitcher({ repo, repos }: ScopeSlideSwitcherProps) {
                             <button
                                 data-testid="scope-pin-context-unpin"
                                 data-pin-id={menu.pin.id}
-                                className="w-full text-left px-3 py-1.5 text-xs text-[#1e1e1e] dark:text-[#cccccc] hover:bg-[#0078d4]/10 dark:hover:bg-[#3794ff]/10 cursor-pointer"
+                                className="w-full text-left px-3 py-1.5 text-xs text-[#1e1e1e] dark:text-[#cccccc] hover:bg-[#5b4bdb]/10 dark:hover:bg-[#8577f5]/10 cursor-pointer"
                                 role="menuitem"
                                 onClick={() => {
                                     const ref = menu.pin!.ref;

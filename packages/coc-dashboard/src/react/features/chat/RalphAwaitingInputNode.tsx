@@ -22,10 +22,10 @@ export interface RalphAwaitingInputNodeProps {
 }
 
 const OPTION_ROW_CLASS = 'flex w-full min-w-0 items-start gap-2 cursor-pointer rounded px-1.5 py-[3px] hover:bg-black/[0.03] dark:hover:bg-white/5';
-const OPTION_INPUT_CLASS = 'h-3 w-3 shrink-0 mt-1 accent-[#0078d4]';
+const OPTION_INPUT_CLASS = 'h-3 w-3 shrink-0 mt-1 accent-[#5b4bdb]';
 const OPTION_LABEL_CLASS = 'min-w-0 text-[13px] leading-5 text-[#1e1e1e] dark:text-[#cccccc]';
 const OPTION_DESCRIPTION_CLASS = 'min-w-0 ml-2 text-[11px] leading-5 text-[#848484] ask-user-markdown ask-user-markdown--description';
-const TEXT_INPUT_CLASS = 'w-full px-2 py-1 text-[13px] rounded border border-[#d4d4d4] dark:border-[#3e3e3e] bg-white dark:bg-[#1e1e1e] text-[#1e1e1e] dark:text-[#cccccc] focus:outline-none focus:ring-2 focus:ring-[#0078d4]';
+const TEXT_INPUT_CLASS = 'w-full px-2 py-1 text-[13px] rounded border border-[#d4d4d4] dark:border-[#3e3e3e] bg-white dark:bg-[#1e1e1e] text-[#1e1e1e] dark:text-[#cccccc] focus:outline-none focus:ring-2 focus:ring-[#5b4bdb]';
 
 /** Fixed choices for the option-less question types. */
 const BUILTIN_OPTIONS: Partial<Record<RalphInputQuestion['type'], Array<{ value: string; label: string }>>> = {
@@ -221,7 +221,7 @@ export function RalphAwaitingInputNode({ pendingInput, onSubmit, onStop }: Ralph
                     type="button"
                     onClick={() => void handleSubmit()}
                     disabled={!canSubmit}
-                    className="rounded bg-[#0078d4] px-2.5 py-1 text-xs font-medium text-white hover:bg-[#106ebe] disabled:opacity-50"
+                    className="rounded bg-[#5b4bdb] px-2.5 py-1 text-xs font-medium text-white hover:bg-[#4a3bcc] disabled:opacity-50"
                     data-testid="ralph-awaiting-input-submit"
                 >
                     {busy === 'submitting' ? 'Submitting…' : 'Submit answers'}
@@ -230,7 +230,7 @@ export function RalphAwaitingInputNode({ pendingInput, onSubmit, onStop }: Ralph
                     type="button"
                     onClick={() => setAnswers(request.questions.map(recommendedRalphAnswer))}
                     disabled={busy !== 'idle'}
-                    className="rounded border border-[#0078d4]/50 px-2 py-1 text-xs text-[#0078d4] hover:bg-[#0078d4]/10 disabled:opacity-50 dark:text-[#3794ff]"
+                    className="rounded border border-[#5b4bdb]/50 px-2 py-1 text-xs text-[#5b4bdb] hover:bg-[#5b4bdb]/10 disabled:opacity-50 dark:text-[#8577f5]"
                     data-testid="ralph-awaiting-input-use-recommendation"
                 >
                     Use recommendation

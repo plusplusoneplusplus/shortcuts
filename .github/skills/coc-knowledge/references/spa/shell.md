@@ -249,8 +249,8 @@ hidden. It is laid out like the Claude app and is UI only:
   opens `CanvasPanel` in the panel. Then `ThreadList.tsx`: search, a view
   options menu (group by Status, Date or None; sort by date updated or created;
   saved in localStorage `coc-projects-thread-view`), and by default the stage
-  groups Ready for review (done with an open or draft PR), Waiting on you (question or
-  failed), Working, Idle, Resolved (collapsed). A group shows five rows, then
+  groups Ready for review (done with an open or draft PR), Failed, Waiting on you
+  (question), Working, Idle, Resolved (collapsed). A group shows five rows, then
   Show more / Show less (`GROUP_PAGE_SIZE`). Each row has a ⋯ menu
   (`RowMenu.tsx`, shared with the project menu): Open in new window, Rename
   (`customTitle`), Mark as read/unread, Pin (sidebar pins via
@@ -262,7 +262,10 @@ hidden. It is laid out like the Claude app and is UI only:
   it read. A row's leading slot is only its state dot (no multi-select
   checkbox). It lists the project's
   chats and their threads without the orchestrator itself, plus the project's
-  sandbox threads. A row's second line is its status line
+  sandbox threads. `ChatDetail.onOpenProcess` lets the owning view route restart
+  results and restart history links. Embedded threads retain their project panel
+  and sandbox link; full-width sandbox chats retain `remote-chats/<link>/<process>`.
+  The host keeps the new process visible while listings refresh. A row's second line is its status line
   (`ProjectView.threadStatusLine`): while the chat runs, what it is doing now
   (`summary.liveStatus`: its `report_intent` or the current step of its todo
   list, which the executor keeps in `metadata.liveStatus`), else the start of
@@ -311,7 +314,7 @@ hidden. It is laid out like the Claude app and is UI only:
   chat feed's counts (`useRepoGroupChatFeed`, page size 1, live on process and
   queue events) and reports to `ProjectsShell` (`runningProjects`).
 - Chat stages (`projectsModel.threadStage`): Working (running/queued), Waiting
-  on you (question or failed), Ready for review (done with a PR that is not
+  on you (question), Failed (failed run), Ready for review (done with a PR that is not
   merged or closed, `hasPullRequestsToReview`), Idle, and
   Resolved (`isThreadResolved`): cancelled, or done/failed with no activity
   since the cutoff, which is the chat's own Resolve mark
