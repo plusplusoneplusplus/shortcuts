@@ -11,6 +11,7 @@ import { SqliteProcessStore } from '@plusplusoneplusplus/forge';
 import { createExecutionServer } from '../../../src/server/index';
 import { ChatPadStore } from '../../../src/server/pad/pad-store';
 import type { ExecutionServer } from '../../../src/server/types';
+import { chatListRequest } from '../../helpers/chat-list-rpc-request';
 
 describe('Chat Pad chat lifecycle', () => {
     let server: ExecutionServer;
@@ -48,7 +49,7 @@ describe('Chat Pad chat lifecycle', () => {
         pads.setValue(wsId, 'chat-gone', 'Request ID', 'req-1', 'ai');
         pads.setValue(wsId, 'chat-kept', 'Region', 'westus', 'ai');
 
-        const res = await fetch(
+        const res = await chatListRequest(
             `http://${server.host}:${server.port}/api/workspaces/${wsId}/history/chat-gone`,
             { method: 'DELETE' },
         );

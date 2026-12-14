@@ -11,6 +11,7 @@ import { ChatService, createCocClient, createCocTransport } from '@plusplusonepl
 import { SqliteProcessStore } from '@plusplusoneplusplus/forge';
 import { createExecutionServer } from '../../src/server/index';
 import type { ExecutionServer } from '../../src/server/types';
+import { chatListRequest, isChatListUrl } from '../helpers/chat-list-rpc-request';
 import { GroupPinStore } from '../../src/server/processes/group-pin-store';
 import { MAX_PIN_ORDER_ENTRIES } from '../../src/server/processes/pin-order-handler';
 
@@ -18,6 +19,7 @@ function request(
     url: string,
     options: { method?: string; body?: string } = {},
 ): Promise<{ status: number; body: string }> {
+    if (isChatListUrl(url)) {return chatListRequest(url, options).then(r => ({ headers: {}, ...r })) as never;}
     return new Promise((resolve, reject) => {
         const parsed = new URL(url);
         const req = http.request(
