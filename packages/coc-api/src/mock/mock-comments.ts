@@ -99,7 +99,15 @@ export function createMockCommentService(seed: Array<{ target: CommentTarget; re
                 return { comment: out(l, rec).replies.find(r => r.id === c.id) };
             }
             const data = (c.data ?? {}) as JsonObject;
+            const fixed = ['id', 'createdAt', 'updatedAt', 'replies'];
             for (const p of paths) {
+                if (p === 'data') {
+                    for (const [field, v] of Object.entries(data)) {
+                        if (fixed.includes(field)) {continue;}
+                        if (v === undefined) {delete rec[field];} else {rec[field] = v;}
+                    }
+                    continue;
+                }
                 const field = p.startsWith('data.') ? p.slice(5) : '';
                 if (!field || ['id', 'createdAt', 'updatedAt', 'replies'].includes(field)) {
                     throw new ConnectError(`cannot update ${p}`, Code.InvalidArgument);
