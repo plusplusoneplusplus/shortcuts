@@ -10,12 +10,14 @@
 pub mod acp;
 pub mod ado;
 pub mod child_process;
+pub mod codex;
 pub mod content_search;
 pub mod cron;
 pub mod dangerous_command;
 pub mod devtunnel;
 pub mod git;
 pub mod github;
+pub mod jsonrpc_stdio;
 pub mod mcp_oauth;
 pub mod notes_fs;
 pub mod notes_index;

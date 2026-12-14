@@ -15,6 +15,7 @@
 
 mod acp;
 mod ado;
+mod codex_app_server;
 mod cron;
 mod dangerous_command;
 mod devtunnel;

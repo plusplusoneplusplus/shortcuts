@@ -214,7 +214,7 @@ Batches dedupe and sort, at most 4,096 paths and 1 MiB of path bytes. Ingress ov
 - `runDevTunnelCli` never rejects. Missing binary is `spawnError.code: 'ENOENT'`; a timeout kills the tree with `SIGTERM` and appends `timed out after <n>s` to stderr; each stream caps at 1 MiB.
 - Children lead their own process group on Unix, so kills reach grandchildren. Windows hides the window and kills with `taskkill /T /F`. `.cmd` paths run through Rust's `cmd.exe` escaping. Process tests use a fake `devtunnel` script (`core/tests/devtunnel_process.rs`).
 - `NativeDevTunnelHost` holds a referenced TSFN until its exit, which comes last and once.
-- Spawning, supervising and tree kills live in `core/src/child_process.rs`, shared with ACP; do not add another copy.
+- Spawning, supervising and tree kills live in `core/src/child_process.rs`, shared with ACP and Codex; do not add another copy.
 
 ## ACP connection
 
@@ -225,6 +225,19 @@ Batches dedupe and sort, at most 4,096 paths and 1 MiB of path bytes. Ingress ov
 - JSON crosses as text: `params`, `result` and `error.data` are the agent's bytes; outbound lines are byte-identical to `JSON.stringify`. A malformed `error.code` becomes `-32603`.
 - Writes go through a writer thread and never block the event loop. A failed start throws natively; the wrapper reports it asynchronously as the close reason (`failed to start '<cmd>': spawn <cmd> ENOENT`).
 - Dispose sends `SIGTERM` to the agent's process group (Unix) or `taskkill /T /F` (Windows), so MCP children die with the agent.
+
+## JSON-RPC over child stdio
+
+`rust/core/src/jsonrpc_stdio/` is the one connection for agent CLIs that speak newline-delimited JSON-RPC 2.0 on stdio: spawn (`child_process.rs`), writer thread, request ids and response matching, peer→client requests, one ordered event batch per stdout read, `Closed` last and once after up to 1s of drain, dispose with a tree kill. A `Protocol` impl supplies framing (`Trimmed` or Node `readline`), classification, stderr capture (tail or head) and close-reason text. ACP (`acp/`) and Codex (`codex/`) are its two protocols; add the next one (Copilot, Claude) as another `Protocol`, not another connection.
+
+## Codex app-server connection
+
+`rust/core/src/codex/` is the `codex app-server --listen stdio://` wire layer under coc-agent-sdk's `CodexAppServerClient`. `src/codex-app-server.ts` `CodexAppServerConnection` keeps the old API (`start()` with the `initialize`/`initialized` handshake, `request(method, params, timeoutMs)`, `notify`, `onNotification`, `onExit_`, `close`, `alive`). Threads, turns, steering, interrupts, event translation, usage, thread config restarts, idle close and exec path resolution stay in coc-agent-sdk.
+
+- Pinned to the TypeScript it replaced: `rust/core/tests/fixtures/codex/golden.json` (`generate-golden.cjs` over the pre-port build) records each `scenarios.json` entry played by `../acp/fake-agent.cjs` through `replay.cjs`. `core/tests/codex_app_server.rs` replays it against the core, `test/codex-app-server-boundary.test.ts` through the wrapper.
+- Framing is `readline`'s: `\n`, `\r\n` or lone `\r`, untrimmed, last unterminated line delivered at EOF. `params`/`result` cross as JSON text and stay `undefined` when absent; `error.code` is any JSON value.
+- Server→client requests (truthy `method` plus any `id`, even `null`) are refused natively with `-32601 CoC does not handle <String(method)>`; the `request` event (method as JSON text) is only for the debug log.
+- Exit message: `Codex app-server exited (exit code N): <last 500 of trimmed stderr>`, stderr kept while under 8,192 UTF-16 units. A failed spawn is `spawn <cmd> ENOENT` with `code`. `close()` is `Codex app-server closed` and kills the process tree.
 
 ## Build / test
 

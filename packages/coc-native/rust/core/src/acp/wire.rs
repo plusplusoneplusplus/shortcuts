@@ -1,4 +1,6 @@
-//! ACP's wire format, sans IO: newline-delimited JSON-RPC 2.0.
+//! ACP's wire format, sans IO: newline-delimited JSON-RPC 2.0. Framing and
+//! encoding are [`crate::jsonrpc_stdio::wire`]'s; this is ACP's message
+//! classification.
 //!
 //! Inbound lines are classified the way the TypeScript client's
 //! `JSON.parse` + property checks did, and every JSON value the caller sees
@@ -6,12 +8,15 @@
 //! number spelling survive to `JSON.parse` on the JavaScript side. Outbound
 //! lines are byte-identical to `JSON.stringify` of the same message.
 
-use std::fmt;
-
-use serde::de::{Deserializer, MapAccess, Visitor};
 use serde_json::value::RawValue;
 
-use crate::transcripts::turns::js_trim;
+use crate::jsonrpc_stdio::wire::{
+    as_number, as_string, is_null, is_truthy, parse_object, RawObject,
+};
+pub use crate::jsonrpc_stdio::wire::{
+    checked_json, error_line, json_number, json_string, notification_line, request_line,
+    result_line, LineSplitter,
+};
 
 /// A JSON-RPC error answered by the agent.
 #[derive(Clone, Debug, PartialEq)]
@@ -45,96 +50,6 @@ pub enum Inbound {
 /// Code for an error without a numeric `code` (JSON-RPC "internal error").
 pub const INTERNAL_ERROR: f64 = -32603.0;
 const UNKNOWN_ERROR_MESSAGE: &str = "Unknown ACP error";
-
-/// Splits a byte stream into trimmed, non-empty lines. A trailing partial
-/// line waits for its newline; one never completed is dropped, as before.
-#[derive(Debug, Default)]
-pub struct LineSplitter {
-    pending: Vec<u8>,
-}
-
-impl LineSplitter {
-    pub fn new() -> Self {
-        Self::default()
-    }
-
-    /// Feed `bytes`; returns the lines they complete. Each line is decoded as
-    /// UTF-8 lossily and trimmed with JavaScript's whitespace set.
-    pub fn push(&mut self, bytes: &[u8]) -> Vec<String> {
-        self.pending.extend_from_slice(bytes);
-        let Some(last) = self.pending.iter().rposition(|&b| b == b'\n') else {
-            return Vec::new();
-        };
-        let rest = self.pending.split_off(last + 1);
-        let complete = std::mem::replace(&mut self.pending, rest);
-        complete
-            .split(|&b| b == b'\n')
-            .filter_map(|line| {
-                let text = String::from_utf8_lossy(line);
-                let trimmed = js_trim(&text);
-                (!trimmed.is_empty()).then(|| trimmed.to_owned())
-            })
-            .collect()
-    }
-}
-
-/// A JSON object as its members' raw text, duplicates kept (the last wins on
-/// lookup, as in `JSON.parse`).
-struct RawObject(Vec<(String, Box<RawValue>)>);
-
-impl RawObject {
-    fn get(&self, key: &str) -> Option<&RawValue> {
-        self.0.iter().rev().find(|(k, _)| k == key).map(|(_, v)| v.as_ref())
-    }
-}
-
-impl<'de> serde::Deserialize<'de> for RawObject {
-    fn deserialize<D: Deserializer<'de>>(deserializer: D) -> Result<Self, D::Error> {
-        struct ObjectVisitor;
-        impl<'de> Visitor<'de> for ObjectVisitor {
-            type Value = RawObject;
-            fn expecting(&self, f: &mut fmt::Formatter) -> fmt::Result {
-                f.write_str("a JSON object")
-            }
-            fn visit_map<A: MapAccess<'de>>(self, mut map: A) -> Result<RawObject, A::Error> {
-                let mut members = Vec::new();
-                while let Some(key) = map.next_key::<String>()? {
-                    members.push((key, map.next_value::<Box<RawValue>>()?));
-                }
-                Ok(RawObject(members))
-            }
-        }
-        deserializer.deserialize_map(ObjectVisitor)
-    }
-}
-
-fn parse_object(text: &str) -> Option<RawObject> {
-    serde_json::from_str(text).ok()
-}
-
-fn is_null(raw: &RawValue) -> bool {
-    raw.get() == "null"
-}
-
-/// JavaScript truthiness of a JSON value.
-fn is_truthy(raw: &RawValue) -> bool {
-    match raw.get() {
-        "null" | "false" | "\"\"" => false,
-        text => serde_json::from_str::<f64>(text).map_or(true, |n| n != 0.0),
-    }
-}
-
-fn as_string(raw: &RawValue) -> Option<String> {
-    serde_json::from_str(raw.get()).ok()
-}
-
-fn as_number(raw: &RawValue) -> Option<f64> {
-    let text = raw.get();
-    if !text.starts_with(|c: char| c == '-' || c.is_ascii_digit()) {
-        return None;
-    }
-    serde_json::from_str(text).ok()
-}
 
 /// `params` when it is an object or array (`typeof === 'object'`), else `{}`.
 fn params_of(message: &RawObject) -> String {
@@ -193,60 +108,4 @@ fn rpc_error(error: &RawValue) -> RpcError {
         Some(raw) => as_string(raw).unwrap_or_else(|| raw.get().to_owned()),
     };
     RpcError { code, message, data: fields.get("data").map(|d| d.get().to_owned()) }
-}
-
-/// `JSON.stringify(text)`.
-pub fn json_string(text: &str) -> String {
-    serde_json::to_string(text).expect("a string always serializes")
-}
-
-/// `JSON.stringify(n)` for an error code.
-pub fn json_number(n: f64) -> String {
-    if n.is_finite() && n.fract() == 0.0 && n.abs() < 1e21 {
-        format!("{}", n as i64)
-    } else if n.is_finite() {
-        serde_json::to_string(&n).expect("a finite number serializes")
-    } else {
-        "null".to_owned()
-    }
-}
-
-/// The caller's JSON text, checked and stripped of surrounding whitespace.
-pub fn checked_json(text: &str) -> Result<&str, serde_json::Error> {
-    serde_json::from_str::<&RawValue>(text).map(RawValue::get)
-}
-
-/// `{"jsonrpc":"2.0","id":<id>,"method":…,"params":…}` plus `\n`; without
-/// `params` when there are none (`JSON.stringify` drops `undefined`).
-pub fn request_line(id: u32, method: &str, params: Option<&str>) -> String {
-    let id = id.to_string();
-    message_line(&[("id", &id), ("method", &json_string(method))], params)
-}
-
-/// A notification line: no `id`.
-pub fn notification_line(method: &str, params: Option<&str>) -> String {
-    message_line(&[("method", &json_string(method))], params)
-}
-
-/// A success reply to an agent→client request.
-pub fn result_line(id: &str, result: &str) -> String {
-    message_line(&[("id", id), ("result", result)], None)
-}
-
-/// An error reply to an agent→client request.
-pub fn error_line(id: &str, code: f64, message: &str) -> String {
-    let error = format!("{{\"code\":{},\"message\":{}}}", json_number(code), json_string(message));
-    message_line(&[("id", id), ("error", &error)], None)
-}
-
-fn message_line(members: &[(&str, &str)], params: Option<&str>) -> String {
-    let mut line = String::from("{\"jsonrpc\":\"2.0\"");
-    for (key, value) in members.iter().copied().chain(params.map(|p| ("params", p))) {
-        line.push_str(",\"");
-        line.push_str(key);
-        line.push_str("\":");
-        line.push_str(value);
-    }
-    line.push_str("}\n");
-    line
 }
