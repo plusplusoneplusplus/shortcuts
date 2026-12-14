@@ -12,6 +12,7 @@ import type { ConversationTurn, ProcessStore, TaskQueueManager } from '@plusplus
 import type { ISDKService } from '@plusplusoneplusplus/coc-agent-sdk';
 import { getLogger, LogCategory } from '@plusplusoneplusplus/coc-core';
 import { isQueueProcessId, toTaskId } from '@plusplusoneplusplus/forge';
+import { visiblePromptText } from '@plusplusoneplusplus/coc-shared/chat/visible-prompt-text';
 
 const SCRIPT_TITLE_MAX_LEN = 60;
 export const TITLE_GENERATION_TIMEOUT_MS = 30_000;
@@ -54,27 +55,18 @@ export function deriveScriptTitle(script: string): string {
 }
 
 /**
- * Server-injected blocks that are stored on the user turn for disclosure but
- * are not what the user asked about: the mode directive, the chat-style block
- * and the selected-skills directive.
- */
-const INJECTED_USER_BLOCK_TAGS = ['coc-chat-mode', 'chat-style', 'selected_skills'] as const;
-
-/**
- * Strip the server-injected blocks from a stored user turn.
+ * Strip the server-injected blocks (mode directive, chat style, selected
+ * skills) from a stored user turn.
  *
  * The title is a summary of what the user asked. Those blocks are prepended to
  * the stored content, and the title prompt only reads the first 400 characters
  * — the read-only directive alone is longer than that, so leaving them in would
  * push the actual message out of the window and title every ask chat after the
- * directive.
+ * directive. The rule itself lives in coc-shared so titles, previews and the
+ * dashboard agree.
  */
 export function stripInjectedUserBlocks(content: string): string {
-    let result = content;
-    for (const tag of INJECTED_USER_BLOCK_TAGS) {
-        result = result.replace(new RegExp(`<${tag}>[\\s\\S]*?</${tag}>\\s*`, 'g'), '');
-    }
-    return result.trim();
+    return visiblePromptText(content);
 }
 
 export class TitleGenerationService {
