@@ -8,6 +8,7 @@ import {
 } from '@plusplusoneplusplus/coc-api';
 import { createRpcHandler } from '../../src/server/rpc/rpc-handler';
 import { registerPullRequestService } from '../../src/server/rpc/pull-request-service';
+import { PullRequestRouteError, type PullRequestActions } from '../../src/server/repos/pr-routes';
 
 /** Canned REST answers keyed by `METHOD path?query`; anything else is a 404. */
 type Routes = Record<string, { status?: number; json: unknown }>;
@@ -18,10 +19,25 @@ describe('Connect RPC: PullRequestService', () => {
     let restServer: http.Server;
     let rpcServer: http.Server;
     let baseUrl: string;
+    let actions: PullRequestActions;
+    let actionCalls: unknown[][];
+    /** What each fake pull request action answers, by name. */
+    let answers: Record<string, unknown>;
 
     beforeEach(async () => {
         routes = {};
         requests = [];
+        actionCalls = [];
+        answers = {};
+        const answer = (name: string) => async (...args: unknown[]) => {
+            actionCalls.push([name, ...args]);
+            if (args[0] !== 'ws1') {throw new PullRequestRouteError(404, `Repo ${String(args[0])} not found`);}
+            return answers[name];
+        };
+        actions = {
+            threads: answer('threads'), reviewers: answer('reviewers'), commits: answer('commits'), checks: answer('checks'),
+            setAutoMerge: answer('setAutoMerge'),
+        } as PullRequestActions;
         restServer = http.createServer((req, res) => {
             let body = '';
             req.on('data', c => { body += c; });
@@ -35,7 +51,7 @@ describe('Connect RPC: PullRequestService', () => {
         });
         await new Promise<void>(resolve => restServer.listen(0, '127.0.0.1', resolve));
         const restUrl = `http://127.0.0.1:${(restServer.address() as AddressInfo).port}`;
-        const handleRpc = createRpcHandler(router => registerPullRequestService(router, { getLocalBaseUrl: () => restUrl, resolveOriginId: async id => `origin-${id}` }));
+        const handleRpc = createRpcHandler(router => registerPullRequestService(router, { getLocalBaseUrl: () => restUrl, resolveOriginId: async id => `origin-${id}`, actions }));
         rpcServer = http.createServer((req, res) => { if (!handleRpc(req, res)) { res.writeHead(404); res.end(); } });
         await new Promise<void>(resolve => rpcServer.listen(0, '127.0.0.1', resolve));
         baseUrl = `http://127.0.0.1:${(rpcServer.address() as AddressInfo).port}`;
@@ -91,33 +107,42 @@ describe('Connect RPC: PullRequestService', () => {
         await expect(client().getPullRequest({ repoId: 'ws1', number: 9 })).rejects.toMatchObject({ code: Code.NotFound });
     });
 
-    it('lists commits, checks with their combined state, and review threads', async () => {
-        routes[`GET ${P}/3/commits?workspaceId=ws1`] = { json: { commits: [{ id: 'abcdef123', message: 'Subject\n\nBody', author: { id: 1, displayName: 'Dev' }, authoredAt: '2026-12-01T00:00:00Z' }] } };
-        routes[`GET ${P}/3/checks?workspaceId=ws1&force=true`] = { json: { checks: [
-            { id: 'a', name: 'lint', status: 'success' }, { id: 'b', name: 'test', status: 'running', detailsUrl: 'https://ci/b' },
-        ] } };
-        routes[`GET ${P}/3/threads?workspaceId=ws1`] = { json: { threads: [
-            { id: 11, status: 'resolved', comments: [{ id: 1, body: 'nit', author: { id: 2, displayName: 'Rev' } }], threadContext: { filePath: 'a.ts', line: 4, side: 'left' } },
-            { id: 12, status: 'active', comments: [] },
-        ] } };
+    it('lists commits, checks with their combined state, reviewers, and review threads', async () => {
+        answers.commits = { commits: [{ id: 'abcdef123', message: 'Subject\n\nBody', author: { id: 1, displayName: 'Dev' }, authoredAt: '2026-12-01T00:00:00Z' }] };
+        answers.checks = { checks: [
+            { id: 'a', name: 'lint', status: 'success', source: 'check' },
+            { id: 'b', name: 'test', status: 'running', source: 'status', detailsUrl: 'https://ci/b', startedAt: '2026-12-01T00:00:00Z' },
+        ] };
+        answers.reviewers = { reviewers: [{ identity: { id: 'r', displayName: 'Rev', login: 'rev' }, vote: 'waiting-for-author', isRequired: false }] };
+        answers.threads = { threads: [
+            { id: 11, status: 'resolved', createdAt: '2026-12-01T00:00:00Z', comments: [{ id: 1, body: 'nit', author: { id: 2, displayName: 'Rev' } }], threadContext: { filePath: 'a.ts', line: 4, side: 'left' } },
+            { id: 12, status: 'closed', comments: [] },
+        ] };
         const commits = await client().listPullRequestCommits({ repoId: 'ws1', number: 3 });
         expect(commits.commits[0]).toMatchObject({ sha: 'abcdef123', shortSha: 'abcdef1', subject: 'Subject' });
         const checks = await client().listPullRequestChecks({ repoId: 'ws1', number: 3, refresh: true });
-        expect(checks.checks.map(c => [c.name, c.state, c.url])).toEqual([['lint', CheckState.SUCCESS, ''], ['test', CheckState.RUNNING, 'https://ci/b']]);
-        expect(checks.state).toBe(ChecksState.PENDING);
-        const threads = await client().listReviewThreads({ repoId: 'ws1', number: 3 });
-        expect(threads.threads.map(t => [t.id, t.resolved, t.path, t.startLine, t.endLine, t.onOldSide, t.comments.length])).toEqual([
-            ['11', true, 'a.ts', 4, 4, true, 1], ['12', false, '', 0, 0, false, 0],
+        expect(checks.checks.map(c => [c.name, c.state, c.url, c.source, Boolean(c.startedAt)])).toEqual([
+            ['lint', CheckState.SUCCESS, '', 'check', false], ['test', CheckState.RUNNING, 'https://ci/b', 'status', true],
         ]);
+        expect(checks.state).toBe(ChecksState.PENDING);
+        const reviewers = await client().listReviewers({ repoId: 'ws1', number: 3, refresh: true });
+        expect(reviewers.reviewers.map(r => [r.person?.login, r.vote, r.required])).toEqual([['rev', ReviewVote.WAITING_FOR_AUTHOR, false]]);
+        const threads = await client().listReviewThreads({ repoId: 'ws1', number: 3 });
+        expect(threads.threads.map(t => [t.id, t.resolved, t.status, t.path, t.startLine, t.endLine, t.onOldSide, t.comments.length, Boolean(t.createdAt)])).toEqual([
+            ['11', true, 'resolved', 'a.ts', 4, 4, true, 1, true], ['12', true, 'closed', '', 0, 0, false, 0, false],
+        ]);
+        expect(actionCalls).toEqual([
+            ['commits', 'ws1', '3'], ['checks', 'ws1', '3', true], ['reviewers', 'ws1', '3', true], ['threads', 'ws1', '3'],
+        ]);
+        await expect(client().listReviewThreads({ repoId: 'nope', number: 3 })).rejects.toMatchObject({ code: Code.NotFound });
     });
 
     it('reads the whole diff as text and one file\'s diff, and sets auto-merge', async () => {
         routes[`GET ${P}/3/diff?workspaceId=ws1`] = { json: 'diff --git a/x b/x\n' };
         routes[`GET ${P}/3/diff/files/src/a%20b.ts?workspaceId=ws1`] = { json: { diff: '@@ -1 +1 @@\n' } };
-        routes[`POST ${P}/3/auto-merge`] = { json: { enabled: true } };
         expect((await client().getPullRequestDiff({ repoId: 'ws1', number: 3 })).diff).toBe('diff --git a/x b/x\n');
         expect((await client().getPullRequestDiff({ repoId: 'ws1', number: 3, path: 'src/a b.ts' })).diff).toBe('@@ -1 +1 @@\n');
         await client().setAutoMerge({ repoId: 'ws1', number: 3, enabled: true, mergeMethod: 'squash' });
-        expect(requests.at(-1)?.body).toEqual({ workspaceId: 'ws1', enabled: true, mergeMethod: 'squash' });
+        expect(actionCalls.at(-1)).toEqual(['setAutoMerge', 'ws1', '3', true, 'squash']);
     });
 });

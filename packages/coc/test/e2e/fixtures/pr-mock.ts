@@ -40,9 +40,9 @@ export interface PrMockOptions {
     reviewers?: Reviewer[];
     /** Body for GET /pull-requests/:id/diff (text/plain). Defaults to empty. */
     diff?: string;
-    /** Body for GET /pull-requests/:id/commits. Defaults to `MOCK_PR_COMMITS`. */
+    /** Commits answered by PullRequestService.ListPullRequestCommits. Defaults to `MOCK_PR_COMMITS`. */
     commits?: PullRequestCommit[];
-    /** Body for GET /pull-requests/:id/checks. Defaults to `MOCK_PR_CHECKS`. */
+    /** Checks answered by PullRequestService.ListPullRequestChecks. Defaults to `MOCK_PR_CHECKS`. */
     checks?: PullRequestCheck[];
     unconfigured?: boolean;
     detectedProvider?: 'github' | 'ado' | null;
@@ -115,10 +115,9 @@ export async function setupPrRoutes(
         `${serverUrl}/api/origins/${encodeURIComponent(aggregateOriginId)}/pull-requests`,
     ];
 
-    const threadsPatterns   = bases.map(base => `${base}/**/threads**`);
-    const reviewersPatterns = bases.map(base => `${base}/**/reviewers**`);
-    const commitsPatterns   = bases.map(base => `${base}/**/commits**`);
-    const checksPatterns    = bases.map(base => `${base}/**/checks**`);
+    // Threads, reviewers, commits and checks are PullRequestService RPCs.
+    const rpcPattern = (method: string) => `${serverUrl}/rpc/coc.v1.PullRequestService/${method}`;
+    const rpcPatterns = ['ListReviewThreads', 'ListReviewers', 'ListPullRequestCommits', 'ListPullRequestChecks'].map(rpcPattern);
     const diffPatterns      = bases.map(base => `${base}/**/diff**`);
     const coworkerCandidatesPatterns = bases.map(base => `${base}/coworker-candidates?*`);
     const baseUrls = bases.map(base => new URL(base));
@@ -147,37 +146,13 @@ export async function setupPrRoutes(
     };
     const candidateSource = coworkerCandidates ?? buildCoworkerCandidatesFromPullRequests(pullRequests);
 
-    const threadsHandler = (route: Route) => {
-        if (unconfigured) {
-            return route.fulfill({ status: 401, json: unconfiguredBody });
-        }
-        return route.fulfill({ status: 200, json: { threads } });
-    };
-    for (const pattern of threadsPatterns) await page.route(pattern, threadsHandler);
-
-    const reviewersHandler = (route: Route) => {
-        if (unconfigured) {
-            return route.fulfill({ status: 401, json: unconfiguredBody });
-        }
-        return route.fulfill({ status: 200, json: { reviewers } });
-    };
-    for (const pattern of reviewersPatterns) await page.route(pattern, reviewersHandler);
-
-    const commitsHandler = (route: Route) => {
-        if (unconfigured) {
-            return route.fulfill({ status: 401, json: unconfiguredBody });
-        }
-        return route.fulfill({ status: 200, json: { commits } });
-    };
-    for (const pattern of commitsPatterns) await page.route(pattern, commitsHandler);
-
-    const checksHandler = (route: Route) => {
-        if (unconfigured) {
-            return route.fulfill({ status: 401, json: unconfiguredBody });
-        }
-        return route.fulfill({ status: 200, json: { checks } });
-    };
-    for (const pattern of checksPatterns) await page.route(pattern, checksHandler);
+    const fulfillRpc = (route: Route, body: unknown) => unconfigured
+        ? route.fulfill({ status: 401, json: { code: 'unauthenticated', message: 'unconfigured' } })
+        : route.fulfill({ status: 200, json: body });
+    await page.route(rpcPattern('ListReviewThreads'), route => fulfillRpc(route, { threads: threads.map(toRpcThread) }));
+    await page.route(rpcPattern('ListReviewers'), route => fulfillRpc(route, { reviewers: reviewers.map(toRpcReviewer) }));
+    await page.route(rpcPattern('ListPullRequestCommits'), route => fulfillRpc(route, { commits: commits.map(toRpcCommit) }));
+    await page.route(rpcPattern('ListPullRequestChecks'), route => fulfillRpc(route, { checks: checks.map(toRpcCheck) }));
 
     const diffHandler = (route: Route) => {
         if (unconfigured) {
@@ -267,13 +242,68 @@ export async function setupPrRoutes(
     for (const pattern of listPatterns) await page.route(pattern, listHandler);
 
     return async () => {
-        for (const pattern of threadsPatterns) await page.unroute(pattern);
-        for (const pattern of reviewersPatterns) await page.unroute(pattern);
-        for (const pattern of commitsPatterns) await page.unroute(pattern);
-        for (const pattern of checksPatterns) await page.unroute(pattern);
+        for (const pattern of rpcPatterns) await page.unroute(pattern);
         for (const pattern of diffPatterns) await page.unroute(pattern);
         for (const pattern of coworkerCandidatesPatterns) await page.unroute(pattern);
         await page.unroute(detailPattern);
         for (const pattern of listPatterns) await page.unroute(pattern);
+    };
+}
+
+// ── REST-shaped fixtures as PullRequestService proto JSON ────────────────────
+
+const RPC_VOTES: Record<string, string> = {
+    'approved': 'REVIEW_VOTE_APPROVED',
+    'approved-with-suggestions': 'REVIEW_VOTE_APPROVED_WITH_SUGGESTIONS',
+    'waiting-for-author': 'REVIEW_VOTE_WAITING_FOR_AUTHOR',
+    'rejected': 'REVIEW_VOTE_REJECTED',
+    'no-vote': 'REVIEW_VOTE_NONE',
+};
+
+function toRpcPerson(identity: { id?: string | number; displayName?: string; login?: string; avatarUrl?: string } | undefined) {
+    return identity
+        ? { id: String(identity.id ?? ''), name: identity.displayName ?? '', login: identity.login ?? '', avatarUrl: identity.avatarUrl ?? '' }
+        : undefined;
+}
+
+function toRpcReviewer(reviewer: Reviewer) {
+    return { person: toRpcPerson(reviewer.identity), vote: RPC_VOTES[reviewer.vote ?? ''] ?? 'REVIEW_VOTE_NONE', required: reviewer.isRequired ?? false };
+}
+
+function toRpcCommit(commit: PullRequestCommit) {
+    return {
+        sha: commit.id, shortSha: commit.shortId, subject: commit.subject, message: commit.message,
+        author: toRpcPerson(commit.author), authoredAt: commit.authoredAt, url: commit.url ?? '',
+    };
+}
+
+function toRpcCheck(check: PullRequestCheck) {
+    // The RPC carries times, not durations: give a duration-only fixture a matching window.
+    const completedAt = check.completedAt ?? (check.durationMs !== undefined ? '2026-01-01T00:00:00.000Z' : undefined);
+    const startedAt = check.startedAt
+        ?? (check.durationMs !== undefined && completedAt ? new Date(Date.parse(completedAt) - check.durationMs).toISOString() : undefined);
+    return {
+        id: check.id, name: check.name, group: check.group ?? '', state: check.status === 'unknown' ? 'CHECK_STATE_UNSPECIFIED' : `CHECK_STATE_${check.status.toUpperCase()}`,
+        description: check.description ?? '', url: check.detailsUrl ?? '', source: check.source,
+        ...(startedAt ? { startedAt } : {}), ...(completedAt ? { completedAt } : {}),
+    };
+}
+
+function toRpcThread(thread: CommentThread) {
+    const ctx = thread.threadContext ?? {};
+    const start = ctx.startLine ?? ctx.line ?? 0;
+    return {
+        id: String(thread.id),
+        resolved: thread.status === 'resolved' || thread.status === 'closed',
+        status: thread.status ?? '',
+        path: ctx.filePath ?? '',
+        startLine: start,
+        endLine: ctx.endLine ?? ctx.line ?? start,
+        onOldSide: ctx.side === 'left',
+        ...(thread.comments[0]?.createdAt ? { createdAt: thread.comments[0].createdAt } : {}),
+        comments: thread.comments.map(comment => ({
+            id: String(comment.id), author: toRpcPerson(comment.author), body: comment.body,
+            ...(comment.createdAt ? { createdAt: comment.createdAt } : {}),
+        })),
     };
 }

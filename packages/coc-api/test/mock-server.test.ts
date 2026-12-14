@@ -359,6 +359,14 @@ describe('mock CoC server', () => {
         }
     });
 
+    it('has a thread whose latest assistant message carries a TodoWrite todo list', async () => {
+        const { messages } = await client(ChatService).listMessages({ chatId: 'chat-coc-api' });
+        const last = messages.filter(m => m.role === Role.ASSISTANT).at(-1)!;
+        const call = last.parts.find(p => p.kind.case === 'toolCall')!.kind.value as { name: string; inputJson: string };
+        expect(call.name).toBe('TodoWrite');
+        expect(JSON.parse(call.inputJson).todos.map((t: { status: string }) => t.status)).toEqual(['completed', 'in_progress', 'pending']);
+    });
+
     it('answers NotFound for unknown ids', async () => {
         await expect(client(ChatService).getChat({ id: 'nope' })).rejects.toMatchObject({ code: Code.NotFound });
     });
@@ -552,6 +560,7 @@ describe('mock CoC server', () => {
         expect(checks.checks.map(c => c.state)).toEqual([CheckState.SUCCESS, CheckState.RUNNING]);
         expect(checks.state).toBe(ChecksState.PENDING);
         expect((await prs.listReviewThreads({ repoId: 'repo-shortcuts', number: 1316 })).threads[0]?.path).toBe('packages/coc-api/src/index.ts');
+        expect((await prs.listReviewers({ repoId: 'repo-shortcuts', number: 1316, refresh: true })).reviewers.map(r => [r.person?.login, r.required])).toEqual([['other-dev', true]]);
         expect((await prs.listPullRequestCommits({ repoId: 'repo-shortcuts', number: 1316 })).commits).toHaveLength(1);
         expect((await prs.getPullRequestDiff({ repoId: 'repo-shortcuts', number: 1316 })).diff).toContain('API_VERSION = 6');
         await prs.setAutoMerge({ repoId: 'repo-shortcuts', number: 1316, enabled: true, mergeMethod: 'squash' });

@@ -76,7 +76,7 @@ export interface CommentThread {
 
 /**
  * Provider-agnostic check status as returned by
- * /api/origins/:originId/pull-requests/:prId/checks. Mirrors `CheckStatus` in
+ * the dashboard's PullRequestService checks adapter (api/pullRequests). Mirrors `CheckStatus` in
  * `@plusplusoneplusplus/forge`'s provider abstraction.
  */
 export type PullRequestCheckStatus =
@@ -105,7 +105,7 @@ export interface PullRequestCheck {
     durationMs?: number;
 }
 
-/** Shape of a single commit as returned by the /api/origins/:originId/pull-requests/:prId/commits endpoint. */
+/** Shape of a single commit as returned by the dashboard's PullRequestService commits adapter (api/pullRequests). */
 export interface PullRequestCommit {
     id: string;
     shortId: string;
