@@ -1172,7 +1172,7 @@ describe('AC-02 icon toolbar in CoC visual language', () => {
 
     it('styles explicit hover, active and focus-visible states from the SPA palette', () => {
         expect(html).toContain('#annotate-toolbar button:focus-visible');
-        expect(html).toMatch(/outline:\s*2px solid #0078d4/);
+        expect(html).toMatch(/outline:\s*2px solid #5b4bdb/);
         expect(html).toContain('#annotate-toolbar .tool:hover');
         expect(html).toContain('#annotate-toolbar .tool:active');
         expect(html).toContain('#annotate-toolbar .tool.active {');

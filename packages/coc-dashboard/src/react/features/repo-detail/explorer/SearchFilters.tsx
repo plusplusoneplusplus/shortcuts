@@ -50,7 +50,7 @@ export function SearchFiltersToggle({
             …
             {active && (
                 <span
-                    className="absolute top-0 right-0 w-1.5 h-1.5 rounded-full bg-[#0078d4]"
+                    className="absolute top-0 right-0 w-1.5 h-1.5 rounded-full bg-[#5b4bdb]"
                     data-testid={`${testIdPrefix}-filters-dot`}
                 />
             )}
@@ -69,7 +69,7 @@ export interface SearchFiltersProps {
 const FIELD_CLASS = cn(
     'w-full px-2 py-1 text-xs rounded border border-[#e0e0e0] bg-white',
     'dark:border-[#3c3c3c] dark:bg-[#3c3c3c] dark:text-[#cccccc]',
-    'focus:outline-none focus:border-[#0078d4]',
+    'focus:outline-none focus:border-[#5b4bdb]',
 );
 
 const LABEL_CLASS = 'block text-[11px] text-[#848484] mb-0.5';
@@ -121,7 +121,7 @@ export function SearchFilters({
                                 className={cn(
                                     'absolute right-1 px-1 py-0.5 rounded text-[11px] leading-none border cursor-pointer transition-colors',
                                     filters.useIgnoreFiles
-                                        ? 'bg-[#0078d4] text-white border-[#0078d4]'
+                                        ? 'bg-[#5b4bdb] text-white border-[#5b4bdb]'
                                         : 'bg-transparent text-[#848484] border-transparent hover:text-[#1e1e1e] dark:hover:text-[#cccccc]',
                                 )}
                                 data-testid={`${testIdPrefix}-ignore-toggle`}

@@ -348,7 +348,7 @@ export function PromptScheduleForm({ workspaceId, onCreated, onCancel, onAdvance
                 {onAdvanced && formMode === 'create' && (
                     <button
                         type="button"
-                        className="text-[10px] text-[#0078d4] hover:underline"
+                        className="text-[10px] text-[#5b4bdb] hover:underline"
                         onClick={onAdvanced}
                         data-testid="switch-to-advanced"
                     >
@@ -367,8 +367,8 @@ export function PromptScheduleForm({ workspaceId, onCreated, onCancel, onAdvance
                                 key={t.id}
                                 type="button"
                                 className={'text-[11px] px-2 py-1 rounded-full border ' + (templateId === t.id
-                                    ? 'border-[#0078d4] bg-[#e8f3fc] dark:bg-[#0078d4]/20 text-[#0078d4]'
-                                    : 'border-[#d0d0d0] dark:border-[#555] text-[#1e1e1e] dark:text-[#ccc] hover:border-[#0078d4]')}
+                                    ? 'border-[#5b4bdb] bg-[#e8f3fc] dark:bg-[#5b4bdb]/20 text-[#5b4bdb]'
+                                    : 'border-[#d0d0d0] dark:border-[#555] text-[#1e1e1e] dark:text-[#ccc] hover:border-[#5b4bdb]')}
                                 aria-pressed={templateId === t.id}
                                 onClick={() => applyTemplate(t)}
                                 data-testid={`automation-template-${t.id}`}
@@ -381,12 +381,12 @@ export function PromptScheduleForm({ workspaceId, onCreated, onCancel, onAdvance
                         <div className="flex flex-wrap items-center gap-1 text-[11px] text-[#616161] dark:text-[#999]" data-testid="template-events">
                             <span>Runs on:</span>
                             {events.map((e, i) => (
-                                <span key={i} className="px-[7px] py-px rounded-full bg-[#ddf4ff] dark:bg-[#1a3a5c] text-[#0969da] dark:text-[#4fc3f7]">
+                                <span key={i} className="px-[7px] py-px rounded-full bg-[#eeecfc] dark:bg-[#2b2752] text-[#5b4bdb] dark:text-[#4fc3f7]">
                                     {describeRepoEventTrigger(e)}
                                 </span>
                             ))}
                             {chatPolicy === 'one-per-item' && <span data-testid="template-chat-policy">· one chat per PR or issue</span>}
-                            <button type="button" className="text-[#0078d4] hover:underline" onClick={() => setEvents([])} data-testid="template-events-clear">
+                            <button type="button" className="text-[#5b4bdb] hover:underline" onClick={() => setEvents([])} data-testid="template-events-clear">
                                 Remove
                             </button>
                         </div>
@@ -412,7 +412,7 @@ export function PromptScheduleForm({ workspaceId, onCreated, onCancel, onAdvance
                     <span className="text-xs font-medium text-[#1e1e1e] dark:text-[#cccccc]">Instructions</span>
                     <button
                         type="button"
-                        className="text-[10px] text-[#0078d4] hover:underline disabled:opacity-40 disabled:no-underline disabled:cursor-not-allowed"
+                        className="text-[10px] text-[#5b4bdb] hover:underline disabled:opacity-40 disabled:no-underline disabled:cursor-not-allowed"
                         onClick={() => setRefineOpen(o => !o)}
                         disabled={!instructions.trim()}
                         aria-expanded={refineOpen}
@@ -489,7 +489,7 @@ export function PromptScheduleForm({ workspaceId, onCreated, onCancel, onAdvance
                             className={cn(
                                 'text-[11px] px-2.5 py-1 rounded-full border transition-colors',
                                 preset === p.value
-                                    ? 'border-[#0078d4] bg-[#0078d4]/10 text-[#0078d4] font-medium'
+                                    ? 'border-[#5b4bdb] bg-[#5b4bdb]/10 text-[#5b4bdb] font-medium'
                                     : 'border-[#d0d0d0] dark:border-[#555] text-[#616161] dark:text-[#999] hover:bg-[#f3f3f3] dark:hover:bg-[#2a2a2a]',
                             )}
                             onClick={() => setPreset(p.value)}
@@ -555,7 +555,7 @@ export function PromptScheduleForm({ workspaceId, onCreated, onCancel, onAdvance
                                 className={cn(
                                     'text-[10px] px-2 py-0.5 rounded-full border transition-colors',
                                     dayOfWeek === d.value
-                                        ? 'border-[#0078d4] bg-[#0078d4]/10 text-[#0078d4] font-medium'
+                                        ? 'border-[#5b4bdb] bg-[#5b4bdb]/10 text-[#5b4bdb] font-medium'
                                         : 'border-[#d0d0d0] dark:border-[#555] text-[#616161] dark:text-[#999] hover:bg-[#f3f3f3] dark:hover:bg-[#2a2a2a]',
                                 )}
                                 onClick={() => setDayOfWeek(d.value)}
@@ -584,7 +584,7 @@ export function PromptScheduleForm({ workspaceId, onCreated, onCancel, onAdvance
                 )}
 
                 {/* Summary */}
-                <div className="text-[11px] text-[#0078d4] dark:text-[#4fc3f7]" data-testid="prompt-schedule-summary">
+                <div className="text-[11px] text-[#5b4bdb] dark:text-[#4fc3f7]" data-testid="prompt-schedule-summary">
                     {scheduleSummary} {modeSummary}
                 </div>
             </div>

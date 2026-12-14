@@ -27,7 +27,7 @@ export interface LanguageStatusBadgeProps {
 
 const DOT_CLASS: Record<LanguageStatusTone, string> = {
     ready: 'bg-[#4ec9b0]',
-    pending: 'bg-[#0078d4] animate-pulse',
+    pending: 'bg-[#5b4bdb] animate-pulse',
     warning: 'bg-[#f59e0b]',
     error: 'bg-[#d32f2f] dark:bg-[#f48771]',
 };
@@ -102,7 +102,7 @@ export function LanguageStatusBadge({
                         <span className="block mb-2">
                             <button
                                 type="button"
-                                className="px-2 py-0.5 rounded border border-[#0078d4] text-[#0078d4] hover:bg-[#0078d4] hover:text-white disabled:opacity-50"
+                                className="px-2 py-0.5 rounded border border-[#5b4bdb] text-[#5b4bdb] hover:bg-[#5b4bdb] hover:text-white disabled:opacity-50"
                                 disabled={install.installing}
                                 onClick={() => { void install.install().then(ok => { if (ok) onRestart(); }); }}
                                 data-testid="language-install-btn"
@@ -119,7 +119,7 @@ export function LanguageStatusBadge({
                             <code className="block rounded bg-black/5 dark:bg-white/10 px-1.5 py-1 mb-1">{status.recoveryCommand}</code>
                             <button
                                 type="button"
-                                className="text-[#0078d4] hover:underline"
+                                className="text-[#5b4bdb] hover:underline"
                                 onClick={() => { void navigator.clipboard?.writeText(status.recoveryCommand!); }}
                                 data-testid="language-copy-recovery"
                             >

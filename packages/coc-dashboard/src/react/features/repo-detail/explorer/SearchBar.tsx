@@ -118,7 +118,7 @@ function toggleClassName(active: boolean): string {
     return cn(
         'px-1 py-0.5 rounded text-[11px] leading-none font-mono border cursor-pointer transition-colors',
         active
-            ? 'bg-[#0078d4] text-white border-[#0078d4]'
+            ? 'bg-[#5b4bdb] text-white border-[#5b4bdb]'
             : 'bg-transparent text-[#848484] border-transparent hover:text-[#1e1e1e] dark:hover:text-[#cccccc]',
     );
 }
@@ -156,7 +156,7 @@ export function SearchBar({
         'w-full pr-7 py-2.5 lg:py-1.5 text-base lg:text-sm rounded border border-[#e0e0e0] bg-white',
         leftGutter ? 'pl-6' : 'pl-2',
         'dark:border-[#3c3c3c] dark:bg-[#3c3c3c] dark:text-[#cccccc]',
-        'focus:outline-none focus:border-[#0078d4]',
+        'focus:outline-none focus:border-[#5b4bdb]',
         multiline && 'resize-none overflow-x-auto overflow-y-auto whitespace-pre leading-5 font-mono',
     );
 

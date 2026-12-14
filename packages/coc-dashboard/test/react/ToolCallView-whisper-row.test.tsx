@@ -34,8 +34,8 @@ describe('ToolCallView — whisper-row variant', () => {
             const kind = getByTestId('tool-call-kind');
             expect(kind.textContent).toBe('Read');
             const cls = kind.className;
-            expect(cls).toContain('bg-[#ddf4ff]');
-            expect(cls).toContain('text-[#0969da]');
+            expect(cls).toContain('bg-[#eeecfc]');
+            expect(cls).toContain('text-[#5b4bdb]');
             const card = container.querySelector('[data-tool-variant="whisper-row"]');
             expect(card?.getAttribute('data-tool-kind')).toBe('read');
         });
@@ -178,7 +178,7 @@ describe('ToolCallView — whisper-row variant', () => {
             });
             const kind = getByTestId('tool-call-kind');
             expect(kind.className).toContain('bg-[#f5f5f4]');
-            expect(kind.className).not.toContain('bg-[#ddf4ff]');
+            expect(kind.className).not.toContain('bg-[#eeecfc]');
         });
     });
 
@@ -316,7 +316,7 @@ describe('ToolCallView — semantic shell display', () => {
         });
         const kind = getByTestId('tool-call-kind');
         expect(kind.textContent).toBe('Read');
-        expect(kind.className).toContain('bg-[#ddf4ff]');
+        expect(kind.className).toContain('bg-[#eeecfc]');
         expect(getByTestId('tool-call-metric').textContent).toBe('3 lines');
     });
 

@@ -94,7 +94,7 @@ function RefreshButton({ itemKey, onRefresh, refreshing }: { itemKey: string; on
             type="button"
             onClick={() => onRefresh(itemKey)}
             disabled={refreshing}
-            className="shrink-0 inline-flex h-[22px] w-[22px] items-center justify-center rounded-md border-none bg-transparent text-[#57606a] hover:bg-black/[0.05] hover:text-[#0969da] dark:text-[#8b949e] dark:hover:bg-white/[0.08] dark:hover:text-[#58a6ff] cursor-pointer leading-none disabled:cursor-default disabled:opacity-60 disabled:hover:bg-transparent"
+            className="shrink-0 inline-flex h-[22px] w-[22px] items-center justify-center rounded-md border-none bg-transparent text-[#57606a] hover:bg-black/[0.05] hover:text-[#5b4bdb] dark:text-[#8b949e] dark:hover:bg-white/[0.08] dark:hover:text-[#8577f5] cursor-pointer leading-none disabled:cursor-default disabled:opacity-60 disabled:hover:bg-transparent"
             aria-label="Refresh pull request status"
             title={refreshing ? 'Refreshing…' : 'Refresh status'}
             data-testid={`composer-pr-chip-refresh-${itemKey}`}
@@ -278,7 +278,7 @@ function ChecksBadge({ item, autoFix, autoMerge }: { item: PrStatusCardItem; aut
             : s.warning > 0
                 ? 'bg-yellow-100 text-yellow-800 dark:bg-yellow-900/40 dark:text-yellow-200'
                 : s.pending > 0
-                    ? 'bg-[#ddf4ff] text-[#0969da] dark:bg-[#388bfd]/25 dark:text-[#58a6ff]'
+                    ? 'bg-[#eeecfc] text-[#5b4bdb] dark:bg-[#8577f5]/25 dark:text-[#8577f5]'
                     : 'bg-[#dafbe1] text-[#1a7f37] dark:bg-[#238636]/25 dark:text-[#3fb950]';
     const glyph = s.failing > 0 ? '✕' : s.warning > 0 ? '⚠' : s.pending > 0 ? '●' : '✓';
 
@@ -404,7 +404,7 @@ function ViewLink({ target, itemKey }: { target: PrLinkTarget; itemKey: string }
         <a
             href={target.href}
             {...externalLinkAttrs(target.external)}
-            className="composer-pr-view shrink-0 inline-flex items-center gap-1 h-[22px] px-2 rounded-md bg-[#0969da] text-white text-[11px] font-medium no-underline hover:bg-[#0a5cc2] dark:bg-[#1f6feb] dark:hover:bg-[#388bfd]"
+            className="composer-pr-view shrink-0 inline-flex items-center gap-1 h-[22px] px-2 rounded-md bg-[#5b4bdb] text-white text-[11px] font-medium no-underline hover:bg-[#4a3bcc] dark:bg-[#5b4bdb] dark:hover:bg-[#8577f5]"
             data-testid={`composer-pr-chip-view-${itemKey}`}
             title="View pull request"
             aria-label="View pull request"
@@ -478,7 +478,7 @@ export function ComposerPrChip({ item, onDismiss, onRetry, onRefresh, refreshing
                 {onRetry && (
                     <button
                         type="button"
-                        className="shrink-0 rounded px-1.5 py-0.5 font-medium text-[#0969da] dark:text-[#58a6ff] hover:bg-black/[0.05] dark:hover:bg-white/[0.08] cursor-pointer"
+                        className="shrink-0 rounded px-1.5 py-0.5 font-medium text-[#5b4bdb] dark:text-[#8577f5] hover:bg-black/[0.05] dark:hover:bg-white/[0.08] cursor-pointer"
                         data-testid={`composer-pr-chip-retry-${item.key}`}
                         onClick={() => onRetry(item.key)}
                     >
@@ -502,7 +502,7 @@ export function ComposerPrChip({ item, onDismiss, onRetry, onRefresh, refreshing
             <a
                 href={linkTarget.href}
                 {...externalLinkAttrs(linkTarget.external)}
-                className="shrink-0 font-mono text-[11px] font-medium text-[#57606a] dark:text-[#8b949e] no-underline hover:text-[#0969da] dark:hover:text-[#58a6ff] hover:underline"
+                className="shrink-0 font-mono text-[11px] font-medium text-[#57606a] dark:text-[#8b949e] no-underline hover:text-[#5b4bdb] dark:hover:text-[#8577f5] hover:underline"
                 data-testid={`composer-pr-chip-num-${item.key}`}
                 title="Open full PR"
             >

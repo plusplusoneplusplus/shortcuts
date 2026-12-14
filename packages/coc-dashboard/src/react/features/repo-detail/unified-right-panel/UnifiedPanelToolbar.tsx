@@ -183,7 +183,7 @@ export function UnifiedPanelToolbar({
                     data-testid="file-history-toggle"
                     className={cn(
                         'flex h-5 w-5 flex-shrink-0 cursor-pointer items-center justify-center rounded border-none p-0',
-                        'focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-inset focus-visible:ring-[#0078d4] dark:focus-visible:ring-[#3794ff]',
+                        'focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-inset focus-visible:ring-[#5b4bdb] dark:focus-visible:ring-[#8577f5]',
                         history.open
                             ? 'bg-[#e0e0e0] text-[#1f1f1f] dark:bg-[#37373d] dark:text-white'
                             : 'bg-transparent text-[#616161] hover:text-[#1f1f1f] dark:text-[#9d9d9d] dark:hover:text-white',
@@ -207,7 +207,7 @@ export function UnifiedPanelToolbar({
                     data-testid="file-blame-toggle"
                     className={cn(
                         'flex h-5 w-5 flex-shrink-0 cursor-pointer items-center justify-center rounded border-none p-0',
-                        'focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-inset focus-visible:ring-[#0078d4] dark:focus-visible:ring-[#3794ff]',
+                        'focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-inset focus-visible:ring-[#5b4bdb] dark:focus-visible:ring-[#8577f5]',
                         blame.shown
                             ? 'bg-[#e0e0e0] text-[#1f1f1f] dark:bg-[#37373d] dark:text-white'
                             : 'bg-transparent text-[#616161] hover:text-[#1f1f1f] dark:text-[#9d9d9d] dark:hover:text-white',

@@ -47,7 +47,7 @@ export function SuggestionChips({ suggestions, onSelect, disabled, ctrlHeld, onD
                             className={cn(
                                 'shrink-0 max-w-[16rem] truncate rounded-full border bg-transparent px-2.5 py-0.5 text-xs text-left cursor-pointer transition-colors',
                                 ctrlHeld
-                                    ? 'border-[#0078d4] hover:bg-[#e8f3ff] text-[#0078d4] dark:border-[#1177bb] dark:hover:bg-[#002d4e] dark:text-[#4fc3f7]'
+                                    ? 'border-[#5b4bdb] hover:bg-[#f2f1fd] text-[#5b4bdb] dark:border-[#6a5ce0] dark:hover:bg-[#002d4e] dark:text-[#4fc3f7]'
                                     : 'border-[#e0e0e0] hover:bg-[#f3f3f3] text-[#1e1e1e] dark:border-[#3c3c3c] dark:hover:bg-[#2a2d2e] dark:text-[#cccccc]',
                             )}
                             disabled={disabled}
@@ -63,7 +63,7 @@ export function SuggestionChips({ suggestions, onSelect, disabled, ctrlHeld, onD
                 {onDismiss && (
                     <button
                         type="button"
-                        className="shrink-0 h-5 w-5 flex items-center justify-center rounded-full text-[#848484] hover:text-[#1e1e1e] dark:hover:text-[#cccccc] hover:bg-[#e0e0e0] dark:hover:bg-[#3c3c3c] text-[10px] leading-none cursor-pointer focus:outline-none focus:ring-1 focus:ring-[#0078d4]/50"
+                        className="shrink-0 h-5 w-5 flex items-center justify-center rounded-full text-[#848484] hover:text-[#1e1e1e] dark:hover:text-[#cccccc] hover:bg-[#e0e0e0] dark:hover:bg-[#3c3c3c] text-[10px] leading-none cursor-pointer focus:outline-none focus:ring-1 focus:ring-[#5b4bdb]/50"
                         onClick={onDismiss}
                         aria-label="Dismiss suggestions"
                         title="Dismiss suggestions"

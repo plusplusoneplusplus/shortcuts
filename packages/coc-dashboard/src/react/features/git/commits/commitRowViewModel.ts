@@ -19,7 +19,7 @@ const AVATAR_PALETTE: ReadonlyArray<{ bg: string; fg: string }> = [
     { bg: 'linear-gradient(135deg, #06b6d4, #155e75)', fg: '#fff' },
     { bg: 'linear-gradient(135deg, #8b5cf6, #5b21b6)', fg: '#fff' },
     { bg: 'linear-gradient(135deg, #ec4899, #9d174d)', fg: '#fff' },
-    { bg: 'linear-gradient(135deg, #0078d4, #0050b3)', fg: '#fff' },
+    { bg: 'linear-gradient(135deg, #5b4bdb, #0050b3)', fg: '#fff' },
 ];
 
 export function getAuthorInitials(name: string): string {

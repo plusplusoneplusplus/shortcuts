@@ -49,7 +49,7 @@ export function dateDividerFor(
 const wave = (stroke: string) => `url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='6'%3E%3Cpath d='M0 3 Q3 0 6 3 T12 3' fill='none' stroke='${stroke}'/%3E%3C/svg%3E")`;
 const WAVES = {
     date: wave("%23a0a0a0' stroke-opacity='.55"),
-    new: wave('%23e0805a'),
+    new: wave('%237a6ee8'),
 };
 
 /** A label between two wavy rules: dated dividers and the "New" unread divider. */
@@ -58,7 +58,7 @@ export function WavyDivider({ label, title, tone = 'date', testId }: { label: st
     return (
         <div role="separator" aria-label={label} data-testid={testId}
             className={tone === 'new'
-                ? 'my-4 flex items-center gap-3.5 text-[13px] text-[#c2410c] dark:text-[#f0916a]'
+                ? 'my-4 flex items-center gap-3.5 text-[13px] text-[#5b4bdb] dark:text-[#8577f5]'
                 : 'my-4 flex items-center gap-3.5 text-[13px] text-[#737373] dark:text-[#9a9a9a]'}>
             {rule}
             <span className="whitespace-nowrap" title={title}>{label}</span>

@@ -918,7 +918,7 @@ describe('GenerateTaskDialog', () => {
 
         // Medium is selected by default
         const mediumBtn = screen.getByTestId('effort-medium');
-        expect(mediumBtn.className).toContain('bg-[#0078d4]/10');
+        expect(mediumBtn.className).toContain('bg-[#5b4bdb]/10');
     });
 
     it('switching to Advanced tab shows model/priority/depth selectors', async () => {
@@ -947,10 +947,10 @@ describe('GenerateTaskDialog', () => {
 
         const lowBtn = screen.getByTestId('effort-low');
         fireEvent.click(lowBtn);
-        expect(lowBtn.className).toContain('bg-[#0078d4]/10');
+        expect(lowBtn.className).toContain('bg-[#5b4bdb]/10');
 
         const highBtn = screen.getByTestId('effort-high');
-        expect(highBtn.className).not.toContain('bg-[#0078d4]/10');
+        expect(highBtn.className).not.toContain('bg-[#5b4bdb]/10');
     });
 
     it('submit with effort=low sends normal priority and normal depth', async () => {
@@ -1207,10 +1207,10 @@ describe('GenerateTaskDialog', () => {
         await act(async () => { renderDialog(); });
 
         const highBtn = screen.getByTestId('effort-high');
-        expect(highBtn.className).toContain('bg-[#0078d4]/10');
+        expect(highBtn.className).toContain('bg-[#5b4bdb]/10');
 
         const mediumBtn = screen.getByTestId('effort-medium');
-        expect(mediumBtn.className).not.toContain('bg-[#0078d4]/10');
+        expect(mediumBtn.className).not.toContain('bg-[#5b4bdb]/10');
     });
 
     it('defaults to medium when no saved effort preference', async () => {
@@ -1228,7 +1228,7 @@ describe('GenerateTaskDialog', () => {
         await act(async () => { renderDialog(); });
 
         const mediumBtn = screen.getByTestId('effort-medium');
-        expect(mediumBtn.className).toContain('bg-[#0078d4]/10');
+        expect(mediumBtn.className).toContain('bg-[#5b4bdb]/10');
     });
 
     it('initializes effort level from low saved preference', async () => {
@@ -1246,7 +1246,7 @@ describe('GenerateTaskDialog', () => {
         await act(async () => { renderDialog(); });
 
         const lowBtn = screen.getByTestId('effort-low');
-        expect(lowBtn.className).toContain('bg-[#0078d4]/10');
+        expect(lowBtn.className).toContain('bg-[#5b4bdb]/10');
     });
 
     // ── attachment tests ─────────────────────────────────────────────────────

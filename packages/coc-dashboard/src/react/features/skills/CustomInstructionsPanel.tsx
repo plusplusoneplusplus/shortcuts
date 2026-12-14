@@ -56,14 +56,14 @@ export function CustomInstructionsPanel({
                                 onClick={() => setInstrActiveTab(mode)}
                                 className={`relative px-3 py-1.5 text-xs font-medium transition-colors ${
                                     instrActiveTab === mode
-                                        ? 'text-[#0078d4] border-b-2 border-[#0078d4] -mb-px'
+                                        ? 'text-[#5b4bdb] border-b-2 border-[#5b4bdb] -mb-px'
                                         : 'text-[#848484] hover:text-[#1e1e1e] dark:hover:text-[#cccccc]'
                                 }`}
                                 data-testid={`instr-tab-${mode}`}
                             >
                                 {INSTRUCTION_MODE_LABELS[mode]}
                                 {instrContents[mode] !== null && instrContents[mode] !== '' && (
-                                    <span className="ml-1 inline-block w-1.5 h-1.5 rounded-full bg-[#0078d4] align-middle" />
+                                    <span className="ml-1 inline-block w-1.5 h-1.5 rounded-full bg-[#5b4bdb] align-middle" />
                                 )}
                             </button>
                         ))}
@@ -84,7 +84,7 @@ export function CustomInstructionsPanel({
                                     </p>
                                 )}
                                 <textarea
-                                    className="w-full min-h-[160px] text-xs font-mono p-2 border border-[#e0e0e0] dark:border-[#3c3c3c] rounded bg-[#fafafa] dark:bg-[#1e1e1e] text-[#1e1e1e] dark:text-[#cccccc] resize-y focus:outline-none focus:border-[#0078d4]"
+                                    className="w-full min-h-[160px] text-xs font-mono p-2 border border-[#e0e0e0] dark:border-[#3c3c3c] rounded bg-[#fafafa] dark:bg-[#1e1e1e] text-[#1e1e1e] dark:text-[#cccccc] resize-y focus:outline-none focus:border-[#5b4bdb]"
                                     value={draft}
                                     onChange={e => onDraftChange(mode, e.target.value)}
                                     placeholder={`Add ${mode === 'base' ? 'global' : mode + ' mode'} instructions here…`}

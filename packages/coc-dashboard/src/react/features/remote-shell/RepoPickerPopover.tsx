@@ -146,7 +146,7 @@ export function PickerRow({
     const stateClass = offline
         ? 'opacity-50 cursor-not-allowed text-[#848484] dark:text-[#666]'
         : active
-            ? 'bg-[#ddf4ff] dark:bg-[#3794ff]/15 text-[#0969da] dark:text-[#79c0ff]'
+            ? 'bg-[#eeecfc] dark:bg-[#8577f5]/15 text-[#5b4bdb] dark:text-[#79c0ff]'
             : 'text-[#1f2328] dark:text-[#cccccc] hover:bg-black/[0.04] dark:hover:bg-white/[0.06]';
     const row = (
         <button

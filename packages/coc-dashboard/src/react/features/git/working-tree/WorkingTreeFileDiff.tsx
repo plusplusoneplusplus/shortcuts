@@ -572,7 +572,7 @@ export function WorkingTreeFileDiff({ workspaceId, attachmentDestinationId, file
                     </div>
                     {canSave && isDirty && (
                         <span
-                            className="text-xs text-[#0078d4] dark:text-[#3794ff] flex-shrink-0"
+                            className="text-xs text-[#5b4bdb] dark:text-[#8577f5] flex-shrink-0"
                             title="Unsaved changes"
                             aria-label="Unsaved changes"
                             data-testid="working-tree-file-diff-dirty"
@@ -777,7 +777,7 @@ export function WorkingTreeFileDiff({ workspaceId, attachmentDestinationId, file
                                 <div className="flex items-center gap-2 px-4 py-2 text-xs bg-[#fff3cd] dark:bg-[#3a3000] border-t border-[#e0e0e0] dark:border-[#3c3c3c]" data-testid="diff-truncation-banner">
                                     <span>Diff truncated (showing first 5,000 of {totalLines.toLocaleString()} lines).</span>
                                     <button
-                                        className="text-[#0366d6] dark:text-[#58a6ff] underline hover:no-underline font-medium"
+                                        className="text-[#0366d6] dark:text-[#8577f5] underline hover:no-underline font-medium"
                                         onClick={() => setFullRequested(true)}
                                         data-testid="load-full-diff-btn"
                                     >

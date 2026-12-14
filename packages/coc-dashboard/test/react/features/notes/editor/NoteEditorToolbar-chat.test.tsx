@@ -77,7 +77,7 @@ describe('NoteEditorToolbar — chat toggle', () => {
 
     it('tints the button blue for an existing chat while the panel is closed', () => {
         renderToolbar({ onToggleChatPanel: vi.fn(), hasExistingChat: true });
-        expect(screen.getByTestId('chat-panel-toggle').className).toContain('#0078d4');
+        expect(screen.getByTestId('chat-panel-toggle').className).toContain('#5b4bdb');
     });
 
     it('shows the open styling rather than the existing-chat tint once open', () => {
@@ -85,7 +85,7 @@ describe('NoteEditorToolbar — chat toggle', () => {
 
         const cls = screen.getByTestId('chat-panel-toggle').className;
         expect(cls).toContain('bg-[#e8e8e8]');
-        expect(cls).not.toContain('#0078d4');
+        expect(cls).not.toContain('#5b4bdb');
     });
 
     it('sits between the comments button and the caller-supplied right content', () => {

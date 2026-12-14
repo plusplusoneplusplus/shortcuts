@@ -36,7 +36,7 @@ export function ReposEmptyState({ onAddRepo, onCloneRepo, compact = false }: Rep
                     onClick={onAddRepo}
                     title="Add repository"
                     aria-label="Add repository"
-                    className="text-[#c8c8c8] dark:text-[#555555] hover:text-[#0078d4] dark:hover:text-[#0078d4] transition-colors p-1 rounded"
+                    className="text-[#c8c8c8] dark:text-[#555555] hover:text-[#5b4bdb] dark:hover:text-[#5b4bdb] transition-colors p-1 rounded"
                 >
                     <FolderIcon size={20} />
                 </button>
