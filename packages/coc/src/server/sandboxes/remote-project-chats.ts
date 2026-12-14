@@ -52,6 +52,7 @@ import { SandboxError, repoKey, type SandboxCopySource, type SandboxService } fr
 import { parseSandboxRepoUrl } from '@plusplusoneplusplus/coc-sandboxes';
 import { LOCAL_SANDBOX_SERVER_ID } from '@plusplusoneplusplus/coc-client';
 import { findLocalAttachmentPaths, forwardLocalAttachments } from './forward-attachments';
+import { resolveChatImages } from '../processes/chat-image-ids';
 import { callRemoteMcpTool } from '../servers/remote-mcp-client';
 
 const COLLECTION = 'remote-project-chats';
@@ -73,6 +74,8 @@ interface PendingStart {
      * sent along as attachments because a remote server can't read them.
      */
     attachmentPaths?: string[];
+    /** Images (`img_…` ids) of the link's parent chat, resolved again when the message is sent. */
+    imageIds?: string[];
 }
 
 /** Stored link: the public shape plus the first message while it waits. */
@@ -243,6 +246,9 @@ export class RemoteProjectChats {
         const title = (request.title?.trim() || content.split('\n')[0]).slice(0, 80);
         const linkId = `rc${randomBytes(6).toString('hex')}`;
         // Uploads the message names, and the project's pinned files, go to another server's thread with its first message.
+        const images = await resolveChatImages(this.options.store, request.parentProcessId, request.imageIds ?? []);
+        if ('error' in images) throw new SandboxError(400, images.error);
+        const imageIds = images.attachments.length > 0 ? [...new Set(request.imageIds!)] : undefined;
         const forwardPaths = serverId === LOCAL_SANDBOX_SERVER_ID ? []
             : [...findLocalAttachmentPaths(content), ...pinnedProjectFilePaths(this.options.dataDir, projectId, group.pinnedFiles)];
         // Files pinned from the project's repos, named by repo: the sandbox checks the repos out at its own paths.
@@ -259,13 +265,14 @@ export class RemoteProjectChats {
         const origin = { server: this.options.serverIdentity, project: projectId, ...(instructions ? { instructions } : {}) };
         const firstChat = (): CreateSandboxRequest['firstChat'] => {
             const forwarded = forwardPaths.length > 0 ? forwardLocalAttachments(content, forwardPaths) : { content, attachments: [] };
+            const attachments = [...forwarded.attachments, ...images.attachments];
             return {
                 content: forwarded.content, mode,
                 ...(request.provider ? { provider: request.provider } : {}),
                 ...(request.model ? { model: request.model } : {}),
                 ...(typeof request.reasoningEffort === 'string' && request.reasoningEffort ? { reasoningEffort: request.reasoningEffort } : {}),
                 ...(typeof request.effortTier === 'string' && request.effortTier ? { effortTier: request.effortTier } : {}),
-                ...(forwarded.attachments.length > 0 ? { attachments: forwarded.attachments } : {}),
+                ...(attachments.length > 0 ? { attachments } : {}),
             };
         };
         let sandbox: SandboxInfo | undefined;
@@ -302,6 +309,7 @@ export class RemoteProjectChats {
                 ...(typeof request.reasoningEffort === 'string' && request.reasoningEffort ? { reasoningEffort: request.reasoningEffort } : {}),
                 ...(typeof request.effortTier === 'string' && request.effortTier ? { effortTier: request.effortTier } : {}),
                 ...(forwardPaths.length > 0 ? { attachmentPaths: forwardPaths } : {}),
+                ...(imageIds ? { imageIds } : {}),
             } }),
         };
         this.links.put(projectId, link.id, link);
@@ -466,6 +474,9 @@ export class RemoteProjectChats {
         const forwarded = pending.attachmentPaths?.length
             ? forwardLocalAttachments(pending.content, pending.attachmentPaths)
             : { content: pending.content, attachments: [] };
+        const images = await resolveChatImages(this.options.store, link.parentProcessId, pending.imageIds ?? []);
+        if ('error' in images) return this.finish(link, { state: 'failed', sandboxStatus: 'ready', error: images.error });
+        const attachments = [...forwarded.attachments, ...images.attachments];
         try {
             const taskSpec = buildChatTaskSpec({
                 workspaceId: sandbox.workspaceId,
@@ -478,7 +489,7 @@ export class RemoteProjectChats {
                 ...(pending.reasoningEffort ? { reasoningEffort: pending.reasoningEffort } : {}),
                 ...(!pending.model && pending.effortTier ? { effortTier: pending.effortTier as SendToConversationEffortTier } : {}),
             });
-            if (forwarded.attachments.length > 0) (taskSpec.payload as Record<string, unknown>).attachments = forwarded.attachments;
+            if (attachments.length > 0) (taskSpec.payload as Record<string, unknown>).attachments = attachments;
             const processId = await host.startChat(taskSpec);
             await this.finish(link, { state: 'started', processId, sandboxStatus: 'ready', branch: sandbox.branch });
         } catch (error) {

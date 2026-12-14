@@ -564,6 +564,7 @@ export class FollowUpExecutor extends ChatBaseExecutor {
                     compaction: process.metadata?.compaction,
                     canResumeSession,
                 }),
+                images,
             });
             const repoGroupContext = decorated.repoGroupContext;
             // The mode directive rides the user turn, not the system prompt, so

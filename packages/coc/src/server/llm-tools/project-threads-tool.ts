@@ -36,6 +36,8 @@ export interface ProjectThreadsCapability {
         repos?: Array<{ url: string; baseRef?: string; readOnly?: boolean }>;
         /** `local` or a remote server id instead of the project's "Run chats on". */
         serverId?: string;
+        /** Images (`img_…` ids) from the `parentProcessId` chat for the first message. */
+        imageIds?: string[];
     }): Promise<RemoteProjectChat | undefined>;
     /** The project's sandbox chats, newest first. */
     list(projectId: string): Promise<RemoteProjectChat[]>;

@@ -230,6 +230,10 @@ create/post/cancel engine in `send-to-conversation-tool.ts` (internal names keep
   an idle target starts a turn either way. Results carry `delivery: steered | queued`, and
   the capability emits the same SSE delivery events as `POST /message`. `delivery` without
   `thread`, and `repos`/`server` with `thread`, are errors.
+- `attachments: ["img_…"]` sends images the user attached to the invoking chat with a new
+  thread or a follow-up, local or remote, as real image attachments (ids, resolution and
+  delivery: [server-architecture.md](server-architecture.md#temporary-chat-image-lifetime)).
+  Ralph goals refuse them.
 - `cancel_thread { thread, workspaceId? }` maps to `{ action: "cancel", processId }`.
 - Results rename `processId` to `thread`.
 
