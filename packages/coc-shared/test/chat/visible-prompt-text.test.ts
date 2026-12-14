@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { chatDisplayTitle, visiblePromptText } from '../../src/chat/visible-prompt-text';
+import { buildPromptPreview, chatDisplayTitle, visiblePromptText } from '../../src/chat/visible-prompt-text';
 
 const STYLE_BLOCK = '<chat-style>\nSelected style: Direct.\nLead with the answer or action.\n</chat-style>';
 
@@ -50,5 +50,21 @@ describe('chatDisplayTitle', () => {
     it('ignores blank titles', () => {
         expect(chatDisplayTitle({ customTitle: '  ', title: '', promptPreview: 'Prompt' })).toBe('Prompt');
         expect(chatDisplayTitle(undefined)).toBe('');
+    });
+});
+
+describe('buildPromptPreview', () => {
+    it('keeps short user text as is, without the injected blocks', () => {
+        expect(buildPromptPreview(`${STYLE_BLOCK}\n\nFix the build`)).toBe('Fix the build');
+    });
+
+    it('cuts long user text to 80 characters', () => {
+        const preview = buildPromptPreview(`${STYLE_BLOCK}\n\n${'a'.repeat(200)}`);
+        expect(preview).toBe(`${'a'.repeat(77)}...`);
+    });
+
+    it('is empty when there is no user text', () => {
+        expect(buildPromptPreview(STYLE_BLOCK)).toBe('');
+        expect(buildPromptPreview(null)).toBe('');
     });
 });

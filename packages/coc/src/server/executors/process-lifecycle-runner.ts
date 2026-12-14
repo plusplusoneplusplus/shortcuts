@@ -91,7 +91,7 @@ import {
     serializeTaskGroupMetadata,
 } from '../tasks/task-types';
 import { deriveScriptTitle } from './title-generator';
-import { visiblePromptText } from '@plusplusoneplusplus/coc-shared/chat/visible-prompt-text';
+import { buildPromptPreview } from '@plusplusoneplusplus/coc-shared/chat/visible-prompt-text';
 import { BaseExecutor } from './base-executor';
 import { EMPTY_EXECUTOR_RUNTIME } from './executor-runtime-contracts';
 import type { LifecycleRuntime } from './executor-runtime-contracts';
@@ -758,13 +758,12 @@ export class ProcessLifecycleRunner extends BaseExecutor {
             ? task.payload.context?.spawnedFromProcessId
             : undefined;
 
-        // The preview feeds title fallbacks, so it holds only the user's own
-        // text; `fullPrompt` keeps the style block for the transcript chips.
-        const previewText = visiblePromptText(displayPrompt);
         const process: AIProcess = {
             id: processId,
             type: task.type,
-            promptPreview: previewText.length > 80 ? previewText.substring(0, 77) + '...' : previewText,
+            // The preview feeds title fallbacks, so it holds only the user's own
+            // text; `fullPrompt` keeps the style block for the transcript chips.
+            promptPreview: buildPromptPreview(displayPrompt),
             fullPrompt: displayPrompt,
             status: 'running',
             startTime: new Date(),
