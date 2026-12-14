@@ -196,6 +196,9 @@ export function useWorkspaceDock(
         minWidth: DOCK_MIN_WIDTH,
         maxWidth,
         storageKey: workspaceDockWidthStorageKey(workspaceId),
+        // Stored as a share of the row (or the window when unmeasured), so the
+        // panel keeps its proportion when the window is resized.
+        relativeTo: layoutWidth,
     });
 
     return {

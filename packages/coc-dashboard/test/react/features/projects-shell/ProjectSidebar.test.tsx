@@ -8,6 +8,7 @@ import { render, screen, fireEvent, within } from '@testing-library/react';
 import { OPEN_QUICK_SWITCHER_EVENT } from '../../../../src/react/layout/quick-switcher/quickSwitcherEvents';
 import { ProjectSidebar, REPOS_OPEN_KEY, SIDEBAR_DEFAULT_WIDTH, SIDEBAR_MAX_WIDTH, SIDEBAR_MIN_WIDTH, SIDEBAR_WIDTH_KEY } from '../../../../src/react/features/projects-shell/ProjectSidebar';
 import { buildChats, buildProjectSections, splitProjects } from '../../../../src/react/features/projects-shell/projectsModel';
+import { panelFraction } from '../../../helpers/panelSize';
 
 const { projectSections, repos } = splitProjects(buildProjectSections(
     [{ id: 'ws-a', name: 'alpha' }, { id: 'group-p', name: 'Empty project', virtual: true }],
@@ -187,7 +188,7 @@ describe('ProjectSidebar resizing', () => {
         fireEvent.mouseMove(document, { clientX: 364 });
         fireEvent.mouseUp(document);
         expect(nav().style.width).toBe('364px');
-        expect(window.localStorage.getItem(SIDEBAR_WIDTH_KEY)).toBe('364');
+        expect(window.localStorage.getItem(SIDEBAR_WIDTH_KEY)).toBe(panelFraction(364, window.innerWidth));
     });
 
     it('stops at the minimum and maximum widths', () => {

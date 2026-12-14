@@ -22,6 +22,13 @@ export interface UseResizablePanelOptions {
      * - 'bottom': vertical; drag up to grow a bottom-anchored panel.
      */
     direction?: 'left' | 'right' | 'top' | 'bottom';
+    /**
+     * Size in px of the space the panel is a share of (e.g. the measured width
+     * of the row it splits). The persisted size is stored as a fraction of this
+     * reference so the panel keeps its proportion when the window is resized.
+     * Defaults to the viewport width (horizontal) or height (vertical).
+     */
+    relativeTo?: number;
 }
 
 export interface UseResizablePanelReturn {
@@ -43,20 +50,71 @@ export interface UseResizablePanelReturn {
      * that should display immediately but not be treated as a user intent.
      */
     applySize: (px: number) => void;
-    /** Apply and persist a size in px (e.g. keyboard resizing). Clamps to min/max. */
+    /**
+     * Apply and persist a size in px (e.g. keyboard resizing). Clamps to
+     * min/max. Persisted as a fraction of the reference size.
+     */
     setSize: (px: number) => void;
 }
 
-function loadPersistedWidth(key: string | undefined, fallback: number): number {
-    if (!key) return fallback;
-    try {
-        const stored = localStorage.getItem(key);
-        if (stored !== null) {
-            const parsed = Number(stored);
-            if (Number.isFinite(parsed) && parsed > 0) return parsed;
-        }
-    } catch { /* ignore */ }
-    return fallback;
+/**
+ * Persisted sizes are stored as a fraction (0, 1] of a reference size, so a
+ * divider keeps its proportion when the window changes size. Values > 1 are
+ * legacy absolute px from before this format and are migrated on first read.
+ */
+export type StoredPanelSize = { fraction: number } | { px: number };
+
+export function parseStoredPanelSize(raw: string | null): StoredPanelSize | undefined {
+    if (raw === null) return undefined;
+    const parsed = Number(raw);
+    if (!Number.isFinite(parsed) || parsed <= 0) return undefined;
+    return parsed <= 1 ? { fraction: parsed } : { px: parsed };
+}
+
+/** Round a fraction so stored values stay short but sub-pixel accurate. */
+function formatFraction(fraction: number): string {
+    return String(Math.round(Math.min(Math.max(fraction, 0.0001), 1) * 1e5) / 1e5);
+}
+
+/** Store `px` as a fraction of `reference` under `key`. No-op without a usable reference. */
+export function writePanelSize(key: string, px: number, reference: number): void {
+    if (!(reference > 0) || !(px > 0)) return;
+    try { localStorage.setItem(key, formatFraction(px / reference)); } catch { /* ignore */ }
+}
+
+/**
+ * Read a persisted panel size in px for the given reference size. A legacy px
+ * value is returned as-is and rewritten as a fraction of `reference`
+ * (one-time migration).
+ */
+export function readPersistedPanelSize(key: string | undefined, reference: number): number | undefined {
+    if (!key) return undefined;
+    let stored: StoredPanelSize | undefined;
+    try { stored = parseStoredPanelSize(localStorage.getItem(key)); } catch { return undefined; }
+    if (!stored) return undefined;
+    if ('px' in stored) {
+        writePanelSize(key, stored.px, reference);
+        return stored.px;
+    }
+    return reference > 0 ? Math.round(stored.fraction * reference) : undefined;
+}
+
+function viewportSize(vertical: boolean): number {
+    if (typeof window === 'undefined') return 0;
+    return vertical ? window.innerHeight : window.innerWidth;
+}
+
+/** Live viewport width or height; updates on window resize. */
+function useViewportSize(vertical: boolean): number {
+    const [size, setSize] = useState(() => viewportSize(vertical));
+    useEffect(() => {
+        if (typeof window === 'undefined') return;
+        const handler = () => setSize(viewportSize(vertical));
+        handler();
+        window.addEventListener('resize', handler);
+        return () => window.removeEventListener('resize', handler);
+    }, [vertical]);
+    return size;
 }
 
 function clampWidth(width: number, minWidth: number, maxWidth: number): number {
@@ -70,70 +128,77 @@ export function useResizablePanel(options: UseResizablePanelOptions = {}): UseRe
         maxWidth = 600,
         storageKey,
         direction = 'left',
+        relativeTo,
     } = options;
 
+    // `top`/`bottom` panels resize along the Y axis; `left`/`right` along X.
+    const isVertical = direction === 'top' || direction === 'bottom';
+    const viewport = useViewportSize(isVertical);
+    const reference = relativeTo !== undefined && relativeTo > 0 ? relativeTo : viewport;
+
     const [width, setWidth] = useState(() => {
-        const persisted = loadPersistedWidth(storageKey, initialWidth);
+        const persisted = readPersistedPanelSize(storageKey, reference) ?? initialWidth;
         return clampWidth(persisted, minWidth, maxWidth);
     });
     const [isDragging, setIsDragging] = useState(false);
     const startCoordRef = useRef(0);
     const startWidthRef = useRef(0);
-    const skipNextPersistRef = useRef(false);
+    const widthRef = useRef(width);
+    widthRef.current = width;
+    const referenceRef = useRef(reference);
+    referenceRef.current = reference;
     // Set by applySize to tell the sync effect not to overwrite the computed
     // default on the same render cycle.
     const applySizeSkipSyncRef = useRef(false);
-    // Set by applySize; blocks all localStorage writes until the user starts a
-    // real drag. This prevents the persist effect from writing on the
-    // multiple effect runs that can fire between a useLayoutEffect-triggered
-    // state update and the first user interaction.
-    const persistingDisabledRef = useRef(false);
+    // Computed default from applySize (never persisted). Used in place of
+    // `initialWidth` while nothing is stored, so a window resize does not snap
+    // the panel back to the constant default. Cleared on storage key change.
+    const appliedDefaultRef = useRef<number | null>(null);
+    const lastStorageKeyRef = useRef(storageKey);
 
-    // `top`/`bottom` panels resize along the Y axis; `left`/`right` along X.
-    const isVertical = direction === 'top' || direction === 'bottom';
     // A drag away from the anchored edge grows the panel: dragging right/down
     // grows a left/top panel (+delta), dragging left/up grows a right/bottom
     // panel (−delta).
     const growSign = direction === 'right' || direction === 'bottom' ? -1 : 1;
 
+    const persist = useCallback((px: number) => {
+        if (storageKey) writePanelSize(storageKey, px, referenceRef.current);
+    }, [storageKey]);
+
     const onMove = useCallback((clientCoord: number) => {
         const rawDelta = clientCoord - startCoordRef.current;
         const delta = growSign * rawDelta;
         const newWidth = clampWidth(startWidthRef.current + delta, minWidth, maxWidth);
+        widthRef.current = newWidth;
         setWidth(newWidth);
     }, [minWidth, maxWidth, growSign]);
 
     const onEnd = useCallback(() => {
         setIsDragging(false);
-    }, []);
+        // Only a real user gesture records a size, as a share of the reference.
+        appliedDefaultRef.current = null;
+        persist(widthRef.current);
+    }, [persist]);
 
+    // Re-derive the px size from storage whenever the inputs change: a
+    // workspace switch (new key), new limits, or a new reference size (window
+    // or container resize), so the stored fraction scales with the layout.
     useEffect(() => {
         if (isDragging) return;
+        const keyChanged = lastStorageKeyRef.current !== storageKey;
+        lastStorageKeyRef.current = storageKey;
         if (applySizeSkipSyncRef.current) {
             applySizeSkipSyncRef.current = false;
             return;
         }
-        // Loading from storage (workspace switch or initial load) — allow
-        // normal persistence going forward (overrides any pending applySize).
-        persistingDisabledRef.current = false;
-        skipNextPersistRef.current = true;
-        const persisted = loadPersistedWidth(storageKey, initialWidth);
+        if (keyChanged) appliedDefaultRef.current = null;
+        const fallback = appliedDefaultRef.current ?? initialWidth;
+        const persisted = readPersistedPanelSize(storageKey, reference) ?? fallback;
         setWidth(clampWidth(persisted, minWidth, maxWidth));
-    }, [initialWidth, maxWidth, minWidth, storageKey]);
-
-    // Persist width when dragging ends
-    useEffect(() => {
-        // While a computed default is active (set by applySize), never write to
-        // localStorage. The flag is cleared when the user starts a real drag.
-        if (persistingDisabledRef.current) return;
-        if (skipNextPersistRef.current) {
-            skipNextPersistRef.current = false;
-            return;
-        }
-        if (!isDragging && storageKey) {
-            try { localStorage.setItem(storageKey, String(width)); } catch { /* ignore */ }
-        }
-    }, [isDragging, width, storageKey]);
+        // isDragging is deliberately not a dependency: ending a drag must not
+        // re-read storage (it was just written from the same width).
+        // eslint-disable-next-line react-hooks/exhaustive-deps
+    }, [initialWidth, maxWidth, minWidth, storageKey, reference]);
 
     // Global mouse/touch listeners while dragging
     useEffect(() => {
@@ -184,7 +249,6 @@ export function useResizablePanel(options: UseResizablePanelOptions = {}): UseRe
 
     const handleMouseDown = useCallback((e: React.MouseEvent) => {
         e.preventDefault();
-        persistingDisabledRef.current = false; // User is dragging; allow persistence
         startCoordRef.current = isVertical ? e.clientY : e.clientX;
         startWidthRef.current = width;
         setIsDragging(true);
@@ -192,30 +256,36 @@ export function useResizablePanel(options: UseResizablePanelOptions = {}): UseRe
 
     const handleTouchStart = useCallback((e: React.TouchEvent) => {
         if (e.touches.length !== 1) return;
-        persistingDisabledRef.current = false; // User is dragging; allow persistence
         startCoordRef.current = isVertical ? e.touches[0].clientY : e.touches[0].clientX;
         startWidthRef.current = width;
         setIsDragging(true);
     }, [width, isVertical]);
 
     const resetWidth = useCallback(() => {
-        setWidth(initialWidth);
+        appliedDefaultRef.current = null;
+        setWidth(clampWidth(initialWidth, minWidth, maxWidth));
         if (storageKey) {
             try { localStorage.removeItem(storageKey); } catch { /* ignore */ }
         }
-    }, [initialWidth, storageKey]);
+    }, [initialWidth, minWidth, maxWidth, storageKey]);
 
     const applySize = useCallback((px: number) => {
         applySizeSkipSyncRef.current = true;
-        persistingDisabledRef.current = true;
-        setWidth(clampWidth(px, minWidth, maxWidth));
+        const next = clampWidth(px, minWidth, maxWidth);
+        appliedDefaultRef.current = next;
+        setWidth(next);
     }, [minWidth, maxWidth]);
 
     const setSize = useCallback((px: number) => {
-        persistingDisabledRef.current = false;
-        skipNextPersistRef.current = false;
-        setWidth(clampWidth(px, minWidth, maxWidth));
-    }, [minWidth, maxWidth]);
+        const next = clampWidth(px, minWidth, maxWidth);
+        // A no-op press against a clamp (e.g. ArrowRight at the max) must not
+        // overwrite the stored preference with the clamped size.
+        if (next === widthRef.current && appliedDefaultRef.current === null) return;
+        appliedDefaultRef.current = null;
+        widthRef.current = next;
+        setWidth(next);
+        persist(next);
+    }, [minWidth, maxWidth, persist]);
 
     return { width, isDragging, handleMouseDown, handleTouchStart, resetWidth, applySize, setSize };
 }
