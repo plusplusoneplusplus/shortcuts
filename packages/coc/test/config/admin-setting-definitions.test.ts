@@ -335,11 +335,11 @@ describe('runtime feature flags', () => {
         expect(flags.gitCommitLookupEnabled).toBe(false);
     });
 
-    it('exposes only the unified native CLI sessions runtime flag', () => {
+    it('has no native CLI sessions flags (the CLI Sessions browser was removed)', () => {
         const flags = buildRuntimeFeatures(DEFAULT_CONFIG) as Record<string, unknown>;
-        expect(flags.nativeCliSessionsEnabled).toBe(false);
+        expect(flags.nativeCliSessionsEnabled).toBeUndefined();
         expect(flags.nativeCopilotSessionsEnabled).toBeUndefined();
-        expect(ADMIN_SETTING_DEFINITIONS.some(def => def.key === 'features.nativeCopilotSessions')).toBe(false);
+        expect(ADMIN_SETTING_DEFINITIONS.some(def => def.key.startsWith('features.native'))).toBe(false);
     });
 
     it('registers browser control as live and default-off', () => {
@@ -1079,7 +1079,6 @@ describe('feature toggle settings-tab placement', () => {
         'voice.enabled': 'voice',
         'voice.engine': 'voice',
         'features.focusedDiff': 'features',
-        'features.nativeCliSessions': 'features',
         'features.adminMachineSwitch': 'features',
         'features.repoGroupExclusiveWriter': 'features',
     };

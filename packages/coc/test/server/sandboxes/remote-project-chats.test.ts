@@ -329,6 +329,31 @@ describe('remote project chats', () => {
         await expect(chats.start(groupId, { content: 'Go', serverId: 'nowhere' })).rejects.toThrow("Server 'nowhere' is not registered");
     });
 
+    it('starts a thread that names a project repo in the project\'s sandbox, with that repo checked out first', async () => {
+        const created = (await chats.startThread(groupId, { content: 'Fix the docs', mainWorkspaceId: 'ws-docs' }))!;
+        expect(created).toMatchObject({ serverId: 'devbox', state: 'preparing' });
+        const sandbox = (await host.get(created.sandboxId))!;
+        expect(sandbox.repos.map(r => [r.url, r.readOnly])).toEqual([[URL_DOCS, true]]);
+        expect(sandbox.available?.map(r => r.url)).toEqual([URL_APP]);
+        await host.waitForPrepared(created.sandboxId);
+
+        // The project itself is no particular repo: the usual main repo.
+        const plain = (await chats.startThread(groupId, { content: 'Go', mainWorkspaceId: groupId }))!;
+        expect((await host.get(plain.sandboxId))!.repos.map(r => r.url)).toEqual([URL_APP]);
+        await host.waitForPrepared(plain.sandboxId);
+    });
+
+    it('leaves a thread in place when the project runs in its folders or the named repo is not a sandbox repo', async () => {
+        await localStore.registerWorkspace({ id: 'ws-other', name: 'other', rootPath: path.join(tmp, 'clones', 'other'), remoteUrl: URL_APP });
+        expect(await chats.startThread(groupId, { content: 'Go', mainWorkspaceId: 'ws-other' })).toBeUndefined();
+        await localStore.updateWorkspace('ws-docs', { remoteUrl: undefined });
+        expect(await chats.startThread(groupId, { content: 'Go', mainWorkspaceId: 'ws-docs' })).toBeUndefined();
+        await updateRepoGroup(localData, localStore, groupId, { runOn: null });
+        expect(await chats.startThread(groupId, { content: 'Go' })).toBeUndefined();
+        expect(await chats.startThread(groupId, { content: 'Go', mainWorkspaceId: 'ws-app' })).toBeUndefined();
+        expect(await chats.startThread('group-missing', { content: 'Go' })).toBeUndefined();
+    });
+
     it('starts the thread over the remote\'s /mcp when the remote is reached through a tunnel', async () => {
         remoteKind = 'devtunnel';
         const created = await chats.start(groupId, { content: 'Fix the login bug', provider: 'claude' });

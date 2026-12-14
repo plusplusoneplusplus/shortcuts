@@ -25,6 +25,7 @@ import { saveProjectSettingsPatch } from './projectActions';
 import { EnvironmentService } from '@plusplusoneplusplus/coc-api';
 import { createRpcClient, rpcTargetForBaseUrl } from '../../api/rpc';
 import { chatHash, type ShellProject } from './projectsModel';
+import { ORCHESTRATOR_EFFORT_NOTE } from '../chat/orchestratorEffort';
 
 export type ProjectSettingsSection = 'general' | 'environment' | 'advanced';
 
@@ -264,7 +265,7 @@ function GeneralSection({ project, details, onDetails, onAppearanceSaved, onArch
             <div className="pt-3 text-[13px] font-medium">Models</div>
             {local ? (
                 <>
-                    <ModelRow label="Orchestrator" sub="New orchestrator chats start with this." role="orchestrator"
+                    <ModelRow label="Orchestrator" sub={`New orchestrator chats start with this model. ${ORCHESTRATOR_EFFORT_NOTE}`} role="orchestrator"
                         value={details.models?.orchestrator} note={note('orchestrator')}
                         onChange={value => save('orchestrator', { models: { orchestrator: value } })} />
                     <ModelRow label="Threads" sub="Threads the orchestrator starts, and new chats here, use this." role="threads"

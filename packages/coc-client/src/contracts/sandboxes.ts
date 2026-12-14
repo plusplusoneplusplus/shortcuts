@@ -462,6 +462,8 @@ export interface StartRemoteProjectChatRequest {
     serverId?: string;
     /** Images (`img_…` ids) from the `parentProcessId` chat to attach to the first message. */
     imageIds?: string[];
+    /** Project repo (workspace id) to check out first (server-internal callers). */
+    mainWorkspaceId?: string;
 }
 
 export interface RemoteProjectChatsResponse {

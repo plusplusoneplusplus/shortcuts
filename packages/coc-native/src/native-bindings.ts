@@ -72,6 +72,18 @@ export declare class GitHubRestClient {
    * text), with the token redacted. Sends nothing.
    */
   prepare(route: string, params?: string | undefined | null): GitHubRestRequest
+  /**
+   * The request `octokit.graphql(query, options)` would send, with the
+   * token redacted. Sends nothing.
+   */
+  prepareGraphql(query: string, options?: string | undefined | null): GitHubRestRequest
+  /**
+   * `octokit.graphql(query, options)`: `POST {baseUrl}/graphql` with
+   * `{ query, variables }`. HTTP failures and GraphQL `errors` resolve with
+   * `ok: false`; a forbidden variable name (`query`, `method`, `url`)
+   * rejects with Octokit's message.
+   */
+  graphql(query: string, options?: string | undefined | null): Promise<GitHubGraphqlResult>
   /** Send one request. HTTP and network failures resolve with `ok: false`. */
   request(route: string, params?: string | undefined | null): Promise<GitHubRestResult>
 }
@@ -776,6 +788,35 @@ export declare function gitGlobalConfigAdd(key: string, value: string, options?:
 export declare function gitGlobalConfigGetAll(key: string, options?: GitExecOptions | undefined | null): Promise<string[]>
 
 export declare function gitHistory(repoRoot: string, args: Array<string>): Promise<GitLogCommit[]>
+
+/** `GraphqlResponseError`: the server answered with an `errors` member. */
+export interface GitHubGraphqlResponseError {
+  /** `Request failed due to following response errors:\n - <message>...` */
+  message: string
+  /**
+   * The request options `graphql()` passed on (`query`, `variables`, ...),
+   * as JSON text.
+   */
+  request: string
+  /** The response headers, lowercase names. */
+  headers: Record<string, string>
+  /** The whole response body (`{ data, errors }`), as JSON text. */
+  response: string
+}
+
+/** One `octokit.graphql` call: its `data`, an HTTP failure, or GraphQL errors. */
+export interface GitHubGraphqlResult {
+  ok: boolean
+  /**
+   * The body's `data` member as JSON text; absent where JavaScript would
+   * read `undefined` (no such member, or a body that is not JSON).
+   */
+  data?: string
+  /** The failed HTTP request (`ok: false`), as `request` reports it. */
+  httpError?: GitHubRestResult
+  /** The response carried `errors`. */
+  graphqlError?: GitHubGraphqlResponseError
+}
 
 /** How a `GitHubRestClient` talks to GitHub. */
 export interface GitHubRestClientOptions {

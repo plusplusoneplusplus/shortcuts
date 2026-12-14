@@ -180,6 +180,18 @@ describe('local project sandboxes', () => {
         expect(listed.find((c: { id: string }) => c.id === thread.id)).toMatchObject({ parentProcessId: 'queue_orch' });
     });
 
+    it("names the orchestrator as the sender of a thread's first message", async () => {
+        await store.addProcess({ id: 'queue_orch', status: 'running', title: 'Shop', metadata: { type: 'chat', workspaceId: groupId, orchestrator: true } } as any);
+        const thread = await chats.start(groupId, { content: 'Fix it', parentProcessId: 'queue_orch' });
+        await service.waitForPrepared(thread.sandboxId);
+        await chats.advance();
+        expect(enqueueLocalChat).toHaveBeenCalledTimes(1);
+        const spec = enqueueLocalChat.mock.calls[0][0];
+        expect(spec.payload.context.relayFrom).toEqual({ source: 'chat', chatId: 'queue_orch', workspaceId: groupId, title: 'Shop', role: 'orchestrator' });
+        // Display-only: the thread is not made a child of the orchestrator.
+        expect(spec.payload.context.spawnedFromProcessId).toBeUndefined();
+    });
+
     it('keeps refusing other servers while hosting is off', async () => {
         await expect(service.create({ repos: [{ url: URL_APP }] })).rejects.toMatchObject({ status: 403 });
     });

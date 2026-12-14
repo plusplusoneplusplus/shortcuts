@@ -2162,16 +2162,48 @@ describe('createSendToConversationTool — project orchestrator threads', () => 
         expect(enqueueChat).toHaveBeenCalled();
     });
 
-    it('never routes an ordinary chat or an explicit target through project threads', async () => {
+    it('never routes an ordinary chat through project threads', async () => {
         const start = vi.fn().mockResolvedValue(thread);
-        const plain = makeTool({ workspaceId: 'group-p', storeWorkspaces: ['group-p'], runtime: { projectThreads: { start, list: vi.fn() } } });
+        const plain = makeTool({ workspaceId: 'group-p', storeWorkspaces: ['group-p', 'ws-app'], runtime: { projectThreads: { start, list: vi.fn() } } });
         asSuccess(await plain.tool.handler({ content: 'x' }, invocationStub));
-        const explicit = makeTool({
+        asSuccess(await plain.tool.handler({ content: 'x', workspaceId: 'ws-app' }, invocationStub));
+        expect(start).not.toHaveBeenCalled();
+    });
+
+    it('sends an orchestrator thread that names a local repo through the project, naming that repo', async () => {
+        const start = vi.fn().mockResolvedValue(thread);
+        const { tool, enqueueChat } = makeTool({
+            workspaceId: 'group-p', storeWorkspaces: ['group-p', 'ws-app'],
+            parentMeta: { provider: 'copilot', orchestrator: true } as ParentMeta,
+            runtime: { projectThreads: { start, list: vi.fn() } },
+        });
+        expect(await tool.handler({ content: 'x', workspaceId: 'ws-app' }, invocationStub)).toMatchObject({ threadId: 'rc1' });
+        expect(start).toHaveBeenCalledWith(expect.objectContaining({ projectId: 'group-p', mainWorkspaceId: 'ws-app' }));
+        expect(await tool.handler({ content: 'x', workspaceId: 'group-p' }, invocationStub)).toMatchObject({ threadId: 'rc1' });
+        expect(start).toHaveBeenLastCalledWith(expect.objectContaining({ mainWorkspaceId: 'group-p' }));
+        expect(enqueueChat).not.toHaveBeenCalled();
+    });
+
+    it('runs an orchestrator thread in the named repo when the project does not take it', async () => {
+        const start = vi.fn().mockResolvedValue(undefined);
+        const { tool, captured } = makeTool({
+            workspaceId: 'group-p', storeWorkspaces: ['group-p', 'ws-app'],
+            parentMeta: { provider: 'copilot', orchestrator: true } as ParentMeta,
+            runtime: { projectThreads: { start, list: vi.fn() } },
+        });
+        asSuccess(await tool.handler({ content: 'x', workspaceId: 'ws-app' }, invocationStub));
+        expect(start).toHaveBeenCalled();
+        expect((captured.input!.payload as Record<string, unknown>).workspaceId).toBe('ws-app');
+    });
+
+    it('never sends an orchestrator thread for an unknown target through the project', async () => {
+        const start = vi.fn().mockResolvedValue(thread);
+        const { tool } = makeTool({
             workspaceId: 'group-p', storeWorkspaces: ['group-p'],
             parentMeta: { provider: 'copilot', orchestrator: true } as ParentMeta,
             runtime: { projectThreads: { start, list: vi.fn() } },
         });
-        asSuccess(await explicit.tool.handler({ content: 'x', workspaceId: 'group-p' }, invocationStub));
+        expect(await tool.handler({ content: 'x', workspaceId: 'nope' }, invocationStub)).toMatchObject({ error: expect.stringContaining('Unknown workspaceId') });
         expect(start).not.toHaveBeenCalled();
     });
 
@@ -2221,7 +2253,9 @@ describe('createSendToConversationTool — project orchestrator threads', () => 
             parentMeta: { provider: 'copilot', orchestrator: true } as ParentMeta,
             runtime: { projectThreads: { start, list: vi.fn() } },
         });
-        expect(await tool.handler({ content: 'x' }, invocationStub)).toMatchObject({ error: expect.stringContaining('no remote URL') });
+        const result = await tool.handler({ content: 'x' }, invocationStub) as { error: string };
+        expect(result.error).toContain('no remote URL');
+        expect(result.error).toContain('ask before starting it on another machine or in place');
         expect(enqueueChat).not.toHaveBeenCalled();
     });
 });

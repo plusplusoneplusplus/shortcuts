@@ -452,7 +452,9 @@ export function buildSendToConversationAddon(
         directory, workspaceId, getDashboardDiscovery: runtime?.getDashboardDiscovery,
     });
 
-    const serverTools = runtime?.listServers ? [createListRemoteServersTool(runtime.listServers).tool] : [];
+    const projectRunOn = runtime?.projectRunOn;
+    const serverTools = runtime?.listServers
+        ? [createListRemoteServersTool(runtime.listServers, projectRunOn && workspaceId ? () => projectRunOn(workspaceId) : undefined).tool] : [];
     const sandboxTools = buildAddSandboxRepoTools(store, workspaceId, runtime?.sandboxRepos);
 
     // No prose suffix — the tool descriptions carry their own guidance.

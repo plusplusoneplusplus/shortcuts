@@ -39,7 +39,7 @@ export type {
     NativeAdoRateLimit,
     NativeAdoRestClientOptions,
 } from './ado';
-export { GitHubRequestError, loadNativeGitHub, NativeGitHubRestClient } from './github';
+export { GitHubGraphqlResponseError, GitHubRequestError, loadNativeGitHub, NativeGitHubRestClient } from './github';
 export type {
     GitHubRequestErrorKind,
     GitHubRestResponse,

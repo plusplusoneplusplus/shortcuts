@@ -1336,6 +1336,9 @@ export abstract class ChatBaseExecutor extends BaseExecutor {
                     );
                 },
                 requestedEffort: task.config.reasoningEffort,
+                // `pinWarm` is set exactly for project orchestrator chats, which
+                // run at a fixed, lowest effort.
+                lowestEffort: pinWarm,
                 getModelMetadata: (modelId) =>
                     this.getModelMetadataForReasoning(modelId, taskProvider, effectiveAiService),
             });
@@ -1504,7 +1507,7 @@ export abstract class ChatBaseExecutor extends BaseExecutor {
                         processId,
                         (turnIndex) => ({
                             role: 'assistant' as const,
-                            content: partial.content || `Error: ${errorMsg}`,
+                            content: partial.content || (turnAbort.signal.aborted ? '' : `Error: ${errorMsg}`),
                             timestamp: new Date(),
                             turnIndex,
                             timeline: partial.timeline,

@@ -43,8 +43,9 @@ export function createSendMessageCapability(store: ProcessStore, bridge: QueueEx
             content,
             // Mirrors the decision FollowUpExecutor makes for this turn, so the
             // stored turn discloses the directive exactly when the turn carries
-            // one — same as the POST /message route.
-            displayContent: prependChatModeDirective(
+            // one — same as the POST /message route. A message from another chat
+            // shows only its own text: the mode notice still reaches the model.
+            displayContent: relayFrom ? content : prependChatModeDirective(
                 content,
                 buildFollowUpChatModeDisplayBlock({
                     mode: followUpMode,

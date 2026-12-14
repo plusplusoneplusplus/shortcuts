@@ -29,7 +29,7 @@ const MODULES = {
 const ROOTS = {
     Git: [
         'GitPullRequest', 'GitPullRequestCommentThread', 'GitPullRequestIteration',
-        'GitPullRequestIterationChanges', 'GitRef', 'GitCommitRef', 'GitPullRequestStatus', 'GitStatus',
+        'GitPullRequestIterationChanges', 'GitRef', 'GitCommitRef', 'GitPullRequestStatus', 'GitStatus', 'GitRepository',
     ],
     WorkItemTracking: ['WorkItemQueryResult', 'CommentList', 'Comment'],
 };

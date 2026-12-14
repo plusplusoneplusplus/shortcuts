@@ -11,7 +11,7 @@ const WIT_AREA_ID = '5264459e-e5e0-4bd8-b118-0985e68a4ec5';
 
 /** The slice of `IGitApi` CoC calls, with the SDK's signatures and results. */
 export type AdoGitApi = Pick<IGitApi,
-    | 'getPullRequests' | 'getPullRequestById' | 'createPullRequest' | 'updatePullRequest'
+    | 'getRepository' | 'getPullRequests' | 'getPullRequestById' | 'createPullRequest' | 'updatePullRequest'
     | 'createThread' | 'getThreads' | 'createPullRequestReviewers' | 'getPullRequestReviewers'
     | 'getPullRequestIterations' | 'getPullRequestIterationChanges' | 'getRefs' | 'getPullRequestCommits'
     | 'getPullRequestStatuses' | 'getStatuses' | 'getItemText' | 'getItemContent'>;
@@ -63,6 +63,7 @@ function itemParams(
 function gitApi(client: NativeAdoRestClient): AdoGitApi {
     const call = <T>(method: string, type: ContractType | null, isCollection: boolean) =>
         json<T>(client, `git.${method}`, type, isCollection);
+    const getRepository = call<any>('getRepository', TypeInfo.GitRepository, false);
     const getPullRequests = call<any>('getPullRequests', TypeInfo.GitPullRequest, true);
     const getPullRequestById = call<any>('getPullRequestById', TypeInfo.GitPullRequest, false);
     const createPullRequest = call<any>('createPullRequest', TypeInfo.GitPullRequest, false);
@@ -78,6 +79,7 @@ function gitApi(client: NativeAdoRestClient): AdoGitApi {
     const getPullRequestStatuses = call<any>('getPullRequestStatuses', TypeInfo.GitPullRequestStatus, true);
     const getStatuses = call<any>('getStatuses', TypeInfo.GitStatus, true);
     return {
+        getRepository: (repositoryId, project) => getRepository({ project, repositoryId }),
         async getPullRequests(repositoryId, searchCriteria, project, maxCommentLength, skip, top) {
             if (searchCriteria == null) throw new TypeError('searchCriteria can not be null or undefined');
             return getPullRequests({ project, repositoryId, searchCriteria, maxCommentLength, $skip: skip, $top: top });

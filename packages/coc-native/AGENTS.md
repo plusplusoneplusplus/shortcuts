@@ -134,7 +134,7 @@ No JavaScript fallback. Root resolution and `localeCompare` sorting stay in Node
 
 ## Agent CLI transcripts
 
-Read-only. `readCopilotSessionState(dir, id)` reconstructs Copilot `events.jsonl`; `TranscriptStore` (`claude` or `codex`) walks a store, caches list metadata by mtime and size (LRU, default 2,000 files), reads one conversation, and scans `snippets`. Workspace scoping, filters, dedupe, sorting and paging stay in `packages/coc/src/server/native-copilot-sessions/`.
+Read-only. `readCopilotSessionState(dir, id)` reconstructs Copilot `events.jsonl`; `TranscriptStore` (`claude` or `codex`) walks a store, caches list metadata by mtime and size (LRU, default 2,000 files), reads one conversation, and scans `snippets`. No CoC server code calls these since the CLI Sessions browser was removed; the Rust `transcripts::json` helpers are shared by other modules.
 
 - Output is pinned to the TypeScript parsers it replaced: `test/fixtures/transcripts/golden.json`. A deliberate output change updates the golden in the same change; add a corpus file for every new edge case.
 - Values use `transcripts::json::Json`, not `serde_json::Value`: insertion-ordered keys and `Number.prototype.toString` printing keep stringified tool results identical to `JSON.stringify`. `float_roundtrip` keeps number parsing exact.
@@ -148,6 +148,7 @@ Read-only. `readCopilotSessionState(dir, id)` reconstructs Copilot `events.jsonl
 
 - `request(route, paramsJson)` takes an Octokit method name (`pulls.list`, table in `core/src/github/endpoints.rs`) or `'METHOD /path/{var}'`. `request.rs` ports `@octokit/endpoint` `merge`/`parse`: RFC 6570 path encoding, `encodeURIComponent` query in caller order with literal `+` in `q`, JSON body in caller order, `token`/`bearer` auth, and `fetch`'s `text/plain;charset=UTF-8` on an empty `PATCH`/`PUT`. Parameters are `transcripts::json::Json`, so key order survives.
 - HTTP failures resolve `ok: false`; the wrapper throws `GitHubRequestError` (`name: 'HttpError'`, Octokit's `status` and `message`, `response`, redacted `request`) plus `kind` (`unauthorized`, `forbidden`, `not-found`, `rate-limited`, `not-modified`, `http`, `network`) and `rateLimit`. A network failure is status 500 with no response. Only a bad route or non-object parameters rejects.
+- `graphql(query, optionsJson)` is `octokit.graphql` (`core/src/github/graphql.rs`): `{ query, variables }` built as `@octokit/graphql` does (option keys `method`/`baseUrl`/`url`/`headers`/`request`/`mediaType`/`operationName` stay options; `query`/`method`/`url` as variables reject with Octokit's message), posted through the same request path, `/api/v3` bases to `/api/graphql`. HTTP failures resolve as the REST error; a truthy `errors` member resolves as `graphqlError` (`Request failed due to following response errors:\n - ...`, request options, headers, body), thrown as `GitHubGraphqlResponseError` (`name: 'GraphqlResponseError'`, `errors`, `data`). A variable set to `undefined` is dropped by `JSON.stringify` before Rust sees it.
 - Paging and cancellation stay with the caller. Parity: `packages/coc-git-providers/test/github/native-rest-client.test.ts` against real Octokit; unit and fixture-server tests in `core/tests/github.rs`.
 
 ## Azure DevOps REST client
