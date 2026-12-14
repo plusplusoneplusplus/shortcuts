@@ -83,10 +83,7 @@ vi.mock('../../../src/react/features/my-work/MyWorkTodayTab', () => ({
         <div data-testid="stub-today" data-workspace={workspaceId} />
     ),
 }));
-vi.mock('../../../src/react/repos/repositoryService', () => ({
-    syncMyWork: vi.fn(async () => ({ actionItemCount: 0, followUpCount: 0 })),
-    generateMyWorkSummary: vi.fn(async () => ({ path: null })),
-}));
+vi.mock('../../../src/react/repos/repositoryService', () => ({}));
 
 import { MyWorkView } from '../../../src/react/repos/MyWorkView';
 
@@ -147,18 +144,14 @@ describe('MyWorkView mobile chrome', () => {
         expect(barTabs()).toEqual(['notes', 'activity', 'git', 'more']);
     });
 
-    it('moves the Sync and Generate actions into the `···` sheet', () => {
-        // At this width the labelled header buttons have no row of their own, so
-        // they are not rendered at all — the sheet is the only way to reach them.
+    it('has no header actions, at any width', () => {
         mockBreakpoint = 'mobile';
         render(<MyWorkView />);
 
         expect(screen.queryByTestId('my-work-sync-btn')).toBeNull();
         expect(screen.queryByTestId('my-work-generate-btn')).toBeNull();
-
         fireEvent.click(screen.getByTestId('mobile-tab-more-btn'));
-        expect(screen.getByTestId('mobile-tab-action-0').textContent).toContain('Sync Work IQ');
-        expect(screen.getByTestId('mobile-tab-action-1').textContent).toContain('Generate Summary');
+        expect(screen.queryByTestId('mobile-tab-action-0')).toBeNull();
     });
 
     it('clears the selection and returns to the scope list from the back button', () => {

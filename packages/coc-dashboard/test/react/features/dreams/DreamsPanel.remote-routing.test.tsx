@@ -7,8 +7,8 @@
  * Bug: DreamsPanel called everything through the bare getSpaCocClient(), which
  * always targets the LOCAL server. Neither failure mode is a 404 — both are
  * silent wrong-host data:
- *   • The dreams routes never resolve the workspace, so a remote clone id hit the
- *     local FileDreamStore and got HTTP 200 with an EMPTY card list.
+ *   • Dream reads never resolve the workspace, so a remote clone id hit the
+ *     local dream store and got an EMPTY card list.
  *   • /workspaces/:id/preferences is keyed by id only, so "Enable Dreams for this
  *     workspace" wrote a preference file on the local server and the remote server
  *     that actually runs the dream never saw it.
@@ -45,29 +45,36 @@ function jsonResponse(data: unknown): Partial<Response> {
     };
 }
 
-interface Call { url: string; method: string }
+interface Call { url: string; method: string; body: string }
+
+/** Connect sends its JSON body as bytes. */
+const bodyText = (body: unknown) => typeof body === 'string' ? body
+    : ArrayBuffer.isView(body) ? Buffer.from(body.buffer, body.byteOffset, body.byteLength).toString('utf8') : '';
 
 function makeFetchSpy(calls: Call[]) {
     return vi.fn((input: string | URL | Request, init?: RequestInit) => {
         const url = String(input);
-        calls.push({ url, method: (init?.method ?? 'GET').toUpperCase() });
+        calls.push({ url, method: (init?.method ?? 'GET').toUpperCase(), body: bodyText(init?.body) });
         if (url.includes('/preferences')) {
             return Promise.resolve(jsonResponse({ dreams: { enabled: true } }));
         }
-        if (url.includes('/dreams/cards')) {
-            return Promise.resolve(jsonResponse({ cards: [] }));
+        if (url.includes('/rpc/coc.v1.AutomationService/ListDreamCards')) {
+            return Promise.resolve(jsonResponse({ cards: [], automationId: 'dreams-automation-id' }));
         }
-        if (url.includes('/dreams/run')) {
-            return Promise.resolve(jsonResponse({
-                task: { id: 'task-dream-1', displayName: 'Dream run', status: 'queued', payload: {} },
-            }));
+        if (url.includes('/rpc/coc.v1.AutomationService/RunAutomation')) {
+            return Promise.resolve(jsonResponse({ run: { id: 'task-dream-1', taskId: 'task-dream-1', status: 'AUTOMATION_RUN_STATUS_RUNNING' } }));
         }
         return Promise.resolve(jsonResponse({}));
     });
 }
 
+/** REST calls under /workspaces/:id/ and RPC calls naming the workspace in their body. */
 const wsScoped = (calls: Call[], wsId: string) =>
-    calls.filter(c => c.url.includes(`/workspaces/${wsId}/`));
+    calls.filter(c => c.url.includes(`/workspaces/${wsId}/`) || (c.url.includes('/rpc/') && c.body.includes(`"${wsId}"`)));
+
+/** The ListDreamCards call for a workspace (its repo id rides in the body). */
+const listCardsCall = (calls: Call[], wsId: string) =>
+    calls.find(c => c.url.includes('/rpc/coc.v1.AutomationService/ListDreamCards') && c.body.includes(`"repoId":"${wsId}"`));
 
 describe('DreamsPanel — remote-clone request routing', () => {
     let calls: Call[];
@@ -90,7 +97,7 @@ describe('DreamsPanel — remote-clone request routing', () => {
         render(<DreamsPanel workspaceId={REMOTE_WS} />);
 
         await waitFor(() => {
-            expect(calls.some(c => c.url.includes(`/workspaces/${REMOTE_WS}/dreams/cards`))).toBe(true);
+            expect(!!listCardsCall(calls, REMOTE_WS)).toBe(true);
         });
 
         const prefs = calls.find(c => c.url.includes(`/workspaces/${REMOTE_WS}/preferences`));
@@ -99,7 +106,7 @@ describe('DreamsPanel — remote-clone request routing', () => {
         // "workspace dreaming is off" for an enabled remote repo.
         expect(prefs!.url.startsWith(REMOTE_BASE)).toBe(true);
 
-        const cards = calls.find(c => c.url.includes(`/workspaces/${REMOTE_WS}/dreams/cards`));
+        const cards = listCardsCall(calls, REMOTE_WS);
         // A local-origin list answers 200 with an EMPTY card list — silently wrong.
         expect(cards!.url.startsWith(REMOTE_BASE)).toBe(true);
 
@@ -115,16 +122,16 @@ describe('DreamsPanel — remote-clone request routing', () => {
 
         render(<DreamsPanel workspaceId={REMOTE_WS} />);
         await waitFor(() => {
-            expect(calls.some(c => c.url.includes(`/workspaces/${REMOTE_WS}/dreams/cards`))).toBe(true);
+            expect(!!listCardsCall(calls, REMOTE_WS)).toBe(true);
         });
 
         fireEvent.click(await screen.findByTestId('dreams-run-now'));
 
         await waitFor(() => {
-            expect(calls.some(c => c.url.includes(`/workspaces/${REMOTE_WS}/dreams/run`))).toBe(true);
+            expect(calls.some(c => c.url.includes('/rpc/coc.v1.AutomationService/RunAutomation'))).toBe(true);
         });
 
-        const run = calls.find(c => c.url.includes(`/workspaces/${REMOTE_WS}/dreams/run`))!;
+        const run = calls.find(c => c.url.includes('/rpc/coc.v1.AutomationService/RunAutomation'))!;
         expect(run.method).toBe('POST');
         expect(run.url.startsWith(REMOTE_BASE)).toBe(true);
     });
@@ -133,7 +140,7 @@ describe('DreamsPanel — remote-clone request routing', () => {
         render(<DreamsPanel workspaceId={LOCAL_WS} />);
 
         await waitFor(() => {
-            expect(calls.some(c => c.url.includes(`/workspaces/${LOCAL_WS}/dreams/cards`))).toBe(true);
+            expect(!!listCardsCall(calls, LOCAL_WS)).toBe(true);
         });
 
         const local = wsScoped(calls, LOCAL_WS);
