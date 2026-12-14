@@ -747,7 +747,6 @@ describe('source-canvas routing for chat AI-response file-path links (AC-03)', (
     it('flag OFF + chat AI markdown anchor falls back to markdown review with original href', async () => {
         vi.doMock(FLAGS_MODULE, () => ({
             SHOW_WELCOME_TUTORIAL: true,
-            SHOW_FOCUSED_DIFF: true,
             SHOW_EXCALIDRAW_DIAGRAMS: true,
             SHOW_SOURCE_CANVAS_FOR_CHAT_LINKS: false,
             RALPH_MULTI_LOOP: false,
@@ -775,7 +774,6 @@ describe('source-canvas routing for chat AI-response file-path links (AC-03)', (
     it('flag OFF + chat AI response → falls back to floating dialog (coc-open-markdown-review)', async () => {
         vi.doMock(FLAGS_MODULE, () => ({
             SHOW_WELCOME_TUTORIAL: true,
-            SHOW_FOCUSED_DIFF: true,
             SHOW_EXCALIDRAW_DIAGRAMS: true,
             SHOW_SOURCE_CANVAS_FOR_CHAT_LINKS: false,
             RALPH_MULTI_LOOP: false,
@@ -966,7 +964,6 @@ describe('editable-note canvas routing for markdown chat links (AC-01)', () => {
     function mockFlagOff(): void {
         vi.doMock(FLAGS_MODULE, () => ({
             SHOW_WELCOME_TUTORIAL: true,
-            SHOW_FOCUSED_DIFF: true,
             SHOW_EXCALIDRAW_DIAGRAMS: true,
             SHOW_SOURCE_CANVAS_FOR_CHAT_LINKS: false,
             RALPH_MULTI_LOOP: false,
@@ -1355,7 +1352,6 @@ describe('CoC note hrefs open the editable note canvas for user + assistant (scr
     it('flag OFF: USER-message note anchor falls back to floating markdown review (not native/external)', async () => {
         vi.doMock(FLAGS_MODULE, () => ({
             SHOW_WELCOME_TUTORIAL: true,
-            SHOW_FOCUSED_DIFF: true,
             SHOW_EXCALIDRAW_DIAGRAMS: true,
             SHOW_SOURCE_CANVAS_FOR_CHAT_LINKS: false,
             RALPH_MULTI_LOOP: false,

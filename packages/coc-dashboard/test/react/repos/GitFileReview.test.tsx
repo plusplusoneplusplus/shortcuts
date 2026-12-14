@@ -374,23 +374,20 @@ describe('single-row review toolbar', () => {
         expect(screen.getByTestId('git-review-file-index').textContent).toBe('4 files');
         expect(screen.queryByTestId('git-review-change-stats')).toBeNull();
     });
-    it('renders context identity, classify, actions, overflow-only items and below content', () => {
+    it('renders context identity, actions, overflow-only items and below content', () => {
         const action = vi.fn(); const menuOnly = vi.fn();
         const title = 'feat: '.padEnd(400, 'very long commit subject ');
         render(<GitFileReview {...props} header={{
             identity: <button type="button" className="git-review-title" title={title}>{title}</button>,
-            classify: <button type="button">Classify</button>,
             actions: [{ id: 'chat', label: 'Toggle AI chat', icon: <svg aria-hidden="true" />, onClick: action, pressed: false, count: 3, testId: 'chat' }],
             menuActions: [{ id: 'copy', label: 'Copy full SHA', icon: null, onClick: menuOnly, testId: 'copy' }],
             below: <div data-testid="below">details</div>,
         }} />);
         expect(toolbar().contains(screen.getByRole('button', { name: title }))).toBe(true);
         expect(toolbar().firstElementChild!.className).toBe('git-review-identity');
-        const classify = screen.getByRole('button', { name: 'Classify', exact: true });
         const fileTrigger = screen.getByTestId('git-review-file-menu-trigger');
         const chat = screen.getByRole('button', { name: 'Toggle AI chat' });
-        expect(fileTrigger.compareDocumentPosition(classify) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
-        expect(classify.compareDocumentPosition(chat) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+        expect(fileTrigger.compareDocumentPosition(chat) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
         expect(screen.getByRole('button', { name: 'Toggle AI chat' }).textContent).toBe('3');
         expect(toolbar().contains(screen.getByTestId('below'))).toBe(false);
         const more = screen.getByRole('button', { name: 'More review actions' });

@@ -37,7 +37,6 @@ vi.mock('../../../src/react/shared/ModalJobAiControls', () => ({
 vi.mock('../../../src/react/featureFlags', () => ({
     RALPH_MULTI_LOOP: false,
     SHOW_WELCOME_TUTORIAL: true,
-    SHOW_FOCUSED_DIFF: true,
     SHOW_EXCALIDRAW_DIAGRAMS: true,
 }));
 

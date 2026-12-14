@@ -202,16 +202,8 @@ describe('resolveFirstTurnDirectiveMode', () => {
         }))).toBe('ask');
         expect(resolveFirstTurnDirectiveMode(chat({
             mode: 'autopilot',
-            context: { classifyDiff: { repoId: 'r', prId: '1', headSha: 'sha' } },
-        }))).toBe('ask');
-        expect(resolveFirstTurnDirectiveMode(chat({
-            mode: 'autopilot',
             context: { resolveComments: { documentUri: 'a.md', commentIds: ['c1'] } },
         }))).toBe('ask');
-        expect(resolveFirstTurnDirectiveMode({
-            type: 'pr-classification',
-            payload: { kind: 'pr-classification', prompt: 'Classify' },
-        })).toBe('ask');
     });
 
     it('returns undefined for the executors that send no directive', () => {

@@ -35,7 +35,7 @@ function createMockRuntimeConfigService(overrides: Partial<ResolvedCLIConfig> = 
         cron: { enabled: false },
         excalidraw: { enabled: false },
         mcpOauth: { enabled: false },
-        features: { focusedDiff: false, autoMemoryPromotion: false, gitCommitLookup: false, commitChatLens: false },
+        features: { autoMemoryPromotion: false, gitCommitLookup: false, commitChatLens: false },
         memoryPromotion: { enabled: false },
         defaultModels: {},
         ...overrides,
@@ -89,7 +89,7 @@ describe('buildRuntimeDashboardConfig', () => {
         expect(result.features.kustoEnabled).toBe(false);
         expect((result.features as Record<string, unknown>).explorationEnabled).toBeUndefined();
         expect(result.features.mcpOauthEnabled).toBe(false);
-        expect(result.features.focusedDiffEnabled).toBe(false);
+        expect(result.features).not.toHaveProperty('focusedDiffEnabled');
         expect(result.features).not.toHaveProperty('gitCrossCloneCherryPickEnabled');
         expect(result.features).not.toHaveProperty('sessionContextAttachmentsEnabled');
         expect(result.features.commitChatLensEnabled).toBe(false);
@@ -181,7 +181,6 @@ describe('buildRuntimeDashboardConfig', () => {
     it('reflects features.gitWorktreeExecution = true from config (AC-01 capability flag)', () => {
         const svc = createMockRuntimeConfigService({
             features: {
-                focusedDiff: false,
                 autoMemoryPromotion: false,
                 gitCommitLookup: false,
                
@@ -195,7 +194,6 @@ describe('buildRuntimeDashboardConfig', () => {
     it('reflects features.autoAgentProviderRouting = true from config', () => {
         const svc = createMockRuntimeConfigService({
             features: {
-                focusedDiff: false,
                 autoMemoryPromotion: false,
                 gitCommitLookup: false,
                
@@ -210,7 +208,6 @@ describe('buildRuntimeDashboardConfig', () => {
         const svc = createMockRuntimeConfigService({
             defaultProvider: 'claude',
             features: {
-                focusedDiff: false,
                 autoMemoryPromotion: false,
                 gitCommitLookup: false,
                
@@ -642,17 +639,6 @@ describe('AC-08: live-classified route registration', () => {
         expect(routesSrc).not.toContain('diagrams-handler');
     });
 
-    it('focused-diff classification routes are always registered (not gated by features.focusedDiff at startup)', async () => {
-        const routesSrc = await import('fs').then(fs =>
-            fs.readFileSync(
-                require('path').resolve(__dirname, '../../../src/server/routes/index.ts'),
-                'utf-8',
-            ),
-        );
-        expect(routesSrc).toContain('registerGenericClassificationRoutes(routes');
-        expect(routesSrc).not.toMatch(/if\s*\(.*focusedDiff.*\)\s*\{?\s*registerGenericClassificationRoutes/);
-    });
-
     it('canvas LLM tool visibility uses live getter (not startup boolean)', async () => {
         const routesSrc = await import('fs').then(fs =>
             fs.readFileSync(
@@ -668,11 +654,8 @@ describe('AC-08: live-classified route registration', () => {
     it('excalidraw.enabled and git feature flags are classified as live in admin config fields', async () => {
         const { ADMIN_CONFIG_FIELDS } = await import('../../../src/server/admin/admin-config-fields');
         const excalidrawField = ADMIN_CONFIG_FIELDS.find(f => f.key === 'excalidraw.enabled');
-        const focusedDiffField = ADMIN_CONFIG_FIELDS.find(f => f.key === 'features.focusedDiff');
         expect(excalidrawField).toBeDefined();
         expect(excalidrawField!.runtime).toBe('live');
-        expect(focusedDiffField).toBeDefined();
-        expect(focusedDiffField!.runtime).toBe('live');
     });
 
     it('terminal.enabled and cron.enabled are classified as restartRequired', async () => {

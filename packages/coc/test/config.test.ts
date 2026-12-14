@@ -1173,7 +1173,6 @@ timeout: 300
                 'features:',
                 '  autoMemoryPromotion: true',
                 '  botManagedConversations: true',
-                '  focusedDiff: true',
                 '  chatPad: true',
                 '  diffContentSearch: true',
                 '  diffFilePicker: false',
@@ -1423,7 +1422,6 @@ timeout: 300
                 '  enabled: true',
                 'features:',
                 '  autoMemoryPromotion: true',
-                '  focusedDiff: true',
                 '  gitWorktreeExecution: true',
                 '  teamsAiAnswerRelay: true',
                 '  teamsBridgeObservability: false',
@@ -1584,7 +1582,6 @@ timeout: 300
                     "explorerEditorTabs": true,
                     "fileBlame": false,
                     "fileHistory": false,
-                    "focusedDiff": true,
                     "gitCommitLookup": false,
                     "gitWorktreeExecution": true,
                     "htmlPageTab": true,
@@ -1839,7 +1836,6 @@ timeout: 300
                   "features.explorerEditorTabs": "default",
                   "features.fileBlame": "default",
                   "features.fileHistory": "default",
-                  "features.focusedDiff": "file",
                   "features.gitWorktreeExecution": "file",
                   "features.htmlPageTab": "default",
                   "features.mcpServer": "default",
@@ -1985,7 +1981,6 @@ timeout: 300
             expect(defaults['dreams.minIdleMs']).toBe(DEFAULT_CONFIG.dreams.minIdleMs);
             expect(defaults['dreams.confidenceThreshold']).toBe(DEFAULT_CONFIG.dreams.confidenceThreshold);
             expect(defaults['dreams.timeoutMs']).toBe(DEFAULT_CONFIG.dreams.timeoutMs);
-            expect(defaults['features.focusedDiff']).toBe(DEFAULT_CONFIG.features.focusedDiff);
             expect(defaults['effortLevels.enabled']).toBe(DEFAULT_CONFIG.effortLevels.enabled);
         });
 

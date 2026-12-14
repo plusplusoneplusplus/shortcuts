@@ -47,6 +47,7 @@ export const TaskDefs = {
         exclusive: true,
         visible: true,
     },
+    /** Retired: diff classification was removed; stored records of this kind stay hidden. */
     prClassification: {
         kind: 'pr-classification',
         label: 'PR Classification',

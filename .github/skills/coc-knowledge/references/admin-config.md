@@ -127,7 +127,7 @@ browser control. The registry derives validation, merge and source tracking.
 `absentFallback` false, runtime flag `chatStyleSelectorEnabled`) gates style selection
 and injection. Styles affect presentation only, never provider, model, effort,
 tools or permissions. Initial Ask, Autopilot, note-chat and commit-chat turns inject
-non-default styles. Ralph, classification, task generation, note creation,
+non-default styles. Ralph, task generation, note creation,
 resolve-comments, replication, Dreams and workflows remain excluded from initial injection;
 non-Ralph follow-ups use the shared follow-up executor.
 

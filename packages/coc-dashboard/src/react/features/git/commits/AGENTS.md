@@ -4,7 +4,7 @@ Commit list, commit diff, and commit-bound chat for the Git tab.
 
 ## Commit detail
 
-`CommitDetail` and the pop-out adapter build one `GitReviewHeader` via `useCommitReviewHeader` and pass it to `GitFileReview`. Metadata starts collapsed and resets with owner and commit. Classify reuses `ClassifyDiffAiControls` and disables selectors while running. SHA lookup uses `getGitReviewClient` and `gitCommitLookup`.
+`CommitDetail` and the pop-out adapter build one `GitReviewHeader` via `useCommitReviewHeader` and pass it to `GitFileReview`. Metadata starts collapsed and resets with owner and commit. SHA lookup uses `getGitReviewClient` and `gitCommitLookup`.
 
 `useCommitReviewFiles` drops superseded reads. Only the selected `FileDiffPanel` mounts. Review state keys include owner, workspace, and comparison. "All comments" uses `useAllCommitComments` and the selected panel chat's `currentChatSend`, not the commit-bound review chat. Openers serialize `attachmentDestinationId` as `sourceSelectionId`. Explicit local owners stay on the page origin.
 

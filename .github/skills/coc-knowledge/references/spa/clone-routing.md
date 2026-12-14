@@ -360,10 +360,7 @@ REST git calls go through `useCocClient(workspaceId)` in `WorkingTree`,
 `useAllCommitComments`, `useFileCommentCounts`, `useCommitCommentTotals`), and the
 review-chat/preference surfaces (`useCommitChatBinding`, `usePrChatBinding`,
 `useFilesViewMode`, `CommitDetail`'s `git.commitDiffPath` builder); the matching `/ws`
-subscriptions stay on `cloneWsUrl`. `useClassification` /
-`useCommitClassificationStatus` route PR classify-diff through
-`/api/origins/:originId/classify-diff*` with workspace/repo metadata and commit
-classify-diff through `/api/repos/:id/classify-diff*` on the same client.
+subscriptions stay on `cloneWsUrl`.
 
 The `DiffSource` factories (`createCommitDiffSource`, `createBranchRangeDiffSource`,
 `createPrDiffSource` in `git/diff/diffSource.ts`) resolve their path-builder client via

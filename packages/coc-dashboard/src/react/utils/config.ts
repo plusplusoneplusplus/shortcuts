@@ -44,7 +44,6 @@ interface DashboardConfig {
     browserBackgroundControlEnabled?: boolean;
     browserNavigationApprovalEnabled?: boolean;
     mcpOauthEnabled?: boolean;
-    focusedDiffEnabled?: boolean;
     commitChatLensEnabled?: boolean;
     commitChatLensDormantMode?: 'ghost' | 'pill' | 'ghost-then-pill';
     containerDefaultAgentEnabled?: boolean;
@@ -522,10 +521,6 @@ export function isBrowserBackgroundControlEnabled(): boolean {
 
 export function isMcpOauthEnabled(): boolean {
     return getConfig().mcpOauthEnabled === true;
-}
-
-export function isFocusedDiffEnabled(): boolean {
-    return getConfig().focusedDiffEnabled === true;
 }
 
 /** Returns true when commit chat lens placement is enabled. */

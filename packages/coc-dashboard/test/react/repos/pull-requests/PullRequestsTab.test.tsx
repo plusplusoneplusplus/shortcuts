@@ -5,10 +5,6 @@ vi.mock('../../../../src/react/features/pull-requests/PullRequestDetail', () => 
     PullRequestDetail: (props: any) => <div data-testid="pr-detail-owner" data-destination={props.attachmentDestinationId} data-workspace={props.workspaceId} />,
 }));
 
-const configMock = vi.hoisted(() => ({
-    focusedDiffEnabled: true,
-}));
-
 const prefsMocks = vi.hoisted(() => ({
     getWorkspacePreferences: vi.fn().mockResolvedValue({}),
     patchWorkspacePreferences: vi.fn().mockResolvedValue(undefined),
@@ -22,7 +18,6 @@ vi.mock('../../../../src/react/utils/config', () => ({
     isContainerMode: () => false,
     getApiBase: () => '',
     isRalphEnabled: () => false,
-    isFocusedDiffEnabled: () => configMock.focusedDiffEnabled,
     getActiveProvider: () => 'copilot',
     getDefaultProvider: () => 'copilot',
     getConfiguredDefaultProvider: () => 'copilot',
@@ -131,7 +126,6 @@ beforeEach(() => {
     vi.resetAllMocks();
     prefsMocks.getWorkspacePreferences.mockResolvedValue({});
     prefsMocks.patchWorkspacePreferences.mockResolvedValue(undefined);
-    configMock.focusedDiffEnabled = true;
     mockDispatch.mockReset();
     mockSelectedPrId = null;
     mockWorkspaces = [];

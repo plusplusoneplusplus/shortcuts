@@ -41,7 +41,7 @@ describe('useRepoQueueStats', () => {
             stats: useRepoQueueStats(id),
             dispatch: useQueue().dispatch,
         }), { wrapper: Wrap, initialProps: { id: 'group-alpha' } });
-        const types = ['chat', 'run-workflow', 'run-script', 'pr-classification', 'dream-run', 'unknown'];
+        const types = ['chat', 'run-workflow', 'run-script', 'dream-run', 'unknown'];
         const jobs = types.map((type, i) => ({ id: `job-${i}`, type, payload: { processId: type === 'chat' ? undefined : 'not-a-followup' } }));
         act(() => {
             result.current.dispatch({ type: 'REPO_QUEUE_UPDATED', repoId: 'group-alpha', queue: {

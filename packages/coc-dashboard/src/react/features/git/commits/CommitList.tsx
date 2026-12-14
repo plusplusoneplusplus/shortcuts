@@ -80,13 +80,11 @@ export interface CommitListProps {
     onMobileSelectingChange?: (selecting: boolean) => void;
     /** Called when swipe-left action buttons are tapped (Review, Ask AI). */
     onSwipeAction?: (action: 'review' | 'ask-ai' | 'more', commitHash: string) => void;
-    /** Set of commit hashes that have a stored classification result. When provided, a ✓ badge is shown. */
-    classifiedHashes?: ReadonlySet<string>;
     /** Called when a commit row is double-clicked. Opens the commit in a pop-out window. */
     onDoubleClick?: (commit: GitCommitItem) => void;
 }
 
-export function CommitList({ title, commits, selectedHash, selectedHashes, onMultiSelect, selectedFile, initialExpandedHash, onSelect, onFileSelect, onCommitContextMenu, workspaceId, sourceSelectionId, sourceWorkspaceName, loading, defaultCollapsed = false, showEmpty = false, emptyMessage, unpushedCount = 0, reorderable = false, onReorder, repoRoot, isMobileSelecting = false, onMobileSelectingChange, onSwipeAction, classifiedHashes, onDoubleClick }: CommitListProps) {
+export function CommitList({ title, commits, selectedHash, selectedHashes, onMultiSelect, selectedFile, initialExpandedHash, onSelect, onFileSelect, onCommitContextMenu, workspaceId, sourceSelectionId, sourceWorkspaceName, loading, defaultCollapsed = false, showEmpty = false, emptyMessage, unpushedCount = 0, reorderable = false, onReorder, repoRoot, isMobileSelecting = false, onMobileSelectingChange, onSwipeAction, onDoubleClick }: CommitListProps) {
     const [collapsed, setCollapsed] = useState(defaultCollapsed);
     const listRef = useRef<HTMLDivElement>(null);
     const [anchorHash, setAnchorHash] = useState<string | null>(null);
@@ -297,7 +295,6 @@ export function CommitList({ title, commits, selectedHash, selectedHashes, onMul
                             fixupGroups,
                             groupColors,
                             commentCount: commitTotals.get(commit.hash)?.open ?? 0,
-                            classifiedHashes,
                         });
                         // Reorder is offered only for commits that have not been pushed yet.
                         const canDrag = reorderable && vm.isUnpushed;

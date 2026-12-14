@@ -15,8 +15,6 @@ import { ContextMenu } from '../../../tasks/comments/ContextMenu';
 import type { ContextMenuItem } from '../../../tasks/comments/ContextMenu';
 import { copyToClipboard } from '../../../utils/format';
 import { writePointerContextDragData, type GitFileContextDragPayload } from '../../chat/sessionContextDrag';
-import type { HunkCategory } from '@plusplusoneplusplus/coc-client';
-import { CATEGORY_LABELS } from '@plusplusoneplusplus/coc-client';
 
 // ----- Types -----
 
@@ -223,13 +221,6 @@ function buildCopyPathMenuItems(filePath: string, repoRoot?: string): ContextMen
 
 // ----- FlatFileList -----
 
-/** Per-file classification badge info for rail display. */
-export interface FileBadgeInfo {
-    category: HunkCategory;
-    intensity: 'high' | 'low';
-    hasCritical?: boolean;
-}
-
 export interface FlatFileListProps {
     files: FileChange[];
     onFileSelect: (filePath: string) => void;
@@ -245,48 +236,10 @@ export interface FlatFileListProps {
     renderActions?: (file: FileChange) => React.ReactNode;
     /** Repo root path for "Copy Absolute Path" context menu action. */
     repoRoot?: string;
-    /** When provided, files returning true are visually dimmed (e.g. filtered by classification). */
-    isFileDimmed?: (filePath: string) => boolean;
-    /** When provided, renders a small classification badge before the filename. */
-    getFileBadge?: (filePath: string) => FileBadgeInfo | undefined;
     /** Reviewed files (explicit "mark reviewed" state). Renders a ✓ indicator. */
     reviewedFiles?: ReadonlySet<string>;
     /** Visited files (opened but not yet reviewed). Renders a subtle • indicator. */
     visitedFiles?: ReadonlySet<string>;
-}
-
-const CATEGORY_BADGE_STYLE: Record<FileBadgeInfo['category'], { label: string; cls: string }> = {
-    logic:      { label: 'L', cls: 'bg-indigo-100 text-indigo-800 dark:bg-indigo-900/40 dark:text-indigo-200' },
-    test:       { label: 'T', cls: 'bg-emerald-100 text-emerald-800 dark:bg-emerald-900/40 dark:text-emerald-200' },
-    mechanical: { label: 'M', cls: 'bg-amber-100 text-amber-800 dark:bg-amber-900/40 dark:text-amber-200' },
-    simple:     { label: 'S', cls: 'bg-sky-100 text-sky-800 dark:bg-sky-900/40 dark:text-sky-200' },
-    generated:  { label: 'G', cls: 'bg-gray-200 text-gray-700 dark:bg-gray-700 dark:text-gray-300' },
-};
-
-function CategoryBadge({ badge, testId }: { badge: FileBadgeInfo; testId?: string }) {
-    const style = CATEGORY_BADGE_STYLE[badge.category];
-    const ring = badge.intensity === 'high' ? ' ring-1 ring-current/30 font-bold' : '';
-    return (
-        <span
-            className={`inline-flex items-center justify-center w-4 h-3.5 text-[9px] leading-none rounded flex-shrink-0 ${style.cls}${ring}`}
-            title={`${CATEGORY_LABELS[badge.category]} (${badge.intensity})`}
-            data-testid={testId}
-        >
-            {style.label}
-        </span>
-    );
-}
-
-function CriticalMarker({ testId }: { testId?: string }) {
-    return (
-        <span
-            className="inline-flex h-3.5 min-w-3.5 items-center justify-center rounded-full bg-red-100 px-1 text-[9px] font-bold leading-none text-red-700 ring-1 ring-red-300 dark:bg-red-900/40 dark:text-red-200 dark:ring-red-500/60"
-            title="Critical existing-function change"
-            data-testid={testId}
-        >
-            !
-        </span>
-    );
 }
 
 function ReviewStateIndicator({
@@ -336,8 +289,6 @@ export function FlatFileList({
     renderActions,
     rowDrag,
     repoRoot,
-    isFileDimmed,
-    getFileBadge,
     reviewedFiles,
     visitedFiles,
 }: FlatFileListProps) {
@@ -349,12 +300,10 @@ export function FlatFileList({
                 const payload = rowDrag?.(file);
                 const displayStatus = normalizeStatus(file.status);
                 const count = fileCommentMap.get(file.path) ?? 0;
-                const dimmed = isFileDimmed?.(file.path) ?? false;
-                const badge = getFileBadge?.(file.path);
                 const isReviewed = reviewedFiles?.has(file.path) ?? false;
                 const isVisited = !isReviewed && (visitedFiles?.has(file.path) ?? false);
                 return (
-                    <div key={i} style={dimmed ? { opacity: 0.4 } : undefined}>
+                    <div key={i}>
                         <button
                             className={`group w-full flex items-center gap-2 text-xs py-1 px-1 rounded hover:bg-[#f0f0f0] dark:hover:bg-[#2a2d2e] transition-colors text-left ${
                                 selectedFilePath === file.path ? 'bg-[#0078d4]/10 dark:bg-[#3794ff]/10' : ''
@@ -371,15 +320,6 @@ export function FlatFileList({
                             }}
                             data-testid={`${fileTestIdPrefix}-${file.path}`}
                         >
-                            {badge && (
-                                <CategoryBadge
-                                    badge={badge}
-                                    testId={`flat-file-category-badge-${file.path}`}
-                                />
-                            )}
-                            {badge?.hasCritical && (
-                                <CriticalMarker testId={`flat-file-critical-marker-${file.path}`} />
-                            )}
                             <ReviewStateIndicator
                                 isReviewed={isReviewed}
                                 isVisited={isVisited}
@@ -458,10 +398,6 @@ interface FileTreeViewProps {
     renderActions?: (node: FileNode) => React.ReactNode;
     /** Repo root path for "Copy Absolute Path" context menu action. */
     repoRoot?: string;
-    /** When provided, files returning true are visually dimmed (e.g. filtered by classification). */
-    isFileDimmed?: (filePath: string) => boolean;
-    /** When provided, renders a small classification badge before the filename. */
-    getFileBadge?: (filePath: string) => FileBadgeInfo | undefined;
     /** Reviewed files (explicit "mark reviewed" state). */
     reviewedFiles?: ReadonlySet<string>;
     /** Visited files (opened but not yet reviewed). */
@@ -483,8 +419,6 @@ export function FileTreeView({
     renderActions,
     rowDrag,
     repoRoot,
-    isFileDimmed,
-    getFileBadge,
     reviewedFiles,
     visitedFiles,
 }: FileTreeViewProps) {
@@ -508,8 +442,6 @@ export function FileTreeView({
                         renderActions={renderActions}
                         rowDrag={rowDrag}
                         repoRoot={repoRoot}
-                        isFileDimmed={isFileDimmed}
-                        getFileBadge={getFileBadge}
                         reviewedFiles={reviewedFiles}
                         visitedFiles={visitedFiles}
                     />
@@ -530,8 +462,6 @@ export function FileTreeView({
                         renderActions={renderActions}
                         rowDrag={rowDrag}
                         repoRoot={repoRoot}
-                        isFileDimmed={isFileDimmed}
-                        getFileBadge={getFileBadge}
                         reviewedFiles={reviewedFiles}
                         visitedFiles={visitedFiles}
                     />
@@ -556,8 +486,6 @@ function DirEntry({
     renderActions,
     rowDrag,
     repoRoot,
-    isFileDimmed,
-    getFileBadge,
     reviewedFiles,
     visitedFiles,
 }: {
@@ -575,8 +503,6 @@ function DirEntry({
     rowDrag?: (file: FileChange) => GitFileContextDragPayload | null;
     renderActions?: (node: FileNode) => React.ReactNode;
     repoRoot?: string;
-    isFileDimmed?: (filePath: string) => boolean;
-    getFileBadge?: (filePath: string) => FileBadgeInfo | undefined;
     reviewedFiles?: ReadonlySet<string>;
     visitedFiles?: ReadonlySet<string>;
 }) {
@@ -613,8 +539,6 @@ function DirEntry({
                     renderActions={renderActions}
                     rowDrag={rowDrag}
                     repoRoot={repoRoot}
-                    isFileDimmed={isFileDimmed}
-                    getFileBadge={getFileBadge}
                     reviewedFiles={reviewedFiles}
                     visitedFiles={visitedFiles}
                 />
@@ -638,8 +562,6 @@ function FileEntry({
     renderActions,
     rowDrag,
     repoRoot,
-    isFileDimmed,
-    getFileBadge,
     reviewedFiles,
     visitedFiles,
 }: {
@@ -657,8 +579,6 @@ function FileEntry({
     rowDrag?: (file: FileChange) => GitFileContextDragPayload | null;
     renderActions?: (node: FileNode) => React.ReactNode;
     repoRoot?: string;
-    isFileDimmed?: (filePath: string) => boolean;
-    getFileBadge?: (filePath: string) => FileBadgeInfo | undefined;
     reviewedFiles?: ReadonlySet<string>;
     visitedFiles?: ReadonlySet<string>;
 }) {
@@ -668,8 +588,6 @@ function FileEntry({
     const payload = rowDrag?.(node);
     const count = fileCommentMap.get(node.path) ?? 0;
     const displayStatus = normalizeStatus(node.status);
-    const dimmed = isFileDimmed?.(node.path) ?? false;
-    const badge = getFileBadge?.(node.path);
     const isReviewed = reviewedFiles?.has(node.path) ?? false;
     const isVisited = !isReviewed && (visitedFiles?.has(node.path) ?? false);
     const [contextMenu, setContextMenu] = useState<{ x: number; y: number } | null>(null);
@@ -682,7 +600,7 @@ function FileEntry({
                         ? 'bg-[#0078d4]/10 dark:bg-[#3794ff]/10'
                         : 'hover:bg-[#e8e8e8] dark:hover:bg-[#2a2d2e]'
                 }`}
-                style={{ paddingLeft: `${depth * 12 + 4}px`, opacity: dimmed ? 0.4 : 1, cursor: payload ? 'copy' : undefined }}
+                style={{ paddingLeft: `${depth * 12 + 4}px`, cursor: payload ? 'copy' : undefined }}
                 draggable={!!payload}
                 data-session-context-kind={payload ? 'git-file' : undefined}
                 onDragStart={payload ? event => writePointerContextDragData(event.dataTransfer, payload) : undefined}
@@ -701,15 +619,6 @@ function FileEntry({
                 }}
                 data-testid={`${fileTestIdPrefix}-${node.path}`}
             >
-                {badge && (
-                    <CategoryBadge
-                        badge={badge}
-                        testId={`tree-file-category-badge-${node.path}`}
-                    />
-                )}
-                {badge?.hasCritical && (
-                    <CriticalMarker testId={`tree-file-critical-marker-${node.path}`} />
-                )}
                 <ReviewStateIndicator
                     isReviewed={isReviewed}
                     isVisited={isVisited}

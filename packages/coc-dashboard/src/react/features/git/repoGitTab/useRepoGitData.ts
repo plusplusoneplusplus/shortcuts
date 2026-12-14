@@ -100,8 +100,6 @@ export interface UseRepoGitDataReturn {
     markRefreshed: () => void;
     /** Bump the working-tree/worktree refresh key without a full refresh. */
     bumpWorkingChanges: () => void;
-    /** Commit hashes currently rendered — the classification-badge query set. */
-    visibleCommitHashes: string[];
     /** Reorder preview: the pending order, or null when not reordering. */
     pendingReorder: GitCommitItem[] | null;
     setPendingReorder: (order: GitCommitItem[] | null) => void;
@@ -396,13 +394,6 @@ export function useRepoGitData({ workspaceId, selection, onInitialLoad }: UseRep
         void fetchCommits(true);
     }, [fetchBranchRange, fetchCommits]);
 
-    // Classification status is checked in bulk, so each commit row can show a
-    // ✓ badge; the reorder preview is what's on screen while reordering.
-    const visibleCommitHashes = useMemo(
-        () => (pendingReorder || commits).map(c => c.hash),
-        [pendingReorder, commits],
-    );
-
     // Initial load — also re-runs on workspace switch and on `retry()`. The
     // deep-link hydration that follows a successful load is the caller's job
     // (`onInitialLoad`), so this effect stays purely about fetching.
@@ -442,6 +433,6 @@ export function useRepoGitData({ workspaceId, selection, onInitialLoad }: UseRep
         repoState, lastRefreshedAt, workingChangesRefreshKey,
         refreshAll, reloadAfterBranchSwitch,
         fetchCommits, fetchBranchRange, markRefreshed, bumpWorkingChanges,
-        visibleCommitHashes, pendingReorder, setPendingReorder,
+        pendingReorder, setPendingReorder,
     };
 }

@@ -101,7 +101,6 @@ export interface AdminResolvedConfig {
   };
   features?: {
     autoMemoryPromotion?: boolean;
-    focusedDiff?: boolean;
     gitCommitLookup?: boolean;
     diffFilePicker?: boolean;
     diffContentSearch?: boolean;
@@ -236,7 +235,6 @@ export interface RuntimeDashboardConfig {
     browserAnnotationEnabled?: boolean;
     browserHumanTakeoverEnabled?: boolean;
     mcpOauthEnabled: boolean;
-    focusedDiffEnabled: boolean;
     containerDefaultAgentEnabled: boolean;
     codexEnabled: boolean;
     claudeEnabled: boolean;

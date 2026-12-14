@@ -3,8 +3,8 @@
  * caller-facing workspace/repo id to the canonical git-origin id that
  * origin-scoped persistent state is stored under.
  *
- * Work Item storage, Work Item route scope, Pull Request storage scope, and PR
- * classification cleanup all resolve multi-repo storage identity the same way:
+ * Work Item storage, Work Item route scope, and Pull Request storage scope
+ * all resolve multi-repo storage identity the same way:
  *
  *   1. Detect whether an id already looks canonical (`gh_`/`ado_`/`git_`/`local_`).
  *   2. Resolve a workspace's remote URL, detecting it from the checkout and

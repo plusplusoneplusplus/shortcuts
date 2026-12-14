@@ -53,7 +53,7 @@ import {
 } from '@plusplusoneplusplus/forge';
 import { toForwardSlashes } from '@plusplusoneplusplus/coc-core/platform/path-utils';
 import { advanceActiveProviderSession, activeProviderSessionUpdate, turnProviderAttribution, resolveRecordedProvider } from '../processes/active-provider-session';
-import type { ChatMode, ChatPayload, ChatProvider, PrClassificationPayload } from '../tasks/task-types';
+import type { ChatMode, ChatPayload, ChatProvider } from '../tasks/task-types';
 import { normalizeChatModeOrDefault } from '../tasks/task-types';
 import { saveImagesToTempFiles, cleanupTempDir, rehydrateImagesIfNeeded } from './image-store';
 import { BaseExecutor } from './base-executor';
@@ -375,8 +375,8 @@ export abstract class ChatBaseExecutor extends BaseExecutor {
      * Whether this executor's turns should keep the provider client process warm
      * after a clean completion (warm-client keep-alive). Interactive chat-process
      * turns (manual ask, queued follow-up, autopilot, ralph) opt in so the next
-     * turn reuses a live process; one-shot background executors (classification,
-     * task-generation, note-create, resolve-comments) inherit the cold default so
+     * turn reuses a live process; one-shot background executors
+     * (task-generation, note-create, resolve-comments) inherit the cold default so
      * they never hold a child process past their single run. The SDK service only
      * acts on this for providers that can stay warm (Copilot/Codex); Claude
      * ignores it and stays cold. Default: cold.
@@ -1300,7 +1300,7 @@ export abstract class ChatBaseExecutor extends BaseExecutor {
                 processId,
                 prompt: effectivePrompt,
                 workspaceId: taskWorkspaceId,
-                selectedSkillNames: resolvePayloadSkillNames(payload as unknown as ChatPayload | PrClassificationPayload),
+                selectedSkillNames: resolvePayloadSkillNames(payload as unknown as ChatPayload),
                 skillDirectories,
                 disabledSkills,
                 // Unconditional: this path only ever opens a brand-new SDK
@@ -1544,7 +1544,7 @@ export abstract class ChatBaseExecutor extends BaseExecutor {
     }
 }
 
-function resolvePayloadSkillNames(payload: ChatPayload | PrClassificationPayload): string[] | undefined {
+function resolvePayloadSkillNames(payload: ChatPayload): string[] | undefined {
     const topLevelSkills = (payload as unknown as { skills?: unknown }).skills;
     if (Array.isArray(topLevelSkills)) {
         return topLevelSkills.filter((skill): skill is string => typeof skill === 'string');

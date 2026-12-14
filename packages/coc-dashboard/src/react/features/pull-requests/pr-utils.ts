@@ -136,7 +136,7 @@ export interface PullRequest {
     labels?: string[];
     reviewers?: Reviewer[];
     commentCount?: number;
-    /** SHA of the PR head commit (used as classification cache key). */
+    /** SHA of the PR head commit (scopes review progress and diff caches). */
     headSha?: string;
     baseSha?: string;
     /** Real diff stats enriched by the server for list/detail queue metadata. */
