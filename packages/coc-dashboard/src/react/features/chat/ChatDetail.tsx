@@ -2611,7 +2611,7 @@ export function ChatDetail({ taskId, onBack, workspaceId, sourceSelectionId, sou
         />
     ) : null;
 
-    const restartResume = readPendingRestartResume(metadataProcess?.metadata as Record<string, unknown> | undefined);
+    const restartResume = readPendingRestartResume(metadataProcess?.metadata as Record<string, unknown> | undefined, effectiveStatus);
     const restartResumeBanner = restartResume && !readOnly ? (
         <RestartResumeBanner
             state={restartResume}

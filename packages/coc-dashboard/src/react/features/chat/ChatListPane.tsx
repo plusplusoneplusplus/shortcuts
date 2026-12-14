@@ -70,6 +70,7 @@ import {
 } from './chat-folder-assignment';
 import { CHAT_FOLDER_COLORS } from '@plusplusoneplusplus/coc-client';
 import type { ChatFolderColor } from '@plusplusoneplusplus/coc-client';
+import { repoChatList } from '../../api/repoChatList';
 import {
     buildChatFolderRows,
     buildFolderMemberCounts,
@@ -1723,7 +1724,7 @@ export function ChatListPane({
 
     const deleteChatDirect = async (taskId: string) => {
         if (workspaceId) {
-            await cloneClient.workspaces.deleteHistory(workspaceId, taskId);
+            await repoChatList(cloneClient).deleteHistory(workspaceId, taskId);
         } else {
             await queueApi(cloneClient).deleteHistoryEntry(taskId);
         }

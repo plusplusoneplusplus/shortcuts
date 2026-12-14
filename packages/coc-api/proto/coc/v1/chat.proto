@@ -144,6 +144,68 @@ message Chat {
   string folder_id = 23;
   // Set while the chat waits in (or runs from) its repo's queue.
   QueueTask queue = 24;
+  // Fields 24-34 are taken by other changes in flight; new fields start at 35.
+  // Raw process data for a dashboard row. Set only when the request asks for
+  // it (ListChatsRequest.include_detail).
+  ChatListDetail detail = 35;
+}
+
+// Raw process data behind a chat row, for clients (the dashboard) that show
+// more than the Chat fields. Fields 1-19 serve the repo chat list; 20+ are
+// filled by GetChat views.
+message ChatListDetail {
+  // Process type: chat, ralph, workflow, ...
+  string type = 1;
+  // Raw process status: queued, running, completed, failed, cancelled, ...
+  string status = 2;
+  google.protobuf.Timestamp ended_at = 3;
+  string error = 4;
+  int32 turn_count = 5;
+  string work_item_id = 6;
+  string plan_file_path = 7;
+  google.protobuf.Timestamp pinned_at = 8;
+  // When the user last saw the chat's finished turn; unset when never.
+  google.protobuf.Timestamp seen_at = 9;
+  // Set for an iteration of a Ralph session.
+  ChatRalphInfo ralph = 10;
+  ChatTaskGroup task_group = 11;
+  // Set while a Teams or WhatsApp bot controls the chat.
+  ChatBotControl bot_control = 12;
+  string prompt_preview = 13;
+  // The title the user set, empty when none (Chat.title is what to show).
+  string custom_title = 14;
+  string last_message_preview = 15;
+  // How a pinned chat runs in the queue (pinned rows only).
+  string execution_mode = 16;
+  string session_category = 17;
+  // The chat that started this one (send_message), for any chat kind.
+  string parent_process_id = 18;
+  // Raw chat mode string (ask, autopilot, plan, ralph, ...).
+  string mode = 19;
+}
+
+message ChatRalphInfo {
+  string session_id = 1;
+  // grilling, executing, awaiting-input or complete.
+  string phase = 2;
+  int32 current_iteration = 3;
+  string original_goal = 4;
+}
+
+message ChatTaskGroup {
+  string group_id = 1;
+  string group_type = 2;
+  string role = 3;
+  string item_key = 4;
+  string workspace_id = 5;
+}
+
+message ChatBotControl {
+  string state = 1;
+  // teams or whatsapp.
+  string source = 2;
+  string controller_label = 3;
+  string external_thread_url = 4;
 }
 
 enum ChatMode {
@@ -327,6 +389,17 @@ message ListChatsRequest {
   // Only pinned chats. With no project_id and no all_projects: the pinned
   // chats outside any project (an app's Pinned list).
   bool pinned_only = 9;
+  // One repo's chats; project_id and all_projects are ignored when set.
+  // With include_detail the order is most recent activity (pinned chats are
+  // not moved first), or newest pin first with pinned_only.
+  string repo_id = 10;
+  // Only finished chats the user has not seen since they finished.
+  bool unseen_only = 11;
+  // Only chats whose raw process status is one of these (completed, failed,
+  // cancelled, ...); empty = all.
+  repeated string status_in = 12;
+  // Fill Chat.detail on every row.
+  bool include_detail = 13;
 }
 
 message SearchChatsRequest {

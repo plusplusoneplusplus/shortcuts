@@ -8,15 +8,66 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { SqliteProcessStore, TaskQueueManager, type CreateTaskInput } from '@plusplusoneplusplus/forge';
+import { SqliteProcessStore, TaskQueueManager, type ConversationTurn, type CreateTaskInput } from '@plusplusoneplusplus/forge';
 import { THREAD_RESULT_INSTRUCTIONS, THREAD_RESULT_PREFIX } from '@plusplusoneplusplus/coc-client';
 import type { QueueExecutorBridge } from '../../../src/server/core/api-handler';
 import { ProcessMessageDeliveryService } from '../../../src/server/processes/process-message-delivery-service';
-import { createThreadRunReporter, threadRunReceipt } from '../../../src/server/sandboxes/thread-run-reports';
+import { createThreadRunReporter, threadRunReceipt, threadRunSummary } from '../../../src/server/sandboxes/thread-run-reports';
 import type { ThreadRunReport } from '../../../src/server/sandboxes/remote-project-chats';
 
 const PROJECT = 'group-shop';
 const ORCHESTRATOR = 'queue_orchestrator';
+
+describe('thread run summary', () => {
+    const turn = (fields: Partial<ConversationTurn>): ConversationTurn => ({
+        role: 'assistant', content: '', timestamp: new Date(), turnIndex: 0, timeline: [], ...fields,
+    });
+    const prior = [turn({ role: 'user', content: 'Previous request' }), turn({ content: 'Previous result' }),
+        turn({ role: 'user', content: 'Current request' })];
+
+    it('selects the last assistant message within one request, skipping display-only notices', () => {
+        expect(threadRunSummary({ conversationTurns: [...prior,
+            turn({ content: "I'll inventory..." }), turn({ content: 'Cleanup is in progress.' }),
+            turn({ content: 'Removed three parked sandboxes.' }), turn({ content: 'Compacted', displayOnly: true }),
+        ] })).toBe('Removed three parked sandboxes.');
+    });
+
+    it('extracts the final block from an aggregated streaming timeline, before summary truncation', () => {
+        const progress = "I'll inventory...".repeat(1000);
+        expect(threadRunSummary({ conversationTurns: [...prior, turn({
+            content: `${progress}Removed three parked sandboxes.`,
+            timeline: [
+                { type: 'content', content: progress, timestamp: new Date() },
+                { type: 'tool-start', timestamp: new Date() },
+                { type: 'tool-complete', timestamp: new Date(), toolCall: {
+                    id: 'cleanup', name: 'shell', status: 'completed', startTime: new Date(), args: {}, result: 'Tool output',
+                } },
+                { type: 'content', content: 'Removed three ', timestamp: new Date() },
+                { type: 'content', content: 'parked sandboxes.', timestamp: new Date() },
+            ],
+        })] })).toBe('Removed three parked sandboxes.');
+    });
+
+    it.each([
+        [],
+        [turn({ content: '   ' })],
+        [turn({ content: 'Partial', interrupted: true })],
+        [turn({ content: 'Partial', streaming: true })],
+        [turn({ content: 'Old session', historical: true })],
+        [turn({ content: 'Progress', timeline: [
+            { type: 'content', content: 'Progress', timestamp: new Date() },
+            { type: 'tool-failed', timestamp: new Date() },
+        ] })],
+    ])('leaves no-final-text summaries empty without borrowing previous output (%#)', (...latest) => {
+        expect(threadRunSummary({ conversationTurns: [...prior, ...latest] })).toBe('');
+    });
+
+    it('does not use an earlier assistant message when the last response is tool-only', () => {
+        expect(threadRunSummary({ conversationTurns: [...prior, turn({ content: 'Progress' }), turn({
+            timeline: [{ type: 'tool-complete', timestamp: new Date() }],
+        })] })).toBe('');
+    });
+});
 
 function run(overrides: Partial<ThreadRunReport> = {}): ThreadRunReport {
     return {
