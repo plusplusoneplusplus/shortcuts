@@ -34,8 +34,17 @@ export interface ServerInfo {
 
 const text = (v: string): string | undefined => v.trim() ? v : undefined;
 
+export interface ServerInfoOptions {
+    signal?: AbortSignal;
+    /**
+     * What the caller reads. `identity` marks an identity check (only
+     * `serverIdentity` is read); the RPC answers everything either way.
+     */
+    fields?: 'all' | 'identity';
+}
+
 /** ServerService.GetServer for the server behind `client`. */
-export async function getServerInfo(client: ClientLike, options: { signal?: AbortSignal } = {}): Promise<ServerInfo> {
+export async function getServerInfo(client: ClientLike, options: ServerInfoOptions = {}): Promise<ServerInfo> {
     const { server } = await createRpcClient(ServerService, targetOf(client)).getServer({}, { signal: options.signal });
     const startedAt = server?.startedAt ? timestampDate(server.startedAt).getTime() : NaN;
     return {

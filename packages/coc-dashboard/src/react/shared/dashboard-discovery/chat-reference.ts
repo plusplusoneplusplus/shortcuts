@@ -40,7 +40,7 @@ export async function resolveDashboardChatReference(reference: DashboardChatRefe
     const client = getCocClientFor(route.baseUrl);
     const verify = async () => {
         current();
-        const health = await getServerInfo(client, { signal });
+        const health = await getServerInfo(client, { signal, fields: 'identity' });
         current();
         if (health.serverIdentity !== serverIdentity) throw unavailable();
     };

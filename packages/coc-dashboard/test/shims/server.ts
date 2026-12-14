@@ -33,11 +33,12 @@ vi.mock('../../src/react/api/server', async (importOriginal) => {
     });
     return {
         ...actual,
-        getServerInfo: (async (client: Fake, options: { signal?: AbortSignal } = {}) => {
+        getServerInfo: (async (client: Fake, options: { signal?: AbortSignal; fields?: 'all' | 'identity' } = {}) => {
             const health = client.health?.get
-                ? await client.health.get(options)
-                : client.request ? await client.request('/health', options) : undefined;
-            const version = client.admin?.getVersion
+                ? await client.health.get({ signal: options.signal })
+                : client.request ? await client.request('/health', { signal: options.signal }) : undefined;
+            // Identity checks read only the identity: no extra version read.
+            const version = options.fields === 'identity' ? undefined : client.admin?.getVersion
                 ? await client.admin.getVersion(options).catch(() => undefined)
                 : client.request ? await client.request('/admin/version', options).catch(() => undefined) : undefined;
             if (health === undefined && version === undefined) return actual.getServerInfo(client as never, options);

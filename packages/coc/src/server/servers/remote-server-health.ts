@@ -119,7 +119,7 @@ export async function checkRemoteServerHealth(target: HealthTarget): Promise<Rem
             version: text(server.version),
             commit: text(server.commit),
             serverName: text(server.name),
-            uptime: Number.isFinite(startedAt) ? Math.max(0, (Date.now() - startedAt) / 1000) : undefined,
+            uptime: Number.isFinite(startedAt) ? Math.max(0, Math.floor((Date.now() - startedAt) / 1000)) : undefined,
             processCount: Number.isFinite(chatCount) ? chatCount : undefined,
             tunnelId: target.tunnelId,
             localPort: target.localPort,
