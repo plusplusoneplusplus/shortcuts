@@ -12,7 +12,7 @@ import type { Message } from "@bufbuild/protobuf";
  * Describes the file coc/v1/server.proto.
  */
 export const file_coc_v1_server: GenFile = /*@__PURE__*/
-  fileDesc("ChNjb2MvdjEvc2VydmVyLnByb3RvEgZjb2MudjEiPAoNVm9pY2VEb3dubG9hZBIWCg5yZWNlaXZlZF9ieXRlcxgBIAEoAxITCgt0b3RhbF9ieXRlcxgCIAEoAyLCAQoKVm9pY2VNb2RlbBIKCgJpZBgBIAEoCRIPCgdzaXplX21iGAIgASgFEhQKDGVuZ2xpc2hfb25seRgDIAEoCBIMCgRub3RlGAQgASgJEhMKC3JlY29tbWVuZGVkGAUgASgIEhIKCmRvd25sb2FkZWQYBiABKAgSEgoKc2l6ZV9ieXRlcxgHIAEoAxInCghkb3dubG9hZBgIIAEoCzIVLmNvYy52MS5Wb2ljZURvd25sb2FkEg0KBWVycm9yGAkgASgJImgKDFZvaWNlSW5zdGFsbBIOCgZzdGF0dXMYASABKAkSDAoEc3RlcBgCIAEoCRIWCg5yZWNlaXZlZF9ieXRlcxgDIAEoAxITCgt0b3RhbF9ieXRlcxgEIAEoAxINCgVlcnJvchgFIAEoCSK4AgoFVm9pY2USDwoHZW5hYmxlZBgBIAEoCBIOCgZlbmdpbmUYAiABKAkSDQoFcmVhZHkYAyABKAgSDAoEbGl2ZRgEIAEoCBINCgVtb2RlbBgFIAEoCRIYChBtb2RlbF9kb3dubG9hZGVkGAYgASgIEicKCGRvd25sb2FkGAcgASgLMhUuY29jLnYxLlZvaWNlRG93bmxvYWQSDwoHcHJvYmxlbRgIIAEoCRIOCgZiaW5hcnkYCSABKAkSEQoJaW5zdGFsbGVyGAogASgJEiAKGGhvbWVicmV3X2luc3RhbGxfY29tbWFuZBgLIAEoCRIlCgdpbnN0YWxsGAwgASgLMhQuY29jLnYxLlZvaWNlSW5zdGFsbBIiCgZtb2RlbHMYDSADKAsyEi5jb2MudjEuVm9pY2VNb2RlbCIRCg9HZXRWb2ljZVJlcXVlc3QiMAoQR2V0Vm9pY2VSZXNwb25zZRIcCgV2b2ljZRgBIAEoCzINLmNvYy52MS5Wb2ljZSIkChNJbnN0YWxsVm9pY2VSZXF1ZXN0Eg0KBW1vZGVsGAEgASgJIjQKFEluc3RhbGxWb2ljZVJlc3BvbnNlEhwKBXZvaWNlGAEgASgLMg0uY29jLnYxLlZvaWNlIigKF0RlbGV0ZVZvaWNlTW9kZWxSZXF1ZXN0Eg0KBW1vZGVsGAEgASgJIjgKGERlbGV0ZVZvaWNlTW9kZWxSZXNwb25zZRIcCgV2b2ljZRgBIAEoCzINLmNvYy52MS5Wb2ljZSInChZUcmFuc2NyaWJlVm9pY2VSZXF1ZXN0Eg0KBWF1ZGlvGAEgASgMIicKF1RyYW5zY3JpYmVWb2ljZVJlc3BvbnNlEgwKBHRleHQYASABKAkiEgoQR2V0U2VydmVyUmVxdWVzdCIzChFHZXRTZXJ2ZXJSZXNwb25zZRIeCgZzZXJ2ZXIYASABKAsyDi5jb2MudjEuU2VydmVyIpgCCgZTZXJ2ZXISDAoEbmFtZRgBIAEoCRIPCgd2ZXJzaW9uGAIgASgJEhAKCGlkZW50aXR5GAMgASgJEi4KCnN0YXJ0ZWRfYXQYBCABKAsyGi5nb29nbGUucHJvdG9idWYuVGltZXN0YW1wEhMKC2FwaV92ZXJzaW9uGAUgASgFEh4KFnVzYWdlX2xpbWl0X2F1dG9fcmV0cnkYBiABKAgSEAoIZGF0YV9kaXIYByABKAkSGAoQY29uZmlnX2ZpbGVfcGF0aBgIIAEoCRIPCgdtZXRob2RzGAkgAygJEhcKD2Rhc2hib2FyZF9idWlsZBgKIAEoCRISCgpjaGF0X2NvdW50GAsgASgDEg4KBmNvbW1pdBgMIAEoCSJuChJUb2tlbkNvc3RCcmVha2Rvd24SEQoJaW5wdXRfdXNkGAEgASgBEhgKEGNhY2hlZF9pbnB1dF91c2QYAiABKAESFwoPY2FjaGVfd3JpdGVfdXNkGAMgASgBEhIKCm91dHB1dF91c2QYBCABKAEijgQKClRva2VuVXNhZ2USFAoMaW5wdXRfdG9rZW5zGAEgASgDEhUKDW91dHB1dF90b2tlbnMYAiABKAMSGQoRY2FjaGVfcmVhZF90b2tlbnMYAyABKAMSGgoSY2FjaGVfd3JpdGVfdG9rZW5zGAQgASgDEhQKDHRvdGFsX3Rva2VucxgFIAEoAxISCgp0dXJuX2NvdW50GAYgASgFEhEKBGNvc3QYByABKAFIAIgBARIcCg9hY3R1YWxfdXNkX2Nvc3QYCCABKAFIAYgBARIfChJlc3RpbWF0ZWRfdXNkX2Nvc3QYCSABKAFIAogBARIfChJkaXNwbGF5ZWRfdXNkX2Nvc3QYCiABKAFIA4gBARIhChlkaXNwbGF5ZWRfdXNkX2Nvc3Rfc291cmNlGAsgASgJEjIKDmNvc3RfYnJlYWtkb3duGAwgASgLMhouY29jLnYxLlRva2VuQ29zdEJyZWFrZG93bhIWCg5wcmljaW5nX3NvdXJjZRgNIAEoCRIbChNwcmljaW5nX3VuYXZhaWxhYmxlGA4gASgIEhgKC2R1cmF0aW9uX21zGA8gASgDSASIAQFCBwoFX2Nvc3RCEgoQX2FjdHVhbF91c2RfY29zdEIVChNfZXN0aW1hdGVkX3VzZF9jb3N0QhUKE19kaXNwbGF5ZWRfdXNkX2Nvc3RCDgoMX2R1cmF0aW9uX21zIr4BCg9EYWlseVRva2VuVXNhZ2USDAoEZGF0ZRgBIAEoCRI2CghieV9tb2RlbBgCIAMoCzIkLmNvYy52MS5EYWlseVRva2VuVXNhZ2UuQnlNb2RlbEVudHJ5EiEKBXRvdGFsGAMgASgLMhIuY29jLnYxLlRva2VuVXNhZ2UaQgoMQnlNb2RlbEVudHJ5EgsKA2tleRgBIAEoCRIhCgV2YWx1ZRgCIAEoCzISLmNvYy52MS5Ub2tlblVzYWdlOgI4ASI3ChRHZXRUb2tlblVzYWdlUmVxdWVzdBIMCgRkYXlzGAEgASgFEhEKCXRpbWVfem9uZRgCIAEoCSKTAQoVR2V0VG9rZW5Vc2FnZVJlc3BvbnNlEiUKBGRheXMYASADKAsyFy5jb2MudjEuRGFpbHlUb2tlblVzYWdlEg4KBm1vZGVscxgCIAMoCRIwCgxnZW5lcmF0ZWRfYXQYAyABKAsyGi5nb29nbGUucHJvdG9idWYuVGltZXN0YW1wEhEKCXRpbWVfem9uZRgEIAEoCSK3AQoMRGlzdHJpYnV0aW9uEhAKA3A1MBgBIAEoAUgAiAEBEhAKA3A5MBgCIAEoAUgBiAEBEhAKA3A5ORgDIAEoAUgCiAEBEhEKBG1lYW4YBCABKAFIA4gBARIQCgNtaW4YBSABKAFIBIgBARIQCgNtYXgYBiABKAFIBYgBARIJCgFuGAcgASgFQgYKBF9wNTBCBgoEX3A5MEIGCgRfcDk5QgcKBV9tZWFuQgYKBF9taW5CBgoEX21heCK2AgoUVHVyblBlcmZvcm1hbmNlR3JvdXASMgoDa2V5GAEgAygLMiUuY29jLnYxLlR1cm5QZXJmb3JtYW5jZUdyb3VwLktleUVudHJ5EhIKCnR1cm5fY291bnQYAiABKAUSJQoHdHRmdF9tcxgDIAEoCzIULmNvYy52MS5EaXN0cmlidXRpb24SLAoOdHBzX2dlbmVyYXRpb24YBCABKAsyFC5jb2MudjEuRGlzdHJpYnV0aW9uEiYKCHRwc193YWxsGAUgASgLMhQuY29jLnYxLkRpc3RyaWJ1dGlvbhIVCg1vdXRwdXRfdG9rZW5zGAYgASgDGkIKCEtleUVudHJ5EgsKA2tleRgBIAEoCRIlCgV2YWx1ZRgCIAEoCzIWLmdvb2dsZS5wcm90b2J1Zi5WYWx1ZToCOAEiZQoZR2V0VHVyblBlcmZvcm1hbmNlUmVxdWVzdBIMCgRkYXlzGAEgASgFEhAKCGdyb3VwX2J5GAIgAygJEhcKD2ZpcnN0X3R1cm5fb25seRgDIAEoCBIPCgdjaGF0X2lkGAQgASgJIqICChpHZXRUdXJuUGVyZm9ybWFuY2VSZXNwb25zZRIsCgZncm91cHMYASADKAsyHC5jb2MudjEuVHVyblBlcmZvcm1hbmNlR3JvdXASEAoIZ3JvdXBfYnkYAiADKAkSEQoEZGF5cxgDIAEoBUgAiAEBEhQKDHRvdGFsX2V2ZW50cxgEIAEoBRIeChZleGNsdWRlZF9ub25fY29tcGxldGVkGAUgASgFEh8KF2V4Y2x1ZGVkX25vX2ZpcnN0X3Rva2VuGAYgASgFEh8KF2V4Y2x1ZGVkX25vX3Rva2VuX3VzYWdlGAcgASgFEjAKDGdlbmVyYXRlZF9hdBgIIAEoCzIaLmdvb2dsZS5wcm90b2J1Zi5UaW1lc3RhbXBCBwoFX2RheXMysQQKDVNlcnZlclNlcnZpY2USQAoJR2V0U2VydmVyEhguY29jLnYxLkdldFNlcnZlclJlcXVlc3QaGS5jb2MudjEuR2V0U2VydmVyUmVzcG9uc2USTAoNR2V0VG9rZW5Vc2FnZRIcLmNvYy52MS5HZXRUb2tlblVzYWdlUmVxdWVzdBodLmNvYy52MS5HZXRUb2tlblVzYWdlUmVzcG9uc2USWwoSR2V0VHVyblBlcmZvcm1hbmNlEiEuY29jLnYxLkdldFR1cm5QZXJmb3JtYW5jZVJlcXVlc3QaIi5jb2MudjEuR2V0VHVyblBlcmZvcm1hbmNlUmVzcG9uc2USPQoIR2V0Vm9pY2USFy5jb2MudjEuR2V0Vm9pY2VSZXF1ZXN0GhguY29jLnYxLkdldFZvaWNlUmVzcG9uc2USSQoMSW5zdGFsbFZvaWNlEhsuY29jLnYxLkluc3RhbGxWb2ljZVJlcXVlc3QaHC5jb2MudjEuSW5zdGFsbFZvaWNlUmVzcG9uc2USVQoQRGVsZXRlVm9pY2VNb2RlbBIfLmNvYy52MS5EZWxldGVWb2ljZU1vZGVsUmVxdWVzdBogLmNvYy52MS5EZWxldGVWb2ljZU1vZGVsUmVzcG9uc2USUgoPVHJhbnNjcmliZVZvaWNlEh4uY29jLnYxLlRyYW5zY3JpYmVWb2ljZVJlcXVlc3QaHy5jb2MudjEuVHJhbnNjcmliZVZvaWNlUmVzcG9uc2ViBnByb3RvMw", [file_google_protobuf_struct, file_google_protobuf_timestamp]);
+  fileDesc("ChNjb2MvdjEvc2VydmVyLnByb3RvEgZjb2MudjEiPAoNVm9pY2VEb3dubG9hZBIWCg5yZWNlaXZlZF9ieXRlcxgBIAEoAxITCgt0b3RhbF9ieXRlcxgCIAEoAyLCAQoKVm9pY2VNb2RlbBIKCgJpZBgBIAEoCRIPCgdzaXplX21iGAIgASgFEhQKDGVuZ2xpc2hfb25seRgDIAEoCBIMCgRub3RlGAQgASgJEhMKC3JlY29tbWVuZGVkGAUgASgIEhIKCmRvd25sb2FkZWQYBiABKAgSEgoKc2l6ZV9ieXRlcxgHIAEoAxInCghkb3dubG9hZBgIIAEoCzIVLmNvYy52MS5Wb2ljZURvd25sb2FkEg0KBWVycm9yGAkgASgJImgKDFZvaWNlSW5zdGFsbBIOCgZzdGF0dXMYASABKAkSDAoEc3RlcBgCIAEoCRIWCg5yZWNlaXZlZF9ieXRlcxgDIAEoAxITCgt0b3RhbF9ieXRlcxgEIAEoAxINCgVlcnJvchgFIAEoCSK4AgoFVm9pY2USDwoHZW5hYmxlZBgBIAEoCBIOCgZlbmdpbmUYAiABKAkSDQoFcmVhZHkYAyABKAgSDAoEbGl2ZRgEIAEoCBINCgVtb2RlbBgFIAEoCRIYChBtb2RlbF9kb3dubG9hZGVkGAYgASgIEicKCGRvd25sb2FkGAcgASgLMhUuY29jLnYxLlZvaWNlRG93bmxvYWQSDwoHcHJvYmxlbRgIIAEoCRIOCgZiaW5hcnkYCSABKAkSEQoJaW5zdGFsbGVyGAogASgJEiAKGGhvbWVicmV3X2luc3RhbGxfY29tbWFuZBgLIAEoCRIlCgdpbnN0YWxsGAwgASgLMhQuY29jLnYxLlZvaWNlSW5zdGFsbBIiCgZtb2RlbHMYDSADKAsyEi5jb2MudjEuVm9pY2VNb2RlbCIRCg9HZXRWb2ljZVJlcXVlc3QiMAoQR2V0Vm9pY2VSZXNwb25zZRIcCgV2b2ljZRgBIAEoCzINLmNvYy52MS5Wb2ljZSIkChNJbnN0YWxsVm9pY2VSZXF1ZXN0Eg0KBW1vZGVsGAEgASgJIjQKFEluc3RhbGxWb2ljZVJlc3BvbnNlEhwKBXZvaWNlGAEgASgLMg0uY29jLnYxLlZvaWNlIigKF0RlbGV0ZVZvaWNlTW9kZWxSZXF1ZXN0Eg0KBW1vZGVsGAEgASgJIjgKGERlbGV0ZVZvaWNlTW9kZWxSZXNwb25zZRIcCgV2b2ljZRgBIAEoCzINLmNvYy52MS5Wb2ljZSInChZUcmFuc2NyaWJlVm9pY2VSZXF1ZXN0Eg0KBWF1ZGlvGAEgASgMIicKF1RyYW5zY3JpYmVWb2ljZVJlc3BvbnNlEgwKBHRleHQYASABKAkitwIKCFRlcm1pbmFsEgoKAmlkGAEgASgJEg8KB3JlcG9faWQYAiABKAkSDgoGc3RhdHVzGAMgASgJEgwKBGNvbHMYBCABKAUSDAoEcm93cxgFIAEoBRIuCgpjcmVhdGVkX2F0GAYgASgLMhouZ29vZ2xlLnByb3RvYnVmLlRpbWVzdGFtcBI0ChBsYXN0X2FjdGl2aXR5X2F0GAcgASgLMhouZ29vZ2xlLnByb3RvYnVmLlRpbWVzdGFtcBILCgNwaWQYCCABKAUSLQoJZXhpdGVkX2F0GAkgASgLMhouZ29vZ2xlLnByb3RvYnVmLlRpbWVzdGFtcBIWCglleGl0X2NvZGUYCiABKAVIAIgBARILCgNjd2QYCyABKAkSDQoFdGl0bGUYDCABKAlCDAoKX2V4aXRfY29kZSInChRMaXN0VGVybWluYWxzUmVxdWVzdBIPCgdyZXBvX2lkGAEgASgJIjwKFUxpc3RUZXJtaW5hbHNSZXNwb25zZRIjCgl0ZXJtaW5hbHMYASADKAsyEC5jb2MudjEuVGVybWluYWwiNAoVRGVsZXRlVGVybWluYWxSZXF1ZXN0Eg8KB3JlcG9faWQYASABKAkSCgoCaWQYAiABKAkiGAoWRGVsZXRlVGVybWluYWxSZXNwb25zZSI1ChZSZXN0YXJ0VGVybWluYWxSZXF1ZXN0Eg8KB3JlcG9faWQYASABKAkSCgoCaWQYAiABKAkiTQoXUmVzdGFydFRlcm1pbmFsUmVzcG9uc2USIgoIdGVybWluYWwYASABKAsyEC5jb2MudjEuVGVybWluYWwSDgoGbm90aWNlGAIgASgJIhIKEEdldFNlcnZlclJlcXVlc3QiMwoRR2V0U2VydmVyUmVzcG9uc2USHgoGc2VydmVyGAEgASgLMg4uY29jLnYxLlNlcnZlciKYAgoGU2VydmVyEgwKBG5hbWUYASABKAkSDwoHdmVyc2lvbhgCIAEoCRIQCghpZGVudGl0eRgDIAEoCRIuCgpzdGFydGVkX2F0GAQgASgLMhouZ29vZ2xlLnByb3RvYnVmLlRpbWVzdGFtcBITCgthcGlfdmVyc2lvbhgFIAEoBRIeChZ1c2FnZV9saW1pdF9hdXRvX3JldHJ5GAYgASgIEhAKCGRhdGFfZGlyGAcgASgJEhgKEGNvbmZpZ19maWxlX3BhdGgYCCABKAkSDwoHbWV0aG9kcxgJIAMoCRIXCg9kYXNoYm9hcmRfYnVpbGQYCiABKAkSEgoKY2hhdF9jb3VudBgLIAEoAxIOCgZjb21taXQYDCABKAkibgoSVG9rZW5Db3N0QnJlYWtkb3duEhEKCWlucHV0X3VzZBgBIAEoARIYChBjYWNoZWRfaW5wdXRfdXNkGAIgASgBEhcKD2NhY2hlX3dyaXRlX3VzZBgDIAEoARISCgpvdXRwdXRfdXNkGAQgASgBIo4ECgpUb2tlblVzYWdlEhQKDGlucHV0X3Rva2VucxgBIAEoAxIVCg1vdXRwdXRfdG9rZW5zGAIgASgDEhkKEWNhY2hlX3JlYWRfdG9rZW5zGAMgASgDEhoKEmNhY2hlX3dyaXRlX3Rva2VucxgEIAEoAxIUCgx0b3RhbF90b2tlbnMYBSABKAMSEgoKdHVybl9jb3VudBgGIAEoBRIRCgRjb3N0GAcgASgBSACIAQESHAoPYWN0dWFsX3VzZF9jb3N0GAggASgBSAGIAQESHwoSZXN0aW1hdGVkX3VzZF9jb3N0GAkgASgBSAKIAQESHwoSZGlzcGxheWVkX3VzZF9jb3N0GAogASgBSAOIAQESIQoZZGlzcGxheWVkX3VzZF9jb3N0X3NvdXJjZRgLIAEoCRIyCg5jb3N0X2JyZWFrZG93bhgMIAEoCzIaLmNvYy52MS5Ub2tlbkNvc3RCcmVha2Rvd24SFgoOcHJpY2luZ19zb3VyY2UYDSABKAkSGwoTcHJpY2luZ191bmF2YWlsYWJsZRgOIAEoCBIYCgtkdXJhdGlvbl9tcxgPIAEoA0gEiAEBQgcKBV9jb3N0QhIKEF9hY3R1YWxfdXNkX2Nvc3RCFQoTX2VzdGltYXRlZF91c2RfY29zdEIVChNfZGlzcGxheWVkX3VzZF9jb3N0Qg4KDF9kdXJhdGlvbl9tcyK+AQoPRGFpbHlUb2tlblVzYWdlEgwKBGRhdGUYASABKAkSNgoIYnlfbW9kZWwYAiADKAsyJC5jb2MudjEuRGFpbHlUb2tlblVzYWdlLkJ5TW9kZWxFbnRyeRIhCgV0b3RhbBgDIAEoCzISLmNvYy52MS5Ub2tlblVzYWdlGkIKDEJ5TW9kZWxFbnRyeRILCgNrZXkYASABKAkSIQoFdmFsdWUYAiABKAsyEi5jb2MudjEuVG9rZW5Vc2FnZToCOAEiNwoUR2V0VG9rZW5Vc2FnZVJlcXVlc3QSDAoEZGF5cxgBIAEoBRIRCgl0aW1lX3pvbmUYAiABKAkikwEKFUdldFRva2VuVXNhZ2VSZXNwb25zZRIlCgRkYXlzGAEgAygLMhcuY29jLnYxLkRhaWx5VG9rZW5Vc2FnZRIOCgZtb2RlbHMYAiADKAkSMAoMZ2VuZXJhdGVkX2F0GAMgASgLMhouZ29vZ2xlLnByb3RvYnVmLlRpbWVzdGFtcBIRCgl0aW1lX3pvbmUYBCABKAkitwEKDERpc3RyaWJ1dGlvbhIQCgNwNTAYASABKAFIAIgBARIQCgNwOTAYAiABKAFIAYgBARIQCgNwOTkYAyABKAFIAogBARIRCgRtZWFuGAQgASgBSAOIAQESEAoDbWluGAUgASgBSASIAQESEAoDbWF4GAYgASgBSAWIAQESCQoBbhgHIAEoBUIGCgRfcDUwQgYKBF9wOTBCBgoEX3A5OUIHCgVfbWVhbkIGCgRfbWluQgYKBF9tYXgitgIKFFR1cm5QZXJmb3JtYW5jZUdyb3VwEjIKA2tleRgBIAMoCzIlLmNvYy52MS5UdXJuUGVyZm9ybWFuY2VHcm91cC5LZXlFbnRyeRISCgp0dXJuX2NvdW50GAIgASgFEiUKB3R0ZnRfbXMYAyABKAsyFC5jb2MudjEuRGlzdHJpYnV0aW9uEiwKDnRwc19nZW5lcmF0aW9uGAQgASgLMhQuY29jLnYxLkRpc3RyaWJ1dGlvbhImCgh0cHNfd2FsbBgFIAEoCzIULmNvYy52MS5EaXN0cmlidXRpb24SFQoNb3V0cHV0X3Rva2VucxgGIAEoAxpCCghLZXlFbnRyeRILCgNrZXkYASABKAkSJQoFdmFsdWUYAiABKAsyFi5nb29nbGUucHJvdG9idWYuVmFsdWU6AjgBImUKGUdldFR1cm5QZXJmb3JtYW5jZVJlcXVlc3QSDAoEZGF5cxgBIAEoBRIQCghncm91cF9ieRgCIAMoCRIXCg9maXJzdF90dXJuX29ubHkYAyABKAgSDwoHY2hhdF9pZBgEIAEoCSKiAgoaR2V0VHVyblBlcmZvcm1hbmNlUmVzcG9uc2USLAoGZ3JvdXBzGAEgAygLMhwuY29jLnYxLlR1cm5QZXJmb3JtYW5jZUdyb3VwEhAKCGdyb3VwX2J5GAIgAygJEhEKBGRheXMYAyABKAVIAIgBARIUCgx0b3RhbF9ldmVudHMYBCABKAUSHgoWZXhjbHVkZWRfbm9uX2NvbXBsZXRlZBgFIAEoBRIfChdleGNsdWRlZF9ub19maXJzdF90b2tlbhgGIAEoBRIfChdleGNsdWRlZF9ub190b2tlbl91c2FnZRgHIAEoBRIwCgxnZW5lcmF0ZWRfYXQYCCABKAsyGi5nb29nbGUucHJvdG9idWYuVGltZXN0YW1wQgcKBV9kYXlzMqQGCg1TZXJ2ZXJTZXJ2aWNlEkAKCUdldFNlcnZlchIYLmNvYy52MS5HZXRTZXJ2ZXJSZXF1ZXN0GhkuY29jLnYxLkdldFNlcnZlclJlc3BvbnNlEkwKDUdldFRva2VuVXNhZ2USHC5jb2MudjEuR2V0VG9rZW5Vc2FnZVJlcXVlc3QaHS5jb2MudjEuR2V0VG9rZW5Vc2FnZVJlc3BvbnNlElsKEkdldFR1cm5QZXJmb3JtYW5jZRIhLmNvYy52MS5HZXRUdXJuUGVyZm9ybWFuY2VSZXF1ZXN0GiIuY29jLnYxLkdldFR1cm5QZXJmb3JtYW5jZVJlc3BvbnNlEj0KCEdldFZvaWNlEhcuY29jLnYxLkdldFZvaWNlUmVxdWVzdBoYLmNvYy52MS5HZXRWb2ljZVJlc3BvbnNlEkkKDEluc3RhbGxWb2ljZRIbLmNvYy52MS5JbnN0YWxsVm9pY2VSZXF1ZXN0GhwuY29jLnYxLkluc3RhbGxWb2ljZVJlc3BvbnNlElUKEERlbGV0ZVZvaWNlTW9kZWwSHy5jb2MudjEuRGVsZXRlVm9pY2VNb2RlbFJlcXVlc3QaIC5jb2MudjEuRGVsZXRlVm9pY2VNb2RlbFJlc3BvbnNlElIKD1RyYW5zY3JpYmVWb2ljZRIeLmNvYy52MS5UcmFuc2NyaWJlVm9pY2VSZXF1ZXN0Gh8uY29jLnYxLlRyYW5zY3JpYmVWb2ljZVJlc3BvbnNlEkwKDUxpc3RUZXJtaW5hbHMSHC5jb2MudjEuTGlzdFRlcm1pbmFsc1JlcXVlc3QaHS5jb2MudjEuTGlzdFRlcm1pbmFsc1Jlc3BvbnNlEk8KDkRlbGV0ZVRlcm1pbmFsEh0uY29jLnYxLkRlbGV0ZVRlcm1pbmFsUmVxdWVzdBoeLmNvYy52MS5EZWxldGVUZXJtaW5hbFJlc3BvbnNlElIKD1Jlc3RhcnRUZXJtaW5hbBIeLmNvYy52MS5SZXN0YXJ0VGVybWluYWxSZXF1ZXN0Gh8uY29jLnYxLlJlc3RhcnRUZXJtaW5hbFJlc3BvbnNlYgZwcm90bzM", [file_google_protobuf_struct, file_google_protobuf_timestamp]);
 
 /**
  * @generated from message coc.v1.VoiceDownload
@@ -375,6 +375,199 @@ export const TranscribeVoiceResponseSchema: GenMessage<TranscribeVoiceResponse> 
   messageDesc(file_coc_v1_server, 11);
 
 /**
+ * @generated from message coc.v1.Terminal
+ */
+export type Terminal = Message<"coc.v1.Terminal"> & {
+  /**
+   * @generated from field: string id = 1;
+   */
+  id: string;
+
+  /**
+   * @generated from field: string repo_id = 2;
+   */
+  repoId: string;
+
+  /**
+   * "running" or "exited"; exited sessions are read-only and restartable.
+   *
+   * @generated from field: string status = 3;
+   */
+  status: string;
+
+  /**
+   * @generated from field: int32 cols = 4;
+   */
+  cols: number;
+
+  /**
+   * @generated from field: int32 rows = 5;
+   */
+  rows: number;
+
+  /**
+   * @generated from field: google.protobuf.Timestamp created_at = 6;
+   */
+  createdAt?: Timestamp | undefined;
+
+  /**
+   * @generated from field: google.protobuf.Timestamp last_activity_at = 7;
+   */
+  lastActivityAt?: Timestamp | undefined;
+
+  /**
+   * PID of the live PTY; 0 once it exited.
+   *
+   * @generated from field: int32 pid = 8;
+   */
+  pid: number;
+
+  /**
+   * @generated from field: google.protobuf.Timestamp exited_at = 9;
+   */
+  exitedAt?: Timestamp | undefined;
+
+  /**
+   * @generated from field: optional int32 exit_code = 10;
+   */
+  exitCode?: number | undefined;
+
+  /**
+   * Working directory the shell started in (reused by restart).
+   *
+   * @generated from field: string cwd = 11;
+   */
+  cwd: string;
+
+  /**
+   * @generated from field: string title = 12;
+   */
+  title: string;
+};
+
+/**
+ * Describes the message coc.v1.Terminal.
+ * Use `create(TerminalSchema)` to create a new message.
+ */
+export const TerminalSchema: GenMessage<Terminal> = /*@__PURE__*/
+  messageDesc(file_coc_v1_server, 12);
+
+/**
+ * @generated from message coc.v1.ListTerminalsRequest
+ */
+export type ListTerminalsRequest = Message<"coc.v1.ListTerminalsRequest"> & {
+  /**
+   * @generated from field: string repo_id = 1;
+   */
+  repoId: string;
+};
+
+/**
+ * Describes the message coc.v1.ListTerminalsRequest.
+ * Use `create(ListTerminalsRequestSchema)` to create a new message.
+ */
+export const ListTerminalsRequestSchema: GenMessage<ListTerminalsRequest> = /*@__PURE__*/
+  messageDesc(file_coc_v1_server, 13);
+
+/**
+ * @generated from message coc.v1.ListTerminalsResponse
+ */
+export type ListTerminalsResponse = Message<"coc.v1.ListTerminalsResponse"> & {
+  /**
+   * @generated from field: repeated coc.v1.Terminal terminals = 1;
+   */
+  terminals: Terminal[];
+};
+
+/**
+ * Describes the message coc.v1.ListTerminalsResponse.
+ * Use `create(ListTerminalsResponseSchema)` to create a new message.
+ */
+export const ListTerminalsResponseSchema: GenMessage<ListTerminalsResponse> = /*@__PURE__*/
+  messageDesc(file_coc_v1_server, 14);
+
+/**
+ * @generated from message coc.v1.DeleteTerminalRequest
+ */
+export type DeleteTerminalRequest = Message<"coc.v1.DeleteTerminalRequest"> & {
+  /**
+   * @generated from field: string repo_id = 1;
+   */
+  repoId: string;
+
+  /**
+   * @generated from field: string id = 2;
+   */
+  id: string;
+};
+
+/**
+ * Describes the message coc.v1.DeleteTerminalRequest.
+ * Use `create(DeleteTerminalRequestSchema)` to create a new message.
+ */
+export const DeleteTerminalRequestSchema: GenMessage<DeleteTerminalRequest> = /*@__PURE__*/
+  messageDesc(file_coc_v1_server, 15);
+
+/**
+ * @generated from message coc.v1.DeleteTerminalResponse
+ */
+export type DeleteTerminalResponse = Message<"coc.v1.DeleteTerminalResponse"> & {
+};
+
+/**
+ * Describes the message coc.v1.DeleteTerminalResponse.
+ * Use `create(DeleteTerminalResponseSchema)` to create a new message.
+ */
+export const DeleteTerminalResponseSchema: GenMessage<DeleteTerminalResponse> = /*@__PURE__*/
+  messageDesc(file_coc_v1_server, 16);
+
+/**
+ * @generated from message coc.v1.RestartTerminalRequest
+ */
+export type RestartTerminalRequest = Message<"coc.v1.RestartTerminalRequest"> & {
+  /**
+   * @generated from field: string repo_id = 1;
+   */
+  repoId: string;
+
+  /**
+   * @generated from field: string id = 2;
+   */
+  id: string;
+};
+
+/**
+ * Describes the message coc.v1.RestartTerminalRequest.
+ * Use `create(RestartTerminalRequestSchema)` to create a new message.
+ */
+export const RestartTerminalRequestSchema: GenMessage<RestartTerminalRequest> = /*@__PURE__*/
+  messageDesc(file_coc_v1_server, 17);
+
+/**
+ * @generated from message coc.v1.RestartTerminalResponse
+ */
+export type RestartTerminalResponse = Message<"coc.v1.RestartTerminalResponse"> & {
+  /**
+   * @generated from field: coc.v1.Terminal terminal = 1;
+   */
+  terminal?: Terminal | undefined;
+
+  /**
+   * Set when the recorded directory was gone and the repo root was used.
+   *
+   * @generated from field: string notice = 2;
+   */
+  notice: string;
+};
+
+/**
+ * Describes the message coc.v1.RestartTerminalResponse.
+ * Use `create(RestartTerminalResponseSchema)` to create a new message.
+ */
+export const RestartTerminalResponseSchema: GenMessage<RestartTerminalResponse> = /*@__PURE__*/
+  messageDesc(file_coc_v1_server, 18);
+
+/**
  * @generated from message coc.v1.GetServerRequest
  */
 export type GetServerRequest = Message<"coc.v1.GetServerRequest"> & {
@@ -385,7 +578,7 @@ export type GetServerRequest = Message<"coc.v1.GetServerRequest"> & {
  * Use `create(GetServerRequestSchema)` to create a new message.
  */
 export const GetServerRequestSchema: GenMessage<GetServerRequest> = /*@__PURE__*/
-  messageDesc(file_coc_v1_server, 12);
+  messageDesc(file_coc_v1_server, 19);
 
 /**
  * @generated from message coc.v1.GetServerResponse
@@ -402,7 +595,7 @@ export type GetServerResponse = Message<"coc.v1.GetServerResponse"> & {
  * Use `create(GetServerResponseSchema)` to create a new message.
  */
 export const GetServerResponseSchema: GenMessage<GetServerResponse> = /*@__PURE__*/
-  messageDesc(file_coc_v1_server, 13);
+  messageDesc(file_coc_v1_server, 20);
 
 /**
  * @generated from message coc.v1.Server
@@ -503,7 +696,7 @@ export type Server = Message<"coc.v1.Server"> & {
  * Use `create(ServerSchema)` to create a new message.
  */
 export const ServerSchema: GenMessage<Server> = /*@__PURE__*/
-  messageDesc(file_coc_v1_server, 14);
+  messageDesc(file_coc_v1_server, 21);
 
 /**
  * @generated from message coc.v1.TokenCostBreakdown
@@ -535,7 +728,7 @@ export type TokenCostBreakdown = Message<"coc.v1.TokenCostBreakdown"> & {
  * Use `create(TokenCostBreakdownSchema)` to create a new message.
  */
 export const TokenCostBreakdownSchema: GenMessage<TokenCostBreakdown> = /*@__PURE__*/
-  messageDesc(file_coc_v1_server, 15);
+  messageDesc(file_coc_v1_server, 22);
 
 /**
  * @generated from message coc.v1.TokenUsage
@@ -634,7 +827,7 @@ export type TokenUsage = Message<"coc.v1.TokenUsage"> & {
  * Use `create(TokenUsageSchema)` to create a new message.
  */
 export const TokenUsageSchema: GenMessage<TokenUsage> = /*@__PURE__*/
-  messageDesc(file_coc_v1_server, 16);
+  messageDesc(file_coc_v1_server, 23);
 
 /**
  * @generated from message coc.v1.DailyTokenUsage
@@ -663,7 +856,7 @@ export type DailyTokenUsage = Message<"coc.v1.DailyTokenUsage"> & {
  * Use `create(DailyTokenUsageSchema)` to create a new message.
  */
 export const DailyTokenUsageSchema: GenMessage<DailyTokenUsage> = /*@__PURE__*/
-  messageDesc(file_coc_v1_server, 17);
+  messageDesc(file_coc_v1_server, 24);
 
 /**
  * @generated from message coc.v1.GetTokenUsageRequest
@@ -689,7 +882,7 @@ export type GetTokenUsageRequest = Message<"coc.v1.GetTokenUsageRequest"> & {
  * Use `create(GetTokenUsageRequestSchema)` to create a new message.
  */
 export const GetTokenUsageRequestSchema: GenMessage<GetTokenUsageRequest> = /*@__PURE__*/
-  messageDesc(file_coc_v1_server, 18);
+  messageDesc(file_coc_v1_server, 25);
 
 /**
  * @generated from message coc.v1.GetTokenUsageResponse
@@ -727,7 +920,7 @@ export type GetTokenUsageResponse = Message<"coc.v1.GetTokenUsageResponse"> & {
  * Use `create(GetTokenUsageResponseSchema)` to create a new message.
  */
 export const GetTokenUsageResponseSchema: GenMessage<GetTokenUsageResponse> = /*@__PURE__*/
-  messageDesc(file_coc_v1_server, 19);
+  messageDesc(file_coc_v1_server, 26);
 
 /**
  * Distribution of one metric; the optional fields are unset when n is 0.
@@ -776,7 +969,7 @@ export type Distribution = Message<"coc.v1.Distribution"> & {
  * Use `create(DistributionSchema)` to create a new message.
  */
 export const DistributionSchema: GenMessage<Distribution> = /*@__PURE__*/
-  messageDesc(file_coc_v1_server, 20);
+  messageDesc(file_coc_v1_server, 27);
 
 /**
  * @generated from message coc.v1.TurnPerformanceGroup
@@ -820,7 +1013,7 @@ export type TurnPerformanceGroup = Message<"coc.v1.TurnPerformanceGroup"> & {
  * Use `create(TurnPerformanceGroupSchema)` to create a new message.
  */
 export const TurnPerformanceGroupSchema: GenMessage<TurnPerformanceGroup> = /*@__PURE__*/
-  messageDesc(file_coc_v1_server, 21);
+  messageDesc(file_coc_v1_server, 28);
 
 /**
  * @generated from message coc.v1.GetTurnPerformanceRequest
@@ -861,7 +1054,7 @@ export type GetTurnPerformanceRequest = Message<"coc.v1.GetTurnPerformanceReques
  * Use `create(GetTurnPerformanceRequestSchema)` to create a new message.
  */
 export const GetTurnPerformanceRequestSchema: GenMessage<GetTurnPerformanceRequest> = /*@__PURE__*/
-  messageDesc(file_coc_v1_server, 22);
+  messageDesc(file_coc_v1_server, 29);
 
 /**
  * @generated from message coc.v1.GetTurnPerformanceResponse
@@ -921,7 +1114,7 @@ export type GetTurnPerformanceResponse = Message<"coc.v1.GetTurnPerformanceRespo
  * Use `create(GetTurnPerformanceResponseSchema)` to create a new message.
  */
 export const GetTurnPerformanceResponseSchema: GenMessage<GetTurnPerformanceResponse> = /*@__PURE__*/
-  messageDesc(file_coc_v1_server, 23);
+  messageDesc(file_coc_v1_server, 30);
 
 /**
  * ServerService describes the CoC server a client is talking to.
@@ -1004,6 +1197,40 @@ export const ServerService: GenService<{
     methodKind: "unary";
     input: typeof TranscribeVoiceRequestSchema;
     output: typeof TranscribeVoiceResponseSchema;
+  },
+  /**
+   * Terminal sessions of a repo on this machine, live and exited. Terminal
+   * input and output stay on the /ws WebSocket; these manage the sessions.
+   * Empty when terminals are off.
+   *
+   * @generated from rpc coc.v1.ServerService.ListTerminals
+   */
+  listTerminals: {
+    methodKind: "unary";
+    input: typeof ListTerminalsRequestSchema;
+    output: typeof ListTerminalsResponseSchema;
+  },
+  /**
+   * DeleteTerminal kills a session. NOT_FOUND when it is already gone.
+   *
+   * @generated from rpc coc.v1.ServerService.DeleteTerminal
+   */
+  deleteTerminal: {
+    methodKind: "unary";
+    input: typeof DeleteTerminalRequestSchema;
+    output: typeof DeleteTerminalResponseSchema;
+  },
+  /**
+   * RestartTerminal respawns an exited session in its recorded directory,
+   * keeping its scrollback, as a new session. FAILED_PRECONDITION while it
+   * still runs.
+   *
+   * @generated from rpc coc.v1.ServerService.RestartTerminal
+   */
+  restartTerminal: {
+    methodKind: "unary";
+    input: typeof RestartTerminalRequestSchema;
+    output: typeof RestartTerminalResponseSchema;
   },
 }> = /*@__PURE__*/
   serviceDesc(file_coc_v1_server, 0);

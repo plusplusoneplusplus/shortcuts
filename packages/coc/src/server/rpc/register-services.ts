@@ -152,6 +152,7 @@ export function registerRpcServices(router: ConnectRouter, ctx: RpcServerContext
         ...ctx.server,
         dataDir: ctx.dataDir,
         stats: deps.stats,
+        terminals: deps.terminals,
         voice: deps.voice,
     });
 

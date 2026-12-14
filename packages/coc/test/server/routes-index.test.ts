@@ -741,8 +741,8 @@ describe('registerAllRoutes', () => {
         expect(patterns.some(p => p.includes('/api/logs'))).toBe(true);
         // Remote servers
         expect(patterns.some(p => p.includes('/api/servers'))).toBe(true);
-        // Terminal status
-        expect(patterns.some(p => p.includes('/api/terminal/status'))).toBe(true);
+        // Terminals are RPC-only (ServerService); the WebSocket stays.
+        expect(patterns.some(p => p.includes('/terminals'))).toBe(false);
         // Memory
         expect(patterns.some(p => p.includes('/api/memory'))).toBe(true);
     });

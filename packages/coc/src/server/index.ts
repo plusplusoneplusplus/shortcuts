@@ -1314,7 +1314,7 @@ export type { WSClient, ExplorerWatchHandler, ProcessSummary, MarkdownCommentSum
 export { TerminalWebSocketServer } from './terminal/index';
 export { TerminalSessionManager, toSessionInfo } from './terminal/index';
 export type { TerminalSessionManagerOptions, IPty, TerminalSession, TerminalSessionInfo, TerminalClientMessage, TerminalServerMessage } from './terminal/index';
-export { registerTerminalRoutes } from './terminal/terminal-routes';
+export { createTerminalOps } from './terminal/terminal-ops';
 export { createTerminalInfrastructure } from './infrastructure/terminal-infrastructure';
 export { createLanguageServerInfrastructure } from './infrastructure/language-server-infrastructure';
 export type { LanguageServerInfrastructure } from './infrastructure/language-server-infrastructure';
