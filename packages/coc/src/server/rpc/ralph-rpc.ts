@@ -1,6 +1,6 @@
 /**
  * ChatService's Ralph RPCs (GetRalphSession, ListRalphSessions,
- * RunRalphAction) over the Ralph session ops. Actions turn into the request
+ * RunRalphAction, StartRalph) over the Ralph session ops. Actions turn into the request
  * bodies the ops validate; a RalphOpError becomes the matching Connect code.
  */
 
@@ -10,6 +10,7 @@ import {
     RalphAiSelectionSchema, RalphSessionSchema,
     type GetRalphSessionRequest, type GetRalphSessionResponse, type ListRalphSessionsRequest, type ListRalphSessionsResponse,
     type RalphAiSelection, type RalphSession, type RunRalphActionRequest, type RunRalphActionResponse,
+    StartRalphResponseSchema, type StartRalphRequest, type StartRalphResponse,
 } from '@plusplusoneplusplus/coc-api';
 import { RalphOpError } from '../ralph/ralph-op-error';
 import { RalphSessionStore } from '../ralph/ralph-session-store';
@@ -49,6 +50,22 @@ function aiBody(ai: RalphAiSelection | undefined): Record<string, unknown> {
     };
 }
 
+const str = (v: unknown): string => (typeof v === 'string' ? v : '');
+const struct = (v: unknown): JsonObject | undefined => (v && typeof v === 'object' ? JSON.parse(JSON.stringify(v)) as JsonObject : undefined);
+
+/** Old REST launch/start result -> StartRalphResponse. */
+function startResponse(res: Record<string, unknown>): StartRalphResponse {
+    const execution = res.execution as Record<string, unknown> | undefined;
+    return create(StartRalphResponseSchema, {
+        chatId: str(res.processId), sessionId: str(res.sessionId), repoId: str(res.workspaceId), phase: str(res.phase),
+        worktree: struct(res.worktree), worktreeWarning: str(res.worktreeWarning), requestId: str(res.requestId),
+        admitted: res.admitted === true, synthesisChatId: str(res.synthesisTaskId),
+        ...(execution ? { execution: {
+            repoId: str(execution.workspaceId), sessionId: str(execution.sessionId), chatId: str(execution.processId), remote: execution.remote === true,
+        } } : {}),
+    });
+}
+
 export function createRalphRpc(deps: { ops?: RalphSessionOps; dataDir: string }) {
     const ops = (): RalphSessionOps => {
         if (!deps.ops) {throw new ConnectError('this server can\'t run Ralph sessions', Code.Unimplemented);}
@@ -64,6 +81,61 @@ export function createRalphRpc(deps: { ops?: RalphSessionOps; dataDir: string })
     };
 
     return {
+        async startRalph(req: StartRalphRequest): Promise<StartRalphResponse> {
+            const k = req.kind;
+            const o = ops();
+            switch (k.case) {
+                case 'capabilities':
+                    return create(StartRalphResponseSchema, { capabilities: o.capabilities() });
+                case 'launch': {
+                    const v = k.value;
+                    return startResponse(await op(() => o.launch({
+                        goalSpec: v.goalSpec,
+                        ...(v.entryPoint ? { entryPoint: v.entryPoint } : {}),
+                        ...(v.requestId ? { requestId: v.requestId } : {}),
+                        ...(v.spawnedFromChatId ? { spawnedFromProcessId: v.spawnedFromChatId } : {}),
+                        ...(v.repoId ? { workspaceId: v.repoId } : {}),
+                        ...(v.folderPath ? { folderPath: v.folderPath } : {}),
+                        ...(v.workingDirectory ? { workingDirectory: v.workingDirectory } : {}),
+                        ...(v.worktree ? { worktree: v.worktree } : {}),
+                        ...(v.title ? { title: v.title } : {}),
+                        ...aiBody(v.ai),
+                    })));
+                }
+                case 'interview': {
+                    const v = k.value;
+                    if (!v.chatId) {throw new ConnectError('chat_id is required', Code.InvalidArgument);}
+                    return startResponse(await op(() => o.startFromInterview(v.chatId, {
+                        goalSpec: v.goalSpec,
+                        ...(v.goalRevision ? { goalRevision: v.goalRevision } : {}),
+                        ...(v.repoId ? { workspaceId: v.repoId } : {}),
+                        ...(v.worktree ? { worktree: v.worktree } : {}),
+                        ...aiBody(v.ai),
+                    })));
+                }
+                case 'approval': {
+                    const v = k.value;
+                    if (!v.chatId) {throw new ConnectError('chat_id is required', Code.InvalidArgument);}
+                    const body = v.execution
+                        ? { action: 'admitted', requestId: v.requestId, execution: {
+                            workspaceId: v.execution.repoId, sessionId: v.execution.sessionId, processId: v.execution.chatId, remote: v.execution.remote,
+                        } }
+                        : { targetKey: v.targetKey, goalSpec: v.goalSpec, ...(v.goalRevision ? { goalRevision: v.goalRevision } : {}) };
+                    return startResponse(await op(() => o.approveStart(v.chatId, body)));
+                }
+                case 'promote': {
+                    const v = k.value;
+                    if (!v.chatId) {throw new ConnectError('chat_id is required', Code.InvalidArgument);}
+                    return startResponse(await op(() => o.promote(v.chatId, {
+                        ...(v.repoId ? { workspaceId: v.repoId } : {}),
+                        ...(v.extraGuidance ? { extraGuidance: v.extraGuidance } : {}),
+                    })));
+                }
+                default:
+                    throw new ConnectError('a start kind is required', Code.InvalidArgument);
+            }
+        },
+
         async getRalphSession(req: GetRalphSessionRequest): Promise<GetRalphSessionResponse> {
             need(req.repoId, req.sessionId);
             const got = await op(() => ops().getSession(req.repoId, req.sessionId)) as {

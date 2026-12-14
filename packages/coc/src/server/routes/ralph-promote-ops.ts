@@ -1,5 +1,6 @@
 /**
- * POST /api/processes/:id/promote-to-ralph — promote a completed ask-mode
+ * Promote to Ralph (ChatService.StartRalph `promote`; was POST
+ * /api/processes/:id/promote-to-ralph) — promote a completed ask-mode
  * conversation into a Ralph session in place. Attaches a `grilling`-phase
  * ralph context to the existing process and enqueues a follow-up synthesis
  * turn (mode=ask + grill-me skill) against the same `processId`. The
@@ -11,8 +12,7 @@
  * one assistant turn.
  */
 
-import { sendJSON, sendError, parseBody } from '../core/api-handler';
-import type { Route } from '../types';
+import { RalphOpError } from '../ralph/ralph-op-error';
 import type { MultiRepoQueueRouter } from '../queue/multi-repo-queue-router';
 import type { ProcessStore } from '@plusplusoneplusplus/forge';
 import {
@@ -45,22 +45,12 @@ function mintSessionId(): string {
     return `ralph-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`;
 }
 
-export function registerRalphPromoteRoutes(routes: Route[], ctx: RalphPromoteRouteContext): void {
+export function createRalphPromoteOps(ctx: RalphPromoteRouteContext) {
     const { bridge, store, dataDir } = ctx;
 
-    routes.push({
-        method: 'POST',
-        pattern: /^\/api\/processes\/([^/]+)\/promote-to-ralph$/,
-        handler: async (req, res, match) => {
-            const rawId = match?.[1] ? decodeURIComponent(match[1]) : undefined;
-            if (!rawId) return sendError(res, 400, 'Missing process ID');
-
-            let body: any;
-            try {
-                body = await parseBody(req);
-            } catch {
-                return sendError(res, 400, 'Invalid JSON');
-            }
+    return {
+        async promote(rawId: string, body: any = {}): Promise<Record<string, unknown>> {
+            if (!rawId) throw new RalphOpError(400, 'Missing process ID');
             body = body ?? {};
 
             const workspaceId = typeof body.workspaceId === 'string' && body.workspaceId
@@ -69,9 +59,7 @@ export function registerRalphPromoteRoutes(routes: Route[], ctx: RalphPromoteRou
 
             const rawHint = typeof body.extraGuidance === 'string' ? body.extraGuidance.trim() : '';
             if (rawHint.length > RALPH_SYNTHESIS_HINT_MAX_LENGTH) {
-                return sendError(
-                    res,
-                    400,
+                throw new RalphOpError(400,
                     `extraGuidance exceeds ${RALPH_SYNTHESIS_HINT_MAX_LENGTH} characters`,
                 );
             }
@@ -82,7 +70,7 @@ export function registerRalphPromoteRoutes(routes: Route[], ctx: RalphPromoteRou
             if (!proc && isQueueProcessId(rawId)) {
                 proc = await store.getProcess(toTaskId(rawId), workspaceId);
             }
-            if (!proc) return sendError(res, 404, 'Process not found');
+            if (!proc) throw new RalphOpError(404, 'Process not found');
 
             const procPayload = (proc as any).payload as Record<string, any> | undefined;
             const procMetadata = (proc.metadata ?? {}) as Record<string, any>;
@@ -95,20 +83,20 @@ export function registerRalphPromoteRoutes(routes: Route[], ctx: RalphPromoteRou
 
             // Validation gates — order is significant for clearest error messages.
             if (proc.status !== 'completed') {
-                return sendError(res, 400, 'Process is not completed');
+                throw new RalphOpError(400, 'Process is not completed');
             }
             if (procKind !== 'chat' || procMode !== 'ask') {
-                return sendError(res, 400, 'Only completed ask-mode chats can be promoted to Ralph');
+                throw new RalphOpError(400, 'Only completed ask-mode chats can be promoted to Ralph');
             }
             if (getRalphContext(proc)) {
-                return sendError(res, 400, 'Process already has a Ralph context');
+                throw new RalphOpError(400, 'Process already has a Ralph context');
             }
             const turns = Array.isArray((proc as any).conversationTurns)
                 ? (proc as any).conversationTurns
                 : [];
             const hasAssistantTurn = turns.some((t: any) => t?.role === 'assistant');
             if (!hasAssistantTurn) {
-                return sendError(res, 400, 'Process has no assistant turns to synthesize');
+                throw new RalphOpError(400, 'Process has no assistant turns to synthesize');
             }
 
             // Detect a pre-existing ## Goal block in the last assistant turn so the
@@ -171,7 +159,7 @@ export function registerRalphPromoteRoutes(routes: Route[], ctx: RalphPromoteRou
                     LogCategory.AI,
                     `[Ralph promote] metadata patch failed for ${proc.id}: ${err instanceof Error ? err.message : String(err)}`,
                 );
-                return sendError(res, 500, 'Failed to attach Ralph context');
+                throw new RalphOpError(500, 'Failed to attach Ralph context');
             }
 
             if (dataDir && wsId) await new RalphGrillingStore(dataDir).write({ workspaceId: wsId, sessionId, processId: proc.id });
@@ -268,15 +256,15 @@ export function registerRalphPromoteRoutes(routes: Route[], ctx: RalphPromoteRou
                     LogCategory.AI,
                     `[Ralph promote] enqueue failed for ${proc.id}: ${err instanceof Error ? err.message : String(err)}`,
                 );
-                return sendError(res, 500, 'Failed to enqueue Ralph synthesis turn');
+                throw new RalphOpError(500, 'Failed to enqueue Ralph synthesis turn');
             }
 
-            sendJSON(res, 200, {
+            return ({
                 promoted: true,
                 processId: toQueueProcessId(proc.id),
                 sessionId,
                 synthesisTaskId: toQueueProcessId(synthesisTaskId),
             });
         },
-    });
+    };
 }

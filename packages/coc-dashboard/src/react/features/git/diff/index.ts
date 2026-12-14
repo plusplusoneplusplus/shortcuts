@@ -11,7 +11,7 @@ export type { FileDiffPanelProps } from './FileDiffPanel';
 export { FileTree, buildFileTree, compactFolders, FileTreeView, FlatFileList, FilesViewToggle, STATUS_COLORS, STATUS_LABELS, normalizeStatus, flattenVisibleNodes, buildAbsolutePath } from './FileTree';
 export type { FileChange, FileNode, FilesViewMode } from './FileTree';
 export { PopOutFilePanel } from './PopOutFilePanel';
-export { createCommitDiffSource, createBranchRangeDiffSource, createPrDiffSource, fetchDiffUrl, loadSourceFileDiff, peekDiffCache, primeDiffCache, extractFilePathsFromDiff, extractFileStatsFromDiff, extractFileDiffFromCombined } from './diffSource';
+export { createCommitDiffSource, createBranchRangeDiffSource, createPrDiffSource, loadSourceFileDiff, peekDiffCache, primeDiffCache, extractFilePathsFromDiff, extractFileStatsFromDiff, extractFileDiffFromCombined } from './diffSource';
 export type { DiffFileStat } from './diffSource';
 export type { DiffSource, DiffFetchOptions, DiffCommentContext as DiffSourceCommentContext, DiffFetchResult, ChatAvailability, PrChatContext } from './diffSource';
 export { generateUnifiedDiff } from './unifiedDiffUtils';

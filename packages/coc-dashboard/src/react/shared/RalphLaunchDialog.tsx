@@ -19,6 +19,7 @@ import {
 } from './WorktreeLaunchControls';
 import { buildRemoteCloneKey } from '../repos/cloneIdentity';
 import { isGitWorktreeExecutionEnabled } from '../utils/config';
+import { launchRalph, type RalphLaunchBody } from '../api/ralphStart';
 
 export interface RalphLaunchDialogProps {
     open: boolean;
@@ -116,33 +117,19 @@ export function RalphLaunchDialog({
         setLaunching(true);
         setError(null);
         try {
-            const config: Record<string, unknown> = {};
+            const config: NonNullable<RalphLaunchBody['config']> = {};
             if (resolvedAi.model) config.model = resolvedAi.model;
             if (resolvedAi.reasoningEffort) config.reasoningEffort = resolvedAi.reasoningEffort;
             if (resolvedAi.effortTier) config.effortTier = resolvedAi.effortTier;
             const sameTarget = isSameRalphExecutionTarget(repoSelection.sourceTarget, selectedTarget);
-            const body: Record<string, unknown> = { goalSpec: trimmed, workspaceId: selectedTarget.workspaceId };
+            const body: RalphLaunchBody = { goalSpec: trimmed, workspaceId: selectedTarget.workspaceId };
             if (resolvedAi.provider) body.provider = resolvedAi.provider;
             if (resolvedAi.autoProviderRouting) body.autoProviderRouting = true;
             if (sameTarget && folderPath) body.folderPath = folderPath;
             if (sameTarget && workingDirectory) body.workingDirectory = workingDirectory;
             if (Object.keys(config).length > 0) body.config = config;
-            if (worktree.request) body.worktree = worktree.request;
-            const resp = await fetch(`${getRalphExecutionRepoApiBase(selectedTarget)}/ralph-launch`, {
-                method: 'POST',
-                headers: { 'Content-Type': 'application/json' },
-                body: JSON.stringify(body),
-            });
-            if (!resp.ok) {
-                const text = await resp.text();
-                let msg = text;
-                try {
-                    const parsed = JSON.parse(text);
-                    if (parsed?.error) msg = parsed.error;
-                } catch { /* use raw text */ }
-                throw new Error(msg || `HTTP ${resp.status}`);
-            }
-            const result = await resp.json();
+            if (worktree.request) body.worktree = worktree.request as unknown as Record<string, unknown>;
+            const result = await launchRalph(getRalphExecutionRepoApiBase(selectedTarget), body);
             const processId = typeof result?.processId === 'string' ? result.processId : '';
             if (!processId) {
                 throw new Error('Ralph launch did not return a process id');
