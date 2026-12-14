@@ -103,6 +103,7 @@ import { useActivityScope } from './hooks/useActivityScope';
 import { buildChatListContextMenuItems, type ChatListContextMenuState, type GroupPinMenuTarget } from './chat-list-context-menu';
 import { useChatListSectionVisibility, platformShortcutLabel } from './hooks/useChatListSectionVisibility';
 import { SnippetText } from '../../layout/quick-switcher/SnippetText';
+import { queueApi } from '../../api/queue';
 import { chatSettings } from '../../api/chatSettings';
 export { TASK_TYPE_LABELS, SESSION_CATEGORY_LABELS, isAutomationTask, isScheduledTask, taskInScope, taskMatchesSearch, getTaskTypeIcon, getTaskModeKey, getTaskModeLabel, getTaskPromptPreview } from './chat-list-task-utils';
 export type { ActivityScope } from './chat-list-task-utils';
@@ -1726,7 +1727,7 @@ export function ChatListPane({
         if (workspaceId) {
             await repoChatList(cloneClient).deleteHistory(workspaceId, taskId);
         } else {
-            await cloneClient.queue.deleteHistoryEntry(taskId);
+            await queueApi(cloneClient).deleteHistoryEntry(taskId);
         }
         fetchQueue();
     };
@@ -1737,27 +1738,27 @@ export function ChatListPane({
     };
 
     const handleMoveUp = async (taskId: string) => {
-        await cloneClient.queue.moveUp(taskId);
+        await queueApi(cloneClient).moveUp(taskId);
         fetchQueue();
     };
 
     const handleMoveToTop = async (taskId: string) => {
-        await cloneClient.queue.moveToTop(taskId);
+        await queueApi(cloneClient).moveToTop(taskId);
         fetchQueue();
     };
 
     const handleMoveToPosition = async (taskId: string, newIndex: number) => {
-        await cloneClient.queue.moveToPosition(taskId, newIndex);
+        await queueApi(cloneClient).moveToPosition(taskId, newIndex);
         fetchQueue();
     };
 
     const handleFreeze = async (taskId: string, durationHours?: QueueFreezeDurationHours) => {
-        await cloneClient.queue.freeze(taskId, durationHours === undefined ? undefined : { durationHours });
+        await queueApi(cloneClient).freeze(taskId, durationHours === undefined ? undefined : { durationHours });
         fetchQueue();
     };
 
     const handleUnfreeze = async (taskId: string) => {
-        await cloneClient.queue.unfreeze(taskId);
+        await queueApi(cloneClient).unfreeze(taskId);
         fetchQueue();
     };
 
@@ -1766,7 +1767,7 @@ export function ChatListPane({
     const handleAdmit = async (taskId: string) => {
         setIsAdmitting(true);
         try {
-            await cloneClient.queue.admit(taskId);
+            await queueApi(cloneClient).admit(taskId);
             await fetchQueue();
         } finally {
             setIsAdmitting(false);
@@ -1774,14 +1775,14 @@ export function ChatListPane({
     };
 
     const handleUnadmit = async (taskId: string) => {
-        await cloneClient.queue.unadmit(taskId);
+        await queueApi(cloneClient).unadmit(taskId);
         fetchQueue();
     };
 
     const handleInsertPauseMarker = async (afterIndex: number, options?: QueuePauseInsertOptions) => {
         setInsertingPauseAt(null);
         setPauseMarkerMenuIndex(null);
-        await cloneClient.queue.insertPauseMarker({
+        await queueApi(cloneClient).insertPauseMarker({
             afterIndex,
             ...(workspaceId ? { repoId: workspaceId } : {}),
             ...(options?.durationHours !== undefined ? { durationHours: options.durationHours } : {}),
@@ -1798,7 +1799,7 @@ export function ChatListPane({
     }, []);
 
     const handleRemovePauseMarker = async (markerId: string) => {
-        await cloneClient.queue.removePauseMarker(markerId);
+        await queueApi(cloneClient).removePauseMarker(markerId);
         fetchQueue();
     };
 

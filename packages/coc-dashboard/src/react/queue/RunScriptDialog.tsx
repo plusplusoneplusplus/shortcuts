@@ -16,6 +16,7 @@ import { useBreakpoint } from '../hooks/ui/useBreakpoint';
 import { useMinimizedDialog } from '../contexts/MinimizedDialogsContext';
 import { TaskDefs } from '@plusplusoneplusplus/coc-client';
 import { useOnboardingPreferences } from '../hooks/useOnboardingPreferences';
+import { queueApi } from '../api/queue';
 
 export function RunScriptDialog() {
     const { state: queueState, dispatch: queueDispatch } = useQueue();
@@ -115,7 +116,7 @@ export function RunScriptDialog() {
                 repoId: workspaceId || undefined,
             });
 
-            const data = await getSpaCocClient().queue.list();
+            const data = await queueApi(getSpaCocClient()).list();
             queueDispatch({ type: 'QUEUE_UPDATED', queue: data });
             reset();
             if (!appState.onboardingProgress?.hasRunWorkflow) {

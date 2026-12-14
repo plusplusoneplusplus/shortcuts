@@ -1,6 +1,7 @@
 import type { RepoGroupChatSource } from '@plusplusoneplusplus/coc-client';
 import { getCocClientFor, getSpaCocClientErrorMessage } from '../api/cocClient';
 import type { RepoGroupChatRow } from './repoGroupChatFeed';
+import { queueApi } from '../api/queue';
 import { chatSettings } from '../api/chatSettings';
 
 export type RepoGroupChatAction = 'pin' | 'unpin' | 'archive' | 'unarchive' | 'delete' | 'cancel';
@@ -29,9 +30,9 @@ export async function applyRepoGroupQueueControl(
     if (!source.available || source.stale || serverKey !== 'local' && !baseUrl) throw new Error('The owning queue is unavailable.');
     const client = getCocClientFor(baseUrl);
     const scope = { workspace: source.workspaceId };
-    if (action === 'delay') await client.queue.setTaskDelay({ scope: 'all', delayMinutes: minutes }, scope);
-    else if (action === 'pause') await client.queue.pause(scope);
-    else await client.queue.resume(scope);
+    if (action === 'delay') await queueApi(client).setTaskDelay({ scope: 'all', delayMinutes: minutes }, scope);
+    else if (action === 'pause') await queueApi(client).pause(scope);
+    else await queueApi(client).resume(scope);
 }
 
 /** Each mutation resolves the immutable row owner, never the navigation group or active clone alias. */

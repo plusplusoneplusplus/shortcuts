@@ -20,6 +20,7 @@ import type { CLIConfig } from '@plusplusoneplusplus/coc-client';
 import * as fs from 'fs';
 import * as os from 'os';
 import * as path from 'path';
+import { isQueueWireRequest, queueRequest } from '../helpers/queue-rpc-request';
 
 // ============================================================================
 // Helpers
@@ -30,6 +31,8 @@ function request(
     url: string,
     options: { method?: string; body?: string; headers?: Record<string, string> } = {}
 ): Promise<{ status: number; headers: http.IncomingHttpHeaders; body: string }> {
+    // The queue read/control routes are gone: run the old wire over ChatService.
+    if (isQueueWireRequest(url, options.method)) {return queueRequest(url, url, options).then(r => Object.assign({ headers: {} }, r));}
     return new Promise((resolve, reject) => {
         const parsed = new URL(url);
         const req = http.request(
@@ -3022,7 +3025,7 @@ describe('Queue Handler', () => {
             expect(lines.some(l => l.startsWith(`[Queue] move-to-top task=${id2}`))).toBe(true);
         });
 
-        it('should log [Queue] move-up on success', async () => {
+        it('should log [Queue] move-to-position for move-up', async () => {
             const srv = await startServer();
             await postJSON(`${srv.url}/api/queue/pause`, {});
             const r1 = await postJSON(`${srv.url}/api/queue`, makeTask({ displayName: 'First' }));
@@ -3032,10 +3035,10 @@ describe('Queue Handler', () => {
 
             await request(`${srv.url}/api/queue/${id2}/move-up`, { method: 'POST' });
             const lines = stderrLines();
-            expect(lines.some(l => l.startsWith(`[Queue] move-up task=${id2}`))).toBe(true);
+            expect(lines.some(l => l.startsWith(`[Queue] move-to-position task=${id2}`))).toBe(true);
         });
 
-        it('should log [Queue] move-down on success', async () => {
+        it('should log [Queue] move-to-position for move-down', async () => {
             const srv = await startServer();
             await postJSON(`${srv.url}/api/queue/pause`, {});
             const r1 = await postJSON(`${srv.url}/api/queue`, makeTask({ displayName: 'First' }));
@@ -3045,7 +3048,7 @@ describe('Queue Handler', () => {
 
             await request(`${srv.url}/api/queue/${id1}/move-down`, { method: 'POST' });
             const lines = stderrLines();
-            expect(lines.some(l => l.startsWith(`[Queue] move-down task=${id1}`))).toBe(true);
+            expect(lines.some(l => l.startsWith(`[Queue] move-to-position task=${id1}`))).toBe(true);
         });
     });
 

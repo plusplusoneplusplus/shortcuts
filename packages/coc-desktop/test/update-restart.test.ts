@@ -7,7 +7,7 @@ function fixture(running: unknown[] = []) {
     return {
         server: { started: true, url: 'http://127.0.0.1:49152/' },
         fetchFn: vi.fn<typeof fetch>(async () => Response.json({
-            queued: [{ id: 'queued' }], running, stats: { running: 999 },
+            queue: { stats: { queued: 1, ...(running.length ? { running: running.length } : {}) } },
         })),
         confirmRunningTasks: vi.fn(async (_count: number) => true),
     };
@@ -25,7 +25,8 @@ describe('confirmUpdateRestart', () => {
     it('queries the actual owned server port without a workspace filter and bypasses idle confirmation', async () => {
         const options = fixture();
         expect(await confirmUpdateRestart(options)).toBe(true);
-        expect(options.fetchFn).toHaveBeenCalledWith('http://127.0.0.1:49152/api/queue', {
+        expect(options.fetchFn).toHaveBeenCalledWith('http://127.0.0.1:49152/rpc/coc.v1.ChatService/GetQueue', {
+            method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ statsOnly: true }),
             signal: expect.any(AbortSignal), redirect: 'error',
         });
         expect(options.confirmRunningTasks).not.toHaveBeenCalled();
@@ -38,7 +39,7 @@ describe('confirmUpdateRestart', () => {
         expect(options.confirmRunningTasks).toHaveBeenCalledExactlyOnceWith(2);
     });
 
-    it.each([null, {}, { running: 3 }, { running: null }])('rejects malformed queue data (%j)', async data => {
+    it.each([null, {}, { running: 3 }, { queue: { stats: null } }])('rejects malformed queue data (%j)', async data => {
         const options = fixture();
         options.fetchFn.mockResolvedValue(Response.json(data));
         await expect(confirmUpdateRestart(options)).rejects.toThrow('Invalid queue response');
@@ -96,7 +97,7 @@ describe('confirmUpdateRestart', () => {
         expect(quit).not.toHaveBeenCalled();
         expect(cleanup).not.toHaveBeenCalled();
         // Work completed while the user waited: retry uses a fresh queue snapshot.
-        options.fetchFn.mockResolvedValue(Response.json({ running: [] }));
+        options.fetchFn.mockResolvedValue(Response.json({ queue: { stats: {} } }));
         await coordinator.start(release);
         expect(options.fetchFn).toHaveBeenCalledTimes(2);
         expect(options.confirmRunningTasks).toHaveBeenCalledTimes(1);

@@ -1,4 +1,5 @@
 import type { CocClient } from '@plusplusoneplusplus/coc-client';
+import { queueApi } from './queue';
 import { repoGitApi } from './repoGit';
 
 export function workspaceReadSource(client: CocClient): string {
@@ -60,5 +61,5 @@ export const readWorkspaceGitInfo = shareWorkspaceRead(
 );
 
 export const readWorkspaceQueue = shareWorkspaceRead(
-    (client, workspaceId) => client.queue.list({ repoId: workspaceId }),
+    (client, workspaceId) => queueApi(client).list({ repoId: workspaceId }),
 );

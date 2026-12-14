@@ -38,6 +38,7 @@ import {
 } from './remoteWorkspaceCache';
 import { buildRemoteCloneKey } from './cloneIdentity';
 import { isRepoGroupWorkspaceId } from './virtualWorkspaceIds';
+import { queueApi } from '../api/queue';
 import { repoGitApi } from '../api/repoGit';
 
 /**
@@ -329,7 +330,7 @@ async function loadOnlineSource(
         // fetch failure must never drop the server — fall back to an idle map.
         let queueByWorkspace: Record<string, RemoteQueueStatus> = {};
         try {
-            queueByWorkspace = queueMapFromReposResponse(await remoteClient.queue.repos());
+            queueByWorkspace = queueMapFromReposResponse(await queueApi(remoteClient).repos());
         } catch {
             queueByWorkspace = {};
         }

@@ -10,11 +10,12 @@
 import { useCallback } from 'react';
 import { useQueue } from './QueueContext';
 import { getSpaCocClient } from '../api/cocClient';
+import { queueApi } from '../api/queue';
 
 export function useQueueBootstrap() {
     const { dispatch } = useQueue();
     return useCallback(async () => {
-        const data = await getSpaCocClient().queue.list().catch(() => null);
+        const data = await queueApi(getSpaCocClient()).list().catch(() => null);
         if (data && Array.isArray(data.queued) && Array.isArray(data.running)) {
             dispatch({ type: 'QUEUE_UPDATED', queue: data });
             if (data.history) {

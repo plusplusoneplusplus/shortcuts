@@ -11,6 +11,7 @@ import type {
     WorkspacesResponse,
 } from '@plusplusoneplusplus/coc-client';
 import * as path from 'path';
+import { ChatService, createCocClient, createCocTransport, createQueueFacade } from '@plusplusoneplusplus/coc-api';
 import { createInterface } from 'readline/promises';
 
 const DEFAULT_SERVER_URL = 'http://localhost:4000';
@@ -178,7 +179,7 @@ export async function executeQueueList(
 
     try {
         const serverUrl = resolveServerUrl(opts, deps.env ?? process.env);
-        const client = deps.client ?? new CocClient({ baseUrl: serverUrl });
+        const client = deps.client ?? { queue: createQueueFacade(createCocClient(ChatService, createCocTransport({ baseUrl: serverUrl }))) as unknown as QueueListApiClient['queue'] };
         const tasks = await listQueueTasks(opts, client);
 
         if (resolveListOutputFormat(opts.output) === 'json') {

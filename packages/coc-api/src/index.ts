@@ -39,6 +39,8 @@ export * from './repo-chat-list-compat';
 export * from './skills-compat';
 export * from './mcp-compat';
 export * from './prompts-compat';
+export * from './queue-compat';
+export * from './gen/coc/v1/queue_pb';
 export * from './repo-git-compat';
 export * from './document-ids';
 export * from './canvases-compat';
