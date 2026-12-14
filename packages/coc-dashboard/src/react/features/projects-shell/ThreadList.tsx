@@ -6,6 +6,7 @@
  * archive), a state dot and a blue dot on threads with an unread result.
  */
 
+import { RunLocationIcon, type RunLocation } from './RunLocationIcon';
 import { createContext, useContext, useEffect, useRef, useState } from 'react';
 import { cn } from '../../ui';
 import { ThreadStageDot } from './ThreadStateDot';
@@ -41,6 +42,8 @@ export interface ThreadItem {
     resolved?: boolean;
     /** A finished local chat whose last result has not been read; undefined when read state does not apply. */
     unread?: boolean;
+    /** Where the thread runs: an icon beside the time, the machine in its tip. */
+    location?: RunLocation;
 }
 
 // ── View options ─────────────────────────────────────────────────────────────
@@ -356,6 +359,7 @@ export function ThreadList({ items: storedItems, taskId, actions, moreResolved =
                                                 </span>
                                                 <span className={cn('flex flex-none items-center gap-1.5 text-[11px] text-[#8a8a8a]', menuItems.length > 0 && 'group-hover/thread:invisible')}>
                                                     {item.unread && <span role="img" aria-label="Unread" data-testid="projects-thread-unread" className="h-2 w-2 rounded-full bg-[#0078d4]" />}
+                                                    {item.location && <RunLocationIcon location={item.location} testId="projects-thread-location" />}
                                                     {timeAgo(item.activityAt)}
                                                 </span>
                                             </button>
