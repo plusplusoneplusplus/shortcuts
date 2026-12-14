@@ -75,6 +75,7 @@ import type { ChatTurnContext } from './chat-turn-context-builder';
 import { resolveChatMcpServersForWorkspace } from './mcp-tool-enforcement';
 import { shouldInjectRepoGroupContext } from '../workspaces/repo-group-chat-context';
 import { checkGoalWithChatModel, parseGoalCommand, runGoalRounds } from '../goal/goal-loop';
+import { capOrchestratorReasoningEffort } from './orchestrator-profile';
 // ============================================================================
 // Types
 // ============================================================================
@@ -644,7 +645,7 @@ export class FollowUpExecutor extends ChatBaseExecutor {
                         `[FollowUp] Dropping default model '${requestedModel}' for provider '${sessionProvider}'; using provider default.`,
                     );
                 },
-                requestedEffort: reasoningEffort,
+                requestedEffort: chatCtx.orchestrator ? capOrchestratorReasoningEffort(reasoningEffort) : reasoningEffort,
                 getModelMetadata: (modelId) =>
                     this.getModelMetadataForReasoning(modelId, sessionProvider, followUpAiService),
                 onReasoningSelectionError: (err, ctx) => resolveFollowUpReasoningSelection({
