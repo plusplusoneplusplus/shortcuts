@@ -26,13 +26,12 @@ import { PullRequestService } from '../gen/coc/v1/pull_request_pb';
 import { createMockPullRequestService, defaultMockPullRequests, type MockPullRequest } from './mock-pull-requests';
 import { WorkItemService, type WorkItem } from '../gen/coc/v1/work_item_pb';
 import { createMockWorkItemService, defaultMockWorkItems } from './mock-work-items';
-import { SkillService } from '../gen/coc/v1/skill_pb';
 import { commandsFor } from '../commands';
 import { ExtensionService } from '../gen/coc/v1/extension_pb';
 import { createMockExtensionService, defaultMockExtensions } from './mock-extensions';
 import { EnvironmentService } from '../gen/coc/v1/environment_pb';
 import { createMockEnvironmentService, defaultMockEnvironments } from './mock-environments';
-import { createMockSkillService, defaultMockSkills } from './mock-skills';
+import { createMockSkills, defaultMockSkills } from './mock-skills';
 import { SandboxService } from '../gen/coc/v1/sandbox_pb';
 import { createMockSandboxService, defaultMockSandboxes } from './mock-sandboxes';
 import { RemoteServerService } from '../gen/coc/v1/remote_server_pb';
@@ -831,12 +830,12 @@ export function createMockServices(options: MockServiceOptions = {}) {
         startReply(runChat, text);
         return runChat.id;
     });
-    const skills = createMockSkillService(defaultMockSkills());
+    const skills = createMockSkills(defaultMockSkills());
     const sandboxes = createMockSandboxService(defaultMockSandboxes());
     const remoteServers = createMockRemoteServerService(defaultMockRemoteServers());
     const admin = createMockAdminService(defaultMockLogs());
     const settings = createMockSettingService(defaultMockSettingDefinitions());
-    const extensions = createMockExtensionService(defaultMockExtensions());
+    const extensions = createMockExtensionService(defaultMockExtensions(), skills);
     const environments = createMockEnvironmentService(defaultMockEnvironments());
     const comments = createMockCommentService();
 
@@ -854,7 +853,6 @@ export function createMockServices(options: MockServiceOptions = {}) {
         router.service(GitService, git);
         router.service(PullRequestService, pullRequests);
         router.service(WorkItemService, workItems);
-        router.service(SkillService, skills);
         router.service(SandboxService, sandboxes);
         router.service(RemoteServerService, remoteServers);
         router.service(AdminService, admin);
@@ -864,5 +862,5 @@ export function createMockServices(options: MockServiceOptions = {}) {
         router.service(CommentService, comments);
     };
 
-    return { store, messaging: messagingState, routes, services: [ServerService, ProjectService, ProviderService, ChatService, DeviceService, DocumentService, AutomationService, RepoService, GitService, PullRequestService, WorkItemService, SkillService, SandboxService, RemoteServerService, AdminService, SettingService, ExtensionService, EnvironmentService, CommentService, MessagingService] };
+    return { store, messaging: messagingState, routes, services: [ServerService, ProjectService, ProviderService, ChatService, DeviceService, DocumentService, AutomationService, RepoService, GitService, PullRequestService, WorkItemService, SandboxService, RemoteServerService, AdminService, SettingService, ExtensionService, EnvironmentService, CommentService, MessagingService] };
 }

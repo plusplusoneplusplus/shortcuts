@@ -139,6 +139,7 @@ import { UsageLimitRetryBanner } from './UsageLimitRetryBanner';
 import { RestartResumeBanner } from './RestartResumeBanner';
 import { useChatHistoryPagingEnabled } from './hooks/useChatHistoryPagingEnabled';
 import { ObsoleteChatReadError, scrollToTurnElement, useChatHistoryPaging } from './hooks/useChatHistoryPaging';
+import { skillsApi } from '../../api/skills';
 
 const CACHE_TTL_MS = 60 * 60 * 1000;
 /** How often, and how many times, a chat still settling a Stop is re-read. */
@@ -1965,7 +1966,7 @@ export function ChatDetail({ taskId, onBack, workspaceId, sourceSelectionId, sou
     useEffect(() => {
         setSkills([]);
         if (!workspaceId) return;
-        client.skills.listAllWorkspace(workspaceId)
+        skillsApi(client).listAllWorkspace(workspaceId)
             .then((data: any) => {
                 if (data?.merged && Array.isArray(data.merged)) {
                     setSkills(data.merged);

@@ -12,7 +12,36 @@ import type { Message } from "@bufbuild/protobuf";
  * Describes the file coc/v1/extension.proto.
  */
 export const file_coc_v1_extension: GenFile = /*@__PURE__*/
-  fileDesc("ChZjb2MvdjEvZXh0ZW5zaW9uLnByb3RvEgZjb2MudjEixAUKCUV4dGVuc2lvbhIKCgJpZBgBIAEoCRIjCgRraW5kGAIgASgOMhUuY29jLnYxLkV4dGVuc2lvbktpbmQSDAoEbmFtZRgDIAEoCRITCgtkZXNjcmlwdGlvbhgEIAEoCRIPCgd2ZXJzaW9uGAUgASgJEg4KBnNvdXJjZRgGIAEoCRIRCglpbnN0YWxsZWQYByABKAgSEQoJc3VwcG9ydGVkGAggASgIEi4KCnVwZGF0ZWRfYXQYCSABKAsyGi5nb29nbGUucHJvdG9idWYuVGltZXN0YW1wEhMKC21hcmtldHBsYWNlGAogASgJEhAKCGNhdGVnb3J5GAsgASgJEhEKCXByb3ZpZGVycxgMIAMoCRIPCgdlbmFibGVkGA0gASgIEjAKDmdsb2JhbF9zZXR0aW5nGA4gASgOMhguY29jLnYxLkV4dGVuc2lvblNldHRpbmcSMQoPcHJvamVjdF9zZXR0aW5nGA8gASgOMhguY29jLnYxLkV4dGVuc2lvblNldHRpbmcSLgoMY2hhdF9zZXR0aW5nGBAgASgOMhguY29jLnYxLkV4dGVuc2lvblNldHRpbmcSDgoGc2tpbGxzGBEgAygJEhAKCGNvbW1hbmRzGBIgAygJEg4KBmFnZW50cxgTIAMoCRITCgttY3Bfc2VydmVycxgUIAMoCRINCgVob29rcxgVIAEoCBITCgtsc3Bfc2VydmVycxgbIAEoCBIQCghwcm9ncmFtcxgcIAEoCBIWCg51cGRhdGVfdmVyc2lvbhgWIAEoCRIcChR1cGRhdGVfbmVlZHNfY29uZmlybRgXIAEoCBItCgthdXRvX3VwZGF0ZRgYIAEoDjIYLmNvYy52MS5FeHRlbnNpb25TZXR0aW5nEhQKDHBsdWdpbl9jb3VudBgZIAEoBRIUCgxmZXRjaGVkX3dpdGgYGiABKAkijAEKFUxpc3RFeHRlbnNpb25zUmVxdWVzdBIkCgVraW5kcxgBIAMoDjIVLmNvYy52MS5FeHRlbnNpb25LaW5kEhIKCnByb2plY3RfaWQYAiABKAkSDwoHY2hhdF9pZBgDIAEoCRIRCglhdmFpbGFibGUYBCABKAgSFQoNY2hlY2tfdXBkYXRlcxgFIAEoCCJUChZMaXN0RXh0ZW5zaW9uc1Jlc3BvbnNlEiUKCmV4dGVuc2lvbnMYASADKAsyES5jb2MudjEuRXh0ZW5zaW9uEhMKC2F1dG9fdXBkYXRlGAIgASgIIkYKE0dldEV4dGVuc2lvblJlcXVlc3QSCgoCaWQYASABKAkSEgoKcHJvamVjdF9pZBgCIAEoCRIPCgdjaGF0X2lkGAMgASgJIjwKFEdldEV4dGVuc2lvblJlc3BvbnNlEiQKCWV4dGVuc2lvbhgBIAEoCzIRLmNvYy52MS5FeHRlbnNpb24iTgoXSW5zdGFsbEV4dGVuc2lvblJlcXVlc3QSIwoEa2luZBgBIAEoDjIVLmNvYy52MS5FeHRlbnNpb25LaW5kEg4KBnNvdXJjZRgCIAEoCSJAChhJbnN0YWxsRXh0ZW5zaW9uUmVzcG9uc2USJAoJZXh0ZW5zaW9uGAEgASgLMhEuY29jLnYxLkV4dGVuc2lvbiKUAQoWVXBkYXRlRXh0ZW5zaW9uUmVxdWVzdBIkCglleHRlbnNpb24YASABKAsyES5jb2MudjEuRXh0ZW5zaW9uEi8KC3VwZGF0ZV9tYXNrGAIgASgLMhouZ29vZ2xlLnByb3RvYnVmLkZpZWxkTWFzaxISCgpwcm9qZWN0X2lkGAMgASgJEg8KB2NoYXRfaWQYBCABKAkiPwoXVXBkYXRlRXh0ZW5zaW9uUmVzcG9uc2USJAoJZXh0ZW5zaW9uGAEgASgLMhEuY29jLnYxLkV4dGVuc2lvbiJIChZEZWxldGVFeHRlbnNpb25SZXF1ZXN0EgoKAmlkGAEgASgJEg0KBWZvcmNlGAIgASgIEhMKC2RlbGV0ZV9kYXRhGAMgASgIIhkKF0RlbGV0ZUV4dGVuc2lvblJlc3BvbnNlKmoKDUV4dGVuc2lvbktpbmQSHgoaRVhURU5TSU9OX0tJTkRfVU5TUEVDSUZJRUQQABIZChVFWFRFTlNJT05fS0lORF9QTFVHSU4QARIeChpFWFRFTlNJT05fS0lORF9NQVJLRVRQTEFDRRACKmoKEEV4dGVuc2lvblNldHRpbmcSIQodRVhURU5TSU9OX1NFVFRJTkdfVU5TUEVDSUZJRUQQABIYChRFWFRFTlNJT05fU0VUVElOR19PThABEhkKFUVYVEVOU0lPTl9TRVRUSU5HX09GRhACMq0DChBFeHRlbnNpb25TZXJ2aWNlEk8KDkxpc3RFeHRlbnNpb25zEh0uY29jLnYxLkxpc3RFeHRlbnNpb25zUmVxdWVzdBoeLmNvYy52MS5MaXN0RXh0ZW5zaW9uc1Jlc3BvbnNlEkkKDEdldEV4dGVuc2lvbhIbLmNvYy52MS5HZXRFeHRlbnNpb25SZXF1ZXN0GhwuY29jLnYxLkdldEV4dGVuc2lvblJlc3BvbnNlElUKEEluc3RhbGxFeHRlbnNpb24SHy5jb2MudjEuSW5zdGFsbEV4dGVuc2lvblJlcXVlc3QaIC5jb2MudjEuSW5zdGFsbEV4dGVuc2lvblJlc3BvbnNlElIKD1VwZGF0ZUV4dGVuc2lvbhIeLmNvYy52MS5VcGRhdGVFeHRlbnNpb25SZXF1ZXN0Gh8uY29jLnYxLlVwZGF0ZUV4dGVuc2lvblJlc3BvbnNlElIKD0RlbGV0ZUV4dGVuc2lvbhIeLmNvYy52MS5EZWxldGVFeHRlbnNpb25SZXF1ZXN0Gh8uY29jLnYxLkRlbGV0ZUV4dGVuc2lvblJlc3BvbnNlYgZwcm90bzM", [file_google_protobuf_field_mask, file_google_protobuf_timestamp]);
+  fileDesc("ChZjb2MvdjEvZXh0ZW5zaW9uLnByb3RvEgZjb2MudjEiVAoNSW5zdGFsbFJlc3VsdBIMCgRuYW1lGAEgASgJEiUKBmFjdGlvbhgCIAEoDjIVLmNvYy52MS5JbnN0YWxsQWN0aW9uEg4KBnJlYXNvbhgDIAEoCSLuCAoJRXh0ZW5zaW9uEgoKAmlkGAEgASgJEiMKBGtpbmQYAiABKA4yFS5jb2MudjEuRXh0ZW5zaW9uS2luZBIMCgRuYW1lGAMgASgJEhMKC2Rlc2NyaXB0aW9uGAQgASgJEg8KB3ZlcnNpb24YBSABKAkSDgoGc291cmNlGAYgASgJEhEKCWluc3RhbGxlZBgHIAEoCBIRCglzdXBwb3J0ZWQYCCABKAgSLgoKdXBkYXRlZF9hdBgJIAEoCzIaLmdvb2dsZS5wcm90b2J1Zi5UaW1lc3RhbXASEwoLbWFya2V0cGxhY2UYCiABKAkSEAoIY2F0ZWdvcnkYCyABKAkSEQoJcHJvdmlkZXJzGAwgAygJEg8KB2VuYWJsZWQYDSABKAgSMAoOZ2xvYmFsX3NldHRpbmcYDiABKA4yGC5jb2MudjEuRXh0ZW5zaW9uU2V0dGluZxIxCg9wcm9qZWN0X3NldHRpbmcYDyABKA4yGC5jb2MudjEuRXh0ZW5zaW9uU2V0dGluZxIuCgxjaGF0X3NldHRpbmcYECABKA4yGC5jb2MudjEuRXh0ZW5zaW9uU2V0dGluZxIOCgZza2lsbHMYESADKAkSEAoIY29tbWFuZHMYEiADKAkSDgoGYWdlbnRzGBMgAygJEhMKC21jcF9zZXJ2ZXJzGBQgAygJEg0KBWhvb2tzGBUgASgIEhMKC2xzcF9zZXJ2ZXJzGBsgASgIEhAKCHByb2dyYW1zGBwgASgIEhYKDnVwZGF0ZV92ZXJzaW9uGBYgASgJEhwKFHVwZGF0ZV9uZWVkc19jb25maXJtGBcgASgIEi0KC2F1dG9fdXBkYXRlGBggASgOMhguY29jLnYxLkV4dGVuc2lvblNldHRpbmcSFAoMcGx1Z2luX2NvdW50GBkgASgFEhQKDGZldGNoZWRfd2l0aBgaIAEoCRIjCgZvcmlnaW4YHSABKA4yEy5jb2MudjEuU2tpbGxPcmlnaW4SFgoOb3JpZ2luX3JlcG9faWQYHiABKAkSGAoQb3JpZ2luX3JlcG9fbmFtZRgfIAEoCRIuCgxyZXBvX3NldHRpbmcYICABKA4yGC5jb2MudjEuRXh0ZW5zaW9uU2V0dGluZxIMCgRwYXRoGCEgASgJEgwKBGJvZHkYIiABKAkSEgoKcmVmZXJlbmNlcxgjIAMoCRIPCgdzY3JpcHRzGCQgAygJEhUKDXJlbGF0aXZlX3BhdGgYJSABKAkSEQoJdmFyaWFibGVzGCYgAygJEg4KBm91dHB1dBgnIAMoCRIwCg1mb2xkZXJfc3RhdHVzGCggASgOMhkuY29jLnYxLlNraWxsRm9sZGVyU3RhdHVzEhMKC3NraWxsX2NvdW50GCkgASgFEgwKBG5vdGUYKiABKAkSDgoGZ2xvYmFsGCsgASgIEhIKCmNvbmZpZ3VyZWQYLCABKAkSLQoLYXV0b19kZXRlY3QYLSABKA4yGC5jb2MudjEuRXh0ZW5zaW9uU2V0dGluZyKdAQoVTGlzdEV4dGVuc2lvbnNSZXF1ZXN0EiQKBWtpbmRzGAEgAygOMhUuY29jLnYxLkV4dGVuc2lvbktpbmQSEgoKcHJvamVjdF9pZBgCIAEoCRIPCgdjaGF0X2lkGAMgASgJEhEKCWF2YWlsYWJsZRgEIAEoCBIVCg1jaGVja191cGRhdGVzGAUgASgIEg8KB3JlcG9faWQYBiABKAkiaQoWTGlzdEV4dGVuc2lvbnNSZXNwb25zZRIlCgpleHRlbnNpb25zGAEgAygLMhEuY29jLnYxLkV4dGVuc2lvbhITCgthdXRvX3VwZGF0ZRgCIAEoCBITCgthdXRvX2RldGVjdBgDIAEoCCJqChNHZXRFeHRlbnNpb25SZXF1ZXN0EgoKAmlkGAEgASgJEhIKCnByb2plY3RfaWQYAiABKAkSDwoHY2hhdF9pZBgDIAEoCRIPCgdyZXBvX2lkGAQgASgJEhEKCWZpbGVfcGF0aBgFIAEoCSJlChRHZXRFeHRlbnNpb25SZXNwb25zZRIkCglleHRlbnNpb24YASABKAsyES5jb2MudjEuRXh0ZW5zaW9uEhQKDGZpbGVfY29udGVudBgCIAEoCRIRCglmaWxlX3NpemUYAyABKAMikAEKF0luc3RhbGxFeHRlbnNpb25SZXF1ZXN0EiMKBGtpbmQYASABKA4yFS5jb2MudjEuRXh0ZW5zaW9uS2luZBIOCgZzb3VyY2UYAiABKAkSDwoHcmVwb19pZBgDIAEoCRINCgVuYW1lcxgEIAMoCRIPCgdyZXBsYWNlGAUgASgIEg8KB2RyeV9ydW4YBiABKAgijwEKGEluc3RhbGxFeHRlbnNpb25SZXNwb25zZRIkCglleHRlbnNpb24YASABKAsyES5jb2MudjEuRXh0ZW5zaW9uEiUKCmV4dGVuc2lvbnMYAiADKAsyES5jb2MudjEuRXh0ZW5zaW9uEiYKB3Jlc3VsdHMYAyADKAsyFS5jb2MudjEuSW5zdGFsbFJlc3VsdCKlAQoWVXBkYXRlRXh0ZW5zaW9uUmVxdWVzdBIkCglleHRlbnNpb24YASABKAsyES5jb2MudjEuRXh0ZW5zaW9uEi8KC3VwZGF0ZV9tYXNrGAIgASgLMhouZ29vZ2xlLnByb3RvYnVmLkZpZWxkTWFzaxISCgpwcm9qZWN0X2lkGAMgASgJEg8KB2NoYXRfaWQYBCABKAkSDwoHcmVwb19pZBgFIAEoCSI/ChdVcGRhdGVFeHRlbnNpb25SZXNwb25zZRIkCglleHRlbnNpb24YASABKAsyES5jb2MudjEuRXh0ZW5zaW9uIlkKFkRlbGV0ZUV4dGVuc2lvblJlcXVlc3QSCgoCaWQYASABKAkSDQoFZm9yY2UYAiABKAgSEwoLZGVsZXRlX2RhdGEYAyABKAgSDwoHcmVwb19pZBgEIAEoCSIZChdEZWxldGVFeHRlbnNpb25SZXNwb25zZSqlAQoNRXh0ZW5zaW9uS2luZBIeChpFWFRFTlNJT05fS0lORF9VTlNQRUNJRklFRBAAEhkKFUVYVEVOU0lPTl9LSU5EX1BMVUdJThABEh4KGkVYVEVOU0lPTl9LSU5EX01BUktFVFBMQUNFEAISGAoURVhURU5TSU9OX0tJTkRfU0tJTEwQAxIfChtFWFRFTlNJT05fS0lORF9TS0lMTF9GT0xERVIQBCqXAgoLU2tpbGxPcmlnaW4SHAoYU0tJTExfT1JJR0lOX1VOU1BFQ0lGSUVEEAASFwoTU0tJTExfT1JJR0lOX0dMT0JBTBABEhUKEVNLSUxMX09SSUdJTl9SRVBPEAISGAoUU0tJTExfT1JJR0lOX0JVTkRMRUQQAxIcChhTS0lMTF9PUklHSU5fTElOS0VEX1JFUE8QBBIdChlTS0lMTF9PUklHSU5fUFJPSkVDVF9SRVBPEAUSHQoZU0tJTExfT1JJR0lOX0VYVFJBX0ZPTERFUhAGEiQKIFNLSUxMX09SSUdJTl9HTE9CQUxfRVhUUkFfRk9MREVSEAcSHgoaU0tJTExfT1JJR0lOX0FVVE9fREVURUNURUQQCCrAAQoRU2tpbGxGb2xkZXJTdGF0dXMSIwofU0tJTExfRk9MREVSX1NUQVRVU19VTlNQRUNJRklFRBAAEiEKHVNLSUxMX0ZPTERFUl9TVEFUVVNfQVZBSUxBQkxFEAESIQodU0tJTExfRk9MREVSX1NUQVRVU19OT19TS0lMTFMQAhIfChtTS0lMTF9GT0xERVJfU1RBVFVTX01JU1NJTkcQAxIfChtTS0lMTF9GT0xERVJfU1RBVFVTX1NLSVBQRUQQBCqhAQoNSW5zdGFsbEFjdGlvbhIeChpJTlNUQUxMX0FDVElPTl9VTlNQRUNJRklFRBAAEhwKGElOU1RBTExfQUNUSU9OX0lOU1RBTExFRBABEhsKF0lOU1RBTExfQUNUSU9OX1JFUExBQ0VEEAISGgoWSU5TVEFMTF9BQ1RJT05fU0tJUFBFRBADEhkKFUlOU1RBTExfQUNUSU9OX0ZBSUxFRBAEKmoKEEV4dGVuc2lvblNldHRpbmcSIQodRVhURU5TSU9OX1NFVFRJTkdfVU5TUEVDSUZJRUQQABIYChRFWFRFTlNJT05fU0VUVElOR19PThABEhkKFUVYVEVOU0lPTl9TRVRUSU5HX09GRhACMq0DChBFeHRlbnNpb25TZXJ2aWNlEk8KDkxpc3RFeHRlbnNpb25zEh0uY29jLnYxLkxpc3RFeHRlbnNpb25zUmVxdWVzdBoeLmNvYy52MS5MaXN0RXh0ZW5zaW9uc1Jlc3BvbnNlEkkKDEdldEV4dGVuc2lvbhIbLmNvYy52MS5HZXRFeHRlbnNpb25SZXF1ZXN0GhwuY29jLnYxLkdldEV4dGVuc2lvblJlc3BvbnNlElUKEEluc3RhbGxFeHRlbnNpb24SHy5jb2MudjEuSW5zdGFsbEV4dGVuc2lvblJlcXVlc3QaIC5jb2MudjEuSW5zdGFsbEV4dGVuc2lvblJlc3BvbnNlElIKD1VwZGF0ZUV4dGVuc2lvbhIeLmNvYy52MS5VcGRhdGVFeHRlbnNpb25SZXF1ZXN0Gh8uY29jLnYxLlVwZGF0ZUV4dGVuc2lvblJlc3BvbnNlElIKD0RlbGV0ZUV4dGVuc2lvbhIeLmNvYy52MS5EZWxldGVFeHRlbnNpb25SZXF1ZXN0Gh8uY29jLnYxLkRlbGV0ZUV4dGVuc2lvblJlc3BvbnNlYgZwcm90bzM", [file_google_protobuf_field_mask, file_google_protobuf_timestamp]);
+
+/**
+ * @generated from message coc.v1.InstallResult
+ */
+export type InstallResult = Message<"coc.v1.InstallResult"> & {
+  /**
+   * @generated from field: string name = 1;
+   */
+  name: string;
+
+  /**
+   * @generated from field: coc.v1.InstallAction action = 2;
+   */
+  action: InstallAction;
+
+  /**
+   * Why it was skipped or failed.
+   *
+   * @generated from field: string reason = 3;
+   */
+  reason: string;
+};
+
+/**
+ * Describes the message coc.v1.InstallResult.
+ * Use `create(InstallResultSchema)` to create a new message.
+ */
+export const InstallResultSchema: GenMessage<InstallResult> = /*@__PURE__*/
+  messageDesc(file_coc_v1_extension, 0);
 
 /**
  * @generated from message coc.v1.Extension
@@ -188,6 +217,113 @@ export type Extension = Message<"coc.v1.Extension"> & {
    * @generated from field: string fetched_with = 26;
    */
   fetchedWith: string;
+
+  /**
+   * Skills and skill folders.
+   *
+   * @generated from field: coc.v1.SkillOrigin origin = 29;
+   */
+  origin: SkillOrigin;
+
+  /**
+   * The repo it comes from (linked or project repos).
+   *
+   * @generated from field: string origin_repo_id = 30;
+   */
+  originRepoId: string;
+
+  /**
+   * @generated from field: string origin_repo_name = 31;
+   */
+  originRepoName: string;
+
+  /**
+   * Skills: turned off for the repo asked about.
+   *
+   * @generated from field: coc.v1.ExtensionSetting repo_setting = 32;
+   */
+  repoSetting: ExtensionSetting;
+
+  /**
+   * Skills: the folder holding the skill folder. Skill folders: the folder.
+   * Catalog skills: the path in the source.
+   *
+   * @generated from field: string path = 33;
+   */
+  path: string;
+
+  /**
+   * Skills, only from GetExtension: the SKILL.md instructions without the
+   * frontmatter, the files beside SKILL.md (relative to the skill's folder),
+   * and the skill's path relative to the repo (absolute outside it).
+   *
+   * @generated from field: string body = 34;
+   */
+  body: string;
+
+  /**
+   * @generated from field: repeated string references = 35;
+   */
+  references: string[];
+
+  /**
+   * @generated from field: repeated string scripts = 36;
+   */
+  scripts: string[];
+
+  /**
+   * @generated from field: string relative_path = 37;
+   */
+  relativePath: string;
+
+  /**
+   * Skills: frontmatter `variables` and `output`.
+   *
+   * @generated from field: repeated string variables = 38;
+   */
+  variables: string[];
+
+  /**
+   * @generated from field: repeated string output = 39;
+   */
+  output: string[];
+
+  /**
+   * Skill folders.
+   *
+   * @generated from field: coc.v1.SkillFolderStatus folder_status = 40;
+   */
+  folderStatus: SkillFolderStatus;
+
+  /**
+   * @generated from field: int32 skill_count = 41;
+   */
+  skillCount: number;
+
+  /**
+   * @generated from field: string note = 42;
+   */
+  note: string;
+
+  /**
+   * Skill folders: whether it applies to every repo (else only the repo asked
+   * about), and the configured value it comes from (extra folders).
+   *
+   * @generated from field: bool global = 43;
+   */
+  global: boolean;
+
+  /**
+   * @generated from field: string configured = 44;
+   */
+  configured: string;
+
+  /**
+   * Only set with an empty id (UpdateExtension): auto-detected skill folders.
+   *
+   * @generated from field: coc.v1.ExtensionSetting auto_detect = 45;
+   */
+  autoDetect: ExtensionSetting;
 };
 
 /**
@@ -195,7 +331,7 @@ export type Extension = Message<"coc.v1.Extension"> & {
  * Use `create(ExtensionSchema)` to create a new message.
  */
 export const ExtensionSchema: GenMessage<Extension> = /*@__PURE__*/
-  messageDesc(file_coc_v1_extension, 0);
+  messageDesc(file_coc_v1_extension, 1);
 
 /**
  * @generated from message coc.v1.ListExtensionsRequest
@@ -228,6 +364,13 @@ export type ListExtensionsRequest = Message<"coc.v1.ListExtensionsRequest"> & {
    * @generated from field: bool check_updates = 5;
    */
   checkUpdates: boolean;
+
+  /**
+   * Skills and skill folders: the repo asked about; empty = global.
+   *
+   * @generated from field: string repo_id = 6;
+   */
+  repoId: string;
 };
 
 /**
@@ -235,7 +378,7 @@ export type ListExtensionsRequest = Message<"coc.v1.ListExtensionsRequest"> & {
  * Use `create(ListExtensionsRequestSchema)` to create a new message.
  */
 export const ListExtensionsRequestSchema: GenMessage<ListExtensionsRequest> = /*@__PURE__*/
-  messageDesc(file_coc_v1_extension, 1);
+  messageDesc(file_coc_v1_extension, 2);
 
 /**
  * @generated from message coc.v1.ListExtensionsResponse
@@ -252,6 +395,13 @@ export type ListExtensionsResponse = Message<"coc.v1.ListExtensionsResponse"> & 
    * @generated from field: bool auto_update = 2;
    */
   autoUpdate: boolean;
+
+  /**
+   * Whether skill folders are auto-detected (OneDrive, cloud storage).
+   *
+   * @generated from field: bool auto_detect = 3;
+   */
+  autoDetect: boolean;
 };
 
 /**
@@ -259,7 +409,7 @@ export type ListExtensionsResponse = Message<"coc.v1.ListExtensionsResponse"> & 
  * Use `create(ListExtensionsResponseSchema)` to create a new message.
  */
 export const ListExtensionsResponseSchema: GenMessage<ListExtensionsResponse> = /*@__PURE__*/
-  messageDesc(file_coc_v1_extension, 2);
+  messageDesc(file_coc_v1_extension, 3);
 
 /**
  * @generated from message coc.v1.GetExtensionRequest
@@ -279,6 +429,19 @@ export type GetExtensionRequest = Message<"coc.v1.GetExtensionRequest"> & {
    * @generated from field: string chat_id = 3;
    */
   chatId: string;
+
+  /**
+   * @generated from field: string repo_id = 4;
+   */
+  repoId: string;
+
+  /**
+   * Skills: also read this file of the skill (relative to its folder, at
+   * most 1 MiB) into `file_content`.
+   *
+   * @generated from field: string file_path = 5;
+   */
+  filePath: string;
 };
 
 /**
@@ -286,7 +449,7 @@ export type GetExtensionRequest = Message<"coc.v1.GetExtensionRequest"> & {
  * Use `create(GetExtensionRequestSchema)` to create a new message.
  */
 export const GetExtensionRequestSchema: GenMessage<GetExtensionRequest> = /*@__PURE__*/
-  messageDesc(file_coc_v1_extension, 3);
+  messageDesc(file_coc_v1_extension, 4);
 
 /**
  * @generated from message coc.v1.GetExtensionResponse
@@ -296,6 +459,16 @@ export type GetExtensionResponse = Message<"coc.v1.GetExtensionResponse"> & {
    * @generated from field: coc.v1.Extension extension = 1;
    */
   extension?: Extension | undefined;
+
+  /**
+   * @generated from field: string file_content = 2;
+   */
+  fileContent: string;
+
+  /**
+   * @generated from field: int64 file_size = 3;
+   */
+  fileSize: bigint;
 };
 
 /**
@@ -303,7 +476,7 @@ export type GetExtensionResponse = Message<"coc.v1.GetExtensionResponse"> & {
  * Use `create(GetExtensionResponseSchema)` to create a new message.
  */
 export const GetExtensionResponseSchema: GenMessage<GetExtensionResponse> = /*@__PURE__*/
-  messageDesc(file_coc_v1_extension, 4);
+  messageDesc(file_coc_v1_extension, 5);
 
 /**
  * @generated from message coc.v1.InstallExtensionRequest
@@ -318,6 +491,32 @@ export type InstallExtensionRequest = Message<"coc.v1.InstallExtensionRequest"> 
    * @generated from field: string source = 2;
    */
   source: string;
+
+  /**
+   * @generated from field: string repo_id = 3;
+   */
+  repoId: string;
+
+  /**
+   * Skills: install only these (by name); empty = all found.
+   *
+   * @generated from field: repeated string names = 4;
+   */
+  names: string[];
+
+  /**
+   * Skills: replace a skill that is already installed (else it is skipped).
+   *
+   * @generated from field: bool replace = 5;
+   */
+  replace: boolean;
+
+  /**
+   * Skills: only list what the source has, install nothing.
+   *
+   * @generated from field: bool dry_run = 6;
+   */
+  dryRun: boolean;
 };
 
 /**
@@ -325,16 +524,30 @@ export type InstallExtensionRequest = Message<"coc.v1.InstallExtensionRequest"> 
  * Use `create(InstallExtensionRequestSchema)` to create a new message.
  */
 export const InstallExtensionRequestSchema: GenMessage<InstallExtensionRequest> = /*@__PURE__*/
-  messageDesc(file_coc_v1_extension, 5);
+  messageDesc(file_coc_v1_extension, 6);
 
 /**
  * @generated from message coc.v1.InstallExtensionResponse
  */
 export type InstallExtensionResponse = Message<"coc.v1.InstallExtensionResponse"> & {
   /**
+   * Plugins, marketplaces and skill folders: what was installed.
+   *
    * @generated from field: coc.v1.Extension extension = 1;
    */
   extension?: Extension | undefined;
+
+  /**
+   * Skills: what was installed, or with dry_run what was found.
+   *
+   * @generated from field: repeated coc.v1.Extension extensions = 2;
+   */
+  extensions: Extension[];
+
+  /**
+   * @generated from field: repeated coc.v1.InstallResult results = 3;
+   */
+  results: InstallResult[];
 };
 
 /**
@@ -342,7 +555,7 @@ export type InstallExtensionResponse = Message<"coc.v1.InstallExtensionResponse"
  * Use `create(InstallExtensionResponseSchema)` to create a new message.
  */
 export const InstallExtensionResponseSchema: GenMessage<InstallExtensionResponse> = /*@__PURE__*/
-  messageDesc(file_coc_v1_extension, 6);
+  messageDesc(file_coc_v1_extension, 7);
 
 /**
  * @generated from message coc.v1.UpdateExtensionRequest
@@ -370,6 +583,11 @@ export type UpdateExtensionRequest = Message<"coc.v1.UpdateExtensionRequest"> & 
    * @generated from field: string chat_id = 4;
    */
   chatId: string;
+
+  /**
+   * @generated from field: string repo_id = 5;
+   */
+  repoId: string;
 };
 
 /**
@@ -377,7 +595,7 @@ export type UpdateExtensionRequest = Message<"coc.v1.UpdateExtensionRequest"> & 
  * Use `create(UpdateExtensionRequestSchema)` to create a new message.
  */
 export const UpdateExtensionRequestSchema: GenMessage<UpdateExtensionRequest> = /*@__PURE__*/
-  messageDesc(file_coc_v1_extension, 7);
+  messageDesc(file_coc_v1_extension, 8);
 
 /**
  * @generated from message coc.v1.UpdateExtensionResponse
@@ -396,7 +614,7 @@ export type UpdateExtensionResponse = Message<"coc.v1.UpdateExtensionResponse"> 
  * Use `create(UpdateExtensionResponseSchema)` to create a new message.
  */
 export const UpdateExtensionResponseSchema: GenMessage<UpdateExtensionResponse> = /*@__PURE__*/
-  messageDesc(file_coc_v1_extension, 8);
+  messageDesc(file_coc_v1_extension, 9);
 
 /**
  * @generated from message coc.v1.DeleteExtensionRequest
@@ -418,6 +636,11 @@ export type DeleteExtensionRequest = Message<"coc.v1.DeleteExtensionRequest"> & 
    * @generated from field: bool delete_data = 3;
    */
   deleteData: boolean;
+
+  /**
+   * @generated from field: string repo_id = 4;
+   */
+  repoId: string;
 };
 
 /**
@@ -425,7 +648,7 @@ export type DeleteExtensionRequest = Message<"coc.v1.DeleteExtensionRequest"> & 
  * Use `create(DeleteExtensionRequestSchema)` to create a new message.
  */
 export const DeleteExtensionRequestSchema: GenMessage<DeleteExtensionRequest> = /*@__PURE__*/
-  messageDesc(file_coc_v1_extension, 9);
+  messageDesc(file_coc_v1_extension, 10);
 
 /**
  * @generated from message coc.v1.DeleteExtensionResponse
@@ -438,7 +661,7 @@ export type DeleteExtensionResponse = Message<"coc.v1.DeleteExtensionResponse"> 
  * Use `create(DeleteExtensionResponseSchema)` to create a new message.
  */
 export const DeleteExtensionResponseSchema: GenMessage<DeleteExtensionResponse> = /*@__PURE__*/
-  messageDesc(file_coc_v1_extension, 10);
+  messageDesc(file_coc_v1_extension, 11);
 
 /**
  * @generated from enum coc.v1.ExtensionKind
@@ -458,6 +681,16 @@ export enum ExtensionKind {
    * @generated from enum value: EXTENSION_KIND_MARKETPLACE = 2;
    */
   MARKETPLACE = 2,
+
+  /**
+   * @generated from enum value: EXTENSION_KIND_SKILL = 3;
+   */
+  SKILL = 3,
+
+  /**
+   * @generated from enum value: EXTENSION_KIND_SKILL_FOLDER = 4;
+   */
+  SKILL_FOLDER = 4,
 }
 
 /**
@@ -465,6 +698,154 @@ export enum ExtensionKind {
  */
 export const ExtensionKindSchema: GenEnum<ExtensionKind> = /*@__PURE__*/
   enumDesc(file_coc_v1_extension, 0);
+
+/**
+ * Where a skill, or a skill folder, comes from.
+ *
+ * @generated from enum coc.v1.SkillOrigin
+ */
+export enum SkillOrigin {
+  /**
+   * @generated from enum value: SKILL_ORIGIN_UNSPECIFIED = 0;
+   */
+  UNSPECIFIED = 0,
+
+  /**
+   * The global skills folder.
+   *
+   * @generated from enum value: SKILL_ORIGIN_GLOBAL = 1;
+   */
+  GLOBAL = 1,
+
+  /**
+   * The repo's own .github/skills.
+   *
+   * @generated from enum value: SKILL_ORIGIN_REPO = 2;
+   */
+  REPO = 2,
+
+  /**
+   * Shipped with CoC.
+   *
+   * @generated from enum value: SKILL_ORIGIN_BUNDLED = 3;
+   */
+  BUNDLED = 3,
+
+  /**
+   * A repo linked to this one.
+   *
+   * @generated from enum value: SKILL_ORIGIN_LINKED_REPO = 4;
+   */
+  LINKED_REPO = 4,
+
+  /**
+   * A member repo of the project this repo stands for.
+   *
+   * @generated from enum value: SKILL_ORIGIN_PROJECT_REPO = 5;
+   */
+  PROJECT_REPO = 5,
+
+  /**
+   * One of the repo's extra folders.
+   *
+   * @generated from enum value: SKILL_ORIGIN_EXTRA_FOLDER = 6;
+   */
+  EXTRA_FOLDER = 6,
+
+  /**
+   * One of the global extra folders.
+   *
+   * @generated from enum value: SKILL_ORIGIN_GLOBAL_EXTRA_FOLDER = 7;
+   */
+  GLOBAL_EXTRA_FOLDER = 7,
+
+  /**
+   * A folder found on its own (OneDrive, cloud storage).
+   *
+   * @generated from enum value: SKILL_ORIGIN_AUTO_DETECTED = 8;
+   */
+  AUTO_DETECTED = 8,
+}
+
+/**
+ * Describes the enum coc.v1.SkillOrigin.
+ */
+export const SkillOriginSchema: GenEnum<SkillOrigin> = /*@__PURE__*/
+  enumDesc(file_coc_v1_extension, 1);
+
+/**
+ * @generated from enum coc.v1.SkillFolderStatus
+ */
+export enum SkillFolderStatus {
+  /**
+   * @generated from enum value: SKILL_FOLDER_STATUS_UNSPECIFIED = 0;
+   */
+  UNSPECIFIED = 0,
+
+  /**
+   * @generated from enum value: SKILL_FOLDER_STATUS_AVAILABLE = 1;
+   */
+  AVAILABLE = 1,
+
+  /**
+   * @generated from enum value: SKILL_FOLDER_STATUS_NO_SKILLS = 2;
+   */
+  NO_SKILLS = 2,
+
+  /**
+   * @generated from enum value: SKILL_FOLDER_STATUS_MISSING = 3;
+   */
+  MISSING = 3,
+
+  /**
+   * A configured folder that cannot be used; `note` says why.
+   *
+   * @generated from enum value: SKILL_FOLDER_STATUS_SKIPPED = 4;
+   */
+  SKIPPED = 4,
+}
+
+/**
+ * Describes the enum coc.v1.SkillFolderStatus.
+ */
+export const SkillFolderStatusSchema: GenEnum<SkillFolderStatus> = /*@__PURE__*/
+  enumDesc(file_coc_v1_extension, 2);
+
+/**
+ * @generated from enum coc.v1.InstallAction
+ */
+export enum InstallAction {
+  /**
+   * @generated from enum value: INSTALL_ACTION_UNSPECIFIED = 0;
+   */
+  UNSPECIFIED = 0,
+
+  /**
+   * @generated from enum value: INSTALL_ACTION_INSTALLED = 1;
+   */
+  INSTALLED = 1,
+
+  /**
+   * @generated from enum value: INSTALL_ACTION_REPLACED = 2;
+   */
+  REPLACED = 2,
+
+  /**
+   * @generated from enum value: INSTALL_ACTION_SKIPPED = 3;
+   */
+  SKIPPED = 3,
+
+  /**
+   * @generated from enum value: INSTALL_ACTION_FAILED = 4;
+   */
+  FAILED = 4,
+}
+
+/**
+ * Describes the enum coc.v1.InstallAction.
+ */
+export const InstallActionSchema: GenEnum<InstallAction> = /*@__PURE__*/
+  enumDesc(file_coc_v1_extension, 3);
 
 /**
  * A setting at one scope. UNSPECIFIED means none: inherit from the wider scope.
@@ -492,26 +873,41 @@ export enum ExtensionSetting {
  * Describes the enum coc.v1.ExtensionSetting.
  */
 export const ExtensionSettingSchema: GenEnum<ExtensionSetting> = /*@__PURE__*/
-  enumDesc(file_coc_v1_extension, 1);
+  enumDesc(file_coc_v1_extension, 4);
 
 /**
  * ExtensionService covers what extends chats: agent plugins and the
- * marketplaces they come from (skills, MCP servers, templates and prompts move
- * here next). One resource, the usual verbs, plus Install.
+ * marketplaces they come from, skills and the folders skills are read from
+ * (MCP servers, templates and prompts move here next). One resource, the usual
+ * verbs, plus Install.
  *
- * Ids say the kind: "plugin:<plugin@marketplace>", "marketplace:<name>".
+ * Ids say the kind: "plugin:<plugin@marketplace>", "marketplace:<name>",
+ * "skill:<name>", "skill-folder:<path>".
  * A plugin is on for a chat when the chat's own setting says so, else the
  * project's, else the global one; with no setting anywhere it is on.
+ *
+ * Skills and skill folders belong to a repo (repo_id) or, with an empty
+ * repo_id, to this server: the global skills folder and the global extra
+ * folders. A repo sees its own skills, its project's member repos' and linked
+ * repos', its extra folders', the global ones and auto-detected folders'. A
+ * skill is off for a repo when it is turned off there or globally.
  *
  * @generated from service coc.v1.ExtensionService
  */
 export const ExtensionService: GenService<{
   /**
-   * ListExtensions lists installed extensions, by kind when `kinds` is set.
-   * Pass project_id and/or chat_id to get `enabled` and their own settings
-   * for that chat or project. `available` adds the marketplaces' catalog
-   * entries that are not installed (installed = false); `check_updates`
-   * looks for plugin updates first.
+   * ListExtensions lists installed extensions, by kind when `kinds` is set
+   * (empty = plugins and marketplaces). Pass project_id and/or chat_id to get
+   * `enabled` and their own settings for that chat or project. `available`
+   * adds the marketplaces' catalog entries and the bundled skills that are not
+   * installed (installed = false); `check_updates` looks for plugin updates
+   * first.
+   *
+   * Skills: with repo_id, the skills that repo's chats see, most recently
+   * used first; without, the global skills folder's. Names turned off that
+   * no folder has are listed too, with installed = false. Skill folders: the
+   * folders skills are read from, in search order (missing and skipped
+   * configured folders included, with a note).
    *
    * @generated from rpc coc.v1.ExtensionService.ListExtensions
    */
@@ -536,6 +932,15 @@ export const ExtensionService: GenService<{
    * is already installed updates it to the newest version (a marketplace
    * re-reads its catalog).
    *
+   * EXTENSION_KIND_SKILL takes "bundled", a GitHub URL, a ClawHub URL or a
+   * local folder and installs the skills found there (only `names` when set)
+   * into the repo's .github/skills, or the global skills folder without
+   * repo_id; each skill's outcome is in `results`. `dry_run` only looks:
+   * `extensions` lists what was found (installed = already there).
+   * EXTENSION_KIND_SKILL_FOLDER adds a folder to read skills from: the repo's
+   * extra folders (relative to the repo or absolute), or the global extra
+   * folders (absolute or ~/) without repo_id.
+   *
    * @generated from rpc coc.v1.ExtensionService.InstallExtension
    */
   installExtension: {
@@ -546,9 +951,14 @@ export const ExtensionService: GenService<{
   /**
    * UpdateExtension changes the fields named in update_mask:
    *   global_setting, project_setting, chat_setting (plugins; scope ids come
-   *   from project_id/chat_id in the request), auto_update (marketplaces).
+   *   from project_id/chat_id in the request), auto_update (marketplaces),
+   *   global_setting, repo_setting (skills: OFF turns it off, ON or
+   *   UNSPECIFIED back on, by name, installed or not; repo_setting needs
+   *   repo_id).
    * With an empty extension.id, update_mask ["auto_update"] sets the default
-   * for every marketplace without its own setting (ON or OFF).
+   * for every marketplace without its own setting (ON or OFF), and
+   * ["auto_detect"] turns auto-detected skill folders (OneDrive, cloud
+   * storage) ON or OFF.
    *
    * @generated from rpc coc.v1.ExtensionService.UpdateExtension
    */
@@ -559,7 +969,10 @@ export const ExtensionService: GenService<{
   },
   /**
    * DeleteExtension uninstalls. A marketplace that still has installed
-   * plugins needs `force`, which removes them too.
+   * plugins needs `force`, which removes them too. A skill is deleted from the
+   * repo's .github/skills (or the global skills folder without repo_id); a
+   * skill folder is removed from the configured extra folders, the folder
+   * itself stays.
    *
    * @generated from rpc coc.v1.ExtensionService.DeleteExtension
    */

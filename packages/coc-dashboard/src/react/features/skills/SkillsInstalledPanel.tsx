@@ -8,6 +8,7 @@ import { Button } from '../../ui';
 import { SkillListItem } from '../../shared';
 import type { SkillInfo } from '../../shared';
 import { useAdminServer } from '../../admin/adminTarget';
+import { skillsApi } from '../../api/skills';
 
 
 export function SkillsInstalledPanel() {
@@ -22,14 +23,14 @@ export function SkillsInstalledPanel() {
 
     const loadSkills = useCallback(() => {
         setLoading(true);
-        adminServer.client.skills.listGlobal()
+        skillsApi(adminServer.client).listGlobal()
             .then(setSkills)
             .catch(() => {})
             .finally(() => setLoading(false));
     }, [adminServer]);
 
     const loadConfig = useCallback(() => {
-        adminServer.client.skills.getGlobalConfig()
+        skillsApi(adminServer.client).getGlobalConfig()
             .then(data => setDisabledSkills(Array.isArray(data.globalDisabledSkills) ? data.globalDisabledSkills : []))
             .catch(() => {});
     }, [adminServer]);
@@ -47,7 +48,7 @@ export function SkillsInstalledPanel() {
         }
         setExpandedSkill(name);
         setDetailLoading(true);
-        adminServer.client.skills.detailGlobal(name)
+        skillsApi(adminServer.client).detailGlobal(name)
             .then(data => setSkillDetail(data.skill ?? null))
             .catch(() => setSkillDetail(null))
             .finally(() => setDetailLoading(false));
@@ -58,11 +59,11 @@ export function SkillsInstalledPanel() {
             ? disabledSkills.filter(s => s !== name)
             : [...disabledSkills, name];
         setDisabledSkills(updated);
-        adminServer.client.skills.updateGlobalConfig({ globalDisabledSkills: updated }).catch(() => {});
+        skillsApi(adminServer.client).updateGlobalConfig({ globalDisabledSkills: updated }).catch(() => {});
     }, [adminServer, disabledSkills]);
 
     const handleDeleteSkill = useCallback((name: string) => {
-        adminServer.client.skills.deleteGlobal(name)
+        skillsApi(adminServer.client).deleteGlobal(name)
             .then(() => {
                 setSkills(prev => prev.filter(s => s.name !== name));
                 setDeleteConfirmName(null);

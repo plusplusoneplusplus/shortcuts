@@ -356,6 +356,8 @@ export interface EffectiveSkillPathEntry {
     skillCount?: number;
     /** Optional human-readable note (e.g. why a declared folder was skipped). */
     note?: string;
+    /** The configured extra-folder value the path comes from (`configured` / `repo-extra` only). */
+    configured?: string;
     /** Member repo workspace id the path was inherited from (`repo-group-member` only). */
     sourceRepoId?: string;
     /** Member repo display name the path was inherited from (`repo-group-member` only). */
@@ -513,15 +515,16 @@ export async function resolveEffectiveSkillPaths(
                     scope: 'global',
                     status: 'skipped',
                     path: folder,
+                    configured: folder,
                     note: 'Global extra folders must be absolute paths',
                 });
                 continue;
             }
             try {
                 const hostPath = resolvePathForHostFilesystem(expanded);
-                entries.push(...await describeSkillFolderCandidates(hostPath, 'configured', 'global'));
+                entries.push(...(await describeSkillFolderCandidates(hostPath, 'configured', 'global')).map(e => ({ ...e, configured: folder })));
             } catch {
-                entries.push({ source: 'configured', scope: 'global', status: 'skipped', path: folder, note: 'Path could not be resolved' });
+                entries.push({ source: 'configured', scope: 'global', status: 'skipped', path: folder, configured: folder, note: 'Path could not be resolved' });
             }
         }
     }
@@ -536,9 +539,9 @@ export async function resolveEffectiveSkillPaths(
                 const hostPath = isAbsoluteOrWsl
                     ? resolvePathForHostFilesystem(folder)
                     : resolvePathForHostFilesystem(args.workspaceRootPath, folder);
-                entries.push(...await describeSkillFolderCandidates(hostPath, 'repo-extra', 'workspace'));
+                entries.push(...(await describeSkillFolderCandidates(hostPath, 'repo-extra', 'workspace')).map(e => ({ ...e, configured: folder })));
             } catch {
-                entries.push({ source: 'repo-extra', scope: 'workspace', status: 'skipped', path: folder, note: 'Path could not be resolved' });
+                entries.push({ source: 'repo-extra', scope: 'workspace', status: 'skipped', path: folder, configured: folder, note: 'Path could not be resolved' });
             }
         }
     }

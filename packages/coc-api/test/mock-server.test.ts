@@ -12,7 +12,7 @@ import { ChangeStage, FileStatus, GitService, RepoService } from '../src';
 import { AutoMergeState, CheckState, PullRequestFilter, PullRequestService } from '../src';
 import { RunState, WorkItemService, WorkItemStatus, WorkItemType } from '../src';
 import { CommandKind, ExtensionKind, ExtensionService, ExtensionSetting } from '../src';
-import { SkillService, SkillSource } from '../src';
+import { InstallAction, SkillOrigin } from '../src';
 import { ChatMode, DeliveryMode, Role } from '../src';
 import { SandboxCapacityState, SandboxPullRequestOutcome, SandboxService, SandboxState } from '../src';
 import { RemoteServerKind, RemoteServerService, RemoteServerStatus } from '../src';
@@ -591,17 +591,35 @@ describe('mock CoC server', () => {
         await items.deleteWorkItem({ repoId: 'repo-shortcuts', id: made.id });
         await expect(items.getWorkItem({ repoId: 'repo-shortcuts', id: made.id })).rejects.toMatchObject({ code: Code.NotFound });
     });
-    it('lists global and repo skills, reads one, toggles and deletes', async () => {
-        const skills = client(SkillService);
-        expect((await skills.listSkills({ repoId: '' })).skills.map(s => s.name)).toEqual(['draft', 'terse-replies']);
-        const repo = await skills.listSkills({ repoId: 'repo-shortcuts' });
-        expect(repo.skills.map(s => [s.name, s.source, s.body])).toEqual([['impl', SkillSource.REPO, ''], ['draft', SkillSource.GLOBAL, ''], ['terse-replies', SkillSource.BUNDLED, '']]);
-        expect((await skills.getSkill({ repoId: 'repo-shortcuts', name: 'impl' })).skill?.body).toContain('Add tests');
-        await skills.setSkillEnabled({ repoId: '', name: 'draft', enabled: false });
-        expect((await skills.getSkill({ repoId: 'repo-shortcuts', name: 'draft' })).skill?.enabled).toBe(false);
-        await skills.setSkillEnabled({ repoId: '', name: 'draft', enabled: true });
-        await skills.deleteSkill({ repoId: 'repo-shortcuts', name: 'impl' });
-        await expect(skills.getSkill({ repoId: 'repo-shortcuts', name: 'impl' })).rejects.toMatchObject({ code: Code.NotFound });
+    it('lists global and repo skills as extensions, reads one, toggles, installs and deletes', async () => {
+        const ext = client(ExtensionService);
+        const list = async (repoId: string, available = false) =>
+            (await ext.listExtensions({ kinds: [ExtensionKind.SKILL], repoId, available })).extensions;
+        expect((await list('')).map(s => s.name)).toEqual(['draft', 'terse-replies']);
+        const repo = await list('repo-shortcuts');
+        expect(repo.map(s => [s.id, s.origin, s.body])).toEqual([['skill:impl', SkillOrigin.REPO, ''], ['skill:draft', SkillOrigin.GLOBAL, ''], ['skill:terse-replies', SkillOrigin.GLOBAL, '']]);
+        const impl = await ext.getExtension({ id: 'skill:impl', repoId: 'repo-shortcuts', filePath: 'references/api.md' });
+        expect(impl.extension?.body).toContain('Add tests');
+        expect(impl.fileContent).toContain('# API');
+        const off = { id: 'skill:draft', globalSetting: ExtensionSetting.OFF };
+        await ext.updateExtension({ extension: off, updateMask: { paths: ['global_setting'] } });
+        expect((await ext.getExtension({ id: 'skill:draft', repoId: 'repo-shortcuts' })).extension?.enabled).toBe(false);
+        await ext.updateExtension({ extension: { ...off, globalSetting: ExtensionSetting.ON }, updateMask: { paths: ['global_setting'] } });
+        // Bundled skills not installed show as available; a dry run lists them, an install adds them.
+        expect((await list('', true)).filter(s => !s.installed).map(s => s.name)).toEqual(['code-review']);
+        const found = await ext.installExtension({ kind: ExtensionKind.SKILL, source: 'bundled', repoId: 'repo-shortcuts', dryRun: true });
+        expect(found.extensions.map(s => [s.name, s.installed])).toEqual([['code-review', false], ['terse-replies', false]]);
+        const installed = await ext.installExtension({ kind: ExtensionKind.SKILL, source: 'bundled', repoId: 'repo-shortcuts', names: ['code-review'] });
+        expect(installed.results.map(r => [r.name, r.action])).toEqual([['code-review', InstallAction.INSTALLED]]);
+        await ext.deleteExtension({ id: 'skill:impl', repoId: 'repo-shortcuts' });
+        await expect(ext.getExtension({ id: 'skill:impl', repoId: 'repo-shortcuts' })).rejects.toMatchObject({ code: Code.NotFound });
+        // Skill folders: add a repo extra folder, then remove it.
+        await ext.installExtension({ kind: ExtensionKind.SKILL_FOLDER, source: 'docs/skills', repoId: 'repo-shortcuts' });
+        const folders = (await ext.listExtensions({ kinds: [ExtensionKind.SKILL_FOLDER], repoId: 'repo-shortcuts' })).extensions;
+        expect(folders.map(f => [f.path, f.origin])).toEqual([['.github/skills', SkillOrigin.REPO], ['docs/skills', SkillOrigin.EXTRA_FOLDER], ['~/.coc/skills', SkillOrigin.GLOBAL]]);
+        await ext.deleteExtension({ id: 'skill-folder:docs/skills', repoId: 'repo-shortcuts' });
+        await ext.updateExtension({ extension: { autoDetect: ExtensionSetting.OFF }, updateMask: { paths: ['auto_detect'] } });
+        expect((await ext.listExtensions({ kinds: [ExtensionKind.SKILL_FOLDER] })).autoDetect).toBe(false);
     });
     it('lists sandboxes, restores, adds a repo, opens PRs and deletes', async () => {
         const sbx = client(SandboxService);
