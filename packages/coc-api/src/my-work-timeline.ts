@@ -21,7 +21,7 @@
  * would only second-guess a writer that already knows the order it wants (and
  * would sink an undated `## Today` block below older dated entries).
  *
- * Pure: no `fs`, no forge, no network — same rule as `my-work-tasks.ts`, so it
+ * Pure and browser-safe: no `fs`, no network, so it
  * stays cheap to test.
  */
 
@@ -41,9 +41,9 @@ export interface TimelineEntry {
     /** The one line of prose, with the time/thread/link syntax removed. */
     text: string;
     /**
-     * Where the bullet points, already classified and safety-checked. Resolved
-     * here rather than in the client because the client never imports server
-     * modules, and duplicating the path check is how one copy of it goes stale.
+     * Where the bullet points, already classified and safety-checked. One
+     * shared check, because duplicating the path check is how one copy of it
+     * goes stale.
      */
     link?: TimelineLink;
 }

@@ -1,4 +1,12 @@
+/**
+ * The REST-era agent-provider client, kept for tests only. The server serves
+ * providers over ProviderService now, but component tests still fake provider
+ * reads as fetches to the old `/api/agent-providers*` routes; the shims
+ * (test/shims/agent-providers.ts, test/shims/provider-models.ts) route there
+ * when the client a test hands in has no `agentProviders` fake.
+ */
 import type {
+  CocClient,
   AgentProvidersResponse,
   ProviderInstallStatus,
   ProviderModelsResponse,
@@ -7,8 +15,8 @@ import type {
   ProviderEffortTiersResponse,
   ModelQueryRequest,
   ProviderModelQueryResponse,
-} from '../contracts';
-import type { RequestAdapter } from '../types';
+} from '@plusplusoneplusplus/coc-client';
+import { HttpTransport, type RequestAdapter } from '@plusplusoneplusplus/coc-client';
 
 export interface ProviderInstallStatusResponse {
   status: ProviderInstallStatus;
@@ -22,7 +30,7 @@ export interface ProviderInstallResponse {
   message?: string;
 }
 
-export class AgentProvidersClient {
+export class RestAgentProvidersClient {
   constructor(private readonly transport: RequestAdapter) {}
 
   list(): Promise<AgentProvidersResponse> {
@@ -118,4 +126,8 @@ export class AgentProvidersClient {
       { method: 'POST', body: request },
     );
   }
+}
+
+export function restAgentProvidersFor(client: Pick<CocClient, 'options'>): RestAgentProvidersClient {
+  return new RestAgentProvidersClient(new HttpTransport(client.options));
 }

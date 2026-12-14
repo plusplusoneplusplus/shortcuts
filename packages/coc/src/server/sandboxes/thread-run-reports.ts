@@ -14,7 +14,7 @@
  */
 
 import { createHash } from 'node:crypto';
-import type { ProcessStore } from '@plusplusoneplusplus/forge';
+import type { AIProcess, ProcessStore } from '@plusplusoneplusplus/forge';
 import {
     buildDashboardChatReference,
     THREAD_RESULT_INSTRUCTIONS,
@@ -31,6 +31,27 @@ import type { ThreadRunReport, ThreadRunReportOutcome } from './remote-project-c
 
 const MAX_SUMMARY = 8_000;
 const MAX_NOTICE_SUMMARY = 1_000;
+
+/** Final text of the latest request; aggregated turn content can include progress. */
+export function threadRunSummary(process: Pick<AIProcess, 'conversationTurns'>): string {
+    const turns = process.conversationTurns ?? [];
+    for (let i = turns.length - 1; i >= 0; i--) {
+        const turn = turns[i];
+        if (turn.role === 'user') break;
+        if (turn.role !== 'assistant' || turn.displayOnly || turn.historical) continue;
+        // Do not fall back to an earlier message when the last response has no final text.
+        if (turn.streaming || turn.interrupted) return '';
+        if (!turn.timeline?.length) return turn.content.trim();
+        let text = '';
+        for (const item of turn.timeline) {
+            if (item.type === 'content') text += item.content ?? '';
+            else if (item.type === 'tool-start' || item.type === 'tool-complete'
+                || item.type === 'tool-failed' || item.type === 'steering') text = '';
+        }
+        return text.trim();
+    }
+    return '';
+}
 
 export function threadRunReceipt(report: ThreadRunReport): string {
     const { link } = report;

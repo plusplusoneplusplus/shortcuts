@@ -5,6 +5,7 @@
  */
 
 import { isRestoredRoute } from '../../layout/restoredRoute';
+import { latestConversationRun } from './latestConversationRun';
 import { useState, useEffect, useMemo, useCallback, useRef, useContext, cloneElement, type ReactNode } from 'react';
 import { createPortal } from 'react-dom';
 import { DockedStatusFooter } from '../../layout/DockedStatusFooter';
@@ -49,6 +50,7 @@ import { queueJobHash } from '../../queue/queueJobRoute';
 import { isQueueProcessId, toQueueProcessId, toTaskId } from '../../utils/queue-process-id';
 import { mergeCompactingConversations, isCompactingProcess } from './compacting-conversations';
 import { parseActivityDeepLink, parseTasksDeepLink, parseRalphSessionDeepLink } from '../../layout/Router';
+import { repoChatList } from '../../api/repoChatList';
 
 export interface RepoChatTabProps {
     workspaceId: string;
@@ -317,11 +319,7 @@ export function RepoChatTab({ workspaceId, sourceSelectionId, mode, layout, deta
 
     /** Match a task against selectedTaskId which may be a processId (queue_xxx). */
     function findBySelectedId(tasks: any[], selectedId: string): any | undefined {
-        return tasks.find((t: any) =>
-            t.id === selectedId ||
-            t.processId === selectedId ||
-            (!isQueueProcessId(t.id) && toQueueProcessId(t.id) === selectedId)
-        );
+        return latestConversationRun(tasks, selectedId);
     }
 
     // Track the selected task object for detail pane routing
@@ -348,7 +346,7 @@ export function RepoChatTab({ workspaceId, sourceSelectionId, mode, layout, deta
         if (unresolvedRemote) return;
         const request = ++historyGenerationRef.current;
         try {
-            const data = await cloneClient.workspaces.history(workspaceId, { limit: 100, offset }, { priority: 'high' });
+            const data = await repoChatList(cloneClient).history(workspaceId, { limit: 100, offset }, { priority: 'high' });
             if (request !== historyGenerationRef.current || ownerRef.current !== ownerKey) return;
             const items = withPendingChatStamps(data.history as ProcessHistoryItem[]);
             const nextHasMore = data.hasMore ?? false;
@@ -392,7 +390,7 @@ export function RepoChatTab({ workspaceId, sourceSelectionId, mode, layout, deta
                 : Promise.resolve(null);
             const [queueData, historyData, groupPinsData] = await Promise.all([
                 readWorkspaceQueue(client, workspaceId, refresh).catch(failed),
-                client.workspaces.history(workspaceId, { limit: 100, offset: 0 }, { priority: 'high' }).catch(failed),
+                repoChatList(client).history(workspaceId, { limit: 100, offset: 0 }, { priority: 'high' }).catch(failed),
                 groupPinsRequest,
             ]);
             if (generation !== fetchGenerationRef.current || ownerRef.current !== ownerKey) return;
@@ -1114,8 +1112,7 @@ export function RepoChatTab({ workspaceId, sourceSelectionId, mode, layout, deta
     // panel (mobile, or hosts such as My Work) the workflow pane stays in main.
     const panelHost = useUnifiedPanelHost();
     const ralphInPanel = !isMobile && panelHost !== null;
-    const findListTask = useCallback((id: string) => [...mergedRunning, ...queued, ...mergedHistory]
-        .find(t => t.id === id || t.processId === id || toQueueProcessId(t.id) === id), [mergedRunning, queued, mergedHistory]);
+    const findListTask = useCallback((id: string) => latestConversationRun([...mergedRunning, ...queued, ...mergedHistory], id), [mergedRunning, queued, mergedHistory]);
     const openRalphPanelTab = useCallback((sessionId: string, chatId: string | null) => {
         if (!panelHost) return;
         openRalphSessionPanelTab(panelHost.workspaceId, {

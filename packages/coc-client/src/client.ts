@@ -1,4 +1,4 @@
-import { AdminClient, AgentProvidersClient, ArtifactsClient, CanvasesClient, ExplorerClient, GitClient, LanguageServersClient, MemoryClient, MyWorkClient, NotesClient, PreferencesClient, ProcessesClient, PromptHistoryClient, PullRequestsClient, QueueClient, SchedulesClient, SeenStateClient, ServersClient, SyncClient, TaskGroupsClient, TasksClient, WorkItemsClient, WorkspacesClient } from './domains';
+import { AdminClient, ArtifactsClient, CanvasesClient, ExplorerClient, GitClient, LanguageServersClient, MemoryClient, NotesClient, PreferencesClient, ProcessesClient, PullRequestsClient, QueueClient, SchedulesClient, SeenStateClient, ServersClient, SyncClient, TasksClient, WorkItemsClient, WorkspacesClient } from './domains';
 import { HttpTransport, normalizeOptions } from './http';
 import { EventsClient } from './realtime';
 import type { CocClientOptions, CocRequestOptions, NormalizedCocClientOptions } from './types';
@@ -6,7 +6,6 @@ import type { CocClientOptions, CocRequestOptions, NormalizedCocClientOptions } 
 export class CocClient {
   readonly options: NormalizedCocClientOptions;
   readonly admin: AdminClient;
-  readonly agentProviders: AgentProvidersClient;
   readonly artifacts: ArtifactsClient;
   readonly canvases: CanvasesClient;
   readonly explorer: ExplorerClient;
@@ -16,18 +15,15 @@ export class CocClient {
   readonly notes: NotesClient;
   readonly preferences: PreferencesClient;
   readonly processes: ProcessesClient;
-  readonly promptHistory: PromptHistoryClient;
   readonly pullRequests: PullRequestsClient;
   readonly queue: QueueClient;
   readonly schedules: SchedulesClient;
   readonly seenState: SeenStateClient;
   readonly servers: ServersClient;
-  readonly taskGroups: TaskGroupsClient;
   readonly tasks: TasksClient;
   readonly workItems: WorkItemsClient;
   readonly workspaces: WorkspacesClient;
   readonly repos: WorkspacesClient;
-  readonly myWork: MyWorkClient;
   readonly sync: SyncClient;
   readonly events: EventsClient;
 
@@ -37,7 +33,6 @@ export class CocClient {
     this.options = normalizeOptions(options);
     this.transport = new HttpTransport(this.options);
     this.admin = new AdminClient(this.transport, this.options);
-    this.agentProviders = new AgentProvidersClient(this.transport);
     this.artifacts = new ArtifactsClient(this.transport);
     this.canvases = new CanvasesClient(this.transport);
     this.explorer = new ExplorerClient(this.transport);
@@ -47,18 +42,15 @@ export class CocClient {
     this.notes = new NotesClient(this.transport);
     this.preferences = new PreferencesClient(this.transport);
     this.processes = new ProcessesClient(this.transport, this.options);
-    this.promptHistory = new PromptHistoryClient(this.transport);
     this.pullRequests = new PullRequestsClient(this.transport, this.options);
     this.queue = new QueueClient(this.transport);
     this.schedules = new SchedulesClient(this.transport);
     this.seenState = new SeenStateClient(this.transport);
     this.servers = new ServersClient(this.transport);
-    this.taskGroups = new TaskGroupsClient(this.transport);
     this.tasks = new TasksClient(this.transport);
     this.workItems = new WorkItemsClient(this.transport);
     this.workspaces = new WorkspacesClient(this.transport);
     this.repos = this.workspaces;
-    this.myWork = new MyWorkClient(this.transport);
     this.sync = new SyncClient(this.transport);
     this.events = new EventsClient(this.options);
   }

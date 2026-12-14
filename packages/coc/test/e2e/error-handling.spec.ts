@@ -257,10 +257,10 @@ test.describe('Error Handling (008)', () => {
         await seedWorkspace(serverUrl, wsId, 'recover-repo');
 
         // First visit: intercept queue history API to fail. The chat list pulls
-        // the completed-tasks section from /api/workspaces/:id/history, so we
-        // fail that endpoint to simulate an init failure for the chat list.
-        await page.route('**/api/workspaces/*/history*', (route, req) => {
-            if (req.method() === 'GET') {
+        // the completed-tasks section from ChatService.ListChats, so we fail that
+        // RPC to simulate an init failure for the chat list.
+        await page.route('**/rpc/coc.v1.ChatService/ListChats', (route, req) => {
+            if (req.method() === 'POST') {
                 return route.fulfill({
                     status: 500,
                     contentType: 'application/json',
