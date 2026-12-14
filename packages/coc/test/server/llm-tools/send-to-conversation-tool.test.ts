@@ -24,7 +24,14 @@ import type {
 } from '../../../src/server/llm-tools/send-to-conversation-tool';
 import type { CreateTaskInput, ProcessStore } from '@plusplusoneplusplus/forge';
 import type { LaunchRalphFn } from '../../../src/server/ralph/ralph-launch-service';
-import { createWorkspaceDirectory, type WorkspaceDirectory } from '../../../src/server/servers/workspace-directory';
+import { createWorkspaceDirectory as createRealWorkspaceDirectory, type WorkspaceDirectory } from '../../../src/server/servers/workspace-directory';
+import { asRalphRpcServer } from '../helpers/ralph-rpc-remote';
+
+// Remote Ralph launches go over ChatService.StartRalph; these fakes model the
+// old REST wire, so StartRalph calls reach them translated (see helper).
+const createWorkspaceDirectory: typeof createRealWorkspaceDirectory = options => createRealWorkspaceDirectory({
+    ...options, ...(options.fetchImpl ? { fetchImpl: asRalphRpcServer(options.fetchImpl) } : {}),
+});
 
 function admissionCandidate(parent: string, workspace: string, call: string): string {
     const hex = createHash('sha256').update(JSON.stringify([parent, workspace, call])).digest('hex').slice(0, 32);
@@ -2279,5 +2286,62 @@ describe('createSendToConversationTool — project orchestrator threads', () => 
         expect(result.error).toContain('no remote URL');
         expect(result.error).toContain('ask before starting it on another machine or in place');
         expect(enqueueChat).not.toHaveBeenCalled();
+    });
+});
+
+describe('remote Ralph launch over ChatService.StartRalph', () => {
+    const args = { content: 'Interview the goal', mode: 'ralph' as const, entryPoint: 'grill' as const,
+        workspaceId: 'remote:srv-rpc:physical-target', provider: 'codex' as const };
+    function remote(fetchImpl: typeof fetch) {
+        const workspaceDirectory = createRealWorkspaceDirectory({ store: makeStore([]),
+            remoteServers: { list: () => [{ id: 'srv-rpc', label: 'target', kind: 'url', effectiveUrl: 'http://target:4000', status: 'online' } as any] }, fetchImpl });
+        return makeTool({ runtime: { workspaceDirectory } });
+    }
+
+    it('checks capabilities and launches through the RPC on current servers', async () => {
+        const fetchImpl = vi.fn(async (url: string, init?: RequestInit) => {
+            if (url.endsWith('/api/health')) return new Response(JSON.stringify({ serverIdentity: 'remote-installation' }));
+            const body = JSON.parse(String(init?.body ?? '{}'));
+            if (url.endsWith('/rpc/coc.v1.ChatService/StartRalph')) {
+                return new Response(JSON.stringify(body.capabilities ? { capabilities: { version: 1, grilling: true, approvedStart: true } }
+                    : { chatId: 'queue_rpc', sessionId: 'ralph-rpc', phase: 'grilling', repoId: 'physical-target' }));
+            }
+            throw new Error(`Unexpected request: ${url}`);
+        });
+        const { tool, enqueueChat } = remote(fetchImpl as any);
+        const result = asSuccess(await tool.handler(args, invocationStub));
+        expect(result).toMatchObject({ processId: 'queue_rpc', sessionId: 'ralph-rpc', phase: 'grilling' });
+        const rpcBodies = fetchImpl.mock.calls.filter(([url]) => String(url).endsWith('/StartRalph')).map(([, init]) => JSON.parse(String(init!.body)));
+        expect(rpcBodies[0]).toEqual({ capabilities: {} });
+        expect(rpcBodies[1].launch).toMatchObject({ goalSpec: 'Interview the goal', entryPoint: 'grill', repoId: 'physical-target', ai: { provider: 'codex' } });
+        expect(fetchImpl.mock.calls.some(([url]) => String(url).includes('/api/ralph-launch'))).toBe(false);
+        expect(enqueueChat).not.toHaveBeenCalled();
+    });
+
+    it('falls back to the old launch routes on servers without the RPC (plain 404)', async () => {
+        const fetchImpl = vi.fn(async (url: string) => {
+            if (url.endsWith('/api/health')) return new Response(JSON.stringify({ serverIdentity: 'remote-installation' }));
+            if (url.includes('/rpc/')) return new Response('', { status: 404 });
+            if (url.endsWith('/api/ralph-launch/capabilities')) return new Response(JSON.stringify({ version: 1, grilling: true }));
+            if (url.endsWith('/api/ralph-launch')) return new Response(JSON.stringify({ processId: 'queue_old', sessionId: 'ralph-old', phase: 'grilling' }));
+            throw new Error(`Unexpected request: ${url}`);
+        });
+        const { tool } = remote(fetchImpl as any);
+        const result = asSuccess(await tool.handler(args, invocationStub));
+        expect(result).toMatchObject({ processId: 'queue_old', sessionId: 'ralph-old' });
+        expect(fetchImpl.mock.calls.filter(([url]) => String(url).endsWith('/api/ralph-launch'))).toHaveLength(1);
+    });
+
+    it('does not fall back when StartRalph itself answers 404 (a Connect error)', async () => {
+        const fetchImpl = vi.fn(async (url: string, init?: RequestInit) => {
+            if (url.endsWith('/api/health')) return new Response(JSON.stringify({ serverIdentity: 'remote-installation' }));
+            const body = JSON.parse(String(init?.body ?? '{}'));
+            if (url.endsWith('/StartRalph') && body.capabilities) return new Response(JSON.stringify({ capabilities: { version: 1, grilling: true } }));
+            if (url.endsWith('/StartRalph')) return new Response(JSON.stringify({ code: 'not_found', message: 'nope' }), { status: 404 });
+            throw new Error(`Unexpected request: ${url}`);
+        });
+        const { tool } = remote(fetchImpl as any);
+        expect(await tool.handler(args, invocationStub)).toHaveProperty('error');
+        expect(fetchImpl.mock.calls.some(([url]) => String(url).includes('/api/ralph-launch'))).toBe(false);
     });
 });
