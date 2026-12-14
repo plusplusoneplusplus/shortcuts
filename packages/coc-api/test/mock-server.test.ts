@@ -725,6 +725,23 @@ describe('mock CoC server: chat parity features', () => {
         expect(messages.at(-1)?.usage?.outputTokens).toBeGreaterThan(0n);
     });
 
+    it('lists attachments without bytes on request and serves them by id', async () => {
+        const png = new Uint8Array([137, 80, 78, 71]);
+        const made = await chats().createChat({ text: 'look', attachments: [{ name: 'shot.png', mimeType: 'image/png', data: png }] });
+        const id = made.chat!.id;
+        await idle(id);
+        const { messages } = await chats().listMessages({ chatId: id, omitAttachmentData: true });
+        const mine = messages.find(m => m.attachments.length > 0)!;
+        expect(mine.attachments.map(a => [a.id, a.name, a.sizeBytes, a.data.length])).toEqual([['a1', 'shot.png', 4n, 0]]);
+        // Without the flag the bytes still come along, now with ids.
+        const full = (await chats().listMessages({ chatId: id })).messages.find(m => m.id === mine.id)!;
+        expect(full.attachments.map(a => [a.id, a.data.length])).toEqual([['a1', 4]]);
+        const { attachment } = await chats().getAttachment({ chatId: id, messageId: mine.id, attachmentId: 'a1' });
+        expect([...attachment?.data ?? []]).toEqual([...png]);
+        await expect(chats().getAttachment({ chatId: id, messageId: mine.id, attachmentId: 'a2' })).rejects.toMatchObject({ code: Code.NotFound });
+        await expect(chats().getAttachment({ chatId: id, messageId: 'nope', attachmentId: 'a1' })).rejects.toMatchObject({ code: Code.NotFound });
+    });
+
     it('accepts a message that is only attachments, but not an empty one', async () => {
         const png = new Uint8Array([137, 80, 78, 71]);
         const made = await chats().createChat({ text: '', attachments: [{ name: 'shot.png', mimeType: 'image/png', data: png }] });

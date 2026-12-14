@@ -1,5 +1,6 @@
 import { clone, create } from '@bufbuild/protobuf';
 import { limitPartToolOutput, limitToolOutputs } from '../tool-output';
+import { findAttachment, withAttachmentRefs } from '../attachments';
 import { timestampFromDate, type FieldMask } from '@bufbuild/protobuf/wkt';
 import { Code, ConnectError, type ConnectRouter, type ServiceImpl } from '@connectrpc/connect';
 import {
@@ -574,7 +575,15 @@ export function createMockServices(options: MockServiceOptions = {}) {
             store.chat(req.chatId);
             const newestFirst = store.data.messages.filter(m => m.chatId === req.chatId).reverse();
             const { items, next } = page(newestFirst, req.pageSize, req.pageToken);
-            return { messages: items.reverse().map(m => limitToolOutputs(m, req.toolOutputMaxBytes)), nextPageToken: next };
+            return { messages: items.reverse().map(m => withAttachmentRefs(limitToolOutputs(m, req.toolOutputMaxBytes), req.omitAttachmentData)), nextPageToken: next };
+        },
+        getAttachment: (req) => {
+            store.chat(req.chatId);
+            const message = store.data.messages.find(m => m.chatId === req.chatId && m.id === req.messageId);
+            if (!message) {throw new ConnectError(`message ${req.messageId} not found`, Code.NotFound);}
+            const attachment = findAttachment(message, req.attachmentId);
+            if (!attachment) {throw new ConnectError(`attachment ${req.attachmentId} not found`, Code.NotFound);}
+            return { attachment };
         },
         sendMessage: (req) => {
             const previous = store.sentFor(req.idempotencyKey);
@@ -737,7 +746,7 @@ export function createMockServices(options: MockServiceOptions = {}) {
         watchChat(req, context) {
             const target = store.chat(req.chatId);
             const sentMessages = new Set<string>();
-            const sendMessage = (m: Message): WatchChatResponse => { sentMessages.add(m.id); return { event: { case: 'message', value: limitToolOutputs(m, req.toolOutputMaxBytes) } } as WatchChatResponse; };
+            const sendMessage = (m: Message): WatchChatResponse => { sentMessages.add(m.id); return { event: { case: 'message', value: withAttachmentRefs(limitToolOutputs(m, req.toolOutputMaxBytes), req.omitAttachmentData) } } as WatchChatResponse; };
             return watch(store, context.signal, heartbeatMs, { event: { case: 'heartbeat', value: true } } as WatchChatResponse,
                 () => {
                     const first: WatchChatResponse[] = [{ event: { case: 'chat', value: target } } as WatchChatResponse];
