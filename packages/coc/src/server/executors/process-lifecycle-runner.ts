@@ -1145,7 +1145,10 @@ export class ProcessLifecycleRunner extends BaseExecutor {
                             logger.warn(LogCategory.AI, `Script title persistence failed for ${processId}: ${errMsg}`);
                         }
                     })();
-                } else {
+                } else if (isChatPayload(task.payload) || String(responseText).trim()) {
+                    // A chat with no reply (stopped early) is titled from the
+                    // user's text; other tasks still need a reply, since their
+                    // stored prompt is a placeholder.
                     setTimeout(() => this.onGenerateTitle(processId, combinedTurns), 0);
                 }
             } catch (err) {
