@@ -197,26 +197,6 @@ describe('WorkspacesClient mock server contract', () => {
     )));
   });
 
-  it('calls virtual workspace sync and summary routes', async () => {
-    mock = await startMockServer();
-    mock.on('POST', '/api/my-work/sync', {
-      body: { synced: true, date: 'May 2', actionItemCount: 1, followUpCount: 2 },
-    });
-    mock.on('POST', '/api/my-work/generate-summary', {
-      body: { generated: true, path: 'Weekly/2026-W18.md', completedCount: 1, inProgressCount: 2, waitingOnCount: 3 },
-    });
-    const client = createClient(mock);
-
-    await expect(client.repos.syncMyWork({ actionItems: ['Ship'], followUps: { Team: ['Review'] } })).resolves.toMatchObject({ actionItemCount: 1 });
-    await expect(client.repos.generateMyWorkSummary()).resolves.toMatchObject({ waitingOnCount: 3 });
-
-    expectJsonRequest(mock.requests[0], 'POST', '/api/my-work/sync', {
-      actionItems: ['Ship'],
-      followUps: { Team: ['Review'] },
-    });
-    expectEmptyJsonRequest(mock.requests[1], 'POST', '/api/my-work/generate-summary');
-  });
-
   it('propagates workspace error envelopes as CocApiError instances', async () => {
     mock = await startMockServer();
     mock.on('POST', '/api/workspaces', [
