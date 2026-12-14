@@ -1,0 +1,188 @@
+/**
+ * Sandboxes free their slot once their work is done: PRs a chat opened are
+ * recorded on the sandbox, and an idle sandbox whose PRs all merged or closed
+ * is closed (parked, branch kept). At a limit, finished sandboxes are closed
+ * first, and the refusal names the ones still holding a slot. Real Git behind
+ * test URLs, a mock process store.
+ */
+
+import { describe, it, expect, beforeEach, afterEach } from 'vitest';
+import * as fs from 'fs';
+import * as os from 'os';
+import * as path from 'path';
+import { execFileSync } from 'child_process';
+import { SandboxService, SandboxError, type SandboxGitRunner } from '../../../src/server/sandboxes/sandbox-service';
+import {
+    recordDetectedSandboxPullRequests,
+    recordSandboxPullRequests,
+    recordSandboxRepoPullRequest,
+} from '../../../src/server/sandboxes/sandbox-pr-record';
+import { createMockProcessStore, type MockProcessStore } from '../helpers/mock-process-store';
+
+function git(cwd: string, ...args: string[]): string {
+    return execFileSync('git', ['-C', cwd, ...args], { encoding: 'utf-8' }).replace(/\r?\n$/, '');
+}
+
+function makeRemote(root: string, name: string): string {
+    const work = path.join(root, `${name}-work`);
+    fs.mkdirSync(work, { recursive: true });
+    git(work, 'init', '-q', '-b', 'main');
+    git(work, 'config', 'user.email', 'test@test.com');
+    git(work, 'config', 'user.name', 'Test');
+    git(work, 'config', 'commit.gpgsign', 'false');
+    fs.writeFileSync(path.join(work, 'README.md'), `${name}\n`);
+    git(work, 'add', '-A');
+    git(work, 'commit', '-q', '-m', 'init');
+    const bare = path.join(root, `${name}.git`);
+    execFileSync('git', ['clone', '-q', '--bare', work, bare]);
+    return bare;
+}
+
+function commitIn(repoPath: string, file: string): void {
+    git(repoPath, 'config', 'user.email', 'test@test.com');
+    git(repoPath, 'config', 'user.name', 'Test');
+    git(repoPath, 'config', 'commit.gpgsign', 'false');
+    fs.writeFileSync(path.join(repoPath, file), 'change\n');
+    git(repoPath, 'add', '-A');
+    git(repoPath, 'commit', '-q', '-m', `add ${file}`);
+}
+
+const URL_APP = 'https://github.com/acme/app.git';
+const URL_LIB = 'https://github.com/acme/lib.git';
+const PR_APP = 'https://github.com/acme/app/pull/12';
+
+describe('sandbox auto-release', () => {
+    let tmp: string;
+    let remotes: Record<string, string>;
+    let store: MockProcessStore;
+    let service: SandboxService;
+    let states: Record<string, 'open' | 'draft' | 'merged' | 'closed'>;
+    let maxPerRepo: number;
+    let now: number;
+
+    beforeEach(() => {
+        tmp = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'sandbox-release-')));
+        remotes = { [URL_APP]: makeRemote(tmp, 'app'), [URL_LIB]: makeRemote(tmp, 'lib') };
+        store = createMockProcessStore();
+        states = {};
+        maxPerRepo = 5;
+        now = Date.parse('2026-12-14T10:00:00Z');
+        const runner: SandboxGitRunner = async (args, cwd) => execFileSync('git', ['-C', cwd, ...args.map(a => remotes[a] ?? a)], { encoding: 'utf-8' });
+        service = new SandboxService({
+            dataDir: path.join(tmp, 'data'), store, isEnabled: () => false, maxSandboxes: () => 10, maxPerRepo: () => maxPerRepo,
+            git: runner, now: () => new Date(now).toISOString(),
+            pullRequestState: async url => states[url] ?? 'open',
+        });
+    });
+
+    afterEach(() => fs.rmSync(tmp, { recursive: true, force: true, maxRetries: 5, retryDelay: 50 }));
+
+    async function make(urls: string[], title = 'Fix login') {
+        const sandbox = await service.create({ title, repos: urls.map(url => ({ url })) }, { local: true });
+        await service.waitForPrepared(sandbox.id);
+        return (await service.get(sandbox.id))!;
+    }
+
+    async function chat(id: string, workspaceId: string, extra: Record<string, unknown> = {}) {
+        await store.addProcess({ id, status: 'completed', startTime: new Date(now - 60_000), endTime: new Date(now - 30_000), metadata: { workspaceId }, ...extra } as never);
+    }
+
+    it('closes an idle sandbox once the PR its chat opened merges, keeping the branch and resolving the thread', async () => {
+        const sandbox = await make([URL_APP]);
+        commitIn(sandbox.repos[0].path, 'a.txt');
+        await chat('c1', sandbox.workspaceId);
+        expect(recordSandboxRepoPullRequest(store, sandbox.workspaceId, 'app', { url: PR_APP, id: 12 })).toBe(true);
+        expect((await service.get(sandbox.id))!.repos[0].pullRequest).toMatchObject({ url: PR_APP, id: 12, state: 'open' });
+
+        // Open PR: nothing to release.
+        await service.refreshPullRequestStates();
+        expect(await service.releaseFinished()).toEqual([]);
+
+        states[PR_APP] = 'merged';
+        await service.refreshPullRequestStates();
+        // A running chat (or one waiting on an answer) keeps it.
+        await store.updateProcess('c1', { status: 'running' } as never);
+        expect(await service.releaseFinished()).toEqual([]);
+        await store.updateProcess('c1', { status: 'completed', pendingAskUser: [{ id: 'q' }] } as never);
+        expect(await service.releaseFinished()).toEqual([]);
+        await store.updateProcess('c1', { pendingAskUser: [] } as never);
+
+        expect(await service.releaseFinished()).toEqual([sandbox.id]);
+        const closed = (await service.get(sandbox.id))!;
+        expect(closed.status).toBe('parked');
+        expect(fs.existsSync(sandbox.rootPath)).toBe(false);
+        expect(closed.chats?.[0].resolvedAt).toBeDefined();
+        const clone = path.join(service.sandboxesDir, 'repos', 'github.com', 'acme', 'app.git');
+        expect(git(clone, 'log', '-1', '--format=%s', sandbox.branch)).toBe('add a.txt');
+    });
+
+    it('keeps a sandbox whose other repo still holds work outside a PR', async () => {
+        const sandbox = await make([URL_APP, URL_LIB]);
+        commitIn(sandbox.repos[0].path, 'a.txt');
+        commitIn(sandbox.repos[1].path, 'b.txt');
+        await chat('c1', sandbox.workspaceId);
+        recordSandboxRepoPullRequest(store, sandbox.workspaceId, 'app', { url: PR_APP, id: 12 });
+        states[PR_APP] = 'closed';
+        await service.refreshPullRequestStates();
+        expect(await service.releaseFinished()).toEqual([]);
+    });
+
+    it('records PRs a chat opened with gh or the tool, newest per repo, matched by origin', async () => {
+        const sandbox = await make([URL_APP, URL_LIB]);
+        const turns = [{
+            role: 'assistant',
+            toolCalls: [
+                { id: 't1', name: 'bash', args: { command: 'gh pr create --fill' }, result: 'https://github.com/acme/app/pull/12\n', status: 'completed' },
+                { id: 't2', name: 'bash', args: { command: 'gh pr create --fill' }, result: 'https://github.com/acme/app/pull/15\n', status: 'completed' },
+                { id: 't3', name: 'create_pull_request', args: {}, result: JSON.stringify({ success: true, url: 'https://github.com/acme/lib/pull/3', id: 3 }), status: 'completed' },
+                { id: 't4', name: 'bash', args: { command: 'gh pr create --fill' }, result: 'https://github.com/other/thing/pull/9\n', status: 'completed' },
+            ],
+        }];
+        const reader = { getDatabase: () => store.getDatabase(), getConversationTurns: async () => turns as never };
+        expect(await recordDetectedSandboxPullRequests(reader, 'c1', sandbox.workspaceId)).toBe(2);
+        const repos = (await service.get(sandbox.id))!.repos;
+        expect(repos[0].pullRequest).toMatchObject({ url: 'https://github.com/acme/app/pull/15', id: 15, state: 'open' });
+        expect(repos[1].pullRequest).toMatchObject({ url: 'https://github.com/acme/lib/pull/3', id: 3 });
+
+        // Running again changes nothing; an older PR never replaces a newer one; other workspaces are ignored.
+        expect(await recordDetectedSandboxPullRequests(reader, 'c1', sandbox.workspaceId)).toBe(0);
+        expect(recordSandboxPullRequests(store, sandbox.workspaceId, [{ url: PR_APP, number: 12, provider: 'github', owner: 'acme', repo: 'app' }])).toBe(0);
+        expect(await recordDetectedSandboxPullRequests(reader, 'c1', 'ws-plain')).toBe(0);
+    });
+
+    it('does not let a restarted failed run hold the sandbox once the thread is resolved', async () => {
+        const sandbox = await make([URL_APP]);
+        await chat('old', sandbox.workspaceId, { status: 'failed', metadata: { workspaceId: sandbox.workspaceId, restartedAs: { processId: 'queue_new' } } });
+        const at = new Date(now).toISOString();
+        await chat('new', sandbox.workspaceId, { metadata: { workspaceId: sandbox.workspaceId, threadResolution: { resolved: true, at } } });
+        expect(await service.releaseFinished()).toEqual([sandbox.id]);
+    });
+
+    it('at the per-repo limit, closes finished sandboxes first, then names the ones holding a slot', async () => {
+        maxPerRepo = 1;
+        const done = await make([URL_APP], 'Merged work');
+        commitIn(done.repos[0].path, 'a.txt');
+        await chat('c1', done.workspaceId);
+        recordSandboxRepoPullRequest(store, done.workspaceId, 'app', { url: PR_APP, id: 12 });
+        states[PR_APP] = 'merged';
+        await service.refreshPullRequestStates();
+
+        // The finished sandbox is closed to make room.
+        const next = await make([URL_APP], 'Next task');
+        expect(next.status).toBe('ready');
+        expect((await service.get(done.id))!.status).toBe('parked');
+
+        await chat('c2', next.workspaceId);
+        now += 3 * 60 * 60 * 1000;
+        let refusal: SandboxError | undefined;
+        try {
+            await service.create({ repos: [{ url: URL_APP }] }, { local: true });
+        } catch (error) {
+            refusal = error as SandboxError;
+        }
+        expect(refusal?.status).toBe(429);
+        expect(refusal?.message).toContain('github.com/acme/app already has 1 sandboxes');
+        expect(refusal?.message).toContain(`- "Next task" (${next.id}): idle 3h, no PR`);
+        expect(refusal?.message).toContain('Resolve and close sandbox');
+    });
+});
