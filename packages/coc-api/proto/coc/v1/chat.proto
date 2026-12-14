@@ -48,6 +48,10 @@ service ChatService {
   rpc GetRalphSession(GetRalphSessionRequest) returns (GetRalphSessionResponse);
   rpc ListRalphSessions(ListRalphSessionsRequest) returns (ListRalphSessionsResponse);
   rpc RunRalphAction(RunRalphActionRequest) returns (RunRalphActionResponse);
+  // CompletePrompt suggests how to finish a prompt being typed (inline ghost
+  // text), from the user's earlier prompts or, if enabled, a model. Answers
+  // with an empty completion when nothing fits or promptAutocomplete is off.
+  rpc CompletePrompt(CompletePromptRequest) returns (CompletePromptResponse);
   // WatchChats streams changes to chats matching the filter: first every
   // matching chat, then `synced`, then each chat again whenever it changes,
   // and removals. Idle streams get a heartbeat every 15 seconds.
@@ -605,4 +609,26 @@ message CompactChatRequest {
 
 message CompactChatResponse {
   Chat chat = 1;
+}
+
+message CompletePromptRequest {
+  // What the user has typed so far.
+  string prefix = 1;
+  // Ground the suggestion in this project's or repo's history.
+  string project_id = 2;
+  // The chat being followed up, if any.
+  string chat_id = 3;
+  // "queue" (new chat) or "follow-up". Empty = either.
+  string surface = 4;
+  // "hybrid", "ai" or "history". Empty = the server default.
+  string mode = 5;
+}
+
+message CompletePromptResponse {
+  // Text to append after the prefix; empty = no suggestion.
+  string completion = 1;
+  // "ai" or "history".
+  string source = 2;
+  // For history: "initial" or "follow-up".
+  string history_source = 3;
 }

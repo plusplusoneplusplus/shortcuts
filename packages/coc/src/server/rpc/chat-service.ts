@@ -21,6 +21,7 @@ import type { ChatActions } from '../processes/chat-actions';
 import type { SkillOps } from '../skills/skill-ops';
 import type { RalphSessionOps } from '../ralph/ralph-session-ops';
 import { createRalphRpc } from './ralph-rpc';
+import type { PromptSuggestionOps } from '../processes/prompt-suggestion-ops';
 
 export interface ChatServiceDeps {
     /** Delay before the startup search warm-up; negative turns it off (tests). Default 15 s. */
@@ -43,6 +44,8 @@ export interface ChatServiceDeps {
     skills?: Pick<SkillOps, 'list'>;
     /** Ralph session reads and actions; the Ralph RPCs are Unimplemented without it. */
     ralphSessions?: RalphSessionOps;
+    /** Inline prompt completion for CompletePrompt; it answers no completion without it. */
+    promptSuggestions?: PromptSuggestionOps;
 }
 
 const UPDATE_ERROR_CODES: Record<ChatUpdateError['status'], Code> = { 400: Code.InvalidArgument, 404: Code.NotFound, 409: Code.FailedPrecondition };
@@ -698,6 +701,13 @@ export function registerChatService(router: ConnectRouter, deps: ChatServiceDeps
         async listCommands(req) {
             const repoId = req.chatId ? (await load(req.chatId)).chat.repoId : req.repoId;
             return { commands: commandsFor(deps.skills ? await deps.skills.list(repoId, false) : []) };
+        },
+
+        async completePrompt(req) {
+            const result = await deps.promptSuggestions?.complete({
+                prefix: req.prefix, workspaceId: req.projectId, processId: req.chatId, surface: req.surface, mode: req.mode,
+            });
+            return { completion: result?.completion ?? '', source: result?.source ?? '', historySource: result?.historySource ?? '' };
         },
 
         async compactChat(req) {
