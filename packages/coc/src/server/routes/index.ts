@@ -69,6 +69,8 @@ import { createLlmToolExtensions } from '../rpc/llm-tool-extensions';
 import { createLlmToolsConfigOps } from '../llm-tools/llm-tools-config-ops';
 import { registerMemoryRoutes } from '../memory/memory-routes';
 import { registerRepoRoutes } from '../repos/repo-routes';
+import type { FileServiceDeps } from '../rpc/file-service';
+import { createProjectFileOps, type ProjectFileOps } from '../workspaces/project-file-ops';
 import { registerInstructionRoutes } from '../skills/instruction-handler';
 import { registerProviderRoutes } from '../providers/provider-routes';
 import { registerAccountsRoutes } from '../accounts/accounts-routes';
@@ -304,6 +306,8 @@ export interface RpcRouteDeps {
     stats: StatsOps;
     promptSuggestions: PromptSuggestionOps;
     gitWrites: Pick<GitServiceDeps, 'bridge' | 'getGitWorktreeExecutionEnabled'>;
+    repoFiles: FileServiceDeps['repos'];
+    projectFiles: ProjectFileOps;
 }
 
 export function registerAllRoutes(routes: Route[], opts: RegisterRoutesOptions): { teamsMessagingManager: TeamsMessagingManager; whatsappMessagingManager: WhatsAppMessagingManager; workItemGitHubPullPoller: WorkItemGitHubPullPoller; workItemAzureBoardsPullPoller: WorkItemAzureBoardsPullPoller; autoPullManager: AutoPullManager; agentProvidersQuotaCache?: AgentProvidersQuotaCache; quotaPauseWatcher?: QuotaPauseWatcher; activeWorkspaceBackgroundRefresher: ActiveWorkspaceBackgroundRefresher; dreamIdleScheduler: DreamIdleScheduler; repoTreeService: RepoTreeService; startupReady: Promise<void>; teamsIc3OwnCommands?: ReturnType<typeof createTeamsIc3OwnCommandsRuntime>; teamsReactions?: { dispose(): Promise<void> }; canvasMutations: ReturnType<typeof registerCanvasRoutes>; remoteServerRuntime: RemoteServerSource; rpc: RpcRouteDeps } {
@@ -627,8 +631,7 @@ export function registerAllRoutes(routes: Route[], opts: RegisterRoutesOptions):
     registerApiRoutes(routes, store, bridge, dataDir, getWsServer, undefined, opts.resolvedConfig?.cron?.enabled ?? false, getLiveFeatureFlags, activeWorkspaceTracker, opts.toolInventoryStore, createCopilotMcpClient, mcpTokenStore, async workspaceId => { await chatWorkspacePreparer.prepare?.(workspaceId); });
     const repoTreeService = new RepoTreeService(dataDir, undefined, store);
     repoTreeService.trackWorkspaces(store);
-    registerRepoRoutes(routes, dataDir, repoTreeService, undefined, () =>
-        (opts.runtimeConfigService?.config ?? opts.resolvedConfig)?.features?.explorerDelete !== false);
+    registerRepoRoutes(routes, dataDir, repoTreeService);
     const pullRequestActions = createPullRequestActions(dataDir, repoTreeService, store);
     const remoteServerRuntime = registerRemoteServerRoutes(routes, {
         store: opts.remoteServerStore ?? new RemoteServerStore(store.getDatabase(), dataDir),
@@ -1539,6 +1542,11 @@ export function registerAllRoutes(routes: Route[], opts: RegisterRoutesOptions):
             workItems: workItemArea.ops,
             queue: queueOps,
             chatGroups: taskGroupService,
+            repoFiles: { tree: repoTreeService, isDeleteEnabled: () => (opts.runtimeConfigService?.config ?? opts.resolvedConfig)?.features?.explorerDelete !== false },
+            projectFiles: createProjectFileOps({
+                dataDir,
+                onPinsChanged: id => getWsServer()?.broadcastProcessEvent({ type: 'workspace-topology-changed', workspaceId: id, action: 'updated', timestamp: Date.now() }),
+            }),
             extensions: { dataDir, isEnabled: () => (opts.runtimeConfigService?.config ?? opts.resolvedConfig)?.plugins?.enabled === true, skills: createSkillOps({ store, dataDir }), mcp: createMcpExtensions(createMcpConfigOps({ store, dataDir, createCopilotMcpClient, mcpTokenStore })), llmTools: createLlmToolExtensions(createLlmToolsConfigOps({ store, dataDir, cronEnabled: opts.resolvedConfig?.cron?.enabled ?? false, getLiveFeatureFlags })) },
             projects: {
                 dataDir, store, onProjectCreated, exclusiveWriter: projectExclusiveWriter, remoteServers: remoteServerRuntime, chatList: chatListOps,

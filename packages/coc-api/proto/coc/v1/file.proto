@@ -100,6 +100,11 @@ message ListFilesRequest {
   Root root = 1;
   string path = 2;
   bool recursive = 3;
+  // Repo roots: also list this many levels below path (1-5, default 1),
+  // depth first with each folder before its contents.
+  int32 depth = 4;
+  // Repo roots: include files .gitignore hides.
+  bool show_ignored = 5;
 }
 
 message ListFilesResponse {
@@ -108,6 +113,14 @@ message ListFilesResponse {
   bool truncated = 2;
   // Where the root lives on the server, for display (notes settings).
   string root_path = 3;
+  // Project files: space the folder uses and what its disk has left.
+  FileStorage storage = 4;
+}
+
+message FileStorage {
+  int64 used_bytes = 1;
+  // Unset where the platform can't tell.
+  optional int64 free_bytes = 2;
 }
 
 message GetFileRequest {
@@ -176,6 +189,16 @@ message SearchFilesRequest {
   bool regex = 7;
   // Default 50 names or 200 lines, at most 500.
   int32 limit = 8;
+  // Repo roots: include files .gitignore hides.
+  bool show_ignored = 9;
+  // Repo content search: only Git-tracked files (FAILED_PRECONDITION when
+  // the server can't list them), plus untracked ones with include_untracked.
+  bool tracked_only = 10;
+  bool include_untracked = 11;
+  // Repo content search globs: a file must match one include (when any) and
+  // no exclude.
+  repeated string include = 12;
+  repeated string exclude = 13;
 }
 
 message FileSearchResult {
@@ -186,6 +209,14 @@ message FileSearchResult {
   string text = 3;
   // Ranges in text (a name match in a repo: ranges in path).
   repeated TextRange highlights = 4;
+  // Repo name matches: fuzzy score, higher is better (results are sorted).
+  double score = 5;
+  // Repo text matches: the lines around `line`, in file order.
+  repeated string before = 6;
+  repeated string after = 7;
+  // Repo text matches: set on each line of a match that crosses line breaks
+  // (a multi-line regex); every piece shares the id, unique within the path.
+  optional int32 group = 8;
 }
 
 message SearchFilesResponse {

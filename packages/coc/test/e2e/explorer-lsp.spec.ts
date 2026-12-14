@@ -947,9 +947,9 @@ test.describe('Explorer language support – TypeScript and definition features'
             const previewReadBlocked = new Promise<void>((resolve) => {
                 releasePreviewRead = resolve;
             });
-            await page.route(`**/api/repos/${WORKSPACE_ID}/blob?*`, async route => {
-                const url = new URL(route.request().url());
-                if (url.searchParams.get('path') === 'src/format.ts') {
+            await page.route('**/rpc/coc.v1.FileService/GetFile', async route => {
+                const read = route.request().postDataJSON() as { root?: { id?: string }; path?: string };
+                if (read.root?.id === WORKSPACE_ID && read.path === 'src/format.ts') {
                     await previewReadBlocked;
                 }
                 await route.continue();
@@ -1044,10 +1044,13 @@ test.describe('Explorer language support – TypeScript and definition features'
             await expectEditorTabs(page, [CPP_APP_TAB]);
 
             await page.waitForTimeout(1_100);
-            await page.route(`**/api/repos/${WORKSPACE_ID}/blob?*`, async route => {
-                const url = new URL(route.request().url());
-                if (url.searchParams.get('path') === 'src/second.cpp') {
-                    await route.fulfill({ status: 403, body: 'outside repository boundary' });
+            await page.route('**/rpc/coc.v1.FileService/GetFile', async route => {
+                const read = route.request().postDataJSON() as { root?: { id?: string }; path?: string };
+                if (read.root?.id === WORKSPACE_ID && read.path === 'src/second.cpp') {
+                    await route.fulfill({
+                        status: 403, contentType: 'application/json',
+                        body: JSON.stringify({ code: 'permission_denied', message: 'outside repository boundary' }),
+                    });
                     return;
                 }
                 await route.continue();

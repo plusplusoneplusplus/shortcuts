@@ -41,6 +41,7 @@ export * from './repo-chat-list-compat';
 export * from './skills-compat';
 export * from './mcp-compat';
 export * from './prompts-compat';
+export * from './files-compat';
 export * from './tasks-compat';
 export * from './work-items-compat';
 export * from './ralph-compat';

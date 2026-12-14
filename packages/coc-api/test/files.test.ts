@@ -20,7 +20,9 @@ describe('FileService on the mock server', () => {
         const nested = await files().listFiles({ root: repo, path: 'packages/coc-api/' });
         expect(nested.files.map(f => f.path)).toEqual(['packages/coc-api/src', 'packages/coc-api/README.md']);
         await expect(files().listFiles({ root: repo, path: 'nope' })).rejects.toMatchObject({ code: Code.NotFound });
-        await expect(files().listFiles({ root: repo, recursive: true })).rejects.toMatchObject({ code: Code.InvalidArgument });
+        const all = await files().listFiles({ root: repo, recursive: true });
+        expect(all.files.every(f => !f.isDir)).toBe(true);
+        expect(all.files.map(f => f.path)).toContain('packages/coc-api/README.md');
         expect((await files().getFile({ root: repo, path: 'media/logo.png' })).binary).toBe(true);
         expect((await files().getFile({ root: repo, path: 'README.md' })).content).toContain('#');
         const byName = await files().searchFiles({ root: repo, query: 'srvidx' });
