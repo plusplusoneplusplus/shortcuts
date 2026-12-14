@@ -97,6 +97,7 @@ export const LLM_TOOL_PARAMETER_SCHEMAS: Record<string, Record<string, unknown>>
         type: 'object',
         properties: {
             repositoryWorkspaceId: { type: 'string' },
+            repository: { type: 'string' },
             title: { type: 'string' },
             body: { type: 'string' },
             base: { type: 'string' },
