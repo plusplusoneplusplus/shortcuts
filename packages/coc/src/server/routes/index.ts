@@ -74,7 +74,6 @@ import type { FileServiceDeps } from '../rpc/file-service';
 import { createProjectFileOps, type ProjectFileOps } from '../workspaces/project-file-ops';
 import { registerInstructionRoutes } from '../skills/instruction-handler';
 import { registerProviderRoutes } from '../providers/provider-routes';
-import { registerAccountsRoutes } from '../accounts/accounts-routes';
 import { createPullRequestActions, warmPullRequestWorkspaceCache, type PullRequestActions } from '../repos/pr-routes';
 import { registerLogsRoutes } from '../logging/logs-routes';
 import { RepoTreeService } from '../repos/tree-service';
@@ -736,7 +735,6 @@ export function registerAllRoutes(routes: Route[], opts: RegisterRoutesOptions):
     };
     opts.setSendToConversationRuntime?.(sendToConversationRuntime);
     registerProviderRoutes(routes, dataDir);
-    registerAccountsRoutes(routes, dataDir);
     registerFreshChatTerminalRoutes(routes, undefined, {
         getProvider: resolveConcreteDefaultProvider,
     });
@@ -868,9 +866,11 @@ export function registerAllRoutes(routes: Route[], opts: RegisterRoutesOptions):
         wakeups: opts.wakeupStore && opts.wakeupExecutor ? { store: opts.wakeupStore, executor: opts.wakeupExecutor } : undefined,
     };
 
-    // MCP OAuth routes (feature-flagged via mcpOauth.enabled)
-    if (opts.mcpOauthManager) {
-        registerMcpOauthRoutes(routes, {
+    // MCP sign-in handlers (feature-flagged via mcpOauth.enabled): a private
+    // table ExtensionService runs in process (rpc/mcp-auth.ts), never on HTTP.
+    const mcpAuthRoutes: Route[] | undefined = opts.mcpOauthManager ? [] : undefined;
+    if (opts.mcpOauthManager && mcpAuthRoutes) {
+        registerMcpOauthRoutes(mcpAuthRoutes, {
             dataDir,
             startTeamsOAuth: (serverUrl, context) => teamsMessagingManager.startOAuth(serverUrl, context),
             cancelTeamsOAuth: requestId => teamsMessagingManager.cancelOAuth(requestId),
@@ -1566,7 +1566,7 @@ export function registerAllRoutes(routes: Route[], opts: RegisterRoutesOptions):
                 dataDir,
                 onPinsChanged: id => getWsServer()?.broadcastProcessEvent({ type: 'workspace-topology-changed', workspaceId: id, action: 'updated', timestamp: Date.now() }),
             }),
-            extensions: { dataDir, isEnabled: () => (opts.runtimeConfigService?.config ?? opts.resolvedConfig)?.plugins?.enabled === true, skills: createSkillOps({ store, dataDir }), mcp: createMcpExtensions(createMcpConfigOps({ store, dataDir, createCopilotMcpClient, mcpTokenStore })), llmTools: createLlmToolExtensions(createLlmToolsConfigOps({ store, dataDir, cronEnabled: opts.resolvedConfig?.cron?.enabled ?? false, getLiveFeatureFlags })) },
+            extensions: { dataDir, mcpAuthRoutes, isEnabled: () => (opts.runtimeConfigService?.config ?? opts.resolvedConfig)?.plugins?.enabled === true, skills: createSkillOps({ store, dataDir }), mcp: createMcpExtensions(createMcpConfigOps({ store, dataDir, createCopilotMcpClient, mcpTokenStore })), llmTools: createLlmToolExtensions(createLlmToolsConfigOps({ store, dataDir, cronEnabled: opts.resolvedConfig?.cron?.enabled ?? false, getLiveFeatureFlags })) },
             projects: {
                 dataDir, store, onProjectCreated, exclusiveWriter: projectExclusiveWriter, remoteServers: remoteServerRuntime, chatList: chatListOps,
                 onProjectChanged: (workspaceId, action) => {

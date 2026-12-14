@@ -5,6 +5,7 @@ import { isSkillId, isSkillKind, type MockSkillExtensions } from './mock-skills'
 import { createMockMcp, defaultMockMcp, isMcpId, type MockMcpExtensions } from './mock-mcp';
 import { createMockPrompts, isPromptId, type MockPromptExtensions } from './mock-prompts';
 import { createMockLlmTools, isLlmToolId, type MockLlmToolExtensions } from './mock-llm-tools';
+import { createMockMcpAuth } from './mock-mcp-auth';
 
 /** Overrides as the real store keeps them: plugin id -> on/off, per scope key. */
 export interface MockPluginEnablement {
@@ -92,6 +93,7 @@ export function createMockExtensionService(
         if (value === ExtensionSetting.UNSPECIFIED) {delete map[key];} else {map[key] = value === ExtensionSetting.ON;}
     };
     return {
+        ...createMockMcpAuth(),
         listExtensions: (req) => {
             const kinds = req.kinds.length ? req.kinds : [ExtensionKind.PLUGIN, ExtensionKind.MARKETPLACE];
             if (kinds.includes(ExtensionKind.MCP_SERVER)) {return mcp.list(req);}

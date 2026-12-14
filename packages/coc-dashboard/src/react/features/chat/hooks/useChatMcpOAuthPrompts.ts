@@ -1,11 +1,12 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import type { CocClient } from '@plusplusoneplusplus/coc-client';
 import type { McpOAuthPromptData } from './useChatSSE';
+import { mcpAuthRequest } from '../../../api/mcpAuth';
 
 /** Request IDs are retired for this mounted owner only; new IDs remain eligible. */
 export function useChatMcpOAuthPrompts(
     ownerKey: string,
-    client: Pick<CocClient, 'request'>,
+    client: Pick<CocClient, 'options'>,
     workspaceId: string | undefined,
     processId: string | null,
     available = true,
@@ -36,7 +37,7 @@ export function useChatMcpOAuthPrompts(
             return Promise.reject(new Error('Authentication request is no longer active'));
         }
         const query = new URLSearchParams({ workspaceId, processId });
-        return client.request(`${path}?${query}`, { ...options, timeoutMs: 15_000 });
+        return mcpAuthRequest(client)(`${path}?${query}`, { ...options, timeoutMs: 15_000 });
     }, [client, available, workspaceId, processId, scope]);
     const add = useCallback((prompt: McpOAuthPromptData) => {
         if (current.current !== scope || scope.retired.has(prompt.requestId)) return;

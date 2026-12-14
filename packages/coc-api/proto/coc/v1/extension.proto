@@ -97,6 +97,23 @@ service ExtensionService {
   // itself stays. An MCP server is removed from the config file that defines
   // it (FailedPrecondition when a member repo defines it).
   rpc DeleteExtension(DeleteExtensionRequest) returns (DeleteExtensionResponse);
+
+  // MCP server sign-ins (OAuth). A chat that needs one gets an
+  // McpAuthRequest; so does CreateMcpAuthRequest. Requests are filtered by
+  // repo_id / chat_id when given; Get, Update with retry and Delete with both
+  // set answer NotFound for a request of another chat.
+  rpc ListMcpAuthRequests(ListMcpAuthRequestsRequest) returns (ListMcpAuthRequestsResponse);
+  rpc GetMcpAuthRequest(GetMcpAuthRequestRequest) returns (GetMcpAuthRequestResponse);
+  // Starts signing in to one HTTP/SSE MCP server of the repo (or the global
+  // config). Answers already_authenticated when a valid token is cached.
+  // NotFound: unknown repo or server. InvalidArgument: a stdio server or one
+  // without a URL. Unavailable: no OAuth provider.
+  rpc CreateMcpAuthRequest(CreateMcpAuthRequestRequest) returns (CreateMcpAuthRequestResponse);
+  // Marks a request completed or failed. With retry the request completes
+  // and the chat's message that needed the sign-in is sent again.
+  // FailedPrecondition: a Teams sign-in that has not finished.
+  rpc UpdateMcpAuthRequest(UpdateMcpAuthRequestRequest) returns (UpdateMcpAuthRequestResponse);
+  rpc DeleteMcpAuthRequest(DeleteMcpAuthRequestRequest) returns (DeleteMcpAuthRequestResponse);
 }
 
 enum ExtensionKind {
@@ -479,3 +496,84 @@ message DeleteExtensionRequest {
 }
 
 message DeleteExtensionResponse {}
+
+enum McpAuthStatus {
+  MCP_AUTH_STATUS_UNSPECIFIED = 0;
+  MCP_AUTH_STATUS_PENDING = 1;
+  MCP_AUTH_STATUS_COMPLETED = 2;
+  MCP_AUTH_STATUS_FAILED = 3;
+}
+
+message McpAuthRequest {
+  string id = 1;
+  string server_name = 2;
+  string server_url = 3;
+  // Open it in a browser to sign in; empty when the provider gives none.
+  string authorization_url = 4;
+  // The chat that needed the sign-in, if any.
+  string chat_id = 5;
+  string repo_id = 6;
+  McpAuthStatus status = 7;
+  // Milliseconds since the epoch.
+  int64 created_at = 8;
+  int64 updated_at = 9;
+  string error = 10;
+}
+
+message ListMcpAuthRequestsRequest {
+  McpAuthStatus status = 1;
+  string repo_id = 2;
+  string chat_id = 3;
+}
+
+message ListMcpAuthRequestsResponse {
+  repeated McpAuthRequest requests = 1;
+}
+
+message GetMcpAuthRequestRequest {
+  string id = 1;
+  string repo_id = 2;
+  string chat_id = 3;
+}
+
+message GetMcpAuthRequestResponse {
+  McpAuthRequest request = 1;
+}
+
+message CreateMcpAuthRequestRequest {
+  string server_name = 1;
+  string repo_id = 2;
+  // Sign in again even when a token is cached.
+  bool force = 3;
+}
+
+message CreateMcpAuthRequestResponse {
+  // Empty when already_authenticated.
+  McpAuthRequest request = 1;
+  bool already_authenticated = 2;
+}
+
+message UpdateMcpAuthRequestRequest {
+  string id = 1;
+  // COMPLETED or FAILED.
+  McpAuthStatus status = 2;
+  string error = 3;
+  // Complete, then send the chat's message again.
+  bool retry = 4;
+  string repo_id = 5;
+  string chat_id = 6;
+}
+
+message UpdateMcpAuthRequestResponse {
+  McpAuthRequest request = 1;
+  // retry: the message was queued again.
+  bool retry_enqueued = 2;
+}
+
+message DeleteMcpAuthRequestRequest {
+  string id = 1;
+  string repo_id = 2;
+  string chat_id = 3;
+}
+
+message DeleteMcpAuthRequestResponse {}
