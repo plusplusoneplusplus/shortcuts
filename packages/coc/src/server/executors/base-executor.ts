@@ -20,7 +20,7 @@ import type { MidTurnTokenUsage } from '@plusplusoneplusplus/coc-agent-sdk';
 import type { SteeringBoundary } from '@plusplusoneplusplus/coc-client';
 import { currentChecklistStep, isChecklistToolName } from '@plusplusoneplusplus/coc-client';
 import { getLogger, LogCategory } from '@plusplusoneplusplus/coc-core';
-import { mergeConsecutiveContentItems } from '@plusplusoneplusplus/forge';
+import { mergeConsecutiveContentItems, getProcessInfo } from '@plusplusoneplusplus/forge';
 import { OutputFileManager } from '../processes/output-file-manager';
 import { detachOpenAskUserQuestions, hasLiveAskUser } from '../llm-tools/ask-user-resume';
 import type { LlmToolApprovalRecord } from './llm-tool-approval-gate';
@@ -131,7 +131,7 @@ export abstract class BaseExecutor {
      * Tells open pages when the card should go away.
      */
     protected async settlePendingAskUserAtTurnEnd(processId: string, keepOpen: boolean): Promise<void> {
-        const pending = (await this.store.getProcess(processId))?.pendingAskUser;
+        const pending = (await getProcessInfo(this.store, processId))?.pendingAskUser;
         if (!hasLiveAskUser(pending)) return;
         const kept = keepOpen ? detachOpenAskUserQuestions(pending) : [];
         await this.store.updateProcess(processId, { pendingAskUser: kept.length > 0 ? kept : undefined });
@@ -270,7 +270,7 @@ export abstract class BaseExecutor {
         if (!content) return;
         void (async () => {
             try {
-                const proc = await this.store.getProcess(processId);
+                const proc = await getProcessInfo(this.store, processId);
                 if (!proc) return;
                 const metadata: GenericProcessMetadata = {
                     type: proc.metadata?.type ?? taskType,

@@ -22,6 +22,7 @@ import * as os from 'os';
 import * as path from 'path';
 import { createExecutionServer } from '../../src/server/index';
 import type { ExecutionServer } from '@plusplusoneplusplus/coc-server';
+import { isQueueWireRequest, queueRequest } from '../helpers/queue-rpc-request';
 
 // ============================================================================
 // Helpers
@@ -31,6 +32,8 @@ function request(
     url: string,
     options: { method?: string; body?: string; headers?: Record<string, string> } = {}
 ): Promise<{ status: number; body: string }> {
+    // The queue read/control routes are gone: run the old wire over ChatService.
+    if (isQueueWireRequest(url, options.method)) {return queueRequest(url, url, options).then(r => Object.assign({ headers: {} }, r));}
     return new Promise((resolve, reject) => {
         const parsed = new URL(url);
         const req = http.request(

@@ -19,6 +19,7 @@ import { registerApiRoutes } from '../../src/server/core/api-handler';
 import type { Route } from '../../src/server/types';
 import { createMockProcessStore } from './helpers/mock-process-store';
 import type { MockProcessStore } from './helpers/mock-process-store';
+import { registerGitInfoRpcRoutes } from './helpers/git-info-rpc';
 
 // ── Mock git services ─────────────────────────────────────────────────────────
 
@@ -105,6 +106,7 @@ describe('POST /api/git-info/batch — workspace isolation', () => {
 
         const routes: Route[] = [];
         registerApiRoutes(routes, store);
+        registerGitInfoRpcRoutes(routes, { store });
         const handler = createRouter({ routes, spaHtml: '' });
         server = http.createServer(handler);
         await new Promise<void>((resolve) => {

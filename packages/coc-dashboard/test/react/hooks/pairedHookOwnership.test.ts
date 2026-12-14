@@ -219,7 +219,7 @@ describe('PR binding ownership', () => {
         rerender();
         await waitFor(() => expect(result.current.taskId).toBe('remote-chat'));
         await act(async () => { queued.resolve({ task: { id: 'old-chat' } }); await pending; });
-        expect(state.local.pullRequests.createChatBindingForOrigin).toHaveBeenCalledWith('gh_example_repo', '1', 'old-chat');
+        expect(state.local.pullRequests.createChatBindingForOrigin).toHaveBeenCalledWith('gh_example_repo', '1', 'old-chat', expect.objectContaining({ workspaceId: expect.any(String) }));
         expect(result.current.taskId).toBe('remote-chat');
         expect(localStorage.length).toBe(0);
     });

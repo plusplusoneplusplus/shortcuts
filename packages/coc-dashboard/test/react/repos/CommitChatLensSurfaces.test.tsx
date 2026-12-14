@@ -185,8 +185,8 @@ import { registerCloneBaseUrls, resetCloneRegistryForTests } from '../../../src/
 function makeCommitSource(overrides: Partial<DiffSource> = {}): DiffSource {
     return {
         label: 'Commit abc1234',
-        fileDiffUrl: (filePath: string) => `/diff/${filePath}`,
-        fullDiffUrl: () => '/diff',
+        fetchFileDiff: vi.fn(),
+        fetchFullDiff: vi.fn(),
         commentContext: (filePath: string) => ({
             repositoryId: 'ws1',
             filePath,

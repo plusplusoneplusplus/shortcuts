@@ -1,6 +1,6 @@
 /**
  * Pull requests bound to local chats, for the thread rows: one
- * `pull-request-chat-bindings` listing per repo origin of the listed chats'
+ * ListPullRequestChats call per repo origin of the listed chats'
  * workspaces, turned into chat id → [{ workspaceId, number }]. Repos with no
  * registered workspace, and listings that fail, add nothing.
  */
@@ -9,6 +9,7 @@ import { useReposOptional } from '../../contexts/ReposContext';
 import { getCocClientForWorkspace } from '../../repos/cloneRegistry';
 import { getWorkspaceSelectionId } from '../../repos/cloneIdentity';
 import { resolveRepoOriginScope } from '../../repos/originScope';
+import { prReads } from '../../api/pullRequests';
 
 export type ThreadPrBindings = ReadonlyMap<string, Array<{ workspaceId: string; number: string }>>;
 
@@ -31,8 +32,8 @@ export function useThreadPrBindings(workspaceIds: readonly string[], refreshKey:
         }
         let cancelled = false;
         Promise.all([...byOrigin].map(([originId, repo]) =>
-            getCocClientForWorkspace(getWorkspaceSelectionId(repo.workspace)).pullRequests
-                .listChatBindingsForOrigin(originId)
+            prReads(getCocClientForWorkspace(getWorkspaceSelectionId(repo.workspace)))
+                .listChatBindingsForOrigin(originId, { workspaceId: resolveRepoOriginScope(repo).workspaceId })
                 .then(response => ({ workspaceId: String(repo.workspace.id), bindings: response?.bindings ?? {} }))
                 .catch(() => null)))
             .then(results => {

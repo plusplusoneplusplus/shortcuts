@@ -4,7 +4,8 @@ import { Code, ConnectError, type ServiceImpl } from '@connectrpc/connect';
 import {
     AutoMergeState, CheckSchema, CheckState, ChecksState, Mergeability, PullRequestFilter, PullRequestSchema,
     PullRequestService, PullRequestState, ReviewThreadSchema, ReviewVote,
-    type Check, type PullRequest, type PullRequestCommit, type ReviewThread,
+    RecentPullRequestSchema, ReviewProgressSchema,
+    type Check, type PullRequest, type PullRequestChat, type PullRequestCommit, type RecentPullRequest, type ReviewProgress, type ReviewThread,
 } from '../gen/coc/v1/pull_request_pb';
 
 /** One mock pull request with everything PullRequestService can read about it. */
@@ -96,6 +97,14 @@ export function createMockPullRequestService(repos: Record<string, MockPullReque
         [PullRequestFilter.CLOSED]: [PullRequestState.CLOSED],
         [PullRequestFilter.ALL]: undefined,
     };
+    // Local state: chat bindings, review progress and recently opened, per repo.
+    const chats = new Map<string, PullRequestChat[]>();
+    const progress = new Map<string, ReviewProgress>();
+    const recent = new Map<string, RecentPullRequest[]>();
+    const positive = (number: number) => {
+        if (!(number > 0)) {throw new ConnectError('number is required', Code.InvalidArgument);}
+        return number;
+    };
     return {
         listPullRequests(req) {
             const states = wanted[req.filter];
@@ -130,7 +139,21 @@ export function createMockPullRequestService(repos: Record<string, MockPullReque
             return { threads: one(req.repoId, req.number).threads };
         },
         getPullRequestDiff(req) {
-            return { diff: one(req.repoId, req.number).diffs[req.path] ?? '' };
+            const pr = one(req.repoId, req.number);
+            const diff = pr.diffs[req.path] ?? '';
+            if (req.sides) {
+                if (!req.path) {throw new ConnectError('path is required with sides', Code.InvalidArgument);}
+                const fileName = req.path.split('/').pop() ?? req.path;
+                const side = (prefix: string, ref: string) => ({
+                    $typeName: 'coc.v1.PullRequestFileSide' as const, ref, exists: diff !== '',
+                    content: diff.split('\n').filter(l => l.startsWith(prefix) || l.startsWith(' ')).map(l => l.slice(1)).join('\n'),
+                });
+                return {
+                    diff: '', fullContextUnavailable: false, fullContextUnavailableReason: '',
+                    sides: { $typeName: 'coc.v1.PullRequestFileSides', path: req.path, fileName, language: '', base: side('-', pr.pullRequest.baseSha), head: side('+', pr.pullRequest.headSha), binary: false, tooLarge: false },
+                };
+            }
+            return { diff };
         },
         setAutoMerge(req) {
             const p = one(req.repoId, req.number).pullRequest;
@@ -139,6 +162,59 @@ export function createMockPullRequestService(repos: Record<string, MockPullReque
             }
             p.autoMerge = { $typeName: 'coc.v1.AutoMerge', state: req.enabled ? AutoMergeState.ARMED : AutoMergeState.OFF, mergeMethod: req.enabled ? req.mergeMethod : '', blockedReason: '' };
             return {};
+        },
+        listPullRequestChats(req) {
+            list(req.repoId);
+            return {
+                chats: (chats.get(req.repoId) ?? [])
+                    .filter(c => (!req.chatId || c.chatId === req.chatId) && (!req.number || c.number === req.number)),
+            };
+        },
+        updatePullRequestChat(req) {
+            list(req.repoId);
+            const number = positive(req.number);
+            const all = chats.get(req.repoId) ?? [];
+            const bound = all.find(c => c.number === number);
+            if (req.archiveBoundChat && req.chatId) {throw new ConnectError('archive_bound_chat unbinds; leave chat_id empty', Code.InvalidArgument);}
+            const rest = all.filter(c => c.number !== number);
+            if (req.chatId) {rest.push({ $typeName: 'coc.v1.PullRequestChat', number, chatId: req.chatId, createdAt: timestampFromDate(new Date()) });}
+            chats.set(req.repoId, rest);
+            return { archivedChatId: req.archiveBoundChat ? bound?.chatId ?? '' : '' };
+        },
+        getReviewProgress(req) {
+            list(req.repoId);
+            if (!req.headSha) {throw new ConnectError('head_sha is required', Code.InvalidArgument);}
+            return { progress: progress.get(`${req.repoId}|${positive(req.number)}|${req.headSha}`)
+                ?? create(ReviewProgressSchema, { repoId: req.repoId, number: req.number, headSha: req.headSha }) };
+        },
+        updateReviewProgress(req) {
+            const p = req.progress;
+            if (!p?.headSha) {throw new ConnectError('progress.head_sha is required', Code.InvalidArgument);}
+            list(p.repoId);
+            const stored = create(ReviewProgressSchema, { ...p, number: positive(p.number), updatedAt: timestampFromDate(new Date()) });
+            progress.set(`${p.repoId}|${p.number}|${p.headSha}`, stored);
+            return { progress: stored };
+        },
+        listRecentPullRequests(req) {
+            list(req.repoId);
+            return { pullRequests: recent.get(req.repoId) ?? [] };
+        },
+        updateRecentPullRequests(req) {
+            list(req.repoId);
+            const all = recent.get(req.repoId) ?? [];
+            if (req.change.case === 'add') {
+                const add = req.change.value;
+                const number = positive(add.number);
+                recent.set(req.repoId, [
+                    create(RecentPullRequestSchema, { ...add, repoId: req.repoId, number, openedAt: timestampFromDate(new Date()) }),
+                    ...all.filter(r => r.number !== number),
+                ].slice(0, 20));
+            } else if (req.change.case === 'remove') {
+                recent.set(req.repoId, all.filter(r => r.number !== req.change.value));
+            } else {
+                throw new ConnectError('add or remove is required', Code.InvalidArgument);
+            }
+            return { pullRequests: recent.get(req.repoId) ?? [] };
         },
     };
 }

@@ -22,7 +22,7 @@ import { getOrCreateServerIdentity } from './servers/server-identity';
 import { registerAllRoutes } from './routes/index';
 import { ProcessWebSocketServer, toProcessSummary } from './streaming/websocket';
 import { generateDashboardHtml } from './spa';
-import { getBundleETag } from './spa/html-template';
+import { getBundleETag, getDashboardBuildId } from './spa/html-template';
 import { generateIconSvg } from './spa/icon-template';
 import { DASHBOARD_DIST_DIR } from './spa/dashboard-dist';
 import type { ExecutionServerOptions, ExecutionServer, ServerCloseOptions } from './types';
@@ -90,7 +90,7 @@ import { createChatAutomations } from './rpc/chat-automations';
 import { registerFileService } from './rpc/file-service';
 import { createNotesFileOps } from './notes/notes-file-ops';
 import { registerGitService } from './rpc/git-service';
-import { originIdResolver, registerPullRequestService } from './rpc/pull-request-service';
+import { registerPullRequestService } from './rpc/pull-request-service';
 import { registerWorkItemService } from './rpc/work-item-service';
 import { createMyWorkOps } from './workspaces/my-work-ops';
 import { registerSandboxService } from './rpc/sandbox-service';
@@ -1024,7 +1024,9 @@ export async function createExecutionServer(options: ExecutionServerOptions = {}
         startProjectThread: sendToConversationRuntime?.projectThreads
             ? request => sendToConversationRuntime!.projectThreads!.start({ ...request, mode: request.mode === 'ask' ? 'ask' : 'autopilot' }) : undefined,
     });
-    const teamsChats = new TeamsChatsRuntime({ teams: teamsMessagingManager, dataDir });
+    const teamsMessagesEnabled = () => runtimeConfigService.config.features?.teamsMessages !== false;
+    const teamsChats = new TeamsChatsRuntime({ teams: teamsMessagingManager, dataDir, enabled: teamsMessagesEnabled() });
+    runtimeConfigService.onChange(() => teamsChats.setEnabled(teamsMessagesEnabled()));
     const notesFileOps = createNotesFileOps({ store, dataDir, searchService: notesSearchService });
     const handleRpc = createRpcHandler(router => {
         registerServerService(router, {
@@ -1035,11 +1037,13 @@ export async function createExecutionServer(options: ExecutionServerOptions = {}
             usageLimitAutoRetry: () => runtimeConfigService.config.chat?.usageLimitAutoRetry ?? true,
             dataDir,
             configFilePath: () => runtimeConfigService.configPath,
+            dashboardBuild: getDashboardBuildId,
+            chatCount: () => store.getProcessCount(),
             stats: rpcDeps.stats,
         });
         const projectRpc = registerProjectService(router, rpcDeps.projects);
-        const chatRpc = registerChatService(router, { dataDir, store, getLocalBaseUrl: () => localBaseUrl, pullRequests: createChatPullRequests({ store, dataDir }), chatUpdates: rpcDeps.chatUpdates, chatActions: rpcDeps.chatActions, chatSettings: rpcDeps.chatSettings, turnActions: rpcDeps.turnActions, repoChatHistory: rpcDeps.repoChatHistory, skills: rpcDeps.extensions.skills, promptSuggestions: rpcDeps.promptSuggestions, chatGroups: rpcDeps.chatGroups });
-        registerDocumentService(router, { store, getLocalBaseUrl: () => localBaseUrl, notes: notesFileOps });
+        const chatRpc = registerChatService(router, { dataDir, store, getLocalBaseUrl: () => localBaseUrl, pullRequests: createChatPullRequests({ store, dataDir }), chatUpdates: rpcDeps.chatUpdates, chatActions: rpcDeps.chatActions, chatSettings: rpcDeps.chatSettings, turnActions: rpcDeps.turnActions, repoChatHistory: rpcDeps.repoChatHistory, skills: rpcDeps.extensions.skills, promptSuggestions: rpcDeps.promptSuggestions, chatGroups: rpcDeps.chatGroups, queue: rpcDeps.queue });
+        registerDocumentService(router, { store, canvases: canvasMutations, notes: notesFileOps });
         registerAutomationService(router, { dataDir, store, manager: scheduleManager, chats: createChatAutomations(rpcDeps.chatAutomations), dreams: rpcDeps.dreams });
         const messagingRpc = registerMessagingService(router, teamsChats);
         router.service(EventService, createEventService({
@@ -1047,15 +1051,11 @@ export async function createExecutionServer(options: ExecutionServerOptions = {}
         }));
         registerFileService(router, { getLocalBaseUrl: () => localBaseUrl, notes: notesFileOps });
         registerGitService(router, { store, dataDir, getWsServer: () => wsServer, notesGitTimerManager, autoPullManager, ...rpcDeps.gitWrites });
-        registerPullRequestService(router, {
-            getLocalBaseUrl: () => localBaseUrl,
-            resolveOriginId: originIdResolver(repoTreeService, store),
-            actions: rpcDeps.pullRequestActions,
-        });
+        registerPullRequestService(router, { actions: rpcDeps.pullRequestActions });
         registerWorkItemService(router, { getLocalBaseUrl: () => localBaseUrl, myWork: createMyWorkOps(dataDir) });
         registerSandboxService(router, { getLocalBaseUrl: () => localBaseUrl });
         registerRemoteServerService(router, { getLocalBaseUrl: () => localBaseUrl });
-        registerAdminService(router, { getLocalBaseUrl: () => localBaseUrl });
+        registerAdminService(router, { getLocalBaseUrl: () => localBaseUrl, admin: rpcDeps.admin });
         registerSettingService(router, { ...rpcDeps.preferences, runtimeConfig: runtimeConfigService });
         registerExtensionService(router, rpcDeps.extensions);
         registerEnvironmentService(router, { dataDir, store, onProjectChanged: rpcDeps.projects.onProjectChanged });
@@ -1361,9 +1361,9 @@ export type { CoCExportPayload, ImportOptions } from './storage/export-import-ty
 export { EXPORT_SCHEMA_VERSION, validateExportPayload } from './storage/export-import-types';
 
 // Admin & tokens
-export { registerAdminRoutes, resetWipeToken, getBuiltInPrompts } from './admin/admin-handler';
+export { registerAdminRoutes, getBuiltInPrompts } from './admin/admin-handler';
 export type { AdminRouteOptions, BuiltInPrompt } from './admin/admin-handler';
-export { generateImportToken, generateWipeToken, importTokenManager, resetImportToken, wipeTokenManager, validateImportToken, validateWipeToken, TOKEN_EXPIRY_MS, TokenManager } from './admin/admin-handler';
+export { generateImportToken, importTokenManager, resetImportToken, validateImportToken, TOKEN_EXPIRY_MS, TokenManager } from './admin/admin-handler';
 
 // Scheduling
 export { ScheduleYamlPersistence } from './schedule/schedule-yaml-persistence';
@@ -1388,7 +1388,7 @@ export { createDiffCommentKind, DiffCommentsManager } from './tasks/comments/dif
 export { createCommentOps } from './comments/comment-ops';
 
 // Preferences
-export { registerPreferencesRoutes, readPreferences, writePreferences, validatePreferences } from './preferences-handler';
+export { readPreferences, writePreferences, validatePreferences } from './preferences-handler';
 export type { UserPreferences } from './preferences-handler';
 
 // Prompts

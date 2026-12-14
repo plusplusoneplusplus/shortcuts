@@ -7,6 +7,7 @@
 import { useEffect, useState } from 'react';
 import type { ArtifactSummary } from '@plusplusoneplusplus/coc-client';
 import { getSpaCocClient } from '../../api/cocClient';
+import { artifactsApi } from '../../api/canvases';
 
 const KIND_LABEL: Record<string, string> = { markdown: 'Document', code: 'Code', svg: 'Image', excalidraw: 'Drawing', html: 'Page', image: 'Image' };
 
@@ -31,7 +32,7 @@ export function useArtifacts(workspaceId: string | null, processId: string | und
     useEffect(() => {
         if (!workspaceId) { setList(null); return; }
         let cancelled = false;
-        getSpaCocClient().artifacts.list(workspaceId, processId ? { processId } : undefined)
+        artifactsApi(getSpaCocClient()).list(workspaceId, processId ? { processId } : undefined)
             .then(items => { if (!cancelled) setList(sortArtifacts(items)); })
             .catch(() => { if (!cancelled) setList(null); });
         return () => { cancelled = true; };

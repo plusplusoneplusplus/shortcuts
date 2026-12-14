@@ -1,5 +1,6 @@
 /** Owned-server running-work check, independent of Electron dialogs. */
 import type { ServerHandle } from './server-controller';
+import { readQueueCounts } from './queue-counts';
 
 export interface UpdateRestartOptions {
     server: Pick<ServerHandle, 'started' | 'url'> | null;
@@ -16,20 +17,12 @@ export async function confirmUpdateRestart(options: UpdateRestartOptions): Promi
     try {
         const signal = AbortSignal.timeout(10_000);
         // No repo filter: quitting our server affects every registered workspace.
-        const response = await (options.fetchFn ?? globalThis.fetch)(
-            new URL('/api/queue', options.server.url).href,
-            { signal, redirect: 'error' },
-        );
-        if (!response.ok) {
-            await response.body?.cancel();
-            throw new Error(`HTTP ${response.status}`);
-        }
-        const queue: unknown = await response.json();
+        const counts = await readQueueCounts(options.server.url, signal, options.fetchFn);
         signal.throwIfAborted();
-        if (!queue || typeof queue !== 'object' || !('running' in queue) || !Array.isArray(queue.running)) {
-            throw new Error('Invalid queue response: missing running tasks.');
+        if (!counts) {
+            throw new Error('Invalid queue response: missing queue stats.');
         }
-        count = queue.running.length;
+        count = counts.running;
     } catch (error) {
         // Unknown work must not be silently treated as an idle server.
         throw new Error(`Could not check running tasks before updating: ${error instanceof Error ? error.message : String(error)}`);

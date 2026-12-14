@@ -5,6 +5,7 @@ import * as os from 'os';
 import * as path from 'path';
 import { createRouter } from '../../../src/server/shared/router';
 import { registerCanvasRoutes } from '../../../src/server/canvas/canvas-routes';
+import { registerCanvasWireRoutes } from '../../helpers/canvas-wire-routes';
 import { CanvasStore } from '../../../src/server/canvas/canvas-store';
 import type { Route } from '../../../src/server/types';
 import type { ProcessWebSocketServer } from '../../../src/server/streaming/websocket';
@@ -48,13 +49,13 @@ function build(kustoEnabled: boolean) {
     const store = new CanvasStore(dataDir);
     const broadcastProcessEvent = vi.fn();
     const routes: Route[] = [];
-    registerCanvasRoutes(
+    registerCanvasWireRoutes(routes, registerCanvasRoutes(
         routes,
         dataDir,
         () => ({ broadcastProcessEvent } as unknown as ProcessWebSocketServer),
         undefined,
         () => kustoEnabled,
-    );
+    ));
     return { dataDir, store, handler: createRouter({ routes, spaHtml: '' }), broadcastProcessEvent };
 }
 

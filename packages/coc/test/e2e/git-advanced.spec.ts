@@ -20,6 +20,7 @@ import {
 import { seedWorkspace } from './fixtures/seed';
 import { gotoWorkspace } from './fixtures/remote-shell';
 import { useClassicDiffEngine } from './fixtures/diff-engine';
+import { routeRepoGit } from './fixtures/repo-git-rpc';
 import { legacyGitRoutes } from './fixtures/git-rpc';
 
 // ================================================================
@@ -54,27 +55,10 @@ test.describe('Git advanced — Branch file review', () => {
         await seedWorkspace(serverUrl, wsId, 'bid-repo');
 
         // The Git sub-tab is filtered out unless `gitInfo.isGitRepo` is true.
-        // Mock the per-workspace and batch git-info endpoints so the SPA
+        // Fake the repo's git summary (ProjectService.ListRepos) so the SPA
         // renders the Git tab even though the seeded workspace isn't backed
         // by a real git repo on disk.
-        await page.route(
-            (url: string) => new URL(url).pathname === '/api/git-info/batch',
-            (route) => route.fulfill({
-                status: 200,
-                contentType: 'application/json',
-                body: JSON.stringify({
-                    results: { [wsId]: { isGitRepo: true, branch: 'feature/test', dirty: false } },
-                }),
-            }),
-        );
-        await page.route(
-            (url: string) => new URL(url).pathname.endsWith(`/workspaces/${wsId}/git-info`),
-            (route) => route.fulfill({
-                status: 200,
-                contentType: 'application/json',
-                body: JSON.stringify({ isGitRepo: true, branch: 'feature/test', dirty: false }),
-            }),
-        );
+        await routeRepoGit(page, wsId, { branch: 'feature/test' });
 
         // Mock all git API endpoints
         await git.route(
@@ -257,27 +241,10 @@ test.describe('Git advanced — Branch large diff', () => {
         await useClassicDiffEngine(page);
 
         // The Git sub-tab is filtered out unless `gitInfo.isGitRepo` is true.
-        // Mock the per-workspace and batch git-info endpoints so the SPA
+        // Fake the repo's git summary (ProjectService.ListRepos) so the SPA
         // renders the Git tab even though the seeded workspace isn't backed
         // by a real git repo on disk.
-        await page.route(
-            (url: string) => new URL(url).pathname === '/api/git-info/batch',
-            (route) => route.fulfill({
-                status: 200,
-                contentType: 'application/json',
-                body: JSON.stringify({
-                    results: { [wsId]: { isGitRepo: true, branch: 'feature/big', dirty: false } },
-                }),
-            }),
-        );
-        await page.route(
-            (url: string) => new URL(url).pathname.endsWith(`/workspaces/${wsId}/git-info`),
-            (route) => route.fulfill({
-                status: 200,
-                contentType: 'application/json',
-                body: JSON.stringify({ isGitRepo: true, branch: 'feature/big', dirty: false }),
-            }),
-        );
+        await routeRepoGit(page, wsId, { branch: 'feature/big' });
 
         // Build a diff with > 500 lines
         const diffLines = [

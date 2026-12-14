@@ -31,6 +31,7 @@ import {
 } from 'react';
 import { CocClient, type RemoteServer } from '@plusplusoneplusplus/coc-client';
 import { getSpaCocClient, getSpaCocClientErrorMessage, toLegacyFetchInit } from '../api/cocClient';
+import { getServerInfo } from '../api/server';
 import { isDesktopShell } from '../hooks/ui/useDesktopShell';
 import { Spinner } from '../ui';
 import {
@@ -434,7 +435,7 @@ function EnabledAdminTargetProvider({ children }: { children: ReactNode }) {
         const probe = remoteAccess(endpoint, label, probeHooks);
         let serversEnabled = false;
         try {
-            const health = await probe.client.health.get();
+            const health = await getServerInfo(probe.client);
             if (!isCurrent()) return;
             if (server.serverIdentity && health.serverIdentity !== server.serverIdentity) {
                 fail(label, `${label} answered as a different server than the one registered. Check the connection on the Servers page.`);
@@ -545,7 +546,7 @@ function EnabledAdminTargetProvider({ children }: { children: ReactNode }) {
                 return;
             }
             try {
-                const health = await current.access.client.health.get();
+                const health = await getServerInfo(current.access.client);
                 if (sessionRef.current.id !== current.id) return;
                 if (server.serverIdentity && health.serverIdentity !== server.serverIdentity) {
                     setDegraded('The endpoint now answers as a different server. Choose the machine again.');

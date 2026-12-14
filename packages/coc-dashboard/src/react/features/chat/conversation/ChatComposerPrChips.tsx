@@ -28,12 +28,14 @@
  */
 import React, { useCallback, useRef, useState } from 'react';
 import { getCocClientForWorkspace } from '../../../repos/cloneRegistry';
+import { getWorkspaceIdFromSelectionId } from '../../../repos/cloneIdentity';
 import { ComposerPrChip } from './ComposerPrChip';
 import { ComposerPrFoldRow } from './ComposerPrFoldRow';
 import { partitionComposerPrChips, summarizeFoldedPrChips } from './composerPrChipFold';
 import { usePrChatStatusItems, type UsePrChatStatusItemsOptions } from './usePrChatStatusItems';
 import type { PrStatusCardItem } from './PrStatusCard';
 import { normalizeChatMode, type ChatMode } from '../../../repos/modeConfig';
+import { prReads } from '../../../api/pullRequests';
 
 export interface ChatComposerPrChipsProps extends UsePrChatStatusItemsOptions {
     /** Actual conversation mode, independent of any pinned Sentinel origin. */
@@ -76,8 +78,8 @@ export function ChatComposerPrChips(options: ChatComposerPrChipsProps) {
         // Best-effort and fully non-blocking: the chip is already hidden, so a
         // transport error (or a client without the route) must not surface here.
         try {
-            void getCocClientForWorkspace(workspaceId)
-                .pullRequests.deleteChatBindingForOrigin(item.originId, item.prId)
+            void prReads(getCocClientForWorkspace(workspaceId))
+                .deleteChatBindingForOrigin(item.originId, item.prId, { workspaceId: getWorkspaceIdFromSelectionId(item.repoId ?? workspaceId) })
                 ?.catch(() => {});
         } catch {
             /* ignore */

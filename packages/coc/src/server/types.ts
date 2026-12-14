@@ -36,7 +36,7 @@ export interface ServeCommandOptions {
     logLevel?: string;
     /** Directory for .ndjson log files. Defaults to <dataDir>/logs for serve. */
     logDir?: string;
-    /** Exit code to use when a restart is requested via POST /api/admin/restart (default: 75). */
+    /** Exit code to use when a restart is requested via AdminService.RestartServer (default: 75). */
     restartExitCode?: number;
     /** Container URL for call-home mode (agent connects outbound to container). */
     containerUrl?: string;

@@ -102,6 +102,10 @@ const healthResponse = (serverIdentity?: string): HealthResponse => ({
     ...(serverIdentity === undefined ? {} : { serverIdentity }),
 });
 
+/** The page-origin client's health fake (api/server's test shim reads `client.health.get`). */
+type HealthGet = (options?: { signal?: AbortSignal }) => Promise<HealthResponse>;
+const healthGet = () => (getCocClientFor() as unknown as { health: { get: HealthGet } }).health.get;
+
 function makeWorkspacesResponse(workspaces: any[]) {
     return { workspaces };
 }
@@ -221,7 +225,7 @@ describe('ReposContext', () => {
     beforeEach(() => {
         groupBadgeMocks.enabled = false;
         groupBadgeMocks.getRepoGroupChats.mockReset();
-        vi.spyOn(getCocClientFor().health, 'get').mockResolvedValue(healthResponse());
+        (getCocClientFor() as unknown as { health: { get: HealthGet } }).health = { get: vi.fn<HealthGet>().mockResolvedValue(healthResponse()) };
         vi.spyOn(getCocClientFor().workspaces, 'ralphAttention').mockResolvedValue({ count: 0 });
         vi.mocked(fetchUnseenCount).mockResolvedValue(0);
         webSocketMock.options = null;
@@ -259,7 +263,7 @@ describe('ReposContext', () => {
 
     it('observes page-origin identity separately from remote rows and publishes repo/group identities', async () => {
         let release!: (value: HealthResponse) => void;
-        const health = vi.mocked(getCocClientFor().health.get).mockImplementationOnce(() =>
+        const health = vi.mocked(healthGet()).mockImplementationOnce(() =>
             new Promise(resolve => { release = resolve; }));
         repositoryServiceMocks.listWorkspaces.mockResolvedValue([
             makeWorkspace('local'), { ...makeWorkspace('group-g'), virtual: true },
@@ -286,7 +290,7 @@ describe('ReposContext', () => {
 
     it('revokes old identity on reconnect and rejects superseded and disposed health observations', async () => {
         const pending: { signal: AbortSignal; release: (value: HealthResponse) => void }[] = [];
-        vi.mocked(getCocClientFor().health.get).mockImplementation(options =>
+        vi.mocked(healthGet()).mockImplementation(options =>
             new Promise(resolve => pending.push({ signal: options!.signal!, release: resolve })));
         repositoryServiceMocks.listWorkspaces.mockResolvedValue([makeWorkspace('local')]);
         const { unmount } = render(<ProviderWithPreselectedRepo repoId="local" />);
@@ -310,7 +314,7 @@ describe('ReposContext', () => {
 
     it.each([undefined, '', '   ', 'x'.repeat(513)])('keeps unidentified page-origin health %j unknown', async identity => {
         const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
-        vi.mocked(getCocClientFor().health.get).mockResolvedValue(healthResponse(identity));
+        vi.mocked(healthGet()).mockResolvedValue(healthResponse(identity));
         repositoryServiceMocks.listWorkspaces.mockResolvedValue([makeWorkspace('local')]);
         const { unmount } = render(<ProviderWithPreselectedRepo repoId="local" />);
         await waitFor(() => expect(getDashboardTopology().routes).toHaveLength(1));
@@ -321,7 +325,7 @@ describe('ReposContext', () => {
     });
 
     it('keeps page-origin ownership unknown after a failed reconnect without exposing error details', async () => {
-        vi.mocked(getCocClientFor().health.get).mockResolvedValueOnce(healthResponse('initial'))
+        vi.mocked(healthGet()).mockResolvedValueOnce(healthResponse('initial'))
             .mockRejectedValueOnce(new Error('private transport details'));
         const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
         repositoryServiceMocks.listWorkspaces.mockResolvedValue([makeWorkspace('local')]);
@@ -341,7 +345,7 @@ describe('ReposContext', () => {
         vi.useFakeTimers();
         const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
         let release!: (value: HealthResponse) => void;
-        const health = vi.mocked(getCocClientFor().health.get).mockImplementationOnce(() =>
+        const health = vi.mocked(healthGet()).mockImplementationOnce(() =>
             new Promise(resolve => { release = resolve; }));
         repositoryServiceMocks.listWorkspaces.mockResolvedValue([makeWorkspace('local')]);
         const { unmount } = render(<ProviderWithPreselectedRepo repoId="local" />);
@@ -362,7 +366,7 @@ describe('ReposContext', () => {
     it('clears the health deadline after successful observation', async () => {
         vi.useFakeTimers();
         const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
-        const health = vi.mocked(getCocClientFor().health.get).mockResolvedValue(healthResponse('origin'));
+        const health = vi.mocked(healthGet()).mockResolvedValue(healthResponse('origin'));
         repositoryServiceMocks.listWorkspaces.mockResolvedValue([makeWorkspace('local')]);
         const { unmount } = render(<ProviderWithPreselectedRepo repoId="local" />);
         try {

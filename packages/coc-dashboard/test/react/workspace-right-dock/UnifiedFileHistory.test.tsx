@@ -7,6 +7,7 @@ import '../language-servers/fileIdentityMock';
  *
  * @vitest-environment jsdom
  */
+import * as React from 'react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
 
@@ -60,25 +61,33 @@ vi.mock('../../../src/react/shared/file-viewer/MonacoFileEditor', () => ({
     MonacoFileEditor: () => <div data-testid="mock-monaco" />,
     getMonacoLanguage: () => 'plaintext',
 }));
+// The commit source's patch fetch echoes the URL it asked for.
 vi.mock('../../../src/react/repos/cloneRegistry', () => ({
     getCocClientForWorkspace,
+    requestForWorkspace: async (_ws: string, url: string) => ({ diff: url }),
     lookupCloneBaseUrl: () => null,
     resolveCloneRoute: () => ({ kind: 'local' }),
 }));
 vi.mock('../../../src/react/features/language-servers/languageServerClient',
     async () => await import('../language-servers/inertTransportMock'));
+function MockPatchUrl({ load, deps }: { load: () => Promise<{ diff: string }>; deps: string }) {
+    const [url, setUrl] = React.useState('');
+    // `load` is a fresh closure each render; `deps` (the file) decides when to reload.
+    React.useEffect(() => { void load().then(r => setUrl(r.diff)); }, [deps]);
+    return <span data-testid="mock-file-diff-url">{url}</span>;
+}
 // The Git tab's diff viewer has its own suites; here it only has to show which
 // file and patch URL the history handed it.
 vi.mock('../../../src/react/features/git/diff/FileDiffPanel', () => ({
     FileDiffPanel: ({ workspaceId, filePath, source, onBack }: {
         workspaceId: string;
         filePath: string;
-        source: { fileDiffUrl(path: string): string; routingTarget?: string | null };
+        source: { fetchFileDiff(path: string): Promise<{ diff: string }>; routingTarget?: string | null };
         onBack?: () => void;
     }) => (
         <div data-testid="mock-file-diff">
             <span data-testid="mock-file-diff-path">{workspaceId}:{filePath}</span>
-            <span data-testid="mock-file-diff-url">{source.fileDiffUrl(filePath)}</span>
+            <MockPatchUrl load={() => source.fetchFileDiff(filePath)} deps={filePath} />
             <button type="button" data-testid="mock-file-diff-back" onClick={onBack}>back</button>
         </div>
     ),
@@ -198,13 +207,14 @@ describe('file history in the right panel', () => {
         await act(async () => { fireEvent.click(await screen.findByTestId(`file-history-row-${commit(2).shortHash}`)); });
 
         expect(screen.getByTestId('mock-file-diff-path').textContent).toBe(`${WS}:src/app.ts`);
-        expect(screen.getByTestId('mock-file-diff-url').textContent).toContain(`/commits/${commit(2).hash}/files/src%2Fapp.ts/diff?oldPath=lib%2Fold%20app.ts`);
+        await waitFor(() => expect(screen.getByTestId('mock-file-diff-url').textContent).toContain(`/commits/${commit(2).hash}/files/src%2Fapp.ts/diff?oldPath=lib%2Fold%20app.ts`));
         expect(screen.getByTestId('file-history-diff-header').textContent).toContain('renamed from lib/old app.ts');
 
         await act(async () => { fireEvent.click(screen.getByTestId('mock-file-diff-back')); });
         await act(async () => { fireEvent.click(screen.getByTestId(`file-history-row-${commit(3).shortHash}`)); });
         // The root revision diffs the file under the name it had then.
         expect(screen.getByTestId('mock-file-diff-path').textContent).toBe(`${WS}:lib/old app.ts`);
+        await waitFor(() => expect(screen.getByTestId('mock-file-diff-url').textContent).toContain('/files/lib%2Fold%20app.ts/diff'));
         expect(screen.getByTestId('mock-file-diff-url').textContent).not.toContain('oldPath');
         expect(listFileHistory).toHaveBeenCalledTimes(1);
     });

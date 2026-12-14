@@ -7,6 +7,7 @@
 import { useCallback, useState } from 'react';
 import { useAppOptional } from '../contexts/AppContext';
 import type { RepoGroupMember } from './repoGroupService';
+import type { PersistedGitView } from '../features/git/repoGitTab/types';
 
 /** Members that can actually back a git panel: registered and present on disk. */
 export function healthyRepoGroupMembers(members: readonly RepoGroupMember[]): RepoGroupMember[] {
@@ -70,4 +71,32 @@ export function useRepoGroupGitMemberPreference(groupId: string): [string | null
         dispatch?.({ type: 'SET_REPO_GROUP_GIT_MEMBER', groupId, memberId });
     }, [dispatch, groupId]);
     return [app ? persisted : localPreferredId, setPreferred];
+}
+
+/**
+ * What each member's Git page last showed, per group (this session only), so
+ * switching back to a repo reopens its commit or diff instead of an empty
+ * detail. Keyed `<group workspace id>\n<member id>`.
+ */
+const rememberedMemberViews = new Map<string, PersistedGitView>();
+
+function memberViewKey(groupWorkspaceId: string, memberId: string): string {
+    return `${groupWorkspaceId}\n${memberId}`;
+}
+
+export function rememberRepoGroupGitView(groupWorkspaceId: string, memberId: string, view: PersistedGitView): void {
+    rememberedMemberViews.set(memberViewKey(groupWorkspaceId, memberId), view);
+}
+
+/**
+ * The view a switch to `memberId` lands on: what that repo last showed, or
+ * Branch changes on a first visit (the commit picker lives there).
+ */
+export function repoGroupGitLandingView(groupWorkspaceId: string, memberId: string): PersistedGitView {
+    return rememberedMemberViews.get(memberViewKey(groupWorkspaceId, memberId)) ?? { type: 'branch-range' };
+}
+
+/** Test hook: forget remembered member views. */
+export function _clearRepoGroupGitViews(): void {
+    rememberedMemberViews.clear();
 }
