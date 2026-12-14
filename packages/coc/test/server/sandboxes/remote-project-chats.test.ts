@@ -567,6 +567,53 @@ describe('remote project chats', () => {
             expect(reportRun.mock.calls[0][0]).toMatchObject({ outcome: 'failed', reason: 'Usage limit reached', summary: 'Partial work' });
         });
 
+        it('reports only the final message of a run with several assistant messages and prior history', async () => {
+            const { sandbox } = await startThread();
+            await finishRun(sandbox.workspaceId, 'Previous run result', '2026-12-14T00:00:00.000Z');
+            await finishRun(sandbox.workspaceId, "I'll inventory...", '2026-12-14T01:00:00.000Z');
+            const process = (await hostStore.getProcess('queue_task-1'))!;
+            const timestamp = new Date('2026-12-14T01:00:00.000Z');
+            const progress = 'Cleanup progress. '.repeat(1000);
+            await hostStore.updateProcess(process.id, { conversationTurns: [...process.conversationTurns!,
+                { role: 'assistant', content: 'Checking parked sandboxes.', timestamp, turnIndex: 4, timeline: [] },
+                { role: 'assistant', content: progress + 'Removed three parked sandboxes.', timestamp, turnIndex: 5,
+                    timeline: [
+                        { type: 'content', content: progress, timestamp },
+                        { type: 'tool-complete', timestamp },
+                        { type: 'content', content: 'Removed three parked sandboxes.', timestamp },
+                    ] },
+            ] });
+            await reporting.report();
+            await reporting.report();
+            expect(reportRun).toHaveBeenCalledTimes(1);
+            expect(reportRun.mock.calls[0][0]).toMatchObject({ outcome: 'completed', summary: 'Removed three parked sandboxes.' });
+        });
+
+        it('reports a tool-only failed follow-up without reusing the previous reply or preview', async () => {
+            const { sandbox } = await startThread();
+            await finishRun(sandbox.workspaceId, 'Previous run result', '2026-12-14T00:00:00.000Z');
+            await finishRun(sandbox.workspaceId, '', '2026-12-14T01:00:00.000Z', 'failed', 'Tool failed');
+            await reporting.report();
+            expect(reportRun.mock.calls[0][0]).toMatchObject({ outcome: 'failed', reason: 'Tool failed', summary: '' });
+        });
+
+        it.each(['running', 'completed'] as const)('waits when another run is %s between the listing and result read', async status => {
+            const { sandbox } = await startThread();
+            await finishRun(sandbox.workspaceId, 'Done', '2026-12-14T01:00:00.000Z');
+            const getHistory = hostStore.getProcessHistory;
+            const original = getHistory.getMockImplementation()!;
+            getHistory.mockImplementationOnce(async (...args) => {
+                await hostStore.updateProcess('queue_task-1', { status, endTime: new Date('2026-12-14T01:30:00.000Z') });
+                return original(...args);
+            });
+            await reporting.report();
+            expect(reportRun).not.toHaveBeenCalled();
+            await finishRun(sandbox.workspaceId, 'Next run done', '2026-12-14T02:00:00.000Z');
+            await reporting.report();
+            expect(reportRun).toHaveBeenCalledTimes(1);
+            expect(reportRun.mock.calls[0][0]).toMatchObject({ summary: 'Next run done', key: 'run:completed:2026-12-14T02:00:00.000Z' });
+        });
+
         it('does not watch threads no chat started, or links made before reporting existed', async () => {
             const { created } = await startThread(null);
             expect(created.report).toBeUndefined();
