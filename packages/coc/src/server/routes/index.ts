@@ -4,6 +4,7 @@
  */
 
 import { createChatReadOps, type ChatReadOps } from '../processes/chat-read-ops';
+import { createChatActivityWatch, type ChatActivityWatch } from '../rpc/chat-activity';
 import { EnvironmentStore } from '../environments/environment-store';
 import { getOrCreateServerIdentity } from '../servers/server-identity';
 import * as fs from 'fs';
@@ -300,6 +301,7 @@ export interface RpcRouteDeps {
     chatReads: ChatReadOps;
     queue: QueueOps;
     admin: AdminDataOps;
+    chatActivity: ChatActivityWatch;
     dreams: DreamOps;
     stats: StatsOps;
     promptSuggestions: PromptSuggestionOps;
@@ -1526,6 +1528,7 @@ export function registerAllRoutes(routes: Route[], opts: RegisterRoutesOptions):
             chatReads: createChatReadOps({ store, bridge, dataDir, botControlEnabled: () => getLiveFeatureFlags().botManagedConversationsEnabled === true }),
             admin: adminDataOps,
             gitWrites: { bridge, getGitWorktreeExecutionEnabled },
+            chatActivity: createChatActivityWatch({ store, botManagedConversationsEnabled: () => getLiveFeatureFlags().botManagedConversationsEnabled === true }),
             dreams: dreamOps,
             stats: statsOps,
             promptSuggestions,

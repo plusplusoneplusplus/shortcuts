@@ -22,7 +22,7 @@
  *   data-testid="composer-ctx-pct"  — percentage label
  */
 
-import { fakeChatProcess, routeChatTurns } from './fixtures/chat-rpc';
+import { fakeChatProcess, routeChatActivity, routeChatTurns } from './fixtures/chat-rpc';
 import * as fs from 'fs';
 import * as os from 'os';
 import * as path from 'path';
@@ -57,27 +57,9 @@ async function setupTaskInWorkspace(
 // ---------------------------------------------------------------------------
 
 /**
- * Build a synthetic SSE response body with a token-usage event.
- * The EventSource in ChatDetail listens for 'token-usage' events.
- */
-function buildSseWithTokens(sessionTokenLimit: number, sessionCurrentTokens: number): string {
-    const tokenData = JSON.stringify({
-        sessionTokenLimit,
-        sessionCurrentTokens,
-    });
-    return [
-        `event: token-usage`,
-        `data: ${tokenData}`,
-        ``,
-        // Do NOT send stream-end — keep the SSE stream alive so the component stays in running state
-        ``,
-    ].join('\n');
-}
-
-/**
  * Set up route mocks for a task to appear as 'running' and inject SSE token data.
  * - Mocks /api/queue/{taskId} to return status: 'running'
- * - Mocks /api/processes/queue_{taskId}/stream to inject token-usage events
+ * - Fakes the chat's live activity stream to inject token-usage events
  */
 async function mockRunningTaskWithTokens(
     page: Page,
@@ -125,19 +107,8 @@ async function mockRunningTaskWithTokens(
     });
     await routeChatTurns(page, processId, []);
 
-    // Mock the SSE stream with token-usage events
-    await page.route(`**/api/processes/${processId}/stream`, async (route: Route) => {
-        await route.fulfill({
-            status: 200,
-            contentType: 'text/event-stream; charset=utf-8',
-            headers: {
-                'Cache-Control': 'no-cache',
-                'Connection': 'keep-alive',
-                'X-Accel-Buffering': 'no',
-            },
-            body: buildSseWithTokens(sessionTokenLimit, sessionCurrentTokens),
-        });
-    });
+    // Live activity with token-usage events
+    await routeChatActivity(page, processId, [{ kind: 'token-usage', data: { sessionTokenLimit, sessionCurrentTokens } }]);
 }
 
 /** Navigate to a per-repo queue task chat view (Activity sub-tab deep link). */
