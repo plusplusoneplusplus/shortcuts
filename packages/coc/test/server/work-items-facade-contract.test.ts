@@ -1,9 +1,57 @@
+import * as fs from 'fs';
+import * as os from 'os';
+import * as path from 'path';
 import { afterEach, describe, expect, it } from 'vitest';
-import { WorkItemListView, WorkItemService, createCocClient, createCocTransport, createWorkItemsFacade } from '../../../coc-api/src';
-import { startContractHarness, type ContractHarness } from './server-harness';
+import { WorkItemListView, WorkItemService, createCocClient, createCocTransport, createWorkItemsFacade } from '@plusplusoneplusplus/coc-api';
+import type { ExecutionServer } from '@plusplusoneplusplus/coc-server';
+import { createExecutionServer } from '../../src/server/index';
+import { createProcessStore } from '../../src/config';
 
-// Work items are served only by WorkItemService; these flows run the
-// dashboard's REST-shaped facade against a real server.
+// The dashboard's REST-shaped work item facade (coc-api) against a real
+// server: work items are served only by WorkItemService.
+interface ContractHarness { server: ExecutionServer; close: () => Promise<void> }
+
+const unavailable = async () => { throw new Error('AI not available in contract tests'); };
+const stubAiService = {
+    isAvailable: async () => ({ available: false, error: 'stub' }),
+    clearAvailabilityCache: () => {},
+    listModels: async () => [],
+    sendMessage: unavailable,
+    transform: unavailable,
+    createClient: unavailable,
+    abortSession: async () => {},
+    steerSession: unavailable,
+    forkSession: unavailable,
+    hasKeptAliveSession: () => false,
+    canResumeSession: () => false,
+};
+
+async function startContractHarness(): Promise<ContractHarness> {
+    const dataDir = fs.mkdtempSync(path.join(os.tmpdir(), 'coc-work-items-facade-'));
+    const store = createProcessStore(dataDir, 'sqlite');
+    const server = await createExecutionServer({
+        port: 0,
+        host: '127.0.0.1',
+        dataDir,
+        store,
+        aiService: stubAiService as any,
+        queue: { autoStart: false },
+        fileConfig: {
+            queue: { autoStart: false },
+            terminal: { enabled: false },
+            skills: { autoUpdate: false, defaultSkills: [] },
+        },
+    } as Parameters<typeof createExecutionServer>[0]);
+    return {
+        server,
+        close: async () => {
+            await server.close();
+            (store as { close?: () => void }).close?.();
+            fs.rmSync(dataDir, { recursive: true, force: true });
+        },
+    };
+}
+
 const facadeFor = (h: ContractHarness) => createWorkItemsFacade(createCocClient(WorkItemService, createCocTransport({ baseUrl: h.server.url })));
 const rpcFor = (h: ContractHarness) => createCocClient(WorkItemService, createCocTransport({ baseUrl: h.server.url }));
 
