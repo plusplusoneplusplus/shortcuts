@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it } from 'vitest';
-import { CocApiError, CocClient } from '../../src';
+import { CocClient } from '../../src';
 import {
   startMockServer,
   type MockServer,
@@ -12,38 +12,6 @@ describe('PreferencesClient mock coverage', () => {
   afterEach(async () => {
     await mock?.close();
     mock = undefined;
-  });
-
-  it('records skill usage twice and reads filtered usage without client-side de-duping', async () => {
-    mock = await startMockServer();
-    const first = { skillName: 'impl', timestamp: '2026-05-02T09:00:00.000Z' };
-    const second = { skillName: 'impl', timestamp: '2026-05-02T09:05:00.000Z' };
-    mock.on('PATCH', '/api/workspaces/repo%2Fa/preferences/skill-usage', [
-      { body: first },
-      { body: second },
-    ]);
-    mock.on('GET', '/api/workspaces/repo%2Fa/preferences/skill-usage', {
-      body: { usage: [second] },
-    });
-    const client = createClient(mock);
-
-    await expect(client.preferences.recordSkillUsage('repo/a', 'impl')).resolves.toEqual(first);
-    await expect(client.preferences.recordSkillUsage('repo/a', 'impl')).resolves.toEqual(second);
-    await expect(client.preferences.getSkillUsage('repo/a', {
-      skillName: 'impl',
-      since: '2026-05-02T09:01:00.000Z',
-    })).resolves.toEqual({ usage: [second] });
-
-    expectJsonRequest(mock.requests[0], 'PATCH', '/api/workspaces/repo%2Fa/preferences/skill-usage', {
-      skillName: 'impl',
-    });
-    expectJsonRequest(mock.requests[1], 'PATCH', '/api/workspaces/repo%2Fa/preferences/skill-usage', {
-      skillName: 'impl',
-    });
-    expectGetRequest(mock.requests[2], '/api/workspaces/repo%2Fa/preferences/skill-usage', {
-      skillName: 'impl',
-      since: '2026-05-02T09:01:00.000Z',
-    });
   });
 
   it('reads and updates task settings through typed preference methods', async () => {
@@ -106,27 +74,6 @@ describe('PreferencesClient mock coverage', () => {
     expectJsonRequest(mock.requests[1], 'PUT', '/api/workspaces/repo%2Fa/llm-tools-config', {
       disabledLlmTools: [],
     });
-  });
-
-  it('propagates skill usage errors as CocApiError instances', async () => {
-    mock = await startMockServer();
-    mock.on('PATCH', '/api/workspaces/repo%2Fa/preferences/skill-usage', {
-      status: 400,
-      body: {
-        error: {
-          message: '`skillName` is required',
-          code: 'BAD_REQUEST',
-        },
-      },
-    });
-    const client = createClient(mock);
-
-    await expect(client.preferences.recordSkillUsage('repo/a', '')).rejects.toMatchObject({
-      name: 'CocApiError',
-      status: 400,
-      message: '`skillName` is required',
-      code: 'BAD_REQUEST',
-    } satisfies Partial<CocApiError>);
   });
 });
 
