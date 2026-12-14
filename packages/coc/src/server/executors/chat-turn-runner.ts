@@ -178,6 +178,8 @@ export interface ChatTurnSendOptionsInput {
      * provider's own plugin loading untouched.
      */
     pluginDirectories?: string[];
+    /** The chat's saved-environment variables and secrets (see `environments/chat-environment.ts`). */
+    environmentVariables?: Record<string, string>;
     /**
      * Resolved per-repo MCP allow-list. When present it is sent with
      * `loadDefaultMcpConfig: false` so disabled servers/tools never reach the
@@ -251,6 +253,7 @@ export function buildChatTurnSendOptions(input: ChatTurnSendOptionsInput): SendM
         skillDirectories: input.skillDirectories,
         disabledSkills: input.disabledSkills,
         ...(input.pluginDirectories ? { pluginDirectories: input.pluginDirectories } : {}),
+        ...(input.environmentVariables ? { environmentVariables: input.environmentVariables } : {}),
         ...(input.mcpServers ? { mcpServers: input.mcpServers, loadDefaultMcpConfig: false } : {}),
         onPermissionRequest: input.approvePermissions ? approveAllPermissions : undefined,
         onSessionCreated: input.onSessionCreated,

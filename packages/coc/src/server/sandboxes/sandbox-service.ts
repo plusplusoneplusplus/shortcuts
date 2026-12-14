@@ -45,11 +45,13 @@ import type {
     SandboxPullRequest,
     SandboxPullRequestState,
     SandboxRepo,
+    SandboxRepoRequest,
 } from '@plusplusoneplusplus/coc-client';
 import { isPullRequestSettled } from '@plusplusoneplusplus/coc-client';
 import { DocumentCollection } from '../storage/document-collection';
 import { PROJECT_INSTRUCTIONS_MAX_LENGTH } from '../workspaces/repo-group-workspace';
 import { createPullRequest, type CreatePullRequestInput, type CreatePullRequestResult } from '../git/create-pull-request-service';
+import { environmentRepoKey, type EnvironmentStore } from '../environments/environment-store';
 import { writeSandboxPrText, type SandboxPrText } from './sandbox-pr-text';
 
 export { SandboxError, matchesCopyPattern, parseRepoLimits, repoKey } from '@plusplusoneplusplus/coc-sandboxes';
@@ -75,6 +77,8 @@ export interface SandboxServiceOptions {
     git?: SandboxGitRunner;
     /** Runs a repo's setup command in its worktree (tests replace it). */
     runSetup?: SandboxSetupRunner;
+    /** This server's environments, for `CreateSandboxRequest.environmentId`. */
+    environments?: Pick<EnvironmentStore, 'get' | 'processEnv'>;
     /** This server's Git sign-ins for clone/fetch (GitHub, Azure DevOps). */
     credentials?: GitCredentialSource;
     /**
@@ -164,6 +168,7 @@ export class SandboxService {
             location: options.location,
             git: options.git,
             runSetup: options.runSetup,
+            setupEnv: async sandbox => sandbox.environmentId ? options.environments?.processEnv(sandbox.environmentId) : undefined,
             credentials: options.credentials,
             authHosts: ['github.com', 'dev.azure.com'],
             now: options.now,
@@ -209,6 +214,9 @@ export class SandboxService {
         const firstChat = rawFirstChat === undefined ? undefined : sanitizeFirstChat(rawFirstChat);
         if (firstChat && !this.options.startChat) {throw new SandboxError(400, 'This server cannot start chats in sandboxes');}
         const origin = sandboxRequest.origin ? sanitizeOrigin(sandboxRequest.origin) : undefined;
+        if (sandboxRequest.environmentId !== undefined) {
+            Object.assign(sandboxRequest, await this.withEnvironmentSetup(sandboxRequest));
+        }
         const sandbox = await this.manager.acquire(sandboxRequest, {
             ...(origin ? { origin } : {}),
             ...(options.local ? { local: true, copy: options.copy } : {}),
@@ -222,6 +230,22 @@ export class SandboxService {
             this.firstChatWaits.set(sandbox.id, wait);
         }
         return this.withFirstChat(sandbox);
+    }
+
+    /** Fill repos that name no setup command from the environment's per-repo setup. */
+    private async withEnvironmentSetup(request: Omit<CreateSandboxRequest, 'firstChat'>): Promise<Pick<CreateSandboxRequest, 'repos' | 'available' | 'environmentId'>> {
+        const id = typeof request.environmentId === 'string' ? request.environmentId.trim() : '';
+        if (!id) return { repos: request.repos, available: request.available, environmentId: undefined };
+        const environment = await this.options.environments?.get(id);
+        if (!environment) throw new SandboxError(400, `Environment '${id}' does not exist on this server`);
+        const fill = (repos: SandboxRepoRequest[] | undefined) => Array.isArray(repos)
+            ? repos.map(repo => {
+                if (!repo || typeof repo !== 'object' || typeof repo.url !== 'string' || repo.setupCommand) return repo;
+                const command = environment.repos[environmentRepoKey(repo.url)]?.command;
+                return command ? { ...repo, setupCommand: command } : repo;
+            })
+            : repos;
+        return { repos: fill(request.repos) as SandboxRepoRequest[], available: fill(request.available), environmentId: id };
     }
 
     /** Wait for a sandbox's background preparation (tests, shutdown). */

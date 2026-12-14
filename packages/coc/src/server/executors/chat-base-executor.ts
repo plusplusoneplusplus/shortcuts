@@ -77,6 +77,7 @@ import { resolveChatTurnPolicy } from './chat-turn-policy-resolver';
 import { assertIncomingImageFiles, assertChatImageTransport, assertCopilotImageModel, cleanupChatAttachmentTempDir, getChatImageAttachments } from './chat-image-policy';
 import { buildChatTurnSendOptions, buildMcpOAuthHandler } from './chat-turn-runner';
 import { chatPluginDirectories } from '../plugins';
+import { resolveChatEnvironmentVariables } from '../environments/chat-environment';
 import { resolveChatMcpServersForWorkspace } from './mcp-tool-enforcement';
 import { resolveRepoGroupChatContext, appendRepoGroupContext, persistRepoGroupContextOnUserTurn } from '../workspaces/repo-group-chat-context';
 import { resolveRemoteRepoRefsBlock, appendRemoteRepoRefs } from '../workspaces/remote-repo-refs';
@@ -278,6 +279,11 @@ export abstract class ChatBaseExecutor extends BaseExecutor {
             { projectId: workspaceId, chatId: processId },
             err => getLogger().warn(LogCategory.AI, `[ChatModeExecutor] Could not read CoC plugins; loading none: ${err instanceof Error ? err.message : String(err)}`),
         );
+    }
+    /** The chat's saved-environment variables (sandbox's environment, else its project's). */
+    protected async resolveChatEnvironmentVariables(workspaceId: string | undefined): Promise<Record<string, string> | undefined> {
+        if (!this.dataDir) return undefined;
+        return resolveChatEnvironmentVariables(this.store, this.dataDir, workspaceId);
     }
     /** The `dangerousCommandGuard.enabled` admin flag, read per turn. */
     protected get dangerousCommandGuardEnabled(): boolean { return this.queueConfig.getDangerousCommandGuard().enabled; }
@@ -1349,6 +1355,7 @@ export abstract class ChatBaseExecutor extends BaseExecutor {
                 workingDirectory,
             });
             const pluginDirectories = await this.resolveChatPluginDirectories(taskProvider, payload.workspaceId, processId);
+            const environmentVariables = await this.resolveChatEnvironmentVariables(payload.workspaceId);
 
             // Everything that is not first-turn-specific comes from the shared
             // builder; a first turn adds only its attachments. `timeoutMs` is
@@ -1377,6 +1384,7 @@ export abstract class ChatBaseExecutor extends BaseExecutor {
                     skillDirectories,
                     disabledSkills,
                     ...(pluginDirectories ? { pluginDirectories } : {}),
+                    ...(environmentVariables ? { environmentVariables } : {}),
                     mcpServers: resolvedMcpServers,
                     approvePermissions: this.approvePermissions,
                     ...(dangerousCommandGuard ? { dangerousCommandGuard } : {}),

@@ -10,6 +10,7 @@ import type { DescService } from '@bufbuild/protobuf';
 import type { Client } from '@connectrpc/connect';
 import { createCocClient, createCocTransport } from '@plusplusoneplusplus/coc-api';
 import { getApiBase } from '../utils/config';
+import { getCocClientFor } from './cocClient';
 
 /** `/api` → `''`, `https://m.test/api` → `https://m.test`, `/api/agent/a1` stays. */
 export function rpcBaseFromApiBase(apiBase: string): string {
@@ -28,4 +29,10 @@ export function createRpcClient<T extends DescService>(
         // Connect passes a URL string; bind so the scoped admin fetch keeps its selection.
         fetch: fetchImpl ? ((input, init) => fetchImpl(String(input), init)) as typeof fetch : undefined,
     }));
+}
+
+/** The RPC target for a server by its REST base URL (`undefined` = the connected server). */
+export function rpcTargetForBaseUrl(baseUrl?: string): { apiBase: string; fetch?: (url: string, init?: RequestInit) => Promise<Response> } {
+    const { baseUrl: base, apiBasePath, fetch } = getCocClientFor(baseUrl).options;
+    return { apiBase: `${base ?? ''}${apiBasePath ?? '/api'}`, fetch };
 }

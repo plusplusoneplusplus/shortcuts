@@ -16,6 +16,7 @@ import { createRouter } from '../../../src/server/shared/router';
 import { registerSandboxRoutes } from '../../../src/server/sandboxes/sandbox-routes';
 import { SandboxService, type SandboxGitRunner } from '../../../src/server/sandboxes/sandbox-service';
 import type { Route } from '../../../src/server/types';
+import { EnvironmentStore } from '../../../src/server/environments/environment-store';
 import { createMockProcessStore, type MockProcessStore } from '../helpers/mock-process-store';
 
 function git(cwd: string, ...args: string[]): string {
@@ -116,6 +117,29 @@ describe('repo sandbox host', () => {
         });
         expect(row.chats).toEqual([expect.objectContaining({ processId: 'queue_1', status: 'running' })]);
         expect(typeof row.activityAt).toBe('string');
+    });
+
+    it('prepares a sandbox from a saved environment: its setup commands with its variables and secrets', async () => {
+        const environments = new EnvironmentStore(dataDir);
+        const env = await environments.create({
+            name: 'Shop',
+            repos: { [URL_APP]: { command: 'npm ci' } },
+            variables: { STAGE: 'test' },
+            secrets: { API_KEY: 'k' },
+        });
+        const runs: Array<{ command: string; env?: Record<string, string> }> = [];
+        const withEnv = new SandboxService({
+            dataDir, store, isEnabled: () => true, maxSandboxes: () => 10,
+            git: async (args, cwd) => execFileSync('git', ['-C', cwd, ...args.map(arg => remotes[arg] ?? arg)], { encoding: 'utf-8' }),
+            runSetup: async (command, _cwd, setupEnv) => { runs.push({ command, env: setupEnv }); return { ok: true, output: '' }; },
+            environments,
+        });
+        const sandbox = await withEnv.create({ repos: [{ url: URL_APP }], available: [{ url: URL_LIB }], environmentId: env.id });
+        await withEnv.waitForPrepared(sandbox.id);
+        expect((await withEnv.get(sandbox.id))?.environmentId).toBe(env.id);
+        expect(runs).toEqual([{ command: 'npm ci', env: { STAGE: 'test', API_KEY: 'k' } }]);
+
+        await expect(withEnv.create({ repos: [{ url: URL_APP }], environmentId: 'env_000000' })).rejects.toMatchObject({ status: 400 });
     });
 
     it('adds an available repo on demand through POST /:id/repos', async () => {

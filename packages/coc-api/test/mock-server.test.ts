@@ -851,3 +851,17 @@ describe('mock CoC server: plugins and slash commands', () => {
         expect(messages.at(-1)?.parts[0].kind.value).toBe('Compacted the conversation, focusing on: keep the open questions');
     });
 });
+
+describe('mock EnvironmentService', () => {
+    it('lists, creates, updates and deletes saved environments', async () => {
+        const { createMockEnvironmentService, defaultMockEnvironments } = await import('../src/mock/mock-environments');
+        const svc = createMockEnvironmentService(defaultMockEnvironments()) as any;
+        expect((await svc.listSavedEnvironments({})).environments.map((e: any) => e.name)).toEqual(['Node app']);
+        const { environment } = await svc.createSavedEnvironment({ environment: { name: 'Py', repos: [], variables: {} }, secrets: { KEY: 'v' } });
+        expect(environment.secretNames).toEqual(['KEY']);
+        const { environment: updated } = await svc.updateSavedEnvironment({ environment: { id: environment.id, name: 'Python' }, updateMask: { paths: ['name'] }, setSecrets: {}, removeSecrets: ['KEY'] });
+        expect(updated).toMatchObject({ name: 'Python', secretNames: [] });
+        await svc.deleteSavedEnvironment({ id: environment.id });
+        expect(() => svc.getSavedEnvironment({ id: environment.id })).toThrow(/not found/);
+    });
+});
