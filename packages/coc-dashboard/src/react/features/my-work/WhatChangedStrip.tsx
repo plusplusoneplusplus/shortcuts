@@ -23,6 +23,7 @@
 import { useCallback, useEffect, useState } from 'react';
 import type { MyWorkTimelineEntry } from '@plusplusoneplusplus/coc-client';
 import { getSpaCocClient } from '../../api/cocClient';
+import { myWorkApi } from '../../api/myWork';
 
 const DISMISS_KEY = 'myWork.whatChanged.dismissed';
 
@@ -63,7 +64,7 @@ export function WhatChangedStrip({ workspaceId, active = true }: WhatChangedStri
         let cancelled = false;
         void (async () => {
             try {
-                const result = await getSpaCocClient().myWork.getTimeline();
+                const result = await myWorkApi(getSpaCocClient()).getTimeline();
                 if (cancelled) return;
                 setEntries(Array.isArray(result?.entries) ? result.entries : []);
                 setTotal(typeof result?.total === 'number' ? result.total : 0);

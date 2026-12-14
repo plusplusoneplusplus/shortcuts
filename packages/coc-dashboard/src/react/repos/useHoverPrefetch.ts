@@ -19,6 +19,7 @@ import { getCocClientFor, getSpaCocClient } from '../api/cocClient';
 import { getRepoSelectionId } from './cloneIdentity';
 import { useResolveCloneBaseUrl } from './cloneRouting';
 import type { RepoData } from './repoGrouping';
+import { repoChatList } from '../api/repoChatList';
 
 /** How long the pointer must rest before prefetching (skips pass-by hovers). */
 export const HOVER_PREFETCH_DELAY_MS = 150;
@@ -83,7 +84,7 @@ export function useHoverPrefetch(): (target: HoverPrefetchTarget) => HoverPrefet
         if ((lastPrefetchAt.get(key) ?? 0) > now - HOVER_PREFETCH_FRESH_MS) return;
         lastPrefetchAt.set(key, now);
 
-        void client.workspaces.history(workspaceId, { limit: 100, offset: 0 }, { priority: 'low' })
+        void repoChatList(client).history(workspaceId, { limit: 100, offset: 0 }, { priority: 'low' })
             .then(data => queueDispatch({
                 type: 'REPO_HISTORY_UPDATED', repoId: workspaceId, source,
                 items: data.history ?? [], hasMore: data.hasMore ?? false,

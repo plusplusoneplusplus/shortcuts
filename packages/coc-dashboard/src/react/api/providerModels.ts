@@ -64,7 +64,7 @@ export function toCatalogModel(m: Model): CatalogModel {
  * Run an RPC; on a server too old to have it (HTTP 404, which Connect reports as
  * Unimplemented) quietly use the REST route that server still has instead.
  */
-async function call<T>(
+export async function call<T>(
     target: ProviderRpcTarget | undefined,
     run: (client: ReturnType<typeof clientFor>) => Promise<T>,
     legacy: (rest: <R>(path: string, init?: { method: string; body: unknown }) => Promise<R>) => Promise<T>,

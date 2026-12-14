@@ -5,6 +5,7 @@ package coc.v1;
 import "coc/v1/common.proto";
 import "coc/v1/pull_request.proto";
 import "google/protobuf/field_mask.proto";
+import "google/protobuf/struct.proto";
 import "google/protobuf/timestamp.proto";
 
 // ChatService covers chats of every kind: plain chats, a project's chat and
@@ -39,9 +40,20 @@ service ChatService {
   // ListCommands lists the composer's slash commands for a chat (or a new chat
   // in a project or repo): built-in commands, then the skills it can use.
   rpc ListCommands(ListCommandsRequest) returns (ListCommandsResponse);
+  // ListRecentPrompts returns the first prompts of the project's recent
+  // chats, newest first and without repeats, for the composer's Up-arrow
+  // history. Any failure answers an empty list.
+  rpc ListRecentPrompts(ListRecentPromptsRequest) returns (ListRecentPromptsResponse);
+  // ListChatGroups lists the project's chat groups: the runs (Ralph loops,
+  // dreams, ...) that tie several chats together.
+  rpc ListChatGroups(ListChatGroupsRequest) returns (ListChatGroupsResponse);
   // CompactChat summarizes the chat's model context in place (the /compact
   // command). The transcript is kept and a notice is added.
   rpc CompactChat(CompactChatRequest) returns (CompactChatResponse);
+  // CompletePrompt suggests how to finish a prompt being typed (inline ghost
+  // text), from the user's earlier prompts or, if enabled, a model. Answers
+  // with an empty completion when nothing fits or promptAutocomplete is off.
+  rpc CompletePrompt(CompletePromptRequest) returns (CompletePromptResponse);
   // WatchChats streams changes to chats matching the filter: first every
   // matching chat, then `synced`, then each chat again whenever it changes,
   // and removals. Idle streams get a heartbeat every 15 seconds.
@@ -123,6 +135,68 @@ message Chat {
   // The chat folder (in its repo or project) the chat is filed in; empty
   // when it is in none.
   string folder_id = 23;
+  // Fields 24-34 are taken by other changes in flight; new fields start at 35.
+  // Raw process data for a dashboard row. Set only when the request asks for
+  // it (ListChatsRequest.include_detail).
+  ChatListDetail detail = 35;
+}
+
+// Raw process data behind a chat row, for clients (the dashboard) that show
+// more than the Chat fields. Fields 1-19 serve the repo chat list; 20+ are
+// filled by GetChat views.
+message ChatListDetail {
+  // Process type: chat, ralph, workflow, ...
+  string type = 1;
+  // Raw process status: queued, running, completed, failed, cancelled, ...
+  string status = 2;
+  google.protobuf.Timestamp ended_at = 3;
+  string error = 4;
+  int32 turn_count = 5;
+  string work_item_id = 6;
+  string plan_file_path = 7;
+  google.protobuf.Timestamp pinned_at = 8;
+  // When the user last saw the chat's finished turn; unset when never.
+  google.protobuf.Timestamp seen_at = 9;
+  // Set for an iteration of a Ralph session.
+  ChatRalphInfo ralph = 10;
+  ChatTaskGroup task_group = 11;
+  // Set while a Teams or WhatsApp bot controls the chat.
+  ChatBotControl bot_control = 12;
+  string prompt_preview = 13;
+  // The title the user set, empty when none (Chat.title is what to show).
+  string custom_title = 14;
+  string last_message_preview = 15;
+  // How a pinned chat runs in the queue (pinned rows only).
+  string execution_mode = 16;
+  string session_category = 17;
+  // The chat that started this one (send_message), for any chat kind.
+  string parent_process_id = 18;
+  // Raw chat mode string (ask, autopilot, plan, ralph, ...).
+  string mode = 19;
+}
+
+message ChatRalphInfo {
+  string session_id = 1;
+  // grilling, executing, awaiting-input or complete.
+  string phase = 2;
+  int32 current_iteration = 3;
+  string original_goal = 4;
+}
+
+message ChatTaskGroup {
+  string group_id = 1;
+  string group_type = 2;
+  string role = 3;
+  string item_key = 4;
+  string workspace_id = 5;
+}
+
+message ChatBotControl {
+  string state = 1;
+  // teams or whatsapp.
+  string source = 2;
+  string controller_label = 3;
+  string external_thread_url = 4;
 }
 
 enum ChatMode {
@@ -306,6 +380,17 @@ message ListChatsRequest {
   // Only pinned chats. With no project_id and no all_projects: the pinned
   // chats outside any project (an app's Pinned list).
   bool pinned_only = 9;
+  // One repo's chats; project_id and all_projects are ignored when set.
+  // With include_detail the order is most recent activity (pinned chats are
+  // not moved first), or newest pin first with pinned_only.
+  string repo_id = 10;
+  // Only finished chats the user has not seen since they finished.
+  bool unseen_only = 11;
+  // Only chats whose raw process status is one of these (completed, failed,
+  // cancelled, ...); empty = all.
+  repeated string status_in = 12;
+  // Fill Chat.detail on every row.
+  bool include_detail = 13;
 }
 
 message SearchChatsRequest {
@@ -599,4 +684,83 @@ message CompactChatRequest {
 
 message CompactChatResponse {
   Chat chat = 1;
+}
+
+message ListRecentPromptsRequest {
+  string project_id = 1;
+  // Default 50, at most 200.
+  int32 limit = 2;
+}
+
+message ListRecentPromptsResponse {
+  repeated string prompts = 1;
+}
+
+// One chat in a ChatGroup.
+message ChatGroupMember {
+  // The member's role in the run: generation, item, reduce, iteration, ...
+  string role = 1;
+  // Empty while the member is still queued.
+  string chat_id = 2;
+  // The queue task, while there is no chat yet.
+  string task_id = 3;
+  // Stable per-item key (a Ralph iteration index, ...).
+  string item_key = 4;
+  // Ordering hint within the group; absent when unordered.
+  optional int32 member_index = 5;
+  google.protobuf.Timestamp linked_at = 6;
+}
+
+message ChatGroup {
+  string id = 1;
+  string project_id = 2;
+  // ralph, dream, ... (open-ended).
+  string type = 3;
+  string title = 4;
+  // draft, running, completed, failed or cancelled.
+  string status = 5;
+  // Linkage only (dream internals and the like): not shown as a group.
+  bool hidden = 6;
+  // The visible chat that started the run.
+  string origin_chat_id = 7;
+  google.protobuf.Timestamp created_at = 8;
+  google.protobuf.Timestamp updated_at = 9;
+  google.protobuf.Timestamp completed_at = 10;
+  int32 member_count = 11;
+  repeated ChatGroupMember members = 12;
+  // Type-specific summary (itemCount, detailStatus, loopCount, ...).
+  google.protobuf.Struct extra = 13;
+}
+
+message ListChatGroupsRequest {
+  string project_id = 1;
+  // Only this type; empty = all.
+  string type = 2;
+  bool include_hidden = 3;
+}
+
+message ListChatGroupsResponse {
+  repeated ChatGroup groups = 1;
+}
+
+message CompletePromptRequest {
+  // What the user has typed so far.
+  string prefix = 1;
+  // Ground the suggestion in this project's or repo's history.
+  string project_id = 2;
+  // The chat being followed up, if any.
+  string chat_id = 3;
+  // "queue" (new chat) or "follow-up". Empty = either.
+  string surface = 4;
+  // "hybrid", "ai" or "history". Empty = the server default.
+  string mode = 5;
+}
+
+message CompletePromptResponse {
+  // Text to append after the prefix; empty = no suggestion.
+  string completion = 1;
+  // "ai" or "history".
+  string source = 2;
+  // For history: "initial" or "follow-up".
+  string history_source = 3;
 }

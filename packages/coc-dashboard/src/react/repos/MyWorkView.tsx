@@ -20,7 +20,6 @@ import { useMyWorkTodayViewEnabled } from '../hooks/feature-flags/useMyWorkToday
 import { useBreakpoint } from '../hooks/ui/useBreakpoint';
 import { useApp } from '../contexts/AppContext';
 import type { RepoData } from './repoGrouping';
-import { generateMyWorkSummary, syncMyWork } from './repositoryService';
 import { VirtualWorkspaceInlineHeader } from '../features/remote-shell/VirtualWorkspaceInlineHeader';
 import { VirtualWorkspaceMobileTabBar } from '../features/remote-shell/VirtualWorkspaceMobileTabBar';
 import type { VirtualWorkspaceHeaderConfig } from '../features/remote-shell/virtualWorkspaceHeader';
@@ -50,37 +49,7 @@ export const MY_WORK_HEADER_CONFIG: VirtualWorkspaceHeaderConfig = {
     label: 'My Work',
     testIdPrefix: 'my-work',
     tabs: MY_WORK_TABS,
-    actions: [
-        {
-            key: 'sync',
-            testId: 'my-work-sync-btn',
-            title: 'Sync action items and follow-ups from Work IQ',
-            idleLabel: '🔄 Sync Work IQ',
-            busyLabel: '⏳ Syncing…',
-            errorLabel: 'Sync failed',
-            run: async () => {
-                const result = await syncMyWork();
-                const count = (result.actionItemCount ?? 0) + (result.followUpCount ?? 0);
-                return count > 0 ? `Synced ${count} items` : 'No new items';
-            },
-        },
-        {
-            key: 'generate',
-            testId: 'my-work-generate-btn',
-            title: 'Generate a weekly summary from your notes and cross-repo activity',
-            idleLabel: '📝 Generate Summary',
-            busyLabel: '⏳ Generating…',
-            errorLabel: 'Generation failed',
-            run: async () => {
-                const result = await generateMyWorkSummary();
-                if (result.path) {
-                    location.hash = `#repos/${MY_WORK_WORKSPACE_ID}/notes/${encodeURIComponent(result.path)}`;
-                    return `Summary saved to ${result.path}`;
-                }
-                return null;
-            },
-        },
-    ],
+    actions: [],
 };
 
 /**

@@ -1,9 +1,10 @@
 /**
- * useAgentProviders — fetches live agent provider status from GET /api/agent-providers.
+ * useAgentProviders — fetches live agent provider status over ProviderService.
  * Copilot is always available; optional providers depend on admin config + SDK availability.
  */
 import { useState, useEffect, useCallback } from 'react';
 import { getCocClientFor, getSpaCocClient, getSpaCocClientErrorMessage } from '../api/cocClient';
+import { agentProvidersApi } from '../api/agentProviders';
 import type { AgentProviderStatus } from '@plusplusoneplusplus/coc-client';
 
 export type { AgentProviderStatus };
@@ -41,7 +42,7 @@ export function useAgentProviders(baseUrl?: string): UseAgentProvidersResult {
     const load = useCallback(() => {
         setLoading(true);
         setError(null);
-        (baseUrl ? getCocClientFor(baseUrl) : getSpaCocClient()).agentProviders.list()
+        agentProvidersApi(baseUrl ? getCocClientFor(baseUrl) : getSpaCocClient()).list()
             .then((data) => {
                 if (data?.providers && data.providers.length > 0) {
                     setProviders(data.providers);

@@ -24,8 +24,6 @@ tags:
     description: Per-process read/unread (seen/unseen) tracking
   - name: pin-archive
     description: Pin and archive management for processes
-  - name: stats
-    description: Token usage statistics
   - name: explorer
     description: Workspace file browsing and guarded mutations
 
@@ -697,27 +695,6 @@ paths:
 
   # ── Pin/Archive ─────────────────────────────────────────────
 
-  /api/workspaces/{id}/pinned:
-    get:
-      tags: [pin-archive]
-      operationId: getPinnedProcesses
-      summary: List pinned processes for a workspace
-      parameters:
-        - $ref: '#/components/parameters/WorkspaceId'
-      responses:
-        '200':
-          description: Pinned processes
-          content:
-            application/json:
-              schema:
-                type: object
-                required: [entries]
-                properties:
-                  entries:
-                    type: array
-                    items:
-                      $ref: '#/components/schemas/ProcessIndexEntry'
-
   /api/workspaces/{id}/pin-order:
     put:
       tags: [pin-archive]
@@ -951,39 +928,6 @@ paths:
               schema:
                 $ref: '#/components/schemas/ErrorResponse'
 
-  /api/stats/token-usage:
-    get:
-      operationId: getTokenUsageStats
-      summary: Get token usage statistics
-      description: >-
-        Aggregates per-day, per-model token consumption across all persisted
-        processes. Optionally filtered to the last N days.
-      tags:
-        - stats
-      parameters:
-        - name: days
-          in: query
-          required: false
-          description: >-
-            Limit results to the last N days. Only processes whose start time
-            falls within the window are included. Omit for all-time stats.
-          schema:
-            type: integer
-            minimum: 1
-      responses:
-        '200':
-          description: Aggregated token usage stats
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/TokenUsageStatsResponse'
-        '500':
-          description: Internal server error
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/ErrorResponse'
-
   /api/logs/history:
     get:
       operationId: getLogHistory
@@ -1109,96 +1053,6 @@ paths:
                   `data:` fields. Event types: history (LogEntry[]),
                   log-entry (LogEntry), heartbeat ({}).
 
-  # ── Agent-provider effort tiers ─────────────────────────────────────
-
-  /api/agent-providers/{provider}/effort-tiers:
-    get:
-      operationId: getProviderEffortTiers
-      tags: [agent-providers]
-      summary: Get effort-tier configuration for a provider
-      description: >-
-        Returns the effective effort-tier map (very-low / low / medium / high) for the
-        specified agent provider. Each tier maps to a model ID and an optional
-        reasoning-effort level, plus a `source` field marking whether the value
-        came from saved config (`config`) or from the hardcoded provider
-        default (`default`). All four tiers are always populated for known
-        providers because defaults fill any unset tier.
-      parameters:
-        - name: provider
-          in: path
-          required: true
-          description: Provider identifier (copilot, codex, or claude)
-          schema:
-            type: string
-            enum: [copilot, codex, claude]
-      responses:
-        '200':
-          description: Effort-tier configuration for the provider
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/ProviderEffortTiersResponse'
-        '400':
-          description: Invalid provider identifier
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/ErrorResponse'
-        '500':
-          description: Internal server error
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/ErrorResponse'
-    put:
-      operationId: updateProviderEffortTiers
-      tags: [agent-providers]
-      summary: Update effort-tier configuration for a provider
-      description: >-
-        Updates the effort-tier map for the specified agent provider. Accepts
-        either a single-tier upsert (`tier` + `model` + optional
-        `reasoningEffort`) or a full-map replace (`effortTiers` object). For
-        a single-tier upsert, the provided tier is merged into the existing
-        map. For a full-map replace, the entire `effortTiers` map is replaced.
-        Models are validated against the live provider catalog when available.
-      parameters:
-        - name: provider
-          in: path
-          required: true
-          description: Provider identifier (copilot, codex, or claude)
-          schema:
-            type: string
-            enum: [copilot, codex, claude]
-      requestBody:
-        required: true
-        content:
-          application/json:
-            schema:
-              oneOf:
-                - $ref: '#/components/schemas/EffortTierUpsertRequest'
-                - $ref: '#/components/schemas/EffortTiersMapRequest'
-      responses:
-        '200':
-          description: Updated effort-tier configuration
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/ProviderEffortTiersResponse'
-        '400':
-          description: >-
-            Validation error — invalid provider, invalid tier key, missing
-            model, model not in catalog, or unsupported reasoning effort.
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/ErrorResponse'
-        '500':
-          description: Internal server error
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/ErrorResponse'
-
 components:
   schemas:
     ErrorResponse:
@@ -1208,86 +1062,6 @@ components:
         error:
           type: string
           description: Human-readable error message
-
-    EffortTierEntry:
-      type: object
-      description: Model and optional reasoning-effort level for a single effort tier
-      required: [model]
-      properties:
-        model:
-          type: string
-          description: Model identifier
-        reasoningEffort:
-          type: string
-          nullable: true
-          description: >-
-            Reasoning effort level (e.g. low, medium, high). Null clears a
-            previously set value; omitting the field leaves it unchanged.
-        source:
-          type: string
-          enum: [config, default]
-          description: >-
-            Origin of this tier entry. `config` means the admin explicitly
-            saved it. `default` means the hardcoded provider default is being
-            surfaced because no config exists for this tier. Only returned by
-            GET/PUT responses; ignored on input.
-
-    EffortTiersMap:
-      type: object
-      description: >-
-        Map of effort tier keys to their model/reasoning-effort configuration.
-        Any combination of very-low, low, medium, and high may be present.
-      properties:
-        very-low:
-          $ref: '#/components/schemas/EffortTierEntry'
-        low:
-          $ref: '#/components/schemas/EffortTierEntry'
-        medium:
-          $ref: '#/components/schemas/EffortTierEntry'
-        high:
-          $ref: '#/components/schemas/EffortTierEntry'
-
-    ProviderEffortTiersResponse:
-      type: object
-      description: Current effort-tier configuration for an agent provider
-      required: [provider, effortTiers, defaults]
-      properties:
-        provider:
-          type: string
-          description: Provider identifier (copilot, codex, or claude)
-        effortTiers:
-          $ref: '#/components/schemas/EffortTiersMap'
-        defaults:
-          $ref: '#/components/schemas/EffortTiersMap'
-          description: >-
-            Hardcoded provider defaults that fill any unset tier and that the
-            admin UI uses when reverting a configured tier. Empty `{}` for
-            unknown providers.
-
-    EffortTierUpsertRequest:
-      type: object
-      description: Single-tier upsert — merges one tier into the existing map
-      required: [tier, model]
-      properties:
-        tier:
-          type: string
-          enum: [very-low, low, medium, high]
-          description: Tier key to upsert
-        model:
-          type: string
-          description: Model identifier for this tier
-        reasoningEffort:
-          type: string
-          nullable: true
-          description: Optional reasoning-effort level for this tier
-
-    EffortTiersMapRequest:
-      type: object
-      description: Full-map replace — replaces the entire effort-tiers map for the provider
-      required: [effortTiers]
-      properties:
-        effortTiers:
-          $ref: '#/components/schemas/EffortTiersMap'
 
     HealthResponse:
       type: object
@@ -1814,89 +1588,6 @@ components:
           type: array
           items:
             type: string
-
-    TokenUsage:
-      type: object
-      description: Aggregated token consumption counters
-      required:
-        - inputTokens
-        - outputTokens
-        - cacheReadTokens
-        - cacheWriteTokens
-        - totalTokens
-        - turnCount
-      properties:
-        inputTokens:
-          type: integer
-          description: Total input tokens consumed
-        outputTokens:
-          type: integer
-          description: Total output tokens generated
-        cacheReadTokens:
-          type: integer
-          description: Total cache-read tokens
-        cacheWriteTokens:
-          type: integer
-          description: Total cache-write tokens
-        totalTokens:
-          type: integer
-          description: Sum of inputTokens + outputTokens
-        cost:
-          type: number
-          description: Cumulative cost (present only if reported by the SDK)
-        duration:
-          type: number
-          description: Cumulative duration in ms (present only if reported by the SDK)
-        turnCount:
-          type: integer
-          description: Number of assistant.usage events received (one per turn)
-
-    TokenUsageStatsEntry:
-      type: object
-      description: Token usage aggregated for a single UTC day
-      required:
-        - date
-        - byModel
-        - dayTotal
-      properties:
-        date:
-          type: string
-          description: "UTC date in YYYY-MM-DD format"
-          example: "2025-01-15"
-        byModel:
-          type: object
-          description: "Model name → aggregated TokenUsage for that day"
-          additionalProperties:
-            $ref: '#/components/schemas/TokenUsage'
-        dayTotal:
-          $ref: '#/components/schemas/TokenUsage'
-
-    TokenUsageStatsResponse:
-      type: object
-      description: Aggregated token usage statistics across all processes
-      required:
-        - entries
-        - models
-        - generatedAt
-        - totalDays
-      properties:
-        entries:
-          type: array
-          description: Per-day usage entries sorted by date descending
-          items:
-            $ref: '#/components/schemas/TokenUsageStatsEntry'
-        models:
-          type: array
-          description: Sorted deduplicated list of all model names seen
-          items:
-            type: string
-        generatedAt:
-          type: string
-          format: date-time
-          description: ISO 8601 timestamp when the stats were generated
-        totalDays:
-          type: integer
-          description: Number of entries (days with data)
 
     LogEntry:
       type: object
