@@ -8,6 +8,7 @@
 //! one thin N-API module per capability.
 
 pub mod ado;
+pub mod connector;
 pub mod content_search;
 pub mod cron;
 pub mod dangerous_command;

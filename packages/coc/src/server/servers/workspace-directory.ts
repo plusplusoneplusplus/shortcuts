@@ -100,6 +100,8 @@ export interface RemoteChatPostRequest {
     model?: string;
     effortTier?: 'very-low' | 'low' | 'medium' | 'high';
     deliveryMode?: 'immediate' | 'enqueue' | 'steer';
+    /** Wire (`dataUrl`) attachments; the destination decodes them like composer uploads. Untracked sends only. */
+    attachments?: import('../core/attachment-utils').AttachmentPayload[];
     resultOrigin?: import('../delegation/remote-delegation-return').RemoteResultOrigin;
 }
 
@@ -738,6 +740,7 @@ export function createWorkspaceDirectory(options: WorkspaceDirectoryOptions): Wo
                         ...(request.mode ? { mode: request.mode } : {}),
                         ...(model ? { model } : {}),
                         ...(reasoningEffort ? { reasoningEffort } : {}),
+                        ...(request.attachments?.length ? { attachments: request.attachments } : {}),
                         deliveryMode: request.deliveryMode === 'steer' ? 'immediate' : request.deliveryMode ?? 'enqueue',
                     },
                 });

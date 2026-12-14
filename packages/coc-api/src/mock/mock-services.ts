@@ -28,8 +28,8 @@ import { WorkItemService, type WorkItem } from '../gen/coc/v1/work_item_pb';
 import { createMockWorkItemService, defaultMockWorkItems } from './mock-work-items';
 import { SkillService } from '../gen/coc/v1/skill_pb';
 import { commandsFor } from '../commands';
-import { PluginService } from '../gen/coc/v1/plugin_pb';
-import { createMockPluginService, defaultMockPlugins } from './mock-plugins';
+import { ExtensionService } from '../gen/coc/v1/extension_pb';
+import { createMockExtensionService, defaultMockExtensions } from './mock-extensions';
 import { EnvironmentService } from '../gen/coc/v1/environment_pb';
 import { createMockEnvironmentService, defaultMockEnvironments } from './mock-environments';
 import { createMockSkillService, defaultMockSkills } from './mock-skills';
@@ -836,7 +836,7 @@ export function createMockServices(options: MockServiceOptions = {}) {
     const remoteServers = createMockRemoteServerService(defaultMockRemoteServers());
     const admin = createMockAdminService(defaultMockLogs());
     const settings = createMockSettingService(defaultMockSettingDefinitions());
-    const plugins = createMockPluginService(defaultMockPlugins());
+    const extensions = createMockExtensionService(defaultMockExtensions());
     const environments = createMockEnvironmentService(defaultMockEnvironments());
     const comments = createMockCommentService();
 
@@ -859,10 +859,10 @@ export function createMockServices(options: MockServiceOptions = {}) {
         router.service(RemoteServerService, remoteServers);
         router.service(AdminService, admin);
         router.service(SettingService, settings);
-        router.service(PluginService, plugins);
+        router.service(ExtensionService, extensions);
         router.service(EnvironmentService, environments);
         router.service(CommentService, comments);
     };
 
-    return { store, messaging: messagingState, routes, services: [ServerService, ProjectService, ProviderService, ChatService, DeviceService, DocumentService, AutomationService, RepoService, GitService, PullRequestService, WorkItemService, SkillService, SandboxService, RemoteServerService, AdminService, SettingService, PluginService, EnvironmentService, CommentService, MessagingService] };
+    return { store, messaging: messagingState, routes, services: [ServerService, ProjectService, ProviderService, ChatService, DeviceService, DocumentService, AutomationService, RepoService, GitService, PullRequestService, WorkItemService, SkillService, SandboxService, RemoteServerService, AdminService, SettingService, ExtensionService, EnvironmentService, CommentService, MessagingService] };
 }

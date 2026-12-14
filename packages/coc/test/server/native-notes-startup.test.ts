@@ -59,7 +59,16 @@ describe('native Notes capability at server startup', () => {
                 'module.exports.planSyncUnionMerge = real.planSyncUnionMerge;\n' +
                 'module.exports.validateCronExpression = real.validateCronExpression;\n' +
                 'module.exports.nextCronTimeMs = real.nextCronTimeMs;\n' +
-                'module.exports.describeCronExpression = real.describeCronExpression;\n');
+                'module.exports.describeCronExpression = real.describeCronExpression;\n' +
+                'module.exports.parseMessagingCommand = real.parseMessagingCommand;\n' +
+                'module.exports.messagingCommandSpecs = real.messagingCommandSpecs;\n' +
+                'module.exports.messagingModeSpecs = real.messagingModeSpecs;\n' +
+                'module.exports.messagingHelpSegments = real.messagingHelpSegments;\n' +
+                'module.exports.messagingHelpCommandSegments = real.messagingHelpCommandSegments;\n' +
+                'module.exports.formatWhatsAppOutbound = real.formatWhatsAppOutbound;\n' +
+                'module.exports.formatWhatsAppQuestion = real.formatWhatsAppQuestion;\n' +
+                'module.exports.chunkWhatsAppText = real.chunkWhatsAppText;\n' +
+                'module.exports.stripWhatsAppGlobalPrefix = real.stripWhatsAppGlobalPrefix;\n');
         process.env.COC_NATIVE_PATH = addonPath;
         resetNativeAddonCache();
         return addonPath;
