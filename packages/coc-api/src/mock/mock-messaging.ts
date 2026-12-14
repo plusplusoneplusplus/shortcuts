@@ -3,9 +3,11 @@ import { timestampFromDate, timestampDate } from '@bufbuild/protobuf/wkt';
 import { Code, ConnectError, type ServiceImpl } from '@connectrpc/connect';
 import {
     ChatMessageSchema, ConversationKind, ConversationReadSchema, MessageDeletedSchema, ReconcileSchema, ConversationSchema, GroupAlerts, MessagingNotificationSchema, MessagingProvider,
-    MessagingService, MessagingState, NotifyPolicySchema,
+    MessageSearchHitSchema, MessagingService, MessagingState, NotifyPolicySchema,
     type ChatMessage, type Conversation, type NotifyPolicy, type WatchMessagesResponse,
 } from '../gen/coc/v1/messaging_pb';
+import { TextRangeSchema } from '../gen/coc/v1/common_pb';
+import { snippetAround } from '../search';
 
 const ME = 'user-me';
 const MINUTE = 60_000;
@@ -152,6 +154,23 @@ export function createMockMessagingService(state: MockMessaging): ServiceImpl<ty
                 .sort(newest);
             const { items, next } = page(all, req.pageToken);
             return { messages: items, nextPageToken: next };
+        },
+        searchMessages: (req) => {
+            const query = req.query.trim();
+            if (!query) {throw new ConnectError('query is required', Code.InvalidArgument);}
+            const limit = req.limit > 0 ? Math.min(req.limit, 200) : 50;
+            const hits = state.messages
+                .filter(m => !m.deleted && (!req.conversationId || m.conversationId === req.conversationId))
+                .sort(newest)
+                .flatMap(m => {
+                    const found = snippetAround(m.text, query);
+                    return found ? [create(MessageSearchHitSchema, {
+                        conversationId: m.conversationId, messageId: m.id, sentAt: m.sentAt, snippet: found.snippet,
+                        highlights: found.highlights.map(h => create(TextRangeSchema, h)),
+                    })] : [];
+                })
+                .slice(0, limit);
+            return { hits };
         },
         sendChatMessage: (req) => {
             required(req.text, 'text');

@@ -3,10 +3,11 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import { create } from '@bufbuild/protobuf';
 import { timestampFromDate } from '@bufbuild/protobuf/wkt';
 import {
-    ChatMessageSchema, ConversationKind, GroupAlerts, ConversationSchema, MessagingState, WatchMessagesResponseSchema,
+    ChatMessageSchema, ConversationKind, GroupAlerts, ConversationSchema, MessageSearchHitSchema, MessagingState, TextRangeSchema,
+    WatchMessagesResponseSchema,
     type ChatMessage, type WatchMessagesResponse,
 } from '@plusplusoneplusplus/coc-api';
-import { MessagesView, useMessagesUnread } from '../../../../src/react/features/messages/MessagesView';
+import { Highlighted, MessagesView, useMessagesUnread } from '../../../../src/react/features/messages/MessagesView';
 import { MessagingStore, rpcBaseUrl, type MessagingClient } from '../../../../src/react/features/messages/messagingStore';
 import { parseShellRoute, messagesChatHash } from '../../../../src/react/features/projects-shell/projectsModel';
 
@@ -35,6 +36,12 @@ function fakeClient(state = MessagingState.READY) {
         setReaction: vi.fn(async () => ({})),
         sendTyping: vi.fn(async () => ({})),
         markRead: vi.fn(async () => ({})),
+        searchMessages: vi.fn(async (req: { query: string }) => ({
+            hits: req.query === 'nothing' ? [] : [create(MessageSearchHitSchema, {
+                conversationId: DM, messageId: '1', sentAt: at(1), snippet: 'hi there friend',
+                highlights: [create(TextRangeSchema, { start: 3, length: 5 })],
+            })],
+        })),
         viewConversation: vi.fn(async () => ({})),
         setConversationMuted: vi.fn(async () => ({})),
         updateNotifyPolicy: vi.fn(async (req: { notifyPolicy: unknown }) => ({ notifyPolicy: req.notifyPolicy })),
@@ -149,5 +156,29 @@ describe('MessagesView', () => {
         fireEvent.click(screen.getByTestId('messages-dnd'));
         await waitFor(() => expect(client.updateNotifyPolicy).toHaveBeenLastCalledWith({ notifyPolicy: { groups: GroupAlerts.ALL, doNotDisturb: true } }));
         expect(screen.getByTestId('messages-notify-settings')).toHaveTextContent('🔕');
+    });
+
+    it('searches saved messages, links hits to their chat, and clears on Escape', async () => {
+        const { store, client } = fakeClient();
+        render(<MessagesView chatId={null} store={store} />);
+        await screen.findAllByTestId('messages-conversation');
+        const box = screen.getByTestId('messages-search');
+        fireEvent.change(box, { target: { value: ' there ' } });
+        const hit = await screen.findByTestId('messages-search-hit');
+        expect(client.searchMessages).toHaveBeenCalledWith({ query: 'there', limit: 50 });
+        expect(hit).toHaveAttribute('href', messagesChatHash(DM));
+        expect(hit).toHaveTextContent('Alex Kim');
+        expect(hit.querySelector('mark')).toHaveTextContent('there');
+        expect(screen.queryByTestId('messages-list')).toBeNull();
+        fireEvent.change(box, { target: { value: 'nothing' } });
+        expect(await screen.findByText('No saved messages match.')).toBeInTheDocument();
+        fireEvent.keyDown(box, { key: 'Escape' });
+        expect(await screen.findByTestId('messages-list')).toBeInTheDocument();
+    });
+
+    it('highlights by code point and skips bad ranges', () => {
+        const { container } = render(<Highlighted text="😀ab cd" ranges={[{ start: 1, length: 2 }, { start: 2, length: 1 }, { start: 9, length: 1 }]} />);
+        expect(Array.from(container.querySelectorAll('mark')).map(m => m.textContent)).toEqual(['ab']);
+        expect(container.textContent).toBe('😀ab cd');
     });
 });

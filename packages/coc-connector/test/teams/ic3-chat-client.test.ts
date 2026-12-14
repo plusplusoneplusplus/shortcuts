@@ -32,6 +32,9 @@ vi.mock('@plusplusoneplusplus/coc-native', async importOriginal => {
             setNotifyPolicy(policy: unknown) { native.settings.push(policy); }
             setChatMuted(chatId: string, muted: boolean) { native.settings.push({ chatId, muted }); }
             chatViewed(chatId: string) { native.settings.push({ viewed: chatId }); }
+            attachStore(store: unknown) { native.settings.push({ attached: store }); return { provider: 'teams', userId: objectId }; }
+            async syncOnce() { native.requests.push({ kind: 'syncOnce', purpose: 'sync' }); return { conversations: 1, messages: 2, pending: 0 }; }
+            async backfill(id: string, pages: number) { native.requests.push({ kind: `backfill ${id} ${pages}`, purpose: 'sync' }); return 3; }
             dispose() {}
         },
     };
@@ -101,5 +104,17 @@ describe('Ic3ChatClient', () => {
         expect(chats.isWatching).toBe(false);
         expect(events.map(e => e.kind)).toEqual(['reconcile', 'stopped']);
         expect(native.settings.slice(1)).toEqual([{ doNotDisturb: true }, { chatId: '19:a@thread.v2', muted: true }, { viewed: '19:a@thread.v2' }]);
+    });
+
+    it('attaches a message store once per session and syncs and backfills through it', async () => {
+        const chats = client();
+        await expect(chats.syncStore()).rejects.toMatchObject({ code: 'configuration', outcome: 'not-attempted' });
+        const store = { name: 'store' };
+        expect(await chats.attachStore(store as never)).toEqual({ provider: 'teams', userId: objectId });
+        expect(await chats.syncStore()).toEqual({ conversations: 1, messages: 2, pending: 0 });
+        expect(await chats.backfill('chat/x', 2)).toBe(3);
+        await chats.watch(undefined, () => undefined);
+        expect(native.settings.filter(s => (s as { attached?: unknown }).attached)).toEqual([{ attached: store }]);
+        expect(native.requests.map(r => r.kind)).toEqual(['syncOnce', 'backfill chat/x 2']);
     });
 });

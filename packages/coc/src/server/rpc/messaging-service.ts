@@ -2,16 +2,28 @@ import { create } from '@bufbuild/protobuf';
 import { timestampFromDate, type Timestamp } from '@bufbuild/protobuf/wkt';
 import { Code, ConnectError, type ConnectRouter, type ServiceImpl } from '@connectrpc/connect';
 import {
-    ChatMessageSchema, ConversationKind, ConversationSchema, GroupAlerts, MessagingAccountSchema, MessagingNotificationSchema,
+    ChatMessageSchema, ConversationKind, ConversationSchema, GroupAlerts, MessageSearchHitSchema, MessagingAccountSchema,
+    MessagingNotificationSchema, TextRangeSchema,
     MessagingProvider, MessagingService, MessagingState, NotifyPolicySchema, WatchMessagesResponseSchema,
     type ChatMessage, type Conversation, type NotifyPolicy, type WatchMessagesResponse,
 } from '@plusplusoneplusplus/coc-api';
 import { TeamsOperationError } from '@plusplusoneplusplus/coc-connector/teams';
-import type { TeamsIc3Chat, TeamsIc3Message } from '@plusplusoneplusplus/coc-native';
-import type { TeamsChatsEvent, TeamsChatsRuntime, TeamsChatsSettings, TeamsChatsState } from '../messaging/teams-chats-runtime';
+import type { StoredConversation, StoredMessage, TeamsIc3Chat, TeamsIc3Message } from '@plusplusoneplusplus/coc-native';
+import {
+    chatIdFromStore, storeConversationId,
+    type TeamsChatsEvent, type TeamsChatsRuntime, type TeamsChatsSettings, type TeamsChatsState,
+} from '../messaging/teams-chats-runtime';
 
 export type MessagingServiceDeps = Pick<TeamsChatsRuntime,
-    'status' | 'refreshStatus' | 'call' | 'isOwn' | 'isMuted' | 'pageToken' | 'cursor' | 'setMuted' | 'setPolicy' | 'viewed' | 'subscribe'>;
+    'status' | 'refreshStatus' | 'call' | 'isOwn' | 'isMuted' | 'pageToken' | 'cursor' | 'setMuted' | 'setPolicy' | 'viewed' | 'subscribe'
+    | 'readStore' | 'requestSync' | 'backfill'>;
+
+/** Messages per page read from the local store. */
+const STORE_PAGE = 50;
+/** Chats read from the local store in one list. */
+const STORE_CHATS = 1000;
+/** Page tokens for store pages start with this; Teams page tokens are UUIDs. */
+const STORE_TOKEN = 'store:';
 
 const SELF_CHAT = '48:notes';
 /** Live events a slow WatchMessages client may fall behind by before it is sent a reconcile instead. */
@@ -62,6 +74,36 @@ function kindOf(chatId: string, kind: string | undefined): ConversationKind {
     }
 }
 
+function storeKind(chatId: string, kind: string): ConversationKind {
+    if (chatId === SELF_CHAT || kind === 'self') {return ConversationKind.SELF;}
+    switch (kind) {
+        case 'direct': return ConversationKind.DIRECT;
+        case 'group': return ConversationKind.GROUP;
+        case 'meeting': return ConversationKind.MEETING;
+        default: return ConversationKind.UNSPECIFIED;
+    }
+}
+
+function millis(ms: number | undefined): Timestamp | undefined {
+    return ms === undefined || !Number.isFinite(ms) ? undefined : timestampFromDate(new Date(ms));
+}
+
+/** A store page token: the oldest message shown, to read before. */
+function storeToken(last: StoredMessage | undefined): string {
+    return last ? `${STORE_TOKEN}${last.sentAtMs}:${last.id}` : '';
+}
+
+function parseStoreToken(token: string): { beforeMs: number; beforeId: string } {
+    const rest = token.slice(STORE_TOKEN.length);
+    const split = rest.indexOf(':');
+    const beforeMs = Number(rest.slice(0, split));
+    const beforeId = rest.slice(split + 1);
+    if (split < 0 || !Number.isFinite(beforeMs) || !beforeId) {
+        throw new ConnectError('page token is not valid; list again from the start', Code.InvalidArgument);
+    }
+    return { beforeMs, beforeId };
+}
+
 function required(value: string, name: string): string {
     if (!value) {throw new ConnectError(`${name} is required`, Code.InvalidArgument);}
     return value;
@@ -103,6 +145,46 @@ export function registerMessagingService(router: ConnectRouter, deps: MessagingS
         lastMessage: c.lastMessage ? message(c.lastMessage) : undefined,
         muted: deps.isMuted(c.chatId),
     });
+    const storedMessage = (m: StoredMessage, chatId: string): ChatMessage => create(ChatMessageSchema, {
+        id: m.id,
+        conversationId: chatId,
+        senderId: m.authorId ?? '',
+        senderName: m.authorName ?? '',
+        fromMe: m.fromSelf || deps.isOwn(m.authorId),
+        sentAt: millis(m.sentAtMs),
+        editedAt: m.editedAtMs !== undefined && m.editedAtMs !== m.sentAtMs ? millis(m.editedAtMs) : undefined,
+        deleted: m.deleted,
+        text: m.text,
+        html: m.html ?? '',
+    });
+    const storedConversation = (c: StoredConversation, chatId: string): Conversation => create(ConversationSchema, {
+        id: chatId,
+        kind: storeKind(chatId, c.kind),
+        title: c.title ?? '',
+        lastActivityAt: millis(c.lastActivityMs),
+        unread: c.unread ?? false,
+        lastMessage: c.lastMessage ? storedMessage(c.lastMessage, chatId) : undefined,
+        muted: deps.isMuted(chatId),
+    });
+    /**
+     * One page of a chat's stored history, newest first; reads older history
+     * from Teams into the store first when the store runs out. `undefined`
+     * when the store has nothing for the chat, so the caller asks Teams.
+     */
+    const storedPage = async (chatId: string, before?: { beforeMs: number; beforeId: string }) => {
+        const id = storeConversationId(chatId);
+        const read = () => deps.readStore((store, account) => store.messages(account, id, { limit: STORE_PAGE, ...before }));
+        let rows = await read();
+        if (rows === undefined || (rows.length === 0 && !before)) {return undefined;}
+        if (rows.length < STORE_PAGE) {
+            const added = await deps.backfill(chatId).catch(() => 0);
+            if (added > 0) {rows = (await read()) ?? rows;}
+        }
+        return {
+            messages: rows.map(m => storedMessage(m, chatId)),
+            nextPageToken: rows.length === STORE_PAGE ? storeToken(rows.at(-1)) : '',
+        };
+    };
     const run = async <T>(work: () => Promise<T>): Promise<T> => {
         try { return await work(); } catch (error) { throw toConnectError(error); }
     };
@@ -140,11 +222,29 @@ export function registerMessagingService(router: ConnectRouter, deps: MessagingS
             };
         },
         listConversations: req => run(async () => {
+            deps.requestSync();
+            if (!req.pageToken) {
+                const stored = await deps.readStore((store, account) => store.conversations(account, STORE_CHATS));
+                const chats = stored?.flatMap(c => {
+                    const chatId = chatIdFromStore(c.id);
+                    return chatId ? [storedConversation(c, chatId)] : [];
+                });
+                if (chats && chats.length > 0) {return { conversations: chats, nextPageToken: '' };}
+            }
             const page = await deps.call(client => client.listChats(deps.cursor(req.pageToken)));
             return { conversations: page.items.map(conversation), nextPageToken: deps.pageToken(page.next) };
         }),
         listChatMessages: req => run(async () => {
             const chatId = required(req.conversationId, 'conversation_id');
+            if (!req.threadRootId) {
+                const before = req.pageToken.startsWith(STORE_TOKEN) ? parseStoreToken(req.pageToken) : undefined;
+                if (before || !req.pageToken) {
+                    const stored = await storedPage(chatId, before);
+                    if (stored) {return stored;}
+                    if (before) {return { messages: [], nextPageToken: '' };}
+                    void deps.backfill(chatId).catch(() => 0);
+                }
+            }
             const cursor = deps.cursor(req.pageToken);
             const page = await deps.call(client => client.readMessages(chatId, { threadRootId: req.threadRootId || undefined, cursor }));
             return { messages: page.items.map(message), nextPageToken: deps.pageToken(page.next) };
@@ -192,6 +292,23 @@ export function registerMessagingService(router: ConnectRouter, deps: MessagingS
             const messageId = required(req.messageId, 'message_id');
             await deps.call(client => client.markRead(chatId, messageId));
             return {};
+        }),
+        searchMessages: req => run(async () => {
+            const query = req.query.trim();
+            if (!query) {throw new ConnectError('query is required', Code.InvalidArgument);}
+            if (req.limit < 0 || req.limit > 200) {throw new ConnectError('limit must be 1-200', Code.InvalidArgument);}
+            const conversation = req.conversationId ? storeConversationId(req.conversationId) : undefined;
+            const hits = await deps.readStore((store, account) =>
+                store.search(account, query, { conversationId: conversation, limit: req.limit || 50 })) ?? [];
+            return {
+                hits: hits.flatMap(h => {
+                    const chatId = chatIdFromStore(h.conversationId);
+                    return chatId ? [create(MessageSearchHitSchema, {
+                        conversationId: chatId, messageId: h.messageId, sentAt: millis(h.sentAtMs), snippet: h.snippet,
+                        highlights: h.highlights.map(([start, end]) => create(TextRangeSchema, { start, length: end - start })),
+                    })] : [];
+                }),
+            };
         }),
         viewConversation: req => run(async () => {
             deps.viewed(required(req.conversationId, 'conversation_id'));
