@@ -199,7 +199,7 @@ Batches dedupe and sort, at most 4,096 paths and 1 MiB of path bytes. Ingress ov
 ## Build / test
 
 - `npm run build -w packages/coc-native` — `tsc` only. Required before `coc` compiles.
-- `npm run build:native -w packages/coc-native` — addon, bindings, symbols LSP, and the platform webview helper.
+- `npm run build:native -w packages/coc-native` — addon, bindings, symbols LSP, and the platform webview helper. It first checks out any `sdks/` submodule a clone or pull left empty (`scripts/submodules.mjs`); one checked out at another commit is left alone.
 - `npm run ensure:native` — rebuilds when `rust/` is newer. Not part of `build`.
 - `cargo test --manifest-path packages/coc-native/rust/Cargo.toml -p coc-base`
 - `cargo test --manifest-path packages/coc-native/rust/Cargo.toml -p coc-native-core`
