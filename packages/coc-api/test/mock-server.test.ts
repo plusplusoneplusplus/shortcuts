@@ -875,7 +875,7 @@ describe('mock CoC server: project context', () => {
         expect(site).toMatchObject({ kind: ContextKind.GITHUB, name: 'example/website', branch: 'dev', checkout: CheckoutState.NONE });
 
         const pinned = (await api.updateContextItem({
-            projectId: 'proj-coc', itemId: site.id, item: { branch: '', pinnedFiles: ['docs/plan.md'] }, updateMask: { paths: ['branch', 'pinned_files'] },
+            projectId: 'proj-coc', item: { id: site.id, branch: '', pinnedFiles: ['docs/plan.md'] }, updateMask: { paths: ['branch', 'pinned_files'] },
         })).items.find(i => i.id === site.id)!;
         expect(pinned).toMatchObject({ branch: '', pinnedFiles: ['docs/plan.md'] });
 
@@ -891,7 +891,7 @@ describe('mock CoC server: project context', () => {
         expect(await code(api.listContextItems({ projectId: 'nope' }))).toBe(Code.NotFound);
         expect(await code(api.deleteContextItem({ projectId: 'proj-coc', itemId: 'nope' }))).toBe(Code.NotFound);
         expect(await code(api.createContextItems({ projectId: 'proj-coc', repos: [{ url: 'https://me:secret@github.com/a/b' }] }))).toBe(Code.InvalidArgument);
-        expect(await code(api.updateContextItem({ projectId: 'proj-coc', itemId: 'repo-ios', item: {}, updateMask: { paths: ['name'] } }))).toBe(Code.InvalidArgument);
+        expect(await code(api.updateContextItem({ projectId: 'proj-coc', item: { id: 'repo-ios' }, updateMask: { paths: ['name'] } }))).toBe(Code.InvalidArgument);
         expect(await code(api.listRemoteRepos({ login: 'signed-out', source: { case: 'adoOrgs', value: {} } }))).toBe(Code.FailedPrecondition);
     });
 

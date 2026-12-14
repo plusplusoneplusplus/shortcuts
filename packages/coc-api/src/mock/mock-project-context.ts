@@ -91,7 +91,7 @@ export function createMockProjectContext(context: Record<string, ContextItem[]>,
             if (paths.length === 0) {throw new ConnectError('update_mask names no fields', Code.InvalidArgument);}
             const unknown = paths.filter(p => !['branch', 'read_only', 'note', 'pinned_files'].includes(p));
             if (unknown.length > 0) {throw new ConnectError(`can't update ${unknown.join(', ')}`, Code.InvalidArgument);}
-            const item = find(req.projectId, req.itemId);
+            const item = find(req.projectId, req.item.id);
             if (paths.includes('branch')) {
                 if (req.item.branch && item.kind === ContextKind.FOLDER) {throw new ConnectError('A folder has no branch to choose', Code.InvalidArgument);}
                 item.branch = req.item.branch.trim();

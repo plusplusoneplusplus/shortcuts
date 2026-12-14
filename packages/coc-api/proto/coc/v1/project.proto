@@ -261,7 +261,9 @@ message CreateContextItemsResponse {
 
 message UpdateContextItemRequest {
   string project_id = 1;
-  string item_id = 2;
+  reserved 2;
+  reserved "item_id";
+  // id plus the fields to change.
   ContextItem item = 3;
   // "branch", "read_only", "note" or "pinned_files" (the whole list; a file
   // in a checkout here must exist).

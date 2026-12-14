@@ -80,7 +80,7 @@ describe('Connect RPC: project context', () => {
         expect(changed).toEqual([projectId]);
 
         const updated = (await api.updateContextItem({
-            projectId, itemId: added.id, item: { branch: 'release', readOnly: false, note: '' }, updateMask: { paths: ['branch', 'read_only', 'note'] },
+            projectId, item: { id: added.id, branch: 'release', readOnly: false, note: '' }, updateMask: { paths: ['branch', 'read_only', 'note'] },
         })).items[0];
         expect(updated).toMatchObject({ branch: 'release', readOnly: false, note: '' });
 
@@ -93,14 +93,14 @@ describe('Connect RPC: project context', () => {
         const [cloned] = (await api.listContextItems({ projectId })).items;
 
         const pinned = (await api.updateContextItem({
-            projectId, itemId: cloned.id, item: { pinnedFiles: ['docs/plan.md'] }, updateMask: { paths: ['pinned_files'] },
+            projectId, item: { id: cloned.id, pinnedFiles: ['docs/plan.md'] }, updateMask: { paths: ['pinned_files'] },
         })).items[0];
         expect(pinned.pinnedFiles).toEqual(['docs/plan.md']);
         expect(await code(api.updateContextItem({
-            projectId, itemId: cloned.id, item: { pinnedFiles: ['docs/plan.md', 'docs/missing.md'] }, updateMask: { paths: ['pinned_files'] },
+            projectId, item: { id: cloned.id, pinnedFiles: ['docs/plan.md', 'docs/missing.md'] }, updateMask: { paths: ['pinned_files'] },
         }))).toBe(Code.InvalidArgument);
         expect((await api.updateContextItem({
-            projectId, itemId: cloned.id, item: { pinnedFiles: [] }, updateMask: { paths: ['pinned_files'] },
+            projectId, item: { id: cloned.id, pinnedFiles: [] }, updateMask: { paths: ['pinned_files'] },
         })).items[0].pinnedFiles).toEqual([]);
         expect(readRepoGroup(dataDir, projectId)?.repoPins).toBeUndefined();
 
@@ -112,8 +112,8 @@ describe('Connect RPC: project context', () => {
         expect(await code(api.deleteContextItem({ projectId, itemId: 'nope' }))).toBe(Code.NotFound);
         expect(await code(api.createContextItems({ projectId, repos: [] }))).toBe(Code.InvalidArgument);
         expect(await code(api.createContextItems({ projectId, repos: [{ url: 'https://me:secret@github.com/acme/app' }] }))).toBe(Code.InvalidArgument);
-        expect(await code(api.updateContextItem({ projectId, itemId: 'x', item: {}, updateMask: { paths: ['name'] } }))).toBe(Code.InvalidArgument);
-        expect(await code(api.updateContextItem({ projectId, itemId: 'x', item: {}, updateMask: { paths: [] } }))).toBe(Code.InvalidArgument);
+        expect(await code(api.updateContextItem({ projectId, item: { id: 'x' }, updateMask: { paths: ['name'] } }))).toBe(Code.InvalidArgument);
+        expect(await code(api.updateContextItem({ projectId, item: { id: 'x' }, updateMask: { paths: [] } }))).toBe(Code.InvalidArgument);
         expect(await code(api.listRemoteRepos({ source: { case: 'github', value: {} } }))).toBe(Code.FailedPrecondition);
         expect(await code(api.listRemoteRepos({}))).toBe(Code.InvalidArgument);
     });

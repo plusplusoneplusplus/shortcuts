@@ -140,10 +140,12 @@ export function createProjectContextMethods(deps: ProjectContextServiceDeps): Co
             const unknown = paths.filter(p => !UPDATABLE.has(p));
             if (unknown.length > 0) throw new ConnectError(`can't update ${unknown.join(', ')}`, Code.InvalidArgument);
             const item = req.item;
-            return change(req.projectId, req.itemId, async () => {
+            const itemId = item.id;
+            if (!itemId) throw new ConnectError('item.id is required', Code.InvalidArgument);
+            return change(req.projectId, itemId, async () => {
                 const fields = paths.filter(p => p !== 'pinned_files');
                 if (fields.length > 0) {
-                    const found = await updateProjectContextItem(dataDir, req.projectId, req.itemId, {
+                    const found = await updateProjectContextItem(dataDir, req.projectId, itemId, {
                         ...(paths.includes('branch') ? { branch: item.branch || null } : {}),
                         ...(paths.includes('read_only') ? { readOnly: item.readOnly } : {}),
                         ...(paths.includes('note') ? { note: item.note || null } : {}),
@@ -151,7 +153,7 @@ export function createProjectContextMethods(deps: ProjectContextServiceDeps): Co
                     if (!found) return found;
                 }
                 if (paths.includes('pinned_files')) {
-                    return setProjectContextPins(dataDir, store, req.projectId, req.itemId, () => item.pinnedFiles);
+                    return setProjectContextPins(dataDir, store, req.projectId, itemId, () => item.pinnedFiles);
                 }
                 return true;
             });
