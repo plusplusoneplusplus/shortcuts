@@ -103,6 +103,12 @@ export interface RepoGroupFile {
      * they move to {@link readOnlyMembers} and {@link descriptions}.
      */
     remoteRepos?: ProjectRemoteRepo[];
+    /**
+     * Files pinned from the project's repos and folders, by item: a repo's
+     * identity key (`parseContextRepoUrl(url).key`, kept across linking) or
+     * `ws:<workspaceId>` for a folder. Paths are relative to the checkout.
+     */
+    repoPins?: Record<string, string[]>;
 }
 
 /** One repo a project names by URL; see {@link RepoGroupFile.remoteRepos}. */
@@ -401,6 +407,7 @@ function writeGroupFile(dataDir: string, groupId: string, file: RepoGroupFile): 
     const readOnlyMembers = pruneReadOnlyMembers(file.readOnlyMembers, file.members);
     const sandboxSetup = parseSandboxSetup(file.sandboxSetup, file.members);
     const remoteRepos = parseRemoteRepos(file.remoteRepos, file.members);
+    const repoPins = parseRepoPins(file.repoPins);
     const payload: RepoGroupFile = {
         name: file.name,
         members: file.members,
@@ -422,6 +429,7 @@ function writeGroupFile(dataDir: string, groupId: string, file: RepoGroupFile): 
         ...(file.memberChatsInRepos ? { memberChatsInRepos: true } : {}),
         ...(file.environmentId ? { environmentId: file.environmentId } : {}),
         ...(remoteRepos ? { remoteRepos } : {}),
+        ...(repoPins ? { repoPins } : {}),
     };
     fs.writeFileSync(groupFilePath(dataDir, groupId), JSON.stringify(payload, null, 2) + '\n', 'utf-8');
 }
@@ -624,6 +632,7 @@ export function readRepoGroup(
         const models = parseModels(parsed.models);
         const rawRemoteRepos = (parsed as { remoteRepos?: unknown }).remoteRepos;
         const remoteRepos = parseRemoteRepos(rawRemoteRepos, members);
+        const repoPins = parseRepoPins((parsed as { repoPins?: unknown }).repoPins);
         scrubRepoUrlCredentials(filePath, parsed, rawRemoteRepos);
         return {
             name: parsed.name,
@@ -646,6 +655,7 @@ export function readRepoGroup(
             ...(parsed.memberChatsInRepos === true ? { memberChatsInRepos: true } : {}),
             ...(isEnvironmentId(parsed.environmentId) ? { environmentId: parsed.environmentId } : {}),
             ...(remoteRepos ? { remoteRepos } : {}),
+            ...(repoPins ? { repoPins } : {}),
         };
     } catch {
         return undefined;
@@ -823,6 +833,7 @@ async function updateRepoGroupUnlocked(
             : updates.memberChatsInRepos || undefined,
         environmentId: updates.environmentId === undefined ? current.environmentId : checkEnvironmentId(updates.environmentId),
         remoteRepos: current.remoteRepos,
+        repoPins: current.repoPins,
     };
     writeGroupFile(dataDir, groupId, next);
     if (next.name !== current.name) {
@@ -903,6 +914,20 @@ export function normalizeProjectFilePath(value: string): string | undefined {
     const parts = value.replace(/\\/g, '/').split('/').filter(part => part !== '' && part !== '.');
     if (parts.length === 0 || parts.some(part => part === '..') || /^[a-zA-Z]:$/.test(parts[0])) return undefined;
     return parts.join('/');
+}
+
+function parseRepoPins(value: unknown): Record<string, string[]> | undefined {
+    if (!value || typeof value !== 'object' || Array.isArray(value)) return undefined;
+    const out: Record<string, string[]> = {};
+    let total = 0;
+    for (const [key, raw] of Object.entries(value as Record<string, unknown>)) {
+        if (!key || key.length > 512) continue;
+        const pins = parsePinnedFiles(raw)?.slice(0, PROJECT_PINNED_FILES_MAX - total);
+        if (!pins?.length) continue;
+        out[key] = pins;
+        total += pins.length;
+    }
+    return total > 0 ? out : undefined;
 }
 
 function parsePinnedFiles(value: unknown): string[] | undefined {

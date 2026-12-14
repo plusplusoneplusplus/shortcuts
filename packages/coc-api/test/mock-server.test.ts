@@ -17,6 +17,7 @@ import { ChatMode, DeliveryMode, Role } from '../src';
 import { SandboxCapacityState, SandboxPullRequestOutcome, SandboxService, SandboxState } from '../src';
 import { RemoteServerKind, RemoteServerService, RemoteServerStatus } from '../src';
 import { AdminService, LogLevel, SettingScopeKind, SettingService, SettingSource } from '../src';
+import { CheckoutState, ContextKind } from '../src';
 import { fromJson, toJson } from '@bufbuild/protobuf';
 import { ValueSchema } from '@bufbuild/protobuf/wkt';
 import { createMockServices, startMockCocServer, type MockCocServer } from '../src/mock';
@@ -849,6 +850,59 @@ describe('mock CoC server: plugins and slash commands', () => {
         expect(compacted.chat?.contextPercent).toBeLessThanOrEqual(3);
         const { messages } = await chats().listMessages({ chatId: made.chat!.id });
         expect(messages.at(-1)?.parts[0].kind.value).toBe('Compacted the conversation, focusing on: keep the open questions');
+    });
+});
+
+describe('mock CoC server: project context', () => {
+    let server: MockCocServer;
+    const projects = () => createCocClient(ProjectService, createCocTransport({ baseUrl: server.url }));
+
+    beforeAll(async () => { server = await startMockCocServer({ port: 0, replyDelayMs: 0 }); });
+    afterAll(() => server.close());
+
+    it('lists, adds, updates, clones and deletes context items', async () => {
+        const api = projects();
+        const start = (await api.listContextItems({ projectId: 'proj-coc' })).items;
+        expect(start.map(i => i.id)).toEqual(['repo-shortcuts', 'repo-ios', 'repo:dev.azure.com/example/platform/infra']);
+        expect(start[0].pinnedFiles).toEqual(['AGENTS.md']);
+
+        const added = (await api.createContextItems({ projectId: 'proj-coc', repos: [
+            { url: 'https://github.com/example/website', branch: 'dev' },
+            { url: 'https://github.com/example/shortcuts' },
+        ] })).items;
+        const site = added.find(i => i.url === 'https://github.com/example/website')!;
+        expect(added).toHaveLength(4);
+        expect(site).toMatchObject({ kind: ContextKind.GITHUB, name: 'example/website', branch: 'dev', checkout: CheckoutState.NONE });
+
+        const pinned = (await api.updateContextItem({
+            projectId: 'proj-coc', item: { id: site.id, branch: '', pinnedFiles: ['docs/plan.md'] }, updateMask: { paths: ['branch', 'pinned_files'] },
+        })).items.find(i => i.id === site.id)!;
+        expect(pinned).toMatchObject({ branch: '', pinnedFiles: ['docs/plan.md'] });
+
+        const cloned = (await api.cloneContextItem({ projectId: 'proj-coc', itemId: site.id })).items.find(i => i.id === site.id)!;
+        expect(cloned.checkout).toBe(CheckoutState.MANAGED);
+
+        expect((await api.deleteContextItem({ projectId: 'proj-coc', itemId: site.id })).items).toHaveLength(3);
+    });
+
+    it('answers errors with the right codes', async () => {
+        const api = projects();
+        const code = (p: Promise<unknown>) => p.then(() => Code.OK, (err: ConnectError) => err.code);
+        expect(await code(api.listContextItems({ projectId: 'nope' }))).toBe(Code.NotFound);
+        expect(await code(api.deleteContextItem({ projectId: 'proj-coc', itemId: 'nope' }))).toBe(Code.NotFound);
+        expect(await code(api.createContextItems({ projectId: 'proj-coc', repos: [{ url: 'https://me:secret@github.com/a/b' }] }))).toBe(Code.InvalidArgument);
+        expect(await code(api.updateContextItem({ projectId: 'proj-coc', item: { id: 'repo-ios' }, updateMask: { paths: ['name'] } }))).toBe(Code.InvalidArgument);
+        expect(await code(api.listRemoteRepos({ login: 'signed-out', source: { case: 'adoOrgs', value: {} } }))).toBe(Code.FailedPrecondition);
+    });
+
+    it('lists remote repos for the pickers', async () => {
+        const api = projects();
+        const gh = await api.listRemoteRepos({ source: { case: 'github', value: { query: 'coc' } } });
+        expect(gh.entries.map(e => e.name)).toEqual(['example/coc-ios']);
+        const orgs = await api.listRemoteRepos({ source: { case: 'adoOrgs', value: {} } });
+        const projs = await api.listRemoteRepos({ source: { case: 'adoProjects', value: { org: orgs.entries[0].name } } });
+        const repos = await api.listRemoteRepos({ source: { case: 'ado', value: { org: 'example', project: projs.entries[1].name } } });
+        expect(repos.entries.map(e => e.url)).toEqual(['https://dev.azure.com/example/platform/_git/infra', 'https://dev.azure.com/example/platform/_git/pipelines']);
     });
 });
 

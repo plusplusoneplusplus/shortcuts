@@ -44,6 +44,7 @@ import { DocumentCollection } from '../storage/document-collection';
 import type { BackgroundScheduler } from '../schedule/background-scheduler';
 import { projectFilesRoot, readRepoGroup } from '../workspaces/repo-group-workspace';
 import { resolveProjectFilePath } from '../workspaces/project-files';
+import { listProjectContext } from '../workspaces/project-context';
 import { RemoteChatAdmissionError, type RemoteServerSource, type WorkspaceDirectory } from '../servers/workspace-directory';
 import { buildChatTaskSpec, type SendToConversationEffortTier } from '../llm-tools/send-to-conversation-tool';
 import type { ChatProvider } from '../tasks/task-types';
@@ -244,8 +245,15 @@ export class RemoteProjectChats {
         // Uploads the message names, and the project's pinned files, go to another server's thread with its first message.
         const forwardPaths = serverId === LOCAL_SANDBOX_SERVER_ID ? []
             : [...findLocalAttachmentPaths(content), ...pinnedProjectFilePaths(this.options.dataDir, projectId, group.pinnedFiles)];
+        // Files pinned from the project's repos, named by repo: the sandbox checks the repos out at its own paths.
+        const repoPins = group.repoPins
+            ? (await listProjectContext(this.options.dataDir, this.options.store, projectId) ?? [])
+                .filter(item => item.url)
+                .flatMap(item => (item.pinnedFiles ?? []).map(pin => `- ${item.name}: ${pin}`))
+            : [];
         const instructions = [
             folders.length > 0 ? `These project folders stay on the project's computer and are not in this sandbox: ${folders.join(', ')}.` : '',
+            repoPins.length > 0 ? `Pinned repo files (read them before you start):\n${repoPins.join('\n')}` : '',
             group.instructions ?? '',
         ].filter(Boolean).join('\n\n');
         const origin = { server: this.options.serverIdentity, project: projectId, ...(instructions ? { instructions } : {}) };

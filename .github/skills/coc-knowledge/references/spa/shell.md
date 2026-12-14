@@ -297,7 +297,7 @@ hidden. It is laid out like the Claude app and is UI only:
   on-focus refresh, and a storage line; then `ProjectContextPanel` over
   `/api/repo-groups/:id/context`: folder and repo rows (kind, branch,
   read-only, note, clone status, polled every 2 s while cloning) with a row ⋯
-  menu (read-only, branch, note, Open on web, Clone now, Remove) and
+  menu (read-only, branch, note, Pin a file…, Open on web, Clone now, Remove; pinned files list under the row with Unpin) and
   "+ Add context" (folder via `AttachDialog`, GitHub and Azure DevOps pickers
   over `/api/context-repos/*`, or any repo URL); repo projects keep Attach;
   then run-on, sandbox setup, and "Move this chat" for local chats via

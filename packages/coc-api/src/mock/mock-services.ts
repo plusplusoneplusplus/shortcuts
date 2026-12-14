@@ -40,6 +40,7 @@ import { createMockAdminService, defaultMockLogs } from './mock-admin';
 import { createMockSettingService, defaultMockSettingDefinitions } from './mock-settings';
 import { SettingService } from '../gen/coc/v1/setting_pb';
 import { createMockRemoteServerService, defaultMockRemoteServers } from './mock-remote-servers';
+import { createMockProjectContext, defaultMockContext } from './mock-project-context';
 
 
 export interface MockServiceOptions {
@@ -279,6 +280,7 @@ export function createMockServices(options: MockServiceOptions = {}) {
     };
 
     const project: ServiceImpl<typeof ProjectService> = {
+        ...createMockProjectContext(defaultMockContext(store.data.projects), id => store.project(id)),
         listProjects: (req) => {
             const all = store.data.projects.filter(p => req.includeArchived || !p.archivedAt).sort(byRecent);
             const { items, next } = page(all, req.pageSize, req.pageToken);
