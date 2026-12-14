@@ -28,6 +28,7 @@
  */
 
 import { EnvironmentStore, environmentRepoKey } from '../environments/environment-store';
+import { resolveRelaySender } from '../processes/relay-sender';
 import { randomBytes } from 'crypto';
 import type { ProcessStore } from '@plusplusoneplusplus/forge';
 import type {
@@ -466,6 +467,10 @@ export class RemoteProjectChats {
         const forwarded = pending.attachmentPaths?.length
             ? forwardLocalAttachments(pending.content, pending.attachmentPaths)
             : { content: pending.content, attachments: [] };
+        // A thread in a sandbox on this server shows its first message as "From orchestrator".
+        const relayFrom = link.parentProcessId && link.serverId === LOCAL_SANDBOX_SERVER_ID
+            ? await resolveRelaySender(this.options.store, link.parentProcessId)
+            : undefined;
         try {
             const taskSpec = buildChatTaskSpec({
                 workspaceId: sandbox.workspaceId,
@@ -479,6 +484,10 @@ export class RemoteProjectChats {
                 ...(!pending.model && pending.effortTier ? { effortTier: pending.effortTier as SendToConversationEffortTier } : {}),
             });
             if (forwarded.attachments.length > 0) (taskSpec.payload as Record<string, unknown>).attachments = forwarded.attachments;
+            if (relayFrom) {
+                const payload = taskSpec.payload as Record<string, unknown>;
+                payload.context = { ...(payload.context as Record<string, unknown> | undefined), relayFrom };
+            }
             const processId = await host.startChat(taskSpec);
             await this.finish(link, { state: 'started', processId, sandboxStatus: 'ready', branch: sandbox.branch });
         } catch (error) {
