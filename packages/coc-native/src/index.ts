@@ -109,6 +109,16 @@ export {
 } from './symbols-lsp';
 
 export {
+    describeCron,
+    loadNativeCron,
+    localTimeZone,
+    nativeCronStatus,
+    nextCronTime,
+    validateCronExpression,
+} from './cron';
+export type { NativeCronAddon } from './cron';
+
+export {
     loadNativeDangerousCommandGuard,
     nativeDangerousCommandGuardStatus,
     tryMatchDangerousCommand,

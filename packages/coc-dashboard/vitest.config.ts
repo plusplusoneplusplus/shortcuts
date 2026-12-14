@@ -1,4 +1,5 @@
 import { defineConfig } from 'vitest/config';
+import fs from 'fs';
 import path from 'path';
 import { resolveMaxWorkers } from './vitest.workers';
 
@@ -42,7 +43,8 @@ const commonTestOptions = {
     // reach the copies they import, and so they share one ProseMirror.
     server: { deps: { inline: [/@plusplusoneplusplus\/tiptap-/] } },
     silent: process.env.VITEST_VERBOSE_LOGS !== '1',
-    setupFiles: ['test/setup.ts'],
+    // test/shims/*.ts: one module shim per API area (see test/setup.ts).
+    setupFiles: ['test/setup.ts', ...fs.readdirSync(path.join(__dirname, 'test/shims')).filter(f => f.endsWith('.ts')).sort().map(f => `test/shims/${f}`)],
     globalSetup: ['test/global-setup.ts'],
     testTimeout: 60000,
     hookTimeout: 60000,

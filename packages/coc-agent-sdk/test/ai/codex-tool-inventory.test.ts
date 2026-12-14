@@ -37,6 +37,7 @@ describe('Codex startup tool inventory', () => {
         internals.sdk = client;
         internals.availabilityCache = { available: true };
         internals.codexCtor = vi.fn(function () { return client; });
+        (service as unknown as { appServerClientFactory: unknown }).appServerClientFactory = () => client;
         return { thread, client, closed };
     }
 

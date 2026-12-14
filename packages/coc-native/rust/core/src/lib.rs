@@ -9,6 +9,7 @@
 
 pub mod ado;
 pub mod content_search;
+pub mod cron;
 pub mod dangerous_command;
 pub mod devtunnel;
 pub mod git;

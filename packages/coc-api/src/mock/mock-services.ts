@@ -15,6 +15,7 @@ import { snippetAround } from '../search';
 import { encodePairingQr } from '../pairing';
 import { ServerSchema, ServerService } from '../gen/coc/v1/server_pb';
 import { API_VERSION } from '../api-version';
+import { servedMethods } from '../methods';
 import { MessagingService } from '../gen/coc/v1/messaging_pb';
 import { createMockMessagingService, MockMessaging } from './mock-messaging';
 import { defaultMockData, type MockData } from './fixtures';
@@ -134,9 +135,10 @@ function applyMask<T extends object>(target: T, source: T, mask: FieldMask | und
     }
 }
 
-function matches(chat: Chat, filter: { projectId: string; kinds: ChatKind[]; includeDone: boolean; allProjects: boolean; states: ChatState[]; includeArchived: boolean }): boolean {
+function matches(chat: Chat, filter: { projectId: string; kinds: ChatKind[]; includeDone: boolean; allProjects: boolean; states: ChatState[]; includeArchived: boolean; pinnedOnly?: boolean }): boolean {
     return (filter.allProjects || chat.projectId === filter.projectId)
         && (filter.includeArchived || !chat.archived)
+        && (!filter.pinnedOnly || chat.pinned)
         && (filter.kinds.length === 0 || filter.kinds.includes(chat.kind))
         && (filter.states.length === 0 || filter.states.includes(chat.state))
         && (filter.includeDone || chat.state !== ChatState.DONE);
@@ -275,8 +277,10 @@ export function createMockServices(options: MockServiceOptions = {}) {
         if (chat.state === ChatState.WORKING) {throw new ConnectError('the chat is working; stop it first', Code.FailedPrecondition);}
     };
 
+    /** The router the routes registered on, for Server.methods. */
+    let served: ConnectRouter | undefined;
     const server: ServiceImpl<typeof ServerService> = {
-        getServer: () => ({ server: create(ServerSchema, { name: options.name ?? 'Mock CoC', version: 'mock', identity: 'mock-server', startedAt, apiVersion: API_VERSION, usageLimitAutoRetry: true, dataDir: '/mock/.coc', configFilePath: '/mock/.coc/config.yaml' }) }),
+        getServer: () => ({ server: create(ServerSchema, { name: options.name ?? 'Mock CoC', version: 'mock', identity: 'mock-server', startedAt, apiVersion: API_VERSION, usageLimitAutoRetry: true, dataDir: '/mock/.coc', configFilePath: '/mock/.coc/config.yaml', methods: served ? servedMethods(served) : [] }) }),
     };
 
     const project: ServiceImpl<typeof ProjectService> = {
@@ -832,6 +836,7 @@ export function createMockServices(options: MockServiceOptions = {}) {
     const environments = createMockEnvironmentService(defaultMockEnvironments());
 
     const routes = (router: ConnectRouter) => {
+        served = router;
         router.service(MessagingService, messaging);
         router.service(AutomationService, automation);
         router.service(DocumentService, documents);
