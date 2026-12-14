@@ -181,15 +181,22 @@ export interface QueuePauseOptionsArg {
     until?: number | string;
 }
 
+const DURATION_HOURS_ERROR = 'durationHours must be a number greater than 0 and at most 24';
+
+/** Checks a REST-style durationHours (pause, pause marker, freeze): (0, 24]. */
+function durationHoursOf(value: unknown): number {
+    if (typeof value !== 'number' || !Number.isFinite(value) || value <= 0 || value > 24) {
+        throw new ConnectError(DURATION_HOURS_ERROR, Code.InvalidArgument);
+    }
+    return value;
+}
+
 function untilOf(options: QueuePauseOptionsArg | undefined): Timestamp | undefined {
     if (options?.durationHours !== undefined && options.until !== undefined) {
         throw new ConnectError('Specify either durationHours or until, not both', Code.InvalidArgument);
     }
     if (options?.durationHours !== undefined) {
-        const h = options.durationHours;
-        if (typeof h !== 'number' || !Number.isFinite(h) || h <= 0 || h > 24) {
-            throw new ConnectError('durationHours must be a number greater than 0 and at most 24', Code.InvalidArgument);
-        }
+        const h = durationHoursOf(options.durationHours);
         return timestampFromMs(Date.now() + h * 3_600_000);
     }
     if (options?.until === undefined) {return undefined;}
@@ -287,6 +294,10 @@ export function createQueueFacade(rpc: Client<typeof ChatService>) {
             if (request.scope !== 'all' && request.scope !== 'autopilot') {
                 throw new ConnectError("scope must be either 'all' or 'autopilot'", Code.InvalidArgument);
             }
+            const d: unknown = request.delayMinutes;
+            if (d !== null && (typeof d !== 'number' || !Number.isInteger(d) || d < 1 || d > 1440)) {
+                throw new ConnectError('delayMinutes must be an integer between 1 and 1440, or null', Code.InvalidArgument);
+            }
             const minutes = request.delayMinutes ?? 0;
             const path = request.scope === 'all' ? 'task_delay_minutes' : 'autopilot_task_delay_minutes';
             const res = await update({
@@ -308,6 +319,13 @@ export function createQueueFacade(rpc: Client<typeof ChatService>) {
 
         async insertPauseMarker(request: { afterIndex?: number; repoId?: string; durationHours?: number; scope?: 'all' | 'autopilot' | string } = {}) {
             const afterIndex = request.afterIndex ?? -1;
+            if (typeof afterIndex !== 'number' || !Number.isInteger(afterIndex)) {
+                throw new ConnectError('afterIndex must be an integer', Code.InvalidArgument);
+            }
+            if (request.scope !== undefined && request.scope !== 'all' && request.scope !== 'autopilot') {
+                throw new ConnectError("scope must be either 'all' or 'autopilot'", Code.InvalidArgument);
+            }
+            if (request.durationHours !== undefined) {durationHoursOf(request.durationHours);}
             const res = await update({
                 repoId: request.repoId ?? '',
                 addPauseMarker: { afterIndex, durationHours: request.durationHours ?? 0, scope: scopeOf(request.scope) },
@@ -373,7 +391,7 @@ export function createQueueFacade(rpc: Client<typeof ChatService>) {
         },
 
         async freeze(taskId: string, options?: { durationHours?: number }) {
-            const h = options?.durationHours;
+            const h = options?.durationHours === undefined ? undefined : durationHoursOf(options.durationHours);
             const task = await chatQueue(taskId, ['queue.frozen'], {
                 frozen: true, frozenUntil: h === undefined ? undefined : timestampFromMs(Date.now() + h * 3_600_000),
             });

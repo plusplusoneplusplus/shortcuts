@@ -616,7 +616,19 @@ export function registerChatService(router: ConnectRouter, deps: ChatServiceDeps
                 await queueCall(() => queueOps().deleteHistoryEntry(taskId));
                 return {};
             }
-            await load(req.id);
+            if (taskId && tracked && String(tracked.row.status) === 'queued') {
+                throw new ConnectError(`chat ${req.id} is still queued; cancel it before deleting`, Code.FailedPrecondition);
+            }
+            try {
+                await load(req.id);
+            } catch (err) {
+                // Older queue history kept a task's chat under its bare task id; the queue's history delete finds those.
+                if (taskId && deps.queue && err instanceof ConnectError && err.code === Code.NotFound) {
+                    await queueCall(() => queueOps().deleteHistoryEntry(taskId));
+                    return {};
+                }
+                throw err;
+            }
             await post(base(), `/api/processes/${encodeURIComponent(req.id)}`, 'DELETE');
             return {};
         },

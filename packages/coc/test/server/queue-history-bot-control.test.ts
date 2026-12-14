@@ -153,8 +153,9 @@ describe('queue and history bot control read boundary', () => {
         const other = await serve();
         const ownerClient = new CocClient({ baseUrl });
         const otherClient = new CocClient({ baseUrl: other });
-        expect((await ownerClient.queue.list()).queued[0].botControl).toEqual(presentation('teams'));
-        expect((await otherClient.queue.list()).queued[0]).not.toHaveProperty('botControl');
+        // Queue lists go over ChatService.GetQueue, which answers from these ops.
+        expect((await opsByOrigin.get(baseUrl)!.list()).queued[0].botControl).toEqual(presentation('teams'));
+        expect((await opsByOrigin.get(other)!.list()).queued[0]).not.toHaveProperty('botControl');
         expect((await ownerClient.workspaces.history('ws-first')).history[0].botControl).toEqual(presentation('whatsapp'));
         expect((await otherClient.workspaces.history('ws-first')).history[0]).not.toHaveProperty('botControl');
     });
@@ -317,7 +318,6 @@ describe('queue and history bot control read boundary', () => {
         expect(await projectQueueTaskBotControl(task, store, false)).toBeUndefined();
         expect(lookup).not.toHaveBeenCalled();
         await expect(projectQueueTaskBotControl(task, store, true)).rejects.toThrow('Store unavailable');
-        const response = await fetch(baseUrl + '/api/queue');
-        expect(response.status).toBe(500);
+        await expect(opsByOrigin.get(baseUrl)!.list()).rejects.toThrow('Store unavailable');
     });
 });
