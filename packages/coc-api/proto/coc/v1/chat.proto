@@ -391,6 +391,9 @@ message QueuedMessage {
   string text = 2;
   google.protobuf.Timestamp created_at = 3;
   ChatMode mode = 4;
+  // What was attached: name, type and size only, never the bytes. The sent
+  // message carries them once the queue sends it.
+  repeated Attachment attachments = 5;
 }
 
 message UsageLimit {
