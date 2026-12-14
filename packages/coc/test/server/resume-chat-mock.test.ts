@@ -219,6 +219,10 @@ describe('POST /api/queue/:id/resume-chat (mock store)', () => {
         let releaseRequest1!: () => void;
         const request1Release = new Promise<void>(r => { releaseRequest1 = r; });
         let request1Paused = false;
+        // Background callers (title generator, executors) read through
+        // getProcessInfo; give the mock its own so those reads never land in
+        // the paused getProcess below.
+        (store as any).getProcessInfo = async (id: string) => store.processes.get(id);
         store.getProcess = vi.fn().mockImplementation(
             async (id: string, ...rest: unknown[]) => {
                 const isResumeRouteCall = rest.length > 0;
