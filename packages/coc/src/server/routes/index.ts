@@ -4,6 +4,7 @@
  */
 
 import { createChatReadOps, type ChatReadOps } from '../processes/chat-read-ops';
+import { createChatActivityWatch, type ChatActivityWatch } from '../rpc/chat-activity';
 import { EnvironmentStore } from '../environments/environment-store';
 import { getOrCreateServerIdentity } from '../servers/server-identity';
 import * as fs from 'fs';
@@ -96,7 +97,6 @@ import { createTurnActions, type TurnActions } from '../processes/turn-actions-o
 import type { AutoPullManager } from '../git/auto-pull-manager';
 import { createAutoPullManager } from '../git/auto-pull-service';
 import { createSafePullDepsFactory } from '../git/safe-pull';
-import { registerGitAutoPullRoutes } from './api-git-auto-pull-routes';
 import type { NotesGitTimerManager } from '../notes/git/notes-git-timer-manager';
 import { createRepoChatHistoryOps, tryDeleteHistoryEntry, type RepoChatHistoryOps } from '../processes/repo-chat-history-ops';
 import { registerTerminalRoutes } from '../terminal/terminal-routes';
@@ -121,7 +121,6 @@ import { createRalphSessionOps, type RalphSessionOps } from '../ralph/ralph-sess
 import { prepareRalphGrilling } from '../ralph/grilling-state';
 import { launchRalphSession, type LaunchRalphFn } from '../ralph/ralph-launch-service';
 import { createRemoteDelegationLaunch } from '../delegation/remote-delegation-launch';
-import { registerWorktreeRoutes } from './worktree-routes';
 import type { GitServiceDeps } from '../rpc/git-service';
 import { registerRemoteProjectChatRoutes, registerSandboxRoutes } from '../sandboxes/sandbox-routes';
 import { RemoteProjectChats, projectCopySource } from '../sandboxes/remote-project-chats';
@@ -299,6 +298,7 @@ export interface RpcRouteDeps {
     chatReads: ChatReadOps;
     queue: QueueOps;
     admin: AdminDataOps;
+    chatActivity: ChatActivityWatch;
     dreams: DreamOps;
     stats: StatsOps;
     promptSuggestions: PromptSuggestionOps;
@@ -324,7 +324,6 @@ export function registerAllRoutes(routes: Route[], opts: RegisterRoutesOptions):
     // timer the moment its `autoPull` preference changes; the caller owns
     // `startAll()` and `dispose()`.
     const autoPullManager = createAutoPullManager({ dataDir, processStore: store, getWsServer });
-    registerGitAutoPullRoutes({ routes, store, autoPullManager });
     const concreteDefaultProvider = (): ChatProvider => {
         const defaultProvider = opts.runtimeConfigService?.config.defaultProvider
             ?? opts.resolvedConfig?.defaultProvider;
@@ -1300,9 +1299,6 @@ export function registerAllRoutes(routes: Route[], opts: RegisterRoutesOptions):
         },
     });
 
-    // Git worktree management routes (AC-06 cleanup): list + non-destructive
-    // cleanup of CoC-created worktrees, scoped per workspace.
-    registerWorktreeRoutes(routes, { store, dataDir, getGitWorktreeExecutionEnabled });
 
     // Repo sandbox host: other CoC servers' projects run chats here in fresh
     // worktree sets cloned from repo URLs (sandboxes.hostEnabled, default off).
@@ -1524,6 +1520,7 @@ export function registerAllRoutes(routes: Route[], opts: RegisterRoutesOptions):
             chatReads: createChatReadOps({ store, bridge, dataDir, botControlEnabled: () => getLiveFeatureFlags().botManagedConversationsEnabled === true }),
             admin: adminDataOps,
             gitWrites: { bridge, getGitWorktreeExecutionEnabled },
+            chatActivity: createChatActivityWatch({ store, botManagedConversationsEnabled: () => getLiveFeatureFlags().botManagedConversationsEnabled === true }),
             dreams: dreamOps,
             stats: statsOps,
             promptSuggestions,

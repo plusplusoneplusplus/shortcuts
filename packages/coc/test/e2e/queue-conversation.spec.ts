@@ -73,7 +73,7 @@ async function waitForStreamingToComplete(page: Page): Promise<void> {
 }
 
 /**
- * Instrument EventSource so a test can deterministically wait until the server's
+ * Instrument fetch so a test can deterministically wait until the server's
  * SSE output subscription is live. The SSE handler registers its output
  * subscriber and *then* sends an immediate `heartbeat` frame
  * (sse-handler.ts: `store.onProcessOutput(...)` followed by
@@ -82,39 +82,47 @@ async function waitForStreamingToComplete(page: Page): Promise<void> {
  * than dropped in the pre-subscription window.
  *
  * Only the MAIN process stream relays chunks. A conversation view also opens a
- * warm-only stream (`/processes/:id/stream?warm=1`, from `useWarmClientStatus`)
+ * warm-only stream (`warmOnly` on the Watch request, from `useWarmClientStatus`)
  * that sends its OWN immediate heartbeat — but it subscribes on a chunk-less
  * path and, unlike the main stream, skips the `await store.requestFlush(...)`
  * step, so its heartbeat almost always lands first. Counting it would resolve
  * {@link waitForSseSubscribed} before the chunk subscription is live, letting
  * the first released chunk slip through the pre-subscription window — the exact
- * flake this guard exists to prevent. So we ignore the `warm=1` stream and only
+ * flake this guard exists to prevent. So we ignore the warm-only stream and only
  * latch on the main stream's heartbeat.
  *
- * Must be called BEFORE navigation so the init script patches `EventSource`
+ * Must be called BEFORE navigation so the init script patches `fetch`
  * before app scripts construct it. The flag resets on every document load.
  */
 async function instrumentSseHeartbeat(page: Page): Promise<void> {
     await page.addInitScript(() => {
-        const NativeES = window.EventSource;
+        const nativeFetch = window.fetch.bind(window);
         (window as Window & { __sseHeartbeat?: boolean }).__sseHeartbeat = false;
-        class InstrumentedEventSource extends NativeES {
-            constructor(url: string | URL, init?: EventSourceInit) {
-                super(url, init);
-                const href = String(url);
-                if (href.includes('/stream') && !href.includes('warm=1')) {
-                    this.addEventListener('heartbeat', () => {
-                        (window as Window & { __sseHeartbeat?: boolean }).__sseHeartbeat = true;
-                    });
-                }
+        const bodyText = (body: unknown) => typeof body === 'string' ? body
+            : body instanceof Uint8Array ? new TextDecoder().decode(body) : '';
+        window.fetch = (async (input: RequestInfo | URL, init?: RequestInit) => {
+            const response = await nativeFetch(input, init);
+            const href = String(input instanceof Request ? input.url : input);
+            const sent = bodyText(init?.body);
+            if (!href.includes('EventService/Watch') || !sent.includes('"activity":true') || sent.includes('"warmOnly":true') || !response.body) {
+                return response;
             }
-        }
-        window.EventSource = InstrumentedEventSource as unknown as typeof EventSource;
+            const decoder = new TextDecoder();
+            const watched = response.body.pipeThrough(new TransformStream<Uint8Array, Uint8Array>({
+                transform(chunk, controller) {
+                    if (decoder.decode(chunk, { stream: true }).includes('"kind":"heartbeat"')) {
+                        (window as Window & { __sseHeartbeat?: boolean }).__sseHeartbeat = true;
+                    }
+                    controller.enqueue(chunk);
+                },
+            }));
+            return new Response(watched, { status: response.status, statusText: response.statusText, headers: response.headers });
+        }) as typeof fetch;
     });
 }
 
 /**
- * Wait until the instrumented EventSource (see {@link instrumentSseHeartbeat})
+ * Wait until the instrumented chat activity stream (see {@link instrumentSseHeartbeat})
  * has observed the server's immediate post-subscribe `heartbeat`, guaranteeing
  * that gated chunks released afterwards reach the browser deterministically.
  */

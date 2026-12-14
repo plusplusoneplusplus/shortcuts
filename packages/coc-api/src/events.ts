@@ -66,7 +66,7 @@ async function* wrapMessaging(source: AsyncIterable<unknown>): AsyncIterable<Any
     }
 }
 
-const PASSED = new Set(['chat', 'removedChatId', 'message', 'part', 'removedMessageId', 'project', 'removedProjectId', 'messaging', 'synced']);
+const PASSED = new Set(['chat', 'removedChatId', 'message', 'part', 'removedMessageId', 'activity', 'project', 'removedProjectId', 'messaging', 'synced']);
 
 export function createEventService(sources: EventSources): ServiceImpl<typeof EventService> {
     const heartbeatMs = sources.heartbeatMs ?? 15_000;

@@ -4,7 +4,7 @@
 
 import type { GenFile, GenMessage, GenService } from "@bufbuild/protobuf/codegenv2";
 import { fileDesc, messageDesc, serviceDesc } from "@bufbuild/protobuf/codegenv2";
-import type { Chat, Message as Message$1, PartUpdate, WatchChatRequest, WatchChatsRequest } from "./chat_pb";
+import type { Chat, ChatActivity, Message as Message$1, PartUpdate, WatchChatRequest, WatchChatsRequest } from "./chat_pb";
 import { file_coc_v1_chat } from "./chat_pb";
 import type { WatchMessagesRequest, WatchMessagesResponse } from "./messaging_pb";
 import { file_coc_v1_messaging } from "./messaging_pb";
@@ -16,7 +16,7 @@ import type { Message } from "@bufbuild/protobuf";
  * Describes the file coc/v1/event.proto.
  */
 export const file_coc_v1_event: GenFile = /*@__PURE__*/
-  fileDesc("ChJjb2MvdjEvZXZlbnQucHJvdG8SBmNvYy52MSI7CgxXYXRjaFJlcXVlc3QSKwoNc3Vic2NyaXB0aW9ucxgBIAMoCzIULmNvYy52MS5TdWJzY3JpcHRpb24i3gEKDFN1YnNjcmlwdGlvbhIKCgJpZBgBIAEoCRIqCgVjaGF0cxgCIAEoCzIZLmNvYy52MS5XYXRjaENoYXRzUmVxdWVzdEgAEigKBGNoYXQYAyABKAsyGC5jb2MudjEuV2F0Y2hDaGF0UmVxdWVzdEgAEjAKCHByb2plY3RzGAQgASgLMhwuY29jLnYxLldhdGNoUHJvamVjdHNSZXF1ZXN0SAASMAoIbWVzc2FnZXMYBSABKAsyHC5jb2MudjEuV2F0Y2hNZXNzYWdlc1JlcXVlc3RIAEIICgZ0YXJnZXQimQMKDVdhdGNoUmVzcG9uc2USFwoPc3Vic2NyaXB0aW9uX2lkGAEgASgJEhwKBGNoYXQYAiABKAsyDC5jb2MudjEuQ2hhdEgAEhkKD3JlbW92ZWRfY2hhdF9pZBgDIAEoCUgAEiIKB21lc3NhZ2UYBCABKAsyDy5jb2MudjEuTWVzc2FnZUgAEiIKBHBhcnQYBSABKAsyEi5jb2MudjEuUGFydFVwZGF0ZUgAEhwKEnJlbW92ZWRfbWVzc2FnZV9pZBgGIAEoCUgAEiIKB3Byb2plY3QYByABKAsyDy5jb2MudjEuUHJvamVjdEgAEhwKEnJlbW92ZWRfcHJvamVjdF9pZBgIIAEoCUgAEjIKCW1lc3NhZ2luZxgJIAEoCzIdLmNvYy52MS5XYXRjaE1lc3NhZ2VzUmVzcG9uc2VIABIQCgZzeW5jZWQYCiABKAhIABITCgloZWFydGJlYXQYCyABKAhIABIqCgVlbmRlZBgMIAEoCzIZLmNvYy52MS5TdWJzY3JpcHRpb25FbmRlZEgAQgcKBWV2ZW50IjIKEVN1YnNjcmlwdGlvbkVuZGVkEgwKBGNvZGUYASABKAkSDwoHbWVzc2FnZRgCIAEoCTJGCgxFdmVudFNlcnZpY2USNgoFV2F0Y2gSFC5jb2MudjEuV2F0Y2hSZXF1ZXN0GhUuY29jLnYxLldhdGNoUmVzcG9uc2UwAWIGcHJvdG8z", [file_coc_v1_chat, file_coc_v1_messaging, file_coc_v1_project]);
+  fileDesc("ChJjb2MvdjEvZXZlbnQucHJvdG8SBmNvYy52MSI7CgxXYXRjaFJlcXVlc3QSKwoNc3Vic2NyaXB0aW9ucxgBIAMoCzIULmNvYy52MS5TdWJzY3JpcHRpb24i3gEKDFN1YnNjcmlwdGlvbhIKCgJpZBgBIAEoCRIqCgVjaGF0cxgCIAEoCzIZLmNvYy52MS5XYXRjaENoYXRzUmVxdWVzdEgAEigKBGNoYXQYAyABKAsyGC5jb2MudjEuV2F0Y2hDaGF0UmVxdWVzdEgAEjAKCHByb2plY3RzGAQgASgLMhwuY29jLnYxLldhdGNoUHJvamVjdHNSZXF1ZXN0SAASMAoIbWVzc2FnZXMYBSABKAsyHC5jb2MudjEuV2F0Y2hNZXNzYWdlc1JlcXVlc3RIAEIICgZ0YXJnZXQiwwMKDVdhdGNoUmVzcG9uc2USFwoPc3Vic2NyaXB0aW9uX2lkGAEgASgJEhwKBGNoYXQYAiABKAsyDC5jb2MudjEuQ2hhdEgAEhkKD3JlbW92ZWRfY2hhdF9pZBgDIAEoCUgAEiIKB21lc3NhZ2UYBCABKAsyDy5jb2MudjEuTWVzc2FnZUgAEiIKBHBhcnQYBSABKAsyEi5jb2MudjEuUGFydFVwZGF0ZUgAEhwKEnJlbW92ZWRfbWVzc2FnZV9pZBgGIAEoCUgAEiIKB3Byb2plY3QYByABKAsyDy5jb2MudjEuUHJvamVjdEgAEhwKEnJlbW92ZWRfcHJvamVjdF9pZBgIIAEoCUgAEjIKCW1lc3NhZ2luZxgJIAEoCzIdLmNvYy52MS5XYXRjaE1lc3NhZ2VzUmVzcG9uc2VIABIQCgZzeW5jZWQYCiABKAhIABITCgloZWFydGJlYXQYCyABKAhIABIqCgVlbmRlZBgMIAEoCzIZLmNvYy52MS5TdWJzY3JpcHRpb25FbmRlZEgAEigKCGFjdGl2aXR5GA0gASgLMhQuY29jLnYxLkNoYXRBY3Rpdml0eUgAQgcKBWV2ZW50IjIKEVN1YnNjcmlwdGlvbkVuZGVkEgwKBGNvZGUYASABKAkSDwoHbWVzc2FnZRgCIAEoCTJGCgxFdmVudFNlcnZpY2USNgoFV2F0Y2gSFC5jb2MudjEuV2F0Y2hSZXF1ZXN0GhUuY29jLnYxLldhdGNoUmVzcG9uc2UwAWIGcHJvdG8z", [file_coc_v1_chat, file_coc_v1_messaging, file_coc_v1_project]);
 
 /**
  * @generated from message coc.v1.WatchRequest
@@ -199,6 +199,14 @@ export type WatchResponse = Message<"coc.v1.WatchResponse"> & {
      */
     value: SubscriptionEnded;
     case: "ended";
+  } | {
+    /**
+     * A chat subscription's live event (WatchChatRequest.activity).
+     *
+     * @generated from field: coc.v1.ChatActivity activity = 13;
+     */
+    value: ChatActivity;
+    case: "activity";
   } | { case: undefined; value?: undefined };
 };
 

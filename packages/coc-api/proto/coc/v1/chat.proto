@@ -909,6 +909,40 @@ message WatchChatRequest {
   bool omit_attachment_data = 9;
   // As in ListMessagesRequest: tools exempt from tool_output_max_bytes.
   repeated string keep_tool_names = 10;
+  // Send the chat's live activity as ChatActivity events instead of polled
+  // messages: one "conversation-snapshot" first, then every provider event
+  // as it happens. For a chat that is not running the stream sends the
+  // snapshot, "status" and "done", then ends. after_message_id and
+  // tool_output_max_bytes do not apply.
+  bool activity = 4;
+  // With activity: send only "warm_status" events (whether the chat's provider
+  // process is kept warm), and stay open for finished chats too.
+  bool warm_only = 5;
+  // With warm_only: the provider whose warm state to report; empty = the chat's.
+  string warm_provider = 6;
+  // Workspace the chat belongs to, when known: a direct lookup.
+  string workspace_id = 7;
+}
+
+// One live event of a chat (WatchChatRequest.activity). The kinds and their
+// data, as the dashboard's chat view reads them:
+//   conversation-snapshot {turns, activeProviderSession, runningTurn?, botControl?,
+//     session token counts, totalTurns?, oldestTurnIndex?, hasMore?, historyRevision?}
+//   provider-session {activeProviderSession, turnIndex}
+//   chunk {content}
+//   tool-start | tool-complete | tool-failed {turnIndex, toolCallId, parentToolCallId?,
+//     toolName, parameters, result? | error?, approvalOutcome?}
+//   tool-progress {toolCallId, parentToolCallId?, toolName?, progressMessage}
+//   permission-request, suggestions, token-usage, message-queued, message-steering,
+//   pending-message-added, ask-user, ask-user-cleared, hook-step, background-tasks,
+//   compaction, goal-check, mcp-oauth-required, mcp-oauth-completed,
+//   canvas-updated, pad-updated, warm_status {status}, workflow-phase,
+//   workflow-progress, item-process, heartbeat {},
+//   status {status, result?, error?, duration?}, done {processId}
+// Turns inside are the REST JSON shape (the shape turnFromProto returns).
+message ChatActivity {
+  string kind = 1;
+  google.protobuf.Struct data = 2;
 }
 
 message WatchChatResponse {
@@ -923,6 +957,8 @@ message WatchChatResponse {
     bool heartbeat = 4;
     // A message removed by EditMessage or RetryLastTurn.
     string removed_message_id = 5;
+    // With WatchChatRequest.activity: one live event.
+    ChatActivity activity = 6;
   }
 }
 

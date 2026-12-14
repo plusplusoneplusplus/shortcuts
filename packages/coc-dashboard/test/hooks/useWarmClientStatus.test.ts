@@ -12,16 +12,6 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { renderHook, act } from '@testing-library/react';
 
-// Hoisted spy so the vi.mock factory can reference it before imports.
-const { cloneApiBaseSpy } = vi.hoisted(() => ({
-    cloneApiBaseSpy: vi.fn((ws: string | null | undefined) => `https://api.test/${ws}/api`),
-}));
-
-vi.mock('../../src/react/repos/cloneRegistry', async (importOriginal) => ({
-    ...await importOriginal<typeof import('../../src/react/repos/cloneRegistry')>(),
-    cloneApiBase: (workspaceId: string | null | undefined) => cloneApiBaseSpy(workspaceId),
-}));
-
 // ── Minimal EventSource double ──────────────────────────────────────────────
 // Records every instance so a test can drive `warm_status` / `error` frames and
 // assert open/close lifecycle.
@@ -88,7 +78,6 @@ const originalEventSource = (globalThis as any).EventSource;
 
 beforeEach(() => {
     MockEventSource.reset();
-    cloneApiBaseSpy.mockClear();
     (globalThis as any).EventSource = MockEventSource;
 });
 
@@ -102,17 +91,8 @@ describe('useWarmClientStatus — SSE subscription', () => {
             initialProps: baseProps(),
         });
 
-        expect(cloneApiBaseSpy).toHaveBeenCalledWith('ws-1');
         expect(MockEventSource.instances).toHaveLength(1);
-        expect(MockEventSource.last!.url).toBe('https://api.test/ws-1/api/processes/proc-1/stream?warm=1');
-    });
-
-    it('routes through the workspace-scoped clone base (remote-clone safe)', () => {
-        renderHook((props: UseWarmClientStatusOptions) => useWarmClientStatus(props), {
-            initialProps: baseProps({ workspaceId: 'ws-remote' }),
-        });
-        expect(cloneApiBaseSpy).toHaveBeenCalledWith('ws-remote');
-        expect(MockEventSource.last!.url).toContain('https://api.test/ws-remote/api/');
+        expect(MockEventSource.last!.url).toBe('/api/processes/proc-1/stream?workspace=ws-1&warm=1');
     });
 
     it('starts cold and maps each warm_status push', () => {
@@ -202,7 +182,7 @@ describe('useWarmClientStatus — SSE subscription', () => {
         // Old stream closed, new stream opened, status reset to cold.
         expect(first.closed).toBe(true);
         expect(MockEventSource.instances).toHaveLength(2);
-        expect(MockEventSource.last!.url).toContain('/processes/proc-2/stream?warm=1');
+        expect(MockEventSource.last!.url).toContain('/processes/proc-2/stream?workspace=ws-1&warm=1');
         expect(result.current).toBe('cold');
     });
 
