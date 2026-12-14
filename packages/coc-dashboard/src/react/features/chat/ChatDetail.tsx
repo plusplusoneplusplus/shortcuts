@@ -140,6 +140,9 @@ import { useChatHistoryPagingEnabled } from './hooks/useChatHistoryPagingEnabled
 import { ObsoleteChatReadError, scrollToTurnElement, useChatHistoryPaging } from './hooks/useChatHistoryPaging';
 
 const CACHE_TTL_MS = 60 * 60 * 1000;
+/** How often, and how many times, a chat still settling a Stop is re-read. */
+const CANCELLING_REFRESH_MS = 1000;
+const CANCELLING_REFRESH_LIMIT = 30;
 
 function chatTaskFromProcess(taskId: string, processId: string, process: AIProcess) {
     return {
@@ -1442,6 +1445,23 @@ export function ChatDetail({ taskId, onBack, workspaceId, sourceSelectionId, sou
         }
     }, [taskId, readScope, getOwnerProcess, setTurnsAndRef, seedSessionTokensFromProcess]);
     compactionRefreshRef.current = refreshConversation;
+
+    // A chat read while a Stop is still settling ('cancelling') gets no more
+    // stream events, so re-read it until the server has saved the stopped
+    // turn; otherwise its empty reply stays on screen without the Stopped card.
+    const cancellingRefreshes = useRef(0);
+    useEffect(() => {
+        if (effectiveStatus !== 'cancelling' || isStreaming || !processId) {
+            cancellingRefreshes.current = 0;
+            return;
+        }
+        if (cancellingRefreshes.current >= CANCELLING_REFRESH_LIMIT) return;
+        const timer = setTimeout(() => {
+            cancellingRefreshes.current++;
+            void refreshConversation(processId);
+        }, CANCELLING_REFRESH_MS);
+        return () => clearTimeout(timer);
+    }, [effectiveStatus, isStreaming, processId, processDetails, refreshConversation]);
     useEffect(() => {
         if ((!scopedOwner && !historyBaseUrl) || !processId) return;
         let active = true;
