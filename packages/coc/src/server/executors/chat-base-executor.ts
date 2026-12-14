@@ -50,6 +50,7 @@ import {
     rewriteLargePrompt,
     toQueueProcessId,
     USER_STOP_INTERRUPTION_REASON,
+    getProcessInfo,
 } from '@plusplusoneplusplus/forge';
 import { toForwardSlashes } from '@plusplusoneplusplus/coc-core/platform/path-utils';
 import { advanceActiveProviderSession, activeProviderSessionUpdate, turnProviderAttribution, resolveRecordedProvider } from '../processes/active-provider-session';
@@ -406,7 +407,7 @@ export abstract class ChatBaseExecutor extends BaseExecutor {
     /** Run a script with any chat's unattended CoC tools, narrowed to `allowTools`. No provider turn starts. */
     readonly runOwnerScript: OwnerScriptRunner = async ({ workspaceId, processId, code, state, allowTools, signal, includeMcpTools, completeMcpResults, toolOperation }) => {
         signal?.throwIfAborted();
-        const owner = await this.store.getProcess(processId, workspaceId);
+        const owner = await getProcessInfo(this.store, processId, workspaceId);
         signal?.throwIfAborted();
         if (!this.dataDir || owner?.id !== processId || owner.type !== 'chat'
             || owner.metadata?.workspaceId !== workspaceId || owner.archived) {
@@ -820,7 +821,7 @@ export abstract class ChatBaseExecutor extends BaseExecutor {
             deps: {
                 emitQuestions: async (questionPayloads, control) => {
                     let questionsToEmit = questionPayloads;
-                    const process = await this.store.getProcess(processId);
+                    const process = await getProcessInfo(this.store, processId);
                     const origin = isMessagingJobOrigin(process?.metadata?.messagingOrigin)
                         ? process.metadata.messagingOrigin : undefined;
                     const requestId = opts.questionRelayRequestId?.() ?? (origin ? questionsToEmit[0]?.batchId : undefined);
