@@ -5,7 +5,8 @@
  * `POST /api/processes/:id/message` uses, resolving the target process (with
  * the same queue_-prefix fallback) and returning the appended user-turn index.
  * The tool's `'steer'` delivery mode maps onto the service's `'immediate'`
- * mode — the service auto-steers a running process.
+ * mode — the service steers a running process, and queues the message when
+ * the target's provider cannot steer (Codex, OpenCode, ACP) or no turn is live.
  */
 
 import { isQueueProcessId, toTaskId, type ProcessStore } from '@plusplusoneplusplus/forge';
@@ -14,7 +15,7 @@ import { buildFollowUpChatModeDisplayBlock, prependChatModeDirective } from '../
 import { resolveFollowUpMode } from '../executors/follow-up-mode';
 import type { SendMessageFn } from '../llm-tools/send-to-conversation-tool';
 import { normalizeChatModeOrDefault } from '../tasks/task-types';
-import { ProcessMessageDeliveryService, type FollowUpMessageInput } from './process-message-delivery-service';
+import { emitDeliveryEvents, ProcessMessageDeliveryService, type FollowUpMessageInput } from './process-message-delivery-service';
 
 export function createSendMessageCapability(store: ProcessStore, bridge: QueueExecutorBridge): SendMessageFn {
     return async (input) => {
@@ -53,6 +54,9 @@ export function createSendMessageCapability(store: ProcessStore, bridge: QueueEx
             ...(relayFrom ? { relayFrom } : {}),
         };
         const result = await new ProcessMessageDeliveryService({ store, bridge }).deliver(proc, deliveryInput);
-        return { turnIndex: result.turnIndex };
+        // Same as POST /message: an open target chat sees the steered or pending
+        // message live instead of after a refresh.
+        emitDeliveryEvents(store, proc.id, result.events);
+        return { turnIndex: result.turnIndex, delivery: result.path === 'steered' ? 'steered' : 'queued' };
     };
 }

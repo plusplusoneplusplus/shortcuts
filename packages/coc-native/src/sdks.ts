@@ -41,7 +41,8 @@ export type {
 } from '../sdks/auth-sdk/node/src/index';
 
 export {
-    loadNativeMessaging, loadNativeTeams, MessagingError, NativeTeamsError, TeamsIc3Session, WhatsAppConnector,
+    loadNativeMessaging, loadNativeStore, loadNativeTeams, MessageStore, MessagingError, NativeTeamsError, TeamsIc3Session,
+    WhatsAppConnector,
 } from '../sdks/messaging-sdk/node/src/index';
 export type {
     ConnectorStatus, ImageDownloadOptions, MessagingConnector, MessagingConnectorOptions, MessagingDelivery,
@@ -51,4 +52,6 @@ export type {
     TeamsIc3Credential, TeamsIc3CredentialProvider, TeamsIc3Cursor, TeamsIc3LiveEvent, TeamsIc3Message,
     TeamsIc3Notification, TeamsIc3NotifyPolicy, TeamsIc3Page, TeamsIc3Request, TeamsIc3Result,
     TeamsIc3SessionOptions, TeamsIc3WatchOptions, WhatsAppConnectorOptions,
+    MessageStoreOptions, StoreAccount, StoredConversation, StoredMessage, StoredMessagesQuery, StoredOutboxItem,
+    StoredSearchHit, TeamsIc3FlushReport, TeamsIc3SyncOptions, TeamsIc3SyncReport,
 } from '../sdks/messaging-sdk/node/src/index';

@@ -2,6 +2,7 @@ syntax = "proto3";
 
 package coc.v1;
 
+import "coc/v1/common.proto";
 import "google/protobuf/timestamp.proto";
 
 // MessagingService reads and writes the signed-in user's Microsoft Teams
@@ -35,6 +36,10 @@ service MessagingService {
   // SetConversationMuted mutes or unmutes one chat's notifications in CoC.
   rpc SetConversationMuted(SetConversationMutedRequest) returns (SetConversationMutedResponse);
   rpc UpdateNotifyPolicy(UpdateNotifyPolicyRequest) returns (UpdateNotifyPolicyResponse);
+  // SearchMessages finds messages saved on the server (text, sender names
+  // and file names; case-insensitive), newest first. It searches only what
+  // the server has synced, not Teams itself.
+  rpc SearchMessages(SearchMessagesRequest) returns (SearchMessagesResponse);
   // WatchMessages streams live changes and notifications until the client
   // goes away. It starts with a reconcile event; after any reconcile event,
   // re-read what is on screen.
@@ -304,6 +309,28 @@ message UpdateNotifyPolicyRequest {
 
 message UpdateNotifyPolicyResponse {
   NotifyPolicy notify_policy = 1;
+}
+
+message SearchMessagesRequest {
+  string query = 1;
+  // Only this conversation's messages; empty searches every chat.
+  string conversation_id = 2;
+  // At most this many hits (1-200; 0 means 50).
+  int32 limit = 3;
+}
+
+message MessageSearchHit {
+  string conversation_id = 1;
+  string message_id = 2;
+  google.protobuf.Timestamp sent_at = 3;
+  // Plain text around the match. Untrusted provider text.
+  string snippet = 4;
+  // Matches in snippet, in Unicode code points.
+  repeated TextRange highlights = 5;
+}
+
+message SearchMessagesResponse {
+  repeated MessageSearchHit hits = 1;
 }
 
 message WatchMessagesRequest {}

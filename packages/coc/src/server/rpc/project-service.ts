@@ -10,6 +10,8 @@ import {
 import { LOCAL_SANDBOX_SERVER_ID } from '@plusplusoneplusplus/coc-client';
 import type { ProcessStore, WorkspaceInfo } from '@plusplusoneplusplus/forge';
 import type { RemoteServerSource } from '../servers/workspace-directory';
+import type { RemoteRepoListingDeps } from '../workspaces/remote-repo-listing';
+import { createProjectContextMethods } from './project-context-service';
 import { GLOBAL_WORKSPACE_ID } from '../workspaces/global-workspace';
 import { EnvironmentStore } from '../environments/environment-store';
 import {
@@ -33,6 +35,8 @@ export interface ProjectServiceDeps {
     watchIntervalMs?: number;
     /** Idle time before WatchProjects sends a heartbeat, ms. Default 15000. */
     heartbeatMs?: number;
+    /** Account fetch overrides for ListRemoteRepos (tests). */
+    listingDeps?: RemoteRepoListingDeps;
 }
 
 /** Fields UpdateProject may write, by proto field name. */
@@ -161,6 +165,7 @@ export function registerProjectService(router: ConnectRouter, deps: ProjectServi
     });
 
     const impl: ServiceImpl<typeof ProjectService> = {
+        ...createProjectContextMethods(deps),
         async listProjects(req) {
             const projects = await listAll(req.includeArchived);
             const start = Number.parseInt(req.pageToken || '0', 10) || 0;

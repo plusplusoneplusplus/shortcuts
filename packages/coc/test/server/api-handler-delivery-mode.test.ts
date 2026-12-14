@@ -141,6 +141,20 @@ describe('POST /api/processes/:id/message — deliveryMode', () => {
         );
     });
 
+    it('accepts deliveryMode: steer as immediate', async () => {
+        const resp = await request(`${baseUrl}/api/processes/proc-dm/message`, {
+            method: 'POST',
+            body: JSON.stringify({ content: 'steer alias', deliveryMode: 'steer' }),
+        });
+
+        expect(resp.status).toBe(202);
+        expect(bridge.executeFollowUp).toHaveBeenCalledWith(
+            'proc-dm', 'steer alias', undefined, 'ask', 'immediate',
+            undefined, undefined, undefined, undefined, undefined, undefined,
+            expect.objectContaining({ historyCutoffTurnIndex: expect.any(Number) }),
+        );
+    });
+
     it('passes deliveryMode: enqueue to bridge explicitly', async () => {
         const resp = await request(`${baseUrl}/api/processes/proc-dm/message`, {
             method: 'POST',

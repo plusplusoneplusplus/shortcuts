@@ -9,18 +9,56 @@ import {
     ConversationKind, GroupAlerts, MessagingService, MessagingState, createCocClient, createCocTransport,
 } from '@plusplusoneplusplus/coc-api';
 import { TeamsOperationError } from '@plusplusoneplusplus/coc-connector/teams';
-import type { TeamsIc3LiveEvent, TeamsIc3Message, TeamsIc3NotifyPolicy } from '@plusplusoneplusplus/coc-native';
+import type {
+    StoreAccount, StoredConversation, StoredMessage, StoredMessagesQuery, StoredSearchHit, TeamsIc3LiveEvent, TeamsIc3Message,
+    TeamsIc3NotifyPolicy,
+} from '@plusplusoneplusplus/coc-native';
 import { createRpcHandler } from '../../src/server/rpc/rpc-handler';
 import { registerMessagingService } from '../../src/server/rpc/messaging-service';
-import { TeamsChatsRuntime, type TeamsChatClient } from '../../src/server/messaging/teams-chats-runtime';
+import {
+    chatIdFromStore, storeConversationId, TeamsChatsRuntime, type TeamsChatClient, type TeamsChatsStore,
+} from '../../src/server/messaging/teams-chats-runtime';
 
 const ME = 'me-oid';
 
 function msg(chatId: string, messageId: string, authorId: string, text: string, extra: Partial<TeamsIc3Message> = {}): TeamsIc3Message {
     return {
         chatId, messageId, createdAt: '2026-12-13T07:00:00Z', modifiedAt: '2026-12-13T07:00:00Z', deleted: false,
-        authorKind: 'user', authorId, text, textTruncated: false, htmlTruncated: false, ...extra,
+        authorKind: 'user', authorId, text, textTruncated: false, htmlTruncated: false, attachments: [], ...extra,
     };
+}
+
+const STORE_USER = `8:orgid:${ME}`;
+const CHAT = '19:a@unq.gbl.spaces';
+
+function stored(id: string, sentAtMs: number, text: string, extra: Partial<StoredMessage> = {}): StoredMessage {
+    return { id, conversationId: storeConversationId(CHAT), fromSelf: false, sentAtMs, deleted: false, text, attachments: [], ...extra };
+}
+
+/** The local store as the runtime sees it: fixed rows per account. */
+class FakeStore {
+    conversationRows: StoredConversation[] = [];
+    messageRows: StoredMessage[] = [];
+    queries: StoredMessagesQuery[] = [];
+    searches: unknown[] = [];
+    closed = false;
+    async conversations(account: StoreAccount) { return account.userId === STORE_USER ? this.conversationRows : []; }
+    async messages(account: StoreAccount, conversationId: string, query: StoredMessagesQuery) {
+        this.queries.push(query);
+        if (account.userId !== STORE_USER) {return [];}
+        return this.messageRows
+            .filter(m => m.conversationId === conversationId)
+            .filter(m => query.beforeMs === undefined || m.sentAtMs < query.beforeMs)
+            .sort((a, b) => b.sentAtMs - a.sentAtMs)
+            .slice(0, query.limit);
+    }
+    async search(_account: StoreAccount, text: string, options: { conversationId?: string; limit?: number }): Promise<StoredSearchHit[]> {
+        this.searches.push([text, options]);
+        return [{ conversationId: storeConversationId(CHAT), messageId: '1', sentAtMs: 1_000, snippet: 'say hello there', highlights: [[4, 9]] },
+            { conversationId: 'channel/x/y', messageId: '9', sentAtMs: 900, snippet: 'hello', highlights: [[0, 5]] }];
+    }
+    enforceRetention() { return 0; }
+    close() { this.closed = true; }
 }
 
 class FakeClient {
@@ -67,6 +105,13 @@ class FakeClient {
     setChatMuted(chatId: string, muted: boolean) { if (muted) {this.muted.push(chatId);} }
     chatViewed(chatId: string) { this.calls.push(`viewed ${chatId}`); }
     dispose() { this.disposed = true; }
+    attached = 0;
+    syncs = 0;
+    backfills: string[] = [];
+    backfillAdds?: () => number;
+    async attachStore() { this.attached++; return { provider: 'teams', userId: STORE_USER }; }
+    async syncStore() { this.syncs++; return { conversations: 1, messages: 2, pending: 0 }; }
+    async backfill(conversationId: string) { this.backfills.push(conversationId); return this.backfillAdds?.() ?? 0; }
     private check() { if (this.failWith) {throw this.failWith;} }
 }
 
@@ -78,11 +123,14 @@ describe('Connect RPC: MessagingService', () => {
     let runtime: TeamsChatsRuntime;
     let server: http.Server;
     let baseUrl: string;
+    let store: FakeStore | null;
 
     async function start() {
         runtime = new TeamsChatsRuntime({
             dataDir: tmpDir,
             retryDelayMs: 10,
+            syncDebounceMs: 0,
+            openStore: store ? () => store as unknown as TeamsChatsStore : null,
             teams: { getIc3Region: () => region, onIc3RegionChange: l => { regionListeners.push(l); return () => {}; } },
             createClient: () => { const c = new FakeClient(); clients.push(c); return c as unknown as TeamsChatClient; },
         });
@@ -97,6 +145,7 @@ describe('Connect RPC: MessagingService', () => {
         region = 'amer';
         regionListeners = [];
         clients = [];
+        store = null;
     });
 
     afterEach(async () => {
@@ -220,5 +269,111 @@ describe('Connect RPC: MessagingService', () => {
         regionListeners.forEach(l => l());
         expect(clients).toHaveLength(2);
         expect((await client().getMessagingStatus({})).state).toBe(MessagingState.READY);
+    });
+
+    describe('with the local message store', () => {
+        beforeEach(() => { store = new FakeStore(); });
+
+        async function watchUntilSynced() {
+            const controller = new AbortController();
+            const reasons: string[] = [];
+            const stream = (async () => {
+                for await (const res of client().watchMessages({}, { signal: controller.signal })) {
+                    if (res.event.case === 'reconcile') {reasons.push(res.event.value.reason);}
+                }
+            })().catch(() => undefined);
+            await vi.waitFor(() => expect(reasons).toContain('synced'));
+            return { stop: async () => { controller.abort(); await stream; }, reasons };
+        }
+
+        it('maps chat ids to store ids and back', () => {
+            expect(storeConversationId('19:a-b_c.d@thread.v2')).toBe('chat/19%3Aa%2Db%5Fc%2Ed%40thread%2Ev2');
+            expect(chatIdFromStore(storeConversationId('19:ü@x'))).toBe('19:ü@x');
+            expect(chatIdFromStore('channel/a/b')).toBeUndefined();
+            expect(chatIdFromStore('chat/%zz')).toBeUndefined();
+        });
+
+        it('attaches the store before the live watch, syncs it, and says so with a reconcile', async () => {
+            await start();
+            const watch = await watchUntilSynced();
+            expect(clients[0].attached).toBeGreaterThan(0);
+            expect(clients[0].syncs).toBe(1);
+            const saved = JSON.parse(fs.readFileSync(path.join(tmpDir, 'messaging', 'teams-chats.json'), 'utf8'));
+            expect(saved.storeAccount).toEqual({ provider: 'teams', userId: STORE_USER });
+            await watch.stop();
+            runtime.dispose();
+            expect(store!.closed).toBe(true);
+        });
+
+        it('lists chats and history from the store once it holds them, paging with store tokens', async () => {
+            await start();
+            const watch = await watchUntilSynced();
+            store!.conversationRows = [
+                { id: storeConversationId(CHAT), kind: 'direct', unread: true, lastActivityMs: 2_000,
+                    lastMessage: stored('m60', 2_000, 'latest', { authorName: 'Alex', authorId: '8:orgid:alex' }) },
+                { id: 'channel/team/general', kind: 'channel', title: 'General' },
+            ];
+            store!.messageRows = Array.from({ length: 60 }, (_, i) => stored(`m${i + 1}`, 1_000 + i, `text ${i + 1}`,
+                i === 0 ? { fromSelf: true, editedAtMs: 5_000 } : {}));
+            const list = await client().listConversations({});
+            expect(list.conversations.map(c => [c.id, c.kind, c.unread])).toEqual([[CHAT, ConversationKind.DIRECT, true]]);
+            expect(list.conversations[0].lastMessage).toMatchObject({ id: 'm60', conversationId: CHAT, senderName: 'Alex', text: 'latest' });
+            expect(list.nextPageToken).toBe('');
+
+            const first = await client().listChatMessages({ conversationId: CHAT });
+            expect(first.messages).toHaveLength(50);
+            expect(first.messages[0]).toMatchObject({ id: 'm60', conversationId: CHAT });
+            expect(first.nextPageToken).toMatch(/^store:/);
+            const second = await client().listChatMessages({ conversationId: CHAT, pageToken: first.nextPageToken });
+            expect(second.messages.map(m => m.id)).toEqual(['m10', 'm9', 'm8', 'm7', 'm6', 'm5', 'm4', 'm3', 'm2', 'm1']);
+            expect(second.messages.at(-1)).toMatchObject({ fromMe: true });
+            expect(second.messages.at(-1)!.editedAt).toBeDefined();
+            expect(second.nextPageToken).toBe('');
+            expect(clients[0].backfills).toEqual([storeConversationId(CHAT)]);
+            await expect(client().listChatMessages({ conversationId: CHAT, pageToken: 'store:x' })).rejects.toMatchObject({ code: Code.InvalidArgument });
+            await watch.stop();
+        });
+
+        it('reads Teams for a chat the store lacks and fills it in the background', async () => {
+            await start();
+            const watch = await watchUntilSynced();
+            const { messages } = await client().listChatMessages({ conversationId: '19:x@thread.v2' });
+            expect(messages.map(m => m.text)).toEqual(['mine', 'yours']);
+            await vi.waitFor(() => expect(clients[0].backfills).toContain(storeConversationId('19:x@thread.v2')));
+            const list = await client().listConversations({});
+            expect(list.conversations.map(c => c.id)).toEqual([CHAT]);
+            expect(list.nextPageToken).not.toBe('');
+            await watch.stop();
+        });
+
+        it('searches the store and drops hits outside chats', async () => {
+            await start();
+            const watch = await watchUntilSynced();
+            const { hits } = await client().searchMessages({ query: ' hello ', conversationId: CHAT, limit: 5 });
+            expect(store!.searches).toEqual([['hello', { conversationId: storeConversationId(CHAT), limit: 5 }]]);
+            expect(hits).toHaveLength(1);
+            expect(hits[0]).toMatchObject({ conversationId: CHAT, messageId: '1', snippet: 'say hello there' });
+            expect(hits[0].highlights.map(h => [h.start, h.length])).toEqual([[4, 5]]);
+            await expect(client().searchMessages({ query: '  ' })).rejects.toMatchObject({ code: Code.InvalidArgument });
+            await expect(client().searchMessages({ query: 'x', limit: 500 })).rejects.toMatchObject({ code: Code.InvalidArgument });
+            await watch.stop();
+        });
+
+        it('reads the saved account\'s chats before Teams answers after a restart, and searches nothing without one', async () => {
+            await start();
+            expect((await client().searchMessages({ query: 'hello' })).hits).toEqual([]);
+            fs.mkdirSync(path.join(tmpDir, 'messaging'), { recursive: true });
+            fs.writeFileSync(path.join(tmpDir, 'messaging', 'teams-chats.json'),
+                JSON.stringify({ groups: 'all', storeAccount: { provider: 'teams', userId: STORE_USER } }));
+            runtime.dispose();
+            store = new FakeStore();
+            store.conversationRows = [{ id: storeConversationId(CHAT), kind: 'group', title: 'Team' }];
+            server.closeAllConnections();
+            await new Promise<void>(resolve => server.close(() => resolve()));
+            await start();
+            clients[0].failWith = new Error('offline');
+            const list = await client().listConversations({});
+            expect(list.conversations.map(c => [c.id, c.title])).toEqual([[CHAT, 'Team']]);
+        });
     });
 });

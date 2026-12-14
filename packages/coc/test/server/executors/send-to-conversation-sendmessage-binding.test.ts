@@ -151,6 +151,43 @@ describe('send_to_conversation post-mode delivery binding (real ProcessMessageDe
         // the rendering boundary for this steer.
         expect(bridge.steerProcess).toHaveBeenCalledWith('queue_run', 'steer me', expect.any(String));
         expect(bridge.enqueue).not.toHaveBeenCalled();
+        expect(result.delivery).toBe('steered');
+        // An open target chat sees the steered message live.
+        const events = (store.emitProcessEvent as any).mock.calls.map((call: any[]) => call[1].type);
+        expect(events).toEqual(expect.arrayContaining(['message-queued', 'message-steering']));
+    });
+
+    it('queues the steer when the provider cannot steer (Codex, OpenCode, ACP) and reports it as queued', async () => {
+        const bridge = {
+            enqueue: vi.fn(async () => 'task-x'),
+            findTaskByProcessId: vi.fn(() => ({ status: 'running' })),
+            steerProcess: vi.fn(async () => false),
+        };
+        const store = createMockProcessStore();
+        const sendMessage = createSendMessageCapability(store as any, bridge as any);
+        const { tool } = createSendToConversationTool({
+            runtime: { serverIdentity: 'owning-installation' },
+            store: store as any,
+            workspaceId: WS_ID,
+            enqueueChat: vi.fn(async () => 'unused') as any,
+            sendMessage,
+        });
+        await store.addProcess({
+            id: 'queue_codex',
+            status: 'running',
+            metadata: { type: 'chat', workspaceId: WS_ID },
+            conversationTurns: [],
+        } as any);
+
+        const result = await tool.handler({ processId: 'queue_codex', content: 'later please', deliveryMode: 'steer' }) as any;
+
+        expect(result.error).toBeUndefined();
+        expect(result.delivery).toBe('queued');
+        const proc = await store.getProcess('queue_codex') as any;
+        expect(proc.pendingMessages).toHaveLength(1);
+        expect(proc.pendingMessages[0].content).toBe('later please');
+        const events = (store.emitProcessEvent as any).mock.calls.map((call: any[]) => call[1].type);
+        expect(events).toContain('pending-message-added');
     });
 
     it('returns an error when the target conversation does not exist', async () => {

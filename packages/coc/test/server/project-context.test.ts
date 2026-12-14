@@ -18,6 +18,7 @@ import {
     parseContextRepoUrl,
     removeProjectContextItem,
     resetProjectRepoClonesForTests,
+    setProjectContextPin,
     updateProjectContextItem,
 } from '../../src/server/workspaces/project-context';
 import { resolveRepoGroupChatContext } from '../../src/server/workspaces/repo-group-chat-context';
@@ -97,6 +98,35 @@ describe('project context', () => {
             }),
         ]);
         expect(readRepoGroup(dataDir, groupId)?.members).toEqual(['ws-notes']);
+    });
+
+    it('pins files from a folder, from an unlinked repo, and keeps a repo\'s pins when it links', async () => {
+        fs.mkdirSync(path.join(notesRoot, 'docs'), { recursive: true });
+        fs.writeFileSync(path.join(notesRoot, 'docs', 'plan.md'), '# plan');
+        expect(await setProjectContextPin(dataDir, store, groupId, 'ws-notes', 'docs/plan.md', true)).toBe(true);
+        await expect(setProjectContextPin(dataDir, store, groupId, 'ws-notes', 'docs/missing.md', true)).rejects.toThrow(/not a file/);
+        await expect(setProjectContextPin(dataDir, store, groupId, 'ws-notes', '../escape.md', true)).rejects.toThrow(/file path/);
+        expect(await setProjectContextPin(dataDir, store, groupId, 'nope', 'a.md', true)).toBe(false);
+
+        await addProjectRepos(dataDir, store, groupId, [{ url: GH }]);
+        const repoId = `repo:${parseContextRepoUrl(GH).key}`;
+        // No checkout here yet: the path is taken as given.
+        expect(await setProjectContextPin(dataDir, store, groupId, repoId, 'README.md', true)).toBe(true);
+        let items = (await listProjectContext(dataDir, store, groupId))!;
+        expect(items.map(i => i.pinnedFiles)).toEqual([['docs/plan.md'], ['README.md']]);
+        let context = await resolveRepoGroupChatContext(store as never, dataDir, groupId);
+        expect(context?.promptBlock).toContain(`Pinned repo files (the user pinned these for every chat; read them before you start):\n- ${path.join(notesRoot, 'docs', 'plan.md')}`);
+
+        // The chat cloned the repo (linking it); its pin follows and is named by absolute path.
+        items = (await listProjectContext(dataDir, store, groupId))!;
+        const linked = items.find(i => i.url === GH)!;
+        expect(linked).toMatchObject({ checkout: 'managed', pinnedFiles: ['README.md'] });
+        context = await resolveRepoGroupChatContext(store as never, dataDir, groupId);
+        expect(context?.promptBlock).toContain(`- ${path.join(linked.rootPath!, 'README.md')}`);
+
+        expect(await setProjectContextPin(dataDir, store, groupId, 'ws-notes', 'docs/plan.md', false)).toBe(true);
+        await removeProjectContextItem(dataDir, groupId, linked.id, await store.getWorkspaces());
+        expect(readRepoGroup(dataDir, groupId)?.repoPins).toBeUndefined();
     });
 
     it('skips a repo already in the project, in any URL form', async () => {
