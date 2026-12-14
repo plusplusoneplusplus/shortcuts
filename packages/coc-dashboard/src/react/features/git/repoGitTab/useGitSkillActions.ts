@@ -13,7 +13,7 @@
 
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { useCocClient } from '../../../repos/cloneRouting';
-import { getRepoPreferences, invalidateRepoPreferences } from '../../../api/repoPreferences';
+import { getRepoPreferences } from '../../../api/repoPreferences';
 import { useQueue } from '../../../contexts/QueueContext';
 import type { ResolvedModalJobAiSelection } from '../../../shared/ModalJobAiControls';
 import { mergeAutoProviderRoutingContext } from '../../../utils/providerSelection';
@@ -25,6 +25,7 @@ import {
     buildMultiCommitSkillPrompt, buildSquashPrompt,
 } from './gitPrompts';
 import type { GitRepoStateInfo, SkillMenuContext } from './types';
+import { recordSkillUsage } from '../../../api/skillUsage';
 
 /** A skill run awaiting the user's extra context + model choice. */
 export interface PendingSkillRun extends SkillMenuContext {
@@ -197,8 +198,7 @@ export function useGitSkillActions({
         // Record commit-scoped skill usage (best-effort) and optimistic local update
         const skillName = pendingSkillRun.skillName;
         setCommitSkillUsageMap(prev => ({ ...prev, [skillName]: new Date().toISOString() }));
-        cloneClient.preferences.recordCommitSkillUsage(workspaceId, skillName)
-            .then(() => invalidateRepoPreferences(cloneClient, workspaceId)).catch(() => {});
+        recordSkillUsage(cloneClient, workspaceId, skillName, 'commit').catch(() => {});
     }, [pendingSkillRun, workspaceId, branchRangeData, branchName, resolvedBaseRef, enqueueChat, showToast]);
 
     // ── Direct AI launches ────────────────────────────────────────────────────

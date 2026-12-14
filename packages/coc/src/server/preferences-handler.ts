@@ -13,4 +13,3 @@ export * from './preferences/schema';
 export * from './preferences/repository';
 export * from './preferences/merge-policy';
 export * from './preferences/live-effects';
-export { registerPreferencesRoutes } from './preferences/routes';

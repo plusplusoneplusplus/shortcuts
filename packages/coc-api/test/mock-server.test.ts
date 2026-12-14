@@ -549,6 +549,30 @@ describe('mock CoC server', () => {
         await expect(prs.setAutoMerge({ repoId: 'repo-shortcuts', number: 1300, enabled: true })).rejects.toMatchObject({ code: Code.FailedPrecondition });
         await expect(prs.getPullRequest({ repoId: 'repo-shortcuts', number: 9 })).rejects.toMatchObject({ code: Code.NotFound });
     });
+    it('keeps pull request chats, review progress and recently opened pull requests, and serves file sides', async () => {
+        const prs = client(PullRequestService);
+        const repoId = 'repo-shortcuts';
+        await prs.updatePullRequestChat({ repoId, number: 1316, chatId: 'chat-pr' });
+        expect((await prs.listPullRequestChats({ repoId, chatId: 'chat-pr' })).chats.map(c => [c.number, c.chatId])).toEqual([[1316, 'chat-pr']]);
+        expect((await prs.updatePullRequestChat({ repoId, number: 1316, archiveBoundChat: true })).archivedChatId).toBe('chat-pr');
+        expect((await prs.listPullRequestChats({ repoId, number: 1316 })).chats).toEqual([]);
+
+        const { progress: saved } = await prs.updateReviewProgress({ progress: { repoId, number: 1316, headSha: 'h1', reviewedFiles: ['a.ts'] } });
+        expect(saved?.updatedAt).toBeDefined();
+        expect((await prs.getReviewProgress({ repoId, number: 1316, headSha: 'h1' })).progress?.reviewedFiles).toEqual(['a.ts']);
+        expect((await prs.getReviewProgress({ repoId, number: 1316, headSha: 'h2' })).progress?.reviewedFiles).toEqual([]);
+
+        await prs.updateRecentPullRequests({ repoId, change: { case: 'add', value: { number: 1310, title: 'Older' } } });
+        await prs.updateRecentPullRequests({ repoId, change: { case: 'add', value: { number: 1316, title: 'Newest' } } });
+        expect((await prs.listRecentPullRequests({ repoId })).pullRequests.map(p => p.number)).toEqual([1316, 1310]);
+        expect((await prs.updateRecentPullRequests({ repoId, change: { case: 'remove', value: 1316 } })).pullRequests.map(p => p.number)).toEqual([1310]);
+
+        const path = 'packages/coc-api/src/index.ts';
+        const { sides } = await prs.getPullRequestDiff({ repoId, number: 1316, path, sides: true });
+        expect(sides?.path).toBe(path);
+        expect(sides?.head?.content).toContain('API_VERSION = 6');
+        expect(sides?.base?.content).toContain('API_VERSION = 5');
+    });
     it('lists, creates, updates, runs and deletes work items', async () => {
         const items = client(WorkItemService);
         const all = await items.listWorkItems({ repoId: 'repo-shortcuts' });
@@ -723,6 +747,23 @@ describe('mock CoC server: chat parity features', () => {
         await idle(made.chat!.id);
         const { messages } = await chats().listMessages({ chatId: made.chat!.id });
         expect(messages.at(-1)?.usage?.outputTokens).toBeGreaterThan(0n);
+    });
+
+    it('lists attachments without bytes on request and serves them by id', async () => {
+        const png = new Uint8Array([137, 80, 78, 71]);
+        const made = await chats().createChat({ text: 'look', attachments: [{ name: 'shot.png', mimeType: 'image/png', data: png }] });
+        const id = made.chat!.id;
+        await idle(id);
+        const { messages } = await chats().listMessages({ chatId: id, omitAttachmentData: true });
+        const mine = messages.find(m => m.attachments.length > 0)!;
+        expect(mine.attachments.map(a => [a.id, a.name, a.sizeBytes, a.data.length])).toEqual([['a1', 'shot.png', 4n, 0]]);
+        // Without the flag the bytes still come along, now with ids.
+        const full = (await chats().listMessages({ chatId: id })).messages.find(m => m.id === mine.id)!;
+        expect(full.attachments.map(a => [a.id, a.data.length])).toEqual([['a1', 4]]);
+        const { attachment } = await chats().getAttachment({ chatId: id, messageId: mine.id, attachmentId: 'a1' });
+        expect([...attachment?.data ?? []]).toEqual([...png]);
+        await expect(chats().getAttachment({ chatId: id, messageId: mine.id, attachmentId: 'a2' })).rejects.toMatchObject({ code: Code.NotFound });
+        await expect(chats().getAttachment({ chatId: id, messageId: 'nope', attachmentId: 'a1' })).rejects.toMatchObject({ code: Code.NotFound });
     });
 
     it('accepts a message that is only attachments, but not an empty one', async () => {

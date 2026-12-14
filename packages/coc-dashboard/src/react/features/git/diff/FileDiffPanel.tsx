@@ -148,12 +148,8 @@ export function FileDiffPanel({
         setFullContextMode(false);
     }, [filePath]);
 
-    const diffUrl = fullContextMode && source.fullContextFileDiffUrl
-        ? source.fullContextFileDiffUrl(filePath)
-        : source.fileDiffUrl(filePath);
-    const fullDiffUrl = source.supportsTruncation ? source.fileDiffUrl(filePath, true) : null;
     const { diff, loading, error, retry, truncated, totalLines, requestFullDiff, fullContextUnavailable } =
-        useFileDiff(diffUrl, fullDiffUrl, source.routingTarget === undefined ? workspaceId : source.routingTarget);
+        useFileDiff(source, filePath, fullContextMode && source.supportsFullContext === true, source.routingTarget === undefined ? workspaceId : source.routingTarget);
 
     // ── View mode ──
     const [viewMode, setViewMode] = useDiffViewMode();
@@ -575,7 +571,7 @@ export function FileDiffPanel({
                             {editorSides && <DiffWordWrapToggle />}
                         </>
                     )}
-                    {!markdownRendered && classicActive && source.fullContextFileDiffUrl && (
+                    {!markdownRendered && classicActive && source.supportsFullContext && (
                         <button
                             onClick={() => setFullContextMode(m => !m)}
                             title={fullContextMode ? 'Switch to hunk-only diff' : 'Show full-file context'}

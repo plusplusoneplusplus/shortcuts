@@ -1693,7 +1693,7 @@ describe('RepoGitTab', () => {
         });
 
         it('tracks hasMore state', () => {
-            expect(source).toContain('const [hasMore, setHasMore] = useState(true)');
+            expect(source).toContain('const [hasMore, setHasMore] = useState(() => initialCache?.commits.hasMore ?? true)');
         });
 
         it('tracks isLoadingMore state', () => {

@@ -90,7 +90,7 @@ import { createChatAutomations } from './rpc/chat-automations';
 import { registerFileService } from './rpc/file-service';
 import { createNotesFileOps } from './notes/notes-file-ops';
 import { registerGitService } from './rpc/git-service';
-import { originIdResolver, registerPullRequestService } from './rpc/pull-request-service';
+import { registerPullRequestService } from './rpc/pull-request-service';
 import { registerWorkItemService } from './rpc/work-item-service';
 import { createMyWorkOps } from './workspaces/my-work-ops';
 import { registerSandboxService } from './rpc/sandbox-service';
@@ -1024,7 +1024,9 @@ export async function createExecutionServer(options: ExecutionServerOptions = {}
         startProjectThread: sendToConversationRuntime?.projectThreads
             ? request => sendToConversationRuntime!.projectThreads!.start({ ...request, mode: request.mode === 'ask' ? 'ask' : 'autopilot' }) : undefined,
     });
-    const teamsChats = new TeamsChatsRuntime({ teams: teamsMessagingManager, dataDir });
+    const teamsMessagesEnabled = () => runtimeConfigService.config.features?.teamsMessages !== false;
+    const teamsChats = new TeamsChatsRuntime({ teams: teamsMessagingManager, dataDir, enabled: teamsMessagesEnabled() });
+    runtimeConfigService.onChange(() => teamsChats.setEnabled(teamsMessagesEnabled()));
     const notesFileOps = createNotesFileOps({ store, dataDir, searchService: notesSearchService });
     const handleRpc = createRpcHandler(router => {
         registerServerService(router, {
@@ -1038,7 +1040,7 @@ export async function createExecutionServer(options: ExecutionServerOptions = {}
             stats: rpcDeps.stats,
         });
         const projectRpc = registerProjectService(router, rpcDeps.projects);
-        const chatRpc = registerChatService(router, { dataDir, store, getLocalBaseUrl: () => localBaseUrl, pullRequests: createChatPullRequests({ store, dataDir }), chatUpdates: rpcDeps.chatUpdates, chatActions: rpcDeps.chatActions, repoChatHistory: rpcDeps.repoChatHistory, skills: rpcDeps.extensions.skills, promptSuggestions: rpcDeps.promptSuggestions, chatGroups: rpcDeps.chatGroups });
+        const chatRpc = registerChatService(router, { dataDir, store, getLocalBaseUrl: () => localBaseUrl, pullRequests: createChatPullRequests({ store, dataDir }), chatUpdates: rpcDeps.chatUpdates, chatActions: rpcDeps.chatActions, chatSettings: rpcDeps.chatSettings, repoChatHistory: rpcDeps.repoChatHistory, skills: rpcDeps.extensions.skills, promptSuggestions: rpcDeps.promptSuggestions, chatGroups: rpcDeps.chatGroups });
         registerDocumentService(router, { store, getLocalBaseUrl: () => localBaseUrl, notes: notesFileOps });
         registerAutomationService(router, { dataDir, store, manager: scheduleManager, chats: createChatAutomations(rpcDeps.chatAutomations), dreams: rpcDeps.dreams });
         const messagingRpc = registerMessagingService(router, teamsChats);
@@ -1047,11 +1049,7 @@ export async function createExecutionServer(options: ExecutionServerOptions = {}
         }));
         registerFileService(router, { getLocalBaseUrl: () => localBaseUrl, notes: notesFileOps });
         registerGitService(router, { store, dataDir, getWsServer: () => wsServer, notesGitTimerManager, autoPullManager, ...rpcDeps.gitWrites });
-        registerPullRequestService(router, {
-            getLocalBaseUrl: () => localBaseUrl,
-            resolveOriginId: originIdResolver(repoTreeService, store),
-            actions: rpcDeps.pullRequestActions,
-        });
+        registerPullRequestService(router, { actions: rpcDeps.pullRequestActions });
         registerWorkItemService(router, { getLocalBaseUrl: () => localBaseUrl, myWork: createMyWorkOps(dataDir) });
         registerSandboxService(router, { getLocalBaseUrl: () => localBaseUrl });
         registerRemoteServerService(router, { getLocalBaseUrl: () => localBaseUrl });
@@ -1388,7 +1386,7 @@ export { createDiffCommentKind, DiffCommentsManager } from './tasks/comments/dif
 export { createCommentOps } from './comments/comment-ops';
 
 // Preferences
-export { registerPreferencesRoutes, readPreferences, writePreferences, validatePreferences } from './preferences-handler';
+export { readPreferences, writePreferences, validatePreferences } from './preferences-handler';
 export type { UserPreferences } from './preferences-handler';
 
 // Prompts

@@ -10,12 +10,27 @@ import { renderHook, act, waitFor } from '@testing-library/react';
 const mockFetchDiffFromSource = vi.fn();
 const mockPeekDiffCache = vi.fn((..._args: any[]): any => undefined);
 
+// The hook loads through DiffSource + the shared cache; these scenarios name
+// each file diff by the URL its source would fetch: the file path is the URL,
+// and the source's cacheKey carries the truncation-bypass ("full") URL.
 vi.mock('../../../src/react/features/git/diff/diffSource', () => ({
-    fetchDiffFromSource: (...args: any[]) => mockFetchDiffFromSource(...args),
-    peekDiffCache: (...args: any[]) => mockPeekDiffCache(...args),
+    loadSourceFileDiff: (source: { cacheKey: string }, ws: string, path: string, opts?: { full?: boolean; signal?: AbortSignal }) =>
+        mockFetchDiffFromSource(ws, opts?.full ? JSON.parse(source.cacheKey) : path, opts?.signal),
+    peekDiffCache: (ws: string, key: string, path: string, opts?: { full?: boolean }) =>
+        mockPeekDiffCache(ws, opts?.full ? JSON.parse(key) : path),
 }));
 
-import { useFileDiff } from '../../../src/react/features/git/hooks/useFileDiff';
+import { useMemo } from 'react';
+import { useFileDiff as useSourceFileDiff } from '../../../src/react/features/git/hooks/useFileDiff';
+
+function useFileDiff(url: string | null, fullUrl?: string | null, workspaceId?: string | null) {
+    const source = useMemo(() => ({
+        cacheKey: JSON.stringify(fullUrl ?? null),
+        supportsTruncation: !!fullUrl,
+        fetchFileDiff: () => Promise.reject(new Error('loaded through loadSourceFileDiff')),
+    }), [fullUrl]);
+    return useSourceFileDiff(url ? source : null, url, false, workspaceId);
+}
 
 describe('useFileDiff', () => {
     beforeEach(() => {
