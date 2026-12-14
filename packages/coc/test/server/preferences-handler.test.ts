@@ -1230,6 +1230,19 @@ describe('preferences merge policy', () => {
         );
         expect(preferences.autoPull).toEqual({ enabled: true, intervalMinutes: 15 });
     });
+
+    it('merges one recorded skill into the chat and commit skill usage maps', () => {
+        const existing = {
+            skillUsageMap: { impl: '2026-12-01T00:00:00.000Z', draft: '2026-12-02T00:00:00.000Z' },
+            commitSkillUsageMap: { 'go-deep': '2026-12-03T00:00:00.000Z' },
+        };
+        const chat = applyRepoPreferencesPatch(existing, { skillUsageMap: { impl: '2026-12-14T00:00:00.000Z' } }).preferences;
+        expect(chat.skillUsageMap).toEqual({ impl: '2026-12-14T00:00:00.000Z', draft: '2026-12-02T00:00:00.000Z' });
+        expect(chat.commitSkillUsageMap).toEqual(existing.commitSkillUsageMap);
+        const commit = applyRepoPreferencesPatch(existing, { commitSkillUsageMap: { review: '2026-12-14T00:00:00.000Z' } }).preferences;
+        expect(commit.commitSkillUsageMap).toEqual({ 'go-deep': '2026-12-03T00:00:00.000Z', review: '2026-12-14T00:00:00.000Z' });
+        expect(applyRepoPreferencesPatch({}, { skillUsageMap: { impl: 'x' } }).preferences.skillUsageMap).toEqual({ impl: 'x' });
+    });
 });
 
 // ============================================================================
