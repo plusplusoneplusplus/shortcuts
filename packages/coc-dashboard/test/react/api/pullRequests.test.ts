@@ -124,8 +124,8 @@ describe('prReads over PullRequestService', () => {
             .mockResolvedValueOnce(connectResponse({}))
             .mockResolvedValueOnce(connectResponse({}))
             .mockResolvedValueOnce(connectResponse({ archivedChatId: 'chat-1' }))
-            .mockResolvedValueOnce(connectResponse({ repoId: 'ws-1', number: 7, headSha: 'h', reviewedFiles: ['a.ts'], updatedAt: '2026-12-01T00:00:00Z' }))
-            .mockResolvedValueOnce(connectResponse({ repoId: 'ws-1', number: 7, headSha: 'h', visitedFiles: ['b.ts'], lastSelectedFile: 'b.ts' }))
+            .mockResolvedValueOnce(connectResponse({ progress: { repoId: 'ws-1', number: 7, headSha: 'h', reviewedFiles: ['a.ts'], updatedAt: '2026-12-01T00:00:00Z' } }))
+            .mockResolvedValueOnce(connectResponse({ progress: { repoId: 'ws-1', number: 7, headSha: 'h', visitedFiles: ['b.ts'], lastSelectedFile: 'b.ts' } }))
             .mockResolvedValueOnce(connectResponse({ pullRequests: [{ repoId: 'ws-1', number: 7, title: 'Fix', url: 'https://x/7', openedAt: '2026-12-01T00:00:00Z' }] }))
             .mockResolvedValueOnce(connectResponse({ pullRequests: [] }))
             .mockResolvedValueOnce(connectResponse({}));

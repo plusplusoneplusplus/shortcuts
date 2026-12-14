@@ -311,7 +311,7 @@ export function createPullRequestService(deps: PullRequestServiceDeps): ServiceI
         async getReviewProgress(req) {
             const repoId = required(req.repoId, 'repo_id');
             const p = await act(a => a.getReviewProgress(repoId, pr(req.number), required(req.headSha, 'head_sha'))) as ReviewProgressJson;
-            return progressOf(repoId, req.number, p);
+            return { progress: progressOf(repoId, req.number, p) };
         },
 
         async updateReviewProgress(req) {
@@ -322,7 +322,7 @@ export function createPullRequestService(deps: PullRequestServiceDeps): ServiceI
                 headSha: required(p.headSha, 'progress.head_sha'), reviewedFiles: p.reviewedFiles, visitedFiles: p.visitedFiles,
                 lastSelectedFile: p.lastSelectedFile || null,
             })) as ReviewProgressJson;
-            return progressOf(repoId, p.number, saved);
+            return { progress: progressOf(repoId, p.number, saved) };
         },
 
         async listRecentPullRequests(req) {

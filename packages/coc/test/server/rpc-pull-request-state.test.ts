@@ -140,13 +140,13 @@ describe('review progress', () => {
         create(ReviewProgressSchema, { repoId, number: 7, headSha, reviewedFiles, visitedFiles: ['x.ts', 'x.ts'], lastSelectedFile: 'x.ts' });
 
     it('round-trips at one head and resets when the head moves', async () => {
-        expect(await client().getReviewProgress({ repoId: 'a', number: 7, headSha: 'h1' })).toMatchObject({ reviewedFiles: [], lastSelectedFile: '' });
-        const saved = await client().updateReviewProgress({ progress: progress('a', 'h1', ['x.ts']) });
+        expect((await client().getReviewProgress({ repoId: 'a', number: 7, headSha: 'h1' })).progress).toMatchObject({ reviewedFiles: [], lastSelectedFile: '' });
+        const { progress: saved } = await client().updateReviewProgress({ progress: progress('a', 'h1', ['x.ts']) });
         expect(saved).toMatchObject({ number: 7, headSha: 'h1', reviewedFiles: ['x.ts'], visitedFiles: ['x.ts'], lastSelectedFile: 'x.ts' });
-        expect(saved.updatedAt).toBeDefined();
-        expect(await client().getReviewProgress({ repoId: 'a-clone', number: 7, headSha: 'h1' })).toMatchObject({ reviewedFiles: ['x.ts'] });
-        expect(await client().getReviewProgress({ repoId: 'a', number: 7, headSha: 'h2' })).toMatchObject({ reviewedFiles: [] });
-        expect(await client().getReviewProgress({ repoId: 'b', number: 7, headSha: 'h1' })).toMatchObject({ reviewedFiles: [] });
+        expect(saved?.updatedAt).toBeDefined();
+        expect((await client().getReviewProgress({ repoId: 'a-clone', number: 7, headSha: 'h1' })).progress).toMatchObject({ reviewedFiles: ['x.ts'] });
+        expect((await client().getReviewProgress({ repoId: 'a', number: 7, headSha: 'h2' })).progress).toMatchObject({ reviewedFiles: [] });
+        expect((await client().getReviewProgress({ repoId: 'b', number: 7, headSha: 'h1' })).progress).toMatchObject({ reviewedFiles: [] });
     });
 
     it('requires a head sha and a pull request number', async () => {

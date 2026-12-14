@@ -557,10 +557,10 @@ describe('mock CoC server', () => {
         expect((await prs.updatePullRequestChat({ repoId, number: 1316, archiveBoundChat: true })).archivedChatId).toBe('chat-pr');
         expect((await prs.listPullRequestChats({ repoId, number: 1316 })).chats).toEqual([]);
 
-        const saved = await prs.updateReviewProgress({ progress: { repoId, number: 1316, headSha: 'h1', reviewedFiles: ['a.ts'] } });
-        expect(saved.updatedAt).toBeDefined();
-        expect((await prs.getReviewProgress({ repoId, number: 1316, headSha: 'h1' })).reviewedFiles).toEqual(['a.ts']);
-        expect((await prs.getReviewProgress({ repoId, number: 1316, headSha: 'h2' })).reviewedFiles).toEqual([]);
+        const { progress: saved } = await prs.updateReviewProgress({ progress: { repoId, number: 1316, headSha: 'h1', reviewedFiles: ['a.ts'] } });
+        expect(saved?.updatedAt).toBeDefined();
+        expect((await prs.getReviewProgress({ repoId, number: 1316, headSha: 'h1' })).progress?.reviewedFiles).toEqual(['a.ts']);
+        expect((await prs.getReviewProgress({ repoId, number: 1316, headSha: 'h2' })).progress?.reviewedFiles).toEqual([]);
 
         await prs.updateRecentPullRequests({ repoId, change: { case: 'add', value: { number: 1310, title: 'Older' } } });
         await prs.updateRecentPullRequests({ repoId, change: { case: 'add', value: { number: 1316, title: 'Newest' } } });

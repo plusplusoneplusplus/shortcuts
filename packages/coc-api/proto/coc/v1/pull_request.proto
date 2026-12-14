@@ -30,12 +30,12 @@ service PullRequestService {
   // UpdatePullRequestChat binds a pull request to a chat, or unbinds it.
   rpc UpdatePullRequestChat(UpdatePullRequestChatRequest) returns (UpdatePullRequestChatResponse);
   // GetReviewProgress is which files the user reviewed at one head commit.
-  rpc GetReviewProgress(GetReviewProgressRequest) returns (ReviewProgress);
-  rpc UpdateReviewProgress(UpdateReviewProgressRequest) returns (ReviewProgress);
+  rpc GetReviewProgress(GetReviewProgressRequest) returns (GetReviewProgressResponse);
+  rpc UpdateReviewProgress(UpdateReviewProgressRequest) returns (UpdateReviewProgressResponse);
   // ListRecentPullRequests is the pull requests the user opened by number, newest first.
   rpc ListRecentPullRequests(ListRecentPullRequestsRequest) returns (ListRecentPullRequestsResponse);
   // UpdateRecentPullRequests adds one to, or removes one from, that list.
-  rpc UpdateRecentPullRequests(UpdateRecentPullRequestsRequest) returns (ListRecentPullRequestsResponse);
+  rpc UpdateRecentPullRequests(UpdateRecentPullRequestsRequest) returns (UpdateRecentPullRequestsResponse);
 }
 
 // Error detail on Unauthenticated answers when the repo's provider has no
@@ -382,6 +382,14 @@ message UpdatePullRequestChatResponse {
   string archived_chat_id = 1;
 }
 
+message GetReviewProgressResponse {
+  ReviewProgress progress = 1;
+}
+
+message UpdateReviewProgressResponse {
+  ReviewProgress progress = 1;
+}
+
 message ReviewProgress {
   string repo_id = 1;
   int32 number = 2;
@@ -417,6 +425,11 @@ message ListRecentPullRequestsRequest {
 }
 
 message ListRecentPullRequestsResponse {
+  repeated RecentPullRequest pull_requests = 1;
+}
+
+// The list after the change.
+message UpdateRecentPullRequestsResponse {
   repeated RecentPullRequest pull_requests = 1;
 }
 

@@ -184,8 +184,8 @@ export function createMockPullRequestService(repos: Record<string, MockPullReque
         getReviewProgress(req) {
             list(req.repoId);
             if (!req.headSha) {throw new ConnectError('head_sha is required', Code.InvalidArgument);}
-            return progress.get(`${req.repoId}|${positive(req.number)}|${req.headSha}`)
-                ?? create(ReviewProgressSchema, { repoId: req.repoId, number: req.number, headSha: req.headSha });
+            return { progress: progress.get(`${req.repoId}|${positive(req.number)}|${req.headSha}`)
+                ?? create(ReviewProgressSchema, { repoId: req.repoId, number: req.number, headSha: req.headSha }) };
         },
         updateReviewProgress(req) {
             const p = req.progress;
@@ -193,7 +193,7 @@ export function createMockPullRequestService(repos: Record<string, MockPullReque
             list(p.repoId);
             const stored = create(ReviewProgressSchema, { ...p, number: positive(p.number), updatedAt: timestampFromDate(new Date()) });
             progress.set(`${p.repoId}|${p.number}|${p.headSha}`, stored);
-            return stored;
+            return { progress: stored };
         },
         listRecentPullRequests(req) {
             list(req.repoId);

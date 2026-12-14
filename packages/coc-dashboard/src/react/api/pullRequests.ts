@@ -243,6 +243,11 @@ function toRecentJson(r: RecentPullRequest): RecentOpenedPullRequestEntry {
     };
 }
 
+/** The server always sends `progress`; an empty one stands in if it doesn't. */
+function progressOrEmpty(p: ReviewProgress | undefined, headSha: string): ReviewProgress {
+    return p ?? create(ReviewProgressSchema, { headSha });
+}
+
 function toProgressJson(p: ReviewProgress): PullRequestReviewProgressRecord {
     return {
         repoId: p.repoId,
@@ -378,7 +383,7 @@ export function prReads(client: CocClient) {
         },
 
         async getReviewProgressForOrigin(_originId: string, prId: string, headSha: string, o: { workspaceId: string; repoId?: string; signal?: AbortSignal }) {
-            return toProgressJson(await call(() => rpc.getReviewProgress({ repoId: repoOf(o), number: Number(prId), headSha }, opts(o))));
+            return toProgressJson(progressOrEmpty((await call(() => rpc.getReviewProgress({ repoId: repoOf(o), number: Number(prId), headSha }, opts(o)))).progress, headSha));
         },
         async saveReviewProgressForOrigin(
             _originId: string,
@@ -390,7 +395,7 @@ export function prReads(client: CocClient) {
                 repoId: repoOf(o), number: Number(prId), headSha: body.headSha,
                 reviewedFiles: body.reviewedFiles ?? [], visitedFiles: body.visitedFiles ?? [], lastSelectedFile: body.lastSelectedFile ?? '',
             });
-            return toProgressJson(await call(() => rpc.updateReviewProgress({ progress }, opts(o))));
+            return toProgressJson(progressOrEmpty((await call(() => rpc.updateReviewProgress({ progress }, opts(o)))).progress, progress.headSha));
         },
 
         async listRecentOpenedForOrigin(_originId: string, o: { workspaceId: string; repoId?: string; signal?: AbortSignal }): Promise<RecentOpenedPullRequestsResponse> {
