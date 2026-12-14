@@ -1578,6 +1578,8 @@ export type ListMessagesRequest = Message$1<"coc.v1.ListMessagesRequest"> & {
 
   /**
    * Cap on each tool call's output, in UTF-8 bytes. Unset = full output; 0 = no output.
+   * Also cuts each string in input_json to this size (input still more than four
+   * times the cap after that is dropped). page_size is clamped to 200.
    *
    * @generated from field: optional int32 tool_output_max_bytes = 4;
    */

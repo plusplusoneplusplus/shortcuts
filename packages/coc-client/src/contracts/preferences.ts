@@ -107,22 +107,3 @@ export interface TaskSettingsUpdate {
   folderPaths: string[];
 }
 
-export interface SkillUsageEntry {
-  skillName: string;
-  timestamp: string;
-}
-
-export interface SkillUsageResponse {
-  skillName: string;
-  timestamp: string;
-}
-
-export interface SkillUsageQuery {
-  skillName?: string;
-  since?: string;
-}
-
-export interface SkillUsageListResponse {
-  usage: SkillUsageEntry[];
-}
-

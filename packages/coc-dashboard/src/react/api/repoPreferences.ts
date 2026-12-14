@@ -3,7 +3,7 @@ import { getWorkspaceSettings, patchWorkspaceSettings } from './settings';
 import { configCacheKey, getOrFetchConfig, invalidateConfig, peekConfig } from './staticConfigCache';
 
 /** The client whose server holds the preferences (SettingService, WORKSPACE scope). */
-type PreferencesOwner = Pick<CocClient, 'options'>;
+export type PreferencesOwner = Pick<CocClient, 'options'>;
 
 export const REPO_PREFERENCES_TTL_MS = 30_000;
 
