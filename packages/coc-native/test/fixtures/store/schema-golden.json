@@ -1,5 +1,5 @@
 {
-  "note": "Output of the TypeScript initializeDatabase (forge sqlite-schema.ts, schema v42) that store::schema replaced.",
+  "note": "Output of the TypeScript initializeDatabase (forge sqlite-schema.ts, schema v42) that store::schema replaced. Since schema v43 (process results moved to their own table) this file is maintained by hand: process_results, its index and delete trigger were added.",
   "scenarios": [
     {
       "name": "fresh",
@@ -12,7 +12,7 @@
         null
       ],
       "expected": {
-        "userVersion": 42,
+        "userVersion": 43,
         "master": [
           {
             "tbl_name": "commit_chat_bindings",
@@ -298,6 +298,12 @@
           },
           {
             "type": "index",
+            "name": "sqlite_autoindex_process_results_1",
+            "tbl_name": "process_results",
+            "sql": null
+          },
+          {
+            "type": "index",
             "sql": null,
             "tbl_name": "processes",
             "name": "sqlite_autoindex_processes_1"
@@ -445,6 +451,12 @@
             "sql": "CREATE TABLE note_chat_bindings (\n                workspace_id  TEXT NOT NULL,\n                note_path     TEXT NOT NULL,\n                task_id       TEXT NOT NULL,\n                created_at    TEXT NOT NULL,\n                PRIMARY KEY (workspace_id, note_path)\n            )",
             "tbl_name": "note_chat_bindings",
             "type": "table"
+          },
+          {
+            "type": "table",
+            "name": "process_results",
+            "tbl_name": "process_results",
+            "sql": "CREATE TABLE process_results (\n                process_id        TEXT PRIMARY KEY,\n                result            TEXT,\n                structured_result TEXT\n            )"
           },
           {
             "type": "table",
@@ -607,6 +619,12 @@
             "sql": "CREATE TRIGGER history_turn_update AFTER UPDATE ON conversation_turns\n        WHEN (COALESCE(OLD.streaming, 0) = 0 AND (OLD.turn_index IS NOT NEW.turn_index OR OLD.role IS NOT NEW.role OR OLD.content IS NOT NEW.content OR OLD.timestamp IS NOT NEW.timestamp OR OLD.interrupted IS NOT NEW.interrupted OR OLD.interruption_reason IS NOT NEW.interruption_reason OR OLD.tool_calls IS NOT NEW.tool_calls OR OLD.timeline IS NOT NEW.timeline OR OLD.images IS NOT NEW.images OR OLD.historical IS NOT NEW.historical OR OLD.suggestions IS NOT NEW.suggestions OR OLD.token_usage IS NOT NEW.token_usage OR OLD.paste_externalized IS NOT NEW.paste_externalized OR OLD.model IS NOT NEW.model OR OLD.mode IS NOT NEW.mode OR OLD.sdk_event_id IS NOT NEW.sdk_event_id OR OLD.display_only IS NOT NEW.display_only OR OLD.compaction_summary IS NOT NEW.compaction_summary OR OLD.repo_group_context IS NOT NEW.repo_group_context OR OLD.chat_mode_context IS NOT NEW.chat_mode_context OR OLD.provider IS NOT NEW.provider OR OLD.segment_id IS NOT NEW.segment_id OR OLD.relay_request_id IS NOT NEW.relay_request_id OR OLD.turn_source IS NOT NEW.turn_source OR OLD.pinned_at IS NOT NEW.pinned_at OR OLD.archived IS NOT NEW.archived OR OLD.deleted_at IS NOT NEW.deleted_at))\n             OR OLD.deleted_at IS NOT NEW.deleted_at OR OLD.archived IS NOT NEW.archived\n        BEGIN\n            UPDATE processes SET history_revision = history_revision + 1 WHERE id = OLD.process_id;\n        END",
             "tbl_name": "conversation_turns",
             "type": "trigger"
+          },
+          {
+            "type": "trigger",
+            "name": "process_results_delete",
+            "tbl_name": "processes",
+            "sql": "CREATE TRIGGER process_results_delete\n            AFTER DELETE ON processes BEGIN\n                DELETE FROM process_results WHERE process_id = OLD.id;\n            END"
           }
         ],
         "rows": {
@@ -640,7 +658,7 @@
         null
       ],
       "expected": {
-        "userVersion": 42,
+        "userVersion": 43,
         "master": [
           {
             "sql": "CREATE INDEX idx_commit_chat_bindings_workspace\n                ON commit_chat_bindings(workspace_id)",
@@ -925,6 +943,12 @@
             "type": "index"
           },
           {
+            "type": "index",
+            "name": "sqlite_autoindex_process_results_1",
+            "tbl_name": "process_results",
+            "sql": null
+          },
+          {
             "tbl_name": "processes",
             "name": "sqlite_autoindex_processes_1",
             "type": "index",
@@ -1073,6 +1097,12 @@
             "tbl_name": "note_chat_bindings",
             "name": "note_chat_bindings",
             "type": "table"
+          },
+          {
+            "type": "table",
+            "name": "process_results",
+            "tbl_name": "process_results",
+            "sql": "CREATE TABLE process_results (\n                process_id        TEXT PRIMARY KEY,\n                result            TEXT,\n                structured_result TEXT\n            )"
           },
           {
             "type": "table",
@@ -1235,6 +1265,12 @@
             "tbl_name": "conversation_turns",
             "type": "trigger",
             "name": "history_turn_update"
+          },
+          {
+            "type": "trigger",
+            "name": "process_results_delete",
+            "tbl_name": "processes",
+            "sql": "CREATE TRIGGER process_results_delete\n            AFTER DELETE ON processes BEGIN\n                DELETE FROM process_results WHERE process_id = OLD.id;\n            END"
           }
         ],
         "rows": {
@@ -1271,7 +1307,7 @@
         null
       ],
       "expected": {
-        "userVersion": 42,
+        "userVersion": 43,
         "master": [
           {
             "sql": "CREATE INDEX idx_commit_chat_bindings_workspace\n                ON commit_chat_bindings(workspace_id)",
@@ -1556,6 +1592,12 @@
             "type": "index"
           },
           {
+            "type": "index",
+            "name": "sqlite_autoindex_process_results_1",
+            "tbl_name": "process_results",
+            "sql": null
+          },
+          {
             "name": "sqlite_autoindex_processes_1",
             "tbl_name": "processes",
             "sql": null,
@@ -1704,6 +1746,12 @@
             "tbl_name": "note_chat_bindings",
             "name": "note_chat_bindings",
             "type": "table"
+          },
+          {
+            "type": "table",
+            "name": "process_results",
+            "tbl_name": "process_results",
+            "sql": "CREATE TABLE process_results (\n                process_id        TEXT PRIMARY KEY,\n                result            TEXT,\n                structured_result TEXT\n            )"
           },
           {
             "sql": "CREATE TABLE processes (\n                id                    TEXT PRIMARY KEY,\n                workspace_id          TEXT NOT NULL,\n                type                  TEXT,\n                prompt_preview        TEXT,\n                full_prompt           TEXT,\n                status                TEXT NOT NULL,\n                start_time            TEXT NOT NULL,\n                end_time              TEXT,\n                error                 TEXT,\n                result                TEXT,\n                result_file_path      TEXT,\n                raw_stdout_file_path  TEXT,\n                metadata              TEXT,\n                group_metadata        TEXT,\n                structured_result     TEXT,\n                parent_process_id     TEXT,\n                sdk_session_id        TEXT,\n                active_provider_session TEXT,\n                backend               TEXT,\n                working_directory     TEXT,\n                title                 TEXT,\n                custom_title          TEXT,\n                last_message_preview  TEXT,\n                token_limit           INTEGER,\n                current_tokens        INTEGER,\n                system_tokens         INTEGER,\n                tool_definitions_tokens INTEGER,\n                conversation_tokens   INTEGER,\n                cumulative_token_usage TEXT,\n                stale                 INTEGER DEFAULT 0,\n                data_file_path        TEXT,\n                archived              INTEGER DEFAULT 0,\n                pinned_at             TEXT,\n                seen_at               TEXT,\n                last_event_at         TEXT\n            , history_revision INTEGER NOT NULL DEFAULT 0)",
@@ -1866,6 +1914,12 @@
             "type": "trigger",
             "name": "history_turn_update",
             "sql": "CREATE TRIGGER history_turn_update AFTER UPDATE ON conversation_turns\n        WHEN (COALESCE(OLD.streaming, 0) = 0 AND (OLD.turn_index IS NOT NEW.turn_index OR OLD.role IS NOT NEW.role OR OLD.content IS NOT NEW.content OR OLD.timestamp IS NOT NEW.timestamp OR OLD.interrupted IS NOT NEW.interrupted OR OLD.interruption_reason IS NOT NEW.interruption_reason OR OLD.tool_calls IS NOT NEW.tool_calls OR OLD.timeline IS NOT NEW.timeline OR OLD.images IS NOT NEW.images OR OLD.historical IS NOT NEW.historical OR OLD.suggestions IS NOT NEW.suggestions OR OLD.token_usage IS NOT NEW.token_usage OR OLD.paste_externalized IS NOT NEW.paste_externalized OR OLD.model IS NOT NEW.model OR OLD.mode IS NOT NEW.mode OR OLD.sdk_event_id IS NOT NEW.sdk_event_id OR OLD.display_only IS NOT NEW.display_only OR OLD.compaction_summary IS NOT NEW.compaction_summary OR OLD.repo_group_context IS NOT NEW.repo_group_context OR OLD.chat_mode_context IS NOT NEW.chat_mode_context OR OLD.provider IS NOT NEW.provider OR OLD.segment_id IS NOT NEW.segment_id OR OLD.relay_request_id IS NOT NEW.relay_request_id OR OLD.turn_source IS NOT NEW.turn_source OR OLD.pinned_at IS NOT NEW.pinned_at OR OLD.archived IS NOT NEW.archived OR OLD.deleted_at IS NOT NEW.deleted_at))\n             OR OLD.deleted_at IS NOT NEW.deleted_at OR OLD.archived IS NOT NEW.archived\n        BEGIN\n            UPDATE processes SET history_revision = history_revision + 1 WHERE id = OLD.process_id;\n        END"
+          },
+          {
+            "type": "trigger",
+            "name": "process_results_delete",
+            "tbl_name": "processes",
+            "sql": "CREATE TRIGGER process_results_delete\n            AFTER DELETE ON processes BEGIN\n                DELETE FROM process_results WHERE process_id = OLD.id;\n            END"
           }
         ],
         "rows": {
@@ -1902,7 +1956,7 @@
         null
       ],
       "expected": {
-        "userVersion": 42,
+        "userVersion": 43,
         "master": [
           {
             "sql": "CREATE INDEX idx_commit_chat_bindings_workspace\n                ON commit_chat_bindings(workspace_id)",
@@ -2187,6 +2241,12 @@
             "sql": null
           },
           {
+            "type": "index",
+            "name": "sqlite_autoindex_process_results_1",
+            "tbl_name": "process_results",
+            "sql": null
+          },
+          {
             "name": "sqlite_autoindex_processes_1",
             "sql": null,
             "tbl_name": "processes",
@@ -2335,6 +2395,12 @@
             "tbl_name": "note_chat_bindings",
             "name": "note_chat_bindings",
             "sql": "CREATE TABLE note_chat_bindings (\n                workspace_id  TEXT NOT NULL,\n                note_path     TEXT NOT NULL,\n                task_id       TEXT NOT NULL,\n                created_at    TEXT NOT NULL,\n                PRIMARY KEY (workspace_id, note_path)\n            )"
+          },
+          {
+            "type": "table",
+            "name": "process_results",
+            "tbl_name": "process_results",
+            "sql": "CREATE TABLE process_results (\n                process_id        TEXT PRIMARY KEY,\n                result            TEXT,\n                structured_result TEXT\n            )"
           },
           {
             "type": "table",
@@ -2497,6 +2563,12 @@
             "name": "history_turn_update",
             "type": "trigger",
             "tbl_name": "conversation_turns"
+          },
+          {
+            "type": "trigger",
+            "name": "process_results_delete",
+            "tbl_name": "processes",
+            "sql": "CREATE TRIGGER process_results_delete\n            AFTER DELETE ON processes BEGIN\n                DELETE FROM process_results WHERE process_id = OLD.id;\n            END"
           }
         ],
         "rows": {
@@ -2537,7 +2609,7 @@
         null
       ],
       "expected": {
-        "userVersion": 42,
+        "userVersion": 43,
         "master": [
           {
             "sql": "CREATE INDEX idx_commit_chat_bindings_workspace\n                ON commit_chat_bindings(workspace_id)",
@@ -2822,6 +2894,12 @@
             "tbl_name": "note_chat_bindings"
           },
           {
+            "type": "index",
+            "name": "sqlite_autoindex_process_results_1",
+            "tbl_name": "process_results",
+            "sql": null
+          },
+          {
             "sql": null,
             "type": "index",
             "name": "sqlite_autoindex_processes_1",
@@ -2970,6 +3048,12 @@
             "tbl_name": "note_chat_bindings",
             "type": "table",
             "sql": "CREATE TABLE note_chat_bindings (\n                workspace_id  TEXT NOT NULL,\n                note_path     TEXT NOT NULL,\n                task_id       TEXT NOT NULL,\n                created_at    TEXT NOT NULL,\n                PRIMARY KEY (workspace_id, note_path)\n            )"
+          },
+          {
+            "type": "table",
+            "name": "process_results",
+            "tbl_name": "process_results",
+            "sql": "CREATE TABLE process_results (\n                process_id        TEXT PRIMARY KEY,\n                result            TEXT,\n                structured_result TEXT\n            )"
           },
           {
             "tbl_name": "processes",
@@ -3132,6 +3216,12 @@
             "type": "trigger",
             "name": "history_turn_update",
             "tbl_name": "conversation_turns"
+          },
+          {
+            "type": "trigger",
+            "name": "process_results_delete",
+            "tbl_name": "processes",
+            "sql": "CREATE TRIGGER process_results_delete\n            AFTER DELETE ON processes BEGIN\n                DELETE FROM process_results WHERE process_id = OLD.id;\n            END"
           }
         ],
         "rows": {
@@ -3377,7 +3467,7 @@
         }
       ],
       "expected": {
-        "userVersion": 42,
+        "userVersion": 43,
         "master": [
           {
             "sql": "CREATE INDEX idx_commit_chat_bindings_workspace\n                ON commit_chat_bindings(workspace_id)",
@@ -3662,6 +3752,12 @@
             "tbl_name": "note_chat_bindings"
           },
           {
+            "type": "index",
+            "name": "sqlite_autoindex_process_results_1",
+            "tbl_name": "process_results",
+            "sql": null
+          },
+          {
             "tbl_name": "processes",
             "sql": null,
             "type": "index",
@@ -3806,6 +3902,12 @@
             "type": "table"
           },
           {
+            "type": "table",
+            "name": "process_results",
+            "tbl_name": "process_results",
+            "sql": "CREATE TABLE process_results (\n                process_id        TEXT PRIMARY KEY,\n                result            TEXT,\n                structured_result TEXT\n            )"
+          },
+          {
             "sql": "CREATE TABLE processes (\n                id                    TEXT PRIMARY KEY,\n                workspace_id          TEXT NOT NULL,\n                type                  TEXT,\n                prompt_preview        TEXT,\n                full_prompt           TEXT,\n                status                TEXT NOT NULL,\n                start_time            TEXT NOT NULL,\n                end_time              TEXT,\n                error                 TEXT,\n                result                TEXT,\n                result_file_path      TEXT,\n                raw_stdout_file_path  TEXT,\n                metadata              TEXT,\n                group_metadata        TEXT,\n                structured_result     TEXT,\n                parent_process_id     TEXT,\n                sdk_session_id        TEXT,\n                active_provider_session TEXT,\n                backend               TEXT,\n                working_directory     TEXT,\n                title                 TEXT,\n                custom_title          TEXT,\n                last_message_preview  TEXT,\n                token_limit           INTEGER,\n                current_tokens        INTEGER,\n                system_tokens         INTEGER,\n                tool_definitions_tokens INTEGER,\n                conversation_tokens   INTEGER,\n                cumulative_token_usage TEXT,\n                stale                 INTEGER DEFAULT 0,\n                data_file_path        TEXT,\n                archived              INTEGER DEFAULT 0,\n                pinned_at             TEXT,\n                seen_at               TEXT,\n                last_event_at         TEXT\n            , history_revision INTEGER NOT NULL DEFAULT 0)",
             "tbl_name": "processes",
             "type": "table",
@@ -3948,6 +4050,12 @@
             "type": "trigger",
             "name": "history_turn_update",
             "sql": "CREATE TRIGGER history_turn_update AFTER UPDATE ON conversation_turns\n        WHEN (COALESCE(OLD.streaming, 0) = 0 AND (OLD.turn_index IS NOT NEW.turn_index OR OLD.role IS NOT NEW.role OR OLD.content IS NOT NEW.content OR OLD.timestamp IS NOT NEW.timestamp OR OLD.interrupted IS NOT NEW.interrupted OR OLD.interruption_reason IS NOT NEW.interruption_reason OR OLD.tool_calls IS NOT NEW.tool_calls OR OLD.timeline IS NOT NEW.timeline OR OLD.images IS NOT NEW.images OR OLD.historical IS NOT NEW.historical OR OLD.suggestions IS NOT NEW.suggestions OR OLD.token_usage IS NOT NEW.token_usage OR OLD.paste_externalized IS NOT NEW.paste_externalized OR OLD.model IS NOT NEW.model OR OLD.mode IS NOT NEW.mode OR OLD.sdk_event_id IS NOT NEW.sdk_event_id OR OLD.display_only IS NOT NEW.display_only OR OLD.compaction_summary IS NOT NEW.compaction_summary OR OLD.repo_group_context IS NOT NEW.repo_group_context OR OLD.chat_mode_context IS NOT NEW.chat_mode_context OR OLD.provider IS NOT NEW.provider OR OLD.segment_id IS NOT NEW.segment_id OR OLD.relay_request_id IS NOT NEW.relay_request_id OR OLD.turn_source IS NOT NEW.turn_source OR OLD.pinned_at IS NOT NEW.pinned_at OR OLD.archived IS NOT NEW.archived OR OLD.deleted_at IS NOT NEW.deleted_at))\n             OR OLD.deleted_at IS NOT NEW.deleted_at OR OLD.archived IS NOT NEW.archived\n        BEGIN\n            UPDATE processes SET history_revision = history_revision + 1 WHERE id = OLD.process_id;\n        END"
+          },
+          {
+            "type": "trigger",
+            "name": "process_results_delete",
+            "tbl_name": "processes",
+            "sql": "CREATE TRIGGER process_results_delete\n            AFTER DELETE ON processes BEGIN\n                DELETE FROM process_results WHERE process_id = OLD.id;\n            END"
           }
         ],
         "rows": {
@@ -4235,7 +4343,7 @@
         null
       ],
       "expected": {
-        "userVersion": 42,
+        "userVersion": 43,
         "master": [
           {
             "type": "index",
@@ -4521,6 +4629,12 @@
           },
           {
             "type": "index",
+            "name": "sqlite_autoindex_process_results_1",
+            "tbl_name": "process_results",
+            "sql": null
+          },
+          {
+            "type": "index",
             "name": "sqlite_autoindex_processes_1",
             "sql": null,
             "tbl_name": "processes"
@@ -4674,6 +4788,12 @@
             "type": "table",
             "name": "note_chat_bindings",
             "tbl_name": "note_chat_bindings"
+          },
+          {
+            "type": "table",
+            "name": "process_results",
+            "tbl_name": "process_results",
+            "sql": "CREATE TABLE process_results (\n                process_id        TEXT PRIMARY KEY,\n                result            TEXT,\n                structured_result TEXT\n            )"
           },
           {
             "sql": "CREATE TABLE processes (\n                id                    TEXT PRIMARY KEY,\n                workspace_id          TEXT NOT NULL,\n                type                  TEXT,\n                prompt_preview        TEXT,\n                full_prompt           TEXT,\n                status                TEXT NOT NULL,\n                start_time            TEXT NOT NULL,\n                end_time              TEXT,\n                error                 TEXT,\n                result                TEXT,\n                result_file_path      TEXT,\n                raw_stdout_file_path  TEXT,\n                metadata              TEXT,\n                group_metadata        TEXT,\n                structured_result     TEXT,\n                parent_process_id     TEXT,\n                sdk_session_id        TEXT,\n                active_provider_session TEXT,\n                backend               TEXT,\n                working_directory     TEXT,\n                title                 TEXT,\n                custom_title          TEXT,\n                last_message_preview  TEXT,\n                token_limit           INTEGER,\n                current_tokens        INTEGER,\n                system_tokens         INTEGER,\n                tool_definitions_tokens INTEGER,\n                conversation_tokens   INTEGER,\n                cumulative_token_usage TEXT,\n                stale                 INTEGER DEFAULT 0,\n                data_file_path        TEXT,\n                archived              INTEGER DEFAULT 0,\n                pinned_at             TEXT,\n                seen_at               TEXT,\n                last_event_at         TEXT\n            , history_revision INTEGER NOT NULL DEFAULT 0)",
@@ -4842,6 +4962,12 @@
             "name": "history_turn_update",
             "tbl_name": "conversation_turns",
             "type": "trigger"
+          },
+          {
+            "type": "trigger",
+            "name": "process_results_delete",
+            "tbl_name": "processes",
+            "sql": "CREATE TRIGGER process_results_delete\n            AFTER DELETE ON processes BEGIN\n                DELETE FROM process_results WHERE process_id = OLD.id;\n            END"
           }
         ],
         "rows": {

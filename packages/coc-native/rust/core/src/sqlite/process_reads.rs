@@ -110,6 +110,17 @@ pub fn get_conversation_turns_json(database: &Database, process_id: &str) -> Res
     })
 }
 
+/// Every `processes` column plus the result columns kept in
+/// `process_results`. The joined columns come last and share the row's names,
+/// so they replace the row's own copies (NULL since schema v43, whose
+/// migration moves them): rows are maps, so the last column of a name wins.
+pub(crate) const FULL_PROCESS_COLUMNS: &str = "processes.*, process_results.result AS result, \
+     process_results.structured_result AS structured_result";
+
+/// `processes` with its results joined; see [`FULL_PROCESS_COLUMNS`].
+pub(crate) const FULL_PROCESS_FROM: &str =
+    "processes LEFT JOIN process_results ON process_results.process_id = processes.id";
+
 fn process_query(filter: &ProcessFilter) -> (String, Vec<Value>) {
     let (where_clause, mut values) = where_clause(filter, false);
     let select = if filter.exclude_conversation {
@@ -120,11 +131,12 @@ fn process_query(filter: &ProcessFilter) -> (String, Vec<Value>) {
              title, custom_title, last_message_preview, token_limit, current_tokens, \
              cumulative_token_usage, stale, data_file_path, archived, pinned_at, seen_at, last_event_at"
     } else {
-        "*"
+        FULL_PROCESS_COLUMNS
     };
     if filter.limit.is_none() && filter.offset.is_none() {
-        let sql =
-            format!("SELECT {select} FROM processes {where_clause} ORDER BY last_event_at DESC");
+        let sql = format!(
+            "SELECT {select} FROM {FULL_PROCESS_FROM} {where_clause} ORDER BY last_event_at DESC"
+        );
         return (sql, values);
     }
     // Pick the page by rowid first, then read only those rows. Sorting the
@@ -140,7 +152,7 @@ fn process_query(filter: &ProcessFilter) -> (String, Vec<Value>) {
         values.push(Value::Integer(offset));
     }
     let sql = format!(
-        "SELECT {select} FROM processes WHERE rowid IN ({page}) ORDER BY last_event_at DESC"
+        "SELECT {select} FROM {FULL_PROCESS_FROM} WHERE processes.rowid IN ({page}) ORDER BY last_event_at DESC"
     );
     (sql, values)
 }
