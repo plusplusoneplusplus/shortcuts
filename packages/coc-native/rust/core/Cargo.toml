@@ -20,7 +20,8 @@ rayon = "1"
 # `JSON.stringify(value, null, 2)`; a real JSON parser is the only way to keep
 # the malformed-file tolerance and the escaping rules identical.
 serde = "1"
-serde_json = { version = "1", features = ["float_roundtrip"] }
+# `raw_value` lets the ACP wire layer hand the agent's JSON through untouched.
+serde_json = { version = "1", features = ["float_roundtrip", "raw_value"] }
 # Already in the tree under grep-regex; a direct dependency because the
 # dangerous-command guard's rule set is plain regexes with no searcher around
 # them.

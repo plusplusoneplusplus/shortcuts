@@ -30,6 +30,14 @@ export type { NativeAddon, NativeAddonStatus } from './types';
 
 // Auth (Microsoft, Claude, GitHub), Teams and WhatsApp: from the SDK repos.
 export * from './sdks';
+export { AcpConnection, AcpConnectionClosedError, AcpRpcError, loadNativeAcp, nativeAcpStatus } from './acp';
+export type {
+    AcpNotificationHandler,
+    AcpRequestHandler,
+    AcpSpawnOptions,
+    NativeAcpAddon,
+    NativeAcpWireEvent,
+} from './acp';
 export { AdoRequestError, loadNativeAdo, NativeAdoRestClient } from './ado';
 export type {
     AdoRawResponse,
