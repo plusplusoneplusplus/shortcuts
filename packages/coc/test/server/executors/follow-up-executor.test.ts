@@ -1483,12 +1483,11 @@ describe('FollowUpExecutor', () => {
     });
 
     it.each([
-        ['no pick', undefined, ['low', 'medium', 'high'], 'medium'],
-        ['an explicit high pick', 'high', ['low', 'medium', 'high'], 'high'],
-        ['an explicit low pick', 'low', ['low', 'medium', 'high'], 'low'],
-        ['no pick on a model without medium', undefined, ['low', 'high'], 'high'],
-    ] as const)('runs a project orchestrator turn with %s at %s effort, keeping its model', async (_label, picked, efforts, sent) => {
-        const id = `proc-orchestrator-${_label.replace(/ /g, '-')}`;
+        ['no pick', undefined, ['low', 'medium', 'high'], 'low'],
+        ['a high pick', 'high', ['low', 'medium', 'high'], 'low'],
+        ['a high pick on a model without low', 'high', ['medium', 'high'], 'medium'],
+    ] as const)('runs a project orchestrator turn with %s at the model\'s lowest effort (%s), keeping its model', async (label, picked, efforts, sent) => {
+        const id = `proc-orchestrator-${label.replace(/ /g, '-')}`;
         await store.addProcess(makeProcess({
             id,
             sdkSessionId: `sess-${id}`,

@@ -103,6 +103,7 @@ import { useProviderReasoningEfforts } from '../../hooks/useProviderReasoningEff
 import { useProviderEffortTiers } from '../../hooks/useProviderEffortTiers';
 import type { EffortTierKey } from '../../hooks/useProviderEffortTiers';
 import type { CustomModelEffort } from './EffortTierSelector';
+import { ORCHESTRATOR_EFFORT_NOTE } from './orchestratorEffort';
 import { resolveEffortTier, resolveEffectiveTier } from '../../utils/resolveEffortTier';
 import { deriveEffort } from '../../utils/effortUtils';
 import { RalphStartPanel, type RalphLaunchedSession } from './RalphStartPanel';
@@ -3027,6 +3028,7 @@ export function ChatDetail({ taskId, onBack, workspaceId, sourceSelectionId, sou
                     effortOverride={effortOverride}
                     effortOptions={effortOptions}
                     effortDisabled={effortPickerDisabled}
+                    fixedEffortNote={isProjectOrchestrator ? ORCHESTRATOR_EFFORT_NOTE : undefined}
                     onEffortChange={handleEffortChange}
                     useEffortTierMode={useFollowUpEffortTierMode}
                     effortTierMap={followUpEffortTierMap}

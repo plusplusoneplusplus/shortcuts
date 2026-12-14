@@ -191,11 +191,6 @@ vi.mock('../../../src/react/api/cocClient', () => {
     };
 });
 
-const mockSavedEfforts = vi.hoisted(() => ({ value: {} as Record<string, string> }));
-vi.mock('../../../src/react/hooks/useProviderReasoningEfforts', () => ({
-    useProviderReasoningEfforts: () => mockSavedEfforts.value,
-}));
-
 vi.mock('../../../src/react/hooks/useModels', () => ({
     useModels: () => ({ models: [
         { id: 'gpt-5.4', name: 'GPT-5.4', tokenLimit: 128000, enabled: true },
@@ -299,6 +294,7 @@ import { applyBrowserAnnotationEvents, getBrowserAnnotationChips, newChatBrowser
     resetBrowserAnnotationChipsForTest, sendImmediateBrowserAnnotation } from '../../../src/react/shared/file-path/browser-annotation-chips';
 import { WorkspaceOwnerContext } from '../../../src/react/repos/workspaceOwnerContext';
 import { InitialChatComposer, NewChatArea } from '../../../src/react/features/chat/NewChatArea';
+import { ORCHESTRATOR_EFFORT_NOTE } from '../../../src/react/features/chat/orchestratorEffort';
 import {
     createFileSelectionContextPayload,
     createDiffSelectionContextDragPayload,
@@ -801,20 +797,11 @@ describe('NewChatArea', () => {
         expect(payload.prompt).toContain('Ship the export fix');
     });
 
-    it.each([
-        ['a regular chat', false, 'high'],
-        ['a project orchestrator', true, undefined],
-    ])('%s sends the effort saved for the model: %s', async (_label, orchestrator, sent) => {
-        mockSavedEfforts.value = { '': 'high', 'gpt-5.4': 'high', 'claude-sonnet-4.6': 'high' };
-        try {
-            render(<NewChatArea workspaceId="group-p" orchestrator={orchestrator} />);
-            const prefix = orchestrator ? 'orchestrator-chat' : 'new-chat';
-            fireEvent.change(screen.getByTestId(`${prefix}-input`), { target: { value: 'Plan the release' } });
-            await act(async () => { fireEvent.click(screen.getByTestId(`${prefix}-send-btn`)); });
-            expect(mockEnqueueTask.mock.calls[0][0].payload.reasoningEffort).toBe(sent);
-        } finally {
-            mockSavedEfforts.value = {};
-        }
+    it('shows a project orchestrator\'s effort as fixed instead of offering a choice', async () => {
+        render(<NewChatArea workspaceId="group-p" orchestrator />);
+        const pill = await screen.findByTestId('effort-pill-trigger-btn') as HTMLButtonElement;
+        expect(pill.disabled).toBe(true);
+        expect(pill.getAttribute('title')).toBe(ORCHESTRATOR_EFFORT_NOTE);
     });
 
     it('send button is enabled after typing', () => {

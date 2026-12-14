@@ -87,7 +87,6 @@ import type { SystemOneAddonDeps } from './prompt-builder';
 import type { CreatePullRequestToolDeps } from '../llm-tools/create-pull-request-tool';
 import { OwnerScriptUnavailableError, runScriptWithOwnerTools, type OwnerScriptRunner, type OwnerScriptTools } from './owner-script-runner';
 import { checkGoalWithChatModel, parseGoalCommand, runGoalRounds } from '../goal/goal-loop';
-import { ORCHESTRATOR_DEFAULT_REASONING_EFFORT } from './orchestrator-profile';
 /** Log prefix for every line this executor writes. */
 const CHAT_EXECUTOR_LOG_LABEL = '[ChatModeExecutor]';
 
@@ -1331,8 +1330,9 @@ export abstract class ChatBaseExecutor extends BaseExecutor {
                     );
                 },
                 requestedEffort: task.config.reasoningEffort,
-                // `pinWarm` is set exactly for project orchestrator chats.
-                defaultEffort: pinWarm ? ORCHESTRATOR_DEFAULT_REASONING_EFFORT : undefined,
+                // `pinWarm` is set exactly for project orchestrator chats, which
+                // run at a fixed, lowest effort.
+                lowestEffort: pinWarm,
                 getModelMetadata: (modelId) =>
                     this.getModelMetadataForReasoning(modelId, taskProvider, effectiveAiService),
             });

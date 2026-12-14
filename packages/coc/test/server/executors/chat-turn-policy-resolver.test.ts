@@ -219,63 +219,45 @@ describe('resolveChatTurnPolicy', () => {
         expect(policy.reasoningEffort).toBe('low');
     });
 
-    it('uses the caller default ahead of the persisted preference when the turn names no effort', async () => {
+    it('runs a fixed-effort turn at the lowest level the model takes, whatever was picked or saved', async () => {
         mockLoadConfigFile.mockReturnValue({
             models: { providers: { copilot: { reasoningEfforts: { 'gpt-5': 'high' } } } },
         });
+        const model = copilotModel({ capabilities: { supports: { reasoning_effort: ['xhigh', 'medium', 'high'] } } } as Partial<ModelInfo>);
 
-        const policy = await resolveChatTurnPolicy({
-            provider: 'copilot',
-            requestedModel: 'gpt-5',
-            defaultModelMode: 'ask',
-            requestedEffort: undefined,
-            defaultEffort: 'low',
-            getModelMetadata: async () => copilotModel(),
-        });
-
-        expect(policy.reasoningEffort).toBe('low');
-    });
-
-    it('lets an explicit per-turn effort win over the caller default', async () => {
-        const policy = await resolveChatTurnPolicy({
+        const picked = await resolveChatTurnPolicy({
             provider: 'copilot',
             requestedModel: 'gpt-5',
             defaultModelMode: 'followUp',
-            requestedEffort: 'high',
-            defaultEffort: 'low',
-            getModelMetadata: async () => copilotModel(),
+            requestedEffort: 'xhigh',
+            lowestEffort: true,
+            getModelMetadata: async () => model,
         });
-
-        expect(policy.reasoningEffort).toBe('high');
-    });
-
-    it('skips a caller default the model does not take, without failing the turn', async () => {
-        mockLoadConfigFile.mockReturnValue({
-            models: { providers: { copilot: { reasoningEfforts: { 'gpt-5': 'high' } } } },
-        });
-        const onReasoningSelectionError = vi.fn();
-
-        const withPreference = await resolveChatTurnPolicy({
+        const saved = await resolveChatTurnPolicy({
             provider: 'copilot',
             requestedModel: 'gpt-5',
             defaultModelMode: 'ask',
             requestedEffort: undefined,
-            defaultEffort: 'medium',
-            getModelMetadata: async () => copilotModel(),
-            onReasoningSelectionError,
+            lowestEffort: true,
+            getModelMetadata: async () => model,
         });
-        const withoutLevels = await resolveChatTurnPolicy({
+
+        expect(picked.reasoningEffort).toBe('medium');
+        expect(picked.modelId).toBe('gpt-5');
+        expect(saved.reasoningEffort).toBe('medium');
+    });
+
+    it('leaves a fixed-effort turn on a model without known levels at its own default', async () => {
+        const policy = await resolveChatTurnPolicy({
             provider: 'claude',
             requestedModel: undefined,
             defaultModelMode: 'ask',
-            requestedEffort: undefined,
-            defaultEffort: 'medium',
+            requestedEffort: 'high',
+            lowestEffort: true,
             getModelMetadata: noMetadata,
         });
 
-        expect(withPreference.reasoningEffort).toBe('high');
-        expect(withoutLevels.reasoningEffort).toBeUndefined();
-        expect(onReasoningSelectionError).not.toHaveBeenCalled();
+        expect(policy.reasoningEffort).toBeUndefined();
     });
 
     it('exposes the pre-selection model separately so sub-agents run the model the user picked', async () => {

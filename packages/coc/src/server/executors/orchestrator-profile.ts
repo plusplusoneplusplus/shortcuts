@@ -44,13 +44,6 @@ export const ORCHESTRATOR_GUIDANCE = [
     'When the user sets, changes or drops a standing rule for the project, save it with `update_project_instructions` (pass the full new text, keeping the rest), then confirm in one line.',
 ].join('\n');
 
-/**
- * Reasoning effort a project orchestrator turn runs at when the turn names
- * none. It plans and routes rather than writes code, so it keeps its model but
- * thinks less by default; an explicit pick still wins.
- */
-export const ORCHESTRATOR_DEFAULT_REASONING_EFFORT = 'medium';
-
 /** Whether `processId` is a project orchestrator. Never throws. */
 export async function isOrchestratorProcess(store: ProcessStore, processId: string | undefined, workspaceId?: string): Promise<boolean> {
     if (!processId) return false;

@@ -12,8 +12,8 @@
  *           > per-repo default model for the turn's default-model mode
  *           > provider default (undefined)
  *
- *   effort  = explicit per-turn effort
- *           > caller default (`defaultEffort`, e.g. project orchestrators), when the model takes it
+ *   effort  = lowest level the model takes, when the caller fixes it (`lowestEffort`, project orchestrators)
+ *           > explicit per-turn effort
  *           > provider-scoped persisted default (models.providers[p].reasoningEfforts)
  *           > global persisted default — Copilot legacy only (models.reasoningEfforts)
  *           > SDK default (model catalog default, then FALLBACK_REASONING_EFFORT_ORDER)
@@ -28,7 +28,7 @@
 
 import type { ModelInfo } from '@plusplusoneplusplus/coc-shared';
 import { resolveModelForProvider } from '@plusplusoneplusplus/coc-agent-sdk';
-import { resolveReasoningSelection } from '@plusplusoneplusplus/coc-shared';
+import { getSupportedReasoningEfforts, KNOWN_REASONING_EFFORTS, resolveReasoningSelection } from '@plusplusoneplusplus/coc-shared';
 import { getCopilotContextTierForModel } from '@plusplusoneplusplus/coc-agent-sdk';
 import type { ChatProvider } from '../tasks/task-types';
 import { loadConfigFile } from '../../config';
@@ -68,10 +68,11 @@ export interface ChatTurnPolicyInput extends ChatTurnModelInput {
     /** Explicit per-turn effort override; wins over any persisted preference. */
     requestedEffort: RequestedReasoningEffort;
     /**
-     * Effort for a turn that names none, ahead of the persisted per-model
-     * preference. Skipped when the model does not take it.
+     * Run at the lowest effort the resolved model takes, ignoring any per-turn
+     * or persisted pick (project orchestrators). A model with no known levels
+     * runs at its own default.
      */
-    defaultEffort?: RequestedReasoningEffort;
+    lowestEffort?: boolean;
     /** Resolves catalog metadata for the resolved model (provider-aware). */
     getModelMetadata: (modelId: string | undefined) => Promise<ModelInfo | undefined>;
     /**
@@ -173,12 +174,10 @@ export async function resolveChatTurnPolicy(input: ChatTurnPolicyInput): Promise
     const modelMetadata = await input.getModelMetadata(modelId);
 
     let selection: ReturnType<typeof resolveReasoningSelection> | undefined;
-    if (!input.requestedEffort && input.defaultEffort) {
-        try {
-            selection = resolveReasoningSelection({ modelId, requestedEffort: input.defaultEffort, model: modelMetadata });
-        } catch {
-            // The model has no such level: resolve as if there were no default.
-        }
+    if (input.lowestEffort) {
+        const supported = getSupportedReasoningEfforts(modelMetadata) ?? [];
+        const lowest = KNOWN_REASONING_EFFORTS.find(effort => supported.includes(effort));
+        selection = resolveReasoningSelection({ modelId, requestedEffort: lowest, model: modelMetadata });
     }
 
     if (!selection) {
