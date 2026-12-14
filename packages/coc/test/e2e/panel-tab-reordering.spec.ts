@@ -96,7 +96,7 @@ for (const dark of [false, true]) {
         await page.mouse.move(targetBox.x + 4, targetBox.y + 15);
         await expect(page.getByTestId('unified-panel-tab-drop-indicator')).toHaveAttribute('data-position', 'before');
         await expect(page.getByTestId('unified-panel-tab-drop-indicator')).toHaveCSS('width', '2px');
-        await expect(page.getByTestId('unified-panel-tab-drop-indicator')).toHaveCSS('background-color', dark ? 'rgb(55, 148, 255)' : 'rgb(0, 120, 212)');
+        await expect(page.getByTestId('unified-panel-tab-drop-indicator')).toHaveCSS('background-color', dark ? 'rgb(133, 119, 245)' : 'rgb(91, 75, 219)');
         await expect(source).toHaveCSS('opacity', '0.5');
         await page.keyboard.press('Escape');
         await page.mouse.up();

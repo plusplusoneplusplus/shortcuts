@@ -422,7 +422,7 @@ export function LanguageServersPanel({ workspaceId }: LanguageServersPanelProps)
                                     <span className="text-[10px] bg-[#f0f0f0] dark:bg-[#3c3c3c] text-[#848484] rounded px-1" data-testid="built-in-badge">preset</span>
                                 )}
                                 <button
-                                    className="text-[#0078d4] hover:underline px-1"
+                                    className="text-[#5b4bdb] hover:underline px-1"
                                     disabled={saving}
                                     onClick={() => startEdit(def)}
                                     data-testid="edit-server-btn"
@@ -456,7 +456,7 @@ export function LanguageServersPanel({ workspaceId }: LanguageServersPanelProps)
                                                 <div className="mb-1">
                                                     <button
                                                         type="button"
-                                                        className="px-2 py-0.5 rounded border border-[#0078d4] text-[#0078d4] hover:bg-[#0078d4] hover:text-white disabled:opacity-50"
+                                                        className="px-2 py-0.5 rounded border border-[#5b4bdb] text-[#5b4bdb] hover:bg-[#5b4bdb] hover:text-white disabled:opacity-50"
                                                         disabled={installing !== null}
                                                         onClick={() => { void installServer(def.id); }}
                                                         data-testid="language-server-install"
@@ -471,7 +471,7 @@ export function LanguageServersPanel({ workspaceId }: LanguageServersPanelProps)
                                                     <code className="rounded bg-black/5 dark:bg-white/10 px-1.5 py-0.5">{runtime.recoveryCommand}</code>
                                                     <button
                                                         type="button"
-                                                        className="text-[#0078d4] hover:underline"
+                                                        className="text-[#5b4bdb] hover:underline"
                                                         onClick={() => { void navigator.clipboard?.writeText(runtime.recoveryCommand!); }}
                                                         data-testid="language-server-copy-command"
                                                     >Copy command</button>
@@ -479,7 +479,7 @@ export function LanguageServersPanel({ workspaceId }: LanguageServersPanelProps)
                                             )}
                                             <button
                                                 type="button"
-                                                className="text-[#0078d4] hover:underline disabled:opacity-50"
+                                                className="text-[#5b4bdb] hover:underline disabled:opacity-50"
                                                 disabled={retrying.has(runtime.sessionId) || runtime.status === 'starting' || runtime.status === 'reconnecting'}
                                                 onClick={() => { void retryRuntime(runtime); }}
                                                 data-testid="language-server-retry"
@@ -495,7 +495,7 @@ export function LanguageServersPanel({ workspaceId }: LanguageServersPanelProps)
 
             {draft === null ? (
                 <button
-                    className="text-xs px-2 py-1 rounded border border-[#0078d4] text-[#0078d4] hover:bg-[#0078d4] hover:text-white"
+                    className="text-xs px-2 py-1 rounded border border-[#5b4bdb] text-[#5b4bdb] hover:bg-[#5b4bdb] hover:text-white"
                     disabled={saving}
                     onClick={startCreate}
                     data-testid="add-server-btn"
@@ -530,7 +530,7 @@ export function LanguageServersPanel({ workspaceId }: LanguageServersPanelProps)
                     ))}
                     <div className="flex items-center gap-2">
                         <button
-                            className="text-xs px-2 py-1 rounded border border-[#0078d4] text-[#0078d4] hover:bg-[#0078d4] hover:text-white"
+                            className="text-xs px-2 py-1 rounded border border-[#5b4bdb] text-[#5b4bdb] hover:bg-[#5b4bdb] hover:text-white"
                             disabled={saving}
                             onClick={submitDraft}
                             data-testid="save-server-btn"
@@ -604,14 +604,14 @@ export function LanguageServersPanel({ workspaceId }: LanguageServersPanelProps)
                 <div className="flex items-center gap-2">
                     <button
                         type="button"
-                        className="text-xs px-2 py-1 rounded border border-[#e0e0e0] dark:border-[#3c3c3c] text-[#0078d4]"
+                        className="text-xs px-2 py-1 rounded border border-[#e0e0e0] dark:border-[#3c3c3c] text-[#5b4bdb]"
                         disabled={savingPaths}
                         onClick={() => setPathDraft([...pathDraft, ''])}
                         data-testid="search-path-add"
                     >+ Add path</button>
                     <button
                         type="button"
-                        className="text-xs px-2 py-1 rounded border border-[#0078d4] text-[#0078d4] hover:bg-[#0078d4] hover:text-white disabled:opacity-50"
+                        className="text-xs px-2 py-1 rounded border border-[#5b4bdb] text-[#5b4bdb] hover:bg-[#5b4bdb] hover:text-white disabled:opacity-50"
                         disabled={savingPaths || !pathsChanged}
                         onClick={() => { void savePaths(); }}
                         data-testid="search-path-save"

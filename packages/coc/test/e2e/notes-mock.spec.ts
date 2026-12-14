@@ -88,7 +88,7 @@ test.describe('Notes page — mocked notes API', () => {
 
             await openNotesPage(page, serverUrl, WS_ID);
 
-            // The tree area and the mocked notebook render from GET notes/tree.
+            // The tree area and the mocked notebook render from the notes tree read.
             await expect(page.locator('[data-testid="notes-tree-area"]')).toBeVisible({
                 timeout: 10_000,
             });
@@ -107,7 +107,7 @@ test.describe('Notes page — mocked notes API', () => {
             await expect(editor).toBeVisible({ timeout: 10_000 });
             await expect(editor).toContainText('Welcome to the mocked notebook', { timeout: 10_000 });
 
-            // GET /api/workspaces/*/notes/content* DID fire for the clicked page —
+            // the note read (GetFile) DID fire for the clicked page —
             // the exact inverse of task-preview-note-editor.spec.ts:96.
             const contentGets = store.requestsFor('content-get');
             expect(contentGets.length).toBeGreaterThanOrEqual(1);
@@ -117,7 +117,7 @@ test.describe('Notes page — mocked notes API', () => {
         }
     });
 
-    test('autosaves an edit via PUT notes/content and reaches the saved state', async ({
+    test('autosaves an edit (UpdateFile) and reaches the saved state', async ({
         page,
         serverUrl,
     }) => {
@@ -157,8 +157,7 @@ test.describe('Notes page — mocked notes API', () => {
             const MARKER = 'AutosaveMarker42';
             const putRequest = page.waitForRequest(
                 (req) =>
-                    req.method() === 'PUT' &&
-                    /\/notes\/content(\?|$)/.test(req.url()) &&
+                    /\/rpc\/coc\.v1\.FileService\/UpdateFile$/.test(req.url()) &&
                     (req.postData() ?? '').includes(MARKER),
                 { timeout: 20_000 },
             );
@@ -210,7 +209,7 @@ test.describe('Notes page — mocked notes API', () => {
  * point is that failures surface as handled UI states, not crashes.
  */
 test.describe('Notes page — states (loading / empty / error / conflict)', () => {
-    test('shows the tree loading spinner while GET notes/tree is in flight', async ({
+    test('shows the tree loading spinner while the notes tree read is in flight', async ({
         page,
         serverUrl,
     }) => {
@@ -220,7 +219,7 @@ test.describe('Notes page — states (loading / empty / error / conflict)', () =
             await seedWorkspace(serverUrl, WS_ID, `${WS_ID}-repo`, repoDir);
 
             const store = createNotesStore({ tree: seedTree() });
-            // Hold GET notes/tree open long enough to observe the spinner. The
+            // Hold the notes tree read open long enough to observe the spinner. The
             // spinner is rendered inside the sidebar (which paints immediately),
             // so the loading state is visible well before the tree resolves.
             store.delayRoute('tree', 2500);
@@ -293,7 +292,7 @@ test.describe('Notes page — states (loading / empty / error / conflict)', () =
         }
     });
 
-    test('shows the empty state when GET notes/tree returns no notebooks', async ({
+    test('shows the empty state when the notes tree read returns no notebooks', async ({
         page,
         serverUrl,
     }) => {
@@ -318,7 +317,7 @@ test.describe('Notes page — states (loading / empty / error / conflict)', () =
         }
     });
 
-    test('surfaces an editor error (not a blank editor) when GET notes/content 500s', async ({
+    test('surfaces an editor error (not a blank editor) when reading the note fails', async ({
         page,
         serverUrl,
     }) => {
@@ -364,7 +363,7 @@ test.describe('Notes page — states (loading / empty / error / conflict)', () =
         }
     });
 
-    test('shows the conflict banner when PUT notes/content returns 409', async ({
+    test('shows the conflict banner when a save hits a newer version on disk', async ({
         page,
         serverUrl,
     }) => {
@@ -437,21 +436,21 @@ test.describe('Notes page — states (loading / empty / error / conflict)', () =
  * Exercises the three notes tree-mutation verbs against the mock and asserts
  * both (a) the outgoing request fired with the correct payload/path and (b) the
  * tree state updates afterwards. The fixture mutates its in-memory tree on
- * POST/PATCH/DELETE, so `useNotesTree`'s post-mutation re-fetch (GET notes/tree)
+ * POST/PATCH/DELETE, so `useNotesTree`'s post-mutation re-fetch (the notes tree read)
  * reflects the change — that is what makes the tree-state assertions real.
  *
  * Verb → affordance (discovered from source, no new production testids added):
  *  - create: the "New" dropdown (`add-note-btn` → `add-note-dropdown` →
  *    `add-note-new-page`) → create dialog (`notes-dialog-input` /
- *    `notes-dialog-confirm`) → POST notes/page. `add-note-new-page` is disabled
+ *    `notes-dialog-confirm`) → CreateFile. `add-note-new-page` is disabled
  *    until a page/notebook is selected (findCurrentNotebook), so a page is
  *    opened first.
  *  - rename: inline rename — double-click the row name (`notes-tree-item-name`)
- *    → `notes-inline-rename-input` → Enter → PATCH notes/path. (The context-menu
+ *    → `notes-inline-rename-input` → Enter → UpdateFile. (The context-menu
  *    "Rename" action routes to the same inline editor; the rename *dialog* is
  *    unreachable dead code.)
  *  - delete: context menu (right-click row) → "Delete" menuitem → confirm dialog
- *    (`notes-dialog-confirm`) → DELETE notes/path.
+ *    (`notes-dialog-confirm`) → DeleteFile.
  */
 test.describe('Notes page — create / rename / delete (tree mutations)', () => {
     /** Seed the two-page notebook with content — shared across the three verbs. */
@@ -466,7 +465,7 @@ test.describe('Notes page — create / rename / delete (tree mutations)', () => 
         });
     }
 
-    test('creates a page via the New dropdown → POST notes/page → new page appears', async ({
+    test('creates a page via the New dropdown → CreateFile → new page appears', async ({
         page,
         serverUrl,
     }) => {
@@ -499,7 +498,7 @@ test.describe('Notes page — create / rename / delete (tree mutations)', () => 
 
             // Register the POST wait BEFORE confirming so the request is not missed.
             const postRequest = page.waitForRequest(
-                (req) => req.method() === 'POST' && /\/notes\/page(\?|$)/.test(req.url()),
+                (req) => /\/rpc\/coc\.v1\.FileService\/CreateFile$/.test(req.url()),
                 { timeout: 15_000 },
             );
             await newPageBtn.click();
@@ -510,16 +509,14 @@ test.describe('Notes page — create / rename / delete (tree mutations)', () => 
             await input.fill('new-mock-page');
             await page.locator('[data-testid="notes-dialog-confirm"]').click();
 
-            // AC-05: POST fired with the correct payload (parent path + type). The
-            // handler auto-appends `.md`; the outgoing body carries the raw path.
+            // AC-05: CreateFile fired for a page (not a folder) at the raw path. The
+            // server auto-appends `.md`; the outgoing body carries the raw path.
             const post = await postRequest;
-            expect(post.postDataJSON()).toMatchObject({
-                path: 'Journal/new-mock-page',
-                type: 'page',
-            });
+            expect(post.postDataJSON()).toMatchObject({ path: 'Journal/new-mock-page' });
+            expect(post.postDataJSON().isDir).toBeFalsy();
 
             // The new page appears in the tree (the fixture appended `.md` and the
-            // post-create GET notes/tree re-fetch reflects it; Journal stays open).
+            // post-create the notes tree read re-fetch reflects it; Journal stays open).
             await expect(page.locator('[data-testid="notes-tree-item-new-mock-page.md"]')).toBeVisible({
                 timeout: 10_000,
             });
@@ -537,7 +534,7 @@ test.describe('Notes page — create / rename / delete (tree mutations)', () => 
         }
     });
 
-    test('renames a page inline → PATCH notes/path → tree reflects the new name', async ({
+    test('renames a page inline → UpdateFile path → tree reflects the new name', async ({
         page,
         serverUrl,
     }) => {
@@ -564,18 +561,18 @@ test.describe('Notes page — create / rename / delete (tree mutations)', () => 
             await expect(renameInput).toBeVisible({ timeout: 5_000 });
 
             const patchRequest = page.waitForRequest(
-                (req) => req.method() === 'PATCH' && /\/notes\/path(\?|$)/.test(req.url()),
+                (req) => /\/rpc\/coc\.v1\.FileService\/UpdateFile$/.test(req.url()),
                 { timeout: 15_000 },
             );
             await renameInput.fill('renamed-page');
             await renameInput.press('Enter');
 
-            // AC-05: PATCH fired with old/new paths. The commit re-appends `.md`
-            // for page files, so newPath keeps the extension.
+            // AC-05: UpdateFile moved the page (old path + new path). The commit
+            // re-appends `.md` for page files, so the new path keeps the extension.
             const patch = await patchRequest;
             expect(patch.postDataJSON()).toMatchObject({
-                oldPath: 'Journal/getting-started.md',
-                newPath: 'Journal/renamed-page.md',
+                path: 'Journal/getting-started.md',
+                file: { path: 'Journal/renamed-page.md' },
             });
 
             // The tree reflects the rename: the new row appears, the old one is gone.
@@ -598,7 +595,7 @@ test.describe('Notes page — create / rename / delete (tree mutations)', () => 
         }
     });
 
-    test('deletes a page via the context menu → DELETE notes/path → node leaves the tree', async ({
+    test('deletes a page via the context menu → DeleteFile → node leaves the tree', async ({
         page,
         serverUrl,
     }) => {
@@ -628,14 +625,14 @@ test.describe('Notes page — create / rename / delete (tree mutations)', () => 
             await expect(confirm).toBeVisible({ timeout: 5_000 });
 
             const deleteRequest = page.waitForRequest(
-                (req) => req.method() === 'DELETE' && /\/notes\/path(\?|$)/.test(req.url()),
+                (req) => /\/rpc\/coc\.v1\.FileService\/DeleteFile$/.test(req.url()),
                 { timeout: 15_000 },
             );
             await confirm.click();
 
-            // AC-05: DELETE fired for the right path (carried in the query string).
+            // AC-05: DeleteFile fired for the right path.
             const del = await deleteRequest;
-            expect(new URL(del.url()).searchParams.get('path')).toBe('Journal/getting-started.md');
+            expect(del.postDataJSON()).toMatchObject({ path: 'Journal/getting-started.md' });
 
             // The node leaves the tree; its sibling remains.
             await expect(

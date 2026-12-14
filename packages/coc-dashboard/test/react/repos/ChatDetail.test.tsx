@@ -2520,7 +2520,7 @@ describe('ChatDetail', () => {
             });
         });
 
-        it('shows a Restart button for a failed task with no session and restarts on the same provider after confirm', async () => {
+        it.each([false, true])('restarts a failed chat with host navigation %s', async hostNavigation => {
             const task = makeTask({ status: 'failed', processId: 'proc-1' });
             const proc = makeProcess({ status: 'failed', metadata: { mode: 'autopilot' } });
             setupFetch({
@@ -2540,7 +2540,9 @@ describe('ChatDetail', () => {
                 '/processes/': { body: { process: proc } },
                 '/models': { body: [] },
             });
-            render(<Wrap><ChatDetail taskId="task-1" workspaceId="ws-1" /></Wrap>);
+            const onOpenProcess = hostNavigation ? vi.fn() : undefined;
+            const originalHash = location.hash;
+            render(<Wrap><ChatDetail taskId="task-1" workspaceId="ws-1" onOpenProcess={onOpenProcess} /></Wrap>);
 
             const btn = await screen.findByTestId('restart-with-provider-primary');
             expect(btn.textContent).toBe('Restart on Copilot');
@@ -2555,7 +2557,10 @@ describe('ChatDetail', () => {
                 expect(JSON.parse(String(retryCalls[0][1]?.body))).toEqual({ provider: 'copilot' });
             });
             await waitFor(() => {
-                expect(location.hash).toBe('#repos/ws-1/activity/queue_task-2');
+                if (onOpenProcess) {
+                    expect(onOpenProcess).toHaveBeenCalledWith('queue_task-2');
+                    expect(location.hash).toBe(originalHash);
+                } else expect(location.hash).toBe('#repos/ws-1/activity/queue_task-2');
             });
         });
 

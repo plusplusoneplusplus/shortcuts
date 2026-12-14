@@ -78,7 +78,7 @@ function rows(content: Extract<Content, { status: 'ready' | 'local-file' }>): Ro
         { id: 'cookies', icon: icons.cookie, title: 'Cookies and site data', details: cookieDetails(info.cookies) },
         { id: 'settings', icon: icons.settings, title: 'Site settings', details: [
             'Camera, microphone, location, notifications and other permission requests are blocked for every site. CoC has no per-site exceptions.',
-            <a key="preferences" className="text-[#005fb8] underline-offset-2 hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#007acc] dark:text-[#4daafc]"
+            <a key="preferences" className="text-[#005fb8] underline-offset-2 hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#5b4bdb] dark:text-[#a69cf8]"
                 href={DESKTOP_BROWSER_PREFERENCES_HASH} data-site-info-dismiss>Desktop Preferences</a>,
         ] },
     ];

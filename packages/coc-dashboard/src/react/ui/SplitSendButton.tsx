@@ -12,7 +12,7 @@ export interface SendButtonProps {
 export type SplitSendButtonProps = SendButtonProps & { sending?: boolean };
 
 const BASE = 'shrink-0 h-[34px] text-white text-sm font-medium disabled:opacity-50 disabled:cursor-not-allowed';
-const BLUE = 'bg-[#0078d4] hover:bg-[#106ebe]';
+const BLUE = 'bg-[#5b4bdb] hover:bg-[#4a3bcc]';
 const ORANGE = 'bg-[#e8912d] hover:bg-[#c97a25]';
 
 /**

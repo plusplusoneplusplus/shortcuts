@@ -23,7 +23,7 @@ export function BrowserNavigationApprovalCard({ prompt }: { prompt: BrowserNavig
         <div className="mt-1 break-all font-mono text-[12px] text-[#57606a] dark:text-[#9d9d9d]" data-testid="browser-navigation-url">{prompt.url}</div>
         <div className="mt-2 flex flex-wrap items-center gap-2">
             <button type="button" data-testid="browser-navigation-allow-once" disabled={answered} onClick={() => answer('once')}
-                className={`${button} bg-[#0969da] text-white hover:bg-[#0860c4]`}>Allow once</button>
+                className={`${button} bg-[#5b4bdb] text-white hover:bg-[#0860c4]`}>Allow once</button>
             <button type="button" data-testid="browser-navigation-allow-always" disabled={answered} onClick={() => answer('always')}
                 className={`${button} border border-[#e0e0e0] dark:border-[#3c3c3c] hover:bg-black/5 dark:hover:bg-white/5`}>Always allow {prompt.site}</button>
             <button type="button" data-testid="browser-navigation-deny" disabled={answered} onClick={() => answer('deny')}

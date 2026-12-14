@@ -13,14 +13,12 @@
  * every service from in-memory fixtures. Checks a target can't meet carry a
  * per-target skip with its reason (see {@link TargetGaps}).
  */
-import { spawn } from 'child_process';
 import * as fs from 'fs';
-import * as net from 'net';
 import * as os from 'os';
 import * as path from 'path';
 import type { DescService } from '@bufbuild/protobuf';
 import type { Client } from '@connectrpc/connect';
-import { createCocClient, createCocTransport } from '@plusplusoneplusplus/coc-api';
+import { createCocClient, createCocTransport, ProjectService, startMockCocServer } from '@plusplusoneplusplus/coc-api';
 import { createExecutionServer } from '../../src/server/index';
 
 export interface ConformanceTarget {
@@ -31,10 +29,9 @@ export interface ConformanceTarget {
     readonly isolated: boolean;
     client<S extends DescService>(service: S): Client<S>;
     /**
-     * Makes a folder on this machine known to the server as a repo and
-     * answers its repo id. The API has no RPC for this yet, so it goes
-     * through the server's REST route; unset when the server can't reach
-     * this machine's folders.
+     * Makes a folder on this machine known to the server as a repo
+     * (ProjectService.CreateRepo) and answers its repo id; unset when the
+     * server can't reach this machine's folders.
      */
     addRepo?(rootPath: string, name: string): Promise<AddedRepo>;
     close(): Promise<void>;
@@ -67,20 +64,13 @@ function target(name: string, baseUrl: string, isolated: boolean, close: () => P
     return { name, baseUrl, isolated, client: service => createCocClient(service, transport), close, ...extra };
 }
 
-/** Registers a folder through POST /api/workspaces and removes it with DELETE. */
-function restAddRepo(baseUrl: string): NonNullable<ConformanceTarget['addRepo']> {
+/** Registers a folder with ProjectService.CreateRepo and forgets it with DeleteRepo. */
+function rpcAddRepo(baseUrl: string): NonNullable<ConformanceTarget['addRepo']> {
+    const projects = createCocClient(ProjectService, createCocTransport({ baseUrl }));
     return async (rootPath, name) => {
-        const res = await fetch(`${baseUrl}/api/workspaces`, {
-            method: 'POST',
-            headers: { 'content-type': 'application/json' },
-            body: JSON.stringify({ name, rootPath }),
-        });
-        if (res.status !== 201) {throw new Error(`registering ${rootPath} answered HTTP ${res.status}: ${await res.text()}`);}
-        const { id } = await res.json() as { id: string };
-        return {
-            id,
-            remove: async () => { await fetch(`${baseUrl}/api/workspaces/${encodeURIComponent(id)}`, { method: 'DELETE' }); },
-        };
+        const { repo } = await projects.createRepo({ rootPath, name });
+        if (!repo?.id) {throw new Error(`CreateRepo for ${rootPath} answered no repo id`);}
+        return { id: repo.id, remove: async () => { await projects.deleteRepo({ id: repo.id }); } };
     };
 }
 
@@ -102,51 +92,9 @@ const nodeServer: TargetFactory = {
         return target('node server', server.url, true, async () => {
             await server.close();
             fs.rmSync(dataDir, { recursive: true, force: true });
-        }, { addRepo: restAddRepo(server.url) });
+        }, { addRepo: rpcAddRepo(server.url) });
     },
 };
-
-/** The coc-api package folder, found through its package.json (an exported subpath). */
-const cocApiDir = () => path.dirname(require.resolve('@plusplusoneplusplus/coc-api/package.json'));
-
-function freePort(): Promise<number> {
-    return new Promise((resolve, reject) => {
-        const probe = net.createServer();
-        probe.once('error', reject);
-        probe.listen(0, '127.0.0.1', () => {
-            const { port } = probe.address() as net.AddressInfo;
-            probe.close(() => resolve(port));
-        });
-    });
-}
-
-/** Runs dist/mock/cli.js on a free port; used when the mock module exports no start function. */
-async function spawnMockCli(): Promise<{ url: string; close(): Promise<void> }> {
-    const cli = path.join(cocApiDir(), 'dist/mock/cli.js');
-    if (!fs.existsSync(cli)) {throw new Error(`${cli} is missing: build packages/coc-api first`);}
-    const port = await freePort();
-    const child = spawn(process.execPath, [cli, '--port', String(port), '--reply-delay', '0'], { stdio: ['ignore', 'pipe', 'pipe'] });
-    const url = await new Promise<string>((resolve, reject) => {
-        let out = '';
-        const timer = setTimeout(() => reject(new Error(`mock server did not start: ${out}`)), 15_000);
-        const onData = (chunk: Buffer) => {
-            out += chunk.toString();
-            const found = /Mock CoC server on (http:\/\/\S+?)\/rpc/.exec(out);
-            if (found) { clearTimeout(timer); resolve(found[1]); }
-        };
-        child.stdout!.on('data', onData);
-        child.stderr!.on('data', onData);
-        child.once('exit', code => { clearTimeout(timer); reject(new Error(`mock server exited with ${code}: ${out}`)); });
-    });
-    return {
-        url,
-        close: () => new Promise<void>(resolve => {
-            if (child.exitCode !== null) { resolve(); return; }
-            child.once('exit', () => resolve());
-            child.kill('SIGTERM');
-        }),
-    };
-}
 
 /**
  * The coc-api mock server. Its state is seeded fixtures, not an empty data
@@ -155,31 +103,16 @@ async function spawnMockCli(): Promise<{ url: string; close(): Promise<void> }> 
 const mockServer: TargetFactory = {
     name: 'mock server',
     gaps: {
-        realGit: 'the mock serves git from in-memory fixtures and cannot add a folder on disk as a repo',
+        realGit: 'the mock serves git from in-memory fixtures, not from the folder a repo was created on',
         diverges: {
             // By design: the mock has no network, no real identity, and serves dev pages from any origin.
             corsLoopbackOnly: 'by design: the mock answers CORS for any origin and allows any request header',
             remoteHealthProbe: 'by design: the mock probes nothing; a server is offline only when its address contains "offline"',
             serverIdentity: 'mock fixture: GetServer answers version "mock" and identity "mock-server", not a semver and a UUID',
-            // Mock bugs: the Node server checks these and the mock does not.
-            pairingBlankSshHost: 'mock bug: StartPairing takes a whitespace-only ssh_host',
-            remoteServerKind: 'mock bug: TestRemoteServer without a kind succeeds instead of InvalidArgument',
-            remoteServerEmptyId: 'mock bug: RemoveRemoteServer with an empty id answers NotFound, not InvalidArgument',
-            gitEmptyRepoId: 'mock bug: GitService answers NotFound, not InvalidArgument, for an empty repo_id',
-            gitDiffEmptyPath: 'mock bug: Diff with an empty path answers an empty diff, not InvalidArgument',
-            gitRunEmptyPaths: 'mock bug: Run discard/delete_untracked with no paths, or stage with a blank path, succeed instead of InvalidArgument',
-            gitPathOutsideRepo: 'mock bug: Run stage/discard/delete_untracked take a path outside the repo such as "../x"',
-            gitNoOperation: 'mock bug: Run continue_operation/abort_operation with no merge or rebase stopped succeed instead of FailedPrecondition',
         },
     },
     async start() {
-        // In process when coc-api's public entry exports the mock's start
-        // function; else its CLI (package boundaries forbid reaching into src/).
-        const api = await import('@plusplusoneplusplus/coc-api') as Record<string, unknown>;
-        const startMock = api.startMockCocServer as ((o: { port: number; replyDelayMs: number }) => Promise<{ url: string; close(): Promise<void> }>) | undefined;
-        const server = typeof startMock === 'function'
-            ? await startMock({ port: 0, replyDelayMs: 0 })
-            : await spawnMockCli();
+        const server = await startMockCocServer({ port: 0, replyDelayMs: 0 });
         return target('mock server', server.url, false, () => server.close());
     },
 };
@@ -188,7 +121,7 @@ function externalServer(url: string): TargetFactory {
     const baseUrl = url.replace(/\/+$/, '');
     return {
         name: `server at ${baseUrl}`,
-        start: async () => target(`server at ${baseUrl}`, baseUrl, false, async () => {}, { addRepo: restAddRepo(baseUrl) }),
+        start: async () => target(`server at ${baseUrl}`, baseUrl, false, async () => {}, { addRepo: rpcAddRepo(baseUrl) }),
     };
 }
 

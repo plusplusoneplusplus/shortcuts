@@ -148,7 +148,7 @@ export function TasksSettingsSection({ workspaceId }: TasksSettingsSectionProps)
                 <button
                     className={`text-xs px-2 py-1 rounded border ${
                         canAdd && !saving
-                            ? 'border-[#0078d4] text-[#0078d4] hover:bg-[#0078d4] hover:text-white cursor-pointer'
+                            ? 'border-[#5b4bdb] text-[#5b4bdb] hover:bg-[#5b4bdb] hover:text-white cursor-pointer'
                             : 'border-[#e0e0e0] text-[#999] cursor-not-allowed'
                     }`}
                     disabled={!canAdd || saving}

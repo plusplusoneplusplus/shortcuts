@@ -51,7 +51,7 @@ function levelBadgeClass(level: LogLevel): string {
         case 'warn':
             return 'bg-[#cca700]/20 text-[#a07500] dark:bg-[#cca700]/30 dark:text-[#cca700]';
         case 'info':
-            return 'bg-[#0078d4]/15 text-[#0078d4] dark:bg-[#0078d4]/30 dark:text-[#4fc3f7]';
+            return 'bg-[#5b4bdb]/15 text-[#5b4bdb] dark:bg-[#5b4bdb]/30 dark:text-[#4fc3f7]';
         default:
             return 'bg-[#888]/15 text-[#616161] dark:bg-[#888]/20 dark:text-[#999]';
     }
@@ -71,7 +71,7 @@ function rowTextClass(level: LogLevel): string {
 
 function methodBadgeClass(method: string): string {
     switch (method.toUpperCase()) {
-        case 'GET': return 'bg-[#0078d4]/15 text-[#0078d4] dark:bg-[#0078d4]/30 dark:text-[#4fc3f7]';
+        case 'GET': return 'bg-[#5b4bdb]/15 text-[#5b4bdb] dark:bg-[#5b4bdb]/30 dark:text-[#4fc3f7]';
         case 'POST': return 'bg-[#16825d]/15 text-[#16825d] dark:bg-[#16825d]/30 dark:text-[#89d185]';
         case 'PATCH':
         case 'PUT': return 'bg-[#cca700]/20 text-[#a07500] dark:bg-[#cca700]/30 dark:text-[#cca700]';
@@ -205,7 +205,7 @@ function LogRow({ entry, search }: { entry: LogEntry; search: string }) {
                 )}
                 {hasUnknown && (
                     <button
-                        className="shrink-0 text-[#888] dark:text-[#666] hover:text-[#0078d4] px-0.5 leading-none"
+                        className="shrink-0 text-[#888] dark:text-[#666] hover:text-[#5b4bdb] px-0.5 leading-none"
                         onClick={() => setExpanded(v => !v)}
                         title={expanded ? 'Collapse details' : 'Expand details'}
                         data-testid="log-expand-toggle"
@@ -222,7 +222,7 @@ function LogRow({ entry, search }: { entry: LogEntry; search: string }) {
                 >
                     {unknownFields.map(k => (
                         <span key={k}>
-                            <span className="text-[#0078d4] dark:text-[#4fc3f7]">{k}</span>
+                            <span className="text-[#5b4bdb] dark:text-[#4fc3f7]">{k}</span>
                             <span>{': '}</span>
                             <span>{JSON.stringify((entry as Record<string, unknown>)[k])}</span>
                         </span>
@@ -396,7 +396,7 @@ export function LogsView() {
                             className={cn(
                                 'h-6 px-2 rounded text-xs font-medium transition-colors',
                                 filterLevel === value
-                                    ? 'bg-[#0078d4] text-white'
+                                    ? 'bg-[#5b4bdb] text-white'
                                     : 'text-[#616161] dark:text-[#999] hover:bg-black/[0.07] dark:hover:bg-white/[0.1]',
                             )}
                             data-testid={`level-filter-${value}`}
@@ -410,7 +410,7 @@ export function LogsView() {
                 {/* Search */}
                 <input
                     type="text"
-                    className="h-6 px-2 rounded border border-[#d0d0d0] dark:border-[#555] bg-white dark:bg-[#1e1e1e] text-xs placeholder-[#aaa] focus:outline-none focus:border-[#0078d4] w-40"
+                    className="h-6 px-2 rounded border border-[#d0d0d0] dark:border-[#555] bg-white dark:bg-[#1e1e1e] text-xs placeholder-[#aaa] focus:outline-none focus:border-[#5b4bdb] w-40"
                     placeholder="Search…"
                     value={search}
                     onChange={e => setSearch(e.target.value)}
@@ -430,7 +430,7 @@ export function LogsView() {
                     className={cn(
                         'h-6 px-2 rounded text-xs font-medium transition-colors',
                         paused
-                            ? 'bg-[#0078d4] text-white'
+                            ? 'bg-[#5b4bdb] text-white'
                             : 'text-[#616161] dark:text-[#999] hover:bg-black/[0.07] dark:hover:bg-white/[0.1]',
                     )}
                     data-testid="pause-btn"

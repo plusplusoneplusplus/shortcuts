@@ -1,5 +1,5 @@
 /**
- * "New" divider: an orange wavy rule above the first message that arrived
+ * "New" divider: a blue-violet wavy rule above the first message that arrived
  * after the user last had this chat open, like the Claude app.
  *
  * The last-read point is the newest turn timestamp the user saw, stored per

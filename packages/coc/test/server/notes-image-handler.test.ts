@@ -11,6 +11,7 @@ import * as path from 'path';
 import { createExecutionServer } from '../../src/server/index';
 import { SqliteProcessStore, getRepoDataPath } from '@plusplusoneplusplus/forge';
 import type { ExecutionServer } from '../../src/server/types';
+import { isNotesFileUrl, notesRequest } from '../helpers/notes-rpc-request';
 
 // ============================================================================
 // Helpers
@@ -20,6 +21,8 @@ function request(
     url: string,
     options: { method?: string; body?: string; headers?: Record<string, string> } = {}
 ): Promise<{ status: number; headers: http.IncomingHttpHeaders; body: string; rawBody: Buffer }> {
+    // The notes file routes are gone: run the old wire over FileService.
+    if (isNotesFileUrl(url)) {return notesRequest(url, options).then(r => ({ headers: {}, rawBody: Buffer.from(r.body), ...r }));}
     return new Promise((resolve, reject) => {
         const parsed = new URL(url);
         const req = http.request(

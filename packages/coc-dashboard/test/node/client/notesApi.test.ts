@@ -1,6 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 vi.unmock('../../../src/react/api/rpc');
 vi.unmock('../../../src/react/api/notesGit');
+vi.unmock('../../../src/react/api/notesFiles');
 import { notesApi } from '../../../src/react/features/notes/notesApi';
 import { resetSpaCocClientForTests } from '../../../src/react/api/cocClient';
 
@@ -21,6 +22,10 @@ function jsonResponse(body: unknown, init?: ResponseInit): Response {
 
 describe('notesApi', () => {
     const mockFetch = vi.fn();
+    const bodyOf = (i: number) => {
+        const body = mockFetch.mock.calls[i][1]?.body;
+        return JSON.parse(typeof body === 'string' ? body : new TextDecoder().decode(body as Uint8Array));
+    };
 
     beforeEach(() => {
         resetSpaCocClientForTests();
@@ -32,36 +37,49 @@ describe('notesApi', () => {
         vi.resetAllMocks();
     });
 
-    it('uses the typed client for note CRUD routes with encoded workspace and query paths', async () => {
+    it('sends note files over FileService with a NOTES root', async () => {
         mockFetch
-            .mockResolvedValueOnce(jsonResponse({ tree: [], notesRoot: 'notes' }))
-            .mockResolvedValueOnce(jsonResponse({ content: '# Hello', path: 'Notebook/Page One.md', mtime: 1 }))
-            .mockResolvedValueOnce(new Response(null, { status: 204 }));
+            .mockResolvedValueOnce(jsonResponse({
+                files: [
+                    { path: 'Notebook', name: 'Notebook', isDir: true },
+                    { path: 'Notebook/Page One.md', name: 'Page One.md' },
+                ],
+                rootPath: '/notes',
+            }))
+            .mockResolvedValueOnce(jsonResponse({ file: { path: 'Notebook/Page One.md', revision: '7' }, content: '# Hello' }))
+            .mockResolvedValueOnce(jsonResponse({}));
 
-        await expect(notesApi.getTree('ws/special chars')).resolves.toEqual({ tree: [], notesRoot: 'notes' });
-        await expect(notesApi.getContent('ws/special chars', 'Notebook/Page One.md')).resolves.toMatchObject({ content: '# Hello' });
+        await expect(notesApi.getTree('ws/special chars')).resolves.toMatchObject({
+            notesRoot: '/notes',
+            tree: [{ name: 'Notebook', type: 'notebook', children: [{ name: 'Page One.md', path: 'Notebook/Page One.md', type: 'page' }] }],
+        });
+        await expect(notesApi.getContent('ws/special chars', 'Notebook/Page One.md')).resolves.toEqual({
+            content: '# Hello', path: 'Notebook/Page One.md', mtime: 7,
+        });
         await expect(notesApi.deleteNode('ws/special chars', 'Notebook/Old Page.md')).resolves.toBeUndefined();
 
         expect(mockFetch.mock.calls.map(call => call[0])).toEqual([
-            '/api/workspaces/ws%2Fspecial%20chars/notes/tree',
-            '/api/workspaces/ws%2Fspecial%20chars/notes/content?path=Notebook%2FPage+One.md',
-            '/api/workspaces/ws%2Fspecial%20chars/notes/path?path=Notebook%2FOld+Page.md',
+            '/rpc/coc.v1.FileService/ListFiles',
+            '/rpc/coc.v1.FileService/GetFile',
+            '/rpc/coc.v1.FileService/DeleteFile',
         ]);
-        expect(mockFetch.mock.calls[2][1]).toMatchObject({ method: 'DELETE' });
+        expect(bodyOf(0)).toEqual({
+            root: { kind: 'ROOT_KIND_NOTES', id: 'ws/special chars' }, recursive: true,
+        });
     });
 
-    it('preserves enriched 409 conflict errors for saveContent', async () => {
-        mockFetch.mockResolvedValueOnce(jsonResponse(
-            { reason: 'mtime-mismatch', currentMtime: 20 },
-            { status: 409, statusText: 'Conflict' },
-        ));
+    it('turns a stale save into a 409 conflict error with the note as it is now', async () => {
+        mockFetch
+            .mockResolvedValueOnce(jsonResponse({ code: 'aborted', message: 'the note changed since it was read' }, { status: 409 }))
+            .mockResolvedValueOnce(jsonResponse({ file: { path: 'Page.md', revision: '20' }, content: '# Theirs' }));
 
         await expect(notesApi.saveContent('ws-1', 'Page.md', '# Updated', 10)).rejects.toMatchObject({
             message: 'conflict',
             status: 409,
-            reason: 'mtime-mismatch',
             currentMtime: 20,
+            currentContent: '# Theirs',
         });
+        expect(bodyOf(0)).toMatchObject({ baseRevision: '10', content: '# Updated' });
     });
 
     it('sends notes git over GitService and auto-commit over REST', async () => {

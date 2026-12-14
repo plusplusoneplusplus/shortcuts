@@ -205,7 +205,7 @@ export function RepoGitListPane(props: RepoGitListPaneProps) {
                 className={`${isSplitWorkspace ? 'px-2 py-1' : 'px-2.5 py-1.5'} border-b border-[#e0e0e0] dark:border-[#3c3c3c] bg-[#f5f5f5] dark:bg-[#252526]`}
                 data-testid="git-search-bar"
             >
-                <div className={`flex items-center gap-1.5 px-2 py-[3px] rounded-md border bg-white dark:bg-[#2d2d2d] focus-within:border-[#0078d4] focus-within:ring-2 focus-within:ring-[#0078d4]/20 ${searchQuery ? 'border-[#0078d4]' : 'border-[#d0d0d0] dark:border-[#3c3c3c]'}`}>
+                <div className={`flex items-center gap-1.5 px-2 py-[3px] rounded-md border bg-white dark:bg-[#2d2d2d] focus-within:border-[#5b4bdb] focus-within:ring-2 focus-within:ring-[#5b4bdb]/20 ${searchQuery ? 'border-[#5b4bdb]' : 'border-[#d0d0d0] dark:border-[#3c3c3c]'}`}>
                     <svg width="14" height="14" viewBox="0 0 16 16" fill="none" className="shrink-0 text-[#999] dark:text-[#888]" aria-hidden="true">
                         <path d="M6.5 1a5.5 5.5 0 1 0 3.547 9.714l3.37 3.369a.75.75 0 1 0 1.06-1.06l-3.369-3.37A5.5 5.5 0 0 0 6.5 1zm-4 5.5a4 4 0 1 1 8 0 4 4 0 0 1-8 0z" fill="currentColor"/>
                     </svg>
@@ -245,7 +245,7 @@ export function RepoGitListPane(props: RepoGitListPaneProps) {
                                     </span>
                                 ) : (
                                     <span
-                                        className="shrink-0 text-[11px] text-[#0078d4] dark:text-[#3794ff] leading-none pr-1 whitespace-nowrap"
+                                        className="shrink-0 text-[11px] text-[#5b4bdb] dark:text-[#8577f5] leading-none pr-1 whitespace-nowrap"
                                         data-testid="git-commit-lookup-hint"
                                     >
                                         ↵ open commit
@@ -328,7 +328,7 @@ export function RepoGitListPane(props: RepoGitListPaneProps) {
                     <div className="flex gap-2 mt-2 flex-wrap">
                         <button
                             onClick={props.onConflictResolveAI}
-                            className="px-2 py-1 rounded text-xs font-medium bg-[#007acc] text-white hover:bg-[#005fa3]"
+                            className="px-2 py-1 rounded text-xs font-medium bg-[#5b4bdb] text-white hover:bg-[#005fa3]"
                             data-testid="conflict-resolve-ai-btn"
                         >
                             Resolve with AI ⚡
@@ -352,7 +352,7 @@ export function RepoGitListPane(props: RepoGitListPaneProps) {
             )}
             {pendingReorder && (
                 <div
-                    className="mx-2 my-2 p-3 rounded border border-[#0078d4] dark:border-[#3794ff] bg-[#e8f0fe] dark:bg-[#1a2744] text-xs flex items-center justify-between"
+                    className="mx-2 my-2 p-3 rounded border border-[#5b4bdb] dark:border-[#8577f5] bg-[#e5e2fb] dark:bg-[#1a2744] text-xs flex items-center justify-between"
                     data-testid="reorder-confirmation-bar"
                 >
                     <span className="text-[#333] dark:text-[#ccc]">
@@ -361,7 +361,7 @@ export function RepoGitListPane(props: RepoGitListPaneProps) {
                     <div className="flex gap-2">
                         <button
                             onClick={props.onApplyReorder}
-                            className="px-2 py-1 rounded text-xs font-medium bg-[#007acc] text-white hover:bg-[#005fa3]"
+                            className="px-2 py-1 rounded text-xs font-medium bg-[#5b4bdb] text-white hover:bg-[#005fa3]"
                             data-testid="reorder-apply-btn"
                         >
                             Apply

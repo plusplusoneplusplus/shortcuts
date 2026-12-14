@@ -140,7 +140,7 @@ export function SkillPickerPanel({
             >
                 <span className="flex-shrink-0">⚡</span>
                 <span className="flex-1 min-w-0">
-                    <span className={`font-medium ${isSelected ? 'text-[#0078d4]' : ''}`} title={skill.name}>
+                    <span className={`font-medium ${isSelected ? 'text-[#5b4bdb]' : ''}`} title={skill.name}>
                         {skill.name}
                     </span>
                     {skill.description && (
@@ -149,7 +149,7 @@ export function SkillPickerPanel({
                         </span>
                     )}
                 </span>
-                {isSelected && <span className="flex-shrink-0 text-[#0078d4]" data-testid={`skill-picker-check-${skill.name}`}>✓</span>}
+                {isSelected && <span className="flex-shrink-0 text-[#5b4bdb]" data-testid={`skill-picker-check-${skill.name}`}>✓</span>}
             </button>
         );
     };
@@ -168,7 +168,7 @@ export function SkillPickerPanel({
                     onChange={e => setSearch(e.target.value)}
                     onKeyDown={handleKeyDown}
                     placeholder="🔍 Search skills…"
-                    className="w-full px-2 py-1 text-xs rounded border border-[#e0e0e0] bg-white dark:border-[#3c3c3c] dark:bg-[#3c3c3c] dark:text-[#cccccc] focus:outline-none focus:border-[#0078d4]"
+                    className="w-full px-2 py-1 text-xs rounded border border-[#e0e0e0] bg-white dark:border-[#3c3c3c] dark:bg-[#3c3c3c] dark:text-[#cccccc] focus:outline-none focus:border-[#5b4bdb]"
                     data-testid="skill-picker-search"
                 />
             </div>
@@ -254,7 +254,7 @@ export function SkillPicker({ skills, selectedSkills, onSkillChange, label }: Sk
                             key={name}
                             type="button"
                             onClick={(e) => handleRemoveSkill(e, name)}
-                            className="inline-flex items-center gap-1 px-2 py-1 text-xs rounded-full border bg-[#0078d4] text-white border-[#0078d4] transition-colors"
+                            className="inline-flex items-center gap-1 px-2 py-1 text-xs rounded-full border bg-[#5b4bdb] text-white border-[#5b4bdb] transition-colors"
                             title={skill?.description || name}
                             data-testid={`skill-chip-${name}`}
                         >
@@ -271,7 +271,7 @@ export function SkillPicker({ skills, selectedSkills, onSkillChange, label }: Sk
                         ref={triggerRef}
                         type="button"
                         onClick={handleToggleOpen}
-                        className="inline-flex items-center gap-1 px-2 py-1 text-xs rounded-full border bg-white dark:bg-[#3c3c3c] text-[#1e1e1e] dark:text-[#cccccc] border-[#e0e0e0] dark:border-[#555] hover:border-[#0078d4] transition-colors"
+                        className="inline-flex items-center gap-1 px-2 py-1 text-xs rounded-full border bg-white dark:bg-[#3c3c3c] text-[#1e1e1e] dark:text-[#cccccc] border-[#e0e0e0] dark:border-[#555] hover:border-[#5b4bdb] transition-colors"
                         title="Select skills to guide the AI"
                         data-testid="skill-picker-trigger"
                     >

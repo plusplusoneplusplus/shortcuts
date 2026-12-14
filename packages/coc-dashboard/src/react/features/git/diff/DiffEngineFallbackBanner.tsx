@@ -24,7 +24,7 @@ export function DiffEngineFallbackBanner({ reason, onRetry }: DiffEngineFallback
             <span className="flex-1">{FALLBACK_REASON_MESSAGE[reason]}</span>
             {onRetry && isRetryableFallback(reason) && (
                 <button
-                    className="text-[#0366d6] dark:text-[#58a6ff] underline hover:no-underline font-medium"
+                    className="text-[#0366d6] dark:text-[#8577f5] underline hover:no-underline font-medium"
                     onClick={onRetry}
                     data-testid="diff-engine-fallback-retry"
                 >

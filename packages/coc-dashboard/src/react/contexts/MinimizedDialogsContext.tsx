@@ -153,7 +153,7 @@ export function MinimizedDialogsTray() {
                     )}
                     {entry.extra}
                     <span
-                        className="ml-1 text-xs text-[#0078d4] dark:text-[#3794ff] hover:underline"
+                        className="ml-1 text-xs text-[#5b4bdb] dark:text-[#8577f5] hover:underline"
                         onClick={e => { e.stopPropagation(); entry.onRestore(); }}
                     >
                         Restore

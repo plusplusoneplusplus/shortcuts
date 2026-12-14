@@ -14,12 +14,31 @@ import {
 import { loopbackJson } from './loopback';
 import { createTaskFiles } from './task-files';
 import type { TasksFileOps } from '../tasks/tasks-file-ops';
+import { NotesConflictError, NotesOpError, type NotesFileOps } from '../notes/notes-file-ops';
+import type { TreeNode } from '../notes/notes-tree';
 
 export interface FileServiceDeps {
-    /** This server's own REST base URL; every call goes through its file routes. */
+    /** This server's own REST base URL; repo and project-file calls go through its routes. */
     getLocalBaseUrl: () => string;
     /** Task roots (ROOT_KIND_TASKS); without it they are Unimplemented. */
     tasks?: TasksFileOps;
+    /** Notes roots. */
+    notes: NotesFileOps;
+}
+
+/** Runs a notes operation, turning its status into a Connect code (409 into `conflict`, Aborted for a stale write). */
+export async function notesCall<T>(work: () => Promise<T>, conflict: Code = Code.FailedPrecondition): Promise<T> {
+    try {
+        return await work();
+    } catch (err) {
+        if (err instanceof NotesConflictError) {throw new ConnectError(err.message, Code.Aborted);}
+        if (!(err instanceof NotesOpError)) {throw err;}
+        const code = err.statusCode === 404 ? Code.NotFound
+            : err.statusCode === 400 ? Code.InvalidArgument
+                : err.statusCode === 403 ? Code.PermissionDenied
+                    : err.statusCode === 409 ? conflict : Code.Internal;
+        throw new ConnectError(err.message, code);
+    }
 }
 
 type FileInit = MessageInitShape<typeof FileSchema>;
@@ -40,6 +59,7 @@ const required = (value: string | undefined, name: string) => {
 };
 
 const clean = (p: string) => p.replace(/^\/+|\/+$/g, '');
+const isAbsolutePath = (p: string) => p.startsWith('/') || /^[A-Za-z]:[\\/]/.test(p) || p.startsWith('\\\\');
 const nameOf = (p: string) => p.slice(p.lastIndexOf('/') + 1);
 const parentOf = (p: string) => p.includes('/') ? p.slice(0, p.lastIndexOf('/')) : '';
 const file = (init: FileInit) => create(FileSchema, init);
@@ -50,16 +70,6 @@ const timestamp = (iso?: string | number) => {
 };
 const TEXT_TYPES = /^(text\/|application\/(json|xml|javascript)|image\/svg\+xml)/;
 
-/** Re-throws a loopback error with another code when it has `from`. */
-async function remap<T>(work: Promise<T>, from: Code, to: Code): Promise<T> {
-    try {
-        return await work;
-    } catch (err) {
-        if (err instanceof ConnectError && err.code === from) {throw new ConnectError(err.rawMessage, to);}
-        throw err;
-    }
-}
-
 /** Case-insensitive ranges of `needle` in `text`, in code points. */
 function rangesOf(text: string, needle: string): { start: number; length: number }[] {
     const hit = snippetAround(text, needle, 10_000);
@@ -67,7 +77,7 @@ function rangesOf(text: string, needle: string): { start: number; length: number
 }
 
 interface RootOps {
-    list(path: string, recursive: boolean): Promise<{ files: File[]; truncated: boolean }>;
+    list(path: string, recursive: boolean): Promise<{ files: File[]; truncated: boolean; rootPath?: string }>;
     get(path: string): Promise<{ file: File; content: string; binary: boolean; mimeType: string }>;
     create(path: string, isDir: boolean, content: string, binary: boolean): Promise<File>;
     write(path: string, content: string, binary: boolean, baseRevision: string): Promise<File>;
@@ -148,28 +158,29 @@ export function createFileService(deps: FileServiceDeps): ServiceImpl<typeof Fil
     }
 
     function notesRoot(id: string, name: string): RootOps {
-        const base = `/api/workspaces/${encodeURIComponent(id)}/notes`;
+        const notes = deps.notes;
         const root = name || undefined;
-        interface Node { name: string; path: string; type: 'notebook' | 'section' | 'page'; children?: Node[]; lastModifiedAt?: string }
-        const toFile = (n: Node) => file({ path: n.path, name: n.name, isDir: n.type !== 'page', updatedAt: timestamp(n.lastModifiedAt) });
-        const tree = async () => (await call<{ tree: Node[] }>(`${base}/tree${query({ root })}`)).tree ?? [];
-        const flatten = (nodes: Node[]): File[] => nodes.flatMap(n => [toFile(n), ...(n.type !== 'page' ? flatten(n.children ?? []) : [])]);
-        const read = (path: string) => call<{ content: string; mtime: number }>(`${base}/content${query({ path, root })}`);
         const page = (path: string, mtime?: number, size?: number) => file({
             path, name: nameOf(path), revision: mtime === undefined ? '' : String(mtime), updatedAt: timestamp(mtime), size: BigInt(size ?? 0),
         });
+        const toFile = (n: TreeNode, system: string[]) => file({
+            path: n.path, name: n.name, isDir: n.type !== 'page', updatedAt: timestamp(n.lastModifiedAt), system: n.type !== 'page' && system.includes(n.path),
+        });
+        const flatten = (nodes: TreeNode[], system: string[]): File[] =>
+            nodes.flatMap(n => [toFile(n, system), ...(n.type !== 'page' ? flatten(n.children ?? [], system) : [])]);
         const write = async (path: string, content: string, binary: boolean, baseRevision: string) => {
             if (binary) {throw new ConnectError('notes are written as text', Code.InvalidArgument);}
             const expectedMtime = baseRevision ? Number(baseRevision) : undefined;
             if (baseRevision && !Number.isFinite(expectedMtime)) {throw new ConnectError(`bad base_revision ${baseRevision}`, Code.InvalidArgument);}
-            const result = await remap(call<{ mtime: number }>(`${base}/content`, 'PUT', { path, content, expectedMtime, root }), Code.FailedPrecondition, Code.Aborted);
+            const result = await notesCall(() => notes.write(id, path, content, expectedMtime, root));
             return page(path, result.mtime, Buffer.byteLength(content));
         };
         return {
             async list(path, recursive) {
-                let nodes = await tree();
+                const tree = await notesCall(() => notes.tree(id, root));
+                let nodes = tree.tree;
                 if (path) {
-                    const find = (list: Node[]): Node | undefined => {
+                    const find = (list: TreeNode[]): TreeNode | undefined => {
                         for (const n of list) {
                             if (n.path === path) {return n;}
                             const inner = n.type !== 'page' ? find(n.children ?? []) : undefined;
@@ -181,39 +192,43 @@ export function createFileService(deps: FileServiceDeps): ServiceImpl<typeof Fil
                     if (!folder || folder.type === 'page') {throw new ConnectError(`folder ${path} not found`, Code.NotFound);}
                     nodes = folder.children ?? [];
                 }
-                return { files: recursive ? flatten(nodes) : nodes.map(toFile), truncated: false };
+                return {
+                    files: recursive ? flatten(nodes, tree.systemFolders) : nodes.map(n => toFile(n, tree.systemFolders)),
+                    truncated: false,
+                    rootPath: tree.notesRoot,
+                };
             },
             async get(path) {
-                const note = await read(path);
+                const note = await notesCall(() => notes.read(id, path, root));
                 return { file: page(path, note.mtime, Buffer.byteLength(note.content)), content: note.content, binary: false, mimeType: 'text/markdown' };
             },
             async create(path, isDir, content, binary) {
                 if (binary) {throw new ConnectError('notes are written as text', Code.InvalidArgument);}
                 const type = isDir ? (path.includes('/') ? 'section' : 'notebook') : 'page';
-                const created = await remap(call<{ path: string }>(`${base}/page`, 'POST', { path, type, root }), Code.FailedPrecondition, Code.AlreadyExists);
+                const created = await notesCall(() => notes.create(id, path, type, root), Code.AlreadyExists);
                 if (isDir) {return file({ path: created.path, name: nameOf(created.path), isDir: true });}
-                return content ? write(created.path, content, false, '') : this.get(created.path).then(r => r.file);
+                if (content) {return write(created.path, content, false, '');}
+                return (await this.get(created.path)).file;
             },
             write,
             async move(path, to) {
-                const moved = await call<{ newPath: string }>(`${base}/path`, 'PATCH', { oldPath: path, newPath: to, root });
+                const moved = await notesCall(() => notes.rename(id, path, to, root), Code.AlreadyExists);
                 return file({ path: moved.newPath, name: nameOf(moved.newPath) });
             },
             async order(path, order) {
-                await call(`${base}/order`, 'PUT', { parentPath: path, order, root });
+                await notesCall(() => notes.order(id, path, order, root));
                 return file({ path, name: nameOf(path), isDir: true, order });
             },
             async remove(path) {
-                await call(`${base}/path${query({ path, root })}`, 'DELETE');
+                await notesCall(() => notes.remove(id, path, root));
             },
             async search(req) {
                 const limit = Math.min(req.limit > 0 ? req.limit : req.content ? 200 : 50, 500);
-                const found = await call<{ results: Array<{ path: string; matches: Array<{ line: number; text: string }> }>; truncated?: boolean }>(
-                    `${base}/search${query({ q: req.query, root })}`);
+                const found = await notesCall(() => notes.search(id, req.query, root));
                 const results = found.results.flatMap(r => r.matches
                     .filter(m => req.content ? m.line > 0 : m.line === 0)
                     .map((m): SearchResult => ({ path: r.path, line: m.line, text: m.text, highlights: rangesOf(m.text, req.query) })));
-                return { results: results.slice(0, limit), truncated: (found.truncated ?? false) || results.length > limit };
+                return { results: results.slice(0, limit), truncated: found.truncated || results.length > limit };
             },
         };
     }
@@ -301,6 +316,9 @@ export function createFileService(deps: FileServiceDeps): ServiceImpl<typeof Fil
         };
     }
 
+    /** Notes keep absolute paths (plans and skill files outside the notes folder); other roots are relative. */
+    const pathIn = (root: Root | undefined, p: string) => (root?.kind === RootKind.NOTES && isAbsolutePath(p) ? p : clean(p));
+
     function opsFor(root: Root | undefined): RootOps {
         const id = required(root?.id, 'root.id');
         switch (root?.kind) {
@@ -327,7 +345,7 @@ export function createFileService(deps: FileServiceDeps): ServiceImpl<typeof Fil
         async getFile(req, ctx) {
             const tasks = tasksOf(req.root);
             if (tasks) {return tasks.getFile(req, ctx);}
-            return opsFor(req.root).get(required(clean(req.path), 'path'));
+            return opsFor(req.root).get(required(pathIn(req.root, req.path), 'path'));
         },
         async createFile(req, ctx) {
             const tasks = tasksOf(req.root);
@@ -338,8 +356,9 @@ export function createFileService(deps: FileServiceDeps): ServiceImpl<typeof Fil
             const tasks = tasksOf(req.root);
             if (tasks) {return tasks.updateFile(req, ctx);}
             const ops = opsFor(req.root);
-            let path = required(clean(req.path), 'path');
             const mask = req.updateMask?.paths ?? [];
+            // A notes folder order may name the root itself ("").
+            let path = mask.length === 1 && mask[0] === 'order' ? pathIn(req.root, req.path) : required(pathIn(req.root, req.path), 'path');
             if (mask.length === 0) {throw new ConnectError('update_mask is required', Code.InvalidArgument);}
             const unknown = mask.filter(f => !['content', 'path', 'pinned', 'order'].includes(f));
             if (unknown.length > 0) {throw new ConnectError(`can't update ${unknown.join(', ')}`, Code.InvalidArgument);}

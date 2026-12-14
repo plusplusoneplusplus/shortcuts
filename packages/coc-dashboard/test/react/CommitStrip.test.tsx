@@ -380,7 +380,7 @@ describe('CommitStrip', () => {
             const { container } = render(<CommitStrip commits={[commit]} />);
 
             const row = container.querySelector('[data-testid="commit-strip-row-a1b2c3d"]')!;
-            expect(row.className).toContain('bg-[#f0f7ff]');
+            expect(row.className).toContain('bg-[#f2f1fd]');
         });
 
         it('has orange hash styling', () => {

@@ -121,7 +121,7 @@ export function McpOAuthPrompt({ data, request, onDismiss, onCompleted, onFailed
                             {data.authorizationUrl ? (
                                 <button
                                     onClick={handleAuthorize}
-                                    className="mt-3 px-3 py-1.5 text-xs font-medium rounded-md bg-[#0078d4] text-white hover:bg-[#106ebe] transition-colors"
+                                    className="mt-3 px-3 py-1.5 text-xs font-medium rounded-md bg-[#5b4bdb] text-white hover:bg-[#4a3bcc] transition-colors"
                                 >
                                     Authorize in Browser
                                 </button>
@@ -146,13 +146,13 @@ export function McpOAuthPrompt({ data, request, onDismiss, onCompleted, onFailed
                                     href={data.authorizationUrl}
                                     target="_blank"
                                     rel="noopener noreferrer"
-                                    className="text-xs text-[#0078d4] hover:underline mt-2 inline-block"
+                                    className="text-xs text-[#5b4bdb] hover:underline mt-2 inline-block"
                                 >
                                     Open authorization page again ↗
                                 </a>
                             )}
                             <div className="mt-2 flex items-center gap-2">
-                                <div className="w-3 h-3 border-2 border-[#0078d4] border-t-transparent rounded-full animate-spin" />
+                                <div className="w-3 h-3 border-2 border-[#5b4bdb] border-t-transparent rounded-full animate-spin" />
                                 <span className="text-xs text-[#656d76] dark:text-[#8b949e]">Polling…</span>
                             </div>
                         </>
@@ -175,7 +175,7 @@ export function McpOAuthPrompt({ data, request, onDismiss, onCompleted, onFailed
                             {data.authorizationUrl && (
                                 <button
                                     onClick={() => { activeRef.current = true; setStatus('waiting'); setErrorMessage(undefined); handleAuthorize(); }}
-                                    className="mt-2 px-3 py-1.5 text-xs font-medium rounded-md bg-[#0078d4] text-white hover:bg-[#106ebe] transition-colors"
+                                    className="mt-2 px-3 py-1.5 text-xs font-medium rounded-md bg-[#5b4bdb] text-white hover:bg-[#4a3bcc] transition-colors"
                                 >
                                     Try Again
                                 </button>

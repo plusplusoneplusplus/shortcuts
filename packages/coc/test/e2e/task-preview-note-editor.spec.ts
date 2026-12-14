@@ -10,7 +10,7 @@
  *  - The tasks/content endpoint is called (not the notes endpoint)
  *  - The close button (task-preview-close) hides the editor
  *  - View-mode toggle (rich ↔ source) is available in NoteEditor
- *  - The notes/content endpoint is NOT called for task files
+ *  - Notes are NOT read (FileService GetFile on a notes root) for task files
  */
 
 import * as fs from 'fs';
@@ -95,8 +95,8 @@ test.describe('TaskPreview — NoteEditor swap (011)', () => {
             createTasksFixture(getTaskRoot(dataDir, 'ws-tp-2'));
 
             let notesApiCalled = false;
-            await page.route('**/api/workspaces/*/notes/content*', (route) => {
-                notesApiCalled = true;
+            await page.route('**/rpc/coc.v1.FileService/GetFile', (route) => {
+                if ((route.request().postData() ?? '').includes('ROOT_KIND_NOTES')) {notesApiCalled = true;}
                 return route.continue();
             });
             await mockTasksContent(page, '# Task A\n\nNotes API should not be hit.');

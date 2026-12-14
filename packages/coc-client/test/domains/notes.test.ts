@@ -3,7 +3,7 @@ import { CocClient, NotesClient } from '../../src';
 import { createMockAdapter } from './helpers';
 
 describe('NotesClient', () => {
-  it('calls notes CRUD, search, image and preview endpoints', async () => {
+  it('calls notes image and preview endpoints', async () => {
     const adapter = createMockAdapter({
       tree: [],
       notesRoot: 'notes',
@@ -20,32 +20,10 @@ describe('NotesClient', () => {
     });
     const client = new NotesClient(adapter);
 
-    await client.getTree('repo/a');
-    await client.getContent('repo/a', 'Notebook/Page.md');
-    await client.saveContent('repo/a', 'Notebook/Page.md', '# Updated', 42);
-    await client.createNode('repo/a', 'Notebook/New Page.md', 'page');
-    await client.renameNode('repo/a', 'Notebook/Old.md', 'Notebook/New.md');
-    await client.deleteNode('repo/a', 'Notebook/Delete Me.md');
-    await client.reorder('repo/a', 'Notebook', ['A.md', 'B.md']);
-    await client.search('repo/a', 'hello world');
     await client.uploadImage('repo/a', 'space image.png', 'data:image/png;base64,AAA=');
     await client.previewFile('repo/a', 'Notebook/Page.md');
 
     expect(adapter.calls).toMatchObject([
-      { path: '/workspaces/repo%2Fa/notes/tree' },
-      { path: '/workspaces/repo%2Fa/notes/content', options: { query: { path: 'Notebook/Page.md' } } },
-      {
-        path: '/workspaces/repo%2Fa/notes/content',
-        options: { method: 'PUT', body: { path: 'Notebook/Page.md', content: '# Updated', expectedMtime: 42 } },
-      },
-      { path: '/workspaces/repo%2Fa/notes/page', options: { method: 'POST', body: { path: 'Notebook/New Page.md', type: 'page' } } },
-      {
-        path: '/workspaces/repo%2Fa/notes/path',
-        options: { method: 'PATCH', body: { oldPath: 'Notebook/Old.md', newPath: 'Notebook/New.md' } },
-      },
-      { path: '/workspaces/repo%2Fa/notes/path', options: { method: 'DELETE', query: { path: 'Notebook/Delete Me.md' } } },
-      { path: '/workspaces/repo%2Fa/notes/order', options: { method: 'PUT', body: { parentPath: 'Notebook', order: ['A.md', 'B.md'] } } },
-      { path: '/workspaces/repo%2Fa/notes/search', options: { query: { q: 'hello world' } } },
       {
         path: '/workspaces/repo%2Fa/notes/image',
         options: { method: 'POST', body: { fileName: 'space image.png', data: 'data:image/png;base64,AAA=' } },
@@ -272,20 +250,20 @@ describe('NotesClient', () => {
   });
 
   it('encodes file paths through the HTTP transport query string', async () => {
-    const fetchMock = vi.fn(async () => new Response(JSON.stringify({ content: '# Note', path: 'A B/Page #1.md', mtime: 1 }), {
+    const fetchMock = vi.fn(async () => new Response(JSON.stringify({ exists: true }), {
       headers: { 'content-type': 'application/json' },
     }));
     const client = new CocClient({ baseUrl: 'http://localhost:4000', fetch: fetchMock as typeof fetch });
 
-    await client.notes.getContent('repo/a', 'A B/Page #1.md');
+    await client.notes.previewFile('repo/a', 'A B/Page #1.md');
 
     expect(fetchMock).toHaveBeenCalledWith(
-      'http://localhost:4000/api/workspaces/repo%2Fa/notes/content?path=A+B%2FPage+%231.md',
+      'http://localhost:4000/api/workspaces/repo%2Fa/notes/file-preview?path=A+B%2FPage+%231.md',
       expect.objectContaining({ method: 'GET' }),
     );
   });
 
-  it('calls listRoots and getTree with root param', async () => {
+  it('calls listRoots', async () => {
     const adapter = createMockAdapter({
       roots: [
         { rootId: 'default', label: 'Notes', isDefault: true },
@@ -298,13 +276,9 @@ describe('NotesClient', () => {
     const client = new NotesClient(adapter);
 
     await client.listRoots('repo/a');
-    await client.getTree('repo/a', 'docs/notes');
-    await client.getTree('repo/a');
 
     expect(adapter.calls).toMatchObject([
       { path: '/workspaces/repo%2Fa/notes/roots' },
-      { path: '/workspaces/repo%2Fa/notes/tree', options: { query: { root: 'docs/notes' } } },
-      { path: '/workspaces/repo%2Fa/notes/tree', options: { query: { root: undefined } } },
     ]);
   });
 
@@ -330,7 +304,7 @@ describe('NotesClient', () => {
     ]);
   });
 
-  it('passes root param through content, CRUD, search, image, and comment methods', async () => {
+  it('passes root param through image uploads', async () => {
     const adapter = createMockAdapter({
       content: '# Note',
       path: 'Page.md',
@@ -346,23 +320,9 @@ describe('NotesClient', () => {
     const client = new NotesClient(adapter);
     const root = 'docs/notes';
 
-    await client.getContent('repo/a', 'Page.md', root);
-    await client.saveContent('repo/a', 'Page.md', '# Updated', 42, root);
-    await client.createNode('repo/a', 'New.md', 'page', root);
-    await client.renameNode('repo/a', 'Old.md', 'New.md', root);
-    await client.deleteNode('repo/a', 'Delete.md', root);
-    await client.reorder('repo/a', 'Notebook', ['A.md', 'B.md'], root);
-    await client.search('repo/a', 'hello', root);
     await client.uploadImage('repo/a', 'img.png', 'data:image/png;base64,AA==', root);
 
     expect(adapter.calls).toMatchObject([
-      { path: '/workspaces/repo%2Fa/notes/content', options: { query: { path: 'Page.md', root } } },
-      { path: '/workspaces/repo%2Fa/notes/content', options: { method: 'PUT', body: { path: 'Page.md', content: '# Updated', expectedMtime: 42, root } } },
-      { path: '/workspaces/repo%2Fa/notes/page', options: { method: 'POST', body: { path: 'New.md', type: 'page', root } } },
-      { path: '/workspaces/repo%2Fa/notes/path', options: { method: 'PATCH', body: { oldPath: 'Old.md', newPath: 'New.md', root } } },
-      { path: '/workspaces/repo%2Fa/notes/path', options: { method: 'DELETE', query: { path: 'Delete.md', root } } },
-      { path: '/workspaces/repo%2Fa/notes/order', options: { method: 'PUT', body: { parentPath: 'Notebook', order: ['A.md', 'B.md'], root } } },
-      { path: '/workspaces/repo%2Fa/notes/search', options: { query: { q: 'hello', root } } },
       { path: '/workspaces/repo%2Fa/notes/image', options: { method: 'POST', body: { fileName: 'img.png', data: 'data:image/png;base64,AA==', root } } },
     ]);
   });

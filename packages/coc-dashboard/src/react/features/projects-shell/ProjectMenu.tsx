@@ -73,7 +73,7 @@ export function ProjectRenameInput({ project, onSubmit, onCancel }: { project: S
     };
     return (
         <div className="flex flex-col gap-0.5 px-1 py-0.5">
-            <div className="flex items-center gap-2 rounded-md bg-white px-1 py-1 ring-1 ring-[#0078d4] dark:bg-[#1e1e1e]">
+            <div className="flex items-center gap-2 rounded-md bg-white px-1 py-1 ring-1 ring-[#5b4bdb] dark:bg-[#1e1e1e]">
                 <ProjectIcon icon={project.icon} color={project.color} />
                 <input ref={ref} value={value} disabled={busy} onChange={e => setValue(e.target.value)} aria-label="Project name" data-testid="projects-rename-input"
                     onKeyDown={e => {
@@ -154,7 +154,7 @@ export function AppearancePicker({ icon, color, onIcon, onColor }: {
                         <button key={key} type="button" role="radio" aria-checked={icon === key} aria-label={key} title={key}
                             onClick={() => onIcon(icon === key ? null : key)} data-testid="projects-icon-option" data-key={key}
                             className={cn('flex h-9 items-center justify-center rounded-md border hover:bg-[#f0f0f0] dark:hover:bg-[#2a2d2e]',
-                                icon === key ? 'border-[#0078d4] bg-[#eaf3fc] dark:border-[#3794ff] dark:bg-[#2d3540]' : 'border-transparent bg-[#f7f7f7] dark:bg-[#1e1e1e]')}
+                                icon === key ? 'border-[#5b4bdb] bg-[#eaf3fc] dark:border-[#8577f5] dark:bg-[#2d3540]' : 'border-transparent bg-[#f7f7f7] dark:bg-[#1e1e1e]')}
                             style={icon === key && color ? { color: PROJECT_COLORS[color]?.fg } : undefined}>
                             <svg aria-hidden="true" width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.4" strokeLinecap="round" strokeLinejoin="round">{PROJECT_ICONS[key]}</svg>
                         </button>

@@ -66,6 +66,9 @@ message File {
   bool pinned = 7;
   // Notes folders: the explicit order of their children's names, when set.
   repeated string order = 8;
+  // A system folder of the default notes root (Plans and the like): it can't
+  // be renamed or deleted.
+  bool system = 9;
   // Task roots: the task plan view of the entry.
   TaskInfo task = 12;
 }
@@ -103,6 +106,8 @@ message ListFilesResponse {
   repeated File files = 1;
   // The folder has more entries than the server lists.
   bool truncated = 2;
+  // Where the root lives on the server, for display (notes settings).
+  string root_path = 3;
 }
 
 message GetFileRequest {
