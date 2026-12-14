@@ -88,12 +88,16 @@ test('Markdown file-tab clicks reveal exact ranges without navigation and retain
         const url = new URL(route.request().url());
         if (url.pathname.endsWith('editor.worker.js')) return route.fulfill({ contentType: 'text/javascript', body: worker });
         if (url.pathname === '/api/workspaces') return route.fulfill({ json: { workspaces: [{ id: 'ws', rootPath: '/repo' }] } });
-        if (url.pathname.endsWith('/blob')) return route.fulfill({ json: {
-            content: url.searchParams.get('path') === 'docs/plan.md'
-                ? '[First](../src/main.txt:42-58)\n\n[Again](../src/main.txt#L7-L9)'
-                : Array.from({ length: 120 }, (_, i) => 'source line ' + (i + 1)).join('\n'),
-            encoding: 'utf-8', mimeType: 'text/plain',
-        } });
+        if (url.pathname === '/rpc/coc.v1.FileService/GetFile') {
+            const filePath = (route.request().postDataJSON() as { path?: string }).path ?? '';
+            return route.fulfill({ json: {
+                file: { path: filePath, name: filePath.split('/').pop() },
+                content: filePath === 'docs/plan.md'
+                    ? '[First](../src/main.txt:42-58)\n\n[Again](../src/main.txt#L7-L9)'
+                    : Array.from({ length: 120 }, (_, i) => 'source line ' + (i + 1)).join('\n'),
+                mimeType: 'text/plain',
+            } });
+        }
         if (url.pathname.startsWith('/api/')) return route.fulfill({ json: {} });
         return route.fulfill({ contentType: 'text/html', body: '<div id="fixture"></div>' });
     });
