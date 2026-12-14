@@ -1323,6 +1323,8 @@ export function registerAllRoutes(routes: Route[], opts: RegisterRoutesOptions):
             store,
             environments: new EnvironmentStore(dataDir),
             deleteChat: (processId, workspaceId) => tryDeleteHistoryEntry(processId, store, bridge, workspaceId, undefined),
+            // "Resolve and close sandbox" after the user confirmed stopping its running chats.
+            cancelChat: (processId, workspaceId) => cancelConversation(store, bridge, processId, workspaceId),
             // A sandbox thread's first chat (another server's send_message over /mcp).
             startChat: (sandbox, request) => {
                 const taskSpec = buildChatTaskSpec({

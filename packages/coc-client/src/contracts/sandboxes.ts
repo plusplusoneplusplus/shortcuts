@@ -221,6 +221,25 @@ export interface SandboxChat {
     resolvedAt?: string;
 }
 
+/**
+ * What closing a sandbox ("Resolve and close sandbox") would cut short, so the
+ * dashboard can ask first: chats still running or queued (they are stopped),
+ * chats waiting on an answer (their questions are dropped), and per writable
+ * repo, uncommitted changes (saved as a snapshot commit) and commits no pull
+ * request carries yet (kept only on the sandbox's branch on its server).
+ */
+export interface SandboxCloseCheck {
+    running: Array<{ processId: string; title?: string; status: string }>;
+    waiting: Array<{ processId: string; title?: string; questions: number }>;
+    repos: Array<{ name: string; uncommitted: boolean; unpushedCommits: number }>;
+}
+
+/** Body of `POST /api/sandboxes/:id/park`. */
+export interface ParkSandboxRequest {
+    /** Stop chats still running or queued in the sandbox first; without it a busy sandbox is refused (409). */
+    stopChats?: boolean;
+}
+
 export interface SandboxInfo {
     id: string;
     title: string;
