@@ -13,6 +13,8 @@
  */
 import { test, expect } from './fixtures/server-fixture';
 import { request } from './fixtures/seed';
+import { routeChatTurns } from './fixtures/chat-rpc';
+import type { TurnInput } from '@plusplusoneplusplus/coc-api';
 import { resolveCanonicalOriginId } from '@plusplusoneplusplus/coc-shared';
 import type { Page } from '@playwright/test';
 import * as fs from 'fs';
@@ -61,50 +63,33 @@ async function seedChatProcess(serverUrl: string, processId: string, workspaceId
 /**
  * Give the seeded process a transcript showing it created `PR_URL`. Turn
  * timestamps are `Date`s in the store's own model, so a JSON PATCH cannot write
- * a tool call; the turns are injected into the real process response instead,
+ * a tool call; the turns are injected into the chat's ListMessages answer instead,
  * leaving everything the test actually asserts on (workspace metadata, origin
  * resolution, bindings) served by the server.
  */
 async function injectPrCreateTurns(page: Page, processId: string): Promise<void> {
-    // Match only the process-detail GET — never the SSE stream endpoints under
-    // the same prefix, which cannot be replayed through `route.fetch()`.
-    const detailUrl = new RegExp(`/api/processes/${processId}(\\?[^/]*)?$`);
-    await page.route(detailUrl, async (route) => {
-        const response = await route.fetch();
-        const body = await response.text();
-        let parsed: { process?: { id?: string; conversationTurns?: unknown } };
-        try {
-            parsed = JSON.parse(body);
-        } catch {
-            return route.fulfill({ response });
-        }
-        if (parsed?.process?.id !== processId) {
-            return route.fulfill({ response, body });
-        }
-        parsed.process.conversationTurns = [
-            { role: 'user', content: 'Open a PR for this branch', timestamp: new Date().toISOString(), turnIndex: 0, timeline: [] },
-            {
-                role: 'assistant',
-                content: `Opened ${PR_URL}`,
-                timestamp: new Date().toISOString(),
-                turnIndex: 1,
-                timeline: [
-                    {
-                        type: 'tool-complete',
-                        timestamp: new Date().toISOString(),
-                        toolCall: {
-                            id: 'tc-pr-create',
-                            toolName: 'bash',
-                            args: { command: 'gh pr create --fill' },
-                            result: `Creating pull request for pr/branch into main\n${PR_URL}\n`,
-                            status: 'completed',
-                        },
+    await routeChatTurns(page, processId, () => [
+        { role: 'user', content: 'Open a PR for this branch', timestamp: new Date().toISOString(), turnIndex: 0, timeline: [] },
+        {
+            role: 'assistant',
+            content: `Opened ${PR_URL}`,
+            timestamp: new Date().toISOString(),
+            turnIndex: 1,
+            timeline: [
+                {
+                    type: 'tool-complete',
+                    timestamp: new Date().toISOString(),
+                    toolCall: {
+                        id: 'tc-pr-create',
+                        toolName: 'bash',
+                        args: { command: 'gh pr create --fill' },
+                        result: `Creating pull request for pr/branch into main\n${PR_URL}\n`,
+                        status: 'completed',
                     },
-                ],
-            },
-        ];
-        return route.fulfill({ response, body: JSON.stringify(parsed) });
-    });
+                },
+            ],
+        },
+    ] as TurnInput[]);
 }
 
 /** Stand in for the GitHub-backed PR endpoints (bindings stay on the real server). */
