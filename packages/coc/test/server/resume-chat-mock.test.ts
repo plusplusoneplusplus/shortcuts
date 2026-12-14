@@ -211,9 +211,11 @@ describe('POST /api/queue/:id/resume-chat (mock store)', () => {
         // workspace id and calls getProcess(pid, wsId); fire-and-forget callers
         // that may still be running here — notably the title generator kicked off
         // by task completion — call getProcess(processId) with the id alone.
-        // Keying the pause on the route's call shape (rather than on "whichever
-        // call lands first") means a stray background call can never consume the
-        // pause and let both requests slip past the 409 guard.
+        // Keying the pause on the caller (the resume route's own stack frame,
+        // rather than "whichever call lands first" or the argument count, since
+        // forge's getProcessInfo also passes a workspace argument) means a stray
+        // background call can never consume the pause and let both requests slip
+        // past the 409 guard.
         let signalRequest1AtPause!: () => void;
         const request1AtPause = new Promise<void>(r => { signalRequest1AtPause = r; });
         let releaseRequest1!: () => void;
@@ -221,7 +223,7 @@ describe('POST /api/queue/:id/resume-chat (mock store)', () => {
         let request1Paused = false;
         store.getProcess = vi.fn().mockImplementation(
             async (id: string, ...rest: unknown[]) => {
-                const isResumeRouteCall = rest.length > 0;
+                const isResumeRouteCall = rest.length > 0 && (new Error().stack ?? '').includes('queue-follow-up');
                 if (isResumeRouteCall && !request1Paused) {
                     request1Paused = true;
                     signalRequest1AtPause(); // signal: pid is in resumeInProgress
