@@ -1,9 +1,8 @@
 /**
  * Link chips — data layer.
  *
- * Loads the chat / PR state a chip shows through the existing REST routes
- * (`GET /processes/:id`, `GET /origins/:origin/pull-requests/:id`,
- * `GET /origins/:origin/pull-request-chat-bindings`) and keeps it in a small
+ * Loads the chat / PR state a chip shows (`GET /processes/:id`, and
+ * PullRequestService GetPullRequest / ListPullRequestChats) and keeps it in a small
  * page-wide cache: entries live for {@link LINK_CHIP_TTL_MS}, concurrent loads
  * of one key share a request, and a failed load is remembered as `error` for
  * the same TTL so a long transcript never retries in a loop.

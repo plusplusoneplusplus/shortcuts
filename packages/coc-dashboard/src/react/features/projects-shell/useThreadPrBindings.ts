@@ -1,6 +1,6 @@
 /**
  * Pull requests bound to local chats, for the thread rows: one
- * `pull-request-chat-bindings` listing per repo origin of the listed chats'
+ * ListPullRequestChats call per repo origin of the listed chats'
  * workspaces, turned into chat id → [{ workspaceId, number }]. Repos with no
  * registered workspace, and listings that fail, add nothing.
  */
