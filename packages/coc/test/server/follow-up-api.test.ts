@@ -26,6 +26,8 @@ import { setServerLogger } from '../../src/server/logging/server-logger';
 import { clearLogBuffer, getLogHistory } from '../../src/server/logging/server-log-capture';
 import { createWorkspaceDirectory } from '../../src/server/servers/workspace-directory';
 import { processMessageAttachments } from '../../src/server/core/attachment-utils';
+import { registerChatReadTestRoutes } from '../helpers/chat-read-routes';
+import { chatRpcOverRest } from '../helpers/chat-rpc-over-rest';
 
 vi.mock('../../src/server/core/attachment-utils', async importOriginal => {
     const actual = await importOriginal<typeof import('../../src/server/core/attachment-utils')>();
@@ -115,6 +117,7 @@ describe('POST /api/processes/:id/message', () => {
                 defaultChatStyle: 'default',
             }),
         );
+        registerChatReadTestRoutes(routes, { store: store, bridge: mockBridge });
 
         const spaHtml = generateDashboardHtml();
         const handler = createRequestHandler({ routes, spaHtml, store });
@@ -216,7 +219,7 @@ describe('POST /api/processes/:id/message', () => {
             ? Response.json({ serverIdentity: 'destination-owner' }) : fetch(url, init));
         const directory = createWorkspaceDirectory({ store,
             remoteServers: { list: () => [{ id: 'connection', kind: 'url', effectiveUrl: baseUrl, serverIdentity: 'destination-owner' } as any] },
-            fetchImpl: fetchImpl as typeof fetch });
+            fetchImpl: chatRpcOverRest(fetchImpl) as typeof fetch });
         const input = { serverId: 'connection', workspaceId: 'destination', processId: 'remote-child',
             mode: 'autopilot' as const, deliveryMode: 'enqueue' as const };
         const first = await directory.postRemoteChat!({ ...input, content: 'First requested turn' });
@@ -240,7 +243,7 @@ describe('POST /api/processes/:id/message', () => {
             ? Response.json({ serverIdentity: 'destination-owner' }) : fetch(url, init));
         const directory = createWorkspaceDirectory({ store,
             remoteServers: { list: () => [{ id: 'connection', kind: 'url', effectiveUrl: baseUrl } as any] },
-            fetchImpl: fetchImpl as typeof fetch });
+            fetchImpl: chatRpcOverRest(fetchImpl) as typeof fetch });
         await expect(directory.postRemoteChat!({ serverId: 'connection', workspaceId: 'destination', processId: 'remote-child',
             content: 'Do not send elsewhere' })).rejects.toMatchObject({ dispatchState: 'not-started' });
         expect(fetchImpl.mock.calls.filter(([, init]) => init?.method === 'POST')).toHaveLength(0);
@@ -395,6 +398,7 @@ describe('POST /api/processes/:id/message', () => {
             });
             const prepRoutes: Route[] = [];
             registerApiRoutes(prepRoutes, store, createMockBridge(), undefined, undefined, undefined, undefined, undefined, undefined, undefined, undefined, undefined, prepare);
+            registerChatReadTestRoutes(prepRoutes, { store: store, bridge: createMockBridge() });
             const prepServer = http.createServer(createRequestHandler({ routes: prepRoutes, spaHtml: generateDashboardHtml(), store }));
             await new Promise<void>(resolve => prepServer.listen(0, 'localhost', () => resolve()));
             const prepUrl = `http://localhost:${(prepServer.address() as { port: number }).port}`;
@@ -417,6 +421,7 @@ describe('POST /api/processes/:id/message', () => {
 
             const freshRoutes: Route[] = [];
             registerApiRoutes(freshRoutes, store, bridgeWithFind);
+            registerChatReadTestRoutes(freshRoutes, { store: store, bridge: bridgeWithFind });
             const freshSpaHtml = generateDashboardHtml();
             const freshHandler = createRequestHandler({ routes: freshRoutes, spaHtml: freshSpaHtml, store });
             const freshServer = http.createServer(freshHandler);
@@ -668,6 +673,7 @@ describe('POST /api/processes/:id/message', () => {
 
             const freshRoutes: Route[] = [];
             registerApiRoutes(freshRoutes, store, bridgeWithFind);
+            registerChatReadTestRoutes(freshRoutes, { store: store, bridge: bridgeWithFind });
             const freshSpaHtml = generateDashboardHtml();
             const freshHandler = createRequestHandler({ routes: freshRoutes, spaHtml: freshSpaHtml, store });
             const freshServer = http.createServer(freshHandler);
@@ -1123,6 +1129,7 @@ describe('POST /api/processes/:id/message', () => {
         beforeEach(async () => {
             const routes: Route[] = [];
             registerApiRoutes(routes, store, undefined);
+            registerChatReadTestRoutes(routes, { store: store });
             const spaHtml = generateDashboardHtml();
             const handler = createRequestHandler({ routes, spaHtml, store });
             noBridgeServer = http.createServer(handler);
@@ -2161,6 +2168,7 @@ describe('POST /api/processes/:id/message', () => {
 
             const freshRoutes: Route[] = [];
             registerApiRoutes(freshRoutes, store, bridgeWithRunning);
+            registerChatReadTestRoutes(freshRoutes, { store: store, bridge: bridgeWithRunning });
             const freshHandler = createRequestHandler({ routes: freshRoutes, spaHtml: generateDashboardHtml(), store });
             const freshServer = http.createServer(freshHandler);
             await new Promise<void>((resolve, reject) => {
@@ -2204,6 +2212,7 @@ describe('POST /api/processes/:id/message', () => {
 
             const freshRoutes: Route[] = [];
             registerApiRoutes(freshRoutes, store, bridgeWithQueued);
+            registerChatReadTestRoutes(freshRoutes, { store: store, bridge: bridgeWithQueued });
             const freshHandler = createRequestHandler({ routes: freshRoutes, spaHtml: generateDashboardHtml(), store });
             const freshServer = http.createServer(freshHandler);
             await new Promise<void>((resolve, reject) => {
@@ -2292,6 +2301,7 @@ describe('POST /api/processes/:id/message', () => {
 
             const freshRoutes: Route[] = [];
             registerApiRoutes(freshRoutes, store, bridgeWithRunning);
+            registerChatReadTestRoutes(freshRoutes, { store: store, bridge: bridgeWithRunning });
             const freshHandler = createRequestHandler({ routes: freshRoutes, spaHtml: generateDashboardHtml(), store });
             const freshServer = http.createServer(freshHandler);
             await new Promise<void>((resolve, reject) => {
@@ -2332,6 +2342,7 @@ describe('POST /api/processes/:id/message', () => {
 
             const freshRoutes: Route[] = [];
             registerApiRoutes(freshRoutes, store, bridgeWithFailedSteer);
+            registerChatReadTestRoutes(freshRoutes, { store: store, bridge: bridgeWithFailedSteer });
             const freshHandler = createRequestHandler({ routes: freshRoutes, spaHtml: generateDashboardHtml(), store });
             const freshServer = http.createServer(freshHandler);
             await new Promise<void>((resolve, reject) => {
@@ -2373,6 +2384,7 @@ describe('POST /api/processes/:id/message', () => {
 
             const freshRoutes: Route[] = [];
             registerApiRoutes(freshRoutes, store, bridgeWithRunning);
+            registerChatReadTestRoutes(freshRoutes, { store: store, bridge: bridgeWithRunning });
             const freshHandler = createRequestHandler({ routes: freshRoutes, spaHtml: generateDashboardHtml(), store });
             const freshServer = http.createServer(freshHandler);
             await new Promise<void>((resolve, reject) => {

@@ -9,8 +9,11 @@ function apiError(status: number, message = `HTTP ${status}`): CocApiError {
     return new CocApiError({ message, status, statusText: '', url: 'http://127.0.0.1:4000/api/x' });
 }
 
-function makeClient(overrides: Partial<{ [K in keyof ChatToolsClient]: Partial<NonNullable<ChatToolsClient[K]>> }> = {}): ChatToolsClient {
-    return {
+type ClientFakes = Omit<ChatToolsClient, 'processes'> & { processes: ChatToolsClient['processes'] & NonNullable<ChatToolsClient['chatReads']> };
+
+/** Chat reads (`chatReads`) are faked next to sendMessage under `processes`, as one object. */
+function makeClient(overrides: Partial<{ [K in keyof ClientFakes]: Partial<NonNullable<ClientFakes[K]>> }> = {}): ClientFakes {
+    const client = {
         workspaces: { list: vi.fn(async () => ({ workspaces: [{ id: 'ws1', name: 'Repo', rootPath: '/repo', extra: 1 }] })), ...overrides.workspaces },
         queue: {
             enqueue: vi.fn(async () => ({ task: { id: 't1', status: 'queued' } })),
@@ -30,7 +33,9 @@ function makeClient(overrides: Partial<{ [K in keyof ChatToolsClient]: Partial<N
             ...overrides.processes,
         },
         stopChat: vi.fn(async () => ({ state: 'idle' })),
-    } as unknown as ChatToolsClient;
+    } as unknown as ClientFakes;
+    client.chatReads = client.processes;
+    return client;
 }
 
 function proc(id: string, status: string): any {

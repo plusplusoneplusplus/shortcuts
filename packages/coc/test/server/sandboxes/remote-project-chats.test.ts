@@ -27,6 +27,11 @@ import { createMcpRequestHandler } from '../../../src/server/mcp/mcp-routes';
 import { registerApiProcessRoutes } from '../../../src/server/routes/api-process-routes';
 import type { ThreadRunReport } from '../../../src/server/sandboxes/remote-project-chats';
 import { chatImageId } from '../../../src/server/processes/chat-image-ids';
+import { chatRpcOverRest } from '../../helpers/chat-rpc-over-rest';
+import { registerChatReadTestRoutes } from '../../helpers/chat-read-routes';
+
+/** The host's ChatService reads, answered from its process records by the test read routes. */
+const remoteFetch = chatRpcOverRest((input, init) => fetch(input, init)) as typeof fetch;
 
 function git(cwd: string, ...args: string[]): string {
     return execFileSync('git', ['-C', cwd, ...args], { encoding: 'utf-8' }).replace(/\r?\n$/, '');
@@ -91,8 +96,10 @@ describe('remote project chats', () => {
         host = new SandboxService({ dataDir: path.join(tmp, 'remote'), store: hostStore, isEnabled: () => true, maxSandboxes: () => 10, git: runner, startChat: remoteStartChat });
         const remoteRoutes: Route[] = [];
         registerSandboxRoutes(remoteRoutes, host);
-        // The origin reads a finished thread's final reply through the host's own process route.
+        // The origin reads a finished thread's final reply over the host's ChatService
+        // (answered here from the host's process records, see chatRpcOverRest below).
         registerApiProcessRoutes({ routes: remoteRoutes, store: hostStore } as never);
+        registerChatReadTestRoutes(remoteRoutes, { store: hostStore });
         const mcp = createMcpRequestHandler({
             isEnabled: () => true,
             getClient: () => ({}) as never,
@@ -120,6 +127,7 @@ describe('remote project chats', () => {
             remoteServers: { list: () => [{ id: 'devbox', label: 'Devbox', kind: remoteKind, url: remote.url, addedAt: 0, updatedAt: 0, ...(remoteOnline ? { effectiveUrl: remote.url } : {}) } as any] },
             directory: { startRemoteChat },
             serverIdentity: 'local-identity',
+            fetchImpl: remoteFetch,
         });
         const localRoutes: Route[] = [];
         registerRemoteProjectChatRoutes(localRoutes, chats);
@@ -502,6 +510,7 @@ describe('remote project chats', () => {
                 directory: { startRemoteChat },
                 serverIdentity: 'local-identity',
                 reportRun,
+                fetchImpl: remoteFetch,
             });
         }
 
@@ -567,7 +576,7 @@ describe('remote project chats', () => {
             // The same run is never reported twice, across passes or a new instance (restart).
             await reporting.report();
             const restarted = new RemoteProjectChats({
-                dataDir: localData, store: localStore, directory: { startRemoteChat }, serverIdentity: 'local-identity', reportRun,
+                dataDir: localData, store: localStore, directory: { startRemoteChat }, serverIdentity: 'local-identity', reportRun, fetchImpl: remoteFetch,
                 remoteServers: { list: () => [{ id: 'devbox', label: 'Devbox', kind: 'url', url: remote.url, effectiveUrl: remote.url, addedAt: 0, updatedAt: 0, serverIdentity: 'remote-identity' } as any] },
             });
             await restarted.report();

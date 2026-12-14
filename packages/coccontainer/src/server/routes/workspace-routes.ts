@@ -8,29 +8,12 @@ import type { ContainerRuntime } from '../runtime';
 import { type RouteTable, sendJson, readBody } from '../http-util';
 
 export function installWorkspaceAggregationRoutes(table: RouteTable, runtime: ContainerRuntime): void {
-    const { agentStore, workspaces, proxyClient } = runtime;
+    const { agentStore, workspaces } = runtime;
 
     // Aggregated workspaces from all agents
     table.on('GET', '/api/workspaces', async ({ res }) => {
         const result = await workspaces.aggregate(agentStore.list());
         sendJson(res, { workspaces: result });
-    });
-
-    // Aggregated process summaries from all agents
-    table.on('GET', '/api/processes/summaries', async ({ res, url }) => {
-        const allAgents = agentStore.list().filter(a => a.status !== 'offline');
-        const results = await Promise.all(
-            allAgents.map(async (agent) => {
-                try {
-                    const resp = await proxyClient.proxy(agent, 'GET', `/api/processes/summaries${url.search}`);
-                    if (resp.status !== 200) return [];
-                    const data = JSON.parse(resp.body);
-                    const summaries = data?.summaries || data?.processes || (Array.isArray(data) ? data : []);
-                    return summaries.map((p: any) => ({ ...p, agentId: agent.id, agentName: agent.name }));
-                } catch { return []; }
-            })
-        );
-        sendJson(res, { summaries: results.flat() });
     });
 
     // Notify container that a workspace was registered on a remote agent

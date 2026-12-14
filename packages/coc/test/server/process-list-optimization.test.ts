@@ -12,6 +12,7 @@ import type { QueueExecutorBridge } from '../../src/server/core/api-handler';
 import type { Route } from '../../src/server/types';
 import { createMockProcessStore, createProcessFixture } from './helpers/mock-process-store';
 import type { MockProcessStore } from './helpers/mock-process-store';
+import { registerChatReadTestRoutes } from '../helpers/chat-read-routes';
 
 // ============================================================================
 // Test Helpers
@@ -89,6 +90,7 @@ describe('Process list & stats optimization', () => {
 
         const routes: Route[] = [];
         registerApiRoutes(routes, store, bridge);
+        registerChatReadTestRoutes(routes, { store: store, bridge: bridge });
 
         const handler = createRouter({ routes, spaHtml: '<html></html>' });
         server = http.createServer(handler);

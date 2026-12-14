@@ -14,6 +14,7 @@ import { createRequestHandler, registerApiRoutes, generateDashboardHtml } from '
 import type { QueueExecutorBridge } from '../../src/server/queue/queue-executor-bridge';
 import type { Route } from '@plusplusoneplusplus/coc-server';
 import { createMockBridge } from '../helpers/mock-sdk-service';
+import { registerChatReadTestRoutes } from '../helpers/chat-read-routes';
 
 // ============================================================================
 // Helpers
@@ -46,6 +47,7 @@ describe('Queued process synthetic response', () => {
     async function startWithBridge(bridge: QueueExecutorBridge): Promise<void> {
         const routes: Route[] = [];
         registerApiRoutes(routes, store, bridge);
+        registerChatReadTestRoutes(routes, { store: store, bridge: bridge });
         const spaHtml = generateDashboardHtml();
         const handler = createRequestHandler({ routes, spaHtml, store });
         server = http.createServer(handler);

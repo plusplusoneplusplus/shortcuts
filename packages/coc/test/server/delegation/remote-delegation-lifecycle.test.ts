@@ -30,6 +30,7 @@ import { createWorkspaceDirectory } from '../../../src/server/servers/workspace-
 import { getServerLogger } from '../../../src/server/logging/server-logger';
 import { getRepoDataPath } from '../../../src/server/paths';
 import { sharedTestDatabase } from '../../helpers/test-database';
+import { chatRpcOverRest } from '../../helpers/chat-rpc-over-rest';
 
 vi.mock('node:fs', async importOriginal => {
     const actual = await importOriginal<typeof import('node:fs')>();
@@ -186,6 +187,7 @@ describe('remote Sentinel lifecycle over sender-only fixture HTTP', () => {
         const enqueueChat = vi.fn(async () => { throw new Error('Unexpected local fallback'); });
         const workspaceDirectory = createWorkspaceDirectory({
             store: origin, remoteServers: { list: () => originRemotes }, remoteResults: returns,
+            fetchImpl: chatRpcOverRest((input, init) => fetch(input, init)) as typeof fetch,
         });
         const { tool } = createSendToConversationTool({
             store: origin, workspaceId, parentProcessId: parentId, enqueueChat,

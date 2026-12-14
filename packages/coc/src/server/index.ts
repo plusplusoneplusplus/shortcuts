@@ -1323,7 +1323,7 @@ export type { LanguageServerInfrastructure } from './infrastructure/language-ser
 export type { TerminalInfrastructure } from './infrastructure/terminal-infrastructure';
 
 // SSE
-export { handleProcessStream } from './streaming/sse-handler';
+export { streamChatActivity } from './streaming/sse-handler';
 
 // SPA
 export { generateDashboardHtml } from './spa';

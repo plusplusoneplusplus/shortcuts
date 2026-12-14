@@ -14,6 +14,7 @@ import {
     createWorkspaceDirectory, RemoteServerOfflineError,
     type WorkspaceDirectoryEntry, type WorkspaceDirectoryOptions,
 } from '../../../src/server/servers/workspace-directory';
+import { chatRpcOverRest } from '../../helpers/chat-rpc-over-rest';
 
 function remoteServer(id: string, label: string, kind: string, effectiveUrl?: string) {
     return { id, label, kind, url: effectiveUrl, effectiveUrl, status: 'online', addedAt: 0, updatedAt: 0 } as any;
@@ -25,15 +26,15 @@ function json(body: unknown, status = 200): Response {
 
 /** Routes mocked fetch calls by URL; unknown URLs reject like a refused connection. */
 function routedFetch(routes: Record<string, () => Response | Promise<Response>>) {
-    return vi.fn(async (url: string | URL) => {
+    return chatRpcOverRest(vi.fn(async (url: string | URL) => {
         const handler = routes[String(url)];
         if (!handler) throw new TypeError('fetch failed');
         return handler();
-    }) as unknown as typeof fetch;
+    })) as unknown as typeof fetch;
 }
 
 const processesUrl = (base: string, workspaceId: string) =>
-    `${base}/api/processes?workspace=${workspaceId}&limit=10&exclude=conversation%2CtoolCalls`;
+    `${base}/api/processes/summaries?workspace=${workspaceId}&limit=10&offset=0`;
 
 const NOW = Date.parse('2026-10-03T12:00:00Z');
 const HOUR = 3_600_000;
@@ -378,12 +379,12 @@ describe('WorkspaceDirectory.listRemoteChats', () => {
         expect(await directory.listRemoteChats('srv-dev', 'w2', 10)).toEqual([{ id: 'a', status: 'running', customTitle: 'A' }]);
     });
 
-    it('keeps string activity timestamps for relative ages', async () => {
+    it('keeps activity timestamps (ISO strings) for relative ages', async () => {
         const directory = makeDirectory({
             fetchImpl: routedFetch({
                 [processesUrl(DEVBOX, 'w2')]: () => json({ processes: [
                     { id: 'a', startTime: iso(NOW - HOUR), lastEventAt: iso(NOW), metadata: { workspaceId: 'w2' } },
-                    { id: 'b', startTime: 123, lastEventAt: null, metadata: { workspaceId: 'w2' } },
+                    { id: 'b', lastEventAt: null, metadata: { workspaceId: 'w2' } },
                 ] }),
             }),
         });

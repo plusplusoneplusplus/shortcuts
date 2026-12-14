@@ -11,7 +11,7 @@ import * as path from 'node:path';
 import type { ProcessStore } from '@plusplusoneplusplus/forge';
 import type { IncomingMessage, ServerResponse } from 'node:http';
 import type { Route } from '../../../../coc/src/server/types';
-import { registerApiProcessRoutes } from '../../../../coc/src/server/routes/api-process-routes';
+import { registerChatReadTestRoutes } from '../../../../coc/test/helpers/chat-read-routes';
 import { createMockProcessStore } from '../../../../coc/test/server/helpers/mock-process-store';
 import { getOrCreateServerIdentity } from '../../../../coc/src/server/servers/server-identity';
 import { createWorkspaceDirectory } from '../../../../coc/src/server/servers/workspace-directory';
@@ -244,7 +244,8 @@ describe('exact dashboard chat destination verification', () => {
             conversationTurns: [], fullPrompt: 'Private prompt', result: 'Private result',
         }] });
         const routes: Route[] = [];
-        registerApiProcessRoutes({ routes, store, gitOpsStore: {} as never });
+        // The old GET /api/processes/:id wire over the same chat read ops GetChat uses.
+        registerChatReadTestRoutes(routes, { store });
         const detail = routes.find(route => route.method === 'GET' && route.pattern instanceof RegExp
             && route.pattern.test('/api/processes/chat'))!;
         const identity = kind === 'local' ? 'local-server' : 'destination';

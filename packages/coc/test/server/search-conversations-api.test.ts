@@ -14,6 +14,7 @@ import type { Route } from '../../src/server/types';
 import { createMockProcessStore } from './helpers/mock-process-store';
 import type { MockProcessStore } from './helpers/mock-process-store';
 import type { ConversationSearchResult, SearchFilter } from '@plusplusoneplusplus/forge';
+import { registerChatReadTestRoutes } from '../helpers/chat-read-routes';
 
 // ============================================================================
 // Test Helpers
@@ -93,6 +94,7 @@ describe('GET /api/processes/search', () => {
 
         const routes: Route[] = [];
         registerApiRoutes(routes, store, bridge);
+        registerChatReadTestRoutes(routes, { store: store, bridge: bridge });
 
         const handler = createRouter({ routes, spaHtml: '<html></html>' });
         server = http.createServer(handler);
@@ -258,6 +260,7 @@ describe('GET /api/processes/search — store without FTS support', () => {
 
         const routes: Route[] = [];
         registerApiRoutes(routes, store, bridge);
+        registerChatReadTestRoutes(routes, { store: store, bridge: bridge });
 
         const handler = createRouter({ routes, spaHtml: '<html></html>' });
         server = http.createServer(handler);

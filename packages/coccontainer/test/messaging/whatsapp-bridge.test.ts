@@ -44,6 +44,15 @@ vi.mock('@plusplusoneplusplus/coc-connector/whatsapp', async (importOriginal) =>
 
 import { MessagingStore } from '../../src/messaging/messaging-store';
 import { WhatsAppBridge, type WhatsAppBridgeOptions } from '../../src/messaging/whatsapp-bridge';
+import { chatRpcOverRest } from '../helpers/chat-rpc-over-rest';
+
+/** Spy on fetch to the agent; the bridge's ChatService reads reach the spy as the old `GET /api/processes/:id`. */
+function spyFetch() {
+    const agent = { fetch: globalThis.fetch.bind(globalThis) as typeof fetch };
+    const spy = vi.spyOn(agent, 'fetch');
+    vi.stubGlobal('fetch', chatRpcOverRest((input, init) => agent.fetch(input, init)));
+    return spy;
+}
 
 function createMockAgentStore() {
     return {
@@ -112,13 +121,14 @@ describe('WhatsAppBridge', () => {
     });
 
     afterEach(async () => {
+        vi.unstubAllGlobals();
         await new Promise(r => setTimeout(r, 50));
         try { fs.rmSync(tmpDir, { recursive: true, force: true }); } catch { /* Windows EBUSY */ }
     });
 
     it.each(['missing', 'different', 'storage failure'])('blocks inbound routes and group creation with %s identity evidence', async reason => {
         const bridge = new WhatsAppBridge(opts);
-        const fetchSpy = vi.spyOn(globalThis, 'fetch');
+        const fetchSpy = spyFetch();
         try {
             await bridge.start();
             const store = (bridge as any).store as MessagingStore;
@@ -154,7 +164,7 @@ describe('WhatsAppBridge', () => {
         const bridge = new WhatsAppBridge(opts);
         await bridge.start();
         let finish!: (response: Response) => void;
-        const fetchSpy = vi.spyOn(globalThis, 'fetch').mockImplementation(() => new Promise(resolve => { finish = resolve; }));
+        const fetchSpy = spyFetch().mockImplementation(() => new Promise(resolve => { finish = resolve; }));
         try {
             const pending = lastBot().opts.onMessage({ senderJid: 'group@g.us', messageId: 'new', text: '[global] Start' });
             (lastBot() as any).getMirrorAccountKey.mockReturnValue('account-two');
@@ -635,7 +645,7 @@ describe('WhatsAppBridge', () => {
         archived.close();
         const archivePath = path.join(tmpDir, 'messaging.db');
         const archiveBytes = fs.readFileSync(archivePath);
-        const fetchSpy = vi.spyOn(globalThis, 'fetch');
+        const fetchSpy = spyFetch();
         const bridge = new WhatsAppBridge(opts);
         try {
             await bridge.start();
@@ -689,7 +699,7 @@ describe('WhatsAppBridge', () => {
             const bridge = new WhatsAppBridge(opts);
             await bridge.start();
             let finish!: (response: Response) => void;
-            const fetchSpy = vi.spyOn(globalThis, 'fetch').mockImplementation(() => new Promise(resolve => { finish = resolve; }));
+            const fetchSpy = spyFetch().mockImplementation(() => new Promise(resolve => { finish = resolve; }));
             try {
                 const pending = (bridge as any).onWsMessage(update());
                 (lastBot() as any).getMirrorAccountKey.mockReturnValue('account-two');
@@ -709,7 +719,7 @@ describe('WhatsAppBridge', () => {
         it('keeps equal process IDs independent across agents and repositories', async () => {
             const bridge = new WhatsAppBridge(opts);
             await bridge.start();
-            const fetchSpy = vi.spyOn(globalThis, 'fetch').mockImplementation(async () => turns());
+            const fetchSpy = spyFetch().mockImplementation(async () => turns());
             opts.tunnelBridge.getLocalUrl = vi.fn().mockReturnValue('http://agent');
             await Promise.all([
                 (bridge as any).onWsMessage(update('ws-a')),
@@ -726,7 +736,7 @@ describe('WhatsAppBridge', () => {
         it.each(['confirmed', 'unknown'])('does not replay a %s send when watermark persistence fails or after restart', async outcome => {
             let bridge = new WhatsAppBridge(opts);
             await bridge.start();
-            const fetchSpy = vi.spyOn(globalThis, 'fetch').mockImplementation(async () => turns());
+            const fetchSpy = spyFetch().mockImplementation(async () => turns());
             if (outcome === 'unknown') lastBot().send.mockRejectedValue(new Error('unknown delivery'));
             const watermark = vi.spyOn((bridge as any).store, 'setWatermark').mockImplementation(() => {
                 throw new Error('disk failure');
@@ -746,7 +756,7 @@ describe('WhatsAppBridge', () => {
         it('does not dispatch if durable admission cannot be stored', async () => {
             const bridge = new WhatsAppBridge(opts);
             await bridge.start();
-            const fetchSpy = vi.spyOn(globalThis, 'fetch').mockImplementation(async () => turns());
+            const fetchSpy = spyFetch().mockImplementation(async () => turns());
             vi.spyOn((bridge as any).store, 'claimWhatsAppDelivery').mockImplementation(() => {
                 throw new Error('disk unavailable');
             });
@@ -760,7 +770,7 @@ describe('WhatsAppBridge', () => {
             const bridge = new WhatsAppBridge(opts);
             await bridge.start();
             let finish!: (response: Response) => void;
-            const fetchSpy = vi.spyOn(globalThis, 'fetch').mockImplementation(() => new Promise(resolve => { finish = resolve; }));
+            const fetchSpy = spyFetch().mockImplementation(() => new Promise(resolve => { finish = resolve; }));
             const oldBot = lastBot();
             const pending = (bridge as any).onWsMessage(update());
             const signal = (fetchSpy.mock.calls[0][1] as RequestInit).signal!;
@@ -778,7 +788,7 @@ describe('WhatsAppBridge', () => {
             const bridge = new WhatsAppBridge(opts);
             await bridge.start();
             let finish!: (response: Response) => void;
-            const fetchSpy = vi.spyOn(globalThis, 'fetch').mockImplementation(() => new Promise(resolve => { finish = resolve; }));
+            const fetchSpy = spyFetch().mockImplementation(() => new Promise(resolve => { finish = resolve; }));
             const pending = (bridge as any).onWsMessage(update('ws-original'));
             await bridge.updateConfig({ groupJid: 'replacement@g.us' });
             finish(turns());
@@ -795,7 +805,7 @@ describe('WhatsAppBridge', () => {
         it('stops chunk dispatch after shutdown with a send in flight and never replays its claim', async () => {
             let bridge = new WhatsAppBridge(opts);
             await bridge.start();
-            const fetchSpy = vi.spyOn(globalThis, 'fetch').mockImplementation(async () => new Response(JSON.stringify({
+            const fetchSpy = spyFetch().mockImplementation(async () => new Response(JSON.stringify({
                 process: { conversationTurns: [{ role: 'assistant', content: 'x'.repeat(12000) }] },
             })));
             let finish!: (id: string) => void;
@@ -824,7 +834,7 @@ describe('WhatsAppBridge', () => {
             const bridge = new WhatsAppBridge(opts);
             await bridge.start();
 
-            const fetchSpy = vi.spyOn(globalThis, 'fetch').mockResolvedValueOnce(
+            const fetchSpy = spyFetch().mockResolvedValueOnce(
                 new Response(JSON.stringify({
                     process: {
                         id: 'proc-001',
@@ -871,7 +881,7 @@ describe('WhatsAppBridge', () => {
             const bridge = new WhatsAppBridge(opts);
             await bridge.start();
 
-            vi.spyOn(globalThis, 'fetch').mockResolvedValueOnce(
+            spyFetch().mockResolvedValueOnce(
                 new Response(JSON.stringify({
                     process: {
                         conversationTurns: [
@@ -901,7 +911,7 @@ describe('WhatsAppBridge', () => {
             const bridge = new WhatsAppBridge(opts);
             await bridge.start();
 
-            vi.spyOn(globalThis, 'fetch').mockResolvedValueOnce(
+            spyFetch().mockResolvedValueOnce(
                 new Response(JSON.stringify({
                     process: {
                         conversationTurns: [
@@ -976,7 +986,7 @@ describe('WhatsAppBridge', () => {
             await bridge.start();
 
             // First update: 2 turns
-            vi.spyOn(globalThis, 'fetch').mockResolvedValueOnce(
+            spyFetch().mockResolvedValueOnce(
                 new Response(JSON.stringify({
                     process: {
                         conversationTurns: [
@@ -996,7 +1006,7 @@ describe('WhatsAppBridge', () => {
             lastBot().send.mockClear();
 
             // Second update: 4 turns (2 new — user + assistant)
-            vi.spyOn(globalThis, 'fetch').mockResolvedValueOnce(
+            spyFetch().mockResolvedValueOnce(
                 new Response(JSON.stringify({
                     process: {
                         conversationTurns: [
@@ -1028,7 +1038,7 @@ describe('WhatsAppBridge', () => {
             const store = (bridge as any).store as MessagingStore;
             const save = vi.spyOn(store, 'setGlobalSession');
             let finish!: (value: { id: string }) => void;
-            const fetchSpy = vi.spyOn(globalThis, 'fetch').mockResolvedValue({
+            const fetchSpy = spyFetch().mockResolvedValue({
                 ok: true, json: () => new Promise(resolve => { finish = resolve; }),
             } as any);
             try {
@@ -1062,7 +1072,7 @@ describe('WhatsAppBridge', () => {
             store.bindMessage('quote-a', 'process-a', 'agent-a', 'A', 'repo-a');
             store.bindMessage('quote-b', 'process-b', 'agent-a', 'B', 'repo-b');
             let finish!: (value: Response) => void;
-            const fetchSpy = vi.spyOn(globalThis, 'fetch').mockImplementation(() => new Promise(resolve => { finish = resolve; }));
+            const fetchSpy = spyFetch().mockImplementation(() => new Promise(resolve => { finish = resolve; }));
             try {
                 const pending = lastBot().opts.onMessage({ senderJid: 'group@g.us', text: 'reply', messageId: 'reply', quotedMessageId: 'quote-a' });
                 expect(fetchSpy.mock.calls[0][0]).toBe('http://localhost:4000/api/processes/process-a/message?workspaceId=repo-a');
@@ -1086,7 +1096,7 @@ describe('WhatsAppBridge', () => {
         ])('contains failed queue admission without persisting an invalid session', async response => {
             const bridge = new WhatsAppBridge(opts);
             await bridge.start();
-            const fetchSpy = vi.spyOn(globalThis, 'fetch').mockResolvedValue(response);
+            const fetchSpy = spyFetch().mockResolvedValue(response);
             const error = vi.spyOn(console, 'error').mockImplementation(() => {});
             try {
                 await expect(lastBot().opts.onMessage({ senderJid: 'group@g.us', text: 'new chat', messageId: 'new' })).resolves.toBeUndefined();
@@ -1104,7 +1114,7 @@ describe('WhatsAppBridge', () => {
             const bridge = new WhatsAppBridge(opts);
             await bridge.start();
 
-            const fetchSpy = vi.spyOn(globalThis, 'fetch');
+            const fetchSpy = spyFetch();
 
             await lastBot().opts.onMessage({
                 senderJid: 'other-group@g.us',
@@ -1121,7 +1131,7 @@ describe('WhatsAppBridge', () => {
             const bridge = new WhatsAppBridge(opts);
             await bridge.start();
 
-            const fetchSpy = vi.spyOn(globalThis, 'fetch')
+            const fetchSpy = spyFetch()
                 .mockResolvedValueOnce(new Response(JSON.stringify({ id: 'proc-global-001' })));
 
             await lastBot().opts.onMessage({
@@ -1150,7 +1160,7 @@ describe('WhatsAppBridge', () => {
             await bridge.start();
 
             // First: outbound message creates a binding
-            vi.spyOn(globalThis, 'fetch').mockResolvedValueOnce(
+            spyFetch().mockResolvedValueOnce(
                 new Response(JSON.stringify({
                     process: {
                         conversationTurns: [
@@ -1166,7 +1176,7 @@ describe('WhatsAppBridge', () => {
             await new Promise(r => setTimeout(r, 50));
             expect(lastBot().send).toHaveBeenCalledTimes(1);
 
-            const fetchSpy = vi.spyOn(globalThis, 'fetch').mockResolvedValueOnce(new Response('{}'));
+            const fetchSpy = spyFetch().mockResolvedValueOnce(new Response('{}'));
 
             // Now reply to that WA message
             await lastBot().opts.onMessage({
@@ -1192,7 +1202,7 @@ describe('WhatsAppBridge', () => {
             const bridge = new WhatsAppBridge(opts);
             await bridge.start();
 
-            const fetchSpy = vi.spyOn(globalThis, 'fetch')
+            const fetchSpy = spyFetch()
                 .mockResolvedValueOnce(new Response(JSON.stringify({ id: 'proc-fallback' })));
 
             await lastBot().opts.onMessage({
@@ -1217,7 +1227,7 @@ describe('WhatsAppBridge', () => {
             await bridge.start();
 
             // Create an outbound message binding first
-            vi.spyOn(globalThis, 'fetch').mockResolvedValueOnce(
+            spyFetch().mockResolvedValueOnce(
                 new Response(JSON.stringify({
                     process: {
                         conversationTurns: [
@@ -1232,7 +1242,7 @@ describe('WhatsAppBridge', () => {
             });
             await new Promise(r => setTimeout(r, 50));
 
-            const fetchSpy = vi.spyOn(globalThis, 'fetch').mockResolvedValueOnce(new Response('{}'));
+            const fetchSpy = spyFetch().mockResolvedValueOnce(new Response('{}'));
 
             // Plain message (no reply, no [global]) → should follow-up to last session
             await lastBot().opts.onMessage({
@@ -1257,7 +1267,7 @@ describe('WhatsAppBridge', () => {
             const bridge = new WhatsAppBridge(opts);
             await bridge.start();
 
-            const fetchSpy = vi.spyOn(globalThis, 'fetch')
+            const fetchSpy = spyFetch()
                 .mockResolvedValueOnce(new Response(JSON.stringify({ id: 'proc-global-new' })));
 
             await lastBot().opts.onMessage({

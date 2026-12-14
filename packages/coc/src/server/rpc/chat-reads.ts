@@ -116,6 +116,8 @@ export function createChatReadRpc(deps: ChatReadRpcDeps) {
             ...(statusFilter(req.statusIn) ? { status: statusFilter(req.statusIn) } : {}),
             ...(req.type ? { type: req.type as ProcessFilter['type'] } : {}),
             ...(req.archived !== undefined ? { archived: req.archived } : {}),
+            ...(req.since ? { since: timestampDate(req.since) } : {}),
+            ...(req.until ? { until: timestampDate(req.until) } : {}),
             limit, offset,
         };
         const page = await connect(() => reads.summaries(filter));

@@ -145,7 +145,7 @@ and returns server/workspace labels plus `ambiguous` across all matches.
 Custom titles take precedence over generated titles and prompt previews. Ambiguous
 results instruct the Sentinel to ask which chat to attach. Remote clone keys use
 `WorkspaceDirectory.getRemoteChatSummaries` and the selected registered server's
-current endpoint (`GET /api/processes/summaries`). Results retain the clone key,
+current endpoint (ChatService `ListChats` with `all_workspaces`). Results retain the clone key,
 connection alias, optional durable `serverIdentity` and raw workspace ID. Directory
 rows/cache retain observed identity; a known replacement excludes cached rows. A
 summary scan binds to the listing identity and one internal endpoint/identity target;
@@ -248,7 +248,7 @@ create/post/cancel engine in `send-to-conversation-tool.ts` (internal names keep
   background job (every 10 s while any thread is watched) pulls each host's
   `GET /api/sandboxes?origin=` listing (sender-only, local or remote alike); each newly finished
   run of the linked chat (key: its status and `endTime`), or a failed start, is read
-  (`GET /api/processes/:id?turnsLimit=4` on a remote) and handed to `sandboxes/thread-run-reports.ts`.
+  (ChatService `GetChat` + `ListMessages` with 4 turns on a remote) and handed to `sandboxes/thread-run-reports.ts`.
   The result read must match the listed terminal status and end time. Summaries use the latest
   request's last eligible assistant response, taking only timeline text after its last tool or
   steering boundary. Streaming, interrupted, historical and display-only output is excluded;
