@@ -1388,7 +1388,7 @@ export type { TaskRootInfo, TaskRootOptions } from './tasks/task-root-resolver';
 export { createTaskCommentKind, TaskCommentsManager } from './tasks/comments/task-comments-handler';
 export type { TaskComment, CommentAnchor } from './tasks/comments/task-comments-handler';
 export { createDiffCommentKind, DiffCommentsManager } from './tasks/comments/diff-comments-handler';
-export { registerCommentRoutes } from './comments/comment-routes';
+export { createCommentOps } from './comments/comment-ops';
 
 // Preferences
 export { registerPreferencesRoutes, readPreferences, writePreferences, validatePreferences } from './preferences-handler';

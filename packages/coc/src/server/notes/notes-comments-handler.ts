@@ -1,6 +1,6 @@
 /**
- * Note comments: the `note` kind of the shared comment routes
- * (`server/comments/comment-routes.ts`). The target key is the note path; an
+ * Note comments: the `note` kind of CommentService
+ * (`server/comments/comment-ops.ts`). The target key is the note path; an
  * optional `root` query parameter picks a notes root (multi-root notes).
  *
  * Sidecar storage and access control are owned by
@@ -18,7 +18,7 @@ import type { MultiRepoQueueRouter } from '../queue/multi-repo-queue-router';
 import { readRepoPreferences } from '../preferences-handler';
 import { noteCommentsFromSidecar, type NoteComment, type NoteCommentsFile } from './notes-comments-types';
 import { buildDocumentResolvePrompt, enqueueCommentResolution, noteCommentResolveItem } from '../comments/comment-resolution';
-import { CommentRequestError, type CommentKindHandler, type CommentTarget } from '../comments/comment-routes';
+import { CommentRequestError, type CommentKindHandler, type CommentTarget } from '../comments/comment-ops';
 import { buildAIPrompt, buildEnrichedPrompt, DEFAULT_AI_COMMANDS } from '../tasks/comments/task-comments-ai';
 import { resolveNotesRoot, isRootResolveError } from './notes-root-resolver';
 import { resolveNoteSidecarPath } from './notes-sidecar-resolver';

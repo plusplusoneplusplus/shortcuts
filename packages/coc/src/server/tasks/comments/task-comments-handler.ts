@@ -1,6 +1,6 @@
 /**
- * Task file comments: the `file` kind of the shared comment routes
- * (`server/comments/comment-routes.ts`). The target key is the task path.
+ * Task file comments: the `file` kind of CommentService
+ * (`server/comments/comment-ops.ts`). The target key is the task path.
  * Comments are stored by TaskCommentsManager in the SQLite `documents`
  * table (collection `tasks-comments`, one record per sha256(filePath)).
  */
@@ -14,7 +14,7 @@ import type { TaskComment, DocumentContext } from './task-comments-manager';
 import { relocateCommentsIfNeeded } from './task-comments-relocation';
 import { buildEnrichedPrompt, buildAIPrompt, DEFAULT_AI_COMMANDS } from './task-comments-ai';
 import { buildDocumentResolvePrompt, enqueueCommentResolution, taskCommentResolveItem } from '../../comments/comment-resolution';
-import type { CommentKindHandler } from '../../comments/comment-routes';
+import type { CommentKindHandler } from '../../comments/comment-ops';
 
 // Re-export types and classes so existing importers don't break
 export type { TaskComment, TaskCommentReply, CommentAnchor, DocumentContext } from './task-comments-manager';

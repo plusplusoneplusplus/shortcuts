@@ -14,6 +14,7 @@ import { createExecutionServer } from '../../src/server/index';
 import type { ExecutionServer } from '@plusplusoneplusplus/coc-server';
 import type { TaskComment } from '../../src/server/tasks/comments/task-comments-handler';
 import * as api from '../helpers/comment-urls';
+import { commentRequest, isCommentUrl } from '../helpers/comment-rpc-request';
 
 // Mock the shared one-shot AI call used by the ask-ai handler
 let mockAIResponse: { success: boolean; response?: string; error?: string } = { success: true, response: 'AI mock response' };
@@ -37,7 +38,7 @@ vi.mock('../../src/server/core/one-shot-ai', async (importOriginal) => ({
 // HTTP Helpers
 // ============================================================================
 
-function request(
+function httpRequest(
     url: string,
     options: { method?: string; body?: string; headers?: Record<string, string> } = {}
 ): Promise<{ status: number; headers: http.IncomingHttpHeaders; body: string }> {
@@ -66,6 +67,11 @@ function request(
         if (options.body) req.write(options.body);
         req.end();
     });
+}
+
+/** Comment URLs run over CommentService (the REST comment routes are gone). */
+function request(url: string, options: { method?: string; body?: string; headers?: Record<string, string> } = {}): Promise<any> {
+    return isCommentUrl(url) ? commentRequest(url, options) : httpRequest(url, options);
 }
 
 function postJSON(url: string, data: any) {

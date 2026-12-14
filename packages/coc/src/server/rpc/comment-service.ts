@@ -4,7 +4,7 @@ import {
     CommentService, commentFromRecord, commentTarget, commentWorkspace, decodeCommentId,
     type Comment, type CommentRef, type CommentTarget,
 } from '@plusplusoneplusplus/coc-api';
-import { CommentRequestError, type CommentOps } from '../comments/comment-routes';
+import { CommentRequestError, type CommentOps } from '../comments/comment-ops';
 
 /** Fields a comment update may not change. */
 const FIXED = new Set(['id', 'createdAt', 'updatedAt', 'replies']);
@@ -15,6 +15,9 @@ function codeOf(status: number): Code {
         case 403: return Code.PermissionDenied;
         case 404: return Code.NotFound;
         case 409: return Code.FailedPrecondition;
+        // The AI backend failed (502) or isn't there (503).
+        case 502: return Code.Unknown;
+        case 503: return Code.Unavailable;
         default: return status >= 500 ? Code.Internal : Code.InvalidArgument;
     }
 }

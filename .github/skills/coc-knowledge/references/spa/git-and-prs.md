@@ -508,7 +508,7 @@ off with `splitFileComments` and show them as `CommentCard`s in a "File
 comments" region above the diff in both engines; sidebar clicks reveal that
 card. Counts, the sidebar and CRUD include them; prompts and
 `diffCommentLocation` call them `whole file` and sort them before line
-comments. Creating a diff comment (`client.comments.create(ws, 'diff', ...)`)
+comments. Creating a diff comment (`commentsApi(client).create(ws, 'diff', ...)`, CommentService)
 accepts `scope: 'file'` only without a selection.
 
 Both surfaces portal `CommentCard` through `MonacoDiffCommentLayer`, with placement
