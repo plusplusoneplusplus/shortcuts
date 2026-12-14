@@ -850,7 +850,7 @@ const ICON_WIDTH = svgIcon(
  *
  * Colours are sampled from the SPA's dark theme (`tailwind.css`): `#1e1e1e`
  * canvas backdrop, `#252526` surface, `#3c3c3c` borders, `#cccccc` text and the
- * `#0078d4` VS Code accent. The tools, Undo and Save are inline-SVG icon buttons
+ * `#5b4bdb` VS Code accent. The tools, Undo and Save are inline-SVG icon buttons
  * whose text labels survive as `title`/`aria-label` tooltips; Cancel and Done keep
  * readable text. Save (AC-03) is an on-demand Save-As that leaves the editor open —
  * Done no longer forces a file dialog. Embeds {@link buildAnnotationPageScript}.
@@ -900,12 +900,12 @@ export function buildAnnotationHtml(): string {
     background: rgba(255, 255, 255, 0.15);
   }
   #annotate-toolbar button:focus-visible, #annotate-toolbar input:focus-visible {
-    outline: 2px solid #0078d4; outline-offset: 2px;
+    outline: 2px solid #5b4bdb; outline-offset: 2px;
   }
   #annotate-toolbar .tool.active {
-    background: #0078d4; border-color: #0078d4; color: #ffffff;
+    background: #5b4bdb; border-color: #5b4bdb; color: #ffffff;
   }
-  #annotate-toolbar .tool.active:hover { background: #005a9e; }
+  #annotate-toolbar .tool.active:hover { background: #4a3bcc; }
   #annotate-toolbar .divider {
     width: 1px; height: 18px; margin: 0 3px; background: rgba(255, 255, 255, 0.12);
   }
@@ -921,12 +921,12 @@ export function buildAnnotationHtml(): string {
   #annotate-toolbar input[type="color"]::-webkit-color-swatch {
     border: none; border-radius: 5px;
   }
-  #annotate-toolbar input[type="range"] { width: 84px; accent-color: #0078d4; cursor: pointer; }
+  #annotate-toolbar input[type="range"] { width: 84px; accent-color: #5b4bdb; cursor: pointer; }
   #annotate-cancel { border-color: #3c3c3c !important; }
   #annotate-done {
-    background: #0078d4 !important; border-color: #0078d4 !important; color: #ffffff !important;
+    background: #5b4bdb !important; border-color: #5b4bdb !important; color: #ffffff !important;
   }
-  #annotate-done:hover { background: #005a9e !important; }
+  #annotate-done:hover { background: #4a3bcc !important; }
   /* Full-height stage; the top pad is the pill's reserved inset. */
   #annotate-stage {
     position: absolute; inset: 0; box-sizing: border-box;

@@ -42,13 +42,13 @@ interface StatusVariant {
 
 const VARIANT: Record<string, StatusVariant> = {
     running: {
-        pill: 'border-[#0078d4]/40 bg-[#0078d4]/10 text-[#0078d4] dark:text-[#3794ff]',
-        dot: 'bg-[#0078d4] dark:bg-[#3794ff]',
+        pill: 'border-[#5b4bdb]/40 bg-[#5b4bdb]/10 text-[#5b4bdb] dark:text-[#8577f5]',
+        dot: 'bg-[#5b4bdb] dark:bg-[#8577f5]',
         pulse: true,
     },
     cancelling: {
-        pill: 'border-[#0078d4]/40 bg-[#0078d4]/10 text-[#0078d4] dark:text-[#3794ff]',
-        dot: 'bg-[#0078d4] dark:bg-[#3794ff]',
+        pill: 'border-[#5b4bdb]/40 bg-[#5b4bdb]/10 text-[#5b4bdb] dark:text-[#8577f5]',
+        dot: 'bg-[#5b4bdb] dark:bg-[#8577f5]',
         pulse: true,
     },
     queued: {

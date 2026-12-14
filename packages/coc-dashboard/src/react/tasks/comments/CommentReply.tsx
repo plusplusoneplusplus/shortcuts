@@ -32,7 +32,7 @@ export function CommentReply({ reply, onEdit, onDelete }: CommentReplyProps) {
         <div
             className={`group/reply flex flex-col gap-0.5 px-2 py-1.5 text-xs border-l-2 ${
                 reply.isAI
-                    ? 'border-[#0078d4] bg-[#0078d4]/5 dark:border-[#3794ff] dark:bg-[#3794ff]/5'
+                    ? 'border-[#5b4bdb] bg-[#5b4bdb]/5 dark:border-[#8577f5] dark:bg-[#8577f5]/5'
                     : 'border-[#e0e0e0] dark:border-[#3c3c3c]'
             }`}
             data-testid={`comment-reply-${reply.id}`}

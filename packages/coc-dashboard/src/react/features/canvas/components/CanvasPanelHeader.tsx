@@ -92,7 +92,7 @@ export function CanvasPanelHeader({
                         <button
                             ref={titleSwitcherButtonRef}
                             type="button"
-                            className="group flex max-w-full items-center gap-1 rounded px-1 py-0.5 -ml-1 text-left text-xs font-semibold text-[#1e1e1e] dark:text-[#cccccc] hover:bg-[#e8e8e8] dark:hover:bg-[#2d2d2d] focus:outline-none focus:ring-1 focus:ring-[#0078d4]"
+                            className="group flex max-w-full items-center gap-1 rounded px-1 py-0.5 -ml-1 text-left text-xs font-semibold text-[#1e1e1e] dark:text-[#cccccc] hover:bg-[#e8e8e8] dark:hover:bg-[#2d2d2d] focus:outline-none focus:ring-1 focus:ring-[#5b4bdb]"
                             title={title}
                             data-testid="canvas-panel-title"
                             aria-haspopup="menu"
@@ -119,7 +119,7 @@ export function CanvasPanelHeader({
                                             type="button"
                                             role="menuitem"
                                             aria-current={active ? 'true' : undefined}
-                                            className={`block w-full px-3 py-2 text-left text-[12px] truncate ${active ? 'bg-[#e8f3ff] dark:bg-[#04395e] text-[#005a9e] dark:text-[#9cdcfe] font-semibold' : 'text-[#1e1e1e] dark:text-[#cccccc] hover:bg-[#e8e8e8] dark:hover:bg-[#2d2d2d]'}`}
+                                            className={`block w-full px-3 py-2 text-left text-[12px] truncate ${active ? 'bg-[#f2f1fd] dark:bg-[#2b2752] text-[#4a3bcc] dark:text-[#9cdcfe] font-semibold' : 'text-[#1e1e1e] dark:text-[#cccccc] hover:bg-[#e8e8e8] dark:hover:bg-[#2d2d2d]'}`}
                                             data-testid="canvas-panel-title-option"
                                             data-canvas-id={item.id}
                                             title={item.title}
@@ -202,7 +202,7 @@ export function CanvasPanelHeader({
                 <div className="flex rounded-md border border-[#e0e0e0] dark:border-[#3c3c3c] overflow-hidden shrink-0">
                     <button
                         type="button"
-                        className={`px-2 py-0.5 text-[11px] transition-colors ${mode === 'preview' ? 'bg-[#0078d4] text-white font-medium' : 'text-[#616161] dark:text-[#cccccc] hover:bg-[#e8e8e8] dark:hover:bg-[#2d2d2d]'}`}
+                        className={`px-2 py-0.5 text-[11px] transition-colors ${mode === 'preview' ? 'bg-[#5b4bdb] text-white font-medium' : 'text-[#616161] dark:text-[#cccccc] hover:bg-[#e8e8e8] dark:hover:bg-[#2d2d2d]'}`}
                         onClick={() => onModeChange('preview')}
                         data-testid="canvas-panel-mode-preview"
                     >
@@ -210,7 +210,7 @@ export function CanvasPanelHeader({
                     </button>
                     <button
                         type="button"
-                        className={`px-2 py-0.5 text-[11px] transition-colors ${mode === 'edit' ? 'bg-[#0078d4] text-white font-medium' : 'text-[#616161] dark:text-[#cccccc] hover:bg-[#e8e8e8] dark:hover:bg-[#2d2d2d]'}`}
+                        className={`px-2 py-0.5 text-[11px] transition-colors ${mode === 'edit' ? 'bg-[#5b4bdb] text-white font-medium' : 'text-[#616161] dark:text-[#cccccc] hover:bg-[#e8e8e8] dark:hover:bg-[#2d2d2d]'}`}
                         onClick={() => onModeChange('edit')}
                         data-testid="canvas-panel-mode-edit"
                     >

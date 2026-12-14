@@ -40,7 +40,7 @@ export function RemoteServerBadge({ servers, testId = 'remote-server-badge' }: R
             title={label}
             aria-label={label}
             role="img"
-            className="inline-flex items-center justify-center flex-shrink-0 text-[#0969da] dark:text-[#79c0ff]"
+            className="inline-flex items-center justify-center flex-shrink-0 text-[#5b4bdb] dark:text-[#79c0ff]"
         >
             <CloudGlyph />
         </span>

@@ -85,13 +85,13 @@ const SHORTCUTS = 'https://github.com/acme/shortcuts.git';
 const FORGE = 'https://github.com/acme/forge.git';
 
 const repo = (id: string, name: string, remoteUrl: string) => ({
-    workspace: { id, name, color: '#0078d4', remoteUrl, rootPath: `/r/${id}` },
+    workspace: { id, name, color: '#5b4bdb', remoteUrl, rootPath: `/r/${id}` },
     gitInfo: { isGitRepo: true, branch: 'main', dirty: false, remoteUrl },
 });
 
 const remoteRepo = (id: string, name: string, remoteUrl: string, connection: string) => ({
     workspace: {
-        id, name, color: '#0078d4', remoteUrl, rootPath: `/remote/${id}`,
+        id, name, color: '#5b4bdb', remoteUrl, rootPath: `/remote/${id}`,
         remote: { baseUrl: 'http://127.0.0.1:4000', serverId: 'srv-1', serverLabel: 'devbox', connection, queue: 'idle' },
     },
     gitInfo: { isGitRepo: true, branch: 'main', dirty: false, remoteUrl },
@@ -310,7 +310,7 @@ describe('resolveRepoCopyPath', () => {
 describe('WorkspaceIdentityChip group row — WSL pill (AC-03)', () => {
     const wslRepo = (id: string, name: string, remoteUrl: string, distro: string | null = 'Ubuntu') => ({
         workspace: {
-            id, name, color: '#0078d4', remoteUrl,
+            id, name, color: '#5b4bdb', remoteUrl,
             rootPath: `//wsl.localhost/Ubuntu/home/u/${id}`,
             wsl: { distro },
         },
@@ -360,7 +360,7 @@ describe('WorkspaceIdentityChip group row — WSL pill (AC-03)', () => {
 describe('WorkspaceIdentityChip group row — remote-server marker', () => {
     const aggregatedRepo = (id: string, name: string, remoteUrl: string, serverLabel = 'devbox') => ({
         workspace: {
-            id, name, color: '#0078d4', remoteUrl, rootPath: `/remote/${id}`,
+            id, name, color: '#5b4bdb', remoteUrl, rootPath: `/remote/${id}`,
             baseUrl: 'http://127.0.0.1:4000',
             remote: { serverId: 'srv-1', serverLabel, connection: 'online', queue: 'idle' },
         },
@@ -630,7 +630,7 @@ describe('WorkspaceIdentityChip add-repository server pre-selection (AC-02.1 / A
     // A workspace on a remote CoC: same `remote` marker repoGrouping/repoPickerModel read.
     const devBoxRepo = () => ({
         workspace: {
-            id: 'r-remote', name: 'shortcuts', color: '#0078d4', remoteUrl: SHORTCUTS,
+            id: 'r-remote', name: 'shortcuts', color: '#5b4bdb', remoteUrl: SHORTCUTS,
             rootPath: '/remote/r-remote',
             remote: { serverId: 'dev-box', baseUrl: DEV_BOX, serverLabel: 'Dev Box', connection: 'online', queue: 'idle' },
         },
@@ -704,13 +704,13 @@ describe('WorkspaceIdentityChip group identity mode', () => {
 
     it('uses a neutral status dot rather than the remembered repo\'s health color', () => {
         // Same repo, both modes: repo mode paints the dot with the workspace's
-        // own color (#0078d4), group mode must not inherit it.
+        // own color (#5b4bdb), group mode must not inherit it.
         const repos = [repo('a', 'shortcuts', SHORTCUTS)];
         const dotColor = () =>
             (screen.getByTestId('remote-chip').querySelector('span[style]') as HTMLElement).style.background;
 
         render(<WorkspaceIdentityChip repo={repos[0]} repos={repos as any} />);
-        expect(dotColor()).toBe('rgb(0, 120, 212)');
+        expect(dotColor()).toBe('rgb(91, 75, 219)');
 
         cleanup();
         renderGroupChip(repos, repos[0]);

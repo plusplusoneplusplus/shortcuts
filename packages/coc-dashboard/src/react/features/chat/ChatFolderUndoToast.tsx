@@ -62,7 +62,7 @@ export function ChatFolderUndoToast({
             </span>
             <button
                 type="button"
-                className="shrink-0 font-semibold text-[#3794ff] hover:underline"
+                className="shrink-0 font-semibold text-[#8577f5] hover:underline"
                 onClick={onUndo}
                 data-testid={`${testIdPrefix}-btn`}
             >

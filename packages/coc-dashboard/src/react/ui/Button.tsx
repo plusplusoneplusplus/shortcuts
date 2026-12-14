@@ -18,10 +18,10 @@ export interface ButtonProps {
 }
 
 const variantMap = {
-    primary: 'bg-[#0078d4] text-white hover:bg-[#106ebe] dark:bg-[#0078d4] dark:hover:bg-[#1484d4]',
+    primary: 'bg-[#5b4bdb] text-white hover:bg-[#4a3bcc] dark:bg-[#5b4bdb] dark:hover:bg-[#1484d4]',
     secondary: 'bg-transparent border border-[#e0e0e0] text-[#1e1e1e] hover:bg-black/[0.04] dark:border-[#3c3c3c] dark:text-[#cccccc] dark:hover:bg-white/[0.04]',
     danger: 'bg-[#f14c4c] text-white hover:bg-[#d43232] dark:bg-[#f48771] dark:hover:bg-[#f07060]',
-    ghost: 'bg-transparent text-[#0078d4] hover:bg-[#0078d4]/10 dark:hover:bg-[#0078d4]/20',
+    ghost: 'bg-transparent text-[#5b4bdb] hover:bg-[#5b4bdb]/10 dark:hover:bg-[#5b4bdb]/20',
     success: 'bg-[#1f883d] text-white hover:bg-[#1a7f37] dark:bg-[#238636] dark:hover:bg-[#2ea043]',
 };
 
@@ -54,7 +54,7 @@ export function Button(props: ButtonProps) {
             onClick={onClick}
             disabled={disabled || loading}
             className={cn(
-                'inline-flex items-center gap-1.5 font-medium transition-colors focus-visible:outline focus-visible:outline-2 focus-visible:outline-[#0078d4] disabled:opacity-50 disabled:cursor-not-allowed',
+                'inline-flex items-center gap-1.5 font-medium transition-colors focus-visible:outline focus-visible:outline-2 focus-visible:outline-[#5b4bdb] disabled:opacity-50 disabled:cursor-not-allowed',
                 variantMap[variant],
                 sizeMap[size],
                 className

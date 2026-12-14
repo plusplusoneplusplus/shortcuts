@@ -34,7 +34,7 @@ export function CommitReviewChat({ workspaceId, sourceSelectionId, hash, commitM
     }
     return <>
         <div
-            className="hidden lg:flex items-center justify-center w-1 cursor-col-resize hover:bg-[#007acc]/30 active:bg-[#007acc]/50 bg-[#e0e0e0] dark:bg-[#3c3c3c] shrink-0"
+            className="hidden lg:flex items-center justify-center w-1 cursor-col-resize hover:bg-[#5b4bdb]/30 active:bg-[#5b4bdb]/50 bg-[#e0e0e0] dark:bg-[#3c3c3c] shrink-0"
             onMouseDown={chatResize.handleMouseDown}
             onTouchStart={chatResize.handleTouchStart}
             role="separator"

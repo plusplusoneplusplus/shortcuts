@@ -177,7 +177,7 @@ function makeRemoteRepo(opts: {
     const { serverLabel = 'devbox', connection = 'online', queue = 'idle', offline = false, name = 'shortcuts' } = opts;
     return makeRepo({
         workspace: {
-            id: 'remote-1', name, color: '#0078d4', rootPath: '/remote/shortcuts', isGitRepo: true,
+            id: 'remote-1', name, color: '#5b4bdb', rootPath: '/remote/shortcuts', isGitRepo: true,
             baseUrl: 'http://127.0.0.1:4000',
             remote: { baseUrl: 'http://127.0.0.1:4000', serverId: 'srv-1', serverLabel, offline, connection, queue },
         } as any,

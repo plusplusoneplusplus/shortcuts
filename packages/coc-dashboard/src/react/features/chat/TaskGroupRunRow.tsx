@@ -153,7 +153,7 @@ export function TaskGroupRunRow({
                 // Dimmed accent bar for a partially-selected group (some children
                 // selected). Uses the standard light/dark selection accent at
                 // reduced opacity so it reads as a weaker cousin of the full ring.
-                showPartial && 'border-l-2 border-l-[#0078d4]/50 dark:border-l-[#3794ff]/50',
+                showPartial && 'border-l-2 border-l-[#5b4bdb]/50 dark:border-l-[#8577f5]/50',
             )}
             data-pinned={isPinned ? 'true' : undefined}
         >
@@ -220,7 +220,7 @@ export function TaskGroupRunRow({
                     </button>
                     {group.hasUnseen && (
                         <span
-                            className="shrink-0 w-1.5 h-1.5 rounded-full bg-[#0078d4] dark:bg-[#3794ff]"
+                            className="shrink-0 w-1.5 h-1.5 rounded-full bg-[#5b4bdb] dark:bg-[#8577f5]"
                             data-testid={`${display.testIdPrefix}-unseen-dot`}
                             aria-label="Unseen activity"
                         />

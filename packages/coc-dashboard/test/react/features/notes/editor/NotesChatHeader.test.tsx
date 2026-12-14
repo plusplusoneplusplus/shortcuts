@@ -180,7 +180,7 @@ describe('NotesChatHeader', () => {
         it('tints blue and is not marked switched in the normal (non-switched) case', () => {
             renderHeader({ chatNotePath: 'Plans/roadmap.md', chatNoteTitle: 'roadmap', isSwitched: false });
             const btn = screen.getByTestId('notes-chat-path-ref');
-            expect(btn.className).toContain('text-[#0078d4]');
+            expect(btn.className).toContain('text-[#5b4bdb]');
             expect(btn.getAttribute('data-switched')).toBe('false');
         });
 

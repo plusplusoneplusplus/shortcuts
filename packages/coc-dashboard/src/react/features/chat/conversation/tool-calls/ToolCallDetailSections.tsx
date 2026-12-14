@@ -349,7 +349,7 @@ export function ToolCallDetailSections({ model, errorClassName, onImageClick, on
                 </div>
             )}
             {isShellLike && onShowShellOutput && (
-                <button type="button" className="text-[#0078d4] dark:text-[#3794ff] underline"
+                <button type="button" className="text-[#5b4bdb] dark:text-[#8577f5] underline"
                     onClick={onShowShellOutput}>Show available command output</button>
             )}
             {isSql && sqlDescription && (

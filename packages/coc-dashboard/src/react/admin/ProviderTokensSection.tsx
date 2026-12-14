@@ -128,7 +128,7 @@ export function ProviderTokensSection({ onError, onSuccess }: ProviderTokensSect
                         />
                         <button
                             type="button"
-                            className="px-3 py-1 text-sm bg-[#0078d4] hover:bg-[#106ebe] text-white rounded disabled:opacity-50 disabled:cursor-not-allowed"
+                            className="px-3 py-1 text-sm bg-[#5b4bdb] hover:bg-[#4a3bcc] text-white rounded disabled:opacity-50 disabled:cursor-not-allowed"
                             onClick={handleSaveAdo}
                             disabled={adoOrgUrl.trim() === '' || adoStatus === 'saving'}
                             data-testid="ado-save-button"
@@ -179,7 +179,7 @@ export function ProviderTokensSection({ onError, onSuccess }: ProviderTokensSect
                         </button>
                         <button
                             type="button"
-                            className="px-3 py-1 text-sm bg-[#0078d4] hover:bg-[#106ebe] text-white rounded disabled:opacity-50 disabled:cursor-not-allowed"
+                            className="px-3 py-1 text-sm bg-[#5b4bdb] hover:bg-[#4a3bcc] text-white rounded disabled:opacity-50 disabled:cursor-not-allowed"
                             onClick={handleSaveTavily}
                             disabled={tavilyApiKey.trim() === '' || tavilyStatus === 'saving'}
                             data-testid="tavily-save-button"

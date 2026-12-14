@@ -20,9 +20,9 @@ function createConversationDOM(): HTMLDivElement {
     const container = document.createElement('div');
     container.innerHTML = `
         <div class="chat-message user" data-turn-index="0">
-            <div class="group w-full max-w-[95%] rounded-lg border px-3 py-2 shadow-sm bg-[#e8f3ff]">
+            <div class="group w-full max-w-[95%] rounded-lg border px-3 py-2 shadow-sm bg-[#f2f1fd]">
                 <div class="flex items-center gap-2 text-[11px] text-[#848484] mb-2">
-                    <span class="font-medium uppercase tracking-wide role-label text-[#005a9e]">You</span>
+                    <span class="font-medium uppercase tracking-wide role-label text-[#4a3bcc]">You</span>
                     <button class="bubble-copy-btn">📋</button>
                     <button class="bubble-copy-html-btn">HTML</button>
                     <button class="bubble-raw-btn">&lt;/&gt;</button>

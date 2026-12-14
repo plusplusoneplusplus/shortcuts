@@ -60,7 +60,7 @@ export function RenameDialog({ open, currentTitle, onConfirm, onCancel }: Rename
                     onChange={e => { setTitle(e.target.value); setError(''); }}
                     onKeyDown={handleKeyDown}
                     maxLength={TITLE_MAX}
-                    className="w-full px-2 py-1.5 text-sm rounded border border-[#e0e0e0] dark:border-[#3c3c3c] bg-white dark:bg-[#1e1e1e] text-[var(--vscode-foreground,#1e1e1e)] outline-none focus:border-[#0078d4]"
+                    className="w-full px-2 py-1.5 text-sm rounded border border-[#e0e0e0] dark:border-[#3c3c3c] bg-white dark:bg-[#1e1e1e] text-[var(--vscode-foreground,#1e1e1e)] outline-none focus:border-[#5b4bdb]"
                     placeholder="Chat title"
                     autoComplete="off"
                     autoCorrect="off"

@@ -325,7 +325,7 @@ export function CommitList({ title, commits, selectedHash, selectedHashes, onMul
                         return (
                             <div
                                 key={commit.hash}
-                                className={`relative ${drag.dragIndex === index ? 'opacity-40' : isDragOver ? 'border-t-2 border-t-[#007acc]' : ''}`}
+                                className={`relative ${drag.dragIndex === index ? 'opacity-40' : isDragOver ? 'border-t-2 border-t-[#5b4bdb]' : ''}`}
                                 {...drag.getReorderDropProps(index, canDrag)}
                             >
                                 {group && <CommitGroupSeparator group={group} />}

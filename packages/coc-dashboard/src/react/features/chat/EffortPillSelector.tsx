@@ -63,7 +63,7 @@ const ALL_EFFORT_PILL_OPTIONS: readonly EffortPillOption[] = [
         value: 'medium',
         label: 'Medium',
         title: 'Medium effort — balanced',
-        barClass: 'text-[#0078d4] dark:text-[#3794ff]',
+        barClass: 'text-[#5b4bdb] dark:text-[#8577f5]',
         filled: 2,
     },
     {
@@ -160,7 +160,7 @@ export function EffortPillSelector({
                     'ctool shrink-0 inline-flex items-center gap-1 h-[22px] px-1.5 rounded-sm text-[11px]',
                     'text-[#5a5a5a] dark:text-[#cccccc]',
                     'hover:bg-[#f3f3f3] dark:hover:bg-[#2a2d2e] hover:text-[#1e1e1e]',
-                    'focus:outline-none focus-visible:ring-2 focus-visible:ring-[#0078d4]/50',
+                    'focus:outline-none focus-visible:ring-2 focus-visible:ring-[#5b4bdb]/50',
                     'min-w-0 max-w-[40vw] sm:max-w-[140px] transition-colors',
                     'disabled:opacity-50 disabled:cursor-not-allowed',
                 )}
@@ -224,7 +224,7 @@ export function EffortPillSelector({
                         <BarsIcon filled={0} className="text-[#848484] dark:text-[#999]" />
                         <span className="font-medium leading-tight min-w-0 truncate">Auto</span>
                         {value === null && (
-                            <svg width="10" height="10" viewBox="0 0 16 16" fill="none" aria-hidden="true" className="shrink-0 ml-auto text-[#0078d4] dark:text-[#3794ff]">
+                            <svg width="10" height="10" viewBox="0 0 16 16" fill="none" aria-hidden="true" className="shrink-0 ml-auto text-[#5b4bdb] dark:text-[#8577f5]">
                                 <path d="M3 8l4 4 6-7" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" />
                             </svg>
                         )}
@@ -254,7 +254,7 @@ export function EffortPillSelector({
                                 <BarsIcon filled={opt.filled} className={isSelected ? opt.barClass : 'text-[#848484] dark:text-[#999]'} />
                                 <span className="font-medium leading-tight min-w-0 truncate">{opt.label}</span>
                                 {isSelected && (
-                                    <svg width="10" height="10" viewBox="0 0 16 16" fill="none" aria-hidden="true" className="shrink-0 ml-auto text-[#0078d4] dark:text-[#3794ff]">
+                                    <svg width="10" height="10" viewBox="0 0 16 16" fill="none" aria-hidden="true" className="shrink-0 ml-auto text-[#5b4bdb] dark:text-[#8577f5]">
                                         <path d="M3 8l4 4 6-7" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" />
                                     </svg>
                                 )}

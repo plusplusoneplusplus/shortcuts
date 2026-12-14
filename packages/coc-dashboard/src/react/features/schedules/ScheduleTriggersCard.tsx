@@ -19,7 +19,7 @@ const SKIP_REASON_LABELS: Record<string, string> = {
 const dtClass = 'text-[#656d76] dark:text-[#777] whitespace-nowrap font-medium';
 const ddClass = 'text-[#1f2328] dark:text-[#cccccc] min-w-0 m-0';
 const mutedClass = 'text-[#656d76] dark:text-[#848484]';
-const linkClass = 'text-xs text-[#0969da] dark:text-[#4fc3f7] hover:underline';
+const linkClass = 'text-xs text-[#5b4bdb] dark:text-[#4fc3f7] hover:underline';
 
 /** The URL an external caller POSTs to, with `Authorization: Bearer <token>`. */
 export function buildFireUrl(firePath: string): string {
@@ -155,7 +155,7 @@ export function ScheduleTriggersCard({ schedule, workspaceId, onChanged }: Sched
                                     {events.map((t, i) => (
                                         <span
                                             key={i}
-                                            className="text-[11px] px-[7px] py-px rounded-full bg-[#ddf4ff] dark:bg-[#1a3a5c] text-[#0969da] dark:text-[#4fc3f7] leading-4"
+                                            className="text-[11px] px-[7px] py-px rounded-full bg-[#eeecfc] dark:bg-[#2b2752] text-[#5b4bdb] dark:text-[#4fc3f7] leading-4"
                                             data-testid={`event-chip-${i}`}
                                         >
                                             {describeRepoEventTrigger(t)}

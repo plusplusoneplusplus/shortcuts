@@ -72,7 +72,7 @@ export function ArtifactsView({ sources, open = null }: { sources: ArtifactSourc
                     </p>
                     <input type="search" value={query} onChange={e => setQuery(e.target.value)} placeholder="Search artifacts" aria-label="Search artifacts"
                         data-testid="projects-artifacts-search"
-                        className="rounded-lg border border-[#e0e0e0] px-3 py-2 text-[13px] outline-none focus:border-[#0078d4] dark:border-[#3c3c3c] dark:bg-[#252526]" />
+                        className="rounded-lg border border-[#e0e0e0] px-3 py-2 text-[13px] outline-none focus:border-[#5b4bdb] dark:border-[#3c3c3c] dark:bg-[#252526]" />
                     {items === null && <div className="text-[13px] text-[#616161]">Loading…</div>}
                     {items !== null && shown.length === 0 && (
                         <div className="rounded-xl border border-dashed border-[#d4d4d4] px-6 py-10 text-center text-[13px] text-[#616161] dark:border-[#3c3c3c]">
@@ -86,7 +86,7 @@ export function ArtifactsView({ sources, open = null }: { sources: ArtifactSourc
                             return (
                                 <button key={`${source.workspaceId}/${artifact.id}`} type="button" onClick={() => select(entry)} data-testid="projects-artifacts-card"
                                     className={cn('flex min-h-[88px] flex-col gap-1 rounded-xl border p-3 text-left hover:border-[#a0a0a0] dark:text-[#e0e0e0]',
-                                        active ? 'border-[#0078d4] dark:border-[#3794ff]' : 'border-[#e0e0e0] dark:border-[#3c3c3c]')}>
+                                        active ? 'border-[#5b4bdb] dark:border-[#8577f5]' : 'border-[#e0e0e0] dark:border-[#3c3c3c]')}>
                                     <span className="line-clamp-2 text-[14px] font-semibold">{artifact.title || 'Untitled'}</span>
                                     <span className="mt-auto flex items-center gap-1.5 text-[12px] text-[#616161] dark:text-[#a0a0a0]">
                                         <span className="truncate">{artifactKindLabel(artifact)} · {source.name}</span>
@@ -106,7 +106,7 @@ export function ArtifactsView({ sources, open = null }: { sources: ArtifactSourc
                         <span className="min-w-0 flex-1 truncate text-[#616161] dark:text-[#a0a0a0]">{selected.source.name}</span>
                         {selected.artifact.processId && (
                             <a href={chatHash(selected.source.selectionId, selected.artifact.processId)} data-testid="projects-artifacts-open-chat"
-                                className="flex-none text-[12px] text-[#0078d4] no-underline hover:underline dark:text-[#3794ff]">Open chat</a>
+                                className="flex-none text-[12px] text-[#5b4bdb] no-underline hover:underline dark:text-[#8577f5]">Open chat</a>
                         )}
                     </div>
                     <div className="flex min-h-0 flex-1 flex-col">
