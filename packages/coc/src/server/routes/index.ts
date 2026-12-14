@@ -100,7 +100,7 @@ import { createSafePullDepsFactory } from '../git/safe-pull';
 import { registerGitAutoPullRoutes } from './api-git-auto-pull-routes';
 import type { NotesGitTimerManager } from '../notes/git/notes-git-timer-manager';
 import { createRepoChatHistoryOps, tryDeleteHistoryEntry, type RepoChatHistoryOps } from '../processes/repo-chat-history-ops';
-import { registerTerminalRoutes } from '../terminal/terminal-routes';
+import { createTerminalOps, type TerminalOps } from '../terminal/terminal-ops';
 import { resolveWorkspaceMcp } from '../workspaces/workspace-mcp-resolver';
 import { registerRepoGroupRoutes } from '../workspaces/repo-group-handler';
 import { readRepoQueueSnapshot } from './queue-stats';
@@ -305,6 +305,7 @@ export interface RpcRouteDeps {
     repoFiles: FileServiceDeps['repos'];
     stats: StatsOps;
     tasks: TasksFileOps;
+    terminals: TerminalOps;
     turnActions: TurnActions;
     voice: VoiceOps;
     workItems: WorkItemOps;
@@ -742,7 +743,7 @@ export function registerAllRoutes(routes: Route[], opts: RegisterRoutesOptions):
     registerFreshChatTerminalRoutes(routes, undefined, {
         getProvider: resolveConcreteDefaultProvider,
     });
-    registerTerminalRoutes(routes, store, opts.getTerminalSessionManager ?? (() => undefined), opts.resolvedConfig, opts.runtimeConfigService);
+    const terminalOps = createTerminalOps(store, opts.getTerminalSessionManager ?? (() => undefined));
 
     // Queue routes receive the bridge directly for per-repo routing
     const queueOps = registerQueueRoutes(routes, bridge, store, globalWorkspaceRootPath, {
@@ -1563,6 +1564,7 @@ export function registerAllRoutes(routes: Route[], opts: RegisterRoutesOptions):
             tasks: taskOps,
             pullRequestActions,
             workItems: workItemArea.ops,
+            terminals: terminalOps,
             voice: voiceOps,
             queue: queueOps,
             chatGroups: taskGroupService,

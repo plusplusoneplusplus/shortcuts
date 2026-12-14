@@ -27,6 +27,16 @@ service ServerService {
   // 25 MB) into text. FAILED_PRECONDITION while dictation is off,
   // UNAVAILABLE with how to fix it when the engine is missing.
   rpc TranscribeVoice(TranscribeVoiceRequest) returns (TranscribeVoiceResponse);
+  // Terminal sessions of a repo on this machine, live and exited. Terminal
+  // input and output stay on the /ws WebSocket; these manage the sessions.
+  // Empty when terminals are off.
+  rpc ListTerminals(ListTerminalsRequest) returns (ListTerminalsResponse);
+  // DeleteTerminal kills a session. NOT_FOUND when it is already gone.
+  rpc DeleteTerminal(DeleteTerminalRequest) returns (DeleteTerminalResponse);
+  // RestartTerminal respawns an exited session in its recorded directory,
+  // keeping its scrollback, as a new session. FAILED_PRECONDITION while it
+  // still runs.
+  rpc RestartTerminal(RestartTerminalRequest) returns (RestartTerminalResponse);
 }
 
 message VoiceDownload {
@@ -116,6 +126,50 @@ message TranscribeVoiceRequest {
 
 message TranscribeVoiceResponse {
   string text = 1;
+}
+
+message Terminal {
+  string id = 1;
+  string repo_id = 2;
+  // "running" or "exited"; exited sessions are read-only and restartable.
+  string status = 3;
+  int32 cols = 4;
+  int32 rows = 5;
+  google.protobuf.Timestamp created_at = 6;
+  google.protobuf.Timestamp last_activity_at = 7;
+  // PID of the live PTY; 0 once it exited.
+  int32 pid = 8;
+  google.protobuf.Timestamp exited_at = 9;
+  optional int32 exit_code = 10;
+  // Working directory the shell started in (reused by restart).
+  string cwd = 11;
+  string title = 12;
+}
+
+message ListTerminalsRequest {
+  string repo_id = 1;
+}
+
+message ListTerminalsResponse {
+  repeated Terminal terminals = 1;
+}
+
+message DeleteTerminalRequest {
+  string repo_id = 1;
+  string id = 2;
+}
+
+message DeleteTerminalResponse {}
+
+message RestartTerminalRequest {
+  string repo_id = 1;
+  string id = 2;
+}
+
+message RestartTerminalResponse {
+  Terminal terminal = 1;
+  // Set when the recorded directory was gone and the repo root was used.
+  string notice = 2;
 }
 
 message GetServerRequest {}

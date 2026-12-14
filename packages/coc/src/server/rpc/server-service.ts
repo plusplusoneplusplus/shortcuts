@@ -4,11 +4,13 @@ import { create, fromJson, type MessageInitShape } from '@bufbuild/protobuf';
 import { timestampFromDate, ValueSchema } from '@bufbuild/protobuf/wkt';
 import { Code, ConnectError, type ConnectRouter } from '@connectrpc/connect';
 import {
-    API_VERSION, GetServerResponseSchema, ServerSchema, ServerService, servedMethods, VoiceSchema, type Voice,
+    API_VERSION, GetServerResponseSchema, ServerSchema, ServerService, servedMethods, TerminalSchema, VoiceSchema, type Terminal, type Voice,
     type DistributionSchema, type GetTokenUsageResponseSchema, type GetTurnPerformanceResponseSchema, type TokenUsageSchema,
 } from '@plusplusoneplusplus/coc-api';
 import type { TokenUsageStatsResponse, TurnPerformanceStatsResponse } from '@plusplusoneplusplus/forge';
 import { InvalidGroupByError, type StatsOps } from '../admin/stats-ops';
+import { TerminalOpError, type TerminalOps } from '../terminal/terminal-ops';
+import type { TerminalSessionInfo } from '../terminal/types';
 import { VoiceOpError, type VoiceModelsResponse, type VoiceOps, type VoiceStatus } from '../voice/voice-ops';
 
 type ForgeTokenUsage = TokenUsageStatsResponse['entries'][number]['dayTotal'];
@@ -32,6 +34,8 @@ export interface ServerServiceDeps {
     chatCount?: () => Promise<number>;
     /** Token usage and turn performance aggregates. */
     stats?: StatsOps;
+    /** Terminal sessions (terminal/terminal-ops.ts); the terminal RPCs are Unimplemented without it. */
+    terminals?: TerminalOps;
     /** Voice dictation (voice/voice-ops.ts); the voice RPCs are Unimplemented without it. */
     voice?: VoiceOps;
 }
@@ -151,6 +155,21 @@ export function registerServerService(router: ConnectRouter, deps: ServerService
             }
         },
 
+        async listTerminals(req) {
+            const sessions = await terminalCall(() => terminalOps().list(req.repoId));
+            return { terminals: sessions.map(toTerminal) };
+        },
+
+        async deleteTerminal(req) {
+            await terminalCall(() => terminalOps().delete(req.repoId, req.id));
+            return {};
+        },
+
+        async restartTerminal(req) {
+            const { session, notice } = await terminalCall(() => terminalOps().restart(req.repoId, req.id));
+            return { terminal: toTerminal(session), notice: notice ?? '' };
+        },
+
         async getVoice() {
             const ops = voiceOps();
             return { voice: toVoice(await ops.status(), ops.models()) };
@@ -178,10 +197,45 @@ export function registerServerService(router: ConnectRouter, deps: ServerService
         },
     });
 
+    function terminalOps(): TerminalOps {
+        if (!deps.terminals) {throw new ConnectError('terminals are not available on this server', Code.Unimplemented);}
+        return deps.terminals;
+    }
+
     function voiceOps(): VoiceOps {
         if (!deps.voice) {throw new ConnectError('voice dictation is not available on this server', Code.Unimplemented);}
         return deps.voice;
     }
+}
+
+async function terminalCall<T>(work: () => Promise<T>): Promise<T> {
+    try {
+        return await work();
+    } catch (error) {
+        if (error instanceof TerminalOpError) {
+            throw new ConnectError(error.message, error.kind === 'running' ? Code.FailedPrecondition : Code.NotFound);
+        }
+        throw error;
+    }
+}
+
+/** A terminal session as a Terminal message. */
+export function toTerminal(s: TerminalSessionInfo): Terminal {
+    const at = (ms: number | undefined) => (ms ? timestampFromDate(new Date(ms)) : undefined);
+    return create(TerminalSchema, {
+        id: s.id,
+        repoId: s.workspaceId,
+        status: s.status,
+        cols: s.cols,
+        rows: s.rows,
+        createdAt: at(s.createdAt),
+        lastActivityAt: at(s.lastActivity),
+        pid: s.pid ?? 0,
+        exitedAt: at(s.exitedAt),
+        ...(s.exitCode !== undefined ? { exitCode: s.exitCode } : {}),
+        cwd: s.cwd,
+        title: s.title,
+    });
 }
 
 const VOICE_CODES: Record<VoiceOpError['kind'], Code> = {
