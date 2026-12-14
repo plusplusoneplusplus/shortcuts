@@ -9,7 +9,8 @@
  */
 
 import type { ScheduleEntry, ScheduleOnFailure, ScheduleStatus } from './schedule-manager-types';
-import { parseCron, parseRepoEventTriggers, SCHEDULE_CHAT_POLICIES, type RepoEventTrigger } from '@plusplusoneplusplus/coc-client';
+import { parseRepoEventTriggers, SCHEDULE_CHAT_POLICIES, type RepoEventTrigger } from '@plusplusoneplusplus/coc-client';
+import { validateCronExpression } from '@plusplusoneplusplus/coc-native';
 import type { ChatMode, ChatProvider, TargetType } from '../tasks/task-types';
 import { normalizeChatMode, resolveChatProvider } from '../tasks/task-types';
 
@@ -80,7 +81,7 @@ function validateOptionalCron(cron: unknown): string | undefined {
     if (cron === undefined || cron === null || cron === '') return undefined;
     if (typeof cron !== 'string' || !cron.trim()) return `Invalid cron expression: ${cron}`;
     try {
-        parseCron(cron);
+        validateCronExpression(cron);
     } catch {
         return `Invalid cron expression: ${cron}`;
     }

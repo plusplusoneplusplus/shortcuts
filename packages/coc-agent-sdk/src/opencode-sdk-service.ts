@@ -741,6 +741,13 @@ export class OpenCodeSDKService implements ISDKService {
 
                 switch (event.type) {
                     case 'message.part.updated': {
+                        // Token streaming: a text part's update carries the new
+                        // text as `delta` while the model writes.
+                        const delta = event.properties?.['delta'];
+                        if (updatedPart?.type === 'text' && typeof delta === 'string' && delta) {
+                            chunks.push(delta);
+                            options.onStreamingChunk?.(delta);
+                        }
                         if (updatedPart?.type === 'tool') {
                             const id = typeof updatedPart.callID === 'string' ? updatedPart.callID : undefined;
                             const state = typeof updatedPart.state === 'object' ? updatedPart.state.status : updatedPart.state;

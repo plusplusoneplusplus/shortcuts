@@ -1367,7 +1367,7 @@ export { generateImportToken, generateWipeToken, importTokenManager, resetImport
 // Scheduling
 export { ScheduleYamlPersistence } from './schedule/schedule-yaml-persistence';
 export { SqliteScheduleRunPersistence } from './schedule/sqlite-schedule-run-persistence';
-export { ScheduleManager, parseCron, nextCronTime, describeCron } from './schedule/schedule-manager';
+export { ScheduleManager, validateCronExpression, nextCronTime, describeCron } from './schedule/schedule-manager';
 export type { ScheduleEntry, ScheduleRunRecord, ScheduleStatus, ScheduleOnFailure, ScheduleChangeEvent } from './schedule/schedule-manager';
 
 // Crons
