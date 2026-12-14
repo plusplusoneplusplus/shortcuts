@@ -113,6 +113,7 @@ describe('CodexSDKService MCP tool wiring', () => {
         const defaultClient = { startThread: vi.fn(() => makeThread()), resumeThread: vi.fn() };
         (svc as unknown as { sdk: unknown }).sdk = defaultClient;
         (svc as unknown as { codexCtor: unknown }).codexCtor = ctor;
+        (svc as unknown as { appServerClientFactory: unknown }).appServerClientFactory = (options: unknown) => new (ctor as new (o?: unknown) => unknown)(options);
         (svc as unknown as { availabilityCache: unknown }).availabilityCache = { available: true };
 
         await svc.sendMessage({ prompt: 'hi', environmentVariables: { COC_TEST_STAGE: 'ci' } });
@@ -125,7 +126,14 @@ describe('CodexSDKService MCP tool wiring', () => {
             expect(env).toEqual(expect.objectContaining({ COC_TEST_STAGE: 'ci' }));
             expect(env!.PATH).toBe(process.env.PATH);
         }
-        expect((instances[1].options as { config?: { mcp_servers?: unknown } }).config?.mcp_servers).toBeDefined();
+        // Each env client is short-lived and closed after its turn.
+        for (const instance of instances) {
+            expect((instance.options as { idleClose?: boolean }).idleClose).toBe(true);
+            expect(instance.client.close).toHaveBeenCalled();
+        }
+        expect(instances[1].client.setThreadConfig).toHaveBeenCalledWith(expect.objectContaining({
+            mcp_servers: expect.objectContaining({ [COC_LLM_TOOLS_MCP_SERVER_NAME]: expect.anything() }),
+        }));
         expect(defaultClient.startThread).toHaveBeenCalledTimes(1);
     });
 
