@@ -124,7 +124,9 @@ import { useCrons } from './hooks/useCrons';
 import { CronManagementPanel } from './CronManagementPanel';
 import { RenameDialog } from '../../ui/RenameDialog';
 import { ToastContainer, useToast } from '../../ui/Toast';
-import { useConversationPin } from './hooks/useConversationPin';
+import { useConversationArchive, useConversationPin } from './hooks/useConversationPin';
+import { DeleteChatConfirmDialog } from './conversation/DeleteChatConfirmDialog';
+import { repoChatList } from '../../api/repoChatList';
 import { RewindConfirmDialog } from './conversation/RewindConfirmDialog';
 import { InlineTurnEditor } from './conversation/InlineTurnEditor';
 import { useEditTurn } from './hooks/useEditTurn';
@@ -248,6 +250,11 @@ export interface ChatDetailProps {
      */
     onNotFound?: (taskId: string) => void;
     /**
+     * Leaves the chat after the header's Delete removed it (clear the selection,
+     * route to the list or landing page). Delete is offered only when set.
+     */
+    onChatDeleted?: (taskId: string) => void;
+    /**
      * Open file links full width over the conversation (a narrow panel thread),
      * with ‹ back to the same spot, instead of splitting off a side column.
      * "Open beside" switches the open file to the side column.
@@ -255,7 +262,7 @@ export interface ChatDetailProps {
     fileLinksCover?: boolean;
 }
 
-export function ChatDetail({ taskId, onBack, workspaceId, sourceSelectionId, sourceBaseUrl, onOpenProcess, isPopOut = false, openNotePath, variant = 'inline', standalone = false, title, hideModeSelector = false, allowedModes, readOnly = false, pendingPrefix, onClearPendingPrefix, onProcessLoaded, onStartFreshSameContext, startingFreshSameContext = false, searchHighlightQuery, targetTurnIndex, hideHeader = false, onHeaderMetadataChange, hidePlanBanners = false, onNotFound, fileLinksCover = false }: ChatDetailProps) {
+export function ChatDetail({ taskId, onBack, workspaceId, sourceSelectionId, sourceBaseUrl, onOpenProcess, isPopOut = false, openNotePath, variant = 'inline', standalone = false, title, hideModeSelector = false, allowedModes, readOnly = false, pendingPrefix, onClearPendingPrefix, onProcessLoaded, onStartFreshSameContext, startingFreshSameContext = false, searchHighlightQuery, targetTurnIndex, hideHeader = false, onHeaderMetadataChange, hidePlanBanners = false, onNotFound, onChatDeleted, fileLinksCover = false }: ChatDetailProps) {
     // Per-clone REST client (AC-07): a remote clone's chat reads/writes go to its
     // own server; a local clone keeps the default origin client. All process/
     // queue/notes/canvas/skill calls below are scoped to this chat's workspace.
@@ -2449,6 +2456,37 @@ export function ChatDetail({ taskId, onBack, workspaceId, sourceSelectionId, sou
         }, [addToast]),
     });
 
+    // ── Conversation archive / delete (header overflow) ──
+    const conversationArchive = useConversationArchive({
+        processId: processDetails ? processId : null,
+        workspaceId,
+        persistedArchived: processDetails ? Boolean(processDetails.archived) : undefined,
+        onError: useCallback((err: unknown, archived: boolean) => {
+            addToast(getSpaCocClientErrorMessage(err, archived ? 'Failed to archive conversation.' : 'Failed to unarchive conversation.'), 'error');
+        }, [addToast]),
+    });
+    // The list offers Archive and Delete only for finished chats, and the
+    // server refuses to delete a running or queued one.
+    const cleanupBlocked = isActiveGeneration || effectiveStatus === 'queued';
+    const [deleteDialog, setDeleteDialog] = useState<{ pending: boolean; error: string | null } | null>(null);
+    const confirmDeleteConversation = useCallback(async () => {
+        if (!processId) return;
+        setDeleteDialog({ pending: true, error: null });
+        try {
+            // ChatService.DeleteChat on the chat's owning server (same call as the list's Delete).
+            await repoChatList(client).deleteHistory(workspaceId ?? '', processId);
+        } catch (err) {
+            setDeleteDialog({ pending: false, error: getSpaCocClientErrorMessage(err, 'Could not delete the chat.') });
+            return;
+        }
+        setDeleteDialog(null);
+        onChatDeleted?.(taskId);
+    }, [client, workspaceId, processId, taskId, onChatDeleted]);
+    const archiveInsteadOfDelete = useCallback(() => {
+        setDeleteDialog(null);
+        conversationArchive.toggleArchive();
+    }, [conversationArchive]);
+
     // ── Per-turn actions: pin, archive ──
     const { handlePinTurn, handleArchiveTurn } = useTurnPinArchive({ client, processId, turnsRef, historyRef, setTurnsAndRef });
 
@@ -2769,6 +2807,11 @@ export function ChatDetail({ taskId, onBack, workspaceId, sourceSelectionId, sou
                     pinPending={conversationPin.pending}
                     onTogglePin={conversationPin.available && !readOnly ? conversationPin.togglePin : undefined}
                     onShowPad={chatPadEnabled && processId ? chatPadView.reveal : undefined}
+                    isArchived={conversationArchive.isArchived}
+                    archivePending={conversationArchive.pending}
+                    onToggleArchive={conversationArchive.available && !readOnly ? conversationArchive.toggleArchive : undefined}
+                    onDelete={onChatDeleted && conversationArchive.available && !readOnly ? () => setDeleteDialog({ pending: false, error: null }) : undefined}
+                    cleanupBlocked={cleanupBlocked}
                     viewToggle={hasSubAgents && !loading && !isPending && variant !== 'floating'
                         ? (
                             <AgentTreeMenu
@@ -3144,6 +3187,14 @@ export function ChatDetail({ taskId, onBack, workspaceId, sourceSelectionId, sou
                 pending={rewind.pending}
                 onConfirm={rewind.confirm}
                 onCancel={rewind.cancel}
+            />
+            <DeleteChatConfirmDialog
+                open={deleteDialog !== null}
+                pending={deleteDialog?.pending}
+                error={deleteDialog?.error}
+                onConfirm={() => { void confirmDeleteConversation(); }}
+                onCancel={() => setDeleteDialog(null)}
+                onArchiveInstead={conversationArchive.isArchived ? undefined : archiveInsteadOfDelete}
             />
             <ToastContainer toasts={toasts} removeToast={removeToast} />
         </div>
