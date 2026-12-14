@@ -1,19 +1,12 @@
 import type {
   ExplorerBlobResponse,
-  ExplorerDeleteResponse,
   ExplorerContentReplaceFile,
   ExplorerContentReplaceOptions,
   ExplorerContentReplaceResponse,
   ExplorerContentSearchOptions,
-  ExplorerContentSearchResponse,
-  ExplorerFilesOptions,
-  ExplorerFilesResponse,
   ExplorerRepoGroupContentSearchResponse,
   ExplorerRepoGroupSearchResponse,
   ExplorerSearchOptions,
-  ExplorerSearchResponse,
-  ExplorerTreeOptions,
-  ExplorerTreeResponse,
   RepoInfo,
 } from '../contracts';
 import type { CocRequestOptions, RequestAdapter } from '../types';
@@ -25,21 +18,6 @@ function repoPath(repoId: string, suffix = ''): string {
 
 function repoGroupPath(groupId: string, suffix = ''): string {
   return `/repo-groups/${encodePathSegment(groupId)}${suffix}`;
-}
-
-function serializeTreeOptions(options?: ExplorerTreeOptions): CocRequestOptions['query'] {
-  return {
-    path: options?.path ?? '.',
-    depth: options?.depth,
-    showIgnored: options?.showIgnored,
-  };
-}
-
-function serializeFilesOptions(options?: ExplorerFilesOptions): CocRequestOptions['query'] {
-  return {
-    path: options?.path ?? '.',
-    showIgnored: options?.showIgnored,
-  };
 }
 
 function serializeSearchOptions(query: string, options?: ExplorerSearchOptions): CocRequestOptions['query'] {
@@ -76,26 +54,6 @@ export class ExplorerClient {
     return this.transport.request<RepoInfo[]>('/repos');
   }
 
-  tree(repoId: string, options?: ExplorerTreeOptions): Promise<ExplorerTreeResponse> {
-    return this.transport.request<ExplorerTreeResponse>(repoPath(repoId, '/tree'), {
-      query: serializeTreeOptions(options),
-    });
-  }
-
-  listFiles(repoId: string, options?: ExplorerFilesOptions & Pick<CocRequestOptions, 'signal'>): Promise<ExplorerFilesResponse> {
-    return this.transport.request<ExplorerFilesResponse>(repoPath(repoId, '/files'), {
-      query: serializeFilesOptions(options),
-      signal: options?.signal,
-    });
-  }
-
-  searchFiles(repoId: string, query: string, options?: ExplorerSearchOptions & Pick<CocRequestOptions, 'signal'>): Promise<ExplorerSearchResponse> {
-    return this.transport.request<ExplorerSearchResponse>(repoPath(repoId, '/search'), {
-      query: serializeSearchOptions(query, options),
-      signal: options?.signal,
-    });
-  }
-
   /**
    * Search every live member of a repo group through the group-owning server.
    *
@@ -109,24 +67,6 @@ export class ExplorerClient {
   ): Promise<ExplorerRepoGroupSearchResponse> {
     return this.transport.request<ExplorerRepoGroupSearchResponse>(repoGroupPath(groupId, '/search'), {
       query: serializeSearchOptions(query, options),
-      signal: options?.signal,
-    });
-  }
-
-  /**
-   * Full-text search across the repo's non-ignored file contents.
-   *
-   * Separate from {@link searchFiles}, which matches file *paths*. Pass
-   * `signal` and abandon superseded requests: results come back capped and in
-   * one response, so a stale one is indistinguishable from a fresh one.
-   */
-  searchContent(
-    repoId: string,
-    query: string,
-    options?: ExplorerContentSearchOptions & Pick<CocRequestOptions, 'signal'>,
-  ): Promise<ExplorerContentSearchResponse> {
-    return this.transport.request<ExplorerContentSearchResponse>(repoPath(repoId, '/search/content'), {
-      query: serializeContentSearchOptions(query, options),
       signal: options?.signal,
     });
   }
@@ -152,7 +92,7 @@ export class ExplorerClient {
   }
 
   /**
-   * Rewrite the matched spans a {@link searchContent} call returned.
+   * Rewrite the matched spans a FileService content search returned.
    *
    * The spans are sent back verbatim — path, line, the line's text at search
    * time and the matched columns — so only what the user is looking at is
@@ -177,29 +117,6 @@ export class ExplorerClient {
         regex: options?.regex ?? false,
         preserveCase: options?.preserveCase ?? false,
       },
-    });
-  }
-
-  readBlob(repoId: string, path: string, options?: Pick<CocRequestOptions, 'signal'>): Promise<ExplorerBlobResponse> {
-    return this.transport.request<ExplorerBlobResponse>(repoPath(repoId, '/blob'), {
-      query: { path },
-      signal: options?.signal,
-    });
-  }
-
-  writeBlob(repoId: string, path: string, content: string): Promise<{ success: boolean }> {
-    return this.transport.request<{ success: boolean }>(repoPath(repoId, '/blob'), {
-      method: 'PUT',
-      query: { path },
-      body: { content },
-    });
-  }
-
-  /** Call on the owning server's client with a physical member workspace ID. */
-  deleteEntry(repoId: string, path: string): Promise<ExplorerDeleteResponse> {
-    return this.transport.request<ExplorerDeleteResponse>(repoPath(repoId, '/entry'), {
-      method: 'DELETE',
-      query: { path },
     });
   }
 

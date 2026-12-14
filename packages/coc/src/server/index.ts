@@ -1049,7 +1049,7 @@ export async function createExecutionServer(options: ExecutionServerOptions = {}
         router.service(EventService, createEventService({
             watchChats: chatRpc.watchChats, watchChat: chatRpc.watchChat, watchProjects: projectRpc.watchProjects, watchMessages: messagingRpc.watchMessages,
         }));
-        registerFileService(router, { getLocalBaseUrl: () => localBaseUrl, tasks: rpcDeps.tasks, notes: notesFileOps });
+        registerFileService(router, { getLocalBaseUrl: () => localBaseUrl, tasks: rpcDeps.tasks, notes: notesFileOps, repos: rpcDeps.repoFiles, projectFiles: rpcDeps.projectFiles });
         registerGitService(router, { store, dataDir, getWsServer: () => wsServer, notesGitTimerManager, autoPullManager, ...rpcDeps.gitWrites });
         registerPullRequestService(router, { actions: rpcDeps.pullRequestActions });
         registerWorkItemService(router, { ops: rpcDeps.workItems, myWork: createMyWorkOps(dataDir) });
