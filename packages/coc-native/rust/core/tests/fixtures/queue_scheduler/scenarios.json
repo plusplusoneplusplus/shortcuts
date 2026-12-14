@@ -1,0 +1,1906 @@
+[
+ {
+  "name": "priority order is FIFO within a priority",
+  "steps": [
+   [
+    "enqueue",
+    {
+     "id": "a"
+    }
+   ],
+   [
+    "advance",
+    1
+   ],
+   [
+    "enqueue",
+    {
+     "id": "b",
+     "priority": "high"
+    }
+   ],
+   [
+    "advance",
+    1
+   ],
+   [
+    "enqueue",
+    {
+     "id": "c",
+     "priority": "low"
+    }
+   ],
+   [
+    "enqueue",
+    {
+     "id": "d"
+    }
+   ],
+   [
+    "advance",
+    1
+   ],
+   [
+    "enqueue",
+    {
+     "id": "e",
+     "priority": "high"
+    }
+   ],
+   [
+    "enqueue",
+    {
+     "id": "f",
+     "priority": "urgent"
+    }
+   ],
+   [
+    "enqueue",
+    {
+     "id": "g",
+     "priority": "low"
+    }
+   ],
+   [
+    "peek"
+   ],
+   [
+    "dequeue"
+   ],
+   [
+    "dequeue"
+   ],
+   [
+    "updateTask",
+    "d",
+    {
+     "priority": "high"
+    }
+   ],
+   [
+    "updateTask",
+    "c",
+    {
+     "displayName": "x"
+    }
+   ],
+   [
+    "updateTask",
+    "g",
+    {
+     "priority": "high"
+    }
+   ],
+   [
+    "peek"
+   ],
+   [
+    "dequeue"
+   ],
+   [
+    "dequeue"
+   ],
+   [
+    "dequeue"
+   ],
+   [
+    "dequeue"
+   ],
+   [
+    "dequeue"
+   ],
+   [
+    "dequeue"
+   ],
+   [
+    "peek"
+   ]
+  ]
+ },
+ {
+  "name": "pause markers and queue barriers",
+  "steps": [
+   [
+    "enqueue",
+    {
+     "id": "a"
+    }
+   ],
+   [
+    "enqueue",
+    {
+     "id": "b"
+    }
+   ],
+   [
+    "insertPauseMarker",
+    0
+   ],
+   [
+    "advance",
+    5
+   ],
+   [
+    "enqueue",
+    {
+     "id": "c",
+     "priority": "high"
+    }
+   ],
+   [
+    "enqueue",
+    {
+     "id": "d",
+     "priority": "high",
+     "config": {
+      "respectQueueBarriers": true
+     }
+    }
+   ],
+   [
+    "enqueue",
+    {
+     "id": "e",
+     "priority": "low",
+     "config": {
+      "respectQueueBarriers": true
+     }
+    }
+   ],
+   [
+    "insertPauseMarker",
+    -1,
+    2,
+    "autopilot"
+   ],
+   [
+    "insertPauseMarker",
+    99
+   ],
+   [
+    "enqueue",
+    {
+     "id": "f",
+     "config": {
+      "respectQueueBarriers": true
+     }
+    }
+   ],
+   [
+    "enqueue",
+    {
+     "id": "g",
+     "priority": "high"
+    }
+   ],
+   [
+    "getPosition",
+    "a"
+   ],
+   [
+    "peek"
+   ],
+   [
+    "dequeue"
+   ],
+   [
+    "dequeue"
+   ],
+   [
+    "dequeue"
+   ],
+   [
+    "dequeue"
+   ],
+   [
+    "dequeue"
+   ],
+   [
+    "dequeue"
+   ],
+   [
+    "dequeue"
+   ],
+   [
+    "dequeue"
+   ],
+   [
+    "dequeue"
+   ],
+   [
+    "dequeue"
+   ]
+  ]
+ },
+ {
+  "name": "non-exclusive tasks and session continuations jump the exclusive backlog",
+  "options": {
+   "exclusiveTypes": [
+    "autopilot"
+   ]
+  },
+  "steps": [
+   [
+    "enqueue",
+    {
+     "id": "x1",
+     "type": "autopilot"
+    }
+   ],
+   [
+    "enqueue",
+    {
+     "id": "x2",
+     "type": "autopilot",
+     "priority": "low"
+    }
+   ],
+   [
+    "enqueue",
+    {
+     "id": "s1"
+    }
+   ],
+   [
+    "enqueue",
+    {
+     "id": "s2",
+     "priority": "low"
+    }
+   ],
+   [
+    "enqueue",
+    {
+     "id": "s3",
+     "priority": "high"
+    }
+   ],
+   [
+    "enqueue",
+    {
+     "id": "c1",
+     "type": "autopilot",
+     "continuationOfSessionId": "sess"
+    }
+   ],
+   [
+    "enqueue",
+    {
+     "id": "c2",
+     "type": "autopilot",
+     "continuationOfSessionId": "sess"
+    }
+   ],
+   [
+    "freezeTask",
+    "x1"
+   ],
+   [
+    "enqueue",
+    {
+     "id": "c3",
+     "type": "autopilot",
+     "continuationOfSessionId": "other"
+    }
+   ],
+   [
+    "enqueue",
+    {
+     "id": "s4",
+     "config": {
+      "respectQueueBarriers": true
+     }
+    }
+   ],
+   [
+    "enqueue",
+    {
+     "id": "s5",
+     "type": "custom",
+     "continuationOfSessionId": "sess"
+    }
+   ],
+   [
+    "peek"
+   ],
+   [
+    "dequeue"
+   ],
+   [
+    "dequeue"
+   ],
+   [
+    "dequeue"
+   ],
+   [
+    "dequeue"
+   ],
+   [
+    "unfreezeTask",
+    "x1"
+   ],
+   [
+    "unfreezeTask",
+    "x1"
+   ],
+   [
+    "peek"
+   ]
+  ]
+ },
+ {
+  "name": "continuation without classifier treats every task as exclusive",
+  "steps": [
+   [
+    "enqueue",
+    {
+     "id": "a"
+    }
+   ],
+   [
+    "enqueue",
+    {
+     "id": "b",
+     "continuationOfSessionId": "s"
+    }
+   ],
+   [
+    "enqueue",
+    {
+     "id": "c",
+     "continuationOfSessionId": "s"
+    }
+   ],
+   [
+    "enqueue",
+    {
+     "id": "d",
+     "continuationOfSessionId": "t",
+     "priority": "high"
+    }
+   ],
+   [
+    "getQueueItems"
+   ]
+  ]
+ },
+ {
+  "name": "continuation with nothing to jump uses priority",
+  "options": {
+   "exclusiveTypes": [
+    "autopilot"
+   ]
+  },
+  "steps": [
+   [
+    "enqueue",
+    {
+     "id": "a"
+    }
+   ],
+   [
+    "enqueue",
+    {
+     "id": "b",
+     "priority": "low"
+    }
+   ],
+   [
+    "enqueue",
+    {
+     "id": "c",
+     "type": "autopilot",
+     "continuationOfSessionId": "s"
+    }
+   ],
+   [
+    "enqueue",
+    {
+     "id": "d",
+     "type": "autopilot",
+     "continuationOfSessionId": "s",
+     "priority": "high"
+    }
+   ],
+   [
+    "getQueueItems"
+   ]
+  ]
+ },
+ {
+  "name": "paused autopilot holds exclusive work unless admitted",
+  "options": {
+   "exclusiveTypes": [
+    "autopilot"
+   ]
+  },
+  "steps": [
+   [
+    "enqueue",
+    {
+     "id": "x1",
+     "type": "autopilot"
+    }
+   ],
+   [
+    "enqueue",
+    {
+     "id": "x2",
+     "type": "autopilot"
+    }
+   ],
+   [
+    "pauseAutopilot"
+   ],
+   [
+    "isAutopilotPaused"
+   ],
+   [
+    "peek"
+   ],
+   [
+    "enqueue",
+    {
+     "id": "s1",
+     "priority": "low"
+    }
+   ],
+   [
+    "peek"
+   ],
+   [
+    "admitTask",
+    "x2"
+   ],
+   [
+    "admitTask",
+    "nope"
+   ],
+   [
+    "peek"
+   ],
+   [
+    "unadmitTask",
+    "x2"
+   ],
+   [
+    "unadmitTask",
+    "x2"
+   ],
+   [
+    "peek"
+   ],
+   [
+    "admitTask",
+    "x1"
+   ],
+   [
+    "resumeAutopilot"
+   ],
+   [
+    "resumeAutopilot"
+   ],
+   [
+    "getQueueItems"
+   ],
+   [
+    "pauseAutopilot"
+   ],
+   [
+    "dequeue"
+   ],
+   [
+    "dequeue"
+   ],
+   [
+    "peek"
+   ]
+  ]
+ },
+ {
+  "name": "timed pauses and freezes expire lazily",
+  "options": {
+   "exclusiveTypes": [
+    "autopilot"
+   ]
+  },
+  "steps": [
+   [
+    "enqueue",
+    {
+     "id": "a"
+    }
+   ],
+   [
+    "enqueue",
+    {
+     "id": "b"
+    }
+   ],
+   [
+    "enqueue",
+    {
+     "id": "x",
+     "type": "autopilot"
+    }
+   ],
+   [
+    "pause",
+    {
+     "$now": 1000
+    }
+   ],
+   [
+    "pause",
+    {
+     "$now": 1000
+    }
+   ],
+   [
+    "isPaused"
+   ],
+   [
+    "getStats"
+   ],
+   [
+    "advance",
+    999
+   ],
+   [
+    "isPaused"
+   ],
+   [
+    "advance",
+    1
+   ],
+   [
+    "isPaused"
+   ],
+   [
+    "pause",
+    null
+   ],
+   [
+    "getStats"
+   ],
+   [
+    "resume"
+   ],
+   [
+    "resume"
+   ],
+   [
+    "freezeTask",
+    "a",
+    1
+   ],
+   [
+    "freezeTask",
+    "b"
+   ],
+   [
+    "freezeTask",
+    "zz"
+   ],
+   [
+    "freezeTask",
+    "a",
+    25
+   ],
+   [
+    "freezeTask",
+    "a",
+    0
+   ],
+   [
+    "peek"
+   ],
+   [
+    "pauseAutopilot",
+    {
+     "$now": 500
+    }
+   ],
+   [
+    "admitTask",
+    "x"
+   ],
+   [
+    "peek"
+   ],
+   [
+    "advance",
+    600
+   ],
+   [
+    "getQueueItems"
+   ],
+   [
+    "peek"
+   ],
+   [
+    "advance",
+    3600000
+   ],
+   [
+    "peek"
+   ],
+   [
+    "getQueueItems"
+   ],
+   [
+    "pauseAutopilot",
+    {
+     "$now": 100
+    }
+   ],
+   [
+    "pause",
+    {
+     "$now": 100
+    }
+   ],
+   [
+    "freezeTask",
+    "b",
+    0.5
+   ],
+   [
+    "advance",
+    2000000
+   ],
+   [
+    "dequeue"
+   ],
+   [
+    "getStats"
+   ]
+  ]
+ },
+ {
+  "name": "cooldown between tasks",
+  "options": {
+   "exclusiveTypes": [
+    "autopilot"
+   ]
+  },
+  "steps": [
+   [
+    "setTaskDelayMinutes",
+    "all",
+    0
+   ],
+   [
+    "setTaskDelayMinutes",
+    "all",
+    2
+   ],
+   [
+    "setTaskDelayMinutes",
+    "all",
+    2
+   ],
+   [
+    "getTaskDelayMinutes",
+    "all"
+   ],
+   [
+    "enqueue",
+    {
+     "id": "a"
+    }
+   ],
+   [
+    "enqueue",
+    {
+     "id": "b"
+    }
+   ],
+   [
+    "getTaskDelayUntil",
+    "all"
+   ],
+   [
+    "peek"
+   ],
+   [
+    "markStarted",
+    "a"
+   ],
+   [
+    "advance",
+    1000
+   ],
+   [
+    "markCompleted",
+    "a",
+    "ok"
+   ],
+   [
+    "peek"
+   ],
+   [
+    "getTaskDelayUntil",
+    "all"
+   ],
+   [
+    "getStats"
+   ],
+   [
+    "dequeue"
+   ],
+   [
+    "advance",
+    119000
+   ],
+   [
+    "peek"
+   ],
+   [
+    "advance",
+    1
+   ],
+   [
+    "peek"
+   ],
+   [
+    "markStarted",
+    "b"
+   ],
+   [
+    "markFailed",
+    "b",
+    "boom"
+   ],
+   [
+    "peek"
+   ],
+   [
+    "skipTaskDelay",
+    "all"
+   ],
+   [
+    "skipTaskDelay",
+    "all"
+   ],
+   [
+    "enqueue",
+    {
+     "id": "c"
+    }
+   ],
+   [
+    "peek"
+   ],
+   [
+    "setTaskDelayMinutes",
+    "all",
+    null
+   ],
+   [
+    "setTaskDelayMinutes",
+    "autopilot",
+    1
+   ],
+   [
+    "enqueue",
+    {
+     "id": "x1",
+     "type": "autopilot"
+    }
+   ],
+   [
+    "enqueue",
+    {
+     "id": "x2",
+     "type": "autopilot"
+    }
+   ],
+   [
+    "markStarted",
+    "c"
+   ],
+   [
+    "markCompleted",
+    "c"
+   ],
+   [
+    "getTaskDelayUntil",
+    "autopilot"
+   ],
+   [
+    "markStarted",
+    "x1"
+   ],
+   [
+    "advance",
+    10
+   ],
+   [
+    "markCompleted",
+    "x1"
+   ],
+   [
+    "getTaskDelayUntil",
+    "autopilot"
+   ],
+   [
+    "enqueue",
+    {
+     "id": "s1"
+    }
+   ],
+   [
+    "peek"
+   ],
+   [
+    "getStats"
+   ],
+   [
+    "advance",
+    30000
+   ],
+   [
+    "peek"
+   ],
+   [
+    "skipTaskDelay",
+    "autopilot"
+   ],
+   [
+    "peek"
+   ],
+   [
+    "markStarted",
+    "x2"
+   ],
+   [
+    "cancelTask",
+    "x2"
+   ],
+   [
+    "getTaskDelayUntil",
+    "autopilot"
+   ],
+   [
+    "getTaskDelayUntil",
+    "all"
+   ],
+   [
+    "setTaskDelayMinutes",
+    "all",
+    1441
+   ]
+  ]
+ },
+ {
+  "name": "paused repositories",
+  "options": {
+   "repoIdFromPayload": true
+  },
+  "steps": [
+   [
+    "enqueue",
+    {
+     "id": "a",
+     "payload": {
+      "repoId": "r1"
+     }
+    }
+   ],
+   [
+    "enqueue",
+    {
+     "id": "b",
+     "payload": {
+      "repoId": "r2"
+     }
+    }
+   ],
+   [
+    "enqueue",
+    {
+     "id": "c"
+    }
+   ],
+   [
+    "enqueue",
+    {
+     "id": "d",
+     "repoId": "r2",
+     "payload": {
+      "repoId": ""
+     }
+    }
+   ],
+   [
+    "pauseRepo",
+    "r1",
+    {
+     "taskId": "a",
+     "displayName": "A",
+     "failedAt": "then"
+    }
+   ],
+   [
+    "pauseRepo",
+    "r1"
+   ],
+   [
+    "isRepoPaused",
+    "r1"
+   ],
+   [
+    "getStats"
+   ],
+   [
+    "peek"
+   ],
+   [
+    "pauseRepo",
+    "r2"
+   ],
+   [
+    "peek"
+   ],
+   [
+    "dequeue"
+   ],
+   [
+    "peek"
+   ],
+   [
+    "dequeue"
+   ],
+   [
+    "getPausedRepos"
+   ],
+   [
+    "resumeRepo",
+    "r1"
+   ],
+   [
+    "resumeRepo",
+    "r1"
+   ],
+   [
+    "peek"
+   ],
+   [
+    "dequeue"
+   ],
+   [
+    "dequeue"
+   ]
+  ]
+ },
+ {
+  "name": "repo pause without a classifier is ignored",
+  "steps": [
+   [
+    "enqueue",
+    {
+     "id": "a",
+     "repoId": "r1"
+    }
+   ],
+   [
+    "pauseRepo",
+    "r1"
+   ],
+   [
+    "peek"
+   ],
+   [
+    "dequeue"
+   ]
+  ]
+ },
+ {
+  "name": "implement-plan gates serialize chains per repository",
+  "options": {
+   "repoIdFromPayload": true
+  },
+  "steps": [
+   [
+    "enqueue",
+    {
+     "id": "g1",
+     "repoId": "r1",
+     "config": {
+      "prGate": {
+       "chainId": "c1",
+       "autoMerge": true
+      }
+     }
+    }
+   ],
+   [
+    "getRepoGates"
+   ],
+   [
+    "enqueue",
+    {
+     "id": "n1",
+     "repoId": "r1"
+    }
+   ],
+   [
+    "enqueue",
+    {
+     "id": "g2",
+     "repoId": "r1",
+     "config": {
+      "prGate": {
+       "chainId": "c2",
+       "autoMerge": true
+      }
+     }
+    }
+   ],
+   [
+    "enqueue",
+    {
+     "id": "g2b",
+     "repoId": "r1",
+     "config": {
+      "prGate": {
+       "chainId": "c2",
+       "autoMerge": true
+      }
+     }
+    }
+   ],
+   [
+    "enqueue",
+    {
+     "id": "o1",
+     "repoId": "r2"
+    }
+   ],
+   [
+    "enqueue",
+    {
+     "id": "p1",
+     "payload": {
+      "repoId": "r1"
+     },
+     "repoId": "r9",
+     "config": {
+      "prGate": {
+       "chainId": "c3",
+       "autoMerge": true
+      }
+     }
+    }
+   ],
+   [
+    "peek"
+   ],
+   [
+    "markStarted",
+    "g1"
+   ],
+   [
+    "peek"
+   ],
+   [
+    "recordRepoGateBaseline",
+    "r1",
+    "c1",
+    "g1",
+    "abc"
+   ],
+   [
+    "recordRepoGateBaseline",
+    "r1",
+    "c9",
+    "g1",
+    "abc"
+   ],
+   [
+    "recordRepoGateCompletion",
+    "r1",
+    "c1",
+    "g1",
+    {
+     "endSha": "def",
+     "commitShas": [
+      "def"
+     ],
+     "outcome": "committed"
+    }
+   ],
+   [
+    "recordRepoGateSubmission",
+    "r1",
+    "c1",
+    {
+     "submissionStatus": "submitted",
+     "prNumber": 7
+    }
+   ],
+   [
+    "getRepoGate",
+    "r1"
+   ],
+   [
+    "releaseRepoGate",
+    "r1",
+    "c9"
+   ],
+   [
+    "releaseRepoGate",
+    "r1",
+    "c1"
+   ],
+   [
+    "getRepoGate",
+    "r1"
+   ],
+   [
+    "peek"
+   ],
+   [
+    "dequeue"
+   ],
+   [
+    "dequeue"
+   ],
+   [
+    "peek"
+   ],
+   [
+    "releaseRepoGate",
+    "r1"
+   ],
+   [
+    "getRepoGates"
+   ],
+   [
+    "peek"
+   ],
+   [
+    "releaseRepoGate",
+    "r1"
+   ],
+   [
+    "releaseRepoGate",
+    "r1"
+   ],
+   [
+    "peek"
+   ],
+   [
+    "releaseRepoGate",
+    "r1"
+   ]
+  ]
+ },
+ {
+  "name": "restored gate holds tasks",
+  "steps": [
+   [
+    "restoreRepoGate",
+    "r1",
+    {
+     "chainId": "c1",
+     "implementTaskId": "gone"
+    }
+   ],
+   [
+    "enqueue",
+    {
+     "id": "a",
+     "repoId": "r1"
+    }
+   ],
+   [
+    "enqueue",
+    {
+     "id": "b",
+     "repoId": "r1",
+     "config": {
+      "prGate": {
+       "chainId": "c1",
+       "autoMerge": true
+      }
+     }
+    }
+   ],
+   [
+    "enqueue",
+    {
+     "id": "c",
+     "repoId": "r1",
+     "config": {
+      "prGate": {
+       "chainId": "c2",
+       "autoMerge": true
+      }
+     }
+    }
+   ],
+   [
+    "peek"
+   ],
+   [
+    "dequeue"
+   ],
+   [
+    "peek"
+   ],
+   [
+    "releaseRepoGate",
+    "r1",
+    "c1"
+   ],
+   [
+    "getRepoGates"
+   ],
+   [
+    "peek"
+   ]
+  ]
+ },
+ {
+  "name": "same-conversation tasks run in admission order",
+  "options": {
+   "exclusiveTypes": [
+    "autopilot"
+   ]
+  },
+  "steps": [
+   [
+    "enqueue",
+    {
+     "id": "t1",
+     "processId": "P"
+    }
+   ],
+   [
+    "enqueue",
+    {
+     "id": "t2",
+     "processId": "P",
+     "priority": "high"
+    }
+   ],
+   [
+    "enqueue",
+    {
+     "id": "t3",
+     "processId": "P"
+    }
+   ],
+   [
+    "enqueue",
+    {
+     "id": "o",
+     "priority": "low"
+    }
+   ],
+   [
+    "peek"
+   ],
+   [
+    "moveToTop",
+    "t3"
+   ],
+   [
+    "peek"
+   ],
+   [
+    "markStarted",
+    "t1"
+   ],
+   [
+    "peek"
+   ],
+   [
+    "enqueue",
+    {
+     "id": "t4",
+     "processId": "P"
+    },
+    {
+     "beforeQueuedProcessTasks": true
+    }
+   ],
+   [
+    "getQueueItems"
+   ],
+   [
+    "markCompleted",
+    "t1"
+   ],
+   [
+    "peek"
+   ],
+   [
+    "cancelTask",
+    "t4"
+   ],
+   [
+    "getQueueItems"
+   ],
+   [
+    "peek"
+   ],
+   [
+    "enqueue",
+    {
+     "id": "t5",
+     "processId": "P",
+     "config": {}
+    }
+   ],
+   [
+    "enqueue",
+    {
+     "id": "t6",
+     "processId": "P",
+     "config": {
+      "processPredecessorId": "o"
+     }
+    }
+   ],
+   [
+    "getQueueItems"
+   ],
+   [
+    "markStarted",
+    "t2"
+   ],
+   [
+    "beginExecution",
+    {
+     "$task": "t2"
+    }
+   ],
+   [
+    "markCompleted",
+    "t2"
+   ],
+   [
+    "peek"
+   ],
+   [
+    "endExecution",
+    "t2"
+   ],
+   [
+    "peek"
+   ],
+   [
+    "enqueue",
+    {
+     "id": "t7",
+     "processId": "P"
+    },
+    {
+     "beforeQueuedProcessTasks": true
+    }
+   ],
+   [
+    "getQueueItems"
+   ],
+   [
+    "peek"
+   ]
+  ]
+ },
+ {
+  "name": "chat tasks own a derived conversation",
+  "steps": [
+   [
+    "enqueue",
+    {
+     "id": "c1",
+     "type": "chat"
+    }
+   ],
+   [
+    "enqueue",
+    {
+     "id": "f1",
+     "processId": "queue_c1"
+    }
+   ],
+   [
+    "enqueue",
+    {
+     "id": "p1",
+     "payload": {
+      "processId": "X"
+     }
+    }
+   ],
+   [
+    "enqueue",
+    {
+     "id": "f2",
+     "processId": "X"
+    }
+   ],
+   [
+    "enqueue",
+    {
+     "id": "f3",
+     "processId": "queue_c1"
+    },
+    {
+     "beforeQueuedProcessTasks": true
+    }
+   ],
+   [
+    "enqueue",
+    {
+     "id": "f4",
+     "processId": "Y"
+    },
+    {
+     "beforeQueuedProcessTasks": true
+    }
+   ],
+   [
+    "getQueueItems"
+   ],
+   [
+    "dequeue"
+   ],
+   [
+    "beginExecution",
+    {
+     "$task": "f2"
+    }
+   ],
+   [
+    "dequeue"
+   ],
+   [
+    "dequeue"
+   ],
+   [
+    "endExecution",
+    "f2"
+   ],
+   [
+    "dequeue"
+   ],
+   [
+    "dequeue"
+   ],
+   [
+    "dequeue"
+   ]
+  ]
+ },
+ {
+  "name": "reordering",
+  "steps": [
+   [
+    "enqueue",
+    {
+     "id": "a"
+    }
+   ],
+   [
+    "advance",
+    1
+   ],
+   [
+    "enqueue",
+    {
+     "id": "b"
+    }
+   ],
+   [
+    "advance",
+    1
+   ],
+   [
+    "enqueue",
+    {
+     "id": "c"
+    }
+   ],
+   [
+    "advance",
+    1
+   ],
+   [
+    "enqueue",
+    {
+     "id": "d",
+     "priority": "low"
+    }
+   ],
+   [
+    "moveToTop",
+    "c"
+   ],
+   [
+    "moveToTop",
+    "c"
+   ],
+   [
+    "moveToTop",
+    "zz"
+   ],
+   [
+    "moveUp",
+    "b"
+   ],
+   [
+    "moveUp",
+    "c"
+   ],
+   [
+    "moveDown",
+    "d"
+   ],
+   [
+    "moveDown",
+    "a"
+   ],
+   [
+    "moveToPosition",
+    "d",
+    0
+   ],
+   [
+    "moveToPosition",
+    "d",
+    0
+   ],
+   [
+    "moveToPosition",
+    "a",
+    99
+   ],
+   [
+    "moveToPosition",
+    "a",
+    -3
+   ],
+   [
+    "moveToPosition",
+    "zz",
+    1
+   ],
+   [
+    "getPosition",
+    "b"
+   ],
+   [
+    "getPosition",
+    "zz"
+   ],
+   [
+    "enqueue",
+    {
+     "id": "e",
+     "priority": "high"
+    }
+   ],
+   [
+    "getQueueItems"
+   ]
+  ]
+ },
+ {
+  "name": "lifecycle transitions",
+  "options": {
+   "maxHistorySize": 3
+  },
+  "steps": [
+   [
+    "enqueue",
+    {
+     "id": "a"
+    }
+   ],
+   [
+    "enqueue",
+    {
+     "id": "b"
+    }
+   ],
+   [
+    "enqueue",
+    {
+     "id": "c",
+     "config": {
+      "cancelRunning": false
+     }
+    }
+   ],
+   [
+    "enqueue",
+    {
+     "id": "d"
+    }
+   ],
+   [
+    "markStarted",
+    "a"
+   ],
+   [
+    "markStarted",
+    "a"
+   ],
+   [
+    "markRetry",
+    "a"
+   ],
+   [
+    "getQueueItems"
+   ],
+   [
+    "markStarted",
+    "a"
+   ],
+   [
+    "markRetry",
+    "a",
+    false
+   ],
+   [
+    "markFailed",
+    "a",
+    "bad"
+   ],
+   [
+    "markStarted",
+    "c"
+   ],
+   [
+    "cancelTask",
+    "c"
+   ],
+   [
+    "forceFailTask",
+    "c",
+    "stale"
+   ],
+   [
+    "forceFailTask",
+    "c"
+   ],
+   [
+    "requeueFromHistory",
+    "a"
+   ],
+   [
+    "requeueFromHistory",
+    "zz"
+   ],
+   [
+    "returnToHistory",
+    "a"
+   ],
+   [
+    "reActivate",
+    "a"
+   ],
+   [
+    "markCompleted",
+    "a",
+    1
+   ],
+   [
+    "requeueFromHistory",
+    "a"
+   ],
+   [
+    "reActivate",
+    "a"
+   ],
+   [
+    "markStarted",
+    "b"
+   ],
+   [
+    "forceFailRunning"
+   ],
+   [
+    "forceFailRunning"
+   ],
+   [
+    "removeTask",
+    "d"
+   ],
+   [
+    "removeTask",
+    "d"
+   ],
+   [
+    "enqueue",
+    {
+     "id": "e"
+    }
+   ],
+   [
+    "clear"
+   ],
+   [
+    "getStats"
+   ],
+   [
+    "removeHistoryEntry",
+    "e"
+   ],
+   [
+    "removeHistoryEntry",
+    "e"
+   ],
+   [
+    "getCompleted"
+   ],
+   [
+    "getFailed"
+   ],
+   [
+    "getCancelled"
+   ],
+   [
+    "clearHistory"
+   ],
+   [
+    "getTaskCounts"
+   ]
+  ]
+ },
+ {
+  "name": "admission limits",
+  "options": {
+   "maxQueueSize": 2,
+   "keepHistory": false
+  },
+  "steps": [
+   [
+    "enqueue",
+    {
+     "id": "a"
+    }
+   ],
+   [
+    "enqueue",
+    {
+     "id": "b"
+    }
+   ],
+   [
+    "enqueue",
+    {
+     "id": "c"
+    }
+   ],
+   [
+    "dequeue"
+   ],
+   [
+    "enqueue",
+    {
+     "id": "c"
+    }
+   ],
+   [
+    "enterDrainMode"
+   ],
+   [
+    "enterDrainMode"
+   ],
+   [
+    "isDraining"
+   ],
+   [
+    "enqueue",
+    {
+     "id": "d"
+    }
+   ],
+   [
+    "exitDrainMode"
+   ],
+   [
+    "exitDrainMode"
+   ],
+   [
+    "cancelTask",
+    "b"
+   ],
+   [
+    "getHistory"
+   ],
+   [
+    "reset"
+   ],
+   [
+    "getStats"
+   ]
+  ]
+ },
+ {
+  "name": "restored queue items keep their order",
+  "options": {
+   "exclusiveTypes": [
+    "autopilot"
+   ]
+  },
+  "steps": [
+   [
+    "restoreQueueItems",
+    [
+     {
+      "id": "r2",
+      "priority": "low",
+      "createdAt": 5
+     },
+     {
+      "kind": "pause-marker",
+      "id": "m1",
+      "createdAt": 1
+     },
+     {
+      "id": "r1",
+      "priority": "high",
+      "createdAt": 9,
+      "status": "running",
+      "frozen": true,
+      "frozenUntil": 1
+     }
+    ]
+   ],
+   [
+    "getQueueItems"
+   ],
+   [
+    "enqueue",
+    {
+     "id": "n",
+     "priority": "normal"
+    }
+   ],
+   [
+    "getQueueItems"
+   ],
+   [
+    "peek"
+   ],
+   [
+    "dequeue"
+   ],
+   [
+    "dequeue"
+   ],
+   [
+    "dequeue"
+   ],
+   [
+    "dequeue"
+   ]
+  ]
+ }
+]
