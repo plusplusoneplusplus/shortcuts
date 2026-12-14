@@ -15,6 +15,7 @@ export async function availableEffortTier(
     key: EffortTierDefaultKey,
     configured: StoredEffortTierEntry,
     explicitEffort?: string,
+    options: { deferMissingModels?: boolean } = {},
 ): Promise<StoredEffortTierEntry> {
     const action = `Choose an available model or update the '${key}' effort tier for '${provider}'.`;
     let models: Array<IModelInfo & { policy?: { state: string } }>;
@@ -35,6 +36,11 @@ export async function availableEffortTier(
         const efforts = getSupportedReasoningEfforts(model);
         if (candidate.reasoningEffort && !efforts?.some(e => e === candidate.reasoningEffort)) {continue;}
         return candidate;
+    }
+    // Admission can see an incomplete catalog during CLI startup or sign-in.
+    // Absence is inconclusive here; positive disabled/effort metadata remains authoritative.
+    if (options.deferMissingModels && candidates.every(entry => !entry || !models.some(model => model.id === entry.model))) {
+        return explicitEffort ? { ...configured, reasoningEffort: explicitEffort } : configured;
     }
     throw new Error(`No compatible Auto model is available for '${provider}' effort tier '${key}' (configured model '${configured.model}'). ${action}`);
 }

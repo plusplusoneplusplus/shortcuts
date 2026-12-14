@@ -596,7 +596,7 @@ export async function prepareTaskForEnqueue(
         const provider = resolveChatProvider(payload.provider) ?? ctx.getDefaultProvider?.() ?? 'copilot';
         const selected = await availableEffortTier(provider, tier, {
             model: input.config.model, reasoningEffort: input.config.reasoningEffort,
-        }, explicitEffort);
+        }, explicitEffort, { deferMissingModels: true });
         input.config.model = selected.model;
         (input.config as { reasoningEffort?: string }).reasoningEffort = selected.reasoningEffort ?? undefined;
     }

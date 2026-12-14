@@ -71,6 +71,19 @@ describe('availableEffortTier', () => {
         await prepareTaskForEnqueue(input, { getEffortTiersForProvider: () => ({ low: { model: 'gpt-5.6-terra' } }) });
         expect(input.config.model).toBe('gpt-6.1-terra');
     });
+    it.each([{ models: [] }, { models: [model('gpt-6.2-sol')] }])('admits the configured tier with an incomplete catalog: %j', async ({ models }) => {
+        listModels.mockResolvedValue(models);
+        const input: any = { type: 'chat', payload: { kind: 'chat', provider: 'copilot' }, config: { effortTier: 'low' } };
+        await prepareTaskForEnqueue(input, { getEffortTiersForProvider: () => ({ low: { model: 'gpt-5.6-terra', reasoningEffort: 'high' } }) });
+        expect(input.config.model).toBe('gpt-5.6-terra');
+        expect(input.config.reasoningEffort).toBe('high');
+        await expect(availableEffortTier('copilot', 'low', { model: 'gpt-5.6-terra' })).rejects.toThrow(/No compatible Auto model/);
+    });
+    it('still rejects explicit disabled tier choices at admission', async () => {
+        listModels.mockResolvedValue([model('gpt-6.1-terra', 'disabled')]);
+        const input: any = { type: 'chat', payload: { kind: 'chat', provider: 'copilot' }, config: { effortTier: 'low' } };
+        await expect(prepareTaskForEnqueue(input, {})).rejects.toThrow(/No compatible Auto model/);
+    });
     it('leaves explicit models untouched, including unavailable ones', async () => {
         const input: any = { type: 'chat', payload: { kind: 'chat', provider: 'copilot' }, config: { effortTier: 'low', model: 'explicit-model' } };
         await prepareTaskForEnqueue(input, {});
