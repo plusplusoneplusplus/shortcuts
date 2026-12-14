@@ -42,6 +42,7 @@ import {
 } from '../processes/record-pull-request-binding';
 import { isSandboxWorkspaceId, readSandboxRecordByWorkspace } from '../sandboxes/sandbox-service';
 import { sandboxRepoOriginId, selectSandboxPullRequestRepo } from '../sandboxes/sandbox-pr-repo';
+import { recordSandboxRepoPullRequest } from '../sandboxes/sandbox-pr-record';
 
 export const CREATE_PULL_REQUEST_TOOL_NAME = 'create_pull_request';
 
@@ -96,7 +97,7 @@ export function createCreatePullRequestTool(deps: CreatePullRequestToolDeps): { 
             + '`repository` as the sandbox repo\'s folder name instead (required when the sandbox has more than one writable repo). '
             + 'Use this ONLY when the user explicitly asks to create, open, or submit a '
             + 'PR — never on your own initiative. Do not open PRs any other way (CLI or API); this tool '
-            + 'is what links the PR to the chat. Two modes: pass `commits` (a SHA, a list of SHAs, or `A..B`) to '
+            + 'is what links the PR to the chat (and, in a sandbox chat, lets CoC close the sandbox once the PR merges). Two modes: pass `commits` (a SHA, a list of SHAs, or `A..B`) to '
             + 'cherry-pick those commits onto a fresh branch off origin/<base> in a temporary worktree (your checkout '
             + 'is untouched; any conflict aborts the whole run and reports the conflicting SHA — do NOT try to resolve '
             + 'it); or omit `commits` to open a PR from the current branch (pushed if needed). If the branch already '
@@ -151,12 +152,14 @@ export function createCreatePullRequestTool(deps: CreatePullRequestToolDeps): { 
             let repoRoot = deps.workingDirectory || workspace?.rootPath;
             /** Sandbox chats: the selected sandbox repo's origin, which no registered workspace carries. */
             let sandboxOriginId: string | undefined;
+            let sandboxRepoName: string | undefined;
             if (isSandboxWorkspaceId(deps.workspaceId)) {
                 const sandbox = await resolveSandboxTarget(deps, a.repository?.trim(), requested);
                 if (!sandbox.ok) return sandbox.failure;
                 // The sandbox root is a plain folder; Git runs only in the selected repo's worktree.
                 repoRoot = sandbox.root;
                 sandboxOriginId = sandbox.originId;
+                sandboxRepoName = sandbox.repoName;
             } else if (isRepoGroupWorkspaceId(deps.workspaceId)) {
                 try {
                     if (!workspace) throw new Error('The current project is not registered.');
@@ -211,6 +214,12 @@ export function createCreatePullRequestTool(deps: CreatePullRequestToolDeps): { 
                 return { success: false, code: 'command-failed', error: err instanceof Error ? err.message : String(err) };
             }
 
+            if (sandboxRepoName !== undefined) {
+                // The sandbox tracks this PR's state and closes itself once it merges or closes.
+                recordSandboxRepoPullRequest(deps.store, deps.workspaceId, sandboxRepoName,
+                    { url: result.url, id: result.id, draft: a.draft === true });
+            }
+
             let binding: RecordPullRequestBindingResult | undefined;
             try {
                 binding = sandboxOriginId !== undefined
@@ -260,7 +269,7 @@ export function createCreatePullRequestTool(deps: CreatePullRequestToolDeps): { 
 }
 
 type SandboxTarget =
-    | { ok: true; root: string; originId: string }
+    | { ok: true; root: string; originId: string; repoName: string }
     | { ok: false; failure: Record<string, unknown> & { success: false } };
 
 /**
@@ -300,5 +309,5 @@ async function resolveSandboxTarget(
         return { ok: false, failure: { success: false, code: 'invalid-repository',
             error: `The \`origin\` remote of sandbox repo ${JSON.stringify(repo.name)} no longer points at ${repo.url}.`, repository: repo.name } };
     }
-    return { ok: true, root, originId };
+    return { ok: true, root, originId, repoName: repo.name };
 }

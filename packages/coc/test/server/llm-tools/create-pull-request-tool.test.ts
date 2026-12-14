@@ -227,6 +227,14 @@ describe('create_pull_request tool', () => {
                 SANDBOX_WS, PROCESS_ID, ORIGIN_ID, '77')).resolves.toBeUndefined();
         });
 
+        it('records the PR on the sandbox repo so the sandbox can close once it merges', async () => {
+            const { tool } = makeTool();
+            expect(await invoke(tool, { title: 'Fix', draft: true })).toMatchObject({ success: true });
+            const saved = new DocumentCollection<any>(db, 'sandboxes').get('_server', 'sb1');
+            expect(saved.repos[0].pullRequest).toMatchObject({ url: RESULT.url, id: RESULT.id, state: 'draft' });
+            expect(saved.repos[1].pullRequest).toBeUndefined();
+        });
+
         it('requires a repository when the sandbox has several writable repos', async () => {
             repoDir('tiptap-kit', TIPTAP_URL);
             record.repos.push(sandboxRepo('tiptap-kit', TIPTAP_URL));

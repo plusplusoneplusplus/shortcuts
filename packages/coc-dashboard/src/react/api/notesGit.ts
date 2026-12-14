@@ -36,7 +36,7 @@ const STATUS_LETTER: Partial<Record<FileStatus, string>> = {
 /** Longest named checkpoint, as the server's old save-checkpoint route allowed. */
 export const MAX_CHECKPOINT_NAME = 200;
 
-function targetOf(client: CocClient): { apiBase: string; fetch?: (url: string, init?: RequestInit) => Promise<Response> } {
+export function targetOf(client: CocClient): { apiBase: string; fetch?: (url: string, init?: RequestInit) => Promise<Response> } {
     const { baseUrl, apiBasePath, fetch } = client.options;
     return { apiBase: `${baseUrl ?? ''}${apiBasePath ?? '/api'}`, fetch };
 }
