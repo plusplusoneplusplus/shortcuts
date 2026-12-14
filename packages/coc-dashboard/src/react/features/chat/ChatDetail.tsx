@@ -54,7 +54,8 @@ import { deriveOpenCanvasMemory, type OpenCanvasMemory } from './openCanvasMemor
 import { WhisperDiffDock, useWhisperDiffPanelState, useWhisperDiffState, WHISPER_DIFF_EVENT } from './whisper-diff';
 import type { WhisperDiffOpenContext } from './conversation/tool-calls/WhisperCollapsedGroup';
 import { useUnifiedPanelHostForChat } from '../repo-detail/unified-right-panel/unifiedPanelHost';
-import { usePanelExplorerToggle } from '../repo-detail/unified-right-panel/usePanelExplorerToggle';
+import { setWorkspaceDockOpen, useWorkspaceDockToggle } from '../repo-detail/WorkspaceDockToggle';
+import { useUnifiedPanelTree } from '../repo-detail/unified-right-panel/unifiedPanelTree';
 import { openUnifiedPanelTab } from '../repo-detail/unified-right-panel/unifiedPanelOpen';
 import { publishUnifiedCanvasEvent, routeUnifiedCanvasUpdate } from '../repo-detail/unified-right-panel/unifiedCanvasEvents';
 import { publishUnifiedChatCanvasActions, withdrawUnifiedChatCanvasActions, type UnifiedChatCanvasActions } from '../repo-detail/unified-right-panel/unifiedChatCanvasActions';
@@ -103,6 +104,7 @@ import { useProviderReasoningEfforts } from '../../hooks/useProviderReasoningEff
 import { useProviderEffortTiers } from '../../hooks/useProviderEffortTiers';
 import type { EffortTierKey } from '../../hooks/useProviderEffortTiers';
 import type { CustomModelEffort } from './EffortTierSelector';
+import { ORCHESTRATOR_EFFORT_NOTE } from './orchestratorEffort';
 import { resolveEffortTier, resolveEffectiveTier } from '../../utils/resolveEffortTier';
 import { deriveEffort } from '../../utils/effortUtils';
 import { RalphStartPanel, type RalphLaunchedSession } from './RalphStartPanel';
@@ -212,8 +214,6 @@ export interface ChatDetailProps {
      * existing consumers are unchanged.
      */
     hideHeader?: boolean;
-    /** A link before the header's title, as "<label> / <title>" (a project thread's way back to its project). */
-    headerCrumb?: { label: string; href: string };
     /**
      * Publishes the conversation metadata the built-in header would have
      * rendered, so hosts that pass `hideHeader` can render the shared "i"
@@ -244,7 +244,7 @@ export interface ChatDetailProps {
     fileLinksCover?: boolean;
 }
 
-export function ChatDetail({ taskId, onBack, workspaceId, sourceSelectionId, sourceBaseUrl, isPopOut = false, openNotePath, variant = 'inline', standalone = false, title, hideModeSelector = false, allowedModes, readOnly = false, pendingPrefix, onClearPendingPrefix, onProcessLoaded, onStartFreshSameContext, startingFreshSameContext = false, searchHighlightQuery, targetTurnIndex, hideHeader = false, headerCrumb, onHeaderMetadataChange, hidePlanBanners = false, onNotFound, fileLinksCover = false }: ChatDetailProps) {
+export function ChatDetail({ taskId, onBack, workspaceId, sourceSelectionId, sourceBaseUrl, isPopOut = false, openNotePath, variant = 'inline', standalone = false, title, hideModeSelector = false, allowedModes, readOnly = false, pendingPrefix, onClearPendingPrefix, onProcessLoaded, onStartFreshSameContext, startingFreshSameContext = false, searchHighlightQuery, targetTurnIndex, hideHeader = false, onHeaderMetadataChange, hidePlanBanners = false, onNotFound, fileLinksCover = false }: ChatDetailProps) {
     // Per-clone REST client (AC-07): a remote clone's chat reads/writes go to its
     // own server; a local clone keeps the default origin client. All process/
     // queue/notes/canvas/skill calls below are scoped to this chat's workspace.
@@ -1888,13 +1888,25 @@ export function ChatDetail({ taskId, onBack, workspaceId, sourceSelectionId, sou
 
     // The dock host owns the panel scope (a group id for repo-group chats).
     // Outside that host, keep the source-canvas tree for mobile and embedded chats.
-    const panelExplorer = usePanelExplorerToggle(unifiedPanelHost?.workspaceId ?? '');
+    const explorerDock = useWorkspaceDockToggle(unifiedPanelHost?.workspaceId ?? '');
+    const explorerTree = useUnifiedPanelTree(unifiedPanelHost?.workspaceId ?? '');
     const sourceExplorerOpen = sourceCanvas.isOpen && sourceCanvasFileRef?.kind === 'dir';
-    const explorerOpen = unifiedPanelHost ? panelExplorer.open : sourceExplorerOpen;
+    const explorerOpen = unifiedPanelHost
+        ? explorerDock.isOpen && explorerDock.mode === 'explorer' && explorerTree.state.open
+        : sourceExplorerOpen;
     const canOpenExplorer = !!workspaceId;
     const handleToggleExplorer = useCallback(() => {
         if (unifiedPanelHost) {
-            panelExplorer.toggle();
+            if (explorerOpen) {
+                explorerTree.setOpen(false);
+            } else {
+                if (!explorerDock.isOpen || explorerDock.mode !== 'explorer') {
+                    explorerDock.selectMode('explorer');
+                }
+                explorerTree.setOpen(true);
+                // A reveal, so a host that owns the panel (the Projects view) shows it.
+                setWorkspaceDockOpen(unifiedPanelHost.workspaceId, true);
+            }
             return;
         }
         if (sourceExplorerOpen) {
@@ -1906,7 +1918,7 @@ export function ChatDetail({ taskId, onBack, workspaceId, sourceSelectionId, sou
             kind: 'dir',
             wsId: workspaceId,
         });
-    }, [unifiedPanelHost, panelExplorer, sourceExplorerOpen, sourceCanvas, workspaceRootPath, workspaceId]);
+    }, [unifiedPanelHost, explorerOpen, explorerTree, explorerDock, sourceExplorerOpen, sourceCanvas, workspaceRootPath, workspaceId]);
 
     // Transient read-only whisper diff: a full-height sibling column on desktop,
     // a full-height BottomSheet on mobile. Mutually exclusive with the agent
@@ -2652,7 +2664,6 @@ export function ChatDetail({ taskId, onBack, workspaceId, sourceSelectionId, sou
         <div className="flex-1 flex flex-col min-h-0" data-testid="activity-chat-detail" {...(workspaceId ? { 'data-ws-id': workspaceId } : {})}>
             {!hideHeader && (
                 <ChatHeader
-                    crumb={headerCrumb}
                     task={task}
                     metadataProcess={headerMetadata.metadataProcess}
                     planPath={effectivePlanPath}
@@ -3027,6 +3038,7 @@ export function ChatDetail({ taskId, onBack, workspaceId, sourceSelectionId, sou
                     effortOverride={effortOverride}
                     effortOptions={effortOptions}
                     effortDisabled={effortPickerDisabled}
+                    fixedEffortNote={isProjectOrchestrator ? ORCHESTRATOR_EFFORT_NOTE : undefined}
                     onEffortChange={handleEffortChange}
                     useEffortTierMode={useFollowUpEffortTierMode}
                     effortTierMap={followUpEffortTierMap}

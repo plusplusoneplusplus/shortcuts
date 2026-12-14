@@ -11,12 +11,11 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { useRef } from 'react';
 
-const { getSelectionMock, fetchApiMock, requestForWorkspaceMock, enabledMock, geomMock } = vi.hoisted(() => ({
+const { getSelectionMock, fetchApiMock, requestForWorkspaceMock, enabledMock } = vi.hoisted(() => ({
     getSelectionMock: vi.fn(),
     fetchApiMock: vi.fn(),
     requestForWorkspaceMock: vi.fn(),
     enabledMock: vi.fn(() => true),
-    geomMock: vi.fn(() => null as unknown),
 }));
 
 vi.mock('../../../src/react/features/chat/quick-ask/quick-ask-selection', () => ({
@@ -36,9 +35,6 @@ vi.mock('../../../src/react/repos/cloneRegistry', async importOriginal => ({
 }));
 vi.mock('../../../src/react/hooks/feature-flags/useQuickAskSidenotesEnabled', () => ({
     useQuickAskSidenotesEnabled: () => enabledMock(),
-}));
-vi.mock('../../../src/react/features/notes/editor/extensions/paperAnchorGeometry', () => ({
-    extractPaperRectAnchor: (...args: unknown[]) => geomMock(...(args as [])),
 }));
 
 import { PdfQuickAskLayer }
@@ -61,14 +57,10 @@ function Harness({
     workspaceId = 'ws-1',
     omitWorkspace = false,
     pdfUrl,
-    notePath,
-    noteRoot,
 }: {
     workspaceId?: string;
     omitWorkspace?: boolean;
     pdfUrl?: string;
-    notePath?: string | null;
-    noteRoot?: string;
 }) {
     const ref = useRef<HTMLDivElement>(null);
     return (
@@ -78,8 +70,6 @@ function Harness({
                 containerRef={ref as unknown as React.RefObject<HTMLElement | null>}
                 workspaceId={omitWorkspace ? undefined : workspaceId}
                 pdfUrl={pdfUrl}
-                getNotePath={() => notePath}
-                getNoteRoot={() => noteRoot}
             />
         </div>
     );
@@ -96,8 +86,6 @@ beforeEach(() => {
         (_workspaceId: unknown, path: string, opts?: RequestInit) => fetchApiMock(path, opts));
     enabledMock.mockReset();
     enabledMock.mockReturnValue(true);
-    geomMock.mockReset();
-    geomMock.mockReturnValue(null);
 });
 
 afterEach(() => {
@@ -116,11 +104,11 @@ async function raisePill() {
 }
 
 describe('PdfQuickAskLayer — AC-01 pill + Cmd/Ctrl+J', () => {
-    it('revokes pending persistence when the same workspace clone endpoint changes', async () => {
+    it('revokes a pending answer when the same workspace clone endpoint changes', async () => {
         registerCloneBaseUrls([{ workspaceId: 'ws-1', baseUrl: 'https://clone-a.example', serverId: 'server' }]);
         let answer!: (value: { answer: string }) => void;
         fetchApiMock.mockImplementationOnce(() => new Promise(resolve => { answer = resolve; }));
-        render(<Harness pdfUrl="paper.pdf" notePath="paper.md" />);
+        render(<Harness pdfUrl="paper.pdf" />);
         fireEvent.keyDown(document, { key: 'j', ctrlKey: true });
         fireEvent.keyDown(field(), { key: 'Enter' });
         const signal = fetchApiMock.mock.calls[0][1].signal as AbortSignal;
@@ -131,40 +119,28 @@ describe('PdfQuickAskLayer — AC-01 pill + Cmd/Ctrl+J', () => {
         expect(screen.queryByTestId('quick-ask-popover')).toBeNull();
     });
 
-    it('drops old-owner answers and persistence when the workspace changes', async () => {
+    it('drops old-owner answers when the workspace changes', async () => {
         let answer!: (value: { answer: string }) => void;
         fetchApiMock.mockImplementationOnce(() => new Promise(resolve => { answer = resolve; }));
-        const { rerender } = render(<Harness workspaceId="workspace-a" pdfUrl="paper.pdf" notePath="paper.md" />);
+        const { rerender } = render(<Harness workspaceId="workspace-a" pdfUrl="paper.pdf" />);
         fireEvent.keyDown(document, { key: 'j', ctrlKey: true });
         fireEvent.keyDown(field(), { key: 'Enter' });
         const signal = fetchApiMock.mock.calls[0][1].signal as AbortSignal;
-        rerender(<Harness workspaceId="workspace-b" pdfUrl="paper.pdf" notePath="paper.md" />);
+        rerender(<Harness workspaceId="workspace-b" pdfUrl="paper.pdf" />);
         expect(signal.aborted).toBe(true);
         expect(screen.queryByTestId('quick-ask-popover')).toBeNull();
         await act(async () => { answer({ answer: 'Old owner answer' }); });
         expect(fetchApiMock).toHaveBeenCalledOnce();
     });
 
-    it('preserves write-time note path/root getters when the current paper remains mounted', async () => {
-        let answer!: (value: { answer: string }) => void;
-        fetchApiMock.mockImplementationOnce(() => new Promise(resolve => { answer = resolve; }));
-        fetchApiMock.mockResolvedValueOnce({ annotation: { id: 'annotation' } });
-        const { rerender } = render(<Harness pdfUrl="paper.pdf" notePath="first.md" noteRoot="first-root" />);
-        fireEvent.keyDown(document, { key: 'j', ctrlKey: true });
-        fireEvent.keyDown(field(), { key: 'Enter' });
-        rerender(<Harness pdfUrl="paper.pdf" notePath="current.md" noteRoot="current-root" />);
-        await act(async () => { answer({ answer: 'Paper answer' }); });
-        expect(JSON.parse(fetchApiMock.mock.calls[1][1].body)).toMatchObject({ path: 'current.md', root: 'current-root' });
-    });
-
     it('cancels pending answers when the PDF changes or the layer unmounts', async () => {
         let answer!: (value: { answer: string }) => void;
         fetchApiMock.mockImplementationOnce(() => new Promise(resolve => { answer = resolve; }));
-        const { rerender, unmount } = render(<Harness pdfUrl="first.pdf" notePath="paper.md" />);
+        const { rerender, unmount } = render(<Harness pdfUrl="first.pdf" />);
         fireEvent.keyDown(document, { key: 'j', ctrlKey: true });
         fireEvent.keyDown(field(), { key: 'Enter' });
         const firstSignal = fetchApiMock.mock.calls[0][1].signal as AbortSignal;
-        rerender(<Harness pdfUrl="second.pdf" notePath="paper.md" />);
+        rerender(<Harness pdfUrl="second.pdf" />);
         expect(firstSignal.aborted).toBe(true);
         await act(async () => { answer({ answer: 'First PDF answer' }); });
         expect(fetchApiMock).toHaveBeenCalledOnce();
@@ -282,198 +258,17 @@ describe('PdfQuickAskLayer — AC-02/AC-03/AC-04 ask → answer', () => {
     });
 });
 
-describe('PdfQuickAskLayer — Goal 2 persistence (write path)', () => {
-    const RECT_ANCHOR = { page: 3, rects: [{ x: 0.1, y: 0.2, width: 0.3, height: 0.02 }] };
-
-    /** Drive pill → input → submit and wait for the answer to render. */
-    async function askAndAnswer(props: Parameters<typeof Harness>[0]) {
-        render(<Harness {...props} />);
-        await raisePill();
-        fireEvent.click(screen.getByTestId('quick-ask-pill'));
-        fireEvent.keyDown(field(), { key: 'Enter' });
-        await waitFor(() => expect(screen.getByTestId('quick-ask-popover-answer')).toBeInTheDocument());
-    }
-
-    it('persists a dual-anchor annotation to the sidecar after the answer resolves', async () => {
-        geomMock.mockReturnValue(RECT_ANCHOR);
+describe('PdfQuickAskLayer — nothing is saved', () => {
+    it('makes only the answer request and offers no whole-paper toggle', async () => {
         fetchApiMock.mockResolvedValueOnce({ answer: 'A bandwidth-optimal collective.', model: 'm1' });
-        fetchApiMock.mockResolvedValueOnce({ annotation: { id: 'a1' } });
-
-        await askAndAnswer({ pdfUrl: 'paper.pdf', notePath: 'notes/paper.md', noteRoot: 'r1' });
-
-        // Two calls: the stateless answer, then the sidecar persist.
-        await waitFor(() => expect(fetchApiMock).toHaveBeenCalledTimes(2));
-        const [path, opts] = fetchApiMock.mock.calls[1];
-        expect(path).toBe('/api/workspaces/ws-1/notes/paper-annotations/annotation');
-        expect(opts.method).toBe('POST');
-        const body = JSON.parse(opts.body);
-        expect(body.path).toBe('notes/paper.md');
-        expect(body.root).toBe('r1');
-        expect(body.annotation).toEqual({
-            pdfUrl: 'paper.pdf',
-            quote: {
-                selectedText: 'ring all-reduce',
-                contextBefore: 'the paper describes a ',
-                contextAfter: ' communication pattern',
-            },
-            position: RECT_ANCHOR,
-            question: undefined,
-            answer: 'A bandwidth-optimal collective.',
-            model: 'm1',
-        });
-    });
-
-    it('omits position when no geometric anchor could be captured', async () => {
-        geomMock.mockReturnValue(null);
-        fetchApiMock.mockResolvedValueOnce({ answer: 'A.', model: 'm1' });
-        fetchApiMock.mockResolvedValueOnce({ annotation: { id: 'a2' } });
-
-        await askAndAnswer({ pdfUrl: 'paper.pdf', notePath: 'notes/paper.md' });
-
-        await waitFor(() => expect(fetchApiMock).toHaveBeenCalledTimes(2));
-        const body = JSON.parse(fetchApiMock.mock.calls[1][1].body);
-        expect(body.annotation.position).toBeUndefined();
-    });
-
-    it('does NOT persist when the note path is absent (no persistence context)', async () => {
-        geomMock.mockReturnValue(RECT_ANCHOR);
-        fetchApiMock.mockResolvedValueOnce({ answer: 'A.', model: 'm1' });
-
-        await askAndAnswer({ pdfUrl: 'paper.pdf', notePath: null });
-
-        // Only the answer call fires; no sidecar write without a note path.
-        await new Promise(r => setTimeout(r, 0));
-        expect(fetchApiMock).toHaveBeenCalledTimes(1);
-        expect(fetchApiMock.mock.calls[0][0]).toBe('/api/quick-ask/answer?workspace=ws-1');
-    });
-
-    it('does NOT persist when pdfUrl is absent', async () => {
-        geomMock.mockReturnValue(RECT_ANCHOR);
-        fetchApiMock.mockResolvedValueOnce({ answer: 'A.', model: 'm1' });
-
-        await askAndAnswer({ notePath: 'notes/paper.md' });
-
-        await new Promise(r => setTimeout(r, 0));
-        expect(fetchApiMock).toHaveBeenCalledTimes(1);
-    });
-
-    it('keeps showing the answer even if the sidecar write fails', async () => {
-        geomMock.mockReturnValue(RECT_ANCHOR);
-        fetchApiMock.mockResolvedValueOnce({ answer: 'still here', model: 'm1' });
-        fetchApiMock.mockRejectedValueOnce(new Error('disk full'));
-
-        await askAndAnswer({ pdfUrl: 'paper.pdf', notePath: 'notes/paper.md' });
-
-        expect(screen.getByTestId('quick-ask-popover-answer').textContent).toContain('still here');
-    });
-
-    it('a follow-up on a fresh paper ask PATCHes the accumulated turns onto the created annotation (AC-03)', async () => {
-        geomMock.mockReturnValue(RECT_ANCHOR);
-        fetchApiMock.mockResolvedValueOnce({ answer: 'A bandwidth-optimal collective.', model: 'm1' }); // turn 0 answer
-        fetchApiMock.mockResolvedValueOnce({ annotation: { id: 'srv-1' } }); // create POST → server id
-
-        await askAndAnswer({ pdfUrl: 'paper.pdf', notePath: 'notes/paper.md', noteRoot: 'r1' });
-
-        const input = await screen.findByTestId('quick-ask-reply-input');
-        fetchApiMock.mockResolvedValueOnce({ answer: 'e.g. NCCL uses it.', model: 'm1' }); // follow-up answer
-        fetchApiMock.mockResolvedValueOnce({ annotation: { id: 'srv-1' } }); // the PATCH turns response
-        fireEvent.change(input, { target: { value: 'an example?' } });
-        fireEvent.keyDown(input, { key: 'Enter' });
-
-        // The follow-up re-persists the whole thread onto the annotation created
-        // by turn 0 — via the PATCH `turns` route keyed on the server id.
-        await waitFor(() => {
-            const patch = fetchApiMock.mock.calls.find(
-                ([p, o]) => (o as RequestInit | undefined)?.method === 'PATCH'
-                    && String(p).includes('/paper-annotations/annotation/srv-1'));
-            expect(patch).toBeTruthy();
-        });
-        const patch = fetchApiMock.mock.calls.find(
-            ([p, o]) => (o as RequestInit | undefined)?.method === 'PATCH'
-                && String(p).includes('/paper-annotations/annotation/srv-1'))!;
-        const pbody = JSON.parse(String((patch[1] as RequestInit).body));
-        expect(pbody.path).toBe('notes/paper.md');
-        expect(pbody.root).toBe('r1');
-        expect(pbody.turns).toEqual([
-            { answer: 'A bandwidth-optimal collective.' }, // turn 0 had no custom question
-            { question: 'an example?', answer: 'e.g. NCCL uses it.' },
-        ]);
-    });
-});
-
-describe('PdfQuickAskLayer — Goal 3 AC-04 "use full paper" toggle', () => {
-    /** A rendered cached-paper embed URL (ingested arXiv paper). */
-    const PAPER_URL = '/api/workspaces/ws-1/notes/image?path=' + encodeURIComponent('.papers/1802.05799.pdf');
-
-    async function openInput(props: Parameters<typeof Harness>[0]) {
-        render(<Harness {...props} />);
+        render(<Harness pdfUrl="/api/workspaces/ws-1/notes/image?path=.papers%2F1802.05799.pdf" />);
         await raisePill();
         fireEvent.click(screen.getByTestId('quick-ask-pill'));
-    }
-
-    it('offers the toggle only for a cached arXiv paper embed', async () => {
-        await openInput({ pdfUrl: PAPER_URL, notePath: 'notes/paper.md' });
-        expect(screen.getByTestId('quick-ask-full-paper-toggle')).toBeInTheDocument();
-    });
-
-    it('hides the toggle for a non-cached PDF (uploaded / hotlinked)', async () => {
-        await openInput({ pdfUrl: 'https://arxiv.org/pdf/1802.05799', notePath: 'notes/paper.md' });
         expect(screen.queryByTestId('quick-ask-full-paper-toggle')).toBeNull();
-    });
-
-    it('defaults OFF — a plain submit stays the cheap selection-only path', async () => {
-        fetchApiMock.mockResolvedValueOnce({ answer: 'A.', model: 'm1', usedFullPaper: false });
-        await openInput({ pdfUrl: PAPER_URL, notePath: 'notes/paper.md', noteRoot: 'r1' });
-
-        fireEvent.keyDown(field(), { key: 'Enter' });
-
-        const body = JSON.parse(fetchApiMock.mock.calls[0][1].body);
-        expect(body.useFullPaper).toBeUndefined();
-        expect(body.paperPath).toBeUndefined();
-        expect(body.root).toBeUndefined();
-    });
-
-    it('when toggled ON, POSTs useFullPaper + the cache relpath + root', async () => {
-        fetchApiMock.mockResolvedValueOnce({ answer: 'Grounded.', model: 'm1', usedFullPaper: true });
-        await openInput({ pdfUrl: PAPER_URL, notePath: 'notes/paper.md', noteRoot: 'r1' });
-
-        fireEvent.click(screen.getByTestId('quick-ask-full-paper-toggle'));
-        expect(screen.getByTestId('quick-ask-full-paper-toggle').getAttribute('aria-pressed')).toBe('true');
-        fireEvent.keyDown(field(), { key: 'Enter' });
-
-        const body = JSON.parse(fetchApiMock.mock.calls[0][1].body);
-        expect(body.useFullPaper).toBe(true);
-        expect(body.paperPath).toBe('.papers/1802.05799.pdf');
-        expect(body.root).toBe('r1');
-        // selection context still forwarded alongside.
-        expect(body.selectedText).toBe('ring all-reduce');
-    });
-
-    it('retry re-posts with the same full-paper grounding choice', async () => {
-        fetchApiMock.mockRejectedValueOnce(new Error('boom'));
-        await openInput({ pdfUrl: PAPER_URL, notePath: 'notes/paper.md', noteRoot: 'r1' });
-        fireEvent.click(screen.getByTestId('quick-ask-full-paper-toggle'));
-        fireEvent.keyDown(field(), { key: 'Enter' });
-        await waitFor(() => expect(screen.getByTestId('quick-ask-popover-error')).toBeInTheDocument());
-
-        fetchApiMock.mockResolvedValueOnce({ answer: 'recovered', model: 'm1', usedFullPaper: true });
-        fireEvent.click(screen.getByTestId('quick-ask-popover-retry'));
-        await waitFor(() => expect(screen.getByTestId('quick-ask-popover-answer')).toBeInTheDocument());
-
-        expect(JSON.parse(fetchApiMock.mock.calls[1][1].body).useFullPaper).toBe(true);
-    });
-
-    it('resets to OFF for the next question after one is asked', async () => {
-        fetchApiMock.mockResolvedValueOnce({ answer: 'A.', model: 'm1' });
-        await openInput({ pdfUrl: PAPER_URL, notePath: 'notes/paper.md' });
-        fireEvent.click(screen.getByTestId('quick-ask-full-paper-toggle'));
         fireEvent.keyDown(field(), { key: 'Enter' });
         await waitFor(() => expect(screen.getByTestId('quick-ask-popover-answer')).toBeInTheDocument());
-
-        // Open a fresh input: toggle should be back to off.
-        fireEvent.keyDown(document, { key: 'j', ctrlKey: true });
-        await waitFor(() => expect(screen.getByTestId('quick-ask-full-paper-toggle')).toBeInTheDocument());
-        expect(screen.getByTestId('quick-ask-full-paper-toggle').getAttribute('aria-pressed')).toBe('false');
+        expect(fetchApiMock).toHaveBeenCalledOnce();
+        expect(JSON.parse(fetchApiMock.mock.calls[0][1].body).useFullPaper).toBeUndefined();
     });
 });
 

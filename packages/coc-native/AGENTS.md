@@ -12,7 +12,7 @@ Rust/N-API capabilities for the CoC server. Two binaries: the main addon (`rust/
 - `sdks/` — git submodules [auth-sdk](https://github.com/plusplusoneplusplus/auth-sdk) and [messaging-sdk](https://github.com/plusplusoneplusplus/messaging-sdk), plus `sdks/addon/`. Each SDK repo owns its crates, its N-API bindings and TypeScript wrapper (`node/`, crates `auth-node` and `messaging-node`) and their tests. `sdks/addon/` is its own Cargo workspace: a `cdylib` that links both bindings crates into `coc-native-sdks.<triple>.node`; its `[patch]` makes the teams crate's git dependency on auth-sdk resolve to the submodule, so one `auth` is linked. `src/sdks.ts` hands that binary to both wrappers (`configureNativeAddon`) and re-exports their APIs. `npm run build:native` builds both addons; `build:native:core` and `build:native:sdks` build one each, and CI caches them separately. Change an SDK or its bindings with a PR in its repo, then bump the submodule here.
 - `messaging-connector` — Node-free common messaging contract and generated DTOs. messaging-sdk's `node/src/messaging.ts` supplies host lifecycle/deadline plumbing and lazy image wrappers; normalized inbound fields and failure evidence derive from generated DTOs. Messaging errors expose safe codes, delivery certainty, and explicit retry evidence; unknown delivery discards retry permission and retry delay. Request errors and observer events carry only the neutral failure DTO; host `onError` receives `MessagingError`. Rejected observers are contained without recursive error reporting, and revoked generations suppress late callback failures. Inbound metadata uses typed provider projections; WhatsApp preserves chat, participant, sender, and own-message evidence without passing SDK objects, URLs, or media keys. `coc-connector` consumes these types.
 - `whatsapp` — standalone provider with a `MessagingConnector` adapter, exposed through `NativeMessagingConnector`. The TypeScript WhatsApp facade provides `listGroups()` and `createGroup(name)` through `listTargets()` and `resolveTarget(name)`; group creation is a write with request-scoped cancellation and unknown-outcome retry suppression. `getMirrorAccountKey()` projects the opaque paired-account hash through the shared contract and facade; missing identity fails closed, and stop/disposal revoke access synchronously.
-- `rust/skiff/` — `skiff` helper; `src/windows/`, `src/macos/`, and `src/linux/` select the backend at compile time. Linux reports unavailable until WebKitGTK is implemented. The library exposes engine-neutral framing, cookie DTOs, history and download lifecycle. Disable default features for library-only use. Build scripts package `skiff.<triple>[.exe]`; CoC environment overrides stay in the Node loaders.
+- `sdks/skiff/` — git submodule [skiff](https://github.com/plusplusoneplusplus/skiff), the `skiff` browser helper, with its own lockfile and CI (not in the `rust/` workspace; the build scripts build it into `rust/target`). Change it with a PR in its repo, then bump the submodule here. `src/windows/`, `src/macos/`, and `src/linux/` select the backend at compile time. Linux reports unavailable until WebKitGTK is implemented. The library exposes engine-neutral framing, cookie DTOs, history and download lifecycle. Disable default features for library-only use. Build scripts package `skiff.<triple>[.exe]`; CoC environment overrides stay in the Node loaders.
 - `src/loader.ts` checks that the module loaded, not which exports it has. `src/<capability>.ts` is the type guard and `loadNative<X>()`. `src/native-bindings.ts` is generated. Do not edit it.
 - Adding a capability means `rust/core/src/<name>/`, `rust/napi/src/<name>.rs` registered in `lib.rs`, and `src/<name>.ts` re-exported from `src/index.ts`.
 
@@ -142,7 +142,7 @@ No JavaScript fallback. Root resolution and `localeCompare` sorting stay in Node
 
 ## Agent CLI transcripts
 
-Read-only. `readCopilotSessionState(dir, id)` reconstructs Copilot `events.jsonl`; `TranscriptStore` (`claude` or `codex`) walks a store, caches list metadata by mtime and size (LRU, default 2,000 files), reads one conversation, and scans `snippets`. Workspace scoping, filters, dedupe, sorting and paging stay in `packages/coc/src/server/native-copilot-sessions/`.
+Read-only. `readCopilotSessionState(dir, id)` reconstructs Copilot `events.jsonl`; `TranscriptStore` (`claude` or `codex`) walks a store, caches list metadata by mtime and size (LRU, default 2,000 files), reads one conversation, and scans `snippets`. No CoC server code calls these since the CLI Sessions browser was removed; the Rust `transcripts::json` helpers are shared by other modules.
 
 - Output is pinned to the TypeScript parsers it replaced: `test/fixtures/transcripts/golden.json`. A deliberate output change updates the golden in the same change; add a corpus file for every new edge case.
 - Values use `transcripts::json::Json`, not `serde_json::Value`: insertion-ordered keys and `Number.prototype.toString` printing keep stringified tool results identical to `JSON.stringify`. `float_roundtrip` keeps number parsing exact.
@@ -150,12 +150,21 @@ Read-only. `readCopilotSessionState(dir, id)` reconstructs Copilot `events.jsonl
 - Walks skip symlinks and visit names in byte order (libuv's sorted `readdir`). Snippet windows count UTF-16 code units of the full-string `to_lowercase`.
 - Conversations cross the boundary as JSON text; list metadata as N-API objects.
 
+## Skills
+
+`readSkillFolder(root)` lists one skills root; `readSkillDirectory(dir, name)` reads one skill; `parseSkillMd(text)` is synchronous. Which roots, precedence, dedup, `source` labels, usage order and the workspace cache stay in `packages/coc/src/server/skills/skill-handler.ts`.
+
+- Pinned to the TypeScript reader it replaced: `rust/core/tests/fixtures/skills/golden.json` (`generate-golden.cjs`) covers edge cases and every `SKILL.md` in the repository. Add a case for every new edge case.
+- No YAML parser, by design: the old regexes run on `regress` over UTF-16, so `\s`, `^`/`$` line terminators (`\u2028`, lone `\r`) and offsets match `RegExp`. A BOM hides the frontmatter, as before. The no-frontmatter fallback cuts at 97 UTF-16 units and may end in a lone surrogate, so results cross as JSON text.
+- Folder listing skips symlinks (on Windows every reparse point, as libuv's `Dirent` did) and follows them for `SKILL.md`, `references/`, `scripts/` and `readSkillDirectory`. Unix names are byte-sorted (libuv); file lists sort by UTF-16 units. A missing `SKILL.md` drops the entry; an unreadable one keeps it without fields.
+
 ## GitHub REST client
 
 `GitHubRestClient` (one per token and host) replaces `@octokit/rest` for `coc-git-providers`. Tokens come from the caller; account resolution stays in TypeScript. Requests run on napi's tokio runtime, not libuv workers. Transport is `reqwest` 0.12 on rustls with webpki roots, the SDK addon's stack.
 
 - `request(route, paramsJson)` takes an Octokit method name (`pulls.list`, table in `core/src/github/endpoints.rs`) or `'METHOD /path/{var}'`. `request.rs` ports `@octokit/endpoint` `merge`/`parse`: RFC 6570 path encoding, `encodeURIComponent` query in caller order with literal `+` in `q`, JSON body in caller order, `token`/`bearer` auth, and `fetch`'s `text/plain;charset=UTF-8` on an empty `PATCH`/`PUT`. Parameters are `transcripts::json::Json`, so key order survives.
 - HTTP failures resolve `ok: false`; the wrapper throws `GitHubRequestError` (`name: 'HttpError'`, Octokit's `status` and `message`, `response`, redacted `request`) plus `kind` (`unauthorized`, `forbidden`, `not-found`, `rate-limited`, `not-modified`, `http`, `network`) and `rateLimit`. A network failure is status 500 with no response. Only a bad route or non-object parameters rejects.
+- `graphql(query, optionsJson)` is `octokit.graphql` (`core/src/github/graphql.rs`): `{ query, variables }` built as `@octokit/graphql` does (option keys `method`/`baseUrl`/`url`/`headers`/`request`/`mediaType`/`operationName` stay options; `query`/`method`/`url` as variables reject with Octokit's message), posted through the same request path, `/api/v3` bases to `/api/graphql`. HTTP failures resolve as the REST error; a truthy `errors` member resolves as `graphqlError` (`Request failed due to following response errors:\n - ...`, request options, headers, body), thrown as `GitHubGraphqlResponseError` (`name: 'GraphqlResponseError'`, `errors`, `data`). A variable set to `undefined` is dropped by `JSON.stringify` before Rust sees it.
 - Paging and cancellation stay with the caller. Parity: `packages/coc-git-providers/test/github/native-rest-client.test.ts` against real Octokit; unit and fixture-server tests in `core/tests/github.rs`.
 
 ## Azure DevOps REST client
@@ -204,10 +213,20 @@ Batches dedupe and sort, at most 4,096 paths and 1 MiB of path bytes. Ingress ov
 - One referenced TSFN per process, released with the exit event, so a running shell keeps Node alive.
 - Env follows `node-pty`: `TERM` from `name`, `PWD` from `cwd`, and parent-terminal variables dropped when the env is `process.env`. ConPTY sideloads a `conpty.dll` only from the DLL search path; none ships, so Windows uses the inbox ConPTY.
 
+## Dev Tunnels
+
+`rust/core/src/devtunnel/` drives the `devtunnel` CLI for `packages/devtunnel`, which keeps its API and the host state machine (timers, reconnect episodes, notifications) and delegates the rest here.
+
+- Pinned to the TypeScript it replaced: `rust/core/tests/fixtures/devtunnel/golden.json` (from `generate-golden.cjs` over the pre-port build) covers port-list/show/host parsing, failure classification, the reconcile command sequence, CLI resolution, URLs, timing knobs, tunnel IDs and the config file bytes. Patterns run on `regress` so they stay the TypeScript regexes verbatim; ports are `f64`.
+- The reconcile is a sans-IO step machine (`devTunnelReconcileStep`): the caller runs each command, so injected runners keep working.
+- `runDevTunnelCli` never rejects. Missing binary is `spawnError.code: 'ENOENT'`; a timeout kills the tree with `SIGTERM` and appends `timed out after <n>s` to stderr; each stream caps at 1 MiB.
+- Children lead their own process group on Unix, so kills reach grandchildren. Windows hides the window and kills with `taskkill /T /F`. `.cmd` paths run through Rust's `cmd.exe` escaping. Process tests use a fake `devtunnel` script (`core/tests/devtunnel_process.rs`).
+- `NativeDevTunnelHost` holds a referenced TSFN until its exit, which comes last and once.
+
 ## Build / test
 
 - `npm run build -w packages/coc-native` — `tsc` only. Required before `coc` compiles.
-- `npm run build:native -w packages/coc-native` — addon, bindings, symbols LSP, and the platform webview helper.
+- `npm run build:native -w packages/coc-native` — addon, bindings, symbols LSP, and the platform webview helper. It first checks out any `sdks/` submodule a clone or pull left empty (`scripts/submodules.mjs`); one checked out at another commit is left alone.
 - `npm run ensure:native` — rebuilds when `rust/` is newer. Not part of `build`.
 - `cargo test --manifest-path packages/coc-native/rust/Cargo.toml -p coc-base`
 - `cargo test --manifest-path packages/coc-native/rust/Cargo.toml -p coc-native-core`

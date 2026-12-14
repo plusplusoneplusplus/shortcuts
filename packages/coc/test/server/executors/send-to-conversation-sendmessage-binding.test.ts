@@ -77,6 +77,21 @@ describe('send_to_conversation post-mode delivery binding (real ProcessMessageDe
         expect(proc.conversationTurns[0].content).toMatch(/follow up please$/);
     });
 
+    it('stores only the text of a message from another chat, never the mode notice', async () => {
+        const store = createMockProcessStore();
+        const sendMessage = createSendMessageCapability(store as any, makeBridge() as any);
+        await store.addProcess({
+            id: 'queue_thread', status: 'completed',
+            metadata: { type: 'chat', workspaceId: WS_ID, mode: 'ask' },
+            conversationTurns: [{ role: 'user', content: 'Look into it', timestamp: new Date(), turnIndex: 0, timeline: [] }],
+        } as any);
+        const relayFrom = { source: 'chat' as const, chatId: 'queue_orch', role: 'orchestrator' as const };
+        await sendMessage({ processId: 'queue_thread', content: 'Now fix it.', mode: 'autopilot', relayFrom } as any);
+        const proc = await store.getProcess('queue_thread') as any;
+        const turn = proc.conversationTurns.at(-1);
+        expect(turn).toMatchObject({ role: 'user', content: 'Now fix it.', turnSource: relayFrom });
+    });
+
     it('resolves a queue_-prefixed processId stored under its bare task id', async () => {
         const { store, tool } = setup();
         await store.addProcess({
@@ -157,7 +172,7 @@ describe('send_to_conversation post-mode delivery binding (real ProcessMessageDe
         expect(events).toEqual(expect.arrayContaining(['message-queued', 'message-steering']));
     });
 
-    it('queues the steer when the provider cannot steer (Codex, OpenCode, ACP) and reports it as queued', async () => {
+    it('queues the steer when the provider cannot steer (OpenCode, ACP) and reports it as queued', async () => {
         const bridge = {
             enqueue: vi.fn(async () => 'task-x'),
             findTaskByProcessId: vi.fn(() => ({ status: 'running' })),

@@ -43,11 +43,11 @@ import {
     updateRepoGroup,
     updateRepoGroupThreads,
     RepoGroupValidationError,
+    type RepoGroupMember,
     type RepoGroupSettingsUpdate,
 } from './repo-group-workspace';
 import { getRepoGroupAccess, withRepoGroupMutation } from './repo-group-exclusive-writer';
 import { registerProjectFilesRoutes } from './project-files-handler';
-import { registerProjectContextRoutes } from './project-context-handler';
 import { startSafePull, type SafePullDepsFactory, type SafePullResult } from '../git/safe-pull';
 import {
     buildRepoGroupChatFeed,
@@ -88,6 +88,16 @@ export interface RepoGroupRouteDeps {
     safePullDeps?: SafePullDepsFactory;
     /** A project was created, edited or deleted: re-run chat ownership (`project-chat-ownership.ts`). */
     onProjectsChanged?: () => void;
+}
+
+/** Project membership changes other server code makes through the same path as `PATCH /api/repo-groups/:id`. */
+export interface RepoGroupMembership {
+    /**
+     * Add an already-registered repo to a project and return the new members.
+     * Throws `RepoGroupValidationError` for an unknown, virtual or existing member,
+     * and an Error when the project does not exist.
+     */
+    addMember(groupId: string, workspaceId: string, options?: { readOnly?: boolean; description?: string }): Promise<RepoGroupMember[]>;
 }
 
 /** Members pulled at once by Pull all — bounds SSH/credential prompts and disk load. */
@@ -242,7 +252,7 @@ export function registerRepoGroupRoutes(
     store: ProcessStore,
     dataDir: string,
     deps: RepoGroupRouteDeps = {},
-): void {
+): RepoGroupMembership {
 
     routes.push({
         method: 'GET',
@@ -269,6 +279,15 @@ export function registerRepoGroupRoutes(
             action,
             timestamp: Date.now(),
         });
+    }
+
+    /** Shared by `PATCH /api/repo-groups/:id` and {@link RepoGroupMembership}: save, notify, return resolved members. */
+    async function applyUpdate(id: string, updates: Parameters<typeof updateRepoGroup>[3]) {
+        const updated = await updateRepoGroup(dataDir, store, id, updates, { exclusiveWriter: deps.getExclusiveWriterEnabled?.() === true });
+        if (!updated) return undefined;
+        broadcast(id, 'updated');
+        deps.onProjectsChanged?.();
+        return { updated, members: await resolveRepoGroupMembers(dataDir, store, id) };
     }
 
     routes.push({
@@ -544,7 +563,7 @@ export function registerRepoGroupRoutes(
             }
             try {
                 const id = decodeURIComponent(match![1]);
-                const updated = await updateRepoGroup(dataDir, store, id, {
+                const result = await applyUpdate(id, {
                     name: body.name,
                     members: body.members,
                     descriptions: body.descriptions,
@@ -559,13 +578,11 @@ export function registerRepoGroupRoutes(
                     usageLimitAutoRetry: body.usageLimitAutoRetry as boolean | null | undefined,
                     memberChatsInRepos: body.memberChatsInRepos as boolean | undefined,
                     environmentId: body.environmentId as string | null | undefined,
-                }, { exclusiveWriter: deps.getExclusiveWriterEnabled?.() === true });
-                if (!updated) {
+                });
+                if (!result) {
                     return handleAPIError(res, notFound('Project'));
                 }
-                broadcast(id, 'updated');
-                deps.onProjectsChanged?.();
-                const members = await resolveRepoGroupMembers(dataDir, store, id);
+                const { updated, members } = result;
                 sendJSON(res, 200, {
                     id, name: updated.name, members,
                     ...(updated.runOn ? { runOn: updated.runOn } : {}),
@@ -637,8 +654,20 @@ export function registerRepoGroupRoutes(
     });
 
     registerProjectFilesRoutes(routes, dataDir, id => broadcast(id, 'updated'));
-    registerProjectContextRoutes(routes, store, dataDir, id => {
-        broadcast(id, 'updated');
-        deps.onProjectsChanged?.();
-    });
+    return {
+        async addMember(groupId, workspaceId, options = {}) {
+            const current = readRepoGroup(dataDir, groupId);
+            if (!current) throw new Error('Project not found');
+            if (current.members.includes(workspaceId)) {
+                throw new RepoGroupValidationError(`"${workspaceId}" is already a member of this project`);
+            }
+            const result = await applyUpdate(groupId, {
+                members: [...current.members, workspaceId],
+                ...(options.readOnly !== undefined ? { readOnly: { [workspaceId]: options.readOnly } } : {}),
+                ...(options.description ? { descriptions: { [workspaceId]: options.description } } : {}),
+            });
+            if (!result) throw new Error('Project not found');
+            return result.members;
+        },
+    };
 }

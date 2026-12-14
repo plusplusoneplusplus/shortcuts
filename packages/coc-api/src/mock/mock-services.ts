@@ -15,6 +15,7 @@ import { snippetAround } from '../search';
 import { encodePairingQr } from '../pairing';
 import { ServerSchema, ServerService } from '../gen/coc/v1/server_pb';
 import { API_VERSION } from '../api-version';
+import { servedMethods } from '../methods';
 import { MessagingService } from '../gen/coc/v1/messaging_pb';
 import { createMockMessagingService, MockMessaging } from './mock-messaging';
 import { defaultMockData, type MockData } from './fixtures';
@@ -39,6 +40,8 @@ import { AdminService } from '../gen/coc/v1/admin_pb';
 import { createMockAdminService, defaultMockLogs } from './mock-admin';
 import { createMockSettingService, defaultMockSettingDefinitions } from './mock-settings';
 import { SettingService } from '../gen/coc/v1/setting_pb';
+import { CommentService } from '../gen/coc/v1/comment_pb';
+import { createMockCommentService } from './mock-comments';
 import { createMockRemoteServerService, defaultMockRemoteServers } from './mock-remote-servers';
 import { createMockProjectContext, defaultMockContext } from './mock-project-context';
 
@@ -134,9 +137,10 @@ function applyMask<T extends object>(target: T, source: T, mask: FieldMask | und
     }
 }
 
-function matches(chat: Chat, filter: { projectId: string; kinds: ChatKind[]; includeDone: boolean; allProjects: boolean; states: ChatState[]; includeArchived: boolean }): boolean {
+function matches(chat: Chat, filter: { projectId: string; kinds: ChatKind[]; includeDone: boolean; allProjects: boolean; states: ChatState[]; includeArchived: boolean; pinnedOnly?: boolean }): boolean {
     return (filter.allProjects || chat.projectId === filter.projectId)
         && (filter.includeArchived || !chat.archived)
+        && (!filter.pinnedOnly || chat.pinned)
         && (filter.kinds.length === 0 || filter.kinds.includes(chat.kind))
         && (filter.states.length === 0 || filter.states.includes(chat.state))
         && (filter.includeDone || chat.state !== ChatState.DONE);
@@ -246,6 +250,8 @@ export function createMockServices(options: MockServiceOptions = {}) {
     const startedAt = timestampFromDate(new Date());
     /** Replies, then sends the next queued message, as the server drains its queue. */
     const startReply = (chat: Chat, text: string) => {
+        // A new turn ends any usage-limit wait, as UsageLimitRetryService does.
+        if (chat.usageLimit) {store.touch(chat, { usageLimit: undefined });}
         void reply(store, chat, text, delayMs).then(() => {
             const next = chat.queued.shift();
             if (!next || !store.data.chats.includes(chat)) {return;}
@@ -275,8 +281,10 @@ export function createMockServices(options: MockServiceOptions = {}) {
         if (chat.state === ChatState.WORKING) {throw new ConnectError('the chat is working; stop it first', Code.FailedPrecondition);}
     };
 
+    /** The router the routes registered on, for Server.methods. */
+    let served: ConnectRouter | undefined;
     const server: ServiceImpl<typeof ServerService> = {
-        getServer: () => ({ server: create(ServerSchema, { name: options.name ?? 'Mock CoC', version: 'mock', identity: 'mock-server', startedAt, apiVersion: API_VERSION, usageLimitAutoRetry: true, dataDir: '/mock/.coc', configFilePath: '/mock/.coc/config.yaml' }) }),
+        getServer: () => ({ server: create(ServerSchema, { name: options.name ?? 'Mock CoC', version: 'mock', identity: 'mock-server', startedAt, apiVersion: API_VERSION, usageLimitAutoRetry: true, dataDir: '/mock/.coc', configFilePath: '/mock/.coc/config.yaml', methods: served ? servedMethods(served) : [] }) }),
     };
 
     const project: ServiceImpl<typeof ProjectService> = {
@@ -830,8 +838,10 @@ export function createMockServices(options: MockServiceOptions = {}) {
     const settings = createMockSettingService(defaultMockSettingDefinitions());
     const plugins = createMockPluginService(defaultMockPlugins());
     const environments = createMockEnvironmentService(defaultMockEnvironments());
+    const comments = createMockCommentService();
 
     const routes = (router: ConnectRouter) => {
+        served = router;
         router.service(MessagingService, messaging);
         router.service(AutomationService, automation);
         router.service(DocumentService, documents);
@@ -851,7 +861,8 @@ export function createMockServices(options: MockServiceOptions = {}) {
         router.service(SettingService, settings);
         router.service(PluginService, plugins);
         router.service(EnvironmentService, environments);
+        router.service(CommentService, comments);
     };
 
-    return { store, messaging: messagingState, routes, services: [ServerService, ProjectService, ProviderService, ChatService, DeviceService, DocumentService, AutomationService, RepoService, GitService, PullRequestService, WorkItemService, SkillService, SandboxService, RemoteServerService, AdminService, SettingService, PluginService, EnvironmentService, MessagingService] };
+    return { store, messaging: messagingState, routes, services: [ServerService, ProjectService, ProviderService, ChatService, DeviceService, DocumentService, AutomationService, RepoService, GitService, PullRequestService, WorkItemService, SkillService, SandboxService, RemoteServerService, AdminService, SettingService, PluginService, EnvironmentService, CommentService, MessagingService] };
 }

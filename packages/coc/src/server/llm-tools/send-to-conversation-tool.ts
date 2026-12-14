@@ -204,8 +204,12 @@ export interface SendToConversationRuntimeOptions {
     projectThreads?: ProjectThreadsCapability;
     /** A project's default model for threads its orchestrator starts (project settings). */
     projectThreadModel?: (projectId: string) => RepoGroupModelChoice | undefined;
+    /** Where a project's new threads run (its "Run chats on" server id); undefined = in the project folders. */
+    projectRunOn?: (projectId: string) => string | undefined;
     /** Reads and writes a project's instructions; powers the orchestrator's `update_project_instructions`. */
     projectInstructions?: import('./update-project-instructions-tool').ProjectInstructionsCapability;
+    /** Adds a registered repo to a project; powers the orchestrator's `add_project_repo`. */
+    projectMembership?: Pick<import('../workspaces/repo-group-handler').RepoGroupMembership, 'addMember'>;
     /** This machine and the registered remotes with sandbox capacity; powers `list_remote_servers`. */
     listServers?: () => Promise<import('../servers/server-list').ServerListRow[]>;
     /** Start a sandbox thread on this server (sandbox + first chat once ready); powers `/mcp` `send_message` for other servers. */
@@ -557,8 +561,14 @@ export function createSendToConversationTool(options: SendToConversationToolOpti
             if (args.repos !== undefined || args.server !== undefined) {
                 return startSandboxThread(args, content, { callerWorkspaceId, parentProcessId, runtime, provider, model, effortTier });
             }
-            const orchestratorThread = !args.workspaceId && !!callerWorkspaceId && !!parentProcessId
+            const fromOrchestrator = !!callerWorkspaceId && !!parentProcessId
                 && args.mode !== 'ralph' && !!(runtime?.projectThreads || runtime?.projectThreadModel) && await isOrchestratorProcess(store, parentProcessId, callerWorkspaceId);
+            // A local repo the orchestrator names still follows the project's "Run chats on"
+            // (projectThreads.start runs it in place when it is not a project repo);
+            // a remote or unknown target runs in place.
+            const mainWorkspaceId = fromOrchestrator && args.workspaceId
+                ? await resolveLocalWorkspaceId(store, directory, args.workspaceId) : undefined;
+            const orchestratorThread = fromOrchestrator && (!args.workspaceId || !!mainWorkspaceId);
             // A thread the orchestrator starts without naming a provider, model or
             // tier uses the project's default thread model (project settings).
             const projectModel = orchestratorThread && provider === undefined && !model && effortTier === undefined
@@ -581,6 +591,7 @@ export function createSendToConversationTool(options: SendToConversationToolOpti
                         ...(threadEffort ? { reasoningEffort: threadEffort } : {}),
                         ...(!threadModel && threadTier ? { effortTier: threadTier } : {}),
                         ...(typeof args.title === 'string' && args.title.trim() ? { title: args.title.trim() } : {}),
+                        ...(mainWorkspaceId ? { mainWorkspaceId } : {}),
                     });
                     if (thread) {
                         return {
@@ -591,7 +602,8 @@ export function createSendToConversationTool(options: SendToConversationToolOpti
                         };
                     }
                 } catch (error) {
-                    return { error: `Could not start the project thread: ${error instanceof Error ? error.message : String(error)}` };
+                    return { error: `Could not start the project thread: ${error instanceof Error ? error.message : String(error)}. `
+                        + 'Tell the user and ask before starting it on another machine or in place.' };
                 }
             }
             return createNewConversation({
@@ -973,7 +985,17 @@ export function buildChatTaskSpec(params: {
     };
 }
 
-type CreateTarget =
+/** The local workspace id `requested` names (id or repo name), or undefined. Never throws. */
+async function resolveLocalWorkspaceId(store: ProcessStore, directory: WorkspaceDirectory, requested: string): Promise<string | undefined> {
+    try {
+        const target = await resolveCreateTarget({ store, directory, requested });
+        return 'kind' in target && target.kind === 'local' ? target.workspaceId : undefined;
+    } catch {
+        return undefined;
+    }
+}
+
+export type CreateTarget =
     | { kind: 'local'; workspaceId: string }
     | { kind: 'remote'; serverId: string; workspaceId: string; cloneKey: string };
 
@@ -982,7 +1004,7 @@ type CreateTarget =
  * key → that remote; a registered local ID → local; otherwise a
  * case-insensitive repo name (exact, then `name@server`) over the directory.
  */
-async function resolveCreateTarget(params: {
+export async function resolveCreateTarget(params: {
     store: ProcessStore;
     directory: WorkspaceDirectory;
     requested?: string;

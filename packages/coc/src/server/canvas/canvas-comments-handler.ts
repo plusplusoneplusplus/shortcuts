@@ -1,6 +1,6 @@
 /**
- * Artifact comments: the `artifact` kind of the shared comment routes
- * (`server/comments/comment-routes.ts`). The target key is the record id of an
+ * Artifact comments: the `artifact` kind of CommentService
+ * (`server/comments/comment-ops.ts`). The target key is the record id of an
  * artifact or canvas; comments live in the record's `comments.json` (see
  * `CanvasCommentRepository`), so they move and are deleted with the record.
  *
@@ -10,7 +10,7 @@
  */
 
 import * as crypto from 'crypto';
-import { CommentRequestError, type CommentKindHandler } from '../comments/comment-routes';
+import { CommentRequestError, type CommentKindHandler } from '../comments/comment-ops';
 import { buildAIPrompt, buildEnrichedPrompt, DEFAULT_AI_COMMANDS } from '../tasks/comments/task-comments-ai';
 import { CanvasStore } from './canvas-store';
 import { isValidCanvasId, MAX_COMMENT_ANCHOR_LENGTH, MAX_COMMENT_BODY_LENGTH, type CanvasComment } from './canvas-types';

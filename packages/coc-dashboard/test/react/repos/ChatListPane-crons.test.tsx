@@ -24,7 +24,6 @@ vi.mock('../../../src/react/utils/config', () => ({
     isSchedulerDelayHintEnabled: () => false,
     isFeatureEnabled: () => false,
     isChatFoldersEnabled: () => false,
-    isNativeCliSessionsEnabled: () => false,
     isContainerMode: () => false,
     getApiBase: () => '',
     isRalphEnabled: () => false,

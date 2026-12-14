@@ -335,11 +335,11 @@ describe('runtime feature flags', () => {
         expect(flags.gitCommitLookupEnabled).toBe(false);
     });
 
-    it('exposes only the unified native CLI sessions runtime flag', () => {
+    it('has no native CLI sessions flags (the CLI Sessions browser was removed)', () => {
         const flags = buildRuntimeFeatures(DEFAULT_CONFIG) as Record<string, unknown>;
-        expect(flags.nativeCliSessionsEnabled).toBe(false);
+        expect(flags.nativeCliSessionsEnabled).toBeUndefined();
         expect(flags.nativeCopilotSessionsEnabled).toBeUndefined();
-        expect(ADMIN_SETTING_DEFINITIONS.some(def => def.key === 'features.nativeCopilotSessions')).toBe(false);
+        expect(ADMIN_SETTING_DEFINITIONS.some(def => def.key.startsWith('features.native'))).toBe(false);
     });
 
     it('registers browser control as live and default-off', () => {
@@ -1015,8 +1015,6 @@ describe('feature toggle settings-tab placement', () => {
         'features.chatScopedBrowserTabs': 'browser',
         'features.browserFavorites': 'browser',
         'features.browserSearchEngine': 'browser',
-        // Editors (functional editor behavior only)
-        'features.arxivPaperIngest': 'editors',
         // Connectors → Teams
         'features.teamsBridgeObservability': 'teams',
         'features.teamsAiAnswerRelay': 'teams',
@@ -1079,19 +1077,15 @@ describe('feature toggle settings-tab placement', () => {
         'voice.enabled': 'voice',
         'voice.engine': 'voice',
         'features.focusedDiff': 'features',
-        'features.nativeCliSessions': 'features',
         'features.adminMachineSwitch': 'features',
         'features.repoGroupExclusiveWriter': 'features',
     };
 
     const uiDefs = ADMIN_SETTING_DEFINITIONS.filter(d => d.ui);
 
-    // The Editors tab keeps only functional editor behavior; editor UI
-    // toggles moved to Appearance without changing keys, defaults, live
-    // runtime or opt-in badges.
-    it('keeps only functional editor settings on the Editors tab', () => {
-        const editorDefs = uiDefs.filter(d => getFeatureSettingTab(d) === 'editors');
-        expect(editorDefs.map(d => [d.key, d.ui!.group])).toEqual([['features.arxivPaperIngest', 'editorNotes']]);
+    // Editor UI toggles live on Appearance without changing keys, defaults,
+    // live runtime or opt-in badges.
+    it('keeps editor UI toggles on Appearance', () => {
         for (const key of ['features.explorerEditorTabs']) {
             const def = getAdminSettingDefinition(key)!;
             expect(def.ui).toMatchObject({ tab: 'appearance', group: 'editorFiles', badge: 'experimental' });
@@ -1099,7 +1093,6 @@ describe('feature toggle settings-tab placement', () => {
             expect(def.runtime, key).toBe('live');
             expect(buildRuntimeFeatureFlags({})[def.runtimeFlag!], key).toBe(true);
         }
-        expect(FEATURE_CARD_GROUPS.find(g => g.id === 'editorNotes')?.heading).toBe('Notes Editor');
     });
 
     // Appearance owns every UI-only toggle, grouped under three headings; each

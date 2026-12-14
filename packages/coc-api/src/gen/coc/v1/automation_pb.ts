@@ -12,7 +12,7 @@ import type { Message } from "@bufbuild/protobuf";
  * Describes the file coc/v1/automation.proto.
  */
 export const file_coc_v1_automation: GenFile = /*@__PURE__*/
-  fileDesc("Chdjb2MvdjEvYXV0b21hdGlvbi5wcm90bxIGY29jLnYxIi8KC0Nyb25UcmlnZ2VyEhIKCmV4cHJlc3Npb24YASABKAkSDAoEdGV4dBgCIAEoCSI8Cg9SZXBvRXZlbnRGaWx0ZXISDQoFZmllbGQYASABKAkSCgoCb3AYAiABKAkSDgoGdmFsdWVzGAMgAygJIlwKEFJlcG9FdmVudFRyaWdnZXISDQoFZXZlbnQYASABKAkSDwoHYWN0aW9ucxgCIAMoCRIoCgdmaWx0ZXJzGAMgAygLMhcuY29jLnYxLlJlcG9FdmVudEZpbHRlciI8CgpBcGlUcmlnZ2VyEi4KCmNyZWF0ZWRfYXQYASABKAsyGi5nb29nbGUucHJvdG9idWYuVGltZXN0YW1wIpMBChFBdXRvbWF0aW9uVHJpZ2dlchIjCgRjcm9uGAEgASgLMhMuY29jLnYxLkNyb25UcmlnZ2VySAASLgoKcmVwb19ldmVudBgCIAEoCzIYLmNvYy52MS5SZXBvRXZlbnRUcmlnZ2VySAASIQoDYXBpGAMgASgLMhIuY29jLnYxLkFwaVRyaWdnZXJIAEIGCgRraW5kIqwCChBBdXRvbWF0aW9uQWN0aW9uEioKBGtpbmQYASABKA4yHC5jb2MudjEuQXV0b21hdGlvbkFjdGlvbktpbmQSDgoGcHJvbXB0GAIgASgJEhAKCHByb3ZpZGVyGAMgASgJEg0KBW1vZGVsGAQgASgJEgwKBG1vZGUYBSABKAkSFQoNb3V0cHV0X2ZvbGRlchgGIAEoCRIxCgtjaGF0X3BvbGljeRgHIAEoDjIcLmNvYy52MS5BdXRvbWF0aW9uQ2hhdFBvbGljeRI0CgZwYXJhbXMYCCADKAsyJC5jb2MudjEuQXV0b21hdGlvbkFjdGlvbi5QYXJhbXNFbnRyeRotCgtQYXJhbXNFbnRyeRILCgNrZXkYASABKAkSDQoFdmFsdWUYAiABKAk6AjgBIpECCg1BdXRvbWF0aW9uUnVuEgoKAmlkGAEgASgJEisKBnN0YXR1cxgCIAEoDjIbLmNvYy52MS5BdXRvbWF0aW9uUnVuU3RhdHVzEg8KB3RyaWdnZXIYAyABKAkSLgoKc3RhcnRlZF9hdBgEIAEoCzIaLmdvb2dsZS5wcm90b2J1Zi5UaW1lc3RhbXASLwoLZmluaXNoZWRfYXQYBSABKAsyGi5nb29nbGUucHJvdG9idWYuVGltZXN0YW1wEg8KB2NoYXRfaWQYBiABKAkSDQoFZXJyb3IYByABKAkSDwoHc3VtbWFyeRgIIAEoCRITCgtkdXJhdGlvbl9tcxgJIAEoAxIPCgd0YXNrX2lkGAogASgJIqgDCgpBdXRvbWF0aW9uEgoKAmlkGAEgASgJEgwKBG5hbWUYAiABKAkSEgoKcHJvamVjdF9pZBgDIAEoCRIPCgdyZXBvX2lkGAQgASgJEisKCHRyaWdnZXJzGAUgAygLMhkuY29jLnYxLkF1dG9tYXRpb25UcmlnZ2VyEigKBmFjdGlvbhgGIAEoCzIYLmNvYy52MS5BdXRvbWF0aW9uQWN0aW9uEiYKBXN0YXRlGAcgASgOMhcuY29jLnYxLkF1dG9tYXRpb25TdGF0ZRIXCg9vbl9mYWlsdXJlX3N0b3AYCCABKAgSKAoGc291cmNlGAkgASgOMhguY29jLnYxLkF1dG9tYXRpb25Tb3VyY2USLgoKY3JlYXRlZF9hdBgKIAEoCzIaLmdvb2dsZS5wcm90b2J1Zi5UaW1lc3RhbXASDwoHcnVubmluZxgLIAEoCBIvCgtuZXh0X3J1bl9hdBgMIAEoCzIaLmdvb2dsZS5wcm90b2J1Zi5UaW1lc3RhbXASJwoIbGFzdF9ydW4YDSABKAsyFS5jb2MudjEuQXV0b21hdGlvblJ1biJqChZMaXN0QXV0b21hdGlvbnNSZXF1ZXN0EhIKCnByb2plY3RfaWQYASABKAkSDwoHcmVwb19pZBgCIAEoCRIUCgxwcm9qZWN0X29ubHkYAyABKAgSFQoNc2tpcF9sYXN0X3J1bhgEIAEoCCJCChdMaXN0QXV0b21hdGlvbnNSZXNwb25zZRInCgthdXRvbWF0aW9ucxgBIAMoCzISLmNvYy52MS5BdXRvbWF0aW9uIiIKFEdldEF1dG9tYXRpb25SZXF1ZXN0EgoKAmlkGAEgASgJIj8KFUdldEF1dG9tYXRpb25SZXNwb25zZRImCgphdXRvbWF0aW9uGAEgASgLMhIuY29jLnYxLkF1dG9tYXRpb24iZgoXQ3JlYXRlQXV0b21hdGlvblJlcXVlc3QSEgoKcHJvamVjdF9pZBgBIAEoCRIPCgdyZXBvX2lkGAIgASgJEiYKCmF1dG9tYXRpb24YAyABKAsyEi5jb2MudjEuQXV0b21hdGlvbiJCChhDcmVhdGVBdXRvbWF0aW9uUmVzcG9uc2USJgoKYXV0b21hdGlvbhgBIAEoCzISLmNvYy52MS5BdXRvbWF0aW9uInIKF1VwZGF0ZUF1dG9tYXRpb25SZXF1ZXN0EiYKCmF1dG9tYXRpb24YASABKAsyEi5jb2MudjEuQXV0b21hdGlvbhIvCgt1cGRhdGVfbWFzaxgCIAEoCzIaLmdvb2dsZS5wcm90b2J1Zi5GaWVsZE1hc2siQgoYVXBkYXRlQXV0b21hdGlvblJlc3BvbnNlEiYKCmF1dG9tYXRpb24YASABKAsyEi5jb2MudjEuQXV0b21hdGlvbiIlChdEZWxldGVBdXRvbWF0aW9uUmVxdWVzdBIKCgJpZBgBIAEoCSIaChhEZWxldGVBdXRvbWF0aW9uUmVzcG9uc2UiMAoUUnVuQXV0b21hdGlvblJlcXVlc3QSCgoCaWQYASABKAkSDAoEdGV4dBgCIAEoCSJjChVSdW5BdXRvbWF0aW9uUmVzcG9uc2USJgoKYXV0b21hdGlvbhgBIAEoCzISLmNvYy52MS5BdXRvbWF0aW9uEiIKA3J1bhgCIAEoCzIVLmNvYy52MS5BdXRvbWF0aW9uUnVuIicKGUxpc3RBdXRvbWF0aW9uUnVuc1JlcXVlc3QSCgoCaWQYASABKAkiQQoaTGlzdEF1dG9tYXRpb25SdW5zUmVzcG9uc2USIwoEcnVucxgBIAMoCzIVLmNvYy52MS5BdXRvbWF0aW9uUnVuKosBCg9BdXRvbWF0aW9uU3RhdGUSIAocQVVUT01BVElPTl9TVEFURV9VTlNQRUNJRklFRBAAEhsKF0FVVE9NQVRJT05fU1RBVEVfQUNUSVZFEAESGwoXQVVUT01BVElPTl9TVEFURV9QQVVTRUQQAhIcChhBVVRPTUFUSU9OX1NUQVRFX1NUT1BQRUQQAyptChBBdXRvbWF0aW9uU291cmNlEiEKHUFVVE9NQVRJT05fU09VUkNFX1VOU1BFQ0lGSUVEEAASGgoWQVVUT01BVElPTl9TT1VSQ0VfVVNFUhABEhoKFkFVVE9NQVRJT05fU09VUkNFX1JFUE8QAiqEAQoUQXV0b21hdGlvbkFjdGlvbktpbmQSJgoiQVVUT01BVElPTl9BQ1RJT05fS0lORF9VTlNQRUNJRklFRBAAEiEKHUFVVE9NQVRJT05fQUNUSU9OX0tJTkRfUFJPTVBUEAESIQodQVVUT01BVElPTl9BQ1RJT05fS0lORF9TQ1JJUFQQAiqPAQoUQXV0b21hdGlvbkNoYXRQb2xpY3kSJgoiQVVUT01BVElPTl9DSEFUX1BPTElDWV9VTlNQRUNJRklFRBAAEiYKIkFVVE9NQVRJT05fQ0hBVF9QT0xJQ1lfTkVXX1BFUl9SVU4QARInCiNBVVRPTUFUSU9OX0NIQVRfUE9MSUNZX09ORV9QRVJfSVRFTRACKsgBChNBdXRvbWF0aW9uUnVuU3RhdHVzEiUKIUFVVE9NQVRJT05fUlVOX1NUQVRVU19VTlNQRUNJRklFRBAAEiEKHUFVVE9NQVRJT05fUlVOX1NUQVRVU19SVU5OSU5HEAESIwofQVVUT01BVElPTl9SVU5fU1RBVFVTX1NVQ0NFRURFRBACEiAKHEFVVE9NQVRJT05fUlVOX1NUQVRVU19GQUlMRUQQAxIgChxBVVRPTUFUSU9OX1JVTl9TVEFUVVNfTUlTU0VEEAQy5QQKEUF1dG9tYXRpb25TZXJ2aWNlElIKD0xpc3RBdXRvbWF0aW9ucxIeLmNvYy52MS5MaXN0QXV0b21hdGlvbnNSZXF1ZXN0Gh8uY29jLnYxLkxpc3RBdXRvbWF0aW9uc1Jlc3BvbnNlEkwKDUdldEF1dG9tYXRpb24SHC5jb2MudjEuR2V0QXV0b21hdGlvblJlcXVlc3QaHS5jb2MudjEuR2V0QXV0b21hdGlvblJlc3BvbnNlElUKEENyZWF0ZUF1dG9tYXRpb24SHy5jb2MudjEuQ3JlYXRlQXV0b21hdGlvblJlcXVlc3QaIC5jb2MudjEuQ3JlYXRlQXV0b21hdGlvblJlc3BvbnNlElUKEFVwZGF0ZUF1dG9tYXRpb24SHy5jb2MudjEuVXBkYXRlQXV0b21hdGlvblJlcXVlc3QaIC5jb2MudjEuVXBkYXRlQXV0b21hdGlvblJlc3BvbnNlElUKEERlbGV0ZUF1dG9tYXRpb24SHy5jb2MudjEuRGVsZXRlQXV0b21hdGlvblJlcXVlc3QaIC5jb2MudjEuRGVsZXRlQXV0b21hdGlvblJlc3BvbnNlEkwKDVJ1bkF1dG9tYXRpb24SHC5jb2MudjEuUnVuQXV0b21hdGlvblJlcXVlc3QaHS5jb2MudjEuUnVuQXV0b21hdGlvblJlc3BvbnNlElsKEkxpc3RBdXRvbWF0aW9uUnVucxIhLmNvYy52MS5MaXN0QXV0b21hdGlvblJ1bnNSZXF1ZXN0GiIuY29jLnYxLkxpc3RBdXRvbWF0aW9uUnVuc1Jlc3BvbnNlYgZwcm90bzM", [file_google_protobuf_field_mask, file_google_protobuf_timestamp]);
+  fileDesc("Chdjb2MvdjEvYXV0b21hdGlvbi5wcm90bxIGY29jLnYxIi8KC0Nyb25UcmlnZ2VyEhIKCmV4cHJlc3Npb24YASABKAkSDAoEdGV4dBgCIAEoCSI8Cg9SZXBvRXZlbnRGaWx0ZXISDQoFZmllbGQYASABKAkSCgoCb3AYAiABKAkSDgoGdmFsdWVzGAMgAygJIlwKEFJlcG9FdmVudFRyaWdnZXISDQoFZXZlbnQYASABKAkSDwoHYWN0aW9ucxgCIAMoCRIoCgdmaWx0ZXJzGAMgAygLMhcuY29jLnYxLlJlcG9FdmVudEZpbHRlciI8CgpBcGlUcmlnZ2VyEi4KCmNyZWF0ZWRfYXQYASABKAsyGi5nb29nbGUucHJvdG9idWYuVGltZXN0YW1wIiYKD0ludGVydmFsVHJpZ2dlchITCgtpbnRlcnZhbF9tcxgBIAEoAyJNChJQdWxsUmVxdWVzdFRyaWdnZXISEQoJb3JpZ2luX2lkGAEgASgJEg0KBXByX2lkGAIgASgJEhUKDWZpeF9jb25mbGljdHMYAyABKAgiOwoLT25jZVRyaWdnZXISLAoIZmlyZXNfYXQYASABKAsyGi5nb29nbGUucHJvdG9idWYuVGltZXN0YW1wIpkCChFBdXRvbWF0aW9uVHJpZ2dlchIjCgRjcm9uGAEgASgLMhMuY29jLnYxLkNyb25UcmlnZ2VySAASLgoKcmVwb19ldmVudBgCIAEoCzIYLmNvYy52MS5SZXBvRXZlbnRUcmlnZ2VySAASIQoDYXBpGAMgASgLMhIuY29jLnYxLkFwaVRyaWdnZXJIABIrCghpbnRlcnZhbBgEIAEoCzIXLmNvYy52MS5JbnRlcnZhbFRyaWdnZXJIABIyCgxwdWxsX3JlcXVlc3QYBSABKAsyGi5jb2MudjEuUHVsbFJlcXVlc3RUcmlnZ2VySAASIwoEb25jZRgGIAEoCzITLmNvYy52MS5PbmNlVHJpZ2dlckgAQgYKBGtpbmQirAIKEEF1dG9tYXRpb25BY3Rpb24SKgoEa2luZBgBIAEoDjIcLmNvYy52MS5BdXRvbWF0aW9uQWN0aW9uS2luZBIOCgZwcm9tcHQYAiABKAkSEAoIcHJvdmlkZXIYAyABKAkSDQoFbW9kZWwYBCABKAkSDAoEbW9kZRgFIAEoCRIVCg1vdXRwdXRfZm9sZGVyGAYgASgJEjEKC2NoYXRfcG9saWN5GAcgASgOMhwuY29jLnYxLkF1dG9tYXRpb25DaGF0UG9saWN5EjQKBnBhcmFtcxgIIAMoCzIkLmNvYy52MS5BdXRvbWF0aW9uQWN0aW9uLlBhcmFtc0VudHJ5Gi0KC1BhcmFtc0VudHJ5EgsKA2tleRgBIAEoCRINCgV2YWx1ZRgCIAEoCToCOAEikQIKDUF1dG9tYXRpb25SdW4SCgoCaWQYASABKAkSKwoGc3RhdHVzGAIgASgOMhsuY29jLnYxLkF1dG9tYXRpb25SdW5TdGF0dXMSDwoHdHJpZ2dlchgDIAEoCRIuCgpzdGFydGVkX2F0GAQgASgLMhouZ29vZ2xlLnByb3RvYnVmLlRpbWVzdGFtcBIvCgtmaW5pc2hlZF9hdBgFIAEoCzIaLmdvb2dsZS5wcm90b2J1Zi5UaW1lc3RhbXASDwoHY2hhdF9pZBgGIAEoCRINCgVlcnJvchgHIAEoCRIPCgdzdW1tYXJ5GAggASgJEhMKC2R1cmF0aW9uX21zGAkgASgDEg8KB3Rhc2tfaWQYCiABKAkikgQKCkF1dG9tYXRpb24SCgoCaWQYASABKAkSDAoEbmFtZRgCIAEoCRISCgpwcm9qZWN0X2lkGAMgASgJEg8KB3JlcG9faWQYBCABKAkSKwoIdHJpZ2dlcnMYBSADKAsyGS5jb2MudjEuQXV0b21hdGlvblRyaWdnZXISKAoGYWN0aW9uGAYgASgLMhguY29jLnYxLkF1dG9tYXRpb25BY3Rpb24SJgoFc3RhdGUYByABKA4yFy5jb2MudjEuQXV0b21hdGlvblN0YXRlEhcKD29uX2ZhaWx1cmVfc3RvcBgIIAEoCBIoCgZzb3VyY2UYCSABKA4yGC5jb2MudjEuQXV0b21hdGlvblNvdXJjZRIuCgpjcmVhdGVkX2F0GAogASgLMhouZ29vZ2xlLnByb3RvYnVmLlRpbWVzdGFtcBIPCgdydW5uaW5nGAsgASgIEi8KC25leHRfcnVuX2F0GAwgASgLMhouZ29vZ2xlLnByb3RvYnVmLlRpbWVzdGFtcBInCghsYXN0X3J1bhgNIAEoCzIVLmNvYy52MS5BdXRvbWF0aW9uUnVuEg8KB2NoYXRfaWQYDiABKAkSLgoKZXhwaXJlc19hdBgPIAEoCzIaLmdvb2dsZS5wcm90b2J1Zi5UaW1lc3RhbXASFAoMc3RhdGVfcmVhc29uGBAgASgJEhEKCXJ1bl9jb3VudBgRIAEoBSKSAQoWTGlzdEF1dG9tYXRpb25zUmVxdWVzdBISCgpwcm9qZWN0X2lkGAEgASgJEg8KB3JlcG9faWQYAiABKAkSFAoMcHJvamVjdF9vbmx5GAMgASgIEhUKDXNraXBfbGFzdF9ydW4YBCABKAgSDwoHY2hhdF9pZBgFIAEoCRIVCg1pbmNsdWRlX2NoYXRzGAYgASgIIkIKF0xpc3RBdXRvbWF0aW9uc1Jlc3BvbnNlEicKC2F1dG9tYXRpb25zGAEgAygLMhIuY29jLnYxLkF1dG9tYXRpb24iIgoUR2V0QXV0b21hdGlvblJlcXVlc3QSCgoCaWQYASABKAkiPwoVR2V0QXV0b21hdGlvblJlc3BvbnNlEiYKCmF1dG9tYXRpb24YASABKAsyEi5jb2MudjEuQXV0b21hdGlvbiKJAQoXQ3JlYXRlQXV0b21hdGlvblJlcXVlc3QSEgoKcHJvamVjdF9pZBgBIAEoCRIPCgdyZXBvX2lkGAIgASgJEiYKCmF1dG9tYXRpb24YAyABKAsyEi5jb2MudjEuQXV0b21hdGlvbhIPCgdjaGF0X2lkGAQgASgJEhAKCHJ1bl9vbmNlGAUgASgIIkIKGENyZWF0ZUF1dG9tYXRpb25SZXNwb25zZRImCgphdXRvbWF0aW9uGAEgASgLMhIuY29jLnYxLkF1dG9tYXRpb24icgoXVXBkYXRlQXV0b21hdGlvblJlcXVlc3QSJgoKYXV0b21hdGlvbhgBIAEoCzISLmNvYy52MS5BdXRvbWF0aW9uEi8KC3VwZGF0ZV9tYXNrGAIgASgLMhouZ29vZ2xlLnByb3RvYnVmLkZpZWxkTWFzayJCChhVcGRhdGVBdXRvbWF0aW9uUmVzcG9uc2USJgoKYXV0b21hdGlvbhgBIAEoCzISLmNvYy52MS5BdXRvbWF0aW9uIiUKF0RlbGV0ZUF1dG9tYXRpb25SZXF1ZXN0EgoKAmlkGAEgASgJIhoKGERlbGV0ZUF1dG9tYXRpb25SZXNwb25zZSIwChRSdW5BdXRvbWF0aW9uUmVxdWVzdBIKCgJpZBgBIAEoCRIMCgR0ZXh0GAIgASgJImMKFVJ1bkF1dG9tYXRpb25SZXNwb25zZRImCgphdXRvbWF0aW9uGAEgASgLMhIuY29jLnYxLkF1dG9tYXRpb24SIgoDcnVuGAIgASgLMhUuY29jLnYxLkF1dG9tYXRpb25SdW4iJwoZTGlzdEF1dG9tYXRpb25SdW5zUmVxdWVzdBIKCgJpZBgBIAEoCSJBChpMaXN0QXV0b21hdGlvblJ1bnNSZXNwb25zZRIjCgRydW5zGAEgAygLMhUuY29jLnYxLkF1dG9tYXRpb25SdW4qiwEKD0F1dG9tYXRpb25TdGF0ZRIgChxBVVRPTUFUSU9OX1NUQVRFX1VOU1BFQ0lGSUVEEAASGwoXQVVUT01BVElPTl9TVEFURV9BQ1RJVkUQARIbChdBVVRPTUFUSU9OX1NUQVRFX1BBVVNFRBACEhwKGEFVVE9NQVRJT05fU1RBVEVfU1RPUFBFRBADKm0KEEF1dG9tYXRpb25Tb3VyY2USIQodQVVUT01BVElPTl9TT1VSQ0VfVU5TUEVDSUZJRUQQABIaChZBVVRPTUFUSU9OX1NPVVJDRV9VU0VSEAESGgoWQVVUT01BVElPTl9TT1VSQ0VfUkVQTxACKoQBChRBdXRvbWF0aW9uQWN0aW9uS2luZBImCiJBVVRPTUFUSU9OX0FDVElPTl9LSU5EX1VOU1BFQ0lGSUVEEAASIQodQVVUT01BVElPTl9BQ1RJT05fS0lORF9QUk9NUFQQARIhCh1BVVRPTUFUSU9OX0FDVElPTl9LSU5EX1NDUklQVBACKo8BChRBdXRvbWF0aW9uQ2hhdFBvbGljeRImCiJBVVRPTUFUSU9OX0NIQVRfUE9MSUNZX1VOU1BFQ0lGSUVEEAASJgoiQVVUT01BVElPTl9DSEFUX1BPTElDWV9ORVdfUEVSX1JVThABEicKI0FVVE9NQVRJT05fQ0hBVF9QT0xJQ1lfT05FX1BFUl9JVEVNEAIqyAEKE0F1dG9tYXRpb25SdW5TdGF0dXMSJQohQVVUT01BVElPTl9SVU5fU1RBVFVTX1VOU1BFQ0lGSUVEEAASIQodQVVUT01BVElPTl9SVU5fU1RBVFVTX1JVTk5JTkcQARIjCh9BVVRPTUFUSU9OX1JVTl9TVEFUVVNfU1VDQ0VFREVEEAISIAocQVVUT01BVElPTl9SVU5fU1RBVFVTX0ZBSUxFRBADEiAKHEFVVE9NQVRJT05fUlVOX1NUQVRVU19NSVNTRUQQBDLlBAoRQXV0b21hdGlvblNlcnZpY2USUgoPTGlzdEF1dG9tYXRpb25zEh4uY29jLnYxLkxpc3RBdXRvbWF0aW9uc1JlcXVlc3QaHy5jb2MudjEuTGlzdEF1dG9tYXRpb25zUmVzcG9uc2USTAoNR2V0QXV0b21hdGlvbhIcLmNvYy52MS5HZXRBdXRvbWF0aW9uUmVxdWVzdBodLmNvYy52MS5HZXRBdXRvbWF0aW9uUmVzcG9uc2USVQoQQ3JlYXRlQXV0b21hdGlvbhIfLmNvYy52MS5DcmVhdGVBdXRvbWF0aW9uUmVxdWVzdBogLmNvYy52MS5DcmVhdGVBdXRvbWF0aW9uUmVzcG9uc2USVQoQVXBkYXRlQXV0b21hdGlvbhIfLmNvYy52MS5VcGRhdGVBdXRvbWF0aW9uUmVxdWVzdBogLmNvYy52MS5VcGRhdGVBdXRvbWF0aW9uUmVzcG9uc2USVQoQRGVsZXRlQXV0b21hdGlvbhIfLmNvYy52MS5EZWxldGVBdXRvbWF0aW9uUmVxdWVzdBogLmNvYy52MS5EZWxldGVBdXRvbWF0aW9uUmVzcG9uc2USTAoNUnVuQXV0b21hdGlvbhIcLmNvYy52MS5SdW5BdXRvbWF0aW9uUmVxdWVzdBodLmNvYy52MS5SdW5BdXRvbWF0aW9uUmVzcG9uc2USWwoSTGlzdEF1dG9tYXRpb25SdW5zEiEuY29jLnYxLkxpc3RBdXRvbWF0aW9uUnVuc1JlcXVlc3QaIi5jb2MudjEuTGlzdEF1dG9tYXRpb25SdW5zUmVzcG9uc2ViBnByb3RvMw", [file_google_protobuf_field_mask, file_google_protobuf_timestamp]);
 
 /**
  * @generated from message coc.v1.CronTrigger
@@ -121,6 +121,77 @@ export const ApiTriggerSchema: GenMessage<ApiTrigger> = /*@__PURE__*/
   messageDesc(file_coc_v1_automation, 3);
 
 /**
+ * A chat's repeating follow-up (the agent's loop tool): every interval_ms
+ * until the automation's expires_at. Chat automations only; read-only.
+ *
+ * @generated from message coc.v1.IntervalTrigger
+ */
+export type IntervalTrigger = Message<"coc.v1.IntervalTrigger"> & {
+  /**
+   * @generated from field: int64 interval_ms = 1;
+   */
+  intervalMs: bigint;
+};
+
+/**
+ * Describes the message coc.v1.IntervalTrigger.
+ * Use `create(IntervalTriggerSchema)` to create a new message.
+ */
+export const IntervalTriggerSchema: GenMessage<IntervalTrigger> = /*@__PURE__*/
+  messageDesc(file_coc_v1_automation, 4);
+
+/**
+ * Watches one pull request for the chat that owns it and sends the chat a fix
+ * when checks fail (and, with fix_conflicts, when it has merge conflicts).
+ * Chat automations only.
+ *
+ * @generated from message coc.v1.PullRequestTrigger
+ */
+export type PullRequestTrigger = Message<"coc.v1.PullRequestTrigger"> & {
+  /**
+   * @generated from field: string origin_id = 1;
+   */
+  originId: string;
+
+  /**
+   * @generated from field: string pr_id = 2;
+   */
+  prId: string;
+
+  /**
+   * @generated from field: bool fix_conflicts = 3;
+   */
+  fixConflicts: boolean;
+};
+
+/**
+ * Describes the message coc.v1.PullRequestTrigger.
+ * Use `create(PullRequestTriggerSchema)` to create a new message.
+ */
+export const PullRequestTriggerSchema: GenMessage<PullRequestTrigger> = /*@__PURE__*/
+  messageDesc(file_coc_v1_automation, 5);
+
+/**
+ * A chat's one-time wake-up (the agent's scheduleWakeup tool): sends the
+ * chat its prompt once at fires_at. Chat automations only; read-only.
+ *
+ * @generated from message coc.v1.OnceTrigger
+ */
+export type OnceTrigger = Message<"coc.v1.OnceTrigger"> & {
+  /**
+   * @generated from field: google.protobuf.Timestamp fires_at = 1;
+   */
+  firesAt?: Timestamp | undefined;
+};
+
+/**
+ * Describes the message coc.v1.OnceTrigger.
+ * Use `create(OnceTriggerSchema)` to create a new message.
+ */
+export const OnceTriggerSchema: GenMessage<OnceTrigger> = /*@__PURE__*/
+  messageDesc(file_coc_v1_automation, 6);
+
+/**
  * @generated from message coc.v1.AutomationTrigger
  */
 export type AutomationTrigger = Message<"coc.v1.AutomationTrigger"> & {
@@ -145,6 +216,24 @@ export type AutomationTrigger = Message<"coc.v1.AutomationTrigger"> & {
      */
     value: ApiTrigger;
     case: "api";
+  } | {
+    /**
+     * @generated from field: coc.v1.IntervalTrigger interval = 4;
+     */
+    value: IntervalTrigger;
+    case: "interval";
+  } | {
+    /**
+     * @generated from field: coc.v1.PullRequestTrigger pull_request = 5;
+     */
+    value: PullRequestTrigger;
+    case: "pullRequest";
+  } | {
+    /**
+     * @generated from field: coc.v1.OnceTrigger once = 6;
+     */
+    value: OnceTrigger;
+    case: "once";
   } | { case: undefined; value?: undefined };
 };
 
@@ -153,7 +242,7 @@ export type AutomationTrigger = Message<"coc.v1.AutomationTrigger"> & {
  * Use `create(AutomationTriggerSchema)` to create a new message.
  */
 export const AutomationTriggerSchema: GenMessage<AutomationTrigger> = /*@__PURE__*/
-  messageDesc(file_coc_v1_automation, 4);
+  messageDesc(file_coc_v1_automation, 7);
 
 /**
  * @generated from message coc.v1.AutomationAction
@@ -211,7 +300,7 @@ export type AutomationAction = Message<"coc.v1.AutomationAction"> & {
  * Use `create(AutomationActionSchema)` to create a new message.
  */
 export const AutomationActionSchema: GenMessage<AutomationAction> = /*@__PURE__*/
-  messageDesc(file_coc_v1_automation, 5);
+  messageDesc(file_coc_v1_automation, 8);
 
 /**
  * @generated from message coc.v1.AutomationRun
@@ -281,7 +370,7 @@ export type AutomationRun = Message<"coc.v1.AutomationRun"> & {
  * Use `create(AutomationRunSchema)` to create a new message.
  */
 export const AutomationRunSchema: GenMessage<AutomationRun> = /*@__PURE__*/
-  messageDesc(file_coc_v1_automation, 6);
+  messageDesc(file_coc_v1_automation, 9);
 
 /**
  * @generated from message coc.v1.Automation
@@ -365,6 +454,36 @@ export type Automation = Message<"coc.v1.Automation"> & {
    * @generated from field: coc.v1.AutomationRun last_run = 13;
    */
   lastRun?: AutomationRun | undefined;
+
+  /**
+   * Set for a chat's own automations (its loops, wake-ups and pull request watches):
+   * the chat they post into. repo_id or project_id is the chat's workspace.
+   *
+   * @generated from field: string chat_id = 14;
+   */
+  chatId: string;
+
+  /**
+   * Read-only: when a chat automation stops by itself.
+   *
+   * @generated from field: google.protobuf.Timestamp expires_at = 15;
+   */
+  expiresAt?: Timestamp | undefined;
+
+  /**
+   * Read-only: why it is paused or stopped, e.g. "expired", "merged", or the
+   * pause reason. Empty while active.
+   *
+   * @generated from field: string state_reason = 16;
+   */
+  stateReason: string;
+
+  /**
+   * Read-only: how many times a chat loop has run.
+   *
+   * @generated from field: int32 run_count = 17;
+   */
+  runCount: number;
 };
 
 /**
@@ -372,7 +491,7 @@ export type Automation = Message<"coc.v1.Automation"> & {
  * Use `create(AutomationSchema)` to create a new message.
  */
 export const AutomationSchema: GenMessage<Automation> = /*@__PURE__*/
-  messageDesc(file_coc_v1_automation, 7);
+  messageDesc(file_coc_v1_automation, 10);
 
 /**
  * @generated from message coc.v1.ListAutomationsRequest
@@ -404,6 +523,20 @@ export type ListAutomationsRequest = Message<"coc.v1.ListAutomationsRequest"> & 
    * @generated from field: bool skip_last_run = 4;
    */
   skipLastRun: boolean;
+
+  /**
+   * Only this chat's automations.
+   *
+   * @generated from field: string chat_id = 5;
+   */
+  chatId: string;
+
+  /**
+   * Also list chats' own automations (left out unless chat_id is set).
+   *
+   * @generated from field: bool include_chats = 6;
+   */
+  includeChats: boolean;
 };
 
 /**
@@ -411,7 +544,7 @@ export type ListAutomationsRequest = Message<"coc.v1.ListAutomationsRequest"> & 
  * Use `create(ListAutomationsRequestSchema)` to create a new message.
  */
 export const ListAutomationsRequestSchema: GenMessage<ListAutomationsRequest> = /*@__PURE__*/
-  messageDesc(file_coc_v1_automation, 8);
+  messageDesc(file_coc_v1_automation, 11);
 
 /**
  * @generated from message coc.v1.ListAutomationsResponse
@@ -428,7 +561,7 @@ export type ListAutomationsResponse = Message<"coc.v1.ListAutomationsResponse"> 
  * Use `create(ListAutomationsResponseSchema)` to create a new message.
  */
 export const ListAutomationsResponseSchema: GenMessage<ListAutomationsResponse> = /*@__PURE__*/
-  messageDesc(file_coc_v1_automation, 9);
+  messageDesc(file_coc_v1_automation, 12);
 
 /**
  * @generated from message coc.v1.GetAutomationRequest
@@ -445,7 +578,7 @@ export type GetAutomationRequest = Message<"coc.v1.GetAutomationRequest"> & {
  * Use `create(GetAutomationRequestSchema)` to create a new message.
  */
 export const GetAutomationRequestSchema: GenMessage<GetAutomationRequest> = /*@__PURE__*/
-  messageDesc(file_coc_v1_automation, 10);
+  messageDesc(file_coc_v1_automation, 13);
 
 /**
  * @generated from message coc.v1.GetAutomationResponse
@@ -462,7 +595,7 @@ export type GetAutomationResponse = Message<"coc.v1.GetAutomationResponse"> & {
  * Use `create(GetAutomationResponseSchema)` to create a new message.
  */
 export const GetAutomationResponseSchema: GenMessage<GetAutomationResponse> = /*@__PURE__*/
-  messageDesc(file_coc_v1_automation, 11);
+  messageDesc(file_coc_v1_automation, 14);
 
 /**
  * @generated from message coc.v1.CreateAutomationRequest
@@ -487,6 +620,22 @@ export type CreateAutomationRequest = Message<"coc.v1.CreateAutomationRequest"> 
    * @generated from field: coc.v1.Automation automation = 3;
    */
   automation?: Automation | undefined;
+
+  /**
+   * A pull request watch for this chat: automation.triggers holds one
+   * pull_request trigger, and repo_id or project_id is the chat's workspace.
+   *
+   * @generated from field: string chat_id = 4;
+   */
+  chatId: string;
+
+  /**
+   * With chat_id: send the chat one fix for the current failed checks now,
+   * without keeping a watch.
+   *
+   * @generated from field: bool run_once = 5;
+   */
+  runOnce: boolean;
 };
 
 /**
@@ -494,7 +643,7 @@ export type CreateAutomationRequest = Message<"coc.v1.CreateAutomationRequest"> 
  * Use `create(CreateAutomationRequestSchema)` to create a new message.
  */
 export const CreateAutomationRequestSchema: GenMessage<CreateAutomationRequest> = /*@__PURE__*/
-  messageDesc(file_coc_v1_automation, 12);
+  messageDesc(file_coc_v1_automation, 15);
 
 /**
  * @generated from message coc.v1.CreateAutomationResponse
@@ -511,7 +660,7 @@ export type CreateAutomationResponse = Message<"coc.v1.CreateAutomationResponse"
  * Use `create(CreateAutomationResponseSchema)` to create a new message.
  */
 export const CreateAutomationResponseSchema: GenMessage<CreateAutomationResponse> = /*@__PURE__*/
-  messageDesc(file_coc_v1_automation, 13);
+  messageDesc(file_coc_v1_automation, 16);
 
 /**
  * @generated from message coc.v1.UpdateAutomationRequest
@@ -520,6 +669,7 @@ export type UpdateAutomationRequest = Message<"coc.v1.UpdateAutomationRequest"> 
   /**
    * automation.id is required. Paths: name, triggers (replaces cron and repo
    * events; api is kept), action (whole action), state, on_failure_stop.
+   * Chat automations take only state (ACTIVE or PAUSED).
    *
    * @generated from field: coc.v1.Automation automation = 1;
    */
@@ -536,7 +686,7 @@ export type UpdateAutomationRequest = Message<"coc.v1.UpdateAutomationRequest"> 
  * Use `create(UpdateAutomationRequestSchema)` to create a new message.
  */
 export const UpdateAutomationRequestSchema: GenMessage<UpdateAutomationRequest> = /*@__PURE__*/
-  messageDesc(file_coc_v1_automation, 14);
+  messageDesc(file_coc_v1_automation, 17);
 
 /**
  * @generated from message coc.v1.UpdateAutomationResponse
@@ -553,7 +703,7 @@ export type UpdateAutomationResponse = Message<"coc.v1.UpdateAutomationResponse"
  * Use `create(UpdateAutomationResponseSchema)` to create a new message.
  */
 export const UpdateAutomationResponseSchema: GenMessage<UpdateAutomationResponse> = /*@__PURE__*/
-  messageDesc(file_coc_v1_automation, 15);
+  messageDesc(file_coc_v1_automation, 18);
 
 /**
  * @generated from message coc.v1.DeleteAutomationRequest
@@ -570,7 +720,7 @@ export type DeleteAutomationRequest = Message<"coc.v1.DeleteAutomationRequest"> 
  * Use `create(DeleteAutomationRequestSchema)` to create a new message.
  */
 export const DeleteAutomationRequestSchema: GenMessage<DeleteAutomationRequest> = /*@__PURE__*/
-  messageDesc(file_coc_v1_automation, 16);
+  messageDesc(file_coc_v1_automation, 19);
 
 /**
  * @generated from message coc.v1.DeleteAutomationResponse
@@ -583,7 +733,7 @@ export type DeleteAutomationResponse = Message<"coc.v1.DeleteAutomationResponse"
  * Use `create(DeleteAutomationResponseSchema)` to create a new message.
  */
 export const DeleteAutomationResponseSchema: GenMessage<DeleteAutomationResponse> = /*@__PURE__*/
-  messageDesc(file_coc_v1_automation, 17);
+  messageDesc(file_coc_v1_automation, 20);
 
 /**
  * @generated from message coc.v1.RunAutomationRequest
@@ -607,7 +757,7 @@ export type RunAutomationRequest = Message<"coc.v1.RunAutomationRequest"> & {
  * Use `create(RunAutomationRequestSchema)` to create a new message.
  */
 export const RunAutomationRequestSchema: GenMessage<RunAutomationRequest> = /*@__PURE__*/
-  messageDesc(file_coc_v1_automation, 18);
+  messageDesc(file_coc_v1_automation, 21);
 
 /**
  * @generated from message coc.v1.RunAutomationResponse
@@ -629,7 +779,7 @@ export type RunAutomationResponse = Message<"coc.v1.RunAutomationResponse"> & {
  * Use `create(RunAutomationResponseSchema)` to create a new message.
  */
 export const RunAutomationResponseSchema: GenMessage<RunAutomationResponse> = /*@__PURE__*/
-  messageDesc(file_coc_v1_automation, 19);
+  messageDesc(file_coc_v1_automation, 22);
 
 /**
  * @generated from message coc.v1.ListAutomationRunsRequest
@@ -646,7 +796,7 @@ export type ListAutomationRunsRequest = Message<"coc.v1.ListAutomationRunsReques
  * Use `create(ListAutomationRunsRequestSchema)` to create a new message.
  */
 export const ListAutomationRunsRequestSchema: GenMessage<ListAutomationRunsRequest> = /*@__PURE__*/
-  messageDesc(file_coc_v1_automation, 20);
+  messageDesc(file_coc_v1_automation, 23);
 
 /**
  * @generated from message coc.v1.ListAutomationRunsResponse
@@ -663,7 +813,7 @@ export type ListAutomationRunsResponse = Message<"coc.v1.ListAutomationRunsRespo
  * Use `create(ListAutomationRunsResponseSchema)` to create a new message.
  */
 export const ListAutomationRunsResponseSchema: GenMessage<ListAutomationRunsResponse> = /*@__PURE__*/
-  messageDesc(file_coc_v1_automation, 21);
+  messageDesc(file_coc_v1_automation, 24);
 
 /**
  * @generated from enum coc.v1.AutomationState

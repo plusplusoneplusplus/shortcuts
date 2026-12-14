@@ -8,6 +8,18 @@ import { test, expect, type Page } from './fixtures/server-fixture';
 import { request, seedWorkspace, patchUserSettings } from './fixtures/seed';
 import { gotoWorkspace } from './fixtures/remote-shell';
 import { useClassicDiffEngine } from './fixtures/diff-engine';
+import { encodeCommentId } from '@plusplusoneplusplus/coc-api';
+
+/** A REST-shaped diff comment as CommentService answers it. */
+function rpcComment(wsId: string, record: Record<string, unknown>) {
+    const { id, createdAt, updatedAt, replies: _replies, ...data } = record;
+    return {
+        id: encodeCommentId({ workspaceId: wsId, kind: 'diff', key: 'e2e-key', params: {}, commentId: String(id) }),
+        target: { repoId: wsId, kind: 'diff', key: 'e2e-key' },
+        data, createdAt, updatedAt,
+    };
+}
+
 
 const DEFAULT_FILES = [
     { path: 'src/feature.ts', status: 'A', additions: 5, deletions: 0 },
@@ -150,8 +162,8 @@ async function mockGitRoutes(page: Page, wsId: string, opts: MockOptions = {}): 
         route => route.fulfill({ status: 200, contentType: 'application/json', body: 'null' }),
     );
     await page.route(
-        url => url.pathname.endsWith(`/workspaces/${wsId}/comments`) && url.searchParams.get('kind') === 'diff',
-        route => route.fulfill({ json: { comments: opts.comments ?? [] } }),
+        url => url.pathname.endsWith('/rpc/coc.v1.CommentService/ListComments'),
+        route => route.fulfill({ json: { comments: (opts.comments ?? []).map(c => rpcComment(wsId, c)) } }),
     );
     // Make the Git tab available for the fixture's non-Git temporary workspace.
     await page.route(

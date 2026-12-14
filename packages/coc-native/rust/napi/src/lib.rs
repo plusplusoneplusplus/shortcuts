@@ -16,6 +16,7 @@
 mod ado;
 mod cron;
 mod dangerous_command;
+mod devtunnel;
 mod git;
 mod github;
 mod mcp_oauth;
@@ -26,6 +27,7 @@ mod process_store;
 mod pty;
 mod queue_store;
 mod repo_files;
+mod skills;
 mod sqlite;
 mod task;
 mod task_group_store;

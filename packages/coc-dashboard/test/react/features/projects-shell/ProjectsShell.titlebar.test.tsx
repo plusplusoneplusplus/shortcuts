@@ -25,8 +25,6 @@ vi.mock('../../../../src/react/features/projects-shell/InboxView', () => ({
 }));
 vi.mock('../../../../src/react/features/projects-shell/ProjectView', () => ({
     ProjectView: () => <div data-testid="stub-project-view" />,
-    useProjectThreads: () => ({ rows: [], actions: { onOpen: () => {} }, artifacts: [], artifactWorkspace: null }),
-    scopeHasThreads: () => false,
 }));
 vi.mock('../../../../src/react/features/projects-shell/ProjectDialogs', () => ({
     NewProjectDialog: () => null,

@@ -1,4 +1,4 @@
-import { AdminClient, AgentProvidersClient, ArtifactsClient, CanvasesClient, CommentsClient, DecisionsClient, DreamsClient, ExplorerClient, GitClient, HealthClient, CronsClient, LanguageServersClient, MemoryClient, MyWorkClient, NativeCliSessionsClient, NativeCopilotSessionsClient, NotesClient, PreferencesClient, ProcessesClient, PromptHistoryClient, PullRequestsClient, QueueClient, SchedulesClient, SeenStateClient, ServersClient, SkillsClient, StatsClient, SuggestionsClient, SyncClient, TaskGroupsClient, TasksClient, TemplatesClient, TriggersClient, WorkItemsClient, WorkspacesClient } from './domains';
+import { AdminClient, AgentProvidersClient, ArtifactsClient, CanvasesClient, DecisionsClient, DreamsClient, ExplorerClient, GitClient, HealthClient, LanguageServersClient, MemoryClient, MyWorkClient, NotesClient, PreferencesClient, ProcessesClient, PromptHistoryClient, PullRequestsClient, QueueClient, SchedulesClient, SeenStateClient, ServersClient, SkillsClient, StatsClient, SuggestionsClient, SyncClient, TaskGroupsClient, TasksClient, TemplatesClient, WorkItemsClient, WorkspacesClient } from './domains';
 import { HttpTransport, normalizeOptions } from './http';
 import { EventsClient } from './realtime';
 import type { CocClientOptions, CocRequestOptions, NormalizedCocClientOptions } from './types';
@@ -12,13 +12,10 @@ export class CocClient {
   readonly decisions: DecisionsClient;
   readonly dreams: DreamsClient;
   readonly explorer: ExplorerClient;
-  readonly comments: CommentsClient;
   readonly git: GitClient;
   readonly health: HealthClient;
   readonly languageServers: LanguageServersClient;
   readonly memory: MemoryClient;
-  readonly nativeCliSessions: NativeCliSessionsClient;
-  readonly nativeCopilotSessions: NativeCopilotSessionsClient;
   readonly notes: NotesClient;
   readonly preferences: PreferencesClient;
   readonly processes: ProcessesClient;
@@ -37,8 +34,6 @@ export class CocClient {
   readonly workItems: WorkItemsClient;
   readonly workspaces: WorkspacesClient;
   readonly repos: WorkspacesClient;
-  readonly crons: CronsClient;
-  readonly triggers: TriggersClient;
   readonly myWork: MyWorkClient;
   readonly sync: SyncClient;
   readonly events: EventsClient;
@@ -55,13 +50,10 @@ export class CocClient {
     this.decisions = new DecisionsClient(this.transport);
     this.dreams = new DreamsClient(this.transport);
     this.explorer = new ExplorerClient(this.transport);
-    this.comments = new CommentsClient(this.transport);
     this.git = new GitClient(this.transport);
     this.health = new HealthClient(this.transport);
     this.languageServers = new LanguageServersClient(this.transport);
     this.memory = new MemoryClient(this.transport);
-    this.nativeCliSessions = new NativeCliSessionsClient(this.transport);
-    this.nativeCopilotSessions = new NativeCopilotSessionsClient(this.transport);
     this.notes = new NotesClient(this.transport);
     this.preferences = new PreferencesClient(this.transport);
     this.processes = new ProcessesClient(this.transport, this.options);
@@ -80,8 +72,6 @@ export class CocClient {
     this.workItems = new WorkItemsClient(this.transport);
     this.workspaces = new WorkspacesClient(this.transport);
     this.repos = this.workspaces;
-    this.crons = new CronsClient(this.transport);
-    this.triggers = new TriggersClient(this.transport);
     this.myWork = new MyWorkClient(this.transport);
     this.sync = new SyncClient(this.transport);
     this.events = new EventsClient(this.options);

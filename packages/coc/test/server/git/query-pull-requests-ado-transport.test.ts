@@ -10,15 +10,13 @@ const git = vi.hoisted(() => ({
 }));
 const sdk = vi.hoisted(() => ({ getGitApi: vi.fn() }));
 
-vi.mock('azure-devops-node-api', async (importOriginal) => ({
-    ...await importOriginal<typeof import('azure-devops-node-api')>(),
-    WebApi: vi.fn(function () { return { getGitApi: sdk.getGitApi }; }),
-    getBearerHandler: vi.fn(() => ({})),
-}));
-// The ADO adapter calls Azure DevOps through coc-native's Rust client; route
-// its SDK-named methods to the same fakes, with the SDK's positional arguments,
-// and its resource-area lookup (the SDK's getGitApi) to sdk.getGitApi.
+// The service and the ADO adapter call Azure DevOps through coc-native's Rust
+// client; route its SDK-named methods to the fakes, with the SDK's positional
+// arguments, and its resource-area lookup (each getGitApi) to sdk.getGitApi.
 const sdkArguments: Record<string, string[]> = {
+    'git.getRepository': ['repositoryId', 'project'],
+    'git.getPullRequests': ['repositoryId', 'searchCriteria', 'project', 'maxCommentLength', '$skip', '$top'],
+    'git.getPullRequestById': ['pullRequestId', 'project'],
     'git.getPullRequestIterations': ['repositoryId', 'pullRequestId', 'project', 'includeCommits'],
     'git.getPullRequestStatuses': ['repositoryId', 'pullRequestId', 'project'],
     'git.getStatuses': ['commitId', 'repositoryId', 'project', 'top', 'skip', 'latestOnly'],

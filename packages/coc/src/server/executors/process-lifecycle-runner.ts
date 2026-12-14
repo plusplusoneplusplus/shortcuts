@@ -45,6 +45,7 @@ import {
 import {
     mergeConsecutiveContentItems,
     toQueueProcessId,
+    USER_STOP_INTERRUPTION_REASON,
 } from '@plusplusoneplusplus/forge';
 import { DEFAULT_CHAT_STYLE, isChatStyle, type ChatStyle } from '@plusplusoneplusplus/coc-client';
 import {
@@ -848,11 +849,15 @@ export class ProcessLifecycleRunner extends BaseExecutor {
         // message as "From <that chat>" rather than as typed by the user.
         const relayFrom = spawnedFromProcessId
             ? await resolveRelaySender(this.store, spawnedFromProcessId)
-            : undefined;
+            : isChatPayload(task.payload) && task.payload.context?.relayFrom?.source === 'chat'
+                ? task.payload.context.relayFrom
+                : undefined;
         const initialTurns: ConversationTurn[] = [
             {
                 role: 'user',
-                content: displayTurnContent,
+                // A message from another chat shows only what that chat wrote: the
+                // style, skills and mode blocks still go to the model, not the transcript.
+                content: relayFrom ? rawPrompt : displayTurnContent,
                 timestamp: process.startTime,
                 turnIndex: 0,
                 timeline: [],
@@ -942,6 +947,10 @@ export class ProcessLifecycleRunner extends BaseExecutor {
             const finalTimeline = (result as any)?.timeline
                 ?? mergeConsecutiveContentItems(this.getTimelineBuffer(processId) || []);
 
+            // A reply the user stopped is kept with a "Stopped" marker.
+            const userStopped = opts.cancelledTasks.has(task.id)
+                || (await this.store.getProcess(processId))?.status === 'cancelling';
+
             try {
                 const tokenUsage = (result as any)?.tokenUsage;
                 const appendResult = await this.appendFinalConversationTurn(
@@ -950,6 +959,7 @@ export class ProcessLifecycleRunner extends BaseExecutor {
                         return {
                             role: 'assistant' as const,
                             content: responseText,
+                            ...(userStopped ? { interrupted: true, interruptionReason: USER_STOP_INTERRUPTION_REASON } : {}),
                             timestamp: new Date(),
                             turnIndex,
                             toolCalls: (result as any)?.toolCalls || undefined,
@@ -1177,12 +1187,12 @@ export class ProcessLifecycleRunner extends BaseExecutor {
                                 processId,
                                 (turnIndex) => ({
                                     role: 'assistant' as const,
-                                    content: partialContent || `Error: ${errorMsg}`,
+                                    content: partialContent || (wasCancelled ? '' : `Error: ${errorMsg}`),
                                     timestamp: new Date(),
                                     turnIndex,
                                     timeline: partialTimeline,
                                     interrupted: true,
-                                    interruptionReason: errorMsg,
+                                    interruptionReason: wasCancelled ? USER_STOP_INTERRUPTION_REASON : errorMsg,
                                     ...(partialSuggestions ? { suggestions: partialSuggestions } : {}),
                                 }),
                                 {

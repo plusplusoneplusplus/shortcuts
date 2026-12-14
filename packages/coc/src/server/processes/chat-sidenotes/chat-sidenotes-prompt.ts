@@ -31,14 +31,8 @@ export interface SideNotePromptInput {
     /** Optional custom question; defaults to a brief explanation. */
     question?: string;
     /**
-     * Full extracted paper text for whole-paper grounding (Goal 3, AC-04).
-     * When present, the answer is grounded on the entire paper rather than just
-     * the ±context window. Assumed pre-budgeted by the caller.
-     */
-    paperText?: string;
-    /**
      * Ordered prior turns of a Quick Ask follow-up thread (Goal "quick-ask
-     * follow-up", AC-01). When present, the grounding (selection/context/paper)
+     * follow-up", AC-01). When present, the grounding (selection/context)
      * comes first, then these prior Q/A turns, then the new `question`. Absent or
      * empty → byte-for-byte the original one-shot prompt (no regression). Assumed
      * already bounded by the caller (soft turn cap).
@@ -78,27 +72,6 @@ export function buildSideNotePrompt(input: SideNotePromptInput): string {
         : `Briefly explain "${selection}" in 1-3 sentences.`;
 
     const historyBlock = renderHistory(input.history);
-
-    // Whole-paper grounding path (Goal 3, AC-04): the model reads the full paper
-    // text, not just the ±context window, so it can answer questions the local
-    // snippet alone can't ground.
-    const paperText = (input.paperText ?? '').trim();
-    if (paperText) {
-        return [
-            'You are answering a question about a highlighted passage in a research paper.',
-            'Ground your answer in the full paper text below — not only the immediately surrounding lines.',
-            'Answer concisely in Markdown. Do not restate the question. No preamble.',
-            '',
-            'Highlighted passage (wrapped in ⟦ ⟧ within its surrounding lines):',
-            snippet,
-            '',
-            'Full paper text:',
-            paperText,
-            ...(historyBlock ? ['', historyBlock] : []),
-            '',
-            `Question: ${ask}`,
-        ].join('\n');
-    }
 
     return [
         'You are answering a quick side-question about a phrase highlighted inside a chat message.',

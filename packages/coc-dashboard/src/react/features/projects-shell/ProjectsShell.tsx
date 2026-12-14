@@ -4,8 +4,7 @@
  *
  * Replaces the classic top bar and router with a sidebar (New chat, Search,
  * Projects, Inbox, the projects, Recents, a collapsed Repos section) and a main
- * area with the project's chat or one of its threads, and the files panel on
- * the right; the open project's threads list under it in the sidebar. Chats are global by default: they live in
+ * area with a Threads/Context panel. Chats are global by default: they live in
  * CoC's built-in Global workspace. A project is a repo group (possibly empty)
  * whose chats get its repos as context. Routes reuse the classic `#repos/...`
  * hashes, so deep links and the composer's post-send navigation work in both
@@ -31,7 +30,7 @@ import { DeleteProjectDialog, ProjectAppearanceDialog, type ProjectMenuAction } 
 import { ProjectSettingsDialog } from './ProjectSettingsDialog';
 import { ProjectInstructionsOpenerProvider } from '../chat/conversation/tool-calls/ProjectInstructionsLine';
 import { deleteProject, renameProject, saveProjectAppearance, setProjectArchived } from './projectActions';
-import { ContextTab, ProjectView, scopeHasThreads, useProjectThreads, type ChatScope } from './ProjectView';
+import { ContextTab, ProjectView, type ChatScope } from './ProjectView';
 import { ProjectsListView } from './ProjectsListView';
 import { InboxView, useInbox } from './InboxView';
 import { MessagesView, useMessagesUnread } from '../messages/MessagesView';
@@ -179,11 +178,8 @@ export function ProjectsShell({ onAdminOpen }: { onAdminOpen: () => void }) {
     const chatsTruncated = global ? recentsState.truncated : projectState.truncated;
     // Chats someone resolved leave Recents; they stay in Search and their lists.
     const recents = useMemo(() => recentsState.chats.filter(chat => !isMarkedResolved(chat.summary)), [recentsState.chats]);
-    // A project's threads: listed under it in the sidebar and on its Threads page.
-    const openTaskId = route.kind === 'chat' ? route.taskId : null;
-    const threads = useProjectThreads(scope, chats, openTaskId);
-    const hasThreads = !!scope && scopeHasThreads(scope);
-    const inbox = useInbox();
+    // Local projects' sandbox threads join the Inbox, wherever they run; opening the Inbox reads again at once.
+    const inbox = useInbox(allProjects, route.kind === 'inbox');
     const inboxCount = inbox.filter(item => item.state === 'needs-you' || item.state === 'failed').length;
     const messagesUnread = useMessagesUnread();
 
@@ -218,8 +214,7 @@ export function ProjectsShell({ onAdminOpen }: { onAdminOpen: () => void }) {
         );
     } else {
         const projectKey = project ? pinKey({ kind: 'project', selectionId: project.selectionId }) : null;
-        main = <ProjectView scope={scope} chats={chats} chatsTruncated={chatsTruncated} taskId={openTaskId} choices={choices}
-            view={route.kind === 'project' ? route.view : undefined} threads={hasThreads ? threads : undefined}
+        main = <ProjectView scope={scope} chats={chats} chatsTruncated={chatsTruncated} taskId={route.kind === 'chat' ? route.taskId : null} choices={choices}
             remoteChatId={route.kind === 'remote-chat' ? route.linkId : null}
             remoteChatProcessId={route.kind === 'remote-chat' ? route.processId ?? null : null}
             projectMenu={project && projectKey ? {
@@ -250,7 +245,6 @@ export function ProjectsShell({ onAdminOpen }: { onAdminOpen: () => void }) {
             className={isMobile ? 'w-[min(320px,85vw)] shadow-xl' : undefined}
             macTitleBar={macTitleBar}
             titleBarNav={isMobile ? undefined : <TitleBarNav collapsed={false} onToggleSidebar={toggleSidebar} />}
-            activeThreads={hasThreads ? threads.rows : undefined}
         />
     );
     const sidebarHidden = !isMobile && sidebarCollapsed;

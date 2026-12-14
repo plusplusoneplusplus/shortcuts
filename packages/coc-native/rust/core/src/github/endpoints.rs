@@ -25,9 +25,11 @@ pub const ENDPOINTS: &[(&str, &str)] = &[
         "POST /repos/{owner}/{repo}/pulls/{pull_number}/requested_reviewers",
     ),
     ("pulls.update", "PATCH /repos/{owner}/{repo}/pulls/{pull_number}"),
+    ("repos.get", "GET /repos/{owner}/{repo}"),
     ("repos.getCombinedStatusForRef", "GET /repos/{owner}/{repo}/commits/{ref}/status"),
     ("repos.getContent", "GET /repos/{owner}/{repo}/contents/{path}"),
     ("search.issuesAndPullRequests", "GET /search/issues"),
+    ("users.getAuthenticated", "GET /user"),
 ];
 
 /// The route for an Octokit method name.

@@ -122,6 +122,7 @@ export async function resolveRepoGroupChatContext(
     const sections = [
         ...(live.length > 0 ? [`Project "${group.name}" members:\n${listing}`] : []),
         ...(notHere.length > 0 ? [`Project repos not available in this chat:\n${notHere.join('\n')}`] : []),
+        ...(group.runOn ? [`New threads run in sandboxes on server \`${group.runOn.serverId}\` (the project's "Run chats on"; \`local\` is this computer).`] : []),
         ...(group.instructions ? [instructionsSection(group.instructions)] : []),
         projectFilesContextSection(filesRoot, group.pinnedFiles ?? []),
         ...(repoPins ? [repoPins] : []),

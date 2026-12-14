@@ -8,6 +8,7 @@ import { useState, useEffect, useCallback, useMemo, useRef } from 'react';
 import { useCocClient } from '../../../repos/cloneRouting';
 import { isCronEnabled } from '../../../utils/config';
 import type { CronEntry } from '@plusplusoneplusplus/coc-client';
+import { cronsApi } from '../../../api/chatAutomations';
 
 export interface UseCronsResult {
     /** All crons associated with this process. */
@@ -49,7 +50,7 @@ export function useCrons(workspaceId: string | undefined, processId: string | nu
             return;
         }
         setLoading(true);
-        cloneClient.crons.list(workspaceId)
+        cronsApi(cloneClient).list(workspaceId)
             .then((all) => {
                 if (!mountedRef.current) return;
                 setAllCrons(all);
@@ -93,19 +94,19 @@ export function useCrons(workspaceId: string | undefined, processId: string | nu
 
     const pause = useCallback(async (cronId: string, reason?: string) => {
         if (!workspaceId) return;
-        await cloneClient.crons.pause(workspaceId, cronId, reason);
+        await cronsApi(cloneClient).pause(workspaceId, cronId, reason);
         fetchCrons();
     }, [workspaceId, fetchCrons, cloneClient]);
 
     const resume = useCallback(async (cronId: string) => {
         if (!workspaceId) return;
-        await cloneClient.crons.resume(workspaceId, cronId);
+        await cronsApi(cloneClient).resume(workspaceId, cronId);
         fetchCrons();
     }, [workspaceId, fetchCrons, cloneClient]);
 
     const cancel = useCallback(async (cronId: string) => {
         if (!workspaceId) return;
-        await cloneClient.crons.delete(workspaceId, cronId);
+        await cronsApi(cloneClient).delete(workspaceId, cronId);
         fetchCrons();
     }, [workspaceId, fetchCrons, cloneClient]);
 

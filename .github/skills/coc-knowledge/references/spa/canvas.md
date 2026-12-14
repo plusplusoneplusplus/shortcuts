@@ -95,7 +95,7 @@ Markdown Preview and Edit selections use `shared/SelectionActionsGroup`, the cod
 selection pill. `useCanvasSelection` owns native range/textarea tracking, clipped
 positioning, focus retention and dismissal. Content, revision, mode and owner changes
 revoke actions; history is read-only. Comments keep selected text as their anchor and
-use the shared comment route (`client.comments`, `kind=artifact`, key = record id); they
+use CommentService (`commentsApi(client)`, `kind=artifact`, key = record id); they
 are stored in the record's `comments.json`, so they move and are deleted with it. The
 comments panel shows them on the shared `CommentCard` with resolve, reopen, edit, reply
 and delete.

@@ -8,7 +8,6 @@ export * from './explorer';
 export * from './git';
 export * from './language-servers';
 export * from './memory';
-export * from './native-copilot-sessions';
 export * from './notes';
 export * from './preferences';
 export * from './repo-groups';

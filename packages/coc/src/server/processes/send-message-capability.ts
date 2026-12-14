@@ -6,7 +6,7 @@
  * the same queue_-prefix fallback) and returning the appended user-turn index.
  * The tool's `'steer'` delivery mode maps onto the service's `'immediate'`
  * mode — the service steers a running process, and queues the message when
- * the target's provider cannot steer (Codex, OpenCode, ACP) or no turn is live.
+ * the target's provider cannot steer (OpenCode, ACP) or no turn is live.
  */
 
 import { isQueueProcessId, toTaskId, type ProcessStore } from '@plusplusoneplusplus/forge';
@@ -35,8 +35,9 @@ export function createSendMessageCapability(store: ProcessStore, bridge: QueueEx
             content,
             // Mirrors the decision FollowUpExecutor makes for this turn, so the
             // stored turn discloses the directive exactly when the turn carries
-            // one — same as the POST /message route.
-            displayContent: prependChatModeDirective(
+            // one — same as the POST /message route. A message from another chat
+            // shows only its own text: the mode notice still reaches the model.
+            displayContent: relayFrom ? content : prependChatModeDirective(
                 content,
                 buildFollowUpChatModeDisplayBlock({
                     mode: followUpMode,

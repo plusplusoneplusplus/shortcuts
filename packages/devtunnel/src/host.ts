@@ -42,9 +42,12 @@
  * The manager only ever owns the `devtunnel host` child — it holds no reference
  * to the CoC server handle, so stopping the tunnel or quitting Desktop can never
  * terminate an attached CoC server. This module imports nothing from `electron`.
+ *
+ * URL parsing, the timing knobs, backoff and the default host spawner are
+ * Rust (`coc-native`'s Dev Tunnels capability); the state machine stays here
+ * because it is orchestration around the caller's callbacks and timer seams.
  */
 
-import { spawn, ChildProcess } from 'child_process';
 import {
     DevTunnelCliRunner,
     DevTunnelConfigureResult,
@@ -55,6 +58,7 @@ import {
     resolveCliTimeoutMs,
     resolveDevTunnelCliPath,
 } from './cli';
+import { native } from './native';
 
 /** Default readiness timeout (seconds) matching `coc-serve-loop.ps1`. */
 export const DEVTUNNEL_URL_TIMEOUT_DEFAULT_SEC = 30;
@@ -101,11 +105,7 @@ export interface DevTunnelHostState {
  * the serve-loop), falling back to 30s for anything missing or malformed.
  */
 export function resolveUrlTimeoutMs(env: NodeJS.ProcessEnv = process.env): number {
-    const raw = env.COC_DEVTUNNEL_URL_TIMEOUT?.trim();
-    if (raw && /^[1-9][0-9]*$/.test(raw)) {
-        return Number(raw) * 1_000;
-    }
-    return DEVTUNNEL_URL_TIMEOUT_DEFAULT_SEC * 1_000;
+    return native().resolveDevTunnelDurationMs('url-timeout', env.COC_DEVTUNNEL_URL_TIMEOUT);
 }
 
 /**
@@ -116,11 +116,7 @@ export function resolveUrlTimeoutMs(env: NodeJS.ProcessEnv = process.env): numbe
  * the failure mode this exists to prevent.
  */
 export function resolveRestartIntervalMs(env: NodeJS.ProcessEnv = process.env): number {
-    const raw = env.COC_DEVTUNNEL_RESTART_INTERVAL_HOURS?.trim();
-    if (raw && /^[1-9][0-9]*$/.test(raw)) {
-        return Number(raw) * 60 * 60 * 1_000;
-    }
-    return DEVTUNNEL_RESTART_INTERVAL_DEFAULT_MS;
+    return native().resolveDevTunnelDurationMs('restart-interval', env.COC_DEVTUNNEL_RESTART_INTERVAL_HOURS);
 }
 
 /**
@@ -129,11 +125,7 @@ export function resolveRestartIntervalMs(env: NodeJS.ProcessEnv = process.env): 
  * number of seconds; anything else falls back to the 60-second default.
  */
 export function resolveLivenessIntervalMs(env: NodeJS.ProcessEnv = process.env): number {
-    const raw = env.COC_DEVTUNNEL_LIVENESS_INTERVAL_SEC?.trim();
-    if (raw && /^[1-9][0-9]*$/.test(raw)) {
-        return Number(raw) * 1_000;
-    }
-    return DEVTUNNEL_LIVENESS_INTERVAL_DEFAULT_MS;
+    return native().resolveDevTunnelDurationMs('liveness-interval', env.COC_DEVTUNNEL_LIVENESS_INTERVAL_SEC);
 }
 
 /**
@@ -143,11 +135,7 @@ export function resolveLivenessIntervalMs(env: NodeJS.ProcessEnv = process.env):
  * `0.5` yields the exact un-jittered delay. The result never exceeds the cap.
  */
 export function computeBackoffMs(index: number, random = 0.5): number {
-    const safe = Number.isFinite(index) && index > 0 ? Math.min(Math.floor(index), 30) : 0;
-    const raw = Math.min(DEVTUNNEL_BACKOFF_BASE_MS * 2 ** safe, DEVTUNNEL_BACKOFF_CAP_MS);
-    const r = Number.isFinite(random) ? Math.min(Math.max(random, 0), 1) : 0.5;
-    const jittered = raw * (1 - DEVTUNNEL_BACKOFF_JITTER + 2 * DEVTUNNEL_BACKOFF_JITTER * r);
-    return Math.min(Math.round(jittered), DEVTUNNEL_BACKOFF_CAP_MS);
+    return native().computeDevTunnelBackoffMs(index, random);
 }
 
 /**
@@ -156,10 +144,7 @@ export function computeBackoffMs(index: number, random = 0.5): number {
  * JSON field. Returns `undefined` when no count is present.
  */
 export function parseDevTunnelHostConnections(output: string): number | undefined {
-    const match =
-        /host\s*connections?\s*:\s*(\d+)/i.exec(output ?? '') ??
-        /"hostConnections?(?:Count)?"\s*:\s*(\d+)/i.exec(output ?? '');
-    return match ? Number(match[1]) : undefined;
+    return native().parseDevTunnelHostConnections(output ?? '') ?? undefined;
 }
 
 /**
@@ -187,17 +172,7 @@ export async function probeDevTunnelHostConnections(
  * Ports `Test-DevTunnelUrlMatchesPort` from `coc-serve-loop.ps1`.
  */
 export function devTunnelUrlMatchesPort(url: string, port: number): boolean {
-    let parsed: URL;
-    try {
-        parsed = new URL(url);
-    } catch {
-        return false;
-    }
-    if (parsed.port && Number(parsed.port) === port) {
-        return true;
-    }
-    // devtunnel encodes the port into the host label, e.g. `myid-4000.devtunnels.ms`.
-    return new RegExp(`(^|[-.])${port}([-.]|$)`).test(parsed.hostname);
+    return native().devTunnelUrlMatchesPort(url, port);
 }
 
 /**
@@ -214,32 +189,8 @@ export function devTunnelUrlMatchesPort(url: string, port: number): boolean {
  * shapes from one run to the next.
  */
 export function selectDevTunnelUrl(text: string, port: number): string | undefined {
-    if (!text) {
-        return undefined;
-    }
-    const matches = text.match(/https:\/\/[^\s,]+devtunnels\.ms[^\s,]*/g);
-    if (!matches || matches.length === 0) {
-        return undefined;
-    }
-    const urls = matches.map((raw) => raw.replace(/[.;)\]]+$/, ''));
-    const parsed = urls.map((raw) => ({ raw, parts: parseDevTunnelPublicUrl(raw) }));
-    const forPort = parsed.find((c) => c.parts?.port === port);
-    if (forPort?.parts) {
-        return formatDevTunnelPublicUrl(forPort.parts);
-    }
-    return urls.find((candidate) => devTunnelUrlMatchesPort(candidate, port)) ?? urls[0];
+    return text ? native().selectDevTunnelUrl(text, port) ?? undefined : undefined;
 }
-
-/**
- * The DevTunnels host suffix every public URL ends with. The label before it is
- * the service-assigned cluster (region), e.g. `usw2` in
- * `k0n84s8w-4000.usw2.devtunnels.ms`.
- */
-const DEVTUNNELS_HOST_SUFFIX = '.devtunnels.ms';
-/** A single DNS label: the shape a cluster (region) id is allowed to take. */
-const CLUSTER_LABEL_RE = /^[a-z0-9]([a-z0-9-]{0,20}[a-z0-9])?$/;
-/** The service-assigned tunnel code label — as long as a DNS label may be. */
-const TUNNEL_CODE_LABEL_RE = /^[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?$/;
 
 /**
  * The parts of a persistent tunnel's public web-forwarding URL.
@@ -260,10 +211,6 @@ export interface DevTunnelPublicUrlParts {
     cluster: string;
 }
 
-function isValidPort(port: unknown): port is number {
-    return Number.isInteger(port) && (port as number) > 0 && (port as number) <= 65535;
-}
-
 /**
  * Parse a Dev Tunnels web-forwarding URL in either shape the CLI prints —
  * `https://<code>-<port>.<cluster>.devtunnels.ms[/…]` or
@@ -272,45 +219,12 @@ function isValidPort(port: unknown): port is number {
  * host, or a non-devtunnels URL.
  */
 export function parseDevTunnelPublicUrl(url: string): DevTunnelPublicUrlParts | undefined {
-    let parsed: URL;
-    try {
-        parsed = new URL((url ?? '').trim());
-    } catch {
-        return undefined;
-    }
-    if (parsed.protocol !== 'https:') {
-        return undefined;
-    }
-    const hostname = parsed.hostname.toLowerCase();
-    if (!hostname.endsWith(DEVTUNNELS_HOST_SUFFIX)) {
-        return undefined;
-    }
-    const labels = hostname.slice(0, -DEVTUNNELS_HOST_SUFFIX.length).split('.');
-    if (labels.length !== 2) {
-        return undefined;
-    }
-    const [label, cluster] = labels;
-    if (!CLUSTER_LABEL_RE.test(cluster)) {
-        return undefined;
-    }
-    const labelled = /^(.+)-(\d{1,5})$/.exec(label);
-    if (labelled) {
-        const port = Number(labelled[2]);
-        if (!TUNNEL_CODE_LABEL_RE.test(labelled[1]) || !isValidPort(port)) {
-            return undefined;
-        }
-        return { code: labelled[1], port, cluster };
-    }
-    const port = parsed.port ? Number(parsed.port) : NaN;
-    if (!TUNNEL_CODE_LABEL_RE.test(label) || /-inspect$/.test(label) || !isValidPort(port)) {
-        return undefined;
-    }
-    return { code: label, port, cluster };
+    return native().parseDevTunnelPublicUrl(url ?? '') ?? undefined;
 }
 
 /** Format parts as the canonical `https://<code>-<port>.<cluster>.devtunnels.ms`. */
 export function formatDevTunnelPublicUrl(parts: DevTunnelPublicUrlParts): string {
-    return `https://${parts.code}-${parts.port}.${parts.cluster}${DEVTUNNELS_HOST_SUFFIX}`;
+    return `https://${parts.code}-${parts.port}.${parts.cluster}.devtunnels.ms`;
 }
 
 /**
@@ -318,8 +232,7 @@ export function formatDevTunnelPublicUrl(parts: DevTunnelPublicUrlParts): string
  * `undefined` when it is not a recognizable web-forwarding URL.
  */
 export function canonicalDevTunnelPublicUrl(url: string): string | undefined {
-    const parts = parseDevTunnelPublicUrl(url);
-    return parts ? formatDevTunnelPublicUrl(parts) : undefined;
+    return native().canonicalDevTunnelPublicUrl(url ?? '') ?? undefined;
 }
 
 /**
@@ -334,17 +247,7 @@ export function deriveDevTunnelPublicUrl(params: {
     knownUrl?: string;
     port?: number;
 }): string | undefined {
-    const parts = params.knownUrl ? parseDevTunnelPublicUrl(params.knownUrl) : undefined;
-    if (!parts) {
-        return undefined;
-    }
-    if (params.port === undefined) {
-        return formatDevTunnelPublicUrl(parts);
-    }
-    if (!isValidPort(params.port)) {
-        return undefined;
-    }
-    return formatDevTunnelPublicUrl({ ...parts, port: params.port });
+    return native().deriveDevTunnelPublicUrl(params.knownUrl, params.port) ?? undefined;
 }
 
 /**
@@ -369,14 +272,7 @@ export async function readDevTunnelPublicUrl(options: {
         if (result.exitCode !== 0 || result.spawnError) {
             return undefined;
         }
-        const urls = `${result.stdout}\n${result.stderr}`.match(/https:\/\/[^\s,"]+devtunnels\.ms[^\s,"]*/g) ?? [];
-        for (const raw of urls) {
-            const parts = parseDevTunnelPublicUrl(raw.replace(/[.;)\]]+$/, ''));
-            if (parts && parts.port === options.port) {
-                return formatDevTunnelPublicUrl(parts);
-            }
-        }
-        return undefined;
+        return native().devTunnelPortListUrl(`${result.stdout}\n${result.stderr}`, options.port) ?? undefined;
     } catch {
         return undefined;
     }
@@ -410,52 +306,58 @@ export interface DevTunnelHostProcess {
 export type DevTunnelHostSpawner = (cliPath: string, tunnelId: string) => DevTunnelHostProcess;
 
 /**
- * Kill a child and its whole process tree. On Windows the only supported host
- * platform this shells `taskkill /T /F` (the equivalent of `Stop-ProcessTree`'s
- * CIM walk); elsewhere it falls back to `SIGKILL` so tests off Windows still reap
- * the fake.
+ * Default spawner: `devtunnel host <id>` run by the native addon
+ * (`NativeDevTunnelHost`) — stdout and stderr merged as UTF-8 text, one exit
+ * event after the output, and `kill()` reaping the whole process tree
+ * (`taskkill /T /F` on Windows, the child's process group elsewhere).
+ * Events that arrive before a listener is registered are held for it.
  */
-export function killProcessTree(
-    target: { pid?: number; kill: (signal?: NodeJS.Signals) => void },
-    deps: { platform?: NodeJS.Platform; spawn?: typeof spawn } = {},
-): void {
-    const platform = deps.platform ?? process.platform;
-    if (platform === 'win32' && target.pid) {
-        const spawnFn = deps.spawn ?? spawn;
-        try {
-            const killer = spawnFn('taskkill', ['/pid', String(target.pid), '/T', '/F'], { windowsHide: true });
-            killer.on?.('error', () => { /* best-effort */ });
-        } catch {
-            /* best-effort */
-        }
-        return;
-    }
-    try {
-        target.kill('SIGKILL');
-    } catch {
-        /* best-effort */
-    }
-}
-
-/** Default spawner: `devtunnel host <id>` with merged output and tree-kill. */
 export function defaultDevTunnelHostSpawner(cliPath: string, tunnelId: string): DevTunnelHostProcess {
-    const child: ChildProcess = spawn(cliPath, ['host', tunnelId], {
-        windowsHide: true,
-        stdio: ['ignore', 'pipe', 'pipe'],
+    const outputListeners: Array<(chunk: string) => void> = [];
+    let exitListener: ((code: number | null, signal: string | null) => void) | undefined;
+    const pendingOutput: string[] = [];
+    let pendingExit: [number | null, string | null] | undefined;
+    const host = new (native().NativeDevTunnelHost)(cliPath, ['host', tunnelId], (event) => {
+        if (event.kind === 'output') {
+            const chunk = event.data ?? '';
+            if (outputListeners.length === 0) {
+                pendingOutput.push(chunk);
+            }
+            for (const listener of outputListeners) {
+                listener(chunk);
+            }
+        } else if (event.kind === 'exit') {
+            const exit: [number | null, string | null] = [event.code ?? null, event.signal ?? null];
+            if (exitListener) {
+                const listener = exitListener;
+                exitListener = undefined;
+                listener(...exit);
+            } else {
+                pendingExit = exit;
+            }
+        }
     });
     return {
         get pid() {
-            return child.pid;
+            return host.pid;
         },
         onOutput(listener) {
-            child.stdout?.on('data', (d: Buffer) => listener(d.toString()));
-            child.stderr?.on('data', (d: Buffer) => listener(d.toString()));
+            outputListeners.push(listener);
+            for (const chunk of pendingOutput.splice(0)) {
+                listener(chunk);
+            }
         },
         onExit(listener) {
-            child.once('exit', (code, signal) => listener(code, signal));
+            if (pendingExit) {
+                const exit = pendingExit;
+                pendingExit = undefined;
+                listener(...exit);
+            } else {
+                exitListener = listener;
+            }
         },
         kill() {
-            killProcessTree(child);
+            host.kill();
         },
     };
 }

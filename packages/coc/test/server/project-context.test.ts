@@ -129,6 +129,30 @@ describe('project context', () => {
         expect(readRepoGroup(dataDir, groupId)?.repoPins).toBeUndefined();
     });
 
+    it('pins a file once whatever spelling names it, and refuses absolute paths and links out of the repo', async () => {
+        fs.mkdirSync(path.join(notesRoot, 'docs'), { recursive: true });
+        fs.writeFileSync(path.join(notesRoot, 'docs', 'plan.md'), '# plan');
+        const outsideFile = path.join(tmp, 'outside.txt');
+        fs.writeFileSync(outsideFile, 'x');
+        let linked = true;
+        try {
+            fs.symlinkSync(path.join(notesRoot, 'docs', 'plan.md'), path.join(notesRoot, 'alias.md'));
+            fs.symlinkSync(outsideFile, path.join(notesRoot, 'escape.md'));
+        } catch {
+            linked = false; // Windows without symlink rights
+        }
+        await expect(setProjectContextPin(dataDir, store, groupId, 'ws-notes', '/etc/hosts', true)).rejects.toThrow(/not an absolute path/);
+        await expect(setProjectContextPin(dataDir, store, groupId, 'ws-notes', 'C:\\x.md', true)).rejects.toThrow(/not an absolute path/);
+        await expect(setProjectContextPin(dataDir, store, groupId, 'ws-notes', 'docs', true)).rejects.toThrow(/not a file in notes/);
+        expect(await setProjectContextPin(dataDir, store, groupId, 'ws-notes', './docs//plan.md', true)).toBe(true);
+        if (linked) {
+            expect(await setProjectContextPin(dataDir, store, groupId, 'ws-notes', 'alias.md', true)).toBe(true);
+            await expect(setProjectContextPin(dataDir, store, groupId, 'ws-notes', 'escape.md', true)).rejects.toThrow('escape.md is outside notes');
+        }
+        const [notes] = (await listProjectContext(dataDir, store, groupId))!;
+        expect(notes.pinnedFiles).toEqual(['docs/plan.md']);
+    });
+
     it('skips a repo already in the project, in any URL form', async () => {
         await addProjectRepos(dataDir, store, groupId, [{ url: GH }]);
         await addProjectRepos(dataDir, store, groupId, [{ url: 'git@github.com:acme/app.git' }, { url: GH }]);
@@ -292,5 +316,6 @@ describe('project context', () => {
         const context = await resolveRepoGroupChatContext(store as never, dataDir, groupId);
         expect(clone).not.toHaveBeenCalled();
         expect(context?.promptBlock).toContain(`- ${GH}: not cloned on this computer; threads in sandboxes check it out`);
+        expect(context?.promptBlock).toContain('New threads run in sandboxes on server `local`');
     });
 });

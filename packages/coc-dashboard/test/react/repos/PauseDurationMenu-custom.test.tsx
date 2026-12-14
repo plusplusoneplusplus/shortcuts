@@ -90,7 +90,6 @@ vi.mock('../../../src/react/utils/config', async (importOriginal) => ({
     ...await importOriginal<typeof import('../../../src/react/utils/config')>(),
     DASHBOARD_CONFIG_UPDATED_EVENT: 'coc-dashboard-config-updated',
     isChatFoldersEnabled: () => false,
-    isNativeCliSessionsEnabled: () => false,
     isContainerMode: () => false,
     getApiBase: () => '',
     isRalphEnabled: () => false,

@@ -15,8 +15,7 @@ import { cn } from '../../ui';
 import { useQuickSwitcherEnabled } from '../../hooks/feature-flags/useQuickSwitcherEnabled';
 import { openQuickSwitcher } from '../../layout/quick-switcher/quickSwitcherEvents';
 import { useResizablePanel } from '../../hooks/ui/useResizablePanel';
-import { ThreadStageDot, ThreadStateDot } from './ThreadStateDot';
-import { sidebarThreads, type ThreadItem } from './ThreadList';
+import { ThreadStateDot } from './ThreadStateDot';
 import { ProjectIcon } from './projectAppearance';
 import { ProjectMenuButton, ProjectRenameInput, type ProjectMenuAction } from './ProjectMenu';
 import { RemoteStatusDot } from '../remote-shell/RemoteStatusDot';
@@ -30,10 +29,8 @@ import {
     SCHEDULED_HASH,
     SEARCH_HASH,
     chatHash,
-    itemStage,
     pinKey,
     projectHash,
-    threadHash,
     resolvePinned,
     type ProjectSection,
     type ShellChat,
@@ -93,42 +90,6 @@ export interface ProjectSidebarProps {
      * right after the traffic lights on macOS, right of the CoC title elsewhere.
      */
     titleBarNav?: ReactNode;
-    /** The open project's threads, listed under its row (projects with threads only). */
-    activeThreads?: readonly ThreadItem[];
-}
-
-const SUB_ROW = 'flex w-full items-center gap-2 rounded-md py-1 pr-2 [@media(pointer:coarse)]:py-2 text-left text-[12.5px] text-[#3a3a3a] no-underline dark:text-[#c0c0c0] hover:bg-[#e8e8e8] dark:hover:bg-[#2a2d2e]';
-
-/**
- * Under the open project's row: its project chat, the threads that need
- * attention or are running (see `sidebarThreads`), and All threads. Each opens
- * in the main area, so the panel on the right stays free for files.
- */
-function ProjectThreadRows({ selectionId, threads, route }: { selectionId: string; threads: readonly ThreadItem[]; route: ShellRoute }) {
-    const shown = sidebarThreads(threads);
-    const isOpen = (item: ThreadItem) => (route.kind === 'chat' && route.taskId === item.id)
-        || (route.kind === 'remote-chat' && !!item.linkId && route.linkId === item.linkId && (route.processId ?? undefined) === item.processId);
-    const onProject = route.kind === 'project' && route.selectionId === selectionId;
-    return (
-        <div className="flex flex-col gap-px pb-1" data-testid="projects-sidebar-threads">
-            <a href={projectHash(selectionId)} data-testid="projects-sidebar-project-chat"
-                className={cn(SUB_ROW, 'pl-8', onProject && !route.view && ACTIVE)}>
-                <span className="min-w-0 flex-1 truncate">Project chat</span>
-            </a>
-            {shown.map(item => (
-                <a key={item.id} href={threadHash(selectionId, item)} data-testid="projects-sidebar-thread" data-thread-id={item.id}
-                    className={cn(SUB_ROW, 'pl-[14px]', isOpen(item) && ACTIVE)}>
-                    <span className="flex w-2.5 flex-none justify-center"><ThreadStageDot stage={itemStage(item)} failed={item.state === 'failed'} /></span>
-                    <span className={cn('min-w-0 flex-1 truncate', item.unread && 'font-semibold')} title={item.title}>{item.title}</span>
-                </a>
-            ))}
-            <a href={projectHash(selectionId, 'threads')} data-testid="projects-sidebar-all-threads"
-                className={cn(SUB_ROW, 'pl-8 text-[#616161] dark:text-[#a0a0a0]', onProject && route.view === 'threads' && ACTIVE)}>
-                <span className="min-w-0 flex-1 truncate">All threads</span>
-                {threads.length > 0 && <span className="text-[11px] font-normal">{threads.length}</span>}
-            </a>
-        </div>
-    );
 }
 
 const ROW = 'flex w-full items-center gap-2.5 rounded-md px-2 py-1.5 [@media(pointer:coarse)]:py-2 text-left text-[13px] text-[#1e1e1e] no-underline dark:text-[#cccccc] hover:bg-[#e8e8e8] dark:hover:bg-[#2a2d2e]';
@@ -181,7 +142,7 @@ function readOpen(key: string): boolean {
 
 export function ProjectSidebar({
     projectSections, repos, recents, route, activeSelectionId, inboxCount, messagesUnread = null, pinned, runningProjects, onTogglePin,
-    onNewProject, footer, className, macTitleBar = false, titleBarNav, archived = [], onProjectAction, onRenameProject, activeThreads,
+    onNewProject, footer, className, macTitleBar = false, titleBarNav, archived = [], onProjectAction, onRenameProject,
 }: ProjectSidebarProps) {
     const quickSwitcherEnabled = useQuickSwitcherEnabled();
     const [reposOpen, setReposOpen] = useState(() => readOpen(REPOS_OPEN_KEY));
@@ -206,7 +167,7 @@ export function ProjectSidebar({
     const pinnedEntries = resolvePinned(pinned, projectSections.flatMap(s => s.projects), recents);
     const isPinned = (key: string) => pinned.includes(key);
     const unpinnedRecents = recents.filter(chat => !isPinned(pinKey({ kind: 'chat', taskId: chat.summary.id })));
-    // A pinned project shows only under Pinned.
+    // A pinned project shows only under Pinned, as a single row.
     const unpinnedSections = projectSections.map(section => ({
         ...section, projects: section.projects.filter(project => !isPinned(pinKey({ kind: 'project', selectionId: project.selectionId }))),
     }));
@@ -304,8 +265,7 @@ export function ProjectSidebar({
                     <div data-testid="projects-pinned">
                         <div className={HEADING}><span>Pinned</span></div>
                         {pinnedEntries.map(entry => (
-                            <div key={entry.key}>
-                            <div className="group relative">
+                            <div key={entry.key} className="group relative">
                                 {entry.kind === 'project' ? projectRow(entry.project, 'projects-pinned-row') : (
                                     <>
                                         <a href={chatHash(GLOBAL_WORKSPACE_ID, entry.chat.summary.id)} data-testid="projects-pinned-row"
@@ -316,10 +276,6 @@ export function ProjectSidebar({
                                         <PinButton pinned label={entry.chat.title} onClick={() => onTogglePin(entry.key)} />
                                     </>
                                 )}
-                            </div>
-                            {entry.kind === 'project' && activeThreads && activeSelectionId === entry.project.selectionId && (
-                                <ProjectThreadRows selectionId={entry.project.selectionId} threads={activeThreads} route={route} />
-                            )}
                             </div>
                         ))}
                     </div>
@@ -347,14 +303,9 @@ export function ProjectSidebar({
                                 </div>
                             )}
                             {section.projects.map(project => (
-                                <div key={project.selectionId}>
-                                    <div className="group relative">
-                                        {projectRow(project, 'projects-project-row',
-                                            project.offline ? <span className="ml-auto text-[11px] text-[#616161]">offline</span> : undefined)}
-                                    </div>
-                                    {activeThreads && activeSelectionId === project.selectionId && (
-                                        <ProjectThreadRows selectionId={project.selectionId} threads={activeThreads} route={route} />
-                                    )}
+                                <div key={project.selectionId} className="group relative">
+                                    {projectRow(project, 'projects-project-row',
+                                        project.offline ? <span className="ml-auto text-[11px] text-[#616161]">offline</span> : undefined)}
                                 </div>
                             ))}
                         </div>

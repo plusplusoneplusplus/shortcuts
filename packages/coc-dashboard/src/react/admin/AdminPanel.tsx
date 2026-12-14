@@ -62,7 +62,6 @@ const GUARDED_FEATURE_TABS: { tab: FeatureSettingTab; label: string }[] = [
     { tab: 'ai', label: 'AI & Execution features' },
     { tab: 'chat', label: 'Chat features' },
     { tab: 'appearance', label: 'Interface features' },
-    { tab: 'editors', label: 'Editor features' },
     { tab: 'features', label: 'Workspace features' },
     { tab: 'integrations', label: 'Integration features' },
     { tab: 'teams', label: 'Teams features' },
@@ -105,7 +104,7 @@ const DreamsView = lazy(() => import('../features/dreams/DreamsView').then(m => 
 const DreamsSettingsCard = lazy(() => import('../features/dreams/DreamsView').then(m => ({ default: m.DreamsSettingsCard })));
 
 /** Settings sections the admin settings search lists, in page order (read-only Advanced and per-item Providers excluded). */
-const SEARCHABLE_SETTINGS_SUBTABS: readonly SettingsSubTab[] = ['ai', 'chat', 'appearance', 'editors', 'features', 'integrations'];
+const SEARCHABLE_SETTINGS_SUBTABS: readonly SettingsSubTab[] = ['ai', 'chat', 'appearance', 'features', 'integrations'];
 
 function isTextEntryTarget(target: EventTarget | null): boolean {
     if (!(target instanceof HTMLElement)) return false;
@@ -288,7 +287,6 @@ export function AdminPanel() {
             featureTarget('chat'),
         ],
         appearance: [{ dirty: prefsCtl.appearanceDirty, saving: prefsCtl.appearanceSaving, onSave: prefsCtl.handleSaveAppearance }, featureTarget('appearance')],
-        editors: [featureTarget('editors')],
         features: [featureTarget('features')],
         integrations: [featureTarget('integrations')],
         providers: [],
@@ -601,9 +599,6 @@ export function AdminPanel() {
                     )}
                 </>
             )}
-
-            {/* ── Editors ── */}
-            {sub === 'editors' && renderTabFeatures('editors')}
 
             {/* ── Workspace Features ── */}
             {sub === 'features' && (

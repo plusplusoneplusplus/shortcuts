@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { NativeDatabase } from '@plusplusoneplusplus/coc-native';
-import { createTrigger, type CreateTriggerContext } from '../../../src/server/triggers/create-trigger-service';
+import { createTrigger, validateCreateTriggerBody, type CreateTriggerContext } from '../../../src/server/triggers/create-trigger-service';
 import { TriggerStore } from '../../../src/server/triggers/trigger-store';
 import { createCreatePullRequestTool } from '../../../src/server/llm-tools/create-pull-request-tool';
 import { initializeDatabase } from '@plusplusoneplusplus/forge';
@@ -185,5 +185,40 @@ describe('shared trigger creation', () => {
         expect(ctx.store.getAll()[0]).toMatchObject({ workspaceId: 'ws', processId: 'chat',
             event: { originId, prId: '77' } });
         expect(arm).toHaveBeenCalledTimes(1);
+    });
+});
+
+const VALID_CREATE_BODY = {
+    processId: 'queue_proc1',
+    event: { type: 'condition-monitor', monitor: 'ci-failure', originId: 'origin1', prId: '42' },
+};
+
+describe('validateCreateTriggerBody', () => {
+    it('accepts a minimal valid body', () => {
+        expect(validateCreateTriggerBody(VALID_CREATE_BODY).valid).toBe(true);
+    });
+
+    it('rejects a non-send-message action type', () => {
+        const result = validateCreateTriggerBody({
+            ...VALID_CREATE_BODY,
+            action: { type: 'webhook' },
+        });
+        expect(result.valid).toBe(false);
+    });
+
+    it('rejects a non-autopilot action mode', () => {
+        const result = validateCreateTriggerBody({
+            ...VALID_CREATE_BODY,
+            action: { mode: 'ask' },
+        });
+        expect(result.valid).toBe(false);
+    });
+
+    it('rejects a missing originId', () => {
+        const result = validateCreateTriggerBody({
+            processId: 'queue_proc1',
+            event: { type: 'condition-monitor', monitor: 'ci-failure', prId: '1' },
+        });
+        expect(result.valid).toBe(false);
     });
 });
