@@ -1,4 +1,6 @@
-import { CocApiError, CocClient } from '@plusplusoneplusplus/coc-client';
+import { Code, ConnectError } from '@connectrpc/connect';
+import { GitRunError, GitService, createCocClient, createCocTransport, createGitFacade } from '@plusplusoneplusplus/coc-api';
+import { CocApiError } from '@plusplusoneplusplus/coc-client';
 import type {
     CherryPickTransferResponse,
     GitOpServerMetadata,
@@ -121,7 +123,23 @@ function endpointLabel(endpoint: ResolvedTransferEndpoint): string {
     return endpoint.server.label ? `${endpoint.server.label} (${endpoint.server.id})` : endpoint.server.id;
 }
 
-function remoteErrorBody(error: CocApiError, phase: 'export' | 'apply', endpoint: ResolvedTransferEndpoint): Record<string, unknown> {
+/** HTTP status a Connect error code stands for, for the transfer's REST answer. */
+function statusOfConnectCode(code: Code): number {
+    switch (code) {
+        case Code.InvalidArgument: return 400;
+        case Code.NotFound: return 404;
+        case Code.Aborted:
+        case Code.AlreadyExists:
+        case Code.FailedPrecondition: return 409;
+        case Code.PermissionDenied: return 403;
+        case Code.Unauthenticated: return 401;
+        case Code.Unavailable: return 503;
+        case Code.DeadlineExceeded: return 504;
+        default: return 502;
+    }
+}
+
+function remoteErrorBody(error: { message: string; body?: unknown }, phase: 'export' | 'apply', endpoint: ResolvedTransferEndpoint): Record<string, unknown> {
     const body: Record<string, unknown> = isRecord(error.body) ? { ...error.body } : { error: error.message };
     if (typeof body.error !== 'string' || !body.error) {
         body.error = error.message;
@@ -139,8 +157,11 @@ async function callEndpoint<T>(
     try {
         return await action();
     } catch (error) {
-        if (error instanceof CocApiError) {
+        if (error instanceof GitRunError || error instanceof CocApiError) {
             transferError(error.status || 502, remoteErrorBody(error, phase, endpoint));
+        }
+        if (error instanceof ConnectError) {
+            transferError(statusOfConnectCode(error.code), remoteErrorBody({ message: error.rawMessage }, phase, endpoint));
         }
         const message = error instanceof Error ? error.message : String(error);
         transferError(502, {
@@ -238,6 +259,21 @@ export class CherryPickTransferService {
     }
 
     private createClient(baseUrl: string, timeoutMs: number): GitPatchClient {
-        return this.options.clientFactory?.(baseUrl, timeoutMs) ?? new CocClient({ baseUrl, timeoutMs });
+        return this.options.clientFactory?.(baseUrl, timeoutMs) ?? createGitPatchClient(baseUrl, timeoutMs);
     }
+}
+
+/** Patch export/apply on the server at `baseUrl`, over its GitService. */
+export function createGitPatchClient(baseUrl: string, timeoutMs: number): GitPatchClient {
+    const timedFetch: typeof fetch = (input, init) => {
+        const timeout = AbortSignal.timeout(timeoutMs);
+        return fetch(input, { ...init, signal: init?.signal ? AbortSignal.any([init.signal, timeout]) : timeout });
+    };
+    const git = createGitFacade(createCocClient(GitService, createCocTransport({ baseUrl, fetch: timedFetch })));
+    return {
+        git: {
+            exportCommitPatches: (workspaceId, hashes) => git.exportCommitPatches(workspaceId, hashes) as Promise<GitPatchExportResponse>,
+            applyCommitPatch: (workspaceId, request) => git.applyCommitPatch(workspaceId, request as Parameters<typeof git.applyCommitPatch>[1]) as unknown as Promise<GitPatchApplyResponse>,
+        },
+    };
 }

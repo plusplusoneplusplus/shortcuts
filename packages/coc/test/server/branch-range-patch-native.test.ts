@@ -4,8 +4,8 @@ import * as http from 'node:http';
 import * as os from 'node:os';
 import * as path from 'node:path';
 import { afterEach, expect, it } from 'vitest';
-import { registerGitBranchRangeRoutes } from '../../src/server/routes/api-git-branch-range-routes';
-import { DIFF_LINE_LIMIT, type ApiRouteContext } from '../../src/server/routes/api-shared';
+import { registerGitRestRoutes } from './helpers/git-rest-routes';
+import { DIFF_LINE_LIMIT } from '../../src/server/routes/api-shared';
 import { createRouter } from '../../src/server/shared/router';
 import { createMockProcessStore } from './helpers/mock-process-store';
 import type { Route } from '../../src/server/types';
@@ -48,7 +48,7 @@ it('uses Rust truncation and literal range paths across workspaces, retaining fu
     const store = createMockProcessStore({ initialWorkspaces: [
         { id: 'one', name: 'One', rootPath: one.root }, { id: 'two', name: 'Two', rootPath: two.root },
     ] });
-    registerGitBranchRangeRoutes({ routes, store } as ApiRouteContext);
+    registerGitRestRoutes(routes, { store });
     server = http.createServer(createRouter({ routes, spaHtml: '<html></html>' }));
     await new Promise<void>(resolve => server!.listen(0, '127.0.0.1', resolve));
     const address = server.address();

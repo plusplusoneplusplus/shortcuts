@@ -15,6 +15,7 @@ import { describe, it, expect, beforeAll, afterAll, vi, beforeEach } from 'vites
 import * as http from 'http';
 import { createRouter } from '../../src/server/shared/router';
 import { registerApiRoutes } from '../../src/server/core/api-handler';
+import { registerGitRestRoutes } from './helpers/git-rest-routes';
 import type { Route } from '../../src/server/types';
 import { createMockProcessStore } from './helpers/mock-process-store';
 import type { MockProcessStore } from './helpers/mock-process-store';
@@ -132,6 +133,7 @@ describe('Git Branch Range Edge Cases', () => {
 
         const routes: Route[] = [];
         registerApiRoutes(routes, store);
+        registerGitRestRoutes(routes, { store: store });
         const handleRequest = createRouter({ routes, spaHtml: '<html></html>' });
         server = http.createServer(handleRequest);
         await new Promise<void>((resolve) => server.listen(0, '127.0.0.1', resolve));
@@ -164,7 +166,7 @@ describe('Git Branch Range Edge Cases', () => {
             );
 
             expect(res.status).toBe(200);
-            expect(res.json()).toEqual({ onDefaultBranch: true, branchName: 'main' });
+            expect(res.json()).toEqual({ onDefaultBranch: true, branchName: 'main', baseMode: 'default-branch' });
         });
 
         it('returns onDefaultBranch when base ref does not exist', async () => {
@@ -179,7 +181,7 @@ describe('Git Branch Range Edge Cases', () => {
 
             // API returns onDefaultBranch on any git error (documented behavior)
             expect(res.status).toBe(200);
-            expect(res.json()).toEqual({ onDefaultBranch: true, branchName: 'main' });
+            expect(res.json()).toEqual({ onDefaultBranch: true, branchName: 'main', baseMode: 'default-branch' });
         });
     });
 

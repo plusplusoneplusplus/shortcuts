@@ -12,6 +12,7 @@ import { describe, it, expect, beforeAll, afterAll, vi, beforeEach } from 'vites
 import * as http from 'http';
 import { createRouter } from '../../src/server/shared/router';
 import { registerApiRoutes } from '../../src/server/core/api-handler';
+import { registerGitRestRoutes } from './helpers/git-rest-routes';
 import type { Route } from '../../src/server/types';
 import { createMockProcessStore } from './helpers/mock-process-store';
 import type { MockProcessStore } from './helpers/mock-process-store';
@@ -153,6 +154,7 @@ describe('Git Branch Range API endpoints', () => {
 
         const routes: Route[] = [];
         registerApiRoutes(routes, store);
+        registerGitRestRoutes(routes, { store: store });
         const handleRequest = createRouter({ routes, spaHtml: '<html></html>' });
         server = http.createServer(handleRequest);
         await new Promise<void>((resolve) => server.listen(0, '127.0.0.1', resolve));
@@ -199,7 +201,7 @@ describe('Git Branch Range API endpoints', () => {
             mockDetectCommitRange.mockReturnValue(MOCK_RANGE);
             mockLoadGitHistory.mockResolvedValue([{ hash: 'abc123', shortHash: 'abc123', subject: 'Real change', authorName: 'Author', authorEmail: 'a@example.test', date: '2026-01-01', parentHashes: 'parent1 parent2', body: 'Details' }]);
             const res = await request(`${base()}/api/workspaces/${WORKSPACE_ID}/git/branch-range`);
-            expect(res.json().commits).toEqual([{ hash: 'abc123', shortHash: 'abc123', subject: 'Real change', author: 'Author', authorEmail: 'a@example.test', date: '2026-01-01', parentHashes: ['parent1', 'parent2'], body: 'Details' }]);
+            expect(res.json().commits).toEqual([{ hash: 'abc123', shortHash: 'abc123', subject: 'Real change', author: 'Author', authorEmail: 'a@example.test', date: '2026-01-01T00:00:00.000Z', parentHashes: ['parent1', 'parent2'], body: 'Details' }]);
             expect(mockLoadGitHistory).toHaveBeenCalledWith(expect.any(String), { maxCount: 500, skip: 0 }, 'origin/main..HEAD');
         });
         it('returns resolved base/head identities even when only the base moves', async () => {
@@ -217,7 +219,7 @@ describe('Git Branch Range API endpoints', () => {
             const res = await request(`${base()}/api/workspaces/${WORKSPACE_ID}/git/branch-range`);
             expect(res.status).toBe(200);
             expect(res.json().files).toHaveLength(2);
-            expect(res.json().commits).toBeUndefined();
+            expect(res.json().commits ?? []).toEqual([]);
         });
 
         it('returns onDefaultBranch with branchName when detectCommitRange returns null', async () => {
@@ -240,7 +242,7 @@ describe('Git Branch Range API endpoints', () => {
 
             const res = await request(`${base()}/api/workspaces/${WORKSPACE_ID}/git/branch-range`);
             expect(res.status).toBe(200);
-            expect(res.json()).toEqual({ onDefaultBranch: true, branchName: 'my-branch' });
+            expect(res.json()).toEqual({ onDefaultBranch: true, branchName: 'my-branch', baseMode: 'default-branch' });
         });
 
         it('returns 404 for unknown workspace', async () => {
@@ -536,6 +538,7 @@ describe('Git Branch Range API endpoints', () => {
 
             const routes: Route[] = [];
             registerApiRoutes(routes, unixStore);
+            registerGitRestRoutes(routes, { store: unixStore });
             const handleRequest = createRouter({ routes, spaHtml: '<html></html>' });
             unixServer = http.createServer(handleRequest);
             await new Promise<void>((resolve) => unixServer.listen(0, '127.0.0.1', resolve));

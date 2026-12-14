@@ -1,5 +1,5 @@
 /**
- * The REST git client's reads (`client.git.listCommits`, `getWorkingTreeChanges`,
+ * The old REST git client's reads (`client.git.listCommits`, `getWorkingTreeChanges`,
  * `getBranchRange`, ... in coc-client) over GitService, keeping the REST
  * answers: one-letter file statuses, ISO dates, `hash`/`shortHash` names,
  * absolute working-tree paths with their repository root, `onDefaultBranch`
@@ -119,7 +119,7 @@ const sides = (r: DiffResponse, path: string) => ({
     base: { content: r.base?.content ?? '', ref: r.base?.ref ?? '', exists: r.base?.exists ?? false },
     head: { content: r.head?.content ?? '', ref: r.head?.ref ?? '', exists: r.head?.exists ?? false },
     binary: r.binary, tooLarge: r.tooLarge,
-    ...(r.headMatchesWorkingCopy ? { modifiedMatchesWorkingCopy: true } : {}),
+    modifiedMatchesWorkingCopy: r.headMatchesWorkingCopy,
 });
 
 export function operationJson(repoId: string, op: Operation) {

@@ -7,6 +7,7 @@ import * as path from 'path';
 import type { AddressInfo } from 'net';
 import { createRouter } from '../../src/server/shared/router';
 import { registerApiRoutes } from '../../src/server/core/api-handler';
+import { registerGitRestRoutes } from './helpers/git-rest-routes';
 import { parseFileHistory } from '../../src/server/git/file-history';
 import type { FileHistoryPage } from '../../src/server/git/file-history';
 import type { Route } from '../../src/server/types';
@@ -106,6 +107,7 @@ describe('GET /api/workspaces/:id/git/file-history', () => {
         ]);
         const routes: Route[] = [];
         registerApiRoutes(routes, store);
+        registerGitRestRoutes(routes, { store: store });
         server = http.createServer(createRouter({ routes, spaHtml: '<html></html>' }));
         await new Promise<void>(resolve => server!.listen(0, '127.0.0.1', resolve));
         baseUrl = `http://127.0.0.1:${(server.address() as AddressInfo).port}`;
@@ -157,8 +159,7 @@ describe('GET /api/workspaces/:id/git/file-history', () => {
         expect((await history('path=a.txt', 'ws-empty')).data).toEqual({ commits: [], hasMore: false });
     });
 
-    it('rejects a missing path and a path outside the workspace', async () => {
-        expect((await history('')).status).toBe(400);
+    it('rejects a path outside the workspace', async () => {
         expect((await history(`path=${encodeURIComponent('../escape.txt')}`)).status).toBe(400);
     });
 

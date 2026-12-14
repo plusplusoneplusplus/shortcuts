@@ -76,6 +76,7 @@ export function registerRpcServices(router: ConnectRouter, ctx: RpcServerContext
         store: ctx.store,
         getLocalBaseUrl: ctx.getLocalBaseUrl,
         pullRequests: createChatPullRequests({ store: ctx.store, dataDir: ctx.dataDir }),
+        activity: deps.chatActivity,
         chatActions: deps.chatActions,
         chatGroups: deps.chatGroups,
         chatSettings: deps.chatSettings,
