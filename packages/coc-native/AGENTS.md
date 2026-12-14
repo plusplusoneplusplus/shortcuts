@@ -142,6 +142,14 @@ Read-only. `readCopilotSessionState(dir, id)` reconstructs Copilot `events.jsonl
 - Walks skip symlinks and visit names in byte order (libuv's sorted `readdir`). Snippet windows count UTF-16 code units of the full-string `to_lowercase`.
 - Conversations cross the boundary as JSON text; list metadata as N-API objects.
 
+## Skills
+
+`readSkillFolder(root)` lists one skills root; `readSkillDirectory(dir, name)` reads one skill; `parseSkillMd(text)` is synchronous. Which roots, precedence, dedup, `source` labels, usage order and the workspace cache stay in `packages/coc/src/server/skills/skill-handler.ts`.
+
+- Pinned to the TypeScript reader it replaced: `rust/core/tests/fixtures/skills/golden.json` (`generate-golden.cjs`) covers edge cases and every `SKILL.md` in the repository. Add a case for every new edge case.
+- No YAML parser, by design: the old regexes run on `regress` over UTF-16, so `\s`, `^`/`$` line terminators (`\u2028`, lone `\r`) and offsets match `RegExp`. A BOM hides the frontmatter, as before. The no-frontmatter fallback cuts at 97 UTF-16 units and may end in a lone surrogate, so results cross as JSON text.
+- Folder listing skips symlinks (on Windows every reparse point, as libuv's `Dirent` did) and follows them for `SKILL.md`, `references/`, `scripts/` and `readSkillDirectory`. Unix names are byte-sorted (libuv); file lists sort by UTF-16 units. A missing `SKILL.md` drops the entry; an unreadable one keeps it without fields.
+
 ## GitHub REST client
 
 `GitHubRestClient` (one per token and host) replaces `@octokit/rest` for `coc-git-providers`. Tokens come from the caller; account resolution stays in TypeScript. Requests run on napi's tokio runtime, not libuv workers. Transport is `reqwest` 0.12 on rustls with webpki roots, the SDK addon's stack.

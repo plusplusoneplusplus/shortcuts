@@ -1686,6 +1686,12 @@ export declare function parseGitPatch(raw: string): Promise<PatchFile[]>
  */
 export declare function parseGitStatusPorcelain(output: string): Promise<GitStatusEntry[]>
 
+/**
+ * `SKILL.md` text parsed as the JSON text of `{ description?, version?,
+ * variables?, output?, promptBody? }`.
+ */
+export declare function parseSkillMd(content: string): string
+
 /** Metadata batch for WSL, sharing the host plan. */
 export declare function prepareGitCommitFiles(commit: string): Promise<string[][]>
 
@@ -1742,6 +1748,22 @@ export declare function readNote(root: string, path: string, options: NotesConte
  * `service` and `username` attributes, nothing elsewhere. Never throws.
  */
 export declare function readOsSecret(service: string, account: string): string | null
+
+/**
+ * One skill directory, `skillDir` named `name`, as the JSON text of one
+ * `readSkillFolder` entry; `null` when `<skillDir>/SKILL.md` does not exist.
+ * Links are followed.
+ */
+export declare function readSkillDirectory(skillDir: string, name: string): Promise<string | null>
+
+/**
+ * Every skill directory directly under `installPath` (a directory, not a
+ * link, holding a `SKILL.md`), in readdir order, as the JSON text of
+ * `{ name, description?, version?, variables?, output?, promptBody?,
+ * references, scripts }[]`. A missing or unreadable folder resolves `[]`; an
+ * unreadable `SKILL.md` lists the skill without its fields.
+ */
+export declare function readSkillFolder(installPath: string): Promise<string>
 
 /**
  * Rename or move an entry, carrying its `.comments.json` sidecar and its place

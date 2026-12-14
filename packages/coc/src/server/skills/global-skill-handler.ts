@@ -13,7 +13,7 @@ import { parseBodyOrReject } from '../shared/handler-utils';
 import { handleAPIError, notFound, badRequest } from '../errors';
 import { loadConfigFile, writeConfigFile, getConfigFilePath } from '../../config';
 import { type CLIConfig } from '@plusplusoneplusplus/coc-client';
-import { sortSkillsByUsage, listInstalledSkills, getSkillDetail, skillCache, getCachedWorkspaceSkills, filterVisibleSkillsForWorkspace, toSkillSummaries } from './skill-handler';
+import { sortSkillsByUsage, readInstalledSkills, getSkillDetail, skillCache, getCachedWorkspaceSkills, filterVisibleSkillsForWorkspace, toSkillSummaries } from './skill-handler';
 import { createSkillRouteHandlers } from './skill-route-handlers';
 import { resolveEffectiveSkillPaths, resolveRepoGroupMemberSkillRoots } from '../executors/skill-config-resolver';
 import { getEffectiveEnDevExtraSkillFolders } from '../endev/endev-detector';
@@ -143,7 +143,7 @@ export function registerGlobalSkillRoutes(
         method: 'GET',
         pattern: /^\/api\/skills$/,
         handler: async (_req, res) => {
-            let skills = listInstalledSkills(globalDir);
+            let skills = await readInstalledSkills(globalDir);
 
             // Sort by usage from preferences
             const prefs = readPreferences(dataDir);
@@ -322,7 +322,7 @@ export function registerGlobalSkillRoutes(
                 return handleAPIError(res, badRequest('Invalid skill name'));
             }
 
-            const skill = getSkillDetail(globalDir, skillName);
+            const skill = await getSkillDetail(globalDir, skillName);
             if (!skill) {
                 return handleAPIError(res, notFound('Skill'));
             }

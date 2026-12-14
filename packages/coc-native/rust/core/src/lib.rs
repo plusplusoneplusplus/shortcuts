@@ -19,6 +19,7 @@ pub mod notes_index;
 pub mod pty;
 pub mod repo_files;
 pub mod repo_index;
+pub mod skills;
 pub mod sqlite;
 pub mod store;
 pub mod symbol_index;
