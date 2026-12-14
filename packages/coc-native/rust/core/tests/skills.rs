@@ -11,7 +11,7 @@ use std::path::Path;
 use base64::Engine;
 use coc_native_core::skills::{
     decode_utf8, parse_skill_md, parsed_to_json, read_skill_directory, read_skill_folder,
-    skill_to_json, skills_to_json,
+    skills_to_json,
 };
 use serde_json::Value;
 
@@ -78,8 +78,8 @@ fn folders_match_typescript() {
         );
         for detail in folder["details"].as_array().unwrap() {
             let name = detail["name"].as_str().unwrap();
-            let actual =
-                read_skill_directory(&root.path().join(name), name).map(|s| skill_to_json(&s));
+            let actual = read_skill_directory(&root.path().join(name), name)
+                .map(|s| coc_native_core::skills::skill_to_json(&s));
             assert_eq!(actual.as_deref(), detail["json"].as_str(), "{label}: detail {name}");
         }
     }
@@ -138,7 +138,9 @@ fn unreadable_skill_md_is_listed_without_details() {
     let expected = r#"{"name":"locked","references":[],"scripts":[]}"#;
     assert_eq!(skills_to_json(&read_skill_folder(root.path())), format!("[{expected}]"));
     assert_eq!(
-        read_skill_directory(&skill, "locked").map(|s| skill_to_json(&s)).as_deref(),
+        read_skill_directory(&skill, "locked")
+            .map(|s| coc_native_core::skills::skill_to_json(&s))
+            .as_deref(),
         Some(expected)
     );
 }
