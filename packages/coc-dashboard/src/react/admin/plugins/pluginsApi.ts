@@ -5,7 +5,7 @@
  * the global scope and the given project/chat, which is all the pages read.
  */
 
-import { Code, ConnectError } from '@connectrpc/connect';
+import { Code, ConnectError, type Client } from '@connectrpc/connect';
 import { ExtensionKind, ExtensionService, ExtensionSetting, type Extension } from '@plusplusoneplusplus/coc-api';
 import type { CocClient } from '@plusplusoneplusplus/coc-client';
 import { createRpcClient } from '../../api/rpc';
@@ -111,8 +111,19 @@ export function isPluginsOff(error: unknown): boolean {
 }
 
 export function pluginsApi(client: Pick<CocClient, 'options'>) {
-    const { baseUrl, apiBasePath, fetch } = client.options;
-    const rpc = createRpcClient(ExtensionService, { apiBase: `${baseUrl ?? ''}${apiBasePath ?? '/api'}`, fetch });
+    // Built on first call: callers (and test doubles of the client) may not
+    // carry `options` until a request is actually made.
+    let cached: Client<typeof ExtensionService> | undefined;
+    const rpcClient = () => {
+        if (!cached) {
+            const { baseUrl, apiBasePath, fetch } = client.options;
+            cached = createRpcClient(ExtensionService, { apiBase: `${baseUrl ?? ''}${apiBasePath ?? '/api'}`, fetch });
+        }
+        return cached;
+    };
+    const rpc = new Proxy({} as ReturnType<typeof rpcClient>, {
+        get: (_target, prop) => Reflect.get(rpcClient(), prop),
+    });
     const plugins = async (context: { projectId?: string; chatId?: string }) =>
         (await rpc.listExtensions({ kinds: [ExtensionKind.PLUGIN], projectId: context.projectId ?? '', chatId: context.chatId ?? '' }));
 
