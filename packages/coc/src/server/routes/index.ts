@@ -119,10 +119,6 @@ import { createWorkspaceDirectory, type RemoteServerSource } from '../servers/wo
 import { RemoteServerStore } from '../servers/remote-server-store';
 import { DevTunnelConnector } from '../servers/devtunnel-connector';
 import type { SshConnector } from '../servers/ssh-connector';
-import { registerRalphRoutes } from './queue-ralph-routes';
-import { registerRalphPromoteRoutes } from './ralph-promote-routes';
-import { registerRalphLaunchRoutes } from './ralph-launch-routes';
-import { registerRalphGrillingApprovalRoutes } from './ralph-grilling-approval-routes';
 import { createRalphSessionOps, type RalphSessionOps } from '../ralph/ralph-session-ops';
 import { prepareRalphGrilling } from '../ralph/grilling-state';
 import { launchRalphSession, type LaunchRalphFn } from '../ralph/ralph-launch-service';
@@ -237,6 +233,8 @@ export interface RegisterRoutesOptions {
     usageLimitRetryWakeups?: UsageLimitRetryWakeups;
     /** Chats the startup sweep failed mid-turn; each gets a "continue" resume. */
     restartInterruptedProcessIds?: readonly string[];
+    /** Called once those resumes are scheduled (or there is nothing to schedule them with). */
+    onRestartResumesScheduled?: () => void;
     triggerStore?: TriggerStore;
     triggerManager?: TriggerManager;
     triggerEmit?: TriggerEventEmit;
@@ -961,8 +959,11 @@ export function registerAllRoutes(routes: Route[], opts: RegisterRoutesOptions):
             if (event.type === 'process-updated') restartResume.onProcessChanged(event.process);
         };
         restartResumeForActions = restartResume;
-        void restartResume.scheduleInterrupted(opts.restartInterruptedProcessIds ?? []);
+        void restartResume.scheduleInterrupted(opts.restartInterruptedProcessIds ?? [])
+            .finally(() => opts.onRestartResumesScheduled?.());
         agentProvidersContext = { ...agentProvidersCtx, quotaCache: agentProvidersQuotaCache };
+    } else {
+        opts.onRestartResumesScheduled?.();
     }
 
     registerMemoryRoutes(routes, dataDir);
@@ -1295,16 +1296,13 @@ export function registerAllRoutes(routes: Route[], opts: RegisterRoutesOptions):
         ? () => opts.runtimeConfigService!.config.features?.gitWorktreeExecution ?? false
         : () => opts.resolvedConfig?.features?.gitWorktreeExecution ?? false;
 
-    registerRalphGrillingApprovalRoutes(routes, { dataDir, store, getRalphEnabled, bridge,
+    const ralphSessions = createRalphSessionOps({
+        bridge: bridgeWithResolvedDefaults, store, dataDir, getWsServer, getRalphEnabled, getGitWorktreeExecutionEnabled,
         onExecutionAdmitted: async (workspaceId, processId) => {
             await delegatedJobResults.reconcileExecutionOwner(workspaceId, processId);
             await remoteResults.restore();
         },
     });
-    registerRalphRoutes(routes, { bridge: bridgeWithResolvedDefaults, store, dataDir, getGitWorktreeExecutionEnabled, getRalphEnabled });
-    registerRalphPromoteRoutes(routes, { bridge: bridgeWithResolvedDefaults, store, dataDir });
-    const ralphSessions = createRalphSessionOps({ bridge: bridgeWithResolvedDefaults, store, dataDir, getWsServer });
-    registerRalphLaunchRoutes(routes, { bridge: bridgeWithResolvedDefaults, dataDir, store, getGitWorktreeExecutionEnabled, getRalphEnabled });
 
     // Git worktree management routes (AC-06 cleanup): list + non-destructive
     // cleanup of CoC-created worktrees, scoped per workspace.
@@ -1325,6 +1323,8 @@ export function registerAllRoutes(routes: Route[], opts: RegisterRoutesOptions):
             store,
             environments: new EnvironmentStore(dataDir),
             deleteChat: (processId, workspaceId) => tryDeleteHistoryEntry(processId, store, bridge, workspaceId, undefined),
+            // "Resolve and close sandbox" after the user confirmed stopping its running chats.
+            cancelChat: (processId, workspaceId) => cancelConversation(store, bridge, processId, workspaceId),
             // A sandbox thread's first chat (another server's send_message over /mcp).
             startChat: (sandbox, request) => {
                 const taskSpec = buildChatTaskSpec({

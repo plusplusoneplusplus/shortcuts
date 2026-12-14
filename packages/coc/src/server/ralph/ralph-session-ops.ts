@@ -1,7 +1,7 @@
 /**
  * Every Ralph session read and action behind ChatService's Ralph RPCs
- * (GetRalphSession, ListRalphSessions, RunRalphAction). Each op throws a
- * RalphOpError carrying the status the old REST route sent.
+ * (GetRalphSession, ListRalphSessions, RunRalphAction, StartRalph). Each op
+ * throws a RalphOpError carrying the status the old REST route sent.
  */
 
 import type { ProcessStore } from '@plusplusoneplusplus/forge';
@@ -14,6 +14,10 @@ import { createRalphResumeOps } from '../routes/ralph-resume-ops';
 import { createRalphInputOps } from '../routes/ralph-input-ops';
 import { createRalphSubmitOps } from '../routes/ralph-submit-ops';
 import { createRalphMaxIterationsOps } from '../routes/ralph-max-iterations-ops';
+import { createRalphLaunchOps } from '../routes/ralph-launch-ops';
+import { createRalphStartOps } from '../routes/ralph-start-ops';
+import { createRalphGrillingApprovalOps } from '../routes/ralph-grilling-approval-ops';
+import { createRalphPromoteOps } from '../routes/ralph-promote-ops';
 
 export interface RalphSessionOpsContext {
     bridge: MultiRepoQueueRouter;
@@ -21,6 +25,12 @@ export interface RalphSessionOpsContext {
     /** Repo-scoped data root (`~/.coc` or override). */
     dataDir: string;
     getWsServer?: () => ProcessWebSocketServer | undefined;
+    /** `ralph.enabled`: native interviews, approved Start and launches. */
+    getRalphEnabled?: () => boolean;
+    /** Whether the opt-in Git worktree execution feature flag is on. */
+    getGitWorktreeExecutionEnabled?: () => boolean;
+    /** Runs after a cross-target Start approval records its admitted execution. */
+    onExecutionAdmitted?: (workspaceId: string, processId: string) => Promise<void>;
 }
 
 export function createRalphSessionOps(ctx: RalphSessionOpsContext) {
@@ -32,6 +42,10 @@ export function createRalphSessionOps(ctx: RalphSessionOpsContext) {
         ...createRalphInputOps(ctx),
         ...createRalphSubmitOps(ctx),
         ...createRalphMaxIterationsOps(ctx),
+        ...createRalphLaunchOps(ctx),
+        ...createRalphStartOps(ctx),
+        ...createRalphGrillingApprovalOps(ctx),
+        ...createRalphPromoteOps(ctx),
     };
 }
 

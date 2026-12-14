@@ -1788,6 +1788,25 @@ describe('RepoChatTab: selection-clearing fallback', () => {
         expect(mockDetailPane.mock.calls.at(-1)?.[0]?.selectedTaskId).toBe('queue_listed');
     });
 
+    it('leaves an explicitly linked chat once the header deleted it', async () => {
+        setupFetchMock({ history: [makeHistoryTask('queue_listed')] });
+        location.hash = '#repos/ws-1/activity/queue_listed';
+        await renderTabWithDeepLink('queue_listed');
+        await waitFor(() => expect(mockDetailPane.mock.calls.at(-1)?.[0]?.selectedTaskId).toBe('queue_listed'));
+        await act(async () => { mockDetailPane.mock.calls.at(-1)?.[0]?.onChatDeleted?.('queue_listed'); });
+        expect(location.hash).toBe('#repos/ws-1/activity');
+        expect(mockDetailPane.mock.calls.at(-1)?.[0]?.selectedTaskId ?? null).toBeNull();
+    });
+
+    it('ignores a delete report for a chat that is no longer selected', async () => {
+        setupFetchMock({ history: [makeHistoryTask('queue_listed')] });
+        location.hash = '#repos/ws-1/activity/queue_listed';
+        await renderTabWithDeepLink('queue_listed');
+        await waitFor(() => expect(mockDetailPane.mock.calls.at(-1)?.[0]?.selectedTaskId).toBe('queue_listed'));
+        await act(async () => { mockDetailPane.mock.calls.at(-1)?.[0]?.onChatDeleted?.('queue_other'); });
+        expect(location.hash).toBe('#repos/ws-1/activity/queue_listed');
+    });
+
     it('probes a deep-linked process without downloading its conversation', async () => {
         await renderTabWithDeepLink('queue_unlisted');
 

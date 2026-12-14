@@ -45,6 +45,8 @@ import { createProcessWorkspaceResolver } from './processes/process-workspace-re
 import { MultiRepoQueueRouter } from './queue/multi-repo-queue-router';
 import { createQueueInfrastructure } from './infrastructure/queue-infrastructure';
 import { sweepOrphanedRunningProcesses, collectResumableFollowUpProcessIds } from './processes/finalize-orphaned-turn';
+import { classifyRestartIntent, clearRestartIntent, readRestartIntent, recordRestartIntent } from './processes/restart-intent';
+import { isSandboxWorkspaceId } from './sandboxes/sandbox-service';
 import { reenqueuePendingAskUserResumes } from './processes/resume-pending-ask-user-answers';
 import { ensureGlobalWorkspace, GLOBAL_WORKSPACE_ID } from './workspaces/global-workspace';
 import { ensureMyWorkWorkspace, seedMyWorkDefaultNotes } from './workspaces/my-work-workspace';
@@ -137,6 +139,8 @@ interface CloseHandlerDeps {
     kustoDispose?: () => void;
     canvasRunsDispose?: () => void;
     canvasExtensionsDispose?: () => Promise<void>;
+    /** Writes the restart intent (runs this shutdown cuts off); first thing on close. */
+    recordRestartIntent?: () => void;
     staleDetector: { dispose(): void };
     outputPruner: { stopListening(): void };
     heapMonitor: { dispose(): void };
@@ -186,6 +190,10 @@ function buildCloseHandler(deps: CloseHandlerDeps): (opts?: ServerCloseOptions) 
     return async (closeOptions) => {
         const { staleDetector, outputPruner, taskWatcher, notesWatcher,
                 scheduleManager, bridge, queuePersistence, wsServer, activeSockets, server } = deps;
+
+        // Before anything stops: a provider child can get the same SIGTERM and
+        // fail its turn while this closes. Startup resumes those runs.
+        deps.recordRestartIntent?.();
 
         deps.canvasRunsDispose?.();
         await deps.canvasExtensionsDispose?.();
@@ -628,6 +636,32 @@ export async function createExecutionServer(options: ExecutionServerOptions = {}
         // Non-fatal — startup must not be blocked by sweep failures.
     }
 
+    // Runs the last shutdown recorded as in flight: a turn its SIGTERM failed
+    // before the server exited is a restart interruption, not a provider
+    // failure. They join the sweep's chats for restart resume. The intent is
+    // cleared once the resumes are scheduled (a crash before that reads it again).
+    let restartIntentId: string | undefined;
+    try {
+        const intent = readRestartIntent(dataDir);
+        if (intent) {
+            restartIntentId = intent.id;
+            const workspaceIds = new Set((await store.getWorkspaces()).map(ws => ws.id));
+            const { interrupted } = await classifyRestartIntent(intent, {
+                store,
+                // A sandbox whose workspace is gone was removed: its work is discarded.
+                workspaceExists: id => !isSandboxWorkspaceId(id) || workspaceIds.has(id),
+            });
+            const known = new Set(restartInterruptedProcessIds);
+            const added = interrupted.filter(id => !known.has(id));
+            restartInterruptedProcessIds = [...restartInterruptedProcessIds, ...added];
+            if (added.length > 0) {
+                process.stderr.write(`[ExecutionServer] Startup recovery: ${added.length} run(s) failed by the last shutdown marked as restart-interrupted\n`);
+            }
+        }
+    } catch {
+        // Non-fatal — the sweep's chats still resume.
+    }
+
     // AC-04: re-enqueue an ask_user resume for any process that still carries a
     // durable pendingAskUserAnswer but has no in-flight resume task. Covers a
     // restart that landed between the answer submit and the resume running.
@@ -905,6 +939,7 @@ export async function createExecutionServer(options: ExecutionServerOptions = {}
             cancel: (wakeupId) => cronInfra!.wakeupExecutor.cancel(wakeupId),
         } : undefined,
         restartInterruptedProcessIds,
+        onRestartResumesScheduled: () => { if (restartIntentId) clearRestartIntent(dataDir, restartIntentId); },
         triggerStore: triggerInfra?.triggerStore,
         triggerManager: triggerInfra?.triggerManager,
         triggerEmit: triggerInfra?.emit,
@@ -1240,6 +1275,7 @@ export async function createExecutionServer(options: ExecutionServerOptions = {}
     return {
         server, store, wsServer, port: actualPort, host, url,
         close: buildCloseHandler({
+            recordRestartIntent: () => { recordRestartIntent(dataDir, queueFacade, 'shutdown'); },
             kustoDispose: () => { unsubscribeKustoConfig(); kustoRuntime.dispose(); },
             canvasRunsDispose: () => { unsubscribeCanvasRunsConfig(); canvasMutations.dispose(); },
             canvasExtensionsDispose: () => {

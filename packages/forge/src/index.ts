@@ -168,6 +168,7 @@ export {
     ForkProcessOptions,
 } from './process-store';
 export { getProcessInfo } from './process-store';
+export type { ProcessHead } from './process-store';
 export { HistoryAwareProcessMap } from './process-history';
 
 

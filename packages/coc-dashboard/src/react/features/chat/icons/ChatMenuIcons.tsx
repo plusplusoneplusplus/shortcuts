@@ -113,3 +113,24 @@ export const MoveIcon = () => (
         <path d="M6.5 9.5h4.5M9.5 8l1.5 1.5L9.5 11" />
     </Glyph>
 );
+
+export const ArchiveIcon = () => (
+    <Glyph>
+        <path d="M2 3h12v3H2zM3 6v7h10V6" />
+        <path d="M6.5 9h3" />
+    </Glyph>
+);
+
+export const UnarchiveIcon = () => (
+    <Glyph>
+        <path d="M2 3h12v3H2zM3 6v7h10V6" />
+        <path d="M8 12V8.5M6.5 10L8 8.5 9.5 10" />
+    </Glyph>
+);
+
+export const TrashIcon = () => (
+    <Glyph>
+        <path d="M2.5 4h11M6 4V2.5h4V4M4 4l.7 9.5h6.6L12 4" />
+        <path d="M6.7 6.5v4.5M9.3 6.5v4.5" />
+    </Glyph>
+);

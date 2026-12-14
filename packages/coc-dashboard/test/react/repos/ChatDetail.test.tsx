@@ -1839,6 +1839,144 @@ describe('ChatDetail', () => {
         });
     });
 
+    describe('conversation archive and delete (header overflow)', () => {
+        function setupCleanupFetch(proc: any, extra: Record<string, any> = {}) {
+            setupFetch({
+                ...extra,
+                'ChatService/UpdateChat': { body: { chat: { id: 'proc-1' } } },
+                '/skills/all': { body: { merged: [] } },
+                '/queue/': { body: { task: makeTask({ status: proc.status }) } },
+                '/processes/': { body: { process: proc, conversation: proc.conversation } },
+                '/models': { body: [] },
+            });
+        }
+
+        async function openMenu() {
+            await waitFor(() => expect(screen.getByText('Hello')).toBeTruthy());
+            fireEvent.click(screen.getByTestId('chat-header-overflow-btn'));
+            return waitFor(() => screen.getByTestId('overflow-item-archive-conversation'));
+        }
+
+        function rpcCalls(path: string) {
+            return fetchMock.mock.calls.filter(([url, init]: [string, RequestInit | undefined]) =>
+                String(url).endsWith(path) && init?.method === 'POST');
+        }
+
+        // Tests route repoChatList's DeleteChat to the REST history route (test/shims/repo-chat-list.ts).
+        function deleteCalls() {
+            return fetchMock.mock.calls.filter(([url, init]: [string, RequestInit | undefined]) =>
+                String(url).includes('/history/') && init?.method === 'DELETE');
+        }
+
+        function rpcBody(call: any[]) {
+            const raw = call[1].body;
+            return JSON.parse(typeof raw === 'string' ? raw : new TextDecoder().decode(raw as Uint8Array));
+        }
+
+        it('archives directly from the menu on the owning remote clone, then offers Unarchive', async () => {
+            const remote = 'http://remote-archive.example';
+            registerCloneBaseUrls([{ workspaceId: 'remote-ws', baseUrl: remote }]);
+            setupCleanupFetch(makeProcess());
+            render(<Wrap><ChatDetail taskId="task-1" workspaceId="remote-ws" /></Wrap>);
+
+            const item = await openMenu();
+            expect(item.textContent).toBe('Archive');
+            await act(async () => { fireEvent.click(item); });
+
+            await waitFor(() => {
+                const call = fetchMock.mock.calls.find(([url, init]: [string, RequestInit | undefined]) =>
+                    String(url) === `${remote}/rpc/coc.v1.ChatService/UpdateChat` && init?.method === 'POST');
+                expect(call).toBeTruthy();
+                expect(rpcBody(call!)).toEqual({ chat: { id: 'proc-1', archived: true }, updateMask: 'archived' });
+            });
+            fireEvent.click(screen.getByTestId('chat-header-overflow-btn'));
+            await waitFor(() => expect(screen.getByTestId('overflow-item-archive-conversation').textContent).toBe('Unarchive'));
+        });
+
+        it('hides Delete when the host gives no place to go after it', async () => {
+            setupCleanupFetch(makeProcess());
+            render(<Wrap><ChatDetail taskId="task-1" workspaceId="ws-1" /></Wrap>);
+            await openMenu();
+            expect(screen.queryByTestId('overflow-item-delete-conversation')).toBeNull();
+        });
+
+        it('hides Archive and Delete for read-only chats', async () => {
+            setupCleanupFetch(makeProcess());
+            render(<Wrap><ChatDetail taskId="task-1" workspaceId="ws-1" readOnly onChatDeleted={vi.fn()} /></Wrap>);
+            await waitFor(() => expect(screen.getByText('Hello')).toBeTruthy());
+            fireEvent.click(screen.getByTestId('chat-header-overflow-btn'));
+            await waitFor(() => expect(screen.getByTestId('overflow-item-copy-html')).toBeTruthy());
+            expect(screen.queryByTestId('overflow-item-archive-conversation')).toBeNull();
+            expect(screen.queryByTestId('overflow-item-delete-conversation')).toBeNull();
+        });
+
+        it('disables Archive and Delete while the chat is running', async () => {
+            setupCleanupFetch(makeProcess({ status: 'running' }));
+            render(<Wrap><ChatDetail taskId="task-1" workspaceId="ws-1" onChatDeleted={vi.fn()} /></Wrap>);
+            const archive = await openMenu();
+            expect(archive).toBeDisabled();
+            expect(screen.getByTestId('overflow-item-delete-conversation')).toBeDisabled();
+        });
+
+        it('Cancel closes the confirmation without deleting', async () => {
+            const onChatDeleted = vi.fn();
+            setupCleanupFetch(makeProcess());
+            render(<Wrap><ChatDetail taskId="task-1" workspaceId="ws-1" onChatDeleted={onChatDeleted} /></Wrap>);
+            await openMenu();
+            fireEvent.click(screen.getByTestId('overflow-item-delete-conversation'));
+            expect(screen.getByTestId('delete-chat-confirm-body').textContent).toMatch(/any chats it started/);
+            expect(screen.getByTestId('delete-chat-confirm-body').textContent).toMatch(/pull requests are not touched/);
+            fireEvent.click(screen.getByText('Cancel'));
+            await waitFor(() => expect(screen.queryByTestId('delete-chat-confirm-body')).toBeNull());
+            expect(deleteCalls()).toHaveLength(0);
+            expect(onChatDeleted).not.toHaveBeenCalled();
+        });
+
+        it('Delete removes the chat on the owning remote clone and then leaves the chat', async () => {
+            const remote = 'http://remote-delete.example';
+            registerCloneBaseUrls([{ workspaceId: 'remote-ws', baseUrl: remote }]);
+            const onChatDeleted = vi.fn();
+            setupCleanupFetch(makeProcess(), { '/history/proc-1': { body: {} } });
+            render(<Wrap><ChatDetail taskId="task-1" workspaceId="remote-ws" onChatDeleted={onChatDeleted} /></Wrap>);
+            await openMenu();
+            fireEvent.click(screen.getByTestId('overflow-item-delete-conversation'));
+            await act(async () => { fireEvent.click(screen.getByText('Delete')); });
+
+            await waitFor(() => expect(onChatDeleted).toHaveBeenCalledWith('task-1'));
+            const calls = deleteCalls();
+            expect(calls).toHaveLength(1);
+            expect(String(calls[0][0])).toBe(`${remote}/api/workspaces/remote-ws/history/proc-1`);
+            expect(screen.queryByTestId('delete-chat-confirm-body')).toBeNull();
+        });
+
+        it('keeps the dialog open with the server error when Delete is refused', async () => {
+            const onChatDeleted = vi.fn();
+            setupCleanupFetch(makeProcess(), {
+                '/history/proc-1': { status: 409, body: { error: 'the chat is still running or queued' } },
+            });
+            render(<Wrap><ChatDetail taskId="task-1" workspaceId="ws-1" onChatDeleted={onChatDeleted} /></Wrap>);
+            await openMenu();
+            fireEvent.click(screen.getByTestId('overflow-item-delete-conversation'));
+            await act(async () => { fireEvent.click(screen.getByText('Delete')); });
+
+            await waitFor(() => expect(screen.getByRole('alert').textContent).toMatch(/still running or queued|Could not delete/));
+            expect(screen.getByTestId('delete-chat-confirm-body')).toBeTruthy();
+            expect(onChatDeleted).not.toHaveBeenCalled();
+        });
+
+        it('Archive instead archives and closes the dialog without deleting', async () => {
+            setupCleanupFetch(makeProcess());
+            render(<Wrap><ChatDetail taskId="task-1" workspaceId="ws-1" onChatDeleted={vi.fn()} /></Wrap>);
+            await openMenu();
+            fireEvent.click(screen.getByTestId('overflow-item-delete-conversation'));
+            await act(async () => { fireEvent.click(screen.getByText('Archive instead')); });
+            await waitFor(() => expect(rpcCalls('ChatService/UpdateChat')).toHaveLength(1));
+            expect(rpcBody(rpcCalls('ChatService/UpdateChat')[0])).toEqual({ chat: { id: 'proc-1', archived: true }, updateMask: 'archived' });
+            expect(deleteCalls()).toHaveLength(0);
+            expect(screen.queryByTestId('delete-chat-confirm-body')).toBeNull();
+        });
+    });
+
     describe('turn action routing', () => {
         it('routes pin and archive turn actions through the latest remote clone client', async () => {
             const remoteA = 'http://remote-a.example';

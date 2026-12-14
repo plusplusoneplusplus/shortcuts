@@ -822,6 +822,26 @@ describe('mock CoC server: chat parity features', () => {
         expect((await chats().getChat({ id })).chat?.mode).toBe(ChatMode.RALPH);
     });
 
+    it('keeps a queued message\'s attachments and sends them when the queue drains', async () => {
+        const png = new Uint8Array([137, 80, 78, 71]);
+        const made = await chats().createChat({ text: 'one two three four five six seven eight' });
+        const id = made.chat!.id;
+        await chats().sendMessage({ chatId: id, text: 'with a photo', attachments: [{ name: 'shot.png', mimeType: 'image/png', data: png }] });
+        const queued = (await chats().getChat({ id })).chat!.queued;
+        expect(queued[0].attachments.map(a => [a.name, a.sizeBytes, a.data.length])).toEqual([['shot.png', 4n, 0]]);
+        await expect.poll(async () => (await chats().getChat({ id })).chat?.queued.length, { timeout: 5000 }).toBe(0);
+        await idle(id);
+        const sent = (await chats().listMessages({ chatId: id })).messages.find(m => m.role === Role.USER && text(m) === 'with a photo')!;
+        expect(sent.attachments.map(a => [a.name, a.data.length])).toEqual([['shot.png', 4]]);
+    });
+
+    it('has a start_thread call with its input and the thread it started', async () => {
+        const { messages } = await chats().listMessages({ chatId: 'chat-coc-project', toolOutputMaxBytes: 0, keepToolNames: ['start_thread'] });
+        const call = messages.flatMap(m => m.parts).find(p => p.kind.case === 'toolCall' && p.kind.value.name === 'start_thread');
+        expect(call?.kind.case === 'toolCall' && JSON.parse(call.kind.value.output)).toEqual({ thread: 'chat-coc-api' });
+        expect(call?.kind.case === 'toolCall' && JSON.parse(call.kind.value.inputJson)).toMatchObject({ title: 'Move the API to Protobuf' });
+    });
+
     it('retries, edits with a removal event, and forks at a message', async () => {
         const made = await chats().createChat({ text: 'first' });
         const id = made.chat!.id;

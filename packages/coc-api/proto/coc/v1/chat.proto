@@ -68,6 +68,10 @@ service ChatService {
   rpc GetRalphSession(GetRalphSessionRequest) returns (GetRalphSessionResponse);
   rpc ListRalphSessions(ListRalphSessionsRequest) returns (ListRalphSessionsResponse);
   rpc RunRalphAction(RunRalphActionRequest) returns (RunRalphActionResponse);
+  // StartRalph launches a session, starts one from an interview chat,
+  // approves a cross-target Start, promotes an Ask chat, or reads whether
+  // Ralph can launch here.
+  rpc StartRalph(StartRalphRequest) returns (StartRalphResponse);
   // GetQueue reads a repo's queue (or every repo's): waiting and running
   // chats, pause markers, stats and optionally history and per-repo counts.
   rpc GetQueue(GetQueueRequest) returns (GetQueueResponse);
@@ -387,6 +391,9 @@ message QueuedMessage {
   string text = 2;
   google.protobuf.Timestamp created_at = 3;
   ChatMode mode = 4;
+  // What was attached: name, type and size only, never the bytes. The sent
+  // message carries them once the queue sends it.
+  repeated Attachment attachments = 5;
 }
 
 message UsageLimit {
