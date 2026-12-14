@@ -164,15 +164,64 @@ export function whisperLanguage(model: WhisperModel, language: string | undefine
     return language && language.trim() ? language.trim() : 'auto';
 }
 
-/** Join whisper's stdout lines into one paragraph. */
+/**
+ * Words whisper uses when it captions a sound instead of transcribing speech:
+ * "[BLANK_AUDIO]", "(upbeat music)", "(machine whirring)", "*laughs*". It
+ * writes them for silence, room noise or background music, and they are never
+ * what the user said.
+ */
+const SOUND_WORDS = new Set([
+    'audio', 'applause', 'background', 'barking', 'beep', 'beeping', 'beeps', 'blank', 'breath', 'breathes',
+    'breathing', 'buzz', 'buzzing', 'chatter', 'chatting', 'cheering', 'chime', 'chimes', 'chirping', 'chuckle',
+    'chuckles', 'chuckling', 'clapping', 'clatter', 'click', 'clicking', 'clicks', 'cough', 'coughing', 'coughs',
+    'crosstalk', 'crying', 'ding', 'footsteps', 'gasps', 'groans', 'hum', 'humming', 'hums', 'inaudible',
+    'indistinct', 'laugh', 'laughing', 'laughs', 'laughter', 'mumbles', 'mumbling', 'murmuring', 'music',
+    'noise', 'noises', 'pause', 'ringing', 'rumbling', 'rustling', 'sigh', 'sighing', 'sighs', 'silence',
+    'sniffing', 'sniffles', 'sniffs', 'sound', 'sounds', 'static', 'tapping', 'throat', 'thud', 'ticking',
+    'typing', 'whirring', 'whistling', 'whooshing', 'wind',
+]);
+/** Words that only describe or qualify a caption's sound: "(soft upbeat music playing)". */
+const SOUND_QUALIFIERS = new Set([
+    'a', 'and', 'ambient', 'bell', 'bird', 'birds', 'bright', 'calm', 'car', 'cheerful', 'clears', 'clock',
+    'continues', 'crickets', 'distant', 'dog', 'dogs', 'door', 'dramatic', 'electronic', 'engine', 'faint',
+    'fades', 'fan', 'gentle', 'gong', 'happy', 'heavy', 'in', 'instrumental', 'intense', 'keyboard', 'light',
+    'loud', 'low', 'machine', 'mellow', 'mouse', 'no', 'of', 'ominous', 'out', 'phone', 'piano', 'playful',
+    'playing', 'plays', 'quiet', 'rain', 'sad', 'slow', 'soft', 'suspenseful', 'the', 'traffic', 'upbeat',
+    'water', 'whimsical',
+]);
+/** A bracketed, parenthesized or starred span standing apart from words (not `fn(a)`), with the space before it. */
+const CAPTION = /(?:^|\s+)(?:\[([^[\]\n]*)\]|\(([^()\n]*)\)|\*([^*\n]+)\*)(?=$|[\s.,!?;:])/g;
+/**
+ * A caption of a sound not in the lists, at the start or end of the text:
+ * one to three lowercase words ending in "-ing", "(water spraying)". Whisper
+ * writes these for the noise before or after the words of a phrase.
+ */
+const ACTION = String.raw`(?:\(([a-z]+(?:[ -][a-z]+){0,2}ing)\)|\[([a-z]+(?:[ -][a-z]+){0,2}ing)\])[.!]?`;
+const EDGE_ACTION = new RegExp(`^${ACTION}(?:\\s+|$)|\\s+${ACTION}$`, 'g');
+
+/** True when every word of the span is a sound word or qualifier, and at least one is a sound word. */
+function isSoundCaption(inner: string): boolean {
+    const words = inner.toLowerCase().split(/[^a-z]+/).filter(Boolean);
+    return words.some(w => SOUND_WORDS.has(w)) && words.every(w => SOUND_WORDS.has(w) || SOUND_QUALIFIERS.has(w));
+}
+
+/**
+ * Join whisper's output lines (one per segment) into one paragraph, without
+ * timestamps or sound captions. Other bracketed text is kept as said.
+ */
 export function cleanWhisperOutput(stdout: string): string {
-    return stdout
+    const text = stdout
         .split(/\r?\n/)
-        .map(line => line.replace(/^\[[^\]]*\]\s*/, '').trim())
-        .filter(line => line && !/^\[(BLANK_AUDIO|MUSIC|NOISE)\]$/i.test(line))
+        .map(line => line.replace(/^\[\d+:\d+[\d:.]* --> [\d:.]+\]/, ''))
         .join(' ')
+        .replace(CAPTION, (span, a, b, c) => (isSoundCaption(a ?? b ?? c) ? '' : span))
+        .replace(/[♩♪♫♬]/g, '')
         .replace(/\s+/g, ' ')
+        .trim()
+        .replace(EDGE_ACTION, '')
         .trim();
+    // Only punctuation left (e.g. "(music)." or "- [Music]"): nothing was said.
+    return /[\p{L}\p{N}]/u.test(text) ? text : '';
 }
 
 export interface WhisperRunOptions {
