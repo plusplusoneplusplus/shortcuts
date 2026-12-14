@@ -10,6 +10,7 @@
  * - Session ID forwarded when process has sdkSessionId
  */
 
+import { USER_STOP_INTERRUPTION_REASON } from '@plusplusoneplusplus/forge';
 import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
 import * as fs from 'fs';
 import * as os from 'os';
@@ -865,6 +866,26 @@ describe('FollowUpExecutor', () => {
         expect(updated?.status).toBe('failed');
     });
 
+    it('keeps a reply the user stopped with the Stopped reason', async () => {
+        const inFlightTurns = new Map<string, any>();
+        sdkMocks.mockSendMessage.mockImplementation(async () => {
+            inFlightTurns.get('proc-user-stop')!.controller.abort();
+            return { success: true, response: 'Partial before stop', sessionId: 'sess-1' };
+        });
+        const proc = makeProcess({ id: 'proc-user-stop' });
+        await store.addProcess(proc);
+
+        const executor = makeExecutor(store, { inFlightTurns } as any);
+        await executor.executeFollowUp('proc-user-stop', 'msg');
+
+        const updated = store.processes.get('proc-user-stop');
+        const lastTurn = updated?.conversationTurns?.at(-1);
+        expect(updated?.status).toBe('cancelled');
+        expect(lastTurn?.content).toBe('Partial before stop');
+        expect(lastTurn?.interrupted).toBe(true);
+        expect(lastTurn?.interruptionReason).toBe(USER_STOP_INTERRUPTION_REASON);
+    });
+
     it('preserves partial streamed output as an interrupted turn when sendMessage times out', async () => {
         sdkMocks.mockSendMessage.mockImplementation(async (opts: any) => {
             opts.onStreamingChunk('Partial answer before timeout');
@@ -1479,6 +1500,29 @@ describe('FollowUpExecutor', () => {
                 model: 'claude-sonnet-4.6',
                 reasoningEffort: 'high',
             }),
+        );
+    });
+
+    it.each([
+        ['no pick', undefined, ['low', 'medium', 'high'], 'low'],
+        ['a high pick', 'high', ['low', 'medium', 'high'], 'low'],
+        ['a high pick on a model without low', 'high', ['medium', 'high'], 'medium'],
+    ] as const)('runs a project orchestrator turn with %s at the model\'s lowest effort (%s), keeping its model', async (label, picked, efforts, sent) => {
+        const id = `proc-orchestrator-${label.replace(/ /g, '-')}`;
+        await store.addProcess(makeProcess({
+            id,
+            sdkSessionId: `sess-${id}`,
+            metadata: { type: 'chat', provider: 'claude', model: 'claude-sonnet-4.6', orchestrator: true },
+        }));
+        sdkMocks.mockListModels.mockResolvedValue([
+            makeModelInfo('claude-sonnet-4.6', [...efforts], 'high'),
+        ]);
+
+        const executor = makeExecutor(store);
+        await executor.executeFollowUp(id, 'msg', undefined, undefined, undefined, undefined, undefined, undefined, undefined, picked);
+
+        expect(sdkMocks.mockSendMessage).toHaveBeenCalledWith(
+            expect.objectContaining({ model: 'claude-sonnet-4.6', reasoningEffort: sent }),
         );
     });
 

@@ -4,28 +4,98 @@
 
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { render, screen, fireEvent, waitFor } from '@testing-library/react';
-import type { Schedule } from '@plusplusoneplusplus/coc-client';
+import type { CronEntry, Schedule } from '@plusplusoneplusplus/coc-client';
+import type { ChatWakeup } from '../../../../src/react/api/chatAutomations';
 
 const list = vi.fn();
 const run = vi.fn();
 const disable = vi.fn();
 const enable = vi.fn();
+const wakeupList = vi.fn();
+const wakeupCancel = vi.fn();
+const cronList = vi.fn();
+const cronPause = vi.fn();
+const cronResume = vi.fn();
+const cronDelete = vi.fn();
 vi.mock('../../../../src/react/api/cocClient', () => ({
-    getSpaCocClient: () => ({ schedules: { list, run, disable, enable } }),
+    getSpaCocClient: () => ({
+        schedules: { list, run, disable, enable },
+        wakeups: { list: wakeupList, cancel: wakeupCancel },
+        crons: { list: cronList, pause: cronPause, resume: cronResume, delete: cronDelete },
+    }),
     getSpaCocClientErrorMessage: (_err: unknown, fallback: string) => fallback,
 }));
 
-import { ScheduledView, loadAllSchedules, scheduleWhen, sortSchedules, timeUntil } from '../../../../src/react/features/projects-shell/ScheduledView';
+import { ScheduledView, loadAllSchedules, loadChatFollowUps, scheduleWhen, sortSchedules, timeUntil, wakeupWhen } from '../../../../src/react/features/projects-shell/ScheduledView';
 
 function schedule(id: string, extra: Partial<Schedule> = {}): Schedule {
     return { id, name: `S ${id}`, target: 'x', cron: '0 9 * * *', cronDescription: 'Every day at 9:00 AM', api: null, params: {}, onFailure: 'notify', status: 'active', isRunning: false, nextRun: null, createdAt: '2026-01-01T00:00:00Z', ...extra } as Schedule;
 }
 
+function wakeup(id: string, extra: Partial<ChatWakeup> = {}): ChatWakeup {
+    return { id, workspaceId: 'group-p', processId: 'orch-1', name: `Wake ${id}`, prompt: 'Check the PR', firesAt: new Date(Date.now() + 30 * 60_000).toISOString(), createdAt: null, ...extra };
+}
+
+function loop(id: string, extra: Partial<CronEntry> = {}): CronEntry {
+    return { id, processId: 'chat-1', description: `Loop ${id}`, intervalMs: 30 * 60_000, status: 'active', createdAt: '', lastTickAt: null, nextTickAt: new Date(Date.now() + 60 * 60_000).toISOString(), tickCount: 0, consecutiveFailures: 0, expiresAt: '', pausedReason: null, prompt: 'p', model: null, ...extra };
+}
+
+const project = { workspaceId: 'group-p', selectionId: 'group-p', name: 'CoC' };
 const global = { workspaceId: 'global-workspace-00', selectionId: 'global-workspace-00', name: 'No project' };
 const repo = { workspaceId: 'ws-a', selectionId: 'ws-a', name: 'web-app' };
 
 describe('ScheduledView', () => {
-    beforeEach(() => { list.mockReset(); run.mockReset(); disable.mockReset(); enable.mockReset(); });
+    beforeEach(() => {
+        for (const fn of [list, run, disable, enable, wakeupList, wakeupCancel, cronList, cronPause, cronResume, cronDelete]) fn.mockReset();
+        wakeupList.mockResolvedValue([]);
+        cronList.mockResolvedValue([]);
+    });
+
+    it('describes when a wake-up fires', () => {
+        const now = new Date(2026, 0, 1, 9, 0);
+        expect(wakeupWhen(new Date(2026, 0, 1, 16, 30).toISOString(), now)).toMatch(/^Once at 4:30/);
+        expect(wakeupWhen(new Date(2026, 0, 3, 8, 5).toISOString(), now)).toMatch(/^Once, Jan 3 at 8:05/);
+        expect(wakeupWhen(null, now)).toBe('Once');
+    });
+
+    it('merges chat wake-ups and live loops, soonest first, skipping failures', async () => {
+        const items = await loadChatFollowUps([project, repo], {
+            wakeups: async ws => { if (ws === 'ws-a') throw new Error('500'); return [wakeup('late', { firesAt: '2026-01-02T00:00:00Z' }), wakeup('soon', { firesAt: '2026-01-01T00:00:00Z' })]; },
+            loops: async ws => ws === 'group-p' ? [loop('l1', { nextTickAt: '2026-01-01T12:00:00Z' }), loop('gone', { status: 'expired' }), loop('p', { status: 'paused' })] : [],
+        });
+        expect(items.map(i => i.kind === 'wakeup' ? `w:${i.wakeup.id}` : `l:${i.cron.id}`)).toEqual(['w:soon', 'l:l1', 'w:late', 'l:p']);
+    });
+
+    it("lists an orchestrator's wake-up under From chats and cancels it", async () => {
+        list.mockResolvedValue([]);
+        wakeupList.mockImplementation(async (ws: string) => ws === 'group-p' ? [wakeup('w1', { name: 'Check on PR 1422' })] : []);
+        wakeupCancel.mockResolvedValue({ cancelled: true });
+        render(<ScheduledView sources={[global, project]} />);
+        await waitFor(() => expect(screen.getAllByTestId('projects-scheduled-chat-row')).toHaveLength(1));
+        expect(screen.getByText('Check on PR 1422')).toBeTruthy();
+        expect(screen.getByText('wake-up')).toBeTruthy();
+        expect(screen.getByTestId('projects-scheduled-open-chat').getAttribute('href')).toBe('#repos/group-p/chats/orch-1');
+        expect(screen.queryByText(/Nothing scheduled yet/)).toBeNull();
+        wakeupList.mockResolvedValue([]);
+        fireEvent.click(screen.getByTestId('projects-scheduled-chat-cancel'));
+        await waitFor(() => expect(screen.getByRole('status').textContent).toBe('Cancelled "Check on PR 1422".'));
+        expect(wakeupCancel).toHaveBeenCalledWith('group-p', 'w1');
+        await waitFor(() => expect(screen.queryByTestId('projects-scheduled-chats')).toBeNull());
+    });
+
+    it('pauses and stops a chat loop', async () => {
+        list.mockResolvedValue([]);
+        cronList.mockImplementation(async (ws: string) => ws === 'ws-a' ? [loop('l1')] : []);
+        cronPause.mockResolvedValue({});
+        cronDelete.mockResolvedValue({});
+        render(<ScheduledView sources={[repo]} />);
+        await waitFor(() => expect(screen.getByTestId('projects-scheduled-chat-toggle').textContent).toBe('Pause'));
+        expect(screen.getByText(/Every 30m · web-app/)).toBeTruthy();
+        fireEvent.click(screen.getByTestId('projects-scheduled-chat-toggle'));
+        await waitFor(() => expect(cronPause).toHaveBeenCalledWith('ws-a', 'l1'));
+        fireEvent.click(screen.getByTestId('projects-scheduled-chat-cancel'));
+        await waitFor(() => expect(cronDelete).toHaveBeenCalledWith('ws-a', 'l1'));
+    });
 
     it('describes when a schedule runs', () => {
         expect(scheduleWhen(schedule('a'))).toBe('Every day at 9:00 AM');

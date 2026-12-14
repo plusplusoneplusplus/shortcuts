@@ -1,6 +1,6 @@
 /**
- * AutomationService for a chat's own automations: its loops (crons) and its
- * pull request watches (CI auto-fix triggers). Replaces the cron and trigger
+ * AutomationService for a chat's own automations: its loops (crons), its
+ * one-time wake-ups and its pull request watches (CI auto-fix triggers). Replaces the cron and trigger
  * REST route tests.
  */
 import * as http from 'http';
@@ -19,6 +19,9 @@ import { CronStore } from '../../src/server/cron/cron-store';
 import type { CronEntry } from '../../src/server/cron/cron-types';
 import { TriggerStore } from '../../src/server/triggers/trigger-store';
 import type { Trigger } from '../../src/server/triggers/trigger-types';
+import { WakeupStore } from '../../src/server/cron/wakeup-store';
+import { WakeupExecutor } from '../../src/server/cron/wakeup-executor';
+import type { WakeupEntry } from '../../src/server/cron/wakeup-types';
 
 const WS = 'ws1';
 const OTHER = 'ws2';
@@ -62,6 +65,22 @@ function makeTrigger(overrides: Partial<Trigger> = {}): Trigger {
     } as Trigger;
 }
 
+function makeWakeup(overrides: Partial<WakeupEntry> = {}): WakeupEntry {
+    return {
+        id: `wakeup_${Math.random().toString(36).slice(2, 8)}`,
+        processId: 'proc1',
+        prompt: 'Check on the PR and report back to the user\nMore detail here',
+        model: null,
+        status: 'pending',
+        createdAt: new Date().toISOString(),
+        firesAt: new Date(Date.now() + 30 * 60_000).toISOString(),
+        firedAt: null,
+        failureReason: null,
+        workspaceId: WS,
+        ...overrides,
+    };
+}
+
 const pullRequestDraft = (fixConflicts = false) => create(AutomationSchema, {
     triggers: [{ kind: { case: 'pullRequest', value: { originId: 'origin1', prId: '42', fixConflicts } } }],
 });
@@ -70,6 +89,9 @@ describe('Connect RPC: AutomationService chat automations', () => {
     let server: http.Server | undefined;
     let crons: CronStore;
     let triggers: TriggerStore;
+    let wakeups: WakeupStore;
+    let wakeupExecutor: WakeupExecutor;
+    let scheduler: { cancel: ReturnType<typeof vi.fn> };
     let executor: { armTimer: ReturnType<typeof vi.fn>; disarmTimer: ReturnType<typeof vi.fn> };
     let manager: { arm: ReturnType<typeof vi.fn>; disarm: ReturnType<typeof vi.fn>; repairNow: ReturnType<typeof vi.fn> };
     let resolveWorkspaceId: ReturnType<typeof vi.fn>;
@@ -79,6 +101,11 @@ describe('Connect RPC: AutomationService chat automations', () => {
     beforeEach(async () => {
         crons = new CronStore(new Database(':memory:'));
         triggers = new TriggerStore(new Database(':memory:'));
+        wakeups = new WakeupStore(new Database(':memory:'));
+        scheduler = { cancel: vi.fn() };
+        wakeupExecutor = new WakeupExecutor({
+            store: wakeups, processStore: {} as never, scheduler: scheduler as never, executeFollowUp: vi.fn(),
+        });
         executor = { armTimer: vi.fn(), disarmTimer: vi.fn() };
         manager = { arm: vi.fn(), disarm: vi.fn(), repairNow: vi.fn(async () => undefined) };
         resolveWorkspaceId = vi.fn(async (processId: string) => (processId === 'proc-other' ? OTHER : WS));
@@ -93,6 +120,7 @@ describe('Connect RPC: AutomationService chat automations', () => {
             chats: createChatAutomations({
                 crons: { store: crons, executor: executor as never, emit, resolveWorkspaceId },
                 triggers: { store: triggers, manager: manager as never, emit, resolveWorkspaceId },
+                wakeups: { store: wakeups, executor: wakeupExecutor },
             }),
         }));
         server = http.createServer((req, res) => { if (!handle(req, res)) { res.writeHead(404); res.end(); } });
@@ -266,6 +294,67 @@ describe('Connect RPC: AutomationService chat automations', () => {
             await expect(client().getAutomation({ id: encodeAutomationId(WS, 'chat-watch:t1') })).rejects.toMatchObject({ code: Code.NotFound });
             await expect(client().deleteAutomation({ id: encodeAutomationId(WS, 'chat-watch:t2') })).rejects.toMatchObject({ code: Code.NotFound });
             expect((await client().listAutomations({ repoId: WS, includeChats: true })).automations).toEqual([]);
+        });
+    });
+
+    describe('chat wake-ups', () => {
+        const wakeupId = (w: WakeupEntry, ws = WS) => encodeAutomationId(ws, `chat-wakeup:${w.id}`);
+
+        it('lists pending agent wake-ups as one-time chat automations', async () => {
+            const mine = makeWakeup({ id: 'wakeup_a' });
+            wakeups.insert(mine);
+            wakeups.insert(makeWakeup({ id: 'wakeup_fired', status: 'fired', firedAt: new Date().toISOString() }));
+            wakeups.insert(makeWakeup({ id: 'usage-retry_x' }));
+            wakeups.insert(makeWakeup({ id: 'restart-resume_y' }));
+            wakeups.insert(makeWakeup({ id: 'wakeup_other', workspaceId: OTHER, processId: 'proc-other' }));
+            wakeups.insert(makeWakeup({ id: 'wakeup_legacy', workspaceId: undefined }));
+
+            const repoChats = (await client().listAutomations({ repoId: WS, includeChats: true })).automations;
+            expect(repoChats).toHaveLength(1);
+            expect(repoChats[0]).toMatchObject({
+                id: wakeupId(mine), name: 'Check on the PR and report back to the user', repoId: WS, chatId: 'proc1',
+                state: AutomationState.ACTIVE, action: { prompt: mine.prompt },
+            });
+            expect(repoChats[0].triggers[0].kind.case).toBe('once');
+            expect(repoChats[0].nextRunAt).toBeDefined();
+
+            expect((await client().listAutomations({ chatId: 'proc1' })).automations.map(a => a.id)).toEqual([wakeupId(mine)]);
+            expect((await client().listAutomations({ includeChats: true })).automations.map(a => decodeAutomationId(a.id)?.scheduleId).sort())
+                .toEqual(['chat-wakeup:wakeup_a', 'chat-wakeup:wakeup_other']);
+        });
+
+        it('lists a project orchestrator\'s wake-up under its project', async () => {
+            const project = 'group-abc';
+            const w = makeWakeup({ id: 'wakeup_p', workspaceId: project, processId: 'orch1' });
+            wakeups.insert(w);
+            const listed = (await client().listAutomations({ projectId: project, projectOnly: true, includeChats: true })).automations;
+            expect(listed).toHaveLength(1);
+            expect(listed[0]).toMatchObject({ id: wakeupId(w, project), projectId: project, repoId: '', chatId: 'orch1' });
+        });
+
+        it('cancels a wake-up on delete, disarming its timer', async () => {
+            const w = makeWakeup({ id: 'wakeup_a' });
+            wakeups.insert(w);
+            await client().deleteAutomation({ id: wakeupId(w) });
+            expect(wakeups.getById('wakeup_a')?.status).toBe('cancelled');
+            expect(scheduler.cancel).toHaveBeenCalledWith('wakeup:wakeup_a');
+            expect((await client().listAutomations({ repoId: WS, includeChats: true })).automations).toEqual([]);
+            // Deleting it again is a quiet no-op; getting it shows it stopped.
+            await client().deleteAutomation({ id: wakeupId(w) });
+            expect((await client().getAutomation({ id: wakeupId(w) })).automation).toMatchObject({ state: AutomationState.STOPPED, stateReason: 'cancelled' });
+        });
+
+        it('refuses pause, internal wake-ups and other workspaces', async () => {
+            const w = makeWakeup({ id: 'wakeup_a' });
+            wakeups.insert(w);
+            wakeups.insert(makeWakeup({ id: 'usage-retry_x' }));
+            await expect(client().updateAutomation({
+                automation: { id: wakeupId(w), state: AutomationState.PAUSED }, updateMask: { paths: ['state'] },
+            })).rejects.toMatchObject({ code: Code.FailedPrecondition });
+            await expect(client().deleteAutomation({ id: encodeAutomationId(WS, 'chat-wakeup:usage-retry_x') })).rejects.toMatchObject({ code: Code.NotFound });
+            await expect(client().deleteAutomation({ id: wakeupId(w, OTHER) })).rejects.toMatchObject({ code: Code.NotFound });
+            expect(wakeups.getById('usage-retry_x')?.status).toBe('pending');
+            expect(wakeups.getById('wakeup_a')?.status).toBe('pending');
         });
     });
 });

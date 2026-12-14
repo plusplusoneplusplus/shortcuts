@@ -151,6 +151,8 @@ import { createDecisionService, type DecisionService } from '../decisions/decisi
 import { DreamIdleScheduler } from '../dreams/dream-idle-scheduler';
 import type { CronStore } from '../cron/cron-store';
 import type { CronExecutor, CronEventEmit } from '../cron/cron-executor';
+import type { WakeupStore } from '../cron/wakeup-store';
+import type { WakeupExecutor } from '../cron/wakeup-executor';
 import type { ChatAutomationDeps } from '../rpc/chat-automations';
 import { createPrRepairOwnerValidator } from '../triggers/pr-repair-owner';
 import { createProcessWorkspaceResolver } from '../processes/process-workspace-resolver';
@@ -239,6 +241,9 @@ export interface RegisterRoutesOptions {
     getLocalBaseUrl?: () => string | undefined;
     cronStore?: CronStore;
     cronExecutor?: CronExecutor;
+    /** Durable one-shot wakeups, listed and cancelled as chat automations. */
+    wakeupStore?: WakeupStore;
+    wakeupExecutor?: WakeupExecutor;
     /** Durable wakeups for usage-limit auto-retry; undefined when Cron & Wakeups is off. */
     usageLimitRetryWakeups?: UsageLimitRetryWakeups;
     /** Chats the startup sweep failed mid-turn; each gets a "continue" resume. */
@@ -867,7 +872,7 @@ export function registerAllRoutes(routes: Route[], opts: RegisterRoutesOptions):
     // trigger create verification).
     const resolveProcessWorkspaceId = createProcessWorkspaceResolver(bridge, store);
 
-    // A chat's loops (crons) and pull request watches (triggers) are served by
+    // A chat's loops (crons), wake-ups and pull request watches (triggers) are served by
     // AutomationService; these are the contexts it works with.
     const chatAutomations: ChatAutomationDeps = {
         crons: opts.cronStore && opts.cronExecutor ? {
@@ -883,6 +888,7 @@ export function registerAllRoutes(routes: Route[], opts: RegisterRoutesOptions):
             resolveWorkspaceId: resolveProcessWorkspaceId,
             validatePrOwner: createPrRepairOwnerValidator(store, resolveProcessWorkspaceId),
         } : undefined,
+        wakeups: opts.wakeupStore && opts.wakeupExecutor ? { store: opts.wakeupStore, executor: opts.wakeupExecutor } : undefined,
     };
 
     // MCP OAuth routes (feature-flagged via mcpOauth.enabled)
@@ -1616,9 +1622,10 @@ export function registerAllRoutes(routes: Route[], opts: RegisterRoutesOptions):
             pullRequestActions,
             projects: {
                 dataDir, store, onProjectCreated, exclusiveWriter: projectExclusiveWriter, remoteServers: remoteServerRuntime,
-                onProjectChanged: (workspaceId, action) => getWsServer()?.broadcastProcessEvent({
-                    type: 'workspace-topology-changed', workspaceId, action, timestamp: Date.now(),
-                }),
+                onProjectChanged: (workspaceId, action) => {
+                    getWsServer()?.broadcastProcessEvent({ type: 'workspace-topology-changed', workspaceId, action, timestamp: Date.now() });
+                    void reconcileChats();
+                },
             },
             ...(agentProvidersContext ? { providers: { agentProviders: agentProvidersContext, getDefaultProvider: concreteDefaultProvider } } : {}),
             preferences: {

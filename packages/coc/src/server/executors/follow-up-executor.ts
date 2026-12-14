@@ -645,6 +645,8 @@ export class FollowUpExecutor extends ChatBaseExecutor {
                     );
                 },
                 requestedEffort: reasoningEffort,
+                // Project orchestrators run at a fixed, lowest effort.
+                lowestEffort: chatCtx.orchestrator,
                 getModelMetadata: (modelId) =>
                     this.getModelMetadataForReasoning(modelId, sessionProvider, followUpAiService),
                 onReasoningSelectionError: (err, ctx) => resolveFollowUpReasoningSelection({
@@ -834,11 +836,13 @@ export class FollowUpExecutor extends ChatBaseExecutor {
                 (turnIndex) => {
                     return {
                         role: 'assistant' as const,
-                        content: result.response || '(No text response)',
+                        content: result.response || (turnAbort.signal.aborted ? '' : '(No text response)'),
                         timestamp: new Date(),
                         turnIndex,
                         toolCalls: result.toolCalls || undefined,
                         timeline: followUpTimeline,
+                        // A reply the user stopped is kept with a "Stopped" marker.
+                        ...(turnAbort.signal.aborted ? { interrupted: true, interruptionReason: USER_STOP_INTERRUPTION_REASON } : {}),
                         suggestions: pendingSuggestions,
                         tokenUsage: result.tokenUsage,
                         ...(result.effectiveModel ? { model: result.effectiveModel } : {}),

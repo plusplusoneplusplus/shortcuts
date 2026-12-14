@@ -943,6 +943,10 @@ export class ProcessLifecycleRunner extends BaseExecutor {
             const finalTimeline = (result as any)?.timeline
                 ?? mergeConsecutiveContentItems(this.getTimelineBuffer(processId) || []);
 
+            // A reply the user stopped is kept with a "Stopped" marker.
+            const userStopped = opts.cancelledTasks.has(task.id)
+                || (await this.store.getProcess(processId))?.status === 'cancelling';
+
             try {
                 const tokenUsage = (result as any)?.tokenUsage;
                 const appendResult = await this.appendFinalConversationTurn(
@@ -951,6 +955,7 @@ export class ProcessLifecycleRunner extends BaseExecutor {
                         return {
                             role: 'assistant' as const,
                             content: responseText,
+                            ...(userStopped ? { interrupted: true, interruptionReason: USER_STOP_INTERRUPTION_REASON } : {}),
                             timestamp: new Date(),
                             turnIndex,
                             toolCalls: (result as any)?.toolCalls || undefined,

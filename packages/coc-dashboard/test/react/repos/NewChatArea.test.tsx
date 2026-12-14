@@ -294,6 +294,7 @@ import { applyBrowserAnnotationEvents, getBrowserAnnotationChips, newChatBrowser
     resetBrowserAnnotationChipsForTest, sendImmediateBrowserAnnotation } from '../../../src/react/shared/file-path/browser-annotation-chips';
 import { WorkspaceOwnerContext } from '../../../src/react/repos/workspaceOwnerContext';
 import { InitialChatComposer, NewChatArea } from '../../../src/react/features/chat/NewChatArea';
+import { ORCHESTRATOR_EFFORT_NOTE } from '../../../src/react/features/chat/orchestratorEffort';
 import {
     createFileSelectionContextPayload,
     createDiffSelectionContextDragPayload,
@@ -794,6 +795,13 @@ describe('NewChatArea', () => {
         expect(payload.mode).toBe('ask');
         expect(payload.context).toMatchObject({ orchestrator: true });
         expect(payload.prompt).toContain('Ship the export fix');
+    });
+
+    it('shows a project orchestrator\'s effort as fixed instead of offering a choice', async () => {
+        render(<NewChatArea workspaceId="group-p" orchestrator />);
+        const pill = await screen.findByTestId('effort-pill-trigger-btn') as HTMLButtonElement;
+        expect(pill.disabled).toBe(true);
+        expect(pill.getAttribute('title')).toBe(ORCHESTRATOR_EFFORT_NOTE);
     });
 
     it('send button is enabled after typing', () => {

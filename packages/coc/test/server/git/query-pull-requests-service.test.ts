@@ -10,7 +10,7 @@ const ghAdapterMocks = vi.hoisted(() => ({
     getChecks: vi.fn(),
 }));
 
-const octokitMocks = vi.hoisted(() => ({
+const githubMocks = vi.hoisted(() => ({
     graphql: vi.fn(),
     getAuthenticated: vi.fn(),
     reposGet: vi.fn(async () => ({ data: {} })),
@@ -24,30 +24,42 @@ const adoMocks = vi.hoisted(() => ({
     resolveUserId: vi.fn(),
 }));
 
-vi.mock('@octokit/rest', () => ({
-    Octokit: vi.fn(function () {
+// GitHub and Azure DevOps calls go through coc-git-providers' REST facades on
+// coc-native's Rust clients; route the clients' Octokit/SDK-named calls to the
+// mocks above, with the SDK's positional arguments for Azure DevOps.
+const adoArguments: Record<string, string[]> = {
+    'git.getRepository': ['repositoryId', 'project'],
+    'git.getPullRequests': ['repositoryId', 'searchCriteria', 'project', 'maxCommentLength', '$skip', '$top'],
+    'git.getPullRequestById': ['pullRequestId', 'project'],
+};
+vi.mock('@plusplusoneplusplus/coc-native', async (importOriginal) => ({
+    ...(await importOriginal<typeof import('@plusplusoneplusplus/coc-native')>()),
+    NativeGitHubRestClient: vi.fn(function () {
+        const endpoints: Record<string, (params: unknown) => unknown> = {
+            'repos.get': githubMocks.reposGet,
+            'users.getAuthenticated': githubMocks.getAuthenticated,
+        };
         return {
-            graphql: octokitMocks.graphql,
-            users: { getAuthenticated: octokitMocks.getAuthenticated },
-            repos: { get: octokitMocks.reposGet },
+            request: async (name: string, params: unknown) => {
+                const endpoint = endpoints[name];
+                if (!endpoint) throw new Error(`unexpected GitHub endpoint ${name}`);
+                return endpoint(params);
+            },
+            graphql: (query: string, variables: unknown) => githubMocks.graphql(query, variables),
+        };
+    }),
+    NativeAdoRestClient: vi.fn(function () {
+        return {
+            resourceAreaUrl: async () => 'https://dev.azure.com/org',
+            request: async (method: string, params: Record<string, unknown>) => {
+                const names = adoArguments[method];
+                const operation = (adoMocks as unknown as Record<string, ((...args: unknown[]) => unknown) | undefined>)[method.slice('git.'.length)];
+                if (!names || !operation) throw new Error(`unexpected Azure DevOps method ${method}`);
+                return { statusCode: 200, result: await operation(...names.map(name => params[name])) };
+            },
         };
     }),
 }));
-
-vi.mock('azure-devops-node-api', async (importOriginal) => {
-    const actual = await importOriginal<typeof import('azure-devops-node-api')>();
-    return {
-        ...actual,
-        WebApi: vi.fn(function () {
-            return { getGitApi: async () => ({
-                getRepository: adoMocks.getRepository,
-                getPullRequests: adoMocks.getPullRequests,
-                getPullRequestById: adoMocks.getPullRequestById,
-            }) };
-        }),
-        getBearerHandler: vi.fn(() => ({})),
-    };
-});
 
 vi.mock('@plusplusoneplusplus/coc-git-providers', async (importOriginal) => {
     const actual = await importOriginal<typeof import('@plusplusoneplusplus/coc-git-providers')>();
@@ -147,8 +159,8 @@ describe('cursor positions before provider client creation', () => {
             expect(resolveAdoAccessTokenValue).not.toHaveBeenCalled();
             expect(adoMocks.getRepository).not.toHaveBeenCalled();
             expect(adoMocks.getPullRequests).not.toHaveBeenCalled();
-            expect(octokitMocks.reposGet).not.toHaveBeenCalled();
-            expect(octokitMocks.graphql).not.toHaveBeenCalled();
+            expect(githubMocks.reposGet).not.toHaveBeenCalled();
+            expect(githubMocks.graphql).not.toHaveBeenCalled();
         });
 
         it.each(provider === 'ado' ? ['0', '100', '200', String(Number.MAX_SAFE_INTEGER)] : ['opaque+/='])(
@@ -508,8 +520,8 @@ describe('GitHub client', () => {
     beforeEach(() => {
         dataDir = fs.mkdtempSync(path.join(os.tmpdir(), 'query-pr-gh-'));
         fs.writeFileSync(path.join(dataDir, 'providers.json'), JSON.stringify({ providers: { github: { token: 'ghp_test' } } }));
-        octokitMocks.graphql.mockReset();
-        octokitMocks.getAuthenticated.mockReset();
+        githubMocks.graphql.mockReset();
+        githubMocks.getAuthenticated.mockReset();
     });
 
     afterEach(() => {
@@ -533,20 +545,20 @@ describe('GitHub client', () => {
         ['closed', 'is:pr repo:o/r is:closed is:unmerged sort:updated-desc'],
         ['all', 'is:pr repo:o/r sort:updated-desc'],
     ] as const)('builds the %s search query', async (status, q) => {
-        octokitMocks.graphql.mockResolvedValue({ search: { pageInfo: { hasNextPage: false, endCursor: null }, nodes: [] } });
+        githubMocks.graphql.mockResolvedValue({ search: { pageInfo: { hasNextPage: false, endCursor: null }, nodes: [] } });
         await (await client()).listPullRequests({ status, pageSize: 100 });
-        expect(octokitMocks.graphql).toHaveBeenCalledWith(expect.any(String), { q, first: 100, after: null });
+        expect(githubMocks.graphql).toHaveBeenCalledWith(expect.any(String), { q, first: 100, after: null });
     });
 
     it('adds the author qualifier and passes the page token', async () => {
-        octokitMocks.graphql.mockResolvedValue({ search: { pageInfo: { hasNextPage: true, endCursor: 'C2' }, nodes: [] } });
+        githubMocks.graphql.mockResolvedValue({ search: { pageInfo: { hasNextPage: true, endCursor: 'C2' }, nodes: [] } });
         const page = await (await client()).listPullRequests({ status: 'open', author: 'mona', after: 'C1', pageSize: 100 });
-        expect(octokitMocks.graphql.mock.calls[0][1]).toEqual({ q: 'is:pr repo:o/r is:open author:mona sort:updated-desc', first: 100, after: 'C1' });
+        expect(githubMocks.graphql.mock.calls[0][1]).toEqual({ q: 'is:pr repo:o/r is:open author:mona sort:updated-desc', first: 100, after: 'C1' });
         expect(page.next).toBe('C2');
     });
 
     it('maps lifecycle, draft, branches, author and rollup CI', async () => {
-        octokitMocks.graphql.mockResolvedValue({
+        githubMocks.graphql.mockResolvedValue({
             search: {
                 pageInfo: { hasNextPage: false, endCursor: 'x' },
                 nodes: [
@@ -575,7 +587,7 @@ describe('GitHub client', () => {
     });
 
     it('defers truncated rollups to a complete head-pinned CI read', async () => {
-        octokitMocks.graphql.mockResolvedValue({ search: { pageInfo: { hasNextPage: false }, nodes: [
+        githubMocks.graphql.mockResolvedValue({ search: { pageInfo: { hasNextPage: false }, nodes: [
             node(1, { commits: { nodes: [{ commit: { oid: 'listed-head', statusCheckRollup: { state: 'FAILURE', contexts: { pageInfo: { hasNextPage: true }, nodes: [
                 { __typename: 'CheckRun', status: 'COMPLETED', conclusion: 'SUCCESS' },
             ] } } } }] } }),
@@ -593,14 +605,14 @@ describe('GitHub client', () => {
         ['HTTP 401', { status: 401 }, 'auth-failed'],
         ['HTTP 502', { status: 502 }, 'provider-unavailable'],
     ])('maps a %s search failure to %s without echoing provider text', async (_label, failure, code) => {
-        octokitMocks.graphql.mockRejectedValue(failure);
+        githubMocks.graphql.mockRejectedValue(failure);
         const err = await (await client()).listPullRequests({ status: 'open', pageSize: 100 }).catch(e => e);
         expect(err).toMatchObject({ code });
         expect(err.message).not.toContain('secret');
     });
 
     it('resolves "me" to the authenticated login', async () => {
-        octokitMocks.getAuthenticated.mockResolvedValue({ data: { login: 'mona' } });
+        githubMocks.getAuthenticated.mockResolvedValue({ data: { login: 'mona' } });
         expect(await (await client()).resolveCurrentUser()).toBe('mona');
     });
 
