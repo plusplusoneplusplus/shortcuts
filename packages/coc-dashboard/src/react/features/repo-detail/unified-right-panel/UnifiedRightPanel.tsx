@@ -356,15 +356,6 @@ export function UnifiedRightPanel({
         if (!hostOwnsVisibility || prev.chatId !== chatId || activeId === null || activeId === automationId) return;
         if (prev.activeId !== activeId || tabs.some(tab => tab.id !== automationId && !prev.ids.has(tab.id))) setHostActiveId(null);
     }, [hostOwnsVisibility, chatId, activeId, tabs, automationId]);
-    // A host tab that appears (a thread opened beside the chat) is what the user asked to see.
-    const hostIds = (hostTabs ?? []).map(tab => tab.id).join('\n');
-    const seenHostIds = useRef(hostIds);
-    useEffect(() => {
-        const before = new Set(seenHostIds.current.split('\n'));
-        seenHostIds.current = hostIds;
-        const added = (hostTabs ?? []).find(tab => !before.has(tab.id));
-        if (added) setHostActiveId(added.id);
-    }, [hostIds]); // eslint-disable-line react-hooks/exhaustive-deps
     useEffect(() => {
         if (!hostOwnsVisibility) return;
         return subscribeWorkspaceDockReveal(workspaceId, () => setHostActiveId(null));

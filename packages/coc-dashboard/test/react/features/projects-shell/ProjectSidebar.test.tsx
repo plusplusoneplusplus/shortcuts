@@ -122,9 +122,11 @@ describe('ProjectSidebar', () => {
         expect(screen.getAllByRole('button', { name: 'Unpin Empty project' })).toHaveLength(1);
     });
 
-    it('shows a pinned project only under Pinned, not again under Projects', () => {
-        renderSidebar({ pinned: ['project:group-p'] });
-        expect(within(screen.getByTestId('projects-pinned')).getByText('Empty project')).toBeTruthy();
+    it('shows a pinned project only under Pinned, as a single row with no children', () => {
+        renderSidebar({ pinned: ['project:group-p'], activeSelectionId: 'group-p', route: { kind: 'project', selectionId: 'group-p' } });
+        const pinnedList = screen.getByTestId('projects-pinned');
+        expect(within(pinnedList).getAllByTestId('projects-pinned-row')).toHaveLength(1);
+        expect(within(pinnedList).getAllByRole('link')).toHaveLength(1);
         const projectIds = screen.queryAllByTestId('projects-project-row').map(row => row.getAttribute('data-project-id'));
         expect(projectIds).not.toContain('group-p');
         expect(screen.queryByText('Create your first project')).toBeNull();
@@ -318,49 +320,6 @@ describe('ProjectSidebar resizing', () => {
             expect(items).toEqual(['UnarchiveA', 'Delete⌫']);
             fireEvent.click(screen.getByTestId('projects-menu-unarchive'));
             expect(onProjectAction).toHaveBeenCalledWith('unarchive', expect.objectContaining({ selectionId: 'group-o' }));
-        });
-    });
-    describe('open project threads', () => {
-        const threads = [
-            { id: 'idle', title: 'Idle one', subtitle: '', state: 'done' as const, activityAt: '2026-12-10T12:00:00Z' },
-            { id: 'work', title: 'Speed up repo switching', subtitle: '', state: 'working' as const, activityAt: '2026-12-10T11:00:00Z' },
-            { id: 'ask', title: 'Fix Safari export', subtitle: '', state: 'needs-you' as const, activityAt: '2026-12-10T09:00:00Z', unread: true },
-            { id: 'old', title: 'Resolved one', subtitle: '', state: 'done' as const, resolved: true },
-            { id: 'sandbox:l1', linkId: 'l1', title: 'Sandbox thread', subtitle: '', state: 'working' as const, activityAt: '2026-12-10T10:00:00Z' },
-        ];
-
-        it('lists the project chat, active threads (most urgent first) and All threads under the open project only', () => {
-            renderSidebar({ activeSelectionId: 'group-p', activeThreads: threads, route: { kind: 'chat', selectionId: 'group-p', taskId: 'work' } });
-            const list = screen.getByTestId('projects-sidebar-threads');
-            expect(screen.getAllByTestId('projects-sidebar-threads')).toHaveLength(1);
-            expect(within(list).getByTestId('projects-sidebar-project-chat').getAttribute('href')).toBe('#repos/group-p/project');
-            const rows = within(list).getAllByTestId('projects-sidebar-thread');
-            expect(rows.map(r => r.textContent)).toEqual(['Fix Safari export', 'Speed up repo switching', 'Sandbox thread']);
-            expect(rows[0].getAttribute('href')).toBe('#repos/group-p/chats/ask');
-            expect(rows[2].getAttribute('href')).toBe('#repos/group-p/remote-chats/l1');
-            expect(rows[1].className).toContain('font-semibold');
-            expect(rows[0].querySelector('.font-semibold')).toBeTruthy();
-            const all = within(list).getByTestId('projects-sidebar-all-threads');
-            expect(all.getAttribute('href')).toBe('#repos/group-p/project?view=threads');
-            expect(all.textContent).toBe('All threads5');
-        });
-
-        it('lists the open threads under a pinned project in Pinned', () => {
-            renderSidebar({ pinned: ['project:group-p'], activeSelectionId: 'group-p', activeThreads: threads, route: { kind: 'project', selectionId: 'group-p' } });
-            const list = within(screen.getByTestId('projects-pinned')).getByTestId('projects-sidebar-threads');
-            expect(within(list).getAllByTestId('projects-sidebar-thread')).toHaveLength(3);
-            expect(screen.getAllByTestId('projects-sidebar-threads')).toHaveLength(1);
-        });
-
-        it('marks Project chat or All threads as the open page', () => {
-            renderSidebar({ activeSelectionId: 'group-p', activeThreads: threads, route: { kind: 'project', selectionId: 'group-p', view: 'threads' } });
-            expect(screen.getByTestId('projects-sidebar-all-threads').className).toContain('font-semibold');
-            expect(screen.getByTestId('projects-sidebar-project-chat').className).not.toContain('font-semibold');
-        });
-
-        it('lists nothing without threads (a repo or no project)', () => {
-            renderSidebar({ activeSelectionId: 'group-p' });
-            expect(screen.queryByTestId('projects-sidebar-threads')).toBeNull();
         });
     });
 });
