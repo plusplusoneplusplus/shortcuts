@@ -106,7 +106,7 @@ export function FolderActionDialog({
                 <label className="text-xs text-[#616161] dark:text-[#999]">{label}</label>
                 <input
                     type="text"
-                    className="w-full px-2 py-1.5 text-sm rounded border border-[#e0e0e0] dark:border-[#3c3c3c] bg-white dark:bg-[#3c3c3c] text-[#1e1e1e] dark:text-[#cccccc] focus:outline-none focus:border-[#0078d4]"
+                    className="w-full px-2 py-1.5 text-sm rounded border border-[#e0e0e0] dark:border-[#3c3c3c] bg-white dark:bg-[#3c3c3c] text-[#1e1e1e] dark:text-[#cccccc] focus:outline-none focus:border-[#5b4bdb]"
                     value={name}
                     onChange={e => setName(e.target.value)}
                     onKeyDown={handleKeyDown}
@@ -125,7 +125,7 @@ export function FolderActionDialog({
                         <select
                             id="task-dialog-doctype"
                             data-testid="task-dialog-doctype"
-                            className="w-full px-2 py-1.5 text-sm rounded border border-[#e0e0e0] dark:border-[#3c3c3c] bg-white dark:bg-[#3c3c3c] text-[#1e1e1e] dark:text-[#cccccc] focus:outline-none focus:border-[#0078d4]"
+                            className="w-full px-2 py-1.5 text-sm rounded border border-[#e0e0e0] dark:border-[#3c3c3c] bg-white dark:bg-[#3c3c3c] text-[#1e1e1e] dark:text-[#cccccc] focus:outline-none focus:border-[#5b4bdb]"
                             value={docType}
                             onChange={e => setDocType(e.target.value)}
                         >

@@ -200,7 +200,7 @@ describe('FlatFileList — rendering', () => {
         );
 
         const row = screen.getByTestId('flat-file-row-src/a.ts');
-        expect(row.className).toContain('bg-[#0078d4]/10');
+        expect(row.className).toContain('bg-[#5b4bdb]/10');
     });
 
     it('normalizes word status to single-char for display', () => {
@@ -352,7 +352,7 @@ describe('FileTreeView — rendering', () => {
         );
 
         const row = screen.getByTestId('commit-file-src/a.ts');
-        expect(row.className).toContain('bg-[#0078d4]/10');
+        expect(row.className).toContain('bg-[#5b4bdb]/10');
     });
 
     it('collapses and expands directory nodes', async () => {

@@ -160,7 +160,7 @@ export function AgentSelectorChip({ providers, loading, selected, onChange, disa
                     mobileTapTarget ? 'h-8 w-8 justify-center px-0 sm:w-auto sm:px-2 lg:h-[22px] lg:px-1.5' : 'h-[22px] px-1.5',
                     'text-[#5a5a5a] dark:text-[#cccccc]',
                     'hover:bg-[#f3f3f3] dark:hover:bg-[#2a2d2e] hover:text-[#1e1e1e]',
-                    'focus:outline-none focus-visible:ring-2 focus-visible:ring-[#0078d4]/50',
+                    'focus:outline-none focus-visible:ring-2 focus-visible:ring-[#5b4bdb]/50',
                     'min-w-0 max-w-[40vw] sm:max-w-[140px] transition-colors',
                     'disabled:opacity-50 disabled:cursor-not-allowed',
                 )}
@@ -285,7 +285,7 @@ export function AgentSelectorChip({ providers, loading, selected, onChange, disa
                                      omitted so the menu stays compact. */}
                                 <span className="font-medium leading-tight min-w-0 truncate">{provider.label}</span>
                                 {isSelected && (
-                                    <svg width="10" height="10" viewBox="0 0 16 16" fill="none" aria-hidden="true" className="shrink-0 ml-auto mt-0.5 text-[#0078d4] dark:text-[#3794ff]">
+                                    <svg width="10" height="10" viewBox="0 0 16 16" fill="none" aria-hidden="true" className="shrink-0 ml-auto mt-0.5 text-[#5b4bdb] dark:text-[#8577f5]">
                                         <path d="M3 8l4 4 6-7" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" />
                                     </svg>
                                 )}

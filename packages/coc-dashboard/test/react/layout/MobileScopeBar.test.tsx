@@ -84,7 +84,7 @@ import { MobileScopeBar } from '../../../src/react/layout/MobileScopeBar';
 
 const SHORTCUTS = 'https://github.com/acme/shortcuts.git';
 const repo = (id: string, name: string) => ({
-    workspace: { id, name, color: '#0078d4', remoteUrl: SHORTCUTS, rootPath: `/r/${id}` },
+    workspace: { id, name, color: '#5b4bdb', remoteUrl: SHORTCUTS, rootPath: `/r/${id}` },
     gitInfo: { isGitRepo: true, branch: 'main', dirty: false, remoteUrl: SHORTCUTS },
 });
 

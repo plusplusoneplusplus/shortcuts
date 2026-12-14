@@ -14,7 +14,7 @@ import type { Message } from "@bufbuild/protobuf";
  * Describes the file coc/v1/project.proto.
  */
 export const file_coc_v1_project: GenFile = /*@__PURE__*/
-  fileDesc("ChRjb2MvdjEvcHJvamVjdC5wcm90bxIGY29jLnYxIugDCgdQcm9qZWN0EgoKAmlkGAEgASgJEgwKBG5hbWUYAiABKAkSDAoEaWNvbhgDIAEoCRINCgVjb2xvchgEIAEoCRIOCgZwaW5uZWQYBSABKAgSLwoLYXJjaGl2ZWRfYXQYBiABKAsyGi5nb29nbGUucHJvdG9idWYuVGltZXN0YW1wEhsKBXJlcG9zGAcgAygLMgwuY29jLnYxLlJlcG8SFAoMaW5zdHJ1Y3Rpb25zGAggASgJEi8KEnByb2plY3RfY2hhdF9tb2RlbBgJIAEoCzITLmNvYy52MS5Nb2RlbENob2ljZRIpCgx0aHJlYWRfbW9kZWwYCiABKAsyEy5jb2MudjEuTW9kZWxDaG9pY2USFwoPcHJvamVjdF9jaGF0X2lkGAsgASgJEi4KCnVwZGF0ZWRfYXQYDCABKAsyGi5nb29nbGUucHJvdG9idWYuVGltZXN0YW1wEhcKD25lZWRzX3lvdV9jb3VudBgNIAEoBRIjChZ1c2FnZV9saW1pdF9hdXRvX3JldHJ5GA4gASgISACIAQESFgoOZW52aXJvbm1lbnRfaWQYDyABKAkSHAoUc2F2ZWRfZW52aXJvbm1lbnRfaWQYECABKAlCGQoXX3VzYWdlX2xpbWl0X2F1dG9fcmV0cnkigAEKBFJlcG8SCgoCaWQYASABKAkSDAoEbmFtZRgCIAEoCRIRCglyb290X3BhdGgYAyABKAkSEgoKcmVtb3RlX3VybBgEIAEoCRITCgtkZXNjcmlwdGlvbhgFIAEoCRIRCglyZWFkX29ubHkYBiABKAgSDwoHbWlzc2luZxgHIAEoCCJWChNMaXN0UHJvamVjdHNSZXF1ZXN0EhgKEGluY2x1ZGVfYXJjaGl2ZWQYASABKAgSEQoJcGFnZV9zaXplGAIgASgFEhIKCnBhZ2VfdG9rZW4YAyABKAkiUgoUTGlzdFByb2plY3RzUmVzcG9uc2USIQoIcHJvamVjdHMYASADKAsyDy5jb2MudjEuUHJvamVjdBIXCg9uZXh0X3BhZ2VfdG9rZW4YAiABKAkiHwoRR2V0UHJvamVjdFJlcXVlc3QSCgoCaWQYASABKAkiNgoSR2V0UHJvamVjdFJlc3BvbnNlEiAKB3Byb2plY3QYASABKAsyDy5jb2MudjEuUHJvamVjdCJTChRDcmVhdGVQcm9qZWN0UmVxdWVzdBIMCgRuYW1lGAEgASgJEhAKCHJlcG9faWRzGAIgAygJEgwKBGljb24YAyABKAkSDQoFY29sb3IYBCABKAkiOQoVQ3JlYXRlUHJvamVjdFJlc3BvbnNlEiAKB3Byb2plY3QYASABKAsyDy5jb2MudjEuUHJvamVjdCJpChRVcGRhdGVQcm9qZWN0UmVxdWVzdBIgCgdwcm9qZWN0GAEgASgLMg8uY29jLnYxLlByb2plY3QSLwoLdXBkYXRlX21hc2sYAiABKAsyGi5nb29nbGUucHJvdG9idWYuRmllbGRNYXNrIjkKFVVwZGF0ZVByb2plY3RSZXNwb25zZRIgCgdwcm9qZWN0GAEgASgLMg8uY29jLnYxLlByb2plY3QiIgoURGVsZXRlUHJvamVjdFJlcXVlc3QSCgoCaWQYASABKAkiFwoVRGVsZXRlUHJvamVjdFJlc3BvbnNlIjAKFFdhdGNoUHJvamVjdHNSZXF1ZXN0EhgKEGluY2x1ZGVfYXJjaGl2ZWQYASABKAgiiQEKFVdhdGNoUHJvamVjdHNSZXNwb25zZRIiCgdwcm9qZWN0GAEgASgLMg8uY29jLnYxLlByb2plY3RIABIcChJyZW1vdmVkX3Byb2plY3RfaWQYAiABKAlIABIQCgZzeW5jZWQYAyABKAhIABITCgloZWFydGJlYXQYBCABKAhIAEIHCgVldmVudCISChBMaXN0UmVwb3NSZXF1ZXN0IjAKEUxpc3RSZXBvc1Jlc3BvbnNlEhsKBXJlcG9zGAEgAygLMgwuY29jLnYxLlJlcG8iOgoLRW52aXJvbm1lbnQSCgoCaWQYASABKAkSDAoEbmFtZRgCIAEoCRIRCglhdmFpbGFibGUYAyABKAgiGQoXTGlzdEVudmlyb25tZW50c1JlcXVlc3QiRQoYTGlzdEVudmlyb25tZW50c1Jlc3BvbnNlEikKDGVudmlyb25tZW50cxgBIAMoCzITLmNvYy52MS5FbnZpcm9ubWVudCK7AgoLQ29udGV4dEl0ZW0SCgoCaWQYASABKAkSIQoEa2luZBgCIAEoDjITLmNvYy52MS5Db250ZXh0S2luZBIMCgRuYW1lGAMgASgJEgsKA3VybBgEIAEoCRIPCgd3ZWJfdXJsGAUgASgJEg4KBmJyYW5jaBgGIAEoCRIUCgx3b3Jrc3BhY2VfaWQYByABKAkSEQoJcm9vdF9wYXRoGAggASgJEhEKCXJlYWRfb25seRgJIAEoCBIMCgRub3RlGAogASgJEicKCGNoZWNrb3V0GAsgASgOMhUuY29jLnYxLkNoZWNrb3V0U3RhdGUSFgoOY2hlY2tvdXRfZXJyb3IYDCABKAkSDwoHbWlzc2luZxgNIAEoCBIPCgdtYWNoaW5lGA4gASgJEhQKDHBpbm5lZF9maWxlcxgPIAMoCSItChdMaXN0Q29udGV4dEl0ZW1zUmVxdWVzdBISCgpwcm9qZWN0X2lkGAEgASgJIj4KGExpc3RDb250ZXh0SXRlbXNSZXNwb25zZRIiCgVpdGVtcxgBIAMoCzITLmNvYy52MS5Db250ZXh0SXRlbSJOCg5OZXdDb250ZXh0UmVwbxILCgN1cmwYASABKAkSDgoGYnJhbmNoGAIgASgJEhEKCXJlYWRfb25seRgDIAEoCBIMCgRub3RlGAQgASgJIlYKGUNyZWF0ZUNvbnRleHRJdGVtc1JlcXVlc3QSEgoKcHJvamVjdF9pZBgBIAEoCRIlCgVyZXBvcxgCIAMoCzIWLmNvYy52MS5OZXdDb250ZXh0UmVwbyJAChpDcmVhdGVDb250ZXh0SXRlbXNSZXNwb25zZRIiCgVpdGVtcxgBIAMoCzITLmNvYy52MS5Db250ZXh0SXRlbSKRAQoYVXBkYXRlQ29udGV4dEl0ZW1SZXF1ZXN0EhIKCnByb2plY3RfaWQYASABKAkSIQoEaXRlbRgDIAEoCzITLmNvYy52MS5Db250ZXh0SXRlbRIvCgt1cGRhdGVfbWFzaxgEIAEoCzIaLmdvb2dsZS5wcm90b2J1Zi5GaWVsZE1hc2tKBAgCEANSB2l0ZW1faWQiPwoZVXBkYXRlQ29udGV4dEl0ZW1SZXNwb25zZRIiCgVpdGVtcxgBIAMoCzITLmNvYy52MS5Db250ZXh0SXRlbSI/ChhEZWxldGVDb250ZXh0SXRlbVJlcXVlc3QSEgoKcHJvamVjdF9pZBgBIAEoCRIPCgdpdGVtX2lkGAIgASgJIj8KGURlbGV0ZUNvbnRleHRJdGVtUmVzcG9uc2USIgoFaXRlbXMYASADKAsyEy5jb2MudjEuQ29udGV4dEl0ZW0iPgoXQ2xvbmVDb250ZXh0SXRlbVJlcXVlc3QSEgoKcHJvamVjdF9pZBgBIAEoCRIPCgdpdGVtX2lkGAIgASgJIj4KGENsb25lQ29udGV4dEl0ZW1SZXNwb25zZRIiCgVpdGVtcxgBIAMoCzITLmNvYy52MS5Db250ZXh0SXRlbSLdAQoWTGlzdFJlbW90ZVJlcG9zUmVxdWVzdBINCgVsb2dpbhgBIAEoCRIpCgZnaXRodWIYAiABKAsyFy5jb2MudjEuR2l0SHViUmVwb1F1ZXJ5SAASIwoDYWRvGAMgASgLMhQuY29jLnYxLkFkb1JlcG9RdWVyeUgAEigKCGFkb19vcmdzGAQgASgLMhQuY29jLnYxLkFkb09yZ3NRdWVyeUgAEjAKDGFkb19wcm9qZWN0cxgFIAEoCzIYLmNvYy52MS5BZG9Qcm9qZWN0c1F1ZXJ5SABCCAoGc291cmNlIi4KD0dpdEh1YlJlcG9RdWVyeRIMCgRob3N0GAEgASgJEg0KBXF1ZXJ5GAIgASgJIjsKDEFkb1JlcG9RdWVyeRILCgNvcmcYASABKAkSDwoHcHJvamVjdBgCIAEoCRINCgVxdWVyeRgDIAEoCSIOCgxBZG9PcmdzUXVlcnkiHwoQQWRvUHJvamVjdHNRdWVyeRILCgNvcmcYASABKAkihQEKC1JlbW90ZUVudHJ5EiEKBGtpbmQYASABKA4yEy5jb2MudjEuQ29udGV4dEtpbmQSDAoEbmFtZRgCIAEoCRILCgN1cmwYAyABKAkSDwoHd2ViX3VybBgEIAEoCRIWCg5kZWZhdWx0X2JyYW5jaBgFIAEoCRIPCgdwcml2YXRlGAYgASgIIj8KF0xpc3RSZW1vdGVSZXBvc1Jlc3BvbnNlEiQKB2VudHJpZXMYASADKAsyEy5jb2MudjEuUmVtb3RlRW50cnkiqQEKCkNoYXRGb2xkZXISCgoCaWQYASABKAkSDAoEbmFtZRgCIAEoCRINCgVjb2xvchgDIAEoCRISCgpzb3J0X2luZGV4GAQgASgBEi4KCmNyZWF0ZWRfYXQYBSABKAsyGi5nb29nbGUucHJvdG9idWYuVGltZXN0YW1wEi4KCnVwZGF0ZWRfYXQYBiABKAsyGi5nb29nbGUucHJvdG9idWYuVGltZXN0YW1wIioKFkxpc3RDaGF0Rm9sZGVyc1JlcXVlc3QSEAoIc2NvcGVfaWQYASABKAkiPgoXTGlzdENoYXRGb2xkZXJzUmVzcG9uc2USIwoHZm9sZGVycxgBIAMoCzISLmNvYy52MS5DaGF0Rm9sZGVyIk8KF0NyZWF0ZUNoYXRGb2xkZXJSZXF1ZXN0EhAKCHNjb3BlX2lkGAEgASgJEiIKBmZvbGRlchgCIAEoCzISLmNvYy52MS5DaGF0Rm9sZGVyIj4KGENyZWF0ZUNoYXRGb2xkZXJSZXNwb25zZRIiCgZmb2xkZXIYASABKAsyEi5jb2MudjEuQ2hhdEZvbGRlciKAAQoXVXBkYXRlQ2hhdEZvbGRlclJlcXVlc3QSEAoIc2NvcGVfaWQYASABKAkSIgoGZm9sZGVyGAIgASgLMhIuY29jLnYxLkNoYXRGb2xkZXISLwoLdXBkYXRlX21hc2sYAyABKAsyGi5nb29nbGUucHJvdG9idWYuRmllbGRNYXNrIj4KGFVwZGF0ZUNoYXRGb2xkZXJSZXNwb25zZRIiCgZmb2xkZXIYASABKAsyEi5jb2MudjEuQ2hhdEZvbGRlciI3ChdEZWxldGVDaGF0Rm9sZGVyUmVxdWVzdBIQCghzY29wZV9pZBgBIAEoCRIKCgJpZBgCIAEoCSJfChhEZWxldGVDaGF0Rm9sZGVyUmVzcG9uc2USGAoQdW5maWxlZF9jaGF0X2lkcxgBIAMoCRIpCg51bmZpbGVkX2dyb3VwcxgCIAMoCzIRLmNvYy52MS5DaGF0R3JvdXAiZwoJQ2hhdEdyb3VwEgwKBHR5cGUYASABKAkSCgoCaWQYAiABKAkSLQoJcGlubmVkX2F0GAMgASgLMhouZ29vZ2xlLnByb3RvYnVmLlRpbWVzdGFtcBIRCglmb2xkZXJfaWQYBCABKAkiKQoVTGlzdENoYXRHcm91cHNSZXF1ZXN0EhAKCHNjb3BlX2lkGAEgASgJIjsKFkxpc3RDaGF0R3JvdXBzUmVzcG9uc2USIQoGZ3JvdXBzGAEgAygLMhEuY29jLnYxLkNoYXRHcm91cCJ9ChZVcGRhdGVDaGF0R3JvdXBSZXF1ZXN0EhAKCHNjb3BlX2lkGAEgASgJEiAKBWdyb3VwGAIgASgLMhEuY29jLnYxLkNoYXRHcm91cBIvCgt1cGRhdGVfbWFzaxgDIAEoCzIaLmdvb2dsZS5wcm90b2J1Zi5GaWVsZE1hc2siOwoXVXBkYXRlQ2hhdEdyb3VwUmVzcG9uc2USIAoFZ3JvdXAYASABKAsyES5jb2MudjEuQ2hhdEdyb3VwInoKClBpbm5lZEl0ZW0SEQoHY2hhdF9pZBgBIAEoCUgAEiIKBWdyb3VwGAIgASgLMhEuY29jLnYxLkNoYXRHcm91cEgAEi0KCXBpbm5lZF9hdBgDIAEoCzIaLmdvb2dsZS5wcm90b2J1Zi5UaW1lc3RhbXBCBgoEaXRlbSKsAQoIQ2hhdExpc3QSEAoIc2NvcGVfaWQYASABKAkSLQoHcmVhZF9hdBgCIAMoCzIcLmNvYy52MS5DaGF0TGlzdC5SZWFkQXRFbnRyeRIUCgx1bnJlYWRfY291bnQYAyABKAUaSQoLUmVhZEF0RW50cnkSCwoDa2V5GAEgASgJEikKBXZhbHVlGAIgASgLMhouZ29vZ2xlLnByb3RvYnVmLlRpbWVzdGFtcDoCOAEiQQoSR2V0Q2hhdExpc3RSZXF1ZXN0EhAKCHNjb3BlX2lkGAEgASgJEhkKEXVucmVhZF9jb3VudF9vbmx5GAIgASgIIjoKE0dldENoYXRMaXN0UmVzcG9uc2USIwoJY2hhdF9saXN0GAEgASgLMhAuY29jLnYxLkNoYXRMaXN0IogCChVVcGRhdGVDaGF0TGlzdFJlcXVlc3QSEAoIc2NvcGVfaWQYASABKAkSLwoLdXBkYXRlX21hc2sYAiABKAsyGi5nb29nbGUucHJvdG9idWYuRmllbGRNYXNrEiUKCXBpbl9vcmRlchgDIAMoCzISLmNvYy52MS5QaW5uZWRJdGVtEjoKB3JlYWRfYXQYBCADKAsyKS5jb2MudjEuVXBkYXRlQ2hhdExpc3RSZXF1ZXN0LlJlYWRBdEVudHJ5GkkKC1JlYWRBdEVudHJ5EgsKA2tleRgBIAEoCRIpCgV2YWx1ZRgCIAEoCzIaLmdvb2dsZS5wcm90b2J1Zi5UaW1lc3RhbXA6AjgBImEKFlVwZGF0ZUNoYXRMaXN0UmVzcG9uc2USIwoJY2hhdF9saXN0GAEgASgLMhAuY29jLnYxLkNoYXRMaXN0EiIKBnBpbm5lZBgCIAMoCzISLmNvYy52MS5QaW5uZWRJdGVtKokBCgtDb250ZXh0S2luZBIcChhDT05URVhUX0tJTkRfVU5TUEVDSUZJRUQQABIXChNDT05URVhUX0tJTkRfRk9MREVSEAESFwoTQ09OVEVYVF9LSU5EX0dJVEhVQhACEhQKEENPTlRFWFRfS0lORF9BRE8QAxIUChBDT05URVhUX0tJTkRfR0lUEAQqswEKDUNoZWNrb3V0U3RhdGUSHgoaQ0hFQ0tPVVRfU1RBVEVfVU5TUEVDSUZJRUQQABIWChJDSEVDS09VVF9TVEFURV9PV04QARIaChZDSEVDS09VVF9TVEFURV9NQU5BR0VEEAISFwoTQ0hFQ0tPVVRfU1RBVEVfTk9ORRADEhoKFkNIRUNLT1VUX1NUQVRFX0NMT05JTkcQBBIZChVDSEVDS09VVF9TVEFURV9GQUlMRUQQBTKdDgoOUHJvamVjdFNlcnZpY2USSQoMTGlzdFByb2plY3RzEhsuY29jLnYxLkxpc3RQcm9qZWN0c1JlcXVlc3QaHC5jb2MudjEuTGlzdFByb2plY3RzUmVzcG9uc2USQwoKR2V0UHJvamVjdBIZLmNvYy52MS5HZXRQcm9qZWN0UmVxdWVzdBoaLmNvYy52MS5HZXRQcm9qZWN0UmVzcG9uc2USTAoNQ3JlYXRlUHJvamVjdBIcLmNvYy52MS5DcmVhdGVQcm9qZWN0UmVxdWVzdBodLmNvYy52MS5DcmVhdGVQcm9qZWN0UmVzcG9uc2USTAoNVXBkYXRlUHJvamVjdBIcLmNvYy52MS5VcGRhdGVQcm9qZWN0UmVxdWVzdBodLmNvYy52MS5VcGRhdGVQcm9qZWN0UmVzcG9uc2USTAoNRGVsZXRlUHJvamVjdBIcLmNvYy52MS5EZWxldGVQcm9qZWN0UmVxdWVzdBodLmNvYy52MS5EZWxldGVQcm9qZWN0UmVzcG9uc2USQAoJTGlzdFJlcG9zEhguY29jLnYxLkxpc3RSZXBvc1JlcXVlc3QaGS5jb2MudjEuTGlzdFJlcG9zUmVzcG9uc2USVQoQTGlzdEVudmlyb25tZW50cxIfLmNvYy52MS5MaXN0RW52aXJvbm1lbnRzUmVxdWVzdBogLmNvYy52MS5MaXN0RW52aXJvbm1lbnRzUmVzcG9uc2USTgoNV2F0Y2hQcm9qZWN0cxIcLmNvYy52MS5XYXRjaFByb2plY3RzUmVxdWVzdBodLmNvYy52MS5XYXRjaFByb2plY3RzUmVzcG9uc2UwARJVChBMaXN0Q29udGV4dEl0ZW1zEh8uY29jLnYxLkxpc3RDb250ZXh0SXRlbXNSZXF1ZXN0GiAuY29jLnYxLkxpc3RDb250ZXh0SXRlbXNSZXNwb25zZRJbChJDcmVhdGVDb250ZXh0SXRlbXMSIS5jb2MudjEuQ3JlYXRlQ29udGV4dEl0ZW1zUmVxdWVzdBoiLmNvYy52MS5DcmVhdGVDb250ZXh0SXRlbXNSZXNwb25zZRJYChFVcGRhdGVDb250ZXh0SXRlbRIgLmNvYy52MS5VcGRhdGVDb250ZXh0SXRlbVJlcXVlc3QaIS5jb2MudjEuVXBkYXRlQ29udGV4dEl0ZW1SZXNwb25zZRJYChFEZWxldGVDb250ZXh0SXRlbRIgLmNvYy52MS5EZWxldGVDb250ZXh0SXRlbVJlcXVlc3QaIS5jb2MudjEuRGVsZXRlQ29udGV4dEl0ZW1SZXNwb25zZRJVChBDbG9uZUNvbnRleHRJdGVtEh8uY29jLnYxLkNsb25lQ29udGV4dEl0ZW1SZXF1ZXN0GiAuY29jLnYxLkNsb25lQ29udGV4dEl0ZW1SZXNwb25zZRJSCg9MaXN0UmVtb3RlUmVwb3MSHi5jb2MudjEuTGlzdFJlbW90ZVJlcG9zUmVxdWVzdBofLmNvYy52MS5MaXN0UmVtb3RlUmVwb3NSZXNwb25zZRJSCg9MaXN0Q2hhdEZvbGRlcnMSHi5jb2MudjEuTGlzdENoYXRGb2xkZXJzUmVxdWVzdBofLmNvYy52MS5MaXN0Q2hhdEZvbGRlcnNSZXNwb25zZRJVChBDcmVhdGVDaGF0Rm9sZGVyEh8uY29jLnYxLkNyZWF0ZUNoYXRGb2xkZXJSZXF1ZXN0GiAuY29jLnYxLkNyZWF0ZUNoYXRGb2xkZXJSZXNwb25zZRJVChBVcGRhdGVDaGF0Rm9sZGVyEh8uY29jLnYxLlVwZGF0ZUNoYXRGb2xkZXJSZXF1ZXN0GiAuY29jLnYxLlVwZGF0ZUNoYXRGb2xkZXJSZXNwb25zZRJVChBEZWxldGVDaGF0Rm9sZGVyEh8uY29jLnYxLkRlbGV0ZUNoYXRGb2xkZXJSZXF1ZXN0GiAuY29jLnYxLkRlbGV0ZUNoYXRGb2xkZXJSZXNwb25zZRJPCg5MaXN0Q2hhdEdyb3VwcxIdLmNvYy52MS5MaXN0Q2hhdEdyb3Vwc1JlcXVlc3QaHi5jb2MudjEuTGlzdENoYXRHcm91cHNSZXNwb25zZRJSCg9VcGRhdGVDaGF0R3JvdXASHi5jb2MudjEuVXBkYXRlQ2hhdEdyb3VwUmVxdWVzdBofLmNvYy52MS5VcGRhdGVDaGF0R3JvdXBSZXNwb25zZRJGCgtHZXRDaGF0TGlzdBIaLmNvYy52MS5HZXRDaGF0TGlzdFJlcXVlc3QaGy5jb2MudjEuR2V0Q2hhdExpc3RSZXNwb25zZRJPCg5VcGRhdGVDaGF0TGlzdBIdLmNvYy52MS5VcGRhdGVDaGF0TGlzdFJlcXVlc3QaHi5jb2MudjEuVXBkYXRlQ2hhdExpc3RSZXNwb25zZWIGcHJvdG8z", [file_coc_v1_common, file_google_protobuf_field_mask, file_google_protobuf_timestamp]);
+  fileDesc("ChRjb2MvdjEvcHJvamVjdC5wcm90bxIGY29jLnYxIugDCgdQcm9qZWN0EgoKAmlkGAEgASgJEgwKBG5hbWUYAiABKAkSDAoEaWNvbhgDIAEoCRINCgVjb2xvchgEIAEoCRIOCgZwaW5uZWQYBSABKAgSLwoLYXJjaGl2ZWRfYXQYBiABKAsyGi5nb29nbGUucHJvdG9idWYuVGltZXN0YW1wEhsKBXJlcG9zGAcgAygLMgwuY29jLnYxLlJlcG8SFAoMaW5zdHJ1Y3Rpb25zGAggASgJEi8KEnByb2plY3RfY2hhdF9tb2RlbBgJIAEoCzITLmNvYy52MS5Nb2RlbENob2ljZRIpCgx0aHJlYWRfbW9kZWwYCiABKAsyEy5jb2MudjEuTW9kZWxDaG9pY2USFwoPcHJvamVjdF9jaGF0X2lkGAsgASgJEi4KCnVwZGF0ZWRfYXQYDCABKAsyGi5nb29nbGUucHJvdG9idWYuVGltZXN0YW1wEhcKD25lZWRzX3lvdV9jb3VudBgNIAEoBRIjChZ1c2FnZV9saW1pdF9hdXRvX3JldHJ5GA4gASgISACIAQESFgoOZW52aXJvbm1lbnRfaWQYDyABKAkSHAoUc2F2ZWRfZW52aXJvbm1lbnRfaWQYECABKAlCGQoXX3VzYWdlX2xpbWl0X2F1dG9fcmV0cnkigAEKBFJlcG8SCgoCaWQYASABKAkSDAoEbmFtZRgCIAEoCRIRCglyb290X3BhdGgYAyABKAkSEgoKcmVtb3RlX3VybBgEIAEoCRITCgtkZXNjcmlwdGlvbhgFIAEoCRIRCglyZWFkX29ubHkYBiABKAgSDwoHbWlzc2luZxgHIAEoCCJWChNMaXN0UHJvamVjdHNSZXF1ZXN0EhgKEGluY2x1ZGVfYXJjaGl2ZWQYASABKAgSEQoJcGFnZV9zaXplGAIgASgFEhIKCnBhZ2VfdG9rZW4YAyABKAkiUgoUTGlzdFByb2plY3RzUmVzcG9uc2USIQoIcHJvamVjdHMYASADKAsyDy5jb2MudjEuUHJvamVjdBIXCg9uZXh0X3BhZ2VfdG9rZW4YAiABKAkiHwoRR2V0UHJvamVjdFJlcXVlc3QSCgoCaWQYASABKAkiNgoSR2V0UHJvamVjdFJlc3BvbnNlEiAKB3Byb2plY3QYASABKAsyDy5jb2MudjEuUHJvamVjdCJTChRDcmVhdGVQcm9qZWN0UmVxdWVzdBIMCgRuYW1lGAEgASgJEhAKCHJlcG9faWRzGAIgAygJEgwKBGljb24YAyABKAkSDQoFY29sb3IYBCABKAkiOQoVQ3JlYXRlUHJvamVjdFJlc3BvbnNlEiAKB3Byb2plY3QYASABKAsyDy5jb2MudjEuUHJvamVjdCJpChRVcGRhdGVQcm9qZWN0UmVxdWVzdBIgCgdwcm9qZWN0GAEgASgLMg8uY29jLnYxLlByb2plY3QSLwoLdXBkYXRlX21hc2sYAiABKAsyGi5nb29nbGUucHJvdG9idWYuRmllbGRNYXNrIjkKFVVwZGF0ZVByb2plY3RSZXNwb25zZRIgCgdwcm9qZWN0GAEgASgLMg8uY29jLnYxLlByb2plY3QiIgoURGVsZXRlUHJvamVjdFJlcXVlc3QSCgoCaWQYASABKAkiFwoVRGVsZXRlUHJvamVjdFJlc3BvbnNlIjAKFFdhdGNoUHJvamVjdHNSZXF1ZXN0EhgKEGluY2x1ZGVfYXJjaGl2ZWQYASABKAgiiQEKFVdhdGNoUHJvamVjdHNSZXNwb25zZRIiCgdwcm9qZWN0GAEgASgLMg8uY29jLnYxLlByb2plY3RIABIcChJyZW1vdmVkX3Byb2plY3RfaWQYAiABKAlIABIQCgZzeW5jZWQYAyABKAhIABITCgloZWFydGJlYXQYBCABKAhIAEIHCgVldmVudCISChBMaXN0UmVwb3NSZXF1ZXN0IjAKEUxpc3RSZXBvc1Jlc3BvbnNlEhsKBXJlcG9zGAEgAygLMgwuY29jLnYxLlJlcG8iNAoRQ3JlYXRlUmVwb1JlcXVlc3QSEQoJcm9vdF9wYXRoGAEgASgJEgwKBG5hbWUYAiABKAkiMAoSQ3JlYXRlUmVwb1Jlc3BvbnNlEhoKBHJlcG8YASABKAsyDC5jb2MudjEuUmVwbyIfChFEZWxldGVSZXBvUmVxdWVzdBIKCgJpZBgBIAEoCSIUChJEZWxldGVSZXBvUmVzcG9uc2UiOgoLRW52aXJvbm1lbnQSCgoCaWQYASABKAkSDAoEbmFtZRgCIAEoCRIRCglhdmFpbGFibGUYAyABKAgiGQoXTGlzdEVudmlyb25tZW50c1JlcXVlc3QiRQoYTGlzdEVudmlyb25tZW50c1Jlc3BvbnNlEikKDGVudmlyb25tZW50cxgBIAMoCzITLmNvYy52MS5FbnZpcm9ubWVudCK7AgoLQ29udGV4dEl0ZW0SCgoCaWQYASABKAkSIQoEa2luZBgCIAEoDjITLmNvYy52MS5Db250ZXh0S2luZBIMCgRuYW1lGAMgASgJEgsKA3VybBgEIAEoCRIPCgd3ZWJfdXJsGAUgASgJEg4KBmJyYW5jaBgGIAEoCRIUCgx3b3Jrc3BhY2VfaWQYByABKAkSEQoJcm9vdF9wYXRoGAggASgJEhEKCXJlYWRfb25seRgJIAEoCBIMCgRub3RlGAogASgJEicKCGNoZWNrb3V0GAsgASgOMhUuY29jLnYxLkNoZWNrb3V0U3RhdGUSFgoOY2hlY2tvdXRfZXJyb3IYDCABKAkSDwoHbWlzc2luZxgNIAEoCBIPCgdtYWNoaW5lGA4gASgJEhQKDHBpbm5lZF9maWxlcxgPIAMoCSItChdMaXN0Q29udGV4dEl0ZW1zUmVxdWVzdBISCgpwcm9qZWN0X2lkGAEgASgJIj4KGExpc3RDb250ZXh0SXRlbXNSZXNwb25zZRIiCgVpdGVtcxgBIAMoCzITLmNvYy52MS5Db250ZXh0SXRlbSJOCg5OZXdDb250ZXh0UmVwbxILCgN1cmwYASABKAkSDgoGYnJhbmNoGAIgASgJEhEKCXJlYWRfb25seRgDIAEoCBIMCgRub3RlGAQgASgJIlYKGUNyZWF0ZUNvbnRleHRJdGVtc1JlcXVlc3QSEgoKcHJvamVjdF9pZBgBIAEoCRIlCgVyZXBvcxgCIAMoCzIWLmNvYy52MS5OZXdDb250ZXh0UmVwbyJAChpDcmVhdGVDb250ZXh0SXRlbXNSZXNwb25zZRIiCgVpdGVtcxgBIAMoCzITLmNvYy52MS5Db250ZXh0SXRlbSKRAQoYVXBkYXRlQ29udGV4dEl0ZW1SZXF1ZXN0EhIKCnByb2plY3RfaWQYASABKAkSIQoEaXRlbRgDIAEoCzITLmNvYy52MS5Db250ZXh0SXRlbRIvCgt1cGRhdGVfbWFzaxgEIAEoCzIaLmdvb2dsZS5wcm90b2J1Zi5GaWVsZE1hc2tKBAgCEANSB2l0ZW1faWQiPwoZVXBkYXRlQ29udGV4dEl0ZW1SZXNwb25zZRIiCgVpdGVtcxgBIAMoCzITLmNvYy52MS5Db250ZXh0SXRlbSI/ChhEZWxldGVDb250ZXh0SXRlbVJlcXVlc3QSEgoKcHJvamVjdF9pZBgBIAEoCRIPCgdpdGVtX2lkGAIgASgJIj8KGURlbGV0ZUNvbnRleHRJdGVtUmVzcG9uc2USIgoFaXRlbXMYASADKAsyEy5jb2MudjEuQ29udGV4dEl0ZW0iPgoXQ2xvbmVDb250ZXh0SXRlbVJlcXVlc3QSEgoKcHJvamVjdF9pZBgBIAEoCRIPCgdpdGVtX2lkGAIgASgJIj4KGENsb25lQ29udGV4dEl0ZW1SZXNwb25zZRIiCgVpdGVtcxgBIAMoCzITLmNvYy52MS5Db250ZXh0SXRlbSLdAQoWTGlzdFJlbW90ZVJlcG9zUmVxdWVzdBINCgVsb2dpbhgBIAEoCRIpCgZnaXRodWIYAiABKAsyFy5jb2MudjEuR2l0SHViUmVwb1F1ZXJ5SAASIwoDYWRvGAMgASgLMhQuY29jLnYxLkFkb1JlcG9RdWVyeUgAEigKCGFkb19vcmdzGAQgASgLMhQuY29jLnYxLkFkb09yZ3NRdWVyeUgAEjAKDGFkb19wcm9qZWN0cxgFIAEoCzIYLmNvYy52MS5BZG9Qcm9qZWN0c1F1ZXJ5SABCCAoGc291cmNlIi4KD0dpdEh1YlJlcG9RdWVyeRIMCgRob3N0GAEgASgJEg0KBXF1ZXJ5GAIgASgJIjsKDEFkb1JlcG9RdWVyeRILCgNvcmcYASABKAkSDwoHcHJvamVjdBgCIAEoCRINCgVxdWVyeRgDIAEoCSIOCgxBZG9PcmdzUXVlcnkiHwoQQWRvUHJvamVjdHNRdWVyeRILCgNvcmcYASABKAkihQEKC1JlbW90ZUVudHJ5EiEKBGtpbmQYASABKA4yEy5jb2MudjEuQ29udGV4dEtpbmQSDAoEbmFtZRgCIAEoCRILCgN1cmwYAyABKAkSDwoHd2ViX3VybBgEIAEoCRIWCg5kZWZhdWx0X2JyYW5jaBgFIAEoCRIPCgdwcml2YXRlGAYgASgIIj8KF0xpc3RSZW1vdGVSZXBvc1Jlc3BvbnNlEiQKB2VudHJpZXMYASADKAsyEy5jb2MudjEuUmVtb3RlRW50cnkiqQEKCkNoYXRGb2xkZXISCgoCaWQYASABKAkSDAoEbmFtZRgCIAEoCRINCgVjb2xvchgDIAEoCRISCgpzb3J0X2luZGV4GAQgASgBEi4KCmNyZWF0ZWRfYXQYBSABKAsyGi5nb29nbGUucHJvdG9idWYuVGltZXN0YW1wEi4KCnVwZGF0ZWRfYXQYBiABKAsyGi5nb29nbGUucHJvdG9idWYuVGltZXN0YW1wIioKFkxpc3RDaGF0Rm9sZGVyc1JlcXVlc3QSEAoIc2NvcGVfaWQYASABKAkiPgoXTGlzdENoYXRGb2xkZXJzUmVzcG9uc2USIwoHZm9sZGVycxgBIAMoCzISLmNvYy52MS5DaGF0Rm9sZGVyIk8KF0NyZWF0ZUNoYXRGb2xkZXJSZXF1ZXN0EhAKCHNjb3BlX2lkGAEgASgJEiIKBmZvbGRlchgCIAEoCzISLmNvYy52MS5DaGF0Rm9sZGVyIj4KGENyZWF0ZUNoYXRGb2xkZXJSZXNwb25zZRIiCgZmb2xkZXIYASABKAsyEi5jb2MudjEuQ2hhdEZvbGRlciKAAQoXVXBkYXRlQ2hhdEZvbGRlclJlcXVlc3QSEAoIc2NvcGVfaWQYASABKAkSIgoGZm9sZGVyGAIgASgLMhIuY29jLnYxLkNoYXRGb2xkZXISLwoLdXBkYXRlX21hc2sYAyABKAsyGi5nb29nbGUucHJvdG9idWYuRmllbGRNYXNrIj4KGFVwZGF0ZUNoYXRGb2xkZXJSZXNwb25zZRIiCgZmb2xkZXIYASABKAsyEi5jb2MudjEuQ2hhdEZvbGRlciI3ChdEZWxldGVDaGF0Rm9sZGVyUmVxdWVzdBIQCghzY29wZV9pZBgBIAEoCRIKCgJpZBgCIAEoCSJfChhEZWxldGVDaGF0Rm9sZGVyUmVzcG9uc2USGAoQdW5maWxlZF9jaGF0X2lkcxgBIAMoCRIpCg51bmZpbGVkX2dyb3VwcxgCIAMoCzIRLmNvYy52MS5DaGF0R3JvdXAiZwoJQ2hhdEdyb3VwEgwKBHR5cGUYASABKAkSCgoCaWQYAiABKAkSLQoJcGlubmVkX2F0GAMgASgLMhouZ29vZ2xlLnByb3RvYnVmLlRpbWVzdGFtcBIRCglmb2xkZXJfaWQYBCABKAkiKQoVTGlzdENoYXRHcm91cHNSZXF1ZXN0EhAKCHNjb3BlX2lkGAEgASgJIjsKFkxpc3RDaGF0R3JvdXBzUmVzcG9uc2USIQoGZ3JvdXBzGAEgAygLMhEuY29jLnYxLkNoYXRHcm91cCJ9ChZVcGRhdGVDaGF0R3JvdXBSZXF1ZXN0EhAKCHNjb3BlX2lkGAEgASgJEiAKBWdyb3VwGAIgASgLMhEuY29jLnYxLkNoYXRHcm91cBIvCgt1cGRhdGVfbWFzaxgDIAEoCzIaLmdvb2dsZS5wcm90b2J1Zi5GaWVsZE1hc2siOwoXVXBkYXRlQ2hhdEdyb3VwUmVzcG9uc2USIAoFZ3JvdXAYASABKAsyES5jb2MudjEuQ2hhdEdyb3VwInoKClBpbm5lZEl0ZW0SEQoHY2hhdF9pZBgBIAEoCUgAEiIKBWdyb3VwGAIgASgLMhEuY29jLnYxLkNoYXRHcm91cEgAEi0KCXBpbm5lZF9hdBgDIAEoCzIaLmdvb2dsZS5wcm90b2J1Zi5UaW1lc3RhbXBCBgoEaXRlbSKsAQoIQ2hhdExpc3QSEAoIc2NvcGVfaWQYASABKAkSLQoHcmVhZF9hdBgCIAMoCzIcLmNvYy52MS5DaGF0TGlzdC5SZWFkQXRFbnRyeRIUCgx1bnJlYWRfY291bnQYAyABKAUaSQoLUmVhZEF0RW50cnkSCwoDa2V5GAEgASgJEikKBXZhbHVlGAIgASgLMhouZ29vZ2xlLnByb3RvYnVmLlRpbWVzdGFtcDoCOAEiQQoSR2V0Q2hhdExpc3RSZXF1ZXN0EhAKCHNjb3BlX2lkGAEgASgJEhkKEXVucmVhZF9jb3VudF9vbmx5GAIgASgIIjoKE0dldENoYXRMaXN0UmVzcG9uc2USIwoJY2hhdF9saXN0GAEgASgLMhAuY29jLnYxLkNoYXRMaXN0IogCChVVcGRhdGVDaGF0TGlzdFJlcXVlc3QSEAoIc2NvcGVfaWQYASABKAkSLwoLdXBkYXRlX21hc2sYAiABKAsyGi5nb29nbGUucHJvdG9idWYuRmllbGRNYXNrEiUKCXBpbl9vcmRlchgDIAMoCzISLmNvYy52MS5QaW5uZWRJdGVtEjoKB3JlYWRfYXQYBCADKAsyKS5jb2MudjEuVXBkYXRlQ2hhdExpc3RSZXF1ZXN0LlJlYWRBdEVudHJ5GkkKC1JlYWRBdEVudHJ5EgsKA2tleRgBIAEoCRIpCgV2YWx1ZRgCIAEoCzIaLmdvb2dsZS5wcm90b2J1Zi5UaW1lc3RhbXA6AjgBImEKFlVwZGF0ZUNoYXRMaXN0UmVzcG9uc2USIwoJY2hhdF9saXN0GAEgASgLMhAuY29jLnYxLkNoYXRMaXN0EiIKBnBpbm5lZBgCIAMoCzISLmNvYy52MS5QaW5uZWRJdGVtKokBCgtDb250ZXh0S2luZBIcChhDT05URVhUX0tJTkRfVU5TUEVDSUZJRUQQABIXChNDT05URVhUX0tJTkRfRk9MREVSEAESFwoTQ09OVEVYVF9LSU5EX0dJVEhVQhACEhQKEENPTlRFWFRfS0lORF9BRE8QAxIUChBDT05URVhUX0tJTkRfR0lUEAQqswEKDUNoZWNrb3V0U3RhdGUSHgoaQ0hFQ0tPVVRfU1RBVEVfVU5TUEVDSUZJRUQQABIWChJDSEVDS09VVF9TVEFURV9PV04QARIaChZDSEVDS09VVF9TVEFURV9NQU5BR0VEEAISFwoTQ0hFQ0tPVVRfU1RBVEVfTk9ORRADEhoKFkNIRUNLT1VUX1NUQVRFX0NMT05JTkcQBBIZChVDSEVDS09VVF9TVEFURV9GQUlMRUQQBTKnDwoOUHJvamVjdFNlcnZpY2USSQoMTGlzdFByb2plY3RzEhsuY29jLnYxLkxpc3RQcm9qZWN0c1JlcXVlc3QaHC5jb2MudjEuTGlzdFByb2plY3RzUmVzcG9uc2USQwoKR2V0UHJvamVjdBIZLmNvYy52MS5HZXRQcm9qZWN0UmVxdWVzdBoaLmNvYy52MS5HZXRQcm9qZWN0UmVzcG9uc2USTAoNQ3JlYXRlUHJvamVjdBIcLmNvYy52MS5DcmVhdGVQcm9qZWN0UmVxdWVzdBodLmNvYy52MS5DcmVhdGVQcm9qZWN0UmVzcG9uc2USTAoNVXBkYXRlUHJvamVjdBIcLmNvYy52MS5VcGRhdGVQcm9qZWN0UmVxdWVzdBodLmNvYy52MS5VcGRhdGVQcm9qZWN0UmVzcG9uc2USTAoNRGVsZXRlUHJvamVjdBIcLmNvYy52MS5EZWxldGVQcm9qZWN0UmVxdWVzdBodLmNvYy52MS5EZWxldGVQcm9qZWN0UmVzcG9uc2USQAoJTGlzdFJlcG9zEhguY29jLnYxLkxpc3RSZXBvc1JlcXVlc3QaGS5jb2MudjEuTGlzdFJlcG9zUmVzcG9uc2USQwoKQ3JlYXRlUmVwbxIZLmNvYy52MS5DcmVhdGVSZXBvUmVxdWVzdBoaLmNvYy52MS5DcmVhdGVSZXBvUmVzcG9uc2USQwoKRGVsZXRlUmVwbxIZLmNvYy52MS5EZWxldGVSZXBvUmVxdWVzdBoaLmNvYy52MS5EZWxldGVSZXBvUmVzcG9uc2USVQoQTGlzdEVudmlyb25tZW50cxIfLmNvYy52MS5MaXN0RW52aXJvbm1lbnRzUmVxdWVzdBogLmNvYy52MS5MaXN0RW52aXJvbm1lbnRzUmVzcG9uc2USTgoNV2F0Y2hQcm9qZWN0cxIcLmNvYy52MS5XYXRjaFByb2plY3RzUmVxdWVzdBodLmNvYy52MS5XYXRjaFByb2plY3RzUmVzcG9uc2UwARJVChBMaXN0Q29udGV4dEl0ZW1zEh8uY29jLnYxLkxpc3RDb250ZXh0SXRlbXNSZXF1ZXN0GiAuY29jLnYxLkxpc3RDb250ZXh0SXRlbXNSZXNwb25zZRJbChJDcmVhdGVDb250ZXh0SXRlbXMSIS5jb2MudjEuQ3JlYXRlQ29udGV4dEl0ZW1zUmVxdWVzdBoiLmNvYy52MS5DcmVhdGVDb250ZXh0SXRlbXNSZXNwb25zZRJYChFVcGRhdGVDb250ZXh0SXRlbRIgLmNvYy52MS5VcGRhdGVDb250ZXh0SXRlbVJlcXVlc3QaIS5jb2MudjEuVXBkYXRlQ29udGV4dEl0ZW1SZXNwb25zZRJYChFEZWxldGVDb250ZXh0SXRlbRIgLmNvYy52MS5EZWxldGVDb250ZXh0SXRlbVJlcXVlc3QaIS5jb2MudjEuRGVsZXRlQ29udGV4dEl0ZW1SZXNwb25zZRJVChBDbG9uZUNvbnRleHRJdGVtEh8uY29jLnYxLkNsb25lQ29udGV4dEl0ZW1SZXF1ZXN0GiAuY29jLnYxLkNsb25lQ29udGV4dEl0ZW1SZXNwb25zZRJSCg9MaXN0UmVtb3RlUmVwb3MSHi5jb2MudjEuTGlzdFJlbW90ZVJlcG9zUmVxdWVzdBofLmNvYy52MS5MaXN0UmVtb3RlUmVwb3NSZXNwb25zZRJSCg9MaXN0Q2hhdEZvbGRlcnMSHi5jb2MudjEuTGlzdENoYXRGb2xkZXJzUmVxdWVzdBofLmNvYy52MS5MaXN0Q2hhdEZvbGRlcnNSZXNwb25zZRJVChBDcmVhdGVDaGF0Rm9sZGVyEh8uY29jLnYxLkNyZWF0ZUNoYXRGb2xkZXJSZXF1ZXN0GiAuY29jLnYxLkNyZWF0ZUNoYXRGb2xkZXJSZXNwb25zZRJVChBVcGRhdGVDaGF0Rm9sZGVyEh8uY29jLnYxLlVwZGF0ZUNoYXRGb2xkZXJSZXF1ZXN0GiAuY29jLnYxLlVwZGF0ZUNoYXRGb2xkZXJSZXNwb25zZRJVChBEZWxldGVDaGF0Rm9sZGVyEh8uY29jLnYxLkRlbGV0ZUNoYXRGb2xkZXJSZXF1ZXN0GiAuY29jLnYxLkRlbGV0ZUNoYXRGb2xkZXJSZXNwb25zZRJPCg5MaXN0Q2hhdEdyb3VwcxIdLmNvYy52MS5MaXN0Q2hhdEdyb3Vwc1JlcXVlc3QaHi5jb2MudjEuTGlzdENoYXRHcm91cHNSZXNwb25zZRJSCg9VcGRhdGVDaGF0R3JvdXASHi5jb2MudjEuVXBkYXRlQ2hhdEdyb3VwUmVxdWVzdBofLmNvYy52MS5VcGRhdGVDaGF0R3JvdXBSZXNwb25zZRJGCgtHZXRDaGF0TGlzdBIaLmNvYy52MS5HZXRDaGF0TGlzdFJlcXVlc3QaGy5jb2MudjEuR2V0Q2hhdExpc3RSZXNwb25zZRJPCg5VcGRhdGVDaGF0TGlzdBIdLmNvYy52MS5VcGRhdGVDaGF0TGlzdFJlcXVlc3QaHi5jb2MudjEuVXBkYXRlQ2hhdExpc3RSZXNwb25zZWIGcHJvdG8z", [file_coc_v1_common, file_google_protobuf_field_mask, file_google_protobuf_timestamp]);
 
 /**
  * @generated from message coc.v1.Project
@@ -502,6 +502,79 @@ export const ListReposResponseSchema: GenMessage<ListReposResponse> = /*@__PURE_
   messageDesc(file_coc_v1_project, 15);
 
 /**
+ * @generated from message coc.v1.CreateRepoRequest
+ */
+export type CreateRepoRequest = Message<"coc.v1.CreateRepoRequest"> & {
+  /**
+   * Absolute path of the folder on the server.
+   *
+   * @generated from field: string root_path = 1;
+   */
+  rootPath: string;
+
+  /**
+   * Display name; empty = the folder's name.
+   *
+   * @generated from field: string name = 2;
+   */
+  name: string;
+};
+
+/**
+ * Describes the message coc.v1.CreateRepoRequest.
+ * Use `create(CreateRepoRequestSchema)` to create a new message.
+ */
+export const CreateRepoRequestSchema: GenMessage<CreateRepoRequest> = /*@__PURE__*/
+  messageDesc(file_coc_v1_project, 16);
+
+/**
+ * @generated from message coc.v1.CreateRepoResponse
+ */
+export type CreateRepoResponse = Message<"coc.v1.CreateRepoResponse"> & {
+  /**
+   * @generated from field: coc.v1.Repo repo = 1;
+   */
+  repo?: Repo | undefined;
+};
+
+/**
+ * Describes the message coc.v1.CreateRepoResponse.
+ * Use `create(CreateRepoResponseSchema)` to create a new message.
+ */
+export const CreateRepoResponseSchema: GenMessage<CreateRepoResponse> = /*@__PURE__*/
+  messageDesc(file_coc_v1_project, 17);
+
+/**
+ * @generated from message coc.v1.DeleteRepoRequest
+ */
+export type DeleteRepoRequest = Message<"coc.v1.DeleteRepoRequest"> & {
+  /**
+   * @generated from field: string id = 1;
+   */
+  id: string;
+};
+
+/**
+ * Describes the message coc.v1.DeleteRepoRequest.
+ * Use `create(DeleteRepoRequestSchema)` to create a new message.
+ */
+export const DeleteRepoRequestSchema: GenMessage<DeleteRepoRequest> = /*@__PURE__*/
+  messageDesc(file_coc_v1_project, 18);
+
+/**
+ * @generated from message coc.v1.DeleteRepoResponse
+ */
+export type DeleteRepoResponse = Message<"coc.v1.DeleteRepoResponse"> & {
+};
+
+/**
+ * Describes the message coc.v1.DeleteRepoResponse.
+ * Use `create(DeleteRepoResponseSchema)` to create a new message.
+ */
+export const DeleteRepoResponseSchema: GenMessage<DeleteRepoResponse> = /*@__PURE__*/
+  messageDesc(file_coc_v1_project, 19);
+
+/**
  * @generated from message coc.v1.Environment
  */
 export type Environment = Message<"coc.v1.Environment"> & {
@@ -530,7 +603,7 @@ export type Environment = Message<"coc.v1.Environment"> & {
  * Use `create(EnvironmentSchema)` to create a new message.
  */
 export const EnvironmentSchema: GenMessage<Environment> = /*@__PURE__*/
-  messageDesc(file_coc_v1_project, 16);
+  messageDesc(file_coc_v1_project, 20);
 
 /**
  * @generated from message coc.v1.ListEnvironmentsRequest
@@ -543,7 +616,7 @@ export type ListEnvironmentsRequest = Message<"coc.v1.ListEnvironmentsRequest"> 
  * Use `create(ListEnvironmentsRequestSchema)` to create a new message.
  */
 export const ListEnvironmentsRequestSchema: GenMessage<ListEnvironmentsRequest> = /*@__PURE__*/
-  messageDesc(file_coc_v1_project, 17);
+  messageDesc(file_coc_v1_project, 21);
 
 /**
  * @generated from message coc.v1.ListEnvironmentsResponse
@@ -563,7 +636,7 @@ export type ListEnvironmentsResponse = Message<"coc.v1.ListEnvironmentsResponse"
  * Use `create(ListEnvironmentsResponseSchema)` to create a new message.
  */
 export const ListEnvironmentsResponseSchema: GenMessage<ListEnvironmentsResponse> = /*@__PURE__*/
-  messageDesc(file_coc_v1_project, 18);
+  messageDesc(file_coc_v1_project, 22);
 
 /**
  * @generated from message coc.v1.ContextItem
@@ -668,7 +741,7 @@ export type ContextItem = Message<"coc.v1.ContextItem"> & {
  * Use `create(ContextItemSchema)` to create a new message.
  */
 export const ContextItemSchema: GenMessage<ContextItem> = /*@__PURE__*/
-  messageDesc(file_coc_v1_project, 19);
+  messageDesc(file_coc_v1_project, 23);
 
 /**
  * @generated from message coc.v1.ListContextItemsRequest
@@ -685,7 +758,7 @@ export type ListContextItemsRequest = Message<"coc.v1.ListContextItemsRequest"> 
  * Use `create(ListContextItemsRequestSchema)` to create a new message.
  */
 export const ListContextItemsRequestSchema: GenMessage<ListContextItemsRequest> = /*@__PURE__*/
-  messageDesc(file_coc_v1_project, 20);
+  messageDesc(file_coc_v1_project, 24);
 
 /**
  * @generated from message coc.v1.ListContextItemsResponse
@@ -702,7 +775,7 @@ export type ListContextItemsResponse = Message<"coc.v1.ListContextItemsResponse"
  * Use `create(ListContextItemsResponseSchema)` to create a new message.
  */
 export const ListContextItemsResponseSchema: GenMessage<ListContextItemsResponse> = /*@__PURE__*/
-  messageDesc(file_coc_v1_project, 21);
+  messageDesc(file_coc_v1_project, 25);
 
 /**
  * @generated from message coc.v1.NewContextRepo
@@ -736,7 +809,7 @@ export type NewContextRepo = Message<"coc.v1.NewContextRepo"> & {
  * Use `create(NewContextRepoSchema)` to create a new message.
  */
 export const NewContextRepoSchema: GenMessage<NewContextRepo> = /*@__PURE__*/
-  messageDesc(file_coc_v1_project, 22);
+  messageDesc(file_coc_v1_project, 26);
 
 /**
  * @generated from message coc.v1.CreateContextItemsRequest
@@ -760,7 +833,7 @@ export type CreateContextItemsRequest = Message<"coc.v1.CreateContextItemsReques
  * Use `create(CreateContextItemsRequestSchema)` to create a new message.
  */
 export const CreateContextItemsRequestSchema: GenMessage<CreateContextItemsRequest> = /*@__PURE__*/
-  messageDesc(file_coc_v1_project, 23);
+  messageDesc(file_coc_v1_project, 27);
 
 /**
  * @generated from message coc.v1.CreateContextItemsResponse
@@ -777,7 +850,7 @@ export type CreateContextItemsResponse = Message<"coc.v1.CreateContextItemsRespo
  * Use `create(CreateContextItemsResponseSchema)` to create a new message.
  */
 export const CreateContextItemsResponseSchema: GenMessage<CreateContextItemsResponse> = /*@__PURE__*/
-  messageDesc(file_coc_v1_project, 24);
+  messageDesc(file_coc_v1_project, 28);
 
 /**
  * @generated from message coc.v1.UpdateContextItemRequest
@@ -809,7 +882,7 @@ export type UpdateContextItemRequest = Message<"coc.v1.UpdateContextItemRequest"
  * Use `create(UpdateContextItemRequestSchema)` to create a new message.
  */
 export const UpdateContextItemRequestSchema: GenMessage<UpdateContextItemRequest> = /*@__PURE__*/
-  messageDesc(file_coc_v1_project, 25);
+  messageDesc(file_coc_v1_project, 29);
 
 /**
  * @generated from message coc.v1.UpdateContextItemResponse
@@ -826,7 +899,7 @@ export type UpdateContextItemResponse = Message<"coc.v1.UpdateContextItemRespons
  * Use `create(UpdateContextItemResponseSchema)` to create a new message.
  */
 export const UpdateContextItemResponseSchema: GenMessage<UpdateContextItemResponse> = /*@__PURE__*/
-  messageDesc(file_coc_v1_project, 26);
+  messageDesc(file_coc_v1_project, 30);
 
 /**
  * @generated from message coc.v1.DeleteContextItemRequest
@@ -848,7 +921,7 @@ export type DeleteContextItemRequest = Message<"coc.v1.DeleteContextItemRequest"
  * Use `create(DeleteContextItemRequestSchema)` to create a new message.
  */
 export const DeleteContextItemRequestSchema: GenMessage<DeleteContextItemRequest> = /*@__PURE__*/
-  messageDesc(file_coc_v1_project, 27);
+  messageDesc(file_coc_v1_project, 31);
 
 /**
  * @generated from message coc.v1.DeleteContextItemResponse
@@ -865,7 +938,7 @@ export type DeleteContextItemResponse = Message<"coc.v1.DeleteContextItemRespons
  * Use `create(DeleteContextItemResponseSchema)` to create a new message.
  */
 export const DeleteContextItemResponseSchema: GenMessage<DeleteContextItemResponse> = /*@__PURE__*/
-  messageDesc(file_coc_v1_project, 28);
+  messageDesc(file_coc_v1_project, 32);
 
 /**
  * @generated from message coc.v1.CloneContextItemRequest
@@ -887,7 +960,7 @@ export type CloneContextItemRequest = Message<"coc.v1.CloneContextItemRequest"> 
  * Use `create(CloneContextItemRequestSchema)` to create a new message.
  */
 export const CloneContextItemRequestSchema: GenMessage<CloneContextItemRequest> = /*@__PURE__*/
-  messageDesc(file_coc_v1_project, 29);
+  messageDesc(file_coc_v1_project, 33);
 
 /**
  * @generated from message coc.v1.CloneContextItemResponse
@@ -904,7 +977,7 @@ export type CloneContextItemResponse = Message<"coc.v1.CloneContextItemResponse"
  * Use `create(CloneContextItemResponseSchema)` to create a new message.
  */
 export const CloneContextItemResponseSchema: GenMessage<CloneContextItemResponse> = /*@__PURE__*/
-  messageDesc(file_coc_v1_project, 30);
+  messageDesc(file_coc_v1_project, 34);
 
 /**
  * @generated from message coc.v1.ListRemoteReposRequest
@@ -952,7 +1025,7 @@ export type ListRemoteReposRequest = Message<"coc.v1.ListRemoteReposRequest"> & 
  * Use `create(ListRemoteReposRequestSchema)` to create a new message.
  */
 export const ListRemoteReposRequestSchema: GenMessage<ListRemoteReposRequest> = /*@__PURE__*/
-  messageDesc(file_coc_v1_project, 31);
+  messageDesc(file_coc_v1_project, 35);
 
 /**
  * @generated from message coc.v1.GitHubRepoQuery
@@ -979,7 +1052,7 @@ export type GitHubRepoQuery = Message<"coc.v1.GitHubRepoQuery"> & {
  * Use `create(GitHubRepoQuerySchema)` to create a new message.
  */
 export const GitHubRepoQuerySchema: GenMessage<GitHubRepoQuery> = /*@__PURE__*/
-  messageDesc(file_coc_v1_project, 32);
+  messageDesc(file_coc_v1_project, 36);
 
 /**
  * @generated from message coc.v1.AdoRepoQuery
@@ -1006,7 +1079,7 @@ export type AdoRepoQuery = Message<"coc.v1.AdoRepoQuery"> & {
  * Use `create(AdoRepoQuerySchema)` to create a new message.
  */
 export const AdoRepoQuerySchema: GenMessage<AdoRepoQuery> = /*@__PURE__*/
-  messageDesc(file_coc_v1_project, 33);
+  messageDesc(file_coc_v1_project, 37);
 
 /**
  * @generated from message coc.v1.AdoOrgsQuery
@@ -1019,7 +1092,7 @@ export type AdoOrgsQuery = Message<"coc.v1.AdoOrgsQuery"> & {
  * Use `create(AdoOrgsQuerySchema)` to create a new message.
  */
 export const AdoOrgsQuerySchema: GenMessage<AdoOrgsQuery> = /*@__PURE__*/
-  messageDesc(file_coc_v1_project, 34);
+  messageDesc(file_coc_v1_project, 38);
 
 /**
  * @generated from message coc.v1.AdoProjectsQuery
@@ -1036,7 +1109,7 @@ export type AdoProjectsQuery = Message<"coc.v1.AdoProjectsQuery"> & {
  * Use `create(AdoProjectsQuerySchema)` to create a new message.
  */
 export const AdoProjectsQuerySchema: GenMessage<AdoProjectsQuery> = /*@__PURE__*/
-  messageDesc(file_coc_v1_project, 35);
+  messageDesc(file_coc_v1_project, 39);
 
 /**
  * @generated from message coc.v1.RemoteEntry
@@ -1082,7 +1155,7 @@ export type RemoteEntry = Message<"coc.v1.RemoteEntry"> & {
  * Use `create(RemoteEntrySchema)` to create a new message.
  */
 export const RemoteEntrySchema: GenMessage<RemoteEntry> = /*@__PURE__*/
-  messageDesc(file_coc_v1_project, 36);
+  messageDesc(file_coc_v1_project, 40);
 
 /**
  * @generated from message coc.v1.ListRemoteReposResponse
@@ -1099,7 +1172,7 @@ export type ListRemoteReposResponse = Message<"coc.v1.ListRemoteReposResponse"> 
  * Use `create(ListRemoteReposResponseSchema)` to create a new message.
  */
 export const ListRemoteReposResponseSchema: GenMessage<ListRemoteReposResponse> = /*@__PURE__*/
-  messageDesc(file_coc_v1_project, 37);
+  messageDesc(file_coc_v1_project, 41);
 
 /**
  * A user-made folder in a repo's or project's chat list.
@@ -1150,7 +1223,7 @@ export type ChatFolder = Message<"coc.v1.ChatFolder"> & {
  * Use `create(ChatFolderSchema)` to create a new message.
  */
 export const ChatFolderSchema: GenMessage<ChatFolder> = /*@__PURE__*/
-  messageDesc(file_coc_v1_project, 38);
+  messageDesc(file_coc_v1_project, 42);
 
 /**
  * @generated from message coc.v1.ListChatFoldersRequest
@@ -1167,7 +1240,7 @@ export type ListChatFoldersRequest = Message<"coc.v1.ListChatFoldersRequest"> & 
  * Use `create(ListChatFoldersRequestSchema)` to create a new message.
  */
 export const ListChatFoldersRequestSchema: GenMessage<ListChatFoldersRequest> = /*@__PURE__*/
-  messageDesc(file_coc_v1_project, 39);
+  messageDesc(file_coc_v1_project, 43);
 
 /**
  * @generated from message coc.v1.ListChatFoldersResponse
@@ -1186,7 +1259,7 @@ export type ListChatFoldersResponse = Message<"coc.v1.ListChatFoldersResponse"> 
  * Use `create(ListChatFoldersResponseSchema)` to create a new message.
  */
 export const ListChatFoldersResponseSchema: GenMessage<ListChatFoldersResponse> = /*@__PURE__*/
-  messageDesc(file_coc_v1_project, 40);
+  messageDesc(file_coc_v1_project, 44);
 
 /**
  * @generated from message coc.v1.CreateChatFolderRequest
@@ -1210,7 +1283,7 @@ export type CreateChatFolderRequest = Message<"coc.v1.CreateChatFolderRequest"> 
  * Use `create(CreateChatFolderRequestSchema)` to create a new message.
  */
 export const CreateChatFolderRequestSchema: GenMessage<CreateChatFolderRequest> = /*@__PURE__*/
-  messageDesc(file_coc_v1_project, 41);
+  messageDesc(file_coc_v1_project, 45);
 
 /**
  * @generated from message coc.v1.CreateChatFolderResponse
@@ -1227,7 +1300,7 @@ export type CreateChatFolderResponse = Message<"coc.v1.CreateChatFolderResponse"
  * Use `create(CreateChatFolderResponseSchema)` to create a new message.
  */
 export const CreateChatFolderResponseSchema: GenMessage<CreateChatFolderResponse> = /*@__PURE__*/
-  messageDesc(file_coc_v1_project, 42);
+  messageDesc(file_coc_v1_project, 46);
 
 /**
  * @generated from message coc.v1.UpdateChatFolderRequest
@@ -1258,7 +1331,7 @@ export type UpdateChatFolderRequest = Message<"coc.v1.UpdateChatFolderRequest"> 
  * Use `create(UpdateChatFolderRequestSchema)` to create a new message.
  */
 export const UpdateChatFolderRequestSchema: GenMessage<UpdateChatFolderRequest> = /*@__PURE__*/
-  messageDesc(file_coc_v1_project, 43);
+  messageDesc(file_coc_v1_project, 47);
 
 /**
  * @generated from message coc.v1.UpdateChatFolderResponse
@@ -1275,7 +1348,7 @@ export type UpdateChatFolderResponse = Message<"coc.v1.UpdateChatFolderResponse"
  * Use `create(UpdateChatFolderResponseSchema)` to create a new message.
  */
 export const UpdateChatFolderResponseSchema: GenMessage<UpdateChatFolderResponse> = /*@__PURE__*/
-  messageDesc(file_coc_v1_project, 44);
+  messageDesc(file_coc_v1_project, 48);
 
 /**
  * @generated from message coc.v1.DeleteChatFolderRequest
@@ -1297,7 +1370,7 @@ export type DeleteChatFolderRequest = Message<"coc.v1.DeleteChatFolderRequest"> 
  * Use `create(DeleteChatFolderRequestSchema)` to create a new message.
  */
 export const DeleteChatFolderRequestSchema: GenMessage<DeleteChatFolderRequest> = /*@__PURE__*/
-  messageDesc(file_coc_v1_project, 45);
+  messageDesc(file_coc_v1_project, 49);
 
 /**
  * @generated from message coc.v1.DeleteChatFolderResponse
@@ -1323,7 +1396,7 @@ export type DeleteChatFolderResponse = Message<"coc.v1.DeleteChatFolderResponse"
  * Use `create(DeleteChatFolderResponseSchema)` to create a new message.
  */
 export const DeleteChatFolderResponseSchema: GenMessage<DeleteChatFolderResponse> = /*@__PURE__*/
-  messageDesc(file_coc_v1_project, 46);
+  messageDesc(file_coc_v1_project, 50);
 
 /**
  * A group of chats shown as one row: a Ralph session ("ralph-session") or a
@@ -1362,7 +1435,7 @@ export type ChatGroup = Message<"coc.v1.ChatGroup"> & {
  * Use `create(ChatGroupSchema)` to create a new message.
  */
 export const ChatGroupSchema: GenMessage<ChatGroup> = /*@__PURE__*/
-  messageDesc(file_coc_v1_project, 47);
+  messageDesc(file_coc_v1_project, 51);
 
 /**
  * @generated from message coc.v1.ListChatGroupsRequest
@@ -1379,7 +1452,7 @@ export type ListChatGroupsRequest = Message<"coc.v1.ListChatGroupsRequest"> & {
  * Use `create(ListChatGroupsRequestSchema)` to create a new message.
  */
 export const ListChatGroupsRequestSchema: GenMessage<ListChatGroupsRequest> = /*@__PURE__*/
-  messageDesc(file_coc_v1_project, 48);
+  messageDesc(file_coc_v1_project, 52);
 
 /**
  * @generated from message coc.v1.ListChatGroupsResponse
@@ -1398,7 +1471,7 @@ export type ListChatGroupsResponse = Message<"coc.v1.ListChatGroupsResponse"> & 
  * Use `create(ListChatGroupsResponseSchema)` to create a new message.
  */
 export const ListChatGroupsResponseSchema: GenMessage<ListChatGroupsResponse> = /*@__PURE__*/
-  messageDesc(file_coc_v1_project, 49);
+  messageDesc(file_coc_v1_project, 53);
 
 /**
  * @generated from message coc.v1.UpdateChatGroupRequest
@@ -1431,7 +1504,7 @@ export type UpdateChatGroupRequest = Message<"coc.v1.UpdateChatGroupRequest"> & 
  * Use `create(UpdateChatGroupRequestSchema)` to create a new message.
  */
 export const UpdateChatGroupRequestSchema: GenMessage<UpdateChatGroupRequest> = /*@__PURE__*/
-  messageDesc(file_coc_v1_project, 50);
+  messageDesc(file_coc_v1_project, 54);
 
 /**
  * @generated from message coc.v1.UpdateChatGroupResponse
@@ -1448,7 +1521,7 @@ export type UpdateChatGroupResponse = Message<"coc.v1.UpdateChatGroupResponse"> 
  * Use `create(UpdateChatGroupResponseSchema)` to create a new message.
  */
 export const UpdateChatGroupResponseSchema: GenMessage<UpdateChatGroupResponse> = /*@__PURE__*/
-  messageDesc(file_coc_v1_project, 51);
+  messageDesc(file_coc_v1_project, 55);
 
 /**
  * One row of the Pinned section: a chat or a chat group.
@@ -1484,7 +1557,7 @@ export type PinnedItem = Message<"coc.v1.PinnedItem"> & {
  * Use `create(PinnedItemSchema)` to create a new message.
  */
 export const PinnedItemSchema: GenMessage<PinnedItem> = /*@__PURE__*/
-  messageDesc(file_coc_v1_project, 52);
+  messageDesc(file_coc_v1_project, 56);
 
 /**
  * @generated from message coc.v1.ChatList
@@ -1515,7 +1588,7 @@ export type ChatList = Message<"coc.v1.ChatList"> & {
  * Use `create(ChatListSchema)` to create a new message.
  */
 export const ChatListSchema: GenMessage<ChatList> = /*@__PURE__*/
-  messageDesc(file_coc_v1_project, 53);
+  messageDesc(file_coc_v1_project, 57);
 
 /**
  * @generated from message coc.v1.GetChatListRequest
@@ -1539,7 +1612,7 @@ export type GetChatListRequest = Message<"coc.v1.GetChatListRequest"> & {
  * Use `create(GetChatListRequestSchema)` to create a new message.
  */
 export const GetChatListRequestSchema: GenMessage<GetChatListRequest> = /*@__PURE__*/
-  messageDesc(file_coc_v1_project, 54);
+  messageDesc(file_coc_v1_project, 58);
 
 /**
  * @generated from message coc.v1.GetChatListResponse
@@ -1556,7 +1629,7 @@ export type GetChatListResponse = Message<"coc.v1.GetChatListResponse"> & {
  * Use `create(GetChatListResponseSchema)` to create a new message.
  */
 export const GetChatListResponseSchema: GenMessage<GetChatListResponse> = /*@__PURE__*/
-  messageDesc(file_coc_v1_project, 55);
+  messageDesc(file_coc_v1_project, 59);
 
 /**
  * @generated from message coc.v1.UpdateChatListRequest
@@ -1593,7 +1666,7 @@ export type UpdateChatListRequest = Message<"coc.v1.UpdateChatListRequest"> & {
  * Use `create(UpdateChatListRequestSchema)` to create a new message.
  */
 export const UpdateChatListRequestSchema: GenMessage<UpdateChatListRequest> = /*@__PURE__*/
-  messageDesc(file_coc_v1_project, 56);
+  messageDesc(file_coc_v1_project, 60);
 
 /**
  * @generated from message coc.v1.UpdateChatListResponse
@@ -1618,7 +1691,7 @@ export type UpdateChatListResponse = Message<"coc.v1.UpdateChatListResponse"> & 
  * Use `create(UpdateChatListResponseSchema)` to create a new message.
  */
 export const UpdateChatListResponseSchema: GenMessage<UpdateChatListResponse> = /*@__PURE__*/
-  messageDesc(file_coc_v1_project, 57);
+  messageDesc(file_coc_v1_project, 61);
 
 /**
  * @generated from enum coc.v1.ContextKind
@@ -1766,6 +1839,28 @@ export const ProjectService: GenService<{
     methodKind: "unary";
     input: typeof ListReposRequestSchema;
     output: typeof ListReposResponseSchema;
+  },
+  /**
+   * CreateRepo makes a folder on the server known as a repo; the server picks
+   * its id. A folder that is already known answers its existing repo.
+   * INVALID_ARGUMENT when root_path is blank or not absolute.
+   *
+   * @generated from rpc coc.v1.ProjectService.CreateRepo
+   */
+  createRepo: {
+    methodKind: "unary";
+    input: typeof CreateRepoRequestSchema;
+    output: typeof CreateRepoResponseSchema;
+  },
+  /**
+   * DeleteRepo forgets a repo. Its folder and its chats stay.
+   *
+   * @generated from rpc coc.v1.ProjectService.DeleteRepo
+   */
+  deleteRepo: {
+    methodKind: "unary";
+    input: typeof DeleteRepoRequestSchema;
+    output: typeof DeleteRepoResponseSchema;
   },
   /**
    * ListEnvironments returns where a project's chats can run.

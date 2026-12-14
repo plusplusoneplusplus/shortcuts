@@ -161,7 +161,7 @@ const GHOST_BTN_CLASS =
 const SEGMENT_GROUP_CLASS = `inline-flex p-0.5 rounded-md border ${BORDER} bg-[#f5f5f5] dark:bg-[#1e1e1e]`;
 const SELECT_CLASS =
     `h-7 text-[12px] px-2 rounded-md border ${BORDER} bg-white dark:bg-[#1e1e1e] `
-    + 'text-[#1e1e1e] dark:text-[#cccccc] outline-none focus:border-[#0078d4]';
+    + 'text-[#1e1e1e] dark:text-[#cccccc] outline-none focus:border-[#5b4bdb]';
 
 function segmentClass(active: boolean): string {
     return active
@@ -425,7 +425,7 @@ export function KustoView({ workspaceId, routingRef, canvas, onCanvasSaved, comp
                         {!readOnly && (
                             <button
                                 type="button"
-                                className="inline-flex items-center gap-1.5 h-7 px-3 rounded-md text-[12px] bg-[#0078d4] text-white font-semibold hover:bg-[#106ebe] disabled:opacity-50 disabled:cursor-not-allowed"
+                                className="inline-flex items-center gap-1.5 h-7 px-3 rounded-md text-[12px] bg-[#5b4bdb] text-white font-semibold hover:bg-[#4a3bcc] disabled:opacity-50 disabled:cursor-not-allowed"
                                 onClick={() => void handleRun()}
                                 disabled={running || !query.trim()}
                                 title="Run (Shift+Enter)"
@@ -667,7 +667,7 @@ function ChartControls({ columns, numericColumns, config, onType, onX, onToggleY
                                 key={name}
                                 type="button"
                                 className={`inline-flex items-center gap-1.5 h-6 px-2.5 rounded-full border text-[12px] ${on
-                                    ? 'border-[#0078d4]/50 bg-[#0078d4]/10 text-[#1e1e1e] dark:text-white'
+                                    ? 'border-[#5b4bdb]/50 bg-[#5b4bdb]/10 text-[#1e1e1e] dark:text-white'
                                     : `${BORDER} text-[#848484] hover:text-[#1e1e1e] dark:hover:text-white`}`}
                                 onClick={() => onToggleY(name)}
                                 aria-pressed={on}

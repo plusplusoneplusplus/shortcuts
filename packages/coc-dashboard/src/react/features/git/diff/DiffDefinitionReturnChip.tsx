@@ -21,7 +21,7 @@ export function DiffDefinitionReturnChip({ scopeWorkspaceId, tabId }: DiffDefini
             <button
                 type="button"
                 onClick={() => returnToDiffDefinitionOrigin(scopeWorkspaceId, tabId)}
-                className="max-w-full truncate rounded border border-[#0078d4]/40 px-1.5 text-[10px] text-[#0078d4] dark:text-[#3794ff] hover:bg-[#0078d4]/10"
+                className="max-w-full truncate rounded border border-[#5b4bdb]/40 px-1.5 text-[10px] text-[#5b4bdb] dark:text-[#8577f5] hover:bg-[#5b4bdb]/10"
                 title="Back to the diff where go to definition started (Alt+←)"
                 data-testid="diff-definition-return-chip"
             >

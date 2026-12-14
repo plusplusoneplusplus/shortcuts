@@ -73,7 +73,7 @@ export function ProjectInstructionsLine({ wsId, turnIndex, cleared }: { wsId?: s
                 {isNew && (
                     <>
                         <span aria-hidden>·</span>
-                        <span className="text-[#c2410c] dark:text-[#f0916a]" data-testid="project-instructions-line-new">New</span>
+                        <span className="text-[#5b4bdb] dark:text-[#8577f5]" data-testid="project-instructions-line-new">New</span>
                     </>
                 )}
                 {open && wsId && (

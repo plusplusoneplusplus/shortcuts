@@ -13,7 +13,7 @@ export function CreatedFilesDropdown({ files }: CreatedFilesDropdownProps) {
         <div className="relative inline-flex items-center gap-1">
             <FilePathLink path={latest.filePath} />
             <button
-                className="text-xs text-[#848484] hover:text-[#0078d4]"
+                className="text-xs text-[#848484] hover:text-[#5b4bdb]"
                 onClick={() => setOpen(o => !o)}
             >
                 +{files.length - 1} files ▾

@@ -101,7 +101,7 @@ function ReferenceItem({ filePath, kind }: { filePath: string; kind: 'plan' | 'p
                     'inline-flex items-center justify-center w-[22px] h-[22px] rounded border',
                     'font-mono text-[10px] font-semibold',
                     kind === 'plan'
-                        ? 'bg-[#ddf4ff] border-[#b3d7ff] text-[#0078d4] dark:bg-[rgba(56,139,253,0.15)] dark:border-[rgba(56,139,253,0.4)] dark:text-[#7bbef3]'
+                        ? 'bg-[#eeecfc] border-[#cdc7f8] text-[#5b4bdb] dark:bg-[rgba(133,119,245,0.15)] dark:border-[rgba(133,119,245,0.4)] dark:text-[#8577f5]'
                         : 'bg-[#f5f5f4] border-[#e0e0e0] text-[#1e1e1e] dark:bg-[#2d2d2d] dark:border-[#3c3c3c] dark:text-[#cccccc]',
                 )}
                 aria-hidden="true"
@@ -121,7 +121,7 @@ function ReferenceItem({ filePath, kind }: { filePath: string; kind: 'plan' | 'p
                     className={cn(
                         'inline-flex items-center px-1.5 py-px rounded-full font-medium text-[10px]',
                         kind === 'plan'
-                            ? 'bg-[#ddf4ff] text-[#0078d4] dark:bg-[rgba(56,139,253,0.15)] dark:text-[#7bbef3]'
+                            ? 'bg-[#eeecfc] text-[#5b4bdb] dark:bg-[rgba(133,119,245,0.15)] dark:text-[#8577f5]'
                             : 'bg-[#f5f5f4] text-[#6b7280] dark:bg-[#2d2d2d] dark:text-[#9aa0a6]',
                     )}
                 >

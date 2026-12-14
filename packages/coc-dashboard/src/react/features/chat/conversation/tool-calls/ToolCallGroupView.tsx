@@ -181,7 +181,7 @@ export function ToolCallGroupView({
                         'tool-call-group-label truncate min-w-0',
                         isWhisperRow
                             ? 'font-medium text-[#1f2328] dark:text-[#cccccc]'
-                            : 'font-medium text-[#0078d4] dark:text-[#3794ff]',
+                            : 'font-medium text-[#5b4bdb] dark:text-[#8577f5]',
                     )}
                 >
                     {summaryLabel}
@@ -238,7 +238,7 @@ export function ToolCallGroupView({
                     <span
                         className={cn(
                             'tool-call-group-toggle inline-flex items-center gap-1 shrink-0',
-                            'text-[#0969da] dark:text-[#79c0ff] text-[12px]',
+                            'text-[#5b4bdb] dark:text-[#79c0ff] text-[12px]',
                             !duration && (!startLabel || isMobile) && 'ml-auto',
                         )}
                         data-testid="whisper-group-toggle"

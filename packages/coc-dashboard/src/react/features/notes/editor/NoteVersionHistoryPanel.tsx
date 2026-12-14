@@ -104,7 +104,7 @@ function VersionRow({ version, onPreview, onRestore, restoring }: VersionRowProp
                     <span
                         className={`text-xs font-medium truncate block ${
                             version.isNamedCheckpoint
-                                ? 'text-[#0078d4] dark:text-[#3794ff]'
+                                ? 'text-[#5b4bdb] dark:text-[#8577f5]'
                                 : 'text-[#1e1e1e] dark:text-[#cccccc]'
                         }`}
                         title={displayName(version)}
@@ -118,7 +118,7 @@ function VersionRow({ version, onPreview, onRestore, restoring }: VersionRowProp
                 <div className="flex items-center gap-1 shrink-0">
                     <button
                         type="button"
-                        className="text-[10px] px-1.5 py-0.5 rounded text-[#0078d4] dark:text-[#3794ff] hover:bg-[#e0eef9] dark:hover:bg-[#1a3a5c] opacity-0 group-hover:opacity-100 transition-opacity"
+                        className="text-[10px] px-1.5 py-0.5 rounded text-[#5b4bdb] dark:text-[#8577f5] hover:bg-[#e0eef9] dark:hover:bg-[#2b2752] opacity-0 group-hover:opacity-100 transition-opacity"
                         title="Preview this version"
                         onClick={() => onPreview(version)}
                         data-testid={`version-preview-${version.shortHash}`}
@@ -220,7 +220,7 @@ function PreviewDialog({ version, workspaceId, notePath, currentContent, onClose
                                 type="button"
                                 className={`text-xs px-2 py-0.5 rounded transition-colors ${
                                     showDiff
-                                        ? 'bg-[#0078d4] text-white'
+                                        ? 'bg-[#5b4bdb] text-white'
                                         : 'text-[#888] hover:text-[#333] dark:hover:text-white border border-[#ccc] dark:border-[#555]'
                                 }`}
                                 onClick={() => setShowDiff(v => !v)}
@@ -423,7 +423,7 @@ export function NoteVersionHistoryPanel({
                     <p className="text-xs text-[#848484] dark:text-[#666] italic">
                         Git tracking is not enabled for this workspace.
                     </p>
-                    <p className="text-[10px] text-[#0078d4] dark:text-[#3794ff]">
+                    <p className="text-[10px] text-[#5b4bdb] dark:text-[#8577f5]">
                         Enable it in Repo Settings → Notes tab.
                     </p>
                 </div>
@@ -437,7 +437,7 @@ export function NoteVersionHistoryPanel({
                         <div className="flex gap-1">
                             <input
                                 type="text"
-                                className="flex-1 text-xs px-2 py-1 rounded border border-[#ccc] dark:border-[#555] bg-white dark:bg-[#2d2d2d] text-[#1e1e1e] dark:text-[#cccccc] placeholder-[#aaa] focus:outline-none focus:border-[#0078d4]"
+                                className="flex-1 text-xs px-2 py-1 rounded border border-[#ccc] dark:border-[#555] bg-white dark:bg-[#2d2d2d] text-[#1e1e1e] dark:text-[#cccccc] placeholder-[#aaa] focus:outline-none focus:border-[#5b4bdb]"
                                 placeholder="Checkpoint name…"
                                 value={checkpointName}
                                 onChange={e => setCheckpointName(e.target.value)}
@@ -447,7 +447,7 @@ export function NoteVersionHistoryPanel({
                             />
                             <button
                                 type="button"
-                                className="text-xs px-2 py-1 rounded bg-[#0078d4] text-white hover:bg-[#106ebe] disabled:opacity-50 disabled:cursor-not-allowed"
+                                className="text-xs px-2 py-1 rounded bg-[#5b4bdb] text-white hover:bg-[#4a3bcc] disabled:opacity-50 disabled:cursor-not-allowed"
                                 onClick={handleSaveCheckpoint}
                                 disabled={savingCheckpoint || !checkpointName.trim()}
                                 data-testid="checkpoint-save-btn"
@@ -485,7 +485,7 @@ export function NoteVersionHistoryPanel({
                         {error && !loading && (
                             <div className="px-3 py-2" data-testid="version-history-error">
                                 <span className="text-xs text-red-500">{error}</span>
-                                <button className="ml-2 text-xs text-[#0078d4] underline" onClick={loadHistory}>
+                                <button className="ml-2 text-xs text-[#5b4bdb] underline" onClick={loadHistory}>
                                     Retry
                                 </button>
                             </div>
@@ -506,7 +506,7 @@ export function NoteVersionHistoryPanel({
                                 {/* Named checkpoints section */}
                                 {checkpoints.length > 0 && (
                                     <>
-                                        <div className="px-3 py-1 bg-[#f0f6ff] dark:bg-[#1a2a3a] text-[10px] font-semibold text-[#0078d4] dark:text-[#3794ff] sticky top-0">
+                                        <div className="px-3 py-1 bg-[#f0f6ff] dark:bg-[#1a2a3a] text-[10px] font-semibold text-[#5b4bdb] dark:text-[#8577f5] sticky top-0">
                                             📌 Named Checkpoints
                                         </div>
                                         {checkpoints.map(v => (

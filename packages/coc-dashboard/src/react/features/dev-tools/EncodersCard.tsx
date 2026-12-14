@@ -26,7 +26,7 @@ export function EncodersCard() {
                         data-testid={`encoder-mode-${option.id}`}
                         className={`px-2 py-0.5 rounded text-[11px] border ${
                             mode === option.id
-                                ? 'bg-[#0078d4] border-[#0078d4] text-white'
+                                ? 'bg-[#5b4bdb] border-[#5b4bdb] text-white'
                                 : 'bg-white dark:bg-[#1e1e1e] border-[#e0e0e0] dark:border-[#3c3c3c] text-[#656d76] dark:text-[#999]'
                         }`}
                     >

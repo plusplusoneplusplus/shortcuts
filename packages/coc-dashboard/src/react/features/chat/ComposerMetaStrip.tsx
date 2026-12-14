@@ -278,7 +278,7 @@ export function ComposerMetaStrip({
                     data-testid="composer-provider-badge"
                     className={activeProvider === 'claude'
                         ? 'inline-flex items-center gap-1 h-[22px] px-2 rounded-sm border border-violet-400/30 dark:border-violet-500/30 bg-violet-500/8 dark:bg-violet-500/8 text-[11px] text-violet-700 dark:text-violet-400 flex-shrink-0'
-                        : 'inline-flex items-center gap-1 h-[22px] px-2 rounded-sm border border-[#0078d4]/30 dark:border-[#3794ff]/30 bg-[#0078d4]/8 dark:bg-[#3794ff]/8 text-[11px] text-[#0078d4] dark:text-[#3794ff] flex-shrink-0'
+                        : 'inline-flex items-center gap-1 h-[22px] px-2 rounded-sm border border-[#5b4bdb]/30 dark:border-[#8577f5]/30 bg-[#5b4bdb]/8 dark:bg-[#8577f5]/8 text-[11px] text-[#5b4bdb] dark:text-[#8577f5] flex-shrink-0'
                     }
                 >
                     {activeProvider === 'claude' ? (

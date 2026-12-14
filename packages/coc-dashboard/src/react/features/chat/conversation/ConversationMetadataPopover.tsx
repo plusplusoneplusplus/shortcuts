@@ -461,7 +461,7 @@ function TokenUsageRows({ process }: { process: any }) {
                 <span className="text-[#848484]">Tokens</span>
                 <button
                     type="button"
-                    className="text-left text-[#1e1e1e] dark:text-[#cccccc] hover:text-[#0078d4] dark:hover:text-[#3794ff] transition-colors"
+                    className="text-left text-[#1e1e1e] dark:text-[#cccccc] hover:text-[#5b4bdb] dark:hover:text-[#8577f5] transition-colors"
                     aria-expanded={tokensExpanded}
                     title={tokensExpanded ? 'Collapse token breakdown' : 'Expand token breakdown'}
                     onClick={() => setTokensExpanded(value => !value)}
@@ -487,7 +487,7 @@ function TokenUsageRows({ process }: { process: any }) {
                                     href={pricingSourceUrl}
                                     target="_blank"
                                     rel="noopener noreferrer"
-                                    className="text-[#0078d4] dark:text-[#3794ff] hover:underline"
+                                    className="text-[#5b4bdb] dark:text-[#8577f5] hover:underline"
                                     title={pricingSource}
                                 >
                                     Source
@@ -717,7 +717,7 @@ export function ConversationMetadataPopover({ process, turnsCount, onFork, forki
                     title="Copy metadata"
                     disabled={!process || copyStatus === 'copying'}
                     onClick={() => { void handleCopyMetadata(); }}
-                    className="inline-flex shrink-0 items-center justify-center w-6 h-6 rounded text-[#848484] hover:text-[#1e1e1e] dark:hover:text-[#cccccc] hover:bg-[#e8e8e8] dark:hover:bg-[#2d2d2d] focus-visible:outline focus-visible:outline-2 focus-visible:outline-[#0078d4] disabled:opacity-50 transition-colors"
+                    className="inline-flex shrink-0 items-center justify-center w-6 h-6 rounded text-[#848484] hover:text-[#1e1e1e] dark:hover:text-[#cccccc] hover:bg-[#e8e8e8] dark:hover:bg-[#2d2d2d] focus-visible:outline focus-visible:outline-2 focus-visible:outline-[#5b4bdb] disabled:opacity-50 transition-colors"
                 >
                     <CopyIcon />
                 </button>
@@ -760,7 +760,7 @@ export function ConversationMetadataPopover({ process, turnsCount, onFork, forki
                                     href={row.link}
                                     target={row.external ? '_blank' : undefined}
                                     rel={row.external ? 'noopener noreferrer' : undefined}
-                                    className="text-[#0078d4] dark:text-[#3794ff] hover:underline text-[10px]"
+                                    className="text-[#5b4bdb] dark:text-[#8577f5] hover:underline text-[10px]"
                                     title={row.external ? 'Open external thread' : 'View logs for this session'}
                                 >
                                     {row.external ? 'Open thread' : '🔍 logs'}
@@ -790,7 +790,7 @@ export function ConversationMetadataPopover({ process, turnsCount, onFork, forki
                             </span>
                             <button
                                 type="button"
-                                className="text-[#0078d4] dark:text-[#3794ff] hover:underline text-[10px]"
+                                className="text-[#5b4bdb] dark:text-[#8577f5] hover:underline text-[10px]"
                                 title="View full system prompt"
                                 onClick={() => { setOpen(false); setSystemPromptOpen(true); }}
                             >
@@ -812,7 +812,7 @@ export function ConversationMetadataPopover({ process, turnsCount, onFork, forki
                                 setOpen(false);
                             }}
                             title="Start an empty chat for this same lens context"
-                            className="inline-flex items-center gap-1.5 px-2 py-1 rounded text-xs text-[#0078d4] dark:text-[#3794ff] border border-[#0078d4] dark:border-[#3794ff] hover:bg-[#e8f0fb] dark:hover:bg-[#1a2a40] disabled:opacity-50 disabled:cursor-not-allowed transition-colors"
+                            className="inline-flex items-center gap-1.5 px-2 py-1 rounded text-xs text-[#5b4bdb] dark:text-[#8577f5] border border-[#5b4bdb] dark:border-[#8577f5] hover:bg-[#e8f0fb] dark:hover:bg-[#1a2a40] disabled:opacity-50 disabled:cursor-not-allowed transition-colors"
                         >
                             <span>＋</span>
                             New chat with same context
@@ -824,7 +824,7 @@ export function ConversationMetadataPopover({ process, turnsCount, onFork, forki
                             disabled={forking}
                             onClick={() => { onFork(); setOpen(false); }}
                             title="Fork this conversation into a new independent chat"
-                            className="inline-flex items-center gap-1.5 px-2 py-1 rounded text-xs text-[#0078d4] dark:text-[#3794ff] border border-[#0078d4] dark:border-[#3794ff] hover:bg-[#e8f0fb] dark:hover:bg-[#1a2a40] disabled:opacity-50 disabled:cursor-not-allowed transition-colors"
+                            className="inline-flex items-center gap-1.5 px-2 py-1 rounded text-xs text-[#5b4bdb] dark:text-[#8577f5] border border-[#5b4bdb] dark:border-[#8577f5] hover:bg-[#e8f0fb] dark:hover:bg-[#1a2a40] disabled:opacity-50 disabled:cursor-not-allowed transition-colors"
                         >
                             <span>🍴</span>
                             {forking ? 'Forking…' : 'Fork'}

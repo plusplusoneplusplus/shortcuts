@@ -2006,7 +2006,7 @@ describe('RepoGitTab', () => {
             const m = source.match(/data-testid="git-search-bar"[\s\S]{0,400}/);
             expect(m).toBeTruthy();
             expect(m![0]).toContain('rounded-md');
-            expect(m![0]).toContain('focus-within:border-[#0078d4]');
+            expect(m![0]).toContain('focus-within:border-[#5b4bdb]');
             expect(m![0]).toContain('focus-within:ring-2');
         });
     });

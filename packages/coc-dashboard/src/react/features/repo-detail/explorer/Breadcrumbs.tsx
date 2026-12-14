@@ -34,7 +34,7 @@ export function Breadcrumbs({ segments, onNavigate, repoName, className }: Bread
                 ) : (
                     <li className="flex items-center gap-1">
                         <button
-                            className="text-[10px] text-[#848484] hover:text-[#0078d4] dark:hover:text-[#3794ff] hover:underline cursor-pointer bg-transparent border-none p-0"
+                            className="text-[10px] text-[#848484] hover:text-[#5b4bdb] dark:hover:text-[#8577f5] hover:underline cursor-pointer bg-transparent border-none p-0"
                             onClick={() => onNavigate(-1)}
                             data-testid="breadcrumb-segment-root"
                         >
@@ -58,7 +58,7 @@ export function Breadcrumbs({ segments, onNavigate, repoName, className }: Bread
                                 </span>
                             ) : (
                                 <button
-                                    className="text-[10px] text-[#848484] hover:text-[#0078d4] dark:hover:text-[#3794ff] hover:underline cursor-pointer bg-transparent border-none p-0 truncate"
+                                    className="text-[10px] text-[#848484] hover:text-[#5b4bdb] dark:hover:text-[#8577f5] hover:underline cursor-pointer bg-transparent border-none p-0 truncate"
                                     onClick={() => onNavigate(index)}
                                     data-testid={`breadcrumb-segment-${index}`}
                                 >

@@ -606,7 +606,7 @@ export function ContentSearchPanel({
                                 <button
                                     type="button"
                                     onClick={onRestoreDismissed}
-                                    className="text-[#0078d4] dark:text-[#3794ff] hover:underline bg-transparent border-none p-0 cursor-pointer"
+                                    className="text-[#5b4bdb] dark:text-[#8577f5] hover:underline bg-transparent border-none p-0 cursor-pointer"
                                     data-testid="content-search-dismissed-count"
                                 >
                                     {dismissedCount} dismissed

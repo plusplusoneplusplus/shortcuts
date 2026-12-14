@@ -26,10 +26,10 @@
   --ar-text-mute: #80808d;
   --ar-text-dim: #5a5a66;
 
-  --ar-accent: #8b7cff;
+  --ar-accent: #8577f5;
   --ar-accent-hover: #9d8fff;
-  --ar-accent-bg: rgba(139, 124, 255, 0.12);
-  --ar-accent-bg-strong: rgba(139, 124, 255, 0.2);
+  --ar-accent-bg: rgba(133, 119, 245, 0.12);
+  --ar-accent-bg-strong: rgba(133, 119, 245, 0.2);
   --ar-accent-fg: #d7d0ff;
 
   --ar-success: #4ade80;
@@ -94,10 +94,10 @@
   --ar-text-mute: #686875;
   --ar-text-dim: #9c9ca8;
 
-  --ar-accent: #5b4ce0;
+  --ar-accent: #5b4bdb;
   --ar-accent-hover: #4a3bcc;
-  --ar-accent-bg: rgba(91, 76, 224, 0.08);
-  --ar-accent-bg-strong: rgba(91, 76, 224, 0.15);
+  --ar-accent-bg: rgba(91, 75, 219, 0.08);
+  --ar-accent-bg-strong: rgba(91, 75, 219, 0.15);
   --ar-accent-fg: #4a3bcc;
 
   --ar-success: #16a34a;
@@ -601,7 +601,7 @@
   gap: 12px;
   padding: 14px 18px;
   background: var(--ar-accent-bg);
-  border: 1px solid rgba(139, 124, 255, 0.2);
+  border: 1px solid rgba(133, 119, 245, 0.2);
   border-radius: var(--ar-radius);
   margin-bottom: 16px;
   font-size: 13px;
@@ -609,7 +609,7 @@
   align-items: flex-start;
 }
 [data-theme="light"] .admin-redesign .ar-tip-banner {
-  border-color: rgba(91, 76, 224, 0.2);
+  border-color: rgba(91, 75, 219, 0.2);
 }
 
 /* ── Card ────────────────────────────────────────────────────── */
@@ -825,7 +825,7 @@
 }
 .admin-redesign .ar-badge.ar-badge-accent {
   color: var(--ar-accent-fg);
-  border-color: rgba(139, 124, 255, 0.3);
+  border-color: rgba(133, 119, 245, 0.3);
   background: var(--ar-accent-bg);
 }
 .admin-redesign .ar-badge.ar-badge-warning {
@@ -859,7 +859,7 @@
 }
 .admin-redesign .ar-src.ar-src-cli {
   color: var(--ar-accent-fg);
-  border-color: rgba(139, 124, 255, 0.25);
+  border-color: rgba(133, 119, 245, 0.25);
 }
 .admin-redesign .ar-src.ar-src-env {
   color: var(--ar-warning);

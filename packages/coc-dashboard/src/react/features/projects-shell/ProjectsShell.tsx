@@ -211,7 +211,7 @@ export function ProjectsShell({ onAdminOpen }: { onAdminOpen: () => void }) {
         main = (
             <div className="flex h-full flex-col items-center justify-center gap-3 text-[13px] text-[#616161]" data-testid="projects-empty">
                 <div>This project is not available.</div>
-                <a href={NEW_GLOBAL_CHAT_HASH} className="rounded-lg bg-[#0078d4] px-3 py-1.5 font-semibold text-white no-underline">Start a new chat</a>
+                <a href={NEW_GLOBAL_CHAT_HASH} className="rounded-lg bg-[#5b4bdb] px-3 py-1.5 font-semibold text-white no-underline">Start a new chat</a>
             </div>
         );
     } else {
@@ -288,7 +288,7 @@ export function ProjectsShell({ onAdminOpen }: { onAdminOpen: () => void }) {
                         <span className="min-w-0 flex-1 truncate text-[14px] font-semibold">{mobileTitle}</span>
                         {(
                             <a href={project ? newChatHash(project.selectionId) : NEW_GLOBAL_CHAT_HASH} data-testid="projects-mobile-new-thread"
-                                className="flex h-9 flex-none items-center rounded-lg px-3 text-[13px] font-semibold text-[#0078d4] no-underline hover:bg-[#e8e8e8] dark:text-[#3794ff] dark:hover:bg-[#2a2d2e]">
+                                className="flex h-9 flex-none items-center rounded-lg px-3 text-[13px] font-semibold text-[#5b4bdb] no-underline hover:bg-[#e8e8e8] dark:text-[#8577f5] dark:hover:bg-[#2a2d2e]">
                                 + New
                             </a>
                         )}

@@ -93,7 +93,7 @@ export function SvgCanvasView({ source, sourceHtml }: SvgCanvasViewProps) {
                 <div className="flex overflow-hidden rounded-md border border-[#e0e0e0] dark:border-[#3c3c3c]">
                     <button
                         type="button"
-                        className={`px-2 py-0.5 text-[11px] ${surface === 'source' ? 'bg-[#0078d4] text-white' : 'text-[#616161] dark:text-[#cccccc]'}`}
+                        className={`px-2 py-0.5 text-[11px] ${surface === 'source' ? 'bg-[#5b4bdb] text-white' : 'text-[#616161] dark:text-[#cccccc]'}`}
                         onClick={() => setSurface('source')}
                         data-testid="svg-canvas-source"
                     >
@@ -101,7 +101,7 @@ export function SvgCanvasView({ source, sourceHtml }: SvgCanvasViewProps) {
                     </button>
                     <button
                         type="button"
-                        className={`px-2 py-0.5 text-[11px] ${surface === 'rendered' ? 'bg-[#0078d4] text-white' : 'text-[#616161] dark:text-[#cccccc]'}`}
+                        className={`px-2 py-0.5 text-[11px] ${surface === 'rendered' ? 'bg-[#5b4bdb] text-white' : 'text-[#616161] dark:text-[#cccccc]'}`}
                         onClick={() => setSurface('rendered')}
                         data-testid="svg-canvas-rendered"
                     >

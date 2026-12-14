@@ -18,6 +18,12 @@ service ProjectService {
   // ListRepos returns the repos and folders this server knows, for adding
   // context to a project.
   rpc ListRepos(ListReposRequest) returns (ListReposResponse);
+  // CreateRepo makes a folder on the server known as a repo; the server picks
+  // its id. A folder that is already known answers its existing repo.
+  // INVALID_ARGUMENT when root_path is blank or not absolute.
+  rpc CreateRepo(CreateRepoRequest) returns (CreateRepoResponse);
+  // DeleteRepo forgets a repo. Its folder and its chats stay.
+  rpc DeleteRepo(DeleteRepoRequest) returns (DeleteRepoResponse);
   // ListEnvironments returns where a project's chats can run.
   rpc ListEnvironments(ListEnvironmentsRequest) returns (ListEnvironmentsResponse);
   // WatchProjects streams the project list: every project first, then
@@ -187,6 +193,23 @@ message ListReposResponse {
   // By name.
   repeated Repo repos = 1;
 }
+
+message CreateRepoRequest {
+  // Absolute path of the folder on the server.
+  string root_path = 1;
+  // Display name; empty = the folder's name.
+  string name = 2;
+}
+
+message CreateRepoResponse {
+  Repo repo = 1;
+}
+
+message DeleteRepoRequest {
+  string id = 1;
+}
+
+message DeleteRepoResponse {}
 
 message Environment {
   // Value for Project.environment_id.
