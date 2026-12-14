@@ -61,7 +61,7 @@ Real handlers live in `packages/coc/src/server/rpc/` and are typed `ServiceImpl<
 
 | Method | Path | Description |
 |--------|------|-------------|
-| GET | `/api/health` | Health, uptime, process count, and native file/Notes index availability |
+| GET | `/api/health` | Health, uptime, process count, native file/Notes index availability, and the dashboard build id (`dashboardBuild`) |
 | GET | `/api/config` | Server configuration |
 | GET | `/api/config/runtime` | Runtime feature/provider flags and config revision; remote worktree capability via `gitWorktreeExecutionEnabled` |
 | GET/PUT | `/api/preferences` | Read/update global UI preferences |

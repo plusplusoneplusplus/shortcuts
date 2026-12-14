@@ -1178,6 +1178,19 @@ describe('ChatDetail owner WebSocket refresh batching', () => {
         expect(fetchMock.mock.calls.some(([url, init]) => init?.method === 'POST' && !String(url).includes('/rpc/'))).toBe(false);
     });
 
+    it('saves the unsent follow-up draft on pagehide so a page reload keeps it', async () => {
+        const fixture = ownerFixture();
+        render(fixture.tree());
+        await screen.findByText('initial history');
+        const options = (globalThis as any).__useSendMessage_opts;
+        act(() => options.setFollowUpInput('Unsent draft'));
+        mockState.setDraft.mockClear();
+        act(() => { window.dispatchEvent(new Event('pagehide')); });
+        expect(mockState.setDraft).toHaveBeenCalledTimes(1);
+        expect(mockState.setDraft.mock.calls[0][1]).toBe('Unsent draft');
+        expect(mockState.sendFollowUp).not.toHaveBeenCalled();
+    });
+
     it('does not offer message retry for an unrelated error after a failed submission', async () => {
         const fixture = ownerFixture();
         render(fixture.tree());

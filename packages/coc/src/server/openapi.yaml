@@ -1315,6 +1315,9 @@ components:
           allOf:
             - $ref: '#/components/schemas/NativeCapabilityStatus'
           description: Required native Notes content-index status.
+        dashboardBuild:
+          type: string
+          description: Content hash of the dashboard bundle the server serves now. Same across restarts; changes only when the bundle changes.
 
     NativeCapabilityStatus:
       type: object

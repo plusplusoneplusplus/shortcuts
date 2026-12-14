@@ -22,6 +22,7 @@ vi.mock('@plusplusoneplusplus/coc-native', () => ({
 }));
 
 import { createRequestHandler } from '../../src/server/router';
+import { getDashboardBuildId } from '../../src/server/spa/html-template';
 import { getOrCreateServerIdentity } from '../../src/server/servers/server-identity';
 import type { ProcessStore } from '@plusplusoneplusplus/forge';
 import type { Route } from '../../src/server/types';
@@ -120,6 +121,12 @@ describe('GET /api/health', () => {
         const body = JSON.parse(resp.body);
         expect(body.nativeFileIndex).toEqual(unavailable);
         expect(body.nativeContentSearch).toEqual(unavailable);
+    });
+
+    it('reports the dashboard build id the server serves now', async () => {
+        const body = JSON.parse((await request(`${baseUrl}/api/health`)).body);
+        expect(body.dashboardBuild).toMatch(/^[0-9a-f]{16}$/);
+        expect(body.dashboardBuild).toBe(getDashboardBuildId());
     });
 
     it('calls getProcessCount instead of getAllProcesses', async () => {
