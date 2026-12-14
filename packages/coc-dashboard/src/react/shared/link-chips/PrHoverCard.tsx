@@ -15,7 +15,7 @@ import { PR_CHIP_STATE_LABELS, type PrChipState } from './linkChipModel';
 
 export const HOVER_OPEN_MS = 300;
 export const HOVER_CLOSE_MS = 150;
-const CARD_WIDTH = 340;
+const CARD_WIDTH = 362;
 
 export const HOVER_CARD_CLASS = 'coc-link-chip-card fixed z-[1000] rounded-xl border border-[#e3e1dc] dark:border-[#3d3d3a] bg-white dark:bg-[#2a2a28] shadow-lg text-[13px] leading-normal text-[#555] dark:text-[#bbb] px-3.5 py-2.5';
 
@@ -95,37 +95,40 @@ export function PrCardContent({ info }: { info: PrCardInfo }) {
                 {author.avatarUrl
                     ? <img src={author.avatarUrl} alt="" className="h-[18px] w-[18px] flex-none rounded-full" />
                     : <span aria-hidden="true" className="flex h-[18px] w-[18px] flex-none items-center justify-center rounded-full bg-[#e8e6e1] text-[10px] font-medium text-[#555] dark:bg-[#3d3d3a] dark:text-[#ccc]">{author.name.slice(0, 1).toUpperCase()}</span>}
-                <span className="max-w-[140px] truncate">{author.name}</span>
+                <span className="max-w-[180px] truncate">{author.name}</span>
             </span>,
         );
     }
     if (createdAt) {meta.push(<span key="age" className="whitespace-nowrap">{formatRelativeTime(createdAt)}</span>);}
-    if (additions !== undefined || deletions !== undefined) {
-        meta.push(
-            <span key="diff" className="inline-flex gap-1 whitespace-nowrap" data-testid="pr-card-diff">
-                <span className="text-[#1a7f37] dark:text-[#3fb950]">+{(additions ?? 0).toLocaleString()}</span>
-                <span className="text-[#cf222e] dark:text-[#f85149]">−{(deletions ?? 0).toLocaleString()}</span>
-            </span>,
-        );
-    }
-    if (changedFiles !== undefined) {
-        meta.push(<span key="files" className="whitespace-nowrap">{changedFiles.toLocaleString()} file{changedFiles === 1 ? '' : 's'}</span>);
-    }
+    const hasDiff = additions !== undefined || deletions !== undefined || changedFiles !== undefined;
+    const diff = hasDiff && (
+        <span className="ml-auto inline-flex items-center gap-1.5 whitespace-nowrap text-[12.5px]" data-testid="pr-card-diff">
+            {(additions !== undefined || deletions !== undefined) && (
+                <span className="inline-flex gap-1">
+                    <span className="text-[#1a7f37] dark:text-[#3fb950]">+{(additions ?? 0).toLocaleString()}</span>
+                    <span className="text-[#cf222e] dark:text-[#f85149]">−{(deletions ?? 0).toLocaleString()}</span>
+                </span>
+            )}
+            {changedFiles !== undefined && (additions !== undefined || deletions !== undefined) && <Dot />}
+            {changedFiles !== undefined && <span>{changedFiles.toLocaleString()} file{changedFiles === 1 ? '' : 's'}</span>}
+        </span>
+    );
     const pillClass = state
         ? (info.stateNote ? `border border-dashed border-current ${PR_STATE_COLORS[state]}` : `${PR_BADGE_COLORS[state]} ${PR_STATE_COLORS[state]}`)
         : '';
     return (
-        <div className="w-[312px] max-w-[80vw]" data-testid="link-chip-pr-card">
+        <div className="w-[332px] max-w-[80vw]" data-testid="link-chip-pr-card">
             {title && <div className="mb-0.5 text-[14px] font-medium leading-snug text-[#1e1e1e] dark:text-[#e8e6e1]" data-testid="pr-card-title">{title}</div>}
             <div className="text-[12.5px] text-[#848484]">{info.repoLabel}</div>
             {info.message && <div className="mt-1 text-[12.5px] text-[#848484]">{info.message}</div>}
             {meta.length > 0 && (
                 <div className="mt-1 flex flex-wrap items-center gap-x-1.5 gap-y-0.5" data-testid="pr-card-meta">
-                    {meta.flatMap((part, i) => (i === 0 ? [part] : [<Dot key={`sep-${i}`} />, part]))}
+                    {/* Each separator sticks to the item after it, so a wrapped line never starts with a dot. */}
+                    {meta.map((part, i) => (i === 0 ? part : <span key={`sep-${i}`} className="inline-flex min-w-0 items-center gap-1.5"><Dot />{part}</span>))}
                 </div>
             )}
-            {(state || ci) && (
-                <div className="mt-2 flex flex-wrap items-center gap-2">
+            {(state || ci || diff) && (
+                <div className="mt-2 flex flex-wrap items-center gap-x-2 gap-y-1">
                     {state && (
                         <span className={`inline-flex items-center gap-1 rounded-md px-2 py-0.5 text-[12.5px] ${pillClass}`} data-testid="pr-card-state"
                             title={info.stateNote}>
@@ -137,6 +140,7 @@ export function PrCardContent({ info }: { info: PrCardInfo }) {
                             <span aria-hidden="true" className={`h-1.5 w-1.5 rounded-full ${CI_DOT[ci.tone]}`} />{ci.text}
                         </span>
                     )}
+                    {diff}
                 </div>
             )}
             {info.stateNote && state && <div className="mt-1 text-[11.5px] text-[#8a8a8a]">State {info.stateNote}.</div>}

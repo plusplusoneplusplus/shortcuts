@@ -176,7 +176,7 @@ describe('ThreadPrChip hover card', () => {
         expect(card).toHaveTextContent('o/r #9');
         expect(screen.getByTestId('pr-card-author')).toHaveTextContent('octocat');
         expect(card).toHaveTextContent('16m ago');
-        expect(screen.getByTestId('pr-card-diff').textContent).toBe('+971−2,611');
+        expect(screen.getByTestId('pr-card-diff').textContent).toBe('+971−2,611·67 files');
         expect(card).toHaveTextContent('67 files');
         expect(screen.getByTestId('pr-card-state').textContent).toBe('Open');
         expect(screen.getByTestId('pr-card-ci').textContent).toBe('Checks running');
