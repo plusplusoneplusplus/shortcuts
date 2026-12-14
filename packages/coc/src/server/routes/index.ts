@@ -1606,9 +1606,10 @@ export function registerAllRoutes(routes: Route[], opts: RegisterRoutesOptions):
             chatActions,
             projects: {
                 dataDir, store, onProjectCreated, exclusiveWriter: projectExclusiveWriter, remoteServers: remoteServerRuntime,
-                onProjectChanged: (workspaceId, action) => getWsServer()?.broadcastProcessEvent({
-                    type: 'workspace-topology-changed', workspaceId, action, timestamp: Date.now(),
-                }),
+                onProjectChanged: (workspaceId, action) => {
+                    getWsServer()?.broadcastProcessEvent({ type: 'workspace-topology-changed', workspaceId, action, timestamp: Date.now() });
+                    void reconcileChats();
+                },
             },
             ...(agentProvidersContext ? { providers: { agentProviders: agentProvidersContext, getDefaultProvider: concreteDefaultProvider } } : {}),
             preferences: {
