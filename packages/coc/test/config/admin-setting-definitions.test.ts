@@ -1039,7 +1039,6 @@ describe('feature toggle settings-tab placement', () => {
         // Features (module/tool-level toggles stay)
         'myWork.enabled': 'features',
         'myWork.todayView': 'features',
-        'myLife.enabled': 'features',
         'terminal.enabled': 'features',
         'pullRequests.enabled': 'features',
         'pullRequests.suggestions': 'features',

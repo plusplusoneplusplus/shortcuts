@@ -1,5 +1,5 @@
 /**
- * My Work / My Life mobile responsiveness (AC-03).
+ * My Work mobile responsiveness (AC-03).
  *
  * At a 375px viewport, no sub-tab of either virtual workspace may overflow
  * horizontally, and the mobile header must stay a single row with its actions
@@ -27,15 +27,13 @@ import { MOBILE } from './viewports';
 
 test.use({ viewport: MOBILE, hasTouch: true });
 
-/** Sub-tabs of each virtual workspace, in header order. */
+/** Sub-tabs of the My Work virtual workspace, in header order. */
 const MY_WORK_TABS = ['today', 'notes', 'activity', 'git', 'schedules', 'settings'];
-const MY_LIFE_TABS = ['notes', 'activity', 'git', 'schedules', 'settings'];
 
-/** Turn on both virtual workspaces, the Today tab, and the standalone Schedules tab. */
+/** Turn on the My Work virtual workspace, the Today tab, and the standalone Schedules tab. */
 async function enableVirtualWorkspaces(serverUrl: string): Promise<void> {
     const res = await updateServerSettings(serverUrl, {
         'myWork.enabled': true,
-        'myLife.enabled': true,
         'myWork.todayView': true,
         'features.schedulesInScheduledSlide': false,
     });
@@ -126,13 +124,13 @@ async function expectNoHorizontalOverflow(page: Page, label: string, rootSelecto
 
 /** The workspace's mobile tab bar, scoped to its header so a tab bar rendered
  *  by a keep-alive'd inner pane can never be picked up instead. */
-function mobileTabBar(page: Page, prefix: 'my-work' | 'my-life') {
+function mobileTabBar(page: Page, prefix: 'my-work') {
     return page.locator(`[data-testid="${prefix}-mobile-header"] [data-testid="mobile-tab-bar"]`);
 }
 
 /** Open a virtual workspace and wait for its view + mobile header to render. */
-async function openWorkspace(page: Page, serverUrl: string, prefix: 'my-work' | 'my-life'): Promise<void> {
-    const workspaceId = prefix === 'my-work' ? 'my_work' : 'my_life';
+async function openWorkspace(page: Page, serverUrl: string, prefix: 'my-work'): Promise<void> {
+    const workspaceId = 'my_work';
     await enableVirtualWorkspaces(serverUrl);
     await page.goto(`${serverUrl}/#repos/${workspaceId}/notes`);
     await expect(page.locator(`[data-testid="${prefix}-view"]`)).toBeVisible({ timeout: 15000 });
@@ -150,7 +148,7 @@ async function openWorkspace(page: Page, serverUrl: string, prefix: 'my-work' | 
  * `aria-current` on the bar for a pinned tab, which is the only tab state the
  * bar renders.
  */
-async function switchToSubTab(page: Page, prefix: 'my-work' | 'my-life', tab: string): Promise<void> {
+async function switchToSubTab(page: Page, prefix: 'my-work', tab: string): Promise<void> {
     const bar = mobileTabBar(page, prefix);
     const pinned = bar.locator(`button[data-tab="${tab}"]`);
 
@@ -175,7 +173,7 @@ async function switchToSubTab(page: Page, prefix: 'my-work' | 'my-life', tab: st
 }
 
 /** Walk every sub-tab of a virtual workspace, asserting no horizontal overflow on each. */
-async function sweepSubTabs(page: Page, prefix: 'my-work' | 'my-life', tabs: string[]): Promise<void> {
+async function sweepSubTabs(page: Page, prefix: 'my-work', tabs: string[]): Promise<void> {
     for (const tab of tabs) {
         await switchToSubTab(page, prefix, tab);
         await page.waitForTimeout(300);
@@ -183,15 +181,10 @@ async function sweepSubTabs(page: Page, prefix: 'my-work' | 'my-life', tabs: str
     }
 }
 
-test.describe('My Work / My Life mobile responsive', () => {
+test.describe('My Work mobile responsive', () => {
     test('mobile: no horizontal overflow on any My Work sub-tab', async ({ page, serverUrl }) => {
         await openWorkspace(page, serverUrl, 'my-work');
         await sweepSubTabs(page, 'my-work', MY_WORK_TABS);
-    });
-
-    test('mobile: no horizontal overflow on any My Life sub-tab', async ({ page, serverUrl }) => {
-        await openWorkspace(page, serverUrl, 'my-life');
-        await sweepSubTabs(page, 'my-life', MY_LIFE_TABS);
     });
 
     test('mobile: the overflow detector catches content wider than the viewport', async ({ page, serverUrl }) => {

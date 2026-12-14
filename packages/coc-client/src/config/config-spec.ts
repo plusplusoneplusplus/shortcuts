@@ -309,17 +309,6 @@ export const CONFIG_SPEC = {
             },
         }),
     },
-    /** My Life configuration */
-    myLife: {
-        enabled: bool({
-            default: false, runtime: 'live', runtimeFlag: 'myLifeEnabled',
-            ui: {
-                group: 'dashboard', order: 30, label: 'My Life',
-                hint: 'Personal page with goals, journal, and life admin.',
-                testId: 'toggle-mylife-enabled',
-            },
-        }),
-    },
     /** Pull Requests configuration */
     pullRequests: {
         enabled: bool({

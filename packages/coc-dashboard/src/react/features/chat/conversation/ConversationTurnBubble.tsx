@@ -43,7 +43,6 @@ import { isRelayToolName, relayItemFromToolCall, relayItemFromTurn, type RelayIt
 import { dispatchOpenWhisperDiff } from '../whisper-diff/whisperDiffEvent';
 import { detectCommitsByToolCallId, type DetectedCommit } from './commitDetection';
 import { CommitStrip } from './CommitStrip';
-import { NoteEditCard } from './NoteEditCard';
 import { TurnArtifactCards } from '../../../shared/ArtifactCard';
 import { scanTurnForArtifacts } from '../../../utils/conversationScan';
 import { ScriptTerminalBlock } from './ScriptTerminalBlock';
@@ -154,16 +153,6 @@ interface ConversationTurnBubbleProps {
      * makes "one editor at a time" impossible to violate from here.
      */
     inlineEditor?: React.ReactNode;
-    /** Note edit snapshots from process.metadata.noteEdits — used to render NoteEditCard. */
-    noteEdits?: Array<{
-        editId: string;
-        notePath: string;
-        preEditContent: string;
-        postEditContent?: string;
-        timestamp: string;
-        turnIndex: number;
-        tooLarge?: boolean;
-    }>;
     /** Process ID — needed for NoteEditCard undo API call. */
     processId?: string;
     /**
@@ -1401,7 +1390,7 @@ export function ConversationTurnBubble(props: ConversationTurnBubbleProps) {
     return <TurnBubble {...props} />;
 }
 
-function TurnBubble({ turn, logicalTurn = turn, taskId, onRetry, onContinueInterrupted, interruptedAction, processType, wsId, sourceSelectionId, sourceBaseUrl, conversationMode, conversationOwnerKey, turnIndex, onGoToTurnReference, onAttachContext, onReplyToSelection, onPinTurn, onArchiveTurn, onRewindTurn, onEditTurn, editTurnDisabledReason, inlineEditor, noteEdits, processId, openNotePath, provider, rewindProvider, activeProviderSegment, sidenotes, onCreateSidenote, onRetrySidenote, onDeleteSidenote, onCopySidenote, onFollowUpSidenote, onRetrySidenoteTurn, reaction }: ConversationTurnBubbleProps) {
+function TurnBubble({ turn, logicalTurn = turn, taskId, onRetry, onContinueInterrupted, interruptedAction, processType, wsId, sourceSelectionId, sourceBaseUrl, conversationMode, conversationOwnerKey, turnIndex, onGoToTurnReference, onAttachContext, onReplyToSelection, onPinTurn, onArchiveTurn, onRewindTurn, onEditTurn, editTurnDisabledReason, inlineEditor, processId, openNotePath, provider, rewindProvider, activeProviderSegment, sidenotes, onCreateSidenote, onRetrySidenote, onDeleteSidenote, onCopySidenote, onFollowUpSidenote, onRetrySidenoteTurn, reaction }: ConversationTurnBubbleProps) {
     const unifiedPanelHost = useUnifiedPanelHostForChat(taskId);
     const isUser = turn.role === 'user';
     const assistantProvider = turn.provider ?? provider;
@@ -2411,30 +2400,6 @@ function TurnBubble({ turn, logicalTurn = turn, taskId, onRetry, onContinueInter
                     {turnArtifacts.length > 0 && (
                         <TurnArtifactCards artifacts={turnArtifacts} content={turn.content ?? ''} workspaceId={wsId} chatId={taskId} />
                     )}
-                    {/* Note edit cards for AI turns that modified a note */}
-                    {!isUser && noteEdits && processId && wsId && (() => {
-                        const editsForTurn = noteEdits.filter(
-                            e =>
-                                e.turnIndex === turnIndex &&
-                                e.postEditContent !== undefined &&
-                                // Only show cards for the note currently open in the editor.
-                                // openNotePath is undefined outside the notes panel → no filtering.
-                                (openNotePath == null || e.notePath === openNotePath)
-                        );
-                        return editsForTurn.map(edit => (
-                            <NoteEditCard
-                                key={edit.editId}
-                                editId={edit.editId}
-                                processId={processId}
-                                wsId={wsId}
-                                notePath={edit.notePath}
-                                preEditContent={edit.preEditContent}
-                                postEditContent={edit.postEditContent!}
-                                turnIndex={edit.turnIndex}
-                                tooLarge={edit.tooLarge}
-                            />
-                        ));
-                    })()}
                     {(quickAskSidenotesEnabled || onReplyToSelection) && !isUser && turnIndex != null && (
                         <QuickAskTurnLayer
                             containerRef={sidenoteContentRef}

@@ -1,7 +1,7 @@
 /**
  * Global Admin System Prompt — Contested User-Facing Structured Paths (AC-03)
  *
- * AC-03 lists classification, note-create, task-generation, and resolve-comments
+ * AC-03 lists classification, task-generation, and resolve-comments
  * as user-facing agent sessions that MUST receive the admin-configured global
  * system prompt through the shared `systemMessage` channel. These executors do
  * not all go through the standard ask/autopilot builder, so they are covered
@@ -16,7 +16,6 @@ import { describe, it, expect, beforeEach } from 'vitest';
 import type { QueuedTask } from '@plusplusoneplusplus/forge';
 import { READ_ONLY_SYSTEM_MESSAGE } from '@plusplusoneplusplus/coc-agent-sdk';
 import { ClassificationExecutor } from '../../../src/server/executors/classification-executor';
-import { NoteCreateExecutor } from '../../../src/server/executors/note-create-executor';
 import { TaskGenerationExecutor } from '../../../src/server/executors/task-generation-executor';
 import { ResolveCommentsExecutor } from '../../../src/server/executors/resolve-comments-executor';
 import { DEFAULT_AGENT_INSTRUCTIONS, GLOBAL_SYSTEM_PROMPT_TAG } from '../../../src/server/executors/system-message-builder';
@@ -95,32 +94,6 @@ describe('global admin system prompt — contested user-facing structured paths 
         it('is inert when no global prompt is configured', async () => {
             const executor = new ClassificationExecutor(store, makeOptions());
             const opts = await buildModeOptions(executor, task(), 'Classify PR #42', '/fake/ws');
-            expect(opts.systemMessage?.content ?? '').not.toContain(GLOBAL_SYSTEM_PROMPT_TAG);
-        });
-    });
-
-    // ------------------------------------------------------------------
-    // Note create (interactive note-tree organization)
-    // ------------------------------------------------------------------
-    describe('NoteCreateExecutor', () => {
-        const task = () => makeTask('chat', 'task-note-create', {
-            kind: 'chat',
-            mode: 'ask',
-            prompt: 'New note',
-            workspaceId: 'ws-1',
-        });
-
-        it('injects the labeled global block', async () => {
-            const executor = new NoteCreateExecutor(store, makeOptions({ getGlobalSystemPrompt: () => GLOBAL_PROMPT }));
-            const opts = await buildModeOptions(executor, task(), 'New note');
-            expect(opts.systemMessage?.mode).toBe('append');
-            expect(opts.systemMessage?.content).toContain(`<${GLOBAL_SYSTEM_PROMPT_TAG}>`);
-            expect(opts.systemMessage?.content).toContain(GLOBAL_PROMPT);
-        });
-
-        it('is inert when no global prompt is configured', async () => {
-            const executor = new NoteCreateExecutor(store, makeOptions());
-            const opts = await buildModeOptions(executor, task(), 'New note');
             expect(opts.systemMessage?.content ?? '').not.toContain(GLOBAL_SYSTEM_PROMPT_TAG);
         });
     });

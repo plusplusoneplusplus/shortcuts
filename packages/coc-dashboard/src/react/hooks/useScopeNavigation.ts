@@ -2,12 +2,11 @@ import { useCallback } from 'react';
 import { useWorkspaceNavigation } from './useWorkspaceNavigation';
 import { useMyWorkTodayViewEnabled } from './feature-flags/useMyWorkTodayViewEnabled';
 import { MY_WORK_WORKSPACE_ID } from '../repos/MyWorkView';
-import { MY_LIFE_WORKSPACE_ID } from '../repos/MyLifeView';
 import type { RepoSubTab } from '../types/dashboard';
 
 /**
- * Shared navigation for the virtual scopes (My Work / My Life). Single source
- * for the legacy 💼/🏠 TopBar toggles and the ScopeSlideSwitcher segments.
+ * Shared navigation for the virtual scopes (My Work). Single source
+ * for the legacy 💼 TopBar toggle and the ScopeSlideSwitcher segments.
  *
  * Each virtual scope is an independent navigation owner: switching to it restores
  * *its own* remembered full route (else its remembered top-level tab, else its
@@ -25,12 +24,11 @@ export function useScopeNavigation() {
     }, [navigateToWorkspace]);
 
     // My Work's first-visit landing tab follows the `myWork.todayView` flag
-    // (Today when on, else Notes); My Life always lands on Notes.
+    // (Today when on, else Notes).
     const goToMyWork = useCallback(
         () => goToVirtual(MY_WORK_WORKSPACE_ID, todayViewEnabled ? 'today' : 'notes'),
         [goToVirtual, todayViewEnabled],
     );
-    const goToMyLife = useCallback(() => goToVirtual(MY_LIFE_WORKSPACE_ID, 'notes'), [goToVirtual]);
 
-    return { goToMyWork, goToMyLife };
+    return { goToMyWork };
 }

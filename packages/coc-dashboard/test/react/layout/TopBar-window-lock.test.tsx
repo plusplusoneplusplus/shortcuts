@@ -3,7 +3,7 @@
  *
  * When the window carries `?window=<id>` (surfaced via `useLockedWorkspaceId`),
  * TopBar hides every cross-scope switcher — the segmented ScopeSlideSwitcher,
- * the My Work / My Life toggles and suppresses the
+ * the My Work toggle and suppresses the
  * workspace identity chip in the remote/virtual headers, while keeping the
  * in-scope header (RemoteShellHeader / VirtualWorkspaceShellHeader) so the full
  * app for the scope still renders. The main (unlocked) window is unaffected.
@@ -19,7 +19,6 @@ let mockAppState: any;
 let mockRepos: any[] = [];
 let mockScopeSwitcher = true;
 let mockMyWorkEnabled = true;
-let mockMyLifeEnabled = true;
 let mockIsMobile = false;
 let mockLockedId: string | null = null;
 
@@ -67,9 +66,6 @@ vi.mock('../../../src/react/hooks/feature-flags/useScopeSwitcherEnabled', () => 
 vi.mock('../../../src/react/hooks/feature-flags/useMyWorkEnabled', () => ({
     useMyWorkEnabled: () => mockMyWorkEnabled,
 }));
-vi.mock('../../../src/react/hooks/feature-flags/useMyLifeEnabled', () => ({
-    useMyLifeEnabled: () => mockMyLifeEnabled,
-}));
 vi.mock('../../../src/react/hooks/ui/useBreakpoint', () => ({
     useBreakpoint: () => ({
         breakpoint: mockIsMobile ? 'mobile' : 'desktop',
@@ -94,7 +90,6 @@ beforeEach(() => {
     mockQueueDispatch.mockReset();
     mockScopeSwitcher = true;
     mockMyWorkEnabled = true;
-    mockMyLifeEnabled = true;
     mockIsMobile = false;
     mockLockedId = null;
     localStorage.clear();
@@ -121,13 +116,12 @@ describe('TopBar — unlocked (main window) still shows the switcher', () => {
 });
 
 describe('TopBar — locked pop-out window (AC-02)', () => {
-    it('hides the scope switcher and My Work / My Life toggles for a repo scope', () => {
+    it('hides the scope switcher and My Work toggle for a repo scope', () => {
         mockLockedId = 'a';
         render(<TopBar />);
 
         expect(screen.queryByTestId('scope-switcher')).toBeNull();
         expect(document.getElementById('my-work-toggle')).toBeNull();
-        expect(document.getElementById('my-life-toggle')).toBeNull();
         // The in-scope full-app header stays, with identity suppressed.
         const header = screen.getByTestId('remote-shell-header');
         expect(header).toBeTruthy();

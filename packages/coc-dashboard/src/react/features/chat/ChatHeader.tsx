@@ -19,8 +19,8 @@ import { isCronEnabled } from '../../utils/config';
 import { BotManagementBadge } from './BotManagementBadge';
 import { ChatArtifactsMenu } from './ChatArtifactsMenu';
 import {
-    CodeIcon, CopyIcon, ExportIcon, FloatIcon, ForkIcon, NewChatIcon, NoteIcon,
-    PinIcon, PopOutIcon, SelectIcon, TerminalIcon, UnpinIcon,
+    CodeIcon, ExportIcon, FloatIcon, ForkIcon, NewChatIcon, NoteIcon,
+    PinIcon, PopOutIcon, SelectIcon, UnpinIcon,
 } from './icons/ChatMenuIcons';
 
 /**
@@ -54,7 +54,6 @@ const CHAT_HEADER_WIDE_THRESHOLD = 960;
 export interface ChatHeaderProps {
     task: any;
     metadataProcess: any;
-    toolInventoryTarget?: ChatHeaderMetadata['toolInventoryTarget'];
     planPath: string;
     createdFiles: { filePath: string }[];
     pinnedFile: { filePath: string } | undefined;
@@ -65,15 +64,10 @@ export interface ChatHeaderProps {
     isPopOut: boolean;
     loading: boolean;
     turns: ClientConversationTurn[];
-    resumeLaunching: boolean;
-    resumeSessionId: string | null | undefined;
     isPending: boolean;
     copied: boolean;
     setCopied: (v: boolean) => void;
     taskId: string;
-    onLaunchInteractiveResume: () => void;
-    /** Copies the bare provider-specific resume command to the clipboard. Shown beside "Resume In CLI". */
-    onCopyResumeCommand?: () => void;
     onPopOut: () => void;
     onFloat: () => void;
     /** Override the default "Chat" title */
@@ -133,9 +127,6 @@ export function buildOverflowItems(
         loading: boolean;
         turns: ClientConversationTurn[];
         isPending: boolean;
-        resumeSessionId: string | null | undefined;
-        onLaunchInteractiveResume: () => void;
-        onCopyResumeCommand?: () => void;
         variant: 'inline' | 'floating';
         isPopOut: boolean;
         isMobile: boolean;
@@ -158,11 +149,10 @@ export function buildOverflowItems(
         onShowPad?: () => void;
     },
 ): OverflowMenuItem[] {
-    // Rows are grouped (conversation → export → CLI → window); the menu draws a
+    // Rows are grouped (conversation → export → window); the menu draws a
     // separator between groups and collects `info` rows into a muted footer.
     const conversation: OverflowMenuItem[] = [];
     const exportItems: OverflowMenuItem[] = [];
-    const cli: OverflowMenuItem[] = [];
     const windowItems: OverflowMenuItem[] = [];
     const info: OverflowMenuItem[] = [];
 
@@ -241,26 +231,6 @@ export function buildOverflowItems(
             });
         }
 
-        // Resume In CLI
-        if (!props.isPending && props.resumeSessionId && !props.isMobile) {
-            cli.push({
-                key: 'resume-cli',
-                label: 'Resume in CLI',
-                icon: <TerminalIcon />,
-                onClick: props.onLaunchInteractiveResume,
-            });
-            // Copy Command — bare, paste-ready resume invocation. Shown alongside
-            // Resume In CLI for both local and remote workspaces.
-            if (props.onCopyResumeCommand) {
-                cli.push({
-                    key: 'copy-resume-cli',
-                    label: 'Copy resume command',
-                    icon: <CopyIcon />,
-                    onClick: props.onCopyResumeCommand,
-                });
-            }
-        }
-
         // Float / Pop-out — only in overflow at narrow (< 500px)
         if (tier === 'narrow') {
             if (props.variant !== 'floating' && !props.isPopOut && !props.isMobile && !props.isFloatingChat) {
@@ -296,7 +266,6 @@ export function buildOverflowItems(
     return [
         ...grouped('conversation', conversation),
         ...grouped('export', exportItems),
-        ...grouped('cli', cli),
         ...grouped('window', windowItems),
         ...info,
     ];
@@ -305,7 +274,6 @@ export function buildOverflowItems(
 export function ChatHeader({
     task,
     metadataProcess,
-    toolInventoryTarget,
     planPath,
     createdFiles,
     pinnedFile,
@@ -315,14 +283,10 @@ export function ChatHeader({
     isPopOut,
     loading,
     turns,
-    resumeLaunching,
-    resumeSessionId,
     isPending,
     copied,
     setCopied,
     taskId,
-    onLaunchInteractiveResume,
-    onCopyResumeCommand,
     onPopOut,
     onFloat,
     title,
@@ -401,9 +365,6 @@ export function ChatHeader({
         loading,
         turns,
         isPending,
-        resumeSessionId,
-        onLaunchInteractiveResume,
-        onCopyResumeCommand,
                                 variant,
         isPopOut,
         isMobile,
@@ -424,7 +385,7 @@ export function ChatHeader({
         pinPending,
         onTogglePin,
         onShowPad,
-    }), extraActions ? extraActions(taskId) : []), [extraActions, isPinned, pinPending, onTogglePin, onShowPad, tier, task, loading, turns, isPending, resumeSessionId, variant, isPopOut, isMobile, taskId, copiedHtml, onFloat, onPopOut, onLaunchInteractiveResume, onCopyResumeCommand, isFloating, onToggleSelecting, isSelecting, onFork, forking, onStartFreshSameContext, startingFreshSameContext]); // eslint-disable-line react-hooks/exhaustive-deps
+    }), extraActions ? extraActions(taskId) : []), [extraActions, isPinned, pinPending, onTogglePin, onShowPad, tier, task, loading, turns, isPending, variant, isPopOut, isMobile, taskId, copiedHtml, onFloat, onPopOut, isFloating, onToggleSelecting, isSelecting, onFork, forking, onStartFreshSameContext, startingFreshSameContext]); // eslint-disable-line react-hooks/exhaustive-deps
 
     return (
         <div
@@ -483,13 +444,8 @@ export function ChatHeader({
                     always visible instead of buried in the overflow menu. */}
                 <ChatMetadataButton
                     metadataProcess={metadataProcess}
-                    toolInventoryTarget={toolInventoryTarget}
                     turnsCount={turns.length}
                     isPending={isPending}
-                    resumeSessionId={resumeSessionId}
-                    resumeLaunching={resumeLaunching}
-                    onLaunchInteractiveResume={onLaunchInteractiveResume}
-                    onCopyResumeCommand={onCopyResumeCommand}
                     onFork={onFork}
                     forking={forking}
                     onStartFreshSameContext={onStartFreshSameContext}

@@ -17,7 +17,6 @@ let mockQueueState: any = { repoQueueMap: {} };
 let mockRepos: any[] = [];
 let mockRemoteGroupWorkspaces: any[] = [];
 let mockMyWorkEnabled = true;
-let mockMyLifeEnabled = true;
 
 vi.mock('../../src/react/api/cocClient', () => ({
     getSpaCocClient: () => ({
@@ -39,9 +38,6 @@ vi.mock('../../src/react/contexts/ReposContext', () => ({
 vi.mock('../../src/react/hooks/feature-flags/useMyWorkEnabled', () => ({
     useMyWorkEnabled: () => mockMyWorkEnabled,
 }));
-vi.mock('../../src/react/hooks/feature-flags/useMyLifeEnabled', () => ({
-    useMyLifeEnabled: () => mockMyLifeEnabled,
-}));
 vi.mock('../../src/react/features/remote-shell/useShellNavigation', () => ({
     useShellNavigation: () => ({ selectClone: mockSelectClone, switchSubTab: mockSwitchSubTab }),
 }));
@@ -57,7 +53,6 @@ vi.mock('../../src/react/repos/CloneRepoDialog', () => ({
 
 import { ScopeSlideSwitcher } from '../../src/react/features/remote-shell/ScopeSlideSwitcher';
 import { MY_WORK_WORKSPACE_ID } from '../../src/react/repos/MyWorkView';
-import { MY_LIFE_WORKSPACE_ID } from '../../src/react/repos/MyLifeView';
 
 const repo = (id: string, name: string, remoteUrl: string) => ({
     workspace: { id, name, color: '#0078d4', remoteUrl, rootPath: `/r/${id}` },
@@ -77,7 +72,6 @@ beforeEach(() => {
     mockRepos = [repo('a', 'shortcuts', SHORTCUTS), repo('b', 'shortcuts-2', SHORTCUTS), repo('c', 'forge', FORGE)];
     mockRemoteGroupWorkspaces = [];
     mockMyWorkEnabled = true;
-    mockMyLifeEnabled = true;
     location.hash = '';
 });
 
@@ -85,10 +79,10 @@ const segments = () => screen.getAllByTestId('scope-segment');
 const segment = (scope: string) => segments().find(el => el.getAttribute('data-scope') === scope);
 
 describe('ScopeSlideSwitcher — segments and active scope', () => {
-    it('renders work, life, and workspace segments with the workspace identity chip', () => {
+    it('renders work and workspace segments with the workspace identity chip', () => {
         render(<ScopeSlideSwitcher repo={mockRepos[0]} repos={mockRepos} />);
 
-        expect(segments().map(el => el.getAttribute('data-scope'))).toEqual(['work', 'life', 'workspace']);
+        expect(segments().map(el => el.getAttribute('data-scope'))).toEqual(['work', 'workspace']);
         expect(screen.getByTestId('remote-chip').textContent).toContain('shortcuts');
     });
 
@@ -108,12 +102,6 @@ describe('ScopeSlideSwitcher — segments and active scope', () => {
         expect(segment('work')!.getAttribute('aria-selected')).toBe('true');
     });
 
-    it('marks the life segment active when My Life is the selected scope', () => {
-        mockAppState = { ...mockAppState, selectedRepoId: MY_LIFE_WORKSPACE_ID };
-        render(<ScopeSlideSwitcher repos={mockRepos} />);
-
-        expect(screen.getByTestId('scope-switcher').getAttribute('data-active-scope')).toBe('life');
-    });
 
     it('falls back to the workspace scope off the repos tab even with a virtual id selected', () => {
         mockAppState = { ...mockAppState, selectedRepoId: MY_WORK_WORKSPACE_ID, activeTab: 'admin' };
@@ -132,7 +120,6 @@ describe('ScopeSlideSwitcher — segments and active scope', () => {
         expect(screen.getByTestId('scope-switcher').getAttribute('data-active-scope')).toBe('group');
         expect(segment('workspace')!.getAttribute('aria-selected')).toBe('true');
         expect(segment('work')!.getAttribute('aria-selected')).toBe('false');
-        expect(segment('life')!.getAttribute('aria-selected')).toBe('false');
     });
 
     it('does not switch back to the remembered repo from the chip body while a group is active', () => {
@@ -151,9 +138,8 @@ describe('ScopeSlideSwitcher — segments and active scope', () => {
         expect(screen.getByTestId('remote-dropdown')).toBeTruthy();
     });
 
-    it('gates the work and life segments on their feature flags', () => {
+    it('gates the work segment on its feature flag', () => {
         mockMyWorkEnabled = false;
-        mockMyLifeEnabled = false;
         render(<ScopeSlideSwitcher repo={mockRepos[0]} repos={mockRepos} />);
 
         expect(segments().map(el => el.getAttribute('data-scope'))).toEqual(['workspace']);
@@ -171,13 +157,6 @@ describe('ScopeSlideSwitcher — interactions', () => {
         expect(location.hash).toBe('#repos/' + MY_WORK_WORKSPACE_ID + '/notes');
     });
 
-    it('clicking the life segment selects the My Life virtual workspace', () => {
-        render(<ScopeSlideSwitcher repo={mockRepos[0]} repos={mockRepos} />);
-
-        fireEvent.click(segment('life')!);
-
-        expect(mockDispatch).toHaveBeenCalledWith({ type: 'SET_SELECTED_REPO', id: MY_LIFE_WORKSPACE_ID });
-    });
 
     it('restores the saved note path when returning to My Work', () => {
         mockAppState = { ...mockAppState, notePathState: { [MY_WORK_WORKSPACE_ID]: 'Plans/today.md' } };
@@ -247,15 +226,6 @@ describe('ScopeSlideSwitcher — remembered workspace on virtual scope', () => {
         expect(chip.textContent).not.toContain('Select repository');
     });
 
-    it('suppresses the chip identity when My Life is active', () => {
-        mockAppState = { ...mockAppState, selectedRepoId: MY_LIFE_WORKSPACE_ID };
-        render(<ScopeSlideSwitcher repo={mockRepos[2]} repos={mockRepos} />);
-
-        expect(screen.getByTestId('scope-switcher').getAttribute('data-active-scope')).toBe('life');
-        const chip = screen.getByTestId('remote-chip');
-        expect(chip.getAttribute('data-identity-suppressed')).toBe('true');
-        expect(chip.textContent).not.toContain('forge');
-    });
 
     it('keeps data-remote-key on the suppressed chip so the picker can highlight the active row', () => {
         mockAppState = { ...mockAppState, selectedRepoId: MY_WORK_WORKSPACE_ID };
@@ -290,16 +260,6 @@ describe('ScopeSlideSwitcher — suppression on non-workspace scopes (AC-01/02/0
         expect(mockSelectClone).not.toHaveBeenCalled();
     });
 
-    it('collapses to a bare picker trigger (no switch-back) on My Life', () => {
-        mockAppState = { ...mockAppState, selectedRepoId: MY_LIFE_WORKSPACE_ID };
-        render(<ScopeSlideSwitcher repo={mockRepos[2]} repos={mockRepos} />);
-
-        expect(screen.queryByTestId('remote-chip-chevron')).toBeNull();
-        fireEvent.click(screen.getByTestId('remote-chip'));
-
-        expect(screen.getByTestId('remote-dropdown')).toBeTruthy();
-        expect(mockSelectClone).not.toHaveBeenCalled();
-    });
 
     it('drops the workspace segment pop-out icon and its context menu while a virtual scope is active', () => {
         mockAppState = { ...mockAppState, selectedRepoId: MY_WORK_WORKSPACE_ID };
@@ -342,11 +302,10 @@ describe('ScopeSlideSwitcher — pop-out trigger (AC-01/04)', () => {
         vi.stubGlobal('open', openSpy);
     });
 
-    it('renders a pop-out icon on every segment (work, life, workspace)', () => {
+    it('renders a pop-out icon on every segment (work, workspace)', () => {
         render(<ScopeSlideSwitcher repo={mockRepos[0]} repos={mockRepos} />);
         const ids = screen.getAllByTestId('scope-segment-popout').map(el => el.getAttribute('data-workspace-id'));
         expect(ids).toContain(MY_WORK_WORKSPACE_ID);
-        expect(ids).toContain(MY_LIFE_WORKSPACE_ID);
         expect(ids).toContain('a');
     });
 
@@ -392,10 +351,9 @@ describe('ScopeSlideSwitcher — pop-out trigger (AC-01/04)', () => {
         fireEvent.click(icon);
         expect(openSpy).toHaveBeenCalledTimes(1);
 
-        // All three segments remain — the popped-out scope is neither removed nor greyed out.
+        // Both segments remain — the popped-out scope is neither removed nor greyed out.
         const ids = screen.getAllByTestId('scope-segment-popout').map(el => el.getAttribute('data-workspace-id'));
         expect(ids).toContain(MY_WORK_WORKSPACE_ID);
-        expect(ids).toContain(MY_LIFE_WORKSPACE_ID);
         expect(ids).toContain('a');
 
         // The My Work segment still switches scope in the main window.

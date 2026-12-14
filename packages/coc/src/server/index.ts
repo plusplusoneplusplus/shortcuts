@@ -48,7 +48,6 @@ import { sweepOrphanedRunningProcesses, collectResumableFollowUpProcessIds } fro
 import { reenqueuePendingAskUserResumes } from './processes/resume-pending-ask-user-answers';
 import { ensureGlobalWorkspace, GLOBAL_WORKSPACE_ID } from './workspaces/global-workspace';
 import { ensureMyWorkWorkspace, seedMyWorkDefaultNotes } from './workspaces/my-work-workspace';
-import { ensureMyLifeWorkspace, seedMyLifeDefaultNotes } from './workspaces/my-life-workspace';
 import { createScheduleInfrastructure } from './infrastructure/schedule-infrastructure';
 import { BackgroundScheduler } from './schedule/background-scheduler';
 import { createCronInfrastructure } from './infrastructure/cron-infrastructure';
@@ -821,19 +820,11 @@ export async function createExecutionServer(options: ExecutionServerOptions = {}
     }).catch(() => { /* best-effort — never block startup */ });
     bridge.registerRepoId(myWorkWorkspace.id, myWorkWorkspace.rootPath);
 
-    const myLifeWorkspace = await ensureMyLifeWorkspace(
-        dataDir,
-        store,
-        runtimeConfigService.config.myLife?.enabled ?? false,
-    );
-    bridge.registerRepoId(myLifeWorkspace.id, myLifeWorkspace.rootPath);
-
     // Seed default notes when the feature is toggled on at runtime (off→on)
     // without requiring a restart. The config snapshot carries no diff, so we
-    // track the last-seen enabled state ourselves. seedMy*DefaultNotes is itself
+    // track the last-seen enabled state ourselves. seedMyWorkDefaultNotes is itself
     // guarded on notes-dir absence, so re-toggling never re-seeds deleted notes.
     let prevMyWorkEnabled = runtimeConfigService.config.myWork?.enabled ?? false;
-    let prevMyLifeEnabled = runtimeConfigService.config.myLife?.enabled ?? false;
     runtimeConfigService.onChange((snapshot) => {
         const nextMyWorkEnabled = snapshot.config.myWork?.enabled ?? false;
         if (nextMyWorkEnabled && !prevMyWorkEnabled) {
@@ -845,17 +836,6 @@ export async function createExecutionServer(options: ExecutionServerOptions = {}
             }
         }
         prevMyWorkEnabled = nextMyWorkEnabled;
-
-        const nextMyLifeEnabled = snapshot.config.myLife?.enabled ?? false;
-        if (nextMyLifeEnabled && !prevMyLifeEnabled) {
-            try {
-                seedMyLifeDefaultNotes(myLifeWorkspace.rootPath);
-            } catch (error) {
-                const message = error instanceof Error ? error.message : String(error);
-                process.stderr.write(`[my-life] Failed to seed default notes on enable: ${message}\n`);
-            }
-        }
-        prevMyLifeEnabled = nextMyLifeEnabled;
     });
 
     // Eagerly register all known workspaces with the schedule manager so repo
@@ -886,7 +866,7 @@ export async function createExecutionServer(options: ExecutionServerOptions = {}
 
     // Sync engines — one per virtual workspace, only active when gitRemote is configured.
     const syncEngines = new Map<string, SyncEngine>();
-    for (const workspaceId of ['my_work', 'my_life']) {
+    for (const workspaceId of ['my_work']) {
         syncEngines.set(workspaceId, new SyncEngine({
             dataDir,
             workspaceId,
@@ -1445,12 +1425,11 @@ export type { HeapSnapshot, HeapMonitorConfig } from './admin/heap-monitor';
 // ============================================================================
 
 /** @internal */ export { registerApiRoutes } from './core/api-handler';
-/** @internal */ export { registerProcessResumeRoutes, registerFreshChatTerminalRoutes } from './processes/process-resume-handler';
+/** @internal */ export { registerFreshChatTerminalRoutes } from './processes/process-resume-handler';
 /** @internal */ export { registerQueueRoutes } from './queue/queue-handler';
 /** @internal */ export { registerTaskRoutes, registerTaskWriteRoutes } from './tasks/tasks-handler';
 /** @internal */ export { registerTaskGenerationRoutes } from './tasks/task-generation-handler';
 /** @internal */ export { registerTemplateRoutes, registerTemplateWriteRoutes } from './templates/templates-handler';
 /** @internal */ export { registerScheduleRoutes } from './schedule/schedule-handler';
 /** @internal */ export { registerNotesGitAutoCommitRoutes } from './notes/git/notes-git-autocommit-handler';
-/** @internal */ export { registerNotesEditsRoutes } from './notes/notes-edits-handler';
 /** @internal */ export { registerNotesRootsRoutes } from './notes/notes-roots-handler';

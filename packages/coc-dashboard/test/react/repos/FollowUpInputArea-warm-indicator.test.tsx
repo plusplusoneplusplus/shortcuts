@@ -104,7 +104,6 @@ function makeProps(overrides: Partial<FollowUpInputAreaProps> = {}): FollowUpInp
         isActiveGeneration: false,
         isCancelling: false,
         error: null,
-        resumeFeedback: null,
         suggestions: [],
         followUpInput: '',
         setFollowUpInput: vi.fn(),

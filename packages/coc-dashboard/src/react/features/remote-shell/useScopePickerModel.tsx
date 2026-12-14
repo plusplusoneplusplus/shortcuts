@@ -6,7 +6,7 @@
  * (`MobileScopeList`) all pick from the same four sections:
  *
  *   1. Pinned scopes      — `usePinnedScopes` + `resolvePinnedScopes`
- *   2. Virtual scopes     — My Work / My Life
+ *   2. Virtual scopes     — My Work
  *   3. Repo groups        — `group-*` virtual workspaces (local + remote)
  *   4. Git-remote clusters — `groupReposByRemote` ("remotes")
  *
@@ -24,7 +24,6 @@ import { useCallback, useEffect, useMemo, useState, type ReactNode } from 'react
 import { useApp } from '../../contexts/AppContext';
 import { useQueue } from '../../contexts/QueueContext';
 import { useRepos } from '../../contexts/ReposContext';
-import { useMyLifeEnabled } from '../../hooks/feature-flags/useMyLifeEnabled';
 import { useMyWorkEnabled } from '../../hooks/feature-flags/useMyWorkEnabled';
 import { usePinnedScopesEnabled } from '../../hooks/feature-flags/usePinnedScopesEnabled';
 import { useScopeNavigation } from '../../hooks/useScopeNavigation';
@@ -34,7 +33,7 @@ import { AddRepoDialog } from '../../repos/AddRepoDialog';
 import { CloneRepoDialog } from '../../repos/CloneRepoDialog';
 import { RepoGroupDialog } from '../../repos/RepoGroupDialog';
 import { deleteRepoGroup } from '../../repos/repoGroupService';
-import { MY_LIFE_WORKSPACE_ID, MY_WORK_WORKSPACE_ID, isRepoGroupWorkspaceId } from '../../repos/virtualWorkspaceIds';
+import { MY_WORK_WORKSPACE_ID, isRepoGroupWorkspaceId } from '../../repos/virtualWorkspaceIds';
 import { getRepoSelectionId, getWorkspaceSelectionId, isRepoSelected, pickCloneForGroup } from '../../repos/cloneIdentity';
 import { getRepoGroupServerName } from '../../repos/repoGroupName';
 import { groupKey, groupReposByRemote, type RepoData, type RepoGroup } from '../../repos/repoGrouping';
@@ -123,7 +122,7 @@ export interface ScopePickerGroupRow {
     pinRef: PinnedScopeRef;
 }
 
-/** My Work / My Life. */
+/** My Work. */
 export interface ScopePickerVirtualRow {
     kind: 'virtual';
     id: string;
@@ -172,7 +171,7 @@ export interface ScopePickerModel {
 
     /** Section 1 — pinned scopes, resolved against what exists right now. */
     pinnedRows: ResolvedPinnedScope[];
-    /** Section 2 — My Work / My Life, filtered by their flags and the search box. */
+    /** Section 2 — My Work, filtered by their flags and the search box. */
     virtualRows: ScopePickerVirtualRow[];
     /** Section 3 — repo-group virtual workspaces (local + remote), search-filtered. */
     groupRows: ScopePickerGroupRow[];
@@ -207,10 +206,9 @@ export function useScopePickerModel(repos: RepoData[], options?: ScopePickerMode
     const { fetchRepos, loading: reposLoading, unseenCounts: processUnseenCounts, badgeCounts, badgePartial, remoteGroupWorkspaces } = useRepos();
     const unseenCounts = badgeCounts ?? processUnseenCounts;
     const { selectClone } = useShellNavigation();
-    const { goToMyWork, goToMyLife } = useScopeNavigation();
+    const { goToMyWork } = useScopeNavigation();
     const { toasts, addToast, removeToast } = useToast();
     const myWorkEnabled = useMyWorkEnabled();
-    const myLifeEnabled = useMyLifeEnabled();
 
     const [query, setQuery] = useState('');
     const [showAll, setShowAll] = useState(false);
@@ -405,19 +403,9 @@ export function useScopePickerModel(repos: RepoData[], options?: ScopePickerMode
                 onSelect: () => { goToMyWork(); close(); setQuery(''); },
             });
         }
-        if (myLifeEnabled) {
-            rows.push({
-                kind: 'virtual',
-                id: MY_LIFE_WORKSPACE_ID,
-                icon: '🏠',
-                label: 'My Life',
-                active: appState.selectedRepoId === MY_LIFE_WORKSPACE_ID,
-                onSelect: () => { goToMyLife(); close(); setQuery(''); },
-            });
-        }
         const q = query.trim().toLowerCase();
         return q ? rows.filter(row => row.label.toLowerCase().includes(q)) : rows;
-    }, [myWorkEnabled, myLifeEnabled, appState.selectedRepoId, goToMyWork, goToMyLife, close, query]);
+    }, [myWorkEnabled, appState.selectedRepoId, goToMyWork, close, query]);
 
     const pinnedRows = useMemo<ResolvedPinnedScope[]>(() => {
         if (!pinnedScopesEnabled) return [];
