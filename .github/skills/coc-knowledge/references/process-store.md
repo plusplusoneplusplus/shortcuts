@@ -527,5 +527,6 @@ Key persisted metadata:
 
 Each turn carries `role` (user/assistant/system), `content`, `toolCalls`, and `metadata` (model,
 token usage, timing). `interrupted` / `interruptionReason` mark assistant turns kept after a
-mid-stream failure or timeout for display and audit only — prompt-history builders skip them, so
-partial output is never replayed.
+mid-stream failure, timeout or user Stop for display and audit only — prompt-history builders skip
+them, so partial output is never replayed. A user Stop stores `USER_STOP_INTERRUPTION_REASON`
+("Stopped by user"), which the dashboard banner shows as "Stopped" instead of a timeout.
