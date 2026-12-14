@@ -7,11 +7,11 @@
  * `"<type>:<groupId>"` keys), so hooks and their caches keep their shapes.
  */
 
-import { ChatService, ProjectService, createChatListFacade, type ChatListFacade } from '@plusplusoneplusplus/coc-api';
+import { ChatService, ProjectService, createChatListFacade, type ChatListStateFacade } from '@plusplusoneplusplus/coc-api';
 import type { CocClient } from '@plusplusoneplusplus/coc-client';
 import { createRpcClient } from './rpc';
 
-export type ChatListApi = ChatListFacade;
+export type ChatListApi = ChatListStateFacade;
 
 /** The RPC target behind a CocClient: its REST base and its fetch. */
 function targetOf(client: Pick<CocClient, 'options'>): { apiBase: string; fetch?: (url: string, init?: RequestInit) => Promise<Response> } {

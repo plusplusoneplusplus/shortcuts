@@ -125,4 +125,4 @@ export function createChatListFacade(projects: Client<typeof ProjectService>, ch
     };
 }
 
-export type ChatListFacade = ReturnType<typeof createChatListFacade>;
+export type ChatListStateFacade = ReturnType<typeof createChatListFacade>;

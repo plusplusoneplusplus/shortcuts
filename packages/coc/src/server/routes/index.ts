@@ -82,19 +82,17 @@ import { createPromptSuggestionOps, type PromptSuggestionOps } from '../processe
 import { TaskGroupService } from '../task-groups/task-group-service';
 import { syncRalphSessionToTaskGroup } from '../task-groups/feature-sync';
 import { registerRalphSessionChangeListener } from '../ralph/ralph-session-store';
-import { registerPinArchiveRoutes } from '../processes/pin-archive-handler';
 import { createChatUpdates, type ChatUpdates, type ChatUpdateStore } from '../processes/chat-updates';
 import { createChatActions, type ChatActions } from '../processes/chat-actions';
 import { GroupFolderStore } from '../processes/group-folder-store';
 import { createChatListOps, type ChatListStore } from '../processes/chat-list-ops';
 import { registerTurnActionRoutes } from '../processes/turn-actions-handler';
-import { registerProcessHistoryRoutes } from '../processes/process-history-handler';
 import type { AutoPullManager } from '../git/auto-pull-manager';
 import { createAutoPullManager } from '../git/auto-pull-service';
 import { createSafePullDepsFactory } from '../git/safe-pull';
 import { registerGitAutoPullRoutes } from './api-git-auto-pull-routes';
 import type { NotesGitTimerManager } from '../notes/git/notes-git-timer-manager';
-import { registerWorkspaceHistoryRoutes, tryDeleteHistoryEntry } from './api-workspace-history-routes';
+import { createRepoChatHistoryOps, tryDeleteHistoryEntry, type RepoChatHistoryOps } from '../processes/repo-chat-history-ops';
 import { registerTerminalRoutes } from '../terminal/terminal-routes';
 import { resolveWorkspaceMcp } from '../workspaces/workspace-mcp-resolver';
 import { registerRepoGroupRoutes } from '../workspaces/repo-group-handler';
@@ -166,7 +164,6 @@ import {
     type AutoProviderAvailabilityMap,
     type AutoProviderResolutionResult,
 } from '@plusplusoneplusplus/coc-client';
-import { registerProviderInstallRoutes } from '../providers/provider-install-routes';
 import { registerRuntimeConfigRoutes } from '../config/runtime-config-handler';
 import { registerSyncRoutes } from '../sync/sync-handler';
 import type { SyncEngine } from '../sync/sync-engine';
@@ -290,6 +287,7 @@ export interface RpcRouteDeps {
     providers?: ProviderServiceDeps;
     chatUpdates: ChatUpdates;
     chatActions: ChatActions;
+    repoChatHistory: RepoChatHistoryOps;
     preferences: Omit<SettingServiceDeps, 'runtimeConfig'>;
     chatAutomations: ChatAutomationDeps;
     comments: CommentOps;
@@ -711,12 +709,6 @@ export function registerAllRoutes(routes: Route[], opts: RegisterRoutesOptions):
     opts.setSendToConversationRuntime?.(sendToConversationRuntime);
     registerProviderRoutes(routes, dataDir);
     registerAccountsRoutes(routes, dataDir);
-    // Provider SDK install routes (on-demand install of @openai/codex-sdk and @anthropic-ai/claude-agent-sdk).
-    // cocInstallDir is the package root so npm installs land in the same node_modules as coc.
-    registerProviderInstallRoutes(routes, {
-        // __dirname at runtime = dist/server/routes/; package root is 3 levels up.
-        cocInstallDir: path.join(__dirname, '../../..'),
-    });
     registerFreshChatTerminalRoutes(routes, undefined, {
         getProvider: resolveConcreteDefaultProvider,
     });
@@ -769,7 +761,6 @@ export function registerAllRoutes(routes: Route[], opts: RegisterRoutesOptions):
             });
         }
     });
-    registerPinArchiveRoutes(routes, store as any, () => getLiveFeatureFlags().botManagedConversationsEnabled === true);
     const chatFolderStore = taskGroupService.getChatFolderStore();
     const groupFolderStore = new GroupFolderStore(store.getDatabase(), dataDir);
     const chatListOps = createChatListOps({ store: store as unknown as ChatListStore, dataDir, folders: chatFolderStore, groupFolders: groupFolderStore });
@@ -781,8 +772,7 @@ export function registerAllRoutes(routes: Route[], opts: RegisterRoutesOptions):
         getUsageLimitRetry: () => usageLimitRetryForActions,
     });
     registerTurnActionRoutes(routes, store as any, getWsServer);
-    registerProcessHistoryRoutes(routes, store as any, () => getLiveFeatureFlags().botManagedConversationsEnabled === true);
-    registerWorkspaceHistoryRoutes(routes, store, bridge);
+    const repoChatHistory = createRepoChatHistoryOps({ store, bridge, botManagedConversationsEnabled: () => getLiveFeatureFlags().botManagedConversationsEnabled === true });
     const commentOps = createCommentOps([
         createTaskCommentKind(dataDir, bridge, store),
         createDiffCommentKind(dataDir, bridge, store, getWsServer),
@@ -1531,6 +1521,7 @@ export function registerAllRoutes(routes: Route[], opts: RegisterRoutesOptions):
             promptSuggestions,
             chatUpdates,
             chatActions,
+            repoChatHistory,
             chatAutomations,
             comments: commentOps,
             pullRequestActions,
@@ -1546,7 +1537,12 @@ export function registerAllRoutes(routes: Route[], opts: RegisterRoutesOptions):
                     getWsServer()?.broadcastProcessEvent({ type: 'workspace-topology-changed', workspaceId, action, timestamp: Date.now() });
                 },
             },
-            ...(agentProvidersContext ? { providers: { agentProviders: agentProvidersContext, getDefaultProvider: concreteDefaultProvider } } : {}),
+            ...(agentProvidersContext ? { providers: {
+                agentProviders: agentProvidersContext,
+                getDefaultProvider: concreteDefaultProvider,
+                // On-demand SDK installs land in coc's own node_modules: __dirname at runtime = dist/server/routes/.
+                cocInstallDir: path.join(__dirname, '../../..'),
+            } } : {}),
             preferences: {
                 dataDir,
                 getSyncEngine: (workspaceId) => opts.syncEngines?.get(workspaceId),

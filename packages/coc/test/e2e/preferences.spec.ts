@@ -138,14 +138,11 @@ test.describe('Preferences (007)', () => {
     // and model menu (the legacy <select> + /api/models flow was replaced by the
     // New-Chat-style ModalJobAiControls picker).
     test.beforeEach(async ({ page }) => {
-        await page.route('**/api/agent-providers', route =>
+        await page.route('**/rpc/coc.v1.ProviderService/ListProviders', route =>
             route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ providers: [
-                { id: 'copilot', label: 'Copilot', enabled: true, available: true },
-                { id: 'codex', label: 'Codex', enabled: true, available: true },
+                { id: 'copilot', name: 'Copilot', enabled: true, available: true },
+                { id: 'codex', name: 'Codex', enabled: true, available: true },
             ] }) }),
-        );
-        await page.route('**/api/agent-providers/*/models', route =>
-            route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ provider: 'copilot', models: MOCK_MODELS }) }),
         );
         // The model pickers read the catalog over ProviderService RPC (proto JSON).
         await page.route('**/rpc/coc.v1.ProviderService/ListModels', route =>
@@ -157,8 +154,8 @@ test.describe('Preferences (007)', () => {
             route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ efforts: {} }) }),
         );
         // Empty effort-tiers keeps the model-picker chip (not the tier selector) visible.
-        await page.route('**/api/agent-providers/*/effort-tiers', route =>
-            route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ provider: 'copilot', effortTiers: {}, defaults: {} }) }),
+        await page.route('**/rpc/coc.v1.ProviderService/GetEffortTiers', route =>
+            route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ tiers: {}, defaults: {} }) }),
         );
         // Legacy endpoint retained for any code path still calling it.
         await page.route('**/api/models', route =>

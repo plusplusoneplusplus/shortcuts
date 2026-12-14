@@ -47,22 +47,15 @@ test('Notes Chat shows every effort tier outside the anchored settings popover',
             },
         });
         await mockNotesApi(page, store);
-        await page.route('**/api/agent-providers', route =>
+        await page.route('**/rpc/coc.v1.ProviderService/ListProviders', route =>
             route.fulfill({
                 status: 200,
                 contentType: 'application/json',
                 body: JSON.stringify({
                     providers: [
-                        { id: 'copilot', label: 'Copilot', enabled: true, available: true },
+                        { id: 'copilot', name: 'Copilot', enabled: true, available: true },
                     ],
                 }),
-            }),
-        );
-        await page.route('**/api/agent-providers/*/models', route =>
-            route.fulfill({
-                status: 200,
-                contentType: 'application/json',
-                body: JSON.stringify({ provider: 'copilot', models: [] }),
             }),
         );
         await page.route('**/rpc/coc.v1.ProviderService/ListModels', route =>
@@ -71,17 +64,16 @@ test('Notes Chat shows every effort tier outside the anchored settings popover',
         await page.route('**/rpc/coc.v1.ProviderService/ListModelEfforts', route =>
             route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ efforts: {} }) }),
         );
-        await page.route('**/api/agent-providers/*/effort-tiers', route =>
+        await page.route('**/rpc/coc.v1.ProviderService/GetEffortTiers', route =>
             route.fulfill({
                 status: 200,
                 contentType: 'application/json',
                 body: JSON.stringify({
-                    provider: 'copilot',
-                    effortTiers: {
-                        'very-low': { model: 'gpt-5.4-mini', reasoningEffort: 'low', source: 'default' },
-                        low: { model: 'gpt-5-mini', reasoningEffort: 'low', source: 'default' },
-                        medium: { model: 'gpt-5.4', reasoningEffort: 'medium', source: 'default' },
-                        high: { model: 'gpt-5.4', reasoningEffort: 'high', source: 'default' },
+                    tiers: {
+                        'very-low': { model: 'gpt-5.4-mini', effort: 'low', source: 'default' },
+                        low: { model: 'gpt-5-mini', effort: 'low', source: 'default' },
+                        medium: { model: 'gpt-5.4', effort: 'medium', source: 'default' },
+                        high: { model: 'gpt-5.4', effort: 'high', source: 'default' },
                     },
                     defaults: {},
                 }),
