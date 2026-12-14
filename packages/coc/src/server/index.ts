@@ -97,6 +97,7 @@ import { registerAdminService } from './rpc/admin-service';
 import { registerSettingService } from './rpc/setting-service';
 import { registerPluginService } from './rpc/plugin-service';
 import { registerEnvironmentService } from './rpc/environment-service';
+import { registerCommentService } from './rpc/comment-service';
 import { registerProjectService } from './rpc/project-service';
 import { registerProviderService } from './rpc/provider-service';
 import { gitInfoCache } from './git/git-info-cache';
@@ -1056,6 +1057,7 @@ export async function createExecutionServer(options: ExecutionServerOptions = {}
         registerSettingService(router, { ...rpcDeps.preferences, runtimeConfig: runtimeConfigService });
         registerPluginService(router, { getLocalBaseUrl: () => localBaseUrl });
         registerEnvironmentService(router, { dataDir, store, onProjectChanged: rpcDeps.projects.onProjectChanged });
+        registerCommentService(router, rpcDeps.comments);
         registerDeviceService(router, {
             dataDir,
             getPort: () => Number(new URL(localBaseUrl).port) || port,
