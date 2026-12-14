@@ -10,7 +10,7 @@ use std::fs;
 use std::path::Path;
 
 use coc_native_core::queue_scheduler::{DelayScope, PickMode, QueueEntry};
-use coc_native_core::queue_state::{QueueStateSnapshot, TaskQueueState};
+use coc_native_core::queue_state::{QueueStateSnapshot, RepoGate, TaskQueueState};
 use serde_json::{json, Value};
 
 fn golden() -> Value {
@@ -133,13 +133,13 @@ fn apply(state: &mut TaskQueueState, t: &Value) -> Value {
                 "peek" => PickMode::Peek,
                 _ => PickMode::Dequeue,
             };
-            let gates = t["gates"]
-                .as_array()
-                .unwrap()
-                .iter()
-                .map(|g| (s(&g["repoId"]).unwrap(), s(&g["chainId"]).unwrap()))
-                .collect();
-            json!(state.pick_next(&queue(&t["queue"]), gates, mode, now()))
+            // The gates the pick read, restored into the state that holds
+            // them now (a pick reads only their chains).
+            for g in t["gates"].as_array().unwrap() {
+                let gate = RepoGate::new(g["chainId"].as_str().unwrap(), "");
+                state.gates_mut().restore(g["repoId"].as_str().unwrap(), gate);
+            }
+            json!(state.pick_next(&queue(&t["queue"]), mode, now()))
         }
         "sweep" => {
             let sweep = state.sweep(&queue(&t["queue"]), now());

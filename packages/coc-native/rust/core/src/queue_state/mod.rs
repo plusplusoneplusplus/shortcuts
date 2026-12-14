@@ -2,15 +2,20 @@
 //! their deadlines, the cooldowns between tasks, drain mode, paused
 //! repositories, and which conversations running or still-settling tasks own.
 //!
+//! It also holds the repository gates ([`RepoGates`], in [`gates`]): which
+//! implement-plan chain each repository lets through, with the chain's PR
+//! progress.
+//!
 //! forge's `TaskQueueManager` holds one [`TaskQueueState`] per queue. The
 //! manager keeps the task objects (callers hold and mutate them by
-//! reference), the queue order, the running set, history, the repository gate
-//! records and pause reasons (persisted metadata), and the change events; it
-//! asks this state whether a call changed anything before emitting. The
-//! decisions that read the state ([`pick_next`], [`task_delay_until`],
-//! [`sweep_expiries`]) take their context from here, so the manager no
-//! longer rebuilds it on every pick. Pinned to the TypeScript it replaced by
-//! `tests/fixtures/queue_state/golden.json`.
+//! reference), the queue order, the running set, history, pause reasons
+//! (persisted metadata), and the change events; it asks this state whether a
+//! call changed anything before emitting. The decisions that read the state
+//! ([`pick_next`], [`task_delay_until`], [`sweep_expiries`]) take their
+//! context from here, gates included, so the manager no longer rebuilds it on
+//! every pick. Pinned to the TypeScript it replaced by
+//! `tests/fixtures/queue_state/golden.json` and
+//! `tests/fixtures/queue_gates/golden.json`.
 //!
 //! Collections keep JavaScript's `Set` and `Map` insertion order: a re-added
 //! repository goes last, a re-reserved task keeps its place.
@@ -18,6 +23,10 @@
 //! [`pick_next`]: crate::queue_scheduler::pick_next
 //! [`task_delay_until`]: crate::queue_scheduler::task_delay_until
 //! [`sweep_expiries`]: crate::queue_scheduler::sweep_expiries
+
+pub mod gates;
+
+pub use gates::{GateField, PrGateProgress, RepoGate, RepoGateUpdate, RepoGates};
 
 use crate::queue_scheduler::{
     pick_next, sweep_expiries, task_delay_until, DelayScope, ExpirySweep, PickContext, PickMode,
@@ -48,10 +57,11 @@ pub struct QueueStateSnapshot {
     pub execution_reservations: Vec<(String, String)>,
 }
 
-/// The queue's scheduling state. See the module docs.
+/// The queue's scheduling state and repository gates. See the module docs.
 #[derive(Clone, Debug, Default, PartialEq)]
 pub struct TaskQueueState {
     s: QueueStateSnapshot,
+    gates: RepoGates,
 }
 
 /// A finite instant, or `None`: a non-finite deadline means a manual pause.
@@ -64,17 +74,33 @@ impl TaskQueueState {
         Self::default()
     }
 
+    /// A state holding `snapshot`, without gates.
     pub fn from_snapshot(snapshot: QueueStateSnapshot) -> Self {
-        Self { s: snapshot }
+        Self { s: snapshot, gates: RepoGates::default() }
     }
 
+    /// The scheduling state; the gates have their own accessors.
     pub fn snapshot(&self) -> QueueStateSnapshot {
         self.s.clone()
     }
 
-    /// Back to a fresh queue's state.
+    /// Replace the scheduling state with `snapshot`; the gates stay.
+    pub fn restore(&mut self, snapshot: QueueStateSnapshot) {
+        self.s = snapshot;
+    }
+
+    /// Back to a fresh queue's state, gates included.
     pub fn reset(&mut self) {
         self.s = QueueStateSnapshot::default();
+        self.gates.clear();
+    }
+
+    pub fn gates(&self) -> &RepoGates {
+        &self.gates
+    }
+
+    pub fn gates_mut(&mut self) -> &mut RepoGates {
+        &mut self.gates
     }
 
     // ---- queue-wide pause ----------------------------------------------
@@ -308,13 +334,12 @@ impl TaskQueueState {
 
     // ---- decisions over the state ----------------------------------------
 
-    /// The context a pick reads: this state, the active repository gates
-    /// `(repoId, chainId)` (the manager keeps the gate records), and `now`.
-    pub fn pick_context(&self, repo_gates: Vec<(String, String)>, now: f64) -> PickContext {
+    /// The context a pick reads: this state, its gates, and `now`.
+    pub fn pick_context(&self, now: f64) -> PickContext {
         PickContext {
             busy_process_ids: self.busy_process_ids(),
             paused_repos: self.s.paused_repos.clone(),
-            repo_gates,
+            repo_gates: self.gates.chains(),
             autopilot_paused: self.s.autopilot_paused,
             all_delay: self.task_delay(DelayScope::All),
             autopilot_delay: self.task_delay(DelayScope::Autopilot),
@@ -323,14 +348,8 @@ impl TaskQueueState {
     }
 
     /// The index of the item that runs next; see [`pick_next`].
-    pub fn pick_next(
-        &self,
-        queue: &[QueueEntry],
-        repo_gates: Vec<(String, String)>,
-        mode: PickMode,
-        now: f64,
-    ) -> Option<usize> {
-        pick_next(queue, &self.pick_context(repo_gates, now), mode)
+    pub fn pick_next(&self, queue: &[QueueEntry], mode: PickMode, now: f64) -> Option<usize> {
+        pick_next(queue, &self.pick_context(now), mode)
     }
 
     /// Which timed pauses and freezes expired by `now`. Nothing is applied:
@@ -408,6 +427,7 @@ mod tests {
         assert!(s.exit_drain_mode());
         assert!(!s.exit_drain_mode());
         s.pause_autopilot(Some(1.0));
+        s.gates_mut().activate("r", "c", "t");
         s.reset();
         assert_eq!(s, TaskQueueState::new());
     }

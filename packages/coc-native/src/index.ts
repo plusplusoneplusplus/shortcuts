@@ -300,10 +300,11 @@ export type {
 } from './queue-scheduler';
 export { loadNativeQueueState, NativeTaskQueueState, nativeQueueStateStatus } from './queue-state';
 export type {
-    NativeQueueGate,
     NativeQueueStateAddon,
     NativeQueueStateReservation,
     NativeQueueStateSnapshot,
+    NativeRepoGate,
+    NativeRepoGateUpdate,
 } from './queue-state';
 export { loadNativeQueueStore, NativeQueueStore } from './queue-store';
 export type { NativeQueueControlState, NativeQueueStoreAddon } from './queue-store';

@@ -1,14 +1,21 @@
 /**
  * The task queue's scheduling state: the queue-wide and autopilot pauses and
  * their deadlines, cooldowns between tasks, drain mode, paused repositories,
- * and the conversations running or still-settling tasks own.
+ * the conversations running or still-settling tasks own, and the repository
+ * gates (which implement-plan chain each repository lets through, with its PR
+ * progress).
  *
  * forge's `TaskQueueManager` holds one {@link NativeTaskQueueState}. The
- * manager keeps the task objects, the queue order, history, repository gate
- * records, pause reasons and the change events; mutators here answer whether
- * anything changed so it emits only then. Pinned to the TypeScript it
- * replaced by `rust/core/tests/fixtures/queue_state/golden.json`. There is no
- * JavaScript fallback.
+ * manager keeps the task objects, the queue order, history, pause reasons and
+ * the change events; mutators here answer whether anything changed so it
+ * emits only then. Pinned to the TypeScript it replaced by
+ * `rust/core/tests/fixtures/queue_state/golden.json` and
+ * `rust/core/tests/fixtures/queue_gates/golden.json`. There is no JavaScript
+ * fallback.
+ *
+ * Gates come back as plain objects shaped as the manager's records were:
+ * their own keys in the order they were first set, a key assigned
+ * `undefined` still present. Updates merge like `Object.assign`.
  *
  * These shapes alias `native-bindings.ts`, generated from the `#[napi]` items
  * in `rust/napi/src/queue_state.rs`.
@@ -25,8 +32,26 @@ import type { NativeAddonStatus } from './types';
 
 export type NativeQueueStateSnapshot = Bindings.QueueStateSnapshot;
 export type NativeQueueStateReservation = Bindings.QueueStateReservation;
-/** An active implement-plan gate, as a pick reads it. */
-export type NativeQueueGate = Bindings.QueueSchedulerGate;
+
+/** A repository's implement-plan gate: the chain it lets through and the chain's PR progress. */
+export interface NativeRepoGate {
+    chainId: string;
+    /** The chain's first task, whose execution defines the PR commit range. */
+    implementTaskId: string;
+    implementProcessId?: string;
+    taskKind?: 'pr-submit';
+    baselineSha?: string;
+    endSha?: string;
+    commitShas?: string[];
+    outcome?: 'commits-recorded' | 'no-commits';
+    submissionStatus?: 'pending' | 'submitted' | 'failed';
+    prUrl?: string;
+    prNumber?: number;
+    reason?: string;
+}
+
+/** Fields merged into a gate; a key set to `undefined` clears that field. */
+export type NativeRepoGateUpdate = Partial<Omit<NativeRepoGate, 'chainId' | 'implementTaskId'>>;
 
 /** The exact addon slice the queue state requires. */
 export interface NativeQueueStateAddon {
@@ -62,6 +87,20 @@ export function nativeQueueStateStatus(): NativeAddonStatus {
 
 const opt = <T>(value: T | null | undefined): T | undefined => (value === null ? undefined : value);
 
+/** The object a record stands for: its keys in order, values or `undefined`. */
+function fromRecord(record: Bindings.RepoGateRecord | null | undefined): NativeRepoGate | undefined {
+    if (!record) return undefined;
+    const values = record as unknown as Record<string, unknown>;
+    const gate: Record<string, unknown> = {};
+    for (const key of record.keys) gate[key] = values[key] ?? undefined;
+    return gate as unknown as NativeRepoGate;
+}
+
+/** A gate or update with its own keys, in order. */
+function toRecord<T extends object>(value: T): T & { keys: string[] } {
+    return { ...value, keys: Object.keys(value) };
+}
+
 /** One task queue's scheduling state. Every call is synchronous. */
 export class NativeTaskQueueState {
     private readonly handle: Bindings.NativeTaskQueueStateHandle;
@@ -75,12 +114,12 @@ export class NativeTaskQueueState {
         return this.handle.snapshot();
     }
 
-    /** Replace everything with `snapshot`. */
+    /** Replace the scheduling state with `snapshot`; the gates stay. */
     public restore(snapshot: NativeQueueStateSnapshot): void {
         this.handle.restore(snapshot);
     }
 
-    /** Back to a fresh queue's state. */
+    /** Back to a fresh queue's state, gates included. */
     public reset(): void {
         this.handle.reset();
     }
@@ -200,14 +239,52 @@ export class NativeTaskQueueState {
         this.handle.endExecution(taskId);
     }
 
-    /** The index of the item that runs next, or `undefined`. */
-    public pickNext(
-        queue: NativeQueueSchedulerEntry[],
-        repoGates: NativeQueueGate[],
-        mode: 'peek' | 'dequeue',
-        now: number,
-    ): number | undefined {
-        return opt(this.handle.pickNext(queue, repoGates, mode, now));
+    /** The index of the item that runs next, or `undefined`; the state's gates hold back other chains. */
+    public pickNext(queue: NativeQueueSchedulerEntry[], mode: 'peek' | 'dequeue', now: number): number | undefined {
+        return opt(this.handle.pickNext(queue, mode, now));
+    }
+
+    /** A copy of the repository's gate. */
+    public repoGate(repoId: string): NativeRepoGate | undefined {
+        return fromRecord(this.handle.repoGate(repoId));
+    }
+
+    public hasRepoGate(repoId: string): boolean {
+        return this.handle.hasRepoGate(repoId);
+    }
+
+    /** Copies of every gate, in activation order. */
+    public repoGates(): Map<string, NativeRepoGate> {
+        return new Map(this.handle.repoGates().map(({ repoId, gate }) => [repoId, fromRecord(gate)!]));
+    }
+
+    /** Put a persisted gate in place; a repository that has one keeps its position. */
+    public restoreRepoGate(repoId: string, gate: NativeRepoGate): void {
+        this.handle.restoreRepoGate(repoId, toRecord(gate));
+    }
+
+    /** Gate the repository for `chainId` unless it has a gate. The new gate, or `undefined`. */
+    public activateRepoGate(repoId: string, chainId: string, implementTaskId: string): NativeRepoGate | undefined {
+        return fromRecord(this.handle.activateRepoGate(repoId, chainId, implementTaskId));
+    }
+
+    /**
+     * Merge `update` into the gate when it is `chainId`'s and, given
+     * `implementTaskId`, that task's. The merged gate, or `undefined` when
+     * none matched; a match counts even when no value differs.
+     */
+    public updateRepoGate(
+        repoId: string,
+        chainId: string,
+        implementTaskId: string | undefined,
+        update: NativeRepoGateUpdate,
+    ): NativeRepoGate | undefined {
+        return fromRecord(this.handle.updateRepoGate(repoId, chainId, implementTaskId, toRecord(update)));
+    }
+
+    /** Remove the gate if `chainId` (when given) is its chain. The released gate, or `undefined`. */
+    public releaseRepoGate(repoId: string, chainId?: string): NativeRepoGate | undefined {
+        return fromRecord(this.handle.releaseRepoGate(repoId, chainId));
     }
 
     /** Which timed pauses and freezes expired by `now`. Nothing is applied. */

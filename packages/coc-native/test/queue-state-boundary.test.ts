@@ -54,7 +54,13 @@ function apply(state: NativeTaskQueueState, t: Transition): unknown {
         case 'taskEnded': return state.taskEnded(a);
         case 'beginExecution': return state.beginExecution(a, b);
         case 'endExecution': return state.endExecution(a);
-        case 'pickNext': return state.pickNext(t.queue!, t.gates!, a, t.now!);
+        case 'pickNext': {
+            // The gates the pick read, restored into the state that holds them.
+            for (const { repoId, chainId } of t.gates!) state.restoreRepoGate(repoId, { chainId, implementTaskId: '' });
+            const index = state.pickNext(t.queue!, a, t.now!);
+            for (const { repoId } of t.gates!) state.releaseRepoGate(repoId);
+            return index;
+        }
         case 'sweep': return { ...state.sweep(t.queue!, t.now!) };
         default: throw new Error(`unknown op ${t.op}`);
     }
@@ -82,7 +88,7 @@ describe('task queue state', () => {
         expect(state.autopilotPausedUntil()).toBeUndefined();
         expect(state.taskDelayMinutes('all')).toBeUndefined();
         expect(state.taskDelayUntil('all', [], 0)).toBeUndefined();
-        expect(state.pickNext([], [], 'peek', 0)).toBeUndefined();
+        expect(state.pickNext([], 'peek', 0)).toBeUndefined();
         expect(state.pause(Number.POSITIVE_INFINITY)).toBe(true);
         expect(state.pausedUntil()).toBeUndefined();
         expect(state.hasTimedPause()).toBe(false);
@@ -100,7 +106,7 @@ describe('task queue state', () => {
 
     it('rejects an unknown mode or scope', () => {
         const state = new NativeTaskQueueState();
-        expect(() => state.pickNext([], [], 'next' as 'peek', 0)).toThrow(/unknown pick mode 'next'/);
+        expect(() => state.pickNext([], 'next' as 'peek', 0)).toThrow(/unknown pick mode 'next'/);
         expect(() => state.setTaskDelayMinutes('repo' as 'all', 1)).toThrow(/unknown task delay scope 'repo'/);
     });
 });

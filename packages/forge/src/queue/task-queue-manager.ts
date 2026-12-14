@@ -7,11 +7,12 @@
  * same-conversation dependency links, cooldown deadlines, gate promotion and
  * expiry sweeps) run in Rust: coc-native's queue scheduler. The scheduling
  * state those decisions read (pauses and their deadlines, cooldowns, drain
- * mode, paused repositories, busy conversations) lives in Rust too, in a
- * `NativeTaskQueueState`. This class owns the task objects, which callers
- * hold and mutate by reference, plus the queue order, running set, history,
- * repository gate records, pause reasons, events and rollback; it projects
- * the task fields the decisions read on every call and applies the answers.
+ * mode, paused repositories, busy conversations) and the repository gate
+ * records live in Rust too, in a `NativeTaskQueueState`. This class owns the
+ * task objects, which callers hold and mutate by reference, plus the queue
+ * order, running set, history, pause reasons, events and rollback; it
+ * projects the task fields the decisions read on every call and applies the
+ * answers.
  */
 
 import { EventEmitter } from 'events';
@@ -20,7 +21,6 @@ import {
     queueGateSuccessor,
     queueInsertIndex,
     queuePlanProcessAdmission,
-    type NativeQueueGate,
     type NativeQueueSchedulerEntry,
 } from '@plusplusoneplusplus/coc-native';
 import type { BotControlMetadata } from '../ai/process-interfaces';
@@ -65,9 +65,10 @@ export class TaskQueueManager extends EventEmitter {
     /**
      * Scheduling state, in Rust: the queue and autopilot pauses and their
      * deadlines, cooldowns between tasks (setting and the last task end per
-     * scope), drain mode, paused repositories, and the conversations running
-     * tasks and unsettled executions own. Mutators answer whether anything
-     * changed; events are emitted here only then.
+     * scope), drain mode, paused repositories, the conversations running
+     * tasks and unsettled executions own, and the active implement-plan chain
+     * gate (with its PR progress) for each repository. Mutators answer
+     * whether anything changed; events are emitted here only then.
      */
     private readonly state = new NativeTaskQueueState();
     /** Callbacks waiting for the queue to become idle */
@@ -76,8 +77,6 @@ export class TaskQueueManager extends EventEmitter {
     private readonly options: Required<Omit<TaskQueueManagerOptions, 'getTaskRepoId' | 'isExclusive'>>;
     /** Per-repo pause reason (present when paused due to task failure). */
     private pauseReasons = new Map<string, PauseReason>();
-    /** Active implement-plan chain gate for each repository. */
-    private repoGates = new Map<string, RepoGateState>();
     /** Function to extract repo ID from a task (injected) */
     private readonly getTaskRepoId?: (task: QueuedTask) => string | undefined;
     /** Optional function to classify a task as exclusive (for non-exclusive fast-path insertion) */
@@ -144,7 +143,7 @@ export class TaskQueueManager extends EventEmitter {
                 head.config = { ...head.config, processPredecessorId: task.id };
             }
         }
-        const hadGate = repoId !== undefined && this.repoGates.has(repoId);
+        const hadGate = repoId !== undefined && this.state.hasRepoGate(repoId);
         this.insertTask(task);
         try {
             this.activateGateFromTask(task);
@@ -154,8 +153,8 @@ export class TaskQueueManager extends EventEmitter {
             this.queue = this.queue.filter(item => item !== task);
             for (const [successor, config] of successors) successor.config = config;
             const releasedGate = repoId !== undefined && !hadGate
-                && this.repoGates.get(repoId)?.implementTaskId === task.id;
-            if (releasedGate) this.repoGates.delete(repoId);
+                && this.state.repoGate(repoId)?.implementTaskId === task.id;
+            if (releasedGate) this.state.releaseRepoGate(repoId);
             const errors: unknown[] = [admissionError];
             const rollbackEvents: QueueChangeType[] = ['removed'];
             if (releasedGate) rollbackEvents.push('repo-gate-released');
@@ -188,7 +187,7 @@ export class TaskQueueManager extends EventEmitter {
             return undefined;
         }
 
-        const index = this.state.pickNext(this.projectQueue(), this.gates(), 'dequeue', Date.now());
+        const index = this.state.pickNext(this.projectQueue(), 'dequeue', Date.now());
         if (index === undefined) {
             return undefined;
         }
@@ -217,7 +216,7 @@ export class TaskQueueManager extends EventEmitter {
         // A queue-wide cooldown holds everything back, like a pause; an
         // autopilot cooldown holds only autopilot/ralph work, so ask and
         // script tasks queued behind it keep flowing.
-        const index = this.state.pickNext(this.projectQueue(), this.gates(), 'peek', Date.now());
+        const index = this.state.pickNext(this.projectQueue(), 'peek', Date.now());
         return index === undefined ? undefined : this.queue[index];
     }
 
@@ -1131,13 +1130,12 @@ export class TaskQueueManager extends EventEmitter {
 
     /** Return the active implement-plan chain gate for a repository. */
     getRepoGate(repoId: string): RepoGateState | undefined {
-        const gate = this.repoGates.get(repoId);
-        return gate ? { ...gate } : undefined;
+        return this.state.repoGate(repoId);
     }
 
     /** Return all active repository gates. */
     getRepoGates(): Map<string, RepoGateState> {
-        return new Map(Array.from(this.repoGates, ([repoId, gate]) => [repoId, { ...gate }]));
+        return this.state.repoGates();
     }
 
     /**
@@ -1145,7 +1143,7 @@ export class TaskQueueManager extends EventEmitter {
      * persistence event.
      */
     restoreRepoGate(repoId: string, gate: RepoGateState): void {
-        this.repoGates.set(repoId, { ...gate });
+        this.state.restoreRepoGate(repoId, gate);
     }
 
     /** Record the checkout HEAD observed immediately before the implement task. */
@@ -1169,11 +1167,7 @@ export class TaskQueueManager extends EventEmitter {
         chainId: string,
         submission: Pick<RepoGateState, 'submissionStatus' | 'prUrl' | 'prNumber' | 'reason'>,
     ): boolean {
-        const gate = this.repoGates.get(repoId);
-        if (!gate || gate.chainId !== chainId) {
-            return false;
-        }
-        return this.updateRepoGate(repoId, chainId, gate.implementTaskId, submission);
+        return this.updateRepoGate(repoId, chainId, undefined, submission);
     }
 
     /**
@@ -1182,12 +1176,11 @@ export class TaskQueueManager extends EventEmitter {
      * Supplying chainId prevents a stale watcher from releasing a newer gate.
      */
     releaseRepoGate(repoId: string, chainId?: string): boolean {
-        const active = this.repoGates.get(repoId);
-        if (!active || (chainId !== undefined && active.chainId !== chainId)) {
+        const active = this.state.releaseRepoGate(repoId, chainId);
+        if (!active) {
             return false;
         }
 
-        this.repoGates.delete(repoId);
         this.emitChange('repo-gate-released');
         this.emit('repo-gate-released', repoId, active);
 
@@ -1358,9 +1351,9 @@ export class TaskQueueManager extends EventEmitter {
         this.queue = [];
         this.running.clear();
         this.history = [];
-        // Pause reasons are left as they were, as before the state moved.
+        // Pause reasons are left as they were, as before the state moved; the
+        // state's reset clears the repository gates.
         this.state.reset();
-        this.repoGates.clear();
         // Resolve any pending idle waiters since there's nothing left
         const resolvers = this.idleResolvers;
         this.idleResolvers = [];
@@ -1395,29 +1388,33 @@ export class TaskQueueManager extends EventEmitter {
     private activateGateFromTask(task: QueuedTask): void {
         const chainId = task.config?.prGate?.chainId;
         const repoId = this.resolveTaskRepoId(task);
-        if (!chainId || !repoId || this.repoGates.has(repoId)) {
+        if (typeof chainId !== 'string' || typeof repoId !== 'string') {
             return;
         }
-
-        const gate = { chainId, implementTaskId: task.id };
-        this.repoGates.set(repoId, gate);
+        const gate = this.state.activateRepoGate(repoId, chainId, task.id);
+        if (!gate) {
+            return;
+        }
         this.emitChange('repo-gate-activated');
         this.emit('repo-gate-activated', repoId, gate);
     }
 
+    /**
+     * Merge `updates` (like `Object.assign`) into the gate when it is
+     * `chainId`'s and, given `implementTaskId`, that task's.
+     */
     private updateRepoGate(
         repoId: string,
         chainId: string,
-        implementTaskId: string,
-        updates: Partial<RepoGateState>,
+        implementTaskId: string | undefined,
+        updates: Partial<Omit<RepoGateState, 'chainId' | 'implementTaskId'>>,
     ): boolean {
-        const gate = this.repoGates.get(repoId);
-        if (!gate || gate.chainId !== chainId || gate.implementTaskId !== implementTaskId) {
+        const gate = this.state.updateRepoGate(repoId, chainId, implementTaskId, updates);
+        if (!gate) {
             return false;
         }
-        Object.assign(gate, updates);
         this.emitChange('repo-gate-updated');
-        this.emit('repo-gate-updated', repoId, { ...gate });
+        this.emit('repo-gate-updated', repoId, gate);
         return true;
     }
 
@@ -1483,11 +1480,6 @@ export class TaskQueueManager extends EventEmitter {
 
     private projectQueue(): NativeQueueSchedulerEntry[] {
         return this.queue.map(item => this.project(item));
-    }
-
-    /** The active repository gates, as a pick reads them. */
-    private gates(): NativeQueueGate[] {
-        return Array.from(this.repoGates, ([repoId, gate]) => ({ repoId, chainId: gate.chainId }));
     }
 
     /**

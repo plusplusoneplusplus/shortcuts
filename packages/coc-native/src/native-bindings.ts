@@ -355,16 +355,16 @@ export declare class NativeTaskGroupStoreHandle {
 
 /**
  * The scheduling state of one task queue: pauses, cooldowns, drain mode,
- * paused repositories and busy conversations. Task objects, gate records and
- * pause reasons stay with the manager.
+ * paused repositories, busy conversations and repository gates. Task
+ * objects and pause reasons stay with the manager.
  */
 export declare class NativeTaskQueueStateHandle {
   constructor()
   /** Everything the state holds. */
   snapshot(): QueueStateSnapshot
-  /** Replace everything with `snapshot`. */
+  /** Replace the scheduling state with `snapshot`; the gates stay. */
   restore(snapshot: QueueStateSnapshot): void
-  /** Back to a fresh queue's state. */
+  /** Back to a fresh queue's state, gates included. */
   reset(): void
   /** Pause the queue, until `until` when finite. Whether anything changed. */
   pause(until?: number | undefined | null): boolean
@@ -419,9 +419,35 @@ export declare class NativeTaskQueueStateHandle {
   endExecution(taskId: string): void
   /**
    * The index of the item that runs next, or `null`. `mode` is `peek` or
-   * `dequeue`; `repoGates` are the active implement-plan gates.
+   * `dequeue`; the state's gates hold back other chains' tasks.
    */
-  pickNext(queue: Array<QueueSchedulerEntry>, repoGates: Array<QueueSchedulerGate>, mode: string, now: number): number | null
+  pickNext(queue: Array<QueueSchedulerEntry>, mode: string, now: number): number | null
+  /** A copy of the repository's gate, or `null`. */
+  repoGate(repoId: string): RepoGateRecord | null
+  hasRepoGate(repoId: string): boolean
+  /** Every gate, in activation order. */
+  repoGates(): Array<RepoGateEntry>
+  /**
+   * Put a persisted gate in place; a repository that has one keeps its
+   * position.
+   */
+  restoreRepoGate(repoId: string, gate: RepoGateRecord): void
+  /**
+   * Gate the repository for `chainId`, unless it has a gate or an id is
+   * empty. The new gate, or `null`.
+   */
+  activateRepoGate(repoId: string, chainId: string, implementTaskId: string): RepoGateRecord | null
+  /**
+   * Merge `update` into the gate when it is `chainId`'s and, given
+   * `implementTaskId`, that task's. The merged gate, or `null` when none
+   * matched.
+   */
+  updateRepoGate(repoId: string, chainId: string, implementTaskId: string | undefined | null, update: RepoGateUpdateRecord): RepoGateRecord | null
+  /**
+   * Remove the repository's gate if `chainId` (when given) is its chain.
+   * The released gate, or `null`.
+   */
+  releaseRepoGate(repoId: string, chainId?: string | undefined | null): RepoGateRecord | null
   /** Which timed pauses and freezes expired by `now`. Nothing is applied. */
   sweep(queue: Array<QueueSchedulerEntry>, now: number): QueueSchedulerSweep
 }
@@ -2399,6 +2425,56 @@ export declare function readSkillFolder(installPath: string): Promise<string>
  * in the parent's `.order.json` with it.
  */
 export declare function renameNotesEntry(root: string, oldPath: string, newPath: string, options: NotesEntryOptions): Promise<NotesRenameResult>
+
+/** One repository's gate. */
+export interface RepoGateEntry {
+  repoId: string
+  gate: RepoGateRecord
+}
+
+/**
+ * A repository gate: forge's `RepoGateState` (`PrGateChainMetadata` plus
+ * the implement task). `keys` lists the object's own keys in order; a key
+ * may be listed without a value, as one assigned `undefined` is.
+ */
+export interface RepoGateRecord {
+  keys: Array<string>
+  chainId: string
+  /** The chain's first task, whose execution defines the PR commit range. */
+  implementTaskId: string
+  implementProcessId?: string
+  /** `pr-submit` for the server-created PR-submit task. */
+  taskKind?: string
+  baselineSha?: string
+  endSha?: string
+  commitShas?: Array<string>
+  /** `commits-recorded` or `no-commits`. */
+  outcome?: string
+  /** `pending`, `submitted` or `failed`. */
+  submissionStatus?: string
+  prUrl?: string
+  prNumber?: number
+  reason?: string
+}
+
+/**
+ * A partial gate merged like `Object.assign`: the keys it names, in order,
+ * and their values; a named key without a value clears the field. The chain
+ * and implement task are not updated.
+ */
+export interface RepoGateUpdateRecord {
+  keys: Array<string>
+  implementProcessId?: string
+  taskKind?: string
+  baselineSha?: string
+  endSha?: string
+  commitShas?: Array<string>
+  outcome?: string
+  submissionStatus?: string
+  prUrl?: string
+  prNumber?: number
+  reason?: string
+}
 
 /** Listing options; `maxEntries` caps each directory (or the file walk). */
 export interface RepoListOptions {
