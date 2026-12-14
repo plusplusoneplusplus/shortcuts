@@ -25,6 +25,24 @@ export default {
   darkMode: 'class',
   theme: {
     extend: {
+      // The CoC icon's blue-violet is the accent everywhere (the iOS app uses
+      // the same #5B4BDB light / #8577F5 dark), so Tailwind's blue scale is
+      // remapped onto it: every blue-* utility follows the brand.
+      colors: {
+        blue: {
+          50: '#f2f1fd',
+          100: '#e5e2fb',
+          200: '#cdc7f8',
+          300: '#aea5f5',
+          400: '#8577f5',
+          500: '#6c5ee6',
+          600: '#5b4bdb',
+          700: '#4a3bcc',
+          800: '#3d31a6',
+          900: '#2f2780',
+          950: '#1d1852',
+        },
+      },
       screens: {
         'sm': '640px',
         'md': '768px',

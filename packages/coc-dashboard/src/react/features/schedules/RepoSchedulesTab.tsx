@@ -263,7 +263,7 @@ export function RepoSchedulesTab({ workspaceId }: RepoSchedulesTabProps) {
                     <div className="flex-1 flex flex-col overflow-hidden" data-testid="schedules-detail-panel">
                         <div className="flex items-center gap-2 px-3 py-2 border-b border-[#e0e0e0] dark:border-[#3c3c3c] flex-shrink-0">
                             <button
-                                className="text-xs text-[#0078d4] flex items-center gap-1 hover:underline"
+                                className="text-xs text-[#5b4bdb] flex items-center gap-1 hover:underline"
                                 onClick={() => setMobileShowDetail(false)}
                                 data-testid="schedules-back-btn"
                             >
@@ -296,7 +296,7 @@ export function RepoSchedulesTab({ workspaceId }: RepoSchedulesTabProps) {
 
             {/* Resize handle */}
             <div
-                className="flex items-center justify-center w-1 cursor-col-resize hover:bg-[#007acc]/30 active:bg-[#007acc]/50 transition-colors flex-shrink-0"
+                className="flex items-center justify-center w-1 cursor-col-resize hover:bg-[#5b4bdb]/30 active:bg-[#5b4bdb]/50 transition-colors flex-shrink-0"
                 onMouseDown={handleMouseDown}
                 onTouchStart={handleTouchStart}
                 data-testid="schedules-resize-handle"

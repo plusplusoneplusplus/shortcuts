@@ -1183,7 +1183,7 @@ export function NotesSidebar({ workspaceId, selectedPath, onSelectPage, onNoteRe
                         placeholder="Search notes"
                         value={searchQuery}
                         onChange={(e) => setSearchQuery(e.target.value)}
-                        className="w-full h-7 pl-7 pr-2 rounded-md border border-[#d0d7de] dark:border-[#3c3c3c] bg-white dark:bg-[#1e1e1e] text-[13px] text-[#1f2328] dark:text-[#cccccc] outline-none focus:border-[#0969da] dark:focus:border-[#3794ff] focus:shadow-[0_0_0_3px_rgba(9,105,218,0.18)]"
+                        className="w-full h-7 pl-7 pr-2 rounded-md border border-[#d0d7de] dark:border-[#3c3c3c] bg-white dark:bg-[#1e1e1e] text-[13px] text-[#1f2328] dark:text-[#cccccc] outline-none focus:border-[#5b4bdb] dark:focus:border-[#8577f5] focus:shadow-[0_0_0_3px_rgba(9,105,218,0.18)]"
                         aria-label="Search notes"
                         data-testid="notes-search-input"
                     />
@@ -1197,7 +1197,7 @@ export function NotesSidebar({ workspaceId, selectedPath, onSelectPage, onNoteRe
             >
                 {updatedCount > 0 && (
                     <span
-                        className="inline-flex items-center gap-1 min-h-[18px] px-1.5 rounded-full border border-[#b6e3ff] dark:border-[#3a567e] bg-[#ddf4ff] dark:bg-[#0a3b66]/40 text-[#0969da] dark:text-[#79c0ff] text-[12px] whitespace-nowrap"
+                        className="inline-flex items-center gap-1 min-h-[18px] px-1.5 rounded-full border border-[#cdc7f8] dark:border-[#3a567e] bg-[#eeecfc] dark:bg-[#0a3b66]/40 text-[#5b4bdb] dark:text-[#79c0ff] text-[12px] whitespace-nowrap"
                         data-testid="notes-updated-pill"
                     >
                         {updatedCount} updated

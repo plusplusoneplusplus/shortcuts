@@ -77,7 +77,7 @@ export function RunHistoryList({ runs: initialRuns, scheduleId, wsId, onRunNow, 
                     Run History{history.length > 0 ? ` (${history.length})` : ''}
                 </span>
                 <button
-                    className="text-[11px] text-[#0969da] dark:text-[#4fc3f7] hover:underline disabled:opacity-50 flex items-center gap-1"
+                    className="text-[11px] text-[#5b4bdb] dark:text-[#4fc3f7] hover:underline disabled:opacity-50 flex items-center gap-1"
                     onClick={refreshHistory}
                     disabled={refreshing}
                     aria-label="Refresh run history"
@@ -91,7 +91,7 @@ export function RunHistoryList({ runs: initialRuns, scheduleId, wsId, onRunNow, 
                 <div className="px-4 py-5 text-center text-[11px] text-[#656d76] dark:text-[#848484]" data-testid="no-runs-empty">
                     No runs yet —{' '}
                     <button
-                        className="text-[#0969da] dark:text-[#4fc3f7] hover:underline"
+                        className="text-[#5b4bdb] dark:text-[#4fc3f7] hover:underline"
                         onClick={() => onRunNow(scheduleId)}
                         disabled={isRunning}
                         aria-label="Run this schedule"
@@ -114,7 +114,7 @@ export function RunHistoryList({ runs: initialRuns, scheduleId, wsId, onRunNow, 
                                             : run.status === 'failed'
                                                 ? <span className="inline-block w-2 h-2 rounded-full bg-[#cf222e] dark:bg-[#f85149]" />
                                                 : run.status === 'running'
-                                                    ? <span className="inline-block w-3 h-3 border-2 border-[#0969da] border-t-transparent rounded-full animate-spin" aria-label="Running" />
+                                                    ? <span className="inline-block w-3 h-3 border-2 border-[#5b4bdb] border-t-transparent rounded-full animate-spin" aria-label="Running" />
                                                     : <span className="inline-block w-2 h-2 rounded-full bg-[#9a6700] dark:bg-amber-300" />}
                                     </span>
                                     {/* Start time */}
@@ -151,7 +151,7 @@ export function RunHistoryList({ runs: initialRuns, scheduleId, wsId, onRunNow, 
                                     <span className="flex justify-end flex-shrink-0 mt-[1px] min-w-[60px]">
                                         {hasOutput ? (
                                             <button
-                                                className="text-[11px] text-[#0969da] dark:text-[#4fc3f7] hover:underline select-none leading-tight"
+                                                className="text-[11px] text-[#5b4bdb] dark:text-[#4fc3f7] hover:underline select-none leading-tight"
                                                 onClick={() => setShowOutputId(isExpanded ? null : run.id)}
                                                 aria-expanded={isExpanded}
                                                 aria-label={isExpanded ? 'Hide output' : 'Show output'}
@@ -164,7 +164,7 @@ export function RunHistoryList({ runs: initialRuns, scheduleId, wsId, onRunNow, 
                                     <span className="flex justify-center flex-shrink-0 mt-[1px] w-4">
                                         {run.processId ? (
                                             <button
-                                                className="text-[#0969da] dark:text-[#4fc3f7] hover:text-[#0550ae] leading-none"
+                                                className="text-[#5b4bdb] dark:text-[#4fc3f7] hover:text-[#4a3bcc] leading-none"
                                                 title="Go to activity"
                                                 aria-label="Go to activity"
                                                 data-testid={`activity-link-${run.id}`}
@@ -188,7 +188,7 @@ export function RunHistoryList({ runs: initialRuns, scheduleId, wsId, onRunNow, 
                     })}
                     {hasMore && (
                         <button
-                            className="px-4 py-2 text-[11px] text-[#0969da] dark:text-[#4fc3f7] hover:underline text-left"
+                            className="px-4 py-2 text-[11px] text-[#5b4bdb] dark:text-[#4fc3f7] hover:underline text-left"
                             onClick={() => setHistoryPage(p => p + 1)}
                             data-testid="load-more-history"
                         >

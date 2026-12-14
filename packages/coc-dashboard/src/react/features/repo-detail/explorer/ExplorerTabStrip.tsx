@@ -233,9 +233,9 @@ export function ExplorerTabStrip({
                                 'group relative flex items-center gap-1.5 flex-shrink-0 min-w-0 max-w-[180px] h-9 px-3',
                                 'cursor-pointer select-none border-r border-[#e0e0e0] dark:border-[#3c3c3c]',
                                 'text-xs whitespace-nowrap',
-                                'focus:outline-none focus-visible:ring-1 focus-visible:ring-inset focus-visible:ring-[#0078d4] dark:focus-visible:ring-[#3794ff]',
+                                'focus:outline-none focus-visible:ring-1 focus-visible:ring-inset focus-visible:ring-[#5b4bdb] dark:focus-visible:ring-[#8577f5]',
                                 isActive
-                                    ? 'bg-white dark:bg-[#1e1e1e] text-[#1e1e1e] dark:text-[#ffffff] border-b-2 border-b-[#0078d4] dark:border-b-[#3794ff]'
+                                    ? 'bg-white dark:bg-[#1e1e1e] text-[#1e1e1e] dark:text-[#ffffff] border-b-2 border-b-[#5b4bdb] dark:border-b-[#8577f5]'
                                     : 'bg-[#ececec] dark:bg-[#2d2d2d] text-[#616161] dark:text-[#969696] hover:bg-[#e4e4e4] dark:hover:bg-[#333333]',
                                 draggingId === tab.id && 'opacity-50',
                             )}

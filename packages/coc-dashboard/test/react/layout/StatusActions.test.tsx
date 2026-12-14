@@ -177,7 +177,7 @@ describe('StatusActions — sidebar variant', () => {
     it('highlights admin while in the admin shell', () => {
         mockActiveTab = 'logs';
         render(<StatusActions variant="sidebar" />);
-        expect(screen.getByTestId('sidebar-admin-toggle').className).toContain('bg-[#0078d4]');
+        expect(screen.getByTestId('sidebar-admin-toggle').className).toContain('bg-[#5b4bdb]');
     });
 
     it('exposes the backend endpoint and port in the docked connection tooltip', () => {

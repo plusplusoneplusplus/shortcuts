@@ -56,7 +56,7 @@ export function RepoCard({ repo, isSelected, inGroup, onClick }: RepoCardProps) 
             className={cn(
                 'repo-item p-1.5',
                 inGroup && 'ml-4',
-                isSelected && 'ring-2 ring-[#0078d4] dark:ring-[#3794ff]'
+                isSelected && 'ring-2 ring-[#5b4bdb] dark:ring-[#8577f5]'
             )}
         >
             {/* Line 1 — identity: dot + name + branch badge + task count */}

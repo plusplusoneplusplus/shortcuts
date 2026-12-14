@@ -84,7 +84,7 @@ function isVirtualWorkspaceId(workspaceId: string): boolean {
 }
 
 const STATUS_DOT: Record<string, string> = {
-    running:   'bg-[#3794ff]',
+    running:   'bg-[#8577f5]',
     completed: 'bg-[#1f883d] dark:bg-[#3fb950]',
     failed:    'bg-[#cf222e] dark:bg-[#f85149]',
     cancelled: 'bg-[#848484]',
@@ -438,7 +438,7 @@ export function RepoSettingsTab({ workspaceId, repo, dockStatusFooter = false, n
                             <SectionCard label="Description" testId="info-description-card">
                                 <textarea
                                     id="repo-description-textarea"
-                                    className="w-full text-[12.5px] text-[#1f2328] dark:text-[#e6edf3] bg-transparent border border-[#d8dee4] dark:border-[#3c3c3c] rounded-md px-3 py-2 resize-none focus:outline-none focus:border-[#0969da] dark:focus:border-[#3794ff]"
+                                    className="w-full text-[12.5px] text-[#1f2328] dark:text-[#e6edf3] bg-transparent border border-[#d8dee4] dark:border-[#3c3c3c] rounded-md px-3 py-2 resize-none focus:outline-none focus:border-[#5b4bdb] dark:focus:border-[#8577f5]"
                                     rows={3}
                                     placeholder="Add a description for this repo…"
                                     value={desc}
@@ -467,7 +467,7 @@ export function RepoSettingsTab({ workspaceId, repo, dockStatusFooter = false, n
                                     `md:flex` restores the single desktop row. */}
                                 <div className="grid grid-cols-2 gap-2.5 md:flex">
                                     <StatCard value={repo.taskCount || 0} label="Plans" testId="info-stat-plans" />
-                                    <StatCard value={stats.running} label="Running" dotClass="bg-[#0969da] dark:bg-[#3794ff]" testId="info-stat-running" />
+                                    <StatCard value={stats.running} label="Running" dotClass="bg-[#5b4bdb] dark:bg-[#8577f5]" testId="info-stat-running" />
                                     <StatCard value={stats.success} label="Completed" dotClass="bg-[#1f883d] dark:bg-[#3fb950]" testId="info-stat-completed" />
                                     <StatCard value={stats.failed} label="Failed" dotClass="bg-[#cf222e] dark:bg-[#f85149]" testId="info-stat-failed" />
                                 </div>

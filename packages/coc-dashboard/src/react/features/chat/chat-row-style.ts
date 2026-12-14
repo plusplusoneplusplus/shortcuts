@@ -22,8 +22,8 @@ export const CHAT_ROW_LAYOUT_CLASSES = cn(
 
 /** Selected (open) row highlight, excluding multi-select. */
 export const CHAT_ROW_SELECTED_CLASSES = cn(
-    'bg-[#0078d4]/[0.08] dark:bg-[#3794ff]/[0.10] ring-2 ring-[#0078d4]/40 dark:ring-[#3794ff]/40',
-    'before:content-[""] before:absolute before:left-0 before:top-0 before:bottom-0 before:w-[2px] before:bg-[#0078d4] dark:before:bg-[#3794ff]',
+    'bg-[#5b4bdb]/[0.08] dark:bg-[#8577f5]/[0.10] ring-2 ring-[#5b4bdb]/40 dark:ring-[#8577f5]/40',
+    'before:content-[""] before:absolute before:left-0 before:top-0 before:bottom-0 before:w-[2px] before:bg-[#5b4bdb] dark:before:bg-[#8577f5]',
 );
 
 /**
@@ -62,7 +62,7 @@ export function getChatRowDotClasses({ isRunning, isQueued, isFailed, isAwaiting
         'w-2 h-2 rounded-full justify-self-center transition-shadow',
         isRunning && isAwaitingInput && 'bg-amber-500 dark:bg-amber-400 shadow-[0_0_0_3px_rgba(245,158,11,0.28)]',
         isRunning && !isAwaitingInput && getProviderDotClasses(provider),
-        isRunning && !isAwaitingInput && 'animate-pulse shadow-[0_0_0_3px_rgba(0,120,212,0.22)]',
+        isRunning && !isAwaitingInput && 'animate-pulse shadow-[0_0_0_3px_rgba(91,75,219,0.22)]',
         !isRunning && isFailed && 'bg-red-500 shadow-[0_0_0_2px_rgba(239,68,68,0.20)]',
         !isRunning && isQueued && !isFailed && 'bg-[#dcdcdc] dark:bg-[#6b6b6b]',
         !isRunning && !isQueued && !isFailed && 'bg-[#bbbbbb] dark:bg-[#5c5c5c]',

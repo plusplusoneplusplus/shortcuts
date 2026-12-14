@@ -16,7 +16,7 @@ export function CommitMobileSelectionBar({ selectedCount, onClear, onActions }: 
         >
             <button
                 type="button"
-                className="w-7 h-7 rounded text-sm text-[#616161] dark:text-[#ccc] hover:bg-[#dbeafe] dark:hover:bg-[#243447]"
+                className="w-7 h-7 rounded text-sm text-[#616161] dark:text-[#ccc] hover:bg-[#e5e2fb] dark:hover:bg-[#243447]"
                 aria-label="Clear commit selection"
                 onClick={onClear}
                 data-testid="commit-mobile-selection-cancel"
@@ -28,7 +28,7 @@ export function CommitMobileSelectionBar({ selectedCount, onClear, onActions }: 
             </span>
             <button
                 type="button"
-                className="ml-auto px-2.5 py-1.5 rounded text-xs font-medium text-[#0078d4] dark:text-[#3794ff] hover:bg-[#dbeafe] dark:hover:bg-[#243447]"
+                className="ml-auto px-2.5 py-1.5 rounded text-xs font-medium text-[#5b4bdb] dark:text-[#8577f5] hover:bg-[#e5e2fb] dark:hover:bg-[#243447]"
                 onClick={onActions}
                 data-testid="commit-mobile-selection-actions"
             >

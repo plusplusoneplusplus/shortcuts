@@ -158,7 +158,7 @@ function DraftAnswer({ text }: { text: string }) {
     const long = text.split('\n').length > 6;
     return <>
         <pre className="whitespace-pre-wrap break-words font-[inherit]" style={!expanded && long ? { maxHeight: '9em', overflow: 'hidden' } : undefined}>{text}</pre>
-        {long && <button type="button" className="text-xs text-[#0078d4] hover:underline" aria-expanded={expanded}
+        {long && <button type="button" className="text-xs text-[#5b4bdb] hover:underline" aria-expanded={expanded}
             onClick={() => setExpanded(value => !value)}>{expanded ? 'Show less' : 'Show more'}</button>}
     </>;
 }
@@ -182,14 +182,14 @@ export function AskUserHistoryCard({ toolCall }: { toolCall: AskUserHistoryToolC
 
     return (
         <div
-            className="mx-0 my-1.5 rounded-md border border-[#0078d4]/25 bg-[#f8fbff] dark:bg-[#17202b] px-2.5 py-2 shadow-sm"
+            className="mx-0 my-1.5 rounded-md border border-[#5b4bdb]/25 bg-[#f8fbff] dark:bg-[#17202b] px-2.5 py-2 shadow-sm"
             data-testid="ask-user-history-card"
         >
             <div className="flex items-center gap-2 mb-1.5">
-                <span className="text-xs font-semibold text-[#0969da] dark:text-[#79c0ff]" aria-hidden="true">Q</span>
+                <span className="text-xs font-semibold text-[#5b4bdb] dark:text-[#79c0ff]" aria-hidden="true">Q</span>
                 <p className="text-xs font-semibold text-[#1e1e1e] dark:text-[#e0e0e0]">Asked user</p>
                 <span
-                    className="rounded-full bg-[#dbeafe] dark:bg-[#17324d] px-2 py-0.5 text-[10px] font-medium uppercase tracking-wide text-[#0969da] dark:text-[#79c0ff]"
+                    className="rounded-full bg-[#e5e2fb] dark:bg-[#17324d] px-2 py-0.5 text-[10px] font-medium uppercase tracking-wide text-[#5b4bdb] dark:text-[#79c0ff]"
                     data-testid="ask-user-history-status"
                 >
                     {statusLabel}
@@ -229,7 +229,7 @@ export function AskUserHistoryCard({ toolCall }: { toolCall: AskUserHistoryToolC
                                     {question.options.map(option => (
                                         <span
                                             key={option.value}
-                                            className={`rounded-full border border-[#d4d4d4] dark:border-[#3e3e3e] px-1.5 py-0 text-[11px] leading-5 text-[#4b5563] dark:text-[#b8b8b8]${chosen.has(option.value) ? ' bg-[#0078d4]/10' : ''}`}
+                                            className={`rounded-full border border-[#d4d4d4] dark:border-[#3e3e3e] px-1.5 py-0 text-[11px] leading-5 text-[#4b5563] dark:text-[#b8b8b8]${chosen.has(option.value) ? ' bg-[#5b4bdb]/10' : ''}`}
                                             title={option.description}
                                         >
                                             <AskUserMarkdown inline markdown={option.label} />
@@ -250,7 +250,7 @@ export function AskUserHistoryCard({ toolCall }: { toolCall: AskUserHistoryToolC
                                 <div className="min-w-0 whitespace-pre-wrap break-words text-[#1e1e1e] dark:text-[#cccccc]">
                                     {question.type === 'textarea' && !skipped && !deferred && typeof answer?.answer === 'string' ? (
                                         <>
-                                            {typeof answer.edited === 'boolean' && <span className="inline-block rounded-full bg-[#0078d4]/10 px-2 text-[11px]">{answer.edited ? 'Edited' : 'Sent as drafted'}</span>}
+                                            {typeof answer.edited === 'boolean' && <span className="inline-block rounded-full bg-[#5b4bdb]/10 px-2 text-[11px]">{answer.edited ? 'Edited' : 'Sent as drafted'}</span>}
                                             <DraftAnswer text={answer.answer} />
                                         </>
                                     ) : <span>{skipped ? 'Question skipped' : deferred ? 'Need more context' : formatAnswer(question, answer?.answer)}</span>}

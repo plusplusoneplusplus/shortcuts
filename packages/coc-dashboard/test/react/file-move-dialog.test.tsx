@@ -122,7 +122,7 @@ describe('FileMoveDialog — selection and confirm', () => {
         const feature2 = screen.getByTestId('file-move-dest-feature2');
         fireEvent.click(feature2);
         // Selected item gets the highlight class
-        expect(feature2.className).toContain('bg-[#0066b8]/10');
+        expect(feature2.className).toContain('bg-[#4a3bcc]/10');
     });
 
     it('confirm calls onConfirm with the selected relativePath', async () => {

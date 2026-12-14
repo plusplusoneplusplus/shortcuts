@@ -525,7 +525,7 @@ export function FileDiffPanel({
                     {onBack && (
                         <button
                             onClick={onBack}
-                            className="text-xs text-[#0078d4] dark:text-[#3794ff] hover:underline flex-shrink-0"
+                            className="text-xs text-[#5b4bdb] dark:text-[#8577f5] hover:underline flex-shrink-0"
                             data-testid={backTestId}
                         >
                             ← {backLabel}
@@ -535,7 +535,7 @@ export function FileDiffPanel({
                         <button
                             type="button"
                             onClick={goBackFromDefinition}
-                            className="flex-shrink-0 max-w-[16rem] truncate rounded border border-[#0078d4]/40 px-1.5 text-[10px] text-[#0078d4] dark:text-[#3794ff] hover:bg-[#0078d4]/10"
+                            className="flex-shrink-0 max-w-[16rem] truncate rounded border border-[#5b4bdb]/40 px-1.5 text-[10px] text-[#5b4bdb] dark:text-[#8577f5] hover:bg-[#5b4bdb]/10"
                             title="Back to where go to definition started (Alt+←)"
                             data-testid="diff-definition-back-chip"
                         >
@@ -577,7 +577,7 @@ export function FileDiffPanel({
                             title={fullContextMode ? 'Switch to hunk-only diff' : 'Show full-file context'}
                             className={
                                 fullContextMode
-                                    ? 'inline-flex h-6 items-center gap-1 rounded border border-[#0078d4] bg-[#ddeeff] px-2 text-[11px] font-medium text-[#005a9e] hover:bg-[#cce0ff] dark:border-[#3794ff] dark:bg-[#1e3a5f] dark:text-[#79c0ff] dark:hover:bg-[#1e4a7a]'
+                                    ? 'inline-flex h-6 items-center gap-1 rounded border border-[#5b4bdb] bg-[#ddeeff] px-2 text-[11px] font-medium text-[#4a3bcc] hover:bg-[#cce0ff] dark:border-[#8577f5] dark:bg-[#2b2752] dark:text-[#79c0ff] dark:hover:bg-[#1e4a7a]'
                                     : 'inline-flex h-6 items-center gap-1 rounded border border-gray-300 bg-white px-2 text-[11px] font-medium text-gray-600 hover:bg-gray-50 dark:border-gray-600 dark:bg-gray-800 dark:text-gray-300 dark:hover:bg-gray-700'
                             }
                             data-testid="full-context-toggle-btn"
@@ -774,7 +774,7 @@ export function FileDiffPanel({
                                         {totalLines.toLocaleString()} lines).
                                     </span>
                                     <button
-                                        className="text-[#0366d6] dark:text-[#58a6ff] underline hover:no-underline font-medium"
+                                        className="text-[#0366d6] dark:text-[#8577f5] underline hover:no-underline font-medium"
                                         onClick={requestFullDiff}
                                         data-testid="load-full-diff-btn"
                                     >

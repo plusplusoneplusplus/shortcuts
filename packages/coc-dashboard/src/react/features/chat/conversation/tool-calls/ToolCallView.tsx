@@ -178,7 +178,7 @@ export function ToolCallView({
             availableResponseBytes={outputView.availableResponseBytes} onClose={closeOutput} returnFocusRef={outputReturnFocusRef} />
     ) : null;
     const outputButton = model.isShellLike ? <button type="button"
-        className="shrink-0 text-[11px] text-[#0078d4] dark:text-[#3794ff] underline"
+        className="shrink-0 text-[11px] text-[#5b4bdb] dark:text-[#8577f5] underline"
         aria-label="Show available command output" title="Show available command output"
         onClick={e => { e.stopPropagation(); showShellOutput(); }}>Output</button> : null;
 
@@ -304,7 +304,7 @@ export function ToolCallView({
                     {(isMobile || name === 'browser') && hasHoverResult && (
                         <button
                             type="button"
-                            className="text-[#9aa0a6] hover:text-[#0969da] dark:hover:text-[#79c0ff] shrink-0 text-[11px]"
+                            className="text-[#9aa0a6] hover:text-[#5b4bdb] dark:hover:text-[#79c0ff] shrink-0 text-[11px]"
                             aria-label="Preview result"
                             title="Preview result"
                             data-testid="mobile-preview-btn"
@@ -379,7 +379,7 @@ export function ToolCallView({
                         {subtoolsCollapsed ? '▶' : '▼'}
                     </button>
                 )}
-                <span className="tool-call-name font-medium text-[#0078d4] dark:text-[#3794ff]">{model.displayName}</span>
+                <span className="tool-call-name font-medium text-[#5b4bdb] dark:text-[#8577f5]">{model.displayName}</span>
                 {model.summary && (
                     <span
                         className={cn('text-[#848484] min-w-0', isMobile ? 'truncate max-w-[40vw]' : 'break-all', summaryIsPath && 'file-path-link')}
@@ -402,7 +402,7 @@ export function ToolCallView({
                 {isMobile && hasHoverResult && (
                     <button
                         type="button"
-                        className={cn('text-[#848484] hover:text-[#0078d4] dark:hover:text-[#3794ff] shrink-0',
+                        className={cn('text-[#848484] hover:text-[#5b4bdb] dark:hover:text-[#8577f5] shrink-0',
                             !model.duration && !model.responseSize && 'ml-auto')}
                         aria-label="Preview result"
                         title="Preview result"

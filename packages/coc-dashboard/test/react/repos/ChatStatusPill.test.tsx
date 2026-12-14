@@ -58,7 +58,7 @@ describe('ChatStatusPill', () => {
         const { container } = render(<ChatStatusPill status="running" data-testid="pill" />);
         const pill = screen.getByTestId('pill');
         // The pill border + bg should use the accent palette
-        expect(pill.className).toContain('text-[#0078d4]');
+        expect(pill.className).toContain('text-[#5b4bdb]');
         // The first child span is the dot — it should pulse
         const dot = container.querySelector('[aria-hidden="true"]');
         expect(dot?.className).toContain('animate-pulse');

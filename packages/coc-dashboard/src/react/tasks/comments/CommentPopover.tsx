@@ -88,7 +88,7 @@ export function CommentPopover({
         <>
             {/* Header: status dot + category + author + time + close */}
             <div className="flex items-center gap-1.5">
-                <span className={cn('w-2 h-2 rounded-full shrink-0', isResolved ? 'bg-green-500' : 'bg-[#0078d4]')}
+                <span className={cn('w-2 h-2 rounded-full shrink-0', isResolved ? 'bg-green-500' : 'bg-[#5b4bdb]')}
                     title={isResolved ? 'Resolved' : 'Open'} />
                 <span className="text-[10px] text-[#848484]" title={info.label}>{info.icon}</span>
                 <span className="text-[10px] text-[#848484] truncate">{comment.author || 'Anonymous'}</span>
@@ -111,7 +111,7 @@ export function CommentPopover({
 
             {/* Selected text blockquote */}
             {comment.selectedText && (
-                <blockquote className="border-l-2 border-[#0078d4] dark:border-[#3794ff] pl-2 text-[11px] text-[#848484] italic line-clamp-2">
+                <blockquote className="border-l-2 border-[#5b4bdb] dark:border-[#8577f5] pl-2 text-[11px] text-[#848484] italic line-clamp-2">
                     {comment.selectedText.length > 200
                         ? comment.selectedText.substring(0, 200) + '…'
                         : comment.selectedText}
@@ -142,8 +142,8 @@ export function CommentPopover({
 
             {/* AI response */}
             {(comment.aiResponse || (aiLoading && !comment.aiResponse)) && (
-                <div className="p-1.5 rounded bg-[#0078d4]/5 dark:bg-[#3794ff]/5 border-l-2 border-[#0078d4] dark:border-[#3794ff]" data-testid="popover-ai-response">
-                    <div className="text-[10px] text-[#0078d4] dark:text-[#3794ff] font-medium mb-0.5">🤖 AI</div>
+                <div className="p-1.5 rounded bg-[#5b4bdb]/5 dark:bg-[#8577f5]/5 border-l-2 border-[#5b4bdb] dark:border-[#8577f5]" data-testid="popover-ai-response">
+                    <div className="text-[10px] text-[#5b4bdb] dark:text-[#8577f5] font-medium mb-0.5">🤖 AI</div>
                     {aiLoading && !comment.aiResponse ? (
                         <div data-testid="popover-ai-loading"><Spinner size="sm" /></div>
                     ) : (

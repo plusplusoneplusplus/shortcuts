@@ -310,7 +310,7 @@ export function RepoGroupDialog({ open, groupId, groupBaseUrl, groupServerId, re
                     value={name}
                     onChange={e => setName(e.target.value)}
                     placeholder="e.g. Platform repos"
-                    className="px-2 py-1 text-sm rounded border border-[#e0e0e0] dark:border-[#3c3c3c] bg-white dark:bg-[#1e1e1e] text-[#1e1e1e] dark:text-[#cccccc] outline-none focus:border-[#0078d4]"
+                    className="px-2 py-1 text-sm rounded border border-[#e0e0e0] dark:border-[#3c3c3c] bg-white dark:bg-[#1e1e1e] text-[#1e1e1e] dark:text-[#cccccc] outline-none focus:border-[#5b4bdb]"
                 />
 
                 <label className="text-xs font-medium text-[#616161] dark:text-[#999]" htmlFor="repo-group-server-select">Server</label>
@@ -321,7 +321,7 @@ export function RepoGroupDialog({ open, groupId, groupBaseUrl, groupServerId, re
                     disabled={editing}
                     title={editing ? "A project's server cannot be changed after it is created" : undefined}
                     onChange={e => changeServer(e.target.value)}
-                    className="px-2 py-1 text-sm rounded border border-[#e0e0e0] dark:border-[#3c3c3c] bg-white dark:bg-[#1e1e1e] text-[#1e1e1e] dark:text-[#cccccc] outline-none focus:border-[#0078d4] disabled:opacity-60"
+                    className="px-2 py-1 text-sm rounded border border-[#e0e0e0] dark:border-[#3c3c3c] bg-white dark:bg-[#1e1e1e] text-[#1e1e1e] dark:text-[#cccccc] outline-none focus:border-[#5b4bdb] disabled:opacity-60"
                 >
                     {serverChoices.map(option => (
                         <option key={option.id} value={option.id}>{option.label}</option>
@@ -402,7 +402,7 @@ export function RepoGroupDialog({ open, groupId, groupBaseUrl, groupServerId, re
                                             const value = e.target.value;
                                             setDescriptions(prev => ({ ...prev, [option.workspaceId]: value }));
                                         }}
-                                        className="ml-5 px-1.5 py-0.5 rounded border border-transparent bg-transparent text-[#1e1e1e] dark:text-[#cccccc] placeholder:text-[#a0a0a0] dark:placeholder:text-[#6a6a6a] outline-none hover:border-[#e0e0e0] dark:hover:border-[#3c3c3c] focus:border-[#0078d4] focus:bg-white dark:focus:bg-[#1e1e1e]"
+                                        className="ml-5 px-1.5 py-0.5 rounded border border-transparent bg-transparent text-[#1e1e1e] dark:text-[#cccccc] placeholder:text-[#a0a0a0] dark:placeholder:text-[#6a6a6a] outline-none hover:border-[#e0e0e0] dark:hover:border-[#3c3c3c] focus:border-[#5b4bdb] focus:bg-white dark:focus:bg-[#1e1e1e]"
                                     />
                                     <label
                                         className="ml-5 flex items-center gap-1.5 w-fit text-[11px] text-[#616161] dark:text-[#999] cursor-pointer"
