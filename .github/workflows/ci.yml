@@ -204,6 +204,32 @@ jobs:
           path: packages/forge/coverage/
           retention-days: 14
 
+  # Saves node_modules from main, once per OS, for every pull request to
+  # restore. Pull requests never save it (see .github/actions/node-deps): their
+  # private copies crowded main's native binaries out of the 10 GB cache.
+  node-modules-warm:
+    runs-on: ${{ matrix.os }}
+    if: github.event_name == 'push'
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, macos-15, windows-latest]
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          submodules: recursive
+      - name: Look up main's node_modules
+        id: lookup
+        uses: actions/cache/restore@v5
+        with:
+          path: |
+            node_modules
+            packages/*/node_modules
+          lookup-only: true
+          key: ${{ runner.os }}-${{ runner.arch }}-node-modules-${{ hashFiles('package-lock.json') }}
+      - if: steps.lookup.outputs.cache-hit != 'true'
+        uses: ./.github/actions/node-deps
+
   # The Rust gate plus the N-API boundary suite on every platform we ship, and
   # the binaries every server-booting job downloads.
   coc-native:

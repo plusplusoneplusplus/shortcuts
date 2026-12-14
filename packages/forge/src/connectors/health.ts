@@ -21,10 +21,14 @@ export async function waitForHealth(
     pollMs: number,
     label: string = 'Tunnel',
     requestTimeoutMs: number = 5_000,
+    signal?: AbortSignal,
 ): Promise<void> {
     const deadline = Date.now() + timeoutMs;
     let lastError = '';
     while (Date.now() <= deadline) {
+        if (signal?.aborted) {
+            throw signal.reason instanceof Error ? signal.reason : new Error(`${label} health wait cancelled`);
+        }
         const controller = new AbortController();
         // Per-attempt timeout is independent of the poll interval: a single health request over a
         // WAN tunnel relay can easily take longer than pollMs, so clamping to pollMs would abort

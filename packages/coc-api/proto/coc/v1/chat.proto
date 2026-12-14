@@ -35,7 +35,8 @@ service ChatService {
   rpc EditMessage(EditMessageRequest) returns (EditMessageResponse);
   // ForkChat copies a chat into a new one.
   rpc ForkChat(ForkChatRequest) returns (ForkChatResponse);
-  // RetryNow sends a chat that waits for a usage limit to reset right away.
+  // RetryNow sends a chat that waits for a usage limit to reset, or to resume
+  // a turn cut off by a server restart, right away.
   rpc RetryNow(RetryNowRequest) returns (RetryNowResponse);
   // ListCommands lists the composer's slash commands for a chat (or a new chat
   // in a project or repo): built-in commands, then the skills it can use.
@@ -135,10 +136,63 @@ message Chat {
   // The chat folder (in its repo or project) the chat is filed in; empty
   // when it is in none.
   string folder_id = 23;
+  // Free-form keys the apps keep on the chat (plan file, implementation runs,
+  // effort for the next turn...). Read on GetChat and UpdateChat; written with
+  // UpdateChat mask "metadata", which merges keys (a null value removes one).
+  // Reads carry every key but the private botControl binding; server-owned
+  // keys (workspaceId, botControl, autoCompact) are refused on write.
+  google.protobuf.Struct metadata = 25;
+  // Compacts the chat by itself once its context grows past a threshold.
+  // Read on GetChat; written with UpdateChat mask "auto_compact"
+  // (enabled + threshold_tokens) or "auto_compact.paused" (false resumes).
+  AutoCompact auto_compact = 26;
+  // Set while the chat waits to resume a turn the server's restart cut off.
+  // RetryNow sends it now; UpdateChat mask "restart_resume" with it unset
+  // cancels it.
+  RestartResume restart_resume = 27;
+  // The chat's Chat Pad (key/value rows and a note). Read on GetChat when the
+  // Chat Pad is on; written with UpdateChat mask "pad" (rows + note), checked
+  // against UpdateChatRequest.pad_revision.
+  ChatPad pad = 28;
   // Fields 24-34 are taken by other changes in flight; new fields start at 35.
   // Raw process data for a dashboard row. Set only when the request asks for
   // it (ListChatsRequest.include_detail).
   ChatListDetail detail = 35;
+}
+
+message AutoCompact {
+  bool enabled = 1;
+  // Compacts once the context passes this many tokens.
+  int64 threshold_tokens = 2;
+  // Set while auto-compact waits for a resume: "failures" or "unsupported".
+  string paused_reason = 3;
+  // Outcome of the last automatic compaction: succeeded, insufficient,
+  // failed, unsupported or cancelled; empty before the first.
+  string last_outcome = 4;
+  google.protobuf.Timestamp last_at = 5;
+  string last_error = 6;
+}
+
+message RestartResume {
+  // When the resume will be sent.
+  google.protobuf.Timestamp resume_at = 1;
+}
+
+message ChatPad {
+  repeated ChatPadRow rows = 1;
+  string note = 2;
+  // Bumped on every write.
+  int64 revision = 3;
+}
+
+message ChatPadRow {
+  // Empty on write for a new row.
+  string id = 1;
+  string key = 2;
+  string value = 3;
+  google.protobuf.Timestamp updated_at = 4;
+  // "ai" or "user".
+  string updated_by = 5;
 }
 
 // Raw process data behind a chat row, for clients (the dashboard) that show
@@ -462,8 +516,15 @@ message UpdateChatRequest {
   // response's chat has a new id and the other fields apply to the copy. To
   // switch models, pass model on the next SendMessage. This is the only way
   // to change these fields; for many chats, call it once per chat.
+  // Also: metadata (merges keys; null removes), auto_compact,
+  // auto_compact.paused (false resumes a paused auto-compact), restart_resume
+  // (unset cancels a pending resume), usage_limit (unset cancels the pending
+  // usage-limit retry) and pad (replaces rows and note; see pad_revision).
   Chat chat = 1;
   google.protobuf.FieldMask update_mask = 2;
+  // With mask "pad": the revision the edit started from. A stale one fails
+  // with Aborted and the pad is left as it is; read it again with GetChat.
+  int64 pad_revision = 3;
 }
 
 message UpdateChatResponse {
@@ -490,6 +551,8 @@ message ListMessagesRequest {
   // Pages go from newest to oldest; messages in a page are oldest first.
   string page_token = 3;
   // Cap on each tool call's output, in UTF-8 bytes. Unset = full output; 0 = no output.
+  // Also cuts each string in input_json to this size (input still more than four
+  // times the cap after that is dropped). page_size is clamped to 200.
   optional int32 tool_output_max_bytes = 4;
 }
 
@@ -681,10 +744,27 @@ message CompactChatRequest {
   string chat_id = 1;
   // Optional focus for the summary.
   string instructions = 2;
+  // Cancel a compaction that is still queued instead; FailedPrecondition when
+  // none is queued.
+  bool cancel = 3;
+}
+
+enum CompactState {
+  COMPACT_STATE_UNSPECIFIED = 0;
+  // Waits for the running turn to end.
+  COMPACT_STATE_QUEUED = 1;
+  // Another compaction is already running.
+  COMPACT_STATE_RUNNING = 2;
+  COMPACT_STATE_COMPLETED = 3;
+  COMPACT_STATE_CANCELLED = 4;
 }
 
 message CompactChatResponse {
   Chat chat = 1;
+  CompactState state = 2;
+  // For COMPLETED: what the summary freed.
+  int32 messages_removed = 3;
+  int64 tokens_removed = 4;
 }
 
 message ListRecentPromptsRequest {

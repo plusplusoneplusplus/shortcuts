@@ -6,12 +6,14 @@ import type { AddressInfo } from 'net';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { Code, ConnectError } from '@connectrpc/connect';
 import { create } from '@bufbuild/protobuf';
-import { ChatKind, ChatMode, CommandKind, ChatService, ChatState, DeliveryMode, ChecksState, PullRequestSchema, PullRequestState, Role, ToolCallStatus, createCocClient, createCocTransport, createEventService, EventService, ExtensionKind, ExtensionSchema, type Extension } from '@plusplusoneplusplus/coc-api';
+import { ChatKind, ChatMode, CommandKind, CompactState, ChatService, ChatState, DeliveryMode, ChecksState, PullRequestSchema, PullRequestState, Role, ToolCallStatus, createCocClient, createCocTransport, createEventService, EventService, ExtensionKind, ExtensionSchema, type Extension } from '@plusplusoneplusplus/coc-api';
 import type { AIProcess, ConversationTurn, ProcessIndexEntry, ProcessStore } from '@plusplusoneplusplus/forge';
 import { createRpcHandler } from '../../src/server/rpc/rpc-handler';
 import { registerChatService, turnToMessage } from '../../src/server/rpc/chat-service';
 import type { ChatActions } from '../../src/server/processes/chat-actions';
 import { ChatUpdateError, type ChatUpdates } from '../../src/server/processes/chat-updates';
+import { PadConflictError, type ChatSettingsOps } from '../../src/server/processes/chat-settings-ops';
+import { APIError } from '../../src/server/errors';
 
 const GLOBAL = 'global-workspace-00';
 const PROJECT = 'group-app';
@@ -127,6 +129,9 @@ describe('Connect RPC: ChatService', () => {
         },
     } as unknown as ProcessStore;
 
+    let settingsCalls: unknown[][] = [];
+    let compactFailure: Error | undefined;
+
     beforeEach(async () => {
         searchedFor = [];
         tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'coc-rpc-chats-'));
@@ -195,9 +200,35 @@ describe('Connect RPC: ChatService', () => {
             deleteQueued: async (id, messageId) => { updates.push(['deleteQueued', id, messageId]); },
             retryUsageLimitNow: async id => { updates.push(['retryNow', id]); return id === 'g1'; },
         };
+        settingsCalls = [];
+        compactFailure = undefined;
+        let padRevision = 0;
+        const chatSettings: ChatSettingsOps = {
+            patch: async (id, patch) => { settingsCalls.push(['patch', id, patch]); if (patch.metadata) {const p = processes.get(id)!; p.metadata = { ...p.metadata, ...patch.metadata } as AIProcess['metadata'];} return processes.get(id)!; },
+            remove: async id => { settingsCalls.push(['remove', id]); },
+            cancel: async id => { settingsCalls.push(['cancel', id]); return { cancelled: true, processId: id, status: 'cancelled' } as never; },
+            compact: async (id, instructions) => {
+                settingsCalls.push(['compact', id, instructions]);
+                if (compactFailure) {throw compactFailure;}
+                return { state: 'completed', messagesRemoved: 3, tokensRemoved: 1200 };
+            },
+            cancelCompaction: async id => { settingsCalls.push(['cancelCompaction', id]); if (id !== 'g1') {throw new APIError(409, 'Compaction is no longer queued.');} },
+            setAutoCompact: async (id, settings) => { settingsCalls.push(['setAutoCompact', id, settings]); return { ...settings }; },
+            resumeAutoCompact: async id => { settingsCalls.push(['resumeAutoCompact', id]); return { enabled: true, thresholdTokens: 1 }; },
+            getPad: async () => ({ rows: [{ id: 'r1', key: 'Region', value: 'west', updatedAt: '2026-12-14T00:00:00.000Z', updatedBy: 'ai' }], note: 'n', revision: padRevision }),
+            replacePad: async (id, input) => {
+                settingsCalls.push(['replacePad', id, input]);
+                if (input.expectedRevision !== padRevision) {throw new PadConflictError({ rows: [], note: '', revision: padRevision });}
+                padRevision++;
+                return { rows: [], note: input.note, revision: padRevision };
+            },
+            cancelUsageLimitRetry: async id => { settingsCalls.push(['cancelUsageLimitRetry', id]); return id === 'g1'; },
+            resumeRestartNow: async id => { settingsCalls.push(['resumeRestartNow', id]); return true; },
+            cancelRestartResume: async id => { settingsCalls.push(['cancelRestartResume', id]); return id === 'g1'; },
+        };
         const handleRpc = createRpcHandler(router => {
             const impl = registerChatService(router, {
-            dataDir: tmpDir, store, getLocalBaseUrl: () => restUrl, pollMs: 10, heartbeatMs: 1000, searchWarmupMs: -1, chatUpdates, chatActions,
+            dataDir: tmpDir, store, getLocalBaseUrl: () => restUrl, pollMs: 10, heartbeatMs: 1000, searchWarmupMs: -1, chatUpdates, chatActions, chatSettings,
             skills: { list: async repoId => skillsByRepo[repoId] ?? [] },
             promptSuggestions: {
                 complete: async req => {
@@ -294,6 +325,31 @@ describe('Connect RPC: ChatService', () => {
         expect(summaryScopes).toEqual([]);
     });
 
+    it('lists messages from one history page only, clamping big page sizes', async () => {
+        const real = { getProcess: store.getProcess, getProcessHistory: store.getProcessHistory };
+        const limits: Array<number | undefined> = [];
+        let fullReads = 0;
+        Object.assign(store, {
+            getProcess: async (id: string) => { fullReads++; return real.getProcess.call(store, id); },
+            getProcessHistory: async (id: string, ws: string | undefined, options: { limit?: number; beforeTurnIndex?: number } = {}) => {
+                limits.push(options.limit);
+                return real.getProcessHistory.call(store, id, ws, options);
+            },
+        });
+        try {
+            // A long chat's first page must not read every turn (it cost ~0.5 s on a 3,111-message chat).
+            expect((await chats().listMessages({ chatId: 'g1', pageSize: 1 })).messages.map(m => m.id)).toEqual(['t1']);
+            // The store pages at most 200 turns; 1000 used to fail with an internal error.
+            expect((await chats().listMessages({ chatId: 'g1', pageSize: 1000 })).messages.map(m => m.id)).toEqual(['t0', 't1']);
+            expect((await chats().listMessages({ chatId: 'g1', pageToken: 'junk' })).messages.length).toBe(2);
+            await expect(chats().listMessages({ chatId: 'nope' })).rejects.toMatchObject({ code: Code.NotFound });
+            expect(limits).toEqual([1, 200, 20, 20]);
+            expect(fullReads).toBe(0);
+        } finally {
+            Object.assign(store, real);
+        }
+    });
+
     it('creates a thread in a project that has a project chat, through the queue', async () => {
         const { chat, message } = await chats().createChat({ projectId: PROJECT, text: 'Add tests', model: { provider: 'copilot', model: 'gpt-5', effort: 'high' } });
         expect(rest[0]).toMatchObject({ method: 'POST', url: '/api/queue', body: { type: 'chat', payload: { kind: 'chat', prompt: 'Add tests', workspaceId: PROJECT, provider: 'copilot', model: 'gpt-5', reasoningEffort: 'high' } } });
@@ -339,9 +395,8 @@ describe('Connect RPC: ChatService', () => {
 
         rest.length = 0;
         await chats().updateChat({ chat: { id: 't1', title: 'Renamed', pinned: true, state: ChatState.DONE }, updateMask: { paths: ['title', 'pinned', 'state'] } });
-        expect(rest.map(r => [r.method, r.url, r.body])).toEqual([
-            ['PATCH', '/api/processes/t1', { customTitle: 'Renamed' }],
-        ]);
+        expect(rest).toEqual([]);
+        expect(settingsCalls).toEqual([['patch', 't1', { customTitle: 'Renamed' }]]);
         expect(updates).toEqual([['pinned', 't1', true], ['resolved', 't1', true]]);
         await expect(chats().updateChat({ chat: { id: 't1' }, updateMask: { paths: ['kind'] } })).rejects.toMatchObject({ code: Code.InvalidArgument });
     });
@@ -355,7 +410,8 @@ describe('Connect RPC: ChatService', () => {
         await chats().stopChat({ id: 'g1' });
         expect(rest).toEqual([]);
         await chats().stopChat({ id: 't1' });
-        expect(rest.map(r => r.url)).toEqual(['/api/processes/t1/cancel']);
+        expect(rest).toEqual([]);
+        expect(settingsCalls).toEqual([['cancel', 't1']]);
     });
 
     describe('chat parity features', () => {
@@ -547,12 +603,37 @@ describe('Connect RPC: ChatService', () => {
         });
 
         it('compacts a chat with instructions, and says when it can\'t', async () => {
-            await chats().compactChat({ chatId: 'g1', instructions: ' keep todos ' });
-            expect(rest.map(r => [r.method, r.url, r.body])).toEqual([['POST', '/api/processes/g1/compact', { customInstructions: 'keep todos' }]]);
-            restReplies['POST /api/processes/g2/compact'] = () => ({ status: 422, body: { error: 'Provider does not support compaction' } });
+            const done = await chats().compactChat({ chatId: 'g1', instructions: ' keep todos ' });
+            expect(settingsCalls).toEqual([['compact', 'g1', ' keep todos ']]);
+            expect(done).toMatchObject({ state: CompactState.COMPLETED, messagesRemoved: 3, tokensRemoved: 1200n });
+            compactFailure = new APIError(422, 'Provider does not support compaction');
             await expect(chats().compactChat({ chatId: 'g2' })).rejects.toMatchObject({ code: Code.FailedPrecondition });
-            restReplies['POST /api/processes/g2/compact'] = () => ({ status: 400, body: { error: 'No session' } });
+            compactFailure = new APIError(400, 'No session');
             await expect(chats().compactChat({ chatId: 'g2' })).rejects.toMatchObject({ code: Code.FailedPrecondition });
+            compactFailure = undefined;
+            expect(await chats().compactChat({ chatId: 'g1', cancel: true })).toMatchObject({ state: CompactState.CANCELLED });
+            await expect(chats().compactChat({ chatId: 'g2', cancel: true })).rejects.toMatchObject({ code: Code.FailedPrecondition });
+        });
+
+        it('updates metadata, auto-compact, the Chat Pad and pending resumes through UpdateChat', async () => {
+            const { chat } = await chats().updateChat({ chat: { id: 'g1', metadata: { planFilePath: 'p.md', gone: null } }, updateMask: { paths: ['metadata'] } });
+            expect(settingsCalls[0]).toEqual(['patch', 'g1', { metadata: { planFilePath: 'p.md', gone: null } }]);
+            expect(chat?.metadata).toMatchObject({ planFilePath: 'p.md' });
+            expect(chat?.pad?.rows.map(r => [r.key, r.value, r.updatedBy])).toEqual([['Region', 'west', 'ai']]);
+
+            settingsCalls.length = 0;
+            await chats().updateChat({ chat: { id: 'g1', autoCompact: { enabled: true, thresholdTokens: 500000n } }, updateMask: { paths: ['auto_compact'] } });
+            await chats().updateChat({ chat: { id: 'g1' }, updateMask: { paths: ['auto_compact.paused', 'restart_resume', 'usage_limit'] } });
+            expect(settingsCalls).toEqual([
+                ['setAutoCompact', 'g1', { enabled: true, thresholdTokens: 500000 }],
+                ['resumeAutoCompact', 'g1'], ['cancelRestartResume', 'g1'], ['cancelUsageLimitRetry', 'g1'],
+            ]);
+            await expect(chats().updateChat({ chat: { id: 'g2' }, updateMask: { paths: ['usage_limit'] } })).rejects.toMatchObject({ code: Code.FailedPrecondition });
+
+            await chats().updateChat({ chat: { id: 'g1', pad: { rows: [{ key: 'Region', value: 'east' }], note: 'x' } }, updateMask: { paths: ['pad'] }, padRevision: 0n });
+            expect(settingsCalls.at(-1)).toEqual(['replacePad', 'g1', { rows: [{ key: 'Region', value: 'east' }], note: 'x', expectedRevision: 0 }]);
+            await expect(chats().updateChat({ chat: { id: 'g1', pad: { note: 'y' } }, updateMask: { paths: ['pad'] }, padRevision: 0n }))
+                .rejects.toMatchObject({ code: Code.Aborted });
         });
 
         it('WatchChat sends removals when a rewind drops messages', async () => {

@@ -28,6 +28,7 @@ export const REPO_GIT_TAB_MODULES = [
     'gitContextMenuModel.ts',
     'useTransientToast.ts',
     'useRepoGitData.ts',
+    'gitDataCacheEntries.ts',
     'useRepoGitSelection.ts',
     'useGitOperationActions.ts',
     'useGitAutoPullController.ts',
