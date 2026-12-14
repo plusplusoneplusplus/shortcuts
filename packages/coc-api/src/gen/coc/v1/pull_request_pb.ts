@@ -12,7 +12,53 @@ import type { Message } from "@bufbuild/protobuf";
  * Describes the file coc/v1/pull_request.proto.
  */
 export const file_coc_v1_pull_request: GenFile = /*@__PURE__*/
-  fileDesc("Chljb2MvdjEvcHVsbF9yZXF1ZXN0LnByb3RvEgZjb2MudjEiRQoGUGVyc29uEgoKAmlkGAEgASgJEgwKBG5hbWUYAiABKAkSDQoFbG9naW4YAyABKAkSEgoKYXZhdGFyX3VybBgEIAEoCSJeCghSZXZpZXdlchIeCgZwZXJzb24YASABKAsyDi5jb2MudjEuUGVyc29uEiAKBHZvdGUYAiABKA4yEi5jb2MudjEuUmV2aWV3Vm90ZRIQCghyZXF1aXJlZBgDIAEoCCJgCglBdXRvTWVyZ2USJQoFc3RhdGUYASABKA4yFi5jb2MudjEuQXV0b01lcmdlU3RhdGUSFAoMbWVyZ2VfbWV0aG9kGAIgASgJEhYKDmJsb2NrZWRfcmVhc29uGAMgASgJIpUECgtQdWxsUmVxdWVzdBIOCgZudW1iZXIYASABKAUSCwoDdXJsGAIgASgJEg0KBXRpdGxlGAMgASgJEicKBXN0YXRlGAQgASgOMhguY29jLnYxLlB1bGxSZXF1ZXN0U3RhdGUSIwoGY2hlY2tzGAUgASgOMhMuY29jLnYxLkNoZWNrc1N0YXRlEgwKBHJlcG8YBiABKAkSHgoGYXV0aG9yGAcgASgLMg4uY29jLnYxLlBlcnNvbhIVCg1zb3VyY2VfYnJhbmNoGAggASgJEhUKDXRhcmdldF9icmFuY2gYCSABKAkSLgoKY3JlYXRlZF9hdBgKIAEoCzIaLmdvb2dsZS5wcm90b2J1Zi5UaW1lc3RhbXASLgoKdXBkYXRlZF9hdBgLIAEoCzIaLmdvb2dsZS5wcm90b2J1Zi5UaW1lc3RhbXASDgoGbGFiZWxzGAwgAygJEg8KB3JlcG9faWQYDSABKAkSEwoLZGVzY3JpcHRpb24YFCABKAkSIwoJcmV2aWV3ZXJzGBUgAygLMhAuY29jLnYxLlJldmlld2VyEioKDG1lcmdlYWJpbGl0eRgWIAEoDjIULmNvYy52MS5NZXJnZWFiaWxpdHkSJQoKYXV0b19tZXJnZRgXIAEoCzIRLmNvYy52MS5BdXRvTWVyZ2USEAoIaGVhZF9zaGEYGCABKAkSEAoIYmFzZV9zaGEYGSABKAkiqgEKF0xpc3RQdWxsUmVxdWVzdHNSZXF1ZXN0Eg8KB3JlcG9faWQYASABKAkSKQoGZmlsdGVyGAIgASgOMhkuY29jLnYxLlB1bGxSZXF1ZXN0RmlsdGVyEgwKBG1pbmUYAyABKAgSDQoFcXVlcnkYBCABKAkSEQoJcGFnZV9zaXplGAUgASgFEhIKCnBhZ2VfdG9rZW4YBiABKAkSDwoHcmVmcmVzaBgHIAEoCCJfChhMaXN0UHVsbFJlcXVlc3RzUmVzcG9uc2USKgoNcHVsbF9yZXF1ZXN0cxgBIAMoCzITLmNvYy52MS5QdWxsUmVxdWVzdBIXCg9uZXh0X3BhZ2VfdG9rZW4YAiABKAkiSQoVR2V0UHVsbFJlcXVlc3RSZXF1ZXN0Eg8KB3JlcG9faWQYASABKAkSDgoGbnVtYmVyGAIgASgFEg8KB3JlZnJlc2gYAyABKAgiQwoWR2V0UHVsbFJlcXVlc3RSZXNwb25zZRIpCgxwdWxsX3JlcXVlc3QYASABKAsyEy5jb2MudjEuUHVsbFJlcXVlc3QiswEKEVB1bGxSZXF1ZXN0Q29tbWl0EgsKA3NoYRgBIAEoCRIRCglzaG9ydF9zaGEYAiABKAkSDwoHc3ViamVjdBgDIAEoCRIPCgdtZXNzYWdlGAQgASgJEh4KBmF1dGhvchgFIAEoCzIOLmNvYy52MS5QZXJzb24SLwoLYXV0aG9yZWRfYXQYBiABKAsyGi5nb29nbGUucHJvdG9idWYuVGltZXN0YW1wEgsKA3VybBgHIAEoCSJACh1MaXN0UHVsbFJlcXVlc3RDb21taXRzUmVxdWVzdBIPCgdyZXBvX2lkGAEgASgJEg4KBm51bWJlchgCIAEoBSJMCh5MaXN0UHVsbFJlcXVlc3RDb21taXRzUmVzcG9uc2USKgoHY29tbWl0cxgBIAMoCzIZLmNvYy52MS5QdWxsUmVxdWVzdENvbW1pdCLnAQoFQ2hlY2sSCgoCaWQYASABKAkSDAoEbmFtZRgCIAEoCRINCgVncm91cBgDIAEoCRIhCgVzdGF0ZRgEIAEoDjISLmNvYy52MS5DaGVja1N0YXRlEhMKC2Rlc2NyaXB0aW9uGAUgASgJEgsKA3VybBgGIAEoCRIuCgpzdGFydGVkX2F0GAcgASgLMhouZ29vZ2xlLnByb3RvYnVmLlRpbWVzdGFtcBIwCgxjb21wbGV0ZWRfYXQYCCABKAsyGi5nb29nbGUucHJvdG9idWYuVGltZXN0YW1wEg4KBnNvdXJjZRgJIAEoCSJQChxMaXN0UHVsbFJlcXVlc3RDaGVja3NSZXF1ZXN0Eg8KB3JlcG9faWQYASABKAkSDgoGbnVtYmVyGAIgASgFEg8KB3JlZnJlc2gYAyABKAgiYgodTGlzdFB1bGxSZXF1ZXN0Q2hlY2tzUmVzcG9uc2USHQoGY2hlY2tzGAEgAygLMg0uY29jLnYxLkNoZWNrEiIKBXN0YXRlGAIgASgOMhMuY29jLnYxLkNoZWNrc1N0YXRlIkgKFExpc3RSZXZpZXdlcnNSZXF1ZXN0Eg8KB3JlcG9faWQYASABKAkSDgoGbnVtYmVyGAIgASgFEg8KB3JlZnJlc2gYAyABKAgiPAoVTGlzdFJldmlld2Vyc1Jlc3BvbnNlEiMKCXJldmlld2VycxgBIAMoCzIQLmNvYy52MS5SZXZpZXdlciKGAQoNUmV2aWV3Q29tbWVudBIKCgJpZBgBIAEoCRIeCgZhdXRob3IYAiABKAsyDi5jb2MudjEuUGVyc29uEgwKBGJvZHkYAyABKAkSLgoKY3JlYXRlZF9hdBgEIAEoCzIaLmdvb2dsZS5wcm90b2J1Zi5UaW1lc3RhbXASCwoDdXJsGAUgASgJIt4BCgxSZXZpZXdUaHJlYWQSCgoCaWQYASABKAkSJwoIY29tbWVudHMYAiADKAsyFS5jb2MudjEuUmV2aWV3Q29tbWVudBIQCghyZXNvbHZlZBgDIAEoCBIMCgRwYXRoGAQgASgJEhIKCnN0YXJ0X2xpbmUYBSABKAUSEAoIZW5kX2xpbmUYBiABKAUSEwoLb25fb2xkX3NpZGUYByABKAgSDgoGc3RhdHVzGAggASgJEi4KCmNyZWF0ZWRfYXQYCSABKAsyGi5nb29nbGUucHJvdG9idWYuVGltZXN0YW1wIjsKGExpc3RSZXZpZXdUaHJlYWRzUmVxdWVzdBIPCgdyZXBvX2lkGAEgASgJEg4KBm51bWJlchgCIAEoBSJCChlMaXN0UmV2aWV3VGhyZWFkc1Jlc3BvbnNlEiUKB3RocmVhZHMYASADKAsyFC5jb2MudjEuUmV2aWV3VGhyZWFkIkoKGUdldFB1bGxSZXF1ZXN0RGlmZlJlcXVlc3QSDwoHcmVwb19pZBgBIAEoCRIOCgZudW1iZXIYAiABKAUSDAoEcGF0aBgDIAEoCSIqChpHZXRQdWxsUmVxdWVzdERpZmZSZXNwb25zZRIMCgRkaWZmGAEgASgJIl0KE1NldEF1dG9NZXJnZVJlcXVlc3QSDwoHcmVwb19pZBgBIAEoCRIOCgZudW1iZXIYAiABKAUSDwoHZW5hYmxlZBgDIAEoCBIUCgxtZXJnZV9tZXRob2QYBCABKAkiFgoUU2V0QXV0b01lcmdlUmVzcG9uc2UqrwEKEFB1bGxSZXF1ZXN0U3RhdGUSIgoeUFVMTF9SRVFVRVNUX1NUQVRFX1VOU1BFQ0lGSUVEEAASGwoXUFVMTF9SRVFVRVNUX1NUQVRFX09QRU4QARIcChhQVUxMX1JFUVVFU1RfU1RBVEVfRFJBRlQQAhIdChlQVUxMX1JFUVVFU1RfU1RBVEVfTUVSR0VEEAMSHQoZUFVMTF9SRVFVRVNUX1NUQVRFX0NMT1NFRBAEKnkKC0NoZWNrc1N0YXRlEhwKGENIRUNLU19TVEFURV9VTlNQRUNJRklFRBAAEhgKFENIRUNLU19TVEFURV9QRU5ESU5HEAESGAoUQ0hFQ0tTX1NUQVRFX1BBU1NJTkcQAhIYChRDSEVDS1NfU1RBVEVfRkFJTElORxADKsIBCgpSZXZpZXdWb3RlEhsKF1JFVklFV19WT1RFX1VOU1BFQ0lGSUVEEAASFAoQUkVWSUVXX1ZPVEVfTk9ORRABEhgKFFJFVklFV19WT1RFX0FQUFJPVkVEEAISKQolUkVWSUVXX1ZPVEVfQVBQUk9WRURfV0lUSF9TVUdHRVNUSU9OUxADEiIKHlJFVklFV19WT1RFX1dBSVRJTkdfRk9SX0FVVEhPUhAEEhgKFFJFVklFV19WT1RFX1JFSkVDVEVEEAUqgAEKDE1lcmdlYWJpbGl0eRIcChhNRVJHRUFCSUxJVFlfVU5TUEVDSUZJRUQQABIaChZNRVJHRUFCSUxJVFlfTUVSR0VBQkxFEAESHAoYTUVSR0VBQklMSVRZX0NPTkZMSUNUSU5HEAISGAoUTUVSR0VBQklMSVRZX0JMT0NLRUQQAyqjAQoOQXV0b01lcmdlU3RhdGUSIAocQVVUT19NRVJHRV9TVEFURV9VTlNQRUNJRklFRBAAEhgKFEFVVE9fTUVSR0VfU1RBVEVfT0ZGEAESGgoWQVVUT19NRVJHRV9TVEFURV9BUk1FRBACEhsKF0FVVE9fTUVSR0VfU1RBVEVfUVVFVUVEEAMSHAoYQVVUT19NRVJHRV9TVEFURV9CTE9DS0VEEAQqswEKEVB1bGxSZXF1ZXN0RmlsdGVyEiMKH1BVTExfUkVRVUVTVF9GSUxURVJfVU5TUEVDSUZJRUQQABIcChhQVUxMX1JFUVVFU1RfRklMVEVSX09QRU4QARIeChpQVUxMX1JFUVVFU1RfRklMVEVSX01FUkdFRBACEh4KGlBVTExfUkVRVUVTVF9GSUxURVJfQ0xPU0VEEAMSGwoXUFVMTF9SRVFVRVNUX0ZJTFRFUl9BTEwQBCraAQoKQ2hlY2tTdGF0ZRIbChdDSEVDS19TVEFURV9VTlNQRUNJRklFRBAAEhcKE0NIRUNLX1NUQVRFX1BFTkRJTkcQARIXChNDSEVDS19TVEFURV9SVU5OSU5HEAISFwoTQ0hFQ0tfU1RBVEVfU1VDQ0VTUxADEhcKE0NIRUNLX1NUQVRFX0ZBSUxVUkUQBBIZChVDSEVDS19TVEFURV9DQU5DRUxMRUQQBRIXChNDSEVDS19TVEFURV9TS0lQUEVEEAYSFwoTQ0hFQ0tfU1RBVEVfV0FSTklORxAHMtsFChJQdWxsUmVxdWVzdFNlcnZpY2USVQoQTGlzdFB1bGxSZXF1ZXN0cxIfLmNvYy52MS5MaXN0UHVsbFJlcXVlc3RzUmVxdWVzdBogLmNvYy52MS5MaXN0UHVsbFJlcXVlc3RzUmVzcG9uc2USTwoOR2V0UHVsbFJlcXVlc3QSHS5jb2MudjEuR2V0UHVsbFJlcXVlc3RSZXF1ZXN0Gh4uY29jLnYxLkdldFB1bGxSZXF1ZXN0UmVzcG9uc2USZwoWTGlzdFB1bGxSZXF1ZXN0Q29tbWl0cxIlLmNvYy52MS5MaXN0UHVsbFJlcXVlc3RDb21taXRzUmVxdWVzdBomLmNvYy52MS5MaXN0UHVsbFJlcXVlc3RDb21taXRzUmVzcG9uc2USZAoVTGlzdFB1bGxSZXF1ZXN0Q2hlY2tzEiQuY29jLnYxLkxpc3RQdWxsUmVxdWVzdENoZWNrc1JlcXVlc3QaJS5jb2MudjEuTGlzdFB1bGxSZXF1ZXN0Q2hlY2tzUmVzcG9uc2USTAoNTGlzdFJldmlld2VycxIcLmNvYy52MS5MaXN0UmV2aWV3ZXJzUmVxdWVzdBodLmNvYy52MS5MaXN0UmV2aWV3ZXJzUmVzcG9uc2USWAoRTGlzdFJldmlld1RocmVhZHMSIC5jb2MudjEuTGlzdFJldmlld1RocmVhZHNSZXF1ZXN0GiEuY29jLnYxLkxpc3RSZXZpZXdUaHJlYWRzUmVzcG9uc2USWwoSR2V0UHVsbFJlcXVlc3REaWZmEiEuY29jLnYxLkdldFB1bGxSZXF1ZXN0RGlmZlJlcXVlc3QaIi5jb2MudjEuR2V0UHVsbFJlcXVlc3REaWZmUmVzcG9uc2USSQoMU2V0QXV0b01lcmdlEhsuY29jLnYxLlNldEF1dG9NZXJnZVJlcXVlc3QaHC5jb2MudjEuU2V0QXV0b01lcmdlUmVzcG9uc2ViBnByb3RvMw", [file_google_protobuf_timestamp]);
+  fileDesc("Chljb2MvdjEvcHVsbF9yZXF1ZXN0LnByb3RvEgZjb2MudjEiawoWUHVsbFJlcXVlc3RBY2Nlc3NFcnJvchIOCgZyZWFzb24YASABKAkSEAoIZGV0ZWN0ZWQYAiABKAkSEgoKcmVtb3RlX3VybBgDIAEoCRIMCgRob3N0GAQgASgJEg0KBWxvZ2luGAUgASgJIkUKBlBlcnNvbhIKCgJpZBgBIAEoCRIMCgRuYW1lGAIgASgJEg0KBWxvZ2luGAMgASgJEhIKCmF2YXRhcl91cmwYBCABKAkiXgoIUmV2aWV3ZXISHgoGcGVyc29uGAEgASgLMg4uY29jLnYxLlBlcnNvbhIgCgR2b3RlGAIgASgOMhIuY29jLnYxLlJldmlld1ZvdGUSEAoIcmVxdWlyZWQYAyABKAgiYAoJQXV0b01lcmdlEiUKBXN0YXRlGAEgASgOMhYuY29jLnYxLkF1dG9NZXJnZVN0YXRlEhQKDG1lcmdlX21ldGhvZBgCIAEoCRIWCg5ibG9ja2VkX3JlYXNvbhgDIAEoCSKvBQoLUHVsbFJlcXVlc3QSDgoGbnVtYmVyGAEgASgFEgsKA3VybBgCIAEoCRINCgV0aXRsZRgDIAEoCRInCgVzdGF0ZRgEIAEoDjIYLmNvYy52MS5QdWxsUmVxdWVzdFN0YXRlEiMKBmNoZWNrcxgFIAEoDjITLmNvYy52MS5DaGVja3NTdGF0ZRIMCgRyZXBvGAYgASgJEh4KBmF1dGhvchgHIAEoCzIOLmNvYy52MS5QZXJzb24SFQoNc291cmNlX2JyYW5jaBgIIAEoCRIVCg10YXJnZXRfYnJhbmNoGAkgASgJEi4KCmNyZWF0ZWRfYXQYCiABKAsyGi5nb29nbGUucHJvdG9idWYuVGltZXN0YW1wEi4KCnVwZGF0ZWRfYXQYCyABKAsyGi5nb29nbGUucHJvdG9idWYuVGltZXN0YW1wEg4KBmxhYmVscxgMIAMoCRIPCgdyZXBvX2lkGA0gASgJEhMKC2Rlc2NyaXB0aW9uGBQgASgJEiMKCXJldmlld2VycxgVIAMoCzIQLmNvYy52MS5SZXZpZXdlchIqCgxtZXJnZWFiaWxpdHkYFiABKA4yFC5jb2MudjEuTWVyZ2VhYmlsaXR5EiUKCmF1dG9fbWVyZ2UYFyABKAsyES5jb2MudjEuQXV0b01lcmdlEhAKCGhlYWRfc2hhGBggASgJEhAKCGJhc2Vfc2hhGBkgASgJEhMKC3Byb3ZpZGVyX2lkGBogASgJEi0KCW1lcmdlZF9hdBgbIAEoCzIaLmdvb2dsZS5wcm90b2J1Zi5UaW1lc3RhbXASLQoJY2xvc2VkX2F0GBwgASgLMhouZ29vZ2xlLnByb3RvYnVmLlRpbWVzdGFtcBIlCgpkaWZmX3N0YXRzGB0gASgLMhEuY29jLnYxLkRpZmZTdGF0cyJICglEaWZmU3RhdHMSEQoJYWRkaXRpb25zGAEgASgFEhEKCWRlbGV0aW9ucxgCIAEoBRIVCg1jaGFuZ2VkX2ZpbGVzGAMgASgFIqoBChdMaXN0UHVsbFJlcXVlc3RzUmVxdWVzdBIPCgdyZXBvX2lkGAEgASgJEikKBmZpbHRlchgCIAEoDjIZLmNvYy52MS5QdWxsUmVxdWVzdEZpbHRlchIMCgRtaW5lGAMgASgIEg0KBXF1ZXJ5GAQgASgJEhEKCXBhZ2Vfc2l6ZRgFIAEoBRISCgpwYWdlX3Rva2VuGAYgASgJEg8KB3JlZnJlc2gYByABKAgijwEKGExpc3RQdWxsUmVxdWVzdHNSZXNwb25zZRIqCg1wdWxsX3JlcXVlc3RzGAEgAygLMhMuY29jLnYxLlB1bGxSZXF1ZXN0EhcKD25leHRfcGFnZV90b2tlbhgCIAEoCRIuCgpmZXRjaGVkX2F0GAMgASgLMhouZ29vZ2xlLnByb3RvYnVmLlRpbWVzdGFtcCJJChVHZXRQdWxsUmVxdWVzdFJlcXVlc3QSDwoHcmVwb19pZBgBIAEoCRIOCgZudW1iZXIYAiABKAUSDwoHcmVmcmVzaBgDIAEoCCJDChZHZXRQdWxsUmVxdWVzdFJlc3BvbnNlEikKDHB1bGxfcmVxdWVzdBgBIAEoCzITLmNvYy52MS5QdWxsUmVxdWVzdCKzAQoRUHVsbFJlcXVlc3RDb21taXQSCwoDc2hhGAEgASgJEhEKCXNob3J0X3NoYRgCIAEoCRIPCgdzdWJqZWN0GAMgASgJEg8KB21lc3NhZ2UYBCABKAkSHgoGYXV0aG9yGAUgASgLMg4uY29jLnYxLlBlcnNvbhIvCgthdXRob3JlZF9hdBgGIAEoCzIaLmdvb2dsZS5wcm90b2J1Zi5UaW1lc3RhbXASCwoDdXJsGAcgASgJIkAKHUxpc3RQdWxsUmVxdWVzdENvbW1pdHNSZXF1ZXN0Eg8KB3JlcG9faWQYASABKAkSDgoGbnVtYmVyGAIgASgFIkwKHkxpc3RQdWxsUmVxdWVzdENvbW1pdHNSZXNwb25zZRIqCgdjb21taXRzGAEgAygLMhkuY29jLnYxLlB1bGxSZXF1ZXN0Q29tbWl0IucBCgVDaGVjaxIKCgJpZBgBIAEoCRIMCgRuYW1lGAIgASgJEg0KBWdyb3VwGAMgASgJEiEKBXN0YXRlGAQgASgOMhIuY29jLnYxLkNoZWNrU3RhdGUSEwoLZGVzY3JpcHRpb24YBSABKAkSCwoDdXJsGAYgASgJEi4KCnN0YXJ0ZWRfYXQYByABKAsyGi5nb29nbGUucHJvdG9idWYuVGltZXN0YW1wEjAKDGNvbXBsZXRlZF9hdBgIIAEoCzIaLmdvb2dsZS5wcm90b2J1Zi5UaW1lc3RhbXASDgoGc291cmNlGAkgASgJIlAKHExpc3RQdWxsUmVxdWVzdENoZWNrc1JlcXVlc3QSDwoHcmVwb19pZBgBIAEoCRIOCgZudW1iZXIYAiABKAUSDwoHcmVmcmVzaBgDIAEoCCJiCh1MaXN0UHVsbFJlcXVlc3RDaGVja3NSZXNwb25zZRIdCgZjaGVja3MYASADKAsyDS5jb2MudjEuQ2hlY2sSIgoFc3RhdGUYAiABKA4yEy5jb2MudjEuQ2hlY2tzU3RhdGUiSAoUTGlzdFJldmlld2Vyc1JlcXVlc3QSDwoHcmVwb19pZBgBIAEoCRIOCgZudW1iZXIYAiABKAUSDwoHcmVmcmVzaBgDIAEoCCI8ChVMaXN0UmV2aWV3ZXJzUmVzcG9uc2USIwoJcmV2aWV3ZXJzGAEgAygLMhAuY29jLnYxLlJldmlld2VyIoYBCg1SZXZpZXdDb21tZW50EgoKAmlkGAEgASgJEh4KBmF1dGhvchgCIAEoCzIOLmNvYy52MS5QZXJzb24SDAoEYm9keRgDIAEoCRIuCgpjcmVhdGVkX2F0GAQgASgLMhouZ29vZ2xlLnByb3RvYnVmLlRpbWVzdGFtcBILCgN1cmwYBSABKAki3gEKDFJldmlld1RocmVhZBIKCgJpZBgBIAEoCRInCghjb21tZW50cxgCIAMoCzIVLmNvYy52MS5SZXZpZXdDb21tZW50EhAKCHJlc29sdmVkGAMgASgIEgwKBHBhdGgYBCABKAkSEgoKc3RhcnRfbGluZRgFIAEoBRIQCghlbmRfbGluZRgGIAEoBRITCgtvbl9vbGRfc2lkZRgHIAEoCBIOCgZzdGF0dXMYCCABKAkSLgoKY3JlYXRlZF9hdBgJIAEoCzIaLmdvb2dsZS5wcm90b2J1Zi5UaW1lc3RhbXAiOwoYTGlzdFJldmlld1RocmVhZHNSZXF1ZXN0Eg8KB3JlcG9faWQYASABKAkSDgoGbnVtYmVyGAIgASgFIkIKGUxpc3RSZXZpZXdUaHJlYWRzUmVzcG9uc2USJQoHdGhyZWFkcxgBIAMoCzIULmNvYy52MS5SZXZpZXdUaHJlYWQibwoZR2V0UHVsbFJlcXVlc3REaWZmUmVxdWVzdBIPCgdyZXBvX2lkGAEgASgJEg4KBm51bWJlchgCIAEoBRIMCgRwYXRoGAMgASgJEhQKDGZ1bGxfY29udGV4dBgEIAEoCBINCgVzaWRlcxgFIAEoCCKiAQoaR2V0UHVsbFJlcXVlc3REaWZmUmVzcG9uc2USDAoEZGlmZhgBIAEoCRIgChhmdWxsX2NvbnRleHRfdW5hdmFpbGFibGUYAiABKAgSJwofZnVsbF9jb250ZXh0X3VuYXZhaWxhYmxlX3JlYXNvbhgDIAEoCRIrCgVzaWRlcxgEIAEoCzIcLmNvYy52MS5QdWxsUmVxdWVzdEZpbGVTaWRlcyJDChNQdWxsUmVxdWVzdEZpbGVTaWRlEgsKA3JlZhgBIAEoCRIPCgdjb250ZW50GAIgASgJEg4KBmV4aXN0cxgDIAEoCCLCAQoUUHVsbFJlcXVlc3RGaWxlU2lkZXMSDAoEcGF0aBgBIAEoCRIRCglmaWxlX25hbWUYAiABKAkSEAoIbGFuZ3VhZ2UYAyABKAkSKQoEYmFzZRgEIAEoCzIbLmNvYy52MS5QdWxsUmVxdWVzdEZpbGVTaWRlEikKBGhlYWQYBSABKAsyGy5jb2MudjEuUHVsbFJlcXVlc3RGaWxlU2lkZRIOCgZiaW5hcnkYBiABKAgSEQoJdG9vX2xhcmdlGAcgASgIIl0KE1NldEF1dG9NZXJnZVJlcXVlc3QSDwoHcmVwb19pZBgBIAEoCRIOCgZudW1iZXIYAiABKAUSDwoHZW5hYmxlZBgDIAEoCBIUCgxtZXJnZV9tZXRob2QYBCABKAkiFgoUU2V0QXV0b01lcmdlUmVzcG9uc2UiYgoPUHVsbFJlcXVlc3RDaGF0Eg4KBm51bWJlchgBIAEoBRIPCgdjaGF0X2lkGAIgASgJEi4KCmNyZWF0ZWRfYXQYAyABKAsyGi5nb29nbGUucHJvdG9idWYuVGltZXN0YW1wIk8KG0xpc3RQdWxsUmVxdWVzdENoYXRzUmVxdWVzdBIPCgdyZXBvX2lkGAEgASgJEg8KB2NoYXRfaWQYAiABKAkSDgoGbnVtYmVyGAMgASgFIkYKHExpc3RQdWxsUmVxdWVzdENoYXRzUmVzcG9uc2USJgoFY2hhdHMYASADKAsyFy5jb2MudjEuUHVsbFJlcXVlc3RDaGF0ImwKHFVwZGF0ZVB1bGxSZXF1ZXN0Q2hhdFJlcXVlc3QSDwoHcmVwb19pZBgBIAEoCRIOCgZudW1iZXIYAiABKAUSDwoHY2hhdF9pZBgDIAEoCRIaChJhcmNoaXZlX2JvdW5kX2NoYXQYBCABKAgiOQodVXBkYXRlUHVsbFJlcXVlc3RDaGF0UmVzcG9uc2USGAoQYXJjaGl2ZWRfY2hhdF9pZBgBIAEoCSJFChlHZXRSZXZpZXdQcm9ncmVzc1Jlc3BvbnNlEigKCHByb2dyZXNzGAEgASgLMhYuY29jLnYxLlJldmlld1Byb2dyZXNzIkgKHFVwZGF0ZVJldmlld1Byb2dyZXNzUmVzcG9uc2USKAoIcHJvZ3Jlc3MYASABKAsyFi5jb2MudjEuUmV2aWV3UHJvZ3Jlc3MivgEKDlJldmlld1Byb2dyZXNzEg8KB3JlcG9faWQYASABKAkSDgoGbnVtYmVyGAIgASgFEhAKCGhlYWRfc2hhGAMgASgJEhYKDnJldmlld2VkX2ZpbGVzGAQgAygJEhUKDXZpc2l0ZWRfZmlsZXMYBSADKAkSGgoSbGFzdF9zZWxlY3RlZF9maWxlGAYgASgJEi4KCnVwZGF0ZWRfYXQYByABKAsyGi5nb29nbGUucHJvdG9idWYuVGltZXN0YW1wIk0KGEdldFJldmlld1Byb2dyZXNzUmVxdWVzdBIPCgdyZXBvX2lkGAEgASgJEg4KBm51bWJlchgCIAEoBRIQCghoZWFkX3NoYRgDIAEoCSJHChtVcGRhdGVSZXZpZXdQcm9ncmVzc1JlcXVlc3QSKAoIcHJvZ3Jlc3MYASABKAsyFi5jb2MudjEuUmV2aWV3UHJvZ3Jlc3MifwoRUmVjZW50UHVsbFJlcXVlc3QSDwoHcmVwb19pZBgBIAEoCRIOCgZudW1iZXIYAiABKAUSDQoFdGl0bGUYAyABKAkSCwoDdXJsGAQgASgJEi0KCW9wZW5lZF9hdBgFIAEoCzIaLmdvb2dsZS5wcm90b2J1Zi5UaW1lc3RhbXAiMAodTGlzdFJlY2VudFB1bGxSZXF1ZXN0c1JlcXVlc3QSDwoHcmVwb19pZBgBIAEoCSJSCh5MaXN0UmVjZW50UHVsbFJlcXVlc3RzUmVzcG9uc2USMAoNcHVsbF9yZXF1ZXN0cxgBIAMoCzIZLmNvYy52MS5SZWNlbnRQdWxsUmVxdWVzdCJUCiBVcGRhdGVSZWNlbnRQdWxsUmVxdWVzdHNSZXNwb25zZRIwCg1wdWxsX3JlcXVlc3RzGAEgAygLMhkuY29jLnYxLlJlY2VudFB1bGxSZXF1ZXN0IngKH1VwZGF0ZVJlY2VudFB1bGxSZXF1ZXN0c1JlcXVlc3QSDwoHcmVwb19pZBgBIAEoCRIoCgNhZGQYAiABKAsyGS5jb2MudjEuUmVjZW50UHVsbFJlcXVlc3RIABIQCgZyZW1vdmUYAyABKAVIAEIICgZjaGFuZ2UqrwEKEFB1bGxSZXF1ZXN0U3RhdGUSIgoeUFVMTF9SRVFVRVNUX1NUQVRFX1VOU1BFQ0lGSUVEEAASGwoXUFVMTF9SRVFVRVNUX1NUQVRFX09QRU4QARIcChhQVUxMX1JFUVVFU1RfU1RBVEVfRFJBRlQQAhIdChlQVUxMX1JFUVVFU1RfU1RBVEVfTUVSR0VEEAMSHQoZUFVMTF9SRVFVRVNUX1NUQVRFX0NMT1NFRBAEKnkKC0NoZWNrc1N0YXRlEhwKGENIRUNLU19TVEFURV9VTlNQRUNJRklFRBAAEhgKFENIRUNLU19TVEFURV9QRU5ESU5HEAESGAoUQ0hFQ0tTX1NUQVRFX1BBU1NJTkcQAhIYChRDSEVDS1NfU1RBVEVfRkFJTElORxADKsIBCgpSZXZpZXdWb3RlEhsKF1JFVklFV19WT1RFX1VOU1BFQ0lGSUVEEAASFAoQUkVWSUVXX1ZPVEVfTk9ORRABEhgKFFJFVklFV19WT1RFX0FQUFJPVkVEEAISKQolUkVWSUVXX1ZPVEVfQVBQUk9WRURfV0lUSF9TVUdHRVNUSU9OUxADEiIKHlJFVklFV19WT1RFX1dBSVRJTkdfRk9SX0FVVEhPUhAEEhgKFFJFVklFV19WT1RFX1JFSkVDVEVEEAUqgAEKDE1lcmdlYWJpbGl0eRIcChhNRVJHRUFCSUxJVFlfVU5TUEVDSUZJRUQQABIaChZNRVJHRUFCSUxJVFlfTUVSR0VBQkxFEAESHAoYTUVSR0VBQklMSVRZX0NPTkZMSUNUSU5HEAISGAoUTUVSR0VBQklMSVRZX0JMT0NLRUQQAyqjAQoOQXV0b01lcmdlU3RhdGUSIAocQVVUT19NRVJHRV9TVEFURV9VTlNQRUNJRklFRBAAEhgKFEFVVE9fTUVSR0VfU1RBVEVfT0ZGEAESGgoWQVVUT19NRVJHRV9TVEFURV9BUk1FRBACEhsKF0FVVE9fTUVSR0VfU1RBVEVfUVVFVUVEEAMSHAoYQVVUT19NRVJHRV9TVEFURV9CTE9DS0VEEAQqswEKEVB1bGxSZXF1ZXN0RmlsdGVyEiMKH1BVTExfUkVRVUVTVF9GSUxURVJfVU5TUEVDSUZJRUQQABIcChhQVUxMX1JFUVVFU1RfRklMVEVSX09QRU4QARIeChpQVUxMX1JFUVVFU1RfRklMVEVSX01FUkdFRBACEh4KGlBVTExfUkVRVUVTVF9GSUxURVJfQ0xPU0VEEAMSGwoXUFVMTF9SRVFVRVNUX0ZJTFRFUl9BTEwQBCraAQoKQ2hlY2tTdGF0ZRIbChdDSEVDS19TVEFURV9VTlNQRUNJRklFRBAAEhcKE0NIRUNLX1NUQVRFX1BFTkRJTkcQARIXChNDSEVDS19TVEFURV9SVU5OSU5HEAISFwoTQ0hFQ0tfU1RBVEVfU1VDQ0VTUxADEhcKE0NIRUNLX1NUQVRFX0ZBSUxVUkUQBBIZChVDSEVDS19TVEFURV9DQU5DRUxMRUQQBRIXChNDSEVDS19TVEFURV9TS0lQUEVEEAYSFwoTQ0hFQ0tfU1RBVEVfV0FSTklORxAHMrkKChJQdWxsUmVxdWVzdFNlcnZpY2USVQoQTGlzdFB1bGxSZXF1ZXN0cxIfLmNvYy52MS5MaXN0UHVsbFJlcXVlc3RzUmVxdWVzdBogLmNvYy52MS5MaXN0UHVsbFJlcXVlc3RzUmVzcG9uc2USTwoOR2V0UHVsbFJlcXVlc3QSHS5jb2MudjEuR2V0UHVsbFJlcXVlc3RSZXF1ZXN0Gh4uY29jLnYxLkdldFB1bGxSZXF1ZXN0UmVzcG9uc2USZwoWTGlzdFB1bGxSZXF1ZXN0Q29tbWl0cxIlLmNvYy52MS5MaXN0UHVsbFJlcXVlc3RDb21taXRzUmVxdWVzdBomLmNvYy52MS5MaXN0UHVsbFJlcXVlc3RDb21taXRzUmVzcG9uc2USZAoVTGlzdFB1bGxSZXF1ZXN0Q2hlY2tzEiQuY29jLnYxLkxpc3RQdWxsUmVxdWVzdENoZWNrc1JlcXVlc3QaJS5jb2MudjEuTGlzdFB1bGxSZXF1ZXN0Q2hlY2tzUmVzcG9uc2USTAoNTGlzdFJldmlld2VycxIcLmNvYy52MS5MaXN0UmV2aWV3ZXJzUmVxdWVzdBodLmNvYy52MS5MaXN0UmV2aWV3ZXJzUmVzcG9uc2USWAoRTGlzdFJldmlld1RocmVhZHMSIC5jb2MudjEuTGlzdFJldmlld1RocmVhZHNSZXF1ZXN0GiEuY29jLnYxLkxpc3RSZXZpZXdUaHJlYWRzUmVzcG9uc2USWwoSR2V0UHVsbFJlcXVlc3REaWZmEiEuY29jLnYxLkdldFB1bGxSZXF1ZXN0RGlmZlJlcXVlc3QaIi5jb2MudjEuR2V0UHVsbFJlcXVlc3REaWZmUmVzcG9uc2USSQoMU2V0QXV0b01lcmdlEhsuY29jLnYxLlNldEF1dG9NZXJnZVJlcXVlc3QaHC5jb2MudjEuU2V0QXV0b01lcmdlUmVzcG9uc2USYQoUTGlzdFB1bGxSZXF1ZXN0Q2hhdHMSIy5jb2MudjEuTGlzdFB1bGxSZXF1ZXN0Q2hhdHNSZXF1ZXN0GiQuY29jLnYxLkxpc3RQdWxsUmVxdWVzdENoYXRzUmVzcG9uc2USZAoVVXBkYXRlUHVsbFJlcXVlc3RDaGF0EiQuY29jLnYxLlVwZGF0ZVB1bGxSZXF1ZXN0Q2hhdFJlcXVlc3QaJS5jb2MudjEuVXBkYXRlUHVsbFJlcXVlc3RDaGF0UmVzcG9uc2USWAoRR2V0UmV2aWV3UHJvZ3Jlc3MSIC5jb2MudjEuR2V0UmV2aWV3UHJvZ3Jlc3NSZXF1ZXN0GiEuY29jLnYxLkdldFJldmlld1Byb2dyZXNzUmVzcG9uc2USYQoUVXBkYXRlUmV2aWV3UHJvZ3Jlc3MSIy5jb2MudjEuVXBkYXRlUmV2aWV3UHJvZ3Jlc3NSZXF1ZXN0GiQuY29jLnYxLlVwZGF0ZVJldmlld1Byb2dyZXNzUmVzcG9uc2USZwoWTGlzdFJlY2VudFB1bGxSZXF1ZXN0cxIlLmNvYy52MS5MaXN0UmVjZW50UHVsbFJlcXVlc3RzUmVxdWVzdBomLmNvYy52MS5MaXN0UmVjZW50UHVsbFJlcXVlc3RzUmVzcG9uc2USbQoYVXBkYXRlUmVjZW50UHVsbFJlcXVlc3RzEicuY29jLnYxLlVwZGF0ZVJlY2VudFB1bGxSZXF1ZXN0c1JlcXVlc3QaKC5jb2MudjEuVXBkYXRlUmVjZW50UHVsbFJlcXVlc3RzUmVzcG9uc2ViBnByb3RvMw", [file_google_protobuf_timestamp]);
+
+/**
+ * Error detail on Unauthenticated answers when the repo's provider has no
+ * usable credentials, so a client can offer to set them up.
+ *
+ * @generated from message coc.v1.PullRequestAccessError
+ */
+export type PullRequestAccessError = Message<"coc.v1.PullRequestAccessError"> & {
+  /**
+   * unconfigured, no-ado-credentials or account-not-signed-in.
+   *
+   * @generated from field: string reason = 1;
+   */
+  reason: string;
+
+  /**
+   * GitHub or ADO, for unconfigured.
+   *
+   * @generated from field: string detected = 2;
+   */
+  detected: string;
+
+  /**
+   * @generated from field: string remote_url = 3;
+   */
+  remoteUrl: string;
+
+  /**
+   * For account-not-signed-in.
+   *
+   * @generated from field: string host = 4;
+   */
+  host: string;
+
+  /**
+   * @generated from field: string login = 5;
+   */
+  login: string;
+};
+
+/**
+ * Describes the message coc.v1.PullRequestAccessError.
+ * Use `create(PullRequestAccessErrorSchema)` to create a new message.
+ */
+export const PullRequestAccessErrorSchema: GenMessage<PullRequestAccessError> = /*@__PURE__*/
+  messageDesc(file_coc_v1_pull_request, 0);
 
 /**
  * A person on GitHub or Azure DevOps.
@@ -48,7 +94,7 @@ export type Person = Message<"coc.v1.Person"> & {
  * Use `create(PersonSchema)` to create a new message.
  */
 export const PersonSchema: GenMessage<Person> = /*@__PURE__*/
-  messageDesc(file_coc_v1_pull_request, 0);
+  messageDesc(file_coc_v1_pull_request, 1);
 
 /**
  * @generated from message coc.v1.Reviewer
@@ -75,7 +121,7 @@ export type Reviewer = Message<"coc.v1.Reviewer"> & {
  * Use `create(ReviewerSchema)` to create a new message.
  */
 export const ReviewerSchema: GenMessage<Reviewer> = /*@__PURE__*/
-  messageDesc(file_coc_v1_pull_request, 1);
+  messageDesc(file_coc_v1_pull_request, 2);
 
 /**
  * @generated from message coc.v1.AutoMerge
@@ -106,7 +152,7 @@ export type AutoMerge = Message<"coc.v1.AutoMerge"> & {
  * Use `create(AutoMergeSchema)` to create a new message.
  */
 export const AutoMergeSchema: GenMessage<AutoMerge> = /*@__PURE__*/
-  messageDesc(file_coc_v1_pull_request, 2);
+  messageDesc(file_coc_v1_pull_request, 3);
 
 /**
  * One pull request. Chats (Chat.pull_requests) and ListPullRequests fill the
@@ -221,6 +267,30 @@ export type PullRequest = Message<"coc.v1.PullRequest"> & {
    * @generated from field: string base_sha = 25;
    */
   baseSha: string;
+
+  /**
+   * The provider's own id (equal to number on GitHub and Azure DevOps).
+   *
+   * @generated from field: string provider_id = 26;
+   */
+  providerId: string;
+
+  /**
+   * @generated from field: google.protobuf.Timestamp merged_at = 27;
+   */
+  mergedAt?: Timestamp | undefined;
+
+  /**
+   * @generated from field: google.protobuf.Timestamp closed_at = 28;
+   */
+  closedAt?: Timestamp | undefined;
+
+  /**
+   * ListPullRequests only, when the server could read the diff.
+   *
+   * @generated from field: coc.v1.DiffStats diff_stats = 29;
+   */
+  diffStats?: DiffStats | undefined;
 };
 
 /**
@@ -228,7 +298,34 @@ export type PullRequest = Message<"coc.v1.PullRequest"> & {
  * Use `create(PullRequestSchema)` to create a new message.
  */
 export const PullRequestSchema: GenMessage<PullRequest> = /*@__PURE__*/
-  messageDesc(file_coc_v1_pull_request, 3);
+  messageDesc(file_coc_v1_pull_request, 4);
+
+/**
+ * @generated from message coc.v1.DiffStats
+ */
+export type DiffStats = Message<"coc.v1.DiffStats"> & {
+  /**
+   * @generated from field: int32 additions = 1;
+   */
+  additions: number;
+
+  /**
+   * @generated from field: int32 deletions = 2;
+   */
+  deletions: number;
+
+  /**
+   * @generated from field: int32 changed_files = 3;
+   */
+  changedFiles: number;
+};
+
+/**
+ * Describes the message coc.v1.DiffStats.
+ * Use `create(DiffStatsSchema)` to create a new message.
+ */
+export const DiffStatsSchema: GenMessage<DiffStats> = /*@__PURE__*/
+  messageDesc(file_coc_v1_pull_request, 5);
 
 /**
  * @generated from message coc.v1.ListPullRequestsRequest
@@ -283,7 +380,7 @@ export type ListPullRequestsRequest = Message<"coc.v1.ListPullRequestsRequest"> 
  * Use `create(ListPullRequestsRequestSchema)` to create a new message.
  */
 export const ListPullRequestsRequestSchema: GenMessage<ListPullRequestsRequest> = /*@__PURE__*/
-  messageDesc(file_coc_v1_pull_request, 4);
+  messageDesc(file_coc_v1_pull_request, 6);
 
 /**
  * @generated from message coc.v1.ListPullRequestsResponse
@@ -298,6 +395,13 @@ export type ListPullRequestsResponse = Message<"coc.v1.ListPullRequestsResponse"
    * @generated from field: string next_page_token = 2;
    */
   nextPageToken: string;
+
+  /**
+   * When the server read this list from the provider (it caches it for a while).
+   *
+   * @generated from field: google.protobuf.Timestamp fetched_at = 3;
+   */
+  fetchedAt?: Timestamp | undefined;
 };
 
 /**
@@ -305,7 +409,7 @@ export type ListPullRequestsResponse = Message<"coc.v1.ListPullRequestsResponse"
  * Use `create(ListPullRequestsResponseSchema)` to create a new message.
  */
 export const ListPullRequestsResponseSchema: GenMessage<ListPullRequestsResponse> = /*@__PURE__*/
-  messageDesc(file_coc_v1_pull_request, 5);
+  messageDesc(file_coc_v1_pull_request, 7);
 
 /**
  * @generated from message coc.v1.GetPullRequestRequest
@@ -332,7 +436,7 @@ export type GetPullRequestRequest = Message<"coc.v1.GetPullRequestRequest"> & {
  * Use `create(GetPullRequestRequestSchema)` to create a new message.
  */
 export const GetPullRequestRequestSchema: GenMessage<GetPullRequestRequest> = /*@__PURE__*/
-  messageDesc(file_coc_v1_pull_request, 6);
+  messageDesc(file_coc_v1_pull_request, 8);
 
 /**
  * @generated from message coc.v1.GetPullRequestResponse
@@ -349,7 +453,7 @@ export type GetPullRequestResponse = Message<"coc.v1.GetPullRequestResponse"> & 
  * Use `create(GetPullRequestResponseSchema)` to create a new message.
  */
 export const GetPullRequestResponseSchema: GenMessage<GetPullRequestResponse> = /*@__PURE__*/
-  messageDesc(file_coc_v1_pull_request, 7);
+  messageDesc(file_coc_v1_pull_request, 9);
 
 /**
  * @generated from message coc.v1.PullRequestCommit
@@ -398,7 +502,7 @@ export type PullRequestCommit = Message<"coc.v1.PullRequestCommit"> & {
  * Use `create(PullRequestCommitSchema)` to create a new message.
  */
 export const PullRequestCommitSchema: GenMessage<PullRequestCommit> = /*@__PURE__*/
-  messageDesc(file_coc_v1_pull_request, 8);
+  messageDesc(file_coc_v1_pull_request, 10);
 
 /**
  * @generated from message coc.v1.ListPullRequestCommitsRequest
@@ -420,7 +524,7 @@ export type ListPullRequestCommitsRequest = Message<"coc.v1.ListPullRequestCommi
  * Use `create(ListPullRequestCommitsRequestSchema)` to create a new message.
  */
 export const ListPullRequestCommitsRequestSchema: GenMessage<ListPullRequestCommitsRequest> = /*@__PURE__*/
-  messageDesc(file_coc_v1_pull_request, 9);
+  messageDesc(file_coc_v1_pull_request, 11);
 
 /**
  * @generated from message coc.v1.ListPullRequestCommitsResponse
@@ -437,7 +541,7 @@ export type ListPullRequestCommitsResponse = Message<"coc.v1.ListPullRequestComm
  * Use `create(ListPullRequestCommitsResponseSchema)` to create a new message.
  */
 export const ListPullRequestCommitsResponseSchema: GenMessage<ListPullRequestCommitsResponse> = /*@__PURE__*/
-  messageDesc(file_coc_v1_pull_request, 10);
+  messageDesc(file_coc_v1_pull_request, 12);
 
 /**
  * @generated from message coc.v1.Check
@@ -498,7 +602,7 @@ export type Check = Message<"coc.v1.Check"> & {
  * Use `create(CheckSchema)` to create a new message.
  */
 export const CheckSchema: GenMessage<Check> = /*@__PURE__*/
-  messageDesc(file_coc_v1_pull_request, 11);
+  messageDesc(file_coc_v1_pull_request, 13);
 
 /**
  * @generated from message coc.v1.ListPullRequestChecksRequest
@@ -525,7 +629,7 @@ export type ListPullRequestChecksRequest = Message<"coc.v1.ListPullRequestChecks
  * Use `create(ListPullRequestChecksRequestSchema)` to create a new message.
  */
 export const ListPullRequestChecksRequestSchema: GenMessage<ListPullRequestChecksRequest> = /*@__PURE__*/
-  messageDesc(file_coc_v1_pull_request, 12);
+  messageDesc(file_coc_v1_pull_request, 14);
 
 /**
  * @generated from message coc.v1.ListPullRequestChecksResponse
@@ -549,7 +653,7 @@ export type ListPullRequestChecksResponse = Message<"coc.v1.ListPullRequestCheck
  * Use `create(ListPullRequestChecksResponseSchema)` to create a new message.
  */
 export const ListPullRequestChecksResponseSchema: GenMessage<ListPullRequestChecksResponse> = /*@__PURE__*/
-  messageDesc(file_coc_v1_pull_request, 13);
+  messageDesc(file_coc_v1_pull_request, 15);
 
 /**
  * @generated from message coc.v1.ListReviewersRequest
@@ -576,7 +680,7 @@ export type ListReviewersRequest = Message<"coc.v1.ListReviewersRequest"> & {
  * Use `create(ListReviewersRequestSchema)` to create a new message.
  */
 export const ListReviewersRequestSchema: GenMessage<ListReviewersRequest> = /*@__PURE__*/
-  messageDesc(file_coc_v1_pull_request, 14);
+  messageDesc(file_coc_v1_pull_request, 16);
 
 /**
  * @generated from message coc.v1.ListReviewersResponse
@@ -593,7 +697,7 @@ export type ListReviewersResponse = Message<"coc.v1.ListReviewersResponse"> & {
  * Use `create(ListReviewersResponseSchema)` to create a new message.
  */
 export const ListReviewersResponseSchema: GenMessage<ListReviewersResponse> = /*@__PURE__*/
-  messageDesc(file_coc_v1_pull_request, 15);
+  messageDesc(file_coc_v1_pull_request, 17);
 
 /**
  * @generated from message coc.v1.ReviewComment
@@ -632,7 +736,7 @@ export type ReviewComment = Message<"coc.v1.ReviewComment"> & {
  * Use `create(ReviewCommentSchema)` to create a new message.
  */
 export const ReviewCommentSchema: GenMessage<ReviewComment> = /*@__PURE__*/
-  messageDesc(file_coc_v1_pull_request, 16);
+  messageDesc(file_coc_v1_pull_request, 18);
 
 /**
  * @generated from message coc.v1.ReviewThread
@@ -695,7 +799,7 @@ export type ReviewThread = Message<"coc.v1.ReviewThread"> & {
  * Use `create(ReviewThreadSchema)` to create a new message.
  */
 export const ReviewThreadSchema: GenMessage<ReviewThread> = /*@__PURE__*/
-  messageDesc(file_coc_v1_pull_request, 17);
+  messageDesc(file_coc_v1_pull_request, 19);
 
 /**
  * @generated from message coc.v1.ListReviewThreadsRequest
@@ -717,7 +821,7 @@ export type ListReviewThreadsRequest = Message<"coc.v1.ListReviewThreadsRequest"
  * Use `create(ListReviewThreadsRequestSchema)` to create a new message.
  */
 export const ListReviewThreadsRequestSchema: GenMessage<ListReviewThreadsRequest> = /*@__PURE__*/
-  messageDesc(file_coc_v1_pull_request, 18);
+  messageDesc(file_coc_v1_pull_request, 20);
 
 /**
  * @generated from message coc.v1.ListReviewThreadsResponse
@@ -734,7 +838,7 @@ export type ListReviewThreadsResponse = Message<"coc.v1.ListReviewThreadsRespons
  * Use `create(ListReviewThreadsResponseSchema)` to create a new message.
  */
 export const ListReviewThreadsResponseSchema: GenMessage<ListReviewThreadsResponse> = /*@__PURE__*/
-  messageDesc(file_coc_v1_pull_request, 19);
+  messageDesc(file_coc_v1_pull_request, 21);
 
 /**
  * @generated from message coc.v1.GetPullRequestDiffRequest
@@ -756,6 +860,20 @@ export type GetPullRequestDiffRequest = Message<"coc.v1.GetPullRequestDiffReques
    * @generated from field: string path = 3;
    */
   path: string;
+
+  /**
+   * With path: the whole file as context, read from the local clone.
+   *
+   * @generated from field: bool full_context = 4;
+   */
+  fullContext: boolean;
+
+  /**
+   * With path: both full texts of the file in `sides` instead of a diff.
+   *
+   * @generated from field: bool sides = 5;
+   */
+  sides: boolean;
 };
 
 /**
@@ -763,7 +881,7 @@ export type GetPullRequestDiffRequest = Message<"coc.v1.GetPullRequestDiffReques
  * Use `create(GetPullRequestDiffRequestSchema)` to create a new message.
  */
 export const GetPullRequestDiffRequestSchema: GenMessage<GetPullRequestDiffRequest> = /*@__PURE__*/
-  messageDesc(file_coc_v1_pull_request, 20);
+  messageDesc(file_coc_v1_pull_request, 22);
 
 /**
  * @generated from message coc.v1.GetPullRequestDiffResponse
@@ -773,6 +891,23 @@ export type GetPullRequestDiffResponse = Message<"coc.v1.GetPullRequestDiffRespo
    * @generated from field: string diff = 1;
    */
   diff: string;
+
+  /**
+   * full_context was asked but only the hunks could be served; reason says why.
+   *
+   * @generated from field: bool full_context_unavailable = 2;
+   */
+  fullContextUnavailable: boolean;
+
+  /**
+   * @generated from field: string full_context_unavailable_reason = 3;
+   */
+  fullContextUnavailableReason: string;
+
+  /**
+   * @generated from field: coc.v1.PullRequestFileSides sides = 4;
+   */
+  sides?: PullRequestFileSides | undefined;
 };
 
 /**
@@ -780,7 +915,87 @@ export type GetPullRequestDiffResponse = Message<"coc.v1.GetPullRequestDiffRespo
  * Use `create(GetPullRequestDiffResponseSchema)` to create a new message.
  */
 export const GetPullRequestDiffResponseSchema: GenMessage<GetPullRequestDiffResponse> = /*@__PURE__*/
-  messageDesc(file_coc_v1_pull_request, 21);
+  messageDesc(file_coc_v1_pull_request, 23);
+
+/**
+ * @generated from message coc.v1.PullRequestFileSide
+ */
+export type PullRequestFileSide = Message<"coc.v1.PullRequestFileSide"> & {
+  /**
+   * The commit this side was read at.
+   *
+   * @generated from field: string ref = 1;
+   */
+  ref: string;
+
+  /**
+   * @generated from field: string content = 2;
+   */
+  content: string;
+
+  /**
+   * False (with empty content) for an added file's base or a deleted file's head.
+   *
+   * @generated from field: bool exists = 3;
+   */
+  exists: boolean;
+};
+
+/**
+ * Describes the message coc.v1.PullRequestFileSide.
+ * Use `create(PullRequestFileSideSchema)` to create a new message.
+ */
+export const PullRequestFileSideSchema: GenMessage<PullRequestFileSide> = /*@__PURE__*/
+  messageDesc(file_coc_v1_pull_request, 24);
+
+/**
+ * @generated from message coc.v1.PullRequestFileSides
+ */
+export type PullRequestFileSides = Message<"coc.v1.PullRequestFileSides"> & {
+  /**
+   * @generated from field: string path = 1;
+   */
+  path: string;
+
+  /**
+   * @generated from field: string file_name = 2;
+   */
+  fileName: string;
+
+  /**
+   * @generated from field: string language = 3;
+   */
+  language: string;
+
+  /**
+   * @generated from field: coc.v1.PullRequestFileSide base = 4;
+   */
+  base?: PullRequestFileSide | undefined;
+
+  /**
+   * @generated from field: coc.v1.PullRequestFileSide head = 5;
+   */
+  head?: PullRequestFileSide | undefined;
+
+  /**
+   * When binary or too_large is set, neither side carries content.
+   *
+   * @generated from field: bool binary = 6;
+   */
+  binary: boolean;
+
+  /**
+   * @generated from field: bool too_large = 7;
+   */
+  tooLarge: boolean;
+};
+
+/**
+ * Describes the message coc.v1.PullRequestFileSides.
+ * Use `create(PullRequestFileSidesSchema)` to create a new message.
+ */
+export const PullRequestFileSidesSchema: GenMessage<PullRequestFileSides> = /*@__PURE__*/
+  messageDesc(file_coc_v1_pull_request, 25);
 
 /**
  * @generated from message coc.v1.SetAutoMergeRequest
@@ -814,7 +1029,7 @@ export type SetAutoMergeRequest = Message<"coc.v1.SetAutoMergeRequest"> & {
  * Use `create(SetAutoMergeRequestSchema)` to create a new message.
  */
 export const SetAutoMergeRequestSchema: GenMessage<SetAutoMergeRequest> = /*@__PURE__*/
-  messageDesc(file_coc_v1_pull_request, 22);
+  messageDesc(file_coc_v1_pull_request, 26);
 
 /**
  * @generated from message coc.v1.SetAutoMergeResponse
@@ -827,7 +1042,394 @@ export type SetAutoMergeResponse = Message<"coc.v1.SetAutoMergeResponse"> & {
  * Use `create(SetAutoMergeResponseSchema)` to create a new message.
  */
 export const SetAutoMergeResponseSchema: GenMessage<SetAutoMergeResponse> = /*@__PURE__*/
-  messageDesc(file_coc_v1_pull_request, 23);
+  messageDesc(file_coc_v1_pull_request, 27);
+
+/**
+ * @generated from message coc.v1.PullRequestChat
+ */
+export type PullRequestChat = Message<"coc.v1.PullRequestChat"> & {
+  /**
+   * @generated from field: int32 number = 1;
+   */
+  number: number;
+
+  /**
+   * @generated from field: string chat_id = 2;
+   */
+  chatId: string;
+
+  /**
+   * @generated from field: google.protobuf.Timestamp created_at = 3;
+   */
+  createdAt?: Timestamp | undefined;
+};
+
+/**
+ * Describes the message coc.v1.PullRequestChat.
+ * Use `create(PullRequestChatSchema)` to create a new message.
+ */
+export const PullRequestChatSchema: GenMessage<PullRequestChat> = /*@__PURE__*/
+  messageDesc(file_coc_v1_pull_request, 28);
+
+/**
+ * @generated from message coc.v1.ListPullRequestChatsRequest
+ */
+export type ListPullRequestChatsRequest = Message<"coc.v1.ListPullRequestChatsRequest"> & {
+  /**
+   * @generated from field: string repo_id = 1;
+   */
+  repoId: string;
+
+  /**
+   * Only this chat's pull requests.
+   *
+   * @generated from field: string chat_id = 2;
+   */
+  chatId: string;
+
+  /**
+   * Only this pull request's binding; 0 = all.
+   *
+   * @generated from field: int32 number = 3;
+   */
+  number: number;
+};
+
+/**
+ * Describes the message coc.v1.ListPullRequestChatsRequest.
+ * Use `create(ListPullRequestChatsRequestSchema)` to create a new message.
+ */
+export const ListPullRequestChatsRequestSchema: GenMessage<ListPullRequestChatsRequest> = /*@__PURE__*/
+  messageDesc(file_coc_v1_pull_request, 29);
+
+/**
+ * @generated from message coc.v1.ListPullRequestChatsResponse
+ */
+export type ListPullRequestChatsResponse = Message<"coc.v1.ListPullRequestChatsResponse"> & {
+  /**
+   * @generated from field: repeated coc.v1.PullRequestChat chats = 1;
+   */
+  chats: PullRequestChat[];
+};
+
+/**
+ * Describes the message coc.v1.ListPullRequestChatsResponse.
+ * Use `create(ListPullRequestChatsResponseSchema)` to create a new message.
+ */
+export const ListPullRequestChatsResponseSchema: GenMessage<ListPullRequestChatsResponse> = /*@__PURE__*/
+  messageDesc(file_coc_v1_pull_request, 30);
+
+/**
+ * @generated from message coc.v1.UpdatePullRequestChatRequest
+ */
+export type UpdatePullRequestChatRequest = Message<"coc.v1.UpdatePullRequestChatRequest"> & {
+  /**
+   * @generated from field: string repo_id = 1;
+   */
+  repoId: string;
+
+  /**
+   * @generated from field: int32 number = 2;
+   */
+  number: number;
+
+  /**
+   * The chat to bind; empty unbinds.
+   *
+   * @generated from field: string chat_id = 3;
+   */
+  chatId: string;
+
+  /**
+   * Unbind and archive the chat that was bound, to start over (chat_id must be empty).
+   *
+   * @generated from field: bool archive_bound_chat = 4;
+   */
+  archiveBoundChat: boolean;
+};
+
+/**
+ * Describes the message coc.v1.UpdatePullRequestChatRequest.
+ * Use `create(UpdatePullRequestChatRequestSchema)` to create a new message.
+ */
+export const UpdatePullRequestChatRequestSchema: GenMessage<UpdatePullRequestChatRequest> = /*@__PURE__*/
+  messageDesc(file_coc_v1_pull_request, 31);
+
+/**
+ * @generated from message coc.v1.UpdatePullRequestChatResponse
+ */
+export type UpdatePullRequestChatResponse = Message<"coc.v1.UpdatePullRequestChatResponse"> & {
+  /**
+   * The chat archive_bound_chat archived; empty when there was none.
+   *
+   * @generated from field: string archived_chat_id = 1;
+   */
+  archivedChatId: string;
+};
+
+/**
+ * Describes the message coc.v1.UpdatePullRequestChatResponse.
+ * Use `create(UpdatePullRequestChatResponseSchema)` to create a new message.
+ */
+export const UpdatePullRequestChatResponseSchema: GenMessage<UpdatePullRequestChatResponse> = /*@__PURE__*/
+  messageDesc(file_coc_v1_pull_request, 32);
+
+/**
+ * @generated from message coc.v1.GetReviewProgressResponse
+ */
+export type GetReviewProgressResponse = Message<"coc.v1.GetReviewProgressResponse"> & {
+  /**
+   * @generated from field: coc.v1.ReviewProgress progress = 1;
+   */
+  progress?: ReviewProgress | undefined;
+};
+
+/**
+ * Describes the message coc.v1.GetReviewProgressResponse.
+ * Use `create(GetReviewProgressResponseSchema)` to create a new message.
+ */
+export const GetReviewProgressResponseSchema: GenMessage<GetReviewProgressResponse> = /*@__PURE__*/
+  messageDesc(file_coc_v1_pull_request, 33);
+
+/**
+ * @generated from message coc.v1.UpdateReviewProgressResponse
+ */
+export type UpdateReviewProgressResponse = Message<"coc.v1.UpdateReviewProgressResponse"> & {
+  /**
+   * @generated from field: coc.v1.ReviewProgress progress = 1;
+   */
+  progress?: ReviewProgress | undefined;
+};
+
+/**
+ * Describes the message coc.v1.UpdateReviewProgressResponse.
+ * Use `create(UpdateReviewProgressResponseSchema)` to create a new message.
+ */
+export const UpdateReviewProgressResponseSchema: GenMessage<UpdateReviewProgressResponse> = /*@__PURE__*/
+  messageDesc(file_coc_v1_pull_request, 34);
+
+/**
+ * @generated from message coc.v1.ReviewProgress
+ */
+export type ReviewProgress = Message<"coc.v1.ReviewProgress"> & {
+  /**
+   * @generated from field: string repo_id = 1;
+   */
+  repoId: string;
+
+  /**
+   * @generated from field: int32 number = 2;
+   */
+  number: number;
+
+  /**
+   * @generated from field: string head_sha = 3;
+   */
+  headSha: string;
+
+  /**
+   * @generated from field: repeated string reviewed_files = 4;
+   */
+  reviewedFiles: string[];
+
+  /**
+   * @generated from field: repeated string visited_files = 5;
+   */
+  visitedFiles: string[];
+
+  /**
+   * @generated from field: string last_selected_file = 6;
+   */
+  lastSelectedFile: string;
+
+  /**
+   * @generated from field: google.protobuf.Timestamp updated_at = 7;
+   */
+  updatedAt?: Timestamp | undefined;
+};
+
+/**
+ * Describes the message coc.v1.ReviewProgress.
+ * Use `create(ReviewProgressSchema)` to create a new message.
+ */
+export const ReviewProgressSchema: GenMessage<ReviewProgress> = /*@__PURE__*/
+  messageDesc(file_coc_v1_pull_request, 35);
+
+/**
+ * @generated from message coc.v1.GetReviewProgressRequest
+ */
+export type GetReviewProgressRequest = Message<"coc.v1.GetReviewProgressRequest"> & {
+  /**
+   * @generated from field: string repo_id = 1;
+   */
+  repoId: string;
+
+  /**
+   * @generated from field: int32 number = 2;
+   */
+  number: number;
+
+  /**
+   * @generated from field: string head_sha = 3;
+   */
+  headSha: string;
+};
+
+/**
+ * Describes the message coc.v1.GetReviewProgressRequest.
+ * Use `create(GetReviewProgressRequestSchema)` to create a new message.
+ */
+export const GetReviewProgressRequestSchema: GenMessage<GetReviewProgressRequest> = /*@__PURE__*/
+  messageDesc(file_coc_v1_pull_request, 36);
+
+/**
+ * @generated from message coc.v1.UpdateReviewProgressRequest
+ */
+export type UpdateReviewProgressRequest = Message<"coc.v1.UpdateReviewProgressRequest"> & {
+  /**
+   * repo_id, number and head_sha say which; the lists and last_selected_file replace the stored ones.
+   *
+   * @generated from field: coc.v1.ReviewProgress progress = 1;
+   */
+  progress?: ReviewProgress | undefined;
+};
+
+/**
+ * Describes the message coc.v1.UpdateReviewProgressRequest.
+ * Use `create(UpdateReviewProgressRequestSchema)` to create a new message.
+ */
+export const UpdateReviewProgressRequestSchema: GenMessage<UpdateReviewProgressRequest> = /*@__PURE__*/
+  messageDesc(file_coc_v1_pull_request, 37);
+
+/**
+ * @generated from message coc.v1.RecentPullRequest
+ */
+export type RecentPullRequest = Message<"coc.v1.RecentPullRequest"> & {
+  /**
+   * The repo it was opened in.
+   *
+   * @generated from field: string repo_id = 1;
+   */
+  repoId: string;
+
+  /**
+   * @generated from field: int32 number = 2;
+   */
+  number: number;
+
+  /**
+   * @generated from field: string title = 3;
+   */
+  title: string;
+
+  /**
+   * @generated from field: string url = 4;
+   */
+  url: string;
+
+  /**
+   * @generated from field: google.protobuf.Timestamp opened_at = 5;
+   */
+  openedAt?: Timestamp | undefined;
+};
+
+/**
+ * Describes the message coc.v1.RecentPullRequest.
+ * Use `create(RecentPullRequestSchema)` to create a new message.
+ */
+export const RecentPullRequestSchema: GenMessage<RecentPullRequest> = /*@__PURE__*/
+  messageDesc(file_coc_v1_pull_request, 38);
+
+/**
+ * @generated from message coc.v1.ListRecentPullRequestsRequest
+ */
+export type ListRecentPullRequestsRequest = Message<"coc.v1.ListRecentPullRequestsRequest"> & {
+  /**
+   * @generated from field: string repo_id = 1;
+   */
+  repoId: string;
+};
+
+/**
+ * Describes the message coc.v1.ListRecentPullRequestsRequest.
+ * Use `create(ListRecentPullRequestsRequestSchema)` to create a new message.
+ */
+export const ListRecentPullRequestsRequestSchema: GenMessage<ListRecentPullRequestsRequest> = /*@__PURE__*/
+  messageDesc(file_coc_v1_pull_request, 39);
+
+/**
+ * @generated from message coc.v1.ListRecentPullRequestsResponse
+ */
+export type ListRecentPullRequestsResponse = Message<"coc.v1.ListRecentPullRequestsResponse"> & {
+  /**
+   * @generated from field: repeated coc.v1.RecentPullRequest pull_requests = 1;
+   */
+  pullRequests: RecentPullRequest[];
+};
+
+/**
+ * Describes the message coc.v1.ListRecentPullRequestsResponse.
+ * Use `create(ListRecentPullRequestsResponseSchema)` to create a new message.
+ */
+export const ListRecentPullRequestsResponseSchema: GenMessage<ListRecentPullRequestsResponse> = /*@__PURE__*/
+  messageDesc(file_coc_v1_pull_request, 40);
+
+/**
+ * The list after the change.
+ *
+ * @generated from message coc.v1.UpdateRecentPullRequestsResponse
+ */
+export type UpdateRecentPullRequestsResponse = Message<"coc.v1.UpdateRecentPullRequestsResponse"> & {
+  /**
+   * @generated from field: repeated coc.v1.RecentPullRequest pull_requests = 1;
+   */
+  pullRequests: RecentPullRequest[];
+};
+
+/**
+ * Describes the message coc.v1.UpdateRecentPullRequestsResponse.
+ * Use `create(UpdateRecentPullRequestsResponseSchema)` to create a new message.
+ */
+export const UpdateRecentPullRequestsResponseSchema: GenMessage<UpdateRecentPullRequestsResponse> = /*@__PURE__*/
+  messageDesc(file_coc_v1_pull_request, 41);
+
+/**
+ * @generated from message coc.v1.UpdateRecentPullRequestsRequest
+ */
+export type UpdateRecentPullRequestsRequest = Message<"coc.v1.UpdateRecentPullRequestsRequest"> & {
+  /**
+   * @generated from field: string repo_id = 1;
+   */
+  repoId: string;
+
+  /**
+   * @generated from oneof coc.v1.UpdateRecentPullRequestsRequest.change
+   */
+  change: {
+    /**
+     * Opened: add it, or move it to the top (repo_id and opened_at are ignored).
+     *
+     * @generated from field: coc.v1.RecentPullRequest add = 2;
+     */
+    value: RecentPullRequest;
+    case: "add";
+  } | {
+    /**
+     * Remove this number.
+     *
+     * @generated from field: int32 remove = 3;
+     */
+    value: number;
+    case: "remove";
+  } | { case: undefined; value?: undefined };
+};
+
+/**
+ * Describes the message coc.v1.UpdateRecentPullRequestsRequest.
+ * Use `create(UpdateRecentPullRequestsRequestSchema)` to create a new message.
+ */
+export const UpdateRecentPullRequestsRequestSchema: GenMessage<UpdateRecentPullRequestsRequest> = /*@__PURE__*/
+  messageDesc(file_coc_v1_pull_request, 42);
 
 /**
  * @generated from enum coc.v1.PullRequestState
@@ -1168,7 +1770,8 @@ export const PullRequestService: GenService<{
     output: typeof ListReviewThreadsResponseSchema;
   },
   /**
-   * GetPullRequestDiff is the unified diff of the whole pull request, or of one file.
+   * GetPullRequestDiff is the unified diff of the whole pull request, or of
+   * one file; with `sides`, that file's two full texts instead.
    *
    * @generated from rpc coc.v1.PullRequestService.GetPullRequestDiff
    */
@@ -1184,6 +1787,65 @@ export const PullRequestService: GenService<{
     methodKind: "unary";
     input: typeof SetAutoMergeRequestSchema;
     output: typeof SetAutoMergeResponseSchema;
+  },
+  /**
+   * ListPullRequestChats is which chat each pull request of a repo is bound to
+   * (the chat that opened it, or its review chat). Local, never reads the provider.
+   *
+   * @generated from rpc coc.v1.PullRequestService.ListPullRequestChats
+   */
+  listPullRequestChats: {
+    methodKind: "unary";
+    input: typeof ListPullRequestChatsRequestSchema;
+    output: typeof ListPullRequestChatsResponseSchema;
+  },
+  /**
+   * UpdatePullRequestChat binds a pull request to a chat, or unbinds it.
+   *
+   * @generated from rpc coc.v1.PullRequestService.UpdatePullRequestChat
+   */
+  updatePullRequestChat: {
+    methodKind: "unary";
+    input: typeof UpdatePullRequestChatRequestSchema;
+    output: typeof UpdatePullRequestChatResponseSchema;
+  },
+  /**
+   * GetReviewProgress is which files the user reviewed at one head commit.
+   *
+   * @generated from rpc coc.v1.PullRequestService.GetReviewProgress
+   */
+  getReviewProgress: {
+    methodKind: "unary";
+    input: typeof GetReviewProgressRequestSchema;
+    output: typeof GetReviewProgressResponseSchema;
+  },
+  /**
+   * @generated from rpc coc.v1.PullRequestService.UpdateReviewProgress
+   */
+  updateReviewProgress: {
+    methodKind: "unary";
+    input: typeof UpdateReviewProgressRequestSchema;
+    output: typeof UpdateReviewProgressResponseSchema;
+  },
+  /**
+   * ListRecentPullRequests is the pull requests the user opened by number, newest first.
+   *
+   * @generated from rpc coc.v1.PullRequestService.ListRecentPullRequests
+   */
+  listRecentPullRequests: {
+    methodKind: "unary";
+    input: typeof ListRecentPullRequestsRequestSchema;
+    output: typeof ListRecentPullRequestsResponseSchema;
+  },
+  /**
+   * UpdateRecentPullRequests adds one to, or removes one from, that list.
+   *
+   * @generated from rpc coc.v1.PullRequestService.UpdateRecentPullRequests
+   */
+  updateRecentPullRequests: {
+    methodKind: "unary";
+    input: typeof UpdateRecentPullRequestsRequestSchema;
+    output: typeof UpdateRecentPullRequestsResponseSchema;
   },
 }> = /*@__PURE__*/
   serviceDesc(file_coc_v1_pull_request, 0);

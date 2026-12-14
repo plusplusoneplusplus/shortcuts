@@ -4,6 +4,7 @@ import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/re
 import { UnifiedWorkResourceTab } from '../../../src/react/features/repo-detail/unified-right-panel/UnifiedWorkResourceTab';
 import { registerCloneBaseUrls, resetCloneRegistryForTests, setActiveCloneForRouting } from '../../../src/react/repos/cloneRegistry';
 import { useCocClient } from '../../../src/react/repos/cloneRouting';
+import { repoGitApi } from '../../../src/react/api/repoGit';
 import { panelWorkspaceResourceInput, panelOwnerForSelection } from '../../../src/react/features/repo-detail/unified-right-panel/unifiedPanelWorkspaceResources';
 import { openTab, EMPTY_UNIFIED_PANEL } from '../../../src/react/features/repo-detail/unified-right-panel/unifiedPanelTabsModel';
 
@@ -14,7 +15,7 @@ vi.mock('../../../src/react/features/pull-requests/PullRequestsTab', () => ({ Pu
 function OwnerScreen({ workspaceId, attachmentDestinationId, originId, remoteUrl }: { workspaceId: string; attachmentDestinationId: string; originId?: string; remoteUrl?: string }) {
     const client = useCocClient(workspaceId);
     return <button data-testid="reused-screen" data-owner={attachmentDestinationId} data-origin={originId ?? remoteUrl}
-        onClick={() => void client.workspaces.gitInfo(workspaceId)}>Read owner</button>;
+        onClick={() => void repoGitApi(client).gitInfo(workspaceId)}>Read owner</button>;
 }
 const network = vi.fn<typeof fetch>();
 beforeEach(() => {

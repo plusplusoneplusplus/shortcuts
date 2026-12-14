@@ -15,6 +15,8 @@ import { createBotControlMetadata } from '../../src/server/messaging/bot-control
 import { projectQueueTaskBotControl } from '../../src/server/processes/bot-control-read-model';
 import { processToQueuedTask, processToTaskDetail } from '../../src/server/shared/process-history-mapper';
 import type { Route } from '../../src/server/types';
+import type { QueueOps } from '../../src/server/queue/queue-ops';
+import { isQueueWireRequest, queueRequest } from '../helpers/queue-rpc-request';
 
 describe('queue and history bot control read boundary', () => {
     let dir: string;
@@ -23,10 +25,12 @@ describe('queue and history bot control read boundary', () => {
     let enabled: boolean;
     let baseUrl: string;
     const servers: http.Server[] = [];
+    // The queue list/history routes are gone: reads of them go to each server's queue ops.
+    const opsByOrigin = new Map<string, QueueOps>();
 
     async function serve(getEnabled?: () => boolean): Promise<string> {
         const routes: Route[] = [];
-        registerQueueRoutes(routes, bridge, store, undefined, { botManagedConversationsEnabled: getEnabled });
+        const ops = registerQueueRoutes(routes, bridge, store, undefined, { botManagedConversationsEnabled: getEnabled });
         // The repo history list is ChatService.ListChats over createRepoChatHistoryOps; serve its rows on the old path.
         const chatList = createRepoChatHistoryOps({ store, bridge, botManagedConversationsEnabled: getEnabled });
         routes.push({
@@ -41,7 +45,9 @@ describe('queue and history bot control read boundary', () => {
         await new Promise<void>(resolve => server.listen(0, '127.0.0.1', resolve));
         const address = server.address();
         if (!address || typeof address === 'string') throw new Error('Missing test server address');
-        return `http://127.0.0.1:${address.port}`;
+        const origin = `http://127.0.0.1:${address.port}`;
+        opsByOrigin.set(origin, ops);
+        return origin;
     }
 
     beforeEach(async () => {
@@ -99,9 +105,16 @@ describe('queue and history bot control read boundary', () => {
     }
 
     async function read(route: string, origin = baseUrl) {
-        const response = await fetch(origin + route);
-        expect(response.status).toBe(200);
-        const text = await response.text();
+        let status: number;
+        let text: string;
+        if (isQueueWireRequest(origin + route)) {
+            ({ status, body: text } = await queueRequest(opsByOrigin.get(origin)!, origin + route));
+        } else {
+            const response = await fetch(origin + route);
+            status = response.status;
+            text = await response.text();
+        }
+        expect(status).toBe(200);
         expect(text).not.toContain('controllerKey');
         expect(text).not.toContain('externalThreadUrl');
         expect(text).not.toContain('private-value');
@@ -149,8 +162,9 @@ describe('queue and history bot control read boundary', () => {
         const other = await serve();
         const ownerClient = new CocClient({ baseUrl });
         const otherClient = new CocClient({ baseUrl: other });
-        expect((await ownerClient.queue.list()).queued[0].botControl).toEqual(presentation('teams'));
-        expect((await otherClient.queue.list()).queued[0]).not.toHaveProperty('botControl');
+        // Queue lists go over ChatService.GetQueue, which answers from these ops.
+        expect((await opsByOrigin.get(baseUrl)!.list()).queued[0].botControl).toEqual(presentation('teams'));
+        expect((await opsByOrigin.get(other)!.list()).queued[0]).not.toHaveProperty('botControl');
         expect((await read('/api/workspaces/ws-first/history')).history[0].botControl).toEqual(presentation('whatsapp'));
         expect((await read('/api/workspaces/ws-first/history', other)).history[0]).not.toHaveProperty('botControl');
     });
@@ -313,7 +327,6 @@ describe('queue and history bot control read boundary', () => {
         expect(await projectQueueTaskBotControl(task, store, false)).toBeUndefined();
         expect(lookup).not.toHaveBeenCalled();
         await expect(projectQueueTaskBotControl(task, store, true)).rejects.toThrow('Store unavailable');
-        const response = await fetch(baseUrl + '/api/queue');
-        expect(response.status).toBe(500);
+        await expect(opsByOrigin.get(baseUrl)!.list()).rejects.toThrow('Store unavailable');
     });
 });

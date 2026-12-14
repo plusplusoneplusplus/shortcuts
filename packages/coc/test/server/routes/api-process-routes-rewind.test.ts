@@ -7,6 +7,7 @@
  * turn-rewound WebSocket broadcast.
  */
 
+import { registerTurnActionTestRoutes } from '../helpers/turn-actions-routes';
 import { describe, it, expect, beforeAll, afterAll, vi, beforeEach } from 'vitest';
 import * as http from 'http';
 import { createRouter } from '../../../src/server/shared/router';
@@ -172,6 +173,7 @@ describe('POST /api/processes/:id/turns/:turnIndex/rewind', () => {
                 defaultChatStyle: 'default',
             }),
         });
+        registerTurnActionTestRoutes(routes, { store, getWsServer: getWsServer as any });
 
         const router = createRouter({ routes });
         server = http.createServer(router);

@@ -23,12 +23,15 @@ import { CHAT_PADS_DIR_NAME } from '../pad/pad-store';
 import { CHAT_SIDENOTES_DIR_NAME, sidenoteFileName } from '../processes/chat-sidenotes/chat-sidenotes-manager';
 import { ensureDocumentsTable, DOCUMENTS_TABLE } from '../storage/document-collection';
 import type { CanvasStore } from '../canvas/canvas-store';
-import { isRepoGroupWorkspaceId, readRepoGroup } from './repo-group-workspace';
+import { isRepoGroupWorkspaceId, readRepoGroup, REPO_GROUP_ID_PREFIX } from './repo-group-workspace';
 
 /** Metadata key naming the repo a chat was moved from. */
 export const MIGRATED_FROM_KEY = 'migratedFromWorkspaceId';
 
 const BUSY_STATUSES = ['running', 'queued', 'cancelling'];
+
+/** Every id starting with `group-`: `.` is the character after `-`. */
+const PROJECT_WORKSPACE_RANGE = [REPO_GROUP_ID_PREFIX, REPO_GROUP_ID_PREFIX.replace(/-$/, '.')] as const;
 
 export interface ProjectChatOwnershipDeps {
     dataDir: string;
@@ -86,10 +89,14 @@ export async function reconcileProjectChats(deps: ProjectChatOwnershipDeps): Pro
     const idle = `status NOT IN (${BUSY_STATUSES.map(() => '?').join(', ')}) AND json_extract(metadata, '$.botControl') IS NULL`;
 
     const moves: Array<{ id: string; from: string; to: string; origin: string | null }> = [];
+    // Moved chats only ever live in project (group-*) workspaces. The range
+    // keeps this on the workspace index: a json_extract over every process
+    // read the whole table (5 s on a 10 GB database) every 10 minutes.
     const migrated = db.prepare(
         `SELECT id, workspace_id, json_extract(metadata, '$.${MIGRATED_FROM_KEY}') AS origin FROM processes
-         WHERE json_extract(metadata, '$.${MIGRATED_FROM_KEY}') IS NOT NULL AND ${idle}`,
-    ).all<ChatRow>(...BUSY_STATUSES);
+         WHERE workspace_id >= ? AND workspace_id < ?
+           AND json_extract(metadata, '$.${MIGRATED_FROM_KEY}') IS NOT NULL AND ${idle}`,
+    ).all<ChatRow>(...PROJECT_WORKSPACE_RANGE, ...BUSY_STATUSES);
     for (const row of migrated) {
         const origin = row.origin!;
         if (owners.get(origin) === row.workspace_id || !registered.has(origin)) continue;

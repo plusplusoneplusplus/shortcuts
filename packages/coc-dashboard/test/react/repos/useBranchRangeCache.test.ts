@@ -149,7 +149,7 @@ describe('RepoGitTab integration', () => {
         const path = await import('path');
         const source = readRepoGitTabSource();
         expect(source).toContain('setBranchRangeCache(workspaceId,');
-        expect(source).toContain('}, mode);');
+        expect(source).toContain('setBranchRangeCache(workspaceId, entry, mode);');
     });
 
     it('refresh=true clears cache before fetching', async () => {

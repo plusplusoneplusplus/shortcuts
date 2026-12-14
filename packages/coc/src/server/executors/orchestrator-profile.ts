@@ -18,6 +18,7 @@
  * project); these two are the only project settings it may change.
  */
 
+import { getProcessInfo } from '@plusplusoneplusplus/forge';
 import type { ProcessStore } from '@plusplusoneplusplus/forge';
 
 /** Provider built-in tools an orchestrator turn must not offer. */
@@ -54,7 +55,7 @@ export const ORCHESTRATOR_GUIDANCE = [
 export async function isOrchestratorProcess(store: ProcessStore, processId: string | undefined, workspaceId?: string): Promise<boolean> {
     if (!processId) return false;
     try {
-        const process = await store.getProcess(processId, workspaceId);
+        const process = await getProcessInfo(store, processId, workspaceId);
         return (process?.metadata as { orchestrator?: unknown } | undefined)?.orchestrator === true;
     } catch {
         return false;

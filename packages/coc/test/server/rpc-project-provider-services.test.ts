@@ -87,6 +87,25 @@ describe('Connect RPC: ProjectService and ProviderService', () => {
         fs.rmSync(tmpDir, { recursive: true, force: true });
     });
 
+    it('lists picked repos with their cached git summary', async () => {
+        const reads: Array<[string, boolean]> = [];
+        deps.gitInfo = {
+            async getOrFetchWithOutcome(id, refresh = false) {
+                reads.push([id, refresh]);
+                if (id === 'ws-docs') {throw new Error('git failed');}
+                return { data: { isGitRepo: true, branch: 'main', dirty: true, ahead: 2, behind: 1, upstream: 'origin/main', remoteUrl: 'https://github.com/o/app' }, outcome: 'hit', gitProcessCount: 0, gitDurationMs: 0 };
+            },
+        };
+        const projects = client(ProjectService);
+        expect((await projects.listRepos({})).repos.every(r => r.git === undefined)).toBe(true);
+        expect(reads).toEqual([]);
+        const { repos } = await projects.listRepos({ ids: ['ws-docs', 'nope', 'ws-app'], git: true, refresh: true, trigger: 'manual-refresh' });
+        expect(repos.map(r => r.id)).toEqual(['ws-docs', 'ws-app']);
+        expect(repos[0].git).toMatchObject({ error: true, isGitRepo: false });
+        expect(repos[1].git).toMatchObject({ isGitRepo: true, branch: 'main', dirty: true, ahead: 2, behind: 1, upstream: 'origin/main', remoteUrl: 'https://github.com/o/app', error: false });
+        expect(reads).toEqual([['ws-docs', true], ['ws-app', true]]);
+    });
+
     it('creates a project from known repos, with icon and color', async () => {
         const { project } = await client(ProjectService).createProject({ name: 'My App', repoIds: ['ws-app', 'ws-docs'], icon: 'code', color: 'blue' });
         expect(project).toMatchObject({ name: 'My App', icon: 'code', color: 'blue', pinned: false });

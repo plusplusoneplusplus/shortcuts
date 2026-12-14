@@ -4,7 +4,7 @@ import * as os from 'os';
 import * as path from 'path';
 import { test, expect, safeRmSync } from './fixtures/server-fixture';
 import { seedWorkspace, updateServerSettings } from './fixtures/seed';
-import { setupPrRoutes } from './fixtures/pr-mock';
+import { setupPrRoutes, toRpcPullRequest } from './fixtures/pr-mock';
 import { gotoWorkspace } from './fixtures/remote-shell';
 import { expandPrPanel, openPrPanel, prPanelHash } from './fixtures/pr-navigation';
 import {
@@ -14,6 +14,7 @@ import {
     createMockPrList,
     createMockPullRequest,
 } from './fixtures/pr-fixtures';
+import { routeRepoGit } from './fixtures/repo-git-rpc';
 
 /** Enable the Pull Requests feature flag on the running server. */
 async function enablePullRequestsFeature(serverUrl: string): Promise<void> {
@@ -24,28 +25,11 @@ async function enablePullRequestsFeature(serverUrl: string): Promise<void> {
 }
 
 /**
- * Mock the `git-info` endpoints so the SPA treats the seeded workspace as a
+ * Fake the repo's git summary (ProjectService.ListRepos) so the SPA treats the seeded workspace as a
  * real git repo for the owner-specific Pull Requests resource.
  */
 async function mockGitInfo(page: any, wsId: string): Promise<void> {
-    await page.route(
-        (url: string) => new URL(url).pathname === '/api/git-info/batch',
-        (route: any) => route.fulfill({
-            status: 200,
-            contentType: 'application/json',
-            body: JSON.stringify({
-                results: { [wsId]: { isGitRepo: true, branch: 'main', dirty: false } },
-            }),
-        }),
-    );
-    await page.route(
-        (url: string) => new URL(url).pathname.endsWith(`/workspaces/${wsId}/git-info`),
-        (route: any) => route.fulfill({
-            status: 200,
-            contentType: 'application/json',
-            body: JSON.stringify({ isGitRepo: true, branch: 'main', dirty: false }),
-        }),
-    );
+    await routeRepoGit(page, wsId, { branch: 'main' });
 }
 
 /**
@@ -328,7 +312,7 @@ test.describe('Pull Requests panel — list', () => {
         let fetchCount = 0;
         const prListPattern = (url: string) => {
             const parsed = new URL(url);
-            return parsed.pathname.startsWith('/api/origins/') && parsed.pathname.endsWith('/pull-requests');
+            return parsed.pathname === '/rpc/coc.v1.PullRequestService/ListPullRequests';
         };
 
         const routeCleanup = await setupPrRoutes(page, serverUrl, repoId, {
@@ -338,7 +322,7 @@ test.describe('Pull Requests panel — list', () => {
             fetchCount++;
             route.fulfill({
                 status: 200,
-                json: { pullRequests: [MOCK_PR_OPEN, ...MOCK_PR_LIST], fetchedAt: Date.now() },
+                json: { pullRequests: [MOCK_PR_OPEN, ...MOCK_PR_LIST].map(pr => toRpcPullRequest(pr, repoId)), fetchedAt: new Date().toISOString() },
             });
         });
         try {
@@ -377,14 +361,14 @@ test.describe('Pull Requests panel — list', () => {
         let fetchCount = 0;
         const prListPattern = (url: string) => {
             const parsed = new URL(url);
-            return parsed.pathname.startsWith('/api/origins/') && parsed.pathname.endsWith('/pull-requests');
+            return parsed.pathname === '/rpc/coc.v1.PullRequestService/ListPullRequests';
         };
 
         await page.route(prListPattern, (route) => {
             fetchCount++;
             route.fulfill({
                 status: 200,
-                json: { pullRequests: MOCK_PR_LIST, fetchedAt: Date.now() },
+                json: { pullRequests: MOCK_PR_LIST.map(pr => toRpcPullRequest(pr, repoId)), fetchedAt: new Date().toISOString() },
             });
         });
         try {

@@ -304,6 +304,9 @@ export function readBody(req: http.IncomingMessage): Promise<string> {
 // Response Helpers
 // ============================================================================
 
+/** Bodies at least this big are gzipped off the event loop. */
+const ASYNC_GZIP_MIN_BYTES = 256 * 1024;
+
 /** Send a JSON response. */
 export function sendJson(res: http.ServerResponse, data: unknown, statusCode = 200): void {
     const body = JSON.stringify(data);
@@ -316,6 +319,26 @@ export function sendJson(res: http.ServerResponse, data: unknown, statusCode = 2
     const req = (res as any).req as http.IncomingMessage | undefined;
     const acceptEnc = (req?.headers?.['accept-encoding'] || '') as string;
     if (bodyBuf.length >= 1024 && /\bgzip\b/i.test(acceptEnc)) {
+        if (bodyBuf.length >= ASYNC_GZIP_MIN_BYTES) {
+            // Big bodies (30 MB seen) compress on the thread pool: gzipSync
+            // held the event loop, and every other request, for up to a second.
+            zlib.gzip(bodyBuf, (err, gzipped) => {
+                if (res.headersSent || res.destroyed) {return;}
+                if (err) {
+                    res.writeHead(statusCode, { 'Content-Type': 'application/json; charset=utf-8', 'Content-Length': bodyBuf.length });
+                    res.end(bodyBuf);
+                    return;
+                }
+                res.writeHead(statusCode, {
+                    'Content-Type': 'application/json; charset=utf-8',
+                    'Content-Encoding': 'gzip',
+                    'Content-Length': gzipped.length,
+                    'Vary': 'Accept-Encoding',
+                });
+                res.end(gzipped);
+            });
+            return;
+        }
         try {
             const gzipped = zlib.gzipSync(bodyBuf);
             res.writeHead(statusCode, {
@@ -340,7 +363,7 @@ export function sendJson(res: http.ServerResponse, data: unknown, statusCode = 2
 
 /**
  * Short-lived TTL (seconds) for the static provider/workspace config endpoints
- * (`models`, `reasoning-efforts`, `effort-tiers`, `llm-tools-config`). These
+ * (`models`, `reasoning-efforts`, `effort-tiers`). These
  * change rarely and are also invalidated client-side on mutation, so 60s is a
  * conservative window: a cold page reload within it can skip the round-trip
  * entirely while a settings edit still shows within at most a minute even

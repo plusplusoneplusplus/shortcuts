@@ -59,6 +59,15 @@ export function applyRepoPreferencesPatch(
         }
     }
 
+    // Deep-merge skill usage so that recording one skill
+    // ({ skillUsageMap: { impl: '<now>' } }) keeps the others.
+    if (patch.skillUsageMap && current.skillUsageMap) {
+        merged.skillUsageMap = { ...current.skillUsageMap, ...patch.skillUsageMap };
+    }
+    if (patch.commitSkillUsageMap && current.commitSkillUsageMap) {
+        merged.commitSkillUsageMap = { ...current.commitSkillUsageMap, ...patch.commitSkillUsageMap };
+    }
+
     // Deep-merge lastModels so that patching { lastModels: { ask: 'x' } }
     // preserves existing active mode values.
     if (patch.lastModels && current.lastModels) {

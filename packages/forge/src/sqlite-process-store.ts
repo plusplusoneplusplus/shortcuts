@@ -56,6 +56,19 @@ const logger = getLogger();
 // Options
 // ============================================================================
 
+/**
+ * One process row without the big columns (full prompt, result; turns live
+ * in their own table). Same column set as coc-native's exclude-conversation
+ * process reads.
+ */
+const PROCESS_INFO_SQL = `SELECT id, workspace_id, type, prompt_preview, NULL AS full_prompt, status,
+    start_time, end_time, error, NULL AS result, result_file_path,
+    raw_stdout_file_path, metadata, group_metadata, NULL AS structured_result,
+    parent_process_id, sdk_session_id, active_provider_session, backend, working_directory,
+    title, custom_title, last_message_preview, token_limit, current_tokens,
+    cumulative_token_usage, stale, data_file_path, archived, pinned_at, seen_at, last_event_at
+    FROM processes WHERE id = ?`;
+
 export interface SqliteProcessStoreOptions {
     /** Absolute path to the .db file (e.g. ~/.coc/coc.db) */
     dbPath: string;
@@ -828,6 +841,11 @@ export class SqliteProcessStore implements ProcessStore {
         const record = this.native.getProcess(id);
         if (!record) return undefined;
         return rowToProcess(record.process as unknown as ProcessRow, (record.turns as unknown as TurnRow[]).map(rowToTurn));
+    }
+
+    async getProcessInfo(id: string, _workspaceId?: string): Promise<AIProcess | undefined> {
+        const row = this.db.prepare(PROCESS_INFO_SQL).get<ProcessRow>(id);
+        return row ? rowToProcess(row, undefined) : undefined;
     }
 
     async getProcessHistory(id: string, workspaceId?: string, options?: ProcessHistoryOptions): Promise<{ process: AIProcess; page: ConversationTurnsPage } | undefined> {

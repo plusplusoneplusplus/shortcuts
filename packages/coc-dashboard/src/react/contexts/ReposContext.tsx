@@ -21,7 +21,7 @@ import { publishDashboardTopology } from '../shared/dashboard-discovery/topology
 import { useWebSocket } from '../hooks/useWebSocket';
 import { countTasks } from '../repos/repoGrouping';
 import { isContainerMode } from '../utils/config';
-import { fetchAgentApi } from '../hooks/useApi';
+import { getAgentApiBase } from '../hooks/useApi';
 import {
     getWorkspaceGitInfo,
     getWorkspaceGitInfoBatch,
@@ -53,6 +53,7 @@ import {
 import { registerLocalWorkspaceIds, setActiveCloneForRouting } from '../repos/cloneRegistry';
 import { getCocClientFor, getSpaCocClient } from '../api/cocClient';
 import { tasksFiles } from '../api/tasksFiles';
+import { getServerInfo } from '../api/server';
 import { workspaceReadSource } from '../api/workspaceReads';
 import { useRepoGroupAggregatedChatsEnabled } from '../hooks/feature-flags/useRepoGroupAggregatedChatsEnabled';
 import { RepoGroupBadgeFeed, type RepoGroupUnreadBadge } from '../repos/RepoGroupBadgeFeed';
@@ -60,6 +61,7 @@ import { isRepoGroupWorkspaceId } from '../repos/virtualWorkspaceIds';
 
 import type { RepoData } from '../repos/repoGrouping';
 import type { AggregatedRemoteWorkspaces, RemoteWorkspaceInfo } from '../repos/remoteWorkspaceAggregation';
+import { repoGitApi, repoGitApiAt } from '../api/repoGit';
 
 type GitInfoBatchTrigger = 'initial-topology-load' | 'topology-change' | 'reconnect' | 'manual-refresh';
 
@@ -149,7 +151,7 @@ export function ReposProvider({ children }: { children: ReactNode }) {
             controller.abort();
             console.warn('Could not observe dashboard page-origin identity: timed out');
         }, 5000);
-        void getCocClientFor().health.get({ signal: controller.signal }).then(health => {
+        void getServerInfo(getCocClientFor(), { signal: controller.signal }).then(health => {
             if (controller.signal.aborted) return;
             const identity = health?.serverIdentity;
             if (typeof identity === 'string' && identity.trim().length > 0 && identity.length <= 512) {
@@ -442,14 +444,8 @@ export function ReposProvider({ children }: { children: ReactNode }) {
                 }
                 Promise.all(
                     [...byAgent.entries()].map(([agentId, ids]) =>
-                        fetchAgentApi(agentId, '/git-info/batch', {
-                            method: 'POST',
-                            headers: { 'Content-Type': 'application/json' },
-                            body: JSON.stringify({ workspaceIds: ids, trigger }),
-                            // Kept in the body for older agents, which ignore unknown fields.
-                            // Newer agents include it in privacy-safe batch diagnostics.
-                            signal: abortController.signal,
-                        }).catch(() => ({ results: {} }))
+                        repoGitApiAt(getAgentApiBase(agentId)).gitInfoBatch(ids, { trigger, signal: abortController.signal })
+                            .catch(() => ({ results: {} }))
                     )
                 ).then((responses) => {
                     if (abortController.signal.aborted) return;
@@ -515,7 +511,7 @@ export function ReposProvider({ children }: { children: ReactNode }) {
     // Targeted git-info refresh for a single workspace (triggered by WebSocket)
     const refreshGitInfoForWorkspace = useCallback((wsId: string, baseUrl?: string) => {
         const request = baseUrl
-            ? getCocClientFor(baseUrl).workspaces.gitInfo(wsId)
+            ? repoGitApi(getCocClientFor(baseUrl)).gitInfo(wsId)
             : getWorkspaceGitInfo(wsId);
         request
             .catch(() => null)

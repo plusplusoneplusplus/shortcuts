@@ -1,15 +1,12 @@
 export { AdminClient } from './admin';
-export { ArtifactsClient } from './artifacts';
 export { CanvasesClient } from './canvases';
 export type { CommentsApi } from './comments';
 export type { AskCommentAIResponse, CommentKey, CommentKind, CommentKinds, CommentOf, ResolveCommentsResponse } from './comments';
 export { ExplorerClient } from './explorer';
 export { GitClient } from './git';
-export { HealthClient } from './health';
 export { LanguageServersClient, parseLanguageServerRejection } from './language-servers';
 export { MemoryClient } from './memory';
 export { NotesClient } from './notes';
-export { PreferencesClient } from './preferences';
 export { ProcessesClient } from './processes';
 export { PullRequestsClient } from './pull-requests';
 export { QueueClient, type QueueRetryOptions } from './queue';

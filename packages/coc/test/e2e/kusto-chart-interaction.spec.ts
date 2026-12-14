@@ -219,7 +219,7 @@ test.describe('Kusto chart interaction (real browser)', () => {
 
         const writes: string[] = [];
         page.on('request', req => {
-            if (req.method() !== 'GET' && /\/canvases\//.test(req.url())) writes.push(`${req.method()} ${req.url()}`);
+            if (/DocumentService\/(?:Update|Run|Create)Document/.test(req.url())) writes.push(`${req.method()} ${req.url()}`);
         });
 
         await openChart(page, serverUrl);

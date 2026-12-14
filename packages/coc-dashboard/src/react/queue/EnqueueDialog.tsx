@@ -10,7 +10,6 @@ import { Dialog, FloatingDialog, Button } from '../ui';
 import { getCocClientForWorkspace } from '../repos/cloneRegistry';
 import { skillsApi } from '../api/skills';
 import { tasksFiles } from '../api/tasksFiles';
-import { invalidateRepoPreferences } from '../api/repoPreferences';
 import { useReposOptional } from '../contexts/ReposContext';
 import { isRemoteWorkspace } from '../repos/remoteWorkspaceAggregation';
 import { usePreferences } from '../hooks/preferences/usePreferences';
@@ -46,6 +45,7 @@ import {
     validateSessionContextAttachmentsForSend,
     validateSessionContextDrop,
 } from '../features/chat/sessionContextDrop';
+import { recordSkillUsage } from '../api/skillUsage';
 
 interface HookEntry {
     id: string;
@@ -506,8 +506,7 @@ export function EnqueueDialog() {
             for (const sk of effectiveSkills) {
                 if (sk && workspaceId) {
                     const owner = getCocClientForWorkspace(workspaceId);
-                    owner.preferences.recordSkillUsage(workspaceId, sk)
-                        .then(() => invalidateRepoPreferences(owner, workspaceId)).catch(() => { /* ignore */ });
+                    recordSkillUsage(owner, workspaceId, sk).catch(() => { /* ignore */ });
                 }
             }
             clearAttachments();

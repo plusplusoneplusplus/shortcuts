@@ -171,6 +171,25 @@ test("every node_modules cache is keyed by OS and architecture", () => {
     }
 });
 
+// A node_modules copy saved on a pull request is private to it; at ~900 MB per
+// OS those copies overflowed the 10 GB cache and evicted main's native
+// binaries. Pull requests restore only; main warms the cache on every push.
+test("node_modules is saved from main only, and every push warms it", () => {
+    const steps = loadAction("node-deps").runs.steps;
+    assert.ok(!steps.some((step) => /^actions\/cache@/.test(step.uses ?? "")), "node-deps must not save from pull requests");
+    const restore = steps.find((step) => step.id === "cache");
+    assert.match(restore.uses, /^actions\/cache\/restore@/);
+    const save = steps.find((step) => /^actions\/cache\/save@/.test(step.uses ?? ""));
+    assert.ok(save, "node-deps saves on main");
+    assert.equal(save.if, "steps.cache.outputs.cache-hit != 'true' && github.event_name != 'pull_request'");
+    assert.equal(save.with.key, "${{ steps.cache.outputs.cache-primary-key }}");
+    assert.equal(save.with.path, restore.with.path);
+    const warm = jobOf("node-modules-warm");
+    assert.equal(warm.if, "github.event_name == 'push'");
+    assert.deepEqual(warm.strategy.matrix.os, ["ubuntu-latest", "macos-15", "windows-latest"]);
+    assert.ok(jobOf("node-modules-warm").steps.some((step) => step.uses === "./.github/actions/node-deps"));
+});
+
 test("the Rust target cache is saved from main only", () => {
     const step = stepsOf("native-rust-checks").find((candidate) => candidate.uses === "Swatinem/rust-cache@v2");
     assert.ok(step, "native-rust-checks caches its Rust build");
@@ -784,7 +803,7 @@ test("main runs the full suite nightly, and a push only refreshes the native cac
     assert.ok("workflow_dispatch" in on);
     for (const [name, job] of Object.entries(ciWorkflow.jobs)) {
         const pushSkipped = /(^|\$\{\{ .*&& )github\.event_name != 'push'( && | \}\}|$)/.test(job.if ?? "");
-        if (["changes", "coc-native", "ci"].includes(name)) {
+        if (["changes", "coc-native", "node-modules-warm", "ci"].includes(name)) {
             assert.ok(!pushSkipped, `${name} must run on a push to main`);
         } else if (name !== "coc-coverage") {
             assert.ok(pushSkipped, `${name} must skip a push to main and run nightly instead`);

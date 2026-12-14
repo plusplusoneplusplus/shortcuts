@@ -9,6 +9,7 @@
 import { useCallback, useState } from 'react';
 import type { Canvas, CanvasSummary, CocClient } from '@plusplusoneplusplus/coc-client';
 import { buildBlankKustoContent, extractKustoSeed, pickLatestKustoCanvas } from '../kustoCreate';
+import { canvasesApi } from '../../../api/canvases';
 
 export interface UseCreateKustoCanvasOptions {
     client: CocClient;
@@ -36,10 +37,10 @@ export function useCreateKustoCanvas({
         try {
             let seed = { clusterUrl: '', database: '' };
             try {
-                const all = await client.canvases.list(workspaceId);
+                const all = await canvasesApi(client).list(workspaceId);
                 const latest = pickLatestKustoCanvas(all);
                 if (latest) {
-                    const full = await client.canvases.get(workspaceId, latest.id);
+                    const full = await canvasesApi(client).get(workspaceId, latest.id);
                     seed = extractKustoSeed(full.content);
                 }
             } catch {
@@ -47,7 +48,7 @@ export function useCreateKustoCanvas({
             }
             const processId = canvasRef.current?.processId
                 ?? availableCanvases.find(c => c.processId)?.processId;
-            const created = await client.canvases.create(workspaceId, {
+            const created = await canvasesApi(client).create(workspaceId, {
                 type: 'kusto',
                 title: 'Kusto Query',
                 content: buildBlankKustoContent(seed),

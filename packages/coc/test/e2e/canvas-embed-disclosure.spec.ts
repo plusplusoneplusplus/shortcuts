@@ -2,6 +2,7 @@ import { test, expect } from '@playwright/test';
 import { build } from 'esbuild';
 import { readFile } from 'node:fs/promises';
 import path from 'node:path';
+import { recordDocumentId } from '@plusplusoneplusplus/coc-api';
 
 // Real wrapper, extension iframe and panel routing; API reads stay in the fixture.
 let script: string;
@@ -58,14 +59,15 @@ for (const dark of [false, true]) {
                         contentType: 'text/html',
                         body: '<div id="fixture" class="markdown-body" style="height:100px;overflow:auto"></div>',
                     });
-                } else if (/\/canvases\/(first|second)$/.test(url.pathname)) {
-                    const id = url.pathname.split('/').at(-1);
+                } else if (url.pathname === '/rpc/coc.v1.DocumentService/GetDocument') {
+                    const id = ['first', 'second'].find(name => recordDocumentId('ws-fixture', name) === route.request().postDataJSON().id);
+                    if (!id) throw new Error('Unexpected document id');
                     await route.fulfill({
-                        json: { canvas: {
-                            id, workspaceId: 'ws-fixture', title: `Message draft ${id}`,
-                            type: 'copilot-extension', content: '{}', revision: 1,
+                        json: { document: {
+                            id: recordDocumentId('ws-fixture', id), kind: 'DOCUMENT_KIND_CANVAS', title: `Message draft ${id}`,
+                            format: 'copilot-extension', repoId: 'ws-fixture', revision: '1',
                             createdAt: '2026-01-01T00:00:00Z', updatedAt: '2026-01-01T00:00:00Z', lastEditor: 'ai',
-                        } },
+                        }, content: '{}' },
                     });
                 } else {
                     throw new Error(`Unexpected fixture request: ${url.pathname}`);

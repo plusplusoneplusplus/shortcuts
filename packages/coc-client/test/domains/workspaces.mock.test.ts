@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it } from 'vitest';
-import { CocApiError, CocClient, type GitInfoResponse, type WorkspaceInfo } from '../../src';
+import { CocApiError, CocClient, type WorkspaceInfo } from '../../src';
 import {
   mockWorkspace,
   mockWorkspacesResponse,
@@ -40,7 +40,7 @@ describe('WorkspacesClient mock server contract', () => {
     expectGetRequest(mock.requests[1], '/api/workspaces');
   });
 
-  it('serializes discovery query parameters and git info paths with null branches', async () => {
+  it('serializes discovery query parameters', async () => {
     mock = await startMockServer();
     const discovery = { repos: [{ path: 'C:\\repos\\repo-a', name: 'repo-a' }] };
     const browse = {
@@ -49,30 +49,15 @@ describe('WorkspacesClient mock server contract', () => {
       entries: [{ name: 'repo-a', type: 'directory', isGitRepo: true }],
       drives: ['C:\\'],
     };
-    const gitInfo: GitInfoResponse = {
-      branch: null,
-      dirty: false,
-      isGitRepo: false,
-      remoteUrl: null,
-    };
     mock.on('GET', '/api/workspaces/discover', { body: discovery });
     mock.on('GET', '/api/fs/browse', { body: browse });
-    mock.on('GET', '/api/workspaces/repo%2Fa%20space%25%E9%9B%AA/git-info', { body: gitInfo });
-    mock.on('POST', '/api/git-info/batch', { body: { results: { 'repo/a space%雪': gitInfo } } });
     const client = createClient(mock);
 
     await expect(client.workspaces.discover('C:\\repos with spaces')).resolves.toEqual(discovery);
     await expect(client.workspaces.browseFolders('C:\\repos with spaces', { showHidden: true })).resolves.toEqual(browse);
-    await expect(client.workspaces.gitInfo('repo/a space%雪')).resolves.toEqual(gitInfo);
-    await expect(client.workspaces.gitInfoBatch(['repo/a space%雪'], { trigger: 'initial-topology-load' })).resolves.toEqual({ results: { 'repo/a space%雪': gitInfo } });
 
     expectGetRequest(mock.requests[0], '/api/workspaces/discover', { path: 'C:\\repos with spaces' });
     expectGetRequest(mock.requests[1], '/api/fs/browse', { path: 'C:\\repos with spaces', showHidden: 'true' });
-    expectGetRequest(mock.requests[2], '/api/workspaces/repo%2Fa%20space%25%E9%9B%AA/git-info');
-    expectJsonRequest(mock.requests[3], 'POST', '/api/git-info/batch', {
-      workspaceIds: ['repo/a space%雪'],
-      trigger: 'initial-topology-load',
-    });
   });
 
   it('reports the active dashboard workspace', async () => {
@@ -147,29 +132,6 @@ describe('WorkspacesClient mock server contract', () => {
     });
     expectEmptyRequest(mock.requests[2], 'DELETE', '/api/workspaces/assigned%2Frepo', { archive: 'true' });
     expectEmptyRequest(mock.requests[3], 'DELETE', '/api/workspaces/assigned%2Frepo', { archive: 'false' });
-  });
-
-  it('encodes workspace IDs with slash, space, percent, and unicode as one route segment', async () => {
-    mock = await startMockServer();
-    const ids = ['repo/with/slash', 'repo with space', 'repo%percent', 'repo雪'];
-    const client = createClient(mock);
-    const gitInfo: GitInfoResponse = {
-      branch: 'main',
-      dirty: true,
-      ahead: 1,
-      behind: 2,
-      isGitRepo: true,
-      remoteUrl: 'https://example.invalid/repo.git',
-    };
-
-    for (const id of ids) {
-      mock.on('GET', `/api/workspaces/${encodeURIComponent(id)}/git-info`, { body: gitInfo });
-      await expect(client.workspaces.gitInfo(id)).resolves.toEqual(gitInfo);
-    }
-
-    expect(mock.requests.map(request => request.path)).toEqual(ids.map(id => (
-      `/api/workspaces/${encodeURIComponent(id)}/git-info`
-    )));
   });
 
   it('propagates workspace error envelopes as CocApiError instances', async () => {
