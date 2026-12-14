@@ -13,6 +13,15 @@ service ProviderService {
   // The effort each model runs at when a chat doesn't pick one.
   rpc ListModelEfforts(ListModelEffortsRequest) returns (ListModelEffortsResponse);
   rpc SetModelEffort(SetModelEffortRequest) returns (SetModelEffortResponse);
+  // The model and effort each effort tier (very-low, low, medium, high) runs.
+  rpc GetEffortTiers(GetEffortTiersRequest) returns (GetEffortTiersResponse);
+  // Replaces the saved tiers; tiers left out fall back to the defaults.
+  rpc SetEffortTiers(SetEffortTiersRequest) returns (SetEffortTiersResponse);
+  // Installs (or re-registers) an optional provider's SDK package. The
+  // install runs in the background: poll ListProviders for install_status.
+  rpc InstallProvider(InstallProviderRequest) returns (InstallProviderResponse);
+  // Sends one prompt to a provider's model, outside any chat.
+  rpc QueryModel(QueryModelRequest) returns (QueryModelResponse);
 }
 
 message Provider {
@@ -27,6 +36,16 @@ message Provider {
   // Model a new chat gets when none is picked; empty when the provider
   // chooses its own default (the chat then reports what it ran on).
   string default_model = 6;
+  // Turned on in the server's settings. Always true unless
+  // ListProvidersRequest.include_disabled is set.
+  bool enabled = 7;
+  // Can't be turned off (Copilot).
+  bool locked = 8;
+  // Optional SDK package state: "not-installed", "installing", "installed",
+  // "install-failed"; empty for providers that need no install.
+  string install_status = 9;
+  // Why the last install failed, when install_status is "install-failed".
+  string install_error = 10;
 }
 
 message Model {
@@ -52,7 +71,12 @@ message Effort {
   string name = 2;
 }
 
-message ListProvidersRequest {}
+message ListProvidersRequest {
+  // Also list providers turned off in the server's settings.
+  bool include_disabled = 1;
+  // Read status only (no model lists, no cache): what the admin page polls.
+  bool status_only = 2;
+}
 
 message ListProvidersResponse {
   repeated Provider providers = 1;
@@ -95,4 +119,62 @@ message SetModelEffortRequest {
 
 message SetModelEffortResponse {
   map<string, string> efforts = 1;
+}
+
+message EffortTier {
+  string model = 1;
+  // Empty = the model's own default effort.
+  string effort = 2;
+  // "config" when saved by the user, "default" when the provider default.
+  string source = 3;
+}
+
+message GetEffortTiersRequest {
+  string provider = 1;
+}
+
+message GetEffortTiersResponse {
+  // Tier key ("very-low", "low", "medium", "high") -> what it runs.
+  map<string, EffortTier> tiers = 1;
+  // The provider's built-in tiers.
+  map<string, EffortTier> defaults = 2;
+}
+
+message SetEffortTiersRequest {
+  string provider = 1;
+  // Tier key -> model and effort; source is ignored.
+  map<string, EffortTier> tiers = 2;
+}
+
+message SetEffortTiersResponse {
+  // The tiers as saved, merged over the defaults.
+  map<string, EffortTier> tiers = 1;
+  map<string, EffortTier> defaults = 2;
+}
+
+message InstallProviderRequest {
+  string provider = 1;
+}
+
+message InstallProviderResponse {
+  // "installing" when the install started, "installed" when the package
+  // was already there.
+  string status = 1;
+  string message = 2;
+}
+
+message QueryModelRequest {
+  string provider = 1;
+  string prompt = 2;
+  // Empty = the provider's default model.
+  string model = 3;
+  // 1,000-120,000; 0 = 60,000.
+  int32 timeout_ms = 4;
+}
+
+message QueryModelResponse {
+  string response = 1;
+  string model = 2;
+  string session_id = 3;
+  int64 duration_ms = 4;
 }
