@@ -32,7 +32,7 @@ import { acquireLock, releaseLock } from './sync-lock';
 // re-exporting the primitives that moved into the kernel modules.
 
 export { DEFAULT_SYNC_INTERVAL_MINUTES, MAX_SYNC_BACKOFF_MINUTES };
-export { SYNC_IGNORE_NAMES, copyDirContents, copyFileIfChanged } from './sync-mirror';
+export { SYNC_IGNORE_NAMES, copyDirContents } from './sync-mirror';
 export { resolveConflictSimple, resolveConflictWithAI } from './sync-conflict';
 export { nextSyncDelayMs, SyncScheduler } from './sync-scheduler';
 export { backupTagStamp } from './sync-transaction';

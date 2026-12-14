@@ -1,14 +1,21 @@
 /**
  * Mirror-copy kernel for the notes sync engine.
  *
- * The directory-mirroring primitives (change-only copy, mirror-delete, ignore
- * semantics) live here, along with {@link SyncMirrorCopier} which binds them to
+ * The directory-mirroring primitive (change-only copy, mirror-delete, ignore
+ * semantics) lives here, along with {@link SyncMirrorCopier} which binds it to
  * a workspace's local-notes ⇄ sync-repo directions.
+ *
+ * The decisions are native: `coc-native`'s `planSyncMirror` takes snapshots of
+ * both trees and returns the steps, pinned to the TypeScript recursion it
+ * replaced. This module owns the I/O around it — the snapshots, the volume
+ * name-semantics probe, and applying each step in order.
  */
 
 import * as fs from 'fs';
 import * as path from 'path';
 import { safeExistsAsync, safeReadDirAsync } from '@plusplusoneplusplus/forge';
+import { planSyncMirror } from '@plusplusoneplusplus/coc-native';
+import type { NativeSyncNameFolding, NativeSyncTreeEntry } from '@plusplusoneplusplus/coc-native';
 
 /**
  * Names that must never be copied into — or mirror-deleted from — the sync
@@ -56,101 +63,155 @@ export interface CopyDirOptions {
  * Two properties matter for keeping disk churn low:
  *   - Ignored names (e.g. the sync repo's own `.git`/`.lock`) are skipped in
  *     BOTH the delete pass and the copy pass, so they survive every cycle.
- *   - Files whose content already matches are not rewritten, so their mtime
- *     stays stable and `git add -A` can skip re-hashing them.
+ *   - Files whose size and whole-millisecond mtime match are skipped; same-size
+ *     files are byte-compared and only their mtime realigned when identical,
+ *     so `git add -A` can skip re-hashing them.
+ *
+ * "Does `src` have this name" and "which `dest` entry is this name" follow each
+ * volume's name semantics, as the filesystem lookups they replaced did: on a
+ * case-insensitive volume `note.md` finds `Note.md` (a case-only rename keeps
+ * the existing spelling), and on macOS an NFC name finds its NFD twin.
  *
  * @returns the number of files actually written (copied), for callers/tests
  *          that want to confirm an idle cycle wrote nothing.
  */
 export async function copyDirContents(src: string, dest: string, options?: CopyDirOptions): Promise<number> {
     const ignore = options?.ignore;
-    await fs.promises.mkdir(dest, { recursive: true });
-
-    // Remove files in dest that don't exist in src (mirror-delete), skipping ignored names.
-    if (options?.mirrorDeletes !== false) {
-        const cutoff = options?.preserveNewerThanMs;
-        const destEntries = await safeReadDirAsync(dest, true);
-        if (destEntries.success) {
-            for (const entry of destEntries.data!) {
-                if (ignore?.has(entry.name)) continue;
-                const destPath = path.join(dest, entry.name);
-                if (!await safeExistsAsync(path.join(src, entry.name))) {
-                    // Freshly written during this tick (absent from the early src
-                    // snapshot but not a deletion) — leave it for the next tick.
-                    if (cutoff !== undefined) {
-                        const stat = await fs.promises.stat(destPath).catch(() => null);
-                        if (stat && stat.mtimeMs >= cutoff) continue;
-                    }
-                    if (entry.isDirectory()) {
-                        await fs.promises.rm(destPath, { recursive: true, force: true });
-                    } else {
-                        await fs.promises.unlink(destPath);
-                    }
-                }
-            }
-        }
-    }
-
-    if (!await safeExistsAsync(src)) return 0;
+    const cutoff = options?.preserveNewerThanMs;
+    const [srcTree, destTree, srcNames, destNames] = await Promise.all([
+        snapshotTree(src, ignore),
+        snapshotTree(dest, ignore),
+        volumeNameFolding(src),
+        volumeNameFolding(dest),
+    ]);
+    const plan = planSyncMirror({
+        src: srcTree,
+        dest: destTree,
+        ignore: ignore ? [...ignore] : [],
+        mirrorDeletes: options?.mirrorDeletes !== false,
+        preserveNewerThanMs: cutoff,
+        srcNames,
+        destNames,
+    });
 
     let copied = 0;
-    const srcEntries = await safeReadDirAsync(src, true);
-    if (!srcEntries.success) return copied;
-    for (const entry of srcEntries.data!) {
-        if (ignore?.has(entry.name)) continue;
-        const srcPath = path.join(src, entry.name);
-        const destPath = path.join(dest, entry.name);
-        if (entry.isDirectory()) {
-            copied += await copyDirContents(srcPath, destPath, options);
-        } else if (await copyFileIfChanged(srcPath, destPath)) {
-            copied++;
+    for (const op of plan) {
+        const destPath = path.join(dest, op.path);
+        switch (op.kind) {
+            case 'mkdir':
+                await fs.promises.mkdir(destPath, { recursive: true });
+                break;
+            case 'remove': {
+                // Planned off the snapshot; re-check the cutoff right before the
+                // delete, so a note freshened since still counts as written
+                // mid-tick and is left for the next one.
+                if (cutoff !== undefined) {
+                    const stat = await fs.promises.stat(destPath).catch(() => null);
+                    if (stat && stat.mtimeMs >= cutoff) break;
+                }
+                if (op.recursive) {
+                    await fs.promises.rm(destPath, { recursive: true, force: true });
+                } else {
+                    await fs.promises.unlink(destPath);
+                }
+                break;
+            }
+            case 'copy':
+                if (await copyFile(path.join(src, op.src), destPath, op.compare)) copied++;
+                break;
         }
     }
     return copied;
 }
 
 /**
- * Copy `src` → `dest` only when they differ. Skips the write (and preserves the
- * destination's mtime) when size + content already match, so repeated syncs of
- * an unchanged file cost only a stat/read, never a rewrite. The copied file's
- * mtime is aligned to the source so the next tick can skip via the fast path.
+ * Copy one planned file. With `compare`, the sizes matched and the mtimes did
+ * not: identical bytes only realign the destination's mtime to the source, so
+ * the next tick takes the fast path. The copied file's mtime is aligned to the
+ * source too.
  *
- * @returns true when a copy was performed, false when the file was up to date.
+ * @returns true when a copy was performed.
  */
-export async function copyFileIfChanged(src: string, dest: string): Promise<boolean> {
-    const [srcStat, destStat] = await Promise.all([
-        fs.promises.stat(src).catch(() => null),
-        fs.promises.stat(dest).catch(() => null),
-    ]);
-
-    if (srcStat && destStat && srcStat.size === destStat.size) {
-        // Fast path: same size and mtime — treat as unchanged, no read needed.
-        if (Math.floor(srcStat.mtimeMs) === Math.floor(destStat.mtimeMs)) {
-            return false;
-        }
-        // Same size, different mtime — compare content before rewriting.
-        if (await filesEqual(src, dest)) {
-            // Content identical: realign mtime so future ticks hit the fast path.
-            await fs.promises.utimes(dest, srcStat.atime, srcStat.mtime).catch(() => { /* best-effort */ });
-            return false;
-        }
+async function copyFile(src: string, dest: string, compare: boolean): Promise<boolean> {
+    const srcStat = await fs.promises.stat(src).catch(() => null);
+    if (compare && await filesEqual(src, dest)) {
+        if (srcStat) await fs.promises.utimes(dest, srcStat.atime, srcStat.mtime).catch(() => { /* best-effort */ });
+        return false;
     }
-
     await fs.promises.copyFile(src, dest);
-    // Preserve the source mtime so an unchanged file stays skippable next tick.
-    if (srcStat) {
-        await fs.promises.utimes(dest, srcStat.atime, srcStat.mtime).catch(() => { /* best-effort */ });
-    }
+    if (srcStat) await fs.promises.utimes(dest, srcStat.atime, srcStat.mtime).catch(() => { /* best-effort */ });
     return true;
 }
 
-/** Byte-for-byte comparison of two files. Assumes callers already matched size. */
-export async function filesEqual(a: string, b: string): Promise<boolean> {
+/** Byte-for-byte comparison of two files. */
+async function filesEqual(a: string, b: string): Promise<boolean> {
     const [bufA, bufB] = await Promise.all([
         fs.promises.readFile(a),
         fs.promises.readFile(b),
     ]);
     return bufA.equals(bufB);
+}
+
+/**
+ * What the planner needs of a tree: readdir order, each `Dirent`'s directory
+ * bit, `fs.stat` size and mtime, and a directory's children. `undefined` for a
+ * root that is missing or unreadable. Ignored names are listed (a
+ * case-insensitive volume can match another name against them) but neither
+ * stat'ed nor descended into, so the sync repo's `.git` is never walked.
+ */
+async function snapshotTree(dir: string, ignore?: ReadonlySet<string>): Promise<NativeSyncTreeEntry[] | undefined> {
+    const listed = await safeReadDirAsync(dir, true);
+    if (!listed.success) return undefined;
+    return Promise.all(listed.data!.map(async (entry): Promise<NativeSyncTreeEntry> => {
+        const isDir = entry.isDirectory();
+        if (ignore?.has(entry.name)) return { name: entry.name, isDir };
+        const entryPath = path.join(dir, entry.name);
+        const stat = await fs.promises.stat(entryPath).catch(() => null);
+        const node: NativeSyncTreeEntry = { name: entry.name, isDir, size: stat?.size, mtimeMs: stat?.mtimeMs };
+        if (isDir) node.children = await snapshotTree(entryPath, ignore);
+        return node;
+    }));
+}
+
+const foldingCache = new Map<string, NativeSyncNameFolding>();
+
+/**
+ * How the volume holding `dir` compares names. Case sensitivity is probed:
+ * the nearest existing path component with a cased letter is stat'ed under
+ * its own and its case-flipped spelling, and the volume ignores case when both
+ * resolve to the same file. Normalization can't be probed without a non-ASCII
+ * name, so it follows the platform: macOS volumes (APFS, HFS+) treat NFC and
+ * NFD spellings as one name, Windows and Linux don't.
+ */
+async function volumeNameFolding(dir: string): Promise<NativeSyncNameFolding> {
+    const resolved = path.resolve(dir);
+    const cached = foldingCache.get(resolved);
+    if (cached) return cached;
+    const folding = {
+        caseInsensitive: await isCaseInsensitiveVolume(resolved),
+        normalizeUnicode: process.platform === 'darwin',
+    };
+    foldingCache.set(resolved, folding);
+    return folding;
+}
+
+async function isCaseInsensitiveVolume(resolved: string): Promise<boolean> {
+    const statOf = (p: string) => fs.promises.stat(p, { bigint: true }).catch(() => null);
+    for (let current = resolved; ;) {
+        const base = path.basename(current);
+        const flipped = [...base].map(c => (c === c.toUpperCase() ? c.toLowerCase() : c.toUpperCase())).join('');
+        if (flipped !== base) {
+            const self = await statOf(current);
+            if (self) {
+                const other = await statOf(path.join(path.dirname(current), flipped));
+                return !!other && other.ino === self.ino && other.dev === self.dev;
+            }
+        }
+        const parent = path.dirname(current);
+        // No cased component on the way up: fall back to the platform default.
+        if (parent === current) return process.platform === 'win32' || process.platform === 'darwin';
+        current = parent;
+    }
 }
 
 /**
