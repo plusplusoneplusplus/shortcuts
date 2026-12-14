@@ -44,6 +44,7 @@ import { WorkItemChatPlacementFrame } from './WorkItemChatPlacementFrame';
 import { WorkItemAiDraftApplyDialog } from './WorkItemAiDraftApplyDialog';
 import { ensureQueueProcessId } from '../../utils/queue-process-id';
 import { resolveWorkItemOriginId } from './workItemOriginScope';
+import { workItemsApi } from '../../api/workItems';
 
 const UNSAVED_CHANGES_MESSAGE = 'You have unsaved changes. Leave without saving?';
 const WORK_ITEM_CHAT_PANEL_WIDTH_STORAGE_PREFIX = 'coc.workItemChatPanel.width';
@@ -394,7 +395,7 @@ export function WorkItemDetail({ workItemId, workspaceId, originId, onBack, onEx
         setLoading(true);
         setError(null);
         try {
-            const data = await cloneClient.workItems.getForOrigin(workItemOriginId, requestedWorkItemId, { workspaceId: requestedWorkspaceId });
+            const data = await workItemsApi(cloneClient).getForOrigin(workItemOriginId, requestedWorkItemId, { workspaceId: requestedWorkspaceId });
             const current = currentSelectionRef.current;
             if (
                 requestSeq !== fetchRequestSeqRef.current ||
@@ -535,7 +536,7 @@ export function WorkItemDetail({ workItemId, workspaceId, originId, onBack, onEx
     const handleAcceptDone = async () => {
         setAcceptingDone(true);
         try {
-            await cloneClient.workItems.updateStatusForOrigin(
+            await workItemsApi(cloneClient).updateStatusForOrigin(
                 workItemOriginId,
                 workItemId,
                 'done',
@@ -558,7 +559,7 @@ export function WorkItemDetail({ workItemId, workspaceId, originId, onBack, onEx
         }
         setRequestingChanges(true);
         try {
-            await cloneClient.workItems.requestChangesForOrigin(workItemOriginId, workItemId, { comments }, originOptions);
+            await workItemsApi(cloneClient).requestChangesForOrigin(workItemOriginId, workItemId, { comments }, originOptions);
             setReviewComment('');
             await fetchItem();
         } catch (err: any) {
@@ -573,7 +574,7 @@ export function WorkItemDetail({ workItemId, workspaceId, originId, onBack, onEx
         setSubmittingPr(true);
         setError(null);
         try {
-            await cloneClient.workItems.submitPullRequestForOrigin(workItemOriginId, workItemId, {
+            await workItemsApi(cloneClient).submitPullRequestForOrigin(workItemOriginId, workItemId, {
                 changeId: latestReviewChange.id,
             }, originOptions);
             await fetchItem();
@@ -589,7 +590,7 @@ export function WorkItemDetail({ workItemId, workspaceId, originId, onBack, onEx
         setStartingAiReview(true);
         setError(null);
         try {
-            const result = await cloneClient.workItems.startAiReviewForOrigin(workItemOriginId, workItemId, {}, originOptions);
+            const result = await workItemsApi(cloneClient).startAiReviewForOrigin(workItemOriginId, workItemId, {}, originOptions);
             if (result.workItem) {
                 dispatch({ type: 'WORK_ITEM_UPDATED', repoId: workItemOriginId, item: result.workItem as any });
             }
@@ -636,7 +637,7 @@ export function WorkItemDetail({ workItemId, workspaceId, originId, onBack, onEx
                 )
             );
 
-            await cloneClient.workItems.requestChangesForOrigin(workItemOriginId, workItemId, { comments: formatted, source: 'diff-comments' }, originOptions);
+            await workItemsApi(cloneClient).requestChangesForOrigin(workItemOriginId, workItemId, { comments: formatted, source: 'diff-comments' }, originOptions);
 
             // Batch-resolve the open diff comments
             await Promise.all(
@@ -659,7 +660,7 @@ export function WorkItemDetail({ workItemId, workspaceId, originId, onBack, onEx
         if (!item) return;
         setResolvingCommitSha(sha);
         try {
-            const result = await cloneClient.workItems.resolveCommentsForOrigin(workItemOriginId, workItemId, {
+            const result = await workItemsApi(cloneClient).resolveCommentsForOrigin(workItemOriginId, workItemId, {
                 type: 'commit',
                 commitSha: sha,
                 ...(sourceRunIndex != null ? { sourceRunIndex } : {}),
@@ -684,7 +685,7 @@ export function WorkItemDetail({ workItemId, workspaceId, originId, onBack, onEx
             for (const commit of commits) {
                 const ct = commentTotals.get(commit.sha);
                 if (!ct || ct.open === 0) continue;
-                await cloneClient.workItems.resolveCommentsForOrigin(workItemOriginId, workItemId, {
+                await workItemsApi(cloneClient).resolveCommentsForOrigin(workItemOriginId, workItemId, {
                     type: 'commit',
                     commitSha: commit.sha,
                     sourceRunIndex,
@@ -736,7 +737,7 @@ export function WorkItemDetail({ workItemId, workspaceId, originId, onBack, onEx
 
             let updated: WorkItemFull = item;
             if (Object.keys(updates).length > 0) {
-                updated = await cloneClient.workItems.updateForOrigin(workItemOriginId, workItemId, updates, originOptions) as any;
+                updated = await workItemsApi(cloneClient).updateForOrigin(workItemOriginId, workItemId, updates, originOptions) as any;
             }
             setDraft(draftToSave);
             setSyncConflict(null);
@@ -899,8 +900,8 @@ export function WorkItemDetail({ workItemId, workspaceId, originId, onBack, onEx
             const taskId = result.task?.id ?? (result as { id?: string }).id;
             if (!taskId) throw new Error('Failed to create Goal grilling chat task');
 
-            await cloneClient.workItems.createChatBindingForOrigin(workItemOriginId, workItemId, taskId);
-            await cloneClient.workItems.updateForOrigin(workItemOriginId, workItemId, {
+            await workItemsApi(cloneClient).createChatBindingForOrigin(workItemOriginId, workItemId, taskId);
+            await workItemsApi(cloneClient).updateForOrigin(workItemOriginId, workItemId, {
                 grillSessionId: ensureQueueProcessId(taskId),
                 ...(item.status === 'created' ? { status: 'drafting' } : {}),
             }, originOptions);
@@ -1170,7 +1171,7 @@ export function WorkItemDetail({ workItemId, workspaceId, originId, onBack, onEx
                                 checked={item.autoExecute ?? false}
                                 onChange={async (e) => {
                                     try {
-                                        await cloneClient.workItems.updateForOrigin(workItemOriginId, workItemId, { autoExecute: e.target.checked }, originOptions);
+                                        await workItemsApi(cloneClient).updateForOrigin(workItemOriginId, workItemId, { autoExecute: e.target.checked }, originOptions);
                                         await fetchItem();
                                     } catch (err: any) {
                                         setError(err.message || 'Failed to update');
@@ -1265,7 +1266,7 @@ export function WorkItemDetail({ workItemId, workspaceId, originId, onBack, onEx
                             type="button"
                             onClick={async () => {
                                 if (confirm('Delete this work item?')) {
-                                    await cloneClient.workItems.deleteForOrigin(workItemOriginId, workItemId, originOptions);
+                                    await workItemsApi(cloneClient).deleteForOrigin(workItemOriginId, workItemId, originOptions);
                                     closeWorkItemChat();
                                     onBack?.();
                                 }

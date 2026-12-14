@@ -541,8 +541,8 @@ IDs: `gh_<owner>_<repo>`, `ado_<org>_<project>`, `git_<remoteHash>`, and
 `computeRemoteHash()` in `packages/forge/src/git/remote.ts` has separate,
 protocol-sensitive semantics; do not substitute it for canonical identity.
 
-Work-item storage mutations use `/api/origins/:originId/work-items` and the
+Work-item storage mutations go through `WorkItemService` (origin scope) and the
 server's command/write-queue boundary, never direct JSON writes.
-Execution supplies a concrete workspace. Route ownership is in
-`packages/coc/src/server/routes/work-item-routes.ts`; cross-server client routing
+Execution supplies a concrete workspace. Handler ownership is in
+`packages/coc/src/server/routes/work-item-routes.ts` (run in process by `rpc/work-item-service.ts`); cross-server client routing
 belongs in [clone routing](spa/clone-routing.md).

@@ -3,6 +3,7 @@ import { Dialog } from '../../ui/Dialog';
 import { Button, cn } from '../../ui';
 import { useCocClient } from '../../repos/cloneRouting';
 import type { WorkItemSyncProvider } from '@plusplusoneplusplus/coc-client';
+import { workItemsApi } from '../../api/workItems';
 
 export interface ImportFromGitHubDialogProps {
     open: boolean;
@@ -69,13 +70,13 @@ export function ImportFromGitHubDialog({
                 const request = /^\d+$/.test(trimmedInput)
                     ? { issueNumber: Number(trimmedInput) }
                     : { issueUrl: trimmedInput };
-                const item = await cloneClient.workItems.importFromGitHubForOrigin(workItemOriginId, request, { workspaceId });
+                const item = await workItemsApi(cloneClient).importFromGitHubForOrigin(workItemOriginId, request, { workspaceId });
                 onImported?.(item, provider);
             } else {
                 const request = /^\d+$/.test(trimmedInput)
                     ? { workItemId: Number(trimmedInput) }
                     : { workItemUrl: trimmedInput };
-                const item = await cloneClient.workItems.importFromAzureBoardsForOrigin(workItemOriginId, request, { workspaceId });
+                const item = await workItemsApi(cloneClient).importFromAzureBoardsForOrigin(workItemOriginId, request, { workspaceId });
                 onImported?.(item, provider);
             }
             onClose();

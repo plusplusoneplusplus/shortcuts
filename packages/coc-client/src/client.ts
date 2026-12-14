@@ -1,4 +1,4 @@
-import { AdminClient, CanvasesClient, ExplorerClient, GitClient, LanguageServersClient, MemoryClient, NotesClient, PreferencesClient, ProcessesClient, PullRequestsClient, QueueClient, SchedulesClient, ServersClient, SyncClient, TasksClient, WorkItemsClient, WorkspacesClient } from './domains';
+import { AdminClient, CanvasesClient, ExplorerClient, GitClient, LanguageServersClient, MemoryClient, NotesClient, PreferencesClient, ProcessesClient, PullRequestsClient, QueueClient, SchedulesClient, ServersClient, SyncClient, TasksClient, WorkspacesClient } from './domains';
 import { HttpTransport, normalizeOptions } from './http';
 import { EventsClient } from './realtime';
 import type { CocClientOptions, CocRequestOptions, NormalizedCocClientOptions } from './types';
@@ -19,7 +19,6 @@ export class CocClient {
   readonly schedules: SchedulesClient;
   readonly servers: ServersClient;
   readonly tasks: TasksClient;
-  readonly workItems: WorkItemsClient;
   readonly workspaces: WorkspacesClient;
   readonly repos: WorkspacesClient;
   readonly sync: SyncClient;
@@ -44,7 +43,6 @@ export class CocClient {
     this.schedules = new SchedulesClient(this.transport);
     this.servers = new ServersClient(this.transport);
     this.tasks = new TasksClient(this.transport);
-    this.workItems = new WorkItemsClient(this.transport);
     this.workspaces = new WorkspacesClient(this.transport);
     this.repos = this.workspaces;
     this.sync = new SyncClient(this.transport);

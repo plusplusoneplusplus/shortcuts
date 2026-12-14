@@ -1052,7 +1052,7 @@ export async function createExecutionServer(options: ExecutionServerOptions = {}
         registerFileService(router, { getLocalBaseUrl: () => localBaseUrl, notes: notesFileOps });
         registerGitService(router, { store, dataDir, getWsServer: () => wsServer, notesGitTimerManager, autoPullManager, ...rpcDeps.gitWrites });
         registerPullRequestService(router, { actions: rpcDeps.pullRequestActions });
-        registerWorkItemService(router, { getLocalBaseUrl: () => localBaseUrl, myWork: createMyWorkOps(dataDir) });
+        registerWorkItemService(router, { ops: rpcDeps.workItems, myWork: createMyWorkOps(dataDir) });
         registerSandboxService(router, { getLocalBaseUrl: () => localBaseUrl });
         registerRemoteServerService(router, { getLocalBaseUrl: () => localBaseUrl });
         registerAdminService(router, { getLocalBaseUrl: () => localBaseUrl, admin: rpcDeps.admin });
