@@ -278,12 +278,7 @@ These PR watches are served by `AutomationService` as chat automations (`rpc/cha
 
 ## Task Groups
 
-Generic parent/child task registry shared by Ralph and Dreams. Always registered (no feature flag).
-
-| Method | Path | Description |
-|--------|------|-------------|
-| GET | `/api/workspaces/:id/task-groups` | Visible task-group summaries (group record + child links with roles). `type=` filters by group type; `includeHidden=true` includes linkage-only groups (Dream runs) |
-| GET | `/api/workspaces/:id/task-groups/:groupId` | One summary; `404` when unknown |
+Generic parent/child task registry shared by Ralph and Dreams. No REST routes: clients read it through `ChatService.ListChatGroups` (project id, optional `type`, `include_hidden`; members carry role, chat or task id, item key, index). The composer's Up-arrow history is `ChatService.ListRecentPrompts`, and the My Work Today lists are `WorkItemService` with repo id `my_work`.
 
 ## Queue
 

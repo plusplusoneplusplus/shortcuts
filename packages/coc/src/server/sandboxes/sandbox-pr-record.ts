@@ -144,3 +144,30 @@ export async function recordDetectedSandboxPullRequests(
         return 0;
     }
 }
+
+/**
+ * Startup backfill: sandboxes whose chats opened PRs before PRs were recorded
+ * on the sandbox (or while this server was down) would otherwise hold their
+ * slot until the idle sweep. Scans the chats of every ready sandbox that has
+ * a writable repo with no PR yet and records what they opened; the next PR
+ * state check then closes the ones whose PRs merged. Idempotent and cheap to
+ * repeat. Returns how many repos gained a PR. Never throws.
+ */
+export async function backfillSandboxPullRequests(
+    sandboxes: { list(): Promise<SandboxInfo[]> },
+    store: SandboxPrRecordStore & { getAllProcesses(filter: { workspaceId: string; exclude: Array<'conversation' | 'toolCalls'> }): Promise<Array<{ id: string }>> },
+): Promise<number> {
+    let changed = 0;
+    try {
+        for (const record of await sandboxes.list()) {
+            if (record.status !== 'ready' || !record.repos.some(repo => !repo.readOnly && !repo.pullRequest)) {continue;}
+            const processes = await store.getAllProcesses({ workspaceId: record.workspaceId, exclude: ['conversation', 'toolCalls'] }).catch(() => []);
+            for (const proc of processes) {
+                changed += await recordDetectedSandboxPullRequests(store, proc.id, record.workspaceId);
+            }
+        }
+    } catch {
+        // Best effort: the turn-end scan still records new PRs.
+    }
+    return changed;
+}
