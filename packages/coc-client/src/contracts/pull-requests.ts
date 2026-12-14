@@ -94,60 +94,6 @@ export interface RecordRecentOpenedPullRequestRequest {
   webUrl?: string;
 }
 
-// ── Team coworker roster ────────────────────────────────────────────
-
-export interface PullRequestCoworkerRosterEntry {
-  id: string;
-  displayName: string;
-  login?: string;
-  email?: string;
-  avatarUrl?: string;
-  /** ISO 8601 string. */
-  addedAt: string;
-}
-
-export interface PullRequestCoworkerRosterResponse {
-  entries: PullRequestCoworkerRosterEntry[];
-}
-
-export interface AddPullRequestCoworkerRosterEntryRequest {
-  id?: string;
-  displayName: string;
-  login?: string;
-  email?: string;
-  avatarUrl?: string;
-}
-
-export interface PullRequestCoworkerCandidateSearchQuery {
-  workspaceId?: string;
-  repoId?: string;
-  query: string;
-  status?: string;
-  scope?: 'mine' | 'all';
-  top?: number;
-  includeRoster?: boolean;
-}
-
-export interface PullRequestCoworkerCandidate {
-  id: string;
-  displayName: string;
-  login?: string;
-  email?: string;
-  avatarUrl?: string;
-  prCount: number;
-  isInRoster?: boolean;
-}
-
-export interface PullRequestCoworkerCandidateSearchResponse {
-  candidates: PullRequestCoworkerCandidate[];
-  total: number;
-  query: string;
-  minimumQueryLength: number;
-  fetchedAt: number;
-  scannedPullRequests: number;
-  truncated: boolean;
-}
-
 export interface PullRequestThreadsResponse {
   threads: unknown[];
 }
@@ -319,24 +265,6 @@ export interface ClassificationBatchStatusResponse {
   statuses: Record<string, 'none' | 'ready' | 'running'>;
 }
 
-export interface TeamPrAutoClassificationRequest {
-  workspaceId?: string;
-  repoId?: string;
-  pullRequests: PullRequestListItem[];
-}
-
-export interface TeamPrAutoClassificationResponse {
-  eligible: number;
-  considered: number;
-  skippedMissingHeadSha: number;
-  skippedMissingNumber: number;
-  ready: number;
-  running: number;
-  started: number;
-  notFound: number;
-  errors: Array<{ identifier?: string; message: string }>;
-}
-
 // ── PR review progress ───────────────────────────────────────────────
 
 export interface PullRequestReviewProgressRecord {
@@ -355,36 +283,4 @@ export interface SavePullRequestReviewProgressRequest {
   reviewedFiles?: string[];
   visitedFiles?: string[];
   lastSelectedFile?: string | null;
-}
-
-// ── PR review suggestions ──────────────────────────────────────────
-
-/** A single suggested PR with relevance score. */
-export interface PrSuggestion {
-  prNumber: number;
-  score: number;
-}
-
-/** A reviewed PR entry used to seed AI review suggestions. */
-export interface ReviewedPullRequestSummary {
-  number: number;
-  title: string;
-  author: { id: string; displayName: string; email?: string; avatarUrl?: string };
-  filesChanged: string[];
-  labels: string[];
-  reviewedAt: string;
-  targetBranch: string;
-  url: string;
-}
-
-/** Response from review-history endpoints. */
-export interface PrReviewHistoryResponse {
-  reviews: ReviewedPullRequestSummary[];
-  fetchedAt: string | null;
-}
-
-/** Response from GET/POST suggestions endpoints. */
-export interface PrSuggestionsResponse {
-  suggestions: PrSuggestion[];
-  rankedAt: string | null;
 }

@@ -23,8 +23,6 @@ interface DashboardConfig {
     myWorkEnabled?: boolean;
     myWorkTodayViewEnabled?: boolean;
     pullRequestsEnabled?: boolean;
-    pullRequestsSuggestionsEnabled?: boolean;
-    pullRequestsAutoClassifyTeamEnabled?: boolean;
     serversEnabled?: boolean;
     ralphEnabled?: boolean;
     sentinelEnabled?: boolean;
@@ -439,14 +437,6 @@ export function getWarmClientTtlMs(): number {
 
 export function isPullRequestsEnabled(): boolean {
     return getConfig().pullRequestsEnabled === true;
-}
-
-export function isPullRequestsSuggestionsEnabled(): boolean {
-    return getConfig().pullRequestsSuggestionsEnabled === true;
-}
-
-export function isPullRequestsAutoClassifyTeamEnabled(): boolean {
-    return getConfig().pullRequestsAutoClassifyTeamEnabled === true;
 }
 
 export function isServersEnabled(): boolean {

@@ -10,7 +10,6 @@ import { validateDecisionRequest } from '../../../src/server/decisions/decision-
 import { createDecisionService } from '../../../src/server/decisions/decision-service';
 import { createSystemOneTool } from '../../../src/server/llm-tools/system-one-tool';
 import { TitleGenerationService } from '../../../src/server/executors/title-generator';
-import { rankAndCacheSuggestions } from '../../../src/server/repos/pr-suggestions';
 
 import { DEFAULT_CONFIG } from '../../../src/config';
 
@@ -105,11 +104,6 @@ describe('direct Copilot product integration', () => {
         complete = (_data, res) => json(res, response('Useful Title', { model: reportedModel }));
         const title = new TitleGenerationService({ store: {} as any, aiService: service });
         await expect((title as any).generateTitle('title prompt')).rejects.toThrow('model identity');
-    });
-    it('PR ranking selects Chat Completions and writes only workspace-scoped results', async () => {
-        complete = (_data, res) => json(res, { model: 'gpt-4.1-2025-04-14', choices: [{ finish_reason: 'stop', message: { role: 'assistant', content: JSON.stringify([{ prNumber: 1, score: 90 }]) } }] });
-        const result = await rankAndCacheSuggestions(dir, 'ws-A', service, { fetchedAt: new Date().toISOString(), reviews: [] }, [{ number: 1, title: 'Fix', author: { id: 'test', displayName: 'Test' }, reviewers: [], filesChanged: [], labels: [], description: '' }] as any);
-        expect(requests.map(r => r.path)).toEqual(['/models', '/chat/completions']); expect(result.suggestions).toHaveLength(1);
     });
     it('missing explicit transform readiness fails the contract without calling generic agent availability', async () => {
         const isAvailable = vi.fn(async () => ({ available: true }));

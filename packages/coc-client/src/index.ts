@@ -25,7 +25,6 @@ export * from './cron-utils';
 export * from './repo-events';
 export * from './image-data-url';
 export * from './notes-git-types';
-export * from './pr-team-matching';
 export * from './scrub-cron';
 export * from './sentinel-job-review-instructions';
 export * from './sentinel-target-reference';

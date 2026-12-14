@@ -70,7 +70,7 @@ export interface AdminResolvedConfig {
   terminal?: { enabled?: boolean };
   notes?: { enabled?: boolean };
   myWork?: { enabled?: boolean };
-  pullRequests?: { enabled?: boolean; suggestions?: boolean; autoClassifyTeam?: boolean };
+  pullRequests?: { enabled?: boolean };
   servers?: { enabled?: boolean };
   dreams?: {
     enabled?: boolean;
@@ -171,8 +171,6 @@ export interface AdminConfigUpdate {
   'terminal.enabled'?: boolean;
   'myWork.enabled'?: boolean;
   'pullRequests.enabled'?: boolean;
-  'pullRequests.suggestions'?: boolean;
-  'pullRequests.autoClassifyTeam'?: boolean;
   'servers.enabled'?: boolean;
   'dreams.enabled'?: boolean;
   'dreams.provider'?: AdminDefaultProvider | null;
@@ -222,8 +220,6 @@ export interface RuntimeDashboardConfig {
     terminalEnabled: boolean;
     myWorkEnabled: boolean;
     pullRequestsEnabled: boolean;
-    pullRequestsSuggestionsEnabled: boolean;
-    pullRequestsAutoClassifyTeamEnabled: boolean;
     serversEnabled: boolean;
     ralphEnabled: boolean;
     vimNavigationEnabled: boolean;

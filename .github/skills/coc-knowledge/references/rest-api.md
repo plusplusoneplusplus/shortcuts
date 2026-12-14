@@ -435,15 +435,6 @@ Follows [Origin scoping](#origin-scoping). Detail and subresource TTLs are per o
 | GET | `/api/origins/:originId/pull-requests/recent-opened` | Recently opened PR entries for the origin |
 | POST | `/api/origins/:originId/pull-requests/recent-opened` | Record validated PR entry |
 | DELETE | `/api/origins/:originId/pull-requests/recent-opened/:prNumber` | Remove entry |
-| GET | `/api/origins/:originId/pull-requests/coworker-candidates` | Bounded clone-backed author search; `query` ≥2 chars, 2-min cache |
-| GET | `/api/origins/:originId/pull-requests/coworker-roster` | Persisted Team roster coworkers |
-| POST | `/api/origins/:originId/pull-requests/coworker-roster` | Add/update roster entry |
-| DELETE | `/api/origins/:originId/pull-requests/coworker-roster/:coworkerKey` | Remove a coworker by provider id or displayName fallback key |
-| POST | `/api/origins/:originId/pull-requests/team-auto-classification` | Gated low-priority classification of loaded Team PRs; concrete workspace required, ≤10 new enqueues, origin results |
-| GET | `/api/origins/:originId/pull-requests/review-history` | Cached PR review history |
-| POST | `/api/origins/:originId/pull-requests/review-history/refresh` | Clone-backed refresh of origin review history |
-| GET | `/api/origins/:originId/pull-requests/suggestions` | Cached AI-ranked PR suggestions |
-| POST | `/api/origins/:originId/pull-requests/suggestions/refresh` | Clone-backed AI ranking using origin review history |
 | GET/PUT | `/api/origins/:originId/pull-requests/:prId/review-progress` | Read/save PR pop-out reviewer progress; `headSha` is required |
 | GET/POST | `/api/origins/:originId/pull-request-chat-bindings` | List/create origin PR chat bindings |
 | GET/DELETE | `/api/origins/:originId/pull-request-chat-bindings/:prId` | Read/remove one PR chat binding |

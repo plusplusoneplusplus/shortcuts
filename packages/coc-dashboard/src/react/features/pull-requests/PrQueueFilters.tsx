@@ -1,6 +1,6 @@
 /**
- * Filter pill row for the PR review command queue: All / Mine / Team /
- * Blocked / Ready / optional For You. The active pill controls server scope and
+ * Filter pill row for the PR review command queue: All / Mine / Blocked /
+ * Ready. The active pill controls server scope and
  * client-side queue grouping in `PullRequestsTab`.
  */
 
@@ -15,11 +15,10 @@ interface PrQueueFiltersProps {
     active: QueueFilter;
     counts: QueueFilterCounts;
     onChange: (filter: QueueFilter) => void;
-    suggestionsEnabled?: boolean;
 }
 
-export function PrQueueFilters({ active, counts, onChange, suggestionsEnabled }: PrQueueFiltersProps) {
-    const filters = getQueueFilterDefinitions({ suggestionsEnabled });
+export function PrQueueFilters({ active, counts, onChange }: PrQueueFiltersProps) {
+    const filters = getQueueFilterDefinitions();
     return (
         <div
             role="toolbar"
