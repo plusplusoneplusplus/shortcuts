@@ -413,8 +413,16 @@ fn dispose_kills_the_process_group() {
         thread::sleep(Duration::from_millis(10));
     };
     connection.dispose();
+    // A killed grandchild can linger as a zombie when PID 1 doesn't reap (CI
+    // containers), and `kill -0` still succeeds on zombies: count those as gone.
     let alive = || {
-        std::process::Command::new("kill").args(["-0", &pid]).status().is_ok_and(|s| s.success())
+        std::process::Command::new("ps").args(["-o", "stat=", "-p", &pid]).output().is_ok_and(
+            |out| {
+                let stat = String::from_utf8_lossy(&out.stdout);
+                let stat = stat.trim();
+                !stat.is_empty() && !stat.starts_with('Z')
+            },
+        )
     };
     let deadline = Instant::now() + Duration::from_secs(10);
     while alive() {

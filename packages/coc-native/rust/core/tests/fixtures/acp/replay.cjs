@@ -107,7 +107,8 @@ async function replay(impl, name, scenario) {
     if (fs.existsSync(log)) {
         transcript.received = fs.readFileSync(log, 'utf8').split('\n').filter(Boolean).map(line => JSON.parse(line));
     }
-    fs.rmSync(dir, { recursive: true, force: true });
+    // Windows may still hold the folder for a moment after dispose's taskkill.
+    fs.rmSync(dir, { recursive: true, force: true, maxRetries: 20, retryDelay: 100 });
     return summarize(transcript);
 }
 
