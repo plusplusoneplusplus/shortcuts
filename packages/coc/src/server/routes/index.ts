@@ -50,7 +50,7 @@ import { registerTaskGenerationRoutes } from '../tasks/task-generation-handler';
 import { registerPromptRoutes } from '../prompts/prompt-handler';
 import { registerLanguageServerRoutes } from '../language-servers';
 import { registerVoiceRoutes } from '../voice/voice-routes';
-import { registerAdminRoutes } from '../admin/admin-handler';
+import { registerAdminRoutes, type AdminDataOps } from '../admin/admin-handler';
 import { createTaskCommentKind } from '../tasks/comments/task-comments-handler';
 import { createDiffCommentKind } from '../tasks/comments/diff-comments-handler';
 import { createCommentOps, type CommentOps } from '../comments/comment-ops';
@@ -63,12 +63,14 @@ import type { CanvasExtensionRuntime } from '../canvas-extensions/instance-servi
 import { createSkillOps } from '../skills/skill-ops';
 import { createMcpConfigOps } from './mcp-config-ops';
 import { createMcpExtensions } from '../rpc/mcp-extensions';
+import { createLlmToolExtensions } from '../rpc/llm-tool-extensions';
+import { createLlmToolsConfigOps } from '../llm-tools/llm-tools-config-ops';
 import { registerMemoryRoutes } from '../memory/memory-routes';
 import { registerRepoRoutes } from '../repos/repo-routes';
 import { registerInstructionRoutes } from '../skills/instruction-handler';
 import { registerProviderRoutes } from '../providers/provider-routes';
 import { registerAccountsRoutes } from '../accounts/accounts-routes';
-import { registerPrRoutes, warmPullRequestWorkspaceCache, type PullRequestActions } from '../repos/pr-routes';
+import { createPullRequestActions, warmPullRequestWorkspaceCache, type PullRequestActions } from '../repos/pr-routes';
 import { registerLogsRoutes } from '../logging/logs-routes';
 import { RepoTreeService } from '../repos/tree-service';
 import { registerFreshChatTerminalRoutes } from '../processes/process-resume-handler';
@@ -296,6 +298,7 @@ export interface RpcRouteDeps {
     chatGroups: TaskGroupService;
     extensions: ExtensionServiceDeps;
     queue: QueueOps;
+    admin: AdminDataOps;
     dreams: DreamOps;
     stats: StatsOps;
     promptSuggestions: PromptSuggestionOps;
@@ -625,7 +628,7 @@ export function registerAllRoutes(routes: Route[], opts: RegisterRoutesOptions):
     repoTreeService.trackWorkspaces(store);
     registerRepoRoutes(routes, dataDir, repoTreeService, undefined, () =>
         (opts.runtimeConfigService?.config ?? opts.resolvedConfig)?.features?.explorerDelete !== false);
-    const pullRequestActions = registerPrRoutes(routes, dataDir, repoTreeService, store);
+    const pullRequestActions = createPullRequestActions(dataDir, repoTreeService, store);
     const remoteServerRuntime = registerRemoteServerRoutes(routes, {
         store: opts.remoteServerStore ?? new RemoteServerStore(store.getDatabase(), dataDir),
         connector: opts.remoteServerConnector ?? new DevTunnelConnector(),
@@ -789,7 +792,7 @@ export function registerAllRoutes(routes: Route[], opts: RegisterRoutesOptions):
     ]);
     const canvasMutations = registerCanvasRoutes(routes, dataDir, getWsServer, store, isKustoEnabled, () => bridge.runOwnerScript);
     registerCanvasExtensionRoutes(routes, { dataDir, processStore: store, runtime: opts.canvasExtensionRuntime });
-    registerAdminRoutes(routes, {
+    const adminDataOps = registerAdminRoutes(routes, {
         beforeDataWipe: () => opts.canvasExtensionRuntime?.hosts.prepareDataWipe() ?? Promise.resolve(),
         store,
         dataDir,
@@ -1523,6 +1526,7 @@ export function registerAllRoutes(routes: Route[], opts: RegisterRoutesOptions):
         startupReady: Promise.all([remoteResultsReady, remoteReturnReady]).then(() => undefined),
         teamsIc3OwnCommands, teamsReactions, canvasMutations, remoteServerRuntime,
         rpc: {
+            admin: adminDataOps,
             gitWrites: { bridge, getGitWorktreeExecutionEnabled },
             dreams: dreamOps,
             stats: statsOps,
@@ -1536,7 +1540,7 @@ export function registerAllRoutes(routes: Route[], opts: RegisterRoutesOptions):
             pullRequestActions,
             queue: queueOps,
             chatGroups: taskGroupService,
-            extensions: { dataDir, isEnabled: () => (opts.runtimeConfigService?.config ?? opts.resolvedConfig)?.plugins?.enabled === true, skills: createSkillOps({ store, dataDir }), mcp: createMcpExtensions(createMcpConfigOps({ store, dataDir, createCopilotMcpClient, mcpTokenStore })) },
+            extensions: { dataDir, isEnabled: () => (opts.runtimeConfigService?.config ?? opts.resolvedConfig)?.plugins?.enabled === true, skills: createSkillOps({ store, dataDir }), mcp: createMcpExtensions(createMcpConfigOps({ store, dataDir, createCopilotMcpClient, mcpTokenStore })), llmTools: createLlmToolExtensions(createLlmToolsConfigOps({ store, dataDir, cronEnabled: opts.resolvedConfig?.cron?.enabled ?? false, getLiveFeatureFlags })) },
             projects: {
                 dataDir, store, onProjectCreated, exclusiveWriter: projectExclusiveWriter, remoteServers: remoteServerRuntime, chatList: chatListOps,
                 onProjectChanged: (workspaceId, action) => {

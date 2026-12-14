@@ -125,9 +125,10 @@ describe('Connect RPC: MessagingService', () => {
     let baseUrl: string;
     let store: FakeStore | null;
 
-    async function start() {
+    async function start(enabled?: boolean) {
         runtime = new TeamsChatsRuntime({
             dataDir: tmpDir,
+            enabled,
             retryDelayMs: 10,
             syncDebounceMs: 0,
             openStore: store ? () => store as unknown as TeamsChatsStore : null,
@@ -269,6 +270,40 @@ describe('Connect RPC: MessagingService', () => {
         regionListeners.forEach(l => l());
         expect(clients).toHaveLength(2);
         expect((await client().getMessagingStatus({})).state).toBe(MessagingState.READY);
+    });
+
+    it('makes no Teams client while Messages is turned off, and stops a running watch when turned off', async () => {
+        await start(false);
+        expect(clients).toHaveLength(0);
+        const off = await client().getMessagingStatus({});
+        expect(off.state).toBe(MessagingState.NOT_CONFIGURED);
+        expect(off.error).toMatch(/turned off/);
+        await expect(client().listConversations({})).rejects.toMatchObject({ code: Code.FailedPrecondition });
+        // Region changes while off still make no client.
+        regionListeners.forEach(l => l());
+        expect(clients).toHaveLength(0);
+
+        const controller = new AbortController();
+        const states: string[] = [];
+        const stream = (async () => {
+            for await (const res of client().watchMessages({}, { signal: controller.signal })) {
+                if (res.event.case === 'statusChanged') {states.push(MessagingState[res.event.value.state]);}
+            }
+        })().catch(() => undefined);
+        await vi.waitFor(() => expect(states).toEqual(['NOT_CONFIGURED']));
+
+        runtime.setEnabled(true);
+        await vi.waitFor(() => expect(clients[0]?.isWatching).toBe(true));
+        expect((await client().getMessagingStatus({})).state).toBe(MessagingState.READY);
+        runtime.setEnabled(true);
+        expect(clients).toHaveLength(1);
+
+        runtime.setEnabled(false);
+        expect(clients[0].disposed).toBe(true);
+        await vi.waitFor(() => expect(states.at(-1)).toBe('NOT_CONFIGURED'));
+        expect(clients).toHaveLength(1);
+        controller.abort();
+        await stream;
     });
 
     describe('with the local message store', () => {

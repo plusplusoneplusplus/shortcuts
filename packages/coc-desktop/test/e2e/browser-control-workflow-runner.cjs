@@ -101,9 +101,17 @@ const largePage = `<!doctype html><title>Large bounded fixture</title><h1>Large 
 const cancellations = [];
 const turnControllers = new Map();
 const server = createServer((req, res) => {
-    if (req.url.includes('/llm-tools-config')) {
+    if (req.url.includes('/rpc/coc.v1.ExtensionService/ListExtensions')) {
+        // LLM tool settings come from ExtensionService (EXTENSION_KIND_LLM_TOOL).
+        const tools = fixtureConfig.browserControl.enabled ? ['browser'] : [];
         res.setHeader('content-type', 'application/json');
-        res.end(JSON.stringify({ tools: fixtureConfig.browserControl.enabled ? [{ name: 'browser' }] : [], disabledLlmTools: [] }));
+        res.end(JSON.stringify({
+            extensions: tools.map(name => ({
+                id: `tool:${name}`, kind: 'EXTENSION_KIND_LLM_TOOL', name, installed: true, supported: true, enabled: true,
+                llmTool: { label: name, enabledByDefault: true },
+            })),
+            llmToolPolicy: {},
+        }));
         return;
     }
     // The dashboard stops a chat through ChatService.StopChat (Connect JSON); chat ids are global.

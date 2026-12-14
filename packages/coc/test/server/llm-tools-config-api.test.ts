@@ -1,7 +1,7 @@
 /**
- * Tests for the llm-tools-config API routes:
- * - GET /api/workspaces/:id/llm-tools-config
- * - PUT /api/workspaces/:id/llm-tools-config
+ * Tests for the per-repo LLM tool settings (ExtensionService, kind LLM_TOOL),
+ * written against the old GET/PUT /api/workspaces/:id/llm-tools-config wire
+ * and answered over the RPC (helpers/llm-tools-rpc-routes.ts).
  */
 
 import { describe, it, expect, beforeAll, afterAll, vi, beforeEach, afterEach } from 'vitest';
@@ -13,6 +13,7 @@ import { createRouter } from '../../src/server/shared/router';
 import { registerApiRoutes } from '../../src/server/core/api-handler';
 import type { Route } from '../../src/server/types';
 import { createMockProcessStore } from './helpers/mock-process-store';
+import { registerLlmToolsRpcRoutes } from './helpers/llm-tools-rpc-routes';
 import { getEffectiveLlmToolRegistry, getEffectiveDefaultDisabledTools } from '../../src/server/llm-tools/llm-tool-registry';
 
 // ============================================================================
@@ -101,6 +102,7 @@ describe('LLM Tools Config API endpoints', () => {
 
         const routes: Route[] = [];
         registerApiRoutes(routes, mockStore, undefined, tmpDir);
+        registerLlmToolsRpcRoutes(routes, { store: mockStore, dataDir: tmpDir });
         const handleRequest = createRouter({ routes, spaHtml: '<html></html>' });
         server = http.createServer(handleRequest);
         await new Promise<void>((resolve) => server.listen(0, '127.0.0.1', resolve));
@@ -136,18 +138,6 @@ describe('LLM Tools Config API endpoints', () => {
         });
 
         // AC-04: short-lived HTTP cache so a cold reload within the TTL skips the round-trip.
-        it('sets a short-lived private Cache-Control header on the 200', async () => {
-            const res = await request(`${base()}/api/workspaces/${WORKSPACE_ID}/llm-tools-config`);
-            expect(res.status).toBe(200);
-            expect(res.headers['cache-control']).toBe('private, max-age=60');
-        });
-
-        it('does not set Cache-Control on the 404 unknown-workspace response', async () => {
-            const res = await request(`${base()}/api/workspaces/unknown-ws/llm-tools-config`);
-            expect(res.status).toBe(404);
-            expect(res.headers['cache-control']).toBeUndefined();
-        });
-
         it('returns all tools from the registry', async () => {
             const res = await request(`${base()}/api/workspaces/${WORKSPACE_ID}/llm-tools-config`);
             expect(res.status).toBe(200);
@@ -293,23 +283,7 @@ describe('LLM Tools Config API endpoints', () => {
                 body: JSON.stringify({}),
             });
             expect(res.status).toBe(400);
-            expect(res.json().error).toContain('disabledLlmTools');
-        });
-
-        it('returns 400 when disabledLlmTools is not an array', async () => {
-            const res = await request(`${base()}/api/workspaces/${WORKSPACE_ID}/llm-tools-config`, {
-                method: 'PUT',
-                body: JSON.stringify({ disabledLlmTools: 'tavily_web_search' }),
-            });
-            expect(res.status).toBe(400);
-        });
-
-        it('returns 400 when disabledLlmTools array contains non-string items', async () => {
-            const res = await request(`${base()}/api/workspaces/${WORKSPACE_ID}/llm-tools-config`, {
-                method: 'PUT',
-                body: JSON.stringify({ disabledLlmTools: ['tavily_web_search', 42] }),
-            });
-            expect(res.status).toBe(400);
+            expect(res.json().error).toContain('llm_tool_policy');
         });
 
         it('saves disabledLlmTools and returns updated config', async () => {
@@ -430,22 +404,6 @@ describe('LLM Tools Config API endpoints', () => {
             expect(res.json().approvalRequiredLlmTools).toEqual(['send_message']);
         });
 
-        it('rejects a non-array approvalRequiredLlmTools', async () => {
-            const res = await request(url(), {
-                method: 'PUT',
-                body: JSON.stringify({ approvalRequiredLlmTools: 'send_message' }),
-            });
-            expect(res.status).toBe(400);
-        });
-
-        it('rejects non-string approvalRequiredLlmTools items', async () => {
-            const res = await request(url(), {
-                method: 'PUT',
-                body: JSON.stringify({ approvalRequiredLlmTools: [1] }),
-            });
-            expect(res.status).toBe(400);
-        });
-
         it('keeps the setting independent per workspace', async () => {
             await request(url(), {
                 method: 'PUT',
@@ -562,11 +520,12 @@ describe('installed canvas extension live settings', () => {
             { id: 'group-demo', name: 'Group', rootPath: tmpDir },
         ] });
         const routes: Route[] = [];
-        registerApiRoutes(routes, store, undefined, tmpDir, undefined, undefined, false, () => ({
+        const getLiveFeatureFlags = () => ({
             canvasExtensionsEnabled: enabled, canvasEnabled: false, excalidrawEnabled: false,
             kustoEnabled: false, chatStyleSelectorEnabled: false, chatProviderSwitchingEnabled: false,
-            defaultChatStyle: 'default',
-        }));
+            defaultChatStyle: 'default' as const,
+        });
+        registerLlmToolsRpcRoutes(routes, { store, dataDir: tmpDir, cronEnabled: false, getLiveFeatureFlags });
         server = http.createServer(createRouter({ routes, spaHtml: '' }));
         await new Promise<void>(resolve => server.listen(0, '127.0.0.1', resolve));
         baseUrl = `http://127.0.0.1:${(server.address() as import('net').AddressInfo).port}`;

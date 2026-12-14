@@ -198,27 +198,10 @@ pub(super) const CONVERSATION_SEARCH: &str = r#"
             )
         "#;
 
-pub(super) const CONVERSATION_SEARCH_AI: &str = r#"
-            CREATE TRIGGER IF NOT EXISTS conversation_search_ai
-            AFTER INSERT ON conversation_turns BEGIN
-                INSERT INTO conversation_search(rowid, content)
-                VALUES (new.id, new.content);
-            END
-        "#;
-
 pub(super) const CONVERSATION_SEARCH_AD: &str = r#"
             CREATE TRIGGER IF NOT EXISTS conversation_search_ad
             AFTER DELETE ON conversation_turns BEGIN
                 DELETE FROM conversation_search WHERE rowid = old.id;
-            END
-        "#;
-
-pub(super) const CONVERSATION_SEARCH_AU: &str = r#"
-            CREATE TRIGGER IF NOT EXISTS conversation_search_au
-            AFTER UPDATE OF content ON conversation_turns BEGIN
-                DELETE FROM conversation_search WHERE rowid = old.id;
-                INSERT INTO conversation_search(rowid, content)
-                VALUES (new.id, new.content);
             END
         "#;
 

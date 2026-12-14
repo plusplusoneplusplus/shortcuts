@@ -39,6 +39,7 @@ import {
 import { buildRemoteCloneKey } from './cloneIdentity';
 import { isRepoGroupWorkspaceId } from './virtualWorkspaceIds';
 import { queueApi } from '../api/queue';
+import { repoGitApi } from '../api/repoGit';
 
 /**
  * Remote server connection state, mirrored from the registry's runtime status.
@@ -322,7 +323,7 @@ async function loadOnlineSource(
         // so the picker can list and route them. (AC-02)
         const { repos: visible, groups: groupRows } = splitRemoteWorkspaces(rawWorkspaces);
         const gitInfo: RemoteGitInfoMap = visible.length > 0
-            ? (await remoteClient.workspaces.gitInfoBatch(visible.map(ws => ws.id), { trigger: 'remote-topology-load' })).results ?? {}
+            ? (await repoGitApi(remoteClient).gitInfoBatch(visible.map(ws => ws.id), { trigger: 'remote-topology-load' })).results ?? {}
             : {};
 
         // Remote queue status (AC-05) for the status dot. Resilient: a queue

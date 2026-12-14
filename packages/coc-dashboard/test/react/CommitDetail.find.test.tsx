@@ -120,7 +120,7 @@ async function renderDetail() {
     await act(async () => {
         utils = render(<div><div data-testid="commit-review-toolbar" /><FileDiffPanel workspaceId="ws1" filePath="one.ts" source={{
             label: 'Commit abc123', cacheKey: 'commit:abc123', files: ['one.ts'], chat: null,
-            fileDiffUrl: () => '/diff', commentContext: () => ({ repositoryId: 'ws1', filePath: 'one.ts', oldRef: 'abc^', newRef: 'abc' }),
+            fetchFileDiff: vi.fn(), commentContext: () => ({ repositoryId: 'ws1', filePath: 'one.ts', oldRef: 'abc^', newRef: 'abc' }),
         } as DiffSource} /></div>);
     });
     return utils!;

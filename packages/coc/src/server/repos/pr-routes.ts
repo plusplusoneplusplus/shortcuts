@@ -1,25 +1,12 @@
 /**
- * Registers /api/origins/:originId/pull-requests/* endpoints.
- * Uses ProviderFactory to resolve the correct adapter per repo.
- * Threads, reviewers, commits, checks and auto-merge are served by
- * PullRequestService over the {@link PullRequestActions} this returns.
- *
- * GET  /api/origins/:originId/pull-requests          — list PRs through an explicit workspace
- * GET  /api/origins/:originId/pull-requests/:prId    — get single PR through an explicit workspace
- * GET  /api/origins/:originId/pull-requests/:prId/diff       — get unified diff through an explicit workspace
- * GET  /api/origins/:originId/pull-requests/:prId/diff/files/:path — get per-file diff through an explicit workspace
- * GET  /api/origins/:originId/pull-requests/:prId/files/:path/content — get both full-text sides through an explicit workspace
- * GET  /api/origins/:originId/pull-requests/recent-opened    — list recently opened PRs
- * POST /api/origins/:originId/pull-requests/recent-opened    — record a recently opened PR
- * DELETE /api/origins/:originId/pull-requests/recent-opened/:prNumber — remove stale recent PR
- * GET  /api/origins/:originId/pull-requests/:prId/review-progress — get reviewer progress
- * PUT  /api/origins/:originId/pull-requests/:prId/review-progress — save reviewer progress
+ * Pull request reads and writes behind PullRequestService ({@link PullRequestActions}):
+ * lists and details (cached), diffs and file sides, threads, reviewers,
+ * commits, checks, auto-merge, chat bindings, review progress and recently
+ * opened pull requests. Uses ProviderFactory to resolve the adapter per repo.
+ * There are no REST routes for these; the RPC service is the only surface.
  */
 
-import * as url from 'url';
-import type { Route } from '../types';
 import { parsePullRequestUrl } from '../triggers/pr-status-fetcher';
-import { sendJson, send404, send400, send500, readJsonBody } from '../router';
 import { RepoTreeService } from './tree-service';
 import {
     ReviewProgressStore,
@@ -49,7 +36,7 @@ import {
 import { AccountNotSignedInError, pullRequestsServiceOptions } from '../accounts/accounts-service';
 import type { RepoInfo } from './types';
 import { loadPullRequestPatch } from './pr-patch';
-import { withPatchRequest } from '../routes/api-shared';
+import { createPrChatBindings } from './pr-chat-bindings';
 import {
     loadPullRequestFileContent,
     PullRequestFileContentError,
@@ -75,79 +62,20 @@ function isNoAdoCredentials(svc: unknown): svc is AdoNoCredentialsSentinel {
     return typeof svc === 'object' && svc !== null && (svc as AdoNoCredentialsSentinel).error === 'no-ado-credentials';
 }
 
-function parseOptionalScopeValue(
-    req: Parameters<Route['handler']>[0],
-    body: unknown,
-    key: 'workspaceId' | 'repoId',
-): string | undefined {
-    if (body && typeof body === 'object') {
-        const raw = (body as Record<string, unknown>)[key];
-        if (typeof raw === 'string' && raw.trim()) {
-            return raw.trim();
-        }
-    }
-    const parsed = new URL(req.url ?? '', `http://${req.headers.host ?? 'localhost'}`);
-    return parsed.searchParams.get(key)?.trim() || undefined;
-}
-
-function parseOriginId(raw: string): string | null {
-    const originId = decodeURIComponent(raw).trim();
-    return originId || null;
-}
-
-interface OriginPrStateScope {
+interface OriginPrRepoScope {
     workspaceId: string;
     repoId: string;
-    storageScope: PullRequestStorageScope;
-}
-
-interface OriginPrRepoScope extends OriginPrStateScope {
     repo: RepoInfo;
+    storageScope: PullRequestStorageScope;
 }
 
 type OriginPrRepoScopeResult =
     | { ok: true; value: OriginPrRepoScope }
     | { ok: false; status: 400 | 404; message: string };
 
-async function resolveOriginPrStateScope(
-    req: Parameters<Route['handler']>[0],
-    body: unknown,
-    originId: string,
-    processStore?: ProcessStore,
-): Promise<OriginPrStateScope> {
-    const workspaceId = parseOptionalScopeValue(req, body, 'workspaceId') ?? originId;
-    const repoId = parseOptionalScopeValue(req, body, 'repoId') ?? workspaceId;
-    return {
-        workspaceId,
-        repoId,
-        storageScope: await resolvePullRequestOriginStorageScope({ originId, processStore }),
-    };
-}
-
-async function resolveOriginPrRepoScope(
-    req: Parameters<Route['handler']>[0],
-    body: unknown,
-    originId: string,
-    svc: RepoTreeService,
-    processStore?: ProcessStore,
-): Promise<OriginPrRepoScopeResult> {
-    const workspaceId = parseOptionalScopeValue(req, body, 'workspaceId');
-    if (!workspaceId) {
-        return {
-            ok: false,
-            status: 400,
-            message: 'workspaceId is required for provider-backed origin pull request actions',
-        };
-    }
-
-    const repoId = parseOptionalScopeValue(req, body, 'repoId') ?? undefined;
-    return resolveOriginPrRepoScopeForWorkspace(workspaceId, repoId, originId, svc, processStore);
-}
-
 /**
- * Req-less variant of {@link resolveOriginPrRepoScope}. Resolves the repo +
- * storage scope from an explicit `workspaceId` (with an optional `repoId`
- * override) instead of parsing them off an HTTP request. Used by headless
+ * Resolves the repo + storage scope from an explicit `workspaceId` (with an
+ * optional `repoId` override), checking it maps to `originId`. Used by headless
  * callers such as the trigger CI-failure monitor that poll checks without a
  * request context. Remote-clone friendly: scope resolution flows through the
  * same `resolvePrStorageScopeForRoute` path the route uses.
@@ -189,17 +117,6 @@ async function resolveOriginPrRepoScopeForWorkspace(
     };
 }
 
-function sendOriginPrRepoScopeError(
-    res: Parameters<Route['handler']>[1],
-    result: Extract<OriginPrRepoScopeResult, { ok: false }>,
-): void {
-    if (result.status === 404) {
-        send404(res, result.message);
-        return;
-    }
-    send400(res, result.message);
-}
-
 async function resolvePrStorageScopeForRoute(
     svc: RepoTreeService,
     store: ProcessStore | undefined,
@@ -215,12 +132,6 @@ async function resolvePrStorageScopeForRoute(
         rootPath: resolvedRepo?.localPath,
         processStore: store,
     });
-}
-
-function parsePositiveIntegerPathSegment(raw: string): number | null {
-    if (!/^\d+$/.test(raw)) return null;
-    const number = Number(raw);
-    return Number.isSafeInteger(number) && number > 0 ? number : null;
 }
 
 // ============================================================================
@@ -250,18 +161,6 @@ export class PullRequestRouteError extends Error {
         super(message);
         this.name = 'PullRequestRouteError';
     }
-}
-
-function sendPullRequestRouteError(res: Parameters<Route['handler']>[1], err: unknown): boolean {
-    if (!(err instanceof PullRequestRouteError)) {
-        return false;
-    }
-    if (err.statusCode === 404) {
-        send404(res, err.message);
-        return true;
-    }
-    sendJson(res, err.body ?? { error: err.message }, err.statusCode);
-    return true;
 }
 
 async function resolvePullRequestsService(
@@ -867,15 +766,9 @@ async function resolvePullRequestDetailForFullContext(
 // ============================================================================
 
 /**
- * Mutates the `routes` array in-place.
- *
- * @param dataDir - CoC data directory (e.g. ~/.coc)
- * @param service - Shared RepoTreeService instance (singleton)
- */
-/**
- * Pull request reads and writes for one repo's pull request, as PullRequestService
- * serves them. `repoId` is the workspace (repo) id; errors are
- * {@link PullRequestRouteError}s with an HTTP-like status.
+ * Pull request reads and writes as PullRequestService serves them. `repoId` is
+ * the workspace (repo) id; errors are {@link PullRequestRouteError}s with an
+ * HTTP-like status (401 bodies carry `{ error: 'unconfigured' | ... }`).
  */
 export interface PullRequestActions {
     threads(repoId: string, prId: string): Promise<{ threads: unknown[] }>;
@@ -883,10 +776,57 @@ export interface PullRequestActions {
     commits(repoId: string, prId: string): Promise<{ commits: unknown[] }>;
     checks(repoId: string, prId: string, force?: boolean): Promise<{ checks: unknown[] }>;
     setAutoMerge(repoId: string, prId: string, enabled: boolean, mergeMethod?: string): Promise<void>;
+    /** One page of the repo's pull requests, newest created first, from a 60-minute cache. */
+    list(repoId: string, options?: PullRequestListOptions): Promise<{ pullRequests: any[]; total: number; fetchedAt: number }>;
+    /** One pull request with its detail fields, from a 10-minute cache. */
+    get(repoId: string, prId: string, force?: boolean): Promise<ProviderPullRequest>;
+    /** The whole pull request's unified diff. */
+    diff(repoId: string, prId: string, signal?: AbortSignal): Promise<string>;
+    /** One file's diff; `fullContext` reads the whole file from the local clone. */
+    fileDiff(repoId: string, prId: string, filePath: string, fullContext?: boolean, signal?: AbortSignal): Promise<PullRequestFileDiff>;
+    /** Both full texts of one file. */
+    fileContent(repoId: string, prId: string, filePath: string): Promise<Awaited<ReturnType<typeof loadPullRequestFileContent>>>;
+    /** Chat bindings of the repo's origin, keyed by pull request id. */
+    listChats(repoId: string, filter?: { chatId?: string; prId?: string }): Promise<Record<string, { taskId: string; createdAt: string }>>;
+    /** Bind a chat to the pull request, or unbind it with an empty `chatId`. */
+    setChat(repoId: string, prId: string, chatId: string): Promise<void>;
+    /** Unbind the pull request's chat and archive it; answers the archived chat id. */
+    startFreshChat(repoId: string, prId: string): Promise<string | null>;
+    getReviewProgress(repoId: string, prId: string, headSha: string): Promise<unknown>;
+    saveReviewProgress(repoId: string, prId: string, input: unknown): Promise<unknown>;
+    listRecent(repoId: string): Promise<unknown[]>;
+    recordRecent(repoId: string, input: unknown): Promise<unknown[]>;
+    removeRecent(repoId: string, prNumber: number): Promise<unknown[]>;
 }
 
-export function registerPrRoutes(
-    routes: Route[],
+export interface PullRequestListOptions {
+    /** open (default), closed, merged or all, as the provider reads them. */
+    status?: string;
+    /** mine (default) or all. */
+    scope?: 'mine' | 'all';
+    top?: number;
+    skip?: number;
+    force?: boolean;
+    /** Matches author display names or ids. */
+    author?: string;
+    /** Matches titles. */
+    search?: string;
+}
+
+export interface PullRequestFileDiff {
+    diff: string;
+    fullContextUnavailable?: boolean;
+    fullContextUnavailableReason?: string;
+}
+
+/**
+ * Builds the pull request actions for PullRequestService.
+ *
+ * @param dataDir - CoC data directory (e.g. ~/.coc)
+ * @param service - Shared RepoTreeService instance (singleton)
+ * @param store - Process store, for chat bindings, review progress and recently opened pull requests
+ */
+export function createPullRequestActions(
     dataDir: string,
     service?: RepoTreeService,
     store?: ProcessStore,
@@ -894,22 +834,20 @@ export function registerPrRoutes(
     const svc = service ?? new RepoTreeService(dataDir, undefined, store);
     const reviewProgress = store ? new ReviewProgressStore(store.getDatabase(), dataDir) : undefined;
     const recentOpened = store ? new RecentOpenedPullRequestStore(store.getDatabase(), dataDir) : undefined;
-    async function sendPullRequestList(
-        req: Parameters<Route['handler']>[0],
-        res: Parameters<Route['handler']>[1],
+    const chatBindings = store ? createPrChatBindings(store) : undefined;
+    async function listPullRequests(
         options: {
             workspaceId: string;
             repoId: string;
             storageScope: PullRequestStorageScope;
         },
-    ): Promise<void> {
-        const query = url.parse(req.url ?? '', true).query;
-        const status = typeof query.status === 'string' ? query.status : 'open';
-        const requestedScope = typeof query.scope === 'string' ? query.scope : 'mine';
-        const providerScope: 'mine' | 'all' = requestedScope === 'all' ? 'all' : 'mine';
-        const top = Math.min(+(query.top ?? 25), 100);
-        const skip = +(query.skip ?? 0);
-        const force = query.force === 'true';
+        query: PullRequestListOptions,
+    ): Promise<{ pullRequests: any[]; total: number; fetchedAt: number }> {
+        const status = query.status || 'open';
+        const providerScope: 'mine' | 'all' = query.scope === 'all' ? 'all' : 'mine';
+        const top = Math.min(query.top ?? 25, 100);
+        const skip = query.skip ?? 0;
+        const force = query.force === true;
         const cacheScopeId = options.storageScope.storageOriginId;
         const cacheKey = makePrCacheKey(cacheScopeId, status, providerScope);
 
@@ -929,33 +867,31 @@ export function registerPrRoutes(
         const pool = sortPullRequestsByCreatedDesc(entry.data);
         let page = pool.slice(skip, skip + top);
 
-        if (typeof query.author === 'string' && query.author) {
+        if (query.author) {
             const authorFilter = query.author.toLowerCase();
             page = page.filter((pr: any) =>
                 pr.author?.displayName?.toLowerCase().includes(authorFilter) ||
                 pr.author?.id?.toLowerCase().includes(authorFilter),
             );
         }
-        if (typeof query.search === 'string' && query.search) {
+        if (query.search) {
             const searchFilter = query.search.toLowerCase();
             page = page.filter((pr: any) => pr.title.toLowerCase().includes(searchFilter));
         }
 
-        sendJson(res, { pullRequests: page, total: page.length, fetchedAt: entry.fetchedAt });
+        return { pullRequests: page, total: page.length, fetchedAt: entry.fetchedAt };
     }
 
-    async function sendPullRequestDetail(
-        req: Parameters<Route['handler']>[0],
-        res: Parameters<Route['handler']>[1],
+    async function getPullRequestDetail(
         options: {
             repoId: string;
             prId: string;
             cacheScopeId: string;
             repo?: RepoInfo;
+            force?: boolean;
         },
-    ): Promise<void> {
-        const query = url.parse(req.url ?? '', true).query;
-        const force = query.force === 'true';
+    ): Promise<ProviderPullRequest> {
+        const force = options.force === true;
         const cacheKey = makePrDetailCacheKey(options.cacheScopeId, options.prId);
 
         if (force) {
@@ -979,22 +915,11 @@ export function registerPrRoutes(
         // View-open warm-up: prefetch the PR's commits into the local clone
         // so the first full-context file open skips its `git fetch`.
         warmFullContextCommits(options.repo, options.prId, pr);
-        sendJson(res, pr);
+        return pr;
     }
 
     const serviceForRepo = (repo: RepoInfo, cfg?: ProvidersFileConfig) =>
         createPullRequestsServiceForRepo(dataDir, repo, cfg);
-
-    function sendProviderBackedPrRouteError(res: Parameters<Route['handler']>[1], err: unknown): void {
-        if (sendPullRequestRouteError(res, err)) return;
-        if (err instanceof Error && (err.message.includes('not found') || err.message.includes('404'))) {
-            send404(res, err.message);
-        } else if (isAuthError(err)) {
-            sendJson(res, { error: err instanceof Error ? err.message : String(err) }, 401);
-        } else {
-            send500(res, err instanceof Error ? err.message : String(err));
-        }
-    }
 
     type PrReadOptions = { repoId: string; prId: string; repo: RepoInfo; cacheScopeId: string; force?: boolean };
 
@@ -1075,12 +1000,10 @@ export function registerPrRoutes(
     }
 
     async function loadPullRequestFileDiff(
-        req: Parameters<Route['handler']>[0],
-        options: { workspaceId: string; repoId: string; prId: string; filePath: string; repo: RepoInfo; cacheScopeId: string },
+        options: { workspaceId: string; repoId: string; prId: string; filePath: string; repo: RepoInfo; cacheScopeId: string; fullContext: boolean },
         signal: AbortSignal,
-    ) {
-        const query = url.parse(req.url ?? '', true).query;
-        const fullContext = query.fullContext === 'true';
+    ): Promise<PullRequestFileDiff> {
+        const fullContext = options.fullContext;
 
         const cfg = await readProvidersConfig(dataDir);
         signal.throwIfAborted();
@@ -1151,10 +1074,9 @@ export function registerPrRoutes(
         return content.raw;
     }
 
-    async function sendPullRequestFileContent(
-        res: Parameters<Route['handler']>[1],
+    async function loadFileContent(
         options: { repoId: string; prId: string; filePath: string; repo: RepoInfo; cacheScopeId: string },
-    ): Promise<void> {
+    ) {
         if (!options.repo.localPath) {
             throw new PullRequestFileContentError('content-unavailable', 'The selected clone has no local path');
         }
@@ -1177,294 +1099,8 @@ export function registerPrRoutes(
             getProviderDiff: () => prSvc.getDiff!(options.repoId, options.prId),
             readFile: prSvc.getFileBytes ? (filePath, sha) => prSvc.getFileBytes!(options.repoId, filePath, sha) : undefined,
         });
-        sendJson(res, content);
+        return content;
     }
-
-    // -- Origin-scoped recent PRs ---------------------------------------------
-
-    routes.push({
-        method: 'GET',
-        pattern: /^\/api\/origins\/([^/]+)\/pull-requests\/recent-opened$/,
-        handler: async (req, res, match) => {
-            try {
-                const originId = parseOriginId(match![1]);
-                if (!originId) return send400(res, 'originId must be a non-empty string');
-                const { workspaceId, repoId, storageScope } = await resolveOriginPrStateScope(req, undefined, originId, store);
-                if (!recentOpened) return send500(res, 'Recently opened pull requests are unavailable without a process store');
-                const entries = recentOpened.list(workspaceId, repoId, storageScope);
-                return sendJson(res, { entries });
-            } catch (err) {
-                send500(res, err instanceof Error ? err.message : String(err));
-            }
-        },
-    });
-
-    routes.push({
-        method: 'POST',
-        pattern: /^\/api\/origins\/([^/]+)\/pull-requests\/recent-opened$/,
-        handler: async (req, res, match) => {
-            try {
-                const originId = parseOriginId(match![1]);
-                if (!originId) return send400(res, 'originId must be a non-empty string');
-
-                let raw: unknown;
-                try {
-                    raw = await readJsonBody<unknown>(req);
-                } catch {
-                    return send400(res, 'Invalid JSON body');
-                }
-
-                const validation = validateRecentOpenedPullRequestInput(raw);
-                if (!validation.ok) {
-                    return send400(res, validation.error);
-                }
-
-                const { workspaceId, repoId, storageScope } = await resolveOriginPrStateScope(req, raw, originId, store);
-                if (!recentOpened) return send500(res, 'Recently opened pull requests are unavailable without a process store');
-                const entries = recentOpened.record(workspaceId, repoId, validation.entry, undefined, storageScope);
-                return sendJson(res, { entries });
-            } catch (err) {
-                send500(res, err instanceof Error ? err.message : String(err));
-            }
-        },
-    });
-
-    routes.push({
-        method: 'DELETE',
-        pattern: /^\/api\/origins\/([^/]+)\/pull-requests\/recent-opened\/([^/]+)$/,
-        handler: async (req, res, match) => {
-            try {
-                const originId = parseOriginId(match![1]);
-                if (!originId) return send400(res, 'originId must be a non-empty string');
-                const rawPrNumber = decodeURIComponent(match![2]);
-                const prNumber = parsePositiveIntegerPathSegment(rawPrNumber);
-                if (prNumber === null) {
-                    return send400(res, 'prNumber must be a positive integer');
-                }
-
-                const { workspaceId, repoId, storageScope } = await resolveOriginPrStateScope(req, undefined, originId, store);
-                if (!recentOpened) return send500(res, 'Recently opened pull requests are unavailable without a process store');
-                const entries = recentOpened.remove(workspaceId, repoId, prNumber, storageScope);
-                return sendJson(res, { entries });
-            } catch (err) {
-                send500(res, err instanceof Error ? err.message : String(err));
-            }
-        },
-    });
-
-    // -- Origin-scoped review progress ----------------------------------------
-
-    routes.push({
-        method: 'GET',
-        pattern: /^\/api\/origins\/([^/]+)\/pull-requests\/([^/]+)\/review-progress$/,
-        handler: async (req, res, match) => {
-            try {
-                const originId = parseOriginId(match![1]);
-                if (!originId) return send400(res, 'originId must be a non-empty string');
-                const prId = decodeURIComponent(match![2]);
-                const parsed = new URL(req.url ?? '', `http://${req.headers.host ?? 'localhost'}`);
-                const headSha = parsed.searchParams.get('headSha');
-                if (!headSha) {
-                    return send400(res, 'Missing required query parameter: headSha');
-                }
-
-                if (!reviewProgress) return send500(res, 'Review progress is unavailable without a process store');
-                const { workspaceId, repoId, storageScope } = await resolveOriginPrStateScope(req, undefined, originId, store);
-                const record = reviewProgress.read(workspaceId, repoId, prId, headSha, storageScope);
-                return sendJson(res, record);
-            } catch (err) {
-                send500(res, err instanceof Error ? err.message : String(err));
-            }
-        },
-    });
-
-    routes.push({
-        method: 'PUT',
-        pattern: /^\/api\/origins\/([^/]+)\/pull-requests\/([^/]+)\/review-progress$/,
-        handler: async (req, res, match) => {
-            try {
-                const originId = parseOriginId(match![1]);
-                if (!originId) return send400(res, 'originId must be a non-empty string');
-                const prId = decodeURIComponent(match![2]);
-
-                let raw: unknown;
-                try {
-                    raw = await readJsonBody<unknown>(req);
-                } catch {
-                    return send400(res, 'Invalid JSON body');
-                }
-
-                const validation = validateReviewProgressInput(raw);
-                if (!validation.ok) {
-                    return send400(res, validation.error);
-                }
-
-                if (!reviewProgress) return send500(res, 'Review progress is unavailable without a process store');
-                const { workspaceId, repoId, storageScope } = await resolveOriginPrStateScope(req, raw, originId, store);
-                const stored = reviewProgress.write(
-                    workspaceId,
-                    repoId,
-                    prId,
-                    validation.record,
-                    undefined,
-                    storageScope,
-                );
-                return sendJson(res, stored);
-            } catch (err) {
-                send500(res, err instanceof Error ? err.message : String(err));
-            }
-        },
-    });
-
-    // -- Origin-scoped provider PR subresources -------------------------------
-    // Threads, reviewers, commits, checks and auto-merge go over PullRequestService
-    // (the returned PullRequestActions); the file and diff routes stay for now.
-
-    routes.push({
-        method: 'GET',
-        pattern: /^\/api\/origins\/([^/]+)\/pull-requests\/([^/]+)\/files\/(.+)\/content$/,
-        handler: async (req, res, match) => {
-            try {
-                const originId = parseOriginId(match![1]);
-                if (!originId) return send400(res, 'originId must be a non-empty string');
-                const prId = decodeURIComponent(match![2]);
-                const filePath = decodeURIComponent(match![3]);
-                const scopeResult = await resolveOriginPrRepoScope(req, undefined, originId, svc, store);
-                if (!scopeResult.ok) return sendOriginPrRepoScopeError(res, scopeResult);
-                const { repoId, repo, storageScope } = scopeResult.value;
-                await sendPullRequestFileContent(res, {
-                    repoId,
-                    prId,
-                    filePath,
-                    repo,
-                    cacheScopeId: storageScope.storageOriginId,
-                });
-            } catch (err) {
-                if (err instanceof PullRequestFileContentError) {
-                    return sendJson(res, { error: err.message, code: err.code }, 502);
-                }
-                sendProviderBackedPrRouteError(res, err);
-            }
-        },
-    });
-
-    routes.push({
-        method: 'GET',
-        pattern: /^\/api\/origins\/([^/]+)\/pull-requests\/([^/]+)\/diff\/files\/(.+)$/,
-        handler: (req, res, match) => withPatchRequest(req, res, async signal => {
-            try {
-                const originId = parseOriginId(match![1]);
-                if (!originId) return send400(res, 'originId must be a non-empty string');
-                const prId = decodeURIComponent(match![2]);
-                const filePath = decodeURIComponent(match![3]);
-                const scopeResult = await resolveOriginPrRepoScope(req, undefined, originId, svc, store);
-                signal.throwIfAborted();
-                if (!scopeResult.ok) return sendOriginPrRepoScopeError(res, scopeResult);
-                const { workspaceId, repoId, repo, storageScope } = scopeResult.value;
-                const result = await loadPullRequestFileDiff(req, {
-                    workspaceId,
-                    repoId,
-                    prId,
-                    filePath,
-                    repo,
-                    cacheScopeId: storageScope.storageOriginId,
-                }, signal);
-                signal.throwIfAborted();
-                sendJson(res, result);
-            } catch (err) {
-                signal.throwIfAborted();
-                sendProviderBackedPrRouteError(res, err);
-            }
-        }),
-    });
-
-    routes.push({
-        method: 'GET',
-        pattern: /^\/api\/origins\/([^/]+)\/pull-requests\/([^/]+)\/diff$/,
-        handler: (req, res, match) => withPatchRequest(req, res, async signal => {
-            try {
-                const originId = parseOriginId(match![1]);
-                if (!originId) return send400(res, 'originId must be a non-empty string');
-                const prId = decodeURIComponent(match![2]);
-                const scopeResult = await resolveOriginPrRepoScope(req, undefined, originId, svc, store);
-                signal.throwIfAborted();
-                if (!scopeResult.ok) return sendOriginPrRepoScopeError(res, scopeResult);
-                const { workspaceId, repoId, repo, storageScope } = scopeResult.value;
-                const diff = await loadPullRequestUnifiedDiff({
-                    workspaceId,
-                    repoId,
-                    prId,
-                    repo,
-                    cacheScopeId: storageScope.storageOriginId,
-                }, signal);
-                signal.throwIfAborted();
-                res.writeHead(200, { 'Content-Type': 'text/plain; charset=utf-8' });
-                res.end(diff);
-            } catch (err) {
-                signal.throwIfAborted();
-                sendProviderBackedPrRouteError(res, err);
-            }
-        }),
-    });
-
-    // -- Origin-scoped provider PR list/detail ---------------------------------
-
-    routes.push({
-        method: 'GET',
-        pattern: /^\/api\/origins\/([^/]+)\/pull-requests$/,
-        handler: async (req, res, match) => {
-            try {
-                const originId = parseOriginId(match![1]);
-                if (!originId) return send400(res, 'originId must be a non-empty string');
-
-                const scopeResult = await resolveOriginPrRepoScope(req, undefined, originId, svc, store);
-                if (!scopeResult.ok) return sendOriginPrRepoScopeError(res, scopeResult);
-                const { workspaceId, repoId, storageScope } = scopeResult.value;
-
-                await sendPullRequestList(req, res, { workspaceId, repoId, storageScope });
-            } catch (err) {
-                if (sendPullRequestRouteError(res, err)) return;
-                if (isAuthError(err)) {
-                    sendJson(res, { error: err instanceof Error ? err.message : String(err) }, 401);
-                } else {
-                    send500(res, err instanceof Error ? err.message : String(err));
-                }
-            }
-        },
-    });
-
-    routes.push({
-        method: 'GET',
-        pattern: /^\/api\/origins\/([^/]+)\/pull-requests\/([^/]+)$/,
-        handler: async (req, res, match) => {
-            try {
-                const originId = parseOriginId(match![1]);
-                if (!originId) return send400(res, 'originId must be a non-empty string');
-
-                const prId = decodeURIComponent(match![2]);
-                const scopeResult = await resolveOriginPrRepoScope(req, undefined, originId, svc, store);
-                if (!scopeResult.ok) return sendOriginPrRepoScopeError(res, scopeResult);
-                const { repoId, repo, storageScope } = scopeResult.value;
-
-                await sendPullRequestDetail(req, res, {
-                    repoId,
-                    prId,
-                    cacheScopeId: storageScope.storageOriginId,
-                    repo,
-                });
-            } catch (err) {
-                if (sendPullRequestRouteError(res, err)) return;
-                if (err instanceof Error && (err.message.includes('not found') || err.message.includes('404'))) {
-                    send404(res, err.message);
-                } else if (isAuthError(err)) {
-                    sendJson(res, { error: err instanceof Error ? err.message : String(err) }, 401);
-                } else {
-                    send500(res, err instanceof Error ? err.message : String(err));
-                }
-            }
-        },
-    });
-
 
     /** The repo and storage scope a pull request of `repoId` is read under. */
     async function readOptions(repoId: string, prId: string, force?: boolean): Promise<PrReadOptions> {
@@ -1475,6 +1111,36 @@ export function registerPrRoutes(
         const storageScope = await resolvePrStorageScopeForRoute(svc, store, repoId, repoId, repo);
         return { repoId, prId, repo, cacheScopeId: storageScope.storageOriginId, ...(force ? { force } : {}) };
     }
+
+    /** The repo and the storage scope its pull request state (progress, recents, chats) lives under. */
+    async function stateScope(repoId: string): Promise<{ repo: RepoInfo; storageScope: PullRequestStorageScope }> {
+        if (!repoId) {throw new PullRequestRouteError(400, 'repo_id is required');}
+        const repo = await svc.resolveRepo(repoId);
+        if (!repo) {throw new PullRequestRouteError(404, `Repo ${repoId} not found`);}
+        return { repo, storageScope: await resolvePrStorageScopeForRoute(svc, store, repoId, repoId, repo) };
+    }
+
+    /** Provider reads: auth failures become 401s. */
+    async function providerRead<T>(run: () => Promise<T>): Promise<T> {
+        try {
+            return await run();
+        } catch (err) {
+            if (!(err instanceof PullRequestRouteError) && isAuthError(err)) {
+                throw new PullRequestRouteError(401, err instanceof Error ? err.message : String(err));
+            }
+            throw err;
+        }
+    }
+
+    function requireStore<T>(value: T | undefined, what: string): T {
+        if (!value) {throw new PullRequestRouteError(503, `${what} are unavailable without a process store`);}
+        return value;
+    }
+
+    const positiveNumber = (prId: string) => {
+        if (!/^\d+$/.test(prId) || Number(prId) <= 0) {throw new PullRequestRouteError(400, 'number must be a positive integer');}
+        return prId;
+    };
 
     return {
         threads: async (repoId, prId) => loadPullRequestThreads(await readOptions(repoId, prId)),
@@ -1488,6 +1154,68 @@ export function registerPrRoutes(
                 throw new PullRequestRouteError(501, 'Auto-merge is not supported for this repository');
             }
             await prSvc.setAutoMerge(repoId, prId, enabled, mergeMethod ? { mergeMethod } : undefined);
+        },
+        async list(repoId, options = {}) {
+            if (!repoId) {throw new PullRequestRouteError(400, 'repo_id is required');}
+            const { storageScope } = await stateScope(repoId);
+            return providerRead(() => listPullRequests({ workspaceId: repoId, repoId, storageScope }, options));
+        },
+        async get(repoId, prId, force) {
+            const o = await readOptions(repoId, positiveNumber(prId), force);
+            return providerRead(() => getPullRequestDetail({ repoId, prId, cacheScopeId: o.cacheScopeId, repo: o.repo, force }));
+        },
+        async diff(repoId, prId, signal = new AbortController().signal) {
+            const o = await readOptions(repoId, positiveNumber(prId));
+            return providerRead(() => loadPullRequestUnifiedDiff({ workspaceId: repoId, repoId, prId, repo: o.repo, cacheScopeId: o.cacheScopeId }, signal));
+        },
+        async fileDiff(repoId, prId, filePath, fullContext = false, signal = new AbortController().signal) {
+            if (!filePath) {throw new PullRequestRouteError(400, 'path is required');}
+            const o = await readOptions(repoId, positiveNumber(prId));
+            return providerRead(() => loadPullRequestFileDiff({ workspaceId: repoId, repoId, prId, filePath, repo: o.repo, cacheScopeId: o.cacheScopeId, fullContext }, signal));
+        },
+        async fileContent(repoId, prId, filePath) {
+            if (!filePath) {throw new PullRequestRouteError(400, 'path is required');}
+            const o = await readOptions(repoId, positiveNumber(prId));
+            return providerRead(() => loadFileContent({ repoId, prId, filePath, repo: o.repo, cacheScopeId: o.cacheScopeId }));
+        },
+        async listChats(repoId, filter = {}) {
+            const { storageScope } = await stateScope(repoId);
+            const bindings = requireStore(chatBindings, 'Pull request chats');
+            return bindings.list(storageScope.storageOriginId, filter);
+        },
+        async setChat(repoId, prId, chatId) {
+            const { storageScope } = await stateScope(repoId);
+            requireStore(chatBindings, 'Pull request chats').set(storageScope.storageOriginId, positiveNumber(prId), chatId);
+        },
+        async startFreshChat(repoId, prId) {
+            const { storageScope } = await stateScope(repoId);
+            return requireStore(chatBindings, 'Pull request chats').startFresh(storageScope.storageOriginId, positiveNumber(prId), repoId);
+        },
+        async getReviewProgress(repoId, prId, headSha) {
+            if (!headSha) {throw new PullRequestRouteError(400, 'head_sha is required');}
+            const { storageScope } = await stateScope(repoId);
+            return requireStore(reviewProgress, 'Review progress').read(repoId, repoId, positiveNumber(prId), headSha, storageScope);
+        },
+        async saveReviewProgress(repoId, prId, input) {
+            const validation = validateReviewProgressInput(input);
+            if (!validation.ok) {throw new PullRequestRouteError(400, validation.error);}
+            const { storageScope } = await stateScope(repoId);
+            return requireStore(reviewProgress, 'Review progress').write(repoId, repoId, positiveNumber(prId), validation.record, undefined, storageScope);
+        },
+        async listRecent(repoId) {
+            const { storageScope } = await stateScope(repoId);
+            return requireStore(recentOpened, 'Recently opened pull requests').list(repoId, repoId, storageScope);
+        },
+        async recordRecent(repoId, input) {
+            const validation = validateRecentOpenedPullRequestInput(input);
+            if (!validation.ok) {throw new PullRequestRouteError(400, validation.error);}
+            const { storageScope } = await stateScope(repoId);
+            return requireStore(recentOpened, 'Recently opened pull requests').record(repoId, repoId, validation.entry, undefined, storageScope);
+        },
+        async removeRecent(repoId, prNumber) {
+            if (!Number.isSafeInteger(prNumber) || prNumber <= 0) {throw new PullRequestRouteError(400, 'number must be a positive integer');}
+            const { storageScope } = await stateScope(repoId);
+            return requireStore(recentOpened, 'Recently opened pull requests').remove(repoId, repoId, prNumber, storageScope);
         },
     };
 

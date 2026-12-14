@@ -42,39 +42,6 @@ describe('PreferencesClient mock coverage', () => {
       folderPaths: ['tasks', 'plans'],
     });
   });
-
-  it('preserves explicit empty LLM tool override arrays', async () => {
-    mock = await startMockServer();
-    mock.on('GET', '/api/workspaces/repo%2Fa/llm-tools-config', {
-      body: {
-        tools: [{ name: 'create_update_work_item', label: 'Create/Update Work Item', description: 'Creates bugs and work items.', enabledByDefault: true }],
-        disabledLlmTools: ['create_update_work_item'],
-      },
-    });
-    mock.on('PUT', '/api/workspaces/repo%2Fa/llm-tools-config', {
-      body: {
-        tools: [{ name: 'create_update_work_item', label: 'Create/Update Work Item', description: 'Creates bugs and work items.', enabledByDefault: true }],
-        disabledLlmTools: [],
-      },
-    });
-    const client = createClient(mock);
-
-    await expect(client.preferences.getLlmToolsConfig('repo/a')).resolves.toEqual({
-      tools: [{ name: 'create_update_work_item', label: 'Create/Update Work Item', description: 'Creates bugs and work items.', enabledByDefault: true }],
-      disabledLlmTools: ['create_update_work_item'],
-    });
-    await expect(client.preferences.updateLlmToolsConfig('repo/a', {
-      disabledLlmTools: [],
-    })).resolves.toEqual({
-      tools: [{ name: 'create_update_work_item', label: 'Create/Update Work Item', description: 'Creates bugs and work items.', enabledByDefault: true }],
-      disabledLlmTools: [],
-    });
-
-    expectGetRequest(mock.requests[0], '/api/workspaces/repo%2Fa/llm-tools-config');
-    expectJsonRequest(mock.requests[1], 'PUT', '/api/workspaces/repo%2Fa/llm-tools-config', {
-      disabledLlmTools: [],
-    });
-  });
 });
 
 function createClient(mock: MockServer): CocClient {

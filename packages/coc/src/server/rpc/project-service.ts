@@ -17,6 +17,7 @@ import type { ChatListOps } from '../processes/chat-list-ops';
 import { GLOBAL_WORKSPACE_ID } from '../workspaces/global-workspace';
 import { EnvironmentStore } from '../environments/environment-store';
 import { registerRepoFolder, removeRepoFolder } from '../workspaces/repo-registration';
+import { readRepoGitSummaries, type GitInfoReader } from '../workspaces/repo-git-summary';
 import {
     REPO_GROUP_FILE_NAME, RepoGroupValidationError, createRepoGroup, deleteRepoGroup, isProjectAppearanceKey, isRepoGroupWorkspaceId,
     readRepoGroup, resolveRepoGroupMembers, updateRepoGroup,
@@ -26,6 +27,8 @@ import {
 export interface ProjectServiceDeps {
     dataDir: string;
     store: ProcessStore;
+    /** Git summaries for ListRepos `git`; tests inject one, else the shared git-info cache. */
+    gitInfo?: GitInfoReader;
     /** Same hook the REST create route runs, so a new project can host chats right away. */
     onProjectCreated?: (ws: WorkspaceInfo) => void | Promise<void>;
     /** Tell open dashboards the project list changed. */
@@ -280,11 +283,17 @@ export function registerProjectService(router: ConnectRouter, deps: ProjectServi
             }
         },
 
-        async listRepos() {
-            const repos = (await store.getWorkspaces())
-                .filter(w => !w.virtual && !isRepoGroupWorkspaceId(w.id) && w.id !== GLOBAL_WORKSPACE_ID)
-                .map(w => create(RepoSchema, { id: w.id, name: w.name || w.id, rootPath: w.rootPath ?? '', remoteUrl: w.remoteUrl ?? '' }))
-                .sort((a, b) => a.name.localeCompare(b.name));
+        async listRepos(req) {
+            const all = await store.getWorkspaces();
+            const picked = req.ids.length
+                ? req.ids.flatMap(id => all.filter(w => w.id === id))
+                : all.filter(w => !w.virtual && !isRepoGroupWorkspaceId(w.id) && w.id !== GLOBAL_WORKSPACE_ID)
+                    .sort((a, b) => (a.name || a.id).localeCompare(b.name || b.id));
+            const repos = picked.map(w => create(RepoSchema, { id: w.id, name: w.name || w.id, rootPath: w.rootPath ?? '', remoteUrl: w.remoteUrl ?? '' }));
+            if (req.git) {
+                const git = await readRepoGitSummaries(repos.map(r => r.id), { refresh: req.refresh, trigger: req.trigger, cache: deps.gitInfo });
+                for (const repo of repos) {repo.git = git.get(repo.id);}
+            }
             return { repos };
         },
 

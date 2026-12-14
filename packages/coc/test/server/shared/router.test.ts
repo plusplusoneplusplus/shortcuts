@@ -9,6 +9,7 @@ import * as fs from 'fs';
 import * as os from 'os';
 import * as path from 'path';
 import { PassThrough } from 'node:stream';
+import * as zlib from 'zlib';
 import {
     createRouter,
     serveStaticFile,
@@ -902,5 +903,38 @@ describe('Multiple static handlers', () => {
         const res = await request(`${baseUrl}/other/file.txt`);
         expect(res.status).toBe(200);
         expect(res.body).toBe('<html>SPA</html>');
+    });
+});
+
+describe('sendJson gzip', () => {
+    async function serve(data: unknown): Promise<{ headers: http.IncomingHttpHeaders; body: unknown }> {
+        const server = http.createServer((_req, res) => sendJson(res, data));
+        await new Promise<void>(resolve => server.listen(0, '127.0.0.1', resolve));
+        const { port } = server.address() as import('net').AddressInfo;
+        try {
+            return await new Promise((resolve, reject) => {
+                http.get({ host: '127.0.0.1', port, headers: { 'accept-encoding': 'gzip' } }, res => {
+                    const chunks: Buffer[] = [];
+                    res.on('data', chunk => chunks.push(chunk));
+                    res.on('end', () => {
+                        const raw = Buffer.concat(chunks);
+                        const text = res.headers['content-encoding'] === 'gzip' ? zlib.gunzipSync(raw).toString() : raw.toString();
+                        resolve({ headers: res.headers, body: JSON.parse(text) });
+                    });
+                }).on('error', reject);
+            });
+        } finally {
+            server.close();
+        }
+    }
+
+    it('gzips small and large bodies alike (large ones off the event loop)', async () => {
+        const small = { items: Array.from({ length: 1000 }, (_, i) => `item-${i}`) };
+        const large = { items: Array.from({ length: 40_000 }, (_, i) => `item-${i}`) };
+        for (const data of [small, large]) {
+            const { headers, body } = await serve(data);
+            expect(headers['content-encoding']).toBe('gzip');
+            expect(body).toEqual(data);
+        }
     });
 });

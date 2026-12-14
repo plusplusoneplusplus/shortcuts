@@ -57,15 +57,10 @@ export class TokenManager {
     }
 }
 
-// Legacy exported singleton managers, preserved for backward compatibility.
-export const wipeTokenManager = new TokenManager();
+// Legacy exported singleton manager, preserved for backward compatibility.
 export const importTokenManager = new TokenManager();
 
 // Thin wrappers preserving the original exported API
-export function generateWipeToken() { return wipeTokenManager.generate(); }
-export function validateWipeToken(token: string) { return wipeTokenManager.validate(token); }
-export function resetWipeToken() { wipeTokenManager.reset(); }
-
 export function generateImportToken() { return importTokenManager.generate(); }
 export function validateImportToken(token: string) { return importTokenManager.validate(token); }
 export function resetImportToken() { importTokenManager.reset(); }
