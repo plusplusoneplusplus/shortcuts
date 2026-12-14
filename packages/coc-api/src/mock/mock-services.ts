@@ -304,6 +304,10 @@ export function createMockServices(options: MockServiceOptions = {}) {
     let served: ConnectRouter | undefined;
     const server: ServiceImpl<typeof ServerService> = {
         getServer: () => ({ server: create(ServerSchema, { name: options.name ?? 'Mock CoC', version: 'mock', identity: 'mock-server', startedAt, apiVersion: API_VERSION, usageLimitAutoRetry: true, dataDir: '/mock/.coc', configFilePath: '/mock/.coc/config.yaml', methods: served ? servedMethods(served) : [] }) }),
+        // The mock keeps no usage history: empty aggregates.
+        getTokenUsage: (req) => ({ days: [], models: [], generatedAt: timestampFromDate(new Date()), timeZone: req.timeZone }),
+        getTurnPerformance: (req) => ({ groups: [], groupBy: req.groupBy.length > 0 ? req.groupBy : ['provider'], days: req.days || undefined, totalEvents: 0,
+            excludedNonCompleted: 0, excludedNoFirstToken: 0, excludedNoTokenUsage: 0, generatedAt: timestampFromDate(new Date()) }),
     };
 
     const project: ServiceImpl<typeof ProjectService> = {
@@ -631,6 +635,16 @@ export function createMockServices(options: MockServiceOptions = {}) {
         },
         // The mock runs no Ralph loops or dreams, so no chat groups.
         listChatGroups: () => ({ groups: [] }),
+        // History-only completion: the rest of the newest earlier user prompt that starts with the prefix.
+        completePrompt: (req) => {
+            const prefix = req.prefix;
+            if (prefix.trim().length < 2) {return { completion: '', source: '', historySource: '' };}
+            const prompts = store.data.messages.filter(m => m.role === Role.USER)
+                .map(textOf)
+                .reverse();
+            const hit = prompts.find(text => text.startsWith(prefix) && text.length > prefix.length);
+            return hit ? { completion: hit.slice(prefix.length), source: 'history', historySource: 'initial' } : { completion: '', source: '', historySource: '' };
+        },
         compactChat: (req) => {
             const target = store.chat(req.chatId);
             idleOrThrow(target);
@@ -854,6 +868,9 @@ export function createMockServices(options: MockServiceOptions = {}) {
             const list = runs.get(target.id) ?? [];
             return { runs: list.length > 0 ? list : target.lastRun ? [target.lastRun] : [] };
         },
+        // The mock has no dreams: no cards, and running them is NotFound.
+        listDreamCards: () => ({ cards: [], automationId: '' }),
+        updateDreamCard: (req) => { throw new ConnectError(`dream card ${req.card?.id ?? ''} not found`, Code.NotFound); },
     };
 
     const messagingState = new MockMessaging(new Date(), delayMs);

@@ -1,59 +1,55 @@
 /**
- * Tests for GET /api/prompt-suggestions — inline ghost-text autocomplete.
+ * Tests for the prompt autocomplete ops behind ChatService.CompletePrompt
+ * (inline ghost text), driven with the old REST query strings.
  *
  * Verifies query handling, prefix encoding, length limits, the missing-prefix
  * silent no-op, store-method-missing behavior, and the global preference gate.
  */
 
 import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
-import * as http from 'http';
 import * as fs from 'fs/promises';
 import * as path from 'path';
 import * as os from 'os';
-import { createRouter } from '../../src/server/shared/router';
 import {
-    registerPromptSuggestionRoutes,
+    createPromptSuggestionOps,
     type PromptCompletionStore,
-} from '../../src/server/processes/prompt-suggestion-handler';
-import type { Route } from '../../src/server/types';
+    type PromptSuggestionOps,
+} from '../../src/server/processes/prompt-suggestion-ops';
 
 // ============================================================================
-// HTTP request helper
+// Request helper: the old REST query string, answered by the ops the way
+// ChatService.CompletePrompt calls them (null = no completion).
 // ============================================================================
 
-function request(reqUrl: string): Promise<{ status: number; body: any }> {
-    return new Promise((resolve, reject) => {
-        const parsed = new URL(reqUrl);
-        const req = http.request(
-            {
-                hostname: parsed.hostname,
-                port: parsed.port,
-                path: parsed.pathname + parsed.search,
-                method: 'GET',
-            },
-            (res) => {
-                const chunks: Buffer[] = [];
-                res.on('data', (c) => chunks.push(c));
-                res.on('end', () => {
-                    const body = Buffer.concat(chunks).toString('utf-8');
-                    resolve({
-                        status: res.statusCode || 0,
-                        body: body ? JSON.parse(body) : null,
-                    });
-                });
-            },
-        );
-        req.on('error', reject);
-        req.end();
+async function request(reqUrl: string): Promise<{ status: number; body: any }> {
+    const parsed = new URL(reqUrl);
+    const ops = harnessOps.get(`${parsed.protocol}//${parsed.host}`);
+    if (!ops) {throw new Error(`no harness for ${reqUrl}`);}
+    const q = parsed.searchParams;
+    const body = await ops.complete({
+        prefix: q.get('prefix') ?? '',
+        workspaceId: q.get('workspaceId') ?? undefined,
+        processId: q.get('processId') ?? undefined,
+        surface: q.get('surface') ?? undefined,
+        mode: q.get('mode') ?? undefined,
     });
+    return { status: 200, body };
+}
+
+const harnessOps = new Map<string, PromptSuggestionOps>();
+let harnessSeq = 0;
+
+function opsBase(ops: PromptSuggestionOps): string {
+    const base = `http://harness-${++harnessSeq}.test`;
+    harnessOps.set(base, ops);
+    return base;
 }
 
 // ============================================================================
-// Server harness
+// Harness
 // ============================================================================
 
 interface Harness {
-    server: http.Server;
     base: string;
     store: PromptCompletionStore & {
         getBestPromptCompletion: ReturnType<typeof vi.fn>;
@@ -79,20 +75,12 @@ async function makeHarness(opts?: { withDataDir?: boolean; seedEnabled?: boolean
         getPromptAutocompleteContext: ReturnType<typeof vi.fn>;
     };
     const aiService = { sendMessage: vi.fn() };
-
-    const routes: Route[] = [];
-    registerPromptSuggestionRoutes(routes, store as any, opts?.withDataDir ? dataDir : undefined, aiService as any);
-    const router = createRouter({ routes, spaHtml: '' });
-
-    const server = http.createServer(router);
-    await new Promise<void>((resolve) => server.listen(0, '127.0.0.1', resolve));
-    const addr = server.address();
-    const port = typeof addr === 'object' && addr ? addr.port : 0;
-    return { server, base: `http://127.0.0.1:${port}`, store, dataDir, aiService };
+    const ops = createPromptSuggestionOps(store as any, opts?.withDataDir ? dataDir : undefined, aiService as any);
+    return { base: opsBase(ops), store, dataDir, aiService };
 }
 
 async function disposeHarness(h: Harness): Promise<void> {
-    await new Promise<void>((resolve) => h.server.close(() => resolve()));
+    harnessOps.delete(h.base);
     await fs.rm(h.dataDir, { recursive: true, force: true });
 }
 
@@ -100,7 +88,7 @@ async function disposeHarness(h: Harness): Promise<void> {
 // Tests
 // ============================================================================
 
-describe('GET /api/prompt-suggestions', () => {
+describe('prompt suggestion ops', () => {
     let h: Harness;
     beforeEach(async () => { h = await makeHarness({ withDataDir: true, seedEnabled: true }); });
     afterEach(async () => { await disposeHarness(h); });
@@ -147,16 +135,11 @@ describe('GET /api/prompt-suggestions', () => {
     });
 
     it('returns null when store lacks getBestPromptCompletion', async () => {
-        const routes: Route[] = [];
-        registerPromptSuggestionRoutes(routes, {} as PromptCompletionStore);
-        const router = createRouter({ routes, spaHtml: '' });
-        const server = http.createServer(router);
-        await new Promise<void>((r) => server.listen(0, '127.0.0.1', r));
-        const port = (server.address() as any).port;
-        const r = await request(`http://127.0.0.1:${port}/api/prompt-suggestions?prefix=hello`);
+        const base = opsBase(createPromptSuggestionOps({} as PromptCompletionStore));
+        const r = await request(`${base}/api/prompt-suggestions?prefix=hello`);
         expect(r.status).toBe(200);
         expect(r.body.completion).toBeNull();
-        await new Promise<void>((res) => server.close(() => res()));
+        harnessOps.delete(base);
     });
 
     it('returns null when store throws', async () => {

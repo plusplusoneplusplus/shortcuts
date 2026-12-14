@@ -1,4 +1,4 @@
-import { AdminClient, AgentProvidersClient, ArtifactsClient, CanvasesClient, DecisionsClient, DreamsClient, ExplorerClient, GitClient, HealthClient, LanguageServersClient, MemoryClient, NotesClient, PreferencesClient, ProcessesClient, PullRequestsClient, QueueClient, SchedulesClient, SeenStateClient, ServersClient, StatsClient, SuggestionsClient, SyncClient, TasksClient, WorkItemsClient, WorkspacesClient } from './domains';
+import { AdminClient, AgentProvidersClient, ArtifactsClient, CanvasesClient, ExplorerClient, GitClient, HealthClient, LanguageServersClient, MemoryClient, NotesClient, PreferencesClient, ProcessesClient, PullRequestsClient, QueueClient, SchedulesClient, SeenStateClient, ServersClient, SyncClient, TasksClient, WorkItemsClient, WorkspacesClient } from './domains';
 import { HttpTransport, normalizeOptions } from './http';
 import { EventsClient } from './realtime';
 import type { CocClientOptions, CocRequestOptions, NormalizedCocClientOptions } from './types';
@@ -9,8 +9,6 @@ export class CocClient {
   readonly agentProviders: AgentProvidersClient;
   readonly artifacts: ArtifactsClient;
   readonly canvases: CanvasesClient;
-  readonly decisions: DecisionsClient;
-  readonly dreams: DreamsClient;
   readonly explorer: ExplorerClient;
   readonly git: GitClient;
   readonly health: HealthClient;
@@ -24,8 +22,6 @@ export class CocClient {
   readonly schedules: SchedulesClient;
   readonly seenState: SeenStateClient;
   readonly servers: ServersClient;
-  readonly stats: StatsClient;
-  readonly suggestions: SuggestionsClient;
   readonly tasks: TasksClient;
   readonly workItems: WorkItemsClient;
   readonly workspaces: WorkspacesClient;
@@ -42,8 +38,6 @@ export class CocClient {
     this.agentProviders = new AgentProvidersClient(this.transport);
     this.artifacts = new ArtifactsClient(this.transport);
     this.canvases = new CanvasesClient(this.transport);
-    this.decisions = new DecisionsClient(this.transport);
-    this.dreams = new DreamsClient(this.transport);
     this.explorer = new ExplorerClient(this.transport);
     this.git = new GitClient(this.transport);
     this.health = new HealthClient(this.transport);
@@ -57,8 +51,6 @@ export class CocClient {
     this.schedules = new SchedulesClient(this.transport);
     this.seenState = new SeenStateClient(this.transport);
     this.servers = new ServersClient(this.transport);
-    this.stats = new StatsClient(this.transport);
-    this.suggestions = new SuggestionsClient(this.transport);
     this.tasks = new TasksClient(this.transport);
     this.workItems = new WorkItemsClient(this.transport);
     this.workspaces = new WorkspacesClient(this.transport);
