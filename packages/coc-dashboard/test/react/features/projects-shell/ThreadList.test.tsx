@@ -66,6 +66,17 @@ describe('dateGroup', () => {
 });
 
 describe('groupThreads', () => {
+    it('keeps genuine failures separate from waiting and offline live runs', () => {
+        const rows: ThreadItem[] = [
+            { id: 'failed', title: 'Failure', subtitle: '', state: 'failed', hostState: 'offline' },
+            { id: 'question', title: 'Question', subtitle: '', state: 'needs-you', hostState: 'offline' },
+            { id: 'running', title: 'Running', subtitle: '', state: 'working', hostState: 'offline' },
+        ];
+        expect(groupThreads(rows, '').map(g => [g.label, g.items.map(i => i.id)])).toEqual([
+            ['Failed', ['failed']], ['Waiting on you', ['question']], ['Offline', ['running']],
+        ]);
+    });
+
     it('separates failed runs from threads waiting for an answer', () => {
         const rows: ThreadItem[] = [
             { id: 'failed', title: 'Unavailable model', state: 'failed', subtitle: '' },

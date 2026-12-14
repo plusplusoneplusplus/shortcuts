@@ -1,4 +1,5 @@
 import { cn } from '../../ui';
+import { HOST_STATE_LABELS, type ThreadHostState } from './threadConnection';
 import { THREAD_STAGE_LABELS, THREAD_STATE_LABELS, type ThreadStage, type ThreadState } from './projectsModel';
 
 const DOT: Record<ThreadState, string> = {
@@ -56,14 +57,32 @@ const STAGE_DOT: Record<ThreadStage, string> = {
     resolved: 'bg-[#d4d4d4] dark:bg-[#525252]',
 };
 
-/** The dot for a thread's stage, so it always matches the stage's words; a failed run stays red. */
-export function ThreadStageDot({ stage, failed = false, className }: { stage: ThreadStage; failed?: boolean; className?: string }) {
+/** Red / yellow like the remote server status dot, for a working thread whose machine is offline or connecting. */
+const HOST_DOT: Record<ThreadHostState, string> = {
+    offline: 'bg-[#f14c4c] shadow-[0_0_0_2px_rgba(241,76,76,0.18)]',
+    connecting: 'bg-[#e5a92b] animate-pulse shadow-[0_0_0_2px_rgba(229,169,43,0.2)]',
+    reconnecting: 'bg-[#e5a92b] animate-pulse shadow-[0_0_0_2px_rgba(229,169,43,0.2)]',
+};
+
+/** Stages whose dot depends on the thread's machine being reachable. */
+const LIVE_STAGES: ReadonlySet<ThreadStage> = new Set(['working']);
+
+/**
+ * The dot for a thread's stage, so it always matches the stage's words; a
+ * failed run stays red. A working thread whose machine is offline or
+ * (re)connecting (`host`) shows that machine's red or yellow dot instead.
+ */
+export function ThreadStageDot({ stage, failed = false, host, className }: { stage: ThreadStage; failed?: boolean; host?: ThreadHostState; className?: string }) {
+    const hostDot = !failed && host && LIVE_STAGES.has(stage) ? host : undefined;
+    const label = hostDot ? HOST_STATE_LABELS[hostDot] : failed ? THREAD_STATE_LABELS.failed : THREAD_STAGE_LABELS[stage];
     return (
         <span
-            aria-label={failed ? THREAD_STATE_LABELS.failed : THREAD_STAGE_LABELS[stage]}
+            aria-label={label}
+            title={hostDot ? label : undefined}
             role="img"
             data-thread-stage={stage}
-            className={cn('inline-block w-2 h-2 rounded-full flex-none', failed ? 'bg-[#dc2626]' : STAGE_DOT[stage], className)}
+            {...(hostDot ? { 'data-host-state': hostDot } : {})}
+            className={cn('inline-block w-2 h-2 rounded-full flex-none', hostDot ? HOST_DOT[hostDot] : failed ? 'bg-[#dc2626]' : STAGE_DOT[stage], className)}
         />
     );
 }

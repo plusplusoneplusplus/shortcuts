@@ -46,6 +46,7 @@ import { ProjectGitNavigator } from './ProjectGitNavigator';
 import { ThreadStageBadge, ThreadStateBadge } from './ThreadStateDot';
 import { ThreadPanelHeader, backOnEscape } from './ThreadPanelHeader';
 import { RunLocationIcon, projectRunLocation, sandboxRunLocation } from './RunLocationIcon';
+import type { ThreadHost } from './threadConnection';
 import { ThreadList, ThreadOutputsBar, type ThreadActions, type ThreadItem } from './ThreadList';
 import { useSeenMap } from './useSeenMap';
 import { deleteSeenEntry, patchSeenState } from '../../hooks/preferences/seenStateApi';
@@ -321,10 +322,22 @@ export function sandboxChatState(status: string | undefined, pendingAskUserCount
     }
 }
 
+/** The remote server a project-folder chat runs on: the project's own server, or none for a local project. */
+function projectHost(project: ShellProject | null | undefined): ThreadHost | undefined {
+    return project?.baseUrl ? { serverId: project.serverId, baseUrl: project.baseUrl } : undefined;
+}
+
+/** The remote server a sandbox thread runs on; a "local" sandbox runs where the project does. */
+export function sandboxHost(project: ShellProject | null | undefined, link: Pick<RemoteProjectChat, 'serverId' | 'baseUrl' | 'online'>): ThreadHost | undefined {
+    if (link.serverId === LOCAL_SANDBOX_SERVER_ID) return projectHost(project);
+    return { serverId: link.serverId, ...(link.baseUrl ? { baseUrl: link.baseUrl } : {}), ...(link.online !== undefined ? { online: link.online } : {}) };
+}
+
 /** The other chats in a link's sandbox (threads its chat started, and theirs) as thread rows. */
 export function sandboxChildThreads(link: RemoteProjectChat, project?: ShellProject | null): ThreadItem[] {
     const others = link.sandboxChats ?? [];
     const location = sandboxRunLocation(project, link);
+    const host = sandboxHost(project, link);
     return others.map(c => {
         const title = sandboxChatTitle(c);
         return {
@@ -337,6 +350,7 @@ export function sandboxChildThreads(link: RemoteProjectChat, project?: ShellProj
             activityAt: c.activityAt ?? link.updatedAt,
             ...(c.resolvedAt ? { resolution: { resolved: true, at: c.resolvedAt } } : {}),
             location,
+            ...(host ? { host } : {}),
         };
     });
 }
@@ -384,17 +398,20 @@ export function panelThreads(chats: readonly ShellChat[], scope: ChatScope, task
     const items: ThreadItem[] = [];
     const project = scope.kind === 'project' ? scope.project : null;
     const here = projectRunLocation(project);
+    const hereHost = projectHost(project);
+    const onHost = hereHost ? { host: hereHost } : {};
     for (const chat of source) {
         const isOrchestrator = !!options.orchestratorId && chat.summary.id === options.orchestratorId;
         if (group && !isOrchestrator) {
-            items.push({ id: chat.summary.id, title: chat.title, subtitle: subtitleFor(chat.summary), state: chat.state, activityAt: chat.summary.activityAt ?? chat.summary.startTime, startedAt: chat.summary.startTime, resolution: chat.summary.resolution, location: here });
+            items.push({ id: chat.summary.id, title: chat.title, subtitle: subtitleFor(chat.summary), state: chat.state, activityAt: chat.summary.activityAt ?? chat.summary.startTime, startedAt: chat.summary.startTime, resolution: chat.summary.resolution, location: here, ...onHost });
         }
         for (const t of chat.threads) {
-            items.push({ id: t.summary.id, title: t.title, subtitle: subtitleFor(t.summary), state: t.state, activityAt: t.summary.activityAt ?? t.summary.startTime, startedAt: t.summary.startTime, resolution: t.summary.resolution, location: here });
+            items.push({ id: t.summary.id, title: t.title, subtitle: subtitleFor(t.summary), state: t.state, activityAt: t.summary.activityAt ?? t.summary.startTime, startedAt: t.summary.startTime, resolution: t.summary.resolution, location: here, ...onHost });
         }
     }
     if (group) {
         for (const link of options.sandbox ?? []) {
+            const host = sandboxHost(project, link);
             items.push({
                 id: `sandbox:${link.id}`,
                 linkId: link.id,
@@ -405,6 +422,7 @@ export function panelThreads(chats: readonly ShellChat[], scope: ChatScope, task
                 ...(link.pullRequests?.length ? { pullRequests: link.pullRequests } : {}),
                 ...(link.resolvedAt ? { resolution: { resolved: true, at: link.resolvedAt } } : {}),
                 location: sandboxRunLocation(project, link),
+                ...(host ? { host } : {}),
             });
             items.push(...sandboxChildThreads(link, project));
         }
