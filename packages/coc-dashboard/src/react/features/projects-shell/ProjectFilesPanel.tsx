@@ -4,7 +4,7 @@
  * download, rename, delete), with the space it uses.
  *
  *   Instructions            [Edit]
- *   Pinned                  in every chat's context
+ *   Pinned project files    in every chat's context
  *     design.md       Unpin
  *     [ Drag a file here to pin it ]
  *   Project files      [New folder] [Upload]
@@ -173,7 +173,7 @@ export function ProjectFilesPanel({ project, instructions, canEdit }: { project:
 
             <section className="flex flex-col gap-1.5" data-testid="projects-pinned">
                 <div className="flex items-baseline justify-between">
-                    <div className={SECTION_TITLE}>Pinned</div>
+                    <div className={SECTION_TITLE}>Pinned project files</div>
                     <span className={MUTED}>in every chat's context</span>
                 </div>
                 {pinned.map(p => (
