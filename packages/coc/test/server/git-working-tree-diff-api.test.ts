@@ -10,6 +10,7 @@ import * as http from 'http';
 import { NativeAddonLoadError } from '@plusplusoneplusplus/coc-native';
 import { createRouter } from '../../src/server/shared/router';
 import { registerApiRoutes } from '../../src/server/core/api-handler';
+import { registerGitRestRoutes } from './helpers/git-rest-routes';
 import type { Route } from '../../src/server/types';
 import { createMockProcessStore } from './helpers/mock-process-store';
 import type { MockProcessStore } from './helpers/mock-process-store';
@@ -117,6 +118,7 @@ describe('GET /api/workspaces/:id/git/changes/files/*/diff', () => {
 
         const routes: Route[] = [];
         registerApiRoutes(routes, store);
+        registerGitRestRoutes(routes, { store: store });
         const handleRequest = createRouter({ routes, spaHtml: '<html></html>' });
         server = http.createServer(handleRequest);
         await new Promise<void>((resolve) => server.listen(0, '127.0.0.1', resolve));

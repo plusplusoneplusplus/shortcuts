@@ -9,7 +9,6 @@
  * native capability); a few reads answer empty instead, like the routes did.
  */
 
-import * as path from 'path';
 import { NativeAddonLoadError } from '@plusplusoneplusplus/coc-native';
 import type { NativeGitLogCommit } from '@plusplusoneplusplus/coc-native';
 import {
@@ -17,7 +16,6 @@ import {
     loadCommitFiles, loadCommitShowPatch, loadGitHistory, loadRangePatch, loadWorkingTreePatch,
 } from '@plusplusoneplusplus/forge';
 import type { GitRangeBaseMode, WorkspaceInfo } from '@plusplusoneplusplus/forge';
-import { readGitFileAtCommit } from '../core/api-handler';
 import { DIFF_LINE_LIMIT } from '../routes/api-shared';
 import { badRequest, internalError, notFound, type APIError } from '../errors';
 import { gitCache } from './git-cache';
@@ -151,30 +149,6 @@ export function createGitReadOps() {
 
         commitFileDiffContent(ws: Repo, hash: string, filePath: string) {
             return loadCommitFileDiffContent(ws.rootPath, ws.id, hash, filePath, gitCache);
-        },
-
-        async commitFileContent(ws: Repo, hash: string, filePath: string) {
-            const cacheKey = `${ws.id}:commit-file-content:${hash}:${filePath}`;
-            const cached = gitCache.get<{ path: string; fileName: string; lines: string[]; totalLines: number; truncated: boolean; language: string; resolvedRef: string }>(cacheKey);
-            if (cached) {return cached;}
-            try {
-                const { content, resolvedRef } = await readGitFileAtCommit(hash, filePath, ws.rootPath);
-                if (Buffer.byteLength(content, 'utf-8') > 10 * 1024 * 1024) {
-                    throw badRequest('Commit file is too large (max 10MB)');
-                }
-                const lines = content.split('\n');
-                if (lines.length > 0 && lines[lines.length - 1] === '') {lines.pop();}
-                const ext = path.extname(filePath).toLowerCase();
-                const result = {
-                    path: filePath, fileName: path.basename(filePath), lines, totalLines: lines.length, truncated: false,
-                    language: ext.startsWith('.') ? ext.slice(1) : ext, resolvedRef,
-                };
-                gitCache.set(cacheKey, result);
-                return result;
-            } catch (err: any) {
-                if ((err as APIError)?.statusCode) {throw err;}
-                throw badRequest('Failed to get commit file content: ' + (err?.message || 'unknown error'));
-            }
         },
 
         /** The current branch against a base; `onDefaultBranch` when there is no range. */

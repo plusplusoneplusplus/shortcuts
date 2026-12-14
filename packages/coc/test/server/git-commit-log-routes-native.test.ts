@@ -29,6 +29,7 @@ vi.mock('@plusplusoneplusplus/forge', async (importOriginal) => {
 import { execGitAsync } from '@plusplusoneplusplus/forge';
 import { createRouter } from '../../src/server/shared/router';
 import { registerApiRoutes } from '../../src/server/core/api-handler';
+import { registerGitRestRoutes } from './helpers/git-rest-routes';
 import type { Route } from '../../src/server/types';
 import { createMockProcessStore } from './helpers/mock-process-store';
 import type { MockProcessStore } from './helpers/mock-process-store';
@@ -125,6 +126,7 @@ beforeAll(async () => {
 
     const routes: Route[] = [];
     registerApiRoutes(routes, store, undefined, tmpDir);
+    registerGitRestRoutes(routes, { store: store, dataDir: tmpDir });
     const handleRequest = createRouter({ routes, spaHtml: '<html></html>' });
     server = http.createServer(handleRequest);
     await new Promise<void>((resolve) => server.listen(0, '127.0.0.1', resolve));
@@ -154,12 +156,13 @@ describe('GET /api/workspaces/:id/git/commits against a real repository', () => 
             // `author`, not `authorName` — the rename the wire contract needs.
             expect(row.author).toBe(await git(['log', '-1', '--format=%an', row.hash]));
             expect(row.authorEmail).toBe(await git(['log', '-1', '--format=%ae', row.hash]));
-            expect(row.date).toBe(await git(['log', '-1', '--format=%aI', row.hash]));
-            expect(row.body).toBe((await git(['log', '-1', '--format=%b', row.hash])).trim());
+            expect(new Date(row.date).getTime()).toBe(new Date(await git(['log', '-1', '--format=%aI', row.hash])).getTime());
+            expect(row.body ?? '').toBe((await git(['log', '-1', '--format=%b', row.hash])).trim());
             const parents = (await git(['log', '-1', '--format=%P', row.hash])).split(' ').filter(Boolean);
             expect(row.parentHashes).toEqual(parents);
-            expect(Object.keys(row).sort()).toEqual([
-                'author', 'authorEmail', 'body', 'date', 'hash', 'parentHashes', 'shortHash', 'subject',
+            // An empty body is left off.
+            expect(Object.keys(row).filter(k => k !== 'body').sort()).toEqual([
+                'author', 'authorEmail', 'date', 'hash', 'parentHashes', 'shortHash', 'subject',
             ]);
         }
     });

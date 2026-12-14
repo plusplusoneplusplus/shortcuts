@@ -24,7 +24,7 @@ import type { RepoIdentity } from '@plusplusoneplusplus/coc-shared';
 import { badRequest, notFound } from '../errors';
 import type { GitOperationRunner } from './git-operation-runner';
 import { buildPatchTransferMetadata, toGitOpCommitMetadata } from './git-patch-transfer-metadata';
-import { conflictResponseFor, requireHash, requireHashList } from './git-request-validators';
+import { conflictResponseFor, requireHashList } from './git-request-validators';
 
 /** The `BranchService` surface this service needs. Narrow so tests can pass a fake. */
 export interface PatchTransferBranchService {
@@ -73,31 +73,16 @@ export class GitPatchTransferService {
     async exportPatch(ws: WorkspaceInfo, body: any): Promise<Record<string, unknown>> {
         const sourceWorkspace = { id: ws.id, name: ws.name };
 
-        if (Array.isArray(body?.hashes)) {
-            const hashes = requireHashList(body.hashes, 'hashes');
-            const result = await this.deps.branchService.exportCommitPatches(ws.rootPath, hashes);
-            if (!result.success) throw notFound('Commit');
-
-            const sourceCommits = result.commits.map(toGitOpCommitMetadata);
-            const identity = await this.resolveRepoIdentityFor(ws);
-            return {
-                sourceWorkspace,
-                sourceCommit: sourceCommits[0],
-                sourceCommits,
-                normalizedSourceRemoteUrl: identity.normalizedOrigin,
-                sourceRepoName: identity.repoName,
-                patch: { format: 'format-patch', body: result.patch },
-            };
-        }
-
-        const hash = requireHash(body, 'hash');
-        const result = await this.deps.branchService.exportCommitPatch(ws.rootPath, hash);
+        const hashes = requireHashList(body?.hashes, 'hashes');
+        const result = await this.deps.branchService.exportCommitPatches(ws.rootPath, hashes);
         if (!result.success) throw notFound('Commit');
 
+        const sourceCommits = result.commits.map(toGitOpCommitMetadata);
         const identity = await this.resolveRepoIdentityFor(ws);
         return {
             sourceWorkspace,
-            sourceCommit: toGitOpCommitMetadata(result),
+            sourceCommit: sourceCommits[0],
+            sourceCommits,
             normalizedSourceRemoteUrl: identity.normalizedOrigin,
             sourceRepoName: identity.repoName,
             patch: { format: 'format-patch', body: result.patch },

@@ -35,6 +35,56 @@ interface MockCocRequest {
     body: any;
 }
 
+/** A fake CoC's patch export/apply answers, written in the old REST shapes. */
+interface FakePatchOptions {
+    exportWorkspaceId?: string;
+    exportResponse?: any;
+    exportStatus?: number;
+    applyWorkspaceId?: string;
+    applyResponse?: any;
+    applyStatus?: number;
+}
+
+/**
+ * Answers GitService ExportPatch and Run{applyPatch} (Connect JSON) from REST-shaped
+ * fixtures, recording each call as `{ method: 'POST', url: <rpc path>, body }`.
+ * Returns false for any other request.
+ */
+async function fakeGitPatchRpc(req: http.IncomingMessage, res: http.ServerResponse, options: FakePatchOptions, requests: MockCocRequest[]): Promise<boolean> {
+    const url = req.url ?? '';
+    if (req.method !== 'POST' || !url.startsWith('/rpc/coc.v1.GitService/')) {return false;}
+    const body = await readBody(req);
+    requests.push({ method: 'POST', url, body });
+    const connectError = (status: number, message: string) =>
+        send(res, status, { code: status === 404 ? 'not_found' : status === 409 ? 'aborted' : 'internal', message });
+    if (url.endsWith('/ExportPatch') && body.repoId === options.exportWorkspaceId) {
+        const e = options.exportResponse;
+        if ((options.exportStatus ?? 200) !== 200) { connectError(options.exportStatus!, e?.error ?? 'export failed'); return true; }
+        const commits = (e.sourceCommits ?? [e.sourceCommit]).map((c: any) => ({
+            sha: c.hash, subject: c.subject ?? '', author: c.author?.name ?? '', authorEmail: c.author?.email ?? '',
+            ...(c.author?.date ? { authoredAt: new Date(c.author.date).toISOString() } : {}),
+        }));
+        send(res, 200, {
+            patch: e.patch.body,
+            source: { repoId: e.sourceWorkspace.id, repoName: e.sourceWorkspace.name ?? '', normalizedRemoteUrl: e.normalizedSourceRemoteUrl ?? '', repoSlug: e.sourceRepoName ?? '', commits },
+        });
+        return true;
+    }
+    if (url.endsWith('/Run') && body.applyPatch && body.repoId === options.applyWorkspaceId) {
+        const a = options.applyResponse;
+        if ((options.applyStatus ?? 200) === 200) {
+            send(res, 200, { success: true, targetBranch: a.targetBranch ?? '', sha: a.targetHead ?? '', stashed: a.stashed ?? false, appliedCount: a.appliedCount ?? 0 });
+        } else if (a?.conflicts || a?.dirty) {
+            send(res, 200, { success: false, message: a.error, conflicts: a.conflicts ?? false, dirty: a.dirty ?? false, conflictPaths: a.gitState?.conflictFiles ?? a.conflictFiles ?? [] });
+        } else {
+            connectError(options.applyStatus!, a?.error ?? 'apply failed');
+        }
+        return true;
+    }
+    send(res, 404, { code: 'not_found', message: `Not found: ${url}` });
+    return true;
+}
+
 function start(server: http.Server): Promise<StartedServer> {
     return new Promise((resolve, reject) => {
         server.on('error', reject);
@@ -141,21 +191,7 @@ describe('remote server routes', () => {
                 send(res, options.healthStatus ?? 200, { server: { name: options.label, version: '1.0.0', commit: 'abc123', chatCount: '1' } });
                 return;
             }
-            const match = req.url?.match(/^\/api\/workspaces\/([^/]+)\/git\/patch\/(export|apply)$/);
-            if (req.method === 'POST' && match) {
-                const body = await readBody(req);
-                requests.push({ method: req.method, url: req.url, body });
-                const workspaceId = decodeURIComponent(match[1]);
-                const action = match[2];
-                if (action === 'export' && workspaceId === options.exportWorkspaceId) {
-                    send(res, options.exportStatus ?? 200, options.exportResponse);
-                    return;
-                }
-                if (action === 'apply' && workspaceId === options.applyWorkspaceId) {
-                    send(res, options.applyStatus ?? 200, options.applyResponse);
-                    return;
-                }
-            }
+            if (await fakeGitPatchRpc(req, res, options, requests)) {return;}
             send(res, 404, { error: `Not found: ${req.method} ${req.url}` });
         });
         const started = await start(server);
@@ -405,25 +441,28 @@ describe('remote server routes', () => {
                 },
                 target: {
                     server: { id: targetServer.body.id, label: 'Target Server' },
-                    workspace: { id: 'target-ws', name: 'Target Repo' },
+                    workspace: { id: 'target-ws' },
                     branch: 'main',
                     head: 'def456abc789',
                 },
             });
             expect(source.requests).toEqual([
-                { method: 'POST', url: '/api/workspaces/source-ws/git/patch/export', body: { hashes: ['abc123def456'] } },
+                { method: 'POST', url: '/rpc/coc.v1.GitService/ExportPatch', body: { repoId: 'source-ws', shas: ['abc123def456'] } },
             ]);
             expect(target.requests[0]).toMatchObject({
                 method: 'POST',
-                url: '/api/workspaces/target-ws/git/patch/apply',
+                url: '/rpc/coc.v1.GitService/Run',
                 body: {
-                    patch: patchExport.patch,
-                    stashAndContinue: true,
-                    sourceServer: { id: sourceServer.body.id, label: 'Source Server' },
-                    sourceWorkspace: patchExport.sourceWorkspace,
-                    sourceCommit: patchExport.sourceCommit,
-                    sourceCommits: [patchExport.sourceCommit],
-                    normalizedSourceRemoteUrl: 'example.test/org/repo',
+                    repoId: 'target-ws',
+                    applyPatch: {
+                        patch: patchExport.patch.body,
+                        stash: true,
+                        source: {
+                            serverId: sourceServer.body.id, serverLabel: 'Source Server',
+                            repoId: 'source-ws', repoName: 'Source Repo', normalizedRemoteUrl: 'example.test/org/repo',
+                            commits: [{ sha: 'abc123def456', subject: 'Move feature', author: 'Patch Author', authorEmail: 'patch-author@example.test' }],
+                        },
+                    },
                 },
             });
         });
@@ -455,13 +494,9 @@ describe('remote server routes', () => {
             expect(result.body.result.appliedCount).toBe(2);
             // Exactly one export and one apply round-trip regardless of range size.
             expect(source.requests).toEqual([
-                { method: 'POST', url: '/api/workspaces/source-ws/git/patch/export', body: { hashes: [fullA, fullB] } },
+                { method: 'POST', url: '/rpc/coc.v1.GitService/ExportPatch', body: { repoId: 'source-ws', shas: [fullA, fullB] } },
             ]);
-            expect(target.requests[0]).toMatchObject({
-                method: 'POST',
-                url: '/api/workspaces/target-ws/git/patch/apply',
-                body: { sourceCommits: rangeExport.sourceCommits },
-            });
+            expect(target.requests[0].body.applyPatch.source.commits.map((c: any) => c.sha)).toEqual([fullA, fullB]);
         });
 
         it('rejects a commitHashes payload with an invalid hash', async () => {
@@ -487,33 +522,23 @@ describe('remote server routes', () => {
 
             const routes: Route[] = [];
             let localBaseUrl: string | undefined;
-            routes.push({
-                method: 'POST',
-                pattern: '/api/workspaces/local-source/git/patch/export',
-                handler: async (req, res) => {
-                    await readBody(req);
-                    send(res, 200, { ...patchExport, sourceWorkspace: { id: 'local-source', name: 'Duplicate Repo' } });
-                },
-            });
-            routes.push({
-                method: 'POST',
-                pattern: '/api/workspaces/local-target/git/patch/apply',
-                handler: async (req, res) => {
-                    const body = await readBody(req);
-                    send(res, 200, {
-                        ...patchApply,
-                        targetWorkspace: { id: 'local-target', name: 'Duplicate Repo' },
-                        operation: { ...patchApply.operation, metadata: body },
-                    });
-                },
-            });
             registerRemoteServerRoutes(routes, {
                 store: new RemoteServerStore(new SqliteProcessStore({ dbPath: ':memory:' }).getDatabase(), dataDir),
                 connector: new DevTunnelConnector(),
                 getLocalBaseUrl: () => localBaseUrl,
                 requestTimeoutMs: 2_000,
             });
-            apiServer = http.createServer(createRouter({ routes, spaHtml: '' }));
+            // The initiating server's own GitService, faked like the remote one.
+            const localRest = createRouter({ routes, spaHtml: '' });
+            const localPatches: FakePatchOptions = {
+                exportWorkspaceId: 'local-source',
+                exportResponse: { ...patchExport, sourceWorkspace: { id: 'local-source', name: 'Duplicate Repo' } },
+                applyWorkspaceId: 'local-target',
+                applyResponse: { ...patchApply, targetWorkspace: { id: 'local-target', name: 'Duplicate Repo' } },
+            };
+            apiServer = http.createServer(async (req, res) => {
+                if (!await fakeGitPatchRpc(req, res, localPatches, [])) {localRest(req, res);}
+            });
             localBaseUrl = (await start(apiServer)).baseUrl;
 
             const remoteServer = await request(localBaseUrl, 'POST', '/api/servers', { kind: 'url', label: 'Remote Server', url: remote.baseUrl });
@@ -586,7 +611,7 @@ describe('remote server routes', () => {
                 conflicts: true,
                 phase: 'apply',
                 server: { id: targetServer.body.id, label: 'Target Server' },
-                gitState: { operation: 'cherry-pick', gitOperation: 'am', conflictFiles: ['shared.txt'] },
+                conflictFiles: ['shared.txt'],
             });
         });
     });

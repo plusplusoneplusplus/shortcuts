@@ -11,6 +11,7 @@ import { describe, it, expect, beforeAll, afterAll, vi, beforeEach } from 'vites
 import * as http from 'http';
 import { createRouter } from '../../src/server/shared/router';
 import { registerApiRoutes } from '../../src/server/core/api-handler';
+import { registerGitRestRoutes } from './helpers/git-rest-routes';
 import type { Route } from '../../src/server/types';
 import { createMockProcessStore } from './helpers/mock-process-store';
 import type { MockProcessStore } from './helpers/mock-process-store';
@@ -124,6 +125,7 @@ describe('API status normalization — unified file data shape', () => {
 
         const routes: Route[] = [];
         registerApiRoutes(routes, store);
+        registerGitRestRoutes(routes, { store: store });
         const handleRequest = createRouter({ routes, spaHtml: '<html></html>' });
         server = http.createServer(handleRequest);
         await new Promise<void>((resolve) => server.listen(0, '127.0.0.1', resolve));
@@ -294,7 +296,8 @@ describe('API status normalization — unified file data shape', () => {
                 { ...common, status: 'M', stage: 'staged', additions: 2, deletions: 1 },
                 { ...common, status: 'M', stage: 'unstaged', additions: 4, deletions: 3 },
                 { ...common, status: 'M', filePath: `${WORKSPACE_ROOT}/binary`, stage: 'staged', isBinary: true },
-                { ...common, status: 'M', filePath: `${WORKSPACE_ROOT}/unavailable`, stage: 'unstaged' },
+                // GitService line counts are plain ints, so unknown counts read as 0.
+                { ...common, status: 'M', filePath: `${WORKSPACE_ROOT}/unavailable`, stage: 'unstaged', additions: 0, deletions: 0 },
             ]);
         });
 

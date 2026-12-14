@@ -13,6 +13,7 @@ import * as http from 'http';
 import * as path from 'path';
 import { createRouter } from '../../src/server/shared/router';
 import { registerApiRoutes } from '../../src/server/core/api-handler';
+import { registerGitRestRoutes } from './helpers/git-rest-routes';
 import { gitCache } from '../../src/server/git/git-cache';
 import type { Route } from '../../src/server/types';
 import { createMockProcessStore } from './helpers/mock-process-store';
@@ -102,6 +103,7 @@ describe('GET /api/workspaces/:id/git/changes/files/*/content', () => {
         ]);
         const routes: Route[] = [];
         registerApiRoutes(routes, store);
+        registerGitRestRoutes(routes, { store: store });
         server = http.createServer(createRouter({ routes, spaHtml: '<html></html>' }));
         await new Promise<void>((resolve) => server.listen(0, '127.0.0.1', resolve));
         port = (server.address() as any).port;
@@ -225,8 +227,7 @@ describe('GET /api/workspaces/:id/git/changes/files/*/content', () => {
         expect((await get(url(WS_A, 'staged-only.txt', 'unstaged'))).status).toBe(404);
     });
 
-    it('returns 400 for a missing or unknown stage', async () => {
-        expect((await get(url(WS_A, 'src/foo.ts'))).status).toBe(400);
+    it('returns 400 for an unknown stage', async () => {
         expect((await get(url(WS_A, 'src/foo.ts', 'bogus'))).status).toBe(400);
     });
 

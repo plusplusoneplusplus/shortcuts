@@ -76,7 +76,9 @@ afterEach(() => {
 
 describe('Git tab Open in a repo group panel', () => {
     it('chooses a live member explicitly, reads it on the group server and opens its commit route', async () => {
-        const localList = vi.spyOn(getSpaCocClient().git, 'listCommits');
+        const localList = vi.fn();
+        const local = getSpaCocClient() as unknown as { git?: unknown };
+        local.git = { listCommits: localList };
         writeUnifiedPanelState(GROUP, openTab(EMPTY_UNIFIED_PANEL,
             gitPageInput({ ownerWorkspaceId: GROUP, ownerRoutingRef: GROUP_REF, chatId: CHAT })));
         render(<UnifiedRightPanel workspaceId={GROUP} routingRef={GROUP_REF} chatId={CHAT} dock={dockStub()}
@@ -105,7 +107,7 @@ describe('Git tab Open in a repo group panel', () => {
         expect(gitPageAddress()).toEqual({ kind: 'git', gitMemberId: 'member-b', view: { type: 'commit', hash: 'a'.repeat(40) } });
         expect(app.dispatch).not.toHaveBeenCalled();
         expect(screen.queryByRole('menu', { name: 'Tab actions' })).toBeNull();
-        localList.mockRestore();
+        delete local.git;
     });
 
     it('shows the right-clicked Git tab when opening its working tree from another tab', () => {

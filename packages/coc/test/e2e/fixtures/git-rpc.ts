@@ -10,6 +10,7 @@
  */
 
 import type { Page, Route } from '@playwright/test';
+import { request } from './seed';
 
 const SERVICE = '/rpc/coc.v1.GitService/';
 
@@ -201,4 +202,17 @@ export function legacyGitRoutes(page: Page) {
             await (installed ??= install());
         },
     };
+}
+
+/** The chat bound to a commit on a running server (`''` when none), read through GitService GetCommit. */
+export async function commitChatId(serverUrl: string, repoId: string, sha: string): Promise<string> {
+    const res = await request(`${serverUrl}${SERVICE}GetCommit`, { method: 'POST', body: JSON.stringify({ repoId, sha, skipFiles: true }) });
+    if (res.status !== 200) {throw new Error(`GetCommit failed: ${res.status} ${res.body}`);}
+    return (JSON.parse(res.body).commit?.chatId as string | undefined) ?? '';
+}
+
+/** Binds a chat to a commit on a running server through GitService Run{bindChat}. */
+export async function bindCommitChat(serverUrl: string, repoId: string, sha: string, chatId: string): Promise<void> {
+    const res = await request(`${serverUrl}${SERVICE}Run`, { method: 'POST', body: JSON.stringify({ repoId, bindChat: { sha, chatId } }) });
+    if (res.status !== 200) {throw new Error(`bindChat failed: ${res.status} ${res.body}`);}
 }

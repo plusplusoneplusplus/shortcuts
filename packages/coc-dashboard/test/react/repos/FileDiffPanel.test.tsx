@@ -557,7 +557,7 @@ describe('FileDiffPanel', () => {
             const loader = vi.fn().mockResolvedValue(mdContent());
             mocked.mockImplementation((target) => {
                 const client = real(target);
-                return { ...client, [area]: Object.assign(Object.create(client[area]), { [method]: loader }) } as typeof client;
+                return { ...client, [area]: Object.assign(Object.create((client as unknown as Record<string, object>)[area] ?? {}), { [method]: loader }) } as typeof client;
             });
             try {
                 render(<FileDiffPanel workspaceId="ws1" filePath="docs/readme.md" source={makeSource()} />);
