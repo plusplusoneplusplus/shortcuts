@@ -1,4 +1,4 @@
-import { AdminClient, AgentProvidersClient, ArtifactsClient, CanvasesClient, DecisionsClient, DreamsClient, ExplorerClient, GitClient, HealthClient, CronsClient, LanguageServersClient, MemoryClient, MyWorkClient, NativeCliSessionsClient, NativeCopilotSessionsClient, NotesClient, PreferencesClient, ProcessesClient, PromptHistoryClient, PullRequestsClient, QueueClient, SchedulesClient, SeenStateClient, ServersClient, SkillsClient, StatsClient, SuggestionsClient, SyncClient, TaskGroupsClient, TasksClient, TemplatesClient, TriggersClient, WorkItemsClient, WorkspacesClient } from './domains';
+import { AdminClient, AgentProvidersClient, ArtifactsClient, CanvasesClient, DecisionsClient, DreamsClient, ExplorerClient, GitClient, HealthClient, LanguageServersClient, MemoryClient, MyWorkClient, NativeCliSessionsClient, NativeCopilotSessionsClient, NotesClient, PreferencesClient, ProcessesClient, PromptHistoryClient, PullRequestsClient, QueueClient, SchedulesClient, SeenStateClient, ServersClient, SkillsClient, StatsClient, SuggestionsClient, SyncClient, TaskGroupsClient, TasksClient, TemplatesClient, WorkItemsClient, WorkspacesClient } from './domains';
 import { HttpTransport, normalizeOptions } from './http';
 import { EventsClient } from './realtime';
 import type { CocClientOptions, CocRequestOptions, NormalizedCocClientOptions } from './types';
@@ -36,8 +36,6 @@ export class CocClient {
   readonly workItems: WorkItemsClient;
   readonly workspaces: WorkspacesClient;
   readonly repos: WorkspacesClient;
-  readonly crons: CronsClient;
-  readonly triggers: TriggersClient;
   readonly myWork: MyWorkClient;
   readonly sync: SyncClient;
   readonly events: EventsClient;
@@ -78,8 +76,6 @@ export class CocClient {
     this.workItems = new WorkItemsClient(this.transport);
     this.workspaces = new WorkspacesClient(this.transport);
     this.repos = this.workspaces;
-    this.crons = new CronsClient(this.transport);
-    this.triggers = new TriggersClient(this.transport);
     this.myWork = new MyWorkClient(this.transport);
     this.sync = new SyncClient(this.transport);
     this.events = new EventsClient(this.options);

@@ -20,6 +20,7 @@ import {
     type ChatAutomationOwner,
     type ChatAutomationSummary,
 } from './chatAutomationModel';
+import { cronsApi, triggersApi } from '../../../api/chatAutomations';
 
 /** Polling backstop for missed socket events, while the window is visible. */
 const POLL_MS = 30_000;
@@ -79,8 +80,8 @@ export function useChatAutomation(owner: ChatAutomationOwner | null): ChatAutoma
         const read = <T,>(promise: Promise<T>, fallback: T, label: string): Promise<T> =>
             promise.catch(failure => { failures.push(errorMessage(failure, `Could not read ${label}.`)); return fallback; });
         const [nextCrons, nextTriggers, nextProcess] = await Promise.all([
-            isCronEnabled() ? read(client.crons.list(ownerWorkspaceId), null as CronEntry[] | null, 'schedules') : Promise.resolve([] as CronEntry[]),
-            read(client.triggers.list(ownerWorkspaceId), null as Trigger[] | null, 'PR watches'),
+            isCronEnabled() ? read(cronsApi(client).list(ownerWorkspaceId), null as CronEntry[] | null, 'schedules') : Promise.resolve([] as CronEntry[]),
+            read(triggersApi(client).list(ownerWorkspaceId), null as Trigger[] | null, 'PR watches'),
             // A usage-limit auto-retry lives on the chat's metadata (and needs wakeups).
             isCronEnabled()
                 ? Promise.resolve().then(() => client.processes.get(processId, { workspace: ownerWorkspaceId, exclude: 'conversation' })).catch(() => null)
@@ -160,15 +161,15 @@ export async function runAutomationAction(
     }
     if (item.source === 'cron') {
         const id = item.cron.id;
-        if (action === 'pause') await client.crons.pause(workspaceId, id);
-        else if (action === 'resume') await client.crons.resume(workspaceId, id);
-        else await client.crons.delete(workspaceId, id);
+        if (action === 'pause') await cronsApi(client).pause(workspaceId, id);
+        else if (action === 'resume') await cronsApi(client).resume(workspaceId, id);
+        else await cronsApi(client).delete(workspaceId, id);
         return;
     }
     const trigger = item.trigger;
-    if (action === 'pause') await client.triggers.pause(workspaceId, trigger.id);
-    else if (action === 'resume') await client.triggers.resume(workspaceId, trigger.id);
-    else await client.triggers.delete(workspaceId, trigger.id);
+    if (action === 'pause') await triggersApi(client).pause(workspaceId, trigger.id);
+    else if (action === 'resume') await triggersApi(client).resume(workspaceId, trigger.id);
+    else await triggersApi(client).delete(workspaceId, trigger.id);
 }
 
 /**

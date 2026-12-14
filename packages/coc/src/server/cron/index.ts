@@ -18,5 +18,5 @@ export { CronStore } from './cron-store';
 export { CronExecutor } from './cron-executor';
 export type { CronEventEmit, CronExecutorDeps } from './cron-executor';
 
-export { registerCronRoutes } from './cron-handler';
-export type { CronRouteContext } from './cron-handler';
+export { resolveCronForWorkspace, pauseCron, resumeCron, cancelCron } from './cron-ops';
+export type { CronOpsContext } from './cron-ops';

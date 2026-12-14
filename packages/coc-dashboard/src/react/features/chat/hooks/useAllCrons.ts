@@ -9,6 +9,7 @@ import { useState, useEffect, useCallback, useRef, useMemo } from 'react';
 import { getSpaCocClient } from '../../../api/cocClient';
 import { isCronEnabled } from '../../../utils/config';
 import type { CronEntry } from '@plusplusoneplusplus/coc-client';
+import { cronsApi } from '../../../api/chatAutomations';
 
 export type ProcessCronState = 'active' | 'paused' | null;
 
@@ -57,7 +58,7 @@ export function useAllCrons(): UseAllCronsResult {
             return;
         }
         setLoading(true);
-        getSpaCocClient().crons.listAll()
+        cronsApi(getSpaCocClient()).listAll()
             .then((all) => {
                 if (!mountedRef.current) return;
                 setCrons(all);
