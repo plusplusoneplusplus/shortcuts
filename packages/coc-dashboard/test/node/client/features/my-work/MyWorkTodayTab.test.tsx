@@ -10,13 +10,11 @@ const getTasks = vi.fn();
 const patchTask = vi.fn();
 const addTask = vi.fn();
 const archiveTasks = vi.fn();
-const syncMyWork = vi.fn();
 const getTimeline = vi.fn();
 
 vi.mock('../../../../../src/react/api/cocClient', () => ({
     getSpaCocClient: () => ({
         myWork: { getTasks, patchTask, addTask, archiveTasks, getTimeline },
-        repos: { syncMyWork },
     }),
     getSpaCocClientErrorMessage: (_e: unknown, fallback: string) => fallback,
 }));
@@ -68,7 +66,6 @@ describe('MyWorkTodayTab', () => {
         getTasks.mockResolvedValue(SAMPLE);
         patchTask.mockResolvedValue({ ok: true });
         addTask.mockResolvedValue({ id: 'new-id' });
-        syncMyWork.mockResolvedValue({ actionItemCount: 2, followUpCount: 0 });
         // Nothing writes the timeline note yet, so "no entries" is the default
         // every other test in this file runs against.
         getTimeline.mockResolvedValue({ entries: [], total: 0, notePath: 'Work/timeline.md' });
@@ -1541,40 +1538,14 @@ describe('MyWorkTodayTab', () => {
             expect(screen.queryByTestId('my-work-today-skeleton-row')).toBeNull();
         });
 
-        it('offers Sync and the notes before the manual-add path when the list is empty', async () => {
+        it('offers the notes before the manual-add path when the list is empty', async () => {
             getTasks.mockResolvedValue({ actionItems: [], followUps: [] });
             renderTab();
 
             await screen.findByTestId('my-work-today-empty');
-            expect(screen.getByTestId('my-work-today-empty-sync')).toBeTruthy();
+            expect(screen.queryByTestId('my-work-today-empty-sync')).toBeNull();
             expect(screen.getByTestId('my-work-today-empty-open-actions')).toBeTruthy();
             expect(screen.getByTestId('my-work-today-empty-open-followups')).toBeTruthy();
-        });
-
-        it('Sync pulls from Work IQ and reloads the snapshot', async () => {
-            getTasks.mockResolvedValue({ actionItems: [], followUps: [] });
-            renderTab();
-            await screen.findByTestId('my-work-today-empty');
-
-            getTasks.mockResolvedValue(SAMPLE);
-            fireEvent.click(screen.getByTestId('my-work-today-empty-sync'));
-
-            expect(syncMyWork).toHaveBeenCalledTimes(1);
-            await waitFor(() => expect(getTasks).toHaveBeenCalledTimes(2));
-            expect(await screen.findByText('Ship the parser')).toBeTruthy();
-        });
-
-        it('reports a failed sync inline and leaves the empty state usable', async () => {
-            getTasks.mockResolvedValue({ actionItems: [], followUps: [] });
-            syncMyWork.mockRejectedValueOnce(new Error('nope'));
-            renderTab();
-            await screen.findByTestId('my-work-today-empty');
-
-            fireEvent.click(screen.getByTestId('my-work-today-empty-sync'));
-
-            expect(await screen.findByTestId('my-work-today-error')).toBeTruthy();
-            expect(screen.getByTestId('my-work-today-empty-sync')).toBeTruthy();
-            expect(getTasks).toHaveBeenCalledTimes(1); // no refetch after a failed sync
         });
 
         it('the empty-state notes links use the workspace-scoped hash route', async () => {

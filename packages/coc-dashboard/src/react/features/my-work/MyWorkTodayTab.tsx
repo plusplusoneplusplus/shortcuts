@@ -59,7 +59,7 @@ export interface MyWorkTodayTabProps {
 export function MyWorkTodayTab({ workspaceId, active = true }: MyWorkTodayTabProps) {
     const {
         tasks, actionItems, followUps, firstLoad, isEmpty, error, busy,
-        doneCount, load, toggle, editText, snooze, addActionItem, clearCompleted, sync,
+        doneCount, load, toggle, editText, snooze, addActionItem, clearCompleted,
     } = useMyWorkTasks(active);
     const [quickAdd, setQuickAdd] = useState('');
     const [filter, setFilter] = useState('');
@@ -273,7 +273,7 @@ export function MyWorkTodayTab({ workspaceId, active = true }: MyWorkTodayTabPro
             )}
 
             {isEmpty && (
-                <TodayEmptyState onSync={() => void sync()} onOpenNote={openNote} busy={busy} />
+                <TodayEmptyState onOpenNote={openNote} />
             )}
 
             {noMatches && <TodayNoMatches onClear={() => setFilter('')} />}
