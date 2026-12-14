@@ -783,9 +783,9 @@ test("draft pull requests skip the full-tier jobs, and marking one ready runs th
     assert.match(gateResults().env.SKIPS_ALLOWED, /needs\.changes\.outputs\.full != 'true'/);
 });
 
-test("a new push to a pull request cancels its superseded run, never a main run", () => {
+test("a new push to a pull request cancels its superseded run; main pushes queue in one group, never cancelled", () => {
     assert.deepEqual(ciWorkflow.concurrency, {
-        group: "ci-${{ github.event_name }}-${{ github.event.pull_request.number || github.sha }}",
+        group: "ci-${{ github.event_name }}-${{ github.event.pull_request.number || (github.event_name == 'push' && 'main') || github.sha }}",
         "cancel-in-progress": "${{ github.event_name == 'pull_request' }}",
     });
 });
