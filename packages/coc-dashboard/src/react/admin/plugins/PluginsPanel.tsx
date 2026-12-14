@@ -10,12 +10,11 @@
  */
 
 import { Fragment, useCallback, useEffect, useMemo, useState } from 'react';
-import { CocApiError } from '@plusplusoneplusplus/coc-client';
 import { getSpaCocClientErrorMessage } from '../../api/cocClient';
 import { SettingsCard } from '../SettingsCard';
 import { AdminToggle } from '../adminControls';
 import { useAdminServer } from '../adminTarget';
-import { pluginsApi, type CatalogEntryView, type InstalledPluginView, type MarketplaceView, type PluginsApi, type PluginsState } from './pluginsApi';
+import { isPluginsOff, pluginsApi, type CatalogEntryView, type InstalledPluginView, type MarketplaceView, type PluginsApi, type PluginsState } from './pluginsApi';
 import { componentSummary, filterCatalog, isGloballyOn, marketplaceSourceLabel, runsCode, updateLabel, versionLabel } from './pluginsModel';
 
 type View = 'installed' | 'marketplaces' | 'browse';
@@ -46,7 +45,7 @@ export function PluginsPanel({ addToast }: PluginsPanelProps) {
             setDisabled(false);
             setLoadError(null);
         } catch (err) {
-            if (err instanceof CocApiError && err.status === 404) setDisabled(true);
+            if (isPluginsOff(err)) setDisabled(true);
             else setLoadError(getSpaCocClientErrorMessage(err, 'Could not load plugins'));
         }
     }, [api]);
@@ -149,7 +148,7 @@ function InstalledRow({ plugin, on, onToggle, onUpdate, onRemove }: {
     onRemove: () => void;
 }) {
     const [confirm, setConfirm] = useState(false);
-    const components = componentSummary(plugin.manifest.components);
+    const components = componentSummary(plugin.components);
     const update = updateLabel(plugin);
     return (
         <div className="ar-row" data-testid={`plugin-row-${plugin.id}`}>
@@ -157,11 +156,11 @@ function InstalledRow({ plugin, on, onToggle, onUpdate, onRemove }: {
                 <div className="ar-name">
                     {plugin.name} <span className="ar-muted">{versionLabel(plugin)} · {plugin.marketplace}</span>
                 </div>
-                {plugin.manifest.description && <div className="ar-hint">{plugin.manifest.description}</div>}
+                {plugin.description && <div className="ar-hint">{plugin.description}</div>}
                 <div className="ar-hint" data-testid="plugin-components">
-                    {plugin.manifest.providers.map(p => p === 'claude' ? 'Claude' : 'Copilot').join(' and ') || 'No supported provider'}
+                    {plugin.providers.map(p => p === 'claude' ? 'Claude' : p === 'codex' ? 'Codex' : 'Copilot').join(' and ') || 'No supported provider'}
                     {components ? ` · ${components}` : ''}
-                    {runsCode(plugin.manifest.components) && <span className="ar-badge ar-badge-warning" style={{ marginLeft: 6 }} data-testid="plugin-runs-code">Runs code</span>}
+                    {runsCode(plugin.components) && <span className="ar-badge ar-badge-warning" style={{ marginLeft: 6 }} data-testid="plugin-runs-code">Runs code</span>}
                 </div>
             </div>
             <div className="ar-control" style={{ gap: 6 }}>
@@ -219,7 +218,7 @@ function MarketplacesView({ api, marketplaces, run }: { api: PluginsApi; marketp
 
 function MarketplaceRow({ marketplace, onRefresh, onRemove }: { marketplace: MarketplaceView; onRefresh: () => void; onRemove: (force: boolean) => void }) {
     const [confirm, setConfirm] = useState(false);
-    const fetched = new Date(marketplace.fetchedAt);
+    const fetched = new Date(marketplace.fetchedAt ?? '');
     return (
         <div className="ar-row" data-testid={`marketplace-row-${marketplace.name}`}>
             <div className="ar-label-block min-w-0">
