@@ -7,9 +7,8 @@
 import * as url from 'url';
 import * as path from 'path';
 import * as fs from 'fs';
-import * as os from 'os';
 import type { ProcessStore, WorkspaceInfo } from '@plusplusoneplusplus/forge';
-import { BranchService, detectRemoteUrl, computeWorkspaceId } from '@plusplusoneplusplus/forge';
+import { BranchService } from '@plusplusoneplusplus/forge';
 import { resolvePathForHostFilesystem } from '@plusplusoneplusplus/coc-core/platform';
 import type { Route } from '../types';
 import { sendJSON } from '../core/api-handler';
@@ -31,12 +30,12 @@ import { getEffectiveDefaultDisabledTools, getEffectiveLlmToolRegistry, isLlmToo
 import { withToolParameterMetadata } from '../llm-tools/llm-tool-parameter-schemas';
 import { DEFAULT_CONFIG } from '../../config';
 import { resolveHostCopyPath } from '../host-copy-path';
-import { disposeLanguageServersForWorkspace } from '../language-servers/active';
 import { detectWslWorkspace } from '../wsl-workspace';
 import { isNativeWslEnvironment } from '../endev/endev-detector';
 import { skillCache } from '../skills/skill-handler';
 import { isRepoGroupWorkspaceId, projectAppearance, readRepoGroup } from '../workspaces/repo-group-workspace';
 import { getServerLogger } from '../logging/server-logger';
+import { registerRepoFolder, removeRepoFolder } from '../workspaces/repo-registration';
 
 // Lazy singleton service
 let _branchService: BranchService | undefined;
@@ -126,11 +125,6 @@ export function registerApiWorkspaceRoutes(ctx: Omit<ApiRouteContext, 'gitOpsSto
                 return handleAPIError(res, missingFields(['name', 'rootPath']));
             }
 
-            let remoteUrl: string | undefined = body.remoteUrl;
-            if (!remoteUrl) {
-                remoteUrl = await detectRemoteUrl(body.rootPath);
-            }
-
             // Workspace identity is server-authoritative for the UI registration
             // paths (Add Repo / Add Folder / Clone), which no longer author ids:
             // when no id is supplied the server derives a machine-scoped id from
@@ -140,18 +134,13 @@ export function registerApiWorkspaceRoutes(ctx: Omit<ApiRouteContext, 'gitOpsSto
             // as-is — virtual/system workspaces (My Work, My Life, Global) keep
             // their fixed, machine-independent ids, and explicit callers (data
             // import, fixtures) keep theirs.
-            const providedId = typeof body.id === 'string' && body.id.trim() ? body.id.trim() : undefined;
-            const id = providedId ?? computeWorkspaceId(os.hostname(), body.rootPath);
-
-            const workspace: WorkspaceInfo = {
-                id,
+            const workspace = await registerRepoFolder(store, {
+                id: typeof body.id === 'string' ? body.id : undefined,
                 name: body.name,
                 rootPath: body.rootPath,
                 color: body.color,
-                remoteUrl,
-            };
-
-            await store.registerWorkspace(workspace);
+                remoteUrl: body.remoteUrl,
+            });
             ctx.getWsServer?.()?.broadcastProcessEvent({
                 type: 'workspace-topology-changed',
                 action: 'added',
@@ -262,13 +251,9 @@ export function registerApiWorkspaceRoutes(ctx: Omit<ApiRouteContext, 'gitOpsSto
         pattern: /^\/api\/workspaces\/([^/]+)$/,
         handler: async (_req, res, match) => {
             const id = decodeURIComponent(match![1]);
-            const removed = await store.removeWorkspace(id);
-            if (!removed) {
+            if (!(await removeRepoFolder(store, id))) {
                 return handleAPIError(res, notFound('Workspace'));
             }
-            // Language servers are child processes rooted in the workspace
-            // directory; a removed workspace must not leave one running.
-            await disposeLanguageServersForWorkspace(id);
             ctx.getWsServer?.()?.broadcastProcessEvent({
                 type: 'workspace-topology-changed',
                 action: 'removed',

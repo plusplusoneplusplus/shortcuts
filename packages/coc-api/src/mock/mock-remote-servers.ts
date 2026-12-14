@@ -28,6 +28,7 @@ export function defaultMockRemoteServers(): RemoteServer[] {
 export function createMockRemoteServerService(servers: RemoteServer[]): ServiceImpl<typeof RemoteServerService> {
     let next = servers.length + 1;
     const find = (id: string) => {
+        if (!id) {throw new ConnectError('a server id is required', Code.InvalidArgument);}
         const found = servers.find(s => s.id === id);
         if (!found) {throw new ConnectError(`server ${id} not found`, Code.NotFound);}
         return found;
@@ -91,6 +92,7 @@ export function createMockRemoteServerService(servers: RemoteServer[]): ServiceI
             return {};
         },
         testRemoteServer: (req) => {
+            if (!req.kind) {throw new ConnectError('a kind is required', Code.InvalidArgument);}
             const health = healthOf(req);
             return { online: health.online, version: health.version, serverName: health.serverName, error: health.error, health };
         },
