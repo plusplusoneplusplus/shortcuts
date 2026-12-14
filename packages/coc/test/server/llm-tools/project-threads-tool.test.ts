@@ -14,6 +14,18 @@ function summaryStore(entries: object[]): ProcessStore {
 }
 
 describe('project_threads', () => {
+    it('reports a later completion over stale questions and sandbox admission failure', async () => {
+        const rows = await listProjectThreads({
+            projectId: 'group-p', orchestratorProcessId: 'orch',
+            store: summaryStore([{ id: 'completed', status: 'completed', pendingAskUserCount: 1 }]),
+            threads: { list: vi.fn().mockResolvedValue([{
+                id: 'rc', title: 'Recovered', state: 'failed', error: 'old admission failure', chatStatus: 'completed', pendingAskUserCount: 1,
+                sandboxChats: [{ processId: 'child', status: 'completed', pendingAskUserCount: 1 }],
+            }]) },
+        });
+        expect(rows.map(row => row.status)).toEqual(['completed', 'completed', 'completed']);
+        expect(rows[1].error).toBeUndefined();
+    });
     const store = summaryStore([
         { id: 'orch', status: 'running', promptPreview: 'Orchestrator', activityAt: AFTER },
         { id: 'queue_a', customTitle: 'Add login test', promptPreview: 'Add a test', status: 'running', parentProcessId: 'orch', activityAt: AFTER },

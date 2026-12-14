@@ -6,6 +6,7 @@
  * with the rest of the AI Provider page.
  */
 import React, { useState, useMemo } from 'react';
+import { agentProvidersApi } from '../../api/agentProviders';
 import { useProviderModelConfig, type ProviderModelInfo, type AgentProvider } from '../../hooks/useProviderModels';
 import { getSpaCocClientErrorMessage } from '../../api/cocClient';
 import { Spinner } from '../../ui';
@@ -76,7 +77,7 @@ export function ProviderModelsSection({ provider, available, unavailableMessage,
         setQueryRunning(true);
         setQueryState({ response: '', error: '' });
         try {
-            const result = await adminServer.client.agentProviders.queryModel(provider, {
+            const result = await agentProvidersApi(adminServer.client).queryModel(provider, {
                 prompt,
                 ...(selectedQueryModel ? { model: selectedQueryModel } : {}),
                 timeoutMs: 60_000,

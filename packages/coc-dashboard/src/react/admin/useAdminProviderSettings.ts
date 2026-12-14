@@ -15,6 +15,7 @@ import type {
     ProviderInstallStatus,
 } from '@plusplusoneplusplus/coc-client';
 import { getSpaCocClientErrorMessage } from '../api/cocClient';
+import { agentProvidersApi } from '../api/agentProviders';
 import { normalizeAutoProviderRoutingConfig, type NormalizedAutoProviderRoutingConfig } from './AIProviderPage';
 import { useAdminServer } from './adminTarget';
 import { updateServerConfig } from '../api/settings';
@@ -91,7 +92,7 @@ export function useAdminProviderSettings({ addToast, quotaActive }: UseAdminProv
 
     /** Refreshes install status for both optional SDK providers from the providers list. */
     const loadSdkInstallStatuses = useCallback(() => {
-        adminServer.client.agentProviders.list()
+        agentProvidersApi(adminServer.client).list()
             .then(data => {
                 if (!data?.providers) return;
                 const statuses: Record<string, ProviderInstallStatus> = {};
@@ -163,7 +164,7 @@ export function useAdminProviderSettings({ addToast, quotaActive }: UseAdminProv
         setSdkInstallStatuses(prev => ({ ...prev, [provider]: 'installing' }));
         setSdkInstallErrors(prev => ({ ...prev, [provider]: undefined }));
         try {
-            await adminServer.client.agentProviders.installProvider(provider);
+            await agentProvidersApi(adminServer.client).installProvider(provider);
         } catch (err: unknown) {
             const msg = getSpaCocClientErrorMessage(err, 'Install request failed');
             setSdkInstallStatuses(prev => ({ ...prev, [provider]: 'install-failed' }));
@@ -174,7 +175,7 @@ export function useAdminProviderSettings({ addToast, quotaActive }: UseAdminProv
         if (sdkPollRef.current) clearInterval(sdkPollRef.current);
         sdkPollRef.current = setInterval(async () => {
             try {
-                const res = await adminServer.client.agentProviders.getProviderInstallStatus(provider);
+                const res = await agentProvidersApi(adminServer.client).getProviderInstallStatus(provider);
                 setSdkInstallStatuses(prev => ({ ...prev, [provider]: res.status }));
                 if (res.status === 'install-failed') {
                     setSdkInstallErrors(prev => ({ ...prev, [provider]: res.error }));

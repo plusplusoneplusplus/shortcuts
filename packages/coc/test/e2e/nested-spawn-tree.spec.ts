@@ -37,6 +37,7 @@ import * as path from 'path';
 import { test, expect, safeRmSync } from './fixtures/server-fixture';
 import { seedProcess, seedWorkspace, seedQueueTask, request } from './fixtures/seed';
 import type { Page } from '@playwright/test';
+import { repoChatListRequest } from '../helpers/repo-chat-list-rpc-request';
 
 // ---------------------------------------------------------------------------
 // Helpers
@@ -81,7 +82,8 @@ async function seedCanonicalChain(serverUrl: string, wsId: string): Promise<void
 
 /** Fetch the workspace history list (the array the SPA groups into the tree). */
 async function fetchHistory(serverUrl: string, wsId: string): Promise<Array<Record<string, any>>> {
-    const res = await request(
+    // The old history route's wire, served by ChatService.ListChats (repo_id).
+    const res = await repoChatListRequest(
         `${serverUrl}/api/workspaces/${encodeURIComponent(wsId)}/history?limit=100&offset=0`,
     );
     if (res.status !== 200) {

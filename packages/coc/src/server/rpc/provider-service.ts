@@ -1,21 +1,34 @@
 import { create } from '@bufbuild/protobuf';
 import { Code, ConnectError, type ConnectRouter, type ServiceImpl } from '@connectrpc/connect';
-import { ModelSchema, ProviderSchema, ProviderService, type Model } from '@plusplusoneplusplus/coc-api';
-import { loopbackJson } from './loopback';
+import { EffortTierSchema, ModelSchema, ProviderSchema, ProviderService, type EffortTier, type Model, type Provider } from '@plusplusoneplusplus/coc-api';
 import { getSupportedReasoningEfforts } from '@plusplusoneplusplus/coc-shared/models/model-reasoning';
-import { buildAgentProvidersResponse, listProviderModels, type AgentProvidersRouteContext } from '../agent-providers/agent-providers-routes';
+import {
+    buildAgentProvidersResponse,
+    getProviderEffortTiers,
+    getProviderModelEfforts,
+    listProviderModels,
+    listProviderModelsWithEnabled,
+    queryProviderModel,
+    replaceProviderEffortTiers,
+    setProviderEnabledModels,
+    setProviderModelEffort,
+    type AgentProvidersRouteContext,
+    type EffortTiersMap,
+    type ProviderEffortTiers,
+} from '../agent-providers/agent-providers-routes';
+import { getResolvedInstallState, installProviderSdk } from '../providers/provider-install';
 
 export interface ProviderServiceDeps {
     agentProviders: AgentProvidersRouteContext;
     /** The provider a new chat uses when none is picked. */
     getDefaultProvider: () => string;
-    /** This server's own REST base URL; model settings go through its /api/agent-providers routes. */
-    getLocalBaseUrl?: () => string;
+    /** Where InstallProvider runs `npm install` (the coc package root). */
+    cocInstallDir?: string;
     /** Tests: how long a built provider list is served before a background refresh. */
     providersFreshMs?: number;
 }
 
-/** A catalog model as GET /api/agent-providers/:provider/models lists it. */
+/** A catalog model as the provider lists it, with its enabled flag. */
 interface CatalogModel {
     id: string;
     name?: string;
@@ -45,85 +58,132 @@ export function toModel(m: CatalogModel): Model {
     });
 }
 
+/** Effort tiers as the proto answers them. */
+function toEffortTiers({ effortTiers, defaults }: ProviderEffortTiers) {
+    const tier = (entry: { model: string; reasoningEffort?: string | null; source?: string } | undefined): EffortTier | undefined => entry
+        ? create(EffortTierSchema, { model: entry.model, effort: entry.reasoningEffort ?? '', source: entry.source ?? '' })
+        : undefined;
+    const map = (raw: Record<string, { model: string; reasoningEffort?: string | null; source?: string } | undefined>) =>
+        Object.fromEntries(Object.entries(raw).flatMap(([key, entry]) => {
+            const value = tier(entry);
+            return value ? [[key, value]] : [];
+        })) as Record<string, EffortTier>;
+    return { tiers: map(effortTiers), defaults: map(defaults) };
+}
+
 /** How long a built provider list is served before a background refresh. */
 export const PROVIDERS_FRESH_MS = 30_000;
 
 const EFFORT_NAMES: Record<string, string> = { minimal: 'Minimal', low: 'Low', medium: 'Medium', high: 'High', xhigh: 'Extra high', max: 'Max' };
 
-/** ProviderService over the agent-provider status and model catalog the admin page uses. Turned-off providers are left out. */
+/** ProviderService over the agent-provider status, model catalog, model settings and SDK installs. */
 export function registerProviderService(router: ConnectRouter, deps: ProviderServiceDeps): void {
-    const call = <T>(pathname: string, method = 'GET', body?: unknown) => {
-        if (!deps.getLocalBaseUrl) {throw new ConnectError('model settings are not available on this server', Code.Unimplemented);}
-        return loopbackJson<T>(deps.getLocalBaseUrl(), pathname, method, body);
-    };
-    const modelsPath = (provider: string) => {
+    const ctx = deps.agentProviders;
+    const requireProvider = (provider: string) => {
         if (!provider) {throw new ConnectError('provider is required', Code.InvalidArgument);}
-        return `/api/agent-providers/${encodeURIComponent(provider)}/models`;
+        return provider;
     };
-    // Building the list reads every provider's status and model catalog (~0.5 s on a
+
+    /** Every provider's status (turned-off ones too), without models. */
+    async function statuses(): Promise<Provider[]> {
+        const { providers } = await buildAgentProvidersResponse(ctx);
+        return providers.map(p => create(ProviderSchema, {
+            id: p.id,
+            name: p.label,
+            available: p.available,
+            unavailableReason: p.available ? '' : p.reason ?? '',
+            enabled: p.enabled,
+            locked: p.locked === true,
+            installStatus: p.installStatus ?? '',
+            installError: p.installStatus === 'install-failed' ? getResolvedInstallState(p.id).error ?? '' : '',
+        }));
+    }
+
+    // Building the list with models reads every provider's model catalog (~0.5 s on a
     // small VM). Answer from the last build and refresh in the background once it is
     // older than PROVIDERS_FRESH_MS; model setting changes drop it right away.
-    type Providers = Awaited<ReturnType<typeof buildProviders>>;
-    let cached: { at: number; value: Providers } | undefined;
-    let building: Promise<Providers> | undefined;
+    let cached: { at: number; value: Provider[] } | undefined;
+    let building: Promise<Provider[]> | undefined;
     const rebuild = () => building ??= buildProviders().then(value => {
         cached = { at: Date.now(), value };
         return value;
     }).finally(() => { building = undefined; });
-    const providers = async (): Promise<Providers> => {
+    const providers = async (): Promise<Provider[]> => {
         if (!cached) {return rebuild();}
         if (Date.now() - cached.at > (deps.providersFreshMs ?? PROVIDERS_FRESH_MS)) {rebuild().catch(() => { /* keep the last answer */ });}
         return cached.value;
     };
     const invalidate = () => { cached = undefined; };
 
-    async function buildProviders() {
-            const { providers } = await buildAgentProvidersResponse(deps.agentProviders);
-            const enabled = providers.filter(p => p.enabled);
-            const result = await Promise.all(enabled.map(async p => {
-                const models = p.available ? await listProviderModels(deps.agentProviders, p.id) : [];
-                return create(ProviderSchema, {
-                    id: p.id,
-                    name: p.label,
-                    available: p.available,
-                    unavailableReason: p.available ? '' : p.reason ?? '',
-                    models: models.map(m => ({
-                        id: m.id,
-                        name: m.name || m.id,
-                        efforts: (getSupportedReasoningEfforts(m as Parameters<typeof getSupportedReasoningEfforts>[0]) ?? [])
-                            .map(e => ({ id: e, name: EFFORT_NAMES[e] ?? e })),
-                    })),
-                });
-            }));
-            return result;
+    async function buildProviders(): Promise<Provider[]> {
+        return Promise.all((await statuses()).map(async p => {
+            if (!p.available) {return p;}
+            const models = await listProviderModels(ctx, p.id);
+            return create(ProviderSchema, {
+                ...p,
+                models: models.map(m => create(ModelSchema, {
+                    id: m.id,
+                    name: m.name || m.id,
+                    efforts: (getSupportedReasoningEfforts(m as Parameters<typeof getSupportedReasoningEfforts>[0]) ?? [])
+                        .map(e => ({ id: e, name: EFFORT_NAMES[e] ?? e })),
+                })),
+            });
+        }));
     }
 
     const impl: ServiceImpl<typeof ProviderService> = {
-        async listProviders() {
-            return { providers: await providers(), defaultProvider: deps.getDefaultProvider() };
+        async listProviders(req) {
+            const list = req.statusOnly ? await statuses() : await providers();
+            return { providers: req.includeDisabled ? list : list.filter(p => p.enabled), defaultProvider: deps.getDefaultProvider() };
         },
 
         async listModels(req) {
-            const { models } = await call<{ models?: CatalogModel[] }>(`${modelsPath(req.provider)}`);
-            return { models: (models ?? []).map(toModel) };
+            const models = await listProviderModelsWithEnabled(ctx, requireProvider(req.provider));
+            return { models: models.map(m => toModel(m as CatalogModel)) };
         },
 
         async setEnabledModels(req) {
-            const { enabledModels } = await call<{ enabledModels?: string[] }>(`${modelsPath(req.provider)}/enabled`, 'PUT', { enabledModels: req.modelIds });
+            const modelIds = setProviderEnabledModels(ctx, requireProvider(req.provider), req.modelIds);
             invalidate();
-            return { modelIds: enabledModels ?? req.modelIds };
+            return { modelIds };
         },
 
         async listModelEfforts(req) {
-            const { reasoningEfforts } = await call<{ reasoningEfforts?: Record<string, string> }>(`${modelsPath(req.provider)}/reasoning-efforts`);
-            return { efforts: reasoningEfforts ?? {} };
+            return { efforts: getProviderModelEfforts(ctx, requireProvider(req.provider)) };
         },
 
         async setModelEffort(req) {
-            const { reasoningEfforts } = await call<{ reasoningEfforts?: Record<string, string> }>(
-                `${modelsPath(req.provider)}/reasoning-efforts`, 'PUT', { modelId: req.modelId, effort: req.effort });
+            const efforts = setProviderModelEffort(ctx, requireProvider(req.provider), req.modelId, req.effort);
             invalidate();
-            return { efforts: reasoningEfforts ?? {} };
+            return { efforts };
+        },
+
+        async getEffortTiers(req) {
+            return toEffortTiers(getProviderEffortTiers(ctx, requireProvider(req.provider)));
+        },
+
+        async setEffortTiers(req) {
+            const tiers: EffortTiersMap = {};
+            for (const [key, entry] of Object.entries(req.tiers)) {
+                tiers[key as keyof EffortTiersMap] = { model: entry.model, reasoningEffort: entry.effort || null };
+            }
+            return toEffortTiers(await replaceProviderEffortTiers(ctx, requireProvider(req.provider), tiers));
+        },
+
+        async installProvider(req) {
+            if (!deps.cocInstallDir) {throw new ConnectError('provider installs are not available on this server', Code.Unimplemented);}
+            const result = installProviderSdk(requireProvider(req.provider), deps.cocInstallDir);
+            invalidate();
+            return result;
+        },
+
+        async queryModel(req) {
+            const result = await queryProviderModel(ctx, requireProvider(req.provider), {
+                prompt: req.prompt,
+                model: req.model,
+                timeoutMs: req.timeoutMs || undefined,
+            });
+            return { response: result.response, model: result.model ?? '', sessionId: result.sessionId ?? '', durationMs: BigInt(result.durationMs) };
         },
     };
     router.service(ProviderService, impl);

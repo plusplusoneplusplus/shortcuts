@@ -1,12 +1,6 @@
 /**
- * POST /api/providers/sdk/:provider/install
- *   Triggers npm install of the optional SDK package for the given provider.
- *   Returns 202 Accepted immediately; status can be polled via the GET endpoint.
- *   Allowed providers: 'codex' | 'claude'
- *
- * GET /api/providers/sdk/:provider/install-status
- *   Returns the current install status for the given provider.
- *   Response: { status: 'not-installed' | 'installing' | 'installed' | 'install-failed', error?: string }
+ * On-demand install of optional provider SDK packages (Codex, Claude, OpenCode),
+ * served by ProviderService.InstallProvider; ListProviders reports the status.
  *
  * After a successful install the provider's SDK service is re-registered in the
  * module-level `sdkServiceRegistry` so it becomes usable without a full server restart.
@@ -16,8 +10,7 @@ import * as path from 'path';
 import * as childProcess from 'child_process';
 import * as fs from 'fs';
 import { createRequire } from 'module';
-import type { Route } from '../types';
-import { sendJson, send400, send404, send500 } from '../shared/router';
+import { Code, ConnectError } from '@connectrpc/connect';
 import { registerCodexSDKService, registerClaudeSDKService, registerOpenCodeSDKService } from '@plusplusoneplusplus/coc-agent-sdk';
 
 // ============================================================================
@@ -197,95 +190,45 @@ function runInstall(
 }
 
 // ============================================================================
-// Route context
+// Install entry point (ProviderService.InstallProvider)
 // ============================================================================
 
-export interface ProviderInstallRouteContext {
-    /**
-     * The directory where `npm install <pkg>` should be run so that the
-     * installed package lands in the same `node_modules` tree as coc itself.
-     * Typically the root directory of the `@plusplusoneplusplus/coc` package.
-     */
-    cocInstallDir: string;
+export interface ProviderInstallResult {
+    status: 'installing' | 'installed';
+    message: string;
 }
 
-// ============================================================================
-// Route registration
-// ============================================================================
-
 /**
- * @param routes  - Shared route table (mutated in place)
+ * Starts `npm install` of the provider's optional SDK package in `cocInstallDir`
+ * (the coc package root, so it lands in coc's node_modules). Answers at once:
+ * the install runs in the background; poll {@link getResolvedInstallState}.
+ * An already-installed package is re-registered and reported as installed.
  */
-export function registerProviderInstallRoutes(routes: Route[], ctx: ProviderInstallRouteContext): void {
-
-    // -- GET /api/providers/sdk/:provider/install-status -------------------
-
-    routes.push({
-        method: 'GET',
-        pattern: /^\/api\/providers\/sdk\/([^/]+)\/install-status$/,
-        handler: (_req, res, match) => {
-            const provider = match ? decodeURIComponent(match[1] ?? '') : '';
-            if (!PROVIDER_PACKAGES[provider]) {
-                send404(res, `Unknown provider: ${provider}. Known providers: ${Object.keys(PROVIDER_PACKAGES).join(', ')}`);
-                return;
-            }
-
-            sendJson(res, getResolvedInstallState(provider));
-        },
-    });
-
-    // -- POST /api/providers/sdk/:provider/install -------------------------
-
-    routes.push({
-        method: 'POST',
-        pattern: /^\/api\/providers\/sdk\/([^/]+)\/install$/,
-        handler: (_req, res, match) => {
-            const provider = match ? decodeURIComponent(match[1] ?? '') : '';
-            if (!PROVIDER_PACKAGES[provider]) {
-                send400(res, `Unknown provider: ${provider}. Known providers: ${Object.keys(PROVIDER_PACKAGES).join(', ')}`);
-                return;
-            }
-
-            const pkg = PROVIDER_PACKAGES[provider]!;
-
-            // Validate that the install directory exists.
-            const installDir = ctx.cocInstallDir;
-            try {
-                const stat = fs.statSync(installDir);
-                if (!stat.isDirectory()) {
-                    send500(res, `cocInstallDir is not a directory: ${installDir}`);
-                    return;
-                }
-            } catch {
-                send500(res, `cocInstallDir does not exist: ${installDir}`);
-                return;
-            }
-
-            // If already installed, return 200 to be idempotent.
-            if (isPackageInstalled(provider)) {
-                installStates.set(provider, { status: 'installed' });
-                try {
-                    reRegisterProvider(provider);
-                } catch {
-                    // Re-registration failure is non-fatal; the package is present.
-                }
-                sendJson(res, { status: 'installed', message: `${pkg} is already installed` });
-                return;
-            }
-
-            // If an install is already running, return 409.
-            const current = installStates.get(provider);
-            if (current?.status === 'installing') {
-                sendJson(res, { status: 'installing', message: 'Install already in progress' }, 409);
-                return;
-            }
-
-            // Start the install asynchronously; respond 202 immediately.
-            runInstall(provider, pkg, installDir);
-            sendJson(res, {
-                status: 'installing',
-                message: `Installing ${pkg} in ${path.basename(installDir)}`,
-            }, 202);
-        },
-    });
+export function installProviderSdk(provider: string, cocInstallDir: string): ProviderInstallResult {
+    const pkg = PROVIDER_PACKAGES[provider];
+    if (!pkg) {
+        throw new ConnectError(`Unknown provider: ${provider}. Known providers: ${Object.keys(PROVIDER_PACKAGES).join(', ')}`, Code.InvalidArgument);
+    }
+    try {
+        if (!fs.statSync(cocInstallDir).isDirectory()) {
+            throw new ConnectError(`cocInstallDir is not a directory: ${cocInstallDir}`, Code.Internal);
+        }
+    } catch (err) {
+        if (err instanceof ConnectError) {throw err;}
+        throw new ConnectError(`cocInstallDir does not exist: ${cocInstallDir}`, Code.Internal);
+    }
+    if (isPackageInstalled(provider)) {
+        installStates.set(provider, { status: 'installed' });
+        try {
+            reRegisterProvider(provider);
+        } catch {
+            // Re-registration failure is non-fatal; the package is present.
+        }
+        return { status: 'installed', message: `${pkg} is already installed` };
+    }
+    if (installStates.get(provider)?.status === 'installing') {
+        throw new ConnectError('Install already in progress', Code.AlreadyExists);
+    }
+    runInstall(provider, pkg, cocInstallDir);
+    return { status: 'installing', message: `Installing ${pkg} in ${path.basename(cocInstallDir)}` };
 }

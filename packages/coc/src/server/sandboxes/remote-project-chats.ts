@@ -30,7 +30,7 @@
 import { EnvironmentStore, environmentRepoKey } from '../environments/environment-store';
 import { resolveRelaySender } from '../processes/relay-sender';
 import { randomBytes } from 'crypto';
-import type { ProcessStore } from '@plusplusoneplusplus/forge';
+import type { AIProcess, ProcessStore } from '@plusplusoneplusplus/forge';
 import type {
     ApplySandboxRequest,
     CreateSandboxRequest,
@@ -55,7 +55,7 @@ import { LOCAL_SANDBOX_SERVER_ID } from '@plusplusoneplusplus/coc-client';
 import { findLocalAttachmentPaths, forwardLocalAttachments } from './forward-attachments';
 import { resolveChatImages } from '../processes/chat-image-ids';
 import { callRemoteMcpTool } from '../servers/remote-mcp-client';
-import { storedResponse } from '../delegation/delegated-job-results';
+import { threadRunSummary } from './thread-run-reports';
 
 const COLLECTION = 'remote-project-chats';
 const ADVANCE_JOB_ID = 'remote-project-chats:advance';
@@ -64,6 +64,8 @@ const REPORT_JOB_ID = 'remote-project-chats:report';
 const REPORT_EVERY_MS = 10_000;
 /** Transient delivery failures for one run are retried this many times (about five minutes), then recorded as failed. */
 const MAX_REPORT_ATTEMPTS = 30;
+/** Fall back to the listed run after repeated failures to read its exact result. */
+const MAX_RESULT_READ_ATTEMPTS = 3;
 const TERMINAL_CHAT_STATUSES = new Set(['completed', 'failed', 'cancelled']);
 const REQUEST_TIMEOUT_MS = 10_000;
 /** A sandbox still preparing after this long is marked failed. */
@@ -94,6 +96,8 @@ interface StoredLink extends RemoteProjectChat {
     reportKey?: string;
     /** Failed delivery attempts for the run being reported. */
     reportRetry?: { key: string; attempts: number };
+    /** Failed result reads, scoped to one listed terminal run and durable across restarts. */
+    reportReadRetry?: { key: string; attempts: number };
 }
 
 /**
@@ -159,7 +163,7 @@ interface SandboxHost {
     /** Queue a chat body; resolves to the process id. */
     startChat(taskSpec: Record<string, unknown>): Promise<string>;
     /** A chat's latest finished reply and error, for result reports. */
-    readResult(workspaceId: string, processId: string): Promise<{ reply?: string; error?: string } | undefined>;
+    readResult(workspaceId: string, chat: SandboxChat): Promise<{ reply: string; error?: string } | undefined>;
     /** Durable identity of the server the sandboxes live on, when known. */
     serverIdentity?: string;
     /**
@@ -568,13 +572,24 @@ export class RemoteProjectChats {
         // endTime is set once per finished run; older hosts only report activity.
         const key = `run:${chat.status}:${chat.endTime ?? chat.activityAt ?? ''}`;
         if (key === link.reportKey) return;
-        const result = await host.readResult(sandbox.workspaceId, chat.processId).catch(() => undefined);
-        const summary = result?.reply?.trim() || chat.lastReplyPreview || '';
+        const result = await host.readResult(sandbox.workspaceId, chat).catch(() => undefined);
+        const current = this.links.get(link.projectId, link.id);
+        if (!current || !isWatched(current)) return;
+        if (!result) {
+            const attempts = Math.min(MAX_RESULT_READ_ATTEMPTS,
+                (current.reportReadRetry?.key === key ? current.reportReadRetry.attempts : 0) + 1);
+            this.links.put(link.projectId, link.id, { ...current, reportReadRetry: { key, attempts } });
+            if (attempts < MAX_RESULT_READ_ATTEMPTS) return;
+        } else if (current.reportReadRetry) {
+            const { reportReadRetry: _readRetry, ...rest } = current;
+            this.links.put(link.projectId, link.id, rest);
+        }
         return this.deliverRun(link, {
             key,
             outcome: chat.status as ThreadRunReport['outcome'],
-            summary,
-            ...(chat.status === 'failed' && result?.error ? { reason: result.error } : {}),
+            summary: result ? result.reply : chat.lastReplyPreview ?? '',
+            ...(!result ? { reason: 'Could not verify the final reply after three reads; summary uses the listed run preview.' }
+                : chat.status === 'failed' && result.error ? { reason: result.error } : {}),
             serverIdentity: host.serverIdentity,
         }, sandbox);
     }
@@ -725,11 +740,12 @@ export class RemoteProjectChats {
             list: async origin => (await this.request(baseUrl!, `/api/sandboxes?origin=${encodeURIComponent(origin)}`))?.sandboxes ?? [],
             purge: async id => { await this.request(baseUrl!, `/api/sandboxes/${encodeURIComponent(id)}?purge=true`, { method: 'DELETE' }); },
             startChat: async body => (await this.options.directory.startRemoteChat({ serverId: server.id, kind: 'queue', body })).processId,
-            readResult: async (workspaceId, processId) => {
+            readResult: async (workspaceId, chat) => {
+                const { processId } = chat;
                 const body = await this.request(baseUrl!, `/api/processes/${encodeURIComponent(processId)}?workspaceId=${encodeURIComponent(workspaceId)}&turnsLimit=4`);
                 const proc = body?.process;
-                if (!proc || proc.id !== processId) return undefined;
-                return { reply: storedResponse(proc), ...(typeof proc.error === 'string' ? { error: proc.error } : {}) };
+                if (!proc || proc.id !== processId || !sameFinishedRun(proc, chat)) return undefined;
+                return { reply: threadRunSummary(proc), ...(typeof proc.error === 'string' ? { error: proc.error } : {}) };
             },
             ...(server.serverIdentity ? { serverIdentity: server.serverIdentity } : {}),
             // Remotes reached through a tunnel arrive on loopback, so their `/mcp` takes the thread.
@@ -762,10 +778,10 @@ export class RemoteProjectChats {
             list: origin => sandboxes.list(origin),
             purge: async id => { await sandboxes.remove(id, { purge: true }); },
             startChat: enqueueLocalChat,
-            readResult: async (workspaceId, processId) => {
-                const proc = await this.options.store.getProcess(processId, workspaceId);
-                if (!proc || proc.metadata?.workspaceId !== workspaceId) return undefined;
-                return { reply: storedResponse(proc), ...(proc.error ? { error: proc.error } : {}) };
+            readResult: async (workspaceId, chat) => {
+                const proc = await this.options.store.getProcess(chat.processId, workspaceId);
+                if (!proc || proc.metadata?.workspaceId !== workspaceId || !sameFinishedRun(proc, chat)) return undefined;
+                return { reply: threadRunSummary(proc), ...(proc.error ? { error: proc.error } : {}) };
             },
             serverIdentity: this.options.serverIdentity,
         };
@@ -785,8 +801,14 @@ export class RemoteProjectChats {
     }
 }
 
+function sameFinishedRun(process: Pick<AIProcess, 'status' | 'endTime'>, chat: SandboxChat): boolean {
+    return process.status === chat.status && (!chat.endTime
+        || (!!process.endTime && new Date(process.endTime).getTime() === new Date(chat.endTime).getTime()));
+}
+
 function publicLink(link: StoredLink, serverLabel?: string): RemoteProjectChat {
-    const { pending: _pending, firstChatOnHost: _firstChatOnHost, reportKey: _reportKey, reportRetry: _reportRetry, ...rest } = link;
+    const { pending: _pending, firstChatOnHost: _firstChatOnHost, reportKey: _reportKey, reportRetry: _reportRetry,
+        reportReadRetry: _readRetry, ...rest } = link;
     return { ...rest, ...(serverLabel ? { serverLabel } : {}) };
 }
 

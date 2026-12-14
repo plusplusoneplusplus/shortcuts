@@ -27,6 +27,7 @@
 
 import { useEffect, useState } from 'react';
 import { getCocClientFor, getSpaCocClientErrorMessage } from '../../api/cocClient';
+import { agentProvidersApi } from '../../api/agentProviders';
 import { useCocClient, type CloneRef } from '../../repos/cloneRouting';
 import { isRepoGroupWorkspaceId } from '../../repos/virtualWorkspaceIds';
 import { isQueueProcessId, toQueueProcessId } from '../../utils/queue-process-id';
@@ -210,7 +211,7 @@ export function ImplementPlanLaunchDialog({
         const client = getCocClientFor(baseUrl);
         (async () => {
             try {
-                const providersResult = await (client as any).agentProviders.list() as { providers?: any[] };
+                const providersResult = await agentProvidersApi(client).list() as { providers?: any[] };
                 const rawProviders = providersResult?.providers ?? [];
                 const providers = getAgentSelectorProviders(rawProviders);
 
@@ -218,7 +219,7 @@ export function ImplementPlanLaunchDialog({
                     (rawProviders as Array<{ id: string; enabled?: boolean }>)
                         .filter(p => p.enabled !== false)
                         .map(async (p) => {
-                            const result = await (client as any).agentProviders.getEffortTiers(p.id) as { effortTiers?: any };
+                            const result = await agentProvidersApi(client).getEffortTiers(p.id) as { effortTiers?: any };
                             return [p.id, normalizeTiersFromServer(result?.effortTiers)] as [string, LocalEffortTiersMap];
                         }),
                 );
