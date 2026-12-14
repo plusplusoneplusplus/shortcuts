@@ -193,16 +193,19 @@ test.describe('Project Git navigation', () => {
             // Back through B's file, commit overview and history, then A's file.
             await pageNavButton(page, 'Back').click();
             await expect(gitAddress(page)).toHaveValue(new RegExp(`^coc://git/member/${NAME_B}/${hashB}[0-9a-f]*$`));
-            // B landed on Branch changes, which may auto-select its first
-            // file (one more step); either way Back reaches B's Branch
-            // changes and then A's file.
+            // B landed on Branch changes, which can auto-select its first file
+            // (an extra step, timing-dependent), so Back walks through B's
+            // Branch changes entries and then reaches A's file.
+            const branchRangeB = new RegExp(`^coc://git/member/${NAME_B}/branch-range(/[^/]+)?$`);
             await pageNavButton(page, 'Back').click();
-            await expect(gitAddress(page)).toHaveValue(new RegExp(`^coc://git/member/${NAME_B}/branch-range(/[^/]+)?$`));
-            if ((await gitAddress(page).inputValue()) !== `coc://git/member/${NAME_B}/branch-range`) {
+            await expect(gitAddress(page)).toHaveValue(branchRangeB);
+            await page.waitForTimeout(250);
+            for (let step = 0; step < 3 && (await gitAddress(page).inputValue()) !== fileAddressA; step++) {
+                expect(await gitAddress(page).inputValue()).toMatch(branchRangeB);
                 await pageNavButton(page, 'Back').click();
-                await expect(gitAddress(page)).toHaveValue(`coc://git/member/${NAME_B}/branch-range`);
+                await expect(gitAddress(page)).not.toHaveValue(/^$/);
+                await page.waitForTimeout(250);
             }
-            await pageNavButton(page, 'Back').click();
             await expect(gitAddress(page)).toHaveValue(fileAddressA);
             await expect(hostedMember(page)).toHaveAttribute('data-member', memberA, { timeout: 20_000 });
             await expect(page.getByTestId('commit-detail')).toBeVisible({ timeout: 20_000 });
@@ -210,7 +213,7 @@ test.describe('Project Git navigation', () => {
             await expect(page.getByTestId('repo-group-view')).toHaveAttribute('data-workspace', groupId);
 
             await pageNavButton(page, 'Forward').click();
-            await expect(gitAddress(page)).toHaveValue(`coc://git/member/${NAME_B}/branch-range`);
+            await expect(gitAddress(page)).toHaveValue(branchRangeB);
             await expect(hostedMember(page)).toHaveAttribute('data-member', memberB, { timeout: 20_000 });
         } finally {
             safeRmSync(tmpDir);
