@@ -1,7 +1,7 @@
 /**
- * Destructive/data-movement operations: storage stats preview, data wipe,
- * full export, and import (preview + execute). Wipe and import are guarded by
- * one-time confirmation tokens and broadcast a WebSocket event on success.
+ * Full data export and import (preview + execute) as file transfers. Import is
+ * guarded by a one-time confirmation token and broadcasts a WebSocket event on
+ * success. Stats and wipe are AdminService (/rpc).
  */
 
 import * as url from 'url';
@@ -9,84 +9,19 @@ import { parseBody, sendJSON } from '../core/api-handler';
 import { badRequest, forbidden, handleAPIError, invalidJSON } from '../errors';
 import { exportAllData } from '../storage/data-exporter';
 import { importData } from '../storage/data-importer';
-import { DataWiper } from '../storage/data-wiper';
 import type { CoCExportPayload, ImportMode } from '../storage/export-import-types';
 import { validateExportPayload } from '../storage/export-import-types';
-import type { ProcessWebSocketServer } from '../streaming/websocket';
 import type { Route } from '../types';
+import type { AdminDataOps } from './admin-data-ops';
 import type { AdminRouteOptions } from './admin-route-types';
 import { TokenManager } from './token-manager';
 
-export function registerDataRoutes(routes: Route[], options: AdminRouteOptions): void {
-    const { store, dataDir, getWsServer, configFunctions } = options;
-    const wiper = new DataWiper(dataDir, store, options.beforeDataWipe);
+export function registerDataRoutes(routes: Route[], options: AdminRouteOptions, ops: AdminDataOps): void {
+    const { store, dataDir, configFunctions } = options;
+    const { wiper, broadcast } = ops;
 
-    // Route-scoped token managers — isolated per server instance; TTL configurable for tests.
-    const routeWipeTokenMgr = new TokenManager(options.tokenTtlMs);
+    // Route-scoped token manager — isolated per server instance; TTL configurable for tests.
     const routeImportTokenMgr = new TokenManager(options.tokenTtlMs);
-
-    /** Broadcast an admin data event to all connected WebSocket clients. */
-    const broadcast = (event: Record<string, unknown>): void => {
-        const wsServer: ProcessWebSocketServer | undefined = getWsServer?.();
-        if (wsServer) {
-            // eslint-disable-next-line @typescript-eslint/no-explicit-any
-            wsServer.broadcastProcessEvent(event as any);
-        }
-    };
-
-    // ------------------------------------------------------------------
-    // GET /api/admin/data/wipe-token — Generate a wipe confirmation token
-    // ------------------------------------------------------------------
-    routes.push({
-        method: 'GET',
-        pattern: '/api/admin/data/wipe-token',
-        handler: async (_req, res) => {
-            const wt = routeWipeTokenMgr.generate();
-            sendJSON(res, 200, {
-                token: wt.token,
-                expiresIn: routeWipeTokenMgr.ttl / 1000,
-            });
-        },
-    });
-
-    // ------------------------------------------------------------------
-    // GET /api/admin/data/stats — Get storage statistics (dry-run preview)
-    // ------------------------------------------------------------------
-    routes.push({
-        method: 'GET',
-        pattern: '/api/admin/data/stats',
-        handler: async (req, res) => {
-            const summary = await wiper.getDryRunSummary();
-            sendJSON(res, 200, summary);
-        },
-    });
-
-    // ------------------------------------------------------------------
-    // DELETE /api/admin/data — Wipe all runtime data
-    // ------------------------------------------------------------------
-    routes.push({
-        method: 'DELETE',
-        pattern: '/api/admin/data',
-        handler: async (req, res) => {
-            const parsed = url.parse(req.url || '/', true);
-            const confirmToken = typeof parsed.query.confirm === 'string' ? parsed.query.confirm : '';
-
-            if (!confirmToken) {
-                return handleAPIError(res, badRequest('Missing confirmation token. GET /api/admin/data/wipe-token first.'));
-            }
-
-            if (!routeWipeTokenMgr.validate(confirmToken)) {
-                return handleAPIError(res, forbidden('Invalid or expired confirmation token'));
-            }
-
-            const result = await wiper.wipeData();
-
-            // Broadcast wipe event to all WebSocket clients
-            broadcast({ type: 'data-wiped', timestamp: Date.now() });
-
-            sendJSON(res, 200, result);
-        },
-    });
 
     // ------------------------------------------------------------------
     // GET /api/admin/export — Download full export as JSON attachment

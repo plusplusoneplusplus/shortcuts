@@ -2,7 +2,6 @@ import type { ChatStyle } from './common';
 
 export type AdminOutputFormat = 'table' | 'json' | 'csv' | 'markdown';
 export type AdminImportMode = 'replace' | 'merge';
-export type AdminStorageBackend = 'file' | 'sqlite';
 export type AdminConcreteAgentProvider = 'copilot' | 'codex' | 'claude' | 'opencode' | 'freehand';
 export type AdminDefaultProvider = AdminConcreteAgentProvider;
 
@@ -24,23 +23,6 @@ export interface AdminAutoProviderRoutingConfig {
 export interface AdminTokenResponse {
   token: string;
   expiresIn: number;
-}
-
-export interface AdminDataStatsResponse {
-  processCount?: number;
-  processes?: number;
-  totalBytes?: number;
-  diskUsage?: number;
-  deletedProcesses?: number;
-  deletedWorkspaces?: number;
-  deletedQueues?: number;
-  deletedSchedules?: number;
-  deletedGitOps?: number;
-  deletedRepoPreferences?: number;
-  deletedPreferences?: boolean;
-  preservedFiles?: string[];
-  errors?: string[];
-  [key: string]: unknown;
 }
 
 export interface AdminResolvedConfig {
@@ -327,11 +309,6 @@ export interface RuntimeDashboardConfig {
   bindAddress?: string;
 }
 
-export interface AdminVersionResponse {
-  version: string;
-  commit: string;
-}
-
 export interface AdminImportPreviewResponse {
   valid: boolean;
   error?: string;
@@ -354,32 +331,6 @@ export interface AdminImportResponse {
   importedRepoPreferenceFiles: number;
   errors: string[];
   [key: string]: unknown;
-}
-
-export interface AdminWipeResponse {
-  deletedProcesses: number;
-  deletedWorkspaces: number;
-  deletedQueues: number;
-  deletedSchedules: number;
-  deletedGitOps: number;
-  deletedRepoPreferences: number;
-  deletedPreferences: boolean;
-  preservedFiles: string[];
-  errors: string[];
-  [key: string]: unknown;
-}
-
-export interface AdminRestartResponse {
-  message: string;
-}
-
-export interface AdminStorageStatusResponse {
-  backend: AdminStorageBackend;
-  stats: {
-    processes: number;
-    workspaces: number;
-  };
-  dbPath?: string;
 }
 
 // ── Agent Providers types ──────────────────────────────────────────

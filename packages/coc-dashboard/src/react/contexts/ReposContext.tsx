@@ -53,6 +53,7 @@ import {
 } from '../repos/cloneIdentity';
 import { registerLocalWorkspaceIds, setActiveCloneForRouting } from '../repos/cloneRegistry';
 import { getCocClientFor } from '../api/cocClient';
+import { getServerInfo } from '../api/server';
 import { workspaceReadSource } from '../api/workspaceReads';
 import { useRepoGroupAggregatedChatsEnabled } from '../hooks/feature-flags/useRepoGroupAggregatedChatsEnabled';
 import { RepoGroupBadgeFeed, type RepoGroupUnreadBadge } from '../repos/RepoGroupBadgeFeed';
@@ -149,7 +150,7 @@ export function ReposProvider({ children }: { children: ReactNode }) {
             controller.abort();
             console.warn('Could not observe dashboard page-origin identity: timed out');
         }, 5000);
-        void getCocClientFor().health.get({ signal: controller.signal }).then(health => {
+        void getServerInfo(getCocClientFor(), { signal: controller.signal }).then(health => {
             if (controller.signal.aborted) return;
             const identity = health?.serverIdentity;
             if (typeof identity === 'string' && identity.trim().length > 0 && identity.length <= 512) {

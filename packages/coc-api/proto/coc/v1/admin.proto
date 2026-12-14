@@ -12,6 +12,12 @@ service AdminService {
   rpc ListLogs(ListLogsRequest) returns (ListLogsResponse);
   // RestartServer restarts this CoC process; the call answers before it goes.
   rpc RestartServer(RestartServerRequest) returns (RestartServerResponse);
+  // GetDataStats sizes the server's runtime data: what WipeData would delete,
+  // and the storage backend it lives in.
+  rpc GetDataStats(GetDataStatsRequest) returns (GetDataStatsResponse);
+  // WipeData deletes all runtime data (chats, workspaces, queues, schedules,
+  // git ops, preferences). Config files are kept.
+  rpc WipeData(WipeDataRequest) returns (WipeDataResponse);
 }
 
 enum LogLevel {
@@ -55,3 +61,34 @@ message ListLogsResponse {
 message RestartServerRequest {}
 
 message RestartServerResponse {}
+
+message GetDataStatsRequest {}
+
+message DataStats {
+  int64 processes = 1;
+  int64 workspaces = 2;
+  int64 queues = 3;
+  int64 schedules = 4;
+  int64 git_ops = 5;
+  int64 repo_preferences = 6;
+  bool preferences = 7;
+  // Files that WipeData leaves in place.
+  repeated string preserved_files = 8;
+  repeated string errors = 9;
+}
+
+message GetDataStatsResponse {
+  // What WipeData would delete now.
+  DataStats stats = 1;
+  // Storage backend, for example "sqlite".
+  string backend = 2;
+  // Path of the database file, when it exists.
+  string db_path = 3;
+}
+
+message WipeDataRequest {}
+
+message WipeDataResponse {
+  // What was deleted.
+  DataStats deleted = 1;
+}

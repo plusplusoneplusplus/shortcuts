@@ -82,6 +82,7 @@ import { DataOperationsPanel } from './DataOperationsPanel';
 import { PluginsPanel } from './plugins/PluginsPanel';
 import { VoiceModelsCard } from './VoiceModelsCard';
 import { ServerRuntimePanel } from './ServerRuntimePanel';
+import { adminApi, getServerInfo } from '../api/server';
 import { getServerConfig, getUserPreferences } from '../api/settings';
 
 // Re-exported so existing consumers (e.g. AdminPanel.nav.test) keep importing
@@ -323,7 +324,7 @@ export function AdminPanel() {
     // code 75 expecting an external supervisor to re-fork it, but coc-desktop has
     // no such supervisor, so the server never comes back. Hide the restart
     // controls there until a desktop-side supervisor is wired up. The plumbing
-    // (handleRestart / admin.restart) stays intact for the web/CLI-served path.
+    // (handleRestart / AdminService.RestartServer) stays intact for the web/CLI-served path.
     const isDesktop = isDesktopShell();
 
     // Version info
@@ -340,11 +341,8 @@ export function AdminPanel() {
     const loadStats = useCallback(async () => {
         setStatsLoading(true);
         try {
-            const data = await adminServer.client.admin.getDataStats();
-            setStats({
-                processCount: data.processCount ?? data.processes ?? null,
-                totalBytes: data.totalBytes ?? data.diskUsage ?? null,
-            });
+            const data = await adminApi(adminServer.client).getDataStats();
+            setStats({ processCount: data.processes, totalBytes: null });
         } catch {
             setStats(null);
         } finally {
@@ -390,8 +388,8 @@ export function AdminPanel() {
         loadStats();
         loadConfig();
         loadPreferences();
-        adminServer.client.admin.getVersion()
-            .then(data => { if (data) setVersionInfo(data); })
+        getServerInfo(adminServer.client)
+            .then(info => { if (info.version) setVersionInfo({ version: info.version, commit: info.commit ?? '' }); })
             .catch(() => { });
     }, [adminServer, loadStats, loadConfig, loadPreferences]);
 

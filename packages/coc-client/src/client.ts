@@ -1,4 +1,4 @@
-import { AdminClient, ArtifactsClient, CanvasesClient, ExplorerClient, GitClient, HealthClient, LanguageServersClient, MemoryClient, NotesClient, PreferencesClient, ProcessesClient, PullRequestsClient, QueueClient, SchedulesClient, ServersClient, SyncClient, TasksClient, WorkItemsClient, WorkspacesClient } from './domains';
+import { AdminClient, ArtifactsClient, CanvasesClient, ExplorerClient, GitClient, LanguageServersClient, MemoryClient, NotesClient, PreferencesClient, ProcessesClient, PullRequestsClient, QueueClient, SchedulesClient, ServersClient, SyncClient, TasksClient, WorkItemsClient, WorkspacesClient } from './domains';
 import { HttpTransport, normalizeOptions } from './http';
 import { EventsClient } from './realtime';
 import type { CocClientOptions, CocRequestOptions, NormalizedCocClientOptions } from './types';
@@ -10,7 +10,6 @@ export class CocClient {
   readonly canvases: CanvasesClient;
   readonly explorer: ExplorerClient;
   readonly git: GitClient;
-  readonly health: HealthClient;
   readonly languageServers: LanguageServersClient;
   readonly memory: MemoryClient;
   readonly notes: NotesClient;
@@ -37,7 +36,6 @@ export class CocClient {
     this.canvases = new CanvasesClient(this.transport);
     this.explorer = new ExplorerClient(this.transport);
     this.git = new GitClient(this.transport);
-    this.health = new HealthClient(this.transport);
     this.languageServers = new LanguageServersClient(this.transport);
     this.memory = new MemoryClient(this.transport);
     this.notes = new NotesClient(this.transport);

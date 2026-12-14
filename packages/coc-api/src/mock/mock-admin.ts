@@ -1,7 +1,7 @@
 import { clone, create } from '@bufbuild/protobuf';
 import { timestampDate, timestampFromDate } from '@bufbuild/protobuf/wkt';
 import type { ServiceImpl } from '@connectrpc/connect';
-import { AdminService, LogEntrySchema, LogLevel, type LogEntry } from '../gen/coc/v1/admin_pb';
+import { AdminService, DataStatsSchema, LogEntrySchema, LogLevel, type LogEntry } from '../gen/coc/v1/admin_pb';
 
 export function defaultMockLogs(): LogEntry[] {
     const start = Date.parse('2026-12-13T06:00:00.000Z');
@@ -13,8 +13,20 @@ export function defaultMockLogs(): LogEntry[] {
     })).reverse();
 }
 
+/** Mock runtime data sizes: what WipeData deletes, then nothing until restart. */
+const MOCK_DATA = { processes: 12n, workspaces: 3n, queues: 2n, schedules: 1n, gitOps: 4n, repoPreferences: 3n, preferences: true };
+const NO_DATA = { processes: 0n, workspaces: 0n, queues: 0n, schedules: 0n, gitOps: 0n, repoPreferences: 0n, preferences: false };
+
 export function createMockAdminService(logs: LogEntry[]): ServiceImpl<typeof AdminService> {
+    let wiped = false;
+    const stats = () => create(DataStatsSchema, { ...(wiped ? NO_DATA : MOCK_DATA), preservedFiles: ['config.yaml'] });
     return {
+        getDataStats: () => ({ stats: stats(), backend: 'sqlite', dbPath: '/mock/.coc/processes.db' }),
+        wipeData: () => {
+            const deleted = stats();
+            wiped = true;
+            return { deleted };
+        },
         listLogs: (req) => {
             const query = req.query.toLowerCase();
             const before = req.before ? timestampDate(req.before).getTime() : Infinity;

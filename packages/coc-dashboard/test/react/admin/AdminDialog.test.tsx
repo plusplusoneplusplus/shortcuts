@@ -180,7 +180,10 @@ it('opening tier configuration does not write onboarding or configuration settin
     const fetchMock = vi.mocked(fetch);
     const view = renderWithProviders(<AdminDialog open onClose={vi.fn()} />);
     await waitFor(() => expect(fetchMock).toHaveBeenCalled());
-    expect(fetchMock.mock.calls.every(([, options]) => (options?.method ?? 'GET') === 'GET')).toBe(true);
+    // Reads only: REST GETs, or Get*/List* RPCs (Connect unary calls are POSTs).
+    const isRead = ([url, options]: Parameters<typeof fetch>) =>
+        (options?.method ?? 'GET') === 'GET' || /\/rpc\/coc\.v1\.\w+\/(Get|List)\w*$/.test(String(url));
+    expect(fetchMock.mock.calls.every(isRead)).toBe(true);
     view.unmount();
     window.location.hash = '';
 });

@@ -22,7 +22,7 @@ import { getOrCreateServerIdentity } from './servers/server-identity';
 import { registerAllRoutes } from './routes/index';
 import { ProcessWebSocketServer, toProcessSummary } from './streaming/websocket';
 import { generateDashboardHtml } from './spa';
-import { getBundleETag } from './spa/html-template';
+import { getBundleETag, getDashboardBuildId } from './spa/html-template';
 import { generateIconSvg } from './spa/icon-template';
 import { DASHBOARD_DIST_DIR } from './spa/dashboard-dist';
 import type { ExecutionServerOptions, ExecutionServer, ServerCloseOptions } from './types';
@@ -1037,6 +1037,8 @@ export async function createExecutionServer(options: ExecutionServerOptions = {}
             usageLimitAutoRetry: () => runtimeConfigService.config.chat?.usageLimitAutoRetry ?? true,
             dataDir,
             configFilePath: () => runtimeConfigService.configPath,
+            dashboardBuild: getDashboardBuildId,
+            chatCount: () => store.getProcessCount(),
             stats: rpcDeps.stats,
         });
         const projectRpc = registerProjectService(router, rpcDeps.projects);
@@ -1053,7 +1055,7 @@ export async function createExecutionServer(options: ExecutionServerOptions = {}
         registerWorkItemService(router, { getLocalBaseUrl: () => localBaseUrl, myWork: createMyWorkOps(dataDir) });
         registerSandboxService(router, { getLocalBaseUrl: () => localBaseUrl });
         registerRemoteServerService(router, { getLocalBaseUrl: () => localBaseUrl });
-        registerAdminService(router, { getLocalBaseUrl: () => localBaseUrl });
+        registerAdminService(router, { getLocalBaseUrl: () => localBaseUrl, admin: rpcDeps.admin });
         registerSettingService(router, { ...rpcDeps.preferences, runtimeConfig: runtimeConfigService });
         registerExtensionService(router, rpcDeps.extensions);
         registerEnvironmentService(router, { dataDir, store, onProjectChanged: rpcDeps.projects.onProjectChanged });
@@ -1359,9 +1361,9 @@ export type { CoCExportPayload, ImportOptions } from './storage/export-import-ty
 export { EXPORT_SCHEMA_VERSION, validateExportPayload } from './storage/export-import-types';
 
 // Admin & tokens
-export { registerAdminRoutes, resetWipeToken, getBuiltInPrompts } from './admin/admin-handler';
+export { registerAdminRoutes, getBuiltInPrompts } from './admin/admin-handler';
 export type { AdminRouteOptions, BuiltInPrompt } from './admin/admin-handler';
-export { generateImportToken, generateWipeToken, importTokenManager, resetImportToken, wipeTokenManager, validateImportToken, validateWipeToken, TOKEN_EXPIRY_MS, TokenManager } from './admin/admin-handler';
+export { generateImportToken, importTokenManager, resetImportToken, validateImportToken, TOKEN_EXPIRY_MS, TokenManager } from './admin/admin-handler';
 
 // Scheduling
 export { ScheduleYamlPersistence } from './schedule/schedule-yaml-persistence';

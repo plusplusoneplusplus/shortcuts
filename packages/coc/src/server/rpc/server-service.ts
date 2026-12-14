@@ -25,8 +25,22 @@ export interface ServerServiceDeps {
     dataDir?: string;
     /** The config file SettingService writes at SERVER scope. */
     configFilePath?: () => string;
+    /** Content hash of the dashboard bundle served now. */
+    dashboardBuild?: () => string;
+    /** Number of chats (processes) in the store. */
+    chatCount?: () => Promise<number>;
     /** Token usage and turn performance aggregates. */
     stats?: StatsOps;
+}
+
+/** The commit this build was made from ("dev" when build-info.ts was not generated). */
+export function readBuildCommit(): string {
+    try {
+        const info = require('../core/build-info');
+        return typeof info.BUILD_COMMIT === 'string' ? info.BUILD_COMMIT : 'dev';
+    } catch {
+        return 'dev';
+    }
 }
 
 const timestampOf = (iso: string) => {
@@ -99,7 +113,8 @@ export function toTurnPerformanceResponse(r: TurnPerformanceStatsResponse): Mess
 
 export function registerServerService(router: ConnectRouter, deps: ServerServiceDeps): void {
     router.service(ServerService, {
-        getServer() {
+        async getServer() {
+            const chatCount = await deps.chatCount?.() ?? 0;
             return create(GetServerResponseSchema, {
                 server: create(ServerSchema, {
                     name: deps.getName(),
@@ -111,6 +126,9 @@ export function registerServerService(router: ConnectRouter, deps: ServerService
                     dataDir: deps.dataDir ?? '',
                     configFilePath: deps.configFilePath?.() ?? '',
                     methods: servedMethods(router),
+                    dashboardBuild: deps.dashboardBuild?.() ?? '',
+                    chatCount: BigInt(chatCount),
+                    commit: readBuildCommit(),
                 }),
             });
         },
