@@ -23,6 +23,7 @@ import type { ChatPullRequests } from './chat-pull-requests';
 import { ChatUpdateError, type ChatUpdates } from '../processes/chat-updates';
 import type { ChatActions } from '../processes/chat-actions';
 import type { SkillOps } from '../skills/skill-ops';
+import { listChatGroups, listRecentPrompts, type ChatGroupSource, type RecentPromptsStore } from './chat-groups';
 import type { PromptSuggestionOps } from '../processes/prompt-suggestion-ops';
 
 export interface ChatServiceDeps {
@@ -46,6 +47,8 @@ export interface ChatServiceDeps {
     chatSettings?: ChatSettingsOps;
     /** Skills for ListCommands; it lists only the built-in commands without it. */
     skills?: Pick<SkillOps, 'list'>;
+    /** Run groups for ListChatGroups; none listed without it. */
+    chatGroups?: ChatGroupSource;
     /** Inline prompt completion for CompletePrompt; it answers no completion without it. */
     promptSuggestions?: PromptSuggestionOps;
 }
@@ -800,6 +803,14 @@ export function registerChatService(router: ConnectRouter, deps: ChatServiceDeps
         async listCommands(req) {
             const repoId = req.chatId ? (await load(req.chatId)).chat.repoId : req.repoId;
             return { commands: commandsFor(deps.skills ? await deps.skills.list(repoId, false) : []) };
+        },
+
+        async listRecentPrompts(req) {
+            return { prompts: listRecentPrompts(store as RecentPromptsStore, req.projectId, req.limit) };
+        },
+
+        async listChatGroups(req) {
+            return { groups: listChatGroups(deps.chatGroups, workspaceFor(req.projectId), req.type, req.includeHidden) };
         },
 
         async completePrompt(req) {

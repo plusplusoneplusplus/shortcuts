@@ -249,6 +249,14 @@ create/post/cancel engine in `send-to-conversation-tool.ts` (internal names keep
   `GET /api/sandboxes?origin=` listing (sender-only, local or remote alike); each newly finished
   run of the linked chat (key: its status and `endTime`), or a failed start, is read
   (`GET /api/processes/:id?turnsLimit=4` on a remote) and handed to `sandboxes/thread-run-reports.ts`.
+  The result read must match the listed terminal status and end time. Summaries use the latest
+  request's last eligible assistant response, taking only timeline text after its last tool or
+  steering boundary. Streaming, interrupted, historical and display-only output is excluded;
+  tool-only or missing final text yields an empty summary, with failed-run errors kept separately.
+  Failed or mismatched reads retry three times per listed run, with the count retained across
+  restarts. Exhausted reads report that run's listing preview (empty when absent), preserving its
+  terminal outcome and receipt and noting that the final reply could not be verified. A new run
+  gets a fresh read budget; a successful read never substitutes a preview for missing final text.
   That queues one turn in the parent via `deliverOnce` with a receipt hashed from the exact
   parent, link, chat and run (`THREAD_RESULT_INSTRUCTIONS` + `THREAD_RESULT_PREFIX` + JSON; links
   built from the owning server identity; the dashboard shows it as "Result from ‹thread›").
