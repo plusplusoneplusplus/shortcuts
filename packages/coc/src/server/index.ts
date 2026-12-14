@@ -85,6 +85,7 @@ import { registerDocumentService } from './rpc/document-service';
 import { registerChatService } from './rpc/chat-service';
 import { createChatPullRequests } from './rpc/chat-pull-requests';
 import { registerAutomationService } from './rpc/automation-service';
+import { createChatAutomations } from './rpc/chat-automations';
 import { registerRepoService } from './rpc/repo-service';
 import { registerGitService } from './rpc/git-service';
 import { originIdResolver, registerPullRequestService } from './rpc/pull-request-service';
@@ -96,6 +97,7 @@ import { registerAdminService } from './rpc/admin-service';
 import { registerSettingService } from './rpc/setting-service';
 import { registerPluginService } from './rpc/plugin-service';
 import { registerEnvironmentService } from './rpc/environment-service';
+import { registerCommentService } from './rpc/comment-service';
 import { registerProjectService } from './rpc/project-service';
 import { registerProviderService } from './rpc/provider-service';
 import { gitInfoCache } from './git/git-info-cache';
@@ -1038,13 +1040,14 @@ export async function createExecutionServer(options: ExecutionServerOptions = {}
         registerProjectService(router, rpcDeps.projects);
         registerChatService(router, { dataDir, store, getLocalBaseUrl: () => localBaseUrl, pullRequests: createChatPullRequests({ store, dataDir }), chatUpdates: rpcDeps.chatUpdates, chatActions: rpcDeps.chatActions });
         registerDocumentService(router, { store, getLocalBaseUrl: () => localBaseUrl });
-        registerAutomationService(router, { dataDir, store, manager: scheduleManager });
+        registerAutomationService(router, { dataDir, store, manager: scheduleManager, chats: createChatAutomations(rpcDeps.chatAutomations) });
         registerMessagingService(router, teamsChats);
         registerRepoService(router, { getLocalBaseUrl: () => localBaseUrl });
         registerGitService(router, { getLocalBaseUrl: () => localBaseUrl, store, dataDir, getWsServer: () => wsServer, notesGitTimerManager });
         registerPullRequestService(router, {
             getLocalBaseUrl: () => localBaseUrl,
             resolveOriginId: originIdResolver(repoTreeService, store),
+            actions: rpcDeps.pullRequestActions,
         });
         registerWorkItemService(router, { getLocalBaseUrl: () => localBaseUrl });
         registerSkillService(router, { getLocalBaseUrl: () => localBaseUrl });
@@ -1054,6 +1057,7 @@ export async function createExecutionServer(options: ExecutionServerOptions = {}
         registerSettingService(router, { ...rpcDeps.preferences, runtimeConfig: runtimeConfigService });
         registerPluginService(router, { getLocalBaseUrl: () => localBaseUrl });
         registerEnvironmentService(router, { dataDir, store, onProjectChanged: rpcDeps.projects.onProjectChanged });
+        registerCommentService(router, rpcDeps.comments);
         registerDeviceService(router, {
             dataDir,
             getPort: () => Number(new URL(localBaseUrl).port) || port,
@@ -1371,8 +1375,8 @@ export { ScheduleManager, validateCronExpression, nextCronTime, describeCron } f
 export type { ScheduleEntry, ScheduleRunRecord, ScheduleStatus, ScheduleOnFailure, ScheduleChangeEvent } from './schedule/schedule-manager';
 
 // Crons
-export { CronStore, CronExecutor, registerCronRoutes } from './cron';
-export type { CronEntry, CronStatus, CronChangeEvent, CronEventEmit, CronExecutorDeps, CronRouteContext } from './cron';
+export { CronStore, CronExecutor } from './cron';
+export type { CronEntry, CronStatus, CronChangeEvent, CronEventEmit, CronExecutorDeps, CronOpsContext } from './cron';
 export { createCronInfrastructure } from './infrastructure/cron-infrastructure';
 export type { CronInfrastructure, CronInfrastructureOptions } from './infrastructure/cron-infrastructure';
 
@@ -1384,7 +1388,7 @@ export type { TaskRootInfo, TaskRootOptions } from './tasks/task-root-resolver';
 export { createTaskCommentKind, TaskCommentsManager } from './tasks/comments/task-comments-handler';
 export type { TaskComment, CommentAnchor } from './tasks/comments/task-comments-handler';
 export { createDiffCommentKind, DiffCommentsManager } from './tasks/comments/diff-comments-handler';
-export { registerCommentRoutes } from './comments/comment-routes';
+export { createCommentOps } from './comments/comment-ops';
 
 // Preferences
 export { registerPreferencesRoutes, readPreferences, writePreferences, validatePreferences } from './preferences-handler';

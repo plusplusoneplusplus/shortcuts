@@ -141,10 +141,10 @@ See the [native batching contract](../../../../packages/coc-native/AGENTS.md#fil
 Core `git::patch_store` provides scoped bounded snapshots and shared in-flight processing. Host revisions key resolved object IDs; working-tree snapshots fingerprint fresh Git batches. Host admission binds execution options to ticket cancellation; host and supplied reads share snapshot finalization with per-read truncation and final generation checks. Single-use requests capture generations before I/O/dispatch. Individual cancellation and refresh/disposal stop direct host Git children; live waiters retry cancelled owners' failed computation. Forge `LocalPatchOptions.signal` cancels one request and its WSL transport, preserving the caller's abort reason. Unsent WSL validity polling observes revocation; tickets, listeners and timers retire on every outcome.
 
 `coc-native`'s `build` is TypeScript-only; `build:native` requires Rust and generates
-the committed bindings, N-API addon and symbol-server executable. The `rust/skiff` crate builds `skiff` with the platform backend under
+the committed bindings, N-API addon and symbol-server executable. The `skiff` crate (submodule `sdks/skiff`, repo plusplusoneplusplus/skiff) builds `skiff` with the platform backend under
 `src/windows`, `src/macos`, or `src/linux`; Linux reports unavailable pending WebKitGTK.
 Windows x64 uses WebView2 with a statically linked loader; macOS uses WKWebView.
-The crate includes a library for shared browser contracts; `default-features = false` excludes native engine dependencies. Its manifest is independent of workspace metadata. Build scripts ship `skiff.<triple>[.exe]` artifacts.
+The crate includes a library for shared browser contracts; `default-features = false` excludes native engine dependencies. It has its own lockfile and CI; the build scripts build it into `rust/target` and ship `skiff.<triple>[.exe]` artifacts.
 Native builds retain Cargo artifacts and napi-rs's per-crate declaration cache.
 Bindings are written only when their contents change. Native build journal handling
 and recovery follow the [native contracts](../../../../packages/coc-native/AGENTS.md).

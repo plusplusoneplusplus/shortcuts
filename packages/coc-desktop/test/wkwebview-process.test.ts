@@ -10,7 +10,7 @@ import { BrowserControlPage } from '../src/browser-control-page';
 import { WkWebViewBrowserControl } from '../src/wkwebview-browser-control';
 import { WkWebViewProcess } from '../src/wkwebview-process';
 
-// An explicit path, else `cargo build -p skiff`, else the binary `build:native` stages (CI's artifact).
+// An explicit path, else the debug skiff build in coc-native/rust/target, else the binary `build:native` stages (CI's artifact).
 const binary = process.env.COC_WKWEBVIEW_PATH || [
     path.resolve(__dirname, '../../coc-native/rust/target/debug/skiff'),
     path.resolve(__dirname, `../../coc-native/skiff.darwin-${process.arch}`),

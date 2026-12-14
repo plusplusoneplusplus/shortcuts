@@ -12,6 +12,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import type { Canvas, CanvasComment, CocClient, UpdateCanvasCommentRequest } from '@plusplusoneplusplus/coc-client';
 import { buildAskAiPrompt, buildCommentsMessage } from '../canvas-panel-model';
+import { commentsApi } from '../../../api/comments';
 
 export interface UseCanvasCommentsOptions {
     client: CocClient;
@@ -71,7 +72,7 @@ export function useCanvasComments({
     useEffect(() => {
         if (loadNonce === 0) return;
         let cancelled = false;
-        client.comments.list(workspaceId, 'artifact', canvasId)
+        commentsApi(client).list(workspaceId, 'artifact', canvasId)
             .then(loaded => { if (!cancelled && ownerRef.current === owner) setComments(loaded); })
             .catch(() => { /* comments are best-effort */ });
         return () => { cancelled = true; };
@@ -98,7 +99,7 @@ export function useCanvasComments({
     const submitComment = useCallback(async () => {
         if (!commentAnchor || !commentDraft.trim()) return;
         try {
-            const comment = await client.comments.create(workspaceId, 'artifact', canvasId, {
+            const comment = await commentsApi(client).create(workspaceId, 'artifact', canvasId, {
                 selectedText: commentAnchor,
                 comment: commentDraft.trim(),
             });
@@ -111,7 +112,7 @@ export function useCanvasComments({
 
     const deleteComment = useCallback(async (commentId: string) => {
         try {
-            await client.comments.delete(workspaceId, 'artifact', canvasId, commentId);
+            await commentsApi(client).delete(workspaceId, 'artifact', canvasId, commentId);
             if (ownerRef.current !== owner) return;
             setComments(prev => prev.filter(c => c.id !== commentId));
         } catch { /* keep the comment on failure */ }
@@ -119,7 +120,7 @@ export function useCanvasComments({
 
     const updateComment = useCallback(async (commentId: string, request: UpdateCanvasCommentRequest) => {
         try {
-            const updated = await client.comments.update(workspaceId, 'artifact', canvasId, commentId, request);
+            const updated = await commentsApi(client).update(workspaceId, 'artifact', canvasId, commentId, request);
             if (ownerRef.current !== owner) return;
             setComments(prev => prev.map(c => c.id === commentId ? updated : c));
         } catch { /* keep the comment as it was on failure */ }
@@ -127,7 +128,7 @@ export function useCanvasComments({
 
     const replyToComment = useCallback(async (commentId: string, text: string) => {
         try {
-            const reply = await client.comments.addReply(workspaceId, 'artifact', canvasId, commentId, { text, author: 'You' });
+            const reply = await commentsApi(client).addReply(workspaceId, 'artifact', canvasId, commentId, { text, author: 'You' });
             if (ownerRef.current !== owner) return;
             setComments(prev => prev.map(c => c.id === commentId ? { ...c, replies: [...(c.replies ?? []), reply] } : c));
         } catch { /* the reply box keeps nothing on failure; the user can retry */ }
@@ -142,7 +143,7 @@ export function useCanvasComments({
         try {
             await onSendToAi(buildCommentsMessage(current, openComments));
             const updates = await Promise.all(openComments.map(c =>
-                client.comments.update(workspaceId, 'artifact', canvasId, c.id, { status: 'sent' }).catch(() => null),
+                commentsApi(client).update(workspaceId, 'artifact', canvasId, c.id, { status: 'sent' }).catch(() => null),
             ));
             if (ownerRef.current !== owner) return;
             setComments(prev => prev.map(c => updates.find(u => u?.id === c.id) ?? c));

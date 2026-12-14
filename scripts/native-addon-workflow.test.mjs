@@ -105,17 +105,15 @@ test("every job that spawns the symbols language server restores its executable 
     }
 });
 
-// The WKWebView helper is macOS-only and spawned. CI lints and tests the crate,
-// builds the debug binary the real-helper suite spawns, ships both darwin
-// arches, and runs the real-WKWebView e2e with the helper made executable again.
-test("macOS CI builds, tests and runs the real WKWebView helper", () => {
+// The WKWebView helper is macOS-only and spawned. Its crate is tested in its
+// own repo (submodule sdks/skiff); CI builds the debug binary the real-helper
+// suite spawns, ships both darwin arches, and runs the real-WKWebView e2e with
+// the helper made executable again.
+test("macOS CI builds and runs the real WKWebView helper", () => {
     const native = jobBlock(ci, "coc-native");
     const checks = jobBlock(ci, "native-rust-checks");
-    for (const command of ["cargo clippy --locked", "cargo test --locked"]) {
-        assert.match(checks, new RegExp(`${command} --manifest-path "\\$manifest" -p skiff`),
-            `native-rust-checks must run ${command} for skiff`);
-    }
-    const debugBuild = native.indexOf("cargo build --locked --manifest-path packages/coc-native/rust/Cargo.toml -p skiff\n");
+    assert.doesNotMatch(checks, /-p skiff\b|skiff\/Cargo\.toml/, "skiff's lint and tests run in its own repo");
+    const debugBuild = native.indexOf("cargo build --locked --manifest-path packages/coc-native/sdks/skiff/Cargo.toml --target-dir packages/coc-native/rust/target\n");
     assert.ok(debugBuild >= 0 && debugBuild < native.indexOf("npm run test:run -w packages/coc-native"),
         "the debug helper must exist before the real-helper suite");
     assert.match(native, /CARGO_BUILD_TARGET=x86_64-apple-darwin node scripts\/build-wkwebview\.mjs/);
@@ -416,7 +414,7 @@ test('the coc-native TypeScript build stays free of the Rust toolchain', () => {
 // that builds and caches apart from the main addon.
 test('native SDKs are submodules linked into their own addon, tested in their own repos', () => {
     const modules = readFileSync(new URL('../.gitmodules', import.meta.url), 'utf8');
-    for (const repo of ['auth-sdk', 'messaging-sdk']) {
+    for (const repo of ['auth-sdk', 'messaging-sdk', 'skiff']) {
         assert.ok(modules.includes(`path = packages/coc-native/sdks/${repo}\n`), `${repo} submodule path`);
         assert.ok(modules.includes(`url = https://github.com/plusplusoneplusplus/${repo}.git`), `${repo} submodule url`);
     }
@@ -424,11 +422,11 @@ test('native SDKs are submodules linked into their own addon, tested in their ow
         assert.ok(!modules.includes(`sdks/${old}`), `${old} merged into messaging-sdk`);
     }
     const rustRoot = new URL('../packages/coc-native/rust/', import.meta.url);
-    for (const gone of ['auth', 'teams', 'whatsapp', 'messaging-connector']) {
+    for (const gone of ['auth', 'teams', 'whatsapp', 'messaging-connector', 'skiff']) {
         assert.equal(existsSync(new URL(`${gone}/Cargo.toml`, rustRoot)), false, `${gone} moved to its own repo`);
     }
     const workspace = readFileSync(new URL('Cargo.toml', rustRoot), 'utf8');
-    assert.match(workspace, /^members = \["base", "core", "lsp", "napi", "skiff"\]$/m);
+    assert.match(workspace, /^members = \["base", "core", "lsp", "napi"\]$/m);
     assert.doesNotMatch(workspace, /sdks|auth-sdk/, 'the main addon no longer builds the SDKs');
     const mainAddon = readFileSync(new URL('napi/Cargo.toml', rustRoot), 'utf8');
     assert.doesNotMatch(mainAddon, /sdks\/|^(auth|teams|whatsapp|messaging-connector) = /m);
@@ -462,7 +460,10 @@ test('native SDKs are submodules linked into their own addon, tested in their ow
     const main = caches.find((step) => step.id === 'native-cache');
     const sdks = caches.find((step) => step.id === 'sdks-cache');
     assert.ok(main && sdks);
-    assert.doesNotMatch(main.with.key, /sdks/, 'an SDK bump does not rebuild the main addon');
+    assert.doesNotMatch(main.with.key, /sdks\/(?!skiff\/)/, 'an SDK bump does not rebuild the main addon');
+    // The skiff helper is built and cached with the main binaries, not the SDK addon.
+    assert.match(main.with.key, /'packages\/coc-native\/sdks\/skiff\/\*\*'/);
+    assert.match(sdks.with.key, /'!packages\/coc-native\/sdks\/skiff\/\*\*'/);
     assert.ok(!main.with.path.split('\n').includes('packages/coc-native/*.node'), 'the main cache never restores a stale SDK addon');
     assert.match(sdks.with.key, /packages\/coc-native\/sdks\/\*\*/);
     assert.doesNotMatch(sdks.with.key, /coc-native\/rust/, 'a change to CoC\'s Rust does not rebuild the SDKs');
@@ -578,6 +579,7 @@ test("coc-native reuses binaries built from the same sources", () => {
         return found;
     };
     const binInputs = ["steps.native-key.outputs.rustc", "'packages/coc-native/rust/**'", "'!packages/coc-native/rust/target/**'",
+        "'packages/coc-native/sdks/skiff/**'",
         "'packages/coc-native/scripts/**'", "'packages/coc-native/src/native-bindings.ts'", "'packages/coc-native/package.json'",
         "'scripts/stage-native-binaries.mjs'", "runner.os", "runner.arch"];
     const cache = named("Reuse native binaries built from the same sources");
@@ -598,7 +600,9 @@ test("coc-native reuses binaries built from the same sources", () => {
     assert.equal(tested.id, "native-tested");
     assert.equal(tested.uses, "actions/cache/restore@v5");
     assert.equal(tested.with["lookup-only"], true);
-    for (const input of [...binInputs.filter((input) => !input.includes("native-bindings")), "'packages/coc-native/src/**'", "'packages/coc-native/test/**'",
+    // The tested marker covers every submodule under sdks/, skiff included.
+    for (const input of [...binInputs.filter((input) => !input.includes("native-bindings") && !input.includes("sdks/skiff")),
+        "'packages/coc-native/sdks/**'", "'packages/coc-native/src/**'", "'packages/coc-native/test/**'",
         "'packages/coc-native/tsconfig.json'", "'packages/coc-native/vitest.config.ts'"]) {
         assert.ok(tested.with.key.includes(input), `the tested marker key must cover ${input}`);
     }

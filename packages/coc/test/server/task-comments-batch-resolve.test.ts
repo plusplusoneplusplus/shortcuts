@@ -10,6 +10,7 @@ import * as os from 'os';
 import * as path from 'path';
 import { createExecutionServer } from '../../src/server/index';
 import * as api from '../helpers/comment-urls';
+import { commentRequest, isCommentUrl } from '../helpers/comment-rpc-request';
 import type { ExecutionServer } from '@plusplusoneplusplus/coc-server';
 import type { TaskComment } from '../../src/server/tasks/comments/task-comments-handler';
 
@@ -18,7 +19,7 @@ import type { TaskComment } from '../../src/server/tasks/comments/task-comments-
 // HTTP Helpers
 // ============================================================================
 
-function request(
+function httpRequest(
     url: string,
     options: { method?: string; body?: string; headers?: Record<string, string> } = {}
 ): Promise<{ status: number; headers: http.IncomingHttpHeaders; body: string }> {
@@ -47,6 +48,11 @@ function request(
         if (options.body) req.write(options.body);
         req.end();
     });
+}
+
+/** Comment URLs run over CommentService (the REST comment routes are gone). */
+function request(url: string, options: { method?: string; body?: string; headers?: Record<string, string> } = {}): Promise<any> {
+    return isCommentUrl(url) ? commentRequest(url, options) : httpRequest(url, options);
 }
 
 function postJSON(url: string, data: any) {

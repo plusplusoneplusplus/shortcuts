@@ -2,7 +2,7 @@
  * Sidebar panel that surfaces deterministic thread groupings.
  *
  * The underlying `CommentThread[]` is real (from
- * `/api/origins/:originId/pull-requests/:prId/threads`). The grouping
+ * `PullRequestService.ListReviewThreads`). The grouping
  * categories and severity tags are assigned deterministically by
  * `buildThreadGroupsFromThreads`.
  */

@@ -3,7 +3,7 @@ export { AgentProvidersClient } from './agent-providers';
 export type { ProviderInstallStatusResponse, ProviderInstallResponse } from './agent-providers';
 export { ArtifactsClient } from './artifacts';
 export { CanvasesClient } from './canvases';
-export { CommentsClient } from './comments';
+export type { CommentsApi } from './comments';
 export type { AskCommentAIResponse, CommentKey, CommentKind, CommentKinds, CommentOf, ResolveCommentsResponse } from './comments';
 export { DecisionsClient } from './decisions';
 export { DreamsClient } from './dreams';
@@ -31,8 +31,6 @@ export { TasksClient } from './tasks';
 export { TemplatesClient } from './templates';
 export { WorkItemsClient } from './work-items';
 export { WorkspacesClient } from './workspaces';
-export { CronsClient } from './cron';
-export { TriggersClient } from './triggers';
 export { MyWorkClient } from './my-work';
 export type {
     MyWorkTask, MyWorkTasks, MyWorkTaskPatch, AddMyWorkTaskInput,

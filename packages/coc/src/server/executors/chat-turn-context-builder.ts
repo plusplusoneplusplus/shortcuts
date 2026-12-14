@@ -15,6 +15,8 @@ import { isOrchestratorProcess, ORCHESTRATOR_EXCLUDED_BUILT_IN_TOOLS, ORCHESTRAT
 import { createProjectThreadsTool } from '../llm-tools/project-threads-tool';
 import { readRepoGroup } from '../workspaces/repo-group-workspace';
 import { createUpdateProjectInstructionsTool } from '../llm-tools/update-project-instructions-tool';
+import { createAddProjectRepoTool } from '../llm-tools/add-project-repo-tool';
+import { createWorkspaceDirectory } from '../servers/workspace-directory';
 import type { CanvasExtensionRuntime } from '../llm-tools/canvas-extension-tools';
 import { discoverCanvasExtensions } from '../canvas-extensions/discovery';
 import { CANVAS_EXTENSION_LLM_TOOL_NAMES } from '../llm-tools/llm-tool-registry';
@@ -249,6 +251,15 @@ export async function buildChatTurnContext(input: ChatTurnContextInput): Promise
         toolBundle.tools.push(createUpdateProjectInstructionsTool({
             projectId: input.workspaceId,
             instructions: input.sendToConversationRuntime.projectInstructions,
+        }));
+    }
+
+    if (orchestrator && input.workspaceId && input.sendToConversationRuntime?.projectMembership) {
+        toolBundle.tools.push(createAddProjectRepoTool({
+            projectId: input.workspaceId,
+            store: input.store,
+            directory: input.sendToConversationRuntime.workspaceDirectory ?? createWorkspaceDirectory({ store: input.store }),
+            membership: input.sendToConversationRuntime.projectMembership,
         }));
     }
 

@@ -155,18 +155,15 @@ Wakeups bypass the queue/tick-completion path; `WakeupExecutor` owns them end to
 
 `resolveFollowUpMode(store, processId, explicit?)` in `executors/follow-up-mode.ts` is the single source of truth for the mode a follow-up runs in. Every enqueue site — cron ticks, wakeup timer, requeue, and `POST /api/processes/:id/message` — calls it and sets `payload.mode`. Resolution order is explicit > `process.metadata.mode` > `'ask'`, except that a terminal persisted mode (`isTerminalChatMode`, today only `sentinel`) wins over an explicit mode and logs a warning: sentinel keeps its workflow identity in `metadata.mode`, so a per-turn switch would silently turn the dispatcher into an ordinary chat. `validateAndParseTask` defaults `payload.mode` to `autopilot` only for new chats (no `processId`). `FollowUpExecutor.executeFollowUp` requires `mode` and logs a fail-loud warning plus defaults to `'ask'` if it is missing.
 
-## REST API
+## API
 
-Workspace-scoped:
+Crons are a chat's own automations on `AutomationService` (`rpc/chat-automations.ts` over `cron/cron-ops.ts`); the REST routes are gone. A cron is an `Automation` with `chat_id` set, one `interval` trigger, id `encodeAutomationId(workspaceId, 'chat-cron:<cronId>')`.
 
-- `GET /api/workspaces/:id/crons` — list for workspace
-- `GET /api/workspaces/:id/crons/:cronId` — single cron
-- `PATCH /api/workspaces/:id/crons/:cronId` — update `description`, `prompt`, `intervalMs`, `model`
-- `DELETE /api/workspaces/:id/crons/:cronId` — cancel & soft-delete
-- `POST /api/workspaces/:id/crons/:cronId/pause` — body `{ reason? }`
-- `POST /api/workspaces/:id/crons/:cronId/resume`
+- `ListAutomations{ chat_id }` lists one chat's; `include_chats` adds chats' automations to a project/repo/server list.
+- `UpdateAutomation` with mask `state` pauses (`PAUSED`, reason `user-paused`) or resumes (`ACTIVE`; past `expiresAt` it becomes expired and fails `FailedPrecondition`).
+- `DeleteAutomation` cancels (soft: stays listed as `STOPPED`, reason `cancelled`). Run is refused.
 
-Server-wide (unscoped by design): `GET /api/crons`, `GET /api/crons/:cronId`.
+Dashboard: `api/chatAutomations.ts` `cronsApi(client)` keeps the old `CronEntry` shapes.
 
 **Workspace ownership boundary:** every item-level route resolves the cron via `resolveCronForWorkspace` (in `cron-handler.ts`, shared logging in `shared/automation-scope.ts`), which returns the record only when its `workspaceId` matches the route workspace — a cron from another workspace is a non-enumerating `404` with a structured server-side warning. Rows without a persisted `workspaceId` derive ownership from their process via the context `resolveWorkspaceId(processId)` resolver and are backfilled on first match.
 
@@ -188,4 +185,4 @@ When `cron.enabled = false`: cron REST routes are not registered, `scheduleWakeu
 
 ## Relationship to Schedules
 
-Crons are separate from the schedule subsystem. Crons, wakeups, triggers and schedules all run on the server-wide `BackgroundScheduler` (job ids `cron:<id>`, `wakeup:<id>`, `trigger:<id>`, `schedule:<repoId,scheduleId>`). Crons have their own type (`CronEntry`), persistence (`crons` table), executor, and routes (`/crons` vs `/schedules`). Schedules are saved prompts that create new processes when their cron, API trigger or Run now fires; crons are interval-based recurring follow-ups inside an existing conversation.
+Crons are separate from the schedule subsystem. Crons, wakeups, triggers and schedules all run on the server-wide `BackgroundScheduler` (job ids `cron:<id>`, `wakeup:<id>`, `trigger:<id>`, `schedule:<repoId,scheduleId>`). Crons have their own type (`CronEntry`), persistence (`crons` table), executor, and API surface (chat automations vs schedules). Schedules are saved prompts that create new processes when their cron, API trigger or Run now fires; crons are interval-based recurring follow-ups inside an existing conversation.

@@ -19,6 +19,7 @@ import type { Trigger } from '@plusplusoneplusplus/coc-client';
 import { getCocClientForWorkspace } from '../../../repos/cloneRegistry';
 import { getSpaCocClientErrorMessage } from '../../../api/cocClient';
 import type { CiFixCheck } from './prAutoFixPrompt';
+import { triggersApi } from '../../../api/chatAutomations';
 
 export interface PrAutoFixTriggerContext {
     /** Whether the chip wires auto-fix controls (gates all behaviour). */
@@ -99,8 +100,8 @@ export function usePrAutoFixTrigger(ctx: PrAutoFixTriggerContext): UsePrAutoFixT
         }
         if (operationRef.current) return;
         const version = ++readVersionRef.current;
-        getCocClientForWorkspace(workspaceId)
-            .triggers.list(workspaceId)
+        triggersApi(getCocClientForWorkspace(workspaceId))
+            .list(workspaceId)
             .then(triggers => {
                 if (!isCurrent() || readVersionRef.current !== version) return;
                 const found = triggers.find(t => matchesPr(t, originId, prId, processId));
@@ -132,7 +133,7 @@ export function usePrAutoFixTrigger(ctx: PrAutoFixTriggerContext): UsePrAutoFixT
         setBusy(true);
         setError(null);
         try {
-            const created = await getCocClientForWorkspace(workspaceId).triggers.create(workspaceId, {
+            const created = await triggersApi(getCocClientForWorkspace(workspaceId)).create(workspaceId, {
                 processId,
                 event: { type: 'condition-monitor', monitor: 'ci-failure', originId, prId, repairScope: 'ci-and-conflicts' },
             });
@@ -153,7 +154,7 @@ export function usePrAutoFixTrigger(ctx: PrAutoFixTriggerContext): UsePrAutoFixT
         setBusy(true);
         setError(null);
         try {
-            await getCocClientForWorkspace(workspaceId).triggers.delete(workspaceId, armedTriggerId);
+            await triggersApi(getCocClientForWorkspace(workspaceId)).delete(workspaceId, armedTriggerId);
             if (isCurrent()) setMonitor(null);
         } catch (err) {
             if (isCurrent()) setError(getSpaCocClientErrorMessage(err, 'Failed to disarm CI auto-fix.'));
@@ -172,7 +173,7 @@ export function usePrAutoFixTrigger(ctx: PrAutoFixTriggerContext): UsePrAutoFixT
             setBusy(true);
             setError(null);
             try {
-                const repaired = await getCocClientForWorkspace(workspaceId).triggers.repairCi(workspaceId, {
+                const repaired = await triggersApi(getCocClientForWorkspace(workspaceId)).repairCi(workspaceId, {
                     processId, event: { type: 'condition-monitor', monitor: 'ci-failure', originId, prId, repairScope: 'ci' },
                 });
                 if (isCurrent()) setMonitor(repaired);

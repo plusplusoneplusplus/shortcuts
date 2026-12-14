@@ -15,6 +15,7 @@ import { getWsPath } from '../../../utils/config';
 import { cloneWsUrl } from '../../../api/wsUrl';
 import { useRealtime } from '../../../hooks/useRealtime';
 import { useCocClient } from '../../../repos/cloneRouting';
+import { commentsApi } from '../../../api/comments';
 
 export interface CommitCommentCounts {
     open: number;
@@ -41,8 +42,8 @@ export function useCommitCommentTotals(
         }
         const commits = commitsKey.split(',').filter(Boolean);
         Promise.all([
-            cloneClient.comments.totals(wsId, 'diff', { commits, status: 'open' }),
-            cloneClient.comments.totals(wsId, 'diff', { commits, status: 'resolved' }),
+            commentsApi(cloneClient).totals(wsId, 'diff', { commits, status: 'open' }),
+            commentsApi(cloneClient).totals(wsId, 'diff', { commits, status: 'resolved' }),
         ])
             .then(([openTotals, resolvedTotals]) => {
                 const map = new Map<string, CommitCommentCounts>();
