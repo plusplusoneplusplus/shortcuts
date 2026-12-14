@@ -1111,7 +1111,8 @@ describe('ChatDetail owner WebSocket refresh batching', () => {
         expect(fixture.reads()).toBe(beforeRetry + 1);
         expect(screen.getByTestId('retry-btn')).toBeDisabled();
         expect(mockState.sendFollowUp).not.toHaveBeenCalled();
-        expect(fetchMock.mock.calls.some(([, init]) => init?.method === 'POST')).toBe(false);
+        // Read-only RPCs (e.g. the header's plugin list) are POSTs too; only REST POSTs submit.
+        expect(fetchMock.mock.calls.some(([url, init]) => init?.method === 'POST' && !String(url).includes('/rpc/'))).toBe(false);
         await act(async () => resolveRead(new Response(JSON.stringify(fixture.data('recovered history')), {
             headers: { 'content-type': 'application/json' },
         })));
@@ -1173,7 +1174,8 @@ describe('ChatDetail owner WebSocket refresh batching', () => {
         expect((globalThis as any).__useSendMessage_opts.followUpInputRef.current).toBe('Unsent draft');
         expect(screen.queryByTestId('retry-btn')).toBeNull();
         expect(mockState.sendFollowUp).not.toHaveBeenCalled();
-        expect(fetchMock.mock.calls.some(([, init]) => init?.method === 'POST')).toBe(false);
+        // Read-only RPCs (e.g. the header's plugin list) are POSTs too; only REST POSTs submit.
+        expect(fetchMock.mock.calls.some(([url, init]) => init?.method === 'POST' && !String(url).includes('/rpc/'))).toBe(false);
     });
 
     it('does not offer message retry for an unrelated error after a failed submission', async () => {

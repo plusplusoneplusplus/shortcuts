@@ -11,7 +11,7 @@ export * from './gen/coc/v1/document_pb';
 export * from './pairing';
 export * from './search';
 export * from './gen/coc/v1/project_pb';
-export * from './gen/coc/v1/plugin_pb';
+export * from './gen/coc/v1/extension_pb';
 export * from './gen/coc/v1/environment_pb';
 export * from './gen/coc/v1/provider_pb';
 export * from './gen/coc/v1/pull_request_pb';

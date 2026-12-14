@@ -26,10 +26,10 @@ export function ChatPluginsButton({ workspaceId, processId, provider }: { worksp
 
     const load = useCallback(async () => {
         try {
-            const next = await api.list();
+            const next = await api.list({ projectId: workspaceId, chatId: processId ?? undefined });
             setState(isPluginsState(next) ? next : null);
         } catch { setState(null); }
-    }, [api]);
+    }, [api, workspaceId, processId]);
     useEffect(() => { if (supported && processId) void load(); }, [supported, processId, load]);
     useEffect(() => {
         if (!open) return;
@@ -39,7 +39,7 @@ export function ChatPluginsButton({ workspaceId, processId, provider }: { worksp
     }, [open]);
 
     if (!supported || !processId || !state) return null;
-    const plugins = state.plugins.filter(p => p.manifest.providers.includes(provider as 'claude' | 'copilot'));
+    const plugins = state.plugins.filter(p => p.providers.includes(provider));
     if (plugins.length === 0) return null;
     const context = { projectId: workspaceId, chatId: processId };
     const onCount = plugins.filter(p => isOnForChat(state.enablement, p.id, context)).length;

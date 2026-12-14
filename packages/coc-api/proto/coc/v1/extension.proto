@@ -1,0 +1,160 @@
+syntax = "proto3";
+
+package coc.v1;
+
+import "google/protobuf/field_mask.proto";
+import "google/protobuf/timestamp.proto";
+
+// ExtensionService covers what extends chats: agent plugins and the
+// marketplaces they come from (skills, MCP servers, templates and prompts move
+// here next). One resource, the usual verbs, plus Install.
+//
+// Ids say the kind: "plugin:<plugin@marketplace>", "marketplace:<name>".
+// A plugin is on for a chat when the chat's own setting says so, else the
+// project's, else the global one; with no setting anywhere it is on.
+service ExtensionService {
+  // ListExtensions lists installed extensions, by kind when `kinds` is set.
+  // Pass project_id and/or chat_id to get `enabled` and their own settings
+  // for that chat or project. `available` adds the marketplaces' catalog
+  // entries that are not installed (installed = false); `check_updates`
+  // looks for plugin updates first.
+  rpc ListExtensions(ListExtensionsRequest) returns (ListExtensionsResponse);
+  rpc GetExtension(GetExtensionRequest) returns (GetExtensionResponse);
+  // InstallExtension installs from a source and returns what was installed:
+  // EXTENSION_KIND_PLUGIN takes "plugin@marketplace", a GitHub URL or
+  // owner/repo[/path], or a local folder; EXTENSION_KIND_MARKETPLACE takes a
+  // GitHub URL or owner/repo, or a local folder. Installing an extension that
+  // is already installed updates it to the newest version (a marketplace
+  // re-reads its catalog).
+  rpc InstallExtension(InstallExtensionRequest) returns (InstallExtensionResponse);
+  // UpdateExtension changes the fields named in update_mask:
+  //   global_setting, project_setting, chat_setting (plugins; scope ids come
+  //   from project_id/chat_id in the request), auto_update (marketplaces).
+  // With an empty extension.id, update_mask ["auto_update"] sets the default
+  // for every marketplace without its own setting (ON or OFF).
+  rpc UpdateExtension(UpdateExtensionRequest) returns (UpdateExtensionResponse);
+  // DeleteExtension uninstalls. A marketplace that still has installed
+  // plugins needs `force`, which removes them too.
+  rpc DeleteExtension(DeleteExtensionRequest) returns (DeleteExtensionResponse);
+}
+
+enum ExtensionKind {
+  EXTENSION_KIND_UNSPECIFIED = 0;
+  EXTENSION_KIND_PLUGIN = 1;
+  EXTENSION_KIND_MARKETPLACE = 2;
+}
+
+// A setting at one scope. UNSPECIFIED means none: inherit from the wider scope.
+enum ExtensionSetting {
+  EXTENSION_SETTING_UNSPECIFIED = 0;
+  EXTENSION_SETTING_ON = 1;
+  EXTENSION_SETTING_OFF = 2;
+}
+
+message Extension {
+  string id = 1;
+  ExtensionKind kind = 2;
+  string name = 3;
+  string description = 4;
+  // A version number, else a short commit; empty for a local folder.
+  string version = 5;
+  // Where it comes from, for display: "owner/repo", a folder, a marketplace.
+  string source = 6;
+  // False for a catalog entry that can be installed.
+  bool installed = 7;
+  // False for a catalog entry no provider here can load.
+  bool supported = 8;
+  google.protobuf.Timestamp updated_at = 9;
+
+  // Plugins.
+  // The marketplace it came from ("direct" when installed by URL).
+  string marketplace = 10;
+  string category = 11;
+  // Providers that can load it: claude, copilot, codex.
+  repeated string providers = 12;
+  // On for the project/chat asked about (globally when neither was given).
+  bool enabled = 13;
+  ExtensionSetting global_setting = 14;
+  ExtensionSetting project_setting = 15;
+  ExtensionSetting chat_setting = 16;
+  // What it brings, by name.
+  repeated string skills = 17;
+  repeated string commands = 18;
+  repeated string agents = 19;
+  repeated string mcp_servers = 20;
+  bool hooks = 21;
+  bool lsp_servers = 27;
+  // Ships programs (a bin/ folder).
+  bool programs = 28;
+  // A newer version found by the last update check; empty when none.
+  string update_version = 22;
+  // The newer version adds hooks, MCP servers, LSP servers or programs, so it
+  // is only installed by hand (InstallExtension).
+  bool update_needs_confirm = 23;
+
+  // Marketplaces.
+  // This marketplace's own auto-update setting; UNSPECIFIED = the default.
+  ExtensionSetting auto_update = 24;
+  // Plugins in its catalog.
+  int32 plugin_count = 25;
+  // Account login that fetched it, for display.
+  string fetched_with = 26;
+}
+
+message ListExtensionsRequest {
+  repeated ExtensionKind kinds = 1;
+  string project_id = 2;
+  string chat_id = 3;
+  bool available = 4;
+  // Re-read the marketplaces and look for plugin updates first (fills
+  // update_version; where auto-update is on, safe updates are installed).
+  bool check_updates = 5;
+}
+
+message ListExtensionsResponse {
+  repeated Extension extensions = 1;
+  // Whether marketplaces without their own setting update automatically.
+  bool auto_update = 2;
+}
+
+message GetExtensionRequest {
+  string id = 1;
+  string project_id = 2;
+  string chat_id = 3;
+}
+
+message GetExtensionResponse {
+  Extension extension = 1;
+}
+
+message InstallExtensionRequest {
+  ExtensionKind kind = 1;
+  string source = 2;
+}
+
+message InstallExtensionResponse {
+  Extension extension = 1;
+}
+
+message UpdateExtensionRequest {
+  Extension extension = 1;
+  google.protobuf.FieldMask update_mask = 2;
+  // Scope ids for project_setting / chat_setting, and the context for the
+  // returned extension's `enabled`.
+  string project_id = 3;
+  string chat_id = 4;
+}
+
+message UpdateExtensionResponse {
+  // Empty when the default auto-update was set.
+  Extension extension = 1;
+}
+
+message DeleteExtensionRequest {
+  string id = 1;
+  bool force = 2;
+  // Plugins: also delete the plugin's saved data.
+  bool delete_data = 3;
+}
+
+message DeleteExtensionResponse {}
