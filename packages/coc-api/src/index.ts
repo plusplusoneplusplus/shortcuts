@@ -39,4 +39,5 @@ export * from './skills-compat';
 export * from './mcp-compat';
 export * from './prompts-compat';
 export * from './ralph-compat';
+export * from './chat-list-compat';
 export { startMockCocServer, type MockCocServer, type MockCocServerOptions } from './mock/start';

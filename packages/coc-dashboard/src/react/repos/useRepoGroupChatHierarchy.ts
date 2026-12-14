@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import type { ProcessGroupPinType } from '@plusplusoneplusplus/coc-client';
 import { getCocClientFor } from '../api/cocClient';
+import { chatListApi } from '../api/chatList';
 import { chatGroupsApi } from '../api/chatGroups';
 import type { RepoGroupChatFeedModel } from './repoGroupChatFeed';
 import type { RepoGroupChatOwnerHierarchy } from './repoGroupChatHierarchy';
@@ -26,7 +27,7 @@ export function useRepoGroupChatHierarchy(model: RepoGroupChatFeedModel | null, 
             const pinKey = `${scope}|${source.workspaceId}`;
             const readRevision = pinRevision.current.get(pinKey);
             void Promise.allSettled([
-                client.processes.listGroupPins(source.workspaceId),
+                chatListApi(client).listGroupPins(source.workspaceId),
                 chatGroupsApi(client).list(source.workspaceId),
             ]).then(([pins, groups]) => {
                 if (disposed || generation.current !== ticket || current.current.scope !== scope
@@ -57,7 +58,7 @@ export function useRepoGroupChatHierarchy(model: RepoGroupChatFeedModel | null, 
         }
         const pinKey = `${snapshot.scope}|${ownerWorkspaceId}`;
         pinRevision.current.set(pinKey, (pinRevision.current.get(pinKey) ?? 0) + 1);
-        const result = await getCocClientFor(snapshot.baseUrl).processes.pinGroup(ownerWorkspaceId, type, groupId, pinned);
+        const result = await chatListApi(getCocClientFor(snapshot.baseUrl)).pinGroup(ownerWorkspaceId, type, groupId, pinned);
         if (current.current.scope !== snapshot.scope || !current.current.model?.sources.some(source =>
             source.workspaceId === ownerWorkspaceId && source.available && !source.stale)) return;
         setState(previous => {

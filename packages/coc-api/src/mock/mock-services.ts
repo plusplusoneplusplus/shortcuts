@@ -46,6 +46,7 @@ import { CommentService } from '../gen/coc/v1/comment_pb';
 import { createMockCommentService } from './mock-comments';
 import { createMockRemoteServerService, defaultMockRemoteServers } from './mock-remote-servers';
 import { createMockProjectContext, defaultMockContext } from './mock-project-context';
+import { createMockChatList } from './mock-chat-list';
 
 
 export interface MockServiceOptions {
@@ -312,6 +313,7 @@ export function createMockServices(options: MockServiceOptions = {}) {
 
     const project: ServiceImpl<typeof ProjectService> = {
         ...createMockProjectContext(defaultMockContext(store.data.projects), id => store.project(id)),
+        ...createMockChatList(() => store.data.chats),
         listProjects: (req) => {
             const all = store.data.projects.filter(p => req.includeArchived || !p.archivedAt).sort(byRecent);
             const { items, next } = page(all, req.pageSize, req.pageToken);
