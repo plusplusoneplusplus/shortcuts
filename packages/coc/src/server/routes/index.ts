@@ -292,7 +292,19 @@ export interface RegisterRoutesOptions {
     notesSearchService: NotesSearchService;
 }
 
-export function registerAllRoutes(routes: Route[], opts: RegisterRoutesOptions): { teamsMessagingManager: TeamsMessagingManager; whatsappMessagingManager: WhatsAppMessagingManager; workItemGitHubPullPoller: WorkItemGitHubPullPoller; workItemAzureBoardsPullPoller: WorkItemAzureBoardsPullPoller; autoPullManager: AutoPullManager; agentProvidersQuotaCache?: AgentProvidersQuotaCache; quotaPauseWatcher?: QuotaPauseWatcher; activeWorkspaceBackgroundRefresher: ActiveWorkspaceBackgroundRefresher; dreamIdleScheduler: DreamIdleScheduler; repoTreeService: RepoTreeService; startupReady: Promise<void>; teamsIc3OwnCommands?: ReturnType<typeof createTeamsIc3OwnCommandsRuntime>; teamsReactions?: { dispose(): Promise<void> }; canvasMutations: ReturnType<typeof registerCanvasRoutes>; remoteServerRuntime: RemoteServerSource; rpc: { projects: ProjectServiceDeps; providers?: ProviderServiceDeps; chatUpdates: ChatUpdates; chatActions: ChatActions; preferences: Omit<SettingServiceDeps, 'runtimeConfig'> } } {
+/**
+ * Dependencies the Connect RPC services need from the REST route setup.
+ * One field per line so parallel PRs adding services don't conflict.
+ */
+export interface RpcRouteDeps {
+    projects: ProjectServiceDeps;
+    providers?: ProviderServiceDeps;
+    chatUpdates: ChatUpdates;
+    chatActions: ChatActions;
+    preferences: Omit<SettingServiceDeps, 'runtimeConfig'>;
+}
+
+export function registerAllRoutes(routes: Route[], opts: RegisterRoutesOptions): { teamsMessagingManager: TeamsMessagingManager; whatsappMessagingManager: WhatsAppMessagingManager; workItemGitHubPullPoller: WorkItemGitHubPullPoller; workItemAzureBoardsPullPoller: WorkItemAzureBoardsPullPoller; autoPullManager: AutoPullManager; agentProvidersQuotaCache?: AgentProvidersQuotaCache; quotaPauseWatcher?: QuotaPauseWatcher; activeWorkspaceBackgroundRefresher: ActiveWorkspaceBackgroundRefresher; dreamIdleScheduler: DreamIdleScheduler; repoTreeService: RepoTreeService; startupReady: Promise<void>; teamsIc3OwnCommands?: ReturnType<typeof createTeamsIc3OwnCommandsRuntime>; teamsReactions?: { dispose(): Promise<void> }; canvasMutations: ReturnType<typeof registerCanvasRoutes>; remoteServerRuntime: RemoteServerSource; rpc: RpcRouteDeps } {
     const {
         store, bridge, queueFacade, scheduleManager, repoEventPoller,
         notesGitTimerManager,

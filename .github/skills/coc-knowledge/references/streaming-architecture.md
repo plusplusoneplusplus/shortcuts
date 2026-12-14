@@ -53,6 +53,13 @@ The browser opens `EventSource("GET /api/processes/{processId}/stream")`; the se
 and status for ONE process. It closes when the process completes or the browser navigates away.
 Under HTTP/1.1 each SSE is its own TCP connection; under HTTP/2 they multiplex.
 
+`chunk` events carry token-sized deltas. Each provider asks for them: Claude sets
+`includePartialMessages` and `ClaudePartialTextStream` turns main-agent `stream_event` text
+deltas into chunks, then skips the finished message's already-streamed text. Copilot sessions get
+`streaming: true` whenever `onStreamingChunk` is set, which enables `assistant.message_delta`.
+OpenCode forwards `message.part.updated` text `delta`s, and ACP forwards `agent_message_chunk`.
+Executors persist the partial turn every 5 s or 400 chunks. Live text reaches the browser through SSE only.
+
 The `conversation-snapshot` carries persisted turns, the authoritative `activeProviderSession`,
 and separate `runningTurn` provider/segment attribution for an in-flight response. Executors
 emit `provider-session` with the reported binding and assistant turn index when the SDK creates

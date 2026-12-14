@@ -21,13 +21,15 @@ function makeThread(threadId = 'thread-1', itemEvents: Array<{ type: 'item.start
     };
 }
 
-/** A Codex client constructor mock that records the options it was built with. */
+/** A turn-client factory mock (stands in for the app-server client) that records its thread config. */
 function makeCodexCtor() {
-    const instances: Array<{ options: unknown; client: { startThread: ReturnType<typeof vi.fn>; resumeThread: ReturnType<typeof vi.fn> } }> = [];
+    const instances: Array<{ options: unknown; client: { startThread: ReturnType<typeof vi.fn>; resumeThread: ReturnType<typeof vi.fn>; setThreadConfig: ReturnType<typeof vi.fn>; close: ReturnType<typeof vi.fn> } }> = [];
     const ctor = vi.fn(function (this: unknown, options?: unknown) {
         const client = {
             startThread: vi.fn(() => makeThread()),
             resumeThread: vi.fn(() => makeThread()),
+            setThreadConfig: vi.fn(),
+            close: vi.fn(),
         };
         instances.push({ options, client });
         return client;
@@ -70,13 +72,14 @@ describe('CodexSDKService MCP tool wiring', () => {
         expect(onToolEvent.mock.calls.find(([event]) => event.type === 'tool-complete')?.[0].result).toBe(result.toolCalls![0].result);
     });
 
-    it('builds a per-request Codex client with generated mcp_servers config when tools are present', async () => {
+    it('builds a per-request app-server client with generated mcp_servers thread config when tools are present', async () => {
         svc = new CodexSDKService();
         const { ctor, instances } = makeCodexCtor();
         // Default (no-MCP) client used when no tools.
         const defaultClient = { startThread: vi.fn(() => makeThread()), resumeThread: vi.fn() };
         (svc as unknown as { sdk: unknown }).sdk = defaultClient;
         (svc as unknown as { codexCtor: unknown }).codexCtor = ctor;
+        (svc as unknown as { appServerClientFactory: unknown }).appServerClientFactory = (options: unknown) => new (ctor as new (o?: unknown) => unknown)(options);
         (svc as unknown as { availabilityCache: unknown }).availabilityCache = { available: true };
 
         const result = await svc.sendMessage({ prompt: 'hi', tools: [tool('ask_user'), tool('create_update_work_item')] });
@@ -85,8 +88,8 @@ describe('CodexSDKService MCP tool wiring', () => {
         // A fresh client was constructed for this request (not the default one).
         expect(ctor).toHaveBeenCalledTimes(1);
         expect(instances).toHaveLength(1);
-        const built = instances[0].options as { config?: { mcp_servers?: Record<string, any> } };
-        const servers = built.config?.mcp_servers;
+        const built = instances[0].client.setThreadConfig.mock.calls[0][0] as { mcp_servers?: Record<string, any> };
+        const servers = built.mcp_servers;
         expect(servers).toBeDefined();
         const entry = servers![COC_LLM_TOOLS_MCP_SERVER_NAME];
         expect(entry).toBeDefined();
@@ -98,8 +101,9 @@ describe('CodexSDKService MCP tool wiring', () => {
         // tool timeout: the server entry pins an effectively-unbounded tool_timeout_sec.
         expect(entry.tool_timeout_sec).toBe(31_536_000);
 
-        // The per-request client (not the default) ran the thread.
+        // The per-request client (not the default) ran the thread, and is closed after it.
         expect(instances[0].client.startThread).toHaveBeenCalledTimes(1);
+        expect(instances[0].client.close).toHaveBeenCalledTimes(1);
         expect(defaultClient.startThread).not.toHaveBeenCalled();
     });
 
@@ -109,6 +113,7 @@ describe('CodexSDKService MCP tool wiring', () => {
         const defaultClient = { startThread: vi.fn(() => makeThread()), resumeThread: vi.fn() };
         (svc as unknown as { sdk: unknown }).sdk = defaultClient;
         (svc as unknown as { codexCtor: unknown }).codexCtor = ctor;
+        (svc as unknown as { appServerClientFactory: unknown }).appServerClientFactory = (options: unknown) => new (ctor as new (o?: unknown) => unknown)(options);
         (svc as unknown as { availabilityCache: unknown }).availabilityCache = { available: true };
 
         await svc.sendMessage({ prompt: 'hi', environmentVariables: { COC_TEST_STAGE: 'ci' } });
@@ -121,7 +126,14 @@ describe('CodexSDKService MCP tool wiring', () => {
             expect(env).toEqual(expect.objectContaining({ COC_TEST_STAGE: 'ci' }));
             expect(env!.PATH).toBe(process.env.PATH);
         }
-        expect((instances[1].options as { config?: { mcp_servers?: unknown } }).config?.mcp_servers).toBeDefined();
+        // Each env client is short-lived and closed after its turn.
+        for (const instance of instances) {
+            expect((instance.options as { idleClose?: boolean }).idleClose).toBe(true);
+            expect(instance.client.close).toHaveBeenCalled();
+        }
+        expect(instances[1].client.setThreadConfig).toHaveBeenCalledWith(expect.objectContaining({
+            mcp_servers: expect.objectContaining({ [COC_LLM_TOOLS_MCP_SERVER_NAME]: expect.anything() }),
+        }));
         expect(defaultClient.startThread).toHaveBeenCalledTimes(1);
     });
 
@@ -130,12 +142,13 @@ describe('CodexSDKService MCP tool wiring', () => {
         const { ctor, instances } = makeCodexCtor();
         (svc as unknown as { sdk: unknown }).sdk = { startThread: vi.fn(() => makeThread()), resumeThread: vi.fn() };
         (svc as unknown as { codexCtor: unknown }).codexCtor = ctor;
+        (svc as unknown as { appServerClientFactory: unknown }).appServerClientFactory = (options: unknown) => new (ctor as new (o?: unknown) => unknown)(options);
         (svc as unknown as { availabilityCache: unknown }).availabilityCache = { available: true };
 
         await svc.sendMessage({ prompt: 'hi', tools: [tool('ask_user'), tool('ask_user'), tool('search_conversations')] });
 
-        const built = instances[0].options as { config?: { mcp_servers?: Record<string, any> } };
-        const entry = built.config?.mcp_servers?.[COC_LLM_TOOLS_MCP_SERVER_NAME];
+        const built = instances[0].client.setThreadConfig.mock.calls[0][0] as { mcp_servers?: Record<string, any> };
+        const entry = built.mcp_servers?.[COC_LLM_TOOLS_MCP_SERVER_NAME];
         expect(entry.enabled_tools).toEqual(['ask_user', 'search_conversations']);
     });
 
@@ -144,6 +157,7 @@ describe('CodexSDKService MCP tool wiring', () => {
         const { ctor } = makeCodexCtor();
         (svc as unknown as { sdk: unknown }).sdk = { startThread: vi.fn(() => makeThread()), resumeThread: vi.fn() };
         (svc as unknown as { codexCtor: unknown }).codexCtor = ctor;
+        (svc as unknown as { appServerClientFactory: unknown }).appServerClientFactory = (options: unknown) => new (ctor as new (o?: unknown) => unknown)(options);
         (svc as unknown as { availabilityCache: unknown }).availabilityCache = { available: true };
 
         expect(cocToolBridgeServer.activeCount).toBe(0);
@@ -159,6 +173,7 @@ describe('CodexSDKService MCP tool wiring', () => {
         const defaultClient = { startThread: vi.fn(() => makeThread()), resumeThread: vi.fn() };
         (svc as unknown as { sdk: unknown }).sdk = defaultClient;
         (svc as unknown as { codexCtor: unknown }).codexCtor = ctor;
+        (svc as unknown as { appServerClientFactory: unknown }).appServerClientFactory = (options: unknown) => new (ctor as new (o?: unknown) => unknown)(options);
         (svc as unknown as { availabilityCache: unknown }).availabilityCache = { available: true };
 
         await svc.sendMessage({ prompt: 'hi' });

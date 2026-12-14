@@ -299,6 +299,9 @@ message ListChatsRequest {
   // all_projects with NEEDS_YOU, FAILED and WORKING.
   repeated ChatState states = 7;
   bool include_archived = 8;
+  // Only pinned chats. With no project_id and no all_projects: the pinned
+  // chats outside any project (an app's Pinned list).
+  bool pinned_only = 9;
 }
 
 message SearchChatsRequest {
@@ -455,6 +458,7 @@ message WatchChatsRequest {
   // Only chats in these states; empty = all.
   repeated ChatState states = 5;
   bool include_archived = 6;
+  bool pinned_only = 7;
 }
 
 message WatchChatsResponse {

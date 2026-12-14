@@ -61,7 +61,11 @@ function makeRecordingCtor(threadFactory: () => ReturnType<typeof makeThread> = 
 function makeService(opts: { ctor?: unknown; sdk?: unknown }): CodexSDKService {
     const svc = new CodexSDKService();
     if (opts.sdk) (svc as unknown as { sdk: unknown }).sdk = opts.sdk;
-    if (opts.ctor) (svc as unknown as { codexCtor: unknown }).codexCtor = opts.ctor;
+    if (opts.ctor) {
+        (svc as unknown as { codexCtor: unknown }).codexCtor = opts.ctor;
+        // Warm clients are app-server turn clients; the recording ctor stands in for them.
+        (svc as unknown as { appServerClientFactory: unknown }).appServerClientFactory = () => new (opts.ctor as new () => unknown)();
+    }
     (svc as unknown as { availabilityCache: unknown }).availabilityCache = { available: true };
     return svc;
 }

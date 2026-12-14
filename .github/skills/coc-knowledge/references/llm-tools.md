@@ -226,7 +226,7 @@ create/post/cancel engine in `send-to-conversation-tool.ts` (internal names keep
   maps to `deliveryMode: "steer"` (immediate), `"queue"` to `enqueue`. Omitted, it steers
   unless the follow-up sets `mode`, `model` or `effortTier` (those need a fresh turn, so it
   queues): `processes/follow-up-delivery.ts`, shared with the /mcp `send_message`. A steer
-  into a provider that cannot steer (Codex, OpenCode, ACP) is buffered as a pending message;
+  into a provider that cannot steer (OpenCode, ACP) is buffered as a pending message;
   an idle target starts a turn either way. Results carry `delivery: steered | queued`, and
   the capability emits the same SSE delivery events as `POST /message`. `delivery` without
   `thread`, and `repos`/`server` with `thread`, are errors.

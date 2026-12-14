@@ -1326,7 +1326,11 @@ function AssistantStatsBadge({ tokenUsage, costTimeMs }: { tokenUsage?: ClientTo
     );
 }
 
+/** Reasons the server stores when the user stopped the turn (forge USER_STOP_INTERRUPTION_REASON, or a cancelled orphan). */
+const USER_STOP_REASONS = new Set(['Stopped by user', 'Process cancelled']);
+
 function InterruptedTurnBanner({ reason, onContinue, action }: { reason?: string; onContinue?: () => void; action?: React.ReactNode }) {
+    const stopped = reason !== undefined && USER_STOP_REASONS.has(reason);
     return (
         <aside
             className={cn(
@@ -1343,12 +1347,14 @@ function InterruptedTurnBanner({ reason, onContinue, action }: { reason?: string
                     className="text-[12.5px] font-semibold text-amber-800 dark:text-amber-200 mb-0.5"
                     data-testid="interrupted-turn-title"
                 >
-                    Partial response preserved
+                    {stopped ? 'Stopped' : 'Partial response preserved'}
                 </div>
                 <div className="text-[12.5px] leading-snug text-[#2c2f33] dark:text-[#cccccc]">
-                    This turn timed out before completion. The transcript and tool history below are preserved for display and audit; send a new follow-up to continue or retry.
+                    {stopped
+                        ? 'You stopped this turn before it finished. Its partial reply is kept below; send a follow-up to continue.'
+                        : 'This turn timed out before completion. The transcript and tool history below are preserved for display and audit; send a new follow-up to continue or retry.'}
                 </div>
-                {reason && (
+                {reason && !stopped && (
                     <div
                         className="mt-1 text-[11px] font-mono break-words text-amber-900/80 dark:text-amber-100/80"
                         data-testid="interrupted-turn-reason"

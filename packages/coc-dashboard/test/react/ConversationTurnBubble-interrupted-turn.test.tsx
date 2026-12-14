@@ -64,6 +64,17 @@ describe('ConversationTurnBubble — interrupted assistant turns', () => {
         expect(container.querySelector('[data-testid="error-strip"]')).toBeNull();
     });
 
+    it('says the user stopped the turn instead of a timeout', () => {
+        const { getByTestId, queryByTestId, container } = render(
+            <ConversationTurnBubble turn={makeTurn({ interruptionReason: 'Stopped by user' })} />,
+        );
+
+        expect(getByTestId('interrupted-turn-title').textContent).toBe('Stopped');
+        expect(getByTestId('interrupted-turn-banner').textContent).not.toContain('timed out');
+        expect(queryByTestId('interrupted-turn-reason')).toBeNull();
+        expect(container.querySelector('[data-testid="markdown-view"]')?.textContent).toContain('Partial answer before timeout.');
+    });
+
     it('renders the restart action inside the banner only when provided', () => {
         const { getByTestId, queryByTestId, rerender } = render(<ConversationTurnBubble turn={makeTurn()} />);
         expect(queryByTestId('interrupted-turn-restart')).toBeNull();
