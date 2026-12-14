@@ -1,3 +1,4 @@
+vi.mock('../../../src/react/features/chat/ChatPluginsButton', () => ({ ChatPluginsButton: () => null }));
 /**
  * Routing tests for the "Attach as context" editor pill channel
  * (activeChatAttach): active chat composer subscription, new-chat fallback,
