@@ -17,6 +17,12 @@ A terminal **failed** chat exposes `onRetryTask` (`retry-task-button`), gated by
 `ChatDetail.canRetryFailedTask`, re-running the original payload as a new conversation
 through `client.queue.retry`; a `cancelled` chat without a session has no retry path.
 
+`RepoChatTab` selects a conversation's latest applicable execution through
+`latestConversationRun`, ordered by execution start/admission time rather than array
+position or completion time. A current sandbox chat status supersedes its link's
+admission state. Projects thread rows and `project_threads` expose pending questions
+only for active turns, so terminal completion clears the waiting group.
+
 ## Review chat lens
 
 `features.commitChatLens` (on by default; a bootstrap-conservative `absentFallback` makes

@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import type { ProcessGroupPinType } from '@plusplusoneplusplus/coc-client';
 import { getCocClientFor } from '../api/cocClient';
+import { chatGroupsApi } from '../api/chatGroups';
 import type { RepoGroupChatFeedModel } from './repoGroupChatFeed';
 import type { RepoGroupChatOwnerHierarchy } from './repoGroupChatHierarchy';
 
@@ -26,7 +27,7 @@ export function useRepoGroupChatHierarchy(model: RepoGroupChatFeedModel | null, 
             const readRevision = pinRevision.current.get(pinKey);
             void Promise.allSettled([
                 client.processes.listGroupPins(source.workspaceId),
-                client.taskGroups.list(source.workspaceId),
+                chatGroupsApi(client).list(source.workspaceId),
             ]).then(([pins, groups]) => {
                 if (disposed || generation.current !== ticket || current.current.scope !== scope
                     || !current.current.model?.sources.some(owner =>
