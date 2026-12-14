@@ -7,9 +7,7 @@ use std::path::{Path, PathBuf};
 use std::sync::mpsc;
 use std::time::{Duration, Instant};
 
-use coc_native_core::devtunnel::cli::{
-    self, configure, resolve_cli_path, ConfigureResult, ErrorCategory,
-};
+use coc_native_core::devtunnel::cli::{self, configure, ConfigureResult, ErrorCategory};
 use coc_native_core::devtunnel::host::{HostEvent, HostProcess};
 use coc_native_core::devtunnel::run::run_cli;
 use coc_native_core::devtunnel::url::select_url;
@@ -104,10 +102,11 @@ fn resolves_the_fake_from_a_temp_path() {
     let fake = Fake::new();
     let dir = fake.dir.path().to_str().unwrap();
     let path_value = format!("/nonexistent-dir:{dir}");
-    let resolved = resolve_cli_path(&path_value, "/nonexistent-home", false, cli::is_file).unwrap();
+    let resolved =
+        cli::resolve_cli_path(&path_value, "/nonexistent-home", false, cli::is_file).unwrap();
     assert_eq!(Path::new(&resolved), fake.cli());
     assert_eq!(
-        resolve_cli_path("/nonexistent-dir", "/nonexistent-home", false, cli::is_file),
+        cli::resolve_cli_path("/nonexistent-dir", "/nonexistent-home", false, cli::is_file),
         None
     );
 }

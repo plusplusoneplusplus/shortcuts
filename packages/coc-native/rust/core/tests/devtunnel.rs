@@ -9,8 +9,8 @@ use std::fs;
 use std::path::Path;
 
 use coc_native_core::devtunnel::cli::{
-    self, configure, reconcile_step, resolve_cli_path, CliResult, ConfigureResult, ErrorCategory,
-    ReconcileStep, SpawnError,
+    self, configure, reconcile_step, CliResult, ConfigureResult, ErrorCategory, ReconcileStep,
+    SpawnError,
 };
 use coc_native_core::devtunnel::config::{
     default_tunnel_id, format_config, parse_config_text, parse_config_value, DevTunnelConfig,
@@ -176,7 +176,7 @@ fn cli_resolution_matches_typescript() {
     let g = golden();
     for case in cases(&g, "resolve") {
         let exists: Vec<String> = serde_json::from_value(case["exists"].clone()).unwrap();
-        let resolved = resolve_cli_path(
+        let resolved = cli::resolve_cli_path(
             case["PATH"].as_str().unwrap(),
             case["home"].as_str().unwrap(),
             case["platform"] == "win32",
