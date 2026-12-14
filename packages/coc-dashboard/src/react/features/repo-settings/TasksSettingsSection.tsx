@@ -6,6 +6,7 @@
 import { useState, useEffect, useCallback } from 'react';
 import type { TaskSettings } from '@plusplusoneplusplus/coc-client';
 import { useWorkspaceSettingsClient } from './workspaceSettingsClient';
+import { tasksFiles } from '../../api/tasksFiles';
 
 interface TasksSettingsSectionProps {
     workspaceId: string;
@@ -23,7 +24,7 @@ export function TasksSettingsSection({ workspaceId }: TasksSettingsSectionProps)
 
     const loadSettings = useCallback(async () => {
         try {
-            const data: TaskSettings = await client.preferences.getTaskSettings(workspaceId);
+            const data: TaskSettings = await tasksFiles(client).getSettings(workspaceId);
             setPrimaryPath(data.taskRootPath || '');
             setFolderPaths(data.folderPaths || []);
             setDefaultPaths(data.hasDefaultFolderPaths ? (data.folderPaths || []) : []);
@@ -42,7 +43,7 @@ export function TasksSettingsSection({ workspaceId }: TasksSettingsSectionProps)
         setError(null);
         setDefaultPaths([]);
         try {
-            const data = await client.preferences.updateTaskSettings(
+            const data = await tasksFiles(client).updateSettings(
                 workspaceId,
                 { folderPaths: paths },
             );

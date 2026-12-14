@@ -3,7 +3,7 @@ import { PreferencesClient } from '../../src';
 import { createMockAdapter } from './helpers';
 
 describe('PreferencesClient', () => {
-  it('calls skill usage, task settings, LLM tools and EnDev endpoints', async () => {
+  it('calls skill usage, LLM tools and EnDev endpoints', async () => {
     const adapter = createMockAdapter({});
     const client = new PreferencesClient(adapter);
 
@@ -11,8 +11,6 @@ describe('PreferencesClient', () => {
     await client.recordCommitSkillUsage('repo/a', 'go-deep');
     await client.getSkillUsage('repo/a');
     await client.getCommitSkillUsage('repo/a');
-    await client.getTaskSettings('repo/a');
-    await client.updateTaskSettings('repo/a', { folderPaths: ['tasks', 'plans'] });
     await client.getLlmToolsConfig('repo/a');
     await client.updateLlmToolsConfig('repo/a', { disabledLlmTools: [] });
 
@@ -21,11 +19,6 @@ describe('PreferencesClient', () => {
       { path: '/workspaces/repo%2Fa/preferences/commit-skill-usage', options: { method: 'PATCH', body: { skillName: 'go-deep' } } },
       { path: '/workspaces/repo%2Fa/preferences/skill-usage' },
       { path: '/workspaces/repo%2Fa/preferences/commit-skill-usage' },
-      { path: '/workspaces/repo%2Fa/tasks/settings' },
-      {
-        path: '/workspaces/repo%2Fa/tasks/settings',
-        options: { method: 'PATCH', body: { folderPaths: ['tasks', 'plans'] } },
-      },
       { path: '/workspaces/repo%2Fa/llm-tools-config' },
       {
         path: '/workspaces/repo%2Fa/llm-tools-config',
@@ -34,22 +27,15 @@ describe('PreferencesClient', () => {
     ]);
   });
 
-  it('copies array payloads for task settings and LLM tools updates', async () => {
+  it('copies array payloads for LLM tools updates', async () => {
     const adapter = createMockAdapter({});
     const client = new PreferencesClient(adapter);
-    const folderPaths = ['tasks'];
     const disabledLlmTools = ['create_update_work_item'];
 
-    await client.updateTaskSettings('repo-a', { folderPaths });
     await client.updateLlmToolsConfig('repo-a', { disabledLlmTools });
-    folderPaths.push('mutated');
     disabledLlmTools.push('mutated');
 
     expect(adapter.calls).toMatchObject([
-      {
-        path: '/workspaces/repo-a/tasks/settings',
-        options: { method: 'PATCH', body: { folderPaths: ['tasks'] } },
-      },
       {
         path: '/workspaces/repo-a/llm-tools-config',
         options: { method: 'PUT', body: { disabledLlmTools: ['create_update_work_item'] } },

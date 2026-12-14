@@ -44,7 +44,8 @@ import { DelegatedJobResults } from '../delegation/delegated-job-results';
 import { DelegatedJobReviews } from '../delegation/delegated-job-reviews';
 import { ProcessMessageDeliveryService } from '../processes/process-message-delivery-service';
 import { compactProcess } from '../processes/compact-process';
-import { registerTaskRoutes, registerTaskWriteRoutes } from '../tasks/tasks-handler';
+import { registerTaskRoutes } from '../tasks/tasks-handler';
+import { createTasksFileOps, type TasksFileOps } from '../tasks/tasks-file-ops';
 import { registerTaskGenerationRoutes } from '../tasks/task-generation-handler';
 import { registerPromptRoutes } from '../prompts/prompt-handler';
 import { registerLanguageServerRoutes } from '../language-servers';
@@ -72,7 +73,6 @@ import { registerPrRoutes, warmPullRequestWorkspaceCache, type PullRequestAction
 import { registerLogsRoutes } from '../logging/logs-routes';
 import { RepoTreeService } from '../repos/tree-service';
 import { registerFreshChatTerminalRoutes } from '../processes/process-resume-handler';
-import { registerWorkspaceSummaryRoutes } from '../workspaces/workspace-summary-handler';
 import { registerNotesRoutes, registerNotesWriteRoutes, createNoteCommentKind, registerNotesImageRoutes, registerNotesGitAutoCommitRoutes, registerNotesFilePreviewRoutes, registerNotesRootsRoutes, registerPaperIngestRoutes } from '../notes/notes-handler';
 import { registerScheduleRoutes } from '../schedule/schedule-handler';
 import { registerStatsRoutes } from '../admin/stats-handler';
@@ -304,6 +304,7 @@ export interface RpcRouteDeps {
     comments: CommentOps;
     pullRequestActions: PullRequestActions;
     extensions: ExtensionServiceDeps;
+    tasks: TasksFileOps;
 }
 
 export function registerAllRoutes(routes: Route[], opts: RegisterRoutesOptions): { teamsMessagingManager: TeamsMessagingManager; whatsappMessagingManager: WhatsAppMessagingManager; workItemGitHubPullPoller: WorkItemGitHubPullPoller; workItemAzureBoardsPullPoller: WorkItemAzureBoardsPullPoller; autoPullManager: AutoPullManager; agentProvidersQuotaCache?: AgentProvidersQuotaCache; quotaPauseWatcher?: QuotaPauseWatcher; activeWorkspaceBackgroundRefresher: ActiveWorkspaceBackgroundRefresher; dreamIdleScheduler: DreamIdleScheduler; repoTreeService: RepoTreeService; startupReady: Promise<void>; teamsIc3OwnCommands?: ReturnType<typeof createTeamsIc3OwnCommandsRuntime>; teamsReactions?: { dispose(): Promise<void> }; canvasMutations: ReturnType<typeof registerCanvasRoutes>; remoteServerRuntime: RemoteServerSource; rpc: RpcRouteDeps } {
@@ -739,14 +740,12 @@ export function registerAllRoutes(routes: Route[], opts: RegisterRoutesOptions):
         browserControlEnabled: () => getLiveFeatureFlags().browserControlEnabled,
         botManagedConversationsEnabled: () => getLiveFeatureFlags().botManagedConversationsEnabled === true,
     });
-    registerTaskRoutes(routes, store, dataDir, (workspaceId) => {
-        getWsServer().broadcastProcessEvent({
-            type: 'tasks-changed',
-            workspaceId,
-            timestamp: Date.now(),
-        });
+    registerTaskRoutes(routes, store, dataDir);
+    const taskOps = createTasksFileOps({
+        store,
+        dataDir,
+        onTasksChanged: (workspaceId) => getWsServer().broadcastProcessEvent({ type: 'tasks-changed', workspaceId, timestamp: Date.now() }),
     });
-    registerTaskWriteRoutes(routes, store, dataDir);
     registerNotesRoutes(routes, store, dataDir, opts.notesSearchService);
     registerNotesWriteRoutes(routes, store, dataDir);
     registerNotesImageRoutes(routes, store, dataDir);
@@ -754,7 +753,6 @@ export function registerAllRoutes(routes: Route[], opts: RegisterRoutesOptions):
     registerNotesFilePreviewRoutes(routes, store, dataDir);
     registerNotesRootsRoutes(routes, store, dataDir);
 
-    registerWorkspaceSummaryRoutes(routes, store, dataDir);
     registerTaskGenerationRoutes(routes, store, bridge, resolvedAiService, dataDir, prepareEnqueueTask);
     registerPromptRoutes(routes, store);
     registerVoiceRoutes(routes, {
@@ -1543,6 +1541,7 @@ export function registerAllRoutes(routes: Route[], opts: RegisterRoutesOptions):
             chatActions,
             chatAutomations,
             comments: commentOps,
+            tasks: taskOps,
             pullRequestActions,
             extensions: { dataDir, isEnabled: () => (opts.runtimeConfigService?.config ?? opts.resolvedConfig)?.plugins?.enabled === true, skills: createSkillOps({ store, dataDir }), mcp: createMcpExtensions(createMcpConfigOps({ store, dataDir, createCopilotMcpClient, mcpTokenStore })) },
             projects: {
@@ -1555,6 +1554,7 @@ export function registerAllRoutes(routes: Route[], opts: RegisterRoutesOptions):
             ...(agentProvidersContext ? { providers: { agentProviders: agentProvidersContext, getDefaultProvider: concreteDefaultProvider } } : {}),
             preferences: {
                 dataDir,
+                tasks: taskOps,
                 getSyncEngine: (workspaceId) => opts.syncEngines?.get(workspaceId),
                 onRepoPreferencesChanged: async (workspaceId) => {
                     await Promise.all([

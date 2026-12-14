@@ -4,8 +4,6 @@ import type {
   SkillUsageListResponse,
   SkillUsageQuery,
   SkillUsageResponse,
-  TaskSettings,
-  TaskSettingsUpdate,
 } from '../contracts';
 import type { CocRequestOptions, RequestAdapter } from '../types';
 import { encodePathSegment } from '../url';
@@ -56,17 +54,6 @@ export class PreferencesClient {
   getCommitSkillUsage(workspaceId: string, query?: SkillUsageQuery): Promise<SkillUsageListResponse> {
     return this.transport.request<SkillUsageListResponse>(repoPreferencesPath(workspaceId, '/commit-skill-usage'), {
       query: serializeSkillUsageQuery(query),
-    });
-  }
-
-  getTaskSettings(workspaceId: string): Promise<TaskSettings> {
-    return this.transport.request<TaskSettings>(workspacePath(workspaceId, '/tasks/settings'));
-  }
-
-  updateTaskSettings(workspaceId: string, settings: TaskSettingsUpdate): Promise<TaskSettings> {
-    return this.transport.request<TaskSettings>(workspacePath(workspaceId, '/tasks/settings'), {
-      method: 'PATCH',
-      body: { folderPaths: [...settings.folderPaths] },
     });
   }
 

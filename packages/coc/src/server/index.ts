@@ -1042,7 +1042,7 @@ export async function createExecutionServer(options: ExecutionServerOptions = {}
         router.service(EventService, createEventService({
             watchChats: chatRpc.watchChats, watchChat: chatRpc.watchChat, watchProjects: projectRpc.watchProjects, watchMessages: messagingRpc.watchMessages,
         }));
-        registerFileService(router, { getLocalBaseUrl: () => localBaseUrl });
+        registerFileService(router, { getLocalBaseUrl: () => localBaseUrl, tasks: rpcDeps.tasks });
         registerGitService(router, { getLocalBaseUrl: () => localBaseUrl, store, dataDir, getWsServer: () => wsServer, notesGitTimerManager });
         registerPullRequestService(router, {
             getLocalBaseUrl: () => localBaseUrl,
@@ -1425,7 +1425,7 @@ export type { HeapSnapshot, HeapMonitorConfig } from './admin/heap-monitor';
 /** @internal */ export { registerApiRoutes } from './core/api-handler';
 /** @internal */ export { registerFreshChatTerminalRoutes } from './processes/process-resume-handler';
 /** @internal */ export { registerQueueRoutes } from './queue/queue-handler';
-/** @internal */ export { registerTaskRoutes, registerTaskWriteRoutes } from './tasks/tasks-handler';
+/** @internal */ export { registerTaskRoutes } from './tasks/tasks-handler';
 /** @internal */ export { registerTaskGenerationRoutes } from './tasks/task-generation-handler';
 /** @internal */ export { registerScheduleRoutes } from './schedule/schedule-handler';
 /** @internal */ export { registerNotesGitAutoCommitRoutes } from './notes/git/notes-git-autocommit-handler';

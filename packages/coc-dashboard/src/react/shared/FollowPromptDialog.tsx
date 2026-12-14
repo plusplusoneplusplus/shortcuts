@@ -15,6 +15,7 @@ import { RunSkillPanel } from './RunSkillPanel';
 import type { SkillItem } from './RunSkillPanel';
 import { getSpaCocClient, getSpaCocClientErrorMessage } from '../api/cocClient';
 import { skillsApi } from '../api/skills';
+import { tasksFiles } from '../api/tasksFiles';
 
 export interface FollowPromptDialogProps {
     wsId: string;
@@ -27,7 +28,7 @@ const DEFAULT_TASKS_FOLDER = '.vscode/tasks';
 
 async function getTasksFolderPath(wsId: string): Promise<string> {
     try {
-        const data = await getSpaCocClient().tasks.getSettings(wsId);
+        const data = await tasksFiles(getSpaCocClient()).getSettings(wsId);
         return typeof data.folderPath === 'string' ? data.folderPath : DEFAULT_TASKS_FOLDER;
     } catch {
         return DEFAULT_TASKS_FOLDER;

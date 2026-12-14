@@ -21,6 +21,7 @@ import { ModalJobAiControls, useModalJobAiSelection } from '../shared/ModalJobAi
 import { type TaskFolder, filterGitMetadataFolders } from './hooks/useTaskTree';
 import { getSpaCocClient } from '../api/cocClient';
 import { getActiveProvider } from '../utils/config';
+import { tasksFiles } from '../api/tasksFiles';
 
 // ── helpers ──────────────────────────────────────────────────────────────────
 
@@ -165,7 +166,7 @@ export function GenerateTaskDialog({
     // --- fetch task folders on mount ---
     useEffect(() => {
         let cancelled = false;
-        getSpaCocClient().tasks.getTree(wsId)
+        tasksFiles(getSpaCocClient()).getTree(wsId)
             .then(data => {
                 if (!cancelled && data) {
                     const filtered = filterGitMetadataFolders(data as TaskFolder);

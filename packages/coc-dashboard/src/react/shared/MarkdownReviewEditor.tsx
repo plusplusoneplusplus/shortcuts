@@ -46,6 +46,7 @@ import {
     buildMarkdownCommentAnchor,
     resolveMarkdownReviewSelection,
 } from './markdown-document/markdownReviewSelection';
+import { tasksFiles } from '../api/tasksFiles';
 
 const MARKDOWN_EXTENSIONS = new Set(['md', 'markdown', 'mdx']);
 
@@ -224,7 +225,7 @@ export function MarkdownReviewEditor({
         const prev = taskStatus;
         setTaskStatus(newStatus);
         try {
-            await getSpaCocClient().tasks.updateStatus(wsId, filePath, newStatus);
+            await tasksFiles(getSpaCocClient()).updateStatus(wsId, filePath, newStatus);
             window.dispatchEvent(new CustomEvent('tasks-changed', { detail: { wsId } }));
         } catch {
             setTaskStatus(prev);

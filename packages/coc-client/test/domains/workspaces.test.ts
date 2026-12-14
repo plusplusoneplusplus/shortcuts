@@ -24,7 +24,6 @@ describe('WorkspacesClient', () => {
     await client.reportActiveWorkspace({ clientId: 'dashboard-tab', workspaceId: 'repo/a' });
     await client.discover('C:\\repos');
     await client.browseFolders('C:\\repos', { showHidden: true });
-    await client.summary('repo/a', { showArchived: true });
     await client.gitInfo('repo/a');
     await client.gitInfoBatch(['repo/a', 'repo/b']);
     await client.getInstructions('repo/a');
@@ -42,7 +41,6 @@ describe('WorkspacesClient', () => {
       '/workspaces/active',
       '/workspaces/discover',
       '/fs/browse',
-      '/workspaces/repo%2Fa/summary',
       '/workspaces/repo%2Fa/git-info',
       '/git-info/batch',
       '/workspaces/repo%2Fa/instructions',
@@ -59,18 +57,17 @@ describe('WorkspacesClient', () => {
     });
     expect(adapter.calls[4].options?.query).toEqual({ path: 'C:\\repos' });
     expect(adapter.calls[5].options?.query).toEqual({ path: 'C:\\repos', showHidden: true });
-    expect(adapter.calls[6].options?.query).toEqual({ showArchived: true });
-    expect(adapter.calls[8].options).toMatchObject({
+    expect(adapter.calls[7].options).toMatchObject({
       method: 'POST',
       body: { workspaceIds: ['repo/a', 'repo/b'] },
     });
-    expect(adapter.calls[10].options).toMatchObject({
+    expect(adapter.calls[9].options).toMatchObject({
       method: 'PUT',
       body: { content: 'Ask carefully' },
     });
-    expect(adapter.calls[11].options).toMatchObject({ method: 'DELETE' });
-    expect(adapter.calls[12].options?.query).toEqual({ limit: 100, offset: 200 });
-    expect(adapter.calls[14].options).toMatchObject({
+    expect(adapter.calls[10].options).toMatchObject({ method: 'DELETE' });
+    expect(adapter.calls[11].options?.query).toEqual({ limit: 100, offset: 200 });
+    expect(adapter.calls[13].options).toMatchObject({
       method: 'POST',
       body: { actionItems: ['Review PR'] },
     });

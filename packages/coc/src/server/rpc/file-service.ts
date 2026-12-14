@@ -12,10 +12,14 @@ import {
     type File, type FileSearchResultSchema, type Root,
 } from '@plusplusoneplusplus/coc-api';
 import { loopbackJson } from './loopback';
+import { createTaskFiles } from './task-files';
+import type { TasksFileOps } from '../tasks/tasks-file-ops';
 
 export interface FileServiceDeps {
     /** This server's own REST base URL; every call goes through its file routes. */
     getLocalBaseUrl: () => string;
+    /** Task roots (ROOT_KIND_TASKS); without it they are Unimplemented. */
+    tasks?: TasksFileOps;
 }
 
 type FileInit = MessageInitShape<typeof FileSchema>;
@@ -307,17 +311,32 @@ export function createFileService(deps: FileServiceDeps): ServiceImpl<typeof Fil
         }
     }
 
+    const taskFiles = deps.tasks ? createTaskFiles(deps.tasks) : undefined;
+    const tasksOf = (root: Root | undefined) => {
+        if (root?.kind !== RootKind.TASKS) {return undefined;}
+        if (!taskFiles) {throw new ConnectError('task roots are not served here', Code.Unimplemented);}
+        return taskFiles;
+    };
+
     return {
-        async listFiles(req) {
+        async listFiles(req, ctx) {
+            const tasks = tasksOf(req.root);
+            if (tasks) {return tasks.listFiles(req, ctx);}
             return opsFor(req.root).list(clean(req.path), req.recursive);
         },
-        async getFile(req) {
+        async getFile(req, ctx) {
+            const tasks = tasksOf(req.root);
+            if (tasks) {return tasks.getFile(req, ctx);}
             return opsFor(req.root).get(required(clean(req.path), 'path'));
         },
-        async createFile(req) {
+        async createFile(req, ctx) {
+            const tasks = tasksOf(req.root);
+            if (tasks) {return tasks.createFile(req, ctx);}
             return { file: await opsFor(req.root).create(required(clean(req.path), 'path'), req.isDir, req.content, req.binary) };
         },
-        async updateFile(req) {
+        async updateFile(req, ctx) {
+            const tasks = tasksOf(req.root);
+            if (tasks) {return tasks.updateFile(req, ctx);}
             const ops = opsFor(req.root);
             let path = required(clean(req.path), 'path');
             const mask = req.updateMask?.paths ?? [];
@@ -336,11 +355,15 @@ export function createFileService(deps: FileServiceDeps): ServiceImpl<typeof Fil
             if (mask.includes('order')) {result = await ops.order!(path, [...(req.file?.order ?? [])]);}
             return { file: result };
         },
-        async deleteFile(req) {
+        async deleteFile(req, ctx) {
+            const tasks = tasksOf(req.root);
+            if (tasks) {return tasks.deleteFile(req, ctx);}
             await opsFor(req.root).remove(required(clean(req.path), 'path'));
             return {};
         },
-        async searchFiles(req) {
+        async searchFiles(req, ctx) {
+            const tasks = tasksOf(req.root);
+            if (tasks) {return tasks.searchFiles(req, ctx);}
             return opsFor(req.root).search({ ...req, query: required(req.query, 'query') });
         },
     };
