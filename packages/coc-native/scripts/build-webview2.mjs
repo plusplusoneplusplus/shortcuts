@@ -3,6 +3,8 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 
+import { ensureSubmodule } from './submodules.mjs';
+
 const packageRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 export const WEBVIEW2_BINARY_NAME = 'skiff.win32-x64-msvc.exe';
 
@@ -12,6 +14,7 @@ export function supportsWebView2(platform = process.platform, arch = process.arc
 
 export function buildWebView2({ profile = 'release', target = process.env.CARGO_BUILD_TARGET } = {}) {
     if (!supportsWebView2() || (target && target !== 'x86_64-pc-windows-msvc')) return;
+    ensureSubmodule(packageRoot, path.join('sdks', 'skiff'));
     // skiff lives in its own repo (submodule sdks/skiff) with its own lockfile;
     // it builds into rust/target so CI's cached debug helper path stays put.
     const args = ['build', '--locked', '--manifest-path', path.join('sdks', 'skiff', 'Cargo.toml'),
