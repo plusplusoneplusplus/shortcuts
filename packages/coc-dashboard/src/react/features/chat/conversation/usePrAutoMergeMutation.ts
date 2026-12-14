@@ -8,6 +8,7 @@
  */
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { getCocClientForWorkspace } from '../../../repos/cloneRegistry';
+import { prReads } from '../../../api/pullRequests';
 
 export interface PrAutoMergeMutationContext {
     workspaceId?: string;
@@ -54,7 +55,7 @@ export function usePrAutoMergeMutation(ctx: PrAutoMergeMutationContext): UsePrAu
         setOptimistic(next);
         setBusy(true);
         try {
-            await getCocClientForWorkspace(workspaceId).pullRequests.setAutoMergeForOrigin(
+            await prReads(getCocClientForWorkspace(workspaceId)).setAutoMergeForOrigin(
                 originId,
                 prId,
                 next,

@@ -14,6 +14,8 @@
 //!   content type) and `RequestError` messages, plus an error kind
 //!   (`unauthorized`, `forbidden`, `not-found`, `rate-limited`, ...) and the
 //!   rate-limit headers for callers that want them.
+//! - [`graphql`]: `@octokit/graphql`'s request options, `errors` handling
+//!   and `GraphqlResponseError` message on top of the same transport.
 //! - [`client`]: the async `reqwest` transport (rustls, no OpenSSL). Tokens
 //!   come from the caller; account resolution stays in TypeScript.
 //!
@@ -22,11 +24,16 @@
 
 pub mod client;
 pub mod endpoints;
+pub mod graphql;
 pub mod request;
 pub mod response;
 
 pub use crate::transcripts::json::Json;
 pub use client::{GitHubClient, GitHubClientOptions};
+pub use graphql::{
+    finish_graphql, graphql_error_message, prepare_graphql, GraphqlError, GraphqlRequest,
+    GraphqlResponse, GraphqlResponseError,
+};
 pub use request::{prepare, PreparedRequest, RequestDefaults};
 pub use response::{
     classify_error, decode_body, error_message, finish, network_error, ErrorKind, GitHubError,

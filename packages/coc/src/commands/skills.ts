@@ -29,7 +29,7 @@ import {
 } from '@plusplusoneplusplus/forge';
 import { isWithinDirectory } from '@plusplusoneplusplus/coc-core/platform';
 import { setLogger } from '@plusplusoneplusplus/coc-core';
-import { listInstalledSkills } from '../server/skills/skill-handler';
+import { readInstalledSkills } from '../server/skills/skill-handler';
 import { createCLIPinoLogger, pinoAdapterForPipelineCore } from '../pino-setup';
 
 // Wire a basic Pino-backed logger for pipeline-core operations in skills commands
@@ -67,10 +67,10 @@ export async function executeSkillList(options: SkillListOptions): Promise<numbe
     // --all: show both global and repo skills
     if (options.all) {
         const globalDir = getGlobalSkillsDir();
-        const globalSkills = listInstalledSkills(globalDir);
+        const globalSkills = await readInstalledSkills(globalDir);
         const workspaceRoot = path.resolve(options.workspace || process.cwd());
         const repoInstallPath = getInstallPath(workspaceRoot);
-        const repoSkills = listInstalledSkills(repoInstallPath);
+        const repoSkills = await readInstalledSkills(repoInstallPath);
 
         if (globalSkills.length === 0 && repoSkills.length === 0) {
             console.log('No skills installed.');
@@ -99,7 +99,7 @@ export async function executeSkillList(options: SkillListOptions): Promise<numbe
     // --global: show only global skills
     if (options.global) {
         const globalDir = getGlobalSkillsDir();
-        const skills = listInstalledSkills(globalDir);
+        const skills = await readInstalledSkills(globalDir);
         if (skills.length === 0) {
             console.log('No global skills installed in', globalDir);
             return 0;
@@ -118,7 +118,7 @@ export async function executeSkillList(options: SkillListOptions): Promise<numbe
     // Default: repo-local skills
     const workspaceRoot = path.resolve(options.workspace || process.cwd());
     const installPath = getInstallPath(workspaceRoot);
-    const skills = listInstalledSkills(installPath);
+    const skills = await readInstalledSkills(installPath);
 
     if (skills.length === 0) {
         console.log('No skills installed in', installPath);

@@ -11,14 +11,14 @@ import {
     type Automation, type AutomationRun,
 } from './gen/coc/v1/automation_pb';
 
-function toBase64Url(text: string): string {
+export function toBase64Url(text: string): string {
     const bytes = new TextEncoder().encode(text);
     let binary = '';
     for (const b of bytes) {binary += String.fromCharCode(b);}
     return btoa(binary).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
 }
 
-function fromBase64Url(value: string): string {
+export function fromBase64Url(value: string): string {
     const binary = atob(value.replace(/-/g, '+').replace(/_/g, '/'));
     return new TextDecoder().decode(Uint8Array.from(binary, c => c.charCodeAt(0)));
 }

@@ -34,10 +34,6 @@ export interface PaperPopupDialogProps {
     onClose: () => void;
     /** Goal 1: workspace the Quick Ask answer endpoint runs against. */
     workspaceId?: string;
-    /** Goal 2: current note path — persistence target for answered annotations. */
-    notePath?: string | null;
-    /** Goal 2: current notes root id, if any. */
-    noteRoot?: string;
 }
 
 export function PaperPopupDialog({
@@ -45,8 +41,6 @@ export function PaperPopupDialog({
     resolveSource,
     onClose,
     workspaceId,
-    notePath,
-    noteRoot,
 }: PaperPopupDialogProps) {
     const [status, setStatus] = useState<'loading' | 'ready' | 'error'>('loading');
     const [target, setTarget] = useState<PdfPopupTarget | null>(null);
@@ -74,15 +68,13 @@ export function PaperPopupDialog({
     if (!paper) return null;
 
     // Resolved → delegate to the shared full-window PDF reader (pdf.js + iframe
-    // fallback + Quick Ask / annotation layers, all reused).
+    // fallback + Quick Ask layers, all reused).
     if (status === 'ready' && target) {
         return (
             <PdfPopupDialog
                 pdf={target}
                 onClose={onClose}
                 workspaceId={workspaceId}
-                notePath={notePath}
-                noteRoot={noteRoot}
             />
         );
     }

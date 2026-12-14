@@ -21,12 +21,18 @@
  * Like `update-check.ts` and `app-menu.ts`, this module imports NOTHING from
  * `electron`, so the config math stays unit-testable under plain Node. All
  * filesystem access flows through injectable seams so tests never touch disk.
+ *
+ * Validation, the default tunnel ID and the exact file bytes are Rust
+ * (`coc-native`'s Dev Tunnels capability, `rust/core/src/devtunnel/config.rs`);
+ * the filesystem calls and their seams stay here.
  */
 
 import * as fs from 'fs';
 import * as os from 'os';
 import * as path from 'path';
 import { canonicalDevTunnelPublicUrl } from './host';
+import { native } from './native';
+import type { NativeDevTunnelConfigParse } from '@plusplusoneplusplus/coc-native';
 
 /** The on-disk schema version for `desktop-devtunnel.json`. */
 export const DESKTOP_DEVTUNNEL_VERSION = 1;
@@ -101,18 +107,7 @@ export function defaultTunnelId(
     computerName: string = os.hostname(),
     suffix: string = 'coc',
 ): string {
-    const base = (computerName || '')
-        .split('.')[0]
-        .trim()
-        .toLowerCase()
-        .replace(/[^a-z0-9-]+/g, '-')
-        .replace(/^-+|-+$/g, '');
-    const safeSuffix = (suffix || 'coc')
-        .trim()
-        .toLowerCase()
-        .replace(/[^a-z0-9-]+/g, '-')
-        .replace(/^-+|-+$/g, '') || 'coc';
-    return `${base || 'desktop'}-${safeSuffix}`;
+    return native().defaultDevTunnelId(computerName ?? '', suffix);
 }
 
 /** The default, feature-off config for a machine with no saved preference. */
@@ -134,29 +129,22 @@ export function defaultDevTunnelConfig(
  * honored.
  */
 export function parseDevTunnelConfig(raw: unknown): DevTunnelConfig {
-    if (!raw || typeof raw !== 'object') {
-        throw new DevTunnelConfigError(`${DESKTOP_DEVTUNNEL_FILENAME} is not a JSON object`);
+    let json: string | undefined;
+    try {
+        json = JSON.stringify(raw);
+    } catch {
+        json = undefined;
     }
-    const obj = raw as Record<string, unknown>;
-    if (typeof obj.tunnelId !== 'string' || obj.tunnelId.trim() === '') {
-        throw new DevTunnelConfigError(`${DESKTOP_DEVTUNNEL_FILENAME} is missing a valid "tunnelId"`);
+    return fromNative(native().parseDevTunnelConfigValue(json));
+}
+
+function fromNative(parsed: NativeDevTunnelConfigParse): DevTunnelConfig {
+    if (parsed.error !== undefined || parsed.tunnelId === undefined || parsed.enabled === undefined || parsed.version === undefined) {
+        throw new DevTunnelConfigError(parsed.error ?? `${DESKTOP_DEVTUNNEL_FILENAME} is not a JSON object`);
     }
-    if (typeof obj.enabled !== 'boolean') {
-        throw new DevTunnelConfigError(`${DESKTOP_DEVTUNNEL_FILENAME} is missing a valid "enabled" flag`);
-    }
-    if (typeof obj.version !== 'number' || !Number.isInteger(obj.version) || obj.version < 1) {
-        throw new DevTunnelConfigError(`${DESKTOP_DEVTUNNEL_FILENAME} has an invalid "version"`);
-    }
-    const config: DevTunnelConfig = {
-        tunnelId: obj.tunnelId.trim(),
-        enabled: obj.enabled,
-        version: obj.version,
-    };
-    // The public URL is a derived cache, not user intent: a missing or malformed
-    // value is dropped rather than rejected, so it can never wedge the file.
-    const publicUrl = typeof obj.publicUrl === 'string' ? canonicalDevTunnelPublicUrl(obj.publicUrl) : undefined;
-    if (publicUrl) {
-        config.publicUrl = publicUrl;
+    const config: DevTunnelConfig = { tunnelId: parsed.tunnelId, enabled: parsed.enabled, version: parsed.version };
+    if (parsed.publicUrl) {
+        config.publicUrl = parsed.publicUrl;
     }
     return config;
 }
@@ -185,13 +173,7 @@ export function readDevTunnelConfig(
             `Failed to read ${DESKTOP_DEVTUNNEL_FILENAME}: ${(err as Error).message}`,
         );
     }
-    let parsed: unknown;
-    try {
-        parsed = JSON.parse(text);
-    } catch {
-        throw new DevTunnelConfigError(`${DESKTOP_DEVTUNNEL_FILENAME} contains invalid JSON`);
-    }
-    return parseDevTunnelConfig(parsed);
+    return fromNative(native().parseDevTunnelConfigText(text));
 }
 
 /**
@@ -217,14 +199,17 @@ export function writeDevTunnelConfig(
     config: DevTunnelConfig,
     store: DevTunnelConfigStore = {},
 ): void {
-    const normalized = parseDevTunnelConfig(config);
+    const formatted = native().formatDevTunnelConfig(JSON.stringify(config));
+    if (formatted.text === undefined) {
+        throw new DevTunnelConfigError(formatted.error ?? `${DESKTOP_DEVTUNNEL_FILENAME} is not a JSON object`);
+    }
     const ensureDir = store.ensureDir ?? ((d) => { fs.mkdirSync(d, { recursive: true }); });
     const writeText = store.writeText ?? ((p, data) => fs.writeFileSync(p, data));
     const rename = store.rename ?? ((from, to) => fs.renameSync(from, to));
     ensureDir(dataDir);
     const finalPath = configPath(dataDir);
     const tmpPath = `${finalPath}.tmp`;
-    writeText(tmpPath, `${JSON.stringify(normalized, null, 2)}\n`);
+    writeText(tmpPath, formatted.text);
     rename(tmpPath, finalPath);
 }
 

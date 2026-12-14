@@ -30,9 +30,8 @@ coc-dashboard/src/react/
 ├── layout/        # Router, TopBar, BottomNav, MobileScopeBar, navDestinations, ThemeProvider
 ├── features/
 │   ├── canvas/    # CanvasPanel, CopilotExtensionCanvasView, KustoView/KustoChart
-│   ├── chat/      # ChatDetail, ChatListPane, ConversationArea, ImportCopilotChatDialog (flag `nativeCliSessions`: toolbar icon next to New chat)
+│   ├── chat/      # ChatDetail, ChatListPane, ConversationArea
 │   ├── dreams/    # Workspace Dreams review panel
-│   ├── native-copilot-sessions/   # Read-only CLI session view and chat importer support
 │   ├── notes/     # NoteEditor, Mermaid zoom/pan, sidebar
 │   ├── projects-shell/            # "New look: Projects" shell (flag `projectsShell`)
 │   ├── pull-requests/             # PR dashboard, BatchCommandPanel
@@ -128,7 +127,7 @@ name one owner; reorder uses that owner's repo view.
 
 Workspace switchers use `useWorkspaceNavigation()`, so TopBar, the repo grid,
 process-sidebar links, and clone completion all write full hashes. `RepoDetail` treats
-`chats`/`activity` and `cli-sessions`/`copilot-sessions` as aliases and falls back to
+`chats`/`activity` as aliases and falls back to
 the chat surface synchronously when the active sub-tab is absent from `visibleSubTabs`,
 independently of selection-correction effects and Git info loading. The remembered
 route stays intact. Git and Explorer shortcuts and routes select the chat workspace;
@@ -283,12 +282,12 @@ hidden. It is laid out like the Claude app and is UI only:
   that pins dragged rows or uploads and pins OS files, and the Project files
   browser over `/api/repo-groups/:id/files` with breadcrumbs, New folder,
   Upload/drop, a row ⋯ menu (Open, Pin, Download, Rename, Delete), a 15 s and
-  on-focus refresh, and a storage line; then `ProjectContextPanel` over
-  `/api/repo-groups/:id/context`: folder and repo rows (kind, branch,
+  on-focus refresh, and a storage line; then `ProjectContextPanel` over the
+  ProjectService context RPCs (`projectContextService.ts`): folder and repo rows (kind, branch,
   read-only, note, clone status, polled every 2 s while cloning) with a row ⋯
   menu (read-only, branch, note, Pin a file…, Open on web, Clone now, Remove; pinned files list under the row with Unpin) and
   "+ Add context" (folder via `AttachDialog`, GitHub and Azure DevOps pickers
-  over `/api/context-repos/*`, or any repo URL); repo projects keep Attach;
+  over `ListRemoteRepos`, or any repo URL); repo projects keep Attach;
   then run-on, sandbox setup, and "Move this chat" for local chats via
   `processes.move`). Moving an open chat
   is in its header's ⋯ menu.

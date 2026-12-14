@@ -202,6 +202,7 @@ function ContextRow({ item, canEdit, onAction, onUnpin }: { item: ProjectContext
                 </span>
                 {(item.rootPath ?? item.url) && <span className="truncate text-[11px] text-[#616161] dark:text-[#a0a0a0]">{item.rootPath ?? item.url}</span>}
                 {item.note && <span className="text-[11.5px] text-[#444] dark:text-[#c0c0c0]">{item.note}</span>}
+                {!!item.pinnedFiles?.length && <span className="text-[11px] text-[#616161] dark:text-[#a0a0a0]">Pinned for every chat:</span>}
                 {item.pinnedFiles?.map(pin => (
                     <span key={pin} data-testid="projects-context-pin" className="flex items-center gap-1.5 text-[11.5px]">
                         <span aria-hidden="true">📌</span>

@@ -11,6 +11,11 @@
  * redacted `request`), plus `kind` and `rateLimit`. Tokens are the caller's;
  * account resolution stays in TypeScript.
  *
+ * `graphql(query, variables)` is `octokit.graphql`: `POST {baseUrl}/graphql`
+ * with `{ query, variables }`, resolving the body's `data`. HTTP failures
+ * reject with {@link GitHubRequestError}; a response with `errors` rejects
+ * with {@link GitHubGraphqlResponseError}, Octokit's `GraphqlResponseError`.
+ *
  * These shapes alias `native-bindings.ts`, generated from the `#[napi]` items
  * in `rust/napi/src/github.rs`.
  */
@@ -50,7 +55,8 @@ function isGitHubAddon(addon: unknown): addon is NativeGitHubAddon {
     return (
         typeof candidate?.GitHubRestClient === 'function' &&
         typeof candidate.GitHubRestClient.prototype.request === 'function' &&
-        typeof candidate.GitHubRestClient.prototype.prepare === 'function'
+        typeof candidate.GitHubRestClient.prototype.prepare === 'function' &&
+        typeof candidate.GitHubRestClient.prototype.graphql === 'function'
     );
 }
 
@@ -101,6 +107,49 @@ export class GitHubRequestError extends Error {
     }
 }
 
+/** `@octokit/graphql`'s `GraphqlResponseError`: the response carried `errors`. */
+export class GitHubGraphqlResponseError<T = unknown> extends Error {
+    override readonly name = 'GraphqlResponseError';
+    /** The request options `graphql()` sent (`query`, `variables`, ...). */
+    readonly request: Record<string, unknown>;
+    /** The response headers. */
+    readonly headers: Record<string, string>;
+    /** The whole response body. */
+    readonly response: { data?: T; errors?: unknown[]; [key: string]: unknown };
+    /** `response.errors`: each with `message`, and GitHub's `type`, `path`, `locations`. */
+    readonly errors: Array<{ type?: string; message?: string; [key: string]: unknown }>;
+    /** `response.data`: what resolved before the errors. */
+    readonly data: T | undefined;
+
+    constructor(
+        message: string,
+        request: Record<string, unknown>,
+        headers: Record<string, string>,
+        response: { data?: T; errors?: unknown[]; [key: string]: unknown },
+    ) {
+        super(message);
+        this.request = request;
+        this.headers = headers;
+        this.response = response;
+        this.errors = response.errors as GitHubGraphqlResponseError['errors'];
+        this.data = response.data;
+    }
+}
+
+function requestError(result: Bindings.GitHubRestResult): GitHubRequestError {
+    const response: GitHubRestResponse | undefined = result.hasResponse
+        ? { status: result.status, url: result.url, headers: result.headers, data: decodeData(result) }
+        : undefined;
+    const error = result.error;
+    return new GitHubRequestError(error?.message ?? 'Unknown error', {
+        status: result.status,
+        kind: (error?.kind ?? 'http') as GitHubRequestErrorKind,
+        request: error?.request ?? { method: '', url: '', headers: {} },
+        response,
+        rateLimit: error?.rateLimit ?? undefined,
+    });
+}
+
 function decodeData(result: Bindings.GitHubRestResult): unknown {
     switch (result.dataKind) {
         case 'json':
@@ -141,17 +190,32 @@ export class NativeGitHubRestClient {
      */
     async request<T = unknown>(route: string, params?: Record<string, unknown>): Promise<GitHubRestResponse<T>> {
         const result = await this.native.request(route, params === undefined ? undefined : JSON.stringify(params));
-        const response: GitHubRestResponse<T> | undefined = result.hasResponse
-            ? { status: result.status, url: result.url, headers: result.headers, data: decodeData(result) as T }
-            : undefined;
-        if (result.ok && response) return response;
-        const error = result.error;
-        throw new GitHubRequestError(error?.message ?? 'Unknown error', {
-            status: result.status,
-            kind: (error?.kind ?? 'http') as GitHubRequestErrorKind,
-            request: error?.request ?? { method: '', url: '', headers: {} },
-            response,
-            rateLimit: error?.rateLimit ?? undefined,
-        });
+        if (result.ok && result.hasResponse) {
+            return { status: result.status, url: result.url, headers: result.headers, data: decodeData(result) as T };
+        }
+        throw requestError(result);
+    }
+
+    /** The request `graphql(query, variables)` would send, token redacted. Sends nothing. */
+    prepareGraphql(query: string, variables?: Record<string, unknown>): NativeGitHubRestRequest {
+        return this.native.prepareGraphql(query, variables === undefined ? undefined : JSON.stringify(variables));
+    }
+
+    /**
+     * `octokit.graphql(query, variables)`: resolves the response's `data`.
+     * Keys `method`, `baseUrl`, `url`, `headers`, `request`, `mediaType` and
+     * `operationName` are request options, the rest are variables; `query`,
+     * `method` and `url` cannot be variables. A variable set to `undefined` is
+     * dropped before the call, so an all-`undefined` set sends no `variables`
+     * where Octokit sends `{}`.
+     */
+    async graphql<T = unknown>(query: string, variables?: Record<string, unknown>): Promise<T> {
+        const result = await this.native.graphql(query, variables === undefined ? undefined : JSON.stringify(variables));
+        if (result.ok) return (result.data === undefined || result.data === null ? undefined : JSON.parse(result.data)) as T;
+        if (result.graphqlError) {
+            const { message, request, headers, response } = result.graphqlError;
+            throw new GitHubGraphqlResponseError<T>(message, JSON.parse(request), headers, JSON.parse(response));
+        }
+        throw requestError(result.httpError!);
     }
 }

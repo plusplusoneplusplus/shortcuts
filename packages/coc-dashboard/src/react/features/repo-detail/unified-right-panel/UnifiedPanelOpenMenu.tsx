@@ -737,11 +737,12 @@ export function UnifiedPanelOpenMenu({
                             data-testid={`unified-panel-open-${item.action.id}`}
                         >
                             <span aria-hidden className="opacity-60">{ACTION_ICONS[item.action.id]}</span>
-                            <span className="truncate text-[#1f1f1f] dark:text-[#cccccc]">
+                            {/* The label never gives way: a long reason truncates instead (full text in the tooltip). */}
+                            <span className="flex-none whitespace-nowrap text-[#1f1f1f] dark:text-[#cccccc]" data-testid="unified-panel-open-label">
                                 {item.action.id === 'canvas' && creating ? 'Creating artifact…' : item.action.label}
                             </span>
                             {disabled && item.action.disabledReason && (
-                                <span className="ml-auto truncate text-[10px] text-[#8a8a8a]">{item.action.disabledReason}</span>
+                                <span className="ml-auto min-w-0 truncate text-[10px] text-[#8a8a8a]">{item.action.disabledReason}</span>
                             )}
                             {!disabled && item.action.hint && (
                                 <span className="ml-auto text-[10px] text-[#8a8a8a]">{item.action.hint}</span>

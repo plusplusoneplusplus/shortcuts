@@ -7,6 +7,7 @@
 import type { NoteComment, TextAnchor } from '@plusplusoneplusplus/coc-client';
 import { translateSpaCocClientError } from '../../api/cocClient';
 import { getCocClientForWorkspace } from '../../repos/cloneRegistry';
+import { commentsApi } from '../../api/comments';
 
 /** Author recorded on replies written in the notes editor. */
 export const NOTE_REPLY_AUTHOR = 'You';
@@ -53,7 +54,7 @@ async function withSpaErrors<T>(request: Promise<T>): Promise<T> {
     }
 }
 
-const comments = (wsId: string) => getCocClientForWorkspace(wsId).comments;
+const comments = (wsId: string) => commentsApi(getCocClientForWorkspace(wsId));
 const target = (notePath: string, root?: string) => ({ key: notePath, root });
 
 export const noteCommentsApi = {

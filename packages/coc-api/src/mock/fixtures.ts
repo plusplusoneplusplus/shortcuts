@@ -100,6 +100,17 @@ export function defaultMockData(now: Date = new Date()): MockData {
         create(MessageSchema, { id: 'msg-2b', chatId: 'chat-coc-project', role: Role.USER, createdAt: at(8),
             relatedChat: { chatId: 'chat-coc-old', title: 'Fix the login bug', role: 'from_thread' },
             parts: [{ id: 'p1', kind: { case: 'text', value: 'The login fix is merged in PR 1290.' } }] }),
+        // A thread's latest assistant message carries the provider's own todo
+        // list (Claude TodoWrite), so clients can show it as the thread's checklist.
+        create(MessageSchema, { id: 'msg-api-1', chatId: 'chat-coc-api', role: Role.ASSISTANT, createdAt: at(2), parts: [
+            { id: 'p1', kind: { case: 'toolCall', value: { name: 'TodoWrite', title: 'Update todos', status: ToolCallStatus.SUCCEEDED,
+                inputJson: JSON.stringify({ todos: [
+                    { content: 'Write the chat protos', activeForm: 'Writing the chat protos', status: 'completed' },
+                    { content: 'Run the contract tests', activeForm: 'Running the contract tests', status: 'in_progress' },
+                    { content: 'Open the PR', activeForm: 'Opening the PR', status: 'pending' },
+                ] }) } } },
+            { id: 'p2', kind: { case: 'text', value: 'Protos are written; running the contract tests now.' } },
+        ] }),
         create(MessageSchema, { id: 'msg-3', chatId: 'chat-coc-icon', role: Role.ASSISTANT, createdAt: at(5), parts: [
             { id: 'p1', kind: { case: 'question', value: { id: 'q-icon', text: 'Which icon style?', options: ['Monogram', 'Glyph'], recommended: 0, allowText: true } } },
         ] }),

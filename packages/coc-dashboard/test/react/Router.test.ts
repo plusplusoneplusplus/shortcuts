@@ -143,17 +143,17 @@ describe('VALID_REPO_SUB_TABS', () => {
         expect(VALID_REPO_SUB_TABS.has('pull-requests')).toBe(false);
     });
 
-    it('includes "cli-sessions"', () => {
-        expect(VALID_REPO_SUB_TABS.has('cli-sessions')).toBe(true);
-        expect(VALID_REPO_SUB_TABS.has('copilot-sessions')).toBe(true);
+    it('excludes the removed CLI Sessions tabs', () => {
+        expect(VALID_REPO_SUB_TABS.has('cli-sessions' as never)).toBe(false);
+        expect(VALID_REPO_SUB_TABS.has('copilot-sessions' as never)).toBe(false);
     });
 
     it('includes "today" (My Work Today view)', () => {
         expect(VALID_REPO_SUB_TABS.has('today')).toBe(true);
     });
 
-    it('has exactly 13 entries', () => {
-        expect(VALID_REPO_SUB_TABS.size).toBe(13);
+    it('has exactly 11 entries', () => {
+        expect(VALID_REPO_SUB_TABS.size).toBe(11);
     });
 });
 

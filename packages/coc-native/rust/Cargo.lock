@@ -289,6 +289,7 @@ dependencies = [
  "tree-sitter-cpp",
  "tree-sitter-tags",
  "unicode-normalization",
+ "url",
 ]
 
 [[package]]

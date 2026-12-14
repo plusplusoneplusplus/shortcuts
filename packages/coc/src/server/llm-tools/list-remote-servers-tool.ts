@@ -8,13 +8,16 @@ import { LIST_REMOTE_SERVERS_DESCRIPTION, type ServerListRow } from '../servers/
 
 export const LIST_REMOTE_SERVERS_TOOL_NAME = 'list_remote_servers';
 
-export function createListRemoteServersTool(listServers: () => Promise<ServerListRow[]>) {
+/** `projectDefault`: the calling project's "Run chats on" server id, marked on its row. */
+export function createListRemoteServersTool(listServers: () => Promise<ServerListRow[]>, projectDefault?: () => string | undefined) {
     const tool = defineTool<Record<string, never>>(LIST_REMOTE_SERVERS_TOOL_NAME, {
         description: LIST_REMOTE_SERVERS_DESCRIPTION,
         parameters: { type: 'object', properties: {} },
         handler: async (): Promise<{ servers: ServerListRow[] } | { error: string }> => {
             try {
-                return { servers: await listServers() };
+                const servers = await listServers();
+                const defaultId = projectDefault?.();
+                return { servers: defaultId ? servers.map(row => row.id === defaultId ? { ...row, projectDefault: true } : row) : servers };
             } catch (err) {
                 return { error: err instanceof Error ? err.message : String(err) };
             }

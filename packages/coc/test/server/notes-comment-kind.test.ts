@@ -15,11 +15,12 @@ import type { ExecutionServer } from '../../src/server/types';
 import { writeRepoPreferences } from '../../src/server/preferences-handler';
 import { encodeRootPath } from '../../src/server/notes/notes-root-resolver';
 import { commentsUrl, commentUrl, commentActionUrl } from '../helpers/comment-urls';
+import { commentRequest, isCommentUrl } from '../helpers/comment-rpc-request';
 import { safeRm } from '../helpers/safe-rm';
 
 type Res = { status: number; body: string };
 
-function request(url: string, method = 'GET', data?: unknown): Promise<Res> {
+function httpRequest(url: string, method = 'GET', data?: unknown): Promise<Res> {
     return new Promise((resolve, reject) => {
         const body = data === undefined ? undefined : JSON.stringify(data);
         const req = http.request(url, {
@@ -34,6 +35,13 @@ function request(url: string, method = 'GET', data?: unknown): Promise<Res> {
         if (body) req.write(body);
         req.end();
     });
+}
+
+/** Comment URLs run over CommentService (the REST comment routes are gone). */
+function request(url: string, method = 'GET', data?: unknown): Promise<Res> {
+    return isCommentUrl(url)
+        ? commentRequest(url, { method, body: data === undefined ? undefined : JSON.stringify(data) })
+        : httpRequest(url, method, data);
 }
 
 const ANCHOR = { quotedText: 'hello', prefix: 'say ', suffix: ' world' };
@@ -99,7 +107,10 @@ describe('Note comments (kind=note)', { timeout: 30_000 }, () => {
         expect(c).toMatchObject({ comment: 'Tighten this', selectedText: 'hello', status: 'open', anchor: ANCHOR });
 
         const stored = JSON.parse(fs.readFileSync(coLocated('sub/page.md'), 'utf-8'));
-        expect(stored).toEqual({ version: 2, comments: [c] });
+        // The RPC always answers a replies list; the sidecar stores none until a reply.
+        const { replies, ...storedShape } = c;
+        expect(replies).toEqual([]);
+        expect(stored).toEqual({ version: 2, comments: [storedShape] });
         expect(await getAll('sub/page.md')).toEqual([c]);
     });
 

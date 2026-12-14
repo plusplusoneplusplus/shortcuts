@@ -12,16 +12,13 @@ export interface MarkdownDocumentSaveResult {
 
 /**
  * Result of ingesting a pasted arXiv URL: the PDF has been fetched and cached
- * locally under the notes root (`.papers/<id>.pdf`), with a one-time text
- * sidecar extracted for whole-paper grounding.
+ * locally under the notes root (`.papers/<id>.pdf`).
  */
 export interface PaperIngestResult {
     /** Canonical arXiv identifier (e.g. "1802.05799v3"). */
     arxivId: string;
     /** Cached PDF path relative to the notes root (e.g. ".papers/1802.05799v3.pdf"). */
     pdfPath: string;
-    /** Extracted text sidecar path, or null when extraction failed. */
-    textPath: string | null;
     /** True when the PDF was already cached (no re-fetch happened). */
     cached: boolean;
 }

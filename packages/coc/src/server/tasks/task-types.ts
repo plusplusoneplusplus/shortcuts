@@ -23,6 +23,7 @@ import type { ChatStyle } from '@plusplusoneplusplus/coc-client';
 import { readCommitChatContext, readPullRequestChatContext, type CommitChatContext, type PostAction, type PullRequestChatContext } from '@plusplusoneplusplus/coc-client';
 import type { RalphContext } from '@plusplusoneplusplus/coc-client';
 import type { MessagingJobOrigin } from '../messaging/job-notices';
+import type { ChatRelaySource } from '@plusplusoneplusplus/forge';
 
 // ============================================================================
 // Target Type
@@ -208,6 +209,13 @@ export interface ChatContext {
      * conversations form a parent→child tree in the chat list.
      */
     spawnedFromProcessId?: string;
+    /**
+     * Display-only sender of the first message, for a chat another chat
+     * started without becoming its parent (a project thread in a local
+     * sandbox). Stamped on turn 0 as its `turnSource`, so the transcript shows
+     * "From orchestrator" instead of a bubble the user seems to have typed.
+     */
+    relayFrom?: ChatRelaySource;
     /**
      * WhatsApp/Teams origin of the turn that handed this chat off via
      * `send_message`; denormalized onto `metadata.messagingOrigin`.
