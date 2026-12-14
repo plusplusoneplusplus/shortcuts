@@ -117,6 +117,15 @@ impl FuzzyMatcher {
     /// Ties break on scored-target length, then path length, then index order,
     /// matching the comparator the TypeScript `rankFuzzyMatches` sorts on.
     pub fn search(&self, query: &str, limit: usize) -> Vec<Hit> {
+        self.search_under(query, "", limit)
+    }
+
+    /// [`search`](Self::search) limited to the paths under the folder `under`
+    /// (root-relative, `/`-separated; empty or `.` means the whole root).
+    /// Scoping happens before ranking, so a folder's matches are never pushed
+    /// out of the top `limit` by better matches elsewhere.
+    pub fn search_under(&self, query: &str, under: &str, limit: usize) -> Vec<Hit> {
+        let prefix = folder_prefix(under);
         let query = Query::new(query);
         if query.is_empty() || limit == 0 || self.paths.is_empty() {
             return Vec::new();
@@ -129,6 +138,11 @@ impl FuzzyMatcher {
             .fold(
                 || (BinaryHeap::<Hit>::new(), Vec::<u32>::new()),
                 |(mut heap, mut indices), (idx, entry)| {
+                    if let Some(prefix) = prefix.as_deref() {
+                        if !self.snapshot.path_at(idx as u32).starts_with(prefix) {
+                            return (heap, indices);
+                        }
+                    }
                     let name_start = entry.name_start as usize;
                     let scored = match &entry.lower {
                         LowerPath::Ascii(target) => match query.ascii.as_ref() {
@@ -172,6 +186,16 @@ impl FuzzyMatcher {
         // `Hit`'s ordering treats greater as worse, so ascending is best-first.
         hits.sort_unstable();
         hits
+    }
+}
+
+/// `under` as a `dir/` prefix, or `None` for the whole root.
+fn folder_prefix(under: &str) -> Option<String> {
+    let trimmed = under.trim_start_matches("./").trim_matches('/');
+    if trimmed.is_empty() || trimmed == "." {
+        None
+    } else {
+        Some(format!("{trimmed}/"))
     }
 }
 

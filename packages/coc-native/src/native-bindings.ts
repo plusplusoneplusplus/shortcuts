@@ -605,8 +605,11 @@ export declare class RepoFiles {
    * The index itself is uncapped, so search still reaches every file.
    */
   indexFiles(options: RepoListOptions): Promise<RepoFileListing>
-  /** Fuzzy-search the whole-root index; the best `limit` matches first. */
-  searchFiles(query: string, limit: number, showIgnored: boolean): Promise<FileMatch[]>
+  /**
+   * Fuzzy-search the whole-root index; the best `limit` matches first.
+   * `under` (root-relative folder) keeps only the paths inside it.
+   */
+  searchFiles(query: string, limit: number, showIgnored: boolean, under?: string | undefined | null): Promise<FileMatch[]>
   /** `searchFiles` plus the native ordering tuple for server-side merging. */
   searchFilesRanked(query: string, limit: number, showIgnored: boolean): Promise<RankedFileMatch[]>
   /**
