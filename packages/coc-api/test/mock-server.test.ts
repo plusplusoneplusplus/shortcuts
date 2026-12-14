@@ -87,6 +87,16 @@ describe('mock CoC server', () => {
         expect(info?.name).toBe('Mock CoC');
     });
 
+    it('lists every RPC it serves, so clients detect features by name', async () => {
+        const { server: info } = await client(ServerService).getServer({});
+        expect(info?.methods).toContain('coc.v1.ChatService/ListChats');
+        expect(info?.methods).toContain('coc.v1.ServerService/GetServer');
+        expect(info?.methods).toEqual([...(info?.methods ?? [])].sort());
+        // Every method of every generated service (the mock serves them all).
+        const expected = (await generatedServices()).flatMap(s => s.methods.map(m => `${s.typeName}/${m.name}`));
+        expect(new Set(info?.methods)).toEqual(new Set(expected));
+    });
+
     it('lists projects pinned first and pages them', async () => {
         const projects = client(ProjectService);
         const first = await projects.listProjects({ pageSize: 1 });

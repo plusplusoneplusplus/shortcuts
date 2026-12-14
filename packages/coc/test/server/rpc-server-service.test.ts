@@ -43,6 +43,14 @@ describe('Connect RPC: ServerService', () => {
         expect(info?.usageLimitAutoRetry).toBe(true);
     });
 
+    it('lists the RPC methods it serves, sorted', async () => {
+        const { baseUrl } = await start();
+        const client = createCocClient(ServerService, createCocTransport({ baseUrl }));
+        const { server: info } = await client.getServer({});
+        expect(info?.methods).toContain('coc.v1.ServerService/GetServer');
+        expect(info?.methods).toEqual([...(info?.methods ?? [])].sort());
+    });
+
     it('speaks plain Connect JSON over HTTP POST', async () => {
         const { baseUrl } = await start();
         const res = await fetch(`${baseUrl}/rpc/coc.v1.ServerService/GetServer`, {

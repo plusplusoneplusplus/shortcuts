@@ -25,9 +25,8 @@ message Server {
   string identity = 3;
   // When this server process started.
   google.protobuf.Timestamp started_at = 4;
-  // Version of the /rpc API this server serves. Bumped whenever a service or
-  // RPC is added, so clients can tell which features a server supports
-  // without parsing the CoC version.
+  // Version of the /rpc API this server serves. Frozen: to tell what a server
+  // supports, check `methods` for the RPC you need instead.
   int32 api_version = 5;
   // Whether chats continue on their own when a provider usage limit resets,
   // for projects that leave Project.usage_limit_auto_retry unset.
@@ -36,4 +35,8 @@ message Server {
   string data_dir = 7;
   // The config file it reads and SettingService writes at SERVER scope.
   string config_file_path = 8;
+  // Every RPC this server serves, as "coc.v1.ChatService/ListChats". A client
+  // checks for the method it needs; servers older than this field leave it
+  // empty, so fall back to api_version there.
+  repeated string methods = 9;
 }
