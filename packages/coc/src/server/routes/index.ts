@@ -142,6 +142,7 @@ import { resolveOwningProject } from '../workspaces/repo-group-chat-context';
 import { SandboxService } from '../sandboxes/sandbox-service';
 import { createServerList } from '../servers/server-list';
 import { createSandboxGitCredentials } from '../sandboxes/sandbox-git-credentials';
+import { backfillSandboxPullRequests } from '../sandboxes/sandbox-pr-record';
 import { createSandboxPullRequestStateReader, SANDBOX_PR_STATE_POLL_MS } from '../sandboxes/sandbox-pr-state';
 import { registerDecisionRoutes } from '../decisions/decision-routes';
 import { createDecisionService, type DecisionService } from '../decisions/decision-service';
@@ -1371,7 +1372,11 @@ export function registerAllRoutes(routes: Route[], opts: RegisterRoutesOptions):
             localStatus: () => sandboxService.status({ forThisServer: true }),
             localName: () => opts.hostname || 'This computer',
         });
-        void sandboxService.recover().catch(() => undefined);
+        // After recovery, record PRs that sandbox chats opened before PRs were
+        // tracked on sandboxes, so their sandboxes close once those PRs merge.
+        void sandboxService.recover().catch(() => undefined)
+            .then(() => backfillSandboxPullRequests(sandboxService, store))
+            .catch(() => undefined);
         const idleDays = () => sandboxesConfig()?.idleDays ?? DEFAULT_CONFIG.sandboxes.idleDays;
         opts.backgroundScheduler?.register({
             id: 'sandboxes:idle-sweep',
