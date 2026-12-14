@@ -689,7 +689,7 @@ function isResolvedThread(proc: AIProcess): boolean {
 /** A sandbox chat as listings show it: enough for a thread row and its stage. */
 export function toSandboxChat(proc: AIProcess): SandboxChat {
     const activity = proc.lastEventAt ?? proc.startTime;
-    const asked = Array.isArray(proc.pendingAskUser) ? proc.pendingAskUser.length : 0;
+    const asked = (proc.status === 'running' || proc.status === 'cancelling') && Array.isArray(proc.pendingAskUser) ? proc.pendingAskUser.length : 0;
     return {
         processId: proc.id,
         ...(proc.customTitle || proc.title ? { title: proc.customTitle || proc.title } : {}),
