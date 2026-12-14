@@ -90,6 +90,7 @@ import { createChatSettingsOps, type ChatSettingsOps } from '../processes/chat-s
 import { GroupFolderStore } from '../processes/group-folder-store';
 import { createChatListOps, type ChatListStore } from '../processes/chat-list-ops';
 import { registerTurnActionRoutes } from '../processes/turn-actions-handler';
+import { createTurnActions, type TurnActions } from '../processes/turn-actions-ops';
 import type { AutoPullManager } from '../git/auto-pull-manager';
 import { createAutoPullManager } from '../git/auto-pull-service';
 import { createSafePullDepsFactory } from '../git/safe-pull';
@@ -290,6 +291,7 @@ export interface RpcRouteDeps {
     chatUpdates: ChatUpdates;
     chatActions: ChatActions;
     chatSettings: ChatSettingsOps;
+    turnActions: TurnActions;
     repoChatHistory: RepoChatHistoryOps;
     preferences: Omit<SettingServiceDeps, 'runtimeConfig'>;
     chatAutomations: ChatAutomationDeps;
@@ -782,7 +784,11 @@ export function registerAllRoutes(routes: Route[], opts: RegisterRoutesOptions):
         cancelQueuedTask: taskId => (bridge as { cancelQueuedTask?: (id: string) => unknown }).cancelQueuedTask?.(taskId),
         getUsageLimitRetry: () => usageLimitRetryForActions,
     });
-    registerTurnActionRoutes(routes, store as any, getWsServer);
+    registerTurnActionRoutes(routes, store as any);
+    const turnActions = createTurnActions({
+        store, getWsServer,
+        answerAskUserQuestions: (processId, batchId, answers) => bridge.answerAskUserQuestions(processId, batchId, answers),
+    });
     const repoChatHistory = createRepoChatHistoryOps({ store, bridge, botManagedConversationsEnabled: () => getLiveFeatureFlags().botManagedConversationsEnabled === true });
     const commentOps = createCommentOps([
         createTaskCommentKind(dataDir, bridge, store),
@@ -1533,6 +1539,7 @@ export function registerAllRoutes(routes: Route[], opts: RegisterRoutesOptions):
             chatUpdates,
             chatActions,
             chatSettings,
+            turnActions,
             repoChatHistory,
             chatAutomations,
             comments: commentOps,

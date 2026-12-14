@@ -1,4 +1,5 @@
 import { describe, it, expect, beforeAll, afterAll, vi, beforeEach } from 'vitest';
+import { registerTurnActionTestRoutes } from '../helpers/turn-actions-routes';
 import * as http from 'http';
 import { createRouter } from '../../../src/server/shared/router';
 import { registerApiProcessRoutes } from '../../../src/server/routes/api-process-routes';
@@ -92,6 +93,7 @@ describe('api-process-routes ask-user response', () => {
             dataDir: '/tmp/test-coc',
             gitOpsStore: {} as any,
         });
+        registerTurnActionTestRoutes(routes, { store, answerAskUserQuestions: (id, batchId, answers) => bridge.answerAskUserQuestions!(id, batchId, answers) });
 
         server = http.createServer(createRouter({ routes }));
         await new Promise<void>((resolve) => {

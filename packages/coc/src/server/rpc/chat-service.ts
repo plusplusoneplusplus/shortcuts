@@ -11,6 +11,7 @@ import {
     type Answer, type Attachment, type Chat, type ChatSearchResult, type ListChatsRequest, type Message, type ModelChoice, type Part, type Question, type QueuedMessage, type UsageLimit,
     type WatchChatResponse, type WatchChatsResponse,
 } from '@plusplusoneplusplus/coc-api';
+import { TURN_ACTION_ERROR_CODE_HEADER } from '@plusplusoneplusplus/coc-api';
 import { readRestartResumeState, readUsageLimitRetryState } from '@plusplusoneplusplus/coc-client';
 import { readAutoCompact } from '../processes/auto-compact';
 import { PadConflictError, type ChatSettingsOps } from '../processes/chat-settings-ops';
@@ -29,6 +30,7 @@ import type { RepoChatHistoryOps } from '../processes/repo-chat-history-ops';
 import { historyItemDetail, pinnedEntryDetail } from './chat-list-detail';
 import { listChatGroups, listRecentPrompts, type ChatGroupSource, type RecentPromptsStore } from './chat-groups';
 import type { PromptSuggestionOps } from '../processes/prompt-suggestion-ops';
+import type { AskUserAnswerRequest, TurnActions } from '../processes/turn-actions-ops';
 
 export interface ChatServiceDeps {
     /** Delay before the startup search warm-up; negative turns it off (tests). Default 15 s. */
@@ -59,6 +61,8 @@ export interface ChatServiceDeps {
     chatGroups?: ChatGroupSource;
     /** Inline prompt completion for CompletePrompt; it answers no completion without it. */
     promptSuggestions?: PromptSuggestionOps;
+    /** Pin, archive, rewind and question answers; UpdateMessage, DeleteMessage, AnswerQuestion, RetryLastTurn and EditMessage are Unimplemented without it. */
+    turnActions?: TurnActions;
 }
 
 const UPDATE_ERROR_CODES: Record<ChatUpdateError['status'], Code> = { 400: Code.InvalidArgument, 404: Code.NotFound, 409: Code.FailedPrecondition };
@@ -159,7 +163,8 @@ function settingsError(error: unknown): unknown {
     if (error instanceof APIError) {
         const code = error.statusCode === 404 ? Code.NotFound : error.statusCode === 400 ? Code.InvalidArgument
             : error.statusCode === 409 || error.statusCode === 422 ? Code.FailedPrecondition : Code.Internal;
-        return new ConnectError(error.message, code);
+        // The REST-era error code (e.g. CONVERSATION_NOT_IDLE) rides along for clients that word errors by it.
+        return new ConnectError(error.message, code, error.code ? { [TURN_ACTION_ERROR_CODE_HEADER]: error.code } : undefined);
     }
     return error;
 }
@@ -231,6 +236,23 @@ function answerValue(question: PendingAskUserQuestion, picked: string[], text: s
     const answer = picked.length > 0 ? valueOf(picked[0]) : valueOf(text);
     if (!answer) {throw new ConnectError(`question ${question.questionId} needs an answer`, Code.InvalidArgument);}
     return answer;
+}
+
+/** An Answer as the ask-user ops take it, field for field (AnswerQuestion with batch_id). */
+function rawAnswer(a: Answer, question?: PendingAskUserQuestion): AskUserAnswerRequest {
+    const answer = a.yes !== undefined ? a.yes
+        : a.options.length > 1 || (a.options.length > 0 && question?.type === 'multi-select') ? a.options
+        : a.options.length === 1 ? a.options[0]
+        : a.text || undefined;
+    return {
+        questionId: a.questionId,
+        ...(answer !== undefined && !a.skipped && !a.deferred && !a.receipt ? { answer } : {}),
+        ...(a.skipped ? { skipped: true } : {}),
+        ...(a.deferred ? { deferred: true } : {}),
+        ...(a.reason ? { reason: a.reason } : {}),
+        ...(a.note ? { note: a.note } : {}),
+        ...(a.receipt ? { receipt: a.receipt.ok ? { ok: true, count: a.receipt.count } : { ok: false, reason: a.receipt.reason } } : {}),
+    };
 }
 
 function toolStatus(call: ToolCall): ToolCallStatus {
@@ -533,8 +555,12 @@ export function registerChatService(router: ConnectRouter, deps: ChatServiceDeps
         return history?.page.turns ?? process.conversationTurns ?? [];
     }
 
-    async function rewind(chatId: string, turnIndex: number): Promise<void> {
-        await post(base(), `/api/processes/${encodeURIComponent(chatId)}/turns/${turnIndex}/rewind`, 'POST', {});
+    const turnActions = (): TurnActions => {
+        if (!deps.turnActions) {throw new ConnectError('this server can\'t change messages', Code.Unimplemented);}
+        return deps.turnActions;
+    };
+    async function rewind(chatId: string, turnIndex: number) {
+        return settingsOrThrow(() => turnActions().rewind(chatId, turnIndex));
     }
 
     /** Sends a follow-up and answers with the user message as stored (or as queued) and the chat. */
@@ -858,6 +884,11 @@ export function registerChatService(router: ConnectRouter, deps: ChatServiceDeps
 
         async answerQuestion(req) {
             const { process } = await load(req.chatId);
+            if (req.batchId) {
+                // The batch as the client sends it: skips, deferrals, receipts and partial sets pass through.
+                await settingsOrThrow(() => turnActions().answerQuestions(process.id, req.batchId, req.answers.map(a => rawAnswer(a, process.pendingAskUser?.find(q => q.questionId === a.questionId)))));
+                return { chat: (await load(req.chatId)).chat };
+            }
             const given: Pick<Answer, 'questionId' | 'options' | 'text'>[] = req.answers.length > 0
                 ? req.answers
                 : [{ questionId: req.questionId, options: [], text: req.answer }];
@@ -872,11 +903,49 @@ export function registerChatService(router: ConnectRouter, deps: ChatServiceDeps
             if (missing.length > 0) {
                 throw new ConnectError(`answer every question asked together; missing ${missing.map(q => q.questionId).join(', ')}`, Code.InvalidArgument);
             }
-            await post(base(), `/api/processes/${encodeURIComponent(req.chatId)}/ask-user-response`, 'POST', {
-                batchId: answers[0].question.batchId,
-                answers: answers.map(a => ({ questionId: a.question.questionId, answer: a.answer })),
-            });
+            await settingsOrThrow(() => turnActions().answerQuestions(req.chatId, answers[0].question.batchId,
+                answers.map(a => ({ questionId: a.question.questionId, answer: a.answer }))));
             return { chat: (await load(req.chatId)).chat };
+        },
+
+        async updateMessage(req) {
+            const message = req.message;
+            const index = message ? turnIndexOf(message.id) : undefined;
+            if (!message?.chatId || index === undefined) {throw new ConnectError('message.chat_id and message.id are required', Code.InvalidArgument);}
+            const paths = req.updateMask?.paths ?? [];
+            if (paths.length === 0) {throw new ConnectError('update_mask is required', Code.InvalidArgument);}
+            const unknown = paths.filter(p => p !== 'pinned' && p !== 'archived');
+            if (unknown.length > 0) {throw new ConnectError(`can't update ${unknown.join(', ')}`, Code.InvalidArgument);}
+            const { process } = await load(message.chatId);
+            const turn = (await allTurns(process)).find(t => t.turnIndex === index);
+            if (!turn) {throw new ConnectError(`message ${message.id} not found`, Code.NotFound);}
+            let pinnedAt = turn.pinnedAt instanceof Date ? turn.pinnedAt.toISOString() : turn.pinnedAt as string | undefined;
+            let archived = turn.archived === true;
+            if (paths.includes('pinned')) {
+                pinnedAt = (await settingsOrThrow(() => turnActions().setPinned(process.id, index, message.pinned))).pinnedAt ?? undefined;
+            }
+            if (paths.includes('archived')) {
+                await settingsOrThrow(() => turnActions().setArchived(process.id, index, message.archived));
+                archived = message.archived;
+            }
+            const updated = turnToMessage(process.id, turn);
+            updated.pinned = !!pinnedAt;
+            updated.pinnedAt = ts(pinnedAt);
+            updated.archived = archived;
+            return { message: updated };
+        },
+
+        async deleteMessage(req) {
+            const index = turnIndexOf(req.messageId);
+            if (!req.chatId || index === undefined) {throw new ConnectError('chat_id and message_id are required', Code.InvalidArgument);}
+            const { process } = await load(req.chatId);
+            const result = await rewind(process.id, index);
+            return {
+                text: stripInjectedUserBlocks(result.restored.content ?? ''),
+                images: result.restored.images ?? [],
+                messagesRemoved: result.turnsRemoved,
+                chat: (await load(req.chatId)).chat,
+            };
         },
 
         async deleteQueuedMessage(req) {
