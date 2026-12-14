@@ -24,6 +24,11 @@ describe('createCommentsFacade (REST shapes over CommentService)', () => {
         const updated = await c.update('repo-shortcuts', 'file', 'plan.md', made.id as string, { status: 'resolved', id: 'ignored' });
         expect(updated).toMatchObject({ id: made.id, status: 'resolved', comment: 'Hi' });
         expect((updated.replies as unknown[]).length).toBe(1);
+        // camelCase fields (a field mask can't name them over JSON) and clearing.
+        const camel = await c.update('repo-shortcuts', 'file', 'plan.md', made.id as string, { resolvedAt: '2026-01-01T00:00:00.000Z', selectedText: 'x' });
+        expect(camel).toMatchObject({ resolvedAt: '2026-01-01T00:00:00.000Z', selectedText: 'x', status: 'resolved' });
+        const cleared = await c.update('repo-shortcuts', 'file', 'plan.md', made.id as string, { resolvedAt: null });
+        expect(cleared.resolvedAt ?? null).toBeNull();
 
         const asked = await c.askAI('repo-shortcuts', 'file', 'plan.md', made.id as string, { question: 'why' });
         expect(asked.aiResponse).toContain('why');

@@ -49,9 +49,10 @@ export function createCommentsFacade(rpc: Client<typeof CommentService>) {
             return commentToRecord((await rpc.createComment({ target: target(ws, kind, key), data: json(request) })).comment!);
         },
         async update(ws: string, kind: string, key: CommentKeyArg, commentId: string, request: object): Promise<Rec> {
-            const data = json(request);
-            const paths = Object.keys(data).filter(f => !['id', 'createdAt', 'updatedAt', 'replies'].includes(f)).map(f => `data.${f}`);
-            const res = await rpc.updateComment({ comment: { id: idOf(ws, kind, key, commentId), data }, updateMask: { paths } });
+            // A field mask carries snake_case names over JSON, so camelCase
+            // record fields go as one "data" merge rather than "data.<field>".
+            const data = Object.fromEntries(Object.entries(request).filter(([f, v]) => v !== undefined && !['id', 'createdAt', 'updatedAt', 'replies'].includes(f))) as JsonObject;
+            const res = await rpc.updateComment({ comment: { id: idOf(ws, kind, key, commentId), data: json(data) }, updateMask: { paths: ['data'] } });
             return commentToRecord(res.comment!);
         },
         async delete(ws: string, kind: string, key: CommentKeyArg, commentId: string): Promise<void> {

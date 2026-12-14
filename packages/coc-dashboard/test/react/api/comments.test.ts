@@ -47,7 +47,7 @@ describe('commentsApi over CommentService', () => {
         await commentsApi(clientAt('', fetchMock)).update('ws-1', 'diff', 'sk1', 'c1', { status: 'resolved' } as never);
         const body = bodyOf(fetchMock);
         expect(decodeCommentId(body.comment.id)).toMatchObject({ workspaceId: 'ws-1', kind: 'diff', key: 'sk1', commentId: 'c1' });
-        expect(body).toMatchObject({ comment: { data: { status: 'resolved' } }, updateMask: 'data.status' });
+        expect(body).toMatchObject({ comment: { data: { status: 'resolved' } }, updateMask: 'data' });
     });
 
     it('scopes a project workspace by project and keeps a note root', async () => {
