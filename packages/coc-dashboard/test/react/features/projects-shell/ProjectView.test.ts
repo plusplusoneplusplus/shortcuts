@@ -206,10 +206,11 @@ describe('panelThreads with an orchestrator', () => {
                 { processId: 'p4', status: 'failed' },
             ],
         };
+        const localSandbox = expect.objectContaining({ kind: 'local-sandbox' });
         expect(sandboxChildThreads(link)).toEqual([
-            { id: 'sandbox:rc1:p2', linkId: 'rc1', processId: 'p2', title: 'Write tests', subtitle: 'Running the suite', state: 'working', activityAt: '2026-12-10T11:30:00Z' },
-            { id: 'sandbox:rc1:p3', linkId: 'rc1', processId: 'p3', title: 'Check docs', subtitle: 'Which docs?', state: 'needs-you', activityAt: '2026-12-10T11:00:00Z' },
-            { id: 'sandbox:rc1:p4', linkId: 'rc1', processId: 'p4', title: 'Untitled chat', subtitle: '', state: 'failed', activityAt: '2026-12-10T11:00:00Z' },
+            { id: 'sandbox:rc1:p2', linkId: 'rc1', processId: 'p2', title: 'Write tests', subtitle: 'Running the suite', state: 'working', activityAt: '2026-12-10T11:30:00Z', location: localSandbox },
+            { id: 'sandbox:rc1:p3', linkId: 'rc1', processId: 'p3', title: 'Check docs', subtitle: 'Which docs?', state: 'needs-you', activityAt: '2026-12-10T11:00:00Z', location: localSandbox },
+            { id: 'sandbox:rc1:p4', linkId: 'rc1', processId: 'p4', title: 'Untitled chat', subtitle: '', state: 'failed', activityAt: '2026-12-10T11:00:00Z', location: localSandbox },
         ]);
         const items = panelThreads([], { kind: 'project', project }, null, { sandbox: [link] });
         expect(items.map(i => i.id)).toEqual(['sandbox:rc1', 'sandbox:rc1:p2', 'sandbox:rc1:p3', 'sandbox:rc1:p4']);

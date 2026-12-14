@@ -25,3 +25,14 @@ export function withExtraActions(items: OverflowMenuItem[], extra: readonly Over
     const at = items.findIndex(item => item.group !== 'conversation');
     return at === -1 ? [...items, ...rows] : [...items.slice(0, at), ...rows, ...items.slice(at)];
 }
+
+const ChatHeaderAccessoryContext = createContext<ReactNode>(null);
+
+/** Lets a host view put a small badge after the chat title (the Projects look shows where the chat runs). */
+export function ChatHeaderAccessoryProvider({ accessory, children }: { accessory: ReactNode; children: ReactNode }) {
+    return <ChatHeaderAccessoryContext.Provider value={accessory}>{children}</ChatHeaderAccessoryContext.Provider>;
+}
+
+export function useChatHeaderAccessory(): ReactNode {
+    return useContext(ChatHeaderAccessoryContext);
+}

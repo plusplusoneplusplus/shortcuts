@@ -171,7 +171,7 @@ describe('RemoteChatRows', () => {
         const rows = screen.getAllByTestId('projects-remote-chat');
         expect(rows).toHaveLength(2);
         expect(rows[0]).toHaveAttribute('href', '#repos/group-a/remote-chats/rc1');
-        expect(rows[0]).toHaveTextContent('on Build box');
+        expect(screen.getAllByTestId('projects-remote-chat-row-location')[0]).toHaveAttribute('aria-label', expect.stringContaining('Runs on Build box'));
         expect(rows[1]).toHaveTextContent('preparing');
     });
 
@@ -212,7 +212,7 @@ describe('RemoteChatPane', () => {
         expect(detail).toHaveAttribute('data-owner-ws', 'sandbox-sb1');
         expect(detail).toHaveAttribute('data-owner-base', 'http://remote:4000');
         expect(detail).toHaveAttribute('data-owner-sel', 'remote:srv:sandbox-sb1');
-        expect(screen.getByText('coc/fix-login-sb1')).toBeInTheDocument();
+        expect(screen.getByTestId('projects-remote-chat-location')).toHaveAttribute('aria-label', expect.stringContaining('In its own sandbox · coc/fix-login-sb1'));
         expect(request).toHaveBeenCalledWith('/repo-groups/group-a/remote-chats');
     });
 

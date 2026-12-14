@@ -26,11 +26,15 @@ vi.mock('../../../../src/react/features/projects-shell/ArtifactStrip', () => ({
 }));
 vi.mock('../../../../src/react/features/projects-shell/useSeenMap', () => ({ useSeenMap: () => null }));
 vi.mock('../../../../src/react/features/projects-shell/useThreadPrBindings', () => ({ useThreadPrBindings: () => new Map() }));
-vi.mock('../../../../src/react/features/chat/ChatDetail', () => ({ ChatDetail: ({ taskId, workspaceId, onOpenProcess }: any) => (
-    <button data-testid="restart-local" data-task={taskId} data-ws={workspaceId} onClick={() => onOpenProcess('queue_restart')}>Restart local</button>
-) }));
+vi.mock('../../../../src/react/features/chat/ChatDetail', async () => {
+    const { useChatHeaderAccessory } = await import('../../../../src/react/features/chat/ChatHeaderExtraActions');
+    return { ChatDetail: ({ taskId, workspaceId, onOpenProcess }: any) => (
+        <>{useChatHeaderAccessory()}<button data-testid="restart-local" data-task={taskId} data-ws={workspaceId} onClick={() => onOpenProcess('queue_restart')}>Restart local</button></>
+    ) };
+});
 
-import { ThreadsPane, type ChatsLoad } from '../../../../src/react/features/projects-shell/ProjectView';
+import { AppProvider } from '../../../../src/react/contexts/AppContext';
+import { ProjectView, ThreadsPane, type ChatsLoad } from '../../../../src/react/features/projects-shell/ProjectView';
 import { buildChats } from '../../../../src/react/features/projects-shell/projectsModel';
 
 const project: ShellProject = { selectionId: 'group-p', workspaceId: 'group-p', name: 'Platform', kind: 'group', icon: 'code', color: 'blue' };
@@ -96,4 +100,13 @@ describe('ThreadsPane restart ownership', () => {
         if (!sandbox) expect(screen.getByTestId('restart-local')).toHaveAttribute('data-ws', 'member-repo');
         sandboxChats.current = null;
     });
+});
+
+
+it('keeps the run-location accessory and project restart navigation together', async () => {
+    window.location.hash = '#repos/group-p/chats/failed';
+    render(<AppProvider><ProjectView scope={scope} chats={[]} taskId="failed" choices={[]} /></AppProvider>);
+    expect(screen.getByTestId('chat-header-location')).toBeTruthy();
+    fireEvent.click(screen.getByTestId('restart-local'));
+    expect(window.location.hash).toBe('#repos/group-p/chats/queue_restart');
 });

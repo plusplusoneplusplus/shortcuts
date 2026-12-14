@@ -83,10 +83,11 @@ import { readCocVersion, registerServerService } from './rpc/server-service';
 import { registerDeviceService } from './rpc/device-service';
 import { registerDocumentService } from './rpc/document-service';
 import { registerChatService } from './rpc/chat-service';
+import { createEventService, EventService } from '@plusplusoneplusplus/coc-api';
 import { createChatPullRequests } from './rpc/chat-pull-requests';
 import { registerAutomationService } from './rpc/automation-service';
 import { createChatAutomations } from './rpc/chat-automations';
-import { registerRepoService } from './rpc/repo-service';
+import { registerFileService } from './rpc/file-service';
 import { registerGitService } from './rpc/git-service';
 import { originIdResolver, registerPullRequestService } from './rpc/pull-request-service';
 import { registerWorkItemService } from './rpc/work-item-service';
@@ -1033,12 +1034,15 @@ export async function createExecutionServer(options: ExecutionServerOptions = {}
             dataDir,
             configFilePath: () => runtimeConfigService.configPath,
         });
-        registerProjectService(router, rpcDeps.projects);
-        registerChatService(router, { dataDir, store, getLocalBaseUrl: () => localBaseUrl, pullRequests: createChatPullRequests({ store, dataDir }), chatUpdates: rpcDeps.chatUpdates, chatActions: rpcDeps.chatActions, skills: rpcDeps.extensions.skills });
+        const projectRpc = registerProjectService(router, rpcDeps.projects);
+        const chatRpc = registerChatService(router, { dataDir, store, getLocalBaseUrl: () => localBaseUrl, pullRequests: createChatPullRequests({ store, dataDir }), chatUpdates: rpcDeps.chatUpdates, chatActions: rpcDeps.chatActions, skills: rpcDeps.extensions.skills });
         registerDocumentService(router, { store, getLocalBaseUrl: () => localBaseUrl });
         registerAutomationService(router, { dataDir, store, manager: scheduleManager, chats: createChatAutomations(rpcDeps.chatAutomations) });
-        registerMessagingService(router, teamsChats);
-        registerRepoService(router, { getLocalBaseUrl: () => localBaseUrl });
+        const messagingRpc = registerMessagingService(router, teamsChats);
+        router.service(EventService, createEventService({
+            watchChats: chatRpc.watchChats, watchChat: chatRpc.watchChat, watchProjects: projectRpc.watchProjects, watchMessages: messagingRpc.watchMessages,
+        }));
+        registerFileService(router, { getLocalBaseUrl: () => localBaseUrl });
         registerGitService(router, { getLocalBaseUrl: () => localBaseUrl, store, dataDir, getWsServer: () => wsServer, notesGitTimerManager });
         registerPullRequestService(router, {
             getLocalBaseUrl: () => localBaseUrl,

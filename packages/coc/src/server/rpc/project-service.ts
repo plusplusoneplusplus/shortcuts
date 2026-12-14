@@ -92,7 +92,7 @@ function rethrow(err: unknown): never {
  * members are its repos. Pins live in the group file so they follow the user
  * to every client.
  */
-export function registerProjectService(router: ConnectRouter, deps: ProjectServiceDeps): void {
+export function registerProjectService(router: ConnectRouter, deps: ProjectServiceDeps): ServiceImpl<typeof ProjectService> {
     const { dataDir, store } = deps;
 
     async function toProject(id: string, file: RepoGroupFile, workspaces: Map<string, WorkspaceInfo>): Promise<Project> {
@@ -291,4 +291,5 @@ export function registerProjectService(router: ConnectRouter, deps: ProjectServi
         },
     };
     router.service(ProjectService, impl);
+    return impl;
 }

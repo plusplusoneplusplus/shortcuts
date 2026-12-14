@@ -287,7 +287,7 @@ export function entryOf(p: AIProcess): ProcessIndexEntry {
  * chat and every other chat there is a thread. Reads come from the process
  * store; writes call this server's REST routes.
  */
-export function registerChatService(router: ConnectRouter, deps: ChatServiceDeps): void {
+export function registerChatService(router: ConnectRouter, deps: ChatServiceDeps): ServiceImpl<typeof ChatService> {
     const { dataDir, store } = deps;
     const pollMs = deps.pollMs ?? 1000;
     const heartbeatMs = deps.heartbeatMs ?? 15_000;
@@ -825,5 +825,6 @@ export function registerChatService(router: ConnectRouter, deps: ChatServiceDeps
         }, warmupMs);
         timer.unref?.();
     }
+    return impl;
 }
 

@@ -25,7 +25,7 @@ import { LOCAL_SANDBOX_SERVER_ID, type ProjectRunOn, type ProjectSandboxSetup, t
 import { getRepoGroup, updateProjectThreads, type ProjectModels, type ProjectThreadsState, type RepoGroupMember } from '../../repos/repoGroupService';
 import { RemoteChatPane, RemoteChatRows, RemoteComposer, RunOnPicker, SandboxSetupEditor, remoteChatNote, useRemoteProjectChats } from './RemoteProjectChats';
 import { cn, Dialog } from '../../ui';
-import { ChatHeaderExtraActionsProvider, type ChatHeaderExtraActions } from '../chat/ChatHeaderExtraActions';
+import { ChatHeaderAccessoryProvider, ChatHeaderExtraActionsProvider, type ChatHeaderExtraActions } from '../chat/ChatHeaderExtraActions';
 import { MoveIcon } from '../chat/icons/ChatMenuIcons';
 import { CanvasPanel } from '../canvas/CanvasPanel';
 import { UnifiedRightPanel, type UnifiedPanelHostTab } from '../repo-detail/unified-right-panel/UnifiedRightPanel';
@@ -45,6 +45,7 @@ import { AttachDialog } from './ProjectDialogs';
 import { ProjectGitNavigator } from './ProjectGitNavigator';
 import { ThreadStageBadge, ThreadStateBadge } from './ThreadStateDot';
 import { ThreadPanelHeader, backOnEscape } from './ThreadPanelHeader';
+import { RunLocationIcon, projectRunLocation, sandboxRunLocation } from './RunLocationIcon';
 import { ThreadList, ThreadOutputsBar, type ThreadActions, type ThreadItem } from './ThreadList';
 import { useSeenMap } from './useSeenMap';
 import { deleteSeenEntry, patchSeenState } from '../../hooks/preferences/seenStateApi';
@@ -321,8 +322,9 @@ export function sandboxChatState(status: string | undefined, pendingAskUserCount
 }
 
 /** The other chats in a link's sandbox (threads its chat started, and theirs) as thread rows. */
-export function sandboxChildThreads(link: RemoteProjectChat): ThreadItem[] {
+export function sandboxChildThreads(link: RemoteProjectChat, project?: ShellProject | null): ThreadItem[] {
     const others = link.sandboxChats ?? [];
+    const location = sandboxRunLocation(project, link);
     return others.map(c => {
         const title = sandboxChatTitle(c);
         return {
@@ -334,6 +336,7 @@ export function sandboxChildThreads(link: RemoteProjectChat): ThreadItem[] {
             state: sandboxChatState(c.status, c.pendingAskUserCount),
             activityAt: c.activityAt ?? link.updatedAt,
             ...(c.resolvedAt ? { resolution: { resolved: true, at: c.resolvedAt } } : {}),
+            location,
         };
     });
 }
@@ -379,13 +382,15 @@ export function panelThreads(chats: readonly ShellChat[], scope: ChatScope, task
         ? chats
         : (() => { const root = findChatForTask(chats, taskId)?.chat; return root ? [root] : []; })();
     const items: ThreadItem[] = [];
+    const project = scope.kind === 'project' ? scope.project : null;
+    const here = projectRunLocation(project);
     for (const chat of source) {
         const isOrchestrator = !!options.orchestratorId && chat.summary.id === options.orchestratorId;
         if (group && !isOrchestrator) {
-            items.push({ id: chat.summary.id, title: chat.title, subtitle: subtitleFor(chat.summary), state: chat.state, activityAt: chat.summary.activityAt ?? chat.summary.startTime, startedAt: chat.summary.startTime, resolution: chat.summary.resolution });
+            items.push({ id: chat.summary.id, title: chat.title, subtitle: subtitleFor(chat.summary), state: chat.state, activityAt: chat.summary.activityAt ?? chat.summary.startTime, startedAt: chat.summary.startTime, resolution: chat.summary.resolution, location: here });
         }
         for (const t of chat.threads) {
-            items.push({ id: t.summary.id, title: t.title, subtitle: subtitleFor(t.summary), state: t.state, activityAt: t.summary.activityAt ?? t.summary.startTime, startedAt: t.summary.startTime, resolution: t.summary.resolution });
+            items.push({ id: t.summary.id, title: t.title, subtitle: subtitleFor(t.summary), state: t.state, activityAt: t.summary.activityAt ?? t.summary.startTime, startedAt: t.summary.startTime, resolution: t.summary.resolution, location: here });
         }
     }
     if (group) {
@@ -399,8 +404,9 @@ export function panelThreads(chats: readonly ShellChat[], scope: ChatScope, task
                 activityAt: link.activityAt ?? link.updatedAt,
                 ...(link.pullRequests?.length ? { pullRequests: link.pullRequests } : {}),
                 ...(link.resolvedAt ? { resolution: { resolved: true, at: link.resolvedAt } } : {}),
+                location: sandboxRunLocation(project, link),
             });
-            items.push(...sandboxChildThreads(link));
+            items.push(...sandboxChildThreads(link, project));
         }
     }
     const marks = options.threads?.threadMarks ?? {};
@@ -551,7 +557,7 @@ export function ThreadsPane({ scope, chats, chatsTruncated = false, chatsLoad, t
     const threadView = open && (
         <div className="flex min-h-0 flex-1 flex-col outline-none" data-testid="projects-panel-thread" tabIndex={-1}
             onKeyDown={event => backOnEscape(event, back)}>
-            <ThreadPanelHeader title={open.title} stage={itemStage(open)} failed={open.state === 'failed'} meta={openMeta} onBack={back}
+            <ThreadPanelHeader title={open.title} stage={itemStage(open)} failed={open.state === 'failed'} meta={openMeta} onBack={back} location={open.location}
                 outputs={<ThreadOutputsBar item={open} onOpenArtifact={actions.onOpenArtifact} />}
                 href={open.linkId ? remoteChatHash(selection, open.linkId, open.processId) : chatHash(selection, open.id)} />
             <div className="flex min-h-0 flex-1 flex-col">
@@ -884,7 +890,7 @@ function ProjectChatHeader({ project, menu }: { project: ShellProject; menu?: Pr
             <ProjectIcon icon={project.icon} color={project.color} size="lg" />
             <h1 className="m-0 min-w-0 truncate text-[15px] font-medium text-[#1e1e1e] dark:text-[#e0e0e0]">{project.name}</h1>
             {menu && <ProjectMenuButton project={project} pinned={menu.pinned} onAction={menu.onAction} placement="header" />}
-            {project.serverLabel && <span className="truncate text-[12px] text-[#616161] dark:text-[#a0a0a0]">on {project.serverLabel}</span>}
+            <RunLocationIcon location={projectRunLocation(project)} size={14} focusable testId="projects-orchestrator-location" />
             <span className="flex-1" />
             {menu && (
                 <button type="button" onClick={() => menu.onAction('settings')} aria-label="Project settings" title="Project settings"
@@ -1023,7 +1029,9 @@ export function ProjectView({ scope, chats, chatsTruncated, chatsLoad, taskId, c
                         : taskId
                         ? <>
                             {scope.kind === 'project' && scope.project.kind === 'repo' && <RepoBackBar project={scope.project} />}
-                            <ChatDetail key={`${selection}|${taskId}|${chatWorkspace}`} taskId={taskId} workspaceId={chatWorkspace} sourceBaseUrl={baseUrl} sourceSelectionId={selection} onOpenProcess={id => { window.location.hash = chatHash(selection, id); }} />
+                            <ChatHeaderAccessoryProvider accessory={<RunLocationIcon location={projectRunLocation(scope.kind === 'project' ? scope.project : null)} focusable testId="chat-header-location" />}>
+                                <ChatDetail key={`${selection}|${taskId}|${chatWorkspace}`} taskId={taskId} workspaceId={chatWorkspace} sourceBaseUrl={baseUrl} sourceSelectionId={selection} onOpenProcess={id => { window.location.hash = chatHash(selection, id); }} />
+                            </ChatHeaderAccessoryProvider>
                           </>
                         : scope.kind === 'project' && scope.project.kind === 'group'
                         ? <OrchestratorPane project={scope.project} menu={projectMenu} />

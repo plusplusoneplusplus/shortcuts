@@ -1,12 +1,10 @@
 import { create, type MessageInitShape } from '@bufbuild/protobuf';
 import { timestampFromDate } from '@bufbuild/protobuf/wkt';
 import { Code, ConnectError, type ServiceImpl } from '@connectrpc/connect';
-import { RepoService } from '../gen/coc/v1/repo_pb';
 import {
     BranchSchema, ChangeStage, CommitSchema, FileChangeSchema, FileStatus, GitService, ResetMode,
     RunResponseSchema, type Branch, type Commit, type FileChange, type RunRequest,
 } from '../gen/coc/v1/git_pb';
-import { snippetAround } from '../search';
 
 /** One mock repo: its files, history and uncommitted changes. */
 export interface MockRepo {
@@ -71,7 +69,7 @@ export function defaultMockRepos(now: Date = new Date()): Record<string, MockRep
 }
 
 /** Fuzzy match: every query character in order; ranges cover the matched characters. */
-function fuzzy(path: string, query: string): { start: number; length: number }[] | undefined {
+export function fuzzy(path: string, query: string): { start: number; length: number }[] | undefined {
     const chars = Array.from(path.toLowerCase());
     const ranges: { start: number; length: number }[] = [];
     let at = 0;
@@ -90,55 +88,6 @@ function repoIn(repos: Record<string, MockRepo>) {
         const found = repos[id];
         if (!found) {throw new ConnectError(`repo ${id} not found`, Code.NotFound);}
         return found;
-    };
-}
-
-export function createMockRepoService(repos: Record<string, MockRepo>): ServiceImpl<typeof RepoService> {
-    const repo = repoIn(repos);
-    const clean = (p: string) => p.replace(/^\/+|\/+$/g, '');
-    return {
-        listFiles(req) {
-            const r = repo(req.repoId);
-            const dir = clean(req.path);
-            const prefix = dir ? `${dir}/` : '';
-            const entries = new Map<string, { isDir: boolean; size: number }>();
-            for (const [p, content] of Object.entries(r.files)) {
-                if (!p.startsWith(prefix)) {continue;}
-                const [head, ...rest] = p.slice(prefix.length).split('/');
-                entries.set(head, rest.length > 0 ? { isDir: true, size: 0 } : { isDir: false, size: content.length });
-            }
-            if (dir && entries.size === 0) {throw new ConnectError(`folder ${dir} not found`, Code.NotFound);}
-            return {
-                entries: [...entries].map(([name, e]) => ({ name, path: prefix + name, isDir: e.isDir, size: BigInt(e.size) }))
-                    .sort((a, b) => Number(b.isDir) - Number(a.isDir) || a.name.localeCompare(b.name)),
-            };
-        },
-        readFile(req) {
-            const content = repo(req.repoId).files[clean(req.path)];
-            if (content === undefined) {throw new ConnectError(`file ${req.path} not found`, Code.NotFound);}
-            const binary = /\.(png|jpe?g|gif)$/i.test(req.path);
-            return { content, binary, mimeType: binary ? 'image/png' : 'text/plain' };
-        },
-        findFiles(req) {
-            const limit = Math.min(req.limit > 0 ? req.limit : 50, 200);
-            const files = Object.keys(repo(req.repoId).files).flatMap(path => {
-                const highlights = req.query ? fuzzy(path, req.query) : [];
-                return highlights ? [{ path, highlights }] : [];
-            }).sort((a, b) => a.highlights.length - b.highlights.length || a.path.length - b.path.length);
-            return { files: files.slice(0, limit), truncated: files.length > limit };
-        },
-        searchText(req) {
-            if (!req.query) {throw new ConnectError('query is required', Code.InvalidArgument);}
-            const limit = Math.min(req.limit > 0 ? req.limit : 200, 500);
-            const under = clean(req.path);
-            const matches = Object.entries(repo(req.repoId).files)
-                .filter(([p]) => !under || p.startsWith(`${under}/`))
-                .flatMap(([path, content]) => content.split('\n').flatMap((text, i) => {
-                    const hit = req.caseSensitive ? (text.includes(req.query) ? snippetAround(text, req.query, 10_000) : undefined) : snippetAround(text, req.query, 10_000);
-                    return hit ? [{ path, line: i + 1, text, highlights: hit.highlights }] : [];
-                }));
-            return { matches: matches.slice(0, limit), truncated: matches.length > limit };
-        },
     };
 }
 
@@ -275,7 +224,7 @@ export function createMockGitService(repos: Record<string, MockRepo>): ServiceIm
             return { commit: found.commit, files: found.files };
         },
         readRevision(req) {
-            if (!req.notes) {throw new ConnectError('ReadRevision is only on notes for now; use RepoService.ReadFile', Code.InvalidArgument);}
+            if (!req.notes) {throw new ConnectError('ReadRevision is only on notes for now; use FileService.GetFile', Code.InvalidArgument);}
             const content = notes(req.repoId).commits.find(c => c.sha.startsWith(req.sha) && req.sha.length >= 4)?.files.get(req.path);
             if (content === undefined) {throw new ConnectError(`File not found at revision ${req.sha}`, Code.NotFound);}
             return { content };
