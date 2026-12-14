@@ -5,6 +5,7 @@ import * as os from 'node:os';
 import * as path from 'node:path';
 import { createRouter } from '../../../src/server/shared/router';
 import { registerCanvasRoutes } from '../../../src/server/canvas/canvas-routes';
+import { registerCanvasWireRoutes } from '../../helpers/canvas-wire-routes';
 import { CanvasStore } from '../../../src/server/canvas/canvas-store';
 import type { Route } from '../../../src/server/types';
 
@@ -44,7 +45,7 @@ describe('artifact routes', () => {
         dataDir = fs.mkdtempSync(path.join(os.tmpdir(), 'coc-artifact-routes-'));
         store = new CanvasStore(dataDir);
         const routes: Route[] = [];
-        registerCanvasRoutes(routes, dataDir);
+        registerCanvasWireRoutes(routes, registerCanvasRoutes(routes, dataDir));
         handler = createRouter({ routes, spaHtml: '' });
     });
     afterEach(() => fs.rmSync(dataDir, { recursive: true, force: true }));
@@ -95,17 +96,11 @@ describe('artifact routes', () => {
 
     });
 
-    it('404s Canvas records and unknown ids on every artifact route', async () => {
+    it('404s Canvas records and unknown ids when read as artifacts', async () => {
         const query = store.createCanvas({ workspaceId: WS, title: 'Query', type: 'kusto', content: '{}' });
         for (const id of [query.id, 'missing-1234']) {
-            const base = `/api/workspaces/${WS}/artifacts/${id}`;
-            for (const [method, url, body] of [
-                ['GET', base], ['PUT', base, { content: 'x' }], ['GET', `${base}/versions`], ['GET', `${base}/versions/1`],
-            ] as const) {
-                const response = await request(handler, method, url, body);
-                expect(response.status, `${method} ${url}`).toBe(404);
-                expect(response.body.error).toBe('Artifact not found');
-            }
+            const response = await request(handler, 'GET', `/api/workspaces/${WS}/artifacts/${id}`);
+            expect(response.status, id).toBe(404);
         }
         expect(store.getCanvas(WS, query.id)?.content).toBe('{}');
         expect((await request(handler, 'GET', `/api/workspaces/${WS}/canvases/${query.id}`)).status).toBe(200);

@@ -284,11 +284,13 @@ describe('list_workspaces compact Git summary', () => {
         expect(read).toHaveBeenCalledTimes(1);
     });
 
-    function remoteDirectory(info: unknown, extra: { isGitRepo?: boolean; status?: number } = {}) {
+    /** `git` is the owner's ListRepos Repo.git (Connect JSON); undefined = an older owner that only has git-info. */
+    function remoteDirectory(git: unknown, extra: { isGitRepo?: boolean; status?: number; legacyInfo?: unknown } = {}) {
         const server = { ...remoteServer('owner', 'Owner', { effectiveUrl: 'https://owner.invalid' }), serverIdentity: 'owner-id' };
         const fetchImpl = routedFetch({
             'https://owner.invalid/api/workspaces': () => json({ workspaces: [{ id: 'same', name: 'Remote', isGitRepo: extra.isGitRepo }] }),
-            'https://owner.invalid/api/workspaces/same/git-info': () => json(info, extra.status),
+            'https://owner.invalid/rpc/coc.v1.ProjectService/ListRepos': () => json({ repos: [{ id: 'same', name: 'Remote', ...(git === undefined ? {} : { git }) }] }, extra.status),
+            'https://owner.invalid/api/workspaces/same/git-info': () => json(extra.legacyInfo ?? {}),
         });
         const directory = makeDirectory({ store: makeStore([{ id: 'same', rootPath: root }]),
             serverIdentity: 'local-id', remoteServers: { list: () => [server] }, fetchImpl });
@@ -298,8 +300,7 @@ describe('list_workspaces compact Git summary', () => {
     it('reads remote Git only through its owner and projects an allowlist', async () => {
         const local = vi.spyOn(BranchService.prototype, 'getRepositoryStatus');
         const { directory, fetchImpl } = remoteDirectory({
-            isGitRepo: true, branch: 'main', dirty: true, ahead: 3, behind: 0, upstream: 'origin/main',
-            remoteUrl: 'SECRET', files: ['SECRET'],
+            isGitRepo: true, branch: 'main', dirty: true, ahead: 3, upstream: 'origin/main', remoteUrl: 'SECRET',
         });
         const result = await directory.getGitSummary!({ id: 'remote:owner:same', online: true }, new AbortController().signal);
         expect(result).toEqual({ state: 'dirty', branch: 'main', ahead: 3, behind: 0 });
@@ -308,14 +309,16 @@ describe('list_workspaces compact Git summary', () => {
     });
 
     it.each([
-        [{ isGitRepo: false }, {}, 'unavailable'],
-        [{ isGitRepo: false }, { isGitRepo: false }, 'non-git'],
+        [{}, {}, 'unavailable'],
+        [{}, { isGitRepo: false }, 'non-git'],
         [{}, { status: 404 }, 'unsupported'],
         [{}, { status: 503 }, 'unavailable'],
-        [{ isGitRepo: true, dirty: false }, {}, 'unavailable'],
-        [{ isGitRepo: true, branch: 'main', dirty: false, ahead: 0, behind: 0 }, {}, 'clean'],
-    ])('handles remote non-Git, old capability and read failures (%j)', async (info, extra, state) => {
-        const { directory } = remoteDirectory(info, extra);
+        [{ error: true }, {}, 'unavailable'],
+        [{ isGitRepo: true, branch: 'main' }, {}, 'clean'],
+        [undefined, { legacyInfo: { isGitRepo: true, branch: 'main', dirty: false, ahead: 0, behind: 0 } }, 'clean'],
+        [undefined, { legacyInfo: { isGitRepo: true, dirty: false } }, 'unavailable'],
+    ])('handles remote non-Git, old capability and read failures (%j %j)', async (git, extra, state) => {
+        const { directory } = remoteDirectory(git, extra);
         const result = await directory.getGitSummary!({ id: 'remote:owner:same', online: true }, new AbortController().signal);
         expect(result.state).toBe(state);
         expect(result).not.toHaveProperty('ahead');
@@ -323,7 +326,7 @@ describe('list_workspaces compact Git summary', () => {
 
     it('binds dashboard reads to durable owner identity, never labels or equal local workspace IDs', async () => {
         const local = vi.spyOn(BranchService.prototype, 'getRepositoryStatus').mockResolvedValue(null);
-        const { directory, fetchImpl } = remoteDirectory({ isGitRepo: true, branch: 'remote', dirty: false });
+        const { directory, fetchImpl } = remoteDirectory({ isGitRepo: true, branch: 'remote' });
         const { tool } = createListWorkspacesTool({ directory, workspaceId: 'caller', getDashboardDiscovery: () => ({
             listWorkspaces: async () => [
                 { workspaceId: 'same', serverIdentity: 'owner-id', workspaceLabel: 'Repo', serverLabel: 'local', serverKind: 'local', type: 'repo', online: true },

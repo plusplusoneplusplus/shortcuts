@@ -10,7 +10,7 @@ import type { Message } from "@bufbuild/protobuf";
  * Describes the file coc/v1/provider.proto.
  */
 export const file_coc_v1_provider: GenFile = /*@__PURE__*/
-  fileDesc("ChVjb2MvdjEvcHJvdmlkZXIucHJvdG8SBmNvYy52MSLZAQoIUHJvdmlkZXISCgoCaWQYASABKAkSDAoEbmFtZRgCIAEoCRIRCglhdmFpbGFibGUYAyABKAgSGgoSdW5hdmFpbGFibGVfcmVhc29uGAQgASgJEh0KBm1vZGVscxgFIAMoCzINLmNvYy52MS5Nb2RlbBIVCg1kZWZhdWx0X21vZGVsGAYgASgJEg8KB2VuYWJsZWQYByABKAgSDgoGbG9ja2VkGAggASgIEhYKDmluc3RhbGxfc3RhdHVzGAkgASgJEhUKDWluc3RhbGxfZXJyb3IYCiABKAki8gEKBU1vZGVsEgoKAmlkGAEgASgJEgwKBG5hbWUYAiABKAkSHwoHZWZmb3J0cxgDIAMoCzIOLmNvYy52MS5FZmZvcnQSFgoOZGVmYXVsdF9lZmZvcnQYBCABKAkSDwoHZW5hYmxlZBgFIAEoCBIdChVjb250ZXh0X3dpbmRvd190b2tlbnMYBiABKAMSGQoRbWF4X3Byb21wdF90b2tlbnMYByABKAMSDgoGdmlzaW9uGAggASgIEhoKEmJpbGxpbmdfbXVsdGlwbGllchgJIAEoARIfChdsb25nX2NvbnRleHRfbWF4X3Rva2VucxgKIAEoAyIiCgZFZmZvcnQSCgoCaWQYASABKAkSDAoEbmFtZRgCIAEoCSJFChRMaXN0UHJvdmlkZXJzUmVxdWVzdBIYChBpbmNsdWRlX2Rpc2FibGVkGAEgASgIEhMKC3N0YXR1c19vbmx5GAIgASgIIlYKFUxpc3RQcm92aWRlcnNSZXNwb25zZRIjCglwcm92aWRlcnMYASADKAsyEC5jb2MudjEuUHJvdmlkZXISGAoQZGVmYXVsdF9wcm92aWRlchgCIAEoCSIlChFMaXN0TW9kZWxzUmVxdWVzdBIQCghwcm92aWRlchgBIAEoCSIzChJMaXN0TW9kZWxzUmVzcG9uc2USHQoGbW9kZWxzGAEgAygLMg0uY29jLnYxLk1vZGVsIj4KF1NldEVuYWJsZWRNb2RlbHNSZXF1ZXN0EhAKCHByb3ZpZGVyGAEgASgJEhEKCW1vZGVsX2lkcxgCIAMoCSItChhTZXRFbmFibGVkTW9kZWxzUmVzcG9uc2USEQoJbW9kZWxfaWRzGAEgAygJIisKF0xpc3RNb2RlbEVmZm9ydHNSZXF1ZXN0EhAKCHByb3ZpZGVyGAEgASgJIooBChhMaXN0TW9kZWxFZmZvcnRzUmVzcG9uc2USPgoHZWZmb3J0cxgBIAMoCzItLmNvYy52MS5MaXN0TW9kZWxFZmZvcnRzUmVzcG9uc2UuRWZmb3J0c0VudHJ5Gi4KDEVmZm9ydHNFbnRyeRILCgNrZXkYASABKAkSDQoFdmFsdWUYAiABKAk6AjgBIksKFVNldE1vZGVsRWZmb3J0UmVxdWVzdBIQCghwcm92aWRlchgBIAEoCRIQCghtb2RlbF9pZBgCIAEoCRIOCgZlZmZvcnQYAyABKAkihgEKFlNldE1vZGVsRWZmb3J0UmVzcG9uc2USPAoHZWZmb3J0cxgBIAMoCzIrLmNvYy52MS5TZXRNb2RlbEVmZm9ydFJlc3BvbnNlLkVmZm9ydHNFbnRyeRouCgxFZmZvcnRzRW50cnkSCwoDa2V5GAEgASgJEg0KBXZhbHVlGAIgASgJOgI4ASI7CgpFZmZvcnRUaWVyEg0KBW1vZGVsGAEgASgJEg4KBmVmZm9ydBgCIAEoCRIOCgZzb3VyY2UYAyABKAkiKQoVR2V0RWZmb3J0VGllcnNSZXF1ZXN0EhAKCHByb3ZpZGVyGAEgASgJIpkCChZHZXRFZmZvcnRUaWVyc1Jlc3BvbnNlEjgKBXRpZXJzGAEgAygLMikuY29jLnYxLkdldEVmZm9ydFRpZXJzUmVzcG9uc2UuVGllcnNFbnRyeRI+CghkZWZhdWx0cxgCIAMoCzIsLmNvYy52MS5HZXRFZmZvcnRUaWVyc1Jlc3BvbnNlLkRlZmF1bHRzRW50cnkaQAoKVGllcnNFbnRyeRILCgNrZXkYASABKAkSIQoFdmFsdWUYAiABKAsyEi5jb2MudjEuRWZmb3J0VGllcjoCOAEaQwoNRGVmYXVsdHNFbnRyeRILCgNrZXkYASABKAkSIQoFdmFsdWUYAiABKAsyEi5jb2MudjEuRWZmb3J0VGllcjoCOAEipAEKFVNldEVmZm9ydFRpZXJzUmVxdWVzdBIQCghwcm92aWRlchgBIAEoCRI3CgV0aWVycxgCIAMoCzIoLmNvYy52MS5TZXRFZmZvcnRUaWVyc1JlcXVlc3QuVGllcnNFbnRyeRpACgpUaWVyc0VudHJ5EgsKA2tleRgBIAEoCRIhCgV2YWx1ZRgCIAEoCzISLmNvYy52MS5FZmZvcnRUaWVyOgI4ASKZAgoWU2V0RWZmb3J0VGllcnNSZXNwb25zZRI4CgV0aWVycxgBIAMoCzIpLmNvYy52MS5TZXRFZmZvcnRUaWVyc1Jlc3BvbnNlLlRpZXJzRW50cnkSPgoIZGVmYXVsdHMYAiADKAsyLC5jb2MudjEuU2V0RWZmb3J0VGllcnNSZXNwb25zZS5EZWZhdWx0c0VudHJ5GkAKClRpZXJzRW50cnkSCwoDa2V5GAEgASgJEiEKBXZhbHVlGAIgASgLMhIuY29jLnYxLkVmZm9ydFRpZXI6AjgBGkMKDURlZmF1bHRzRW50cnkSCwoDa2V5GAEgASgJEiEKBXZhbHVlGAIgASgLMhIuY29jLnYxLkVmZm9ydFRpZXI6AjgBIioKFkluc3RhbGxQcm92aWRlclJlcXVlc3QSEAoIcHJvdmlkZXIYASABKAkiOgoXSW5zdGFsbFByb3ZpZGVyUmVzcG9uc2USDgoGc3RhdHVzGAEgASgJEg8KB21lc3NhZ2UYAiABKAkiWAoRUXVlcnlNb2RlbFJlcXVlc3QSEAoIcHJvdmlkZXIYASABKAkSDgoGcHJvbXB0GAIgASgJEg0KBW1vZGVsGAMgASgJEhIKCnRpbWVvdXRfbXMYBCABKAUiXgoSUXVlcnlNb2RlbFJlc3BvbnNlEhAKCHJlc3BvbnNlGAEgASgJEg0KBW1vZGVsGAIgASgJEhIKCnNlc3Npb25faWQYAyABKAkSEwoLZHVyYXRpb25fbXMYBCABKAMy3gUKD1Byb3ZpZGVyU2VydmljZRJMCg1MaXN0UHJvdmlkZXJzEhwuY29jLnYxLkxpc3RQcm92aWRlcnNSZXF1ZXN0Gh0uY29jLnYxLkxpc3RQcm92aWRlcnNSZXNwb25zZRJDCgpMaXN0TW9kZWxzEhkuY29jLnYxLkxpc3RNb2RlbHNSZXF1ZXN0GhouY29jLnYxLkxpc3RNb2RlbHNSZXNwb25zZRJVChBTZXRFbmFibGVkTW9kZWxzEh8uY29jLnYxLlNldEVuYWJsZWRNb2RlbHNSZXF1ZXN0GiAuY29jLnYxLlNldEVuYWJsZWRNb2RlbHNSZXNwb25zZRJVChBMaXN0TW9kZWxFZmZvcnRzEh8uY29jLnYxLkxpc3RNb2RlbEVmZm9ydHNSZXF1ZXN0GiAuY29jLnYxLkxpc3RNb2RlbEVmZm9ydHNSZXNwb25zZRJPCg5TZXRNb2RlbEVmZm9ydBIdLmNvYy52MS5TZXRNb2RlbEVmZm9ydFJlcXVlc3QaHi5jb2MudjEuU2V0TW9kZWxFZmZvcnRSZXNwb25zZRJPCg5HZXRFZmZvcnRUaWVycxIdLmNvYy52MS5HZXRFZmZvcnRUaWVyc1JlcXVlc3QaHi5jb2MudjEuR2V0RWZmb3J0VGllcnNSZXNwb25zZRJPCg5TZXRFZmZvcnRUaWVycxIdLmNvYy52MS5TZXRFZmZvcnRUaWVyc1JlcXVlc3QaHi5jb2MudjEuU2V0RWZmb3J0VGllcnNSZXNwb25zZRJSCg9JbnN0YWxsUHJvdmlkZXISHi5jb2MudjEuSW5zdGFsbFByb3ZpZGVyUmVxdWVzdBofLmNvYy52MS5JbnN0YWxsUHJvdmlkZXJSZXNwb25zZRJDCgpRdWVyeU1vZGVsEhkuY29jLnYxLlF1ZXJ5TW9kZWxSZXF1ZXN0GhouY29jLnYxLlF1ZXJ5TW9kZWxSZXNwb25zZWIGcHJvdG8z");
+  fileDesc("ChVjb2MvdjEvcHJvdmlkZXIucHJvdG8SBmNvYy52MSKOAgoIUHJvdmlkZXISCgoCaWQYASABKAkSDAoEbmFtZRgCIAEoCRIRCglhdmFpbGFibGUYAyABKAgSGgoSdW5hdmFpbGFibGVfcmVhc29uGAQgASgJEh0KBm1vZGVscxgFIAMoCzINLmNvYy52MS5Nb2RlbBIVCg1kZWZhdWx0X21vZGVsGAYgASgJEg8KB2VuYWJsZWQYByABKAgSDgoGbG9ja2VkGAggASgIEhYKDmluc3RhbGxfc3RhdHVzGAkgASgJEhUKDWluc3RhbGxfZXJyb3IYCiABKAkSKQoFcXVvdGEYCyABKAsyFS5jb2MudjEuUHJvdmlkZXJRdW90YUgAiAEBQggKBl9xdW90YSJICg1Qcm92aWRlclF1b3RhEigKCXNuYXBzaG90cxgBIAMoCzIVLmNvYy52MS5RdW90YVNuYXBzaG90Eg0KBWVycm9yGAIgASgJItQBCg1RdW90YVNuYXBzaG90EgwKBHR5cGUYASABKAkSEQoJdW5saW1pdGVkGAIgASgIEhUKDXVzZWRfcmVxdWVzdHMYAyABKAESHAoUZW50aXRsZW1lbnRfcmVxdWVzdHMYBCABKAESHAoUcmVtYWluaW5nX3BlcmNlbnRhZ2UYBSABKAESKgoidXNhZ2VfYWxsb3dlZF93aXRoX2V4aGF1c3RlZF9xdW90YRgGIAEoCBIPCgdvdmVyYWdlGAcgASgBEhIKCnJlc2V0X2RhdGUYCCABKAki8gEKBU1vZGVsEgoKAmlkGAEgASgJEgwKBG5hbWUYAiABKAkSHwoHZWZmb3J0cxgDIAMoCzIOLmNvYy52MS5FZmZvcnQSFgoOZGVmYXVsdF9lZmZvcnQYBCABKAkSDwoHZW5hYmxlZBgFIAEoCBIdChVjb250ZXh0X3dpbmRvd190b2tlbnMYBiABKAMSGQoRbWF4X3Byb21wdF90b2tlbnMYByABKAMSDgoGdmlzaW9uGAggASgIEhoKEmJpbGxpbmdfbXVsdGlwbGllchgJIAEoARIfChdsb25nX2NvbnRleHRfbWF4X3Rva2VucxgKIAEoAyIiCgZFZmZvcnQSCgoCaWQYASABKAkSDAoEbmFtZRgCIAEoCSJrChRMaXN0UHJvdmlkZXJzUmVxdWVzdBIYChBpbmNsdWRlX2Rpc2FibGVkGAEgASgIEhMKC3N0YXR1c19vbmx5GAIgASgIEg0KBXF1b3RhGAMgASgIEhUKDXJlZnJlc2hfcXVvdGEYBCABKAgicAoVTGlzdFByb3ZpZGVyc1Jlc3BvbnNlEiMKCXByb3ZpZGVycxgBIAMoCzIQLmNvYy52MS5Qcm92aWRlchIYChBkZWZhdWx0X3Byb3ZpZGVyGAIgASgJEhgKEHF1b3RhX3VwZGF0ZWRfYXQYAyABKAkiJQoRTGlzdE1vZGVsc1JlcXVlc3QSEAoIcHJvdmlkZXIYASABKAkiMwoSTGlzdE1vZGVsc1Jlc3BvbnNlEh0KBm1vZGVscxgBIAMoCzINLmNvYy52MS5Nb2RlbCI+ChdTZXRFbmFibGVkTW9kZWxzUmVxdWVzdBIQCghwcm92aWRlchgBIAEoCRIRCgltb2RlbF9pZHMYAiADKAkiLQoYU2V0RW5hYmxlZE1vZGVsc1Jlc3BvbnNlEhEKCW1vZGVsX2lkcxgBIAMoCSIrChdMaXN0TW9kZWxFZmZvcnRzUmVxdWVzdBIQCghwcm92aWRlchgBIAEoCSKKAQoYTGlzdE1vZGVsRWZmb3J0c1Jlc3BvbnNlEj4KB2VmZm9ydHMYASADKAsyLS5jb2MudjEuTGlzdE1vZGVsRWZmb3J0c1Jlc3BvbnNlLkVmZm9ydHNFbnRyeRouCgxFZmZvcnRzRW50cnkSCwoDa2V5GAEgASgJEg0KBXZhbHVlGAIgASgJOgI4ASJLChVTZXRNb2RlbEVmZm9ydFJlcXVlc3QSEAoIcHJvdmlkZXIYASABKAkSEAoIbW9kZWxfaWQYAiABKAkSDgoGZWZmb3J0GAMgASgJIoYBChZTZXRNb2RlbEVmZm9ydFJlc3BvbnNlEjwKB2VmZm9ydHMYASADKAsyKy5jb2MudjEuU2V0TW9kZWxFZmZvcnRSZXNwb25zZS5FZmZvcnRzRW50cnkaLgoMRWZmb3J0c0VudHJ5EgsKA2tleRgBIAEoCRINCgV2YWx1ZRgCIAEoCToCOAEiOwoKRWZmb3J0VGllchINCgVtb2RlbBgBIAEoCRIOCgZlZmZvcnQYAiABKAkSDgoGc291cmNlGAMgASgJIikKFUdldEVmZm9ydFRpZXJzUmVxdWVzdBIQCghwcm92aWRlchgBIAEoCSKZAgoWR2V0RWZmb3J0VGllcnNSZXNwb25zZRI4CgV0aWVycxgBIAMoCzIpLmNvYy52MS5HZXRFZmZvcnRUaWVyc1Jlc3BvbnNlLlRpZXJzRW50cnkSPgoIZGVmYXVsdHMYAiADKAsyLC5jb2MudjEuR2V0RWZmb3J0VGllcnNSZXNwb25zZS5EZWZhdWx0c0VudHJ5GkAKClRpZXJzRW50cnkSCwoDa2V5GAEgASgJEiEKBXZhbHVlGAIgASgLMhIuY29jLnYxLkVmZm9ydFRpZXI6AjgBGkMKDURlZmF1bHRzRW50cnkSCwoDa2V5GAEgASgJEiEKBXZhbHVlGAIgASgLMhIuY29jLnYxLkVmZm9ydFRpZXI6AjgBIqQBChVTZXRFZmZvcnRUaWVyc1JlcXVlc3QSEAoIcHJvdmlkZXIYASABKAkSNwoFdGllcnMYAiADKAsyKC5jb2MudjEuU2V0RWZmb3J0VGllcnNSZXF1ZXN0LlRpZXJzRW50cnkaQAoKVGllcnNFbnRyeRILCgNrZXkYASABKAkSIQoFdmFsdWUYAiABKAsyEi5jb2MudjEuRWZmb3J0VGllcjoCOAEimQIKFlNldEVmZm9ydFRpZXJzUmVzcG9uc2USOAoFdGllcnMYASADKAsyKS5jb2MudjEuU2V0RWZmb3J0VGllcnNSZXNwb25zZS5UaWVyc0VudHJ5Ej4KCGRlZmF1bHRzGAIgAygLMiwuY29jLnYxLlNldEVmZm9ydFRpZXJzUmVzcG9uc2UuRGVmYXVsdHNFbnRyeRpACgpUaWVyc0VudHJ5EgsKA2tleRgBIAEoCRIhCgV2YWx1ZRgCIAEoCzISLmNvYy52MS5FZmZvcnRUaWVyOgI4ARpDCg1EZWZhdWx0c0VudHJ5EgsKA2tleRgBIAEoCRIhCgV2YWx1ZRgCIAEoCzISLmNvYy52MS5FZmZvcnRUaWVyOgI4ASIqChZJbnN0YWxsUHJvdmlkZXJSZXF1ZXN0EhAKCHByb3ZpZGVyGAEgASgJIjoKF0luc3RhbGxQcm92aWRlclJlc3BvbnNlEg4KBnN0YXR1cxgBIAEoCRIPCgdtZXNzYWdlGAIgASgJIlgKEVF1ZXJ5TW9kZWxSZXF1ZXN0EhAKCHByb3ZpZGVyGAEgASgJEg4KBnByb21wdBgCIAEoCRINCgVtb2RlbBgDIAEoCRISCgp0aW1lb3V0X21zGAQgASgFIl4KElF1ZXJ5TW9kZWxSZXNwb25zZRIQCghyZXNwb25zZRgBIAEoCRINCgVtb2RlbBgCIAEoCRISCgpzZXNzaW9uX2lkGAMgASgJEhMKC2R1cmF0aW9uX21zGAQgASgDMt4FCg9Qcm92aWRlclNlcnZpY2USTAoNTGlzdFByb3ZpZGVycxIcLmNvYy52MS5MaXN0UHJvdmlkZXJzUmVxdWVzdBodLmNvYy52MS5MaXN0UHJvdmlkZXJzUmVzcG9uc2USQwoKTGlzdE1vZGVscxIZLmNvYy52MS5MaXN0TW9kZWxzUmVxdWVzdBoaLmNvYy52MS5MaXN0TW9kZWxzUmVzcG9uc2USVQoQU2V0RW5hYmxlZE1vZGVscxIfLmNvYy52MS5TZXRFbmFibGVkTW9kZWxzUmVxdWVzdBogLmNvYy52MS5TZXRFbmFibGVkTW9kZWxzUmVzcG9uc2USVQoQTGlzdE1vZGVsRWZmb3J0cxIfLmNvYy52MS5MaXN0TW9kZWxFZmZvcnRzUmVxdWVzdBogLmNvYy52MS5MaXN0TW9kZWxFZmZvcnRzUmVzcG9uc2USTwoOU2V0TW9kZWxFZmZvcnQSHS5jb2MudjEuU2V0TW9kZWxFZmZvcnRSZXF1ZXN0Gh4uY29jLnYxLlNldE1vZGVsRWZmb3J0UmVzcG9uc2USTwoOR2V0RWZmb3J0VGllcnMSHS5jb2MudjEuR2V0RWZmb3J0VGllcnNSZXF1ZXN0Gh4uY29jLnYxLkdldEVmZm9ydFRpZXJzUmVzcG9uc2USTwoOU2V0RWZmb3J0VGllcnMSHS5jb2MudjEuU2V0RWZmb3J0VGllcnNSZXF1ZXN0Gh4uY29jLnYxLlNldEVmZm9ydFRpZXJzUmVzcG9uc2USUgoPSW5zdGFsbFByb3ZpZGVyEh4uY29jLnYxLkluc3RhbGxQcm92aWRlclJlcXVlc3QaHy5jb2MudjEuSW5zdGFsbFByb3ZpZGVyUmVzcG9uc2USQwoKUXVlcnlNb2RlbBIZLmNvYy52MS5RdWVyeU1vZGVsUmVxdWVzdBoaLmNvYy52MS5RdWVyeU1vZGVsUmVzcG9uc2ViBnByb3RvMw");
 
 /**
  * @generated from message coc.v1.Provider
@@ -84,6 +84,14 @@ export type Provider = Message<"coc.v1.Provider"> & {
    * @generated from field: string install_error = 10;
    */
   installError: string;
+
+  /**
+   * Account quota; set only when ListProvidersRequest.quota is set and the
+   * server checks this provider's quota.
+   *
+   * @generated from field: optional coc.v1.ProviderQuota quota = 11;
+   */
+  quota?: ProviderQuota | undefined;
 };
 
 /**
@@ -92,6 +100,90 @@ export type Provider = Message<"coc.v1.Provider"> & {
  */
 export const ProviderSchema: GenMessage<Provider> = /*@__PURE__*/
   messageDesc(file_coc_v1_provider, 0);
+
+/**
+ * A provider account's quota, from the server's quota cache.
+ *
+ * @generated from message coc.v1.ProviderQuota
+ */
+export type ProviderQuota = Message<"coc.v1.ProviderQuota"> & {
+  /**
+   * @generated from field: repeated coc.v1.QuotaSnapshot snapshots = 1;
+   */
+  snapshots: QuotaSnapshot[];
+
+  /**
+   * Set when the quota could not be read.
+   *
+   * @generated from field: string error = 2;
+   */
+  error: string;
+};
+
+/**
+ * Describes the message coc.v1.ProviderQuota.
+ * Use `create(ProviderQuotaSchema)` to create a new message.
+ */
+export const ProviderQuotaSchema: GenMessage<ProviderQuota> = /*@__PURE__*/
+  messageDesc(file_coc_v1_provider, 1);
+
+/**
+ * One quota category, for example "chat" or "premium_interactions".
+ *
+ * @generated from message coc.v1.QuotaSnapshot
+ */
+export type QuotaSnapshot = Message<"coc.v1.QuotaSnapshot"> & {
+  /**
+   * @generated from field: string type = 1;
+   */
+  type: string;
+
+  /**
+   * @generated from field: bool unlimited = 2;
+   */
+  unlimited: boolean;
+
+  /**
+   * @generated from field: double used_requests = 3;
+   */
+  usedRequests: number;
+
+  /**
+   * @generated from field: double entitlement_requests = 4;
+   */
+  entitlementRequests: number;
+
+  /**
+   * 0.0-1.0 share of the quota left.
+   *
+   * @generated from field: double remaining_percentage = 5;
+   */
+  remainingPercentage: number;
+
+  /**
+   * @generated from field: bool usage_allowed_with_exhausted_quota = 6;
+   */
+  usageAllowedWithExhaustedQuota: boolean;
+
+  /**
+   * @generated from field: double overage = 7;
+   */
+  overage: number;
+
+  /**
+   * ISO 8601 reset time; empty when unknown.
+   *
+   * @generated from field: string reset_date = 8;
+   */
+  resetDate: string;
+};
+
+/**
+ * Describes the message coc.v1.QuotaSnapshot.
+ * Use `create(QuotaSnapshotSchema)` to create a new message.
+ */
+export const QuotaSnapshotSchema: GenMessage<QuotaSnapshot> = /*@__PURE__*/
+  messageDesc(file_coc_v1_provider, 2);
 
 /**
  * @generated from message coc.v1.Model
@@ -163,7 +255,7 @@ export type Model = Message<"coc.v1.Model"> & {
  * Use `create(ModelSchema)` to create a new message.
  */
 export const ModelSchema: GenMessage<Model> = /*@__PURE__*/
-  messageDesc(file_coc_v1_provider, 1);
+  messageDesc(file_coc_v1_provider, 3);
 
 /**
  * @generated from message coc.v1.Effort
@@ -185,7 +277,7 @@ export type Effort = Message<"coc.v1.Effort"> & {
  * Use `create(EffortSchema)` to create a new message.
  */
 export const EffortSchema: GenMessage<Effort> = /*@__PURE__*/
-  messageDesc(file_coc_v1_provider, 2);
+  messageDesc(file_coc_v1_provider, 4);
 
 /**
  * @generated from message coc.v1.ListProvidersRequest
@@ -204,6 +296,21 @@ export type ListProvidersRequest = Message<"coc.v1.ListProvidersRequest"> & {
    * @generated from field: bool status_only = 2;
    */
   statusOnly: boolean;
+
+  /**
+   * Also answer each provider's account quota (Provider.quota) from the
+   * server's quota cache, refreshed in the background when stale.
+   *
+   * @generated from field: bool quota = 3;
+   */
+  quota: boolean;
+
+  /**
+   * With quota: read every provider's quota live now (and update the cache).
+   *
+   * @generated from field: bool refresh_quota = 4;
+   */
+  refreshQuota: boolean;
 };
 
 /**
@@ -211,7 +318,7 @@ export type ListProvidersRequest = Message<"coc.v1.ListProvidersRequest"> & {
  * Use `create(ListProvidersRequestSchema)` to create a new message.
  */
 export const ListProvidersRequestSchema: GenMessage<ListProvidersRequest> = /*@__PURE__*/
-  messageDesc(file_coc_v1_provider, 3);
+  messageDesc(file_coc_v1_provider, 5);
 
 /**
  * @generated from message coc.v1.ListProvidersResponse
@@ -228,6 +335,14 @@ export type ListProvidersResponse = Message<"coc.v1.ListProvidersResponse"> & {
    * @generated from field: string default_provider = 2;
    */
   defaultProvider: string;
+
+  /**
+   * With ListProvidersRequest.quota: ISO 8601 time of the quota read the
+   * answer came from; empty before the first read.
+   *
+   * @generated from field: string quota_updated_at = 3;
+   */
+  quotaUpdatedAt: string;
 };
 
 /**
@@ -235,7 +350,7 @@ export type ListProvidersResponse = Message<"coc.v1.ListProvidersResponse"> & {
  * Use `create(ListProvidersResponseSchema)` to create a new message.
  */
 export const ListProvidersResponseSchema: GenMessage<ListProvidersResponse> = /*@__PURE__*/
-  messageDesc(file_coc_v1_provider, 4);
+  messageDesc(file_coc_v1_provider, 6);
 
 /**
  * @generated from message coc.v1.ListModelsRequest
@@ -252,7 +367,7 @@ export type ListModelsRequest = Message<"coc.v1.ListModelsRequest"> & {
  * Use `create(ListModelsRequestSchema)` to create a new message.
  */
 export const ListModelsRequestSchema: GenMessage<ListModelsRequest> = /*@__PURE__*/
-  messageDesc(file_coc_v1_provider, 5);
+  messageDesc(file_coc_v1_provider, 7);
 
 /**
  * @generated from message coc.v1.ListModelsResponse
@@ -269,7 +384,7 @@ export type ListModelsResponse = Message<"coc.v1.ListModelsResponse"> & {
  * Use `create(ListModelsResponseSchema)` to create a new message.
  */
 export const ListModelsResponseSchema: GenMessage<ListModelsResponse> = /*@__PURE__*/
-  messageDesc(file_coc_v1_provider, 6);
+  messageDesc(file_coc_v1_provider, 8);
 
 /**
  * @generated from message coc.v1.SetEnabledModelsRequest
@@ -291,7 +406,7 @@ export type SetEnabledModelsRequest = Message<"coc.v1.SetEnabledModelsRequest"> 
  * Use `create(SetEnabledModelsRequestSchema)` to create a new message.
  */
 export const SetEnabledModelsRequestSchema: GenMessage<SetEnabledModelsRequest> = /*@__PURE__*/
-  messageDesc(file_coc_v1_provider, 7);
+  messageDesc(file_coc_v1_provider, 9);
 
 /**
  * @generated from message coc.v1.SetEnabledModelsResponse
@@ -308,7 +423,7 @@ export type SetEnabledModelsResponse = Message<"coc.v1.SetEnabledModelsResponse"
  * Use `create(SetEnabledModelsResponseSchema)` to create a new message.
  */
 export const SetEnabledModelsResponseSchema: GenMessage<SetEnabledModelsResponse> = /*@__PURE__*/
-  messageDesc(file_coc_v1_provider, 8);
+  messageDesc(file_coc_v1_provider, 10);
 
 /**
  * @generated from message coc.v1.ListModelEffortsRequest
@@ -325,7 +440,7 @@ export type ListModelEffortsRequest = Message<"coc.v1.ListModelEffortsRequest"> 
  * Use `create(ListModelEffortsRequestSchema)` to create a new message.
  */
 export const ListModelEffortsRequestSchema: GenMessage<ListModelEffortsRequest> = /*@__PURE__*/
-  messageDesc(file_coc_v1_provider, 9);
+  messageDesc(file_coc_v1_provider, 11);
 
 /**
  * @generated from message coc.v1.ListModelEffortsResponse
@@ -344,7 +459,7 @@ export type ListModelEffortsResponse = Message<"coc.v1.ListModelEffortsResponse"
  * Use `create(ListModelEffortsResponseSchema)` to create a new message.
  */
 export const ListModelEffortsResponseSchema: GenMessage<ListModelEffortsResponse> = /*@__PURE__*/
-  messageDesc(file_coc_v1_provider, 10);
+  messageDesc(file_coc_v1_provider, 12);
 
 /**
  * @generated from message coc.v1.SetModelEffortRequest
@@ -373,7 +488,7 @@ export type SetModelEffortRequest = Message<"coc.v1.SetModelEffortRequest"> & {
  * Use `create(SetModelEffortRequestSchema)` to create a new message.
  */
 export const SetModelEffortRequestSchema: GenMessage<SetModelEffortRequest> = /*@__PURE__*/
-  messageDesc(file_coc_v1_provider, 11);
+  messageDesc(file_coc_v1_provider, 13);
 
 /**
  * @generated from message coc.v1.SetModelEffortResponse
@@ -390,7 +505,7 @@ export type SetModelEffortResponse = Message<"coc.v1.SetModelEffortResponse"> & 
  * Use `create(SetModelEffortResponseSchema)` to create a new message.
  */
 export const SetModelEffortResponseSchema: GenMessage<SetModelEffortResponse> = /*@__PURE__*/
-  messageDesc(file_coc_v1_provider, 12);
+  messageDesc(file_coc_v1_provider, 14);
 
 /**
  * @generated from message coc.v1.EffortTier
@@ -421,7 +536,7 @@ export type EffortTier = Message<"coc.v1.EffortTier"> & {
  * Use `create(EffortTierSchema)` to create a new message.
  */
 export const EffortTierSchema: GenMessage<EffortTier> = /*@__PURE__*/
-  messageDesc(file_coc_v1_provider, 13);
+  messageDesc(file_coc_v1_provider, 15);
 
 /**
  * @generated from message coc.v1.GetEffortTiersRequest
@@ -438,7 +553,7 @@ export type GetEffortTiersRequest = Message<"coc.v1.GetEffortTiersRequest"> & {
  * Use `create(GetEffortTiersRequestSchema)` to create a new message.
  */
 export const GetEffortTiersRequestSchema: GenMessage<GetEffortTiersRequest> = /*@__PURE__*/
-  messageDesc(file_coc_v1_provider, 14);
+  messageDesc(file_coc_v1_provider, 16);
 
 /**
  * @generated from message coc.v1.GetEffortTiersResponse
@@ -464,7 +579,7 @@ export type GetEffortTiersResponse = Message<"coc.v1.GetEffortTiersResponse"> & 
  * Use `create(GetEffortTiersResponseSchema)` to create a new message.
  */
 export const GetEffortTiersResponseSchema: GenMessage<GetEffortTiersResponse> = /*@__PURE__*/
-  messageDesc(file_coc_v1_provider, 15);
+  messageDesc(file_coc_v1_provider, 17);
 
 /**
  * @generated from message coc.v1.SetEffortTiersRequest
@@ -488,7 +603,7 @@ export type SetEffortTiersRequest = Message<"coc.v1.SetEffortTiersRequest"> & {
  * Use `create(SetEffortTiersRequestSchema)` to create a new message.
  */
 export const SetEffortTiersRequestSchema: GenMessage<SetEffortTiersRequest> = /*@__PURE__*/
-  messageDesc(file_coc_v1_provider, 16);
+  messageDesc(file_coc_v1_provider, 18);
 
 /**
  * @generated from message coc.v1.SetEffortTiersResponse
@@ -512,7 +627,7 @@ export type SetEffortTiersResponse = Message<"coc.v1.SetEffortTiersResponse"> & 
  * Use `create(SetEffortTiersResponseSchema)` to create a new message.
  */
 export const SetEffortTiersResponseSchema: GenMessage<SetEffortTiersResponse> = /*@__PURE__*/
-  messageDesc(file_coc_v1_provider, 17);
+  messageDesc(file_coc_v1_provider, 19);
 
 /**
  * @generated from message coc.v1.InstallProviderRequest
@@ -529,7 +644,7 @@ export type InstallProviderRequest = Message<"coc.v1.InstallProviderRequest"> & 
  * Use `create(InstallProviderRequestSchema)` to create a new message.
  */
 export const InstallProviderRequestSchema: GenMessage<InstallProviderRequest> = /*@__PURE__*/
-  messageDesc(file_coc_v1_provider, 18);
+  messageDesc(file_coc_v1_provider, 20);
 
 /**
  * @generated from message coc.v1.InstallProviderResponse
@@ -554,7 +669,7 @@ export type InstallProviderResponse = Message<"coc.v1.InstallProviderResponse"> 
  * Use `create(InstallProviderResponseSchema)` to create a new message.
  */
 export const InstallProviderResponseSchema: GenMessage<InstallProviderResponse> = /*@__PURE__*/
-  messageDesc(file_coc_v1_provider, 19);
+  messageDesc(file_coc_v1_provider, 21);
 
 /**
  * @generated from message coc.v1.QueryModelRequest
@@ -590,7 +705,7 @@ export type QueryModelRequest = Message<"coc.v1.QueryModelRequest"> & {
  * Use `create(QueryModelRequestSchema)` to create a new message.
  */
 export const QueryModelRequestSchema: GenMessage<QueryModelRequest> = /*@__PURE__*/
-  messageDesc(file_coc_v1_provider, 20);
+  messageDesc(file_coc_v1_provider, 22);
 
 /**
  * @generated from message coc.v1.QueryModelResponse
@@ -622,7 +737,7 @@ export type QueryModelResponse = Message<"coc.v1.QueryModelResponse"> & {
  * Use `create(QueryModelResponseSchema)` to create a new message.
  */
 export const QueryModelResponseSchema: GenMessage<QueryModelResponse> = /*@__PURE__*/
-  messageDesc(file_coc_v1_provider, 21);
+  messageDesc(file_coc_v1_provider, 23);
 
 /**
  * ProviderService lists the AI providers a chat can use, and each

@@ -131,7 +131,7 @@ describe('composer PR banner origin scoping', () => {
         await findByText('Re-render the editor toolbar');
         expect(getByTestId('composer-pr-chips')).toBeTruthy();
         expect(getByTestId(`composer-pr-chip-view-${GH_ORIGIN}:673`)).toBeTruthy();
-        expect(mocks.pullRequests.listChatBindingsForOrigin).toHaveBeenCalledWith(GH_ORIGIN, { taskId: 't1' });
+        expect(mocks.pullRequests.listChatBindingsForOrigin).toHaveBeenCalledWith(GH_ORIGIN, expect.objectContaining({ taskId: 't1' }));
         expect(mocks.pullRequests.getForOrigin).toHaveBeenCalledWith(GH_ORIGIN, '673', { workspaceId: WS });
     });
 
@@ -176,7 +176,7 @@ describe('composer PR banner origin scoping', () => {
 
         await findByText('Re-render the editor toolbar');
         await waitFor(() =>
-            expect(mocks.pullRequests.createChatBindingForOrigin).toHaveBeenCalledWith(GH_ORIGIN, '673', 't1'),
+            expect(mocks.pullRequests.createChatBindingForOrigin).toHaveBeenCalledWith(GH_ORIGIN, '673', 't1', expect.objectContaining({ workspaceId: expect.any(String) })),
         );
         // The bogus origin was never touched, on any render.
         for (const call of mocks.pullRequests.listChatBindingsForOrigin.mock.calls) {
@@ -190,7 +190,7 @@ describe('composer PR banner origin scoping', () => {
             <ChatComposerPrChips turns={[]} workspaceId={WS} remoteUrl={remoteUrl} taskId="t1" />,
         );
         await waitFor(() =>
-            expect(mocks.pullRequests.listChatBindingsForOrigin).toHaveBeenCalledWith(LOCAL_ORIGIN, { taskId: 't1' }),
+            expect(mocks.pullRequests.listChatBindingsForOrigin).toHaveBeenCalledWith(LOCAL_ORIGIN, expect.objectContaining({ taskId: 't1' })),
         );
     });
 });

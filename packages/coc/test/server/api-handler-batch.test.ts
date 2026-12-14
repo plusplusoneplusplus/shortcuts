@@ -13,6 +13,7 @@ import { createMockProcessStore } from './helpers/mock-process-store';
 import type { MockProcessStore } from './helpers/mock-process-store';
 import { gitRun, withGitRpc } from './helpers/git-rpc';
 import { gitInfoCache } from '../../src/server/git/git-info-cache';
+import { registerGitInfoRpcRoutes } from './helpers/git-info-rpc';
 
 const gitServiceMocks = vi.hoisted(() => ({
     detectRemoteUrl: vi.fn(),
@@ -127,6 +128,7 @@ describe('POST /api/git-info/batch', () => {
 
         const routes: Route[] = [];
         registerApiRoutes(routes, store);
+        registerGitInfoRpcRoutes(routes, { store });
 
         const handler = createRouter({ routes, spaHtml: '<html></html>' });
         server = http.createServer(handler);
@@ -247,6 +249,7 @@ describe('GitService.Run stage/unstage with several paths', () => {
 
         const routes: Route[] = [];
         registerApiRoutes(routes, store);
+        registerGitInfoRpcRoutes(routes, { store });
 
         server = http.createServer(withGitRpc(createRouter({ routes, spaHtml: '<html></html>' }), { store }));
         await new Promise<void>((resolve) => {

@@ -111,19 +111,12 @@ describe('remote server routes', () => {
 
     async function startRemoteCoc(): Promise<string> {
         remoteServer = http.createServer((req, res) => {
-            if (req.url === '/api/health') {
-                res.writeHead(200, { 'Content-Type': 'application/json' });
-                res.end(JSON.stringify({ status: 'ok', uptime: 12, processCount: 3 }));
-                return;
-            }
-            if (req.url === '/api/admin/version') {
-                res.writeHead(200, { 'Content-Type': 'application/json' });
-                res.end(JSON.stringify({ version: '1.2.3', commit: 'abc123' }));
-                return;
-            }
             if (req.url === '/rpc/coc.v1.ServerService/GetServer') {
                 res.writeHead(200, { 'Content-Type': 'application/json' });
-                res.end(JSON.stringify({ server: { name: 'remote-box' } }));
+                res.end(JSON.stringify({ server: {
+                    name: 'remote-box', version: '1.2.3', commit: 'abc123', chatCount: '3',
+                    startedAt: new Date(Date.now() - 12_000).toISOString(),
+                } }));
                 return;
             }
             res.writeHead(404);
@@ -144,16 +137,8 @@ describe('remote server routes', () => {
     }): Promise<{ baseUrl: string; requests: MockCocRequest[]; server: http.Server }> {
         const requests: MockCocRequest[] = [];
         const server = http.createServer(async (req, res) => {
-            if (req.url === '/api/health') {
-                send(res, options.healthStatus ?? 200, { status: 'ok', uptime: 1, processCount: 1 });
-                return;
-            }
-            if (req.url === '/api/admin/version') {
-                send(res, 200, { version: '1.0.0', commit: 'abc123' });
-                return;
-            }
             if (req.url === '/rpc/coc.v1.ServerService/GetServer') {
-                send(res, 200, { server: { name: options.label } });
+                send(res, options.healthStatus ?? 200, { server: { name: options.label, version: '1.0.0', commit: 'abc123', chatCount: '1' } });
                 return;
             }
             const match = req.url?.match(/^\/api\/workspaces\/([^/]+)\/git\/patch\/(export|apply)$/);
@@ -617,23 +602,15 @@ describe('remote server routes', () => {
         async function startRestartableRemote(options?: { restartStatus?: number }): Promise<{ baseUrl: string; restartCalls: MockCocRequest[] }> {
             const restartCalls: MockCocRequest[] = [];
             restartServer = http.createServer(async (req, res) => {
-                if (req.method === 'POST' && req.url === '/api/admin/restart') {
+                if (req.method === 'POST' && req.url === '/rpc/coc.v1.AdminService/RestartServer') {
                     restartCalls.push({ method: req.method, url: req.url, body: await readBody(req) });
                     // Remote replies *before* it would exit, mirroring admin-handler.
                     send(res, options?.restartStatus ?? 200, { message: 'Server is restarting...' });
                     return;
                 }
-                // Health-checker probes so the server can be created as a url-kind remote.
-                if (req.url === '/api/health') {
-                    send(res, 200, { status: 'ok', uptime: 1, processCount: 1 });
-                    return;
-                }
-                if (req.url === '/api/admin/version') {
-                    send(res, 200, { version: '1.0.0', commit: 'abc123' });
-                    return;
-                }
+                // Health-checker probe so the server can be created as a url-kind remote.
                 if (req.url === '/rpc/coc.v1.ServerService/GetServer') {
-                    send(res, 200, { server: { name: 'remote-box' } });
+                    send(res, 200, { server: { name: 'remote-box', version: '1.0.0', commit: 'abc123' } });
                     return;
                 }
                 send(res, 404, { error: `Not found: ${req.method} ${req.url}` });
@@ -641,7 +618,7 @@ describe('remote server routes', () => {
             return { baseUrl: (await start(restartServer)).baseUrl, restartCalls };
         }
 
-        it('proxies a POST to the remote /api/admin/restart and returns 2xx on success', async () => {
+        it('asks the remote to restart with AdminService.RestartServer and returns 2xx on success', async () => {
             const remote = await startRestartableRemote();
             const baseUrl = await startApi(new DevTunnelConnector());
             const created = await request(baseUrl, 'POST', '/api/servers', { kind: 'url', label: 'Remote', url: remote.baseUrl });
@@ -650,7 +627,7 @@ describe('remote server routes', () => {
             expect(res.status).toBeGreaterThanOrEqual(200);
             expect(res.status).toBeLessThan(300);
             expect(remote.restartCalls).toHaveLength(1);
-            expect(remote.restartCalls[0]).toMatchObject({ method: 'POST', url: '/api/admin/restart' });
+            expect(remote.restartCalls[0]).toMatchObject({ method: 'POST', url: '/rpc/coc.v1.AdminService/RestartServer' });
         });
 
         it('returns 404 for an unknown server id', async () => {

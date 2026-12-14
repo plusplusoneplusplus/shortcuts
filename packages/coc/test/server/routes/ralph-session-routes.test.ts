@@ -8,7 +8,7 @@ import * as fs from 'fs';
 import * as os from 'os';
 import * as path from 'path';
 import { createRouter } from '../../../src/server/shared/router';
-import { registerRalphSessionRoutes } from '../../../src/server/routes/ralph-session-routes';
+import { registerRalphSessionRoutes } from '../helpers/ralph-op-routes';
 import type { Route } from '../../../src/server/types';
 import { RalphSessionStore } from '../../../src/server/ralph/ralph-session-store';
 import { createMockProcessStore, type MockProcessStore } from '../../helpers/mock-process-store';

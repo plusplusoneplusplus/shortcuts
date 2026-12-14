@@ -741,8 +741,8 @@ describe('registerAllRoutes', () => {
         expect(patterns.some(p => p.includes('summary'))).toBe(true);
         // Admin
         expect(patterns.some(p => p.includes('/api/admin'))).toBe(true);
-        // Agent providers
-        expect(patterns.some(p => p.includes('/api/agent-providers'))).toBe(true);
+        // Agent providers are RPC-only (ProviderService); no REST routes remain.
+        expect(patterns.some(p => p.includes('/api/agent-providers'))).toBe(false);
         // Logs
         expect(patterns.some(p => p.includes('/api/logs'))).toBe(true);
         // Remote servers

@@ -14,9 +14,8 @@
  * a previous PR head must never apply to the new head.
  *
  * When `persistence` options are supplied the hook also loads progress from
- * `GET /api/origins/:originId/pull-requests/:prId/review-progress?headSha=…` on
- * mount / headSha change and writes back via debounced
- * `PUT /api/origins/:originId/pull-requests/:prId/review-progress`. The fetch
+ * PullRequestService GetReviewProgress on mount / headSha change and writes
+ * back via a debounced UpdateReviewProgress. The fetch
  * stale-head reset is handled server-side: when stored headSha does not
  * match the requested one the server returns empty sets.
  */

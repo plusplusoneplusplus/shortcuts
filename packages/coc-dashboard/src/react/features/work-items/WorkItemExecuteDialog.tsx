@@ -7,7 +7,6 @@ import { useState, useEffect, useCallback } from 'react';
 import { Dialog, Button } from '../../ui';
 import { useRecentSkills } from '../skills/hooks/useRecentSkills';
 import { useCocClient } from '../../repos/cloneRouting';
-import { invalidateRepoPreferences } from '../../api/repoPreferences';
 import { RunSkillPanel } from '../../shared/RunSkillPanel';
 import type { SkillItem } from '../../shared/RunSkillPanel';
 import { ModalJobAiControls, useModalJobAiSelection } from '../../shared/ModalJobAiControls';
@@ -21,6 +20,7 @@ import { cloneApiBase } from '../../repos/cloneRegistry';
 import { useReposOptional } from '../../contexts/ReposContext';
 import { resolveWorkItemOriginId } from './workItemOriginScope';
 import { workItemsApi } from '../../api/workItems';
+import { recordSkillUsage } from '../../api/skillUsage';
 
 type WorkItemExecutionMode = 'one-shot' | 'ralph';
 
@@ -120,8 +120,7 @@ export function WorkItemExecuteDialog({
             // Track skill usage (fire-and-forget)
             for (const name of skillNames) {
                 trackUsage(name);
-                cloneClient.preferences.recordSkillUsage(workspaceId, name)
-                    .then(() => invalidateRepoPreferences(cloneClient, workspaceId)).catch(() => {});
+                recordSkillUsage(cloneClient, workspaceId, name).catch(() => {});
             }
 
             onExecuted();

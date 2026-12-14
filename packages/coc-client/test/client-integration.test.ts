@@ -5,7 +5,6 @@ import {
   CocClient,
   EventsClient,
   GitClient,
-  HealthClient,
   NotesClient,
   PreferencesClient,
   ProcessesClient,
@@ -42,7 +41,7 @@ describe('CocClient integration wiring', () => {
     });
     const client = new CocClient({ baseUrl: mock.url });
 
-    await expect(client.health.get()).resolves.toEqual({
+    await expect(client.request('/health')).resolves.toEqual({
       status: 'ok',
       uptime: 12,
       processCount: 3,
@@ -72,7 +71,7 @@ describe('CocClient integration wiring', () => {
       },
     });
 
-    await client.health.get();
+    await client.request('/health');
     await client.workspaces.list();
 
     expect(mock.requests.map(request => request.path)).toEqual([
@@ -93,7 +92,6 @@ describe('CocClient integration wiring', () => {
       EventSource: RecordingEventSource,
     });
 
-    expect(client.health).toBeInstanceOf(HealthClient);
     expect(client.git).toBeInstanceOf(GitClient);
     expect(client.notes).toBeInstanceOf(NotesClient);
     expect(client.preferences).toBeInstanceOf(PreferencesClient);
@@ -113,7 +111,6 @@ describe('CocClient integration wiring', () => {
     const transport = readPrivateProperty<RequestAdapter>(client, 'transport');
     const requestSpy = vi.spyOn(transport, 'request').mockResolvedValue({} as never);
     const httpDomains = [
-      client.health,
       client.git,
       client.notes,
       client.preferences,
@@ -129,13 +126,13 @@ describe('CocClient integration wiring', () => {
     expect(readPrivateProperty<unknown>(client.processes, 'options')).toBe(client.options);
     expect(readPrivateProperty<unknown>(client.events, 'options')).toBe(client.options);
 
-    await client.health.get();
+    await client.request('/health');
     await client.git.getBranchRange('repo-a');
     await client.notes.listRoots('repo-a');
     await client.preferences.getTaskSettings('repo-a');
     await client.processes.list();
     await client.pullRequests.getProviderConfig();
-    await client.queue.list();
+    await client.queue.getTask('task-1');
     await client.workspaces.list();
     await client.request('/direct', { query: { source: 'client' } });
 
@@ -146,7 +143,7 @@ describe('CocClient integration wiring', () => {
       '/workspaces/repo-a/tasks/settings',
       '/processes',
       '/providers/config',
-      '/queue',
+      '/queue/task-1',
       '/workspaces',
       '/direct',
     ]);
@@ -195,7 +192,7 @@ describe('CocClient integration wiring', () => {
       timeoutMs: 1_000,
     });
 
-    const domainRequest = client.health.get();
+    const domainRequest = client.request('/health');
     const directRequest = client.request('/direct', { timeoutMs: 25 });
     const domainAssertion = expect(domainRequest).rejects.toMatchObject({
       name: 'CocNetworkError',
@@ -355,7 +352,6 @@ function typeCheckPublicSurface(): string {
     import {
       CocClient,
       GitClient,
-      HealthClient,
       PreferencesClient,
       ProcessesClient,
       QueueClient,
@@ -401,7 +397,6 @@ function typeCheckPublicSurface(): string {
     const constructors = [
       CocClient,
       GitClient,
-      HealthClient,
       PreferencesClient,
       ProcessesClient,
       QueueClient,

@@ -7,6 +7,7 @@
  * optional save/refresh affordances) followed by the section content.
  */
 
+import { chatReads } from '../../api/chatReads';
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import { getSpaCocClientErrorMessage } from '../../api/cocClient';
 import { useWorkspaceSettingsClient, useWorkspaceSettingsClientResolver, useWorkspaceSettingsRequest, useWorkspaceSettingsRepos } from './workspaceSettingsClient';
@@ -38,6 +39,7 @@ import {
     type SettingsNavGroup,
     SettingsShell,
 } from './SettingsShell';
+import { repoGitApi } from '../../api/repoGit';
 
 interface RepoSettingsTabProps {
     workspaceId: string;
@@ -253,7 +255,7 @@ export function RepoSettingsTab({ workspaceId, repo, dockStatusFooter = false, n
     useEffect(() => {
         if (refreshNonce === 0) return;
         let cancelled = false;
-        client.workspaces.gitInfo(workspaceId, { refresh: true })
+        repoGitApi(client).gitInfo(workspaceId, { refresh: true })
             .then(info => { if (!cancelled) setGitOverride({ nonce: refreshNonce, info }); })
             .catch(() => {});
         return () => { cancelled = true; };
@@ -276,11 +278,11 @@ export function RepoSettingsTab({ workspaceId, repo, dockStatusFooter = false, n
 
     const fetchProcesses = useCallback(() => {
         setLoadingProcesses(true);
-        return request<{ processes?: any[] }>(`/processes?workspace=${encodeURIComponent(ws.id)}&limit=10`)
+        return chatReads(client).list({ workspace: ws.id, limit: 10 })
             .then(res => setProcesses(res?.processes || []))
             .catch(() => setProcesses([]))
             .finally(() => setLoadingProcesses(false));
-    }, [ws.id, request]);
+    }, [ws.id, client]);
 
     useEffect(() => { void fetchProcesses(); }, [fetchProcesses]);
 

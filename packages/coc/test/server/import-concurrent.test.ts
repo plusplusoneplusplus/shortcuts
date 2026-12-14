@@ -147,14 +147,16 @@ describe('Concurrent Import Requests — Section 6', () => {
             headers: { 'Content-Type': 'application/json' },
         });
 
-        // Get both tokens before starting (so we can race them)
-        const wipeTokenRes = await request(`${baseUrl}/api/admin/data/wipe-token`);
-        const { token: wipeToken } = JSON.parse(wipeTokenRes.body);
+        // Get the import token before starting (so we can race the calls)
         const importToken = await getImportToken();
 
         // Start wipe and import concurrently
         const [wipeRes, importRes] = await Promise.all([
-            request(`${baseUrl}/api/admin/data?confirm=${wipeToken}`, { method: 'DELETE' }),
+            request(`${baseUrl}/rpc/coc.v1.AdminService/WipeData`, {
+                method: 'POST',
+                body: '{}',
+                headers: { 'Content-Type': 'application/json' },
+            }),
             request(`${baseUrl}/api/admin/import?confirm=${importToken}`, {
                 method: 'POST',
                 body: JSON.stringify(makePayload('concurrent')),

@@ -167,6 +167,7 @@ export {
     StoredProcessEntry,
     ForkProcessOptions,
 } from './process-store';
+export { getProcessInfo } from './process-store';
 export { HistoryAwareProcessMap } from './process-history';
 
 

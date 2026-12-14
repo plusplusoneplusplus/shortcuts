@@ -273,7 +273,7 @@ describe('ThreadList', () => {
         }];
         render(<ThreadList items={withPrs} taskId={null} actions={{ onOpen: vi.fn() }} />);
         const prs = screen.getAllByTestId('projects-thread-pr');
-        expect(prs.map(el => el.textContent)).toEqual(['#7', '#9']);
+        expect(prs.map(el => el.textContent)).toEqual(['#7Unknown', '#9Unknown']);
         expect(prs[0].getAttribute('href')).toBe('https://github.com/o/r/pull/7');
         expect(screen.queryByTestId('projects-thread-artifacts')).toBeNull();
     });

@@ -4,7 +4,7 @@
  */
 
 import { useState, useEffect, useCallback, useRef } from 'react';
-import type { LlmToolMeta, LlmToolParam, LlmToolsConfig } from '@plusplusoneplusplus/coc-client';
+import { llmToolsApi, type LlmToolMeta, type LlmToolParam, type LlmToolsConfig } from '../../api/llmTools';
 import { useCocClient, useCloneBaseUrl } from '../../repos/cloneRouting';
 import { invalidateRepoPreferences } from '../../api/repoPreferences';
 import { getOrFetchConfig, peekConfig, invalidateConfig, configCacheKey } from '../../api/staticConfigCache';
@@ -126,7 +126,7 @@ export function LlmToolsPanel({ workspaceId }: LlmToolsPanelProps) {
             return;
         }
         setLoading(true);
-        getOrFetchConfig(key, () => cloneClient.preferences.getLlmToolsConfig(workspaceId))
+        getOrFetchConfig(key, () => llmToolsApi(cloneClient).getLlmToolsConfig(workspaceId))
             .then((data: LlmToolsConfig) => {
                 if (generation !== loadGenerationRef.current) return;
                 setTools(data.tools ?? []);
@@ -152,7 +152,7 @@ export function LlmToolsPanel({ workspaceId }: LlmToolsPanelProps) {
         setDisabledTools(nextDisabled);
         setSaving(true);
         try {
-            await cloneClient.preferences.updateLlmToolsConfig(
+            await llmToolsApi(cloneClient).updateLlmToolsConfig(
                 workspaceId,
                 { disabledLlmTools: nextDisabled },
             );
@@ -176,7 +176,7 @@ export function LlmToolsPanel({ workspaceId }: LlmToolsPanelProps) {
         setApprovalTools(nextApproval);
         setSaving(true);
         try {
-            await cloneClient.preferences.updateLlmToolsConfig(
+            await llmToolsApi(cloneClient).updateLlmToolsConfig(
                 workspaceId,
                 { approvalRequiredLlmTools: nextApproval },
             );

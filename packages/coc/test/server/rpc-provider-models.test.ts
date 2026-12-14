@@ -21,6 +21,7 @@ describe('Connect RPC: ProviderService', () => {
     let baseUrl: string;
     let config: CLIConfig;
     let sendMessage: ReturnType<typeof vi.fn>;
+    let getAccountQuota: ReturnType<typeof vi.fn>;
     let runtimeConfig: Record<string, unknown>;
 
     beforeEach(async () => {
@@ -35,12 +36,16 @@ describe('Connect RPC: ProviderService', () => {
             { id: 'mini', name: 'mini', capabilities: { supports: { vision: false, reasoningEffort: false }, limits: {} } } as ModelInfo,
         );
         sendMessage = vi.fn(async () => ({ success: true, response: 'pong', sessionId: 's-1' }));
+        getAccountQuota = vi.fn(async () => ({ quotaSnapshots: { premium_interactions: {
+            isUnlimitedEntitlement: false, usedRequests: 30, entitlementRequests: 300, remainingPercentage: 0.9,
+            usageAllowedWithExhaustedQuota: true, overage: 0, resetDate: '2027-01-01T00:00:00Z',
+        } } }));
         const ctx: AgentProvidersRouteContext = {
             runtimeConfigService: new RuntimeConfigService({ fileConfig: runtimeConfig as never }),
             getCodexAvailability: async () => ({ available: false, error: 'not signed in' }),
             getClaudeAvailability: async () => ({ available: false }),
             getOpenCodeAvailability: async () => ({ available: false }),
-            getCopilotSdkService: () => ({ sendMessage }) as never,
+            getCopilotSdkService: () => ({ sendMessage, getAccountQuota }) as never,
             loadConfigFile: () => config,
             writeConfigFile: (_p, c) => { config = c; },
             getConfigFilePath: () => '/fake/config.yaml',
@@ -142,5 +147,28 @@ describe('Connect RPC: ProviderService', () => {
 
     it('answers Unimplemented for installs when the server has no install directory', async () => {
         await expect(providers().installProvider({ provider: 'codex' })).rejects.toMatchObject({ code: Code.Unimplemented });
+    });
+    it('answers account quota on ListProviders only when asked, from the quota cache', async () => {
+        const plain = await providers().listProviders({ includeDisabled: true, statusOnly: true });
+        expect(plain.providers.some(p => p.quota)).toBe(false);
+        expect(plain.quotaUpdatedAt).toBe('');
+        expect(getAccountQuota).not.toHaveBeenCalled();
+
+        const res = await providers().listProviders({ includeDisabled: true, statusOnly: true, quota: true });
+        const copilot = res.providers.find(p => p.id === 'copilot');
+        expect(copilot?.quota?.snapshots).toEqual([expect.objectContaining({
+            type: 'premium_interactions', unlimited: false, usedRequests: 30, entitlementRequests: 300, remainingPercentage: 0.9,
+            usageAllowedWithExhaustedQuota: true, resetDate: '2027-01-01T00:00:00Z',
+        })]);
+        expect(copilot?.quota?.error).toBe('');
+        // Codex is on but has no quota service here: an empty quota, not an error.
+        expect(res.providers.find(p => p.id === 'codex')?.quota?.snapshots).toEqual([]);
+        expect(res.providers.find(p => p.id === 'claude')?.quota).toBeUndefined();
+        expect(Date.parse(res.quotaUpdatedAt)).not.toBeNaN();
+
+        await providers().listProviders({ statusOnly: true, quota: true });
+        expect(getAccountQuota).toHaveBeenCalledTimes(1);
+        await providers().listProviders({ statusOnly: true, quota: true, refreshQuota: true });
+        expect(getAccountQuota).toHaveBeenCalledTimes(2);
     });
 });

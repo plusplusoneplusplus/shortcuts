@@ -30,7 +30,7 @@ import { registerApiGitRoutes } from '../routes/api-git-routes';
 import { registerApiProcessRoutes } from '../routes/api-process-routes';
 import { registerApiFsRoutes } from '../routes/api-fs-routes';
 import { registerCommitChatRoutes } from '../routes/api-commit-chat-routes';
-import { registerPrChatRoutes } from '../routes/api-pr-chat-routes';
+import { registerWorkItemChatRoutes } from '../routes/api-work-item-chat-routes';
 import { registerNoteChatBindingRoutes } from '../notes/note-chat-bindings-handler';
 import type { ApiRouteContext } from '../routes/api-shared';
 import { GIT_MAX_BUFFER } from '../routes/api-shared';
@@ -303,7 +303,7 @@ export function registerApiRoutes(
         registerApiFsRoutes(routes, { dataDir: dataDir ?? undefined, workspaceProvider: store });
         registerApiProcessRoutes(ctx);
         registerCommitChatRoutes(ctx);
-        registerPrChatRoutes(ctx);
+        registerWorkItemChatRoutes(ctx);
         registerNoteChatBindingRoutes(ctx);
     } finally {
         (routes as any).push = _origPush;

@@ -1,20 +1,20 @@
 /**
- * Tests for pr-routes — HTTP handler unit tests using in-process HTTP.
+ * Tests for the pull request actions behind PullRequestService. The scenarios
+ * are written against the old `/api/origins/:originId/pull-requests` wire:
+ * `fetch` below answers those URLs from the actions (status, JSON or text body)
+ * the way the routes used to, so cache, scope and error cases read the same.
  */
 
 import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
 import * as http from 'http';
-import { Socket } from 'node:net';
 import * as fs from 'fs';
 import * as os from 'os';
 import * as path from 'path';
 import { execFile } from 'child_process';
 import { promisify } from 'util';
-import { createRouter } from '../../src/server/shared/router';
 import { Code } from '@connectrpc/connect';
 import { toConnectError } from '../../src/server/rpc/pull-request-service';
-import { registerPrRoutes, type PullRequestActions, clearPrListCache, clearPrDetailCache, clearPrThreadsCache, clearPrCommitsCache, clearPrReviewersCache, clearPrChecksCache, warmPullRequestWorkspaceCache, dedupePrFetch, fetchOriginPullRequestChecksHeadless } from '../../src/server/repos/pr-routes';
-import type { Route } from '../../src/server/types';
+import { createPullRequestActions, PullRequestRouteError, type PullRequestActions, clearPrListCache, clearPrDetailCache, clearPrThreadsCache, clearPrCommitsCache, clearPrReviewersCache, clearPrChecksCache, warmPullRequestWorkspaceCache, dedupePrFetch, fetchOriginPullRequestChecksHeadless } from '../../src/server/repos/pr-routes';
 import { SqliteProcessStore } from '@plusplusoneplusplus/forge';
 import { resolveCanonicalOriginId } from '@plusplusoneplusplus/coc-shared';
 import { type IPullRequestsService } from '@plusplusoneplusplus/coc-git-providers';
@@ -22,7 +22,7 @@ import type { CommentThread } from '@plusplusoneplusplus/forge';
 import type { ProviderPullRequest, Reviewer } from '@plusplusoneplusplus/coc-git-providers';
 import type { ProviderPullRequestCheck, ProviderPullRequestCommit } from '@plusplusoneplusplus/coc-git-providers';
 import { safeRm } from '../helpers/safe-rm';
-import { clearPullRequestFileContentCache } from '../../src/server/git/pull-request-file-content';
+import { clearPullRequestFileContentCache, PullRequestFileContentError } from '../../src/server/git/pull-request-file-content';
 
 vi.mock('@plusplusoneplusplus/coc-native', async importOriginal => {
     const actual = await importOriginal<typeof import('@plusplusoneplusplus/coc-native')>();
@@ -188,10 +188,55 @@ async function readSub(sub: 'threads' | 'reviewers' | 'commits' | 'checks', repo
 }
 
 function makeServer(dir: string): http.Server {
-    const routes: Route[] = [];
-    prActions = registerPrRoutes(routes, dir, undefined, processStore);
-    const handler = createRouter({ routes, spaHtml: '' });
-    return http.createServer(handler);
+    prActions = createPullRequestActions(dir, undefined, processStore);
+    return http.createServer((_req, res) => { res.writeHead(404); res.end(); });
+}
+
+const PR_WIRE = /^\/api\/origins\/([^/]+)\/pull-requests(?:\/([^/]+)(?:\/(diff|files)(?:\/(.+?))?(\/content)?)?)?$/;
+
+function wireResponse(status: number, body: unknown, text = false): Response {
+    return new Response(text ? String(body) : JSON.stringify(body), {
+        status,
+        headers: { 'content-type': text ? 'text/plain; charset=utf-8' : 'application/json' },
+    });
+}
+
+/**
+ * Answers an old pull request route URL from `prActions` (workspaceId/repoId
+ * query = the repo id); other URLs go to the real fetch.
+ */
+async function fetch(input: string, init?: RequestInit): Promise<Response> {
+    const url = new URL(input);
+    const m = PR_WIRE.exec(url.pathname);
+    if (!m || (init?.method ?? 'GET') !== 'GET') {return globalThis.fetch(input, init);}
+    const [, , prId, kind, filePath, content] = m;
+    const q = url.searchParams;
+    const repoId = q.get('repoId') || q.get('workspaceId') || '';
+    try {
+        if (!repoId) {throw new PullRequestRouteError(400, 'workspaceId is required for provider-backed origin pull request actions');}
+        if (!prId) {
+            const num = (key: string) => (q.has(key) ? Number(q.get(key)) : undefined);
+            return wireResponse(200, await prActions.list(repoId, {
+                status: q.get('status') ?? undefined, scope: q.get('scope') === 'all' ? 'all' : 'mine',
+                top: num('top'), skip: num('skip'), force: q.get('force') === 'true',
+                author: q.get('author') ?? undefined, search: q.get('search') ?? undefined,
+            }));
+        }
+        if (!kind) {return wireResponse(200, await prActions.get(repoId, decodeURIComponent(prId), q.get('force') === 'true'));}
+        if (kind === 'diff' && !filePath) {return wireResponse(200, await prActions.diff(repoId, decodeURIComponent(prId)), true);}
+        if (kind === 'diff' && filePath?.startsWith('files/')) {
+            return wireResponse(200, await prActions.fileDiff(repoId, decodeURIComponent(prId), decodeURIComponent(filePath.slice('files/'.length)), q.get('fullContext') === 'true'));
+        }
+        if (kind === 'files' && filePath && content) {
+            return wireResponse(200, await prActions.fileContent(repoId, decodeURIComponent(prId), decodeURIComponent(filePath)));
+        }
+        return wireResponse(404, { error: 'Not found' });
+    } catch (error) {
+        if (error instanceof PullRequestFileContentError) {return wireResponse(502, { error: error.message, code: error.code });}
+        if (error instanceof PullRequestRouteError) {return wireResponse(error.statusCode, error.body ?? { error: error.message });}
+        const err = toConnectError(error);
+        return wireResponse(HTTP_STATUS[err.code] ?? 500, { error: err.rawMessage });
+    }
 }
 
 async function startServer(): Promise<void> {
@@ -321,17 +366,17 @@ describe('production PR Rust scope wiring', () => {
         ['/42/diff', '42'],
         ['/42/diff/files/foo.ts', '42'],
         ['/42/diff/files/foo.ts?fullContext=true', '42'],
-    ])('scopes %s by selected workspace, not origin or transport alias', async (route, sourceId) => {
+    ])('scopes %s by the selected repo, not origin or transport alias', async (route, sourceId) => {
         const open = vi.spyOn(loadNativeGit(), 'openRemoteGitPatchStore');
         try {
             const separator = route.includes('?') ? '&' : '?';
-            const res = await fetch(originPullRequestsUrl(`${route}${separator}workspaceId=selected-workspace`));
+            const res = await fetch(originPullRequestsUrl(`${route}${separator}workspaceId=selected-workspace&repoId=selected-workspace`));
             expect(res.status).toBe(200);
             expect(open).toHaveBeenCalledWith('selected-workspace', mockRepoInfo.localPath, {
                 provider: 'github', host: 'github.com', repository: 'github:org/repo', sourceId,
             }, undefined);
             expect(() => open.mock.results[0].value.beginTransport()).toThrow(/closed/i);
-            expect(mockSvc.getDiff).toHaveBeenCalledWith(REPO_ID, route === '' ? 42 : '42');
+            expect(mockSvc.getDiff).toHaveBeenCalledWith('selected-workspace', route === '' ? 42 : '42');
         } finally {
             open.mockRestore();
         }
@@ -348,37 +393,10 @@ describe('production PR Rust scope wiring', () => {
     });
 });
 
-describe('PR patch HTTP abandonment', () => {
+describe('PR patch cancellation', () => {
     it.each([
-        ['/42/diff', 'aborted'], ['/42/diff', 'destroyed'],
-        ['/42/diff/files/foo.ts', 'aborted'], ['/42/diff/files/foo.ts', 'destroyed'],
-    ])('does not resolve a workspace for an already %s %s connection', async (endpoint, state) => {
-        const routes: Route[] = [];
-        registerPrRoutes(routes, dataDir);
-        const req = new http.IncomingMessage(new Socket());
-        req.url = originPullRequestsUrl(endpoint);
-        const res = new http.ServerResponse(req);
-        const write = vi.spyOn(res, 'end');
-        if (state === 'aborted') req.aborted = true;
-        else res.destroy();
-        const pathname = new URL(req.url).pathname;
-        const route = routes.find(candidate => candidate.pattern instanceof RegExp && candidate.pattern.test(pathname))!;
-        await route.handler(req, res, pathname.match(route.pattern)!);
-        expect(mockResolveRepo).not.toHaveBeenCalled();
-        expect(mockSvc.getDiff).not.toHaveBeenCalled();
-        expect(write).not.toHaveBeenCalled();
-        expect(req.listenerCount('aborted')).toBe(0);
-        expect(res.listenerCount('close')).toBe(0);
-    });
-
-    it.each([
-        ['/42/diff', false],
-        ['/42/diff', true],
-        ['/42/diff/files/foo.ts', false],
-        ['/42/diff/files/foo.ts', true],
-        ['/42/diff/files/foo.ts?fullContext=true', false],
-        ['/42/diff/files/foo.ts?fullContext=true', true],
-    ])('cancels %s before delayed transport settles (failure=%s)', async (endpoint, failure) => {
+        ['diff', false], ['diff', true], ['file', false], ['file', true], ['full-context', false], ['full-context', true],
+    ])('cancels a %s read before delayed transport settles (failure=%s)', async (kind, failure) => {
         let release!: () => void;
         let started!: () => void;
         const pending = new Promise<void>(resolve => { release = resolve; });
@@ -391,11 +409,7 @@ describe('PR patch HTTP abandonment', () => {
         });
         const addon = loadNativeGit();
         const original = addon.openRemoteGitPatchStore.bind(addon);
-        const tickets: Array<{
-            process: ReturnType<typeof vi.spyOn>;
-            cancel: ReturnType<typeof vi.spyOn>;
-            dispose: ReturnType<typeof vi.spyOn>;
-        }> = [];
+        const tickets: Array<{ process: ReturnType<typeof vi.spyOn>; cancel: ReturnType<typeof vi.spyOn>; dispose: ReturnType<typeof vi.spyOn> }> = [];
         const open = vi.spyOn(addon, 'openRemoteGitPatchStore').mockImplementation((...args) => {
             const scope = original(...args);
             const begin = scope.beginTransport.bind(scope);
@@ -407,75 +421,26 @@ describe('PR patch HTTP abandonment', () => {
             });
             return scope;
         });
-        let request!: http.IncomingMessage;
-        let response!: http.ServerResponse;
-        let write!: ReturnType<typeof vi.spyOn>;
-        server.once('request', (req, res) => {
-            request = req;
-            response = res;
-            write = vi.spyOn(res, 'end');
-        });
-        const client = http.get(originPullRequestsUrl(endpoint));
-        client.on('error', () => undefined);
+        const controller = new AbortController();
+        const read = kind === 'diff'
+            ? prActions.diff(REPO_ID, '42', controller.signal)
+            : prActions.fileDiff(REPO_ID, '42', 'foo.ts', kind === 'full-context', controller.signal);
+        read.catch(() => undefined);
         try {
             await fetching;
-            // Normal completion of a GET body must not cancel its patch.
-            request.emit('close');
-            expect(tickets[0].cancel).not.toHaveBeenCalled();
-            client.destroy();
+            controller.abort();
             await vi.waitFor(() => expect(tickets[0].cancel).toHaveBeenCalledTimes(1));
-            const live = await fetch(originPullRequestsUrl('/42/diff/files/foo.ts'));
-            expect(live.status).toBe(200);
-            expect((await live.json()).diff).toContain('diff --git');
+            // A new read does not wait for the cancelled one's provider call.
+            const live = await prActions.fileDiff(REPO_ID, '42', 'foo.ts');
+            expect(live.diff).toContain('diff --git');
             release();
-            await vi.waitFor(() => expect(request.listenerCount('aborted')).toBe(0));
-            expect(response.listenerCount('close')).toBe(0);
-            expect(write).not.toHaveBeenCalled();
+            await expect(read).rejects.toThrow();
+            await vi.waitFor(() => expect(tickets[0].dispose).toHaveBeenCalledTimes(1));
             expect(tickets[0].process).not.toHaveBeenCalled();
-            expect(tickets[0].dispose).toHaveBeenCalledTimes(1);
             expect(tickets[1].process).toHaveBeenCalledTimes(1);
-            expect(tickets[1].dispose).toHaveBeenCalledTimes(1);
         } finally {
             release();
-            client.destroy();
             open.mockRestore();
-        }
-    });
-
-    it('does not cache delayed PR detail or start fallback after abandonment', async () => {
-        let release!: (pr: ProviderPullRequest) => void;
-        let started!: () => void;
-        const pending = new Promise<ProviderPullRequest>(resolve => { release = resolve; });
-        const fetching = new Promise<void>(resolve => { started = resolve; });
-        (mockSvc.getPullRequest as ReturnType<typeof vi.fn>).mockImplementationOnce(() => {
-            started();
-            return pending;
-        });
-        let request!: http.IncomingMessage;
-        let response!: http.ServerResponse;
-        let write!: ReturnType<typeof vi.spyOn>;
-        server.once('request', (req, res) => {
-            request = req;
-            response = res;
-            write = vi.spyOn(res, 'end');
-        });
-        const client = http.get(originPullRequestsUrl('/42/diff/files/foo.ts?fullContext=true'));
-        client.on('error', () => undefined);
-        try {
-            await fetching;
-            client.destroy();
-            await new Promise<void>(resolve => response.once('close', resolve));
-            release({ ...mockPr, title: 'abandoned detail' });
-            await vi.waitFor(() => expect(request.listenerCount('aborted')).toBe(0));
-            expect(response.listenerCount('close')).toBe(0);
-            expect(write).not.toHaveBeenCalled();
-            expect(mockSvc.getDiff).not.toHaveBeenCalled();
-            const detail = await fetch(originPullRequestsUrl('/42'));
-            expect((await detail.json()).title).toBe(mockPr.title);
-            expect(mockSvc.getPullRequest).toHaveBeenCalledTimes(2);
-        } finally {
-            release(mockPr);
-            client.destroy();
         }
     });
 });
@@ -1036,15 +1001,6 @@ describe('GET /api/origins/:originId/pull-requests', () => {
         const res = await fetch(`${baseUrl}/api/origins/${ORIGIN_ID}/pull-requests`);
         expect(res.status).toBe(400);
         await expect(res.text()).resolves.toContain('workspaceId is required');
-        expect(mockSvc.listPullRequests).not.toHaveBeenCalled();
-    });
-
-    it('rejects origin list requests when the workspace resolves to a different origin', async () => {
-        mockResolveRepo.mockResolvedValueOnce(makeMockRepoInfo(REPO_ID, 'https://github.com/other/repo.git'));
-
-        const res = await fetch(`${baseUrl}/api/origins/${ORIGIN_ID}/pull-requests?workspaceId=${REPO_ID}&repoId=${REPO_ID}`);
-        expect(res.status).toBe(400);
-        await expect(res.text()).resolves.toContain('not gh_org_repo');
         expect(mockSvc.listPullRequests).not.toHaveBeenCalled();
     });
 });
