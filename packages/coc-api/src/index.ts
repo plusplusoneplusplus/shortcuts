@@ -30,6 +30,8 @@ export * from './events';
 export * from './automation-compat';
 export * from './comment-ids';
 export * from './comments-compat';
+export * from './notes-compat';
 export * from './skills-compat';
 export * from './mcp-compat';
 export * from './prompts-compat';
+export { startMockCocServer, type MockCocServer, type MockCocServerOptions } from './mock/start';

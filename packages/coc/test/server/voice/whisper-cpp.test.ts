@@ -56,6 +56,43 @@ describe('cleanWhisperOutput', () => {
         const out = '\n[00:00:00.000 --> 00:00:02.000]  Hello there.\n [BLANK_AUDIO]\n  Second line \n';
         expect(cleanWhisperOutput(out)).toBe('Hello there. Second line');
     });
+
+    // Real whisper.cpp 1.9 (base.en / small.en) output for clips with no speech.
+    it.each([
+        ' (buzzing)\n', ' (machine whirring)\n', ' (water spraying)\n', ' (static)\n', ' (crickets chirping)\n', ' [BLANK_AUDIO]\n',
+        ' [Music]\n', ' [ Silence ]\n', ' (upbeat music).\n', ' - [MUSIC PLAYING]\n', ' *soft music*\n', ' (clears throat)\n', ' ♪ ♪\n',
+    ])('drops the sound caption %j, leaving nothing to insert', (out) => {
+        expect(cleanWhisperOutput(out)).toBe('');
+    });
+
+    it('drops a caption segment after the dictated words', () => {
+        expect(cleanWhisperOutput(' Can you check the sandbox orchestration?\n (upbeat music)\n'))
+            .toBe('Can you check the sandbox orchestration?');
+        expect(cleanWhisperOutput(' Run the tests (keyboard clicking) in the sandbox.'))
+            .toBe('Run the tests in the sandbox.');
+    });
+
+    it('drops an unlisted "-ing" sound caption only at the start or end', () => {
+        expect(cleanWhisperOutput(' Run the tests.\n (water spraying)\n')).toBe('Run the tests.');
+        expect(cleanWhisperOutput(' [dog barking] Run the tests.')).toBe('Run the tests.');
+        expect(cleanWhisperOutput(' Merge it (still pending) after lunch.')).toBe('Merge it (still pending) after lunch.');
+        expect(cleanWhisperOutput(' Use the branch (the one we are using)')).toBe('Use the branch (the one we are using)');
+    });
+
+    it('keeps parenthetical and bracketed text the user said', () => {
+        const said = [
+            'Open the sandbox settings (the advanced ones) and turn on orchestration.',
+            'Rename the music folder (the one in assets).',
+            'Use arr[0] and call fn(noise, music) here.',
+            'Mark it *important* first.',
+        ];
+        for (const text of said) expect(cleanWhisperOutput(` ${text}\n`)).toBe(text);
+    });
+
+    it('keeps ordinary words that whisper may also hallucinate on silence', () => {
+        // Not distinguishable from a spoken "you"; left for the user to see.
+        expect(cleanWhisperOutput(' you\n')).toBe('you');
+    });
 });
 
 describe('whisper model catalog', () => {

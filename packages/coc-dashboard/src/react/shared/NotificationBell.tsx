@@ -115,7 +115,7 @@ export function NotificationBell({ placement = 'down' }: NotificationBellProps =
                 className={cn(
                     'h-7 w-7 md:h-8 md:w-8 inline-flex items-center justify-center rounded touch-target relative',
                     open
-                        ? 'bg-[#0078d4] text-white'
+                        ? 'bg-[#5b4bdb] text-white'
                         : 'hover:bg-black/[0.05] dark:hover:bg-white/[0.08]',
                 )}
                 aria-label="Notifications"
@@ -148,7 +148,7 @@ export function NotificationBell({ placement = 'down' }: NotificationBellProps =
                     <div className="flex items-center justify-between px-3 py-2 border-b border-[#e0e0e0] dark:border-[#3c3c3c]">
                         <span className="text-sm font-semibold text-[#1e1e1e] dark:text-[#cccccc]">Notifications</span>
                         <button
-                            className="text-xs text-[#0078d4] hover:underline"
+                            className="text-xs text-[#5b4bdb] hover:underline"
                             onClick={markAllRead}
                             data-testid="mark-all-read"
                         >
@@ -168,7 +168,7 @@ export function NotificationBell({ placement = 'down' }: NotificationBellProps =
                                     key={entry.id}
                                     className={cn(
                                         'flex items-start gap-2 px-3 py-2 border-b border-[#f0f0f0] dark:border-[#2d2d2d] last:border-b-0',
-                                        !entry.read && 'bg-[#e8f0fe] dark:bg-[#0d2137]',
+                                        !entry.read && 'bg-[#e5e2fb] dark:bg-[#0d2137]',
                                     )}
                                     data-testid="notification-entry"
                                     data-read={String(entry.read)}
@@ -205,7 +205,7 @@ export function NotificationBell({ placement = 'down' }: NotificationBellProps =
                                     {entry.processId && (
                                         <div className="flex items-center gap-1 shrink-0 mt-0.5">
                                             <button
-                                                className="text-sm text-[#0078d4] hover:underline"
+                                                className="text-sm text-[#5b4bdb] hover:underline"
                                                 aria-label={`Open process ${entry.processId} as floating dialog`}
                                                 data-testid="notification-float"
                                                 onClick={() => openAsFloating(entry)}
@@ -214,7 +214,7 @@ export function NotificationBell({ placement = 'down' }: NotificationBellProps =
                                                 ⧉
                                             </button>
                                             <button
-                                                className="text-sm text-[#0078d4] hover:underline"
+                                                className="text-sm text-[#5b4bdb] hover:underline"
                                                 aria-label={`Go to process ${entry.processId}`}
                                                 data-testid="notification-navigate"
                                                 onClick={() => navigateToProcess(entry.processId!, entry.workspaceId)}

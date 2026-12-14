@@ -60,7 +60,7 @@ export function SegmentedControl<T extends string>({
                             ? 'flex-1 h-11 text-sm font-medium touch-target'
                             : 'text-[10px] px-2 py-1',
                         value === opt.value
-                            ? 'bg-[#0078d4] text-white'
+                            ? 'bg-[#5b4bdb] text-white'
                             : 'bg-[#e0e0e0] dark:bg-[#444] text-[#616161] dark:text-[#999]'
                     )}
                     onClick={() => onChange(opt.value)}

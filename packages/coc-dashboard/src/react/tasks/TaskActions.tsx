@@ -79,7 +79,7 @@ export function TaskActions({ wsId, openFilePath, selectedFilePaths, tasksFolder
                         type="checkbox"
                         checked={showContextFiles}
                         onChange={toggleShowContextFiles}
-                        className="accent-[#0078d4]"
+                        className="accent-[#5b4bdb]"
                     />
                     Context files
                 </label>

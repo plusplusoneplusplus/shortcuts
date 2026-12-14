@@ -178,7 +178,7 @@ export function PopOutFilePanel({
             </div>
             {/* Resize handle */}
             <div
-                className={`hidden lg:flex items-center justify-center w-1 cursor-col-resize hover:bg-[#007acc]/30 active:bg-[#007acc]/50 shrink-0 ${isDragging ? 'bg-[#007acc]/50' : 'bg-[#e0e0e0] dark:bg-[#3c3c3c]'}`}
+                className={`hidden lg:flex items-center justify-center w-1 cursor-col-resize hover:bg-[#5b4bdb]/30 active:bg-[#5b4bdb]/50 shrink-0 ${isDragging ? 'bg-[#5b4bdb]/50' : 'bg-[#e0e0e0] dark:bg-[#3c3c3c]'}`}
                 onMouseDown={handleMouseDown}
                 onTouchStart={handleTouchStart}
                 role="separator"

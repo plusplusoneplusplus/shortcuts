@@ -663,6 +663,14 @@ export interface PendingAskUserQuestion {
     turnIndex: number;
     index: number;
     batchSize: number;
+    /**
+     * The turn that asked has ended while the question was still open (a
+     * Codex code-mode `exec` can return before the user answers). No tool call
+     * waits on it any more: answering starts a resume turn that delivers the
+     * answer, and it does not hold back other messages the way a live
+     * question does.
+     */
+    detached?: boolean;
 }
 
 /**

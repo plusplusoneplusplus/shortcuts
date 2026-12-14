@@ -10,6 +10,7 @@ import { RunLocationIcon, type RunLocation } from './RunLocationIcon';
 import { createContext, useContext, useEffect, useRef, useState } from 'react';
 import { cn } from '../../ui';
 import { ThreadStageDot } from './ThreadStateDot';
+import { isStalledByOfflineHost, useThreadHostStates, type ThreadHost, type ThreadHostState } from './threadConnection';
 import { RowMenuButton, type RowMenuItem } from './RowMenu';
 import { ThreadPrList, threadPrSource, type ThreadPrData } from './ThreadPrChip';
 import { hasPullRequestsToReview, itemStage, pinKey, timeAgo, type ShellChat, type ThreadResolution } from './projectsModel';
@@ -44,6 +45,10 @@ export interface ThreadItem {
     unread?: boolean;
     /** Where the thread runs: an icon beside the time, the machine in its tip. */
     location?: RunLocation;
+    /** The remote server the thread runs on (absent on this computer): its live state sets {@link hostState}. */
+    host?: ThreadHost;
+    /** Set while that server is offline or (re)connecting: the row's dot goes red or yellow. */
+    hostState?: ThreadHostState;
 }
 
 // ── View options ─────────────────────────────────────────────────────────────
@@ -131,8 +136,10 @@ function useLivePullRequestStates(items: ThreadItem[]): ThreadItem[] {
 /** The overview's stages, top to bottom. Resolved starts collapsed. */
 export const THREAD_GROUPS: Array<{ label: string; collapsed?: boolean; matches: (item: ThreadItem) => boolean }> = [
     { label: 'Ready for review', matches: i => !i.resolved && i.state === 'done' && hasPullRequestsToReview(i.pullRequests) },
-    { label: 'Waiting on you', matches: i => !i.resolved && (i.state === 'needs-you' || i.state === 'failed') },
-    { label: 'Working', matches: i => i.state === 'working' || i.state === 'queued' },
+    { label: 'Failed', matches: i => !i.resolved && i.state === 'failed' },
+    { label: 'Waiting on you', matches: i => !i.resolved && i.state === 'needs-you' },
+    { label: 'Working', matches: i => (i.state === 'working' || i.state === 'queued') && !isStalledByOfflineHost(i) },
+    { label: 'Offline', matches: isStalledByOfflineHost },
     { label: 'Idle', matches: i => !i.resolved && i.state === 'done' && !hasPullRequestsToReview(i.pullRequests) },
     { label: 'Resolved', collapsed: true, matches: i => i.state === 'cancelled' || !!i.resolved },
 ];
@@ -281,14 +288,14 @@ function RenameField({ title, onSubmit, onDone }: { title: string; onSubmit: (ti
         <span className="flex min-w-0 flex-1 flex-col">
             <input ref={ref} value={value} onChange={e => setValue(e.target.value)} aria-label="Thread title" data-testid="projects-thread-rename-input" maxLength={80}
                 onKeyDown={e => { e.stopPropagation(); if (e.key === 'Enter') submit(); if (e.key === 'Escape') onDone(); }} onBlur={submit}
-                className="w-full rounded-md border border-[#0078d4] bg-white px-1.5 py-0.5 text-[13px] outline-none dark:bg-[#252526]" />
+                className="w-full rounded-md border border-[#5b4bdb] bg-white px-1.5 py-0.5 text-[13px] outline-none dark:bg-[#252526]" />
             {error && <span role="alert" className="text-[11.5px] text-[#dc2626]">{error}</span>}
         </span>
     );
 }
 
 export function ThreadList({ items: storedItems, taskId, actions, moreResolved = false }: { items: ThreadItem[]; taskId: string | null; actions: ThreadActions; moreResolved?: boolean }) {
-    const items = useLivePullRequestStates(storedItems);
+    const items = useThreadHostStates(useLivePullRequestStates(storedItems));
     const [query, setQuery] = useState('');
     const [view, setView] = useState<ThreadViewOptions>(() => readThreadView());
     const [collapsed, setCollapsed] = useState<Set<string>>(() => new Set(THREAD_GROUPS.filter(g => g.collapsed).map(g => g.label)));
@@ -323,7 +330,7 @@ export function ThreadList({ items: storedItems, taskId, actions, moreResolved =
             <div className="flex flex-none items-center gap-1 p-2">
                 <input type="search" value={query} onChange={e => setQuery(e.target.value)} placeholder="Search threads" aria-label="Search threads"
                     data-testid="projects-panel-search"
-                    className="min-w-0 flex-1 rounded-lg border border-[#e0e0e0] bg-white px-3 py-1.5 text-[12.5px] outline-none focus:border-[#0078d4] dark:border-[#3c3c3c] dark:bg-[#252526]" />
+                    className="min-w-0 flex-1 rounded-lg border border-[#e0e0e0] bg-white px-3 py-1.5 text-[12.5px] outline-none focus:border-[#5b4bdb] dark:border-[#3c3c3c] dark:bg-[#252526]" />
                 <ViewOptionsButton view={view} onChange={changeView} />
             </div>
             <div className={'min-h-0 flex-1 overflow-y-auto px-2 pb-2'} data-testid="projects-panel-threads">
@@ -346,7 +353,7 @@ export function ThreadList({ items: storedItems, taskId, actions, moreResolved =
                                 <div key={item.id} data-testid="projects-panel-thread-item"
                                     className={cn('group/thread relative flex items-start rounded-lg hover:bg-[#ececec] dark:hover:bg-[#2a2d2e]',
                                         item.id === taskId && 'bg-[#e8e8e8] dark:bg-[#2f2f33]')}>
-                                    <span className="mt-2 flex h-5 w-7 flex-none items-center justify-center"><ThreadStageDot stage={itemStage(item)} failed={item.state === 'failed'} /></span>
+                                    <span className="mt-2 flex h-5 w-7 flex-none items-center justify-center"><ThreadStageDot stage={itemStage(item)} failed={item.state === 'failed'} host={item.hostState} /></span>
                                     {renaming === item.id && actions.onRename
                                         ? <span className="flex min-w-0 flex-1 py-2 pr-2"><RenameField title={item.title} onSubmit={title => actions.onRename!(item.id, title)} onDone={() => setRenaming(null)} /></span>
                                         : (
@@ -358,7 +365,7 @@ export function ThreadList({ items: storedItems, taskId, actions, moreResolved =
                                                     {item.subtitle && <span data-testid="projects-thread-status" className="truncate text-[12px] text-[#616161] dark:text-[#a0a0a0]">{item.subtitle}</span>}
                                                 </span>
                                                 <span className={cn('flex flex-none items-center gap-1.5 text-[11px] text-[#8a8a8a]', menuItems.length > 0 && 'group-hover/thread:invisible')}>
-                                                    {item.unread && <span role="img" aria-label="Unread" data-testid="projects-thread-unread" className="h-2 w-2 rounded-full bg-[#0078d4]" />}
+                                                    {item.unread && <span role="img" aria-label="Unread" data-testid="projects-thread-unread" className="h-2 w-2 rounded-full bg-[#5b4bdb]" />}
                                                     {item.location && <RunLocationIcon location={item.location} testId="projects-thread-location" />}
                                                     {timeAgo(item.activityAt)}
                                                 </span>

@@ -13,9 +13,9 @@
 /* Whole-turn flash used when a side-note's source can't be located (AC-04
    fallback): a brief pulse so the click is never a silent no-op. */
 @keyframes quick-ask-sidenote-flash {
-    0%   { background-color: rgba(55, 148, 255, 0); }
-    25%  { background-color: rgba(55, 148, 255, 0.18); }
-    100% { background-color: rgba(55, 148, 255, 0); }
+    0%   { background-color: rgba(133, 119, 245, 0); }
+    25%  { background-color: rgba(133, 119, 245, 0.18); }
+    100% { background-color: rgba(133, 119, 245, 0); }
 }
 
 .quick-ask-sidenote-flash {
@@ -31,7 +31,7 @@
    click-activated yellow highlight above, so the two can coexist on the same
    phrase without competing. */
 .quick-ask-sidenote-anchor-indicator {
-    border-bottom: 2px dotted rgba(55, 148, 255, 0.55);
+    border-bottom: 2px dotted rgba(133, 119, 245, 0.55);
     padding-bottom: 0.05rem;
 }
 
@@ -52,9 +52,9 @@
     min-width: 15px;
     line-height: 1;
     border-radius: 7px;
-    border: 1px solid rgba(55, 148, 255, 0.35);
-    background: rgba(55, 148, 255, 0.12);
-    color: #3794ff;
+    border: 1px solid rgba(133, 119, 245, 0.35);
+    background: rgba(133, 119, 245, 0.12);
+    color: #8577f5;
     font-size: 9px;
     cursor: pointer;
     user-select: none;

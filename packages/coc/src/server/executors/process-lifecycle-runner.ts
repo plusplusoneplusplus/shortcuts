@@ -61,6 +61,7 @@ import {
 } from './chat-mode-directive';
 import type { AutoProviderResolutionResult } from '@plusplusoneplusplus/coc-client';
 import type { ChatPayload, ChatProvider } from '../tasks/task-types';
+import { availableEffortTier } from '../tasks/available-effort-tier';
 import { isAutoProviderRoutingRequested } from '../tasks/auto-provider-routing';
 import {
     extractPrompt,
@@ -72,6 +73,7 @@ import { cleanupChatAttachmentTempDir } from './chat-image-policy';
 import { buildLiveConversationCostEstimate } from '../processes/process-metadata-read-model';
 import { finalizeOrphanedProcess } from '../processes/finalize-orphaned-turn';
 import { turnProviderAttribution } from '../processes/active-provider-session';
+import { recordDetectedSandboxPullRequests } from '../sandboxes/sandbox-pr-record';
 import { bindDetectedPullRequestsForProcess } from '../processes/bind-detected-pull-requests';
 import type { FollowUpTurnOptions } from './follow-up-executor';
 import {
@@ -378,14 +380,15 @@ async function resolveExecutionProvider(
  * that already carry a model — every non-Auto task, plus dream-runs and anyone
  * who named a model explicitly — are left exactly as they are.
  */
-function applyEffortTierForProvider(task: QueuedTask, provider: ChatProvider, opts: LifecycleRunnerOptions): void {
+async function applyEffortTierForProvider(task: QueuedTask, provider: ChatProvider, opts: LifecycleRunnerOptions): Promise<void> {
     const rawTier = (task.config as { afterEffortTier?: unknown }).afterEffortTier;
     if (!isEffortTierKey(rawTier)) return;
     if (typeof task.config.model === 'string' && task.config.model.length > 0) return;
 
     const tiers = mergeEffortTiersWithDefaults(provider, opts.getEffortTiersForProvider?.(provider));
-    const tier = tiers[rawTier];
-    if (!tier) return;
+    const configured = tiers[rawTier];
+    if (!configured) return;
+    const tier = await availableEffortTier(provider, rawTier, configured, task.config.reasoningEffort);
 
     task.config.model = tier.model;
     if (typeof task.config.reasoningEffort !== 'string' || task.config.reasoningEffort.length === 0) {
@@ -706,7 +709,7 @@ export class ProcessLifecycleRunner extends BaseExecutor {
         ));
         const workingDirectory = opts.getWorkingDirectoryFn(task);
         const taskProvider = await resolveExecutionProvider(task, opts, this.provider);
-        applyEffortTierForProvider(task, taskProvider, opts);
+        await applyEffortTierForProvider(task, taskProvider, opts);
         const providerModel = resolveModelForProvider(taskProvider, task.config.model);
         if (providerModel.coerced) {
             if (isChatPayload(task.payload) && isAutoProviderRoutingRequested(task.payload.context)) {
@@ -1276,6 +1279,13 @@ export class ProcessLifecycleRunner extends BaseExecutor {
                 processId,
                 (task.payload as any)?.workspaceId as string | undefined,
                 this.dataDir,
+            );
+            // A sandbox chat's PRs also go on its sandbox, whose host tracks
+            // their state and closes the sandbox once they merge or close.
+            await recordDetectedSandboxPullRequests(
+                this.store,
+                processId,
+                (task.payload as any)?.workspaceId as string | undefined,
             );
         }
     }

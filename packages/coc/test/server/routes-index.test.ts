@@ -175,7 +175,6 @@ function makeOpts(overrides: Partial<RegisterRoutesOptions> = {}): RegisterRoute
         resolvedAiService: {} as any,
         getWsServer: () => wsServer,
         queuePersistence: makeQueuePersistence(),
-        notesSearchService: { search: vi.fn() } as any,
         runtimeConfigService: {
             onChange: vi.fn().mockReturnValue(() => {}),
             config: {
@@ -681,43 +680,12 @@ describe('registerAllRoutes', () => {
         expect(notices).toHaveBeenCalledOnce();
     });
 
-    it('routes authorized Notes searches through the required scoped service', async () => {
+    it('registers no notes file routes (FileService serves notes)', () => {
         const routes: Route[] = [];
-        const store = makeStore();
-        vi.mocked(store.getWorkspaces).mockResolvedValue([{
-            id: 'workspace-1',
-            name: 'Workspace One',
-            rootPath: '/tmp/workspace-1',
-        }]);
-        const search = vi.fn().mockResolvedValue({
-            results: [{ path: 'note.md', matches: [{ line: 1, text: 'needle' }] }],
-            truncated: false,
-        });
-        registerAllRoutes(routes, makeOpts({
-            store,
-            dataDir: tmpDir,
-            notesSearchService: { search } as any,
-        }));
-        const found = findRoute(routes, 'GET', '/api/workspaces/workspace-1/notes/search');
-        expect(found).toBeDefined();
-
-        const res = fakeRes();
-        await found!.route.handler({
-            url: '/api/workspaces/workspace-1/notes/search?q=needle',
-        } as any, res, found!.match);
-
-        expect(search).toHaveBeenCalledWith({
-            workspaceId: 'workspace-1',
-            rootId: 'default',
-            absolutePath: path.join(tmpDir, 'repos', 'workspace-1', 'notes'),
-            isDefault: true,
-            isTaskDerived: false,
-        }, 'needle');
-        expect(res.statusCode).toBe(200);
-        expect(JSON.parse(res.body)).toEqual({
-            results: [{ path: 'note.md', matches: [{ line: 1, text: 'needle' }] }],
-            truncated: false,
-        });
+        registerAllRoutes(routes, makeOpts());
+        for (const p of ['tree', 'content', 'page', 'path', 'order', 'search']) {
+            expect(findRoute(routes, 'GET', `/api/workspaces/workspace-1/notes/${p}`), p).toBeUndefined();
+        }
     });
 
     it('registers no wiki API routes', () => {
@@ -836,12 +804,8 @@ describe('registerAllRoutes', () => {
         }));
 
         expect(result.dreamIdleScheduler).toBeDefined();
-        const found = findRoute(routes, 'POST', '/api/workspaces/ws-dream/dreams/run');
-        expect(found).toBeDefined();
-        const res = fakeRes();
-        await found!.route.handler(fakeJsonReq('POST', {}), res, found!.match);
+        await result.rpc.dreams.run('ws-dream');
 
-        expect(res.statusCode).toBe(202);
         expect(bridge.enqueue).toHaveBeenCalledOnce();
         const input = bridge.enqueue.mock.calls[0][0];
         expect(input).toMatchObject({

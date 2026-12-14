@@ -125,8 +125,8 @@ export function CommentCard({
         <div
             className={cn(
                 'group/card flex flex-col gap-1.5 p-2.5 rounded-md border border-[#e0e0e0] dark:border-[#3c3c3c] bg-white dark:bg-[#1e1e1e] text-xs cursor-pointer transition-colors',
-                'hover:border-[#0078d4]/40 dark:hover:border-[#3794ff]/40',
-                selected && 'border-[#0078d4] dark:border-[#3794ff] ring-1 ring-[#0078d4]/40 dark:ring-[#3794ff]/40',
+                'hover:border-[#5b4bdb]/40 dark:hover:border-[#8577f5]/40',
+                selected && 'border-[#5b4bdb] dark:border-[#8577f5] ring-1 ring-[#5b4bdb]/40 dark:ring-[#8577f5]/40',
                 isResolved && 'opacity-70',
             )}
             onClick={onClick}
@@ -136,7 +136,7 @@ export function CommentCard({
         >
             {/* Header: status dot + author + time + actions */}
             <div className="flex items-center gap-1.5">
-                <span className={cn('w-2 h-2 rounded-full shrink-0', isResolved ? 'bg-green-500' : comment.status === 'sent' ? 'bg-amber-500' : 'bg-[#0078d4]')}
+                <span className={cn('w-2 h-2 rounded-full shrink-0', isResolved ? 'bg-green-500' : comment.status === 'sent' ? 'bg-amber-500' : 'bg-[#5b4bdb]')}
                     title={isResolved ? 'Resolved' : comment.status === 'sent' ? 'Sent to chat' : 'Open'}
                     data-testid="comment-status-dot" />
                 <span className="text-[10px] text-[#848484] truncate">{comment.author || 'Anonymous'}</span>
@@ -150,7 +150,7 @@ export function CommentCard({
 
             {/* Selected text blockquote */}
             {comment.selectedText && (
-                <blockquote className="border-l-2 border-[#0078d4] dark:border-[#3794ff] pl-2 text-[11px] text-[#848484] italic truncate max-w-full">
+                <blockquote className="border-l-2 border-[#5b4bdb] dark:border-[#8577f5] pl-2 text-[11px] text-[#848484] italic truncate max-w-full">
                     {comment.selectedText.length > 120
                         ? comment.selectedText.substring(0, 120) + '…'
                         : comment.selectedText}
@@ -179,12 +179,12 @@ export function CommentCard({
             {/* AI response */}
             {comment.aiResponse && (
                 <div
-                    className="p-1.5 rounded bg-[#0078d4]/5 dark:bg-[#3794ff]/5 border-l-2 border-[#0078d4] dark:border-[#3794ff]"
+                    className="p-1.5 rounded bg-[#5b4bdb]/5 dark:bg-[#8577f5]/5 border-l-2 border-[#5b4bdb] dark:border-[#8577f5]"
                     data-testid="ai-response"
                     onClick={e => e.stopPropagation()}
                 >
                     <div className="flex items-center justify-between mb-0.5">
-                        <span className="text-[10px] text-[#0078d4] dark:text-[#3794ff] font-medium">🤖 AI</span>
+                        <span className="text-[10px] text-[#5b4bdb] dark:text-[#8577f5] font-medium">🤖 AI</span>
                         <div className="flex gap-1">
                             <button
                                 className="text-[10px] text-[#848484] hover:text-[#1e1e1e] dark:hover:text-[#cccccc]"
@@ -213,7 +213,7 @@ export function CommentCard({
                 <div className="flex flex-col gap-1">
                     {replies.length > 2 && !showAllReplies && (
                         <button
-                            className="text-[10px] text-[#0078d4] dark:text-[#3794ff] text-left hover:underline"
+                            className="text-[10px] text-[#5b4bdb] dark:text-[#8577f5] text-left hover:underline"
                             onClick={e => { e.stopPropagation(); setShowAllReplies(true); }}
                             data-testid="show-all-replies"
                         >

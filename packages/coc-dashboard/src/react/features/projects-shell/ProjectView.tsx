@@ -46,6 +46,7 @@ import { ProjectGitNavigator } from './ProjectGitNavigator';
 import { ThreadStageBadge, ThreadStateBadge } from './ThreadStateDot';
 import { ThreadPanelHeader, backOnEscape } from './ThreadPanelHeader';
 import { RunLocationIcon, projectRunLocation, sandboxRunLocation } from './RunLocationIcon';
+import type { ThreadHost } from './threadConnection';
 import { ThreadList, ThreadOutputsBar, type ThreadActions, type ThreadItem } from './ThreadList';
 import { useSeenMap } from './useSeenMap';
 import { deleteSeenEntry, patchSeenState } from '../../hooks/preferences/seenStateApi';
@@ -321,10 +322,22 @@ export function sandboxChatState(status: string | undefined, pendingAskUserCount
     }
 }
 
+/** The remote server a project-folder chat runs on: the project's own server, or none for a local project. */
+function projectHost(project: ShellProject | null | undefined): ThreadHost | undefined {
+    return project?.baseUrl ? { serverId: project.serverId, baseUrl: project.baseUrl } : undefined;
+}
+
+/** The remote server a sandbox thread runs on; a "local" sandbox runs where the project does. */
+export function sandboxHost(project: ShellProject | null | undefined, link: Pick<RemoteProjectChat, 'serverId' | 'baseUrl' | 'online'>): ThreadHost | undefined {
+    if (link.serverId === LOCAL_SANDBOX_SERVER_ID) return projectHost(project);
+    return { serverId: link.serverId, ...(link.baseUrl ? { baseUrl: link.baseUrl } : {}), ...(link.online !== undefined ? { online: link.online } : {}) };
+}
+
 /** The other chats in a link's sandbox (threads its chat started, and theirs) as thread rows. */
 export function sandboxChildThreads(link: RemoteProjectChat, project?: ShellProject | null): ThreadItem[] {
     const others = link.sandboxChats ?? [];
     const location = sandboxRunLocation(project, link);
+    const host = sandboxHost(project, link);
     return others.map(c => {
         const title = sandboxChatTitle(c);
         return {
@@ -337,6 +350,7 @@ export function sandboxChildThreads(link: RemoteProjectChat, project?: ShellProj
             activityAt: c.activityAt ?? link.updatedAt,
             ...(c.resolvedAt ? { resolution: { resolved: true, at: c.resolvedAt } } : {}),
             location,
+            ...(host ? { host } : {}),
         };
     });
 }
@@ -384,17 +398,20 @@ export function panelThreads(chats: readonly ShellChat[], scope: ChatScope, task
     const items: ThreadItem[] = [];
     const project = scope.kind === 'project' ? scope.project : null;
     const here = projectRunLocation(project);
+    const hereHost = projectHost(project);
+    const onHost = hereHost ? { host: hereHost } : {};
     for (const chat of source) {
         const isOrchestrator = !!options.orchestratorId && chat.summary.id === options.orchestratorId;
         if (group && !isOrchestrator) {
-            items.push({ id: chat.summary.id, title: chat.title, subtitle: subtitleFor(chat.summary), state: chat.state, activityAt: chat.summary.activityAt ?? chat.summary.startTime, startedAt: chat.summary.startTime, resolution: chat.summary.resolution, location: here });
+            items.push({ id: chat.summary.id, title: chat.title, subtitle: subtitleFor(chat.summary), state: chat.state, activityAt: chat.summary.activityAt ?? chat.summary.startTime, startedAt: chat.summary.startTime, resolution: chat.summary.resolution, location: here, ...onHost });
         }
         for (const t of chat.threads) {
-            items.push({ id: t.summary.id, title: t.title, subtitle: subtitleFor(t.summary), state: t.state, activityAt: t.summary.activityAt ?? t.summary.startTime, startedAt: t.summary.startTime, resolution: t.summary.resolution, location: here });
+            items.push({ id: t.summary.id, title: t.title, subtitle: subtitleFor(t.summary), state: t.state, activityAt: t.summary.activityAt ?? t.summary.startTime, startedAt: t.summary.startTime, resolution: t.summary.resolution, location: here, ...onHost });
         }
     }
     if (group) {
         for (const link of options.sandbox ?? []) {
+            const host = sandboxHost(project, link);
             items.push({
                 id: `sandbox:${link.id}`,
                 linkId: link.id,
@@ -405,6 +422,7 @@ export function panelThreads(chats: readonly ShellChat[], scope: ChatScope, task
                 ...(link.pullRequests?.length ? { pullRequests: link.pullRequests } : {}),
                 ...(link.resolvedAt ? { resolution: { resolved: true, at: link.resolvedAt } } : {}),
                 location: sandboxRunLocation(project, link),
+                ...(host ? { host } : {}),
             });
             items.push(...sandboxChildThreads(link, project));
         }
@@ -465,6 +483,7 @@ export function ThreadsPane({ scope, chats, chatsTruncated = false, chatsLoad, t
     const [openId, setOpenId] = usePanelThread();
     const [openArtifact, setOpenArtifact] = useState<{ id: string; title: string } | null>(null);
     const [openMeta, setOpenMeta] = useState<ChatHeaderMetadata | null>(null);
+    const [restarted, setRestarted] = useState<{ selectionId: string; item: ThreadItem; workspaceId: string } | null>(null);
     useEffect(() => { setOpenArtifact(null); }, [scopeSelection(scope), taskId]); // eslint-disable-line react-hooks/exhaustive-deps
     useEffect(() => setOpenMeta(null), [openId]);
     const project = scope.kind === 'project' ? scope.project : null;
@@ -506,7 +525,16 @@ export function ThreadsPane({ scope, chats, chatsTruncated = false, chatsLoad, t
         return boundPrs || own.length ? { ...item, ...(boundPrs ? { boundPrs } : {}), ...(own.length ? { artifacts: own } : {}) } : item;
     });
 
-    const open = openId ? rows.find(i => i.id === openId) ?? null : null;
+    const pendingRestart = restarted?.selectionId === selection ? restarted : null;
+    const open = openId ? rows.find(i => i.id === openId) ?? (pendingRestart?.item.id === openId ? pendingRestart.item : null) : null;
+    const openWorkspace = taskWorkspaceId(chats, openId, pendingRestart?.item.id === openId ? pendingRestart.workspaceId : scopeWorkspace(scope));
+    const openProcess = (id: string) => {
+        if (!open) return;
+        const nextId = open.linkId ? `sandbox:${open.linkId}:${id}` : id;
+        setRestarted({ selectionId: selection, item: { id: nextId, linkId: open.linkId, title: open.title, processId: id, state: 'queued', subtitle: '' }, workspaceId: openWorkspace });
+        setOpenId(nextId);
+        if (open.linkId) sandbox.reload();
+    };
     const back = () => setOpenId(null);
     const local = !baseUrl;
     const markRead = (id: string, read: boolean) => {
@@ -554,9 +582,9 @@ export function ThreadsPane({ scope, chats, chatsTruncated = false, chatsLoad, t
                 {/* The panel shows the main chat's tabs, so an embedded thread keeps its own surfaces. */}
                 <UnifiedPanelHostProvider host={null}>
                     {open.linkId && project
-                        ? <RemoteChatPane key={open.id} project={project} linkId={open.linkId} processId={open.processId} embedded onHeaderMetadataChange={setOpenMeta} />
-                        : <ChatDetail key={open.id} taskId={open.id} workspaceId={taskWorkspaceId(chats, open.id, scopeWorkspace(scope))}
-                            sourceBaseUrl={baseUrl} sourceSelectionId={selection} standalone hideHeader onHeaderMetadataChange={setOpenMeta} fileLinksCover />}
+                        ? <RemoteChatPane key={open.id} project={project} linkId={open.linkId} processId={open.processId} embedded onHeaderMetadataChange={setOpenMeta} onOpenProcess={openProcess} />
+                        : <ChatDetail key={open.id} taskId={open.id} workspaceId={openWorkspace}
+                            sourceBaseUrl={baseUrl} sourceSelectionId={selection} onOpenProcess={openProcess} standalone hideHeader onHeaderMetadataChange={setOpenMeta} fileLinksCover />}
                 </UnifiedPanelHostProvider>
             </div>
         </div>
@@ -784,7 +812,7 @@ function NewChatPane({ scope, chats, choices }: { scope: ChatScope; chats: Shell
                     {isRepo && (
                         <input type="search" value={query} onChange={e => setQuery(e.target.value)} placeholder="Search chats" aria-label="Search chats"
                             data-testid="projects-repo-chat-search"
-                            className="w-48 rounded-md border border-[#e0e0e0] bg-white px-2 py-0.5 text-[12px] font-normal outline-none focus:border-[#0078d4] dark:border-[#3c3c3c] dark:bg-[#252526]" />
+                            className="w-48 rounded-md border border-[#e0e0e0] bg-white px-2 py-0.5 text-[12px] font-normal outline-none focus:border-[#5b4bdb] dark:border-[#3c3c3c] dark:bg-[#252526]" />
                     )}
                 </div>
                 {isRepo && matched.length === 0 && <div className="px-1 py-2 text-[12.5px] text-[#616161] dark:text-[#a0a0a0]">No chats match.</div>}
@@ -1020,7 +1048,7 @@ export function ProjectView({ scope, chats, chatsTruncated, chatsLoad, taskId, c
                         ? <>
                             {scope.kind === 'project' && scope.project.kind === 'repo' && <RepoBackBar project={scope.project} />}
                             <ChatHeaderAccessoryProvider accessory={<RunLocationIcon location={projectRunLocation(scope.kind === 'project' ? scope.project : null)} focusable testId="chat-header-location" />}>
-                                <ChatDetail key={`${selection}|${taskId}|${chatWorkspace}`} taskId={taskId} workspaceId={chatWorkspace} sourceBaseUrl={baseUrl} sourceSelectionId={selection} />
+                                <ChatDetail key={`${selection}|${taskId}|${chatWorkspace}`} taskId={taskId} workspaceId={chatWorkspace} sourceBaseUrl={baseUrl} sourceSelectionId={selection} onOpenProcess={id => { window.location.hash = chatHash(selection, id); }} />
                             </ChatHeaderAccessoryProvider>
                           </>
                         : scope.kind === 'project' && scope.project.kind === 'group'

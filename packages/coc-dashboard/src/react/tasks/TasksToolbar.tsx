@@ -24,8 +24,8 @@ interface TasksToolbarProps {
     onStatusFilterChange: (statuses: TaskStatusValue[]) => void;
 }
 
-const INACTIVE_PILL = 'rounded-full px-2 py-0.5 text-xs border border-[#e0e0e0] dark:border-[#3c3c3c] text-[#616161] dark:text-[#9d9d9d] hover:border-[#0078d4] hover:text-[#0078d4] dark:hover:border-[#3794ff] dark:hover:text-[#3794ff] transition-colors cursor-pointer';
-const ACTIVE_PILL = 'rounded-full px-2 py-0.5 text-xs font-medium bg-[#0078d4]/10 dark:bg-[#3794ff]/10 border border-[#0078d4] dark:border-[#3794ff] text-[#0078d4] dark:text-[#3794ff] cursor-pointer';
+const INACTIVE_PILL = 'rounded-full px-2 py-0.5 text-xs border border-[#e0e0e0] dark:border-[#3c3c3c] text-[#616161] dark:text-[#9d9d9d] hover:border-[#5b4bdb] hover:text-[#5b4bdb] dark:hover:border-[#8577f5] dark:hover:text-[#8577f5] transition-colors cursor-pointer';
+const ACTIVE_PILL = 'rounded-full px-2 py-0.5 text-xs font-medium bg-[#5b4bdb]/10 dark:bg-[#8577f5]/10 border border-[#5b4bdb] dark:border-[#8577f5] text-[#5b4bdb] dark:text-[#8577f5] cursor-pointer';
 
 export function TasksToolbar({
     isMobile,
@@ -106,7 +106,7 @@ export function TasksToolbar({
                     placeholder="Search tasks…"
                     value={searchInput}
                     onChange={e => onSearchChange(e.target.value)}
-                    className="w-full pl-7 pr-7 py-1 text-sm rounded border border-[#e0e0e0] bg-white dark:border-[#3c3c3c] dark:bg-[#3c3c3c] dark:text-[#cccccc] focus:outline-none focus:border-[#0078d4]"
+                    className="w-full pl-7 pr-7 py-1 text-sm rounded border border-[#e0e0e0] bg-white dark:border-[#3c3c3c] dark:bg-[#3c3c3c] dark:text-[#cccccc] focus:outline-none focus:border-[#5b4bdb]"
                     data-testid="task-search-input"
                 />
                 {searchInput && (
@@ -181,7 +181,7 @@ export function TasksToolbar({
                         >
                             {selectedFolderPath && (
                                 <button
-                                    className="w-full text-left px-3 py-2.5 text-sm hover:bg-[#0078d4]/10 text-[#1e1e1e] dark:text-[#cccccc]"
+                                    className="w-full text-left px-3 py-2.5 text-sm hover:bg-[#5b4bdb]/10 text-[#1e1e1e] dark:text-[#cccccc]"
                                     data-testid="tasks-toolbar-overflow-queue-folder"
                                     onClick={() => { setToolbarOverflowOpen(false); onQueueFolder(selectedFolderPath); }}
                                 >
@@ -189,7 +189,7 @@ export function TasksToolbar({
                                 </button>
                             )}
                             <button
-                                className="w-full text-left px-3 py-2.5 text-sm hover:bg-[#0078d4]/10 text-[#1e1e1e] dark:text-[#cccccc]"
+                                className="w-full text-left px-3 py-2.5 text-sm hover:bg-[#5b4bdb]/10 text-[#1e1e1e] dark:text-[#cccccc]"
                                 data-testid="tasks-toolbar-overflow-new-folder"
                                 onClick={() => { setToolbarOverflowOpen(false); onNewFolder(); }}
                             >
@@ -203,7 +203,7 @@ export function TasksToolbar({
                                             type="checkbox"
                                             checked={statusFilter.includes(status)}
                                             onChange={() => toggleStatus(status)}
-                                            className="accent-[#0078d4]"
+                                            className="accent-[#5b4bdb]"
                                         />
                                         {icon} {label}
                                     </label>

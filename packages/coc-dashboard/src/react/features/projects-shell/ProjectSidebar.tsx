@@ -199,7 +199,7 @@ export function ProjectSidebar({
                     <span className="truncate">{project.name}</span>
                     {runningProjects?.has(project.selectionId) && (
                         <span className="ml-auto flex flex-none items-center gap-1 text-[11px] text-[#8a8a8a] group-hover:invisible" data-testid="projects-project-running">
-                            <span aria-hidden="true" className="h-2.5 w-2.5 animate-spin rounded-full border-[1.5px] border-[#0078d4] border-t-transparent" />
+                            <span aria-hidden="true" className="h-2.5 w-2.5 animate-spin rounded-full border-[1.5px] border-[#5b4bdb] border-t-transparent" />
                             Running
                         </span>
                     )}
@@ -255,7 +255,7 @@ export function ProjectSidebar({
                 {messagesUnread !== null && (
                     <a href={MESSAGES_HASH} data-testid="projects-messages" className={cn(ROW, route.kind === 'messages' && ACTIVE)}>
                         <Icon name="messages" /><span className="flex-1">Messages</span>
-                        {messagesUnread > 0 && <span data-testid="projects-messages-unread" className="rounded-full bg-[#0078d4] px-1.5 text-[11px] font-semibold text-white">{messagesUnread}</span>}
+                        {messagesUnread > 0 && <span data-testid="projects-messages-unread" className="rounded-full bg-[#5b4bdb] px-1.5 text-[11px] font-semibold text-white">{messagesUnread}</span>}
                     </a>
                 )}
             </div>
@@ -288,7 +288,7 @@ export function ProjectSidebar({
                     </button>
                 </div>
                 {projectCount === 0 && (
-                    <button type="button" onClick={onNewProject} className="px-2 py-1 text-left text-[12px] text-[#0078d4] hover:underline dark:text-[#3794ff]">
+                    <button type="button" onClick={onNewProject} className="px-2 py-1 text-left text-[12px] text-[#5b4bdb] hover:underline dark:text-[#8577f5]">
                         Create your first project
                     </button>
                 )}
@@ -389,8 +389,8 @@ export function ProjectSidebar({
                     data-testid="projects-sidebar-resize-handle"
                     onMouseDown={handleMouseDown} onTouchStart={handleTouchStart}
                     onDoubleClick={resetWidth} onKeyDown={onHandleKeyDown}
-                    className={cn('absolute -right-[3px] bottom-0 top-10 z-10 w-[5px] cursor-col-resize transition-colors hover:bg-[#007acc]/30 focus-visible:bg-[#007acc]/50 focus-visible:outline-none [@media(pointer:coarse)]:hidden',
-                        isDragging && 'bg-[#007acc]/50')} />
+                    className={cn('absolute -right-[3px] bottom-0 top-10 z-10 w-[5px] cursor-col-resize transition-colors hover:bg-[#5b4bdb]/30 focus-visible:bg-[#5b4bdb]/50 focus-visible:outline-none [@media(pointer:coarse)]:hidden',
+                        isDragging && 'bg-[#5b4bdb]/50')} />
             )}
         </nav>
     );

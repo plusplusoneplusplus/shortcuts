@@ -134,7 +134,7 @@ describe('SuggestionChips', () => {
                 <SuggestionChips suggestions={['Hello']} onSelect={vi.fn()} ctrlHeld />
             );
             const button = screen.getByTestId('suggestion-chip');
-            expect(button.className).toContain('border-[#0078d4]');
+            expect(button.className).toContain('border-[#5b4bdb]');
         });
 
         it('uses default styling when ctrlHeld is false', () => {
@@ -142,7 +142,7 @@ describe('SuggestionChips', () => {
                 <SuggestionChips suggestions={['Hello']} onSelect={vi.fn()} ctrlHeld={false} />
             );
             const button = screen.getByTestId('suggestion-chip');
-            expect(button.className).not.toContain('border-[#0078d4]');
+            expect(button.className).not.toContain('border-[#5b4bdb]');
             expect(button.className).toContain('border-[#e0e0e0]');
         });
     });

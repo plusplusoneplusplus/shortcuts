@@ -242,7 +242,7 @@ describe('RalphSessionRow', () => {
         render(<RalphSessionRow session={makeSession()} {...defaultProps} />);
         const row = screen.getByTestId('ralph-session-row');
         expect(row.getAttribute('data-partial')).toBe('false');
-        expect(row.className).not.toMatch(/border-l-\[#0078d4\]/);
+        expect(row.className).not.toMatch(/border-l-\[#5b4bdb\]/);
     });
 
     it('renders a dimmed partial accent (data-partial="true") when some children are selected', () => {
@@ -258,8 +258,8 @@ describe('RalphSessionRow', () => {
         // Row is NOT fully selected while partial.
         expect(row.getAttribute('data-selected')).toBe('false');
         // Uses the light/dark selection accent at reduced opacity.
-        expect(row.className).toMatch(/border-l-\[#0078d4\]\/50/);
-        expect(row.className).toMatch(/dark:border-l-\[#3794ff\]\/50/);
+        expect(row.className).toMatch(/border-l-\[#5b4bdb\]\/50/);
+        expect(row.className).toMatch(/dark:border-l-\[#8577f5\]\/50/);
     });
 
     it('full range selection takes precedence over the partial indicator', () => {
@@ -274,7 +274,7 @@ describe('RalphSessionRow', () => {
         const row = screen.getByTestId('ralph-session-row');
         expect(row.getAttribute('data-selected')).toBe('true');
         expect(row.getAttribute('data-partial')).toBe('false');
-        expect(row.className).not.toMatch(/border-l-\[#0078d4\]/);
+        expect(row.className).not.toMatch(/border-l-\[#5b4bdb\]/);
     });
 
     it('navigation selection (selectedSessionId) suppresses the partial indicator', () => {
@@ -354,7 +354,7 @@ describe('RalphSessionRow', () => {
     it('shows blue (not purple) unseen dot when hasUnseen=true', () => {
         render(<RalphSessionRow session={makeSession({ hasUnseen: true })} {...defaultProps} />);
         const dot = screen.getByTestId('ralph-session-unseen-dot');
-        expect(dot.className).toMatch(/bg-\[#0078d4\]/);
+        expect(dot.className).toMatch(/bg-\[#5b4bdb\]/);
         expect(dot.className).not.toMatch(/bg-purple/);
     });
 

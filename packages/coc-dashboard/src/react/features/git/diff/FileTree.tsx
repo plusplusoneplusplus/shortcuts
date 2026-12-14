@@ -130,7 +130,7 @@ export function normalizeStatus(status: string): string {
 
 export const STATUS_COLORS: Record<string, string> = {
     A: 'text-[#16825d]',
-    M: 'text-[#0078d4]',
+    M: 'text-[#5b4bdb]',
     D: 'text-[#d32f2f]',
     R: 'text-[#9c27b0]',
     C: 'text-[#848484]',
@@ -181,7 +181,7 @@ export function FilesViewToggle({ mode, onChange, testIdPrefix = 'files-view-tog
                         'px-2 py-0.5 transition-colors',
                         i > 0 ? 'border-l border-[#d0d7de] dark:border-[#30363d]' : '',
                         mode === value
-                            ? 'bg-[#0550ae] dark:bg-[#79c0ff] text-white dark:text-black font-medium'
+                            ? 'bg-[#4a3bcc] dark:bg-[#79c0ff] text-white dark:text-black font-medium'
                             : 'bg-white dark:bg-[#161b22] text-[#6e7681] hover:bg-[#f3f4f6] dark:hover:bg-[#21262d]',
                     ].join(' ')}
                 >
@@ -306,7 +306,7 @@ export function FlatFileList({
                     <div key={i}>
                         <button
                             className={`group w-full flex items-center gap-2 text-xs py-1 px-1 rounded hover:bg-[#f0f0f0] dark:hover:bg-[#2a2d2e] transition-colors text-left ${
-                                selectedFilePath === file.path ? 'bg-[#0078d4]/10 dark:bg-[#3794ff]/10' : ''
+                                selectedFilePath === file.path ? 'bg-[#5b4bdb]/10 dark:bg-[#8577f5]/10' : ''
                             }`}
                             draggable={!!payload}
                             data-session-context-kind={payload ? 'git-file' : undefined}
@@ -597,7 +597,7 @@ function FileEntry({
             <button
                 className={`group flex items-center gap-2 text-[11px] py-0.5 px-1 rounded text-left w-full transition-colors ${
                     isActiveFile
-                        ? 'bg-[#0078d4]/10 dark:bg-[#3794ff]/10'
+                        ? 'bg-[#5b4bdb]/10 dark:bg-[#8577f5]/10'
                         : 'hover:bg-[#e8e8e8] dark:hover:bg-[#2a2d2e]'
                 }`}
                 style={{ paddingLeft: `${depth * 12 + 4}px`, cursor: payload ? 'copy' : undefined }}

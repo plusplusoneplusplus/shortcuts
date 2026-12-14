@@ -233,7 +233,7 @@ function SourceCanvasFileSwitcher({
             <button
                 ref={triggerRef}
                 type="button"
-                className="min-w-0 max-w-full flex items-baseline gap-1.5 rounded px-1 -mx-1 text-left select-text hover:bg-black/[0.06] dark:hover:bg-white/[0.08] focus:outline-none focus-visible:ring-2 focus-visible:ring-[#0078d4]/50"
+                className="min-w-0 max-w-full flex items-baseline gap-1.5 rounded px-1 -mx-1 text-left select-text hover:bg-black/[0.06] dark:hover:bg-white/[0.08] focus:outline-none focus-visible:ring-2 focus-visible:ring-[#5b4bdb]/50"
                 data-testid="source-canvas-file-switcher-trigger"
                 aria-haspopup="listbox"
                 aria-expanded={open}
@@ -329,7 +329,7 @@ function SourceCanvasFileSwitcher({
                                             <span className="block text-[11px] text-[#848484] truncate">{sourcePath}</span>
                                         </span>
                                         {selected && (
-                                            <span className="shrink-0 text-[#0078d4] dark:text-[#3794ff]" aria-label="Active file">
+                                            <span className="shrink-0 text-[#5b4bdb] dark:text-[#8577f5]" aria-label="Active file">
                                                 ✓
                                             </span>
                                         )}
