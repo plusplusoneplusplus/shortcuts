@@ -177,6 +177,18 @@ member's canonical origin while triggers and outcome watches retain the calling
 chat workspace/process. `BranchSubmitPrButton` includes the Git view's member ID
 as the explicit tool argument in its generated request.
 
+Sandbox chats (`sandbox-<id>`) run in the sandbox root, which is not a Git repo.
+`sandboxes/sandbox-pr-repo.ts` picks the target from the sandbox's own record: the
+writable repo named by `repository` (its folder name), else the only writable repo
+(`repository-selection-required` lists names when there are several). Registered
+workspace IDs, including the project's own checkout of the same remote, are rejected;
+the worktree must sit inside the sandbox root, and its `origin` must still resolve to
+the URL the sandbox cloned (missing `origin` is `unknown-remote`). The binding uses
+that repo's canonical origin; the trigger keeps the sandbox workspace, and the CI
+checks fetcher reads the PR through the sandbox repo for the monitored origin
+(never a registered workspace). Remote-hosted sandboxes behave the same on the host
+that runs the chat. `repository` is rejected outside sandbox chats.
+
 The `submit-commits-as-pr` skill calls this tool with a nonempty exact commit SHA
 array, oldest first, and explicit `autoMerge: true` unless the user disables it.
 PR-body guidance lives in the skill and tool's `body` schema.

@@ -726,10 +726,12 @@ function sanitizeOrigin(origin: NonNullable<CreateSandboxRequest['origin']>): Sa
 }
 
 /** A sandbox's stored record by its hidden workspace id, without its chats. */
-export function readSandboxRecordByWorkspace(store: ProcessStore, workspaceId: string): SandboxInfo | undefined {
+export function readSandboxRecordByWorkspace(store: { getDatabase?(): ReturnType<ProcessStore['getDatabase']> }, workspaceId: string): SandboxInfo | undefined {
     if (!isSandboxWorkspaceId(workspaceId)) {return undefined;}
     try {
-        return new DocumentCollection<SandboxInfo>(store.getDatabase(), COLLECTION)
+        const db = store.getDatabase?.();
+        if (!db) {return undefined;}
+        return new DocumentCollection<SandboxInfo>(db, COLLECTION)
             .get(RECORDS_KEY, workspaceId.slice(SANDBOX_WORKSPACE_PREFIX.length));
     } catch {
         return undefined;

@@ -13,7 +13,10 @@ vi.mock('../../../src/server/repos/pr-routes', () => ({
     fetchOriginPullRequestChecksHeadless: (...args: unknown[]) => fetchHeadless(...args),
 }));
 
+import { NativeDatabase as Database } from '@plusplusoneplusplus/coc-native';
+import { resolveCanonicalOriginId } from '@plusplusoneplusplus/coc-shared';
 import { createCiChecksFetcher } from '../../../src/server/triggers/ci-checks-fetcher';
+import { DocumentCollection } from '../../../src/server/storage/document-collection';
 
 describe('createCiChecksFetcher', () => {
     beforeEach(() => {
@@ -104,5 +107,35 @@ describe('createCiChecksFetcher', () => {
         expect(await createCiChecksFetcher({ dataDir: 'data' })({
             workspaceId: 'remote-clone', originId: 'origin', prId: '42',
         })).toEqual(state);
+    });
+
+    describe('sandbox workspaces', () => {
+        const APP = 'https://github.com/acme/app.git';
+        const LIB = 'https://github.com/acme/lib.git';
+        function storeWith(repos: Array<{ name: string; url: string; readOnly?: boolean }>) {
+            const db = new Database(':memory:');
+            new DocumentCollection<any>(db, 'sandboxes').put('_server', 'sb1', {
+                id: 'sb1', workspaceId: 'sandbox-sb1', status: 'ready', rootPath: '/sb/sb1', createdAt: '2026-12-01T00:00:00Z',
+                repos: repos.map(repo => ({ readOnly: false, path: `/sb/sb1/${repo.name}`, ...repo })),
+            });
+            return { getDatabase: () => db } as any;
+        }
+
+        it('reads the PR through the sandbox repo for the monitored origin', async () => {
+            fetchHeadless.mockResolvedValue({ prStatus: 'open', prNumber: 9, checks: [] });
+            const store = storeWith([{ name: 'app', url: APP }, { name: 'lib', url: LIB }]);
+            const originId = resolveCanonicalOriginId({ remoteUrl: LIB });
+            await createCiChecksFetcher({ dataDir: 'data', store })({ workspaceId: 'sandbox-sb1', originId, prId: '9' });
+            expect(fetchHeadless).toHaveBeenCalledWith(expect.objectContaining({ workspaceId: 'sandbox-sb1', originId, prId: '9',
+                repo: expect.objectContaining({ id: 'sandbox-sb1', name: 'lib', localPath: '/sb/sb1/lib', remoteUrl: LIB }) }));
+        });
+
+        it('refuses an origin the sandbox does not hold instead of falling back to a registered workspace', async () => {
+            const store = storeWith([{ name: 'app', url: APP }]);
+            await expect(createCiChecksFetcher({ dataDir: 'data', store })({
+                workspaceId: 'sandbox-sb1', originId: resolveCanonicalOriginId({ remoteUrl: LIB }), prId: '9',
+            })).rejects.toThrow(/no repo for origin/);
+            expect(fetchHeadless).not.toHaveBeenCalled();
+        });
     });
 });

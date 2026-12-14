@@ -47,6 +47,7 @@ import {
 import { authorMatchesPrTeamRosterEntry, filterPullRequestsByPrTeamRoster, getPrTeamIdentityKey } from '@plusplusoneplusplus/coc-client';
 import { sortPullRequestsByCreatedDesc } from '@plusplusoneplusplus/coc-client';
 import { ProviderFactory } from '@plusplusoneplusplus/coc-git-providers';
+import { resolveCanonicalOriginId } from '@plusplusoneplusplus/coc-shared';
 import { clearPrReadInflightForTests, readThroughPrCache } from './pr-read-cache';
 import type { AdoNoCredentialsSentinel } from '@plusplusoneplusplus/coc-git-providers';
 import { readProvidersConfig, type ProvidersFileConfig } from '../providers/providers-config';
@@ -574,6 +575,11 @@ export interface FetchOriginPullRequestChecksHeadlessOptions {
     prId: string;
     /** Optional repo id override (defaults to `workspaceId`). */
     repoId?: string;
+    /**
+     * A repo the caller resolved itself because it is not a registered
+     * workspace (a sandbox repo). Its remote must resolve to `originId`.
+     */
+    repo?: RepoInfo;
     store?: ProcessStore;
     service?: RepoTreeService;
 }
@@ -581,20 +587,30 @@ export interface FetchOriginPullRequestChecksHeadlessOptions {
 export async function fetchOriginPullRequestChecksHeadless(
     options: FetchOriginPullRequestChecksHeadlessOptions,
 ): Promise<OriginPullRequestChecksSnapshot> {
-    const svc = options.service ?? new RepoTreeService(options.dataDir, undefined, options.store);
-    const scope = await resolveOriginPrRepoScopeForWorkspace(
-        options.workspaceId,
-        options.repoId,
-        options.originId,
-        svc,
-        options.store,
-    );
-    if (!scope.ok) {
-        throw new PullRequestRouteError(scope.status, scope.message);
+    let repoId: string;
+    let prSvc: IPullRequestsService;
+    if (options.repo) {
+        const repoOrigin = resolveCanonicalOriginId({ remoteUrl: options.repo.remoteUrl, workspaceId: options.repo.id });
+        if (repoOrigin !== options.originId) {
+            throw new PullRequestRouteError(400, `Repo ${options.repo.name} resolves to origin ${repoOrigin}, not ${options.originId}`);
+        }
+        repoId = options.repo.id;
+        prSvc = await createPullRequestsServiceForRepo(options.dataDir, options.repo);
+    } else {
+        const svc = options.service ?? new RepoTreeService(options.dataDir, undefined, options.store);
+        const scope = await resolveOriginPrRepoScopeForWorkspace(
+            options.workspaceId,
+            options.repoId,
+            options.originId,
+            svc,
+            options.store,
+        );
+        if (!scope.ok) {
+            throw new PullRequestRouteError(scope.status, scope.message);
+        }
+        repoId = scope.value.repoId;
+        prSvc = await resolvePullRequestsService(options.dataDir, svc, repoId);
     }
-
-    const { repoId } = scope.value;
-    const prSvc = await resolvePullRequestsService(options.dataDir, svc, repoId);
     const pr = await prSvc.getPullRequest(repoId, options.prId, { freshRefs: true });
     const checks = pr.status !== 'merged' && pr.status !== 'closed' && pr.headSha && typeof prSvc.getChecks === 'function'
         ? await prSvc.getChecks(repoId, options.prId, pr.headSha)
