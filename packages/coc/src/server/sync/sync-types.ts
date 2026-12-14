@@ -63,7 +63,7 @@ export interface ReconcileResult {
 
 export interface SyncEngineOptions {
     dataDir: string;
-    /** Virtual workspace ID: 'my_work' or 'my_life' */
+    /** Virtual workspace ID: 'my_work' */
     workspaceId: string;
     logger?: SyncLogger;
     /** Optional AI invoker for intelligent merge conflict resolution. Falls back to simple resolution when absent. */

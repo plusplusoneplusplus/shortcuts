@@ -24,7 +24,6 @@ let mockAppState: any = {
 };
 let mockRepos: any[] = [];
 let mockMyWorkEnabled = false;
-let mockMyLifeEnabled = false;
 let mockIsMobile = false;
 
 vi.mock('../../../src/react/contexts/AppContext', () => ({
@@ -62,9 +61,6 @@ vi.mock('../../../src/react/features/remote-shell/VirtualWorkspaceShellHeader', 
 vi.mock('../../../src/react/hooks/feature-flags/useMyWorkEnabled', () => ({
     useMyWorkEnabled: () => mockMyWorkEnabled,
 }));
-vi.mock('../../../src/react/hooks/feature-flags/useMyLifeEnabled', () => ({
-    useMyLifeEnabled: () => mockMyLifeEnabled,
-}));
 vi.mock('../../../src/react/hooks/ui/useBreakpoint', () => ({
     useBreakpoint: () => ({
         breakpoint: mockIsMobile ? 'mobile' : 'desktop',
@@ -85,7 +81,6 @@ beforeEach(() => {
     mockAppDispatch.mockReset();
     mockQueueDispatch.mockReset();
     mockMyWorkEnabled = false;
-    mockMyLifeEnabled = false;
 
     mockIsMobile = false;
     localStorage.clear();
@@ -170,18 +165,6 @@ describe('TopBar remote-shell header', () => {
         expect(header).toBeTruthy();
         expect(header.getAttribute('data-workspace')).toBe('my_work');
         // Neither the repo strip nor the repo-scoped remote header apply.
-        expect(screen.queryByTestId('repo-tab-strip')).toBeNull();
-        expect(screen.queryByTestId('remote-shell-header')).toBeNull();
-    });
-
-    it('renders the virtual-workspace header for the My Life virtual workspace', () => {
-        mockMyLifeEnabled = true;
-        mockAppState = { ...mockAppState, selectedRepoId: 'my_life' };
-        render(<TopBar />);
-
-        const header = screen.getByTestId('virtual-workspace-shell-header');
-        expect(header).toBeTruthy();
-        expect(header.getAttribute('data-workspace')).toBe('my_life');
         expect(screen.queryByTestId('repo-tab-strip')).toBeNull();
         expect(screen.queryByTestId('remote-shell-header')).toBeNull();
     });

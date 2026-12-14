@@ -13,7 +13,7 @@ import { processToQueuedTask } from '../shared/process-history-mapper';
 import type { AIProcess, ConversationTurn, ProcessStore, QueuedTask, QueueExecutor, TaskExecutionResult, TaskExecutor, TaskQueueManager, TurnSource } from '@plusplusoneplusplus/forge';
 import type { Attachment, ISDKService, StoredEffortTiersMap } from '@plusplusoneplusplus/coc-agent-sdk';
 import { createQueueExecutor, isQueueProcessId, toQueueProcessId, toTaskId } from '@plusplusoneplusplus/forge';
-import { DEFAULT_AI_TIMEOUT_MS } from '@plusplusoneplusplus/coc-workflow/config/defaults';
+import { DEFAULT_AI_TIMEOUT_MS } from '@plusplusoneplusplus/coc-agent-sdk';
 import { sdkServiceRegistry, SDK_PROVIDER_COPILOT, resolveModelForProvider } from '@plusplusoneplusplus/coc-agent-sdk';
 import { getLogger, LogCategory } from '@plusplusoneplusplus/coc-core';
 import { normalizeExecutionPath, resolveWorkspaceExecutionContext } from '@plusplusoneplusplus/coc-core/platform';

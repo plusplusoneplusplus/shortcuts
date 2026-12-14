@@ -2,29 +2,18 @@ import type {
   CreateNoteChatRequest,
   CreateNoteChatResponse,
   CreateNoteNodeResponse,
-  CreateNoteWithAIResponse,
   NoteChatBindingResponse,
   NoteChatBindingsResponse,
   NoteContentResponse,
-  NoteEditSnapshot,
-  NoteFileContentAtRevisionResponse,
-  NoteFileLogResponse,
   NoteFilePreviewResponse,
   NoteSearchResponse,
   NotesGitAutoCommitStatus,
-  NotesGitCommitResponse,
-  NotesGitDiff,
-  NotesGitLogResponse,
-  NotesGitStatus,
-  NotesGitSyncResponse,
   NotesRootEntry,
   NotesRootsResponse,
   NoteTreeResponse,
   NoteNodeType,
   RenameNoteNodeResponse,
   ReorderNotesResponse,
-  RestoreNoteVersionResponse,
-  SaveNoteCheckpointResponse,
   SetProcessNoteRequest,
   SetProcessNoteResponse,
   SaveNoteContentResponse,
@@ -43,17 +32,8 @@ function notesGitPath(workspaceId: string, suffix = ''): string {
   return workspaceNotesPath(workspaceId, `/git${suffix}`);
 }
 
-function processNoteEditsPath(processId: string, suffix = ''): string {
-  return `/processes/${encodePathSegment(processId)}/note-edits${suffix}`;
-}
-
 function compactQuery(query: Record<string, QueryPrimitive | undefined>): CocRequestOptions['query'] {
   return query;
-}
-
-export interface NotesGitLogQuery {
-  limit?: number;
-  offset?: number;
 }
 
 export class NotesClient {
@@ -195,21 +175,6 @@ export class NotesClient {
     });
   }
 
-  createWithAI(
-    workspaceId: string,
-    prompt: string,
-    chatTaskId?: string,
-    lensChat?: { inherited: true; source: 'features.commitChatLens' },
-  ): Promise<CreateNoteWithAIResponse> {
-    return this.transport.request<CreateNoteWithAIResponse>(workspaceNotesPath(workspaceId, '/ai-create'), {
-      method: 'POST',
-      body: {
-        prompt,
-        ...(chatTaskId ? { chatTaskId } : {}),
-        ...(lensChat ? { lensChat } : {}),
-      },
-    });
-  }
 
   /**
    * Retarget an existing Notes chat at a different note. Rewrites the process's
@@ -223,23 +188,6 @@ export class NotesClient {
     );
   }
 
-  listNoteEdits(processId: string): Promise<NoteEditSnapshot[]> {
-    return this.transport.request<NoteEditSnapshot[]>(processNoteEditsPath(processId));
-  }
-
-  undoNoteEdit(processId: string, editId: string, options?: { force?: boolean }): Promise<{ success: boolean }> {
-    return this.transport.request<{ success: boolean }>(
-      processNoteEditsPath(processId, `/${encodePathSegment(editId)}/undo`),
-      {
-        method: 'POST',
-        query: compactQuery({ force: options?.force }),
-      },
-    );
-  }
-
-  initializeGit(workspaceId: string): Promise<{ initialized: boolean }> {
-    return this.transport.request<{ initialized: boolean }>(notesGitPath(workspaceId, '/init'), { method: 'POST' });
-  }
 
   // ──────────────────────────────────────────────────────────────────────
   // Per-note chat bindings
@@ -277,46 +225,6 @@ export class NotesClient {
     );
   }
 
-  deinitializeGit(workspaceId: string): Promise<{ deinitialized: boolean }> {
-    return this.transport.request<{ deinitialized: boolean }>(notesGitPath(workspaceId), { method: 'DELETE' });
-  }
-
-  resetFromOrigin(workspaceId: string): Promise<{ reset: boolean; branch: string }> {
-    return this.transport.request<{ reset: boolean; branch: string }>(
-      notesGitPath(workspaceId, '/reset-from-origin'),
-      { method: 'POST' },
-    );
-  }
-
-  syncGit(workspaceId: string): Promise<NotesGitSyncResponse> {
-    return this.transport.request<NotesGitSyncResponse>(
-      notesGitPath(workspaceId, '/sync'),
-      { method: 'POST' },
-    );
-  }
-
-  getGitStatus(workspaceId: string): Promise<NotesGitStatus> {
-    return this.transport.request<NotesGitStatus>(notesGitPath(workspaceId, '/status'));
-  }
-
-  getGitLog(workspaceId: string, query?: NotesGitLogQuery): Promise<NotesGitLogResponse> {
-    return this.transport.request<NotesGitLogResponse>(notesGitPath(workspaceId, '/log'), {
-      query: compactQuery({ limit: query?.limit, offset: query?.offset }),
-    });
-  }
-
-  getGitDiff(workspaceId: string, hash?: string): Promise<NotesGitDiff> {
-    const suffix = hash ? `/diff/${encodePathSegment(hash)}` : '/diff';
-    return this.transport.request<NotesGitDiff>(notesGitPath(workspaceId, suffix));
-  }
-
-  commitGit(workspaceId: string, message?: string): Promise<NotesGitCommitResponse> {
-    return this.transport.request<NotesGitCommitResponse>(notesGitPath(workspaceId, '/commit'), {
-      method: 'POST',
-      body: message ? { message } : undefined,
-    });
-  }
-
   getAutoCommitStatus(workspaceId: string): Promise<NotesGitAutoCommitStatus> {
     return this.transport.request<NotesGitAutoCommitStatus>(notesGitPath(workspaceId, '/auto-commit/status'));
   }
@@ -338,29 +246,4 @@ export class NotesClient {
     return this.enableAutoCommit(workspaceId, intervalMs);
   }
 
-  getFileLog(workspaceId: string, notePath: string, limit = 50): Promise<NoteFileLogResponse> {
-    return this.transport.request<NoteFileLogResponse>(notesGitPath(workspaceId, '/file-log'), {
-      query: { path: notePath, limit },
-    });
-  }
-
-  getFileContentAtRevision(workspaceId: string, hash: string, notePath: string): Promise<NoteFileContentAtRevisionResponse> {
-    return this.transport.request<NoteFileContentAtRevisionResponse>(notesGitPath(workspaceId, '/file-content'), {
-      query: { hash, path: notePath },
-    });
-  }
-
-  saveCheckpoint(workspaceId: string, notePath: string, name: string): Promise<SaveNoteCheckpointResponse> {
-    return this.transport.request<SaveNoteCheckpointResponse>(notesGitPath(workspaceId, '/save-checkpoint'), {
-      method: 'POST',
-      body: { path: notePath, name },
-    });
-  }
-
-  restoreVersion(workspaceId: string, notePath: string, hash: string): Promise<RestoreNoteVersionResponse> {
-    return this.transport.request<RestoreNoteVersionResponse>(notesGitPath(workspaceId, '/restore-version'), {
-      method: 'POST',
-      body: { path: notePath, hash },
-    });
-  }
 }

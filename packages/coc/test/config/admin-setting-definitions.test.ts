@@ -988,6 +988,7 @@ describe('feature toggle settings-tab placement', () => {
         'features.chatPad': 'chat',
         'features.chatStyleSelector': 'chat',
         'chat.usageLimitAutoRetry': 'chat',
+        'chat.restartAutoResume': 'chat',
         // Appearance — every UI-only preference and feature toggle
         'features.composerWordHint': 'appearance',
         'features.chatFolders': 'appearance',
@@ -1038,7 +1039,6 @@ describe('feature toggle settings-tab placement', () => {
         // Features (module/tool-level toggles stay)
         'myWork.enabled': 'features',
         'myWork.todayView': 'features',
-        'myLife.enabled': 'features',
         'terminal.enabled': 'features',
         'pullRequests.enabled': 'features',
         'pullRequests.suggestions': 'features',

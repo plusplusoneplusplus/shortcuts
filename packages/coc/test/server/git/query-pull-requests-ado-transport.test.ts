@@ -35,6 +35,28 @@ vi.mock('@plusplusoneplusplus/coc-native', async (importOriginal) => ({
         };
     }),
 }));
+// The ADO adapter calls Azure DevOps through coc-native's Rust client; route
+// its SDK-named methods to the same fakes, with the SDK's positional arguments,
+// and its resource-area lookup (the SDK's getGitApi) to sdk.getGitApi.
+const sdkArguments: Record<string, string[]> = {
+    'git.getPullRequestIterations': ['repositoryId', 'pullRequestId', 'project', 'includeCommits'],
+    'git.getPullRequestStatuses': ['repositoryId', 'pullRequestId', 'project'],
+    'git.getStatuses': ['commitId', 'repositoryId', 'project', 'top', 'skip', 'latestOnly'],
+};
+vi.mock('@plusplusoneplusplus/coc-native', async (importOriginal) => ({
+    ...(await importOriginal<typeof import('@plusplusoneplusplus/coc-native')>()),
+    NativeAdoRestClient: vi.fn(function () {
+        return {
+            resourceAreaUrl: async () => { await sdk.getGitApi(); return 'https://dev.azure.com/org'; },
+            request: async (method: string, params: Record<string, unknown>) => {
+                const names = sdkArguments[method];
+                const operation = (git as unknown as Record<string, ((...args: unknown[]) => unknown) | undefined>)[method.slice('git.'.length)];
+                if (!names || !operation) throw new Error(`unexpected Azure DevOps method ${method}`);
+                return { statusCode: 200, result: await operation(...names.map(name => params[name])) };
+            },
+        };
+    }),
+}));
 
 vi.mock('@plusplusoneplusplus/coc-git-providers', async (importOriginal) => ({
     ...await importOriginal<typeof import('@plusplusoneplusplus/coc-git-providers')>(),

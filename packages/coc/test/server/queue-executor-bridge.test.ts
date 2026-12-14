@@ -77,16 +77,6 @@ vi.mock('@plusplusoneplusplus/coc-agent-sdk', async (importOriginal) => {
         resolveSkillSync: (...args: any[]) => mockResolveSkillSync(...args),
     };
 });
-vi.mock('@plusplusoneplusplus/coc-workflow', async (importOriginal) => {
-    const actual = await importOriginal<typeof import('@plusplusoneplusplus/coc-workflow')>();
-    return {
-        ...actual,
-        sdkServiceRegistry: { getOrThrow: () => sdkMocks.service },
-        executePipeline: (...args: any[]) => mockExecutePipeline(...args),
-        gatherFeatureContext: (...args: any[]) => mockGatherFeatureContext(...args),
-        resolveSkillSync: (...args: any[]) => mockResolveSkillSync(...args),
-    };
-});
 
 const mockCreateCLIAIInvoker = vi.fn().mockReturnValue(vi.fn());
 vi.mock('../../src/ai-invoker', () => ({

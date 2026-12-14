@@ -5,25 +5,12 @@
  *   provider reports them, rather than being pinned to 0
  * - session gauges fall back to the persisted value when a turn omits one
  * - the turn-end token-usage event carries cumulative usage and a cost estimate
- * - note-edit snapshots are written only on a real change, and are truncated
- *   past the size limit
- * - both side-effecting helpers are non-fatal
+ * - the token-usage emit is non-fatal
  */
 
 import { describe, it, expect, beforeEach, vi } from 'vitest';
 
-const mockReadNoteContent = vi.hoisted(() => vi.fn());
-const mockAppendNoteEditSnapshot = vi.hoisted(() => vi.fn().mockResolvedValue(undefined));
 const mockBuildLiveConversationCostEstimate = vi.hoisted(() => vi.fn().mockReturnValue({ totalUsd: 1.5 }));
-
-vi.mock('../../../src/server/executors/note-chat-executor', async (importOriginal) => {
-    const actual = await importOriginal<typeof import('../../../src/server/executors/note-chat-executor')>();
-    return {
-        ...actual,
-        readNoteContent: mockReadNoteContent,
-        appendNoteEditSnapshot: mockAppendNoteEditSnapshot,
-    };
-});
 
 vi.mock('../../../src/server/processes/process-metadata-read-model', async (importOriginal) => {
     const actual = await importOriginal<typeof import('../../../src/server/processes/process-metadata-read-model')>();
@@ -32,11 +19,9 @@ vi.mock('../../../src/server/processes/process-metadata-read-model', async (impo
 
 import type { ProcessStore } from '@plusplusoneplusplus/forge';
 import type { TokenUsage } from '@plusplusoneplusplus/coc-agent-sdk';
-import { SNAPSHOT_SIZE_LIMIT } from '../../../src/server/executors/note-chat-executor';
 import {
     buildCumulativeTokenUsage,
     buildSessionTokenUpdates,
-    captureNoteEditSnapshot,
     emitTurnTokenUsage,
 } from '../../../src/server/executors/chat-turn-settlement';
 
@@ -69,8 +54,6 @@ function fakeStore(overrides: Partial<ProcessStore> = {}): ProcessStore & {
 }
 
 beforeEach(() => {
-    mockReadNoteContent.mockReset();
-    mockAppendNoteEditSnapshot.mockReset().mockResolvedValue(undefined);
     mockBuildLiveConversationCostEstimate.mockReset().mockReturnValue({ totalUsd: 1.5 });
 });
 
@@ -225,68 +208,3 @@ describe('emitTurnTokenUsage', () => {
 // ============================================================================
 // Note edit snapshot
 // ============================================================================
-
-describe('captureNoteEditSnapshot', () => {
-    const base = {
-        processId: 'p1',
-        dataDir: '/data',
-        workspaceId: 'ws-1',
-        notePath: 'Notes/a.md',
-        turnIndex: 4,
-        logLabel: '[Test]',
-    };
-
-    it('writes a snapshot when the note changed', async () => {
-        const store = fakeStore();
-        mockReadNoteContent.mockResolvedValue('after');
-
-        await captureNoteEditSnapshot({ ...base, store, preEditContent: 'before' });
-
-        expect(mockAppendNoteEditSnapshot).toHaveBeenCalledTimes(1);
-        expect(mockAppendNoteEditSnapshot.mock.calls[0][2]).toMatchObject({
-            editId: 'p1-4',
-            notePath: 'Notes/a.md',
-            preEditContent: 'before',
-            postEditContent: 'after',
-            turnIndex: 4,
-        });
-        expect(mockAppendNoteEditSnapshot.mock.calls[0][2]).not.toHaveProperty('tooLarge');
-    });
-
-    it('writes nothing when the note is unchanged', async () => {
-        mockReadNoteContent.mockResolvedValue('same');
-
-        await captureNoteEditSnapshot({ ...base, store: fakeStore(), preEditContent: 'same' });
-
-        expect(mockAppendNoteEditSnapshot).not.toHaveBeenCalled();
-    });
-
-    it('writes nothing when the note cannot be read back', async () => {
-        mockReadNoteContent.mockResolvedValue(undefined);
-
-        await captureNoteEditSnapshot({ ...base, store: fakeStore(), preEditContent: 'before' });
-
-        expect(mockAppendNoteEditSnapshot).not.toHaveBeenCalled();
-    });
-
-    it('records an oversized diff as tooLarge with empty bodies so the record stays bounded', async () => {
-        mockReadNoteContent.mockResolvedValue('x'.repeat(SNAPSHOT_SIZE_LIMIT + 1));
-
-        await captureNoteEditSnapshot({ ...base, store: fakeStore(), preEditContent: 'before' });
-
-        expect(mockAppendNoteEditSnapshot.mock.calls[0][2]).toMatchObject({
-            tooLarge: true,
-            preEditContent: '',
-            postEditContent: '',
-        });
-    });
-
-    it('does not fail the turn when the snapshot write throws', async () => {
-        mockReadNoteContent.mockResolvedValue('after');
-        mockAppendNoteEditSnapshot.mockRejectedValue(new Error('disk full'));
-
-        await expect(captureNoteEditSnapshot({
-            ...base, store: fakeStore(), preEditContent: 'before',
-        })).resolves.toBeUndefined();
-    });
-});

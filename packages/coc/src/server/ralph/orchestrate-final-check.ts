@@ -2,7 +2,7 @@
  * AC-04/05 — Orchestrate the outcome of a completed final-check task.
  *
  * Responsibilities:
- *  1. Ask coc-workflow/ralph for portable final-check action intents.
+ *  1. Ask ./portable for portable final-check action intents.
  *  2. Apply CoC-owned side effects: progress.md, session.json, queue, WS.
  *  3. When gaps exist and the safety cap is not reached, start a same-session
  *     new loop with a focused gap-fix goal (AC-04).
@@ -18,7 +18,7 @@ import {
     type RalphFinalCheckRecordPatch,
     type RalphRequestFinalCheckRepairAction,
     type RalphStartGapFixLoopAction,
-} from '@plusplusoneplusplus/coc-workflow/ralph';
+} from './portable';
 import { RalphSessionStore } from './ralph-session-store';
 import type { RalphSessionCompleteReason, RalphSessionRecord } from './types';
 import { buildRalphIterationTask, inheritRalphTaskConfig } from './enqueue-iteration';

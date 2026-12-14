@@ -398,10 +398,6 @@ describe('NoteChatPanel — rendered behavior', () => {
             metadataProcess: { id: 'proc-1', status: 'completed', metadata: { model: 'gpt-4' } },
             turnsCount: 2,
             isPending: false,
-            resumeSessionId: null,
-            resumeLaunching: false,
-            onLaunchInteractiveResume: vi.fn(),
-            onCopyResumeCommand: vi.fn(),
         };
         const infoButton = () => screen.queryByRole('button', { name: /conversation metadata/i });
 

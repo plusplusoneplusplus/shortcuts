@@ -59,7 +59,7 @@ export type SettingsSection = typeof SETTINGS_SECTION_VALUES[number];
 export type CopilotSection = SettingsSection;
 
 export type SkillsSubTab = 'installed' | 'gallery' | 'config';
-export type AdminSubTab = 'settings' | 'providers' | 'data' | 'server' | 'prompts' | 'database' | 'agents' | 'messaging' | 'whatsapp' | 'browser' | 'sandboxes' | 'voice' | 'plugins';
+export type AdminSubTab = 'settings' | 'providers' | 'data' | 'server' | 'prompts' | 'agents' | 'messaging' | 'whatsapp' | 'browser' | 'sandboxes' | 'voice' | 'plugins';
 
 export type PrDetailTab = 'overview' | 'files' | 'commits' | 'checks';
 
@@ -99,10 +99,20 @@ export interface ClientProviderCompaction {
     error?: string;
 }
 
+/** One `/goal` check between rounds of a goal turn (server `GoalCheckEvent`). */
+export interface ClientGoalCheck {
+    id: string;
+    round: number;
+    phase: 'checking' | 'met' | 'not_met' | 'impossible' | 'error';
+    reason?: string;
+}
+
 export interface ClientTimelineItem {
-    type: 'content' | 'tool-start' | 'tool-complete' | 'tool-failed' | 'steering' | 'compaction';
+    type: 'content' | 'tool-start' | 'tool-complete' | 'tool-failed' | 'steering' | 'compaction' | 'goal-check';
     /** Provider-run compaction (for 'compaction' items), updated in place by id. */
     compaction?: ClientProviderCompaction;
+    /** `/goal` check (for 'goal-check' items), updated in place by id. */
+    goalCheck?: ClientGoalCheck;
     timestamp: string;
     /** Accepted steering user turn correlation; a display boundary within one response. */
     steeringId?: string;

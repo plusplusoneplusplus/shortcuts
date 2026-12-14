@@ -62,9 +62,6 @@ vi.mock('../../../src/react/hooks/feature-flags/useMyWorkEnabled', () => ({
     useMyWorkEnabled: () => false,
 }));
 
-vi.mock('../../../src/react/hooks/feature-flags/useMyLifeEnabled', () => ({
-    useMyLifeEnabled: () => false,
-}));
 
 // ── Helpers ───────────────────────────────────────────────────────────
 
