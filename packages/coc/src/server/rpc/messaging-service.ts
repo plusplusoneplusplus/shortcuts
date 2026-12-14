@@ -120,7 +120,7 @@ function policyOf(settings: TeamsChatsSettings): NotifyPolicy {
     });
 }
 
-export function registerMessagingService(router: ConnectRouter, deps: MessagingServiceDeps): void {
+export function registerMessagingService(router: ConnectRouter, deps: MessagingServiceDeps): ServiceImpl<typeof MessagingService> {
     const message = (m: TeamsIc3Message): ChatMessage => create(ChatMessageSchema, {
         id: m.messageId,
         conversationId: m.chatId,
@@ -362,4 +362,5 @@ export function registerMessagingService(router: ConnectRouter, deps: MessagingS
         },
     };
     router.service(MessagingService, impl);
+    return impl;
 }
