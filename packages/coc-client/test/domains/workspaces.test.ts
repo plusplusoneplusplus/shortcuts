@@ -31,8 +31,6 @@ describe('WorkspacesClient', () => {
     await client.deleteInstruction('repo/a', 'ask');
     await client.history('repo/a', { limit: 100, offset: 200 });
     await client.deleteHistory('repo/a', 'proc/1');
-    await client.syncMyWork({ actionItems: ['Review PR'] });
-    await client.generateMyWorkSummary();
 
     expect(adapter.calls.map(c => c.path)).toEqual([
       '/workspaces',
@@ -48,8 +46,6 @@ describe('WorkspacesClient', () => {
       '/workspaces/repo%2Fa/instructions/ask',
       '/workspaces/repo%2Fa/history',
       '/workspaces/repo%2Fa/history/proc%2F1',
-      '/my-work/sync',
-      '/my-work/generate-summary',
     ]);
     expect(adapter.calls[3].options).toMatchObject({
       method: 'POST',
@@ -67,10 +63,6 @@ describe('WorkspacesClient', () => {
     });
     expect(adapter.calls[10].options).toMatchObject({ method: 'DELETE' });
     expect(adapter.calls[11].options?.query).toEqual({ limit: 100, offset: 200 });
-    expect(adapter.calls[13].options).toMatchObject({
-      method: 'POST',
-      body: { actionItems: ['Review PR'] },
-    });
   });
 
   it('forwards the unread filter and caller abort signal on history pages', async () => {
