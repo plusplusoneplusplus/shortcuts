@@ -48,6 +48,7 @@ import { emitMessageQueued, emitPendingMessageAdded, emitMessageSteering } from 
 import { cleanupChatAttachmentTempDir } from '../executors/chat-image-policy';
 import type { FileAttachmentMeta } from '../core/attachment-utils';
 import type { SteeringBoundary } from '@plusplusoneplusplus/coc-client';
+import { hasLiveAskUser } from '../llm-tools/ask-user-resume';
 
 /** Non-terminal statuses where a task may still be executing (mirrors the route). */
 const NONTERMINAL_STATUSES: Set<string> = new Set(['queued', 'running', 'cancelling', 'created']);
@@ -228,8 +229,8 @@ export function isIdleForProviderSwitch(
     if (taskStatus === 'running' || taskStatus === 'queued') return false;
     if (!taskStatus && NONTERMINAL_STATUSES.has(proc.status)) return false;
     // A waiting ask_user batch means the provider owns an open turn even though
-    // nothing is streaming.
-    if (Array.isArray(proc.pendingAskUser) && proc.pendingAskUser.length > 0) return false;
+    // nothing is streaming. A detached batch has no open turn behind it.
+    if (Array.isArray(proc.pendingAskUser) && hasLiveAskUser(proc.pendingAskUser)) return false;
     return true;
 }
 
@@ -725,7 +726,7 @@ export class ProcessMessageDeliveryService {
                     }
                 } else if (
                     (parentTask && (parentTask.status === 'running' || parentTask.status === 'queued')) ||
-                    (reviewReceiptId && (proc.pendingAskUser?.length || proc.pendingMessages?.length)) ||
+                    (reviewReceiptId && (hasLiveAskUser(proc.pendingAskUser) || proc.pendingMessages?.length)) ||
                     (!parentTask && NONTERMINAL_STATUSES.has(priorStatus))
                 ) {
                     // Task running/queued, or task not found but process was non-terminal:

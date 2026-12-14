@@ -391,6 +391,8 @@ export async function handleProcessStream(
             });
         } else if (event.type === 'ask-user' && event.askUser) {
             writeNamedEvent(res, 'ask-user', event.askUser);
+        } else if (event.type === 'ask-user-cleared') {
+            writeNamedEvent(res, 'ask-user-cleared', {});
         } else if (event.type === 'hook-step') {
             writeNamedEvent(res, 'hook-step', { hookStep: event.hookStep });
         } else if (event.type === 'background-tasks') {

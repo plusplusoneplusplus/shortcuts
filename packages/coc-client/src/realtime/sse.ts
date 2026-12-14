@@ -16,6 +16,7 @@ const PROCESS_STREAM_EVENT_TYPES = [
   'item-process',
   'suggestions',
   'ask-user',
+  'ask-user-cleared',
   'token-usage',
   'background-tasks',
   'compaction',
