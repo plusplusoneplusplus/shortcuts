@@ -1,9 +1,12 @@
 /**
  * A pull request on a thread row, like the Claude app's: the PR's state icon,
- * `#12`, and its live CI state ("Checks passing", "2 failing", "Checks
- * running"). Detail and checks load through a registered workspace whose
- * remote is the PR's repo, cached page-wide by the link chip cache; with no
- * such workspace the chip is a plain link with a neutral icon.
+ * `#12`, a state pill (Open / Draft / Merged / Closed) and its live CI state
+ * ("Checks passing", "2 failing", "Checks running"). The pill shows the PR's
+ * current state even when the row's last message is old ("PR is still open").
+ * Detail and checks load through a registered workspace whose remote is the
+ * PR's repo, cached page-wide by the link chip cache; with no such workspace,
+ * or while loading or after a failed read, the pill shows the sandbox host's
+ * last reported state outlined, or "Checking…" / "Unknown" when there is none.
  */
 import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import type { PullRequestCheck } from '@plusplusoneplusplus/coc-client';
@@ -16,8 +19,8 @@ import type { RepoData } from '../../repos/repoGrouping';
 import { mapPrDetailToCardPr } from '../chat/conversation/usePrChatStatusItems';
 import { buildCheckRowsFromChecks } from '../pull-requests/pr-derived-data';
 import { summarizeCheckRows, type CheckStatusSummary } from '../pull-requests/PrChecksSummary';
-import { PR_STATE_COLORS, PrStateIcon } from '../../shared/link-chips/LinkChips';
-import { findWorkspaceForPr, loadLinkChip, readLinkChip, useLinkChip, useLinkChipsVersion } from '../../shared/link-chips/linkChipData';
+import { PR_BADGE_COLORS, PR_STATE_COLORS, PrStateIcon } from '../../shared/link-chips/LinkChips';
+import { findWorkspaceForPr, loadLinkChip, readLinkChip, useLinkChip, useLinkChipsVersion, type LinkChipEntry } from '../../shared/link-chips/linkChipData';
 import { PR_CHIP_STATE_LABELS, parsePrLinkHref, prChipState, type PrChipState } from '../../shared/link-chips/linkChipModel';
 
 /** A PR shown on a row: by URL (sandbox threads), or by workspace and number (a local chat's bound PR). */
@@ -95,26 +98,70 @@ export function threadPrSource(pr: ThreadPrRef, repos: readonly RepoData[]): { k
     return { key, ...(number ? { number } : {}), load: () => loadThreadPr(repo as RepoData, number as string) };
 }
 
+/**
+ * Where the state a row PR shows comes from: `live` (read from GitHub / Azure
+ * DevOps by this dashboard), `stored` (the sandbox host's last report, while
+ * the live read is loading, failed, or has no registered workspace),
+ * `checking` (loading, nothing stored) or `unknown` (nothing to show).
+ */
+export type ThreadPrStateSource = 'live' | 'stored' | 'checking' | 'unknown';
+
+export interface ThreadPrStatus {
+    state: PrChipState | null;
+    source: ThreadPrStateSource;
+    /** The state pill's text. */
+    label: string;
+    /** Why the state is not live, for the tooltip; absent when live. */
+    note?: string;
+}
+
+/** The state a row PR shows, from its live entry (null: no registered workspace for its repo) and stored state. */
+export function threadPrStatus(entry: LinkChipEntry<ThreadPrData> | null, stored?: PrChipState): ThreadPrStatus {
+    if (entry?.status === 'ready') return { state: entry.value.state, source: 'live', label: PR_CHIP_STATE_LABELS[entry.value.state] };
+    const loading = entry?.status === 'loading';
+    if (stored) {
+        return {
+            state: stored, source: 'stored', label: PR_CHIP_STATE_LABELS[stored],
+            note: loading ? 'last reported, checking live status' : 'last reported, live status unavailable',
+        };
+    }
+    if (loading) return { state: null, source: 'checking', label: 'Checking…', note: 'checking live status' };
+    return { state: null, source: 'unknown', label: 'Unknown', note: 'live status unavailable' };
+}
+
+const UNSETTLED_PILL = 'border border-dashed border-[#c0c0c0] text-[#8a8a8a] dark:border-[#5a5a5a]';
+
+function statusPillClass(status: ThreadPrStatus): string {
+    if (!status.state) return UNSETTLED_PILL;
+    // A stored state is outlined, not filled, so it never reads as freshly checked.
+    return status.source === 'live'
+        ? `${PR_BADGE_COLORS[status.state]} ${PR_STATE_COLORS[status.state]}`
+        : `border border-dashed border-current ${PR_STATE_COLORS[status.state]}`;
+}
+
 export function ThreadPrChip({ pr }: { pr: ThreadPrRef }) {
     const repos = useReposOptional()?.repos ?? [];
     const { key, number, load } = threadPrSource(pr, repos);
     const tick = useMinuteTick();
     const entry = useLinkChip<ThreadPrData>(key, load);
-    // Each minute, refresh a stale entry so CI state stays live while the list is open.
+    // Each minute, refresh a stale entry so state and CI stay live while the list is open.
     useEffect(() => { if (key && tick > 0) loadLinkChip(key, load); }, [key, tick]);
     const data = entry.status === 'ready' ? entry.value : null;
-    const state = data?.state ?? pr.state ?? null;
+    const status = threadPrStatus(key ? entry : null, pr.state);
+    const state = status.state;
     const href = data?.url ?? pr.url;
     // CI matters only while the PR is open.
     const ci = data && (data.state === 'open' || data.state === 'draft') ? ciLabel(data.checks) : null;
     const label = number ? `#${number}` : `${pr.name ?? ''} PR`.trim();
     const title = data
-        ? `${data.title} · ${PR_CHIP_STATE_LABELS[data.state]}${ci ? ` · ${ci.text}` : ''}`
-        : `${pr.name ? `${pr.name} ${label}` : label}${state ? ` · ${PR_CHIP_STATE_LABELS[state]}` : ''}`;
+        ? `${data.title} · ${status.label}${ci ? ` · ${ci.text}` : ''}`
+        : `${pr.name ? `${pr.name} ${label}` : label} · ${status.label}${status.note ? ` (${status.note})` : ''}`;
     const body = (
         <>
             <span className={`flex-none ${state ? PR_STATE_COLORS[state] : 'text-[#6e7781] dark:text-[#8b949e]'}`}><PrStateIcon state={state} /></span>
             <span className="flex-none">{label}</span>
+            <span data-testid="projects-thread-pr-state" data-source={status.source}
+                className={`flex-none rounded-full px-1.5 text-[10.5px] font-medium leading-4 ${statusPillClass(status)}`}>{status.label}</span>
             {ci && <span aria-hidden="true" className="flex-none text-[#8a8a8a]">—</span>}
             {ci && <span data-testid="projects-thread-pr-ci" data-tone={ci.tone} className={`truncate ${CI_TONE[ci.tone]}`}>{ci.text}</span>}
         </>
