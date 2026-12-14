@@ -288,15 +288,17 @@ export class RepoTreeService {
      *
      * @param repoId   Stable workspace ID.
      * @param query    Search query (min 1 character).
-     * @param options  Optional: limit (default 50, max 200), showIgnored (default false).
+     * @param options  Optional: limit (default 50, max 200), showIgnored (default false),
+     *                 path (root-relative folder; only files under it are ranked).
      */
     async searchFiles(
         repoId: string,
         query: string,
-        options?: { limit?: number; showIgnored?: boolean },
+        options?: { limit?: number; showIgnored?: boolean; path?: string },
     ): Promise<SearchFilesResult> {
         const files = await this.repoFiles(repoId);
-        const results: FileSearchResult[] = await files.searchFiles(query, clampLimit(options?.limit), options?.showIgnored ?? false);
+        const results: FileSearchResult[] = await files.searchFiles(
+            query, clampLimit(options?.limit), options?.showIgnored ?? false, options?.path || undefined);
         // Nothing was dropped on the way in, so no result is missing.
         return { results, truncated: false };
     }

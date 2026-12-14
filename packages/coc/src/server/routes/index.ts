@@ -78,18 +78,15 @@ import { registerScheduleRoutes } from '../schedule/schedule-handler';
 import { createStatsOps, type StatsOps } from '../admin/stats-ops';
 import type { TurnPerformanceStore } from '../storage/turn-performance-store';
 import { registerHeapRoutes } from '../admin/heap-monitor';
-import { registerSeenStateRoutes } from '../processes/seen-state-handler';
 import { createPromptSuggestionOps, type PromptSuggestionOps } from '../processes/prompt-suggestion-ops';
-import { registerGroupPinRoutes } from '../processes/group-pin-handler';
 import { TaskGroupService } from '../task-groups/task-group-service';
 import { syncRalphSessionToTaskGroup } from '../task-groups/feature-sync';
 import { registerRalphSessionChangeListener } from '../ralph/ralph-session-store';
-import { registerPinOrderRoutes } from '../processes/pin-order-handler';
-import { registerChatFolderRoutes } from '../processes/chat-folder-handler';
 import { createChatUpdates, type ChatUpdates, type ChatUpdateStore } from '../processes/chat-updates';
 import { createChatActions, type ChatActions } from '../processes/chat-actions';
+import { createChatSettingsOps, type ChatSettingsOps } from '../processes/chat-settings-ops';
 import { GroupFolderStore } from '../processes/group-folder-store';
-import { registerGroupFolderRoutes } from '../processes/group-folder-handler';
+import { createChatListOps, type ChatListStore } from '../processes/chat-list-ops';
 import { registerTurnActionRoutes } from '../processes/turn-actions-handler';
 import type { AutoPullManager } from '../git/auto-pull-manager';
 import { createAutoPullManager } from '../git/auto-pull-service';
@@ -130,6 +127,7 @@ import { registerRalphResumeRoutes } from './ralph-resume-routes';
 import { registerRalphInputRoutes } from './ralph-input-routes';
 import { registerRalphSubmitRoutes } from './ralph-submit-routes';
 import { registerWorktreeRoutes } from './worktree-routes';
+import type { GitServiceDeps } from '../rpc/git-service';
 import { registerRemoteProjectChatRoutes, registerSandboxRoutes } from '../sandboxes/sandbox-routes';
 import { RemoteProjectChats, projectCopySource } from '../sandboxes/remote-project-chats';
 import { readRepoGroup, updateRepoGroup } from '../workspaces/repo-group-workspace';
@@ -160,9 +158,7 @@ import type { SettingServiceDeps } from '../rpc/setting-service';
 import { AgentProvidersQuotaCache } from '../agent-providers/quota-cache';
 import { QuotaPauseWatcher } from '../agent-providers/quota-pause-watcher';
 import { UsageLimitRetryService, type UsageLimitRetryWakeups } from '../agent-providers/usage-limit-retry';
-import { registerUsageLimitRetryRoutes } from '../agent-providers/usage-limit-retry-routes';
 import { RestartResumeService } from '../agent-providers/restart-resume';
-import { registerRestartResumeRoutes } from '../agent-providers/restart-resume-routes';
 import {
     resolveAutoAgentProvider,
     type AutoProviderAvailabilityMap,
@@ -291,6 +287,7 @@ export interface RpcRouteDeps {
     providers?: ProviderServiceDeps;
     chatUpdates: ChatUpdates;
     chatActions: ChatActions;
+    chatSettings: ChatSettingsOps;
     repoChatHistory: RepoChatHistoryOps;
     preferences: Omit<SettingServiceDeps, 'runtimeConfig'>;
     chatAutomations: ChatAutomationDeps;
@@ -302,6 +299,7 @@ export interface RpcRouteDeps {
     dreams: DreamOps;
     stats: StatsOps;
     promptSuggestions: PromptSuggestionOps;
+    gitWrites: Pick<GitServiceDeps, 'bridge' | 'getGitWorktreeExecutionEnabled'>;
 }
 
 export function registerAllRoutes(routes: Route[], opts: RegisterRoutesOptions): { teamsMessagingManager: TeamsMessagingManager; whatsappMessagingManager: WhatsAppMessagingManager; workItemGitHubPullPoller: WorkItemGitHubPullPoller; workItemAzureBoardsPullPoller: WorkItemAzureBoardsPullPoller; autoPullManager: AutoPullManager; agentProvidersQuotaCache?: AgentProvidersQuotaCache; quotaPauseWatcher?: QuotaPauseWatcher; activeWorkspaceBackgroundRefresher: ActiveWorkspaceBackgroundRefresher; dreamIdleScheduler: DreamIdleScheduler; repoTreeService: RepoTreeService; startupReady: Promise<void>; teamsIc3OwnCommands?: ReturnType<typeof createTeamsIc3OwnCommandsRuntime>; teamsReactions?: { dispose(): Promise<void> }; canvasMutations: ReturnType<typeof registerCanvasRoutes>; remoteServerRuntime: RemoteServerSource; rpc: RpcRouteDeps } {
@@ -753,9 +751,7 @@ export function registerAllRoutes(routes: Route[], opts: RegisterRoutesOptions):
     });
     registerPreferencesRoutes(routes, dataDir);
     registerLanguageServerRoutes(routes, dataDir);
-    registerSeenStateRoutes(routes, store as any);
     const promptSuggestions = createPromptSuggestionOps(store, dataDir, resolvedAiService);
-    registerGroupPinRoutes(routes, store, dataDir);
     const taskGroupService = TaskGroupService.fromProcessStore(store);
     registerRalphSessionChangeListener(dataDir, record => {
         try {
@@ -768,18 +764,22 @@ export function registerAllRoutes(routes: Route[], opts: RegisterRoutesOptions):
             });
         }
     });
-    registerPinOrderRoutes(routes, store, dataDir);
     const chatFolderStore = taskGroupService.getChatFolderStore();
     const groupFolderStore = new GroupFolderStore(store.getDatabase(), dataDir);
-    registerChatFolderRoutes(routes, store, chatFolderStore, groupFolderStore);
+    const chatListOps = createChatListOps({ store: store as unknown as ChatListStore, dataDir, folders: chatFolderStore, groupFolders: groupFolderStore });
     const chatUpdates = createChatUpdates({ store: store as unknown as ChatUpdateStore, folders: chatFolderStore, getWsServer });
-    let usageLimitRetryForActions: { retryNow(processId: string): Promise<boolean> } | undefined;
+    let usageLimitRetryForActions: { retryNow(processId: string): Promise<boolean>; cancel(processId: string): Promise<boolean> } | undefined;
+    let restartResumeForActions: { resumeNow(processId: string): Promise<boolean>; cancel(processId: string): Promise<boolean> } | undefined;
+    const chatSettings = createChatSettingsOps({
+        store, bridge, dataDir, getLiveFeatureFlags,
+        getUsageLimitRetry: () => usageLimitRetryForActions,
+        getRestartResume: () => restartResumeForActions,
+    });
     const chatActions = createChatActions({
         store, getWsServer,
         cancelQueuedTask: taskId => (bridge as { cancelQueuedTask?: (id: string) => unknown }).cancelQueuedTask?.(taskId),
         getUsageLimitRetry: () => usageLimitRetryForActions,
     });
-    registerGroupFolderRoutes(routes, store, chatFolderStore, groupFolderStore);
     registerTurnActionRoutes(routes, store as any, getWsServer);
     const repoChatHistory = createRepoChatHistoryOps({ store, bridge, botManagedConversationsEnabled: () => getLiveFeatureFlags().botManagedConversationsEnabled === true });
     const commentOps = createCommentOps([
@@ -941,7 +941,6 @@ export function registerAllRoutes(routes: Route[], opts: RegisterRoutesOptions):
             if (event.type === 'process-updated') usageLimitRetry.onProcessChanged(event.process);
         };
         usageLimitRetryForActions = usageLimitRetry;
-        registerUsageLimitRetryRoutes(routes, usageLimitRetry);
         const restartResume = new RestartResumeService({
             store,
             getWakeups: () => opts.usageLimitRetryWakeups,
@@ -952,7 +951,7 @@ export function registerAllRoutes(routes: Route[], opts: RegisterRoutesOptions):
             previousResumeProcessChange?.(event);
             if (event.type === 'process-updated') restartResume.onProcessChanged(event.process);
         };
-        registerRestartResumeRoutes(routes, restartResume);
+        restartResumeForActions = restartResume;
         void restartResume.scheduleInterrupted(opts.restartInterruptedProcessIds ?? []);
         agentProvidersContext = { ...agentProvidersCtx, quotaCache: agentProvidersQuotaCache };
         registerAgentProvidersRoutes(routes, agentProvidersContext);
@@ -1526,11 +1525,13 @@ export function registerAllRoutes(routes: Route[], opts: RegisterRoutesOptions):
         teamsIc3OwnCommands, teamsReactions, canvasMutations, remoteServerRuntime,
         rpc: {
             admin: adminDataOps,
+            gitWrites: { bridge, getGitWorktreeExecutionEnabled },
             dreams: dreamOps,
             stats: statsOps,
             promptSuggestions,
             chatUpdates,
             chatActions,
+            chatSettings,
             repoChatHistory,
             chatAutomations,
             comments: commentOps,
@@ -1538,7 +1539,7 @@ export function registerAllRoutes(routes: Route[], opts: RegisterRoutesOptions):
             chatGroups: taskGroupService,
             extensions: { dataDir, isEnabled: () => (opts.runtimeConfigService?.config ?? opts.resolvedConfig)?.plugins?.enabled === true, skills: createSkillOps({ store, dataDir }), mcp: createMcpExtensions(createMcpConfigOps({ store, dataDir, createCopilotMcpClient, mcpTokenStore })) },
             projects: {
-                dataDir, store, onProjectCreated, exclusiveWriter: projectExclusiveWriter, remoteServers: remoteServerRuntime,
+                dataDir, store, onProjectCreated, exclusiveWriter: projectExclusiveWriter, remoteServers: remoteServerRuntime, chatList: chatListOps,
                 onProjectChanged: (workspaceId, action) => {
                     getWsServer()?.broadcastProcessEvent({ type: 'workspace-topology-changed', workspaceId, action, timestamp: Date.now() });
                     void reconcileChats();

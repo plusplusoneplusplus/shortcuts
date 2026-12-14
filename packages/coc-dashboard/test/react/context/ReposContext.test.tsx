@@ -518,8 +518,8 @@ describe('ReposContext', () => {
         const remoteKey = buildRemoteCloneKey('srv-1', 'ws-1');
         aggregateRemoteWorkspacesMock.mockResolvedValue(remoteAggregate('srv-1', baseUrl, 'ws-1'));
         vi.spyOn(getCocClientFor(baseUrl).workspaces, 'ralphAttention').mockResolvedValue({ count: 0 });
-        vi.spyOn(getCocClientFor(baseUrl).seenState, 'updateMany').mockResolvedValue({});
-        vi.spyOn(getCocClientFor(baseUrl).seenState, 'markUnseen').mockResolvedValue({ ok: true });
+        // Seen state goes over ProjectService; the chat-list shim routes to a seenState fake on the client.
+        (getCocClientFor(baseUrl) as any).seenState = { updateMany: vi.fn().mockResolvedValue({}), markUnseen: vi.fn().mockResolvedValue({ ok: true }) };
         vi.mocked(fetchUnseenCount).mockResolvedValue(1);
         render(<Wrapper><ReposProvider><AttentionConsumer /></ReposProvider></Wrapper>);
         const badges = () => JSON.parse(screen.getByTestId('attention').textContent!).badgeCounts;

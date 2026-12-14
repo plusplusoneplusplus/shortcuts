@@ -6,6 +6,7 @@
  */
 
 import { parseSSEFrames } from '../helpers/sse-test-utils';
+import { chatSettingsRequest } from '../helpers/chat-settings-rpc-request';
 import { describe, it, expect, beforeAll, afterAll, beforeEach } from 'vitest';
 import * as http from 'http';
 import * as fs from 'fs';
@@ -23,7 +24,7 @@ import { createMockSDKService } from '../helpers/mock-sdk-service';
 // ============================================================================
 
 /** Make an HTTP request and return status, headers, and body. */
-function request(
+function requestHttp(
     url: string,
     options: { method?: string; body?: string; headers?: Record<string, string> } = {}
 ): Promise<{ status: number; headers: http.IncomingHttpHeaders; body: string }> {
@@ -818,4 +819,9 @@ describe('Server Integration', () => {
             safeRmSync(wsRoot);
         });
     });
-});
+});/** Chat-settings routes now go over ChatService; everything else is plain HTTP. */
+async function request(url: string, options: { method?: string; body?: string; headers?: Record<string, string> } = {}): Promise<any> {
+    return (await chatSettingsRequest(url, options)) ?? requestHttp(url, options);
+}
+
+

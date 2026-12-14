@@ -5,14 +5,14 @@
 import type { GenEnum, GenFile, GenMessage, GenService } from "@bufbuild/protobuf/codegenv2";
 import { enumDesc, fileDesc, messageDesc, serviceDesc } from "@bufbuild/protobuf/codegenv2";
 import type { Timestamp } from "@bufbuild/protobuf/wkt";
-import { file_google_protobuf_timestamp } from "@bufbuild/protobuf/wkt";
-import type { Message } from "@bufbuild/protobuf";
+import { file_google_protobuf_struct, file_google_protobuf_timestamp } from "@bufbuild/protobuf/wkt";
+import type { JsonObject, Message } from "@bufbuild/protobuf";
 
 /**
  * Describes the file coc/v1/git.proto.
  */
 export const file_coc_v1_git: GenFile = /*@__PURE__*/
-  fileDesc("ChBjb2MvdjEvZ2l0LnByb3RvEgZjb2MudjEiqgEKCkZpbGVDaGFuZ2USDAoEcGF0aBgBIAEoCRIQCghvbGRfcGF0aBgCIAEoCRIiCgZzdGF0dXMYAyABKA4yEi5jb2MudjEuRmlsZVN0YXR1cxIiCgVzdGFnZRgEIAEoDjITLmNvYy52MS5DaGFuZ2VTdGFnZRIRCglhZGRpdGlvbnMYBSABKAUSEQoJZGVsZXRpb25zGAYgASgFEg4KBmJpbmFyeRgHIAEoCCIyChBHZXRTdGF0dXNSZXF1ZXN0Eg8KB3JlcG9faWQYASABKAkSDQoFbm90ZXMYAiABKAgi1gEKEUdldFN0YXR1c1Jlc3BvbnNlEg4KBmJyYW5jaBgBIAEoCRIUCgxkZXRhY2hlZF9zaGEYAiABKAkSEAoIdXBzdHJlYW0YAyABKAkSDQoFYWhlYWQYBCABKAUSDgoGYmVoaW5kGAUgASgFEiMKB2NoYW5nZXMYBiADKAsyEi5jb2MudjEuRmlsZUNoYW5nZRIbChN1bnRyYWNrZWRfdHJ1bmNhdGVkGAcgASgIEhEKCW9wZXJhdGlvbhgIIAEoCRIVCg11bmluaXRpYWxpemVkGAkgASgIIpMBCgtEaWZmUmVxdWVzdBIPCgdyZXBvX2lkGAEgASgJEgwKBHBhdGgYAiABKAkSJAoFc3RhZ2UYAyABKA4yEy5jb2MudjEuQ2hhbmdlU3RhZ2VIABIUCgpjb21taXRfc2hhGAQgASgJSAASEAoIb2xkX3BhdGgYBSABKAkSDQoFbm90ZXMYBiABKAhCCAoGc291cmNlIlAKDERpZmZSZXNwb25zZRIMCgRkaWZmGAEgASgJEhEKCXRydW5jYXRlZBgCIAEoCBIfCgVmaWxlcxgDIAMoCzIQLmNvYy52MS5GaWxlRGlmZiJKCghGaWxlRGlmZhIMCgRwYXRoGAEgASgJEiIKBnN0YXR1cxgCIAEoDjISLmNvYy52MS5GaWxlU3RhdHVzEgwKBGRpZmYYAyABKAkiyQEKBkNvbW1pdBILCgNzaGEYASABKAkSEQoJc2hvcnRfc2hhGAIgASgJEg8KB3N1YmplY3QYAyABKAkSDAoEYm9keRgEIAEoCRIOCgZhdXRob3IYBSABKAkSMAoMY29tbWl0dGVkX2F0GAYgASgLMhouZ29vZ2xlLnByb3RvYnVmLlRpbWVzdGFtcBITCgtwYXJlbnRfc2hhcxgHIAMoCRIVCg1maWxlc19jaGFuZ2VkGAggASgFEhIKCmNoZWNrcG9pbnQYCSABKAgieAoSTGlzdENvbW1pdHNSZXF1ZXN0Eg8KB3JlcG9faWQYASABKAkSEQoJcGFnZV9zaXplGAIgASgFEhIKCnBhZ2VfdG9rZW4YAyABKAkSDQoFcXVlcnkYBCABKAkSDAoEcGF0aBgFIAEoCRINCgVub3RlcxgGIAEoCCJnChNMaXN0Q29tbWl0c1Jlc3BvbnNlEh8KB2NvbW1pdHMYASADKAsyDi5jb2MudjEuQ29tbWl0EhcKD25leHRfcGFnZV90b2tlbhgCIAEoCRIWCg51bnB1c2hlZF9jb3VudBgDIAEoBSIwChBHZXRDb21taXRSZXF1ZXN0Eg8KB3JlcG9faWQYASABKAkSCwoDc2hhGAIgASgJIlYKEUdldENvbW1pdFJlc3BvbnNlEh4KBmNvbW1pdBgBIAEoCzIOLmNvYy52MS5Db21taXQSIQoFZmlsZXMYAiADKAsyEi5jb2MudjEuRmlsZUNoYW5nZSKIAQoGQnJhbmNoEgwKBG5hbWUYASABKAkSDwoHY3VycmVudBgCIAEoCBIOCgZyZW1vdGUYAyABKAgSGwoTbGFzdF9jb21taXRfc3ViamVjdBgEIAEoCRIyCg5sYXN0X2NvbW1pdF9hdBgFIAEoCzIaLmdvb2dsZS5wcm90b2J1Zi5UaW1lc3RhbXAiNgoTTGlzdEJyYW5jaGVzUmVxdWVzdBIPCgdyZXBvX2lkGAEgASgJEg4KBnJlbW90ZRgCIAEoCCI4ChRMaXN0QnJhbmNoZXNSZXNwb25zZRIgCghicmFuY2hlcxgBIAMoCzIOLmNvYy52MS5CcmFuY2giUAoTUmVhZFJldmlzaW9uUmVxdWVzdBIPCgdyZXBvX2lkGAEgASgJEgsKA3NoYRgCIAEoCRIMCgRwYXRoGAMgASgJEg0KBW5vdGVzGAQgASgIIicKFFJlYWRSZXZpc2lvblJlc3BvbnNlEg8KB2NvbnRlbnQYASABKAki+wgKClJ1blJlcXVlc3QSDwoHcmVwb19pZBgBIAEoCRIeCgVzdGFnZRgCIAEoCzINLmNvYy52MS5QYXRoc0gAEiAKB3Vuc3RhZ2UYAyABKAsyDS5jb2MudjEuUGF0aHNIABIgCgdkaXNjYXJkGAQgASgLMg0uY29jLnYxLlBhdGhzSAASKQoQZGVsZXRlX3VudHJhY2tlZBgFIAEoCzINLmNvYy52MS5QYXRoc0gAEiQKC2Rpc2NhcmRfYWxsGAYgASgLMg0uY29jLnYxLkVtcHR5SAASJgoGcmV2ZXJ0GAcgASgLMhQuY29jLnYxLlJldmVydENoYW5nZUgAEiIKBmNvbW1pdBgIIAEoCzIQLmNvYy52MS5Db21taXRPcEgAEiAKBWFtZW5kGAkgASgLMg8uY29jLnYxLkFtZW5kT3BIABItCg1icmFuY2hfY3JlYXRlGAogASgLMhQuY29jLnYxLkJyYW5jaENyZWF0ZUgAEhcKDWJyYW5jaF9zd2l0Y2gYCyABKAlIABItCg1icmFuY2hfcmVuYW1lGAwgASgLMhQuY29jLnYxLkJyYW5jaFJlbmFtZUgAEi0KDWJyYW5jaF9kZWxldGUYDSABKAsyFC5jb2MudjEuQnJhbmNoRGVsZXRlSAASIAoFZmV0Y2gYDiABKAsyDy5jb2MudjEuRmV0Y2hPcEgAEh4KBHB1bGwYDyABKAsyDi5jb2MudjEuUHVsbE9wSAASHgoEcHVzaBgQIAEoCzIOLmNvYy52MS5QdXNoT3BIABIPCgVtZXJnZRgRIAEoCUgAEiAKBXN0YXNoGBIgASgLMg8uY29jLnYxLlN0YXNoT3BIABIiCglzdGFzaF9wb3AYEyABKAsyDS5jb2MudjEuRW1wdHlIABIgCgVyZXNldBgUIAEoCzIPLmNvYy52MS5SZXNldE9wSAASKwoLY2hlcnJ5X3BpY2sYFSABKAsyFC5jb2MudjEuQ2hlcnJ5UGlja09wSAASKgoRcmViYXNlX2F1dG9zcXVhc2gYFiABKAsyDS5jb2MudjEuRW1wdHlIABIiCgZyZXdvcmQYFyABKAsyEC5jb2MudjEuUmV3b3JkT3BIABIVCgtkcm9wX2NvbW1pdBgYIAEoCUgAEisKEmNvbnRpbnVlX29wZXJhdGlvbhgZIAEoCzINLmNvYy52MS5FbXB0eUgAEigKD2Fib3J0X29wZXJhdGlvbhgaIAEoCzINLmNvYy52MS5FbXB0eUgAEh0KBGluaXQYGyABKAsyDS5jb2MudjEuRW1wdHlIABIfCgZkZWluaXQYHCABKAsyDS5jb2MudjEuRW1wdHlIABIdCgRzeW5jGB0gASgLMg0uY29jLnYxLkVtcHR5SAASKgoRcmVzZXRfZnJvbV9vcmlnaW4YHiABKAsyDS5jb2MudjEuRW1wdHlIABItCgxyZXN0b3JlX2ZpbGUYHyABKAsyFS5jb2MudjEuUmVzdG9yZUZpbGVPcEgAEg0KBW5vdGVzGCggASgIQgQKAm9wIioKDVJlc3RvcmVGaWxlT3ASDAoEcGF0aBgBIAEoCRILCgNzaGEYAiABKAkiBwoFRW1wdHkiFgoFUGF0aHMSDQoFcGF0aHMYASADKAkiXwoJQ2hhbmdlUm93EgwKBHBhdGgYASABKAkSIgoFc3RhZ2UYAiABKA4yEy5jb2MudjEuQ2hhbmdlU3RhZ2USDgoGc3RhdHVzGAMgASgJEhAKCG9sZF9wYXRoGAQgASgJImUKDFJldmVydENoYW5nZRIMCgRwYXRoGAEgASgJEiIKBXN0YWdlGAIgASgOMhMuY29jLnYxLkNoYW5nZVN0YWdlEiMKCGV4cGVjdGVkGAMgAygLMhEuY29jLnYxLkNoYW5nZVJvdyIqCghDb21taXRPcBIPCgdtZXNzYWdlGAEgASgJEg0KBXBhdGhzGAIgAygJIiYKB0FtZW5kT3ASDQoFdGl0bGUYASABKAkSDAoEYm9keRgCIAEoCSIuCgxCcmFuY2hDcmVhdGUSDAoEbmFtZRgBIAEoCRIQCghjaGVja291dBgCIAEoCCIyCgxCcmFuY2hSZW5hbWUSEAoIb2xkX25hbWUYASABKAkSEAoIbmV3X25hbWUYAiABKAkiKwoMQnJhbmNoRGVsZXRlEgwKBG5hbWUYASABKAkSDQoFZm9yY2UYAiABKAgiNgoHRmV0Y2hPcBIOCgZyZW1vdGUYASABKAkSGwoTY3VycmVudF9icmFuY2hfb25seRgCIAEoCCI1CgZQdWxsT3ASDgoGcmViYXNlGAEgASgIEhsKE2N1cnJlbnRfYnJhbmNoX29ubHkYAiABKAgiMQoGUHVzaE9wEhQKDHNldF91cHN0cmVhbRgBIAEoCBIRCgl1cF90b19zaGEYAiABKAkiGgoHU3Rhc2hPcBIPCgdtZXNzYWdlGAEgASgJIjcKB1Jlc2V0T3ASCwoDc2hhGAEgASgJEh8KBG1vZGUYAiABKA4yES5jb2MudjEuUmVzZXRNb2RlIjMKDENoZXJyeVBpY2tPcBIMCgRzaGFzGAEgAygJEhUKDXRhcmdldF9icmFuY2gYAiABKAkiJgoIUmV3b3JkT3ASCwoDc2hhGAEgASgJEg0KBXRpdGxlGAIgASgJIssCCgtSdW5SZXNwb25zZRIPCgdzdWNjZXNzGAEgASgIEg8KB21lc3NhZ2UYAiABKAkSEQoJY29uZmxpY3RzGAMgASgIEg4KBmpvYl9pZBgEIAEoCRILCgNzaGEYBSABKAkSEgoKZmlsZV9jb3VudBgGIAEoBRITCgtjb21taXRfbW9kZRgHIAEoCRIVCg10YXJnZXRfYnJhbmNoGAggASgJEhcKD29yaWdpbmFsX2JyYW5jaBgJIAEoCRIUCgxhcHBsaWVkX3NoYXMYCiADKAkSDgoGZXJyb3JzGAsgAygJEhYKDmNvbmZsaWN0X3BhdGhzGAwgAygJEg4KBmJyYW5jaBgNIAEoCRIRCgljb21taXR0ZWQYDiABKAgSDgoGcHVsbGVkGA8gASgIEg4KBnB1c2hlZBgQIAEoCBIQCghtdGltZV9tcxgRIAEoASrbAQoKRmlsZVN0YXR1cxIbChdGSUxFX1NUQVRVU19VTlNQRUNJRklFRBAAEhgKFEZJTEVfU1RBVFVTX01PRElGSUVEEAESFQoRRklMRV9TVEFUVVNfQURERUQQAhIXChNGSUxFX1NUQVRVU19ERUxFVEVEEAMSFwoTRklMRV9TVEFUVVNfUkVOQU1FRBAEEhYKEkZJTEVfU1RBVFVTX0NPUElFRBAFEhkKFUZJTEVfU1RBVFVTX1VOVFJBQ0tFRBAGEhoKFkZJTEVfU1RBVFVTX0NPTkZMSUNURUQQByp7CgtDaGFuZ2VTdGFnZRIcChhDSEFOR0VfU1RBR0VfVU5TUEVDSUZJRUQQABIXChNDSEFOR0VfU1RBR0VfU1RBR0VEEAESGQoVQ0hBTkdFX1NUQUdFX1VOU1RBR0VEEAISGgoWQ0hBTkdFX1NUQUdFX1VOVFJBQ0tFRBADKmcKCVJlc2V0TW9kZRIaChZSRVNFVF9NT0RFX1VOU1BFQ0lGSUVEEAASEwoPUkVTRVRfTU9ERV9IQVJEEAESEwoPUkVTRVRfTU9ERV9TT0ZUEAISFAoQUkVTRVRfTU9ERV9NSVhFRBADMtEDCgpHaXRTZXJ2aWNlEkAKCUdldFN0YXR1cxIYLmNvYy52MS5HZXRTdGF0dXNSZXF1ZXN0GhkuY29jLnYxLkdldFN0YXR1c1Jlc3BvbnNlEjEKBERpZmYSEy5jb2MudjEuRGlmZlJlcXVlc3QaFC5jb2MudjEuRGlmZlJlc3BvbnNlEkYKC0xpc3RDb21taXRzEhouY29jLnYxLkxpc3RDb21taXRzUmVxdWVzdBobLmNvYy52MS5MaXN0Q29tbWl0c1Jlc3BvbnNlEkAKCUdldENvbW1pdBIYLmNvYy52MS5HZXRDb21taXRSZXF1ZXN0GhkuY29jLnYxLkdldENvbW1pdFJlc3BvbnNlEkkKDExpc3RCcmFuY2hlcxIbLmNvYy52MS5MaXN0QnJhbmNoZXNSZXF1ZXN0GhwuY29jLnYxLkxpc3RCcmFuY2hlc1Jlc3BvbnNlEkkKDFJlYWRSZXZpc2lvbhIbLmNvYy52MS5SZWFkUmV2aXNpb25SZXF1ZXN0GhwuY29jLnYxLlJlYWRSZXZpc2lvblJlc3BvbnNlEi4KA1J1bhISLmNvYy52MS5SdW5SZXF1ZXN0GhMuY29jLnYxLlJ1blJlc3BvbnNlYgZwcm90bzM", [file_google_protobuf_timestamp]);
+  fileDesc("ChBjb2MvdjEvZ2l0LnByb3RvEgZjb2MudjEiqgEKCkZpbGVDaGFuZ2USDAoEcGF0aBgBIAEoCRIQCghvbGRfcGF0aBgCIAEoCRIiCgZzdGF0dXMYAyABKA4yEi5jb2MudjEuRmlsZVN0YXR1cxIiCgVzdGFnZRgEIAEoDjITLmNvYy52MS5DaGFuZ2VTdGFnZRIRCglhZGRpdGlvbnMYBSABKAUSEQoJZGVsZXRpb25zGAYgASgFEg4KBmJpbmFyeRgHIAEoCCJuChBHZXRTdGF0dXNSZXF1ZXN0Eg8KB3JlcG9faWQYASABKAkSDQoFbm90ZXMYAiABKAgSDwoHcmVmcmVzaBgDIAEoCBITCgtza2lwX2JyYW5jaBgEIAEoCBIUCgxza2lwX2NoYW5nZXMYBSABKAgi1AIKEUdldFN0YXR1c1Jlc3BvbnNlEg4KBmJyYW5jaBgBIAEoCRIUCgxkZXRhY2hlZF9zaGEYAiABKAkSEAoIdXBzdHJlYW0YAyABKAkSDQoFYWhlYWQYBCABKAUSDgoGYmVoaW5kGAUgASgFEiMKB2NoYW5nZXMYBiADKAsyEi5jb2MudjEuRmlsZUNoYW5nZRIbChN1bnRyYWNrZWRfdHJ1bmNhdGVkGAcgASgIEhEKCW9wZXJhdGlvbhgIIAEoCRIVCg11bmluaXRpYWxpemVkGAkgASgIEhYKDmNvbmZsaWN0X3BhdGhzGAogAygJEhcKD3VudHJhY2tlZF90b3RhbBgLIAEoBRIpCglhdXRvX3B1bGwYDCABKAsyFi5jb2MudjEuQXV0b1B1bGxTdGF0dXMSDQoFZGlydHkYDSABKAgSEQoJcm9vdF9wYXRoGA4gASgJIr8BCg5BdXRvUHVsbFN0YXR1cxIPCgdlbmFibGVkGAEgASgIEhgKEGludGVydmFsX21pbnV0ZXMYAiABKAUSLwoLbmV4dF9ydW5fYXQYAyABKAsyGi5nb29nbGUucHJvdG9idWYuVGltZXN0YW1wEi8KC2xhc3RfcnVuX2F0GAQgASgLMhouZ29vZ2xlLnByb3RvYnVmLlRpbWVzdGFtcBIPCgdvdXRjb21lGAUgASgJEg8KB21lc3NhZ2UYBiABKAki2AEKC0RpZmZSZXF1ZXN0Eg8KB3JlcG9faWQYASABKAkSDAoEcGF0aBgCIAEoCRIkCgVzdGFnZRgDIAEoDjITLmNvYy52MS5DaGFuZ2VTdGFnZUgAEhQKCmNvbW1pdF9zaGEYBCABKAlIABImCgdjb21wYXJlGAggASgOMhMuY29jLnYxLkNvbXBhcmVCYXNlSAASEAoIb2xkX3BhdGgYBSABKAkSDQoFbm90ZXMYBiABKAgSDAoEZnVsbBgHIAEoCBINCgVzaWRlcxgJIAEoCEIICgZzb3VyY2Ui/QEKDERpZmZSZXNwb25zZRIMCgRkaWZmGAEgASgJEhEKCXRydW5jYXRlZBgCIAEoCBIfCgVmaWxlcxgDIAMoCzIQLmNvYy52MS5GaWxlRGlmZhITCgt0b3RhbF9saW5lcxgEIAEoBRIeCgRiYXNlGAUgASgLMhAuY29jLnYxLkRpZmZTaWRlEh4KBGhlYWQYBiABKAsyEC5jb2MudjEuRGlmZlNpZGUSDgoGYmluYXJ5GAcgASgIEhEKCXRvb19sYXJnZRgIIAEoCBIQCghsYW5ndWFnZRgJIAEoCRIhChloZWFkX21hdGNoZXNfd29ya2luZ19jb3B5GAogASgIIjgKCERpZmZTaWRlEg8KB2NvbnRlbnQYASABKAkSCwoDcmVmGAIgASgJEg4KBmV4aXN0cxgDIAEoCCJKCghGaWxlRGlmZhIMCgRwYXRoGAEgASgJEiIKBnN0YXR1cxgCIAEoDjISLmNvYy52MS5GaWxlU3RhdHVzEgwKBGRpZmYYAyABKAkikgIKBkNvbW1pdBILCgNzaGEYASABKAkSEQoJc2hvcnRfc2hhGAIgASgJEg8KB3N1YmplY3QYAyABKAkSDAoEYm9keRgEIAEoCRIOCgZhdXRob3IYBSABKAkSMAoMY29tbWl0dGVkX2F0GAYgASgLMhouZ29vZ2xlLnByb3RvYnVmLlRpbWVzdGFtcBITCgtwYXJlbnRfc2hhcxgHIAMoCRIVCg1maWxlc19jaGFuZ2VkGAggASgFEhIKCmNoZWNrcG9pbnQYCSABKAgSFAoMYXV0aG9yX2VtYWlsGAogASgJEiAKBGZpbGUYCyABKAsyEi5jb2MudjEuRmlsZUNoYW5nZRIPCgdjaGF0X2lkGAwgASgJIokBChJMaXN0Q29tbWl0c1JlcXVlc3QSDwoHcmVwb19pZBgBIAEoCRIRCglwYWdlX3NpemUYAiABKAUSEgoKcGFnZV90b2tlbhgDIAEoCRINCgVxdWVyeRgEIAEoCRIMCgRwYXRoGAUgASgJEg0KBW5vdGVzGAYgASgIEg8KB3JlZnJlc2gYByABKAgieQoTTGlzdENvbW1pdHNSZXNwb25zZRIfCgdjb21taXRzGAEgAygLMg4uY29jLnYxLkNvbW1pdBIXCg9uZXh0X3BhZ2VfdG9rZW4YAiABKAkSFgoOdW5wdXNoZWRfY291bnQYAyABKAUSEAoIdXBzdHJlYW0YBCABKAkiRAoQR2V0Q29tbWl0UmVxdWVzdBIPCgdyZXBvX2lkGAEgASgJEgsKA3NoYRgCIAEoCRISCgpza2lwX2ZpbGVzGAMgASgIIlUKDkNvbXBhcmVSZXF1ZXN0Eg8KB3JlcG9faWQYASABKAkSIQoEYmFzZRgCIAEoDjITLmNvYy52MS5Db21wYXJlQmFzZRIPCgdyZWZyZXNoGAMgASgIItwCCg9Db21wYXJlUmVzcG9uc2USDwoHb25fYmFzZRgBIAEoCBIOCgZicmFuY2gYAiABKAkSEAoIYmFzZV9yZWYYAyABKAkSEAoIaGVhZF9yZWYYBCABKAkSEAoIYmFzZV9zaGEYBSABKAkSEAoIaGVhZF9zaGEYBiABKAkSEgoKbWVyZ2VfYmFzZRgHIAEoCRIUCgxjb21taXRfY291bnQYCCABKAUSEQoJYWRkaXRpb25zGAkgASgFEhEKCWRlbGV0aW9ucxgKIAEoBRISCgpmaWxlX2NvdW50GAsgASgFEiEKBWZpbGVzGAwgAygLMhIuY29jLnYxLkZpbGVDaGFuZ2USHwoHY29tbWl0cxgNIAMoCzIOLmNvYy52MS5Db21taXQSIQoEYmFzZRgOIAEoDjITLmNvYy52MS5Db21wYXJlQmFzZRIVCg1iYXNlX2ZhbGxiYWNrGA8gASgIIi0KDEJsYW1lUmVxdWVzdBIPCgdyZXBvX2lkGAEgASgJEgwKBHBhdGgYAiABKAkiUgoNQmxhbWVSZXNwb25zZRIgCgVsaW5lcxgBIAMoCzIRLmNvYy52MS5CbGFtZUxpbmUSHwoHY29tbWl0cxgCIAMoCzIOLmNvYy52MS5Db21taXQiJgoJQmxhbWVMaW5lEgsKA3NoYRgBIAEoCRIMCgR0ZXh0GAIgASgJIkAKE0dldE9wZXJhdGlvblJlcXVlc3QSDwoHcmVwb19pZBgBIAEoCRIKCgJpZBgCIAEoCRIMCgRraW5kGAMgASgJIjwKFEdldE9wZXJhdGlvblJlc3BvbnNlEiQKCW9wZXJhdGlvbhgBIAEoCzIRLmNvYy52MS5PcGVyYXRpb24i4AEKCU9wZXJhdGlvbhIKCgJpZBgBIAEoCRIMCgRraW5kGAIgASgJEg4KBnN0YXR1cxgDIAEoCRIuCgpzdGFydGVkX2F0GAQgASgLMhouZ29vZ2xlLnByb3RvYnVmLlRpbWVzdGFtcBIvCgtmaW5pc2hlZF9hdBgFIAEoCzIaLmdvb2dsZS5wcm90b2J1Zi5UaW1lc3RhbXASDgoGb3V0cHV0GAYgASgJEg0KBWVycm9yGAcgASgJEikKCG1ldGFkYXRhGAggASgLMhcuZ29vZ2xlLnByb3RvYnVmLlN0cnVjdCJWChFHZXRDb21taXRSZXNwb25zZRIeCgZjb21taXQYASABKAsyDi5jb2MudjEuQ29tbWl0EiEKBWZpbGVzGAIgAygLMhIuY29jLnYxLkZpbGVDaGFuZ2UinQEKBkJyYW5jaBIMCgRuYW1lGAEgASgJEg8KB2N1cnJlbnQYAiABKAgSDgoGcmVtb3RlGAMgASgIEhsKE2xhc3RfY29tbWl0X3N1YmplY3QYBCABKAkSMgoObGFzdF9jb21taXRfYXQYBSABKAsyGi5nb29nbGUucHJvdG9idWYuVGltZXN0YW1wEhMKC3JlbW90ZV9uYW1lGAYgASgJImwKE0xpc3RCcmFuY2hlc1JlcXVlc3QSDwoHcmVwb19pZBgBIAEoCRIOCgZyZW1vdGUYAiABKAgSEQoJcGFnZV9zaXplGAMgASgFEhIKCnBhZ2VfdG9rZW4YBCABKAkSDQoFcXVlcnkYBSABKAkiZgoUTGlzdEJyYW5jaGVzUmVzcG9uc2USIAoIYnJhbmNoZXMYASADKAsyDi5jb2MudjEuQnJhbmNoEhcKD25leHRfcGFnZV90b2tlbhgCIAEoCRITCgt0b3RhbF9jb3VudBgDIAEoBSJQChNSZWFkUmV2aXNpb25SZXF1ZXN0Eg8KB3JlcG9faWQYASABKAkSCwoDc2hhGAIgASgJEgwKBHBhdGgYAyABKAkSDQoFbm90ZXMYBCABKAgiJwoUUmVhZFJldmlzaW9uUmVzcG9uc2USDwoHY29udGVudBgBIAEoCSKlCwoKUnVuUmVxdWVzdBIPCgdyZXBvX2lkGAEgASgJEh4KBXN0YWdlGAIgASgLMg0uY29jLnYxLlBhdGhzSAASIAoHdW5zdGFnZRgDIAEoCzINLmNvYy52MS5QYXRoc0gAEiAKB2Rpc2NhcmQYBCABKAsyDS5jb2MudjEuUGF0aHNIABIpChBkZWxldGVfdW50cmFja2VkGAUgASgLMg0uY29jLnYxLlBhdGhzSAASJAoLZGlzY2FyZF9hbGwYBiABKAsyDS5jb2MudjEuRW1wdHlIABImCgZyZXZlcnQYByABKAsyFC5jb2MudjEuUmV2ZXJ0Q2hhbmdlSAASIgoGY29tbWl0GAggASgLMhAuY29jLnYxLkNvbW1pdE9wSAASIAoFYW1lbmQYCSABKAsyDy5jb2MudjEuQW1lbmRPcEgAEi0KDWJyYW5jaF9jcmVhdGUYCiABKAsyFC5jb2MudjEuQnJhbmNoQ3JlYXRlSAASFwoNYnJhbmNoX3N3aXRjaBgLIAEoCUgAEi0KDWJyYW5jaF9yZW5hbWUYDCABKAsyFC5jb2MudjEuQnJhbmNoUmVuYW1lSAASLQoNYnJhbmNoX2RlbGV0ZRgNIAEoCzIULmNvYy52MS5CcmFuY2hEZWxldGVIABIgCgVmZXRjaBgOIAEoCzIPLmNvYy52MS5GZXRjaE9wSAASHgoEcHVsbBgPIAEoCzIOLmNvYy52MS5QdWxsT3BIABIeCgRwdXNoGBAgASgLMg4uY29jLnYxLlB1c2hPcEgAEg8KBW1lcmdlGBEgASgJSAASIAoFc3Rhc2gYEiABKAsyDy5jb2MudjEuU3Rhc2hPcEgAEiIKCXN0YXNoX3BvcBgTIAEoCzINLmNvYy52MS5FbXB0eUgAEiAKBXJlc2V0GBQgASgLMg8uY29jLnYxLlJlc2V0T3BIABIrCgtjaGVycnlfcGljaxgVIAEoCzIULmNvYy52MS5DaGVycnlQaWNrT3BIABIqChFyZWJhc2VfYXV0b3NxdWFzaBgWIAEoCzINLmNvYy52MS5FbXB0eUgAEiIKBnJld29yZBgXIAEoCzIQLmNvYy52MS5SZXdvcmRPcEgAEhUKC2Ryb3BfY29tbWl0GBggASgJSAASKwoSY29udGludWVfb3BlcmF0aW9uGBkgASgLMg0uY29jLnYxLkVtcHR5SAASKAoPYWJvcnRfb3BlcmF0aW9uGBogASgLMg0uY29jLnYxLkVtcHR5SAASHQoEaW5pdBgbIAEoCzINLmNvYy52MS5FbXB0eUgAEh8KBmRlaW5pdBgcIAEoCzINLmNvYy52MS5FbXB0eUgAEh0KBHN5bmMYHSABKAsyDS5jb2MudjEuRW1wdHlIABIqChFyZXNldF9mcm9tX29yaWdpbhgeIAEoCzINLmNvYy52MS5FbXB0eUgAEi0KDHJlc3RvcmVfZmlsZRgfIAEoCzIVLmNvYy52MS5SZXN0b3JlRmlsZU9wSAASJgoOcmViYXNlX3Jlb3JkZXIYICABKAsyDC5jb2MudjEuU2hhc0gAEisKC2FwcGx5X3BhdGNoGCEgASgLMhQuY29jLnYxLkFwcGx5UGF0Y2hPcEgAEjUKEGdlbmVyYXRlX21lc3NhZ2UYIiABKAsyGS5jb2MudjEuR2VuZXJhdGVNZXNzYWdlT3BIABInCgliaW5kX2NoYXQYIyABKAsyEi5jb2MudjEuQmluZENoYXRPcEgAEhUKC3VuYmluZF9jaGF0GCQgASgJSAASKwoLcmViaW5kX2NoYXQYJSABKAsyFC5jb2MudjEuUmViaW5kQ2hhdE9wSAASFAoKZnJlc2hfY2hhdBgmIAEoCUgAEhkKD3JlbW92ZV93b3JrdHJlZRgnIAEoCUgAEg0KBW5vdGVzGCggASgIQgQKAm9wIhQKBFNoYXMSDAoEc2hhcxgBIAMoCSKCAQoLUGF0Y2hDb21taXQSCwoDc2hhGAEgASgJEg8KB3N1YmplY3QYAiABKAkSDgoGYXV0aG9yGAMgASgJEhQKDGF1dGhvcl9lbWFpbBgEIAEoCRIvCgthdXRob3JlZF9hdBgFIAEoCzIaLmdvb2dsZS5wcm90b2J1Zi5UaW1lc3RhbXAisgEKC1BhdGNoU291cmNlEhEKCXNlcnZlcl9pZBgBIAEoCRIUCgxzZXJ2ZXJfbGFiZWwYAiABKAkSDwoHcmVwb19pZBgDIAEoCRIRCglyZXBvX25hbWUYBCABKAkSJAoHY29tbWl0cxgFIAMoCzITLmNvYy52MS5QYXRjaENvbW1pdBIdChVub3JtYWxpemVkX3JlbW90ZV91cmwYBiABKAkSEQoJcmVwb19zbHVnGAcgASgJIlEKDEFwcGx5UGF0Y2hPcBINCgVwYXRjaBgBIAEoCRINCgVzdGFzaBgCIAEoCBIjCgZzb3VyY2UYAyABKAsyEy5jb2MudjEuUGF0Y2hTb3VyY2UiIgoRR2VuZXJhdGVNZXNzYWdlT3ASDQoFbW9kZWwYASABKAkiKgoKQmluZENoYXRPcBILCgNzaGEYASABKAkSDwoHY2hhdF9pZBgCIAEoCSIwCgxSZWJpbmRDaGF0T3ASDwoHb2xkX3NoYRgBIAEoCRIPCgduZXdfc2hhGAIgASgJIjMKEkV4cG9ydFBhdGNoUmVxdWVzdBIPCgdyZXBvX2lkGAEgASgJEgwKBHNoYXMYAiADKAkiSQoTRXhwb3J0UGF0Y2hSZXNwb25zZRINCgVwYXRjaBgBIAEoCRIjCgZzb3VyY2UYAiABKAsyEy5jb2MudjEuUGF0Y2hTb3VyY2UiJwoUTGlzdFdvcmt0cmVlc1JlcXVlc3QSDwoHcmVwb19pZBgBIAEoCSI8ChVMaXN0V29ya3RyZWVzUmVzcG9uc2USIwoJd29ya3RyZWVzGAEgAygLMhAuY29jLnYxLldvcmt0cmVlIqcCCghXb3JrdHJlZRIKCgJpZBgBIAEoCRIMCgRwYXRoGAIgASgJEg4KBmJyYW5jaBgDIAEoCRIQCghiYXNlX3JlZhgEIAEoCRIQCghiYXNlX3NoYRgFIAEoCRIuCgpjcmVhdGVkX2F0GAYgASgLMhouZ29vZ2xlLnByb3RvYnVmLlRpbWVzdGFtcBIUCgxzb3VyY2VfZGlydHkYByABKAgSHAoUc291cmNlX2RpcnR5X3dhcm5pbmcYCCABKAkSDwoHY2hhdF9pZBgJIAEoCRIYChByYWxwaF9zZXNzaW9uX2lkGAogASgJEg4KBnN0YXR1cxgLIAEoCRIuCgpjbGVhbmVkX2F0GAwgASgLMhouZ29vZ2xlLnByb3RvYnVmLlRpbWVzdGFtcCIqCg1SZXN0b3JlRmlsZU9wEgwKBHBhdGgYASABKAkSCwoDc2hhGAIgASgJIgcKBUVtcHR5IhYKBVBhdGhzEg0KBXBhdGhzGAEgAygJIl8KCUNoYW5nZVJvdxIMCgRwYXRoGAEgASgJEiIKBXN0YWdlGAIgASgOMhMuY29jLnYxLkNoYW5nZVN0YWdlEg4KBnN0YXR1cxgDIAEoCRIQCghvbGRfcGF0aBgEIAEoCSJlCgxSZXZlcnRDaGFuZ2USDAoEcGF0aBgBIAEoCRIiCgVzdGFnZRgCIAEoDjITLmNvYy52MS5DaGFuZ2VTdGFnZRIjCghleHBlY3RlZBgDIAMoCzIRLmNvYy52MS5DaGFuZ2VSb3ciKgoIQ29tbWl0T3ASDwoHbWVzc2FnZRgBIAEoCRINCgVwYXRocxgCIAMoCSImCgdBbWVuZE9wEg0KBXRpdGxlGAEgASgJEgwKBGJvZHkYAiABKAkiLgoMQnJhbmNoQ3JlYXRlEgwKBG5hbWUYASABKAkSEAoIY2hlY2tvdXQYAiABKAgiMgoMQnJhbmNoUmVuYW1lEhAKCG9sZF9uYW1lGAEgASgJEhAKCG5ld19uYW1lGAIgASgJIisKDEJyYW5jaERlbGV0ZRIMCgRuYW1lGAEgASgJEg0KBWZvcmNlGAIgASgIIjYKB0ZldGNoT3ASDgoGcmVtb3RlGAEgASgJEhsKE2N1cnJlbnRfYnJhbmNoX29ubHkYAiABKAgiNQoGUHVsbE9wEg4KBnJlYmFzZRgBIAEoCBIbChNjdXJyZW50X2JyYW5jaF9vbmx5GAIgASgIIjEKBlB1c2hPcBIUCgxzZXRfdXBzdHJlYW0YASABKAgSEQoJdXBfdG9fc2hhGAIgASgJIhoKB1N0YXNoT3ASDwoHbWVzc2FnZRgBIAEoCSI3CgdSZXNldE9wEgsKA3NoYRgBIAEoCRIfCgRtb2RlGAIgASgOMhEuY29jLnYxLlJlc2V0TW9kZSIzCgxDaGVycnlQaWNrT3ASDAoEc2hhcxgBIAMoCRIVCg10YXJnZXRfYnJhbmNoGAIgASgJIiYKCFJld29yZE9wEgsKA3NoYRgBIAEoCRINCgV0aXRsZRgCIAEoCSKKBAoLUnVuUmVzcG9uc2USDwoHc3VjY2VzcxgBIAEoCBIPCgdtZXNzYWdlGAIgASgJEhEKCWNvbmZsaWN0cxgDIAEoCBIOCgZqb2JfaWQYBCABKAkSCwoDc2hhGAUgASgJEhIKCmZpbGVfY291bnQYBiABKAUSEwoLY29tbWl0X21vZGUYByABKAkSFQoNdGFyZ2V0X2JyYW5jaBgIIAEoCRIXCg9vcmlnaW5hbF9icmFuY2gYCSABKAkSFAoMYXBwbGllZF9zaGFzGAogAygJEg4KBmVycm9ycxgLIAMoCRIWCg5jb25mbGljdF9wYXRocxgMIAMoCRIOCgZicmFuY2gYDSABKAkSEQoJY29tbWl0dGVkGA4gASgIEg4KBnB1bGxlZBgPIAEoCBIOCgZwdXNoZWQYECABKAgSEAoIbXRpbWVfbXMYESABKAESDwoHdGFza19pZBgSIAEoCRIPCgdzdGFzaGVkGBMgASgIEhUKDWFwcGxpZWRfY291bnQYFCABKAUSDQoFZGlydHkYFSABKAgSDAoEY29kZRgWIAEoCRIZChFnZW5lcmF0ZWRfbWVzc2FnZRgXIAEoCRIPCgdjaGF0X2lkGBggASgJEiIKCHdvcmt0cmVlGBkgASgLMhAuY29jLnYxLldvcmt0cmVlEhcKD2FscmVhZHlfcmVtb3ZlZBgaIAEoCCrbAQoKRmlsZVN0YXR1cxIbChdGSUxFX1NUQVRVU19VTlNQRUNJRklFRBAAEhgKFEZJTEVfU1RBVFVTX01PRElGSUVEEAESFQoRRklMRV9TVEFUVVNfQURERUQQAhIXChNGSUxFX1NUQVRVU19ERUxFVEVEEAMSFwoTRklMRV9TVEFUVVNfUkVOQU1FRBAEEhYKEkZJTEVfU1RBVFVTX0NPUElFRBAFEhkKFUZJTEVfU1RBVFVTX1VOVFJBQ0tFRBAGEhoKFkZJTEVfU1RBVFVTX0NPTkZMSUNURUQQByp7CgtDaGFuZ2VTdGFnZRIcChhDSEFOR0VfU1RBR0VfVU5TUEVDSUZJRUQQABIXChNDSEFOR0VfU1RBR0VfU1RBR0VEEAESGQoVQ0hBTkdFX1NUQUdFX1VOU1RBR0VEEAISGgoWQ0hBTkdFX1NUQUdFX1VOVFJBQ0tFRBADKmcKC0NvbXBhcmVCYXNlEhwKGENPTVBBUkVfQkFTRV9VTlNQRUNJRklFRBAAEh8KG0NPTVBBUkVfQkFTRV9ERUZBVUxUX0JSQU5DSBABEhkKFUNPTVBBUkVfQkFTRV9VUFNUUkVBTRACKmcKCVJlc2V0TW9kZRIaChZSRVNFVF9NT0RFX1VOU1BFQ0lGSUVEEAASEwoPUkVTRVRfTU9ERV9IQVJEEAESEwoPUkVTRVRfTU9ERV9TT0ZUEAISFAoQUkVTRVRfTU9ERV9NSVhFRBADMqQGCgpHaXRTZXJ2aWNlEkAKCUdldFN0YXR1cxIYLmNvYy52MS5HZXRTdGF0dXNSZXF1ZXN0GhkuY29jLnYxLkdldFN0YXR1c1Jlc3BvbnNlEjEKBERpZmYSEy5jb2MudjEuRGlmZlJlcXVlc3QaFC5jb2MudjEuRGlmZlJlc3BvbnNlEkYKC0xpc3RDb21taXRzEhouY29jLnYxLkxpc3RDb21taXRzUmVxdWVzdBobLmNvYy52MS5MaXN0Q29tbWl0c1Jlc3BvbnNlEkAKCUdldENvbW1pdBIYLmNvYy52MS5HZXRDb21taXRSZXF1ZXN0GhkuY29jLnYxLkdldENvbW1pdFJlc3BvbnNlEjoKB0NvbXBhcmUSFi5jb2MudjEuQ29tcGFyZVJlcXVlc3QaFy5jb2MudjEuQ29tcGFyZVJlc3BvbnNlEjQKBUJsYW1lEhQuY29jLnYxLkJsYW1lUmVxdWVzdBoVLmNvYy52MS5CbGFtZVJlc3BvbnNlEkkKDExpc3RCcmFuY2hlcxIbLmNvYy52MS5MaXN0QnJhbmNoZXNSZXF1ZXN0GhwuY29jLnYxLkxpc3RCcmFuY2hlc1Jlc3BvbnNlEkkKDEdldE9wZXJhdGlvbhIbLmNvYy52MS5HZXRPcGVyYXRpb25SZXF1ZXN0GhwuY29jLnYxLkdldE9wZXJhdGlvblJlc3BvbnNlEkkKDFJlYWRSZXZpc2lvbhIbLmNvYy52MS5SZWFkUmV2aXNpb25SZXF1ZXN0GhwuY29jLnYxLlJlYWRSZXZpc2lvblJlc3BvbnNlEkYKC0V4cG9ydFBhdGNoEhouY29jLnYxLkV4cG9ydFBhdGNoUmVxdWVzdBobLmNvYy52MS5FeHBvcnRQYXRjaFJlc3BvbnNlEkwKDUxpc3RXb3JrdHJlZXMSHC5jb2MudjEuTGlzdFdvcmt0cmVlc1JlcXVlc3QaHS5jb2MudjEuTGlzdFdvcmt0cmVlc1Jlc3BvbnNlEi4KA1J1bhISLmNvYy52MS5SdW5SZXF1ZXN0GhMuY29jLnYxLlJ1blJlc3BvbnNlYgZwcm90bzM", [file_google_protobuf_struct, file_google_protobuf_timestamp]);
 
 /**
  * @generated from message coc.v1.FileChange
@@ -78,6 +78,27 @@ export type GetStatusRequest = Message<"coc.v1.GetStatusRequest"> & {
    * @generated from field: bool notes = 2;
    */
   notes: boolean;
+
+  /**
+   * Drop cached git answers and fail (rather than answer empty) when git does.
+   *
+   * @generated from field: bool refresh = 3;
+   */
+  refresh: boolean;
+
+  /**
+   * Leave out the branch fields (branch .. behind, dirty): cheaper.
+   *
+   * @generated from field: bool skip_branch = 4;
+   */
+  skipBranch: boolean;
+
+  /**
+   * Leave out changes: only the branch and the stopped operation.
+   *
+   * @generated from field: bool skip_changes = 5;
+   */
+  skipChanges: boolean;
 };
 
 /**
@@ -147,6 +168,41 @@ export type GetStatusResponse = Message<"coc.v1.GetStatusResponse"> & {
    * @generated from field: bool uninitialized = 9;
    */
   uninitialized: boolean;
+
+  /**
+   * Conflicted files of the stopped operation.
+   *
+   * @generated from field: repeated string conflict_paths = 10;
+   */
+  conflictPaths: string[];
+
+  /**
+   * How many untracked files there are, when untracked_truncated.
+   *
+   * @generated from field: int32 untracked_total = 11;
+   */
+  untrackedTotal: number;
+
+  /**
+   * The repo's server-side auto-pull schedule and last run.
+   *
+   * @generated from field: coc.v1.AutoPullStatus auto_pull = 12;
+   */
+  autoPull?: AutoPullStatus | undefined;
+
+  /**
+   * The working tree has uncommitted changes.
+   *
+   * @generated from field: bool dirty = 13;
+   */
+  dirty: boolean;
+
+  /**
+   * The checkout's absolute path on the server, which changes are relative to.
+   *
+   * @generated from field: string root_path = 14;
+   */
+  rootPath: string;
 };
 
 /**
@@ -155,6 +211,52 @@ export type GetStatusResponse = Message<"coc.v1.GetStatusResponse"> & {
  */
 export const GetStatusResponseSchema: GenMessage<GetStatusResponse> = /*@__PURE__*/
   messageDesc(file_coc_v1_git, 2);
+
+/**
+ * @generated from message coc.v1.AutoPullStatus
+ */
+export type AutoPullStatus = Message<"coc.v1.AutoPullStatus"> & {
+  /**
+   * @generated from field: bool enabled = 1;
+   */
+  enabled: boolean;
+
+  /**
+   * @generated from field: int32 interval_minutes = 2;
+   */
+  intervalMinutes: number;
+
+  /**
+   * Unset when no timer is armed.
+   *
+   * @generated from field: google.protobuf.Timestamp next_run_at = 3;
+   */
+  nextRunAt?: Timestamp | undefined;
+
+  /**
+   * @generated from field: google.protobuf.Timestamp last_run_at = 4;
+   */
+  lastRunAt?: Timestamp | undefined;
+
+  /**
+   * "success", "failed", "failed-conflict", "skipped-dirty", ...; empty before the first run.
+   *
+   * @generated from field: string outcome = 5;
+   */
+  outcome: string;
+
+  /**
+   * @generated from field: string message = 6;
+   */
+  message: string;
+};
+
+/**
+ * Describes the message coc.v1.AutoPullStatus.
+ * Use `create(AutoPullStatusSchema)` to create a new message.
+ */
+export const AutoPullStatusSchema: GenMessage<AutoPullStatus> = /*@__PURE__*/
+  messageDesc(file_coc_v1_git, 3);
 
 /**
  * @generated from message coc.v1.DiffRequest
@@ -185,12 +287,20 @@ export type DiffRequest = Message<"coc.v1.DiffRequest"> & {
     case: "stage";
   } | {
     /**
-     * The change in this commit.
+     * The change in this commit; with no path, the whole commit.
      *
      * @generated from field: string commit_sha = 4;
      */
     value: string;
     case: "commitSha";
+  } | {
+    /**
+     * The change on the current branch since this base (Compare).
+     *
+     * @generated from field: coc.v1.CompareBase compare = 8;
+     */
+    value: CompareBase;
+    case: "compare";
   } | { case: undefined; value?: undefined };
 
   /**
@@ -204,6 +314,20 @@ export type DiffRequest = Message<"coc.v1.DiffRequest"> & {
    * @generated from field: bool notes = 6;
    */
   notes: boolean;
+
+  /**
+   * No line cap: the whole patch.
+   *
+   * @generated from field: bool full = 7;
+   */
+  full: boolean;
+
+  /**
+   * Both whole texts of the file (base and head) instead of a patch. Not for notes.
+   *
+   * @generated from field: bool sides = 9;
+   */
+  sides: boolean;
 };
 
 /**
@@ -211,7 +335,7 @@ export type DiffRequest = Message<"coc.v1.DiffRequest"> & {
  * Use `create(DiffRequestSchema)` to create a new message.
  */
 export const DiffRequestSchema: GenMessage<DiffRequest> = /*@__PURE__*/
-  messageDesc(file_coc_v1_git, 3);
+  messageDesc(file_coc_v1_git, 4);
 
 /**
  * @generated from message coc.v1.DiffResponse
@@ -237,6 +361,49 @@ export type DiffResponse = Message<"coc.v1.DiffResponse"> & {
    * @generated from field: repeated coc.v1.FileDiff files = 3;
    */
   files: FileDiff[];
+
+  /**
+   * Lines in the whole diff, when truncated.
+   *
+   * @generated from field: int32 total_lines = 4;
+   */
+  totalLines: number;
+
+  /**
+   * sides: the file's two texts. Neither has content when binary or too_large.
+   *
+   * @generated from field: coc.v1.DiffSide base = 5;
+   */
+  base?: DiffSide | undefined;
+
+  /**
+   * @generated from field: coc.v1.DiffSide head = 6;
+   */
+  head?: DiffSide | undefined;
+
+  /**
+   * @generated from field: bool binary = 7;
+   */
+  binary: boolean;
+
+  /**
+   * @generated from field: bool too_large = 8;
+   */
+  tooLarge: boolean;
+
+  /**
+   * sides: the language id from the file name.
+   *
+   * @generated from field: string language = 9;
+   */
+  language: string;
+
+  /**
+   * sides: head is the checked-out HEAD and matches the file on disk.
+   *
+   * @generated from field: bool head_matches_working_copy = 10;
+   */
+  headMatchesWorkingCopy: boolean;
 };
 
 /**
@@ -244,7 +411,38 @@ export type DiffResponse = Message<"coc.v1.DiffResponse"> & {
  * Use `create(DiffResponseSchema)` to create a new message.
  */
 export const DiffResponseSchema: GenMessage<DiffResponse> = /*@__PURE__*/
-  messageDesc(file_coc_v1_git, 4);
+  messageDesc(file_coc_v1_git, 5);
+
+/**
+ * @generated from message coc.v1.DiffSide
+ */
+export type DiffSide = Message<"coc.v1.DiffSide"> & {
+  /**
+   * @generated from field: string content = 1;
+   */
+  content: string;
+
+  /**
+   * The commit the side was read at; "INDEX" for staged, "WORKTREE" for disk; empty when none.
+   *
+   * @generated from field: string ref = 2;
+   */
+  ref: string;
+
+  /**
+   * False for an added file's base or a deleted file's head.
+   *
+   * @generated from field: bool exists = 3;
+   */
+  exists: boolean;
+};
+
+/**
+ * Describes the message coc.v1.DiffSide.
+ * Use `create(DiffSideSchema)` to create a new message.
+ */
+export const DiffSideSchema: GenMessage<DiffSide> = /*@__PURE__*/
+  messageDesc(file_coc_v1_git, 6);
 
 /**
  * @generated from message coc.v1.FileDiff
@@ -271,7 +469,7 @@ export type FileDiff = Message<"coc.v1.FileDiff"> & {
  * Use `create(FileDiffSchema)` to create a new message.
  */
 export const FileDiffSchema: GenMessage<FileDiff> = /*@__PURE__*/
-  messageDesc(file_coc_v1_git, 5);
+  messageDesc(file_coc_v1_git, 7);
 
 /**
  * @generated from message coc.v1.Commit
@@ -325,6 +523,25 @@ export type Commit = Message<"coc.v1.Commit"> & {
    * @generated from field: bool checkpoint = 9;
    */
   checkpoint: boolean;
+
+  /**
+   * @generated from field: string author_email = 10;
+   */
+  authorEmail: string;
+
+  /**
+   * ListCommits with a path, and Blame: the file in this commit.
+   *
+   * @generated from field: coc.v1.FileChange file = 11;
+   */
+  file?: FileChange | undefined;
+
+  /**
+   * GetCommit: the chat bound to this commit (Run{bind_chat}), if any.
+   *
+   * @generated from field: string chat_id = 12;
+   */
+  chatId: string;
 };
 
 /**
@@ -332,7 +549,7 @@ export type Commit = Message<"coc.v1.Commit"> & {
  * Use `create(CommitSchema)` to create a new message.
  */
 export const CommitSchema: GenMessage<Commit> = /*@__PURE__*/
-  messageDesc(file_coc_v1_git, 6);
+  messageDesc(file_coc_v1_git, 8);
 
 /**
  * @generated from message coc.v1.ListCommitsRequest
@@ -363,7 +580,7 @@ export type ListCommitsRequest = Message<"coc.v1.ListCommitsRequest"> & {
   query: string;
 
   /**
-   * Only commits that touched this file.
+   * Only commits that touched this file (following renames); each carries Commit.file.
    *
    * @generated from field: string path = 5;
    */
@@ -373,6 +590,13 @@ export type ListCommitsRequest = Message<"coc.v1.ListCommitsRequest"> & {
    * @generated from field: bool notes = 6;
    */
   notes: boolean;
+
+  /**
+   * Drop cached git answers first.
+   *
+   * @generated from field: bool refresh = 7;
+   */
+  refresh: boolean;
 };
 
 /**
@@ -380,7 +604,7 @@ export type ListCommitsRequest = Message<"coc.v1.ListCommitsRequest"> & {
  * Use `create(ListCommitsRequestSchema)` to create a new message.
  */
 export const ListCommitsRequestSchema: GenMessage<ListCommitsRequest> = /*@__PURE__*/
-  messageDesc(file_coc_v1_git, 7);
+  messageDesc(file_coc_v1_git, 9);
 
 /**
  * @generated from message coc.v1.ListCommitsResponse
@@ -402,6 +626,13 @@ export type ListCommitsResponse = Message<"coc.v1.ListCommitsResponse"> & {
    * @generated from field: int32 unpushed_count = 3;
    */
   unpushedCount: number;
+
+  /**
+   * The upstream unpushed_count was counted against; empty when none.
+   *
+   * @generated from field: string upstream = 4;
+   */
+  upstream: string;
 };
 
 /**
@@ -409,7 +640,7 @@ export type ListCommitsResponse = Message<"coc.v1.ListCommitsResponse"> & {
  * Use `create(ListCommitsResponseSchema)` to create a new message.
  */
 export const ListCommitsResponseSchema: GenMessage<ListCommitsResponse> = /*@__PURE__*/
-  messageDesc(file_coc_v1_git, 8);
+  messageDesc(file_coc_v1_git, 10);
 
 /**
  * @generated from message coc.v1.GetCommitRequest
@@ -424,6 +655,13 @@ export type GetCommitRequest = Message<"coc.v1.GetCommitRequest"> & {
    * @generated from field: string sha = 2;
    */
   sha: string;
+
+  /**
+   * Only the commit, not its files.
+   *
+   * @generated from field: bool skip_files = 3;
+   */
+  skipFiles: boolean;
 };
 
 /**
@@ -431,7 +669,307 @@ export type GetCommitRequest = Message<"coc.v1.GetCommitRequest"> & {
  * Use `create(GetCommitRequestSchema)` to create a new message.
  */
 export const GetCommitRequestSchema: GenMessage<GetCommitRequest> = /*@__PURE__*/
-  messageDesc(file_coc_v1_git, 9);
+  messageDesc(file_coc_v1_git, 11);
+
+/**
+ * @generated from message coc.v1.CompareRequest
+ */
+export type CompareRequest = Message<"coc.v1.CompareRequest"> & {
+  /**
+   * @generated from field: string repo_id = 1;
+   */
+  repoId: string;
+
+  /**
+   * Unspecified = default branch.
+   *
+   * @generated from field: coc.v1.CompareBase base = 2;
+   */
+  base: CompareBase;
+
+  /**
+   * Drop cached git answers first.
+   *
+   * @generated from field: bool refresh = 3;
+   */
+  refresh: boolean;
+};
+
+/**
+ * Describes the message coc.v1.CompareRequest.
+ * Use `create(CompareRequestSchema)` to create a new message.
+ */
+export const CompareRequestSchema: GenMessage<CompareRequest> = /*@__PURE__*/
+  messageDesc(file_coc_v1_git, 12);
+
+/**
+ * @generated from message coc.v1.CompareResponse
+ */
+export type CompareResponse = Message<"coc.v1.CompareResponse"> & {
+  /**
+   * The branch is the base itself (or the range can't be read): nothing to compare.
+   *
+   * @generated from field: bool on_base = 1;
+   */
+  onBase: boolean;
+
+  /**
+   * @generated from field: string branch = 2;
+   */
+  branch: string;
+
+  /**
+   * @generated from field: string base_ref = 3;
+   */
+  baseRef: string;
+
+  /**
+   * @generated from field: string head_ref = 4;
+   */
+  headRef: string;
+
+  /**
+   * @generated from field: string base_sha = 5;
+   */
+  baseSha: string;
+
+  /**
+   * @generated from field: string head_sha = 6;
+   */
+  headSha: string;
+
+  /**
+   * @generated from field: string merge_base = 7;
+   */
+  mergeBase: string;
+
+  /**
+   * @generated from field: int32 commit_count = 8;
+   */
+  commitCount: number;
+
+  /**
+   * @generated from field: int32 additions = 9;
+   */
+  additions: number;
+
+  /**
+   * @generated from field: int32 deletions = 10;
+   */
+  deletions: number;
+
+  /**
+   * @generated from field: int32 file_count = 11;
+   */
+  fileCount: number;
+
+  /**
+   * @generated from field: repeated coc.v1.FileChange files = 12;
+   */
+  files: FileChange[];
+
+  /**
+   * Newest first, at most 500.
+   *
+   * @generated from field: repeated coc.v1.Commit commits = 13;
+   */
+  commits: Commit[];
+
+  /**
+   * The base used: UPSTREAM falls back to the default branch when there is none.
+   *
+   * @generated from field: coc.v1.CompareBase base = 14;
+   */
+  base: CompareBase;
+
+  /**
+   * @generated from field: bool base_fallback = 15;
+   */
+  baseFallback: boolean;
+};
+
+/**
+ * Describes the message coc.v1.CompareResponse.
+ * Use `create(CompareResponseSchema)` to create a new message.
+ */
+export const CompareResponseSchema: GenMessage<CompareResponse> = /*@__PURE__*/
+  messageDesc(file_coc_v1_git, 13);
+
+/**
+ * @generated from message coc.v1.BlameRequest
+ */
+export type BlameRequest = Message<"coc.v1.BlameRequest"> & {
+  /**
+   * @generated from field: string repo_id = 1;
+   */
+  repoId: string;
+
+  /**
+   * @generated from field: string path = 2;
+   */
+  path: string;
+};
+
+/**
+ * Describes the message coc.v1.BlameRequest.
+ * Use `create(BlameRequestSchema)` to create a new message.
+ */
+export const BlameRequestSchema: GenMessage<BlameRequest> = /*@__PURE__*/
+  messageDesc(file_coc_v1_git, 14);
+
+/**
+ * @generated from message coc.v1.BlameResponse
+ */
+export type BlameResponse = Message<"coc.v1.BlameResponse"> & {
+  /**
+   * One per line of the file at HEAD; empty when HEAD has no such file.
+   *
+   * @generated from field: repeated coc.v1.BlameLine lines = 1;
+   */
+  lines: BlameLine[];
+
+  /**
+   * Each commit the lines name, with Commit.file.path the file's path in it.
+   *
+   * @generated from field: repeated coc.v1.Commit commits = 2;
+   */
+  commits: Commit[];
+};
+
+/**
+ * Describes the message coc.v1.BlameResponse.
+ * Use `create(BlameResponseSchema)` to create a new message.
+ */
+export const BlameResponseSchema: GenMessage<BlameResponse> = /*@__PURE__*/
+  messageDesc(file_coc_v1_git, 15);
+
+/**
+ * @generated from message coc.v1.BlameLine
+ */
+export type BlameLine = Message<"coc.v1.BlameLine"> & {
+  /**
+   * @generated from field: string sha = 1;
+   */
+  sha: string;
+
+  /**
+   * @generated from field: string text = 2;
+   */
+  text: string;
+};
+
+/**
+ * Describes the message coc.v1.BlameLine.
+ * Use `create(BlameLineSchema)` to create a new message.
+ */
+export const BlameLineSchema: GenMessage<BlameLine> = /*@__PURE__*/
+  messageDesc(file_coc_v1_git, 16);
+
+/**
+ * @generated from message coc.v1.GetOperationRequest
+ */
+export type GetOperationRequest = Message<"coc.v1.GetOperationRequest"> & {
+  /**
+   * @generated from field: string repo_id = 1;
+   */
+  repoId: string;
+
+  /**
+   * The job; empty = the latest job (of `kind`, when set).
+   *
+   * @generated from field: string id = 2;
+   */
+  id: string;
+
+  /**
+   * @generated from field: string kind = 3;
+   */
+  kind: string;
+};
+
+/**
+ * Describes the message coc.v1.GetOperationRequest.
+ * Use `create(GetOperationRequestSchema)` to create a new message.
+ */
+export const GetOperationRequestSchema: GenMessage<GetOperationRequest> = /*@__PURE__*/
+  messageDesc(file_coc_v1_git, 17);
+
+/**
+ * @generated from message coc.v1.GetOperationResponse
+ */
+export type GetOperationResponse = Message<"coc.v1.GetOperationResponse"> & {
+  /**
+   * Unset when there is no such latest job.
+   *
+   * @generated from field: coc.v1.Operation operation = 1;
+   */
+  operation?: Operation | undefined;
+};
+
+/**
+ * Describes the message coc.v1.GetOperationResponse.
+ * Use `create(GetOperationResponseSchema)` to create a new message.
+ */
+export const GetOperationResponseSchema: GenMessage<GetOperationResponse> = /*@__PURE__*/
+  messageDesc(file_coc_v1_git, 18);
+
+/**
+ * @generated from message coc.v1.Operation
+ */
+export type Operation = Message<"coc.v1.Operation"> & {
+  /**
+   * @generated from field: string id = 1;
+   */
+  id: string;
+
+  /**
+   * "pull", "push", "fetch", "rebase-autosquash", "reword", "drop-commit", ...
+   *
+   * @generated from field: string kind = 2;
+   */
+  kind: string;
+
+  /**
+   * "running", "success", "failed" or "interrupted".
+   *
+   * @generated from field: string status = 3;
+   */
+  status: string;
+
+  /**
+   * @generated from field: google.protobuf.Timestamp started_at = 4;
+   */
+  startedAt?: Timestamp | undefined;
+
+  /**
+   * @generated from field: google.protobuf.Timestamp finished_at = 5;
+   */
+  finishedAt?: Timestamp | undefined;
+
+  /**
+   * @generated from field: string output = 6;
+   */
+  output: string;
+
+  /**
+   * @generated from field: string error = 7;
+   */
+  error: string;
+
+  /**
+   * Op-specific details (patch transfer source/target, ...).
+   *
+   * @generated from field: google.protobuf.Struct metadata = 8;
+   */
+  metadata?: JsonObject | undefined;
+};
+
+/**
+ * Describes the message coc.v1.Operation.
+ * Use `create(OperationSchema)` to create a new message.
+ */
+export const OperationSchema: GenMessage<Operation> = /*@__PURE__*/
+  messageDesc(file_coc_v1_git, 19);
 
 /**
  * @generated from message coc.v1.GetCommitResponse
@@ -453,7 +991,7 @@ export type GetCommitResponse = Message<"coc.v1.GetCommitResponse"> & {
  * Use `create(GetCommitResponseSchema)` to create a new message.
  */
 export const GetCommitResponseSchema: GenMessage<GetCommitResponse> = /*@__PURE__*/
-  messageDesc(file_coc_v1_git, 10);
+  messageDesc(file_coc_v1_git, 20);
 
 /**
  * @generated from message coc.v1.Branch
@@ -483,6 +1021,13 @@ export type Branch = Message<"coc.v1.Branch"> & {
    * @generated from field: google.protobuf.Timestamp last_commit_at = 5;
    */
   lastCommitAt?: Timestamp | undefined;
+
+  /**
+   * Remote branches: the remote (origin).
+   *
+   * @generated from field: string remote_name = 6;
+   */
+  remoteName: string;
 };
 
 /**
@@ -490,7 +1035,7 @@ export type Branch = Message<"coc.v1.Branch"> & {
  * Use `create(BranchSchema)` to create a new message.
  */
 export const BranchSchema: GenMessage<Branch> = /*@__PURE__*/
-  messageDesc(file_coc_v1_git, 11);
+  messageDesc(file_coc_v1_git, 21);
 
 /**
  * @generated from message coc.v1.ListBranchesRequest
@@ -507,6 +1052,25 @@ export type ListBranchesRequest = Message<"coc.v1.ListBranchesRequest"> & {
    * @generated from field: bool remote = 2;
    */
   remote: boolean;
+
+  /**
+   * Default 100, at most 500.
+   *
+   * @generated from field: int32 page_size = 3;
+   */
+  pageSize: number;
+
+  /**
+   * @generated from field: string page_token = 4;
+   */
+  pageToken: string;
+
+  /**
+   * Only branches whose name contains this.
+   *
+   * @generated from field: string query = 5;
+   */
+  query: string;
 };
 
 /**
@@ -514,7 +1078,7 @@ export type ListBranchesRequest = Message<"coc.v1.ListBranchesRequest"> & {
  * Use `create(ListBranchesRequestSchema)` to create a new message.
  */
 export const ListBranchesRequestSchema: GenMessage<ListBranchesRequest> = /*@__PURE__*/
-  messageDesc(file_coc_v1_git, 12);
+  messageDesc(file_coc_v1_git, 22);
 
 /**
  * @generated from message coc.v1.ListBranchesResponse
@@ -524,6 +1088,18 @@ export type ListBranchesResponse = Message<"coc.v1.ListBranchesResponse"> & {
    * @generated from field: repeated coc.v1.Branch branches = 1;
    */
   branches: Branch[];
+
+  /**
+   * @generated from field: string next_page_token = 2;
+   */
+  nextPageToken: string;
+
+  /**
+   * Branches matching, over every page.
+   *
+   * @generated from field: int32 total_count = 3;
+   */
+  totalCount: number;
 };
 
 /**
@@ -531,7 +1107,7 @@ export type ListBranchesResponse = Message<"coc.v1.ListBranchesResponse"> & {
  * Use `create(ListBranchesResponseSchema)` to create a new message.
  */
 export const ListBranchesResponseSchema: GenMessage<ListBranchesResponse> = /*@__PURE__*/
-  messageDesc(file_coc_v1_git, 13);
+  messageDesc(file_coc_v1_git, 23);
 
 /**
  * @generated from message coc.v1.ReadRevisionRequest
@@ -563,7 +1139,7 @@ export type ReadRevisionRequest = Message<"coc.v1.ReadRevisionRequest"> & {
  * Use `create(ReadRevisionRequestSchema)` to create a new message.
  */
 export const ReadRevisionRequestSchema: GenMessage<ReadRevisionRequest> = /*@__PURE__*/
-  messageDesc(file_coc_v1_git, 14);
+  messageDesc(file_coc_v1_git, 24);
 
 /**
  * @generated from message coc.v1.ReadRevisionResponse
@@ -580,7 +1156,7 @@ export type ReadRevisionResponse = Message<"coc.v1.ReadRevisionResponse"> & {
  * Use `create(ReadRevisionResponseSchema)` to create a new message.
  */
 export const ReadRevisionResponseSchema: GenMessage<ReadRevisionResponse> = /*@__PURE__*/
-  messageDesc(file_coc_v1_git, 15);
+  messageDesc(file_coc_v1_git, 25);
 
 /**
  * @generated from message coc.v1.RunRequest
@@ -814,6 +1390,72 @@ export type RunRequest = Message<"coc.v1.RunRequest"> & {
      */
     value: RestoreFileOp;
     case: "restoreFile";
+  } | {
+    /**
+     * Background: AI-driven reorder of unpushed commits into this order
+     * (oldest first). The answer carries job_id and task_id.
+     *
+     * @generated from field: coc.v1.Shas rebase_reorder = 32;
+     */
+    value: Shas;
+    case: "rebaseReorder";
+  } | {
+    /**
+     * Apply a format-patch from ExportPatch (cherry-pick across clones).
+     *
+     * @generated from field: coc.v1.ApplyPatchOp apply_patch = 33;
+     */
+    value: ApplyPatchOp;
+    case: "applyPatch";
+  } | {
+    /**
+     * AI-write a message for what a commit would take now (staged, else all);
+     * changes nothing. The answer carries generated_message.
+     *
+     * @generated from field: coc.v1.GenerateMessageOp generate_message = 34;
+     */
+    value: GenerateMessageOp;
+    case: "generateMessage";
+  } | {
+    /**
+     * Bind a chat to a commit (replaces any earlier binding).
+     *
+     * @generated from field: coc.v1.BindChatOp bind_chat = 35;
+     */
+    value: BindChatOp;
+    case: "bindChat";
+  } | {
+    /**
+     * Drop the commit's chat binding.
+     *
+     * @generated from field: string unbind_chat = 36;
+     */
+    value: string;
+    case: "unbindChat";
+  } | {
+    /**
+     * Move a binding to the commit's new sha after an amend or rebase.
+     *
+     * @generated from field: coc.v1.RebindChatOp rebind_chat = 37;
+     */
+    value: RebindChatOp;
+    case: "rebindChat";
+  } | {
+    /**
+     * Archive the commit's bound chat and drop the binding.
+     *
+     * @generated from field: string fresh_chat = 38;
+     */
+    value: string;
+    case: "freshChat";
+  } | {
+    /**
+     * Remove a CoC-created worktree checkout by id (never forced; the branch stays).
+     *
+     * @generated from field: string remove_worktree = 39;
+     */
+    value: string;
+    case: "removeWorktree";
   } | { case: undefined; value?: undefined };
 
   /**
@@ -827,7 +1469,366 @@ export type RunRequest = Message<"coc.v1.RunRequest"> & {
  * Use `create(RunRequestSchema)` to create a new message.
  */
 export const RunRequestSchema: GenMessage<RunRequest> = /*@__PURE__*/
-  messageDesc(file_coc_v1_git, 16);
+  messageDesc(file_coc_v1_git, 26);
+
+/**
+ * @generated from message coc.v1.Shas
+ */
+export type Shas = Message<"coc.v1.Shas"> & {
+  /**
+   * @generated from field: repeated string shas = 1;
+   */
+  shas: string[];
+};
+
+/**
+ * Describes the message coc.v1.Shas.
+ * Use `create(ShasSchema)` to create a new message.
+ */
+export const ShasSchema: GenMessage<Shas> = /*@__PURE__*/
+  messageDesc(file_coc_v1_git, 27);
+
+/**
+ * @generated from message coc.v1.PatchCommit
+ */
+export type PatchCommit = Message<"coc.v1.PatchCommit"> & {
+  /**
+   * @generated from field: string sha = 1;
+   */
+  sha: string;
+
+  /**
+   * @generated from field: string subject = 2;
+   */
+  subject: string;
+
+  /**
+   * @generated from field: string author = 3;
+   */
+  author: string;
+
+  /**
+   * @generated from field: string author_email = 4;
+   */
+  authorEmail: string;
+
+  /**
+   * @generated from field: google.protobuf.Timestamp authored_at = 5;
+   */
+  authoredAt?: Timestamp | undefined;
+};
+
+/**
+ * Describes the message coc.v1.PatchCommit.
+ * Use `create(PatchCommitSchema)` to create a new message.
+ */
+export const PatchCommitSchema: GenMessage<PatchCommit> = /*@__PURE__*/
+  messageDesc(file_coc_v1_git, 28);
+
+/**
+ * Where a patch came from; apply_patch refuses one from another repository.
+ *
+ * @generated from message coc.v1.PatchSource
+ */
+export type PatchSource = Message<"coc.v1.PatchSource"> & {
+  /**
+   * @generated from field: string server_id = 1;
+   */
+  serverId: string;
+
+  /**
+   * @generated from field: string server_label = 2;
+   */
+  serverLabel: string;
+
+  /**
+   * @generated from field: string repo_id = 3;
+   */
+  repoId: string;
+
+  /**
+   * @generated from field: string repo_name = 4;
+   */
+  repoName: string;
+
+  /**
+   * Oldest first.
+   *
+   * @generated from field: repeated coc.v1.PatchCommit commits = 5;
+   */
+  commits: PatchCommit[];
+
+  /**
+   * @generated from field: string normalized_remote_url = 6;
+   */
+  normalizedRemoteUrl: string;
+
+  /**
+   * Lowercased, ".git" stripped; matches clones without a remote.
+   *
+   * @generated from field: string repo_slug = 7;
+   */
+  repoSlug: string;
+};
+
+/**
+ * Describes the message coc.v1.PatchSource.
+ * Use `create(PatchSourceSchema)` to create a new message.
+ */
+export const PatchSourceSchema: GenMessage<PatchSource> = /*@__PURE__*/
+  messageDesc(file_coc_v1_git, 29);
+
+/**
+ * @generated from message coc.v1.ApplyPatchOp
+ */
+export type ApplyPatchOp = Message<"coc.v1.ApplyPatchOp"> & {
+  /**
+   * The format-patch mailbox from ExportPatch.
+   *
+   * @generated from field: string patch = 1;
+   */
+  patch: string;
+
+  /**
+   * Stash the target's changes first instead of refusing a dirty tree.
+   *
+   * @generated from field: bool stash = 2;
+   */
+  stash: boolean;
+
+  /**
+   * @generated from field: coc.v1.PatchSource source = 3;
+   */
+  source?: PatchSource | undefined;
+};
+
+/**
+ * Describes the message coc.v1.ApplyPatchOp.
+ * Use `create(ApplyPatchOpSchema)` to create a new message.
+ */
+export const ApplyPatchOpSchema: GenMessage<ApplyPatchOp> = /*@__PURE__*/
+  messageDesc(file_coc_v1_git, 30);
+
+/**
+ * @generated from message coc.v1.GenerateMessageOp
+ */
+export type GenerateMessageOp = Message<"coc.v1.GenerateMessageOp"> & {
+  /**
+   * Empty = the repo's default quick model.
+   *
+   * @generated from field: string model = 1;
+   */
+  model: string;
+};
+
+/**
+ * Describes the message coc.v1.GenerateMessageOp.
+ * Use `create(GenerateMessageOpSchema)` to create a new message.
+ */
+export const GenerateMessageOpSchema: GenMessage<GenerateMessageOp> = /*@__PURE__*/
+  messageDesc(file_coc_v1_git, 31);
+
+/**
+ * @generated from message coc.v1.BindChatOp
+ */
+export type BindChatOp = Message<"coc.v1.BindChatOp"> & {
+  /**
+   * @generated from field: string sha = 1;
+   */
+  sha: string;
+
+  /**
+   * @generated from field: string chat_id = 2;
+   */
+  chatId: string;
+};
+
+/**
+ * Describes the message coc.v1.BindChatOp.
+ * Use `create(BindChatOpSchema)` to create a new message.
+ */
+export const BindChatOpSchema: GenMessage<BindChatOp> = /*@__PURE__*/
+  messageDesc(file_coc_v1_git, 32);
+
+/**
+ * @generated from message coc.v1.RebindChatOp
+ */
+export type RebindChatOp = Message<"coc.v1.RebindChatOp"> & {
+  /**
+   * @generated from field: string old_sha = 1;
+   */
+  oldSha: string;
+
+  /**
+   * @generated from field: string new_sha = 2;
+   */
+  newSha: string;
+};
+
+/**
+ * Describes the message coc.v1.RebindChatOp.
+ * Use `create(RebindChatOpSchema)` to create a new message.
+ */
+export const RebindChatOpSchema: GenMessage<RebindChatOp> = /*@__PURE__*/
+  messageDesc(file_coc_v1_git, 33);
+
+/**
+ * @generated from message coc.v1.ExportPatchRequest
+ */
+export type ExportPatchRequest = Message<"coc.v1.ExportPatchRequest"> & {
+  /**
+   * @generated from field: string repo_id = 1;
+   */
+  repoId: string;
+
+  /**
+   * Oldest first.
+   *
+   * @generated from field: repeated string shas = 2;
+   */
+  shas: string[];
+};
+
+/**
+ * Describes the message coc.v1.ExportPatchRequest.
+ * Use `create(ExportPatchRequestSchema)` to create a new message.
+ */
+export const ExportPatchRequestSchema: GenMessage<ExportPatchRequest> = /*@__PURE__*/
+  messageDesc(file_coc_v1_git, 34);
+
+/**
+ * @generated from message coc.v1.ExportPatchResponse
+ */
+export type ExportPatchResponse = Message<"coc.v1.ExportPatchResponse"> & {
+  /**
+   * @generated from field: string patch = 1;
+   */
+  patch: string;
+
+  /**
+   * PatchSource for Run{apply_patch}; server fields are left for the caller.
+   *
+   * @generated from field: coc.v1.PatchSource source = 2;
+   */
+  source?: PatchSource | undefined;
+};
+
+/**
+ * Describes the message coc.v1.ExportPatchResponse.
+ * Use `create(ExportPatchResponseSchema)` to create a new message.
+ */
+export const ExportPatchResponseSchema: GenMessage<ExportPatchResponse> = /*@__PURE__*/
+  messageDesc(file_coc_v1_git, 35);
+
+/**
+ * @generated from message coc.v1.ListWorktreesRequest
+ */
+export type ListWorktreesRequest = Message<"coc.v1.ListWorktreesRequest"> & {
+  /**
+   * @generated from field: string repo_id = 1;
+   */
+  repoId: string;
+};
+
+/**
+ * Describes the message coc.v1.ListWorktreesRequest.
+ * Use `create(ListWorktreesRequestSchema)` to create a new message.
+ */
+export const ListWorktreesRequestSchema: GenMessage<ListWorktreesRequest> = /*@__PURE__*/
+  messageDesc(file_coc_v1_git, 36);
+
+/**
+ * @generated from message coc.v1.ListWorktreesResponse
+ */
+export type ListWorktreesResponse = Message<"coc.v1.ListWorktreesResponse"> & {
+  /**
+   * @generated from field: repeated coc.v1.Worktree worktrees = 1;
+   */
+  worktrees: Worktree[];
+};
+
+/**
+ * Describes the message coc.v1.ListWorktreesResponse.
+ * Use `create(ListWorktreesResponseSchema)` to create a new message.
+ */
+export const ListWorktreesResponseSchema: GenMessage<ListWorktreesResponse> = /*@__PURE__*/
+  messageDesc(file_coc_v1_git, 37);
+
+/**
+ * @generated from message coc.v1.Worktree
+ */
+export type Worktree = Message<"coc.v1.Worktree"> & {
+  /**
+   * @generated from field: string id = 1;
+   */
+  id: string;
+
+  /**
+   * @generated from field: string path = 2;
+   */
+  path: string;
+
+  /**
+   * @generated from field: string branch = 3;
+   */
+  branch: string;
+
+  /**
+   * @generated from field: string base_ref = 4;
+   */
+  baseRef: string;
+
+  /**
+   * @generated from field: string base_sha = 5;
+   */
+  baseSha: string;
+
+  /**
+   * @generated from field: google.protobuf.Timestamp created_at = 6;
+   */
+  createdAt?: Timestamp | undefined;
+
+  /**
+   * @generated from field: bool source_dirty = 7;
+   */
+  sourceDirty: boolean;
+
+  /**
+   * @generated from field: string source_dirty_warning = 8;
+   */
+  sourceDirtyWarning: string;
+
+  /**
+   * The chat or Ralph session that runs in it.
+   *
+   * @generated from field: string chat_id = 9;
+   */
+  chatId: string;
+
+  /**
+   * @generated from field: string ralph_session_id = 10;
+   */
+  ralphSessionId: string;
+
+  /**
+   * "active" or "cleaned".
+   *
+   * @generated from field: string status = 11;
+   */
+  status: string;
+
+  /**
+   * @generated from field: google.protobuf.Timestamp cleaned_at = 12;
+   */
+  cleanedAt?: Timestamp | undefined;
+};
+
+/**
+ * Describes the message coc.v1.Worktree.
+ * Use `create(WorktreeSchema)` to create a new message.
+ */
+export const WorktreeSchema: GenMessage<Worktree> = /*@__PURE__*/
+  messageDesc(file_coc_v1_git, 38);
 
 /**
  * @generated from message coc.v1.RestoreFileOp
@@ -849,7 +1850,7 @@ export type RestoreFileOp = Message<"coc.v1.RestoreFileOp"> & {
  * Use `create(RestoreFileOpSchema)` to create a new message.
  */
 export const RestoreFileOpSchema: GenMessage<RestoreFileOp> = /*@__PURE__*/
-  messageDesc(file_coc_v1_git, 17);
+  messageDesc(file_coc_v1_git, 39);
 
 /**
  * @generated from message coc.v1.Empty
@@ -862,7 +1863,7 @@ export type Empty = Message<"coc.v1.Empty"> & {
  * Use `create(EmptySchema)` to create a new message.
  */
 export const EmptySchema: GenMessage<Empty> = /*@__PURE__*/
-  messageDesc(file_coc_v1_git, 18);
+  messageDesc(file_coc_v1_git, 40);
 
 /**
  * @generated from message coc.v1.Paths
@@ -879,7 +1880,7 @@ export type Paths = Message<"coc.v1.Paths"> & {
  * Use `create(PathsSchema)` to create a new message.
  */
 export const PathsSchema: GenMessage<Paths> = /*@__PURE__*/
-  messageDesc(file_coc_v1_git, 19);
+  messageDesc(file_coc_v1_git, 41);
 
 /**
  * @generated from message coc.v1.ChangeRow
@@ -913,7 +1914,7 @@ export type ChangeRow = Message<"coc.v1.ChangeRow"> & {
  * Use `create(ChangeRowSchema)` to create a new message.
  */
 export const ChangeRowSchema: GenMessage<ChangeRow> = /*@__PURE__*/
-  messageDesc(file_coc_v1_git, 20);
+  messageDesc(file_coc_v1_git, 42);
 
 /**
  * @generated from message coc.v1.RevertChange
@@ -942,7 +1943,7 @@ export type RevertChange = Message<"coc.v1.RevertChange"> & {
  * Use `create(RevertChangeSchema)` to create a new message.
  */
 export const RevertChangeSchema: GenMessage<RevertChange> = /*@__PURE__*/
-  messageDesc(file_coc_v1_git, 21);
+  messageDesc(file_coc_v1_git, 43);
 
 /**
  * @generated from message coc.v1.CommitOp
@@ -966,7 +1967,7 @@ export type CommitOp = Message<"coc.v1.CommitOp"> & {
  * Use `create(CommitOpSchema)` to create a new message.
  */
 export const CommitOpSchema: GenMessage<CommitOp> = /*@__PURE__*/
-  messageDesc(file_coc_v1_git, 22);
+  messageDesc(file_coc_v1_git, 44);
 
 /**
  * @generated from message coc.v1.AmendOp
@@ -988,7 +1989,7 @@ export type AmendOp = Message<"coc.v1.AmendOp"> & {
  * Use `create(AmendOpSchema)` to create a new message.
  */
 export const AmendOpSchema: GenMessage<AmendOp> = /*@__PURE__*/
-  messageDesc(file_coc_v1_git, 23);
+  messageDesc(file_coc_v1_git, 45);
 
 /**
  * @generated from message coc.v1.BranchCreate
@@ -1010,7 +2011,7 @@ export type BranchCreate = Message<"coc.v1.BranchCreate"> & {
  * Use `create(BranchCreateSchema)` to create a new message.
  */
 export const BranchCreateSchema: GenMessage<BranchCreate> = /*@__PURE__*/
-  messageDesc(file_coc_v1_git, 24);
+  messageDesc(file_coc_v1_git, 46);
 
 /**
  * @generated from message coc.v1.BranchRename
@@ -1032,7 +2033,7 @@ export type BranchRename = Message<"coc.v1.BranchRename"> & {
  * Use `create(BranchRenameSchema)` to create a new message.
  */
 export const BranchRenameSchema: GenMessage<BranchRename> = /*@__PURE__*/
-  messageDesc(file_coc_v1_git, 25);
+  messageDesc(file_coc_v1_git, 47);
 
 /**
  * @generated from message coc.v1.BranchDelete
@@ -1054,7 +2055,7 @@ export type BranchDelete = Message<"coc.v1.BranchDelete"> & {
  * Use `create(BranchDeleteSchema)` to create a new message.
  */
 export const BranchDeleteSchema: GenMessage<BranchDelete> = /*@__PURE__*/
-  messageDesc(file_coc_v1_git, 26);
+  messageDesc(file_coc_v1_git, 48);
 
 /**
  * @generated from message coc.v1.FetchOp
@@ -1078,7 +2079,7 @@ export type FetchOp = Message<"coc.v1.FetchOp"> & {
  * Use `create(FetchOpSchema)` to create a new message.
  */
 export const FetchOpSchema: GenMessage<FetchOp> = /*@__PURE__*/
-  messageDesc(file_coc_v1_git, 27);
+  messageDesc(file_coc_v1_git, 49);
 
 /**
  * @generated from message coc.v1.PullOp
@@ -1100,7 +2101,7 @@ export type PullOp = Message<"coc.v1.PullOp"> & {
  * Use `create(PullOpSchema)` to create a new message.
  */
 export const PullOpSchema: GenMessage<PullOp> = /*@__PURE__*/
-  messageDesc(file_coc_v1_git, 28);
+  messageDesc(file_coc_v1_git, 50);
 
 /**
  * @generated from message coc.v1.PushOp
@@ -1124,7 +2125,7 @@ export type PushOp = Message<"coc.v1.PushOp"> & {
  * Use `create(PushOpSchema)` to create a new message.
  */
 export const PushOpSchema: GenMessage<PushOp> = /*@__PURE__*/
-  messageDesc(file_coc_v1_git, 29);
+  messageDesc(file_coc_v1_git, 51);
 
 /**
  * @generated from message coc.v1.StashOp
@@ -1141,7 +2142,7 @@ export type StashOp = Message<"coc.v1.StashOp"> & {
  * Use `create(StashOpSchema)` to create a new message.
  */
 export const StashOpSchema: GenMessage<StashOp> = /*@__PURE__*/
-  messageDesc(file_coc_v1_git, 30);
+  messageDesc(file_coc_v1_git, 52);
 
 /**
  * @generated from message coc.v1.ResetOp
@@ -1165,7 +2166,7 @@ export type ResetOp = Message<"coc.v1.ResetOp"> & {
  * Use `create(ResetOpSchema)` to create a new message.
  */
 export const ResetOpSchema: GenMessage<ResetOp> = /*@__PURE__*/
-  messageDesc(file_coc_v1_git, 31);
+  messageDesc(file_coc_v1_git, 53);
 
 /**
  * @generated from message coc.v1.CherryPickOp
@@ -1191,7 +2192,7 @@ export type CherryPickOp = Message<"coc.v1.CherryPickOp"> & {
  * Use `create(CherryPickOpSchema)` to create a new message.
  */
 export const CherryPickOpSchema: GenMessage<CherryPickOp> = /*@__PURE__*/
-  messageDesc(file_coc_v1_git, 32);
+  messageDesc(file_coc_v1_git, 54);
 
 /**
  * @generated from message coc.v1.RewordOp
@@ -1213,7 +2214,7 @@ export type RewordOp = Message<"coc.v1.RewordOp"> & {
  * Use `create(RewordOpSchema)` to create a new message.
  */
 export const RewordOpSchema: GenMessage<RewordOp> = /*@__PURE__*/
-  messageDesc(file_coc_v1_git, 33);
+  messageDesc(file_coc_v1_git, 55);
 
 /**
  * @generated from message coc.v1.RunResponse
@@ -1327,6 +2328,67 @@ export type RunResponse = Message<"coc.v1.RunResponse"> & {
    * @generated from field: double mtime_ms = 17;
    */
   mtimeMs: number;
+
+  /**
+   * rebase_reorder: the queue task doing the reorder.
+   *
+   * @generated from field: string task_id = 18;
+   */
+  taskId: string;
+
+  /**
+   * apply_patch: the target's changes were stashed first.
+   *
+   * @generated from field: bool stashed = 19;
+   */
+  stashed: boolean;
+
+  /**
+   * apply_patch: commits that landed (all, or those before a conflict).
+   *
+   * @generated from field: int32 applied_count = 20;
+   */
+  appliedCount: number;
+
+  /**
+   * A dirty tree refused the op (apply_patch without stash).
+   *
+   * @generated from field: bool dirty = 21;
+   */
+  dirty: boolean;
+
+  /**
+   * Machine-readable refusal: "repo-mismatch" (apply_patch from another repo).
+   *
+   * @generated from field: string code = 22;
+   */
+  code: string;
+
+  /**
+   * generate_message: the message.
+   *
+   * @generated from field: string generated_message = 23;
+   */
+  generatedMessage: string;
+
+  /**
+   * bind_chat, rebind_chat: the bound chat; fresh_chat: the archived one.
+   *
+   * @generated from field: string chat_id = 24;
+   */
+  chatId: string;
+
+  /**
+   * remove_worktree: the record after removal; already_removed when it was.
+   *
+   * @generated from field: coc.v1.Worktree worktree = 25;
+   */
+  worktree?: Worktree | undefined;
+
+  /**
+   * @generated from field: bool already_removed = 26;
+   */
+  alreadyRemoved: boolean;
 };
 
 /**
@@ -1334,7 +2396,7 @@ export type RunResponse = Message<"coc.v1.RunResponse"> & {
  * Use `create(RunResponseSchema)` to create a new message.
  */
 export const RunResponseSchema: GenMessage<RunResponse> = /*@__PURE__*/
-  messageDesc(file_coc_v1_git, 34);
+  messageDesc(file_coc_v1_git, 56);
 
 /**
  * @generated from enum coc.v1.FileStatus
@@ -1419,6 +2481,38 @@ export const ChangeStageSchema: GenEnum<ChangeStage> = /*@__PURE__*/
   enumDesc(file_coc_v1_git, 1);
 
 /**
+ * Which base Compare and a compare Diff measure the current branch against.
+ *
+ * @generated from enum coc.v1.CompareBase
+ */
+export enum CompareBase {
+  /**
+   * @generated from enum value: COMPARE_BASE_UNSPECIFIED = 0;
+   */
+  UNSPECIFIED = 0,
+
+  /**
+   * The repo's default branch (origin/HEAD, main, master).
+   *
+   * @generated from enum value: COMPARE_BASE_DEFAULT_BRANCH = 1;
+   */
+  DEFAULT_BRANCH = 1,
+
+  /**
+   * The branch's upstream: only the unpushed commits.
+   *
+   * @generated from enum value: COMPARE_BASE_UPSTREAM = 2;
+   */
+  UPSTREAM = 2,
+}
+
+/**
+ * Describes the enum coc.v1.CompareBase.
+ */
+export const CompareBaseSchema: GenEnum<CompareBase> = /*@__PURE__*/
+  enumDesc(file_coc_v1_git, 2);
+
+/**
  * @generated from enum coc.v1.ResetMode
  */
 export enum ResetMode {
@@ -1447,7 +2541,7 @@ export enum ResetMode {
  * Describes the enum coc.v1.ResetMode.
  */
 export const ResetModeSchema: GenEnum<ResetMode> = /*@__PURE__*/
-  enumDesc(file_coc_v1_git, 2);
+  enumDesc(file_coc_v1_git, 3);
 
 /**
  * GitService is git on a repo: its status, history, changes, branches, and
@@ -1503,12 +2597,43 @@ export const GitService: GenService<{
     output: typeof GetCommitResponseSchema;
   },
   /**
+   * Compare is the current branch against a base: its commits and files.
+   *
+   * @generated from rpc coc.v1.GitService.Compare
+   */
+  compare: {
+    methodKind: "unary";
+    input: typeof CompareRequestSchema;
+    output: typeof CompareResponseSchema;
+  },
+  /**
+   * Blame is the commit that last changed each line of a file at HEAD.
+   *
+   * @generated from rpc coc.v1.GitService.Blame
+   */
+  blame: {
+    methodKind: "unary";
+    input: typeof BlameRequestSchema;
+    output: typeof BlameResponseSchema;
+  },
+  /**
    * @generated from rpc coc.v1.GitService.ListBranches
    */
   listBranches: {
     methodKind: "unary";
     input: typeof ListBranchesRequestSchema;
     output: typeof ListBranchesResponseSchema;
+  },
+  /**
+   * GetOperation is a background git job (pull, rebase, reword, ...) that a
+   * Run answered with job_id, or the latest one of a kind.
+   *
+   * @generated from rpc coc.v1.GitService.GetOperation
+   */
+  getOperation: {
+    methodKind: "unary";
+    input: typeof GetOperationRequestSchema;
+    output: typeof GetOperationResponseSchema;
   },
   /**
    * ReadRevision is one file's text at a commit.
@@ -1519,6 +2644,28 @@ export const GitService: GenService<{
     methodKind: "unary";
     input: typeof ReadRevisionRequestSchema;
     output: typeof ReadRevisionResponseSchema;
+  },
+  /**
+   * ExportPatch is commits as one format-patch mailbox, oldest first, with the
+   * repo identity Run{apply_patch} on another clone checks.
+   *
+   * @generated from rpc coc.v1.GitService.ExportPatch
+   */
+  exportPatch: {
+    methodKind: "unary";
+    input: typeof ExportPatchRequestSchema;
+    output: typeof ExportPatchResponseSchema;
+  },
+  /**
+   * ListWorktrees is the worktrees CoC created for a repo, newest first
+   * (empty while git worktree execution is off).
+   *
+   * @generated from rpc coc.v1.GitService.ListWorktrees
+   */
+  listWorktrees: {
+    methodKind: "unary";
+    input: typeof ListWorktreesRequestSchema;
+    output: typeof ListWorktreesResponseSchema;
   },
   /**
    * Run does one git write. A failed git command answers success=false with

@@ -24,6 +24,7 @@ import type { GitCommitItem } from '../commits/CommitList';
 import { knownCommitFor } from './knownCommit';
 import { selectedHashesOf } from './selectionModel';
 import type { HunkTarget, PersistedGitView, RightPanelView, WorkingTreeStage } from './types';
+import { gitApi } from '../../../api/git';
 
 /** A 7–40 char hex string is the only thing worth sending to `getCommit`. */
 const SHA_PATTERN = /^[0-9a-f]{7,40}$/i;
@@ -233,7 +234,7 @@ export function useRepoGitSelection({
         const isCurrent = () => lookupGenerationRef.current === generation;
         setCommitLookupLoading(true);
         setCommitLookupError(null);
-        return cloneClient.git.getCommit(workspaceId, sha)
+        return gitApi(cloneClient).getCommit(workspaceId, sha)
             .then(result => {
                 if (!isCurrent()) return;
                 const commit = toCommitItem(result);
@@ -284,7 +285,7 @@ export function useRepoGitSelection({
                 return;
             }
             const generation = lookupGenerationRef.current += 1;
-            cloneClient.git.getCommit(workspaceId, hash)
+            gitApi(cloneClient).getCommit(workspaceId, hash)
                 .then(result => {
                     if (lookupGenerationRef.current !== generation || viewRef.current) return;
                     const commit = toCommitItem(result);

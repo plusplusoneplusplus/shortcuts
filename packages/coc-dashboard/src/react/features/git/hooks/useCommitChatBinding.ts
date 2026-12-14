@@ -2,6 +2,7 @@ import { useState, useEffect, useCallback, useRef } from 'react';
 import { getCocClientForWorkspace } from '../../../repos/cloneRegistry';
 import { isQueueProcessId, toTaskId } from '../../../utils/queue-process-id';
 import type { AttachmentPayload } from '../../../types/attachments';
+import { gitApi } from '../../../api/git';
 
 export interface UseCommitChatBindingOptions {
     workspaceId: string;
@@ -74,7 +75,7 @@ export function useCommitChatBinding(opts: UseCommitChatBindingOptions): UseComm
         setTaskId(null);
         setStartingFresh(false);
 
-        getCocClientForWorkspace(workspaceId).git.getCommitChatBinding(workspaceId, commitHash)
+        gitApi(getCocClientForWorkspace(workspaceId)).getCommitChatBinding(workspaceId, commitHash)
             .then(data => { if (!cancelled) setTaskId(data.taskId); })
             .catch(err => {
                 if (cancelled) return;
@@ -119,7 +120,7 @@ export function useCommitChatBinding(opts: UseCommitChatBindingOptions): UseComm
             const newTaskId = res.task?.id ?? (res as { id?: string }).id;
             if (!newTaskId) throw new Error('Failed to create commit chat task');
 
-            await getCocClientForWorkspace(workspaceId).git.createCommitChatBinding(workspaceId, commitHash, newTaskId);
+            await gitApi(getCocClientForWorkspace(workspaceId)).createCommitChatBinding(workspaceId, commitHash, newTaskId);
 
             if (isCurrentRequest(requestedWorkspaceId, requestedCommitHash)) {
                 setError(null);
@@ -143,7 +144,7 @@ export function useCommitChatBinding(opts: UseCommitChatBindingOptions): UseComm
             setError(null);
         }
         try {
-            await getCocClientForWorkspace(workspaceId).git.startFreshCommitChat(workspaceId, commitHash);
+            await gitApi(getCocClientForWorkspace(workspaceId)).startFreshCommitChat(workspaceId, commitHash);
             if (isCurrentRequest(requestedWorkspaceId, requestedCommitHash)) {
                 setTaskId(null);
                 setError(null);
@@ -184,8 +185,8 @@ export function useCommitChatBinding(opts: UseCommitChatBindingOptions): UseComm
             setError(null);
         }
         try {
-            await getCocClientForWorkspace(requestedWorkspaceId)
-                .git.createCommitChatBinding(requestedWorkspaceId, requestedCommitHash, nextTaskId);
+            await gitApi(getCocClientForWorkspace(requestedWorkspaceId))
+                .createCommitChatBinding(requestedWorkspaceId, requestedCommitHash, nextTaskId);
             return true;
         } catch (err: any) {
             if (isCurrentRequest(requestedWorkspaceId, requestedCommitHash)) {

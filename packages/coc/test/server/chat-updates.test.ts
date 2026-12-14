@@ -2,12 +2,12 @@
  * createChatUpdates().move — the copy-and-archive move behind
  * ChatService.UpdateChat's project_id (pin, archive, resolve and folder are
  * covered end to end through the RPC in pin-archive-handler and
- * chat-folder-handler tests).
+ * chat-folders-rpc tests).
  */
 
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { createChatUpdates, ChatUpdateError, type ChatUpdateStore } from '../../src/server/processes/chat-updates';
-import type { ChatFolderGroupStore } from '../../src/server/processes/chat-folder-handler';
+import type { ChatFolderGroupStore } from '../../src/server/processes/chat-folders';
 import { createMockProcessStore, type MockProcessStore } from './helpers/mock-process-store';
 
 describe('createChatUpdates().move', () => {

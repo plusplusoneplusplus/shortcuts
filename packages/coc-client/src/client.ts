@@ -1,4 +1,4 @@
-import { AdminClient, ArtifactsClient, CanvasesClient, ExplorerClient, GitClient, LanguageServersClient, MemoryClient, NotesClient, PreferencesClient, ProcessesClient, PullRequestsClient, QueueClient, SchedulesClient, SeenStateClient, ServersClient, SyncClient, TasksClient, WorkItemsClient, WorkspacesClient } from './domains';
+import { AdminClient, ArtifactsClient, CanvasesClient, ExplorerClient, GitClient, LanguageServersClient, MemoryClient, NotesClient, PreferencesClient, ProcessesClient, PullRequestsClient, QueueClient, SchedulesClient, ServersClient, SyncClient, TasksClient, WorkItemsClient, WorkspacesClient } from './domains';
 import { HttpTransport, normalizeOptions } from './http';
 import { EventsClient } from './realtime';
 import type { CocClientOptions, CocRequestOptions, NormalizedCocClientOptions } from './types';
@@ -18,7 +18,6 @@ export class CocClient {
   readonly pullRequests: PullRequestsClient;
   readonly queue: QueueClient;
   readonly schedules: SchedulesClient;
-  readonly seenState: SeenStateClient;
   readonly servers: ServersClient;
   readonly tasks: TasksClient;
   readonly workItems: WorkItemsClient;
@@ -45,7 +44,6 @@ export class CocClient {
     this.pullRequests = new PullRequestsClient(this.transport, this.options);
     this.queue = new QueueClient(this.transport);
     this.schedules = new SchedulesClient(this.transport);
-    this.seenState = new SeenStateClient(this.transport);
     this.servers = new ServersClient(this.transport);
     this.tasks = new TasksClient(this.transport);
     this.workItems = new WorkItemsClient(this.transport);

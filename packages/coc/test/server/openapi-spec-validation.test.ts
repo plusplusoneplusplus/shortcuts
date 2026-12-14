@@ -81,12 +81,12 @@ describe('OpenAPI spec validation', () => {
     expect(pathCount).toBeGreaterThanOrEqual(20);
   });
 
-  it('has at least 29 documented operations', () => {
+  it('has at least 20 documented operations', () => {
     let count = 0;
     for (const _ of walkOperations(rawSpec.paths)) {
       count++;
     }
-    expect(count).toBeGreaterThanOrEqual(29);
+    expect(count).toBeGreaterThanOrEqual(20);
   });
 
   it('all operations have an operationId', () => {
