@@ -142,21 +142,6 @@ describe('createCommitDiffSource', () => {
         expect(source.cacheKey).toBe('commit:abc1234def5678');
     });
 
-    it('classificationKey is set with type commit, repoId = workspaceId, identifier = hash', () => {
-        const source = createCommitDiffSource(ws, hash);
-        expect(source.classificationKey).toEqual({
-            type: 'commit',
-            repoId: 'ws1',
-            identifier: 'abc1234def5678',
-        });
-    });
-
-    it('classificationKey.identifier matches the full hash', () => {
-        const longHash = 'abcdef1234567890abcdef1234567890abcdef12';
-        const source = createCommitDiffSource(ws, longHash);
-        expect(source.classificationKey?.identifier).toBe(longHash);
-    });
-
     it('loads paired content through the workspace client on every call', async () => {
         const firstLoader = vi.fn().mockResolvedValue(fileContent);
         const secondLoader = vi.fn().mockResolvedValue(fileContent);
@@ -485,37 +470,6 @@ describe('createPrDiffSource', () => {
     it('files uses provided array', () => {
         const source = createPrDiffSource(ws, repoId, prId, { originId, files: ['a.ts', 'b.ts'] });
         expect(source.files).toEqual(['a.ts', 'b.ts']);
-    });
-
-    it('classificationKey is set when headSha provided', () => {
-        const source = createPrDiffSource(ws, repoId, prId, { originId, headSha: 'abc123' });
-        expect(source.classificationKey).toEqual({
-            type: 'pr',
-            repoId: 'repo1',
-            originId: 'gh_owner_repo',
-            workspaceId: 'ws1',
-            identifier: '42:abc123',
-        });
-    });
-
-    it('classificationKey carries origin metadata when originId is provided', () => {
-        const source = createPrDiffSource(ws, repoId, prId, {
-            originId: 'gh_owner_repo',
-            headSha: 'abc123',
-        });
-
-        expect(source.classificationKey).toEqual({
-            type: 'pr',
-            repoId: 'repo1',
-            originId: 'gh_owner_repo',
-            workspaceId: 'ws1',
-            identifier: '42:abc123',
-        });
-    });
-
-    it('classificationKey is undefined when headSha not provided', () => {
-        const source = createPrDiffSource(ws, repoId, prId, { originId });
-        expect(source.classificationKey).toBeUndefined();
     });
 
     it('encodes special characters in URL', () => {

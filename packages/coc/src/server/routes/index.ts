@@ -69,7 +69,6 @@ import { registerInstructionRoutes } from '../skills/instruction-handler';
 import { registerProviderRoutes } from '../providers/provider-routes';
 import { registerAccountsRoutes } from '../accounts/accounts-routes';
 import { registerPrRoutes, warmPullRequestWorkspaceCache, type PullRequestActions } from '../repos/pr-routes';
-import { registerGenericClassificationRoutes } from '../repos/generic-classification-handler';
 import { registerLogsRoutes } from '../logging/logs-routes';
 import { RepoTreeService } from '../repos/tree-service';
 import { registerFreshChatTerminalRoutes } from '../processes/process-resume-handler';
@@ -631,16 +630,6 @@ export function registerAllRoutes(routes: Route[], opts: RegisterRoutesOptions):
     registerRepoRoutes(routes, dataDir, repoTreeService, undefined, () =>
         (opts.runtimeConfigService?.config ?? opts.resolvedConfig)?.features?.explorerDelete !== false);
     const pullRequestActions = registerPrRoutes(routes, dataDir, repoTreeService, store);
-    // Focused-diff classification routes — always registered so the feature
-    // can be toggled live via admin config. The SPA gates the UI based on
-    // runtime config; having the routes present when disabled is harmless.
-    registerGenericClassificationRoutes(routes, {
-        dataDir,
-        store,
-        bridge,
-        repoTreeService,
-        prepareTaskForEnqueue: prepareEnqueueTask,
-    });
     const remoteServerRuntime = registerRemoteServerRoutes(routes, {
         store: opts.remoteServerStore ?? new RemoteServerStore(store.getDatabase(), dataDir),
         connector: opts.remoteServerConnector ?? new DevTunnelConnector(),

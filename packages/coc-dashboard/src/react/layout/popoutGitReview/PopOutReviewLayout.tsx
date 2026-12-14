@@ -4,15 +4,13 @@
  *
  * Review-type specifics stay in the adapters: they hand in the diff renderer,
  * the "nothing selected" overview, and the chat side panel. Everything the
- * rail needs — classification dimming/badges, priority sort and navigation,
- * reviewed/visited state — is derived from the shared review model here so it
+ * rail needs — reviewed/visited state — is derived from the shared review model here so it
  * cannot diverge between commit, PR, and branch-range.
  */
 
 import { useRef, type ReactNode } from 'react';
 import { PopOutFilePanel } from '../../features/git/diff/PopOutFilePanel';
 import type { FileChange } from '../../features/git/diff/FileTree';
-import type { UseClassificationReturn } from '../../features/git/diff/useClassification';
 import type { UsePrReviewProgressReturn } from '../../features/git/diff/usePrReviewProgress';
 import type { PopOutReviewModel } from './usePopOutReviewModel';
 import type { ReviewContentSearchPanelProps } from '../../features/git/diff/ReviewContentSearchPanel';
@@ -26,7 +24,6 @@ export interface PopOutReviewLayoutProps {
     files: FileChange[];
     model: PopOutReviewModel;
     progress?: UsePrReviewProgressReturn;
-    classification?: UseClassificationReturn;
     fileCommentMap?: Map<string, number>;
     /** Diff surface for the selected file. */
     renderDiff: (filePath: string) => ReactNode;
@@ -41,13 +38,11 @@ export function PopOutReviewLayout({
     files,
     model,
     progress,
-    classification,
     fileCommentMap,
     renderDiff,
     overview,
     chatSidePanel,
 }: PopOutReviewLayoutProps) {
-    const classifyReady = model.classifyReady;
     const rootRef = useRef<HTMLDivElement>(null);
     const canSearch = useDiffContentSearchEnabled() && !!contentSearch;
     useReviewContentSearchShortcut(rootRef, canSearch, () => rootRef.current?.dispatchEvent(new Event(REVIEW_SEARCH_OPEN_EVENT)));
@@ -64,18 +59,8 @@ export function PopOutReviewLayout({
                 selectedFilePath={model.selectedFilePath}
                 onFileSelect={model.handleFileSelect}
                 fileCommentMap={fileCommentMap}
-                isFileDimmed={classifyReady ? classification?.isFileDimmed : undefined}
-                getFileBadge={classifyReady ? classification?.getFileBadge : undefined}
-                prioritySort={model.prioritySort}
-                onTogglePrioritySort={classifyReady ? model.handleTogglePrioritySort : undefined}
-                activeFilters={classifyReady ? classification?.state.activeFilters : undefined}
-                onShowAll={classifyReady ? model.handleShowAll : undefined}
                 reviewedFiles={progress?.state.reviewedFiles}
                 visitedFiles={progress?.state.visitedFiles}
-                onPrevPriorityFile={classifyReady ? model.handlePrevPriority : undefined}
-                onNextPriorityFile={classifyReady ? model.handleNextPriority : undefined}
-                prevPriorityDisabled={model.priorityNav.prevPath === null}
-                nextPriorityDisabled={model.priorityNav.nextPath === null}
             />
             <div className="flex-1 min-w-0 overflow-hidden">
                 {model.selectedFilePath ? renderDiff(model.selectedFilePath) : overview}

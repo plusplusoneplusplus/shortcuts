@@ -60,7 +60,7 @@ import {
     resolveFirstTurnDirectiveMode,
 } from './chat-mode-directive';
 import type { AutoProviderResolutionResult } from '@plusplusoneplusplus/coc-client';
-import type { ChatPayload, ChatProvider, PrClassificationPayload } from '../tasks/task-types';
+import type { ChatPayload, ChatProvider } from '../tasks/task-types';
 import { isAutoProviderRoutingRequested } from '../tasks/auto-provider-routing';
 import {
     extractPrompt,
@@ -78,7 +78,6 @@ import {
     isChatFollowUp,
     isChatPayload,
     isDreamRunPayload,
-    isPrClassificationPayload,
     isRunScriptPayload,
     hasNoteChatContext,
     isRalphMode,
@@ -682,19 +681,12 @@ export class ProcessLifecycleRunner extends BaseExecutor {
         const styleBlock = buildChatStyleBlock(taskChatStyle);
         const injectChatStyle = styleBlock !== undefined;
         const prompt = injectChatStyle ? prependChatStyleBlock(rawPrompt, taskChatStyle) : rawPrompt;
-        // pr-classification tasks always run read-only ask mode (see
-        // ClassificationExecutor). Record it explicitly so UI surfaces don't
-        // fall back to labelling a mode-less classification process 'autopilot'.
         const normalizedPayloadMode = isChatPayload(task.payload)
             ? normalizeChatMode(payload?.mode)
-            : isPrClassificationPayload(task.payload)
-                ? 'ask'
-                : undefined;
+            : undefined;
         const selectedSkills = isChatPayload(task.payload)
             ? (task.payload as ChatPayload).context?.skills
-            : isPrClassificationPayload(task.payload)
-                ? (task.payload as unknown as PrClassificationPayload).skills
-                : undefined;
+            : undefined;
         // The style block stays the outermost prefix of the stored user message
         // so the chat bubble opens with it (AC-05), even when a skills directive
         // is also present.

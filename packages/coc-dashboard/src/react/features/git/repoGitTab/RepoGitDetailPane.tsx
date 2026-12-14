@@ -69,14 +69,13 @@ export interface RepoGitDetailPaneProps {
     onWorkingTreeFileSaved?: () => void;
     onAllBranchCommentsClick: () => void;
     onBranchAskAI: (mode: 'ask' | 'task') => void;
-    onCommitClassified: () => void;
 }
 
 export function RepoGitDetailPane({
     workspaceId, attachmentDestinationId, sourceWorkspaceName, view, commits, commitsLoading, commitsError, onRefreshCommits, onSelectCommit, onSelectBranchRange, onSelectWorkingChanges, unpushedCount, commitsUpstream, branchRangeData, branchRangeFiles,
     baseMode, onBaseModeChange, repoRoot, hunkTarget, onBranchFileSelect,
     onNavigateToBranchFile, onNavigateToCommitFile, onNavigateToWorkingTreeFile,
-    onWorkingTreeFileMissing, onDetailDirtyChange, onDetailRegisterSave, workingChangesRefreshKey, onWorkingTreeFileSaved, onAllBranchCommentsClick, onBranchAskAI, onCommitClassified,
+    onWorkingTreeFileMissing, onDetailDirtyChange, onDetailRegisterSave, workingChangesRefreshKey, onWorkingTreeFileSaved, onAllBranchCommentsClick, onBranchAskAI,
 }: RepoGitDetailPaneProps) {
     // One switcher for every review header, so a commit, the branch range and
     // uncommitted changes can always reach each other.
@@ -100,7 +99,6 @@ export function RepoGitDetailPane({
             filePath={view.type === 'commit-file' ? view.filePath : undefined}
             hunkTarget={hunkTarget}
             onNavigateToCommitFile={onNavigateToCommitFile}
-            onCommitClassified={onCommitClassified}
             commitPicker={switcher}
         />;
     }
@@ -221,7 +219,7 @@ function pickerViews(
 
 /** Only workspace/commit changes replace the host and its conversation. */
 function CommitReviewDetail({ workspaceId, attachmentDestinationId, hash, commit, filePath,
-    hunkTarget, onNavigateToCommitFile, onCommitClassified, commitPicker }: {
+    hunkTarget, onNavigateToCommitFile, commitPicker }: {
     workspaceId: string;
     attachmentDestinationId?: string;
     hash: string;
@@ -229,7 +227,6 @@ function CommitReviewDetail({ workspaceId, attachmentDestinationId, hash, commit
     filePath?: string;
     hunkTarget?: HunkTarget;
     onNavigateToCommitFile: RepoGitDetailPaneProps['onNavigateToCommitFile'];
-    onCommitClassified: RepoGitDetailPaneProps['onCommitClassified'];
     commitPicker?: CommitDetailProps['commitPicker'];
 }) {
     const chat = useCommitChatPresentation({ workspaceId, commitHash: hash });
@@ -237,7 +234,7 @@ function CommitReviewDetail({ workspaceId, attachmentDestinationId, hash, commit
         <div className="flex min-w-0 flex-1 flex-col">
             <CommitDetail
                 workspaceId={workspaceId} attachmentDestinationId={attachmentDestinationId}
-                hash={hash} commit={commit} reviewChat={chat} onClassified={onCommitClassified}
+                hash={hash} commit={commit} reviewChat={chat}
                 scrollToFilePath={filePath}
                 onNavigateToFile={(path, target) => onNavigateToCommitFile(hash, path, target)}
                 initialHunkTarget={hunkTarget}

@@ -64,7 +64,6 @@ describe('loadRuntimeConfig', () => {
                     kustoEnabled: true,
                     excalidrawEnabled: false,
                     mcpOauthEnabled: false,
-                    focusedDiffEnabled: false,
                     commitChatLensEnabled: true,
                 },
                 hostname: 'test-host',
@@ -211,7 +210,6 @@ describe('loadRuntimeConfig', () => {
                     cronEnabled: false,
                     excalidrawEnabled: false,
                     mcpOauthEnabled: false,
-                    focusedDiffEnabled: false,
                 },
             }),
         } as Response);
@@ -241,7 +239,6 @@ describe('loadRuntimeConfig', () => {
                     cronEnabled: false,
                     excalidrawEnabled: false,
                     mcpOauthEnabled: false,
-                    focusedDiffEnabled: false,
                 },
             }),
         } as Response);
@@ -273,7 +270,6 @@ describe('loadRuntimeConfig', () => {
                     cronEnabled: true,
                     excalidrawEnabled: false,
                     mcpOauthEnabled: false,
-                    focusedDiffEnabled: false,
                 },
             }),
         } as Response);

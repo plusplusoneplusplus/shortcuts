@@ -39,7 +39,7 @@ import type { DiffSelectionDragSource } from './diffSelectionContext';
 import type { DiffCommentSelection, DiffComment } from '../../../../comments/diff-comment-types';
 import { MonacoFileDiffViewer, type MonacoFileDiffViewerHandle } from './MonacoFileDiffViewer';
 import type { DiffEditorFactory } from './monacoDiffEditorAdapter';
-import { resolveDiffEngineSelection, type DiffContentLoadState, type DiffEngineResolution } from './diffEngineResolution';
+import { resolveDiffEngineSelection, type DiffContentLoadState } from './diffEngineResolution';
 import { DiffEngineFallbackBanner } from './DiffEngineFallbackBanner';
 import { useUnifiedPanelHost } from '../../repo-detail/unified-right-panel/unifiedPanelHost';
 import { openUnifiedPanelTab } from '../../repo-detail/unified-right-panel/unifiedPanelOpen';
@@ -90,13 +90,6 @@ export interface FileDiffPanelProps {
     isReviewed?: boolean;
     onToggleReviewed?: () => void;
     /**
-     * Optional classification props (AC-02). Forwarded to the unified diff
-     * viewer so filtered-out hunks render as compact summary rows instead
-     * of disappearing.
-     */
-    getHunkClassification?: (filePath: string, hunkIndex: number) => import('@plusplusoneplusplus/coc-client').HunkClassification | undefined;
-    hunkActiveFilters?: Set<import('@plusplusoneplusplus/coc-client').HunkCategory>;
-    /**
      * Extra controls rendered in the right-hand button group of the sticky
      * header (e.g. the inline PR Files tab's "Pop out" button). Omitting it
      * leaves the header markup unchanged.
@@ -105,7 +98,6 @@ export interface FileDiffPanelProps {
     /** Monaco diff editor factory; wiring tests pass an owned adapter. */
     createDiffEditor?: DiffEditorFactory;
     focusComment?: DiffComment | null;
-    onDiffEngineChange?: (engine: DiffEngineResolution['engine']) => void;
 }
 
 /** A spot in one file of this review: a jump target or a back origin. */
@@ -135,11 +127,8 @@ export function FileDiffPanel({
     showChatToggle = true,
     isReviewed,
     onToggleReviewed,
-    getHunkClassification,
-    hunkActiveFilters,
     headerActions,
     createDiffEditor,
-    onDiffEngineChange,
     reviewChat,
     focusComment,
 }: FileDiffPanelProps) {
@@ -240,9 +229,6 @@ export function FileDiffPanel({
         searchLayoutTargetRef.current = searchTarget;
         if (searchTarget?.side === 'old') setViewMode('split');
     }, [searchTarget, showEditor, setViewMode]);
-    useEffect(() => {
-        onDiffEngineChange?.(engineSelection.engine);
-    }, [onDiffEngineChange, engineSelection.engine]);
 
     // ── UI state ──
     const [sidebarOpen, setSidebarOpen] = useState(false);
@@ -777,9 +763,6 @@ export function FileDiffPanel({
                                     onAskAI={handleAskAIDiff}
                                     onCopyAsContext={handleCopyAsContext}
                                     onCommentClick={handleCommentClick}
-                                    filePath={filePath}
-                                    getHunkClassification={getHunkClassification}
-                                    activeFilters={searchTarget ? undefined : hunkActiveFilters}
                                     matchRangesByLine={classicMatchRanges}
                                     diffSelectionDragSource={diffSelectionDragSource}
                                     data-testid="file-diff-content"

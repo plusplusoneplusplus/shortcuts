@@ -1,13 +1,13 @@
 /**
  * CommitRowBadges — the right-hand mini-flag cluster on a commit row:
- * active comment count, fixup count, merge, unpushed, and classified.
+ * active comment count, fixup count, merge, and unpushed.
  */
 
 import type { GitCommitItem } from './commitListTypes';
 import type { CommitRowViewModel } from './commitRowViewModel';
 
 export function CommitRowBadges({ commit, vm }: { commit: GitCommitItem; vm: CommitRowViewModel }) {
-    const { commentCount, hasFixups, targetGroup, groupColor, isMerge, isUnpushed, isClassified } = vm;
+    const { commentCount, hasFixups, targetGroup, groupColor, isMerge, isUnpushed } = vm;
     return (
         <span className="flex items-center gap-1 flex-shrink-0 self-center">
             {commentCount > 0 && (
@@ -47,16 +47,6 @@ export function CommitRowBadges({ commit, vm }: { commit: GitCommitItem; vm: Com
                     aria-label="Unpushed commit"
                 >
                     ↑
-                </span>
-            )}
-            {isClassified && (
-                <span
-                    className="inline-flex items-center justify-center w-[15px] h-[15px] rounded-full text-[9px] font-semibold border border-[#a7f3d0]/60 bg-[#d1fae5] dark:bg-[#064e3b]/25 text-[#047857] dark:text-[#34d399]"
-                    title="Diff classified"
-                    data-testid={`commit-classified-flag-${commit.shortHash}`}
-                    aria-label="Diff classified"
-                >
-                    ✓
                 </span>
             )}
         </span>

@@ -1074,7 +1074,6 @@ describe('feature toggle settings-tab placement', () => {
         // Voice — its own Admin page
         'voice.enabled': 'voice',
         'voice.engine': 'voice',
-        'features.focusedDiff': 'features',
         'features.adminMachineSwitch': 'features',
         'features.repoGroupExclusiveWriter': 'features',
     };

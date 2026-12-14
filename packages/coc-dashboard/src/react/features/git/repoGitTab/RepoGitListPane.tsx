@@ -99,7 +99,6 @@ export interface RepoGitListPaneProps {
     isMobileSelecting: boolean;
     onMobileSelectingChange: (selecting: boolean) => void;
     onSwipeAction: (action: 'review' | 'ask-ai' | 'more', commitHash: string) => void;
-    classifiedHashes: ReadonlySet<string>;
     onOpenAsPopup: (commit: GitCommitItem) => void;
 
     // Load more
@@ -178,7 +177,6 @@ export function RepoGitListPane(props: RepoGitListPaneProps) {
             isMobileSelecting={props.isMobileSelecting}
             onMobileSelectingChange={props.onMobileSelectingChange}
             onSwipeAction={props.onSwipeAction}
-            classifiedHashes={props.classifiedHashes}
             onDoubleClick={props.onOpenAsPopup}
         />
     );

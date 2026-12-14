@@ -17,7 +17,7 @@ Chat styles: `default`, `human`, `direct`, `terse`, `structured`; invalid style 
 Canonical-origin routes distinguish execution from shared files:
 
 - **Clone-dependent PR/provider and execution routes** require query/body `workspaceId` where noted, selecting a concrete same-origin clone; PR routes also accept `repoId`. Unknown or different-origin selections are rejected.
-- **Origin-file routes** accept optional clone metadata for validation/migration: recent-opened, roster, cached history/suggestions, progress, bindings, classification polling. Fresh-chat resets require a concrete workspace.
+- **Origin-file routes** accept optional clone metadata for validation/migration: recent-opened, progress, bindings. Fresh-chat resets require a concrete workspace.
 
 Caches use canonical origin plus item/PR identity and `headSha` where noted; `force=true` refreshes supported reads.
 
@@ -47,7 +47,7 @@ The API is moving to Protobuf services served with Connect RPC; REST areas are d
 | `coc.v1.DocumentService` | `ListDocuments`, `GetDocument`, `UpdateDocument`, `CreateDocument`, `SearchDocuments`, `DeleteDocument` | Artifacts and notes for the phone viewer/editor (`rpc/document-service.ts`), all through this server's own `/artifacts`, `/canvases` and `/notes` routes over loopback so live updates still fire. Scope: a project (its group workspace), a repo, a chat (artifacts with that `processId`), else global. Ids are opaque (base64url of kind, workspace, artifact id or note path). `revision` is the artifact revision or the note mtime; a stale `base_revision` answers ABORTED. Images and Excalidraw are view-only. `SearchDocuments` matches artifact titles plus notes via `/notes/search` (name hits first, line = 0); `DeleteDocument` deletes notes only (no artifact delete route) |
 | `coc.v1.ScheduleService` | `ListSchedules`, `UpdateSchedule`, `RunSchedule` | Phone view of schedules (`rpc/schedule-service.ts`) over this server's `/api/workspaces/:ws/schedules` routes (loopback). A project lists its group workspace's and member repos' schedules; no project = every workspace. `UpdateSchedule` sets `status` active/paused; `last_run` is the newest history record. Ids are opaque (base64url of workspace and schedule id). Creating and editing stay in the dashboard |
 | `coc.v1.RepoService` | `ListFiles`, `ReadFile`, `FindFiles`, `SearchText`, `GetStatus`, `GetDiff`, `ListCommits`, `GetCommit`, `ListBranches`, `Commit` | Files and Git of one repo workspace (`rpc/repo-service.ts`), all over this server's own `/api/repos/:id/{tree,blob,search,search/content}` and `/api/workspaces/:id/git/...` routes (loopback). Highlights are code-point ranges (`codePointRange`/`codePointRangesOf` in coc-api turn the routes' UTF-16 offsets). An untracked file's diff is built from its text. `ListCommits` pages with an offset token. `Commit` commits the staged changes (all changes when none are staged); push and pull stay in the dashboard |
-| `coc.v1.PullRequestService` | `ListPullRequests`, `GetPullRequest`, `ListPullRequestCommits`, `ListPullRequestChecks`, `ListReviewThreads`, `GetPullRequestDiff`, `SetAutoMerge` | One repo's GitHub/ADO pull requests by number (`rpc/pull-request-service.ts`), over this server's `/api/origins/:origin/pull-requests/...` routes (loopback, `workspaceId` = repo id; `originIdResolver` maps the repo id to its origin id like the routes do). One `PullRequest` message (also `Chat.pull_requests`, now in `pull_request.proto`): lists fill summary fields, `GetPullRequest` adds description, reviewers, mergeability, auto-merge, head/base SHAs. Merged/closed filters and title search read the newest 100 and page in the handler. Classification, roster, suggestions and review progress stay in the dashboard |
+| `coc.v1.PullRequestService` | `ListPullRequests`, `GetPullRequest`, `ListPullRequestCommits`, `ListPullRequestChecks`, `ListReviewThreads`, `GetPullRequestDiff`, `SetAutoMerge` | One repo's GitHub/ADO pull requests by number (`rpc/pull-request-service.ts`), over this server's `/api/origins/:origin/pull-requests/...` routes (loopback, `workspaceId` = repo id; `originIdResolver` maps the repo id to its origin id like the routes do). One `PullRequest` message (also `Chat.pull_requests`, now in `pull_request.proto`): lists fill summary fields, `GetPullRequest` adds description, reviewers, mergeability, auto-merge, head/base SHAs. Merged/closed filters and title search read the newest 100 and page in the handler. Review progress stays in the dashboard |
 | `coc.v1.WorkItemService` | `ListWorkItems`, `GetWorkItem`, `CreateWorkItem`, `UpdateWorkItem`, `DeleteWorkItem`, `RunWorkItem` | A repo's work items (`rpc/work-item-service.ts`) over this server's `/api/workspaces/:repo/work-items/...` routes (loopback). Statuses map 1:1 (`readyToExecute` = READY, `executing` = RUNNING), type `work-item` = TASK. `UpdateWorkItem` takes a field mask and writes fields via PATCH, `plan` via PUT `/plan` (new version), `pinned`/`archived` via `/pin` and `/archive`, then re-reads. `runs` come from `executionHistory`, newest first, `chat_id` = process id (task id while queued). `RunWorkItem` posts `/execute` with the composer `ModelChoice`. AI drafting, plan versions, sync/import, submit-PR and review stay in the dashboard |
 | `coc.v1.SandboxService` | `ListSandboxes`, `GetSandboxCapacity`, `RestoreSandbox`, `AddSandboxRepo`, `CreateSandboxPullRequests`, `DeleteSandbox` | Sandboxes this server hosts (`rpc/sandbox-service.ts`) over `/api/sandboxes/overview`, `/status`, `/:id/restore`, `/:id/repos`, `/:id/pr`, `DELETE /:id?force=true` (loopback). A `Sandbox` is the overview row (who uses it, chats, PRs); mutations re-read it. Creating a sandbox stays with chats |
 | `coc.v1.RemoteServerService` | `ListRemoteServers`, `AddRemoteServer`, `UpdateRemoteServer`, `RemoveRemoteServer`, `TestRemoteServer`, `ConnectRemoteServer`, `DisconnectRemoteServer`, `RestartRemoteServer` | Remote CoC servers (`rpc/remote-server-service.ts`) over `/api/servers...` (loopback). One `address` field is the URL, Dev Tunnel id or SSH host by `kind`; `UpdateRemoteServer` takes a field mask (`label`, `address`, `local_port`). Connect/disconnect re-read the list for the whole record |
@@ -423,7 +423,7 @@ Follows [Origin scoping](#origin-scoping). Detail and subresource TTLs are per o
 
 | Method | Path | Description |
 |--------|------|-------------|
-| GET | `/api/origins/:originId/pull-requests` | Clone-backed list/diff stats; warmed 60-min cache. `scope=team` filters origin roster before pagination; gated Team auto-classification may enqueue missing results |
+| GET | `/api/origins/:originId/pull-requests` | Clone-backed list/diff stats; warmed 60-min cache |
 | GET | `/api/origins/:originId/pull-requests/:prId` | Detail/base/head SHAs, 10-min cache; force refresh invalidates this PR's cached subresources |
 | GET | `/api/origins/:originId/pull-requests/:prId/threads` | Comment threads; cached 10 min |
 | GET | `/api/origins/:originId/pull-requests/:prId/reviewers` | Reviewers; cached 30 min unless `force=true` |
@@ -439,17 +439,6 @@ Follows [Origin scoping](#origin-scoping). Detail and subresource TTLs are per o
 | GET/POST | `/api/origins/:originId/pull-request-chat-bindings` | List/create origin PR chat bindings |
 | GET/DELETE | `/api/origins/:originId/pull-request-chat-bindings/:prId` | Read/remove one PR chat binding |
 | POST | `/api/origins/:originId/pull-request-chat-bindings/:prId/fresh` | Archive/clear PR chat; concrete same-origin workspace required |
-
-## Diff Classification
-
-| Method | Path | Description |
-|--------|------|-------------|
-| POST | `/api/origins/:originId/classify-diff` | PR classification: `type=pr`, `identifier=<prId>:<headSha>`, concrete workspace; origin result/pending state |
-| GET | `/api/origins/:originId/classify-diff` | Poll PR identifier: none/ready/running, optional result |
-| POST | `/api/repos/:repoId/classify-diff` | Classify commit/branch-range; PR type rejected |
-| GET | `/api/repos/:repoId/classify-diff` | Poll commit/branch-range result under resolved origin; PR type rejected |
-| GET | `/api/repos/:repoId/classify-diff/batch-status` | Read-only status for ≤200 commit/branch-range identifiers; PR type rejected |
-| GET | `/api/origins/:originId/classify-diff/batch-status` | Read-only status for ≤200 PR identifiers |
 
 ## Crons
 

@@ -52,7 +52,6 @@ export const DEFAULT_BUNDLED_SKILLS: readonly string[] = [
     'cron',
     'canvas',
     'ultra-ralph',
-    'classify-diff',
     'dream',
     'trace-callstack',
     'propose-diff',
@@ -860,14 +859,6 @@ export const CONFIG_SPEC = {
     /** Development feature flags. */
     features: {
         autoMemoryPromotion: bool({ default: false }),
-        focusedDiff: bool({
-            default: false, runtime: 'live', runtimeFlag: 'focusedDiffEnabled',
-            ui: {
-                group: 'review', order: 10, label: 'Focused Diff',
-                hint: 'AI-powered hunk classification for PR diffs. Highlights logic changes and dims mechanical edits.',
-                testId: 'toggle-focused-diff-enabled',
-            },
-        }),
         /** Direct commit SHA lookup in the Git tab. Disabled by default. */
         gitCommitLookup: bool({ default: false, sourceTracked: false }),
         /** Searchable changed-file navigation from diff headers. Enabled by default. */

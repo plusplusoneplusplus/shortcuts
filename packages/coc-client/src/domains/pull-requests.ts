@@ -1,9 +1,4 @@
 import type {
-  ClassificationBatchStatusQuery,
-  ClassificationBatchStatusResponse,
-  ClassificationStatusResponse,
-  ClassifyDiffRequest,
-  ClassifyDiffResponse,
   ProviderConfigRequest,
   PullRequestChatBinding,
   PullRequestChatBindingListResponse,
@@ -77,15 +72,6 @@ function withOriginPrStateBody<T extends Record<string, unknown>>(body: T, optio
     ...(options?.workspaceId ? { workspaceId: options.workspaceId } : {}),
     ...(options?.repoId ? { repoId: options.repoId } : {}),
     ...body,
-  };
-}
-
-function serializeClassificationBatchStatusQuery(query: ClassificationBatchStatusQuery): CocRequestOptions['query'] {
-  return {
-    type: query.type,
-    identifiers: query.identifiers.join(','),
-    workspaceId: query.workspaceId,
-    repoId: query.repoId,
   };
 }
 
@@ -247,73 +233,6 @@ export class PullRequestsClient {
     return this.transport.request<PullRequestChatFreshResponse>(
       `/origins/${encodePathSegment(originId)}/pull-request-chat-bindings/${encodePathSegment(prId)}/fresh`,
       { method: 'POST', body: {}, query: { workspaceId } },
-    );
-  }
-
-  /** Trigger on-demand AI classification of a PR's diff hunks under a canonical origin. */
-  classifyForOrigin(
-    originId: string,
-    prId: string,
-    body: ClassifyDiffRequest,
-    options?: OriginPrProviderOptions,
-  ): Promise<ClassifyDiffResponse> {
-    return this.transport.request<ClassifyDiffResponse>(
-      `/origins/${encodePathSegment(originId)}/classify-diff`,
-      {
-        method: 'POST',
-        body: withOriginPrStateBody({
-          type: 'pr',
-          identifier: `${prId}:${body.headSha}`,
-          ...(body.model ? { model: body.model } : {}),
-        }, options),
-        signal: options?.signal,
-      },
-    );
-  }
-
-  /** Get cached classification result for a PR under a canonical origin. */
-  getClassificationForOrigin(
-    originId: string,
-    prId: string,
-    headSha: string,
-    options?: OriginPrStateOptions,
-  ): Promise<ClassificationStatusResponse> {
-    return this.transport.request<ClassificationStatusResponse>(
-      `/origins/${encodePathSegment(originId)}/classify-diff`,
-      {
-        query: {
-          type: 'pr',
-          identifier: `${prId}:${headSha}`,
-          ...serializeOriginPrStateQuery(options),
-        },
-        signal: options?.signal,
-      },
-    );
-  }
-
-  /** Get cached/running status for a batch of classification identifiers. */
-  getClassificationBatchStatus(repoId: string, query: ClassificationBatchStatusQuery, options?: Pick<CocRequestOptions, 'signal'>): Promise<ClassificationBatchStatusResponse> {
-    return this.transport.request<ClassificationBatchStatusResponse>(
-      `/repos/${encodePathSegment(repoId)}/classify-diff/batch-status`,
-      {
-        query: serializeClassificationBatchStatusQuery(query),
-        signal: options?.signal,
-      },
-    );
-  }
-
-  /** Get cached/running PR classification status for a batch of identifiers under a canonical origin. */
-  getClassificationBatchStatusForOrigin(
-    originId: string,
-    query: ClassificationBatchStatusQuery,
-    options?: Pick<CocRequestOptions, 'signal'>,
-  ): Promise<ClassificationBatchStatusResponse> {
-    return this.transport.request<ClassificationBatchStatusResponse>(
-      `/origins/${encodePathSegment(originId)}/classify-diff/batch-status`,
-      {
-        query: serializeClassificationBatchStatusQuery(query),
-        signal: options?.signal,
-      },
     );
   }
 

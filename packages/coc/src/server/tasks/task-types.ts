@@ -1,7 +1,7 @@
 /**
  * Unified task type model with mode-based AI dispatch for chat tasks.
  *
- *   CocTaskKind = 'chat' | 'run-script' | 'pr-classification' | 'dream-run'
+ *   CocTaskKind = 'chat' | 'run-script' | 'dream-run'
  *   ChatMode = 'ask' | 'autopilot' | 'ralph'
  *
  * All former AI task types (follow-prompt, ai-clarification, code-review,
@@ -231,12 +231,6 @@ export interface ChatContext {
         decisions?: unknown[];
         fallback?: unknown;
     };
-    /** PR diff classification context — dispatches to ClassificationExecutor. */
-    classifyDiff?: {
-        repoId: string;
-        prId: string;
-        headSha: string;
-    };
     /**
      * Marks a follow-up task as an ask_user resume: instead of running the
      * payload prompt, the runner rebuilds the synthesized answer message from
@@ -362,23 +356,6 @@ export interface RunScriptPayload {
     scheduleId?: string;
 }
 
-export interface PrClassificationPayload {
-    readonly kind: 'pr-classification';
-    workspaceId: string;
-    repoId: string;
-    /** Canonical origin directory key used for durable classification state. */
-    classificationStorageOriginId?: string;
-    prId: string;
-    headSha: string;
-    prompt: string;
-    workingDirectory?: string;
-    skills?: string[];
-    /** AI provider to use (optional; falls back to server default). */
-    provider?: ChatProvider;
-    /** Reasoning effort override for models that support it. */
-    reasoningEffort?: ReasoningEffort;
-}
-
 export type DreamRunTrigger = 'manual' | 'idle';
 
 export interface DreamRunPayload {
@@ -404,7 +381,7 @@ export interface DreamRunPayload {
 // Payload Union
 // ============================================================================
 
-export type TaskPayload = ChatPayload | RunScriptPayload | PrClassificationPayload | DreamRunPayload;
+export type TaskPayload = ChatPayload | RunScriptPayload | DreamRunPayload;
 
 // ============================================================================
 // Type Guards
@@ -429,10 +406,6 @@ export function isAskUserResumePayload(payload: Record<string, unknown>): boolea
 
 export function isRunScriptPayload(payload: Record<string, unknown>): payload is Record<string, unknown> & RunScriptPayload {
     return payload.kind === 'run-script';
-}
-
-export function isPrClassificationPayload(payload: Record<string, unknown>): payload is Record<string, unknown> & PrClassificationPayload {
-    return payload.kind === 'pr-classification';
 }
 
 export function isDreamRunPayload(payload: Record<string, unknown>): payload is Record<string, unknown> & DreamRunPayload {
@@ -472,12 +445,6 @@ export function isInheritedLensChatMode(value: unknown): value is InheritedLensC
 
 export function hasRalphContext(payload: Record<string, unknown>): boolean {
     return isChatPayload(payload) && !!payload.context?.ralph;
-}
-
-export function hasClassifyDiffContext(payload: Record<string, unknown>): boolean {
-    if (!isChatPayload(payload)) return false;
-    const ctx = payload.context?.classifyDiff;
-    return !!ctx && typeof ctx.repoId === 'string' && typeof ctx.prId === 'string' && typeof ctx.headSha === 'string';
 }
 
 export function isRalphMode(payload: Record<string, unknown>): boolean {

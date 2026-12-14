@@ -355,14 +355,14 @@ describe('scoped rail job previews', () => {
 
     it('uses exact many-job count but keeps 99+ badges and owner-qualified routes', () => {
         render(panel({ ...preview, routeId: 'remote:server-a:ws-alpha', running: Array.from({ length: 123 }, (_, i) => ({
-            id: `job-${i}`, type: 'pr-classification', displayName: `Classification ${i}`,
+            id: `job-${i}`, type: 'run-script', displayName: `Script ${i}`,
         })) }));
         hover();
         tick(200);
         expect(screen.getByTestId('split-workspace-left-running')).toHaveTextContent('99+');
         expect(screen.getByRole('dialog')).toHaveTextContent('Running jobs (123)');
         expect(screen.getAllByRole('link')).toHaveLength(123);
-        const link = screen.getByRole('link', { name: 'Open job: Classification 0' });
+        const link = screen.getByRole('link', { name: 'Open job: Script 0' });
         expect(link).toHaveAttribute('href', '#repos/remote%3Aserver-a%3Aws-alpha/chats/queue_job-0');
         fireEvent.click(link);
         expect(screen.queryByRole('dialog')).toBeNull();

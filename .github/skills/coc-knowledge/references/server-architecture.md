@@ -370,8 +370,7 @@ memory, orchestration records, paste context and terminals. Use `getRepoDataPath
 Workspace identity selects the checkout and execution queue.
 
 Shared upstream state is keyed by origin id: work items under `repos/<originId>/`, and PR
-review state and diff classifications (`pr-classifications` / `pr-classification-pending`
-documents, pruned after 30 days by last write) in SQLite. `repos/origin-scope.ts` resolves canonical
+review state in SQLite. `repos/origin-scope.ts` resolves canonical
 origin identity across same-origin clones. Origin-scoped operations still select a
 concrete workspace for filesystem/Git/provider execution; storage identity and
 execution identity remain distinct. Repo groups are virtual workspaces whose

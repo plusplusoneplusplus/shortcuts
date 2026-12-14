@@ -90,13 +90,12 @@ function internals(executor: CLITaskExecutor) {
         resolveCommentsExecutor: registry.resolveCommentsExecutor,
         commitChatExecutor: registry.commitChatExecutor,
         noteChatExecutor: registry.noteChatExecutor,
-        classificationExecutor: registry.classificationExecutor,
         dreamTaskExecutor: registry.dreamTaskExecutor,
         runner: registry.runner,
     };
 }
 
-/** Names of the nine chat executors the registry composes. */
+/** Names of the eight chat executors the registry composes. */
 const CHAT_EXECUTOR_NAMES = [
     'chatExecutor',
     'followUpExecutor',
@@ -106,7 +105,6 @@ const CHAT_EXECUTOR_NAMES = [
     'resolveCommentsExecutor',
     'commitChatExecutor',
     'noteChatExecutor',
-    'classificationExecutor',
 ] as const;
 
 // ============================================================================

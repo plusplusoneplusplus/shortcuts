@@ -4,7 +4,6 @@ import { CHAT_STYLE_FOCUS_LINES, resolveChatStylePrompt } from '@plusplusoneplus
 import { hasCompactionSince } from './conversation-context-invalidation';
 import type { ChatPayload } from '../tasks/task-types';
 import {
-    hasClassifyDiffContext,
     hasCommitChatContext,
     hasNoteChatContext,
     hasResolveCommentsContext,
@@ -84,7 +83,7 @@ export function prependChatStyleBlock(prompt: string, style: unknown): string {
  *
  * Mirrors `ExecutorRegistry.resolveChatExecutor`: only the four user-facing chat
  * executors qualify — ask (`chat-base`), autopilot, commit-chat and note-chat.
- * Ralph, classification, task generation, note creation, resolve-comments,
+ * Ralph, task generation, note creation, resolve-comments,
  * Dreams and workflows are all out of scope.
  */
 export function isChatStyleEligiblePayload(payload: Record<string, unknown> | undefined): boolean {
@@ -95,7 +94,6 @@ export function isChatStyleEligiblePayload(payload: Record<string, unknown> | un
         hasTaskGenerationContext(payload)
         || hasResolveCommentsContext(payload)
         || hasResolveDiffCommentsMultiContext(payload)
-        || hasClassifyDiffContext(payload)
         || (payload as ChatPayload).tools?.includes('resolve-comments')
     ) {
         return false;

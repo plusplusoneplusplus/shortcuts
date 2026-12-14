@@ -104,7 +104,6 @@ import { NotesGitTimerManager } from './notes/git/notes-git-timer-manager';
 import { DevTunnelConnector } from './servers/devtunnel-connector';
 import { SshConnector } from './servers/ssh-connector';
 import { RemoteServerStore } from './servers/remote-server-store';
-import { pruneAllStaleClassifications } from './repos/classification-store';
 import { SyncEngine } from './sync/sync-engine';
 import { DEFAULT_SYNC_INTERVAL_MINUTES } from './sync/sync-constants';
 import { ContainerLinkClient } from './container-link/container-client';
@@ -1179,11 +1178,6 @@ export async function createExecutionServer(options: ExecutionServerOptions = {}
         process.stderr.write(`[servers] Failed to start remote server connectors: ${error instanceof Error ? error.message : String(error)}\n`);
     }
     cleanupAllStalePasteFiles(dataDir).catch(() => { /* best-effort */ });
-    try {
-        pruneAllStaleClassifications({ dataDir, db: store.getDatabase() });
-    } catch {
-        /* best-effort */
-    }
 
     // Start sync engines after server is listening (fire-and-forget — never blocks startup)
     for (const [workspaceId, engine] of syncEngines) {

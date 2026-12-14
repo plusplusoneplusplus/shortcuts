@@ -40,25 +40,6 @@ export interface PrChatContext {
     filePath?: string;
 }
 
-/**
- * Generic classification key that any DiffSource can opt into.
- * Allows the classification system to work across PRs, commits, and branch ranges.
- */
-export interface ClassificationKey {
-    type: 'pr' | 'commit' | 'branch-range';
-    repoId: string;
-    /** Canonical origin for PR classification state; omitted for workspace-local commit/branch classification. */
-    originId?: string;
-    /** Concrete workspace used to route provider-backed PR classification work. */
-    workspaceId?: string;
-    /**
-     * For PR: `prId:headSha` (new push auto-invalidates).
-     * For commit: hash.
-     * For branch-range: `baseRef..headRef`.
-     */
-    identifier: string;
-}
-
 /** Payload workspace stays raw; this optional target pins the concrete transport. */
 export function getGitReviewClient(workspaceId: string, routingTarget?: string | null) {
     const target = routingTarget === undefined ? workspaceId : routingTarget;
@@ -148,13 +129,6 @@ export interface DiffSource {
     fetchFileList?(): Promise<string[]>;
 
     /**
-     * Optional classification key. When present, the diff viewer can
-     * offer AI classification (logic/mechanical/test/generated) for
-     * the hunks in this source.
-     */
-    readonly classificationKey?: ClassificationKey;
-
-    /**
      * The ref a dragged diff selection names in chat context. Absent when the
      * source does not support dragging selections into chat.
      */
@@ -221,8 +195,6 @@ export function createCommitDiffSource(
             const data = await client().git.listCommitFiles(workspaceId, hash);
             return (data.files ?? []).map(f => f.path).sort();
         },
-
-        classificationKey: { type: 'commit', repoId: workspaceId, identifier: hash },
 
         diffSelectionRef: { type: 'commit', commitHash: hash },
         fileContextRefs: { baseRef: `${hash}^`, headRef: hash },
@@ -439,16 +411,6 @@ export function createPrDiffSource(
             const diff = await client().pullRequests.getDiffForOrigin(options.originId, prId, originOptions);
             return extractFilePathsFromDiff(diff);
         },
-
-        classificationKey: options?.headSha
-            ? {
-                type: 'pr',
-                repoId,
-                identifier: `${prId}:${options.headSha}`,
-                originId: options.originId,
-                workspaceId,
-            }
-            : undefined,
     };
 }
 

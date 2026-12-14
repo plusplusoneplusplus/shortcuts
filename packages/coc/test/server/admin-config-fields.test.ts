@@ -534,7 +534,7 @@ describe('runtime classification', () => {
         'myWork.enabled',
         'pullRequests.enabled',
         'servers.enabled', 'ralph.enabled', 'vimNavigation.enabled', 'dreams.enabled',
-        'excalidraw.enabled', 'features.focusedDiff',
+        'excalidraw.enabled',
         'features.commitChatLens',
         'features.commitChatLensDormantMode',
         'workItems.hierarchy.enabled', 'workItems.sync.enabled', 'workItems.aiAuthoring.enabled',

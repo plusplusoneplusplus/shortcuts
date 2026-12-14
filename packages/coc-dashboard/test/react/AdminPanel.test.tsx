@@ -1235,7 +1235,6 @@ describe('AdminPanel', () => {
         const FUNCTIONAL_BY_TAB = {
             chat: ['toggle-chat-followup-enabled', 'toggle-chat-askuser-enabled', 'toggle-quick-ask-sidenotes-enabled', 'toggle-chat-style-selector-enabled'],
             integrations: ['toggle-kusto-enabled'],
-            features: ['toggle-focused-diff-enabled'],
         } as const;
 
         it('renders every UI-only control exactly once, on Appearance, and keeps functional settings on their tabs', async () => {
@@ -1845,51 +1844,6 @@ describe('AdminPanel', () => {
             });
             await waitFor(() => expect(capturedBody).not.toBeNull());
             expect(capturedBody['servers.enabled']).toBe(true);
-        });
-
-        it('focusedDiff toggle saves features.focusedDiff', async () => {
-            let capturedBody: Record<string, unknown> | null = null;
-            mockFetch.mockImplementation((url: string, opts?: RequestInit) => {
-                if (url.includes('/preferences')) {
-                    return Promise.resolve({ ok: true, json: () => Promise.resolve({}) });
-                }
-                if (opts?.method === 'PUT' && url.includes('/admin/config')) {
-                    capturedBody = JSON.parse(opts.body as string);
-                    return Promise.resolve({ ok: true, json: () => Promise.resolve({}) });
-                }
-                if (url.includes('/admin/config')) {
-                    return Promise.resolve({
-                        ok: true,
-                        json: () => Promise.resolve({
-                            resolved: {
-                                terminal: { enabled: false }, notes: { enabled: false },
-                                myWork: { enabled: false },
-                                features: { focusedDiff: false },
-                            },
-                            sources: {},
-                        }),
-                    });
-                }
-                return Promise.resolve({ ok: true, json: () => Promise.resolve({}) });
-            });
-
-            await act(async () => { renderWithProviders(); });
-            await gotoSettingsSubTab('features');
-            await waitFor(() => expect(screen.getByTestId('toggle-focused-diff-enabled')).toBeDefined());
-
-            const toggle = screen.getByTestId('toggle-focused-diff-enabled') as HTMLInputElement;
-            expect(toggle.checked).toBe(false);
-
-            await act(async () => {
-                fireEvent.click(toggle);
-            });
-            expect((screen.getByTestId('settings-features-save') as HTMLButtonElement).disabled).toBe(false);
-
-            await act(async () => {
-                fireEvent.click(screen.getByTestId('settings-features-save'));
-            });
-            await waitFor(() => expect(capturedBody).not.toBeNull());
-            expect(capturedBody!['features.focusedDiff']).toBe(true);
         });
 
         it('commit chat lens toggle saves features.commitChatLens', async () => {

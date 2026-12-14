@@ -10,11 +10,6 @@ const mocks = vi.hoisted(() => ({
     getPr: vi.fn(),
     getPrDiff: vi.fn(),
     postMessage: vi.fn(),
-    classificationState: {
-        status: 'idle' as const,
-        error: null as string | null,
-        activeFilters: new Set<string>(),
-    },
     reviewProgressState: {
         reviewedFiles: new Set<string>(),
         visitedFiles: new Set<string>(),
@@ -92,17 +87,6 @@ vi.mock('../../../src/react/features/git/hooks/useFileCommentCounts', () => ({
 vi.mock('../../../src/comments/diff-comment-utils', () => ({
     computeDiffCommentKey: vi.fn().mockResolvedValue('key'),
 }));
-vi.mock('../../../src/react/features/git/diff/useClassification', () => ({
-    useClassification: () => ({
-        state: mocks.classificationState,
-        classify: vi.fn(),
-        toggleFilter: vi.fn(),
-        setFilters: vi.fn(),
-        isFileDimmed: vi.fn().mockReturnValue(false),
-        getFileBadge: vi.fn().mockReturnValue(null),
-        getHunkClassification: vi.fn().mockReturnValue(null),
-    }),
-}));
 vi.mock('../../../src/react/features/git/diff/usePrReviewProgress', () => ({
     usePrReviewProgress: () => ({
         state: mocks.reviewProgressState,
@@ -114,9 +98,6 @@ vi.mock('../../../src/react/features/git/diff/usePrReviewProgress', () => ({
 }));
 vi.mock('../../../src/react/features/git/commits/PrChatPanel', () => ({
     PrChatPanel: () => <div data-testid="pr-chat-panel" />,
-}));
-vi.mock('../../../src/react/features/git/diff/prPopoutPriority', () => ({
-    pickPriorityFile: vi.fn().mockReturnValue({ path: null }),
 }));
 vi.mock('../../../src/react/features/git/diff/diffSource', () => ({
     createPrDiffSource: vi.fn().mockReturnValue({
