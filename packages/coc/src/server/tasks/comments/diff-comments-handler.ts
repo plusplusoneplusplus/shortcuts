@@ -53,6 +53,8 @@ export function createDiffCommentKind(dataDir: string, bridge: MultiRepoQueueRou
                 (!oldRef || !newRef || c.context.oldRef === oldRef) && (!newRef || c.context.newRef === newRef));
         },
 
+        keyOf: c => manager.hashContext(c.context),
+
         async create(wsId, _key, _query, body) {
             if (!isValidContext(body.context)) return { error: 'Missing or invalid required field: context' };
             // A file-level comment covers the whole file: no selection, no selected text.

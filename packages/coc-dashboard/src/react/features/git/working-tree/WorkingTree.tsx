@@ -18,6 +18,7 @@ import type { FileChange, FileNode } from '../diff/FileTree';
 import { useFilesViewMode } from '../hooks/useFilesViewMode';
 import { CommitMessageModal, type CommitScope } from './CommitMessageModal';
 import { gitRun } from '../../../api/gitRun';
+import { commentsApi } from '../../../api/comments';
 
 // ─────────────────────────────────────────────────────────────────────────────
 // Types
@@ -405,7 +406,7 @@ export function WorkingTree({ workspaceId, attachmentDestinationId, repoRoot, on
 
     // Fetch working-tree comment count for the badge in the header.
     useEffect(() => {
-        cloneClient.comments.listAll(workspaceId, 'diff', { newRef: 'working-tree' })
+        commentsApi(cloneClient).listAll(workspaceId, 'diff', { newRef: 'working-tree' })
             .then(comments => setAllWorkingComments(comments as DiffComment[]))
             .catch(() => setAllWorkingComments([]));
     }, [workspaceId, cloneClient]);

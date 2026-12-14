@@ -52,7 +52,7 @@ import { registerVoiceRoutes } from '../voice/voice-routes';
 import { registerAdminRoutes } from '../admin/admin-handler';
 import { createTaskCommentKind } from '../tasks/comments/task-comments-handler';
 import { createDiffCommentKind } from '../tasks/comments/diff-comments-handler';
-import { registerCommentRoutes } from '../comments/comment-routes';
+import { registerCommentRoutes, type CommentOps } from '../comments/comment-routes';
 import { createArtifactCommentKind } from '../canvas/canvas-comments-handler';
 import { registerChatSidenotesRoutes } from '../processes/chat-sidenotes/chat-sidenotes-handler';
 import { registerQuickAskAnswerRoutes } from '../processes/chat-sidenotes/quick-ask-answer-handler';
@@ -302,6 +302,7 @@ export interface RpcRouteDeps {
     chatUpdates: ChatUpdates;
     chatActions: ChatActions;
     preferences: Omit<SettingServiceDeps, 'runtimeConfig'>;
+    comments: CommentOps;
     pullRequestActions: PullRequestActions;
 }
 
@@ -823,7 +824,7 @@ export function registerAllRoutes(routes: Route[], opts: RegisterRoutesOptions):
     registerTurnActionRoutes(routes, store as any, getWsServer);
     registerProcessHistoryRoutes(routes, store as any, () => getLiveFeatureFlags().botManagedConversationsEnabled === true);
     registerWorkspaceHistoryRoutes(routes, store, bridge);
-    registerCommentRoutes(routes, [
+    const commentOps = registerCommentRoutes(routes, [
         createTaskCommentKind(dataDir, bridge, store),
         createDiffCommentKind(dataDir, bridge, store, getWsServer),
         createNoteCommentKind(dataDir, store, bridge),
@@ -1617,6 +1618,7 @@ export function registerAllRoutes(routes: Route[], opts: RegisterRoutesOptions):
         rpc: {
             chatUpdates,
             chatActions,
+            comments: commentOps,
             pullRequestActions,
             projects: {
                 dataDir, store, onProjectCreated, exclusiveWriter: projectExclusiveWriter, remoteServers: remoteServerRuntime,

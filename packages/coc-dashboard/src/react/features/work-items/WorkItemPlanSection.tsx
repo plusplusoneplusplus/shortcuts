@@ -36,6 +36,7 @@ import type { WorkItemPlanVersionComparison } from '@plusplusoneplusplus/coc-cli
 import { extractDocumentContext } from '../../utils/document-context';
 import { DASHBOARD_AI_COMMANDS } from '../../shared/ai-commands';
 import { resolveWorkItemOriginId } from './workItemOriginScope';
+import { commentsApi } from '../../api/comments';
 
 interface PlanVersionMeta {
     version: number;
@@ -304,7 +305,7 @@ export function WorkItemPlanSection({
             // Route to the workspace's OWN server: the resolve route only
             // validates the id SHAPE, so a local-origin call for a remote clone
             // answers 202 having enqueued the AI task on the WRONG host.
-            await cloneClient.comments.resolve(workspaceId, 'file', taskPath, { documentContent: plan?.content ?? '', commentId });
+            await commentsApi(cloneClient).resolve(workspaceId, 'file', taskPath, { documentContent: plan?.content ?? '', commentId });
         } catch (err: any) {
             onError(err.message || 'Failed to enqueue plan comment resolve task');
         }
