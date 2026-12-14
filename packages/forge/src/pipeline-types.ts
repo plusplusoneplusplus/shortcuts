@@ -2,8 +2,6 @@
  * Used by process-store and server-side event streaming.
  */
 
-import type { FilterStats } from '@plusplusoneplusplus/coc-workflow/workflow';
-
 /** Pipeline execution phase. Mirrors the inline union in PipelineExecutionError.phase. */
 export type PipelinePhase = 'input' | 'filter' | 'map' | 'reduce' | 'job';
 
@@ -60,12 +58,4 @@ export interface PipelinePhaseInfo {
     durationMs?: number;
     itemCount?: number;
     error?: string;
-}
-
-/** Metadata attached to completed pipeline process records. */
-export interface PipelineProcessMetadata {
-    pipelinePhases: PipelinePhaseInfo[];
-    phaseTimings: Record<PipelinePhase, number>;
-    inputItemCount?: number;
-    filterStats?: FilterStats;
 }

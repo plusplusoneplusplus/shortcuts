@@ -462,8 +462,8 @@ jobs:
           submodules: recursive
       - uses: ./.github/actions/node-deps
 
-      # forge's `prebuild` builds coc-core, coc-native, coc-agent-sdk,
-      # and coc-workflow first. The dashboard bundle resolves coc-client through
+      # forge's `prebuild` builds coc-core, coc-native and coc-agent-sdk
+      # first. The dashboard bundle resolves coc-client through
       # its dist/; the tiptap packages come built from npm.
       - name: Build the shared packages and the dashboard bundle
         run: |
@@ -473,7 +473,7 @@ jobs:
           npm run build -w packages/coc-dashboard
 
       # coc's vitest config aliases coc-client and coc-connector to src/, so
-      # their dist/ stays out; coc-workflow is imported for real. The list is
+      # their dist/ stays out; the others are imported for real. The list is
       # derived from vitest.config.ts in scripts/shared-build-workflow.test.mjs.
       - name: Pack the shared build output
         run: |
@@ -482,7 +482,6 @@ jobs:
             packages/coc-shared/dist \
             packages/coc-native/dist \
             packages/coc-agent-sdk/dist \
-            packages/coc-workflow/dist \
             packages/forge/dist \
             packages/coc-dashboard/dist
 

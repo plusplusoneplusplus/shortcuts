@@ -12,7 +12,7 @@ import {
     hasVariables,
     containsVariables,
     validateVariables
-} from '@plusplusoneplusplus/coc-workflow/utils/template-engine';
+} from '../../src/utils/template-engine';
 
 describe('Template Engine', () => {
     describe('TEMPLATE_VARIABLE_REGEX', () => {
