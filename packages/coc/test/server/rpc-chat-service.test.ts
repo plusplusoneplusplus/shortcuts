@@ -80,6 +80,8 @@ describe('Connect RPC: ChatService', () => {
     let restReplies: Record<string, () => { status?: number; body: unknown }>;
     /** UpdateChat writes, as `[op, id, value]`. */
     let updates: unknown[][];
+    /** CompletePrompt calls the prompt suggestion ops saw. */
+    let completeCalls: unknown[];
     let rpcServer: http.Server;
     let baseUrl: string;
 
@@ -166,6 +168,7 @@ describe('Connect RPC: ChatService', () => {
         const restUrl = `http://127.0.0.1:${(restServer.address() as AddressInfo).port}`;
 
         updates = [];
+        completeCalls = [];
         const chatUpdates: ChatUpdates = {
             setPinned: async (id, pinned) => { updates.push(['pinned', id, pinned]); },
             setArchived: async (id, archived) => { updates.push(['archived', id, archived]); },
@@ -196,6 +199,12 @@ describe('Connect RPC: ChatService', () => {
             const impl = registerChatService(router, {
             dataDir: tmpDir, store, getLocalBaseUrl: () => restUrl, pollMs: 10, heartbeatMs: 1000, searchWarmupMs: -1, chatUpdates, chatActions,
             skills: { list: async repoId => skillsByRepo[repoId] ?? [] },
+            promptSuggestions: {
+                complete: async req => {
+                    completeCalls.push(req);
+                    return req.prefix === 'fix the ' ? { completion: 'bug now', source: 'history', historySource: 'initial' } : { completion: null };
+                },
+            },
             pullRequests: {
                 refresh: async () => {},
                 forChat: id => id === 't1' ? [create(PullRequestSchema, { number: 7, url: 'https://github.com/o/r/pull/7', state: PullRequestState.OPEN, checks: ChecksState.PASSING, repo: 'o/r' })] : [],
@@ -227,6 +236,14 @@ describe('Connect RPC: ChatService', () => {
     });
 
     const chats = () => createCocClient(ChatService, createCocTransport({ baseUrl }));
+
+    it('completes a typed prompt through the prompt suggestion ops', async () => {
+        const hit = await chats().completePrompt({ prefix: 'fix the ', projectId: PROJECT, chatId: 't1', surface: 'follow-up', mode: 'history' });
+        expect([hit.completion, hit.source, hit.historySource]).toEqual(['bug now', 'history', 'initial']);
+        expect(completeCalls).toEqual([{ prefix: 'fix the ', workspaceId: PROJECT, processId: 't1', surface: 'follow-up', mode: 'history' }]);
+        const miss = await chats().completePrompt({ prefix: 'zzz' });
+        expect([miss.completion, miss.source, miss.historySource]).toEqual(['', '', '']);
+    });
 
     it('lists global chats pinned first, skipping archived ones', async () => {
         const { chats: list } = await chats().listChats({});

@@ -75,10 +75,10 @@ import { registerFreshChatTerminalRoutes } from '../processes/process-resume-han
 import { registerWorkspaceSummaryRoutes } from '../workspaces/workspace-summary-handler';
 import { createNoteCommentKind, registerNotesImageRoutes, registerNotesGitAutoCommitRoutes, registerNotesFilePreviewRoutes, registerNotesRootsRoutes, registerPaperIngestRoutes } from '../notes/notes-handler';
 import { registerScheduleRoutes } from '../schedule/schedule-handler';
-import { registerStatsRoutes } from '../admin/stats-handler';
+import { createStatsOps, type StatsOps } from '../admin/stats-ops';
 import type { TurnPerformanceStore } from '../storage/turn-performance-store';
 import { registerHeapRoutes } from '../admin/heap-monitor';
-import { registerPromptSuggestionRoutes } from '../processes/prompt-suggestion-handler';
+import { createPromptSuggestionOps, type PromptSuggestionOps } from '../processes/prompt-suggestion-ops';
 import { registerPromptHistoryRoutes } from '../processes/prompt-history-handler';
 import { registerTaskGroupRoutes } from './task-group-routes';
 import { TaskGroupService } from '../task-groups/task-group-service';
@@ -139,7 +139,6 @@ import { SandboxService } from '../sandboxes/sandbox-service';
 import { createServerList } from '../servers/server-list';
 import { createSandboxGitCredentials } from '../sandboxes/sandbox-git-credentials';
 import { createSandboxPullRequestStateReader, SANDBOX_PR_STATE_POLL_MS } from '../sandboxes/sandbox-pr-state';
-import { registerDecisionRoutes } from '../decisions/decision-routes';
 import { createDecisionService, type DecisionService } from '../decisions/decision-service';
 import { DreamIdleScheduler } from '../dreams/dream-idle-scheduler';
 import type { CronStore } from '../cron/cron-store';
@@ -203,6 +202,7 @@ import { ActiveWorkspaceTracker } from '../dashboard/active-workspace-tracker';
 import { ActiveWorkspaceBackgroundRefresher } from '../dashboard/active-workspace-background-refresher';
 import { registerWorkItemArea, wireWorkItemTaskCompletion } from './work-item-wiring';
 import { registerDreamArea } from './dream-wiring';
+import type { DreamOps } from '../dreams/dream-ops';
 
 export interface RegisterRoutesOptions {
     store: ProcessStore;
@@ -297,6 +297,9 @@ export interface RpcRouteDeps {
     comments: CommentOps;
     pullRequestActions: PullRequestActions;
     extensions: ExtensionServiceDeps;
+    dreams: DreamOps;
+    stats: StatsOps;
+    promptSuggestions: PromptSuggestionOps;
 }
 
 export function registerAllRoutes(routes: Route[], opts: RegisterRoutesOptions): { teamsMessagingManager: TeamsMessagingManager; whatsappMessagingManager: WhatsAppMessagingManager; workItemGitHubPullPoller: WorkItemGitHubPullPoller; workItemAzureBoardsPullPoller: WorkItemAzureBoardsPullPoller; autoPullManager: AutoPullManager; agentProvidersQuotaCache?: AgentProvidersQuotaCache; quotaPauseWatcher?: QuotaPauseWatcher; activeWorkspaceBackgroundRefresher: ActiveWorkspaceBackgroundRefresher; dreamIdleScheduler: DreamIdleScheduler; repoTreeService: RepoTreeService; startupReady: Promise<void>; teamsIc3OwnCommands?: ReturnType<typeof createTeamsIc3OwnCommandsRuntime>; teamsReactions?: { dispose(): Promise<void> }; canvasMutations: ReturnType<typeof registerCanvasRoutes>; remoteServerRuntime: RemoteServerSource; rpc: RpcRouteDeps } {
@@ -754,7 +757,7 @@ export function registerAllRoutes(routes: Route[], opts: RegisterRoutesOptions):
     });
     registerPreferencesRoutes(routes, dataDir);
     registerLanguageServerRoutes(routes, dataDir);
-    registerPromptSuggestionRoutes(routes, store as any, dataDir, resolvedAiService);
+    const promptSuggestions = createPromptSuggestionOps(store, dataDir, resolvedAiService);
     registerPromptHistoryRoutes(routes, store as any);
     const taskGroupService = TaskGroupService.fromProcessStore(store);
     registerTaskGroupRoutes({ routes, store, taskGroupService });
@@ -963,7 +966,7 @@ export function registerAllRoutes(routes: Route[], opts: RegisterRoutesOptions):
 
     registerLogsRoutes(routes);
     registerInstructionRoutes(routes, store);
-    registerStatsRoutes(routes, store, opts.getTurnPerformanceStore);
+    const statsOps = createStatsOps(store, opts.getTurnPerformanceStore);
     registerHeapRoutes(routes);
     registerMyWorkRoutes(routes, store, dataDir);
     const projectExclusiveWriter = () =>
@@ -1440,10 +1443,9 @@ export function registerAllRoutes(routes: Route[], opts: RegisterRoutesOptions):
 
     const workItemStore = createWorkItemStore({ dataDir, db: store.getDatabase(), processStore: store });
 
-    // Dreams routes: reviewable, workspace-scoped cards plus manual run trigger.
-    // Route registration is always present; the live config guard controls availability.
-    const { dreamIdleScheduler } = registerDreamArea({
-        routes,
+    // Dreams: reviewable, workspace-scoped cards plus manual runs (AutomationService).
+    // The live config guard controls availability.
+    const { dreamIdleScheduler, dreamOps } = registerDreamArea({
         config: opts,
         store,
         bridge,
@@ -1456,13 +1458,6 @@ export function registerAllRoutes(routes: Route[], opts: RegisterRoutesOptions):
         taskGroupService,
         prepareEnqueueTask,
         backgroundScheduler: opts.backgroundScheduler,
-    });
-
-    // Decision API — explicitly Copilot-backed, never the workspace's default chat provider.
-    registerDecisionRoutes({
-        routes,
-        store,
-        service: decisionService,
     });
 
     // Work item routes
@@ -1531,6 +1526,9 @@ export function registerAllRoutes(routes: Route[], opts: RegisterRoutesOptions):
         startupReady: Promise.all([remoteResultsReady, remoteReturnReady]).then(() => undefined),
         teamsIc3OwnCommands, teamsReactions, canvasMutations, remoteServerRuntime,
         rpc: {
+            dreams: dreamOps,
+            stats: statsOps,
+            promptSuggestions,
             chatUpdates,
             chatActions,
             chatAutomations,
