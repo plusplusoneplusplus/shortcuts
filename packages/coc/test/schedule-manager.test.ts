@@ -1,5 +1,5 @@
 /**
- * Tests for cron parsing, nextCronTime, describeCron, and core manager logic.
+ * Tests for cron validation, nextCronTime, describeCron, and core manager logic.
  */
 
 import { EventEmitter } from 'events';
@@ -7,7 +7,7 @@ import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
 import * as fs from 'fs';
 import * as path from 'path';
 import * as os from 'os';
-import { ScheduleManager, parseCron, nextCronTime, describeCron } from '../src/server/schedule/schedule-manager';
+import { ScheduleManager, validateCronExpression, nextCronTime, describeCron } from '../src/server/schedule/schedule-manager';
 import { ScheduleYamlPersistence } from '../src/server/schedule/schedule-yaml-persistence';
 
 // ============================================================================
@@ -85,49 +85,21 @@ function createDeferredQueueManager() {
 // Cron Parser Tests
 // ============================================================================
 
-describe('parseCron', () => {
-    it('parses wildcard fields', async () => {
-        const fields = parseCron('* * * * *');
-        expect(fields.minutes.size).toBe(60);
-        expect(fields.hours.size).toBe(24);
-        expect(fields.daysOfMonth.size).toBe(31);
-        expect(fields.months.size).toBe(12);
-        expect(fields.daysOfWeek.size).toBe(7);
-    });
-
-    it('parses specific values', async () => {
-        const fields = parseCron('30 9 15 6 1');
-        expect(fields.minutes).toEqual(new Set([30]));
-        expect(fields.hours).toEqual(new Set([9]));
-        expect(fields.daysOfMonth).toEqual(new Set([15]));
-        expect(fields.months).toEqual(new Set([6]));
-        expect(fields.daysOfWeek).toEqual(new Set([1]));
-    });
-
-    it('parses comma-separated values', async () => {
-        const fields = parseCron('0,30 9,17 * * *');
-        expect(fields.minutes).toEqual(new Set([0, 30]));
-        expect(fields.hours).toEqual(new Set([9, 17]));
-    });
-
-    it('parses ranges', async () => {
-        const fields = parseCron('0 9-17 * * *');
-        expect(fields.hours).toEqual(new Set([9, 10, 11, 12, 13, 14, 15, 16, 17]));
-    });
-
-    it('parses step values', async () => {
-        const fields = parseCron('*/15 * * * *');
-        expect(fields.minutes).toEqual(new Set([0, 15, 30, 45]));
-    });
-
-    it('parses range with step', async () => {
-        const fields = parseCron('0 0-12/3 * * *');
-        expect(fields.hours).toEqual(new Set([0, 3, 6, 9, 12]));
+describe('validateCronExpression', () => {
+    // Field semantics are pinned to coc-client's parser by coc-native's golden tests.
+    it('accepts five-field expressions', () => {
+        for (const expr of ['* * * * *', '30 9 15 6 1', '0,30 9,17 * * *', '0 9-17 * * *', '*/15 * * * *', '0 0-12/3 * * *']) {
+            expect(() => validateCronExpression(expr)).not.toThrow();
+        }
     });
 
     it('throws on invalid expression', async () => {
-        expect(() => parseCron('* *')).toThrow('expected 5 fields');
-        expect(() => parseCron('too many * * * * * *')).toThrow('expected 5 fields');
+        expect(() => validateCronExpression('* *')).toThrow('expected 5 fields');
+        expect(() => validateCronExpression('too many * * * * * *')).toThrow('expected 5 fields');
+    });
+
+    it('rejects a zero step instead of looping forever', () => {
+        expect(() => validateCronExpression('*/0 * * * *')).toThrow('step must be positive');
     });
 });
 
