@@ -10,6 +10,7 @@ import { RunLocationIcon, type RunLocation } from './RunLocationIcon';
 import { createContext, useContext, useEffect, useRef, useState } from 'react';
 import { cn } from '../../ui';
 import { ThreadStageDot } from './ThreadStateDot';
+import { isStalledByOfflineHost, useThreadHostStates, type ThreadHost, type ThreadHostState } from './threadConnection';
 import { RowMenuButton, type RowMenuItem } from './RowMenu';
 import { ThreadPrList, threadPrSource, type ThreadPrData } from './ThreadPrChip';
 import { hasPullRequestsToReview, itemStage, pinKey, timeAgo, type ShellChat, type ThreadResolution } from './projectsModel';
@@ -44,6 +45,10 @@ export interface ThreadItem {
     unread?: boolean;
     /** Where the thread runs: an icon beside the time, the machine in its tip. */
     location?: RunLocation;
+    /** The remote server the thread runs on (absent on this computer): its live state sets {@link hostState}. */
+    host?: ThreadHost;
+    /** Set while that server is offline or (re)connecting: the row's dot goes red or yellow. */
+    hostState?: ThreadHostState;
 }
 
 // ── View options ─────────────────────────────────────────────────────────────
@@ -132,7 +137,8 @@ function useLivePullRequestStates(items: ThreadItem[]): ThreadItem[] {
 export const THREAD_GROUPS: Array<{ label: string; collapsed?: boolean; matches: (item: ThreadItem) => boolean }> = [
     { label: 'Ready for review', matches: i => !i.resolved && i.state === 'done' && hasPullRequestsToReview(i.pullRequests) },
     { label: 'Waiting on you', matches: i => !i.resolved && (i.state === 'needs-you' || i.state === 'failed') },
-    { label: 'Working', matches: i => i.state === 'working' || i.state === 'queued' },
+    { label: 'Working', matches: i => (i.state === 'working' || i.state === 'queued') && !isStalledByOfflineHost(i) },
+    { label: 'Offline', matches: isStalledByOfflineHost },
     { label: 'Idle', matches: i => !i.resolved && i.state === 'done' && !hasPullRequestsToReview(i.pullRequests) },
     { label: 'Resolved', collapsed: true, matches: i => i.state === 'cancelled' || !!i.resolved },
 ];
@@ -288,7 +294,7 @@ function RenameField({ title, onSubmit, onDone }: { title: string; onSubmit: (ti
 }
 
 export function ThreadList({ items: storedItems, taskId, actions, moreResolved = false }: { items: ThreadItem[]; taskId: string | null; actions: ThreadActions; moreResolved?: boolean }) {
-    const items = useLivePullRequestStates(storedItems);
+    const items = useThreadHostStates(useLivePullRequestStates(storedItems));
     const [query, setQuery] = useState('');
     const [view, setView] = useState<ThreadViewOptions>(() => readThreadView());
     const [collapsed, setCollapsed] = useState<Set<string>>(() => new Set(THREAD_GROUPS.filter(g => g.collapsed).map(g => g.label)));
@@ -346,7 +352,7 @@ export function ThreadList({ items: storedItems, taskId, actions, moreResolved =
                                 <div key={item.id} data-testid="projects-panel-thread-item"
                                     className={cn('group/thread relative flex items-start rounded-lg hover:bg-[#ececec] dark:hover:bg-[#2a2d2e]',
                                         item.id === taskId && 'bg-[#e8e8e8] dark:bg-[#2f2f33]')}>
-                                    <span className="mt-2 flex h-5 w-7 flex-none items-center justify-center"><ThreadStageDot stage={itemStage(item)} failed={item.state === 'failed'} /></span>
+                                    <span className="mt-2 flex h-5 w-7 flex-none items-center justify-center"><ThreadStageDot stage={itemStage(item)} failed={item.state === 'failed'} host={item.hostState} /></span>
                                     {renaming === item.id && actions.onRename
                                         ? <span className="flex min-w-0 flex-1 py-2 pr-2"><RenameField title={item.title} onSubmit={title => actions.onRename!(item.id, title)} onDone={() => setRenaming(null)} /></span>
                                         : (

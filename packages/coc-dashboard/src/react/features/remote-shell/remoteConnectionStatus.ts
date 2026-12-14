@@ -139,6 +139,11 @@ export function useRemoteConnection(
     return getRemoteConnection(serverId, fallback);
 }
 
+/** Re-render on every store change, for callers that read many servers with `getRemoteConnection`. */
+export function useRemoteConnectionVersion(): number {
+    return useSyncExternalStore(subscribe, getVersion, getVersion);
+}
+
 /** Test seam: clear all state. */
 export function resetRemoteConnectionStoreForTests(): void {
     servers = new Map();
