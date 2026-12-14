@@ -42,6 +42,12 @@ export interface UseSlashCommandsResult {
  */
 const SKILL_BACKED_COMMANDS = ['cron', 'delegate', 'artifact', 'canvas'] as const;
 
+/**
+ * Built-in commands that stay in the prompt for the server to read (`/goal`).
+ * They are menu entries only: never stripped and never sent as a skill.
+ */
+const PROMPT_COMMANDS = new Set(['goal']);
+
 /** Meta-commands that show an inline argument hint while the argument is empty. */
 const HINT_COMMANDS = new Set<string>(SKILL_BACKED_COMMANDS);
 
@@ -66,7 +72,7 @@ export function useSlashCommands(skills: SkillItem[], configuredFeatures?: Slash
     const [currentText, setCurrentText] = useState('');
     const slashStartRef = useRef<number>(-1);
 
-    const skillNames = skills.map(s => s.name);
+    const skillNames = skills.map(s => s.name).filter(name => !PROMPT_COMMANDS.has(name));
 
     // Must match SlashCommandMenu's ordering so the highlighted row lines up
     // with the selected item.

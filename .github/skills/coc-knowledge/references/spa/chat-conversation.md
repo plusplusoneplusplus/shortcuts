@@ -129,8 +129,10 @@ directive so no provider runs its own `/goal`. After each round the chat's own p
 and model judge the condition through `invokeOneShotAI` (tool-less, fresh session) from a
 bounded transcript of the rounds, answering `met`, `not_met` or `impossible` as JSON.
 `not_met` sends a continuation into the same session; the rounds merge into one assistant
-turn (text, tool calls, token usage). There is no round cap; Stop ends the turn, and two
-checker failures in a row end the loop. Each check is a `goal-check` timeline item
+turn (text, tool calls, token usage). There is no round cap; two checker failures in a
+row end the loop. Stop ends the turn at once, also mid-check (the loop stops waiting for
+the checker), and writes a phase-`error` row with no reason ("Goal stopped"). A terminal
+SSE status clears the reply's `streaming` flag, so a stopped turn drops "Responding…". Each check is a `goal-check` timeline item
 (`GoalCheckEvent`, upserted by id, streamed as the `goal-check` SSE event) that
 `GoalCheckNotices` renders as rows under the reply.
 

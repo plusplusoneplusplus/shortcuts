@@ -426,12 +426,14 @@ export function useChatSSE({
             setProcessDetails?.(prev => prev && NON_TERMINAL.has(prev.status)
                 ? { ...prev, status: finalStatus, endTime: prev.endTime ?? new Date().toISOString() }
                 : prev);
-            // Stamp costTimeMs on the last assistant turn before server refresh
+            // Stamp costTimeMs on the last assistant turn before server refresh,
+            // and end its streaming state: no more events arrive once the run is
+            // terminal, so a stopped turn must not keep showing "Responding…".
             setTurnsAndRef(prev => {
                 for (let i = prev.length - 1; i >= 0; i--) {
                     if (prev[i].role === 'assistant') {
                         const updated = [...prev];
-                        updated[i] = { ...updated[i], costTimeMs };
+                        updated[i] = { ...updated[i], costTimeMs, streaming: false };
                         return updated;
                     }
                 }

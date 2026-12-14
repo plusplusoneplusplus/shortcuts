@@ -688,6 +688,19 @@ describe('useChatSSE', () => {
         });
     });
 
+    it('ends the streaming reply when the run is stopped', () => {
+        let turns: ClientConversationTurn[] = [
+            { role: 'user', content: '/goal tests pass', turnIndex: 0, timeline: [] },
+            { role: 'assistant', content: 'working', turnIndex: 1, streaming: true, timeline: [] },
+        ];
+        renderHook(() => useChatSSE(makeOptions({
+            setTurnsAndRef: next => { turns = typeof next === 'function' ? next(turns) : next; },
+        })));
+        act(() => MockEventSource.last._emit('status', { status: 'cancelled' }));
+
+        expect(turns.at(-1)).toMatchObject({ role: 'assistant', streaming: false });
+    });
+
     // ── tool-progress ─────────────────────────────────────────────────────
     //
     // Progress must land on the existing running row: same name, args, parent,
