@@ -292,6 +292,8 @@ export interface RpcRouteDeps {
     dreams: DreamOps;
     extensions: ExtensionServiceDeps;
     gitWrites: Pick<GitServiceDeps, 'bridge' | 'getGitWorktreeExecutionEnabled'>;
+    /** Private table of the Teams/WhatsApp connection handlers (rpc/messaging-connections.ts). */
+    messagingRoutes: Route[];
     preferences: Omit<SettingServiceDeps, 'runtimeConfig'>;
     projectFiles: ProjectFileOps;
     projects: ProjectServiceDeps;
@@ -1095,7 +1097,10 @@ export function registerAllRoutes(routes: Route[], opts: RegisterRoutesOptions):
     const isOwnDesktopMessagingPost = (message: ConnectorEcho) => jobNotices.isOwnDesktopResultMessage(message);
     const questionRelay = new AskUserQuestionRelayHub({ store });
     opts.setAskUserQuestionRelay?.(questionRelay);
-    const teamsMessagingManager = registerTeamsMessagingRoutes(routes, {
+    // Teams/WhatsApp connection handlers: a private table MessagingService runs
+    // in process (rpc/messaging-connections.ts), never on the HTTP router.
+    const messagingRoutes: Route[] = [];
+    const teamsMessagingManager = registerTeamsMessagingRoutes(messagingRoutes, {
         isOwnMirrorMessage: (message, teamId, accountKey, isSelf) => isOwnDesktopMessagingPost({
             connector: 'teams', chatKey: `${teamId}\0${message.channelId}`,
             threadId: message.replyToMessageId, text: message.text, accountKey, isSelf,
@@ -1148,7 +1153,7 @@ export function registerAllRoutes(routes: Route[], opts: RegisterRoutesOptions):
         remotes: workspaceDirectory,
     });
     const teamsIc3OwnCommands = opts.runtimeConfigService && createTeamsIc3OwnCommandsRuntime({
-        config: opts.runtimeConfigService, teams: teamsMessagingManager, store, queue: queueFacade, routes, decisionService,
+        config: opts.runtimeConfigService, teams: teamsMessagingManager, store, queue: queueFacade, routes: messagingRoutes, decisionService,
         launch: createTeamsIc3OwnCommandLaunch({
             bridge, store, dataDir, state: queueGlobalState, globalWorkspaceRootPath,
             getDefaultProvider: concreteDefaultProvider, resolveDefaultProvider, isAutoProviderRoutingActive,
@@ -1166,7 +1171,7 @@ export function registerAllRoutes(routes: Route[], opts: RegisterRoutesOptions):
             }, dataDir, () => config.config),
         });
         const runtime = createTeamsReactionRuntime({
-            config, teams: teamsMessagingManager, store, dataDir, execution, decisionService, routes,
+            config, teams: teamsMessagingManager, store, dataDir, execution, decisionService, routes: messagingRoutes,
             onResult: async (job, source, signal) => {
                 signal.throwIfAborted();
                 const result = await resolveTeamsReactionOutcome(store, job, signal);
@@ -1183,7 +1188,7 @@ export function registerAllRoutes(routes: Route[], opts: RegisterRoutesOptions):
             },
         };
     })();
-    const whatsappMessagingManager = registerWhatsAppMessagingRoutes(routes, { dataDir });
+    const whatsappMessagingManager = registerWhatsAppMessagingRoutes(messagingRoutes, { dataDir });
     const whatsappBindings = new WhatsAppBindings(dataDir, { store, queue: queueFacade });
     let whatsappBindingRestore: Promise<void> | undefined;
     const ensureWhatsAppBindingsReady = () => whatsappBindingRestore ??= whatsappBindings.restore(store).catch(error => {
@@ -1545,6 +1550,7 @@ export function registerAllRoutes(routes: Route[], opts: RegisterRoutesOptions):
             admin: adminDataOps,
             gitWrites: { bridge, getGitWorktreeExecutionEnabled },
             chatActivity: createChatActivityWatch({ store, botManagedConversationsEnabled: () => getLiveFeatureFlags().botManagedConversationsEnabled === true }),
+            messagingRoutes,
             dreams: dreamOps,
             stats: statsOps,
             promptSuggestions,
