@@ -1262,6 +1262,8 @@ export const ProjectService: GenService<{
    * WatchProjects streams the project list: every project first, then
    * `synced` once, then each project again whole when it changes, and
    * removals. Idle streams get a heartbeat every 15 seconds.
+   * Deprecated: subscribe through EventService.Watch instead; this RPC goes
+   * away once clients have moved.
    *
    * @generated from rpc coc.v1.ProjectService.WatchProjects
    */

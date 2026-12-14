@@ -17,6 +17,8 @@ import { ServerSchema, ServerService } from '../gen/coc/v1/server_pb';
 import { API_VERSION } from '../api-version';
 import { servedMethods } from '../methods';
 import { MessagingService } from '../gen/coc/v1/messaging_pb';
+import { EventService } from '../gen/coc/v1/event_pb';
+import { createEventService } from '../events';
 import { createMockMessagingService, MockMessaging } from './mock-messaging';
 import { defaultMockData, type MockData } from './fixtures';
 import { FileService } from '../gen/coc/v1/file_pb';
@@ -839,6 +841,9 @@ export function createMockServices(options: MockServiceOptions = {}) {
     const extensions = createMockExtensionService(defaultMockExtensions(), skills);
     const environments = createMockEnvironmentService(defaultMockEnvironments());
     const comments = createMockCommentService();
+    const events = createEventService({
+        watchChats: chat.watchChats, watchChat: chat.watchChat, watchProjects: project.watchProjects, watchMessages: messaging.watchMessages, heartbeatMs,
+    });
 
     const routes = (router: ConnectRouter) => {
         served = router;
@@ -861,7 +866,8 @@ export function createMockServices(options: MockServiceOptions = {}) {
         router.service(ExtensionService, extensions);
         router.service(EnvironmentService, environments);
         router.service(CommentService, comments);
+        router.service(EventService, events);
     };
 
-    return { store, messaging: messagingState, routes, services: [ServerService, ProjectService, ProviderService, ChatService, DeviceService, DocumentService, AutomationService, FileService, GitService, PullRequestService, WorkItemService, SandboxService, RemoteServerService, AdminService, SettingService, ExtensionService, EnvironmentService, CommentService, MessagingService] };
+    return { store, messaging: messagingState, routes, services: [ServerService, ProjectService, ProviderService, ChatService, DeviceService, DocumentService, AutomationService, FileService, GitService, PullRequestService, WorkItemService, SandboxService, RemoteServerService, AdminService, SettingService, ExtensionService, EnvironmentService, CommentService, MessagingService, EventService] };
 }

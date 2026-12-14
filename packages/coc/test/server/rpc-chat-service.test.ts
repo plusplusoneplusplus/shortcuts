@@ -6,7 +6,7 @@ import type { AddressInfo } from 'net';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { Code, ConnectError } from '@connectrpc/connect';
 import { create } from '@bufbuild/protobuf';
-import { ChatKind, ChatMode, CommandKind, ChatService, ChatState, DeliveryMode, ChecksState, PullRequestSchema, PullRequestState, Role, ToolCallStatus, createCocClient, createCocTransport, ExtensionKind, ExtensionSchema, type Extension } from '@plusplusoneplusplus/coc-api';
+import { ChatKind, ChatMode, CommandKind, ChatService, ChatState, DeliveryMode, ChecksState, PullRequestSchema, PullRequestState, Role, ToolCallStatus, createCocClient, createCocTransport, createEventService, EventService, ExtensionKind, ExtensionSchema, type Extension } from '@plusplusoneplusplus/coc-api';
 import type { AIProcess, ConversationTurn, ProcessIndexEntry, ProcessStore } from '@plusplusoneplusplus/forge';
 import { createRpcHandler } from '../../src/server/rpc/rpc-handler';
 import { registerChatService, turnToMessage } from '../../src/server/rpc/chat-service';
@@ -191,14 +191,17 @@ describe('Connect RPC: ChatService', () => {
             deleteQueued: async (id, messageId) => { updates.push(['deleteQueued', id, messageId]); },
             retryUsageLimitNow: async id => { updates.push(['retryNow', id]); return id === 'g1'; },
         };
-        const handleRpc = createRpcHandler(router => registerChatService(router, {
+        const handleRpc = createRpcHandler(router => {
+            const impl = registerChatService(router, {
             dataDir: tmpDir, store, getLocalBaseUrl: () => restUrl, pollMs: 10, heartbeatMs: 1000, searchWarmupMs: -1, chatUpdates, chatActions,
             skills: { list: async repoId => skillsByRepo[repoId] ?? [] },
             pullRequests: {
                 refresh: async () => {},
                 forChat: id => id === 't1' ? [create(PullRequestSchema, { number: 7, url: 'https://github.com/o/r/pull/7', state: PullRequestState.OPEN, checks: ChecksState.PASSING, repo: 'o/r' })] : [],
             },
-        }));
+            });
+            router.service(EventService, createEventService({ watchChats: impl.watchChats, watchChat: impl.watchChat }));
+        });
         rpcServer = http.createServer((req, res) => { if (!handleRpc(req, res)) { res.writeHead(404); res.end(); } });
         await new Promise<void>(resolve => rpcServer.listen(0, '127.0.0.1', resolve));
         baseUrl = `http://127.0.0.1:${(rpcServer.address() as AddressInfo).port}`;
@@ -594,6 +597,38 @@ describe('Connect RPC: ChatService', () => {
         list[3] = turn(3, 'assistant', 'Day one done');
         await reading;
         expect(events).toEqual(['chat', 'message:t2:Next?:false', 'message:t3:Day:true', 'part:t3:Day one', 'message:t3:Day one done:false']);
+    });
+
+    it('EventService.Watch carries the chat list and an open chat on one stream', async () => {
+        const controller = new AbortController();
+        const events: string[] = [];
+        const reading = (async () => {
+            try {
+                const stream = createCocClient(EventService, createCocTransport({ baseUrl })).watch({
+                    subscriptions: [
+                        { id: 'list', target: { case: 'chats', value: {} } },
+                        { id: 'open', target: { case: 'chat', value: { chatId: 'g1' } } },
+                        { id: 'gone', target: { case: 'chat', value: { chatId: 'missing-chat' } } },
+                        { id: 'teams', target: { case: 'messages', value: {} } },
+                    ],
+                }, { signal: controller.signal });
+                for await (const res of stream) {
+                    const e = res.event;
+                    events.push(`${res.subscriptionId}:${e.case}:${e.case === 'chat' ? `${e.value.id}:${e.value.title}` : e.case === 'message' ? e.value.id : e.case === 'ended' ? e.value.code : ''}`);
+                    if (e.case === 'message' && e.value.id === 't2') {controller.abort();}
+                }
+            } catch (err) {
+                if (!(err instanceof ConnectError && err.code === Code.Canceled)) {throw err;}
+            }
+        })();
+        await expect.poll(() => events.includes('list:synced:') && events.includes('open:chat:g1:Trip plan')).toBe(true);
+        turns.get('g1')!.push(turn(2, 'user', 'Next?'));
+        await reading;
+        expect(events[0]).toBe(':heartbeat:');
+        expect(events).toContain('gone:ended:not_found');
+        expect(events).toContain('teams:ended:unimplemented');
+        expect(events.filter(e => e.startsWith('list:'))).toEqual(['list:chat:g1:Trip plan', 'list:chat:g2:Failing', 'list:synced:']);
+        expect(events.at(-1)).toBe('open:message:t2');
     });
 
     it('warms the search index once in the background at startup', async () => {
